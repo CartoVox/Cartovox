@@ -78,16 +78,19 @@
       const COPY = {
         building: {
           label: 'Building the example world…',
+          tip: 'See how far the example world has been built.',
           note: 'Runs in the background; you can keep working.',
           disabled: true,
         },
         ready: {
           label: 'Open the example world',
+          tip: 'Open the saved example world to explore its map and history.',
           note: '',
           disabled: false,
         },
         unusable: {
           label: 'Review the incomplete example',
+          tip: 'An earlier attempt did not finish; move it to Trash to rebuild.',
           note: 'An earlier attempt did not finish; move it to Trash to rebuild.',
           disabled: false,
         },
@@ -124,6 +127,7 @@
         }
         const copy = COPY[status] || {
           label: 'Build the example world',
+          tip: 'Build the example world in the background and add it to your Library.',
           disabled: false,
         };
         /* The cost is stated before the click, not after it. */
@@ -133,9 +137,11 @@
              the "Opening…" state; the busy state restores the label itself. */
           if (action.classList?.contains?.('is-busy')) return;
           const canFollow = status === 'building' && state?.world_id && startJob;
+          action.setAttribute('data-tip', copy.tip);
           action.disabled = Boolean(copy.disabled && !canFollow);
           action.textContent = canFollow ? t('View build progress') : t(copy.label);
         });
+        doc.querySelector?.('[data-tour-example-plate]')?.setAttribute('data-tip', copy.tip);
         notes().forEach(message => { message.textContent = note; });
       }
 

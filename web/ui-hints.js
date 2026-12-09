@@ -306,6 +306,7 @@
       if (element.matches('[data-open-import-export]')) {
         return t('Review the import and export formats for this part of the world.');
       }
+      if (element.matches('[data-open-manual]')) return t('Read the manual and its illustrated introductions to the tools.');
       if (element.matches('[data-start-tutorial]')) {
         return t('Follow the guided steps for {name}.', {name: element.textContent.trim()});
       }
