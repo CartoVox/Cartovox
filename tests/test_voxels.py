@@ -252,6 +252,7 @@ def test_flat_sheet_samples_its_whole_archive_and_names_open_water(tmp_path):
     path, fields = make_flat_world(tmp_path)
     data = voxel_data(str(path))
     assert data['shape'] == 'flat' and data['edge'] == 'ring'
+    assert data['horizontal_span_km'] == 200.0 * max(fields['elevation'].shape)
     # A sheet is not a globe: the whole archive is the sample.
     assert (data['height'], data['width']) == fields['elevation'].shape
     assert data['bounds'] == {'north': 90, 'south': -90, 'west': -180, 'east': 180}

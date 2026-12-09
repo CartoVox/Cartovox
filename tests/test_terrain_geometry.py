@@ -180,3 +180,18 @@ assert.ok(shader.fragmentShader.includes('fwidth('));
 const low=AtlasTerrainMaterials.terrain(T,globeMesh,{...settings,maxTextureSize:8});
 assert.equal(low.userData.colourPlate.value,null);assert.equal(low.vertexColors,true);
 """)
+
+
+def test_ring_walls_use_the_same_horizontal_and_vertical_distance_at_one_times():
+    run("""
+const w=64,h=4;
+const elevations=Array.from({length:w*h},(_,i)=>i<w || i>=w*(h-1) ? 50000 : 250);
+const ring={...data(elevations,w,h),shape:'flat',edge:'ring',horizontal_span_km:16000};
+for(const mesh of [terrain,geometry]) {
+  const build=relief=>mesh.build(ring,{relief,smoothness:0});
+  const r=build(1);
+  assert.ok(Math.abs(r.max/r.depth - 50/1000) < .00001);
+  assert.ok(Math.abs(build(2).max-2*r.max)<.00001);
+  assert.ok(r.levels[w]>0);
+}
+""")

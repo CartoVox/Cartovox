@@ -15,6 +15,12 @@
     const b = data.bounds;
     return b && Math.abs(b.east - b.west - 360) < .001 && b.north === 90 && b.south === -90;
   }
+  // The mesh's long edge is 160 scene units. A ring's saved wall and floor
+  // use the same scale at 1×, including when the author zooms into a window.
+  function landscapeScale(data) {
+    const span = data.horizontal_span_km;
+    return data.edge === 'ring' && Number.isFinite(span) && span > 0 ? 160 / (span * 1000) : .0012;
+  }
   function sampling(data, smoothness = 0) {
     const w = data.width, h = data.height, wrapX = fullWorld(data), f = data.fields;
     const at = (array, x, z) => array[clamp(z, 0, h - 1) * w + (wrapX ? wrap(x, w) : clamp(x, 0, w - 1))];
@@ -132,7 +138,9 @@
     const w = data.width, h = data.height, count = w * h, f = data.fields;
     const step = [100, 250, 500, 1000].includes(Number(options.step)) ? Number(options.step) : 250;
     const relief = clamp(Number(options.relief) || 1, .25, 4);
-    const scale = .0012 * relief, quantum = step * scale, cell = 160 / Math.max(w, h);
+    const metersToScene = landscapeScale(data);
+    const film = Math.min(1, metersToScene / .0012);
+    const scale = metersToScene * relief, quantum = step * scale, cell = 160 / Math.max(w, h);
     const heights = options.smoothness ? sampling(data, options.smoothness).heights : f.elevation;
     const levels = new Float32Array(count);
     let min = 0, max = 0;
@@ -192,7 +200,7 @@
       if (y > low) tOffset = quad(terrain, tOffset, [[x1, low, z0], [x0, low, z0], [x0, y, z0], [x1, y, z0]], [0, 0, -1], side);
       low = neighbor(x, z + 1);
       if (y > low) tOffset = quad(terrain, tOffset, [[x0, low, z1], [x1, low, z1], [x1, y, z1], [x0, y, z1]], [0, 0, 1], side);
-      if (wet(i)) wOffset = quad(water, wOffset, top(f.elevation[i] <= 0 ? .04 : y + .06), [0, 1, 0],
+      if (wet(i)) wOffset = quad(water, wOffset, top(f.elevation[i] <= 0 ? .04 * film : y + .06 * film), [0, 1, 0],
         f.elevation[i] <= 0 ? mix([14,53,78], [73,157,166], Math.exp(f.elevation[i] / 700)) : [62,123,135]);
     }
     return {surface: 'voxel', terrain, water, levels, cell, quantum, base, max, width: w * cell, depth: h * cell,
@@ -208,5 +216,5 @@
       lon: -180 + (data.source_columns[x] + .5) / data.source_width * 360};
   }
   function linear(v) { return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }
-  return {build, cellAt, color, validate, linear, fullWorld, sampling, LIMITS, compactFields, decode};
+  return {build, cellAt, color, validate, linear, fullWorld, landscapeScale, sampling, LIMITS, compactFields, decode};
 }));

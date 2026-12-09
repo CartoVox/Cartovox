@@ -47,8 +47,8 @@ def _stamp(path: Path):
     return stat.st_mtime_ns, stat.st_size, stat.st_ino
 
 
-def _flat_edge(world_dir: Path) -> str | None:
-    """A flat world's edge mode (``flat_world.json``), or None for a globe
+def _flat_summary(world_dir: Path) -> dict | None:
+    """A flat world's saved grid and edge, or None for a globe
     or a disc. A ring system's sheet folders carry their own."""
     path = world_dir / "flat_world.json"
     if not path.is_file():
@@ -56,9 +56,8 @@ def _flat_edge(world_dir: Path) -> str | None:
     try:
         summary = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return ""
-    edge = summary.get("edge") if isinstance(summary, dict) else None
-    return str(edge or "")
+        return {}
+    return summary if isinstance(summary, dict) else {}
 
 
 def voxel_data(world_dir: str, *, detail: int = 160,
@@ -83,8 +82,8 @@ def voxel_data(world_dir: str, *, detail: int = 160,
     if not path.is_file():
         raise FileNotFoundError("Generate a full world to view its saved terrain as voxels.")
     identity = Path(identity_dir) if identity_dir is not None else Path(world_dir)
-    edge = _flat_edge(Path(world_dir))
-    flat = edge is not None
+    sheet = _flat_summary(Path(world_dir))
+    flat = sheet is not None
     before = _stamp(path)
     revision = (load_manifest(str(identity)) or {}).get("active_revision")
     with np.load(path, allow_pickle=False) as saved:
@@ -159,7 +158,12 @@ def voxel_data(world_dir: str, *, detail: int = 160,
         # The browser hides the globe view on these worlds and can wrap the
         # east-west seam of a ring or a doughnut.
         sample["shape"] = "flat"
-        sample["edge"] = edge
+        sample["edge"] = str(sheet.get("edge") or "")
+        if sample["edge"] == "ring":
+            grid = sheet.get("grid")
+            cell_km = grid.get("cell_km") if isinstance(grid, dict) else None
+            if isinstance(cell_km, (int, float)) and math.isfinite(cell_km) and cell_km > 0:
+                sample["horizontal_span_km"] = max(columns, rows) * cell_km
     return sample
 
 

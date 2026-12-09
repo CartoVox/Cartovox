@@ -56,16 +56,18 @@
     if (sphere && !fullWorld(data)) throw new Error(t('Planet view requires a whole-world sample.'));
     const w=data.width,h=data.height,columns=w*h,stride=w+1,count=stride*(h+1);
     const cell=160/Math.max(w,h), radius=sphere?50:0;
-    const scale=(sphere?.0002:.0012)*clamp(Number(options.relief)||1,.25,4);
+    const metersToScene=sphere?.0002:source.landscapeScale(data);
+    const film=sphere?1:Math.min(1,metersToScene/.0012);
+    const scale=metersToScene*clamp(Number(options.relief)||1,.25,4);
     const sample=sampling(data,options.smoothness ?? .35), f=data.fields;
     const nodeHeights=new Float32Array(count), levels=new Float32Array(columns);
     // The water surface sits a fixed distance above the datum so it cannot
     // z-fight with flat coasts. Land is never displayed below that surface:
     // a 20 m coastal plain is low, not drowned. The inspector still reports
     // the saved elevation.
-    const waterLevel=sphere?.008:.015;
+    const waterLevel=sphere?.008:.015*film;
     const display=e=>(options.seafloor===false&&e<=0?-250:e)*scale;
-    const shown=e=>e>0?Math.max(display(e),waterLevel+.002):display(e);
+    const shown=e=>e>0?Math.max(display(e),waterLevel+.002*film):display(e);
     for(let i=0;i<columns;i++) levels[i]=shown(sample.heights[i]);
     const colors=[0,1,2].map(()=>new Float32Array(columns));
     for(let i=0;i<columns;i++) source.color(data,i,options.mode||'natural').forEach((v,k)=>{colors[k][i]=v;});
@@ -140,7 +142,7 @@
     }
     terrain.index=indices;water.index=indices;
     terrain.normal=normals(terrain.position,indices,sphere,w,h);
-    const base=min-.55;
+    const base=min-.55*film;
     let skirt=null;
     if(!sphere) {
       const perimeter=[];
@@ -165,7 +167,7 @@
     }
     return {surface:sphere?'planet':'smooth',terrain,water,skirt,levels,nodeHeights,cell,
       surfaceColour:{pixels,width:textureWidth,height:textureHeight,sourceWidth:w,sourceHeight:h,categorical,wrapX:fullWorld(data)},
-      quantum:.4,base,max,min,radius,scale,width:w*cell,depth:h*cell,faces:indices.length/3,
+      quantum:.4*film,base,max,min,radius,scale,width:w*cell,depth:h*cell,faces:indices.length/3,
       columns,waterCount:columns};
   }
   function cellAt(data, mesh, point) {
