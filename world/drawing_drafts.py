@@ -60,18 +60,20 @@ def validate_text(text, *, allow_previous=True):
             or width > 3072 or height > 1536 or width * height > MAX_CELLS):
         raise ValueError('Invalid drawing dimensions')
     cells = width * height
-    for key, size in (('field', cells), ('cover', cells), ('field_float32', cells * 4)):
+    layers = {'field': cells, 'cover': cells, 'biomes': cells, 'field_float32': cells * 4}
+    for key, size in layers.items():
         encoded = raw.get(key)
         if key != 'field' and encoded is None:
             continue
+        label = 'biome layer' if key == 'biomes' else key
         if not isinstance(encoded, str):
-            raise ValueError(f'Invalid drawing {key}')
+            raise ValueError(f'Invalid drawing {label}')
         try:
             data = base64.b64decode(encoded, validate=True)
         except ValueError as exc:
-            raise ValueError(f'Invalid drawing {key}') from exc
+            raise ValueError(f'Invalid drawing {label}') from exc
         if len(data) != size:
-            raise ValueError(f'Drawing {key} does not match its dimensions')
+            raise ValueError(f'Drawing {label} does not match its dimensions')
         if key == 'field_float32':
             heights = np.frombuffer(data, dtype='<f4')
             if not np.isfinite(heights).all() or (heights < 0).any() or (heights > 1).any():
@@ -98,7 +100,7 @@ def validate_text(text, *, allow_previous=True):
             raise ValueError('Drawing label is too long')
 
     for key, value in raw.items():
-        if key not in ('field', 'cover', 'field_float32', 'reference', 'detection', 'drawing_before_trace'):
+        if key not in layers and key not in ('reference', 'detection', 'drawing_before_trace'):
             check(value)
     if raw.get('detection') is not None:
         from .tracing_drafts import _detection

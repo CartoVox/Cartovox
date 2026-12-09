@@ -195,3 +195,21 @@ def test_listing_and_reading_do_not_wait_for_the_save_lock(root):
     reader.join(5)
     assert finished
     assert done['list']['damaged'] == 0 and len(done['list']['drafts']) == 1 and done['read'] == 200
+
+
+def test_painted_biomes_survive_autosave_and_a_rejected_short_raster(root):
+    width, height = 100, 50
+    cells = width * height
+    paint = bytearray([255]) * cells
+    paint[cells // 2] = 16
+    draft = dict(version=4, width=width, height=height,
+                 field=base64.b64encode(bytes(cells)).decode(),
+                 biomes=base64.b64encode(paint).decode())
+    saved = call(action='save', id='f' * 32, revision=0, text=json.dumps(draft))
+    assert saved.status == 200
+    for invalid in ('???', base64.b64encode(paint[:-1]).decode()):
+        rejected = call(action='save', id='f' * 32, revision=1,
+                        text=json.dumps({**draft, 'biomes': invalid}))
+        assert rejected.status == 400
+    restored = json.loads(call(action='read', id='f' * 32).body['draft']['text'])
+    assert base64.b64decode(restored['biomes']) == paint
