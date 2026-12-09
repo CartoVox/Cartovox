@@ -54,12 +54,14 @@ class InteractionStateModuleTests(unittest.TestCase):
           states.notify(doc,{kind:'completed',title:'Saved'},{duration:0});
           states.notify(doc,{kind:'failed',title:'Failed'},{duration:0});
           return {hosts:doc.body.children.length, attrs:doc.body.children[0].attrs,
-            roles:doc.body.children[0].children.map(row=>row.attrs.role)};
+            roles:doc.body.children[0].children.map(row=>row.attrs.role),
+            dismissHints:doc.body.children[0].children.map(row=>row.innerHTML.includes(
+              'data-tip="Remove this message from the screen."'))};
         """)
         self.assertEqual(result, {'hosts': 1,
             'attrs': {'role': 'region', 'aria-label': 'CartoVox status messages',
                       'data-i18n-attrs': 'aria-label', 'data-i18n-aria-label': 'CartoVox status messages'},
-            'roles': ['status', 'alert']})
+            'roles': ['status', 'alert'], 'dismissHints': [True, True]})
 
     def test_all_deliberate_states_share_one_contract(self):
         kinds = run_node("return states.KINDS;")
