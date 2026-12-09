@@ -168,6 +168,7 @@ def test_body_picker_localizes_and_exports_the_submitted_ring(atlas_page):
     from urllib.parse import parse_qs, urlsplit
 
     page = _page(atlas_page)
+    atlas_page.open_workspace("world", "atlas")
     # The fixture supplies the saved terrain. Give the picker a planet and a ring
     # and inspect the request before it reaches that single-body fixture.
     page.evaluate("""() => {

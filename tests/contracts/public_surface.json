@@ -39,6 +39,7 @@
     "data:button:data-capability-task=render_studio": "button",
     "data:button:data-chronicle-step=-1": "button",
     "data:button:data-chronicle-step=1": "button",
+    "data:button:data-clear-settings-search=;data-tip=Clear the search and return to the last settings section.": "button",
     "data:button:data-close-manual=": "button",
     "data:button:data-close-manual=;data-panel-close=": "button",
     "data:button:data-close-whats-new=;data-panel-close=": "button",
