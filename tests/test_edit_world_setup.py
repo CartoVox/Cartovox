@@ -69,6 +69,17 @@ def test_marks_follow_their_town_across_the_correct_sheet_seam():
     from world.rebuild_follow import Anchors
     def anchors(sheet):
         return Anchors({"cities": {"t2": "t1"}}, {"cities": {"t1": [87, 178]}},
-                       {"cities": {"t2": [-88, -177]}}, cell_km=60, radius_km=6371, sheet=sheet)
+                       {"cities": {"t2": [-88, -177]}}, cell_km=100, radius_km=6371, sheet=sheet)
     assert anchors(Sheet(3600, 1800, True)).follow(-89, -179) == ("move", (-84, -174), ("cities", "t1"))
     assert anchors(Sheet(3600, 1800, False)).follow(-89, -179)[0] == "stay"
+
+
+def test_saved_mask_and_sampled_coasts_can_keep_their_land():
+    cfg = PlanetConfig(flat_outline="mask", flat_mask_path="saved.png")
+    changes, _ = _plan({"kind": "flat"},
+                       {"settings": {"flat_outline": "mask", "flat_sun": "twin"},
+                        "initial_settings": {"flat_outline": "mask", "flat_sun": "circling"}},
+                       dataclasses.asdict(cfg))
+    assert changes == {"flat_sun": "twin"}
+    assert _terrain("", "ringworld", {"ring_globe_land_mode": "adjusted_biomes"},
+                    {"ring_globe_land_mode": "adjusted"}) == "keep"

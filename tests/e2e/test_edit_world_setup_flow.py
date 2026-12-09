@@ -157,26 +157,29 @@ def test_edit_saved_planet_and_disc(atlas_page, atlas_server, shape):
 
 
 @pytest.mark.viewports('desktop', 'compact')
-def test_setup_review_fits_each_interface_language(atlas_page):
+@pytest.mark.parametrize('locale', ('en', 'de', 'es', 'fr', 'pl', 'pt'))
+def test_setup_review_fits_each_interface_language(atlas_page, locale):
     page = atlas_page.page
     card = page.locator('#archive-grid article.world-card').filter(
         has=page.locator(f'[data-world-id="{FIXTURE_ID}"]')).first
-    for locale in ('en', 'de', 'es', 'fr', 'pl', 'pt'):
-        page.evaluate('lang => window.__atlasInterfaceLanguage.set(lang)', locale)
-        def words(key):
-            return page.evaluate('key => window.AtlasInterfaceLanguage.t(key)', key)
-        card.locator('[data-card-more]').click()
-        card.get_by_role('menuitem', name=words('Edit world setup')).click()
-        form = page.locator('dialog.world-setup-dialog[open]').first
-        expect(form).to_be_visible()
-        _fits(page, form)
-        form.get_by_text(words('Advanced settings'), exact=True).click()
-        form.get_by_text(words('THE PLANET'), exact=True).click()
-        radius = form.locator('[data-setup-setting="radius_km"]')
-        radius.fill('6240')
-        form.get_by_role('button', name=words('Review changes')).click()
-        review = page.locator('dialog.world-setup-dialog[open]').last
-        expect(review.get_by_role('button', name=words('Apply'), exact=True)).to_be_visible()
-        _fits(page, review)
-        review.get_by_role('button', name=words('Back'), exact=True).click()
-        form.get_by_role('button', name=words('Cancel'), exact=True).click()
+    atlas_page.wait_until_settled()
+    page.evaluate("lang => atlasAppSettings.set({appearance: {language: lang}})", locale)
+    atlas_page.reload()
+    page.wait_for_function("lang => document.documentElement.lang === lang", arg=locale)
+    def words(key):
+        return page.evaluate('key => window.AtlasInterfaceLanguage.t(key)', key)
+    card.locator('[data-card-more]').click()
+    card.get_by_role('menuitem', name=words('Edit world setup')).click()
+    form = page.locator('dialog.world-setup-dialog[open]').first
+    expect(form).to_be_visible()
+    _fits(page, form)
+    form.get_by_text(words('Advanced settings'), exact=True).click()
+    form.get_by_text(words('THE PLANET'), exact=True).click()
+    radius = form.locator('[data-setup-setting="radius_km"]')
+    radius.fill('6240')
+    form.get_by_role('button', name=words('Review changes')).click()
+    review = page.locator('dialog.world-setup-dialog[open]').last
+    expect(review.get_by_role('button', name=words('Apply'), exact=True)).to_be_visible()
+    _fits(page, review)
+    review.get_by_role('button', name=words('Back'), exact=True).click()
+    form.get_by_role('button', name=words('Cancel'), exact=True).click()

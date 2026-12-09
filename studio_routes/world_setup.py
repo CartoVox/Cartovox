@@ -28,12 +28,16 @@ def _same(left, right):
     return left == right
 
 
-def _source(world_dir, manifest, seed):
+def _source(world_dir, manifest, seed, saved):
     from world import flat_library, region_worlds
     from world.brief import normalize_brief
     from world.world_recipe import build_recipe
     if flat_library.is_flat_world(world_dir):
         card = flat_library.record(world_dir)
+        if card.get("outline") == "mask":
+            from world.flat_workshop import SHEET_FIELDS
+            return {"kind": "flat", "seed": seed, "settings": {
+                key: saved[key] for key in SHEET_FIELDS if key in saved}}
         if not card.get("workshop"):
             raise ValueError(Text("This world has no saved configuration to rebuild from"))
         kind = {"ring": "ringworld", "torus": "torus"}.get(card.get("edge"), "flat")
@@ -96,6 +100,7 @@ def _plan(source, body, saved):
     cfg, _ = load_saved_config(saved)
     kind = source["kind"]
     metadata = {}
+    advanced = {}
     if kind == "planet":
         brief = body["brief"]
         if not isinstance(brief, dict):
@@ -124,6 +129,12 @@ def _plan(source, body, saved):
         # Compare both sides through the Create normaliser, which derives
         # fields (e.g. a torus year) and omits neutral rim treatments.
         original = generate_body({"kind": kind, "settings": body["initial_settings"]})["overrides"]
+        if kind == "flat" and cfg.flat_outline == "mask":
+            # Create accepts new rectangles and ellipses. A saved mask can
+            # also keep its own outline without accepting a new file path.
+            original["flat_outline"] = "mask"
+            if body["settings"].get("flat_outline") == "mask":
+                requested["flat_outline"] = "mask"
         if kind == "ringworld":
             requested = {**OPTIONAL_RING_DEFAULTS, **requested}
             original = {**OPTIONAL_RING_DEFAULTS, **original}
@@ -137,16 +148,21 @@ def _plan(source, body, saved):
         previous, wanted = getattr(before["config"], key), getattr(after["config"], key)
         if key in {"seed", "out_dir", "width", "height"}:
             continue
-        if (not _same(previous, wanted) or (kind == "planet" and key in advanced)) and not _same(getattr(cfg, key), wanted):
+        choice_changed = key in advanced or not _same(previous, wanted)
+        if choice_changed and not _same(getattr(cfg, key), wanted):
             changes[key] = wanted
     return changes, metadata
 
 
-def _terrain(world_dir, kind, changes):
+def _terrain(world_dir, kind, changes, saved=None):
     if not changes:
         return "keep"
     if kind in {"flat", "ringworld", "torus"}:
-        ground = PLANAR_TERRAIN.intersection(changes)
+        ground = set(PLANAR_TERRAIN.intersection(changes))
+        if "ring_globe_land_mode" in ground and saved:
+            # Inheriting the source biomes can leave the same sampled coasts.
+            if changes["ring_globe_land_mode"].removesuffix("_biomes") == saved.get("ring_globe_land_mode", "exact").removesuffix("_biomes"):
+                ground.remove("ring_globe_land_mode")
         if ground and ground <= {"ring_air_holder", "ring_wall_wear", "ring_rim_height_m",
                                  "ring_spill_mountains", "ring_edge_treatment", "ring_rim_sea_percent"}:
             return "rim"
@@ -176,12 +192,12 @@ def apply_setup(world_id, world_dir, body, context):
         return held
     revision = manifest.get("active_revision") or "legacy"
     try:
-        source = _source(world_dir, manifest, seed)
+        source = _source(world_dir, manifest, seed, saved)
         if body.get("read") is True:
             if source["kind"] == "planet":
                 from world.presets import PRESETS
                 from world.planet_classes import GEOGRAPHY_PRESETS, PLANET_PROFILES
-                presets = dict.fromkeys((*GEOGRAPHY_PRESETS, source["preset"]))
+                presets = dict.fromkeys((*GEOGRAPHY_PRESETS, source["preset"], source["brief"]["topology"]["archetype"]))
                 source.pop("overrides", None)
                 source.update(advanced=_advanced_groups(load_saved_config(saved)[0]),
                               planets=[{"id": p["profile_id"], "name": p["name"]} for p in PLANET_PROFILES], presets=[
@@ -194,7 +210,7 @@ def apply_setup(world_id, world_dir, body, context):
         return JsonResponse(error_body(exc), 400)
     changed = bool(changes or setup)
     if body.get("preview") is True or not changed:
-        return JsonResponse({"changed": changed, "terrain": _terrain(world_dir, source["kind"], changes)})
+        return JsonResponse({"changed": changed, "terrain": _terrain(world_dir, source["kind"], changes, saved)})
     label = Text("Edit world setup")
     preset = manifest.get("preset") or "balanced"
 

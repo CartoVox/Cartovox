@@ -143,6 +143,9 @@
         if (terrainFields.has(key)) controls.reset();
       });
       if (source) {
+        if (source.edit && source.settings.flat_outline === 'mask') {
+          fields.flat_outline.add(new win.Option(t('Drawn outline'), 'mask'));
+        }
         const values = {...source.settings, seed: source.seed, detail: source.detail, recipe: 'custom'};
         for (const [key, value] of Object.entries(values)) {
           if (!fields[key] || value == null) continue;
