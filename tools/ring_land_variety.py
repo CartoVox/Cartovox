@@ -33,6 +33,9 @@ import statistics
 import sys
 from pathlib import Path
 
+# Keep an explicitly selected baseline on PYTHONPATH ahead of this checkout.
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+
 #: The sizes Create's ring presets offer (web/ringworld-create.js
 #: SYSTEM_PRESETS, lengths 10,000-40,000 km and widths 1,000-3,000 km).
 PRESET_SIZES = (
@@ -130,6 +133,47 @@ def summarise(rows):
     return {"landforms": landforms, "target_belts": medians(long_belts) if long_belts else None}
 
 
+def contact_sheets(folder, vary_land):
+    """Draw seeds 1–6 using the same unrolled PNG as Create's default card."""
+    import base64
+    import io
+    from PIL import Image, ImageDraw
+    from studio_routes.flat_worlds import post_ringworld_candidate
+    from world.ring_system import preset_definitions
+
+    # The five Habitat recipes from ringworld-create.js. The preview's relief
+    # depends on their terrain and land share. System member presets live in Python.
+    presets = {name: {"ring_landform": form, "target_land_fraction": share}
+               for name, form, share in (
+                   ("Garden", "continental", .35), ("Ocean", "archipelago", .18),
+                   ("Highland", "spine", .64), ("Twilight", "strait", .45),
+                   ("Braided", "braided", .42))}
+    for name, system in preset_definitions().items():
+        for ring in system["rings"]:
+            presets[f"{name}-{ring['id']}"] = ring["settings"]
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, preset in presets.items():
+        settings = {"craton_warp": .115, "max_orogeny_m": 6100,
+                    "ring_pattern_strength": .75, **preset}
+        sheet = Image.new("RGB", (840, 290), "#18222a")
+        draw = ImageDraw.Draw(sheet)
+        for index in range(6):
+            seed = index + 1
+            row = post_ringworld_candidate({"settings": settings, "seed": seed,
+                                            "vary_land": vary_land}).body
+            x, y = 10 + 420 * (index % 2), 96 * (index // 2)
+            caption = f"{name} | seed {seed} | {preset['ring_landform']}"
+            if "land" in row:
+                land = row["land"]
+                caption = (f"{name} | seed {seed} | {land['label']} | "
+                           f"{land['continents']} continents | {row['land_fraction']:.0%} land")
+            draw.text((x, y + 3), caption, fill="white")
+            with Image.open(io.BytesIO(base64.b64decode(row["image"].split(",", 1)[1]))) as preview:
+                preview.thumbnail((405, 68))
+                sheet.paste(preview, (x, y + 21))
+        sheet.save(folder / f"{name}.png")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--landforms", default=",".join(LANDFORMS),
@@ -144,7 +188,15 @@ def main(argv=None):
     parser.add_argument("--resolution", type=int, default=0,
                         help="override Sketch with a smaller globe-equivalent width")
     parser.add_argument("--sizes", help="comma-separated LENGTHxWIDTH overrides")
+    parser.add_argument("--contact-sheets", type=Path, metavar="DIR",
+                        help="render six actual Sketch candidate cards for every preset")
+    parser.add_argument("--vary-land", action="store_true", help="vary terrain in --contact-sheets")
     args = parser.parse_args(argv)
+    if args.contact_sheets:
+        contact_sheets(args.contact_sheets, args.vary_land)
+        return 0
+    if args.vary_land:
+        parser.error("--vary-land requires --contact-sheets")
 
     sizes = PRESET_SIZES
     if args.sizes:
