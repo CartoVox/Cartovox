@@ -139,3 +139,8 @@ def test_lake_surfaces_come_from_the_survey_and_are_rasterised_for_each_tier(tmp
     assert names["names"]["lakes"] == ["", "Caspian Sea"]
     assert names["masks"]["lakes"][2:4, 6:8].min() == 1
     assert quick.shape == (4, 8) and quick[1, 3] == 1
+
+
+def test_modis_unclassified_pixels_do_not_vote_for_the_closest_land_colour():
+    colours = np.array([[100, 100, 100], [134, 202, 227], [33, 138, 33], [255, 0, 0]])
+    assert cutter.modis_codes(colours).tolist() == [0, 0, 1, 13]

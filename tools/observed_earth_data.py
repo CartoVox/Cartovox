@@ -415,13 +415,18 @@ def cut_climate(raw: Path) -> dict:
     }
 
 
+def modis_codes(colours):
+    """GIBS gives unclassified pixels (grey) and water no terrestrial cover."""
+    lookup = {colour: code for code, colour in MODIS_COLOURS if code != 17}
+    return np.array([lookup.get(tuple(rgb), 0) for rgb in colours], dtype=np.uint8)
+
+
 def cut_modis(raw: Path) -> np.ndarray:
     """IGBP majority per quarter-degree cell, tile by tile (no global raster)."""
     _room('MODIS land cover')
     folder = raw / 'modis3'
     folder.mkdir(exist_ok=True)
     counts = np.zeros((18, HEIGHT, WIDTH), dtype=np.int32)
-    palette = np.asarray([colour for _, colour in MODIS_COLOURS], dtype=np.int32)
     source_rows = MODIS_ROWS * 512
     source_cols = MODIS_COLS * 512
     for row in range(MODIS_ROWS):
@@ -432,12 +437,10 @@ def cut_modis(raw: Path) -> np.ndarray:
                           label=f'MODIS tile {row},{col}')
             image = np.asarray(Image.open(tile).convert('RGBA'))
             rgb = image[:, :, :3].astype(np.int32)
-            # The GIBS tiles use a fixed palette; map the few colours present
-            # to the nearest source value instead of scanning 18 full arrays.
+            # Tile-specific palette indices carry the published RGB codes.
             flat = rgb.reshape(-1, 3)
             colours, inverse = np.unique(flat, axis=0, return_inverse=True)
-            distance = ((colours[:, None, :] - palette[None, :, :]) ** 2).sum(axis=2)
-            lookup = distance.argmin(axis=1).astype(np.uint8)
+            lookup = modis_codes(colours)
             classes = lookup[inverse].reshape(image.shape[:2])
             # Transparent pixels are water; class 0 is ordinary water too and
             # is dropped from the biome override later.
@@ -448,7 +451,7 @@ def cut_modis(raw: Path) -> np.ndarray:
             target_cols = (cols * WIDTH) // source_cols
             np.add.at(counts, (classes.astype(np.int16),
                                target_rows[:, None], target_cols[None, :]), 1)
-            del image, rgb, flat, colours, inverse, distance, lookup, classes
+            del image, rgb, flat, colours, inverse, lookup, classes
         _step(f'MODIS tile row {row + 1}/{MODIS_ROWS}')
     totals = counts.sum(axis=0)
     cover = np.argmax(counts, axis=0).astype(np.uint8)
