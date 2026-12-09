@@ -100,3 +100,19 @@ def test_original_raster_bundle_routes_a_one_cell_channel_on_quick_grid():
     down, names = observed.raster_channels(source, bed, land)
     assert (names[1, 1:7] == 7).all()
     assert down[1, 1:6].tolist() == list(range(10, 15))
+
+def test_weather_year_uses_the_monthly_monsoon_on_source_covered_land():
+    from types import SimpleNamespace
+    from world.weather_year import blended_field
+    fields = {"precip_raw": np.full((1, 2), 2., np.float32)}
+    months = np.zeros((12, 1, 2), np.float32)
+    months[6] = 50
+    year = SimpleNamespace(seasons=["midwinter", "spring", "midsummer", "autumn"],
+                           frames=dict.fromkeys(observed.SEASON_MONTHS, fields),
+                           observed_months={"precip_raw": months}, land=np.array([[True, False]]),
+                           orbit={"orbital_eccentricity": 0., "periapsis_phase_deg": 0.},
+                           rain_mm_day=2.)
+    # Under a circular orbit the spring equinox is March 20. Sample mid-July.
+    july = ((observed.DAYS[:6].sum() + observed.DAYS[6] / 2 - observed.DAYS[:2].sum() - 19)
+            / observed.DAYS.sum() + .25)
+    np.testing.assert_allclose(blended_field(year, "precip_raw", july), [[25, 2]], atol=1e-5)

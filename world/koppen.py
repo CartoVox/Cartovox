@@ -243,8 +243,8 @@ def classify_source(source) -> np.ndarray:
     """Köppen codes for every cell of a field source's frame.
 
     A flat world (world/flat_climate.py) saves its classes from its twelve
-    real months as ``flat_koppen``; they are its codes. No globe or disc
-    saves that field."""
+    real months as ``flat_koppen``. An Observed Earth globe saves the
+    cell-centred Beck classification as ``observed_koppen``."""
     data = source.fields(REQUIRED_FIELDS | {"flat_koppen", "observed_koppen"})
     if "observed_koppen" in data.files:
         return np.asarray(data["observed_koppen"], dtype=np.int16)

@@ -255,6 +255,7 @@ class YearData:
     #: (world/sea_ice_year.py, world/ocean_blooms.py).
     sea_ice: Optional[dict] = field(default=None, repr=False)
     blooms: Optional[dict] = field(default=None, repr=False)
+    observed_months: dict = field(default_factory=dict, repr=False)
 
     @property
     def shape(self) -> Tuple[int, int]:
@@ -388,6 +389,14 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
                 return (_block_max if maximum else _block_mean)(values)
             return box_grid(values, shape, maximum=maximum)
         land = context(land_full.astype(np.float32)) > 0.5
+        observed_months = {}
+        for key, field_name in (("observed_temp_monthly", "temperature"), ("observed_precip_monthly", "precip_raw")):
+            if key in available:
+                from .observed_earth import DAYS, month_field
+                planes = [month_field(month, shape, -9999., 1., 0.) for month in data[key]]
+                observed_months[field_name] = np.stack(planes)
+                if field_name == "precip_raw":
+                    observed_months[field_name] /= DAYS[:, None, None]
         elevation = context(data["elevation"])
         current_u = current_v = None
         if "current_u" in available and "current_v" in available:
@@ -495,7 +504,7 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
         source_revision=_revision(source_stamp),
         world_seed=int(cfg.seed or 0), rotation_sign=rotation_sign(cfg),
         radius_km=radius_km, flat_world=flat_world,
-        diagnostics=diagnostic_inputs,
+        diagnostics=diagnostic_inputs, observed_months=observed_months,
         land_native=land_full,
         rain_mm_day=_rain_calibration(frames, annual_rain,
                                       float(getattr(cfg, "year_length_days", 365.25))),
@@ -631,9 +640,18 @@ def blended_field(year: YearData, field: str, phase: float) -> np.ndarray:
     low, high, weight = season_blend(len(year.seasons), phase)
     a = year.frames[year.seasons[low]][field]
     b = year.frames[year.seasons[high]][field]
-    if weight <= 1e-9:
-        return a.copy()
-    return (1.0 - weight) * a + weight * b
+    seasonal = a.copy() if weight <= 1e-9 else (1.0 - weight) * a + weight * b
+    monthly = year.observed_months.get(field)
+    if monthly is None:
+        return seasonal
+    from .observed_earth import month_blend
+    left, right, fraction = month_blend(phase, year.orbit["orbital_eccentricity"], year.orbit["periapsis_phase_deg"])
+    values = (1.0 - fraction) * monthly[left] + fraction * monthly[right]
+    if field == "precip_raw":
+        if not year.rain_mm_day:
+            return seasonal
+        values /= year.rain_mm_day
+    return np.where(year.land & np.isfinite(values), values, seasonal).astype(seasonal.dtype)
 
 
 def step_phase(step: int, steps: int) -> float:

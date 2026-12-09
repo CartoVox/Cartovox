@@ -196,10 +196,13 @@ def _json_scalar(value: Any) -> Any:
 
 
 def _cell(data: np.lib.npyio.NpzFile, name: str, row: int, col: int,
-          shape: tuple[int, int], default: Any = None) -> Any:
+          shape: tuple[int, int], default: Any = None, *, months: bool = False) -> Any:
     if name not in data.files:
         return default
     array = data[name]
+    if months and array.shape == (12, *shape):
+        series = array[:, row, col]
+        return [float(value) for value in series] if np.all(series != -9999.) else None
     if array.shape != shape:
         return default
     return _json_scalar(array[row, col])
@@ -1543,6 +1546,9 @@ def inspect_world_cell(world_dir: str, latitude: float,
             "domestication": domestication,
             "climate": {
                 "koppen": koppen,
+                **({"monthly_temperature_c": _cell(data, "observed_temp_monthly", row, col, shape, months=True),
+                    "monthly_precipitation_mm": _cell(data, "observed_precip_monthly", row, col, shape, months=True)}
+                   if "observed_temp_monthly" in data.files else {}),
                 "sea_ice": sea_ice,
                 "marine_zone": marine_zone,
                 "temperature_annual_c": _round(_cell(

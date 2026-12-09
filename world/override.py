@@ -4898,7 +4898,10 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
             temp_warmest=lambda: clim.temp_warmest.astype(np.float32),
             temp_coldest=lambda: clim.temp_coldest.astype(np.float32),
             precip_annual=lambda: clim.precip_annual.astype(np.float32),
-            **({"observed_koppen": clim.observed_koppen} if cfg.real_earth == "observed" else {}),
+            **(dict(observed_koppen=clim.observed_koppen,
+                    observed_temp_monthly=clim.observed_temp_monthly,
+                    observed_precip_monthly=clim.observed_precip_monthly)
+               if cfg.real_earth == "observed" else {}),
             **moisture_export_fields(clim),
             **ridge_export_fields(ridge_analysis),
             wind_u=lambda: clim.wind_u_annual.astype(np.float32),

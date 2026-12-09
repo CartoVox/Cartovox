@@ -48,6 +48,20 @@ def month_field(values, shape, missing, scale, offset):
                      where=weight > 0) * scale + offset
 
 
+def month_blend(phase, eccentricity, precession):
+    """Calendar-month midpoints relative to the northern spring equinox (March 20)."""
+    from .calendar import day_for_solar_longitude
+    from .orbit import PHASE_ZERO_SOLAR_LONGITUDE_DEG
+    days = DAYS.sum()
+    day = (day_for_solar_longitude(PHASE_ZERO_SOLAR_LONGITUDE_DEG + 360. * phase,
+                                   days, eccentricity, precession) + DAYS[:2].sum() + 19.) % days
+    centres = np.cumsum(DAYS) - DAYS / 2
+    next_index = np.searchsorted(centres, day, side="right") % 12
+    previous = (next_index - 1) % 12
+    fraction = ((day - centres[previous]) % days) / ((centres[next_index] - centres[previous]) % days)
+    return previous, next_index, fraction
+
+
 def _labels(values, shape):
     rows = ((np.arange(shape[0]) + .5) * values.shape[0] / shape[0]).astype(int)
     cols = ((np.arange(shape[1]) + .5) * values.shape[1] / shape[1]).astype(int)
@@ -89,6 +103,11 @@ class Observations:
         t, p = self.temperature, self.precipitation
         measured_t = climate.land & np.isfinite(t).all(axis=0)
         measured_p = climate.land & np.isfinite(p).all(axis=0)
+
+        # The saved world carries the same monthly measurements used here.
+        # A finite sentinel keeps archive validity checks and old readers simple.
+        climate.observed_temp_monthly = np.where(measured_t, t, -9999.).astype(np.float32)
+        climate.observed_precip_monthly = np.where(measured_p, p, -9999.).astype(np.float32)
 
         def replace(current, values, mask):
             return np.where(mask, values, current)
