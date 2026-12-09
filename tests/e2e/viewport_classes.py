@@ -145,6 +145,7 @@ LAYOUT = frozenset({
     "test_dynasty_studio_journey.py",
     "test_exomoon_flow.py",
     "test_export_layers_flow.py",
+    "test_seasonal_plates_flow.py",
     "test_export_menu_fits_flow.py",
     "test_first_run_why_flow.py",
     "test_foundry_module_flow.py",
