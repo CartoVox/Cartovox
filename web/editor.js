@@ -744,9 +744,13 @@ class MapEditor {
         this.sliderValue(event.target), { fromSlider: true }));
     const sculpt = window.AtlasSculptPreview;
     this.listen(document.getElementById('editor-target-input'),
-      'change', event => this.setBrushTargetM(sculpt.readMeasure(event.target, this.brushTargetM), { manual: true }));
+      'change', event => this.setBrushTargetM(sculpt?.readMeasure
+        ? sculpt.readMeasure(event.target, this.brushTargetM) : Number(event.target.value), { manual: true }));
     const heightMode = document.getElementById('editor-height-mode');
+    // Like every other control here, the height tools are optional: a page
+    // without them (or without the sculpt preview script) still opens.
     const localizeModes = () => {
+      if (!heightMode || !sculpt?.heightModeOptions) return;
       heightMode.innerHTML = sculpt.heightModeOptions(editorText);
       heightMode.value = this.brushHeightMode;
     };
@@ -756,7 +760,7 @@ class MapEditor {
       this.updateToolControls();
       this.brushChanged();
     });
-    this.levelPalette ||= sculpt.createLevelPalette(document.getElementById('editor-sculpt-levels'), {
+    this.levelPalette ||= sculpt?.createLevelPalette?.(document.getElementById('editor-sculpt-levels'), {
       t: editorText, worldId: () => this.currentWorldId, target: () => this.brushTargetM,
       choose: height => this.setBrushTargetM(height, { manual: true }),
       say: message => this.flashProblem(message),

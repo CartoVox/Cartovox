@@ -223,6 +223,7 @@ LAYOUT = frozenset({
     "test_sculpt_overwrite_flow.py",
     "test_sculpt_projection_flow.py",
     "test_sculpt_protection_flow.py",
+    "test_sculpt_real_units_flow.py",
     "test_sculpt_review_flow.py",
     "test_sculpt_straight_polygon_flow.py",
     "test_sculpt_workspace_flow.py",
