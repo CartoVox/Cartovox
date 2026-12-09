@@ -1465,7 +1465,8 @@
       const mapLabel = surface.dataset.mapLabel ? t(surface.dataset.mapLabel) : t('map');
       button.setAttribute('aria-label', expanded ? t('Exit fullscreen: {map}', { map: mapLabel })
         : t('View fullscreen: {map}', { map: mapLabel }));
-      button.title = expanded ? t('Exit fullscreen') : t('View map fullscreen');
+      button.title = expanded ? t('Leave fullscreen and return to the page.')
+        : t('Show this map fullscreen; press Escape to return.');
       const text = button.querySelector('span');
       if (text) text.textContent = expanded ? t('Exit fullscreen') : t('Fullscreen');
       button.querySelector('use')?.setAttribute('href', expanded ? '#i-collapse' : '#i-expand');

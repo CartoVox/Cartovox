@@ -562,7 +562,7 @@
           <span class="title-item-label" data-i18n="Discover">Discover</span>
           <span class="title-item-note" data-i18n="Curated worlds to build in one click">Curated worlds to build in one click</span>
         </button>
-        <button type="button" class="title-item" data-title-action="write" data-open-workspace="write" data-i18n-attrs="title" title="Compendium, chronicle and manuscript">
+        <button type="button" class="title-item" data-title-action="write" data-open-workspace="write" data-i18n-attrs="title" title="Open Write: the compendium, chronicle and manuscript for this world.">
           <span class="title-item-label" data-i18n="Write">Write</span>
           <span class="title-item-note" data-i18n="Compendium, chronicle and manuscript">Compendium, chronicle and manuscript</span>
         </button>
@@ -726,7 +726,7 @@
            Search heads the rail's lower group. -->
       <div class="brand-group">
         <button type="button" id="rail-start" class="brand-start" data-open-start-screen
-                title="Back to the start screen · ⌘⇧H" aria-label="Start screen" data-i18n-attrs="title aria-label">
+                title="Go back to the start screen; your open world stays as it is. · ⌘⇧H" aria-label="Start screen" data-i18n-attrs="title aria-label">
           <span class="brand-mark" aria-hidden="true">
             <img src="app-icon-192.png" alt="">
           </span>
@@ -3905,7 +3905,7 @@
                       <span data-i18n="Look">Look</span>
                       <div class="tool-group" role="group" aria-label="Navigate the map" data-i18n-attrs="aria-label">
                         <button class="editor-tool-btn active" data-tool="view" title="Explore the map (V or Esc)" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-hand"/></svg><span data-i18n="Explore">Explore</span></button>
-                        <button class="editor-tool-btn" data-tool="select" title="Select a generated feature (Q)" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-select"/></svg><span data-i18n="Select">Select</span></button>
+                        <button class="editor-tool-btn" data-tool="select" title="Select a generated feature on the map to edit it (Q)" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-select"/></svg><span data-i18n="Select">Select</span></button>
                       </div>
                     </div>
                     <div class="sculpt-tool-group" data-tool-group="paint">
@@ -4757,7 +4757,7 @@
                   <button id="btn-redo-edit" class="btn btn-ghost btn-sm" disabled data-i18n="Redo" data-i18n-attrs="title" title="Restore the terrain edit you last undid.">Redo</button>
                   <button id="btn-apply-resimulate" class="btn btn-primary btn-sm" data-i18n-attrs="title" title="Review the waiting map edits and their effect before applying the new simulation." data-i18n="Review &amp; re-simulate">Review &amp; re-simulate</button>
                   <button id="btn-clear-edits" class="icon-btn" type="button"
-                          title="Discard edits" aria-label="Discard terrain edits" data-i18n-attrs="title aria-label">
+                          title="Discard every unsaved terrain change since the last rebuild; the saved world stays as it is." aria-label="Discard terrain edits" data-i18n-attrs="title aria-label">
                     <svg class="icon"><use href="#i-trash"/></svg>
                   </button>
                 </div>
@@ -6148,7 +6148,7 @@
                   </div>
                   <div class="cell-inspector-actions">
                     <button id="btn-report-this-place" class="btn btn-ghost btn-sm"
-                            type="button" title="Report this place to the developers" data-i18n="Report this place" data-i18n-attrs="title">
+                            type="button" title="Report this place to the developers so they can check its name or position." data-i18n="Report this place" data-i18n-attrs="title">
                       Report this place
                     </button>
                     <button id="btn-close-cell-inspector" class="icon-btn" type="button" data-panel-close
@@ -7603,7 +7603,7 @@
                       <option value="orthographic" data-i18n="Orthographic">Orthographic</option>
                       <option value="winkel-tripel" data-i18n="Winkel tripel">Winkel tripel</option>
                       <option value="sinusoidal" data-i18n="Sinusoidal">Sinusoidal</option>
-                      <option value="goode-homolosine" data-i18n="Goode" title="Interrupted Goode homolosine" data-i18n-attrs="title">Goode</option>
+                      <option value="goode-homolosine" data-i18n="Goode" title="Draw the map with the Interrupted Goode homolosine projection." data-i18n-attrs="title">Goode</option>
                       <option value="mercator">Mercator</option>
                       <option value="gott" data-i18n="Two hemispheres">Two hemispheres</option>
                       <option value="cahill" data-i18n="Cahill butterfly">Cahill butterfly</option>
@@ -8099,7 +8099,7 @@
               <p id="atlas-zoom-status" class="atlas-zoom-status" role="status" aria-live="polite" hidden></p>
               <div class="map-view-controls" role="group" aria-label="Atlas map view" data-i18n-attrs="aria-label">
                 <button type="button" id="atlas-zoom-out" title="Show a wider area around the current view." aria-label="Zoom out" data-i18n-attrs="title aria-label">−</button>
-                <button type="button" id="atlas-zoom-fit" title="Fit the whole plate" aria-label="Fit" data-i18n="Fit" data-i18n-attrs="title aria-label">Fit</button>
+                <button type="button" id="atlas-zoom-fit" title="Fit the whole plate in the window." aria-label="Fit" data-i18n="Fit" data-i18n-attrs="title aria-label">Fit</button>
                 <button type="button" id="atlas-zoom-actual" title="Actual pixels: one plate pixel to each screen pixel" aria-label="Actual pixels" data-i18n-attrs="title aria-label">1:1</button>
                 <button type="button" id="atlas-zoom-in" title="Magnify the map around the current view." aria-label="Zoom in" data-i18n-attrs="title aria-label">+</button>
                 <span id="atlas-zoom-label" class="map-view-scale" aria-live="polite"></span>

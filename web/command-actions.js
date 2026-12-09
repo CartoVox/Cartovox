@@ -357,7 +357,9 @@
       { id: 'set:updates', group: 'Settings', label: 'Updates & support',
         aliases: ['Check for updates', uiText('Check for updates')], run: settingsTab('updates') },
       { id: 'set:releases', group: 'Settings', label: 'Release notes', run: settingsTab('releases') },
-      { id: 'go:library', group: 'Go to', label: 'Library · World Library', run: () => go('archive') },
+      { id: 'go:library', group: 'Go to', label: 'Library · World Library',
+        hint: 'Saved worlds and recoverable trash',
+        tip: 'Open the Library and show your saved worlds.', run: () => go('archive') },
     ];
   }
 

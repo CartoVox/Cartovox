@@ -259,7 +259,9 @@
       readout.hidden = !shown;
       hud.classList.toggle('is-bar-hidden', !shown);
       barSwitch?.setAttribute('aria-pressed', String(shown));
-      if (barSwitch) barSwitch.title = shown ? t('Hide the toolbar') : t('Show the toolbar');
+      if (barSwitch) barSwitch.title = shown
+        ? t('Hide the map toolbar; the map itself does not change.')
+        : t('Show the map toolbar with its map actions.');
       if (!shown) closeMenus();
       if (save) writePref();
       resize();
@@ -304,11 +306,13 @@
         legend.classList.toggle('is-legend-collapsed', collapsed);
       }
       const label = collapsed ? t('Show map key') : t('Hide map key');
+      const detail = collapsed ? t('Show the map key without changing the map.')
+        : t('Hide the map key; the map itself does not change.');
       toggle.setAttribute('aria-expanded', String(!collapsed));
       if (toggle.dataset.label !== label) {
         toggle.dataset.label = label;
         toggle.setAttribute('aria-label', label);
-        toggle.title = label;
+        toggle.title = detail;
         toggle.textContent = collapsed ? t('Key') : '';
       }
     }
@@ -756,7 +760,9 @@
       // reader's language arrives or changes.
       win.addEventListener('atlas:interface-language-changed', () => {
         grip.title = t('Drag to move; double-click to return');
-        barSwitch.title = dock.hidden ? t('Show the toolbar') : t('Hide the toolbar');
+        barSwitch.title = dock.hidden
+          ? t('Show the map toolbar with its map actions.')
+          : t('Hide the map toolbar; the map itself does not change.');
       });
       if (win.MutationObserver) {
         // Popovers are placed before they paint: a mutation callback runs

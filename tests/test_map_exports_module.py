@@ -385,9 +385,10 @@ def test_the_chip_on_screen_saves_the_map_as_shown():
         opened:calls.filter(row=>row[0]==='open').map(row=>row[1]),
         announced:calls.filter(row=>row[0]==='announce').map(row=>[row[1],row[2]])}));
     """)
+    on_screen_tip = "Save the map exactly as it is shown on screen."
     assert result["stretched"] == [
         ["btn-dl-stretched", "true", "Current map as shown: Stretched, turned 90° E",
-         "Current map as shown: Stretched, turned 90° E", False],
+         on_screen_tip, False],
         ["btn-dl-robinson", None, "Current map as a Robinson PNG", None, False],
         ["btn-dl-mercator-shown", None, "Current map as shown: Mercator", None, True],
         ["btn-dl-mercator", None, "Current map as a Web Mercator PNG", "The square sheet", False]]
@@ -396,7 +397,7 @@ def test_the_chip_on_screen_saves_the_map_as_shown():
         ["btn-dl-stretched", None, "Current map as a Stretched PNG", None, False],
         ["btn-dl-robinson", None, "Current map as a Robinson PNG", None, False],
         ["btn-dl-mercator-shown", "true", "Current map as shown: Mercator",
-         "Current map as shown: Mercator", False],
+         on_screen_tip, False],
         ["btn-dl-mercator", None, "Current map as a Web Mercator PNG", "The square sheet", False]]
     assert result["plain"][0] == ["btn-dl-stretched", "true", "Current map as a Stretched PNG", None, False]
     assert result["plain"][2][4] is True

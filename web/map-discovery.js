@@ -118,7 +118,10 @@
         const label = !active ? t('Favourite this map layer')
           : on ? t('Remove {map} from favourites', { map: title }) : t('Add {map} to favourites', { map: title });
         favourite.setAttribute('aria-label', label);
-        favourite.title = label;
+        // The star's name is short; the tip says what happens to the map.
+        favourite.title = !active ? label
+          : on ? t('Take this map style out of your favourites.')
+          : t('Save this map style to your favourites so it is easy to find again.');
       }
       const enabled = Boolean(world && state.mapCatalog.length);
       const search = node('map-layer-search');

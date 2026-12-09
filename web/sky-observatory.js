@@ -217,7 +217,7 @@
     ['#sky-layer-caption','Layer'],['#sky-day-caption','Date'],['#sky-observer-caption','Observer'],['#sky-lat-caption','Latitude'],['#sky-lon-caption','Longitude'],
     ['#sky-assumptions .side-note','Local solar time: midnight is 0; noon is half the day length.']])host.querySelector(selector).textContent=t(label);
    host.setAttribute('aria-label',t('Sky & planet'));
-   node('sky-export').title=t('Export sky catalogue');node('sky-export').setAttribute('aria-label',t('Export sky catalogue'));
+   node('sky-export').title=t('Export the chosen sky catalogue or sheet as a file.');node('sky-export').setAttribute('aria-label',t('Export sky catalogue'));
    host.querySelector('.sky-close').setAttribute('aria-label',t('Close sky & planet'));
    node('sky-map').alt=t('Planetary sky map');node('sky-stars').setAttribute('aria-label',t('Local night sky'));
    node('sky-play').textContent=t(playing?'Pause':'Play');
@@ -787,7 +787,7 @@
      <section id="sky-constellations" class="sky-constellations" aria-labelledby="sky-cons-title" hidden></section>
      <section id="sky-body-map" class="sky-body-map" aria-labelledby="sky-bm-title" hidden></section>
     </div>
-    <div class="modal-foot sky-foot"><p id="sky-status" role="status" aria-live="polite" data-i18n-live></p><button id="sky-refresh" type="button" class="btn btn-ghost" hidden>${escape(t('Try again'))}</button><label class="sky-export-what"><span class="sr-only" data-i18n="What to export">${escape(t('What to export'))}</span><select data-tip="Choose the sky catalogue, chart or printable sheet to download." id="sky-export-what">${EXPORTS.map(([value,label])=>`<option value="${value}">${escape(t(label))}</option>`).join('')}</select></label><button id="sky-export" type="button" class="btn btn-secondary" title="${escape(t('Export sky catalogue'))}" aria-label="${escape(t('Export sky catalogue'))}">${escape(t('Export'))}</button></div>`;
+    <div class="modal-foot sky-foot"><p id="sky-status" role="status" aria-live="polite" data-i18n-live></p><button id="sky-refresh" type="button" class="btn btn-ghost" hidden>${escape(t('Try again'))}</button><label class="sky-export-what"><span class="sr-only" data-i18n="What to export">${escape(t('What to export'))}</span><select data-tip="Choose the sky catalogue, chart or printable sheet to download." id="sky-export-what">${EXPORTS.map(([value,label])=>`<option value="${value}">${escape(t(label))}</option>`).join('')}</select></label><button id="sky-export" type="button" class="btn btn-secondary" title="${escape(t('Export the chosen sky catalogue or sheet as a file.'))}" aria-label="${escape(t('Export sky catalogue'))}">${escape(t('Export'))}</button></div>`;
    listen(host.querySelector('.sky-close'),'click',close);
    listen(node('sky-edit-constellations'),'click',editConstellations);
    listen(node('sky-body-maps'),'click',()=>mapBody(null));

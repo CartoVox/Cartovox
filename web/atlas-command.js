@@ -847,6 +847,7 @@
         id: 'settings:find', group: 'Settings',
         label: uiText('Find “{words}” in App settings').replace('{words}', words),
         hint: uiText('Every section at once'),
+        tip: uiText('Search every settings section at once.'),
         run: () => Promise.resolve(host.settingsSurface.open()).then(() => {
           const field = doc.getElementById('app-settings-find');
           if (!field) return;
@@ -904,7 +905,8 @@
         if (cmd.id.startsWith('set:')) row.dataset.tip = uiText('Open the {name} section of app settings.', {name: cmd.said || cmd.label});
         else if (cmd.id === 'goto:coordinates') row.dataset.tip = uiText(cmd.hint);
         else if (cmd.group === 'Open world') row.dataset.tip = uiText('Reopen {name}', {name: cmd.label});
-        else if (cmd.group === 'Go to') row.dataset.tip = uiText('Open {name}', {name: cmd.said || cmd.label});
+        else if (cmd.group === 'Go to') row.dataset.tip = cmd.tip
+          ? uiText(cmd.tip) : uiText('Open {name}', {name: cmd.said || cmd.label});
         else if (cmd.tip || cmd.purpose || cmd.hint) row.dataset.tip = uiText(cmd.tip || cmd.purpose || cmd.hint);
         // A map shows itself: this world's own picture of it, or, for a map
         // without one, its key's colours in the same frame. A row with no

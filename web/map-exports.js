@@ -908,7 +908,9 @@
           const restore = (name, plain) => (plain ? chip.setAttribute(name, plain) : chip.removeAttribute?.(name));
           if (asShown) {
             chip.setAttribute('aria-label', asShown);
-            chip.setAttribute('data-tip', asShown);
+            // The name carries the "as shown" detail; the tip says what
+            // clicking the chip saves, rather than repeating its name.
+            chip.setAttribute('data-tip', t('Save the map exactly as it is shown on screen.'));
           } else {
             restore('aria-label', dataset.plainLabel);
             restore('data-tip', dataset.plainTip);

@@ -239,7 +239,9 @@
       handle.setAttribute('aria-expanded', String(view.stage !== 'collapsed'));
       handle.setAttribute('aria-label', view.stage === 'collapsed'
         ? t('Show the key and edit panels') : t('Fold the key and edit panels away'));
-      handle.dataset.tip = handle.getAttribute('aria-label');
+      handle.dataset.tip = view.stage === 'collapsed'
+        ? t('Open the map key and edit panels beside the map.')
+        : t('Fold the map key and edit panels away; the map stays as it is.');
       keepSelectedClear(host, height + handleHeight());
     }
 

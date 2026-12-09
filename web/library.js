@@ -991,7 +991,7 @@
                      ${cover.book || coverImage(cover)}
                    </button>`}
               ${pending ? '' : `<button class="card-fav ${w.is_favorite ? 'starred' : ''}"
-                      title="${escapeHtml(w.is_favorite ? t('Remove from favourites') : t('Add to favourites'))}"
+                      title="${escapeHtml(w.is_favorite ? t('Remove this world from your favourites.') : t('Add this world to your favourites so it is easy to find in the Library.'))}"
                       aria-label="${escapeHtml(w.is_favorite ? t('Remove from favourites') : t('Add to favourites'))}"
                       data-ui-action="favorite-world" data-world-id="${worldId}" data-favorite="${!w.is_favorite}">
                 <svg class="icon"><use href="#i-star"/></svg>
@@ -1022,7 +1022,7 @@
                   ? `<button class="icon-btn" title="${escapeHtml(t('Cancel generation before removing this project'))}" aria-label="${escapeHtml(t('Delete unavailable while {name} is generating', { name: w.name }))}" disabled>
                       <svg class="icon"><use href="#i-trash"/></svg>
                     </button>`
-                  : `<button class="icon-btn btn-danger action-apart" title="${escapeHtml(t('Delete world'))}" aria-label="${escapeHtml(t('Delete {name}', { name: w.name }))}"
+                  : `<button class="icon-btn btn-danger action-apart" title="${escapeHtml(t('Move this world to the Trash; you can restore it from the Library’s Trash.'))}" aria-label="${escapeHtml(t('Delete {name}', { name: w.name }))}"
                         data-ui-action="delete-world" data-world-id="${worldId}">
                       <svg class="icon"><use href="#i-trash"/></svg>
                     </button>`}
@@ -1053,7 +1053,7 @@
       const menu = `card-more-${index}`;
       return `<div class="card-more">
             <button class="icon-btn" type="button" data-card-more aria-haspopup="menu" aria-expanded="${open}"
-                    aria-controls="${menu}" title="${escapeHtml(t('More actions'))}"
+                    aria-controls="${menu}" title="${escapeHtml(t('Open the other actions for this world: rename, duplicate, archive, back up and more.'))}"
                     aria-label="${escapeHtml(t('More actions for {name}', { name: w.name }))}">
               <svg class="icon"><use href="#i-more"/></svg>
             </button>

@@ -135,11 +135,15 @@
           const none = doc.createElement('option');
           none.value = '';
           none.textContent = t('None — just this report');
+          none.title = t('Leave the checklist empty; the report is still saved.');
           select.appendChild(none);
           catalog.checklists.forEach((entry) => {
             const option = doc.createElement('option');
             option.value = entry.id;
             option.textContent = t(entry.label);
+            // The checklist's note says what it covers; the picker's own
+            // word ("optional") was all a reader got before.
+            option.title = t(entry.note);
             select.appendChild(option);
           });
         }

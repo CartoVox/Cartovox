@@ -261,7 +261,7 @@
         const numeric = !['text'].includes(column.kind);
         const unit = column.kind === 'measure' ? '' : unitLabel(column.kind, unitSystem());
         return `<th scope="col" aria-sort="${state}" class="${numeric ? 'is-number' : ''}">
-          <button type="button" data-tip="${escapeHtml(t('Sort by {label}', { label: column.label }))}" data-facts="sort" data-table="${escapeHtml(table.key)}" data-key="${escapeHtml(column.key)}"
+          <button type="button" data-tip="${escapeHtml(t('Sort this table by {label}; click again to reverse.', { label: column.label }))}" data-facts="sort" data-table="${escapeHtml(table.key)}" data-key="${escapeHtml(column.key)}"
             aria-label="${escapeHtml(unit ? t('Sort by {label} ({unit})', { label: column.label, unit }) : t('Sort by {label}', { label: column.label }))}">${escapeHtml(column.label)}${
               unit ? ` <span class="world-facts-unit">${escapeHtml(unit)}</span>` : ''}<span class="world-facts-sort" aria-hidden="true">${active ? (sort.descending ? '▼' : '▲') : ''}</span></button></th>`;
       }).join('');
@@ -300,7 +300,7 @@
             const chosen = sortColumn?.key === column.key && Boolean(sort.descending) === descending;
             const label = `${labels[columns.indexOf(column)]}, ${words}`;
             if (inline) {
-              return `<button type="button" data-tip="${escapeHtml(t('Sort by {label}', { label: column.label }))}" data-facts="sort" data-table="${escapeHtml(table.key)}"
+              return `<button type="button" data-tip="${escapeHtml(t('Sort this table by {label}; click again to reverse.', { label: column.label }))}" data-facts="sort" data-table="${escapeHtml(table.key)}"
                 data-key="${escapeHtml(column.key)}" data-way="${descending ? 'down' : 'up'}"
                 aria-pressed="${chosen}">${escapeHtml(label)}</button>`;
             }
@@ -313,7 +313,7 @@
           <h4>${escapeHtml(table.title)}<span class="world-facts-count">${total ? grouped(total) : ''}</span></h4>
           ${total ? (inline
             ? `<details class="world-facts-sort-picker"><summary>${sortLabel}</summary><div>${choices}</div></details>`
-            : `<select class="world-facts-sort-picker" data-facts-sort-picker data-tip="${sortLabel}" data-table="${escapeHtml(table.key)}"
+            : `<select class="world-facts-sort-picker" data-facts-sort-picker data-tip="${escapeHtml(t('Choose a column and a direction to sort this table.'))}" data-table="${escapeHtml(table.key)}"
               aria-label="${sortLabel}">${sortColumn ? '' : '<option value="" selected data-i18n="As listed">As listed</option>'}${choices}</select>`) : ''}
           ${total ? `<button type="button" class="world-facts-download" data-tip="${escapeHtml(t('Download {title} as CSV', {title: table.title}))}" data-facts="csv" data-table="${escapeHtml(table.key)}"
             aria-label="${escapeHtml(t('Download {title} as CSV', { title: table.title }))}">CSV</button>` : ''}

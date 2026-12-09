@@ -1591,7 +1591,21 @@
           const slot = doc.querySelector?.(`#brief-index [data-brief-state="${name}"]`);
           if (slot && slot.textContent !== text) slot.textContent = text;
           const button = slot?.closest?.('[role="tab"]');
-          if (button) button.dataset.tip = `${button.querySelector('.brief-index-name')?.textContent.trim() || name}: ${text}`;
+          if (button) {
+            // The tab's name alone repeated the state ("Story: empty"). Say
+            // what opening the section covers, then its current state.
+            const section = button.querySelector('.brief-index-name')?.textContent.trim() || name;
+            const describe = {
+              story: t('Open {section} to describe the world’s past and peoples.', { section }),
+              planet: t('Open {section} to choose the world’s shape, size and orbit.', { section }),
+              land: t('Open {section} to shape the continents, coasts and terrain.', { section }),
+              peoples: t('Open {section} to choose who lives here and how they are organised.', { section }),
+              tongues: t('Open {section} to name the languages this world speaks.', { section }),
+              tectonics: t('Open {section} to move the plates and raise mountain belts.', { section }),
+              limits: t('Open {section} to set the checks a candidate must pass.', { section }),
+            }[name] || t('Open {section} in the brief.', { section });
+            button.dataset.tip = `${describe} ${t('Current state: {state}.', { state: text })}`;
+          }
         }
         const next = node('btn-create-to-candidates');
         if (next) {
