@@ -7377,13 +7377,13 @@
                       <span id="map-style-swatches" class="map-style-swatches" aria-hidden="true"></span>
                     </label>
                     <span id="map-style-note" class="map-style-note" role="status" aria-live="polite"></span>
-                    <details id="map-name-style" class="map-name-style">
+                    <details id="map-name-style" class="map-name-style" data-field-tip="Adjust {field} for the place names drawn on this map.">
                       <summary data-i18n="Map names">Map names</summary>
                       <label class="map-detail-control" for="map-name-size"><span data-i18n="Name size">Name size</span>
                         <input id="map-name-size" type="range" min="75" max="200" step="5" value="100" data-map-name-style="scale" disabled>
                         <output id="map-name-size-value" for="map-name-size">100%</output></label>
                       <label class="map-detail-control" for="map-name-font"><span data-i18n="Name font">Name font</span>
-                        <select id="map-name-font" data-map-name-style="font" disabled>
+                        <select id="map-name-font" data-map-name-style="font" disabled data-i18n-attrs="title" title="Choose the lettering style for place names on this map.">
                           <option value="look" data-i18n="The look's own">The look's own</option>
                           <option value="serif" data-i18n="Serif">Serif</option>
                           <option value="display" data-i18n="Decorative capitals">Decorative capitals</option>

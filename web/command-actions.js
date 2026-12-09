@@ -341,6 +341,7 @@
         needsWorld: true,
         run: () => openWorldStudio('AtlasCompassDesigner', designer => designer.open()) },
       { id: 'act:keys', group: 'Action', label: 'Keyboard shortcuts', hint: 'Press ?',
+        tip: uiText('See the keyboard shortcuts available in the app.'),
         run: () => showCheat(true) },
       { id: 'act:messages', group: 'Action', label: 'Messages from this session',
         hint: 'What CartoVox said, newest first',
@@ -539,6 +540,7 @@
       if (!label) return;
       add(button, {
         id: `menu:${button.id}`, group: 'Map tool', label,
+        tip: purpose(button) || uiText('Open {name} on the World map.', {name: label}),
         hint: [uiText('World · Map'), uiText('Tools'), heading(button.closest('[role="group"]'))]
           .filter(Boolean).join(' · '),
         needsWorld: true,
@@ -585,6 +587,7 @@
         const workspace = WORKSPACES[doc.querySelector(`.tab-btn[data-tab="${tab}"]`)?.dataset.workspace] || '';
         add(button, {
           id: `open:${button.id}`, group: 'Studio', label,
+          tip: purpose(button) || uiText('Open {name} in the {workspace} workspace.', {name: label, workspace: uiText(workspace || TAB_LABELS[tab] || tab)}),
           hint: [workspace, TAB_LABELS[tab] || tab].filter(Boolean).map(part => uiText(part)).join(' · '),
           run: () => {
             go(tab);
@@ -603,21 +606,8 @@
      appearance. */
   function extraCommands(context) {
     const { doc, go, after, click, advanced, uiText } = context;
-    const lorePage = (kind, label, id, keywords) => ({
-      id: `lore:${kind}`, group: 'Studio', label,
-      tip: uiText('Open the {name} editor in the Compendium.', {name: uiText(label)}),
-      hint: [uiText('Write'), uiText('Compendium'), uiText('Your lore')].join(' · '),
-      keywords, feature: true, needsWorld: true,
-      run: () => {
-        go('dossier');
-        after(() => {
-          doc.querySelector('#codex-category-list .codex-nav-link[data-view="lore"]')?.click();
-          after(() => click(id), 160);
-        }, 80);
-      },
-    });
-    const meridian = (id, label, keywords, act) => ({
-      id: `view:${id}`, group: 'Map tool', label,
+    const meridian = (id, label, tip, keywords, act) => ({
+      id: `view:${id}`, group: 'Map tool', label, tip: uiText(tip),
       hint: [uiText('World · Map'), uiText('Map appearance')].join(' · '),
       keywords, feature: true, needsWorld: true,
       run: () => {
@@ -630,13 +620,15 @@
       },
     });
     return [
-      { id: 'planet:rings', group: 'Control', label: 'Rings', hint: [uiText('Create'), uiText('Planet')].join(' · '),
+      { id: 'planet:rings', group: 'Control', label: 'Rings',
+        tip: uiText('Open the controls for adding rings to this planet.'), hint: [uiText('Create'), uiText('Planet')].join(' · '),
         keywords: 'planetary rings ring shadow ringed planet', feature: true,
         run: () => advanced({ setting: 'rings_enabled' }) },
-      { id: 'planet:second-star', group: 'Control', label: 'Second star', hint: [uiText('Create'), uiText('Planet')].join(' · '),
+      { id: 'planet:second-star', group: 'Control', label: 'Second star',
+        tip: uiText('Open the star system settings to add or change the companion star.'), hint: [uiText('Create'), uiText('Planet')].join(' · '),
         keywords: 'two suns binary stars double star companion star twin suns', feature: true,
         run: () => advanced({ setting: 'star_system' }) },
-      meridian('map-name-style', 'Map names', 'text size font labels outline halo map lettering type size',
+      meridian('map-name-style', 'Map names', 'Choose the lettering style for place names on this map.', 'text size font labels outline halo map lettering type size',
         control => { if (control) { control.open = true; control.querySelector('summary')?.focus(); } }),
       { id: 'view:hex-width', group: 'Map tool', label: 'Hex width', feature: true, needsWorld: true,
         hint: uiText('Open a continent or region to set its hex width.'),
@@ -658,9 +650,9 @@
           go('studio');
           after(() => viewer?.AtlasMapExtras?.instance?.setGrid('hex'), 80);
         } },
-      meridian('map-meridian-range', 'Central meridian', 'meridian turn the world wrap cut seam longitude',
+      meridian('map-meridian-range', 'Central meridian', 'Adjust the central longitude to move the map’s seam.', 'meridian turn the world wrap cut seam longitude',
         control => control?.focus?.()),
-      meridian('map-meridian-ocean', 'Centre on ocean', 'center on ocean meridian seam keep continent whole',
+      meridian('map-meridian-ocean', 'Centre on ocean', 'Place the map seam over the ocean to keep more land together.', 'center on ocean meridian seam keep continent whole',
         control => control?.click?.()),
     ];
   }
