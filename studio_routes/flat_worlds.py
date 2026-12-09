@@ -770,7 +770,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
         "calendars/calendarium", "sky-dates", "sky-dates/day", "natal-sky",
         "place-shortlists", "map-measurements", "colour-ramps", "furniture-designs", "furniture-designs/preview", "edits", "sync-safety", "names", "lexicon",
         # The Compendium studios read saved subjects and artwork from the sheet.
-        "tokens", "dynasty", "tongues/studio", "tongues/font", "lineages", "arms/more", "arms/more/file",
+        "tokens", "dynasty", "tongues/studio", "tongues/font", "tags", "lineages", "arms/more", "arms/more/file",
         "title-picture", "rebuild-drafts", "story-canvases",
         "manuscript", "manuscript/chapter", "manuscript/history", "manuscript/search",
         "manuscript/text", "manuscript/export", "manuscript/ebook-check", "manuscript/links", "manuscript/glossary",
@@ -786,7 +786,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
     "world_mutations": frozenset({
         "story-pins", "observatory", "observatory/constellations", "observatory/constellations/lore", "body-maps",
         "", "calendars", "bestiary", "wildlife", "food-web", "map-measurements", "colour-ramps", "furniture-designs", "presentation", "manuscript", "lore_overrides",
-        "lore_overrides/merge", "weather-year/sheet", "ring-system", "tokens", "dynasty", "tongues/studio",
+        "lore_overrides/merge", "weather-year/sheet", "ring-system", "tokens", "dynasty", "tongues/studio", "tags",
         # Renaming in the Naming studio, one name or a batch (P5b).
         "names", "names/batch",
     }) | NATION_MUTATIONS | frozenset({"history/pins"}) | ATLAS_MUTATIONS,

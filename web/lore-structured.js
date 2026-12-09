@@ -444,6 +444,8 @@
     draft,
     busy = false,
     scopeControl = null,
+    tagsInput = null,
+    filing = null,
     loadTargets = async () => [],
     onSave = () => {},
     onCancel = () => {},
@@ -874,7 +876,7 @@
       section.append(scopeBox);
     }
 
-    const tags = el('input', null, {
+    const tags = tagsInput?.(draft.tagsText || '', draft.title || t(KIND_LABELS[kind]), 'ls-tags') || el('input', null, {
       type: 'text', id: 'ls-tags', autocomplete: 'off', maxlength: '600',
       'aria-label': t('Tags'), placeholder: t('arcane, sea-folk, council'),
     });
@@ -882,6 +884,7 @@
     tags.disabled = busy;
     tags.addEventListener('input', () => { draft.tagsText = tags.value; });
     section.append(field(t('Tags'), tags));
+    if (filing) section.append(filing);
 
     const actions = el('div', null, { class: 'btn-row' });
     const save = el('button', saveLabel[kind], { type: 'button', class: 'btn btn-primary btn-sm', id: 'ls-save' });

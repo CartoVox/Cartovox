@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from playwright.sync_api import expect
 
@@ -133,6 +135,8 @@ def test_studio_palette_has_one_direct_door_per_structured_kind(atlas_page):
 @pytest.mark.parametrize("retry_catalog", [False, True], ids=["direct", "after-read-error"])
 def test_saved_chart_opens_on_its_slug_from_search_and_stays_open_from_studios(atlas_page, retry_catalog):
     from tests.test_structured_lore_editors import _save_structured
+    from world import author_tags
+    from world.lore_override import get_lore_overrides, save_lore_overrides
 
     from compendium_helpers import open_gazetteer_entry
     from test_world_authoring_flow import open_tool
@@ -142,6 +146,10 @@ def test_saved_chart_opens_on_its_slug_from_search_and_stays_open_from_studios(a
         "kind": "pantheon", "summary": "Before the flood",
         "deities": [{"id": "d1", "name": "Aster"}],
     })
+    author_tags.update(str(world), {"action": "create", "name": "coast", "revision": 0})
+    author = get_lore_overrides(str(world))
+    author["note_meta"]["the-old-court"]["fields"]["Festival"] = "Lantern walk"
+    save_lore_overrides(str(world), author)
     saved = (world / "lore_overrides.json").read_bytes()
     page = atlas_page.page
     if retry_catalog:
@@ -172,6 +180,24 @@ def test_saved_chart_opens_on_its_slug_from_search_and_stays_open_from_studios(a
     expect(page.locator("#lore-structured-editor")).to_have_count(1)
     page.locator("#ls-cancel").click()
     assert (world / "lore_overrides.json").read_bytes() == saved
+
+    # Filing from the card is the same chart editor. Keep custom fields while
+    # refreshing the infobox fact derived from the chart, on its original slug.
+    card = page.locator('[data-lore-entry="lore:note:the-old-court"]')
+    card.get_by_role("button", name="Change the category or scope of The Old Court").click()
+    chart = page.locator("#lore-structured-editor")
+    expect(chart.locator("#lore-filing-category")).to_be_focused()
+    expect(chart.locator('[data-lore-field="Festival"]')).to_have_value("Lantern walk")
+    chart.locator("#lore-filing-category").select_option("era")
+    chart.locator("[data-ls-deity-name='0']").fill("Vesper")
+    chart.locator("#ls-tags").focus()
+    expect(chart.locator('#ls-tags-known option[value="coast"]')).to_have_count(1)
+    chart.locator("#ls-tags").fill("coast")
+    chart.locator("#ls-save").click()
+    expect(card).to_be_visible()
+    meta = json.loads((world / "lore_overrides.json").read_bytes())["note_meta"]["the-old-court"]
+    assert meta["fields"]["Festival"] == "Lantern walk" and meta["fields"]["Worshipped"] == "Vesper"
+    assert meta["category"] == "era" and meta["tags"] == ["coast"]
 
 
 def test_lore_section_picker_opens_each_studio_home_in_both_tool_depths(atlas_page):

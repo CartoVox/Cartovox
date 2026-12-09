@@ -542,12 +542,16 @@
           parent: null,
         };
       }
+      structuredDraft.category = row?.category || api_.KIND_CATEGORY[kind];
+      structuredDraft.fields = { ...row?.fields };
+      structuredDraft.originalAutoFields = row ? api_.infoboxFields(row.structured) : {};
     }
 
-    function openStructured(kind, row = null) {
+    function openStructured(kind, row = null, filing = false) {
       startStructured(kind, row);
+      structuredDraft.filingOpen = filing;
       render();
-      doc.getElementById?.('ls-title')?.focus?.();
+      doc.getElementById?.(filing ? 'lore-filing-category' : 'ls-title')?.focus?.();
     }
 
     function saveStructured(draft, control) {
@@ -558,9 +562,17 @@
       let tags = [];
       try { tags = cleanTags(draft.tagsText); } catch (error) { message = error.message; render(); return null; }
       const clean = api_.normalize(draft.kind, draft.data, draft.scope);
-      const category = api_.KIND_CATEGORY[draft.kind] || 'note';
+      const category = draft.category;
       const text = api_.renderMarkdown(title, clean, draft.scope);
-      const fields = api_.infoboxFields(clean);
+      // Refresh the fields derived from the chart. An author may have added,
+      // changed or cleared an infobox field through the page’s filing controls.
+      const fields = { ...draft.fields };
+      const generated = api_.infoboxFields(clean);
+      for (const key of new Set([...Object.keys(draft.originalAutoFields), ...Object.keys(generated)])) {
+        if (fields[key] !== draft.originalAutoFields[key]) continue;
+        if (generated[key]) fields[key] = generated[key];
+        else delete fields[key];
+      }
       return run(async () => {
         const world = state.activeWorldId;
         let slug = draft.slug || '';
@@ -704,6 +716,28 @@
       return select;
     }
 
+    function structuredFiling(draft) {
+      const title = draft.title || t(globalThis.AtlasLoreStructured.KIND_LABELS[draft.kind]);
+      const details = element('details', null);
+      details.open = Boolean(draft.filingOpen);
+      details.append(element('summary', t('Page filing'), {
+        title: t('Change the category, parent page and infobox fields of this entry.'),
+      }));
+      details.addEventListener('toggle', () => { draft.filingOpen = details.open; });
+      const category = categorySelect(draft.category, title, 'lore-filing-category');
+      const fields = fieldsEditor(draft.category, draft.fields, title, values => { draft.fields = values; });
+      category.addEventListener('change', () => { draft.category = category.value; fields.kind(category.value); });
+      const parent = parentSelect(draft.parent, title, 'lore-filing-parent', draft.slug ? 'lore:note:' + draft.slug : '');
+      parent.addEventListener('change', () => { draft.parent = parent.value || null; });
+      for (const [label, control] of [[t('Category'), category], [t('Under'), parent]]) {
+        const field = element('label', null, { class: 'lore-catalog-field' });
+        field.append(element('span', label), control);
+        details.append(field);
+      }
+      details.append(fields.box);
+      return details;
+    }
+
     function tagsInput(value, label, id) {
       const input = element('input', null, { type: 'text', id, autocomplete: 'off', maxlength: '600',
         'aria-label': t('Tags of {entry}', { entry: label }), placeholder: t('war, north/coast, secret-society'),
@@ -712,14 +746,17 @@
       input.disabled = busy;
       // The tags this world already has, offered as the author types. Their
       // colours and explanations live on the Tags page (web/author-tags.js).
-      const known = context.authorTags?.()?.current?.() || [];
-      if (known.length && typeof element === 'function') {
-        const listId = `${id}-known`;
+      const listId = `${id}-known`;
+      doc.getElementById?.(listId)?.remove();
+      input.addEventListener('focus', async () => {
+        let saved;
+        try { saved = await context.ensureTags?.(); } catch (_) { return; }
+        if (!input.isConnected || !saved?.tags?.length) return;
         const list = element('datalist', null, { id: listId });
-        for (const tag of known) list.append(element('option', null, { value: tag.name }));
+        for (const tag of saved.tags) list.append(element('option', null, { value: tag.name }));
         input.setAttribute('list', listId);
-        (doc.body || doc.documentElement)?.append?.(list);
-      }
+        input.after(list);
+      }, { once: true });
       return input;
     }
 
@@ -936,7 +973,9 @@
         type: 'button', class: 'btn btn-ghost btn-sm', 'aria-label': t('Change the category or scope of {entry}', { entry: row.title }),
       });
       change.disabled = busy;
-      change.addEventListener('click', () => { editing = editing === row.id ? '' : row.id; render();
+      change.addEventListener('click', () => {
+        if (row.structured && globalThis.AtlasLoreStructured) { openStructured(row.structured.kind, row, true); return; }
+        editing = editing === row.id ? '' : row.id; render();
         doc.querySelector?.(`[data-lore-entry="${CSS_ESCAPE(row.id)}"] select`)?.focus(); });
       const read = element('button', t('Read it'), { type: 'button', class: 'btn btn-ghost btn-sm',
                                                   'aria-label': t('Read {entry}', { entry: row.title }) });
@@ -1168,6 +1207,8 @@
           busy,
           scopeControl: opts => scopeControl(doc, opts),
           loadTargets,
+          tagsInput,
+          filing: structuredFiling(structuredDraft),
           onSave: (draft, control) => saveStructured(draft, control),
           onCancel: () => {
             const slug = structuredDraft.slug;
