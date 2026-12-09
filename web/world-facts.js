@@ -240,7 +240,7 @@
         <span class="world-facts-figure-label">${escapeHtml(item.label)}</span>
         ${item.name ? `<small>${escapeHtml(item.name)}</small>` : ''}`;
       return located
-        ? `<li><button type="button" class="world-facts-highlight" data-facts="focus"
+        ? `<li><button type="button" class="world-facts-highlight" data-tip="${escapeHtml(t('Centre the map on this place.'))}" data-facts="focus"
              data-latitude="${item.lat}" data-longitude="${item.lon}"
              data-label="${escapeHtml(item.focus || item.name || item.label)}"
              aria-label="${escapeHtml(item.name ? t('{label}: {value}, {name}. Show on map', { label: item.label, value, name: item.name }) : t('{label}: {value}. Show on map', { label: item.label, value }))}">${inner}</button></li>`
@@ -261,7 +261,7 @@
         const numeric = !['text'].includes(column.kind);
         const unit = column.kind === 'measure' ? '' : unitLabel(column.kind, unitSystem());
         return `<th scope="col" aria-sort="${state}" class="${numeric ? 'is-number' : ''}">
-          <button type="button" data-facts="sort" data-table="${escapeHtml(table.key)}" data-key="${escapeHtml(column.key)}"
+          <button type="button" data-tip="${escapeHtml(t('Sort by {label}', { label: column.label }))}" data-facts="sort" data-table="${escapeHtml(table.key)}" data-key="${escapeHtml(column.key)}"
             aria-label="${escapeHtml(unit ? t('Sort by {label} ({unit})', { label: column.label, unit }) : t('Sort by {label}', { label: column.label }))}">${escapeHtml(column.label)}${
               unit ? ` <span class="world-facts-unit">${escapeHtml(unit)}</span>` : ''}<span class="world-facts-sort" aria-hidden="true">${active ? (sort.descending ? '▼' : '▲') : ''}</span></button></th>`;
       }).join('');
@@ -279,7 +279,7 @@
           return `<td class="${kind === 'text' ? '' : 'is-number'}" data-label="${escapeHtml(labels[at])}">${value ? escapeHtml(value) : '<span class="world-facts-blank" aria-label="none" data-i18n-attrs="aria-label">—</span>'}</td>`;
         }).join('');
         const place = finite(row.lat) && finite(row.lon)
-          ? `<button type="button" class="world-facts-locate" data-facts="focus" data-latitude="${row.lat}" data-longitude="${row.lon}"
+          ? `<button type="button" class="world-facts-locate" data-tip="${escapeHtml(t('Centre the map on this place.'))}" data-facts="focus" data-latitude="${row.lat}" data-longitude="${row.lon}"
                data-label="${escapeHtml(row.focus || row[columns[0]?.key] || '')}" data-row="${index}"
                aria-label="${escapeHtml(t('Show {place} on the map', { place: row.focus || row[columns[0]?.key] || t('this place') }))}" data-i18n="Show on map">Show on map</button>`
           : '';
@@ -300,7 +300,7 @@
             const chosen = sortColumn?.key === column.key && Boolean(sort.descending) === descending;
             const label = `${labels[columns.indexOf(column)]}, ${words}`;
             if (inline) {
-              return `<button type="button" data-facts="sort" data-table="${escapeHtml(table.key)}"
+              return `<button type="button" data-tip="${escapeHtml(t('Sort by {label}', { label: column.label }))}" data-facts="sort" data-table="${escapeHtml(table.key)}"
                 data-key="${escapeHtml(column.key)}" data-way="${descending ? 'down' : 'up'}"
                 aria-pressed="${chosen}">${escapeHtml(label)}</button>`;
             }
@@ -313,9 +313,9 @@
           <h4>${escapeHtml(table.title)}<span class="world-facts-count">${total ? grouped(total) : ''}</span></h4>
           ${total ? (inline
             ? `<details class="world-facts-sort-picker"><summary>${sortLabel}</summary><div>${choices}</div></details>`
-            : `<select class="world-facts-sort-picker" data-facts-sort-picker data-table="${escapeHtml(table.key)}"
+            : `<select class="world-facts-sort-picker" data-facts-sort-picker data-tip="${sortLabel}" data-table="${escapeHtml(table.key)}"
               aria-label="${sortLabel}">${sortColumn ? '' : '<option value="" selected data-i18n="As listed">As listed</option>'}${choices}</select>`) : ''}
-          ${total ? `<button type="button" class="world-facts-download" data-facts="csv" data-table="${escapeHtml(table.key)}"
+          ${total ? `<button type="button" class="world-facts-download" data-tip="${escapeHtml(t('Download {title} as CSV', {title: table.title}))}" data-facts="csv" data-table="${escapeHtml(table.key)}"
             aria-label="${escapeHtml(t('Download {title} as CSV', { title: table.title }))}">CSV</button>` : ''}
         </header>
         ${table.note ? `<p class="world-facts-note">${escapeHtml(prose(table.note, unitSystem()))}</p>` : ''}
@@ -334,13 +334,13 @@
       const tabs = (view().sections || []).map(item => `<button type="button" role="tab"
           id="${prefix}-tab-${escapeHtml(item.key)}" aria-controls="${prefix}-section"
           aria-selected="${item.key === section ? 'true' : 'false'}" tabindex="${item.key === section ? '0' : '-1'}"
-          data-facts="section" data-section="${escapeHtml(item.key)}">${escapeHtml(item.label)}</button>`).join('');
+          data-tip="${escapeHtml(t('Read the figures and tables for {name}.', {name: item.label}))}" data-facts="section" data-section="${escapeHtml(item.key)}">${escapeHtml(item.label)}</button>`).join('');
       const highlights = (current?.highlights || []).map(highlightHtml).join('');
       const notes = (current?.notes || []).map(note => `<p class="world-facts-note">${escapeHtml(prose(note, unitSystem()))}</p>`).join('');
       host.innerHTML = `
         <div class="world-facts-bar">
           <div class="world-facts-tabs" role="tablist" aria-label="World facts sections" data-i18n-attrs="aria-label">${tabs}</div>
-          <button type="button" class="world-facts-download" data-facts="json"
+          <button type="button" class="world-facts-download" data-facts="json" data-tip="Download every World facts table as JSON"
             aria-label="Download every World facts table as JSON" data-i18n-attrs="aria-label" data-i18n="All as JSON">All as JSON</button>
         </div>
         <div id="${prefix}-section" class="world-facts-section" role="tabpanel"

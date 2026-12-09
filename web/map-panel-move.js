@@ -259,7 +259,7 @@
       if (!panel || !head || !key || panels.has(key)) return panels.get(key) || null;
       const grip = button('map-panel-grip', 'Move this panel', 'Drag to move; double-click to put it back');
       grip.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight ArrowUp ArrowDown Home');
-      const fold = button('map-panel-fold', 'Fold this panel');
+      const fold = button('map-panel-fold', 'Fold this panel', 'Switch between the panel heading and the full panel.');
       // The planet card's chevron (index.html's sprite): up to fold, down to open.
       const svg = 'http://www.w3.org/2000/svg';
       const icon = doc.createElementNS(svg, 'svg');

@@ -138,7 +138,7 @@
       const rows = viewsFor(task, state.mapCatalog).map(({view, line}) => {
         const selected = view.id === state.activeLayer;
         return `<li><button type="button" class="map-task-view${selected ? ' active' : ''}"
-                    data-map-task-view="${escapeHtml(view.id)}" aria-pressed="${selected}">
+                    data-map-task-view="${escapeHtml(view.id)}" data-tip="${escapeHtml(t(line))}" aria-pressed="${selected}">
                   <span class="map-task-view-title">${escapeHtml(t(view.title))}</span>
                   <span class="map-task-view-line" data-i18n="${escapeHtml(line)}">${escapeHtml(line)}</span>
                 </button></li>`;
@@ -157,7 +157,7 @@
         .slice(0, RECENT_SHOWN);
       box.hidden = !views.length;
       const buttons = views.map(view => `<button type="button" class="map-task-btn map-task-recent-btn"
-                data-map-task-view="${escapeHtml(view.id)}">${escapeHtml(t(view.title))}</button>`).join('');
+                data-map-task-view="${escapeHtml(view.id)}" data-tip="${escapeHtml(t('Switch the map to {name}.', {name: t(view.title)}))}">${escapeHtml(t(view.title))}</button>`).join('');
       box.innerHTML = views.length
         ? `<span class="map-task-recent-label" data-i18n="Opened lately">Opened lately</span>
            <div class="map-task-row" role="group" aria-label="Opened lately" data-i18n-attrs="aria-label">${buttons}</div>`

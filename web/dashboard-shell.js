@@ -1001,7 +1001,7 @@
     strong.textContent = zone.label;
     /* What a zone holds is a tip, not a line under every switch; it still
        feeds the search below. */
-    if (zone.note) row.setAttribute('data-tip', zone.note);
+    row.setAttribute('data-tip', zone.note || t('Choose whether {name} appears in this workspace.', { name: zone.label }));
     copy.append(strong);
     row.append(track, copy);
     return row;

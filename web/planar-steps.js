@@ -147,7 +147,7 @@
     bar.setAttribute('aria-label', t(label));
     const list = element('ol');
     const items = {};
-    steps.forEach(([id, title], index) => {
+    steps.forEach(([id, title, sentences], index) => {
       const item = element('li');
       item.dataset.ringStep = id;
       const go = element('button');
@@ -158,6 +158,7 @@
       number.textContent = String(index + 1);
       const name = element('span', title);
       name.className = 'ring-step-name';
+      go.title = sentences.map(sentence => t(sentence)).join(' ');
       go.append(number, name);
       go.addEventListener('click', () => goTo(id));
       item.append(go);
@@ -193,10 +194,12 @@
     }
 
     const back = button('Back', () => goTo(steps[index() - 1][0]));
+    back.title = t('Return to the previous step with your choices intact.');
     back.classList.add('ring-steps-back');
     const forward = element('button');
     forward.type = 'button';
     forward.className = 'btn btn-primary';
+    forward.title = t('Check the choices on this step and continue.');
     forward.addEventListener('click', advance);
     footer.insertBefore(back, submit);
     footer.insertBefore(forward, submit);
@@ -217,6 +220,7 @@
         text.textContent = said[id].filter(Boolean).join(' · ');
         const change = button('Change', () => goTo(id));
         change.setAttribute('aria-label', t('Change {step}', {step: t(name)}));
+        change.title = t('Return to {step} to revise these choices.', {step: t(name)});
         words.append(text, change);
         summaryList.append(term, words);
       }

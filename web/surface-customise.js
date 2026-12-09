@@ -116,6 +116,9 @@
       input.checked = checked;
       const key = operation === 'pin' ? 'Pin {tool}' : 'Show {tool}';
       input.setAttribute('aria-label', t(key, { tool: t(row.label) }));
+      holder.dataset.tip = operation === 'pin'
+        ? t('Keep {name} visible and add a shortcut to this workspace.', { name: t(row.label) })
+        : t('Choose whether {name} appears in this workspace.', { name: t(row.label) });
       holder.append(input, el('span', label));
       return holder;
     }
