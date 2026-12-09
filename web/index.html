@@ -13826,9 +13826,9 @@
         <canvas id="voxel-canvas" tabindex="0" role="img" aria-label="Interactive 3D terrain. Arrow keys orbit, plus and minus zoom, Shift and arrow keys pan. Press Home to reset and Enter to inspect the centre." aria-describedby="voxel-controls-help" data-i18n-attrs="aria-label"></canvas>
         <div class="voxel-status" id="voxel-status" role="status" aria-live="polite" data-i18n="Loading saved terrain…">Loading saved terrain…</div>
         <div class="voxel-stage-actions">
-          <button type="button" class="btn btn-ghost btn-sm" id="voxel-reset" data-i18n="Reset camera">Reset camera</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="voxel-top" data-i18n="Top view">Top view</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="voxel-horizon" data-i18n="Low angle">Low angle</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="voxel-reset" data-i18n="Reset camera" data-i18n-attrs="title" title="Return the camera to its starting position.">Reset camera</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="voxel-top" data-i18n="Top view" data-i18n-attrs="title" title="Look straight down on the terrain.">Top view</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="voxel-horizon" data-i18n="Low angle" data-i18n-attrs="title" title="Look across the terrain from a low angle.">Low angle</button>
           <button type="button" class="btn btn-ghost btn-sm" id="voxel-whole" disabled data-i18n="Whole world">Whole world</button>
         </div>
         <!-- The landscape cameras have a heading, so the arrow turns with it.
@@ -13842,14 +13842,14 @@
       <aside class="voxel-settings" aria-label="3D display settings" data-i18n-attrs="aria-label">
         <label class="voxel-surface-label" data-i18n="View style">View style<select id="voxel-surface"><option value="smooth" data-i18n="Landscape · smooth relief">Landscape · smooth relief</option><option value="planet" data-i18n="Planet · spherical relief">Planet · spherical relief</option><option value="voxel" data-i18n="Voxels · sculpted blocks">Voxels · sculpted blocks</option></select></label>
         <p id="voxel-surface-note" class="voxel-note"></p>
-        <label data-i18n="Colour layer">Colour layer<select id="voxel-mode"><option value="natural" data-i18n="Natural terrain">Natural terrain</option><option value="biomes" data-i18n="Biomes">Biomes</option><option value="elevation" data-i18n="Elevation">Elevation</option><option value="realms" data-i18n="Realm territories">Realm territories</option><option value="temperature" data-i18n="Annual temperature">Annual temperature</option><option value="rainfall" data-i18n="Annual rainfall">Annual rainfall</option></select></label>
+        <label data-i18n="Colour layer">Colour layer<select id="voxel-mode" data-i18n-attrs="title" title="Choose which map to draw over the 3D terrain."><option value="natural" data-i18n="Natural terrain">Natural terrain</option><option value="biomes" data-i18n="Biomes">Biomes</option><option value="elevation" data-i18n="Elevation">Elevation</option><option value="realms" data-i18n="Realm territories">Realm territories</option><option value="temperature" data-i18n="Annual temperature">Annual temperature</option><option value="rainfall" data-i18n="Annual rainfall">Annual rainfall</option></select></label>
         <p id="voxel-legend" class="voxel-note"></p>
         <div class="voxel-setting-pair">
           <label data-i18n="Detail">Detail<select id="voxel-detail" aria-describedby="voxel-detail-note"><option value="96" data-i18n="Low · 96">Low · 96</option><option value="160" data-i18n="Balanced · 160">Balanced · 160</option><option value="256" data-i18n="High · 256">High · 256</option><option value="384" data-i18n="Very high · 384">Very high · 384</option><option value="512" selected data-i18n="Ultra · 512">Ultra · 512</option><option value="768" data-i18n="Enthusiast · 768">Enthusiast · 768</option><option value="1024" data-i18n="High-end · 1,024">High-end · 1,024</option><option value="1536" data-i18n="Extreme · 1,536">Extreme · 1,536</option><option value="2048" data-i18n="Maximum · 2,048">Maximum · 2,048</option></select></label>
           <label id="voxel-step-label" data-i18n="Height step">Height step<select id="voxel-step"><option value="100" selected>100 m</option><option value="250">250 m</option><option value="500">500 m</option><option value="1000">1,000 m</option></select></label>
         </div>
         <p id="voxel-detail-note" class="voxel-note" aria-live="polite"></p>
-        <label data-i18n="Vertical relief">Vertical relief <output id="voxel-relief-value">1×</output><input id="voxel-relief" type="range" min="0.25" max="4" step="0.25" value="1"></label>
+        <label data-i18n="Vertical relief">Vertical relief <output id="voxel-relief-value">1×</output><input id="voxel-relief" type="range" min="0.25" max="4" step="0.25" value="1" data-i18n-attrs="title" title="Stretch the relief vertically to make differences in height easier to see."></label>
         <label data-i18n="Surface smoothing">Surface smoothing <output id="voxel-smoothing-value">35%</output><input id="voxel-smoothing" type="range" min="0" max="100" step="5" value="35"></label>
         <label data-i18n="Surface finish">Surface finish <output id="voxel-texture-value">50%</output><input id="voxel-texture" type="range" min="0" max="100" step="5" value="50"></label>
         <label data-i18n="Water opacity">Water opacity <output id="voxel-opacity-value">95%</output><input id="voxel-opacity" type="range" min="0" max="100" step="5" value="95"></label>
@@ -13863,7 +13863,7 @@
         </div>
         <label data-i18n="Lighting">Lighting<select id="voxel-light"><option value="day" data-i18n="Daylight">Daylight</option><option value="sunset" data-i18n="Warm evening">Warm evening</option><option value="studio" data-i18n="Soft studio">Soft studio</option></select></label>
         <label data-i18n="Sun direction">Sun direction <output id="voxel-sun-value">−40°</output><input id="voxel-sun" type="range" min="-180" max="180" step="5" value="-40"></label>
-        <label data-i18n="Camera">Camera<select id="voxel-camera"><option value="perspective" data-i18n="Perspective">Perspective</option><option value="orthographic" data-i18n="Orthographic">Orthographic</option></select></label>
+        <label data-i18n="Camera">Camera<select id="voxel-camera" data-i18n-attrs="title" title="Choose whether distant objects appear smaller or keep their scale."><option value="perspective" data-i18n="Perspective">Perspective</option><option value="orthographic" data-i18n="Orthographic">Orthographic</option></select></label>
         <section class="voxel-inspector" aria-labelledby="voxel-inspector-title">
           <h3 id="voxel-inspector-title" data-i18n="Inspect terrain">Inspect terrain</h3>
           <p id="voxel-inspection" aria-live="polite" data-i18n="Click terrain to read its cell.">Click terrain to read its cell.</p>
@@ -13873,10 +13873,10 @@
         <section class="voxel-inspector voxel-flight" aria-labelledby="voxel-flight-title">
           <h3 id="voxel-flight-title" data-i18n="Fly-through">Fly-through</h3>
           <p id="voxel-flight-note" class="voxel-note" aria-live="polite" data-i18n="No views kept: Fly circles the scene.">No views kept: Fly circles the scene.</p>
-          <div class="voxel-setting-pair"><button type="button" id="voxel-keep-view" class="btn btn-ghost btn-sm" data-i18n="Keep this view">Keep this view</button><button type="button" id="voxel-clear-views" class="btn btn-ghost btn-sm" disabled data-i18n="Clear views">Clear views</button></div>
-          <div class="voxel-setting-pair"><button type="button" id="voxel-fly" class="btn btn-ghost btn-sm" aria-pressed="false" data-i18n="Fly">Fly</button><button type="button" id="voxel-record" class="btn btn-ghost btn-sm" data-i18n="Record video">Record video</button></div>
+          <div class="voxel-setting-pair"><button type="button" id="voxel-keep-view" class="btn btn-ghost btn-sm" data-i18n="Keep this view" data-i18n-attrs="title" title="Add this camera position to the flight path.">Keep this view</button><button type="button" id="voxel-clear-views" class="btn btn-ghost btn-sm" disabled data-i18n="Clear views" data-i18n-attrs="title" title="Remove all camera positions from the flight path.">Clear views</button></div>
+          <div class="voxel-setting-pair"><button type="button" id="voxel-fly" class="btn btn-ghost btn-sm" aria-pressed="false" data-i18n="Fly" data-i18n-attrs="title" title="Orbit the terrain or follow your kept camera positions.">Fly</button><button type="button" id="voxel-record" class="btn btn-ghost btn-sm" data-i18n="Record video" data-i18n-attrs="title" title="Render the flight to a video.">Record video</button></div>
         </section>
-        <div class="voxel-setting-pair"><button type="button" id="voxel-export" class="btn btn-primary btn-sm" disabled data-i18n="Save PNG">Save PNG</button><button type="button" id="voxel-retry" class="btn btn-ghost btn-sm" data-i18n="Reload terrain">Reload terrain</button></div>
+        <div class="voxel-setting-pair"><button type="button" id="voxel-export" class="btn btn-primary btn-sm" disabled data-i18n="Save PNG" data-i18n-attrs="title" title="Save a PNG of the scene from the current camera position.">Save PNG</button><button type="button" id="voxel-retry" class="btn btn-ghost btn-sm" data-i18n="Reload terrain">Reload terrain</button></div>
         <p id="voxel-stats" class="voxel-note"></p>
       </aside>
     </div>

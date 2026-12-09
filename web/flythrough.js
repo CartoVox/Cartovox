@@ -777,44 +777,44 @@
           <progress data-fly="loading" max="1" value="0"></progress>
           <section class="flythrough-section">
             <label class="flythrough-field"><span>${escapeHtml(t('Camera'))}</span>
-              <select data-fly="mode">
+              <select data-tip="Choose how the camera moves around the terrain." data-fly="mode">
                 <option value="free">${escapeHtml(t('Fly freely'))}</option>
                 <option value="orbit">${escapeHtml(t('Orbit a point'))}</option>
                 ${subject.kind === 'ring' ? `<option value="arch">${escapeHtml(t('View the Arch'))}</option>` : ''}
               </select></label>
             <label class="flythrough-field"><span>${escapeHtml(t('Field of view'))} <output data-fly="fov-value"></output></span>
-              <input type="range" data-fly="fov" min="30" max="120" step="1" value="${subject.mode === 'arch' ? 100 : 55}"></label>
+              <input type="range" data-tip="Widen the angle to fit more of the landscape in the frame." data-fly="fov" min="30" max="120" step="1" value="${subject.mode === 'arch' ? 100 : 55}"></label>
             <label class="flythrough-field"><span>${escapeHtml(t('Height'))} <output data-fly="exaggeration-value"></output></span>
-              <input type="range" data-fly="exaggeration" min="1" max="10" step="0.5" value="${subject.kind === 'city' ? 1 : 2}"></label>
+              <input type="range" data-tip="Stretch the relief vertically to make differences in height easier to see." data-fly="exaggeration" min="1" max="10" step="0.5" value="${subject.kind === 'city' ? 1 : 2}"></label>
             ${views.length ? `<label class="flythrough-field"><span>${escapeHtml(t('Ground shows'))}</span>
-              <select data-fly="view">${options(views, subject.view, row => t(row.label))}</select></label>` : ''}
+              <select data-tip="Choose which map to draw over the 3D terrain." data-fly="view">${options(views, subject.view, row => t(row.label))}</select></label>` : ''}
             ${subject.kind === 'city' ? '' : `<label class="flythrough-field"><span>${escapeHtml(t('Ground detail'))}</span>
-              <select data-fly="detail">${options(DETAILS, 1025)}</select></label>
+              <select data-tip="Choose how many terrain samples to draw in the 3D view." data-fly="detail">${options(DETAILS, 1025)}</select></label>
             <label class="flythrough-field"><span>${escapeHtml(t('Picture'))}</span>
-              <select data-fly="picture">${options(PICTURES, 2048)}</select></label>`}
+              <select data-tip="Choose the resolution of the map picture draped over the ground." data-fly="picture">${options(PICTURES, 2048)}</select></label>`}
             <label class="flythrough-field"><span>${escapeHtml(t('Time of day'))} <output data-fly="hour-value"></output></span>
-              <input type="range" data-fly="hour" min="0" max="24" step="0.25" value="10.5"></label>
+              <input type="range" data-tip="Move the light and shadows to another time of day." data-fly="hour" min="0" max="24" step="0.25" value="10.5"></label>
             <label class="flythrough-field"${subject.kind === 'ring' ? ' hidden' : ''}><span>${escapeHtml(t('Season'))}</span>
-              <select data-fly="season">${options(SEASONS, subject.season || 'midsummer')}</select></label>
-            <label class="flythrough-check"><input type="checkbox" data-fly="pins-on" checked> ${escapeHtml(t('Place pins'))}</label>
-            <label class="flythrough-check"><input type="checkbox" data-fly="water-on" checked> ${escapeHtml(t('Water'))}</label>
+              <select data-tip="Preview how the seasonal light falls on this landscape." data-fly="season">${options(SEASONS, subject.season || 'midsummer')}</select></label>
+            <label class="flythrough-check"><input type="checkbox" data-tip="Show or hide the markers that open place cards." data-fly="pins-on" checked> ${escapeHtml(t('Place pins'))}</label>
+            <label class="flythrough-check"><input type="checkbox" data-tip="Show or hide the water surface in the 3D view." data-fly="water-on" checked> ${escapeHtml(t('Water'))}</label>
             <p class="flythrough-note" data-fly="quality"></p>
           </section>
           <section class="flythrough-section">
             <h3>${escapeHtml(t('Kept views'))}</h3>
             <div class="flythrough-actions">
-              <button type="button" class="btn btn-secondary btn-sm" data-fly="keep">${escapeHtml(t('Keep this view'))}</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-fly="clear">${escapeHtml(t('Clear'))}</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-tip="Add this camera position to the flight path." data-fly="keep">${escapeHtml(t('Keep this view'))}</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-tip="Remove all camera positions from the flight path." data-fly="clear">${escapeHtml(t('Clear'))}</button>
             </div>
             <ol class="flythrough-views" data-fly="views"></ol>
             <label class="flythrough-field"><span>${escapeHtml(t('Flight length in seconds'))}</span>
               <input type="number" data-fly="seconds" min="${SECONDS[0]}" max="${SECONDS[1]}" step="1" value="8"></label>
             <div class="flythrough-actions">
-              <button type="button" class="btn btn-secondary btn-sm" data-fly="play" aria-pressed="false">${escapeHtml(t('Play flight'))}</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-tip="Fly through the camera positions you kept, in order." data-fly="play" aria-pressed="false">${escapeHtml(t('Play flight'))}</button>
             </div>
             <p class="flythrough-note" data-fly="views-note"></p>
           </section>
-          <section class="flythrough-section">
+          <section class="flythrough-section" data-field-tip="Set {field} for the exported flight video.">
             <h3>${escapeHtml(t('Video'))}</h3>
             <label class="flythrough-field"><span>${escapeHtml(t('Size'))}</span>
               <select data-fly="size">${options(SIZES, '1080p')}</select></label>
@@ -823,11 +823,11 @@
             <label class="flythrough-field"><span>${escapeHtml(t('Frame rate'))}</span>
               <select data-fly="fps">${RATES.map(rate => `<option value="${rate}"${rate === 30 ? ' selected' : ''}>${escapeHtml(t('{rate} frames a second', { rate }))}</option>`).join('')}</select></label>
             <div class="flythrough-actions">
-              <button type="button" class="btn btn-primary btn-sm" data-fly="export">${escapeHtml(t('Export video'))}</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-fly="stop" hidden>${escapeHtml(t('Stop'))}</button>
+              <button type="button" class="btn btn-primary btn-sm" data-tip="Render the flight to a video using the size and format you chose." data-fly="export">${escapeHtml(t('Export video'))}</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-tip="Stop recording the flight." data-fly="stop" hidden>${escapeHtml(t('Stop'))}</button>
             </div>
             <div class="flythrough-actions">
-              <button type="button" class="btn btn-secondary btn-sm" data-fly="still">${escapeHtml(t('Save this view as PNG'))}</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-tip="Save a PNG of the scene from the current camera position." data-fly="still">${escapeHtml(t('Save this view as PNG'))}</button>
             </div>
             <progress data-fly="export-progress" max="1" value="0" hidden></progress>
             <p class="flythrough-note" data-fly="export-status" role="status" aria-live="polite"></p>
@@ -1880,6 +1880,7 @@
         node.type = 'button';
         node.className = 'flythrough-pin';
         node.dataset.flyPin = row.id;
+        node.title = t('Open the place card for {name}.', {name: row.name});
         node.dataset.kind = row.kind || '';
         node.innerHTML = `<span class="flythrough-pin-mark" aria-hidden="true"></span><span class="flythrough-pin-name">${escapeHtml(row.name)}</span>`;
         host.appendChild(node);
@@ -1991,8 +1992,8 @@
       const list = $('views');
       list.innerHTML = views.map((view, index) => `<li>
           <span>${escapeHtml(t('View {number}', { number: index + 1 }))}</span>
-          <button type="button" class="btn btn-ghost btn-sm" data-fly-go="${index}">${escapeHtml(t('Go'))}</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-fly-remove="${index}"
+          <button type="button" class="btn btn-ghost btn-sm" data-tip="Return the camera to this point on the flight path." data-fly-go="${index}">${escapeHtml(t('Go'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-tip="Remove this point from the flight path." data-fly-remove="${index}"
                   aria-label="${escapeHtml(t('Remove view {number}', { number: index + 1 }))}">×</button>
         </li>`).join('');
       const busy = Boolean(exporting);
