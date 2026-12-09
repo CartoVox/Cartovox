@@ -108,12 +108,15 @@ SOURCES = {
     'koppen': {
         'title': 'Koppen-Geiger climate classification 1991-2020',
         'url': 'https://www.gloh2o.org/koppen/',
-        'version': 'Beck et al. 2023, 0.1 degree',
+        'version': 'Maps V3 (January 2026), Beck et al. 2023, 1991–2020 at 0.1 degree',
+        'dataset_doi': 'https://doi.org/10.6084/m9.figshare.21789074.v2',
         'license': 'CC-BY-4.0',
         'license_text': ('Creative Commons Attribution 4.0 International, with '
                          'attribution to Beck et al. (2023).'),
-        'credit': ('Koppen-Geiger maps (Beck et al. 2023, Scientific Data), '
-                   '1991-2020, CC-BY-4.0.'),
+        'credit': ('Köppen-Geiger maps V3, Beck et al. (2023), Scientific Data 10, 724, '
+                   'https://doi.org/10.1038/s41597-023-02549-6. The 1991–2020 map was '
+                   'resampled and its classes translated to CartoVox indices. '
+                   'https://creativecommons.org/licenses/by/4.0/'),
     },
     'modis': {
         'title': 'MODIS MCD12Q1 IGBP land cover, 2020',

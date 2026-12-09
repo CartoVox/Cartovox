@@ -35,7 +35,7 @@ the source versions and the transformations applied to each dataset.
 - Beck et al. (2023), *High-resolution (1 km) Köppen-Geiger maps for
   1901–2099 based on constrained CMIP6 projections*. CartoVox adapts the
   1991–2020 categorical map to its Earth grid. CC BY 4.0.
-  [Dataset](https://doi.org/10.6084/m9.figshare.21789069)
+  [Dataset](https://doi.org/10.6084/m9.figshare.21789074.v2)
 - M. Friedl and D. Sulla-Menashe, MODIS MCD12Q1 Collection 6.1, NASA
   Land Processes Distributed Active Archive Center. CartoVox aggregates
   the 2020 IGBP land-cover classes supplied through NASA GIBS.
