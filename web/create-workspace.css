@@ -7096,12 +7096,18 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
       padding-block: var(--space-2) var(--space-4); background: var(--bg-raised);
     }
     .ring-steps-main, .ring-stage { overflow: visible; }
-    .ring-steps .ring-source:has(> .ring-picker:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
-    .ring-steps .ring-source > .ring-picker { grid-column: 1; grid-row: auto; }
+
   }
 }
 
 @layer workspaces {
+  @media (max-width: 1099px) {
+    /* The orbit preview already takes one column. Stack the globe below
+       its settings before the two map controls start cutting off names. */
+    .ring-steps .ring-source:has(> .ring-picker:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+    .ring-steps .ring-source > .ring-picker { grid-column: 1; grid-row: auto; }
+  }
+
   /* The shapes drawn as their settings change (shape-previews.js): the flat
      world's sheet and sun, the doughnut to scale, the disc's climate rings;
      and each planar control's explanation as a line under it

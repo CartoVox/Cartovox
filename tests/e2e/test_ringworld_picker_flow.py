@@ -163,3 +163,17 @@ def test_seam_click_reaches_the_strip_and_build(atlas_page, atlas_server):
     page.mouse.move(x + 30, y, steps=3)
     page.mouse.up()
     expect(phase).to_have_value(wrapped_phase)
+
+
+@pytest.mark.viewports('desktop', reason='resize the open Terrain step to a docked window')
+def test_docked_globe_source_and_belt_mode_can_be_read(atlas_page, atlas_server):
+    page = atlas_page.page
+    dialog, _ = _open_picker(page, atlas_server)
+    page.set_viewport_size({'width': 900, 'height': 720})
+    dialog.locator('[name=controls]').select_option('advanced')
+    for name in ('ring_globe', 'ring_globe_mode'):
+        menu = dialog.locator(f'[name={name}]')
+        menu.scroll_into_view_if_needed()
+        text = menu.locator('option:checked').inner_text()
+        clipped = [row for row in scan(page) if row['text'] == text]
+        assert not clipped, format_rows(clipped)
