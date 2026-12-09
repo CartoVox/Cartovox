@@ -970,7 +970,7 @@
         if (doc.querySelector('dialog[open], .flythrough-overlay:not([hidden])')) return;
         if (event.target?.closest?.('#flat-world-card, #ring-system-picker, #ring-system-view, .map-floating-panel')) return;
         const unit = event.deltaMode === 1 ? 16 : (event.deltaMode === 2 ? 400 : 1);
-        const dy = event.deltaY * unit;
+        const dy = event.deltaY * unit * (event.ctrlKey ? 8 : 1);
         const zoom = Number(win.AtlasEditorBridge?.state?.mapZoom ?? 1);
         if (dy <= 0 || zoom > 1.02) {
           scrollOutAccum = 0;

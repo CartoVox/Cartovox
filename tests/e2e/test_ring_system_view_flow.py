@@ -235,6 +235,9 @@ def test_three_ring_system_default_view_play_click_esc_and_setting_holds(atlas_p
         # 5b. Scroll-out from the ring map at minimum zoom also returns to the System view.
         page.locator("#btn-ring-system-view").click()
         expect(sys_view).to_be_hidden(timeout=10_000)
+        # Step 4 framed the clicked ring at zoom 1.4; reset/scroll to minimum zoom first.
+        page.locator("#btn-zoom-reset").click()
+        page.wait_for_function("() => (window.AtlasEditorBridge?.state?.mapZoom ?? 1) <= 1.02", timeout=5_000)
         vp_box = page.locator("#map-viewport").bounding_box()
         assert vp_box is not None
         page.mouse.move(vp_box["x"] + vp_box["width"] * 0.5, vp_box["y"] + vp_box["height"] * 0.5)
