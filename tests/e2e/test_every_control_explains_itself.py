@@ -107,7 +107,21 @@ SCAN = r"""
     || el.getAttribute('aria-disabled') === 'true'
     || el.getAttribute('data-disabled-reason')
     || el.classList.contains('disabled') || el.classList.contains('is-disabled');
-  const explained = el => window.AtlasUiHints.instance.explanationFor(el).trim();
+  const words = text => (text || '').toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const issue = el => {
+    const tip = window.AtlasUiHints.instance.explanationFor(el).trim();
+    if (!tip) return 'missing explanation';
+    const caption = words(el.innerText);
+    if (caption && words(tip.replace(/\s+·\s+key \S+$/i, '')) === caption) {
+      return 'tooltip repeats the visible caption';
+    }
+    if (el.matches('button, a.btn, [role=button]') && !caption
+        && !el.getAttribute('aria-label')?.trim()
+        && !el.getAttribute('aria-labelledby')?.split(/\s+/).some(id =>
+          document.getElementById(id)?.textContent.trim())) return 'unnamed icon control';
+    return '';
+  };
   // A modal owns the screen; controls behind it cannot be reached. A
   // non-modal panel (an aside, an open details) does not, so the audit
   // stays on the whole page for it.
@@ -120,7 +134,9 @@ SCAN = r"""
   const named = el => (el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
   const controls = [...root.querySelectorAll(selector)].filter(el =>
     visible(el) && !disabled(el) && !el.closest('.hint-mark, .ui-tip, .hint-collapsed'));
-  const missing = controls.filter(el => !explained(el)).map(el => ({
+  const missing = controls.map(el => [el, issue(el)]).filter(([, reason]) => reason)
+    .map(([el, reason]) => ({
+    reason,
     tag: el.tagName.toLowerCase(),
     type: el.getAttribute('type') || '',
     id: el.id || '',
@@ -180,6 +196,22 @@ class TipSweep(Sweep):
                     raise
 
     def scan(self, surface: str, also: str = "") -> None:
+        self._record(surface)
+        if surface == "settings-customise":
+            # The Show/Pin rows only become visible inside their groups.
+            # Exercise each workspace, including its maps and settings.
+            workspace = self.page.locator("#customise-workspace")
+            original = workspace.input_value()
+            try:
+                for value in workspace.locator("option").evaluate_all("opts => opts.map(o => o.value)"):
+                    workspace.select_option(value)
+                    groups = self.page.locator("#customise-surfaces details:not([open])")
+                    groups.evaluate_all("nodes => nodes.forEach(n => { n.open = true; })")
+                    self._record(f"settings-customise-{value}")
+            finally:
+                workspace.select_option(original)
+
+    def _record(self, surface: str) -> None:
         clip._wait_for_rendered_controls(self.page)
         # Fold every note and spend every title now, so the scan sees the
         # tooltips a reader will actually get rather than the pre-scan DOM.

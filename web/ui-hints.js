@@ -274,6 +274,9 @@
       }
       const explicit = element.getAttribute('data-tip');
       if (explicit) return said(element, explicit.trim());
+      if (element.matches('[data-start-tutorial]')) {
+        return t('Follow the guided steps for {name}.', {name: element.textContent.trim()});
+      }
       if (element.matches('[data-settings-reset-section]')) {
         const name = element.closest('[data-settings-panel]')?.querySelector('h3')?.textContent;
         if (name) return t('Restore the original settings in {name}.', {name});

@@ -90,13 +90,13 @@
       const routes = node('routes');
       if (routes) {
         routes.hidden = !chosen;
-        routes.innerHTML = (guide.routes || []).map(row => `<button type="button" class="make-route" data-make-route="${row.id}"
+        routes.innerHTML = (guide.routes || []).map(row => `<button type="button" class="make-route" data-tip="${esc(t(row.note))}" data-make-route="${row.id}"
           aria-pressed="${row.id === chosen.id}">${esc(t(row.title))}</button>`).join('');
       }
       node('steps').innerHTML = (chosen ? chosen.steps : guide.steps).map((step, index) => `<li>
         <span class="make-step-number" aria-hidden="true">0${index + 1}</span>
         <div><h3>${esc(t(step.title))}</h3><p>${esc(t(step.text))}</p><div class="make-step-actions">
-        <button type="button" class="btn btn-ghost btn-sm" data-make-action="${step.action}" ${!world || busy ? 'disabled' : ''}>${esc(t(step.label))} <span aria-hidden="true">↗</span></button>
+        <button type="button" class="btn btn-ghost btn-sm" data-tip="${esc(t(step.text))}" data-make-action="${step.action}" ${!world || busy ? 'disabled' : ''}>${esc(t(step.label))} <span aria-hidden="true">↗</span></button>
         ${(step.secondary || []).map(link => `<button type="button" class="text-btn" data-make-action="${link.action}" ${!world || busy ? 'disabled' : ''}>${esc(t(link.label))}</button>`).join('')}
         </div></div></li>`).join('');
       surface().dataset.guide = selected;
@@ -154,7 +154,7 @@
     function init() {
       if (initialized) return controller;
       initialized = true;
-      node('choices').innerHTML = GUIDES.map(guide => `<button type="button" class="make-choice" data-make-guide="${guide.id}" aria-pressed="false">
+      node('choices').innerHTML = GUIDES.map(guide => `<button type="button" class="make-choice" data-tip="${esc(t(guide.note))}" data-make-guide="${guide.id}" aria-pressed="false">
         ${illustration(guide.id)}<span>${esc(t(guide.title))}</span><small>${esc(t(guide.subtitle))}</small></button>`).join('');
       listen(surface(), 'click', event => {
         const choice = event.target.closest('[data-make-guide]');

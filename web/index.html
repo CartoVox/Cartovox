@@ -929,9 +929,9 @@
           <div id="create-start-choices" class="create-start-choices"></div>
           <div class="create-start-foot">
             <button type="button" id="create-start-back"
-                    class="btn btn-ghost btn-sm hidden" data-i18n="← Back">← Back</button>
+                    class="btn btn-ghost btn-sm hidden" data-i18n="← Back" data-i18n-attrs="title" title="Return to the list of ways to start a world.">← Back</button>
             <button type="button" id="create-start-skip"
-                    class="btn btn-ghost btn-sm" data-i18n="Skip — I know what I want">Skip — I know what I want</button>
+                    class="btn btn-ghost btn-sm" data-i18n="Skip — I know what I want" data-i18n-attrs="title" title="Skip the questions and go directly to the creation controls.">Skip — I know what I want</button>
           </div>
         </div>
 
@@ -1037,10 +1037,10 @@
 
           <div class="create-region-stage" data-region-stage="describe">
             <div class="region-ways region-only" role="group" aria-label="How to make the region" data-i18n-attrs="aria-label">
-              <button type="button" class="region-way" id="btn-region-way-describe" aria-pressed="true">
+              <button type="button" class="region-way" id="btn-region-way-describe" aria-pressed="true" data-i18n-attrs="title" title="Pick its climate, land and coast; CartoVox finds the places that fit on a planet it builds to match.">
                 <strong data-i18n="Choose what it is like">Choose what it is like</strong>
                 <span data-i18n="Pick its climate, land and coast; CartoVox finds the places that fit on a planet it builds to match.">Pick its climate, land and coast; CartoVox finds the places that fit on a planet it builds to match.</span></button>
-              <button type="button" class="region-way" id="btn-region-way-draw" aria-pressed="false">
+              <button type="button" class="region-way" id="btn-region-way-draw" aria-pressed="false" data-i18n-attrs="title" title="Draw its coast, rivers and towns on the blank canvas, at the size you choose here.">
                 <strong data-i18n="Draw it">Draw it</strong>
                 <span data-i18n="Draw its coast, rivers and towns on the blank canvas, at the size you choose here.">Draw its coast, rivers and towns on the blank canvas, at the size you choose here.</span></button>
             </div>
@@ -1417,10 +1417,10 @@
           <div class="brief-entry-choices" role="group" aria-label="Ways to describe your world" data-i18n-attrs="aria-label">
             <button type="button" id="btn-brief-write" class="btn btn-secondary"
                     data-brief-entry="story" aria-controls="brief-section-story"
-                    data-i18n="Write a few sentences">Write a few sentences</button>
+                    data-i18n="Write a few sentences" data-i18n-attrs="title" title="Describe the world in your own words so the builder can suggest settings.">Write a few sentences</button>
             <button type="button" id="btn-brief-set" class="btn btn-secondary"
                     data-brief-entry="planet" aria-controls="brief-section-planet"
-                    data-i18n="Set it yourself">Set it yourself</button>
+                    data-i18n="Set it yourself" data-i18n-attrs="title" title="Choose planet and terrain settings yourself in the world brief.">Set it yourself</button>
           </div>
           <div class="create-frame create-describe-grid">
           <!-- The brief's sections. Each says in a word what it holds;
@@ -2119,10 +2119,10 @@
                   data-tip="What CartoVox understood, and what the search will check" data-i18n-attrs="data-tip" data-i18n="Your world so far">Your world so far</span>
             <div class="brief-reading-pictures">
               <button type="button" id="btn-brief-go-land" class="brief-reading-picture brief-reading-land"
-                      data-brief-go="land" aria-label="Shape of the land" data-i18n-attrs="aria-label"><img
+                      data-brief-go="land" aria-label="Shape of the land" data-i18n-attrs="title aria-label" title="Open the land section to adjust the coastlines and terrain."><img
                       id="brief-reading-land-img" alt="" width="240" height="120" decoding="async"></button>
               <button type="button" id="btn-brief-go-planet" class="brief-reading-picture brief-reading-planet"
-                      data-brief-go="planet" aria-label="Planet type" data-i18n-attrs="aria-label"><img
+                      data-brief-go="planet" aria-label="Planet type" data-i18n-attrs="title aria-label" title="Open the planet section to adjust the world’s climate and orbit."><img
                       id="brief-reading-planet-img" alt="" width="160" height="160" decoding="async"></button>
             </div>
             <p class="side-note brief-reading-preview-note" data-keep-note data-i18n="Land shape and planet examples. Search finds worlds for your settings.">Land shape and planet examples. Search finds worlds for your settings.</p>
@@ -2909,7 +2909,7 @@
                 <p class="create-build-brief">
                   <span id="create-contract-inputs" role="status" aria-live="polite" data-i18n="Loading the brief…">Loading the brief…</span>
                   <button type="button" id="btn-create-edit-brief" class="text-btn"
-                          data-create-go="describe" data-i18n="Edit brief">Edit brief</button>
+                          data-create-go="describe" data-i18n="Edit brief" data-i18n-attrs="title" title="Return to the brief to change what the world builder should look for.">Edit brief</button>
                 </p>
                 <!-- How the brief resolves, before anything is built: what
                      will be used, which earlier choices win, and what will
@@ -10155,27 +10155,27 @@
                   <span><strong data-i18n="World shapes">World shapes</strong></span>
                 </button>
                 <div class="home-shapes-menu" id="home-shapes-menu" role="menu" aria-labelledby="home-start-shapes" hidden>
-                  <button type="button" class="home-shape-item" role="menuitem" tabindex="-1" data-open-tab="explorer" data-create-choice="disc">
+                  <button type="button" class="home-shape-item" role="menuitem" tabindex="-1" data-open-tab="explorer" data-create-choice="disc" data-i18n-attrs="title" title="Its climate runs in rings from the hub to the rim, and the sea falls away at the Edge.">
                     <svg class="icon" aria-hidden="true"><use href="#i-disc"/></svg>
                     <span><strong data-i18n="Disc world">Disc world</strong><span data-i18n="One flat, round world with an Edge">One flat, round world with an Edge</span></span>
                   </button>
-                  <button type="button" class="home-shape-item" role="menuitem" tabindex="-1" data-open-ringworld>
+                  <button type="button" class="home-shape-item" role="menuitem" tabindex="-1" data-open-ringworld data-i18n-attrs="title" title="Design a world on the inner surface of a spinning band.">
                     <svg class="icon" aria-hidden="true"><use href="#i-disc"/></svg>
                     <span><strong data-i18n="Ringworld">Ringworld</strong><span data-i18n="The inside of a spinning band">The inside of a spinning band</span></span>
                   </button>
-                  <button type="button" class="home-shape-item" role="menuitem" tabindex="-1" data-open-torus>
+                  <button type="button" class="home-shape-item" role="menuitem" tabindex="-1" data-open-torus data-i18n-attrs="title" title="Design a doughnut-shaped planet whose map wraps in both directions.">
                     <svg class="icon" aria-hidden="true"><use href="#i-torus"/></svg>
                     <span><strong data-i18n="Doughnut planet">Doughnut planet</strong><span data-i18n="A torus that wraps both ways">A torus that wraps both ways</span></span>
                   </button>
                   <!-- A flat world is its own start (flat-world-create.js, its
                        own sheet and build), experimental, so it follows the depth. -->
-                  <button type="button" class="home-shape-item" role="menuitem" tabindex="-1" data-open-flat-world data-depth="advanced">
+                  <button type="button" class="home-shape-item" role="menuitem" tabindex="-1" data-open-flat-world data-depth="advanced" data-i18n-attrs="title" title="A flat map that is the whole world, with its own sun, winds and seasons and no planet behind it.">
                     <svg class="icon" aria-hidden="true"><use href="#i-map"/></svg>
                     <span><strong data-i18n="Flat world">Flat world</strong><span data-i18n="A whole world on a flat sheet">A whole world on a flat sheet</span></span>
                   </button>
                 </div>
               </div>
-              <button type="button" class="home-start-card" data-open-tab="history">
+              <button type="button" class="home-start-card" data-open-tab="history" data-i18n-attrs="title" title="Simulate plate history, then keep an era.">
                 <svg class="icon"><use href="#i-deep-time"/></svg>
                 <span><strong data-i18n="Begin with Deep Time">Begin with Deep Time</strong></span>
               </button>
@@ -10365,7 +10365,7 @@
             <div class="make-context">
               <div id="make-routes" class="make-routes" role="group" aria-label="What are you making for the table?" data-i18n-attrs="aria-label" hidden></div>
               <p id="make-intro"></p>
-              <div id="make-prerequisite"><p data-i18n="Open or create a saved world to begin. These guides use its existing maps and books.">Open or create a saved world to begin. These guides use its existing maps and books.</p><div class="make-step-actions"><button type="button" class="btn btn-ghost btn-sm" data-make-action="library" data-i18n="Open the Library">Open the Library</button><button type="button" class="text-btn" data-make-action="create" data-i18n="Create a world">Create a world</button></div></div>
+              <div id="make-prerequisite"><p data-i18n="Open or create a saved world to begin. These guides use its existing maps and books.">Open or create a saved world to begin. These guides use its existing maps and books.</p><div class="make-step-actions"><button type="button" class="btn btn-ghost btn-sm" data-make-action="library" data-i18n="Open the Library" data-i18n-attrs="title" title="Browse and reopen your saved worlds.">Open the Library</button><button type="button" class="text-btn" data-make-action="create" data-i18n="Create a world" data-i18n-attrs="title" title="Generate, import, draw on a blank canvas, or begin with Deep Time">Create a world</button></div></div>
             </div>
             <ol id="make-steps"></ol>
           </div>

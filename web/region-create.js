@@ -651,6 +651,9 @@
         // sits below the fold of a laptop window, and the step bar's "Your
         // disc" stood greyed out above it.
         const disc = host_.dataset.regionShape === 'disc';
+        const name = go === 'describe' ? 'Describe' : go === 'build' ? 'Build'
+          : disc ? 'Your disc' : 'Choose a place';
+        button.dataset.tip = t('Open the {step} step to review your choices.', {step: t(name)});
         const discNext = disc && (go === 'candidates'
           || (go === 'build' && candidates?.candidates?.length));
         button.disabled = !(go === 'describe' || (go === 'candidates' && (candidates || host))
