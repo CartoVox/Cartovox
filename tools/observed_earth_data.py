@@ -307,17 +307,32 @@ def _resample_categorical(values: np.ndarray, classes: int,
                           shape=(HEIGHT, WIDTH)) -> np.ndarray:
     """Majority class in each target cell (source is a regular lat/lon grid)."""
     values = np.asarray(values)
-    height, width = values.shape
-    counts = np.zeros((classes, shape[0], shape[1]), dtype=np.int32)
-    flat = values.astype(np.int64)
+    best = np.zeros(shape, dtype=np.float32)
+    out = np.full(shape, 255, dtype=np.uint8)
     for index in range(classes):
-        small = Image.fromarray((flat == index).astype(np.float32))
-        counts[index] = np.rint(np.asarray(
-            small.resize((shape[1], shape[0]), Image.Resampling.BOX))).astype(np.int32)
-    out = np.argmax(counts, axis=0).astype(np.uint8)
-    out[counts.sum(axis=0) == 0] = 255
-    del counts
+        vote = Image.fromarray((values == index).astype(np.float32))
+        share = np.asarray(vote.resize((shape[1], shape[0]), Image.Resampling.BOX))
+        wins = share > best
+        out[wins] = index
+        np.maximum(best, share, out=best)
     return out
+
+
+def _terraclimate_grid(source):
+    """Sample the THREDDS coordinate axes (stride six) at ETOPO cell centres."""
+    import cv2
+    # First sample coordinates in the OPeNDAP response, at 0.2-degree spacing.
+    lon = -180 + (np.arange(WIDTH) + .5) * CELL_DEG
+    lat = 90 - (np.arange(HEIGHT) + .5) * CELL_DEG
+    x, y = np.meshgrid((lon + 179.9834722222) / .2, (81.5165277777 - lat) / .2)
+    valid = np.isfinite(source)
+    def sample(plane):
+        return cv2.remap(plane.astype(np.float32), x.astype(np.float32), y.astype(np.float32),
+                         cv2.INTER_LINEAR, borderMode=cv2.BORDER_WRAP)
+    weights = sample(valid)
+    covers = (y >= -.5) & (y <= source.shape[0] - .5) & (weights > .2)
+    return np.divide(sample(np.where(valid, source, 0)), weights,
+                     out=np.full(x.shape, np.nan, dtype=np.float32), where=covers)
 
 
 def cut_climate(raw: Path) -> dict:
@@ -332,7 +347,7 @@ def cut_climate(raw: Path) -> dict:
         dtype = np.int16 if variable != 'ppt' else np.uint16
         out = np.empty((12, HEIGHT, WIDTH), dtype=dtype)
         for month in range(12):
-            terra = _resample_continuous(source[month])
+            terra = _terraclimate_grid(source[month])
             world_month = next(world.glob(f'*_{month + 1:02d}.tif'))
             values = np.array(Image.open(world_month), dtype=np.float32, copy=True)
             values[values < -1e30] = np.nan
@@ -346,7 +361,7 @@ def cut_climate(raw: Path) -> dict:
             else:
                 raw_values = np.rint((terra + 73.0) / 0.1)
                 out[month] = np.where(np.isfinite(terra),
-                                      np.clip(raw_values, 1, 32766), -32768)
+                                      np.clip(raw_values, -32767, 32767), -32768)
             del terra, values, world_field
         del source
         packed[variable] = out
@@ -589,7 +604,7 @@ def write_bundle(out: Path, assets: dict, sources: list) -> dict:
                                'months': 12, 'nodata': 65535,
                                'compressed_bytes': sizes['precip_monthly']},
             'koppen': {'dtype': 'uint8', 'classes': 30, 'shape': list(assets['koppen'].shape),
-                       'meaning': 'value 1..30 is KOPPEN_CLASSES[value-1]; 0 is sea or no data',
+                       'meaning': 'Beck et al. 2023 codes 1..30 (Af, Am, Aw, BWh through EF); 0 is sea or no data',
                        'compressed_bytes': sizes['koppen']},
             'land_cover': {'dtype': 'uint8', 'shape': list(assets['land_cover'].shape),
                            'meaning': 'MODIS IGBP source value; 255 is water or no data',

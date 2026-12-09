@@ -94,3 +94,18 @@ def test_a_manifest_without_its_bundle_is_reported(tmp_path, capsys):
     (tmp_path / cutter.BUNDLE).unlink()
     assert cutter._check(tmp_path / "observed-earth-025deg.json") == 1
     assert "missing" in capsys.readouterr().out
+
+
+def test_terraclimate_band_stays_at_source_latitudes():
+    # The THREDDS coordinate axis runs to 56.48 S, while the output reaches the pole.
+    lats = 81.5165277777 - .2 * np.arange(691)
+    source = np.broadcast_to(lats[:, None], (691, 1800)).astype(np.float32)
+    field = cutter._terraclimate_grid(source)
+    for row in (40, 200, 365, 575):
+        assert abs(field[row, 720] - (90 - (row + .5) / 4)) < .02
+    assert np.isnan(field[-1, 720])
+
+
+def test_categorical_plurality_survives_without_an_absolute_majority():
+    source = np.array([[2, 2, 2], [2, 1, 1], [1, 3, 3]], dtype=np.uint8)
+    assert cutter._resample_categorical(source, 4, (1, 1)).item() == 2
