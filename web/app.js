@@ -817,7 +817,6 @@ const discoverDomain = workspaceAssets.defer('discover', () => window.AtlasDisco
 discoverDomain.init();
 for (const card of document.querySelectorAll('[data-earth-card]')) {
   card.append(document.getElementById('real-earth-choices').content.cloneNode(true));
-  import('./real-earth.js').then(module => module.wire?.(card)).catch(() => {});
   for (const button of card.querySelectorAll('[data-earth-tier]')) {
     const preview = () => import('./real-earth.js').then(module => module.preview(card, button)).catch(() => {});
     button.addEventListener('pointerenter', preview);
@@ -826,6 +825,7 @@ for (const card of document.querySelectorAll('[data-earth-card]')) {
   card.addEventListener('click', event => {
     const button = event.target.closest('[data-earth-tier]');
     if (button) import('./real-earth.js').then(module => module.build(card, button, {
+      openWorld: id => loadWorldIntoStudio(id, {fresh: true}),
       prepareWorld: () => workspaceAssets.prepareGroup('world'),
       startJob: (id, options) => generationRunnerDomain.attach(id, options),
     }));
@@ -840,7 +840,10 @@ for (const card of document.querySelectorAll('[data-earth-card]')) {
     if (!earthButton || !earthCard) return;
     earthCard.hidden = !open;
     earthButton.setAttribute('aria-expanded', String(open));
-    if (open) earthCard.querySelector('[data-earth-tier]')?.focus();
+    if (open) {
+      import('./real-earth.js').then(module => module.wire(earthCard));
+      earthCard.querySelector('select, input, button')?.focus();
+    }
   };
   earthButton?.addEventListener('click', () => showEarth(earthCard.hidden));
   earthCard?.addEventListener('keydown', event => {

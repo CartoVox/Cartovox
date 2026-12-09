@@ -55,8 +55,13 @@ def _stub_server(page, monkeypatch, tier='quick'):
 
 def _open_create(page, atlas_page):
     atlas_page.open_workspace('create', 'explorer')
-    card = page.locator('[data-earth-card="create"]')
+    card = page.locator('#create-earth-card')
+    expect(card).to_be_hidden()
+    opener = page.get_by_role('button', name='Real Earth', exact=True)
+    opener.focus()
+    page.keyboard.press('Enter')
     expect(card).to_be_visible()
+    expect(page.locator('[data-earth-card="discover"]')).to_have_count(0)
     return card
 
 
@@ -78,6 +83,8 @@ def test_real_earth_europe_from_create(atlas_page, monkeypatch):
     page.on('console', lambda message: seen.append('CONSOLE ' + message.text) if message.type == 'error' else None)
     select = card.locator('[data-earth-region]')
     expect(select).to_have_value('')
+    for control in card.locator('select, input, button').all():
+        assert control.get_attribute('data-tip') or control.get_attribute('title')
     select.select_option('europe')
     expect(card.locator('[data-earth-box]')).to_be_hidden()
 
@@ -120,6 +127,10 @@ def test_draw_a_box_on_real_earth(atlas_page, monkeypatch):
     expect(box).to_be_visible()
     image = box.locator('[data-earth-box-image]')
     image.scroll_into_view_if_needed()
+    for edge, value in {'west': '-10', 'east': '30', 'south': '36', 'north': '60'}.items():
+        box.locator(f'[data-earth-edge="{edge}"]').fill(value)
+    expect(box.locator('[data-earth-box-reading]')).to_contain_text('10°W')
+    expect(box.locator('[data-earth-box-rect]')).to_be_visible()
     frame = image.bounding_box()
     assert frame and frame['width'] > 200
     page.mouse.move(frame['x'] + frame['width'] * 0.40, frame['y'] + frame['height'] * 0.38)

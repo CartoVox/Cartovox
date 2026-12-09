@@ -1,4 +1,4 @@
-/* Both Earth cards hand their build to the ordinary generation window.
+/* The Create card hands its build to the ordinary generation window.
    A region (or a box drawn on Earth's map) is built the ordinary region
    world's way: the host is Real Earth, then the chosen window is framed as
    the world's home map (world/earth_regions.py, world/region_worlds.py). */
@@ -29,8 +29,7 @@ function regionPayload(card) {
 
 function payload(card, button) {
   return {tier: button.dataset.earthTier, physical_names: card.querySelector('[data-earth-names]').checked,
-    name: card.querySelector('[data-earth-name]')?.value?.trim()
-      || (selectedRegion(card) ? regionName(card) : t('Earth')),
+    name: regionName(card),
     memory_profile: document.getElementById('header-memory-profile')?.value || 'standard',
     ...regionPayload(card)};
 }
@@ -40,7 +39,7 @@ function regionName(card) {
   if (!select || !selectedRegion(card)) return t('Earth');
   if (selectedRegion(card) === 'box') return t('Real Earth: drawn region');
   const option = select.selectedOptions?.[0];
-  return t('Real Earth: {region}', {region: t(option?.textContent?.trim() || '')});
+  return t('Real Earth: {region}', {region: t(option.dataset.i18n)});
 }
 
 async function send(body) {
@@ -56,27 +55,26 @@ function show(card, value) {
 }
 
 export async function preview(card, button) {
-  const body = payload(card, button);
-  const tier = body.earth_mode + '/' + body.tier;
-  card.dataset.previewTier = tier;
+  const preview = Symbol();
+  card._earthPreview = preview;
   if (selectedRegion(card) === 'box' && !boxOf(card)) {
     show(card, t('Drag a box on Earth’s map first.'));
     return;
   }
   const result = await send({...payload(card, button), estimate_only: true});
-  if (!starting && card.dataset.previewTier === tier) {
+  if (!starting && card._earthPreview === preview) {
     const message = result.body.cost ? window.AtlasJobCosts.text(result.body.cost, result.ok ? 'text' : 'error')
       : window.AtlasInterfaceLanguage.say(result.body.i18n?.error, result.body.error);
     show(card, message);
   }
 }
 
-async function buildRegion(card, region, worldId, tier, prepareWorld, startJob) {
+async function buildRegion(card, region, name, worldId, openWorld, startJob) {
   const response = await fetch(`/api/worlds/${encodeURIComponent(worldId)}/region-world`, {
     method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({lat: region.lat, lon: region.lon, width: region.width,
       height: region.height, unit: region.unit || 'km', level: region.level || 'standard',
-      name: regionName(card), choices: {}})});
+      name, choices: {}})});
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     show(card, window.AtlasInterfaceLanguage.say(data.i18n?.error, data.error)
@@ -84,30 +82,31 @@ async function buildRegion(card, region, worldId, tier, prepareWorld, startJob) 
     return false;
   }
   if (data.status === 'ready') {
-    prepareWorld()?.catch?.(() => {});
-    show(card, t('{name} is ready', {name: regionName(card)}));
+    await openWorld(worldId);
+    show(card, t('{name} is ready', {name}));
     return true;
   }
-  prepareWorld()?.catch?.(() => {});
-  startJob(data.world_id || worldId, {kind: 'region_map', subtitle: regionName(card),
-    startText: t('Framing {name} on Earth’s ground…', {name: regionName(card)})});
+  startJob(data.world_id || worldId, {kind: 'region_map', subtitle: name, reveal: true,
+    onComplete: data => openWorld(data.world_id || worldId),
+    startText: t('Framing {name} on Earth’s ground…', {name})});
   show(card, '');
   return true;
 }
 
-export async function build(card, button, {prepareWorld, startJob}) {
+export async function build(card, button, {prepareWorld, startJob, openWorld}) {
   if (starting) return;
   starting = true;
   const buttons = document.querySelectorAll('[data-earth-tier]');
   buttons.forEach(item => { item.disabled = true; });
   const tier = button.dataset.earthTier;
   try {
-    delete card.dataset.previewTier;
+    card._earthPreview = null;
     if (selectedRegion(card) === 'box' && !boxOf(card)) {
       show(card, t('Drag a box on Earth’s map first.'));
       return;
     }
-    const result = await window.AtlasJobCosts.start(send, payload(card, button), value => show(card, value));
+    const request = payload(card, button);
+    const result = await window.AtlasJobCosts.start(send, request, value => show(card, value));
     if (!result.ok || !result.body.world_id) {
       show(card, window.AtlasInterfaceLanguage.say(result.body.i18n?.error, result.body.error)
         || t('This world could not be started just now.'));
@@ -123,8 +122,8 @@ export async function build(card, button, {prepareWorld, startJob}) {
       options.reveal = true;
       options.subtitle = t(tier === 'quick' ? 'Quick Earth: {region}' : 'Full Earth: {region}',
         {region: t(region.name)});
-      options.onComplete = data => buildRegion(card, region, data.world_id || result.body.world_id,
-        tier, prepareWorld, startJob);
+      options.onComplete = data => buildRegion(card, region, request.name, data.world_id || result.body.world_id,
+        openWorld, startJob).catch(() => show(card, t('That region could not be started just now.')));
     }
     startJob(result.body.world_id, options);
     show(card, '');
@@ -170,15 +169,32 @@ function setupBox(card) {
     const ny = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
     return {nx, ny, lat: 90 - ny * 180, lon: nx * 360 - 180};
   };
-  const draw = (a, b) => {
-    const box = layer.getBoundingClientRect();
-    rectNode.hidden = false;
-    rectNode.style.left = `${Math.min(a.nx, b.nx) * box.width}px`;
-    rectNode.style.top = `${Math.min(a.ny, b.ny) * box.height}px`;
-    rectNode.style.width = `${Math.abs(b.nx - a.nx) * box.width}px`;
-    rectNode.style.height = `${Math.abs(b.ny - a.ny) * box.height}px`;
+  image.src = image.dataset.src;
+  const edges = [...card.querySelectorAll('[data-earth-edge]')];
+  const draw = box => {
+    rectNode.hidden = !box;
+    if (!box) return;
+    Object.assign(rectNode.style, {
+      left: (box.west + 180) / 360 * 100 + '%', top: (90 - box.north) / 180 * 100 + '%',
+      width: (box.east - box.west) / 360 * 100 + '%', height: (box.north - box.south) / 180 * 100 + '%',
+    });
   };
-
+  const bounds = (a, b) => ({
+    west: Math.min(a.lon, b.lon), east: Math.max(a.lon, b.lon),
+    south: Math.min(a.lat, b.lat), north: Math.max(a.lat, b.lat),
+  });
+  const change = box => {
+    card._earthPreview = null;
+    card._earthBox = box;
+    draw(box);
+    updateBoxReading(card);
+    show(card, '');
+  };
+  for (const edge of edges) edge.addEventListener('input', () => {
+    const box = Object.fromEntries(edges.map(input => [input.dataset.earthEdge, input.valueAsNumber]));
+    change(edges.every(input => input.value && input.validity.valid)
+      && box.south < box.north && box.west < box.east ? box : null);
+  });
   layer.addEventListener('pointerdown', event => {
     if (event.button !== 0) return;
     event.preventDefault();
@@ -188,7 +204,7 @@ function setupBox(card) {
   layer.addEventListener('pointermove', event => {
     if (!start) return;
     const now = point(event);
-    if (now) draw(start, now);
+    if (now) draw(bounds(start, now));
   });
   layer.addEventListener('pointerup', event => {
     if (!start) return;
@@ -196,16 +212,16 @@ function setupBox(card) {
     const first = start;
     start = null;
     if (!end) return;
-    if (Math.abs(end.lon - first.lon) < 1 || Math.abs(end.lat - first.lat) < 1) {
+    if (end.lon === first.lon || end.lat === first.lat) {
+      draw(boxOf(card));
       show(card, t('Drag a larger box.'));
       return;
     }
-    card._earthBox = {west: Math.min(first.lon, end.lon), east: Math.max(first.lon, end.lon),
-      south: Math.min(first.lat, end.lat), north: Math.max(first.lat, end.lat)};
-    updateBoxReading(card);
-    show(card, '');
+    const box = bounds(first, end);
+    for (const edge of edges) edge.value = box[edge.dataset.earthEdge].toFixed(5);
+    change(box);
   });
-  layer.addEventListener('pointercancel', () => { start = null; });
+  layer.addEventListener('pointercancel', () => { start = null; draw(boxOf(card)); });
 }
 
 export function wire(card) {
@@ -213,6 +229,7 @@ export function wire(card) {
   if (!select || select.dataset.wired) return;
   select.dataset.wired = '1';
   const sync = () => {
+    card._earthPreview = null;
     const box = card.querySelector('[data-earth-box]');
     if (box) box.hidden = selectedRegion(card) !== 'box';
     if (selectedRegion(card) === 'box') setupBox(card);

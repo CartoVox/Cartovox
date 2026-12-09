@@ -14315,8 +14315,9 @@
   <template id="real-earth-choices">
     <h3 data-i18n="Real Earth">Real Earth</h3>
     <p data-i18n="Simulate a new climate and history on Earth’s real terrain.">Simulate a new climate and history on Earth’s real terrain.</p>
-    <label class="real-earth-region"><span data-i18n="Region">Region</span>
-      <select data-earth-region>
+    <!-- K5c places its Earth mode choice above this location control. Both share the tiers below. -->
+    <label class="real-earth-region"><span data-i18n="Where">Where</span>
+      <select data-earth-region title="Choose the whole globe, a named region, or your own bounds." data-i18n-attrs="title">
         <option value="" data-i18n="Whole Earth">Whole Earth</option>
         <option value="europe" data-i18n="Europe">Europe</option>
         <option value="africa" data-i18n="Africa">Africa</option>
@@ -14331,17 +14332,23 @@
     </label>
     <figure class="real-earth-box" data-earth-box hidden>
       <div class="real-earth-box-map">
-        <img data-earth-box-image src="/api/real-earth/preview?width=720" alt="Earth’s relief" data-i18n-attrs="alt">
-        <div class="real-earth-box-layer" data-earth-box-layer>
+        <img data-earth-box-image data-src="/api/real-earth/preview?width=720" alt="Earth’s relief" data-i18n-attrs="alt">
+        <div class="real-earth-box-layer" data-earth-box-layer title="Drag between opposite corners or enter the four edges below." data-i18n-attrs="title">
           <div class="real-earth-box-rect" data-earth-box-rect hidden></div>
         </div>
       </div>
       <figcaption data-earth-box-reading role="status" data-i18n="Drag a box on Earth’s map.">Drag a box on Earth’s map.</figcaption>
+      <div class="real-earth-edges">
+        <label><span data-i18n="West">West</span><input type="number" step="any" min="-180" max="180" data-earth-edge="west" title="Longitude in degrees, from −180 to 180." data-i18n-attrs="title"></label>
+        <label><span data-i18n="East">East</span><input type="number" step="any" min="-180" max="180" data-earth-edge="east" title="Longitude in degrees, from −180 to 180." data-i18n-attrs="title"></label>
+        <label><span data-i18n="South">South</span><input type="number" step="any" min="-90" max="90" data-earth-edge="south" title="Latitude in degrees, from −90 to 90." data-i18n-attrs="title"></label>
+        <label><span data-i18n="North">North</span><input type="number" step="any" min="-90" max="90" data-earth-edge="north" title="Latitude in degrees, from −90 to 90." data-i18n-attrs="title"></label>
+      </div>
     </figure>
-    <label><input type="checkbox" data-earth-names checked> <span data-i18n="Use real physical feature names">Use real physical feature names</span></label>
+    <label><input type="checkbox" data-earth-names checked title="Keep real terrain names. Rivers, lakes and deserts keep theirs where they coincide." data-i18n-attrs="title"> <span data-i18n="Use real physical feature names">Use real physical feature names</span></label>
     <div class="real-earth-tiers">
-      <button type="button" class="btn btn-ghost" data-earth-tier="quick" title="Build with half-degree cells." data-i18n-attrs="title"><strong data-i18n="Quick Earth">Quick Earth</strong><small>720 × 360</small></button>
-      <button type="button" class="btn btn-ghost" data-earth-tier="full" title="Build with quarter-degree cells." data-i18n-attrs="title"><strong data-i18n="Full Earth">Full Earth</strong><small>1440 × 720</small></button>
+      <button type="button" class="btn btn-ghost" data-earth-tier="quick" title="Build on a 720 × 360 globe." data-i18n-attrs="title"><strong data-i18n="Quick Earth">Quick Earth</strong><small>720 × 360</small></button>
+      <button type="button" class="btn btn-ghost" data-earth-tier="full" title="Build on a 1440 × 720 globe for finer ground." data-i18n-attrs="title"><strong data-i18n="Full Earth">Full Earth</strong><small>1440 × 720</small></button>
     </div>
     <p class="real-earth-credit" data-i18n="Ground elevations from NOAA ETOPO 2022 (CC0). Climate is simulated, not observed. Peoples, nations and settlements are generated.">Ground elevations from NOAA ETOPO 2022 (CC0). Climate is simulated, not observed. Peoples, nations and settlements are generated.</p>
     <p role="status" data-earth-status hidden></p>

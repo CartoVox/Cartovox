@@ -7230,6 +7230,9 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   .real-earth-region select { min-width: 0; max-width: 100%; }
   .real-earth-box { display: grid; gap: var(--space-1); margin: 0; min-width: 0; }
   .real-earth-box[hidden] { display: none; }
+  .real-earth-edges { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+  .real-earth-edges label { display: grid; gap: var(--space-1); }
+  .real-earth-edges input { min-width: 0; width: 100%; }
   .real-earth-box-map {
     position: relative;
     overflow: hidden;
