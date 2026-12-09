@@ -113,3 +113,21 @@ def test_keyboard_overlay_leaves_sketch_controls_and_dialogs_clickable(atlas_pag
     expect(keyboard).to_be_hidden()
     dialog.locator("#world-bible-close").click()
     expect(dialog).to_be_hidden()
+
+
+@pytest.mark.viewports('compact', reason='The sketch toolbar and tool drawers share a phone screen')
+def test_switching_from_sketch_to_regions_releases_the_map(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_world_tool('#world-sketch-toggle')
+    toolbar = page.locator('#world-sketch-tools .sketch-tools')
+    expect(toolbar).to_be_visible()
+    toolbar.locator('[data-sketch-kind]').select_option('text')
+    toolbar.locator('[data-sketch-note]').fill('Moss Gate')
+    atlas_page.open_world_tool('#btn-regions')
+    expect(page.locator('#regions-panel')).to_be_visible()
+    expect(toolbar).to_be_hidden()
+    expect(page.locator('#world-sketch-toggle')).to_have_attribute('aria-expanded', 'false')
+    assert not page.locator('#world-sketch-overlay.is-drawing').count()
+    atlas_page.open_world_tool('#world-sketch-toggle')
+    expect(toolbar.locator('[data-sketch-note]')).to_have_value('Moss Gate')

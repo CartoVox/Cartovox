@@ -245,7 +245,8 @@
     toggle.addEventListener('click', () => {
       const menu = toggle.closest('details');
       if (menu) menu.open = false;
-      toolbar.hidden = !toolbar.hidden;
+      if (!toolbar.hidden) return closeTools();
+      toolbar.hidden = false;
       toggle.setAttribute('aria-expanded', String(!toolbar.hidden));
       if (!toolbar.hidden && current?.stale) {
         current.stale = false;
@@ -351,7 +352,14 @@
     resize.observe(image);
     image.addEventListener('load', schedule);
     sync();
-    return { picture };
+    function closeTools() {
+      if (toolbar.hidden) return;
+      toolbar.hidden = true;
+      drawing = null;
+      toggle.setAttribute('aria-expanded', 'false');
+      refreshControls();
+    }
+    return { picture, closeTools };
   }
 
   function init({ state, currentMapView, exportWorld }) {
@@ -373,5 +381,6 @@
     });
   }
 
-  globalThis.AtlasMapSketches = Object.freeze({ init, worldPicture: () => world?.picture() });
+  globalThis.AtlasMapSketches = Object.freeze({ init, worldPicture: () => world?.picture(),
+    closeWorldTools: () => world?.closeTools() });
 }());

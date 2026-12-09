@@ -291,7 +291,8 @@
       }
 
       // A pinned tool stays open through everything but its own close.
-      function clearPanels() {
+      function clearPanels(nextControl) {
+        if (nextControl?.id !== 'world-sketch-toggle') win.AtlasMapSketches?.closeWorldTools();
         if (typeof win.clearRightEdge === 'function') {
           win.clearRightEdge({ persist: false, keepPinned: true });
           if (panelIsOpen('lore-overlay-panel')
@@ -424,7 +425,7 @@
         // "More tools" opens nothing: it shows more of this menu.
         if (control.hasAttribute?.('data-depth-more') || control.hasAttribute?.('data-focus-more')) return;
         userActionRevision += 1;
-        clearPanels();
+        clearPanels(control);
         setWorldPanel(false);
       }
 
@@ -745,6 +746,7 @@
           toolList.appendChild(foot);
         }
         listen(toolList, 'click', handleActionChoice, true);
+        listen(node('btn-open-sculptor'), 'click', () => win.AtlasMapSketches?.closeWorldTools(), true);
         listen(toolList, 'click', handleActionClick);
         listen(toolMenu, 'toggle', () => {
           // Closing tucks a focus's Other tools again.
