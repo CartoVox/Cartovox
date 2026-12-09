@@ -192,14 +192,22 @@ def test_confirm_submits_exactly_the_reviewed_revision_and_overrides(atlas_page)
 def test_a_polygon_region_is_drawn_corner_by_corner_and_kept_exactly(atlas_page):
     page = open_sculpt(atlas_page)
     page.get_by_label('Sculpt tool', exact=True).select_option('region')
+    # Describe a region opens the Region place, where the shape control now
+    # lives. Close it before the clicks: the drawer sits on the map.
+    page.locator('#regions-panel:not(.hidden)').wait_for()
+    assert page.locator('#regions-panel #editor-region-shape').count() == 1
     page.locator('#editor-region-shape').select_option('polygon')
     assert 'click the first again' in page.locator('#editor-region-hint').inner_text()
+    page.locator('#btn-close-regions').click()
+    page.locator('#regions-panel').wait_for(state='hidden')
     # Draw inside the fitted plate. At wide sizes the dock floats over
     # the left part of that plate, while on phones it sits below it.
     page.locator('#active-map-img').scroll_into_view_if_needed()
     frame = _frame(page)
     dock = page.locator('#editor-toolbar').bounding_box()
-    if dock['y'] < frame['top'] + frame['height'] and dock['y'] + dock['height'] > frame['top']:
+    # The Region panel takes the Sculptor's slot, so the dock may already
+    # be closed and the whole plate is free to draw on.
+    if dock and dock['y'] < frame['top'] + frame['height'] and dock['y'] + dock['height'] > frame['top']:
         uncovered_left = max(frame['left'], dock['x'] + dock['width'])
         frame['width'] -= uncovered_left - frame['left']
         frame['left'] = uncovered_left

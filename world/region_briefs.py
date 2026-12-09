@@ -909,6 +909,11 @@ def normalise_region(region: Mapping[str, Any], index: int = 0) -> Optional[Dict
     from .region_effects import normalise as normalise_effects
     effects=normalise_effects(region.get('effects'))
     if effects: out['effects']=effects
+    # A drawn region this brief belongs to. Kept only when it names one;
+    # a brief saved before the link existed has no such field.
+    link = region.get("own_region")
+    if isinstance(link, str) and re.fullmatch(r"own_\d{4,6}", link):
+        out["own_region"] = link
     return out
 
 

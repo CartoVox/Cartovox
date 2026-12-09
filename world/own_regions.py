@@ -231,6 +231,11 @@ def _clean_region(row: Any) -> Optional[Dict[str, Any]]:
     notes = _text(row.get("notes"), MAX_NOTES)
     if notes:
         out["notes"] = notes
+    # The words the author attached. Absent on every region saved before
+    # describing lived here, and still absent until they write some.
+    description = _text(row.get("description"), MAX_NOTES)
+    if description:
+        out["description"] = description
     if row.get("plate") is True:
         out["plate"] = True
     if isinstance(row.get("from"), str) and _NATURAL_ID.fullmatch(row["from"]):
@@ -1082,7 +1087,7 @@ def change(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
 
     * ``create`` -- ``name``, ``kind``, ``colour``, ``shape``: a new region;
     * ``update`` -- ``id`` and any of ``name``, ``kind``, ``colour``,
-      ``notes``, ``plate``;
+      ``notes``, ``description``, ``plate``;
     * ``paint`` -- ``id`` (own or natural), ``mode`` add or remove, ``shape``;
     * ``delete`` -- ``id`` of an own region;
     * ``merge`` -- ``id`` into ``into``, both own or both natural;
@@ -1125,6 +1130,10 @@ def change(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
                 row["biome"] = _biome_choice(body.get("biome"))
             colour = _colour(body.get("colour")) or COLOURS[(len(document["regions"])) % len(COLOURS)]
             row["colour"] = colour
+            if "description" in body:
+                description = _text(body.get("description"), MAX_NOTES)
+                if description:
+                    row["description"] = description
             document["regions"].append(row)
             message = Text("Added {name}.", name=row["name"])
             region_id = row["id"]
@@ -1152,6 +1161,12 @@ def change(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
                     row["notes"] = notes
                 else:
                     row.pop("notes", None)
+            if "description" in body:
+                description = _text(body.get("description"), MAX_NOTES)
+                if description:
+                    row["description"] = description
+                else:
+                    row.pop("description", None)
             if "plate" in body:
                 if body.get("plate") is True:
                     row["plate"] = True
@@ -1488,6 +1503,8 @@ def geojson_features(world_dir: str) -> List[Dict[str, Any]]:
             properties["colour"] = region["colour"]
         if region.get("notes"):
             properties["notes"] = region["notes"]
+        if region.get("description"):
+            properties["description"] = region["description"]
         out.append({"type": "Feature", "properties": properties,
                     "geometry": {"type": "MultiPolygon", "coordinates": polygons(outline(region, ground))}})
     return out
@@ -1547,6 +1564,8 @@ def write_vault_pages(world_dir: str) -> int:
             lines.append("")
         if region.get("notes"):
             lines.extend(["## Notes", "", region["notes"], ""])
+        if region.get("description"):
+            lines.extend(["## Description", "", region["description"], ""])
         text = "\n".join(lines).rstrip() + "\n"
         path = os.path.join(folder, file_name)
         try:

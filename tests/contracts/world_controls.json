@@ -510,7 +510,7 @@
     "editor-pressure-select": "MODE:sculpt",
     "editor-radius-slider": "MODE:sculpt",
     "editor-realm-found": "MODE:sculpt",
-    "editor-region-shape": "MODE:sculpt",
+    "editor-region-shape": "NESTED:btn-regions",
     "editor-river-line-keep": "MODE:sculpt",
     "editor-river-line-mode": "MODE:sculpt",
     "editor-river-line-name": "MODE:sculpt",

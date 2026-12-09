@@ -108,7 +108,7 @@
       ['btn-map-measure', 'Measure'], ['btn-lore-overlay', 'Lore overlay'],
       ['btn-region-lens', 'Area preview'], ['btn-turn-world', 'Turn the world'],
       ['btn-report-map', 'Report something wrong'], ['btn-world-facts', 'World facts'],
-      ['btn-regions', 'Regions'], ['btn-continents', 'Continents and regions'],
+      ['btn-regions', 'Region'], ['btn-continents', 'Continents and regions'],
       ['btn-nations', 'Nations'], ['btn-political-hierarchy', 'States and counties'],
       ['btn-name-forge', 'Name forge'], ['btn-trade-flows', 'Trade flows'],
       ['btn-contagion-map', 'Spread map'], ['btn-add-hotspot', 'Hotspot'],

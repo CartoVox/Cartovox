@@ -524,6 +524,7 @@ LOGIC = frozenset({
     "test_regiments_flow.py",
     "test_region_atlas_writing_flow.py",
     "test_region_living_world_flow.py",
+    "test_region_place_flow.py",
     "test_region_sculpt_flow.py",
     "test_region_travel_flow.py",
     "test_region_world_lifecycle_flow.py",

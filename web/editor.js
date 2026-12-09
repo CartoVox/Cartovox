@@ -51,6 +51,8 @@ const REGION_BRIEF_PHRASES = Object.freeze([
   ['metal-rich mountains', 'Raises the ground and places rich metal deposits inside it.'],
   ['do not change this', 'Keeps the ground as it is.'],
 ]);
+/* The Region place offers the same chips. One list: a second copy drifts. */
+globalThis.AtlasRegionBriefPhrases = REGION_BRIEF_PHRASES;
 
 function editorAppBridge() {
   return window.AtlasEditorBridge || {};
@@ -496,6 +498,9 @@ class MapEditor {
      disarms it, Explore map, is inside the panel that was just closed. */
   standDown() {
     if (this.activeTool === 'view') return false;
+    // The Region panel shares this slot. Opening it closes the Sculptor
+    // while Describe a region is still the tool that draws the shape.
+    if (this.regionPlaceOpen()) return false;
     const view = document.querySelector(
       '#editor-toolbar .editor-tool-btn[data-tool="view"]');
     if (view) {
@@ -1423,6 +1428,7 @@ class MapEditor {
     this.refreshSettlementFit();
     this.layoutLive();
     this.scheduleBrushCursor();
+    document.dispatchEvent(new CustomEvent('cartovox:sculpt-tool', { detail: { tool } }));
     return true;
   }
 
@@ -2888,8 +2894,12 @@ class MapEditor {
       copy.bearing_deg = Math.round((((bearing % 360) + 360) % 360) * 100) / 100;
     }
     // A described region's name is the author's own for the one they drew;
-    // its twin is named by what CartoVox reads it as.
-    if (bucket === 'region_briefs') copy.name = '';
+    // its twin is named by what CartoVox reads it as. The twin is not the
+    // same drawn region, so it does not keep that link.
+    if (bucket === 'region_briefs') {
+      copy.name = '';
+      delete copy.own_region;
+    }
     const planet = this.live?.grid?.radiusKm || this.currentPlanetRadiusKm() || 6371;
     const reach = Math.max(25, Number(record.radius_km || 0) * 0.5);
     const apart = moved.some(([a, b]) => window.AtlasMapGeometry.greatCircleDistanceKm(
@@ -5348,6 +5358,14 @@ class MapEditor {
       && document.getElementById('tab-studio')?.classList.contains('active'));
   }
 
+  /* The Region panel is open and Describe a region is the tool. The panel
+     took the Sculptor's slot; the outline and the live ground stay. */
+  regionPlaceOpen() {
+    const panel = document.getElementById('regions-panel');
+    return this.activeTool === 'region' && Boolean(panel)
+      && !panel.classList.contains('hidden');
+  }
+
   /* Space turns the brush into a hand and Alt inverts it, for as long as
      they are held -- the grammar Krita and Photoshop taught everyone. */
   handleModifierKey(event, down) {
@@ -5921,7 +5939,7 @@ class MapEditor {
 
   liveVisible() {
     if (!this.live?.ready || this.liveView === 'off' || !this.previewVisible) return false;
-    if (!document.getElementById('editor-toolbar')?.open) return false;
+    if (!document.getElementById('editor-toolbar')?.open && !this.regionPlaceOpen()) return false;
     if (this._liveHeld) return true;
     const pending = this.liveOperations().length > 0 || Boolean(this.live.stroke);
     return pending || this.isTerrainTool();
@@ -8937,7 +8955,7 @@ class MapEditor {
       const detail = document.createElement('small');
       description.textContent = editorText('Described region · {name}', { name: described.name || editorText('unnamed') });
       const terrain = this.regionTerrain.get(described.id)?.length;
-      detail.textContent = `“${String(described.text || '').slice(0, 80)}”`
+      detail.textContent = `“${String(described.text || '')}”`
         + ` · ${terrain ? editorText('moves the ground (shown live)') : editorText('kept as written')}`;
       item.append(description, detail);
       actions(item, index, 'region_briefs', true);
@@ -9494,9 +9512,13 @@ class MapEditor {
     // The selected feature's cross and pictures are the Sculptor's: they go
     // when it closes, as the live terrain and the staged places do. So do
     // the footprints of the edits waiting to be applied: they stay in the
-    // pending list and come back when Sculpt opens again.
-    const open = Boolean(this.currentWorldId
-      && document.getElementById('editor-toolbar')?.open);
+    // pending list and come back when Sculpt opens again. Describe a region
+    // keeps them while that tool is the one drawing, including after its
+    // panel is closed so the clicks can reach the map.
+    const open = Boolean(this.currentWorldId && (
+      document.getElementById('editor-toolbar')?.open
+      || this.regionPlaceOpen()
+      || this.activeTool === 'region'));
     const footprints = open && this.previewVisible;
     const placed = footprints
       ? (this.pendingEdits.elevation_nudges || []).map((operation, index) =>
@@ -11758,6 +11780,13 @@ class MapEditor {
         shape: region.shape, lat, lon, text: String(text).trim(),
         name: String(name || '').trim(),
       };
+      // The Region place had a drawn region selected: this brief is that
+      // region's description. No selection, and the brief stands alone,
+      // as every brief saved before the link did.
+      const place = window.AtlasRegionPlace?.id;
+      if (typeof place === 'string' && /^own_\d{4,6}$/.test(place)) {
+        described.own_region = place;
+      }
       if (region.shape === 'circle') {
         described.radius_km = Math.round(region.radius_km);
       } else if (region.shape === 'polygon') {
@@ -11772,6 +11801,15 @@ class MapEditor {
         this.regionTerrain.set(prepared.id, reading.terrain_operations);
       }
       this.recordOperation('region_briefs', prepared);
+      document.dispatchEvent(new CustomEvent('cartovox:region-described', {
+        detail: {
+          id: described.own_region || prepared.id,
+          ownRegion: described.own_region || null,
+          text: described.text,
+          name: described.name,
+          briefId: prepared.id,
+        },
+      }));
       const twin = this.keepMirrored('region_briefs', prepared);
       if (twin && reading.terrain_operations?.length) {
         // The ground the twin moves is read for its own place: a desert

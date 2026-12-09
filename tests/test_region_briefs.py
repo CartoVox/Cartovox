@@ -168,6 +168,17 @@ def test_a_shape_that_is_not_a_shape_is_refused():
     assert set(SHAPES) == {"circle", "rect", "polygon"}
 
 
+def test_a_brief_keeps_a_link_to_a_drawn_region_only_when_it_names_one():
+    """A brief saved before the link has no own_region, and a bad id is
+    dropped rather than stored."""
+    base = {"shape": "circle", "lat": 1.0, "lon": 2.0, "radius_km": 40, "text": "hills"}
+    assert "own_region" not in normalise_region(base)
+    linked = normalise_region({**base, "own_region": "own_0001"})
+    assert linked["own_region"] == "own_0001"
+    assert "own_region" not in normalise_region({**base, "own_region": "nope"})
+    assert "own_region" not in normalise_region({**base, "own_region": "own_12"})
+
+
 # --------------------------------------------------------------------------
 # What it does to the world
 # --------------------------------------------------------------------------
@@ -349,6 +360,21 @@ def test_the_browser_reads_a_description_through_the_server():
     markup = (web / "index.html").read_text(encoding="utf-8")
     assert 'data-tool="region"' in markup
     assert 'id="editor-region-shape"' in markup
+    panel_markup = markup.split('id="regions-panel"', 1)[1].split('id="map-measure-panel"', 1)[0]
+    assert 'id="editor-region-shape"' in panel_markup
+    assert 'id="regions-describe"' in panel_markup
+    grid = markup.split('id="sculpt-control-grid"', 1)[1].split('id="regions-panel"', 1)[0]
+    assert "editor-region-shape" not in grid
+    assert "cartovox:sculpt-tool" in editor
+    assert "cartovox:region-described" in editor
+    assert "AtlasRegionBriefPhrases" in editor
+    assert "delete copy.own_region" in editor
+    assert "described.text || '').slice(0, 80)" not in editor
+    panel = (web / "regions-panel.js").read_text(encoding="utf-8")
+    assert 'data-regions-field="description"' in panel
+    assert "Not acted on here: {words}." in panel
+    assert "AtlasRegionBriefPhrases" in panel
+    assert "openKeepingSculptor" in panel
 
 
 def test_the_reading_route_refuses_what_it_cannot_read():

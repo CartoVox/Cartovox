@@ -3982,16 +3982,6 @@
                         <button type="button" id="btn-sculpt-save-brush" class="btn btn-ghost btn-sm"
                                 title="Keep this tool with its size, height and settings as a saved brush, on every world" data-i18n="Save this brush" data-i18n-attrs="title">Save this brush</button>
                       </div>
-                      <label class="slider" data-sculpt-control="region" hidden>
-                        <span data-i18n="Shape">Shape</span>
-                        <select id="editor-region-shape">
-                          <option value="circle" data-i18n="Circle">Circle</option>
-                          <option value="rect" data-i18n="Rectangle">Rectangle</option>
-                          <option value="sided" data-i18n="Polygon">Polygon</option>
-                          <option value="polygon" data-i18n="Freeform polygon">Freeform polygon</option>
-                        </select>
-                        <output id="editor-region-hint" data-i18n="Drag on the map to size it">Drag on the map to size it</output>
-                      </label>
                       <label class="slider" data-sculpt-control="stroke-shape" hidden>
                         <span title="Paint freehand, drag a straight line, drag out a polygon from its centre, or click the corners of a freeform polygon; the brush fills a polygon with a hard edge" data-i18n="Stroke" data-i18n-attrs="title">Stroke</span>
                         <select id="editor-stroke-shape">
@@ -6695,14 +6685,28 @@
                 <p id="nations-status" class="side-note nations-status" role="status"
                    aria-live="polite" data-panel-status></p>
               </aside>
-              <!-- The author's own regions and their edits to the natural
-                   ones (regions-panel.js), saved at once. -->
+              <!-- One Region place: draw, name and describe a region, and
+                   edit the natural ones (regions-panel.js). The Sculpt
+                   Story tool opens this same panel. -->
               <aside id="regions-panel" data-panel="floating" class="regions-panel hidden world-tool-drawer"
-                     aria-label="Regions" data-i18n-attrs="aria-label">
+                     aria-label="Region" data-i18n-attrs="aria-label">
                 <div class="explorer-panel-head">
-                  <div><span class="eyebrow" data-i18n="Your own and the natural ones">Your own and the natural ones</span><strong id="regions-title" data-i18n="Regions">Regions</strong></div>
+                  <div><span class="eyebrow" data-i18n="Draw, name and describe">Draw, name and describe</span><strong id="regions-title" data-i18n="Region">Region</strong></div>
                   <button id="btn-close-regions" class="icon-btn" type="button" data-panel-close
-                          aria-label="Close Regions" data-i18n-attrs="aria-label">×</button>
+                          aria-label="Close Region" data-i18n-attrs="aria-label">×</button>
+                </div>
+                <div id="regions-describe" class="regions-describe" hidden>
+                  <p class="side-note" data-i18n="Draw this shape on the map, then say what is there.">Draw this shape on the map, then say what is there.</p>
+                  <label class="slider" data-sculpt-control="region">
+                    <span data-i18n="Shape">Shape</span>
+                    <select id="editor-region-shape">
+                      <option value="circle" data-i18n="Circle">Circle</option>
+                      <option value="rect" data-i18n="Rectangle">Rectangle</option>
+                      <option value="sided" data-i18n="Polygon">Polygon</option>
+                      <option value="polygon" data-i18n="Freeform polygon">Freeform polygon</option>
+                    </select>
+                    <output id="editor-region-hint" data-i18n="Drag on the map to size it">Drag on the map to size it</output>
+                  </label>
                 </div>
                 <div id="regions-body" class="regions-body world-drawer-body"></div>
                 <p id="regions-status" class="side-note regions-status" role="status"
@@ -7528,7 +7532,7 @@
                           title="Records and statistics: peaks, rivers, climates, realms, trade" data-i18n="World facts" data-i18n-attrs="title">World facts</button>
                   <button id="btn-regions" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="regions-panel"
-                          title="Draw regions of your own, like a West Coast, and edit the natural ones" data-i18n="Edit regions" data-i18n-attrs="title">Edit regions</button>
+                          title="Draw a region, name it and describe what is there, and edit the natural ones" data-i18n="Edit regions" data-i18n-attrs="title">Edit regions</button>
                   <button id="btn-nations" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="nations-panel"
                           title="Every nation on this world: rename, recolour, add, paint its ground" data-i18n="Nations" data-i18n-attrs="title">Nations</button>

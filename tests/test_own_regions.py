@@ -293,3 +293,42 @@ def test_the_routes_list_change_and_pack_the_regions(world: Path):
     assert stale.status == 409 and stale.body["conflict"]["revision"] == 1
     field = dispatch_world_read_route(f"{base}/field", query={}, worlds_root=root)
     assert field.status == 200
+
+
+def test_a_description_is_kept_only_when_the_author_writes_one(world: Path):
+    """Old own_regions.json files have no description. Loading them must
+    not add the key and must not rewrite the file."""
+    own.load(str(world))
+    assert not (world / own.FILE).exists()
+    made = _create(world, "Westwater", _box(10, 20, 20, 35))
+    row = next(item for item in made["regions"] if item["name"] == "Westwater")
+    assert "description" not in row
+    path = world / own.FILE
+    before = path.read_bytes()
+    own.load(str(world))
+    assert path.read_bytes() == before
+    updated = own.change(str(world), {
+        "action": "update", "revision": made["revision"], "id": row["id"],
+        "description": "a deep lake and a purple dragon",
+    })
+    saved = next(item for item in updated["regions"] if item["id"] == row["id"])
+    assert saved["description"] == "a deep lake and a purple dragon"
+    cleared = own.change(str(world), {
+        "action": "update", "revision": updated["revision"], "id": row["id"],
+        "description": "   ",
+    })
+    assert "description" not in next(item for item in cleared["regions"] if item["id"] == row["id"])
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw["regions"][0]["surprise"] = "nope"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    held = path.read_bytes()
+    loaded = own.load(str(world))
+    assert path.read_bytes() == held
+    assert "surprise" not in loaded["regions"][0]
+    assert "description" not in loaded["regions"][0]
+    born = _create(world, "Named", _box(22, 30, 20, 35), description="hills")
+    named = next(item for item in born["regions"] if item["name"] == "Named")
+    assert named["description"] == "hills"
+    blank = _create(world, "Quiet", _box(4, 8, 40, 48), description="")
+    quiet = next(item for item in blank["regions"] if item["name"] == "Quiet")
+    assert "description" not in quiet

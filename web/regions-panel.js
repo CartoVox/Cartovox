@@ -1,5 +1,12 @@
-/* CartoVox Regions: the author's own regions, and their edits to the
-   natural ones, in one panel.
+/* CartoVox Region: one place to draw a region, name it, describe it, and
+   edit the natural ones.
+
+   Sculpt › Story › Describe a region opens this same panel on the same
+   region. A description is the region's own words, read back as what was
+   understood and what is kept as written. A described shape drawn on the
+   map is a region brief (world/region_briefs.py) linked here when a region
+   was selected. The brief still changes the ground on rebuild; the drawn
+   region is saved at once, as it always was.
 
    A tester: "V16 introduced terrain region names ... based on altitude
    similarity more than cultural identity. Add an option to change and add
@@ -176,7 +183,8 @@
       selected: null, filter: '', showNatural: false,
       // What the map is doing: drawing a new region, painting, or cutting.
       mode: null, tool: 'lasso', paint: 'add', radiusKm: DEFAULT_BRUSH_KM,
-      stroke: null, pending: null, draft: { name: '', kind: 'cultural', colour: '', biome: 'temperate_forest' },
+      stroke: null, pending: null, draft: { name: '', kind: 'cultural', colour: '', biome: 'temperate_forest', description: '' },
+      readings: {},
       swallowClickUntil: 0, cursorAt: null,
       // The keyboard's cursor over the map (client pixels, the place under
       // it) and whether its pen is down; null until an arrow key moves it.
@@ -215,7 +223,23 @@
     function region(id) {
       return own().find(row => row.id === id) || natural().find(row => row.id === id) || null;
     }
-    function isOwn(id) { return String(id || '').startsWith('own_'); }
+    function isOwn(id) { return /^own_\d{4,6}$/.test(String(id || '')); }
+    function briefs() { return root.mapEditor?.pendingEdits?.region_briefs || []; }
+    function brief(id) { return briefs().find(row => row.id === id) || null; }
+    function linkedBrief(id) { return briefs().find(row => row.own_region === id) || null; }
+
+    /* The region a new brief belongs to: the one selected here, and only
+       when it is a region the author drew. */
+    function rememberPlace() {
+      const selected = ui.selected;
+      let ownId = null;
+      if (isOwn(selected)) ownId = selected;
+      else {
+        const linked = brief(selected)?.own_region;
+        if (isOwn(linked)) ownId = linked;
+      }
+      root.AtlasRegionPlace = { id: ownId };
+    }
 
     /* ---- reading -------------------------------------------------------- */
 
@@ -256,7 +280,8 @@
         ui.data = listing;
         ui.field = parseField(packed);
         fieldVersion += 1;
-        if (ui.selected && !region(ui.selected)) ui.selected = null;
+        if (ui.selected && !region(ui.selected) && !brief(ui.selected)) ui.selected = null;
+        rememberPlace();
       } catch (error) {
         if (mine !== version) return;
         ui.error = error.message || t('The regions could not be read.');
@@ -325,6 +350,9 @@
     }
 
     function startDraw(mode, extra = {}) {
+      // The described-region tool also takes map clicks. Drawing a region
+      // of your own puts that tool down so the two do not share one press.
+      if (root.mapEditor?.activeTool === 'region') root.mapEditor.selectTool('select');
       endMode();
       ui.mode = mode;
       Object.assign(ui, extra);
@@ -946,6 +974,113 @@
         `<option value="${key}"${key === choice ? ' selected' : ''}>${escape(label)}</option>`).join('');
     }
 
+    function phraseChips(target) {
+      const phrases = root.AtlasRegionBriefPhrases || [];
+      if (!phrases.length) return '';
+      return `<div class="regions-phrases" role="group" aria-label="${escape(t('What is here?'))}">${phrases.map(([phrase, hint]) =>
+        `<button type="button" class="btn btn-ghost btn-sm regions-phrase" data-regions-action="phrase" data-phrase="${escape(phrase)}" data-target="${escape(target)}" title="${escape(t(hint))}">${escape(phrase)}</button>`).join('')}</div>`;
+    }
+
+    function readingMarkup(id) {
+      const held = ui.readings[id];
+      if (!held) return '';
+      if (held.pending) return `<p class="regions-reading" role="status">${escape(t('Reading the description…'))}</p>`;
+      if (held.error) return `<p class="regions-reading" role="alert">${escape(t('Could not read that description: {error}', { error: held.error }))}</p>`;
+      const understood = (held.understood || []).map(row => row.word).filter(Boolean);
+      const unread = Array.isArray(held.unread) ? held.unread : [];
+      const words = unread.slice(0, 8).join(', ');
+      return `<div class="regions-reading" role="status">
+        ${held.reading ? `<p class="regions-brief-text">${escape(held.reading)}</p>` : ''}
+        ${understood.length ? `<p><span>${escape(t('Understood'))}</span> ${escape(understood.join(', '))}</p>` : ''}
+        ${unread.length ? `<p>${escape(t('Not acted on here: {words}.', { words }))}</p>` : ''}
+      </div>`;
+    }
+
+    let readToken = 0;
+    async function showReading(id, text) {
+      const token = ++readToken;
+      ui.readings[id] = { pending: true };
+      render();
+      try {
+        const response = await transport.fetch('/api/region-brief/reading', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: String(text || '') }),
+        });
+        const data = await response.json();
+        if (token !== readToken) return;
+        if (!response.ok) throw new Error(say(data, 'error') || t('the description could not be read'));
+        ui.readings[id] = {
+          reading: data.reading || '',
+          understood: Array.isArray(data.understood) ? data.understood : [],
+          unread: Array.isArray(data.unread) ? data.unread : [],
+        };
+      } catch (error) {
+        if (token !== readToken) return;
+        ui.readings[id] = { error: error.message || String(error) };
+      }
+      render();
+    }
+
+    function writeBrief(id, text) {
+      const editor = root.mapEditor;
+      const row = (editor?.pendingEdits?.region_briefs || []).find(item => item.id === id);
+      if (!row) return;
+      row.text = String(text || '');
+      editor.persistPending?.();
+      editor.updateEditsBadge?.();
+      editor.renderPendingList?.();
+    }
+
+    let describeChain = Promise.resolve();
+    function saveDescription(id, text, { read = false } = {}) {
+      const job = describeChain.then(() => applyDescription(id, text, read));
+      describeChain = job.then(() => {}, () => {});
+      return job;
+    }
+
+    async function applyDescription(id, text, read) {
+      const row = region(id);
+      if (!row || !isOwn(id)) return;
+      const trimmed = String(text ?? '').trim();
+      if ((row.description || '') !== trimmed) {
+        const ok = await send({ action: 'update', id, description: trimmed });
+        if (!ok) return;
+      }
+      const linked = linkedBrief(id);
+      if (linked && linked.text !== trimmed) writeBrief(linked.id, trimmed);
+      if (read) await showReading(id, trimmed);
+    }
+
+    function describeOnMap() {
+      endMode();
+      setStatus('');
+      const toolbar = node('editor-toolbar');
+      if (toolbar && !toolbar.open) node('btn-open-sculptor')?.click?.();
+      if (root.mapEditor?.selectTool?.('region')) return;
+      doc.querySelector?.('.editor-tool-btn[data-tool="region"]')?.click?.();
+    }
+
+    /* The Sculptor and this panel share the left slot. Opening the place
+       from the Describe tool must not put the Sculptor away: closing it
+       stands the tool down, and the shape is drawn with that tool. */
+    let openingDescribe = false;
+
+    function openKeepingSculptor() {
+      if (openingDescribe) return;
+      openingDescribe = true;
+      try {
+        const toolbar = node('editor-toolbar');
+        if (toolbar && !toolbar.open) node('btn-open-sculptor')?.click?.();
+        open({ keepSculptor: true, describing: true });
+      } finally {
+        openingDescribe = false;
+        // open() may have read the tool a moment early. The event that
+        // asked for this place is the one that shows the shape.
+        const block = node('regions-describe');
+        if (block) block.hidden = false;
+      }
+    }
+
     function modeMarkup() {
       if (!ui.mode) return '';
       if (ui.pending) {
@@ -955,7 +1090,9 @@
           <label>${escape(t('Name'))} <input id="regions-new-name" type="text" maxlength="120" value="${escape(draft.name)}" autocomplete="off" data-regions-field="draft-name"></label>
           ${split ? '' : `<label>${escape(t('Kind'))} <select data-regions-field="draft-kind">${kindOptions(draft.kind)}</select></label>
           ${draft.kind === 'biome' ? `<label>${escape(t('Biome'))} <select data-regions-field="draft-biome">${biomeOptions(draft.biome)}</select></label>` : ''}
-          <label class="regions-colour-field">${escape(t('Colour'))} <input type="color" value="${escape(draft.colour || '#d9a441')}" data-regions-field="draft-colour"></label>`}
+          <label class="regions-colour-field">${escape(t('Colour'))} <input type="color" value="${escape(draft.colour || '#d9a441')}" data-regions-field="draft-colour"></label>
+          <label>${escape(t('Description'))} <textarea rows="4" maxlength="4000" data-regions-field="draft-description">${escape(draft.description || '')}</textarea></label>
+          ${phraseChips('draft')}`}
           <div class="regions-row-buttons">
             <button type="button" class="btn btn-primary btn-sm" data-regions-action="save-new"${ui.busy ? ' disabled' : ''}>${escape(split ? t('Split it off') : t('Save the region'))}</button>
             <button type="button" class="btn btn-ghost btn-sm" data-regions-action="redraw">${escape(t('Draw again'))}</button>
@@ -1024,6 +1161,12 @@
             <label class="regions-check"><input type="checkbox" data-regions-field="plate" data-id="${escape(row.id)}"${row.plate ? ' checked' : ''}> ${escape(t('Give it an atlas plate'))}</label>
           </div>
           <label>${escape(t('Notes'))} <textarea rows="3" maxlength="4000" data-regions-field="notes" data-id="${escape(row.id)}">${escape(row.notes || '')}</textarea></label>
+          <label>${escape(t('Description'))} <textarea rows="4" maxlength="4000" data-regions-field="description" data-id="${escape(row.id)}">${escape(row.description || '')}</textarea></label>
+          ${phraseChips(row.id)}
+          <div class="regions-row-buttons">
+            <button type="button" class="btn btn-ghost btn-sm" data-regions-action="read" data-id="${escape(row.id)}"${ui.busy ? ' disabled' : ''}>${escape(t('Read it'))}</button>
+          </div>
+          ${readingMarkup(row.id)}
           ${sharedButtons(row)}
           <div class="regions-row-buttons">
             <button type="button" class="btn btn-ghost btn-sm regions-danger" data-regions-action="delete" data-id="${escape(row.id)}">${escape(t('Delete'))}</button>
@@ -1060,20 +1203,48 @@
       </li>`;
     }
 
+    function briefMarkup(row) {
+      const selected = row.id === ui.selected;
+      const linked = isOwn(row.own_region) ? region(row.own_region) : null;
+      return `<li class="regions-row${selected ? ' is-selected' : ''}">
+        <button type="button" class="regions-row-main" data-regions-action="select-brief" data-id="${escape(row.id)}" aria-expanded="${selected}">
+          <span class="regions-name"><strong>${escape(row.name || t('unnamed'))}</strong><small class="regions-brief-text">${escape(row.text || '')}</small></span>
+        </button>
+        ${selected ? `<div class="regions-row-actions">
+          ${linked ? `<p class="side-note">${escape(t('Linked to {name}', { name: linked.name }))}</p>` : ''}
+          <label>${escape(t('Description'))} <textarea rows="4" maxlength="4000" data-regions-field="brief-text" data-id="${escape(row.id)}">${escape(row.text || '')}</textarea></label>
+          ${phraseChips(`brief:${row.id}`)}
+          <div class="regions-row-buttons">
+            <button type="button" class="btn btn-ghost btn-sm" data-regions-action="read-brief" data-id="${escape(row.id)}">${escape(t('Read it'))}</button>
+            <button type="button" class="btn btn-ghost btn-sm regions-danger" data-regions-action="delete-brief" data-id="${escape(row.id)}">${escape(t('Delete'))}</button>
+          </div>
+          ${readingMarkup(row.id)}
+        </div>` : ''}
+      </li>`;
+    }
+
     function listMarkup() {
       const filter = ui.filter.trim().toLowerCase();
-      const match = row => !filter || String(row.name).toLowerCase().includes(filter)
-        || String(row.label || '').toLowerCase().includes(filter);
+      const match = row => !filter || String(row.name || '').toLowerCase().includes(filter)
+        || String(row.label || '').toLowerCase().includes(filter)
+        || String(row.text || '').toLowerCase().includes(filter);
       const mine = own().filter(match);
       const theirs = natural().filter(match);
-      const search = own().length + natural().length > 8
+      const search = own().length + natural().length + briefs().length > 8
         ? `<input type="search" class="regions-filter" data-regions-field="filter" value="${escape(ui.filter)}" placeholder="${escape(t('Find a region'))}" aria-label="${escape(t('Find a region'))}">` : '';
       const ownList = own().length
         ? `<ul class="regions-list" aria-label="${escape(t('Your regions'))}">${mine.map(ownRowMarkup).join('')}</ul>`
         : `<div class="panel-empty"><strong>${escape(t('No regions of your own yet'))}</strong>
             <p>${escape(t('Choose Draw a region, pick a lasso, a polygon or a brush, and draw it on the map: a West Coast, an old kingdom’s bounds, the lands a people calls home. Name it and it is saved at once.'))}</p></div>`;
+      const described = briefs().filter(match);
+      const describedList = described.length
+        ? `<section class="regions-section" aria-label="${escape(t('Described regions'))}">
+            <h4>${escape(t('Described regions'))}</h4>
+            <ul class="regions-list" aria-label="${escape(t('Described regions'))}">${described.map(briefMarkup).join('')}</ul>
+          </section>` : '';
       const waiting = Number(ui.data?.waiting) || 0;
       return `${search}
+        ${describedList}
         <section class="regions-section" aria-label="${escape(t('Your regions'))}">
           <h4>${escape(t('Your regions'))}</h4>${ownList}
         </section>
@@ -1115,9 +1286,12 @@
         syncButtons();
         return;
       }
+      rememberPlace();
       host.innerHTML = `<p class="regions-explainer">${escape(t('Regions of your own sit over the natural ones and need not follow the ground: they may cross realms, coasts and each other. Every change is saved at once; nothing is simulated.'))}</p>
+        <p class="regions-explainer">${escape(t('A description says what is here. Read it to see what was understood and what stays as written.'))}</p>
         <div class="regions-tools">
           <button type="button" class="btn btn-primary btn-sm" data-regions-action="draw"${ui.busy ? ' disabled' : ''}>${escape(t('Draw a region'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-regions-action="describe">${escape(t('Describe on the map'))}</button>
         </div>
         ${modeMarkup()}
         ${listMarkup()}`;
@@ -1142,13 +1316,31 @@
       if (!control || !panel()?.contains(control) || control.disabled) return;
       const action = control.dataset.regionsAction;
       const id = control.dataset.id || null;
-      if (action === 'select') {
+      if (action === 'select' || action === 'select-brief') {
         ui.selected = ui.selected === id ? null : id;
         if (ui.mode && !ui.pending) endMode();
+        rememberPlace();
         render();
       } else if (action === 'draw') {
-        ui.draft = { name: '', kind: 'cultural', colour: '' };
+        ui.draft = { name: '', kind: 'cultural', colour: '', description: '' };
         startDraw('draw');
+      } else if (action === 'describe') {
+        describeOnMap();
+      } else if (action === 'phrase') {
+        appendPhrase(control.dataset.target, control.dataset.phrase);
+      } else if (action === 'read') {
+        saveDescription(id, fieldValue('description', id), { read: true });
+      } else if (action === 'read-brief') {
+        const text = String(fieldValue('brief-text', id) || '');
+        writeBrief(id, text);
+        showReading(id, text);
+      } else if (action === 'delete-brief') {
+        const editor = root.mapEditor;
+        const index = (editor?.pendingEdits?.region_briefs || []).findIndex(item => item.id === id);
+        if (index >= 0) editor.removePendingOperation('region_briefs', index);
+        if (ui.selected === id) ui.selected = null;
+        rememberPlace();
+        render();
       } else if (action === 'tool') {
         ui.tool = TOOLS.includes(control.dataset.tool) ? control.dataset.tool : 'lasso';
         ui.stroke = null;
@@ -1238,6 +1430,8 @@
         : await send({
           action: 'create', name, kind: ui.draft.kind, colour: ui.draft.colour || undefined, shape: pending.shape,
           ...(ui.draft.kind === 'biome' ? { biome: ui.draft.biome || 'temperate_forest' } : {}),
+          ...(String(ui.draft.description || '').trim()
+            ? { description: String(ui.draft.description).trim() } : {}),
         });
       if (done) {
         endMode();
@@ -1258,6 +1452,27 @@
         ui.filter = String(event.target.value || '');
         render();
       } else if (field === 'draft-name') ui.draft.name = String(event.target.value || '');
+      else if (field === 'draft-description') ui.draft.description = String(event.target.value || '');
+      else if (field === 'brief-text') writeBrief(event.target.dataset.id, String(event.target.value || ''));
+    }
+
+    function appendPhrase(target, phrase) {
+      const words = String(phrase || '').trim();
+      if (!words) return;
+      if (target === 'draft') {
+        ui.draft.description = `${String(ui.draft.description || '').trim()} ${words}`.trim();
+        const box = panel()?.querySelector?.('[data-regions-field="draft-description"]');
+        if (box) box.value = ui.draft.description;
+        return;
+      }
+      const briefId = String(target || '').startsWith('brief:') ? String(target).slice(6) : '';
+      const field = briefId ? 'brief-text' : 'description';
+      const id = briefId || target;
+      const safe = globalThis.CSS?.escape ? CSS.escape(id) : String(id).replace(/"/g, '');
+      const box = panel()?.querySelector?.(`[data-regions-field="${field}"][data-id="${safe}"]`);
+      const next = `${String(box?.value || '').trim()} ${words}`.trim();
+      if (box) box.value = next;
+      if (briefId) writeBrief(briefId, next);
     }
 
     function onChange(event) {
@@ -1280,6 +1495,8 @@
       else if (field === 'colour') send({ action: 'update', id, colour: event.target.value });
       else if (field === 'plate') send({ action: 'update', id, plate: Boolean(event.target.checked) });
       else if (field === 'notes') send({ action: 'update', id, notes: String(event.target.value || '') });
+      else if (field === 'description') saveDescription(id, String(event.target.value || ''));
+      else if (field === 'brief-text') writeBrief(id, String(event.target.value || ''));
     }
 
     function onKeyInPanel(event) {
@@ -1297,11 +1514,17 @@
       if (event.target?.matches?.('[data-regions-natural]')) ui.showNatural = event.target.open;
     }
 
-    function open() {
+    function open(options = {}) {
       const host = panel();
       if (!host) return;
-      context.claimPanel?.('regions-panel');
+      // Claiming the slot hides the Sculptor. Leave it when a described
+      // shape is being drawn with that tool.
+      if (!options.keepSculptor) context.claimPanel?.('regions-panel');
       host.classList.remove('hidden');
+      const block = node('regions-describe');
+      const describing = options.describing === true
+        || root.mapEditor?.activeTool === 'region';
+      if (block) block.hidden = !describing;
       syncButtons();
       render();
       load();
@@ -1320,11 +1543,17 @@
     }
 
     function close() {
+      const describing = root.mapEditor?.activeTool === 'region';
       endMode();
       panel()?.classList.add('hidden');
       if (watch) { win.clearInterval(watch); watch = 0; }
       syncButtons();
       scheduleOverlay();
+      // The panel took the Sculptor's slot. Closing it brings the Sculptor
+      // back while Describe a region is still the tool, so Explore map is
+      // there to put the tool down.
+      const toolbar = node('editor-toolbar');
+      if (describing && toolbar && !toolbar.open) node('btn-open-sculptor')?.click?.();
     }
 
     function toggle() {
@@ -1345,7 +1574,16 @@
       listen(host, 'toggle', onToggle, true);
       // The map swallows presses for panning; the panel keeps its own.
       ['pointerdown', 'mousedown', 'wheel', 'dblclick'].forEach(type => {
-        listen(host, type, event => event.stopPropagation());
+        listen(host, type, event => {
+          event.stopPropagation();
+          // A press on Read or a phrase must not blur the description first:
+          // the blur would save and redraw the field empty before the click
+          // read what the author had just written.
+          if (type !== 'wheel' && event.target?.closest?.(
+            '[data-regions-action="read"], [data-regions-action="read-brief"], [data-regions-action="phrase"]')) {
+            event.preventDefault();
+          }
+        });
       });
       const container = node('map-container');
       listen(container, 'pointerdown', onPointerDown, true);
@@ -1365,6 +1603,26 @@
         if (isOpen()) load({ force: true });
         scheduleOverlay();
       });
+      listen(doc, 'cartovox:sculpt-tool', event => {
+        const describing = event.detail?.tool === 'region';
+        // Closing the Sculptor stands its tool down in the same turn. That
+        // view event must not hide the shape while this place is opening.
+        if (!describing && openingDescribe) return;
+        if (describing) openKeepingSculptor();
+        else {
+          const block = node('regions-describe');
+          if (block) block.hidden = true;
+        }
+      });
+      listen(doc, 'cartovox:region-described', event => {
+        const detail = event.detail || {};
+        const ownId = isOwn(detail.ownRegion) ? detail.ownRegion : null;
+        ui.selected = ownId || detail.briefId || ui.selected;
+        rememberPlace();
+        if (isOpen()) render();
+        if (ownId && detail.text) saveDescription(ownId, detail.text, { read: true });
+        else if (detail.briefId && isOpen()) showReading(detail.briefId, detail.text || '');
+      });
       listen(doc, 'cartovox:map-moved', () => { if (ui.cursorAt) drawCursor(ui.cursorAt); scheduleOverlay(); });
       listen(win, 'resize', scheduleOverlay);
       listen(node('active-map-img'), 'load', scheduleOverlay);
@@ -1381,7 +1639,7 @@
 
     const controller = {
       init, dispose, open, close, toggle, render, load, isOpen, sync: scheduleOverlay,
-      select: id => { ui.selected = id || null; render(); },
+      select: id => { ui.selected = id || null; rememberPlace(); render(); },
       state: () => ({ ...ui, field: undefined }),
     };
     return controller;
