@@ -468,6 +468,9 @@ body.create-workspace-ready #app #tab-explorer .create-stage[hidden] { display: 
   min-width: 0;
   max-width: 100%;
 }
+/* Real Earth sits just before Surprise me; the pair keeps to the right. */
+:where(body.create-workspace-ready) #tab-explorer .create-earth-tools { margin-left: auto; }
+:where(body.create-workspace-ready) #tab-explorer .create-earth-tools + .create-describe-actions { margin-left: 0; }
 
 :where(body.create-workspace-ready) #tab-explorer .create-stage-tools > .btn:not(.btn-primary) > .icon {
   flex: 0 0 auto;
@@ -5393,6 +5396,11 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     flex: 1 1 100%;
     justify-content: flex-end;
   }
+  /* Real Earth takes the line just above Surprise me, at the same right edge. */
+  :where(body.create-workspace-ready) #tab-explorer .create-earth-tools {
+    flex: 1 1 100%;
+    justify-content: flex-end;
+  }
   /* Three buttons do not fit a phone's width: Surprise me takes the first
      line, and New brief keeps its place beside Search candidates below. */
   :where(body.create-workspace-ready) #tab-explorer .create-describe-actions > #btn-create-surprise {
@@ -7214,5 +7222,6 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     white-space: normal;
   }
   .real-earth-tiers small { font: var(--text-xs)/1.4 var(--mono); }
-  #create-start[data-create-question="purpose"] [data-earth-card] { display: none; }
+  .create-earth-card[hidden] { display: none; }
+  .create-earth-card { margin-block: var(--space-2) var(--space-3); }
 }

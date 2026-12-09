@@ -830,6 +830,26 @@ for (const card of document.querySelectorAll('[data-earth-card]')) {
     }));
   });
 }
+// Real Earth opens from its button beside Surprise me (owner 9 Dec), as a card
+// under the row; a second press, Escape or Surprise me closes it again.
+{
+  const earthButton = document.getElementById('btn-create-earth');
+  const earthCard = document.getElementById('create-earth-card');
+  const showEarth = open => {
+    if (!earthButton || !earthCard) return;
+    earthCard.hidden = !open;
+    earthButton.setAttribute('aria-expanded', String(open));
+    if (open) earthCard.querySelector('[data-earth-tier]')?.focus();
+  };
+  earthButton?.addEventListener('click', () => showEarth(earthCard.hidden));
+  earthCard?.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    event.stopPropagation();
+    showEarth(false);
+    earthButton.focus();
+  });
+  document.getElementById('btn-create-surprise')?.addEventListener('click', () => showEarth(false));
+}
 document.addEventListener('click', event => {
   const shared = event.target.closest?.('[data-open-shared]');
   if (shared) {

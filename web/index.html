@@ -920,7 +920,6 @@
             <h2 id="create-start-question" data-i18n="How do you want to begin?">How do you want to begin?</h2>
             <p id="create-start-note" class="side-note"></p>
           </div>
-          <section class="real-earth-card" data-earth-card="create" aria-label="Real Earth" data-i18n-attrs="aria-label"></section>
           <div id="create-start-choices" class="create-start-choices"></div>
           <div class="create-start-foot">
             <button type="button" id="create-start-back"
@@ -1377,6 +1376,15 @@
               <p class="create-asking-hint" data-asking="path" data-i18n="To search, first choose how to begin, on the right.">To search, first choose how to begin, on the right.</p>
               <p class="create-asking-hint" data-asking="purpose" data-i18n="To search, first choose what this world is for, on the right.">To search, first choose what this world is for, on the right.</p>
             </div>
+            <!-- Owner 9 Dec: Real Earth lives here, beside Surprise me, and nowhere else.
+                 Its own group, because the actions row is inert while Create asks how
+                 to begin, and Real Earth needs no answer to that. -->
+            <div class="create-stage-tools create-earth-tools">
+              <button type="button" id="btn-create-earth" class="btn btn-ghost btn-sm"
+                      aria-expanded="false" aria-controls="create-earth-card"
+                      title="Build a world on Earth’s real terrain: choose Quick or Full, and whether natural features keep their real names"
+                      data-i18n-attrs="title"><svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg><span data-i18n="Real Earth">Real Earth</span></button>
+            </div>
             <div class="create-stage-tools create-describe-actions">
               <!-- Surprise me fills the brief; New brief clears it. -->
               <button type="button" id="btn-create-surprise" class="btn btn-ghost btn-sm"
@@ -1389,6 +1397,8 @@
                data-i18n-attrs="title aria-label"><svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg><span data-i18n="New brief">New brief</span></button>
             </div>
           </header>
+          <section id="create-earth-card" class="real-earth-card create-earth-card" data-earth-card="create"
+                   aria-label="Real Earth" data-i18n-attrs="aria-label" hidden></section>
           <!-- What an earlier session left in Create, shown before it is
                built (create-remembered.js); hidden when there is nothing. -->
           <section id="create-remembered" class="create-remembered"
@@ -10320,7 +10330,6 @@
             <p id="discover-world-intro" data-i18n="Hand-picked worlds, cities, dungeons, ships, scenes, tabletops and style packs that show what CartoVox can make. Each one is a recipe that makes the same thing on this computer, ready to explore and change.">Hand-picked worlds, cities, dungeons, ships, scenes, tabletops and style packs that show what CartoVox can make. Each one is a recipe that makes the same thing on this computer, ready to explore and change.</p>
             <p id="discover-stale" class="discover-stale" hidden data-i18n="These pictures were made with an earlier version of the generator, so a world built now may differ from its picture.">These pictures were made with an earlier version of the generator, so a world built now may differ from its picture.</p>
           </header>
-          <section class="real-earth-card" data-earth-card="discover" aria-label="Real Earth" data-i18n-attrs="aria-label"></section>
           <section class="discover-picks" aria-labelledby="discover-featured-title">
             <h2 id="discover-featured-title" data-i18n="Featured today">Featured today</h2>
             <div id="discover-featured" class="discover-pick-row"></div>

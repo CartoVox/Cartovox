@@ -1,4 +1,4 @@
-"""Create and Discover both launch a costed Earth build from their tier cards."""
+"""Create launches a costed Earth build from the Real Earth card beside Surprise me (owner 9 Dec: not in Discover)."""
 import json
 
 import pytest
@@ -11,8 +11,8 @@ pytestmark = pytest.mark.e2e
 
 
 @pytest.mark.viewports('desktop', 'laptop', 'compact', 'wide')
-@pytest.mark.parametrize(('surface', 'tier'), [('create', 'quick'), ('discover', 'full')])
-def test_one_click_earth(atlas_page, monkeypatch, surface, tier):
+@pytest.mark.parametrize(('tier', 'real_names'), [('quick', True), ('full', False)])
+def test_one_click_earth(atlas_page, monkeypatch, tier, real_names):
     page = atlas_page.page
     started = []
 
@@ -26,15 +26,32 @@ def test_one_click_earth(atlas_page, monkeypatch, surface, tier):
     monkeypatch.setattr('world.job_costs.machine_room', lambda: (32 << 30, 32 << 30))
     page.route('**/api/generate/status?world_id=earth-journey*', lambda route: route.fulfill(
         json={'world_id': 'earth-journey', 'status': 'running', 'kind': 'generation', 'progress': 3}))
-    if surface == 'create':
-        atlas_page.open_workspace('create', 'explorer')
-    else:
-        page.locator('#discover-open').click()
-    card = page.locator(f'[data-earth-card="{surface}"]')
+    page.locator('#discover-open').click()
+    # Discover no longer offers Real Earth; Create does, beside Surprise me.
+    expect(page.locator('#tab-discover [data-earth-card], [data-earth-card="discover"]')).to_have_count(0)
+    atlas_page.open_workspace('create', 'explorer')
+    opener = page.locator('#btn-create-earth')
+    card = page.locator('#create-earth-card')
+    expect(card).to_be_hidden()
+    surprise = page.locator('#btn-create-surprise').bounding_box()
+    beside = opener.bounding_box()
+    # Beside it on a wide screen; on a phone's width, on the line just above at the same right edge.
+    same_row = abs(beside['y'] - surprise['y']) < 4
+    stacked = (0 <= surprise['y'] - (beside['y'] + beside['height']) <= 24
+               and abs((beside['x'] + beside['width']) - (surprise['x'] + surprise['width'])) < 4)
+    assert same_row or stacked, (beside, surprise)
+    # ui-hints.js moves the title into the app's own tip.
+    assert opener.get_attribute('data-tip') or opener.get_attribute('title')
+    opener.click()
+    expect(opener).to_have_attribute('aria-expanded', 'true')
     expect(card).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(card).to_be_hidden()
+    expect(opener).to_be_focused()
+    opener.click()
     names = card.locator('[data-earth-names]')
     expect(names).to_be_checked()
-    if surface == 'discover':
+    if not real_names:
         names.uncheck()
     for language in ('de', 'es', 'fr', 'pl', 'pt', 'en'):
         page.evaluate("lang => atlasAppSettings.set({appearance:{language:lang}})", language)
@@ -57,6 +74,6 @@ def test_one_click_earth(atlas_page, monkeypatch, surface, tier):
         card.locator(f'[data-earth-tier="{tier}"]').click()
     assert reply.value.ok and len(started) == 1
     payload = json.loads(reply.value.request.post_data)
-    assert payload['tier'] == tier and payload['physical_names'] == (surface == 'create')
+    assert payload['tier'] == tier and payload['physical_names'] == real_names
     expect(page.locator('#generation-modal')).to_be_visible()
     assert not any('/api/import-workshop/' in url for url in requests)

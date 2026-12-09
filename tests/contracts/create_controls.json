@@ -93,6 +93,7 @@
       "btn-create-back-choices": "MODE:choices",
       "btn-create-back-describe": "MODE:brief",
       "btn-create-build-generation": "MODE:build",
+      "btn-create-earth": "MODE:brief",
       "btn-create-edit-brief": "MODE:build",
       "btn-create-new-brief-undo": "MODE:brief",
       "btn-create-remove-map": "MODE:build",

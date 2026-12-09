@@ -757,6 +757,7 @@
     "id:btn-create-back-choices": "button",
     "id:btn-create-back-describe": "button",
     "id:btn-create-build-generation": "button",
+    "id:btn-create-earth": "button",
     "id:btn-create-edit-brief": "button",
     "id:btn-create-new-brief-undo": "button",
     "id:btn-create-remove-map": "button",
