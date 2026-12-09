@@ -169,3 +169,20 @@ def test_equal_water_areas_on_opposite_banks_have_zero_spatial_overlap():
     assert subcell_overlap(ids,bits,subcell_areas(ids,bits),[shore])==0
     bits[:,8,18]=np.uint64(western_half)<<np.uint64(8)
     assert subcell_overlap(ids,bits,subcell_areas(ids,bits),[shore])>.8
+
+
+def test_repeatable_build_uses_observed_studio_settings_and_preserves_existing_world(tmp_path, monkeypatch):
+    import json
+    import generate
+    import pytest
+    from tools.build_observed_earth import build
+
+    monkeypatch.setattr(generate, "build_world", lambda config: config)
+    out = tmp_path / "independent"
+    cfg = build(out, "full", 314)
+    assert (cfg.width, cfg.height, cfg.seed, cfg.real_earth) == (1440, 720, 314, "observed")
+    assert not cfg.fantasy_enabled and cfg.lake_display_profile == "scientific"
+    recipe = json.loads((out / "terrain_import_recipe.json").read_text())
+    assert recipe["real_earth"] == "observed" and (out / cfg.terrain_heightmap_path).is_file()
+    with pytest.raises(FileExistsError):
+        build(out, "quick", 42)
