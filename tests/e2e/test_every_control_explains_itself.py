@@ -99,6 +99,14 @@ def workspace_of(surface: str) -> str:
 SCAN = r"""
 () => {
   const visible = el => {
+    // A native picker's menu lives outside the DOM. Its choices are
+    // available whenever the enabled picker is visible, even though
+    // the browser gives each option a zero-sized layout rectangle.
+    if (el.matches('option')) {
+      const select = el.closest('select');
+      return select && !select.disabled && !el.closest('[hidden], optgroup:disabled')
+        && getComputedStyle(el).display !== 'none' && visible(select);
+    }
     if (!el.getClientRects().length || !el.checkVisibility({visibilityProperty: true})) return false;
     if (el.closest('[inert]')) return false;
     const style = getComputedStyle(el);
