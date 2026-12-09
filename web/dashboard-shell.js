@@ -489,7 +489,8 @@
     button.setAttribute('aria-expanded', String(!collapsed));
     const said = collapsed ? t('Show {panel}', { panel: label }) : t('Hide {panel}', { panel: label });
     button.setAttribute('aria-label', said);
-    button.title = said;
+    button.title = collapsed ? t('Expand {panel} to see its contents again.', {panel: label})
+      : t('Fold {panel} to make more room in this workspace.', {panel: label});
     const text = button.querySelector('.panel-collapse-label');
     if (text) text.textContent = said;
     const use = button.querySelector('use');
