@@ -234,7 +234,7 @@
                 </label>
               </div>
               <div id="custom-theme-fields" class="custom-theme-fields"></div>
-              <div id="custom-theme-picker" class="custom-theme-picker" role="dialog"
+              <div id="custom-theme-picker" data-field-tip="Adjust {field} for the colour in the theme preview." class="custom-theme-picker" role="dialog"
                    aria-label="Choose a colour" hidden data-i18n-attrs="aria-label">
                 <div class="custom-theme-picker-head">
                   <span id="custom-theme-picker-preview" class="custom-theme-picker-preview" aria-hidden="true"></span>
@@ -268,13 +268,13 @@
               </div>
               <div class="settings-options">
                 <button type="button" class="btn btn-primary btn-sm"
-                        data-theme-action="apply" data-i18n="Apply theme">Apply theme</button>
+                        data-theme-action="apply" data-i18n="Apply theme" data-i18n-attrs="title" title="Save this theme on this device and use its colours in the interface.">Apply theme</button>
                 <button type="button" class="btn btn-ghost btn-sm"
-                        data-theme-action="cancel" data-i18n="Cancel preview">Cancel preview</button>
+                        data-theme-action="cancel" data-i18n="Cancel preview" data-i18n-attrs="title" title="Close the draft preview and return to the active theme.">Cancel preview</button>
                 <button type="button" class="btn btn-ghost btn-sm"
-                        data-theme-action="reset-draft" data-i18n="Reset draft">Reset draft</button>
+                        data-theme-action="reset-draft" data-i18n="Reset draft" data-i18n-attrs="title" title="Return the draft’s colours to their starting values.">Reset draft</button>
                 <button type="button" class="btn btn-ghost btn-sm"
-                        data-theme-action="export" data-i18n="Export">Export</button>
+                        data-theme-action="export" data-i18n="Export" data-i18n-attrs="title" title="Download the colours and name of the draft as a reusable theme file.">Export</button>
               </div>
             </div>
 

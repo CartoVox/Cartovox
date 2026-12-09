@@ -120,6 +120,7 @@
         forget.type = 'button';
         forget.className = 'text-btn';
         forget.dataset.forgetDefault = row.forget;
+        forget.dataset.tip = t('Stop using the remembered choice for {name} in future projects.', {name: row.label});
         forget.textContent = t('Forget');
         forget.setAttribute('aria-label', t('Forget {choice}', { choice: row.label }));
         item.append(text, forget);
@@ -465,14 +466,17 @@
         const name = doc.createElement('strong');
         name.textContent = theme.name;          // never innerHTML
         row.appendChild(name);
-        [['edit', 'Edit'], ['duplicate', 'Duplicate'], ['delete', 'Delete']]
-          .forEach(([action, label]) => {
+        [['edit', 'Edit', 'Change the colours in a preview of {name}.'],
+         ['duplicate', 'Duplicate', 'Start a new theme using the colours from {name}.'],
+         ['delete', 'Delete', 'Delete {name} from this device. If it is in use, the system theme takes over.']]
+          .forEach(([action, label, help]) => {
             const button = doc.createElement('button');
             button.type = 'button';
             button.className = 'btn btn-ghost btn-sm';
             button.dataset.themeAction = action;
             button.dataset.themeId = theme.id;
-            button.textContent = label;
+            button.textContent = t(label);
+            button.dataset.tip = t(help, {name: theme.name});
             row.appendChild(button);
           });
         host.appendChild(row);
@@ -552,6 +556,7 @@
           chip.type = 'button';
           chip.className = 'custom-theme-picker-chip';
           chip.dataset.themePreset = colour;
+          chip.dataset.tip = t('Apply {colour} to the colour being previewed.', {colour});
           chip.style.background = colour;
           chip.setAttribute('aria-label', t('Use {colour}', { colour }));
           presets.appendChild(chip);
