@@ -67,3 +67,33 @@ def test_make_a_tag_put_it_on_a_realm_and_see_it_everywhere(atlas_page):
     chip.click()
     expect(chip).to_have_attribute('aria-pressed', 'true')
     expect(page.locator('#relations-graph')).to_be_visible()
+
+
+@pytest.mark.viewports('desktop', reason='preserves form fields and the insertion point across tag list updates')
+def test_tag_validation_keeps_the_draft_and_search_keeps_its_caret(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('write', 'dossier')
+    open_compendium_section(page, 'tags')
+    page.locator('#author-tag-new').click()
+    name = page.locator('#author-tag-name')
+    note = page.locator('#author-tag-explanation')
+    colour = page.locator('#author-tag-colour')
+    name.fill('   ')
+    note.fill('The winter harbour tolls.')
+    colour.fill('#287a96')
+    page.locator('#author-tag-form button[type=submit]').click()
+    expect(page.locator('.author-tags-view')).to_contain_text('Give the tag a name first.')
+    expect(note).to_have_value('The winter harbour tolls.')
+    expect(colour).to_have_value('#287a96')
+    name.fill('Winter')
+    page.locator('#author-tag-form button[type=submit]').click()
+    expect(page.locator('[data-author-tag-open]').filter(has_text='Winter')).to_be_visible()
+    # Correct a misspelling in the middle of the query in two keystrokes.
+    query = page.locator('#author-tags-search')
+    query.fill('Wier')
+    query.evaluate('e=>e.setSelectionRange(2,2)')
+    page.keyboard.type('nt')
+    expect(query).to_have_value('Winter')
+    assert query.evaluate('e=>e.selectionStart') == 4
+    expect(page.locator('[data-author-tag-open]').filter(has_text='Winter')).to_be_visible()

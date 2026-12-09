@@ -332,9 +332,14 @@
         return;
       }
       const tags = cached().tags;
-      const active = activeId ? tags.find(tag => tag.id === activeId) : null;
+      let active = activeId ? tags.find(tag => tag.id === activeId) : null;
       if (activeId && !active) activeId = '';
-      const shown = filtered(tags);
+      function resultsHtml() {
+        if (active) return detailHtml(active);
+        const shown = filtered(tags);
+        return shown.length ? `<div class="author-tag-list">${shown.map(tagCard).join('')}</div>`
+          : `<div class="empty-state"><p>${escapeHtml(query ? t('No tags match that search.') : t('No tags yet. Make the first one to mark what matters in this world.'))}</p></div>`;
+      }
       target.innerHTML = `<section class="author-tags-view" aria-labelledby="author-tags-title">
         <header class="author-tags-head">
           <h2 id="author-tags-title">${escapeHtml(t('Tags'))}</h2>
@@ -347,13 +352,17 @@
             placeholder="${escapeHtml(t('Find a tag'))}" aria-label="${escapeHtml(t('Find a tag'))}" autocomplete="off">
           <button type="button" class="btn btn-primary btn-sm" id="author-tag-new">${escapeHtml(t('New tag'))}</button>
         </div>`}
-        ${editing ? '' : (active ? detailHtml(active)
-          : (shown.length ? `<div class="author-tag-list">${shown.map(tagCard).join('')}</div>`
-            : `<div class="empty-state"><p>${escapeHtml(query ? t('No tags match that search.') : t('No tags yet. Make the first one to mark what matters in this world.'))}</p></div>`))}
+        ${editing ? '' : `<div class="author-tag-results">${resultsHtml()}</div>`}
       </section>`;
 
       if (editing) {
-        target.querySelector('#author-tag-form')?.addEventListener('submit', event => {
+        const form = target.querySelector('#author-tag-form');
+        form.addEventListener('input', () => {
+          editing.name = form.querySelector('#author-tag-name').value;
+          editing.colour = form.querySelector('#author-tag-colour').value;
+          editing.explanation = form.querySelector('#author-tag-explanation').value;
+        });
+        form.addEventListener('submit', event => {
           event.preventDefault();
           const name = String(target.querySelector('#author-tag-name')?.value || '').trim();
           const colour = String(target.querySelector('#author-tag-colour')?.value || '');
@@ -367,41 +376,47 @@
           }).catch(cause => { error = cause.message; render(); });
         });
         target.querySelector('#author-tag-cancel')?.addEventListener('click', () => { editing = null; error = ''; render(); });
-        target.querySelector('#author-tag-name')?.focus?.();
+        target.querySelector(editing.id ? '#author-tag-explanation' : '#author-tag-name')?.focus?.();
         return;
       }
       target.querySelector('#author-tag-new')?.addEventListener('click', newTag);
       target.querySelector('#author-tags-search')?.addEventListener('input', event => {
         query = String(event.target.value || '');
-        render();
-        target.querySelector('#author-tags-search')?.focus?.();
+        activeId = '';
+        active = null;
+        target.querySelector('.author-tag-results').innerHTML = resultsHtml();
+        bindResults();
       });
-      target.querySelectorAll('[data-author-tag-open]').forEach(button => button.addEventListener('click', () => openTag(button.dataset.authorTagOpen)));
-      target.querySelectorAll('[data-author-tag-all]').forEach(button => button.addEventListener('click', openTags));
-      target.querySelectorAll('[data-author-tag-edit]').forEach(button => button.addEventListener('click', () => {
-        const tag = tags.find(row => row.id === button.dataset.authorTagEdit);
-        if (!tag) return;
-        editing = { id: tag.id, name: tag.name, colour: tag.colour, explanation: tag.explanation };
-        render();
-      }));
-      target.querySelectorAll('[data-author-tag-delete]').forEach(button => button.addEventListener('click', async () => {
-        const tag = tags.find(row => row.id === button.dataset.authorTagDelete);
-        if (!tag) return;
-        if (!await confirmAsk({ title: t('Delete tag {name}?', { name: tag.name }),
-          description: t('A tag can be deleted only when nothing carries it.'),
-          confirmLabel: t('Delete tag') })) return;
-        save({ action: 'delete', id: tag.id }, t('Tag deleted.')).then(() => {
-          if (activeId === tag.id) activeId = '';
-          error = ''; render();
-        }).catch(cause => { error = cause.message; render(); });
-      }));
-      target.querySelectorAll('[data-author-tag-gazetteer]').forEach(button => button.addEventListener('click', () => {
-        context.openGazetteer?.(button.dataset.authorTagGazetteer);
-      }));
-      target.querySelectorAll('[data-author-tag-scene]').forEach(button => button.addEventListener('click', () => {
-        try { context.openScene?.(JSON.parse(button.dataset.authorTagScene || '{}')); }
-        catch (_) { /* a malformed row opens nothing */ }
-      }));
+      bindResults();
+
+      function bindResults() {
+        target.querySelectorAll('[data-author-tag-open]').forEach(button => button.addEventListener('click', () => openTag(button.dataset.authorTagOpen)));
+        target.querySelectorAll('[data-author-tag-all]').forEach(button => button.addEventListener('click', openTags));
+        target.querySelectorAll('[data-author-tag-edit]').forEach(button => button.addEventListener('click', () => {
+          const tag = tags.find(row => row.id === button.dataset.authorTagEdit);
+          if (!tag) return;
+          editing = { id: tag.id, name: tag.name, colour: tag.colour, explanation: tag.explanation };
+          render();
+        }));
+        target.querySelectorAll('[data-author-tag-delete]').forEach(button => button.addEventListener('click', async () => {
+          const tag = tags.find(row => row.id === button.dataset.authorTagDelete);
+          if (!tag) return;
+          if (!await confirmAsk({ title: t('Delete tag {name}?', { name: tag.name }),
+            description: t('A tag can be deleted only when nothing carries it.'),
+            confirmLabel: t('Delete tag') })) return;
+          save({ action: 'delete', id: tag.id }, t('Tag deleted.')).then(() => {
+            if (activeId === tag.id) activeId = '';
+            error = ''; render();
+          }).catch(cause => { error = cause.message; render(); });
+        }));
+        target.querySelectorAll('[data-author-tag-gazetteer]').forEach(button => button.addEventListener('click', () => {
+          context.openGazetteer?.(button.dataset.authorTagGazetteer);
+        }));
+        target.querySelectorAll('[data-author-tag-scene]').forEach(button => button.addEventListener('click', () => {
+          try { context.openScene?.(JSON.parse(button.dataset.authorTagScene || '{}')); }
+          catch (_) { /* a malformed row opens nothing */ }
+        }));
+      }
     }
 
     return Object.freeze({
