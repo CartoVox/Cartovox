@@ -3053,6 +3053,13 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
       grid-template-columns: min(14rem, max(41%, calc(100% - 15rem))) minmax(0, 1fr);
     }
   }
+  #editor-toolbar:is([data-panel-dock="left"], [data-panel-dock="right"]):not(.is-minimized) .sculpt-palette {
+    container: sculpt-palette / size;
+  }
+}
+@container sculpt-palette (max-height: 12rem) {
+  /* A pinned picker needs room for at least one tool beneath it. */
+  #editor-toolbar .sculpt-tool-picker { position: static; }
 }
 #app #tab-studio #editor-toolbar[data-panel-dock="bottom"]:not(.is-minimized) .sculpt-workarea {
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);

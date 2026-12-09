@@ -385,12 +385,15 @@ def test_side_docked_sculpt_tools_fit_two_per_row(atlas_page):
         if dock == 'right':
             grip.press('Enter')
         assert page.locator('#editor-toolbar').get_attribute('data-panel-dock') == dock
-        for width, height in ((1440, 900), (1280, 800), (960, 640)):
+        for width, height, scale in ((1440, 900, 1), (1280, 800, 1), (960, 640, 1), (960, 640, 1.25)):
             page.set_viewport_size({'width': width, 'height': height})
-            lower_tool.click(trial=True)
-            first, second = raise_tool.bounding_box(), lower_tool.bounding_box()
-            assert second['y'] == pytest.approx(first['y'], abs=1), (width, language, first, second)
-            assert second['x'] >= first['x'] + first['width'] - 1
+            page.evaluate('value => atlasAppSettings.set({appearance: {textScale: value}})', scale)
+            # The sticky picker must leave tools reachable, even at the largest text size.
+            lower_tool.click(trial=True, timeout=5000)
+            if scale == 1:
+                first, second = raise_tool.bounding_box(), lower_tool.bounding_box()
+                assert second['y'] == pytest.approx(first['y'], abs=1), (width, language, first, second)
+                assert second['x'] >= first['x'] + first['width'] - 1
             clipped = palette.locator('.editor-tool-btn:visible').evaluate_all("""buttons => buttons.flatMap(button => {
               const label = button.querySelector('span');
               const range = document.createRange();
@@ -399,4 +402,4 @@ def test_side_docked_sculpt_tools_fit_two_per_row(atlas_page):
               return [...range.getClientRects()].some(r => r.left < box.left - 1 || r.right > box.right + 1 ||
                 r.top < box.top - 1 || r.bottom > box.bottom + 1) ? [label.textContent] : [];
             })""")
-            assert not clipped, (width, language, clipped)
+            assert not clipped, (width, language, scale, clipped)
