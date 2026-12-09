@@ -275,6 +275,7 @@ SERVICE_OWNER_RULES = (
     ("/region-overlays", "world.region_views"),
     ("/region-weather", "world.frame_weather"),
     ("/large-map/", "world.large_maps"),
+    ("/seasonal-plates/", "world.seasonal_plates"),
     ("/historical-map", "world.historical_maps"),
     ("/chronicle-connections", "world.chronicle_connections"),
     ("}/history", "world.living_history"),
@@ -451,8 +452,8 @@ def _response_contract(method: str, pattern: str) -> dict[str, Any]:
     elif pattern.endswith("/export/project_backup"):
         media_type, shape = "application/x-atlas-project", "binary"
     elif any(marker in pattern for marker in (
-            "/file/", "/render-studio/download", "/large-map/download", "/body-maps/file",
-            "/tester-report/download")):
+            "/file/", "/render-studio/download", "/large-map/download", "/seasonal-plates/download",
+            "/body-maps/file", "/tester-report/download")):
         media_type, shape = "negotiated file type", "binary"
     slug = re.sub(r"[^a-z0-9]+", ".", pattern.lower()).strip(".")
     schema = ({"type": "object"} if shape == "object" else {
@@ -547,7 +548,8 @@ def _side_effect(method: str, pattern: str) -> str:
         if pattern.endswith(("/downscale", "/meaning", "/facts", "/dymaxion", "/coast-lab",
                              "/coast-lab/image", "/coast-lab/section",
                              "/cataclysm", "/cataclysm/frame",
-                             "/plate-zoom", "/plate-zoom/block", "/plate-zoom/labels")):
+                             "/plate-zoom", "/plate-zoom/block", "/plate-zoom/labels",
+                             "/seasonal-plates/plan")):
             return "read-only-computation"
         return "read-only"
     if pattern in READ_COMPUTE_POSTS or pattern.endswith(READ_COMPUTE_SUFFIXES):
@@ -596,6 +598,9 @@ def _side_effect(method: str, pattern: str) -> str:
         return "derived-artifact-write"
     if pattern.endswith("/large-map/export"):
         # A background job writing one picture into the export cache.
+        return "derived-artifact-write"
+    if pattern.endswith("/seasonal-plates/export"):
+        # A background job writing twelve seasonal plates and a GIF into .seasonal-plates.
         return "derived-artifact-write"
     if pattern.endswith("/region-maps/{path}/generate"):
         # A background job writing a region's tiles under regions/.

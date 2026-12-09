@@ -1449,9 +1449,10 @@ def export_seasonal_plates(spec: SeasonalPlatesSpec, *,
         rename_path(temporary, target)
         _prune_old_exports(root)
 
+        from urllib.parse import quote
         stem = export_stem(spec.world_dir)
         face_suffix = f"_{spec.face}" if two_sided else ""
-        base = f"/api/worlds/{spec.world_id}/seasonal-plates/download?id={spec.export_id}"
+        base = f"/api/worlds/{quote(spec.world_id, safe='')}/seasonal-plates/download?id={spec.export_id}"
         return {
             "seasonal_plates": {
                 "export_id": spec.export_id,
