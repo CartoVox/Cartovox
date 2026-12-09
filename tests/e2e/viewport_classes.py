@@ -579,6 +579,7 @@ LOGIC = frozenset({
     "test_structure_links_flow.py",
     "test_structure_originals_transfer_flow.py",
     "test_structured_editors_journey.py",
+    "test_succession_laws_flow.py",
     "test_svg_islands_flow.py",
     "test_symbol_pack_flow.py",
     "test_tabletop_ambience_flow.py",

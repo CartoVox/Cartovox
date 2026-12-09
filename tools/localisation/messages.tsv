@@ -31357,6 +31357,19 @@ Agnatic (Salic) primogeniture	Agnatische (salische) Primogenitur	Primogéniture 
 Absolute cognatic primogeniture	Absolute kognatische Primogenitur	Primogéniture cognatique absolue	Primogenitura cognaticia absoluta	Primogenitura cognática absoluta	Primogenitura kognatyczna absolutna
 Tanistry	Tanistry	Tanistry	Tanistry	Tanistry	Tanistry
 Elective monarchy	Wahlmonarchie	Monarchie élective	Monarquía electiva	Monarquia eletiva	Monarchia elekcyjna
+Female-preference primogeniture	Weiblich bevorzugte Primogenitur	Primogéniture à préférence féminine	Primogenitura con preferencia femenina	Primogenitura com preferência feminina	Primogenitura z pierwszeństwem kobiet
+Female-only primogeniture	Nur-weibliche Primogenitur	Primogéniture réservée aux femmes	Primogenitura solo femenina	Primogenitura só feminina	Primogenitura wyłącznie żeńska
+Your own law	Dein eigenes Gesetz	Votre propre loi	Tu propia ley	A sua própria lei	Twoje własne prawo
+Law name	Name des Gesetzes	Nom de la loi	Nombre de la ley	Nome da lei	Nazwa prawa
+Name this law	Benenne dieses Gesetz	Nommez cette loi	Pon nombre a esta ley	Dê um nome a esta lei	Nazwij to prawo
+Eligible sex	Erbberechtigtes Geschlecht	Sexe éligible	Sexo con derecho	Sexo elegível	Płeć uprawniona
+Eldest first	Älteste zuerst	L’aîné d’abord	El mayor primero	O mais velho primeiro	Najpierw najstarszy
+Youngest first	Jüngste zuerst	Le plus jeune d’abord	El menor primero	O mais novo primeiro	Najpierw najmłodszy
+By election	Durch Wahl	Par élection	Por elección	Por eleição	Przez elekcję
+Who else may inherit	Wer sonst erben darf	Qui d’autre peut hériter	Quién más puede heredar	Quem mais pode herdar	Kto jeszcze może dziedziczyć
+Children only	Nur Kinder	Enfants seulement	Solo hijos	Só filhos	Tylko dzieci
+Children and siblings	Kinder und Geschwister	Enfants et frères et sœurs	Hijos y hermanos	Filhos e irmãos	Dzieci i rodzeństwo
+Children, siblings and cousins	Kinder, Geschwister und Cousins	Enfants, frères et sœurs et cousins	Hijos, hermanos y primos	Filhos, irmãos e primos	Dzieci, rodzeństwo i kuzyni
 Current ruler	Aktuelle Herrscherin / Herrscher	Souverain actuel	Gobernante actual	Governante atual	Obecny władca
 Designated heir (tanist / elective)	Designierte Erbfolge (Tanist / Wahl)	Héritier désigné (tanist / électif)	Heredero designado (tanist / electivo)	Herdeiro designado (tanist / eletivo)	Wyznaczony następca (tanist / elekcyjny)
 Selected member	Ausgewähltes Mitglied	Membre sélectionné	Miembro seleccionado	Membro selecionado	Wybrany członek
@@ -31366,7 +31379,7 @@ Illegitimate	Unehelich	Illégitime	Ilegítimo	Ilegítimo	Nieślubny
 Cadet house	Nebenhaus	Maison cadette	Casa cadete	Casa cadete	Ród boczny
 Parent	Elternteil	Parent	Progenitor	Progenitor	Rodzic
 Spouse	Ehepartner	Conjoint	Cónyuge	Cônjuge	Małżonek
-Sex (for agnatic / primogeniture)	Geschlecht (für Agnatik / Primogenitur)	Sexe (pour agnatique / primogéniture)	Sexo (para agnaticia / primogenitura)	Sexo (para agnática / primogenitura)	Płeć (dla prawa agnatycznego / primogenitury)
+Sex (for succession)	Geschlecht (für die Erbfolge)	Sexe (pour la succession)	Sexo (para la sucesión)	Sexo (para a sucessão)	Płeć (dla sukcesji)
 Unspecified	Nicht angegeben	Non précisé	Sin especificar	Não especificado	Nieokreślona
 Male	Männlich	Masculin	Masculino	Masculino	Mężczyzna
 Female	Weiblich	Féminin	Femenino	Feminino	Kobieta
@@ -33669,6 +33682,7 @@ The selected biome is no longer present at its anchor	Das gewählte Biom liegt n
 This biome already fills its available land boundary	Dieses Biom füllt das verfügbare Land bereits bis zur Grenze aus	Ce biome occupe déjà toutes les terres disponibles jusqu’à sa limite	Este bioma ya ocupa toda la tierra disponible hasta su límite	Este bioma já ocupa toda a terra disponível até ao seu limite	Ten biom już wypełnia cały dostępny ląd aż do granicy
 This biome has no neighbouring land biome to shrink into	Dieses Biom hat kein benachbartes Land-Biom, in das es schrumpfen könnte	Ce biome n’a aucun biome terrestre voisin vers lequel se réduire	Este bioma no tiene un bioma terrestre vecino hacia el que reducirse	Este bioma não tem um bioma terrestre vizinho para onde encolher	Ten biom nie ma sąsiedniego biomu lądowego, na rzecz którego mógłby się skurczyć
 eldest eligible child	ältestes erbberechtigtes Kind	aîné des enfants éligibles	primogénito con derecho	filho mais velho elegível	najstarsze uprawnione dziecko
+youngest eligible child	jüngstes erbberechtigtes Kind	plus jeune des enfants éligibles	hijo menor con derecho	filho mais novo elegível	najmłodsze uprawnione dziecko
 child in line	Kind in der Thronfolge	enfant dans l’ordre de succession	hijo en la línea sucesoria	filho na linha de sucessão	dziecko w linii sukcesji
 descendant in line	Nachkomme in der Thronfolge	descendant dans l’ordre de succession	descendiente en la línea sucesoria	descendente na linha de sucessão	potomek w linii sukcesji
 collateral kin	Seitenverwandte	parent collatéral	pariente colateral	parente colateral	krewny w linii bocznej

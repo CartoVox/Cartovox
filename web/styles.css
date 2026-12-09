@@ -11978,6 +11978,8 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 }
 .dynasty-fieldset legend { font-size: var(--text-xs); color: var(--ink-2); text-transform: uppercase; letter-spacing: .04em; }
 .dynasty-fieldset label { display: grid; gap: 2px; font-size: var(--text-xs); color: var(--ink-2); min-width: 0; }
+.dynasty-custom { display: grid; gap: var(--space-2); min-width: 0; }
+.dynasty-fieldset select { font-size: var(--text-xs); }
 /* Fields fill their cell: a text box's own width ran Born, Died and the reign
    fields out past the inspector's edge. */
 .dynasty-fieldset :is(input, select) { width: 100%; min-width: 0; box-sizing: border-box; }

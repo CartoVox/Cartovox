@@ -1,5 +1,6 @@
 /* Dynasty & succession studio: pan/zoom SVG dynasty canvas, branch & reign
- * editor, 5-law succession calculator, and SVG/PDF poster export.
+ * editor, succession calculator (the built-in laws plus one the author
+ * writes), and SVG/PDF poster export.
  * Loaded with the world workspace (zero Library startup bytes).
  */
 (function attachAtlasDynastyStudio(root, factory) {
@@ -110,6 +111,11 @@
     const heirEl = doc.getElementById('dynasty-heir-result');
     const throneName = doc.getElementById('dynasty-throne-name');
     const throneLaw = doc.getElementById('dynasty-throne-law');
+    const customLaw = doc.getElementById('dynasty-custom-law');
+    const customName = doc.getElementById('dynasty-custom-name');
+    const customSex = doc.getElementById('dynasty-custom-sex');
+    const customOrder = doc.getElementById('dynasty-custom-order');
+    const customKin = doc.getElementById('dynasty-custom-kin');
     const throneRuler = doc.getElementById('dynasty-throne-ruler');
     const throneElect = doc.getElementById('dynasty-throne-elective');
     const memberSelect = doc.getElementById('dynasty-member-select');
@@ -138,6 +144,37 @@
     let selectedId = '';
     let panX = 0, panY = 0, zoom = 1;
     let drag = null;
+    // A law or ruler change drops the heir the server last worked out.
+    let heirStale = false;
+
+    function readCustomForm() {
+      return {
+        name: (customName?.value || '').trim(),
+        sex: customSex?.value || 'any',
+        order: customOrder?.value || 'eldest',
+        kin: customKin?.value || 'children',
+      };
+    }
+
+    function storedThrone(tr) {
+      const row = {
+        id: tr.id, name: tr.name, house: tr.house || '',
+        law: tr.law || 'primogeniture', ruler_id: tr.ruler_id || '',
+        elective_heir_id: tr.elective_heir_id || '',
+      };
+      // Only a law the author wrote carries parameters. Any other law is
+      // stored as it was, so a save does not rewrite a realm's existing law.
+      if (row.law === 'custom') {
+        const spec = tr.custom || {};
+        row.custom = {
+          name: spec.name || '',
+          sex: spec.sex || 'any',
+          order: spec.order || 'eldest',
+          kin: spec.kin || 'children',
+        };
+      }
+      return row;
+    }
 
     function activeThrone() {
       if (!data.thrones.length) {
@@ -268,14 +305,20 @@
       fillSelect(throneElect, t('Automatic (law default)'));
       if (throneName) throneName.value = throne.name || '';
       if (throneLaw) throneLaw.value = throne.law || 'primogeniture';
+      const spec = throne.custom || {};
+      if (customName) customName.value = spec.name || '';
+      if (customSex) customSex.value = spec.sex || 'any';
+      if (customOrder) customOrder.value = spec.order || 'eldest';
+      if (customKin) customKin.value = spec.kin || 'children';
+      if (customLaw) customLaw.hidden = (throne.law || 'primogeniture') !== 'custom';
       if (throneRuler) throneRuler.value = throne.ruler_id || '';
       if (throneElect) throneElect.value = throne.elective_heir_id || '';
       if (heirEl) {
-        const heir = throne.current_heir;
+        const heir = !heirStale && throne.current_heir;
         const line = (throne.line_of_succession || []).slice(0, 5).map((r, i) => `${i + 1}. ${r.name}`).join(' → ');
         heirEl.textContent = heir
           ? t('Current heir: {name} ({reason}). Line: {line}', { name: heir.name, reason: say(heir.i18n?.reason, heir.reason), line })
-          : data.members.length ? t('Save the dynasty to work out the heir under this law.')
+          : heirStale && data.members.length ? t('Save the dynasty to work out the heir under this law.')
             : t('No eligible living heir calculated yet.');
       }
     }
@@ -296,6 +339,7 @@
         if (!res.ok) throw new Error(body.error || t('Could not load dynasty.'));
         data = body;
         panX = 0; panY = 0; zoom = 1;
+        heirStale = false;
         syncAll();
         if (statusEl) statusEl.textContent = '';
       } catch (err) {
@@ -329,6 +373,7 @@
       throne.law = throneLaw?.value || 'primogeniture';
       throne.ruler_id = throneRuler?.value || '';
       throne.elective_heir_id = throneElect?.value || '';
+      if (throne.law === 'custom') throne.custom = readCustomForm();
       const membersMap = {};
       for (const m of data.members) {
         membersMap[m.id] = {
@@ -346,15 +391,13 @@
           body: JSON.stringify({
             revision: data.revision,
             members: membersMap,
-            thrones: data.thrones.map(tr => ({
-              id: tr.id, name: tr.name, house: tr.house || '',
-              law: tr.law, ruler_id: tr.ruler_id || '', elective_heir_id: tr.elective_heir_id || '',
-            })),
+            thrones: data.thrones.map(storedThrone),
           }),
         });
         const body = await res.json();
         if (!res.ok) throw new Error(body.error || t('Could not save dynasty.'));
         data = body;
+        heirStale = false;
         syncAll();
         if (statusEl) statusEl.textContent = t('Dynasty and succession saved. Manuscript continuity checks now read this heir.');
       } catch (err) {
@@ -409,18 +452,28 @@
     applyMemberBtn?.addEventListener('click', () => { applyCurrentMemberEdits(); syncAll(); });
     /* The board shows a change of ruler or law as it is made; the heir the
        server worked out under the old choice no longer stands until Save. */
-    for (const control of [throneLaw, throneRuler, throneElect]) {
-      control?.addEventListener('change', () => {
-        const throne = activeThrone();
-        throne.law = throneLaw?.value || 'primogeniture';
-        throne.ruler_id = throneRuler?.value || '';
-        throne.elective_heir_id = throneElect?.value || '';
-        delete throne.current_heir;
-        throne.line_of_succession = [];
-        syncThroneForm();
-        renderCanvas();
-      });
+    function noteThroneEdit() {
+      const throne = activeThrone();
+      const law = throneLaw?.value || 'primogeniture';
+      // Keep the written parameters when the author steps away and back,
+      // but only a chosen "your own law" is what gets saved.
+      if (law === 'custom' || throne.law === 'custom') throne.custom = readCustomForm();
+      throne.law = law;
+      throne.ruler_id = throneRuler?.value || '';
+      throne.elective_heir_id = throneElect?.value || '';
+      delete throne.current_heir;
+      throne.line_of_succession = [];
+      heirStale = true;
+      syncThroneForm();
+      renderCanvas();
     }
+    for (const control of [throneLaw, throneRuler, throneElect, customSex, customOrder, customKin]) {
+      control?.addEventListener('change', noteThroneEdit);
+    }
+    customName?.addEventListener('input', () => {
+      const throne = activeThrone();
+      if ((throne.law || throneLaw?.value) === 'custom') throne.custom = readCustomForm();
+    });
     saveBtn?.addEventListener('click', save);
     exportSvgBtn?.addEventListener('click', () => exportPoster('svg'));
     exportPdfBtn?.addEventListener('click', () => exportPoster('pdf'));

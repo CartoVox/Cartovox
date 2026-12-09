@@ -12927,12 +12927,41 @@
           <label><span data-i18n="Succession law">Succession law</span>
             <select id="dynasty-throne-law">
               <option value="primogeniture" data-i18n="Male-preference primogeniture">Male-preference primogeniture</option>
+              <option value="female_preference" data-i18n="Female-preference primogeniture">Female-preference primogeniture</option>
               <option value="agnatic" data-i18n="Agnatic (Salic) primogeniture">Agnatic (Salic) primogeniture</option>
+              <option value="female_only" data-i18n="Female-only primogeniture">Female-only primogeniture</option>
               <option value="absolute" data-i18n="Absolute cognatic primogeniture">Absolute cognatic primogeniture</option>
               <option value="tanistry" data-i18n="Tanistry">Tanistry</option>
               <option value="elective" data-i18n="Elective monarchy">Elective monarchy</option>
+              <option value="custom" data-i18n="Your own law">Your own law</option>
             </select>
           </label>
+          <div id="dynasty-custom-law" class="dynasty-custom" hidden>
+            <label><span data-i18n="Law name">Law name</span>
+              <input id="dynasty-custom-name" type="text" maxlength="80" placeholder="Name this law" data-i18n-attrs="placeholder">
+            </label>
+            <label><span data-i18n="Eligible sex">Eligible sex</span>
+              <select id="dynasty-custom-sex">
+                <option value="any" data-i18n="Any">Any</option>
+                <option value="male" data-i18n="Male">Male</option>
+                <option value="female" data-i18n="Female">Female</option>
+              </select>
+            </label>
+            <label><span data-i18n="Order">Order</span>
+              <select id="dynasty-custom-order">
+                <option value="eldest" data-i18n="Eldest first">Eldest first</option>
+                <option value="youngest" data-i18n="Youngest first">Youngest first</option>
+                <option value="elective" data-i18n="By election">By election</option>
+              </select>
+            </label>
+            <label><span data-i18n="Who else may inherit">Who else may inherit</span>
+              <select id="dynasty-custom-kin">
+                <option value="children" data-i18n="Children only">Children only</option>
+                <option value="siblings" data-i18n="Children and siblings">Children and siblings</option>
+                <option value="cousins" data-i18n="Children, siblings and cousins">Children, siblings and cousins</option>
+              </select>
+            </label>
+          </div>
           <label><span data-i18n="Current ruler">Current ruler</span><select id="dynasty-throne-ruler"></select></label>
           <label><span data-i18n="Designated heir (tanist / elective)">Designated heir (tanist / elective)</span><select id="dynasty-throne-elective"></select></label>
         </fieldset>
@@ -12951,7 +12980,7 @@
           <label><span data-i18n="Cadet house">Cadet house</span><input id="dynasty-member-cadet" type="text" maxlength="100"></label>
           <label><span data-i18n="Parent">Parent</span><select id="dynasty-member-parent"></select></label>
           <label><span data-i18n="Spouse">Spouse</span><select id="dynasty-member-spouse"></select></label>
-          <label><span data-i18n="Sex (for agnatic / primogeniture)">Sex (for agnatic / primogeniture)</span>
+          <label><span data-i18n="Sex (for succession)">Sex (for succession)</span>
             <select id="dynasty-member-sex">
               <option value="U" data-i18n="Unspecified">Unspecified</option>
               <option value="M" data-i18n="Male">Male</option>
