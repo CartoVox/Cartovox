@@ -78,7 +78,11 @@ def settle(water):
     arms = getattr(obs, "branches", None)
     if arms is None:
         arms = np.array([], np.intp), np.array([], np.intp), np.array([], float)
+    # Shoreline conditioning can flood a former land fork. Once runoff
+    # reaches that marine receiver it has left the terrestrial network.
     split, arm, share = arms
+    valid = (down[split] >= 0) & (down[split] != arm)
+    split, arm, share = arms = (split[valid], arm[valid], share[valid])
     layers = forest_layers(down, arms)
     second = np.full(down.size, -1, np.int32)
     fraction = np.zeros(down.size)

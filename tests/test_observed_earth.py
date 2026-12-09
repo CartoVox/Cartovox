@@ -276,3 +276,15 @@ def test_marine_atlas_keeps_both_real_names_and_places_each_on_its_water(monkeyp
     for i, s in enumerate(sites, 1):
         assert waters[s["row"], s["col"]] == i and not land[s["row"], s["col"]]
         assert s["area_km2"] > 0 and s["length_km"] > 0
+
+
+def test_two_surveyed_distributaries_rejoin_without_inventing_a_cross_channel():
+    from types import SimpleNamespace
+    from world.hydrology import Hydrology
+    reaches = [dict(id=i, start=p[0], end=p[-1], path=np.array(p), upstream_reaches=[],
+                    downstream_reach=-1) for i,p in enumerate(([10,20], [12,22], [11,21]))]
+    arms = [dict(cells=[source,11], share=.5, delta=i) for i,source in enumerate((10,12))]
+    Hydrology._mark_distributaries(SimpleNamespace(observations=True, delta_routing={"arms":arms}), reaches)
+    assert [list(r["path"]) for r in reaches] == [[10,20],[12,22],[11,21],[10,11],[12,11]]
+    assert reaches[2]["upstream_reaches"] == [3,4]
+    assert [r["downstream_reach"] for r in reaches[3:]] == [2,2]

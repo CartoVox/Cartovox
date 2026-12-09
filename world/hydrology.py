@@ -1348,6 +1348,10 @@ class Hydrology:
         if not arms:
             return
         by_start = {int(reach["start"]): reach for reach in reaches}
+        shared_heads = set()
+        if getattr(self, "observations", None) is not None:
+            heads, counts = np.unique([arm["cells"][1] for arm in arms], return_counts=True)
+            shared_heads = set(heads[counts > 1])
         for arm in arms:
             branch, head = int(arm["cells"][0]), int(arm["cells"][1])
             reach = by_start.get(head)
@@ -1360,7 +1364,18 @@ class Hydrology:
                                and int(other["end"]) == branch), None)
             if parent is None:
                 continue
-            reach["path"] = np.concatenate(([branch], np.asarray(reach["path"], dtype=np.int64)))
+            if head in shared_heads:
+                # Two surveyed branches can enter the same channel. A
+                # separate junction edge for each keeps both local and
+                # leaves the receiving reach on its measured path.
+                receiving = reach
+                reach = {"id": len(reaches), "start": branch, "end": head,
+                         "path": np.asarray([branch, head], dtype=np.int64),
+                         "upstream_reaches": [], "downstream_reach": receiving["id"]}
+                receiving["upstream_reaches"].append(reach["id"])
+                reaches.append(reach)
+            else:
+                reach["path"] = np.concatenate(([branch], np.asarray(reach["path"], dtype=np.int64)))
             reach["start"] = branch
             reach["distributary_of"] = int(parent["id"])
             reach["delta_index"] = int(arm["delta"])
