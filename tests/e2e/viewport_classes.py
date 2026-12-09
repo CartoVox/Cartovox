@@ -524,6 +524,7 @@ LOGIC = frozenset({
     "test_relations_draw_flow.py",
     "test_relations_focus_flow.py",
     "test_relations_map_flow.py",
+    "test_relations_sections_flow.py",
     "test_release_notes_flow.py",
     "test_relief_sheet_import_flow.py",
     "test_removed_place_mentions_flow.py",
