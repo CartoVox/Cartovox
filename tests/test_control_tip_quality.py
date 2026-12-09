@@ -83,3 +83,22 @@ def test_empty_graphic_tip_is_untouched():
 ])
 def test_ordinary_explanations_pass(caption, tip):
     assert reason(caption, tip) == ""
+
+
+def test_allowlist_names_reviewed_false_positives_only():
+    from e2e.control_tip_quality import ALLOWLIST, allowlist_reason
+
+    assert all(reason and " " not in reason for reason in ALLOWLIST.values())
+    assert allowlist_reason({}, "id:create-route-change") == "explains"
+    assert allowlist_reason({}, "id:not-reviewed") == ""
+    download = {"class": "world-facts-download", "aria": "Download Realms as CSV",
+                "tip": "Download Realms as CSV", "text": "CSV"}
+    assert allowlist_reason(download, "sig:whatever") == "explains"
+    close = {"class": "icon-btn", "aria": "Close Torus workshop",
+             "tip": "Close Torus workshop", "text": "×"}
+    assert allowlist_reason(close, "sig:other") == "closes"
+    # A tip that says more than the name is never allowlisted by the pattern.
+    assert allowlist_reason({"class": "icon-btn", "aria": "Close panel",
+                             "tip": "Close this panel; your changes stay."}, "") == ""
+    assert allowlist_reason({"class": "icon-btn", "aria": "Delete world",
+                             "tip": "Delete world"}, "") == ""

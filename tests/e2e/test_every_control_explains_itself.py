@@ -12,10 +12,10 @@ and records, per surface, every visible enabled button, link-button, toggle,
 segmented option/chip, link and form control that has no explanation.
 Labelled plain text entries are exempt. Missing explanations and unreached
 surfaces fail the journey. For the owner's quality pass, every control that
-does have a tip is also compared with its caption and accessible name, and
-tips that add nothing beyond the name are reported by workspace (the gate
-for those arrives once the list has been reviewed). Each viewport writes a
-separate diagnostic report outside the repository.
+does have a tip is also compared with its caption and accessible name; tips
+that add nothing beyond the name fail the journey unless they are on the
+helper's reviewed allowlist. Each viewport writes a separate diagnostic
+report outside the repository.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from pathlib import Path
 import pytest
 
 import test_no_clipped_text as clip
-from control_tip_quality import near_caption_reason
+from control_tip_quality import allowlist_reason, near_caption_reason
 from test_no_clipped_text import Sweep
 
 
@@ -40,6 +40,24 @@ pytestmark = [
 ]
 
 OUTPUT_DIR = Path(os.environ.get("CVX_UFL3_OUT", "/tmp/cvx-ufl3"))
+
+#: A control held disabled with a "Wait for..." reason is loading something:
+#: Create's feature list, an imported map, a running search. The sweep skips
+#: disabled controls, so without this wait whether the audit sees them depends
+#: on how fast the lists arrive (Create's limits buttons were missed on
+#: a loaded machine and present on a fast one). True once every visible such
+#: control has settled; LOADING_PENDING names the stragglers.
+LOADING_SELECTOR = """[...document.querySelectorAll(
+  '[data-disabled-reason], [data-disabled-hint]')].filter(el =>
+    el.getClientRects().length
+    && el.checkVisibility({visibilityProperty: true})
+    && getComputedStyle(el).visibility !== 'hidden'
+    && /^wait for/i.test((el.dataset.disabledReason || el.dataset.disabledHint || '').trim())
+    && (el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true'))"""
+LOADING_CONTROLS = f"() => {LOADING_SELECTOR}.length === 0"
+LOADING_PENDING = f"""() => {LOADING_SELECTOR}
+  .map(el => `${{el.id || el.tagName.toLowerCase()}}: `
+    + `${{el.dataset.disabledReason || el.dataset.disabledHint}}`).join('; ')"""
 
 #: Which workspace a surface belongs to. The audit's whole point is the
 #: per-workspace totals, and a surface name is the only thing the sweep keeps.
@@ -210,6 +228,7 @@ class TipSweep(Sweep):
         self.output = OUTPUT_DIR / f"missing-control-tips-{atlas_page.viewport['name']}.json"
         self.checked = 0
         self.tipped = 0
+        self.allowed_keys: set[str] = set()
         self.surfaces: list[dict] = []
         self.controls: dict[str, dict] = {}
         self.flagged: dict[str, dict] = {}
@@ -318,6 +337,15 @@ class TipSweep(Sweep):
 
     def _record(self, surface: str) -> None:
         clip._wait_for_rendered_controls(self.page)
+        # A list still loading (a "Wait for..." disabled reason) would make a
+        # control invisible to the audit. Wait for it, and name the surface as
+        # unreached if it never settles rather than silently pass without it.
+        try:
+            self.page.wait_for_function(LOADING_CONTROLS, timeout=90_000)
+        except Exception:  # noqa: BLE001 - recorded, and unreached fails the run
+            self.unreached.append(
+                f"{surface}: controls still waiting to load "
+                f"({self.page.evaluate(LOADING_PENDING)[:160]})")
         # Fold every note and spend every title now, so the scan sees the
         # tooltips a reader will actually get rather than the pre-scan DOM.
         self.page.evaluate("() => window.AtlasUiHints?.instance?.refresh?.()")
@@ -345,6 +373,9 @@ class TipSweep(Sweep):
             if not reason:
                 continue
             key = _key(row)
+            if allowlist_reason(row, key):
+                self.allowed_keys.add(key)
+                continue
             flagged_keys.append(key)
             seen = self.flagged.setdefault(key, {
                 "key": key, "occurrences": 0, "surfaces": [],
@@ -441,6 +472,7 @@ class TipSweep(Sweep):
                 "global_chrome_missing": len(global_keys),
                 "controls_with_tip": self.tipped,
                 "unique_controls_flagged": len(unique_flagged),
+                "unique_controls_allowlisted": len(self.allowed_keys),
                 "global_chrome_flagged": len(flagged_global),
             },
             "workspaces": workspaces,
@@ -608,9 +640,14 @@ def test_every_control_explains_itself(atlas_page):
 
     print(f"UFL3 audit: {sweep.checked} controls checked over "
           f"{len(sweep.surfaces)} surfaces; {len(sweep.controls)} distinct "
-          f"controls without an explanation. List: {sweep.output}")
+          f"controls without an explanation, {len(sweep.flagged)} near-caption "
+          f"tips outside the reviewed allowlist "
+          f"({len(sweep.allowed_keys)} allowlisted). List: {sweep.output}")
     assert not sweep.unreached, sweep.unreached
     assert not sweep.controls, f"{len(sweep.controls)} missing explanations. See {sweep.output}"
+    assert not sweep.flagged, (
+        f"{len(sweep.flagged)} hover tips only restate their control and are "
+        f"not on the reviewed allowlist. See {sweep.output}")
 
 
 @pytest.mark.viewports("desktop", "laptop", "compact", "wide",

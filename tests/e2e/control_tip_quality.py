@@ -85,3 +85,48 @@ def near_caption_reason(caption: str, aria: str, tip: str) -> str:
             if share >= 0.8:
                 return f"{share:.0%} of the tip's words are the {named}"
     return ""
+
+
+#: Reviewed false positives: tips that do explain, but repeat the control's
+#: accessible name, so the ratio rule flags them. One word says why each is
+#: safe.
+ALLOWLIST = {
+    # "Change how this world starts and what it is for" is the effect it has.
+    "id:create-route-change": "explains",
+    # A full sentence: "Stretch the relief vertically to make differences in
+    # height easier to see."
+    "id:voxel-relief": "explains",
+    # The select's own name says how it reads the chronicle.
+    "id:chronicle-scale": "explains",
+    # "Tint the realms by their relations with one realm."
+    "id:lore-overlay-relations": "explains",
+    # "Show worked or undiscovered deposits."
+    "id:deposits-status": "explains",
+    # "Add a realm, people or ruler to the participants."
+    "id:chronicle-event-add-participant": "explains",
+}
+
+#: A workshop's close button is named by what it closes ("Close Ringworld
+#: workshop"); its caption is only the multiplication sign, so the name is
+#: the whole explanation a reader needs.
+WORKSHOP_CLOSE = re.compile(r"^Close .+ workshop$", re.IGNORECASE)
+
+
+def allowlist_reason(row: dict, key: str = "") -> str:
+    """The one-word review reason for a flagged control, or "" if unreviewed.
+
+    `row` is the crawler's record: `class`, `aria` and the stripped `tip`
+    are what a reviewed entry matches on. Exact ids keep the allowlist small;
+    the two generated patterns cover the World facts download buttons (every
+    table says what it downloads) and the workshop close buttons.
+    """
+    if key and key in ALLOWLIST:
+        return ALLOWLIST[key]
+    classes = set((row.get("class") or "").split())
+    if "world-facts-download" in classes:
+        return "explains"
+    tip = strip_shortcut((row.get("tip") or "").strip())
+    aria = (row.get("aria") or "").strip()
+    if "icon-btn" in classes and tip == aria and WORKSHOP_CLOSE.match(tip):
+        return "closes"
+    return ""
