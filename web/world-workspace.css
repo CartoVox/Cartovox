@@ -3086,6 +3086,10 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 }
 #app #tab-studio .map-split-labels[data-panel-dock] .map-instrument-heading { flex: 1 0 100%; }
 #app #tab-studio .map-split-labels[data-panel-dock] .map-split-label-right { margin-inline: 0; }
+/* These instruments used to disappear under the next drawer. Open tools
+   can now share its edge or keep a separate dock. */
+body:not(.world-map-focused) #app #tab-studio #map-viewport > .map-minimap:not([hidden]) { display: block; }
+body:not(.world-map-focused) #app #tab-studio #map-viewport > .map-grid-card:not([hidden]) { display: flex; }
 #app .map-minimap-sheet { position: relative; }
 #app #tab-studio .map-minimap-head .map-minimap-close { position: static; }
 #app .map-minimap-head .map-panel-grip { margin-inline-start: auto; }

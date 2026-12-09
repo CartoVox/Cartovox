@@ -86,10 +86,10 @@ def test_only_well_formed_places_are_read_and_an_empty_record_is_removed():
 def test_edges_inside_and_outside_the_map_snap_and_its_middle_floats():
     result = _run("""
       const box = {left:90, top:100, right:870, bottom:620, width:780, height:520};
-      console.log(JSON.stringify([[89,250],[860,160],[450,648],[450,300]].map(
+      console.log(JSON.stringify([[89,250],[860,160],[450,648],[450,300],[-240,200],[90,-180]].map(
         ([x,y]) => move.dropZone(x,y,box))));
     """)
-    assert result == ["left", "right", "bottom", "floating"]
+    assert result == ["left", "right", "bottom", "floating", "floating", "floating"]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required")

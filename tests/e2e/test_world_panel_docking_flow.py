@@ -116,6 +116,14 @@ def test_drag_reopen_reset_and_stack_panels(atlas_page, tmp_path):
     check_panel(page, panel, 'bottom')
     page.set_viewport_size({'width': 1440, 'height': 900})
     check_panel(page, panel, 'floating')
+    zoom = page.context.new_cdp_session(page)
+    zoom.send('Emulation.setPageScaleFactor', {'pageScaleFactor': 1.5})
+    page.wait_for_function("""() => {
+      const r = document.getElementById('editor-toolbar').getBoundingClientRect(), v = visualViewport;
+      return v.scale > 1 && r.left >= v.offsetLeft-1 && r.top >= v.offsetTop-1
+        && r.right <= v.offsetLeft+v.width+1 && r.bottom <= v.offsetTop+v.height+1;
+    }""")
+    zoom.send('Emulation.setPageScaleFactor', {'pageScaleFactor': 1})
     page.evaluate('atlasAppSettings.resetAll()')
     assert abs(check_panel(page, panel, 'left')['x'] - home['x']) < 8
     pin = panel.locator('[data-pin-panel]')
@@ -128,6 +136,11 @@ def test_drag_reopen_reset_and_stack_panels(atlas_page, tmp_path):
     tabs.locator('[data-panel=editor-toolbar]').click()
     check_panel(page, panel, 'left')
     expect(coast).to_be_hidden()
+    grip.press('ArrowRight')
+    assert not overlaps(check_panel(page, coast, 'left'), check_panel(page, panel, 'floating'))
+    coast.locator('.map-panel-grip').press('ArrowRight')
+    page.set_viewport_size({'width': 900, 'height': 720})
+    assert not overlaps(check_panel(page, coast, 'floating'), check_panel(page, panel, 'floating'))
 
 
 @pytest.mark.viewports('compact', reason='touch sheet, translated grip and rotation')

@@ -54,8 +54,11 @@
   }
   function dropZone(x, y, box) {
     const edge = Math.min(64, box.width / 5, box.height / 4);
-    const distances = [[y >= box.top ? box.bottom - y : Infinity, 'bottom'],
-      [x - box.left, 'left'], [box.right - x, 'right']].sort((a, b) => a[0] - b[0]);
+    const across = x >= box.left - edge && x <= box.right + edge;
+    const beside = y >= box.top - edge && y <= box.bottom + edge;
+    const distances = [[across ? Math.abs(box.bottom - y) : Infinity, 'bottom'],
+      [beside ? Math.abs(x - box.left) : Infinity, 'left'],
+      [beside ? Math.abs(box.right - x) : Infinity, 'right']].sort((a, b) => a[0] - b[0]);
     return distances[0][0] <= edge ? distances[0][1] : 'floating';
   }
   function sheetHeights(height, header = 60, workspaceHeight = height) {
@@ -80,7 +83,9 @@
     const layout = doc.querySelector('#tab-studio .studio-layout');
     const studio = doc.getElementById('tab-studio');
     const panels = new Map(), tabs = new Map(), selected = new Map();
-    let places = readPlaces(win.localStorage), frame = 0, drag = null, guides = null, area = null;
+    let storage;
+    try { storage = win.localStorage; } catch (_) { /* Movement also works without persistence. */ }
+    let places = readPlaces(storage), frame = 0, drag = null, guides = null, area = null;
     const status = doc.createElement('span');
     status.className = 'sr-only';
     status.setAttribute('role', 'status');
@@ -88,7 +93,7 @@
     let lastLayout = '';
     const phone = () => win.matchMedia('(max-width: 620px)').matches;
     const visible = node => node && node.getClientRects().length && !node.hidden;
-    const store = () => writePlaces(win.localStorage, places);
+    const store = () => writePlaces(storage, places);
     const placeOf = e => places[e.key] || {};
     const floatWidth = e => e.key === 'editor-toolbar' ? 480 : e.instrument ? 320 : 380;
     function zone(e) {
@@ -454,7 +459,7 @@
     win.visualViewport?.addEventListener('resize', queue);
     win.visualViewport?.addEventListener('scroll', queue);
     win.addEventListener('atlas:preferences-changed', () => {
-      places = readPlaces(win.localStorage);
+      places = readPlaces(storage);
       for (const e of panels.values()) foldState(e);
       queue();
     });
