@@ -1662,7 +1662,7 @@
                       <label for="brief-land"><span data-i18n="Land coverage">Land coverage</span></label>
                       <select id="brief-land" aria-describedby="brief-land-source-note"><option value="auto" selected data-i18n="From land shape &amp; planet">From land shape &amp; planet</option><option value="low" data-i18n="Oceanic">Oceanic</option><option value="balanced" data-i18n="Balanced">Balanced</option><option value="high" data-i18n="Land-rich">Land-rich</option><option value="inland" data-i18n="Inland seas only">Inland seas only</option><option value="dry" data-i18n="No oceans: a dry world">No oceans: a dry world</option></select>
                       <small id="brief-land-source-note" role="status" data-i18n="Land coverage follows the land shape and planet.">Land coverage follows the land shape and planet.</small>
-                      <button type="button" id="btn-brief-land-auto" class="text-btn" hidden data-i18n="Use land shape &amp; planet">Use land shape &amp; planet</button>
+                      <button type="button" id="btn-brief-land-auto" class="text-btn" hidden data-i18n="Use land shape &amp; planet" data-i18n-attrs="title" title="Let the land shape and planet determine land coverage again.">Use land shape &amp; planet</button>
                     </div>
                     <label class="brief-field"
                            title="Two worlds keeps a wide, islandless ocean between two groups of continents." data-i18n-attrs="title"><span data-i18n="Ocean divide">Ocean divide</span>
@@ -1682,7 +1682,7 @@
                   </summary>
                   <div class="mountain-sketch-fold">
                     <button type="button" id="btn-mountain-sketch-mini" class="mountain-sketch-mini"
-                            aria-label="Open the sheet to mark your mountains" data-i18n-attrs="aria-label">
+                            aria-label="Open the sheet to mark your mountains" data-i18n-attrs="title aria-label" title="Paint where your ranges go. Every candidate&#x27;s plates raise them there, and the search prefers worlds with land under them.">
                       <canvas id="mountain-sketch-mini" width="360" height="180" aria-hidden="true"></canvas>
                     </button>
                     <div class="mountain-sketch-fold-text">
@@ -1690,8 +1690,8 @@
                         them there, and the search prefers worlds with land under them.</p>
                       <p class="side-note" id="mountain-sketch-status" aria-live="polite" data-i18n="Nothing marked yet">Nothing marked yet</p>
                       <div class="mountain-sketch-fold-actions">
-                        <button type="button" id="btn-mountain-sketch-edit" class="btn btn-ghost btn-sm" data-i18n="Paint mountains">Paint mountains</button>
-                        <button type="button" id="btn-mountain-sketch-clear" class="text-btn" hidden data-i18n="Clear marks">Clear marks</button>
+                        <button type="button" id="btn-mountain-sketch-edit" class="btn btn-ghost btn-sm" data-i18n="Paint mountains" data-i18n-attrs="title" title="Paint where your ranges go. Every candidate&#x27;s plates raise them there, and the search prefers worlds with land under them.">Paint mountains</button>
+                        <button type="button" id="btn-mountain-sketch-clear" class="text-btn" hidden data-i18n="Clear marks" data-i18n-attrs="title" title="Remove all painted mountain guides from this brief.">Clear marks</button>
                       </div>
                     </div>
                   </div>
@@ -1904,10 +1904,10 @@
                     <p id="director-map-status" class="director-map-status" aria-live="polite"></p>
                     <div class="brief-actions">
                       <button type="button" id="btn-director-check" class="btn btn-ghost btn-sm" data-i18n="Check before building" data-i18n-attrs="title" title="Check the drafted plates and margins for conflicts before building.">Check before building</button>
-                      <button type="button" id="btn-director-undo" class="btn btn-ghost btn-sm" disabled data-i18n="Undo">Undo</button>
-                      <button type="button" id="btn-director-reset" class="btn btn-ghost btn-sm" disabled data-i18n="Reset draft">Reset draft</button>
-                      <button type="button" id="btn-director-clear" class="btn btn-ghost btn-sm" data-i18n="Clear draft">Clear draft</button>
-                      <button type="button" id="btn-director-apply" class="btn btn-primary btn-sm" disabled data-i18n="Apply to brief">Apply to brief</button>
+                      <button type="button" id="btn-director-undo" class="btn btn-ghost btn-sm" disabled data-i18n="Undo" data-i18n-attrs="title" title="Take back the last change to the draft plate plan.">Undo</button>
+                      <button type="button" id="btn-director-reset" class="btn btn-ghost btn-sm" disabled data-i18n="Reset draft" data-i18n-attrs="title" title="Reset the draft to the last applied plan?">Reset draft</button>
+                      <button type="button" id="btn-director-clear" class="btn btn-ghost btn-sm" data-i18n="Clear draft" data-i18n-attrs="title" title="Every plate and margin in the draft goes; the last applied plan still controls generation. Undo brings the draft back.">Clear draft</button>
+                      <button type="button" id="btn-director-apply" class="btn btn-primary btn-sm" disabled data-i18n="Apply to brief" data-i18n-attrs="title" title="Check the plate plan and use this draft for subsequent world generation.">Apply to brief</button>
                     </div>
                     <p id="director-apply-state" class="side-note" aria-live="polite" data-i18n="Draft matches the applied brief.">Draft matches the applied brief.</p>
                   </section>
@@ -6413,9 +6413,9 @@
                   </fieldset>
                   <div class="btn-row">
                     <button type="button" id="btn-climate-adjust-apply" class="btn btn-primary btn-sm" disabled
-                            data-i18n="Apply and rebuild">Apply and rebuild</button>
+                            data-i18n="Apply and rebuild" data-i18n-attrs="title" title="Review which parts of the world will be rebuilt before committing the climate changes.">Apply and rebuild</button>
                     <button type="button" id="btn-climate-adjust-reset" class="btn btn-ghost btn-sm" disabled
-                            data-i18n="Reset">Reset</button>
+                            data-i18n="Reset" data-i18n-attrs="title" title="Restore the climate controls to the values used by the saved world.">Reset</button>
                   </div>
                   <p id="climate-adjust-status" class="side-note" role="status" aria-live="polite"></p>
                   <div id="climate-adjust-review" class="climate-adjust-review" aria-live="polite" data-no-hints></div>
@@ -12148,7 +12148,7 @@
             <h2 id="mountain-sketch-title" data-i18n="Mark your mountains">Mark your mountains</h2>
           </div>
           <button type="button" id="btn-mountain-sketch-close" class="close-modal"
-                  data-panel-close aria-label="Close Mark your mountains" data-i18n-attrs="aria-label">&times;</button>
+                  data-panel-close aria-label="Close Mark your mountains" data-i18n-attrs="title aria-label" title="Return to the brief with the current mountain guide.">&times;</button>
         </div>
         <div class="modal-body mountain-sketch-body">
           <div class="mountain-sketch-tools" role="toolbar" aria-label="Mountain brush" data-i18n-attrs="aria-label">
@@ -12163,8 +12163,8 @@
               <output id="mountain-sketch-width-value" for="mountain-sketch-width">320 km</output>
             </label>
             <div class="mountain-sketch-edits">
-              <button type="button" id="btn-mountain-sketch-undo" class="btn btn-ghost btn-sm" disabled data-i18n="Undo">Undo</button>
-              <button type="button" id="btn-mountain-sketch-wipe" class="btn btn-ghost btn-sm" disabled data-i18n="Clear marks">Clear marks</button>
+              <button type="button" id="btn-mountain-sketch-undo" class="btn btn-ghost btn-sm" disabled data-i18n="Undo" data-i18n-attrs="title" title="Remove the most recent mountain stroke from the guide.">Undo</button>
+              <button type="button" id="btn-mountain-sketch-wipe" class="btn btn-ghost btn-sm" disabled data-i18n="Clear marks" data-i18n-attrs="title" title="Remove all painted mountain guides from this brief.">Clear marks</button>
             </div>
           </div>
           <div class="mountain-sketch-stage">
@@ -12181,7 +12181,7 @@
             <span data-i18n="Let the world raise its own ranges too">Let the world raise its own ranges too</span>
           </label>
           <span id="mountain-sketch-count" class="side-note" aria-live="polite" data-i18n="Nothing marked yet">Nothing marked yet</span>
-          <button type="button" id="btn-mountain-sketch-done" class="btn btn-primary" data-i18n="Done">Done</button>
+          <button type="button" id="btn-mountain-sketch-done" class="btn btn-primary" data-i18n="Done" data-i18n-attrs="title" title="Return to the brief with the current mountain guide.">Done</button>
         </div>
       </div>
     </div>
