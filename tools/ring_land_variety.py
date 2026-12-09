@@ -165,8 +165,9 @@ def contact_sheets(folder, vary_land):
             caption = f"{name} | seed {seed} | {preset['ring_landform']}"
             if "land" in row:
                 land = row["land"]
+                unit = "continent" if land["continents"] == 1 else "continents"
                 caption = (f"{name} | seed {seed} | {land['label']} | "
-                           f"{land['continents']} continents | {row['land_fraction']:.0%} land")
+                           f"{land['continents']} {unit} | {row['land_fraction']:.0%} land")
             draw.text((x, y + 3), caption, fill="white")
             with Image.open(io.BytesIO(base64.b64decode(row["image"].split(",", 1)[1]))) as preview:
                 preview.thumbnail((405, 68))
