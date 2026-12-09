@@ -325,6 +325,7 @@ LOGIC = frozenset({
     "test_central_meridian_flow.py",
     "test_channel_health_flow.py",
     "test_chronicle_branches_flow.py",
+    "test_chronicle_drag_flow.py",
     "test_chronicle_event_order_flow.py",
     "test_chronicle_years_flow.py",
     "test_city_map_choice_flow.py",
