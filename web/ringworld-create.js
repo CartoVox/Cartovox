@@ -873,33 +873,33 @@
 
     function renderRingBar() {
       if (!isSystem()) return;
-      const focusedRing = ringBarButtons.contains(document.activeElement)
-        ? document.activeElement.dataset.ringIndex : null;
-      ringBarButtons.replaceChildren();
+      // A refresh can run during keyboard activation. Keep the surviving
+      // buttons in place so their focus and hover state survive it too.
+      while (ringBarButtons.children.length > systemRings.length) ringBarButtons.lastElementChild.remove();
       systemRings.forEach((ring, idx) => {
-        const tab = element('button');
-        tab.type = 'button';
-        tab.className = 'btn btn-ghost btn-sm ring-system-tab';
-        tab.dataset.ringIndex = String(idx);
+        let tab = ringBarButtons.children[idx];
+        if (!tab) {
+          tab = element('button');
+          tab.type = 'button';
+          tab.className = 'btn btn-ghost btn-sm ring-system-tab';
+          tab.dataset.ringIndex = String(idx);
+          tab.addEventListener('click', () => {
+            if (idx === activeRingIndex) return;
+            captureActiveRing();
+            systemRings[activeRingIndex].search = workshop.snapshot();
+            activeRingIndex = idx;
+            loadRingIntoForm(idx);
+            workshop.restore(systemRings[idx].search);
+            chosen = systemRings[idx].chosen || null;
+            refresh();
+          });
+          ringBarButtons.append(tab);
+        }
         tab.dataset.tip = t('Edit the settings and candidate terrain for {name} in this ring system.', {name: ring.name});
         tab.setAttribute('aria-pressed', String(idx === activeRingIndex));
         const roleWord = ROLE_LABELS[ring.role] ? ` · ${t(ROLE_LABELS[ring.role])}` : '';
         tab.textContent = `${idx + 1}. ${ring.name}${roleWord}`;
-        tab.addEventListener('click', () => {
-          if (idx === activeRingIndex) return;
-          captureActiveRing();
-          // Each ring keeps its own candidates and choice; coming back to a ring shows them again.
-          if (systemRings[activeRingIndex]) systemRings[activeRingIndex].search = workshop.snapshot();
-          activeRingIndex = idx;
-          loadRingIntoForm(idx);
-          workshop.restore(systemRings[idx].search);
-          chosen = systemRings[idx].chosen || null;
-          renderRingBar();
-          refresh();
-        });
-        ringBarButtons.append(tab);
       });
-      if (focusedRing != null) ringBarButtons.children[Number(focusedRing)]?.focus({preventScroll: true});
     }
 
     function ringStageSummary(ring) {
