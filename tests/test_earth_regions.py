@@ -170,3 +170,26 @@ def test_foreign_mode_and_missing_observations_cannot_build_simulated_ground(mon
     assert jobs.post_real_earth({**body, 'earth_mode': 'other'}, {}).status == 400
     unavailable = jobs.post_real_earth({**body, 'earth_mode': 'observed'}, {})
     assert unavailable.status == 409 and unavailable.body['i18n']['error']
+
+
+@pytest.mark.parametrize("tier", ["quick", "full"])
+def test_every_preset_quotes_its_measured_two_stages(tier, monkeypatch):
+    from world import region_maps
+    from world.transport_kernel import available
+
+    rows = earth_regions.REGION_MEASUREMENTS[tier]
+    assert set(rows) == set(earth_regions.BY_ID)
+    room = (24 << 30, 32 << 30)
+    monkeypatch.setattr(region_maps, 'machine_room', lambda *_: {'cpus': 24})
+    host = {'seconds': 100, 'peak_bytes': 4 << 30, 'available_bytes': room[0], 'total_bytes': room[1]}
+    host_seconds = 100 if available() else earth_regions.FALLBACK_HOST[tier][0]
+    for key, run in rows.items():
+        quote = earth_regions.quote(earth_regions.named(key), tier, 'standard', host=host)
+        stages = quote['stages']
+        assert stages['host_seconds'] == host_seconds
+        assert stages['region_peak_bytes'] > 0 and stages['region_disk_bytes'] > 0
+        assert quote['seconds'] == pytest.approx(host_seconds + stages['region_seconds'], abs=.11)
+        assert quote['peak_bytes'] == max(stages['host_peak_bytes'], stages['region_peak_bytes']) + (256 << 20)
+        if tier == 'quick':  # The Quick benchmark used this reference room.
+            assert stages['region_seconds'] == pytest.approx(run.seconds, abs=.1)
+            assert stages['region_peak_bytes'] / 2**30 == pytest.approx(run.peak_gib, abs=.01)
