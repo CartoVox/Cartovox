@@ -64,7 +64,7 @@
   const filed=key=>String(key).replace(/</g,'{lt}').replace(/>/g,'{gt}');
   function message(messages,key,values={}) {
     const id=filed(key),found=Object.hasOwn(messages,id);
-    const text=found?plural(messages[id],values,messages[LOCALE]):english(key);
+    const text=plural(found?messages[id]:english(key),values,messages[LOCALE]);
     const given=found && id!==String(key)?{...values,...SIGNS}:values;
     return text.replace(/\{([A-Za-z][A-Za-z0-9_]*)\}/g,(match,name)=>Object.hasOwn(given,name)?String(given[name]):match);
   }

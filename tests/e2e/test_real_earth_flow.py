@@ -61,6 +61,9 @@ def test_one_click_earth(atlas_page, monkeypatch, tier, real_names, mode):
     choice.check()
     if mode == 'observed':
         expect(names).to_be_hidden()
+    else:
+        expect(card.locator('[data-i18n="Real names for natural features"]')).to_be_visible()
+        expect(card.locator('[data-i18n^="Oceans, seas, continents"]')).to_be_visible()
     if not real_names:
         names.uncheck()
     for language in ('de', 'es', 'fr', 'pl', 'pt', 'en'):
@@ -69,7 +72,7 @@ def test_one_click_earth(atlas_page, monkeypatch, tier, real_names, mode):
         full = card.locator('[data-earth-tier="full"]')
         expect(full.locator('strong')).to_have_text(page.evaluate("AtlasInterfaceLanguage.t('Full Earth')"))
         # Long translated tier labels wrap without being clipped.
-        assert card.evaluate("""el => [el, ...el.querySelectorAll('button, strong, label')].every(
+        assert card.evaluate("""el => [el, ...el.querySelectorAll('button, strong, label, p')].every(
           node => (!node.clientWidth || node.scrollWidth <= node.clientWidth + 1)
             && (!node.clientHeight || node.scrollHeight <= node.clientHeight + 1))""")
         positions = card.locator('[data-earth-tier]').evaluate_all(

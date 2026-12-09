@@ -140,8 +140,9 @@ def get_build_record(world_id: str | None, world_dir: str | None,
         "full_height": getattr(preset_cfg, "height", None),
         "reduced": bool(width and full_width and width < full_width),
     }
-    build_timings = (read_json(
-        os.path.join(world_dir, "world_summary.json"), {}) or {}).get("build_timings")
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    build_timings = summary.get("build_timings")
+    real_earth_names = (summary.get("names") or {}).get("real_earth_names")
     atlas_dir = os.path.join(world_dir, "atlas")
     plate_files = []
     if os.path.isdir(atlas_dir):
@@ -185,6 +186,7 @@ def get_build_record(world_id: str | None, world_dir: str | None,
         # relief, or elevations from the file, and its guide layers.
         **({"real_earth": saved_raw["real_earth"]} if saved_raw.get("real_earth") else {}),
         **({"earth_sources": observed_sources()} if saved_raw.get("real_earth") == "observed" else {}),
+        **({"real_earth_names": real_earth_names} if real_earth_names else {}),
         "terrain_source": (terrain_provenance(import_report)
                            if saved_raw.get("terrain_heightmap_path") else None),
         "sources": {

@@ -975,6 +975,28 @@
         return lines;
       }
 
+      /* How many natural features carry Earth's name, and that the peoples,
+         nations and cities do not: the one line a Real Earth world opens on. */
+      const REAL_NAME_KINDS = Object.freeze([
+        ['continents', '{count|one:continent|other:continents}'],
+        ['oceans', '{count|one:ocean|other:oceans}'],
+        ['waters', '{count|one:sea, gulf or strait|other:seas, gulfs and straits}'],
+        ['ranges', '{count|one:mountain range|other:mountain ranges}'],
+        ['peaks', '{count|one:peak|other:peaks}'],
+        ['rivers', '{count|one:river|other:rivers}'],
+        ['lakes', '{count|one:lake|other:lakes}'],
+        ['deserts', '{count|one:desert|other:deserts}'],
+        ['regions', '{count|one:natural region|other:natural regions}'],
+      ]);
+      const nameCountKey = forms => '{count} ' + forms;
+      function realEarthNameLine(counts) {
+        if (!counts || !Object.keys(counts).length) return '';
+        const parts = REAL_NAME_KINDS.filter(([key]) => Number(counts[key]) > 0).map(([key, forms]) =>
+          t(nameCountKey(forms), { count: Number(counts[key]) }));
+        return parts.length ? `<p>${escapeHtml(t(
+          'Real names: {names}. Nations and cities are invented.', { names: parts.join(' · ') }))}</p>` : '';
+      }
+
       function renderBuildRecord(data) {
         if (!data.recorded) {
           return `<p class="side-note">${escapeHtml(data.note
@@ -1004,7 +1026,7 @@
           ${data.real_earth ? `<section><h3>${escapeHtml(data.real_earth === 'observed' ? t('Observed Earth') : t('Simulated Earth'))}</h3>
             <p>${escapeHtml(data.real_earth === 'observed' ? t('Terrain, climate, rivers, lakes and land cover come from Earth data. Peoples, settlements and history are generated.') : t('Ground elevations come from NOAA ETOPO 2022 v1 (CC0). Climate is simulated rather than observed. Peoples, nations and settlements are generated.'))}</p>
             ${data.earth_sources?.length ? `<h4>${escapeHtml(t('Sources'))}</h4><ul>${data.earth_sources.map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul>` : ''}
-            ${data.real_earth === 'named' ? `<p>${escapeHtml(t('Matched physical features use names from Natural Earth (public domain).'))}</p>` : ''}</section>` : ''}
+            ${data.real_earth === 'named' ? `<p>${escapeHtml(t('Matched physical features use names from Natural Earth (public domain).'))}</p>${realEarthNameLine(data.real_earth_names)}` : ''}</section>` : ''}
           <dl class="build-record">
             <dt data-i18n="Seed">Seed</dt><dd>${escapeHtml(String(data.seed ?? t('not recorded')))}</dd>
             <dt data-i18n="Preset">Preset</dt><dd>${escapeHtml(String(data.preset || 'balanced'))}</dd>

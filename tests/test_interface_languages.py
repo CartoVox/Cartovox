@@ -190,6 +190,19 @@ def test_a_key_with_its_context_reads_as_the_word_alone_in_english():
     assert values['en']['Plates|tectonic']=='Plates' and values['de']['Plates|tectonic']!=values['de']['Plates']
 
 
+def test_an_english_plural_message_chooses_its_form_without_a_catalogue():
+    # The English interface has no catalogue loaded, so its own plural keys
+    # must still choose one/other rather than showing "{count|one:...}".
+    result=node("""
+      const ui=require('./web/interface-language.js');
+      process.stdout.write(JSON.stringify([
+        ui.t('{count} {count|one:card|other:cards}',{count:1}),
+        ui.t('{count} {count|one:card|other:cards}',{count:4}),
+        ui.message({},'{count} {count|one:card|other:cards}',{count:0})]));
+    """)
+    assert result==['1 card','4 cards','0 cards']
+
+
 def test_an_attribute_may_name_its_key_with_a_context():
     # data-i18n-title="Plates|tectonic" says the tectonic word in a title;
     # without it the attribute is read from its own words (the atlas word),
