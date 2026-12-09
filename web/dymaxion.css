@@ -1,3 +1,6 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer components {
 #dymaxion-editor {
   box-sizing: border-box; width: min(64rem, calc(100vw - 2rem)); max-height: 92dvh;
   overflow: auto; padding: var(--space-5); color: var(--ink); background: var(--bg-panel);
@@ -17,4 +20,5 @@
 @media (max-width: 760px) {
   .dymaxion-pictures { grid-template-columns: 1fr; }
   #dymaxion-globe { max-width: 12rem; justify-self: center; }
+}
 }

@@ -7236,6 +7236,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   }
 }
 
+@layer workspaces {
 .world-setup-dialog {
   max-inline-size: min(42rem, 94vw);
   padding: var(--space-5);
@@ -7250,6 +7251,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 .world-setup-dialog footer { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .world-setup-dialog .create-region-columns { display: block; }
 .world-setup-dialog [hidden] { display: none; }
+}
 
 @layer components {
   .real-earth-card {

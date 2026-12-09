@@ -135,6 +135,7 @@ h2 .codex-edit-button { margin-left: 10px; vertical-align: middle; font-style: n
 .lore-starters > .btn { justify-self: start; }
 }
 
+@layer components {
 /* History titles, action rows and edit fields reflow in the narrow Compendium. */
 .compendium-history, .compendium-history-fields { min-width: 0; overflow-wrap: anywhere; }
 .compendium-history article { border-top: 1px solid var(--rule); padding-block: var(--space-2); }
@@ -146,3 +147,4 @@ h2 .codex-edit-button { margin-left: 10px; vertical-align: middle; font-style: n
 .compendium-history-fields :is(input, textarea) { width: 100%; min-width: 0; }
 .text-input-body .compendium-history-fields textarea { min-height: 2.6em; field-sizing: content; }
 .compendium-history button[aria-pressed="true"] { background: var(--bg-active); border-color: var(--accent); }
+}

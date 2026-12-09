@@ -5147,6 +5147,7 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 }
 }
 
+@layer components {
 /* Species and creatures (web/species-browser.js): the Lands list and page
    for the author's bestiary and the world's species. Names, notes and stat
    lines wrap; nothing is cut off with an ellipsis. */
@@ -5171,6 +5172,7 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 }
 .species-browser-stat dt { color: var(--ink-3); font-size: var(--text-sm); font-weight: 600; }
 .species-browser-stat dd { margin: 0; color: var(--ink); font-size: var(--text-sm); }
+}
 
 @layer overrides {
 

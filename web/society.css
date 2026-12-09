@@ -94,6 +94,7 @@
 
 }
 
+@layer workspaces {
 .dossier-editor { width: min(52rem, 94vw); max-height: 90vh; padding: 0; }
 .dossier-editor form { display: flex; flex-direction: column; max-height: 88vh; min-width: 0; }
 .dossier-editor .modal-body { overflow: auto; min-height: 0; }
@@ -106,3 +107,4 @@
 .dossier-editor .modal-foot { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .dossier-editor :is(summary, label, button, h2, strong, [role=status]) { white-space: normal; overflow-wrap: anywhere; }
 .dossier-editor .dossier-roster-row, .dossier-editor .dossier-link { padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
+}
