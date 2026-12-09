@@ -109,7 +109,7 @@ def test_faith_question_leads_to_an_answer_and_back(atlas_page):
     doctrine.fill('Everyone tends the shrine at the turn of the tide.')
     doctrine.press('Tab')
     expect(content.get_by_text('Saved', exact=True)).to_be_visible(timeout=30000)
-    content.get_by_role('button', name='Back to Faith questions').click()
+    content.get_by_role('button', name='Back to Religions').click()
     expect(content.get_by_text('Everyone tends the shrine at the turn of the tide.', exact=False)).to_be_visible()
     expect(content.get_by_role('button', name='Edit Tidekeepers')).to_be_visible()
 

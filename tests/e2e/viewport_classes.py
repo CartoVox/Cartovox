@@ -650,6 +650,7 @@ LOGIC = frozenset({
     "test_parchment_look_flow.py",
     "test_several_moons_flow.py",
     "test_shape_import_flow.py",
+    "test_species_religion_tabs_flow.py",
     "test_usage_report_flow.py",
 })
 

@@ -55,6 +55,26 @@ def _run(script):
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_religions_is_a_linked_page_and_cultures_no_longer_hold_creatures():
+    result = _run(r"""
+      const controller = content.create({document:{}, state:{activeWorldId:'w'},
+        authoredLore: () => ({entries:[{id:'lore1', title:'Fen hound',
+          category:'creature', category_label:'Creature or species',
+          scope:{kind:'world'}}]})});
+      return {
+        religions: controller.religions({religions:[{id:'faith_tide',
+          name:'Tidekeepers', description:'They keep the tides hours.'}]}),
+        cultures: controller.cultures({cultures:[]}),
+      };
+    """)
+    assert result["religions"].lstrip().startswith("# Religions")
+    assert "## [[Tidekeepers]]" in result["religions"]
+    assert "They keep the tides hours" in result["religions"]
+    assert "The faiths of this world" in result["religions"]
+    assert "Fen hound" not in result["cultures"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_realms_page_reads_authored_government_choices_and_escapes_origin_text():
     result = _run(r"""
       const controller = content.create({document:{}});
