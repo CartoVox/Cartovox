@@ -173,7 +173,8 @@ def test_lore_section_picker_opens_each_studio_home_in_both_tool_depths(atlas_pa
         page.evaluate("depth => surfaceDepthDomain.set(depth)", depth)
         atlas_page.set_theme(theme)
         for target, home in [("le-arms", "#le-arms"), ("le-flags", "#le-flags"),
-                             ("le-lineages", "#le-lineages"), ("btn-open-token-composer", "#token-composer-dialog"),
+                             ("le-lineages", "#le-lineages"), ("btn-open-import-export-arms", "#import-export-page"),
+                             ("btn-open-token-composer", "#token-composer-dialog"),
                              ("btn-open-dynasty", "#dynasty-dialog"), ("btn-open-tongue-studio", "#tongue-studio"),
                              ("btn-open-magic", '[data-structured-kind="magic_system"]'),
                              ("btn-open-pantheon", '[data-structured-kind="pantheon"]'),
@@ -203,6 +204,7 @@ def test_translated_finder_and_folded_sidebar_keep_the_editor_doors(atlas_page):
             .map(key => AtlasInterfaceLanguage.t(key))""")
         finder.fill(label)
         expect(door).to_be_visible()
+        finder.hover()
         door.hover()
         expect(page.locator("#ui-tip.is-visible")).to_contain_text(title)
         door.press("Enter")
