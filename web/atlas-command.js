@@ -1239,7 +1239,7 @@
       button.className = 'world-chip-button';
       button.setAttribute('aria-haspopup', 'menu');
       button.setAttribute('aria-expanded', 'false');
-      button.setAttribute('data-tip', uiText('Switch world'));
+      button.setAttribute('data-tip', 'Choose a saved world to open, or start a new one.');
       const dot = doc.createElement('span');
       dot.className = 'world-chip-dot';
       const name = doc.createElement('span');
@@ -1374,6 +1374,7 @@
           chipMenu.appendChild(row);
           return;
         }
+        row.dataset.tip = uiText('Reopen {name}', {name: world.name || world.id});
         let thumb = doc.createElement('img');
         thumb.alt = '';
         thumb.loading = 'lazy';
@@ -1409,11 +1410,13 @@
       library.type = 'button';
       library.className = 'btn btn-ghost btn-sm';
       library.dataset.chipAction = 'library';
+      library.dataset.tip = 'Browse and reopen your saved worlds.';
       library.textContent = uiText('Open Library');
       const create = doc.createElement('button');
       create.type = 'button';
       create.className = 'btn btn-ghost btn-sm';
       create.dataset.chipAction = 'create';
+      create.dataset.tip = 'Describe it, then choose from candidates';
       create.textContent = uiText('Create a world');
       foot.append(library, create);
       chipMenu.appendChild(foot);
@@ -1923,7 +1926,7 @@
       const button = doc.createElement('button');
       button.type = 'button';
       button.className = 'rail-search';
-      button.setAttribute('data-tip', uiText('Go anywhere · ⌘K'));
+      button.setAttribute('data-tip', 'Find commands, tools and places in your world (⌘K).');
       button.setAttribute('aria-label', uiText('Open the command palette'));
       const icon = doc.createElement('span');
       icon.className = 'rail-search-icon';
@@ -2006,10 +2009,7 @@
         if (event.target?.closest?.('.tab-btn, .workspace-btn')) win.requestAnimationFrame(() => { syncUnderline(); syncMeta(); });
       });
       win.addEventListener('resize', () => syncUnderline());
-      // The chip was named before the reader's language loaded: say it again
-      // in that language now, not at the next poll.
       win.addEventListener('atlas:interface-language-changed', () => {
-        chip?.querySelector('.world-chip-button')?.setAttribute('data-tip', uiText('Switch world'));
         sayAskBar();
         fitSlot();
         // The map tools' tips were given their keys before the language

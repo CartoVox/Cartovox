@@ -214,6 +214,13 @@ class TipSweep(Sweep):
 
     def scan(self, surface: str, also: str = "") -> None:
         self._record(surface)
+        if surface == "library":
+            switcher = self.page.locator(".world-chip-button")
+            if switcher.is_visible():
+                switcher.click()
+                self.page.locator(".world-chip-menu").wait_for(state="visible")
+                self._record("library-world-switcher")
+                switcher.click()
         if surface == "world-export-menu":
             # The task shortcuts and All formats share actions but use different
             # controls. Open each disclosure so both sets are checked.
