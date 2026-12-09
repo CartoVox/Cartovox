@@ -33,3 +33,20 @@ def test_reference_closes_at_the_surveyed_outlet(tmp_path):
     ((parts, mouth),) = list(measure.atlas_rivers(path))
     assert len(parts) == 2
     np.testing.assert_array_equal(mouth, [[4., 1.]])
+
+def test_climate_reference_interpolates_source_corners_and_excludes_incomplete_years(monkeypatch):
+    from tools import measure_earth_normals as normals
+    rows, cols = np.array([40, 41]), np.array([1, 2])
+    rr = np.floor((81.5165277777 - (90 - (rows + .5) * .25)) / .2).astype(int)
+    cc = np.floor((-180 + (cols + .5) * .25 + 179.9834722222) / .2).astype(int)
+    plane = np.full((12, rr.max() + 2, cc.max() + 2), 10000, dtype=np.int32)
+    def annual(raw, variable, year):
+        out = plane.copy()
+        if year == 2001:
+            out[3, rr[0], cc[0]] = -32768
+        return out
+    monkeypatch.setattr(normals.cutter, "annual_samples", annual)
+    checked = normals.source_normals(None, "tmin", rows, cols)
+    assert np.isnan(checked[3, 0])
+    assert checked[3, 1] == 1
+    np.testing.assert_allclose(checked[[0, 11]], 1)

@@ -2384,6 +2384,7 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
     if cfg.real_earth == "observed":
         biome_id, canopy = ctx.observations.apply_cover(
             biome_id, canopy, land, hyd.lake, clim.temp_annual)
+        del ctx.observations
     biome_id, feature_edit_report["ecology"] = apply_biome_feature_removals(
         grid, land, biome_id, feature_removals)
     # The climate rides along so an author working while the world builds
