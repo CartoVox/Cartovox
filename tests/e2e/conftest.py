@@ -42,6 +42,9 @@ _BUILT_FIXTURES: set[str] = {FIXTURE_ID}
 VIEWPORTS = (
     {"name": "desktop", "width": 1440, "height": 1000},
     {"name": "laptop", "width": 1280, "height": 720},
+    # The smallest supported desktop window. Every ordinary journey runs it;
+    # the 390 x 844 phone layout (compact) is opt-in with CVX_PHONE=1.
+    {"name": "minimum", "width": 960, "height": 640},
     {"name": "compact", "width": 390, "height": 844},
     # A 2560 x 1440 screen: the layout grows with it rather than leaving a
     # laptop column in the middle (tests/e2e/selection.py runs it only

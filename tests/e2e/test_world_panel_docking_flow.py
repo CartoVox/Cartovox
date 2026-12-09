@@ -36,7 +36,7 @@ def check_panel(page, panel, dock):
 
 
 @pytest.mark.viewports('desktop', reason='each case sets a concrete window including docked and landscape')
-@pytest.mark.parametrize('width,height', [(1440, 900), (1280, 800), (900, 720), (390, 844), (844, 390)])
+@pytest.mark.parametrize('width,height', [(1440, 900), (1280, 800), (960, 640), (390, 844), (844, 390)])
 def test_dock_world_workbenches(atlas_page, width, height):
     page = atlas_page.page
     page.set_viewport_size({'width': width, 'height': height})

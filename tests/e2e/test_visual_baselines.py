@@ -28,7 +28,8 @@ pytestmark = pytest.mark.e2e
 #: Every layout, the 2560 x 1440 screen included: the page grows to fill a
 #: large screen (1.0) and these pixels hold it there.
 EVERY_LAYOUT = pytest.mark.viewports(
-    "desktop", "laptop", "compact", "wide", reason="the screens at every layout")
+    "desktop", "laptop", "minimum", "compact", "wide",
+    reason="the screens at every layout")
 
 BASELINES = Path(__file__).resolve().parent / "baselines"
 # Eight parallel shards compete for the first raster/vector tile batch. Keep

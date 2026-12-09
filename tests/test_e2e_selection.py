@@ -50,6 +50,7 @@ def test_the_2560_layout_runs_only_where_a_journey_names_it(pytester):
     """The wide (2560 x 1440) viewport is in every journey's parameters, but
     an undeclared journey keeps its three layouts; a declared one gets it."""
     from e2e.selection import __file__ as source
+    pytester._monkeypatch.setenv('CVX_PHONE', '1')
     pytester.makeconftest(f'''
 import importlib.util
 import pytest
@@ -104,6 +105,7 @@ def _rotated(pytester, seed):
     pytester.makeconftest(ROTATION_CONFTEST.format(source=source))
     pytester.makeini('[pytest]\nmarkers = viewports(*names, reason): allowed layouts\n')
     pytester.makepyfile(ROTATION_TESTS)
+    pytester._monkeypatch.setenv('CVX_PHONE', '1')
     if seed is None:
         pytester._monkeypatch.delenv('ATLAS_E2E_VIEWPORT_ROTATION', raising=False)
     else:
@@ -154,6 +156,25 @@ def test_a_rotation_chooses_only_among_the_declared_layouts(pytester):
         assert len(runners) == 1, kept
         chosen.update(runners)
     assert chosen == {'test_logic_declared[desktop]', 'test_logic_declared[compact]'}
+
+
+def test_compact_runs_only_with_the_phone_setting(pytester):
+    from e2e.selection import __file__ as source
+    pytester.makeconftest(f'''
+import importlib.util
+import pytest
+spec = importlib.util.spec_from_file_location('selection_probe', {source!r})
+module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+pytest_collection_modifyitems = module.select_viewports
+@pytest.fixture(params=[{{'name':name}} for name in ['desktop', 'laptop', 'compact']])
+def viewport(request): return request.param
+''')
+    pytester.makeini('[pytest]\nmarkers = viewports(*names): allowed layouts\n')
+    pytester.makepyfile('def test_plain(viewport): pass')
+    pytester._monkeypatch.delenv('CVX_PHONE', raising=False)
+    pytester.runpytest('-q').assert_outcomes(passed=2, skipped=1)
+    pytester._monkeypatch.setenv('CVX_PHONE', '1')
+    pytester.runpytest('-q').assert_outcomes(passed=3, skipped=0)
 
 
 def test_a_rotation_that_is_not_a_number_is_refused():

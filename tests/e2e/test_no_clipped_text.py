@@ -42,7 +42,8 @@ THEME_KEY = "cartovox.appPreferences.v1"
 #: too: CARTOVOX_E2E_LANGUAGE=de. Controls are found by id, never by words.
 LANGUAGE = os.environ.get("CARTOVOX_E2E_LANGUAGE", "en")
 RELIEF = Path(__file__).resolve().parents[2] / "docs" / "screenshots" / "world-relief.png"
-SIZES = {"desktop": (1440, 900), "laptop": (1280, 720), "compact": (390, 844)}
+SIZES = {"desktop": (1440, 900), "laptop": (1280, 720),
+         "minimum": (960, 640), "compact": (390, 844)}
 
 
 def _wait_for_rendered_controls(page) -> None:

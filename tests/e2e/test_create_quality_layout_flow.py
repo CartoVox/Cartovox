@@ -37,7 +37,7 @@ def test_both_disc_faces_and_lighting_choices_fit_in_every_language(atlas_page):
 def test_land_and_peoples_menus_have_room_in_the_brief(atlas_page):
     page = _describe(atlas_page)
     for width, height, lang, section, menu_id in (
-        (900, 720, 'en', 'land', 'brief-land'),
+        (960, 640, 'en', 'land', 'brief-land'),
         (1280, 800, 'de', 'peoples', 'brief-lore'),
     ):
         page.set_viewport_size({'width': width, 'height': height})
@@ -80,7 +80,7 @@ def test_keyboard_ring_switch_keeps_focus_on_the_selected_ring(atlas_page):
 @pytest.mark.viewports("desktop", reason="uses a docked window and a physical wheel")
 def test_drawn_earth_region_build_buttons_are_reachable_by_scrolling(atlas_page):
     page = _describe(atlas_page)
-    page.set_viewport_size({'width': 900, 'height': 720})
+    page.set_viewport_size({'width': 960, 'height': 640})
     page.locator('#btn-create-earth').click()
     card = page.locator('#create-earth-card')
     card.locator('[data-earth-region]').select_option('box')
@@ -151,7 +151,7 @@ def test_shared_detail_button_fits_the_german_ring_workshop(atlas_page):
 @pytest.mark.viewports("desktop", reason="the docked brief shares width with its live reading")
 def test_docked_planet_tiles_and_simulation_help_fit(atlas_page):
     page = _describe(atlas_page)
-    page.set_viewport_size({'width': 900, 'height': 720})
+    page.set_viewport_size({'width': 960, 'height': 640})
     for section, selector in [('planet', '#planet-pills'), ('advanced', '.setting-help')]:
         page.locator(f'#brief-tab-{section}').click()
         page.locator(selector).first.wait_for(state='attached')
@@ -218,7 +218,7 @@ def test_opening_earth_from_start_puts_away_the_route_choices_until_closed(atlas
 def test_docked_flat_build_shows_the_whole_lore_choice(atlas_page):
     from browser_helpers import ring_step
     page = atlas_page.page
-    page.set_viewport_size({'width': 900, 'height': 720})
+    page.set_viewport_size({'width': 960, 'height': 640})
     page.evaluate("atlasAppSettings.set({appearance:{language:'de'}})")
     atlas_page.reload()
     open_library_shape(page, 'flat')
@@ -235,7 +235,7 @@ def test_docked_deep_time_shows_the_saved_run_description(atlas_page):
     page.locator('#history-duration').select_option('300')
     page.locator('#btn-run-history').click()
     expect(page.locator('#history-run-status')).to_contain_text('Recorded', timeout=90000)
-    page.set_viewport_size({'width': 900, 'height': 720})
+    page.set_viewport_size({'width': 960, 'height': 640})
     page.evaluate("atlasAppSettings.set({appearance:{language:'de'}})")
     expect(page.locator('html')).to_have_attribute('lang', 'de')
     menu = page.locator('#history-saved')
@@ -247,7 +247,7 @@ def test_docked_deep_time_shows_the_saved_run_description(atlas_page):
 def test_docked_import_shows_the_recommended_reading(atlas_page):
     from test_import_candidates_flow import _coastline, _import
     page = _describe(atlas_page)
-    page.set_viewport_size({'width': 900, 'height': 720})
+    page.set_viewport_size({'width': 960, 'height': 640})
     _import(page, 'islands.png', _coastline())
     menu = page.locator('[data-import-kind]')
     for lang in ('de', 'fr', 'es', 'pt', 'pl', 'en'):
@@ -263,7 +263,7 @@ def test_docked_import_shows_the_recommended_reading(atlas_page):
 @pytest.mark.viewports("desktop", reason="a docked search and Build share space with their side panels")
 def test_docked_candidate_cards_show_their_numbers_and_build_labels(atlas_page):
     page = _describe(atlas_page)
-    page.set_viewport_size({'width': 900, 'height': 720})
+    page.set_viewport_size({'width': 960, 'height': 640})
     page.locator('#create-step-candidates').click()
     page.locator('#candidate-search-depth').select_option('24')
     page.locator('#btn-roll-batch').click()

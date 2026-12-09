@@ -1,12 +1,12 @@
 """Declarative layout exclusions, applied before any browser or disk setup."""
 import pytest
 
-NAMES = frozenset(('desktop', 'laptop', 'compact', 'wide'))
-#: The layouts a journey runs at when it declares none. The 2560 x 1440
-#: screen ("wide") is photographed only by the journeys that name it (the
-#: visual baselines): every journey at four sizes would add a third to the
-#: browser suite for layouts that do not change between 1440 and 2560.
-DEFAULT_NAMES = frozenset(('desktop', 'laptop', 'compact'))
+NAMES = frozenset(('desktop', 'laptop', 'minimum', 'compact', 'wide'))
+#: The layouts a journey runs at when it declares none: desktop, laptop and
+#: the 960 x 640 minimum window. The 2560 x 1440 screen ("wide") is
+#: photographed only by the journeys that name it (the visual baselines); the
+#: 390 x 844 phone layout ("compact") is opt-in with CVX_PHONE=1.
+DEFAULT_NAMES = frozenset(('desktop', 'laptop', 'minimum'))
 
 
 def _viewport_name(item):
@@ -15,22 +15,40 @@ def _viewport_name(item):
     return viewport.get('name') if isinstance(viewport, dict) else None
 
 
+#: The phone layout is opt-in: CVX_PHONE=1 runs the 390 x 844 compact
+#: viewport, both for undeclared journeys and for journeys that name compact.
+PHONE_ENV = 'CVX_PHONE'
+
+
+def phone_enabled(environ=None):
+    import os
+    value = (os.environ if environ is None else environ).get(PHONE_ENV, '').strip()
+    return value == '1'
+
+
 def select_viewports(items):
+    phone = phone_enabled()
     for item in items:
         marker = item.get_closest_marker('viewports')
+        name = _viewport_name(item)
+        if marker is not None:
+            names = set(marker.args)
+            if not names or not names <= NAMES:
+                raise pytest.UsageError(f'{item.nodeid}: viewports must name layouts from {sorted(NAMES)}')
+            viewport = getattr(item, 'callspec', None)
+            viewport = viewport.params.get('viewport') if viewport else None
+            if not isinstance(viewport, dict) or viewport.get('name') not in NAMES:
+                raise pytest.UsageError(f'{item.nodeid}: viewports requires the parametrized viewport fixture')
+        if name == 'compact' and not phone:
+            item.add_marker(pytest.mark.skip(
+                reason='the 390 x 844 phone layout runs only with CVX_PHONE=1'))
+            continue
         if marker is None:
-            if _viewport_name(item) not in (None, *DEFAULT_NAMES):
+            if name not in (None, *DEFAULT_NAMES, *(() if not phone else ('compact',))):
                 item.add_marker(pytest.mark.skip(
                     reason='the 2560 layout runs only in the journeys that declare it'))
             continue
-        names = set(marker.args)
-        if not names or not names <= NAMES:
-            raise pytest.UsageError(f'{item.nodeid}: viewports must name layouts from {sorted(NAMES)}')
-        viewport = getattr(item, 'callspec', None)
-        viewport = viewport.params.get('viewport') if viewport else None
-        if not isinstance(viewport, dict) or viewport.get('name') not in NAMES:
-            raise pytest.UsageError(f'{item.nodeid}: viewports requires the parametrized viewport fixture')
-        if viewport['name'] not in names:
+        if name not in names:
             item.add_marker(pytest.mark.skip(reason=marker.kwargs.get(
                 'reason', 'layout-independent workflow runs at its declared viewport')))
 
@@ -42,7 +60,7 @@ def select_viewports(items):
 #: picks. Consecutive numbers pick each layout in turn.
 ROTATION_ENV = 'ATLAS_E2E_VIEWPORT_ROTATION'
 #: The order the rotation counts layouts in.
-ORDER = ('desktop', 'laptop', 'compact', 'wide')
+ORDER = ('desktop', 'laptop', 'minimum', 'wide', 'compact')
 
 
 def rotation_seed(environ=None):

@@ -1,6 +1,6 @@
 """Which journeys need every layout on every run, and which need one.
 
-Most journeys run at three layouts (desktop, laptop, compact), and most of
+Most journeys run at three layouts (desktop, laptop, minimum 960x640), and most of
 them test logic -- a rebuild, a save, an export, a lore edit -- that does
 not change with the window. Running those three times on every gate tested
 the same code three times for a third of the suite's wall clock. Journeys
