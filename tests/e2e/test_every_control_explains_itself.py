@@ -366,12 +366,21 @@ def _extra_surfaces(atlas_page, sweep: TipSweep) -> None:
                     ".click()")
             dialog = page.locator(dialog_selector)
             dialog.wait_for(state="visible", timeout=30_000)
-            for step in steps:
-                current = dialog.locator(
-                    f'.ring-steps-bar [data-ring-step="{step}"][data-step-state="current"]')
-                if not current.count():
-                    ring_step(dialog, step)
-                sweep.scan(f"{shape}-create-{step}")
+            modes = ("single", "system") if shape == "ringworld" else ("single",)
+            for mode in modes:
+                prefix = f"{shape}-create"
+                if mode == "system":
+                    ring_step(dialog, "size")
+                    dialog.locator('[name=ring_arrangement]').select_option("system")
+                    dialog.locator('[name=system_preset]').select_option("crossed")
+                    dialog.locator(".ring-system-tab").nth(1).click()
+                    prefix = "ringworld-create-system"
+                for step in steps:
+                    current = dialog.locator(
+                        f'.ring-steps-bar [data-ring-step="{step}"][data-step-state="current"]')
+                    if not current.count():
+                        ring_step(dialog, step)
+                    sweep.scan(f"{prefix}-{step}")
             dialog.evaluate("node => node.close()")
             dialog.wait_for(state="hidden")
         return steps_for
@@ -392,6 +401,14 @@ def _extra_surfaces(atlas_page, sweep: TipSweep) -> None:
             sweep.scan(name)
         return steps_for
 
+    def real_earth():
+        atlas_page.open_workspace("create", "explorer")
+        page.locator("#btn-create-earth").click()
+        card = page.locator("#create-earth-card")
+        card.locator('[data-earth-tier="full"]').wait_for(state="visible")
+        sweep.scan("earth-create-tiers")
+        page.keyboard.press("Escape")
+
     def make():
         atlas_page.open_workspace("make", "make")
         sweep.scan("make")
@@ -409,6 +426,7 @@ def _extra_surfaces(atlas_page, sweep: TipSweep) -> None:
 
     for name, steps in (
         ("library-world-shapes", library_shapes),
+        ("earth-create", real_earth),
         ("ringworld-create", workshop(
             "ringworld", "#ringworld-dialog",
             ("size", "light", "terrain", "candidates", "build"))),

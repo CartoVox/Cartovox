@@ -594,6 +594,7 @@
       steps.summarise();
       updateSystemCost();
     });
+    applyDetailAllBtn.dataset.tip = 'Use this ring’s build detail for all rings in the system.';
     applyDetailAllBtn.hidden = true;
     group.append(applyDetailAllBtn);
 
@@ -782,6 +783,7 @@
         tab.type = 'button';
         tab.className = 'btn btn-ghost btn-sm ring-system-tab';
         tab.dataset.ringIndex = String(idx);
+        tab.dataset.tip = t('Edit the settings and candidate terrain for {name} in this ring system.', {name: ring.name});
         tab.setAttribute('aria-pressed', String(idx === activeRingIndex));
         const roleWord = ROLE_LABELS[ring.role] ? ` · ${t(ROLE_LABELS[ring.role])}` : '';
         tab.textContent = `${idx + 1}. ${ring.name}${roleWord}`;
