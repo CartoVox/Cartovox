@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cut observed-Earth sources into the compact quarter-degree download.
+"""Cut observed-Earth sources into the compact quarter-degree installer bundle.
 
 The observed Earth is the real ground with the real observed climate, land
 cover and river network on it. This tool downloads the licence-clean sources
@@ -354,8 +354,12 @@ def _terraclimate_grid(source):
     lat = 90 - (np.arange(HEIGHT) + .5) * CELL_DEG
     x, y = np.meshgrid((lon + 179.9834722222) / .2, (81.5165277777 - lat) / .2)
     valid = np.isfinite(source)
+    # Longitude wraps at the antimeridian. The latitude endpoints border
+    # missing polar data, not each other.
+    xmap = x.astype(np.float32)
+    ymap = np.clip(y, 0, source.shape[0] - 1).astype(np.float32)
     def sample(plane):
-        return cv2.remap(plane.astype(np.float32), x.astype(np.float32), y.astype(np.float32),
+        return cv2.remap(plane.astype(np.float32), xmap, ymap,
                          cv2.INTER_LINEAR, borderMode=cv2.BORDER_WRAP)
     weights = sample(valid)
     covers = (y >= -.5) & (y <= source.shape[0] - .5) & (weights > .2)
