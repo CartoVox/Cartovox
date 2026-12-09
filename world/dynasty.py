@@ -108,13 +108,19 @@ def _house_arms_map(world_dir: str) -> Dict[str, Dict[str, Any]]:
     """Map lowercased house/realm names to heraldry SVG + blazon."""
     out: Dict[str, Dict[str, Any]] = {}
     try:
-        from . import heraldry
+        from . import arms_images, heraldry
         more = heraldry.more_arms(world_dir, write_files=False)
         for row in (more.get("houses") or []) + (more.get("places") or []):
             name = str(row.get("name") or "").strip()
             if not name or not row.get("spec"):
                 continue
-            svg = heraldry.svg(row["spec"], size=44, title=name)
+            svg = None
+            if row.get("image"):
+                art = arms_images.artwork(world_dir, "arms", row["image"], title=name)
+                if art is not None:
+                    svg = art[0].decode("utf-8")
+            if svg is None:
+                svg = heraldry.svg(row["spec"], size=44, title=name)
             entry = {"name": name, "blazon": str(row.get("blazon") or ""), "svg": svg}
             out[name.casefold()] = entry
             if name.casefold().startswith("house "):
@@ -122,16 +128,24 @@ def _house_arms_map(world_dir: str) -> Dict[str, Dict[str, Any]]:
     except Exception:  # noqa: BLE001
         pass
     try:
-        from . import heraldry
+        from . import arms_images, heraldry
         arms_doc = read_json(os.path.join(world_dir, "arms", "arms.json"), {}) or {}
         for row in arms_doc.get("realms") or ():
             name = str(row.get("name") or "").strip()
-            if name and row.get("spec") and name.casefold() not in out:
-                out[name.casefold()] = {
-                    "name": name,
-                    "blazon": str(row.get("blazon") or ""),
-                    "svg": heraldry.svg(row["spec"], size=44, title=name),
-                }
+            if not name or not row.get("spec") or name.casefold() in out:
+                continue
+            svg = None
+            if row.get("image"):
+                art = arms_images.artwork(world_dir, "arms", row["image"], title=name)
+                if art is not None:
+                    svg = art[0].decode("utf-8")
+            if svg is None:
+                svg = heraldry.svg(row["spec"], size=44, title=name)
+            out[name.casefold()] = {
+                "name": name,
+                "blazon": str(row.get("blazon") or ""),
+                "svg": svg,
+            }
     except Exception:  # noqa: BLE001
         pass
     return out

@@ -102,17 +102,22 @@ def pieces(world_dir: str, campaign: Mapping[str, Any],
         try:
             from .heraldry import house_arms
             for house in house_arms(world_dir):
+                entry = {"spec": house["spec"],
+                         **({"image": house["image"]} if house.get("image") else {})}
                 for member in house.get("members") or []:
-                    houses.setdefault(str(member).casefold(), house["spec"])
+                    houses.setdefault(str(member).casefold(), entry)
         except (OSError, ValueError, KeyError, TypeError):
             pass
     out["characters"] = [{"name": str(row["name"]),
-                          **({"arms": houses[str(row["name"]).casefold()]}
+                          **({"arms": houses[str(row["name"]).casefold()]["spec"],
+                              "arms_image": houses[str(row["name"]).casefold()].get("image")}
                              if str(row["name"]).casefold() in houses else {})}
                          for row in people]
     try:
         from .heraldry import realm_arms
-        out["realms"] = [{"name": str(row["name"]), "spec": row["spec"]} for row in realm_arms(world_dir)]
+        out["realms"] = [{"name": str(row["name"]), "spec": row["spec"],
+                          **({"image": row["image"]} if row.get("image") else {})}
+                         for row in realm_arms(world_dir)]
     except (OSError, ValueError, KeyError, FileNotFoundError):
         pass
     try:
@@ -179,8 +184,21 @@ class _Sheet:
         return at
 
 
+def _arms_picture(world_dir: str, row: Mapping[str, Any], width: int):
+    """An imported picture where there is one, else the drawn design."""
+    from .heraldry_png import png
+    if row.get("image"):
+        from . import arms_images
+        art = arms_images.artwork(world_dir, "arms", row["image"], title=str(row.get("name") or ""))
+        if art is not None:
+            return Image.open(io.BytesIO(art[1])).convert("RGBA")
+    spec = row.get("spec") if isinstance(row.get("spec"), Mapping) else row
+    return Image.open(io.BytesIO(png(spec, width))).convert("RGBA")
+
+
 def _disc(sheet: _Sheet, name: str, colour, diameter_mm: float, big: str,
-          arms: Optional[Mapping[str, Any]] = None):
+          arms: Optional[Mapping[str, Any]] = None, world_dir: str = "",
+          arms_image: Optional[Mapping[str, Any]] = None):
     size = diameter_mm * MM
     x, y = sheet.slot(size, size)
     draw = sheet.draw
@@ -191,8 +209,10 @@ def _disc(sheet: _Sheet, name: str, colour, diameter_mm: float, big: str,
     centre = (x + size / 2, y + size * 0.44)
     if arms:
         # A house's arms where the initials would stand.
-        from .heraldry_png import png
-        shield = Image.open(io.BytesIO(png(arms, int(size * 0.34)))).convert("RGBA")
+        row = {"spec": arms, "name": name}
+        if arms_image:
+            row["image"] = arms_image
+        shield = _arms_picture(world_dir, row, int(size * 0.34))
         if shield.height > size * 0.4:
             shield = shield.resize((round(shield.width * size * 0.4 / shield.height), round(size * 0.4)))
         sheet.image.paste(shield, (round(centre[0] - shield.width / 2), round(centre[1] - shield.height / 2)),
@@ -204,13 +224,12 @@ def _disc(sheet: _Sheet, name: str, colour, diameter_mm: float, big: str,
     draw.text((x + size / 2, y + size * 0.74), sheet.text(name), font=font, fill=INK, anchor="mm")
 
 
-def _banner(sheet: _Sheet, name: str, spec: Mapping[str, Any]):
-    from .heraldry_png import png
+def _banner(sheet: _Sheet, name: str, row: Mapping[str, Any], world_dir: str = ""):
     width, height = BANNER_MM[0] * MM, BANNER_MM[1] * MM
     x, y = sheet.slot(width, height)
     draw = sheet.draw
     draw.rectangle([x, y, x + width, y + height], outline=CUT, width=2)
-    arms = Image.open(io.BytesIO(png(spec, int(width * 0.78)))).convert("RGBA")
+    arms = _arms_picture(world_dir, {**row, "name": name}, int(width * 0.78))
     if arms.height > height * 0.72:
         arms = arms.resize((round(arms.width * height * 0.72 / arms.height), round(height * 0.72)))
     sheet.image.paste(arms, (round(x + (width - arms.width) / 2), round(y + height * 0.05)), arms)
@@ -242,9 +261,10 @@ def build(world_dir: str, campaign_id: Optional[str] = None, *, page: str = "a4"
             if key == "parties":
                 _disc(sheet, row["name"], _rgb(row["colour"]), DISC_MM, initials(row["name"]))
             elif key == "characters":
-                _disc(sheet, row["name"], (122, 104, 82), DISC_MM, initials(row["name"]), row.get("arms"))
+                _disc(sheet, row["name"], (122, 104, 82), DISC_MM, initials(row["name"]), row.get("arms"),
+                      world_dir=world_dir, arms_image=row.get("arms_image"))
             elif key == "realms":
-                _banner(sheet, row["name"], row["spec"])
+                _banner(sheet, row["name"], row, world_dir=world_dir)
             else:
                 colour = _rgb(TIER_COLOURS[row["category"]])
                 _disc(sheet, row["name"], colour, MARKER_MM, initials(row["name"]))

@@ -9,6 +9,7 @@ from html import escape
 import numpy as np
 from PIL import Image
 
+from . import arms_images
 from . import heraldry as h
 
 PATTERNS = ('plain', 'horizontal', 'vertical', 'cross', 'nordic', 'diagonal', 'chevron', 'quartered')
@@ -110,13 +111,30 @@ def write(world_dir, lore):
         index = os.path.join(world_dir, 'flags', 'flags.json')
         previous = read_json(index, {}) or {}
         for i, realm in enumerate(lore.get('realms') or [], 1):
-            if not realm.get('flag'):
+            # An imported picture stands in for the drawn flag, and a realm
+            # may have one before it has a design of its own.
+            image = None
+            if realm.get('flag_image') is not None \
+                    and arms_images.available(world_dir, 'flags', realm['flag_image']):
+                try:
+                    image = arms_images.clean_meta(realm['flag_image'], 'flags')
+                except ValueError:
+                    image = None
+            if not realm.get('flag') and image is None:
                 continue
             identifier = str(realm.get('id') or f'C{i}')
             if not re.fullmatch(r'[a-zA-Z0-9_-]{1,100}', identifier):
                 raise ValueError('Invalid realm identity for a flag')
-            spec = clean_spec(realm['flag'])
-            vector = svg(spec, 'Flag of ' + str(realm.get('name') or identifier)).encode()
+            spec = clean_spec(realm['flag']) if realm.get('flag') else random_spec(0)
+            title = 'Flag of ' + str(realm.get('name') or identifier)
+            vector = None
+            drawn = None
+            if image is not None:
+                art = arms_images.artwork(world_dir, 'flags', image, title=title)
+                if art is not None:
+                    vector, drawn = art
+            if vector is None:
+                vector = svg(spec, title).encode()
             path = f'flags/{identifier}.svg'
             picture = f'flags/{identifier}.png'
             target = os.path.join(world_dir, path)
@@ -127,9 +145,13 @@ def write(world_dir, lore):
             except OSError:
                 old = None
             if old != vector or not os.path.isfile(os.path.join(world_dir, picture)):
-                h._publish_drawing(os.path.join(world_dir, picture), png(spec))
+                h._publish_drawing(os.path.join(world_dir, picture),
+                                   drawn if drawn is not None else png(spec))
                 h._publish_drawing(target, vector)
-            rows.append(dict(id=identifier, name=realm.get('name'), spec=spec, path=path, png=picture))
+            row = dict(id=identifier, name=realm.get('name'), spec=spec, path=path, png=picture)
+            if image is not None:
+                row['image'] = image
+            rows.append(row)
         kept = {row['id'] for row in rows}
         for row in previous.get('flags') or []:
             identifier = str(row.get('id') or '')

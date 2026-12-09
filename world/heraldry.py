@@ -30,6 +30,7 @@ import tempfile
 import threading
 import weakref
 from typing import Any, Dict, List, Mapping, Optional, Tuple
+from . import arms_images
 from .blazon_languages import blazons
 from .windows_safe import replace_file
 
@@ -591,6 +592,7 @@ def realm_contexts(world_dir: str, lore: Optional[Mapping[str, Any]] = None,
             "pressures": realm.get("pressures") or {},
             "geography": geography.get(key) or {},
             "arms": realm.get("arms"),
+            "arms_image": realm.get("arms_image"),
         })
     return rows
 
@@ -611,11 +613,21 @@ def realm_arms(world_dir: str, lore: Optional[Mapping[str, Any]] = None,
                 spec = clean_spec(context["arms"])
             except ValueError:
                 spec = None
+        image = None
+        if context.get("arms_image") is not None \
+                and arms_images.available(world_dir, "arms", context["arms_image"]):
+            try:
+                image = arms_images.clean_meta(context["arms_image"], "arms")
+            except ValueError:
+                image = None
         rows.append({"id": context["id"], "key": context["key"], "name": context["name"],
-                     "authored": spec is not None, "spec": spec or generated, "generated": generated})
+                     "authored": image is not None or spec is not None, "image": image,
+                     "spec": spec or generated, "generated": generated})
     for row in rows:
-        row["blazon"] = blazon(row["spec"])
-        row["blazons"] = blazons(row["spec"])
+        # An imported picture has no blazon: the author's picture describes
+        # itself, and the generated words would describe another design.
+        row["blazon"] = "" if row["image"] else blazon(row["spec"])
+        row["blazons"] = {} if row["image"] else blazons(row["spec"])
     return rows
 
 
@@ -687,21 +699,31 @@ def _write_arms(world_dir: str, lore: Optional[Mapping[str, Any]],
         name = f"{row['id']}.svg"
         picture = f"{row['id']}.png"
         keep.update((name, picture))
-        text = svg(row["spec"], title=f"Arms of {row['name']}: {row['blazon']}")
+        title = f"Arms of {row['name']}" if row["image"] else f"Arms of {row['name']}: {row['blazon']}"
+        imported = None
+        text = None
+        if row["image"]:
+            art = arms_images.artwork(world_dir, "arms", row["image"], title=title)
+            if art is not None:
+                text, imported = art[0].decode("utf-8"), art[1]
+        if text is None:
+            text = svg(row["spec"], title=title)
         target = os.path.join(folder, name)
         changed = _read_text(target) != text
         drawings.append((row, picture, target, text, changed,
-                         changed or not os.path.isfile(os.path.join(folder, picture))))
+                         changed or not os.path.isfile(os.path.join(folder, picture)),
+                         imported))
     from .generation_performance import artwork_workers
     from contextlib import closing
     workers = artwork_workers(sum(item[5] for item in drawings))
     ahead = _drawn_ahead(world_dir)
     with closing(_arm_pictures(drawings, workers, ahead)) as pictures:
         for item, body in zip(drawings, pictures):
-            row, picture, target, text, changed, redraw = item
+            row, picture, target, text, changed, redraw, imported = item
             # The same arms as a picture, for manuscripts (world/heraldry_png.py);
-            # drawn again only when the design changed. Publish it before the SVG
-            # design marker, so a failed picture is still redrawn on the next call.
+            # an imported picture is already a picture. Drawn again only when
+            # the design changed. Publish it before the SVG design marker, so a
+            # failed picture is still redrawn on the next call.
             if redraw:
                 _publish_drawing(os.path.join(folder, picture), body)
             if changed:
@@ -712,9 +734,18 @@ def _write_arms(world_dir: str, lore: Optional[Mapping[str, Any]],
                 os.remove(os.path.join(folder, stale))
             except FileNotFoundError:
                 pass
+    saved = []
+    for row in rows:
+        record = {key: row[key] for key in ("id", "key", "name", "authored", "blazon", "spec")}
+        if row["image"]:
+            # An imported row is marked, so a later read can tell the files
+            # were published from the author's picture (ensure below), and
+            # readers that draw from this record can show the picture.
+            record["imported"] = True
+            record["image"] = row["image"]
+        saved.append(record)
     atomic_write_json(os.path.join(folder, "arms.json"), {
-        "schema_version": SCHEMA_VERSION,
-        "realms": [{key: row[key] for key in ("id", "key", "name", "authored", "blazon", "spec")} for row in rows]})
+        "schema_version": SCHEMA_VERSION, "realms": saved})
     return rows
 
 
@@ -751,6 +782,9 @@ def draw_ahead(world_dir: str, lore: Optional[Mapping[str, Any]] = None,
     folder = os.path.join(world_dir, FOLDER)
     designs = {}
     for row in rows:
+        # An imported picture is not drawn from a design.
+        if row["image"]:
+            continue
         # Only the pictures ``write`` will draw: a rebuild keeps the arms of
         # every realm whose design marker and picture are already on disk
         # (3 s of drawing on the workers beside a local rebuild, for nothing).
@@ -792,6 +826,8 @@ def _arm_pictures(drawings, workers, ahead=None):
     def draw(item):
         if not item[5]:
             return None
+        if item[6] is not None:
+            return item[6]
         future = ahead.get(_design_key(item[0]['spec']))
         if future is not None:
             try:
@@ -834,9 +870,31 @@ def summary_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 def ensure(world_dir: str) -> None:
-    """Draw the arms once for a world that has none yet (built before them)."""
-    if not os.path.isfile(os.path.join(world_dir, FOLDER, "arms.json")) \
-            and os.path.isfile(os.path.join(world_dir, "world_lore.json")):
+    """Draw the arms once for a world that has none yet (built before them),
+    or again when an imported picture is newer than the published files."""
+    if not os.path.isfile(os.path.join(world_dir, "world_lore.json")):
+        return
+    index = os.path.join(world_dir, FOLDER, "arms.json")
+    if not os.path.isfile(index):
+        write(world_dir)
+        return
+    try:
+        saved = {str(row.get("id")): row for row in (_read(index, {}) or {}).get("realms") or []
+                 if isinstance(row, Mapping)}
+    except (OSError, ValueError):
+        write(world_dir)
+        return
+    pending = False
+    for row in realm_arms(world_dir):
+        record = saved.get(str(row["id"])) or {}
+        if bool(record.get("imported")) != bool(row["image"]):
+            pending = True
+            break
+        if row["image"] and not (os.path.isfile(os.path.join(world_dir, path_for(row["id"])))
+                                 and os.path.isfile(os.path.join(world_dir, png_path_for(row["id"])))):
+            pending = True
+            break
+    if pending:
         write(world_dir)
 
 
@@ -943,11 +1001,30 @@ def authored_arms(world_dir: str) -> Dict[str, Dict[str, Any]]:
     return out
 
 
-def _bear_authored(row: Dict[str, Any], authored: Mapping[str, Any]) -> None:
+def authored_arms_images(world_dir: str) -> Dict[str, Dict[str, Any]]:
+    """The author's imported pictures for houses and places
+    (lore_overrides.json ``arms_images``), as saved records."""
+    saved = (_read(os.path.join(world_dir, "lore_overrides.json"), {}) or {}).get("arms_images") or {}
+    out: Dict[str, Dict[str, Any]] = {"houses": {}, "places": {}}
+    for group in out:
+        for key, value in (saved.get(group) or {}).items() if isinstance(saved, Mapping) else ():
+            try:
+                meta = arms_images.clean_meta(value, "arms")
+            except (ValueError, TypeError, KeyError, AttributeError):
+                continue
+            if arms_images.available(world_dir, "arms", meta):
+                out[group][str(key)] = meta
+    return out
+
+
+def _bear_authored(row: Dict[str, Any], authored: Mapping[str, Any],
+                   images: Optional[Mapping[str, Any]] = None) -> None:
     """The author's arms on a row, the world's kept beside them."""
     spec = authored.get(row["id"])
+    image = (images or {}).get(row["id"])
     row["generated"] = row["spec"]
-    row["authored"] = spec is not None
+    row["image"] = image
+    row["authored"] = image is not None or spec is not None
     if spec is not None:
         row["spec"] = spec
 
@@ -1014,6 +1091,7 @@ def house_arms(world_dir: str, lore=None, summary=None, seed: Optional[int] = No
                          "members": sorted(houses[house]["members"], key=str.casefold),
                          "spec": _house_spec(seed, house, realm)})
     authored = authored_arms(world_dir)["houses"]
+    images = authored_arms_images(world_dir)["houses"]
     by_name = {row["name"].casefold(): row for row in rows}
     # A cadet bears its parent's arms differenced, the author's where the
     # author drew the parent's: parents (the shorter names) come first.
@@ -1024,9 +1102,9 @@ def house_arms(world_dir: str, lore=None, summary=None, seed: Optional[int] = No
         if parent:
             row["cadet_of"] = parent["name"]
             row["spec"] = _difference(parent["spec"])
-        _bear_authored(row, authored)
-        row["blazon"] = blazon(row["spec"])
-        row["blazons"] = blazons(row["spec"])
+        _bear_authored(row, authored, images)
+        row["blazon"] = "" if row["image"] else blazon(row["spec"])
+        row["blazons"] = {} if row["image"] else blazons(row["spec"])
     return rows
 
 
@@ -1099,10 +1177,11 @@ def place_arms(world_dir: str, lore=None, summary=None, seed: Optional[int] = No
             bear("province", str(province["id"]), str(province.get("name") or province["id"]), realm,
                  charge, "per pale")
     authored = authored_arms(world_dir)["places"]
+    images = authored_arms_images(world_dir)["places"]
     for row in out:
-        _bear_authored(row, authored)
-        row["blazon"] = blazon(row["spec"])
-        row["blazons"] = blazons(row["spec"])
+        _bear_authored(row, authored, images)
+        row["blazon"] = "" if row["image"] else blazon(row["spec"])
+        row["blazons"] = {} if row["image"] else blazons(row["spec"])
     return out
 
 
@@ -1126,12 +1205,22 @@ def more_arms(world_dir: str, write_files: bool = True) -> Dict[str, Any]:
     return {"schema_version": SCHEMA_VERSION, "houses": houses, "places": places}
 
 
+def _arms_text(world_dir: str, row: Mapping[str, Any], title: str) -> Tuple[str, Optional[bytes]]:
+    """A row's drawing as SVG text, and its imported picture when it has one."""
+    if row.get("image"):
+        art = arms_images.artwork(world_dir, "arms", row["image"], title=title)
+        if art is not None:
+            return art[0].decode("utf-8"), art[1]
+    return svg(row["spec"], title=title), None
+
+
 def drawn_arms(world_dir: str, folder: str, row: Mapping[str, Any]) -> Dict[str, Optional[str]]:
     """Where one house's or place's arms are drawn in ``arms/<folder>/``, as
     they are now: ``svg`` and ``png`` paths, each None until the arms are
     drawn there (:func:`more_arms`) or while the drawing is of older arms.
     Reads only."""
-    text = svg(row["spec"], title=f"Arms of {row['name']}: {row['blazon']}")
+    title = f"Arms of {row['name']}" if row.get("image") else f"Arms of {row['name']}: {row['blazon']}"
+    text, _ = _arms_text(world_dir, row, title)
     relative = f"{FOLDER}/{folder}/{row['id']}"
     current = _read_text(os.path.join(world_dir, f"{relative}.svg")) == text
     return {"svg": f"{relative}.svg" if current else None,
@@ -1148,15 +1237,18 @@ def _write_more(world_dir: str, folder: str, rows: List[Dict[str, Any]]) -> None
         for row in rows:
             name, picture = f"{row['id']}.svg", f"{row['id']}.png"
             keep.update((name, picture))
-            text = svg(row["spec"], title=f"Arms of {row['name']}: {row['blazon']}")
+            title = f"Arms of {row['name']}" if row.get("image") else f"Arms of {row['name']}: {row['blazon']}"
+            text, imported = _arms_text(world_dir, row, title)
             target = os.path.join(target_dir, name)
             changed = _read_text(target) != text
             # A province's picture is drawn when it is asked for (there may
-            # be hundreds); a house's and a town's always.
-            if row.get("kind") == "province":
+            # be hundreds); a house's and a town's always. An imported
+            # picture is already a picture and is published for any kind.
+            if row.get("kind") == "province" and imported is None:
                 keep.discard(picture)
             elif changed or not os.path.isfile(os.path.join(target_dir, picture)):
-                _publish_drawing(os.path.join(target_dir, picture), png(row["spec"], PNG_WIDTH))
+                _publish_drawing(os.path.join(target_dir, picture),
+                                 imported if imported is not None else png(row["spec"], PNG_WIDTH))
             if changed:
                 _publish_drawing(target, text.encode("utf-8"))
         for stale in os.listdir(target_dir):

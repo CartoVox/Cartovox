@@ -6144,7 +6144,7 @@ def _arms_part(world: _World, dossier: Dict[str, Any], folder: str,
     figures, so it stands beside the name."""
     if not row:
         return
-    if facts is not None:
+    if facts is not None and row.get("blazon"):
         facts.insert(0, _arms_fact(row))
     try:
         from .heraldry import drawn_arms

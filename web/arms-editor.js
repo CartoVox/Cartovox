@@ -50,7 +50,9 @@
     const words = row => globalThis.AtlasInterfaceLanguage?.blazon?.(row) ?? row.blazon;
     function showBlazon(row) {
       shownArms = row;
-      node('le-arms-blazon').textContent = words(row);
+      // An imported picture has no blazon of its own; the drawn design's
+      // words would describe something else.
+      node('le-arms-blazon').textContent = row.image ? '' : words(row);
     }
     // The world the arms in `data` were read from: the active world may
     // change, or be none, while they are read.
@@ -111,6 +113,8 @@
           <div class="btn-row realm-design-actions">
             <button type="button" id="le-arms-keep" class="btn btn-primary btn-sm" disabled data-i18n="Keep these arms">Keep these arms</button>
             <button type="button" id="le-arms-world" class="btn btn-ghost btn-sm" disabled data-i18n="Use the world&#x27;s arms">Use the world's arms</button>
+            <button type="button" id="le-arms-import" class="btn btn-ghost btn-sm" data-i18n="Import a picture">Import a picture</button>
+            <input type="file" id="le-arms-import-file" accept="image/png,image/jpeg,image/svg+xml" hidden>
           </div>
           <p id="le-arms-status" class="side-note realm-design-status" role="status"></p>
         </div>
@@ -143,6 +147,11 @@
       node('le-realm-select').addEventListener('change', show);
       node('le-arms-keep').addEventListener('click', keep);
       node('le-arms-world').addEventListener('click', useWorlds);
+      node('le-arms-import').addEventListener('click', () => node('le-arms-import-file').click());
+      node('le-arms-import-file').addEventListener('change', event => {
+        const file = event.target.files?.[0];
+        if (file) importPicture(file);
+      });
       // The Compendium's Studios group opens the arms beside the flag maker.
       node('btn-open-arms')?.addEventListener('click', () => {
         group.dispatchEvent(new Event('atlas:lore-section-request', {bubbles: true}));
@@ -183,7 +192,8 @@
         <figcaption><strong>${escapeHtml(row.name)}</strong>
           ${row.realm ? `<span class="side-note">${escapeHtml(row.realm)}</span>` : ''}
           ${row.cadet_of ? `<span class="side-note">${escapeHtml(tr('cadet of {house}', {house: row.cadet_of}))}</span>` : ''}
-          ${row.authored ? `<span class="side-note">${escapeHtml(tr('Your arms'))}</span>` : ''}
+          ${row.image ? `<span class="side-note">${escapeHtml(tr('Your imported picture'))}</span>`
+            : row.authored ? `<span class="side-note">${escapeHtml(tr('Your arms'))}</span>` : ''}
           <span>${escapeHtml(words(row))}</span>
           <span class="btn-row"><button type="button" class="btn btn-ghost btn-sm" data-edit-arms="${escapeHtml(row.id)}" data-arms-group="${group}" aria-label="${escapeHtml(tr('Edit the arms of {name}', {name: row.name}))}">${escapeHtml(tr('Edit'))}</button>
           <button type="button" class="btn btn-ghost btn-sm" data-more-arms="${escapeHtml(row.id)}" data-format="svg" data-name="${escapeHtml(row.name)}" aria-label="${escapeHtml(tr('Download the arms of {name} as SVG', {name: row.name}))}">SVG</button>
@@ -208,15 +218,16 @@
       node('le-arms-image').alt = tr('Arms of {name}', {name: row.name});
       node('le-arms-realm').textContent = row.name;
       showBlazon(row);
-      node('le-arms-origin').textContent = row.authored ? tr('Your arms for {name}.', {name: row.name})
-        : (group === 'houses' ? tr('Drawn from the house’s realm and the meaning of its name.')
-          : tr('Drawn from its realm’s colour and its own charge.'));
+      node('le-arms-origin').textContent = row.image ? tr('Your imported picture for {name}.', {name: row.name})
+        : row.authored ? tr('Your arms for {name}.', {name: row.name})
+          : (group === 'houses' ? tr('Drawn from the house’s realm and the meaning of its name.')
+            : tr('Drawn from its realm’s colour and its own charge.'));
       fill(row.spec);
-      valid = true;
+      valid = !row.image;
       node('le-arms-keep').disabled = true;
       node('le-arms-world').disabled = !row.authored;
       status('');
-      resumeDraft();
+      if (!row.image) resumeDraft();
       viewBox()?.scrollIntoView?.({block: 'nearest'});
     }
 
@@ -225,6 +236,81 @@
       state.loreOverrides = state.loreOverrides || {};
       const arms = state.loreOverrides.arms = state.loreOverrides.arms || {};
       return (arms[group] = arms[group] || {});
+    }
+
+    /* The author's imported pictures for houses and places. */
+    function armsImagesOverrides(group) {
+      state.loreOverrides = state.loreOverrides || {};
+      const images = state.loreOverrides.arms_images = state.loreOverrides.arms_images || {};
+      return (images[group] = images[group] || {});
+    }
+
+    function readPicture(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new doc.defaultView.FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error(tr('This picture could not be read.')));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    /* An imported SVG needs a PNG beside it for the manuscript exports;
+       drawing it on a canvas here is the app's only SVG renderer. */
+    function rasterise(data) {
+      return new Promise((resolve, reject) => {
+        const ImageCtor = doc.defaultView?.Image;
+        if (!ImageCtor) { reject(new Error(tr('The SVG picture could not be drawn.'))); return; }
+        const image = new ImageCtor();
+        image.onload = () => {
+          try {
+            const scale = Math.min(1, 2048 / Math.max(image.naturalWidth || 300, image.naturalHeight || 300));
+            const canvas = doc.createElement('canvas');
+            canvas.width = Math.max(1, Math.round((image.naturalWidth || 300) * scale));
+            canvas.height = Math.max(1, Math.round((image.naturalHeight || 300) * scale));
+            canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL('image/png'));
+          } catch (error) { reject(error); }
+        };
+        image.onerror = () => reject(new Error(tr('The SVG picture could not be drawn.')));
+        image.src = data;
+      });
+    }
+
+    async function importPicture(file) {
+      if (!file || !current) return;
+      const worldId = state.activeWorldId, group = current.group || 'realms';
+      const target = current.id, name = current.name, button = node('le-arms-import');
+      status(tr('Reading the picture…'));
+      try {
+        const data = await readPicture(file);
+        const body = {target, group, data, name: file.name};
+        if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) body.raster = await rasterise(data);
+        const {response, value} = await trackWork(async () => {
+          const answer = await request(`/api/worlds/${encodeURIComponent(worldId)}/arms/import`, {
+            method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+          return {response: answer, value: await answer.json()};
+        }, {control: button, working: tr('Importing…')});
+        if (!response.ok) throw Error(value.error || tr('The picture could not be imported'));
+        if (worldId !== state.activeWorldId) return;
+        if (group === 'realms') {
+          state.loreOverrides = state.loreOverrides || {};
+          state.loreOverrides.realms = state.loreOverrides.realms || {};
+          const record = state.loreOverrides.realms[target] = {...(state.loreOverrides.realms[target] || {})};
+          record.arms_image = value.image;
+        } else {
+          armsImagesOverrides(group)[target] = value.image;
+        }
+        const saved = await trackWork(() => save(`the imported arms of ${name}`), {
+          control: button, working: tr('Keeping…'),
+        });
+        if (!saved) return;
+        if (group !== 'realms') await afterMore(target, group, tr('Imported a picture for {name}.', {name}));
+        else { await load(); status(tr('Imported a picture for {name}.', {name})); }
+      } catch (error) { status(error.message); }
+      finally {
+        const input = node('le-arms-import-file');
+        if (input) input.value = '';
+      }
     }
 
     async function afterMore(id, group, message) {
@@ -275,12 +361,16 @@
     /* Only the controls the chosen field can use. */
     function enable() {
       const v = values(), divided = v.division !== 'plain';
-      node('le-arms-second').disabled = !divided;
-      node('le-arms-ordinary').disabled = divided;
-      node('le-arms-line').disabled = divided || !v.ordinary;
-      node('le-arms-ordinary-tincture').disabled = divided || !v.ordinary;
-      node('le-arms-arrangement').disabled = !v.charge;
-      node('le-arms-charge-tincture').disabled = divided || !v.charge;
+      const imported = Boolean(current?.image);
+      node('le-arms-shape').disabled = imported;
+      node('le-arms-tincture').disabled = imported;
+      node('le-arms-second').disabled = imported || !divided;
+      node('le-arms-ordinary').disabled = imported || divided;
+      node('le-arms-line').disabled = imported || divided || !v.ordinary;
+      node('le-arms-ordinary-tincture').disabled = imported || divided || !v.ordinary;
+      node('le-arms-charge').disabled = imported;
+      node('le-arms-arrangement').disabled = imported || !v.charge;
+      node('le-arms-charge-tincture').disabled = imported || divided || !v.charge;
       node('le-arms-charge-tincture').title = divided ? tr('A charge on a divided field is counterchanged') : '';
     }
 
@@ -292,6 +382,7 @@
     const draftKey = row => (row ? `${row.group || 'realms'}:${row.id}` : '');
 
     function resumeDraft() {
+      if (current?.image) return false;
       const draft = drafts.get(draftKey(current));
       if (!draft) return false;
       fill(draft);
@@ -321,18 +412,20 @@
         node('le-arms-keep').disabled = node('le-arms-world').disabled = true;
         return;
       }
-      savedImage = `/api/worlds/${encodeURIComponent(dataWorld)}/file/${current.path}?v=${encodeURIComponent(current.blazon)}`;
+      const stamp = current.image ? `${current.image.file}:${epoch}` : current.blazon;
+      savedImage = `/api/worlds/${encodeURIComponent(dataWorld)}/file/${current.path}?v=${encodeURIComponent(stamp)}`;
       showSavedImage();
       image.alt = tr('Arms of {name}', {name: current.name});
       node('le-arms-realm').textContent = current.name;
       showBlazon(current);
-      node('le-arms-origin').textContent = current.authored ? tr('Your arms for this realm.') : tr('Drawn from the realm\'s colour, land and rule.');
+      node('le-arms-origin').textContent = current.image ? tr('Your imported picture.')
+        : current.authored ? tr('Your arms for this realm.') : tr('Drawn from the realm\'s colour, land and rule.');
       fill(current.spec);
-      valid = true;
+      valid = !current.image;
       node('le-arms-keep').disabled = true;
       node('le-arms-world').disabled = !current.authored;
       status('');
-      resumeDraft();
+      if (!current.image) resumeDraft();
     }
 
     async function load() {
@@ -385,6 +478,7 @@
       if (current.group) {
         const {group, id, name} = current;
         armsOverrides(group)[id] = spec;
+        delete armsImagesOverrides(group)[id];
         const kept = await trackWork(() => save(`the arms of ${name}`), {
           control: node('le-arms-keep'), working: tr('Keeping…'),
         });
@@ -394,7 +488,9 @@
       }
       state.loreOverrides = state.loreOverrides || {};
       state.loreOverrides.realms = state.loreOverrides.realms || {};
-      state.loreOverrides.realms[current.id] = {...(state.loreOverrides.realms[current.id] || {}), arms: spec};
+      const record = {...(state.loreOverrides.realms[current.id] || {}), arms: spec};
+      delete record.arms_image;
+      state.loreOverrides.realms[current.id] = record;
       const name = current.name;
       // The lore save reapplies the world's lore, so the button says it is
       // working until the redrawn arms are back.
@@ -413,6 +509,7 @@
       if (current.group) {
         const {group, id, name} = current;
         delete armsOverrides(group)[id];
+        delete armsImagesOverrides(group)[id];
         const restored = await trackWork(() => save(`going back to the world's arms for ${name}`), {
           control: node('le-arms-world'), working: tr('Restoring…'),
         });
@@ -421,6 +518,7 @@
       }
       const record = {...(state.loreOverrides?.realms?.[current.id] || {})};
       delete record.arms;
+      delete record.arms_image;
       state.loreOverrides.realms[current.id] = record;
       const name = current.name;
       const restored = await trackWork(() => save(`going back to the world's arms for ${name}`), {

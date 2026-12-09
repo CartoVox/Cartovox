@@ -71,6 +71,31 @@ def post_arms_preview(_world_id: str, _world_dir: str, body: Body,
                          "blazons": heraldry.blazons(spec), "svg": heraldry.svg(spec)})
 
 
+def post_arms_import(_world_id: str, world_dir: str, body: Body,
+                     _context: Context) -> JsonResponse:
+    """Keep an author's imported picture for a realm's, house's or place's
+    arms, and answer the record the lore save keeps."""
+    from world import arms_images
+    try:
+        return JsonResponse(arms_images.store(
+            world_dir, "arms", str(body.get("group") or "realms"), str(body.get("target") or ""),
+            body.get("data"), raster=body.get("raster"), name=body.get("name")))
+    except (OSError, ValueError, TypeError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
+def post_flags_import(_world_id: str, world_dir: str, body: Body,
+                      _context: Context) -> JsonResponse:
+    """Keep an author's imported picture for a realm's flag."""
+    from world import arms_images
+    try:
+        return JsonResponse(arms_images.store(
+            world_dir, "flags", None, str(body.get("target") or ""),
+            body.get("data"), raster=body.get("raster"), name=body.get("name")))
+    except (OSError, ValueError, TypeError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 from studio_routes.map_views import post_map_views
 from studio_routes.map_sketches import post_map_sketches
 from studio_routes.story_canvas import post_story_canvases
@@ -1746,7 +1771,9 @@ WORLD_ACTION_ROUTES = (
                  post_region_world_candidates),
     _world_route("/api/worlds/{world_id}/lore-import", "lore-import", post_lore_import),
     _world_route("/api/worlds/{world_id}/arms/preview", "arms/preview", post_arms_preview),
+    _world_route("/api/worlds/{world_id}/arms/import", "arms/import", post_arms_import),
     _world_route("/api/worlds/{world_id}/flags/preview", "flags/preview", post_flags_preview),
+    _world_route("/api/worlds/{world_id}/flags/import", "flags/import", post_flags_import),
     _world_route("/api/worlds/{world_id}/map-documents", "map-documents",
                  post_map_document),
     _world_route("/api/worlds/{world_id}/writing/import", "writing/import",

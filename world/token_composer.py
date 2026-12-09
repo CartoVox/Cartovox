@@ -347,7 +347,7 @@ def _arms_layer(world_dir: str, kind: str, key: str, inner_px: int) -> Optional[
         summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
         cfg = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
         seed = int(cfg.get("seed") or 1)
-        spec = None
+        spec, match = None, None
         if kind == "house_arms":
             houses = house_arms(world_dir, lore, summary, seed)
             wanted = key.casefold()
@@ -357,8 +357,6 @@ def _arms_layer(world_dir: str, kind: str, key: str, inner_px: int) -> Optional[
                  or any(str(m).casefold() == wanted for m in (h.get("members") or ()))),
                 None,
             ) or (houses[0] if houses else None)
-            if isinstance(match, Mapping):
-                spec = match.get("spec") if isinstance(match.get("spec"), Mapping) else match
         else:
             realms = realm_arms(world_dir, lore, summary, seed)
             wanted = key.casefold()
@@ -368,10 +366,18 @@ def _arms_layer(world_dir: str, kind: str, key: str, inner_px: int) -> Optional[
                  or str(r.get("name") or "").casefold() == wanted),
                 None,
             ) or (realms[0] if realms else None)
-            if isinstance(match, Mapping):
-                spec = match.get("spec") if isinstance(match.get("spec"), Mapping) else match
+        if isinstance(match, Mapping):
+            spec = match.get("spec") if isinstance(match.get("spec"), Mapping) else match
+        side = max(48, int(inner_px * 0.72))
+        if isinstance(match, Mapping) and match.get("image"):
+            from . import arms_images
+            art = arms_images.artwork(world_dir, "arms", match["image"], title=str(match.get("name") or ""))
+            if art is not None:
+                picture = Image.open(io.BytesIO(art[1])).convert("RGBA")
+                picture.thumbnail((side, side), Image.Resampling.LANCZOS)
+                return picture
         if spec:
-            return Image.open(io.BytesIO(arms_png(spec, max(48, int(inner_px * 0.72))))).convert("RGBA")
+            return Image.open(io.BytesIO(arms_png(spec, side))).convert("RGBA")
     except Exception:  # noqa: BLE001
         pass
     return None

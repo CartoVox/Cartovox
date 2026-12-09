@@ -263,19 +263,34 @@ class _World:
     @cached_property
     def arms(self) -> Dict[str, Dict[str, Any]]:
         try:
+            from . import arms_images
             from .heraldry import realm_arms
-            return {str(row["id"]): row["spec"] for row in realm_arms(self.dir, self.lore, self.summary, self.seed)}
+            out = {}
+            for row in realm_arms(self.dir, self.lore, self.summary, self.seed):
+                entry = {"spec": row["spec"]}
+                if row.get("image"):
+                    art = arms_images.artwork(self.dir, "arms", row["image"], title=str(row.get("name") or ""))
+                    if art is not None:
+                        entry["png"] = art[1]
+                out[str(row["id"])] = entry
+            return out
         except (OSError, ValueError, KeyError, TypeError, LookupError):
             return {}
 
     @cached_property
     def house_arms(self) -> Dict[str, Dict[str, Any]]:
         try:
+            from . import arms_images
             from .heraldry import house_arms
             out = {}
             for house in house_arms(self.dir, self.lore, self.summary, self.seed):
+                entry = {"spec": house["spec"]}
+                if house.get("image"):
+                    art = arms_images.artwork(self.dir, "arms", house["image"], title=str(house.get("name") or ""))
+                    if art is not None:
+                        entry["png"] = art[1]
                 for member in house.get("members") or []:
-                    out.setdefault(str(member).casefold(), house["spec"])
+                    out.setdefault(str(member).casefold(), entry)
             return out
         except (OSError, ValueError, KeyError, TypeError, LookupError):
             return {}
@@ -793,8 +808,11 @@ def _arms_picture(spec: Optional[Mapping[str, Any]], width_px: int):
         return None
     try:
         from PIL import Image
+        if spec.get("png"):
+            return Image.open(io.BytesIO(spec["png"])).convert("RGBA")
+        design = spec.get("spec") if isinstance(spec.get("spec"), Mapping) else spec
         from .heraldry_png import png
-        return Image.open(io.BytesIO(png(spec, max(24, int(width_px))))).convert("RGBA")
+        return Image.open(io.BytesIO(png(design, max(24, int(width_px))))).convert("RGBA")
     except (OSError, ValueError, KeyError, TypeError):
         return None
 

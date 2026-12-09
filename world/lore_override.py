@@ -85,6 +85,12 @@ EMPTY_OVERRIDES: Dict[str, Any] = {
     # -- the author's own arms for a noble house or a place, drawn instead
     # of the world's (world/heraldry.py house_arms, place_arms).
     "arms": {"houses": {}, "places": {}},
+    # {"houses": {house id: {"file": path, "name": name}}, "places": {...}}
+    # -- pictures the author imported for a house's or a place's arms
+    # (world/arms_images.py), shown instead of the drawn ones. A realm's
+    # imported arms and flag live on the realm itself ("arms_image",
+    # "flag_image").
+    "arms_images": {"houses": {}, "places": {}},
 }
 
 
@@ -220,6 +226,17 @@ def save_lore_overrides(world_dir: str, data: Dict[str, Any]):
             realm.pop("government_design", None)
         if isinstance(realm, dict) and realm.get("flag") is not None:
             flags.clean_spec(realm["flag"])
+        # An imported picture for the realm's arms or flag (world/arms_images.py):
+        # only a record of a file kept in this world's pictures folder is saved.
+        if isinstance(realm, dict):
+            from . import arms_images
+            for field, kind in (("arms_image", "arms"), ("flag_image", "flags")):
+                if field not in realm:
+                    continue
+                if realm[field] is None:
+                    realm.pop(field)
+                else:
+                    realm[field] = arms_images.clean_meta(realm[field], kind)
         # A realm's own colour (world/nations.py) is #rrggbb or nothing:
         # every realm picture reads it, so a typo is refused, not saved.
         if isinstance(realm, dict) and "colour" in realm:
@@ -240,6 +257,19 @@ def save_lore_overrides(world_dir: str, data: Dict[str, Any]):
                 raise ValueError(f"arms.{group} must map ids to arms")
             data["arms"][group] = {str(key)[:120]: clean_arms(spec) for key, spec in bucket.items()
                                    if isinstance(spec, dict)}
+    if isinstance(data.get("arms_images"), dict):
+        # An imported picture for a house's or a place's arms is a saved
+        # file record, held to the same folder as a realm's.
+        from . import arms_images
+        for group in ("houses", "places"):
+            bucket = data["arms_images"].get(group)
+            if bucket is None:
+                continue
+            if not isinstance(bucket, dict):
+                raise ValueError(f"arms_images.{group} must map ids to imported pictures")
+            data["arms_images"][group] = {
+                str(key)[:120]: arms_images.clean_meta(meta, "arms")
+                for key, meta in bucket.items() if isinstance(meta, dict)}
     if isinstance(data.get("realm_powers"), dict):
         # A generated nation's claim on ground: clamped, and kept only off
         # the default, as the roster keeps a roster nation's.

@@ -705,7 +705,9 @@ function armsFigure(world, realm, figures) {
   const index = figures.push({
     src: `/api/worlds/${encodeURIComponent(worldId)}/file/${arms.path}`,
     alt: uiText('Arms of {name}', {name: realm.name}),
-    caption: uiText('Arms of {name}: {blazon}', {name: realm.name, blazon: globalThis.AtlasInterfaceLanguage?.blazon?.(arms) ?? arms.blazon}),
+    caption: arms.blazon
+      ? uiText('Arms of {name}: {blazon}', {name: realm.name, blazon: globalThis.AtlasInterfaceLanguage?.blazon?.(arms) ?? arms.blazon})
+      : uiText('Arms of {name}', {name: realm.name}),
   }) - 1;
   return flagFigure + `\n[${uiText('Arms of {name}', {name: realm.name})}](#atlas-figure-${index})\n`;
 }

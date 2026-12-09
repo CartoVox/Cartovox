@@ -274,11 +274,16 @@ def get_more_arms(_world_id: str, world_dir: str, _query: Query,
                   _params: Mapping[str, str]) -> JsonResponse:
     """Arms for the houses on the character pages, the realm seats and
     regional centres, and the provinces; drawn into arms/houses and arms/places."""
-    from world import heraldry
+    from world import arms_images, heraldry
     try:
         heraldry.ensure(world_dir)
         body = heraldry.more_arms(world_dir)
         for row in body["houses"] + body["places"]:
+            if row.get("image"):
+                art = arms_images.artwork(world_dir, "arms", row["image"], title=row["name"])
+                if art is not None:
+                    row["svg"] = art[0].decode("utf-8")
+                    continue
             row["svg"] = heraldry.svg(row["spec"], size=72, title=row["name"])
         return JsonResponse(body)
     except (OSError, LookupError, ValueError, KeyError) as exc:
@@ -288,7 +293,7 @@ def get_more_arms(_world_id: str, world_dir: str, _query: Query,
 def get_more_arms_file(_world_id: str, world_dir: str, query: Query,
                        _params: Mapping[str, str]) -> RouteResponse:
     """One house's or place's arms as SVG or PNG."""
-    from world import heraldry
+    from world import arms_images, heraldry
     from world.heraldry_png import png
     try:
         wanted = (query_value(query, "id", "") or "").strip()
@@ -299,6 +304,12 @@ def get_more_arms_file(_world_id: str, world_dir: str, query: Query,
         row = next((item for item in body["houses"] + body["places"] if item["id"] == wanted), None)
         if row is None:
             raise LookupError("No such arms in this world")
+        if row.get("image"):
+            art = arms_images.artwork(world_dir, "arms", row["image"], title=f"Arms of {row['name']}")
+            if art is not None:
+                drawing = art[1] if fmt == "png" else art[0]
+                kind = "image/png" if fmt == "png" else "image/svg+xml; charset=utf-8"
+                return BinaryResponse(drawing, kind, cache_control="no-store")
         if fmt == "png":
             return BinaryResponse(png(row["spec"], heraldry.PNG_WIDTH), "image/png", cache_control="no-store")
         text = heraldry.svg(row["spec"], title=f"Arms of {row['name']}: {row['blazon']}")
