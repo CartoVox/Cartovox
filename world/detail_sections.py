@@ -84,7 +84,7 @@ def handle(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
         raise ValueError(Text("Ask to list, add, remove, note or bake a section."))
     supported, notice = _support(world_dir)
     if not supported:
-        if action != "list":
+        if action not in ("list", "note"):
             raise ValueError(notice)
         return _public(world_dir, None, supported=False, notice=notice)
     if action == "list":

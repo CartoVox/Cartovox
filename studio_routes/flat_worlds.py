@@ -885,7 +885,7 @@ def intercept(family: str, routes: Iterable[Any], path: str, method: str | None,
     # notices and lore catalogue. Each shares an endpoint with editing tools.
     workspace_read = family == "world_actions" and isinstance(body, Mapping) and (
         (tail == "detail-sections" and body.get("action") in ("note", "list"))
-        or (tail == "lore-import" and body.get("action") == "catalog"))
+        or (tail == "lore-import" and body.get("action") in ("catalog", "aliases")))
     if workspace_read or tail in PASS_THROUGH.get(family, frozenset()):
         if sheet_dir is not None:
             return ScopedSheet(world_id, sheet_dir)

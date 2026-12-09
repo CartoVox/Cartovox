@@ -285,14 +285,17 @@ def test_a_colony_reads_its_source_globe_in_sky_and_chronicle(tmp_path):
     colony.mkdir()
     (colony / "flat_world.json").write_text("{}")
     config = colony / "world_config.json"
-    config.write_text(json.dumps({"flat_edge": "ring", "ring_globe": world.name}))
+    config.write_text(json.dumps({"world_shape": "flat", "flat_edge": "ring", "ring_globe": world.name}))
     assert observed_home("colony", str(colony)) == {}
     from studio_routes.registry import dispatch_world_action_route
     for tail, body in (("detail-sections", {"action": "note", "edits": []}),
-                       ("lore-import", {"action": "catalog"})):
+                       ("lore-import", {"action": "catalog"}),
+                       ("lore-import", {"action": "aliases"})):
         response = dispatch_world_action_route(f"/api/worlds/colony/{tail}", body=body,
                                                worlds_root=str(tmp_path))
         assert response.status == 200
+        if tail == "detail-sections":
+            assert response.body["supported"] is False
     apply_in_place(str(world), kind="recovering", code="pl")
     # Isolate the sky astronomy budget from this two-project contract.
     from unittest.mock import patch
