@@ -1402,7 +1402,7 @@
           const open = Boolean(context.surfaceDepth?.isRevealed?.('maps'));
           const words = open ? t('Fewer maps') : `${t('More maps')} · ${held}`;
           elements.layerBar.insertAdjacentHTML('beforeend',
-            `<button type="button" class="surface-more" data-depth-more="maps"
+            `<button type="button" class="surface-more" data-depth-more="maps" data-tip="Show or hide the additional maps in this list."
                      aria-expanded="${open}">${escapeHtml(words)}</button>`);
         }
         if (focusedBar) {

@@ -184,6 +184,7 @@ window.AtlasSculptWorkspace = {mount() {
   title.textContent = t('All {count} tools', {count: buttons.length});
   const close = document.createElement('button');
   close.type = 'button'; close.className = 'btn btn-ghost btn-sm';
+  close.dataset.tip = 'Close the catalogue and return to the active tool.';
   close.textContent = t('Back to settings'); close.dataset.i18n = 'Back to settings';
   const search = document.createElement('input');
   search.type = 'search'; search.placeholder = t('Find a tool');

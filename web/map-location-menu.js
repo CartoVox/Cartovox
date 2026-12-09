@@ -39,6 +39,7 @@
       action.type = 'button';
       action.setAttribute('role', 'menuitem');
       action.dataset.i18n = 'New location here';
+      action.dataset.tip = 'Create a place at this point and open its editor.';
       action.textContent = t(action.dataset.i18n);
       panel.append(action);
       (doc.fullscreenElement || doc.body).append(panel);

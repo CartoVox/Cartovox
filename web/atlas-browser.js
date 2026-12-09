@@ -252,7 +252,7 @@
         <strong>${escapeHtml(freshness.status === 'older' ? t('Atlas labels need refreshing') : t('Saved atlas labels need checking'))}</strong>
         <p>${escapeHtml(freshness.message ? t(freshness.message) : t('Refresh these sheets from the saved world.'))}</p>
         ${freshness.can_refresh ? `<button type="button" class="btn btn-primary btn-sm"
-          id="btn-refresh-atlas-labels" data-i18n="Refresh atlas labels">Refresh atlas labels</button>` :
+          id="btn-refresh-atlas-labels" data-tip="Refresh these sheets from the saved world." data-i18n="Refresh atlas labels">Refresh atlas labels</button>` :
           '<p data-i18n="Rebuild this world once to enable atlas refreshing.">Rebuild this world once to enable atlas refreshing.</p>'}
       </div>` + missingCard;
     }

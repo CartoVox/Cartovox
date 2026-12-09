@@ -54,6 +54,9 @@ def test_seasonal_plates_export_and_localized_layout(atlas_page):
     ):
         page.evaluate("language => { window.atlasAppSettings.set({appearance: {language}}); }", language)
         expect(dialog.locator("h3")).to_have_text(title, timeout=30_000)
+        missing = dialog.locator('select, option, input[type=checkbox], #seasonal-plates-start').evaluate_all(
+            "nodes => nodes.filter(n => !AtlasUiHints.instance.explanationFor(n)).map(n => n.id || n.text)")
+        assert not missing, (language, missing)
         for width, height in ((1440, 1000), (1280, 720), (390, 844)):
             page.set_viewport_size({"width": width, "height": height})
             page.evaluate("async () => { await document.fonts.ready; }")

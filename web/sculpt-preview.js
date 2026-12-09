@@ -584,6 +584,8 @@
       button.type = 'button';
       button.className = 'btn btn-ghost btn-sm';
     }
+    add.dataset.tip = 'Add the current target height to this world’s saved levels.';
+    remove.dataset.tip = 'Remove the selected height from this world’s saved levels.';
     host.append(label, add, remove);
     let world = null;
     let levels = [];

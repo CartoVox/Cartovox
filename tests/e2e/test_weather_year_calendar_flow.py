@@ -78,6 +78,10 @@ def test_seasonal_wind_map_changes_with_the_date_and_downloads(atlas_page, tmp_p
     expect(legend).to_contain_text('Trade winds')
     expect(legend).to_contain_text('Monsoons')
     expect(legend).to_contain_text('High and low pressure')
+    controls = page.locator('#weather-year-layer, #weather-year-layer option, #weather-year-step, '
+                            '#btn-weather-year-play, [data-wind-export], [data-event-id]')
+    assert not controls.evaluate_all(
+        "nodes => nodes.filter(n => !AtlasUiHints.instance.explanationFor(n)).map(n => n.id || n.textContent)")
     step = page.locator('#weather-year-step')
     initial_date = page.locator('#weather-year-date').inner_text()
     step.press('End')

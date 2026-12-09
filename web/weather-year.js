@@ -1376,7 +1376,7 @@
           const line = [stormCategoryWord(event.category), eventDate(event),
             `${t('{days} days, peak {wind}', { days: event.days, wind: measure('wind-ms', event.peak_wind) })}${gust}, ${where}`].join(' · ');
           return `<li><span class="weather-year-swatch" style="background:${escapeHtml(stormColour(event))}"></span>`
-            + `<button type="button" data-event-id="${escapeHtml(event.id)}">${escapeHtml(event.name)}</button>`
+            + `<button type="button" data-tip="Go to the first date of this event." data-event-id="${escapeHtml(event.id)}">${escapeHtml(event.name)}</button>`
             + `<span class="side-note">${escapeHtml(line)}</span></li>`;
         });
         if (fronts.length) {
@@ -1404,14 +1404,14 @@
           const line = heat.length === 1 ? t('1 heatwave, up to {temperature}', { temperature: measure('temperature-c', hottest.peak_c) })
             : t('{count} heatwaves, the hottest up to {temperature}', { count: heat.length, temperature: measure('temperature-c', hottest.peak_c) });
           rows.push(`<li>${swatch(SPELL_COLOURS.heatwave)}`
-            + `<button type="button" data-event-id="${escapeHtml(hottest.id)}">${escapeHtml(t('Heatwave'))}</button>`
+            + `<button type="button" data-tip="Go to the first date of this event." data-event-id="${escapeHtml(hottest.id)}">${escapeHtml(t('Heatwave'))}</button>`
             + `<span class="side-note">${escapeHtml([eventDate(hottest), line].join(' · '))}</span></li>`);
         }
         spells.filter(event => event.kind === 'cold_snap').slice(0, 6).forEach(event => {
           const line = [eventDate(event),
             t('{days} days, down to {temperature}', { days: event.days, temperature: measure('temperature-c', event.low_c) })].join(' · ');
           rows.push(`<li>${swatch(SPELL_COLOURS.cold_snap)}`
-            + `<button type="button" data-event-id="${escapeHtml(event.id)}">${escapeHtml(t('Cold snap'))}</button>`
+            + `<button type="button" data-tip="Go to the first date of this event." data-event-id="${escapeHtml(event.id)}">${escapeHtml(t('Cold snap'))}</button>`
             + `<span class="side-note">${escapeHtml(line)}</span></li>`);
         });
         (extremes.weakenings || []).filter(event => (event.steps || []).includes(year.step)).forEach(event => {
@@ -1442,7 +1442,7 @@
         if (bergs.length) {
           const largest = bergs.reduce((best, berg) => (berg.length_m > best.length_m ? berg : best));
           rows.push(`<li>${swatch(ICEBERG_COLOUR)}`
-            + `<button type="button" data-event-id="${escapeHtml(largest.id)}">${escapeHtml(t('Icebergs'))}</button>`
+            + `<button type="button" data-tip="Go to the first date of this event." data-event-id="${escapeHtml(largest.id)}">${escapeHtml(t('Icebergs'))}</button>`
             + `<span class="side-note">${escapeHtml(bergs.length === 1
               ? t('1 adrift, calved {length} long', { length: measure('length-m', largest.length_m) })
               : t('{count} adrift, the largest calved {length} m long', { count: bergs.length, length: measure('length-m', largest.length_m) }))}</span></li>`);
@@ -1451,7 +1451,7 @@
           const line = [eventDate(event),
             t('{days} days', { days: Math.round(event.days) })].join(' · ');
           rows.push(`<li>${swatch(SPELL_COLOURS[event.toxic ? 'toxic_bloom' : 'bloom'])}`
-            + `<button type="button" data-event-id="${escapeHtml(event.id)}">${escapeHtml(event.toxic ? t('Bloom with a toxic risk') : t('Plankton bloom'))}</button>`
+            + `<button type="button" data-tip="Go to the first date of this event." data-event-id="${escapeHtml(event.id)}">${escapeHtml(event.toxic ? t('Bloom with a toxic risk') : t('Plankton bloom'))}</button>`
             + `<span class="side-note">${escapeHtml(line)}</span></li>`);
         });
         return rows;
@@ -1864,8 +1864,8 @@
           }).join('')}</ul>
           <p class="side-note weather-wind-note">${escapeHtml(say(spec.i18n?.note, spec.note))}</p>
           <div class="weather-year-row weather-wind-export">
-            <button type="button" class="btn btn-ghost btn-sm" data-wind-export="png">${escapeHtml(t('Export PNG'))}</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-wind-export="svg">${escapeHtml(t('Export SVG'))}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-tip="The wind map downloads as PNG or SVG." data-wind-export="png">${escapeHtml(t('Export PNG'))}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-tip="The wind map downloads as PNG or SVG." data-wind-export="svg">${escapeHtml(t('Export SVG'))}</button>
             <span id="weather-year-wind-export-status" class="side-note" role="status"></span>
           </div>`;
           return;
