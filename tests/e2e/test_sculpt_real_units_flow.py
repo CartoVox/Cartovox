@@ -71,7 +71,21 @@ def test_world_picks_and_saves_a_level_and_stages_each_height_mode(atlas_page):
     # Language changes update the displayed mode and saved-level controls.
     page.set_viewport_size({"width": 850, "height": 720})
     for language in ["de", "es", "fr", "pl", "pt", "en"]:
-        page.evaluate("lang => window.__atlasInterfaceLanguage.set(lang)", language)
+        # set() is fire-and-forget in the app: handing its pending promise
+        # back to page.evaluate lets V8's inspector collect it while the
+        # catalogue loads, which Playwright words as "Execution context was
+        # destroyed" although the page never navigates (tests/
+        # test_workspace_loading_browser.py's switch_language). Wait for the
+        # controls to say the language changed instead.
+        page.evaluate("lang => { void window.__atlasInterfaceLanguage.set(lang); }", language)
+        page.wait_for_function("""lang => {
+          if (document.documentElement.lang !== lang) return false;
+          const wanted = ['Relative', 'Set|height-mode', 'Raise to', 'Lower to']
+            .map(key => AtlasInterfaceLanguage.t(key));
+          const shown = [...document.querySelectorAll('#editor-height-mode option')]
+            .map(option => option.textContent);
+          return shown.length === wanted.length && shown.every((text, at) => text === wanted[at]);
+        }""", arg=language)
         assert mode.locator("option").all_text_contents() == page.evaluate("""() =>
           ['Relative', 'Set|height-mode', 'Raise to', 'Lower to'].map(key => AtlasInterfaceLanguage.t(key))""")
         assert palette.evaluate("""el => [...el.querySelectorAll('button,select')].every(
