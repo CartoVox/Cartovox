@@ -40,7 +40,8 @@ def test_the_flat_world_walks_steps_beside_its_sheet(atlas_page):
     dialog = page.locator('#flat-world-dialog')
     expect(dialog.locator('.ring-steps-bar li')).to_have_count(5)
     assert _current(dialog) == 'sheet'
-    expect(dialog.get_by_role('button', name='Back', exact=True)).to_be_hidden()
+    # The app-wide Back (#app-back) rides over open dialogs; the step Back is in the form.
+    expect(dialog.locator('form').get_by_role('button', name='Back', exact=True)).to_be_hidden()
     expect(dialog.get_by_role('button', name='Next: Sun & climate →')).to_be_visible()
     sheet = dialog.locator('.shape-preview svg.shape-preview-svg')
     expect(sheet).to_be_visible()

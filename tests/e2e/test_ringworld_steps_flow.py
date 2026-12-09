@@ -288,7 +288,9 @@ def test_a_ring_is_built_through_the_steps(atlas_page, atlas_server):
     open_library_shape(page, 'ringworld')
     dialog = page.locator('#ringworld-dialog')
     form = dialog.locator('form')
-    back = dialog.get_by_role('button', name='Back', exact=True)
+    # The step Back lives in the form; the app-wide Back (#app-back) also
+    # rides over open dialogs, so scope to the form.
+    back = form.get_by_role('button', name='Back', exact=True)
     steps = dialog.locator('.ring-steps-bar li')
     expect(steps).to_have_count(5)
     assert _current(dialog) == 'size'
