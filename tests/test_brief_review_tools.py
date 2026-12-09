@@ -1,5 +1,6 @@
 """Review filters stay separate from author choices and preserve cue identities."""
 import json
+from pathlib import Path
 
 import pytest
 
@@ -55,3 +56,15 @@ def test_filter_markup_escapes_query_and_localises_counts_and_option_labels():
     assert '<script>' not in result and '&lt;script&gt;' in result
     assert 'Translated 2 of 10 suggestions match' in result and 'Translated Search suggestions' in result
     assert 'value="pending" selected' in result and 'value="setting" selected' in result
+
+
+def test_every_built_in_geography_check_has_interface_words():
+    from world.metrics import topology_check_specs
+    from world.presets import PRESETS
+
+    labels = {check['label'] for shape in PRESETS for planet in ('glaciated', 'tropical')
+              for check in topology_check_specs(shape, planet)}
+    for lang in ('en', 'de', 'es', 'fr', 'pl', 'pt'):
+        catalog = json.loads((Path(__file__).resolve().parents[1] / 'web' / 'locales'
+                              / f'{lang}.json').read_text(encoding='utf-8'))
+        assert not labels.difference(catalog['messages']), lang

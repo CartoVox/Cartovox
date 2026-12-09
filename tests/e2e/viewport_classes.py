@@ -143,6 +143,7 @@ LAYOUT = frozenset({
     "test_crater_flow.py",
     "test_create_flow.py",
     "test_create_mountain_guide_flow.py",
+    "test_create_quality_layout_flow.py",
     "test_create_variation_controls_flow.py",
     "test_cutaway_block_flow.py",
     "test_deposit_editor_flow.py",

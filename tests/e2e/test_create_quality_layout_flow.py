@@ -1,0 +1,108 @@
+"""Create controls stay readable and operable in short and narrow authoring windows."""
+import pytest
+from playwright.sync_api import expect
+
+from browser_helpers import open_library_shape
+from clipped_text import format_rows, scan
+from test_brief_describe_choices_flow import _describe
+
+pytestmark = pytest.mark.e2e
+
+
+def _read_menu(page, menu):
+    menu.scroll_into_view_if_needed()
+    rows = [row for row in scan(page) if row['selector'] == '#' + menu.get_attribute('id')]
+    assert not rows, format_rows(rows)
+
+
+@pytest.mark.viewports("desktop", reason="resizes the same disc form and keeps its selected options")
+def test_both_disc_faces_and_lighting_choices_fit_in_every_language(atlas_page):
+    page = atlas_page.page
+    open_library_shape(page, 'disc')
+    faces = page.locator('#disc-face-count')
+    faces.select_option('two')
+    light = page.locator('#disc-light')
+    for width, height in ((1280, 800), (390, 844)):
+        page.set_viewport_size({'width': width, 'height': height})
+        for lang in ('de', 'fr', 'es', 'pt', 'pl', 'en'):
+            page.evaluate("lang => atlasAppSettings.set({appearance:{language:lang}})", lang)
+            expect(page.locator('html')).to_have_attribute('lang', lang)
+            _read_menu(page, faces)
+            for value in ('flip', 'edge'):
+                light.select_option(value)
+                _read_menu(page, light)
+
+
+@pytest.mark.viewports("desktop", reason="resizes the same brief to laptop and docked widths")
+def test_land_and_peoples_menus_have_room_in_the_brief(atlas_page):
+    page = _describe(atlas_page)
+    for width, height, lang, section, menu_id in (
+        (900, 720, 'en', 'land', 'brief-land'),
+        (1280, 800, 'de', 'peoples', 'brief-lore'),
+    ):
+        page.set_viewport_size({'width': width, 'height': height})
+        page.evaluate("lang => atlasAppSettings.set({appearance:{language:lang}})", lang)
+        expect(page.locator('html')).to_have_attribute('lang', lang)
+        page.locator(f'#brief-tab-{section}').click()
+        _read_menu(page, page.locator('#' + menu_id))
+
+
+@pytest.mark.viewports("compact", reason="the compact workshop scrolls as one dialog")
+@pytest.mark.parametrize('shape,dialog_id', [('flat','flat-world'), ('torus','torus'), ('ringworld','ringworld')])
+def test_advancing_a_scrolled_workshop_shows_the_new_step_heading(atlas_page, shape, dialog_id):
+    page = atlas_page.page
+    open_library_shape(page, shape)
+    dialog = page.locator(f'#{dialog_id}-dialog')
+    # Read all of the step, including its preview, then continue by keyboard.
+    dialog.evaluate('sheet => {sheet.scrollTop = sheet.scrollHeight}')
+    next_step = dialog.locator('.ringworld-footer button').filter(has_text='Next:')
+    next_step.focus()
+    next_step.press('Enter')
+    heading = dialog.locator('.ring-steps-intro h3')
+    expect(heading).to_be_focused()
+    expect(heading).to_be_in_viewport(ratio=1)
+
+
+@pytest.mark.viewports("desktop", reason="keyboard focus is independent of viewport")
+def test_keyboard_ring_switch_keeps_focus_on_the_selected_ring(atlas_page):
+    page = atlas_page.page
+    open_library_shape(page, 'ringworld')
+    dialog = page.locator('#ringworld-dialog')
+    dialog.locator('[name=ring_arrangement]').select_option('system')
+    other = dialog.locator('.ring-system-tab[aria-pressed=false]').first
+    index = other.get_attribute('data-ring-index')
+    other.press('Enter')
+    selected = dialog.locator(f'.ring-system-tab[data-ring-index="{index}"]')
+    expect(selected).to_have_attribute('aria-pressed', 'true')
+    expect(selected).to_be_focused()
+
+
+@pytest.mark.viewports("desktop", reason="uses a docked window and a physical wheel")
+def test_drawn_earth_region_build_buttons_are_reachable_by_scrolling(atlas_page):
+    page = _describe(atlas_page)
+    page.set_viewport_size({'width': 900, 'height': 720})
+    page.locator('#btn-create-earth').click()
+    card = page.locator('#create-earth-card')
+    card.locator('[data-earth-region]').select_option('box')
+    image = card.locator('[data-earth-box-image]')
+    expect(image).to_be_visible()
+    # A Playwright click would scroll even overflow:hidden into view. An
+    # author with a mouse needs an actual scroll container.
+    image.hover(position={'x': 30, 'y': 25})
+    page.mouse.wheel(0, 1200)
+    tier = card.locator('[data-earth-tier=quick]')
+    expect(tier).to_be_in_viewport(ratio=1)
+    assert tier.evaluate("""button => {
+        const box = button.getBoundingClientRect();
+        return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    }""")
+
+
+@pytest.mark.viewports("desktop", reason="the brief and candidate use the same built-in geography checks")
+def test_default_geography_checks_follow_the_interface_language(atlas_page):
+    page = _describe(atlas_page)
+    page.evaluate("atlasAppSettings.set({appearance:{language:'de'}})")
+    checks = page.locator('#brief-reading .thesis-checklist')
+    expect(checks).to_contain_text('Vielfalt der Großkontinente')
+    expect(checks).to_contain_text('≥ 3 und ≤ 7')
+    expect(checks).to_contain_text('Keine übermächtige Landmasse')
