@@ -438,12 +438,8 @@ def test_ring_system_still_draws_all_rings_for_library_card_and_title(tmp_path):
     diff_pixels = int(np.sum(np.abs(np.asarray(img_b, dtype=np.int16) - arr_a).sum(axis=-1) > 30))
     assert diff_pixels > 80, f"non-primary ring-1 must visibly appear in 3D still (changed {diff_pixels} px)"
 
-    # Card picture & title picture both produce valid WebP images at expected dimensions.
-    card_bytes = card_picture.picture(str(root), 720)
-    with Image.open(io.BytesIO(card_bytes)) as opened:
-        assert opened.format == "WEBP"
-        assert opened.size == (720, 360)
-
+    # Title picture renders the 3D all-rings still as a valid WebP at expected dimensions
+    # (Library card picture reuses RD34's stacked all-rings cover tested in test_card_picture.py).
     title_bytes = title_picture.picture(str(root), 1600)
     with Image.open(io.BytesIO(title_bytes)) as opened:
         assert opened.format == "WEBP"

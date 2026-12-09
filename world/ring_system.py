@@ -1186,7 +1186,6 @@ def library_summary(world_dir: str) -> dict[str, Any] | None:
         "ring_count": len(rows),
         "preset": str(system.get("preset") or "custom"),
         "primary_ring_id": str(system.get("primary_ring_id") or ""),
-        "active_ring_id": str(system.get("active_ring_id") or system.get("primary_ring_id") or ""),
         "shared_story": bool(system.get("shared_story", False)),
         "star": dict(system.get("star") or {}),
         "clock": dict(system.get("clock") or {}),
