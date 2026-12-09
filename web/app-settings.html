@@ -918,7 +918,7 @@
             <legend data-i18n="Application updates">Application updates</legend>
             <div class="settings-options">
               <label class="settings-option">
-                <input type="checkbox" id="desktop-updates-automatic">
+                <input type="checkbox" id="desktop-updates-automatic" data-i18n-attrs="title" title="Let CartoVox periodically check for a newer desktop release.">
                 <span data-i18n="Check for updates automatically">Check for updates automatically</span>
               </label>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-desktop-check-updates"
@@ -966,7 +966,7 @@
                 <span data-i18n="Safe graphics">Safe graphics</span>
               </label>
               <button type="button" class="btn btn-primary btn-sm" id="btn-settings-safe-graphics-restart"
-                      data-i18n="Restart now" hidden>Restart now</button>
+                      data-i18n="Restart now" hidden data-i18n-attrs="title" title="Restart the app so the selected graphics mode takes effect.">Restart now</button>
             </div>
             <p class="settings-hint" id="settings-safe-graphics-hint" data-keep-note data-i18n="Draws without the graphics processor. Slower, but steadier on some graphics drivers. Takes effect the next time CartoVox starts.">Draws without the graphics processor. Slower, but steadier on some graphics drivers. Takes effect the next time CartoVox starts.</p>
             <p class="settings-hint" id="settings-safe-graphics-status" role="status" aria-live="polite"></p>
@@ -977,7 +977,7 @@
               <p id="desktop-update-summary" data-i18n="New builds are announced on Discord.">New builds are announced on Discord.</p>
             </div>
             <div class="desktop-update-actions">
-              <button type="button" id="btn-desktop-updates-discord" class="btn btn-ghost btn-sm" data-i18n="Open Discord">Open Discord</button>
+              <button type="button" id="btn-desktop-updates-discord" class="btn btn-ghost btn-sm" data-i18n="Open Discord" data-i18n-attrs="title" title="Open the CartoVox Discord for support and feedback.">Open Discord</button>
             </div>
           </div>
           <div class="desktop-support-actions">
@@ -985,7 +985,7 @@
             <button type="button" class="btn btn-ghost btn-sm" data-desktop-open="logs" data-i18n="Open logs">Open logs</button>
             <button type="button" class="btn btn-ghost btn-sm" data-desktop-open="data" data-i18n="Open app data">Open app data</button>
             <button type="button" id="btn-desktop-diagnostics" class="btn btn-ghost btn-sm" data-i18n="Create diagnostics" data-i18n-attrs="title" title="Create a local support bundle with diagnostic information for troubleshooting.">Create diagnostics</button>
-            <button type="button" id="btn-desktop-feedback" class="btn btn-ghost btn-sm" data-i18n="Report a bug on Discord">Report a bug on Discord</button>
+            <button type="button" id="btn-desktop-feedback" class="btn btn-ghost btn-sm" data-i18n="Report a bug on Discord" data-i18n-attrs="title" title="Open the CartoVox Discord for support and feedback.">Report a bug on Discord</button>
             <a class="btn btn-ghost btn-sm" href="https://github.com/harsit14/cartovox-releases/issues/new/choose" target="_blank" rel="noopener noreferrer" data-i18n="Report a bug on GitHub">Report a bug on GitHub</a>
           </div>
           <p class="desktop-privacy" data-i18n="Diagnostics hold build details and redacted logs, never your worlds or writing.">Diagnostics hold build details and redacted
@@ -1038,11 +1038,11 @@
               <h3 id="settings-heading-legal" data-i18n="Licence">Licence</h3>
               <div class="settings-options">
                 <button type="button" id="legal-switch-eula"
-                        class="btn btn-ghost btn-sm" data-i18n="Licence">Licence</button>
+                        class="btn btn-ghost btn-sm" data-i18n="Licence" data-i18n-attrs="title" title="Read the licence terms for using CartoVox.">Licence</button>
                 <button type="button" id="legal-switch-third-party"
-                        class="btn btn-ghost btn-sm" data-i18n="Third-party notices">Third-party notices</button>
+                        class="btn btn-ghost btn-sm" data-i18n="Third-party notices" data-i18n-attrs="title" title="Read the notices for third-party software included in CartoVox.">Third-party notices</button>
                 <button type="button" id="legal-close"
-                        class="btn btn-ghost btn-sm" data-i18n="Back to Updates &amp; support">Back to Updates &amp; support</button>
+                        class="btn btn-ghost btn-sm" data-i18n="Back to Updates &amp; support" data-i18n-attrs="title" title="Return to the update and support settings.">Back to Updates &amp; support</button>
               </div>
             </div>
             <p class="settings-hint" id="legal-document-meta"

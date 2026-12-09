@@ -58,6 +58,23 @@
     return !!(state?.available && state.version && UPDATE_PENDING.has(state.phase));
   }
   /* The one next step for it, in Settings' words, or null while it runs. */
+  const UPDATE_TIPS = {
+    'check': 'Check online for a newer CartoVox release.',
+    'download': 'Download the offered update to this computer.',
+    'restart': 'Restart CartoVox to install the downloaded update.',
+    'reveal': 'Show the downloaded installer in the file manager.',
+    'notes': 'Open the release notes for the available update.',
+    'cancel': 'Cancel the pending update request.',
+    'later': 'Dismiss this update notice while keeping the version available in Settings.',
+    'skip': 'Stop offering this version until a newer release is available.',
+    'install-skipped': 'Resume the update process for the version you previously skipped.',
+    'unskip': 'Make the skipped version available for update prompts again.',
+  };
+  function updateTip(action, state) {
+    if (action === 'download' && state.can_restart) return 'Download the update and restart CartoVox to install it.';
+    return UPDATE_TIPS[action];
+  }
+
   function updateStep(state) {
     if (!updatePending(state)) return null;
     if (state.phase === 'ready') {
@@ -587,6 +604,7 @@
         'install-skipped': skipped && !busy, unskip: skipped && !busy };
       box.querySelectorAll('[data-update-action]').forEach(control => {
         control.hidden = !visible[control.dataset.updateAction];
+        control.dataset.tip = updateTip(control.dataset.updateAction, state);
         if (control.dataset.updateAction === 'check') control.disabled = busy;
         if (control.dataset.updateAction === 'download') {
           const retry = state.phase === 'error';
@@ -650,9 +668,11 @@
       pill.primary.hidden = !step;
       if (step) {
         pill.primary.dataset.updateAction = step.action;
+        pill.primary.dataset.tip = updateTip(step.action, state);
         pill.primary.textContent = t(step.key);
       }
       // Without a download the release page is the button already.
+      pill.notes.dataset.tip = UPDATE_TIPS.notes;
       pill.notes.hidden = step?.action === 'notes';
       pill.notes.textContent = fill(t('What’s new in {version}'), { version: state.version });
     }
@@ -719,6 +739,7 @@
       if (!updateNotice) return;
       const button = doc.createElement('button');
       button.type = 'button';
+      button.dataset.tip = 'Open the update details and installation options.';
       button.dataset.i18n = 'View update';
       button.textContent = t('View update');
       button.addEventListener('click', () => {
@@ -740,6 +761,7 @@
       if (!readyNotice) return;
       const button = doc.createElement('button');
       button.type = 'button';
+      button.dataset.tip = UPDATE_TIPS.restart;
       button.dataset.i18n = 'Restart to update';
       button.textContent = t('Restart to update');
       button.addEventListener('click', () => {
@@ -859,7 +881,7 @@
         const key = restart ? 'Restart to update' : 'Update CartoVox to {version}';
         return {
           id: 'update:install', group: 'Settings', label: fill(t(key), { version: state.version }),
-          aliases: [fill(key, { version: state.version })], hint: 'Update available', keywords: UPDATE_WORDS,
+          aliases: [fill(key, { version: state.version })], hint: 'Update available', tip: step ? updateTip(step.action, state) : 'Open the update details and installation options.', keywords: UPDATE_WORDS,
           run: async () => {
             if (step) await act(step.action);
             if (!restart) await showUpdates();
@@ -870,7 +892,7 @@
       const key = 'Install skipped update {version}';
       return {
         id: 'update:install-skipped', group: 'Settings', label: fill(t(key), { version: state.skipped }),
-        aliases: [fill(key, { version: state.skipped })], hint: 'Updates & support', keywords: UPDATE_WORDS,
+        aliases: [fill(key, { version: state.skipped })], hint: 'Updates & support', tip: UPDATE_TIPS['install-skipped'], keywords: UPDATE_WORDS,
         run: async () => {
           await act('install-skipped');
           await showUpdates();
