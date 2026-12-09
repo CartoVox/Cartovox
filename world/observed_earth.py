@@ -93,10 +93,11 @@ class Observations:
             temperature += months("temp_max_monthly", -32768, -73.)
             temperature *= .5
             rain = months("precip_monthly", 65535, 0.)
+            lake_source = "quick_lakes" if shape == (360, 720) and "quick_lakes" in archive else "lakes"
             return cls(temperature, rain, koppen_classes(_labels(archive["koppen"], shape)),
                        _labels(archive["land_cover"], shape), archive["rivers"],
                        archive.get("river_vertices_millideg"), archive.get("river_offsets"), archive.get("river_line_ids"),
-                       None, _labels(archive["lakes"], shape), json.loads(str(archive["lake_levels"])))
+                       None, _labels(archive[lake_source], shape), json.loads(str(archive["lake_levels"])))
 
     def apply_climate(self, climate):
         """Use the land normals wherever measured. Oceans retain the circulation solver."""

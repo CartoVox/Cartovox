@@ -124,3 +124,18 @@ def test_thirty_year_monthly_normals_decode_annual_units_and_require_every_year(
     means = cutter.fetch_terraclimate(None, "tmin")
     np.testing.assert_allclose(means[:, 0, 0], np.arange(12) + .145, atol=1.e-5)
     assert np.isnan(means[8, 0, 1])
+
+
+def test_lake_surfaces_come_from_the_survey_and_are_rasterised_for_each_tier(tmp_path, monkeypatch):
+    from tools import hydrolakes_shapes
+    monkeypatch.setattr(cutter, "HEIGHT", 8)
+    monkeypatch.setattr(cutter, "_download", lambda url, path: path)
+    boundary = np.array([[-45, 0], [0, 0], [0, 45], [-45, 45], [-45, 0]], dtype=float)
+    monkeypatch.setattr(hydrolakes_shapes, "lake_shapes",
+                        lambda path: [(1000, 1, "Caspian Sea", -29, [boundary])])
+    names = {"masks": {"lakes": np.zeros((8, 16), np.uint16)}, "names": {"lakes": [""]}}
+    levels, quick = cutter.observed_lakes(tmp_path, names)
+    assert levels == {1: -29}
+    assert names["names"]["lakes"] == ["", "Caspian Sea"]
+    assert names["masks"]["lakes"][2:4, 6:8].min() == 1
+    assert quick.shape == (4, 8) and quick[1, 3] == 1

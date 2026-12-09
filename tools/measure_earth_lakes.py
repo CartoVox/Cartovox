@@ -9,29 +9,13 @@ latitude. Lake IDs, names, reference area and coverage are printed for review.
 import argparse
 import json
 from pathlib import Path
-import struct
 import sys
-import zipfile
 
 import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools.river_atlas_reference import dbf_batches
-
-
-def largest(stream):
-    fields = {"Hylak_id", "Lake_name", "Lake_area", "Elevation"}
-    top = []
-    for begin, rows in dbf_batches(stream, fields):
-        areas = rows["Lake_area"].astype(float)
-        selected = np.argsort(areas)[-50:]
-        for i in selected:
-            top.append((areas[i], int(rows["Hylak_id"][i]), begin + int(i),
-                        rows["Lake_name"][i].decode("latin1").strip(),
-                        int(rows["Elevation"][i])))
-        top = sorted(top, reverse=True)[:50]
-    return top
+from tools.hydrolakes_shapes import lake_shapes
 
 
 def polygon_coverage(lake, rings):
@@ -58,23 +42,11 @@ def polygon_coverage(lake, rings):
 
 
 def measure(lake, archive):
-    with zipfile.ZipFile(archive) as source:
-        stem, = [name[:-4] for name in source.namelist() if name.lower().endswith(".dbf")]
-        with source.open(stem + ".dbf") as stream:
-            rows = largest(stream)
-        index = np.frombuffer(source.read(stem + ".shx"), dtype=">i4", offset=100).reshape(-1, 2)
-        results = []
-        with source.open(stem + ".shp") as stream:
-            for area, identifier, row, name, level in sorted(rows, key=lambda x: x[2]):
-                offset, length = map(int, index[row])
-                stream.seek(offset*2 + 8)
-                record = stream.read(length*2)
-                parts, count = struct.unpack_from("<ii", record, 36)
-                starts = np.frombuffer(record, dtype="<i4", count=parts, offset=44)
-                coords = np.frombuffer(record, dtype="<f8", count=count*2, offset=44+parts*4).reshape(-1, 2)
-                fraction = polygon_coverage(lake, np.split(coords, starts[1:]))
-                results.append(dict(id=identifier, name=name, area_km2=area,
-                                    surface_m=level, covered_percent=100*fraction))
+    results = []
+    for area, identifier, name, level, rings in lake_shapes(archive, limit=50):
+        fraction = polygon_coverage(lake, rings)
+        results.append(dict(id=identifier, name=name, area_km2=area,
+                            surface_m=level, covered_percent=100*fraction))
     return {"passing": sum(r["covered_percent"] >= 80 for r in results),
             "lakes": sorted(results, key=lambda r: r["area_km2"], reverse=True)}
 

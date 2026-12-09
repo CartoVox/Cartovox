@@ -126,6 +126,16 @@ SOURCES = {
         'credit': ('MODIS Land Cover Type (MCD12Q1, IGBP, annual, 2020), NASA LP DAAC '
                    'and GIBS; public domain.'),
     },
+    'hydrolakes': {
+        'title': 'HydroLAKES v1.0 lakes and reservoirs',
+        'url': 'https://www.hydrosheds.org/products/hydrolakes',
+        'version': 'v1.0, global polygon shorelines and lake surface elevations',
+        'license': 'CC-BY-4.0',
+        'license_text': 'Creative Commons Attribution 4.0 International. https://creativecommons.org/licenses/by/4.0/',
+        'credit': ('Lake shorelines and surface elevations adapted from HydroLAKES v1.0, '
+                   'Messager, M.L., Lehner, B., Grill, G., Nedeva, I. and Schmitt, O. (2016). '
+                   'Nature Communications 7, 13603. https://doi.org/10.1038/ncomms13603. CC-BY-4.0.'),
+    },
     'natural_earth': {
         'title': 'Natural Earth 1:10m physical vectors',
         'url': 'https://www.naturalearthdata.com/downloads/10m-physical-vectors/',
@@ -576,18 +586,49 @@ def cut_names(rivers: dict, lakes: dict, regions: dict, marine: dict) -> dict:
     return {'masks': masks, 'names': labels}
 
 
-def lake_levels(lake_mask: np.ndarray, elevation: np.ndarray) -> dict:
-    """The observed surface height of every named lake, from ETOPO itself."""
-    levels = {}
-    for index in range(1, int(lake_mask.max()) + 1):
-        inside = lake_mask == index
-        if not inside.any():
+def observed_lakes(raw, names):
+    """Rasterise surveyed shorelines and sample water levels supplied with those polygons."""
+    import cv2
+    from tools.hydrolakes_shapes import lake_shapes, FILENAME, URL
+    source = _download(URL, raw / FILENAME)
+    masks = {h: np.zeros((h, 2*h), np.uint16) for h in (HEIGHT, HEIGHT//2)}
+    shares = {h: np.zeros_like(mask, dtype=np.float32) for h, mask in masks.items()}
+    ne_names = names['names']['lakes']
+    ne_mask = names['masks']['lakes']
+    labels, levels = [''], {}
+    for _, _, name, level, rings in lake_shapes(source):
+        if level == -9999:
             continue
-        values = np.asarray(elevation, dtype=np.float64)[inside]
-        values = values[np.isfinite(values)]
-        if values.size:
-            levels[int(index)] = float(np.median(values))
-    return levels
+        index = len(labels)
+        placed = False
+        for h, mask in masks.items():
+            xy = [np.column_stack(((r[:, 0] + 180)*h/180, (90 - r[:, 1])*h/180)) for r in rings]
+            points = np.concatenate(xy)
+            x, y = np.maximum(0, np.floor(points.min(axis=0)).astype(int))
+            xmax, ymax = np.minimum((2*h, h), np.ceil(points.max(axis=0)).astype(int))
+            if x >= xmax or y >= ymax:
+                continue
+            patch = np.zeros(((ymax-y)*4, (xmax-x)*4), np.uint8)
+            paths = [np.rint(((r - [x, y])*4 - .5)*256).astype(np.int32) for r in xy]
+            cv2.fillPoly(patch, paths, 1, shift=8)
+            fraction = patch.reshape(ymax-y, 4, xmax-x, 4).mean(axis=(1, 3))
+            previous = shares[h][y:ymax, x:xmax]
+            keep = (fraction >= .5) & (fraction > previous)
+            if not keep.any():
+                continue
+            if not name and h == HEIGHT:
+                overlaps = np.bincount(ne_mask[y:ymax, x:xmax][keep], weights=fraction[keep])
+                if overlaps.size > 1 and overlaps[1:].max() > .5 * overlaps.sum():
+                    name = ne_names[1 + overlaps[1:].argmax()]
+            previous[keep] = fraction[keep]
+            mask[y:ymax, x:xmax][keep] = index
+            placed = True
+        if placed:
+            labels.append(name)
+            levels[index] = float(level)
+    names['masks']['lakes'] = masks[HEIGHT]
+    names['names']['lakes'] = labels
+    return levels, masks[HEIGHT//2]
 
 
 # ---------------------------------------------------------------------------
@@ -597,6 +638,7 @@ def lake_levels(lake_mask: np.ndarray, elevation: np.ndarray) -> dict:
 def _source_records(raw: Path) -> list:
     raw_files = {
         'terraclimate': sorted((raw / 'annual').glob('*.dods.gz')),
+        'hydrolakes': [raw / 'HydroLAKES_polys_v10_shp.zip'],
         'worldclim': sorted(raw.glob('wc2.1_10m_*.zip')),
         'koppen': [raw / 'koppen_geiger_tif.zip'],
         'modis': sorted((raw / 'modis3').glob('*.png')),
@@ -706,18 +748,7 @@ def _check(manifest_path: Path) -> int:
 
 
 def build(raw: Path, out: Path) -> dict:
-    from world.real_earth import BUNDLE as ETOPO_BUNDLE
-    from world.web_assets import WebAssets
-
     out.mkdir(parents=True, exist_ok=True)
-    _room('reading the bundled ETOPO foundation', minimum_mb=1024)
-    etopo_bytes = WebAssets.default().read('assets/reference/' + ETOPO_BUNDLE)[0]
-    with np.load(io.BytesIO(etopo_bytes), allow_pickle=False) as archive:
-        elevation = np.asarray(archive['elevation'])
-    if elevation.shape != (HEIGHT, WIDTH):
-        raise ValueError(f'ETOPO foundation is {elevation.shape}, not {(HEIGHT, WIDTH)}')
-    del etopo_bytes
-
     climate = cut_climate(raw)
     _wait_for_bundle('land cover')
     land_cover = cut_modis(raw)
@@ -728,7 +759,7 @@ def build(raw: Path, out: Path) -> dict:
     regions = _natural_earth(raw, 73, 'ne_10m_geography_regions_polys')
     marine = _natural_earth(raw, 75, 'ne_10m_geography_marine_polys')
     names = cut_names(rivers, lakes, regions, marine)
-    levels = lake_levels(names['masks']['lakes'], elevation)
+    levels, quick_lakes = observed_lakes(raw, names)
 
     river_rank = np.full((HEIGHT, WIDTH), 255, dtype=np.uint8)
     for feature in rivers['features']:
@@ -760,6 +791,7 @@ def build(raw: Path, out: Path) -> dict:
         'river_names': json.dumps(names['names']['rivers'], ensure_ascii=False),
         'lake_names': json.dumps(names['names']['lakes'], ensure_ascii=False),
         'lake_levels': json.dumps(levels, sort_keys=True),
+        'quick_lakes': quick_lakes,
         'feature_names': json.dumps(names['names'], ensure_ascii=False),
         **{key: value for key, value in names['masks'].items()},
     }

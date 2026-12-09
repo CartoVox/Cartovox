@@ -149,28 +149,6 @@ def river_scores(raw, saved, reference=None):
     return rows
 
 
-def largest_lakes(raw):
-    """Rank the actual named Natural Earth polygons by spherical area, before gridding."""
-    areas = defaultdict(float)
-    for feature in json.loads((raw / "ne_10m_lakes.geojson").read_text())["features"]:
-        props = feature["properties"]
-        name = (props.get("name_en") or props.get("name") or "").strip()
-        if not name:
-            continue
-        geometry = feature["geometry"]
-        polygons = geometry["coordinates"]
-        if geometry["type"] == "Polygon":
-            polygons = [polygons]
-        for polygon in polygons:
-            for i, ring in enumerate(polygon):
-                coords = np.radians(np.asarray(ring)[:, :2])
-                lon, lat = coords.T
-                dlon = (np.diff(lon) + np.pi) % (2*np.pi) - np.pi
-                area = abs((dlon * (np.sin(lat[:-1]) + np.sin(lat[1:]))).sum())
-                areas[name] += area if i == 0 else -area
-    return sorted(areas, key=areas.get, reverse=True)[:50]
-
-
 def measure(world, raw, bundle_dir=None, river_reference=None):
     with np.load(world / "world_data.npz", allow_pickle=False) as saved:
         land, lake = saved["land"], saved["lake"]
@@ -190,18 +168,9 @@ def measure(world, raw, bundle_dir=None, river_reference=None):
             use = land & np.isfinite(ref)
             return float(np.sqrt(np.mean((saved[key][use] - ref[use]) ** 2)))
 
-        # Rank the named polygons by their spherical footprint. Membership is
-        # checked in the finished hydrology lake field, not the input label map.
-        area = np.broadcast_to(np.cos(np.deg2rad(90 - (np.arange(land.shape[0]) + .5)
-                                                  * 180 / land.shape[0]))[:, None], land.shape)
-        ids = observed.lakes.ravel()
-        sizes = np.bincount(ids, weights=area.ravel())
-        wet = np.bincount(ids, weights=(area * lake).ravel(), minlength=sizes.size)
-        from world.observed_earth import open_bundle
-        with (open_bundle() if bundle_dir is None else open_bundle(lambda name: (bundle_dir / name).read_bytes())) as bundle:
-            labels = json.loads(str(bundle["lake_names"]))
-        top = [labels.index(name) for name in largest_lakes(raw)]
-        lakes_passing = sum(i < sizes.size and sizes[i] > 0 and wet[i] >= .8 * sizes[i] for i in top)
+        from tools.hydrolakes_shapes import FILENAME
+        from tools.measure_earth_lakes import measure as measure_lakes
+        lakes_passing = measure_lakes(lake, raw / FILENAME)["passing"]
         rivers = river_scores(raw, saved, river_reference)
         return dict(shape=list(land.shape), observed_koppen_percent=float(100 * (koppen[valid] == expected[valid]).mean()),
                     koppen_coverage_percent=float(100 * valid.sum() / land.sum()),
