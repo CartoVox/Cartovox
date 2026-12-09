@@ -35,9 +35,9 @@
   }
 
   function fieldHtml(field, index) {
-    const attr = ' data-field="' + index + '" aria-label="' + esc(field.label) + '"' + (field.required ? ' required' : '');
+    const attr = ' data-tip="Set the value this entry will show after saving." data-field="' + index + '" aria-label="' + esc(field.label) + '"' + (field.required ? ' required' : '');
     if (field.goods) return '<details data-goods="' + index + '"><summary>' + esc(field.label) + '</summary>'
-      + field.choices.map(row => '<label class="dossier-reset"><input type="checkbox" value="' + esc(row.id) + '"'
+      + field.choices.map(row => '<label class="dossier-reset"><input type="checkbox" data-tip="Include this good in the saved entry." value="' + esc(row.id) + '"'
         + (field.value.includes(row.id) ? ' checked' : '') + '>' + esc(row.name) + '</label>').join('') + '</details>';
     if (field.choices) {
       const choices = [...field.choices];
@@ -66,8 +66,8 @@
     const row = group === 'smithies' ? {name: value} : say(value);
     return '<div class="dossier-roster-row">' + Object.entries(ROSTER[group][1]).map(([key, label]) =>
       '<label>' + esc(t(label)) + (key === 'count'
-        ? '<input type="number" min="0" max="10000000" required data-roster-key="count" value="' + esc(row[key]) + '">'
-        : '<textarea rows="2" aria-label="' + esc(t(label)) + '" maxlength="' + (key === 'name' ? 200 : 4000) + '" data-roster-key="' + key + '">' + esc(row[key]) + '</textarea>') + '</label>').join('')
+        ? '<input type="number" min="0" max="10000000" required data-tip="Set this detail in the settlement roster." data-roster-key="count" value="' + esc(row[key]) + '">'
+        : '<textarea rows="2" aria-label="' + esc(t(label)) + '" maxlength="' + (key === 'name' ? 200 : 4000) + '" data-tip="Set this detail in the settlement roster." data-roster-key="' + key + '">' + esc(row[key]) + '</textarea>') + '</label>').join('')
       + '<button type="button" data-remove-row data-tip="Remove this row from the draft.">' + esc(t('Remove')) + '</button></div>';
   }
 
@@ -140,17 +140,17 @@
         if (!groups.has(field.group)) groups.set(field.group, {title: field.heading, rows: []});
         if (field.goods) {groups.get(field.group).rows.push(fieldHtml(field, n)); return;}
         groups.get(field.group).rows.push('<label>' + esc(field.label)
-          + fieldHtml(field, n) + '</label>' + (field.reset ? '<label class="dossier-reset"><input type="checkbox" data-reset="'
+          + fieldHtml(field, n) + '</label>' + (field.reset ? '<label class="dossier-reset"><input type="checkbox" data-tip="Use the generated value again when you save." data-reset="'
           + n + '">' + esc(t('Use generated value')) + '</label>' : ''));
       });
       const links = page.related || [];
       const entries = catalog.entries.filter(row => row.id !== id);
       const linkRow = row => '<div class="dossier-link" data-id="' + esc(row.id) + '"><strong>' + esc(row.name)
-        + '</strong><label>' + esc(t('Relationship')) + '<textarea rows="1">' + esc(row.relation)
+        + '</strong><label>' + esc(t('Relationship')) + '<textarea rows="1" data-tip="Describe how these two entries are connected.">' + esc(row.relation)
         + '</textarea></label><button type="button" data-remove-row data-tip="Remove this row from the draft.">' + esc(t('Remove')) + '</button></div>';
       groups.set('connected', {title: t('Connected'), rows: [
         '<div data-links>' + say(links).map(linkRow).join('') + '</div><label>' + esc(t('Page'))
-        + '<select data-target>' + entries.map(row => '<option value="' + esc(row.id) + '">' + esc(row.name)
+        + '<select data-tip="Choose the entry to connect to this page." data-target>' + entries.map(row => '<option value="' + esc(row.id) + '">' + esc(row.name)
           + ' · ' + esc(say(row).kind_label) + '</option>').join('') + '</select></label>'
         + '<button type="button" data-add-link data-tip="Connect the selected entry to this page.">' + esc(t('Add connection')) + '</button>',
       ]});
@@ -180,7 +180,7 @@
             for (const group of roster.querySelectorAll('[data-roster-group]')) {
               Array.from(group.querySelectorAll('.dossier-roster-row')).forEach((row, i) => {row.dataset.index = i;});
             }
-            if (!sheet.saved) roster.insertAdjacentHTML('beforeend', '<label class="dossier-reset"><input type="checkbox" data-keep-roster>'
+            if (!sheet.saved) roster.insertAdjacentHTML('beforeend', '<label class="dossier-reset"><input type="checkbox" data-tip="Keep this roster with the settlement when you save." data-keep-roster>'
               + esc(t('Save to settlement')) + '</label>');
           } catch (error) { roster.textContent = error.message; }
         };
