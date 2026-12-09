@@ -632,10 +632,76 @@
     return { text, day: dayIndex + 1, clock: clockStr, atSyzygy, calendarName: '' };
   }
 
+  const LOD_HANDOVER = 0.58;
+
+  /* Tile URL & UV rectangle for a spot (fx, fy) on `ringId` at zoom progress. */
+  function ringTileForSpot(worldId, ringId, fx, fy, progress, tileOffsets = [1, 0]) {
+    const p = clamp(Number(progress) || 0, 0, 1);
+    if (!worldId || p < LOD_HANDOVER) return null;
+    const level = p >= 0.84 ? 2 : (p >= 0.70 ? 1 : 0);
+    const cols = 2 ** Math.max(0, level + (tileOffsets?.[0] ?? 1));
+    const rows = 2 ** Math.max(0, level + (tileOffsets?.[1] ?? 0));
+    const uu = Math.max(0, Math.min(0.999999, Number(fx) || 0));
+    const vv = Math.max(0, Math.min(0.999999, Number(fy) || 0));
+    const x = Math.floor(uu * cols);
+    const y = Math.floor(vv * rows);
+    const ringPart = ringId ? `&ring=${encodeURIComponent(ringId)}` : '';
+    const url = `/api/worlds/${encodeURIComponent(worldId)}/map-tile?view=flat_relief`
+      + `&level=${level}&x=${x}&y=${y}${ringPart}`;
+    return {
+      url, level, x, y,
+      u0: x / cols, v0: y / rows, u1: (x + 1) / cols, v1: (y + 1) / rows,
+      bleed: 2,
+    };
+  }
+
+  function lerp3(a, b, k) {
+    return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+  }
+
+  /* Reversible camera path from an orbit camera (`from`: { eye, target, up })
+     down over the ring's rim and onto its inner inhabited floor at `(fx, fy)`. */
+  function approachCamera(from, ringState, fx = 0.5, fy = 0.5, progress = 0) {
+    if (!ringState) return from;
+    const p = smoothstep(0, 1, progress);
+    const ring = ringState.ring;
+    const spot = ringSurfacePoint(ringState, fx, fy, { useSpin: true });
+    const spinward = normalize(cross(ringState.n, spot.inwardNormal));
+    const rimLift = ring.unitWidth * 0.62 + ring.unitRadius * 0.24;
+    const rimEye = add(
+      add(spot.position, scale(spot.inwardNormal, ring.unitRadius * 0.42)),
+      scale(ringState.n, rimLift),
+    );
+    const rimTarget = add(spot.position, scale(spinward, ring.unitRadius * 0.14));
+    const floorHeight = Math.max(0.025, ring.unitRadius * 0.065);
+    const floorEye = add(spot.position, scale(spot.inwardNormal, floorHeight));
+    const floorTarget = add(
+      add(floorEye, scale(spinward, ring.unitRadius * 0.35)),
+      scale(spot.inwardNormal, ring.unitRadius * 0.04),
+    );
+    const startUp = from.up || [0, 1, 0];
+    if (p < 0.55) {
+      const k = smoothstep(0, 1, p / 0.55);
+      return {
+        eye: lerp3(from.eye, rimEye, k),
+        target: lerp3(from.target || [0, 0, 0], rimTarget, k),
+        up: normalize(lerp3(startUp, spot.inwardNormal, k * 0.35)),
+        stage: p < 0.34 ? 'system' : 'rim',
+      };
+    }
+    const k = smoothstep(0, 1, (p - 0.55) / 0.45);
+    return {
+      eye: lerp3(rimEye, floorEye, k),
+      target: lerp3(rimTarget, floorTarget, k),
+      up: normalize(lerp3(normalize(lerp3(startUp, spot.inwardNormal, 0.35)), spot.inwardNormal, k)),
+      stage: 'floor',
+    };
+  }
+
   return {
     TAU, DEG, DEFAULT_SYZYGY_DAYS,
     ECLIPSE_UMBRA_DEPTH, COPLANAR_PEAK_DEPTH, PENUMBRA_MIN_DEG, MAX_ECLIPSE_DEPTH,
-    MIN_VISUAL_UNIT_WIDTH, STAR_COLOURS,
+    MIN_VISUAL_UNIT_WIDTH, STAR_COLOURS, LOD_HANDOVER,
     clamp, smoothstep,
     dot, cross, add, sub, scale, length, normalize,
     quatIdentity, quatFromAxisAngle, quatMul, quatNorm, quatRotateVec,
@@ -644,5 +710,6 @@
     prepareSystem, spinRateRadPerHour, evaluateSystem, ringSurfacePoint,
     orbitalStarDirection, computeEclipseCasters, eclipseAttenuation,
     cameraRay, pickRing, formatClockTime, formatSystemDate,
+    ringTileForSpot, approachCamera,
   };
 }));

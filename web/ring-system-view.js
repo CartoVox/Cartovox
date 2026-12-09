@@ -27,11 +27,10 @@
   const api = Object.freeze(factory(
     root.CartoVoxRingSystemMath,
     root.CartoVoxRingSystemGL,
-    root.CartoVoxTitleZoomRingSystem,
   ));
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.AtlasRingSystemView = api;
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (M, GL, ZoomAdapter) {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (M, GL) {
   'use strict';
   const DEFAULT_VIEW_KEY = 'cartovox.ringSystemDefaultView.v1';
   const SPEED_DAYS_PER_SEC = Object.freeze({
@@ -369,8 +368,8 @@
     }
 
     function requestLodTile(ringIndex, ringId, fx, fy, progress) {
-      if (!world?.id || !renderer || renderer.backend !== 'webgl2' || !ZoomAdapter?.ringTileForSpot) return;
-      const tileSpec = ZoomAdapter.ringTileForSpot(world.id, ringId, fx, fy, progress);
+      if (!world?.id || !renderer || renderer.backend !== 'webgl2' || !M?.ringTileForSpot) return;
+      const tileSpec = M.ringTileForSpot(world.id, ringId, fx, fy, progress);
       if (!tileSpec) return;
       const key = `${world.id}:${ringId}:${tileSpec.level}:${tileSpec.x}:${tileSpec.y}`;
       if (key === tileInFlightKey) return;
@@ -448,10 +447,10 @@
     }
 
     function activeCameraVectors() {
-      if (zoomAnim && ZoomAdapter?.approachCamera) {
+      if (zoomAnim && M?.approachCamera) {
         const ringState = lastStates[zoomAnim.ringIndex];
         if (ringState) {
-          return ZoomAdapter.approachCamera(
+          return M.approachCamera(
             zoomAnim.from,
             ringState,
             zoomAnim.fx,
@@ -580,7 +579,7 @@
         }
       };
 
-      if (reduced() || !ZoomAdapter?.approachCamera || !lastStates[hit.ringIndex]) {
+      if (reduced() || !M?.approachCamera || !lastStates[hit.ringIndex]) {
         handOff();
         return;
       }
