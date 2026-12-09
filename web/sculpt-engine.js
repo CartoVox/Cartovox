@@ -485,7 +485,8 @@
   const STROKE_TOOLS = Object.freeze([
     'raise', 'lower', 'smooth', 'flatten', 'noise', 'mountains', 'coast',
     'land', 'sea', 'terrace', 'cliff', 'forest', 'clearing', 'biome', 'canyon', 'mesa', 'weather',
-    'crater', 'erode', 'shore', 'stamp', 'coast_lasso', 'deterrace', 'reterrace',
+    'crater', 'erode', 'shore', 'stamp', 'landform', 'island_outline',
+    'coast_lasso', 'deterrace', 'reterrace',
   ]);
   /* Erode routes the whole planet's water (world/sculpt_stroke.eroded_ground),
      which the browser does not run under the pointer: the server measures
@@ -564,7 +565,17 @@
       keepLake: Boolean(op.keep_lake),
       // A stamp's shape, blend, turn and level (world/sculpt_stamp.py).
       ...(op.tool === 'stamp' ? stampSettings(op) : {}),
+      // A measured landform or a real island outline (world/landform_stamps.py).
+      ...(op.tool === 'landform' || op.tool === 'island_outline' ? measuredSettings(op) : {}),
     };
+    if (op.tool === 'landform' || op.tool === 'island_outline') {
+      // The 1,500 km brush clamp has already run. These two keep the
+      // footprint's own reach, which is how a cordillera stays true size.
+      params.radiusKm = params.reachKm;
+      params.affect = 'all';
+      params.keepCoast = false;
+      params.hardness = 1;
+    }
     if (lasso) {
       Object.assign(params, {
         roughnessKm: numberIn(op.roughness_km, 250, 0, 1500),
@@ -654,6 +665,9 @@
     }
     if (params.polygon) return polygonWeights(grid, params.polygon, weights, params);
     if (params.tool === 'stamp') return stampWeights(grid, params, weights);
+    if (params.tool === 'landform' || params.tool === 'island_outline') {
+      return landformWeights(grid, params, weights);
+    }
     const { nodes, radiusKm, hardness, pressure } = params;
     const sizeByPressure = pressure === 'size' || pressure === 'both';
     const strengthByPressure = pressure === 'strength' || pressure === 'both';
@@ -1465,6 +1479,288 @@
     cells.forEach((i, k) => { out[i] = next[k]; });
   }
 
+  /* A measured landform or a real island outline (world/landform_stamps.py).
+     The relief is metres above the stamp's own edge. Jitter 0 is that
+     measurement exactly. The library arrives as globalThis.AtlasLandformLibrary
+     with decoded grids; this file never fetches it. */
+  const LANDFORM_BLENDS = Object.freeze(['raise', 'lower', 'replace', 'max', 'min']);
+  const ISLAND_COAST_M = 48;
+  const ISLAND_CREST_M = 280;
+
+  function landformSeed(op) {
+    const raw = op.jitter_seed;
+    if (raw !== undefined && raw !== null && Number.isFinite(Number(raw))) {
+      return Math.trunc(Number(raw)) & 0x7fffffff;
+    }
+    const node = (op.path || [])[0] || {};
+    const lat = Number(node.lat);
+    const lon = Number(node.lon);
+    const a = Math.trunc(((Number.isFinite(lat) ? lat : 0) + 90) * 10);
+    const b = Math.trunc(((Number.isFinite(lon) ? lon : 0) + 180) * 10);
+    return ((Math.imul(a, 374761393) + Math.imul(b, 668265263)) >>> 0) & 0x7fffffff;
+  }
+
+  function landformSigned(seed, channel) {
+    return stampHash(seed | 0, channel | 0, 0) * 2 - 1;
+  }
+
+  function landformJitter(u, v, jitter, seed) {
+    if (!(jitter > 0)) return [u, v];
+    const du = landformSigned(seed, 1) * jitter * 0.06;
+    const dv = landformSigned(seed, 2) * jitter * 0.06;
+    const angle = landformSigned(seed, 3) * jitter * (6 * Math.PI / 180);
+    const scale = 1 + landformSigned(seed, 4) * jitter * 0.08;
+    const ct = Math.cos(angle);
+    const st = Math.sin(angle);
+    return [(u * ct - v * st) * scale + du, (u * st + v * ct) * scale + dv];
+  }
+
+  function landformJitterKm(x, y, jitter, seed, widthKm) {
+    if (!(jitter > 0)) return [x, y];
+    const du = landformSigned(seed, 1) * jitter * 0.06 * widthKm;
+    const dv = landformSigned(seed, 2) * jitter * 0.06 * widthKm;
+    const angle = landformSigned(seed, 3) * jitter * (6 * Math.PI / 180);
+    const scale = 1 + landformSigned(seed, 4) * jitter * 0.08;
+    const ct = Math.cos(angle);
+    const st = Math.sin(angle);
+    return [(x * ct - y * st) * scale + du, (x * st + y * ct) * scale + dv];
+  }
+
+  function landformEdge(u, v) {
+    if (!Number.isFinite(u) || !Number.isFinite(v)) return 0;
+    const t = Math.max(Math.abs(u), Math.abs(v));
+    if (t >= 1) return 0;
+    if (t <= 0.94) return 1;
+    const feather = (t - 0.94) / 0.06;
+    const shaped = feather * feather * (3 - 2 * feather);
+    return 1 - shaped;
+  }
+
+  function landformSample(grid, u, v) {
+    const { rows, cols, values } = grid;
+    const px = clip((u + 1) * 0.5 * cols - 0.5, 0, cols - 1);
+    const py = clip((1 - v) * 0.5 * rows - 0.5, 0, rows - 1);
+    const x0 = Math.min(Math.floor(px), cols - 2);
+    const y0 = Math.min(Math.floor(py), rows - 2);
+    const fx = px - x0;
+    const fy = py - y0;
+    const at = (r, c) => values[r * cols + c];
+    const top = at(y0, x0) * (1 - fx) + at(y0, x0 + 1) * fx;
+    const bottom = at(y0 + 1, x0) * (1 - fx) + at(y0 + 1, x0 + 1) * fx;
+    return top * (1 - fy) + bottom * fy;
+  }
+
+  function landformLocal(params, x, y, z, planetKm) {
+    const [lat, lon] = params.nodes[0];
+    const a = lat * DEG;
+    const b = lon * DEG;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    const cb = Math.cos(b);
+    const sb = Math.sin(b);
+    if (x * ca * cb + y * ca * sb + z * sa <= 0) return null;
+    const east = (x * -sb + y * cb) * planetKm;
+    const north = (x * (-sa * cb) + y * (-sa * sb) + z * ca) * planetKm;
+    const turn = params.stampBearingDeg * DEG;
+    const ct = Math.cos(turn);
+    const st = Math.sin(turn);
+    return [east * ct - north * st, north * ct + east * st];
+  }
+
+  function measuredSettings(op) {
+    const library = globalThis.AtlasLandformLibrary || null;
+    const bearing = Number(op.bearing_deg ?? 0);
+    const stampBearingDeg = Number.isFinite(bearing) ? ((bearing % 360) + 360) % 360 : 0;
+    const jitter = numberIn(op.jitter, 0, 0, 1);
+    const jitterSeed = landformSeed(op);
+    const base = op.base_m === undefined || op.base_m === null ? NaN : Number(op.base_m);
+    const stampBaseM = Number.isFinite(base) ? clip(base, -12000, 12000) : null;
+    const absent = {
+      missing: true, reachKm: 5, widthKm: 10, heightKm: 10, stampBlend: 'replace',
+      stampBearingDeg, jitter, jitterSeed, stampBaseM, relief: null, ring: null, featherKm: 1,
+    };
+    if (!library) return absent;
+    if (op.tool === 'landform') {
+      const entry = (library.landforms || []).find(item => item.id === op.landform);
+      const grid = entry && library.grids ? library.grids[entry.id] : null;
+      if (!entry || !grid || grid.cols < 2 || grid.rows < 2) return absent;
+      const widthKm = Number(entry.width_km);
+      const heightKm = Number(entry.height_km);
+      return {
+        missing: false, widthKm, heightKm,
+        reachKm: 0.5 * Math.hypot(widthKm, heightKm),
+        stampBlend: LANDFORM_BLENDS.includes(op.stamp_blend) ? op.stamp_blend : 'replace',
+        stampBearingDeg, jitter, jitterSeed, stampBaseM, relief: grid, ring: null, featherKm: 1,
+      };
+    }
+    const entry = (library.islands || []).find(item => item.id === op.island);
+    if (!entry || !Array.isArray(entry.ring) || entry.ring.length < 3) return absent;
+    const scale = numberIn(op.scale, 1, 0.1, 8);
+    const widthKm = Number(entry.width_km) * scale;
+    const heightKm = Number(entry.height_km) * scale;
+    return {
+      missing: false, widthKm, heightKm,
+      reachKm: 0.5 * Math.hypot(widthKm, heightKm) + Math.max(1, 0.02 * Math.max(widthKm, heightKm)),
+      stampBlend: 'replace', stampBearingDeg, jitter, jitterSeed, stampBaseM: null,
+      relief: null, featherKm: Math.max(1, 0.02 * Math.max(widthKm, heightKm)),
+      ring: entry.ring.map(point => [Number(point[0]) * scale, Number(point[1]) * scale]),
+    };
+  }
+
+  function islandInside(x, y, ring) {
+    let inside = false;
+    const count = ring.length;
+    for (let index = 0; index < count; index += 1) {
+      const previous = (index + count - 1) % count;
+      const xi = ring[index][0];
+      const yi = ring[index][1];
+      const xj = ring[previous][0];
+      const yj = ring[previous][1];
+      const cross = (yi > y) !== (yj > y);
+      const den = yj - yi;
+      const xcross = (xj - xi) * (y - yi) / (den !== 0 ? den : 1) + xi;
+      if (cross && x < xcross) inside = !inside;
+    }
+    return inside;
+  }
+
+  function islandDistance(x, y, ring) {
+    let best = Infinity;
+    const count = ring.length;
+    for (let index = 0; index < count; index += 1) {
+      const next = (index + 1) % count;
+      const x0 = ring[index][0];
+      const y0 = ring[index][1];
+      const dx = ring[next][0] - x0;
+      const dy = ring[next][1] - y0;
+      const lengthSq = dx * dx + dy * dy;
+      let dist;
+      if (lengthSq <= 0) dist = Math.hypot(x - x0, y - y0);
+      else {
+        const along = clip(((x - x0) * dx + (y - y0) * dy) / lengthSq, 0, 1);
+        dist = Math.hypot(x - (x0 + along * dx), y - (y0 + along * dy));
+      }
+      if (dist < best) best = dist;
+    }
+    return best;
+  }
+
+  function islandWeight(params, x, y) {
+    const [sx, sy] = landformJitterKm(x, y, params.jitter, params.jitterSeed, params.widthKm);
+    if (!islandInside(sx, sy, params.ring)) return 0;
+    return clip(islandDistance(sx, sy, params.ring) / params.featherKm, 0, 1);
+  }
+
+  function islandHeight(params, h, x, y) {
+    const [sx, sy] = landformJitterKm(x, y, params.jitter, params.jitterSeed, params.widthKm);
+    if (!islandInside(sx, sy, params.ring)) return null;
+    const distance = islandDistance(sx, sy, params.ring);
+    const weight = clip(distance / params.featherKm, 0, 1);
+    if (!(weight > 0)) return null;
+    const span = 0.35 * Math.max(params.widthKm, params.heightKm);
+    const t = clip(distance / span, 0, 1);
+    const dome = ISLAND_COAST_M + (ISLAND_CREST_M - ISLAND_COAST_M) * t * t * (3 - 2 * t);
+    return h + weight * params.strength * Math.max(dome - h, 0);
+  }
+
+  function landformWeights(grid, params, weights) {
+    if (params.missing || !params.nodes.length) return null;
+    const [lat, lon] = params.nodes[0];
+    const ratio = params.reachKm / grid.radiusKm;
+    const reach = ratio >= 1 ? Math.PI / 2 : Math.asin(Math.min(1, ratio));
+    let r0 = Infinity;
+    let r1 = -Infinity;
+    visitCaps(grid, [[lat * DEG, lon * DEG]], reach, (index, row, column) => {
+      const cl = grid.cosLat[row];
+      const local = landformLocal(params, cl * grid.cosLon[column],
+        cl * grid.sinLon[column], grid.sinLat[row], grid.radiusKm);
+      if (!local) return;
+      const weight = params.tool === 'landform'
+        ? landformEdge(local[0] / (params.widthKm / 2), local[1] / (params.heightKm / 2))
+        : islandWeight(params, local[0], local[1]);
+      if (!(weight > 0)) return;
+      weights[index] = Math.max(weights[index], weight);
+      if (row < r0) r0 = row;
+      if (row > r1) r1 = row;
+    });
+    return Number.isFinite(r0) ? [r0, r1] : null;
+  }
+
+  function applyLandform(grid, out, params, weights, span) {
+    if (params.missing) return;
+    const cells = [];
+    const hs = [];
+    const ws = [];
+    const ss = [];
+    for (let i = span[0] * grid.w; i < (span[1] + 1) * grid.w; i += 1) {
+      const weight = weights[i];
+      if (!(weight > 0)) continue;
+      const row = Math.floor(i / grid.w);
+      const column = i - row * grid.w;
+      const cl = grid.cosLat[row];
+      const local = landformLocal(params, cl * grid.cosLon[column],
+        cl * grid.sinLon[column], grid.sinLat[row], grid.radiusKm);
+      if (!local) continue;
+      if (params.tool === 'island_outline') {
+        const next = islandHeight(params, out[i], local[0], local[1]);
+        if (next !== null) out[i] = next;
+        continue;
+      }
+      const [su, sv] = landformJitter(local[0] / (params.widthKm / 2),
+        local[1] / (params.heightKm / 2), params.jitter, params.jitterSeed);
+      cells.push(i);
+      hs.push(out[i]);
+      ws.push(weight);
+      ss.push(landformSample(params.relief, su, sv));
+    }
+    if (!cells.length || params.tool !== 'landform') return;
+    const next = stampHeights({
+      stampBlend: params.stampBlend, deltaM: 1, strength: params.strength,
+      stampBaseM: params.stampBaseM == null ? null : params.stampBaseM, keepCoast: false,
+    }, hs, ws, ss);
+    cells.forEach((i, k) => { out[i] = next[k]; });
+  }
+
+  /** One landform or island on a continent tile's own cells
+      (world/landform_stamps.paint_cells). `reached` skips cells the map
+      does not hold. */
+  function paintMeasured(params, lat, lon, z, reached) {
+    const out = Float64Array.from(z);
+    if (!params || params.missing || !params.nodes.length) return out;
+    const planet = params.planetKm;
+    const cells = [];
+    const hs = [];
+    const ws = [];
+    const ss = [];
+    for (let i = 0; i < out.length; i += 1) {
+      if (reached && !reached[i]) continue;
+      const [x, y, zz] = unit(lat[i], lon[i]);
+      const local = landformLocal(params, x, y, zz, planet);
+      if (!local) continue;
+      if (params.tool === 'island_outline') {
+        const next = islandHeight(params, out[i], local[0], local[1]);
+        if (next !== null) out[i] = next;
+        continue;
+      }
+      const weight = landformEdge(local[0] / (params.widthKm / 2), local[1] / (params.heightKm / 2));
+      if (!(weight > 0)) continue;
+      const [su, sv] = landformJitter(local[0] / (params.widthKm / 2),
+        local[1] / (params.heightKm / 2), params.jitter, params.jitterSeed);
+      cells.push(i);
+      hs.push(out[i]);
+      ws.push(weight);
+      ss.push(landformSample(params.relief, su, sv));
+    }
+    if (cells.length && params.tool === 'landform') {
+      const next = stampHeights({
+        stampBlend: params.stampBlend, deltaM: 1, strength: params.strength,
+        stampBaseM: params.stampBaseM == null ? null : params.stampBaseM, keepCoast: false,
+      }, hs, ws, ss);
+      cells.forEach((i, k) => { out[i] = next[k]; });
+    }
+    return out;
+  }
+
   /* A measured stroke's change, in its place in the list: exactly what the
      rebuild applies there, when the edits before it are the ones it was
      measured after (the editor measures again when they change). */
@@ -1546,6 +1842,10 @@
     }
     if (params.tool === 'stamp') {
       applyStamp(grid, out, params, weights, span);
+      return span;
+    }
+    if (params.tool === 'landform' || params.tool === 'island_outline') {
+      applyLandform(grid, out, params, weights, span);
       return span;
     }
     const extras = strokeExtras(grid, params, out);
@@ -3600,6 +3900,7 @@
     stampValue,
     stampFooting,
     stampHeights,
+    paintMeasured,
     applyBrush,
     applyFootprint,
     applyFold,

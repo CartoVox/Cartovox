@@ -35,7 +35,7 @@
   const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
     ?? ((number, given) => number.toLocaleString('en-US', given)))(value, options);
 
-  const MODES = Object.freeze(['raise', 'lower', 'land', 'sea']);
+  const MODES = Object.freeze(['raise', 'lower', 'land', 'sea', 'landform', 'island_outline']);
   const EDGE_WORDS = Object.freeze({
     sea: 'Open sea all round', walled: "A wall at the world's end",
     ring: 'Ringworld', wrap: 'Wraps round, east to west and north to south',
@@ -279,6 +279,14 @@
       out.lon = Number(mark.lon);
     }
     if (mark.height_mode) Object.assign(out, { height_mode: mark.height_mode, target_m: mark.target_m });
+    if (mark.mode === 'landform' || mark.mode === 'island_outline') {
+      Object.assign(out, {
+        landform: mark.landform, island: mark.island, bearing_deg: mark.bearing_deg,
+        strength: mark.strength, jitter: mark.jitter, jitter_seed: mark.jitter_seed,
+        stamp_blend: mark.stamp_blend, scale: mark.scale,
+        width_km: mark.width_km, height_km: mark.height_km,
+      });
+    }
     return out;
   }
 
@@ -296,6 +304,7 @@
     let busy = false;
     let measuring = false;
     let pressed = null;
+    let hover = null;
     let putAway = false;
     let ringNight = { key: '', url: '' };
     let playing = null;
@@ -724,11 +733,12 @@
       const sheet = globalThis.AtlasFlatSheet;
       const image = el('active-map-img');
       const rect = image && geometry()?.geoRectInLayout?.(image, null);
+      const drawn = hover && placing ? [...marks, hover] : marks;
       if (svg) {
         svg.replaceChildren();
-        svg.hidden = !marks.length || !sheet || !rect;
+        svg.hidden = !drawn.length || !sheet || !rect;
       }
-      if (svg && sheet && rect && marks.length) {
+      if (svg && sheet && rect && drawn.length) {
         Object.assign(svg.style, {
           left: `${rect.left}px`, top: `${rect.top}px`,
           width: `${rect.width}px`, height: `${rect.height}px`,
@@ -737,7 +747,7 @@
         const halfH = sheet.height_km / 2;
         svg.setAttribute('viewBox', `${-halfW} ${-halfH} ${sheet.width_km} ${sheet.height_km}`);
         svg.setAttribute('preserveAspectRatio', 'none');
-        for (const mark of marks) {
+        for (const mark of drawn) {
           const at = Number.isFinite(Number(mark.x_km))
             ? { x: Number(mark.x_km), y: Number(mark.y_km) }
             : geometry()?.sheetPointKm?.({ lat: mark.lat, lon: mark.lon });
@@ -749,15 +759,22 @@
             ? at.x - period * centre / 360 : at.x;
           const wrapped = x - period * Math.floor((x + halfW) / period);
           const copies = sheet.edge === 'ring' ? [wrapped - period, wrapped, wrapped + period] : [x];
+          const box = measuredBox(mark);
           for (const east of copies) {
-            if (east + radius < -halfW || east - radius > halfW) continue;
-            const circle = doc.createElementNS('http://www.w3.org/2000/svg', 'circle');
-            circle.setAttribute('cx', String(east));
-            circle.setAttribute('cy', String(-at.y));
-            circle.setAttribute('r', String(radius));
-            circle.setAttribute('class', `flat-sculpt-mark flat-sculpt-${mark.mode}`);
-            if (!saved.includes(mark)) circle.dataset.pending = 'true';
-            svg.appendChild(circle);
+            if (!box && (east + radius < -halfW || east - radius > halfW)) continue;
+            const node = box
+              ? measuredShape(east, at.y, box, mark)
+              : doc.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            if (!box) {
+              node.setAttribute('cx', String(east));
+              node.setAttribute('cy', String(-at.y));
+              node.setAttribute('r', String(radius));
+            }
+            const tone = mark.mode === 'island_outline' ? 'land'
+              : mark.mode === 'landform' ? 'raise' : mark.mode;
+            node.setAttribute('class', `flat-sculpt-mark flat-sculpt-${tone}`);
+            if (!saved.includes(mark)) node.dataset.pending = 'true';
+            svg.appendChild(node);
           }
         }
       }
@@ -795,7 +812,9 @@
         choose: height => preview().measureInput(el('flat-sculpt-target'), 'length-m', height, -12000, 12000),
         say: status,
       });
-      const height = ['raise', 'lower'].includes(el('flat-sculpt-mode').value);
+      const modeName = el('flat-sculpt-mode').value;
+      const measured = modeName === 'landform' || modeName === 'island_outline';
+      const height = ['raise', 'lower'].includes(modeName);
       const mode = el('flat-sculpt-height-mode');
       if (!mode.options.length || refresh) {
         const value = mode.value || 'relative';
@@ -808,6 +827,17 @@
       el('flat-sculpt-target-field').hidden = !height || relative;
       el('flat-sculpt-levels').hidden = !height || relative || !open();
       el('flat-sculpt-pick-hint').hidden = !height || !placing;
+      el('flat-sculpt-radius')?.closest('label') && (el('flat-sculpt-radius').closest('label').hidden = measured);
+      el('flat-sculpt-landform-field').hidden = modeName !== 'landform';
+      el('flat-sculpt-island-field').hidden = modeName !== 'island_outline';
+      el('flat-sculpt-blend-field').hidden = modeName !== 'landform';
+      el('flat-sculpt-scale-field').hidden = modeName !== 'island_outline';
+      el('flat-sculpt-turn-field').hidden = !measured;
+      el('flat-sculpt-opacity-field').hidden = !measured;
+      el('flat-sculpt-jitter-field').hidden = !measured;
+      el('flat-sculpt-measured-note').hidden = !measured;
+      el('flat-sculpt-source-note').hidden = !measured;
+      fillMeasuredLists();
       for (const [id, kind, fallback, min, max] of [
         ['radius', 'distance-km', 300, 10, 5000],
         ['amount', 'length-m', 800, 10, 6000],
@@ -819,8 +849,112 @@
       levelPalette.sync(refresh);
     }
 
+    function kindName(kind) {
+      if (kind === 'crater') return t('Crater');
+      if (kind === 'caldera') return t('Caldera');
+      if (kind === 'fjord') return t('Fjord');
+      if (kind === 'delta') return t('Delta');
+      if (kind === 'atoll') return t('Atoll');
+      if (kind === 'mesa') return t('Mesa');
+      if (kind === 'canyon') return t('Canyon');
+      if (kind === 'volcano') return t('Volcano');
+      if (kind === 'ice') return t('Ice sheet');
+      if (kind === 'rift') return t('Rift');
+      if (kind === 'range') return t('Range');
+      if (kind === 'plateau') return t('Plateau');
+      return t('Landform');
+    }
+
+    function fillMeasuredLists() {
+      const library = globalThis.AtlasLandformLibrary;
+      const landforms = el('flat-sculpt-landform');
+      const islands = el('flat-sculpt-island');
+      if (!library || !landforms || landforms.options.length) return;
+      const order = ['crater', 'caldera', 'fjord', 'delta', 'atoll', 'mesa', 'canyon',
+        'volcano', 'ice', 'rift', 'range', 'plateau'];
+      const groups = new Map();
+      for (const item of library.landforms || []) {
+        const kind = order.includes(item.kind) ? item.kind : 'other';
+        if (!groups.has(kind)) groups.set(kind, []);
+        groups.get(kind).push(item);
+      }
+      for (const kind of [...order, 'other']) {
+        const items = groups.get(kind);
+        if (!items?.length) continue;
+        const group = doc.createElement('optgroup');
+        group.label = kindName(kind);
+        for (const item of items) {
+          const option = doc.createElement('option');
+          option.value = item.id;
+          option.textContent = item.name;
+          group.append(option);
+        }
+        landforms.append(group);
+      }
+      for (const item of library.islands || []) {
+        const option = doc.createElement('option');
+        option.value = item.id;
+        option.textContent = item.name;
+        islands.append(option);
+      }
+    }
+
+    function measuredBox(mark) {
+      if (mark.mode !== 'landform' && mark.mode !== 'island_outline') return null;
+      if (Number(mark.width_km) > 0 && Number(mark.height_km) > 0) {
+        return { width: Number(mark.width_km), height: Number(mark.height_km),
+          bearing: Number(mark.bearing_deg) || 0, ring: null, scale: Number(mark.scale) || 1 };
+      }
+      const library = globalThis.AtlasLandformLibrary;
+      if (!library) return null;
+      if (mark.mode === 'landform') {
+        const entry = (library.landforms || []).find(item => item.id === mark.landform);
+        if (!entry) return null;
+        return { width: entry.width_km, height: entry.height_km,
+          bearing: Number(mark.bearing_deg) || 0, ring: null, scale: 1 };
+      }
+      const entry = (library.islands || []).find(item => item.id === mark.island);
+      if (!entry) return null;
+      const scale = Number(mark.scale) || 1;
+      return { width: entry.width_km * scale, height: entry.height_km * scale,
+        bearing: Number(mark.bearing_deg) || 0, ring: entry.ring, scale };
+    }
+
+    function measuredShape(east, north, box, mark) {
+      const turn = (box.bearing || 0) * Math.PI / 180;
+      const ct = Math.cos(turn);
+      const st = Math.sin(turn);
+      const points = box.ring
+        ? box.ring.map(point => [point[0] * box.scale, point[1] * box.scale])
+        : [[-box.width / 2, -box.height / 2], [box.width / 2, -box.height / 2],
+          [box.width / 2, box.height / 2], [-box.width / 2, box.height / 2]];
+      const polygon = doc.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+      polygon.setAttribute('points', points.map(([right, up]) => {
+        const x = east + right * ct + up * st;
+        const y = -(north + up * ct - right * st);
+        return `${x},${y}`;
+      }).join(' '));
+      return polygon;
+    }
+
     function brush() {
       const mode = el('flat-sculpt-mode')?.value;
+      if (mode === 'landform' || mode === 'island_outline') {
+        const opacity = Number(el('flat-sculpt-opacity')?.value);
+        const jitter = Number(el('flat-sculpt-jitter')?.value);
+        const scale = Number(el('flat-sculpt-scale')?.value);
+        return {
+          mode, radius_km: 10, amount_m: 0,
+          landform: mode === 'landform' ? el('flat-sculpt-landform')?.value : undefined,
+          island: mode === 'island_outline' ? el('flat-sculpt-island')?.value : undefined,
+          bearing_deg: Number(el('flat-sculpt-turn')?.value) || 0,
+          strength: Number.isFinite(opacity) ? opacity : 1,
+          jitter: Number.isFinite(jitter) ? jitter : 0,
+          jitter_seed: (Date.now() & 0x7fffffff) || 1,
+          stamp_blend: el('flat-sculpt-blend')?.value || 'replace',
+          scale: Number.isFinite(scale) ? scale : 1,
+        };
+      }
       const radius = preview().readMeasure(el('flat-sculpt-radius'), 300);
       const amount = preview().readMeasure(el('flat-sculpt-amount'), 800);
       return {
@@ -834,6 +968,23 @@
 
     function onPointerDown(event) {
       pressed = placing ? { x: event.clientX, y: event.clientY } : null;
+    }
+
+    function onPointerMove(event) {
+      if (!placing || !open()) {
+        if (hover) { hover = null; renderMarks(); }
+        return;
+      }
+      const mode = el('flat-sculpt-mode')?.value;
+      if (mode !== 'landform' && mode !== 'island_outline') {
+        if (hover) { hover = null; renderMarks(); }
+        return;
+      }
+      const image = el('active-map-img');
+      const rect = image && geometry()?.geoRectForImage?.(image, null, event);
+      const point = rect && geometry().pointToLatLon(rect, event.clientX, event.clientY);
+      hover = point ? { ...brush(), lat: point.lat, lon: point.lon } : null;
+      renderMarks();
     }
 
     /* A click on the map while placing marks puts one down there instead of
@@ -1075,6 +1226,13 @@
         el(id)?.addEventListener('change', () => renderHeightControls());
       }
       win.addEventListener?.('atlas:preferences-changed', () => renderHeightControls());
+      win.addEventListener?.('atlas:interface-language-changed', () => {
+        const landforms = el('flat-sculpt-landform');
+        const islands = el('flat-sculpt-island');
+        if (landforms) landforms.replaceChildren();
+        if (islands) islands.replaceChildren();
+        renderHeightControls();
+      });
       doc.addEventListener?.('cartovox:map-turned', () => {
         if (card?.ringworld || card?.torus) { renderMarks(); renderNight(); }
       });
@@ -1121,7 +1279,9 @@
       }
       const viewport = el('map-viewport');
       viewport?.addEventListener('pointerdown', onPointerDown, true);
+      viewport?.addEventListener('pointermove', onPointerMove, true);
       viewport?.addEventListener('click', onClick, true);
+      globalThis.AtlasLandformLibraryReady?.then(() => { if (open()) fillMeasuredLists(); });
       const image = el('active-map-img');
       image?.addEventListener('load', () => {
         if (!open()) return;

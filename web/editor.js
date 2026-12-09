@@ -708,6 +708,23 @@ class MapEditor {
     ['editor-stamp-blend', 'editor-stamp-invert'].forEach(id =>
       this.listen(document.getElementById(id), 'change', stampChanged));
     this.listen(stampTurn, 'input', stampChanged);
+    const landformChanged = () => {
+      this.setLandformTurnDeg(document.getElementById('editor-landform-turn')?.value);
+      this.renderLandformNote();
+      this.renderLandformReadouts();
+      this.updateToolControls();
+      this.refreshImmediatePreview();
+    };
+    ['editor-landform', 'editor-landform-blend', 'editor-island-outline'].forEach(id =>
+      this.listen(document.getElementById(id), 'change', landformChanged));
+    ['editor-landform-turn', 'editor-landform-opacity', 'editor-landform-jitter',
+      'editor-island-scale'].forEach(id =>
+      this.listen(document.getElementById(id), 'input', landformChanged));
+    this.listen(window, 'atlas:interface-language-changed', () => this.fillLandformLists());
+    globalThis.AtlasLandformLibraryReady?.then(() => {
+      if (this._disposed) return;
+      this.fillLandformLists();
+    });
     this.listen(document.getElementById('editor-stamp-image-choose'), 'click', () => {
       document.getElementById('editor-stamp-image-file')?.click();
     });
@@ -1628,8 +1645,13 @@ class MapEditor {
     }
     document.querySelectorAll('#sculpt-control-grid [data-sculpt-control]')
       .forEach(control => {
-        control.hidden = !controls.has(control.dataset.sculptControl);
+        const names = (control.dataset.sculptControl || '').split(/\s+/);
+        control.hidden = !names.some(name => controls.has(name));
       });
+    if (controls.has('measured') || controls.has('outline') || controls.has('placed')) {
+      this.renderLandformNote();
+      this.renderLandformReadouts();
+    }
     this.levelPalette?.sync();
     if (controls.has('coast-lasso')) this.coastLassoSettings();
     // A caldera's depth is a share of its summit; the other craters' depths
@@ -1797,6 +1819,7 @@ class MapEditor {
       this.brushIrregularity, { blend_km: this.brushBlendKm,
         crater: this.craterSettings(),
         stamp: this.stampSettings(),
+        landform: this.landformSettings(),
         island: { shape: this.islandShape(), crisp: this.islandCrisp(),
           overwrite: this.brushOverwrite } }) || null;
   }
@@ -2004,6 +2027,128 @@ class MapEditor {
     const output = document.getElementById('editor-stamp-turn-val');
     if (output) output.textContent = `${turn}°`;
     return turn;
+  }
+
+  /** The measured landform or island outline, as its controls stand. */
+  landformSettings() {
+    const library = globalThis.AtlasLandformLibrary;
+    const island = this.activeTool === 'island-outline';
+    const select = document.getElementById(island ? 'editor-island-outline' : 'editor-landform');
+    const list = island ? library?.islands : library?.landforms;
+    const entry = list?.find(item => item.id === select?.value) || null;
+    const turn = Number(document.getElementById('editor-landform-turn')?.value);
+    const opacity = Number(document.getElementById('editor-landform-opacity')?.value);
+    const jitter = Number(document.getElementById('editor-landform-jitter')?.value);
+    const scale = Number(document.getElementById('editor-island-scale')?.value);
+    return {
+      entry, blend: document.getElementById('editor-landform-blend')?.value || 'replace',
+      turnDeg: Number.isFinite(turn) ? turn : 0,
+      opacity: Number.isFinite(opacity) ? opacity : 1,
+      jitter: Number.isFinite(jitter) ? jitter : 0,
+      scale: Number.isFinite(scale) ? scale : 1,
+      seed: this.landformSeed(),
+    };
+  }
+
+  landformSeed() {
+    if (!Number.isFinite(this._landformSeed)) this._landformSeed = (Date.now() & 0x7fffffff) || 1;
+    return this._landformSeed;
+  }
+
+  /** The landform's turn, clockwise from north. Its size stays the measurement. */
+  setLandformTurnDeg(value) {
+    const input = document.getElementById('editor-landform-turn');
+    const number = Number(value);
+    const step = Number(input?.step) || 5;
+    const turn = Number.isFinite(number) ? ((Math.round(number / step) * step) % 360 + 360) % 360 : 0;
+    if (input) input.value = String(turn);
+    const output = document.getElementById('editor-landform-turn-val');
+    if (output) output.textContent = `${turn}°`;
+    return turn;
+  }
+
+  landformKindName(kind) {
+    if (kind === 'crater') return editorText('Crater');
+    if (kind === 'caldera') return editorText('Caldera');
+    if (kind === 'fjord') return editorText('Fjord');
+    if (kind === 'delta') return editorText('Delta');
+    if (kind === 'atoll') return editorText('Atoll');
+    if (kind === 'mesa') return editorText('Mesa');
+    if (kind === 'canyon') return editorText('Canyon');
+    if (kind === 'volcano') return editorText('Volcano');
+    if (kind === 'ice') return editorText('Ice sheet');
+    if (kind === 'rift') return editorText('Rift');
+    if (kind === 'range') return editorText('Range');
+    if (kind === 'plateau') return editorText('Plateau');
+    return editorText('Landform');
+  }
+
+  /** The landform and island lists, grouped by kind. Place names stay as recorded. */
+  fillLandformLists() {
+    const library = globalThis.AtlasLandformLibrary;
+    const landforms = document.getElementById('editor-landform');
+    const islands = document.getElementById('editor-island-outline');
+    if (!library || !landforms || !islands) return;
+    const chosenLand = landforms.value;
+    const chosenIsland = islands.value;
+    landforms.replaceChildren();
+    const order = ['crater', 'caldera', 'fjord', 'delta', 'atoll', 'mesa', 'canyon',
+      'volcano', 'ice', 'rift', 'range', 'plateau'];
+    const groups = new Map();
+    for (const item of library.landforms || []) {
+      const kind = order.includes(item.kind) ? item.kind : 'other';
+      if (!groups.has(kind)) groups.set(kind, []);
+      groups.get(kind).push(item);
+    }
+    for (const kind of [...order, 'other']) {
+      const items = groups.get(kind);
+      if (!items?.length) continue;
+      const group = document.createElement('optgroup');
+      group.label = this.landformKindName(kind);
+      for (const item of items) {
+        const option = document.createElement('option');
+        option.value = item.id;
+        option.textContent = item.name;
+        group.append(option);
+      }
+      landforms.append(group);
+    }
+    if (chosenLand) landforms.value = chosenLand;
+    islands.replaceChildren();
+    for (const item of library.islands || []) {
+      const option = document.createElement('option');
+      option.value = item.id;
+      option.textContent = item.name;
+      islands.append(option);
+    }
+    if (chosenIsland) islands.value = chosenIsland;
+    this.renderLandformNote();
+    this.renderLandformReadouts();
+  }
+
+  renderLandformNote() {
+    const note = document.getElementById('editor-landform-note');
+    const entry = this.landformSettings().entry;
+    if (!note) return;
+    if (!entry || this.activeTool !== 'measured') {
+      note.textContent = '';
+      return;
+    }
+    const across = Math.max(Number(entry.width_km) || 0, Number(entry.height_km) || 0);
+    note.textContent = [entry.place, editorText('{size} across', {
+      size: editorDisplayUnit('distance-km', across, across < 10 ? 1 : 0) })].filter(Boolean).join(' · ');
+  }
+
+  renderLandformReadouts() {
+    const opacity = Number(document.getElementById('editor-landform-opacity')?.value);
+    const jitter = Number(document.getElementById('editor-landform-jitter')?.value);
+    const scale = Number(document.getElementById('editor-island-scale')?.value);
+    const opacityOut = document.getElementById('editor-landform-opacity-val');
+    const jitterOut = document.getElementById('editor-landform-jitter-val');
+    const scaleOut = document.getElementById('editor-island-scale-val');
+    if (opacityOut) opacityOut.textContent = `${Math.round((Number.isFinite(opacity) ? opacity : 1) * 100)}%`;
+    if (jitterOut) jitterOut.textContent = `${Math.round((Number.isFinite(jitter) ? jitter : 0) * 100)}%`;
+    if (scaleOut) scaleOut.textContent = `${(Number.isFinite(scale) ? scale : 1).toFixed(1)}×`;
   }
 
   /** The author's own image for the Stamp tool (AtlasSculptPreview
@@ -4904,15 +5049,18 @@ class MapEditor {
       if (geometry && planet && preview) {
         const reach = geometry.greatCircleDistanceKm(
           gesture.anchor, point, planet);
-        if (reach != null) {
+        if (reach != null && this.activeGesture().size) {
           this.setBrushRadiusKm(preview.brushRadiusForFootprint(
             this.activeTool, reach));
         }
         if (this.activeGesture().direction && travelled > GESTURE_MOVE_PX) {
           const bearing = geometry.initialBearingDegrees(gesture.anchor, point);
           // The brushes describe an axis, so a drag south-west and a drag
-          // north-east mean the same range.
+          // north-east mean the same range. A stamp or a measured landform
+          // turns through a whole circle and keeps its size.
           if (bearing != null && this.activeTool === 'stamp') this.setStampTurnDeg(bearing);
+          else if (bearing != null && (this.activeTool === 'measured'
+            || this.activeTool === 'island-outline')) this.setLandformTurnDeg(bearing);
           else if (bearing != null) this.setBrushBearingDeg(((bearing % 180) + 180) % 180);
         }
       }
@@ -8093,6 +8241,7 @@ class MapEditor {
                 ? `${editorText('Moved island')} · ${this.islandMoveSummary(operation)}`
               : window.AtlasSculptPreview?.isCrater?.(operation) ? this.craterLabel(operation)
               : window.AtlasSculptPreview?.isStamp?.(operation) ? this.stampLabel(operation)
+              : window.AtlasSculptPreview?.isMeasured?.(operation) ? this.landformLabel(operation)
                 : operation.mode === 'level' ? editorText('Level all land') : editorText('Terrain edit')));
       const state = operation.enabled === false ? 'disabled' : 'active';
       const title = document.createElement('button');
@@ -8527,12 +8676,14 @@ class MapEditor {
       operation.lon = centre.lon;
       operation.path = [{ lat: centre.lat, lon: centre.lon }];
     }
-    if (window.AtlasSculptPreview?.isStamp?.(operation)) {
+    if (window.AtlasSculptPreview?.isStamp?.(operation)
+        || window.AtlasSculptPreview?.isMeasured?.(operation)) {
       // A stamp is a stroke of one centre too. Its draft gives way to the
       // edit, and stays away until the pointer moves on.
       operation.path = [{ lat: operation.lat, lon: operation.lon }];
       this._stampHeldAt = this._pointerClient ? { ...this._pointerClient } : null;
       this.live?.dropDraft?.();
+      if (window.AtlasSculptPreview?.isMeasured?.(operation)) this._landformSeed = null;
     }
     const label = operation.label || operation.mode || 'terrain edit';
     delete operation.label;
@@ -8682,6 +8833,9 @@ class MapEditor {
       } else if (preview.isStamp?.(operation)) {
         button.textContent = `${index + 1} · ${this.stampLabel(operation)}`;
         button.title = editorText('Show the stamp');
+      } else if (preview.isMeasured?.(operation)) {
+        button.textContent = `${index + 1} · ${this.landformLabel(operation)}`;
+        button.title = editorText('Show the landform');
       } else if (operation.mode === 'stroke') {
         const modeName = preview.heightModeLabel(operation.height_mode, editorText);
         const toolName = modeName || editorText(this.strokeToolName(operation.tool));
@@ -8838,6 +8992,7 @@ class MapEditor {
       cliff: 'Cliff', canyon: 'Canyon', mesa: 'Mesa',
       forest: 'Forest', clearing: 'Clearing', move_island: 'Move island',
       crater: 'Crater', stamp: 'Stamp', coast_lasso: 'Coast lasso',
+      landform: 'Landform', island_outline: 'Island outline',
     })[stroke] || 'Stroke';
   }
 
@@ -8971,6 +9126,55 @@ class MapEditor {
     const centre = geometry.latLonToPoint(
       { left: 0, top: 0, width: plate.width, height: plate.height }, lat, lon);
     const label = options.prospective ? 'S' : String(index + 1);
+    return `<g class="${classes.join(' ')}">`
+      + this.pathMarkup(preview.footprintSegments({ polygon: corners }, planet, 1), plate,
+        'sculpt-footprint is-nominal')
+      + this.markerMarkup(centre, label) + '</g>';
+  }
+
+  /** A measured landform or island outline, in the Edits list's words. */
+  landformLabel(operation) {
+    const library = globalThis.AtlasLandformLibrary;
+    const island = operation.tool === 'island_outline';
+    const entry = (island ? library?.islands : library?.landforms)
+      ?.find(item => item.id === (island ? operation.island : operation.landform));
+    const across = editorDisplayUnit('distance-km',
+      Math.max(Number(operation.width_km) || 0, Number(operation.height_km) || 0), 0);
+    const blend = operation.stamp_blend === 'raise' ? editorText('Raise')
+      : operation.stamp_blend === 'lower' ? editorText('Lower')
+        : operation.stamp_blend === 'max' ? editorText('Max (raise only)')
+          : operation.stamp_blend === 'min' ? editorText('Min (cut only)')
+            : editorText('Replace');
+    return [editorText(island ? 'Island outline' : 'Landform'), entry?.name || '',
+      editorText('{size} across', { size: across }), island ? '' : blend].filter(Boolean).join(' · ');
+  }
+
+  /** The rectangle a measured landform or island occupies, turned as it is. */
+  landformMarkup(operation, index, plate, options = {}) {
+    const preview = window.AtlasSculptPreview;
+    const geometry = window.AtlasMapGeometry;
+    const planet = this.live?.grid?.radiusKm || this.currentPlanetRadiusKm();
+    const lat = Number(operation.path?.[0]?.lat ?? operation.lat);
+    const lon = Number(operation.path?.[0]?.lon ?? operation.lon);
+    const halfW = Number(operation.width_km) / 2;
+    const halfH = Number(operation.height_km) / 2;
+    if (!planet || !Number.isFinite(lat) || !Number.isFinite(lon) || !(halfW > 0) || !(halfH > 0)) return '';
+    const reach = Math.hypot(halfW, halfH) / planet * 180 / Math.PI;
+    const corner = Math.atan2(halfW, halfH) * 180 / Math.PI;
+    const turn = Number(operation.bearing_deg || 0);
+    const corners = [corner, 180 - corner, 180 + corner, 360 - corner].map(angle => {
+      const point = geometry.destinationPoint({ lat, lon }, turn + angle, reach);
+      return { lat: point.lat, lon: point.lon };
+    });
+    const kind = ['lower', 'min'].includes(operation.stamp_blend) ? 'is-lower' : 'is-raise';
+    const classes = ['sculpt-operation', kind, 'is-stamp'];
+    if (options.prospective) classes.push('is-prospective');
+    if (operation.enabled === false) classes.push('is-disabled');
+    if (!options.prospective && (this.selectedOperationIndex === index
+        || this.hoverOperationIndex === index)) classes.push('is-selected');
+    const centre = geometry.latLonToPoint(
+      { left: 0, top: 0, width: plate.width, height: plate.height }, lat, lon);
+    const label = options.prospective ? 'L' : String(index + 1);
     return `<g class="${classes.join(' ')}">`
       + this.pathMarkup(preview.footprintSegments({ polygon: corners }, planet, 1), plate,
         'sculpt-footprint is-nominal')
@@ -9121,6 +9325,9 @@ class MapEditor {
     }
     if (preview.isStamp?.(operation)) {
       return options.applied ? '' : this.stampMarkup(operation, index, plate, options);
+    }
+    if (preview.isMeasured?.(operation)) {
+      return options.applied ? '' : this.landformMarkup(operation, index, plate, options);
     }
     if (operation.mode === 'stroke') {
       return options.prospective || options.applied ? ''
@@ -9406,7 +9613,9 @@ class MapEditor {
      pointer and while it is dragged out, before it is set down: the same
      record the click adds (sculpt-live showDraft). */
   scheduleStampDraft() {
-    if (this._stampDraftFrame || (!this.live?.draft && this.activeTool !== 'stamp')) return;
+    const drafting = this.activeTool === 'stamp' || this.activeTool === 'measured'
+      || this.activeTool === 'island-outline';
+    if (this._stampDraftFrame || (!this.live?.draft && !drafting)) return;
     this._stampDraftFrame = requestAnimationFrame(() => {
       this._stampDraftFrame = 0;
       this.syncStampDraft();
@@ -9421,7 +9630,8 @@ class MapEditor {
     if (held && client && Math.hypot(client.x - held.x, client.y - held.y) > GESTURE_MOVE_PX) {
       this._stampHeldAt = null;
     }
-    const placing = this.activeTool === 'stamp' && !this._liveHeld
+    const placing = (this.activeTool === 'stamp' || this.activeTool === 'measured'
+      || this.activeTool === 'island-outline') && !this._liveHeld
       && (this.gesture ? ['press', 'sizing', 'height'].includes(this.gesture.phase)
         : Boolean(this.pointerCoordinate) && !this._stampHeldAt);
     const draft = placing ? this.prospectiveOperation() : null;

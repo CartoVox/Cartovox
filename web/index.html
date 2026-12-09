@@ -3916,6 +3916,8 @@
                         <button class="editor-tool-btn" data-tool="basin" title="A structural depression" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-basin"/></svg><span data-i18n="Basin">Basin</span></button>
                         <button class="editor-tool-btn" data-tool="crater" title="A caldera on a summit, an impact crater or a maar; the rain decides whether it holds a lake" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-crater"/></svg><span data-i18n="Crater">Crater</span></button>
                         <button class="editor-tool-btn" data-tool="stamp" title="Set down a whole landform at once: a volcano, a mesa, a fjord, a dune field and more, or your own greyscale image" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-stamp"/></svg><span data-i18n="Stamp">Stamp</span></button>
+                        <button class="editor-tool-btn" data-tool="measured" title="Place a measured landform at its true size" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-stamp"/></svg><span data-i18n="Landform">Landform</span></button>
+                        <button class="editor-tool-btn" data-tool="island-outline" title="Drop a real island outline and scale it" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-island"/></svg><span data-i18n="Island outline">Island outline</span></button>
                         <button class="editor-tool-btn" data-tool="land" title="A shaped island, even over deep sea (I)" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-island"/></svg><span data-i18n="Island">Island</span></button>
                         <button class="editor-tool-btn" data-tool="built-island" title="Manmade stone ground in the shape you draw: paved, walled against the sea, never worn by it" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-built-island"/></svg><span data-i18n="Built island">Built island</span></button>
                         <button class="editor-tool-btn" data-tool="move-island" title="Pick up any island or continent and set it down elsewhere on the globe, turned if you like; it keeps its shape and true size" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-move-island"/></svg><span data-i18n="Move island">Move island</span></button>
@@ -4151,6 +4153,47 @@
                           <input type="checkbox" id="editor-stamp-invert"> <span data-i18n="Dig instead">Dig instead</span>
                         </label>
                       </div>
+                      <label class="slider" data-sculpt-control="measured" hidden>
+                        <span data-i18n="Landform">Landform</span>
+                        <select id="editor-landform" aria-label="Landform" data-i18n-attrs="aria-label"></select>
+                      </label>
+                      <output class="sculpt-stamp-note" id="editor-landform-note" for="editor-landform" data-sculpt-control="measured" aria-live="polite" hidden></output>
+                      <label class="slider" data-sculpt-control="measured" hidden>
+                        <span data-i18n="Blend">Blend</span>
+                        <select id="editor-landform-blend" aria-label="Blend" data-i18n-attrs="aria-label">
+                          <option value="replace" selected data-i18n="Replace">Replace</option>
+                          <option value="raise" data-i18n="Raise">Raise</option>
+                          <option value="lower" data-i18n="Lower">Lower</option>
+                          <option value="max" data-i18n="Max (raise only)">Max (raise only)</option>
+                          <option value="min" data-i18n="Min (cut only)">Min (cut only)</option>
+                        </select>
+                      </label>
+                      <p class="side-note" data-sculpt-control="measured" hidden data-i18n="Measured from NOAA ETOPO 2022 (CC0), placed at its true size. Heights are metres above the stamp's own edge.">Measured from NOAA ETOPO 2022 (CC0), placed at its true size. Heights are metres above the stamp's own edge.</p>
+                      <label class="slider" data-sculpt-control="outline" hidden>
+                        <span data-i18n="Island outline">Island outline</span>
+                        <select id="editor-island-outline" aria-label="Island outline" data-i18n-attrs="aria-label"></select>
+                      </label>
+                      <label class="slider" data-sculpt-control="outline" hidden>
+                        <span data-i18n="Scale">Scale</span>
+                        <input type="range" id="editor-island-scale" min="0.1" max="8" step="0.1" value="1">
+                        <output id="editor-island-scale-val">1×</output>
+                      </label>
+                      <p class="side-note" data-sculpt-control="outline" hidden data-i18n="An outline from Natural Earth, public domain. Scale 1 is the island's true size.">An outline from Natural Earth, public domain. Scale 1 is the island's true size.</p>
+                      <label class="slider" data-sculpt-control="placed" hidden>
+                        <span title="How far it is turned clockwise from north; a drag on the map turns it too" data-i18n="Turn" data-i18n-attrs="title">Turn</span>
+                        <input type="range" id="editor-landform-turn" min="0" max="355" step="5" value="0">
+                        <output id="editor-landform-turn-val">0°</output>
+                      </label>
+                      <label class="slider" data-sculpt-control="placed" hidden>
+                        <span data-i18n="Opacity">Opacity</span>
+                        <input type="range" id="editor-landform-opacity" min="0" max="1" step="0.05" value="1">
+                        <output id="editor-landform-opacity-val">100%</output>
+                      </label>
+                      <label class="slider" data-sculpt-control="placed" hidden>
+                        <span title="A small shift, turn and scale, the same on every rebuild. Zero keeps the measurement." data-i18n="Jitter" data-i18n-attrs="title">Jitter</span>
+                        <input type="range" id="editor-landform-jitter" min="0" max="1" step="0.05" value="0">
+                        <output id="editor-landform-jitter-val">0%</output>
+                      </label>
                       <label class="slider" data-sculpt-control="blend" hidden>
                         <span title="Blend the ground around the preserved area into it over this distance; Hard edge keeps a step" data-i18n="Soft edge" data-i18n-attrs="title">Soft edge</span>
                         <input type="range" id="editor-blend-slider" min="0" max="1000" step="1" value="0" data-scale="log0" data-min="10" data-max="500">
@@ -5828,7 +5871,31 @@
                     <option value="lower" data-i18n="Lower the ground">Lower the ground</option>
                     <option value="land" data-i18n="Paint land">Paint land</option>
                     <option value="sea" data-i18n="Paint sea">Paint sea</option>
+                    <option value="landform" data-i18n="Landform">Landform</option>
+                    <option value="island_outline" data-i18n="Island outline">Island outline</option>
                   </select></label>
+                <label id="flat-sculpt-landform-field" hidden><span data-i18n="Landform">Landform</span>
+                  <select id="flat-sculpt-landform" aria-label="Landform" data-i18n-attrs="aria-label"></select></label>
+                <label id="flat-sculpt-island-field" hidden><span data-i18n="Island outline">Island outline</span>
+                  <select id="flat-sculpt-island" aria-label="Island outline" data-i18n-attrs="aria-label"></select></label>
+                <label id="flat-sculpt-blend-field" hidden><span data-i18n="Blend">Blend</span>
+                  <select id="flat-sculpt-blend" aria-label="Blend" data-i18n-attrs="aria-label">
+                    <option value="replace" selected data-i18n="Replace">Replace</option>
+                    <option value="raise" data-i18n="Raise">Raise</option>
+                    <option value="lower" data-i18n="Lower">Lower</option>
+                    <option value="max" data-i18n="Max (raise only)">Max (raise only)</option>
+                    <option value="min" data-i18n="Min (cut only)">Min (cut only)</option>
+                  </select></label>
+                <label id="flat-sculpt-turn-field" hidden><span data-i18n="Turn">Turn</span>
+                  <input id="flat-sculpt-turn" type="number" min="0" max="359" step="1" value="0"></label>
+                <label id="flat-sculpt-opacity-field" hidden><span data-i18n="Opacity">Opacity</span>
+                  <input id="flat-sculpt-opacity" type="number" min="0" max="1" step="0.05" value="1"></label>
+                <label id="flat-sculpt-jitter-field" hidden><span data-i18n="Jitter">Jitter</span>
+                  <input id="flat-sculpt-jitter" type="number" min="0" max="1" step="0.05" value="0"></label>
+                <label id="flat-sculpt-scale-field" hidden><span data-i18n="Scale">Scale</span>
+                  <input id="flat-sculpt-scale" type="number" min="0.1" max="8" step="0.1" value="1"></label>
+                <p id="flat-sculpt-measured-note" class="side-note" hidden data-i18n="The outline shows where it lands. The height is applied when you rebuild. On a ring this is true scale in surface kilometres.">The outline shows where it lands. The height is applied when you rebuild. On a ring this is true scale in surface kilometres.</p>
+                <p id="flat-sculpt-source-note" class="side-note" hidden data-i18n="Heights from NOAA ETOPO 2022 (CC0). Island outlines from Natural Earth (public domain).">Heights from NOAA ETOPO 2022 (CC0). Island outlines from Natural Earth (public domain).</p>
                 <label><span><span data-i18n="Brush radius">Brush radius</span> (<span data-sculpt-unit>km</span>)</span>
                   <input id="flat-sculpt-radius" type="number" min="10" max="5000" step="0.001" value="300" inputmode="decimal"></label>
                 <label id="flat-sculpt-height-mode-field"><span data-i18n="Height mode">Height mode</span>
@@ -14009,6 +14076,7 @@
        screen, so it loads with three.js, after the Library is up. -->
   <script src="globe.js" defer type="application/x-cartovox-workspace" data-workspace-asset="planet"></script>
   <script src="globe-turntable.js" defer type="application/x-cartovox-workspace" data-workspace-asset="planet"></script>
+  <script src="landform-library.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="sculpt-engine.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="sculpt-live.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="sculpt-fine-patch.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

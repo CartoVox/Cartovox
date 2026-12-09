@@ -21,6 +21,22 @@ The adjacent JSON records the exact sampling request, orientation, checksum
 and limitations. `tools/build_earth_example.py` reproduces the 1° example; pass
 `--resolution 025deg` to reproduce the Real Earth foundation.
 
+## Measured landforms
+
+Sculpt’s Landform tool places small heightfields cut from NOAA ETOPO 2022 v1
+15 arc-second ice-surface elevations. Elevations are metres above the EGM2008
+geoid, positive up. Each stamp is stored relative to the median of its own
+border, so its edge sits on the ground under it. The Island outline tool
+places coastlines from Natural Earth’s public-domain 1:10,000,000 land
+polygons. Both ship in `web/assets/landforms/library.json`, with each stamp’s
+name, place, bounding box, source, version and licence in that file.
+
+NOAA National Centers for Environmental Information. 2022: ETOPO 2022
+15 Arc-Second Global Relief Model. DOI: https://doi.org/10.25921/fd45-gt74.
+NOAA dedicates these data under CC0-1.0. Natural Earth land is public domain
+(https://www.naturalearthdata.com/). `tools/cut_landform_stamps.py` reproduces
+the library from those sources. The app does not download them.
+
 ## Print colour profile
 
 `assets/icc/FOGRA39L_coated.icc` (`_internal/assets/icc/` in an installed copy)

@@ -349,6 +349,19 @@
       intensityLabel: 'Height',
       defaults: { intensity: 1500, strength: 1, hardness: 0.8 },
     },
+    // A measured landform (world/landform_stamps.py): true size, one centre.
+    measured: {
+      name: 'Landform', kind: 'shape', controls: ['measured', 'placed'],
+      description: 'Places a measured landform from a real place, at its true size. Turn it, set its opacity, and choose how it meets the ground.',
+      instruction: 'Click to set it down at its true size, or hold and drag to turn it. It shows on the map at once.',
+      defaults: {},
+    },
+    'island-outline': {
+      name: 'Island outline', kind: 'shape', controls: ['outline', 'placed'],
+      description: "Drops a real island's outline and raises the sea inside it to a low coast. Scale 1 is the island's true size.",
+      instruction: 'Click to set it down, or hold and drag to turn it. It shows on the map at once.',
+      defaults: {},
+    },
     land: {
       name: 'Add island', kind: 'shape',
       controls: ['island-shape', 'radius', 'intensity', 'aspect', 'bearing', 'irregularity', 'overwrite'],
@@ -737,7 +750,9 @@
       size: controls.includes('radius'),
       height: controls.includes('intensity'),
       // A stamp's drag turns it, a whole turn round (its own Turn control).
-      direction: (controls.includes('bearing') || controls.includes('stamp')) && !profile.path,
+      // A measured landform's drag turns it too, and does not resize it.
+      direction: (controls.includes('bearing') || controls.includes('stamp')
+        || controls.includes('placed')) && !profile.path,
       path: Boolean(profile.path),
     };
   }
@@ -757,6 +772,9 @@
       return t('Drag over the land to mark mountains · each stroke joins the guide · Undo takes the last one back');
     }
     const gesture = toolGesture(tool);
+    if (tool === 'measured' || tool === 'island-outline') {
+      return t('Click to set it down at its true size · hold and drag to turn it · Esc cancels');
+    }
     if (gesture.paint) {
       const profile = toolProfile(tool);
       return profile.invert
@@ -925,6 +943,11 @@
     return operation?.mode === 'stroke' && operation?.tool === 'stamp';
   }
 
+  function isMeasured(operation) {
+    return operation?.mode === 'stroke'
+      && (operation?.tool === 'landform' || operation?.tool === 'island_outline');
+  }
+
   /* An image is kept in a stamp's record at most this many pixels a side
      (world/sculpt_stamp.MAX_IMAGE_SIDE allows twice it). */
   const STAMP_IMAGE_SIDE = 128;
@@ -1050,6 +1073,37 @@
           ...(shape === 'image' ? { stamp_image: { ...stamp.image } } : {}),
           label: 'stamp' };
       }
+      case 'measured':
+      case 'island-outline': {
+        const land = (extra && extra.landform) || {};
+        const entry = land.entry;
+        if (!entry) return null;
+        const scale = tool === 'island-outline'
+          ? Math.max(0.1, Math.min(8, Number(land.scale) || 1)) : 1;
+        const width = Number(entry.width_km) * scale;
+        const height = Number(entry.height_km) * scale;
+        const longer = Math.max(width, height, 1);
+        const turn = Number(land.turnDeg);
+        const opacity = Number(land.opacity);
+        const jitter = Number(land.jitter);
+        const blends = ['raise', 'lower', 'replace', 'max', 'min'];
+        return {
+          mode: 'stroke',
+          tool: tool === 'island-outline' ? 'island_outline' : 'landform',
+          ...(tool === 'island-outline'
+            ? { island: entry.id, scale } : { landform: entry.id }),
+          radius_km: longer / 2,
+          width_km: width,
+          height_km: height,
+          bearing_deg: Number.isFinite(turn) ? ((turn % 360) + 360) % 360 : 0,
+          strength: Number.isFinite(opacity) ? Math.max(0, Math.min(1, opacity)) : 1,
+          stamp_blend: blends.includes(land.blend) ? land.blend : 'replace',
+          jitter: Number.isFinite(jitter) ? Math.max(0, Math.min(1, jitter)) : 0,
+          jitter_seed: (Number(land.seed) >>> 0) & 0x7fffffff,
+          affect: 'all', keep_coast: false, hardness: 1,
+          label: entry.name,
+        };
+      }
       case 'land': {
         // A ring and a crisp edge (world/crisp_coasts.py) are written only
         // when chosen, so a plain island's record is as it always was.
@@ -1079,6 +1133,7 @@
     if (mode === 'mountain_guide') return 'guide';
     if (isCrater(operation)) return 'lower';
     if (isStamp(operation)) return Number(operation?.delta_m || 0) >= 0 ? 'raise' : 'lower';
+    if (isMeasured(operation)) return ['lower', 'min'].includes(operation.stamp_blend) ? 'lower' : 'raise';
     // A stroke painted on a continent map: drawn as its tool is.
     if (mode === 'fold') {
       const tool = String(operation?.tool || 'raise');
@@ -1599,6 +1654,7 @@
     STAMP_BLENDS,
     STAMP_IMAGE_SIDE,
     isStamp,
+    isMeasured,
     stampImageRecord,
     readStampImageFile,
     operationKind,

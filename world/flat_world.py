@@ -66,7 +66,7 @@ SEASON_MONTHS = {"midwinter": (11, 0), "spring": (2, 3), "midsummer": (5, 6),
 #: The Library's card pictures, copies of two of the maps.
 CARD_SHEETS = {"relief": "01_relief.png", "biomes": "02_biomes.png"}
 #: Sculpt marks: raise or lower the ground, or paint land or sea.
-SCULPT_MODES = ("raise", "lower", "land", "sea")
+SCULPT_MODES = ("raise", "lower", "land", "sea", "landform", "island_outline")
 #: The most marks a world keeps, and the brush's reach and push.
 SCULPT_LIMIT = 400
 SCULPT_RADIUS_KM = (10.0, 5000.0)
@@ -439,6 +439,9 @@ def clean_mark(raw) -> Dict[str, Any]:
     mode = str(raw.get("mode") or "")
     if mode not in SCULPT_MODES:
         raise ValueError(Text("A sculpt mark raises, lowers, paints land or paints sea"))
+    if mode in ("landform", "island_outline"):
+        from .landform_stamps import clean_flat_mark
+        return clean_flat_mark(raw)
     try:
         x_km = float(raw["x_km"])
         y_km = float(raw["y_km"])
@@ -501,6 +504,10 @@ def apply_sculpt(grid, elevation, marks) -> np.ndarray:
     from .sculpt_height import height_gap
     out = np.asarray(elevation, dtype=np.float64).copy()
     for mark in marks:
+        if mark["mode"] in ("landform", "island_outline"):
+            from .landform_stamps import apply_flat
+            apply_flat(grid, out, mark)
+            continue
         east, north = grid.offsets_km(mark["x_km"], mark["y_km"])
         reach = np.clip(1.0 - np.hypot(east, north) / mark["radius_km"], 0.0, 1.0)
         weight = reach * reach * (3.0 - 2.0 * reach)

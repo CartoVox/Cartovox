@@ -44,7 +44,8 @@ from .ui_text import Text
 STROKE_TOOLS = (
     "raise", "lower", "smooth", "flatten", "noise", "mountains", "coast",
     "land", "sea", "terrace", "cliff", "forest", "clearing", "biome", "canyon", "mesa",
-    "crater", "weather", "erode", "shore", "stamp", coast_lasso.TOOL, *sculpt_terrace.TOOLS,
+    "crater", "weather", "erode", "shore", "stamp", "landform", "island_outline",
+    coast_lasso.TOOL, *sculpt_terrace.TOOLS,
 )
 #: Weather wears crests down to the smoothed ground at full strength and
 #: fills hollows toward it at this share: material comes off the heights
@@ -358,6 +359,17 @@ def validate_stroke(operation: Mapping[str, Any], *,
         from .sculpt_stamp import validate as validate_stamp
         params.update(validate_stamp(operation))
         params["pressure"] = "none"
+    if tool in ("landform", "island_outline"):
+        # A measured landform or a real island outline, at its true size.
+        # The brush's 1,500 km clamp has already run; the footprint's own
+        # reach replaces it, and only for these two tools.
+        from .landform_stamps import validate as validate_landform
+        params.update(validate_landform(operation))
+        params["radius_km"] = params["reach_km"]
+        params["affect"] = "all"
+        params["keep_coast"] = False
+        params["pressure"] = "none"
+        params["hardness"] = 1.0
     if tool == "reterrace":
         params["softness"] = _number(operation, "softness", 0.2, 0.0, 1.0,
                                      "terrace softness")
@@ -502,6 +514,9 @@ def stroke_weights(grid, params: Mapping[str, Any]
         return weights, 0, grid.h - 1
     if params["tool"] == "stamp":
         return stamp_weights(grid, params)
+    if params["tool"] in ("landform", "island_outline"):
+        from .landform_stamps import band_weights
+        return band_weights(grid, params)
     nodes = params["nodes"]
     radius_km = float(params["radius_km"])
     hardness = float(params["hardness"])
@@ -716,6 +731,10 @@ def apply_stroke(grid, out: np.ndarray, operation: Mapping[str, Any],
     if tool in WOODLAND_TOOLS or tool == "biome":
         # Forest, clearing and a painted biome do not move the ground.
         return
+    if tool in ("landform", "island_outline"):
+        from .landform_stamps import apply_band
+        apply_band(grid, out, params)
+        return
     weights, first, last = stroke_weights(grid, params)
     band = out[first:last + 1]
     base = band.copy()
@@ -887,6 +906,9 @@ def describe_stroke(operation: Mapping[str, Any], planet_radius_km: float) -> st
     if params["tool"] == "stamp":
         from .sculpt_stamp import describe
         return describe(params)
+    if params["tool"] in ("landform", "island_outline"):
+        from .landform_stamps import describe as describe_landform
+        return describe_landform(params)
     if params["fill"] == "whole":
         return f"{params['tool']} · whole {'region' if params.get('area') else 'map'}"
     if params["tool"] == "biome":

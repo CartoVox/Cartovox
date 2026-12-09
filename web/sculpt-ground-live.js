@@ -54,7 +54,8 @@
      is shown at once too, until the server's measurement replaces it
      (craterGround, the layer's `place`). */
   const LIVE_TOOLS = Object.freeze(['raise', 'lower', 'smooth', 'weather', 'shore', 'flatten',
-    'noise', 'mountains', 'coast', 'land', 'sea', 'terrace', 'reterrace', 'cliff', 'canyon', 'mesa', 'stamp']);
+    'noise', 'mountains', 'coast', 'land', 'sea', 'terrace', 'reterrace', 'cliff', 'canyon', 'mesa',
+    'stamp', 'landform', 'island_outline']);
   /* world/continent_sculpt.REGION_MIN_RADIUS_KM and the World map's own. */
   const REGION_MIN_RADIUS_KM = 0.1;
   const MIN_RADIUS_KM = 5.0;
@@ -80,6 +81,9 @@
     if (!params.nodes.length) return null;
     const radius = Number(op.radius_km === undefined || op.radius_km === null ? 100 : op.radius_km);
     params.radiusKm = Number.isFinite(radius) ? clip(radius, minRadiusKm, MAX_RADIUS_KM) : 100;
+    if (op.tool === 'landform' || op.tool === 'island_outline') {
+      params.radiusKm = params.reachKm;
+    }
     params.planetKm = Number(planetRadiusKm);
     return params;
   }
@@ -310,6 +314,9 @@
       layStamp(params, lat, lon, weights, cells);
       stampGround(params, z, lat, lon, weights, cells, reached, out);
       return out;
+    }
+    if (params.tool === 'landform' || params.tool === 'island_outline') {
+      return engineOf().paintMeasured(params, lat, lon, z, reached);
     }
     const side = params.tool === 'cliff'
       ? { plain: new Float64Array(n), signed: new Float64Array(n).fill(Infinity) } : null;

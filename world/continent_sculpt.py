@@ -367,6 +367,9 @@ def cell_weights(params: Mapping[str, Any], lat: np.ndarray, lon: np.ndarray,
         from . import sculpt_stamp
         u, v = sculpt_stamp.frame(params, _unit(lat, lon), params["planet_radius_km"])
         return sculpt_stamp.edge_weights(params, u, v)
+    if params["tool"] in ("landform", "island_outline"):
+        from .landform_stamps import cell_weight
+        return cell_weight(params, lat, lon)
     planet = float(params["planet_radius_km"])
     radius_km = float(params["radius_km"])
     xyz = _unit(lat, lon)
@@ -456,6 +459,12 @@ def stroke_ground(params: Mapping[str, Any], z: np.ndarray, lat: np.ndarray, lon
         u, v = sculpt_stamp.frame(params, _unit(lat[selected], lon[selected]),
                                   params["planet_radius_km"])
         new = sculpt_stamp.heights(params, h, w, sculpt_stamp.value(params, u, v))
+    elif tool in ("landform", "island_outline"):
+        from .landform_stamps import paint_cells
+        painted = paint_cells(params, z, lat, lon)
+        if reached is not None:
+            painted = np.where(reached, painted, z)
+        return painted
     elif tool == coast_lasso.TOOL:
         new = coast_lasso.heights(params, h, w, _unit(lat[selected], lon[selected]),
                                   params["planet_radius_km"])
@@ -549,6 +558,13 @@ def pin_stamp_level(raw: Mapping[str, Any], params: Dict[str, Any], z: np.ndarra
     on the tile's own share of the stamp would leave a step at the tile's
     edge (world/sculpt_stamp.py). Any other edit is returned as it is."""
     from . import sculpt_stamp
+    if params.get("tool") == "landform" and params.get("base_m") is None \
+            and params.get("stamp_blend") in sculpt_stamp.LEVELLED:
+        from .landform_stamps import cell_weight
+        weights = np.where(reached, cell_weight(params, lat, lon), 0.0)
+        selected = weights > 0.0
+        level = round(sculpt_stamp.footing(z[selected], weights[selected]), 3) if selected.any() else 0.0
+        return {**dict(raw), "base_m": level}, {**params, "base_m": level}
     if (params.get("tool") != "stamp" or params.get("base_m") is not None
             or params.get("stamp_blend") not in sculpt_stamp.LEVELLED):
         return dict(raw), params
@@ -916,16 +932,22 @@ def world_stamps(world_dir: str, grid, elevation: np.ndarray) -> List[Dict[str, 
     except TypeError:
         return []
     out = []
+    from .landform_stamps import is_measured, world_level
     for op in enabled_operations(nudges):
-        if not sculpt_stamp.is_stamp(op) or is_fold(op) or op.get("made_on"):
+        measured = is_measured(op)
+        if not (sculpt_stamp.is_stamp(op) or measured) or is_fold(op) or op.get("made_on"):
             continue
         try:
             params = edit_params(op, grid.radius_km)
         except ValueError:
             continue
         record = {**dict(op), WORLD_DETAIL: True}
-        if params["stamp_blend"] in sculpt_stamp.LEVELLED and params.get("base_m") is None:
+        if (params["tool"] == "stamp" and params["stamp_blend"] in sculpt_stamp.LEVELLED
+                and params.get("base_m") is None):
             record["base_m"] = round(_world_level(grid, params, elevation), 3)
+        elif (params["tool"] == "landform" and params["stamp_blend"] in sculpt_stamp.LEVELLED
+              and params.get("base_m") is None):
+            record["base_m"] = round(world_level(grid, params, elevation), 3)
         out.append(record)
     return out
 
