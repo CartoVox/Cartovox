@@ -128,14 +128,32 @@ def _land_octave(gx, gy, columns, frequency, key, wrap_rows):
     i, j = np.floor(u).astype(np.int64), np.floor(v).astype(np.int64)
     du, dv = (u - i).astype(np.float32), (v - j).astype(np.float32)
 
+    def gradients(col, row):
+        angle = np.pi * _lattice_hash((col + row // 2) % cols, row % rows if rows else row, key)
+        return np.cos(angle), np.sin(angle)
+
+    # At map zoom many pixels share three vertices. Hash each vertex once
+    # unless a projection cut would make the bounding rectangle larger
+    # than the pixels being read.
+    left, top = int(i.min()), int(j.min())
+    width, height = int(i.max()) - left + 2, int(j.max()) - top + 2
+    cached = width * height <= i.size
+    if cached:
+        cosines, sines = gradients(np.arange(left, left + width)[None, :],
+                                   np.arange(top, top + height)[:, None])
+        index = (j - top) * width + i - left
+
     def contribution(a, b):
-        row = j + b
-        angle = np.pi * _lattice_hash((i + a + row // 2) % cols, row % rows if rows else row, key)
+        if cached:
+            position = index + a + b * width
+            cx, cy = np.take(cosines, position), np.take(sines, position)
+        else:
+            cx, cy = gradients(i + a, j + b)
         dx = du - a + .5 * (dv - b)
         dy = np.float32(np.sqrt(3.) / 2) * (dv - b)
         # The support ends at the triangle's opposite edge.
         weight = np.maximum(.75 - dx * dx - dy * dy, 0)
-        return weight**4 * (dx * np.cos(angle) + dy * np.sin(angle))
+        return weight**4 * (dx * cx + dy * cy)
 
     upper = du + dv > 1
     return 5.8 * (contribution(1, 0) + contribution(0, 1) + contribution(upper, upper))

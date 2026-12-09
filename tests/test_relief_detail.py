@@ -86,3 +86,15 @@ def test_ridged_detail_does_not_pin_every_crest_to_saved_grid_intersections():
     between = relief_detail.detail(x + .43, y + .29, 64, 24)
     assert at_centres.std() > .8 * between.std()
     assert abs(at_centres.mean() - between.mean()) < .02
+
+
+def test_dense_and_scattered_relief_match_around_both_torus_seams():
+    x, y = np.meshgrid(np.linspace(-1, 1, 32), np.linspace(14, 16, 24))
+    dense = relief_detail.detail(x, y, 37, 24, wrap_rows=15)
+    row, col = np.mgrid[:24:7, :32:9]
+    # Read the same vertices singly across both joins. The odd row count
+    # must have the same octave phase on both sides of the tube.
+    for r, c in zip(row.flat, col.flat):
+        sample = relief_detail.detail(x[r:r+1, c:c+1] + 37, y[r:r+1, c:c+1] - 15,
+                                      37, 24, wrap_rows=15)
+        np.testing.assert_allclose(sample[0, 0], dense[r, c], atol=1e-6)
