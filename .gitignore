@@ -25,6 +25,7 @@ outputs/
 # User-facing reference, moved out of a README that had grown past 2,000
 # lines. Repository documentation the README links to has to ship.
 !/docs/reference/*.md
+!/docs/real-earth-names-2026-12-09.md
 !/docs/PERFORMANCE.md
 !/docs/RELEASE-READINESS.md
 !/docs/HANDOFF-1.0.md
