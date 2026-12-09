@@ -105,6 +105,8 @@ def test_a_continent_is_generated_opened_read_and_left_for_the_world(atlas_page)
     card = page.locator(f'#continents-panel .continent-card[data-continent="{number}"]')
     assert card.locator(".continent-card-status").get_attribute("data-status") == "not_generated"
     assert "Estimate" in card.inner_text() and smallest["name"] in card.inner_text()
+    cost = smallest["levels"]["standard"]["cost"]
+    assert cost["text" if cost["fits"] else "error"] in card.inner_text()
     _nothing_clipped(page, "#continents-panel")
 
     # Generate runs as a job: the card says it is building and offers no

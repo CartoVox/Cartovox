@@ -291,10 +291,14 @@
         : t('{cell} cells · {tiles} tiles', {
           cell: measure('distance-km', standard.cell_km || 0, 2), tiles: grouped(standard.tile_count || 0) }) },
     ];
+    const forecast = standard.cost;
+    const cost = globalThis.AtlasJobCosts?.text(forecast, forecast?.fits === false ? 'error' : 'text');
     if (measured && status !== 'not_generated' && status !== 'building') {
       facts.push({ label: t('On disk'), value: bytesText(measured.disk_bytes) });
+      if (cost && status !== 'generated') facts.push({ label: t('Estimate'), value: cost });
     } else {
-      facts.push({ label: t('On disk'), value: bytesText(estimate.disk_bytes) });
+      facts.push({ label: t('Estimate'), value: t('{size} on disk. {cost}', {
+        size: bytesText(estimate.disk_bytes), cost: cost || secondsText(estimate.seconds) }) });
     }
     const actions = [];
     if (status === 'generated' || status === 'out_of_date' || status === 'partial') {
