@@ -486,6 +486,8 @@ def test_every_control_explains_itself(atlas_page):
     assert not sweep.controls, f"{len(sweep.controls)} missing explanations. See {sweep.output}"
 
 
+@pytest.mark.viewports("desktop", "laptop", "compact", "wide",
+                       reason="verify the painted and keyboard-focused tip at every supported size")
 def test_library_action_explains_itself_in_each_language(atlas_page):
     """Exercise the actual painted tip across language and preference changes."""
     from playwright.sync_api import expect
