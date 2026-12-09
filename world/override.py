@@ -3265,7 +3265,11 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     # Each is drawn from its own ground, not its number, so a region gained
     # or lost does not rename the regions whose ground stayed.
     anchors = region_anchors(physiography["regions"], physiography["region_map"])
-    name_regions(forge, physiography["regions"], anchors)
+    if cfg.real_earth == "observed":
+        from .observed_names import regional_names
+        regional_names(physiography,grid)
+    else:
+        name_regions(forge, physiography["regions"], anchors)
     paired = bool(region_order and region_order["pairs"])
     _continuity.carry_region_names(names_before if paired else None, physiography["regions"],
                                    region_order["pairs"] if paired else {}, forge,
@@ -4904,7 +4908,7 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
             temp_warmest=lambda: clim.temp_warmest.astype(np.float32),
             temp_coldest=lambda: clim.temp_coldest.astype(np.float32),
             precip_annual=lambda: clim.precip_annual.astype(np.float32),
-            **(dict(observed_lake_fraction=hyd.observed_lake_fraction.astype(np.float32),
+            **(dict(observed_river_name_id=hyd.observed_named_rivers, observed_lake_fraction=hyd.observed_lake_fraction.astype(np.float32),
                     observed_shore_id=hyd.observed_shore_id, observed_koppen=clim.observed_koppen, observed_land_cover=clim.observed_land_cover,
                     observed_temp_monthly=clim.observed_temp_monthly,
                     observed_precip_monthly=clim.observed_precip_monthly)

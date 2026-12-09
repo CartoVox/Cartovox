@@ -42,3 +42,24 @@ def select(down, mapped, land, lakes, edges):
             extra[int(src)] = (int(dst), width / (width + primary))
     src = np.array(list(extra), np.intp)
     return src, np.array([extra[s][0] for s in src], np.intp), np.array([extra[s][1] for s in src], float)
+
+
+def marine_crossings(marine, downstream):
+    """Confirm the receiving water along the channel, including its mapped endpoint.
+
+    One cell can straddle the bank of a large river, an island or a lagoon.
+    Require a majority of marine samples along the next degree of the
+    surveyed watercourse. Never add marine water beyond a surveyed crossing.
+    """
+    h, w = marine.shape
+    sea = marine.ravel()
+    down = downstream.ravel()
+    at = down.copy()
+    seen = np.ones(down.size, np.int16)
+    salt = sea.astype(np.int16)
+    for _ in range(max(1, round(h / 180)) - 1):
+        active = at >= 0
+        salt[active] += sea[at[active]]
+        seen[active] += 1
+        at[active] = down[at[active]]
+    return (sea & (2 * salt > seen)).reshape(h, w)

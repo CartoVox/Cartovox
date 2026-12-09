@@ -815,9 +815,14 @@ def build(raw: Path, out: Path) -> dict:
     for feature in points['features']:
         props = feature['properties']
         if props['featurecla'] == 'mountain' and props.get('name'):
-            peaks.append([*feature['geometry']['coordinates'][:2], props.get('name_en') or props['name']])
+            peaks.append([*feature['geometry']['coordinates'][:2], props.get('name_en') or props['name'],
+                          props.get('elevation'),props.get('scalerank')])
     island_mask, islands = _raster_polygons(_polygon_features(regions['features'], {'island'}))
     names['names']['islands'], names['masks']['islands'] = islands, island_mask
+    regions_mask,regions_names = _raster_polygons(_polygon_features(regions['features'],
+        {'range/mtn','plateau','plain','valley','wetlands','delta','basin','lowland','gorge','tundra',
+         'foothills','depression','desert','peninsula','pen/cape','coast','isthmus','geoarea'}))
+    names['names']['geography'],names['masks']['geography'] = regions_names,regions_mask
     levels, quick_lakes = observed_lakes(raw, names)
     from tools.sword_channels import cut, URL, ARCHIVE
     from tools.earth_estuaries import Coast

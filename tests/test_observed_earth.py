@@ -214,3 +214,24 @@ def test_mapped_distributary_rejects_upstream_recapture_and_divides_by_width():
     np.testing.assert_array_equal(s,[1])
     np.testing.assert_array_equal(t,[4])
     np.testing.assert_allclose(f,[.25])
+
+
+def test_tidal_boundary_skips_an_isolated_bank_crossing():
+    from world.observed_distributaries import marine_crossings
+    # Four downstream samples span one degree on the shipping Full grid.
+    h,w=720,10
+    d=np.full((h,w),-1)
+    d[0,:8]=np.arange(1,9)
+    sea=np.zeros_like(d,bool)
+    sea[0,[2,5,6,7,8]]=True
+    estuary=marine_crossings(sea,d)
+    assert not estuary[0,2]
+    assert estuary[0,5:9].all()
+
+
+def test_label_uses_the_component_when_its_centroid_falls_offshore():
+    from world.observed_names import polygon_names
+    m=np.array([[1,1,0],[0,0,0],[0,2,2]],np.uint16)
+    cells=np.array([[0,0],[0,1],[2,1],[2,2]])
+    assert polygon_names(m,['','Alpha','Beta'],cells,np.array([[1],[1],[2]]))=='Beta'
+    assert polygon_names(m,['','Alpha','Beta'],cells,np.array([[1],[1],[2]]),True)=='Beta / Alpha'

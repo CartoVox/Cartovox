@@ -858,6 +858,7 @@
         const summaryHtml = `<section id="cell-section-summary" class="cell-summary" tabindex="-1">
             <h4 data-i18n="This place">This place</h4>${cellRows([
               ['Place', cellValue(civ.settlement?.name || s.built_island?.name || nr.name || nr.label || e.biome)],
+              ...(data.observed_feature_names?.length ? [['Observed Earth', cellValue(data.observed_feature_names.join(' · '))]] : []),
               ...(wall ? [['Wall', wallValue]] : []),
               [s.ice_thickness_m > 0 ? 'Ground under the ice' : elevationLabel, cellMeasurement('length-m', s.elevation_m, 0)],
               ...(data.torus ? [

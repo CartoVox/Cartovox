@@ -1508,7 +1508,13 @@ def inspect_world_cell(world_dir: str, latitude: float,
         if land and ground_m is not None and ice_m:
             sunk = float(bed_depression(ice_m))
             ground_m, ice_m = ground_m - sunk, ice_m + sunk
+        surveyed_names = None
+        if "observed_river_name_id" in data.files:
+            from .observed_names import cell_names
+            surveyed_names = cell_names(shape,row,col,_cell(data,"observed_river_name_id",row,col,shape),
+                _cell(data,"observed_shore_id",row,col,shape),land)
         result = {
+            **({"observed_feature_names":surveyed_names} if surveyed_names is not None else {}),
             "schema_version": CELL_RESPONSE_SCHEMA_VERSION,
             "coordinates": {
                 "latitude": _round(latitude, 4),

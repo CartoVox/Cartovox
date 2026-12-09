@@ -2105,7 +2105,9 @@ class Hydrology:
         from .erosion_flow import erosion_routing, MODEL_VERSION
         sources = self.land if self.sealed is None else self.land & ~self.sealed
         # Valleys are cut where the rivers will wander (world/erosion_flow.py).
-        drainage, receiver = erosion_routing(self.g, self.elev, self.land, source_mask=sources,
+        obs = getattr(self, 'observations', None)
+        heads = self.elev if obs is None else obs.water_surface(self.elev,self.land)
+        drainage, receiver = erosion_routing(self.g, heads, self.land, source_mask=sources,
                                              seed=int(getattr(self.cfg, "seed", 0)))
         self.elev = erosion_increment(
             self.g, self.elev, self.land, drainage, self.max_slope,

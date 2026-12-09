@@ -137,6 +137,9 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
             "row": r, "col": col,
         })
 
+        if getattr(cfg,"real_earth","") == "observed":
+            out["landmasses"][-1]["_earth_cells"]=c["cells"]
+
     # Named generously: a regional plate frames a range the world sheet never
     # had room for, and an unnamed feature on a regional plate is a hole.
     _, rcomps = label_components(grid, land & (elev > 1800.0), min_area_km2=25000.0)
@@ -154,6 +157,9 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
             "max_elev_m": float(heights.max()),
             "summit": {"row": int(top[0]), "col": int(top[1])},
         })
+
+        if getattr(cfg,"real_earth","") == "observed":
+            out["mountain_ranges"][-1]["_earth_cells"]=c["cells"]
 
     # Rivers are numbered by their traced rivers' ranks, a river through a
     # lake by its whole basin (world/river_courses.ranked). A traced river
@@ -211,6 +217,9 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
             "centroid_lat": c["centroid_lat"], "centroid_lon": c["centroid_lon"],
             "row": r, "col": col,
         })
+
+        if getattr(cfg,"real_earth","") == "observed":
+            out["deserts"][-1]["_earth_cells"]=c["cells"]
 
     # Open-water sites for ocean names: the points furthest from any shore, one
     # per basin, so a name lands in open sea rather than in a bay.

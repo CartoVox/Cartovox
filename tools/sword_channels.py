@@ -8,6 +8,7 @@ the larger drainage basin. Requires only the development cutter's NumPy.
 """
 
 import heapq
+import json
 from pathlib import Path
 import shutil
 import sqlite3
@@ -141,11 +142,26 @@ def cut(archive, height=720, coast=None):
     tiers = (height, height // 2)
     outputs = {h: np.full((h, 2 * h), -1, np.int8) for h in tiers}
     edges = {h: {} for h in tiers}
+    names = {"": 0}
+    labels = {h: np.zeros(outputs[h].shape, np.uint16) for h in tiers}
+    areas = {h: np.zeros(outputs[h].shape, np.float32) for h in tiers}
     with zipfile.ZipFile(archive) as source, tempfile.TemporaryDirectory(prefix="cvx-sword-") as scratch:
         for member in sorted(m for m in source.namelist() if m.startswith("gpkg/") and "_reaches_" in m):
             path = Path(scratch) / "reaches.gpkg"
             with source.open(member) as src, path.open("wb") as dst:
                 shutil.copyfileobj(src, dst, 1024 * 1024)
+            with sqlite3.connect(path) as db:
+                for geom, label, area in db.execute(
+                    "select geom,river_name,facc from reaches where river_name not in ('NODATA','') order by reach_id"
+                ):
+                    if not label or area <= 0:
+                        continue
+                    index = names.setdefault(label, len(names))
+                    for h in tiers:
+                        cs = np.asarray(footprint(points(geom), h))
+                        use = cs[area > areas[h].ravel()[cs]]
+                        areas[h].ravel()[use] = area
+                        labels[h].ravel()[use] = index
             if coast is not None:
                 coast.sample(path)
             for h in tiers:
@@ -153,9 +169,10 @@ def cut(archive, height=720, coast=None):
                 packed = encode(network(read_reaches(path, h), h), h)
                 outputs[h][packed >= 0] = packed[packed >= 0]
             path.unlink()
-    result = {}
+    result = {"sword_names": json.dumps(list(names), ensure_ascii=False)}
     for i, h in enumerate(tiers):
         prefix = "quick_" if i else ""
+        result[prefix + "sword_labels"] = labels[h]
         result[prefix + "sword_flow"] = outputs[h]
         result[prefix + "sword_edges"] = np.array(
             [(*k, *v) for k, v in sorted(edges[h].items())], np.int32

@@ -130,6 +130,14 @@ class Observations:
                        marine=archive.get(shore+"marine_channel") if shape in ((720,1440),(360,720)) else None,
                        edges=archive.get(shore+"sword_edges") if shape in ((720,1440),(360,720)) else None)
 
+    def water_surface(self, ground, land):
+        """Water head for terrain routing across surveyed lake beds."""
+        lake = (self.lakes>0) & land
+        levels = np.zeros(int(self.lakes.max())+1)
+        for i in np.unique(self.lakes[lake]):
+            levels[i] = self.levels[str(i)]
+        return np.where(lake,levels[self.lakes],ground)
+
     def apply_climate(self, climate):
         """Use the land normals wherever measured. Oceans retain the circulation solver."""
         t, p = self.temperature, self.precipitation
@@ -235,7 +243,8 @@ def burn_water(grid, elevation, land, observed, lake_depth):
         # to the final surveyed step. The receiving sea remains ocean.
         marine = getattr(observed, "marine", None)
         if marine is not None:
-            marine = marine & ~lake & observed.channels
+            from .observed_distributaries import marine_crossings
+            marine = marine_crossings(marine,observed.downstream) & ~lake & observed.channels
             land = land & ~marine
             elevation = np.where(marine, np.minimum(-.05, elevation), elevation)
             observed.downstream[marine] = -1
@@ -292,7 +301,10 @@ def burn_water(grid, elevation, land, observed, lake_depth):
     # A mapped lagoon can meet the open sea in a coarse coastal cell. Use the
     # same ocean boundary as the lake solver before erosion also reads it.
     from .settled_water import _sea_boundary
-    routing_land, ground, _, _ = _sea_boundary(grid, ground, land)
+    # A lagoon may have a bed below sea level and a surface at or above it.
+    # Test for seawater crossing the surface, then restore the surveyed bed.
+    routing_land, boundary, _, _ = _sea_boundary(grid, np.where(lake,levels,ground), land)
+    ground = np.where(lake & routing_land,ground,boundary)
     return ground, routing_land, fills
 
 
