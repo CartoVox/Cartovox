@@ -4134,7 +4134,7 @@
                       <label class="slider" data-sculpt-control="biome" hidden>
                         <span data-i18n="World's name">World's name</span>
                         <input id="editor-biome-name" type="text" maxlength="80" autocomplete="off" aria-label="World's name" data-i18n-attrs="aria-label">
-                        <button type="button" class="btn btn-ghost btn-sm" id="editor-biome-rename" data-tip="Use this name for the selected biome in this world." data-i18n="Rename">Rename</button>
+                        <button type="button" class="btn btn-ghost btn-sm" id="editor-biome-rename" data-i18n-attrs="data-tip" data-tip="Use this name for the selected biome in this world." data-i18n="Rename">Rename</button>
                       </label>
                       <label class="slider" data-sculpt-control="stamp" hidden>
                         <span title="The landform the stamp sets down, or your own image" data-i18n="Shape" data-i18n-attrs="title">Shape</span>
@@ -4271,7 +4271,7 @@
                         <output id="editor-terrace-softness-val">20%</output>
                       </label>
                       <div class="slider sculpt-level-control" data-sculpt-control="terrace-pass" hidden>
-                        <button type="button" id="btn-sculpt-terrace-pass" data-tip="Queue this terrace tool for the entire map." class="btn btn-secondary btn-sm"
+                        <button type="button" id="btn-sculpt-terrace-pass" data-i18n-attrs="data-tip" data-tip="Queue this terrace tool for the entire map." class="btn btn-secondary btn-sm"
                                 data-i18n="Stage whole-map pass">Stage whole-map pass</button>
                       </div>
                       <div class="slider" data-sculpt-control="side" hidden>
@@ -6648,7 +6648,7 @@
                          aria-hidden="true"></div>
                   </div>
                   <div class="weather-year-row weather-year-transport">
-                    <button id="btn-weather-year-play" data-tip="Play or pause the weather through the year." class="btn btn-ghost btn-sm"
+                    <button id="btn-weather-year-play" data-i18n-attrs="data-tip" data-tip="Play or pause the weather through the year." class="btn btn-ghost btn-sm"
                             type="button" aria-pressed="false" data-i18n="Play">Play</button>
                     <input id="weather-year-step" type="range" min="0" max="11"
                            step="1" value="0" aria-label="Step through the year" data-i18n-attrs="aria-label">
@@ -6892,7 +6892,7 @@
                   <p class="side-note" data-i18n="Draw this shape on the map, then say what is there.">Draw this shape on the map, then say what is there.</p>
                   <label class="slider" data-sculpt-control="region">
                     <span data-i18n="Shape">Shape</span>
-                    <select id="editor-region-shape" data-tip="Choose the outline you will draw on the map.">
+                    <select id="editor-region-shape" data-i18n-attrs="data-tip" data-tip="Choose the outline you will draw on the map.">
                       <option value="circle" data-i18n="Circle">Circle</option>
                       <option value="rect" data-i18n="Rectangle">Rectangle</option>
                       <option value="sided" data-i18n="Polygon">Polygon</option>
@@ -10734,7 +10734,7 @@
           <button type="button" id="btn-atlas-pdf-cancel" class="btn btn-ghost" data-i18n="Close" data-i18n-attrs="title" title="Dismiss this panel to return to the view beneath it.">Close</button>
           <button type="button" id="btn-atlas-pdf-review" class="btn btn-ghost" data-i18n="Check again" data-tip="Read the saved plates again, after drawing them elsewhere" data-i18n-attrs="data-tip">Check again</button>
           <button type="button" id="btn-atlas-pdf-stop" class="btn btn-ghost hidden" data-i18n="Stop export">Stop export</button>
-          <button type="button" id="btn-atlas-pdf-refresh" data-tip="Refresh these sheets from the saved world." class="btn btn-primary hidden" data-i18n="Refresh sheets and export">Refresh sheets and export</button>
+          <button type="button" id="btn-atlas-pdf-refresh" data-i18n-attrs="data-tip" data-tip="Refresh these sheets from the saved world." class="btn btn-primary hidden" data-i18n="Refresh sheets and export">Refresh sheets and export</button>
           <button type="button" id="btn-atlas-pdf-export" class="btn btn-primary" disabled data-i18n="Download PDF" data-i18n-attrs="title" title="Bind the selected atlas plates into a downloadable PDF.">
             Download PDF
           </button>
@@ -13343,7 +13343,7 @@
       </div>
       <div class="modal-actions">
         <button type="button" id="seasonal-plates-stop" class="btn btn-secondary" hidden data-i18n="Stop">Stop</button>
-        <button type="submit" id="seasonal-plates-start" data-tip="Draw the twelve monthly maps and assemble their GIF." class="btn btn-primary" data-i18n="Export seasonal plates" disabled>Export seasonal plates</button>
+        <button type="submit" id="seasonal-plates-start" data-i18n-attrs="data-tip" data-tip="Draw the twelve monthly maps and assemble their GIF." class="btn btn-primary" data-i18n="Export seasonal plates" disabled>Export seasonal plates</button>
       </div>
     </form>
   </dialog>

@@ -109,3 +109,18 @@ def test_a_flat_top_hexcrawl_reaches_foundry_as_a_flat_top_grid(atlas_page, tmp_
         scene = json.loads(archive.read(prefix + '/content.json'))['scenes'][0]['document']
         assert scene['grid']['type'] == 4
         assert json.loads(archive.read(prefix + '/grid.json'))['orientation'] == 'flat-top'
+
+
+@pytest.mark.viewports('compact', reason='The download list must fit the German format names at phone width')
+def test_hexcrawl_download_choices_fit(atlas_page):
+    from clipped_text import scan
+
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.evaluate("atlasAppSettings.set({appearance: {language: 'de'}})")
+    open_world_export_formats(page)
+    page.locator('#btn-dl-hexcrawl').click()
+    picker = page.locator('#hexcrawl-format')
+    for value in picker.locator('option').evaluate_all('options => options.map(o => o.value)'):
+        picker.select_option(value)
+        assert not [row for row in scan(page) if row['selector'] == '#hexcrawl-format']
