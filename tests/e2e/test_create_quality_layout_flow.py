@@ -258,3 +258,23 @@ def test_docked_import_shows_the_recommended_reading(atlas_page):
         selected_text = menu.locator('option:checked').text_content()
         rows = [row for row in scan(page) if row['text'] == selected_text]
         assert not rows, format_rows(rows)
+
+
+@pytest.mark.viewports("desktop", reason="a docked search and Build share space with their side panels")
+def test_docked_candidate_cards_show_their_numbers_and_build_labels(atlas_page):
+    page = _describe(atlas_page)
+    page.set_viewport_size({'width': 900, 'height': 720})
+    page.locator('#create-step-candidates').click()
+    page.locator('#candidate-search-depth').select_option('24')
+    page.locator('#btn-roll-batch').click()
+    cards = page.locator('#seed-grid .candidate-pick')
+    cards.first.click(timeout=120000)
+    for selector in ('.candidate-pick', '.create-choose-neighbour'):
+        if selector == '.create-choose-neighbour':
+            page.locator('#btn-create-to-choose').click()
+        for lang in ('en', 'de'):
+            page.evaluate("lang => atlasAppSettings.set({appearance:{language:lang}})", lang)
+            expect(page.locator('html')).to_have_attribute('lang', lang)
+            page.locator(selector).first.scroll_into_view_if_needed()
+            clipped = [r for r in scan(page) if selector in r['selector']]
+            assert not clipped, format_rows(clipped)

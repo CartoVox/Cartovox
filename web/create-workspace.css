@@ -5008,6 +5008,19 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   :where(body.create-workspace-ready) #tab-explorer .import-review-layout {
     --create-main-cols: 6;
   }
+
+  @media (min-width: 900px) {
+    :where(body.create-workspace-ready) #tab-explorer .candidate-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    :where(body.create-workspace-ready) #tab-explorer .candidate-numbers {
+      flex-wrap: wrap;
+      overflow: visible;
+    }
+    :where(body.create-workspace-ready) #tab-explorer .candidate-pick .candidate-match {
+      white-space: normal;
+    }
+  }
 }
 
 }
@@ -6246,7 +6259,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     max-width: 100%;
   }
   :where(body.create-workspace-ready) #tab-explorer .create-build-preview .create-choose-strip {
-    grid-auto-columns: calc((100% - 3 * var(--space-3)) / 4);
+    grid-auto-columns: max(8rem, calc((100% - 3 * var(--space-3)) / 4));
   }
   :where(body.create-workspace-ready) #tab-explorer .create-build-preview .create-choose-neighbour {
     grid-template-columns: clamp(26px, 3.5vw, 54px) minmax(0, 1fr);
