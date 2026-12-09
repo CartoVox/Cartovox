@@ -299,6 +299,7 @@ LAYOUT = frozenset({
 LOGIC = frozenset({
     "test_real_earth_names_flow.py",
     "test_universal_back_flow.py",
+    "test_home_fate_row_flow.py",
     "test_workshop_figures_language_flow.py",
     "test_system_profile_flow.py",
     "test_customise_flow.py",

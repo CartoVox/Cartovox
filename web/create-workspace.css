@@ -997,6 +997,25 @@ body.create-workspace-ready {
   grid-column: 1 / -1;
 }
 
+/* The home-fate choices are their own labelled row under the planet types:
+   the label first, then the pills, then the note. Flattened into the planet
+   grid they read as loose cells after "Dim star" with the label below them. */
+:where(body.create-workspace-ready) #tab-explorer #create-tuning > .archetypes.home-fate-row {
+  display: grid; grid-template-columns: minmax(0, 1fr);
+  grid-column: 1 / -1; align-items: start; gap: var(--space-1);
+  margin: var(--space-2) 0 0; padding-top: var(--space-3);
+  border-top: 1px solid var(--rule);
+}
+:where(body.create-workspace-ready) #tab-explorer #create-tuning > .archetypes.home-fate-row > .field-label {
+  display: block; margin: 0;
+}
+:where(body.create-workspace-ready) #tab-explorer #create-tuning > .archetypes.home-fate-row > .pill-group {
+  display: flex; flex-wrap: wrap; gap: var(--space-2);
+}
+:where(body.create-workspace-ready) #tab-explorer #create-tuning > .archetypes.home-fate-row > #home-fate-note {
+  margin: 0;
+}
+
 :where(body.create-workspace-ready) #tab-explorer #create-tuning > :is(.planet-class-card, .celestial-designer, .permanent-light) {
   grid-column: 1 / -1;
 }
