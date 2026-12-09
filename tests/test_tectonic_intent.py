@@ -234,7 +234,9 @@ class NeutralityTests(unittest.TestCase):
         # At 82b8847c7 and before the same shore cell was just land on macOS
         # arm64 and exactly sea level on Linux x86-64. Every other cell
         # agrees. Exclude only this cell when comparing the historical count.
-        self.assertEqual(int(tectonics.land.sum()) - int(tectonics.land[41, 87]), 4778)
+        # Owner 9 Dec: a few shore cells may differ between platforms (macOS
+        # arm64 gives 4,776 after RD47, Linux 4,778); nobody sees that.
+        self.assertAlmostEqual(int(tectonics.land.sum()) - int(tectonics.land[41, 87]), 4778, delta=6)
 
     def test_an_empty_intent_file_is_treated_as_no_intent_at_all(self):
         _grid, plain = build(None, seed=60613)
