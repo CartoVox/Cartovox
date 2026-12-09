@@ -153,6 +153,7 @@
     const fetchJson = url => (context.fetch ? context.fetch(url) : win.fetch(url))
       .then(response => (response.ok ? response.json() : null));
     let globe = null;
+    let softwareGlobe = false;
     let disposing = 0;
     let audio = null;
     let zoomFor = '';
@@ -192,29 +193,34 @@
     function dispose() {
       globe?.dispose();
       globe = null;
+      softwareGlobe = false;
       showLiveGlobe(false);
     }
 
     function describePreview() {
       const still = reduced() || screen.classList.contains('is-world-still');
       const hint = still ? t('Still picture. Click a place or press Enter to open the map.')
+        : globe && (softwareGlobe || heldStill) ? t('Drag to turn the globe. Click a place or press Enter to open the map.')
         : t('Scroll, pinch or press + and − to zoom. Click or press Enter to open the map here. Esc returns.');
       if (preview.title !== hint && preview.dataset.tip !== hint) preview.title = hint;
     }
 
     function showWorld(world) {
       if (world === undefined) return;
-      if ((world?.id || '') !== zoomFor) dropZoom();
+      if ((world?.id || '') !== zoomFor) {
+        dropZoom();
+        screen.classList.remove('is-world-still');
+      }
       zoomFor = world?.id || '';
       preview.tabIndex = world?.id ? 0 : -1;
       preview.setAttribute('aria-disabled', String(!world?.id));
-      describePreview();
       if (!globeShown()) {
         dispose();
         if (!world?.ring && !world?.torus && !reduced()) checkSheetDevice();
       }
       else if (globe) wrap(texture(world), world);
       else planet().catch(() => {});
+      describePreview();
       showRing(world).catch(() => dropRing());
     }
 
@@ -260,12 +266,14 @@
     async function planet() {
       if (reduced() || !globeShown()) return;
       if (typeof win.WebGL2RenderingContext !== 'function') { holdArtwork(); return; }
-      if (await safeGraphics()) { holdArtwork(); return; }
+      const safe = await safeGraphics();
+      if (!title.isShown() || reduced() || !globeShown()) return;
+      if (safe) { holdArtwork(); return; }
       await title.ensurePlanet();
       // globe.js declares the class at the top of a classic script: a global
       // binding, not a property of window.
       const Globe = typeof PlanetGlobe === 'function' ? PlanetGlobe : null;
-      if (!title.isShown() || !globeShown() || !Globe || globe) return;
+      if (!title.isShown() || reduced() || !globeShown() || !Globe || globe) return;
       try {
         globe = new Globe('title-globe-canvas', 'title-planet', {
           ids: { status: null, hud: null, spin: null, background: null, mode: null, reset: null,
@@ -293,8 +301,10 @@
       // Drawn by the processor (Safe graphics, a blocked driver): thirty
       // frames a second at one pixel per CSS pixel, so the menu beside it
       // keeps its share of a busy CPU. A graphics card keeps the full turn.
-      if (softwareRenderer(globe.renderer?.getContext?.())) {
-        holdArtwork();
+      screen.classList.remove('is-world-still');
+      softwareGlobe = softwareRenderer(globe.renderer?.getContext?.());
+      describePreview();
+      if (softwareGlobe) {
         globe.options.fps = 30;
         globe.renderer.setPixelRatio?.(1);
         globe.onResize?.();
@@ -384,13 +394,14 @@
       // The band is up, or will not come: the sheet title-screen.js held back may show.
       screen.classList.remove('is-ring-pending');
     };
-    /* Whether this window was started without its graphics card (Settings
-       › Safe graphics, desktop/startup_watch.py); a browser has no switch. */
     function holdArtwork() {
-      screen.classList.add('is-world-still');
+      // The travel camera can be unavailable while the title globe still
+      // renders and handles its own arcball, inertia and cover transition.
+      if (!globe?.ready) {
+        screen.classList.add('is-world-still');
+        stopThrow();
+      }
       describePreview();
-      if (globe) globe.isRotating = false;
-      stopThrow();
     }
     let sheetDevice;
     async function checkSheetDevice() {
@@ -402,8 +413,10 @@
         gl?.getExtension('WEBGL_lose_context')?.loseContext();
         return hardware;
       });
-      if (!await sheetDevice) holdArtwork();
+      if (!await sheetDevice && !globeShown()) holdArtwork();
     }
+    /* Whether this window was started without its graphics card (Settings
+       › Safe graphics, desktop/startup_watch.py); a browser has no switch. */
     async function safeGraphics() {
       const ask = win.pywebview?.api?.graphics_settings;
       if (typeof ask !== 'function') return false;
@@ -422,8 +435,9 @@
         settleRing('sheet');
         return;
       }
-      if (await safeGraphics()) { holdArtwork(); if (asked === ringAsked) settleRing('sheet'); return; }
+      const safe = await safeGraphics();
       if (asked !== ringAsked || !title.isShown() || title.world()?.id !== world.id) return;
+      if (safe) { holdArtwork(); settleRing('sheet'); return; }
       // A canvas keeps the one context it was ever given, lost or refused:
       // each band is drawn on a fresh one.
       const used = doc.getElementById('title-ring-canvas');
@@ -684,10 +698,8 @@
         turnTips();
       }
     });
-    /* The shared camera (title-zoom.js) and one adapter per world shape
-       load on the first scroll, not with the Library. Reduced motion never
-       loads them. Safe graphics, no WebGL2 and a software renderer load
-       them and then keep this still frame, as the ring band does. */
+    /* Load the travel camera on demand. Declining travel leaves the
+       current title renderer in charge of its picture and input. */
     let zoomSession = null;
     let starting = null;
     let heldStill = false;
@@ -703,7 +715,7 @@
       if (reduced()) return;
       if (await safeGraphics() || typeof win.WebGL2RenderingContext !== 'function') return null;
       await title.ensureScripts?.('title-zoom');
-      if (world.id !== title.world()?.id || !title.isShown() || reduced()) return null;
+      if (world.id !== title.world()?.id || !title.isShown() || reduced() || softwareGlobe) return null;
       const Zoom = win.CartoVoxTitleZoom;
       const used = doc.getElementById('title-zoom-canvas');
       used.replaceWith(used.cloneNode(false));
@@ -764,9 +776,11 @@
 
     const points = new Map();
     let tap = null;
+    // Match the title globe's three-pixel arcball drag threshold.
+    const atTap = event => tap && Math.hypot(event.clientX - tap.clientX, event.clientY - tap.clientY) <= 3;
     const distance = () => {
       const [a, b] = points.values();
-      return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+      return points.size === 2 && a.touch && b.touch ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
     };
     function stillSpot(event) {
       const world = title.world();
@@ -799,14 +813,19 @@
     }
     screen.addEventListener('pointerdown', event => {
       if (!overWorld(event) || event.button !== 0) return;
-      points.set(event.pointerId, { x: event.clientX, y: event.clientY });
-      tap = points.size === 1 ? { x: event.clientX, y: event.clientY, spot: stillSpot(event) } : null;
+      points.set(event.pointerId, { x: event.clientX, y: event.clientY, touch: event.pointerType === 'touch' });
+      // Capture the pressed face before pointer capture retargets release.
+      // Raycast only once the gesture has qualified as a click.
+      tap = points.size === 1 ? { clientX: event.clientX, clientY: event.clientY, target: event.target,
+        offsetX: event.offsetX, offsetY: event.offsetY } : null;
     }, true);
     screen.addEventListener('pointermove', event => {
       if (!points.has(event.pointerId)) return;
-      if (tap && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 6) tap = null;
+      if (!atTap(event)) tap = null;
       const previous = distance();
-      points.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      const point = points.get(event.pointerId);
+      point.x = event.clientX;
+      point.y = event.clientY;
       const next = distance();
       if (previous && next) {
         stopThrow();
@@ -815,8 +834,9 @@
       }
     }, true);
     screen.addEventListener('pointerup', event => {
-      if (points.delete(event.pointerId) && tap) {
-        if (tap.spot) title.openAt(title.world(), tap.spot);
+      if (points.delete(event.pointerId) && atTap(event)) {
+        const spot = stillSpot(tap);
+        if (spot) title.openAt(title.world(), spot);
         else input('openAt', event);
       }
       tap = null;

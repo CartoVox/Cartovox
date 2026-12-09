@@ -910,7 +910,8 @@
     transform: translate3d(50%, 0, 0);
   }
   .title-veil { background: linear-gradient(0deg, var(--bg) 0, color-mix(in srgb, var(--bg) 92%, transparent) 58%, color-mix(in srgb, var(--bg) 20%, transparent) 100%); }
-  .title-head { grid-row: 1; padding: calc(min(50vw, 22vh) + 32px) var(--space-5) 0; }
+  /* Reserve the globe's space outside the header so a drag reaches its canvas. */
+  .title-head { grid-row: 1; margin-top: calc(min(50vw, 22vh) + 32px); padding: 0 var(--space-5); }
   .title-menu { margin-top: var(--space-3); }
   .title-column { grid-row: 2; padding: 0 var(--space-5) var(--space-3); }
   .title-wordmark img { width: min(240px, 66vw); }
