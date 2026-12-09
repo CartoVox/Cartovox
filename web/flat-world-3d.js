@@ -93,11 +93,11 @@
     }
 
     /* The map centred on a spot again, at the zoom it had. */
-    function frame(share) {
+    function frame(share, minZoom = 1, options) {
       const rect = imageRect();
       if (!rect || !share) return;
-      const zoom = Math.max(1, Number(win.AtlasEditorBridge?.state?.mapZoom) || 1);
-      win.AtlasEditorBridge?.frameMapPoint?.(layoutFromShare(share, rect, turn(), loops(), tilt()), zoom);
+      const zoom = Math.max(minZoom, Number(win.AtlasEditorBridge?.state?.mapZoom) || 1);
+      win.AtlasEditorBridge?.frameMapPoint?.(layoutFromShare(share, rect, turn(), loops(), tilt()), zoom, options);
     }
 
     function inspectedSpot() {

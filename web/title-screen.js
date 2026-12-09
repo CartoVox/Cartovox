@@ -190,7 +190,9 @@
       const device = win.screen || {};
       const size = pictureSize(Math.max(device.width || 0, win.innerWidth || 0),
         Math.max(device.height || 0, win.innerHeight || 0), win.devicePixelRatio);
-      return size && world?.id ? `/api/worlds/${encodeURIComponent(world.id)}/title-picture?size=${size}` : '';
+      const primary = world?.ringSystem?.primary_ring_id;
+      const ring = primary ? `&ring=${encodeURIComponent(primary)}` : '';
+      return size && world?.id ? `/api/worlds/${encodeURIComponent(world.id)}/title-picture?size=${size}${ring}` : '';
     }
 
     function showSheet(url, sharp) {
@@ -463,7 +465,7 @@
       else if (event.key === 'Enter' && !screen.contains(target)) current?.click();
       else if (event.key === 'Tab') {
         // The Library beneath is hidden: Tab goes round the title screen.
-        const stops = [...screen.querySelectorAll('.title-item, input, button, #title-profiles summary')]
+        const stops = [...screen.querySelectorAll('.title-item, input, button, #title-profiles summary, #title-planet[tabindex="0"]')]
           .filter(node => !node.hidden && node.getClientRects().length);
         const edge = event.shiftKey ? 0 : stops.length - 1;
         const at = stops.indexOf(target);
@@ -585,7 +587,8 @@
         }
       });
       screen.addEventListener('focusin', event => {
-        if (event.target.classList.contains('title-item')) select(event.target, false);
+        if (event.target.id === 'title-planet') settle();
+        else if (event.target.classList.contains('title-item')) select(event.target, false);
       });
       doc.addEventListener('keydown', onKey);
       // The welcome's own ways on go on from the title screen: Start my own
@@ -628,6 +631,11 @@
       world: () => summary,
       on: hook => hooks.add(hook),
       ensurePlanet: () => context.ensurePlanet(),
+      ensureScripts: group => context.ensureScripts?.(group),
+      async openAt(world, spot) {
+        await context.openAt?.(world, spot);
+        if (context.activeWorldId?.() === world.id && context.activeTab() === 'studio') leave();
+      },
       preferences: () => context.preferences()?.get?.() || null,
       element: screen,
     });

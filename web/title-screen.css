@@ -136,6 +136,7 @@
   transition: transform 900ms cubic-bezier(.2, .7, .2, 1);
   animation: title-planet-in 1500ms cubic-bezier(.16, .8, .24, 1) 120ms both;
 }
+.title-planet:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 .title-planet:active { cursor: grabbing; }
 /* A halo, so the planet reads as lit against either theme's paper: the
    cool blue of air, thin and close to the limb. It was the brass accent at
@@ -245,11 +246,40 @@
   transition: opacity 900ms ease;
 }
 :root:not([data-title-shape="plate"]) #title-ring-canvas { display: none; }
+/* The zoom's own picture, over the still planet. It fades in on the first
+   scroll and covers the globe, the band and the sheet while the path runs.
+   While Explore is open on top, this canvas steps back so the two pictures
+   are not drawn together. */
+#title-zoom-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 80ms ease;
+}
+#title-screen.is-zooming #title-zoom-canvas { opacity: 1; pointer-events: auto; }
+#title-screen.is-zooming :is(#title-globe-canvas, #title-ring-canvas) { display: none; }
+#title-screen.is-world-still :is(.title-sheet-body, .title-sheet-face, .title-map),
+#title-screen.is-world-still .title-planet-still::before { animation-play-state: paused; }
+#title-screen.has-zoom-error #title-zoom-status {
+  position: fixed;
+  inset: auto var(--space-4) var(--space-5) auto;
+  width: auto;
+  height: auto;
+  clip-path: none;
+  clip: auto;
+  background: var(--bg);
+  color: var(--ink);
+  padding: var(--space-2);
+}
 #title-screen.has-ring #title-ring-canvas { opacity: 1; }
 #title-screen.has-ring .title-sheet { opacity: 0; transition: opacity 900ms ease; }
 /* A ring about to turn as a band never shows its flat strip first (title-screen.js). */
 #title-screen.is-ring-pending .title-sheet { opacity: 0; transition: none; }
 #title-screen.has-ring .title-sheet-body { animation-play-state: paused; }
+#title-screen.is-zooming :is(#title-globe-canvas, #title-ring-canvas, .title-sheet, .title-planet-still) { opacity: 0; }
 .title-sheet-body {
   position: relative;
   width: min(92%, calc(92% * var(--title-sheet-aspect, 1)));

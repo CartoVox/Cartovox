@@ -516,19 +516,25 @@
       <!-- The close every panel has, in the corner: to the Library, as Esc. -->
       <button type="button" class="title-close" data-panel-close aria-label="Close title screen" data-i18n-attrs="aria-label">×</button>
     </header>
-    <div class="title-stage" aria-hidden="true">
+    <div class="title-stage">
       <div class="title-stars"></div>
       <div class="title-pan"><div class="title-map"></div></div>
-      <div class="title-planet" id="title-planet">
+      <div class="title-planet" id="title-planet" role="button" tabindex="-1"
+           aria-label="Explore this world" aria-keyshortcuts="+ - Enter Space Escape"
+           title="Scroll, pinch or press + and − to zoom. Click or press Enter to open the map here. Esc returns."
+           data-i18n-attrs="aria-label title">
         <div class="title-planet-still"></div>
         <canvas id="title-globe-canvas"></canvas>
         <!-- A disc, region or flat world's own sheet, tilted (title-screen.css). -->
         <div class="title-sheet"><div class="title-sheet-body"><div class="title-sheet-face"></div></div></div>
         <!-- A ringworld's band, turning over its sheet (title-ring.js). -->
         <canvas id="title-ring-canvas"></canvas>
+        <!-- The zoom path, drawn on the first scroll (title-zoom.js). -->
+        <canvas id="title-zoom-canvas"></canvas>
       </div>
       <div class="title-veil"></div>
     </div>
+    <p id="title-zoom-status" class="sr-only" role="status"></p>
     <div class="title-column">
       <nav class="title-menu" aria-label="Main menu" data-i18n-attrs="aria-label">
         <button type="button" class="title-item title-continue" data-title-action="continue" hidden>
@@ -13915,7 +13921,7 @@
   <script src="erosion-lab.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="coast-lab.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="cataclysm-lab.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
-  <script src="map-projection-laea.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="map-projection-laea.js" defer type="application/x-cartovox-workspace" data-workspace-asset="flythrough"></script>
   <script src="map-name-style.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="continent-labels.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="continent-gazetteer.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
@@ -14060,10 +14066,10 @@
   <script src="sky-dates.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="engine-pack.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="print-tiles.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
-  <script src="flythrough-core.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
-  <script src="flythrough-ring.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
-  <script src="flythrough-torus.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
-  <script src="flythrough.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="flythrough-core.js" defer type="application/x-cartovox-workspace" data-workspace-asset="flythrough"></script>
+  <script src="flythrough-ring.js" defer type="application/x-cartovox-workspace" data-workspace-asset="flythrough"></script>
+  <script src="flythrough-torus.js" defer type="application/x-cartovox-workspace" data-workspace-asset="flythrough"></script>
+  <script src="flythrough.js" defer type="application/x-cartovox-workspace" data-workspace-asset="flythrough"></script>
   <script src="flat-world-3d.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="torus-map.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="prose-analysis.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
@@ -14396,6 +14402,12 @@
   <script src="title-screen.js" defer></script>
   <script src="title-ring.js" defer type="application/x-cartovox-workspace" data-workspace-asset="title"></script>
   <script src="title-backdrop.js" defer type="application/x-cartovox-workspace" data-workspace-asset="title"></script>
+  <!-- The zoom path loads on the first scroll, not with the Library. -->
+  <script src="title-zoom.js" defer type="application/x-cartovox-workspace" data-workspace-asset="title-zoom"></script>
+  <script src="title-zoom-planet.js" defer type="application/x-cartovox-workspace" data-workspace-asset="title-zoom"></script>
+  <script src="title-zoom-ring.js" defer type="application/x-cartovox-workspace" data-workspace-asset="title-zoom"></script>
+  <script src="title-zoom-torus.js" defer type="application/x-cartovox-workspace" data-workspace-asset="title-zoom"></script>
+  <script src="title-zoom-flat.js" defer type="application/x-cartovox-workspace" data-workspace-asset="title-zoom"></script>
 
 
   <script src="app.js" defer></script>

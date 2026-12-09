@@ -850,7 +850,7 @@
       pins() → [{id, name, kind, fx, fy}] (fx, fy: shares of the frame);
       card(id) → the card's HTML, or null;
       models() → [{name, positions, index, colour}] standing on the ground.} */
-  function createViewer(subject, { document: doc = root.document, window: win = root, request = null } = {}) {
+  function createViewer(subject, { document: doc = root.document, window: win = root, request = null, titleReady, titleError } = {}) {
     const T = win.THREE;
     const core = win.AtlasFlythroughCore;
     const rings = win.AtlasFlythroughRing;
@@ -863,6 +863,10 @@
     dialog.dataset.subject = subject.kind;
     dialog.setAttribute('aria-labelledby', 'flythrough-title');
     dialog.innerHTML = markup(subject);
+    if (titleReady) {
+      dialog.classList.add('title-ground-preview');
+      dialog.inert = true;
+    }
     doc.body.appendChild(dialog);
     const $ = name => dialog.querySelector(`[data-fly="${name}"]`);
     let canvas = $('canvas');
@@ -889,6 +893,8 @@
     let loadController = null, pictureController = null;
     const keys = new Set();
     const views = [];
+    let arrival = null;
+    let departure = null;
     const cam = { x: 0, y: 1000, z: 0, yaw: 0, pitch: -0.5 };
     const orbit = { x: 0, y: 0, z: 0, distance: 1000 };
     let drag = null, speedFactor = 1;
@@ -2128,7 +2134,7 @@
 
     function loop(now) {
       raf = win.requestAnimationFrame(loop);
-      if (!renderer || contextLost || exporting || !ground) return;
+      if (!renderer || contextLost || exporting || !ground || dialog.inert) return;
       const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
       last = now;
       clock += dt;
@@ -2169,7 +2175,7 @@
       status(t('Laying the map’s picture on the ground…'));
       try {
         const max = Math.min(Number($('picture')?.value) || 2048, renderer.capabilities.maxTextureSize || 4096);
-        const result = await subject.loadPicture({ view: $('view')?.value || subject.view, season: season(),
+        const result = await subject.loadPicture({ header: ground.header, view: $('view')?.value || subject.view, season: season(),
           maxSide: max, signal: controller.signal, onProgress: share => { $('loading').value = share; } });
         if (controller !== pictureController || disposed) return;
         pictures = { plain: result, dry: withoutWater(result, $('view')?.value || subject.view) };
@@ -2219,7 +2225,13 @@
         }
         installGround();
         if (first) {
-          if (subject.start) startAt(subject.start);
+          // The title zoom arrives already on its path: the same spot and
+          // heading, held there until the user flies.
+          const placed = typeof subject.pose === 'function' ? subject.pose(ground, core, exaggeration()) : null;
+          if (placed && Number.isFinite(placed.x)) {
+            setPose(placed);
+            arrival = { ...cam };
+          } else if (subject.start) startAt(subject.start);
           else overview();
         }
         lighting();
@@ -2229,14 +2241,21 @@
         if (subject.pins && !pins.length) installPins(await subject.pins().catch(() => []));
         status('');
         $('loading').hidden = true;
+        if (first && titleReady) {
+          await loadPicture();
+          if (disposed || controller !== loadController) return;
+          render();
+        }
         dialog.dataset.ready = 'true';
+        if (first) titleReady?.();
         syncViews();
-        if (first) loadPicture();
+        if (first && !titleReady) loadPicture();
       } catch (error) {
         if (error.name === 'AbortError' || controller !== loadController) return;
         $('loading').hidden = true;
         status('');
         message(error.message || t('The ground could not be loaded.'));
+        if (dialog.inert) titleError?.();
       }
     }
 
@@ -2481,6 +2500,12 @@
       listen(canvas, 'pointercancel', release);
       listen(canvas, 'contextmenu', event => event.preventDefault());
       listen(canvas, 'wheel', event => {
+        // Scroll out of a view the title zoom opened: back along that path.
+        const atEntrance = arrival && ['x', 'y', 'z', 'yaw', 'pitch'].every(key => Math.abs(cam[key] - arrival[key]) < 0.0001);
+        if (atEntrance && event.deltaY > 0 && !event.shiftKey && subject.onTitleZoom?.(event)) {
+          event.preventDefault();
+          return;
+        }
         event.preventDefault();
         const factor = Math.exp(Math.max(-150, Math.min(150, event.deltaY)) * 0.003);
         if ($('mode').value === 'orbit') {
@@ -2536,9 +2561,11 @@
     bindCanvas();
     listen($('close'), 'click', close);
     listen(dialog, 'cancel', event => {
-      // Esc puts the place card away first, then the view.
+      // Esc puts the place card away first, then the view. A view the
+      // title zoom opened goes back along that path instead of closing away.
       event.preventDefault();
       if (!$('card').hidden) { $('card').hidden = true; return; }
+      if (subject.onTitleZoom?.(event)) return;
       close();
     });
     listen(dialog, 'click', event => {
@@ -2621,13 +2648,70 @@
 
     $('exaggeration-value').value = `${exaggeration()}×`;
     $('fov-value').value = `${$('fov').value}°`;
-    dialog.showModal();
+    if (titleReady) {
+      const focused = doc.activeElement;
+      dialog.show();
+      focused?.focus?.({ preventScroll: true });
+    } else dialog.showModal();
     syncViews();
     raf = win.requestAnimationFrame(loop);
     load();
-    canvas.focus();
+    if (!titleReady) canvas.focus();
 
     const api = Object.freeze({
+      // A non-modal, inert preview leaves input with the title. The same
+      // scene becomes modal once the descent reaches its last frame.
+      titleSpot(event) {
+        if (!ground) return null;
+        const box = canvas.getBoundingClientRect();
+        const x = (event.clientX - box.left) / box.width * 2 - 1;
+        const y = 1 - (event.clientY - box.top) / box.height * 2;
+        if (Math.abs(x) > 1 || Math.abs(y) > 1) return null;
+        const ray = new T.Raycaster();
+        ray.setFromCamera({ x, y }, camera);
+        const meshes = chunks.map(entry => entry.mesh).filter(mesh => mesh?.visible);
+        const uv = ray.intersectObjects(meshes, false)[0]?.uv;
+        if (!uv) return null;
+        return subject.mapSpot ? subject.mapSpot(ground.header, uv.x, uv.y) : { fx: uv.x, fy: uv.y };
+      },
+      titleApproach(amount, rect) {
+        if (!arrival || !ground) return;
+        const h = Math.min(...ground.header.extent_m);
+        const lift = Math.min(h * 0.045, torusLimits?.start ?? Infinity);
+        const at = { ...arrival, y: arrival.y + (1 - amount) * lift,
+          pitch: arrival.pitch - (1 - amount) * 0.55 };
+        if (departure) {
+          for (const key of ['x', 'y', 'z', 'yaw', 'pitch']) at[key] += amount * (departure[key] - arrival[key]);
+        }
+        setPose(at);
+        applyCamera();
+        render();
+        const from = 1 - amount;
+        const scale = 1 - from * (1 - Math.min(1, rect.width / stage.clientWidth));
+        const x = from * (rect.left + rect.width / 2 - stage.clientWidth / 2);
+        const y = from * (rect.top + rect.height / 2 - stage.clientHeight / 2);
+        dialog.style.transformOrigin = `${stage.clientWidth / 2}px ${stage.clientHeight / 2}px`;
+        dialog.style.transform = `translate(${x}px,${y}px) scale(${scale})`;
+        dialog.style.opacity = String(amount);
+      },
+      enter() {
+        dialog.close();
+        dialog.classList.remove('title-ground-preview');
+        dialog.style.removeProperty('opacity');
+        dialog.style.removeProperty('transform');
+        dialog.inert = false;
+        dialog.showModal();
+        canvas.focus();
+      },
+      preview() {
+        if (dialog.inert) return;
+        departure = { ...cam };
+        dialog.close();
+        dialog.classList.add('title-ground-preview');
+        dialog.style.opacity = '1';
+        dialog.inert = true;
+        dialog.show();
+      },
       close, dialog, keep: () => $('keep').click(), exportVideo, stopExport,
       state: () => ({ ready: dialog.dataset.ready === 'true', views: views.length, camera: { ...cam },
         chunks: chunks.length, steps: chunks.map(entry => entry.step), pins: pins.length,

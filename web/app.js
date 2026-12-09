@@ -754,6 +754,24 @@ const titleScreenDomain = window.CartoVoxTitleScreen.create({
   startCreate: () => window.AtlasCreateWorkspaceController?.startAtFirstStep?.(),
   loadBackdrop: () => workspaceAssets.ensure('title'),
   ensurePlanet: () => workspaceAssets.ensure('planet'),
+  ensureScripts: group => workspaceAssets.ensure(group),
+  openAt: async (world, spot) => {
+    await loadWorldIntoStudio(world.id, { fresh: true });
+    if (state.activeWorldId !== world.id || !spot) return;
+    if (world.regionId) {
+      const maps = window.AtlasContinentMaps?.instance;
+      if (maps?.current()?.region !== world.regionId) {
+        await maps?.openRegion(world.regionId, world.regionLevel, { home: true });
+      }
+      maps?.frameRegionPoint(spot.fx, spot.fy, 3);
+    } else if (Number.isFinite(spot.fx)) {
+      const ringId = spot.ringId || world.ringSystem?.primary_ring_id;
+      if (ringId) await window.AtlasFlatWorldMap?.instance?.selectRing(ringId);
+      if (state.activeWorldId === world.id) window.AtlasFlatWorld3d?.instance?.frame(spot, 3, { clamp: false });
+    } else if (Number.isFinite(spot.lat)) {
+      focusWorldMapCoordinate(spot.lat, spot.lon, 'relief', true);
+    }
+  },
   preferences: () => window.atlasAppSettings,
   exampleState: () => exampleWorldDomain.state(),
   openExample: () => exampleWorldDomain.activate(),
@@ -973,7 +991,7 @@ window.AtlasEditorBridge = Object.freeze({
   // The Sculptor's "Show on map" frames its pending edits in the map the
   // author is reading (sculpt-changes.js): a point in the plate's layout
   // space, centred at that zoom, with no change of map view.
-  frameMapPoint: (point, zoom) => {
+  frameMapPoint: (point, zoom, { clamp = true } = {}) => {
     const stage = document.getElementById('map-container');
     const next = stage && window.AtlasMapWorkspace?.focusPoint?.({
       zoom, minimumZoom: 1, point, stageWidth: stage.clientWidth, stageHeight: stage.clientHeight,
@@ -981,7 +999,9 @@ window.AtlasEditorBridge = Object.freeze({
     if (!next) return false;
     state.mapZoom = next.zoom;
     state.mapPan = next.pan;
-    mapInteractionsDomain.clampPan();
+    // A point picked on the title may lie right against the map seam.
+    // The drag bounds would shift that visible point away from the centre.
+    if (clamp) mapInteractionsDomain.clampPan();
     mapInteractionsDomain.updateTransform();
     return true;
   },

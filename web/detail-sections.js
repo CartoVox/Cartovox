@@ -191,8 +191,9 @@ precheck before it runs.
 
   async function refresh() {
     if (!panel() || !worldId()) return;
-    const noted = await post({ action: 'note', edits: pendingEdits() });
-    if (noted.ok) render(noted.body);
+    const edits = pendingEdits();
+    const response = await post(edits.length ? { action: 'note', edits } : { action: 'list' });
+    if (response.ok) render(response.body);
   }
 
   async function bakeSection(id, item) {

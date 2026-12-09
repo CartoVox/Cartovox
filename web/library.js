@@ -658,6 +658,20 @@
       return flat?.edge === 'ring' && around > 0 && across > 0 ? across / around : 0;
     }
 
+    /* Width over height of the title sheet: a disc is round, a flat world
+       follows its sheet, a region its chosen size. */
+    function summaryAspect(kind, region, flat) {
+      if (kind === 'disc') return 1;
+      const sheet = flat?.sheet_km;
+      if (Array.isArray(sheet) && Number(sheet[0]) > 0 && Number(sheet[1]) > 0) {
+        return Number(sheet[0]) / Number(sheet[1]);
+      }
+      const width = Number(region?.sheet_km?.[0]);
+      const height = Number(region?.sheet_km?.[1]);
+      if (width > 0 && height > 0) return width / height;
+      return 1;
+    }
+
     function continueSummary() {
       const world = continueWorld(state.savedWorlds);
       if (!world) return null;
@@ -665,6 +679,8 @@
       const file = name => `/api/worlds/${encodeURIComponent(world.id)}/file/${name}`;
       const region = world.region_world;
       const flat = world.flat_world;
+      const primary = flat?.ring_system?.primary_ring_id;
+      const ringQuery = primary ? `?ring=${encodeURIComponent(primary)}` : '';
       const shape = region ? (region.disc ? 'disc' : 'region') : (flat ? 'flat' : 'globe');
       return {
         id: world.id,
@@ -673,14 +689,23 @@
         shape,
         map: shape === 'globe' ? file('01_relief.png?globe=1') : '',
         fallback: shape === 'globe' ? file('02_biomes.png?globe=1') : '',
-        sheet: region ? region.picture || '' : (flat ? file('maps/relief.png') : ''),
-        sheetFallback: flat ? file('01_relief.png') : '',
+        sheet: region ? region.picture || '' : (flat ? file('maps/relief.png') + ringQuery : ''),
+        sheetFallback: flat ? file('01_relief.png') + ringQuery : '',
         region: Boolean(region),
         // A ringworld is a flat world whose sheet is its belt unrolled, east
         // joined to west: the title screen turns it as a band (title-ring.js).
         ring: Boolean(flat && flat.edge === 'ring'),
         ringAspect: ringAspect(flat),
         torus: flat?.edge === 'torus' ? (flat.sheet_km?.[1] / flat.sheet_km?.[0] || 0.5) : 0,
+        // The sheet's own kilometres, and the region a disc or region world
+        // flies over, so the title zoom can open Explore on that ground.
+        discRim: region?.picture_rim_share || 1,
+        tileOffsets: flat?.tile_offsets,
+        ringSystem: flat?.ring_system || null,
+        sheetKm: Array.isArray(flat?.sheet_km) ? flat.sheet_km.map(Number) : null,
+        regionId: region?.region ? String(region.region) : '',
+        regionLevel: region?.level ? String(region.level) : '',
+        aspect: summaryAspect(shape, region, flat),
       };
     }
 

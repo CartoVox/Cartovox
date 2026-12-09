@@ -287,6 +287,7 @@
     let turned = 0;
     let lastTime = 0;
     let firstFrame = false;
+    let paused = false;
     const fps = Math.max(1, Number(options.fps) || 60);
     const visible = () => !doc.hidden && Boolean(canvas.offsetParent) && (options.visible ? options.visible() : true);
 
@@ -331,6 +332,7 @@
       // Hidden, or the title screen gone: the loop stops (resume() and
       // the window being shown again start it).
       if (!visible()) return;
+      if (paused) return;
       frame = win.requestAnimationFrame(tick);
       if (now - drawnAt < 1000 / fps - 2) return;
       drawnAt = now;
@@ -375,6 +377,12 @@
         resume();
       },
       resume,
+      /* Stop the band while the title zoom draws the same ring. */
+      angle: () => turned + (options.handAngle?.() || 0),
+      hold(next) {
+        paused = Boolean(next);
+        if (!paused) resume();
+      },
       /* Whether the loop is waiting on the next frame. */
       running: () => Boolean(frame),
       dispose() {
@@ -390,5 +398,6 @@
     return api;
   }
 
-  return { create, torusMesh, bandMesh, bandHeight, HEIGHT, SEGMENTS, STRIDE, PART };
+  return { create, torusMesh, bandMesh, bandHeight, HEIGHT, SEGMENTS, STRIDE, PART,
+    PITCH, ROLL, DISTANCE, FOV };
 }));

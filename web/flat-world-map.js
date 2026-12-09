@@ -1330,7 +1330,8 @@
     }
 
     return Object.freeze({
-      init, worldOpened, skySaved, rebuild, setPlacing, comparisonSubmission, switchRing: selectRing, worldId: () => world?.id,
+      init, worldOpened, selectRing, skySaved, rebuild, setPlacing, comparisonSubmission,
+      switchRing: selectRing, worldId: () => world?.id,
       opened: () => ({ world, card }),
       workshopRecipe: () => (card?.workshop && card?.ring_system
         ? { ...card.workshop, ring_system: card.ring_system } : card?.workshop),

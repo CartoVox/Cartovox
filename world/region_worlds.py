@@ -1532,7 +1532,8 @@ def library_summary(world_id: str, world_dir: str,
     record = (manifest or {}).get(MANIFEST_KEY)
     if not isinstance(record, Mapping) or not isinstance(record.get("size"), Mapping):
         return None
-    out = {"size": size_label(record["size"]), "level": record.get("level"),
+    out = {"sheet_km": [record["size"].get("width_km"), record["size"].get("height_km")],
+           "size": size_label(record["size"]), "level": record.get("level"),
            "region": record.get("region"), "built": False, "status": "choosing"}
     if isinstance(record.get("disc"), Mapping):
         # A disc world: the viewer draws it as a disc, never its hidden globe.

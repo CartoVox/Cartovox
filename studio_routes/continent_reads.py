@@ -104,6 +104,19 @@ def get_continent_heightmap(world_dir: str, query: Query) -> RouteResponse:
 
 
 @_guarded
+def get_planet_terrain3d(world_dir: str, query: Query) -> RouteResponse:
+    """The saved planet's ground under the title camera."""
+    from world.flythrough import planet_payload
+    from world.ui_text import Text
+    try:
+        lat, lon = (float(query_value(query, key)) for key in ("lat", "lon"))
+    except (TypeError, ValueError):
+        raise ValueError(Text("Give a latitude and longitude on the map")) from None
+    body = planet_payload(world_dir, lat, lon, query_value(query, "nodes"))
+    return BinaryResponse(body, "application/octet-stream", cache_control="private, no-cache")
+
+
+@_guarded
 def get_continent_terrain3d(world_dir: str, query: Query) -> RouteResponse:
     """The continent's ground for Explore in 3D (world/flythrough.py)."""
     from world.flythrough import continent_payload

@@ -3161,6 +3161,22 @@
       // Opened while the World map is not on screen: fit when it is.
       const pending = width < 4 || height < 4;
       open.camera = { scale, cx: frame.width / 2, cy: frame.height / 2, fit: scale, pending };
+      if (!pending && open.landing) {
+        const { fx, fy, zoom } = open.landing;
+        open.camera.cx = fx * frame.width;
+        open.camera.cy = fy * frame.height;
+        open.camera.scale = Math.max(scale, Math.min(open.info.base_pixels_per_cell * 2 ** open.info.max_level, scale * zoom));
+        delete open.landing;
+      }
+    }
+
+    function frameRegionPoint(fx, fy, zoom) {
+      if (!open?.region) return;
+      // A saved home can already be open behind the title. Its first
+      // measurable frame must use the point the author just picked.
+      open.landing = { fx, fy, zoom };
+      fit();
+      draw();
     }
 
     function zoomBy(factor, px = null, py = null) {
@@ -6581,7 +6597,7 @@
       /* While the map moves: the scales its held names and lines are shown
          at (1 their size at rest); null at rest. */
       heldScales: () => (heldNow ? { ...heldNow } : null),
-      openCard, closeCard, find, enterFocus, leaveFocus, flyTo, focusPlace, setToolLayer,
+      openCard, closeCard, find, enterFocus, leaveFocus, flyTo, frameRegionPoint, focusPlace, setToolLayer,
       /* Explore in 3D on the open map (web/flythrough.js). */
       explore3d: openExplore3d,
       /* The globe's degrees under a point of the screen (client pixels), and

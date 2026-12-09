@@ -155,6 +155,7 @@
     let globe = null;
     let disposing = 0;
     let audio = null;
+    let zoomFor = '';
 
     /* --- the planet: the last world ---------------------------------------- */
     /* Only a globe world is wrapped round the planet, in its own texture;
@@ -194,9 +195,24 @@
       showLiveGlobe(false);
     }
 
+    function describePreview() {
+      const still = reduced() || screen.classList.contains('is-world-still');
+      const hint = still ? t('Still picture. Click a place or press Enter to open the map.')
+        : t('Scroll, pinch or press + and − to zoom. Click or press Enter to open the map here. Esc returns.');
+      if (preview.title !== hint && preview.dataset.tip !== hint) preview.title = hint;
+    }
+
     function showWorld(world) {
       if (world === undefined) return;
-      if (!globeShown()) dispose();
+      if ((world?.id || '') !== zoomFor) dropZoom();
+      zoomFor = world?.id || '';
+      preview.tabIndex = world?.id ? 0 : -1;
+      preview.setAttribute('aria-disabled', String(!world?.id));
+      describePreview();
+      if (!globeShown()) {
+        dispose();
+        if (!world?.ring && !world?.torus && !reduced()) checkSheetDevice();
+      }
       else if (globe) wrap(texture(world), world);
       else planet().catch(() => {});
       showRing(world).catch(() => dropRing());
@@ -242,7 +258,9 @@
     }
 
     async function planet() {
-      if (reduced() || !globeShown() || typeof win.WebGL2RenderingContext !== 'function') return;
+      if (reduced() || !globeShown()) return;
+      if (typeof win.WebGL2RenderingContext !== 'function') { holdArtwork(); return; }
+      if (await safeGraphics()) { holdArtwork(); return; }
       await title.ensurePlanet();
       // globe.js declares the class at the top of a classic script: a global
       // binding, not a property of window.
@@ -271,11 +289,12 @@
       } catch (_error) {
         globe = null;
       }
-      if (!globe?.ready) { globe = null; return; }
+      if (!globe?.ready) { globe = null; holdArtwork(); return; }
       // Drawn by the processor (Safe graphics, a blocked driver): thirty
       // frames a second at one pixel per CSS pixel, so the menu beside it
       // keeps its share of a busy CPU. A graphics card keeps the full turn.
       if (softwareRenderer(globe.renderer?.getContext?.())) {
+        holdArtwork();
         globe.options.fps = 30;
         globe.renderer.setPixelRatio?.(1);
         globe.onResize?.();
@@ -312,9 +331,11 @@
       drag = null;
     }
     preview.addEventListener('pointerdown', event => {
+      // The zoom's own pinch and click own the planet while it is moving.
+      if (screen.classList.contains('is-zooming') || screen.classList.contains('is-title-handed')) return;
       // The live globe has its own trackball and inertia (globe.js).
       if (event.target === globe?.canvas && screen.classList.contains('has-globe')) return;
-      if (event.button !== 0 || !event.isPrimary) return;
+      if (event.button !== 0 || !event.isPrimary || reduced() || screen.classList.contains('is-world-still')) return;
       stopThrow();
       drag = { id: event.pointerId, x: event.clientX, at: event.timeStamp, velocity: 0 };
       preview.setPointerCapture(event.pointerId);
@@ -365,6 +386,24 @@
     };
     /* Whether this window was started without its graphics card (Settings
        › Safe graphics, desktop/startup_watch.py); a browser has no switch. */
+    function holdArtwork() {
+      screen.classList.add('is-world-still');
+      describePreview();
+      if (globe) globe.isRotating = false;
+      stopThrow();
+    }
+    let sheetDevice;
+    async function checkSheetDevice() {
+      // CSS sheets have no renderer of their own to report a software device.
+      sheetDevice ??= safeGraphics().then(safe => {
+        if (safe || !win.WebGL2RenderingContext) return false;
+        const gl = doc.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true });
+        const hardware = Boolean(gl && !softwareRenderer(gl));
+        gl?.getExtension('WEBGL_lose_context')?.loseContext();
+        return hardware;
+      });
+      if (!await sheetDevice) holdArtwork();
+    }
     async function safeGraphics() {
       const ask = win.pywebview?.api?.graphics_settings;
       if (typeof ask !== 'function') return false;
@@ -378,8 +417,12 @@
       dropRing();
       const asked = ringAsked;
       const Ring = win.CartoVoxTitleRing;
-      if (reduced() || !Ring || typeof win.WebGL2RenderingContext !== 'function') { settleRing('sheet'); return; }
-      if (await safeGraphics()) { if (asked === ringAsked) settleRing('sheet'); return; }
+      if (reduced() || !Ring || typeof win.WebGL2RenderingContext !== 'function') {
+        if (!reduced()) holdArtwork();
+        settleRing('sheet');
+        return;
+      }
+      if (await safeGraphics()) { holdArtwork(); if (asked === ringAsked) settleRing('sheet'); return; }
       if (asked !== ringAsked || !title.isShown() || title.world()?.id !== world.id) return;
       // A canvas keeps the one context it was ever given, lost or refused:
       // each band is drawn on a fresh one.
@@ -398,7 +441,7 @@
         },
         onLost: () => { if (ring === made) { dropRing(); settleRing('sheet'); } },
       });
-      if (!made) { settleRing('sheet'); return; }
+      if (!made) { holdArtwork(); settleRing('sheet'); return; }
       ring = made;
       ringFor = world.id;
       // The sheet the plate shows first, then the sharper picture for this
@@ -419,13 +462,22 @@
       const device = win.screen || {};
       const size = ringTextureSize(Math.max(device.width || 0, win.innerWidth || 0),
         Math.max(device.height || 0, win.innerHeight || 0), win.devicePixelRatio, shown);
-      return size && world?.id ? `/api/worlds/${encodeURIComponent(world.id)}/title-picture?size=${size}` : '';
+      const primary = world?.ringSystem?.primary_ring_id;
+      const ring = primary ? `&ring=${encodeURIComponent(primary)}` : '';
+      return size && world?.id ? `/api/worlds/${encodeURIComponent(world.id)}/title-picture?size=${size}${ring}` : '';
     }
+    win.addEventListener?.('atlas:interface-language-changed', describePreview);
     win.addEventListener?.('atlas:preferences-changed', () => {
+      describePreview();
       // Motion turned down while it turns: the still sheet; turned up: the band.
       if (reduced()) {
+        dropZoom();
+        if (globe) globe.isRotating = false;
         if (ring) { dropRing(); settleRing('sheet'); }
-      } else if (title.isShown()) showRing(title.world()).catch(() => dropRing());
+      } else if (title.isShown()) {
+        if (globe && !screen.classList.contains('is-world-still')) globe.isRotating = !zoomSession?.progress();
+        showWorld(title.world());
+      }
     });
 
     /* The title's planet is a clean ball with a breath of air at its limb:
@@ -455,7 +507,7 @@
     let leaned = { x: 0, y: 0 };
     screen.addEventListener('pointerleave', () => globe?.setParallax?.(0, 0));
     screen.addEventListener('pointermove', event => {
-      if (reduced() || frame) return;
+      if (reduced() || frame || screen.classList.contains('is-world-still') || screen.classList.contains('is-zooming')) return;
       frame = win.requestAnimationFrame(() => {
         frame = 0;
         const box = screen.getBoundingClientRect();
@@ -618,6 +670,7 @@
     title.on((type, detail) => {
       if (type === 'world') showWorld(detail); else if (type === 'move' || type === 'activate') sound(type);
       else if (type === 'leave') {
+        dropZoom();
         stopThrow();
         win.clearInterval(timer);
         // The planet's graphics memory goes with it.
@@ -631,6 +684,161 @@
         turnTips();
       }
     });
+    /* The shared camera (title-zoom.js) and one adapter per world shape
+       load on the first scroll, not with the Library. Reduced motion never
+       loads them. Safe graphics, no WebGL2 and a software renderer load
+       them and then keep this still frame, as the ring band does. */
+    let zoomSession = null;
+    let starting = null;
+    let heldStill = false;
+    function dropZoom() {
+      starting = null;
+      heldStill = false;
+      zoomSession?.dispose();
+      zoomSession = null;
+      ring?.hold?.(false);
+    }
+
+    async function startZoom(world) {
+      if (reduced()) return;
+      if (await safeGraphics() || typeof win.WebGL2RenderingContext !== 'function') return null;
+      await title.ensureScripts?.('title-zoom');
+      if (world.id !== title.world()?.id || !title.isShown() || reduced()) return null;
+      const Zoom = win.CartoVoxTitleZoom;
+      const used = doc.getElementById('title-zoom-canvas');
+      used.replaceWith(used.cloneNode(false));
+      return Zoom.attach({
+        adapter: Zoom.adapterFor(world), document: doc, window: win, planet: preview, screen, world,
+        facing() {
+          const north = globe?.sphere && new win.THREE.Vector3(0, 1, 0).applyQuaternion(globe.sphere.quaternion);
+          return { ...globe?._sphereCentre?.(), roll: north ? Math.atan2(-north.x, north.y) : 0,
+            angle: ring?.angle?.() ?? angle };
+        },
+        software: softwareRenderer,
+        onContextLost() { dropZoom(); heldStill = true; holdArtwork(); },
+        ensure: group => title.ensureScripts?.(group),
+        openAt: (picked, spot) => title.openAt(picked, spot),
+        onActive(active) {
+          ring?.hold?.(active);
+          if (active) stopThrow();
+          if (globe) globe.isRotating = !active && !reduced();
+        },
+      });
+    }
+
+    async function input(action, value) {
+      const world = title.world();
+      if (!world?.id || !title.isShown()) return;
+      if (!zoomSession && !heldStill && !reduced()) {
+        const pending = starting || (starting = startZoom(world));
+        let session;
+        try { session = await pending; }
+        catch (_error) {
+          if (starting === pending) starting = null;
+          const status = doc.getElementById('title-zoom-status');
+          if (status) status.textContent = t('Could not load this workspace. Open it again to retry.');
+          screen.classList.add('has-zoom-error');
+          return;
+        }
+        if (starting !== pending || world.id !== title.world()?.id || !title.isShown()) return;
+        zoomSession = session;
+        heldStill = !session;
+        if (heldStill) holdArtwork();
+      }
+      if (zoomSession) {
+        if (action !== 'openAt' && doc.activeElement !== preview) preview.focus({ preventScroll: true });
+        zoomSession[action](value);
+      }
+      else if (action === 'openAt' && !value) {
+        title.openAt(world, world.shape === 'globe' ? globe?._sphereCentre?.() || { lat: 0, lon: -90 } : { fx: 0.5, fy: 0.5 });
+      }
+    }
+
+    const overWorld = event => preview.contains(event.target) || zoomSession?.overGround(event);
+    screen.addEventListener('wheel', event => {
+      if (!overWorld(event) || !title.world()?.id || reduced() || heldStill || !event.deltaY) return;
+      event.preventDefault();
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? preview.clientHeight : 1;
+      input('wheel', event.deltaY * unit);
+    }, { passive: false });
+
+    const points = new Map();
+    let tap = null;
+    const distance = () => {
+      const [a, b] = points.values();
+      return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+    };
+    function stillSpot(event) {
+      const world = title.world();
+      if (!world || zoomSession?.progress() || screen.classList.contains('has-ring')) return null;
+      if (globe?.sphere && screen.classList.contains('has-globe')) {
+        const rect = globe.renderer.domElement.getBoundingClientRect();
+        const ray = new win.THREE.Raycaster();
+        ray.setFromCamera({ x: 2 * (event.clientX - rect.left) / rect.width - 1,
+          y: 1 - 2 * (event.clientY - rect.top) / rect.height }, globe.camera);
+        const hit = ray.intersectObject(globe.sphere, false)[0]?.uv;
+        return hit ? { lat: 180 * hit.y - 90, lon: 360 * hit.x - 180 } : null;
+      }
+      const face = event.target.closest?.('.title-sheet-face');
+      if (face && face.clientWidth && face.clientHeight) {
+        // offsetX/Y are in the face's own CSS coordinates, before the
+        // sheet's tilt, turn and perspective. A disc card extends past its rim.
+        const rim = world.shape === 'disc' ? world.discRim || 1 : 1;
+        return { fx: 0.5 + (event.offsetX / face.clientWidth - 0.5) * rim,
+          fy: 0.5 + (event.offsetY / face.clientHeight - 0.5) * rim };
+      }
+      const still = world.shape === 'globe' && preview.querySelector('.title-planet-still');
+      if (still && !screen.classList.contains('has-globe')) {
+        const rect = still.getBoundingClientRect();
+        const u = (event.clientX - rect.left) / rect.width;
+        const v = (event.clientY - rect.top) / rect.height;
+        if (!(Math.hypot(u - 0.5, v - 0.5) <= 0.5)) return null;
+        return { lat: 90 - 180 * v, lon: 180 * u - 180 };
+      }
+      return null;
+    }
+    screen.addEventListener('pointerdown', event => {
+      if (!overWorld(event) || event.button !== 0) return;
+      points.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      tap = points.size === 1 ? { x: event.clientX, y: event.clientY, spot: stillSpot(event) } : null;
+    }, true);
+    screen.addEventListener('pointermove', event => {
+      if (!points.has(event.pointerId)) return;
+      if (tap && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 6) tap = null;
+      const previous = distance();
+      points.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      const next = distance();
+      if (previous && next) {
+        stopThrow();
+        event.stopPropagation();
+        input('pinch', next / previous);
+      }
+    }, true);
+    screen.addEventListener('pointerup', event => {
+      if (points.delete(event.pointerId) && tap) {
+        if (tap.spot) title.openAt(title.world(), tap.spot);
+        else input('openAt', event);
+      }
+      tap = null;
+    }, true);
+    const cancel = event => { points.delete(event.pointerId); tap = null; };
+    screen.addEventListener('pointercancel', cancel);
+    screen.addEventListener('lostpointercapture', cancel);
+    screen.addEventListener('click', event => {
+      if (!preview.contains(event.target) && zoomSession?.overGround(event)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }, true);
+    preview.addEventListener('keydown', event => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (['+', '=', '-', '−'].includes(event.key)) input('wheel', ['-', '−'].includes(event.key) ? 150 : -150);
+      else if (event.key === 'Enter' || event.key === ' ') input('openAt', null);
+      else return;
+      event.preventDefault();
+      event.stopPropagation();
+    });
+
     showWorld(title.world());
   }
 

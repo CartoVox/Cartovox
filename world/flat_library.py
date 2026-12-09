@@ -205,7 +205,9 @@ def library_card(world_dir: str) -> Optional[Dict[str, Any]]:
     if not is_flat_world(world_dir):
         return None
     flat = summary(world_dir)
-    card = {"sheet_km": flat.get("sheet_km"), "edge": flat.get("edge"),
+    from .flat_relief_tiles import grid_level_offsets
+    card = {"tile_offsets": grid_level_offsets(flat.get("grid") or {}),
+            "sheet_km": flat.get("sheet_km"), "edge": flat.get("edge"),
             "outline": flat.get("outline"), "experimental": True}
     ring = flat.get("ringworld")
     if ring and not math.isclose(math.tau * ring["radius_km"], ring["circumference_km"]):

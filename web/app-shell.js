@@ -24,7 +24,8 @@
           // App settings and the update card both show release notes. The
           // Chronicle and every World map draw through the same annotation
           // geometry, which loads with either workspace.
-          dependencies: {create: ['brief'], world: ['planet', 'art', 'brief', 'map-annotations'],
+          dependencies: {create: ['brief'], world: ['planet', 'art', 'brief', 'map-annotations', 'flythrough'],
+            flythrough: ['planet'],
             render: ['art'], manuscript: ['art'],
             settings: ['release-notes'], 'update-card': ['release-notes'], chronicle: ['map-annotations']},
         });

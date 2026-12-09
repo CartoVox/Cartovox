@@ -1333,4 +1333,7 @@ def test_continue_tells_the_title_screen_a_ring_from_a_flat_sheet():
     assert ring["ringAspect"] == pytest.approx(2000 / 12000)
     assert ring["sheet"] == "/api/worlds/arc/file/maps/relief.png"
     assert flat["ring"] is False and flat["ringAspect"] == 0
+    assert flat["sheetKm"] == [4000, 3000]
+    assert flat["aspect"] == pytest.approx(4000 / 3000)
+    assert flat["regionId"] == "" and ring["regionId"] == ""
     assert globe["ring"] is False and globe["ringAspect"] == 0

@@ -8,6 +8,13 @@
   background: var(--dock-bg); color: var(--ink);
   font: var(--text-sm)/1.4 var(--sans);
 }
+#flythrough-dialog.title-ground-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 181;
+  opacity: 0;
+  pointer-events: none;
+}
 #flythrough-dialog::backdrop { background: var(--dock-bg); }
 #flythrough-dialog [hidden] { display: none; }
 #flythrough-dialog .flythrough-shell {

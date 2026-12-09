@@ -17,6 +17,10 @@ from .planar_grid import sheet_of
 def level_offsets(world_dir):
     """Quadtree levels of the two sheet axes; a narrow belt needs fewer rows."""
     grid = summary(world_dir).get('grid') or {}
+    return grid_level_offsets(grid)
+
+
+def grid_level_offsets(grid):
     aspect = (grid.get('width') or 2) / (grid.get('height') or 1)
     steps = round(math.log2(aspect))
     return 1 + min(0, steps), 1 - max(0, steps)

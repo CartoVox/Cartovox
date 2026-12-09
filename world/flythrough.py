@@ -433,7 +433,40 @@ def payload(ground, nodes: int, axial_tilt_deg: float) -> bytes:
         "axial_tilt_deg": round(float(axial_tilt_deg), 3),
         "flat": "lat0" not in ground.frame,
     }
+    if ground.scope == "planet":
+        header["frame"] = ground.frame
     return _pack(header, heights, water, lines)
+
+
+def planet_payload(world_dir: str, lat: float, lon: float, nodes: Any = None) -> bytes:
+    """A north-up patch centred on the title camera, including sea and poles."""
+    from .animation_exports import axial_tilt
+    from .engine_pack import Ground
+    from .field_source import WorldFieldSource, resample_global
+    from .frames import LAEAFrame
+    from .ui_text import Text
+
+    if not (math.isfinite(lat) and abs(lat) <= 90 and math.isfinite(lon)):
+        raise ValueError(Text("Give a latitude and longitude on the map"))
+    detail = choose_nodes(nodes)
+    source = WorldFieldSource(world_dir)
+    fields = source.fields(["elevation", "land", "lake"])
+    if "elevation" not in fields or "land" not in fields:
+        raise FileNotFoundError(Text("This world has no saved heights. Rebuild it first."))
+    width = fields["elevation"].shape[1]
+    radius = source.radius_km
+    # About fourteen degrees across. Sample at the source resolution, with
+    # a small minimum for a smooth coast on old, coarse saved worlds.
+    span = radius / 4
+    side = min(detail - 1, max(32, round(width / (4 * math.tau))))
+    frame = LAEAFrame(lat, lon, span / side, side, side, radius)
+    values = resample_global({k: fields[k] for k in ("elevation", "land", "lake") if k in fields}, frame)
+    ground = Ground(name="", scope="planet", elevation=values["elevation"], land=values["land"],
+                    water=values.get("lake"), cell_m=1000 * frame.cell_km,
+                    frame={"lat0": lat, "lon0": frame.lon0, "radius_km": radius,
+                           "cell_km": frame.cell_km, "width": side, "height": side,
+                           "x_min_km": frame.x_min_km, "y_max_km": frame.y_max_km})
+    return payload(ground, detail, axial_tilt(world_dir))
 
 
 def continent_payload(world_dir: str, number: int, nodes: Any = None) -> bytes:

@@ -43,6 +43,7 @@ from studio_routes.continent_reads import (
     get_continent_atlas, get_continent_atlas_plate,
     get_continent_cell, get_continent_engine_pack, get_continent_heightmap, get_continent_map,
     get_continent_terrain3d,
+    get_planet_terrain3d,
     get_continent_overlays, get_continent_print_tiles,
     get_continent_tile, get_continent_weather,
 )
@@ -532,6 +533,7 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/continent-cell", "continent-cell", get_continent_cell),
     _world_route("/api/worlds/{world_id}/continent-heightmap", "continent-heightmap",
                  get_continent_heightmap),
+    _world_route("/api/worlds/{world_id}/planet-terrain3d", "planet-terrain3d", get_planet_terrain3d),
     _world_route("/api/worlds/{world_id}/continent-terrain3d", "continent-terrain3d",
                  get_continent_terrain3d),
     _world_route("/api/worlds/{world_id}/continent-engine-pack", "continent-engine-pack",

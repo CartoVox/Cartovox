@@ -347,6 +347,19 @@ def test_ring_system_build_layout_and_ring_switching_routes(tmp_path, monkeypatc
     saved = dispatch_world_read_route(token_path, query={"ring": ["ring-2"]}, worlds_root=str(worlds_root))
     assert [row["name"] for row in saved.body["tokens"]] == ["Seal of the Azure Halo"]
 
+    # Opening the title uses the primary ring even if World last showed another ring.
+    primary = lcard["ring_system"]["primary_ring_id"]
+    prefix = f"/api/worlds/{world_id}/"
+    title_floor = dispatch_world_read_route(prefix + "flat-world/terrain3d",
+                                            query={"ring": [primary], "nodes": ["257"]}, worlds_root=str(worlds_root))
+    assert title_floor.status == 200
+    header_size = int.from_bytes(title_floor.body[4:8], "little")
+    header = json.loads(title_floor.body[8:8 + header_size])
+    assert header["extent_m"] == pytest.approx([18_000_000, 2_200_000])
+    title_file = dispatch_world_read_route(prefix + "file/maps/relief.png", query={"ring": [primary]},
+                                           worlds_root=str(worlds_root))
+    assert os.path.realpath(title_file.path) == os.path.realpath(world_dir / "rings" / primary / "maps" / "relief.png")
+
     # Subsequent reads follow active_ring_id = ring-1 (maps, relief file, world detail, names).
     fw_after = dispatch_world_read_route(f"/api/worlds/{world_id}/flat-world",
                                          query={}, worlds_root=str(worlds_root))
