@@ -5427,13 +5427,13 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
     flex: none;
     width: 28px;
     height: 32px;
-    padding: 3px;
+    padding: var(--space-1);
   }
   #app-back.is-over-dialog {
     position: fixed;
     z-index: 210;
     inset: var(--back-top, 10px) auto auto var(--back-left, 44px);
-    background: var(--panel);
+    background: var(--bg-panel);
   }
   #back-confirm { max-width: min(28rem, 94vw); overflow-wrap: anywhere; }
   #back-confirm form { padding: var(--space-3); }

@@ -173,10 +173,10 @@
   z-index: 150;
   max-width: min(24rem, 100vw);
   padding: var(--space-1);
-  background: var(--panel);
+  background: var(--bg-panel);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-2);
 }
 .map-location-menu button {
   display: block;

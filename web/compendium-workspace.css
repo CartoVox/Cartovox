@@ -152,7 +152,7 @@
 .lineage-branch-choice > * { grid-area: 1 / 1; }
 .lineage-branch-choice > span {
   z-index: 1; align-self: center; pointer-events: none;
-  padding: var(--space-2) var(--space-6) var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-5) var(--space-2) var(--space-3);
   font-size: var(--text-base); color: var(--ink); overflow-wrap: anywhere;
 }
 .lore-desk .lineage-branch-choice > select { appearance: none; color: transparent; }
