@@ -209,8 +209,10 @@ class NeutralityTests(unittest.TestCase):
         # inland seas stopped clearing the swells around them and rode up
         # with the land instead (swell-taper-2026-10-30): 4,043 -> 4,055.
         _grid, tectonics = build(None, seed=60613)
+        # RD47's despiking and shield shapes moved two shore cells:
+        # 4,055 -> 4,053 of 16,200.
         self.assertAlmostEqual(float(tectonics.land.mean()),
-                               4055 / 16200, delta=2.0 / (180 * 90))
+                               4053 / 16200, delta=2.0 / (180 * 90))
         self.assertIsNone(tectonics.intent)
         self.assertIsNone(tectonics.intent_report)
 
@@ -226,12 +228,13 @@ class NeutralityTests(unittest.TestCase):
         # and trenches narrowed to a 120 km reach: 4,761 -> 4,766 (was
         # 0.293888888889). Shallow inland seas ride the swells up with the
         # land (epoch 101): 4,766 -> 4,779 (was 0.294197530864).
-        # Despiking the one-cell peak at this world's shore (RD47) moved one
-        # cell across the waterline: 4,778 -> 4,779 here.
+        # RD47's despiking and irregular shields leave this at the historical
+        # 4,778: one shore cell the despike raised is carried back by the
+        # reshaped edifice over it. (With despiking alone it was 4,779.)
         # At 82b8847c7 and before the same shore cell was just land on macOS
         # arm64 and exactly sea level on Linux x86-64. Every other cell
         # agrees. Exclude only this cell when comparing the historical count.
-        self.assertEqual(int(tectonics.land.sum()) - int(tectonics.land[41, 87]), 4779)
+        self.assertEqual(int(tectonics.land.sum()) - int(tectonics.land[41, 87]), 4778)
 
     def test_an_empty_intent_file_is_treated_as_no_intent_at_all(self):
         _grid, plain = build(None, seed=60613)
