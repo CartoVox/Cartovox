@@ -64,7 +64,7 @@
         // A large map writes only its file: the open map keeps drawing and
         // is not opened again when it is done.
         return !presentation.describe({ kind }).sheets
-          && !['atlas_pdf', 'animation_export', 'large_map_export'].includes(kind);
+          && !['atlas_pdf', 'animation_export', 'large_map_export', 'seasonal_plates'].includes(kind);
       }
 
       function holdDrawing(worldId) {
@@ -1399,7 +1399,7 @@
               // A rebuilt open world resumes drawing only after its fresh
               // catalogue is loaded, including when the progress modal closes.
               try {
-                if (!copy.sheets && kind !== 'large_map_export' && finishedId
+                if (!copy.sheets && kind !== 'large_map_export' && kind !== 'seasonal_plates' && finishedId
                     && (!elements.generationModal?.classList?.contains('hidden')
                       || state.activeWorldId === finishedId)) {
                   await context.loadWorldIntoStudio?.(finishedId, {

@@ -1267,6 +1267,8 @@
       const exports = part(`<div class="continent-export-items" id="continent-export-items" role="menu" hidden
              aria-label="${escapeHtml(t('Export this map'))}">
           <button type="button" role="menuitem" data-continent-export="large-map">${escapeHtml(t('Large map'))}</button>
+          <button type="button" role="menuitem" data-continent-export="seasonal-plates"
+                  id="continent-export-seasonal-plates" hidden>${escapeHtml(t('Seasonal plates'))}</button>
           <button type="button" role="menuitem" data-continent-export="plates">${escapeHtml(t('Atlas plates'))}</button>
           <button type="button" role="menuitem" data-continent-export="field-plate">${escapeHtml(t('Field plate'))}</button>
           <button type="button" role="menuitem" data-continent-export="heightmap"
@@ -2102,6 +2104,8 @@
       for (const item of exports?.querySelectorAll('[data-continent-export="world"]') || []) {
         item.hidden = Boolean(open.info.disc) || sheetMap;
       }
+      const seasonalItem = el('continent-export-seasonal-plates');
+      if (seasonalItem) seasonalItem.hidden = !(Boolean(open.info.disc) || sheetMap);
       el('continent-projection-select').innerHTML = (open.info.projections || [{ id: 'laea', title: 'Lambert azimuthal equal-area' }])
         .map(row => `<option value="${escapeHtml(row.id)}"${row.id === open.projection ? ' selected' : ''}>${escapeHtml(t(row.title))}</option>`).join('');
       syncCompare();
@@ -5900,6 +5904,14 @@
       if (exportItem) {
         const kind = exportItem.dataset.continentExport;
         if (kind === 'plates') openPlates();
+        else if (kind === 'seasonal-plates' && open) {
+          closeExportMenu();
+          win.AtlasSeasonalPlatesExport?.open?.({
+            worldId: open.worldId,
+            face: open.info?.disc?.face || 'front',
+            trigger: el('btn-export-dropdown'),
+          });
+        }
         else if (kind === 'field-plate' && open) {
           closeExportMenu();
           const scope = open.region ? `region:${open.region}:${open.level || 'standard'}` : `continent:${open.number}`;

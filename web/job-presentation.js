@@ -36,6 +36,7 @@
     // A region map's build or update after an edit: the world is not simulated again.
     region_map: ['Building the region map', 'Region map ready', 'Region map failed', 'Region map stopped'],
     large_map_export: ['Exporting a large map', 'Large map ready', 'Large map export failed', 'Large map export stopped'],
+    seasonal_plates: ['Exporting seasonal plates', 'Seasonal plates ready', 'Seasonal plates export failed', 'Seasonal plates export stopped'],
   });
   const ATLAS = ['Drawing the atlas plates', 'Atlas ready', 'Atlas rendering failed', 'Atlas rendering stopped'];
   /* A disc world's map is its disc (world/region_generation.run_job sets the
@@ -206,7 +207,10 @@
        dock and Details offer its download (world/large_maps.file_record),
        wherever the author has gone since. */
     const file = job.kind === 'large_map_export' && job.outputs?.large_map?.url
-      ? { url: String(job.outputs.large_map.url), name: String(job.outputs.large_map.name || '') } : null;
+      ? { url: String(job.outputs.large_map.url), name: String(job.outputs.large_map.name || '') }
+      : job.kind === 'seasonal_plates' && job.outputs?.seasonal_plates?.zip_url
+        ? { url: String(job.outputs.seasonal_plates.zip_url), name: String(job.outputs.seasonal_plates.zip_name || '') }
+        : null;
     const kind = job.kind || 'generation';
     return {
       title, atlas, sheets, closer, file,
@@ -225,7 +229,9 @@
             ? t('Scrub the Chronicle\'s years to watch the borders move.')
             : job.kind === 'large_map_export'
               ? t('Download it here, or again from Export › Large map on the same map.')
-              : closer
+              : job.kind === 'seasonal_plates'
+                ? t('Twelve monthly plates and a looping GIF are ready to download.')
+                : closer
                 ? t('Saved with this world. Open it now, or later from Tools › Continents & regions.')
                 : t('Saved.'),
       /* A rebuild that failed after it began writing puts its world back
@@ -233,6 +239,7 @@
       recovery: t(job.failure?.kind === 'world_unchanged' ? 'The world is as it was before this rebuild; nothing was lost.'
         : job.kind === 'animation_export' ? 'Previous animations are kept. Retry from the source’s Export animation controls.'
         : job.kind === 'large_map_export' ? 'Nothing was kept. Export it again from the same map.'
+        : job.kind === 'seasonal_plates' ? 'Previous exports are kept. Retry from Export › Seasonal plates.'
         : job.kind === 'atlas_pdf' ? 'The previous PDF is kept. Review freshness and retry from Export.' : sheets
           ? 'Completed sheets remain saved.'
           : 'Your recipe is kept.'),

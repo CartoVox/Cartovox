@@ -53,7 +53,7 @@ from .freshness import digest, file_hash
 from .jobs import GenerationCancelled
 from .manifest import atomic_write_json, read_json
 from .seasonal_temperature import SEASONS, season_temperature_grids
-from .ui_text import Text
+from .ui_text import Text, sidecars
 from .windows_safe import rename_path
 from .world_ids import export_stem
 
@@ -707,22 +707,22 @@ def load_monthly_fields(world_dir: str) -> MonthlyClimate:
     steady_note: Optional[str] = None
     if steady_climate:
         if world_shape == "disc" and disc and disc.get("sun") == "hub":
-            steady_note = (
+            steady_note = Text(
                 "This disc world's sun stands fixed over the hub, so it has no seasons; "
                 "all twelve plates honestly show its steady climate."
             )
         elif world_shape == "ring":
-            steady_note = (
+            steady_note = Text(
                 "This ringworld's light does not shift across the year, so all twelve plates "
                 "honestly show its steady climate."
             )
         elif world_shape == "flat":
-            steady_note = (
+            steady_note = Text(
                 "This flat world's sun stays fixed through the year, so all twelve plates "
                 "honestly show its steady climate."
             )
         else:
-            steady_note = (
+            steady_note = Text(
                 "This world has negligible seasonal climate swing, so all twelve plates "
                 "honestly show its steady climate."
             )
@@ -1245,7 +1245,15 @@ def plan(world_dir: str, options: Optional[Mapping[str, Any]] = None, *,
     cost = seasonal_plates_cost(out_w, out_h, source_cells, months=MONTHS,
                                 widths=candidate_dims, room=room)
     two_sided_disc = bool(climate.world_shape == "disc" and climate.disc and climate.disc.get("faces") == "two")
-    return {
+    snow_desc = climate.derivations.get("snow_cover", "")
+    wet_desc = climate.derivations.get("wetness", "")
+    source_modes = {
+        "snow": "saved" if "snow_reflection" in snow_desc else ("annual" if "Held at" in snow_desc else "derived"),
+        "wetness": "saved" if "soil_water" in wet_desc else "derived",
+        "sea_ice": "derived",
+        "vegetation": "lagged",
+    }
+    return sidecars({
         "schema_version": SCHEMA_VERSION,
         "world_shape": climate.world_shape,
         "edge": climate.edge,
@@ -1270,11 +1278,12 @@ def plan(world_dir: str, options: Optional[Mapping[str, Any]] = None, *,
         "lag_days": climate.lag_days,
         "steady_climate": climate.steady_climate,
         "steady_note": climate.steady_note,
+        "source_modes": source_modes,
         "derivations": dict(climate.derivations),
         "cost": cost,
         "fits": cost["fits"] is not False,
         "_source_inputs": climate.source_inputs,
-    }
+    })
 
 
 def prepare(world_id: str, world_dir: str, output_root: str, export_id: str,

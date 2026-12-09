@@ -6698,6 +6698,7 @@
                             <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-world-website"><span class="export-item-title" data-i18n="World website">World website</span><span class="export-badge">ZIP · HTML</span></button>
                             <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-world-bible"><span class="export-item-title" data-i18n="World Bible">World Bible</span><span class="export-badge">PDF · EPUB</span></button>
                             <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-planet-turntable"><span class="export-item-title" data-i18n="Spinning globe">Spinning globe</span><span class="export-badge" data-i18n="MP4 · GIF">MP4 · GIF</span></button>
+                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-seasonal-plates"><span class="export-item-title" data-i18n="Seasonal plates">Seasonal plates</span><span class="export-badge">ZIP · GIF</span></button>
                           </details>
                           <details class="export-intent" data-preview-view="realms" name="export-intent">
                             <summary data-export-fold role="menuitem" aria-expanded="false" aria-labelledby="export-intent-table" aria-describedby="export-intent-table-note"><svg class="icon export-intent-icon" aria-hidden="true"><use href="#i-ex-table"/></svg><span class="export-intent-text"><span class="export-intent-title" id="export-intent-table" data-i18n="Play at the table">Play at the table</span><span class="export-intent-note" id="export-intent-table-note" data-i18n="Hex maps and modules for Foundry, Fantasy Grounds, Owlbear Rodeo and Roll20.">Hex maps and modules for Foundry, Fantasy Grounds, Owlbear Rodeo and Roll20.</span></span></summary>
@@ -6793,6 +6794,13 @@
                                   <span class="export-item-title" data-i18n="Planet picture">Planet picture</span>
                                 </span>
                                 <span class="export-badge">PNG</span>
+                              </button>
+                              <button type="button" id="btn-dl-seasonal-plates" class="export-item" role="menuitem"
+                                      data-tip="Twelve monthly satellite-look images and a looping GIF showing snow cover, ground wetness, sea ice and lagged greening" data-i18n-attrs="data-tip">
+                                <span class="export-item-text">
+                                  <span class="export-item-title" data-i18n="Seasonal plates">Seasonal plates</span>
+                                </span>
+                                <span class="export-badge">ZIP · GIF</span>
                               </button>
                             </section>
                             <section class="export-group" role="group" aria-labelledby="export-group-vector">
@@ -12826,6 +12834,82 @@
       </div>
     </form>
   </dialog>
+  <dialog id="seasonal-plates-dialog" class="terrain-foundation-dialog" aria-labelledby="seasonal-plates-title">
+    <header class="panel-title-row">
+      <h3 id="seasonal-plates-title" data-i18n="Seasonal plates">Seasonal plates</h3>
+      <button type="button" id="seasonal-plates-close" class="icon-btn" data-panel-close
+              aria-label="Close" data-i18n-attrs="aria-label">&times;</button>
+    </header>
+    <p class="side-note" data-i18n="Twelve monthly satellite-look plates and a looping GIF from this world’s simulated seasons: snow cover, ground wetness, sea ice and vegetation greening lagged by about six weeks.">Twelve monthly satellite-look plates and a looping GIF from this world’s simulated seasons: snow cover, ground wetness, sea ice and vegetation greening lagged by about six weeks.</p>
+    <p id="seasonal-plates-steady-note" class="side-note seasonal-plates-notice" hidden></p>
+    <form id="seasonal-plates-form">
+      <div class="seasonal-plates-controls">
+        <label>
+          <span data-i18n="Plate width">Plate width</span>
+          <select id="seasonal-plates-width" name="width">
+            <option value="720">720 px</option>
+            <option value="1280" selected>1280 px</option>
+            <option value="2048">2048 px</option>
+            <option value="4096">4096 px</option>
+          </select>
+        </label>
+        <label id="seasonal-plates-projection-field">
+          <span data-i18n="Projection">Projection</span>
+          <select id="seasonal-plates-projection" name="projection">
+            <option value="equal-earth" selected data-i18n="Equal Earth">Equal Earth</option>
+            <option value="equirectangular" data-i18n="Stretched">Stretched</option>
+            <option value="robinson" data-i18n="Robinson">Robinson</option>
+            <option value="mollweide" data-i18n="Mollweide">Mollweide</option>
+            <option value="winkel-tripel" data-i18n="Winkel tripel">Winkel tripel</option>
+            <option value="sinusoidal" data-i18n="Sinusoidal">Sinusoidal</option>
+            <option value="goode-homolosine" data-i18n="Goode">Goode</option>
+            <option value="orthographic" data-i18n="Orthographic">Orthographic</option>
+          </select>
+        </label>
+        <label id="seasonal-plates-face-field" hidden>
+          <span data-i18n="Disc face">Disc face</span>
+          <select id="seasonal-plates-face" name="face">
+            <option value="front" selected data-i18n="Front face">Front face</option>
+            <option value="back" data-i18n="Back face">Back face</option>
+          </select>
+        </label>
+        <label>
+          <span data-i18n="GIF speed">GIF speed</span>
+          <select id="seasonal-plates-fps" name="fps">
+            <option value="1">1 fps</option>
+            <option value="2" selected>2 fps</option>
+            <option value="3">3 fps</option>
+            <option value="4">4 fps</option>
+            <option value="6">6 fps</option>
+            <option value="12">12 fps</option>
+          </select>
+        </label>
+      </div>
+      <label class="seasonal-plates-check">
+        <input type="checkbox" id="seasonal-plates-captions" name="captions" checked>
+        <span data-i18n="Label each plate with its month">Label each plate with its month</span>
+      </label>
+      <p id="seasonal-plates-summary" class="side-note"></p>
+      <details id="seasonal-plates-sources" class="seasonal-plates-sources">
+        <summary data-i18n="Climate sources">Climate sources</summary>
+        <ul id="seasonal-plates-sources-list"></ul>
+      </details>
+      <p id="seasonal-plates-estimate" class="side-note seasonal-plates-estimate" role="status" aria-live="polite" hidden></p>
+      <div id="seasonal-plates-progress-box" class="seasonal-plates-progress-box" hidden>
+        <progress id="seasonal-plates-progress" max="100" value="0" hidden></progress>
+        <p id="seasonal-plates-status" class="side-note" role="status" aria-live="polite"></p>
+      </div>
+      <div id="seasonal-plates-downloads" class="seasonal-plates-downloads" hidden>
+        <a id="seasonal-plates-download-zip" class="btn btn-primary" download hidden data-i18n="Download ZIP (12 PNGs + GIF)">Download ZIP (12 PNGs + GIF)</a>
+        <a id="seasonal-plates-download-gif" class="btn btn-secondary" download hidden data-i18n="Download looping GIF">Download looping GIF</a>
+        <a id="seasonal-plates-download-info" class="btn btn-ghost" download hidden data-i18n="Manifest JSON">Manifest JSON</a>
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="seasonal-plates-stop" class="btn btn-secondary" hidden data-i18n="Stop">Stop</button>
+        <button type="submit" id="seasonal-plates-start" class="btn btn-primary" data-i18n="Export seasonal plates" disabled>Export seasonal plates</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="multitrack-timeline-dialog" class="mt-dialog" aria-labelledby="mt-title">
     <header class="panel-title-row">
       <h3 id="mt-title" data-i18n="Multi-track timeline">Multi-track timeline</h3>
@@ -13541,6 +13625,7 @@
   <script src="continent-weather.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="region-maps.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="large-map-export.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="seasonal-plates-export.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="closer-sheet.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="persistent-undo.js" defer></script>
   <script src="render-command-history.js" defer type="application/x-cartovox-workspace" data-workspace-asset="render"></script>

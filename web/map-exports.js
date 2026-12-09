@@ -461,6 +461,7 @@
         listen(node('btn-dl-heightmap-8'), 'click', event => exportHeightmap(event, 8));
         listen(node('btn-dl-heightmap-bed'), 'click', event => exportHeightmap(event, 16, 'bed'));
         listen(node('btn-dl-layer-zip'), 'click', showLayerExport);
+        listen(node('btn-dl-seasonal-plates'), 'click', openSeasonalPlates);
         const layerDialog = node('export-layers-dialog');
         listen(layerDialog, 'close', () => node('btn-export-dropdown')?.focus());
         listen(node('export-layers-close'), 'click', () => layerDialog.close());
@@ -992,6 +993,21 @@
         closeMenu();
         applyLayerPreset('files');
         dialog.showModal();
+      }
+
+      function openSeasonalPlates(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld(t('Seasonal plates need a saved world'),
+          t('Open or generate a saved world before exporting seasonal plates.'));
+        if (!worldId) return;
+        closeMenu();
+        const lens = context.projection || globalThis.AtlasMapProjection;
+        const projection = lens?.activeId?.() || 'equal-earth';
+        globalThis.AtlasSeasonalPlatesExport?.open?.({
+          worldId,
+          projection,
+          trigger: node('btn-export-dropdown'),
+        });
       }
 
       function downloadLayers(event) {
