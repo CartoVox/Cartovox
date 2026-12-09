@@ -7328,16 +7328,17 @@ def _prefix_ring_dossier(dossier: Dict[str, Any], rid: str, rname: str, system: 
             rel_id = str(rel["id"])
             if rel_id != "world:world" and not rel_id.startswith("ring:"):
                 rel["id"] = prefix + rel_id
-    # Add a clear Ring identity fact to the first fact-bearing section.
-    ring_fact = _fact(Text("Ring"), Text("{ring} · {system}", ring=rname, system=dossier["system_name"]), MEASURED)
+    planet = system.get("planet") or {}
+    body_label = Text("Planet") if rid == planet.get("id") else Text("Ring")
+    ring_fact = _fact(body_label, Text("{ring} · {system}", ring=rname, system=dossier["system_name"]), MEASURED)
     if dossier.get("sections"):
         first = dossier["sections"][0]
         if isinstance(first, dict) and isinstance(first.get("facts"), list):
             first["facts"] = [ring_fact, *first["facts"]]
         else:
-            dossier["sections"].insert(0, _section("ring_context", Text("Ring"), [ring_fact]))
+            dossier["sections"].insert(0, _section("ring_context", body_label, [ring_fact]))
     else:
-        dossier["sections"] = [_section("ring_context", Text("Ring"), [ring_fact])]
+        dossier["sections"] = [_section("ring_context", body_label, [ring_fact])]
     # Surface cross-ring links when Shared story is active.
     if system.get("shared_story"):
         from .ring_system_story import load_shared_story

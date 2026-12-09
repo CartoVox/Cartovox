@@ -404,3 +404,21 @@ console.log(JSON.stringify({
     assert res["planet"]["id"] == "planet"
     assert 0.7 < res["planet"]["unitRadius"] < 0.85
     assert res["hit"] is True and res["miss"] is True
+
+
+def test_gazetteer_dossiers_identify_the_body_that_contains_the_place(tmp_path):
+    from shutil import copytree
+    from test_gazetteer import build_world
+
+    source = build_world(tmp_path)
+    root = tmp_path / "system"
+    root.mkdir()
+    system = ring_system.validate_system(request())
+    ring_system.save_system(str(root), system)
+    for body in ring_system.system_members(system):
+        copytree(source, ring_system.ring_dir(str(root), body["id"]))
+        for local_id in ("world:world", "realms:C1"):
+            entry = gazetteer.build_gazetteer_entry(str(root), f"ring:{body['id']}:{local_id}")
+            identity = entry["sections"][0]["facts"][0]
+            assert identity["label"] == ("Planet" if body["id"] == "planet" else "Ring")
+            assert body["name"] in identity["value"]
