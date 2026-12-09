@@ -757,7 +757,7 @@
        <p id="sky-home-line" class="side-note" aria-live="polite"></p>
       </section>
       <div class="sky-stage" id="sky-stage" aria-busy="false"><img id="sky-map" alt="${escape(t('Planetary sky map'))}"><canvas id="sky-stars" width="720" height="400" hidden aria-label="${escape(t('Local night sky'))}"></canvas><span id="sky-marker" class="sky-marker" aria-hidden="true"></span></div>
-      <div id="sky-legend" class="sky-key"></div><p id="sky-disc-note" class="side-note" hidden></p>
+      <div id="sky-legend" class="sky-key"></div><p id="sky-disc-note" class="side-note" data-keep-note hidden></p>
       <div class="sky-time">
        <button data-tip="Start or pause the passage of time in the sky preview." id="sky-play" type="button" class="btn btn-ghost btn-sm" aria-pressed="false">${escape(t('Play'))}</button>
        <div class="sky-slider"><label for="sky-day"><span id="sky-day-caption">${escape(t('Date'))}</span><output id="sky-day-label" for="sky-day"></output></label><input data-tip="See how the sky and daylight change on another day of the year." id="sky-day" type="range" min="0" max="364" step="1" value="0"></div>
