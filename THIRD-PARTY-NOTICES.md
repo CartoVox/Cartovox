@@ -21,17 +21,6 @@ The adjacent JSON records the exact sampling request, orientation, checksum
 and limitations. `tools/build_earth_example.py` reproduces the 1° example; pass
 `--resolution 025deg` to reproduce the Real Earth foundation.
 
-A Real Earth region world or 16K map can also offer an explicit **Download
-finer Earth data** action. It fetches only the 15 arc-second ETOPO 2022
-NetCDF tiles (15° × 15° each) that cover that region, from NOAA's official
-THREDDS file server at
-`https://www.ngdc.noaa.gov/thredds/fileServer/global/ETOPO2022/15s/15s_surface_elev_netcdf/`.
-The offer states the size first and nothing is fetched until the author
-presses it. Downloads are cancellable and resumable; each finished file is
-checked by its byte length and SHA-256, both recorded in `manifest.json` in
-the app's data folder (`cache/earth-etopo-15s/`), and the cache is read
-offline afterwards. The same CC0-1.0 terms, DOI and limitations above apply.
-
 ## Measured landforms
 
 Sculpt’s Landform tool places small heightfields cut from NOAA ETOPO 2022 v1

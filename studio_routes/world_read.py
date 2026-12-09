@@ -14,7 +14,6 @@ from studio_routes.realm_dashboard import get_realm_dashboard, get_realm_dashboa
 from studio_routes.world_tour import get_world_tour, get_world_tour_page
 from studio_routes.cities import get_city_site
 from studio_routes.city_world import get_place_city
-from studio_routes.earth import get_region_earth_tiles
 from studio_routes.region_world_reads import (
     get_region_atlas,
     get_region_atlas_plate,
@@ -585,9 +584,6 @@ WORLD_READ_ROUTES = (
                  r"region-maps/(?P<path>[^/]+)/feature", get_region_feature),
     _world_route("/api/worlds/{world_id}/region-maps/{path}/focus",
                  r"region-maps/(?P<path>[^/]+)/focus", get_region_focus),
-    # The explicit finer Earth data offer for one Real Earth region.
-    _world_route("/api/worlds/{world_id}/region-maps/{path}/earth-tiles",
-                 r"region-maps/(?P<path>[^/]+)/earth-tiles", get_region_earth_tiles),
     # A region's atlas plates (R5).
     _world_route("/api/worlds/{world_id}/region-atlas", "region-atlas", get_region_atlas),
     _world_route("/api/worlds/{world_id}/region-atlas/plate", "region-atlas/plate",

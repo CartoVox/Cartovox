@@ -560,64 +560,6 @@ def post_region_generate(world_id: str, world_dir: str, body: Body,
                                 peoples=None if peoples is None else bool(peoples), body=body)
 
 
-def post_region_earth_tiles(world_id: str, world_dir: str, body: Body,
-                            context: Context) -> JsonResponse:
-    """Start the explicit download of the finer ETOPO 15 arc-second tiles
-    that cover one of this Real Earth region's extents (world/earth_tiles.py).
-
-    The offer is never started by a read: the page asks for the size first
-    (GET …/earth-tiles) and this POST only runs after the author's click.
-    A stopped download keeps its partial files, and the next request resumes
-    them. The response says what will be fetched, so a stale page cannot
-    start an unreported download."""
-    from world import earth_tiles
-    from world.region_maps import read_spec
-    rid = str(_context(context, "_path")())
-    try:
-        raw = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
-        if not str(raw.get("real_earth") or ""):
-            return JsonResponse({**error_body(Text(
-                "Only worlds built on Real Earth have finer Earth data to download.")),
-                "reason": "not_real_earth"}, 409)
-        spec = read_spec(world_dir, rid)
-        found = earth_tiles.status(earth_tiles.bounds_for_spec(spec))
-    except KeyError as exc:
-        return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
-    except (OSError, earth_tiles.EarthTilesError, ValueError, TypeError) as exc:
-        return JsonResponse(error_body(exc), 400)
-    out = {"region": rid, "earth_tiles": found}
-    if found["complete"]:
-        return JsonResponse({**out, "status": "ready"})
-    if body.get("estimate_only") is True:
-        return JsonResponse({**out, "status": "offer",
-                             "cost": {"bytes": found["missing_bytes"],
-                                      "seconds": max(4, found["missing_bytes"] // (2 * 1024 ** 2))}})
-    # The cache lives in the app's data folder: refuse before touching the
-    # network when there is not room for what the offer said it needs.
-    import shutil
-    from world import paths
-    try:
-        free = int(shutil.disk_usage(str(paths.data_root())).free)
-    except OSError:
-        free = 0
-    reserve = 512 * 1024 ** 2
-    if free and found["missing_bytes"] + reserve > free:
-        return JsonResponse({**out, "error": Text(
-            "The finer Earth data needs about {need} and only {free} is free. Free some space and try again.",
-            need=f"{found['missing_bytes'] / 1024 ** 3:.1f} GB",
-            free=f"{free / 1024 ** 3:.1f} GB"), "refused": True}, 409)
-    manifest = load_manifest(world_dir) or {}
-    return _launch(context, JobLaunch(
-        world_id=world_id, seed=manifest.get("seed"),
-        preset=str(manifest.get("preset") or "balanced"),
-        first_line=f"[   0.0s] fetching finer Earth data for region {rid} of {world_id}",
-        first_step=Text("Looking for the finer Earth tiles that cover this region…"),
-        runner=lambda handle: earth_tiles.run_job(handle, world_dir, rid),
-        kind="earth_tiles", cancellable=True, memory_class=LIGHT_MEMORY,
-        world_dir=None, memory_estimate_bytes=128 * 1024 ** 2,
-        started_response=out))
-
-
 def _launch_region_window(world_id: str, world_dir: str, rid: str, level: str, body: Body,
                           context: Context) -> JsonResponse:
     """Finer detail here on a region map: ``level`` built under ``window``
@@ -3338,10 +3280,6 @@ WORLD_JOB_ROUTES = (
              re.compile(r"^/api/worlds/(?P<world_id>[^/]+)/region-maps/"
                         r"(?P<path>[^/]+)/generate$"),
              post_region_generate),
-    JobRoute("/api/worlds/{world_id}/region-maps/{path}/earth-tiles",
-             re.compile(r"^/api/worlds/(?P<world_id>[^/]+)/region-maps/"
-                        r"(?P<path>[^/]+)/earth-tiles$"),
-             post_region_earth_tiles),
     _world_route("/api/worlds/{world_id}/render-studio/render",
                  "render-studio/render", post_render_studio_render),
     _world_route("/api/worlds/{world_id}/large-map/export", "large-map/export",

@@ -1124,28 +1124,13 @@ def create_region(world_dir: str, extent: Any, name: Optional[str] = None, *,
             "finer_detail": _finer_detail(world_dir, spec)}
 
 
-def _earth_offer(world_dir: str, spec: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
-    """The finer Earth data offer, for a Real Earth world's region."""
-    from .manifest import read_json
-    raw = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
-    if not str(raw.get("real_earth") or ""):
-        return None
-    try:
-        from . import earth_tiles
-        return earth_tiles.status(earth_tiles.bounds_for_spec(spec))
-    except (OSError, ValueError, TypeError):
-        return None
-
-
 def region_record(world_dir: str, rid: str, room: Optional[Mapping[str, int]] = None
                   ) -> Dict[str, Any]:
     """A region's record, every level's steps, estimate and status."""
     spec = read_spec(world_dir, rid)
     room = machine_room(world_dir) if room is None else room
-    offer = _earth_offer(world_dir, spec)
     return {**spec, "estimate_basis": ESTIMATE_BASIS, "levels": _levels(world_dir, spec, room),
-            "finer_detail": _finer_detail(world_dir, spec),
-            **({"earth_tiles": offer} if offer else {})}
+            "finer_detail": _finer_detail(world_dir, spec)}
 
 
 def region_number(world_dir: str, rid: str) -> Optional[int]:
@@ -1175,11 +1160,8 @@ def list_regions(world_dir: str) -> Dict[str, Any]:
             out.append(region_record(world_dir, name, room))
         except (KeyError, RegionError):
             continue
-    from .manifest import read_json
-    raw = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     return {"schema_version": SCHEMA_VERSION, "algorithm": ALGORITHM,
             "detail_levels": {level: {"cells_across": DETAIL_LEVELS[level]}
                               for level in LEVEL_ORDER},
             "physics_floor_km": PHYSICS_FLOOR_KM,
-            "estimate_basis": ESTIMATE_BASIS,
-            "real_earth": str(raw.get("real_earth") or ""), "regions": out}
+            "estimate_basis": ESTIMATE_BASIS, "regions": out}

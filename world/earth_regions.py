@@ -7,8 +7,7 @@ Quick or Full grid, so the region's climate, rivers and peoples are simulated
 on the real ground and its physical features keep their real names when the
 author leaves that switch on.
 
-Nothing here downloads: the finer 15 arc-second tiles are a separate,
-explicit offer (world/earth_tiles.py). A named region's size is the window
+A named region's size is the window
 the author sees on Earth's map, not a claim that the continent ends there.
 """
 

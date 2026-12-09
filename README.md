@@ -153,10 +153,8 @@ workflow.
 - **Disk** — about 200 MB for the app on macOS and 860 MB on Linux, then
   500 MiB per finished world, more with a full plate set. The preflight tells
   you the exact estimate for your settings before it starts.
-- **Everything else** — no account, no external service. Every script, style, and
-  font is bundled with the application, and worlds build offline. The only
-  optional data request is the explicit **Download finer Earth data** offer on
-  a Real Earth region or 16K map, which names its size and waits for your click.
+- **Everything else** — no account, no internet connection, no external service.
+  Every script, style, and font is bundled with the application.
 
 ## What to expect
 
