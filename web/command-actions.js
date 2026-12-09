@@ -196,10 +196,12 @@
         run: () => { go('explorer'); after(() => click('btn-add-tongue'), 80); } },
       ...shapes.map(([shape, label, selector, workshop, words]) => ({
         id: 'act:workshop-' + shape, group: 'Action', label, feature: true,
+        tip: uiText('Set up a {name} world in its creation workshop.', {name: uiText(label)}),
         hint: uiText('World shapes'), aliases: names(workshop), keywords: words + ' workshop create build world shapes',
         run: () => doc.querySelector(selector)?.click(),
       })),
-      { id: 'act:brief-vocabulary', group: 'Action', label: 'Words the brief understands', feature: true,
+      { id: 'act:brief-vocabulary', group: 'Action',
+        tip: uiText('Browse the words CartoVox recognises in your world brief.'), label: 'Words the brief understands', feature: true,
         aliases: names('Story keywords'), keywords: 'brief vocabulary dictionary writing prompts example phrases',
         run: async () => {
           await go('explorer');
@@ -211,7 +213,8 @@
           if (button.getAttribute('aria-expanded') !== 'true') button.click();
           button.focus();
         } },
-      { id: 'act:sky-moons', group: 'Action', label: 'Sky setup', feature: true, needsWorld: true,
+      { id: 'act:sky-moons', group: 'Action',
+        tip: uiText('Open Sky setup to compare the moons, check their orbits and read their combined tide.'), label: 'Sky setup', feature: true, needsWorld: true,
         aliases: names('Add more moons', 'Additional moons', 'Open Sky setup at its moons'),
         keywords: 'sky setup moons moon orbits stability tides satellites several multiple',
         run: async () => {
@@ -220,13 +223,15 @@
         } },
       { id: 'act:thesis', group: 'Action', label: 'Write what the world is about', hint: 'The thesis in the World Brief',
         run: () => { go('explorer'); after(() => { revealBrief(doc.getElementById('brief-thesis')); doc.getElementById('brief-thesis')?.focus(); }, 80); } },
-      { id: 'act:guide', group: 'Action', label: 'Open the setup guide',
+      { id: 'act:guide', group: 'Action',
+        tip: uiText('Follow the checklist for setting up a world.'), label: 'Open the setup guide',
         run: () => { go('explorer'); after(() => click('btn-open-checklist'), 80); } },
       { id: 'act:path', group: 'Action', label: 'Change how to begin', hint: 'Generate, import, draw, or deep time',
         run: () => { go('explorer'); after(() => click('create-route-change'), 80); } },
       { id: 'act:import', group: 'Action', label: 'Import a map', hint: 'Heightfield or land-and-water image',
         run: () => doc.querySelector('[data-open-import]')?.click() },
-      { id: 'act:draw', group: 'Action', label: 'Draw a world on the blank canvas',
+      { id: 'act:draw', group: 'Action',
+        tip: uiText('Open an empty canvas to draw your world’s geography.'), label: 'Draw a world on the blank canvas',
         run: () => doc.querySelector('[data-open-draw]')?.click() },
       /* Age my world (deep-time-age-world.js): the open globe as a Deep
          Time history's first era, run forward; the World's build record
@@ -245,9 +250,11 @@
           door.click();
           door.remove();
         } },
-      { id: 'act:deep-time', group: 'Action', label: 'Simulate a Deep Time cycle',
+      { id: 'act:deep-time', group: 'Action',
+        tip: uiText('Run the geological simulation with the selected starting continents.'), label: 'Simulate a Deep Time cycle',
         run: () => { go('history'); after(() => click('btn-run-history'), 80); } },
-      { id: 'act:follow-continent', group: 'Action', label: 'Follow a continent', feature: true,
+      { id: 'act:follow-continent', group: 'Action',
+        tip: uiText('Track a landmass through the eras of its geological history.'), label: 'Follow a continent', feature: true,
         aliases: names('Track a landmass'), keywords: 'follow track continent drift plate movement across eras',
         run: async () => {
           await go('history');
@@ -260,7 +267,8 @@
             (saved?.getClientRects().length && !saved.disabled ? saved : doc.getElementById('history-duration'))?.focus();
           }
         } },
-      { id: 'act:deep-time-video', group: 'Action', label: 'Export a Deep Time video or GIF',
+      { id: 'act:deep-time-video', group: 'Action',
+        tip: uiText('Choose how to record the geological timeline as an animation.'), label: 'Export a Deep Time video or GIF',
         aliases: names('Export playback'), keywords: 'playback export movie film video gif timelapse time-lapse animation share geological history',
         run: async () => {
           await go('history');
@@ -269,15 +277,19 @@
           panel.open = true;
           panel.querySelector('summary')?.focus();
         } },
-      { id: 'act:advanced', group: 'Action', label: 'Open Advanced world settings',
+      { id: 'act:advanced', group: 'Action',
+        tip: uiText('Edit the detailed simulation and rendering settings for the next build.'), label: 'Open Advanced world settings',
         run: () => advanced() },
-      { id: 'act:recipe-save', group: 'Action', label: 'Save the Create sheet as a recipe',
+      { id: 'act:recipe-save', group: 'Action',
+        tip: uiText('Keep the current creation settings as a named recipe for later worlds.'), label: 'Save the Create sheet as a recipe',
         run: () => { advanced({ group: 'recipes' }); after(() => click('btn-settings-save-recipe'), 80); } },
       { id: 'act:layout', group: 'Action', label: 'Open Layout', hint: 'Panel arrangement and hidden panels',
         run: () => globalThis.atlasLayout?.open?.() },
-      { id: 'act:help', group: 'Action', label: 'Open the manual',
+      { id: 'act:help', group: 'Action',
+        tip: uiText('Read the manual and its illustrated introductions to the tools.'), label: 'Open the manual',
         run: () => doc.querySelector('[data-open-manual]')?.click() },
-      { id: 'act:tour', group: 'Action', label: 'Take the tool tour',
+      { id: 'act:tour', group: 'Action',
+        tip: uiText('Follow the guided steps for {name}.', {name: uiText('Take the tool tour')}), label: 'Take the tool tour',
         run: () => { doc.querySelector('[data-open-manual]')?.click(); after(() => doc.querySelector('[data-start-capability-tour]')?.click(), 120); } },
       /* The guided tutorials (guided-tutorial.js): the buttons in the
          manual start them, and load the module on the first press. */
@@ -294,7 +306,8 @@
       /* What this version brought (whats-new.js); Help's button opens it. */
       whatsNewCommand(context),
       ...focusTourCommands(context),
-      { id: 'act:tutorial-resume', group: 'Action', label: 'Resume the tutorial',
+      { id: 'act:tutorial-resume', group: 'Action',
+        tip: uiText('Return to the last step reached in your tutorial.'), label: 'Resume the tutorial',
         keywords: 'tutorial guide continue',
         run: () => doc.querySelector('[data-start-tutorial="resume"]')?.click() },
       { id: 'act:tutorial-gm', group: 'Action', label: 'Tutorial: for game masters',
@@ -590,6 +603,19 @@
      appearance. */
   function extraCommands(context) {
     const { doc, go, after, click, advanced, uiText } = context;
+    const lorePage = (kind, label, id, keywords) => ({
+      id: `lore:${kind}`, group: 'Studio', label,
+      tip: uiText('Open the {name} editor in the Compendium.', {name: uiText(label)}),
+      hint: [uiText('Write'), uiText('Compendium'), uiText('Your lore')].join(' · '),
+      keywords, feature: true, needsWorld: true,
+      run: () => {
+        go('dossier');
+        after(() => {
+          doc.querySelector('#codex-category-list .codex-nav-link[data-view="lore"]')?.click();
+          after(() => click(id), 160);
+        }, 80);
+      },
+    });
     const meridian = (id, label, keywords, act) => ({
       id: `view:${id}`, group: 'Map tool', label,
       hint: [uiText('World · Map'), uiText('Map appearance')].join(' · '),
@@ -619,7 +645,7 @@
           await go('studio');
           doc.defaultView?.AtlasContinentMaps?.instance?.openHexWidth();
         } },
-      { id: 'view:hex-grid', group: 'Map tool', label: 'Hex grid',
+      { id: 'view:hex-grid', group: 'Map tool', label: 'Hex grid', tip: uiText('Draw a hex grid over the current map.'),
         hint: uiText('Map appearance'), keywords: 'hex hexes hexcrawl hex map',
         feature: true, needsWorld: true,
         run: () => {
@@ -641,7 +667,7 @@
 
   /* Every labelled control in the workspaces, reached by revealing it. */
   function controlCommands(context) {
-    const { doc, go, after, g, plainCaption, WORKSPACES, TAB_LABELS, TAB_OF_SECTION } = context;
+    const { doc, go, after, g, uiText, plainCaption, WORKSPACES, TAB_LABELS, TAB_OF_SECTION } = context;
     const out = [];
     const seen = new Set([...doc.querySelectorAll('#codex-category-list [data-lore-section]')]
       .map(door => door.dataset.loreSection));
@@ -668,6 +694,7 @@
       out.push({
         id: `ctl:${control.id}`, group: 'Control',
         label: caption,
+        tip: uiText('Reveal {name} in {section} and move focus there.', {name: caption, section: uiText(TAB_LABELS[tab] || tab)}),
         hint: [workspace, TAB_LABELS[tab] || tab].filter(Boolean).join(' · '),
         run: () => {
           go(tab);

@@ -901,7 +901,9 @@
         row.dataset.cmdIndex = String(index);
         row.dataset.cmdId = cmd.id;
         row.setAttribute('role', 'option');
-        if (cmd.group === 'Open world') row.dataset.tip = uiText('Reopen {name}', {name: cmd.label});
+        if (cmd.id.startsWith('set:')) row.dataset.tip = uiText('Open the {name} section of app settings.', {name: cmd.said || cmd.label});
+        else if (cmd.id === 'goto:coordinates') row.dataset.tip = uiText(cmd.hint);
+        else if (cmd.group === 'Open world') row.dataset.tip = uiText('Reopen {name}', {name: cmd.label});
         else if (cmd.group === 'Go to') row.dataset.tip = uiText('Open {name}', {name: cmd.said || cmd.label});
         else if (cmd.tip || cmd.purpose || cmd.hint) row.dataset.tip = uiText(cmd.tip || cmd.purpose || cmd.hint);
         // A map shows itself: this world's own picture of it, or, for a map
