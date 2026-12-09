@@ -329,7 +329,7 @@ def test_sizes_and_options_are_checked():
     with pytest.raises(ValueError, match="A4"):
         vm.clean_options(size="b5")
     with pytest.raises(ValueError, match="Unknown projection"):
-        vm.clean_options(projection="dymaxion")
+        vm.clean_options(projection="no-such-projection")
     cleaned = vm.clean_options(layers="labels,land", centre_lon=370)
     assert cleaned["layers"] == ["land", "labels"], "layers keep the drawing order"
     assert cleaned["centre_lon"] == pytest.approx(10.0)
