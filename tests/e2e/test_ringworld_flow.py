@@ -300,7 +300,7 @@ def test_radius_and_mapped_length_follow_the_selected_physics(atlas_page):
 
     physics.select_option("override")
     assert form.get_by_label("Mapped belt length (km)").is_visible()
-    assert form.get_by_label("Physical radius (km)").is_visible()
+    assert form.get_by_role("spinbutton", name="Physical radius (km)", exact=True).is_visible()
     assert form.get_by_text("The mapped length and physical radius are independent", exact=False).is_visible()
     radius.fill("10000")
     assert float(length.input_value()) == pytest.approx(2000 * np.pi)

@@ -69,7 +69,7 @@ def test_ring_au_and_advanced_inputs_reach_candidates_and_build(atlas_page, atla
     expect(dialog.locator('.ring-stage-reading')).to_contain_text('Mapped stretch 40,000 km')
     expect(dialog.locator('.ring-stage-reading')).to_contain_text('physical circumference 940,000,000 km')
     dialog.locator('[name=controls]').select_option('advanced')
-    expect(dialog.get_by_label('Physical radius (km)')).to_have_value('149597870.7')
+    expect(dialog.get_by_role('spinbutton', name='Physical radius (km)', exact=True)).to_have_value('149597870.7')
 
     ring_step(dialog, 'light')
     expect(dialog.locator('[name=atmospheric_greenhouse_c]')).to_have_value('0')
