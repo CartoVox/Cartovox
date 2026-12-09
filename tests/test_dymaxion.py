@@ -61,6 +61,19 @@ def test_assist_keeps_at_least_as_much_land_as_before(tmp_path):
     assert dy.editor_data(tmp_path)["projection"] == result
 
 
+def test_switching_classic_projections_preserves_meridian_and_authored_net(tmp_path):
+    world = str(tmp_path)
+    net = dy.token(dy.STRIP, ico._axis_turn(1, .37))
+    pr.save_presentation(world, {"projection": "dymaxion", "dymaxion_net": net, "central_meridian": 75})
+    for classic in ("orthographic", "winkel-tripel", "sinusoidal", "goode-homolosine"):
+        pr.save_presentation(world, {"projection": classic})
+        assert pr.split_meridian(pr.viewing_projection(world)) == (classic, 75)
+        assert pr.with_world_meridian(world, "dymaxion") == net
+        pr.save_presentation(world, {"projection": "dymaxion"})
+        assert pr.viewing_projection(world) == net
+        assert pr.split_meridian(pr.with_world_meridian(world, classic)) == (classic, 75)
+
+
 def test_browser_and_python_unfold_the_same_faces_and_seams():
     rng = np.random.default_rng(61)
     lon, lat = rng.uniform(-180,180,160), rng.uniform(-85,85,160)
