@@ -50,6 +50,7 @@ def test_routes_build_on_the_same_ground_and_real_planet(tmp_path, monkeypatch, 
     monkeypatch.setattr('world.job_costs.machine_room', lambda: (32 << 30, 32 << 30))
 
     def launch(job):
+        assert job.memory_estimate_bytes == real_earth.build_cost(tier, 'standard')['peak_bytes']
         job.runner(None)
         return {'world_id': job.world_id}, 200
 
@@ -71,17 +72,38 @@ def test_routes_build_on_the_same_ground_and_real_planet(tmp_path, monkeypatch, 
     assert spec.world_brief is None and spec.nation_brief is None
 
 
+def test_original_world_config_remains_current_without_an_earth_choice(tmp_path):
+    from world.config import CONFIG, write_world_config, load_saved_config
+    record = write_world_config(tmp_path, CONFIG)
+    assert 'real_earth' not in record
+    cfg, migration = load_saved_config(record)
+    assert cfg.real_earth == '' and migration['is_current']
+
+
 def test_full_cost_is_available_without_building_and_rechecked_before_launch(monkeypatch):
     monkeypatch.setattr('world.job_costs.machine_room', lambda: (32 << 30, 32 << 30))
     quick, full = [jobs.post_real_earth({'tier': t, 'estimate_only': True}, {}).body['cost']
                    for t in ('quick', 'full')]
     assert full['peak_bytes'] > quick['peak_bytes'] and full['seconds'] > quick['seconds']
-    assert full['seconds'] >= 425 and quick['seconds'] >= 95
+    assert full['seconds'] >= 506 and quick['seconds'] >= 112
+    assert full['peak_bytes'] >= 8615795712 and quick['peak_bytes'] >= 3425846272
     monkeypatch.setattr('world.job_costs.machine_room', lambda: (quick['peak_bytes'], 32 << 30))
     refused = jobs.post_real_earth({'tier': 'full'}, {})
     assert refused.status == 409 and refused.body['cost']['smaller'] == 'Choose Quick Earth.'
     for request in ({'tier': 'sketch'}, {'tier': 'full', 'physical_names': 'yes'}):
         assert jobs.post_real_earth(request, {}).status == 400
+
+
+def test_estimate_uses_this_machines_earth_history(monkeypatch):
+    from world import build_history
+    from world.build_stamp import current_stamp
+    work = {'source_kind': 'real_earth', 'machine': build_history.timing_machine(),
+            'generator': current_stamp(), 'memory_profile': 'standard', 'build_kind': 'generation'}
+    row = {'tier': 'full', 'seconds': 3000, 'workload': work}
+    monkeypatch.setattr(build_history, 'load', lambda: [row, dict(row, workload='old format')])
+    assert real_earth.build_cost('full', 'standard')['seconds'] == 3600
+    row['workload'] = dict(work, source_kind='procedural')
+    assert real_earth.build_cost('full', 'standard')['seconds'] < 3600
 
 
 def test_physical_labels_require_matching_geography_and_leave_peoples_generated():

@@ -1474,12 +1474,13 @@ def post_real_earth(body: Body, context: Context) -> JsonResponse:
     request = {"tier": tier, "atlas": False, "overrides": PLANET, "memory_profile": profile,
                "seed": body.get("seed", secrets.randbelow(2**31)), "name": body.get("name", "Earth"),
                "atlas_options": {"projection": "equirectangular"}}
-    return post_generate(request, context, terrain=foundation(names))
+    return post_generate(request, context, terrain=foundation(names),
+                         memory_estimate_bytes=estimate["peak_bytes"])
 
 
 def post_generate(body: Body, context: Context,
                   manifest_extras: Mapping[str, Any] | None = None,
-                  *, terrain: dict | None = None,
+                  *, terrain: dict | None = None, memory_estimate_bytes: int | None = None,
                   ) -> JsonResponse:
     from studio_routes.geologic_history import history_dir
 
@@ -1676,7 +1677,7 @@ def post_generate(body: Body, context: Context,
         nation_brief=nation_brief, tectonic_intent=tectonic_intent,
         manifest_extras=dict(manifest_extras) if manifest_extras else None,
         planet_profile=inputs["planet_profile"], discover_setup=discover_setup)
-    memory_bytes = tier_estimate_bytes(tier, memory_profile)
+    memory_bytes = memory_estimate_bytes or tier_estimate_bytes(tier, memory_profile)
     grid = ((terrain or {}).get("preparation") or {}).get("rebuild_grid")
     if grid:
         from dataclasses import replace

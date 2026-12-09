@@ -53,6 +53,12 @@ def main():
     provenance = {
         'source': 'Natural Earth 1:10m physical vectors',
         'url': 'https://www.naturalearthdata.com/downloads/10m-physical-vectors/',
+        'feature_service': ('https://services.arcgis.com/0xnwbwUttaTjns4i/ArcGIS/rest/services/'
+                            'Natural_Earth_quick_start/FeatureServer'),
+        'layer_ids': {'geography_regions_polys': 73, 'geography_marine_polys': 75,
+                      'lakes': 85, 'rivers_lake_centerlines': 11},
+        'query': {'outSR': 4326, 'maxAllowableOffset': 0.035, 'geometryPrecision': 3,
+                  'orderByFields': 'scalerank DESC,FID'},
         'license': 'Public domain',
         'versions': {key: ('5.1.0' if key == 'geography_marine_polys' else '5.0.0') for key in LAYERS},
         'projection': 'equirectangular', 'row_order': 'north to south', 'column_order': 'west to east',

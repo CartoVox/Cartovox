@@ -14,7 +14,8 @@ observed climate product. Sampling misses small islands and local peaks.
 
 NOAA National Centers for Environmental Information. 2022: ETOPO 2022
 15 Arc-Second Global Relief Model. DOI: https://doi.org/10.25921/fd45-gt74.
-Accessed 19 October 2026. NOAA dedicates these data under CC0-1.0; see
+The one-degree sample was accessed on 19 October 2026 and the quarter-degree
+sample on 9 December 2026. NOAA dedicates these data under CC0-1.0; see
 https://www.ncei.noaa.gov/access/metadata/landing-page/bin/iso?id=gov.noaa.ngdc.mgg.dem%3Aetopo_2022.
 The adjacent JSON records the exact sampling request, orientation, checksum
 and limitations. `tools/build_earth_example.py` reproduces the 1° example; pass

@@ -10,6 +10,7 @@ from studio_routes.parsers import JsonResponse
 pytestmark = pytest.mark.e2e
 
 
+@pytest.mark.viewports('desktop', 'laptop', 'compact', 'wide')
 @pytest.mark.parametrize(('surface', 'tier'), [('create', 'quick'), ('discover', 'full')])
 def test_one_click_earth(atlas_page, monkeypatch, surface, tier):
     page = atlas_page.page
@@ -42,10 +43,14 @@ def test_one_click_earth(atlas_page, monkeypatch, surface, tier):
         expect(full.locator('strong')).to_have_text(page.evaluate("AtlasInterfaceLanguage.t('Full Earth')"))
         # Long translated tier labels wrap without being clipped.
         assert card.evaluate("""el => [el, ...el.querySelectorAll('button, strong, label')].every(
-          node => !node.clientWidth || node.scrollWidth <= node.clientWidth + 1)""")
+          node => (!node.clientWidth || node.scrollWidth <= node.clientWidth + 1)
+            && (!node.clientHeight || node.scrollHeight <= node.clientHeight + 1))""")
         positions = card.locator('[data-earth-tier]').evaluate_all(
             'nodes => nodes.map(el => Math.round(el.getBoundingClientRect().top))')
         assert len(positions) == 2 and positions[0] == positions[1]
+    card.locator(f'[data-earth-tier="{tier}"]').focus()
+    expect(card.locator('[data-earth-status]')).to_contain_text('of memory')
+    assert not started
     requests = []
     page.on('request', lambda request: requests.append(request.url))
     with page.expect_response(lambda res: res.url.endswith('/api/real-earth/build')) as reply:

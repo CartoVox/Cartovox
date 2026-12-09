@@ -1961,8 +1961,13 @@ OPTIONAL_RING_DEFAULTS = {"ring_edge_treatment": "natural", "ring_wall_wear": "n
                           "ring_keel_thickness_km": 0.0}
 
 
+# Absent optional choices carry their original behaviour in saved configs,
+# checkpoints and replay recipes, without marking old worlds for migration.
+OPTIONAL_SAVED_DEFAULTS = {**OPTIONAL_RING_DEFAULTS, "real_earth": ""}
+
+
 def omit_unused_ring_choices(record):
-    for key, default in OPTIONAL_RING_DEFAULTS.items():
+    for key, default in OPTIONAL_SAVED_DEFAULTS.items():
         if record.get(key) == default:
             del record[key]
     return record
@@ -2034,8 +2039,8 @@ def load_saved_config(saved: dict, *, base: "PlanetConfig" = None):
     overrides = {}
     for name in sorted(known):
         if name not in saved:
-            if name in OPTIONAL_RING_DEFAULTS:
-                overrides[name] = OPTIONAL_RING_DEFAULTS[name]
+            if name in OPTIONAL_SAVED_DEFAULTS:
+                overrides[name] = OPTIONAL_SAVED_DEFAULTS[name]
                 continue
             if name in _SAVED_WORLD_FILLS:
                 overrides[name] = _SAVED_WORLD_FILLS[name]

@@ -6,7 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from .config import OPTIONAL_RING_DEFAULTS
+from .config import OPTIONAL_SAVED_DEFAULTS
 from .manifest import load_manifest, update_manifest
 
 
@@ -16,7 +16,7 @@ from .manifest import load_manifest, update_manifest
 #: (world/disc_shape.py climate_lat_deg), and rings and a second star
 #: (world/planetary_system.py). A new PlanetConfig field belongs here too, or
 #: every world is renamed (tests/test_creation_names.py pins the key).
-LATER_DEFAULTS = {**OPTIONAL_RING_DEFAULTS, "disc_warm_ring_deg": 90.0, "disc_climate_scale": 1.0,
+LATER_DEFAULTS = {**OPTIONAL_SAVED_DEFAULTS, "disc_warm_ring_deg": 90.0, "disc_climate_scale": 1.0,
                   "disc_cold_ring_deg": 0.0,
                   "disc_faces": 1, "disc_face_light": "flip", "disc_flip_lean_deg": 40.0,
                   "rings_enabled": False, "ring_inner_radii": 1.5,
@@ -38,7 +38,7 @@ LATER_DEFAULTS = {**OPTIONAL_RING_DEFAULTS, "disc_warm_ring_deg": 90.0, "disc_cl
                   "torus_density_gcc": 5.5, "torus_spin_hours": 0.0, "torus_landform": "continental",
                   "torus_pattern_strength": 0.75, "torus_physics_note": "", "torus_tube_scale": 1.0,
                   "runaway_greenhouse": False, "runaway_greenhouse_stage": "steam",
-                  "real_earth": "", "continent_size_grading": 1.0, "island_limit": -1,
+                  "continent_size_grading": 1.0, "island_limit": -1,
                   "craton_min_latitude_deg": 0.0}
 
 
