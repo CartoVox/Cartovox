@@ -47,7 +47,7 @@
     if (toggle) toggle.hidden = holder.hidden;
     holder.innerHTML = questions(state).map(question => `<button type="button"
       class="settings-question-chip" data-settings-question="${escapeHtml(question.id)}"
-      data-tip="${question === chosen ? 'Clear this question to see all settings again.'
+      data-i18n-attrs="data-tip" data-tip="${question === chosen ? 'Clear this question to see all settings again.'
         : 'Filter the settings to those that answer this question.'}"
       aria-pressed="${question === chosen ? 'true' : 'false'}">${
       escapeHtml(t(question.question))}</button>`).join('');

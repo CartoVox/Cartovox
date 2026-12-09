@@ -343,4 +343,5 @@ def test_regional_navigation_and_deep_time_actions_have_explanations(atlas_page)
         assert action, control_id
     for option in page.locator('#history-play-speed option').all():
         assert option.get_attribute('title'), option.text_content()
-    assert all(button.get_attribute('data-tip') for button in page.locator('[data-history-event-filter]').all())
+    for button in page.locator('[data-history-event-filter]').all():
+        assert button.evaluate("e=>Boolean(e.title || AtlasUiHints.instance.explanationFor(e))")

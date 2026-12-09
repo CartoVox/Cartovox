@@ -1350,8 +1350,8 @@
             </div>
             <ul class="region-candidates" id="region-candidates" aria-label="Candidate regions" data-i18n-attrs="aria-label"></ul>
             <div class="region-stage-foot">
-              <button type="button" class="btn btn-ghost btn-sm" id="btn-region-back-to-describe" data-tip="Return to the size and terrain choices." data-region-go="describe" data-i18n="← Back">← Back</button>
-              <button type="button" class="btn btn-ghost btn-sm disc-only" id="btn-disc-another" data-tip="Find another disc with these settings and a new seed." data-i18n="Another disc">Another disc</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-region-back-to-describe" data-tip="Return to the size and terrain choices." data-region-go="describe" data-i18n="← Back" data-i18n-attrs="data-tip">← Back</button>
+              <button type="button" class="btn btn-ghost btn-sm disc-only" id="btn-disc-another" data-tip="Find another disc with these settings and a new seed." data-i18n="Another disc" data-i18n-attrs="data-tip">Another disc</button>
             </div>
           </div>
 
@@ -1361,13 +1361,13 @@
               <div class="region-build-side">
                 <h2><span class="region-only" data-i18n="Build this region">Build this region</span><span class="disc-only" data-i18n="Build this disc">Build this disc</span></h2>
                 <dl class="region-build-facts" id="region-build-facts"></dl>
-                <button type="button" class="btn btn-primary" id="btn-region-build" data-tip="Build the selected map and open it as the home map of your world."><span class="region-only" data-i18n="Build the region">Build the region</span><span class="disc-only" data-i18n="Build the disc">Build the disc</span></button>
+                <button type="button" class="btn btn-primary" id="btn-region-build" data-tip="Build the selected map and open it as the home map of your world." data-i18n-attrs="data-tip"><span class="region-only" data-i18n="Build the region">Build the region</span><span class="disc-only" data-i18n="Build the disc">Build the disc</span></button>
                 <p id="region-build-cost" class="side-note" role="status" hidden></p>
                 <div class="region-progress" id="region-build-progress" hidden>
                   <div class="region-progress-bar"><span id="region-build-bar"></span></div>
                   <p id="region-build-step" role="status" aria-live="polite"></p>
                 </div>
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-region-back-to-candidates" data-tip="Return to the locations to choose another map." data-region-go="candidates" data-i18n="← Back">← Back</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-region-back-to-candidates" data-tip="Return to the locations to choose another map." data-region-go="candidates" data-i18n="← Back" data-i18n-attrs="data-tip">← Back</button>
               </div>
             </div>
           </div>
@@ -3281,7 +3281,7 @@
               </div>
               <span id="history-selected-badge" class="badge hidden" data-i18n="Foundation selected">Foundation selected</span>
               <label class="history-saved-field hidden"><span id="history-saved-label" data-i18n="Saved histories">Saved histories</span>
-                <select id="history-saved" data-tip="Open this saved run to inspect its maps and eras." aria-label="Reopen a saved geological history" disabled data-i18n-attrs="aria-label"></select>
+                <select id="history-saved" data-tip="Open this saved run to inspect its maps and eras." aria-label="Reopen a saved geological history" disabled data-i18n-attrs="aria-label data-tip"></select>
               </label>
             </header>
 
@@ -3301,14 +3301,14 @@
                 </div>
                 <div class="history-authoring-head-actions">
                   <span id="history-mask-state" class="badge" data-i18n="Blank canvas">Blank canvas</span>
-                  <button id="btn-close-history-editor" data-tip="Close the drawing tools and return to the cycle settings." class="btn btn-ghost btn-sm" type="button" data-i18n="Close editor">Close editor</button>
+                  <button id="btn-close-history-editor" data-tip="Close the drawing tools and return to the cycle settings." class="btn btn-ghost btn-sm" type="button" data-i18n="Close editor" data-i18n-attrs="data-tip">Close editor</button>
                 </div>
               </div>
 
               <div class="continent-sketch-tools" role="toolbar" aria-label="Continent drawing tools" data-i18n-attrs="aria-label">
                 <div class="history-tool-group" role="group" aria-label="Drawing mode" data-i18n-attrs="aria-label">
                   <button id="history-brush" data-tip="Paint the land present at the start of the cycle." class="editor-tool-btn active" type="button"
-                          aria-pressed="true" data-i18n="Brush land">Brush land</button>
+                          aria-pressed="true" data-i18n="Brush land" data-i18n-attrs="data-tip">Brush land</button>
                   <button id="history-outline" class="editor-tool-btn" type="button"
                           aria-pressed="false"
                           title="Closes and fills the shape when you release." data-i18n="Outline + fill" data-i18n-attrs="title">Outline + fill</button>
@@ -3316,7 +3316,7 @@
                           aria-pressed="false"
                           title="Fills the dark area inside a closed boundary." data-i18n="Fill enclosed" data-i18n-attrs="title">Fill enclosed</button>
                   <button id="history-eraser" data-tip="Drag over starting land to turn it back into ocean." class="editor-tool-btn" type="button"
-                          aria-pressed="false" data-i18n="Erase">Erase</button>
+                          aria-pressed="false" data-i18n="Erase" data-i18n-attrs="data-tip">Erase</button>
                   <button id="history-place-plates" class="editor-tool-btn" type="button"
                           aria-pressed="false"
                           title="Click to place a plate; drag from it to set its heading." data-i18n="Place plates" data-i18n-attrs="title">Place plates</button>
@@ -3326,14 +3326,14 @@
                 </div>
                 <label class="history-brush-control" for="history-brush-size">
                   <span data-i18n="Brush width">Brush width <output id="history-brush-size-value">32 px</output></span>
-                  <input id="history-brush-size" data-tip="Change the width of the next stroke on the starting map." type="range" min="6" max="120" value="32">
+                  <input id="history-brush-size" data-tip="Change the width of the next stroke on the starting map." type="range" min="6" max="120" value="32" data-i18n-attrs="data-tip">
                 </label>
                 <div class="history-tool-group history-edit-actions" role="group" aria-label="Edit drawing" data-i18n-attrs="aria-label">
-                  <button id="history-undo" data-tip="Restore the drawing as it was before the last edit." class="editor-tool-btn" type="button" disabled data-i18n="Undo">Undo</button>
-                  <button id="history-redo" data-tip="Reapply the drawing change you just undid." class="editor-tool-btn" type="button" disabled data-i18n="Redo">Redo</button>
-                  <button id="history-clear" data-tip="The whole outline returns to ocean. Undo brings the drawing back." class="editor-tool-btn" type="button" data-i18n="Clear continents">Clear continents</button>
-                  <button id="history-clear-all" data-tip="This clears the continents, painted plates and placed plate markers. Undo restores them together." class="editor-tool-btn" type="button" data-i18n="Clear all">Clear all</button>
-                  <button id="history-generated" data-tip="Use the seed to generate the starting continents." class="editor-tool-btn" type="button" data-i18n="Use generated outline">Use generated outline</button>
+                  <button id="history-undo" data-tip="Restore the drawing as it was before the last edit." class="editor-tool-btn" type="button" disabled data-i18n="Undo" data-i18n-attrs="data-tip">Undo</button>
+                  <button id="history-redo" data-tip="Reapply the drawing change you just undid." class="editor-tool-btn" type="button" disabled data-i18n="Redo" data-i18n-attrs="data-tip">Redo</button>
+                  <button id="history-clear" data-tip="The whole outline returns to ocean. Undo brings the drawing back." class="editor-tool-btn" type="button" data-i18n="Clear continents" data-i18n-attrs="data-tip">Clear continents</button>
+                  <button id="history-clear-all" data-tip="This clears the continents, painted plates and placed plate markers. Undo restores them together." class="editor-tool-btn" type="button" data-i18n="Clear all" data-i18n-attrs="data-tip">Clear all</button>
+                  <button id="history-generated" data-tip="Use the seed to generate the starting continents." class="editor-tool-btn" type="button" data-i18n="Use generated outline" data-i18n-attrs="data-tip">Use generated outline</button>
                 </div>
               </div>
               <!-- Painted plates: a swatch per plate, and the generated mosaic
@@ -3351,7 +3351,7 @@
                 <button id="history-plate-clear" class="editor-tool-btn" type="button" data-i18n="Clear plates">Clear plates</button>
                 <button id="history-show-plates" class="editor-tool-btn" type="button" aria-pressed="false"
                         title="Lays the run's own plates under the drawing." data-i18n="Show generated plates" data-i18n-attrs="title">Show generated plates</button>
-                <button id="history-adopt-plates" data-tip="Copy the generated plates into the editable plate map." class="editor-tool-btn" type="button" disabled data-i18n="Paint over the generated plates">Paint over the generated plates</button>
+                <button id="history-adopt-plates" data-tip="Copy the generated plates into the editable plate map." class="editor-tool-btn" type="button" disabled data-i18n="Paint over the generated plates" data-i18n-attrs="data-tip">Paint over the generated plates</button>
               </div>
 
               <div class="history-canvas-shell">
@@ -3386,32 +3386,32 @@
                   <span data-i18n="Initial assembly">Initial assembly</span><span id="history-timeline-age"></span><span data-i18n="Last era">Last era</span>
                 </div>
                 <input id="history-timeline" data-tip="Move through the recorded eras to inspect the map at each point." type="range" min="0" max="0" value="0" step="1"
-                       aria-label="Select a geological era" data-i18n-attrs="aria-label">
+                       aria-label="Select a geological era" data-i18n-attrs="aria-label data-tip">
                 <div id="history-timeline-events" hidden>
                   <div id="history-event-track" class="history-event-track" role="group" aria-label="Timeline events" data-i18n-attrs="aria-label"></div>
                   <details class="history-event-details" id="history-event-details">
                     <summary data-i18n="Timeline events">Timeline events</summary>
                     <div class="history-event-filters" role="group" aria-label="Filter timeline events" data-i18n-attrs="aria-label">
-                      <button type="button" class="pill-btn" data-history-event-filter="all" data-tip="Show events of every kind on the timeline." aria-pressed="true" data-i18n="All events">All events</button>
-                      <button type="button" class="pill-btn is-rift" data-history-event-filter="rift" data-tip="Show only events of this kind on the timeline." aria-pressed="false" data-i18n="Rifts">Rifts</button>
-                      <button type="button" class="pill-btn is-collision" data-history-event-filter="collision" data-tip="Show only events of this kind on the timeline." aria-pressed="false" data-i18n="Collisions">Collisions</button>
-                      <button type="button" class="pill-btn is-mountain" data-history-event-filter="mountain" data-tip="Show only events of this kind on the timeline." aria-pressed="false" data-i18n="Mountain belts">Mountain belts</button>
-                      <button type="button" class="pill-btn is-supercontinent" data-history-event-filter="supercontinent" data-tip="Show only events of this kind on the timeline." aria-pressed="false" data-i18n="Supercontinents">Supercontinents</button>
-                      <button type="button" class="pill-btn is-ice" data-history-event-filter="ice" data-tip="Show only events of this kind on the timeline." aria-pressed="false" data-i18n="Ice ages">Ice ages</button>
+                      <button type="button" class="pill-btn" data-history-event-filter="all" title="Show events of every kind on the timeline." data-i18n-attrs="title" aria-pressed="true" data-i18n="All events">All events</button>
+                      <button type="button" class="pill-btn is-rift" data-history-event-filter="rift" title="Show only events of this kind on the timeline." data-i18n-attrs="title" aria-pressed="false" data-i18n="Rifts">Rifts</button>
+                      <button type="button" class="pill-btn is-collision" data-history-event-filter="collision" title="Show only events of this kind on the timeline." data-i18n-attrs="title" aria-pressed="false" data-i18n="Collisions">Collisions</button>
+                      <button type="button" class="pill-btn is-mountain" data-history-event-filter="mountain" title="Show only events of this kind on the timeline." data-i18n-attrs="title" aria-pressed="false" data-i18n="Mountain belts">Mountain belts</button>
+                      <button type="button" class="pill-btn is-supercontinent" data-history-event-filter="supercontinent" title="Show only events of this kind on the timeline." data-i18n-attrs="title" aria-pressed="false" data-i18n="Supercontinents">Supercontinents</button>
+                      <button type="button" class="pill-btn is-ice" data-history-event-filter="ice" title="Show only events of this kind on the timeline." data-i18n-attrs="title" aria-pressed="false" data-i18n="Ice ages">Ice ages</button>
                     </div>
                     <ol id="history-event-list" class="history-event-list"></ol>
                     <p id="history-event-empty" hidden role="status" data-i18n="No events of this kind in the saved eras.">No events of this kind in the saved eras.</p>
                   </details>
                 </div>
                 <div class="history-actions history-era-actions">
-                  <button id="btn-select-era" data-tip="Keep the displayed era as the foundation for a finished world." class="btn btn-ghost" type="button" data-i18n="Keep this era as foundation">Keep this era as foundation</button>
-                  <button id="btn-promote-era" data-tip="Build a finished world from the era you kept." class="btn btn-primary" type="button" disabled data-i18n="Generate a finished world from it">Generate a finished world from it</button>
+                  <button id="btn-select-era" data-tip="Keep the displayed era as the foundation for a finished world." class="btn btn-ghost" type="button" data-i18n="Keep this era as foundation" data-i18n-attrs="data-tip">Keep this era as foundation</button>
+                  <button id="btn-promote-era" data-tip="Build a finished world from the era you kept." class="btn btn-primary" type="button" disabled data-i18n="Generate a finished world from it" data-i18n-attrs="data-tip">Generate a finished world from it</button>
                 </div>
                 <div class="history-continuation-actions" role="group" aria-label="Simulate ahead" data-i18n-attrs="aria-label">
                   <span data-i18n="Simulate ahead">Simulate ahead</span>
-                  <button type="button" id="btn-continue-history" data-tip="Continue this history for another 100 million years and record the new eras." class="btn btn-ghost btn-sm" disabled aria-describedby="history-continuation-note" data-i18n="+100 million years">+100 million years</button>
-                  <button type="button" id="btn-continue-history-200" data-tip="Continue this history for another 200 million years and record the new eras." class="btn btn-ghost btn-sm" disabled aria-describedby="history-continuation-note" data-i18n="+200 million years">+200 million years</button>
-                  <button type="button" id="btn-continue-history-400" data-tip="Continue this history for another 400 million years and record the new eras." class="btn btn-ghost btn-sm" disabled aria-describedby="history-continuation-note" data-i18n="+400 million years">+400 million years</button>
+                  <button type="button" id="btn-continue-history" data-tip="Continue this history for another 100 million years and record the new eras." class="btn btn-ghost btn-sm" disabled aria-describedby="history-continuation-note" data-i18n="+100 million years" data-i18n-attrs="data-tip">+100 million years</button>
+                  <button type="button" id="btn-continue-history-200" data-tip="Continue this history for another 200 million years and record the new eras." class="btn btn-ghost btn-sm" disabled aria-describedby="history-continuation-note" data-i18n="+200 million years" data-i18n-attrs="data-tip">+200 million years</button>
+                  <button type="button" id="btn-continue-history-400" data-tip="Continue this history for another 400 million years and record the new eras." class="btn btn-ghost btn-sm" disabled aria-describedby="history-continuation-note" data-i18n="+400 million years" data-i18n-attrs="data-tip">+400 million years</button>
                 </div>
                 <p id="history-continuation-cost" class="side-note" role="status" hidden></p>
                 <p id="history-continuation-note" class="side-note" role="status" aria-live="polite" data-keep-note></p>
@@ -3420,7 +3420,7 @@
                 <button id="history-step-earlier" class="btn btn-ghost btn-sm" type="button"
                         title="Step back one era" data-i18n="‹ Earlier" data-i18n-attrs="title">‹ Earlier</button>
                 <button id="history-play-toggle" data-tip="Play the saved eras in sequence, or pause on the current map." class="btn btn-ghost btn-sm" type="button"
-                        aria-pressed="false" data-i18n="▶ Play history">▶ Play history</button>
+                        aria-pressed="false" data-i18n="▶ Play history" data-i18n-attrs="data-tip">▶ Play history</button>
                 <details id="history-animation-export" class="animation-export history-playback-export">
                   <summary data-i18n="Export video / GIF">Export video / GIF</summary>
                   <p class="side-note" data-i18n="Export every saved era up to the frame limit. Longer histories sample evenly from the first era to the last.">Export every saved era up to the frame limit. Longer histories sample evenly from the first era to the last.</p>
@@ -3448,14 +3448,14 @@
                 <button id="history-step-kept" class="btn btn-ghost btn-sm" type="button"
                         title="Jump back to the era your world is built from" data-i18n="Kept era" data-i18n-attrs="title">Kept era</button>
                 <label data-i18n="Speed">Speed
-                  <select id="history-play-speed" data-tip="Change how quickly playback advances from one era to the next.">
+                  <select id="history-play-speed" data-tip="Change how quickly playback advances from one era to the next." data-i18n-attrs="data-tip">
                     <option value="1600" title="Play the recorded eras at 0.5× normal speed." data-i18n-attrs="title">0.5×</option>
                     <option value="900" title="Play the recorded eras at 1× normal speed." data-i18n-attrs="title" selected>1×</option>
                     <option value="450" title="Play the recorded eras at 2× normal speed." data-i18n-attrs="title">2×</option>
                     <option value="240" title="Play the recorded eras at 4× normal speed." data-i18n-attrs="title">4×</option>
                   </select>
                 </label>
-                <label class="history-loop" data-i18n="Loop"><input id="history-play-loop" data-tip="Restart playback at the first era when the last one ends." type="checkbox"> Loop</label>
+                <label class="history-loop" data-i18n="Loop"><input id="history-play-loop" data-tip="Restart playback at the first era when the last one ends." type="checkbox" data-i18n-attrs="data-tip"> Loop</label>
                 <span id="history-play-position" data-i18n="Era 1 of 1">Era 1 of 1</span>
               </div>
               <div class="history-frame-shell" data-map-surface data-map-label="Deep Time map">

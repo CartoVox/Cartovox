@@ -984,7 +984,7 @@
           const fit = results.fitSummary?.(item.contract || {});
           return `<button type="button" class="create-choose-neighbour${selected ? ' is-selected' : ''}${
             decision.rejected ? ' is-rejected' : ''}" role="radio" aria-checked="${selected}"
-            tabindex="${selected ? 0 : -1}" data-tip="Select this world to see its map and build options." data-seed="${seed}"><span class="create-choose-neighbour-map">${
+            tabindex="${selected ? 0 : -1}" data-i18n-attrs="data-tip" data-tip="Select this world to see its map and build options." data-seed="${seed}"><span class="create-choose-neighbour-map">${
             item.thumbnail ? `<img src="${escapeHtml(item.thumbnail)}" alt="">` : ''}</span><span
             class="create-choose-neighbour-name">${escapeHtml(nameOf(item))}</span>${
             results.meterMarkup?.(item.contract || {})
