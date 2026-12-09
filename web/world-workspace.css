@@ -2641,6 +2641,17 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   #app #tab-studio .render-preview-dock > .render-preview-img {
     grid-row: 2; justify-self: center;
   }
+  /* The half sheet can have only one control row left below the tabs.
+     Show the picture alongside its actions in that first visible row. */
+  #app #tab-studio #render-studio[data-panel-dock] .render-preview-dock:not(.is-folded) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  #render-studio[data-panel-dock] .render-preview-dock:not(.is-folded) .render-preview-dock-head {
+    grid-column: 2;
+  }
+  #app #tab-studio #render-studio[data-panel-dock] .render-preview-dock > .render-preview-img {
+    grid-row: 1; justify-self: start;
+  }
 }
 .render-preview-stage.is-overlay-stage { min-width: 0; }
 .render-task-actions { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); padding: var(--space-3); border-top: 1px solid var(--line); background: var(--dock-surface); }
