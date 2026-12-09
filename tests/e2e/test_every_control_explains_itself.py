@@ -92,6 +92,7 @@ WORKSPACES = (
     ("campaign", "World map"),
     ("scenes", "World map"),
     ("ringworld", "Ring world"),
+    ("ring-system", "Ring world"),
     ("dossier", "Write"),
     ("compendium", "Write"),
     ("chronicle", "Write"),
@@ -607,6 +608,98 @@ def _extra_surfaces(atlas_page, sweep: TipSweep) -> None:
         sweep.visit(name, steps)
 
 
+def _system_view_surfaces(atlas_page, sweep: TipSweep) -> None:
+    """The 3-ring System view: the view, its time controls, hover tooltip,
+    default-view switch and the ring picker over it.
+
+    Only a multi-ring world shows this view; the audit's globe and single-ring
+    worlds never reach it. The world is the one test_ring_system_view_flow.py
+    proves (three bands round a G star), so the journey and the audit agree on
+    what the feature is. The view is left in place for the server's temp tree
+    to remove at teardown; deleting it under the page could log a read error.
+    """
+    from browser_helpers import show_flat_world_card
+    from conftest import FIXTURE_ID
+    from test_ring_system_view_flow import (
+        SYSTEM_VIEW_WORLD, _build_fast_world, _find_ring_hit_point)
+
+    page = atlas_page.page
+    try:
+        # The ring sweep left the browser on a plain server page. Reopening
+        # the app and reloading it for the new world cancels Create's
+        # restored background reads; those ERR_ABORTEDs are the test's own
+        # navigations, not a fault, as when the ring sweep leaves the app.
+        atlas_page.failures.ignore_navigation_aborts = True
+        page.goto(atlas_page.server.url)
+        page.wait_for_function("() => window.AtlasUiHints")
+        atlas_page.wait_until_settled()
+        _build_fast_world(page, SYSTEM_VIEW_WORLD)
+        atlas_page.reload()
+        card = page.locator("#archive-grid .world-card", has_text=SYSTEM_VIEW_WORLD["name"])
+        card.wait_for(state="visible", timeout=60_000)
+        card.locator(".card-media-open").click()
+        view = page.locator("#ring-system-view")
+        view.wait_for(state="visible", timeout=60_000)
+        page.wait_for_function(
+            "() => Number(document.getElementById('ring-system-canvas')?.dataset.drawCount || 0) >= 1",
+            timeout=60_000)
+        sweep.scan("ring-system-view")
+
+        # Time controls in a changed state: playing, yearly speed, mid-cycle.
+        play = page.locator("#rsv-play")
+        if play.get_attribute("aria-pressed") != "true":
+            play.click()
+        page.locator("#rsv-speed").select_option("year")
+        page.locator("#rsv-scrubber").fill("500")
+        page.locator("#rsv-scrubber").dispatch_event("input")
+        sweep.scan("ring-system-time")
+        if play.get_attribute("aria-pressed") == "true":
+            play.click()
+
+        # The hover tooltip over a ring.
+        page.locator("#rsv-reset").click()
+        hit = _find_ring_hit_point(page)
+        if not hit:
+            sweep.unreached.append("ring-system-tooltip: no ring pixel to hover")
+        else:
+            page.mouse.move(hit["x"], hit["y"])
+            page.locator("#ring-system-tooltip").wait_for(state="visible", timeout=10_000)
+            sweep.scan("ring-system-tooltip")
+
+        # The default-view switch, off then on again. Toggled from script:
+        # on a phone the map dock covers the switch, and this surface is about
+        # the explanation and the state, not about pointer reachability.
+        page.evaluate("""() => {
+          const box = document.getElementById('rsv-default-open');
+          box.checked = false;
+          box.dispatchEvent(new Event('change', {bubbles: true}));
+        }""")
+        sweep.scan("ring-system-default-switch")
+        page.evaluate("""() => {
+          const box = document.getElementById('rsv-default-open');
+          box.checked = true;
+          box.dispatchEvent(new Event('change', {bubbles: true}));
+        }""")
+
+        # The ring picker over the System view, then over a ring's map.
+        sweep.scan("ring-system-picker")
+        page.locator("#ring-system-picker .ring-system-picker-btn").first.click()
+        view.wait_for(state="hidden", timeout=60_000)
+        page.locator("#active-map-img").wait_for(state="visible", timeout=60_000)
+        sweep.scan("ring-system-ring-map")
+
+        # The same default-view switch on the ring's own card.
+        show_flat_world_card(page)
+        page.locator("#flat-card-system-default-row").wait_for(state="visible", timeout=30_000)
+        sweep.scan("ringworld-card-system-default")
+    finally:
+        page.evaluate("id => localStorage.setItem('fantasymap.activeWorldId', id)", FIXTURE_ID)
+        page.evaluate("() => localStorage.removeItem('cartovox.ringSystemDefaultView.v1')")
+        # The world stays for the server's temp tree to remove at teardown;
+        # deleting it or navigating away under the page would abort the
+        # background reads the strict collectors watch. The journey ends here.
+
+
 def test_every_control_explains_itself(atlas_page):
     """Every reached control must offer a hover explanation on this layout."""
     page = atlas_page.page
@@ -621,6 +714,7 @@ def test_every_control_explains_itself(atlas_page):
         clip.Sweep = original
     _extra_surfaces(atlas_page, sweep)
     clip._ring_sweep(atlas_page, sweep)
+    _system_view_surfaces(atlas_page, sweep)
     sweep.write()
 
     # RD28: opening a just-built ring world can post detail-sections before

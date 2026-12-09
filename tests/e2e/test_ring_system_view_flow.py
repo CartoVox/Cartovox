@@ -90,48 +90,51 @@ def _find_ring_hit_point(page, target_ring_id: str | None = None) -> dict:
     )
 
 
+#: The three-ring fixture the System view journey and the hover-explanation
+#: audit both build: Inner/Middle/Outer bands round a central G star. Shared
+#: so the audit's surfaces are exactly the world the feature journey proves.
+SYSTEM_VIEW_WORLD = {
+    "kind": "ring_system",
+    "name": "Helios Tri-Ring",
+    "preset": "crossed",
+    "seed": 77,
+    "detail": "sketch",
+    "shared_story": False,
+    "clock": {"syzygy_days": 360, "precession_enabled": True, "eclipses_enabled": True},
+    "star": {"light_source": "central", "star_type": "g", "stellar_irradiance_wm2": 825},
+    "rings": [
+        {
+            "id": "ring-1", "name": "Inner Band", "role": "inner", "seed": 77, "detail": "sketch",
+            "plane": {"tilt_deg": 48, "node_deg": 0, "precession_k": 31},
+            "settings": {"generated_lore": "none", "civilisation": "authored",
+                         "realm_source": "authored", "generated_languages": False,
+                         "flat_width_km": 14000, "flat_height_km": 1200, "ring_landform": "spine"},
+        },
+        {
+            "id": "ring-2", "name": "Middle Band", "role": "primary", "seed": 178, "detail": "sketch",
+            "plane": {"tilt_deg": 24, "node_deg": 90, "precession_k": 17},
+            "settings": {"generated_lore": "none", "civilisation": "authored",
+                         "realm_source": "authored", "generated_languages": False,
+                         "flat_width_km": 22000, "flat_height_km": 1400, "ring_landform": "continental"},
+        },
+        {
+            "id": "ring-3", "name": "Outer Band", "role": "outer", "seed": 279, "detail": "sketch",
+            "plane": {"tilt_deg": 0, "node_deg": 0, "precession_k": 0},
+            "settings": {"generated_lore": "none", "civilisation": "authored",
+                         "realm_source": "authored", "generated_languages": False,
+                         "flat_width_km": 32000, "flat_height_km": 1600, "ring_landform": "archipelago"},
+        },
+    ],
+}
+
+
 @pytest.mark.viewports("desktop")
 def test_three_ring_system_default_view_play_click_esc_and_setting_holds(atlas_page, atlas_server):
     """Core K10b journey: open a 3-ring system -> System view is default and
     draws -> play advances time -> hover reads facts -> click opens ring map
     -> Esc returns -> switch-off setting holds across reload -> title shows all rings."""
     page = atlas_page.page
-    fast_ring = {
-        "generated_lore": "none",
-        "civilisation": "authored",
-        "realm_source": "authored",
-        "generated_languages": False,
-    }
-    world_id = _build_fast_world(
-        page,
-        {
-            "kind": "ring_system",
-            "name": "Helios Tri-Ring",
-            "preset": "crossed",
-            "seed": 77,
-            "detail": "sketch",
-            "shared_story": False,
-            "clock": {"syzygy_days": 360, "precession_enabled": True, "eclipses_enabled": True},
-            "star": {"light_source": "central", "star_type": "g", "stellar_irradiance_wm2": 825},
-            "rings": [
-                {
-                    "id": "ring-1", "name": "Inner Band", "role": "inner", "seed": 77, "detail": "sketch",
-                    "plane": {"tilt_deg": 48, "node_deg": 0, "precession_k": 31},
-                    "settings": {**fast_ring, "flat_width_km": 14000, "flat_height_km": 1200, "ring_landform": "spine"},
-                },
-                {
-                    "id": "ring-2", "name": "Middle Band", "role": "primary", "seed": 178, "detail": "sketch",
-                    "plane": {"tilt_deg": 24, "node_deg": 90, "precession_k": 17},
-                    "settings": {**fast_ring, "flat_width_km": 22000, "flat_height_km": 1400, "ring_landform": "continental"},
-                },
-                {
-                    "id": "ring-3", "name": "Outer Band", "role": "outer", "seed": 279, "detail": "sketch",
-                    "plane": {"tilt_deg": 0, "node_deg": 0, "precession_k": 0},
-                    "settings": {**fast_ring, "flat_width_km": 32000, "flat_height_km": 1600, "ring_landform": "archipelago"},
-                },
-            ],
-        },
-    )
+    world_id = _build_fast_world(page, SYSTEM_VIEW_WORLD)
     world_dir = atlas_server.world_dir.parent / world_id
     try:
         # Reload Library and verify the 3-ring system card + 3D card-picture.
