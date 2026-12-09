@@ -84,6 +84,9 @@ def _records(folder, features=None):
         known.add(identity)
         key = 'point_' + hashlib.sha256(repr(identity).encode()).hexdigest()[:16]
         rows.append({**props, 'id': key, 'name': name, 'lat': coords[1], 'lon': coords[0], 'tier': 'Village' if 'village' in kind else 'Settlement', 'source_group': 'world_features'})
+    for pin in _json(folder, 'overrides.json', {}).get('custom_pois', []):
+        if pin.get('town_site') and pin.get('enabled', True):
+            rows.append({**pin, 'tier': 'Town', 'source_group': 'author_sites'})
     return summary, rows
 
 
@@ -640,7 +643,8 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     # from its record there.
     from .region_gazetteer import parse_region, settlement_ground
     region_map = parse_region(region) if region else None
-    region_ground = settlement_ground(folder, *region_map, settlement_id) if region_map else None
+    region_ground = settlement_ground(folder, *region_map, settlement_id,
+                                      author_site=site if site and site.get('town_site') else None) if region_map else None
     if region_map and region_ground is None:
         raise ValueError('This settlement is not on that region map')
     if region_ground is not None:
@@ -666,7 +670,7 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
         if row is None or col is None:
             if lat is None or lon is None:
                 raise ValueError('This settlement has no usable saved location')
-            row, col = math.floor((90-lat)/180*height), math.floor(((lon+180)%360)/360*width)
+            row, col = min(height - 1, math.floor((90-lat)/180*height)), math.floor(((lon+180)%360)/360*width)
         row, col = int(row), int(col)
         if not 0 <= row < height or not 0 <= col < width:
             raise ValueError('The settlement cell is outside the saved grid')

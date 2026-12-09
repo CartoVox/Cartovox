@@ -19,7 +19,7 @@
       && visible(row)).sort((a, b) => compare(a.name, b.name) || a.id.localeCompare(b.id));
   }
 
-  function mount({ document, state, request, currentGeoRect, center, displayUnit, listen }) {
+  function mount({ document, state, request, currentGeoRect, center, displayUnit, listen, openLocationMenu }) {
     const control = document.getElementById('keyboard-map-control');
     if (!control) return () => {};
     const button = document.getElementById('keyboard-map-start');
@@ -252,6 +252,15 @@
     listen(surface, 'focus', () => { start(); repaint(); });
     listen(surface, 'keydown', step);
     listen(surface, 'keydown', press);
+    listen(surface, 'keydown', event => {
+      if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+      const maps = start();
+      const at = point && position(maps, point);
+      if (!at) return;
+      event.preventDefault();
+      event.stopPropagation();
+      openLocationMenu?.(point, at, surface);
+    });
     listen(document.getElementById('keyboard-map-previous'), 'click', () => { void jump(-1); });
     listen(document.getElementById('keyboard-map-next'), 'click', () => { void jump(1); });
     listen(control, 'toggle', () => {

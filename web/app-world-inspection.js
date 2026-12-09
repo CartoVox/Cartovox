@@ -118,6 +118,7 @@
 
       function composeMapInteractionsDomain() {
         return window.AtlasMapInteractions.create({
+          openCity: href => services.embeddedPagesDomain.open(href),
           displayUnit: actions.displayUnit,
           atlasRectanglePoint:point=>services.atlasPlateBrowserDomain?.rectanglePoint?.(point),
           cancelAtlasRectangle:()=>services.atlasPlateBrowserDomain?.cancelRectangle?.(),

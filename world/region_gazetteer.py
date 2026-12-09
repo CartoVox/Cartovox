@@ -504,8 +504,8 @@ def _river_lines(ground_fields: Mapping[str, np.ndarray], window, frame, min_cel
     return out
 
 
-def settlement_ground(world_dir: str, rid: str, level: str, place_id: str
-                      ) -> Optional[Dict[str, Any]]:
+def settlement_ground(world_dir: str, rid: str, level: str, place_id: str,
+                      *, author_site: Optional[Mapping] = None) -> Optional[Dict[str, Any]]:
     """A region place's fine ground for Settlement Studio, or None when the
     place is not on the region map: its site (a region place's own record),
     height, climate, relief and slope from the finest step round it, the
@@ -514,12 +514,21 @@ def settlement_ground(world_dir: str, rid: str, level: str, place_id: str
     from .region_maps import plan_level, read_spec
     record = rp.read(world_dir, rid, level)
     place = rp.place_of(record, place_id)
-    if place is None:
+    if place is None and author_site is None:
         return None
     spec = read_spec(world_dir, rid)
     plan = plan_level(world_dir, spec, level)
     finest = plan["steps"][-1]
     frame = finest.frame
+    if place is None:
+        lat, lon = author_site["lat"], author_site["lon"]
+        x, y = frame.forward_km(np.array([lat]), np.array([lon]))
+        fx = float(x[0] - frame.x_min_km) / (frame.cell_km * frame.w)
+        fy = float(frame.y_max_km - y[0]) / (frame.cell_km * frame.h)
+        if not (0 <= fx <= 1 and 0 <= fy <= 1):
+            return None
+        place = {**author_site, "population": None, "at": [fx, fy],
+                 "cell": [min(frame.h - 1, int(fy * frame.h)), min(frame.w - 1, int(fx * frame.w))]}
     row, col = place["cell"]
     reach = max(2, int(math.ceil(SITE_REACH_KM / frame.cell_km)))
     window = (max(0, row - reach), min(frame.h, row + reach + 1),

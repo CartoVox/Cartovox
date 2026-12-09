@@ -587,7 +587,7 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
         if point:
             name = str(item.get("name") or f"Story pin {index}")
             feature = _feature(
-                item.get("id") or f"author_pin_{index}", name, "story_pins",
+                item.get("id") or f"author_pin_{index}", name, "settlements" if item.get("town_site") else "story_pins",
                 *point, source="author_override", properties=item,
                 lore={"summary": item.get("description"), "codex_view": "overview",
                       "canon_status": "author_canon"})

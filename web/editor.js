@@ -9752,17 +9752,21 @@ class MapEditor {
       if (!response.ok) throw new Error(editorSaid(data, 'error') || editorText('The story pin was not saved'));
       // Into the saved edits and the draft alike, so a change to another
       // applied edit still carries it.
-      const saved = { bucket: 'custom_pois', ...data.pin };
-      this.appliedBaseline.push(structuredClone(saved));
-      this.appliedEdits.push(structuredClone(saved));
-      this.unbuiltStoryPins = new Set((data.unbuilt_story_pins || [saved.id]).map(String));
-      this.renderAppliedEdits();
-      this.updateEditsBadge();
+      this.acceptSavedPin(data);
       this.flashFeedback(editorText('Saved {name} with your words', { name: saved.name }));
     } catch (error) {
       if (!this.isCurrent(lifecycle)) return;
       keepPending(error.message);
     }
+  }
+
+  acceptSavedPin(data) {
+    const saved = { bucket: 'custom_pois', ...data.pin };
+    this.appliedBaseline.push(structuredClone(saved));
+    this.appliedEdits.push(structuredClone(saved));
+    this.unbuiltStoryPins = new Set((data.unbuilt_story_pins || [saved.id]).map(String));
+    this.renderAppliedEdits();
+    this.updateEditsBadge();
   }
 
   /* A shape on the map with a sentence attached.

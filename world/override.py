@@ -191,6 +191,8 @@ def add_story_pin(world_dir: str, raw: Any) -> Dict[str, Any]:
         "magical": raw.get("magical") is True,
         "description": words["description"],
     }
+    if raw.get("town_site") is True:
+        record["town_site"] = True
     # The symbol and colour it is drawn with (world/pin_icons.py), if chosen.
     record.update(_pin_style(raw.get("icon"), raw.get("colour")))
     pin = normalise_operation("custom_pois", record, len(overrides.get("custom_pois") or []))

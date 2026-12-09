@@ -110,15 +110,18 @@
         return node('map-viewport') || elements.mapContainer || null;
       }
 
+      let locationMenu;
       function init() {
         if (initialized) return controller;
         initialized = true;
         const image = elements.activeMapImg;
         const surface = viewport();
+        locationMenu = win.AtlasMapLocationMenu?.mount({ doc, win, state, listen, viewport: surface,
+          mapPoint, currentMapIsInspectable, openCity: context.openCity });
         if (image) image.draggable = false;
         if (context.displayUnit) {
           repaintKeyboardCursor = win.AtlasMapKeyboard?.mount({
-            document: doc, state, currentGeoRect, displayUnit: context.displayUnit, listen,
+            document: doc, state, currentGeoRect, openLocationMenu: (...args) => locationMenu?.show(...args), displayUnit: context.displayUnit, listen,
             request: (...args) => win.fetch(...args),
             center: (lat, lon) => {
               const rect = currentGeoRect();
@@ -228,6 +231,7 @@
       }
 
       function dispose() {
+        locationMenu?.close();
         if (!initialized) return;
         initialized = false;
         clearFocusMarker();
@@ -516,6 +520,7 @@
         event.preventDefault();
         state.mapWasDragged = false;
         state.panButton = event.button;
+        state.suppressContextMenu = false;
         if (event.button === 0 && spaceDown && (event.ctrlKey || event.metaKey)) {
           const rect = viewport()?.getBoundingClientRect?.();
           if (!rect) return;
@@ -557,6 +562,7 @@
         // browser's context menu.
         state.suppressContextMenu = state.panButton === 2 && state.mapWasDragged;
         state.isPanning = false;
+        locationMenu?.released(state.mapWasDragged);
         state.zoomDrag = null;
         viewport()?.classList?.remove('is-panning', 'is-zooming');
         // The sheet only asks the server to redraw it once the hand is off.
@@ -567,9 +573,12 @@
       }
 
       function handleContextMenu(event) {
-        if (!state.suppressContextMenu) return;
-        state.suppressContextMenu = false;
-        event.preventDefault();
+        if (state.suppressContextMenu) {
+          state.suppressContextMenu = false;
+          event.preventDefault();
+        } else if (!mapEventTargetsInterface(event) || event.target?.closest?.('#continent-canvas,.lore-marker')) {
+          locationMenu?.pointer(event);
+        }
       }
 
       function handleWindowMouseMove(event) {

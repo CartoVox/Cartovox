@@ -95,6 +95,7 @@
       if (action.id === 'inspect') return located;
       if (action.id === 'write') return row.settlement || can.write === true;
       if (action.id === 'write-scene') return /^(cities|realms|continents|oceans|waters|lakes|rivers|ranges|powers|regionplaces):[^:]+$/.test(row.gazetteerId);
+      if (action.id === 'city' && /^edit_town_[a-z0-9-]+$/.test(row.id)) return true;
       // A region map's own places are planned on its ground.
       if (action.id === 'city' && options.region && REGION_PLACE_ID.test(row.id)) return true;
       // Journeys, plans and settlement lore are for settlements only.

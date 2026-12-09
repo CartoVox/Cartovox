@@ -230,6 +230,7 @@
     "GET /api/worlds/{world_id}/vector-edits",
     "GET /api/worlds/{world_id}/voxels",
     "GET /api/worlds/{world_id}/waterworks",
+    "PATCH /api/worlds",
     "PATCH /api/worlds/{world_id}",
     "PATCH /api/worlds/{world_id}/campaigns",
     "PATCH /api/worlds/{world_id}/campaigns/invite",

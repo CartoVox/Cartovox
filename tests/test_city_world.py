@@ -222,3 +222,19 @@ def test_a_citys_named_features_are_filed_as_what_they_are():
     assert kinds == {'d1': 'district', 'd1:block:17': 'district', 'square-2': 'square',
                      'harbour-1': 'quay', 'd1:street:4': 'street', 'd1:building:3': 'landmark',
                      'sea-1': 'water'}
+
+
+def test_authored_town_is_a_city_site_before_rebuild(tmp_path):
+    from world.override import add_story_pin
+    from world.settlement_context import catalog, settlement_context
+
+    folder = build_professionalization_world(tmp_path)
+    town = {'id': 'edit_town_test_site', 'kind': 'Town', 'name': 'High Cove',
+            'lat': 12.375, 'lon': -19.125, 'town_site': True}
+    add_story_pin(str(folder), town)
+    add_story_pin(str(folder), {**town, 'id': 'edit_plain_marker', 'town_site': False, 'name': 'Gate'})
+    rows = catalog(str(folder))['settlements']
+    assert any(row['id'] == town['id'] and row['tier'] == 'Town' for row in rows)
+    assert not any(row['id'] == 'edit_plain_marker' for row in rows)
+    context = settlement_context(str(folder), folder.name, town['id'])['recipe']['worldContext']
+    assert (context['source']['lat'], context['source']['lon']) == (town['lat'], town['lon'])

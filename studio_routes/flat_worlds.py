@@ -547,7 +547,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
                                 "codex/zip", "export/story-canvas", "export/star-poster/plan",
                                 "export/star-poster/pdf"}) | ATLAS_EXPORTS,
     "world_mutations": frozenset({
-        "observatory", "observatory/constellations", "observatory/constellations/lore", "body-maps",
+        "story-pins", "observatory", "observatory/constellations", "observatory/constellations/lore", "body-maps",
         "", "calendars", "bestiary", "wildlife", "food-web", "map-measurements", "colour-ramps", "furniture-designs", "presentation", "manuscript", "lore_overrides",
         "lore_overrides/merge", "weather-year/sheet",
         # Renaming in the Naming studio, one name or a batch (P5b).
