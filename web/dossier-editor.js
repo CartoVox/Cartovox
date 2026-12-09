@@ -68,14 +68,14 @@
       '<label>' + esc(t(label)) + (key === 'count'
         ? '<input type="number" min="0" max="10000000" required data-roster-key="count" value="' + esc(row[key]) + '">'
         : '<textarea rows="2" aria-label="' + esc(t(label)) + '" maxlength="' + (key === 'name' ? 200 : 4000) + '" data-roster-key="' + key + '">' + esc(row[key]) + '</textarea>') + '</label>').join('')
-      + '<button type="button" data-remove-row>' + esc(t('Remove')) + '</button></div>';
+      + '<button type="button" data-remove-row data-tip="Remove this row from the draft.">' + esc(t('Remove')) + '</button></div>';
   }
 
   function rosterHtml(sheet) {
     return Object.entries(ROSTER).map(([key, [label]]) =>
       '<details data-roster-group="' + key + '"><summary>' + esc(t(label)) + '</summary>'
       + sheet[key].map(row => rosterRow(key, row)).join('')
-      + '<button type="button" data-add-row>' + esc(t('Add')) + '</button></details>').join('');
+      + '<button type="button" data-add-row data-tip="Add a row to this group.">' + esc(t('Add')) + '</button></details>').join('');
   }
 
   function collectRoster(container, sheet) {
@@ -105,8 +105,8 @@
     dialog.setAttribute('aria-labelledby', 'dossier-editor-title');
     dialog.innerHTML = '<form><div class="modal-head"><h2 id="dossier-editor-title"></h2></div>'
       + '<div class="modal-body"></div><div class="modal-foot"><span role="status"></span>'
-      + '<button type="button" data-close>' + esc(t('Cancel')) + '</button>'
-      + '<button type="submit" class="btn btn-primary" disabled>' + esc(t('Save')) + '</button></div></form>';
+      + '<button type="button" data-close data-tip="Close the editor and discard unsaved changes.">' + esc(t('Cancel')) + '</button>'
+      + '<button type="submit" class="btn btn-primary" data-tip="Save the edited fields on this entry." disabled>' + esc(t('Save')) + '</button></div></form>';
     (document.getElementById('app') || document.body).append(dialog);
     const form = dialog.querySelector('form'), body = form.querySelector('.modal-body');
     const status = form.querySelector('[role=status]'), save = form.querySelector('[type=submit]');
@@ -147,12 +147,12 @@
       const entries = catalog.entries.filter(row => row.id !== id);
       const linkRow = row => '<div class="dossier-link" data-id="' + esc(row.id) + '"><strong>' + esc(row.name)
         + '</strong><label>' + esc(t('Relationship')) + '<textarea rows="1">' + esc(row.relation)
-        + '</textarea></label><button type="button" data-remove-row>' + esc(t('Remove')) + '</button></div>';
+        + '</textarea></label><button type="button" data-remove-row data-tip="Remove this row from the draft.">' + esc(t('Remove')) + '</button></div>';
       groups.set('connected', {title: t('Connected'), rows: [
         '<div data-links>' + say(links).map(linkRow).join('') + '</div><label>' + esc(t('Page'))
         + '<select data-target>' + entries.map(row => '<option value="' + esc(row.id) + '">' + esc(row.name)
           + ' · ' + esc(say(row).kind_label) + '</option>').join('') + '</select></label>'
-        + '<button type="button" data-add-link>' + esc(t('Add connection')) + '</button>',
+        + '<button type="button" data-add-link data-tip="Connect the selected entry to this page.">' + esc(t('Add connection')) + '</button>',
       ]});
       if (page.kind === 'tongues' && page.tongue_figures?.length) {
         groups.set('studio', {title: t('Font, signs and grammar'), rows: [

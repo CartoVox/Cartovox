@@ -39,6 +39,9 @@ def test_settlement_edit_from_a_section_keeps_all_its_fields_together(atlas_page
     town = article(atlas_page, {"id": "cities:C1", "name": "Westhaven"})
     town.locator('[data-ms-section="senses"] [data-dossier-edit]').click()
     editor = page.locator('.dossier-editor')
+    for selector, effect in (('[data-close]', 'Close the editor and discard unsaved changes.'),
+                             ('[type=submit]', 'Save the edited fields on this entry.')):
+        expect(editor.locator(selector)).to_have_attribute('data-tip', effect)
     assert editor.locator('[data-edit-section="senses"]').get_attribute('open') is not None
     for key in ('market', 'armies', 'name', 'livelihood', 'foodways', 'people', 'story'):
         group(editor, key).get_by_label('Notes', exact=True).last.fill('Westhaven ' + key)

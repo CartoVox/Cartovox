@@ -392,6 +392,17 @@ def test_a_realms_arms_stand_beside_its_name():
     assert result == {"plain": False, "armed": True, "named": True}
 
 
+def test_tongue_actions_explain_the_translation_and_character_page():
+    html = _run("""
+        return gazetteer.renderers({ canAddCharacter: true }).dossierHtml({
+          kind: 'tongues', name: 'Vahlen', sections: [], person_names: [{ name: 'Lena' }],
+          tongue_figures: [{ kind: 'script', tongue: 'vahlen' }]
+        });
+    """)
+    assert 'data-tip="Show how this English line is said and written in this tongue."' in html
+    assert 'data-tip="Create a character page for this name in the Compendium."' in html
+
+
 def test_a_tongue_page_shows_its_script_and_tree_with_a_download():
     result = _run("""
         const draw = gazetteer.renderers({ tongueFigureSrc: (kind, tongue) => gazetteer.tongueFigureUrl('w 1', kind, tongue) });

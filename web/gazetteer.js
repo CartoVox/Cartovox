@@ -147,7 +147,7 @@
         <p class="side-note">${esc(t('Word order: {order}', { order: orders[body.word_order] || body.word_order }))}${body.order_chosen ? '' : ` ${esc(t('(drawn from the tongue; an author’s tongue can choose it beside its grammar notes)'))}`}${body.ordered ? '' : ` ${esc(t('No verb was found, so the English order is kept.'))}`}</p>
         <ul class="tongue-say-words">${words}</ul>
         <figure class="ms-figure ms-tongue-figure"><img src="${esc(svg)}" alt="${esc(t('{line} in the tongue’s script', { line: body.line }))}" loading="lazy">
-          <figcaption><a class="btn btn-ghost btn-sm" href="${esc(svg)}" download="${esc(`${body.label || 'tongue'}-line.svg`)}" data-i18n="Download SVG">Download SVG</a>${insert ? ` <button type="button" class="btn btn-ghost btn-sm" data-tongue-say-go="figure" data-i18n="Insert figure">Insert figure</button>` : ''}</figcaption></figure>`;
+          <figcaption><a class="btn btn-ghost btn-sm" href="${esc(svg)}" download="${esc(`${body.label || 'tongue'}-line.svg`)}" data-i18n="Download SVG">Download SVG</a>${insert ? ` <button type="button" class="btn btn-ghost btn-sm" data-tongue-say-go="figure" data-tip="Insert the written line into the manuscript as a figure." data-i18n="Insert figure">Insert figure</button>` : ''}</figcaption></figure>`;
       return body;
     } catch (error) {
       result.innerHTML = `<p class="side-note is-error">${esc(error.message || t('The line could not be said.'))}</p>`;
@@ -515,7 +515,7 @@
       return `<details class="ms-section" data-ms-section="say" open><summary>${esc(t('Say it in {tongue}', { tongue: dossier.name || '' }))}</summary>
         <div class="tongue-say" data-tongue-say="${esc(tongue)}">
           <label><span data-i18n="An English line">An English line</span><input type="text" maxlength="280" data-tongue-say-text placeholder="We swear by the old road" data-i18n-attrs="placeholder"></label>
-          <button type="button" class="btn btn-ghost btn-sm" data-tongue-say-go="line" data-i18n="Say it">Say it</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-tongue-say-go="line" data-tip="Show how this English line is said and written in this tongue." data-i18n="Say it">Say it</button>
         </div>
         <div class="tongue-say-result" data-tongue-say-result aria-live="polite"></div></details>`;
     }
@@ -576,7 +576,7 @@
       const rows = dossier.person_names || [];
       if (!rows.length) return '';
       const tongue = dossier.tongue_label || dossier.name || '';
-      const item = (row, pronouns = '') => `<li><b>${esc(row.name)}</b>${voiceHtml({ text: row.name, tongue: pageTongue(dossier) })} <small>${esc(row.say || '')}${row.meaning ? ` · “${esc(row.meaning)}”` : ''}</small>${canAddCharacter ? ` <button type="button" class="btn btn-ghost btn-sm" data-add-character="${esc(row.name)}" data-character-tongue="${esc(tongue)}"${pronouns ? ` data-character-pronouns="${esc(pronouns)}"` : ''} data-i18n="Add as character">Add as character</button>` : ''}</li>`;
+      const item = (row, pronouns = '') => `<li><b>${esc(row.name)}</b>${voiceHtml({ text: row.name, tongue: pageTongue(dossier) })} <small>${esc(row.say || '')}${row.meaning ? ` · “${esc(row.meaning)}”` : ''}</small>${canAddCharacter ? ` <button type="button" class="btn btn-ghost btn-sm" data-add-character="${esc(row.name)}" data-tip="Create a character page for this name in the Compendium." data-character-tongue="${esc(tongue)}"${pronouns ? ` data-character-pronouns="${esc(pronouns)}"` : ''} data-i18n="Add as character">Add as character</button>` : ''}</li>`;
       return `<details class="ms-section" data-ms-section="person-names" open><summary>${esc(t('Names for a character'))} <small>${esc(t('in {tongue}', { tongue }))}</small></summary><ul class="ms-person-names">${rows.map(row => item(row)).join('')}</ul>${namesByFormHtml(dossier.person_names_by_form, item)}<p class="ms-note">${esc(canAddCharacter ? t('Given names this tongue would give, from its own roots. Add one and it has a character page whose tongue is this one.') : t('Given names this tongue would give, from its own roots.'))}</p></details>`;
     }
 
