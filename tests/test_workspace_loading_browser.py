@@ -118,7 +118,10 @@ def test_changing_display_units_in_library_keeps_world_tools_unloaded(page):
     assert passive == {'frames': False, 'preview': False, 'synchronous': True}
     assert not page.evaluate("workspaceAssets.isLoaded('world')")
     scripts = requested_scripts(page)
-    for name in ('vendor/three.min.js', 'climate-lab.js', 'erosion-lab.js',
+    # three.js is shared with the title backdrop and Create's globe preview,
+    # which may arrive in the idle moment after the Library paints; only the
+    # World workspace's own tools must stay unopened.
+    for name in ('climate-lab.js', 'erosion-lab.js',
                  'world-exploration.js', 'editor.js'):
         assert '/' + name not in scripts
 

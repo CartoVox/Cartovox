@@ -674,7 +674,14 @@ workspaceAssets.register('world', () => { mapCatalogDomain.renderMapCatalog(); }
 
 const mapExportsDomain = workspaceAssets.defer('world', () => appActions.composeMapExportsDomain());
 
-const mapMeasurementDomain = appActions.composeMapMeasurementDomain();
+/* Measure is a World map tool: its controller and saved lines load with the
+   World workspace on the first read (opening a world asks for its saved
+   lines and switches it off for a fresh sheet). Until then an empty world
+   only switches it off, which the passive answers below do without opening
+   the workspace. */
+const mapMeasurementDomain = workspaceAssets.defer('world',
+  () => appActions.composeMapMeasurementDomain(),
+  {setEnabled: () => false, refreshVisibility: () => false});
 
 const rockEditorDomain = workspaceAssets.defer('world', () => appActions.composeRockEditorDomain());
 

@@ -21,9 +21,12 @@
             history: 'history', 'region-project': 'world', discover: 'discover'},
           // Create's sheet (`brief`) comes before Create and before a world:
           // opening one reads and resets the sheet the next world starts from.
-          // App settings and the update card both show release notes.
-          dependencies: {create: ['brief'], world: ['planet', 'art', 'brief'], render: ['art'], manuscript: ['art'],
-            settings: ['release-notes'], 'update-card': ['release-notes']},
+          // App settings and the update card both show release notes. The
+          // Chronicle and every World map draw through the same annotation
+          // geometry, which loads with either workspace.
+          dependencies: {create: ['brief'], world: ['planet', 'art', 'brief', 'map-annotations'],
+            render: ['art'], manuscript: ['art'],
+            settings: ['release-notes'], 'update-card': ['release-notes'], chronicle: ['map-annotations']},
         });
       }
 
