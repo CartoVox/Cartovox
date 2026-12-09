@@ -15,6 +15,10 @@ pytestmark = pytest.mark.e2e
                                                 ('quick', True, 'observed'), ('full', True, 'observed')])
 def test_one_click_earth(atlas_page, monkeypatch, tier, real_names, mode):
     page = atlas_page.page
+    page.evaluate("""([surface,theme]) => atlasAppSettings.set({
+        workspace:{surface}, appearance:{theme,motion:'reduced'}})""",
+        ['essentials' if tier == 'quick' else 'everything',
+         'parchment-light' if mode == 'observed' else 'cartovox-dark'])
     started = []
 
     def launch(_context, job):
@@ -52,7 +56,9 @@ def test_one_click_earth(atlas_page, monkeypatch, tier, real_names, mode):
     opener.click()
     names = card.locator('[data-earth-names]')
     expect(names).to_be_checked()
-    card.locator(f'[data-earth-mode][value="{mode}"]').check()
+    choice = card.get_by_role('radio', name=('Observed Earth' if mode == 'observed' else 'Simulated Earth'), exact=False)
+    assert choice.locator('..').get_attribute('data-tip') or choice.locator('..').get_attribute('title')
+    choice.check()
     if mode == 'observed':
         expect(names).to_be_hidden()
     if not real_names:
@@ -87,18 +93,30 @@ def test_one_click_earth(atlas_page, monkeypatch, tier, real_names, mode):
 @pytest.mark.viewports('desktop', 'compact')
 def test_observed_world_sources_reach_the_build_record_and_dossier(atlas_page):
     from compendium_helpers import open_compendium_section
-    from world.real_earth import observed_sources
+    from world.real_earth import observed_sources, foundation, PLANET
+    from world.health import build_saved_simulation_health
     folder = atlas_page.server.world_dir
     config = folder/'world_config.json'
-    config.write_text(json.dumps({**json.loads(config.read_text()), 'real_earth':'observed'}))
+    config.write_text(json.dumps({**json.loads(config.read_text()), **PLANET, 'real_earth':'observed'}))
     (folder/'WORLDBOOK.md').write_text('# Earth\n\n## Sources\n\n' +
                                         '\n'.join('- '+credit for credit in observed_sources()))
     page = atlas_page.page
+    recipe = foundation(True, 'observed')['preparation']['report']
+    (folder/'terrain_import_recipe.json').write_text(json.dumps(recipe))
+    (folder/'simulation_health.json').write_text(json.dumps(build_saved_simulation_health(str(folder))))
+    atlas_page.reload()
+    card = page.locator('#archive-grid article.world-card').filter(
+        has=page.locator(f'button.card-media-open[data-world-id="{folder.name}"]'))
+    expect(card).to_contain_text('Observed Earth')
     atlas_page.open_fixture_world()
     atlas_page.open_world_panel().locator('.build-record-panel > summary').click()
     record = page.locator('#world-build-record')
     expect(record.get_by_role('heading',name='Observed Earth')).to_be_visible()
     expect(record.get_by_role('heading',name='Sources')).to_be_visible()
+    comparison = page.locator('[data-health-section="earth"]')
+    expect(comparison.locator('summary')).to_contain_text('Compared with Earth')
+    comparison.locator('summary').click()
+    expect(comparison).to_contain_text("Earth's land covers")
     atlas_page.open_workspace('write','dossier')
     open_compendium_section(page,'world')
     dossier = page.locator('#world-reference-dossier')
