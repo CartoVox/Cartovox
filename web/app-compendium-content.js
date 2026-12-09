@@ -43,6 +43,67 @@
         });
       }
 
+      /* Species and creatures: the author's bestiary and the world's species,
+         listed and searched like the Lands browser. Editing reuses the
+         editors that already own them; this composes the bestiary's one
+         dialog and hands the species to the shared wildlife editor. */
+      function composeSpeciesBrowserDomain() {
+        return window.AtlasSpeciesBrowser.create({
+          document,
+          state,
+          host: () => elements.dossierContent,
+          fetch: (...args) => window.fetch(...args),
+          authoredLoreRows: () => services.loreCatalogDomain.current()?.entries || [],
+          openCreature: id => services.codexBestiaryDomain.open(id),
+          newCreature: () => services.codexBestiaryDomain.fresh(),
+          openSpecies: (id, options) => services.speciesEditorDomain.open(
+            options?.authored ? 'edit' : 'duplicate', id, options),
+          openGazetteer: id => services.gazetteerDomain.show(id),
+          openLore: id => services.loreCatalogDomain.show({entry: id, edit: true}),
+          showOnMap: async id => {
+            await actions.switchTab('studio');
+            return services.mapCatalogDomain.showSpecies(id);
+          },
+          announce: actions.announceInteraction,
+        });
+      }
+
+      function composeCodexBestiaryDomain() {
+        let bestiary = null;
+        let wired = false;
+        function mount() {
+          const host = document.getElementById('codex-creature-editor-host');
+          if (!host || !window.AtlasBestiary) return null;
+          bestiary ||= window.AtlasBestiary.create({
+            document,
+            state,
+            fetch: (...args) => window.fetch(...args),
+            escapeHtml: actions.escapeHtml,
+            openSpecies: id => services.gazetteerDomain.show(`species:${id}`),
+            instance: 'codex',
+          });
+          if (!host.childElementCount) bestiary.mount(null, host);
+          if (!wired) {
+            wired = true;
+            document.getElementById('codex-creature-editor-close')
+              ?.addEventListener('click', () => document.getElementById('codex-creature-editor')?.close());
+          }
+          return bestiary;
+        }
+        return {
+          open(id) {
+            const editor = mount();
+            document.getElementById('codex-creature-editor')?.showModal?.();
+            return editor?.open(id);
+          },
+          fresh() {
+            const editor = mount();
+            document.getElementById('codex-creature-editor')?.showModal?.();
+            return editor?.fresh();
+          },
+        };
+      }
+
       function composeCodexContentDomain() {
         return window.AtlasCodexContent.create({
           document,
@@ -102,7 +163,7 @@
           insertName: (input, name) => services.nameByMeaningDomain.insertInto(input, name),
           announce: actions.announceInteraction,
           rerender: () => {
-            if (['lore', 'overview', 'realms', 'cultures', 'timeline', 'religions', 'places_of_power']
+            if (['lore', 'overview', 'realms', 'cultures', 'species', 'timeline', 'religions', 'places_of_power']
               .includes(state.activeCodexView)
               && document.getElementById('tab-dossier')?.classList.contains('active')) renderActiveCodexView();
           },
@@ -199,6 +260,7 @@
           renderBulkRename: () => { services.codexBulkRenameDomain.init(); services.codexBulkRenameDomain.render(); },
           renderLexicon: () => { services.lexiconDomain.init(); services.lexiconDomain.render(); },
           renderCultureTree: () => { services.cultureTreeDomain.init(); services.cultureTreeDomain.render(); },
+          renderSpecies: () => { services.speciesBrowserDomain.init(); services.speciesBrowserDomain.render(); },
           renderBulkDescribe: () => { services.codexBulkDescribeDomain.init(); services.codexBulkDescribeDomain.render(); },
           renderLands: renderLandsView,
           renderGazetteer: () => services.gazetteerDomain.render(),
@@ -444,6 +506,8 @@
       return {
         composeRelationsGraphDomain,
         composeLandsBrowserDomain,
+        composeSpeciesBrowserDomain,
+        composeCodexBestiaryDomain,
         composeCodexContentDomain,
         composeCultureTreeDomain,
         composeLexiconDomain,

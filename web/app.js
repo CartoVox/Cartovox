@@ -148,6 +148,8 @@ Object.defineProperties(appServices, {
   continuityReviewDomain: { get: () => continuityReviewDomain },
   marketEditorDomain: { get: () => marketEditorDomain },
   landsBrowserDomain: { get: () => landsBrowserDomain },
+  speciesBrowserDomain: { get: () => speciesBrowserDomain },
+  codexBestiaryDomain: { get: () => codexBestiaryDomain },
   codexContentDomain: { get: () => codexContentDomain },
   codexRenameDomain: { get: () => codexRenameDomain },
   vaultSyncDomain: { get: () => vaultSyncDomain },
@@ -157,6 +159,7 @@ Object.defineProperties(appServices, {
   codexBulkRenameDomain: { get: () => codexBulkRenameDomain },
   lexiconDomain: { get: () => lexiconDomain },
   cultureTreeDomain: { get: () => cultureTreeDomain },
+  speciesEditorDomain: { get: () => speciesEditorDomain },
   codexBulkDescribeDomain: { get: () => codexBulkDescribeDomain },
   loreCatalogDomain: { get: () => loreCatalogDomain },
   codexEditDomain: { get: () => codexEditDomain },
@@ -392,6 +395,11 @@ workspaceAssets.register('world', () => { marketEditorDomain.mount(); });
 
 const landsBrowserDomain = workspaceAssets.defer('world', () => appActions.composeLandsBrowserDomain());
 
+/* Species and creatures: the author's bestiary and every species the world
+   can map, listed, searched and opened like the Lands browser. */
+const speciesBrowserDomain = workspaceAssets.defer('world', () => appActions.composeSpeciesBrowserDomain());
+const codexBestiaryDomain = workspaceAssets.defer('world', () => appActions.composeCodexBestiaryDomain());
+
 // The Compendium's pages, written from a world's lore: loaded with the
 // World workspace, since there is no lore to write before a world opens.
 const codexContentDomain = workspaceAssets.defer('world', () => appActions.composeCodexContentDomain());
@@ -422,6 +430,8 @@ const codexBulkRenameDomain = workspaceAssets.defer('world', () => appActions.co
    does, and a saved world chooses its language families here. */
 const lexiconDomain = workspaceAssets.defer('world', () => appActions.composeLexiconDomain());
 const cultureTreeDomain = workspaceAssets.defer('world', () => appActions.composeCultureTreeDomain());
+/* One wildlife editor for the map's legend and the Species tab alike. */
+const speciesEditorDomain = workspaceAssets.defer('world', () => appActions.composeSpeciesEditorDomain());
 
 /* The other half of "rename/redescribe": the prose of every realm, culture,
    faith and place of power, including the fields the generator left blank on

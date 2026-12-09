@@ -5144,6 +5144,31 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 }
 }
 
+/* Species and creatures (web/species-browser.js): the Lands list and page
+   for the author's bestiary and the world's species. Names, notes and stat
+   lines wrap; nothing is cut off with an ellipsis. */
+.species-browser .land-region-name, .species-browser .land-region-meta,
+.species-browser-lead, .species-browser-note p, .species-browser-stat dt,
+.species-browser-stat dd {
+  white-space: normal; overflow-wrap: anywhere; overflow: visible; text-overflow: unset;
+}
+.species-browser-lead {
+  color: var(--ink-3); font-family: var(--sans); font-size: var(--text-sm);
+}
+.species-browser-note { margin: var(--space-2) 0; color: var(--ink-2); }
+.species-browser-note p { margin: 0 0 var(--space-2); white-space: pre-line; }
+.species-browser .landform-group h3 {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: var(--space-4); margin: var(--space-3) 0 var(--space-2);
+}
+.species-browser-stats { display: grid; gap: var(--space-1); margin: var(--space-2) 0; }
+.species-browser-stat {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2);
+  padding: var(--space-1) 0; border-bottom: 1px solid var(--line);
+}
+.species-browser-stat dt { color: var(--ink-3); font-size: var(--text-sm); font-weight: 600; }
+.species-browser-stat dd { margin: 0; color: var(--ink); font-size: var(--text-sm); }
+
 @layer overrides {
 
 .land-honesty {

@@ -29,7 +29,7 @@
     places_of_power: 'places_of_power', timeline: 'eras',
   });
   const VIEW_LABELS = Object.freeze({
-    overview: 'the Overview', realms: 'Realms', cultures: 'Cultures', religions: 'Faith questions',
+    overview: 'the Overview', realms: 'Realms', cultures: 'Cultures', religions: 'Religions',
     places_of_power: 'Places of power', timeline: 'History', trade: 'Trade', story_hooks: 'Story hooks',
     notes: 'Your canon', gazetteer: 'the Gazetteer',
   });

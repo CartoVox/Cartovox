@@ -622,7 +622,8 @@ ${interpretations.map(item => `- **${item.subject}:** ${uiText('suggested {sugge
 ${kv([
   [viewLink('timeline', uiText('History')), state.historicalMapData && state.historicalMapData.worldId === state.activeWorldId
     ? uiText('{count} eras', {count: state.historicalMapData.eras.length}) : uiText('Eras and events')],
-  [viewLink('religions', uiText('Faith questions')), uiText('{count} questions', {count: (lore.religions || []).length})],
+  [viewLink('religions', uiText('Religions')), uiText('{count} faiths', {count: (lore.religions || []).length})],
+  [viewLink('species', uiText('Species & creatures')), uiText('Creatures, and where species live')],
   [viewLink('trade', uiText('Trade')), uiText('Resources, roads and sea lanes')],
   [viewLink('places_of_power', uiText('Places of power')), uiText('{count} places', {count: lore.places_of_power ? lore.places_of_power.length : 0})],
   [viewLink('story_hooks', uiText('Story hooks')), uiText('{count} hooks', {count: (lore.story_hooks || []).length})],
@@ -832,7 +833,6 @@ ${historyMarkdown(c)}
 ${societyBlock}
 `;
   }).join('\n')}
-${authoredLoreMarkdown(['creature'], 'Your creatures and species')}
   `;
 }
 
@@ -856,7 +856,9 @@ function generateTimelineMarkdown() {
 
 function generateReligionsMarkdown(lore) {
   return `
-# ${uiText('Faith questions and constrained suggestions')}
+# ${uiText('Religions')}
+
+${uiText('The faiths of this world, and the questions the world left for you to answer.')}
 
 ${(lore.religions || []).length ? '' : uiText('This world has no recorded faiths. Add a faith to begin.')}
 
@@ -873,7 +875,7 @@ ${(lore.religions || []).map(r => {
       : commandment === null && symbol === null
       ? authorPrompt('What symbol and binding practice make this faith recognisable?') : '';
     return `
-## ${r.name}
+## [[${r.name}]]
 
 ${r.description || ''}
 

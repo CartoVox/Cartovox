@@ -8733,7 +8733,6 @@
                   <li><a href="#" class="codex-nav-link" data-view="charts" data-i18n="World charts">World charts</a></li>
                   <li><a href="#" class="codex-nav-link" id="btn-open-world-facts" data-view="world_facts" data-i18n="World facts">World facts</a></li>
                   <li><a href="#" class="codex-nav-link" data-view="timeline" data-i18n="History">History</a></li>
-                  <li><a href="#" class="codex-nav-link" data-view="religions" data-i18n="Faith questions">Faith questions</a></li>
                   <li><a href="#" class="codex-nav-link" data-view="trade" data-i18n="Trade &amp; economy">Trade &amp; economy</a></li>
                   <li><a href="#" class="codex-nav-link" data-view="places_of_power" data-i18n="Places of power">Places of power</a></li>
                   <li><a href="#" class="codex-nav-link" data-view="relations" data-i18n="Web of relations">Web of relations</a></li>
@@ -8762,6 +8761,8 @@
                 <span class="side-label codex-nav-heading" id="codex-group-writing" data-i18n="Your writing">Your writing</span>
                 <ul class="toc-list">
                   <li><a href="#" class="codex-nav-link" data-view="lore" data-i18n="Your lore">Your lore</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="species" data-i18n="Species &amp; creatures">Species &amp; creatures</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="religions" data-i18n="Religions">Religions</a></li>
                   <li><a href="#" class="codex-nav-link" data-view="companion" data-i18n="Reader’s companion">Reader’s companion</a></li>
                   <li><a href="#" class="codex-nav-link" data-view="impact" data-i18n="Old names in your books">Old names in your books</a></li>
                 </ul>
@@ -12821,6 +12822,14 @@
       <button type="submit" class="btn btn-primary" data-i18n="Save species">Save species</button>
     </form>
   </dialog>
+  <dialog id="codex-creature-editor" class="terrain-foundation-dialog" aria-labelledby="codex-creature-editor-title">
+    <header class="panel-title-row">
+      <h2 id="codex-creature-editor-title" data-i18n="Creature">Creature</h2>
+      <button type="button" id="codex-creature-editor-close" class="icon-btn" data-panel-close
+              aria-label="Close creature editor" data-i18n-attrs="aria-label">×</button>
+    </header>
+    <div id="codex-creature-editor-host"></div>
+  </dialog>
   <dialog id="world-bible-dialog" class="terrain-foundation-dialog" aria-labelledby="world-bible-title">
     <header class="panel-title-row">
       <h3 id="world-bible-title" data-i18n="World Bible">World Bible</h3>
@@ -13840,6 +13849,7 @@
   <script src="manuscript-handoff.js" defer></script>
   <script src="name-by-meaning.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="lands-browser.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="species-browser.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="world-charts.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="compendium-history.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="compendium-maps.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

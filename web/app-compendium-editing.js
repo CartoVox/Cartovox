@@ -111,6 +111,47 @@
         });
       }
 
+      /* One wildlife editor for the whole page: the map's legend and the
+         Compendium's Species tab open the same dialog, so a save is handled
+         once. Its callbacks read their per-open onApply from here. */
+      function composeSpeciesEditorDomain() {
+        let editor = null;
+        let pending = null;
+        function open(action, key, options = {}) {
+          if (!state.activeWorldId || !window.AtlasAuthorSpecies) return null;
+          pending = options || null;
+          editor ||= window.AtlasAuthorSpecies.create({
+            document,
+            worldId: () => state.activeWorldId,
+            request: (...args) => window.fetch(...args),
+            escapeHtml: actions.escapeHtml,
+            onApply: async (id, selected, saved) => {
+              if (saved?.species) {
+                document.dispatchEvent(new CustomEvent('atlas:wildlife-saved', {
+                  detail: {worldId: id, species: saved.species, selected},
+                }));
+              }
+              if (saved?.lore_changed) {
+                state.loreMapData = null;
+                actions.renderLoreOverlay();
+                actions.loadWorldExploration({ force: true });
+              }
+              if (saved?.incomplete?.length) {
+                actions.announceInteraction?.('failed', saved.incomplete.join(' '));
+              }
+              const after = pending?.onApply;
+              pending = null;
+              return after ? after(id, selected, saved) : null;
+            },
+            onBiome: state.activeWorldData?.flat_world ? null
+              : signature => services.climateLabDomain?.openBiomeEditor?.(signature),
+            onSignatureEdit: (...args) => services.climateLabDomain?.rebuildForSignatureEdit?.(...args),
+          });
+          return editor?.open(action, key, Boolean(options.broadRange)) ?? null;
+        }
+        return {open};
+      }
+
       function composePlaceCanonDomain() {
         return window.AtlasPlaceCanon.create({
           document,
@@ -123,7 +164,6 @@
           nameByMeaning: id => services.nameByMeaningDomain.show(id),
         });
       }
-
       function composeNameByMeaningDomain() {
         return window.AtlasNameByMeaning.create({
           document,
@@ -356,6 +396,7 @@
         composeLoreEditorDomain,
         composeArmsEditorDomain,
         composeLineageEditorDomain,
+        composeSpeciesEditorDomain,
         composeFlagEditorDomain,
         composeDiplomacyEditorDomain,
         composeProvinceEditorDomain,

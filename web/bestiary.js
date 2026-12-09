@@ -21,30 +21,45 @@
   const PROFILES = {'': 'From its lair', quadruped: 'Four-legged', winged: 'Winged', serpentine: 'Serpentine', finned: 'Finned'};
   const LAIRS = {'': 'No lair', cave: 'A cave', crag: 'A high crag', forest: 'Deep forest', water: 'Rivers and lakes'};
 
-  function create({document: doc, state, fetch: request, escapeHtml: escape, openSpecies}) {
-    let panel, world = null, data = null, selected = '', busy = false;
+  function create({document: doc, state, fetch: request, escapeHtml: escape, openSpecies, instance = ''}) {
+    let panel, world = null, data = null, selected = '', busy = false, embedded = false;
     const t = (key, values) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
       ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (values && name in values ? String(values[name]) : match));
-    const node = id => doc.getElementById('bestiary-' + id);
+    /* A second mount (the Compendium's species tab) carries its own prefix,
+       so it never takes the campaign panel's ids. */
+    const prefix = instance ? `${instance}-` : '';
+    const nodeId = name => `${prefix}bestiary-${name}`;
+    const node = name => doc.getElementById(nodeId(name));
     const message = text => { if (node('status')) node('status').textContent = text; };
     const url = path => `/api/worlds/${encodeURIComponent(world)}/bestiary${path || ''}`;
     const current = () => data?.creatures.find(row => row.id === selected);
 
-    function mount(parent) {
-      if (panel || !parent) return;
-      panel = doc.createElement('details');
-      panel.id = 'campaign-bestiary'; panel.className = 'campaign-disclosure';
-      panel.innerHTML = `<summary>${escape(t('Bestiary'))}</summary>
+    function notifyChanged() {
+      const EventClass = doc.defaultView?.CustomEvent || globalThis.CustomEvent;
+      if (EventClass && typeof doc.dispatchEvent === 'function') {
+        doc.dispatchEvent(new EventClass('atlas:bestiary-saved', {detail: {worldId: world}}));
+      }
+    }
+
+    function mount(parent, container = null) {
+      if (panel || !(parent || container)) return;
+      embedded = Boolean(container);
+      panel = doc.createElement(embedded ? 'div' : 'details');
+      panel.id = instance ? `${instance}-bestiary` : 'campaign-bestiary';
+      panel.className = 'campaign-disclosure';
+      panel.innerHTML = `${embedded ? '' : `<summary>${escape(t('Bestiary'))}</summary>`}
         <p class="side-note">${escape(t('Your own creatures and the ground they live on. Each range is read from the world, and a creature joins the encounter tables wherever its range reaches.'))}</p>
-        <div class="btn-row"><label>${escape(t('Creature'))} <select id="bestiary-select"></select></label>
-          <button type="button" id="bestiary-new" class="btn btn-ghost btn-sm">${escape(t('New creature'))}</button>
-          <button type="button" id="bestiary-food-web" class="btn btn-ghost btn-sm"
+        <div class="btn-row"><label>${escape(t('Creature'))} <select id="${nodeId('select')}"></select></label>
+          <button type="button" id="${nodeId('new')}" class="btn btn-ghost btn-sm">${escape(t('New creature'))}</button>
+          <button type="button" id="${nodeId('food-web')}" class="btn btn-ghost btn-sm"
             title="${escape(t('Who eats whom here, and what would follow if a species vanished or arrived'))}">${escape(t('Food web'))}</button></div>
-        <div id="bestiary-editor"></div>
-        <div id="bestiary-species" hidden></div>
-        <p id="bestiary-status" role="status" class="side-note"></p>`;
-      parent.before(panel);
-      panel.addEventListener('toggle', () => { if (panel.open && !data && !busy) load(); });
+        <div id="${nodeId('editor')}"></div>
+        <div id="${nodeId('species')}" hidden></div>
+        <p id="${nodeId('status')}" role="status" class="side-note"></p>`;
+      if (embedded) container.append(panel); else parent.before(panel);
+      if (!embedded) {
+        panel.addEventListener('toggle', () => { if (panel.open && !data && !busy) load(); });
+      }
       doc.addEventListener('atlas:wildlife-saved', ({detail}) => {
         if (!data || detail.worldId !== world) return;
         data.species = detail.species;
@@ -55,9 +70,9 @@
       panel.addEventListener('click', event => {
         const button = event.target.closest('button');
         if (!button || busy || state.campaignPlayerMode) return;
-        if (button.id === 'bestiary-save') save();
-        else if (button.id === 'bestiary-delete') remove();
-        else if (button.id === 'bestiary-food-web') {
+        if (button.id === nodeId('save')) save();
+        else if (button.id === nodeId('delete')) remove();
+        else if (button.id === nodeId('food-web')) {
           const biome = current()?.biomes?.[0] || '';
           globalThis.AtlasFoodWeb?.open({document: doc, fetch: request, worldId: world, biome});
         }
@@ -75,7 +90,7 @@
     }
 
     function field(id, label, value, attrs = '') {
-      return `<label>${escape(t(label))} <input id="bestiary-${id}" value="${escape(value ?? '')}" ${attrs}></label>`;
+      return `<label>${escape(t(label))} <input id="${nodeId(id)}" value="${escape(value ?? '')}" ${attrs}></label>`;
     }
 
     function renderEditor(fresh = false) {
@@ -86,25 +101,25 @@
       }
       const value = row || {name: '', description: '', danger: 2, lair: '', biomes: [], near_volcanoes: false, near_power: false};
       const limits = LIMITS.map(([key, label, low, high, step]) => `<div class="btn-row"><span>${escape(t(label, {unit: Units.unit('temperature-c', 'metric')}))}</span>
-        <input id="bestiary-${key}_min" type="number" min="${low}" max="${high}" step="${globalThis.AtlasFormatting?.decimalStep(value[key + '_min'], low) ?? step}" value="${value[key + '_min'] ?? ''}" placeholder="${escape(t('lowest'))}" aria-label="${escape(t('{limit}: lowest', {limit: t(label, {unit: Units.unit('temperature-c', 'metric')})}))}">
-        <input id="bestiary-${key}_max" type="number" min="${low}" max="${high}" step="${globalThis.AtlasFormatting?.decimalStep(value[key + '_max'], low) ?? step}" value="${value[key + '_max'] ?? ''}" placeholder="${escape(t('highest'))}" aria-label="${escape(t('{limit}: highest', {limit: t(label, {unit: Units.unit('temperature-c', 'metric')})}))}"></div>`).join('');
+        <input id="${nodeId(key + '_min')}" type="number" min="${low}" max="${high}" step="${globalThis.AtlasFormatting?.decimalStep(value[key + '_min'], low) ?? step}" value="${value[key + '_min'] ?? ''}" placeholder="${escape(t('lowest'))}" aria-label="${escape(t('{limit}: lowest', {limit: t(label, {unit: Units.unit('temperature-c', 'metric')})}))}">
+        <input id="${nodeId(key + '_max')}" type="number" min="${low}" max="${high}" step="${globalThis.AtlasFormatting?.decimalStep(value[key + '_max'], low) ?? step}" value="${value[key + '_max'] ?? ''}" placeholder="${escape(t('highest'))}" aria-label="${escape(t('{limit}: highest', {limit: t(label, {unit: Units.unit('temperature-c', 'metric')})}))}"></div>`).join('');
       const biomes = (data?.biomes || []).map(item => `<option value="${escape(item.id)}"${value.biomes.includes(item.id) ? ' selected' : ''}>${escape(t(item.name))}</option>`).join('');
       const page = row ? `<figure class="bestiary-range"><img src="${escape(url('/range?id=' + encodeURIComponent(row.id) + '&r=' + data.revision))}" alt="${escape(t('Where {name} lives', {name: row.name}))}" width="360" height="180">
           <figcaption>${escape(t('{share}% of the land', {share: decimalText((row.range_share * 100).toFixed(1))}))}${row.realms?.length ? ' · ' + escape(t('Met in {realms}', {realms: row.realms.join(', ')})) : ''}${row.lairs?.length ? ' · ' + escape(t('Lairs: {lairs}', {lairs: row.lairs.join(', ')})) : ''}</figcaption></figure>` : '';
       editor.innerHTML = `${page}
         ${field('name', 'Name', value.name, 'maxlength="80" required')}
-        <label>${escape(t('Description'))} <textarea id="bestiary-description" rows="3" maxlength="4000">${escape(value.description)}</textarea></label>
-        <label>${escape(t('Stat line, one per row as Name: value (any rules system)'))} <textarea id="bestiary-stats" rows="3" maxlength="6000" placeholder="${escape(t('Armour: 14'))}">${escape((value.stats || []).map(row => `${row.name}: ${row.value}`).join('\n'))}</textarea></label>
-        <div class="btn-row"><label>${escape(t('Danger'))} <select id="bestiary-danger">${[1, 2, 3, 4, 5].map(n => `<option value="${n}"${value.danger === n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
-          <label>${escape(t('Lair'))} <select id="bestiary-lair">${Object.entries(LAIRS).map(([key, label]) => `<option value="${key}"${value.lair === key ? ' selected' : ''}>${escape(t(label))}</option>`).join('')}</select></label></div>
-        <label>${escape(t('Printed silhouette'))} <select id="bestiary-profile">${Object.entries(PROFILES).map(([key, label]) => `<option value="${key}"${(value.profile || '') === key ? ' selected' : ''}>${escape(t(label))}</option>`).join('')}</select></label>
+        <label>${escape(t('Description'))} <textarea id="${nodeId('description')}" rows="3" maxlength="4000">${escape(value.description)}</textarea></label>
+        <label>${escape(t('Stat line, one per row as Name: value (any rules system)'))} <textarea id="${nodeId('stats')}" rows="3" maxlength="6000" placeholder="${escape(t('Armour: 14'))}">${escape((value.stats || []).map(row => `${row.name}: ${row.value}`).join('\n'))}</textarea></label>
+        <div class="btn-row"><label>${escape(t('Danger'))} <select id="${nodeId('danger')}">${[1, 2, 3, 4, 5].map(n => `<option value="${n}"${value.danger === n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+          <label>${escape(t('Lair'))} <select id="${nodeId('lair')}">${Object.entries(LAIRS).map(([key, label]) => `<option value="${key}"${value.lair === key ? ' selected' : ''}>${escape(t(label))}</option>`).join('')}</select></label></div>
+        <label>${escape(t('Printed silhouette'))} <select id="${nodeId('profile')}">${Object.entries(PROFILES).map(([key, label]) => `<option value="${key}"${(value.profile || '') === key ? ' selected' : ''}>${escape(t(label))}</option>`).join('')}</select></label>
         ${limits}
         ${field('sea_km_max', 'Strays at most this far from the sea, km', value.sea_km_max, 'type="number" min="0" max="5000" step="0.001"')}
-        <label>${escape(t('Biomes it keeps to (none: any)'))} <select id="bestiary-biomes" multiple size="5">${biomes}</select></label>
-        <label><input id="bestiary-near_volcanoes" type="checkbox"${value.near_volcanoes ? ' checked' : ''}> ${escape(t('Keeps near volcanoes'))}</label>
-        <label><input id="bestiary-near_power" type="checkbox"${value.near_power ? ' checked' : ''}> ${escape(t('Keeps near places of power'))}</label>
-        <div class="btn-row"><button type="button" id="bestiary-save" class="btn btn-secondary btn-sm">${escape(t('Save creature'))}</button>
-          ${row ? `<button type="button" id="bestiary-delete" class="btn btn-ghost btn-sm">${escape(t('Delete creature'))}</button>` : ''}
+        <label>${escape(t('Biomes it keeps to (none: any)'))} <select id="${nodeId('biomes')}" multiple size="5">${biomes}</select></label>
+        <label><input id="${nodeId('near_volcanoes')}" type="checkbox"${value.near_volcanoes ? ' checked' : ''}> ${escape(t('Keeps near volcanoes'))}</label>
+        <label><input id="${nodeId('near_power')}" type="checkbox"${value.near_power ? ' checked' : ''}> ${escape(t('Keeps near places of power'))}</label>
+        <div class="btn-row"><button type="button" id="${nodeId('save')}" class="btn btn-secondary btn-sm">${escape(t('Save creature'))}</button>
+          ${row ? `<button type="button" id="${nodeId('delete')}" class="btn btn-ghost btn-sm">${escape(t('Delete creature'))}</button>` : ''}
           ${row && globalThis.AtlasPropsStudio ? `<button type="button" class="btn btn-ghost btn-sm" data-bestiary-prop="field_plate">${escape(t('Field plate'))}</button>
           <button type="button" class="btn btn-ghost btn-sm" data-bestiary-prop="wanted">${escape(t('Wanted poster'))}</button>` : ''}
           ${row && globalThis.AtlasTokenComposer ? `<button type="button" class="btn btn-ghost btn-sm" data-bestiary-token="1">${escape(t('Token & medallion'))}</button>` : ''}</div>`;
@@ -173,6 +188,7 @@
         data = await response('');
         selected = selected || data.creatures.find(row => !before.has(row.id))?.id || '';
         display(); message(t('Creature saved. New encounter tables include it where its range reaches.'));
+        notifyChanged();
       } catch (error) { message(error.message); }
       finally { busy = false; }
     }
@@ -184,6 +200,7 @@
         await response('', {method: 'PATCH', headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({revision: data.revision, action: 'delete', id: row.id})});
         data = await response(''); selected = ''; display(); message(t('Creature deleted.'));
+        notifyChanged();
       } catch (error) { message(error.message); }
       finally { busy = false; }
     }
@@ -196,9 +213,36 @@
         node('editor').innerHTML = ''; node('select').innerHTML = ''; message('');
         node('species').innerHTML = ''; node('species').hidden = true;
       }
-      if (!panel.hidden && panel.open && !data && !busy) load();
+      if (!embedded && !panel.hidden && panel.open && !data && !busy) load();
     }
-    return Object.freeze({mount, render});
+
+    /* The Compendium's species tab opens the editor on one creature without
+       the campaign's disclosure (web/app-compendium-content.js). */
+    async function open(creatureId = '') {
+      if (!panel || state.campaignPlayerMode) return false;
+      render();
+      if (!data && !busy) await load();
+      if (!data) return false;
+      selected = data.creatures.some(row => row.id === creatureId)
+        ? creatureId : (data.creatures[0]?.id || '');
+      display();
+      node('name')?.focus?.();
+      return true;
+    }
+
+    async function fresh() {
+      if (!panel || state.campaignPlayerMode) return false;
+      render();
+      if (!data && !busy) await load();
+      if (!data) return false;
+      selected = '';
+      renderSpecies();
+      renderEditor(true);
+      node('name')?.focus?.();
+      return true;
+    }
+
+    return Object.freeze({mount, render, open, fresh});
   }
   return {create};
 }));

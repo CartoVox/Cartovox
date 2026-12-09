@@ -684,6 +684,21 @@
         const speciesAction = event.target?.closest?.('[data-wildlife-action]');
         if (speciesAction) {
           const worldId = state.activeWorldId;
+          /* One editor serves this legend and the Compendium's Species tab
+             (web/app-compendium-editing.js); the map's pick follows a save. */
+          const hosted = context.openSpeciesEditor;
+          if (hosted) {
+            const { wildlifeAction, wildlifeSpecies } = speciesAction.dataset;
+            const parameter = legendView()?.dynamic?.parameters?.find(row => row.key === 'species');
+            const selected = parameter?.options?.find(row => row.key === wildlifeSpecies);
+            if (worldId) {
+              hosted(wildlifeAction, wildlifeSpecies, {
+                broadRange: Boolean(selected?.broad_range),
+                onApply: (id, key) => selectSavedSpecies(id, key),
+              });
+            }
+            return;
+          }
           wildlifeEditor ||= win.AtlasAuthorSpecies?.create({
             document: doc, worldId: () => state.activeWorldId, request, escapeHtml,
             onApply: (id, key, saved) => {

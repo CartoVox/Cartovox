@@ -94,6 +94,8 @@
           escapeHtml: actions.escapeHtml,
           openBiomeEditor: signature => services.climateLabDomain.openBiomeEditor(signature),
           rebuildForSignatureEdit: (...args) => services.climateLabDomain.rebuildForSignatureEdit(...args),
+          openSpeciesEditor: (action, key, options) =>
+            services.speciesEditorDomain?.open?.(action, key, options),
           refreshMarketLore: () => {
             state.loreMapData = null;
             actions.renderLoreOverlay();

@@ -178,6 +178,7 @@
       // lazy data) do not pass here, so they retain the reader's position.
       if (elements.dossierContent) elements.dossierContent.scrollTop = 0;
       if (view === 'lands') state.activeLandRegionId = null;
+      if (view === 'species') state.activeSpeciesEntry = null;
       codexNavLinks().forEach(link => link.classList.toggle(
         'active', link.dataset.view === view));
     }
@@ -479,6 +480,11 @@
         context.renderCultureTree();
         return;
       }
+      // Species and creatures: a list that opens its own pages.
+      if (view === 'species') {
+        context.renderSpecies?.();
+        return;
+      }
       // A world's tongues root by root: renders itself for the same reason.
       if (view === 'lexicon') {
         context.renderLexicon?.();
@@ -542,6 +548,13 @@
       if (byName(lore.cultures)) {
         selectView('cultures');
         renderActiveCodexView();
+        return;
+      }
+      // A faith's name opens its page in the Gazetteer, which holds the
+      // tenets, sites and realms the Religions tab summarises.
+      const faith = byName(lore.religions);
+      if (faith) {
+        context.openGazetteer?.(`religions:${faith.id}`);
         return;
       }
       if (byName(lore.places_of_power)) {
@@ -701,6 +714,7 @@
       listen(elements.codexSearchInput, 'input', event => {
         state.codexSearchQuery = event.target.value.toLowerCase().trim();
         if (state.activeCodexView === 'lands') state.activeLandRegionId = null;
+        if (state.activeCodexView === 'species') state.activeSpeciesEntry = null;
         renderActiveCodexView();
       });
       listen(elements.dossierContent, 'click', event => {
