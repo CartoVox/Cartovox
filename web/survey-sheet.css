@@ -3191,6 +3191,29 @@ body.cmdk-open .ui-tip { display: none; }
 }
 #app .bulk-describe-version dt { color: var(--ink-3); }
 #app .bulk-describe-version dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+/* Names and descriptions: the name and the prose share a row, and neither clips. */
+#app .bulk-canon-table { width: 100%; table-layout: fixed; }
+#app .bulk-canon-table .bulk-rename-kind,
+#app .bulk-canon-table .bulk-rename-was,
+#app .bulk-canon-table .bulk-describe-label,
+#app .bulk-canon-table th {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#app .bulk-canon-table td,
+#app .bulk-canon-table .bulk-rename-input,
+#app .bulk-canon-prose { min-width: 0; vertical-align: top; }
+#app .bulk-canon-table .bulk-rename-kind { width: auto; }
+#app .bulk-canon-table .bulk-rename-input input,
+#app .bulk-canon-table .bulk-rename-gloss input,
+#app .bulk-canon-table .bulk-describe-field input,
+#app .bulk-canon-table .bulk-describe-field textarea,
+#app .bulk-describe.bulk-rename .bulk-describe-search input,
+#app .bulk-describe.bulk-rename .bulk-rename-search input {
+  max-width: 100%;
+  min-width: 0;
+}
+#app .bulk-canon-table .bulk-describe-fields { grid-template-columns: minmax(0, 1fr); }
 }
 
 @layer overrides {

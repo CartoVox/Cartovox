@@ -173,6 +173,10 @@
        the Manuscript's world reference use. */
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+    /* The rename sheet's pure decisions (which rows, how a batch is cut).
+       Its own panel stays for its tests; this sheet is what the page draws. */
+    const Rename = typeof module !== 'undefined' && module.exports
+      ? require('./codex-bulk-rename.js') : globalThis.AtlasCodexBulkRename;
     const Words = Helpers.PROVENANCE;
     /* Counted and composed lines in the interface language, English when
        it is not loaded (the module's own tests). */
@@ -376,6 +380,87 @@
       return (rows || []).filter(row => row && row.described).length;
     }
 
+    /* A registry record and the lore entry that is the same thing.
+
+       The name registry keys a realm's hearth (`realms:C1`) and a place of
+       power's map id (`powers:P1`). The lore keys the same realm `realm_1`
+       and the same place `poi_1`. Cities share one id. Faiths, eras, trade
+       and constellations are lore only, so they have a description and no
+       registry row. */
+    function recordKey(record) {
+      return String(record?.id || `${record?.type}:${record?.feature_id}`);
+    }
+
+    function loreKeyFor(record) {
+      const feature = String(record?.feature_id || '');
+      const type = String(record?.type || '');
+      const hearth = /^C(\d+)$/.exec(feature);
+      const power = /^P(\d+)$/.exec(feature);
+      if (type === 'cities') return { bucket: 'settlements', id: feature };
+      if (type === 'powers') return { bucket: 'places_of_power', id: power ? `poi_${power[1]}` : feature };
+      /* C1 is the first realm in the lore, whether that entry is id realm_1
+         (a generated world) or realm_0 (a saved world that counted from
+         zero). The canon engine resolves a hearth the same way. */
+      if (type === 'realms' || type === 'cultures') {
+        return { bucket: type, id: feature, index: hearth ? Number(hearth[1]) - 1 : null };
+      }
+      return null;
+    }
+
+    function matchRecord(records, entry, index) {
+      for (const record of records || []) {
+        const link = loreKeyFor(record);
+        if (!link || link.bucket !== entry.bucket) continue;
+        if (link.id === entry.id || String(record.feature_id || '') === entry.id) return record;
+        if (link.index != null && link.index === index) return record;
+      }
+      return null;
+    }
+
+    /** Registry rows with the description of the same thing beside them.
+
+        Describable kinds come first, so a faith is not pushed off the first
+        screen by every river. Registry names with no prose (rivers, peaks)
+        follow. A filter, a search, the blanks toggle and one-entry focus
+        narrow the same list. */
+    function joinRows(lore, records, { kind = 'all', query = '', blanksOnly = false,
+                                       settlements = [], sky = [], only = '' } = {}) {
+      const described = entities(lore, { kind: 'all', query: '', blanksOnly,
+                                        settlements, sky, only: '' });
+      const used = new Set();
+      const rows = [];
+      const seen = new Map();
+      for (const entry of described) {
+        const index = seen.get(entry.bucket) || 0;
+        seen.set(entry.bucket, index + 1);
+        const record = matchRecord(records, entry, index);
+        if (record) used.add(recordKey(record));
+        rows.push({ record, entry });
+      }
+      if (!blanksOnly) {
+        for (const record of records || []) {
+          if (!record || used.has(recordKey(record))) continue;
+          rows.push({ record, entry: null });
+        }
+      }
+      const filter = kind === 'cities' ? 'settlements'
+        : kind === 'powers' ? 'places_of_power' : kind;
+      const needle = String(query || '').trim().toLowerCase();
+      return rows.filter(row => {
+        const rowKind = row.entry ? row.entry.bucket : row.record.type;
+        if (filter !== 'all' && rowKind !== filter && row.record?.type !== filter) return false;
+        if (only) {
+          const ids = [row.entry?.id, row.record?.id, row.record?.feature_id].map(value => String(value || ''));
+          if (!ids.includes(String(only))) return false;
+        }
+        if (!needle) return true;
+        const name = row.record ? Rename.nameOf(row.record) : row.entry?.name;
+        return `${name || ''} ${row.record?.type || ''} ${row.record?.feature_id || ''} ${row.record?.id || ''} ${
+          row.entry?.name || ''} ${row.entry?.id || ''} ${row.entry?.subtitle || ''} ${kindLabel(rowKind)}`
+          .toLowerCase().includes(needle);
+      });
+    }
+
     /** Whether typing `value` over a field is a change worth sending.
 
         Unlike a name, a description may legitimately be cleared: an author
@@ -555,6 +640,31 @@
       /* The constellations' lore, read with the sky (world/sky_lore.py). */
       let sky = [];
       let skyWorld = null;
+      /* Name drafts, the same map Rename everything kept, so a redraw
+         while a meaning is half typed still has it. Separate from the
+         description edits: a 409 on names must not block a description save. */
+      const drafts = state.nameBulkDrafts ||= new Map();
+      let nameEdits = new Map();
+      let meanings = new Map();
+      let suggestedMeanings = new Map();
+      let nameDraft = null;
+      let nameBusy = false;
+
+      function selectDraft() {
+        const world = state.activeWorldId;
+        if (!drafts.has(world)) drafts.set(world, { world, edits: new Map(),
+          meanings: new Map(), suggestions: new Map(), revision: state.activeWorldData?.names_revision });
+        nameDraft = drafts.get(world);
+        nameEdits = nameDraft.edits;
+        meanings = nameDraft.meanings;
+        suggestedMeanings = nameDraft.suggestions;
+        if (!nameEdits.size && !meanings.size) nameDraft.revision = state.activeWorldData?.names_revision;
+        return nameDraft;
+      }
+
+      function nameChangedCount() {
+        return new Set([...nameEdits.keys(), ...meanings.keys()]).size;
+      }
 
       function listen(target, type, handler) {
         if (!target?.addEventListener) return;
@@ -578,11 +688,6 @@
 
       function settlements() {
         return settlementRows(registry(), lore(), subtitles);
-      }
-
-      function cards() {
-        return entities(lore(), { kind: filterKind, query, blanksOnly,
-                                  settlements: settlements(), sky, only });
       }
 
       /* The constellations and their lore, fetched once per world like the
@@ -691,26 +796,106 @@
         </div>`;
       }
 
-      function cardHtml(entry) {
-        return `<section class="bulk-describe-card" data-describe-entity="${
-          escapeHtml(entry.bucket + KEY_SEP + entry.id)}">
-          <header>
-            <h2>${escapeHtml(entry.name)}</h2>
-            ${['realms', 'settlements'].includes(entry.bucket) ? `<button type="button" class="btn btn-ghost btn-sm" data-dossier-edit="${escapeHtml(entry.bucket === 'settlements' ? 'cities:' + entry.id : entry.id)}">${escapeHtml(t('Edit all fields'))}</button>` : ''}
-            <span class="bulk-describe-kind">${escapeHtml(
-              entry.subtitle || kindLabel(entry.bucket))}</span>
-            ${entry.bucket === 'constellations' ? '' : `<button type="button" class="btn btn-ghost btn-sm bulk-describe-history-toggle"
-                    data-describe-history="${escapeHtml(entry.bucket + KEY_SEP + entry.id)}"
-                    aria-expanded="${history.key === entry.bucket + KEY_SEP + entry.id}"
+      function recordById(id) {
+        return registry().find(row => recordKey(row) === id) || null;
+      }
+
+      function pendingName(record) {
+        return nameEdits.has(recordKey(record)) ? nameEdits.get(recordKey(record)) : Rename.nameOf(record);
+      }
+
+      function meaningBaseline(record) {
+        return nameEdits.has(recordKey(record)) ? '' : Rename.meaningOf(record);
+      }
+
+      function meaningShown(record) {
+        return meanings.has(recordKey(record)) ? meanings.get(recordKey(record)) : meaningBaseline(record);
+      }
+
+      function meaningPlaceholder(record) {
+        if (nameEdits.has(recordKey(record))) return t('A new name — say what it means');
+        return record.meaning_source === 'unrecorded'
+          ? t('Not recorded — say what it means') : t('What it means');
+      }
+
+      /* A faith's name is a description-side rename (no registry row). A
+         place of power keeps that box too, because it writes
+         renames.powers[poi_1] while the registry box writes powers[P1]. */
+      function movedName(row) {
+        if (row.record) return null;
+        return (row.entry?.fields || []).find(field => field.rename) || null;
+      }
+
+      function proseFields(row) {
+        const moved = movedName(row);
+        return (row.entry?.fields || []).filter(field => field !== moved);
+      }
+
+      function dossierEditId(row) {
+        if (row.record && /^(cities|realms|tongues):/.test(recordKey(row.record))) return recordKey(row.record);
+        if (row.entry?.bucket === 'settlements') return `cities:${row.entry.id}`;
+        if (row.entry?.bucket === 'realms') return row.entry.id;
+        return '';
+      }
+
+      function rowTitle(row) {
+        if (row.record) return Rename.nameOf(row.record);
+        return String(row.entry?.name || row.entry?.id || '');
+      }
+
+      function rowKind(row) {
+        if (row.entry) return kindLabel(row.entry.bucket);
+        return Rename.label(row.record.type);
+      }
+
+      function rowHtml(row) {
+        const entry = row.entry;
+        const record = row.record;
+        const title = rowTitle(row);
+        const editId = dossierEditId(row);
+        const moved = movedName(row);
+        const prose = proseFields(row);
+        const nameChanged = record ? (pendingName(record) !== Rename.nameOf(record) || meanings.has(recordKey(record))) : false;
+        const described = entry ? entry.fields.some(field => edits.has(field.id)) : false;
+        const entityKey = entry ? entry.bucket + KEY_SEP + entry.id : '';
+        const nameCell = record
+          ? `<input type="text" value="${escapeHtml(pendingName(record))}"
+                   data-rename-entity="${escapeHtml(recordKey(record))}"
+                   aria-label="${escapeHtml(t('Name for {name}', { name: Rename.nameOf(record) }))}"
+                   spellcheck="false">
+            ${context.suggestNames ? `<button type="button" class="btn btn-ghost btn-sm" data-rename-suggest="${escapeHtml(recordKey(record))}" aria-label="${escapeHtml(t('Suggest names for {name}', { name: Rename.nameOf(record) }))}" data-i18n="Suggest names">Suggest names</button>` : ''}`
+          : moved
+            ? fieldHtml(entry, moved)
+            : `<span class="bulk-canon-title">${escapeHtml(title)}</span>`;
+        const meaningCell = record
+          ? `<input type="text" value="${escapeHtml(meaningShown(record))}"
+                   data-rename-meaning="${escapeHtml(recordKey(record))}"
+                   aria-label="${escapeHtml(t('What {name} means', { name: Rename.nameOf(record) }))}"
+                   placeholder="${escapeHtml(meaningPlaceholder(record))}"
+                   maxlength="200" spellcheck="true">`
+          : '';
+        return `<tr class="bulk-canon-row${nameChanged || described ? ' is-changed' : ''}"${
+          entityKey ? ` data-describe-entity="${escapeHtml(entityKey)}"` : ''}${
+          record ? ` data-rename-row="${escapeHtml(recordKey(record))}"` : ''}>
+          <td class="bulk-rename-kind">${escapeHtml(entry?.subtitle || say(rowKind(row)))}</td>
+          <td class="bulk-rename-input">
+            ${nameCell}
+            ${editId ? `<button type="button" class="btn btn-ghost btn-sm" data-dossier-edit="${escapeHtml(editId)}">${escapeHtml(t('Edit all fields'))}</button>` : ''}
+          </td>
+          <td class="bulk-rename-was">${nameChanged
+            ? escapeHtml(t('was {name}', { name: Rename.nameOf(record) })) : ''}</td>
+          <td class="bulk-rename-gloss">${meaningCell}</td>
+          <td class="bulk-canon-prose">
+            ${entry && entry.bucket !== 'constellations' ? `<button type="button" class="btn btn-ghost btn-sm bulk-describe-history-toggle"
+                    data-describe-history="${escapeHtml(entityKey)}"
+                    aria-expanded="${history.key === entityKey}"
                     aria-label="${escapeHtml(say('Earlier versions of {name}', { name: entry.name }))}"
-                    data-i18n="Earlier versions">Earlier versions</button>`}
-          </header>
-          ${history.key === entry.bucket + KEY_SEP + entry.id ? historyHtml(entry) : ''}
-          ${entry.question
-            ? `<p class="bulk-describe-question">${escapeHtml(entry.question)}</p>` : ''}
-          <div class="bulk-describe-fields">${
-            entry.fields.map(field => fieldHtml(entry, field)).join('')}</div>
-        </section>`;
+                    data-i18n="Earlier versions">Earlier versions</button>` : ''}
+            ${history.key === entityKey && entry ? historyHtml(entry) : ''}
+            ${entry?.question ? `<p class="bulk-describe-question">${escapeHtml(entry.question)}</p>` : ''}
+            <div class="bulk-describe-fields">${prose.map(field => fieldHtml(entry, field)).join('')}</div>
+          </td>
+        </tr>`;
       }
 
       /* Earlier versions of one entry, as the world's revisions kept them
@@ -829,82 +1014,118 @@
         // subtitles are in hand, and re-fetches when the author opens another.
         loadSubtitles();
         loadSky();
+        selectDraft();
         const world = lore();
         const places = settlements();
+        const named = registry();
         const byKind = tally(world, places, sky);
-        if (!byKind.size) {
+        if (!byKind.size && !named.length) {
           renderedWorld = state.activeWorldId;
           target.innerHTML = '<div class="empty-state"><p data-i18n="This world has no lore to describe.">This world has no lore to describe.</p></div>';
           return;
         }
-        const shown = cards();
+        const shown = joinRows(world, named, { kind: filterKind, query, blanksOnly,
+          settlements: places, sky, only });
         const open = blanks(world);
         const written = describedCount(places);
         const changed = edits.size;
-        const options = ['all', ...byKind.keys()];
+        const namesChanged = nameChangedCount();
+        const undoable = (changed || namesChanged) && !busy && !nameBusy;
+        const linked = new Set(['realms', 'cultures', 'cities', 'powers']);
+        const options = ['all', ...byKind.keys(),
+          ...[...Rename.tally(named).keys()].filter(type => !linked.has(type) && !byKind.has(type))];
+        if (filterKind !== 'all' && !options.includes(filterKind)) options.push(filterKind);
         const focused = only ? shown[0] : null;
+        const focusedName = focused ? rowTitle(focused) : '';
         /* Autosave can repaint after focus leaves a field. Keep the selection
-           for Insert a name, even when the author has moved to another box. */
+           for Insert a name, even when the author has moved to another box.
+           One query of the boxes: a second would restore a selection twice. */
         const sameWorld = renderedWorld === state.activeWorldId;
         renderedWorld = state.activeWorldId;
         const typing = doc.activeElement?.closest?.('[data-describe-field]');
         const typingKey = sameWorld && typing && target.contains?.(typing) ? typing.dataset.describeField : '';
+        const typingName = doc.activeElement?.closest?.('[data-rename-entity], [data-rename-meaning]');
+        const nameFocus = sameWorld && typingName && target.contains?.(typingName)
+          ? (typingName.dataset.renameEntity
+            ? `entity:${typingName.dataset.renameEntity}`
+            : `meaning:${typingName.dataset.renameMeaning}`)
+          : '';
         const selections = new Map();
         if (sameWorld) {
-          for (const box of target.querySelectorAll?.('[data-describe-field]') || []) {
+          for (const box of target.querySelectorAll?.('[data-describe-field], [data-rename-entity], [data-rename-meaning]') || []) {
             if (!Number.isInteger(box.selectionStart)) continue;
-            selections.set(box.dataset.describeField, {
+            const key = box.dataset.describeField
+              || (box.dataset.renameEntity ? `entity:${box.dataset.renameEntity}` : '')
+              || (box.dataset.renameMeaning ? `meaning:${box.dataset.renameMeaning}` : '');
+            if (!key) continue;
+            selections.set(key, {
               value: box.value, start: box.selectionStart, end: box.selectionEnd, direction: box.selectionDirection,
             });
           }
         }
+        const limit = Rename.VISIBLE_LIMIT;
         target.innerHTML = `
-          <div class="bulk-describe" data-bulk-describe>
+          <div class="bulk-describe bulk-rename" data-bulk-describe data-bulk-rename>
             ${focused || back ? `<div class="bulk-describe-focus" role="group" aria-label="Where you came from" data-i18n-attrs="aria-label">
               ${back ? `<button type="button" class="btn btn-ghost btn-sm" data-describe-back>${escapeHtml(say('Back to {place}', { place: back.label }))}</button>` : ''}
-              ${focused ? `<span>${escapeHtml(say('Editing {name} only.', { name: focused.name }))}</span>
+              ${focused ? `<span>${escapeHtml(say('Editing {name} only.', { name: focusedName }))}</span>
               <button type="button" class="btn btn-ghost btn-sm" data-describe-all data-i18n="Show everything">Show everything</button>` : ''}
             </div>` : ''}
-            <h1>${escapeHtml(focused ? say('Edit {name}', { name: focused.name }) : say('Describe everything'))}</h1>
-            ${focused ? '' : `<p class="bulk-describe-intro">${escapeHtml(open
+            <h1>${escapeHtml(focused ? say('Edit {name}', { name: focusedName }) : say('Names and descriptions'))}</h1>
+            ${focused ? '' : `<p class="bulk-describe-intro"><span data-i18n="Applied names are kept against their feature and survive regeneration.">Applied names are kept against their feature and survive regeneration.</span>
+              ${escapeHtml(open
               ? say(open === 1 ? '1 field is still blank.' : '{count} fields are still blank.', { count: open }) : say('Nothing is left blank.'))}
               ${places.length ? ` ${escapeHtml(say('{written} of {count} settlements described.', { written, count: places.length }))}` : ''}</p>`}
-            <div class="bulk-describe-bar">
-              <label class="bulk-describe-filter">
+            <div class="bulk-describe-bar bulk-rename-bar">
+              <label class="bulk-describe-filter bulk-rename-filter">
                 <span data-i18n="Show">Show</span>
-                <select data-describe-filter>${options.map(kind => `
+                <select data-describe-filter data-rename-filter>${options.map(kind => `
                   <option value="${escapeHtml(kind)}"${kind === filterKind ? ' selected' : ''}>${
                     kind === 'all'
                       ? escapeHtml(say('Everything'))
-                      : `${escapeHtml(say(kindLabel(kind)))} (${byKind.get(kind)})`}</option>`).join('')}
+                      : `${escapeHtml(say(byKind.has(kind) || KINDS.includes(kind) ? kindLabel(kind) : Rename.label(kind)))} (${
+                        byKind.has(kind) ? byKind.get(kind) : (Rename.tally(named).get(kind) || 0)})`}</option>`).join('')}
                 </select>
               </label>
-              <label class="bulk-describe-search">
+              <label class="bulk-describe-search bulk-rename-search">
                 <span data-i18n="Find">Find</span>
-                <input type="search" data-describe-search value="${escapeHtml(query)}"
+                <input type="search" data-describe-search data-rename-search value="${escapeHtml(query)}"
                        placeholder="a name, or part of one" spellcheck="false" data-i18n-attrs="placeholder">
               </label>
               <label class="bulk-describe-blanks">
                 <input type="checkbox" data-describe-blanks${blanksOnly ? ' checked' : ''}>
                 <span data-i18n="Only what is blank">Only what is blank</span>
               </label>
+              <span class="bulk-rename-count" role="status" aria-live="polite">${escapeHtml(nameCountText(namesChanged))}</span>
               <span class="bulk-describe-count" role="status" aria-live="polite"
                     data-save-state="${escapeHtml(saveState())}">${escapeHtml(saveLine())}</span>
-              <button type="button" class="btn btn-ghost btn-sm" data-describe-revert
-                      ${changed && !busy ? '' : 'disabled'} data-i18n="Undo all">Undo all</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-describe-revert data-rename-revert
+                      ${undoable ? '' : 'disabled'} data-i18n="Undo all">Undo all</button>
+              <button type="button" class="btn btn-primary btn-sm" data-rename-apply
+                      ${namesChanged && !nameBusy ? '' : 'disabled'}>${escapeHtml(nameApplyText(namesChanged))}</button>
               <button type="button" class="btn btn-primary btn-sm" data-describe-apply
                       ${changed && !busy ? '' : 'disabled'}>${escapeHtml(saveButton())}</button>
             </div>
-            <div class="bulk-describe-cards">${
-              shown.slice(0, CARD_LIMIT).map(cardHtml).join('')}</div>
-            ${shown.length > CARD_LIMIT ? `<p class="bulk-describe-overflow">${escapeHtml(say('Showing {shown} of {count}.', { shown: CARD_LIMIT, count: shown.length }))}</p>` : ''}
+            <table class="bulk-rename-table bulk-canon-table">
+              <thead><tr>
+                <th data-i18n="Kind">Kind</th>
+                <th data-i18n="Name">Name</th>
+                <th></th>
+                <th data-i18n="Meaning">Meaning</th>
+                <th data-i18n="Description">Description</th>
+              </tr></thead>
+              <tbody>${shown.slice(0, limit).map(rowHtml).join('')}</tbody>
+            </table>
+            ${shown.length > limit ? `<p class="bulk-describe-overflow bulk-rename-overflow">${escapeHtml(say('Showing {shown} of {count}.', { shown: limit, count: shown.length }))}</p>` : ''}
             ${shown.length ? '' : `<p class="bulk-describe-overflow">${escapeHtml(blanksOnly
               ? say('Nothing matches that — try turning off “Only what is blank”.') : say('Nothing matches that.'))}</p>`}
           </div>`;
-        if (typingKey || selections.size) {
-          for (const box of target.querySelectorAll?.('[data-describe-field]') || []) {
-            const key = box.dataset.describeField;
-            if (key === typingKey) box.focus?.({ preventScroll: true });
+        if (typingKey || nameFocus || selections.size) {
+          for (const box of target.querySelectorAll?.('[data-describe-field], [data-rename-entity], [data-rename-meaning]') || []) {
+            const key = box.dataset.describeField
+              || (box.dataset.renameEntity ? `entity:${box.dataset.renameEntity}` : '')
+              || (box.dataset.renameMeaning ? `meaning:${box.dataset.renameMeaning}` : '');
+            if (key === typingKey || key === nameFocus) box.focus?.({ preventScroll: true });
             const selection = selections.get(key);
             if (selection && selection.value === box.value) {
               box.setSelectionRange?.(selection.start, selection.end, selection.direction);
@@ -913,14 +1134,28 @@
         }
       }
 
+      function nameCountText(changed) {
+        if (!changed) return t('No changes yet');
+        return changed === 1 ? t('1 name changed') : t('{count} names changed', { count: changed });
+      }
+
+      function nameApplyText(changed) {
+        if (nameBusy) return t('Applying…');
+        if (!changed) return t('Apply changes');
+        return changed === 1 ? t('Apply 1 change') : t('Apply {count} changes', { count: changed });
+      }
+
       /* Only the bar, so a repaint never takes the cursor out of the
          paragraph the author is in the middle of writing. */
       function syncBar() {
         const target = host();
         const count = target?.querySelector?.('.bulk-describe-count');
         const apply = target?.querySelector?.('[data-describe-apply]');
+        const names = target?.querySelector?.('.bulk-rename-count');
+        const nameApply = target?.querySelector?.('[data-rename-apply]');
         const revert = target?.querySelector?.('[data-describe-revert]');
         const changed = edits.size;
+        const nameCount = nameChangedCount();
         if (count) {
           count.textContent = saveLine();
           count.dataset.saveState = saveState();
@@ -929,7 +1164,26 @@
           apply.disabled = !changed || busy;
           apply.textContent = saveButton();
         }
-        if (revert) revert.disabled = !changed || busy;
+        if (names) names.textContent = nameCountText(nameCount);
+        if (nameApply) {
+          nameApply.disabled = !nameCount || nameBusy;
+          nameApply.textContent = nameApplyText(nameCount);
+        }
+        if (revert) revert.disabled = !(changed || nameCount) || busy || nameBusy;
+      }
+
+      function markNameRow(id, record) {
+        const row = host()?.querySelector?.(`[data-rename-row="${id}"]`);
+        const described = [...(row?.querySelectorAll?.('[data-describe-field]') || [])]
+          .some(box => edits.has(box.dataset.describeField));
+        row?.classList?.toggle('is-changed', nameEdits.has(id) || meanings.has(id) || described);
+        const was = row?.querySelector?.('.bulk-rename-was');
+        if (was) was.textContent = nameEdits.has(id) ? t('was {name}', { name: Rename.nameOf(record) }) : '';
+        const meaning = row?.querySelector?.('[data-rename-meaning]');
+        if (meaning && !meanings.has(id)) {
+          meaning.value = meaningBaseline(record);
+          meaning.placeholder = meaningPlaceholder(record);
+        }
       }
 
       /* Where the author's words are: being saved, saved, waiting a moment
@@ -979,6 +1233,37 @@
       }
 
       function onInput(event) {
+        const meaningInput = event.target?.closest?.('[data-rename-meaning]');
+        if (meaningInput) {
+          selectDraft();
+          const id = meaningInput.dataset.renameMeaning;
+          const record = recordById(id);
+          if (!record) return;
+          const value = String(meaningInput.value || '');
+          if (value.trim() !== meaningBaseline(record).trim()) meanings.set(id, value);
+          else meanings.delete(id);
+          markNameRow(id, record);
+          syncBar();
+          return;
+        }
+        const nameInput = event.target?.closest?.('[data-rename-entity]');
+        if (nameInput) {
+          selectDraft();
+          const id = nameInput.dataset.renameEntity;
+          const record = recordById(id);
+          if (!record) return;
+          const value = String(nameInput.value || '');
+          const suggested = suggestedMeanings.get(id);
+          if (suggested && value !== suggested.name) {
+            if (meanings.get(id) === suggested.meaning) meanings.delete(id);
+            suggestedMeanings.delete(id);
+          }
+          if (Rename.isEdit(record, value)) nameEdits.set(id, value);
+          else nameEdits.delete(id);
+          markNameRow(id, record);
+          syncBar();
+          return;
+        }
         const box = event.target?.closest?.('[data-describe-field]');
         if (box) {
           const id = box.dataset.describeField;
@@ -1112,16 +1397,90 @@
       }
 
       function revert() {
-        if (!edits.size || busy) return;
+        selectDraft();
+        if (busy || nameBusy) return;
+        if (!edits.size && !nameChangedCount()) return;
         clearTimer(autosaveTimer);
         autosaveTimer = null;
         edits.clear();
         editsWorld = null;
         failure = '';
+        nameEdits.clear();
+        meanings.clear();
+        suggestedMeanings.clear();
         render();
       }
 
+      async function applyNames() {
+        const source = selectDraft();
+        if (nameBusy || !nameChangedCount() || !state.activeWorldId) return false;
+        const byId = new Map(registry().map(record => [record.id, record]));
+        const selections = Array.from(new Set([...nameEdits.keys(), ...meanings.keys()]), entity_id => {
+          const record = byId.get(entity_id);
+          const row = { entity_id,
+            selected: String(nameEdits.has(entity_id) ? nameEdits.get(entity_id) : Rename.nameOf(record)).trim() };
+          if (meanings.has(entity_id)) row.meaning = String(meanings.get(entity_id)).trim();
+          return row;
+        }).filter(row => row.selected);
+        nameBusy = true;
+        syncBar();
+        let done = 0;
+        try {
+          for (const slice of Rename.batches(selections)) {
+            if (state.activeWorldId !== source.world) throw new Error(t('The active world changed. The remaining drafts are kept with their world.'));
+            const response = await request(
+              `/api/worlds/${encodeURIComponent(source.world)}/names/batch`, {
+                method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ selections: slice, revision: source.revision }),
+              });
+            const result = await response.json();
+            if (!response.ok) {
+              if (response.status === 409 && state.activeWorldId === source.world) {
+                await context.refreshWorldData?.({ redrawLabels: false });
+                source.revision = state.activeWorldData?.names_revision;
+              }
+              throw new Error(result.error || t('names were not saved'));
+            }
+            source.revision = result.revision;
+            done += (result.applied || slice).length;
+            for (const row of slice) {
+              source.edits.delete(row.entity_id);
+              source.meanings.delete(row.entity_id);
+              source.suggestions.delete(row.entity_id);
+            }
+          }
+          if (state.activeWorldId === source.world) await context.refreshWorldData?.();
+          announce('completed', done === 1 ? t('1 name applied') : t('{count} names applied', { count: done }),
+                   t('They survive regeneration.'));
+        } catch (error) {
+          announce('failed', t('Those names were not all saved'), error.message,
+                   t('{done} of {count} were applied; the rest are still in the boxes.', { done, count: selections.length }));
+        } finally {
+          nameBusy = false;
+          if (showing()) render();
+        }
+        return true;
+      }
+
       function onClick(event) {
+        const suggest = event.target?.closest?.('[data-rename-suggest]');
+        if (suggest && !nameBusy) {
+          selectDraft();
+          const id = suggest.dataset.renameSuggest;
+          const world = state.activeWorldId;
+          context.suggestNames?.(id, candidate => {
+            if (state.activeWorldId !== world || nameBusy) return;
+            selectDraft();
+            nameEdits.set(id, candidate.name);
+            meanings.set(id, candidate.meaning || '');
+            suggestedMeanings.set(id, { name: candidate.name, meaning: candidate.meaning || '' });
+            render();
+            [...(host()?.querySelectorAll?.('[data-rename-entity]') || [])]
+              .find(input => input.dataset.renameEntity === id)?.focus?.();
+          });
+          return;
+        }
+        if (event.target?.closest?.('[data-rename-apply]')) { applyNames(); return; }
         const toggle = event.target?.closest?.('[data-describe-history]');
         if (toggle) { toggleHistory(toggle.dataset.describeHistory); return; }
         const restore = event.target?.closest?.('[data-describe-restore]');
@@ -1136,7 +1495,7 @@
           return;
         }
         if (event.target?.closest?.('[data-describe-apply]')) { apply(); return; }
-        if (event.target?.closest?.('[data-describe-revert]')) { revert(); return; }
+        if (event.target?.closest?.('[data-describe-revert], [data-rename-revert]')) { revert(); return; }
         if (event.target?.closest?.('[data-describe-all]')) {
           only = ''; filterKind = 'all'; render(); return;
         }
@@ -1170,7 +1529,8 @@
       }
 
       function shownCount() {
-        return cards().length;
+        return joinRows(lore(), registry(), { kind: filterKind, query, blanksOnly,
+          settlements: settlements(), sky, only }).length;
       }
 
       /* Leaving the sheet by its own navigation forgets the one-entry view,
@@ -1255,7 +1615,7 @@
     }
 
     return { create, entities, rowsFor, tally, blanks, plan, skyPlan, skyRows, merge, isEdit, valueAt,
-             statusAt, entityKey, fieldKey, parseKey, kindLabel,
+             statusAt, entityKey, fieldKey, parseKey, kindLabel, joinRows, loreKeyFor,
              settlementRows, settlementOrder, describedCount,
              CARD_LIMIT, AUTOSAVE_MS, FIELDS, KINDS, GENERATED_KINDS, KIND_LABELS,
              SETTLEMENT_RANK, STATUS_LABELS };

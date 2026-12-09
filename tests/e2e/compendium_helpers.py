@@ -2,6 +2,9 @@
 
 
 def open_compendium_section(page, view):
+    # Describe everything is the Names and descriptions sheet now.
+    if view == "descriptions":
+        view = "renames"
     link = page.locator(f'.codex-nav-link[data-view="{view}"]')
     group = link.locator('xpath=ancestor::details[1]')
     if group.count() and group.get_attribute('open') is None:

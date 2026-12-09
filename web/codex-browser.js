@@ -54,9 +54,10 @@
   }
 
   /* Compendium pages that read the lore the world record leaves out
-     (world/manager.py DEFERRED_LORE): the trade page, and the descriptions
-     sheet, which lists the trade as one of its entries. */
-  const LORE_DETAIL_VIEWS = new Set(['trade', 'descriptions']);
+     (world/manager.py DEFERRED_LORE): the trade page, and Names and
+     descriptions, which lists the trade as one of its entries. The old
+     descriptions id still names that sheet. */
+  const LORE_DETAIL_VIEWS = new Set(['trade', 'descriptions', 'renames']);
 
   /* Compendium pages drawn from the name registry's records, which the
      world record leaves out (`name_registry_deferred`): the naming studio,
@@ -192,6 +193,8 @@
       } else if (view === 'world') {
         state.codexWorldSection = section || '';
       }
+      // Describe everything now lives on the Names and descriptions sheet.
+      if (view === 'descriptions') view = 'renames';
       state.activeCodexView = view;
       // Navigation starts a new page. Content refreshes (searches, edits,
       // lazy data) do not pass here, so they retain the reader's position.
@@ -525,6 +528,10 @@
         context.renderBulkRename?.();
         return;
       }
+      if (view === 'descriptions') {
+        context.renderBulkRename?.();
+        return;
+      }
       // Cultures and sub-languages: a tree of buttons, so not the markdown page.
       if (view === 'cultures' && context.renderCultureTree) {
         context.renderCultureTree();
@@ -538,10 +545,6 @@
       // A world's tongues root by root: renders itself for the same reason.
       if (view === 'lexicon') {
         context.renderLexicon?.();
-        return;
-      }
-      if (view === 'descriptions') {
-        context.renderBulkDescribe?.();
         return;
       }
       if (!lore && !dossier && view !== 'names') {

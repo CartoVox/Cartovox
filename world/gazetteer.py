@@ -1646,7 +1646,7 @@ def _name_section(world: _World, bucket: str, fid: str, name: str) -> Tuple[Opti
                            AUTHORED if meaning_source == "author" else DERIVED))
     elif meaning_source == "unrecorded":
         facts.append(_fact(Text("The name means"), Text("not recorded"), DERIVED,
-                           Text("add one in the Naming studio or Rename everything")))
+                           Text("add one in the Naming studio or Names and descriptions")))
     if pronunciation["roots"]:
         facts.append(_fact(Text("Roots"), " + ".join(f"{r['form']} “{r['meaning']}”" for r in pronunciation["roots"]), DERIVED))
     if pronunciation["language"]:

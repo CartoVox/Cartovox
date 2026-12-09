@@ -233,7 +233,9 @@
           renderLoreCatalog: () => { services.loreCatalogDomain.init(); services.loreCatalogDomain.render(); },
           openLore: options => services.loreCatalogDomain.show(options),
           openTongueStudio: () => { services.lexiconDomain.init(); services.lexiconDomain.openStudio(); },
-          navigated: view => { if (view === 'descriptions') services.codexBulkDescribeDomain.reset(); },
+          navigated: view => {
+            if (view === 'descriptions' || view === 'renames') services.codexBulkDescribeDomain.reset();
+          },
           renderers: {
             // Read at render time: the pages load with the World workspace,
             // and a world's lore is only ever rendered after it has.
@@ -251,7 +253,7 @@
           renderMaps: () => compendiumMaps().render(),
           renderWorldReference: options => renderWorldReference(options),
           renderLoreImport: () => services.loreImportDomain.render(),
-          renderBulkRename: () => { services.codexBulkRenameDomain.init(); services.codexBulkRenameDomain.render(); },
+          renderBulkRename: () => { services.codexBulkDescribeDomain.init(); services.codexBulkDescribeDomain.render(); },
           renderLexicon: () => { services.lexiconDomain.init(); services.lexiconDomain.render(); },
           renderCultureTree: () => { services.cultureTreeDomain.init(); services.cultureTreeDomain.render(); },
           renderSpecies: () => { services.speciesBrowserDomain.init(); services.speciesBrowserDomain.render(); },

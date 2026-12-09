@@ -488,6 +488,7 @@ LOGIC = frozenset({
     "test_more_arms_flow.py",
     "test_name_by_meaning_flow.py",
     "test_name_revision_flow.py",
+    "test_names_canon_flow.py",
     "test_narrative_impact_flow.py",
     "test_nation_language_flow.py",
     "test_nation_strength_flow.py",

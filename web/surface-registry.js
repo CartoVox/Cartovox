@@ -212,7 +212,7 @@
       ['religions', 'Religions'], ['companion', 'Reader’s companion'],
       ['impact', 'Old names in your books'], ['notes', 'Your canon', false],
       ['names', 'Naming studio', false], ['lexicon', 'Lexicon'],
-      ['renames', 'Rename everything'], ['descriptions', 'Describe everything'],
+      ['renames', 'Names and descriptions'],
       ['lore_import', 'Import lore', false],
     ];
     for (const [key, label, essentials] of codex) {

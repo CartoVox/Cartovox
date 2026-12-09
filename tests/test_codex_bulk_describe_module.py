@@ -436,7 +436,9 @@ def test_the_panel_is_wired_where_the_markdown_pipeline_cannot_reach():
     allowed = browser[browser.index('MARKDOWN_ALLOWED_TAGS'):].split(']', 1)[0]
     assert "'TEXTAREA'" not in allowed and "'INPUT'" not in allowed
     markup = (WEB / 'index.html').read_text(encoding='utf-8')
-    assert 'data-view="descriptions"' in markup and 'codex-bulk-describe.js' in markup
+    assert 'data-view="descriptions"' not in markup
+    assert 'data-view="renames"' in markup and 'codex-bulk-describe.js' in markup
+    assert "if (view === 'descriptions') view = 'renames'" in browser
     calls = run_app_sections({'editing': 'compendium-editing', 'content': 'compendium-content'}, """
       window.AtlasWorldCharts=webModule('world-charts.js');
       let config;const calls=[];services.codexContentDomain={};
@@ -612,3 +614,108 @@ def test_description_redraw_preserves_unfocused_name_selection():
       controller.render();
       return selection;
     """) == [[11, 18, "backward"]]
+
+
+def test_a_name_and_its_description_share_a_row():
+    """Realms join hearth key to lore id, powers join P1 to poi_1, a river
+    stays a name with no prose, and a faith stays prose with no registry row."""
+    joined = _run("""
+      const named = records.concat([
+        {id: 'powers:P1', type: 'powers', feature_id: 'P1', canonical: 'The Chase'}]);
+      const settlements = sheet.settlementRows(named, lore, new Map());
+      const rows = sheet.joinRows(lore, named, {settlements});
+      const rivers = sheet.joinRows(lore, named, {settlements, kind: 'rivers'});
+      const realms = sheet.joinRows(lore, named, {settlements, kind: 'realms'});
+      const faiths = sheet.joinRows(lore, named, {settlements, kind: 'religions'});
+      return {
+        realm: rows.find(row => row.entry?.id === 'realm_1').record.feature_id,
+        power: rows.find(row => row.entry?.id === 'poi_1').record.feature_id,
+        faith: rows.find(row => row.entry?.bucket === 'religions').record,
+        river: rivers.map(row => row.record.feature_id),
+        riverProse: rivers[0].entry,
+        realmCount: realms.length,
+        faithName: faiths[0].entry.fields.some(field => field.key === 'name'),
+      };
+    """)
+    assert joined["realm"] == "C1"
+    assert joined["power"] == "P1"
+    # A saved world may number its first realm realm_0. C1 is still that
+    # first realm, and C2 the next, the way a rename resolves a hearth.
+    numbered = _run("""
+      const lore0 = { realms: [
+        { id: 'realm_0', name: 'Westreach' },
+        { id: 'realm_1', name: 'Eastmark' }] };
+      const named = [
+        { id: 'realms:C1', type: 'realms', feature_id: 'C1', canonical: 'Westreach' },
+        { id: 'realms:C2', type: 'realms', feature_id: 'C2', canonical: 'Eastmark' }];
+      const rows = sheet.joinRows(lore0, named, {});
+      return rows.filter(row => row.entry).map(row => [row.entry.id, row.record.feature_id]);
+    """)
+    assert numbered == [["realm_0", "C1"], ["realm_1", "C2"]]
+    assert joined["faith"] is None
+    assert joined["river"] == ["R1"] and joined["riverProse"] is None
+    assert joined["realmCount"] == 1 and joined["faithName"] is True
+
+
+def test_a_refused_name_batch_keeps_the_draft_and_reads_the_newer_revision():
+    """The merged sheet sends the same names batch Rename everything did.
+    A 409 refreshes without redrawing labels and leaves the unsent draft."""
+    source = textwrap.dedent(f"""
+      const sheet = require({json.dumps((WEB / 'codex-bulk-describe.js').as_posix())});
+      (async () => {{
+        const records = [{{ id: 'cities:C1', type: 'cities', feature_id: 'C1', canonical: 'Westhaven' }}];
+        const state = {{ activeWorldId: 'w', nameBulkDrafts: new Map(),
+          activeWorldData: {{ names_revision: 'r1', name_registry: {{ records }}, lore: {{}} }} }};
+        const handlers = {{}};
+        const sent = [];
+        const refreshes = [];
+        const notes = [];
+        let conflict = true;
+        const host = {{ innerHTML: '', addEventListener: (type, fn) => {{ handlers[type] = fn; }},
+          querySelector: () => null, querySelectorAll: () => [] }};
+        const controller = sheet.create({{
+          host: () => host, state,
+          announceInteraction: (tone, title) => notes.push([tone, title]),
+          refreshWorldData: async options => {{
+            refreshes.push(options ?? null);
+            state.activeWorldData.names_revision = 'r2';
+          }},
+          fetch: async (url, options = {{}}) => {{
+            if (options.method === 'PATCH' && String(url).endsWith('/names/batch')) {{
+              const body = JSON.parse(options.body);
+              sent.push(body);
+              if (conflict) return {{ ok: false, status: 409, json: async () => ({{ error: 'Names changed' }}) }};
+              return {{ ok: true, status: 200, json: async () => ({{ revision: 'r3', applied: body.selections }}) }};
+            }}
+            return {{ ok: true, status: 200, json: async () => ({{ entries: [] }}) }};
+          }},
+        }}).init();
+        const box = {{ value: 'Saltmere', dataset: {{ renameEntity: 'cities:C1' }},
+          closest: selector => selector === '[data-rename-entity]' ? box : null }};
+        handlers.input({{ target: box }});
+        const apply = {{ closest: selector => selector === '[data-rename-apply]' ? apply : null }};
+        const settle = () => new Promise(done => setImmediate(done));
+        const waitFor = async (ready) => {{
+          for (let i = 0; i < 30 && !ready(); i += 1) await settle();
+        }};
+        handlers.click({{ target: apply }});
+        await waitFor(() => notes.length > 0);
+        const afterRefusal = sent.map(body => body.revision);
+        conflict = false;
+        handlers.click({{ target: apply }});
+        await waitFor(() => sent.length > 1 && refreshes.length > 1);
+        process.stdout.write(JSON.stringify({{
+          afterRefusal, sent, refreshes, notes, pending: controller.pendingCount(),
+        }}));
+      }})();
+    """)
+    process = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=60)
+    assert process.returncode == 0, process.stderr
+    result = json.loads(process.stdout)
+    assert result["afterRefusal"] == ["r1"]
+    assert [body["revision"] for body in result["sent"]] == ["r1", "r2"]
+    assert result["sent"][0]["selections"] == [{"entity_id": "cities:C1", "selected": "Saltmere"}]
+    assert result["sent"][1]["selections"] == result["sent"][0]["selections"]
+    assert result["refreshes"] == [{"redrawLabels": False}, None]
+    assert result["notes"][0][0] == "failed"
+    assert result["pending"] == 0

@@ -265,6 +265,7 @@
           announceInteraction: actions.announceInteraction,
           refreshWorldData: () => refreshWorldData(),
           insertName: (input, name) => services.nameByMeaningDomain.insertInto(input, name),
+          suggestNames: (id, onSelect) => services.nameByMeaningDomain.show(id, {generated: true, onSelect}),
           openView: view => services.codexBrowserDomain.openView(view),
         });
       }
