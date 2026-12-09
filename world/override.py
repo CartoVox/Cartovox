@@ -1953,7 +1953,8 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         configure_hydrology_feature_removals(grid, water, feature_removals, include_lake_fills=final)
         if observations is not None:
             lake = observations.lakes != 0
-            lines = observations.rivers & land & ~lake
+            lines = (observations.river_ids > 0) & land & ~lake
+            water.observed_downstream = observations.downstream
             water.channel_inclusion_mask = lines | getattr(water, "channel_inclusion_mask", False)
             water.channel_exclusion_mask = ~lines
             water.authored_land_mask = land & ~lake

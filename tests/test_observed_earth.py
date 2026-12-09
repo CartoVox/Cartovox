@@ -48,10 +48,42 @@ def test_burn_cuts_a_channel_through_a_sill_and_holds_the_lake_level():
     ground[5, 3:11] = [82, 75, 66, 115, 43, 30, 15, 5]
     lakes = np.zeros(ground.shape, dtype=np.uint16)
     lakes[2:4, 13:16] = 1
-    data = SimpleNamespace(rivers=rivers, lakes=lakes, levels={"1": 150})
+    down = np.full(ground.shape, -1, dtype=int)
+    down[5, 3:10] = 5 * grid.w + np.arange(4, 11)
+    data = SimpleNamespace(river_ids=rivers, downstream=down, lakes=lakes, levels={"1": 150})
     bed, _, fills = observed.burn_water(grid, ground, land, data, 12.)
     assert (np.diff(bed[5, 3:11]) < 0).all()
     assert bed[5, 6] < ground[5, 6]
     assert (bed[lakes == 1] <= 138.).all()
     assert len(fills) == 1 and fills[0]["level_m"] == 150.
     assert not np.shares_memory(bed, ground)
+
+
+def test_directed_reach_keeps_source_direction_and_wraps_at_the_date_line():
+    pts = np.array([[150, 4], [178, 4], [-178, 4], [-151, 4]]) * 1000
+    down, ids = observed.directed_channels(pts, [0, 4], [2], (18, 36))
+    row = 8
+    assert ids[row, 35] == ids[row, 0] == 2
+    assert down[row, 35] == row * 36
+    assert down[row, 0] == row * 36 + 1
+
+
+def test_seasons_close_to_observed_annual_rain_and_report_unknown_origin():
+    from types import SimpleNamespace
+    t = np.arange(12, dtype=np.float32).reshape(12, 1, 1) * 2
+    rain = (t + .3).astype(np.float32)
+    z = np.zeros((1, 1))
+    model = SimpleNamespace(land=np.ones(z.shape, bool), seasons={
+        s: dict(temperature=z.copy(), precip_mm=z.copy(), precip_raw=z.copy())
+        for s in observed.SEASON_MONTHS}, season_weights=np.array([.24, .25, .26, .25]),
+        temp_annual=z, temp_warmest=z, temp_coldest=z, precip_annual=z, precip_scale=2.,
+        precip_ocean_source_mm=z.copy(), precip_recycled_source_mm=z.copy(),
+        precip_unresolved_source_mm=z.copy(), moisture_unresolved_fraction=z.copy(),
+        moisture_provenance={}, _area_total=np.sum)
+    data = observed.Observations(t, rain, z, z, z, z, z, {})
+    data.apply_climate(model)
+    assert model.seasons["midsummer"]["temperature"].item() > model.seasons["midwinter"]["temperature"].item()
+    annual = sum(season["precip_mm"] * weight for season, weight in zip(
+        model.seasons.values(), model.season_weights))
+    np.testing.assert_allclose(annual, model.precip_annual, atol=1e-12, rtol=0)
+    np.testing.assert_equal(model.precip_unresolved_source_mm, model.precip_annual)

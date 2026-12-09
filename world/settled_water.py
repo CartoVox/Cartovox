@@ -936,6 +936,7 @@ def _settle(hydrology, paved, *, footprint=None):
     geometry = StorageGeometry(
         g, ground, water_land, sealed=paved,
         channel_inclusion=None if inclusion is None else np.asarray(inclusion, dtype=bool) & water_land,
+        channel_receivers=getattr(hydrology, "observed_downstream", None),
         distributaries=getattr(hydrology, "delta_routing", None),
         swing_seed=int(getattr(cfg, "seed", 0)))
     sources = (hydrology if not (flooded.any() or raised.any())

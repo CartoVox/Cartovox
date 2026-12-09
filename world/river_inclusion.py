@@ -194,7 +194,7 @@ def _line_components(adjacent, line, height, rank):
         yield mouth, queue, distance
 
 
-def route_lines(grid, heads, land, native, mask):
+def route_lines(grid, heads, land, native, mask, *, receivers=None):
     """The native forest with line cells pointed along their lines.
 
     ``heads`` and ``native`` are the geometry's own surface heads and native
@@ -217,23 +217,36 @@ def route_lines(grid, heads, land, native, mask):
     target = np.full(count, -1, dtype=np.int64)
     outlet = np.zeros(count, dtype=bool)
     blocked = np.zeros(count, dtype=np.int8)
-    for mouth, queue, distance in _line_components(adjacent, line, height, rank):
-        outlet[mouth] = True
-        for cell in queue[1:]:
-            closer = {int(other) for other in adjacent[:, cell]
-                      if distance.get(int(other), -1) == distance[cell] - 1}
-            steps = [other for other in closer
-                     if height[other] < height[cell]
-                     or (height[other] == height[cell] and rank[other] > rank[cell])]
-            toward[cell] = min(steps or closer, key=lambda other: (height[other], -rank[other]))
-            if steps:
-                target[cell] = toward[cell]
-            elif receiver[cell] < 0:
-                blocked[cell] = 3
-            elif any(height[other] == height[cell] for other in closer):
-                blocked[cell] = 2
-            else:
-                blocked[cell] = 1
+    if receivers is not None:
+        # The survey records the downstream direction of each reach. Keep
+        # that direction wherever the conditioned DEM supports the step.
+        supplied = np.asarray(receivers).ravel()
+        cells = np.flatnonzero(line & (supplied >= 0))
+        other = supplied[cells]
+        usable = ((height[other] < height[cells]) |
+                  ((height[other] == height[cells]) & (rank[other] > rank[cells])))
+        toward[cells] = other
+        target[cells[usable]] = other[usable]
+        blocked[cells[~usable]] = 1
+        outlet[line & (supplied < 0)] = True
+    else:
+        for mouth, queue, distance in _line_components(adjacent, line, height, rank):
+            outlet[mouth] = True
+            for cell in queue[1:]:
+                closer = {int(other) for other in adjacent[:, cell]
+                          if distance.get(int(other), -1) == distance[cell] - 1}
+                steps = [other for other in closer
+                         if height[other] < height[cell]
+                         or (height[other] == height[cell] and rank[other] > rank[cell])]
+                toward[cell] = min(steps or closer, key=lambda other: (height[other], -rank[other]))
+                if steps:
+                    target[cell] = toward[cell]
+                elif receiver[cell] < 0:
+                    blocked[cell] = 3
+                elif any(height[other] == height[cell] for other in closer):
+                    blocked[cell] = 2
+                else:
+                    blocked[cell] = 1
     redirected = target >= 0
     routed = receiver.copy()
     routed[redirected] = target[redirected]

@@ -60,7 +60,8 @@ class Observations:
     precipitation: np.ndarray
     koppen: np.ndarray
     cover: np.ndarray
-    rivers: np.ndarray
+    river_ids: np.ndarray
+    downstream: np.ndarray
     lakes: np.ndarray
     levels: dict
 
@@ -75,10 +76,10 @@ class Observations:
             temperature += months("temp_max_monthly", -32768, -73.)
             temperature *= .5
             rain = months("precip_monthly", 65535, 0.)
-            # Preserve narrow rivers even when their cell centre falls between Quick samples.
-            rivers = box_grid(archive["rivers"] > 0, shape, maximum=True).astype(bool)
+            downstream, ids = directed_channels(archive["river_vertices_millideg"],
+                                                archive["river_offsets"], archive["river_line_ids"], shape)
             return cls(temperature, rain, koppen_classes(_labels(archive["koppen"], shape)),
-                       _labels(archive["land_cover"], shape), rivers,
+                       _labels(archive["land_cover"], shape), ids, downstream,
                        _labels(archive["lakes"], shape), json.loads(str(archive["lake_levels"])))
 
     def apply_climate(self, climate):
@@ -93,13 +94,27 @@ class Observations:
         climate.temp_annual = replace(climate.temp_annual, np.average(t, axis=0, weights=DAYS), measured_t)
         climate.temp_warmest = replace(climate.temp_warmest, t.max(axis=0), measured_t)
         climate.temp_coldest = replace(climate.temp_coldest, t.min(axis=0), measured_t)
-        climate.precip_annual = replace(climate.precip_annual, p.sum(axis=0), measured_p)
+        climate.precip_annual = replace(climate.precip_annual, p.sum(axis=0, dtype=np.float64), measured_p)
+        # Gauge totals do not identify a vapour source. Keep their origin
+        # unresolved instead of assigning the simulated tracers to real rain.
+        climate.precip_ocean_source_mm[measured_p] = 0.
+        climate.precip_recycled_source_mm[measured_p] = 0.
+        climate.precip_unresolved_source_mm[measured_p] = climate.precip_annual[measured_p]
+        climate.moisture_unresolved_fraction[measured_p] = (climate.precip_annual[measured_p] > 0)
+        totals = {key: climate._area_total(getattr(climate, attr)) for key, attr in
+                  (("ocean", "precip_ocean_source_mm"), ("recycled", "precip_recycled_source_mm"),
+                   ("unresolved", "precip_unresolved_source_mm"))}
+        climate.moisture_provenance["source_share"] = {
+            key: round(total / max(sum(totals.values()), 1e-12), 8) for key, total in totals.items()}
+        climate.moisture_provenance["model_scope"] = (
+            "The transport budget describes the simulated circulation. Observed land precipitation "
+            "has unresolved vapour origin. Tracer attribution is retained over the remaining cells.")
         temperatures, rates = [], []
         for index, (name, season) in enumerate(climate.seasons.items()):
             months = list(SEASON_MONTHS[name])
             season["temperature"] = replace(season["temperature"],
                 np.average(t[months], axis=0, weights=DAYS[months]), measured_t)
-            rate = p[months].sum(axis=0) / climate.season_weights[index]
+            rate = p[months].sum(axis=0, dtype=np.float64) / climate.season_weights[index]
             season["precip_mm"] = replace(season["precip_mm"], rate, measured_p)
             season["precip_raw"] = replace(season["precip_raw"], rate / climate.precip_scale, measured_p)
             temperatures.append(season["temperature"])
@@ -142,15 +157,13 @@ def burn_water(grid, elevation, land, observed, lake_depth):
     Give each mapped lake a submerged bed and a rim at the bundled level.
     The standing-water solver uses those levels when routing overflow.
     """
-    from .river_inclusion import carve_valleys
     lake = observed.lakes != 0
     land = land | lake
-    channel = observed.rivers & land & ~lake
-    ground = carve_valleys(grid, elevation, land, channel)
     level_table = np.zeros(int(observed.lakes.max()) + 1)
     for index in np.unique(observed.lakes[lake]):
         level_table[index] = observed.levels[str(index)]
     levels = level_table[observed.lakes]
+    ground = grade_channels(elevation, land, observed.downstream, lake, levels)
     # Rim and submerged floor remain distinct even on a one-cell lake.
     surface = np.where(lake, levels, -np.inf)
     rim = surface.copy()
@@ -182,3 +195,72 @@ def burn_water(grid, elevation, land, observed, lake_depth):
     from .settled_water import _sea_boundary
     routing_land, ground, _, _ = _sea_boundary(grid, ground, land)
     return ground, routing_land, fills
+
+
+def directed_channels(vertices, offsets, ids, shape):
+    """A D8 forest from ordered source polylines, retaining each river's identity."""
+    from .drawn_rivers import river_cells
+    h, w = shape
+    # Revisiting a cell at coarse resolution collapses the intervening bend.
+    # Rasterise one segment at a time so river_cells' deduplication across a
+    # whole line cannot jump from a returning meander to a distant cell.
+    receiver = np.full(h * w, -1, dtype=np.int32)
+    names = np.zeros(h * w, dtype=np.uint16)
+    for start, stop, name in zip(offsets, offsets[1:], ids):
+        points = vertices[start:stop] * .001
+        path, index = [], {}
+        for a, b in zip(points, points[1:]):
+            for row, col in river_cells((a, b), w, h):
+                cell = row * w + col
+                if cell in index:
+                    while path[-1] != cell:
+                        del index[path.pop()]
+                else:
+                    index[cell] = len(path)
+                    path.append(cell)
+        if path:
+            names[path] = name
+            receiver[path[:-1]] = path[1:]
+    # A braided split rejoining within a pixel can close a loop between two
+    # otherwise acyclic arcs. Cut one edge rather than send discharge in a cycle.
+    done = np.zeros(receiver.size, bool)
+    for start in np.flatnonzero(names):
+        cell = int(start)
+        walking = {}
+        while cell >= 0 and not done[cell] and cell not in walking:
+            walking[cell] = len(walking)
+            cell = int(receiver[cell])
+        if cell in walking:
+            receiver[next(reversed(walking))] = -1
+        done[list(walking)] = True
+    return receiver.reshape(shape), names.reshape(shape)
+
+
+def grade_channels(elevation, land, receiver, lake, levels):
+    """Cut downstream over DEM sills, then fill pits up to a step above their outlet."""
+    from .surface_flow import forest_layers
+    shape = land.shape
+    down = receiver.ravel().copy()
+    ground = np.asarray(elevation, dtype=float).ravel().copy()
+    # A lake fixes its level. Incoming and outgoing channel beds meet its
+    # measured surface, independently of a submerged centreline's elevation.
+    ground[lake.ravel()] = levels[lake].ravel()
+    down[~land.ravel() | lake.ravel()] = -1
+    outlet_height = np.where(land.ravel(), ground, 0.)
+    bands = forest_layers(down)
+    for band in bands:
+        cells = band[down[band] >= 0]
+        target = down[cells]
+        dry = land.ravel()[target] & ~lake.ravel()[target]
+        np.minimum.at(ground, target[dry], ground[cells[dry]] - .05)
+    above_datum = land.ravel() & (np.asarray(elevation).ravel() >= 0.) & ~lake.ravel()
+    ground[above_datum] = np.maximum(ground[above_datum], .05)
+    # Keep the river above its receiving lake or sea, without levelling
+    # the channel. Inland below-sea basins keep their own datum.
+    for band in reversed(bands):
+        cells = band[down[band] >= 0]
+        target = down[cells]
+        base = np.where(land.ravel()[target] & ~lake.ravel()[target],
+                        ground[target], outlet_height[target])
+        ground[cells] = np.maximum(ground[cells], base + .05)
+    return ground.reshape(shape)

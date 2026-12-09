@@ -459,6 +459,33 @@ def cut_koppen(raw: Path) -> np.ndarray:
 # Names, rivers and lakes
 # ---------------------------------------------------------------------------
 
+def directed_lines(features, names):
+    """Keep the order of the 1:10m vector vertices, lost in a labelled raster."""
+    by_name = {name: i for i, name in enumerate(names)}
+    size = {}
+    lines = []
+    for feature in features:
+        props = {k.lower(): v for k, v in feature['properties'].items()}
+        name = (props.get('name_en') or props.get('name') or '').strip()
+        if not name:
+            continue
+        number = props['rivernum']
+        parts = feature['geometry']['coordinates']
+        if feature['geometry']['type'] == 'LineString':
+            parts = [parts]
+        for part in parts:
+            coords = np.asarray(part)[:, :2]
+            length = np.linalg.norm(np.diff(coords, axis=0), axis=1).sum()
+            size[number] = size.get(number, 0.) + length
+            lines.append((number, by_name[name], np.rint(coords * 1000).astype(np.int32)))
+    # Where two rivers share a cell at Quick scale the longer trunk keeps
+    # its downstream direction. Later lines have priority in the reader.
+    lines.sort(key=lambda line: size[line[0]])
+    return {'river_vertices_millideg': np.concatenate([line[2] for line in lines]),
+            'river_offsets': np.cumsum([0] + [len(line[2]) for line in lines], dtype=np.int32),
+            'river_line_ids': np.array([line[1] for line in lines], dtype=np.uint16)}
+
+
 def _raster_lines(features, width=WIDTH, height=HEIGHT, cell=CELL_DEG):
     """Rasterise NE lines as one-cell centerlines; return ids and names."""
     mask = Image.new('I', (width, height), 0)
@@ -725,6 +752,7 @@ def build(raw: Path, out: Path) -> dict:
         'koppen': koppen,
         'land_cover': land_cover,
         'river_rank': river_rank,
+        **directed_lines(rivers['features'], names['names']['rivers']),
         'river_names': json.dumps(names['names']['rivers'], ensure_ascii=False),
         'lake_names': json.dumps(names['names']['lakes'], ensure_ascii=False),
         'lake_levels': json.dumps(levels, sort_keys=True),
