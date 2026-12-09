@@ -245,7 +245,9 @@ def classify_source(source) -> np.ndarray:
     A flat world (world/flat_climate.py) saves its classes from its twelve
     real months as ``flat_koppen``; they are its codes. No globe or disc
     saves that field."""
-    data = source.fields(REQUIRED_FIELDS | {"flat_koppen"})
+    data = source.fields(REQUIRED_FIELDS | {"flat_koppen", "observed_koppen"})
+    if "observed_koppen" in data.files:
+        return np.asarray(data["observed_koppen"], dtype=np.int16)
     if "flat_koppen" in data.files:
         return np.asarray(data["flat_koppen"], dtype=np.int16)
     if not REQUIRED_FIELDS.issubset(data.files):

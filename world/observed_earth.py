@@ -63,7 +63,6 @@ class Observations:
     rivers: np.ndarray
     lakes: np.ndarray
     levels: dict
-    names: dict
 
     @classmethod
     def load(cls, shape, read=_asset):
@@ -80,8 +79,7 @@ class Observations:
             rivers = box_grid(archive["rivers"] > 0, shape, maximum=True).astype(bool)
             return cls(temperature, rain, koppen_classes(_labels(archive["koppen"], shape)),
                        _labels(archive["land_cover"], shape), rivers,
-                       _labels(archive["lakes"], shape), json.loads(str(archive["lake_levels"])),
-                       json.loads(str(archive["feature_names"])))
+                       _labels(archive["lakes"], shape), json.loads(str(archive["lake_levels"])))
 
     def apply_climate(self, climate):
         """Use the land normals wherever measured. Oceans retain the circulation solver."""
@@ -135,3 +133,52 @@ class Observations:
                                .03, .12, .03, .02, .2, 0, 0])
         return np.where(valid, mapped, biome).astype(biome.dtype), np.where(
             valid, tree_share[np.minimum(cover, len(keys) - 1)], canopy)
+
+
+def burn_water(grid, elevation, land, observed, lake_depth):
+    """Condition the DEM before it is protected as supplied ground.
+
+    Grade mapped channels with the same valley cutter used for a held river.
+    Give each mapped lake a submerged bed and a rim at the bundled level.
+    The standing-water solver uses those levels when routing overflow.
+    """
+    from .river_inclusion import carve_valleys
+    lake = observed.lakes != 0
+    land = land | lake
+    channel = observed.rivers & land & ~lake
+    ground = carve_valleys(grid, elevation, land, channel)
+    level_table = np.zeros(int(observed.lakes.max()) + 1)
+    for index in np.unique(observed.lakes[lake]):
+        level_table[index] = observed.levels[str(index)]
+    levels = level_table[observed.lakes]
+    # Rim and submerged floor remain distinct even on a one-cell lake.
+    surface = np.where(lake, levels, -np.inf)
+    rim = surface.copy()
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if dx or dy:
+                adjacent = np.roll(surface, (dy, dx), axis=(0, 1))
+                if dy > 0:
+                    adjacent[0] = -np.inf
+                elif dy < 0:
+                    adjacent[-1] = -np.inf
+                np.maximum(rim, adjacent, out=rim)
+    ground = np.where(land & ~lake, np.maximum(ground, rim), ground)
+    ground[lake] = np.minimum(ground[lake], levels[lake] - lake_depth)
+    # One geographic anchor per polygon component. An island or a thin
+    # strait can split one named lake into several bowls at Quick resolution.
+    import cv2
+    _, parts = cv2.connectedComponents(lake.astype(np.uint8), connectivity=8)
+    cells = np.flatnonzero(lake)
+    ordered = cells[np.lexsort((ground.flat[cells], parts.flat[cells]))]
+    starts = ordered[np.r_[True, np.diff(parts.flat[ordered]) != 0]] if cells.size else []
+    fills = []
+    for cell in starts:
+        r, c = divmod(int(cell), grid.w)
+        fills.append({"lat": float(grid.lat_deg[r]), "lon": float(grid.lon_deg[c]),
+                      "level_m": float(levels[r, c])})
+    # A mapped lagoon can meet the open sea in a coarse coastal cell. Use the
+    # same ocean boundary as the lake solver before erosion also reads it.
+    from .settled_water import _sea_boundary
+    routing_land, ground, _, _ = _sea_boundary(grid, ground, land)
+    return ground, routing_land, fills

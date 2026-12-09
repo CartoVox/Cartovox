@@ -129,6 +129,7 @@ READ: Dict[str, frozenset] = {
                             # The archive's coastal_wear_m.
                             "coastal_wear_m"}),
     "Climate": frozenset({
+        "observed_koppen",
         "dist_to_sea", "precip_annual", "sst_anomaly", "temp_annual",
         "temp_coldest", "temp_warmest", "wind_u_annual", "wind_v_annual",
         "orbital_state", "population_frames", "season_weights",
@@ -194,6 +195,7 @@ TERRAIN_READ: Optional[Dict[str, frozenset]] = {
         "plate_id", "plates", "primary_ridge_anchors", "ridge_skeleton_mask",
         "terrain_import", "vel_e", "vel_n", "plate_guide", "tectonic_guide_report"}),
     "Climate": frozenset({
+        "observed_koppen",
         "current_solver", "current_u", "current_v", "dist_to_sea",
         "evaporation_annual_mm", "ice_fraction", "ice_thickness_m",
         "ice_target_temperature_offset_c", "land_evapotranspiration_mm", "moisture_provenance",

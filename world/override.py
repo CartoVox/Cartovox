@@ -1232,7 +1232,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # A terrain, river or built-ground edit that reaches a small part of the
     # world solves that part again (world/edit_influence.py).
     influence, influence_note = None, ""
-    if (local and resumed is None and terrain is None and climate_ground is None
+    if (local and cfg.real_earth != "observed" and resumed is None and terrain is None and climate_ground is None
             and reuse_checkpoint and datum_migration is None):
         from .edit_influence import analyse
         try:
@@ -1632,6 +1632,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
                  f"{tec.foundation_selected_age_myr:g} Myr as tectonic foundation")
 
     terrain_import = None
+    observations = None
     if cfg.terrain_heightmap_path:
         if tec.foundation is not None:
             raise ValueError(
@@ -1645,6 +1646,11 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         # findings are in it (world/health_places.author_ground).
         ctx.import_coverage = terrain_import.coverage
         elev, land = terrain_import.elevation, terrain_import.land
+        if cfg.real_earth == "observed":
+            from .observed_earth import Observations, burn_water
+            observations = Observations.load(land.shape)
+            elev, land, observed_levels = burn_water(
+                grid, elev, land, observations, float(cfg.lake_min_depth_m) + 5.)
         tec.elevation, tec.land = elev, land
         tec.continental_mask = grid.smooth(
             land.astype(float), passes=5, weight=0.45) > 0.12
@@ -1871,6 +1877,10 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
             grid, cfg, height, land, orbital_state=selected_orbit).run(
                 progress=prog.subfn(), warm_start=warm_start,
                 land_evaporation=land_evaporation)
+        if observations is not None:
+            observations.apply_climate(clim)
+            clim.observed_koppen = np.where(land, observations.koppen, -1)
+            ctx.observations = observations
         climate_workers = getattr(clim, 'execution_workers', 1)
         step(f"climate seasons: {climate_workers} worker{'s' if climate_workers != 1 else ''}; simulation detail unchanged")
         if not transport_logged:
@@ -1941,6 +1951,13 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         water.estuary_mouths = estuary_mouths
         water.course_memo = course_memo(ctx)
         configure_hydrology_feature_removals(grid, water, feature_removals, include_lake_fills=final)
+        if observations is not None:
+            lake = observations.lakes != 0
+            lines = observations.rivers & land & ~lake
+            water.channel_inclusion_mask = lines | getattr(water, "channel_inclusion_mask", False)
+            water.channel_exclusion_mask = ~lines
+            water.authored_land_mask = land & ~lake
+            water.authored_lake_fills = [*observed_levels, *getattr(water, "authored_lake_fills", ())]
         if author_ground is not None and author_ground.lakes.any():
             # A drawn lake is the author's water: it may stand on confirmed
             # land, and a river line crossing it ends at its shore and starts
@@ -2363,6 +2380,9 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
                                              grid, region_briefs),
                                          soil_water=soil_water,
                                          signature_ground=signature_ground)
+    if cfg.real_earth == "observed":
+        biome_id, canopy = ctx.observations.apply_cover(
+            biome_id, canopy, land, hyd.lake, clim.temp_annual)
     biome_id, feature_edit_report["ecology"] = apply_biome_feature_removals(
         grid, land, biome_id, feature_removals)
     # The climate rides along so an author working while the world builds
@@ -4877,6 +4897,7 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
             temp_warmest=lambda: clim.temp_warmest.astype(np.float32),
             temp_coldest=lambda: clim.temp_coldest.astype(np.float32),
             precip_annual=lambda: clim.precip_annual.astype(np.float32),
+            **({"observed_koppen": clim.observed_koppen} if cfg.real_earth == "observed" else {}),
             **moisture_export_fields(clim),
             **ridge_export_fields(ridge_analysis),
             wind_u=lambda: clim.wind_u_annual.astype(np.float32),

@@ -35,3 +35,23 @@ def test_coastal_month_averages_only_valid_readings():
     sampled = observed.month_field(packed, (1, 1), -32768, .1, -73.)
     assert sampled.item() == pytest.approx(3.)
     assert np.isnan(observed.month_field(packed[1:], (1, 1), -32768, .1, -73.)).all()
+
+
+def test_burn_cuts_a_channel_through_a_sill_and_holds_the_lake_level():
+    from types import SimpleNamespace
+    from world.sphere import Grid
+    grid = Grid(20, 10, 6371.)
+    ground = np.full((10, 20), 180., dtype=float)
+    land = np.ones(ground.shape, bool)
+    rivers = np.zeros_like(land)
+    rivers[5, 3:11] = True
+    ground[5, 3:11] = [82, 75, 66, 115, 43, 30, 15, 5]
+    lakes = np.zeros(ground.shape, dtype=np.uint16)
+    lakes[2:4, 13:16] = 1
+    data = SimpleNamespace(rivers=rivers, lakes=lakes, levels={"1": 150})
+    bed, _, fills = observed.burn_water(grid, ground, land, data, 12.)
+    assert (np.diff(bed[5, 3:11]) < 0).all()
+    assert bed[5, 6] < ground[5, 6]
+    assert (bed[lakes == 1] <= 138.).all()
+    assert len(fills) == 1 and fills[0]["level_m"] == 150.
+    assert not np.shares_memory(bed, ground)

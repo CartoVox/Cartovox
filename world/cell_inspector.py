@@ -1189,7 +1189,9 @@ def inspect_world_cell(world_dir: str, latitude: float,
         koppen = None
         try:
             from .koppen import class_row, classify_saved_world
-            koppen_value = int(classify_saved_world(world_dir)[row, col])
+            koppen_value = _cell(data, "observed_koppen", row, col, shape)
+            if koppen_value is None:
+                koppen_value = int(classify_saved_world(world_dir)[row, col])
             koppen_row = class_row(koppen_value)
             if koppen_row:
                 koppen = {"code": koppen_row[0], "name": _named(koppen_row[1])}
