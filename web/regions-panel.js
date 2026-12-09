@@ -1290,8 +1290,8 @@
       host.innerHTML = `<p class="regions-explainer">${escape(t('Regions of your own sit over the natural ones and need not follow the ground: they may cross realms, coasts and each other. Every change is saved at once; nothing is simulated.'))}</p>
         <p class="regions-explainer">${escape(t('A description says what is here. Read it to see what was understood and what stays as written.'))}</p>
         <div class="regions-tools">
-          <button type="button" class="btn btn-primary btn-sm" data-regions-action="draw"${ui.busy ? ' disabled' : ''}>${escape(t('Draw a region'))}</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-regions-action="describe">${escape(t('Describe on the map'))}</button>
+          <button type="button" class="btn btn-primary btn-sm" data-tip="Outline a named region on the map." data-regions-action="draw"${ui.busy ? ' disabled' : ''}>${escape(t('Draw a region'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-tip="Choose an area of the map and describe it in words." data-regions-action="describe">${escape(t('Describe on the map'))}</button>
         </div>
         ${modeMarkup()}
         ${listMarkup()}`;

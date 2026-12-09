@@ -387,7 +387,7 @@
    const expanded=new Set([...report.querySelectorAll('details[open]')].map(el=>el.dataset.skyReading));
    const focus=doc.activeElement.closest?.('#sky-report details')?.dataset.skyReading;
    // A moon, a planet or the giant host can be mapped (web/body-maps.js).
-   const mapButton=mapId=>mapId?`<button type="button" class="btn btn-ghost btn-sm" data-body-map="${escape(mapId)}">${escape(t('Map this body'))}</button>`:'';
+   const mapButton=mapId=>mapId?`<button type="button" class="btn btn-ghost btn-sm" data-tip="Open the surface map of this celestial body." data-body-map="${escape(mapId)}">${escape(t('Map this body'))}</button>`:'';
    const reading=(id,name,summary,rows,mapId)=>`<article class="sky-body-reading"><div class="sky-body-summary"><strong>${escape(name)}</strong><span>${escape(summary)}</span>${mapButton(mapId)}</div><details data-sky-reading="${id}" ${expanded.has(id)?'open':''}><summary>${escape(t('Details'))}</summary>${metrics(rows)}</details></article>`;
    // The dominant moon of the world's settings is the body map's "moon";
    // the Sky setup's own moons follow it, counted from one.

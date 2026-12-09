@@ -2285,7 +2285,8 @@
         place: placeLines,
       });
       grid.nodes.lines = grid.lines.toggle;
-      grid.nodes.off = make('button', 'map-grid-off', { type: 'button', text: t('Off') });
+      grid.nodes.off = make('button', 'map-grid-off', { type: 'button', text: t('Off'),
+        'data-tip': t('Remove the measurement grid from the map.') });
       grid.nodes.note = make('span', 'map-grid-note', { role: 'status' });
       grid.card.append(grid.nodes.title, grid.nodes.size, grid.nodes.mode, grid.nodes.lines, grid.nodes.off,
         grid.nodes.note, grid.lines.panel);

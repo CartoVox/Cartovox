@@ -1562,7 +1562,7 @@
           ? t('Realm borders are off for this world, so no nation holds ground.') : '';
       if (!off) return '';
       return `<p class="nations-warning" role="note">${escape(off)}
-        <button type="button" class="btn btn-ghost btn-sm" data-nations-action="realms" data-i18n="Change in Realms &amp; settlements">Change in Realms &amp; settlements</button></p>`;
+        <button type="button" class="btn btn-ghost btn-sm" data-tip="Open the settings that determine whether this world generates peoples and realm borders." data-nations-action="realms" data-i18n="Change in Realms &amp; settlements">Change in Realms &amp; settlements</button></p>`;
     }
 
     function targetOptions(selected) {
@@ -1574,7 +1574,7 @@
       if (ui.mode === 'add') {
         return `<div class="nations-mode" role="group" aria-label="Adding a nation" data-i18n-attrs="aria-label">
           <p data-i18n="Click the map where the new nation’s capital stands.">Click the map where the new nation’s capital stands.</p>
-          <button type="button" class="btn btn-ghost btn-sm" data-nations-action="cancel" data-i18n="Cancel">Cancel</button></div>`;
+          <button type="button" class="btn btn-ghost btn-sm" data-tip="Return to the nation list without founding a nation." data-nations-action="cancel" data-i18n="Cancel">Cancel</button></div>`;
       }
       if (ui.mode === 'add-form' || ui.mode === 'border') {
         const adding = ui.adding || {};
@@ -1593,10 +1593,10 @@
             distance: kmText(adding.crowded.km), spacing: kmText(ui.data?.capital_spacing_km) }))}</p>`
             : '<p class="side-note" data-i18n="A nation you add is one more nation: the world’s own nations keep their places, unless a capital stands too close to the new one.">A nation you add is one more nation: the world’s own nations keep their places, unless a capital stands too close to the new one.</p>'}
           <div class="nations-row-buttons">
-            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="${drawing ? 'cancel-border' : 'border'}">${escape(drawing ? t('Stop drawing') : adding.border ? t('Draw the border again') : t('Draw its border'))}</button>
-            ${adding.border && !drawing ? '<button type="button" class="btn btn-ghost btn-sm" data-nations-action="clear-border" data-i18n="Clear the border">Clear the border</button>' : ''}
+            <button type="button" class="btn btn-ghost btn-sm" data-tip="${escape(drawing ? t('Stop tracing the border and return to the nation form.') : t('Draw the boundary that will contain the new nation.'))}" data-nations-action="${drawing ? 'cancel-border' : 'border'}">${escape(drawing ? t('Stop drawing') : adding.border ? t('Draw the border again') : t('Draw its border'))}</button>
+            ${adding.border && !drawing ? '<button type="button" class="btn btn-ghost btn-sm" data-tip="Remove the drafted border so the nation can grow from its capital." data-nations-action="clear-border" data-i18n="Clear the border">Clear the border</button>' : ''}
             <button type="button" class="btn btn-primary btn-sm" data-tip="Add this proposed nation to the waiting edits for the rebuild." data-nations-action="save-new"${ui.busy || drawing ? ' disabled' : ''} data-i18n="Add the nation">Add the nation</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="cancel" data-i18n="Cancel">Cancel</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-tip="Return to the nation list without founding a nation." data-nations-action="cancel" data-i18n="Cancel">Cancel</button>
           </div></div>`;
       }
       if (ui.mode === 'paint') {
@@ -1612,7 +1612,7 @@
             <output for="nations-brush-size">${escape(kmText(ui.paint.radiusKm))}</output></label>`
             : '<p class="side-note" data-i18n="Drag round the ground; everything inside goes to the nation.">Drag round the ground; everything inside goes to the nation.</p>'}
           <p class="side-note" data-i18n="Drag on the map. Capitals keep their own ground and the sea is never painted.">Drag on the map. Capitals keep their own ground and the sea is never painted.</p>
-          <button type="button" class="btn btn-primary btn-sm" data-nations-action="cancel" data-i18n="Done painting">Done painting</button></div>`;
+          <button type="button" class="btn btn-primary btn-sm" data-tip="Finish painting and return to the nation list." data-nations-action="cancel" data-i18n="Done painting">Done painting</button></div>`;
       }
       return '';
     }
@@ -1624,7 +1624,7 @@
       const merges = nations().filter(other => other.value !== row.value)
         .map(other => `<option value="${other.value}">${escape(other.name)}</option>`).join('');
       return `<li class="nations-row${selected ? ' is-selected' : ''}" data-nation="${row.value}">
-        <button type="button" class="nations-row-main" data-nations-action="select" data-nation="${row.value}" aria-expanded="${selected}">
+        <button type="button" class="nations-row-main" data-tip="${escape(t(selected ? 'Fold the options for {name}.' : 'Show the options for {name}.', {name: row.name}))}" data-nations-action="select" data-nation="${row.value}" aria-expanded="${selected}">
           ${swatch(row.colour)}
           <span class="nations-name"><strong>${escape(row.name)}</strong><small>${escape(capital)} · ${escape(shareText(row.share))}</small></span>
           <span class="nations-origin is-${escape(row.origin)}">${escape(t(row.origin_label))}</span>

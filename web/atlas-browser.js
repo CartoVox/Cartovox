@@ -481,7 +481,7 @@
       const both = Boolean(sheet.variants.named && sheet.variants.unlabelled);
       return `
         <div class="atlas-sheet-card" data-atlas-sheet="${escapeHtml(sheet.source)}" data-atlas-kind="${escapeHtml(sheet.kind)}">
-          <button type="button" class="atlas-thumb" data-url="${escapeHtml(plate.url)}" data-title="${escapeHtml(plate.title)}" data-kind="${escapeHtml(sheet.kind)}" data-atlas-sheet-open="${escapeHtml(sheet.source)}">
+          <button type="button" class="atlas-thumb" data-url="${escapeHtml(plate.url)}" data-title="${escapeHtml(plate.title)}" data-kind="${escapeHtml(sheet.kind)}" data-tip="Open this sheet in the atlas reader." data-atlas-sheet-open="${escapeHtml(sheet.source)}">
             <img src="${escapeHtml(plate.preview_url || plate.url)}" alt="" loading="lazy">
             <span>${escapeHtml(sheet.title)}</span>
             ${both || sheet.kind === 'city' ? '' : `<em>${escapeHtml(sheet.variants.unlabelled ? t('No labels only') : t('Labelled only'))}</em>`}
@@ -917,7 +917,7 @@
           styles.innerHTML = styleRows.map(style => {
             const title = style.title || style.key;
             return `
-            <button type="button" class="atlas-thumb" data-url="${escapeHtml(style.url)}" data-title="${escapeHtml(title)}" data-kind="style">
+            <button type="button" class="atlas-thumb" data-url="${escapeHtml(style.url)}" data-title="${escapeHtml(title)}" data-tip="View this saved rendering of the world in the atlas." data-kind="style">
               <img src="${escapeHtml(style.preview_url || style.url)}" alt="" loading="lazy">
               <span>${escapeHtml(title)}</span>
             </button>`;

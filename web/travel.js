@@ -2147,9 +2147,9 @@
       const profileWord = t(result.profile_label || 'Balanced');
       const different = row => t('{share}% different', { share: row.route_difference_pct });
       const alternativesHtml = [
-        `<button type="button" class="travel-alternative active" data-travel-choice="-1"><strong>${escapeHtml(profileWord)}</strong><span>${
+        `<button type="button" class="travel-alternative active" data-tip="Show this route on the map and inspect its travel times." data-travel-choice="-1"><strong>${escapeHtml(profileWord)}</strong><span>${
           escapeHtml(t('{days} days', { days: result.travel_days }))}</span></button>`,
-        ...(result.alternatives || []).map((row, index) => `<button type="button" class="travel-alternative" data-travel-choice="${index}"><strong>${
+        ...(result.alternatives || []).map((row, index) => `<button type="button" class="travel-alternative" data-tip="Show this route on the map and inspect its travel times." data-travel-choice="${index}"><strong>${
           escapeHtml(t(row.profile_label))}</strong><span>${escapeHtml(t('{days} days', { days: row.travel_days }))} · ${escapeHtml(isShip
           ? different(row) : `${t('{share}% road', { share: Math.round(row.road_share * 100) })} · ${different(row)}`)}</span></button>`),
       ].join('');

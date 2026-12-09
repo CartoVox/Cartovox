@@ -170,8 +170,8 @@
         unit === 'mi' ? t('{size} × {size} mi', { size }) : t('{size} × {size} km', { size }))}</option>`).join('');
       host.innerHTML = `<p class="region-maps-note">${escapeHtml(t('Any part of the world as its own map, from a few miles across to a continent, at up to 16K detail.'))}</p>
         <div class="region-maps-actions">
-          <button type="button" class="btn btn-primary btn-sm" data-region-action="draw">${escapeHtml(t('Draw a region'))}</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-region-action="here">${escapeHtml(t('Region map here'))}</button>
+          <button type="button" class="btn btn-primary btn-sm" data-tip="Draw the bounds of a new regional map on the world." data-region-action="draw">${escapeHtml(t('Draw a region'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-tip="Frame a regional map around a place on the world map." data-region-action="here">${escapeHtml(t('Region map here'))}</button>
           <select id="region-here-size" aria-label="${escapeHtml(t('Size of a region made here'))}">${sizes}</select>
         </div>
         ${listing?.error ? `<p class="region-maps-note">${escapeHtml(listing.error)}</p>` : ''}
@@ -185,13 +185,13 @@
             ${card.levels.map(level => `<div class="region-level-row" data-level="${level.level}">
               <strong>${escapeHtml(level.name)}</strong>
               <span>${escapeHtml(`${level.statusLabel} · ${level.cell} · ${level.detail}`)}</span>
-              ${level.open ? `<button type="button" class="btn btn-primary btn-sm" data-region-action="open" data-region="${escapeHtml(card.id)}" data-level="${level.level}">${escapeHtml(t('Open'))}</button>` : ''}
-              ${level.generate && !level.refused ? `<button type="button" class="btn btn-ghost btn-sm" data-region-action="generate" data-region="${escapeHtml(card.id)}" data-level="${level.level}">${escapeHtml(level.status === 'not_generated' ? t('Generate') : level.finish ? t('Finish generating') : t('Update'))}</button>` : ''}
+              ${level.open ? `<button type="button" class="btn btn-primary btn-sm" data-tip="Open the saved regional map at this level of detail." data-region-action="open" data-region="${escapeHtml(card.id)}" data-level="${level.level}">${escapeHtml(t('Open'))}</button>` : ''}
+              ${level.generate && !level.refused ? `<button type="button" class="btn btn-ghost btn-sm" data-tip="Build this level of detail for the regional map." data-region-action="generate" data-region="${escapeHtml(card.id)}" data-level="${level.level}">${escapeHtml(level.status === 'not_generated' ? t('Generate') : level.finish ? t('Finish generating') : t('Update'))}</button>` : ''}
               ${level.free ? `<button type="button" class="btn btn-ghost btn-sm" data-region-action="free" data-region="${escapeHtml(card.id)}" data-level="${level.level}" title="${escapeHtml(t('Free the disk this finer level takes; Standard stays'))}">${escapeHtml(t('Free finer detail'))}</button>` : ''}
             </div>`).join('')}
             ${card.budget ? `<label class="continent-field continent-card-budget"><span>${escapeHtml(t('Finer detail may use'))}</span>
               <select data-region-budget="${escapeHtml(card.id)}">${card.budget.choices.map(mb => `<option value="${mb}"${mb === card.budget.chosen ? ' selected' : ''}>${escapeHtml(bytesText(mb * 1024 ** 2))}</option>`).join('')}</select></label>` : ''}
-            <div class="continent-card-actions"><button type="button" class="btn btn-ghost btn-sm" data-region-action="delete" data-region="${escapeHtml(card.id)}">${escapeHtml(t('Delete'))}</button></div>
+            <div class="continent-card-actions"><button type="button" class="btn btn-ghost btn-sm" data-tip="Move this saved regional map to the Trash." data-region-action="delete" data-region="${escapeHtml(card.id)}">${escapeHtml(t('Delete'))}</button></div>
           </li>`;
         }).join('')}</ul>` : ''}
         <p class="side-note continents-status" id="region-maps-status" role="status" aria-live="polite">${escapeHtml(message)}</p>`;

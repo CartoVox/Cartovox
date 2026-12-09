@@ -192,12 +192,12 @@
         const centre = place?.center || location;
         const actions = [];
         if (centre && !beyond(centre.latitude, centre.longitude)) {
-          actions.push(`<button type="button" class="advisor-action" data-advisor="focus" data-check-id="${escapeHtml(check.id)}" data-latitude="${Number(centre.latitude)}" data-longitude="${Number(centre.longitude)}" data-layer="${escapeHtml(location?.layer || 'relief')}" data-i18n="Show me">Show me</button>`);
+          actions.push(`<button type="button" class="advisor-action" data-tip="Centre the map on this place." data-advisor="focus" data-check-id="${escapeHtml(check.id)}" data-latitude="${Number(centre.latitude)}" data-longitude="${Number(centre.longitude)}" data-layer="${escapeHtml(location?.layer || 'relief')}" data-i18n="Show me">Show me</button>`);
         }
         const repair = check.repair || null;
         if (repair && (location || repair.kind === 'generation_setting')) {
           const label = repair.kind === 'guided_sculpt' ? 'Prepare repair' : 'Preview repair';
-          actions.push(`<button type="button" class="advisor-action" data-advisor="repair" data-check-id="${escapeHtml(check.id)}" data-i18n="${label}">${label}</button>`);
+          actions.push(`<button type="button" class="advisor-action" data-tip="Inspect the suggested repair before changing the world." data-advisor="repair" data-check-id="${escapeHtml(check.id)}" data-i18n="${label}">${label}</button>`);
         }
         const detail = checkText(check, 'expectation') || checkText(check, 'suggested_action')
           || checkText(check, 'recommended_action') || '';
@@ -237,7 +237,7 @@
       const hearthRows = hearths.map((cradle, index) => `<li class="advisor-hearth">
           <i>${index + 1}</i>
           <span><strong>${escapeHtml(cradle.name || titleCase(cradle.kind) || t('Hearth {number}', { number: index + 1 }))}</strong><small>${escapeHtml(cradleLine(cradle))}</small>${onDisc(cradle.lat, cradle.lon)}</span>
-          <button type="button" class="advisor-action" data-advisor="focus" data-latitude="${Number(cradle.lat)}" data-longitude="${Number(cradle.lon)}" data-layer="civilization" data-i18n="Show me">Show me</button>
+          <button type="button" class="advisor-action" data-tip="Centre the map on this place." data-advisor="focus" data-latitude="${Number(cradle.lat)}" data-longitude="${Number(cradle.lon)}" data-layer="civilization" data-i18n="Show me">Show me</button>
         </li>`).join('');
 
       const score = report && Number.isFinite(Number(report.score)) ? Number(report.score) : null;
