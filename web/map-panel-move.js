@@ -513,7 +513,7 @@
       ['#sculpt-change-bar', '.sculpt-change-count', 'Pending edits on the map'],
     ];
     function wireChildMapPanel(node) {
-      if (node.matches?.('.continent-panel')) watchHeading(node, '.continent-panel-head', 'left');
+      if (node.matches?.('.continent-panel')) watchHeading(node, '.continent-panel-head, .continent-sculpt-head', 'left');
       if (node.id === 'continent-find') watchHeading(node, '.continent-find-row', 'right');
       if (node.id === 'continent-swipe' || node.id === 'disc-faces') {
         const swipe = node.id === 'continent-swipe';

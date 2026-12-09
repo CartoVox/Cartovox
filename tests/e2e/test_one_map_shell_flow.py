@@ -313,6 +313,10 @@ def _journey(atlas_page):
     page.locator("[data-world-edit-map]").click()
     panel = page.locator("#continent-sculpt")
     panel.wait_for(state="visible")
+    grip = panel.locator(".map-panel-grip")
+    grip.press("Enter")
+    assert panel.get_attribute("data-panel-dock") == "right"
+    grip.press("Home")
     assert page.locator("#continent-sculpt-title").inner_text() == "Sculpt the disc"
     panel.locator('[data-sculpt-tool="reterrace"]').click()
     terrace = panel.locator('#continent-sculpt-terrace-pass')
