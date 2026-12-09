@@ -149,13 +149,17 @@ def draw(src, bounds):
     fine = map_tiles._fine_relief(x, y, src.cols, min(scale),
                                   wrap_rows=src.rows if src.sheet.wraps_y else None)
 
+    # A pixel spans fewer kilometres along the inner equator of a torus.
+    latitude = 90 - (y + .5) * 180 / src.rows
+    pixel_km_x, _ = src.sheet.offsets(latitude, 0, latitude, 360 / bounds['width'])
+
     def shade(field, lower, upper, ramp, water=False):
         low, high = read(lower), read(upper)
         bed = read(field, Image.Resampling.BICUBIC).clip(low, high)
         z = relief_detail.add(bed, fine, low, high, relief_detail.LAND_SHARE)
         # The sheet's northwest light at the ground distance of a tile pixel.
         south, east = np.gradient(z)
-        east *= .04 * bounds['width'] / src.sheet.width_km
+        east *= .04 / pixel_km_x
         south *= .04 * bounds['height'] / src.sheet.height_km
         light = np.clip((1.4 + east + south) / np.sqrt(3.96 * (1 + east**2 + south**2)), 0, 1)
         if water:
