@@ -35,6 +35,7 @@
     row('seasonal', 'GET /api/worlds/{id}/seasonal-plates/download', '_seasonal_plates.zip', { page: true, why: 'seasonal', quotes: true }),
     row('vector', 'GET /api/worlds/{id}/export/vector-map/svg', '_vector_map', { page: true, why: 'vector' }),
     row('svg', 'GET /api/worlds/{id}/export/svg', 'ashen_world_map.svg', { page: true, why: 'vector' }),
+    row('ring-system-sheet', 'GET /api/worlds/{id}/export/ring-system-sheet', '_ring_system_sheet.', { page: true, why: 'vector' }),
     row('atlas', 'GET /api/worlds/{id}/export/atlas_pdf', '_atlas_', { page: true, why: 'atlas', quotes: true }),
     row('large', 'GET /api/worlds/{id}/large-map/download', 'large_maps.py", "_download', { page: true, why: 'other', quotes: true }),
     row('heightmap', 'GET /api/worlds/{id}/export/heightmap', '_heightmap_', { page: true, why: 'height' }),

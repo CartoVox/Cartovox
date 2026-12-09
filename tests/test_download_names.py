@@ -432,3 +432,11 @@ def test_an_in_memory_download_is_sent_under_its_name():
         b"PK", "application/zip", cache_control="no-store", download_name="Valoria_owlbear.zip"))
     assert handler.sent["Content-Disposition"] == (
         'attachment; filename="Valoria_owlbear.zip"; filename*=UTF-8\'\'Valoria_owlbear.zip')
+    # Ring system one-page sheet (studio_routes/world_exports.py get_ring_system_sheet).
+    handler_sheet = _Recorder()
+    handler_sheet._send_registered_response(BinaryResponse(
+        b"<svg/>", "image/svg+xml; charset=utf-8", cache_control="no-store",
+        download_name="lyra-crown_ring_system_sheet.svg"))
+    assert handler_sheet.sent["Content-Disposition"] == (
+        'attachment; filename="lyra-crown_ring_system_sheet.svg"; '
+        "filename*=UTF-8''lyra-crown_ring_system_sheet.svg")

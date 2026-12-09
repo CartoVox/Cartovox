@@ -30,7 +30,13 @@
       if (box.dataset.exportUrl) {
         const worldId = root.AtlasImportExportWorld?.();
         if (!worldId) continue;
-        root.open(box.dataset.exportUrl.replaceAll('{id}', encodeURIComponent(worldId)), '_blank');
+        let url = box.dataset.exportUrl.replaceAll('{id}', encodeURIComponent(worldId));
+        const ringRow = doc.getElementById('import-export-ring-row');
+        const ringSel = doc.getElementById('import-export-ring-select');
+        if (ringRow && !ringRow.hidden && ringSel?.value) {
+          url += `${url.includes('?') ? '&' : '?'}ring=${encodeURIComponent(ringSel.value)}`;
+        }
+        root.open(url, '_blank');
         continue;
       }
       const setup = box.dataset.exportSetup === 'true';
@@ -41,9 +47,33 @@
     }
   }
 
+  function syncRingSystem() {
+    const ringRow = doc.getElementById('import-export-ring-row');
+    const ringSel = doc.getElementById('import-export-ring-select');
+    const sheetRow = doc.getElementById('import-export-ring-sheet-row');
+    const system = root.AtlasImportExportRingSystem?.() || null;
+    const rings = Array.isArray(system?.rings) ? system.rings : [];
+    const isSystem = rings.length >= 2;
+    if (ringRow) ringRow.hidden = !isSystem;
+    if (sheetRow) sheetRow.hidden = !isSystem;
+    if (ringSel) {
+      ringSel.replaceChildren();
+      if (isSystem) {
+        for (const ring of rings) {
+          const opt = doc.createElement('option');
+          opt.value = ring.id;
+          opt.textContent = ring.name || ring.id;
+          if (ring.id === system.active_ring_id) opt.selected = true;
+          ringSel.append(opt);
+        }
+      }
+    }
+  }
+
   function open(options = {}) {
     const host = dialog();
     if (!host || host.open) return;
+    syncRingSystem();
     const ticks = new Set(options.ticks || []);
     for (const box of host.querySelectorAll('input[data-kind]')) {
       box.checked = ticks.has(box.dataset.kind);

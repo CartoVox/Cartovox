@@ -814,3 +814,122 @@ def test_cross_ring_search_gazetteer_place_finder_and_system_dossier(tmp_path, m
     assert js_out["count"] >= 1
     assert js_out["ringName"] == "Dawn Band"
     assert "gazetteer-ring-tag" in js_out["html"] and "Dawn Band" in js_out["html"]
+
+
+def test_per_ring_exports_project_backup_and_ring_system_sheet(tmp_path, monkeypatch):
+    import zipfile
+    from studio_routes.registry import dispatch_world_export_route
+
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path))
+    worlds_root = tmp_path / "worlds"
+    worlds_root.mkdir()
+    world_id = "export-ring-sys"
+    world_dir = worlds_root / world_id
+    world_dir.mkdir()
+
+    raw = {
+        "name": "Aurelia Crown",
+        "seed": 709,
+        "preset": "roles",
+        "shared_story": True,
+        "clock": {"syzygy_days": 420, "precession_enabled": True, "eclipses_enabled": True},
+        "rings": [
+            {
+                "id": "ring-1",
+                "name": "Amber Inner",
+                "role": "inner",
+                "detail": "sketch",
+                "plane": {"tilt_deg": 12.0, "node_deg": 15.0, "precession_k": 5},
+                "settings": {"flat_width_km": 10000, "flat_height_km": 1400, "generated_lore": "suggestions"},
+            },
+            {
+                "id": "ring-2",
+                "name": "Cerulean Outer",
+                "role": "primary",
+                "detail": "sketch",
+                "plane": {"tilt_deg": 24.0, "node_deg": 110.0, "precession_k": 3},
+                "settings": {"flat_width_km": 18000, "flat_height_km": 2200, "generated_lore": "suggestions"},
+            },
+        ],
+    }
+    validated = ring_system.validate_system(raw)
+    with patch.object(ring_system, "build_ring_config", side_effect=_small_ring_cfg):
+        _root_sum, primary_cfg, _persisted = ring_system.build_system(validated, str(world_dir))
+    ensure_manifest(str(world_dir), world_id=world_id, seed=709, preset="balanced",
+                    name="Aurelia Crown", resolved_config=primary_cfg, project_status="completed")
+    record_revision(str(world_dir), kind="generation", label="Initial generation", resolved_config=primary_cfg)
+    update_manifest(str(world_dir), {"project_status": "completed"})
+
+    # 1. Per-ring SVG exports produce distinct ring maps with ring-specific download names.
+    svg_r1 = dispatch_world_export_route(f"/api/worlds/{world_id}/export/svg",
+                                         query={"ring": ["ring-1"]}, worlds_root=str(worlds_root))
+    svg_r2 = dispatch_world_export_route(f"/api/worlds/{world_id}/export/svg",
+                                         query={"ring": ["ring-2"]}, worlds_root=str(worlds_root))
+    assert svg_r1.download_name == "aurelia-crown_amber-inner_map.svg"
+    assert svg_r2.download_name == "aurelia-crown_cerulean-outer_map.svg"
+    assert b"<svg" in svg_r1.body and b"<svg" in svg_r2.body
+    assert svg_r1.body != svg_r2.body
+
+    # 2. Per-ring GeoJSON, heightmap and aligned layers route cleanly to the requested ring.
+    gj_r1 = dispatch_world_export_route(f"/api/worlds/{world_id}/export/geojson",
+                                        query={"ring": ["ring-1"]}, worlds_root=str(worlds_root))
+    gj_r2 = dispatch_world_export_route(f"/api/worlds/{world_id}/export/geojson",
+                                        query={"ring": ["ring-2"]}, worlds_root=str(worlds_root))
+    assert "amber-inner" in (gj_r1.download_name or "")
+    assert "cerulean-outer" in (gj_r2.download_name or "")
+
+    hm_r1 = dispatch_world_export_route(f"/api/worlds/{world_id}/export/heightmap",
+                                        query={"ring": ["ring-1"], "bits": ["16"]}, worlds_root=str(worlds_root))
+    hm_r2 = dispatch_world_export_route(f"/api/worlds/{world_id}/export/heightmap",
+                                        query={"ring": ["ring-2"], "bits": ["16"]}, worlds_root=str(worlds_root))
+    assert "amber-inner_heightmap" in (hm_r1.download_name or "")
+    assert "cerulean-outer_heightmap" in (hm_r2.download_name or "")
+
+    layers_r1 = dispatch_world_export_route(f"/api/worlds/{world_id}/export/layers",
+                                            query={"ring": ["ring-1"], "layer": ["land"]},
+                                            worlds_root=str(worlds_root))
+    assert layers_r1.download_name == "aurelia-crown_amber-inner_layers.zip"
+    assert os.path.isfile(layers_r1.path)
+    os.remove(layers_r1.path)
+
+    # 3. Project backup runs at the system root and packages ring_system.json plus every ring folder.
+    backup = dispatch_world_export_route(f"/api/worlds/{world_id}/export/project_backup",
+                                         query={}, worlds_root=str(worlds_root))
+    assert backup.download_name == "aurelia-crown_project.cartovox"
+    with zipfile.ZipFile(backup.path) as zf:
+        names = set(zf.namelist())
+    assert "project/ring_system.json" in names
+    assert any(n.startswith("project/rings/ring-1/") for n in names)
+    assert any(n.startswith("project/rings/ring-2/") for n in names)
+
+    # 4. System sheet draws all rings with names, radii, tilts, and syzygy in SVG, PDF, and PNG.
+    sheet_svg = dispatch_world_export_route(f"/api/worlds/{world_id}/export/ring-system-sheet",
+                                            query={"format": ["svg"]}, worlds_root=str(worlds_root))
+    assert sheet_svg.download_name == "aurelia-crown_ring_system_sheet.svg"
+    svg_text = sheet_svg.body.decode("utf-8")
+    assert "<svg" in svg_text
+    assert "Aurelia Crown" in svg_text
+    assert "Amber Inner" in svg_text and "Cerulean Outer" in svg_text
+    assert "12.0" in svg_text and "24.0" in svg_text
+    assert "420" in svg_text
+    assert "Shared story" in svg_text
+
+    sheet_pdf = dispatch_world_export_route(f"/api/worlds/{world_id}/export/ring-system-sheet",
+                                            query={"format": ["pdf"], "paper": ["letter"]},
+                                            worlds_root=str(worlds_root))
+    assert sheet_pdf.download_name == "aurelia-crown_ring_system_sheet.pdf"
+    assert sheet_pdf.body.startswith(b"%PDF-")
+
+    sheet_png = dispatch_world_export_route(f"/api/worlds/{world_id}/export/ring-system-sheet",
+                                            query={"format": ["png"]}, worlds_root=str(worlds_root))
+    assert sheet_png.download_name == "aurelia-crown_ring_system_sheet.png"
+    assert sheet_png.body.startswith(b"\x89PNG")
+
+    # 5. Single-ring or non-system worlds cleanly refuse the system sheet with 404.
+    single_dir = worlds_root / "single-world"
+    single_dir.mkdir()
+    ensure_manifest(str(single_dir), world_id="single-world", seed=1, preset="balanced",
+                    name="Plain Planet", resolved_config=primary_cfg, project_status="completed")
+    refused = dispatch_world_export_route("/api/worlds/single-world/export/ring-system-sheet",
+                                          query={}, worlds_root=str(worlds_root))
+    assert refused.status == 404

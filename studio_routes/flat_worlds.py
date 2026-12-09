@@ -455,13 +455,17 @@ def _geojson(_world_id: str, world_dir: str, _query: Mapping, _body: Any):
 def _svg(_world_id: str, world_dir: str, _query: Mapping, _body: Any):
     """The flat world as an SVG sheet (world/flat_library.py ``svg``)."""
     from world.flat_library import svg
+    from world.ring_system import system_for_ring_dir
     from world.ui_text import Text, error_body
+    from world.world_ids import export_stem
     from .parsers import BinaryResponse
     try:
         body = svg(world_dir).encode("utf-8")
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return JsonResponse(error_body(Text("Could not export the SVG map: {error}", error=str(exc))), 400)
-    return BinaryResponse(body, "image/svg+xml; charset=utf-8", cache_control="no-store")
+    dl_name = f"{export_stem(world_dir)}_map.svg" if system_for_ring_dir(world_dir) is not None else None
+    return BinaryResponse(body, "image/svg+xml; charset=utf-8", cache_control="no-store",
+                          download_name=dl_name)
 
 
 def get_flat_world(_world_id: str, world_dir: str, _query: Mapping, _params: Mapping
@@ -770,8 +774,8 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
     }) | CLIMATE_READS | PEOPLE_READS | REGION_READS | NATION_READS | TRAVEL_READS
     | HISTORY_READS | ATLAS_READS | RENDER_READS,
     "world_exports": frozenset({"export/hexcrawl", "export/vtt-map", "export/foundry-module", "export/heightmap", "export/obj", "export/stl", "export/glb",
-                                "export/project_backup", "export/mbtiles",
-                                "export/xyz-tiles", "recipe",
+                                "export/layers", "export/project_backup", "export/mbtiles",
+                                "export/xyz-tiles", "recipe", "export/ring-system-sheet",
                                 "codex/zip", "export/story-canvas", "export/star-poster/plan",
                                 "export/star-poster/pdf"}) | ATLAS_EXPORTS,
     "world_mutations": frozenset({
@@ -807,6 +811,7 @@ def _tail(pattern: str) -> str:
 SYSTEM_LEVEL_ROUTES: dict[str, frozenset[str]] = {
     "world_read": frozenset({"ring-system"}),
     "world_actions": frozenset({"home-fate"}),
+    "world_exports": frozenset({"export/project_backup", "recipe", "export/ring-system-sheet"}),
     "world_mutations": frozenset({"", "ring-system"}),
     "jobs": frozenset({"duplicate", "world-setup", "flat-sculpt"}),
 }

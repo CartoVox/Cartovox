@@ -5870,6 +5870,8 @@
               <dl id="flat-world-card-facts" class="flat-world-facts"></dl>
               <a id="flat-world-download" class="btn btn-ghost btn-sm btn-block" download
                  data-i18n="Download this map (PNG)">Download this map (PNG)</a>
+              <a id="ring-system-sheet-download" class="btn btn-ghost btn-sm btn-block" download hidden
+                 data-i18n="Download system sheet (SVG)">Download system sheet (SVG)</a>
               <details id="flat-world-night" class="flat-world-sculpt">
                 <summary data-i18n="Day &amp; night">Day &amp; night</summary>
                 <p class="side-note" data-i18n="Where it is night on the sheet at a month and hour, as the sun or suns stand.">Where it is night on the sheet at a month and hour, as the sun or suns stand.</p>
@@ -7053,6 +7055,13 @@
                                  data-tip="One SVG of the world sheet at A3, land in height bands, at once: no layers to choose" data-i18n-attrs="data-tip">
                                 <span class="export-item-text">
                                   <span class="export-item-title" data-i18n="Vector map, quick">Vector map, quick</span>
+                                </span>
+                                <span class="export-badge">SVG</span>
+                              </a>
+                              <a href="#" id="btn-dl-ring-system-sheet" class="export-item" role="menuitem" hidden
+                                 data-tip="One page drawing every ring in the system with its name, radius, tilt and the syzygy cycle" data-i18n-attrs="data-tip">
+                                <span class="export-item-text">
+                                  <span class="export-item-title" data-i18n="Ring system sheet">Ring system sheet</span>
                                 </span>
                                 <span class="export-badge">SVG</span>
                               </a>
@@ -13020,6 +13029,11 @@
               aria-label="Close" data-i18n-attrs="aria-label">&times;</button>
     </header>
     <p class="side-note" data-keep-note data-i18n="Tick what this export should include. A destination selects the layers. Export writes the same files as before.">Tick what this export should include. A destination selects the layers. Export writes the same files as before.</p>
+    <fieldset id="import-export-ring-row" hidden>
+      <legend data-i18n="Ring to export">Ring to export</legend>
+      <p class="side-note" data-keep-note data-i18n="Per-ring exports use this ring; the system sheet and project backup cover every ring.">Per-ring exports use this ring; the system sheet and project backup cover every ring.</p>
+      <select id="import-export-ring-select" aria-label="Ring to export" data-i18n-attrs="aria-label"></select>
+    </fieldset>
     <form id="export-layers-form">
       <fieldset>
         <legend data-i18n="Destination">Destination</legend>
@@ -13073,6 +13087,7 @@
         <div class="import-export-kind"><label><input type="checkbox" data-kind="seasonal" data-export-button="btn-dl-seasonal-plates" data-export-setup="true" aria-describedby="import-export-why-seasonal"><span data-i18n="Seasonal plates">Seasonal plates</span></label></div>
         <div class="import-export-kind"><label><input type="checkbox" data-kind="vector" data-export-button="btn-dl-vector-map" data-export-setup="true" aria-describedby="import-export-why-vector"><span data-i18n="Vector map">Vector map</span></label></div>
         <div class="import-export-kind"><label><input type="checkbox" data-kind="svg" data-export-button="btn-dl-svg" aria-describedby="import-export-why-vector"><span data-i18n="Vector map, quick">Vector map, quick</span></label></div>
+        <div class="import-export-kind" id="import-export-ring-sheet-row" hidden><label><input type="checkbox" data-kind="ring-system-sheet" data-export-button="btn-dl-ring-system-sheet" aria-describedby="import-export-why-vector"><span data-i18n="Ring system sheet">Ring system sheet</span></label></div>
         <div class="import-export-kind"><label><input type="checkbox" data-kind="atlas" data-export-button="btn-dl-atlas-pdf" data-export-setup="true" aria-describedby="import-export-why-atlas"><span data-i18n="Bound atlas">Bound atlas</span></label></div>
         <div class="import-export-kind"><label><input type="checkbox" data-kind="large" data-export-button="btn-dl-large-map" data-export-setup="true" aria-describedby="import-export-why-other"><span data-i18n="Large map">Large map</span></label></div>
         <div class="import-export-kind"><label><input type="checkbox" data-kind="heightmap" data-export-button="btn-dl-heightmap-16" aria-describedby="import-export-why-height"><span data-i18n="Heightmap, 16-bit">Heightmap, 16-bit</span></label></div>

@@ -152,7 +152,7 @@
         ['btn-dl-waterman', 'Waterman butterfly'], ['btn-dl-icosahedron', 'Icosahedron'],
         ['btn-dl-polyhedral-map', 'Polyhedral world map'], ['btn-dl-globe-gores', 'Paper globe gores']]],
       ['vector', [['btn-dl-vector-map', 'Vector map'], ['btn-dl-sea-chart', 'Sea chart poster'],
-        ['btn-dl-svg', 'Vector map, quick'],
+        ['btn-dl-svg', 'Vector map, quick'], ['btn-dl-ring-system-sheet', 'Ring system sheet'],
         ['btn-dl-view-svg', 'This map as vectors'], ['btn-dl-vector-zip', 'Vector bundle'],
         ['btn-dl-schematic-map', 'Schematic network map'], ['btn-dl-style-pack', 'Style pack']]],
       ['books', [['btn-dl-atlas-pdf', 'Bound atlas'], ['btn-dl-atlas-pdf-quick', 'Bound atlas, quick'],

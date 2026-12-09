@@ -409,10 +409,23 @@
 
     function renderRingPicker() {
       const picker = el('ring-system-picker');
-      if (!picker) return;
       const system = open() ? (card?.ring_system || world?.ring_system || null) : null;
       const rings = Array.isArray(system?.rings) ? system.rings : [];
-      if (!system || rings.length < 2) {
+      const isSystem = Boolean(system && rings.length >= 2);
+      const sheetMenu = el('btn-dl-ring-system-sheet');
+      if (sheetMenu) sheetMenu.hidden = !isSystem;
+      const sheetCard = el('ring-system-sheet-download');
+      if (sheetCard) {
+        sheetCard.hidden = !isSystem;
+        if (isSystem && world?.id) {
+          const lang = globalThis.__atlasInterfaceLanguage?.language?.() || 'en';
+          sheetCard.href = `/api/worlds/${encodeURIComponent(world.id)}/export/ring-system-sheet?format=svg&lang=${encodeURIComponent(lang)}`;
+        } else {
+          sheetCard.removeAttribute('href');
+        }
+      }
+      if (!picker) return;
+      if (!isSystem) {
         picker.hidden = true;
         return;
       }

@@ -118,12 +118,30 @@ def export_stem(world_dir: str) -> str:
 
     ``ashen-reach_project.cartovox`` rather than the folder's id; the id
     when the name has no Latin letters to make a stem of (``world`` would
-    say nothing about which world).
+    say nothing about which world). For a ring sheet inside a ring system,
+    combines the system stem and the ring's display name so per-ring exports
+    stay distinct on disk.
     """
     import os
     from .manifest import load_manifest
+    norm = os.path.normpath(world_dir)
+    if os.path.basename(os.path.dirname(norm)) == "rings":
+        from .ring_system import system_for_ring_dir
+        ctx = system_for_ring_dir(norm)
+        if ctx is not None:
+            system_root, system, ring = ctx
+            sys_name = str((load_manifest(system_root) or {}).get("name")
+                           or system.get("name") or "").strip()
+            sys_slug = world_slug(sys_name)
+            if sys_slug == FALLBACK_SLUG and sys_name.lower() != FALLBACK_SLUG:
+                sys_slug = os.path.basename(os.path.normpath(system_root))
+            ring_name = str(ring.get("name") or "").strip()
+            ring_slug = world_slug(ring_name)
+            if ring_slug == FALLBACK_SLUG and ring_name.lower() != FALLBACK_SLUG:
+                ring_slug = str(ring.get("id") or os.path.basename(norm))
+            return f"{sys_slug}_{ring_slug}"
     name = str((load_manifest(world_dir) or {}).get("name") or "").strip()
     slug = world_slug(name)
     if slug == FALLBACK_SLUG and name.lower() != FALLBACK_SLUG:
-        return os.path.basename(os.path.normpath(world_dir))
+        return os.path.basename(norm)
     return slug

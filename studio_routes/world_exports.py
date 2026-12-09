@@ -1613,6 +1613,28 @@ def get_codex_zip(world_id: str, world_dir: str, _query: Query,
         content_type="application/zip")
 
 
+def get_ring_system_sheet(_world_id: str, world_dir: str, query: Query,
+                          _params: Mapping[str, str]) -> RouteResponse:
+    """One-page sheet drawing every ring in a ring system with names, radii, tilts and syzygy."""
+    from world import ring_system_sheet
+    from world.ui_text import language
+    fmt = (_query_value(query, "format", "svg") or "svg").strip().lower()
+    paper = (_query_value(query, "paper", "a4") or "a4").strip().lower()
+    lang = language(_query_value(query, "lang", "") or _query_value(query, "language", "en"))
+    try:
+        body = ring_system_sheet.draw(world_dir, fmt=fmt, paper=paper, language=lang)
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return JsonResponse(error_body(exc), 400)
+    return BinaryResponse(
+        body,
+        ring_system_sheet.FORMATS[fmt],
+        cache_control="no-store",
+        download_name=f"{_stem(world_dir)}_ring_system_sheet.{fmt}",
+    )
+
+
 def get_beta_docx_export(_world_id: str, world_dir: str, query: Query,
                          _params: Mapping[str, str]) -> RouteResponse:
     """Export one manuscript chapter as a beta-reader .docx document."""
@@ -1852,6 +1874,8 @@ WORLD_EXPORT_ROUTES = (
                  "export/ellipsus", get_ellipsus),
     _world_route("/api/worlds/{world_id}/codex/zip", "codex/zip",
                  get_codex_zip),
+    _world_route("/api/worlds/{world_id}/export/ring-system-sheet",
+                 "export/ring-system-sheet", get_ring_system_sheet),
 )
 
 
