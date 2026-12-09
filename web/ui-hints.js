@@ -194,7 +194,7 @@
       }
       // A native modal makes the rest of the document inert. Its tooltip
       // belongs inside the dialog, above its content and scroll clipping.
-      const modal = owner.closest('dialog:modal');
+      const modal = owner.closest('dialog:modal, [role="dialog"][aria-modal="true"]');
       const host = modal || doc.body;
       if (tip.parentElement !== host) host.appendChild(tip);
       if (modal) tip.setAttribute('popover', 'manual');
@@ -226,11 +226,54 @@
       return language.t(text);
     }
 
+    // A control and its caption share one explanation. Read linked field help
+    // at hover time so rebuilt rows and language changes cannot leave a stale tip.
+    function fieldCaption(label) {
+      if (!label) return '';
+      if (label.dataset.i18n) return t(label.dataset.i18n);
+      const caption = label.querySelector(':scope > span:not(.switch-track), :scope > strong');
+      if (caption?.dataset.i18n) return t(caption.dataset.i18n);
+      const text = Array.from((caption || label).childNodes)
+        .filter(node => node.nodeType === 3).map(node => node.textContent).join(' ').trim();
+      return text;
+    }
+
+    function fieldHelp(control) {
+      const description = control.getAttribute('aria-description');
+      if (description) return said(control, description);
+      const ids = control.getAttribute('aria-describedby');
+      if (ids) {
+        const notes = ids.split(/\s+/).map(id => doc.getElementById(id)).filter(node =>
+          node && !node.matches('[aria-live], [role="status"], [role="alert"], .ui-tip'));
+        const text = notes.map(noteText).filter(Boolean).join(' ');
+        if (text) return text;
+      }
+      if (!control.matches('input, select, textarea')) return '';
+      const label = control.closest('label') || control.labels?.[0];
+      const ownTip = label?.getAttribute('data-tip');
+      if (ownTip) return said(label, ownTip);
+      const mark = label?.querySelector('.hint-mark');
+      const folded = (mark?.hintSources || []).map(noteText).filter(Boolean).join(' ');
+      if (folded) return folded;
+      const field = control.getAttribute('aria-label') || fieldCaption(label);
+      if (control.matches('.settings-option input[type=radio], .theme-choice input[type=radio]')) {
+        const legend = control.closest('fieldset')?.querySelector(':scope > legend');
+        const setting = legend?.dataset.i18n ? t(legend.dataset.i18n) : '';
+        const option = label?.querySelector('strong')?.textContent || field;
+        if (setting && option) return t('Set {setting} to {option} on this computer.', {setting, option});
+      }
+      const scope = control.closest('[data-field-tip]');
+      return scope && field ? t(scope.dataset.fieldTip, {field}) : '';
+    }
+
     function tipTextFor(element) {
       if (element.classList.contains('hint-mark')) {
         return (element.hintSources || []).map(noteText).filter(Boolean).join('\n\n');
       }
-      return said(element, (element.getAttribute('data-tip') || '').trim());
+      const explicit = element.getAttribute('data-tip');
+      if (explicit) return said(element, explicit.trim());
+      if (element.matches('[data-panel-close]')) return t('Dismiss this panel to return to the view beneath it.');
+      return fieldHelp(element);
     }
 
     /* An icon-only control shows no words of its own, so its tip leads with
@@ -354,7 +397,12 @@
 
     function tipTarget(node) {
       if (!node || node.nodeType !== 1) return null;
-      return node.closest('[data-tip], [data-tip-name], .hint-mark');
+      const target = node.closest('[data-tip], [data-tip-name], .hint-mark, [data-panel-close], '
+        + '[aria-description], [aria-describedby], button, a, [role=button], input, select, textarea, label');
+      if (target?.matches('label') && !target.hasAttribute('data-tip')) {
+        return target.control || target;
+      }
+      return target;
     }
 
     function onPointerOver(event) {
@@ -402,7 +450,7 @@
         // The old owner's coordinates must not cancel the next pending tip.
         const under = doc.elementFromPoint(pointerLocation.x, pointerLocation.y);
         if (!owner.isConnected || !owner.getClientRects().length
-            || !(under && owner.contains(under))) hideTip();
+            || !(under && (owner.contains(under) || tipTarget(under) === owner))) hideTip();
       });
     }
     function onPointerDown(event) {
@@ -775,7 +823,12 @@
       tip = null;
     }
 
-    return Object.freeze({ init, dispose, refresh: scan, hide: hideTip });
+    function explanationFor(node) {
+      const owner = tipTarget(node);
+      return owner && !yieldsToReason(owner) ? tipTextFor(owner) : '';
+    }
+
+    return Object.freeze({ init, dispose, refresh: scan, hide: hideTip, explanationFor });
   }
 
   const api = {

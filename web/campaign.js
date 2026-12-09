@@ -918,14 +918,14 @@ function renderCampaignEditor(campaign) {
     `<option value="${escapeHtml(view.id)}" ${view.id === campaign.base_map_view ? 'selected' : ''}>${escapeHtml(t(view.title))}</option>`
   ).join('');
   el.mapViews.innerHTML = views.map(view => `
-    <label><input type="checkbox" data-campaign-map-view="${escapeHtml(view.id)}"
+    <label data-tip="${escapeHtml(t('Choose whether players can see {name} in this campaign.', {name: t(view.title)}))}"><input type="checkbox" data-campaign-map-view="${escapeHtml(view.id)}"
       ${campaign.visible_map_views?.includes(view.id) ? 'checked' : ''}>
       <span>${escapeHtml(t(view.title))}</span><em>${escapeHtml(t(view.group_label || mapGroupTitle(view.group)))}</em></label>`
   ).join('') || `<p class="side-note">${escapeHtml(t('No whole-world map views are available.'))}</p>`;
 
   const categories = state.loreMapData?.categories || [];
   el.loreCategories.innerHTML = categories.map(category => `
-    <label><input type="checkbox" data-campaign-lore-category="${escapeHtml(category.id)}"
+    <label data-tip="${escapeHtml(t('Choose whether players can see {name} in this campaign.', {name: category.label}))}"><input type="checkbox" data-campaign-lore-category="${escapeHtml(category.id)}"
       ${campaign.visible_lore_categories?.includes(category.id) ? 'checked' : ''}>
       <i style="--marker-colour:${escapeHtml(category.colour || '#e4b85f')}"></i>
       <span>${escapeHtml(category.label)}</span><em>${deviceNumber(Number(category.count || 0))}</em></label>`
@@ -933,7 +933,7 @@ function renderCampaignEditor(campaign) {
 
   const secrets = campaignSecretFeatures();
   el.featureReveals.innerHTML = secrets.map(feature => `
-    <label><input type="checkbox" data-campaign-feature="${escapeHtml(feature.id)}"
+    <label data-tip="${escapeHtml(t('Choose whether players can see {name} in this campaign.', {name: feature.name}))}"><input type="checkbox" data-campaign-feature="${escapeHtml(feature.id)}"
       ${campaign.revealed_feature_ids?.includes(feature.id) ? 'checked' : ''}>
       <span><strong>${escapeHtml(feature.name)}</strong><small>${escapeHtml(feature.kind || feature.category)}</small></span></label>`
   ).join('') || `<p class="side-note">${escapeHtml(t('No secret pins or wonders have been authored yet.'))}</p>`;

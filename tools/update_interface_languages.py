@@ -130,6 +130,7 @@ def marked_keys(source):
         key=next(group for group in match.groups() if group is not None)
         keys.append(('t()',re.sub(r"\\(['\"\\])",r'\1',key)))
     keys+=[('data-i18n',html.unescape(a or b)) for a,b in MARKED.findall(source)]
+    keys += [('field tip', html.unescape(key)) for key in re.findall(r'data-field-tip="([^"$]+)"', source)]
     for markup,script,key in DECLARED.findall(source):
         keys.append((markup or script[0].lower()+script[1:],key))
     for match in OPENING.finditer(source):

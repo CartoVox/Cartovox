@@ -188,6 +188,7 @@
       const tags = [...new Set((catalogue?.worlds || []).flatMap(world => world.tags || []))]
         .sort((a, b) => tagLabel(a).localeCompare(tagLabel(b)));
       node('discover-tags').innerHTML = tags.map(tag => `<button type="button" class="discover-tag"
+        data-tip="${esc(t('Filter the world list by {name}.', {name: tagLabel(tag)}))}"
         data-discover-tag="${esc(tag)}" aria-pressed="${filters.tags.has(tag)}">${esc(tagLabel(tag))}</button>`).join('');
       const rarity = node('discover-rarity');
       rarity.innerHTML = [`<option value="">${esc(t('Any rarity'))}</option>`]
@@ -196,7 +197,7 @@
     }
 
     function cardHtml(world) {
-      return `<li><button type="button" class="discover-card" data-discover-open="${esc(world.id)}"
+      return `<li><button type="button" class="discover-card" data-tip="${esc(t('Preview {name} before building it.', {name: world.name}))}" data-discover-open="${esc(world.id)}"
           data-rarity="${esc(world.rarity)}" aria-label="${esc(t('Open {name}', { name: world.name }))}">
         <span class="discover-card-picture"><img src="${ASSETS}${esc(world.previews.map)}" alt="" loading="lazy" decoding="async"></span>
         <span class="discover-card-body">
@@ -291,7 +292,7 @@
        or how many things a collection holds. */
     function pickButton(attribute, id, label, meta, row, pressed = null) {
       const picture = row.picture || ASSETS + row.previews.map;
-      return `<button type="button" class="discover-pick" ${attribute}="${esc(id)}"
+      return `<button type="button" class="discover-pick" data-tip="${esc(t('Browse {name} in Discover.', {name: label}))}" ${attribute}="${esc(id)}"
         aria-controls="discover-grid"${pressed === null ? '' : ` aria-pressed="${pressed}"`}>
         <img src="${esc(picture)}" alt="" loading="lazy"><span class="discover-pick-text">
         <span class="discover-pick-name">${esc(label)}</span><span class="discover-pick-meta">${esc(meta)}</span></span></button>`;
@@ -324,7 +325,7 @@
         // The name is said as "Worlds, 47": the badge is a separate box, and
         // browsers joined the boxes' text with a stray space ("Worlds , 47").
         const label = `${t(shelves[id])}, ${counts[id] || 0}`;
-        return `<button type="button" role="tab" class="discover-shelf" data-discover-shelf="${id}"
+        return `<button type="button" role="tab" class="discover-shelf" data-tip="${esc(t('Browse {name} in Discover.', {name: t(shelves[id])}))}" data-discover-shelf="${id}"
           aria-label="${esc(label)}" aria-selected="${chosen}" aria-controls="discover-grid"
           tabindex="${reachable ? 0 : -1}"><span class="discover-shelf-name">${esc(t(shelves[id]))}</span><span
           class="discover-shelf-count" aria-hidden="true">${counts[id] || 0}</span></button>`;

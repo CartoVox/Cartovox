@@ -217,11 +217,12 @@
         const rows = minerals().filter(row => row.group === group.id);
         const on = rows.filter(row => !hidden.has(row.id)).length;
         return `<fieldset class="deposits-group" data-deposit-group-box="${escapeHtml(group.id)}">
-          <legend><label><input type="checkbox" data-deposit-group="${escapeHtml(group.id)}"
+          <legend><label data-tip="${escapeHtml(t('Show or hide all {name} deposits on the map and in the results.', {name: t(group.label)}))}"><input type="checkbox" data-deposit-group="${escapeHtml(group.id)}"
             ${on === rows.length ? 'checked' : ''}${on > 0 && on < rows.length ? ' data-mixed="true"' : ''}>
             <svg class="deposits-key-shape" viewBox="-7 -7 14 14" aria-hidden="true"><path d="${shape(group.id)}"/></svg>
             ${escapeHtml(t(group.label))}</label></legend>
-          ${rows.map(row => `<label class="deposits-mineral${row.total ? '' : ' is-empty'}">
+          ${rows.map(row => `<label class="deposits-mineral${row.total ? '' : ' is-empty'}"
+            data-tip="${escapeHtml(t('Show or hide all {name} deposits on the map and in the results.', {name: kindName(row.id)}))}">
             <input type="checkbox" data-deposit-mineral="${escapeHtml(row.id)}"
               ${hidden.has(row.id) ? '' : 'checked'}>
             <span class="deposits-swatch" style="--deposit-colour:${escapeHtml(row.colour)}"></span>

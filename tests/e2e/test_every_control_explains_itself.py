@@ -1,4 +1,4 @@
-"""Audit: every visible control explains itself on hover (UFL3, phase 1).
+"""Every visible control explains itself on hover.
 
 The owner (9 Dec): "Make sure every button and option has an explanation on
 mouse hover (I found Folded belt has none, there might be more)." The app's
@@ -10,10 +10,8 @@ never repeats the label.
 This journey walks the whole app -- a fixture globe and a Sketch ringworld --
 and records, per surface, every visible enabled button, link-button, toggle,
 segmented option/chip, checkbox/radio and select/range that has no
-explanation. It writes the list to /tmp/cvx-ufl3/missing-control-tips.json
-(never committed) for the writing passes that follow. Phase 1 only records;
-the gate (a short allow-list of controls whose label is already a full
-explanation) comes once the tips are written.
+explanation. Missing explanations and unreached surfaces fail the journey. Each viewport
+writes a separate diagnostic report outside the repository.
 """
 
 from __future__ import annotations
@@ -33,11 +31,10 @@ pytestmark = [
     pytest.mark.e2e,
     pytest.mark.merge_on_demand,
     pytest.mark.viewports(
-        "desktop", reason="one exhaustive audit; the tip layer does not depend on layout"),
+        "desktop", "compact", reason="both navigation layouts must expose their control explanations"),
 ]
 
-OUTPUT = (Path(os.environ.get("CVX_UFL3_OUT", "/tmp/cvx-ufl3"))
-          / "missing-control-tips.json")
+OUTPUT_DIR = Path(os.environ.get("CVX_UFL3_OUT", "/tmp/cvx-ufl3"))
 
 #: Which workspace a surface belongs to. The audit's whole point is the
 #: per-workspace totals, and a surface name is the only thing the sweep keeps.
@@ -101,7 +98,8 @@ def workspace_of(surface: str) -> str:
 SCAN = r"""
 () => {
   const visible = el => {
-    if (!el.getClientRects().length) return false;
+    if (!el.getClientRects().length || !el.checkVisibility({visibilityProperty: true})) return false;
+    if (el.closest('[inert]')) return false;
     const style = getComputedStyle(el);
     return style.visibility !== 'hidden' && style.display !== 'none';
   };
@@ -109,29 +107,14 @@ SCAN = r"""
     || el.getAttribute('aria-disabled') === 'true'
     || el.getAttribute('data-disabled-reason')
     || el.classList.contains('disabled') || el.classList.contains('is-disabled');
-  const noteText = node => !node.hidden ? (node.textContent || '').replace(/\s+/g, ' ').trim() : '';
-  const tipOn = el => (el.getAttribute('data-tip') || '').trim()
-    || (el.getAttribute('title') || '').trim();
-  const explainedByNotes = el => {
-    if ((el.hintNotes || []).some(note => noteText(note))) return true;
-    const label = el.labels && el.labels.length ? el.labels[0] : el.closest('label');
-    if (!label) return false;
-    if (tipOn(label)) return true;
-    if ((label.hintNotes || []).some(note => noteText(note))) return true;
-    return [...label.querySelectorAll('.hint-mark:not([hidden])')]
-      .some(mark => (mark.hintSources || []).some(note => noteText(note)));
-  };
-  const described = el => (el.getAttribute('aria-describedby') || '')
-    .split(/\s+/).filter(Boolean)
-    .some(id => { const node = document.getElementById(id); return node && noteText(node); });
-  const explained = el => Boolean(tipOn(el)) || explainedByNotes(el) || described(el);
+  const explained = el => window.AtlasUiHints.instance.explanationFor(el).trim();
   // A modal owns the screen; controls behind it cannot be reached. A
   // non-modal panel (an aside, an open details) does not, so the audit
   // stays on the whole page for it.
   const dialogs = [...document.querySelectorAll(
     'dialog[open]:modal, [role="dialog"][aria-modal="true"]')].filter(visible);
   const root = dialogs.length ? dialogs[dialogs.length - 1] : document.body;
-  const selector = 'button, a[role=button], a.btn, .btn, [role=switch], [role=tab], '
+  const selector = 'button, [role=button], a.btn, .btn, [role=menuitem], [role=switch], [role=tab], '
     + '[role=radio], [role=option], [aria-pressed], input[type=checkbox], '
     + 'input[type=radio], select, input[type=range]';
   const named = el => (el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
@@ -169,6 +152,7 @@ class TipSweep(Sweep):
 
     def __init__(self, atlas_page, theme):
         super().__init__(atlas_page, theme)
+        self.output = OUTPUT_DIR / f"missing-control-tips-{atlas_page.viewport['name']}.json"
         self.checked = 0
         self.surfaces: list[dict] = []
         self.controls: dict[str, dict] = {}
@@ -248,8 +232,8 @@ class TipSweep(Sweep):
             total["missing"] = len(total.pop("missing_keys"))
         top = sorted(unique, key=lambda row: (
             len(row["surfaces"]), row["occurrences"]), reverse=True)[:30]
-        OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-        OUTPUT.write_text(json.dumps({
+        self.output.parent.mkdir(parents=True, exist_ok=True)
+        self.output.write_text(json.dumps({
             "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
             "viewport": self.atlas.viewport["name"],
             "totals": {
@@ -373,7 +357,7 @@ def _extra_surfaces(atlas_page, sweep: TipSweep) -> None:
 
 
 def test_every_control_explains_itself(atlas_page):
-    """Phase 1: record the controls that explain nothing, never fail them."""
+    """Every reached control must offer a hover explanation on this layout."""
     page = atlas_page.page
     page.wait_for_function("() => window.AtlasUiHints")
     atlas_page.open_fixture_world()
@@ -402,7 +386,9 @@ def test_every_control_explains_itself(atlas_page):
         message for message in atlas_page.failures.request_failures
         if not any(text in message for text in ignored)]
     assert sweep.surfaces, "the audit reached no surface at all"
-    assert OUTPUT.is_file(), f"the audit wrote no list at {OUTPUT}"
+
     print(f"UFL3 audit: {sweep.checked} controls checked over "
           f"{len(sweep.surfaces)} surfaces; {len(sweep.controls)} distinct "
-          f"controls without an explanation. List: {OUTPUT}")
+          f"controls without an explanation. List: {sweep.output}")
+    assert not sweep.unreached, sweep.unreached
+    assert not sweep.controls, f"{len(sweep.controls)} missing explanations. See {sweep.output}"

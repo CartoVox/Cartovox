@@ -22,6 +22,11 @@
 
   const STATES = Object.freeze(['allowed', 'any', 'forbidden']);
   const STATE_LABELS = Object.freeze({ allowed: 'Allowed', any: 'Any', forbidden: 'Never' });
+  const STATE_TIPS = {
+    allowed: 'Add this family to the list used for generated names.',
+    any: 'Let the world choose automatically unless you have marked any family Allowed.',
+    forbidden: 'Exclude this family from generated names.',
+  };
   // Interface words in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -100,7 +105,7 @@
               ? '<span class="family-rule-note" data-i18n="choose Allowed to use">choose Allowed to use</span>' : ''}</span>
           <span class="family-rule-states">${STATES.map(each => `
             <button type="button" class="family-rule-state is-${each}"
-                    data-family-rule="${escape(row.id)}" data-rule="${each}"
+                    data-tip="${escape(t(STATE_TIPS[each]))}" data-family-rule="${escape(row.id)}" data-rule="${each}"
                     aria-pressed="${each === state ? 'true' : 'false'}"
                     aria-label="${escape(row.label)}: ${escape(t(STATE_LABELS[each]))}" data-i18n="${STATE_LABELS[each]}">${escape(t(STATE_LABELS[each]))}</button>`).join('')}
           </span>

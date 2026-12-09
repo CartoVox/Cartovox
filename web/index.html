@@ -1018,7 +1018,7 @@
              is the same sheet with data-region-shape="disc": its size, where
              the sun goes, its span and its Edge instead of a region's size,
              coast and latitude; one disc instead of places to choose. -->
-        <section id="create-region" class="create-region" hidden data-region-step="describe"
+        <section id="create-region" data-field-tip="Set {field} for the world you are about to build." class="create-region" hidden data-region-step="describe"
                  data-region-shape="region" aria-labelledby="create-region-title">
           <header class="create-region-head">
             <div class="create-region-intro">
@@ -1472,7 +1472,7 @@
           </nav>
           <div class="brief-panel create-frame-pane">
 
-            <section id="brief-section-story" class="brief-section" role="tabpanel"
+            <section id="brief-section-story" data-field-tip="Set {field} in the brief used to find and build worlds." class="brief-section" role="tabpanel"
                      data-brief-section="story" aria-labelledby="brief-tab-story" hidden>
               <header class="brief-section-head">
                 <h2 data-i18n="Your story">Your story</h2>
@@ -1541,7 +1541,7 @@
                  each type, rendered from CartoVox itself
                  (tools/build_planet_thumbnails.py) -- and the climate it
                  holds. -->
-            <section id="brief-section-planet" class="brief-section" role="tabpanel"
+            <section id="brief-section-planet" data-field-tip="Set {field} in the brief used to find and build worlds." class="brief-section" role="tabpanel"
                      data-brief-section="planet" aria-labelledby="brief-tab-planet">
               <header class="brief-section-head"><h2 data-i18n="Planet &amp; climate">Planet &amp; climate</h2></header>
               <div class="brief-section-split">
@@ -1631,7 +1631,7 @@
             <!-- Shape of the land: the nine shapes as the pictures they
                  already are (tools/build_shape_thumbnails.py), three by three,
                  with how the land and sea behave beside them. -->
-            <section id="brief-section-land" class="brief-section" role="tabpanel"
+            <section id="brief-section-land" data-field-tip="Set {field} in the brief used to find and build worlds." class="brief-section" role="tabpanel"
                      data-brief-section="land" aria-labelledby="brief-tab-land" hidden>
               <header class="brief-section-head">
                 <h2 data-i18n="Shape of the land">Shape of the land</h2>
@@ -1729,7 +1729,7 @@
 
             <!-- Peoples: the realms an author names and the ones the world
                  invents beside them, then how peoples, magic and lore run. -->
-            <section id="brief-section-peoples" class="brief-section" role="tabpanel"
+            <section id="brief-section-peoples" data-field-tip="Set {field} in the brief used to find and build worlds." class="brief-section" role="tabpanel"
                      data-brief-section="peoples" aria-labelledby="brief-tab-peoples" hidden>
               <header class="brief-section-head"><h2 data-i18n="Peoples &amp; realms">Peoples &amp; realms</h2></header>
               <div class="brief-section-split">
@@ -1796,7 +1796,7 @@
 
             <!-- Tongues: the world's language families and the tongues an
                  author has defined. -->
-            <section id="brief-section-tongues" class="brief-section" role="tabpanel"
+            <section id="brief-section-tongues" data-field-tip="Set {field} in the brief used to find and build worlds." class="brief-section" role="tabpanel"
                      data-brief-section="tongues" aria-labelledby="brief-tab-tongues" hidden>
               <header class="brief-section-head"><h2 data-i18n="Languages &amp; tongues">Languages &amp; tongues</h2></header>
               <details class="brief-group" id="brief-group-languages" open>
@@ -1918,7 +1918,7 @@
             <!-- Limits: what the world must have, would rather have, and
                  must avoid, counted where it can be measured. A Prefer rule
                  raises a candidate's score and never rules one out. -->
-            <section id="brief-section-limits" class="brief-section" role="tabpanel"
+            <section id="brief-section-limits" data-field-tip="Set {field} in the brief used to find and build worlds." class="brief-section" role="tabpanel"
                      data-brief-section="limits" aria-labelledby="brief-tab-limits" hidden>
               <header class="brief-section-head"><h2 data-i18n="Must have, prefer &amp; avoid">Must have, prefer &amp; avoid</h2></header>
               <p class="side-note" data-keep-note data-i18n="Set the checks that matter to you. Must have and Avoid affect candidate fit; Prefer helps rank candidates. Tight limits may leave no matching world. Preview measurements can change at finer detail; the finished world&#x27;s checks show what held. Imported or drawn maps keep your supplied geography; these checks do not reshape it.">Set the checks that matter to you. Must have and Avoid affect candidate fit; Prefer helps rank candidates.
@@ -2429,8 +2429,8 @@
                 <!-- Retain the brief's stored field for existing search and
                      autosave readers; Candidates is its only visible editor. -->
                 <select id="brief-budget" hidden aria-hidden="true" tabindex="-1"><option value="24" data-time="20 s" data-i18n="Quick">Quick</option><option value="36" data-time="25 s" selected data-i18n="Thorough">Thorough</option><option value="72" data-time="50 s" data-i18n="Deep">Deep</option><option value="120" data-time="1½ min" data-i18n="Extended">Extended</option><option value="256" data-time="3 min" data-i18n="Exhaustive">Exhaustive</option><option value="512" data-time="5 min" data-i18n="Maximum">Maximum</option></select>
-                <button type="button" id="btn-roll-batch" class="btn btn-primary"><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg><span id="candidate-search-label" data-i18n="Find 12 strong matches">Find 12 strong matches</span><small id="candidate-rail-cost" hidden data-i18n="about 25 s">about 25 s</small></button>
-              <details id="candidate-search-options" class="candidate-search-options" data-depth="advanced">
+                <button type="button" id="btn-roll-batch" class="btn btn-primary" data-i18n-attrs="title" title="Score seeds against the brief"><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg><span id="candidate-search-label" data-i18n="Find 12 strong matches">Find 12 strong matches</span><small id="candidate-rail-cost" hidden data-i18n="about 25 s">about 25 s</small></button>
+              <details id="candidate-search-options" data-field-tip="Set {field} for the next candidate search." class="candidate-search-options" data-depth="advanced">
                 <summary data-i18n="Search controls">Search controls</summary>
                 <label class="brief-field"><span data-i18n="Shortlist size">Shortlist size</span><select id="candidate-result-count"><option value="6">6</option><option value="12" selected>12</option><option value="24">24</option></select></label>
                 <label class="brief-field"><span data-i18n="Shape diversity">Shape diversity</span><select id="candidate-search-diversity"><option value="0" data-i18n="Brief fit first">Brief fit first</option><option value="24" data-i18n="Gentle variety">Gentle variety</option><option value="48" selected data-i18n="Balanced variety">Balanced variety</option><option value="96" data-i18n="Explore different shapes">Explore different shapes</option></select></label>
@@ -6653,7 +6653,7 @@
                   <input id="deposits-search" type="search" autocomplete="off"
                          placeholder="Search tin, silver, a town…"
                          aria-label="Search deposits by mineral, name, town or grade" data-i18n-attrs="placeholder aria-label">
-                  <select id="deposits-status" aria-label="Show worked or undiscovered deposits" data-i18n-attrs="aria-label">
+                  <select id="deposits-status" aria-label="Show worked or undiscovered deposits" data-i18n-attrs="title aria-label" title="Show worked or undiscovered deposits">
                     <option value="" data-i18n="Worked and undiscovered">Worked and undiscovered</option>
                     <option value="worked" data-i18n="Worked only">Worked only</option>
                     <option value="undiscovered" data-i18n="Undiscovered only">Undiscovered only</option>
@@ -7468,7 +7468,7 @@
                     <span id="map-look-defaults-status" class="map-style-note" role="status" aria-live="polite"></span>
                   </div>
                   <label id="ringworld-loop-control" class="map-detail-control" hidden>
-                    <input id="ringworld-loop-toggle" type="checkbox"><span id="ringworld-loop-label" data-i18n="Loop the ringworld map">Loop the ringworld map</span>
+                    <input id="ringworld-loop-toggle" type="checkbox" data-i18n-attrs="title" title="Drag or scroll sideways to follow the belt through any number of laps."><span id="ringworld-loop-label" data-i18n="Loop the ringworld map">Loop the ringworld map</span>
                   </label>
                   <button id="ringworld-folded-view" type="button" class="btn btn-ghost" hidden data-i18n="Folded belt" data-i18n-attrs="title" title="Follow the belt from left to right across each line. Select a sector to edit on the map or generate finer detail.">Folded belt</button>
                   <button id="torus-doughnut-view" type="button" class="btn btn-ghost" hidden data-i18n="Doughnut view">Doughnut view</button>
@@ -10549,7 +10549,7 @@
     <!-- The existing PDF plan is shown before the expensive file request.
          Quick export reaches the same progress surface but starts the A4,
          labelled default immediately. -->
-    <div id="atlas-pdf-modal" class="modal hidden" role="dialog" aria-modal="true"
+    <div id="atlas-pdf-modal" data-field-tip="Set {field} for the atlas PDF you download." class="modal hidden" role="dialog" aria-modal="true"
          aria-labelledby="atlas-pdf-title" data-interaction-state="idle">
         <template data-panel-markup="map-printing">
       <div class="modal-content atlas-pdf-content">
@@ -10609,7 +10609,7 @@
              aria-live="polite" data-panel-status></p>
         </div>
         <div class="modal-foot">
-          <button type="button" id="btn-atlas-pdf-cancel" class="btn btn-ghost" data-i18n="Close">Close</button>
+          <button type="button" id="btn-atlas-pdf-cancel" class="btn btn-ghost" data-i18n="Close" data-i18n-attrs="title" title="Dismiss this panel to return to the view beneath it.">Close</button>
           <button type="button" id="btn-atlas-pdf-review" class="btn btn-ghost" data-i18n="Check again" data-tip="Read the saved plates again, after drawing them elsewhere" data-i18n-attrs="data-tip">Check again</button>
           <button type="button" id="btn-atlas-pdf-stop" class="btn btn-ghost hidden" data-i18n="Stop export">Stop export</button>
           <button type="button" id="btn-atlas-pdf-refresh" class="btn btn-primary hidden" data-i18n="Refresh sheets and export">Refresh sheets and export</button>
@@ -10642,7 +10642,7 @@
         <button type="button" id="terrain-foundation-apply" class="btn btn-primary" data-i18n="Apply and rebuild" disabled>Apply and rebuild</button>
       </div>
     </dialog>
-    <div id="vector-map-modal" class="modal hidden" role="dialog" aria-modal="true"
+    <div id="vector-map-modal" data-field-tip="Set {field} for the exported vector map." class="modal hidden" role="dialog" aria-modal="true"
          aria-labelledby="vector-map-title">
         <template data-panel-markup="map-printing">
       <div class="modal-content atlas-pdf-content vector-map-content">
@@ -10804,7 +10804,7 @@
           </p>
         </div>
         <div class="modal-foot">
-          <button type="button" id="btn-vector-map-cancel" class="btn btn-ghost" data-i18n="Close">Close</button>
+          <button type="button" id="btn-vector-map-cancel" class="btn btn-ghost" data-i18n="Close" data-i18n-attrs="title" title="Dismiss this panel to return to the view beneath it.">Close</button>
           <button type="button" id="btn-vector-map-export" class="btn btn-primary" data-i18n="Download SVG">Download SVG</button>
         </div>
       </div>
@@ -11063,7 +11063,7 @@
     </template>
       </div>
 
-    <div id="print-stl-modal" class="modal hidden" role="dialog" aria-modal="true"
+    <div id="print-stl-modal" data-field-tip="Set {field} for the terrain model you download." class="modal hidden" role="dialog" aria-modal="true"
          aria-labelledby="print-stl-title">
         <template data-panel-markup="map-printing">
       <div class="modal-content atlas-pdf-content">
@@ -11153,7 +11153,7 @@
           <p id="print-stl-plan" class="atlas-pdf-status" role="status" aria-live="polite" data-panel-status></p>
         </div>
         <div class="modal-foot">
-          <button type="button" id="btn-print-stl-cancel" class="btn btn-ghost" data-i18n="Close">Close</button>
+          <button type="button" id="btn-print-stl-cancel" class="btn btn-ghost" data-i18n="Close" data-i18n-attrs="title" title="Dismiss this panel to return to the view beneath it.">Close</button>
           <button type="button" id="btn-print-stl-export" class="btn btn-primary" data-i18n="Download STL">Download STL</button>
         </div>
       </div>
@@ -11335,7 +11335,7 @@
           <p id="hexcrawl-plan" class="atlas-pdf-status" role="status" aria-live="polite" data-panel-status></p>
         </div>
         <div class="modal-foot">
-          <button type="button" id="btn-hexcrawl-cancel" class="btn btn-ghost" data-i18n="Close">Close</button>
+          <button type="button" id="btn-hexcrawl-cancel" class="btn btn-ghost" data-i18n="Close" data-i18n-attrs="title" title="Dismiss this panel to return to the view beneath it.">Close</button>
           <button type="button" id="btn-hexcrawl-export" class="btn btn-primary" data-i18n="Download hexcrawl">Download hexcrawl</button>
         </div>
       </div>
@@ -13815,7 +13815,7 @@
     <details><summary data-i18n="About this view">About this view</summary><p id="oblique-details"></p></details>
   </dialog>
 
-  <dialog id="voxel-dialog" class="voxel-dialog" aria-labelledby="voxel-title">
+  <dialog id="voxel-dialog" data-field-tip="Adjust {field} in the 3D terrain view without changing the saved terrain." class="voxel-dialog" aria-labelledby="voxel-title">
     <header class="voxel-header">
       <div><span class="eyebrow" data-i18n="Terrain explorer">Terrain explorer</span><h2 id="voxel-title" data-i18n="3D terrain">3D terrain</h2><p id="voxel-world-name"></p></div>
       <button type="button" id="voxel-close" class="icon-btn" data-panel-close

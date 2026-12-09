@@ -766,6 +766,7 @@
       if (name === 'customise') customise?.render();
       context.AtlasSurfaceDepth?.instance?.paintProfile();
       dialog.querySelectorAll('[data-settings-section]').forEach(tab => {
+        tab.dataset.tip = t('Open the {name} section of app settings.', {name: t(tab.dataset.i18n)});
         const current = tab.dataset.settingsSection === name;
         tab.classList.toggle('is-current', current);
         if (current) {

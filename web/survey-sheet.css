@@ -1662,7 +1662,7 @@ body {
 .cmdk-hint { color: var(--ink-3); font-size: var(--text-xs); overflow-wrap: break-word; text-align: right; }
 .cmdk-empty { padding: 28px var(--space-3); color: var(--ink-3); text-align: center; font-size: var(--text-base); }
 .cmdk-foot { padding: var(--space-2) 14px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: var(--text-xs); }
-body.cmdk-open .ui-tip { display: none; }
+body.cmdk-open > .ui-tip { display: none; }
 
 /* Cheat sheet */
 .cmdk-cheat { place-items: center; padding: var(--space-4); }

@@ -97,14 +97,14 @@
       <div class="modal-body society-body">
         <p class="side-note" data-i18n="Names from this world’s own tongues, each with how it is said and what it means. The same choices always give the same names; names the world already holds are passed over.">${escape(t('Names from this world’s own tongues, each with how it is said and what it means. The same choices always give the same names; names the world already holds are passed over.'))}</p>
         <div class="society-controls">
-          <label><span data-i18n="Tongue">${escape(t('Tongue'))}</span><select id="name-forge-tongue"></select></label>
-          <label><span data-i18n="Kind">${escape(t('Kind'))}</span><select id="name-forge-kind"></select></label>
-          <label id="name-forge-gender-field"><span data-i18n="Form">${escape(t('Form'))}</span><select id="name-forge-gender">
+          <label><span data-i18n="Tongue">${escape(t('Tongue'))}</span><select data-field-tip="Set {field} for the next batch of names." id="name-forge-tongue"></select></label>
+          <label><span data-i18n="Kind">${escape(t('Kind'))}</span><select data-field-tip="Set {field} for the next batch of names." id="name-forge-kind"></select></label>
+          <label id="name-forge-gender-field"><span data-i18n="Form">${escape(t('Form'))}</span><select data-field-tip="Set {field} for the next batch of names." id="name-forge-gender">
             ${GENDER_CHOICES.map(([value, label]) => `<option value="${value}" data-i18n="${label}">${escape(t(label))}</option>`).join('')}</select></label>
           <label><span data-i18n="Starts with">${escape(t('Starts with'))}</span><input id="name-forge-starts" maxlength="12" autocomplete="off"></label>
           <label><span data-i18n="Contains">${escape(t('Contains'))}</span><input id="name-forge-contains" maxlength="12" autocomplete="off"></label>
           <label><span data-i18n="Meaning holds">${escape(t('Meaning holds'))}</span><input id="name-forge-meaning" maxlength="40" autocomplete="off"></label>
-          <label><span data-i18n="Longest">${escape(t('Longest'))}</span><select id="name-forge-length">
+          <label><span data-i18n="Longest">${escape(t('Longest'))}</span><select data-field-tip="Set {field} for the next batch of names." id="name-forge-length">
             <option value="0" data-i18n="Any length">${escape(t('Any length'))}</option>
             ${[5, 7, 9, 12].map(n => `<option value="${n}">${escape(t('{count} letters', { count: n }))}</option>`).join('')}</select></label>
         </div>
