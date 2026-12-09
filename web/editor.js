@@ -762,7 +762,7 @@ class MapEditor {
     });
     this.listen(window, 'atlas:interface-language-changed', () => {
       localizeModes();
-      this.levelPalette.sync();
+      this.refreshUnitLabels();
     });
     this.listen(document.getElementById('editor-settlement-fit'),
       'change', () => this.refreshSettlementFit());

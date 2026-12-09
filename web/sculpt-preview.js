@@ -627,7 +627,7 @@
       if (select.value !== '') choose(Number(select.value));
       render();
     });
-    add.addEventListener('click', () => request('add', target()));
+    add.addEventListener('click', () => request('add', Math.round(target() * 100) / 100));
     remove.addEventListener('click', () => request('remove', Number(select.value)));
     return { sync };
   }
