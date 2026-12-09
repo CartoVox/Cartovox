@@ -208,7 +208,7 @@
       ['timeline', 'History'],
       ['trade', 'Trade & economy', false], ['places_of_power', 'Places of power'],
       ['relations', 'Web of relations'],
-      ['lore', 'Your lore'], ['species', 'Species & creatures'],
+      ['lore', 'Your lore'], ['tags', 'Tags'], ['species', 'Species & creatures'],
       ['religions', 'Religions'], ['companion', 'Reader’s companion'],
       ['impact', 'Old names in your books'], ['notes', 'Your canon', false],
       ['names', 'Naming studio', false], ['lexicon', 'Lexicon'],

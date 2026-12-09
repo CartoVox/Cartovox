@@ -471,7 +471,7 @@
       places: 'Place', species: 'Species', underworld: 'Underworld', city: 'In the cities',
       characters: 'Character', realms: 'Realms and peoples', faiths: 'Faith', magic: 'Magic or law',
       factions: 'Faction', lore: 'Your lore', chronicle: 'Chronicle', manuscript: 'Manuscript',
-      views: 'Saved view', canvases: 'Story canvas',
+      views: 'Saved view', canvases: 'Story canvas', tags: 'Tag',
     });
     const FOUND_DELAY_MS = 110;
     let found = { query: '', world: null, rows: [], busy: false };
@@ -526,15 +526,16 @@
       return found.rows.map(row => {
         const target = row.open || {};
         const located = Number.isFinite(row.lat) && Number.isFinite(row.lon);
+        const purpose = [row.subtitle, ...(row.tags || []).map(name => `#${name}`)].filter(Boolean).join(' · ');
         // A place flies the map there, as the gazetteer's rows always have;
         // anything else opens where it is kept.
         const place = target.type === 'gazetteer' && located;
         return {
           id: `find:${row.id}`, group: FOUND_GROUPS[row.group] || 'Your lore', label: row.title,
-          purpose: row.subtitle || '', hint: row.kind_label || '',
+          purpose, hint: row.kind_label || '',
           found: Number(row.quality) || 1, needsWorld: true,
           gazetteerId: target.type === 'gazetteer' ? target.id : '',
-          preview: { kind: row.kind_label, title: row.title, subtitle: row.subtitle, snippet: row.snippet,
+          preview: { kind: row.kind_label, title: row.title, subtitle: purpose, snippet: row.snippet,
             lat: row.lat, lon: row.lon, near: row.near },
           run: () => (place ? showPlace(row.lat, row.lon) : openFound(target)),
           runLabel: place ? 'Show on map' : 'Open',

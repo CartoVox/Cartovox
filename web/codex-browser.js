@@ -514,6 +514,10 @@
         context.renderRelationsGraph?.();
         return;
       }
+      if (view === 'tags') {
+        context.renderTags?.();
+        return;
+      }
       if (view === 'companion') {
         context.renderReaderPacket?.();
         return;

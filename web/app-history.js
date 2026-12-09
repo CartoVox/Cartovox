@@ -84,6 +84,10 @@
             if (opened && state.activeWorldId === worldId) await actions.switchTab('chronicle');
             return opened;
           },
+          authorTags: () => services.authorTagsDomain,
+          ensureTags: () => services.workspaceAssets.ensure('tags')
+            .then(() => services.authorTagsDomain.load().catch(() => null)),
+          openTag: id => services.authorTagsDomain.openTag(id),
           openChronicleEvent: async (id, branch) => {
             const worldId = state.activeWorldId;
             await services.workspaceAssets.ensure('chronicle');

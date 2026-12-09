@@ -23,6 +23,7 @@
     "data:a:data-view=renames": "a",
     "data:a:data-view=species": "a",
     "data:a:data-view=story_hooks": "a",
+    "data:a:data-view=tags": "a",
     "data:a:data-view=timeline": "a",
     "data:a:data-view=trade": "a",
     "data:button:data-app-settings-close=;data-panel-close=": "button",

@@ -801,6 +801,59 @@
   .compendium-era-events { display: grid; gap: var(--space-1); margin: 0; padding-left: var(--space-4); }
   .compendium-era-events li { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
   .compendium-era-event-line { color: var(--ink-3); font-size: var(--text-sm); }
+
+/* Author tags (web/author-tags.js): the Tags page, the picker the
+   Gazetteer and a scene borrow, and the tags a page shows. A tag's own
+   colour is author data and sits on its dot, never on interface text. */
+.author-tags-view { display: grid; gap: var(--space-3); min-width: 0; }
+.author-tags-head { display: grid; gap: var(--space-1); }
+.author-tags-head h2 { margin: 0; }
+.author-tags-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.author-tags-tools input[type="search"] { flex: 1 1 220px; max-width: 340px; }
+.author-tag-list {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--space-3); min-width: 0;
+}
+.author-tag-card {
+  display: grid; gap: var(--space-2); align-content: start; min-width: 0;
+  padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--r);
+  background: var(--bg-raised);
+}
+.author-tag-open {
+  display: flex; align-items: center; gap: var(--space-2); width: 100%; min-width: 0;
+  height: auto; margin: 0; padding: 0; border: 0; background: transparent;
+  color: var(--ink); font: 600 var(--text-base)/1.3 var(--sans); text-align: left;
+  white-space: normal; overflow-wrap: anywhere; cursor: pointer;
+}
+.author-tag-open small { margin-left: auto; color: var(--ink-3); font: 400 var(--text-xs)/1 var(--mono); }
+.author-tag-explanation { margin: 0; color: var(--ink-2); font-size: var(--text-sm); line-height: 1.5; overflow-wrap: anywhere; }
+.author-tag-actions { flex-wrap: wrap; }
+.author-tag-dot { flex: none; width: 11px; height: 11px; border-radius: var(--r-pill); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.author-tag-detail { display: grid; gap: var(--space-3); min-width: 0; }
+.author-tag-detail-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.author-tag-detail-head h3 { margin: 0; }
+.author-tag-detail-head small { color: var(--ink-3); font: 400 var(--text-xs)/1 var(--mono); }
+.author-tag-group { display: grid; gap: var(--space-1); }
+.author-tag-group h4 { margin: 0; color: var(--ink-3); font: 600 var(--text-sm)/1.3 var(--sans); }
+.author-tag-form { display: grid; gap: var(--space-2); max-width: 480px; }
+.author-tag-form label { display: grid; gap: var(--space-1); color: var(--ink-2); font-size: var(--text-sm); }
+.author-tag-form input[type="text"], .author-tag-form textarea { width: 100%; min-width: 0; }
+.author-tag-chip { max-width: 100%; overflow-wrap: anywhere; }
+.author-tag-chip .author-tag-dot { width: 9px; height: 9px; }
+.author-tag-picker { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
+.author-tag-picker .author-tag-chips { margin: 0; }
+.author-tag-choice { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.author-tag-remove {
+  width: 20px; height: 20px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-pill);
+  background: var(--bg-sunken); color: var(--ink-2); font: 400 var(--text-sm)/1 var(--sans); cursor: pointer;
+}
+.author-tag-remove:hover { border-color: var(--accent); color: var(--ink); }
+.author-tag-add { min-width: 0; max-width: 220px; }
+.author-tag-strip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); }
+.author-tag-strip .ms-chips { margin: 0; }
+.gazetteer-tag-editor { flex: 1 1 100%; }
+.manuscript-scene-tags { display: grid; gap: var(--space-1); margin: var(--space-2) 0; }
+.relations-tags { margin: var(--space-2) 0; }
 }
 
 /* One World reference page (web/world-reference.js, UF20): the charts, the

@@ -143,6 +143,7 @@ Object.defineProperties(appServices, {
   manuscriptHandoffDomain: { get: () => manuscriptHandoffDomain },
   nameByMeaningDomain: { get: () => nameByMeaningDomain },
   relationsGraphDomain: { get: () => relationsGraphDomain },
+  authorTagsDomain: { get: () => authorTagsDomain },
   readerPacketDomain: { get: () => readerPacketDomain },
   narrativeImpactDomain: { get: () => narrativeImpactDomain },
   continuityReviewDomain: { get: () => continuityReviewDomain },
@@ -377,6 +378,10 @@ const nameByMeaningDomain = workspaceAssets.defer('world', () => appActions.comp
 
 // The web of relations, drawn in the Compendium (web/relations-graph.js).
 const relationsGraphDomain = workspaceAssets.defer('world', () => appActions.composeRelationsGraphDomain());
+
+// Author-made tags: the Tags page and the pickers other pages borrow
+// (web/author-tags.js). Its own "tags" workspace group keeps the script lazy.
+const authorTagsDomain = workspaceAssets.defer('tags', () => appActions.composeAuthorTagsDomain());
 
 // A reader's companion, chosen in the Compendium (web/reader-packet.js).
 const readerPacketDomain = workspaceAssets.defer('world', () => appActions.composeReaderPacketDomain());

@@ -43,6 +43,35 @@
         });
       }
 
+      /* Author-made tags (web/author-tags.js): the Tags page, and the tag
+         pickers the Gazetteer, Your lore and a scene's panel borrow. The
+         script is loaded lazily with its "tags" workspace group. */
+      function composeAuthorTagsDomain() {
+        return window.AtlasAuthorTags.create({
+          document, state,
+          fetch: (...args) => window.fetch(...args),
+          host: () => elements.dossierContent,
+          escapeHtml: actions.escapeHtml,
+          announce: actions.announceInteraction,
+          confirm: actions.requestConfirmation,
+          openGazetteer: id => openGazetteerEntry(id),
+          openView: view => services.codexBrowserDomain.openView(view),
+          openScene: async ({ book, chapter, scene } = {}) => {
+            const worldId = state.activeWorldId;
+            await services.workspaceAssets.ensure('manuscript');
+            if (state.activeWorldId !== worldId) return false;
+            if (!await services.manuscriptDomain.flush()) return false;
+            if (!await services.manuscriptDomain.load({ force: true })) return false;
+            await actions.switchTab('manuscript');
+            if (state.activeWorldId !== worldId) return false;
+            if (!await services.manuscriptDomain.openChapter(book, chapter)) return false;
+            services.manuscriptDomain.selectScene(scene, { reveal: true });
+            return true;
+          },
+          openTag: id => services.authorTagsDomain.openTag(id),
+        });
+      }
+
       /* Species and creatures: the author's bestiary and the world's species,
          listed and searched like the Lands browser. Editing reuses the
          editors that already own them; this composes the bestiary's one
@@ -160,6 +189,10 @@
           state,
           fetch: (...args) => window.fetch(...args),
           host: () => elements.dossierContent,
+          ensureTags: () => services.workspaceAssets.ensure('tags')
+            .then(() => services.authorTagsDomain.load().catch(() => null)),
+          authorTags: () => services.authorTagsDomain,
+          openTag: id => services.authorTagsDomain.openTag(id),
           suggestNames: (draft, onSelect) => services.nameByMeaningDomain.showDraft(draft, onSelect),
           insertName: (input, name) => services.nameByMeaningDomain.insertInto(input, name),
           announce: actions.announceInteraction,
@@ -250,6 +283,10 @@
             names: (_lore, world) => services.codexContentDomain.namesDocument(world),
           },
           renderHistory,
+          renderTags: () => {
+            const domain = services.authorTagsDomain;
+            try { domain.render(); } catch (_) { /* the page loads its script on first use */ }
+          },
           renderMaps: () => compendiumMaps().render(),
           renderWorldReference: options => renderWorldReference(options),
           renderLoreImport: () => services.loreImportDomain.render(),
@@ -296,6 +333,10 @@
           elements: { dossierContent: elements.dossierContent },
           fetch: (...args) => window.fetch(...args),
           escapeHtml: actions.escapeHtml,
+          ensureTags: () => services.workspaceAssets.ensure('tags')
+            .then(() => services.authorTagsDomain.load().catch(() => null)),
+          authorTags: () => services.authorTagsDomain,
+          openTag: id => services.authorTagsDomain.openTag(id),
           selectView: view => services.codexBrowserDomain.openView(view),
           switchTab: actions.switchTab,
           focusMap: (latitude, longitude, marker) =>
@@ -344,6 +385,18 @@
         if (!worldId) return false;
         const still = () => state.activeWorldId === worldId;
         if (target.type === 'gazetteer') return openGazetteerEntry(target.id);
+        if (target.type === 'tag') {
+          await services.workspaceAssets.ensure('tags');
+          if (!still()) return false;
+          await services.authorTagsDomain.load().catch(() => null);
+          if (!still()) return false;
+          await actions.switchTab('dossier');
+          if (!still()) return false;
+          await services.codexBrowserDomain.openView('tags');
+          if (!still()) return false;
+          services.authorTagsDomain.openTag(target.id);
+          return true;
+        }
         if (target.type === 'chapter') {
           await services.workspaceAssets.ensure('manuscript');
           if (!still() || !await services.manuscriptDomain.flush()) return false;
@@ -531,6 +584,7 @@
 
       return {
         composeRelationsGraphDomain,
+        composeAuthorTagsDomain,
         composeLandsBrowserDomain,
         composeSpeciesBrowserDomain,
         composeCodexBestiaryDomain,

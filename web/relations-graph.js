@@ -183,10 +183,18 @@
     let friendly = false, loading = false, movingPoint = null;
     // One entry and its neighbours, the part of the drawing in view, and the
     // section shown ('' is every name together).
-    let focus = '', steps = 1, view = null, viewFor = '', section = '';
+    let focus = '', steps = 1, view = null, viewFor = '', section = '', tag = '';
 
     // Read again after any save: the world's stamp changes with it.
     const stamp = () => `${state.activeWorldId}:${state.activeWorldData?.updated_at || ''}`;
+    // A tag saved anywhere changes what the web's names carry.
+    if (typeof doc?.addEventListener === 'function') {
+      doc.addEventListener('cartovox:tags-saved', event => {
+        if (event.detail?.worldId && event.detail.worldId !== state.activeWorldId) return;
+        reset();
+        if (state.activeCodexView === 'relations') render();
+      });
+    }
 
     async function load() {
       const world = state.activeWorldId, key = stamp();
@@ -227,7 +235,8 @@
       // tongue can be joined. Every realm stays on the whole web (no section)
       // for the same reason.
       const named = data.nodes || [];
-      const inSection = node => !section || node.group === section;
+      const inSection = node => (!section || node.group === section)
+        && (!tag || (node.tags || []).some(name => String(name).toLowerCase() === tag.toLowerCase()));
       const placed = new Set(named.filter(inSection).map(node => node.id));
       const every = visibleEdges(data.edges || [], shown, friendly)
         .filter(edge => !section || (placed.has(edge.from) && placed.has(edge.to)));
@@ -241,7 +250,7 @@
         && (tied.has(node.id) || (!near && (section || node.group === 'realm'))));
       const width = 900, height = Math.max(420, Math.min(900, 260 + nodes.length * 6));
       const sheet = {x: 0, y: 0, w: width, h: height};
-      const shape = `${[...shown].sort()}|${friendly}|${focus}|${steps}|${section}|${nodes.length}`;
+      const shape = `${[...shown].sort()}|${friendly}|${focus}|${steps}|${section}|${tag}|${nodes.length}`;
       if (!view || viewFor !== shape) { view = sheet; viewFor = shape; }
       const at = layout(nodes, edges, {width, height, positions: data.layout || {}});
       const spots = labelSpots(nodes, at, width);
@@ -261,7 +270,7 @@
         return `<g class="relations-node${node.entry ? ' is-entry' : ''}${node.id === focus ? ' is-focus' : ''}${spot.crowded && node.id !== focus ? ' is-crowded' : ''}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})"${open}${own}
                    aria-label="${escapeHtml(node.name)}, ${escapeHtml(node.kind_label)}" style="--node:${colour}">
                   <circle r="${node.group === 'realm' ? 7 : 5.5}"></circle><text dx="${spot.dx}" dy="${spot.dy}" text-anchor="${spot.anchor}">${escapeHtml(node.name)}</text>
-                  <title>${escapeHtml(node.name)} · ${escapeHtml(node.kind_label)}</title></g>`;
+                  <title>${escapeHtml(node.name)} · ${escapeHtml(node.kind_label)}${(node.tags || []).length ? ` · ${escapeHtml(node.tags.map(name => `#${name}`).join(' '))}` : ''}</title></g>`;
       }).join('');
       const names = named.filter(node => section ? node.group === section
         : (everyone.has(node.id) || node.group === 'realm'))
@@ -281,11 +290,26 @@
       const kinds = (data.kinds || []).map(kind =>
         `<label><input type="checkbox" data-relations-kind="${escapeHtml(kind.id)}"${shown.has(kind.id) ? ' checked' : ''}> ${escapeHtml(kind.label)}</label>`).join('');
       const sections = SECTIONS.map(([id, label]) => `<button type="button" class="btn btn-ghost btn-sm" data-relations-section="${id}" aria-pressed="${section === id ? 'true' : 'false'}">${escapeHtml(t(label))}</button>`).join('');
+      // The author's tags on the names of the web (world/author_tags.py):
+      // one chip narrows the drawing to the names that carry it.
+      const tagCounts = new Map();
+      for (const node of named) {
+        for (const name of node.tags || []) {
+          const key = String(name).toLowerCase();
+          tagCounts.set(key, [tagCounts.get(key)?.[0] || name, (tagCounts.get(key)?.[1] || 0) + 1]);
+        }
+      }
+      const tags = [...tagCounts.values()].sort((a, b) => a[0].localeCompare(b[0]));
+      const tagLinks = tags.length ? `<div class="relations-tags ms-chips" role="group" aria-label="${escapeHtml(t('Tags on this web'))}">
+        <button type="button" class="btn btn-ghost btn-sm" data-relations-tag="" aria-pressed="${tag ? 'false' : 'true'}">${escapeHtml(t('All tags'))}</button>
+        ${tags.map(([name, count]) => `<button type="button" class="ms-chip lore-tag" data-relations-tag="${escapeHtml(name)}" aria-pressed="${tag.toLowerCase() === name.toLowerCase() ? 'true' : 'false'}">#${escapeHtml(name)}<small>${escapeHtml(String(count))}</small></button>`).join('')}
+      </div>` : '';
       target.innerHTML = `
         <section class="relations-view" aria-label="Web of relations" data-i18n-attrs="aria-label">
           <h2 data-i18n="Web of relations">Web of relations</h2>
           <p class="side-note" data-i18n="Realms&#x27; stances and vassals, peoples, families and links between imported notes.">Realms' stances and vassals, peoples, families and links between imported notes.</p>
           <div class="relations-sections" role="group" aria-label="${escapeHtml(t('Sections'))}">${sections}</div>
+          ${tagLinks}
           <p class="side-note" data-i18n="Drag a name to arrange the web; the layout is saved when you let go.">Drag a name to arrange the web; the layout is saved when you let go.</p>
           <div class="relations-filters">${kinds}
             <label data-i18n="Friendly ties"><input type="checkbox" id="relations-friendly"${friendly ? ' checked' : ''}> Friendly ties</label></div>
@@ -314,6 +338,13 @@
       }));
       target.querySelectorAll('[data-relations-section]').forEach(button => button.addEventListener('click', () => {
         section = button.dataset.relationsSection || '';
+        focus = '';
+        steps = 1;
+        pending = null;
+        render({ repaintDraft: true });
+      }));
+      target.querySelectorAll('[data-relations-tag]').forEach(button => button.addEventListener('click', () => {
+        tag = button.dataset.relationsTag || '';
         focus = '';
         steps = 1;
         pending = null;

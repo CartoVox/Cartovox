@@ -692,9 +692,19 @@
     function tagsInput(value, label, id) {
       const input = element('input', null, { type: 'text', id, autocomplete: 'off', maxlength: '600',
         'aria-label': t('Tags of {entry}', { entry: label }), placeholder: t('war, north/coast, secret-society'),
-        title: t('Words that group pages across categories, separated by commas or spaces') });
+        title: t('Words that group pages across categories, separated by commas or spaces. Make and colour tags on the Tags page.') });
       input.value = value;
       input.disabled = busy;
+      // The tags this world already has, offered as the author types. Their
+      // colours and explanations live on the Tags page (web/author-tags.js).
+      const known = context.authorTags?.()?.current?.() || [];
+      if (known.length && typeof element === 'function') {
+        const listId = `${id}-known`;
+        const list = element('datalist', null, { id: listId });
+        for (const tag of known) list.append(element('option', null, { value: tag.name }));
+        input.setAttribute('list', listId);
+        (doc.body || doc.documentElement)?.append?.(list);
+      }
       return input;
     }
 

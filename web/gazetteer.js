@@ -1156,10 +1156,77 @@
         .sort((a, b) => a.tag.localeCompare(b.tag));
     }
 
+    /* Every tag an index carries (world/author_tags.py), A to Z, with how
+       many entries carry each. The author's lore keeps its own tags in its
+       own files; they arrive here just the same through the index rows. */
+    function entryTags(entries) {
+      const counts = new Map();
+      for (const row of entries || []) {
+        for (const tag of row.tags || []) {
+          const key = String(tag).toLowerCase();
+          counts.set(key, [counts.get(key)?.[0] || tag, (counts.get(key)?.[1] || 0) + 1]);
+        }
+      }
+      return [...counts.values()].map(([tag, count]) => ({ tag, count }))
+        .sort((a, b) => a.tag.localeCompare(b.tag));
+    }
+
     function tagFilterHtml(tags, attribute) {
       const chip = (tag, label, count) => `<button type="button" class="ms-chip lore-tag" ${attribute}="${escapeHtml(tag)}" aria-pressed="${sameTag(tag, view.tag) && (tag || !view.tag) ? 'true' : 'false'}">${escapeHtml(label)}${count ? `<small>${escapeHtml(String(count))}</small>` : ''}</button>`;
       const all = attribute === 'data-gazetteer-tag' ? chip('', t('All pages'), 0) : '';
-      return `<section class="gazetteer-history gazetteer-tags"><h4>${escapeHtml(t('Your lore by tag'))}</h4><div class="ms-chips" role="group" aria-label="${escapeHtml(t('Show the pages with a tag'))}">${all}${tags.map(row => chip(row.tag, `#${row.tag}`, row.count)).join('')}</div></section>`;
+      const heading = attribute === 'data-gazetteer-tag' ? t('Pages by tag') : t('Your lore by tag');
+      return `<section class="gazetteer-history gazetteer-tags"><h4>${escapeHtml(heading)}</h4><div class="ms-chips" role="group" aria-label="${escapeHtml(t('Show the pages with a tag'))}">${all}${tags.map(row => chip(row.tag, `#${row.tag}`, row.count)).join('')}</div></section>`;
+    }
+
+    /* The tags on this page (world/author_tags.py): a dot in each tag's own
+       colour, so the chip reads at a glance, and the way to change them. */
+    function tagsStripHtml(dossier) {
+      const rows = dossier.tags || [];
+      const colour = value => /^#[0-9a-fA-F]{6}$/.test(String(value || '')) ? value : '#c8743a';
+      return `<section class="author-tag-strip" data-gazetteer-tags aria-label="${escapeHtml(t('Tags on {name}', { name: dossier.name || '' }))}">
+        <span class="side-label">${escapeHtml(t('Tags'))}</span>
+        <div class="ms-chips">${rows.length ? rows.map(tag =>
+          `<button type="button" class="ms-chip author-tag-chip" data-gazetteer-tag-open="${escapeHtml(tag.id)}"
+            title="${escapeHtml(tag.explanation || '')}"><span class="author-tag-dot"
+            style="background:${escapeHtml(colour(tag.colour))}" aria-hidden="true"></span>${escapeHtml(tag.name)}</button>`).join('')
+          : `<span class="side-note">${escapeHtml(t('No tags yet.'))}</span>`}
+          <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-tag-edit>${escapeHtml(t('Edit tags'))}</button>
+        </div>
+        <div class="gazetteer-tag-editor"></div>
+      </section>`;
+    }
+
+    /* Open the tag picker for the page in view. The tag store and this
+       module are loaded lazily; asking for them once redraws when they land. */
+    function editTags(dossier) {
+      if (!dossier?.id) return;
+      const box = host()?.querySelector?.('.gazetteer-tag-editor');
+      if (!box) return;
+      const domain = context.authorTags?.();
+      const picker = globalThis.AtlasAuthorTags?.picker;
+      if (!domain || !picker) {
+        context.ensureTags?.().then(() => { if (active() && view.dossier?.id === dossier.id) editTags(dossier); })
+          .catch(() => {});
+        return;
+      }
+      const tags = domain.current();
+      const control = picker(doc, {
+        tags,
+        selected: (dossier.tags || []).map(row => row.name),
+        onOpenTags: () => context.openTag?.(''),
+        onChange: async names => {
+          const ids = names.map(name => (tags.find(tag => String(tag.name).toLowerCase() === String(name).toLowerCase()) || {}).id)
+            .filter(Boolean);
+          try {
+            await domain.assign(dossier.id, ids);
+            if (active() && state.activeWorldId) open(dossier.id);
+          } catch (error) {
+            announce?.('failed', t('Tags not saved.'), error.message || '');
+          }
+        },
+      });
+      box.replaceChildren(control.element);
+      control.element.querySelector('select')?.focus?.();
     }
 
     function pinsHtml(attribute = 'data-gazetteer-id=') {
@@ -1857,6 +1924,7 @@
           ${draw.crumbsHtml(dossier, kindInfo)}
           <header>
             ${draw.headerHtml(dossier, { arms: !body.armsInInfobox })}
+            ${tagsStripHtml(dossier)}
             ${pageActionsHtml(dossier)}
             ${view.worldId && ['cities', 'regionplaces'].includes(dossier.kind) ? placeRowHtml(dossier, view.worldId) : ''}
             ${capitalActionHtml(dossier)}
@@ -1870,8 +1938,8 @@
       } else if (view.kind && !view.query.trim()) {
         const kindInfo = (view.index?.kinds || []).find(row => row.id === view.kind);
         const every = (view.index?.entries || []).filter(row => row.kind === view.kind);
-        // The author's lore is narrowed by its tags (world/lore_scope.py).
-        const tags = loreTags(every);
+        // Every kind is narrowed by its tags (world/author_tags.py).
+        const tags = entryTags(every);
         if (view.tag && !tags.some(row => sameTag(row.tag, view.tag))) view.tag = '';
         const rows = view.tag ? every.filter(row => (row.tags || []).some(tag => sameTag(tag, view.tag))) : every;
         if (tags.length) parts.push(tagFilterHtml(tags, 'data-gazetteer-tag'));
@@ -1954,12 +2022,23 @@
         show(opener.dataset.compendiumOpen || opener.dataset.gazetteerOpen);
         return true;
       }
+      const openTag = event.target?.closest?.('[data-gazetteer-tag-open]');
+      if (openTag && target?.contains?.(openTag)) {
+        context.openTag?.(openTag.dataset.gazetteerTagOpen);
+        return true;
+      }
+      if (event.target?.closest?.('[data-gazetteer-tag-edit]') && target?.contains?.(event.target)) {
+        editTags(view.dossier);
+        return true;
+      }
       const tagLink = event.target?.closest?.('[data-gazetteer-tag], [data-compendium-tag]');
       if (tagLink && target?.contains?.(tagLink)) {
         const tag = tagLink.dataset.gazetteerTag ?? tagLink.dataset.compendiumTag ?? '';
         if (!active()) { switchTab('dossier'); selectView('gazetteer'); }
-        if (view.kind !== 'lore') browseKind('lore');
-        view.tag = tag && !sameTag(tag, view.tag) ? tag : (tagLink.dataset.compendiumTag ? tag : '');
+        // The Compendium's home lists the author's lore by tag, so its chips
+        // open the lore shelf; a kind's own chips narrow that kind.
+        if (tagLink.dataset.compendiumTag !== undefined && view.kind !== 'lore') browseKind('lore');
+        view.tag = tag && !sameTag(tag, view.tag) ? tag : (tagLink.dataset.compendiumTag !== undefined ? tag : '');
         render();
         host()?.querySelector?.(`[data-gazetteer-tag="${String(view.tag).replace(/["\\]/g, '\\$&')}"]`)?.focus?.({ preventScroll: true });
         return true;
@@ -2590,6 +2669,13 @@
         editPage(id, button.dataset.section, from);
       });
       listen(doc, 'cartovox:dossier-saved', event => refreshEditedPage(event).catch(error => announce('error', error.message)));
+      // A tag saved anywhere changes what the index carries; read it again.
+      listen(doc, 'cartovox:tags-saved', event => {
+        if (event.detail?.worldId && event.detail.worldId !== state.activeWorldId) return;
+        view.index = null;
+        view.indexWorld = null;
+        loadIndex(true).then(() => { if (active()) render(); }).catch(() => {});
+      });
       listen(elements.dossierContent, 'click', onClick);
       listen(elements.dossierContent, 'input', onInput);
       listen(elements.dossierContent, 'mouseover', onPreviewOver);

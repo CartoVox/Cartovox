@@ -682,6 +682,7 @@
         const control = sceneControl(field);
         if (control) control.disabled = !selected;
       }
+      renderSceneTags(selected);
       const add = el(ids.newScene);
       if (add) add.disabled = !view.chapter;
       for (const id of [ids.journeyFigure, ids.calendarFigure]) {
@@ -690,6 +691,50 @@
       }
       renderSceneStatus();
       renderPosition();
+    }
+
+    /* The scene's author tags (world/author_tags.py): the same tag store
+       every other named thing uses, keyed by the scene's own id. Loaded the
+       first time a scene is selected; saving is immediate, as a toggled
+       checkbox is on any other page. */
+    let tagsAsked = '';
+    function renderSceneTags(selected) {
+      const host = el('manuscript-scene-tags');
+      if (!host) return;
+      const clear = () => { if (typeof host.replaceChildren === 'function') host.replaceChildren(); else host.innerHTML = ''; };
+      if (!selected || !view.bookId || !view.chapter) { clear(); return; }
+      const target = `scene:${view.bookId}:${view.chapter.chapter}:${selected.id}`;
+      const domain = deps.authorTags?.();
+      const picker = globalThis.AtlasAuthorTags?.picker;
+      if (!domain || !picker) {
+        if (tagsAsked === target) return;
+        tagsAsked = target;
+        host.textContent = t('Reading the tags…');
+        Promise.resolve(deps.ensureTags?.()).catch(() => {}).then(() => {
+          // A harness without the tags script leaves the panel empty rather
+          // than asking for it again and again.
+          if (!globalThis.AtlasAuthorTags?.picker) { host.textContent = ''; return; }
+          tagsAsked = '';
+          if (view.sceneId === selected.id) render();
+        });
+        return;
+      }
+      const tags = domain.current();
+      const chosen = tags.filter(tag => (tag.uses || []).some(use => use.open?.type === 'chapter'
+        && use.open.book === view.bookId && use.open.chapter === view.chapter.chapter
+        && use.open.scene === selected.id)).map(tag => tag.name);
+      const control = picker(deps.document, {
+        tags, selected: chosen,
+        onOpenTags: () => deps.openTag?.(''),
+        onChange: async names => {
+          const ids = names.map(name => (tags.find(tag => String(tag.name).toLowerCase() === String(name).toLowerCase()) || {}).id)
+            .filter(Boolean);
+          try { await domain.assign(target, ids); }
+          catch (error) { announceInteraction('failed', t('Tags not saved.'), error.message || ''); }
+        },
+      });
+      if (typeof host.replaceChildren === 'function') host.replaceChildren(control.element);
+      else host.innerHTML = '';
     }
 
     /* Scene rows under a chapter in the binder: live for the open chapter,
