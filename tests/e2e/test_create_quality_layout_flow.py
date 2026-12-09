@@ -129,8 +129,20 @@ def test_resizing_the_system_preserves_the_surviving_rings_candidates(atlas_page
     ring_step(dialog, 'candidates')
     expect(cards).to_have_count(3)
     expect(cards.nth(1).get_by_role('button', name='Selected', exact=True)).to_have_attribute('aria-pressed', 'true')
+
+
+@pytest.mark.viewports("desktop", reason="open the German workshop at laptop width")
+def test_shared_detail_button_fits_the_german_ring_workshop(atlas_page):
+    from browser_helpers import ring_step
+    page = atlas_page.page
     page.set_viewport_size({'width': 1280, 'height': 800})
     page.evaluate("atlasAppSettings.set({appearance:{language:'de'}})")
+    atlas_page.reload()
+    expect(page.locator('html')).to_have_attribute('lang', 'de')
+    open_library_shape(page, 'ringworld')
+    dialog = page.locator('#ringworld-dialog')
+    dialog.locator('[name=ring_arrangement]').select_option('system')
+    ring_step(dialog, 'candidates')
     button = dialog.get_by_role('button', name='Diesen Detailgrad für alle Ringe übernehmen')
     button.scroll_into_view_if_needed()
     assert not [row for row in scan(page) if row['text'] == button.inner_text()]
