@@ -3045,6 +3045,15 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 #app #tab-studio #editor-toolbar[data-panel-dock]:not(.is-minimized) .sculpt-workarea {
   grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr);
 }
+@media (min-width: 900px) {
+  #app #tab-studio #editor-toolbar:is([data-panel-dock="left"], [data-panel-dock="right"]):not(.is-minimized) .sculpt-workarea {
+    grid-template-columns: min(14rem, 55%) minmax(0, 1fr);
+    /* Leave space for the selected biome's full name in a narrow side dock. */
+    &:has([data-sculpt-control="biome"]:not([hidden])) {
+      grid-template-columns: min(14rem, max(41%, calc(100% - 15rem))) minmax(0, 1fr);
+    }
+  }
+}
 #app #tab-studio #editor-toolbar[data-panel-dock="bottom"]:not(.is-minimized) .sculpt-workarea {
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
 }

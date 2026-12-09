@@ -367,3 +367,36 @@ def test_docked_biome_field_fits_its_names(atlas_page):
         field.select_option(biome)
         clipped = [row for row in scan(page) if row['selector'] == '#editor-biome-kind']
         assert not clipped, format_rows(clipped)
+
+
+@pytest.mark.viewports('desktop', reason='Check the expanded side dock at all three desktop sizes')
+def test_side_docked_sculpt_tools_fit_two_per_row(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    raise_sculptor(page)
+    palette = page.locator('#editor-toolbar .sculpt-palette')
+    raise_tool = palette.locator('[data-tool="raise"]')
+    lower_tool = palette.locator('[data-tool="lower"]')
+    grip = page.locator('#editor-toolbar .map-panel-grip')
+    for language, dock, theme in (('en', 'left', 'light'), ('de', 'right', 'dark')):
+        atlas_page.set_theme(theme)
+        page.evaluate('lang => atlasAppSettings.set({appearance: {language: lang}})', language)
+        page.wait_for_function('lang => document.documentElement.lang === lang', arg=language)
+        if dock == 'right':
+            grip.press('Enter')
+        assert page.locator('#editor-toolbar').get_attribute('data-panel-dock') == dock
+        for width, height in ((1440, 900), (1280, 800), (960, 640)):
+            page.set_viewport_size({'width': width, 'height': height})
+            lower_tool.click(trial=True)
+            first, second = raise_tool.bounding_box(), lower_tool.bounding_box()
+            assert second['y'] == pytest.approx(first['y'], abs=1), (width, language, first, second)
+            assert second['x'] >= first['x'] + first['width'] - 1
+            clipped = palette.locator('.editor-tool-btn:visible').evaluate_all("""buttons => buttons.flatMap(button => {
+              const label = button.querySelector('span');
+              const range = document.createRange();
+              range.selectNodeContents(label);
+              const box = button.getBoundingClientRect();
+              return [...range.getClientRects()].some(r => r.left < box.left - 1 || r.right > box.right + 1 ||
+                r.top < box.top - 1 || r.bottom > box.bottom + 1) ? [label.textContent] : [];
+            })""")
+            assert not clipped, (width, language, clipped)
