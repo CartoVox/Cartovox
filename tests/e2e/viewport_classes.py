@@ -118,6 +118,7 @@ LAYOUT = frozenset({
     "test_compendium_design_flow.py",
     "test_compendium_feedback_flow.py",
     "test_compendium_history_flow.py",
+    "test_compendium_maps_flow.py",
     "test_compendium_reading_flow.py",
     "test_compound_boolean_flow.py",
     "test_compound_clipping_flow.py",
