@@ -353,6 +353,14 @@
       if (panel?.open && activeTab === 'routes') routeEditor?.render();
     });
     doc.getElementById('active-map-img')?.addEventListener('load', () => { if (panel?.open) sync(); });
+    doc.getElementById('lore-map-overlay')?.addEventListener('click', event => {
+      if (!panel?.open || activeTab !== 'routes' || appState().mapPickHandler !== routeEditor?.pick
+          || !routeEditor?.isDrawing()) return;
+      const marker = event.target.closest('[data-lore-feature][data-lat][data-lon]');
+      if (!marker) return;
+      event.stopPropagation();
+      routeEditor.pick({ lat: Number(marker.dataset.lat), lon: Number(marker.dataset.lon) });
+    }, true);
   }
 
   async function showTab(tab, chosenGood = '') {

@@ -130,10 +130,10 @@ def test_what_the_map_measured_is_never_offered_as_a_description():
                      "places_of_power.location", "places_of_power.extent_km2",
                      "realms.territory_share_pct", "cultures.environment"):
         assert measured not in offered, f"{measured} is measured, not authored"
-    # Names belong to the sheet next door, which records them against the
-    # name registry so the whole world follows the rename -- except a
-    # faith's, which the world leaves unnamed, so writing one starts there.
-    assert not any(name.endswith(".name") and name not in {"realms.ruler.name", "religions.name"}
+    # Faiths and places of power can be named in their entry editor. A power
+    # rename still writes to the name registry used by the map.
+    assert not any(name.endswith(".name") and name not in {
+        "realms.ruler.name", "religions.name", "places_of_power.name"}
                    for name in offered)
     assert offered.index("religions.name") == min(
         i for i, name in enumerate(offered) if name.startswith("religions."))
@@ -144,6 +144,12 @@ def test_what_the_map_measured_is_never_offered_as_a_description():
     """)
     known = _run("return Object.keys(sheet.STATUS_LABELS);")
     assert set(statuses) <= set(known)
+
+
+def test_editing_a_power_name_uses_the_power_rename_bucket():
+    assert _run("""return sheet.plan([['places_of_power|poi_1|name', 'Bell of Glass']]);""") == {
+        "renames": {"powers": {"poi_1": "Bell of Glass"}},
+    }
 
 
 def test_the_blanks_the_generator_left_are_findable_and_counted():
