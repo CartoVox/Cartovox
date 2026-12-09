@@ -201,6 +201,14 @@ def _maps(world_id: str, world_dir: str, _query: Mapping, _body: Any) -> JsonRes
     return JsonResponse(map_catalog(world_id, world_dir))
 
 
+def _map_tile(world_id, world_dir, query, _body):
+    from .parsers import query_value
+    from .world_map_reads import get_map_tile
+    if query_value(query, "view") != "flat_relief":
+        return JsonResponse(unavailable())
+    return get_map_tile(world_id, world_dir, query, {})
+
+
 def _places(_world_id: str, world_dir: str, _query: Mapping, _body: Any) -> JsonResponse:
     from world.flat_library import places
     from world.ui_text import error_body
@@ -330,6 +338,7 @@ def _land_map(world_id: str, world_dir: str, query: Mapping, _body: Any):
 FLAT_ANSWERS: dict[tuple[str, str], Callable[..., Any]] = {
     ("world_read", "cell"): _cell,
     ("world_read", "maps"): _maps,
+    ("world_read", "map-tile"): _map_tile,
     ("world_read", "dynamic-map"): _land_map,
     ("world_read", "place-finder"): _places,
     ("world_read", "flat-world"): _record,

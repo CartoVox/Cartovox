@@ -276,6 +276,11 @@ def map_catalog(world_id: str, world_dir: str) -> Dict[str, Any]:
                            "simulation": {**dimensions, "km_per_cell": cell_km},
                            "simulation_dimensions": dimensions},
         })
+        if view["id"] == HOME_VIEW and view["available"]:
+            from .map_tiles import capability
+            tiles = capability(world_id, world_dir, HOME_VIEW)
+            if tiles:
+                view["resolution"]["tiles"] = tiles
     used = {view["group"] for view in views}
     from .ui_text import sidecars
     return sidecars({

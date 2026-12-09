@@ -70,7 +70,7 @@ def envelope(field: np.ndarray, *, wrap: bool = True):
     return low, high
 
 
-def _octave(gx, gy, columns: int, frequency: float, key: int) -> np.ndarray:
+def _octave(gx, gy, columns: int, frequency: float, key: int, wrap_rows=None) -> np.ndarray:
     """One octave of gradient noise, about -0.7 to 0.7, with whole lattice
     steps round the world so it wraps."""
     wrap = max(1, int(round(columns * frequency)))
@@ -84,6 +84,8 @@ def _octave(gx, gy, columns: int, frequency: float, key: int) -> np.ndarray:
     if width * height <= iu.size:
         # The lattice the points span, hashed once and gathered.
         uu, vv = np.meshgrid(np.arange(u0, u0 + width), np.arange(v0, v0 + height))
+        if wrap_rows:
+            vv %= round(wrap_rows * frequency)
         angle = np.pi * _lattice_hash(uu % wrap, vv, key)
         cos, sin = np.cos(angle).ravel(), np.sin(angle).ravel()
         # Flat indices into the lattice, gathered with take: much quicker
@@ -95,7 +97,8 @@ def _octave(gx, gy, columns: int, frequency: float, key: int) -> np.ndarray:
             return np.take(cos, index), np.take(sin, index)
     else:
         def corner(dx, dy):
-            angle = np.pi * _lattice_hash((iu + dx) % wrap, iv + dy, key)
+            row = (iv + dy) % round(wrap_rows * frequency) if wrap_rows else iv + dy
+            angle = np.pi * _lattice_hash((iu + dx) % wrap, row, key)
             return np.cos(angle), np.sin(angle)
     su = fu * fu * fu * (fu * (fu * 6 - 15) + 10)
     sv = fv * fv * fv * (fv * (fv * 6 - 15) + 10)
@@ -109,7 +112,7 @@ def _octave(gx, gy, columns: int, frequency: float, key: int) -> np.ndarray:
     return rows[0] + (rows[1] - rows[0]) * sv
 
 
-def detail(gx, gy, columns: int, cell_px: float, *, salt: int = SALT):
+def detail(gx, gy, columns: int, cell_px: float, *, salt: int = SALT, wrap_rows=None):
     """Ridged fractal noise, -1 to 1, at cell positions ``gx``, ``gy`` (a
     centre at a whole number, on the world's own cells, ``columns`` round),
     drawn ``cell_px`` pixels a cell; None when no octave shows."""
@@ -126,7 +129,7 @@ def detail(gx, gy, columns: int, cell_px: float, *, salt: int = SALT):
         fade = float(np.clip((step_px - MIN_PX) / FADE_PX, 0.0, 1.0))
         if fade <= 0.0:
             continue
-        noise = _octave(gx, gy, columns, frequency, int(salt) * 31 + octave)
+        noise = _octave(gx, gy, columns, frequency, int(salt) * 31 + octave, wrap_rows)
         # Ridged: sharp crests where the noise crosses zero, broad hollows
         # between them, as eroded uplands are.
         ridged = 1.0 - np.abs(noise) * (1.0 / 0.7) - _RIDGE_MEAN

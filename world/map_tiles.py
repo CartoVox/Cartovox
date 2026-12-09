@@ -84,7 +84,7 @@ TILE_PX_PER_SCREEN_PX = 1.5
 #: sharpened ground re-simulate) and the views painted from saved cells
 #: (world/map_tile_views.py).
 TERRAIN_VIEWS = frozenset(("relief", "biomes"))
-VIEWS = TERRAIN_VIEWS | _tile_views.VIEWS
+VIEWS = TERRAIN_VIEWS | _tile_views.VIEWS | {"flat_relief"}
 CACHE_BYTES = 128 * 1024 * 1024
 #: Tile pixels per simulation cell from which class edges are smoothed. At
 #: the whole world's fit a cell is two or three tile pixels and its
@@ -179,6 +179,10 @@ def revision(world_dir: str, view: str | None = None) -> str:
     from .freshness import input_stamp
     from .presentation import load_presentation
     from .render_cache import app_revision
+    if view == "flat_relief":
+        records = input_stamp(world_dir, ("world_data.npz", "world_config.json", "flat_world.json",
+                                          "atlas_source.json", "dams.json"))
+        return hashlib.sha256(json.dumps((VERSION, app_revision(), records)).encode()).hexdigest()[:24]
     records = input_stamp(world_dir, DEPENDENCIES)
     look = load_presentation(world_dir)
     inputs = (VERSION, app_revision(), records, _drawn_edits_stamp(world_dir),
@@ -239,16 +243,20 @@ def capability(world_id: str, world_dir: str, view: str) -> dict | None:
     ``terrain`` says the tiles are the ground the HD region refines."""
     if view not in VIEWS:
         return None
-    if view not in TERRAIN_VIEWS and not _tile_views.drawable(world_dir, view):
+    flat = view == "flat_relief"
+    if flat and not all(os.path.isfile(os.path.join(world_dir, name))
+                        for name in ("flat_world.json", "world_data.npz", "atlas_source.json")):
+        return None
+    if view in _tile_views.VIEWS and not _tile_views.drawable(world_dir, view):
         return None
     from urllib.parse import quote
     from .presentation import PROJECTIONS
     return {"endpoint": f"/api/worlds/{quote(world_id, safe='')}/map-tile",
             "revision": revision(world_dir, view), "tile_size": TILE_SIZE,
             "base_width": 1024, "max_level": MAX_LEVEL, "bleed": BLEED,
-            "projections": list(PROJECTIONS),
+            "projections": ["equirectangular"] if flat else list(PROJECTIONS),
             "vector_geography": True, "terrain": view in TERRAIN_VIEWS,
-            "bundle": view == "relief"}
+            "bundle": flat or view == "relief"}
 
 
 def tile_bounds(level: int, x: int, y: int) -> dict:
@@ -358,6 +366,9 @@ def keep_source(world_dir: str) -> bool:
     """Keep the tile source's drawn parts ahead of the first tile (a
     finished build's warm-up, world/kept_answers.py); whether they are
     kept now. The source itself is not held: no view may be opened."""
+    from .flat_library import is_flat_world
+    if is_flat_world(world_dir):
+        return False  # Sheet fields and reaches are already saved.
     from .kept_answers import arrays_held
     from .render_studio import Source
     from .upsample import scaled_ice_thickness
@@ -1474,7 +1485,7 @@ def _lit(image, source, grid, continuous, land, water, shallows, *, ice=None,
 FINE_HALF_FROM = 24.0
 
 
-def _fine_relief(sx, sy, columns: int, scale: float):
+def _fine_relief(sx, sy, columns: int, scale: float, *, wrap_rows=None):
     """Relief finer than a cell at a tile's pixels (world/relief_detail.py
     ``detail``), or None when a cell is too few pixels for it. Laid every
     other pixel and read up between once a cell is FINE_HALF_FROM pixels:
@@ -1486,8 +1497,8 @@ def _fine_relief(sx, sy, columns: int, scale: float):
     shape = np.broadcast_shapes(np.shape(sx), np.shape(sy))
     x, y = np.broadcast_to(sx, shape), np.broadcast_to(sy, shape)
     if scale < FINE_HALF_FROM:
-        return relief_detail.detail(x, y, columns, scale)
-    half = relief_detail.detail(x[::2, ::2], y[::2, ::2], columns, scale / 2.0)
+        return relief_detail.detail(x, y, columns, scale, wrap_rows=wrap_rows)
+    half = relief_detail.detail(x[::2, ::2], y[::2, ::2], columns, scale / 2.0, wrap_rows=wrap_rows)
     # Read up so each half-resolution point stays on the pixel it was laid
     # at: point (i, j) is pixel (2i, 2j).
     rows, cols = half.shape
@@ -2023,6 +2034,9 @@ def tile_plan(world_dir: str, view: str, level: int, x: int, y: int,
     now (:class:`StaleTileRevision` when that is not ``expected_revision``)."""
     if view not in VIEWS:
         raise ValueError(f"interactive tiles support {', '.join(sorted(VIEWS))}")
+    if view == "flat_relief" and (projection != "equirectangular" or not
+                                  os.path.isfile(os.path.join(world_dir, "flat_world.json"))):
+        raise ValueError("flat relief tiles require a flat sheet")
     bounds = tile_bounds(level, x, y)
     from .presentation import PROJECTIONS, normalise_projection
     if projection not in PROJECTIONS and normalise_projection(projection) != projection:
@@ -2096,6 +2110,12 @@ def warm_source(world_dir: str, levels=()) -> None:
     in each worker, here when tiles are drawn in this process); and its
     rivers chosen for each of ``levels``, which the first tile of a level
     chose (0.1 to 0.2 s each on a Full world)."""
+    from .flat_library import is_flat_world
+    if is_flat_world(world_dir):
+        from .flat_relief_tiles import source as sheet_source
+        with _LOCK:
+            sheet_source(world_dir, revision(world_dir, "flat_relief"))
+        return
     with _LOCK:
         source = _source(world_dir, revision(world_dir), True)
     for level in levels:
@@ -2147,34 +2167,40 @@ def _draw_into(world_dir, stamp, view, bounds, options, cache_dir, png_path, jso
     # Tiles are drawn side by side, as many as RENDER_WORKERS; loading the
     # world's fields stays one at a time.
     with _WORKERS:
-        with _LOCK:
-            # One source a world, whichever view: a painted view's own
-            # files are in its stamp, not the source's.
-            source_stamp = revision(world_dir)
-            if view == "relief" and source_stamp != stamp:
-                raise TileChangedWhileDrawing("The world changed while the tile was drawing.")
-            source = _source(world_dir, source_stamp, options["rivers"])
-            if view in _tile_views.VIEWS:
-                # Its saved fields read once, under the lock, beside the
-                # source they are kept on.
-                _tile_views.native(source, view, options["variant"], stamp=stamp,
-                                   season=options.get("season", ""))
-        # A tile makes over a thousand planes of half a megabyte or more.
-        # Windows hands each one back to the system when it is freed, so
-        # without the buffer cache every one is faulted in afresh: a
-        # third of a tile's time there (GPU1 measurement, 6 Dec 2026).
-        # Elsewhere the scope installs nothing.
-        from .allocator import allocation_scope
-        with allocation_scope():
-            if view == "relief":
-                png, vectors = _draw(source, view, bounds, options, reuse_raster=reuse_raster)
-            else:
-                png, vectors = _draw(source, view, bounds, options)
+        if view == "flat_relief":
+            from . import flat_relief_tiles
+            with _LOCK:
+                source = flat_relief_tiles.source(world_dir, stamp)
+            png, vectors = flat_relief_tiles.draw(source, bounds)
+        else:
+            with _LOCK:
+                # One source a world, whichever view: a painted view's own
+                # files are in its stamp, not the source's.
+                source_stamp = revision(world_dir)
+                if view == "relief" and source_stamp != stamp:
+                    raise TileChangedWhileDrawing("The world changed while the tile was drawing.")
+                source = _source(world_dir, source_stamp, options["rivers"])
+                if view in _tile_views.VIEWS:
+                    # Its saved fields read once, under the lock, beside the
+                    # source they are kept on.
+                    _tile_views.native(source, view, options["variant"], stamp=stamp,
+                                       season=options.get("season", ""))
+            # A tile makes over a thousand planes of half a megabyte or more.
+            # Windows hands each one back to the system when it is freed, so
+            # without the buffer cache every one is faulted in afresh: a
+            # third of a tile's time there (GPU1 measurement, 6 Dec 2026).
+            # Elsewhere the scope installs nothing.
+            from .allocator import allocation_scope
+            with allocation_scope():
+                if view == "relief":
+                    png, vectors = _draw(source, view, bounds, options, reuse_raster=reuse_raster)
+                else:
+                    png, vectors = _draw(source, view, bounds, options)
     if revision(world_dir, view) != stamp:
         # A same-revision retry must re-read a source assembled during the
         # change. Leave a newer cached source alone if another draw made it.
         with _LOCK:
-            key = (os.path.realpath(world_dir), source_stamp)
+            key = (os.path.realpath(world_dir), stamp if view == "flat_relief" else source_stamp)
             if _SOURCES.get(key) is source:
                 del _SOURCES[key]
         raise TileChangedWhileDrawing("The world changed while the tile was drawing.")

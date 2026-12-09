@@ -27,27 +27,28 @@
       offsetX: plate.left * dpr - x, offsetY: plate.top * dpr - y};
   }
 
-  function visibleTiles({ plate, viewport, zoom = 1, dpr = 1, centre = 0, maxLevel = 6 }) {
+  function visibleTiles({ plate, viewport, zoom = 1, dpr = 1, centre = 0, latitude = 0, maxLevel = 6 }) {
     if (!plate || !viewport || !(plate.width > 0 && plate.height > 0)) return null;
     const level = Math.max(0, Math.min(maxLevel,
       Math.ceil(Math.log2(Math.max(plate.width, plate.height * 2) * Math.max(1, dpr) / 1024))));
     const columns = 2 ** (level + 1), rows = 2 ** level;
     const offset = ((centre / 360) % 1 + 1) % 1;
+    const offsetY = -latitude / 180;
     const left = Math.max(0, (viewport.left - plate.left) / plate.width);
     const right = Math.min(1, (viewport.left + viewport.width - plate.left) / plate.width);
     const top = Math.max(0, (viewport.top - plate.top) / plate.height);
     const bottom = Math.min(1, (viewport.top + viewport.height - plate.top) / plate.height);
     if (right <= left || bottom <= top) return null;
     const tiles = [];
-    for (let y = Math.floor(top * rows); y < Math.ceil(bottom * rows); y++) {
+    for (let y = Math.floor((top + offsetY) * rows); y < Math.ceil((bottom + offsetY) * rows); y++) {
       for (let slot = Math.floor((left + offset) * columns);
         slot < Math.ceil((right + offset) * columns); slot++) {
-        tiles.push({ x: ((slot % columns) + columns) % columns, y,
-          left: (slot / columns - offset), top: y / rows,
+        tiles.push({ x: ((slot % columns) + columns) % columns, y: (y + rows) % rows,
+          left: (slot / columns - offset), top: y / rows - offsetY,
           width: 1 / columns, height: 1 / rows });
       }
     }
-    return { level, tiles, offset, width: columns * 512, height: rows * 512, zoom };
+    return { level, tiles, offset, offsetY, width: columns * 512, height: rows * 512, zoom };
   }
 
   const CURVED_LIMBS = new Set(['equal-earth', 'mollweide', 'robinson']);
@@ -71,7 +72,7 @@
     const { document: doc, state, elements, mapGeometry: geometry, projection } = context;
     const cache = new Map();
     let cacheBytes = 0, layer = null, group = null, token = 0, activeKey = '',
-      abort = null, groupOffset = 0, disposed = false, failedRevision = '',
+      abort = null, groupOffset = 0, groupOffsetY = 0, disposed = false, failedRevision = '',
       failures = 0, retryAt = 0, failedKey = '', groupKey = '', groupView = '', movedCamera = 0,
       coveringFit = false;
     const node = id => doc.getElementById(id);
@@ -166,6 +167,16 @@
       showOnlyTiles(false);
     }
 
+    function turnSheet(event) {
+      if (!group || groupView !== 'flat_relief') return;
+      const x = (event.detail.centre || 0) / 360 - groupOffset;
+      const y = -(event.detail.latitude || 0) / 180 - groupOffsetY;
+      group.style.translate = '';
+      const scale = Number(group.dataset.scale) || 1;
+      group.style.transform = `scale(${1 / scale}) translate(${(Math.round(x) - x) * 100}%, ${(Math.round(y) - y) * 100}%) var(--map-raster-depth, scale(1))`;
+    }
+
+    doc.addEventListener?.('cartovox:map-turned', turnSheet);
     doc.addEventListener?.('cartovox:map-moved', restoreFitPreview);
 
     /* What the map is waiting for, said on the map itself (YT14). The status
@@ -273,6 +284,7 @@
       disposed = true; clear();
       node('map-tile-progress')?.remove?.();
       doc.removeEventListener?.('cartovox:map-moved', restoreFitPreview);
+      doc.removeEventListener?.('cartovox:map-turned', turnSheet);
       for (const entry of cache.values()) context.URL.revokeObjectURL(entry.url);
       cache.clear(); cacheBytes = 0;
     }
@@ -470,13 +482,13 @@
        scaled back down by the zoom, rounds to screen pixels instead. Its
        size stops short of the browser's layout limit (33 million pixels). */
     const LAYOUT_LIMIT = 16e6;
-    function fit(target, rect, shift = 0) {
+    function fit(target, rect, shift = 0, shiftY = 0) {
       const scale = Math.max(1, Math.min(state.mapZoom || 1,
         LAYOUT_LIMIT / Math.max(rect.width, rect.height, 1)));
       Object.assign(target.style, { inset: 'auto', left: '0px', top: '0px',
         width: `${rect.width * scale}px`, height: `${rect.height * scale}px`,
         transformOrigin: '0 0',
-        transform: `scale(${1 / scale}) translateX(${-shift * 100}%) var(--map-raster-depth, scale(1))` });
+        transform: `scale(${1 / scale}) translate(${-shift * 100}%, ${-shiftY * 100}%) var(--map-raster-depth, scale(1))` });
       target.dataset.scale = String(scale);
     }
 
@@ -489,7 +501,7 @@
         width: image.offsetWidth, height: image.offsetHeight };
       const dimensions = image.complete && image.naturalWidth
         ? { width: image.naturalWidth, height: image.naturalHeight }
-        : { width: source.width, height: source.width / (projection?.describe?.(projection?.activeId?.()).aspect || 2) };
+        : view.flat ? source : { width: source.width, height: source.width / (projection?.describe?.(projection?.activeId?.()).aspect || 2) };
       return geometry.geoRect(box, dimensions.width, dimensions.height, frame);
     }
 
@@ -506,18 +518,19 @@
       const source = view.resolution.source_dimensions;
       const dimensions = image.complete && image.naturalWidth
         ? { width: image.naturalWidth, height: image.naturalHeight }
-        : { width: source.width, height: source.width / (projection?.describe?.(projection?.activeId?.()).aspect || 2) };
+        : view.flat ? source : { width: source.width, height: source.width / (projection?.describe?.(projection?.activeId?.()).aspect || 2) };
       const fitted = geometry.geoRect(imageBox, dimensions.width, dimensions.height, view.geo_frame);
       const viewportBox = viewport.getBoundingClientRect();
       const dpr = context.devicePixelRatio();
+      const latitude = view.flat ? projection?.centreLatitude?.() || 0 : 0;
       const batch = visibleTiles({ plate: fitted, viewport: viewportBox,
         zoom: state.mapZoom, dpr,
-        centre: projection?.centreLongitude?.() || 0, maxLevel: view.resolution.tiles.max_level });
+        centre: projection?.centreLongitude?.() || 0, latitude, maxLevel: view.resolution.tiles.max_level });
       // A map with no size on screen yet is still being laid out, which is
       // not the same as a map with no tiles to draw: say which.
       if (!batch) return fitted.width > 0 && fitted.height > 0 ? false : 'unplaced';
       const stage = node('map-container');
-      const projectionId = projection?.activeId?.() || 'equirectangular';
+      const projectionId = view.flat ? 'equirectangular' : projection?.activeId?.() || 'equirectangular';
       const fullFit = fullFitCoverage(batch, fitted, viewportBox, projectionId);
       if (fullFit) {
         const stageBox = stage.getBoundingClientRect();
@@ -535,7 +548,8 @@
       if (group) {
         let shift = batch.offset - groupOffset;
         shift -= Math.round(shift);
-        fit(group, rect, shift);
+        const shiftY = batch.offsetY - groupOffsetY;
+        fit(group, rect, shift, shiftY - Math.round(shiftY));
       }
       // Thousands of paths: rewrite them only when the zoom has changed, not
       // on every request a pan settles into.
@@ -561,7 +575,7 @@
         if (cap.bundle) next.set('kind', 'bundle');
         return `${cap.endpoint}?${next}`;
       });
-      const key = JSON.stringify([urls, batch.tiles.map(t => t.left), rect.width, rect.height]);
+      const key = JSON.stringify([urls, batch.offset, batch.offsetY, rect.width, rect.height]);
       // The batch that just failed, still in its wait: the tiles on screen
       // stay, and it is asked for again once the wait is over.
       if (key === failedKey && Date.now() < retryAt) return true;
@@ -633,7 +647,7 @@
           doc.defaultView?.AtlasMapSharpen?.settlementPlaces(doc, ready, batch.tiles,
             urls.map(url => cache.get(url)?.geography));
         }
-        group = ready; groupOffset = batch.offset; groupKey = key; groupView = view.id;
+        group = ready; groupOffset = batch.offset; groupOffsetY = batch.offsetY; groupKey = key; groupView = view.id;
         backingCamera = camera;
         fitPictures = fullFit ? nodes : null;
         fitRasterKey = '';

@@ -361,3 +361,78 @@ def test_one_zoom_in_and_out_never_drops_to_coarser_ground(atlas_page, pixel_rat
             assert rest["state"] == "sharp" and rest["density"], (view, rest)
             if fine <= 6:
                 assert rest["density"] > 0.6, (view, rest, fine)
+
+
+@pytest.mark.viewports('desktop', reason='measure sheet zoom on a fixed viewport')
+@pytest.mark.parametrize('shape', ['ring', 'flat'])
+def test_sheet_relief_and_rivers_at_screen_resolution(atlas_page, atlas_server, shape):
+    import hashlib
+    import json
+    import numpy as np
+    from world.config import PlanetConfig
+    from world.flat_world import build
+    from world.manager import rebuild_index
+    from world.manifest import ensure_manifest, record_revision
+    from world.ringworld import settings
+
+    page = atlas_page.page
+    atlas_page.failures.ignore_navigation_aborts = True
+    world_id = 'world_zoom_' + shape
+    folder = atlas_server.world_dir.parent / world_id
+    config = settings({'flat_width_km': 12000, 'flat_height_km': 3000,
+                       'civilisation': 'none', 'ring_rim_height_m': 0})
+    if shape == 'flat':
+        config = {'world_shape': 'flat', 'flat_edge': 'sea', 'flat_outline': 'ellipse',
+                  'flat_width_km': 12000, 'flat_height_km': 3000, 'civilisation': 'none'}
+    build(PlanetConfig(**{**config, 'width': 120, 'height': 60, 'seed': 761, 'out_dir': str(folder)}))
+    ensure_manifest(str(folder), world_id=world_id, name='Zoom ring', seed=761, project_status='completed')
+    record_revision(str(folder), kind="generate", label="Ring", resolved_config=json.loads((folder / "world_config.json").read_text()))
+    rebuild_index()
+    saved = ['world_data.npz', 'flat_world.npz', 'atlas_source.json', 'maps/relief.png']
+    def hashes():
+        return [hashlib.sha256((folder / name).read_bytes()).digest() for name in saved]
+    before = hashes()
+    with np.load(folder / 'world_data.npz') as archive:
+        rows, cols = archive['land'].shape
+        rr, cc = np.nonzero(archive['is_river'])
+        index = np.argmin((cc / cols - .5)**2 + (rr / rows - .5)**2)
+        fx, fy = (cc[index] + .5) / cols, (rr[index] + .5) / rows
+    atlas_page.reload()
+    atlas_page.failures.ignore_navigation_aborts = True
+    page.locator(f'#archive-grid button.card-media-open[data-world-id="{world_id}"]').click()
+    page.wait_for_function("() => state.activeLayer === 'flat_relief' && window.AtlasMapSharpen?.instance")
+    atlas_page.wait_for_map_ready()
+    page.evaluate(CENTRE, [fx, fy, 8])
+    page.wait_for_function(SETTLED, timeout=180_000)
+    drawing = page.evaluate("""() => {
+      const tiles = [...document.querySelectorAll('.map-sharp-tile')];
+      return {view: state.mapViewportDrawing?.view, density: tiles.map(tile => {
+        const box = tile.getBoundingClientRect();
+        return 512 / Math.max(box.width, box.height) / devicePixelRatio;
+      }), curves: tiles.some(tile => tile.querySelector('path[data-geography="rivers"][d*="Q"]')),
+      refined: document.querySelectorAll('.map-sharpen-plate').length};
+    }""")
+    assert drawing['view'] == 'flat_relief' and drawing['density'], drawing
+    assert min(drawing['density']) >= .99 and drawing['curves'], drawing
+    assert drawing['refined'] == 0
+    measure = """async ([fx,fy]) => {
+      const aim = """ + CENTRE + """;
+      const samples = [];
+      for (const pan of [false,true]) {
+        const frames = [], work = [];
+        let prev = await new Promise(requestAnimationFrame);
+        for (let i=0; i<90; i++) {
+          const t = await new Promise(requestAnimationFrame);
+          const start = performance.now(), f = Math.sin(i * Math.PI / 45);
+          aim([fx + (pan ? f*.012 : 0), fy, pan ? 8 : 8 + f]);
+          work.push(performance.now()-start); frames.push(t-prev); prev=t;
+        }
+        frames.sort((a,b)=>a-b); work.sort((a,b)=>a-b);
+        samples.push([frames[45],frames[85],work[45],work[85]]);
+      }
+      return samples;
+    }"""
+    frames = page.evaluate(measure, [fx, fy])
+    print(f"{shape} zoom / pan, frame and handler p50/p95 (ms): {frames}")
+    page.wait_for_function(SETTLED, timeout=60_000)
+    assert hashes() == before

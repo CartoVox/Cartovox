@@ -625,7 +625,7 @@
       // Auto Physical relief already draws a screen-density tile from the
       // saved ground, with its continuous shores, river ink and seabed light.
       // Keep the regional solver for explicit detail and native failures.
-      if (autoTiles && view.id === 'relief' && view.layout === 'world-map' && !app.mapTilesLost) {
+      if (autoTiles && sharpenedId(view) === 'relief' && view.layout === 'world-map' && !app.mapTilesLost) {
         return nativePlan();
       }
       const dpr = win.devicePixelRatio || 1;

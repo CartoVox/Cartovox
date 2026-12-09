@@ -490,7 +490,9 @@ class TilePool:
         world's projection: drawn ahead before the page asks."""
         try:
             from .presentation import load_presentation
-            projection = load_presentation(world)["projection"]
+            from .flat_library import is_flat_world
+            flat = is_flat_world(world)
+            projection = "equirectangular" if flat else load_presentation(world)["projection"]
         except Exception:  # noqa: BLE001
             return []
         asked = dict(include=None, rivers=None, lakes=None, graticule=None,
@@ -500,7 +502,7 @@ class TilePool:
             columns, rows = 2 ** (level + 1), 2 ** level
             row = sorted(((x, y) for x in range(columns) for y in range(rows)),
                          key=lambda t: (t[0] + 0.5 - columns / 2) ** 2 + (t[1] + 0.5 - rows / 2) ** 2)
-            tiles.extend((world, "relief", asked, None, level, x, y) for x, y in row)
+            tiles.extend((world, "flat_relief" if flat else "relief", asked, None, level, x, y) for x, y in row)
         return tiles[:WARM_TILES]
 
     # -- the author's tiles --------------------------------------------------
