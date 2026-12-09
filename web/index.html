@@ -7829,7 +7829,7 @@
             <div id="atlas-collection-panel-plates" class="atlas-collection-panel" role="tabpanel" aria-labelledby="atlas-collection-plates">
             <details class="atlas-generate">
               <summary data-i18n="Generate atlas sheets">Generate atlas sheets</summary>
-              <form id="atlas-generate-form">
+              <form id="atlas-generate-form" data-field-tip="Choose {field} for the atlas sheets you are generating.">
                 <p class="side-note" id="atlas-generate-note" data-i18n="Choose sheets to draw from this world&#x27;s saved geography. Existing sheets of the selected types will be redrawn.">Choose sheets to draw from this world's saved geography. Existing sheets of the selected types will be redrawn.</p>
                 <fieldset>
                   <legend data-i18n="Sheets to draw">Sheets to draw</legend>
@@ -7899,7 +7899,7 @@
                     <option value="publication" selected data-i18n="Publication">Publication</option>
                   </select>
                 </label>
-                <button type="submit" id="atlas-generate-submit" data-disabled-hint="Open a saved world first." class="btn btn-primary btn-sm" disabled data-i18n="Generate selected sheets">Generate selected sheets</button>
+                <button type="submit" id="atlas-generate-submit" data-disabled-hint="Open a saved world first." class="btn btn-primary btn-sm" disabled data-i18n="Generate selected sheets" data-i18n-attrs="title" title="Draw selected sheets from saved geography. Existing sheets of these types will be redrawn; the simulation is kept.">Generate selected sheets</button>
                 <p id="atlas-generate-status" class="side-note" role="status" aria-live="polite"></p>
               </form>
             </details>
@@ -9340,7 +9340,7 @@
                 <button type="button" id="manuscript-fullscreen-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Only the page, full screen (Ctrl/Cmd+Shift+Enter). Escape leaves it." data-i18n="Full screen" data-i18n-attrs="title">Full screen</button>
                 <button type="button" id="manuscript-sprint-toggle" class="btn btn-ghost btn-sm" title="Timed writing with a word goal" data-i18n="Sprint" data-i18n-attrs="title">Sprint</button>
                 <button type="button" id="manuscript-shortcuts-open" class="btn btn-ghost btn-sm" title="Keyboard shortcuts (Ctrl/Cmd+/)" data-i18n-attrs="title">?</button>
-                <details class="ms-lens-menu" id="manuscript-lens-menu"><summary data-i18n="Lenses">Lenses</summary><div>
+                <details class="ms-lens-menu" id="manuscript-lens-menu" data-field-tip="Highlight {field} while reviewing this chapter."><summary data-i18n="Lenses">Lenses</summary><div>
                   <label data-i18n="Sentence rhythm"><input type="checkbox" id="manuscript-lens-rhythm" data-lens="rhythm">Sentence rhythm</label>
                   <label data-i18n="Dialogue"><input type="checkbox" id="manuscript-lens-dialogue" data-lens="dialogue">Dialogue</label>
                   <label data-i18n="Overused words"><input type="checkbox" id="manuscript-lens-overused" data-lens="overused">Overused words</label>
@@ -9468,7 +9468,7 @@
                       <ol id="manuscript-placeholders-list" class="ms-draft-list"></ol>
                     </section>
                   </div>
-                  <form id="manuscript-side-plan" class="manuscript-side-plan" aria-label="Chapter plan" onsubmit="return false" data-i18n-attrs="aria-label">
+                  <form id="manuscript-side-plan" data-field-tip="Set {field} in the plan for this manuscript." class="manuscript-side-plan" aria-label="Chapter plan" onsubmit="return false" data-i18n-attrs="aria-label">
                     <p class="manuscript-side-lead" data-i18n="Plan notes never appear in exports.">Plan notes never appear in exports.</p>
                     <div class="manuscript-goal">
                       <label><span data-i18n="Daily goal (words)">Daily goal (words)</span><input id="manuscript-goal-words" type="number" min="0" step="50" inputmode="numeric" placeholder="No daily goal" data-i18n-attrs="placeholder"></label>
@@ -10509,7 +10509,7 @@
       </figure>
     </div>
 
-    <div id="scene-start-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="scene-start-heading">
+    <div id="scene-start-modal" data-field-tip="Set {field} for the scene you are starting." class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="scene-start-heading">
       <div class="modal-content scene-start-content">
         <div class="modal-head"><div><span class="eyebrow" data-i18n="Manuscript scene">Manuscript scene</span><h2 id="scene-start-heading" data-i18n="Write a scene here">Write a scene here</h2></div>
           <button type="button" id="scene-start-close" class="close-modal" data-panel-close aria-label="Close scene destination" data-i18n-attrs="aria-label">&times;</button></div>

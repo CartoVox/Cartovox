@@ -9,6 +9,19 @@
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  const CONTROL_TIPS = {
+    kind: 'Choose which saved sequence to turn into an animation.',
+    format: 'Choose the file type for the animation download.',
+    width: 'Set the width of the exported frames in pixels.',
+    frames: 'Choose how many frames to sample from the saved sequence.',
+    fps: 'Set how many frames play each second in the exported animation.',
+    view: 'Choose the map view used to draw the exported frames.',
+    captions: 'Include captions in the rendered animation.',
+    start: 'Render the saved frames with these settings for download.',
+    stop: 'Cancel the animation export in progress.',
+    download: 'Save the finished animation to this device.',
+    info: 'Download the settings and frame information for this animation.',
+  };
   function create(context) {
     const {document: doc, fetch: request, id, source} = context;
     const win = context.window || doc.defaultView || globalThis;
@@ -117,6 +130,10 @@
       if (initialized) return controller;
       root = doc.getElementById?.(id); if (!root) return controller;
       initialized = true;
+      for (const [name, tip] of Object.entries(CONTROL_TIPS)) {
+        const control = node(name);
+        if (control && !control.title && !control.dataset?.tip) control.setAttribute?.('data-tip', tip);
+      }
       listen(node('start'), 'click', start); listen(node('stop'), 'click', stop); listen(root, 'toggle', restore);
       restore(); return controller;
     }
