@@ -685,7 +685,25 @@ def sunlight(grid, cfg, *, eclipse=None, orbital_season=None):
                             cfg.ring_light_source, (0.0,) * MONTHS)
 
     shape = (MONTHS, grid.h, grid.w)
-    if cfg.ring_light_source == "orbital":
+    if orbital_season is not None and cfg.ring_light_source in ("central", "orbital"):
+        from .ring_system import orbital_season_declination_deg
+        phases = [math.tau * (month + 0.5) / MONTHS for month in range(MONTHS)]
+        if cfg.ring_light_source == "central":
+            base_dec = [lamp_declination_deg(cfg, ph) if lamp_moves(cfg) else 0.0 for ph in phases]
+            north_km = np.array([
+                radius * math.tan(math.radians(base_dec[m] + orbital_season_declination_deg(orbital_season, phases[m])))
+                for m in range(MONTHS)
+            ], dtype=np.float64)
+            gain = (radius / np.hypot(radius, grid.y2d_km[None] - north_km[:, None, None])) ** 3 * cfg.ring_daylight
+        else:
+            north_km = np.array([
+                radius * math.tan(math.radians(orbital_season_declination_deg(orbital_season, ph)))
+                for ph in phases
+            ], dtype=np.float64)
+            base_y = (radius / np.hypot(radius, grid.y2d_km[None])) ** 3
+            tilted_y = (radius / np.hypot(radius, grid.y2d_km[None] - north_km[:, None, None])) ** 3
+            gain = ORBITAL_GAIN * (tilted_y / np.maximum(base_y, 1e-12))
+    elif cfg.ring_light_source == "orbital":
         gain = np.full(shape, ORBITAL_GAIN, dtype=np.float64)
     elif cfg.ring_light_source == "distributed":
         gain = np.full(shape, cfg.ring_daylight, dtype=np.float64)

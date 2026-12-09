@@ -853,10 +853,78 @@ def place_eclipse_events(x_km: float, y_km: float, mapped_length_km: float,
     }
 
 
+#: Maximum effective axial seasonal excursion (degrees) for a 90°-tilted ring
+#: plane. Scales as ``MAX_ORBITAL_SEASON_SWING_DEG * sin(tilt)`` so a 0°
+#: coplanar ring has no orbital seasons, a 24° ring gets ~10° temperate swing,
+#: and a 54° Helios ring gets ~19° pronounced seasons without collapsing into
+#: a snowball.
+MAX_ORBITAL_SEASON_SWING_DEG = 24.0
+
+
 def orbital_season_context(system: Mapping[str, Any], ring_id: str) -> dict[str, Any] | None:
-    """Phase 2 seam: orbital seasons from ring plane tilt and shared star clock."""
-    _ = (system, ring_id)
-    return None
+    """Orbital seasons from a ring's plane tilt through ``ringworld.sunlight``.
+
+    Returns None for coplanar rings (``tilt_deg == 0``) or distributed floor
+    lighting. For any tilted ring under a central or orbital star, the ring's
+    inclination produces a yearly north-south seasonal swing shifted by its
+    ascending node longitude.
+    """
+    star = system.get("star") if isinstance(system.get("star"), Mapping) else {}
+    light_source = str(star.get("light_source") or "central")
+    if light_source == "distributed":
+        return None
+    try:
+        target = resolve_ring(system, ring_id)
+    except KeyError:
+        return None
+    plane = dict(target.get("plane") or {})
+    tilt_deg = float(plane.get("tilt_deg", 0.0))
+    if tilt_deg <= 1e-6:
+        return None
+    node_deg = float(plane.get("node_deg", 0.0))
+    swing_deg = MAX_ORBITAL_SEASON_SWING_DEG * math.sin(math.radians(tilt_deg))
+    return {
+        "enabled": True,
+        "ring_id": str(target["id"]),
+        "ring_name": str(target.get("name") or target["id"]),
+        "light_source": light_source,
+        "tilt_deg": round(tilt_deg, 3),
+        "node_deg": round(node_deg, 3),
+        "seasonal_swing_deg": round(swing_deg, 3),
+        "radius_km": float(target.get("radius_km") or 0.0),
+        "width_km": float(target.get("width_km") or 0.0),
+    }
+
+
+def orbital_season_declination_deg(ctx: Mapping[str, Any] | None, phase_rad: float) -> float:
+    """Seasonal solar declination (degrees off the ring plane) at year phase ``phase_rad``."""
+    if not ctx:
+        return 0.0
+    swing = float(ctx.get("seasonal_swing_deg") or 0.0)
+    if swing <= 0.0:
+        return 0.0
+    node_rad = math.radians(float(ctx.get("node_deg") or 0.0))
+    return swing * math.sin(float(phase_rad) - node_rad)
+
+
+def orbital_season_marks(ctx: Mapping[str, Any] | None, year_days: float) -> list[dict[str, Any]]:
+    """The four orbital seasonal turning points of a tilted ring (0-based days)."""
+    if not ctx or float(ctx.get("seasonal_swing_deg") or 0.0) <= 0.0:
+        return []
+    year = max(1.0, float(year_days))
+    node_share = (float(ctx.get("node_deg") or 0.0) / 360.0) % 1.0
+    marks = (
+        ("ring_north_spring", 0.0, Text("North rim spring equinox")),
+        ("ring_north_midsummer", 0.25, Text("North rim midsummer")),
+        ("ring_north_autumn", 0.5, Text("North rim autumn equinox")),
+        ("ring_north_midwinter", 0.75, Text("North rim midwinter")),
+    )
+    out = [
+        {"id": key, "label": label, "day_of_year": ((node_share + share) % 1.0) * year}
+        for key, share, label in marks
+    ]
+    out.sort(key=lambda row: row["day_of_year"])
+    return out
 
 
 def lighting_context_for_ring_dir(sheet_dir: str | None) -> dict[str, Any] | None:

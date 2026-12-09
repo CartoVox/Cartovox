@@ -101,12 +101,14 @@ def test_system_and_rings_keep_distinct_names_and_shared_star():
     assert all(r["settings"]["ring_light_source"] == "orbital" for r in validated["rings"])
     assert validated["rings"][0]["seed"] != validated["rings"][1]["seed"]
     # Phase 2 seams: shared_story is off by default; innermost ring has no inner
-    # eclipsing ring; outer ring receives an active eclipse_context.
+    # eclipsing ring; outer ring receives an active eclipse_context; tilted rings
+    # get orbital_season_context.
     assert ring_system.shared_story_context(validated)["enabled"] is False
     assert ring_system.eclipse_context(validated, "alpha") is None
     beta_ecl = ring_system.eclipse_context(validated, "beta")
     assert beta_ecl is not None and beta_ecl["casters"][0]["id"] == "alpha"
-    assert ring_system.orbital_season_context(validated, "alpha") is None
+    alpha_seas = ring_system.orbital_season_context(validated, "alpha")
+    assert alpha_seas is not None and alpha_seas["tilt_deg"] == 15.0 and alpha_seas["seasonal_swing_deg"] > 0.0
 
 
 def test_each_ring_keeps_its_own_keel_through_validation_and_build(tmp_path):
@@ -449,3 +451,81 @@ def test_eclipse_geometry_enters_sunlight_climate_and_almanac(tmp_path):
     assert any("syzygy" in line.lower() for line in calendar.describe(cal))
     # Day & night PNG overlay renders with eclipse band.
     assert flat_almanac.night_png(r2_dir, month=0, hour=12)[:4] == b"\x89PNG"
+
+
+# ---------------------------------------------------------------------------
+# Phase 2 Step 2: Orbital seasons from ring plane tilt
+# ---------------------------------------------------------------------------
+
+def test_orbital_seasons_from_plane_tilt_enter_sunlight_climate_and_almanac(tmp_path):
+    from world import flat_almanac, ringworld
+    from world.planar_grid import planar_grid_for
+
+    raw = {
+        "name": "Tilted Seasons Pair",
+        "seed": 419,
+        "preset": "custom",
+        "clock": {"syzygy_days": 360, "precession_enabled": False, "eclipses_enabled": False},
+        "rings": [
+            {
+                "id": "flat-ring",
+                "name": "Level Band",
+                "role": "inner",
+                "detail": "sketch",
+                "plane": {"tilt_deg": 0.0, "node_deg": 0.0},
+                "settings": {"flat_width_km": 16000, "flat_height_km": 2200, "generated_lore": "none"},
+            },
+            {
+                "id": "tilted-ring",
+                "name": "Canting Band",
+                "role": "primary",
+                "detail": "sketch",
+                "plane": {"tilt_deg": 35.0, "node_deg": 30.0},
+                "settings": {"flat_width_km": 16000, "flat_height_km": 2200, "generated_lore": "none"},
+            },
+        ],
+    }
+    validated = ring_system.validate_system(raw)
+    assert ring_system.orbital_season_context(validated, "flat-ring") is None
+    seas = ring_system.orbital_season_context(validated, "tilted-ring")
+    assert seas is not None and seas["tilt_deg"] == 35.0 and seas["seasonal_swing_deg"] > 10.0
+
+    # Sunlight swings seasonally between opposite rims on the tilted ring;
+    # the 0-tilt ring stays seasonless.
+    cfg_t, _ = _small_ring_cfg(validated["rings"][1], str(tmp_path / "probe_t"))
+    grid = planar_grid_for(cfg_t)
+    sun_plain = ringworld.sunlight(grid, cfg_t)
+    sun_seas = ringworld.sunlight(grid, cfg_t, orbital_season=seas)
+    assert float(sun_plain.swing.max()) == 0.0
+    assert float(sun_seas.swing.max()) > 40.0
+    # North rim and south rim peak in opposite halves of the year.
+    north_peak_month = int(np.argmax(sun_seas.monthly[:, 0, 0]))
+    south_peak_month = int(np.argmax(sun_seas.monthly[:, -1, 0]))
+    assert abs(north_peak_month - south_peak_month) >= 5
+
+    # Orbital light source also gets seasonal modulation when tilted.
+    orbital_sys = ring_system.validate_system({
+        **raw,
+        "star": {"light_source": "orbital", "stellar_irradiance_wm2": 1512, "star_type": "g"},
+    })
+    orb_seas = ring_system.orbital_season_context(orbital_sys, "tilted-ring")
+    cfg_orb, _ = _small_ring_cfg(orbital_sys["rings"][1], str(tmp_path / "probe_orb"))
+    sun_orb = ringworld.sunlight(planar_grid_for(cfg_orb), cfg_orb, orbital_season=orb_seas)
+    assert float(sun_orb.swing.max()) > 15.0
+
+    # Full build: tilted ring gets real seasonal temperature range and almanac season marks.
+    out_dir = tmp_path / "seasons_sys"
+    with patch.object(ring_system, "build_ring_config", side_effect=_small_ring_cfg):
+        ring_system.build_system(validated, str(out_dir))
+
+    with np.load(out_dir / "rings" / "flat-ring" / "world_data.npz") as d_flat, \
+            np.load(out_dir / "rings" / "tilted-ring" / "world_data.npz") as d_tilt:
+        flat_range = float((d_flat["temp_warmest"] - d_flat["temp_coldest"]).mean())
+        tilt_range = float((d_tilt["temp_warmest"] - d_tilt["temp_coldest"]).mean())
+        assert tilt_range > flat_range + 2.0
+
+    book = flat_almanac.almanac(str(out_dir / "rings" / "tilted-ring"), 45.0, 0.0)
+    assert len(book["seasons"]) == 4
+    assert book["ring_system"]["orbital_seasons"]["tilt_deg"] == 35.0
+    decs = [row["declination_deg"] for row in book["rows"]]
+    assert min(decs) < -8.0 and max(decs) > 8.0

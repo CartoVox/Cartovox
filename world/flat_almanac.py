@@ -188,6 +188,24 @@ def sun_day(setup, x_km: float, y_km: float, phase: float) -> Dict[str, Any]:
         radius = setup["cfg"].ring_radius_km or setup["grid"].width_km / math.tau
         from .ringworld import lamp_declination_deg, lamp_moves, lamp_north_km
         moves = lamp_moves(setup["cfg"])
+        seas_ctx = None
+        if setup.get("ring_system") is not None:
+            _root, system, ring_entry = setup["ring_system"]
+            from .ring_system import orbital_season_context, orbital_season_declination_deg
+            seas_ctx = orbital_season_context(system, str(ring_entry["id"]))
+        if seas_ctx is not None and setup["model"] in ("central", "orbital"):
+            base_dec = lamp_declination_deg(setup["cfg"], phase) if moves else 0.0
+            dec = base_dec + orbital_season_declination_deg(seas_ctx, phase)
+            beneath = radius * math.tan(math.radians(dec))
+            if setup["model"] == "orbital":
+                altitude = max(5.0, min(89.0, 45.0 + dec * (y_km / max(setup["grid"].height_km / 2.0, 1.0))))
+            else:
+                altitude = math.degrees(math.atan2(radius, abs(y_km - beneath)))
+            return {"daylight_hours": round(hours, 2), "sunrise": _clock((day_hours - hours) / 2) if fraction < 1 else None,
+                    "sunset": _clock((day_hours + hours) / 2) if fraction < 1 else None,
+                    "noon_altitude_deg": round(altitude, 1),
+                    "declination_deg": round(dec, 2),
+                    "polar": "day" if fraction == 1 else None}
         beneath = lamp_north_km(setup["cfg"], radius, phase) if moves else 0.0
         altitude = {"orbital": 45.0, "distributed": 90.0}.get(
             setup["model"], math.degrees(math.atan2(radius, abs(y_km - beneath))))
@@ -269,8 +287,15 @@ def almanac(world_dir: str, lat: float, lon: float, *, step: str = "month",
         rows.append(row)
         start += length
     marks = []
-    for mark in year_marks(setup["model"], setup["swing"], year_days,
-                           float(getattr(setup["cfg"], "axial_tilt_deg", 0.0) or 0.0)):
+    raw_marks = year_marks(setup["model"], setup["swing"], year_days,
+                           float(getattr(setup["cfg"], "axial_tilt_deg", 0.0) or 0.0))
+    if not raw_marks and setup.get("ring_system") is not None:
+        _root, system, ring_entry = setup["ring_system"]
+        from .ring_system import orbital_season_context, orbital_season_marks
+        seas_ctx = orbital_season_context(system, str(ring_entry["id"]))
+        if seas_ctx is not None:
+            raw_marks = orbital_season_marks(seas_ctx, year_days)
+    for mark in raw_marks:
         day = mark["day_of_year"]
         sun = sun_day(setup, x_km, y_km, 2.0 * math.pi * day / year_days)
         marks.append({"day": round(day + 1, 1), "id": mark["id"], "label": mark["label"],
@@ -354,7 +379,7 @@ def almanac(world_dir: str, lat: float, lon: float, *, step: str = "month",
             _root, system, ring_entry = setup["ring_system"]
             from .ring_system import (
                 DEFAULT_SYZYGY_DAYS, eclipse_attenuation_at_day, eclipse_context,
-                place_eclipse_events, syzygy_dates,
+                orbital_season_context, place_eclipse_events, syzygy_dates,
             )
             clock_cfg = system.get("clock") or {}
             syzygy_days = float(clock_cfg.get("syzygy_days") or DEFAULT_SYZYGY_DAYS)
@@ -415,6 +440,13 @@ def almanac(world_dir: str, lat: float, lon: float, *, step: str = "month",
                     "events": [],
                     "note": Text("No inner ring lies between this ring and the shared star, so sibling rings cast no eclipse bands here."),
                 }
+            seas_ctx = orbital_season_context(system, str(ring_entry["id"]))
+            if seas_ctx is not None:
+                notes.append(Text(
+                    "The ring plane tilts {tilt}°, swinging the brightest band by ±{swing}° across the rims through the year.",
+                    tilt=f"{seas_ctx['tilt_deg']:g}",
+                    swing=f"{seas_ctx['seasonal_swing_deg']:.1f}",
+                ))
             notes.append(Text(
                 "This ring belongs to the {system} system; all ring planes realign at syzygy every {days} days.",
                 system=str(system.get("name") or ""),
@@ -429,6 +461,11 @@ def almanac(world_dir: str, lat: float, lon: float, *, step: str = "month",
                 "eclipses_enabled": bool(ecl_ctx),
                 "syzygy_dates": [ev["day"] for ev in syz_list],
                 "eclipse_casters": [c["name"] for c in (ecl_ctx["casters"] if ecl_ctx else ())],
+                "orbital_seasons": (
+                    {"tilt_deg": seas_ctx["tilt_deg"], "seasonal_swing_deg": seas_ctx["seasonal_swing_deg"],
+                     "node_deg": seas_ctx["node_deg"]}
+                    if seas_ctx is not None else None
+                ),
             }
     if setup["model"] == "twin":
         notes.append(Text("The second sun rides half a day behind the first: it rises and sets "

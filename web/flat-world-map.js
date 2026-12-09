@@ -214,6 +214,9 @@
           rings: (card.ring_system_lighting.eclipses.casters || []).join(', '),
           peak: grouped(card.ring_system_lighting.eclipses.peak_loss_percent || 0, 0),
         })]] : []),
+        ...(card.ring_system_lighting?.orbital_seasons ? [[t('Orbital seasons'), t('±{swing}° seasonal tilt', {
+          swing: grouped(card.ring_system_lighting.orbital_seasons.seasonal_swing_deg || 0, 1),
+        })]] : []),
       ] : []),
       [t('Sheet'), t('{width} × {height}', { width: Units.format('distance-km', sheet[0]), height: Units.format('distance-km', sheet[1]) })],
       ...(card.moon_count ? [[t('Moons in Sky setup'), grouped(card.moon_count)]] : []),
