@@ -126,3 +126,13 @@ def test_observed_build_times_are_distinct_from_simulated_earth():
     from world.build_history import workload
     assert workload(SimpleNamespace(real_earth="observed"))["source_kind"] == "observed_earth"
     assert workload(SimpleNamespace(real_earth="named"))["source_kind"] == "real_earth"
+
+
+def test_quick_classes_use_the_whole_cell_and_weight_equal_pixel_counts_by_latitude():
+    source = np.array([[1, 1, 5, 5],
+                       [1, 4, 2, 2],
+                       [3, 3, 8, 8],
+                       [3, 4, 1, 1]], np.uint8)
+    # At equal longitude width the pixels nearer the equator have more area.
+    assert observed.area_classes(source, (2, 2), 0).tolist() == [[1, 2], [3, 8]]
+    np.testing.assert_array_equal(observed.area_classes(source, source.shape, 0), source)

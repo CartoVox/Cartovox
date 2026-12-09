@@ -68,6 +68,23 @@ def _labels(values, shape):
     return values[np.ix_(rows, cols)]
 
 
+def area_classes(values, shape, missing):
+    """Choose the class occupying the greatest spherical area in a model cell."""
+    if values.shape == shape:
+        return values
+    source_rows = values.shape[0]
+    latitude = 90 - (np.arange(source_rows) + .5) * 180 / source_rows
+    area = np.cos(np.deg2rad(latitude)).astype(np.float32)[:, None]
+    result = np.full(shape, missing, dtype=values.dtype)
+    best = box_grid((values == missing) * area, shape)
+    for code in np.unique(values):
+        if code != missing:
+            occupied = box_grid((values == code) * area, shape)
+            result[occupied > best] = code
+            np.maximum(best, occupied, out=best)
+    return result
+
+
 @dataclass
 class Observations:
     temperature: np.ndarray
@@ -94,8 +111,8 @@ class Observations:
             temperature *= .5
             rain = months("precip_monthly", 65535, 0.)
             lake_source = "quick_lakes" if shape == (360, 720) and "quick_lakes" in archive else "lakes"
-            return cls(temperature, rain, koppen_classes(_labels(archive["koppen"], shape)),
-                       _labels(archive["land_cover"], shape), archive["rivers"],
+            return cls(temperature, rain, koppen_classes(area_classes(archive["koppen"], shape, 0)),
+                       area_classes(archive["land_cover"], shape, 255), archive["rivers"],
                        archive.get("river_vertices_millideg"), archive.get("river_offsets"), archive.get("river_line_ids"),
                        None, _labels(archive[lake_source], shape), json.loads(str(archive["lake_levels"])))
 

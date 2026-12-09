@@ -112,3 +112,12 @@ def test_lake_match_counts_excess_water_outside_the_reference_shoreline():
     coverage, iou = overlap(ids >= 0, ids, lake_areas(ids), [shoreline])
     assert coverage == 1.
     assert .49 < iou < .51
+
+
+def test_raw_class_reference_splits_the_source_pixels_crossing_a_model_cell_edge():
+    from tools.measure_earth_cover import majority_at
+    source = np.array([[1, 2, 3, 3, 2, 1]], np.uint8)
+    # A target cell is 1.5 source pixels wide. Its central source pixel
+    # outweighs its half neighbour on each of the two outer cells.
+    got = majority_at(source, (1, 4), np.zeros(4, int), np.arange(4))
+    assert got.tolist() == [1, 3, 3, 1]
