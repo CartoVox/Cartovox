@@ -4983,6 +4983,11 @@ g.plate-mark * { vector-effect: none; }
 .reader-groups { display: grid; gap: 10px; margin: var(--space-2) 0; }
 .reader-group { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); border: 1px solid var(--line); border-radius: var(--r); padding: var(--space-2) 10px; font-size: var(--text-sm); }
 .reader-group legend small { color: var(--ink-3); }
+/* Choosing many pages at once: the count, Select all and Clear selection. */
+.reader-selection { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); margin-top: var(--space-2); }
+.reader-count { margin: 0; color: var(--ink-3); font-size: var(--text-sm); }
+.reader-selection .btn-row { margin: 0; flex-wrap: wrap; }
+.reader-hint { margin: 0 0 var(--space-2); }
 /* Old names in your books (web/narrative-impact.js). */
 .impact-row { border-top: 1px solid var(--line); padding: 10px 0; }
 .impact-row h3 { margin: 0 0 var(--space-1); font-size: var(--text-lg); }

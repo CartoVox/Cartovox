@@ -271,6 +271,7 @@ LAYOUT = frozenset({
     "test_create_brief_entry_flow.py",
     "test_ringworld_steps_flow.py",
     "test_map_tile_progress_flow.py",
+    "test_reader_packet_multiselect_flow.py",
 })
 
 LOGIC = frozenset({

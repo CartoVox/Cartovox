@@ -31,6 +31,32 @@
       || (row.kind === 'cities' && /^Capital/.test(String(row.subtitle || '')))).map(row => row.id));
   }
 
+  /* The pages the Find box shows, in the order the groups list them:
+     Shift-click and Select all work on this order, not the raw index. */
+  function shown(entries, filter) {
+    const words = String(filter || '').trim().toLowerCase();
+    return GROUPS.flatMap(([kind]) => entries.filter(row => row.kind === kind
+      && (!words || String(row.name).toLowerCase().includes(words))));
+  }
+
+  /* Every shown id from one page to another, inclusive, whichever way the
+     author Shift-clicked. An anchor the filter hid falls back to the page
+     clicked, so a range always chooses at least the page under the click. */
+  function between(rows, anchorId, targetId) {
+    const start = rows.findIndex(row => row.id === anchorId);
+    const end = rows.findIndex(row => row.id === targetId);
+    if (end < 0) return [];
+    if (start < 0) return [targetId];
+    return rows.slice(Math.min(start, end), Math.max(start, end) + 1).map(row => row.id);
+  }
+
+  /* The chosen set after marking or clearing several pages at once. */
+  function withChosen(chosen, ids, checked) {
+    const next = new Set(chosen);
+    for (const id of ids) { if (checked) next.add(id); else next.delete(id); }
+    return next;
+  }
+
   function query(chosen, parts, title) {
     const params = new URLSearchParams();
     params.set('entries', [...chosen].join(','));
@@ -43,7 +69,7 @@
     const {document: doc, state, escapeHtml, host} = context;
     const request = context.fetch;
     let entries = null, loadedFor = null, chosen = new Set(), parts = new Set(PARTS.map(([id]) => id));
-    let filter = '', title = '', status = '';
+    let filter = '', title = '', status = '', anchorId = null;
     const trackWork = (task, options) => Helpers.trackWork(task, options, doc);
 
     async function load() {
@@ -53,6 +79,7 @@
       if (state.activeWorldId !== world) return;
       entries = response.ok ? (body.entries || []).filter(row => GROUPS.some(([kind]) => kind === row.kind)) : [];
       chosen = defaults(entries);
+      anchorId = null;
       loadedFor = world;
       render();
     }
@@ -104,12 +131,12 @@
         if (loadedFor !== state.activeWorldId) { loadedFor = state.activeWorldId; load(); }
         return;
       }
-      const words = filter.trim().toLowerCase();
+      const rows = shown(entries, filter);
       const groups = GROUPS.map(([kind, label]) => {
-        const rows = entries.filter(row => row.kind === kind && (!words || String(row.name).toLowerCase().includes(words)));
-        if (!rows.length) return '';
-        return `<fieldset class="reader-group"><legend>${escapeHtml(t(label))} <small>${escapeHtml(t('{count} of {total}', {count: rows.filter(row => chosen.has(row.id)).length, total: rows.length}))}</small></legend>
-          ${rows.slice(0, 300).map(row => `<label><input type="checkbox" data-reader-entry="${escapeHtml(row.id)}"${chosen.has(row.id) ? ' checked' : ''}> ${escapeHtml(row.name)}</label>`).join('')}</fieldset>`;
+        const members = rows.filter(row => row.kind === kind);
+        if (!members.length) return '';
+        return `<fieldset class="reader-group"><legend>${escapeHtml(t(label))} <small>${escapeHtml(t('{count} of {total}', {count: members.filter(row => chosen.has(row.id)).length, total: members.length}))}</small></legend>
+          ${members.slice(0, 300).map(row => `<label><input type="checkbox" data-reader-entry="${escapeHtml(row.id)}"${chosen.has(row.id) ? ' checked' : ''}> ${escapeHtml(row.name)}</label>`).join('')}</fieldset>`;
       }).join('');
       target.innerHTML = `
         <section class="reader-view" aria-label="Reader's companion" data-i18n-attrs="aria-label">
@@ -118,6 +145,14 @@
           <label class="travel-field"><span data-i18n="Title">Title</span><input id="reader-title" maxlength="120" value="${escapeHtml(title)}" placeholder="A reader’s companion" data-i18n-attrs="placeholder"></label>
           <div class="reader-parts">${PARTS.map(([id, label]) => `<label><input type="checkbox" data-reader-part="${id}"${parts.has(id) ? ' checked' : ''}> ${escapeHtml(t(label))}</label>`).join('')}</div>
           <label class="travel-field"><span data-i18n="Find">Find</span><input id="reader-filter" value="${escapeHtml(filter)}" placeholder="a name" data-i18n-attrs="placeholder"></label>
+          <div class="reader-selection">
+            <p id="reader-count" class="reader-count" role="status" aria-live="polite">${escapeHtml(t('{count} of {total} chosen', {count: chosen.size, total: entries.length}))}</p>
+            <div class="btn-row">
+              <button type="button" id="reader-select-all" class="btn btn-ghost btn-sm">${escapeHtml(t('Select all'))}</button>
+              <button type="button" id="reader-clear" class="btn btn-ghost btn-sm">${escapeHtml(t('Clear selection'))}</button>
+            </div>
+          </div>
+          <p class="side-note reader-hint" data-i18n="Shift-click or Shift-Space chooses a range; Ctrl- or Cmd-click toggles one page.">Shift-click or Shift-Space chooses a range; Ctrl- or Cmd-click toggles one page.</p>
           <div class="reader-groups">${groups || '<p class="side-note" data-i18n="Nothing matches.">Nothing matches.</p>'}</div>
           <div class="btn-row"><button type="button" id="reader-download" class="btn btn-primary btn-sm"${chosen.size || parts.size ? '' : ' disabled'}>${escapeHtml(chosen.size === 1 ? t('Download the companion (1 page)') : t('Download the companion ({count} pages)', {count: chosen.size}))}</button></div>
           <p class="side-note" data-keep-note data-i18n="The ZIP includes a free offline reader. Extract CartoVox-Reader.html, open it in a browser, then choose the packet ZIP. Full world backups can contain private material.">The ZIP includes a free offline reader. Extract CartoVox-Reader.html, open it in a browser, then choose the packet ZIP. Full world backups can contain private material.</p>
@@ -133,14 +168,56 @@
         again?.focus();
         again?.setSelectionRange(at, at);
       });
-      target.querySelectorAll('[data-reader-entry]').forEach(box => box.addEventListener('change', () => {
-        if (box.checked) chosen.add(box.dataset.readerEntry); else chosen.delete(box.dataset.readerEntry);
+      const focusEntry = id => {
+        for (const box of target.querySelectorAll('[data-reader-entry]')) {
+          if (box.dataset.readerEntry === id) { box.focus(); return; }
+        }
+      };
+      /* A range (Shift-click, Shift-Space) takes the state of the page
+         clicked, from the last page clicked to this one. */
+      const chooseRange = (id, checked) => {
+        chosen = withChosen(chosen, between(shown(entries, filter), anchorId, id), checked);
+        anchorId = id;
         render();
-      }));
+        focusEntry(id);
+      };
+      target.querySelectorAll('[data-reader-entry]').forEach(box => {
+        const id = box.dataset.readerEntry;
+        box.addEventListener('click', event => {
+          if (event.shiftKey) { event.preventDefault(); chooseRange(id, box.checked); return; }
+          chosen = withChosen(chosen, [id], box.checked);
+          anchorId = id;
+          render();
+          focusEntry(id);
+        });
+        box.addEventListener('keydown', event => {
+          if (!event.shiftKey || (event.key !== ' ' && event.code !== 'Space')) return;
+          event.preventDefault();
+          chooseRange(id, !box.checked);
+        });
+        // The label is most of a row: Shift-clicking it is the same range.
+        box.closest('label')?.addEventListener('click', event => {
+          if (!event.shiftKey || event.target === box) return;
+          event.preventDefault();
+          chooseRange(id, !box.checked);
+        });
+      });
       target.querySelectorAll('[data-reader-part]').forEach(box => box.addEventListener('change', () => {
         if (box.checked) parts.add(box.dataset.readerPart); else parts.delete(box.dataset.readerPart);
         render();
       }));
+      target.querySelector('#reader-select-all').addEventListener('click', () => {
+        chosen = withChosen(chosen, shown(entries, filter).map(row => row.id), true);
+        anchorId = null;
+        render();
+        target.querySelector('#reader-select-all')?.focus();
+      });
+      target.querySelector('#reader-clear').addEventListener('click', () => {
+        chosen = new Set();
+        anchorId = null;
+        render();
+        target.querySelector('#reader-clear')?.focus();
+      });
       target.querySelector('#reader-download').addEventListener('click', download);
       target.querySelector('#reader-download-free').addEventListener('click', downloadReader);
     }
@@ -148,5 +225,5 @@
     return Object.freeze({render});
   }
 
-  return {create, defaults, query, GROUPS, PARTS};
+  return {create, defaults, query, shown, between, withChosen, GROUPS, PARTS};
 }));
