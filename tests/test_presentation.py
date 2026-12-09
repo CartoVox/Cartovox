@@ -483,10 +483,15 @@ class CaptionStripTests(unittest.TestCase):
         self.assertIn("&caption=0", travel)
         self.assertIn("projection=${encodeURIComponent(travelProjection)}", travel)
         self.assertIn("lens.toFraction(travelProjection, lon, lat)", travel)
-        for name in ("campaign.js", "chronicle.js"):
+        # Chronicle builds the sheet URL inside presentedSheet (85f4d555f), so its
+        # click targets and the sheet share one projector.
+        for name, call in (("campaign.js", "presentedSheet(mapViewUrl(view), view)"),
+                           ("chronicle.js", "presentedSheet(view)")):
             source = open(os.path.join(ROOT, "web", name), encoding="utf-8").read()
-            self.assertIn("presentedSheet(mapViewUrl(view), view)", source, name)
+            self.assertIn(call, source, name)
             self.assertIn("view?.projection?.id", source, name)
+        self.assertIn("const url = view ? mapViewUrl(view) : '';",
+                      open(os.path.join(ROOT, "web", "chronicle.js"), encoding="utf-8").read())
 
 
 class WorldsOwnProjectionTests(unittest.TestCase):
