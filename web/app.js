@@ -1016,7 +1016,7 @@ window.AtlasEditorBridge = Object.freeze({
     // A point picked on the title may lie right against the map seam.
     // The drag bounds would shift that visible point away from the centre.
     if (clamp) mapInteractionsDomain.clampPan();
-    mapInteractionsDomain.updateTransform();
+    mapInteractionsDomain.updateTransform({ exactCentre: !clamp });
     return true;
   },
   // Realms & settlements (realms-control.js), for the Sculptor, the Lore

@@ -141,6 +141,35 @@ def test_image_resize_refreshes_sharp_tiles_without_waiting_for_a_zoom():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required")
+def test_exact_ground_pick_survives_docking_before_the_first_resize_notification():
+    result = _run("""
+      let resize;
+      class ResizeObserver {constructor(handler){resize=handler;} observe(){} disconnect(){}}
+      const geometry=require(MAP_GEOMETRY);
+      const workspace=require(MAP_GEOMETRY.replace('map-geometry','map-workspace'));
+      image.offsetParent=stage;
+      Object.assign(image,{offsetLeft:0,offsetTop:0,offsetWidth:1000,offsetHeight:600});
+      Object.assign(stage,{clientWidth:1000,clientHeight:600});
+      const controller=mapInteractions.create({document,window:windowTarget,state,elements,
+        mapGeometry:geometry,mapWorkspace:workspace,ResizeObserver});
+      controller.init();
+      const spot={x:.012,y:.42};
+      const plate=geometry.geoRectInLayout(image,null);
+      state.mapZoom=3;
+      state.mapPan={x:(500-plate.left-spot.x*plate.width)*3,y:(300-plate.top-spot.y*plate.height)*3};
+      controller.updateTransform({exactCentre:true});
+      stage.clientWidth=image.offsetWidth=700;
+      resize();
+      stage.clientHeight=image.offsetHeight=500;
+      resize();
+      process.stdout.write(JSON.stringify(controller.captureCamera()));
+    """)
+    assert result['x'] == pytest.approx(.012)
+    assert result['y'] == pytest.approx(.42)
+    assert result['zoom'] >= 3
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
 def test_saved_camera_keeps_sheet_position_at_a_different_window_size():
     result = _run("""
       let plate={left:0,top:0,width:800,height:400};

@@ -304,32 +304,37 @@
         context.updateMapResolutionBadge?.();
       }
 
+      function currentLayout() {
+        const stage = elements.mapContainer || node('map-container');
+        const plate = geometry.geoRectInLayout?.(elements.activeMapImg, null);
+        if (!stage || !plate?.width || !plate.height) return null;
+        return { ...plate, stageWidth: stage.clientWidth, stageHeight: stage.clientHeight };
+      }
+
       /* A zoomed-in map keeps the place in the middle of it, at the same
          size on screen, when the stage changes size under it. Docking the
          Sculptor narrows the stage: the pan stayed put while the sheet
          shrank, so the view jumped -- often off the world, past a pole. A
          fitted map stays fitted. */
       function keepCentreOnResize() {
-        const stage = elements.mapContainer || node('map-container');
-        const image = elements.activeMapImg;
-        if (!stage || !image?.offsetParent) return;
-        const box = { left: image.offsetLeft, top: image.offsetTop,
-          width: image.offsetWidth, height: image.offsetHeight,
-          stageWidth: stage.clientWidth, stageHeight: stage.clientHeight };
+        const now = currentLayout();
+        if (!now) return;
         const before = laidOut;
-        laidOut = box;
-        if (!before || !image.naturalWidth || !(state.mapZoom > 1)
-            || ['width', 'height', 'stageWidth', 'stageHeight'].every(key => before[key] === box[key])) return;
-        const old = geometry.geoRect?.(before, image.naturalWidth, image.naturalHeight, null);
-        const now = geometry.geoRect?.(box, image.naturalWidth, image.naturalHeight, null);
-        if (!old?.width || !now?.width) return;
-        const fx = (before.stageWidth / 2 - state.mapPan.x / state.mapZoom - old.left) / old.width;
-        const fy = (before.stageHeight / 2 - state.mapPan.y / state.mapZoom - old.top) / old.height;
-        const zoom = Math.max(1, Math.min(maxZoom(), state.mapZoom * old.width / now.width));
+        if (before && ['left', 'top', 'width', 'height', 'stageWidth', 'stageHeight']
+          .every(key => before[key] === now[key])) return;
+        laidOut = now;
+        if (!before || !(state.mapZoom > 1)) return;
+        // A ground pick may be right on the seam. Keep its exact centre
+        // across reflows until the author chooses a different camera.
+        const exact = before.exactPan === state.mapPan;
+        const fx = (before.stageWidth / 2 - state.mapPan.x / state.mapZoom - before.left) / before.width;
+        const fy = (before.stageHeight / 2 - state.mapPan.y / state.mapZoom - before.top) / before.height;
+        const zoom = Math.max(1, Math.min(maxZoom(), state.mapZoom * before.width / now.width));
         applyView({ zoom, pan: {
-          x: (box.stageWidth / 2 - now.left - fx * now.width) * zoom,
-          y: (box.stageHeight / 2 - now.top - fy * now.height) * zoom,
-        } }, true);
+          x: (now.stageWidth / 2 - now.left - fx * now.width) * zoom,
+          y: (now.stageHeight / 2 - now.top - fy * now.height) * zoom,
+        } }, !exact);
+        if (exact) now.exactPan = state.mapPan;
       }
 
       function handleDetailResize() {
@@ -1127,7 +1132,11 @@
          viewport, which are the only two things map detail is chosen from,
          so re-requesting a denser sheet on every move of a turn is a
          download bought for nothing. */
-      function updateTransform({ detail = true } = {}) {
+      function updateTransform({ detail = true, exactCentre = false } = {}) {
+        if (exactCentre) {
+          laidOut = currentLayout();
+          if (laidOut) laidOut.exactPan = state.mapPan;
+        }
         const transform = `translate(${state.mapPan.x}px, ${
           state.mapPan.y}px) scale(${state.mapZoom})`;
         const stage = elements.mapContainer || node('map-container');
