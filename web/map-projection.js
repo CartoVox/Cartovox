@@ -204,8 +204,22 @@
   const FULLER = 'dymaxion-145ffd47-p0356694-p0568248-m0396259-p0626772';
   const DYMAXION_ID = /^dymaxion-([0-3][0-9a-f]{7})-((?:[pm]\d{7}-){3}[pm]\d{7})$/;
   const dymaxionKey = id => id === 'dymaxion' ? FULLER : id;
-  const isDymaxion = id => id === 'dymaxion' || DYMAXION_ID.test(id);
-  const layoutKey = id => dymaxionKey(id).split('-').slice(0, 2).join('-') + FULLER.slice(17);
+  let lastNetId, lastNetValid;
+  function isDymaxion(id) {
+    if (id === 'dymaxion') return true;
+    if (typeof id !== 'string' || !id.startsWith('dymaxion-')) return false;
+    if (id === lastNetId) return lastNetValid;
+    const match = DYMAXION_ID.exec(id);
+    let valid = false;
+    if (match && /[1-9]/.test(match[2])) {
+      try { unfolded(parseInt(match[1], 16)); valid = true; }
+      catch { /* A disconnected tree cannot describe a projection. */ }
+    }
+    lastNetId = id; lastNetValid = valid;
+    return valid;
+  }
+  // Clipping planes and adjacent polygons depend only on the hinges.
+  const layoutKey = id => dymaxionKey(id).split('-').slice(0, 2).join('-') + '-p1000000-p0000000-p0000000-p0000000';
   const isIco = id => id === 'icosahedron' || isDymaxion(id);
 
   /* Flat sheets an author can open about another meridian; the id carries
@@ -536,6 +550,8 @@
   const nets = new Map();
   function unfolded(mask) {
     if (nets.has(mask)) return nets.get(mask);
+    if (!Number.isInteger(mask) || mask < 0 || mask >= 2**30
+        || mask.toString(2).replace(/0/g,'').length !== 19) throw new Error('Invalid Dymaxion net');
     const template = icosahedron();
     const faces = [];
     faces[0] = template.faces[0];

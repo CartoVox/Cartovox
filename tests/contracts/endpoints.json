@@ -583,7 +583,7 @@
     "GET /api/worlds/{world_id}/downscale": {"service": "world.downscale", "side_effect": "read-only-computation"},
     "GET /api/worlds/{world_id}/downscale/image": {"service": "world.downscale", "side_effect": "derived-artifact-write"},
     "GET /api/worlds/{world_id}/downscale/sharpen": {"service": "world.downscale", "side_effect": "derived-artifact-write"},
-    "GET /api/worlds/{world_id}/dymaxion": {"service": "world.manager", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/dymaxion": {"service": "world.dymaxion", "side_effect": "read-only-computation"},
     "GET /api/worlds/{world_id}/dynamic-map": {"service": "world.dynamic_maps", "side_effect": "derived-artifact-write"},
     "GET /api/worlds/{world_id}/dynasty": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/edits": {"service": "world.feature_edits", "side_effect": "read-only"},

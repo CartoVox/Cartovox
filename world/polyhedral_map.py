@@ -199,9 +199,14 @@ class _Builder(vm._Builder):
             return None
         layer = vm.Layer(self.ids("Glue tabs"), "Glue tabs")
         rings = [self.net_to_sheet(tab) for tab in ico.fold_tabs(self.solid, depth=TAB_DEPTH)]
+        # The first side is the base, which stays attached to the face.
+        dymaxion = self.poly["orientation"] == "dymaxion"
+        outside = [ring[[1, 2, 3, 0]] for ring in rings]
         rings = [ring if vm.signed_area(ring) > 0 else ring[::-1] for ring in rings]
         layer.items.append(vm.Area(self.ids("tabs"), "Glue tabs", rings, TAB_FILL,
-                                   stroke=vm.INK, stroke_width=self.width_of(0.4)))
+                                   stroke=None if dymaxion else vm.INK, stroke_width=self.width_of(0.4)))
+        if dymaxion:
+            layer.items.append(vm.Lines(self.ids("tab edges"), "Glue tabs", outside, vm.INK, self.width_of(0.7)))
         return layer
 
     def hex_layer(self) -> Optional[vm.Layer]:
@@ -277,13 +282,14 @@ class _Builder(vm._Builder):
         edges = []
         folds = []
         for row in self.solid.edges():
-            if self.poly["orientation"] == "dymaxion" and row["joined"]:
-                if self.poly["folds"]:
-                    _, p, q = row["sides"][0]
-                    folds.append(self.net_to_sheet(np.array([p, q])))
-                continue
-            for _face, p, q in row["sides"][: 1 if row["joined"] else 2]:
-                edges.append(self.net_to_sheet(np.array([p, q])))
+            for side, (_, p, q) in enumerate(row["sides"][:1 if row["joined"] else 2]):
+                line = self.net_to_sheet(np.array([p, q]))
+                tab_base = self.poly["tabs"] and side == 0
+                if self.poly["orientation"] == "dymaxion" and (row["joined"] or tab_base):
+                    if self.poly["folds"]:
+                        folds.append(line)
+                else:
+                    edges.append(line)
         layer.items.append(vm.Lines(self.ids("face edges"), "Face edges", edges, vm.INK,
                                     self.width_of(0.7)))
         if folds:

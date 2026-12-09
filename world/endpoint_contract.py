@@ -311,6 +311,7 @@ SERVICE_OWNER_RULES = (
     ("/deposits", "world.deposits"),
     ("/lore-map", "world.lore_map"),
     ("/render-studio/feature-labels", "world.feature_lettering"),
+    ("/dymaxion", "world.dymaxion"),
     ("/map-thumbnail", "world.dynamic_maps"),
     ("/maps", "world.map_catalog"),
     ("/dynamic-map", "world.dynamic_maps"),
@@ -543,7 +544,7 @@ def _side_effect(method: str, pattern: str) -> str:
             # its night lights read it (world/frame_weather.py); so are its
             # atlas plates, drawn when missing (world/region_atlas.py).
             return "local-cache-write"
-        if pattern.endswith(("/downscale", "/meaning", "/facts", "/coast-lab",
+        if pattern.endswith(("/downscale", "/meaning", "/facts", "/dymaxion", "/coast-lab",
                              "/coast-lab/image", "/coast-lab/section",
                              "/cataclysm", "/cataclysm/frame",
                              "/plate-zoom", "/plate-zoom/block", "/plate-zoom/labels")):

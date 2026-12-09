@@ -102,7 +102,7 @@ def solid(value):
     return ico.Icosahedron(rotation, layout=unfold(mask))
 
 
-def auto_mask(land, rotation):
+def auto_mask(land, rotation, preferred=FULLER):
     """Maximum-weight spanning tree: hinge as much overland arc as possible."""
     corners = ico._vertices()
     faces = ico._net_faces()
@@ -114,7 +114,7 @@ def auto_mask(land, rotation):
         weights.append(int(lookup(arc @ rotation).sum()))
     groups = list(range(20))
     mask = 0
-    for i in sorted(range(30), key=weights.__getitem__, reverse=True):
+    for i in sorted(range(30), key=lambda i: (weights[i], bool(preferred & (1 << i))), reverse=True):
         a, b = edges()[i]
         src, dst = groups[a], groups[b]
         if src != dst:
@@ -138,11 +138,11 @@ def editor_data(world_dir, mode="editor", projection="dymaxion"):
             current = solid(projection)
             mask = FULLER if projection == "dymaxion" else decode(projection)[0]
             if mode == "auto":
-                mask = auto_mask(land, current.rotation)
+                mask = auto_mask(land, current.rotation, mask)
                 current = ico.Icosahedron(current.rotation, layout=unfold(mask))
             rotation = ico.fewest_cuts_rotation(land, solid=current, poles=64, spins=6, samples=96)
             if mode == "auto":
-                mask = auto_mask(land, rotation)
+                mask = auto_mask(land, rotation, mask)
             return {"projection": token(mask, rotation)}
         if mode != "editor":
             raise ValueError("Invalid Dymaxion net")
@@ -152,7 +152,9 @@ def editor_data(world_dir, mode="editor", projection="dymaxion"):
         rows = ((np.arange(h) + .5) * height / h).astype(int)
         sample = land[np.ix_(rows, cols)]
         # The actual planet's relief look; older fixtures may have fields only.
-        image_path = root / "01_relief.png"
+        image_path = root / "projection_sources" / "01_relief.png"
+        if not image_path.is_file():
+            image_path = root / "01_relief.png"
         if image_path.is_file():
             with Image.open(image_path) as image:
                 rgb = np.asarray(image.convert("RGB").resize((w, h), Image.Resampling.BILINEAR))

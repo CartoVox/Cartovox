@@ -51,7 +51,7 @@
     const face = el('face'), target = el('target'), cut = el('cut');
     const status = el('status');
     let pose = identity, camera = identity, mask, shape, contours, directions, arcPoints;
-    let pointer, grabbed, frame, busy = true;
+    let pointer, grabbed, hover, frame, busy = true;
     let data, land, rgb;
     const setBusy = value => {
       busy = value;
@@ -238,6 +238,16 @@
           n.beginPath(); n.moveTo(...u); n.lineTo(...v); n.stroke();
         }
       });
+      if (grabbed != null && grabbed >= 0) {
+        for (const option of target.options) {
+          const id = Number(option.value);
+          n.beginPath();
+          contours[id].forEach(([x,y],j) => n[j ? 'lineTo' : 'moveTo'](x,y));
+          n.closePath();
+          n.setLineDash([4,2]); n.strokeStyle='#fff'; n.lineWidth=2; n.stroke();
+          if (hover === id) { n.fillStyle='rgba(255,211,105,.45)'; n.fill(); }
+        }
+      }
       n.setLineDash([]); n.textAlign='center'; n.textBaseline='middle'; n.font='bold 13px sans-serif';
       contours.forEach((points,i) => {
         const x = points.reduce((s,v) => s+v[0]/3,0), y = points.reduce((s,v) => s+v[1]/3,0);
@@ -313,15 +323,19 @@
       if (grabbed < 0) return;
       face.value=String(grabbed); updateTargets(); net.setPointerCapture(e.pointerId);
     });
+    on(net,'pointermove', e => {
+      if (grabbed != null && grabbed >= 0) { hover = pick(e); redraw(); }
+    });
     on(net,'pointerup', e => {
       if (busy || grabbed == null || grabbed < 0) return;
       const end = pick(e);
       if ([...target.options].some(option => option.value === String(end))) {
         target.value=String(end); updateCuts(); cut.selectedIndex=0; moveTriangle();
       } else if (end !== grabbed) status.textContent = t('Choose a face across a cut edge.');
-      grabbed=null;
+      grabbed=null; hover=null; redraw();
     });
-    on(net,'pointercancel', () => {grabbed=null;});
+    on(net,'pointercancel', () => {grabbed=null; hover=null; redraw();});
+    on(window,'atlas:interface-language-changed',redraw);
     on(face,'change',updateTargets); on(target,'change',updateCuts);
     on(el('hinge'),'click',moveTriangle);
     on(el('fuller'),'click', () => restore(p.fullerNet));

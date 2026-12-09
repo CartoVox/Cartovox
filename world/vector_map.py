@@ -2581,9 +2581,9 @@ class _Builder:
         touch); the standard sheet keeps its guess."""
         # A builder made for measuring alone has no world's name style.
         face = getattr(self, "name_style", {}).get("font", "look")
-        if self.wall or face != "look" or str(getattr(self, "projection", "")).startswith("dymaxion"):
-            if str(getattr(self, "projection", "")).startswith("dymaxion"):
-                bold = True  # allow the widest face for settlement and realm lettering
+        single_face = getattr(self, "projection", "").startswith("dymaxion")
+        if self.wall or face != "look" or single_face:
+            bold = bold or single_face  # allow room for bold realm and settlement names
             return (_measured_width(text, bold, face) * size * 1.03
                     + max(0, len(text) - 1) * spacing)
         return len(text) * size * (0.62 if caps else 0.5) + max(0, len(text) - 1) * spacing
