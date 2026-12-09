@@ -1433,3 +1433,21 @@ def test_graphical_mountain_curvature_leaves_a_contiguous_footprint():
         assert ink[7, 7] < 0
         assert ink[8, 7] < 0
         np.testing.assert_allclose(ink.sum(), 0, atol=1e-4)
+
+
+def test_four_pixel_ridges_have_even_curvature_at_each_bearing():
+    from world.render import _curvature
+    from world.sphere import Grid
+
+    y, x = np.mgrid[:96, :96]
+    grid = Grid(96, 96, 6371, drawing=True)
+    grid.terrain_slopes = (np.zeros_like(x), np.zeros_like(y))
+    inside = np.s_[8:-8, 8:-8]
+    for reach in (1, 3):
+        powers = []
+        for angle in np.deg2rad([0, 45, 90, 135]):
+            phase = (x * np.cos(angle) + y * np.sin(angle)) * np.pi / 2
+            ridge = np.cos(phase)
+            ink = _curvature(grid, ridge, reach)
+            powers.append(np.mean(ink[inside]**2) / np.mean(ridge[inside]**2))
+        assert max(powers) / min(powers) < 1.05
