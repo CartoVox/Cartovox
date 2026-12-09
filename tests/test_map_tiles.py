@@ -1217,3 +1217,17 @@ def test_mountain_slopes_keep_short_ridges_at_every_orientation():
         gains.append(power / np.mean(((np.pi / 2) * np.cos(phase[inside]))**2))
     assert max(gains) / min(gains) < 1.1
     assert min(gains) > .65
+
+
+def test_relief_tile_uses_the_physical_length_of_a_longitude_pixel(world, monkeypatch):
+    src = map_tiles._source(str(world), map_tiles.revision(str(world)))
+    bounds = map_tiles.tile_bounds(3, 3, 1)
+    read = map_tiles._side_slopes
+    widths = []
+    def capture(land_z, sea_z, land, grid):
+        widths.append((grid.dlon_km[:, 0].copy(), grid.lat_deg.copy()))
+        return read(land_z, sea_z, land, grid)
+    monkeypatch.setattr(map_tiles, "_side_slopes", capture)
+    map_tiles._draw(src, "relief", bounds, _options())
+    km, lat = widths[0]
+    np.testing.assert_allclose(km, np.cos(np.deg2rad(lat)) * 2 * np.pi * src.radius_km / bounds["width"])
