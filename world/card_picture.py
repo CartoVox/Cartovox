@@ -131,10 +131,18 @@ def listing(world_dir: str) -> dict | None:
     its old picture while this one is drawn). None when there is none."""
     from . import render_cache
     try:
-        _shape, version, cache_key = _key(world_dir, SIZES[0])
+        shape, version, cache_key = _key(world_dir, SIZES[0])
+        ready = render_cache.kept(world_dir, cache_key)
+        if not ready and shape in ("region", "disc"):
+            from .region_generation import shown_record
+            from .region_worlds import card_paths
+            rid, level = _region_home(world_dir)
+            saved, _facts = card_paths(world_dir, rid)
+            if not os.path.isfile(saved) and shown_record(world_dir, rid, level) is None:
+                return None
     except (NotPictured, FileNotFoundError, KeyError, OSError, ValueError):
         return None
-    return {"v": version, "ready": render_cache.kept(world_dir, cache_key)}
+    return {"v": version, "ready": ready}
 
 
 def picture(world_dir: str, size: int) -> bytes:

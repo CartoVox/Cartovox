@@ -159,6 +159,20 @@ def test_the_listing_and_the_route_serve_the_card_picture(tmp_path):
                for route in library.LIBRARY_ROUTES)
 
 
+def test_region_and_disc_shelves_wait_for_a_drawable_picture(tmp_path):
+    from world.region_worlds import card_paths
+
+    for kind in ("disc", "region"):
+        folder = _region(tmp_path / kind, disc=kind == "disc")
+        card = Path(card_paths(str(folder), "r1234567890")[0])
+        saved = card.read_bytes()
+        card.unlink()
+        assert cp.listing(str(folder)) is None
+        card.write_bytes(saved)
+        assert cp.listing(str(folder)) is not None
+        assert cp.picture(str(folder), 720)
+
+
 def test_system_cover_has_a_strip_for_every_ring_and_tracks_all_sources(tmp_path, monkeypatch):
     from world import ring_system
     root = _flat(tmp_path / "system")
