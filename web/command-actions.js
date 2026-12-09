@@ -415,7 +415,7 @@
       if (!control.id || EXPORTS_AS_ACTIONS.includes(control.id) || control.classList.contains('hidden')) return;
       out.push({
         id: `export:${control.id}`, group: 'Export', label: title,
-        tip: context.purposeOf?.(control) || plainCaption(control.closest('.export-item')?.querySelector('.export-item-desc')),
+        tip: context.purposeOf?.(control) || context.purposeOf?.(control.closest('.export-item')),
         hint: [uiText('World · Map'), uiText('Export'), formats].filter(Boolean).join(' · '),
         keywords: `export download save ${formats.replace(/·/g, ' ')}`,
         aliases: [`${title} ${formats.replace(/·/g, ' ')}`, ...(context.aliases?.(`export:${control.id}`) || [])],

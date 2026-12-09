@@ -1481,7 +1481,7 @@
                 <div class="brief-thesis-tools">
                   <button type="button" id="btn-brief-example" class="text-btn" data-i18n="Use an example" data-i18n-attrs="title" title="Fill the description with an example you can edit.">Use an example</button>
                   <button type="button" id="btn-brief-vocabulary" class="text-btn"
-                          aria-expanded="false" aria-controls="brief-vocabulary" data-i18n="Words the brief understands">Words the brief understands</button>
+                          aria-expanded="false" aria-controls="brief-vocabulary" data-i18n="Words the brief understands" data-i18n-attrs="title" title="Browse the words CartoVox recognises in your world brief.">Words the brief understands</button>
                 </div>
               </header>
               <label class="brief-field brief-thesis-field">
@@ -1961,7 +1961,7 @@
                 <h3 data-i18n="Write your own requests">Write your own requests</h3>
                 <button type="button" id="btn-brief-limit-vocabulary" class="text-btn"
                         aria-expanded="false" aria-controls="brief-limit-vocabulary"
-                        data-i18n="Words the brief understands">Words the brief understands</button>
+                        data-i18n="Words the brief understands" data-i18n-attrs="title" title="Browse the words CartoVox recognises in your world brief.">Words the brief understands</button>
               </div>
               <p class="side-note brief-language-note" data-i18n="Like the description, these requests are read in English.">Like the description, these requests are read in English.</p>
               <div id="brief-limit-vocabulary" class="thesis-vocabulary hidden" aria-live="polite"></div>
@@ -3253,8 +3253,8 @@
             <div id="history-run-blocked" class="history-run-blocked" hidden>
               <p id="history-run-blocked-reason" role="status" aria-live="polite"></p>
               <div id="history-run-fixes" class="history-run-fixes" hidden>
-                <button type="button" id="btn-history-run-generated" class="btn btn-ghost btn-sm" data-i18n="Use the generated outline">Use the generated outline</button>
-                <button type="button" id="btn-history-run-draw" class="btn btn-ghost btn-sm" data-i18n="Draw your own">Draw your own</button>
+                <button type="button" id="btn-history-run-generated" class="btn btn-ghost btn-sm" data-i18n="Use the generated outline" data-i18n-attrs="title" title="Use the generated continents as the starting crust for this simulation.">Use the generated outline</button>
+                <button type="button" id="btn-history-run-draw" class="btn btn-ghost btn-sm" data-i18n="Draw your own" data-i18n-attrs="title" title="Draw your starting continents, then watch them drift, divide and collide.">Draw your own</button>
               </div>
             </div>
           </aside>
@@ -3277,7 +3277,7 @@
               <span class="eyebrow" data-i18n="A world before time">A world before time</span>
               <h3 id="history-start-title" data-i18n="Every history begins with a shape">Every history begins with a shape</h3>
               <p id="history-start-copy" data-i18n="Draw your starting continents, then watch them drift, divide and collide.">Draw your starting continents, then watch them drift, divide and collide.</p>
-              <button id="btn-open-history-editor-stage" class="btn btn-ghost" type="button" data-i18n="Draw starting continents">Draw starting continents</button>
+              <button id="btn-open-history-editor-stage" class="btn btn-ghost" type="button" data-i18n="Draw starting continents" data-i18n-attrs="title" title="Draw your starting continents, then watch them drift, divide and collide.">Draw starting continents</button>
             </div>
 
             <div id="history-empty" class="history-authoring hidden">
@@ -6625,7 +6625,7 @@
                 <div class="world-drawer-body">
                   <div id="lore-overlay-categories" class="lore-overlay-categories"></div>
                   <label class="lore-overlay-relations" data-i18n="Relations of">Relations of
-                    <select id="lore-overlay-relations" aria-label="Tint the realms by their relations with one realm" data-i18n-attrs="aria-label">
+                    <select id="lore-overlay-relations" aria-label="Tint the realms by their relations with one realm" data-i18n-attrs="title aria-label" title="Tint the realms by their relations with one realm">
                       <option value="" data-i18n="no realm">no realm</option></select></label>
                   <div id="lore-overlay-relations-key" class="lore-overlay-relations-key"></div>
                   <p id="lore-overlay-note"></p>
@@ -7675,7 +7675,7 @@
         <div class="regional-project-layout">
           <aside class="side-panel regional-project-controls" data-collapsible
                  data-collapse-label="Regional map controls">
-            <button type="button" id="region-project-back" class="btn btn-ghost btn-sm btn-block" data-i18n="← Back to World">← Back to World</button>
+            <button type="button" id="region-project-back" class="btn btn-ghost btn-sm btn-block" data-i18n="← Back to World" data-i18n-attrs="title" title="Leave this working map and return to its world map.">← Back to World</button>
             <div class="side-head">
               <span class="eyebrow" data-i18n="Working map">Working map</span>
               <h2 data-i18n="Edit without losing the world">Edit without losing the world</h2>
@@ -8628,7 +8628,7 @@
             <section id="chronicle-read" class="chronicle-context" role="tabpanel" aria-labelledby="chronicle-context-read">
               <div class="chronicle-read-head">
                 <span class="eyebrow" id="chronicle-events-heading" data-i18n="Events in this era">Events in this era</span>
-                <button type="button" id="chronicle-edit-era" class="text-btn" data-i18n="Edit this era">Edit this era</button>
+                <button type="button" id="chronicle-edit-era" class="text-btn" data-i18n="Edit this era" data-i18n-attrs="title" title="Edit the selected era’s title, date and description.">Edit this era</button>
               </div>
               <p id="chronicle-read-line" class="chronicle-read-line" data-i18n="No history yet">No history yet</p>
               <p id="chronicle-draft-note" class="chronicle-draft-note hidden" role="status"><span id="chronicle-draft-text"></span>
@@ -8653,7 +8653,7 @@
                   <label class="travel-field"><span data-i18n="From year">From year</span><input id="chronicle-history-start" type="number" step="1" value="0" inputmode="numeric"></label>
                 </div>
                 <div class="chronicle-history-actions">
-                  <button type="button" id="chronicle-history-run" class="btn btn-primary btn-sm" data-i18n="Run history">Run history</button>
+                  <button type="button" id="chronicle-history-run" aria-describedby="chronicle-history-consequences" class="btn btn-primary btn-sm" data-i18n="Run history">Run history</button>
                   <button type="button" id="chronicle-history-another" class="btn btn-ghost btn-sm" disabled data-i18n="Try another history">Try another history</button>
                   <button type="button" id="chronicle-history-cancel" class="btn btn-ghost btn-sm hidden" data-i18n="Stop">Stop</button>
                 </div>
@@ -8685,8 +8685,8 @@
               <p id="chronicle-edit-lead" class="side-note chronicle-consequences" hidden></p>
               <div id="chronicle-editor" class="hidden">
                 <div class="chronicle-edit-switch" role="group" aria-label="What to edit" data-i18n-attrs="aria-label">
-                  <button type="button" id="chronicle-edit-focus-event" aria-pressed="true" data-i18n="Event">Event</button>
-                  <button type="button" id="chronicle-edit-focus-era" aria-pressed="false" data-i18n="Era">Era</button>
+                  <button type="button" id="chronicle-edit-focus-event" aria-pressed="true" data-i18n="Event" data-i18n-attrs="title" title="Open the event editor for this era.">Event</button>
+                  <button type="button" id="chronicle-edit-focus-era" aria-pressed="false" data-i18n="Era" data-i18n-attrs="title" title="Edit the selected era’s title, date and description.">Era</button>
                 </div>
                 <section id="chronicle-event-block" class="chronicle-edit-block chronicle-event-editor" aria-labelledby="chronicle-event-heading">
                   <h3 id="chronicle-event-heading" tabindex="-1" data-i18n="New event">New event</h3>
@@ -8700,7 +8700,7 @@
                   <label class="travel-field"><span data-i18n="Day of year · optional, starts at 1">Day of year · optional, starts at 1</span><input id="chronicle-event-day" type="number" min="1" step="1" placeholder="year only" data-i18n-attrs="placeholder"></label>
                   <label class="travel-field"><span data-i18n="Description">Description</span><textarea id="chronicle-event-description" rows="4" maxlength="3000"></textarea></label>
                   <label class="travel-field"><span data-i18n="Participants · comma separated">Participants · comma separated</span><input id="chronicle-event-participants" maxlength="800"></label>
-                  <select id="chronicle-event-add-participant" class="chronicle-add-participant" aria-label="Add a realm, people or ruler to the participants" data-i18n-attrs="aria-label">
+                  <select id="chronicle-event-add-participant" class="chronicle-add-participant" aria-label="Add a realm, people or ruler to the participants" data-i18n-attrs="title aria-label" title="Add a realm, people or ruler to the participants">
                     <option value="" data-i18n="Add a realm, people or ruler">Add a realm, people or ruler</option>
                   </select>
                   <label class="travel-field"><span data-i18n="Places it ends · comma separated">Places it ends · comma separated</span><input id="chronicle-event-ends" maxlength="800"
@@ -8717,9 +8717,9 @@
                   </label>
                   <label class="chronicle-persistent" data-i18n="Remains visible in later eras"><input id="chronicle-event-persistent" type="checkbox"> Remains visible in later eras</label>
                   <div class="chronicle-draw-actions">
-                    <button type="button" id="chronicle-start-drawing" class="btn btn-ghost btn-sm" data-i18n="Draw on map">Draw on map</button>
+                    <button type="button" id="chronicle-start-drawing" class="btn btn-ghost btn-sm" data-i18n="Draw on map" data-i18n-attrs="title" title="Mark the event’s location or extent by clicking on the map.">Draw on map</button>
                     <button type="button" id="chronicle-save-event" class="btn btn-primary btn-sm" disabled data-i18n="Save event">Save event</button>
-                    <button type="button" id="chronicle-cancel-event" class="btn btn-ghost btn-sm" data-i18n="Clear">Clear</button>
+                    <button type="button" id="chronicle-cancel-event" class="btn btn-ghost btn-sm" data-i18n="Clear" data-i18n-attrs="title" title="Clear the event form and its unsaved drawing.">Clear</button>
                   </div>
                   <p id="chronicle-draw-status" class="side-note" role="status" data-i18n="Needs a title. Draw it on the map, or save it unplaced.">Needs a title. Draw it on the map, or save it unplaced.</p>
                   <div class="chronicle-event-actions">
@@ -8747,7 +8747,7 @@
                   <label class="travel-field"><span data-i18n="History">History</span><select id="chronicle-branch" aria-label="Which line of history" data-i18n-attrs="aria-label"></select></label>
                   <p id="chronicle-branch-note" class="side-note chronicle-consequences"></p>
                   <div class="chronicle-branch-actions">
-                    <button type="button" id="chronicle-branch-add" class="btn btn-ghost btn-sm" data-i18n="Branch from here">Branch from here</button>
+                    <button type="button" id="chronicle-branch-add" class="btn btn-ghost btn-sm" data-i18n="Branch from here" data-i18n-attrs="title" title="Start an alternative history at this point in the timeline.">Branch from here</button>
                     <button type="button" id="chronicle-branch-adopt" class="btn btn-ghost btn-sm" data-i18n="Make this canon">Make this canon</button>
                     <button type="button" id="chronicle-branch-delete" class="btn btn-ghost btn-sm" data-i18n="Delete branch">Delete branch</button>
                   </div>
@@ -8757,7 +8757,7 @@
               <div class="chronicle-seed-actions">
                 <button type="button" id="chronicle-initialize" class="btn btn-primary btn-block" data-tip="Start with eras and events drawn from the world's lore." data-i18n-attrs="data-tip" data-i18n="Begin from the world’s history">Begin from the world’s history</button>
                 <button type="button" id="chronicle-add-era"
-                        class="btn btn-ghost btn-sm" aria-label="Add historical era" data-i18n-attrs="aria-label" data-i18n="Add authored era">
+                        class="btn btn-ghost btn-sm" aria-label="Add historical era" data-i18n-attrs="title aria-label" data-i18n="Add authored era" title="Name and date a new era, then open it for editing.">
                   <span aria-hidden="true">＋</span> Add authored era
                 </button>
                 <button type="button" id="chronicle-sync" class="btn btn-ghost btn-sm" data-tip="Add missing events from the world’s lore to this line of history." data-i18n-attrs="data-tip" data-i18n="Bring in lore events">Bring in lore events</button>
@@ -8784,8 +8784,8 @@
                 <button type="button" data-chronicle-step="-1" class="btn btn-ghost btn-sm" data-i18n="Previous">Previous</button>
                 <button type="button" data-chronicle-step="1" class="btn btn-ghost btn-sm" data-i18n="Next">Next</button>
                 <button type="button" id="chronicle-play" class="btn btn-primary btn-sm" disabled data-i18n="▶ Play">▶ Play</button>
-                <label data-i18n="Show lasting events from earlier eras"><input id="chronicle-cumulative" type="checkbox" checked> Show lasting events from earlier eras</label>
-                <label class="chronicle-scale" data-i18n="Read by">Read by <select id="chronicle-scale" aria-label="Read the chronicle by era or by year" data-i18n-attrs="aria-label">
+                <label data-i18n="Show lasting events from earlier eras"><input id="chronicle-cumulative" type="checkbox" checked data-i18n-attrs="title" title="Keep lasting events on the map when moving to a later era."> Show lasting events from earlier eras</label>
+                <label class="chronicle-scale" data-i18n="Read by">Read by <select id="chronicle-scale" aria-label="Read the chronicle by era or by year" data-i18n-attrs="title aria-label" title="Read the chronicle by era or by year">
                   <option value="era" data-i18n="Era">Era</option><option value="year" data-i18n="Year">Year</option></select></label>
               </div>
             </header>
@@ -13507,7 +13507,7 @@
     </header>
     <div class="vec-toolbar">
       <label><span data-i18n="Layer">Layer</span>
-        <select id="vec-kind-filter">
+        <select id="vec-kind-filter" data-i18n-attrs="title" title="Limit the feature list to the selected type of line.">
           <option value="all" data-i18n="All vectors">All vectors</option>
           <option value="realm_border" data-i18n="Realm borders">Realm borders</option>
           <option value="province_border" data-i18n="Province borders">Province borders</option>
@@ -13517,14 +13517,14 @@
           <option value="sea_lane" data-i18n="Sea lanes">Sea lanes</option>
         </select>
       </label>
-      <label><span data-i18n="Feature">Feature</span><select id="vec-feature-select"></select></label>
-      <label class="vec-snap-check"><input type="checkbox" id="vec-snap" checked> <span data-i18n="Snap borders to rivers &amp; crests">Snap borders to rivers &amp; crests</span></label>
-      <button type="button" class="btn btn-ghost btn-sm" id="vec-add-node" data-i18n="Insert node">Insert node</button>
-      <button type="button" class="btn btn-ghost btn-sm" id="vec-del-node" data-i18n="Delete node">Delete node</button>
-      <button type="button" class="btn btn-ghost btn-sm" id="vec-undo" data-i18n="Undo">Undo</button>
-      <button type="button" class="btn btn-ghost btn-sm" id="vec-redo" data-i18n="Redo">Redo</button>
-      <button type="button" class="btn btn-ghost btn-sm" id="vec-reset" data-i18n="Reset shape">Reset shape</button>
-      <button type="button" class="btn btn-primary btn-sm" id="vec-save" data-i18n="Save edits">Save edits</button>
+      <label><span data-i18n="Feature">Feature</span><select id="vec-feature-select" data-i18n-attrs="title" title="Choose the map feature whose points you want to move."></select></label>
+      <label class="vec-snap-check"><input type="checkbox" id="vec-snap" checked data-i18n-attrs="title" title="Align moved border points with nearby river channels and ridges."> <span data-i18n="Snap borders to rivers &amp; crests">Snap borders to rivers &amp; crests</span></label>
+      <button type="button" class="btn btn-ghost btn-sm" id="vec-add-node" data-i18n="Insert node" data-i18n-attrs="title" title="Insert a point after the selected point and save the new shape.">Insert node</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="vec-del-node" data-i18n="Delete node" data-i18n-attrs="title" title="Remove the selected point and save the new shape.">Delete node</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="vec-undo" data-i18n="Undo" data-i18n-attrs="title" title="Take back the last change to the vector shape.">Undo</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="vec-redo" data-i18n="Redo" data-i18n-attrs="title" title="Restore the last vector edit you undid.">Redo</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="vec-reset" data-i18n="Reset shape" data-i18n-attrs="title" title="Restore the original geometry of the selected feature.">Reset shape</button>
+      <button type="button" class="btn btn-primary btn-sm" id="vec-save" data-i18n="Save edits" data-i18n-attrs="title" title="Save the edited points for this map feature.">Save edits</button>
     </div>
     <div class="vec-canvas-wrap">
       <svg id="vec-svg" class="vec-svg" role="img" aria-label="Interactive vector node editor" data-i18n-attrs="aria-label"></svg>

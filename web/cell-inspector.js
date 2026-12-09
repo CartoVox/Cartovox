@@ -744,7 +744,7 @@
         const named = (rows || []).filter(row => row.gazetteer_id);
         box.innerHTML = named.length
           ? `<h5 data-i18n="Landforms nearby">Landforms nearby</h5><ul class="cell-deposit-list">${named.map(row => `<li>
-              <button type="button" class="cell-deposit" data-cell-gazetteer="${escapeHtml(row.gazetteer_id)}" data-tip="${escapeHtml(t('Read the Compendium page for {name}.', {name: row.name}))}">
+              <button type="button" class="cell-deposit" data-tip="${escapeHtml(t('Read the Compendium page for {name}.', {name: row.name}))}" data-cell-gazetteer="${escapeHtml(row.gazetteer_id)}">
                 <strong>${escapeHtml(row.name)}</strong>
                 <span>${escapeHtml([row.kind_label, row.status, displayUnit('distance-km', row.distance_km, 0)].filter(Boolean).join(' · '))}</span>
               </button></li>`).join('')}</ul>`
@@ -787,7 +787,7 @@
           [nr.id ? `lands:${nr.id}` : null, nr.name],
           [e.biome_id != null && !isWater ? `biomes:${e.biome_id}` : null, e.biome],
         ].filter(([id, name]) => id && name).map(([id, name]) =>
-          `<button type="button" class="cell-name-button" data-cell-gazetteer="${escapeHtml(id)}" data-tip="${escapeHtml(t('Read the Compendium page for {name}.', {name: name}))}">${escapeHtml(name)}</button>`) : [];
+          `<button type="button" class="cell-name-button" data-tip="${escapeHtml(t('Read the Compendium page for {name}.', {name: name}))}" data-cell-gazetteer="${escapeHtml(id)}">${escapeHtml(name)}</button>`) : [];
         const renameControl = (name, entityId) => {
           if (!name || !entityId) return cellValue(name);
           return `<button type="button" class="cell-name-button"
@@ -854,7 +854,7 @@
         const wall = (data.editable_features || []).find(row => row.type === 'wall');
         const wallValue = wall && wall.applied_edit_id && typeof context.openGazetteer === 'function'
           ? `<button type="button" class="cell-name-button" data-cell-wall
-                     data-cell-gazetteer="walls:${escapeHtml(wall.applied_edit_id)}" data-tip="${escapeHtml(t('Read the Compendium page for {name}.', {name: wall.name}))}">${escapeHtml(wall.name)}</button>`
+                     data-tip="${escapeHtml(t('Read the Compendium page for {name}.', {name: wall.name}))}" data-cell-gazetteer="walls:${escapeHtml(wall.applied_edit_id)}">${escapeHtml(wall.name)}</button>`
           : cellValue(wall?.name);
         const summaryHtml = `<section id="cell-section-summary" class="cell-summary" tabindex="-1">
             <h4 data-i18n="This place">This place</h4>${cellRows([
