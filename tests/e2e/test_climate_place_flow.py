@@ -61,10 +61,19 @@ def test_one_climate_place_holds_both_old_surfaces_without_clipping(atlas_page):
     # The merged place edits the world, so its scope line says so.
     expect(panel.locator(".world-tool-scope")).to_have_text("Edits the world")
 
-    # No clipped text in the one place and no sideways scroll.
-    clipped = [row for row in scan(page) if "climate" in str(row).lower()]
-    assert not clipped, format_rows(clipped)
-    assert panel.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    # No clipped text in the one place and no sideways scroll, in every
+    # interface language (the longest German and Polish labels are the test).
+    for language in ("de", "fr", "es", "pt", "pl"):
+        page.evaluate("lang => atlasAppSettings.set({appearance: {language: lang}})", language)
+        expect(page.locator("html")).to_have_attribute("lang", language)
+        heading = page.evaluate(
+            "() => AtlasInterfaceLanguage.t('Read it, then change it')")
+        expect(panel.locator(".explorer-panel-head strong")).to_have_text(heading)
+        clipped = [row for row in scan(page) if "climate" in str(row).lower()]
+        assert not clipped, (language, format_rows(clipped))
+        assert panel.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    page.evaluate("() => atlasAppSettings.set({appearance: {language: 'en'}})")
+    expect(page.locator("html")).to_have_attribute("lang", "en")
 
     page.locator("#btn-close-climate-lab").click()
     expect(panel).to_be_hidden()
