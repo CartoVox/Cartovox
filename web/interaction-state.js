@@ -337,7 +337,8 @@
       + `${state.title ? `<strong${named(state.title)}>${escapeHtml(said(state.title))}</strong>` : ''}`
       + `${state.detail ? `<p${named(state.detail)}>${escapeHtml(said(state.detail))}</p>` : ''}`
       + `${state.recovery ? `<p class="interaction-state-recovery"${named(state.recovery)}>${escapeHtml(said(state.recovery))}</p>` : ''}</div>`
-      + '<button type="button" class="interaction-notice-close" data-tip="Remove this message from the screen." data-i18n-attrs="aria-label"'
+      + '<button type="button" class="interaction-notice-close" data-i18n-attrs="aria-label data-tip"'
+      + ` data-i18n-data-tip="Remove this message from the screen." data-tip="${escapeHtml(t('Remove this message from the screen.'))}"`
       + ` data-i18n-aria-label="Dismiss status message" aria-label="${escapeHtml(t('Dismiss status message'))}">`
       + '&times;</button>';
     row.querySelector('button')?.addEventListener('click', () => row.remove());

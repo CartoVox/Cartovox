@@ -44,6 +44,8 @@ process.stdout.write(JSON.stringify(result));
 class InteractionStateModuleTests(unittest.TestCase):
     def test_notice_region_is_named_and_rows_keep_their_announcement_roles(self):
         result = run_node("""
+          globalThis.AtlasInterfaceLanguage = {t:key => key === 'Remove this message from the screen.'
+            ? 'Diese Meldung vom Bildschirm entfernen.' : key};
           const nodes = new Map();
           const makeNode = () => ({attrs:{}, children:[],
             setAttribute(name,value){this.attrs[name]=value;},
@@ -56,7 +58,8 @@ class InteractionStateModuleTests(unittest.TestCase):
           return {hosts:doc.body.children.length, attrs:doc.body.children[0].attrs,
             roles:doc.body.children[0].children.map(row=>row.attrs.role),
             dismissHints:doc.body.children[0].children.map(row=>row.innerHTML.includes(
-              'data-tip="Remove this message from the screen."'))};
+              'data-tip="Diese Meldung vom Bildschirm entfernen."') && row.innerHTML.includes(
+              'data-i18n-attrs="aria-label data-tip"'))};
         """)
         self.assertEqual(result, {'hosts': 1,
             'attrs': {'role': 'region', 'aria-label': 'CartoVox status messages',
