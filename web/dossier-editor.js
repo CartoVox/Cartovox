@@ -39,12 +39,20 @@
     if (field.goods) return '<details data-goods="' + index + '"><summary>' + esc(field.label) + '</summary>'
       + field.choices.map(row => '<label class="dossier-reset"><input type="checkbox" value="' + esc(row.id) + '"'
         + (field.value.includes(row.id) ? ' checked' : '') + '>' + esc(row.name) + '</label>').join('') + '</details>';
-    if (field.choices?.length) return '<select' + attr + '>' + field.choices.map(row =>
-      '<option value="' + esc(row.id) + '"' + (row.id === field.value ? ' selected' : '') + '>' + esc(row.name)
-      + '</option>').join('') + '</select>';
+    if (field.choices) {
+      const choices = [...field.choices];
+      if (!choices.some(row => row.id === field.value)) choices.unshift({id: field.value, name: field.value});
+      return '<select' + attr + '>' + choices.map(row =>
+        '<option value="' + esc(row.id) + '"' + (row.id === field.value ? ' selected' : '') + '>' + esc(row.name)
+        + '</option>').join('') + '</select>';
+    }
     if (field.numeric) return '<input type="number"' + attr + (field.whole ? ' min="0" step="1"' : ' step="any"')
       + ' value="' + esc(field.value) + '">';
-    return '<textarea rows="2" maxlength="20000"' + attr + '>' + esc(field.value) + '</textarea>';
+    let limit = 20000;
+    const key = field.path.at(-1);
+    if (field.path[0] === 'regiments') limit = key === 'name' ? 120 : 2000;
+    if (field.path[0] === 'markets') limit = ['name', 'famous_for'].includes(key) ? 200 : 2000;
+    return '<textarea rows="2" maxlength="' + limit + '"' + attr + '>' + esc(field.value) + '</textarea>';
   }
 
   async function read(url) {
