@@ -88,6 +88,7 @@ STATUS = {
     "coast-lab-panel": "coast-lab-status",
     # A played event, what keeping it wrote (cataclysm-lab.js).
     "cataclysm-lab-panel": "cataclysm-status",
+    "home-fate-panel": "home-fate-status",
     # A generation started, a map deleted (continent-maps.js).
     "continents-panel": "continents-status",
     # A Photoshop file's layers: which part is missing or moved (import-workshop.js).
@@ -100,6 +101,7 @@ FLOATING = {
     "lore-feature-card", "deposits-panel", "region-explorer",
     "planet-advisor-panel", "nations-panel", "world-facts-panel",
     "coast-lab-panel", "continents-panel", "regions-panel", "cataclysm-lab-panel",
+    "home-fate-panel",
 }
 
 #: Dialogs outside the contract, and why.

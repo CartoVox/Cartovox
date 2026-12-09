@@ -159,6 +159,7 @@ LAYOUT = frozenset({
     "test_guided_tutorial_flow.py",
     "test_hazard_maps_flow.py",
     "test_health_repair_flow.py",
+    "test_home_fate_flow.py",
     "test_import_candidates_flow.py",
     "test_import_mosaic_flow.py",
     "test_import_psd_flow.py",
