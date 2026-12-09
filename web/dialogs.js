@@ -287,7 +287,7 @@ function setupTextInputModal() {
 
 function requestConfirmation({ title, description, confirmLabel = 'Continue',
                               eyebrow = 'Confirm', alternativeLabel = '', content = null,
-                              wide = false }) {
+                              wide = false, actionHelp = null }) {
   // The app styles every other surface itself; these were the last native
   // dialogs. A native confirm() also cannot be styled, cannot carry the
   // app's own copy formatting, and blocks assistive and automated use — a
@@ -295,6 +295,14 @@ function requestConfirmation({ title, description, confirmLabel = 'Continue',
   if (!elements.textInputModal) return Promise.resolve(false);
   const opener = textInputOpener();
   if (textInputResolver) closeTextInputModal(null);
+  const helpButtons = new Map();
+  if (actionHelp) {
+    helpButtons.set(elements.textInputSubmit, actionHelp.confirm);
+    for (const cancel of elements.textInputModal.querySelectorAll('[data-cancel-text-input]')) {
+      helpButtons.set(cancel, actionHelp.cancel);
+    }
+    for (const [button, text] of helpButtons) button.setAttribute('data-tip', text);
+  }
   textInputMode = 'confirm';
   textInputReturnFocus = opener;
   const parentDialog = textInputReturnFocus?.closest?.('[role="dialog"][aria-modal="true"]');
@@ -325,7 +333,12 @@ function requestConfirmation({ title, description, confirmLabel = 'Continue',
   elements.textInputModal.classList.remove('hidden');
   elements.textInputModal.setAttribute('aria-hidden', 'false');
   focusWhenShown(elements.textInputSubmit);
-  return new Promise(resolve => { textInputResolver = resolve; });
+  return new Promise(resolve => {
+    textInputResolver = value => {
+      for (const button of helpButtons.keys()) button.removeAttribute('data-tip');
+      resolve(value);
+    };
+  });
 }
 function focusWhenShown(control, select = false) {
   // Focus the moment the dialog is shown, not a frame later.

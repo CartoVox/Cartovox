@@ -863,7 +863,7 @@
                    data-rename-entity="${escapeHtml(recordKey(record))}"
                    aria-label="${escapeHtml(t('Name for {name}', { name: Rename.nameOf(record) }))}"
                    spellcheck="false">
-            ${context.suggestNames ? `<button type="button" class="btn btn-ghost btn-sm" data-rename-suggest="${escapeHtml(recordKey(record))}" aria-label="${escapeHtml(t('Suggest names for {name}', { name: Rename.nameOf(record) }))}" data-i18n="Suggest names">Suggest names</button>` : ''}`
+            ${context.suggestNames ? `<button type="button" class="btn btn-ghost btn-sm" data-rename-suggest="${escapeHtml(recordKey(record))}" data-tip="Suggest a name and meaning for this entry to review before saving." aria-label="${escapeHtml(t('Suggest names for {name}', { name: Rename.nameOf(record) }))}" data-i18n="Suggest names">Suggest names</button>` : ''}`
           : moved
             ? fieldHtml(entry, moved)
             : `<span class="bulk-canon-title">${escapeHtml(title)}</span>`;

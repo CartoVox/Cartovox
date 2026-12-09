@@ -358,6 +358,10 @@ def test_manuscript_desk_plans_finds_recovers_and_persists(atlas_page):
         })
         modal = page.locator("#text-input-modal")
         modal.wait_for(state="visible", timeout=10_000)
+        assert modal.locator("#text-input-submit").get_attribute("data-tip") == (
+            "Import the chapters listed here into the manuscript.")
+        assert modal.get_by_role("button", name="Cancel", exact=True).get_attribute("data-tip") == (
+            "Return to the manuscript without importing this file.")
         assert "Imported scene" in modal.inner_text()
         assert "Homecoming" in modal.inner_text()
         modal.get_by_role("button", name="Import 2 chapters", exact=True).click()

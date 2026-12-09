@@ -243,6 +243,10 @@
           : t('{count} chapters from {file}', { count, file: file.name }),
         description: `${shown.join('\n')}\n\n${t('{count} words in all.', { count: deviceNumber(words) })} `
           + `${destination} ${t('The original is kept.')}${unsplit}${warnings}`,
+        actionHelp: {
+          confirm: 'Import the chapters listed here into the manuscript.',
+          cancel: 'Return to the manuscript without importing this file.',
+        },
         confirmLabel: count === 1 ? t('Add chapter') : t('Import {count} chapters', { count }),
       });
     }

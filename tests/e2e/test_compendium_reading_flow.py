@@ -86,6 +86,7 @@ def test_writing_and_compendium_actions_explain_their_effect(atlas_page):
     for view, controls in [
         ('gazetteer', ['[data-gazetteer-group]', '[data-gazetteer-kind]', '[data-gazetteer-action="random"]']),
         ('species', ['[data-species-species]']),
+        ('renames', ['[data-rename-suggest]']),
         ('tags', ['#author-tag-new']),
     ]:
         open_compendium_section(page, view)
