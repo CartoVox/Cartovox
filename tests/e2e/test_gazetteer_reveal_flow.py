@@ -173,3 +173,23 @@ def test_the_manuscript_world_panel_opens_a_dossier_in_sight(atlas_page):
         _assert_side_revealed(page, _side_heading(page).inner_text())
     finally:
         _remove_manuscript_fixture(atlas_page, book)
+
+
+@pytest.mark.viewports('desktop', reason='dossier request order is independent of viewport size')
+def test_typing_another_name_during_a_dossier_read_keeps_the_search(atlas_page):
+    page = _open_gazetteer(atlas_page)
+    held = []
+    page.route('**/gazetteer/entry?id=cities%3AC1', lambda route: held.append(route))
+    search = page.locator('#gazetteer-search')
+    search.fill('Westhaven')
+    page.locator('#gazetteer-results [data-gazetteer-id="cities:C1"]').click()
+    expect(page.locator('.gazetteer-status')).to_contain_text('Reading')
+    search.fill('Meridian')
+    expect(page.locator('#gazetteer-results')).to_contain_text('Meridian')
+    assert len(held) == 1
+    with page.expect_request_finished(lambda request: request.url.endswith('/gazetteer/entry?id=cities%3AC1')):
+        held[0].fulfill(response=held[0].fetch())
+    page.evaluate('() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
+    expect(page.locator('.gazetteer-article')).to_have_count(0)
+    expect(search).to_be_focused()
+    expect(search).to_have_value('Meridian')

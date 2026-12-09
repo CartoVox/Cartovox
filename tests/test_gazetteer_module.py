@@ -392,6 +392,30 @@ def test_a_realms_arms_stand_beside_its_name():
     assert result == {"plain": False, "armed": True, "named": True}
 
 
+@pytest.mark.parametrize("leave", ["search", "back", "group"])
+def test_late_dossier_response_keeps_the_new_search_or_browse_page(leave):
+    result = _run(DOSSIER + HARNESS + """
+        controller.init();
+        await controller.loadIndex();
+        controller.render();
+        // open() renders the loading state before awaiting even an already-resolved response.
+        const opening = controller.open('cities:C1');
+        const leave = """ + json.dumps(leave) + """;
+        if (leave === 'search') {
+          content.oninput({target: {id: 'gazetteer-search', value: 'kingdom'}});
+        } else if (leave === 'group') {
+          content.onclick({target: {closest: key => key === '[data-gazetteer-group]'
+            ? {dataset: {gazetteerGroup: 'peoples'}} : null}});
+        } else controller.back();
+        await opening;
+        return {entry: controller.view.entryId, loading: controller.view.loading,
+                query: controller.view.query, group: controller.view.group,
+                hasArticle: Boolean(controller.view.dossier), hasPage: Boolean(controller.view.page)};
+    """)
+    assert result == {"entry": None, "loading": False, "query": "kingdom" if leave == "search" else "",
+                      "group": "peoples" if leave == "group" else "", "hasArticle": False, "hasPage": False}
+
+
 def test_tongue_actions_explain_the_translation_and_character_page():
     html = _run("""
         return gazetteer.renderers({ canAddCharacter: true }).dossierHtml({

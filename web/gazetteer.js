@@ -1278,11 +1278,18 @@
       return host()?.querySelector?.('.gazetteer-article header h3') || null;
     }
 
+    // A later entry or note must not put a page back after the reader leaves it.
+    function leaveEntry() {
+      ++sequence;
+      Object.assign(view, { entryId: null, dossier: null, page: null, loading: false, error: '' });
+    }
+
     function forWorld() {
       const worldId = state.activeWorldId || null;
       if (view.worldId !== worldId) {
+        leaveEntry();
         Object.assign(view, { worldId, index: null, indexWorld: null, query: '', group: '', sideQuery: '',
-                              entryId: null, dossier: null, dossierWorld: null, page: null, loading: false, error: '', kind: '', history: [] });
+                              dossierWorld: null, kind: '', history: [] });
         preview.dossiers.clear();
       }
       return worldId;
@@ -1435,19 +1442,15 @@
       if (id) return show(id);
       switchTab('dossier');
       selectView('gazetteer');
+      leaveEntry();
       view.query = String(title || '');
-      view.entryId = null;
-      view.dossier = null;
       render();
       return loadIndex().then(() => { redrawInPlace(); return null; });
     }
 
     function back() {
       const left = view.entryId;
-      view.entryId = null;
-      view.dossier = null;
-      view.page = null;
-      view.error = '';
+      leaveEntry();
       render();
       // Back where the author was: on the entry they left when the index
       // still lists it, otherwise in the search box.
@@ -1885,13 +1888,15 @@
     }
 
     function browseKind(kind) {
-      Object.assign(view, { kind: String(kind || ''), group: '', query: '', entryId: null, dossier: null, page: null, error: '' });
+      leaveEntry();
+      Object.assign(view, { kind: String(kind || ''), group: '', query: '' });
       render();
       reveal(host()?.querySelector?.('.gazetteer-az-head h4') || host()?.querySelector?.('.gazetteer-head'));
     }
 
     function goHome() {
-      Object.assign(view, { kind: '', group: '', query: '', entryId: null, dossier: null, page: null, error: '' });
+      leaveEntry();
+      Object.assign(view, { kind: '', group: '', query: '' });
       render();
       reveal(doc.getElementById?.('gazetteer-search'), { focus: true });
     }
@@ -1919,7 +1924,7 @@
       if (sideQuery !== view.sideQuery) {
         view.sideQuery = sideQuery;
         view.query = sideQuery;
-        if (sideQuery) { view.dossier = null; view.entryId = null; view.page = null; view.error = ''; }
+        if (sideQuery) leaveEntry();
       }
       // A refresh after a rename or a lore save replaces the world record,
       // so the open page is read again rather than left with its old name.
@@ -2112,7 +2117,7 @@
       if (group && target?.contains?.(group)) {
         view.group = String(group.dataset.gazetteerGroup || '');
         view.kind = '';
-        if (view.dossier || group.classList?.contains?.('gazetteer-crumb')) { view.dossier = null; view.entryId = null; view.page = null; render(); }
+        if (view.entryId || view.error || group.classList?.contains?.('gazetteer-crumb')) { leaveEntry(); render(); }
         else renderResults();
         return true;
       }
@@ -2655,19 +2660,12 @@
       }
       if (!input || input.id !== 'gazetteer-search') return;
       view.query = String(input.value || '');
-      if (view.dossier || view.error) {
-        // Typing again means looking for the next thing: keep the input and
-        // its focus, and only swap the article for the results.
-        const stale = view.dossier;
-        view.dossier = null;
-        view.entryId = null;
-        view.page = null;
-        view.error = '';
-        if (stale) {
-          const target = host();
-          const article = target?.querySelector?.('.gazetteer-article');
-          if (article) article.remove();
-        }
+      if (view.entryId || view.error) {
+        leaveEntry();
+        // Keep the search input and its caret while replacing the previous result.
+        const target = host();
+        target?.querySelector?.('.gazetteer-article')?.remove();
+        target?.querySelector?.('.gazetteer-status')?.remove();
       }
       renderResults();
     }
