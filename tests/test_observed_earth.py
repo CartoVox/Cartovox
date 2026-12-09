@@ -48,15 +48,16 @@ def test_burn_cuts_a_channel_through_a_sill_and_holds_the_lake_level():
     ground[5, 3:11] = [82, 75, 66, 115, 43, 30, 15, 5]
     lakes = np.zeros(ground.shape, dtype=np.uint16)
     lakes[2:4, 13:16] = 1
+    lakes[2:4, 16:18] = 2
     down = np.full(ground.shape, -1, dtype=int)
     down[5, 3:10] = 5 * grid.w + np.arange(4, 11)
     vertices = np.array([[grid.lon_deg[c], grid.lat_deg[5]] for c in (3, 10)]) * 1000
-    data = SimpleNamespace(vertices=vertices, offsets=[0, 2], line_names=[1], lakes=lakes, levels={"1": 150})
+    data = SimpleNamespace(vertices=vertices, offsets=[0, 2], line_names=[1], lakes=lakes, levels={"1": 150, "2": 125})
     bed, _, fills = observed.burn_water(grid, ground, land, data, 12.)
     assert (np.diff(bed[5, 3:11]) < 0).all()
     assert bed[5, 6] < ground[5, 6]
     assert (bed[lakes == 1] <= 138.).all()
-    assert len(fills) == 1 and fills[0]["level_m"] == 150.
+    assert sorted(fill["level_m"] for fill in fills) == [125., 150.]
     assert not np.shares_memory(bed, ground)
 
 

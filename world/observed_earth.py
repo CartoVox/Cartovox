@@ -178,8 +178,18 @@ def burn_water(grid, elevation, land, observed, lake_depth):
     Give each mapped lake a submerged bed and a rim at the bundled level.
     The standing-water solver uses those levels when routing overflow.
     """
+    import cv2
     lake = observed.lakes != 0
-    land = land | lake
+    # ETOPO records bathymetry in large inland lakes. A part of that bed
+    # outside the sampled shoreline cannot be an ocean outlet for the lake.
+    _, wet_components = cv2.connectedComponents((~land | lake).astype(np.uint8))
+    sea_areas = np.bincount(wet_components[~land], minlength=int(wet_components.max()) + 1)
+    inland = np.zeros_like(sea_areas, dtype=bool)
+    inland[np.unique(wet_components[lake])] = True
+    inland[0] = False
+    if sea_areas.max():
+        inland[sea_areas.argmax()] = False
+    land = land | lake | inland[wet_components]
     if observed.vertices is None:
         observed.downstream, observed.river_ids = raster_channels(observed.river_ids, elevation, land)
     else:
@@ -206,16 +216,24 @@ def burn_water(grid, elevation, land, observed, lake_depth):
     ground[lake] = np.minimum(ground[lake], levels[lake] - lake_depth)
     # One geographic anchor per polygon component. An island or a thin
     # strait can split one named lake into several bowls at Quick resolution.
-    import cv2
-    _, parts = cv2.connectedComponents(lake.astype(np.uint8), connectivity=8)
-    cells = np.flatnonzero(lake)
-    ordered = cells[np.lexsort((ground.flat[cells], parts.flat[cells]))]
-    starts = ordered[np.r_[True, np.diff(parts.flat[ordered]) != 0]] if cells.size else []
     fills = []
-    for cell in starts:
-        r, c = divmod(int(cell), grid.w)
-        fills.append({"lat": float(grid.lat_deg[r]), "lon": float(grid.lon_deg[c]),
-                      "level_m": float(levels[r, c])})
+    rows, cols = np.nonzero(lake)
+    ids = observed.lakes[rows, cols]
+    order = np.argsort(ids)
+    for group in np.split(order, np.flatnonzero(np.diff(ids[order])) + 1):
+        if not group.size:
+            continue
+        rr, cc = rows[group], cols[group]
+        r0, c0 = rr.min(), cc.min()
+        footprint = np.zeros((rr.max()-r0+1, cc.max()-c0+1), np.uint8)
+        footprint[rr-r0, cc-c0] = 1
+        _, components = cv2.connectedComponents(footprint, connectivity=8)
+        parts = components[rr-r0, cc-c0]
+        priority = np.lexsort((ground[rr, cc], parts))
+        first = priority[np.r_[True, np.diff(parts[priority]) != 0]]
+        for r, c in zip(rr[first], cc[first]):
+            fills.append({"lat": float(grid.lat_deg[r]), "lon": float(grid.lon_deg[c]),
+                          "level_m": float(levels[r, c])})
     # A mapped lagoon can meet the open sea in a coarse coastal cell. Use the
     # same ocean boundary as the lake solver before erosion also reads it.
     from .settled_water import _sea_boundary
