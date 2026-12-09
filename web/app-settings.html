@@ -616,13 +616,13 @@
               <legend data-i18n="This computer">This computer</legend>
               <dl class="computer-facts"></dl>
               <button type="button" id="computer-recommend" class="btn btn-ghost btn-sm" disabled
-                      data-i18n="Use recommended settings">Use recommended settings</button>
+                      data-i18n="Use recommended settings" data-i18n-attrs="title" title="Review the changes suggested for this computer before applying them.">Use recommended settings</button>
               <div id="computer-review" hidden>
                 <ul></ul>
                 <div class="customise-actions">
-                  <button type="button" id="computer-cancel" class="btn btn-ghost btn-sm" data-i18n="Cancel">Cancel</button>
+                  <button type="button" id="computer-cancel" class="btn btn-ghost btn-sm" data-i18n="Cancel" data-i18n-attrs="title" title="Close the review and keep the current performance settings.">Cancel</button>
                   <button type="button" id="computer-apply" class="btn btn-primary btn-sm"
-                          data-i18n="Apply recommended settings">Apply recommended settings</button>
+                          data-i18n="Apply recommended settings" data-i18n-attrs="title" title="Use the performance settings shown in the review on this computer.">Apply recommended settings</button>
                 </div>
               </div>
               <p id="computer-profile-status" class="settings-hint" role="status"
@@ -761,9 +761,9 @@
               </details>
               <div class="settings-options">
                 <button type="button" class="btn btn-ghost btn-sm"
-                        id="btn-settings-usage-report-reset" data-i18n="Reset id">Reset id</button>
+                        id="btn-settings-usage-report-reset" data-i18n="Reset id" data-i18n-attrs="title" title="Use a new identifier for future usage reports from this computer.">Reset id</button>
                 <button type="button" class="btn btn-ghost btn-sm" hidden
-                        id="btn-settings-usage-report-delete" data-i18n="Delete what was sent">Delete what was sent</button>
+                        id="btn-settings-usage-report-delete" data-i18n="Delete what was sent" data-i18n-attrs="title" title="Request deletion of the usage reports previously sent from this computer.">Delete what was sent</button>
               </div>
               <p class="settings-hint" id="settings-usage-report-status"
                  role="status" aria-live="polite"></p>
@@ -774,7 +774,7 @@
             <div id="settings-data-paths" class="settings-paths"></div>
             <div id="settings-data-location-actions" class="settings-options hidden">
               <button type="button" class="btn btn-primary btn-sm"
-                      id="btn-desktop-change-data-folder" data-i18n="Change save folder">
+                      id="btn-desktop-change-data-folder" data-i18n="Change save folder" data-i18n-attrs="title" title="Choose where the desktop app stores its saved worlds and project data.">
                 Change save folder
               </button>
             </div>
@@ -803,7 +803,7 @@
               </div>
               <div class="settings-options">
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-settings-downloads-choose"
-                        data-i18n="Choose folder">Choose folder</button>
+                        data-i18n="Choose folder" data-i18n-attrs="title" title="Choose the folder where the desktop app saves downloads.">Choose folder</button>
               </div>
               <p class="settings-hint" id="settings-downloads-status" role="status" aria-live="polite"></p>
             </fieldset>
@@ -819,34 +819,34 @@
               <p id="storage-cache-note" class="settings-hint" data-keep-note></p>
               <div class="settings-options">
                 <button type="button" class="btn btn-ghost btn-sm"
-                        id="btn-storage-refresh" data-i18n="Measure again">Measure again</button>
+                        id="btn-storage-refresh" data-i18n="Measure again" data-i18n-attrs="title" title="Measure how much disk space the saved worlds and their files use.">Measure again</button>
                 <button type="button" class="btn btn-primary btn-sm"
-                        id="btn-storage-preview" data-i18n="Preview cache cleanup">Preview cache cleanup</button>
+                        id="btn-storage-preview" data-i18n="Preview cache cleanup" data-i18n-attrs="title" title="List the rebuildable display files that cleanup would remove.">Preview cache cleanup</button>
                 <button type="button" class="btn btn-ghost btn-sm"
-                        id="btn-storage-cleanup" disabled data-i18n="Remove display cache">Remove display cache</button>
+                        id="btn-storage-cleanup" disabled data-i18n="Remove display cache" data-i18n-attrs="title" title="Remove the previewed display cache to free disk space.">Remove display cache</button>
               </div>
               <div id="storage-preview"></div>
               <div class="settings-options storage-policy">
                 <label class="settings-option">
                   <span data-i18n="Keep at most">Keep at most</span>
                   <input type="number" id="storage-cache-max-mb" min="64"
-                         max="65536" step="64" inputmode="numeric"> <span data-i18n="MB of display cache">MB of display cache</span>
+                         max="65536" step="64" inputmode="numeric" data-i18n-attrs="title" title="Set the disk space limit for rebuildable display files."> <span data-i18n="MB of display cache">MB of display cache</span>
                 </label>
                 <label class="settings-option">
                   <span data-i18n="Discard cache older than">Discard cache older than</span>
                   <input type="number" id="storage-cache-max-age" min="1"
-                         max="3650" inputmode="numeric"> <span data-i18n="days">days</span>
+                         max="3650" inputmode="numeric" data-i18n-attrs="title" title="Set the age at which display cache files become eligible for cleanup."> <span data-i18n="days">days</span>
                 </label>
                 <label class="settings-option">
-                  <input type="checkbox" id="storage-auto-evict" checked>
+                  <input type="checkbox" id="storage-auto-evict" checked data-i18n-attrs="title" title="Automatically remove rebuildable cache files when the saved limit is exceeded.">
                   <span data-i18n="Trim automatically when the limit is passed">Trim automatically when the limit is passed</span>
                 </label>
                 <label class="settings-option">
-                  <input type="checkbox" id="storage-backups-include-cache">
+                  <input type="checkbox" id="storage-backups-include-cache" data-i18n-attrs="title" title="Pack rebuildable display files alongside the world in project backups.">
                   <span data-i18n="Include display cache in project backups">Include display cache in project backups</span>
                 </label>
                 <button type="button" class="btn btn-ghost btn-sm"
-                        id="btn-storage-save-policy" data-i18n="Save retention preference">Save retention preference</button>
+                        id="btn-storage-save-policy" data-i18n="Save retention preference" data-i18n-attrs="title" title="Keep these cache limits and backup choices for future cleanup and backups.">Save retention preference</button>
               </div>
               <p id="storage-status" class="settings-hint" role="status"
                  aria-live="polite"></p>
@@ -861,7 +861,7 @@
                  aria-live="polite"></p>
               <div class="settings-options">
                 <button type="button" class="btn btn-ghost btn-sm"
-                        id="btn-clear-undo-history" data-i18n="Clear undo history">Clear undo history</button>
+                        id="btn-clear-undo-history" data-i18n="Clear undo history" data-i18n-attrs="title" title="Undo steps kept from earlier sessions are forgotten, and the ones in the editors open now go with them. Your maps, drawings and chapters stay exactly as they are.">Clear undo history</button>
               </div>
             </fieldset>
 
@@ -883,11 +883,11 @@
               </div>
               <div class="settings-options">
                 <button type="button" class="btn btn-primary btn-sm"
-                        data-diagnostics-action="export" data-i18n="Export local support bundle">
+                        data-diagnostics-action="export" data-i18n="Export local support bundle" data-i18n-attrs="title" title="Create a local support bundle with diagnostic information for troubleshooting.">
                   Export local support bundle
                 </button>
                 <button type="button" class="btn btn-ghost btn-sm"
-                        data-diagnostics-action="delete" data-i18n="Delete recorded diagnostics">
+                        data-diagnostics-action="delete" data-i18n="Delete recorded diagnostics" data-i18n-attrs="title" title="Clear the diagnostic records saved on this device.">
                   Delete recorded diagnostics
                 </button>
               </div>
@@ -984,7 +984,7 @@
             <button type="button" class="btn btn-ghost btn-sm" data-desktop-open="worlds" data-i18n="Open worlds folder">Open worlds folder</button>
             <button type="button" class="btn btn-ghost btn-sm" data-desktop-open="logs" data-i18n="Open logs">Open logs</button>
             <button type="button" class="btn btn-ghost btn-sm" data-desktop-open="data" data-i18n="Open app data">Open app data</button>
-            <button type="button" id="btn-desktop-diagnostics" class="btn btn-ghost btn-sm" data-i18n="Create diagnostics">Create diagnostics</button>
+            <button type="button" id="btn-desktop-diagnostics" class="btn btn-ghost btn-sm" data-i18n="Create diagnostics" data-i18n-attrs="title" title="Create a local support bundle with diagnostic information for troubleshooting.">Create diagnostics</button>
             <button type="button" id="btn-desktop-feedback" class="btn btn-ghost btn-sm" data-i18n="Report a bug on Discord">Report a bug on Discord</button>
             <a class="btn btn-ghost btn-sm" href="https://github.com/harsit14/cartovox-releases/issues/new/choose" target="_blank" rel="noopener noreferrer" data-i18n="Report a bug on GitHub">Report a bug on GitHub</a>
           </div>
@@ -1003,7 +1003,7 @@
               <button type="button" class="btn btn-ghost btn-sm"
                       data-open-app-settings-section="releases" data-i18n="Read release notes" data-i18n-attrs="title" title="Choose the release whose changes you want to read.">Read release notes</button>
               <button type="button" class="btn btn-ghost btn-sm"
-                      data-settings-copy-app-info data-i18n="Copy app info">Copy app info</button>
+                      data-settings-copy-app-info data-i18n="Copy app info" data-i18n-attrs="title" title="Copy the app version and platform to the clipboard for a bug report.">Copy app info</button>
               <p class="settings-hint" data-i18n="Version and platform only, for a bug report.">Version and platform only, for a bug report.</p>
             </fieldset>
 
