@@ -152,7 +152,7 @@
     }
 
     function apply(answer) {
-      cache = { world: activeWorld(), revision: Number(answer?.revision) || 0,
+      cache = { world: activeWorld(), activeRingId: answer?.active_ring_id, revision: Number(answer?.revision) || 0,
         tags: Array.isArray(answer?.tags) ? answer.tags : [], pending: null };
       return cache;
     }
@@ -290,7 +290,7 @@
         const open = item.open || {};
         if (open.type === 'chapter') {
           return `<button type="button" class="ms-chip author-tag-open-item" data-author-tag-scene="${escapeHtml(
-            JSON.stringify({ book: open.book || '', chapter: open.chapter || '', scene: open.scene || '' }))}">${escapeHtml(item.name || '')}</button>`;
+            JSON.stringify({ book: open.book || '', chapter: open.chapter || '', scene: open.scene || '', ring_id: open.ring_id }))}">${escapeHtml(item.name || '')}</button>`;
         }
         return `<button type="button" class="ms-chip author-tag-open-item" data-author-tag-gazetteer="${escapeHtml(item.id || '')}">${escapeHtml(item.name || '')}</button>`;
       };

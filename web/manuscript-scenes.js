@@ -721,6 +721,7 @@
       }
       const tags = domain.current();
       const chosen = tags.filter(tag => (tag.uses || []).some(use => use.open?.type === 'chapter'
+        && (!use.open.ring_id || use.open.ring_id === domain.cached()?.activeRingId)
         && use.open.book === view.bookId && use.open.chapter === view.chapter.chapter
         && use.open.scene === selected.id)).map(tag => tag.name);
       const control = picker(deps.document, {

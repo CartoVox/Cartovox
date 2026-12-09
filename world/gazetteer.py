@@ -1198,10 +1198,11 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
     from .ring_system import is_ring_system
     if is_ring_system(root):
         return _ring_system_gazetteer_index(root, write_cache=write_cache)
+    from .author_tags import tag_file
     home = _region_home(root)
     stamp = input_stamp(root, ("world_summary.json", "world_lore.json", "physiography.json",
                                "codex/_generated", "city_plans/city_plans.json",
-                               "codex/characters", "codex/tags.json", "divisions.json", "lore_overrides.json",
+                               "codex/characters", tag_file(root), "divisions.json", "lore_overrides.json",
                                "world_config.json", "world_features.geojson", "transport_source.json",
                                "walls.json", "canals.json", "dams.json", "own_regions.json", "sky_constellations.json",
                                "sky_scenario.json", "world_brief.json", "historical_map.json",

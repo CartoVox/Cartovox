@@ -713,8 +713,10 @@ def shards(world_dir: str) -> List[Tuple[str, Shard]]:
             rname = str(entry.get("name") or rid)
             sheet_root = os.path.realpath(sheet_dir)
             for name, stamp_of, build in SOURCES:
+                if tag_stamp and name == "tags":
+                    continue  # One definition for the whole system.
                 try:
-                    stamp = (rname, stamp_of(sheet_root), tag_stamp if name == "gazetteer" else ())
+                    stamp = (rname, stamp_of(sheet_root), tag_stamp if name in ("gazetteer", "tags", "manuscript", "lore") else ())
                 except Exception:  # noqa: BLE001
                     stamp = ("unreadable",)
                 cache_key = (sheet_root, f"ring:{rid}:{name}")

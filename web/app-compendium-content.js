@@ -56,11 +56,15 @@
           confirm: actions.requestConfirmation,
           openGazetteer: id => openGazetteerEntry(id),
           openView: view => services.codexBrowserDomain.openView(view),
-          openScene: async ({ book, chapter, scene } = {}) => {
+          openScene: async ({ book, chapter, scene, ring_id } = {}) => {
             const worldId = state.activeWorldId;
             await services.workspaceAssets.ensure('manuscript');
             if (state.activeWorldId !== worldId) return false;
             if (!await services.manuscriptDomain.flush()) return false;
+            if (ring_id && state.activeWorldData?.ring_system?.active_ring_id !== ring_id) {
+              await window.AtlasFlatWorldMap?.instance?.selectRing(ring_id);
+              if (state.activeWorldId !== worldId || state.activeWorldData?.ring_system?.active_ring_id !== ring_id) return false;
+            }
             if (!await services.manuscriptDomain.load({ force: true })) return false;
             await actions.switchTab('manuscript');
             if (state.activeWorldId !== worldId) return false;

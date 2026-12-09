@@ -857,10 +857,10 @@ def _tail(pattern: str) -> str:
 #: Routes that always operate on the ring-system root folder rather than on
 #: an individual ring's sheet subfolder.
 SYSTEM_LEVEL_ROUTES: dict[str, frozenset[str]] = {
-    "world_read": frozenset({"ring-system"}),
+    "world_read": frozenset({"ring-system", "tags"}),
     "world_actions": frozenset({"home-fate"}),
     "world_exports": frozenset({"export/project_backup", "recipe", "export/ring-system-sheet"}),
-    "world_mutations": frozenset({"", "ring-system"}),
+    "world_mutations": frozenset({"", "ring-system", "tags"}),
     "jobs": frozenset({"duplicate", "world-setup", "flat-sculpt"}),
 }
 

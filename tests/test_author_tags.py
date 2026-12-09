@@ -227,3 +227,56 @@ def test_a_tag_keeps_the_body_of_the_named_place_on_a_ring_system(tmp_path):
                                   'tags': ['Tidal oath'], 'revision': 2})
     assert not build_gazetteer_entry(str(root), second['id']).get('tags')
     assert all(row['id'] != second['id'] for row in search(str(root), 'Tidal oath')['results'])
+
+
+def test_ring_tags_share_one_catalog_through_the_studio_routes(tmp_path):
+    from shutil import copytree
+    from test_gazetteer import build_world
+    from studio_routes.world_mutations import dispatch_world_mutation_route
+    from studio_routes.world_read import dispatch_world_read_route
+    from world import ring_system
+
+    source = build_world(tmp_path)
+    root = tmp_path / 'paired'
+    copytree(source, root)
+    (root / 'flat_world.json').write_text('{}')
+    system = ring_system.validate_system(ring_system.preset_spec('coplanar', 2))
+    ring_system.save_system(str(root), system)
+    for member in system['rings']:
+        copytree(source, ring_system.ring_dir(str(root), member['id']))
+    first = ring_system.ring_dir(str(root), 'ring-1')
+    author_tags.update(first, {'action': 'create', 'name': 'Pilots', 'revision': 0})
+    author_tags.update(first, {'action': 'assign', 'target': 'realms:C1',
+                               'tags': ['Pilots'], 'revision': 1})
+    path = '/api/worlds/paired/tags'
+
+    def catalog():
+        return dispatch_world_read_route(path, query={}, worlds_root=str(tmp_path)).body
+
+    def assign(target, tags):
+        answer = dispatch_world_mutation_route('PATCH', path, worlds_root=str(tmp_path),
+            body={'action': 'assign', 'target': target, 'tags': tags, 'revision': catalog()['revision']})
+        assert answer.status == 200
+
+    original = 'ring:ring-1:realms:C1'
+    other = 'ring:ring-2:cities:C1'
+    assert [row['id'] for row in catalog()['tags'][0]['uses']] == [original]
+    assign(other, ['Pilots'])
+    assert {row['id'] for row in catalog()['tags'][0]['uses']} == {original, other}
+    assign(original, [])
+    assert [row['id'] for row in catalog()['tags'][0]['uses']] == [other]
+
+    # Older books live under the ring on which they were written. A scene
+    # link must open that same book even if another member is active later.
+    from world.manuscript.base import MANIFEST_NAME, NOVELS_DIR
+    from world.manifest import atomic_write_json
+    book = Path(ring_system.ring_dir(str(root))) / NOVELS_DIR / 'Logbook'
+    book.mkdir(parents=True)
+    (book / 'chapter-01.md').write_text('# Arrival\n\n<!-- atlas:scene id=s1 -->\n\nAt sea.\n')
+    atomic_write_json(str(book / MANIFEST_NAME), {'title': 'Logbook', 'chapters': [
+        {'file': 'chapter-01', 'title': 'Arrival', 'scenes': [{'id': 's1', 'title': 'At sea'}]}]})
+    assign('scene:Logbook:chapter-01:s1', ['Pilots'])
+    uses = catalog()['tags'][0]['uses']
+    scene = next(use for use in uses if use['kind'] == 'scene')
+    assert scene['open'] == {'type': 'chapter', 'ring_id': catalog()['active_ring_id'],
+                             'book': 'Logbook', 'chapter': 'chapter-01', 'scene': 's1'}

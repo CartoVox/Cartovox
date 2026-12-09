@@ -132,8 +132,7 @@ def _by_id(rows: Iterable[Mapping[str, Any]]) -> Dict[str, Dict[str, str]]:
     return out
 
 
-def read(world_dir: str) -> Dict[str, Any]:
-    """The stored tags and assignments. Reading never writes or migrates."""
+def _read_file(world_dir: str) -> Dict[str, Any]:
     raw = read_json(os.path.join(world_dir, FILE), None)
     if not isinstance(raw, Mapping):
         return _empty()
@@ -163,10 +162,57 @@ def read(world_dir: str) -> Dict[str, Any]:
             "assignments": assignments}
 
 
+def tag_file(world_dir: str) -> str:
+    """The catalogue used on this map, including a system-wide edit."""
+    from .ring_system import RINGS_DIR, is_ring_system
+    parent = os.path.dirname(os.path.normpath(world_dir))
+    root = os.path.dirname(parent)
+    if os.path.basename(parent) == RINGS_DIR and is_ring_system(root) and os.path.isfile(os.path.join(root, FILE)):
+        return os.path.join(root, FILE)
+    return os.path.join(world_dir, FILE)
+
+
+def read(world_dir: str) -> Dict[str, Any]:
+    """Return a system catalogue or one member's view of it, without writing."""
+    from .ring_system import cross_ring_records, is_ring_system
+    path = tag_file(world_dir)
+    if path != os.path.join(world_dir, FILE):
+        parent, member = os.path.split(os.path.normpath(world_dir))
+        root = os.path.dirname(parent)
+        stored = _read_file(root)
+        prefix = f"ring:{member}:"
+        stored["assignments"] = {key[len(prefix):]: values for key, values in stored["assignments"].items()
+                                 if key.startswith(prefix)}
+        return stored
+    if not is_ring_system(world_dir) or os.path.isfile(os.path.join(world_dir, FILE)):
+        return _read_file(world_dir)
+
+    # Earlier studios saved each member's tags beside its own manuscript.
+    # Qualify those targets at read time. The first system edit persists the
+    # combined catalogue atomically and subsequent reads prefer that file.
+    result = _empty()
+    tags = {}
+    for entry, folder in cross_ring_records(world_dir):
+        old = _read_file(folder)
+        for tag in old["tags"]:
+            tags.setdefault(tag["id"], tag)
+        for key, values in old["assignments"].items():
+            target = key if key.startswith("ring:") else f"ring:{entry['id']}:{key}"
+            held = result["assignments"].setdefault(target, [])
+            held.extend(value for value in values if value not in held)
+    result["tags"] = list(tags.values())
+    return result
+
+
 def _lore_rows(world_dir: str) -> List[Mapping[str, Any]]:
     """The author's lore rows, tags included, or none when it cannot be read."""
     try:
         from .lore_scope import catalog
+        from .ring_system import cross_ring_records, is_ring_system
+        if is_ring_system(world_dir):
+            return [{**row, "id": f"ring:{member['id']}:{row['id']}"}
+                    for member, folder in cross_ring_records(world_dir)
+                    for row in catalog(folder)["entries"]]
         return catalog(world_dir)["entries"]
     except Exception:  # noqa: BLE001 - a damaged lore file must not hide the store
         return []
@@ -312,10 +358,21 @@ def catalog(world_dir: str) -> Dict[str, Any]:
                        "open": {"type": "gazetteer", "id": row.get("id")}})
 
     for target in stored["assignments"]:
-        if not target.startswith("scene:"):
+        folder, local, member = world_dir, target, None
+        if target.startswith("ring:"):
+            member, _, local = target[5:].partition(":")
+        if not local.startswith("scene:"):
             continue
-        scene = _scene_use(world_dir, target)
+        if member:
+            from .ring_system import cross_ring_records
+            folder = next((path for body, path in cross_ring_records(world_dir) if body["id"] == member), None)
+            if not folder:
+                continue
+        scene = _scene_use(folder, local)
         if scene:
+            if member:
+                scene["id"] = target
+                scene["open"]["ring_id"] = member
             for ident in stored["assignments"][target]:
                 row = definitions.get(ident)
                 if row and not any(old.get("id") == target for old in uses[row["id"]]):
@@ -336,7 +393,11 @@ def catalog(world_dir: str) -> Dict[str, Any]:
         rows.append({**row, "count": len(uses[row["id"]]),
                      "uses": sorted(uses[row["id"]], key=rank)})
     rows.sort(key=lambda row: row["name"].casefold())
-    return {"schema_version": SCHEMA_VERSION, "revision": stored["revision"], "tags": rows}
+    answer = {"schema_version": SCHEMA_VERSION, "revision": stored["revision"], "tags": rows}
+    from .ring_system import is_ring_system, ring_dir
+    if is_ring_system(world_dir):
+        answer["active_ring_id"] = os.path.basename(ring_dir(world_dir))
+    return answer
 
 
 def update(world_dir: str, command: Mapping[str, Any]) -> Dict[str, Any]:
@@ -397,6 +458,10 @@ def update(world_dir: str, command: Mapping[str, Any]) -> Dict[str, Any]:
             definitions.pop(row["id"], None)
         elif action in ("assign", "unassign"):
             target = _target(command.get("target"))
+            if target.startswith("scene:"):
+                from .ring_system import is_ring_system, ring_dir
+                if is_ring_system(world_dir):
+                    target = f"ring:{os.path.basename(ring_dir(world_dir))}:{target}"
             values = command.get("tags")
             wanted: List[Dict[str, str]] = []
             for value in values if isinstance(values, (list, tuple)) else ():
@@ -429,7 +494,8 @@ def update(world_dir: str, command: Mapping[str, Any]) -> Dict[str, Any]:
         stored["assignments"] = dict(sorted(assignments.items()))
         stored["revision"] = int(stored["revision"]) + 1
         path = os.path.join(world_dir, FILE)
-        if not stored["tags"] and not stored["assignments"]:
+        from .ring_system import is_ring_system
+        if not stored["tags"] and not stored["assignments"] and not is_ring_system(world_dir):
             if os.path.isfile(path):
                 os.remove(path)
         else:
