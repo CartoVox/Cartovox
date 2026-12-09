@@ -213,6 +213,10 @@
 
     function shelfCard(row) {
       const needsWorld = ['scene', 'tabletop', 'style'].includes(row.kind) && !context.activeWorld?.();
+      const tip = needsWorld ? 'Browse and reopen your saved worlds.'
+        : row.kind === 'city' ? 'Open this recipe in the city builder.'
+        : row.kind === 'style' ? 'Preview this style pack for the active world.'
+        : 'Build and open a copy from this Discover recipe.';
       const previews = row.previews ? Object.values(row.previews).map(path =>
         `<img src="${ASSETS}${esc(path)}" alt="" loading="lazy">`).join('') : '';
       // The actions sit at the foot of the card, so a row of cards shares
@@ -226,7 +230,7 @@
           <div class="discover-card-actions">
             ${needsWorld ? `<p>${esc(t('Open a saved world first.'))}</p>` : ''}
             ${row.style_file ? `<a class="btn" href="${esc(row.style_file)}" download>${esc(t('Download style pack'))}</a>` : ''}
-            <button type="button" class="btn" data-discover-use="${esc(row.id)}">${esc(t(needsWorld ? 'Open the Library' : 'Use this'))}</button>
+            <button type="button" class="btn" data-tip="${esc(t(tip))}" data-discover-use="${esc(row.id)}">${esc(t(needsWorld ? 'Open the Library' : 'Use this'))}</button>
           </div>
         </div></li>`;
     }

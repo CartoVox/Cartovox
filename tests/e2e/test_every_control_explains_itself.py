@@ -214,6 +214,13 @@ class TipSweep(Sweep):
 
     def scan(self, surface: str, also: str = "") -> None:
         self._record(surface)
+        if surface == "create-describe":
+            self.page.locator("#btn-create-earth").click()
+            card = self.page.locator("#create-earth-card")
+            card.locator('[data-earth-tier="full"]').wait_for(state="visible")
+            self._record("earth-create-tiers")
+            self.page.keyboard.press("Escape")
+            card.wait_for(state="hidden")
         if surface == "library":
             switcher = self.page.locator(".world-chip-button")
             if switcher.is_visible():
@@ -418,14 +425,6 @@ def _extra_surfaces(atlas_page, sweep: TipSweep) -> None:
             sweep.scan(name)
         return steps_for
 
-    def real_earth():
-        atlas_page.open_workspace("create", "explorer")
-        page.locator("#btn-create-earth").click()
-        card = page.locator("#create-earth-card")
-        card.locator('[data-earth-tier="full"]').wait_for(state="visible")
-        sweep.scan("earth-create-tiers")
-        page.keyboard.press("Escape")
-
     def make():
         atlas_page.open_workspace("make", "make")
         sweep.scan("make")
@@ -443,7 +442,6 @@ def _extra_surfaces(atlas_page, sweep: TipSweep) -> None:
 
     for name, steps in (
         ("library-world-shapes", library_shapes),
-        ("earth-create", real_earth),
         ("ringworld-create", workshop(
             "ringworld", "#ringworld-dialog",
             ("size", "light", "terrain", "candidates", "build"))),

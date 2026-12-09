@@ -11610,6 +11610,7 @@ class MapEditor {
       edit.type = 'button';
       edit.className = 'btn btn-ghost btn-sm';
       edit.dataset.riverAction = 'edit';
+      edit.dataset.tip = 'Reshape this river by moving its points on the map.';
       edit.textContent = editorText('Edit points');
       edit.dataset.i18n = 'Edit points';
       edit.setAttribute('aria-label', editorText('Edit the points of {name}', { name }));
@@ -11617,6 +11618,7 @@ class MapEditor {
       remove.type = 'button';
       remove.className = 'btn btn-ghost btn-sm';
       remove.dataset.riverAction = 'delete';
+      remove.dataset.tip = 'Remove this river edit from the list of changes used when rebuilding the world.';
       remove.textContent = editorText('Delete');
       remove.dataset.i18n = 'Delete';
       remove.setAttribute('aria-label', editorText('Delete {name}', { name }));

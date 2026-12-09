@@ -243,6 +243,9 @@
       const groups = el(ids.sideGroups);
       if (groups && typeof groups.querySelectorAll === 'function') {
         groups.querySelectorAll('[data-group]').forEach(button => {
+          const name = t(button.dataset.i18n || button.textContent);
+          button.setAttribute('data-tip', button.dataset.group
+            ? t('Show entries from {name} in the manuscript’s world reference panel.', {name}) : t('Search across every category in the manuscript’s world reference panel.'));
           const active = String(button.dataset.group || '') === view.sideGroup;
           button.classList.toggle('active', active);
           button.setAttribute('aria-pressed', active ? 'true' : 'false');

@@ -314,6 +314,11 @@
       if (element.matches('[data-open-import-export]')) {
         return t('Review the import and export formats for this part of the world.');
       }
+      if (element.matches('[data-gazetteer-id], [data-compendium-open]')) {
+        const name = element.querySelector('strong')?.textContent || element.firstChild?.textContent.trim()
+          || element.getAttribute('aria-label');
+        if (name) return t('Read the Compendium page for {name}.', {name});
+      }
       if (element.matches('[data-colour-ramps-open]')) return t('Open the colour scale editor to change the colours used for map values.');
       if (element.matches('[data-open-manual]')) return t('Read the manual and its illustrated introductions to the tools.');
       if (element.matches('[data-start-tutorial]')) {

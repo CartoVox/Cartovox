@@ -557,6 +557,7 @@
       if (!row) return null;
       if (toggle && toggle.parentElement === row) return toggle;
       toggle = button(t('Edit plate'), () => setEditing(!view.editing), 'btn btn-ghost btn-sm atlas-plate-toggle');
+      toggle.setAttribute('data-tip', 'Open or close the tools for editing the selected atlas plate.');
       toggle.setAttribute('aria-pressed', 'false');
       toggle.hidden = true;
       row.prepend(toggle);
