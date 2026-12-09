@@ -281,7 +281,6 @@
     const texture = gl.createTexture();
     let textured = false;
     let disposed = false;
-    let paused = false;
     let frame = 0;
     let drawnAt = -Infinity;
     let startedAt = 0;

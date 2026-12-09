@@ -772,7 +772,7 @@
         facing() {
           const north = globe?.sphere && new win.THREE.Vector3(0, 1, 0).applyQuaternion(globe.sphere.quaternion);
           return { ...globe?._sphereCentre?.(), roll: north ? Math.atan2(-north.x, north.y) : 0,
-            angle: ring?.angle?.() ?? angle };
+            angle: ring?.angle?.() ?? angle, day: ring?.day?.() ?? 0 };
         },
         software: softwareRenderer,
         onContextLost() { dropZoom(); heldStill = true; holdArtwork(); },
