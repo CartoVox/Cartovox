@@ -167,7 +167,7 @@ def test_every_saved_ring_setting_round_trips_through_the_variant(
         atmospheric_greenhouse_c=-13.123456, global_mean_precip_mm=777.7, year_length_days=263.24,
         dry_line_scale=1.24, coastal_erosion=1.23, ring_landform='engineered',
         ring_light_source='orbital' if from_globe else 'central', ring_air_holder=holder,
-        ring_edge_treatment=edge, ring_wall_wear=wear,
+        ring_edge_treatment=edge, ring_wall_wear=wear, ring_keel_thickness_km=1.25,
         ring_globe_mode='full_wrap', ring_globe_land_mode='adjusted', ring_globe_biomes=from_globe,
         rotation_direction='retrograde',
         generated_lore='none', civilisation='authored', realm_source='authored', ring_sectors=7,
@@ -182,6 +182,7 @@ def test_every_saved_ring_setting_round_trips_through_the_variant(
         'seed': cfg.seed, 'edge': 'ring', 'outline': 'rectangle', 'ringworld': ringworld.properties(cfg),
     }))
     card = record(str(tmp_path))
+    assert card['ringworld']['keel_thickness_km'] == 1.25
     assert card['ringworld']['mapped_length_km'] == 40000
     if not from_globe:
         assert card['ringworld']['physical_circumference_km'] == pytest.approx(939951143.167)
@@ -200,6 +201,7 @@ def test_every_saved_ring_setting_round_trips_through_the_variant(
     page.evaluate('(recipe) => window.AtlasRingworldCreate.open(recipe)', recipe)
     dialog = page.locator('#ringworld-variant-dialog')
     expect(dialog.locator('[name=physics]')).to_have_value('override')
+    expect(dialog.locator('[name=ring_keel_thickness_km]')).to_have_value('1.25')
     page.evaluate('''() => {
       const real = window.fetch;
       window.fetch = async (url, init) => {
@@ -250,9 +252,11 @@ def test_every_saved_ring_setting_round_trips_through_the_variant(
             dialog.locator('[name=ring_wall_wear]').select_option('none')
         else:
             dialog.locator('[name=ring_air_holder]').select_option('field')
+        dialog.locator('[name=ring_keel_thickness_km]').fill('0')
         reset = build_payload()
-        assert {'ring_edge_treatment', 'ring_wall_wear'}.isdisjoint(reset['settings'])
-        assert {'ring_edge_treatment', 'ring_wall_wear'}.isdisjoint(generate_body(reset)['overrides'])
+        cleared = {'ring_edge_treatment', 'ring_wall_wear', 'ring_keel_thickness_km'}
+        assert cleared.isdisjoint(reset['settings'])
+        assert cleared.isdisjoint(generate_body(reset)['overrides'])
 
 
 @pytest.mark.viewports('desktop', 'laptop', 'compact')
@@ -461,6 +465,31 @@ def test_the_ring_turns_in_3d_draws_only_on_change_and_steps_aside(atlas_page):
     canvas.focus()
     canvas.press('ArrowLeft')
     assert _draws(page) == turned + 1
+    # The same canvas switches to the rim wedge only when requested.
+    ring_step(dialog, 'size')
+    dialog.locator('[name=controls]').select_option('advanced')
+    keel = dialog.locator('[name=ring_keel_thickness_km]')
+    expect(keel).to_have_value('0')
+    expect(stage.locator('.ring-layer-key')).not_to_contain_text('Keel')
+    keel.fill('1.25')
+    ring_step(dialog, 'terrain')
+    dialog.locator('[name=ring_edge_treatment]').select_option('shelves')
+    legend = stage.locator('.ring-layer-key')
+    expect(legend).to_contain_text('Keel 1.25 km thick')
+    expect(legend).to_contain_text('Shelf 160 km wide, 60 m deep')
+    cutaway = stage.get_by_role('button', name='3D cutaway', exact=True)
+    expect(cutaway).to_have_attribute('aria-pressed', 'false')
+    before_cutaway = _draws(page)
+    cutaway.click()
+    expect(stage).to_have_attribute('data-view', 'cutaway')
+    expect(cutaway).to_have_attribute('aria-pressed', 'true')
+    expect(canvas).to_have_attribute('aria-describedby', legend.get_attribute('id'))
+    wedge = _draws(page)
+    assert wedge > before_cutaway
+    page.wait_for_timeout(250)
+    assert _draws(page) == wedge
+    cutaway.click()
+    expect(stage).to_have_attribute('data-view', 'band')
     # The first candidate's relief is wrapped round the band.
     ring_step(dialog, 'candidates')
     dialog.locator('[name=seed]').fill('701')
@@ -488,7 +517,9 @@ def test_the_ring_turns_in_3d_draws_only_on_change_and_steps_aside(atlas_page):
         expect(stage).to_have_attribute('data-reason', reason)
         expect(stage).to_have_attribute('data-mode', 'section')
         expect(canvas).to_be_hidden()
+        expect(stage.get_by_role('button', name='3D cutaway', include_hidden=True)).to_be_hidden()
         expect(stage.locator('svg.ring-section-svg')).to_be_visible()
+        expect(stage.locator('.ring-section-inset')).to_be_visible()
         expect(stage.locator('.ring-stage-reason')).to_be_visible()
         dialog.locator('[data-panel-close]').click()
         page.evaluate("() => { delete window.pywebview; }")
@@ -559,10 +590,12 @@ def test_authored_rims_build_and_reopen(atlas_page, holder, edge, age, crest):
     form.locator('[name=ring_air_holder]').select_option(holder)
     form.locator('[name=ring_wall_wear]').select_option(age)
     form.locator('[name=ring_rim_height_m]').fill('10000')
+    form.locator('[name=controls]').select_option('advanced')
+    form.locator('[name=ring_keel_thickness_km]').fill('1.25')
     section = form.locator('svg.ring-section-svg')
     assert f'rim walls {crest // 1000} km' in section.get_attribute('aria-label')
     if holder == 'terraces':
-        expect(section.locator('path.ring-section-wall')).to_have_count(2)
+        expect(section.locator(':scope > path.ring-layer-wall')).to_have_count(2)
     else:
         expect(form.locator('.ringworld-engineering')).to_contain_text('holds all the air')
         expect(section.locator('path.ring-section-field')).to_have_count(1)
@@ -584,13 +617,16 @@ def test_authored_rims_build_and_reopen(atlas_page, holder, edge, age, crest):
         open_world.click()
         show_flat_world_card(page)
         saved = json.loads((world_dir / 'world_config.json').read_text())
-        expected = {'ring_edge_treatment': edge, 'ring_air_holder': holder, 'ring_wall_wear': age}
+        expected = {'ring_edge_treatment': edge, 'ring_air_holder': holder, 'ring_wall_wear': age,
+                    'ring_keel_thickness_km': 1.25}
         assert {key: saved[key] for key in expected} == expected
-        assert json.loads((world_dir / 'flat_world.json').read_text())['ringworld']['rim_height_m'] == crest
+        ring = json.loads((world_dir / 'flat_world.json').read_text())['ringworld']
+        assert ring['rim_height_m'] == crest and ring['keel_thickness_km'] == 1.25
+        expect(page.locator('#flat-world-card-facts')).to_contain_text('Keel thickness (km)')
         page.locator('#ringworld-new-from-settings').click()
         variant = page.locator('#ringworld-variant-dialog')
         for key, value in expected.items():
-            expect(variant.locator(f'[name={key}]')).to_have_value(value)
+            expect(variant.locator(f'[name={key}]')).to_have_value(str(value))
         expect(variant.locator('[name=ring_rim_height_m]')).to_have_value('10000')
         variant.get_by_role('button', name='Close Ringworld workshop').click()
     finally:

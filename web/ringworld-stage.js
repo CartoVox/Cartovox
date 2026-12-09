@@ -86,33 +86,80 @@
 
   const SECTION = {width: 400, side: 24, top: 34, rise: 120, foot: 48};
 
-  /* Where each part of the section is drawn, in the SVG's units: the floor
-     across the width, the spin axis above it (broken off when it is too far
-     to draw), the rim walls, one scale height of air, the rim seas and the
-     lamp on the axis. One scale for both directions. */
-  function sectionGeometry({width_km, radius_km, rim_km, field, holder, air_km, sea_share = 0,
-    lamp = null}) {
+  // One nominal rim profile in kilometres. The shore widths and design depths
+  // follow finish_rims in world/ringworld.py, before it resolves the terrain
+  // and rounds to grid cells. A spillway profile passes through a chute.
+  // Heights are measured inward from the floor datum.
+  function rimProfile({width_km: width, radius_km: radius, rim_km, field, holder, edge, sea_share = 0, keel_km = 0}) {
+    const crest = field ? 0 : Math.min(rim_km, radius);
+    const terraces = crest > 0 && holder === 'terraces';
+    const toe = crest > 0 ? width * (terraces ? .08 : .04) : 0;
+    const sea = width * sea_share;
+    const reach = edge === 'shelves' || edge === 'spillways' ? width * .08 : 0;
+    const depth = edge === 'shelves' ? .06 : edge === 'spillways' ? .4 : sea > 0 ? .45 : 0;
+    const strips = [];
+    // Each strip has a straight top and bottom between its two across-belt positions.
+    if (terraces) {
+      for (let step = 0; step < 4; step++) {
+        const height = crest * (4 - step) / 4;
+        strips.push({kind: 'wall', x0: toe * step / 4, x1: toe * (step + 1) / 4,
+          top: [height, height], bottom: [0, 0]});
+      }
+    } else if (crest > 0) {
+      strips.push({kind: 'wall', x0: 0, x1: toe, top: [crest, 0], bottom: [0, 0]});
+    }
+    if (sea > 0) strips.push({kind: 'sea', x0: toe, x1: toe + sea, top: [0, 0], bottom: [-depth, -depth]});
+    if (reach > 0) strips.push({kind: 'shore', x0: toe + sea, x1: toe + sea + reach,
+      top: [0, 0], bottom: [-depth, 0]});
+    // The foundation begins below the illustrated channel and shoreline.
+    return {width, crest, terraces, sea, reach, edge, depth, keel: keel_km, edgeEnd: toe + sea + reach, strips};
+  }
+
+  /* The overview fits the rim and keel at one scale. Break the span to
+     the axis when needed, keeping the drawn heights at that same scale. */
+  function sectionGeometry(dims, profile = rimProfile(dims)) {
     const {width, side, top, rise, foot} = SECTION;
-    const floor = width - 2 * side;
-    const scale = floor / width_km;
+    const {radius_km, air_km, holder, field, lamp} = dims;
+    const scale = Math.min((width - 2 * side) / profile.width, rise / (profile.crest + profile.depth + profile.keel));
+    const floor = profile.width * scale;
+    const centre = width / 2;
+    const left = centre - floor / 2;
+    const right = centre + floor / 2;
     const radius = radius_km * scale;
-    const broken = !(radius <= rise);
-    const height = broken ? rise : radius;
-    const floorY = top + height;
-    const axisY = top;
-    const reach = Math.min(rim_km, radius_km) * scale;
-    const wall = field ? 0 : Math.min(reach, height);
-    const air = Math.min(air_km * scale, height);
-    const centre = side + floor / 2;
-    const lampX = km => Math.max(side, Math.min(side + floor, centre + km * scale));
+    const broken = radius > rise;
+    const floorY = top + (broken ? rise : radius);
+    const lampX = km => Math.max(left, Math.min(right, centre + km * scale));
     const tilt = deg => Math.tan(Math.max(-89, Math.min(89, deg)) * RAD) * radius_km;
     return {
-      viewBox: [0, 0, width, floorY + foot], scale, broken, left: side, right: side + floor, centre,
-      floorY, axisY, wall, wallThin: !field && rim_km * scale < 1, closed: holder === 'dome' || (!field && rim_km >= radius_km),
-      air, airThin: air_km * scale < 1, sea: floor * Math.max(0, sea_share),
+      viewBox: [0, 0, width, floorY + (profile.depth + profile.keel) * scale + foot],
+      scale, broken, left, right, centre, floorY, axisY: top,
+      wall: profile.crest * scale, closed: holder === 'dome' || (!field && profile.crest >= radius_km),
+      air: Math.min(air_km * scale, floorY - top), sea: profile.sea * scale,
       lamp: lamp ? {x: lampX(tilt(lamp.offset_deg)),
         from: lampX(tilt(lamp.offset_deg - lamp.swing_deg)), to: lampX(tilt(lamp.offset_deg + lamp.swing_deg))} : null,
     };
+  }
+
+  function rimInset(profile, overviewScale) {
+    const span = profile.edgeEnd + profile.width * .06;
+    const height = profile.crest + profile.depth + profile.keel;
+    const scale = Math.min(328 / span, 126 / height);
+    // A round physical length that occupies between 12 and 120 SVG units.
+    const bar = 10 ** Math.floor(Math.log10(120 / scale));
+    return {span, scale, magnification: scale / overviewScale, bar};
+  }
+
+  function layerLabels(profile) {
+    const labels = [];
+    if (profile.crest > 0) labels.push(['wall', profile.terraces
+      ? t('Terraced wall {height}, four steps of {step}', {height: distance(profile.crest), step: distance(profile.crest / 4)})
+      : t('Rim walls {height}', {height: distance(profile.crest)})]);
+    if (profile.sea > 0) labels.push(['sea', t('Rim sea at least {width} wide', {width: distance(profile.sea)})]);
+    if (profile.reach > 0) labels.push(['shore', profile.edge === 'shelves'
+      ? t('Shelf {width} wide, {depth} deep at its outer edge', {width: distance(profile.reach), depth: distance(profile.depth)})
+      : t('Spillway {width} wide, {depth} deep through the chute', {width: distance(profile.reach), depth: distance(profile.depth)})]);
+    if (profile.keel > 0) labels.push(['keel', t('Keel {thickness} thick', {thickness: distance(profile.keel)})]);
+    return labels;
   }
 
   function distance(km) {
@@ -129,13 +176,59 @@
     return node;
   }
 
+  function drawRim(parent, profile, left, right, floorY, scale, span) {
+    const at = (x, height) => [left + x * scale, floorY - height * scale];
+    const region = (points, kind, project = at) => {
+      const d = points.map(([x, y]) => project(x, y).join(' ')).join(' L ');
+      parent.append(svgNode('path', {d: `M ${d} Z`, class: `ring-layer ring-layer-${kind}`}));
+    };
+    if (profile.keel > 0) {
+      region([[0, -profile.depth], [span, -profile.depth], [span, -profile.depth - profile.keel],
+        [0, -profile.depth - profile.keel]], 'keel');
+    }
+    parent.append(svgNode('line', {x1: left, x2: left + span * scale, y1: floorY, y2: floorY,
+      class: 'ring-section-floor'}));
+    const draw = project => {
+      const walls = profile.strips.filter(strip => strip.kind === 'wall');
+      if (walls.length) {
+        const points = walls.flatMap(({x0, x1, top}) => [[x0, top[0]], [x1, top[1]]]);
+        region([[0, 0], ...points, [walls.at(-1).x1, 0]], 'wall', project);
+      }
+      for (const {kind, x0, x1, top, bottom} of profile.strips) {
+        if (kind !== 'wall') region([[x0, top[0]], [x1, top[1]], [x1, bottom[1]], [x0, bottom[0]]], kind, project);
+      }
+    };
+    draw(at);
+    if (right !== null) draw((x, height) => [right - x * scale, floorY - height * scale]);
+  }
+
+  function drawRimInset(svg, profile, g) {
+    const inset = rimInset(profile, g.scale);
+    const {side, width} = SECTION;
+    const y = g.viewBox[3] + 6;
+    const floorY = y + 33 + profile.crest * inset.scale;
+    const barY = floorY + (profile.depth + profile.keel) * inset.scale + 14;
+    const detail = svgNode('g', {class: 'ring-section-inset'});
+    detail.append(svgNode('rect', {x: side, y, width: width - 2 * side, height: barY + 19 - y,
+      rx: 4, class: 'ring-section-inset-frame'}));
+    detail.append(svgNode('text', {x: side + 12, y: y + 19, class: 'ring-section-label'},
+      t('Magnified rim detail · {factor}×', {factor: figure(inset.magnification, {maximumFractionDigits: 1})})));
+    drawRim(detail, profile, side + 12, null, floorY, inset.scale, inset.span);
+    const barStart = side + 12;
+    const barEnd = barStart + inset.bar * inset.scale;
+    detail.append(svgNode('path', {d: `M ${barStart} ${barY - 3} v 6 M ${barStart} ${barY} H ${barEnd} M ${barEnd} ${barY - 3} v 6`,
+      class: 'ring-section-scale'}));
+    detail.append(svgNode('text', {x: barEnd + 6, y: barY + 4, class: 'ring-section-label'}, distance(inset.bar)));
+    svg.append(detail);
+    g.viewBox[3] = barY + 22;
+  }
+
   let sections = 0;
   /* Draw the section into ``svg`` (cleared first). */
-  function drawSection(svg, dims) {
-    const g = sectionGeometry(dims);
+  function drawSection(svg, dims, profile = rimProfile(dims)) {
+    const g = sectionGeometry(dims, profile);
     const id = svg.dataset.gradient || (svg.dataset.gradient = 'ring-air-' + (++sections));
     svg.replaceChildren();
-    svg.setAttribute('viewBox', g.viewBox.join(' '));
     const label = t('Cross-section to scale: floor {width}, rim walls {walls}, spin axis {radius} above the floor', {
       width: distance(dims.width_km), walls: dims.field ? t('none') : distance(dims.rim_km),
       radius: distance(dims.radius_km),
@@ -152,7 +245,7 @@
     const text = (x, y, words, anchor = 'middle', extra = '') => svg.append(svgNode('text', {
       x, y, 'text-anchor': anchor, class: ('ring-section-label ' + extra).trim()}, words));
     // Air: three scale heights, fading, so its depth reads against the walls.
-    const airTop = Math.max(g.axisY, g.floorY - Math.max(1, g.air * 3));
+    const airTop = Math.max(g.axisY, g.floorY - g.air * 3);
     svg.append(svgNode('rect', {x: g.left, y: airTop, width: g.right - g.left, height: g.floorY - airTop,
       fill: `url(#${id})`, class: 'ring-section-air'}));
     // The spin axis, broken off when it is too far above the floor to draw.
@@ -173,37 +266,11 @@
       svg.append(svgNode('circle', {cx: g.lamp.x, cy: g.axisY, r: 6, class: 'ring-section-lamp'}));
       text(g.lamp.x, g.axisY - 10, t('Lamp'), 'middle', 'ring-section-quiet');
     }
-    // The floor, its seas inside each rim, and the walls.
-    svg.append(svgNode('line', {x1: g.left, y1: g.floorY, x2: g.right, y2: g.floorY, class: 'ring-section-floor'}));
     const span = g.right - g.left;
-    const hasTreatment = dims.edge === 'shelves' || dims.edge === 'spillways';
-    const toe = dims.field || !dims.rim_km ? 0 : span * (dims.holder === 'terraces' ? .08 : .04);
-    for (const [x, sign] of [[g.left, 1], [g.right, -1]]) {
-      const shore = x + sign * (hasTreatment || dims.holder === 'terraces' ? toe : 0);
-      if (g.sea > 0) {
-        svg.append(svgNode('line', {x1: shore, y1: g.floorY, x2: shore + sign * g.sea,
-          y2: g.floorY, class: 'ring-section-sea'}));
-      }
-      if (hasTreatment) {
-        // Show the shallow shelf or a section through a chute; the
-        // candidate map supplies the actual inland heights and headlands.
-        const start = shore + sign * g.sea, end = start + sign * span * .08;
-        const depth = (dims.edge === 'shelves' ? .06 : .4) * g.scale;
-        svg.append(svgNode('path', {d: `M ${shore} ${g.floorY + depth} H ${start} L ${end} ${g.floorY}`,
-          fill: 'none', class: 'ring-section-sea'}));
-      }
-    }
-    for (const x of [g.left, g.right]) {
-      if (dims.field) {
+    drawRim(svg, profile, g.left, g.right, g.floorY, g.scale, profile.width);
+    if (dims.field) {
+      for (const x of [g.left, g.right]) {
         svg.append(svgNode('line', {x1: x, y1: g.floorY, x2: x, y2: airTop, class: 'ring-section-field'}));
-      } else if (dims.holder === 'terraces' && g.wall > 0) {
-        const tread = (g.right - g.left) * .02 * (x === g.left ? 1 : -1);
-        let d = `M ${x} ${g.floorY} v ${-g.wall}`;
-        for (let i = 0; i < 4; i++) d += ` h ${tread} v ${g.wall / 4}`;
-        svg.append(svgNode('path', {d, fill: 'none', class: 'ring-section-wall'}));
-      } else {
-        svg.append(svgNode('line', {x1: x, y1: g.floorY, x2: x, y2: g.floorY - Math.max(1, g.wall),
-          class: 'ring-section-wall'}));
       }
     }
     if (dims.holder === 'dome') {
@@ -212,9 +279,9 @@
       svg.append(svgNode('path', {d: `M ${g.left} ${y} Q ${g.centre} ${y - 2 * rise} ${g.right} ${y}`,
         fill: 'none', class: 'ring-section-field'}));
     }
-    const under = g.floorY + 16;
-    text(g.left, under, t('South rim'), 'start', 'ring-section-quiet');
-    text(g.right, under, t('North rim'), 'end', 'ring-section-quiet');
+    const under = g.floorY + (profile.depth + profile.keel) * g.scale + 16;
+    text(SECTION.side, under, t('South rim'), 'start', 'ring-section-quiet');
+    text(SECTION.width - SECTION.side, under, t('North rim'), 'end', 'ring-section-quiet');
     text(g.centre, under, t('Floor {width}', {width: distance(dims.width_km)}));
     const notes = [dims.field ? t('Transparent field at both rims')
       : dims.holder === 'dome' ? t('Roofed dome')
@@ -222,6 +289,8 @@
         : t('Rim walls {height}', {height: distance(dims.rim_km)}),
     t('Air thins by half every {height}', {height: distance(dims.air_km * Math.LN2)})];
     text(g.centre, under + 18, notes.join(' · '), 'middle', 'ring-section-quiet');
+    if (profile.strips.length || profile.keel > 0) drawRimInset(svg, profile, g);
+    svg.setAttribute('viewBox', g.viewBox.join(' '));
     svg.dataset.broken = String(g.broken);
     return g;
   }
@@ -304,7 +373,12 @@ void main() {
       lit = 0.9;
     }
   } else {
-    base = vKind < 1.5 ? vec3(0.62, 0.62, 0.66) : vec3(0.34, 0.35, 0.40);
+    if (vKind < 1.5) base = vec3(0.62, 0.62, 0.66); // Wall
+    else if (vKind < 2.5) base = vec3(0.34, 0.35, 0.40); // Hull
+    else if (vKind < 3.5) base = vec3(0.21, 0.60, 0.93); // Rim sea
+    else if (vKind < 4.5) base = vec3(0.28, 0.78, 0.73); // Shelf or chute
+    else if (vKind < 5.5) base = vec3(0.81, 0.56, 0.31); // Keel
+    else base = vec3(0.51, 0.60, 0.47); // Floor
     lit = 0.45 + 0.55 * max(dot(n, normalize(vec3(0.3, 0.8, 0.5))), 0.0);
   }
   colour = vec4(base * (0.22 + 0.78 * lit), 1.0);
@@ -345,6 +419,71 @@ void main() {
       }
     }
     return new Float32Array(values);
+  }
+
+  /* Sweep the same section strips through a short arc of the ring. Working
+     near the cut keeps sub-kilometre layers precise even at a radius of 1 AU. */
+  function cutawayMesh(profile, radius) {
+    const {width, crest, depth, keel, edgeEnd} = profile;
+    const below = depth + keel;
+    const extent = Math.max(width, crest + below);
+    const mid = (crest - below) / 2;
+    const halfAngle = Math.min(Math.PI / 6, width / (2 * radius));
+    const segments = 32;
+    const angles = Array.from({length: segments + 1}, (_, i) => halfAngle * (2 * i / segments - 1));
+    const values = [];
+    const kinds = {wall: 1, sea: 3, shore: 4, keel: 5, floor: 6};
+    const vertex = (across, height, angle, normal) => [
+      (radius - height) * Math.sin(angle) / extent,
+      (height * Math.cos(angle) + 2 * radius * Math.sin(angle / 2) ** 2 - mid) / extent,
+      (across - width / 2) / extent, ...normal(angle), 0, 0,
+    ];
+    const radial = angle => [-Math.sin(angle), Math.cos(angle), 0];
+    const outer = angle => [Math.sin(angle), -Math.cos(angle), 0];
+    const quad = ([a, b, c, d], kind) => {
+      for (const point of [a, b, c, a, c, d]) values.push(...point, kind);
+    };
+    function sweep({kind, x0, x1, top, bottom}, {cover = true, underside = true} = {}) {
+      const colour = kinds[kind];
+      const hasVolume = top[0] !== bottom[0] || top[1] !== bottom[1];
+      const face = (a, b, heights, normal) => quad([vertex(x0, heights[0], a, normal), vertex(x1, heights[1], a, normal),
+        vertex(x1, heights[1], b, normal), vertex(x0, heights[0], b, normal)], colour);
+      for (let i = 0; i < segments; i++) {
+        const a = angles[i], b = angles[i + 1];
+        if (cover) face(a, b, top, radial);
+        if (underside && hasVolume) face(a, b, bottom, outer);
+        for (const [index, x, sign] of [[0, x0, -1], [1, x1, 1]]) {
+          if (top[index] === bottom[index]) continue;
+          const normal = () => [0, 0, sign];
+          quad([vertex(x, bottom[index], a, normal), vertex(x, top[index], a, normal),
+            vertex(x, top[index], b, normal), vertex(x, bottom[index], b, normal)], colour);
+        }
+      }
+      if (!hasVolume) return;
+      for (const sign of [-1, 1]) {
+        const angle = sign * halfAngle;
+        const normal = a => [sign * Math.cos(a), sign * Math.sin(a), 0];
+        quad([vertex(x0, bottom[0], angle, normal), vertex(x1, bottom[1], angle, normal),
+          vertex(x1, top[1], angle, normal), vertex(x0, top[0], angle, normal)], colour);
+      }
+    }
+
+    if (keel > 0) sweep({kind: 'keel', x0: 0, x1: width, top: [-depth, -depth], bottom: [-below, -below]},
+      {cover: false});
+    for (const strip of profile.strips) {
+      for (const part of [strip, {...strip, x0: width - strip.x1, x1: width - strip.x0,
+        top: [...strip.top].reverse(), bottom: [...strip.bottom].reverse()}]) {
+        sweep(part, {underside: false});
+        if (depth > 0) sweep({...part, kind: 'floor', top: part.bottom, bottom: [-depth, -depth]},
+          {cover: false, underside: !keel});
+      }
+    }
+    sweep({kind: 'floor', x0: edgeEnd, x1: width - edgeEnd, top: [0, 0], bottom: [-depth, -depth]},
+      {underside: !keel});
+    const arc = (radius + below) * Math.sin(halfAngle);
+    const bend = 2 * (radius + below) * Math.sin(halfAngle / 2) ** 2;
+    const reach = Math.hypot(arc, (crest + below) / 2 + bend, width / 2) / extent;
+    return {mesh: new Float32Array(values), reach};
   }
 
   function multiply(a, b) {
@@ -399,14 +538,27 @@ void main() {
     canvas.setAttribute('role', 'img');
     canvas.dataset.draws = '0';
     const viewCaption = doc.createElement('figcaption');
-    view.append(canvas, viewCaption);
+    const viewText = doc.createElement('span');
+    const cutawayButton = doc.createElement('button');
+    cutawayButton.type = 'button';
+    cutawayButton.className = 'btn btn-secondary btn-sm';
+    cutawayButton.textContent = t('3D cutaway');
+    cutawayButton.setAttribute('aria-pressed', 'false');
+    viewCaption.append(viewText);
+    view.append(canvas, cutawayButton, viewCaption);
     const section = doc.createElement('figure');
     section.className = 'ring-section';
     const svg = doc.createElementNS(SVG, 'svg');
     svg.setAttribute('role', 'img');
     svg.classList.add('ring-section-svg');
     const sectionCaption = doc.createElement('figcaption');
-    sectionCaption.textContent = t('Across the belt, drawn to scale');
+    const sectionText = doc.createElement('span');
+    const layers = doc.createElement('ul');
+    layers.className = 'ring-layer-key';
+    layers.id = 'ring-layer-key-' + (++sections);
+    const shoreNote = doc.createElement('span');
+    shoreNote.className = 'ring-section-shore-note';
+    sectionCaption.append(sectionText, layers, shoreNote);
     section.append(svg, sectionCaption);
     const reason = doc.createElement('p');
     reason.className = 'field-note ring-stage-reason';
@@ -421,10 +573,16 @@ void main() {
     let picture = null;
     let pictureUrl = null;
     let state = null;
+    let profile = null;
+    let radius = 0;
     let shape = '';
-    // Looking across at the far side's inner floor, the first lit arc.
-    let yaw = Math.PI - 0.5;
-    let pitch = 0.62;
+    let reach = 1;
+    let cutaway = false;
+    const poses = {
+      band: {yaw: Math.PI - 0.5, pitch: 0.62},
+      cutaway: {yaw: 0.95, pitch: 0.38},
+    };
+    const pose = () => cutaway ? poses.cutaway : poses.band;
     let pending = 0;
     let dirty = true;
     let onScreen = true;
@@ -475,8 +633,6 @@ void main() {
         gl.vertexAttribPointer(location, size, gl.FLOAT, false, stride, offset * 4);
       }
       setMode('3d');
-      // Safe graphics is the desktop's answer, and it comes back later.
-      safeGraphics().then(safe => { if (safe && gl) fallback('safe'); });
       schedule();
     }
 
@@ -486,15 +642,15 @@ void main() {
     });
 
     function upload() {
-      if (!gl || !state) return;
-      const key = [state.across, state.wall].map(value => value.toFixed(4)).join();
-      if (key !== shape) {
-        const mesh = bandMesh(state.across, state.wall);
-        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-        gl.bufferData(gl.ARRAY_BUFFER, mesh, gl.STATIC_DRAW);
-        count = mesh.length / 9;
-        shape = key;
-      }
+      const key = cutaway ? JSON.stringify([profile, radius]) : [state.across, state.wall].join();
+      if (key === shape) return;
+      const geometry = cutaway ? cutawayMesh(profile, radius) :
+        {mesh: bandMesh(state.across, state.wall), reach: Math.hypot(1, state.across / 2)};
+      reach = geometry.reach;
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, geometry.mesh, gl.STATIC_DRAW);
+      count = geometry.mesh.length / 9;
+      shape = key;
     }
 
     function draw() {
@@ -514,9 +670,10 @@ void main() {
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST);
-      gl.enable(gl.CULL_FACE);
+      if (cutaway) gl.disable(gl.CULL_FACE);
+      else gl.enable(gl.CULL_FACE);
       gl.useProgram(program);
-      const reach = Math.hypot(1, state.across / 2);
+      const {yaw, pitch} = pose();
       gl.uniformMatrix4fv(uniforms.uView, false, camera(width / height, yaw, pitch, reach));
       gl.uniform1i(uniforms.uHasPicture, texture ? 1 : 0);
       gl.uniform1i(uniforms.uLight, {central: 0, orbital: 1, distributed: 2}[state.light] ?? 0);
@@ -547,8 +704,9 @@ void main() {
     if (root.ResizeObserver) new root.ResizeObserver(() => { dirty = true; schedule(); }).observe(canvas);
 
     function turn(dx, dy) {
-      yaw += dx;
-      pitch = Math.max(-1.45, Math.min(1.45, pitch + dy));
+      const cameraPose = pose();
+      cameraPose.yaw += dx;
+      cameraPose.pitch = Math.max(-1.45, Math.min(1.45, cameraPose.pitch + dy));
       schedule();
     }
     let drag = null;
@@ -571,12 +729,25 @@ void main() {
     });
 
     function describe() {
-      canvas.setAttribute('aria-label', picture
-        ? t('The ring in 3D, wrapped in the candidate’s terrain. Drag or use the arrow keys to turn it.')
-        : t('The ring in 3D, a plain floor until there are candidates. Drag or use the arrow keys to turn it.'));
-      viewCaption.textContent = picture ? t('The ring with the chosen candidate’s terrain')
-        : t('The ring’s shape and light; its terrain comes with the candidates');
+      canvas.setAttribute('aria-label', cutaway
+        ? t('3D cutaway of the ring floor and rims. Drag or use the arrow keys to turn it.')
+        : picture ? t('The ring in 3D, wrapped in the candidate’s terrain. Drag or use the arrow keys to turn it.')
+          : t('The ring in 3D, a plain floor until there are candidates. Drag or use the arrow keys to turn it.'));
+      if (cutaway && layers.childElementCount) canvas.setAttribute('aria-describedby', layers.id);
+      else canvas.removeAttribute('aria-describedby');
+      viewText.textContent = cutaway ? t('3D cutaway of the ring floor and rims')
+        : picture ? t('The ring with the chosen candidate’s terrain')
+          : t('The ring’s shape and light; its terrain comes with the candidates');
     }
+
+    cutawayButton.addEventListener('click', () => {
+      if (!gl || reducedMotion()) return;
+      cutaway = !cutaway;
+      cutawayButton.setAttribute('aria-pressed', String(cutaway));
+      host.dataset.view = cutaway ? 'cutaway' : 'band';
+      describe();
+      schedule();
+    });
 
     /* What the band and the section show. Unchanged values draw nothing. */
     function update(next) {
@@ -590,13 +761,30 @@ void main() {
       const sectionKey = JSON.stringify(next);
       if (svg.dataset.key !== sectionKey) {
         svg.dataset.key = sectionKey;
-        drawSection(svg, next);
-        sectionCaption.textContent = [t('Across the belt, drawn to scale'), next.sectionChoices].filter(Boolean).join(' · ');
+        const nextProfile = rimProfile(next);
+        const changed = radius !== next.radius_km || JSON.stringify(profile) !== JSON.stringify(nextProfile);
+        profile = nextProfile;
+        radius = next.radius_km;
+        drawSection(svg, next, profile);
+        sectionText.textContent = [t('Across the belt, drawn to scale'), next.sectionChoices].filter(Boolean).join(' · ');
+        layers.replaceChildren(...layerLabels(profile).map(([kind, description]) => {
+          const item = doc.createElement('li');
+          const swatch = doc.createElement('span');
+          swatch.className = `ring-layer ring-layer-${kind}`;
+          swatch.setAttribute('aria-hidden', 'true');
+          item.append(swatch, description);
+          return item;
+        }));
+        if (layers.childElementCount) svg.setAttribute('aria-describedby', layers.id);
+        else svg.removeAttribute('aria-describedby');
+        shoreNote.hidden = !profile.depth;
+        shoreNote.textContent = profile.depth ? t('The rim profile shows design dimensions. Terrain and water depth vary along the ring.') : '';
+        if (cutaway && changed) schedule();
       }
+      describe();
       if (JSON.stringify(ring) === JSON.stringify(state)) return;
       state = ring;
-      describe();
-      schedule();
+      if (!cutaway) schedule();
     }
 
     /* The candidate's unrolled relief, or null for the plain floor. */
@@ -629,7 +817,9 @@ void main() {
       image.src = url;
     }
 
-    start();
+    setMode('section');
+    if (reducedMotion()) fallback('motion');
+    else safeGraphics().then(safe => safe ? fallback('safe') : start());
     return {update, setPicture, mode: () => host.dataset.mode, canvas, svg};
   }
 
@@ -904,7 +1094,7 @@ void main() {
   }
 
   root.AtlasRingworldStage = Object.freeze({
-    greatCircle, circlePoint, seamPhase, sectionGeometry, drawSection, createStage, createPicker,
+    greatCircle, circlePoint, seamPhase, rimProfile, rimInset, sectionGeometry, cutawayMesh, drawSection, createStage, createPicker,
     reducedMotion, REASONS,
   });
 })();

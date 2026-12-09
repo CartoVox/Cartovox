@@ -283,6 +283,8 @@
     const wear = choice('ring_wall_wear', 'Wall wear by age', [['none', 'None'],
       ['weathered', 'Weathered (10% lower)'], ['ancient', 'Ancient (30% lower)']]);
     const rim = number('ring_rim_height_m', 'Rim height (m)', 50000, 0, 2000000, 'any');
+    const keel = number('ring_keel_thickness_km', 'Keel thickness (km)', 0, 0, 2000, 'any');
+    keel.step = 'any';
     number('ring_rim_sea_percent', 'Sea inside each rim (% of belt width)', 2, 0, 8, 'any');
     const transit = number('ring_transit_kmh', 'Rim transit speed (km/h)', 600, 0, 20000, 'any');
 
@@ -426,7 +428,7 @@
     stageHost.append(reading, engineering);
     const advancedFields = [physics, radiusInput, periodInput, rpm, speed, gravity,
       brief.querySelector('[name=rotation_direction]'), flux, brief.querySelector('[name=ring_rim_sea_percent]'), transit,
-      lampOffset, lampSwing, greenhouse, trench, catchment,
+      lampOffset, lampSwing, greenhouse, trench, catchment, keel,
       ...['craton_warp', 'max_orogeny_m', 'flat_wind_turn_deg'].map(key => brief.querySelector('[name=' + key + ']'))];
     function refresh(changed) {
       if (changed === scale && SCALES[scale.value]) {
@@ -606,6 +608,9 @@
       lines.push(t('Floor material needed: {strength} MJ/kg ({material})', {
         strength: format(habitat.hoop_specific_strength_jkg / 1e6), material: t(MATERIAL_WORDS[habitat.material]),
       }));
+      if (keel.valueAsNumber > 0) {
+        lines.push(t('Keel thickness describes the foundation below the floor. The hoop estimate uses rim speed alone.'));
+      }
       if (light.value === 'central') lines.push(t('A ring round its own sun drifts off-centre without station-keeping thrusters.'));
       if (overridden && (lore.value.trim() || Math.abs(acceleration - gravity.valueAsNumber) > 1e-6 * gravity.valueAsNumber)) {
         lines.push(t('Gravity is the author’s, not the spin’s alone; these readings use it.'));
@@ -635,6 +640,7 @@
       const shown = [width.valueAsNumber, radius, rim.valueAsNumber, habitat.scale_height_km];
       if (stage && shown.every(value => Number.isFinite(value) && value >= 0) && radius > 0 && width.valueAsNumber > 0) {
         stage.update({width_km: width.valueAsNumber, radius_km: radius, rim_km: crest / 1000, field,
+          keel_km: keel.validity.valid ? keel.valueAsNumber : 0,
           holder: air.value, edge: edge.value, wear: field ? 'none' : wear.value,
           sectionChoices: [air.value === 'terraces' || dome ? air.selectedOptions[0].text : '',
             edge.value === 'natural' ? '' : edge.selectedOptions[0].text,
@@ -671,7 +677,8 @@
           : t('{length} round, {width} across', {length: distance(circumference.valueAsNumber || 0),
             width: distance(width.valueAsNumber || 0)}),
         ...(physics.value === 'override' ? [t('Belt width {width}', {width: distance(width.valueAsNumber || 0)})] : []),
-        said(air), ...(!wear.disabled && wear.value !== 'none' ? [said(wear)] : [])],
+        said(air), ...(!wear.disabled && wear.value !== 'none' ? [said(wear)] : []),
+        ...(keel.valueAsNumber > 0 ? [t('Keel {thickness} thick', {thickness: distance(keel.valueAsNumber)})] : [])],
         light: [said(light), t('{flux} W/m²', {flux: figure(flux.value)}),
           ...(light.value === 'orbital' ? [] : [said(form.elements.ring_daylight)])],
         terrain,
@@ -754,6 +761,7 @@
       // Keep the saved values of disabled advanced controls. Inheritance only
       // applies while a globe is selected and its land biomes are requested.
       const variantSettings = {...saved, ...settings};
+      if (!variantSettings.ring_keel_thickness_km) delete variantSettings.ring_keel_thickness_km;
       if (edge.value === 'natural') delete variantSettings.ring_edge_treatment;
       if (wear.disabled || wear.value === 'none') delete variantSettings.ring_wall_wear;
       if (ring_globe_biomes === 'yes') variantSettings.ring_globe_biomes = true;
@@ -781,7 +789,7 @@
       if (['controls', 'physics', 'ring_physics_note', 'brightness', 'ring_light_source', 'period', 'rpm', 'speed', 'name', 'count', 'civilisation', 'realm_source', 'generated_languages', 'generated_lore',
         'gravity', 'rotation_direction', 'ring_daylight', 'ring_screens', 'custom_daylight',
         'stellar_irradiance_wm2', 'day_length_hours', 'flat_wind_turn_deg', 'ring_transit_kmh',
-        'ring_lamp_offset_deg', 'ring_lamp_swing_deg'].includes(event.target.name)) return;
+        'ring_lamp_offset_deg', 'ring_lamp_swing_deg', 'ring_keel_thickness_km'].includes(event.target.name)) return;
       workshop.reset();
     });
     if (source) dialog.addEventListener('close', () => dialog.remove(), {once: true});
@@ -805,7 +813,7 @@
         const field = form.elements[key];
         if (!field || value == null) continue;
         field.value = value;
-        if (field.type === 'number' && field.step !== '1' && ![trench, catchment, greenhouse].includes(field)) {
+        if (field.type === 'number' && field.step !== '1' && ![trench, catchment, greenhouse, keel].includes(field)) {
           field.step = globalThis.AtlasFormatting?.decimalStep(value, field.min) ?? 'any';
         }
       }

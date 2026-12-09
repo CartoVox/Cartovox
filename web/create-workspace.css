@@ -6976,7 +6976,16 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-sunken);
   }
   .ring-stage figure { display: grid; gap: var(--space-1); margin: 0; min-width: 0; }
-  .ring-stage-view { grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+  .ring-stage-view { position: relative; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+  .ring-stage-view > button { position: absolute; inset: var(--space-1) var(--space-1) auto auto; }
+  .ring-stage-view > button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  .ring-stage[data-mode="section"] { grid-template-rows: none; align-content: start; }
+  :root[data-motion="reduced"] .ring-stage .ring-stage-view { display: none; }
+  :root[data-motion="reduced"] .ring-stage { grid-template-rows: none; align-content: start; }
+  @media (prefers-reduced-motion: reduce) {
+    .ring-stage .ring-stage-view { display: none; }
+    .ring-stage { grid-template-rows: none; align-content: start; }
+  }
   .ring-stage figcaption, .ring-stage-reading, .ring-stage .ringworld-engineering {
     display: block; color: var(--ink-2); font-size: var(--text-sm);
   }
@@ -6989,12 +6998,22 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   .ring-stage-canvas:focus-visible, .ring-picker-canvas:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   .ring-section-svg { display: block; width: 100%; height: auto; overflow: visible; }
   /* Beside the 3D ring the section gives it the room. */
-  .ring-stage[data-mode="3d"] .ring-section-svg { max-height: 26vh; }
+  .ring-stage[data-mode="3d"] .ring-section-svg { max-height: 46vh; }
   .ring-section-label { fill: var(--ink-2); font: 500 var(--text-xs) var(--sans); }
   .ring-section-quiet { fill: var(--ink-3); }
-  .ring-section-floor { stroke: var(--ink); stroke-width: 3; }
-  .ring-section-sea { stroke: var(--info); stroke-width: 3; }
-  .ring-section-wall { stroke: var(--ink-2); stroke-width: 3; }
+  .ring-section-floor { stroke: var(--ink-3); stroke-width: .8; }
+  .ring-section-inset-frame { fill: var(--bg); stroke: var(--line); }
+  .ring-section-scale { fill: none; stroke: var(--ink-2); }
+  .ring-layer { fill: var(--layer-color); stroke: var(--layer-color); stroke-width: .65; }
+  .ring-layer-wall { --layer-color: var(--ink-2); }
+  .ring-layer-sea { --layer-color: var(--info); }
+  .ring-layer-shore { --layer-color: light-dark(#14716d, #72c9c2); }
+  .ring-layer-keel { --layer-color: light-dark(#8c551f, #d7a473); }
+  .ring-layer-key { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); padding: 0; margin: var(--space-1) 0; }
+  .ring-layer-key:empty { display: none; }
+  .ring-layer-key li { display: flex; align-items: baseline; gap: var(--space-1); }
+  .ring-layer-key span { flex: none; width: .7em; height: .7em; border-radius: 2px; background: var(--layer-color); }
+  .ring-section-shore-note { color: var(--ink-3); }
   .ring-section-field { stroke: var(--info); stroke-width: 2; stroke-dasharray: 4 3; }
   .ring-section-axis, .ring-section-radius { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 3 3; }
   .ring-section-break { stroke: var(--ink-2); stroke-width: 1.5; }

@@ -117,3 +117,50 @@ def test_the_cross_section_is_drawn_to_one_scale():
     assert ring["lamp"]["from"] < ring["lamp"]["x"] < ring["lamp"]["to"]
     # A field instead of walls has none; a sun-sized radius is broken off.
     assert tall["wall"] == 0 and tall["broken"] and tall["lamp"] is None
+
+
+def test_the_loupe_and_cutaway_share_the_rim_dimensions_at_one_au():
+    result = _stage("""api => {
+      const dims = {width_km: 8000, radius_km: 149597870.7, rim_km: 9, holder: 'terraces',
+        edge: 'shelves', sea_share: .02, air_km: 8.4, keel_km: .125};
+      const profile = api.rimProfile(dims);
+      const section = api.sectionGeometry(dims, profile);
+      const inset = api.rimInset(profile, section.scale);
+      const {mesh} = api.cutawayMesh(profile, dims.radius_km);
+      const angle = dims.width_km / (2 * dims.radius_km);
+      const middle = (profile.crest - profile.depth - profile.keel) / 2;
+      const cap = [];
+      for (let i = 0; i < mesh.length; i += 9) {
+        // Read positions on the right-hand cut face back into kilometres.
+        if (mesh[i + 3] < .99) continue;
+        cap.push([mesh[i + 8], mesh[i + 2] * dims.width_km + dims.width_km / 2,
+          (mesh[i + 1] * dims.width_km + middle - 2 * dims.radius_km * Math.sin(angle / 2) ** 2) / Math.cos(angle)]);
+      }
+      return {profile, section, inset, cap};
+    }""")
+    profile, section, inset = (result[key] for key in ("profile", "section", "inset"))
+    assert inset["scale"] > section["scale"]
+    assert 12 <= inset["bar"] * inset["scale"] <= 120
+    assert inset["scale"] / section["scale"] == pytest.approx(inset["magnification"])
+    assert profile["strips"][:4] == [
+        {"kind": "wall", "x0": i * 160, "x1": (i + 1) * 160,
+         "top": [9 - i * 2.25] * 2, "bottom": [0, 0]} for i in range(4)]
+    assert profile["sea"] == 160 and profile["reach"] == 640
+    cap = np.array(result["cap"])
+    for strip, kind in zip(profile["strips"], [1, 1, 1, 1, 3, 4]):
+        for x, height in zip([strip["x0"], strip["x1"]] * 2, strip["top"] + strip["bottom"]):
+            expected = np.array([kind, x, height])
+            assert np.any(np.all(np.isclose(cap, expected, atol=0.00025, rtol=0), axis=1))
+    keel = cap[cap[:, 0] == 5, 2]
+    assert keel.max() == pytest.approx(-.06, abs=1e-6)
+    assert np.ptp(keel) == pytest.approx(.125, abs=1e-6)
+
+
+def test_the_section_has_no_keel_or_wall_under_a_field_by_default():
+    result = _stage("""api => {
+      const dims = {width_km: 5, radius_km: 4, rim_km: 2, holder: 'field', field: true, air_km: 8.4};
+      return [api.rimProfile(dims), api.rimProfile({...dims, keel_km: 2000})];
+    }""")
+    plain, with_keel = result
+    assert plain["strips"] == with_keel["strips"] == []
+    assert plain["keel"] == 0 and with_keel["keel"] == 2000

@@ -103,6 +103,9 @@
         ? 'A ring round its own sun drifts off-centre without station-keeping thrusters.'
         : 'A free-flying habitat orbits as one body.')],
     );
+    if (ring.keel_thickness_km > 0) {
+      rows.push([t('Keel thickness (km)'), localeNumber(ring.keel_thickness_km, {maximumSignificantDigits: 4})]);
+    }
     if (ring.spin_axis_stable === false) {
       rows.push([t('Spin axis'), t('Longer than its spin can steady: it tumbles unless paired with a counter-spinning twin.')]);
     }
