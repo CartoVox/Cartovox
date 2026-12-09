@@ -5220,8 +5220,8 @@
                     <p id="render-curve-status" class="side-note" role="status"></p>
                   </details>
                   <div class="btn-row">
-                    <button id="btn-object-finish" type="button" class="btn btn-ghost btn-sm" data-i18n="Finish drawing">Finish drawing</button>
-                    <button id="btn-object-cancel" type="button" class="text-btn" data-i18n="Cancel drawing">Cancel drawing</button>
+                    <button id="btn-object-finish" type="button" class="btn btn-ghost btn-sm" data-i18n="Finish drawing" data-i18n-attrs="title" title="Turn the points you have drawn into a finished map object.">Finish drawing</button>
+                    <button id="btn-object-cancel" type="button" class="text-btn" data-i18n="Cancel drawing" data-i18n-attrs="title" title="Discard the unfinished stroke or shape on the canvas.">Cancel drawing</button>
                   </div>
                   <p id="render-drawing-status" class="side-note" role="status" data-i18n="Arrows nudge · Delete removes · Enter finishes · Esc cancels">Arrows nudge · Delete removes · Enter finishes · Esc cancels</p>
                   <details class="render-drawing-layers" open><summary data-i18n="Drawing layers">Drawing layers</summary>
@@ -5274,7 +5274,7 @@
                     <p class="side-note" data-i18n="Lighting is an export layer; it does not change climate or visibility.">Lighting is an export layer; it does not change climate or visibility.</p>
                     <div class="render-row">
                       <label data-i18n="Starting mood">Starting mood <select id="render-lighting-preset"><option value="warm" data-i18n="Warm interior">Warm interior</option><option value="moon" data-i18n="Moonlit exterior">Moonlit exterior</option><option value="dusk" data-i18n="Dusk">Dusk</option><option value="cave" data-i18n="Cave or dungeon dark">Cave or dungeon dark</option><option value="off" data-i18n="Daylight — lighting off">Daylight — lighting off</option></select></label>
-                      <button id="btn-lighting-preset" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply mood">Apply mood</button>
+                      <button id="btn-lighting-preset" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply mood" data-i18n-attrs="title" title="Set the scene lighting to match the chosen mood.">Apply mood</button>
                       <label data-i18n="Use lighting layer"><input id="render-lighting-enabled" type="checkbox"> Use lighting layer</label>
                     </div>
                     <details id="render-lighting-atmosphere"><summary data-i18n="Fine-tune overall darkness">Fine-tune overall darkness</summary>
@@ -5286,10 +5286,10 @@
                     <label id="render-light-kind-row" title="What a new light is: its reach on the scene's grid and its colour" data-i18n-attrs="title"><span data-i18n="New lights are">New lights are</span> <select id="render-light-kind"><option value="torch" data-i18n="Torch · 40 ft">Torch · 40 ft</option><option value="lantern" data-i18n="Lantern · 60 ft">Lantern · 60 ft</option><option value="candle" data-i18n="Candle · 10 ft">Candle · 10 ft</option><option value="campfire" data-i18n="Campfire · 40 ft">Campfire · 40 ft</option><option value="brazier" data-i18n="Brazier · 30 ft">Brazier · 30 ft</option><option value="magic" data-i18n="Magical glow · 30 ft">Magical glow · 30 ft</option><option value="daylight" data-i18n="Daylight through a window · 25 ft">Daylight through a window · 25 ft</option><option value="custom" data-i18n="Plain light">Plain light</option></select></label>
                     <label data-i18n="Light sources">Light sources <select id="render-light-list" size="4" aria-describedby="render-lighting-status"></select></label>
                     <div class="btn-row">
-                      <button id="btn-light-add" type="button" class="btn btn-ghost btn-sm" data-i18n="Add light at centre">Add light at centre</button>
+                      <button id="btn-light-add" type="button" class="btn btn-ghost btn-sm" data-i18n="Add light at centre" data-i18n-attrs="title" title="Place a new light source at the centre of this scene.">Add light at centre</button>
                       <button id="btn-light-fires" type="button" class="btn btn-ghost btn-sm" title="A light of the right kind on every campfire, brazier and fireplace that has none yet" data-i18n="Light every fire" data-i18n-attrs="title">Light every fire</button>
-                      <button id="btn-light-duplicate" type="button" class="btn btn-ghost btn-sm" data-i18n="Duplicate selected light">Duplicate selected light</button>
-                      <button id="btn-light-remove" type="button" class="text-btn" data-i18n="Remove selected light">Remove selected light</button>
+                      <button id="btn-light-duplicate" type="button" class="btn btn-ghost btn-sm" data-i18n="Duplicate selected light" data-i18n-attrs="title" title="Add another light with the selected light’s settings.">Duplicate selected light</button>
+                      <button id="btn-light-remove" type="button" class="text-btn" data-i18n="Remove selected light" data-i18n-attrs="title" title="Remove the selected light source from the scene.">Remove selected light</button>
                     </div>
                     <details id="render-light-details"><summary data-i18n="Selected light position and look">Selected light position and look</summary>
                       <div class="render-row">
@@ -5301,7 +5301,7 @@
                         <label data-i18n="Light strength">Light strength <input id="render-light-intensity" type="number" min="0" max="1" step="0.001" value="0.8"></label>
                         <label data-i18n="Edge softness">Edge softness <input id="render-light-softness" type="number" min="0" max="1" step="0.001" value="0.7"></label>
                       </div>
-                      <button id="btn-light-apply" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply selected light">Apply selected light</button>
+                      <button id="btn-light-apply" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply selected light" data-i18n-attrs="title" title="Set the selected light to the colour, radius and strength shown here.">Apply selected light</button>
                     </details>
                     <p id="render-lighting-status" class="side-note" role="status"></p>
                   </details>
@@ -5316,16 +5316,16 @@
                     </div>
                     <p id="render-reference-info" role="status"></p>
                     <div class="render-row">
-                      <button id="btn-reference-place" type="button" class="btn btn-ghost btn-sm" data-i18n="Place reference centre">Place reference centre</button>
-                      <button id="btn-reference-fit" type="button" class="btn btn-ghost btn-sm" data-i18n="Fit reference to canvas">Fit reference to canvas</button>
-                      <button id="btn-reference-remove" type="button" class="btn btn-ghost btn-sm" data-i18n="Remove reference">Remove reference</button>
+                      <button id="btn-reference-place" type="button" class="btn btn-ghost btn-sm" data-i18n="Place reference centre" data-i18n-attrs="title" title="Click the canvas to position the reference centre. Escape cancels.">Place reference centre</button>
+                      <button id="btn-reference-fit" type="button" class="btn btn-ghost btn-sm" data-i18n="Fit reference to canvas" data-i18n-attrs="title" title="Resize the reference image to fit the current canvas.">Fit reference to canvas</button>
+                      <button id="btn-reference-remove" type="button" class="btn btn-ghost btn-sm" data-i18n="Remove reference" data-i18n-attrs="title" title="Take the selected reference image off this canvas.">Remove reference</button>
                     </div>
                     <div class="render-row">
-                      <button id="btn-reference-left" type="button" class="btn btn-ghost btn-sm" data-i18n="Rotate reference left 90°">Rotate reference left 90°</button>
-                      <button id="btn-reference-right" type="button" class="btn btn-ghost btn-sm" data-i18n="Rotate reference right 90°">Rotate reference right 90°</button>
-                      <button id="btn-reference-geographic" type="button" class="btn btn-ghost btn-sm" data-i18n="Calibrate reference to world">Calibrate reference to world</button>
-                      <button id="btn-reference-clear-geographic" type="button" class="btn btn-ghost btn-sm" data-i18n="Clear geographic calibration">Clear geographic calibration</button>
-                      <button id="btn-reference-align" type="button" class="btn btn-ghost btn-sm" data-i18n="Align reference landmarks">Align reference landmarks</button>
+                      <button id="btn-reference-left" type="button" class="btn btn-ghost btn-sm" data-i18n="Rotate reference left 90°" data-i18n-attrs="title" title="Turn the reference image a quarter turn anticlockwise.">Rotate reference left 90°</button>
+                      <button id="btn-reference-right" type="button" class="btn btn-ghost btn-sm" data-i18n="Rotate reference right 90°" data-i18n-attrs="title" title="Turn the reference image a quarter turn clockwise.">Rotate reference right 90°</button>
+                      <button id="btn-reference-geographic" type="button" class="btn btn-ghost btn-sm" data-i18n="Calibrate reference to world" data-i18n-attrs="title" title="Match points in the reference image to geographic positions in the world.">Calibrate reference to world</button>
+                      <button id="btn-reference-clear-geographic" type="button" class="btn btn-ghost btn-sm" data-i18n="Clear geographic calibration" data-i18n-attrs="title" title="Remove geographic control points while keeping the image in place.">Clear geographic calibration</button>
+                      <button id="btn-reference-align" type="button" class="btn btn-ghost btn-sm" data-i18n="Align reference landmarks" data-i18n-attrs="title" title="Match landmarks in the reference image to points on the canvas.">Align reference landmarks</button>
                     </div>
                     <p id="render-reference-geographic-info" role="status"></p>
                     <p class="side-note" data-i18n="Pins image landmarks to world places through the image’s own projection. Terrain is unchanged.">Pins image landmarks to world places through the image’s own projection. Terrain is unchanged.</p>
@@ -5384,7 +5384,7 @@
                   <p id="render-transform-status" role="status" aria-live="polite"></p>
                   <p id="render-art-snap-status" role="status"></p>
                   <div class="btn-row">
-                    <button id="btn-object-add" type="button" class="btn btn-ghost btn-sm" data-i18n="Add at centre">Add at centre</button>
+                    <button id="btn-object-add" type="button" class="btn btn-ghost btn-sm" data-i18n="Add at centre" data-i18n-attrs="title" title="Place a new object of the chosen kind at the centre of the canvas.">Add at centre</button>
                   </div>
                   <p id="render-object-count" class="side-note"></p>
                   <div class="render-row">
@@ -5396,13 +5396,13 @@
                   <div class="btn-row">
                     <button id="btn-object-prev" data-disabled-hint="There is no previous page." type="button" class="btn btn-ghost btn-sm" data-i18n="Previous objects" data-i18n-attrs="title" title="Show the previous page of matching artwork.">Previous objects</button>
                     <button id="btn-object-next" data-disabled-hint="There is no next page." type="button" class="btn btn-ghost btn-sm" data-i18n="Next objects" data-i18n-attrs="title" title="Show the next page of matching artwork.">Next objects</button>
-                    <button id="btn-object-reveal" type="button" class="text-btn" data-i18n="Show active object">Show active object</button>
+                    <button id="btn-object-reveal" type="button" class="text-btn" data-i18n="Show active object" data-i18n-attrs="title" title="Find the active object in the list and show it on the canvas.">Show active object</button>
                   </div>
                   <label data-i18n="Add to selection (or Shift-click)"><input id="render-object-multi" type="checkbox"> Add to selection (or Shift-click)</label>
                   <div class="btn-row render-selection-actions">
-                    <button id="btn-object-group" type="button" class="btn btn-ghost btn-sm" data-i18n="Group selection">Group selection</button>
-                    <button id="btn-object-ungroup" type="button" class="btn btn-ghost btn-sm" data-i18n="Ungroup selection">Ungroup selection</button>
-                    <button id="btn-object-select-all" type="button" class="btn btn-ghost btn-sm" data-i18n="Select all visible">Select all visible</button>
+                    <button id="btn-object-group" type="button" class="btn btn-ghost btn-sm" data-i18n="Group selection" data-i18n-attrs="title" title="Combine the selected objects so they can be moved together.">Group selection</button>
+                    <button id="btn-object-ungroup" type="button" class="btn btn-ghost btn-sm" data-i18n="Ungroup selection" data-i18n-attrs="title" title="Separate the selected group so its parts can be edited individually.">Ungroup selection</button>
+                    <button id="btn-object-select-all" type="button" class="btn btn-ghost btn-sm" data-i18n="Select all visible" data-i18n-attrs="title" title="Select every visible object at the level you are editing.">Select all visible</button>
                   </div>
                   <details id="render-arrange-panel" class="render-arrangement"><summary data-i18n="Align and space selection">Align and space selection</summary>
                     <label data-i18n="Align to">Align to <select id="render-arrange-target"><option value="selection" data-i18n="Selection bounds">Selection bounds</option><option value="active" data-i18n="Active object or group">Active object or group</option><option value="canvas" data-i18n="Canvas (move selection together)">Canvas (move selection together)</option></select></label>
@@ -5624,15 +5624,15 @@
                   <details id="render-pivot-controls" data-disabled-hint="Select unlocked objects with the Select tool first."><summary data-i18n="Transform pivot">Transform pivot</summary>
                     <p class="side-note" data-i18n="The fixed point for scaling and rotation; it may sit off the canvas.">The fixed point for scaling and rotation; it may sit off the canvas.</p>
                     <div class="render-row">
-                      <button id="btn-pivot-pick" type="button" class="btn btn-ghost btn-sm" data-i18n="Pick pivot on canvas">Pick pivot on canvas</button>
-                      <button id="btn-pivot-selection" type="button" class="btn btn-ghost btn-sm" data-i18n="Use selection centre">Use selection centre</button>
-                      <button id="btn-pivot-canvas" type="button" class="btn btn-ghost btn-sm" data-i18n="Use canvas centre">Use canvas centre</button>
-                      <button id="btn-pivot-reset" type="button" class="btn btn-ghost btn-sm" data-i18n="Reset pivot">Reset pivot</button>
+                      <button id="btn-pivot-pick" type="button" class="btn btn-ghost btn-sm" data-i18n="Pick pivot on canvas" data-i18n-attrs="title" title="Click a point on the canvas to set the pivot. Escape cancels; the current pivot stays unchanged.">Pick pivot on canvas</button>
+                      <button id="btn-pivot-selection" type="button" class="btn btn-ghost btn-sm" data-i18n="Use selection centre" data-i18n-attrs="title" title="Use the centre of the selected artwork as the origin for transformations.">Use selection centre</button>
+                      <button id="btn-pivot-canvas" type="button" class="btn btn-ghost btn-sm" data-i18n="Use canvas centre" data-i18n-attrs="title" title="Use the centre of the canvas as the origin for transformations.">Use canvas centre</button>
+                      <button id="btn-pivot-reset" type="button" class="btn btn-ghost btn-sm" data-i18n="Reset pivot" data-i18n-attrs="title" title="Return to the automatic origin for each transformation.">Reset pivot</button>
                     </div>
                     <details><summary data-i18n="Exact pivot position (optional)">Exact pivot position (optional)</summary><div class="render-row">
                       <label data-i18n="Pivot from left (%)">Pivot from left (%) <input id="render-pivot-x" type="number" min="-100" max="200" step="0.001" value="50"></label>
                       <label data-i18n="Pivot from top (%)">Pivot from top (%) <input id="render-pivot-y" type="number" min="-100" max="200" step="0.001" value="50"></label>
-                      <button id="btn-pivot-apply" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply pivot">Apply pivot</button>
+                      <button id="btn-pivot-apply" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply pivot" data-i18n-attrs="title" title="Use the entered horizontal and vertical percentages as the new pivot.">Apply pivot</button>
                     </div></details>
                     <label data-i18n="Keep this pivot when the selection changes"><input id="render-pivot-keep" type="checkbox"> Keep this pivot when the selection changes</label>
                     <p id="render-pivot-status" role="status" data-i18n="Automatic origins: opposite edges for pointer resize, selection centre for rotation.">Automatic origins: opposite edges for pointer resize, selection centre for rotation.</p>
@@ -5686,14 +5686,14 @@
                     <label data-i18n="No fill"><input id="render-object-no-fill" type="checkbox"> No fill</label>
                     <label data-i18n="Flip horizontally"><input id="render-object-flip" type="checkbox"> Flip horizontally</label>
                     <label data-i18n="Visible"><input id="render-object-visible" type="checkbox"> Visible</label>
-                    <button id="btn-object-apply" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply object changes">Apply object changes</button>
+                    <button id="btn-object-apply" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply object changes" data-i18n-attrs="title" title="Apply the object settings in this form to the selection.">Apply object changes</button>
                     <p id="render-object-status" class="side-note" role="status" aria-live="polite"></p>
                   </fieldset>
                   <div class="btn-row">
-                    <button id="btn-object-copy" data-disabled-hint="Select unlocked objects with the Select tool first." type="button" class="btn btn-ghost btn-sm" data-i18n="Duplicate object">Duplicate object</button>
-                    <button id="btn-object-up" data-disabled-hint="Select unlocked objects with the Select tool first." type="button" class="btn btn-ghost btn-sm" data-i18n="Raise object">Raise object</button>
-                    <button id="btn-object-down" data-disabled-hint="Select unlocked objects with the Select tool first." type="button" class="btn btn-ghost btn-sm" data-i18n="Lower object">Lower object</button>
-                    <button id="btn-object-delete" type="button" class="text-btn" data-i18n="Delete object">Delete object</button>
+                    <button id="btn-object-copy" data-disabled-hint="Select unlocked objects with the Select tool first." type="button" class="btn btn-ghost btn-sm" data-i18n="Duplicate object" data-i18n-attrs="title" title="Place a second copy of the selected artwork on this map.">Duplicate object</button>
+                    <button id="btn-object-up" data-disabled-hint="Select unlocked objects with the Select tool first." type="button" class="btn btn-ghost btn-sm" data-i18n="Raise object" data-i18n-attrs="title" title="Move the selected artwork forward in the drawing order.">Raise object</button>
+                    <button id="btn-object-down" data-disabled-hint="Select unlocked objects with the Select tool first." type="button" class="btn btn-ghost btn-sm" data-i18n="Lower object" data-i18n-attrs="title" title="Move the selected artwork backward in the drawing order.">Lower object</button>
+                    <button id="btn-object-delete" type="button" class="text-btn" data-i18n="Delete object" data-i18n-attrs="title" title="Remove the selected objects from this map after confirmation.">Delete object</button>
                   </div>
                 </details>
 
