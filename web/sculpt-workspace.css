@@ -331,7 +331,8 @@
      ("Alles Land einebnen") fits beside the chevron. */
   #editor-toolbar .sculpt-tool-picker { padding-inline: 0; }
   #editor-toolbar #sculpt-tool-select {
-    padding-left: var(--space-2); padding-right: 20px;
+    font-size: var(--text-sm);
+    padding-left: var(--space-1); padding-right: 20px;
     background-position: right var(--space-1) center;
   }
   /* The settings pane gives its long mode names (German "Flusslinie
