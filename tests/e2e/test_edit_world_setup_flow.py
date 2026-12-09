@@ -4,7 +4,7 @@ import json
 import pytest
 from playwright.sync_api import expect
 
-from browser_helpers import ring_step, wait_until
+from browser_helpers import ring_step, show_flat_world_card, wait_until
 from conftest import FIXTURE_ID
 from clipped_text import CANDIDATES, SCAN, format_rows
 
@@ -82,7 +82,13 @@ def test_saved_workshop_rebuilds_the_original(atlas_page, atlas_server, kind):
     rebuild_index()
     atlas_page.reload()
     page = atlas_page.page
-    form = _open(page, folder.name)
+    if kind == 'ringworld':
+        page.locator(f'#archive-grid button.card-media-open[data-world-id="{folder.name}"]').click()
+        show_flat_world_card(page)
+        page.locator('#flat-world-card').get_by_role('button', name='Edit world setup').click()
+        form = page.locator('#ringworld-edit-dialog[open]')
+    else:
+        form = _open(page, folder.name)
     _fits(page, form)
     if kind == 'ringworld':
         holder = form.locator('[name=ring_air_holder]')
@@ -136,7 +142,13 @@ def test_edit_saved_planet_and_disc(atlas_page, atlas_server, shape):
     else:
         save_world_brief(str(folder), {'thesis': 'The old northern road', 'climate': {'wetness': 'arid'}})
     page = atlas_page.page
-    form = _open(page, FIXTURE_ID)
+    if shape == 'planet':
+        atlas_page.open_fixture_world()
+        atlas_page.open_world_panel().locator('.build-record-panel > summary').click()
+        page.locator('#world-build-record').get_by_role('button', name='Edit world setup').click()
+        form = page.locator('dialog.world-setup-dialog[open]').first
+    else:
+        form = _open(page, FIXTURE_ID)
     _fits(page, form)
     if shape == 'planet':
         expect(form.locator('#setup-brief-wetness')).to_have_value('arid')
