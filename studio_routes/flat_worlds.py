@@ -501,7 +501,7 @@ def _night(_world_id: str, world_dir: str, query: Mapping, _body: Any):
     return BinaryResponse(body, "image/png", cache_control="no-store")
 
 
-def _voxels(world_id: str, world_dir: str, query: Mapping, _body: Any,
+def _voxels(_world_id: str, world_dir: str, query: Mapping, _body: Any,
             *, system_root: str | None = None):
     """The saved ground for World › 3D terrain (world/voxels.py).
 
@@ -512,7 +512,7 @@ def _voxels(world_id: str, world_dir: str, query: Mapping, _body: Any,
     """
     from world.ui_text import error_body
     from world.voxels import CONTENT_TYPE, encode, voxel_data
-    from .parsers import BinaryResponse, query_value
+    from .parsers import BinaryResponse
     from .world_map_reads import _finite_query, _integer_query
     try:
         sample = voxel_data(
