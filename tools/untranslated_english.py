@@ -118,11 +118,11 @@ UNITS = {
     'km', 'm', 'mm', 'cm', 'mi', 'ft', 'in', 'px', 'kg', 'g', 'Myr', 'Gyr', 'Ma', 'yr', 'AU', 'K',
     'C', 'F', 'hPa', 'mb', 'kph', 'mph', 'h', 'min', 's', 'ms', 'x', 'pt', 'dpi', 'MB', 'GB', 'KB',
     'kB', 'B', 'N', 'S', 'E', 'W', 'NE', 'NW', 'SE', 'SW', 'ENE', 'ESE', 'WNW', 'WSW', 'NNE', 'NNW',
-    'SSE', 'SSW', 'lat', 'lon', 'deg', 'rad', 'Hz', 'kHz', 'mm/yr', 'km²', 'mi²', 'm²',
+    'SSE', 'SSW', 'lat', 'lon', 'deg', 'rad', 'Hz', 'kHz', 'fps', 'mm/yr', 'km²', 'mi²', 'm²',
 }
 KEEP_ENGLISH = {
     'Aa', 'Ctrl', 'Cmd', 'Alt', 'Shift', 'esc', 'Esc', 'STL', 'OBJ',
-    'CartoVox', 'Delta', 'Discord', 'PNG', 'SVG', 'PDF', 'JSON', 'CSV', 'TSV', 'ZIP', 'HTML',
+    'CartoVox', 'Delta', 'Discord', 'PNG', 'GIF', 'SVG', 'PDF', 'JSON', 'CSV', 'TSV', 'ZIP', 'HTML',
     'Markdown', 'DOCX', 'EPUB', 'ODT', 'RTF', 'GeoJSON', 'GeoTIFF', 'TIFF', 'JPEG', 'WebP',
     'OK', 'ID', 'API', 'URL', 'HTTP', 'HTTPS', 'UTC', 'RGB', 'RGBA', 'CRS', 'EPSG', 'WGS', 'Foundry',
     'VTT', 'Roll20', 'Owlbear', 'Obsidian', 'Scrivener', 'Word', 'Vellum', 'Köppen', 'Holdridge',
