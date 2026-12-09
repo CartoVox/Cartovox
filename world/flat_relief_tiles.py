@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 from PIL import Image
 
-from . import flat_world, map_tiles, relief_detail
+from . import flat_world, map_tiles, relief_detail, relief_light
 from .dams import saved_reservoir_mask
 from .flat_library import _config, _fields, summary
 from .manifest import read_json
@@ -162,7 +162,7 @@ def draw(src, bounds):
         bed = read(field, Image.Resampling.BICUBIC).clip(low, high)
         z = relief_detail.add(bed, fine, low, high, relief_detail.LAND_SHARE)
         # The sheet's northwest light at the ground distance of a tile pixel.
-        south, east = np.gradient(z)
+        east, south = relief_light.drawing_gradient(z)
         east *= .04 / pixel_km_x
         south *= .04 * bounds['height'] / src.sheet.height_km
         light = np.clip((1.4 + east + south) / np.sqrt(3.96 * (1 + east**2 + south**2)), 0, 1)

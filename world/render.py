@@ -979,8 +979,21 @@ def _relief_pixels(grid, cfg, elev, land, lake, salt_pan, *, map_style, shallows
 
 
 def _curvature(grid, elev, step):
-    """``elev`` less the mean of its four neighbours ``step`` cells away,
-    summed in the order the whole-sheet expression summed them."""
+    """Elevation above the neighbourhood at the given curvature scale."""
+    if getattr(grid, "terrain_slopes", None) is not None:
+        # On a sampled drawing a lone summit used to stamp four separate
+        # shadow pixels exactly three pixels from its peak. Estimate the
+        # curvature over a circular neighbourhood. Match the second moment
+        # of the original stencil so a parabolic ridge keeps its contrast.
+        import cv2
+        radius2 = (7.0 / 3.0) * step**2
+        reach = int(np.sqrt(radius2))
+        y, x = np.mgrid[-reach:reach+1, -reach:reach+1]
+        distance2 = x*x + y*y
+        weights = np.maximum(radius2 - distance2, 0)
+        kernel = -weights * (step**2 / np.sum(weights * distance2))
+        kernel[reach, reach] -= kernel.sum()
+        return cv2.filter2D(elev, -1, kernel, borderType=cv2.BORDER_REPLICATE)
     around = np.roll(elev, step, 1)
     around += np.roll(elev, -step, 1)
     around += grid.roll_y(elev, step)

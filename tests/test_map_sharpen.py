@@ -1417,3 +1417,19 @@ def test_a_planar_mountain_face_gets_one_light_at_every_subcell(tmp_path):
     # Latitude changes the physical east-west slope smoothly down a column.
     # There must be no lighting ripple along a row of this mountain face.
     assert np.ptp(slopes[0][12:-12, 12:-12], axis=1).max() < 1e-5
+
+
+def test_graphical_mountain_curvature_leaves_a_contiguous_footprint():
+    from world.render import _curvature
+    from world.sphere import Grid
+
+    height = np.zeros((17, 17), dtype=np.float32)
+    height[8, 8] = 100
+    grid = Grid(17, 17, 6371, drawing=True)
+    grid.terrain_slopes = (height * 0, height * 0)
+    for reach in (1, 3):
+        ink = _curvature(grid, height, reach)
+        assert ink[8, 8] > 0
+        assert ink[7, 7] < 0
+        assert ink[8, 7] < 0
+        np.testing.assert_allclose(ink.sum(), 0, atol=1e-4)
