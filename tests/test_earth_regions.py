@@ -51,7 +51,10 @@ def test_the_quote_covers_the_host_and_the_region(monkeypatch):
     assert quick['fits'] is True and full['fits'] is True
 
 
-def test_the_host_route_builds_real_earth_and_keeps_the_region_record(tmp_path, monkeypatch):
+@pytest.mark.parametrize('tier', ['quick', 'full'])
+@pytest.mark.parametrize('mode', ['simulated', 'observed'])
+@pytest.mark.parametrize('region', ['europe', 'box'])
+def test_the_host_route_builds_real_earth_and_keeps_the_region_record(tmp_path, monkeypatch, tier, mode, region):
     captured = []
     monkeypatch.setattr(job_runners, 'run_generation', lambda _handle, spec: captured.append(spec))
     monkeypatch.setattr('world.job_costs.machine_room', lambda: (32 << 30, 32 << 30))
@@ -64,18 +67,27 @@ def test_the_host_route_builds_real_earth_and_keeps_the_region_record(tmp_path, 
         return {'world_id': job.world_id}, 200
 
     context = {'worlds_root': lambda: str(tmp_path), 'launch': launch}
-    response = jobs.post_real_earth({'tier': 'quick', 'region': 'europe', 'seed': 42}, context)
+    body = {'tier': tier, 'earth_mode': mode, 'region': region, 'seed': 42}
+    if region == 'box':
+        body['box'] = {'west': -10, 'east': 22.5, 'south': 36, 'north': 60}
+    response = jobs.post_real_earth(body, context)
     assert response.status == 200
-    assert response.body['world_id'] and response.body['region']['id'] == 'europe'
+    assert response.body['world_id'] and response.body['region']['id'] == region
     spec, = captured
     assert spec.terrain_bytes == (ASSETS / real_earth.BUNDLE).read_bytes()
     assert spec.atlas is False and spec.atlas_options['projection'] == 'equirectangular'
     cfg = job_runners.compose_config(spec, spec.out_dir)[0]
-    assert cfg.real_earth == 'named'
+    assert cfg.real_earth == ('observed' if mode == 'observed' else 'named')
+    assert cfg.fantasy_enabled == (mode == 'simulated')
     record = spec.manifest_extras['region_world']
-    assert record['real_earth'] == {'tier': 'quick', 'physical_names': True}
-    assert record['region'] is None and record['size']['width_km'] == 5000
-    assert record['brief'] == 'Europe'
+    assert record['real_earth']['tier'] == tier
+    assert record['real_earth']['physical_names'] is True
+    assert record['real_earth'].get('earth_mode', 'simulated') == mode
+    assert record['region'] is None
+    if region == 'europe':
+        assert record['size']['width_km'] == 5000 and record['brief'] == 'Europe'
+    else:
+        assert record['earth_extent'] == {'kind': 'rectangle', **body['box']}
 
 
 def test_a_region_estimate_does_not_launch_and_prefers_quick_when_full_cannot_fit(monkeypatch):

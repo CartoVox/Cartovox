@@ -817,6 +817,13 @@ const discoverDomain = workspaceAssets.defer('discover', () => window.AtlasDisco
 discoverDomain.init();
 for (const card of document.querySelectorAll('[data-earth-card]')) {
   card.append(document.getElementById('real-earth-choices').content.cloneNode(true));
+  card.addEventListener('change', event => {
+    if (!event.target.matches('[data-earth-mode]')) return;
+    card.querySelector('[data-earth-names]').closest('label').hidden = event.target.value === 'observed';
+    const status = card.querySelector('[data-earth-status]');
+    status.hidden = true;
+    status.textContent = '';
+  });
   for (const button of card.querySelectorAll('[data-earth-tier]')) {
     const preview = () => import('./real-earth.js').then(module => module.preview(card, button)).catch(() => {});
     button.addEventListener('pointerenter', preview);

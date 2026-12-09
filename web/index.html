@@ -14314,9 +14314,11 @@
   <script src="app-formatting.js" defer></script>
   <template id="real-earth-choices">
     <h3 data-i18n="Real Earth">Real Earth</h3>
-    <p data-i18n="Ground elevations come from NOAA ETOPO 2022 v1 (CC0). Climate is simulated rather than observed. Peoples, nations and settlements are generated.">Ground elevations come from NOAA ETOPO 2022 v1 (CC0). Climate is simulated rather than observed. Peoples, nations and settlements are generated.</p>
+    <label title="Generate climate and rivers on Earth’s real terrain." data-i18n-attrs="title"><input type="radio" name="earth-mode" data-earth-mode value="simulated" checked> <strong data-i18n="Simulated Earth">Simulated Earth</strong><br><span data-i18n="Generate climate and rivers on Earth’s real terrain.">Generate climate and rivers on Earth’s real terrain.</span></label>
+    <label title="Use mapped rivers, lakes and land cover with measured climate." data-i18n-attrs="title"><input type="radio" name="earth-mode" data-earth-mode value="observed"> <strong data-i18n="Observed Earth">Observed Earth</strong><br><span data-i18n="Use mapped rivers, lakes and land cover with measured climate.">Use mapped rivers, lakes and land cover with measured climate.</span></label>
+    <p data-i18n="Peoples, settlements and history are generated in both worlds.">Peoples, settlements and history are generated in both worlds.</p>
+    <p data-i18n="Ground elevations come from NOAA ETOPO 2022 v1 (CC0).">Ground elevations come from NOAA ETOPO 2022 v1 (CC0).</p>
     <label><input type="checkbox" data-earth-names checked title="Keep real terrain names. Rivers, lakes and deserts keep theirs where they coincide." data-i18n-attrs="title"> <span data-i18n="Use real physical feature names">Use real physical feature names</span></label>
-    <!-- K5c places its Earth mode choice above this location control. Both share the tiers below. -->
     <label class="real-earth-region"><span data-i18n="Where">Where</span>
       <select data-earth-region title="Choose the whole globe, a named region, or your own bounds." data-i18n-attrs="title">
         <option value="" data-i18n="Whole Earth">Whole Earth</option>
@@ -14347,8 +14349,8 @@
       </div>
     </figure>
     <div class="real-earth-tiers">
-      <button type="button" class="btn btn-ghost" data-earth-tier="quick" title="Build on a 720 × 360 globe." data-i18n-attrs="title"><strong data-i18n="Quick Earth">Quick Earth</strong><small>720 × 360</small></button>
-      <button type="button" class="btn btn-ghost" data-earth-tier="full" title="Build on a 1440 × 720 globe for finer ground." data-i18n-attrs="title"><strong data-i18n="Full Earth">Full Earth</strong><small>1440 × 720</small></button>
+      <button type="button" class="btn btn-ghost" data-earth-tier="quick" title="Build with half-degree cells." data-i18n-attrs="title"><strong data-i18n="Quick Earth">Quick Earth</strong><small>720 × 360</small></button>
+      <button type="button" class="btn btn-ghost" data-earth-tier="full" title="Build with quarter-degree cells." data-i18n-attrs="title"><strong data-i18n="Full Earth">Full Earth</strong><small>1440 × 720</small></button>
     </div>
     <p role="status" data-earth-status hidden></p>
   </template>

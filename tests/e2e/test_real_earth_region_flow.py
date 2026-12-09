@@ -83,9 +83,8 @@ def test_real_earth_europe_from_create(atlas_page, monkeypatch):
     page.on('console', lambda message: seen.append('CONSOLE ' + message.text) if message.type == 'error' else None)
     select = card.locator('[data-earth-region]')
     observed = card.locator('[data-earth-mode][value="observed"]')
-    if observed.count():
-        observed.check()
-        expect(card.locator('[data-earth-names]')).to_be_hidden()
+    observed.check()
+    expect(card.locator('[data-earth-names]')).to_be_hidden()
     expect(select).to_have_value('')
     for control in card.locator('select, input, button').all():
         assert control.evaluate("""c => c.dataset.tip || c.title
@@ -115,8 +114,7 @@ def test_real_earth_europe_from_create(atlas_page, monkeypatch):
     payload = json.loads(reply.value.request.post_data)
     assert payload['region'] == 'europe' and payload['tier'] == 'quick'
     assert payload['physical_names'] is True
-    if observed.count():
-        assert payload['earth_mode'] == 'observed'
+    assert payload['earth_mode'] == 'observed'
     assert len(started) == 1 and started[0].kind == 'generation'
     _wait_for(lambda: len(regions) == 1, page)
     assert len(regions) == 1, [url for url in seen if '/api/' in url][-20:]
@@ -128,7 +126,7 @@ def test_real_earth_europe_from_create(atlas_page, monkeypatch):
     expect(page.locator('#generation-modal')).to_be_visible()
 
 
-@pytest.mark.viewports('desktop', reason='a pointer drag is the point; one viewport is enough')
+@pytest.mark.viewports('desktop', 'compact')
 def test_draw_a_box_on_real_earth(atlas_page, monkeypatch):
     page = atlas_page.page
     card = _open_create(page, atlas_page)

@@ -207,8 +207,7 @@ def quote(row: Mapping[str, Any], tier: str, profile: str, room=None, *, host=No
     if tier not in ("quick", "full"):
         raise EarthRegionError(Text("Choose Quick Earth or Full Earth."))
     if host is None:
-        options = {"earth_mode": earth_mode} if earth_mode == "observed" else {}
-        host = real_earth.build_cost(tier, profile, **options)
+        host = real_earth.build_cost(tier, profile, earth_mode)
     if room is None:
         room = host["available_bytes"], host["total_bytes"]
     disk = Path(worlds_root) if worlds_root else None

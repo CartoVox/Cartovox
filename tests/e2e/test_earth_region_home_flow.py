@@ -5,11 +5,11 @@ from playwright.sync_api import expect
 pytestmark = pytest.mark.e2e
 
 
-@pytest.mark.viewports('desktop', reason='runs both jobs to completion and reopens their saved map')
+@pytest.mark.viewports('desktop', 'compact')
 def test_earth_region_opens_on_its_ground_and_reopens_from_library(atlas_page, monkeypatch):
     from dataclasses import replace
     from world import generation_quality, job_costs, region_maps
-    from tests.e2e.map_shell import FIND
+    from tests.e2e.map_shell import FIND, show_tasks
 
     # Only grid and iteration counts are reduced. Both jobs, the Earth data,
     # map labels, Library card and region home view go through the real routes.
@@ -35,6 +35,7 @@ def test_earth_region_opens_on_its_ground_and_reopens_from_library(atlas_page, m
     world_id = reply.value.json()['world_id']
     page.wait_for_function("() => globalThis.AtlasContinentMaps?.instance?.current()?.home === true",
                            timeout=240_000)
+    show_tasks(page)
     expect(page.locator('#continent-scope-world')).to_be_visible()
     page.locator(FIND).click()
     page.locator('#continent-find-input').fill('Alps')
@@ -50,4 +51,5 @@ def test_earth_region_opens_on_its_ground_and_reopens_from_library(atlas_page, m
     page.wait_for_function("id => state.activeWorldId === id && AtlasContinentMaps.instance.current()?.home",
                            arg=world_id)
     expect(page.locator('#tab-studio.active')).to_be_visible()
+    show_tasks(page)
     expect(page.locator('#continent-scope-world')).to_be_visible()

@@ -11206,6 +11206,7 @@
     "Ground changes run in area order. Later areas take priority where woodland or wetland requests overlap. Kept ground protects terrain from later changes.": "Ground changes run in area order. Later areas take priority where woodland or wetland requests overlap. Kept ground protects terrain from later changes.",
     "Ground controls below tune the selected ground shape. Trees and wetlands still need suitable climate; surface material appears on open, dry ground. Fantasy colouring respects land and sea. Delta requests need a suitable river mouth.": "Ground controls below tune the selected ground shape. Trees and wetlands still need suitable climate; surface material appears on open, dry ground. Fantasy colouring respects land and sea. Delta requests need a suitable river mouth.",
     "Ground detail": "Ground detail",
+    "Ground elevations come from NOAA ETOPO 2022 v1 (CC0).": "Ground elevations come from NOAA ETOPO 2022 v1 (CC0).",
     "Ground elevations come from NOAA ETOPO 2022 v1 (CC0). Climate is simulated rather than observed. Peoples, nations and settlements are generated.": "Ground elevations come from NOAA ETOPO 2022 v1 (CC0). Climate is simulated rather than observed. Peoples, nations and settlements are generated.",
     "Ground floor": "Ground floor",
     "Ground held": "Ground held",

@@ -28,8 +28,8 @@ function regionPayload(card) {
 }
 
 function payload(card, button) {
-  const mode = card.querySelector('[data-earth-mode]:checked')?.value;
-  return {tier: button.dataset.earthTier, ...(mode ? {earth_mode: mode} : {}),
+  const mode = card.querySelector('[data-earth-mode]:checked').value;
+  return {tier: button.dataset.earthTier, earth_mode: mode,
     physical_names: mode === 'observed' || card.querySelector('[data-earth-names]').checked,
     name: regionName(card),
     memory_profile: document.getElementById('header-memory-profile')?.value || 'standard',

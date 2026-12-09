@@ -217,6 +217,7 @@ LAYOUT = frozenset({
     "test_projection_butterfly_flow.py",
     "test_railways_and_road_kinds_flow.py",
     "test_real_earth_flow.py",
+    "test_earth_region_home_flow.py",
     "test_real_earth_region_flow.py",
     "test_region_finer_detail_flow.py",
     "test_region_import_flow.py",
@@ -287,7 +288,6 @@ LAYOUT = frozenset({
 })
 
 LOGIC = frozenset({
-    "test_earth_region_home_flow.py",
     "test_universal_back_flow.py",
     "test_workshop_figures_language_flow.py",
     "test_system_profile_flow.py",

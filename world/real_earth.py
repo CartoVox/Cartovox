@@ -142,7 +142,7 @@ def _peak_bytes(tier, profile):
     return max(floor, tier_estimate_bytes(tier, profile))
 
 
-def build_cost(tier, profile):
+def build_cost(tier, profile, earth_mode="simulated"):
     from .build_estimate import REFERENCE_SECONDS, reference_seconds
     from .build_history import load, timing_machine
     from .build_stamp import current_stamp

@@ -11206,6 +11206,7 @@
     "Ground changes run in area order. Later areas take priority where woodland or wetland requests overlap. Kept ground protects terrain from later changes.": "Zmiany terenu następują według kolejności obszarów. Późniejsze obszary mają pierwszeństwo przy nakładających się wytycznych lasów lub mokradeł. Chroniony teren nie podlega późniejszym zmianom.",
     "Ground controls below tune the selected ground shape. Trees and wetlands still need suitable climate; surface material appears on open, dry ground. Fantasy colouring respects land and sea. Delta requests need a suitable river mouth.": "Poniższe ustawienia terenu dostosowują wybrany kształt podłoża. Drzewa i mokradła nadal wymagają odpowiedniego klimatu; materiał powierzchni pojawia się na otwartym, suchym terenie. Fantastyczne kolory uwzględniają ląd i morze. Delty wymagają odpowiedniego ujścia rzeki.",
     "Ground detail": "Szczegółowość terenu",
+    "Ground elevations come from NOAA ETOPO 2022 v1 (CC0).": "Dane wysokościowe pochodzą z NOAA ETOPO 2022 v1 (CC0).",
     "Ground elevations come from NOAA ETOPO 2022 v1 (CC0). Climate is simulated rather than observed. Peoples, nations and settlements are generated.": "Dane wysokościowe pochodzą z NOAA ETOPO 2022 v1 (CC0). Klimat jest wynikiem symulacji, a nie obserwacji. Ludy, państwa i osady są generowane.",
     "Ground floor": "Parter",
     "Ground held": "Zajmowany obszar",
