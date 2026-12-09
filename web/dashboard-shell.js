@@ -1313,7 +1313,7 @@
       </div>
       <label class="layout-search-field">
         <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
-        <input id="layout-search" type="search" placeholder="Find a panel or control" autocomplete="off" data-i18n-attrs="placeholder">
+        <input data-tip="Type part of a name to find matching panels and individual controls." id="layout-search" type="search" aria-label="Find a panel or control" placeholder="Find a panel or control" autocomplete="off" data-i18n-attrs="aria-label placeholder">
       </label>
       <label class="layout-detail-toggle" data-tip="Include individual buttons, fields, and Advanced Settings groups." data-i18n-attrs="data-tip">
         <input id="layout-show-controls" type="checkbox">
