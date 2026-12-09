@@ -189,6 +189,7 @@ LAYOUT = frozenset({
     "test_place_actions_flow.py",
     "test_place_finder_flow.py",
     "test_planet_observatory_flow.py",
+    "test_planet_palette_flow.py",
     "test_plate_motion_flow.py",
     "test_plausibility_finding_flow.py",
     "test_play_workspace_visual_flow.py",
