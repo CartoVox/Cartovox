@@ -68,6 +68,18 @@ def test_build_a_doughnut_planet_and_loop_it(atlas_page, atlas_server, tmp_path)
         page.get_by_role('heading', name='Doughnut planet', exact=True).wait_for()
         page.wait_for_function("() => document.querySelector('#ringworld-portrait')?.naturalWidth > 0")
         assert 'Earth masses' in page.locator('#flat-world-card-facts').inner_text()
+        # World › 3D terrain draws the doughnut's own sheet (its strip), not
+        # a globe and not an empty canvas.
+        atlas_page.open_world_tool('#btn-open-voxels')
+        page.wait_for_function(
+            "() => document.getElementById('voxel-dialog')?.dataset.ready === 'true'",
+            timeout=120_000)
+        stats = page.locator('#voxel-stats').inner_text()
+        assert 'Whole world' in stats and '0 triangles' not in stats, stats
+        assert page.evaluate(
+            'document.querySelector("#voxel-surface option[value=planet]").hidden')
+        page.locator('#voxel-close').click()
+        page.wait_for_function("() => !document.getElementById('voxel-dialog').open")
         page.wait_for_function("() => document.querySelectorAll('#torus-key-overlay .torus-key-line').length === 5")
         page.locator('#map-view-menu > summary').click()
         loop = page.locator('#ringworld-loop-toggle')

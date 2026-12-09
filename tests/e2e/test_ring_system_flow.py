@@ -217,6 +217,17 @@ def test_create_ring_system_build_and_switch_rings(atlas_page, atlas_server):
         expect(page.locator('#ringworld-portrait')).to_have_attribute('src', f'/api/worlds/{world_id}/file/maps/ringworld.png?ring=ring-2')
         expect(page.locator('#active-map-img')).to_have_attribute('src', re.compile(r'ring=ring-2'))
 
+        # World › 3D terrain reads the ring picked on the map, not the root
+        # (which holds no terrain archive) and not the previous ring.
+        with page.expect_request(lambda r: f'/api/worlds/{world_id}/voxels' in r.url) as voxel_read:
+            atlas_page.open_world_tool('#btn-open-voxels')
+        assert 'ring=ring-2' in voxel_read.value.url
+        voxel = page.locator('#voxel-dialog')
+        expect(voxel).to_have_attribute('data-ready', 'true', timeout=120_000)
+        expect(page.locator('#voxel-stats')).to_contain_text('Whole world')
+        page.locator('#voxel-close').click()
+        expect(voxel).not_to_be_visible()
+
         # Active ring choice persists across a page reload, and the Library
         # card displays the ring system summary.
         page.reload()

@@ -66,6 +66,17 @@ def test_search_and_build_flat_world(atlas_page, atlas_server, tmp_path):
         atlas_page.reload()
         page.locator(f'#archive-grid button.card-media-open[data-world-id="{world_dir.name}"]').click()
         show_flat_world_card(page)
+        # World › 3D terrain draws the flat sheet, not an empty canvas.
+        atlas_page.open_world_tool('#btn-open-voxels')
+        page.wait_for_function(
+            "() => document.getElementById('voxel-dialog')?.dataset.ready === 'true'",
+            timeout=120_000)
+        stats = page.locator('#voxel-stats').inner_text()
+        assert 'Whole world' in stats and '0 triangles' not in stats, stats
+        assert page.evaluate(
+            'document.querySelector("#voxel-surface option[value=planet]").hidden')
+        page.locator('#voxel-close').click()
+        page.wait_for_function("() => !document.getElementById('voxel-dialog').open")
         page.get_by_role('button', name='New flat world from these settings').click()
         variant = page.locator('#flat-world-variant-dialog')
         assert variant.locator('[name=seed]').input_value() == '4451'

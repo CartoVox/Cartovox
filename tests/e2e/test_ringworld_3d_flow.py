@@ -17,6 +17,7 @@ its own radius: the view opens low over the spot, never climbs past the
 axis, and stands a few tens of metres up for the Arch.
 """
 import dataclasses
+import re
 import shutil
 from pathlib import Path
 
@@ -342,3 +343,44 @@ def _phone(atlas_page):
     assert state["ring"] and state["mode"] == "arch"
     page.locator('#flythrough-dialog [data-fly="close"]').click()
     page.locator("#flythrough-dialog").wait_for(state="hidden")
+
+
+@pytest.mark.viewports('desktop', reason='one ring build and a WebGL export; the layout is not the point')
+def test_a_ringworld_shows_its_terrain_in_3d_terrain(atlas_page, tmp_path):
+    """World › 3D terrain draws the ring's own strip, rather than the globe
+    view or an empty canvas (OWNER REPORT 9 Dec)."""
+    world_dir = _build_ring()
+    try:
+        page = _open(atlas_page, WORLD_NAME)
+        atlas_page.open_world_tool('#btn-open-voxels')
+        dialog = page.locator('#voxel-dialog')
+        expect(dialog).to_have_attribute('data-ready', 'true', timeout=120_000)
+        expect(page.locator('#voxel-export')).to_be_enabled()
+        expect(page.locator('#voxel-stats')).to_contain_text('Whole world')
+        stats = page.locator('#voxel-stats').inner_text()
+        assert int(re.search(r'([\d,]+) triangles', stats)[1].replace(',', '')) > 1000
+        # A sheet has no globe: the planet view is not offered, and the note
+        # beside the view style says why.
+        assert page.evaluate(
+            'document.querySelector("#voxel-surface option[value=planet]").hidden')
+        expect(page.locator('#voxel-surface-note')).to_contain_text(
+            'Planet view needs a globe world')
+        # The strip draws real relief: the exported picture is not blank.
+        with page.expect_download(timeout=120_000) as download:
+            page.locator('#voxel-export').click()
+        output = tmp_path / 'ring-terrain.png'
+        download.value.save_as(output)
+        from PIL import Image, ImageStat
+        image = Image.open(output).convert('RGB')
+        assert image.width > 250 and image.height > 200
+        assert max(ImageStat.Stat(image).stddev) > 10
+        # The voxel model of the same strip builds too; the rim walls are
+        # columns at its long edges.
+        page.locator('#voxel-surface').select_option('voxel')
+        expect(dialog).to_have_attribute('data-ready', 'true', timeout=120_000)
+        expect(page.locator('#voxel-stats')).to_contain_text('exposed faces')
+        page.locator('#voxel-close').click()
+        expect(dialog).not_to_be_visible()
+    finally:
+        atlas_page.leave()
+        shutil.rmtree(world_dir, ignore_errors=True)
