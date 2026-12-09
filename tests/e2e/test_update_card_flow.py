@@ -52,6 +52,28 @@ def launch_updated(atlas_page, *, title: bool = True):
     return page
 
 
+@pytest.mark.viewports("compact", reason="the title menu and its preview share one scrolling column")
+@pytest.mark.parametrize("first_run", [False, True], ids=["update", "welcome"])
+def test_phone_title_artwork_scrolls_above_the_menu(atlas_page, first_run):
+    from test_title_screen_flow import launch
+
+    if first_run:
+        page = launch(atlas_page, first_run=True, reduced=True)
+        page.locator("#title-welcome").wait_for()
+    else:
+        atlas_page.page.emulate_media(reduced_motion="reduce")
+        page = launch_updated(atlas_page)
+    screen = page.locator("#title-screen")
+    for amount in (0, 200):
+        scroll = screen.evaluate("(el, y) => { el.scrollTop = y; return el.scrollTop; }", amount)
+        if amount:
+            assert scroll > 0
+        art = page.locator("#title-planet").bounding_box()
+        heading = screen.locator(".title-head").bounding_box()
+        assert art["y"] + art["height"] <= heading["y"] + 1
+        assert screen.locator(".title-veil").bounding_box()["y"] == pytest.approx(0, abs=1)
+
+
 @pytest.mark.viewports("desktop", "compact", reason="the card at a laptop window and on a phone")
 def test_an_update_opens_on_its_card_once(atlas_page):
     from playwright.sync_api import expect

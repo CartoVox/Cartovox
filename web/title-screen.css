@@ -707,9 +707,11 @@
   backdrop-filter: blur(14px);
   animation: title-rise 900ms cubic-bezier(.16, .8, .24, 1) 480ms both;
 }
-:root[data-title-welcome] #title-screen .title-planet {
-  top: 40%;
-  width: min(60vh, 42vw);
+@media (min-width: 761px) {
+  :root[data-title-welcome] #title-screen .title-planet {
+    top: 40%;
+    width: min(60vh, 42vw);
+  }
 }
 .title-welcome-head { grid-column: 2; grid-row: 1; }
 .title-welcome-map,
@@ -901,6 +903,10 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto minmax(0, 1fr) auto;
   }
+  .title-stage { position: absolute; }
+  /* The artwork scrolls with its space above the wordmark. The sky and
+     paper still cover the viewport while the author reads a long card. */
+  .title-stars, .title-pan, .title-veil { position: fixed; }
   /* Nine ways in since Discover: a smaller planet and a closer menu keep
      the foot, and an update on offer, in a phone's window unscrolled. */
   .title-planet {
