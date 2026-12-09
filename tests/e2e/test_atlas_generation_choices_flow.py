@@ -79,3 +79,15 @@ def test_selected_atlas_formats_draw_without_resimulation(atlas_page):
     summary = json.loads((root / 'world_summary.json').read_text())
     assert summary['atlas_render']['selection']['world_format'] == 'both'
     assert {p['projection'] for p in summary['atlas_plates']} == {'robinson', 'equirectangular'}
+
+
+@pytest.mark.viewports('desktop', reason='The stacked tablet places the collections below the plate')
+def test_collections_are_reachable_below_the_docked_atlas(atlas_page):
+    page = atlas_page.page
+    page.set_viewport_size({'width': 900, 'height': 720})
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('world', 'atlas')
+    collections = page.locator('#atlas-collections')
+    for tab in collections.get_by_role('tab').all():
+        tab.click()
+        expect(tab).to_have_attribute('aria-selected', 'true')

@@ -292,6 +292,14 @@
 #app .atlas-plate-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); flex: none; }
 #app .atlas-plate-tools > button { height: auto; min-height: var(--control-h-sm); white-space: normal; }
 
+/* On a stacked tablet the plate, its toolbar and its notes occupy one full
+   stage. The collections follow in the scrollport, clear of the plate. */
+@media (min-width: 761px) and (max-width: 1099px) {
+  #app #tab-atlas .atlas-layout { display: flex; flex-direction: column; }
+  #app #tab-atlas .atlas-stage { flex: none; height: 100%; }
+  #app #tab-atlas .atlas-layout > .side-panel { flex: none; }
+}
+
 /* A phone (atlas-phone-sheet.js): the plate fills the screen, and the key,
    label and plate panels are one bottom sheet with tabs. Collapsed it is a
    slim handle; the viewport says which tab shows (data-sheet-tab) and how
