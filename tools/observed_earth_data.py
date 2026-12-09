@@ -2,7 +2,7 @@
 """Cut observed-Earth sources into the compact quarter-degree installer bundle.
 
 The observed Earth is the real ground with the real observed climate, land
-cover and river network on it. This tool downloads the licence-clean sources
+cover and river network on it. This development tool downloads the source data
 (on a development machine only, never in the app), cuts them onto the same
 1440x720 quarter-degree grid as the bundled ETOPO foundation, and writes one
 small .npz bundle with a manifest that records every source, its licence,
@@ -96,14 +96,14 @@ SOURCES = {
     },
     'worldclim': {
         'title': 'WorldClim 2.1 monthly climatology 1970-2000',
-        'url': 'https://www.worldclim.org/data/monthlywth.html',
+        'url': 'https://www.worldclim.org/data/worldclim21.html',
         'version': '2.1, 10 arc-minute, monthly',
-        'license': 'CC-BY-4.0',
-        'license_text': ('Creative Commons Attribution 4.0 International; use, '
-                         'adapt and share with attribution to WorldClim.'),
-        'credit': ('WorldClim 2.1 (Fick & Hijmans 2017), 10 arc-minute monthly '
-                   '1970-2000 normals, CC-BY-4.0; fills the polar bands TerraClimate '
-                   'v1.1 does not cover.'),
+        'license': 'WorldClim terms of use',
+        'license_url': 'https://www.worldclim.org/about.html',
+        'license_text': 'Redistribution and commercial use require prior permission from WorldClim.',
+        'credit': ('WorldClim 2.1, Fick, S.E. and Hijmans, R.J. (2017), '
+                   'doi:10.1002/joc.5086. The development bundle resamples its '
+                   '1970–2000 monthly normals where TerraClimate lacks coverage.'),
     },
     'koppen': {
         'title': 'Koppen-Geiger climate classification 1991-2020',
