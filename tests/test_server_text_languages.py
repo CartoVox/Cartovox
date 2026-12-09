@@ -158,7 +158,9 @@ def test_a_health_report_says_every_check_from_catalog_messages(tmp_path):
                                   "world-exploration.js"])
 def test_the_surfaces_say_the_server_text_from_its_message(name):
     source = (ROOT / "web" / name).read_text(encoding="utf-8")
-    assert "AtlasInterfaceLanguage?.say(" in source
+    # An optional call (?.say?.(…)) says the same message; both forms count.
+    assert ("AtlasInterfaceLanguage?.say(" in source
+            or "AtlasInterfaceLanguage?.say?.(" in source)
 
 
 def test_a_saved_force_quality_says_its_reading_from_catalog_messages():
