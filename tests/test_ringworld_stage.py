@@ -105,16 +105,35 @@ def test_the_picker_belt_edges_match_the_globe_sampler():
 
 def test_a_seam_click_puts_the_map_edge_on_that_longitude():
     clicks = [0, 75.5, -179, 180, -32.25]
-    phases = _stage(f"api => {json.dumps(clicks)}.map(api.seamPhase)")
-    for lon, phase in zip(clicks, phases):
+    cases = [(lon, node) for lon in clicks for node in (0, 43.25)]
+    phases = _stage(f"api => {json.dumps(cases)}.map(([lon, node]) => "
+                    "api.seamPhase({lat: 56, lon}, {mode: 'full_wrap', node, inclination: 81}))")
+    for (lon, node), phase in zip(cases, phases):
         assert -180 <= phase <= 180
-        # A wrapped globe's node is not sent (its field is off), so it is nought.
         cfg = SimpleNamespace(ring_globe_mode="full_wrap", ring_globe_phase_deg=phase,
-                              ring_inclination_deg=0, ring_node_deg=0.0)
+                              ring_inclination_deg=81, ring_node_deg=node)
         grid = SimpleNamespace(x2d_km=np.array([[-3600.0]]), y2d_km=np.zeros((1, 1)), width_km=7200.0,
                                height_km=1000.0)
         seam, _ = ringworld.globe_coordinates(grid, cfg)
         assert _turn(math.degrees(float(seam[0, 0])) - lon) == pytest.approx(0, abs=1e-9)
+
+
+def test_a_great_circle_seam_click_uses_the_same_meridian_across_the_belt():
+    grid = SimpleNamespace(x2d_km=np.array([[-6000.0]]), y2d_km=np.array([[-1000], [0], [1000]]),
+                           width_km=12000.0, height_km=2000.0)
+    settings = [(0, 0, -179.8), (37, -61, 124.57), (140, 175, 32.36), (90, 90, 90)]
+    cases = []
+    for inclination, node, phase in settings:
+        cfg = SimpleNamespace(ring_globe_mode="great_circle", ring_globe_phase_deg=phase,
+                              ring_inclination_deg=inclination, ring_node_deg=node)
+        lons, lats = ringworld.globe_coordinates(grid, cfg)
+        clicks = [{"lat": lat, "lon": _turn(lon)} for lat, lon in zip(np.degrees(lats[:, 0]), np.degrees(lons[:, 0]))]
+        cases.append([inclination, node, clicks])
+    phases = _stage(f"api => {json.dumps(cases)}.map(([inclination, node, clicks]) => "
+                    "clicks.map(point => api.seamPhase(point, {mode: 'great_circle', inclination, node})))")
+    for (_, _, expected), along in zip(settings, phases):
+        assert all(_turn(phase - expected) == pytest.approx(0) for phase in along)
+    assert _stage("api => api.seamPhase({lat: 90, lon: 0}, {mode: 'great_circle', inclination: 0, node: 0})") is None
 
 
 def test_the_cross_section_is_drawn_to_one_scale():

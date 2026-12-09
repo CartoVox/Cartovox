@@ -92,11 +92,18 @@
     return Math.abs(Math.asin(Math.max(-1, Math.min(1, across)))) / RAD;
   }
 
-  /* The whole globe stretched onto the belt puts the map's east-west seam
-     at longitude 180 + phase (+ the node, which that placement does not
-     send): the seam phase that puts it at ``lon``. */
-  function seamPhase(lon) {
-    return round(wrap180(lon - 180));
+  /* Undo the node and tilt in world/ringworld.py's globe_coordinates.
+     The click's along angle is the nearest point on the belt's midline.
+     The map edge is 180 degrees from its middle. */
+  function seamPhase(point, {mode, inclination, node}) {
+    const lat = point.lat * RAD;
+    const lon = (point.lon - node) * RAD;
+    const x = Math.cos(lat) * Math.cos(lon);
+    const east = Math.cos(lat) * Math.sin(lon);
+    const tilt = mode === 'full_wrap' ? 0 : inclination * RAD;
+    const y = east * Math.cos(tilt) + Math.sin(lat) * Math.sin(tilt);
+    if (Math.hypot(x, y) < 1e-9) return null;
+    return round(wrap180(Math.atan2(y, x) / RAD - 180));
   }
 
   /* -- The cross-section, to scale ---------------------------------------- */
@@ -871,9 +878,8 @@ void main() {
     }
   }
 
-  /* A saved globe drawn as a ball the author turns by dragging; a click
-     places the next point, or the seam when the whole globe is wrapped.
-     ``onCircle`` hears a new great circle, ``onSeam`` a seam longitude. */
+  /* A saved globe the author turns by dragging. Clicks set A, B or the
+     seam. ``onCircle`` hears a new great circle, ``onSeam`` a seam phase. */
   function createPicker(host, {onCircle, onSeam}) {
     const doc = root.document;
     const canvas = doc.createElement('canvas');
@@ -884,13 +890,13 @@ void main() {
     const tools = doc.createElement('div');
     tools.className = 'ring-picker-tools';
     const pointButtons = {};
-    for (const which of ['A', 'B']) {
+    for (const [which, label] of [['A', t('Place point A')], ['B', t('Place point B')], ['seam', t('Place seam')]]) {
       const button = doc.createElement('button');
       button.type = 'button';
       button.className = 'btn btn-ghost';
-      button.textContent = t(which === 'A' ? 'Place point A' : 'Place point B');
+      button.textContent = label;
       button.dataset.point = which;
-      button.addEventListener('click', () => { next = which; drawSoon(); });
+      button.addEventListener('click', () => { next = which; problem = ''; drawSoon(); });
       pointButtons[which] = button;
       tools.append(button);
     }
@@ -968,9 +974,10 @@ void main() {
       const p0 = lat0 * RAD;
       const sinTilt = Math.sin(p0);
       const cosTilt = Math.cos(p0);
+      const wrapped = circle.mode === 'full_wrap';
       const belt = beltFootprint(circle.inclination, circle.node, circle.width, circle.length, lat0, lon0);
       const [nx, ny, nz] = belt.normal;
-      const beltEdge = circle.mode === 'great_circle' ? belt.edge : 0;
+      const beltEdge = wrapped ? 0 : belt.edge;
       for (let row = 0; row < size; row++) {
         const y = (centre - row - 0.5) / radius;
         for (let column = 0; column < size; column++) {
@@ -1010,14 +1017,14 @@ void main() {
         const p = project(point);
         return {x: centre + p.x * radius, y: centre - p.y * radius, visible: p.visible};
       };
-      // Drawn over the globe's own colours, not the page's: a light halo
-      // under a bright line reads on sea and land alike.
+      // A light halo under the line reads on sea and land alike.
       const halo = 'rgba(255, 255, 255, 0.85)';
       const line = 'rgb(232, 120, 40)';
       const ink = 'rgb(20, 24, 32)';
       let drawing = false;
-      const path = circle.mode === 'full_wrap'
-        ? Array.from({length: 91}, (_, index) => ({lat: index * 2 - 90, lon: wrap180(circle.phase + 180)}))
+      const seamLon = wrap180(circle.phase + circle.node + 180);
+      const path = wrapped
+        ? Array.from({length: 91}, (_, index) => ({lat: index * 2 - 90, lon: seamLon}))
         : Array.from({length: 361}, (_, index) => circlePoint(circle.inclination, circle.node, index));
       context.beginPath();
       for (const point of path) {
@@ -1027,7 +1034,7 @@ void main() {
         drawing = true;
       }
       context.lineJoin = 'round';
-      const widths = circle.mode === 'full_wrap' ? [5, 2.5] : [3, 1.5];
+      const widths = wrapped ? [5, 2.5] : [3, 1.5];
       for (const [colour, wide] of [[halo, widths[0]], [line, widths[1]]]) {
         context.lineWidth = wide * scale;
         context.strokeStyle = colour;
@@ -1046,25 +1053,27 @@ void main() {
         context.stroke();
         labels.push({point: p, label});
       };
-      if (circle.mode === 'full_wrap') {
-        mark({lat: 0, lon: wrap180(circle.phase + 180)}, t('Seam'), true);
+      if (wrapped) {
+        mark({lat: 0, lon: seamLon}, t('Seam'), true);
       } else {
-        mark(circlePoint(circle.inclination, circle.node, circle.phase + 180), t('Seam'), false);
+        mark(circlePoint(circle.inclination, circle.node, circle.phase + 180), t('Seam'), next === 'seam');
         mark(points.A, t('A|belt-point'), next === 'A');
         mark(points.B, t('B|belt-point'), next === 'B');
       }
       drawPickerLabels(context, labels, size, scale, halo, ink);
       for (const [which, button] of Object.entries(pointButtons)) {
         button.setAttribute('aria-pressed', String(next === which));
-        button.hidden = circle.mode === 'full_wrap';
+        button.hidden = wrapped;
       }
       const where = ({lat, lon}) => t('{lat}° {ns}, {lon}° {ew}', {
         lat: tenths(Math.abs(lat)), ns: t(lat < 0 ? 'S' : 'N'), lon: tenths(Math.abs(lon)), ew: t(lon < 0 ? 'W' : 'E')});
-      reading.textContent = problem || (circle.mode === 'full_wrap'
-        ? t('Click the globe where the map’s east–west seam should fall. Seam at {lon}° longitude.', {lon: figure(round(wrap180(circle.phase + 180), 1))})
-        : t('The belt runs from A ({a}) toward B ({b}). Click the globe to move point {next}.', {
-          a: where(points.A), b: where(points.B), next}));
-      canvas.setAttribute('aria-label', circle.mode === 'full_wrap'
+      if (problem) reading.textContent = problem;
+      else if (wrapped) reading.textContent = t('Click the globe where the map’s east–west seam should fall. Seam at {lon}° longitude.',
+        {lon: figure(round(seamLon, 1))});
+      else if (next === 'seam') reading.textContent = t('Click the globe to place the seam along the belt’s centreline.');
+      else reading.textContent = t('The belt runs from A ({a}) toward B ({b}). Click the globe to move point {next}.',
+        {a: where(points.A), b: where(points.B), next});
+      canvas.setAttribute('aria-label', wrapped
         ? t('A saved globe with the map seam. Drag or use the arrow keys to turn the globe.')
         : t('A saved globe with the selected belt. Drag or use the arrow keys to turn the globe.'));
       canvas.dataset.draws = String(Number(canvas.dataset.draws) + 1);
@@ -1076,15 +1085,16 @@ void main() {
 
     function pick(point) {
       problem = '';
-      if (circle.mode === 'full_wrap') {
-        onSeam?.(point.lon);
+      drawSoon();
+      if (circle.mode === 'full_wrap' || next === 'seam') {
+        const phase = seamPhase(point, circle);
+        if (phase !== null && phase !== circle.phase) onSeam?.(phase);
         return;
       }
       const placed = {...points, [next]: point};
       const found = greatCircle(placed.A, placed.B);
       if (!found) {
         problem = t('Points A and B must be two different places that are not opposite each other.');
-        drawSoon();
         return;
       }
       points = placed;
@@ -1094,11 +1104,12 @@ void main() {
 
     let press = null;
     canvas.addEventListener('pointerdown', event => {
-      press = {x: event.clientX, y: event.clientY, moved: false};
+      if (event.button !== 0 || !event.isPrimary) return;
+      press = {id: event.pointerId, x: event.clientX, y: event.clientY, moved: false};
       canvas.setPointerCapture?.(event.pointerId);
     });
     canvas.addEventListener('pointermove', event => {
-      if (!press) return;
+      if (press?.id !== event.pointerId) return;
       const dx = event.clientX - press.x;
       const dy = event.clientY - press.y;
       if (!press.moved && Math.hypot(dx, dy) < 4) return;
@@ -1111,16 +1122,19 @@ void main() {
       drawSoon();
     });
     canvas.addEventListener('pointerup', event => {
+      if (press?.id !== event.pointerId) return;
       const was = press;
       press = null;
-      if (!was || was.moved) return;
+      if (was.moved) return;
       const box = canvas.getBoundingClientRect();
       const radius = box.width / 2 - 2;
       const point = unproject((event.clientX - box.left - box.width / 2) / radius,
         (box.top + box.height / 2 - event.clientY) / radius);
       if (point) pick(point);
     });
-    canvas.addEventListener('pointercancel', () => { press = null; });
+    canvas.addEventListener('pointercancel', event => {
+      if (press?.id === event.pointerId) press = null;
+    });
     canvas.addEventListener('keydown', event => {
       const step = {ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, 10], ArrowDown: [0, -10]}[event.key];
       if (!step) return;
@@ -1137,7 +1151,7 @@ void main() {
       load(globe || '');
       const nextCircle = {mode, inclination: inclination || 0, node: node || 0, phase: phase || 0,
         width: width || 0, length: length || 0};
-      if (JSON.stringify(nextCircle) === JSON.stringify(circle) && globe === loadedFor) return;
+      if (JSON.stringify(nextCircle) === JSON.stringify(circle)) return;
       if (mode !== 'full_wrap' && [points.A, points.B].some(point => offCircle(nextCircle.inclination, nextCircle.node, point) > 0.05)) {
         points = {A: circlePoint(nextCircle.inclination, nextCircle.node, nextCircle.phase),
           B: circlePoint(nextCircle.inclination, nextCircle.node, nextCircle.phase + 90)};

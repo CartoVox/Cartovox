@@ -340,7 +340,7 @@
         inclination.value = String(circle.inclination_deg);
         typed(node, circle.node_deg);
       },
-      onSeam: lon => typed(phase, stages.seamPhase(lon - (saved.ring_node_deg || 0))),
+      onSeam: value => typed(phase, value),
     });
     const setStrip = globeStrip(pickerHost);
     async function listGlobes() {
@@ -557,7 +557,7 @@
       pickerHost.hidden = !globe.value || !picker;
       // A wrapped globe's saved node also shifts its seam.
       picker?.update({globe: globe.value, mode: globeMode.value, inclination: inclination.valueAsNumber,
-        node: node.valueAsNumber, phase: phase.valueAsNumber + (wrapped ? saved.ring_node_deg || 0 : 0),
+        node: wrapped ? saved.ring_node_deg || 0 : node.valueAsNumber, phase: phase.valueAsNumber,
         width: width.valueAsNumber, length: circumference.valueAsNumber});
       landform.disabled = Boolean(globe.value);
       landform.parentElement.hidden = Boolean(globe.value);

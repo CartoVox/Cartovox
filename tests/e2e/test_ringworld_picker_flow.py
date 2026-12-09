@@ -50,6 +50,8 @@ def test_point_labels_fit_at_the_globe_limb(atlas_page, atlas_server):
         assert 1 <= box['top'] < box['bottom'] <= width - 1
     assert globe.evaluate('canvas => getComputedStyle(canvas).borderRadius') == '0px'
     expect(dialog.get_by_role('button', name='Placer le point B')).to_be_visible()
+    dialog.get_by_role('button', name='Placer la couture').click()
+    expect(dialog.locator('.ring-picker-reading')).to_contain_text('Cliquez sur le globe pour placer la couture')
     rows = scan(page, also='.ring-picker-reading')
     assert not rows, format_rows(rows)
 
@@ -84,3 +86,79 @@ def test_belt_width_updates_the_globe_and_the_live_strip(atlas_page, atlas_serve
     assert (settings['flat_width_km'], settings['flat_height_km']) == (24000, 4000)
     expect(strip).to_have_attribute('src', preview.value.json()['image'])
     assert latitude_42() == narrow
+
+
+@pytest.mark.viewports('desktop')
+def test_seam_click_reaches_the_strip_and_build(atlas_page, atlas_server):
+    page = atlas_page.page
+    dialog, globe = _open_picker(page, atlas_server)
+    strip = dialog.locator('.ring-globe-strip img')
+    phase = dialog.locator('[name=ring_globe_phase_deg]')
+    inclination = dialog.locator('[name=ring_inclination_deg]')
+    node = dialog.locator('[name=ring_node_deg]')
+    inclination.fill('90')
+    expect(strip).to_be_visible(timeout=60_000)
+    place_seam = dialog.get_by_role('button', name='Place seam', exact=True)
+    place_seam.click()
+    expect(place_seam).to_have_attribute('aria-pressed', 'true')
+
+    def click_globe(x, y):
+        globe.scroll_into_view_if_needed()
+        box = globe.bounding_box()
+        globe.click(position={'x': box['width'] * x, 'y': box['height'] * y})
+
+    click_globe(.02, .02)  # The clear corner is outside the globe.
+    expect(phase).to_have_value('0')
+    assert inclination.input_value() == '90' and node.input_value() == '0'
+
+    def seam_preview(mode, angle):
+        def matches(response):
+            if not response.url.endswith('/api/ringworld/candidate'):
+                return False
+            settings = response.request.post_data_json['settings']
+            return (settings['ring_globe_mode'] == mode
+                    and abs(abs(settings['ring_globe_phase_deg']) - angle) < 1)
+
+        return page.expect_response(matches, timeout=60_000)
+
+    # A meridian through the poles: click off the midline at the same
+    # along-belt coordinate as the camera centre, 15° north of the node.
+    with seam_preview('great_circle', 165) as preview:
+        click_globe(.65, .5)
+    clicked_phase = float(phase.input_value())
+    assert clicked_phase == pytest.approx(-165, abs=0.7)
+    settings = preview.value.request.post_data_json['settings']
+    assert (settings['ring_inclination_deg'], settings['ring_node_deg'], settings['ring_globe_phase_deg']) == (
+        90, 0, clicked_phase)
+    expect(strip).to_have_attribute('src', preview.value.json()['image'])
+
+    page.evaluate('''() => {
+      const real = window.fetch;
+      window.fetch = (url, init) => {
+        if (!String(url).endsWith('/api/flat-world/build')) return real(url, init);
+        window.checkedBuild = JSON.parse(init.body);
+        return Promise.resolve(Response.json({error: 'Held by the journey'}, {status: 400}));
+      };
+    }''')
+    ring_step(dialog, 'build')
+    dialog.get_by_role('button', name='Build ringworld').click()
+    page.wait_for_function('window.checkedBuild')
+    assert page.evaluate('checkedBuild.settings') == settings
+
+    ring_step(dialog, 'terrain')
+    dialog.locator('[name=ring_globe_mode]').select_option('full_wrap')
+    expect(place_seam).to_be_hidden()
+    with seam_preview('full_wrap', 180) as wrapped:
+        click_globe(.5, .5)
+    wrapped_phase = phase.input_value()
+    assert abs(float(wrapped_phase)) == pytest.approx(180, abs=0.7)
+    expect(strip).to_have_attribute('src', wrapped.value.json()['image'])
+
+    globe.scroll_into_view_if_needed()
+    box = globe.bounding_box()
+    x, y = (box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 30, y, steps=3)
+    page.mouse.up()
+    expect(phase).to_have_value(wrapped_phase)
