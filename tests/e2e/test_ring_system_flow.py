@@ -186,6 +186,7 @@ def test_create_ring_system_build_and_switch_rings(atlas_page, atlas_server):
         expect(picker.locator('#ring-system-picker-name')).to_have_text('Solaris System')
         ring_btns = picker.locator('.ring-system-picker-btn')
         expect(ring_btns).to_have_count(2)
+        assert ring_btns.evaluate_all("buttons => buttons.every(b => b.dataset.tip || b.title)")
         expect(ring_btns.nth(0)).to_have_text('Solaris Inner')
         expect(ring_btns.nth(0)).to_have_attribute('aria-pressed', 'true')
         expect(ring_btns.nth(1)).to_have_text('Aurelia Outer')

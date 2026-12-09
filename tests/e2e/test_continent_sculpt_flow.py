@@ -338,6 +338,8 @@ def test_a_stroke_repaints_the_continent_under_the_brush_and_undo_takes_it_back(
         " return s && !s.hidden && s.getAttribute('aria-busy') === 'false'; }", timeout=120_000)
     page.locator(SCULPT).click()
     page.locator("#continent-sculpt").wait_for(state="visible")
+    tools = page.locator('#continent-sculpt [data-sculpt-tool]')
+    assert tools.evaluate_all("buttons => buttons.every(b => b.dataset.tip || b.title)")
     page.locator("#continent-sculpt-height").fill("600")
     page.locator("#continent-sculpt-size").fill("40")
     for _ in range(2):

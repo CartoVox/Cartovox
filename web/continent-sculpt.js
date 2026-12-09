@@ -574,9 +574,18 @@
 
     // -- the panel ---------------------------------------------------------
 
+    function toolTip(row, group) {
+      if (group === 'move') return 'Click an island to pick it up, then drag it; drag its round handle to turn it (hold Shift for 15° steps).';
+      if (row.id === 'describe') return 'Click where it goes; Size is from its middle to each side. It shows on the map at once.';
+      if (group === 'draw') return row.max === 1 ? 'Click the map to place it.' : 'Click the points, then Finish (or press Enter).';
+      const profile = { shore: 'smooth-coast', coast_lasso: 'coast-lasso' }[row.id] || row.id;
+      return win.AtlasSculptPreview.toolProfile(profile).description;
+    }
+
     function toolButtons(list, group) {
       return list.map(row => `<button type="button" class="btn btn-ghost btn-sm continent-sculpt-tool"
-          data-sculpt-tool="${row.id}" data-sculpt-group="${group}" aria-pressed="false">${escapeHtml(t(row.label))}</button>`).join('');
+          data-sculpt-tool="${row.id}" data-sculpt-group="${group}" aria-pressed="false"
+          data-i18n="${escapeHtml(row.label)}" data-i18n-attrs="data-tip" data-tip="${escapeHtml(toolTip(row, group))}">${escapeHtml(t(row.label))}</button>`).join('');
     }
 
     /* The World map's tools this map cannot run, each saying why when clicked. */
@@ -619,7 +628,7 @@
                    placeholder="${escapeHtml(t('volcanic hills, a crater lake, a drowned valley'))}"></label>
           <p class="continent-sculpt-hint" id="continent-sculpt-reading" aria-live="polite"></p>
         </div>
-        <div class="continent-sculpt-settings">
+        <div class="continent-sculpt-settings" data-field-tip="Set {field} for the next terrain stroke.">
           ${(win.AtlasSculptPreview?.COAST_LASSO_CONTROLS || []).map(([key, label, unit]) => `
             <label class="continent-field" data-lasso-field hidden>
               <span id="continent-sculpt-${key}-label">${escapeHtml(t(label))}</span>
@@ -717,7 +726,7 @@
         <p class="continent-sculpt-status" id="continent-sculpt-status" role="status" aria-live="polite"></p>
         <div class="continent-sculpt-actions">
           <button type="button" class="btn btn-primary btn-sm" data-sculpt-action="apply" id="continent-sculpt-apply">${escapeHtml(t('Apply'))}</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-sculpt-action="undo" id="continent-sculpt-undo">${escapeHtml(t('Undo'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-sculpt-action="undo" id="continent-sculpt-undo" data-i18n-attrs="data-tip" data-tip="Undo the most recent edit on this map.">${escapeHtml(t('Undo'))}</button>
           <button type="button" class="btn btn-ghost btn-sm" data-sculpt-action="discard" id="continent-sculpt-discard">${escapeHtml(t('Discard'))}</button>
         </div>`;
       stage.appendChild(panel);

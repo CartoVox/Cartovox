@@ -6415,6 +6415,8 @@
         homeChip.type = 'button';
         homeChip.id = 'region-home-chip';
         homeChip.className = 'btn btn-primary btn-sm region-home-chip';
+        homeChip.dataset.i18nAttrs = 'data-tip';
+        homeChip.dataset.tip = 'Return to the home region of this world.';
         homeChip.addEventListener('click', event => {
           event.stopPropagation();
           if (homeRegion && appState().activeWorldId === homeRegion.worldId) {
@@ -6545,6 +6547,9 @@
       doc.addEventListener('wheel', onWorldWheel, { passive: true });
       doc.addEventListener('cartovox:map-moved', onWorldMoved);
       win.addEventListener('atlas:interface-language-changed', syncMapToolAvailability);
+      win.addEventListener('cartovox:world-opened', event => {
+        if (homeChip && homeRegion?.worldId !== event.detail?.id) homeChip.hidden = true;
+      });
       // A city saved in the city builder: its town is drawn and named as it
       // stands now, with no rebuild of the map.
       doc.addEventListener('cartovox:city-saved', event => {

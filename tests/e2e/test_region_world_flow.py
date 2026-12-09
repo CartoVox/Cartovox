@@ -285,7 +285,9 @@ def _journey(atlas_page):
     # Planet shows the host world; the chip goes back to the region.
     page.locator("#continent-scope-world").click()
     page.wait_for_function("() => !AtlasContinentMaps.instance.isOpen()")
-    page.locator("#region-home-chip").click()
+    home = page.locator("#region-home-chip")
+    assert home.evaluate("b => Boolean(b.dataset.tip || b.title)")
+    home.click()
     page.wait_for_function("() => AtlasContinentMaps.instance.current()?.home === true")
 
     # World overview describes the region, not its hidden host planet: its

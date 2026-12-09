@@ -479,6 +479,8 @@
         const btn = doc.createElement('button');
         btn.type = 'button';
         btn.className = 'btn btn-ghost btn-sm ring-system-picker-btn';
+        btn.dataset.i18nAttrs = 'data-tip';
+        btn.dataset.tip = 'Select this ring for the world map and its tools.';
         btn.dataset.ringId = ring.id;
         const active = ring.id === system.active_ring_id;
         btn.setAttribute('aria-pressed', String(active));
