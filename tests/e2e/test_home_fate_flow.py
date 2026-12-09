@@ -37,6 +37,9 @@ def test_ruined_home_is_a_create_preset_and_a_quoted_copy(atlas_page):
         atlas_page.set_theme("light" if language in ("de", "es", "pl") else "dark")
         page.evaluate("lang => { void __atlasInterfaceLanguage.set(lang); }", language)
         expect(pills.locator("[data-home-fate='']")).to_have_text(living, timeout=30_000)
+        tips = pills.locator("[data-home-fate]").evaluate_all(
+            "els => els.map(el => (el.title || el.dataset.tip || '').trim())")
+        assert len(tips) == 3 and all(tips), (language, tips)
         check_controls(page, "#home-fate-pills, #home-fate-note")
     page.evaluate("lang => { void __atlasInterfaceLanguage.set(lang); }", "en")
 

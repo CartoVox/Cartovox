@@ -384,6 +384,9 @@ CREATE_IDENTITY = (
     r'data-(history-view)="([\w-]+)"',
     # Deep Time's event filters (deep-time-viewer.js reads the kind it names).
     r'data-(history-event-filter)="([\w-]+)"',
+    # Create's "After a fall" segment (generation-runner.js reads the fate it
+    # names; the empty value is the living world, the default).
+    r'data-(home-fate)="([\w-]*)"',
 )
 
 #: Valueless dispatch attributes: flags, not values.
@@ -409,6 +412,8 @@ def create_identity_of(element: str) -> str | None:
     for pattern in CREATE_IDENTITY[1:]:
         attr = re.search(pattern, element)
         if attr:
+            if not attr.group(2):
+                return attr.group(1)
             return f"{attr.group(1)}:{attr.group(2)}"
     for flag in CREATE_IDENTITY_FLAGS:
         if re.search(rf"\b{flag}\b", element):
