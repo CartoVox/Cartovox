@@ -350,6 +350,7 @@
           else if (name && format) item.dataset.tip = t('Export {name} from this world in {format} format.', {name, format});
         }
         for (const chip of menu.querySelectorAll?.('.export-chip[data-projection]') || []) {
+          if (chip.dataset.tip || chip.title) continue;
           chip.dataset.tip = t('Save the current map as a PNG in the {projection} projection.', {projection: t(chip.dataset.i18n || chip.textContent.trim())});
         }
         for (const format of ['stl', 'obj', 'glb']) {

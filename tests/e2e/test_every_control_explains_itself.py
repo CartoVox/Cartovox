@@ -9,8 +9,8 @@ never repeats the label.
 
 This journey walks the whole app -- a fixture globe and a Sketch ringworld --
 and records, per surface, every visible enabled button, link-button, toggle,
-segmented option/chip, checkbox/radio and select/range that has no
-explanation. Missing explanations and unreached surfaces fail the journey. Each viewport
+segmented option/chip, link and form control that has no explanation.
+Labelled plain text entries are exempt. Missing explanations and unreached surfaces fail the journey. Each viewport
 writes a separate diagnostic report outside the repository.
 """
 
@@ -116,7 +116,7 @@ SCAN = r"""
     if (caption && words(tip.replace(/\s+·\s+key \S+$/i, '')) === caption) {
       return 'tooltip repeats the visible caption';
     }
-    if (el.matches('button, a.btn, [role=button]') && !caption
+    if (el.matches('button, a[href], [role=button]') && !caption
         && !el.getAttribute('aria-label')?.trim()
         && !el.getAttribute('aria-labelledby')?.split(/\s+/).some(id =>
           document.getElementById(id)?.textContent.trim())) return 'unnamed icon control';
@@ -128,12 +128,24 @@ SCAN = r"""
   const dialogs = [...document.querySelectorAll(
     'dialog[open]:modal, [role="dialog"][aria-modal="true"]')].filter(visible);
   const root = dialogs.length ? dialogs[dialogs.length - 1] : document.body;
-  const selector = 'button, details > summary, [role=checkbox], [role=button], a.btn, .btn, [role=menuitem], [role=switch], [role=tab], '
-    + '[role=radio], [role=option], [aria-pressed], input[type=checkbox], '
-    + 'input[type=radio], select, input[type=range]';
+  const selector = [
+    'button', 'a[href]', '.btn', 'details > summary', 'select', 'textarea',
+    'input:not([type=hidden])', '[contenteditable=true]', '[aria-pressed]',
+    ...['button', 'checkbox', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'option',
+      'radio', 'slider', 'switch', 'tab', 'treeitem'].map(role => `[role="${role}"]`),
+  ].join(', ');
+  // A labelled text entry already tells the reader what to type. Action,
+  // file, numeric and choice inputs must explain their effect like buttons.
+  const selfExplainingEntry = el => {
+    if (!el.matches('textarea, [contenteditable=true], input:not([type]), input[type=text], input[type=search], input[type=email], input[type=url], input[type=password], input[type=tel]')) return false;
+    return Boolean(el.getAttribute('aria-label')?.trim()
+      || Array.from(el.labels || []).some(label => label.textContent.trim())
+      || el.getAttribute('aria-labelledby')?.split(/\s+/).some(id =>
+        document.getElementById(id)?.textContent.trim()));
+  };
   const named = el => (el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
   const controls = [...root.querySelectorAll(selector)].filter(el =>
-    visible(el) && !disabled(el) && !el.closest('.hint-mark, .ui-tip, .hint-collapsed'));
+    visible(el) && !disabled(el) && !selfExplainingEntry(el) && !el.closest('.hint-mark, .ui-tip, .hint-collapsed'));
   const missing = controls.map(el => [el, issue(el)]).filter(([, reason]) => reason)
     .map(([el, reason]) => ({
     reason,
