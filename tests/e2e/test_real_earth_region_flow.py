@@ -82,9 +82,14 @@ def test_real_earth_europe_from_create(atlas_page, monkeypatch):
     page.on('request', lambda request: seen.append(request.url))
     page.on('console', lambda message: seen.append('CONSOLE ' + message.text) if message.type == 'error' else None)
     select = card.locator('[data-earth-region]')
+    observed = card.locator('[data-earth-mode][value="observed"]')
+    if observed.count():
+        observed.check()
+        expect(card.locator('[data-earth-names]')).to_be_hidden()
     expect(select).to_have_value('')
     for control in card.locator('select, input, button').all():
-        assert control.get_attribute('data-tip') or control.get_attribute('title')
+        assert control.evaluate("""c => c.dataset.tip || c.title
+            || c.closest('label')?.dataset.tip || c.closest('label')?.title""")
     select.select_option('europe')
     expect(card.locator('[data-earth-box]')).to_be_hidden()
 
@@ -110,6 +115,8 @@ def test_real_earth_europe_from_create(atlas_page, monkeypatch):
     payload = json.loads(reply.value.request.post_data)
     assert payload['region'] == 'europe' and payload['tier'] == 'quick'
     assert payload['physical_names'] is True
+    if observed.count():
+        assert payload['earth_mode'] == 'observed'
     assert len(started) == 1 and started[0].kind == 'generation'
     _wait_for(lambda: len(regions) == 1, page)
     assert len(regions) == 1, [url for url in seen if '/api/' in url][-20:]
