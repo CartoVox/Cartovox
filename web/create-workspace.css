@@ -6966,7 +6966,9 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     display: grid; grid-template-columns: auto minmax(0, auto); align-items: center;
     max-width: 100%; min-width: 0;
   }
-  .ringworld-toolbar label:has(.planar-hint) { flex: 1 1 12em; }
+  .ringworld-toolbar label:has(.planar-hint) {
+    flex: 1 1 16em; grid-template-columns: minmax(0, 1fr);
+  }
   .ring-depth .planar-hint, .ringworld-toolbar .planar-hint, .ringworld-filters .planar-hint {
     grid-column: 1 / -1; overflow-wrap: anywhere;
   }
