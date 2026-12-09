@@ -343,6 +343,14 @@ def almanac(world_dir: str, lat: Any, lon: Any, *, step: str = "month",
     if not fixed and not disc_world:
         system_notes = _system_rows(cfg, calendar, rows, year_days, tilt, day_hours, lat)
 
+    from .planet_ring import light_for_sheet
+    paired_light = light_for_sheet(world_dir)
+    if paired_light:
+        for row in rows:
+            phase = (row["day"] - 1) / year_days
+            _, shade = paired_light.planet_day(math.radians(lat), phase)
+            row["shadow_hours"] = round(float(shade) * day_hours, 2)
+        system_notes.append(Text("The ring shades this latitude as the seasons turn. Ringshine lights the night."))
     southern = sun_lat < 0
     marks = []
     for mark in calendar.get("marks") or []:

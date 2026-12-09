@@ -656,6 +656,10 @@ def night_png(world_dir: str, fm: FrameMap, season: str, hour: Any,
     lights, roads = map_lights(fm)
     lit = None if held_up else light_field(fm, lights, roads)
     lat, lon = fm.geo()
+    from .planet_ring import light_for_sheet
+    paired_light = light_for_sheet(world_dir)
+    if paired_light:
+        phase = (moment[0] if moment else (season_day(world_dir, season) or 0)) / cfg.year_length_days
     h, w = lat.shape
     out = np.zeros((h, w, 4), dtype=np.uint8)
     for top in range(0, h, BAND_ROWS):
@@ -666,6 +670,8 @@ def night_png(world_dir: str, fm: FrameMap, season: str, hour: Any,
             low_sun_pixels(elevation, out[rows])
         else:
             so.night_pixels(elevation, lit[rows], out[rows])
+            if paired_light:
+                paired_light.shade_overlay(out[rows], at, np.nan_to_num(lon[rows]), sun, phase)
     out[~np.isfinite(lat)] = 0
     return _keep(key, _png(out))
 

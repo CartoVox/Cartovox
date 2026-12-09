@@ -91,6 +91,9 @@ def sunlight(grid, cfg, *, ring_system_lighting=None) -> FlatSunlight:
     """The flat world's sunlight for its sun model, month by month."""
     if grid.edge == "ring":
         from . import ringworld
+        if ring_system_lighting and ring_system_lighting.get("planet_ring"):
+            from .planet_ring import Light
+            return Light(ring_system_lighting["planet_ring"]).ring_sunlight(grid, cfg)
         if ring_system_lighting:
             return ringworld.sunlight(
                 grid, cfg,

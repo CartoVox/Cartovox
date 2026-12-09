@@ -972,6 +972,8 @@ def lighting_context_for_ring_dir(sheet_dir: str | None) -> dict[str, Any] | Non
     if found is None:
         return None
     _root, system, ring = found
+    if system.get("system_mode") == "planet_ring":
+        return {"planet_ring": system}
     rid = str(ring["id"])
     ecl = eclipse_context(system, rid)
     seas = orbital_season_context(system, rid)
@@ -1348,6 +1350,12 @@ def build_ring_config(ring: Mapping[str, Any], ring_out_dir: str,
 
     cfg = compose(None, None, dict(ring["settings"]), preset="balanced")["config"]
     cfg = dataclasses.replace(cfg, seed=int(ring["seed"]), out_dir=ring_out_dir)
+    context = system_for_ring_dir(ring_out_dir)
+    if context and context[1].get("system_mode") == "planet_ring":
+        planet = context[1]["planet"]
+        # One common orbital year, counted in the local days of each body.
+        cfg = dataclasses.replace(cfg, year_length_days=planet["year_length_days"] *
+                                  planet["day_length_hours"] / ring["spin"]["hours"])
     cfg, adjustments = enforce_studio_quality(cfg, tier=str(ring.get("detail") or "sketch"))
     cfg, mem_adjustments = resolve_memory(cfg, memory_profile)
     adjustments.update(mem_adjustments)

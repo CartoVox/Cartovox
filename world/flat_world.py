@@ -326,7 +326,14 @@ def _build(cfg, log_callback, progress_callback, preview_callback, globe_source)
     if grid.edge == "ring":
         from .ringworld import properties
         summary["ringworld"] = properties(cfg)
-        if ring_system_lighting:
+        if ring_system_lighting and "planet_ring" in ring_system_lighting:
+            from .planet_ring import Light
+            light = Light(ring_system_lighting["planet_ring"])
+            summary["ring_system_lighting"] = {
+                "planet": light.planet["name"], "planetshine_wm2": light.planetshine * cfg.stellar_irradiance_wm2,
+                "habitat_mode": ring_system_lighting["planet_ring"]["habitat_mode"],
+            }
+        elif ring_system_lighting:
             ecl_ctx = ring_system_lighting.get("eclipse")
             seas_ctx = ring_system_lighting.get("orbital_season")
             lighting_info: Dict[str, Any] = {

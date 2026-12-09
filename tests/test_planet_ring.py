@@ -45,3 +45,18 @@ def test_supported_highway_follows_planet():
 def test_invalid_geometry_refused(mode, radius):
     with pytest.raises(ValueError):
         ring_system.validate_system(request(mode, radius))
+
+
+def test_cylindrical_belt_shades_daylight_and_eclipse_geometry():
+    import numpy as np
+    from world.planet_ring import Light
+    raw = request()
+    raw["rings"][0]["tilt_deg"] = 0
+    light = Light(ring_system.validate_system(raw))
+    # Equinox at a coplanar equator: the cylinder intercepts every daytime ray.
+    assert light.planet_day(0, .25)[0] < .1
+    assert light.planet_day(math.radians(60), .25)[0] == pytest.approx(1)
+    assert light.planet_day(math.radians(20), 0)[0] < light.planet_day(math.radians(20), .5)[0]
+    angle = light.eclipse_half_angle(.25, 0)
+    assert angle == pytest.approx(math.asin(6371/10000))
+    assert np.all(np.isfinite(light.eclipse_half_angle(0, np.arange(-400, 401))))

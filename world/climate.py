@@ -1188,6 +1188,8 @@ class Climate:
                            if is_exomoon(cfg) else None)
         # Rings shade the winter hemisphere's sunlight
         # (world/planetary_system.py). None without rings.
+        from .planet_ring import light_for_sheet
+        self.habitat_light = light_for_sheet(getattr(cfg, "out_dir", None))
         from .planetary_system import RingShadow, rings
         self.ring_shadow = (RingShadow(cfg, self.sun_lat2d, self.orbit.obliquity_deg)
                             if rings(cfg) is not None else None)
@@ -1238,6 +1240,9 @@ class Climate:
         q = daily_mean_insolation(self.sun_lat2d, decl, flux)
         if self.ring_shadow is not None:
             q = self.ring_shadow.apply(q, float(decl), float(phase))
+        if self.habitat_light is not None:
+            transmission, _ = self.habitat_light.planet_day(self.sun_lat2d[:, 0], phase)
+            q = q * transmission[:, None] + flux * self.habitat_light.ringshine / 2
         if self.host_light is not None:
             q = self.host_light.apply(q, float(decl), flux)
         return q

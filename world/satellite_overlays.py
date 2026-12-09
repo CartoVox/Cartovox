@@ -449,6 +449,9 @@ def night_sheet(world_dir, season, hour, width=SHEET_WIDTH):
     cfg, setup = saved_sky(world_dir)
     hour = normalise_hour(hour, cfg.day_length_hours)
     sun = sun_direction(cfg, setup, season_day(world_dir, season) or 0.0, hour)
+    from .planet_ring import light_for_sheet
+    paired_light = light_for_sheet(world_dir)
+    phase = (season_day(world_dir, season) or 0.0) / cfg.year_length_days if paired_light else 0
     moon = is_exomoon(cfg)
     height = width // 2
     lit_all = saved_light_field(world_dir, width, height)
@@ -470,6 +473,8 @@ def night_sheet(world_dir, season, hour, width=SHEET_WIDTH):
             elevation = ground_light(cfg, unit(lat_all[rows][:, None], lon[None, :]),
                                      sun, elevation)[0]
         night_pixels(elevation, lit_all[rows], out[rows])
+        if paired_light:
+            paired_light.shade_overlay(out[rows], lat_all[rows, None], lon[None, :], sun, phase)
     return out
 
 
