@@ -4,6 +4,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -280,3 +282,37 @@ def test_ring_tags_share_one_catalog_through_the_studio_routes(tmp_path):
     scene = next(use for use in uses if use['kind'] == 'scene')
     assert scene['open'] == {'type': 'chapter', 'ring_id': catalog()['active_ring_id'],
                              'book': 'Logbook', 'chapter': 'chapter-01', 'scene': 's1'}
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="requires Node to exercise the tag controller")
+def test_tag_save_completing_after_switching_worlds_keeps_the_new_world_quiet():
+    module = Path(__file__).resolve().parents[1] / "web" / "author-tags.js"
+    script = """
+        const {create} = require(process.argv[1]);
+        const state = {activeWorldId: 'first'};
+        const requests = [], notices = [];
+        let finish;
+        const response = {ok: true, json: async () => ({revision: 1, tags: []})};
+        const api = create({
+          state,
+          announce: (...args) => notices.push(args),
+          fetch: async (url, options) => {
+            requests.push(url);
+            if (options?.method === 'PATCH')
+              return new Promise(resolve => { finish = () => resolve(response); });
+            return response;
+          }
+        });
+        (async () => {
+          const saving = api.assign({kind: 'gazetteer', id: 'cities:C1'}, []);
+          await new Promise(resolve => setImmediate(resolve));
+          state.activeWorldId = 'second';
+          finish();
+          await saving;
+          console.log(JSON.stringify({requests, notices}));
+        })().catch(error => { console.error(error); process.exitCode = 1; });
+    """
+    result = subprocess.run(["node", "-e", script, str(module)], capture_output=True,
+                            check=True, text=True, timeout=10)
+    assert json.loads(result.stdout) == {
+        "requests": ["/api/worlds/first/tags", "/api/worlds/first/tags"], "notices": [],
+    }
