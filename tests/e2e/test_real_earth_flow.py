@@ -130,10 +130,13 @@ def test_observed_world_sources_reach_the_build_record_and_dossier(atlas_page):
     dossier = page.locator('#world-reference-dossier')
     for source in ('ETOPO','TerraClimate','NOAA PSL','Beck','MODIS','Natural Earth','HydroLAKES','SWOT'):
         expect(dossier).to_contain_text(source)
-    for language in ('de', 'fr', 'es', 'pl', 'pt', 'en'):
+    for language, sources, title in (
+        ('de', 'Quellen', 'Beobachtete Erde'), ('fr', 'Sources', 'Terre observée'),
+        ('es', 'Fuentes', 'Tierra observada'), ('pl', 'Źródła', 'Ziemia obserwowana'),
+        ('pt', 'Fontes', 'Terra observada'), ('en', 'Sources', 'Observed Earth'),
+    ):
         page.evaluate("lang => atlasAppSettings.set({appearance:{language:lang}})", language)
-        expect(dossier.get_by_role('heading', name=page.evaluate("AtlasInterfaceLanguage.t('Sources')"),
-                                   exact=True)).to_be_visible()
-        expect(dossier.locator('blockquote strong')).to_have_text(
-            page.evaluate("AtlasInterfaceLanguage.t('Observed Earth')"))
+        expect(page.locator('html')).to_have_attribute('lang', language)
+        expect(dossier.get_by_role('heading', name=sources, exact=True)).to_be_visible()
+        expect(dossier.locator('blockquote strong')).to_have_text(title)
         expect(dossier).to_contain_text('10.5281/zenodo.15299138')
