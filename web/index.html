@@ -2211,10 +2211,10 @@
                      across sheets): arranged and combined into one picture that
                      this same import then reads (import-mosaic.js). -->
                 <div class="door-links">
-                  <button type="button" class="text-btn" id="btn-import-earth-example" data-i18n="Try Earth elevations">Try Earth elevations</button>
+                  <button type="button" class="text-btn" id="btn-import-earth-example" data-i18n="Try Earth elevations" data-i18n-attrs="title" title="An offline 1° NOAA elevation example. Review the coastline before building.">Try Earth elevations</button>
                   <button type="button" class="text-btn heightfield-mosaic-btn" id="btn-import-mosaic"
                           title="Parts of one map; overlapping files place themselves" data-i18n="Combine several files" data-i18n-attrs="title">Combine several files</button>
-                  <button type="button" class="text-btn" data-open-tracing-drafts data-i18n="Resume tracing">Resume tracing</button>
+                  <button type="button" class="text-btn" data-open-tracing-drafts data-i18n="Resume tracing" data-i18n-attrs="title" title="Choose a saved tracing to continue working on its coastline.">Resume tracing</button>
                   <button id="btn-clear-heightfield" class="btn btn-danger btn-sm hidden" type="button" data-i18n="Remove imported map">Remove imported map</button>
                 </div>
                 <input id="terrain-mosaic-files" type="file" multiple hidden
@@ -2235,8 +2235,8 @@
                 <span class="eyebrow" data-i18n="Blank canvas">Blank canvas</span>
                 <strong data-i18n="Draw a world from scratch">Draw a world from scratch</strong>
                 <button type="button" class="btn btn-ghost btn-sm btn-block"
-                        id="btn-draw-world" data-i18n="Open the blank canvas">Open the blank canvas</button>
-                <button type="button" class="text-btn" data-open-drawing-drafts data-i18n="Resume a drawing or draft">Resume a drawing or draft</button>
+                        id="btn-draw-world" data-i18n="Open the blank canvas" data-i18n-attrs="title" title="Draw its coast, rivers and towns on the blank canvas, at the size you choose here.">Open the blank canvas</button>
+                <button type="button" class="text-btn" data-open-drawing-drafts data-i18n="Resume a drawing or draft" data-i18n-attrs="title" title="Open a saved drawing or recover work from a draft.">Resume a drawing or draft</button>
               </div>
               <!-- A flat world (docs/design/flat-worlds.md, world/flat_world.py):
                    a true flat world with no globe behind it. Experimental:
@@ -2247,7 +2247,7 @@
                 <strong data-i18n="Flat world (experimental)">Flat world (experimental)</strong>
                 <p class="side-note" data-i18n="A flat map that is the whole world, with its own sun, winds and seasons and no planet behind it.">A flat map that is the whole world, with its own sun, winds and seasons and no planet behind it.</p>
                 <button type="button" class="btn btn-ghost btn-sm btn-block" id="btn-flat-world"
-                        aria-controls="flat-world-dialog" data-i18n="Open the flat world sheet">Open the flat world sheet</button>
+                        aria-controls="flat-world-dialog" data-i18n="Open the flat world sheet" data-i18n-attrs="title" title="A flat map that is the whole world, with its own sun, winds and seasons and no planet behind it.">Open the flat world sheet</button>
               </div>
               <dialog id="flat-world-dialog" class="flat-world-dialog ringworld-workshop" aria-labelledby="flat-world-title">
                 <header class="panel-title-row">
@@ -4778,7 +4778,7 @@
               <div id="render-preview-stage-body" class="render-preview-stage-body"></div>
             </section>
 
-            <details class="render-studio" id="render-studio">
+            <details class="render-studio" id="render-studio" data-field-tip="Adjust {field} in this map composition.">
               <summary id="render-studio-summary">
                 <svg class="icon"><use href="#i-download"/></svg>
                 <span data-i18n="Render Studio">Render Studio</span>
@@ -4933,9 +4933,9 @@
                     <label data-i18n="Recipe name">Recipe name <input id="render-recipe-name" maxlength="80" placeholder="My map style" data-i18n-attrs="placeholder"></label>
                   </div>
                   <div class="btn-row">
-                    <button type="button" id="btn-render-save-recipe" class="btn btn-ghost btn-sm" data-i18n="Save recipe">Save recipe</button>
-                    <button type="button" id="btn-render-delete-recipe" class="btn btn-ghost btn-sm" data-i18n="Remove saved recipe">Remove saved recipe</button>
-                    <button type="button" id="btn-render-export-recipe" class="btn btn-ghost btn-sm" data-i18n="Export recipe">Export recipe</button>
+                    <button type="button" id="btn-render-save-recipe" class="btn btn-ghost btn-sm" data-i18n="Save recipe" data-i18n-attrs="title" title="Save the current composition settings as a reusable map recipe.">Save recipe</button>
+                    <button type="button" id="btn-render-delete-recipe" class="btn btn-ghost btn-sm" data-i18n="Remove saved recipe" data-i18n-attrs="title" title="Remove the selected recipe from your saved map styles.">Remove saved recipe</button>
+                    <button type="button" id="btn-render-export-recipe" class="btn btn-ghost btn-sm" data-i18n="Export recipe" data-i18n-attrs="title" title="Save the composition settings as a recipe file you can import again.">Export recipe</button>
                     <label class="render-import-label" data-i18n="Import recipe">Import recipe <input id="render-import-recipe" type="file" accept=".json,application/json"></label>
                   </div>
                   <p id="render-recipe-status" class="side-note" role="status"></p>
@@ -5759,8 +5759,8 @@
                 <p id="render-output-summary" class="render-output-summary" role="status" aria-live="polite" data-i18n="Choose a world and settings to see exactly what will be created.">Choose a world and settings to see exactly what will be created.</p>
 
                 <div class="btn-row">
-                  <button type="button" id="btn-render-preview" class="btn btn-ghost btn-sm" data-i18n="Preview composition">Preview composition</button>
-                  <button type="button" id="btn-render-bundle" class="btn btn-primary btn-sm" data-i18n="Create render bundle">Create render bundle</button>
+                  <button type="button" id="btn-render-preview" class="btn btn-ghost btn-sm" data-i18n="Preview composition" data-i18n-attrs="title" title="Draw a preview of the map with the current composition settings.">Preview composition</button>
+                  <button type="button" id="btn-render-bundle" class="btn btn-primary btn-sm" data-i18n="Create render bundle" data-i18n-attrs="title" title="Render the map and prepare its finished files for download.">Create render bundle</button>
                   <span id="render-estimate" class="side-note"></span>
                 </div>
                 <div id="render-progress" class="render-progress" aria-live="polite"></div>
@@ -10127,11 +10127,11 @@
                 <svg class="icon"><use href="#i-generate"/></svg>
                 <span><strong data-i18n="Generate a world">Generate a world</strong></span>
               </button>
-              <button type="button" class="home-start-card" data-open-import>
+              <button type="button" class="home-start-card" data-open-import data-i18n-attrs="title" title="Build a world from your map">
                 <svg class="icon"><use href="#i-open"/></svg>
                 <span><strong data-i18n="Import a map">Import a map</strong></span>
               </button>
-              <button type="button" class="home-start-card" data-open-draw>
+              <button type="button" class="home-start-card" data-open-draw data-i18n-attrs="title" title="Draw a world on the blank canvas">
                 <svg class="icon"><use href="#i-sculpt"/></svg>
                 <span><strong data-i18n="Draw a world">Draw a world</strong></span>
               </button>
@@ -10189,8 +10189,8 @@
             <div class="library-head-actions">
               <button type="button" class="btn btn-ghost btn-sm" data-open-shared data-i18n="Open a shared file" data-i18n-attrs="title" title="Choose a .cvxshare file">Open a shared file</button>
               <button id="btn-open-series" type="button" class="btn btn-ghost btn-sm" aria-controls="series-hub-dialog"><span data-i18n="Series">Series</span></button>
-              <button id="btn-open-collection" type="button" class="btn btn-ghost btn-sm" aria-controls="world-collection"><span data-i18n="World collection">World collection</span><span id="library-collection-count"></span></button>
-              <button id="btn-open-project-trash" type="button" class="btn btn-ghost btn-sm" aria-controls="trash-section"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span data-i18n="Trash">Trash<span id="library-trash-count"></span></span></button>
+              <button id="btn-open-collection" type="button" class="btn btn-ghost btn-sm" aria-controls="world-collection" data-i18n-attrs="title" title="Browse world cards, manage favourites and restore backed-up worlds."><span data-i18n="World collection">World collection</span><span id="library-collection-count"></span></button>
+              <button id="btn-open-project-trash" type="button" class="btn btn-ghost btn-sm" aria-controls="trash-section" data-i18n-attrs="title" title="Review deleted worlds and restore the ones you want to keep."><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span data-i18n="Trash">Trash<span id="library-trash-count"></span></span></button>
               <button id="btn-update-all-worlds" type="button" class="btn btn-ghost btn-sm" data-ui-action="update-all-worlds" hidden><svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg><span data-i18n="Update all">Update all</span></button>
             </div>
             <!-- Below Continue when there is a world to continue (library.js). -->
@@ -10198,9 +10198,9 @@
               <a class="btn btn-ghost" href="/scene-studio.html"><svg class="icon" aria-hidden="true"><use href="#i-wc-territory"/></svg><span data-i18n="Scene Studio">Scene Studio</span></a>
               <a class="btn btn-ghost" href="/city-builder.html"><svg class="icon" aria-hidden="true"><use href="#i-sc-settlement"/></svg><span data-i18n="City builder">City builder</span></a>
               <button class="btn btn-ghost" type="button" id="library-open-tabletop" data-open-tabletop=""><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg><span data-i18n="Tabletop">Tabletop</span></button>
-              <button id="btn-open-gallery" type="button" class="btn btn-ghost"><svg class="icon" aria-hidden="true"><use href="#i-gallery"/></svg><span data-i18n="Map gallery">Map gallery</span></button>
-              <button type="button" class="btn btn-ghost" data-open-drawing-drafts><svg class="icon" aria-hidden="true"><use href="#i-sculpt"/></svg><span data-i18n="Drawings &amp; drafts">Drawings &amp; drafts</span></button>
-              <button id="btn-import-project" type="button" class="btn btn-ghost"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span data-i18n="Import project backup">Import project backup</span></button>
+              <button id="btn-open-gallery" type="button" class="btn btn-ghost" data-i18n-attrs="title" title="Browse pictures of maps from your saved worlds."><svg class="icon" aria-hidden="true"><use href="#i-gallery"/></svg><span data-i18n="Map gallery">Map gallery</span></button>
+              <button type="button" class="btn btn-ghost" data-open-drawing-drafts data-i18n-attrs="title" title="Open a saved drawing or recover work from a draft."><svg class="icon" aria-hidden="true"><use href="#i-sculpt"/></svg><span data-i18n="Drawings &amp; drafts">Drawings &amp; drafts</span></button>
+              <button id="btn-import-project" type="button" class="btn btn-ghost" data-i18n-attrs="title" title="Choose a CartoVox backup to restore its world and maps to the Library."><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span data-i18n="Import project backup">Import project backup</span></button>
               <input id="project-backup-file" class="hidden" type="file" accept=".cartovox,.zip,application/zip">
             </div>
           </header>
@@ -10209,7 +10209,7 @@
               <input id="library-search" type="search" placeholder="Name, seed, or story" autocomplete="off" aria-controls="archive-grid" data-i18n-attrs="placeholder">
             </label>
             <label data-i18n="Show">Show
-              <select id="library-filter" aria-controls="archive-grid">
+              <select id="library-filter" aria-controls="archive-grid" data-i18n-attrs="title" title="Choose which saved worlds appear on the shelf.">
                 <option value="all" data-i18n="All worlds">All worlds</option>
                 <option value="favourites" data-i18n="Favourites">Favourites</option>
                 <option value="unfinished" data-i18n="Unfinished projects">Unfinished projects</option>
@@ -10218,7 +10218,7 @@
               </select>
             </label>
             <label data-i18n="Sort">Sort
-              <select id="library-sort" aria-controls="archive-grid">
+              <select id="library-sort" aria-controls="archive-grid" data-i18n-attrs="title" title="Reorder the shelf by date, world name or disk usage.">
                 <option value="recent" data-i18n="Recently saved">Recently saved</option>
                 <option value="created" data-i18n="Newest created">Newest created</option>
                 <option value="name" data-i18n="Name A–Z">Name A–Z</option>
@@ -11160,7 +11160,7 @@
     </template>
       </div>
 
-    <div id="hexcrawl-modal" class="modal hidden" role="dialog" aria-modal="true"
+    <div id="hexcrawl-modal" data-field-tip="Set {field} for the exported hexcrawl." class="modal hidden" role="dialog" aria-modal="true"
          aria-labelledby="hexcrawl-title">
         <template data-panel-markup="map-printing">
       <div class="modal-content atlas-pdf-content">
@@ -11639,7 +11639,7 @@
           <span id="tracing-draft-status" role="status" data-i18n="Tracing drafts save on this device">Tracing drafts save on this device</span>
           <button type="button" class="btn btn-ghost btn-sm" id="tracing-draft-retry" data-i18n="Save now">Save now</button>
           <button type="button" class="btn btn-ghost btn-sm" id="tracing-draft-download" data-i18n="Save draft file">Save draft file</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-open-tracing-drafts data-i18n="Load draft">Load draft</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-open-tracing-drafts data-i18n="Load draft" data-i18n-attrs="title" title="Choose a saved tracing to continue working on its coastline.">Load draft</button>
         </div>
         <div id="import-viewer-stage" class="import-viewer-stage" tabindex="0">
           <canvas id="import-viewer-canvas" aria-label="Uploaded map" data-i18n-attrs="aria-label"></canvas>
@@ -11770,7 +11770,7 @@
             <button type="button" id="drawing-open-image" class="btn btn-ghost btn-sm" data-i18n="Open drawing file">Open drawing file</button>
             <button type="button" id="drawing-draft-open" class="btn btn-ghost btn-sm" data-i18n="Open draft backup">Open draft backup</button>
             <input type="file" id="drawing-draft-file" accept=".cartovox-drawing.json,application/json" aria-label="Draft backup file" hidden data-i18n-attrs="aria-label">
-            <button type="button" id="drawing-open-tracing" class="text-btn" data-open-tracing-drafts data-i18n="Open tracing drafts">Open tracing drafts</button>
+            <button type="button" id="drawing-open-tracing" class="text-btn" data-open-tracing-drafts data-i18n="Open tracing drafts" data-i18n-attrs="title" title="Choose a saved tracing to continue working on its coastline.">Open tracing drafts</button>
           </div>
         </div>
       </div>
@@ -11783,7 +11783,7 @@
             <span class="eyebrow" data-i18n="Blank canvas · before any simulation">Blank canvas · before any simulation</span>
             <h2 id="world-canvas-title" data-i18n="Draw your world">Draw your world</h2>
           </div>
-          <button type="button" class="text-btn" data-open-drawing-drafts data-i18n="Saved drawings">Saved drawings</button>
+          <button type="button" class="text-btn" data-open-drawing-drafts data-i18n="Saved drawings" data-i18n-attrs="title" title="Open a saved drawing or recover work from a draft.">Saved drawings</button>
           <button type="button" class="close-modal" id="world-canvas-close-head" data-panel-close aria-label="Close canvas" data-i18n-attrs="aria-label">&times;</button>
         </div>
         <div class="wc-body">
@@ -13057,7 +13057,7 @@
         <legend data-i18n="Map layers">Map layers</legend>
         <p id="export-layers-grid-note" class="side-note" data-i18n="Layers match the saved world grid. The ZIP lists any layers that are unavailable.">Layers match the saved world grid. The ZIP lists any layers that are unavailable.</p>
         <p id="import-export-why-layers" class="side-note" data-keep-note data-i18n="Layers are aligned pictures of the saved grid. They are not the world's own arrays. The project backup is the copy that returns.">Layers are aligned pictures of the saved grid. They are not the world's own arrays. The project backup is the copy that returns.</p>
-        <div class="export-layer-options">
+        <div class="export-layer-options" data-field-tip="Include {field} when you run this export.">
           <label><input type="checkbox" name="layer" value="heightmap"><span data-i18n="16-bit heightmap with scale">16-bit heightmap with scale</span></label>
           <label><input type="checkbox" name="layer" value="land"><span data-i18n="Land mask">Land mask</span></label>
           <label><input type="checkbox" name="layer" value="sea"><span data-i18n="Sea mask">Sea mask</span></label>
@@ -13082,7 +13082,7 @@
       <p id="import-export-why-atlas" class="side-note" data-keep-note data-i18n="A bound book of the plates. The plates stay in the world. The PDF is not read back.">A bound book of the plates. The plates stay in the world. The PDF is not read back.</p>
       <p id="import-export-why-book" class="side-note" data-keep-note data-i18n="A finished book. Word, Markdown and Scrivener come back through Import book.">A finished book. Word, Markdown and Scrivener come back through Import book.</p>
       <p id="import-export-why-blazon" class="side-note" data-keep-note data-i18n="The picture import replaces the picture. It does not rebuild the blazon.">The picture import replaces the picture. It does not rebuild the blazon.</p>
-      <div class="export-layer-options">
+      <div class="export-layer-options" data-field-tip="Include {field} when you run this export.">
         <div class="import-export-kind"><label><input type="checkbox" data-kind="project" data-export-button="btn-dl-project-backup"><span data-i18n="Project backup">Project backup</span></label><button type="button" class="text-btn" data-import-target="btn-import-project" data-i18n="Import project backup">Import project backup</button></div>
         <div class="import-export-kind"><label><input type="checkbox" data-kind="obsidian" data-export-button="btn-export-obsidian-zip"><span data-i18n="Illustrated Obsidian vault (.zip)">Illustrated Obsidian vault (.zip)</span></label><button type="button" class="text-btn" data-import-target="btn-vault-sync-zip" data-i18n="Choose .zip">Choose .zip</button></div>
         <div class="import-export-kind"><label><input type="checkbox" data-kind="scrivener" data-export-button="btn-export-scrivener"><span data-i18n="Scrivener transfer (.zip)">Scrivener transfer (.zip)</span></label><button type="button" class="text-btn" data-import-target="btn-import-writing" data-import-source="scrivener" data-i18n="Choose file">Choose file</button></div>
@@ -13106,7 +13106,7 @@
     </fieldset>
     <details id="import-export-more">
       <summary data-i18n="All formats">All formats</summary>
-      <div class="export-layer-options">
+      <div class="export-layer-options" data-field-tip="Include {field} when you run this export.">
         <label><input type="checkbox" data-kind="sea" data-export-button="btn-dl-sea-chart" data-export-setup="true" aria-describedby="import-export-why-vector"><span data-i18n="Sea chart poster">Sea chart poster</span></label>
         <label><input type="checkbox" data-kind="website" data-export-button="btn-dl-world-website" aria-describedby="import-export-why-other"><span data-i18n="World website">World website</span></label>
         <label><input type="checkbox" data-kind="bible" data-export-button="btn-dl-world-bible" data-export-setup="true" aria-describedby="import-export-why-other"><span data-i18n="World Bible">World Bible</span></label>
@@ -13144,7 +13144,7 @@
     </details>
     <p class="side-note" data-keep-note data-i18n="Heavy exports still ask for a size and quote time and memory before they start. When several of them are ticked, Export opens the first one.">Heavy exports still ask for a size and quote time and memory before they start. When several of them are ticked, Export opens the first one.</p>
     <div class="modal-actions">
-      <button type="submit" form="export-layers-form" id="export-layers-download" class="btn btn-primary" data-i18n="Export" disabled>Export</button>
+      <button type="submit" form="export-layers-form" id="export-layers-download" class="btn btn-primary" data-i18n="Export" disabled data-i18n-attrs="title" title="Prepare the selected layers and additional formats for download.">Export</button>
     </div>
     <button type="button" id="import-export-world-recipe" data-ui-action="export-world-recipe" hidden data-i18n="Export">Export</button>
   </dialog>

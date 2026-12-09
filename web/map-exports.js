@@ -1006,6 +1006,7 @@
         const dialog = node('import-export-page');
         for (const button of dialog?.querySelectorAll?.('[data-layer-preset]') || []) {
           const preset = button.dataset.layerPreset;
+          button.dataset.tip = t('Select the suggested map layers for {name}.', {name: button.textContent.trim()});
           const layers = LAYER_PRESETS[preset];
           const matches = choices.every(input => input.checked === (preset === 'files' || layers.includes(input.value)));
           button.setAttribute('aria-pressed', String(matches));

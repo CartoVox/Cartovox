@@ -1272,7 +1272,7 @@
     drawer.setAttribute('aria-labelledby', 'layout-preset-title');
     const presetButtons = LayoutPresets.PRESETS.map(preset => `
       <button type="button" class="layout-preset-choice"
-              data-layout-preset="${preset.id}" aria-pressed="false">
+              data-tip="Preview which panels this arrangement will show or hide." data-layout-preset="${preset.id}" aria-pressed="false">
         ${preset.label}
       </button>`).join('');
     /* Two ways to make CartoVox simpler live here, named apart (see

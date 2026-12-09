@@ -274,6 +274,10 @@
       }
       const explicit = element.getAttribute('data-tip');
       if (explicit) return said(element, explicit.trim());
+      if (element.matches('[data-settings-reset-section]')) {
+        const name = element.closest('[data-settings-panel]')?.querySelector('h3')?.textContent;
+        if (name) return t('Restore the original settings in {name}.', {name});
+      }
       if (element.matches('[data-panel-close]')) return t('Dismiss this panel to return to the view beneath it.');
       const help = fieldHelp(element);
       if (help) return help;

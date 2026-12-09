@@ -73,7 +73,7 @@
 
             <div class="settings-field">
               <label for="interface-language" data-i18n="Interface language">Interface language</label>
-              <select id="interface-language" name="interface-language" aria-describedby="interface-language-status">
+              <select id="interface-language" name="interface-language" aria-describedby="interface-language-status" data-i18n-attrs="title" title="Choose the language for menus, buttons and help throughout the app.">
                 <option value="en" lang="en">English</option>
                 <option value="de" lang="de">Deutsch</option>
                 <option value="fr" lang="fr">Français</option>
@@ -214,9 +214,9 @@
               <div id="custom-theme-list" class="custom-theme-list"></div>
               <div class="settings-options">
                 <button type="button" class="btn btn-ghost btn-sm"
-                        data-theme-action="create" data-i18n="New theme">New theme</button>
+                        data-theme-action="create" data-i18n="New theme" data-i18n-attrs="title" title="Start a colour theme you can preview before applying it.">New theme</button>
                 <button type="button" class="btn btn-ghost btn-sm"
-                        data-theme-action="import" data-i18n="Import">Import</button>
+                        data-theme-action="import" data-i18n="Import" data-i18n-attrs="title" title="Choose a theme file to preview its colours.">Import</button>
                 <input type="file" id="custom-theme-file" accept="application/json,.json"
                        aria-label="Choose a theme file to import" hidden data-i18n-attrs="aria-label">
               </div>
@@ -282,7 +282,7 @@
               <legend data-i18n="Your fonts">Your fonts</legend>
               <p class="settings-hint" data-i18n="TrueType and OpenType fonts you import, for Manuscript style, the cover builder, atlas plates and Render Studio lettering.">TrueType and OpenType fonts you import, for Manuscript style, the cover builder, atlas plates and Render Studio lettering.</p>
               <div class="settings-options">
-                <button type="button" id="settings-manage-fonts" class="btn btn-ghost btn-sm" data-open-author-fonts aria-haspopup="dialog" aria-controls="author-fonts-dialog" data-i18n="Manage your fonts">Manage your fonts</button>
+                <button type="button" id="settings-manage-fonts" class="btn btn-ghost btn-sm" data-open-author-fonts aria-haspopup="dialog" aria-controls="author-fonts-dialog" data-i18n="Manage your fonts" data-i18n-attrs="title" title="TrueType and OpenType fonts you import, for Manuscript style, the cover builder, atlas plates and Render Studio lettering.">Manage your fonts</button>
               </div>
             </fieldset>
 
@@ -330,7 +330,7 @@
             <fieldset class="settings-field">
               <legend data-i18n="Keyboard">Keyboard</legend>
               <p class="settings-hint" data-i18n="Every key CartoVox answers to, grouped by where it works. Press ? at any time.">Every key CartoVox answers to, grouped by where it works. Press ? at any time.</p>
-              <button type="button" class="btn btn-ghost btn-sm" data-open-shortcuts data-i18n="Show keyboard shortcuts">Show keyboard shortcuts</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-open-shortcuts data-i18n="Show keyboard shortcuts" data-i18n-attrs="title" title="See which keys open tools and navigate between workspaces.">Show keyboard shortcuts</button>
             </fieldset>
 
             <button type="button" class="btn btn-ghost btn-sm"
@@ -482,19 +482,19 @@
               <label for="customise-preset" data-i18n="Start from a preset">Start from a preset</label>
               <p class="settings-hint" data-i18n="Applying a preset replaces your visibility, pins and first views.">Applying a preset replaces your visibility, pins and first views.</p>
               <div class="customise-actions">
-                <select id="customise-preset"></select>
-                <button type="button" class="btn btn-ghost btn-sm" data-customise-preset data-i18n="Apply preset">Apply preset</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-customise-reset data-i18n="Restore Customise defaults">Restore Customise defaults</button>
+                <select id="customise-preset" data-i18n-attrs="title" title="Choose which starting layout to apply to this workspace."></select>
+                <button type="button" class="btn btn-ghost btn-sm" data-customise-preset data-i18n="Apply preset" data-i18n-attrs="title" title="Applying a preset replaces your visibility, pins and first views.">Apply preset</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-customise-reset data-i18n="Restore Customise defaults" data-i18n-attrs="title" title="Clear individual visibility, pin and first-view choices and show all tools.">Restore Customise defaults</button>
               </div>
             </div>
             <div class="settings-field">
               <label for="customise-workspace" data-i18n="Workspace">Workspace</label>
-              <select id="customise-workspace"></select>
+              <select id="customise-workspace" data-i18n-attrs="title" title="Choose which workspace to customise below."></select>
               <p class="settings-hint" data-i18n="Pins appear next to the workspace tabs. Search can still find tools you hide.">Pins appear next to the workspace tabs. Search can still find tools you hide.</p>
             </div>
             <div class="settings-field" data-setting-text="First view">
               <label for="customise-first-view" data-i18n="First view">First view</label>
-              <select id="customise-first-view"></select>
+              <select id="customise-first-view" data-i18n-attrs="title" title="Choose the view that opens when you enter this workspace."></select>
             </div>
             <div id="customise-surfaces"></div>
             <p id="customise-status" class="settings-hint" aria-live="polite"></p>
@@ -502,9 +502,9 @@
               <h4 id="profile-heading" data-i18n="Profiles">Profiles</h4>
               <p class="settings-hint" data-i18n="Save your workspace, appearance, defaults and build settings to a profile file.">Save your workspace, appearance, defaults and build settings to a profile file.</p>
               <div class="customise-actions">
-                <button type="button" class="btn btn-ghost btn-sm" data-profile-action="export" data-i18n="Export profile">Export profile</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-profile-action="import" data-i18n="Import profile">Import profile</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-profile-action="reset" data-i18n="Reset profile">Reset profile</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-profile-action="export" data-i18n="Export profile" data-i18n-attrs="title" title="Save your workspace, appearance, defaults and build settings to a profile file.">Export profile</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-profile-action="import" data-i18n="Import profile" data-i18n-attrs="title" title="Choose a profile file and review its settings before applying them.">Import profile</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-profile-action="reset" data-i18n="Reset profile" data-i18n-attrs="title" title="Review the Everything starter profile before replacing your settings.">Reset profile</button>
                 <input type="file" id="profile-file" accept=".cvxprofile,application/json"
                        aria-label="Import profile" data-i18n-attrs="aria-label" hidden>
               </div>
@@ -512,7 +512,7 @@
             </section>
           </section>
 
-          <section id="settings-panel-creation" class="app-settings-panel"
+          <section id="settings-panel-creation" data-field-tip="Set {field} as a default for future worlds." class="app-settings-panel"
                    data-settings-panel="creation"
                    aria-labelledby="settings-heading-creation" hidden>
             <h3 id="settings-heading-creation" data-i18n="Creation defaults">Creation defaults</h3>
@@ -675,7 +675,7 @@
               </label>
               <p class="settings-hint" id="settings-build-priority-note" data-keep-note></p>
               <button type="button" id="btn-settings-quiet-builds" class="btn btn-ghost btn-sm"
-                      data-i18n="Quiet builds: half the cores, background priority">Quiet builds: half the cores, background priority</button>
+                      data-i18n="Quiet builds: half the cores, background priority" data-i18n-attrs="title" title="Leave more capacity for other apps by using half the cores at background priority.">Quiet builds: half the cores, background priority</button>
             </fieldset>
 
             <fieldset class="settings-field" id="settings-undo-depth">
@@ -1001,7 +1001,7 @@
               <legend data-i18n="About">About</legend>
               <dl class="settings-about" id="settings-about"></dl>
               <button type="button" class="btn btn-ghost btn-sm"
-                      data-open-app-settings-section="releases" data-i18n="Read release notes">Read release notes</button>
+                      data-open-app-settings-section="releases" data-i18n="Read release notes" data-i18n-attrs="title" title="Choose the release whose changes you want to read.">Read release notes</button>
               <button type="button" class="btn btn-ghost btn-sm"
                       data-settings-copy-app-info data-i18n="Copy app info">Copy app info</button>
               <p class="settings-hint" data-i18n="Version and platform only, for a bug report.">Version and platform only, for a bug report.</p>
@@ -1020,9 +1020,9 @@
               <p class="settings-hint" id="legal-acceptance" hidden></p>
               <div class="settings-options">
                 <button type="button" id="btn-view-eula"
-                        class="btn btn-ghost btn-sm" data-i18n="Read the licence">Read the licence</button>
+                        class="btn btn-ghost btn-sm" data-i18n="Read the licence" data-i18n-attrs="title" title="Read the terms for using CartoVox.">Read the licence</button>
                 <button type="button" id="btn-view-third-party"
-                        class="btn btn-ghost btn-sm" data-i18n="Third-party notices">Third-party notices</button>
+                        class="btn btn-ghost btn-sm" data-i18n="Third-party notices" data-i18n-attrs="title" title="Read the licences for software distributed with CartoVox.">Third-party notices</button>
               </div>
               <p class="settings-hint" data-i18n="CartoVox is proprietary software. You may publish and sell the worlds, maps, and writing you create with it; you may not copy, share, resell, or redistribute the application itself.">CartoVox is proprietary software.
                 You may publish and sell the worlds, maps, and writing you
@@ -1057,14 +1057,14 @@
             <h3 id="settings-heading-releases" data-i18n="Release notes">Release notes</h3>
             <div class="release-notes-toolbar">
               <label for="release-notes-version" data-i18n="Version">Version</label>
-              <select id="release-notes-version" disabled>
+              <select id="release-notes-version" disabled data-i18n-attrs="title" title="Choose the release whose changes you want to read.">
                 <option data-i18n="Loading versions…">Loading versions…</option>
               </select>
               <div class="settings-options">
                 <button type="button" id="release-notes-newer"
-                        class="btn btn-ghost btn-sm" disabled data-i18n="Newer">Newer</button>
+                        class="btn btn-ghost btn-sm" disabled data-i18n="Newer" data-i18n-attrs="title" title="Read the changes in the following release.">Newer</button>
                 <button type="button" id="release-notes-older"
-                        class="btn btn-ghost btn-sm" disabled data-i18n="Older">Older</button>
+                        class="btn btn-ghost btn-sm" disabled data-i18n="Older" data-i18n-attrs="title" title="Read the changes in the preceding release.">Older</button>
               </div>
             </div>
             <p id="release-notes-status" class="settings-hint"
@@ -1082,7 +1082,7 @@
       <footer class="app-settings-foot">
         <span id="app-settings-status" class="app-settings-status"
               role="status" aria-live="polite" data-panel-status data-i18n="Saved automatically">Saved automatically</span>
-        <button type="button" class="btn btn-ghost btn-sm" data-settings-reset-all data-i18n="Reset all app settings">
+        <button type="button" class="btn btn-ghost btn-sm" data-settings-reset-all data-i18n="Reset all app settings" data-i18n-attrs="title" title="Review which preferences and local diagnostics will be cleared before resetting.">
           Reset all app settings
         </button>
       </footer>
