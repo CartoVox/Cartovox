@@ -49,7 +49,8 @@ TAB_DEPTH = 0.12
 
 def clean_options(*, fmt: Any = "png", size: Any = None, land: Any = None, hexes: Any = None,
                   hex_numbers: Any = False, bands: Any = True, names: Any = True,
-                  tabs: Any = False, orientation: Any = None, folds: Any = True) -> Dict[str, Any]:
+                  tabs: Any = False, orientation: Any = None, folds: Any = True,
+                  lang: Any = None) -> Dict[str, Any]:
     """Validated choices; raises ValueError with an author-facing reason."""
     fmt = str(fmt or "png").strip().lower()
     if fmt not in FORMATS:
@@ -79,7 +80,8 @@ def clean_options(*, fmt: Any = "png", size: Any = None, land: Any = None, hexes
                          "so that the fewest cuts cross land.")
     return {"format": fmt, "size": size, "land": land, "hexes": count,
             "hex_numbers": _flag(hex_numbers) and bool(count), "bands": _flag(bands),
-            "names": _flag(names), "tabs": _flag(tabs), "folds": _flag(folds), "orientation": orientation}
+            "names": _flag(names), "tabs": _flag(tabs), "folds": _flag(folds), "lang": vm.language(lang),
+            "orientation": orientation}
 
 
 def _flag(value: Any) -> bool:
@@ -129,7 +131,7 @@ class _Builder(vm._Builder):
             layers += ["ocean", "sea-depths", "land", "lakes", "realm-borders", "coastline", "rivers"]
         paper = "a3" if options["format"] == "png" else options["size"]
         base = vm.clean_options(projection="icosahedron", land="bands" if land == "picture" else land,
-                                layers=layers or ["ocean"], size=paper, fmt="svg")
+                                layers=layers or ["ocean"], size=paper, fmt="svg", lang=options["lang"])
         if land == "picture" and not options["names"]:
             base["layers"] = []
         super().__init__(world_dir, base)
@@ -352,8 +354,11 @@ class _Builder(vm._Builder):
         document.width_mm = round(self.width_mm, 2)
         document.height_mm = round(self.height_mm, 2)
         world = str(self.names.get("world") or "").strip() or "Untitled world"
+        if self.poly["orientation"] == "dymaxion":
+            document.title = f"{world} — {self.t('Dymaxion (Fuller)')}"
+            document.description = self.t("Twenty equal-area faces with editable seams.")
+            return document
         turn = ("with a corner on each pole" if self.poly["orientation"] == "pole"
-                else "in its authored net" if self.poly["orientation"] == "dymaxion"
                 else "turned so its cut edges cross as little land as possible")
         hexes = (f", {self.poly['hexes']} hexes to a face edge" if self.poly["hexes"] else "")
         document.title = f"{world} — polyhedral world map"

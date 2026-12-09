@@ -2003,7 +2003,7 @@
           + `&land=${encodeURIComponent(choices.land)}&hexes=${encodeURIComponent(choices.hexes)}`
           + `&orientation=${choices.orientation}&hex_numbers=${flag(choices.hexNumbers)}`
           + `&bands=${flag(choices.bands)}&names=${flag(choices.names)}&tabs=${flag(choices.tabs)}`
-          + (choices.orientation === 'dymaxion' ? `&folds=${flag(choices.folds)}` : '');
+          + (choices.orientation === 'dymaxion' ? `&folds=${flag(choices.folds)}&lang=${encodeURIComponent(doc.documentElement?.lang || 'en')}` : '');
         if (choices.land === 'picture' && choices.source) {
           query += `&source=${encodeURIComponent(choices.source.selected)}${choices.source.choices}`;
         }

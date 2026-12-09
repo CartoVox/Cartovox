@@ -196,6 +196,7 @@
       const tint = i => mask & (1<<i) ? '#c9eff4' : 'hsl(' + (54-52*quality[i]) + ',100%,57%)';
       // Draw a translucent, faceted shell, then trace the seams directly
       // over the corresponding great-circle arcs on the ground.
+      g.setLineDash([]);
       for (const f of shape.faces) {
         const points = f.corners.map(v => transform(view,...v));
         if (points.some(v => v[0] < 0)) continue;
@@ -208,6 +209,7 @@
       let crossings = 0;
       shape.edges.forEach((edge, i) => {
         const joined = Boolean(mask & (1<<i));
+        g.setLineDash(joined ? [4,3] : []);
         g.strokeStyle = tint(i); g.lineWidth = joined ? 1 : 2.8; g.beginPath();
         let pen = false, previous;
         for (const v of arcPoints[i]) {

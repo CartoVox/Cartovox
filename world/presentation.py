@@ -1067,7 +1067,10 @@ def project_image(image: Image.Image, projection: str, *,
     if warped.mode != "RGBA":
         warped = warped.convert("RGBA")
     if caption:
-        _draw_caption(warped, caption)
+        if projection_base(projection) == "dymaxion":
+            _draw_net_caption(warped, caption)
+        else:
+            _draw_caption(warped, caption)
     if background is None:
         return warped
     sheet = Image.new("RGB", warped.size, tuple(background))
@@ -1100,6 +1103,35 @@ def _draw_caption(image: Image.Image, text: str) -> None:
         width = image.width // 3
     draw.rectangle([0, 0, min(image.width, width), 40], fill=(0, 0, 0, 110))
     draw.text((14, 8), text, fill=(240, 238, 230, 255), font=font)
+
+
+def _draw_net_caption(image: Image.Image, text: str) -> None:
+    """Fit the caption in the transparent paper between an authored net's lobes."""
+    font = sheet_caption_font()
+    width = int(math.ceil(font.getlength(text))) + 28
+    caption = Image.new("RGBA", (width, 40))
+    _draw_caption(caption, text)
+    alpha = np.asarray(image.getchannel("A"))
+    # Look for a strip of empty paper, preferring the top left at equal size.
+    # Smaller images and long names use the same lettering scaled as a unit.
+    best_scale, location = 0., None
+    for height in (40, 28, 16, 8):
+        if height > image.height:
+            continue
+        for y in range(0, image.height - height + 1, max(1, height // 2)):
+            empty = ~alpha[y:y+height].any(axis=0)
+            changes = np.flatnonzero(np.diff(np.r_[False, empty, False]))
+            for left, right in changes.reshape(-1, 2):
+                scale = min((right-left) / width, height / 40)
+                if scale > best_scale:
+                    best_scale, location = scale, (int(left), y)
+            if best_scale == 1:
+                break
+        if best_scale >= height / 40:
+            break
+    if location:
+        size = max(1, int(width*best_scale)), max(1, int(40*best_scale))
+        image.alpha_composite(caption.resize(size, Image.Resampling.LANCZOS), location)
 
 
 def turn_source(image: "Image.Image", centre_lon: float) -> "Image.Image":

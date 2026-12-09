@@ -6,7 +6,7 @@ from PIL import Image
 
 from tests.e2e.map_shell import open_world_export_formats
 
-pytestmark = [pytest.mark.e2e, pytest.mark.viewports("desktop")]
+pytestmark = pytest.mark.e2e
 
 
 def _open(atlas_page):
@@ -114,17 +114,25 @@ def test_export_dymaxion(atlas_page, fmt):
             assert picture.width == 2048 and picture.format == 'PNG'
 
 
-def test_editor_controls_fit_all_six_languages(atlas_page):
-    page = _open(atlas_page)
-    page.set_viewport_size({"width": 560, "height": 760})
-    for locale in ["de", "fr", "pl", "pt", "es", "en"]:
-        page.evaluate("locale => window.__atlasInterfaceLanguage.set(locale)", locale)
-        assert page.locator('html').get_attribute('lang') == locale
-        assert page.locator('#dymaxion-save').inner_text() == page.evaluate("AtlasInterfaceLanguage.t('Save world map')")
-        overflow = page.locator('#dymaxion-editor').evaluate("""dialog => {
-          const nodes = [dialog, ...dialog.querySelectorAll('button,p,output,label,fieldset,h2')];
-          return nodes.filter(n => n.scrollWidth > n.clientWidth+1 ||
-            (n.tagName === 'BUTTON' && n.scrollHeight > n.clientHeight+1)).map(n => n.id || n.textContent);
-        }""")
-        assert not overflow, (locale, overflow)
+@pytest.mark.parametrize("locale", ["en", "de", "es", "fr", "pl", "pt"])
+def test_editor_controls_fit_all_six_languages(atlas_page, locale):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("world", "studio")
+    page.locator('[data-app-settings-launcher]:visible').click()
+    page.locator('#interface-language').select_option(locale)
+    page.wait_for_function("locale => document.documentElement.lang === locale", arg=locale)
+    page.locator('[data-app-settings-close]').click()
+    if page.locator("#btn-fold-planet").get_attribute("aria-expanded") == "false":
+        page.locator("#btn-unfold-planet").click()
+    page.locator("#planet-dymaxion-edit").click()
+    page.wait_for_function("!document.querySelector('#dymaxion-save').disabled")
+    page.set_viewport_size({"width": 390, "height": 760})
+    assert page.locator('#dymaxion-save').inner_text() == page.evaluate("AtlasInterfaceLanguage.t('Save world map')")
+    overflow = page.locator('#dymaxion-editor').evaluate("""dialog => {
+      const nodes = [dialog, ...dialog.querySelectorAll('button,p,output,label,fieldset,h2')];
+      return nodes.filter(n => n.scrollWidth > n.clientWidth+1 ||
+        (n.tagName === 'BUTTON' && n.scrollHeight > n.clientHeight+1)).map(n => n.id || n.textContent);
+    }""")
+    assert not overflow, (locale, overflow)
     page.locator('#dymaxion-close').click()
