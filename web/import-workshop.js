@@ -802,7 +802,7 @@
             </select>
             <small>${escapeHtml(chosen ? t(chosen.hint) : t('Sets how the map below is read, for a common style of map.'))}</small></label>
           ${suggested ? `<p class="side-note" data-keep-note data-import-style-suggestion>${escapeHtml(t('This looks like: {style}.', { style: t(suggested.label) }))}
-            <button type="button" class="text-btn" data-import-style-use="${escapeHtml(suggested.id)}" data-i18n="Use its settings">Use its settings</button></p>` : ''}`;
+            <button type="button" class="text-btn" data-tip="Sets how the map below is read, for a common style of map." data-import-style-use="${escapeHtml(suggested.id)}" data-i18n="Use its settings">Use its settings</button></p>` : ''}`;
       }
 
       function importSourceControls() {
@@ -813,13 +813,13 @@
                 count: state.terrainImportUpload.mosaic.sections.filter(s => s.include !== false).length }))}</small>` : ''}</span>
           ${state.terrainImportUpload?.mosaic?.sections?.some(s => s?.data_url)
             ? '<button type="button" class="btn btn-ghost btn-sm" data-import-arrange data-i18n="Arrange sections">Arrange sections</button>' : ''}
-          <button type="button" class="btn btn-ghost btn-sm" data-import-replace data-i18n="Change map">Change map</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-tip="Choose another map file to read instead of this one." data-import-replace data-i18n="Change map">Change map</button>
           <!-- The way out. Generate sends an author here whenever an
                unchecked map is attached, and until this button existed the
                only control that could drop it was a text link on the other
                panel of this workspace -- hidden behind the view switch at
                exactly the moment they were told to look here. -->
-          <button type="button" class="btn btn-ghost btn-sm" data-import-remove data-i18n="Remove map">Remove map</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-tip="Detach this map from the build and return to the map choices." data-import-remove data-i18n="Remove map">Remove map</button>
         </div>`;
       }
 
@@ -1445,8 +1445,8 @@
           </ul>
           ${table}
           <div class="import-guide-keys">
-            <button type="button" class="btn btn-ghost btn-sm" data-import-key-download="koppen" data-key-format="png" data-i18n="Download colour key">Download colour key</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-import-key-download="koppen" data-key-format="gpl" data-i18n="Palette for GIMP or Krita">Palette for GIMP or Krita</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-import-key-download="koppen" data-tip="Save a labelled picture of the colours recognised in this guide." data-key-format="png" data-i18n="Download colour key">Download colour key</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-import-key-download="koppen" data-tip="Save the guide colours as a palette for your painting program." data-key-format="gpl" data-i18n="Palette for GIMP or Krita">Palette for GIMP or Krita</button>
           </div>`;
         }
         if (kind === 'biome') {
@@ -1461,8 +1461,8 @@
             </div>`).join('')}</div>` : ''}
           <p class="side-note" data-keep-note>${escapeHtml(keys?.biome?.plain || '')} ${escapeHtml(t('Every colour group can be corrected in "What the colours mean" once the map is added; the swatches above are colours each rule reads safely.'))}</p>
           <div class="import-guide-keys">
-            <button type="button" class="btn btn-ghost btn-sm" data-import-key-download="biome" data-key-format="png" data-i18n="Download colour key">Download colour key</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-import-key-download="biome" data-key-format="gpl" data-i18n="Palette for GIMP or Krita">Palette for GIMP or Krita</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-import-key-download="biome" data-tip="Save a labelled picture of the colours recognised in this guide." data-key-format="png" data-i18n="Download colour key">Download colour key</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-import-key-download="biome" data-tip="Save the guide colours as a palette for your painting program." data-key-format="gpl" data-i18n="Palette for GIMP or Krita">Palette for GIMP or Krita</button>
           </div>`;
         }
         if (kind === 'mountains') {
@@ -1573,21 +1573,21 @@
                   chosen ? escapeHtml(t('Replace')) : escapeHtml(t(card.action))}</button>
                 ${chosen ? `<button type="button" class="btn btn-ghost btn-sm" data-tip="Stop using this file as a guide for the world." data-import-guide-remove="${kind}" data-i18n="Remove">Remove</button>` : ''}
                 ${kind === 'tectonic' ? `<label class="import-tectonic-format" data-i18n="Read tectonic map as">Read tectonic map as
-                  <select data-import-tectonic-format>
+                  <select data-tip="Choose whether colours identify plates or mark their boundaries." data-import-tectonic-format>
                     <option value="boundary-lines" ${!['plate-colors', 'painted-lines'].includes(guides.tectonic?.format) ? 'selected' : ''} data-i18n="Boundary lines">Boundary lines</option>
                     <option value="plate-colors" ${guides.tectonic?.format === 'plate-colors' ? 'selected' : ''} data-i18n="Plate colours">Plate colours</option>
                     <option value="painted-lines" ${guides.tectonic?.format === 'painted-lines' ? 'selected' : ''} data-i18n="Painted lines">Painted lines</option>
                   </select></label>
-                  <button type="button" class="btn btn-ghost btn-sm" data-import-tectonic-example data-i18n="Download example PNG">Download example PNG</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-tip="Save a sample plate map to use as a drawing template." data-import-tectonic-example data-i18n="Download example PNG">Download example PNG</button>
                   ${read?.world?.regions?.length ? `<button type="button" class="btn btn-ghost btn-sm" data-import-plate-motions data-i18n="Give the plates motions">Give the plates motions</button>` : ''}` : ''}
-                ${kind === 'mountains' ? `<button type="button" class="btn btn-ghost btn-sm" data-import-mountain-paint-open data-i18n="Paint the mountains">Paint the mountains</button>
+                ${kind === 'mountains' ? `<button type="button" class="btn btn-ghost btn-sm" data-tip="Draw the ranges the world builder should raise on this coastline." data-import-mountain-paint-open data-i18n="Paint the mountains">Paint the mountains</button>
                   ${chosen ? `<label class="import-tectonic-format"><span data-i18n="Strength">Strength</span>
                   <select data-import-mountain-strength>
                     ${[['mountains', 'Mountains'], ['hills', 'Hills'], ['high', 'High peaks'], ['by-tone', 'Darker is higher']]
                       .map(([value, label]) => `<option value="${value}" ${(chosen.strength || 'mountains') === value ? 'selected' : ''}>${escapeHtml(t(label))}</option>`).join('')}
                   </select></label>` : ''}
-                  <label class="import-mountain-own"><input type="checkbox" data-import-mountain-own ${guides.mountains?.own_ranges ? 'checked' : ''}> <span data-i18n="Let CartoVox raise its own ranges elsewhere too">Let CartoVox raise its own ranges elsewhere too</span></label>` : ''}
-                <button type="button" class="text-btn" data-import-guide-explain="${kind}" data-i18n="How it is read">How it is read</button>
+                  <label class="import-mountain-own"><input type="checkbox" data-tip="Allow the terrain simulation to add ranges outside your mountain marks." data-import-mountain-own ${guides.mountains?.own_ranges ? 'checked' : ''}> <span data-i18n="Let CartoVox raise its own ranges elsewhere too">Let CartoVox raise its own ranges elsewhere too</span></label>` : ''}
+                <button type="button" class="text-btn" data-tip="See which colours and marks CartoVox recognises in this guide." data-import-guide-explain="${kind}" data-i18n="How it is read">How it is read</button>
               </div>
             </div>
             ${kind === 'mountains' && mountainPaint.open ? renderMountainPaint() : ''}
@@ -2074,8 +2074,8 @@
               : t('The coastline is not confirmed yet. Build waits for it.'))}${blocked
               ? ` ${escapeHtml(t('A guide layer could not be read: remove or replace it first.'))}` : ''}</p>
             <div class="import-reconfirm-actions">
-              ${blocked ? '' : '<button type="button" class="btn btn-ghost btn-sm" data-import-reconfirm data-i18n="Confirm the coastline">Confirm the coastline</button>'}
-              <button type="button" class="text-btn" data-create-go="review" data-i18n="Look at the coastline">Look at the coastline</button>
+              ${blocked ? '' : '<button type="button" class="btn btn-ghost btn-sm" data-tip="Accept this reading of the coastline as the foundation for the world." data-import-reconfirm data-i18n="Confirm the coastline">Confirm the coastline</button>'}
+              <button type="button" class="text-btn" data-tip="Return to the coastline preview to check how the map was read." data-create-go="review" data-i18n="Look at the coastline">Look at the coastline</button>
             </div>
           </div>`;
       }
@@ -2120,7 +2120,7 @@
           summary = `<p class="side-note" data-import-shape-fit>${escapeHtml(facts.join(' '))}</p>`;
         }
         return `<label class="composer-field"><span>${escapeHtml(t('World shape'))}</span>
-            <select data-import-world-shape><option value="">${escapeHtml(t('Globe'))}</option>
+            <select data-tip="Choose the surface on which to build the imported coastline." data-import-world-shape><option value="">${escapeHtml(t('Globe'))}</option>
               ${Object.entries(importShapes).map(([value, label]) => entry(value, label)).join('')}
             </select>
           </label>${summary}`;
@@ -2189,10 +2189,10 @@
           <!-- On Create the main area shows one preview large, or both side
                by side. -->
           <div class="import-preview-switch" role="group" aria-label="Preview" data-i18n-attrs="aria-label">
-            <button type="button" class="pill-btn" data-import-preview-show="placed" data-i18n="Coastline">Coastline</button>
-            <button type="button" class="pill-btn" data-import-preview-show="source">${
+            <button type="button" class="pill-btn" data-tip="Inspect the boundary CartoVox found between land and water." data-import-preview-show="placed" data-i18n="Coastline">Coastline</button>
+            <button type="button" class="pill-btn" data-tip="Inspect the original map before any coastline processing." data-import-preview-show="source">${
               escapeHtml(upload?.drawn ? t('Your drawing') : t('Your map'))}</button>
-            <button type="button" class="pill-btn" data-import-preview-show="both" data-i18n="Side by side">Side by side</button>
+            <button type="button" class="pill-btn" data-tip="Compare your original map with the detected coastline." data-import-preview-show="both" data-i18n="Side by side">Side by side</button>
           </div>
           <div class="import-preview-pair">
             <figure><img data-import-original data-import-zoom alt="${
@@ -2243,15 +2243,15 @@
                   ? t('{land} land, 1 water outline.', { land: state.terrainImportTrace.counts.land })
                   : t('{land} land, {water} water outlines.', { land: state.terrainImportTrace.counts.land,
                     water: state.terrainImportTrace.counts.water }))}`}
-              <button type="button" class="text-btn" data-import-trace data-i18n="Edit trace">Edit trace</button>
+              <button type="button" class="text-btn" data-tip="Draw or correct the boundary between land and water on this image." data-import-trace data-i18n="Edit trace">Edit trace</button>
               <button type="button" class="text-btn" data-import-untrace data-i18n="Discard trace">Discard trace</button></p>`
             : ''}
           <div class="import-preview-actions">
-            <button type="button" class="btn btn-ghost btn-sm" data-import-zoom data-i18n="Zoom &amp; inspect">Zoom &amp; inspect</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-tip="Enlarge the image to inspect the detected coastline." data-import-zoom data-i18n="Zoom &amp; inspect">Zoom &amp; inspect</button>
             ${upload?.drawn
               ? (upload.drawn.restored ? ''
                 : '<button type="button" class="btn btn-ghost btn-sm" data-import-draw data-i18n="Back to the canvas">Back to the canvas</button>')
-              : `<button type="button" class="btn btn-ghost btn-sm" data-import-trace>${
+              : `<button type="button" class="btn btn-ghost btn-sm" data-tip="Draw or correct the boundary between land and water on this image." data-import-trace>${
                 escapeHtml(traceActionLabel())}</button>`}
           </div>
           ${coverGuide
@@ -2270,7 +2270,7 @@
             </select>
           </label>
           ${renderGuideStrength()}` : `${renderStyleChoice(data)}<label class="composer-field import-kind"><span data-i18n="How should CartoVox read it?">How should CartoVox read it?</span>
-            <select data-import-kind>
+            <select data-tip="Choose how CartoVox separates land, sea and elevation in this image." data-import-kind>
               <option value="auto" ${cleanup.kind === 'auto' ? 'selected' : ''} data-i18n="Auto-detect (recommended)">Auto-detect (recommended)</option>
               <option value="colour-map" ${cleanup.kind === 'colour-map' ? 'selected' : ''} data-i18n="Finished colour / political map">Finished colour / political map</option>
               <option value="land-water" ${cleanup.kind === 'land-water' ? 'selected' : ''} data-i18n="Simple land and water mask">Simple land and water mask</option>
@@ -2511,7 +2511,7 @@
             </div>
             <span class="import-uncommitted" role="status">${escapeHtml(readinessText())}</span>
             <div class="import-generation-buttons">
-              <button type="button" class="btn btn-ghost" data-confirm-import data-import-page="review" ${
+              <button type="button" class="btn btn-ghost" data-tip="Accept this reading of the coastline as the foundation for the world." data-confirm-import data-import-page="review" ${
                 confirmed || oneSided || Object.keys(data.guides?.errors || {}).length ? 'disabled' : ''}>${
                 escapeHtml(confirmed ? (upload?.guides?.tectonic?.data_url ? t('Coastline and plate map confirmed')
                   : upload.interpretation.reading?.readable ? t('Coastline and legend confirmed') : t('Coastline confirmed'))
@@ -2727,7 +2727,7 @@
           <div class="import-reading-block">
             <div class="import-reading-head">
               <h5>${escapeHtml(title)}</h5>
-              <label class="switch import-reading-toggle"><input type="checkbox" data-import-show-reading ${overlayOn ? 'checked' : ''}>
+              <label class="switch import-reading-toggle"><input type="checkbox" data-tip="Overlay the detected classes on your original map for comparison." data-import-show-reading ${overlayOn ? 'checked' : ''}>
                 <span class="switch-track"><span class="switch-thumb"></span></span>
                 <span class="switch-text"><strong data-i18n="Show on the map">Show on the map</strong></span></label>
             </div>

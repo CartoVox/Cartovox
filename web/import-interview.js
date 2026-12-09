@@ -165,7 +165,7 @@
       const value = entry?.value === undefined || entry?.value === null
         ? '' : String(entry.value);
       const units = (row.units || []).length > 1
-        ? `<select data-measure-unit="${escapeHtml(row.id)}"
+        ? `<select data-tip="Choose the unit in which to enter this measurement." data-measure-unit="${escapeHtml(row.id)}"
              aria-label="${escapeHtml(t('Units for {name}', { name: row.title }))}">${
           (row.units || []).map(item => `<option value="${escapeHtml(item.id)}"${
             item.id === unit?.id ? ' selected' : ''}>${escapeHtml(item.label)}</option>`).join('')

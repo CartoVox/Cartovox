@@ -1479,7 +1479,7 @@
                 <!-- Supported thesis cues become suggested controls. The full
                      story and unsupported conditions remain author review. -->
                 <div class="brief-thesis-tools">
-                  <button type="button" id="btn-brief-example" class="text-btn" data-i18n="Use an example">Use an example</button>
+                  <button type="button" id="btn-brief-example" class="text-btn" data-i18n="Use an example" data-i18n-attrs="title" title="Fill the description with an example you can edit.">Use an example</button>
                   <button type="button" id="btn-brief-vocabulary" class="text-btn"
                           aria-expanded="false" aria-controls="brief-vocabulary" data-i18n="Words the brief understands">Words the brief understands</button>
                 </div>
@@ -1746,9 +1746,9 @@
                   </label>
                   <div id="nation-brief-realms" class="nation-brief-realms"></div>
                   <div class="brief-actions">
-                    <button type="button" id="btn-add-realm" class="btn btn-ghost btn-sm" data-i18n="Add a realm">Add a realm</button>
+                    <button type="button" id="btn-add-realm" class="btn btn-ghost btn-sm" data-i18n="Add a realm" data-i18n-attrs="title" title="Add a named realm to the roster used to populate the world.">Add a realm</button>
                     <button type="button" id="btn-define-tongue" class="btn btn-ghost btn-sm" data-i18n="Define a tongue">Define a tongue</button>
-                    <button type="button" id="btn-check-realms" class="btn btn-ghost btn-sm" data-i18n="Check against this world">Check against this world</button>
+                    <button type="button" id="btn-check-realms" class="btn btn-ghost btn-sm" data-i18n="Check against this world" data-i18n-attrs="title" title="Check whether this world can fit the realms on your roster.">Check against this world</button>
                   </div>
                   <div id="nation-brief-verdicts" class="nation-brief-verdicts" aria-live="polite"></div>
                 </details>
@@ -1850,7 +1850,7 @@
                   </div>
                   <div id="brief-tongues" class="brief-tongues" aria-live="polite"></div>
                   <div class="brief-actions brief-tongue-actions">
-                    <button type="button" id="btn-add-tongue" class="btn btn-ghost btn-sm" data-i18n="Define a tongue">Define a tongue</button>
+                    <button type="button" id="btn-add-tongue" class="btn btn-ghost btn-sm" data-i18n="Define a tongue" data-i18n-attrs="title" title="Add a language and define how its names should sound.">Define a tongue</button>
                   </div>
                 </div>
                 </div>
@@ -1886,7 +1886,7 @@
                               aria-pressed="false" data-i18n="Motion|tectonic">Motion</button>
                       <button type="button" class="director-map-tool" data-director-map-tool="margin"
                               aria-pressed="false" data-i18n="Margin">Margin</button>
-                      <select id="director-map-margin-kind" aria-label="New margin kind" data-i18n-attrs="aria-label">
+                      <select id="director-map-margin-kind" aria-label="New margin kind" data-i18n-attrs="title aria-label" title="Choose how the next pair of plates will move against each other.">
                         <option value="converge" data-i18n="Converge">Converge</option>
                         <option value="diverge" data-i18n="Diverge">Diverge</option>
                         <option value="transform" data-i18n="Slide past">Slide past</option>
@@ -1903,7 +1903,7 @@
                     </div>
                     <p id="director-map-status" class="director-map-status" aria-live="polite"></p>
                     <div class="brief-actions">
-                      <button type="button" id="btn-director-check" class="btn btn-ghost btn-sm" data-i18n="Check before building">Check before building</button>
+                      <button type="button" id="btn-director-check" class="btn btn-ghost btn-sm" data-i18n="Check before building" data-i18n-attrs="title" title="Check the drafted plates and margins for conflicts before building.">Check before building</button>
                       <button type="button" id="btn-director-undo" class="btn btn-ghost btn-sm" disabled data-i18n="Undo">Undo</button>
                       <button type="button" id="btn-director-reset" class="btn btn-ghost btn-sm" disabled data-i18n="Reset draft">Reset draft</button>
                       <button type="button" id="btn-director-clear" class="btn btn-ghost btn-sm" data-i18n="Clear draft">Clear draft</button>
@@ -2424,7 +2424,7 @@
               </details>
               <div class="candidate-search-toolbar" role="group" aria-label="Search controls" data-i18n-attrs="aria-label">
                 <label id="candidate-search-depth-field" class="candidate-head-field" for="candidate-search-depth"><span data-i18n="Search depth">Search depth</span>
-                  <select id="candidate-search-depth"><option value="24" data-i18n="Quick · 24 seeds">Quick · 24 seeds</option><option value="36" selected data-i18n="Thorough · 36 seeds">Thorough · 36 seeds</option><option value="72" data-i18n="Deep · 72 seeds">Deep · 72 seeds</option><option value="120" data-i18n="Extended · 120 seeds">Extended · 120 seeds</option><option value="256" data-i18n="Exhaustive · 256 seeds">Exhaustive · 256 seeds</option><option value="512" data-i18n="Maximum · 512 seeds">Maximum · 512 seeds</option></select>
+                  <select id="candidate-search-depth" data-i18n-attrs="title" title="Choose how many seeds to check against the brief before showing candidates."><option value="24" data-i18n="Quick · 24 seeds">Quick · 24 seeds</option><option value="36" selected data-i18n="Thorough · 36 seeds">Thorough · 36 seeds</option><option value="72" data-i18n="Deep · 72 seeds">Deep · 72 seeds</option><option value="120" data-i18n="Extended · 120 seeds">Extended · 120 seeds</option><option value="256" data-i18n="Exhaustive · 256 seeds">Exhaustive · 256 seeds</option><option value="512" data-i18n="Maximum · 512 seeds">Maximum · 512 seeds</option></select>
                 </label>
                 <!-- Retain the brief's stored field for existing search and
                      autosave readers; Candidates is its only visible editor. -->
@@ -2713,7 +2713,7 @@
                      role="group" aria-labelledby="create-seed-path-title" hidden>
                   <strong id="create-seed-path-title" data-i18n-html="Building {c1} without a search">Building <span id="create-seed-path-seed" data-i18n="this seed">this seed</span> without a search</strong>
                   <button type="button" id="btn-create-seed-exit"
-                          class="text-btn" data-i18n="Search for candidates instead">Search for candidates instead</button>
+                          class="text-btn" data-i18n="Search for candidates instead" data-i18n-attrs="title" title="Leave the single-seed build and look for worlds that fit the brief.">Search for candidates instead</button>
                 </div>
                 <div id="create-world-seed" class="create-choose-seed">
                   <label class="create-seed-field">
@@ -2736,7 +2736,7 @@
                             data-i18n-attrs="title"><span data-i18n="Copy sharing code">Copy sharing code</span></button>
                   </div>
                 </div>
-                <label class="side-note" data-i18n="Surprise me: build from a new random seed instead, and add its card to your collection."><input id="collection-discover" type="checkbox"> Surprise me: build from a new random seed instead, and add its card to your collection.</label>
+                <label class="side-note" data-i18n="Surprise me: build from a new random seed instead, and add its card to your collection."><input id="collection-discover" type="checkbox" data-i18n-attrs="title" title="Surprise me: build from a new random seed instead, and add its card to your collection."> Surprise me: build from a new random seed instead, and add its card to your collection.</label>
                 <small id="create-chosen-settings-note" hidden data-i18n="This variation builds with its own coast and relief settings. Copying the seed alone does not repeat it.">This variation builds with its own coast and relief settings. Copying the seed alone does not repeat it.</small>
                 <dl id="create-choose-figures" class="create-choose-figures"></dl>
                 <div class="create-build-main">
@@ -2750,7 +2750,7 @@
                   <fieldset id="create-make" class="create-make">
                     <legend data-tip="Any world can be rebuilt finer later" data-i18n-attrs="data-tip" data-i18n="What to make">What to make</legend>
                     <label class="create-make-option">
-                      <input type="radio" name="create-make" id="create-make-sketch" value="sketch">
+                      <input type="radio" name="create-make" id="create-make-sketch" value="sketch" data-i18n-attrs="title" title="Sketch resolution — a fast look, blocky coastlines.">
                       <span class="create-make-art"><img src="assets/create/make-sketch.webp" alt="" width="400" height="200" loading="lazy"><img class="is-light" src="assets/create/make-sketch-light.webp" alt="" width="400" height="200" loading="lazy"></span>
                       <strong data-i18n="Sketch world">Sketch world</strong>
                       <span data-i18n="Quarter resolution">Quarter resolution</span>
@@ -2758,7 +2758,7 @@
                       <span class="create-make-memory" data-make-memory="sketch"></span>
                     </label>
                     <label class="create-make-option">
-                      <input type="radio" name="create-make" id="create-make-quick" value="quick">
+                      <input type="radio" name="create-make" id="create-make-quick" value="quick" data-i18n-attrs="title" title="Build at half resolution for a faster first version of the world.">
                       <span class="create-make-art"><img src="assets/create/make-quick.webp" alt="" width="400" height="200" loading="lazy"><img class="is-light" src="assets/create/make-quick-light.webp" alt="" width="400" height="200" loading="lazy"></span>
                       <strong data-i18n="Quick world">Quick world</strong>
                       <span data-i18n="Half resolution">Half resolution</span>
@@ -2766,7 +2766,7 @@
                       <span class="create-make-memory" data-make-memory="quick"></span>
                     </label>
                     <label class="create-make-option">
-                      <input type="radio" name="create-make" id="create-make-full" value="full">
+                      <input type="radio" name="create-make" id="create-make-full" value="full" data-i18n-attrs="title" title="Build the world at full resolution to keep finer terrain and coastlines.">
                       <span class="create-make-art"><img src="assets/create/make-full.webp" alt="" width="400" height="200" loading="lazy"><img class="is-light" src="assets/create/make-full-light.webp" alt="" width="400" height="200" loading="lazy"></span>
                       <strong data-i18n="Full world">Full world</strong>
                       <span data-i18n="Full resolution">Full resolution</span>
@@ -2996,7 +2996,7 @@
               <button type="button" id="btn-create-build-generation" class="btn btn-ghost btn-sm"
                       aria-controls="generation-modal" hidden data-i18n="View generation">View generation</button>
               <button id="btn-generate-full" class="btn btn-ghost create-stage-next"
-                      aria-describedby="create-build-status" data-i18n="Generate world">Generate world</button>
+                      aria-describedby="create-build-status" data-i18n="Generate world" data-i18n-attrs="title" title="Build and save a world using the seed and settings on this sheet.">Generate world</button>
             </div>
           </div>
           <!-- Import/Draw step 6 · Candidates. The confirmed map is the same on
@@ -7780,7 +7780,7 @@
               </div>
               <div class="btn-row">
                 <span id="region-project-parent" class="badge"></span>
-                <a id="region-project-scenes" class="btn btn-ghost btn-sm" href="/scene-studio.html" data-i18n="Linked scene maps">Linked scene maps</a>
+                <a id="region-project-scenes" class="btn btn-ghost btn-sm" href="/scene-studio.html" data-i18n="Linked scene maps" data-i18n-attrs="title" title="Set up a blank scene in feet or metres, or bring a map image of your own.">Linked scene maps</a>
                 <a id="region-project-open-base" class="btn btn-ghost btn-sm disabled" href="#" target="_blank" rel="noopener" aria-disabled="true" data-i18n="Open base PNG">Open base PNG</a>
               </div>
             </header>
@@ -10188,16 +10188,16 @@
             </div>
             <div class="library-head-actions">
               <button type="button" class="btn btn-ghost btn-sm" data-open-shared data-i18n="Open a shared file" data-i18n-attrs="title" title="Choose a .cvxshare file">Open a shared file</button>
-              <button id="btn-open-series" type="button" class="btn btn-ghost btn-sm" aria-controls="series-hub-dialog"><span data-i18n="Series">Series</span></button>
+              <button id="btn-open-series" type="button" class="btn btn-ghost btn-sm" aria-controls="series-hub-dialog" data-i18n-attrs="title" title="Create a series to chart routes between worlds."><span data-i18n="Series">Series</span></button>
               <button id="btn-open-collection" type="button" class="btn btn-ghost btn-sm" aria-controls="world-collection" data-i18n-attrs="title" title="Browse world cards, manage favourites and restore backed-up worlds."><span data-i18n="World collection">World collection</span><span id="library-collection-count"></span></button>
               <button id="btn-open-project-trash" type="button" class="btn btn-ghost btn-sm" aria-controls="trash-section" data-i18n-attrs="title" title="Review deleted worlds and restore the ones you want to keep."><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span data-i18n="Trash">Trash<span id="library-trash-count"></span></span></button>
               <button id="btn-update-all-worlds" type="button" class="btn btn-ghost btn-sm" data-ui-action="update-all-worlds" hidden><svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg><span data-i18n="Update all">Update all</span></button>
             </div>
             <!-- Below Continue when there is a world to continue (library.js). -->
             <div class="btn-row library-actions" id="library-actions">
-              <a class="btn btn-ghost" href="/scene-studio.html"><svg class="icon" aria-hidden="true"><use href="#i-wc-territory"/></svg><span data-i18n="Scene Studio">Scene Studio</span></a>
-              <a class="btn btn-ghost" href="/city-builder.html"><svg class="icon" aria-hidden="true"><use href="#i-sc-settlement"/></svg><span data-i18n="City builder">City builder</span></a>
-              <button class="btn btn-ghost" type="button" id="library-open-tabletop" data-open-tabletop=""><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg><span data-i18n="Tabletop">Tabletop</span></button>
+              <a class="btn btn-ghost" href="/scene-studio.html" data-i18n-attrs="title" title="Set up a blank scene in feet or metres, or bring a map image of your own."><svg class="icon" aria-hidden="true"><use href="#i-wc-territory"/></svg><span data-i18n="Scene Studio">Scene Studio</span></a>
+              <a class="btn btn-ghost" href="/city-builder.html" data-i18n-attrs="title" title="The city builder grows streets, plots and buildings on the town’s own ground, rivers and roads. Open the town from the map, or start a blank one."><svg class="icon" aria-hidden="true"><use href="#i-sc-settlement"/></svg><span data-i18n="City builder">City builder</span></a>
+              <button class="btn btn-ghost" type="button" id="library-open-tabletop" data-open-tabletop="" data-i18n-attrs="title" title="Choose a saved scene to start or resume a table."><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg><span data-i18n="Tabletop">Tabletop</span></button>
               <button id="btn-open-gallery" type="button" class="btn btn-ghost" data-i18n-attrs="title" title="Browse pictures of maps from your saved worlds."><svg class="icon" aria-hidden="true"><use href="#i-gallery"/></svg><span data-i18n="Map gallery">Map gallery</span></button>
               <button type="button" class="btn btn-ghost" data-open-drawing-drafts data-i18n-attrs="title" title="Open a saved drawing or recover work from a draft."><svg class="icon" aria-hidden="true"><use href="#i-sculpt"/></svg><span data-i18n="Drawings &amp; drafts">Drawings &amp; drafts</span></button>
               <button id="btn-import-project" type="button" class="btn btn-ghost" data-i18n-attrs="title" title="Choose a CartoVox backup to restore its world and maps to the Library."><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span data-i18n="Import project backup">Import project backup</span></button>
@@ -10613,7 +10613,7 @@
           <button type="button" id="btn-atlas-pdf-review" class="btn btn-ghost" data-i18n="Check again" data-tip="Read the saved plates again, after drawing them elsewhere" data-i18n-attrs="data-tip">Check again</button>
           <button type="button" id="btn-atlas-pdf-stop" class="btn btn-ghost hidden" data-i18n="Stop export">Stop export</button>
           <button type="button" id="btn-atlas-pdf-refresh" class="btn btn-primary hidden" data-i18n="Refresh sheets and export">Refresh sheets and export</button>
-          <button type="button" id="btn-atlas-pdf-export" class="btn btn-primary" disabled data-i18n="Download PDF">
+          <button type="button" id="btn-atlas-pdf-export" class="btn btn-primary" disabled data-i18n="Download PDF" data-i18n-attrs="title" title="Bind the selected atlas plates into a downloadable PDF.">
             Download PDF
           </button>
         </div>
@@ -10805,7 +10805,7 @@
         </div>
         <div class="modal-foot">
           <button type="button" id="btn-vector-map-cancel" class="btn btn-ghost" data-i18n="Close" data-i18n-attrs="title" title="Dismiss this panel to return to the view beneath it.">Close</button>
-          <button type="button" id="btn-vector-map-export" class="btn btn-primary" data-i18n="Download SVG">Download SVG</button>
+          <button type="button" id="btn-vector-map-export" class="btn btn-primary" data-i18n="Download SVG" data-i18n-attrs="title" title="Save an editable SVG drawing of this map.">Download SVG</button>
         </div>
       </div>
     </template>
@@ -11154,7 +11154,7 @@
         </div>
         <div class="modal-foot">
           <button type="button" id="btn-print-stl-cancel" class="btn btn-ghost" data-i18n="Close" data-i18n-attrs="title" title="Dismiss this panel to return to the view beneath it.">Close</button>
-          <button type="button" id="btn-print-stl-export" class="btn btn-primary" data-i18n="Download STL">Download STL</button>
+          <button type="button" id="btn-print-stl-export" class="btn btn-primary" data-i18n="Download STL" data-i18n-attrs="title" title="Save the selected terrain as a mesh for 3D printing.">Download STL</button>
         </div>
       </div>
     </template>
@@ -11336,7 +11336,7 @@
         </div>
         <div class="modal-foot">
           <button type="button" id="btn-hexcrawl-cancel" class="btn btn-ghost" data-i18n="Close" data-i18n-attrs="title" title="Dismiss this panel to return to the view beneath it.">Close</button>
-          <button type="button" id="btn-hexcrawl-export" class="btn btn-primary" data-i18n="Download hexcrawl">Download hexcrawl</button>
+          <button type="button" id="btn-hexcrawl-export" class="btn btn-primary" data-i18n="Download hexcrawl" data-i18n-attrs="title" title="Export the hex map in the selected format for print or tabletop play.">Download hexcrawl</button>
         </div>
       </div>
     </template>

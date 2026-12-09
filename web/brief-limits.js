@@ -179,7 +179,7 @@
           const metric = node('brief-limit-metric');
           if (metric) metric.innerHTML = data.metrics.map(row => `<option value="${escape(row.id)}">${escape(t(row.label))}${row.unit ? ' (' + escape(row.unit) + ')' : ''}</option>`).join('');
           const presets = node('brief-limit-presets');
-          if (presets) presets.innerHTML = data.presets.map(row => `<button type="button" class="btn btn-ghost btn-sm" data-limit-preset="${escape(row.id)}" data-i18n="${escape(row.label)}">${escape(t(row.label))}</button>`).join('');
+          if (presets) presets.innerHTML = data.presets.map(row => `<button type="button" class="btn btn-ghost btn-sm" data-tip="${escape(t('Add the {name} rules to the world brief.', {name: t(row.label)}))}" data-limit-preset="${escape(row.id)}" data-i18n="${escape(row.label)}">${escape(t(row.label))}</button>`).join('');
           for (const id of ['brief-limit-add-feature', 'brief-limit-add-range']) if (node(id)) node(id).disabled = false;
           if (node('brief-limit-retry')) node('brief-limit-retry').hidden = true;
           for (const kind of ['feature','range']) {

@@ -1306,9 +1306,9 @@
       </section>
       <div class="layout-drawer-intro">
         <p id="layout-summary" data-i18n="Every panel is visible">Every panel is visible</p>
-        <button type="button" class="btn btn-ghost btn-sm" data-layout-reset data-i18n="Show all panels">Show all panels</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-tip="Bring hidden panels back into the workspace." data-layout-reset data-i18n="Show all panels">Show all panels</button>
         <button type="button" class="btn btn-ghost btn-sm"
-                data-settings-layout="expand-panels" data-i18n="Expand default panels">Expand default panels</button>
+                data-tip="Reopen the panels that are expanded in the default layout." data-settings-layout="expand-panels" data-i18n="Expand default panels">Expand default panels</button>
       </div>
       <label class="layout-search-field">
         <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>

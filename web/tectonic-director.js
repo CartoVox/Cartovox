@@ -1380,6 +1380,7 @@
           toggle.className = 'director-stage-toggle';
           toggle.id = `director-stage-toggle-${stage.id}`;
           toggle.dataset.directorStage = stage.id;
+          if (stage.what) toggle.dataset.tip = t(stage.what);
           toggle.textContent = t(labels[stage.id] || stage.label);
           toggle.setAttribute('aria-controls', `director-stage-${stage.id}${
             stage.id === 'audit' ? ' director-problems' : ''}`);

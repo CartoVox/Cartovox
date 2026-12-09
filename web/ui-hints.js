@@ -250,7 +250,7 @@
       }
       if (!control.matches('input, select, textarea')) return '';
       const label = control.closest('label') || control.labels?.[0];
-      const detail = label?.querySelector('[data-control-help]');
+      const detail = label?.querySelector('[data-control-help], .switch-text > small, .composer-field > small:not([role=status]), .field > small:not([role=status])');
       if (detail && noteText(detail)) return noteText(detail);
       const ownTip = label?.getAttribute('data-tip');
       if (ownTip) return said(label, ownTip);
@@ -287,6 +287,13 @@
       if (element.matches('details > summary')) {
         return element.parentElement.open ? t('Fold this section to put its contents away.')
           : t('Expand this section to see its contents.');
+      }
+      if (element.matches('[aria-expanded][aria-controls]')) {
+        const target = doc.getElementById(element.getAttribute('aria-controls').split(/\s+/)[0]);
+        const name = element.getAttribute('aria-label') || element.textContent.trim();
+        if (target && name) return element.getAttribute('aria-expanded') === 'true'
+          ? t('Fold the options for {name}.', {name})
+          : t('Show the options for {name}.', {name});
       }
       if (element.matches('[role=tab]')) {
         const name = element.getAttribute('aria-label') || element.textContent.trim();
