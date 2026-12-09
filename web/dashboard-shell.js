@@ -374,6 +374,7 @@
     Promise.resolve(window.switchTab ? window.switchTab(CREATE_TAB) : openTab(CREATE_TAB))
       .then(() => {
         if (ringworld === 'torus') window.AtlasTorusCreate?.open(recipe);
+        else if (ringworld === 'planet_ring') window.AtlasRingworldCreate?.open(recipe, 'planet_ring');
         else if (ringworld) window.AtlasRingworldCreate?.open(recipe);
         else if (recipe) window.AtlasFlatWorldCreate?.instance?.open(recipe);
         else document.getElementById('btn-flat-world')?.click();
@@ -441,6 +442,11 @@
       if (event.target.closest('[data-open-torus]')) {
         event.preventDefault();
         openHabitatSheet('torus');
+        return;
+      }
+      if (event.target.closest('[data-open-planet-ring]')) {
+        event.preventDefault();
+        openHabitatSheet('planet_ring');
         return;
       }
       if (event.target.closest('[data-open-ringworld]')) {

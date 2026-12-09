@@ -640,14 +640,20 @@ def _ring_system_story_records(root: str) -> List[Optional[Dict[str, Any]]]:
     if not system:
         return []
     rings = system.get("rings") or []
+    planet = system.get("planet") if system.get("system_mode") == "planet_ring" else None
+    member_names = ([str(planet.get("name") or "")] if planet else []) + [str(r.get("name") or "") for r in rings]
     out: List[Optional[Dict[str, Any]]] = [
         record(
-            "gazetteer", "places", "world:world", system.get("name") or "Ring system",
-            f"ring system · {len(rings)} rings",
-            " ".join(str(r.get("name") or "") for r in rings),
-            kind_label="Ring system",
+            "gazetteer", "places", "world:world", system.get("name") or ("Planet + ring" if planet else "Ring system"),
+            "Planet + ring" if planet else f"ring system · {len(rings)} rings",
+            " ".join(n for n in member_names if n),
+            kind_label="Planet + ring" if planet else "Ring system",
             open={"type": "gazetteer", "id": "world:world"},
-            aliases=["ring system", system.get("preset") or "", *[str(r.get("name") or "") for r in rings]],
+            aliases=[
+                "planet + ring" if planet else "ring system",
+                system.get("habitat_mode") or system.get("preset") or "",
+                *member_names,
+            ],
         )
     ]
     story = load_shared_story(root)

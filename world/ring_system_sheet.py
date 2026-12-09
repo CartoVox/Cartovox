@@ -149,10 +149,33 @@ def _draw_system_diagram(figure, system: Mapping[str, Any], rings: list[dict[str
     planet = system.get("planet")
     if planet:
         from matplotlib.patches import Circle
-        globe_r = radii[0] * planet["radius_km"] / rings[0]["radius_km"]
-        axes.add_patch(Circle((0, 0), globe_r, facecolor="#548799", edgecolor=INK, zorder=4))
-        axes.text(0, 0, plain(textwrap.shorten(planet["name"], width=25, placeholder="…")),
-                  ha="center", va="center", color="white", fontsize=8 * scale, zorder=7)
+        raw_globe_r = radii[0] * float(planet["radius_km"]) / max(float(rings[0]["radius_km"]), 1.0)
+        globe_r = max(0.14, min(radii[0] * 0.88, raw_globe_r))
+        # Draw radial tether lines for outside orbital rings.
+        if system.get("habitat_mode") == "outside":
+            plane = rings[0].get("plane") or {}
+            tilt_r = float(plane.get("tilt_deg") or 0.0)
+            node_r = float(plane.get("node_deg") or 0.0)
+            tether_angles = (0.0, math.pi) if abs(tilt_r) >= 1.0 else (0.0, math.pi / 2, math.pi, 1.5 * math.pi)
+            tu_in, tv_in, _ = _project_ring(globe_r, tilt_r, node_r, samples=361)
+            tu_out, tv_out, _ = _project_ring(radii[0], tilt_r, node_r, samples=361)
+            for ang in tether_angles:
+                idx_pt = int(round(ang / math.tau * 360)) % 360
+                axes.plot([tu_in[idx_pt], tu_out[idx_pt]], [tv_in[idx_pt], tv_out[idx_pt]],
+                          color=INK, lw=1.0 * scale, ls="--", alpha=0.8, zorder=5)
+        axes.add_patch(Circle((0, 0), globe_r * 1.08, facecolor="#9bc2cf", edgecolor="none", alpha=0.35, zorder=3))
+        axes.add_patch(Circle((0, 0), globe_r, facecolor="#3f7387", edgecolor=INK, lw=0.9 * scale, zorder=4))
+        p_label = plain(textwrap.shorten(str(planet["name"]), width=22, placeholder="…"))
+        if globe_r >= 0.24:
+            axes.text(0, 0, p_label, ha="center", va="center", color="white",
+                      fontsize=8.2 * scale, weight="bold", zorder=7)
+        else:
+            axes.annotate(
+                p_label, xy=(0, -globe_r), xytext=(0, -globe_r - 0.16),
+                ha="center", va="top", fontsize=7.6 * scale, weight="bold", color=INK, zorder=8,
+                bbox={"boxstyle": "round,pad=0.22", "fc": PAPER_BG, "ec": INK, "lw": 0.6 * scale},
+                arrowprops={"arrowstyle": "-", "color": INK, "lw": 0.65 * scale},
+            )
     else:
         # Central shared star with halo.
         axes.plot(0.0, 0.0, marker="o", ms=18.0 * scale, color=STAR_HALO,
@@ -207,7 +230,7 @@ def _draw_system_diagram(figure, system: Mapping[str, Any], rings: list[dict[str
 
 
 def _draw_tilt_inset(figure, rings: list[dict[str, Any]], radii: list[float],
-                     scale: float, language: str) -> None:
+                     scale: float, language: str, *, has_planet: bool = False) -> None:
     axes = figure.add_axes((0.580, 0.625, 0.185, 0.215))
     axes.set(xlim=(-1.12, 1.12), ylim=(-0.92, 0.92), aspect="equal")
     axes.set_facecolor(PANEL_BG)
@@ -218,8 +241,9 @@ def _draw_tilt_inset(figure, rings: list[dict[str, Any]], radii: list[float],
     axes.set_yticks([])
 
     axes.plot([-1.02, 1.02], [0.0, 0.0], color=RULE, lw=0.65 * scale, ls="--", zorder=1)
-    axes.plot(0.0, 0.0, marker="o", ms=5.5 * scale, color=STAR_CORE,
-              markeredgecolor=INK, markeredgewidth=0.45 * scale, zorder=5)
+    axes.plot(0.0, 0.0, marker="o", ms=(7.5 if has_planet else 5.5) * scale,
+              color="#3f7387" if has_planet else STAR_CORE,
+              markeredgecolor=INK, markeredgewidth=0.5 * scale, zorder=5)
     for idx, (ring, disp_r) in enumerate(zip(rings, radii)):
         plane = ring.get("plane") or {}
         tilt = float(plane.get("tilt_deg") or 0.0)
@@ -292,12 +316,60 @@ def _draw_syzygy_inset(figure, system: Mapping[str, Any], rings: list[dict[str, 
               ha="center", va="bottom")
 
 
+def _draw_coupled_inset(figure, system: Mapping[str, Any], scale: float, language: str) -> None:
+    """Top-right inset for a planet + ring world: mode, gravity, eclipse & shine."""
+    from .planet_ring import physics_summary
+    phys = physics_summary(system)
+    axes = figure.add_axes((0.782, 0.625, 0.186, 0.215))
+    axes.set(xlim=(0.0, 1.0), ylim=(0.0, 1.0))
+    axes.set_facecolor(PANEL_BG)
+    for spine in axes.spines.values():
+        spine.set_edgecolor(RULE)
+        spine.set_linewidth(0.65 * scale)
+    axes.set_xticks([])
+    axes.set_yticks([])
+
+    mode_key = {
+        "orbit": "Orbiting habitat",
+        "inside": "Inner surface · spin gravity",
+        "outside": "Outer highway · planet gravity",
+    }.get(phys["habitat_mode"], "Planet + ring")
+    axes.set_title(plain(say(Text("Coupled light"), language)),
+                   fontsize=8.8 * scale, weight="bold", color=INK, pad=4 * scale)
+
+    lines = [
+        plain(textwrap.shorten(say(Text(mode_key), language), width=28, placeholder="…")),
+        plain(say(Text("Gravity {g} m/s² · Day {h} h",
+                       g=Figure(phys["floor_gravity_ms2"], ".2f"),
+                       h=Figure(phys["ring_day_hours"], ".2f")), language)),
+    ]
+    if phys["habitat_mode"] == "outside":
+        lines.append(plain(say(Text("Altitude {alt} km · {n} tethers",
+                                    alt=Figure(phys["altitude_km"], ",.0f"),
+                                    n=phys["tether_count"]), language)))
+        lines.append(plain(say(Text("Ringshine {shine} W/m²",
+                                    shine=Figure(phys["ringshine_wm2"], ".1f")), language)))
+    else:
+        lines.append(plain(say(Text("Eclipse {ecl} h/cycle (equinox)",
+                                    ecl=Figure(phys["eclipse_equinox_hours"], ".2f")), language)))
+        lines.append(plain(say(Text("Planetshine {p} · Ringshine {r} W/m²",
+                                    p=Figure(phys["planetshine_wm2"], ".1f"),
+                                    r=Figure(phys["ringshine_wm2"], ".1f")), language)))
+    ys = (0.80, 0.58, 0.36, 0.15)
+    for idx, (y_pos, text) in enumerate(zip(ys, lines)):
+        axes.text(0.5, y_pos, text, ha="center", va="center",
+                  fontsize=(7.4 if idx == 0 else 6.8) * scale,
+                  weight="bold" if idx == 0 else "normal",
+                  color=INK if idx < 2 else MUTED)
+
+
 def _draw_ring_table(figure, system: Mapping[str, Any], rings: list[dict[str, Any]],
                      scale: float, language: str) -> None:
     clock = system.get("clock") or {}
     prec_on = bool(clock.get("precession_enabled", False))
+    planet = system.get("planet") if system.get("system_mode") == "planet_ring" else None
     x0, top, width, height = 0.580, 0.578, 0.388, 0.455
-    heading = say(Text("Rings in this system"), language)
+    heading = say(Text("Bodies in this system") if planet else Text("Rings in this system"), language)
     figure.text(x0, top, plain(heading), va="top", fontsize=10.2 * scale, weight="bold", color=INK)
 
     # Rule under heading.
@@ -306,13 +378,43 @@ def _draw_ring_table(figure, system: Mapping[str, Any], rings: list[dict[str, An
         _hline(figure, x0, x0 + width, line_y, color=RULE, lw=0.8 * scale)
     )
 
-    # Dynamically size rows so 2 to 6 rings fit cleanly with zero overlap.
-    n = max(len(rings), 1)
+    # Dynamically size rows so 2 to 6 entries fit cleanly with zero overlap.
+    n = max(len(rings) + (1 if planet else 0), 1)
     avail = height - 0.042
     row_step = min(0.092, avail / n)
     name_size = min(9.2, max(7.4, row_step * 96.0)) * scale
     detail_size = min(7.9, max(6.4, row_step * 82.0)) * scale
     y = line_y - 0.016
+
+    if planet:
+        from .planet_ring import physics_summary
+        phys = physics_summary(system)
+        figure.text(
+            x0 + 0.008, y - 0.003, "P",
+            va="top", ha="center", fontsize=7.6 * scale, weight="bold", color="white",
+            bbox={"boxstyle": "circle,pad=0.20", "fc": "#3f7387", "ec": "none"},
+        )
+        p_title = f"{planet['name']} · {say(Text('Planet'), language)}"
+        figure.text(x0 + 0.028, y, plain(textwrap.shorten(p_title, width=42, placeholder="…")),
+                    va="top", fontsize=name_size, weight="bold", color=INK)
+        p_geom = say(
+            Text(
+                "Radius {radius} km · Gravity {g} m/s² · Tilt {tilt}°",
+                radius=Figure(float(planet["radius_km"]), ",.0f"),
+                g=Figure(float(planet["gravity"]), ".2f"),
+                tilt=Figure(float(planet["axial_tilt_deg"]), ".1f"),
+            ),
+            language,
+        )
+        figure.text(x0 + 0.028, y - row_step * 0.34, plain(p_geom), va="top",
+                    fontsize=detail_size, color=INK)
+        p_notes = [
+            say(Text("Day {hours} h", hours=Figure(float(planet["day_length_hours"]), ".1f")), language),
+            say(Text("Ringshine {shine} W/m²", shine=Figure(phys["ringshine_wm2"], ".1f")), language),
+        ]
+        figure.text(x0 + 0.028, y - row_step * 0.64, plain(" · ".join(p_notes)), va="top",
+                    fontsize=detail_size * 0.94, color=MUTED)
+        y -= row_step
 
     for idx, ring in enumerate(rings, 1):
         colour = RING_PALETTE[(idx - 1) % len(RING_PALETTE)]
@@ -421,7 +523,26 @@ def draw(world_dir: str, *, fmt: str = "svg", paper: str = "a4", language: str =
         language,
     )
     if planet := system.get("planet"):
-        subtitle = f"{say(Text('Planet + ring'), language)} · {planet['name']} · {planet['radius_km']:,.0f} km"
+        mode_key = {
+            "orbit": "Orbiting habitat",
+            "inside": "Inner surface · spin gravity",
+            "outside": "Outer highway · planet gravity",
+        }.get(str(system.get("habitat_mode") or ""), "Planet + ring")
+        paired_story = (
+            say(Text("Shared story across planet and ring"), language)
+            if shared
+            else say(Text("Independent per body"), language)
+        )
+        subtitle = say(
+            Text(
+                "{kind} · {mode} · Star {flux} W/m² · {story}",
+                kind=say(Text("Planet + ring"), language),
+                mode=say(Text(mode_key), language),
+                flux=Figure(flux, ",.0f"),
+                story=paired_story,
+            ),
+            language,
+        )
     figure.text(0.032, 0.900, plain(subtitle), va="top", fontsize=9.2 * scale, color=MUTED)
     figure.text(0.968, 0.950, plain(say(Text("Ring system sheet"), language)),
                 va="top", ha="right", fontsize=9.4 * scale, weight="bold", color=MUTED)
@@ -429,8 +550,10 @@ def draw(world_dir: str, *, fmt: str = "svg", paper: str = "a4", language: str =
 
     # Main schematic, insets, and ring catalogue table
     _draw_system_diagram(figure, system, rings, radii, scale, language)
-    _draw_tilt_inset(figure, rings, radii, scale, language)
-    if not planet:
+    _draw_tilt_inset(figure, rings, radii, scale, language, has_planet=bool(planet))
+    if planet:
+        _draw_coupled_inset(figure, system, scale, language)
+    else:
         _draw_syzygy_inset(figure, system, rings, scale, language)
     _draw_ring_table(figure, system, rings, scale, language)
 
@@ -440,9 +563,11 @@ def draw(world_dir: str, *, fmt: str = "svg", paper: str = "a4", language: str =
     if story:
         peoples = len(story.get("spanning_peoples") or ())
         routes = len(story.get("inter_ring_routes") or ())
-        eras = len(story.get("timeline" if planet else "chronicle") or ())
+        eras = len(story.get("timeline") or story.get("chronicle") or ())
         footer_left = say(
             Text(
+                "Shared story: {peoples} spanning peoples · {routes} routes · {eras} chronicle entries"
+                if planet else
                 "Shared story: {peoples} spanning peoples · {routes} inter-ring routes · {eras} chronicle entries",
                 peoples=peoples,
                 routes=routes,
@@ -451,9 +576,16 @@ def draw(world_dir: str, *, fmt: str = "svg", paper: str = "a4", language: str =
             language,
         )
     elif shared:
-        footer_left = say(Text("Shared story across all rings"), language)
+        footer_left = say(
+            Text("Shared story across planet and ring") if planet else Text("Shared story across all rings"),
+            language,
+        )
     else:
-        footer_left = say(Text("Each ring keeps its own peoples, lore and history."), language)
+        footer_left = say(
+            Text("Planet and ring each keep their own peoples, lore and history.")
+            if planet else Text("Each ring keeps its own peoples, lore and history."),
+            language,
+        )
     figure.text(0.032, 0.064, plain(footer_left), va="top", fontsize=8.0 * scale, color=MUTED)
     seed_note = say(Text("Seed {seed} · CartoVox", seed=system.get("seed", "")), language)
     figure.text(0.968, 0.064, plain(seed_note), va="top", ha="right", fontsize=8.0 * scale, color=MUTED)

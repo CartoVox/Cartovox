@@ -178,8 +178,13 @@ def weave_shared_story(world_dir: str, system: Mapping[str, Any], *,
 
     rng = random.Random(int(system.get("seed") or 0) * 1009 + 71)
     system_name = str(system.get("name") or "Ring System")
+    paired = system.get("system_mode") == "planet_ring"
     primary_id = str(system.get("primary_ring_id") or ordered_snaps[0]["id"])
     primary = snaps_by_id.get(primary_id) or ordered_snaps[0]
+    if paired and system.get("planet", {}).get("id") in snaps_by_id:
+        planet_snap = snaps_by_id[system["planet"]["id"]]
+        if planet_snap["realms"] or not primary["realms"]:
+            primary = planet_snap
     clock = system.get("clock") if isinstance(system.get("clock"), Mapping) else {}
     syzygy_days = float(clock.get("syzygy_days") or DEFAULT_SYZYGY_DAYS)
     precession_on = bool(clock.get("precession_enabled", False))
@@ -242,8 +247,7 @@ def weave_shared_story(world_dir: str, system: Mapping[str, Any], *,
 
     # 2. Inter-ring trade & travel routes (neighbouring rings by radius).
     by_radius = [snaps_by_id[row["id"]] for row in rings_by_radius(system) if row["id"] in snaps_by_id]
-    paired = system.get("system_mode") == "planet_ring"
-    if paired:
+    if paired and system["planet"]["id"] in snaps_by_id:
         by_radius.insert(0, snaps_by_id[system["planet"]["id"]])
     route_pairs: list[tuple[dict[str, Any], dict[str, Any]]] = []
     for i in range(len(by_radius) - 1):
@@ -286,14 +290,39 @@ def weave_shared_story(world_dir: str, system: Mapping[str, Any], *,
         })
 
         if paired:
-            from .ui_text import Text, say as translate
-            transport = "tether" if system["habitat_mode"] == "outside" else "shuttle"
+            from .planet_ring import tether_specs
+            from .ui_text import Figure, Text, say as translate
+            lang = str(system.get("language") or "en")
+            transport = "tether" if system.get("habitat_mode") == "outside" else "shuttle"
             service = Text("Tether elevator") if transport == "tether" else Text("Orbital shuttle")
-            description = translate(Text("{service} between {home} and {habitat} carries passengers and {goods}.",
-                                   service=service, home=a["name"], habitat=b["name"],
-                                   goods=inter_ring_routes[-1]["goods"]), system.get("language", "en"))
-            inter_ring_routes[-1].update(name=f"{a['name']} – {b['name']}", mode=transport,
-                                        window_days=None, description=description)
+            tethers = list(system.get("tethers") or tether_specs(system))
+            tether_names = ", ".join(str(row.get("name") or "") for row in tethers)
+            if transport == "tether" and tether_names:
+                description = translate(
+                    Text(
+                        "{service} ({tethers}) climbs {altitude} km between {home} and {habitat}, carrying passengers and {goods}.",
+                        service=service, tethers=tether_names, altitude=Figure(radial_gap, ",.0f"),
+                        home=a["name"], habitat=b["name"], goods=inter_ring_routes[-1]["goods"],
+                    ),
+                    lang,
+                )
+            else:
+                description = translate(
+                    Text(
+                        "{service} between {home} and {habitat} carries passengers and {goods}.",
+                        service=service, home=a["name"], habitat=b["name"],
+                        goods=inter_ring_routes[-1]["goods"],
+                    ),
+                    lang,
+                )
+            inter_ring_routes[-1].update(
+                name=f"{a['name']} – {b['name']}",
+                mode=transport,
+                transport_mode=transport,
+                window_days=None,
+                tethers=tethers if transport == "tether" else [],
+                description=description,
+            )
 
     # 3. Shared system timeline & Chronicle eras.
     first_span = spanning_peoples[0]
@@ -438,17 +467,115 @@ def weave_shared_story(world_dir: str, system: Mapping[str, Any], *,
     ]
 
     if paired:
-        # No syzygy among sibling rings. The first crossing is the event
-        # that joins these bodies, with endpoints shared by both dossiers.
-        shared_timeline = [{
-            "id": f"{_ERA_PREFIX}era-crossing", "era": first_route["name"], "year": str(-year_shift),
-            "summary": first_span["summary"], "shared_story": True,
-            "events": [{"id": f"{_ERA_PREFIX}ev-first-crossing", "year": str(-year_shift),
-                        "event": first_route["description"], "location": first_route["destination"],
-                        "participants": [first_span["name"]], "ring_id": primary["id"],
-                        "ring_name": primary["name"], "shared_story": True,
-                        "canon_status": "generated_suggestion"}],
-        }]
+        # Planet + ring shared Chronicle: no sibling-ring syzygy; instead anchor
+        # on the home world, the first ascent by tether or shuttle (and any fall
+        # or recovery), the trade charter, and the shared present.
+        planet_info = system.get("planet") or {}
+        planet_snap = snaps_by_id.get(planet_info.get("id") or "planet") or ordered_snaps[0]
+        ring_snap = next((s for s in ordered_snaps if s["id"] != planet_snap["id"]), primary)
+        transport = "tether" if system.get("habitat_mode") == "outside" else "shuttle"
+        via = "the orbital tether elevators" if transport == "tether" else "orbital shuttles"
+        fate = str(planet_info.get("home_fate") or "")
+        ascent_title = (
+            f"The Exodus to {ring_snap['name']}" if fate in ("ruined", "recovering")
+            else f"The Raising of {ring_snap['name']}" if transport == "tether"
+            else f"First Ascent to {ring_snap['name']}"
+        )
+        ascent_summary = (
+            f"Following the fall of {planet_snap['name']}, survivors establish {ring_snap['name']} "
+            f"above their ruined home, watching its recovery from orbit."
+            if fate == "recovering"
+            else f"After the catastrophe on {planet_snap['name']}, settlers withdraw to {ring_snap['name']} "
+                 f"overhead while preserving records of the world below."
+            if fate == "ruined"
+            else f"Expeditions from {planet_snap['name']} reach {ring_snap['name']} via {via}, "
+                 f"binding the planet and its habitat into one shared history."
+        )
+        shared_timeline = [
+            {
+                "id": f"{_ERA_PREFIX}era-founding",
+                "era": f"Early Ages of {planet_snap['name']}",
+                "year": f"-{900 + year_shift}",
+                "summary": (
+                    f"Civilisation gathers round {planet_snap['capital']} on {planet_snap['name']} "
+                    f"beneath the shadow arc of {ring_snap['name']}."
+                ),
+                "shared_story": True,
+                "events": [{
+                    "id": f"{_ERA_PREFIX}ev-primary-hearth",
+                    "year": f"-{900 + year_shift}",
+                    "event": f"[[{planet_snap['capital']}]] rises as the anchor hearth of {planet_snap['name']}.",
+                    "participants": [first_span["home_realm"], planet_snap["capital"]],
+                    "location": planet_snap["capital"],
+                    "ring_id": planet_snap["id"],
+                    "ring_name": planet_snap["name"],
+                    "shared_story": True,
+                    "canon_status": "generated_suggestion",
+                }],
+            },
+            {
+                "id": f"{_ERA_PREFIX}era-crossing",
+                "era": ascent_title,
+                "year": f"-{360 + year_shift}",
+                "summary": ascent_summary,
+                "shared_story": True,
+                "events": [{
+                    "id": f"{_ERA_PREFIX}ev-first-crossing",
+                    "year": f"-{360 + year_shift}",
+                    "event": first_route["description"],
+                    "location": first_route["destination"],
+                    "participants": [first_span["name"], planet_snap["name"], ring_snap["name"]],
+                    "ring_id": ring_snap["id"],
+                    "ring_name": ring_snap["name"],
+                    "shared_story": True,
+                    "canon_status": "generated_suggestion",
+                }],
+            },
+            {
+                "id": f"{_ERA_PREFIX}era-charter",
+                "era": "Tether Trade Charter" if transport == "tether" else "Orbital Shuttle Charter",
+                "year": f"-{120 + year_shift}",
+                "summary": (
+                    f"Scheduled crossings by {via} bind {first_route['origin']} ({planet_snap['name']}) "
+                    f"and {first_route['destination']} ({ring_snap['name']})."
+                ),
+                "shared_story": True,
+                "events": [{
+                    "id": f"{_ERA_PREFIX}ev-trade-charter",
+                    "year": f"-{120 + year_shift}",
+                    "event": (
+                        f"{first_route['name']} opens regular passenger and cargo service carrying {first_route['goods']}."
+                    ),
+                    "location": first_route["origin"],
+                    "participants": [first_route["origin"], first_route["destination"]],
+                    "ring_id": planet_snap["id"],
+                    "ring_name": planet_snap["name"],
+                    "shared_story": True,
+                    "canon_status": "generated_suggestion",
+                }],
+            },
+            {
+                "id": f"{_ERA_PREFIX}era-present",
+                "era": f"{system_name} Today",
+                "year": "Present",
+                "summary": (
+                    f"Today {planet_snap['name']} and {ring_snap['name']} share {len(spanning_peoples)} spanning "
+                    f"lineages connected by {via}."
+                ),
+                "shared_story": True,
+                "events": [{
+                    "id": f"{_ERA_PREFIX}ev-present-system",
+                    "year": "Present",
+                    "event": f"{planet_snap['name']} and {ring_snap['name']} share one Chronicle across both bodies.",
+                    "location": ring_snap["capital"],
+                    "participants": [planet_snap["name"], ring_snap["name"]],
+                    "ring_id": ring_snap["id"],
+                    "ring_name": ring_snap["name"],
+                    "shared_story": True,
+                    "canon_status": "generated_suggestion",
+                }],
+            },
+        ]
 
     story_doc: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,

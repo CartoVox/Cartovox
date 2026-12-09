@@ -28,6 +28,7 @@ def open_world_shape(page, shape):
 LIBRARY_SHAPES = {
     'disc': '[data-create-choice="disc"]',
     'ringworld': '[data-open-ringworld]',
+    'planet_ring': '[data-open-planet-ring]',
     'torus': '[data-open-torus]',
     'flat': '[data-open-flat-world]',
 }

@@ -319,8 +319,9 @@ def apply_setup(world_id, world_dir, body, context):
             or (ring_sys.get("shared_story") and rings_to_rebuild)
         )
         if changed:
+            from world.ring_system import system_members
             forecast = ring_system_rebuild_cost(
-                ring_sys["rings"], rebuild_ids=rings_to_rebuild, story_pass=story_pass, room=machine_room(),
+                system_members(ring_sys), rebuild_ids=rings_to_rebuild, story_pass=story_pass, room=machine_room(),
             )
     if body.get("preview") is True or not changed:
         resp = {"changed": changed, "terrain": _terrain(sheet_dir, source["kind"], changes, saved)}
@@ -405,9 +406,13 @@ def apply_setup(world_id, world_dir, body, context):
         elif source["kind"] in {"flat", "torus", "ringworld"}:
             rebuild_flat_settings(handle, world_dir, kind="edit", label=label, settings=changes, sheet_dir=sheet_dir)
         else:
+            target_dir = sheet_dir if ring_sys is not None else world_dir
             run_erosion_accept(handle, ErosionAcceptSpec(
-                world_id, world_dir, seed, preset, label, changes, {**saved, **changes},
+                world_id, target_dir, seed, preset, label, changes, {**saved, **changes},
                 revision_kind="edit", subject="world_setup", setup=setup))
+            if ring_sys is not None and ring_sys.get("shared_story"):
+                from world.ring_system_story import weave_shared_story
+                weave_shared_story(world_dir, ring_sys, log_callback=handle.log)
 
     mem_bytes = int(forecast["peak_bytes"]) if forecast is not None else saved_world_estimate_bytes(sheet_dir)
     return _launch(context, JobLaunch(world_id=world_id, seed=seed, preset=preset,

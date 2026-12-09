@@ -331,7 +331,8 @@ def test_world_shapes_menu_holds_every_shape_start(atlas_page):
           && el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1);
     })""")
     for selector in ('[data-create-choice="disc"][data-open-tab="explorer"]', '[data-open-ringworld]',
-                     '[data-open-torus]', '[data-open-flat-world][data-depth="advanced"]'):
+                     '[data-open-planet-ring]', '[data-open-torus]',
+                     '[data-open-flat-world][data-depth="advanced"]'):
         expect(menu.locator(selector)).to_have_count(1)
     page.keyboard.press('Escape')
     expect(menu).to_be_hidden()
@@ -343,7 +344,7 @@ def test_world_shapes_menu_holds_every_shape_start(atlas_page):
     expect(menu).to_be_hidden()
     page.evaluate("atlasAppSettings.set({workspace:{surface:'essentials'}})")
     card.click()
-    expect(rows.filter(visible=True)).to_have_count(3)
+    expect(rows.filter(visible=True)).to_have_count(4)
     expect(menu.locator('[data-open-flat-world]')).to_be_hidden()
     page.keyboard.press('ArrowUp')
     expect(menu.locator('[data-open-torus]')).to_be_focused()

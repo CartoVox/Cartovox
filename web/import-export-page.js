@@ -54,9 +54,20 @@
     const system = root.AtlasImportExportRingSystem?.() || null;
     const rings = system?.planet ? [system.planet, ...system.rings] : (system?.rings || []);
     const isSystem = rings.length >= 2;
-    if (ringRow) ringRow.hidden = !isSystem;
+    if (ringRow) {
+      ringRow.hidden = !isSystem;
+      const ringLabel = ringRow.querySelector('label span');
+      if (ringLabel) {
+        const labelKey = system?.planet ? 'Body to export' : 'Ring to export';
+        ringLabel.dataset.i18n = labelKey;
+        ringLabel.textContent = t(labelKey);
+      }
+    }
     if (sheetRow) sheetRow.hidden = !isSystem;
     if (ringSel) {
+      ringSel.title = t(system?.planet
+        ? 'Choose whether to export the planet or its habitat ring.'
+        : 'Choose which ring in this system to export.');
       ringSel.replaceChildren();
       if (isSystem) {
         for (const ring of rings) {

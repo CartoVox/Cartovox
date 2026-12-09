@@ -607,7 +607,7 @@
         if (peak) figures.push(['Highest peak', peak, '']);
       }
       const rows = [];
-      if (system) rows.push(['Ring system', ringNames(world).join(', ')]);
+      if (system) rows.push([system.planet ? 'Planet + ring' : 'Ring system', ringNames(world).join(', ')]);
       if (finite(world.seed)) rows.push(['Seed', `#${world.seed}`]);
       // The folder it is saved in, named for it; Show folder opens it.
       if (world.id) rows.push(['Folder', world.id]);
@@ -902,7 +902,10 @@
         const ringCount = (count, singular, plural) => String(count) === '1' ? t(singular, { count: countText(count) })
           : t(plural, { count: countText(count) });
         const ringLand = value => context.displayUnit('million-area-km2', value, 2);
-        const ringBreakdown = ringSystem ? `<p class="card-details card-ring-facts">${(ringSystem.rings || [])
+        const ringBodies = ringSystem
+          ? (ringSystem.planet ? [ringSystem.planet, ...(ringSystem.rings || [])] : (ringSystem.rings || []))
+          : [];
+        const ringBreakdown = ringSystem ? `<p class="card-details card-ring-facts">${ringBodies
           .map(ring => {
             const facts = [ring.name || ring.id];
             if (ring.built) {

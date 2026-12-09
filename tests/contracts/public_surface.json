@@ -193,6 +193,7 @@
     "data:button:data-open-manual=|occurrence:1": "button",
     "data:button:data-open-manual=|occurrence:2": "button",
     "data:button:data-open-manual=|occurrence:3": "button",
+    "data:button:data-open-planet-ring=": "button",
     "data:button:data-open-ringworld=": "button",
     "data:button:data-open-shared=|occurrence:1": "button",
     "data:button:data-open-shared=|occurrence:2": "button",

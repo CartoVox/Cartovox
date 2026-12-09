@@ -93,6 +93,7 @@
       ['flat', 'Flat world', '[data-open-flat-world]', 'Flat world workshop', 'flat sheet plane'],
       ['torus', 'Doughnut planet', '[data-open-torus]', 'Doughnut planet workshop', 'torus donut doughnut planet'],
       ['ringworld', 'Ringworld', '[data-open-ringworld]', 'Ringworld workshop', 'ring world habitat cylinder'],
+      ['planet_ring', 'Planet + ring', '[data-open-planet-ring]', 'Planet + ring workshop', 'planet ring orbital elevator tether habitat'],
       ['disc', 'Disc world', '#home-shapes-menu [data-create-choice="disc"]', 'A disc world', 'disc disk world'],
     ];
     const settingsTab = name => () => doc.getElementById('app-settings-host')?.settingsSurface?.open(name);

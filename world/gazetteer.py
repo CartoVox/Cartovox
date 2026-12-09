@@ -7232,10 +7232,42 @@ def _ring_system_dossier_section(system_root: str, system: Mapping[str, Any]) ->
     ]
     items = []
     if system.get("system_mode") == "planet_ring":
+        from .planet_ring import physics_summary, tether_specs
         planet = system["planet"]
-        facts = [facts[0], _fact(Text("Planet"), planet["name"], MEASURED), facts[-1]]
-        items.append({"kind": "world", "title": planet["name"],
-                      "text": f"R = {planet['radius_km']:,.1f} km", "status": MEASURED})
+        phys = physics_summary(system)
+        mode_labels = {
+            "orbit": Text("Orbiting habitat"),
+            "inside": Text("Inner surface · spin gravity"),
+            "outside": Text("Outer highway · planet gravity"),
+        }
+        facts = [
+            _fact(Text("System"), str(system.get("name") or ""), MEASURED),
+            _fact(Text("Planet"), planet["name"], MEASURED),
+            _fact(Text("Habitat mode"), mode_labels.get(phys["habitat_mode"], Text("Planet + ring")), MEASURED),
+            _fact(Text("Shared star"), Text("{flux} W/m²", flux=f"{float(star.get('stellar_irradiance_wm2') or 1361):,.0f}"), MEASURED),
+            _fact(
+                Text("Orbital tethers") if phys["habitat_mode"] == "outside" else Text("Planet eclipse"),
+                Text("{count} tethers ({altitude} km)", count=phys["tether_count"], altitude=f"{phys['altitude_km']:,.0f}")
+                if phys["habitat_mode"] == "outside"
+                else Text("{low}–{high} h per cycle", low=f"{phys['eclipse_min_hours']:.2f}", high=f"{phys['eclipse_max_hours']:.2f}"),
+                MEASURED,
+            ),
+            _fact(Text("Story"), Text("Shared across planet and ring") if shared else Text("Independent per body"), AUTHORED),
+        ]
+        items.append({
+            "kind": "world",
+            "title": planet["name"],
+            "text": f"R = {planet['radius_km']:,.1f} km · {planet['gravity']:.2f} m/s² · ringshine {phys['ringshine_wm2']:.1f} W/m²",
+            "status": MEASURED,
+        })
+        if phys["habitat_mode"] == "outside":
+            for tether in list(system.get("tethers") or tether_specs(system)):
+                items.append({
+                    "kind": "tether",
+                    "title": str(tether["name"]),
+                    "text": f"0°N, {tether['lon']:g}° · {tether['altitude_km']:,.0f} km",
+                    "status": MEASURED,
+                })
     for row in rings:
         rid = str(row["id"])
         plane = row.get("plane") or {}
