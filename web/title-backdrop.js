@@ -302,13 +302,13 @@
       // frames a second at one pixel per CSS pixel, so the menu beside it
       // keeps its share of a busy CPU. A graphics card keeps the full turn.
       screen.classList.remove('is-world-still');
-      softwareGlobe = softwareRenderer(globe.renderer?.getContext?.());
-      describePreview();
-      if (softwareGlobe) {
+      if (softwareRenderer(globe.renderer?.getContext?.())) {
+        softwareGlobe = true;
         globe.options.fps = 30;
         globe.renderer.setPixelRatio?.(1);
         globe.onResize?.();
       }
+      describePreview();
       // Back a little from the World map's framing, so the planet's
       // atmosphere fits inside the canvas instead of being cut square.
       globe.camera.position.z = 2.62;
@@ -435,9 +435,14 @@
         settleRing('sheet');
         return;
       }
-      const safe = await safeGraphics();
+      if (await safeGraphics()) {
+        if (asked === ringAsked && title.isShown() && title.world()?.id === world.id) {
+          holdArtwork();
+          settleRing('sheet');
+        }
+        return;
+      }
       if (asked !== ringAsked || !title.isShown() || title.world()?.id !== world.id) return;
-      if (safe) { holdArtwork(); settleRing('sheet'); return; }
       // A canvas keeps the one context it was ever given, lost or refused:
       // each band is drawn on a fresh one.
       const used = doc.getElementById('title-ring-canvas');
