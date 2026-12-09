@@ -281,6 +281,13 @@
             detail: t('The coasts before and after the sea shaped them are being counted.') } });
           if (!response.ok) throw new Error(data.error || t('the coasts could not be read'));
           if (!currentWorld(version, loadVersion, worldId)) return null;
+          const unavailable = Helpers.notOnFlatWorld(data);
+          el('coast-lab-body')?.classList.toggle('is-unavailable', Boolean(unavailable));
+          if (unavailable) {
+            reset(worldId);
+            setStatus(unavailable);
+            return null;
+          }
           coast.summary = data;
           if (!coast.settings) {
             coast.settings = {};
@@ -863,7 +870,7 @@
         // A picture is not dragged out of the panel as a file.
         listen(el('coast-lab-depth'), 'dragstart', event => event.preventDefault());
         listen(el('coast-lab-depth'), 'error', () => {
-          if (el('coast-lab-panel')?.classList.contains('hidden')) return;
+          if (!coast.summary || el('coast-lab-panel')?.classList.contains('hidden')) return;
           setStatus(t('The depth view could not load. Change a setting to try again.'));
         });
         listen(el('coast-lab-overlay'), 'change', event => {

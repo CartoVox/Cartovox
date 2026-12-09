@@ -276,3 +276,16 @@ def test_zoom_and_sections_read_the_displayed_try_until_new_settings_are_tried()
     """)
     assert "wear=1.2" in result["section"] and "divisor=2" in result["section"]
     assert result["jobs"] == [] and result["confirmations"] == []
+
+
+def test_a_flat_world_explains_the_unavailable_read_without_requesting_a_picture_or_try():
+    result = _run("const CONFIRM = true;" + HARNESS + """
+      for (const key of Object.keys(summary)) delete summary[key];
+      Object.assign(summary, {available:false, flat_world:true, reason:'Not on flat worlds yet'});
+      await controller.load();
+      await controller.try();
+      return {status:controls['coast-lab-status'].textContent,
+        picture:controls['coast-lab-depth'].src, calls:calls.map(([url]) => url)};
+    """)
+    assert result == {"status": "Not on flat worlds yet", "picture": "",
+                      "calls": ["/api/worlds/w1/coast-lab"]}

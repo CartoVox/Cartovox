@@ -19,6 +19,7 @@
   color: var(--dock-ink);
   font-size: var(--text-sm);
 }
+#app .coast-lab-body.is-unavailable > :not(#coast-lab-status, [data-terrain-workshop]) { display: none; }
 #app .coast-lab-body h5 { margin: var(--space-2) 0 0; }
 
 /* The two views of the Lab are tabs, in the app's one tab look
