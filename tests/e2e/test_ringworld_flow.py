@@ -1,5 +1,6 @@
 """Build a ringworld from the Library, then reopen its inner belt."""
 import json
+import math
 
 import numpy as np
 
@@ -138,7 +139,12 @@ def test_build_and_reopen_ringworld(atlas_page, atlas_server, tmp_path):
         launcher.click()
         folded = page.locator('#folded-belt')
         cells = folded.locator('.belt-sector')
-        assert cells.count() == 6
+        # The saved grid can round the belt width down by a fraction of a cell.
+        # Include the final partial column when the stretch does not divide evenly.
+        stretch, belt_width = json.loads((world_dir / 'flat_world.json').read_text())['sheet_km']
+        rows = math.ceil(belt_width / 2000)
+        columns = math.ceil(stretch / (belt_width / rows))
+        assert cells.count() == columns * rows
         cells.nth(2).hover()
         expect(folded.locator('.ui-tip.is-visible')).to_contain_text('inspect its size')
         cells.nth(2).click()
