@@ -1591,3 +1591,19 @@ def test_a_region_frame_lies_under_the_next_only_while_the_build_keeps_it():
     assert "/previews/region-2.png?frame=" in two
     assert "/previews/region-4.png?frame=" in four and skipped == ""
     assert "/previews/region-5.png?frame=" in five and kept == four
+
+
+def test_reveal_buttons_have_translated_hover_help_for_their_actions():
+    from html import unescape
+    import re
+
+    markup = (WEB / 'index.html').read_text()
+    buttons = re.findall(r'<button\b[^>]*(?:data-build-next="[^"]+"|id="btn-(?:view-generated-world|work-elsewhere|cancel-generation)")[^>]*>', markup)
+    assert len(buttons) == 6
+    keys = set()
+    for button in buttons:
+        assert 'data-i18n-attrs="title"' in button
+        keys.add(unescape(re.search(r'\btitle="([^"]+)"', button)[1]))
+    for lang in ('de', 'es', 'fr', 'pl', 'pt'):
+        messages = json.loads((WEB / 'locales' / f'{lang}.json').read_text())['messages']
+        assert keys <= messages.keys()
