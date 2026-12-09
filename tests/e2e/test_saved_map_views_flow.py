@@ -32,6 +32,8 @@ def test_save_return_rename_replace_and_delete_view(atlas_page, theme):
     camera = page.evaluate('mapInteractionsDomain.captureCamera()')
     page.locator('#btn-map-views').click()
     expect(page.locator('#saved-map-save')).to_be_enabled()
+    assert page.locator('#saved-map-save, #saved-map-reload').evaluate_all(
+        "buttons => buttons.every(b => b.dataset.tip || b.title)")
     page.locator('#saved-map-name').fill('Northern kingdoms')
     page.locator('#saved-map-save').click()
     expect(page.locator('#saved-map-status')).to_have_text('View saved with this world.')

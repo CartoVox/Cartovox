@@ -13848,7 +13848,7 @@
     </form>
     <div class="finder-status-row"><p id="finder-status" role="status"></p><button id="finder-filter-toggle" type="button" class="btn btn-ghost btn-sm" aria-controls="finder-more" aria-expanded="false" data-i18n="More filters">More filters</button></div>
     <section class="finder-notebook" aria-label="Places and shortlists" data-i18n-attrs="aria-label">
-      <div class="finder-tabs"><button type="button" id="finder-results-tab" aria-pressed="true" data-i18n="Matches">Matches</button><button type="button" id="finder-shortlist-tab" aria-pressed="false" data-i18n="Shortlist · 0">Shortlist · 0</button></div>
+      <div class="finder-tabs"><button type="button" id="finder-results-tab" data-i18n-attrs="data-tip" data-tip="Show the places that match the current filters." aria-pressed="true" data-i18n="Matches">Matches</button><button type="button" id="finder-shortlist-tab" data-i18n-attrs="data-tip" data-tip="Review the places you kept and manage saved lists." aria-pressed="false" data-i18n="Shortlist · 0">Shortlist · 0</button></div>
       <div id="finder-shortlist-tools" hidden>
         <label data-i18n="Saved shortlists">Saved shortlists<select id="finder-saved"><option value="" data-i18n="Unsaved selection">Unsaved selection</option></select></label>
         <div class="finder-list-name"><label data-i18n="Name this shortlist">Name this shortlist<input id="finder-name" maxlength="80" placeholder="Towns for the opening chapter"/ data-i18n-attrs="placeholder"></label><button id="finder-save-new" type="button" class="btn btn-primary btn-sm" data-i18n="Save new list">Save new list</button></div>
@@ -13873,12 +13873,12 @@
       <label for="saved-map-name" data-i18n="Name this view">Name this view</label>
       <div class="saved-map-form-row">
         <input id="saved-map-name" maxlength="80" placeholder="The northern kingdoms" required autocomplete="off"/ data-i18n-attrs="placeholder">
-        <button id="saved-map-save" class="btn btn-primary btn-sm" type="submit" data-i18n="Save this view">Save this view</button>
+        <button id="saved-map-save" data-i18n-attrs="data-tip" data-tip="Keep this named view with the world." class="btn btn-primary btn-sm" type="submit" data-i18n="Save this view">Save this view</button>
         <button id="saved-map-cancel" class="btn btn-ghost btn-sm" type="button" hidden data-i18n="Cancel">Cancel</button>
       </div>
     </form>
     <div class="saved-map-status-row"><p id="saved-map-status" role="status"></p>
-      <button id="saved-map-reload" class="btn btn-ghost btn-sm" type="button" data-i18n="Reload views">Reload views</button>
+      <button id="saved-map-reload" data-i18n-attrs="data-tip" data-tip="Read the saved views for this world again." class="btn btn-ghost btn-sm" type="button" data-i18n="Reload views">Reload views</button>
       <button id="saved-map-tour" class="btn btn-ghost btn-sm" type="button" title="Play these views in order with captions, or download them as a page" data-i18n="World tour" data-i18n-attrs="title">World tour</button></div>
     <div role="group" id="saved-map-list" aria-label="Saved map views" data-i18n-attrs="aria-label"></div>
   </dialog>

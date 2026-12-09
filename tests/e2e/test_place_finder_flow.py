@@ -42,6 +42,8 @@ def test_find_keep_reload_update_and_delete_places(atlas_page, theme):
     identifier = row.get_attribute('data-place-id')
     row.locator('input[type="checkbox"]').check()
     expect(page.locator('#finder-shortlist-tab')).to_have_text('Shortlist · 1')
+    assert page.locator('#finder-kinds [data-kind], #finder-results [data-place-action]').evaluate_all(
+        "controls => controls.length > 0 && controls.every(c => c.dataset.tip || c.title)")
     page.locator('#finder-shortlist-tab').click()
     page.locator('#finder-name').fill('Opening chapter')
     page.locator('#finder-save-new').click()

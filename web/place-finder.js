@@ -85,7 +85,7 @@
       if (key !== kindsShown) {
         kindsShown = key;
         node('kinds').innerHTML = (catalog ? [['', t('All'), catalog.entries.length], ...shown] : [])
-          .map(([id, name, count]) => `<button type="button" class="finder-kind" data-kind="${esc(id)}" aria-pressed="false">${
+          .map(([id, name, count]) => `<button type="button" class="finder-kind" data-kind="${esc(id)}" aria-pressed="false" data-i18n-attrs="data-tip" data-tip="${id ? 'Show places of this kind.' : 'Include every kind of place.'}">${
             esc(name)} <span>${esc(localeNumber(count))}</span></button>`).join('')
           + (kindRows.length > shown.length
             ? `<button type="button" class="finder-kind is-more" data-more-kinds aria-controls="finder-more">${esc(t('More kinds…'))}</button>` : '');
@@ -143,8 +143,8 @@
         <div class="finder-place-heading">
           ${(found && locatorFor(found)) || `<svg class="icon" aria-hidden="true"><use href="#i-${icon}"/></svg>`}
           <div><h3>${esc(found?.name || row.name)}</h3><p>${esc(line)}</p></div>
-          <label class="finder-keep"><input type="checkbox" data-select-place="${esc(id)}" ${checked ? 'checked' : ''} aria-label="${esc(t('Keep {name}', { name: found?.name || row.name }))}" ${saving ? 'disabled' : ''}/><span data-i18n="Keep">Keep</span></label></div>
-        ${found ? `<div class="finder-place-actions"><button type="button" class="btn btn-ghost btn-sm" data-place-action="map" data-i18n="Show on map ↗">Show on map ↗</button><button type="button" class="btn btn-ghost btn-sm" data-place-action="dossier" data-i18n="Dossier">Dossier</button>
+          <label class="finder-keep" data-i18n-attrs="data-tip" data-tip="Add or remove this place from your shortlist."><input type="checkbox" data-select-place="${esc(id)}" ${checked ? 'checked' : ''} aria-label="${esc(t('Keep {name}', { name: found?.name || row.name }))}" ${saving ? 'disabled' : ''}/><span data-i18n="Keep">Keep</span></label></div>
+        ${found ? `<div class="finder-place-actions"><button type="button" class="btn btn-ghost btn-sm" data-place-action="map" data-tip="Show this place on the world map" data-i18n-attrs="data-tip" data-i18n="Show on map ↗">Show on map ↗</button><button type="button" class="btn btn-ghost btn-sm" data-place-action="dossier" data-tip="Read the entry for this place." data-i18n-attrs="data-tip" data-i18n="Dossier">Dossier</button>
             ${readings.length ? `<details class="finder-readings"><summary>${esc(t('Readings here · {where}', { where: where(found) }))}</summary><dl>${readings.map(([label, value, source]) => `<div><dt>${esc(t(label))}</dt><dd title="${esc(source)}">${esc(value)}</dd></div>`).join('')}</dl></details>` : ''}</div>`
           : `<p>${esc(t('This saved place has no current map pin. Its reference is kept; uncheck Keep to remove it.'))}</p>`}
       </article>`;
