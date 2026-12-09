@@ -25,6 +25,36 @@ def _run_node(code: str):
     return json.loads(res.stdout)
 
 
+@pytest.mark.skipif(not NODE, reason="Node loads the title zoom adapters")
+def test_system_and_title_use_the_chosen_rings_saved_tile_grid(tmp_path):
+    from world.flat_relief_tiles import level_offsets
+    from world.map_tiles import tile_bounds
+
+    system = ring_system.validate_system(ring_system.preset_spec("crossed", count=2))
+    ring_system.save_system(str(tmp_path), system)
+    for ring, height in zip(system["rings"], (96, 12)):
+        member = tmp_path / "rings" / ring["id"]
+        member.mkdir(parents=True)
+        (member / "flat_world.json").write_text(json.dumps({"grid": {"width": 192, "height": height}}))
+    # The first member is active while the author aims at the narrow second one.
+    member_id = system["rings"][1]["id"]
+    offsets = level_offsets(tmp_path / "rings" / member_id)
+    for record in (ring_system.public_record(str(tmp_path)), ring_system.library_summary(str(tmp_path))):
+        ring = next(r for r in record["rings"] if r["id"] == member_id)
+        assert tuple(ring["tile_offsets"]) == offsets
+        tile = _run_node(f"""
+          globalThis.CartoVoxRingSystemMath = require('./web/ring-system-math.js');
+          globalThis.CartoVoxTitleZoom = {{register() {{}}}};
+          const zoom = require('./web/title-zoom-ring-system.js');
+          const world = {{id:'test', ringSystem:{json.dumps(record)}, tileOffsets:[1,0]}};
+          const aimed = {{ringId:{json.dumps(member_id)}, share:{{fx:.9,fy:.9}}}};
+          console.log(JSON.stringify(zoom.adapter.tile(world, aimed, .9)));
+        """)
+        assert tile["x"] == 7
+        assert tile["y"] == 0
+        tile_bounds(tile["level"], tile["x"], tile["y"], offsets)
+
+
 @pytest.mark.skipif(not NODE, reason="Node loads web/ring-system-math.js")
 def test_gimbal_positions_and_normals_realign_at_syzygy_period():
     """Positions and normals on every ring at t=0 and t=syzygy_days are equal."""

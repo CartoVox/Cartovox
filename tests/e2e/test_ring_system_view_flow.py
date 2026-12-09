@@ -235,6 +235,21 @@ def test_three_ring_system_default_view_play_click_esc_and_setting_holds(atlas_p
         expect(sys_view).to_be_visible(timeout=10_000)
         expect(page.locator("#btn-ring-system-view")).to_have_attribute("aria-pressed", "true")
 
+        # Flying down the centre of a narrow belt must fetch detail from its
+        # own tile grid. A globe-sized grid asks for rows beyond the belt.
+        tiles = []
+        page.on("response", lambda r: tiles.append(r) if "/map-tile?view=flat_relief" in r.url else None)
+        page.locator("#rsv-explore3d").click()
+        flight = page.locator("#flythrough-dialog")
+        expect(flight).to_have_attribute("data-ready", "true", timeout=30_000)
+        if stats_initial["renderer"]["backend"] == "webgl2":
+            assert tiles and all(r.ok or r.status == 304 for r in tiles), [(r.status, r.url) for r in tiles]
+        page.keyboard.press("Escape")
+        expect(flight).to_be_hidden()
+        if not sys_view.is_visible():
+            page.locator("#btn-ring-system-view").click()
+        expect(sys_view).to_be_visible()
+
         # 5b. Scroll-out from the ring map at minimum zoom also returns to the System view.
         page.locator("#btn-ring-system-view").click()
         expect(sys_view).to_be_hidden(timeout=10_000)

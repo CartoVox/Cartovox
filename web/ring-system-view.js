@@ -390,7 +390,8 @@
 
     function requestLodTile(ringIndex, ringId, fx, fy, progress) {
       if (!world?.id || !renderer || renderer.backend !== 'webgl2' || !M?.ringTileForSpot) return;
-      const tileSpec = M.ringTileForSpot(world.id, ringId, fx, fy, progress);
+      const ring = system.rings.find(member => member.id === ringId);
+      const tileSpec = M.ringTileForSpot(world.id, ringId, fx, fy, progress, ring?.tile_offsets);
       if (!tileSpec) return;
       const key = `${world.id}:${ringId}:${tileSpec.level}:${tileSpec.x}:${tileSpec.y}`;
       if (key === tileInFlightKey) return;

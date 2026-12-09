@@ -1103,6 +1103,7 @@ def set_active_ring(world_dir: str, ring_id: str) -> dict[str, Any]:
 def public_record(world_dir: str, system: Mapping[str, Any] | None = None,
                   *, ring_id: str | None = None) -> dict[str, Any] | None:
     """Compact system descriptor exposed to the World map, Library and Create variants."""
+    from .flat_relief_tiles import level_offsets
     data = dict(system) if system is not None else load_system(world_dir)
     if not data:
         return None
@@ -1113,6 +1114,7 @@ def public_record(world_dir: str, system: Mapping[str, Any] | None = None,
             "id": row["id"],
             "name": row["name"],
             "role": row.get("role", ""),
+            "tile_offsets": level_offsets(ring_dir(world_dir, row["id"])),
             "radius_km": row.get("radius_km"),
             "width_km": row.get("width_km"),
             "mapped_length_km": row.get("mapped_length_km"),
@@ -1198,17 +1200,21 @@ def _ring_card_stats(folder):
 def library_summary(world_dir: str) -> dict[str, Any] | None:
     """Read every member of a saved system for Library cards and the title
     screen, including systems built before this card."""
+    from .flat_relief_tiles import level_offsets
     system = load_system(world_dir)
     if system is None:
         return None
     rows = []
     biomes = set()
     for ring in system_members(system):
+        folder = ring_dir(world_dir, ring["id"])
         try:
-            stats = _ring_card_stats(ring_dir(world_dir, ring["id"]))
+            stats = _ring_card_stats(folder)
         except (OSError, ValueError, KeyError, TypeError):
             stats = {}
         built = bool(stats)
+        if not system.get("planet") or ring["id"] != "planet":
+            stats["tile_offsets"] = level_offsets(folder)
         if system.get("planet") and ring["id"] != "planet":
             stats.update({key: ring[key] for key in ("role", "radius_km", "width_km", "mapped_length_km", "plane", "spin")})
         biomes.update(stats.pop("biome_keys", ()))
