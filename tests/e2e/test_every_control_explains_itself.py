@@ -10,8 +10,9 @@ never repeats the label.
 This journey walks the whole app -- a fixture globe and a Sketch ringworld --
 and records, per surface, every visible enabled button, link-button, toggle,
 segmented option/chip, link and form control that has no explanation.
-Labelled plain text entries are exempt. Missing explanations and unreached surfaces fail the journey. Each viewport
-writes a separate diagnostic report outside the repository.
+Labelled plain text entries are exempt. Missing explanations and unreached
+surfaces fail the journey. Each viewport writes a separate diagnostic report
+outside the repository.
 """
 
 from __future__ import annotations
@@ -218,9 +219,14 @@ class TipSweep(Sweep):
             for drawer in drawers.all():
                 summary = drawer.locator(":scope > summary")
                 name = summary.get_attribute("aria-labelledby")
-                summary.click()
-                self._record(f"world-export-{name}")
-                summary.click()
+                was_open = drawer.evaluate("el => el.open")
+                if not was_open:
+                    summary.click()
+                try:
+                    self._record(f"world-export-{name}")
+                finally:
+                    if not was_open:
+                        summary.click()
         if surface == "render-studio":
             panel = self.page.locator("#render-studio")
             tabs = panel.locator("[data-render-task]")
