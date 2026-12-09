@@ -204,6 +204,7 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
     if observed:
         from world.observed_names import lake_labels
         lake_names = lake_labels()
+        survey_ids = {node.id: node.routing["source_index"] for node in hyd.lake_nodes}
     for c in (kcomps if observed else kcomps[:40]):
         pts = component_interior_points(c["cells"], land.shape)
         r, col = (pts[0][0], pts[0][1]) if pts else \
@@ -216,7 +217,7 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
 
         if observed:
             # The navigation cell belongs to one specific HydroLAKES polygon.
-            lake_index = hyd.observations.lakes[r, col]
+            lake_index = survey_ids[c["id"]]
             out["lakes"][-1]["source_name"] = lake_names[lake_index]
 
     desert_ids = [BIOME_INDEX["hot_desert"], BIOME_INDEX["cold_desert"],
