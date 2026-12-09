@@ -302,7 +302,7 @@
           class: 'ring-section-break'}));
       }
     }
-    text(g.centre + 6, g.axisY + (g.floorY - g.axisY) / 2 - 8, t('{radius} to the spin axis',
+    text(g.centre + 12, g.axisY + (g.floorY - g.axisY) / 2 - 10, t('{radius} to the spin axis',
       {radius: distance(dims.radius_km)}), 'start');
     text(g.left, g.axisY - 8, t('Spin axis'), 'start', 'ring-section-quiet');
     if (g.lamp) {
@@ -527,7 +527,10 @@ void main() {
   }
 
   /* Oblique SVG overview of a 2–5 ring system round one star (works in every
-     graphics mode, including reduced motion and Safe graphics). */
+     graphics mode, including reduced motion and Safe graphics). The orbits
+     are fitted to the drawing box with an even margin, so no ring reaches
+     the caption below it whatever its tilt. The count and the active ring
+     are written in the HTML caption under the drawing, never in the SVG. */
   function drawSystem(svg, system) {
     svg.replaceChildren();
     const rings = Array.isArray(system?.rings) ? system.rings : [];
@@ -541,33 +544,45 @@ void main() {
     svg.setAttribute('aria-label', desc);
     svg.append(svgNode('title', {}, desc));
     const maxRadius = Math.max(...rings.map(r => Number(r.radius_km) || 1), 1);
-    const maxScreenR = 148;
     const camPitch = 32 * RAD;
     const cp = Math.cos(camPitch), sp = Math.sin(camPitch);
-    const project = (x, y, z) => [cx + x, cy - (y * cp - z * sp)];
-    // Central star
-    svg.append(svgNode('circle', {cx, cy, r: 9, class: 'ring-system-star-halo'}));
-    svg.append(svgNode('circle', {cx, cy, r: 4.5, class: 'ring-system-star'}));
     const steps = 96;
-    const order = rings.map((ring, idx) => ({ring, idx}))
-      .sort((a, b) => (a.idx === activeIndex ? 1 : b.idx === activeIndex ? -1 : (a.ring.radius_km || 0) - (b.ring.radius_km || 0)));
-    for (const {ring, idx} of order) {
+    // Project each orbit around the star, then fit every point into the box
+    // with a margin wide enough for the active orbit's stroke.
+    const orbits = rings.map((ring, idx) => {
       const rKm = Math.max(1e-6, Number(ring.radius_km) || 1);
-      const screenR = maxScreenR * (0.24 + 0.76 * (rKm / maxRadius));
+      const screenR = 0.24 + 0.76 * (rKm / maxRadius);
       const tilt = Number(ring.tilt_deg) || 0;
       const node = Number(ring.node_deg) || 0;
       const pts = [];
       for (let i = 0; i <= steps; i++) {
         const a = i / steps * TAU;
         const [rx, ry, rz] = rotatePlane(Math.cos(a) * screenR, 0, Math.sin(a) * screenR, tilt, node);
-        const [px, py] = project(rx, ry, rz);
-        pts.push(`${px.toFixed(1)} ${py.toFixed(1)}`);
+        pts.push([rx, ry * cp - rz * sp]);
       }
-      const cls = idx === activeIndex ? 'ring-system-orbit ring-system-orbit-active' : 'ring-system-orbit';
-      svg.append(svgNode('path', {d: `M ${pts.join(' L ')} Z`, class: cls, 'data-ring-index': idx}));
+      return {idx, pts};
+    });
+    let reachX = 0, reachY = 0;
+    for (const {pts} of orbits) {
+      for (const [x, y] of pts) {
+        reachX = Math.max(reachX, Math.abs(x));
+        reachY = Math.max(reachY, Math.abs(y));
+      }
     }
-    svg.append(svgNode('text', {x: 12, y: height - 10, class: 'ring-section-label ring-section-quiet'},
-      t('{count} rings · shared star', {count: rings.length})));
+    const margin = 14;
+    const fit = Math.min((width / 2 - margin) / Math.max(reachX, 1e-6),
+      (height / 2 - margin) / Math.max(reachY, 1e-6));
+    // Central star
+    svg.append(svgNode('circle', {cx, cy, r: 9, class: 'ring-system-star-halo'}));
+    svg.append(svgNode('circle', {cx, cy, r: 4.5, class: 'ring-system-star'}));
+    const order = orbits.slice().sort((a, b) =>
+      (a.idx === activeIndex ? 1 : b.idx === activeIndex ? -1
+        : (rings[a.idx].radius_km || 0) - (rings[b.idx].radius_km || 0)));
+    for (const {idx, pts} of order) {
+      const d = pts.map(([x, y]) => `${(cx + x * fit).toFixed(1)} ${(cy + y * fit).toFixed(1)}`);
+      const cls = idx === activeIndex ? 'ring-system-orbit ring-system-orbit-active' : 'ring-system-orbit';
+      svg.append(svgNode('path', {d: `M ${d.join(' L ')} Z`, class: cls, 'data-ring-index': idx}));
+    }
   }
 
   /* Sweep the same section strips through a short arc of the ring. Working
@@ -687,15 +702,24 @@ void main() {
     canvas.dataset.draws = '0';
     const viewCaption = doc.createElement('figcaption');
     const viewText = doc.createElement('span');
+    viewCaption.append(viewText);
+    view.append(canvas, viewCaption);
+    const section = doc.createElement('figure');
+    section.className = 'ring-section';
+    // The cross-section's header carries the cutaway button, so it never
+    // floats over a drawing, and the drawing's caption stays below it.
+    const sectionHead = doc.createElement('div');
+    sectionHead.className = 'ring-section-head';
+    const sectionTitle = doc.createElement('span');
+    sectionTitle.className = 'ring-section-title';
+    sectionTitle.textContent = t('Cross-section');
     const cutawayButton = doc.createElement('button');
     cutawayButton.type = 'button';
     cutawayButton.className = 'btn btn-secondary btn-sm';
     cutawayButton.textContent = t('3D cutaway');
     cutawayButton.setAttribute('aria-pressed', 'false');
-    viewCaption.append(viewText);
-    view.append(canvas, cutawayButton, viewCaption);
-    const section = doc.createElement('figure');
-    section.className = 'ring-section';
+    cutawayButton.hidden = true;
+    sectionHead.append(sectionTitle, cutawayButton);
     const svg = doc.createElementNS(SVG, 'svg');
     svg.setAttribute('role', 'img');
     svg.classList.add('ring-section-svg');
@@ -707,7 +731,7 @@ void main() {
     const shoreNote = doc.createElement('span');
     shoreNote.className = 'ring-section-shore-note';
     sectionCaption.append(sectionText, layers, shoreNote);
-    section.append(svg, sectionCaption);
+    section.append(sectionHead, svg, sectionCaption);
     const systemOverview = doc.createElement('figure');
     systemOverview.className = 'ring-system-overview';
     systemOverview.hidden = true;
@@ -715,6 +739,11 @@ void main() {
     systemSvg.setAttribute('role', 'img');
     systemSvg.classList.add('ring-system-svg');
     const systemCaption = doc.createElement('figcaption');
+    const systemSummary = doc.createElement('span');
+    systemSummary.className = 'ring-system-summary';
+    const systemActive = doc.createElement('span');
+    systemActive.className = 'ring-system-caption-active';
+    systemCaption.append(systemSummary, systemActive);
     systemOverview.append(systemSvg, systemCaption);
     const reason = doc.createElement('p');
     reason.className = 'field-note ring-stage-reason';
@@ -748,6 +777,7 @@ void main() {
       host.dataset.mode = mode;
       host.dataset.reason = why;
       view.hidden = mode !== '3d';
+      cutawayButton.hidden = mode !== '3d';
       reason.hidden = !why;
       reason.textContent = why ? t(REASONS[why]) : '';
       onMode?.(mode, why);
@@ -937,7 +967,8 @@ void main() {
           systemSvg.dataset.key = sysSvgKey;
           drawSystem(systemSvg, sys);
           const active = sys.rings[sys.activeIndex] || sys.rings[0];
-          systemCaption.textContent = t('Active ring: {name} · Radius {radius} · Tilt {tilt}°', {
+          systemSummary.textContent = t('{count} rings · shared star', {count: sys.rings.length});
+          systemActive.textContent = t('Active ring: {name} · Radius {radius} · Tilt {tilt}°', {
             name: active.name,
             radius: distance(active.radius_km),
             tilt: figure(active.tilt_deg, {maximumFractionDigits: 1}),

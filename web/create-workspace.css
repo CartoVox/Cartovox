@@ -6979,33 +6979,42 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   .ring-summary dt { color: var(--ink-2); font-weight: 600; }
   .ring-summary dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); margin: 0; }
   .ring-summary dd span { flex: 1 1 16rem; }
-  /* The ring beside every step. */
+  /* The ring beside every step: one box per figure, its caption below it,
+     and the same gap between every box at every width. */
   .ring-stage {
-    display: grid; grid-template-rows: minmax(160px, 1fr); grid-auto-rows: auto; gap: var(--space-3);
+    display: grid; grid-auto-rows: auto; gap: var(--space-3);
     min-height: 0; overflow: auto;
     padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-sunken);
   }
-  .ring-stage figure { display: grid; gap: var(--space-1); margin: 0; min-width: 0; }
-  .ring-stage-view { position: relative; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
-  .ring-stage-view > button { position: absolute; inset: var(--space-1) var(--space-1) auto auto; }
-  .ring-stage-view > button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
-  .ring-stage[data-mode="section"] { grid-template-rows: none; align-content: start; }
+  .ring-stage:not(.shape-preview) { align-content: start; }
+  .ring-stage:not(.shape-preview) figure {
+    display: grid; gap: var(--space-2); margin: 0; min-width: 0;
+    padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg);
+  }
+  .ring-stage[data-mode="section"] { align-content: start; }
   :root[data-motion="reduced"] .ring-stage .ring-stage-view { display: none; }
-  :root[data-motion="reduced"] .ring-stage { grid-template-rows: none; align-content: start; }
+  :root[data-motion="reduced"] .ring-stage { align-content: start; }
   @media (prefers-reduced-motion: reduce) {
     .ring-stage .ring-stage-view { display: none; }
-    .ring-stage { grid-template-rows: none; align-content: start; }
+    .ring-stage { align-content: start; }
   }
   .ring-stage figcaption, .ring-stage-reading, .ring-stage .ringworld-engineering {
-    display: block; color: var(--ink-2); font-size: var(--text-sm);
+    display: block; min-width: 0; color: var(--ink-2); font-size: var(--text-sm);
+    line-height: 1.35; overflow-wrap: anywhere;
   }
   .ring-stage-reason { margin: 0; }
   .ring-stage-canvas {
-    display: block; width: 100%; height: 100%; min-width: 0; min-height: 0;
+    display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; min-width: 0;
     border-radius: var(--r-sm); cursor: grab; touch-action: none;
   }
   .ring-stage-canvas:active { cursor: grabbing; }
   .ring-stage-canvas:focus-visible, .ring-picker-canvas:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .ring-section-head {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-width: 0;
+  }
+  .ring-section-title { color: var(--ink); font: 600 var(--text-sm)/1.3 var(--sans); }
+  .ring-section-head > button { margin-inline-start: auto; }
+  .ring-section-head > button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
   .ring-section-svg { display: block; width: 100%; height: auto; overflow: visible; }
   /* Beside the 3D ring the section gives it the room. */
   .ring-stage[data-mode="3d"] .ring-section-svg { max-height: 46vh; }
@@ -7045,7 +7054,9 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   .ring-system-tab[aria-pressed="true"] {
     background: var(--bg-hover); border-color: var(--accent); color: var(--ink); font-weight: 600;
   }
-  .ring-system-svg { display: block; width: 100%; max-height: 200px; height: auto; overflow: visible; }
+  .ring-system-svg { display: block; width: 100%; max-height: 200px; height: auto; overflow: hidden; }
+  .ring-system-overview figcaption { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+  .ring-system-summary, .ring-system-caption-active { min-width: 0; overflow-wrap: anywhere; }
   .ring-system-star { fill: var(--warning); }
   .ring-system-star-halo { fill: color-mix(in srgb, var(--warning) 28%, transparent); }
   .ring-system-orbit { fill: none; stroke: var(--ink-3); stroke-width: 1.5; }
@@ -7075,8 +7086,6 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
       padding-block: var(--space-2) var(--space-4); background: var(--bg-raised);
     }
     .ring-steps-main, .ring-stage { overflow: visible; }
-    .ring-stage { grid-template-rows: none; }
-    .ring-stage-canvas { height: auto; aspect-ratio: 4 / 3; }
     .ring-steps .ring-source:has(> .ring-picker:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
     .ring-steps .ring-source > .ring-picker { grid-column: 1; grid-row: auto; }
   }
