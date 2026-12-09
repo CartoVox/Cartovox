@@ -172,7 +172,7 @@
       function renderKinds() {
         const host = node('cataclysm-kinds');
         if (!host) return;
-        host.innerHTML = KINDS.map(kind => `<button type="button" class="cataclysm-kind" data-cataclysm-kind="${kind.id}"
+        host.innerHTML = KINDS.map(kind => `<button type="button" class="cataclysm-kind" data-tip="${escapeHtml(t('Set up a {name} scenario to preview its effects on this world.', {name: t(kind.label)}))}" data-cataclysm-kind="${kind.id}"
           aria-pressed="${kind.id === lab.kind}">${escapeHtml(t(kind.label))}</button>`).join('');
       }
 

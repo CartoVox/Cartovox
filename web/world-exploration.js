@@ -812,7 +812,7 @@
       const scale = 0.55;
       const slant = Number(hand.slant) ? ` skewX(${-Number(hand.slant)})` : '';
       return `<g class="lore-marker lore-script-name" tabindex="0" role="button"
-                 aria-label="${escapeHtml(feature.summary || feature.name)}" data-lore-feature="${escapeHtml(feature.id)}"
+                 aria-label="${escapeHtml(feature.summary || feature.name)}" data-tip="Inspect this feature and its local details on the map." data-lore-feature="${escapeHtml(feature.id)}"
                  data-lat="${Number(feature.lat)}" data-lon="${Number(feature.lon)}" style="--marker-colour:${escapeHtml(colour)}">
                 <g class="lore-marker-body"><g class="lore-script-signs"
                    transform="translate(${(-width * scale / 2).toFixed(1)} 8) scale(${scale})${slant}">${paths}</g></g>
@@ -842,7 +842,7 @@
       const always = new Set((data.categories || []).filter(row => row.always).map(row => row.id));
       choices.innerHTML = (data.categories || []).filter(category => !category.always).map(category => `
         <label>
-          <input type="checkbox" data-lore-category="${escapeHtml(category.id)}"
+          <input type="checkbox" data-tip="${escapeHtml(t('Show or hide {name} on the map.', {name: layerName(category)}))}" data-lore-category="${escapeHtml(category.id)}"
                  ${selected.has(category.id) ? 'checked' : ''}
                  ${!category.count ? `disabled data-disabled-reason="${escapeHtml(emptyLayerReason(category))}"`
                    : ownMap() && ownMapDraws(category.id) ? `disabled data-disabled-reason="${escapeHtml(t('This map draws its own towns, roads and borders: use the switches on the map.'))}"` : ''}>
@@ -915,7 +915,7 @@
                      data-rank="${nameRank(feature.label_kind, feature.area_km2)}"
                      ${feature.level ? `data-level="${Number(feature.level)}"` : ''}
                      tabindex="0" role="button"
-                     aria-label="${escapeHtml(feature.name)}" data-lore-feature="${escapeHtml(feature.id)}"
+                     aria-label="${escapeHtml(feature.name)}" data-tip="Inspect this feature and its local details on the map." data-lore-feature="${escapeHtml(feature.id)}"
                      data-lat="${Number(feature.lat)}" data-lon="${Number(feature.lon)}"
                     style="--marker-colour:${escapeHtml(colour.get(feature.category) || '#f3d58a')};--name-scale:${nameScale(feature)}">
                     <g class="lore-marker-body">
@@ -942,7 +942,7 @@
         // engraved, ink on the map's paper (styles.css .lore-marker).
         return `<g class="lore-marker${feature.colour ? ' has-own-colour' : ''}" tabindex="0" role="button"
                    data-rank="${rank}"
-                   aria-label="${escapeHtml(feature.name)}" data-lore-feature="${escapeHtml(feature.id)}"
+                   aria-label="${escapeHtml(feature.name)}" data-tip="Inspect this feature and its local details on the map." data-lore-feature="${escapeHtml(feature.id)}"
                    data-lore-category="${escapeHtml(feature.category || '')}"
                    ${feature.power_id ? `data-power-id="${escapeHtml(feature.power_id)}"` : ''}
                    data-lat="${Number(centre ? centre[1] : feature.lat)}" data-lon="${Number(centre ? centre[0] : feature.lon)}"

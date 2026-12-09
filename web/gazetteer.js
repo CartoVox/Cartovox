@@ -2478,7 +2478,7 @@
       const worldName = view.index?.world || state.activeWorldData?.name || '';
       const pins = realms.filter(row => Number.isFinite(row.lat) && Number.isFinite(row.lon)).map(row => {
         const point = homeMapPoint(row.lon, row.lat, homeProjection());
-        return `<button type="button" class="compendium-home-pin" data-compendium-open="${escapeHtml(row.id)}" style="--x:${point.x}%;--y:${point.y}%"><span>${escapeHtml(row.name)}</span></button>`;
+        return `<button type="button" class="compendium-home-pin" data-tip="${escapeHtml(t('Read the Compendium page for {name}.', {name: row.name}))}" data-compendium-open="${escapeHtml(row.id)}" style="--x:${point.x}%;--y:${point.y}%"><span>${escapeHtml(row.name)}</span></button>`;
       }).join('');
       const map = mapSrc ? `<figure class="compendium-home-map">
           <div class="compendium-home-map-frame"><img src="${escapeHtml(mapSrc)}" alt="${escapeHtml(t('Map of {name}', { name: worldName }))}"><div class="tile-picture" data-world-tiles data-projection="${homeProjection()}" aria-hidden="true"></div>${realmAreasHtml(homeAreas.shapes)}${pins}</div>
@@ -2491,7 +2491,7 @@
           <div class="compendium-home-featured-arms"></div>
           <h3>${escapeHtml(featured.name)}</h3>
           ${featured.subtitle ? `<p>${escapeHtml(subtitleOf(featured))}</p>` : ''}
-          <button type="button" class="btn btn-ghost btn-sm" data-compendium-open="${escapeHtml(featured.id)}">${escapeHtml(t('Read the page'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-tip="${escapeHtml(t('Read the Compendium page for {name}.', {name: featured.name}))}" data-compendium-open="${escapeHtml(featured.id)}">${escapeHtml(t('Read the page'))}</button>
         </article>` : '';
       const revisions = [...(state.activeWorldData?.manifest?.revisions || [])].reverse().slice(0, 5);
       const recent = revisions.length ? `<section class="compendium-home-recent"><h3>${escapeHtml(t('Recent changes'))}</h3><ol>${revisions.map(row => {
@@ -2503,8 +2503,8 @@
       const shelves = (view.index?.kinds || []).filter(kind => kind.count && kind.id !== 'world' && kind.group !== 'world')
         .sort((a, b) => b.count - a.count).slice(0, 8);
       const browse = `<section class="compendium-home-browse"><h3>${escapeHtml(t('Browse'))}</h3><div class="ms-chips">${shelves.map(kind =>
-        `<button type="button" class="ms-chip" data-compendium-kind="${escapeHtml(kind.id)}">${escapeHtml(t(kind.label))}<small>${escapeHtml(String(kind.count))}</small></button>`).join('')}
-        <button type="button" class="ms-chip" data-compendium-action="random">${escapeHtml(t('Random page'))}</button></div>${loreTags(entries).length ? tagFilterHtml(loreTags(entries), 'data-compendium-tag') : ''}${pinsHtml('data-compendium-open=')}${draw.historyHtml(view.history).replaceAll('data-gazetteer-id=', 'data-compendium-open=')}</section>`;
+        `<button type="button" class="ms-chip" data-tip="${escapeHtml(t('Browse the Compendium entries for {name}.', {name: t(kind.label)}))}" data-compendium-kind="${escapeHtml(kind.id)}">${escapeHtml(t(kind.label))}<small>${escapeHtml(String(kind.count))}</small></button>`).join('')}
+        <button type="button" class="ms-chip" data-tip="Read a randomly chosen entry from this world’s Compendium." data-compendium-action="random">${escapeHtml(t('Random page'))}</button></div>${loreTags(entries).length ? tagFilterHtml(loreTags(entries), 'data-compendium-tag') : ''}${pinsHtml('data-compendium-open=')}${draw.historyHtml(view.history).replaceAll('data-gazetteer-id=', 'data-compendium-open=')}</section>`;
       return `${map}<div class="compendium-home-side">${featuredHtml}${recent}${browse}</div>`;
     }
 
@@ -2524,7 +2524,7 @@
         if (!row) continue;
         const note = doc.createElement('p');
         note.className = 'codex-hatnote';
-        note.innerHTML = `${escapeHtml(t('Main page:'))} <button type="button" class="codex-hatnote-link" data-compendium-open="${escapeHtml(row.id)}">${escapeHtml(row.name)}</button>`;
+        note.innerHTML = `${escapeHtml(t('Main page:'))} <button type="button" class="codex-hatnote-link" data-tip="${escapeHtml(t('Read the Compendium page for {name}.', {name: row.name}))}" data-compendium-open="${escapeHtml(row.id)}">${escapeHtml(row.name)}</button>`;
         heading.after(note);
       }
     }

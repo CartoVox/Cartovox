@@ -1277,6 +1277,7 @@
           .filter(Boolean);
         box.hidden = !rows.length;
         list.innerHTML = rows.map(row => `<button type="button" class="map-related-chip"
+          data-tip="${escapeHtml(t(row.description || row.line || 'Open {name}', {name: t(row.title)}))}"
           data-map-related="${escapeHtml(row.id)}">${escapeHtml(t(row.title))}</button>`).join('');
       }
 

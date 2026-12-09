@@ -257,7 +257,9 @@
       const mark = label?.querySelector('.hint-mark');
       const folded = (mark?.hintSources || []).map(noteText).filter(Boolean).join(' ');
       if (folded) return folded;
-      const field = control.getAttribute('aria-label') || fieldCaption(label);
+      const labelled = control.getAttribute('aria-labelledby')?.split(/\s+/)
+        .map(id => doc.getElementById(id)?.textContent.trim()).filter(Boolean).join(' ');
+      const field = control.getAttribute('aria-label') || labelled || fieldCaption(label);
       if (control.matches('.settings-option input[type=radio], .theme-choice input[type=radio]')) {
         const legend = control.closest('fieldset')?.querySelector(':scope > legend');
         const setting = legend?.dataset.i18n ? t(legend.dataset.i18n) : '';
@@ -274,6 +276,13 @@
       }
       const explicit = element.getAttribute('data-tip');
       if (explicit) return said(element, explicit.trim());
+      if (element.matches('.import-export-kind [data-import-target], .import-export-kind [data-import-selector]')) {
+        const name = fieldCaption(element.closest('.import-export-kind').querySelector('label'));
+        if (name) return t('Open the tools for importing {name}.', {name});
+      }
+      if (element.matches('[data-open-import-export]')) {
+        return t('Review the import and export formats for this part of the world.');
+      }
       if (element.matches('[data-start-tutorial]')) {
         return t('Follow the guided steps for {name}.', {name: element.textContent.trim()});
       }

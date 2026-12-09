@@ -1747,7 +1747,7 @@
                   <div id="nation-brief-realms" class="nation-brief-realms"></div>
                   <div class="brief-actions">
                     <button type="button" id="btn-add-realm" class="btn btn-ghost btn-sm" data-i18n="Add a realm" data-i18n-attrs="title" title="Add a named realm to the roster used to populate the world.">Add a realm</button>
-                    <button type="button" id="btn-define-tongue" class="btn btn-ghost btn-sm" data-i18n="Define a tongue">Define a tongue</button>
+                    <button type="button" id="btn-define-tongue" class="btn btn-ghost btn-sm" data-i18n="Define a tongue" data-i18n-attrs="title" title="Add a language and define how its names should sound.">Define a tongue</button>
                     <button type="button" id="btn-check-realms" class="btn btn-ghost btn-sm" data-i18n="Check against this world" data-i18n-attrs="title" title="Check whether this world can fit the realms on your roster.">Check against this world</button>
                   </div>
                   <div id="nation-brief-verdicts" class="nation-brief-verdicts" aria-live="polite"></div>
@@ -3860,7 +3860,7 @@
 
             <!-- The sculptor is a mode, not a permanent toolbar: it only takes
                  up the strip when it is switched on. -->
-            <details class="sculptor" id="editor-toolbar">
+            <details class="sculptor" id="editor-toolbar" data-field-tip="Set {field} for the next terrain stroke.">
               <summary aria-label="Sculpt terrain" data-i18n-attrs="aria-label">
                 <svg class="icon"><use href="#i-sculpt"/></svg>
                 <span data-i18n="Sculpt terrain">Sculpt terrain</span>
@@ -4811,7 +4811,7 @@
                   <label data-i18n="Map document">Map document <select id="map-document-select" aria-label="Map document" data-i18n-attrs="aria-label"></select></label>
                   <label data-i18n="Map name">Map name <input id="map-document-name" maxlength="80" value="My map"></label>
                   <div class="btn-row">
-                    <button type="button" class="btn btn-ghost btn-sm" id="btn-map-document-save" data-i18n="Save now">Save now</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-map-document-save" data-i18n="Save now" data-i18n-attrs="title" title="Write your current map composition to its saved document.">Save now</button>
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-map-document-copy" title="Save a copy creates a new map; this one stays as it is." data-i18n="Save a copy" data-i18n-attrs="title">Save a copy</button>
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-map-document-reopen" data-i18n="Reopen saved">Reopen saved</button>
                   </div>
@@ -4835,7 +4835,7 @@
                 <section class="render-scope" aria-labelledby="render-scope-title">
                   <strong id="render-scope-title" hidden></strong>
                   <p class="render-map-detail-help">
-                    <button type="button" id="btn-render-map-detail" class="text-btn" data-i18n="Sharper library map? Use Map detail">Sharper library map? Use Map detail</button>
+                    <button type="button" id="btn-render-map-detail" class="text-btn" data-i18n="Sharper library map? Use Map detail" data-i18n-attrs="title" title="Choose how sharply to draw the saved Library map.">Sharper library map? Use Map detail</button>
                   </p>
                 </section>
 
@@ -4852,8 +4852,8 @@
                     <div class="render-row render-art-direction-actions">
                       <label data-i18n="Visual direction">Visual direction <select id="render-art-direction"></select></label>
                       <label id="render-art-direction-variant-row" data-i18n="Colours" hidden>Colours <select id="render-art-direction-variant"></select></label>
-                      <button type="button" id="btn-render-art-direction-preview" class="btn btn-ghost btn-sm" data-i18n="Preview direction">Preview direction</button>
-                      <button type="button" id="btn-render-art-direction-apply" class="btn btn-primary btn-sm" data-i18n="Apply direction">Apply direction</button>
+                      <button type="button" id="btn-render-art-direction-preview" class="btn btn-ghost btn-sm" data-i18n="Preview direction" data-i18n-attrs="title" title="See how the selected art direction looks before applying it.">Preview direction</button>
+                      <button type="button" id="btn-render-art-direction-apply" class="btn btn-primary btn-sm" data-i18n="Apply direction" data-i18n-attrs="title" title="Apply the selected art direction to this composition.">Apply direction</button>
                     </div>
                     <div class="render-art-direction-summary">
                       <div id="render-art-direction-swatches" class="render-art-direction-swatches" aria-hidden="true"></div>
@@ -4965,7 +4965,7 @@
                     <label title="How the Illustrated mountains, forests and painting stamps are made: inked glyphs, or small paintings lit from the west with soft edges and brush marks." data-i18n-attrs="title" data-i18n="Stamp style">Stamp style <select id="render-stamp-style"><option value="drawn" data-i18n="Drawn (ink outlines)">Drawn (ink outlines)</option><option value="painted" data-i18n="Painted">Painted</option><option value="line_art" data-i18n="Line art (pen and ink)">Line art (pen and ink)</option></select></label>
                     <label title="Draw the mountains and forests with one of your own symbol packs, wherever it has pictures of them. Import packs under Artwork › Draw and arrange › Custom art library › Your symbol packs." data-i18n-attrs="title"><span data-i18n="Symbol pack">Symbol pack</span> <select id="render-symbol-pack"><option value="" data-i18n="None (the stamp style's own)">None (the stamp style's own)</option></select></label>
                     <label title="Colour realms with one of this world's saved realm palettes; per-nation colours set in Nations always win." data-i18n-attrs="title"><span data-i18n="Realm palette">Realm palette</span> <select id="render-realm-palette"><option value="" data-i18n="World default">World default</option><option value="default" data-i18n="Built-in palette">Built-in palette</option></select></label>
-                    <button type="button" class="text-btn" data-stamp-sketcher-open data-i18n="Sketch a symbol">Sketch a symbol</button>
+                    <button type="button" class="text-btn" data-stamp-sketcher-open data-i18n="Sketch a symbol" data-i18n-attrs="title" title="Draw a reusable symbol to stamp on a map.">Sketch a symbol</button>
                     <label data-i18n="Contour interval (m)">Contour interval (m) <input id="render-contour-interval" type="number" min="100" max="5000" step="100" value="500"></label>
                     <label data-i18n="Coordinate grid spacing (°)">Coordinate grid spacing (°) <input id="render-grid-step" type="number" min="5" max="90" step="5" value="30"></label>
                     <label data-i18n="Scale bar units">Scale bar units <select id="render-scale-unit"><option value="km" data-i18n="Kilometres">Kilometres</option><option value="mi" data-i18n="Miles">Miles</option><option value="nmi" data-i18n="Nautical miles">Nautical miles</option></select></label>
@@ -6114,7 +6114,7 @@
                     <label><span data-i18n="Preview detail">Preview detail</span>
                       <select id="erosion-divisor"></select>
                     </label>
-                    <button type="button" id="btn-erosion-run" class="btn btn-ghost btn-sm" data-i18n="Preview erosion">Preview erosion</button>
+                    <button type="button" id="btn-erosion-run" class="btn btn-ghost btn-sm" data-i18n="Preview erosion" data-i18n-attrs="title" title="Preview erosion on the saved ground and watch what it does, then apply it as a rebuild.">Preview erosion</button>
                   </div>
                   <p id="erosion-resolution" class="erosion-caveat" aria-live="polite"></p>
                   <div id="erosion-pictures" class="erosion-pictures"></div>
@@ -6137,7 +6137,7 @@
                    coasts, exact from what the world saved, a depth view with
                    a cross-section on click, and a try of other coast
                    settings that writes nothing until it is applied. -->
-              <section id="coast-lab-panel" data-panel="floating" class="coast-lab-panel hidden world-tool-drawer"
+              <section id="coast-lab-panel" data-field-tip="Adjust {field} to inspect the coast in this preview." data-panel="floating" class="coast-lab-panel hidden world-tool-drawer"
                        aria-label="Coast Lab" data-i18n-attrs="aria-label">
                 <div class="explorer-panel-head">
                   <div><span class="eyebrow" data-i18n="Coast Lab">Coast Lab</span>
@@ -6224,7 +6224,7 @@
                     <label><span data-i18n="Longitude">Longitude</span>
                       <input id="cataclysm-lon" type="text" inputmode="decimal" autocomplete="off"></label>
                   </div>
-                  <div id="cataclysm-controls" class="cataclysm-controls"></div>
+                  <div id="cataclysm-controls" data-field-tip="Set {field} for the disaster preview." class="cataclysm-controls"></div>
                   <div class="brief-actions">
                     <button type="button" id="btn-cataclysm-run" class="btn btn-primary btn-sm" disabled data-i18n="Play it">Play it</button>
                   </div>
@@ -6342,7 +6342,7 @@
                    rules, or keep the review bundle. The old Rain and warmth
                    panel and the Climate Lab are one flow here
                    (web/climate-lab.js, web/climate-adjust.js). -->
-              <section id="climate-lab-panel" data-panel="floating" class="climate-lab-panel climate-adjust-panel hidden world-tool-drawer"
+              <section id="climate-lab-panel" data-field-tip="Set {field} for the climate preview." data-panel="floating" class="climate-lab-panel climate-adjust-panel hidden world-tool-drawer"
                        aria-label="Climate" data-i18n-attrs="aria-label">
                 <div class="explorer-panel-head">
                   <div><span class="eyebrow" data-i18n="Climate">Climate</span>
@@ -6441,7 +6441,7 @@
                   <h5 data-i18n="One region only">One region only</h5>
                   <p class="side-note" data-i18n="Draw the area and write what it is like: “desert”, “rainforest”, “steppe” or “tundra”.">Draw the area and write what it is like: “desert”, “rainforest”, “steppe” or “tundra”.</p>
                   <button type="button" id="btn-climate-adjust-region" class="btn btn-ghost btn-sm"
-                          data-i18n="Describe a region">Describe a region</button>
+                          data-i18n="Describe a region" data-i18n-attrs="title" title="Draw the area and write what it is like: “desert”, “rainforest”, “steppe” or “tundra”.">Describe a region</button>
 
                   <!-- This world's rules and its own biomes, rebuilt under new
                        ones (web/custom-biomes.js createWorldRules). -->
@@ -6454,7 +6454,7 @@
                     <div id="world-custom-biomes" class="custom-biomes-editor"></div>
                     <div class="climate-lab-row">
                       <button type="button" id="btn-world-rules-apply" class="btn btn-primary btn-sm"
-                              data-i18n="Apply and rebuild">Apply and rebuild</button>
+                              data-i18n="Apply and rebuild" data-i18n-attrs="title" title="Where the biomes draw their lines, how the land wears, and biomes of your own. Change them and rebuild this world.">Apply and rebuild</button>
                       <button type="button" id="btn-world-rules-share" class="btn btn-ghost btn-sm"
                               data-i18n="Make a code">Make a code</button>
                     </div>
@@ -6470,7 +6470,7 @@
                   <h5 data-i18n="Review bundle">Review bundle</h5>
                   <p class="side-note" data-i18n="Seed, settings and every check, written beside this world.">Seed, settings and every check, written beside this world.</p>
                   <button type="button" id="btn-climate-review"
-                          class="btn btn-ghost btn-sm" data-i18n="Write the bundle">Write the bundle</button>
+                          class="btn btn-ghost btn-sm" data-i18n="Write the bundle" data-i18n-attrs="title" title="Seed, settings and every check, written beside this world.">Write the bundle</button>
                   <div id="climate-lab-review" class="side-note" aria-live="polite"></div>
                 </div>
               </section>
@@ -7993,7 +7993,7 @@
       </section>
 
       <!-- -------------------------------------------------- Travel ---- -->
-      <section id="tab-travel" class="tab-view">
+      <section id="tab-travel" data-field-tip="Set {field} when planning this journey." class="tab-view">
         <div class="travel-layout">
           <aside id="travel-setup" class="side-panel travel-controls" data-collapsible
                  data-collapse-icon-only="true" data-collapse-label="Journey controls">
@@ -8211,7 +8211,7 @@
       </section>
 
       <!-- ------------------------------------------------ Campaign ---- -->
-      <section id="tab-campaign" class="tab-view">
+      <section id="tab-campaign" data-field-tip="Choose {field} for the current campaign." class="tab-view">
         <div id="campaign-workspace" class="campaign-layout">
           <aside class="side-panel campaign-author-tools" data-collapsible
                  data-collapse-icon-only="true" data-collapse-label="Campaign controls">
@@ -8318,7 +8318,7 @@
               <button type="button" id="campaign-region-open" class="btn btn-primary btn-block" data-i18n="Open the region on the tabletop">Open the region on the tabletop</button>
               <p id="campaign-region-status" class="side-note" role="status"></p>
             </section>
-            <button type="button" id="campaign-open-tabletop" class="btn btn-secondary btn-block" data-open-tabletop="" data-tabletop-current-world data-i18n="Open tabletop">Open tabletop</button>
+            <button type="button" id="campaign-open-tabletop" class="btn btn-secondary btn-block" data-open-tabletop="" data-tabletop-current-world data-i18n="Open tabletop" data-i18n-attrs="title" title="Choose a saved scene to start or resume a table.">Open tabletop</button>
             <p id="campaign-status" class="side-note" role="status" data-i18n="Open a generated world to begin.">Open a generated world to begin.</p>
           </aside>
 
@@ -8607,7 +8607,7 @@
       <section id="tab-settlement" class="tab-view embedded-view">
         <iframe id="settlement-frame" class="embedded-frame" aria-label="City builder" data-i18n-attrs="aria-label" allow="fullscreen"></iframe>
       </section>
-      <section id="tab-chronicle" class="tab-view">
+      <section id="tab-chronicle" data-field-tip="Set {field} for the history of this world." class="tab-view">
         <template data-panel-markup="chronicle">
         <div class="chronicle-layout">
           <!-- The Chronicle reads first (web/chronicle.js, "Three contexts").
@@ -8888,7 +8888,7 @@
               <input type="text" id="codex-search" placeholder="Search the Compendium and lands" data-i18n-attrs="placeholder">
             </div>
 
-            <button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-suggested-lore" data-i18n="Remove suggested lore">Remove suggested lore</button>
+            <button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-suggested-lore" data-i18n="Remove suggested lore" data-i18n-attrs="title" title="Review generated lore before choosing which suggestions to remove.">Remove suggested lore</button>
 
             <!-- Six groups in a fixed order; a section never moves because
                  of what it holds. The search above reads across all of
@@ -14324,7 +14324,7 @@
     <label title="Use mapped rivers, lakes and land cover with measured climate." data-i18n-attrs="title"><input type="radio" name="earth-mode" data-earth-mode value="observed"> <strong data-i18n="Observed Earth">Observed Earth</strong><br><span data-i18n="Use mapped rivers, lakes and land cover with measured climate.">Use mapped rivers, lakes and land cover with measured climate.</span></label>
     <p data-i18n="Peoples, settlements and history are generated in both worlds.">Peoples, settlements and history are generated in both worlds.</p>
     <p data-i18n="Ground elevations come from NOAA ETOPO 2022 v1 (CC0).">Ground elevations come from NOAA ETOPO 2022 v1 (CC0).</p>
-    <label><input type="checkbox" data-earth-names checked title="Keep real terrain names. Rivers, lakes and deserts keep theirs where they coincide." data-i18n-attrs="title"> <span data-i18n="Use real physical feature names">Use real physical feature names</span></label>
+    <label title="Give physical features their real Earth names where available." data-i18n-attrs="title"><input type="checkbox" data-earth-names checked title="Keep real terrain names. Rivers, lakes and deserts keep theirs where they coincide." data-i18n-attrs="title"> <span data-i18n="Use real physical feature names">Use real physical feature names</span></label>
     <label class="real-earth-region"><span data-i18n="Where">Where</span>
       <select data-earth-region title="Choose the whole globe, a named region, or your own bounds." data-i18n-attrs="title">
         <option value="" data-i18n="Whole Earth">Whole Earth</option>
@@ -14355,8 +14355,8 @@
       </div>
     </figure>
     <div class="real-earth-tiers">
-      <button type="button" class="btn btn-ghost" data-earth-tier="quick" title="Build with half-degree cells." data-i18n-attrs="title"><strong data-i18n="Quick Earth">Quick Earth</strong><small>720 × 360</small></button>
-      <button type="button" class="btn btn-ghost" data-earth-tier="full" title="Build with quarter-degree cells." data-i18n-attrs="title"><strong data-i18n="Full Earth">Full Earth</strong><small>1440 × 720</small></button>
+      <button type="button" class="btn btn-ghost" data-earth-tier="quick" title="Build Earth on a 720 × 360 grid for a faster simulation." data-i18n-attrs="title"><strong data-i18n="Quick Earth">Quick Earth</strong><small>720 × 360</small></button>
+      <button type="button" class="btn btn-ghost" data-earth-tier="full" title="Build Earth on a 1440 × 720 grid for more detailed terrain." data-i18n-attrs="title"><strong data-i18n="Full Earth">Full Earth</strong><small>1440 × 720</small></button>
     </div>
     <p role="status" data-earth-status hidden></p>
   </template>

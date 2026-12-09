@@ -529,7 +529,7 @@
           <span class="eyebrow" data-active-revision="${escapeHtml(world.active_revision || '')}">${escapeHtml(versionLabel)}</span>
           <div class="dashboard-title-row">
             <h2>${escapeHtml(world.name || t('World #{seed}', { seed: world.seed }))}</h2>
-            ${state.activeWorldId ? `<button type="button" class="btn btn-ghost btn-sm" data-ui-action="rename-world" data-world-id="${escapeHtml(state.activeWorldId)}">${escapeHtml(t('Rename'))}</button>` : ''}
+            ${state.activeWorldId ? `<button type="button" class="btn btn-ghost btn-sm" data-tip="Choose a new name for this saved world." data-ui-action="rename-world" data-world-id="${escapeHtml(state.activeWorldId)}">${escapeHtml(t('Rename'))}</button>` : ''}
           </div>
           ${thesis ? renderDesignBrief(thesis, regionWorld ? null : world.brief_ledger)
             : `<p>${escapeHtml(t('No description of this world yet. Add a few sentences in Create to guide future variations.'))}</p>`}
@@ -589,7 +589,7 @@
           <summary data-i18n="How this world was built">${escapeHtml(buildHeading)}</summary>
           <div id="world-build-record"></div>
         </details>` : '';
-        const checkpoint = state.activeWorldId ? '<button type="button" class="btn btn-ghost btn-sm dashboard-checkpoint" data-ui-action="create-checkpoint" data-i18n="Create named checkpoint">Create named checkpoint</button>' : '';
+        const checkpoint = state.activeWorldId ? '<button type="button" class="btn btn-ghost btn-sm dashboard-checkpoint" data-tip="Save a named recovery point for this version of the world." data-ui-action="create-checkpoint" data-i18n="Create named checkpoint">Create named checkpoint</button>' : '';
         const revisionHeading = t('Revision history');
         const revisionRows = revisions.map(revision => {
           const health = revision.metadata?.simulation_health;
@@ -709,7 +709,7 @@
             : reason;
           return `<div class="dashboard-version-update" id="world-version-update">
             <span class="dashboard-version-text"><strong>${escapeHtml(made)}</strong><span>${escapeHtml(note)}</span></span>
-            <button type="button" class="btn btn-primary btn-sm" data-ui-action="update-world-version"${offer.available ? '' : ` disabled data-disabled-reason="${escapeHtml(reason)}"`} data-i18n="Update to this version">Update to this version</button>
+            <button type="button" class="btn btn-primary btn-sm" data-tip="Review the update plan before rebuilding this world with the current version." data-ui-action="update-world-version"${offer.available ? '' : ` disabled data-disabled-reason="${escapeHtml(reason)}"`} data-i18n="Update to this version">Update to this version</button>
           </div>`;
         }
         const last = info.last;
@@ -1399,13 +1399,13 @@
         /* A plausibility finding with a saved place frames and outlines it,
            as a health finding does; one without is shown at its worst cell. */
         const locationAction = finding.plausibilityId && finding.place?.cells?.length
-          ? `<button type="button" class="health-action" data-ui-action="plausibility-focus" data-check-id="${escapeHtml(finding.plausibilityId)}">${escapeHtml(t('Show on map'))}</button>`
+          ? `<button type="button" class="health-action" data-tip="Centre the map on this place." data-ui-action="plausibility-focus" data-check-id="${escapeHtml(finding.plausibilityId)}">${escapeHtml(t('Show on map'))}</button>`
           : place && Number.isFinite(place.latitude)
           && Number.isFinite(place.longitude)
-          ? `<button type="button" class="health-action" data-ui-action="health-focus" data-latitude="${place.latitude}" data-longitude="${place.longitude}" data-layer="${escapeHtml(place.layer || 'relief')}" data-i18n="Show me where">Show me where</button>`
+          ? `<button type="button" class="health-action" data-tip="Centre the map on this place." data-ui-action="health-focus" data-latitude="${place.latitude}" data-longitude="${place.longitude}" data-layer="${escapeHtml(place.layer || 'relief')}" data-i18n="Show me where">Show me where</button>`
           : '';
         const explainAction = finding.explain && finding.plausibilityId
-          ? `<button type="button" class="health-action" data-ui-action="plausibility-explain" data-check-id="${escapeHtml(finding.plausibilityId)}">${escapeHtml(t('Explain this cell'))}</button>`
+          ? `<button type="button" class="health-action" data-tip="Inspect the measurements behind this finding at its map cell." data-ui-action="plausibility-explain" data-check-id="${escapeHtml(finding.plausibilityId)}">${escapeHtml(t('Explain this cell'))}</button>`
           : '';
         const namedAction = finding.action?.id
           ? `<button type="button" class="health-action" data-ui-action="${escapeHtml(finding.action.id)}">${escapeHtml(finding.action.label || t('Resolve'))}</button>`
@@ -1631,7 +1631,7 @@
           const centre = place?.center || location;
           const actions = [];
           if (centre) {
-            actions.push(`<button type="button" class="health-action" data-ui-action="health-focus" data-check-id="${escapeHtml(check.id)}" data-latitude="${Number(centre.latitude)}" data-longitude="${Number(centre.longitude)}" data-layer="${escapeHtml(location?.layer || 'relief')}">${t('Show on map')}</button>`);
+            actions.push(`<button type="button" class="health-action" data-tip="Centre the map on this place." data-ui-action="health-focus" data-check-id="${escapeHtml(check.id)}" data-latitude="${Number(centre.latitude)}" data-longitude="${Number(centre.longitude)}" data-layer="${escapeHtml(location?.layer || 'relief')}">${t('Show on map')}</button>`);
           }
           if (check.status === 'warning'
               && ((check.id === 'terrain.compact_inland_seas' && check.repair?.kind === 'prepared_sculpt')
