@@ -241,3 +241,20 @@ def test_docked_deep_time_shows_the_saved_run_description(atlas_page):
     menu = page.locator('#history-saved')
     _read_menu(page, menu)
     expect(menu).to_be_in_viewport(ratio=1)
+
+
+@pytest.mark.viewports("desktop", reason="the docked coastline preview and its options share the available width")
+def test_docked_import_shows_the_recommended_reading(atlas_page):
+    from test_import_candidates_flow import _coastline, _import
+    page = _describe(atlas_page)
+    page.set_viewport_size({'width': 900, 'height': 720})
+    _import(page, 'islands.png', _coastline())
+    menu = page.locator('[data-import-kind]')
+    for lang in ('de', 'fr', 'es', 'pt', 'pl', 'en'):
+        page.evaluate("lang => atlasAppSettings.set({appearance:{language:lang}})", lang)
+        expect(page.locator('html')).to_have_attribute('lang', lang)
+        expect(menu).to_have_value('auto')
+        menu.scroll_into_view_if_needed()
+        selected_text = menu.locator('option:checked').text_content()
+        rows = [row for row in scan(page) if row['text'] == selected_text]
+        assert not rows, format_rows(rows)

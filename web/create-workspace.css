@@ -5004,6 +5004,10 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   :where(body.create-workspace-ready) #tab-explorer {
     --create-main-cols: 7;
   }
+
+  :where(body.create-workspace-ready) #tab-explorer .import-review-layout {
+    --create-main-cols: 6;
+  }
 }
 
 }
