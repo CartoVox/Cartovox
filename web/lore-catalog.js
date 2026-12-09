@@ -1189,7 +1189,7 @@
           const door = doc.getElementById(doorId);
           if (!door) continue;
           const btn = element('button', t(globalThis.AtlasLoreStructured.KIND_LABELS[door.dataset.loreStructured]), {
-            type: 'button', class: 'btn btn-ghost btn-sm', id, title: door.title,
+            type: 'button', class: 'btn btn-ghost btn-sm', id, title: door.dataset.tip || door.title,
           });
           btn.disabled = busy;
           btn.addEventListener('click', () => door.click());

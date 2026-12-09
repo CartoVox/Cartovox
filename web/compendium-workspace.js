@@ -354,7 +354,7 @@
           const option = make('option');
           option.value = door.id;
           option.textContent = t(door.querySelector('[data-i18n]').dataset.i18n);
-          option.title = door.title;
+          option.title = door.dataset.tip || door.title;
           studios.append(option);
         }
         options.push(studios);
@@ -389,7 +389,7 @@
       for (const door of nav.querySelectorAll('[data-lore-section]')) {
         door.addEventListener('click', async () => {
           if (!tab.classList.contains('active')) await win.switchTab('dossier');
-          const section = targets.get(door.dataset.loreSection);
+          const section = doc.getElementById(door.dataset.loreSection);
           if (!section || !tab.classList.contains('active')) return;
           section.dispatchEvent(new win.CustomEvent('atlas:lore-section-request', {
             bubbles: true, detail: { opener: door },

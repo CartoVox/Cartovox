@@ -39,3 +39,56 @@ def test_token_composer_compose_save_preview_and_close(atlas_page):
 
     page.locator("#tok-close").click()
     expect(dialog).not_to_be_visible()
+
+
+def test_dossier_bestiary_and_prop_open_their_subject_in_one_composer(atlas_page):
+    from compendium_helpers import open_compendium_section, open_gazetteer_entry
+    from test_species_religion_tabs_flow import _seed_species
+    from world.manuscript.characters import create_character
+    from world.token_composer import save_token
+
+    world = atlas_page.server.world_dir
+    _seed_species(world)
+    character = create_character(str(world), "Nerea")
+    bindings = [("realm", "Westreach", "The royal seal"), ("character", "Nerea", "Captain’s token"),
+                ("creature", "Fen hound", "The reed hunter")]
+    for kind, key, title in bindings:
+        save_token(str(world), {"subject_kind": kind, "subject_key": key, "name": title})
+    saved = (world / "tokens.json").read_bytes()
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "dossier")
+    page = atlas_page.page
+
+    def check(kind, title):
+        composer = page.locator("#token-composer-dialog")
+        expect(composer.locator("#tok-save")).to_be_enabled()
+        expect(composer.locator("#tok-name")).to_have_value(title)
+        expect(composer.locator("#tok-subject-kind")).to_have_value(kind)
+        composer.locator("#tok-close").click()
+
+    for entry, name, kind, title in [("realms:C1", "Westreach", "realm", "The royal seal"),
+                                     ("characters:" + character["id"], "Nerea", "character", "Captain’s token")]:
+        open_gazetteer_entry(page, entry, name)
+        page.locator("#gazetteer-more-button").click()
+        page.locator('[data-gazetteer-action="token-composer"]').click()
+        check(kind, title)
+
+    page.locator("#gazetteer-more-button").click()
+    page.locator('[data-gazetteer-action="props"]').click()
+    props = page.locator("#props-studio")
+    props.locator("#props-studio-kind").select_option("letter")
+    props.locator("#props-studio-subject").select_option(label="Nerea")
+    props.locator("#props-studio-token").click()
+    check("character", "Captain’s token")
+    props.locator("[data-panel-close]").click()
+
+    open_compendium_section(page, "species")
+    page.locator('[data-species-creature="fenhound1"]').click()
+    page.locator("[data-species-edit-creature]").click()
+    beast = page.locator("#codex-creature-editor")
+    beast.locator("[data-bestiary-token]").click()
+    check("creature", "The reed hunter")
+    beast.locator('[data-bestiary-prop="field_plate"]').click()
+    props.locator("#props-studio-token").click()
+    check("creature", "The reed hunter")
+    assert (world / "tokens.json").read_bytes() == saved

@@ -188,3 +188,36 @@ def test_lore_section_picker_opens_each_studio_home_in_both_tool_depths(atlas_pa
                 page.locator(home).locator("[data-panel-close]").first.click()
             else:
                 page.locator("#ls-cancel").click()
+
+
+def test_translated_finder_and_folded_sidebar_keep_the_editor_doors(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "dossier")
+    finder = page.locator("#compendium-section-search")
+    door = page.locator("#btn-open-arms")
+    for language in ["de", "fr", "es", "pl", "pt", "en"]:
+        page.evaluate("lang => atlasAppSettings.set({appearance:{language:lang}})", language)
+        expect(page.locator("html")).to_have_attribute("lang", language)
+        label, title = page.evaluate("""() => ['Arms', 'Edit the selected realm’s arms in the Lore editor.']
+            .map(key => AtlasInterfaceLanguage.t(key))""")
+        finder.fill(label)
+        expect(door).to_be_visible()
+        door.hover()
+        expect(page.locator("#ui-tip.is-visible")).to_contain_text(title)
+        door.press("Enter")
+        expect(page.locator("#le-arms")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(door).to_be_focused()
+
+    # A closed sidebar and a finder left on another tool must not hide a
+    # palette command or its destination. Both historical ids remain callable.
+    page.locator("#tab-dossier .side-panel .panel-collapse-toggle").click()
+    page.keyboard.press("ControlOrMeta+k")
+    page.locator(".cmdk-input").fill("Pantheon")
+    page.locator('[data-cmd-id="compendium:btn-open-pantheon"]').click()
+    expect(page.locator("#lore-structured-editor")).to_have_attribute("data-structured-kind", "pantheon")
+    page.evaluate("AtlasCommand.instance.run('lore:faction_chart')")
+    expect(page.locator("#lore-structured-editor")).to_have_attribute("data-structured-kind", "faction_chart")
+    page.evaluate("AtlasCommand.instance.run('ctl:le-flags')")
+    expect(page.locator("#le-flags")).to_be_visible()

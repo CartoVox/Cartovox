@@ -528,7 +528,12 @@
 
     doc.querySelectorAll('#codex-category-list :is(.codex-nav-link[data-view], .codex-authoring-link[id])')
       .forEach(link => {
-        if (link.closest('[hidden]') || (essentials && link.closest('[data-depth="advanced"]'))) return;
+        // A text filter in the Compendium only narrows its sidebar. The
+        // palette still offers the whole index at the chosen tool depth.
+        const hidden = link.closest('[hidden]');
+        const filtered = doc.getElementById('compendium-section-search')?.value.trim();
+        if ((hidden && !(filtered && hidden.matches('li, .codex-nav-group')))
+            || (essentials && link.closest('[data-depth="advanced"]'))) return;
         const label = plainCaption(link);
         if (!label) return;
         const key = link.id || `view:${link.dataset.view}`;

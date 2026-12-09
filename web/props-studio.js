@@ -179,16 +179,18 @@
     show.addEventListener('click', () => run(true));
     tokenBtn.addEventListener('click', () => {
       if (!globalThis.AtlasTokenComposer) return;
-      const curKind = node('props-studio-kind')?.value || '';
-      const subj = node('props-studio-subject')?.selectedOptions?.[0]?.textContent || '';
-      const realmTxt = node('props-studio-realm')?.selectedOptions?.[0]?.textContent || '';
-      const isChar = curKind === 'wanted' && (node('props-studio-subject')?.value || '').startsWith('character:');
-      const isCreat = curKind === 'wanted' && (node('props-studio-subject')?.value || '').startsWith('creature:');
-      globalThis.AtlasTokenComposer.open({
-        worldId: state?.worldId,
-        subjectKind: isChar ? 'character' : isCreat ? 'creature' : 'realm',
-        subjectName: (isChar || isCreat) ? subj : realmTxt,
-      });
+      const chosen = query(false);
+      const subject = node('props-studio-subject');
+      const [kind, ...id] = (chosen.get('subject') || '').split(':');
+      if (kind === 'character' || kind === 'creature') {
+        globalThis.AtlasTokenComposer.open({ worldId: state.worldId, subjectKind: kind,
+          subjectKey: id.join(':'), subjectName: subject.selectedOptions[0].textContent });
+        return;
+      }
+      const realm = state.data?.realms?.find(row => row.id === chosen.get('realm'));
+      const town = state.data?.places?.find(row => row.id === chosen.get('place'));
+      globalThis.AtlasTokenComposer.open({ worldId: state.worldId, subjectKind: 'realm',
+        subjectName: realm?.name || town?.realm || '' });
     });
     download.addEventListener('click', () => run(false));
     host.addEventListener('close', () => {

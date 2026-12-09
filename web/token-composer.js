@@ -214,7 +214,14 @@
     }
   }
 
-  async function loadData(opts) {
+  let openRequest = 0;
+
+  function setLoading(loading) {
+    el('token-composer-dialog').querySelector('.tok-body').inert = loading;
+    for (const id of ['tok-save', 'tok-export-png', 'tok-export-sheet']) el(id).disabled = loading;
+  }
+
+  async function loadData(opts, ticket) {
     const wid = activeWorldId();
     if (!wid) {
       setStatus(t('Open a world first to compose tokens and medallions.'));
@@ -224,6 +231,7 @@
     try {
       const resp = await fetch(`/api/worlds/${encodeURIComponent(wid)}/tokens`);
       const body = await resp.json();
+      if (ticket !== openRequest) return;
       if (!resp.ok) throw new Error(body.error || t('Could not read tokens.'));
       composer.data = body;
       const contentMap = CONTENT_LABELS();
@@ -239,10 +247,12 @@
       if (opts && (opts.subjectName || opts.subjectKey)) {
         const key = opts.subjectName || opts.subjectKey;
         const kind = opts.subjectKind || 'custom';
-        const existing = (body.tokens || []).find(tok =>
-          (!kind || tok.subject_kind === kind) &&
-          (tok.subject_key.toLowerCase() === key.toLowerCase() || tok.name.toLowerCase() === key.toLowerCase())
-        );
+        // Older composers saved a subject name. Some imported tokens use
+        // its id. Prefer a binding to either over an unbound display name.
+        const keys = [opts.subjectKey, opts.subjectName].filter(Boolean).map(value => value.toLowerCase());
+        const tokens = (body.tokens || []).filter(tok => tok.subject_kind === kind);
+        const existing = tokens.find(tok => keys.includes(tok.subject_key.toLowerCase()))
+          || tokens.find(tok => !tok.subject_key && keys.includes(tok.name.toLowerCase()));
         if (existing) {
           applySpecToForm(existing);
         } else {
@@ -260,19 +270,21 @@
           });
         }
       } else if (body.tokens?.length) {
-        applySpecToForm(body.tokens[0]);
+        applySpecToForm(body.tokens.find(row => row.id === composer.selectedId) || body.tokens[0]);
       } else {
         applySpecToForm({ id: '', name: t('New token'), content: 'monogram', monogram: 'CV', ring: 'gold', size_px: 256 });
       }
       renderSavedList();
+      setLoading(false);
       setStatus('');
     } catch (err) {
-      setStatus(err.message || t('Could not read tokens.'));
+      if (ticket === openRequest) setStatus(err.message || t('Could not read tokens.'));
     }
   }
 
   async function saveCurrent() {
     const wid = activeWorldId();
+    const ticket = openRequest;
     if (!wid) return;
     setStatus(t('Saving token…'));
     try {
@@ -282,18 +294,20 @@
         body: JSON.stringify({ action: 'save', token: currentSpec() }),
       });
       const body = await resp.json();
+      if (ticket !== openRequest) return;
       if (!resp.ok) throw new Error(body.error || t('Could not save token.'));
       composer.data = body;
       if (body.saved) applySpecToForm(body.saved);
       renderSavedList();
       setStatus(t('Token saved.'));
     } catch (err) {
-      setStatus(err.message || t('Could not save token.'));
+      if (ticket === openRequest) setStatus(err.message || t('Could not save token.'));
     }
   }
 
   async function deleteCurrent() {
     const wid = activeWorldId();
+    const ticket = openRequest;
     if (!wid || !composer.selectedId) return;
     setStatus(t('Removing token…'));
     try {
@@ -303,6 +317,7 @@
         body: JSON.stringify({ action: 'delete', id: composer.selectedId }),
       });
       const body = await resp.json();
+      if (ticket !== openRequest) return;
       if (!resp.ok) throw new Error(body.error || t('Could not remove token.'));
       composer.data = body;
       composer.selectedId = '';
@@ -311,12 +326,13 @@
       renderSavedList();
       setStatus(t('Token removed.'));
     } catch (err) {
-      setStatus(err.message || t('Could not remove token.'));
+      if (ticket === openRequest) setStatus(err.message || t('Could not remove token.'));
     }
   }
 
   async function uploadPortraitFile(file) {
     const wid = activeWorldId();
+    const ticket = openRequest;
     if (!wid || !file) return;
     setStatus(t('Uploading portrait…'));
     try {
@@ -332,13 +348,14 @@
         body: JSON.stringify({ action: 'upload_portrait', data: dataUrl }),
       });
       const body = await resp.json();
+      if (ticket !== openRequest) return;
       if (!resp.ok) throw new Error(body.error || t('Could not upload portrait.'));
       composer.portraitRel = body.portrait || '';
       if (el('tok-content')) el('tok-content').value = 'portrait';
       updatePreview();
       setStatus(t('Portrait uploaded (EXIF stripped).'));
     } catch (err) {
-      setStatus(err.message || t('Could not upload portrait.'));
+      if (ticket === openRequest) setStatus(err.message || t('Could not upload portrait.'));
     }
   }
 
@@ -447,12 +464,18 @@
 
   function open(opts = {}) {
     wire();
-    if (opts.worldId) composer.worldId = opts.worldId;
-    else { const held = typeof state !== 'undefined' ? state : globalThis.state; composer.worldId = held?.activeWorldId || globalThis.currentWorldId || composer.worldId; }
+    const held = typeof state !== 'undefined' ? state : globalThis.state;
+    const world = opts.worldId || held?.activeWorldId || globalThis.currentWorldId || '';
+    if (world !== composer.worldId) composer.selectedId = '';
+    composer.worldId = world;
     const dlg = el('token-composer-dialog');
     if (!dlg) return;
+    // Until the requested subject is loaded, no control can act on the
+    // previous world's token. The close button stays available on error.
+    setLoading(true);
+    el('tok-delete').hidden = true;
     if (!dlg.open) dlg.showModal();
-    loadData(opts);
+    loadData(opts, ++openRequest);
   }
 
   if (document.readyState === 'loading') {
