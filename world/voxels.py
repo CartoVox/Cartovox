@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .biomes import BIOME_COLORS, BIOME_NAMES
+from .biomes import BIOME_COLORS, BIOME_INDEX, BIOME_NAMES
 from .custom_biomes import listed
 from .manifest import load_manifest
 
@@ -47,10 +47,30 @@ def _stamp(path: Path):
     return stat.st_mtime_ns, stat.st_size, stat.st_ino
 
 
+def _flat_edge(world_dir: Path) -> str | None:
+    """A flat world's edge mode (``flat_world.json``), or None for a globe
+    or a disc. A ring system's sheet folders carry their own."""
+    path = world_dir / "flat_world.json"
+    if not path.is_file():
+        return None
+    try:
+        summary = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    edge = summary.get("edge") if isinstance(summary, dict) else None
+    return str(edge or "")
+
+
 def voxel_data(world_dir: str, *, detail: int = 160,
                lat: float = 0, lon: float = 0,
-               span: float | None = None) -> dict:
-    """Return at most MAX_SAMPLES cells, with a longest edge of MAX_DETAIL."""
+               span: float | None = None,
+               identity_dir: str | None = None) -> dict:
+    """Return at most MAX_SAMPLES cells, with a longest edge of MAX_DETAIL.
+
+    ``identity_dir`` names the saved world whose id and revision the sample
+    belongs to when the terrain is read from a ring system's sheet folder
+    (``rings/<ring_id>/``) rather than the world's root.
+    """
     if isinstance(detail, bool) or int(detail) != detail or not 32 <= detail <= MAX_DETAIL:
         raise ValueError("detail must be an integer between 32 and 2048")
     if not math.isfinite(lat) or not -90 <= lat <= 90:
@@ -62,8 +82,11 @@ def voxel_data(world_dir: str, *, detail: int = 160,
     path = Path(world_dir) / "world_data.npz"
     if not path.is_file():
         raise FileNotFoundError("Generate a full world to view its saved terrain as voxels.")
+    identity = Path(identity_dir) if identity_dir is not None else Path(world_dir)
+    edge = _flat_edge(Path(world_dir))
+    flat = edge is not None
     before = _stamp(path)
-    revision = (load_manifest(world_dir) or {}).get("active_revision")
+    revision = (load_manifest(str(identity)) or {}).get("active_revision")
     with np.load(path, allow_pickle=False) as saved:
         missing = set(FIELDS) - set(saved.files)
         if missing:
@@ -93,6 +116,10 @@ def voxel_data(world_dir: str, *, detail: int = 160,
             if field.shape != (height, width) or field.dtype.kind not in "biuf":
                 raise ValueError(f"Invalid saved voxel field: {name}")
             sample = field[np.ix_(ri, ci)]
+            if flat and name == "biome_id":
+                # A flat world saves open water as -1; the palette's ocean is
+                # the same ground and is what every reader of a sample lists.
+                sample = np.where(sample < 0, BIOME_INDEX["ocean"], sample)
             if not np.isfinite(sample).all():
                 raise ValueError(f"Non-finite saved voxel field: {name}")
             if name in ("biome_id", "realm"):
@@ -108,11 +135,11 @@ def voxel_data(world_dir: str, *, detail: int = 160,
                 raise ValueError(f"Saved voxel field out of range: {name}")
             fields[name] = np.ascontiguousarray(sample.ravel(), dtype=DTYPES[name])
     fields.update(_natural_colour(world_dir, ri, ci))
-    if _stamp(path) != before or (load_manifest(world_dir) or {}).get("active_revision") != revision:
+    if _stamp(path) != before or (load_manifest(str(identity)) or {}).get("active_revision") != revision:
         raise RuntimeError("The world changed while loading terrain. Try again.")
-    return {
+    sample = {
         "schema_version": 1,
-        "world_id": Path(world_dir).name,
+        "world_id": identity.name,
         "active_revision": revision,
         "width": out_w, "height": out_h,
         "source_width": width, "source_height": height,
@@ -128,6 +155,12 @@ def voxel_data(world_dir: str, *, detail: int = 160,
                    for i, name in enumerate(BIOME_NAMES) if listed(i)],
         "sampling": "Source-cell samples; small features can be omitted at lower detail. Regional views reveal available saved detail.",
     }
+    if flat:
+        # The browser hides the globe view on these worlds and can wrap the
+        # east-west seam of a ring or a doughnut.
+        sample["shape"] = "flat"
+        sample["edge"] = edge
+    return sample
 
 
 

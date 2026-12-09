@@ -501,6 +501,37 @@ def _night(_world_id: str, world_dir: str, query: Mapping, _body: Any):
     return BinaryResponse(body, "image/png", cache_control="no-store")
 
 
+def _voxels(world_id: str, world_dir: str, query: Mapping, _body: Any,
+            *, system_root: str | None = None):
+    """The saved ground for World › 3D terrain (world/voxels.py).
+
+    The sheet's own archive is read, with the ring system's active ring
+    already resolved by :func:`intercept` for a system. The sample keeps the
+    world's identity (its id and root revision), because a ring sheet's
+    folder name and manifest revision are not the world the viewer opened.
+    """
+    from world.ui_text import error_body
+    from world.voxels import CONTENT_TYPE, encode, voxel_data
+    from .parsers import BinaryResponse, query_value
+    from .world_map_reads import _finite_query, _integer_query
+    try:
+        sample = voxel_data(
+            world_dir, detail=_integer_query(query, "detail", "160"),
+            lat=_finite_query(query, "lat", "0"),
+            lon=_finite_query(query, "lon", "0"),
+            span=_finite_query(query, "span", "45") if "span" in query else None,
+            identity_dir=system_root or world_dir,
+        )
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except RuntimeError as exc:
+        return JsonResponse(error_body(exc), 409)
+    except (OSError, ValueError, KeyError) as exc:
+        return JsonResponse(error_body(exc), 400)
+    return BinaryResponse(encode(sample), CONTENT_TYPE, body_etag=True,
+                          cache_control="private, no-cache, must-revalidate")
+
+
 def _terrain3d(_world_id: str, world_dir: str, query: Mapping, _body: Any):
     """The whole sheet as ground for Explore in 3D, a ringworld's bent into
     its cylinder by the viewer (world/flythrough.py ``flat_payload``)."""
@@ -575,6 +606,7 @@ FLAT_ANSWERS: dict[tuple[str, str], Callable[..., Any]] = {
     ("world_read", "flat-world"): _record,
     ("world_read", "flat-world/night"): _night,
     ("world_read", "flat-world/terrain3d"): _terrain3d,
+    ("world_read", "voxels"): _voxels,
     ("world_read", "downscale/sharpen"): _sharpen,
     ("world_exports", "export/geojson"): _geojson,
     ("world_exports", "export/svg"): _svg,
@@ -902,6 +934,8 @@ def intercept(family: str, routes: Iterable[Any], path: str, method: str | None,
             return _maps(world_id, target_dir, query or {}, body, ring_id=ring_id)
         if tail == "flat-world" and ring_id is not None:
             return _record(world_id, target_dir, query or {}, body, system_root=resolved, ring_id=ring_id)
+        if tail == "voxels" and ring_id is not None:
+            return _voxels(world_id, target_dir, query or {}, body, system_root=resolved)
         return answer(world_id, target_dir, query or {}, body)
     if tail in MEASURED.get(family, frozenset()):
         from world.flat_closer import sheet_for

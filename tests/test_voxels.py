@@ -6,6 +6,7 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
+from world.biomes import BIOME_INDEX
 from world.voxels import CONTENT_TYPE, DTYPES, FIELDS, MAGIC, MAX_DETAIL, MAX_SAMPLES, decode, encode, voxel_data
 from studio_routes.world_read import dispatch_world_read_route
 
@@ -221,3 +222,109 @@ def test_natural_terrain_carries_the_satellite_looks_ground(tmp_path):
     back = decode(encode(data))
     for name in COLOUR_FIELDS:
         assert np.array_equal(back['fields'][name], data['fields'][name])
+
+
+def make_flat_world(tmp_path, *, edge='ring', shape=(24, 60), level=1200.0):
+    """A saved flat-world folder (a ring, doughnut or flat sheet)."""
+    path = tmp_path / f'world_flat_{edge}'
+    path.mkdir(exist_ok=True)
+    yy, xx = np.indices(shape)
+    fields = {
+        'elevation': np.full(shape, float(level)) + yy * 10.0,
+        # A flat world saves open water as -1, not the palette's ocean id.
+        'biome_id': np.where(xx < shape[1] // 2, -1, 9).astype(np.int16),
+        'is_river': np.zeros(shape, bool),
+        'lake': np.zeros(shape, bool),
+        'realm': np.full(shape, -1, np.int16),
+        'temp_annual': np.full(shape, 17.25),
+        'precip_annual': np.full(shape, 1100.5),
+        'land': xx >= shape[1] // 2,
+        'flat_inside': np.ones(shape, bool),
+    }
+    np.savez_compressed(path / 'world_data.npz', **fields)
+    (path / 'flat_world.json').write_text(json.dumps({
+        'edge': edge, 'grid': {'width': shape[1], 'height': shape[0], 'cell_km': 200.0}}))
+    (path / 'world.json').write_text(json.dumps({'active_revision': 'flat-r0001'}))
+    return path, fields
+
+
+def test_flat_sheet_samples_its_whole_archive_and_names_open_water(tmp_path):
+    path, fields = make_flat_world(tmp_path)
+    data = voxel_data(str(path))
+    assert data['shape'] == 'flat' and data['edge'] == 'ring'
+    # A sheet is not a globe: the whole archive is the sample.
+    assert (data['height'], data['width']) == fields['elevation'].shape
+    assert data['bounds'] == {'north': 90, 'south': -90, 'west': -180, 'east': 180}
+    biome = np.asarray(data['fields']['biome_id'])
+    assert biome.min() == BIOME_INDEX['ocean']
+    assert set(biome.tolist()) == {BIOME_INDEX['ocean'], 9}
+    assert {row['id'] for row in data['biomes']} >= set(biome.tolist())
+    # A globe sample still carries neither shape nor edge.
+    globe, _ = make_world(tmp_path)
+    assert 'shape' not in voxel_data(str(globe))
+
+
+def test_ring_system_serves_the_active_ring_as_the_world_it_was_opened_as(tmp_path):
+    from studio_routes.registry import FAMILIES
+    from world.ring_system import ring_dir, set_active_ring
+
+    root = tmp_path / 'world_rings'
+    root.mkdir()
+    rings = {}
+    for ring_id, level in (('primary', 800.0), ('outer', 2600.0)):
+        sheet = root / 'rings' / ring_id
+        sheet.mkdir(parents=True)
+        yy, xx = np.indices((24, 60))
+        fields = {
+            'elevation': np.full((24, 60), level) + yy,
+            'biome_id': np.full((24, 60), 9, np.int16),
+            'is_river': np.zeros((24, 60), bool), 'lake': np.zeros((24, 60), bool),
+            'realm': np.full((24, 60), -1, np.int16),
+            'temp_annual': np.full((24, 60), 12.0),
+            'precip_annual': np.full((24, 60), 900.0),
+            'land': np.ones((24, 60), bool), 'flat_inside': np.ones((24, 60), bool),
+        }
+        np.savez_compressed(sheet / 'world_data.npz', **fields)
+        (sheet / 'flat_world.json').write_text(json.dumps({'edge': 'ring'}))
+        (sheet / 'world.json').write_text(json.dumps({'active_revision': f'ring-{ring_id}'}))
+        rings[ring_id] = sheet
+    (root / 'world.json').write_text(json.dumps({'active_revision': 'root-r0001'}))
+    # The root carries the primary ring's light card, as a built system does
+    # (world/ring_system.py sync_primary_root); its large archives stay in
+    # the ring folders.
+    (root / 'flat_world.json').write_text(json.dumps({'edge': 'ring'}))
+    (root / 'ring_system.json').write_text(json.dumps({
+        'schema_version': 1, 'name': 'Two rings', 'primary_ring_id': 'primary',
+        'active_ring_id': 'primary',
+        'rings': [{'id': 'primary', 'name': 'Inner', 'role': 'primary'},
+                  {'id': 'outer', 'name': 'Outer', 'role': 'outer'}]}))
+    family = FAMILIES['world_read']
+
+    def served(query=None):
+        response = family.dispatch('/api/worlds/world_rings/voxels',
+                                   worlds_root=str(tmp_path), query=query or {'detail': ['96']})
+        assert response.content_type == CONTENT_TYPE, getattr(response, 'body', None)
+        return decode(response.body)
+
+    primary = served()
+    assert primary['world_id'] == 'world_rings'
+    assert primary['active_revision'] == 'root-r0001'
+    assert primary['shape'] == 'flat' and primary['edge'] == 'ring'
+    assert float(primary['fields']['elevation'].min()) == 800.0
+
+    # The ring picked on the World map is the ring the viewer reads.
+    set_active_ring(str(root), 'outer')
+    outer = served()
+    assert float(outer['fields']['elevation'].min()) == 2600.0
+    assert ring_dir(str(root), 'outer') == str(rings['outer'])
+    # An explicit ring query answers that sheet without changing the pick.
+    set_active_ring(str(root), 'primary')
+    explicit = served({'detail': ['96'], 'ring': ['outer']})
+    assert float(explicit['fields']['elevation'].min()) == 2600.0
+    # And a single flat world (no system) keeps its own identity too.
+    flat, _ = make_flat_world(tmp_path, edge='torus')
+    single = family.dispatch('/api/worlds/world_flat_torus/voxels',
+                             worlds_root=str(tmp_path), query={'detail': ['96']})
+    assert single.content_type == CONTENT_TYPE
+    assert decode(single.body)['edge'] == 'torus'
+    assert decode(single.body)['world_id'] == 'world_flat_torus'

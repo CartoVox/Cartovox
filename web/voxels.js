@@ -27,6 +27,7 @@
     const trigger = document.getElementById('btn-open-voxels');
     const T = root.THREE, geometry = root.AtlasVoxelGeometry, continuous = root.AtlasTerrainGeometry;
     let world = null, data = null, meshData = null, region = null, selection = null;
+    let sampleShape = null, sampleEdge = null;
     let renderer = null, scene = null, camera = null, group = null, water = null, marker = null;
     let atmosphere = null, sky = null;
     let sun = null, ambient = null, observer = null, controller = null, worker = null;
@@ -118,6 +119,7 @@
       cancelWork();
       destroyScene();
       data = null; selection = null; world = null;
+      sampleShape = sampleEdge = null;
       $('export').disabled = true; $('region').disabled = true;
       $('dialog').dataset.ready = 'false';
       if (dialog.open) dialog.close();
@@ -319,6 +321,17 @@
       phi = Math.max(.015, Math.min(isPlanet() ? Math.PI - .015 : 1.52, phi - dy * speed));
     }
     function syncControls() {
+      const flat = sampleShape === 'flat';
+      // A flat world, a ring and a doughnut are sheets, not globes: the
+      // sphere view would show a planet that is not this world. Say why
+      // instead of offering a view that cannot draw it.
+      const planetOption = $('surface').querySelector('option[value="planet"]');
+      if (planetOption) {
+        planetOption.disabled = flat;
+        planetOption.hidden = flat;
+        planetOption.title = flat ? t('Planet view needs a globe world. Use Landscape or Voxels.') : '';
+      }
+      if (flat && $('surface').value === 'planet') $('surface').value = 'smooth';
       const surface = $('surface').value, voxel = surface === 'voxel', planet = surface === 'planet';
       $('step-label').hidden = !voxel; $('grid-label').hidden = !voxel;
       $('atmosphere-label').hidden = !planet;
@@ -326,8 +339,8 @@
       $('top').textContent = planet ? t('North pole') : t('Top view');
       $('horizon').textContent = planet ? t('Horizon') : t('Low angle');
       // The style's name says what it looks like; the view shows it.
-      $('surface-note').textContent = '';
-      $('surface-note').hidden = true;
+      $('surface-note').textContent = flat ? t('Planet view needs a globe world. Use Landscape or Voxels.') : '';
+      $('surface-note').hidden = !flat;
       $('controls-help').textContent = planet ? t('Drag to orbit · right-drag turns the globe · scroll zooms · Enter inspects · Home resets') : t('Drag to orbit · right-drag pans · scroll zooms · Enter inspects · Home resets');
     }
     function geometryEstimate(cells) {
@@ -597,6 +610,7 @@
         initScene();
         syncControls();
         const query = new URLSearchParams({detail: $('detail').value});
+        if (world.ring_system?.active_ring_id) query.set('ring', world.ring_system.active_ring_id);
         if (region) Object.entries(region).forEach(([key, value]) => query.set(key, String(value)));
         const response = await fetch(`/api/worlds/${encodeURIComponent(world.id)}/voxels?${query}`, {signal: controller.signal});
         if (!response.ok) {
@@ -606,6 +620,9 @@
         }
         const payload = geometry.decode(await response.arrayBuffer());
         if (token !== generation || !dialog.open) return;
+        sampleShape = payload.shape || null;
+        sampleEdge = payload.edge || null;
+        syncControls();
         if (payload.world_id !== world.id || (world.active_revision && payload.active_revision !== world.active_revision)) {
           throw new Error(t('The saved world changed. Close this viewer and reopen the world.'));
         }
@@ -755,9 +772,11 @@
       const radius = Number(closer?.frame?.()?.radius_km);
       const widthKm = Number(closer?.kmPerPixel?.()) * canvas?.clientWidth;
       const degrees = widthKm * 180 / (Math.PI * radius);
-      region = point && Number.isFinite(degrees)
+      // A flat world opens on its whole sheet; the continent frame's km are
+      // not a globe's degrees.
+      region = !world.flat_world && point && Number.isFinite(degrees)
         ? { lat: point.lat, lon: point.lon, span: Math.min(180, Math.max(5, degrees)) } : null;
-      if (region && $('surface').value === 'planet') $('surface').value = 'smooth';
+      if ($('surface').value === 'planet' && (world.flat_world || region)) $('surface').value = 'smooth';
       $('world-name').textContent = region && reading?.name ? reading.name : world.name || t('Saved world');
       $('rotate').checked = false;
       syncControls(); syncFlight(); dialog.showModal(); load();
@@ -856,7 +875,8 @@
       close,
       syncWorld(next = getWorld()) {
         if (dialog.open && (!next || next.id !== world?.id
-            || next.active_revision !== world?.active_revision)) close();
+            || next.active_revision !== world?.active_revision
+            || (next.ring_system?.active_ring_id || null) !== (world?.ring_system?.active_ring_id || null))) close();
       },
       dispose() { disposed = true; close(); listeners.splice(0).forEach(remove => remove()); },
     };

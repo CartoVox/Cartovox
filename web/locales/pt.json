@@ -18891,6 +18891,7 @@
     "Planet picture": "Imagem do planeta",
     "Planet radius": "Raio do planeta",
     "Planet type": "Tipo de planeta",
+    "Planet view needs a globe world. Use Landscape or Voxels.": "A vista de planeta precisa de um mundo em globo. Use Paisagem ou Voxels.",
     "Planet view requires a whole-world sample.": "A vista de planeta exige uma amostra do mundo inteiro.",
     "Planet · spherical relief": "Planeta · relevo esférico",
     "Planet: drag or use the arrow keys to turn it, scroll or double-click to zoom, N for north up, R to reset": "Planeta: arraste ou use as setas para girá-lo, role ou clique duas vezes para aproximar, N para o norte em cima, R para repor",
