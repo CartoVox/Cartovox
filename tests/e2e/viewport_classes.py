@@ -83,6 +83,7 @@ LAYOUT = frozenset({
     "test_runaway_greenhouse_flow.py",
     "test_ringworld_3d_flow.py",
     "test_ringworld_picker_flow.py",
+    "test_ring_system_flow.py",
     "test_shaped_create_steps_flow.py",
     "test_accessibility_surface.py",
     "test_animation_export_flow.py",

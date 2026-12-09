@@ -798,11 +798,26 @@ def build_system(system: Mapping[str, Any], out_dir: str, *,
             if progress_callback is not None:
                 progress_callback((idx + max(0.0, min(1.0, float(frac)))) / total, label)
 
+        def ring_preview(frame: Mapping[str, Any], *, src_root: str = ring_out) -> None:
+            if preview_callback is None:
+                return
+            forwarded = dict(frame)
+            rel = forwarded.get("file")
+            if isinstance(rel, str) and rel and not os.path.isabs(rel):
+                src = os.path.join(src_root, rel)
+                dst = os.path.join(out_dir, rel)
+                if os.path.isfile(src):
+                    os.makedirs(os.path.dirname(dst), exist_ok=True)
+                    tmp = f"{dst}.tmp.{os.getpid()}"
+                    shutil.copy2(src, tmp)
+                    os.replace(tmp, dst)
+            preview_callback(forwarded)
+
         flat_world.build(
             ring_cfg,
             log_callback=log_callback,
             progress_callback=ring_progress,
-            preview_callback=preview_callback,
+            preview_callback=ring_preview if preview_callback is not None else None,
         )
         _stamp_ring_name_in_summary(ring_out, ring["name"])
         ring_flat = read_json(os.path.join(ring_out, "flat_world.json"), {}) or {}

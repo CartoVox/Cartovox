@@ -573,7 +573,7 @@
       for (const key of Array.from(params.keys())) {
         // The map's classes and overlays, a painted measure's property and
         // gradient, and a seasonal view's season (world/map_tile_views.py).
-        if (!['include', 'rivers', 'lakes', 'graticule', 'variant', 'palette', 'season'].includes(key)) params.delete(key);
+        if (!['include', 'rivers', 'lakes', 'graticule', 'variant', 'palette', 'season', 'ring'].includes(key)) params.delete(key);
       }
       params.set('view', view.id); params.set('rev', revision); params.set('level', batch.level);
       params.set('projection', projectionId);

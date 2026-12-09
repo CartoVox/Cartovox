@@ -21,7 +21,7 @@
   const MAX_WIDTH = 4096;
   /* The tile request's own keys the map keeps from the view's address
      (map-tiles.js render). */
-  const KEPT = ['include', 'rivers', 'lakes', 'graticule', 'variant', 'palette', 'season'];
+  const KEPT = ['include', 'rivers', 'lakes', 'graticule', 'variant', 'palette', 'season', 'ring'];
   /* A river's casing, as the map draws it under every core. */
   const CASING = { colour: '#244354', opacity: 0.65, extra: 0.65 };
 
@@ -34,13 +34,13 @@
     if (view.layout && view.layout !== 'world-map') return null;
     const sheet = { left: 0, top: 0, width, height };
     const batch = visibleTiles({ plate: sheet, viewport: sheet, zoom: 1, dpr, centre,
-      maxLevel: cap.max_level });
+      levelOffsets: cap.level_offsets, maxLevel: cap.max_level });
     if (!batch) return null;
     const source = new URL(String(address || view.url || ''), 'http://atlas.local');
     const params = new URLSearchParams();
     for (const [key, value] of source.searchParams) if (KEPT.includes(key)) params.set(key, value);
     params.set('view', view.id); params.set('rev', cap.revision); params.set('level', batch.level);
-    params.set('projection', projection || 'equirectangular');
+    params.set('projection', view.flat ? 'equirectangular' : (projection || 'equirectangular'));
     return batch.tiles.map(tile => {
       const next = new URLSearchParams(params);
       next.set('x', tile.x); next.set('y', tile.y);
