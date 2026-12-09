@@ -246,6 +246,13 @@
   .studio-layout[data-world-pinned] #editor-toolbar .sculpt-workarea {
     grid-template-columns: min(14rem, 55%) minmax(0, 1fr);
   }
+  /* Biome names need a wider field when the palette shares a narrow dock. */
+  #editor-toolbar .sculpt-workarea:has([data-sculpt-control="biome"]:not([hidden])) {
+    grid-template-columns: min(14rem, 45%) minmax(0, 1fr);
+  }
+  #editor-toolbar .sculpt-scroll-content:has([data-sculpt-control="biome"]:not([hidden])) {
+    padding-inline: var(--space-2);
+  }
   /* Docked, not floating: the column is part of the stage, so it drops the
      card's rounding and shadow and reads as the map's own margin. */
   #app #tab-studio #editor-toolbar.sculpt-workspace-ready[open] {

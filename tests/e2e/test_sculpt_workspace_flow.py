@@ -344,3 +344,20 @@ def test_translated_sculpt_choices_fit_the_picker_and_inspector(atlas_page):
                                           '#editor-landform', '#editor-river-line-mode')
                    or row['selector'].startswith('#editor-road-source')]
         assert not clipped, format_rows(clipped)
+
+
+@pytest.mark.viewports('desktop', reason='The narrow desktop dock must display the selected biome')
+def test_docked_biome_field_fits_its_names(atlas_page):
+    from clipped_text import format_rows, scan
+
+    page = atlas_page.page
+    page.set_viewport_size({'width': 900, 'height': 720})
+    atlas_page.open_fixture_world()
+    raise_sculptor(page)
+    page.locator('#sculpt-tool-select').select_option('biome')
+    field = page.locator('#editor-biome-kind')
+    field.scroll_into_view_if_needed()
+    for biome in ('temperate_forest', 'mediterranean'):
+        field.select_option(biome)
+        clipped = [row for row in scan(page) if row['selector'] == '#editor-biome-kind']
+        assert not clipped, format_rows(clipped)
