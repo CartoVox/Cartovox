@@ -6,6 +6,7 @@
   'use strict';
   const doc = root.document;
   if (!doc?.getElementById) return;
+  const t = (key, vars) => (root.AtlasI18n?.t ? root.AtlasI18n.t(key, vars) : key);
 
   function dialog() {
     return doc.getElementById('import-export-page');
@@ -56,18 +57,21 @@
     const isSystem = rings.length >= 2;
     if (ringRow) {
       ringRow.hidden = !isSystem;
-      const ringLabel = ringRow.querySelector('label span');
-      if (ringLabel) {
+      const ringLegend = ringRow.querySelector('legend');
+      if (ringLegend) {
         const labelKey = system?.planet ? 'Body to export' : 'Ring to export';
-        ringLabel.dataset.i18n = labelKey;
-        ringLabel.textContent = t(labelKey);
+        ringLegend.dataset.i18n = labelKey;
+        ringLegend.textContent = t(labelKey);
       }
     }
     if (sheetRow) sheetRow.hidden = !isSystem;
     if (ringSel) {
-      ringSel.title = t(system?.planet
+      const tip = t(system?.planet
         ? 'Choose whether to export the planet or its habitat ring.'
         : 'Choose which ring in this system to export.');
+      ringSel.setAttribute('aria-label', t(system?.planet ? 'Body to export' : 'Ring to export'));
+      ringSel.setAttribute('data-tip', tip);
+      ringSel.removeAttribute('title');
       ringSel.replaceChildren();
       if (isSystem) {
         for (const ring of rings) {

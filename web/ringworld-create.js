@@ -241,7 +241,13 @@
 
   function open(source = null, requestedArrangement = null) {
     const dialogId = source?.edit ? 'ringworld-edit-dialog' : source ? 'ringworld-variant-dialog' : 'ringworld-dialog';
-    const existing = document.getElementById(dialogId);
+    const currentLang = document.documentElement.lang || 'en';
+    let existing = document.getElementById(dialogId);
+    if (existing && existing.dataset.lang !== currentLang) {
+      if (existing.open) existing.close();
+      existing.remove();
+      existing = null;
+    }
     if (existing) {
       if (!existing.open) {
         existing.showModal();
@@ -268,6 +274,7 @@
     const spin = {radius: saved.ring_radius_km || 0, period: saved.ring_spin_hours || 0};
     const dialog = element('dialog');
     dialog.id = dialogId;
+    dialog.dataset.lang = currentLang;
     dialog.className = 'flat-world-dialog ringworld-workshop ring-steps';
     dialog.setAttribute('aria-labelledby', dialogId + '-title');
     const heading = element('h2', 'Ringworld workshop');
@@ -347,6 +354,7 @@
     const arrangement = choice('ring_arrangement', 'Arrangement', [
       ['single', 'Single ring'], ['system', 'Ring system (2–5 rings)'], ['planet_ring', 'Planet + ring'],
     ]);
+    arrangement.title = t('Choose a single ring, a multi-ring system, or a planet with an inhabited ring.');
     const systemPreset = choice('system_preset', 'System preset', [
       ['coplanar', 'Coplanar nested'],
       ['crossed', 'Crossed gimbal (Helios-like)'],
