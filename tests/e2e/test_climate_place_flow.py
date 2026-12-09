@@ -41,7 +41,7 @@ def _english_left_in_panel(page):
       for (const select of panel.querySelectorAll('select')) {
         for (const option of select.options) {
           const text = option.textContent.replace(/\\s+/g, ' ').trim();
-          if (text && wanted.has(text)) bad.add('option: ' + text);
+          if (text && wanted.has(text)) bad.add('option ' + select.id + ': ' + text);
         }
       }
       const visible = element => {
@@ -54,9 +54,11 @@ def _english_left_in_panel(page):
       const walker = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
       while (walker.nextNode()) {
         const node = walker.currentNode;
-        if (node.parentElement?.closest('option')) continue;
-        const text = node.nodeValue.replace(/\\s+/g, ' ').trim();
-        if (text && wanted.has(text) && visible(node.parentElement)) bad.add(text);
+        // The dock's recent-tool tabs live at the top of the panel; they are
+        // chrome, not the place's own words ("Wetter" is the Weather tab).
+        if (node.parentElement?.closest('option, .map-tool-tab')) continue;
+        const text = node.nodeValue.replace(/\s+/g, ' ').trim();
+        if (text && wanted.has(text) && visible(node.parentElement)) bad.add(text + ' @ ' + (node.parentElement.id || node.parentElement.className || node.parentElement.tagName));
       }
       return [...bad];
     }""", _ENGLISH_LEFT)
