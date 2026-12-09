@@ -164,13 +164,20 @@ def test_the_climate_place_keeps_its_action_bar_at_compact_width(atlas_page):
     panel.wait_for(state="visible")
     page.wait_for_function(
         "document.getElementById('climate-adjust-rain-note').textContent.includes('mm')")
+    # The rules' own fields are the widest content the sheet holds.
+    page.locator("#btn-world-rules-load").click()
+    page.locator("#world-rules-fields [data-world-rule]").first.wait_for(state="visible")
+    body = panel.locator(".climate-lab-body")
     for language in ("de", "fr", "es", "pt", "pl", "en"):
         page.evaluate("lang => atlasAppSettings.set({appearance: {language: lang}})", language)
         page.wait_for_function("lang => document.documentElement.lang === lang", arg=language)
         expect(page.locator("#climate-pending-count")).to_be_visible()
         expect(page.locator("#btn-climate-adjust-apply")).to_be_visible()
-        clipped = [row for row in scan(page) if "climate" in str(row).lower()]
-        assert not clipped, (language, format_rows(clipped))
+        for top in (0, 1):
+            body.evaluate("(el, last) => { el.scrollTop = last ? el.scrollHeight : 0; }", top)
+            page.wait_for_timeout(100)
+            clipped = [row for row in scan(page) if "climate" in str(row).lower()]
+            assert not clipped, (language, format_rows(clipped))
         assert panel.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
     page.evaluate("() => atlasAppSettings.set({appearance: {language: 'en'}})")
     page.locator("#btn-close-climate-lab").click()
