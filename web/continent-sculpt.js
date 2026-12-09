@@ -627,17 +627,17 @@
                      aria-labelledby="continent-sculpt-${key}-label"
                      min="0" max="${unit === 'length-m' ? 1000 : 1500}" step="5" value="120">
               <output for="continent-sculpt-${key}"></output></label>`).join('')}
-          <label class="continent-field" id="continent-sculpt-size-field"><span>${escapeHtml(t('Size'))} (<span data-sculpt-unit>km</span>)</span>
+          <label class="continent-field" id="continent-sculpt-size-field"><span><span data-i18n="Size">${escapeHtml(t('Size'))}</span> (<span data-sculpt-unit>km</span>)</span>
             <input type="number" id="continent-sculpt-size"></label>
-          <label class="continent-field" id="continent-sculpt-river-width-field" hidden><span>${escapeHtml(t('Valley width'))} (<span data-sculpt-unit>km</span>)</span>
+          <label class="continent-field" id="continent-sculpt-river-width-field" hidden><span><span data-i18n="Valley width">${escapeHtml(t('Valley width'))}</span> (<span data-sculpt-unit>km</span>)</span>
             <input type="number" id="continent-sculpt-river-width"></label>
-          <label class="continent-field" id="continent-sculpt-river-depth-field" hidden><span>${escapeHtml(t('Cut depth'))} (<span data-sculpt-unit>m</span>)</span>
+          <label class="continent-field" id="continent-sculpt-river-depth-field" hidden><span><span data-i18n="Cut depth">${escapeHtml(t('Cut depth'))}</span> (<span data-sculpt-unit>m</span>)</span>
             <input type="number" id="continent-sculpt-river-depth"></label>
-          <label class="continent-field" id="continent-sculpt-height-mode-field" hidden><span>${escapeHtml(t('Height mode'))}</span>
+          <label class="continent-field" id="continent-sculpt-height-mode-field" hidden><span data-i18n="Height mode">${escapeHtml(t('Height mode'))}</span>
             <select id="continent-sculpt-height-mode">${win.AtlasSculptPreview.heightModeOptions(t)}</select></label>
           <label class="continent-field" id="continent-sculpt-height-field"><span>${escapeHtml(t('Height (m)'))}</span>
             <input type="number" id="continent-sculpt-height" min="1" max="6000" step="0.001"></label>
-          <label class="continent-field" id="continent-sculpt-target-field" hidden><span>${escapeHtml(t('Target'))} (<span data-sculpt-unit>m</span>)</span>
+          <label class="continent-field" id="continent-sculpt-target-field" hidden><span><span data-i18n="Target">${escapeHtml(t('Target'))}</span> (<span data-sculpt-unit>m</span>)</span>
             <input type="number" id="continent-sculpt-target"></label>
           <div id="continent-sculpt-levels" class="sculpt-height-levels" hidden></div>
           <label class="continent-field" id="continent-sculpt-strength-field"><span>${escapeHtml(t('Strength'))}</span>

@@ -569,17 +569,22 @@
     let levels = [];
     let reading = null;
     let busy = false;
+    let optionsKey = '';
 
     function render() {
-      const selected = select.value;
-      label.firstElementChild.textContent = t('Saved levels');
-      add.textContent = t('Save level');
-      remove.textContent = t('Remove level');
-      select.replaceChildren(new Option(t('Choose a level'), ''));
-      for (const level of levels) {
-        select.add(new Option(globalThis.AtlasUnits.format('length-m', level, { digits: 2 }), level));
+      const options = [[t('Choose a level'), ''], ...levels.map(level => [
+        globalThis.AtlasUnits.format('length-m', level, { digits: 2 }), level,
+      ])];
+      const key = JSON.stringify(options);
+      if (key !== optionsKey) {
+        optionsKey = key;
+        const selected = select.value;
+        label.firstElementChild.textContent = t('Saved levels');
+        add.textContent = t('Save level');
+        remove.textContent = t('Remove level');
+        select.replaceChildren(...options.map(([text, value]) => new Option(text, value)));
+        select.value = levels.some(level => String(level) === selected) ? selected : '';
       }
-      select.value = levels.some(level => String(level) === selected) ? selected : '';
       select.disabled = busy || !levels.length;
       add.disabled = busy || !world || levels.length >= 6;
       remove.disabled = busy || select.value === '';

@@ -468,6 +468,7 @@ class MapEditor {
     // Cancel the unfinished pointer gesture, retaining all staged edits and
     // history. Disposing must never turn half a stroke into a saved edit.
     this.gesture = null;
+    this._heightPickPress = null;
     this.markerDrag = null;
     this.isMouseDown = false;
     this.spaceHeld = false;
@@ -755,7 +756,7 @@ class MapEditor {
       this.updateToolControls();
       this.brushChanged();
     });
-    this.levelPalette = sculpt.createLevelPalette(document.getElementById('editor-sculpt-levels'), {
+    this.levelPalette ||= sculpt.createLevelPalette(document.getElementById('editor-sculpt-levels'), {
       t: editorText, worldId: () => this.currentWorldId, target: () => this.brushTargetM,
       choose: height => this.setBrushTargetM(height, { manual: true }),
       say: message => this.flashProblem(message),
@@ -962,6 +963,7 @@ class MapEditor {
       this.listen(window, 'blur', () => {
         this.spaceHeld = false;
         this.altHeld = false;
+        this._heightPickPress = null;
         this.scheduleBrushCursor();
       });
       this.listen(img, 'click', (e) => {
@@ -1284,10 +1286,8 @@ class MapEditor {
 
   refreshUnitLabels() {
     this.renderRiverDimensions();
-    const radius = document.getElementById('editor-radius-val');
     const intensity = document.getElementById('editor-intensity-val');
-    if (radius) radius.textContent = editorDisplayUnit(
-      'distance-km', this.brushRadiusKm, 0);
+    this.renderBrushRadius();
     if (intensity) intensity.textContent = editorDisplayUnit(
       'length-m', this.brushIntensityM, 0);
     const blend = document.getElementById('editor-blend-val');
@@ -2151,11 +2151,16 @@ class MapEditor {
   setBrushRadiusKm(value, options = {}) {
     const nice = MapEditor.niceNumber(Number(value));
     this.brushRadiusKm = this.syncSlider('editor-radius-slider', nice, this.brushRadiusKm);
-    const readout = document.getElementById('editor-radius-val');
-    if (readout) readout.textContent = editorDisplayUnit(
-      'distance-km', this.brushRadiusKm, 0);
+    this.renderBrushRadius();
     if (!options.quiet) this.brushChanged();
     return this.brushRadiusKm;
+  }
+
+  renderBrushRadius() {
+    const text = editorDisplayUnit('distance-km', this.brushRadiusKm, 0);
+    const readout = document.getElementById('editor-radius-val');
+    if (readout) readout.textContent = text;
+    document.getElementById('editor-radius-slider')?.setAttribute('aria-valuetext', text);
   }
 
   setBrushIntensityM(value, options = {}) {
@@ -2512,10 +2517,13 @@ class MapEditor {
   }
 
   brushPresetName(preset) {
-    const profile = window.AtlasSculptPreview.toolProfile(preset.tool);
+    const sculpt = window.AtlasSculptPreview;
+    const profile = sculpt.toolProfile(preset.tool);
     const parts = [editorText(profile.name), editorDisplayUnit('distance-km', Number(preset.radiusKm), 0)];
     const controls = profile.controls || [];
-    if (controls.includes('intensity')) parts.push(editorDisplayUnit('length-m', Number(preset.intensityM), 0));
+    if (preset.heightMode) parts.push(sculpt.heightModeLabel(preset.heightMode, editorText),
+      editorDisplayUnit('length-m', Number(preset.targetM), 2));
+    else if (controls.includes('intensity')) parts.push(editorDisplayUnit('length-m', Number(preset.intensityM), 0));
     else if (controls.includes('target')) parts.push(editorText('to {height}', {
       height: editorDisplayUnit('length-m', Number(preset.targetM), 0) }));
     if (preset.mirror === 'equator' || preset.mirror === 'meridian') parts.push(editorText('mirrored'));
@@ -2533,6 +2541,7 @@ class MapEditor {
       stepM: state.stepM, scaleKm: state.scaleKm, affect: state.affect,
       keepCoast: Boolean(state.keepCoast), mirror: this.brushMirror,
       steady: this.brushSteady };
+    if (state.heightMode !== 'relative') preset.heightMode = state.heightMode;
     if (state.overwrite && window.AtlasSculptPreview.toolProfile(tool)?.controls?.includes('overwrite')) {
       preset.overwrite = true;
     }
@@ -2561,6 +2570,11 @@ class MapEditor {
     const preset = this.readBrushPresets()[index];
     if (!preset) return;
     if (this.activeTool !== preset.tool && !this.selectTool(preset.tool)) return;
+    if (this.hasRelativeHeightTool()) {
+      this.brushHeightMode = ['set', 'raise-to', 'lower-to'].includes(preset.heightMode)
+        ? preset.heightMode : 'relative';
+      document.getElementById('editor-height-mode').value = this.brushHeightMode;
+    }
     const number = (value, set) => { if (Number.isFinite(Number(value))) set(Number(value)); };
     number(preset.radiusKm, value => this.setBrushRadiusKm(value, { quiet: true }));
     number(preset.intensityM, value => this.setBrushIntensityM(value, { quiet: true }));
@@ -4032,7 +4046,9 @@ class MapEditor {
     const width = document.getElementById('editor-mountain-guide-width');
     if (width && document.activeElement !== width) width.value = String(held.widthKm);
     const widthValue = document.getElementById('editor-mountain-guide-width-value');
-    if (widthValue) widthValue.textContent = editorDisplayUnit('distance-km', held.widthKm, 0);
+    const displayedWidth = editorDisplayUnit('distance-km', held.widthKm, 0);
+    if (widthValue) widthValue.textContent = displayedWidth;
+    width?.setAttribute('aria-valuetext', displayedWidth);
     const own = document.getElementById('editor-mountain-guide-own');
     if (own) own.checked = held.own;
     const clear = document.getElementById('btn-mountain-guide-clear');
@@ -4364,7 +4380,7 @@ class MapEditor {
     };
   }
 
-  handleMapPointerDown(event) {
+  handleMapPointerDown(event, fromHeightDrag = false) {
     if (document.getElementById('map-viewport')?.classList?.contains('is-key-view')) return;
     this.syncAltFromPointer(event);
     if (event.pointerType === 'pen') this.notePen();
@@ -4414,7 +4430,7 @@ class MapEditor {
       if (point) this.sampleTargetAt(point);
       return;
     }
-    if (event.altKey && this.hasRelativeHeightTool() && !this.gesture && !this._heightPickDragging) {
+    if (event.altKey && this.hasRelativeHeightTool() && !this.gesture && !fromHeightDrag) {
       const point = this.mapCoordinate(event, true);
       if (!point) return;
       event.preventDefault();
@@ -4687,9 +4703,7 @@ class MapEditor {
       if (Math.hypot(event.clientX - press.event.clientX, event.clientY - press.event.clientY) <= GESTURE_MOVE_PX) return;
       this._heightPickPress = null;
       if (press.tool !== this.activeTool) return;
-      this._heightPickDragging = true;
-      try { this.handleMapPointerDown(press.event); }
-      finally { this._heightPickDragging = false; }
+      this.handleMapPointerDown(press.event, true);
     }
     if (this._selectionPointerStart && Math.hypot(
         event.clientX - this._selectionPointerStart.x,
@@ -6137,6 +6151,7 @@ class MapEditor {
 
   activateWorld(worldId) {
     if (this.currentWorldId === worldId) return;
+    this._heightPickPress = null;
     this.clearCumulativePreview();
     if (this.gesture) this.endGesture();
     this.live?.unload();

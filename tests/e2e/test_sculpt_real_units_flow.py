@@ -86,6 +86,15 @@ def test_world_picks_and_saves_a_level_and_stages_each_height_mode(atlas_page):
         assert record.get("height_mode") == (None if choice == "relative" else choice)
         if choice != "relative":
             assert record["target_m"] == 125
+    x, y = map_point(page, "#active-map-img")
+    page.keyboard.down("Alt")
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 20, y, steps=3)
+    page.mouse.up()
+    page.keyboard.up("Alt")
+    page.wait_for_function("mapEditor.pendingEdits.elevation_nudges.length === 5")
+    assert page.evaluate("mapEditor.pendingEdits.elevation_nudges.at(-1).tool") == "lower"
 
     atlas_page.reload()
     atlas_page.open_fixture_world()
@@ -150,27 +159,33 @@ def test_continent_and_region_use_miles_and_sample_their_own_ground(atlas_page):
         panel.locator('[data-sculpt-tool="stamp"]').click()
         expect(panel.locator("#continent-sculpt-size-field")).to_contain_text("mi")
         panel.locator('[data-sculpt-tool="raise"]').click()
+        mode = panel.locator("#continent-sculpt-height-mode")
+        mode.select_option("relative")
         page.wait_for_function("AtlasContinentMaps.instance.sculpt().live()?.ready", timeout=60_000)
         # Use a visible cell the terrain window holds, even on a coastline.
         point = page.evaluate("""() => {
           const viewer = AtlasContinentMaps.instance;
-          const r = document.querySelector('#continent-canvas').getBoundingClientRect();
+              const canvas = document.querySelector('#continent-canvas');
+              const r = canvas.getBoundingClientRect();
           const camera = viewer.camera();
           for (let dy = -0.24; dy <= 0.25; dy += 0.03) {
             for (let dx = -0.24; dx <= 0.25; dx += 0.03) {
-              const px = r.width * (0.5 + dx), py = r.height * (0.5 + dy);
-              const x = r.left + px, y = r.top + py;
-              const height = viewer.sculpt().liveHeight(camera.cx + r.width * dx / camera.scale,
-                camera.cy + r.height * dy / camera.scale)?.now;
-              if (document.elementFromPoint(x, y)?.id === 'continent-canvas' && Number.isFinite(height)) {
-                return {x, y, height};
+                  const x = Math.round(r.left + r.width * (0.5 + dx));
+                  const y = Math.round(r.top + r.height * (0.5 + dy));
+                  const cellX = camera.cx + (x - r.left - canvas.clientWidth / 2) / camera.scale;
+                  const cellY = camera.cy + (y - r.top - canvas.clientHeight / 2) / camera.scale;
+                  // Keep the pointer inside a cell, away from rounding at its edge.
+                  if (Math.abs(cellX - Math.round(cellX)) < 0.15 ||
+                      Math.abs(cellY - Math.round(cellY)) < 0.15) continue;
+                  const height = viewer.sculpt().liveHeight(cellX, cellY)?.now;
+                  if (document.elementFromPoint(x, y) === canvas && Number.isFinite(height)) {
+                    return {x, y, height};
               }
             }
           }
         }""")
         assert point, f"no visible ground on the {subject}"
         alt_click(page, point["x"], point["y"])
-        mode = panel.locator("#continent-sculpt-height-mode")
         expect(mode).to_have_value("set")
         field = panel.locator("#continent-sculpt-target")
         assert float(field.input_value()) == pytest.approx(point["height"] / .3048, abs=.04)
@@ -221,16 +236,29 @@ def test_a_refined_working_map_picks_its_simulated_height(atlas_page):
 
 def test_flat_world_uses_miles_and_places_a_target_mark(atlas_page, atlas_server):
     page = atlas_page.page
-    response = page.request.post("/api/flat-world/build", data={
-        "name": "Height targets on a sheet", "seed": 5, "detail": "sketch",
-        "civilisation": "none", "generated_languages": "no",
-    })
-    assert response.ok, response.text()
-    world = response.json()["world_id"]
+    status, answer = page.evaluate("""async () => {
+      const response = await fetch('/api/flat-world/build', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({name: 'Height targets on a sheet', seed: 5, detail: 'sketch',
+          civilisation: 'none', generated_languages: 'no'}),
+      });
+      return [response.status, await response.json()];
+    }""")
+    assert status == 200, answer
+    world = answer["world_id"]
     world_dir = atlas_server.world_dir.parent / world
     try:
-        page.wait_for_function("""async id => (await (await fetch('/api/worlds')).json())
-          .worlds.some(world => world.id === id && world.ready)""", arg=world, timeout=300000)
+        job = page.wait_for_function("""id => {
+          const view = window.flatSculptBuildStatus ||= {};
+          if (!view.pending) {
+            view.pending = true;
+            fetch(`/api/generate/status?world_id=${encodeURIComponent(id)}&since=999999`)
+              .then(response => response.json()).then(job => { view.job = job; })
+              .finally(() => { view.pending = false; });
+          }
+          return ['completed', 'failed', 'cancelled'].includes(view.job?.status) && view.job;
+        }""", arg=world, timeout=300000, polling=500).json_value()
+        assert job["status"] == "completed", job
         atlas_page.reload()
         page.locator(f'#archive-grid button.card-media-open[data-world-id="{world}"]').click()
         page.wait_for_function("id => state.activeWorldId === id", arg=world)

@@ -295,6 +295,8 @@ SERVICE_OWNER_RULES = (
     ("/sculpt-quick-look", "world.quick_look"),
     ("/sculpt-field", "world.sculpt_preview"),
     ("/sculpt-review", "world.sculpt_review"),
+    ("/sculpt-levels", "world.sculpt_height"),
+    ("/refined-sculpt-height", "world.regional_refinement"),
     ("/rebuild-drafts", "world.rebuild_drafts"),
     ("/voxels", "world.voxels"),
     ("/resimulate", "world.override"),
@@ -491,7 +493,7 @@ READ_COMPUTE_SUFFIXES = (
     "/lake-suggestions",
     "/render-studio/flyover", "/render-studio/editable-terrain",
     "/render-studio/plan", "/sculpt-preview", "/sculpt-measure", "/sculpt-quick-look",
-    "/sculpt-review", "/continent-sculpt", "/region-sculpt",
+    "/sculpt-review", "/continent-sculpt", "/region-sculpt", "/refined-sculpt-height",
     "/tester-report/preview", "/travel/route", "/travel/roll", "/travel/itinerary",
     "/weather-year/route",
 )

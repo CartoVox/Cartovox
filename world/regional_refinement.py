@@ -530,7 +530,7 @@ def refined_height_at(world_dir: str, project: Mapping[str, Any], lon: float, la
     """Height of the fine cell shown under a point on a fresh working map."""
     from .regional_refinement_places import _to_fine
 
-    if not (math.isfinite(lon) and math.isfinite(lat)) or not is_fresh(world_dir, project):
+    if not (-180.0 <= lon <= 180.0 and -90.0 <= lat <= 90.0) or not is_fresh(world_dir, project):
         return None
     data = _cached_arrays(world_dir, project)
     ground = data["elevation"]
