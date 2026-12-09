@@ -68,6 +68,16 @@ def _labels(values, shape):
     return values[np.ix_(rows, cols)]
 
 
+def sample_shoreline(bits, x, y):
+    """Sample measured water in projected tile pixels, with native cell centres at integers."""
+    _, height, width = bits.shape
+    cols = np.floor((np.nan_to_num(x) + .5) * 16).astype(np.int64) % (16 * width)
+    rows = np.clip(np.floor((np.nan_to_num(y) + .5) * 16).astype(np.int64), 0, 16 * height - 1)
+    offset = (rows % 16) * 16 + cols % 16
+    word = bits[offset // 64, rows // 16, cols // 16]
+    return ((word >> (offset % 64).astype(np.uint64)) & 1).astype(bool)
+
+
 def subcell_grid(archive,prefix,shape):
     name=prefix+"lake_subcells"
     if name not in archive:

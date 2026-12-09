@@ -16,7 +16,7 @@ PLANET = {
 
 def planet_settings(mode):
     """Measured geography has no generated skylands or magical anomalies."""
-    return {**PLANET, "fantasy_enabled": False} if mode == "observed" else dict(PLANET)
+    return {**PLANET, "fantasy_enabled": False, "lake_display_profile": "scientific"} if mode == "observed" else dict(PLANET)
 
 
 def _asset(filename):

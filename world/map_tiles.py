@@ -333,6 +333,12 @@ def _source(world_dir: str, stamp: str, need_river_courses: bool = True):
     coast_cells = shore_heights > 0
     source.coast_sign = _coastline.elevation_sign_field(shore_heights)
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+        source.observed_lake_bits = data.get("observed_lake_subcells")
+        source.observed_visible_lakes = None
+        if source.observed_lake_bits is not None and source.cfg.lake_display_profile != "scientific":
+            shore_ids = data["observed_shore_id"]
+            visible = np.unique(shore_ids[source.displayed.lake])
+            source.observed_visible_lakes = np.isin(shore_ids, visible[visible > 0])
         source.below_datum = ((source.elevation < 0) & data["land"].astype(bool)
                               if "land" in data.files else np.zeros_like(coast_cells))
     source.shelf_reach = _shelf_reach(coast_cells)
@@ -1696,7 +1702,12 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
         grid.terrain_slopes = _side_slopes(z_land, lit_sea, land, grid)
     # Lakes as the coast is: a smoothed sign with its own fractal edge.
     lake_edge = _edge_reader(sx, sy, source.columns, scale, continuous, salt=1)
-    saved_lakes = lake_edge(source.saved_lake_sign)
+    observed_bits = getattr(source, "observed_lake_bits", None)
+    if observed_bits is None:
+        saved_lakes = lake_edge(source.saved_lake_sign)
+    else:
+        from .observed_earth import sample_shoreline
+        saved_lakes = np.where(sample_shoreline(observed_bits, sx, sy), 1., -1.)
     lake = saved_lakes > 0
     look = load_presentation(source.world_dir)
     style, shallows = look["map_style"], look["shallows"]
@@ -1716,7 +1727,12 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
                              shore_weight=weight)
     shown = land if built is None else (land | built)
     if view == "relief":
-        shown_lakes = lake_edge(source.lake_sign)
+        if observed_bits is None:
+            shown_lakes = lake_edge(source.lake_sign)
+        elif source.observed_visible_lakes is None:
+            shown_lakes = saved_lakes
+        else:
+            shown_lakes = np.where(categorical(source.observed_visible_lakes), saved_lakes, -1.)
         displayed = SimpleNamespace(lake=shown_lakes > 0, salt_pan=mask(source.displayed.salt_pan))
         hydro = SimpleNamespace(lake=lake, salt_pan=mask(source.salt_pan), land=land,
                                 rivers=[], river_reaches=[], displayed_lakes=displayed,

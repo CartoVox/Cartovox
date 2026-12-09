@@ -299,3 +299,11 @@ def test_vector_reach_names_use_the_tributary_at_its_surveyed_path(monkeypatch):
     assert name([3,4,5]) == "Creek"
     assert name([0,1]) == "Trunk"
     assert name([5,6,7]) == ""
+
+
+def test_zoomed_lake_shore_uses_surveyed_subcell_positions_across_the_map_seam():
+    bits = np.zeros((4,1,2),np.uint64)
+    bits[2,0,0] = np.uint64(1 << 15)
+    x = np.array([-.5 + 15.5/16, -.5 + 14.5/16, 1.5 + 15.5/16])
+    y = np.full(x.shape, -.5 + 8.5/16)
+    assert observed.sample_shoreline(bits,x,y).tolist() == [True,False,True]
