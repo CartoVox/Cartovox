@@ -71,6 +71,15 @@ def test_one_click_earth(atlas_page, monkeypatch, tier, real_names, mode):
         expect(page.locator('html')).to_have_attribute('lang', language)
         full = card.locator('[data-earth-tier="full"]')
         expect(full.locator('strong')).to_have_text(page.evaluate("AtlasInterfaceLanguage.t('Full Earth')"))
+        # The estimate line is live text, not a data-i18n node: each language
+        # must say it in its own words, and a late reply must not overwrite it.
+        card.locator(f'[data-earth-tier="{tier}"]').dispatch_event('pointerenter')
+        piece = page.evaluate("""() => {
+          const said = AtlasInterfaceLanguage.t('On this machine, about {time} and {memory} of memory. {free} free now.',
+            {time: 'X', memory: 'Y', free: 'Z'});
+          return said.split(/[XYZ]/).map(part => part.trim()).sort((a, b) => b.length - a.length)[0];
+        }""")
+        expect(card.locator('[data-earth-status]')).to_contain_text(piece)
         # Long translated tier labels wrap without being clipped.
         assert card.evaluate("""el => [el, ...el.querySelectorAll('button, strong, label, p')].every(
           node => (!node.clientWidth || node.scrollWidth <= node.clientWidth + 1)

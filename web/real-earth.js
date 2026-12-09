@@ -3,6 +3,7 @@
    world's way: the host is Real Earth, then the chosen window is framed as
    the world's home map (world/earth_regions.py, world/region_worlds.py). */
 let starting = false;
+let previewGeneration = 0;
 
 function t(key, values) {
   return window.AtlasInterfaceLanguage?.t(key, values) ?? key;
@@ -63,12 +64,24 @@ export async function preview(card, button) {
     show(card, boxHint(card));
     return;
   }
-  const result = await send({...payload(card, button), estimate_only: true});
-  if (!starting && card._earthPreview === preview) {
-    const message = result.body.cost ? window.AtlasJobCosts.text(result.body.cost, result.ok ? 'text' : 'error')
-      : window.AtlasInterfaceLanguage.say(result.body.i18n?.error, result.body.error);
-    show(card, message);
-  }
+  const body = payload(card, button);
+  const tier = body.earth_mode + '/' + body.tier;
+  card.dataset.previewTier = tier;
+  const generation = ++previewGeneration;
+  const result = await send({...body, estimate_only: true});
+  if (starting || card._earthPreview !== preview || generation !== previewGeneration
+      || card.dataset.previewTier !== tier) return;
+  card.earthPreview = result.body;
+  resay(card);
+}
+
+export function resay(card) {
+  const body = card.earthPreview;
+  if (!body) return false;
+  const message = body.cost ? window.AtlasJobCosts.text(body.cost, body.cost.error ? 'error' : 'text')
+    : window.AtlasInterfaceLanguage.say(body.i18n?.error, body.error);
+  show(card, message);
+  return true;
 }
 
 async function buildRegion(card, region, name, worldId, openWorld, startJob) {
@@ -98,6 +111,8 @@ async function buildRegion(card, region, name, worldId, openWorld, startJob) {
 export async function build(card, button, {prepareWorld, startJob, openWorld}) {
   if (starting) return;
   starting = true;
+  previewGeneration += 1;
+  delete card.earthPreview;
   const buttons = document.querySelectorAll('[data-earth-tier]');
   buttons.forEach(item => { item.disabled = true; });
   const tier = button.dataset.earthTier;

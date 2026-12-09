@@ -837,7 +837,12 @@ for (const card of document.querySelectorAll('[data-earth-card]')) {
   card.append(document.getElementById('real-earth-choices').content.cloneNode(true));
   card.addEventListener('change', event => {
     if (!event.target.matches('[data-earth-mode]')) return;
-    card.querySelector('[data-earth-names]').closest('label').hidden = event.target.value === 'observed';
+    const observed = event.target.value === 'observed';
+    card.querySelector('[data-earth-names]').closest('label').hidden = observed;
+    const note = card.querySelector('[data-earth-names-note]');
+    if (note) note.hidden = observed;
+    delete card.dataset.previewTier;
+    delete card.earthPreview;
     const status = card.querySelector('[data-earth-status]');
     status.hidden = true;
     status.textContent = '';
@@ -854,6 +859,12 @@ for (const card of document.querySelectorAll('[data-earth-card]')) {
       prepareWorld: () => workspaceAssets.prepareGroup('world'),
       startJob: (id, options) => generationRunnerDomain.attach(id, options),
     }));
+  });
+  // The status line is live text, not a data-i18n node: say the estimate
+  // again in the language the reader just switched to, from the answer
+  // already held.
+  document.addEventListener('atlas:interface-language-changed', () => {
+    import('./real-earth.js').then(module => module.resay(card)).catch(() => {});
   });
 }
 // Real Earth opens from its button beside Surprise me (owner 9 Dec), as a card
