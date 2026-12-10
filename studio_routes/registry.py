@@ -139,6 +139,10 @@ EXACT_ROUTES = (
     ExactRoute("GET", "/api/discover", "discover:get_discover"),
     # Earth's ground as a small map, for the Real Earth card's drawn box.
     ExactRoute("GET", "/api/real-earth/preview", "earth:get_preview", "query"),
+    # Optional close-zoom height packs (world/earth_heights.py): listed, and
+    # downloaded, cancelled or removed only on the author's click.
+    ExactRoute("GET", "/api/real-earth/heights", "earth:get_heights"),
+    ExactRoute("POST", "/api/real-earth/heights", "earth:post_heights", "body"),
 )
 _BY_KEY = {(route.method, route.path): route for route in EXACT_ROUTES}
 

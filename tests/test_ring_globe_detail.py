@@ -250,3 +250,58 @@ def test_a_globe_edited_after_the_snapshot_is_not_mixed_into_the_ring(worlds, tm
     again = detail.detailed(ringworld.read_globe_source(moved, destination), grid, moved, destination)
     # The snapshot still holds the old globe; the kept belt is read as it is.
     np.testing.assert_array_equal(again.fine, first.fine)
+
+
+class FakePack:
+    """A Real Earth height pack (world/earth_heights.py ``Pack``) holding
+    one height everywhere."""
+    samples = 120
+
+    def __init__(self, identity, height):
+        self.identity, self.height = identity, height
+
+    def values(self, rows, columns):
+        rows = np.asarray(rows)
+        return np.full(rows.shape, self.height, np.float32), np.ones(rows.shape, bool)
+
+
+def test_a_ring_reads_an_installed_height_pack_and_keeps_which(worlds, monkeypatch, tmp_path):
+    from world import earth_heights
+    earth_like(worlds, monkeypatch)
+    grid = PlanarGrid(288, 16, 50, edge="ring")
+    cfg = ring_along_strait()
+    destination = tmp_path / "ring"
+    destination.mkdir()
+    installed = {"pack": None}
+    monkeypatch.setattr(earth_heights, "finest", lambda: installed["pack"])
+    # The synthetic globe's cells are coarse; a real ring's are finer than
+    # the shipped quarter degree before a pack is read.
+    monkeypatch.setattr(detail, "pack_wanted", lambda shape, pack: pack is not None)
+    path = destination / detail.DETAIL_FILE
+
+    detail.detailed(ringworld.read_globe_source(cfg, destination), grid, cfg, destination)
+    with np.load(path) as kept:
+        assert "heights" not in kept.files   # no pack: the kept file is as before
+    plain = path.read_bytes()
+
+    installed["pack"] = FakePack("earth-heights-30s:aaaa", 1234.0)
+    made = detail.detailed(ringworld.read_globe_source(cfg, destination), grid, cfg, destination)
+    with np.load(path) as kept:
+        assert str(kept["heights"]) == "earth-heights-30s:aaaa"
+        band = detail._expand(kept["band"], int(kept["scale"]))
+    assert np.isclose(made.fine[band], 1234.0).mean() > 0.9
+    with_pack = path.read_bytes()
+    assert with_pack != plain
+
+    # The same pack again: the kept belt is read back, not derived again.
+    detail.detailed(ringworld.read_globe_source(cfg, destination), grid, cfg, destination)
+    assert path.read_bytes() == with_pack
+    # Removing the pack keeps the ground the ring was built on.
+    installed["pack"] = None
+    again = detail.detailed(ringworld.read_globe_source(cfg, destination), grid, cfg, destination)
+    assert path.read_bytes() == with_pack and np.array_equal(again.fine, made.fine)
+    # Another pack installed: derived again from it.
+    installed["pack"] = FakePack("earth-heights-2m:bbbb", 777.0)
+    detail.detailed(ringworld.read_globe_source(cfg, destination), grid, cfg, destination)
+    with np.load(path) as kept:
+        assert str(kept["heights"]) == "earth-heights-2m:bbbb"

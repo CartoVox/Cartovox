@@ -191,7 +191,8 @@ def measured_sides(land: np.ndarray, trusted: np.ndarray | None):
     A strait narrower than a cell has no sea floor in the saved world, an
     islet narrower than one no ground; the tile draws each at the bundled
     ETOPO soundings on its side of sea level in that cell
-    (world/real_earth.py), not as a flat sheet at sea level.
+    (world/real_earth.py), or an installed height pack's finer ones
+    (world/earth_heights.py), not as a flat sheet at sea level.
     """
     coast = bitmap()
     if trusted is None or coast is None:
@@ -211,13 +212,33 @@ def measured_sides(land: np.ndarray, trusted: np.ndarray | None):
     r = ((row[:, None, None] + offsets[None, :, None]) * relief.shape[0] / rows).astype(np.int64)
     c = ((col[:, None, None] + offsets[None, None, :]) * relief.shape[1] / columns).astype(np.int64)
     heights = relief[np.clip(r, 0, relief.shape[0] - 1), c % relief.shape[1]].reshape(row.size, -1)
+    # An installed height pack measures the cell finer (world/earth_heights.py,
+    # RD51); a cell the pack does not hold keeps the bundled soundings.
+    from .earth_heights import finest
+    pack = finest()
+    if pack is not None:
+        fine = 8
+        offsets = (np.arange(fine) + .5) / fine
+        lat = 90.0 - (row[:, None, None] + offsets[None, :, None]) * 180.0 / rows
+        lon = -180.0 + (col[:, None, None] + offsets[None, None, :]) * 360.0 / columns
+        lat, lon = np.broadcast_arrays(lat, lon)
+        read, covered = pack.sample(lon.ravel(), lat.ravel())
+        read, covered = read.reshape(row.size, -1), covered.reshape(row.size, -1).all(axis=1)
+        if covered.any():
+            merged = np.full(read.shape, np.nan, np.float32)
+            merged[:, :heights.shape[1]] = heights
+            merged[covered] = read[covered]
+            heights = merged
 
     def mean(side, fallback):
+        side = side & np.isfinite(heights)
         count = side.sum(axis=1)
         total = np.where(side, heights, 0.0).sum(axis=1)
         out = np.full((rows, columns), fallback, np.float32)
         out[row, col] = np.where(count > 0, total / np.maximum(count, 1), fallback)
         return out
 
-    return (water, np.minimum(mean(heights < 0, SHALLOW_M), SHALLOW_M),
-            ground, np.maximum(mean(heights > 0, LOW_M), LOW_M))
+    with np.errstate(invalid="ignore"):
+        below, above = heights < 0, heights > 0
+    return (water, np.minimum(mean(below, SHALLOW_M), SHALLOW_M),
+            ground, np.maximum(mean(above, LOW_M), LOW_M))

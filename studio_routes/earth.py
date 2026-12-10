@@ -1,4 +1,11 @@
-"""Bundled Earth relief for the region picker on Create."""
+"""Bundled Earth relief for the region picker on Create, and the optional
+Real Earth height packs (world/earth_heights.py).
+
+``GET /api/real-earth/heights`` lists the packs with their sizes, what is
+installed and any download's progress. ``POST /api/real-earth/heights``
+with ``action`` ``download``, ``cancel`` or ``remove`` and ``pack`` (an id)
+acts on one; nothing downloads unless the author asks.
+"""
 
 from __future__ import annotations
 
@@ -66,3 +73,27 @@ def get_preview(query: Query) -> BinaryResponse:
     width = _integer_query(query, "width", "720") or 720
     return BinaryResponse(_preview(max(180, min(1440, width))), "image/png",
                           cache_control="public, max-age=86400")
+
+
+def get_heights():
+    from studio_routes.parsers import JsonResponse
+    from world import earth_heights
+    from world.ui_text import sidecars
+    return JsonResponse(sidecars({"packs": earth_heights.status()}))
+
+
+def post_heights(body):
+    from studio_routes.parsers import JsonResponse
+    from world import earth_heights
+    from world.ui_text import Text, error_body, sidecars
+    actions = {"download": earth_heights.start_download, "cancel": earth_heights.cancel_download,
+               "remove": earth_heights.remove}
+    action = actions.get(body.get("action") if isinstance(body, dict) else None)
+    pack = body.get("pack") if isinstance(body, dict) else None
+    if action is None or not isinstance(pack, str):
+        return JsonResponse(error_body(Text("Choose a height pack and what to do with it.")), 400)
+    try:
+        action(pack)
+    except (OSError, ValueError) as error:
+        return JsonResponse(error_body(error), 400)
+    return JsonResponse(sidecars({"packs": earth_heights.status()}))

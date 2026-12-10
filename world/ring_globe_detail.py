@@ -65,6 +65,9 @@ class Detail:
     scale: int
     kind: str
     band: np.ndarray
+    #: The Real Earth height pack read (world/earth_heights.py
+    #: ``identity``), or None when the shipped heights were.
+    heights: str | None = None
 
 
 def ring_cell_deg(grid, cfg) -> float:
@@ -181,7 +184,47 @@ def coast_trust(folder, config, coarse: np.ndarray):
     return trusted_cells(str(folder) if folder is not None else "", cfg, coarse > 0)
 
 
-def observed(coarse: np.ndarray, band: np.ndarray, scale: int, trusted=None) -> np.ndarray:
+#: The shipped ETOPO heights' cell, degrees: a finer ring reads a pack.
+ETOPO_DEG = 0.25
+#: Pack samples read across each finer cell, each way, at most.
+PACK_SAMPLES = 4
+#: Finer cells read from a pack at a time (memory).
+PACK_CHUNK = 500_000
+
+
+def pack_wanted(fine_shape, pack) -> bool:
+    """Whether ``pack`` (world/earth_heights.py ``Pack``) is worth reading
+    for a finer globe of ``fine_shape``: its cells finer than the shipped
+    quarter degree, and the pack finer than they are."""
+    if pack is None:
+        return False
+    cell = 360.0 / fine_shape[1]
+    return cell < ETOPO_DEG and pack.samples * cell > 1.0
+
+
+def _read_pack(heights: np.ndarray, on_belt: np.ndarray, pack) -> None:
+    """Belt cells of ``heights`` (a global latitude/longitude grid) that
+    the pack covers whole take its mean height there, in place."""
+    fine_rows, fine_columns = heights.shape
+    cell_rows, cell_columns = 180.0 / fine_rows, 360.0 / fine_columns
+    k = int(min(PACK_SAMPLES, max(1, round(cell_columns * pack.samples))))
+    offsets = (np.arange(k, dtype=np.float64) + 0.5) / k
+    flat = heights.reshape(-1)
+    cells = np.flatnonzero(on_belt.reshape(-1))
+    for start in range(0, cells.size, PACK_CHUNK):
+        chunk = cells[start:start + PACK_CHUNK]
+        row, column = np.divmod(chunk, fine_columns)
+        v = (row[:, None, None] + offsets[None, :, None]) * cell_rows * pack.samples
+        u = (column[:, None, None] + offsets[None, None, :]) * cell_columns * pack.samples
+        v, u = np.broadcast_arrays(v, u)
+        values, covered = pack.values(np.floor(v).astype(np.int64), np.floor(u).astype(np.int64))
+        whole = covered.reshape(chunk.size, -1).all(axis=1)
+        if whole.any():
+            flat[chunk[whole]] = values.reshape(chunk.size, -1)[whole].mean(axis=1)
+
+
+def observed(coarse: np.ndarray, band: np.ndarray, scale: int, trusted=None,
+             pack=None) -> np.ndarray:
     """Real Earth's finer heights on the belt, ``scale`` times the globe's
     cells: ETOPO at that size (averaged down or read between its quarter
     degrees), cut at the sea level the globe was cut at (0 m; ``coarse``
@@ -192,7 +235,10 @@ def observed(coarse: np.ndarray, band: np.ndarray, scale: int, trusted=None) -> 
     is sea where it joins the globe's own sea -- a strait or a fjord
     narrower than the globe's cells opens -- and land where it does not: a
     basin below sea level inland (the Caspian's, the Dead Sea's) stays the
-    land the globe made it. Off the belt, the plain reading of ``coarse``."""
+    land the globe made it. Off the belt, the plain reading of ``coarse``.
+    With a Real Earth height ``pack`` finer than both the shipped heights
+    and the ring's cells (:func:`pack_wanted`), the belt's land blocks read
+    the pack instead, under the same coast."""
     from .coast_metrics import components
     from .earth_coast import LOW_M, SHALLOW_M
     rows, columns = coarse.shape
@@ -208,6 +254,8 @@ def observed(coarse: np.ndarray, band: np.ndarray, scale: int, trusted=None) -> 
         heights = upsample(source, int(factor))
     heights = heights.astype(np.float32)
     on_belt = _expand(band, scale)
+    if pack_wanted(heights.shape, pack):
+        _read_pack(heights, on_belt, pack)
     water = heights <= 0
     if trusted is not None:
         cells = np.flatnonzero(on_belt & _expand(trusted, scale))
@@ -409,8 +457,9 @@ def _read_kept(path: Path, source_id: str, shape):
                     or tuple(kept["band"].shape) != tuple(shape)):
                 return None
             scale = int(kept["scale"])
+            heights = str(kept["heights"]) if "heights" in kept.files else None
             return Detail(np.asarray(kept["detail"], dtype=np.float32), scale,
-                          str(kept["kind"]), np.asarray(kept["band"], dtype=bool))
+                          str(kept["kind"]), np.asarray(kept["band"], dtype=bool), heights)
     except (OSError, KeyError, ValueError):
         return None
 
@@ -431,29 +480,41 @@ def detailed(source, grid, cfg, destination, progress=None, *, make=True):
         return source
     band = belt_cells(grid, cfg, shape)
     kept = _read_kept(path, cfg.ring_globe, shape) if path.is_file() else None
-    if kept is not None and kept.scale == scale and not (band & ~kept.band).any():
-        return _with(source, kept)
     if not make:
         return source if kept is None else _with(source, kept)
+    pack = None
+    if kept is None or kept.kind == "observed":
+        from .earth_heights import finest
+        pack = finest()
+        if not pack_wanted((shape[0] * scale, shape[1] * scale), pack):
+            pack = None
+    newer = pack is not None and pack.identity != (kept.heights if kept is not None else None)
+    if (kept is not None and kept.scale == scale and not (band & ~kept.band).any()
+            and not (newer and kept.kind == "observed")):
+        return _with(source, kept)
     folder, config = _source_folder(cfg.ring_globe)
     kind = "observed" if config.get("real_earth") else "resimulated"
     if kept is not None and kept.kind == "observed":
         kind = "observed"
+    if kind != "observed":
+        pack = None
     if kind == "resimulated" and folder is None:
         return source if kept is None else _with(source, kept)
     coarse = np.asarray(source.elevation, dtype=np.float32)
     try:
         if kind == "observed":
-            fine = observed(coarse, band, scale, coast_trust(folder, config, coarse))
+            fine = observed(coarse, band, scale, coast_trust(folder, config, coarse), pack)
         else:
             fine = resimulated(folder, coarse, band, scale, progress)
     except (OSError, KeyError, ValueError):
         return source if kept is None else _with(source, kept)
-    made = Detail(fine - upsample(coarse, scale), scale, kind, band)
+    made = Detail(fine - upsample(coarse, scale), scale, kind, band,
+                  None if pack is None else pack.identity)
+    fields = {} if pack is None else {"heights": pack.identity}
     from .windows_safe import replacing
     with replacing(path, suffix=".npz") as temporary:
         np.savez_compressed(temporary, schema=SCHEMA, source_id=cfg.ring_globe, kind=kind,
-                            scale=scale, band=band, detail=made.elevation)
+                            scale=scale, band=band, detail=made.elevation, **fields)
     return _with(source, made)
 
 

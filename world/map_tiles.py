@@ -195,6 +195,12 @@ def revision(world_dir: str, view: str | None = None) -> str:
     fate = fate_stamp(world_dir)
     if fate is not None:
         inputs += (("home_fate", fate),)
+    heights = _earth_heights_identity(world_dir)
+    if heights is not None:
+        # A Real Earth world draws its close zooms from the finest height
+        # pack installed (world/earth_heights.py): installing or removing
+        # one redraws its tiles. Without a pack the key is as it was.
+        inputs += (("earth_heights", heights),)
     base = hashlib.sha256(json.dumps(inputs).encode()).hexdigest()[:24]
     if view == "civilization":
         from .sheet_style import SUITABILITY_STOPS
@@ -210,6 +216,17 @@ def revision(world_dir: str, view: str | None = None) -> str:
     from .render_cache import view_records
     return hashlib.sha256(json.dumps((base, view, view_records(world_dir, view)),
                                      default=str).encode()).hexdigest()[:24]
+
+
+def _earth_heights_identity(world_dir: str):
+    """The installed height pack a Real Earth world's tiles read, or None."""
+    from .earth_heights import identity
+    pack = identity()
+    if pack is None:
+        return None
+    from .manifest import read_json
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    return pack if config.get("real_earth") else None
 
 
 def _drawn_edits_stamp(world_dir: str) -> str:
@@ -338,6 +355,12 @@ def _source(world_dir: str, stamp: str, need_river_courses: bool = True):
     # (VERSION 30, world/earth_coast.py).
     from .earth_coast import trusted_cells
     source.earth_coast = trusted_cells(world_dir, source.cfg, coast_cells)
+    # Measured heights finer than the grid, where an author installed a
+    # pack, in the same trusted cells (world/earth_heights.py, RD51).
+    source.earth_heights = None
+    if source.earth_coast is not None:
+        from .earth_heights import finest
+        source.earth_heights = finest()
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
         source.observed_lake_bits = data.get("observed_lake_subcells")
         source.observed_visible_lakes = None
@@ -1353,6 +1376,30 @@ def _padded_shore(source, bounds: dict, pad: int, projection: str) -> tuple:
     return np.where(valid, shore, -1.0), valid
 
 
+def _measured_heights(source, sx, sy, scale: float, valid):
+    """Real Earth's measured heights at a tile's pixels from the finest
+    installed pack (world/earth_heights.py), once a cell is more than a
+    pixel: ``(use, heights)``, ``use`` where the cell is trusted
+    (world/earth_coast.py ``trusted_cells``, as the measured coast) and the
+    pack has the ground; None without a pack or past none of them."""
+    pack = getattr(source, "earth_heights", None)
+    trusted = getattr(source, "earth_coast", None)
+    if pack is None or trusted is None or scale <= 1:
+        return None
+    sx, sy = np.broadcast_arrays(sx, sy)
+    row = np.clip(np.rint(sy).astype(np.int64), 0, source.rows - 1)
+    use = trusted[row, np.rint(sx).astype(np.int64) % source.columns] & valid
+    if not use.any():
+        return None
+    longitude = (sx + .5) * 360.0 / source.columns - 180.0
+    latitude = 90.0 - (sy + .5) * 180.0 / source.rows
+    heights = np.zeros(sx.shape, dtype=np.float32)
+    read, covered = pack.sample(longitude[use], latitude[use])
+    heights[use] = read
+    use[use] = covered
+    return (use, heights) if use.any() else None
+
+
 def _earth_shore(source, shore, sx, sy):
     """Real Earth's measured coast in the cells that still have it."""
     trusted = getattr(source, "earth_coast", None)
@@ -1709,6 +1756,13 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
         lit_sea = z_sea
     else:
         z_sea, lit_sea = seafloor_detail.draw(z_sea, sx, sy, scale, source.sea_detail, ~land)
+    measured = _measured_heights(source, sx, sy, scale, valid)
+    if measured is not None:
+        use, heights = measured
+        z_land = np.where(use & land, np.maximum(heights, 1.0), z_land)
+        sea_heights = np.minimum(heights, -1.0)
+        z_sea = np.where(use & ~land, sea_heights, z_sea)
+        lit_sea = np.where(use & ~land, sea_heights, lit_sea)
     z = np.where(land, z_land, z_sea)
     # A built island's paving at its height, the sea beside it the sea's
     # (world/built_islands.py).

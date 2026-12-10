@@ -575,6 +575,12 @@ def _side_effect(method: str, pattern: str) -> str:
         # that can lead to a request leaving the computer, and only after
         # the author turned usage reports on (world/usage_report.py).
         return "opt-in-usage-report"
+    if pattern == "/api/real-earth/heights":
+        # A Real Earth height pack downloaded, cancelled or removed, only
+        # when the author clicks: the download is verified against the
+        # SHA-256 the app carries before it is installed under the app's
+        # data folder (world/earth_heights.py).
+        return "author-requested-download"
     if pattern == "/api/generate" or pattern.endswith(JOB_CONTROL_SUFFIXES):
         return "background-job-and-world-write"
     if pattern.endswith(("/tabletop/render", "/large-map/preview")):

@@ -21,6 +21,17 @@ The adjacent JSON records the exact sampling request, orientation, checksum
 and limitations. `tools/build_earth_example.py` reproduces the 1° example; pass
 `--resolution 025deg` to reproduce the Real Earth foundation.
 
+The optional Real Earth height packs (2 arc-minutes, 1 arc-minute and 30
+arc-seconds) are not in the installer: an author downloads them from the
+`real-earth-heights-v1` release of the public CartoVox releases repository
+when they choose to. They hold NOAA ETOPO 2022 v1 ice-surface elevations
+from the 30 arc-second global grid, in one-degree blocks with land north of
+60° S; the 2′ and 1′ packs are the means of 4 × 4 and 2 × 2 30″ samples.
+Elevations are whole metres above the EGM2008 geoid. Each pack's JSON
+manifest records its size, SHA-256, sampling and this citation (ETOPO 2022,
+above, CC0-1.0); the 30″ grid was accessed on 10 December 2026.
+`tools/earth_height_packs.py` reproduces the packs.
+
 ## Observed Earth reference data
 
 The Observed Earth data tool adapts the following sources. The shared

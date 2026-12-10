@@ -7574,6 +7574,34 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   color: var(--ink-2);
   font-size: var(--text-xs);
 }
+.earth-heights-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-xs);
+}
+.earth-heights-list > li {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+.earth-heights-text { display: grid; gap: 2px; min-width: 0; }
+.earth-heights-text strong { color: var(--ink); }
+.earth-heights-line { color: var(--ink-3); line-height: 1.45; }
+.earth-heights-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.earth-heights-state progress { flex: 1 1 96px; min-width: 0; }
+.earth-heights-state button { margin-left: auto; }
 
 .dashboard-atlas-action {
   display: grid;

@@ -112,6 +112,8 @@
         healthVersion += 1;
         commandVersion += 1;
         meaningVersion += 1;
+        clearTimeout(earthHeights.timer);
+        earthHeights.timer = null;
         doc.removeEventListener?.('click', handleBuildRecordDisclosure);
         doc.defaultView?.removeEventListener?.('atlas:interface-language-changed', sayAgain);
       }
@@ -220,6 +222,11 @@
       }
 
       function handleBuildRecordDisclosure(event) {
+        const heightsButton = event.target?.closest?.('[data-earth-heights-action]');
+        if (heightsButton) {
+          actOnEarthHeights(heightsButton.dataset.earthHeightsAction, heightsButton.dataset.earthHeightsPack);
+          return;
+        }
         const open = event.target?.closest?.('[data-meaning-open]');
         if (open) {
           const finding = meaningFinding(open.dataset.meaningOpen);
@@ -937,6 +944,7 @@
           if (!response.ok) throw new Error(data.error || t('Could not read it'));
           renderedBuildRecord = { host, data };
           host.innerHTML = renderBuildRecord(data);
+          if (data.real_earth) loadEarthHeights();
         } catch (error) {
           if (!initialized || version !== buildRecordVersion
               || state.activeWorldId !== worldId
@@ -989,6 +997,103 @@
         ['regions', '{count|one:natural region|other:natural regions}'],
       ]);
       const nameCountKey = forms => '{count} ' + forms;
+      /* Real Earth height packs (world/earth_heights.py): optional finer
+         heights for close zoom and rings, downloaded only when the author
+         clicks. Read when a Real Earth world's record is shown; polled only
+         while a download runs. */
+      const earthHeights = { packs: null, error: '', timer: null };
+      const EARTH_HEIGHT_LINES = {
+        '2m': () => t('Every 2 arc-minutes (about 3.7 km): sharper hills when you zoom in.'),
+        '1m': () => t('Every arc-minute (about 1.8 km): valleys and ridges at close zoom.'),
+        '30s': () => t('Every 30 arc-seconds (about 0.9 km): the finest, for the closest zoom.'),
+      };
+      const EARTH_HEIGHT_NAMES = {
+        '2m': () => t('Standard heights'),
+        '1m': () => t('Fine heights'),
+        '30s': () => t('Finest heights'),
+      };
+
+      function megabytes(bytes) {
+        return t('{size} MB', { size: (Number(bytes || 0) / 1048576).toFixed(bytes >= 1048576 * 100 ? 0 : 1) });
+      }
+
+      function renderEarthHeights() {
+        const intro = `<h4>${escapeHtml(t('Finer heights'))}</h4>
+          <p class="side-note">${escapeHtml(t('Optional downloads of finer Earth heights for close zoom and for rings drawn from this globe. Nothing downloads until you choose one.'))}</p>`;
+        if (earthHeights.error) return `${intro}<p class="side-note">${escapeHtml(earthHeights.error)}</p>`;
+        if (!earthHeights.packs) return `${intro}<p class="side-note">${escapeHtml(t('Reading the height packs…'))}</p>`;
+        const rows = earthHeights.packs.map(pack => {
+          const packs = sayAll(pack);
+          const name = EARTH_HEIGHT_NAMES[pack.quality]?.() || pack.quality;
+          const line = EARTH_HEIGHT_LINES[pack.quality]?.() || '';
+          const id = escapeHtml(pack.id);
+          let state;
+          let action;
+          if (pack.phase === 'downloading') {
+            const share = pack.size ? Math.min(100, Math.round(100 * pack.received / pack.size)) : 0;
+            state = `<progress max="100" value="${share}" aria-label="${escapeHtml(t('{name} download', { name }))}"></progress>
+              <span>${escapeHtml(t('{percent}% of {size}', { percent: share, size: megabytes(pack.size) }))}</span>`;
+            action = `<button type="button" class="btn btn-sm" data-earth-heights-action="cancel" data-earth-heights-pack="${id}">${escapeHtml(t('Cancel'))}</button>`;
+          } else if (pack.installed) {
+            state = `<span>${escapeHtml(pack.in_use ? t('Installed, in use') : t('Installed'))} · ${escapeHtml(megabytes(pack.size))}</span>`;
+            action = `<button type="button" class="btn btn-sm" data-earth-heights-action="remove" data-earth-heights-pack="${id}">${escapeHtml(t('Remove'))}</button>`;
+          } else if (!pack.published) {
+            state = `<span>${escapeHtml(t('Not available yet'))}</span>`;
+            action = '';
+          } else {
+            state = `<span>${escapeHtml(megabytes(pack.size))}</span>`;
+            action = `<button type="button" class="btn btn-sm" data-earth-heights-action="download" data-earth-heights-pack="${id}">${escapeHtml(t('Download'))}</button>`;
+          }
+          const failed = pack.phase === 'error' && packs.error
+            ? `<p class="side-note" role="alert">${escapeHtml(packs.error)}</p>` : '';
+          return `<li data-earth-heights-row="${id}"><div class="earth-heights-text"><strong>${escapeHtml(name)}</strong>
+            <span class="earth-heights-line">${escapeHtml(line)}</span></div>
+            <div class="earth-heights-state">${state}${action}</div>${failed}</li>`;
+        }).join('');
+        return `${intro}<ul class="earth-heights-list">${rows}</ul>`;
+      }
+
+      function showEarthHeights() {
+        const holder = node('world-build-record')?.querySelector?.('[data-earth-heights]');
+        if (holder) holder.innerHTML = renderEarthHeights();
+        clearTimeout(earthHeights.timer);
+        earthHeights.timer = null;
+        if (initialized && holder && earthHeights.packs?.some(pack => pack.phase === 'downloading')) {
+          earthHeights.timer = setTimeout(loadEarthHeights, 700);
+        }
+      }
+
+      async function loadEarthHeights() {
+        try {
+          const response = await request('/api/real-earth/heights');
+          const data = await response.json();
+          if (!response.ok) throw new Error(say(data.i18n?.error, data.error) || t('Could not read it'));
+          earthHeights.packs = Array.isArray(data.packs) ? data.packs : [];
+          earthHeights.error = '';
+        } catch (error) {
+          earthHeights.error = error.message;
+        }
+        showEarthHeights();
+      }
+
+      async function actOnEarthHeights(action, pack) {
+        if (!action || !pack) return;
+        try {
+          const response = await request('/api/real-earth/heights', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action, pack }),
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(say(data.i18n?.error, data.error) || t('Could not read it'));
+          earthHeights.packs = Array.isArray(data.packs) ? data.packs : [];
+          earthHeights.error = '';
+        } catch (error) {
+          earthHeights.error = error.message;
+        }
+        showEarthHeights();
+      }
+
       function realEarthNameLine(counts) {
         if (!counts || !Object.keys(counts).length) return '';
         const parts = REAL_NAME_KINDS.filter(([key]) => Number(counts[key]) > 0).map(([key, forms]) =>
@@ -1025,6 +1130,7 @@
         return `
           ${data.real_earth ? `<section><h3>${escapeHtml(data.real_earth === 'observed' ? t('Observed Earth') : t('Simulated Earth'))}</h3>
             <p>${escapeHtml(data.real_earth === 'observed' ? t('Terrain, climate, rivers, lakes and land cover come from Earth data. Peoples, settlements and history are generated.') : t('Ground elevations come from NOAA ETOPO 2022 v1 (CC0). Climate is simulated rather than observed. Peoples, nations and settlements are generated.'))}</p>
+            <div class="earth-heights" data-earth-heights data-no-hints>${renderEarthHeights()}</div>
             ${data.earth_sources?.length ? `<h4>${escapeHtml(t('Sources'))}</h4><ul>${data.earth_sources.map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul>` : ''}
             ${data.real_earth === 'named' ? `<p>${escapeHtml(t('Matched physical features use names from Natural Earth (public domain).'))}</p>${realEarthNameLine(data.real_earth_names)}` : ''}</section>` : ''}
           <dl class="build-record">
