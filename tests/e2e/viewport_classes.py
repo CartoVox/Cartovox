@@ -116,6 +116,7 @@ LAYOUT = frozenset({
     "test_city_builder_tools.py",
     "test_city_builder_water_fill.py",
     "test_city_builder_water_select.py",
+    "test_city_styles_layout_flow.py",
     "test_city_export_flow.py",
     "test_city_oblique_flow.py",
     "test_city_parity_flow.py",
@@ -298,6 +299,7 @@ LAYOUT = frozenset({
 })
 
 LOGIC = frozenset({
+    "test_frame_rate_flow.py",
     "test_real_earth_names_flow.py",
     "test_universal_back_flow.py",
     "test_home_fate_row_flow.py",

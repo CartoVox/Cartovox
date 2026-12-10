@@ -1,0 +1,158 @@
+"""City styles (CB1 Phase A): choose each named plan, read its signature, save it.
+
+The City builder page is the desktop app, so this runs at the minimum window and
+the two wider desktops, in German and the light parchment theme: the longest
+style names, descriptions and plan notes are the ones that must fit.
+"""
+import pytest
+from playwright.sync_api import expect
+
+from clipped_text import format_rows, scan
+from test_standalone_scene_flow import navigating
+
+pytestmark = pytest.mark.e2e
+
+BUILDER = 'window.CartoVoxCityBuilder'
+STYLES = [
+    ('as-grown', 'Gewachsen', 'Der heutige Plan'),
+    ('star-fort', 'Sternfestung', 'Die Sternfestung nutzt vorerst eine einfache Mauer'),
+    ('walled-medina', 'Ummauerte Medina', 'Die Kasbah der Medina'),
+    ('castle-town', 'Burgstadt', 'Die Burgstadt legt Burg'),
+    ('roman-castrum', 'Römisches Kastell', 'Die Mauer des Kastells'),
+    ('grid-capital', 'Rasterhauptstadt', 'Der ummauerte Palastbezirk'),
+]
+
+
+def _open(atlas_page):
+    page = atlas_page.page
+    with navigating(atlas_page):
+        page.goto(atlas_page.server.url.rstrip('/') + '/city-builder.html')
+    page.wait_for_function(f'!!{BUILDER}')
+    if page.locator('#city-settings-panel').is_hidden():
+        page.locator('#city-settings-toggle').click()
+    return page
+
+
+def _read_plan(page, style_id):
+    page.wait_for_function(
+        """(style) => {
+          const app = window.CartoVoxCityBuilder;
+          if (!app.state.doc || app.state.busy) return false;
+          const chosen = app.state.doc.header.recipe.cityStyle || 'as-grown';
+          return chosen === style;
+        }""", arg=style_id, timeout=120_000)
+    return page.evaluate("""() => {
+      const header = window.CartoVoxCityBuilder.state.doc.header;
+      const plan = header.plan || {};
+      const townWalls = (plan.walls || []).filter(wall => !wall.citadel);
+      const centre = (plan.arterials?.nodes || []).find(node => node.id === 'centre')?.point || [0, 0];
+      const radials = (plan.arterials?.edges || []).filter(edge => edge.kind === 'radial');
+      const through = radials.filter(edge => edge.points.some(point =>
+        Math.hypot(point[0] - centre[0], point[1] - centre[1]) < 1));
+      return {
+        style: header.recipe.cityStyle || null,
+        districts: plan.districts?.length || 0,
+        townWalls: townWalls.length,
+        gates: townWalls.reduce((sum, wall) => sum + (wall.gates || []).length, 0),
+        moat: plan.moat?.kind || 'none',
+        citadel: plan.citadel?.moat || null,
+        plazas: header.intent?.plazas?.length || 0,
+        landmarks: (header.intent?.landmarks || []).map(mark => mark.kind),
+        plazaPoints: (header.intent?.plazas || []).map(plaza => plaza.point),
+        arterialClasses: (header.intent?.arterials || []).map(line => line.class),
+        diagnostics: header.diagnostics || [],
+        centre, through: through.length,
+      };
+    }""")
+
+
+def _generate(page, style_id, name, population='8000', seed='42'):
+    page.locator('#city-plan-style').select_option(style_id)
+    page.locator('#city-name').fill(name)
+    page.locator('#city-population').fill(population)
+    page.locator('#city-seed').fill(seed)
+    page.locator('#city-generate').click()
+    return _read_plan(page, style_id)
+
+
+@pytest.mark.viewports('desktop', 'laptop', 'minimum')
+def test_city_styles_choose_each_plan_and_show_its_signature(atlas_page):
+    page = atlas_page.page
+    page.evaluate("""() => atlasAppSettings.set({appearance:{language:'de',theme:'parchment-light'}})""")
+    _open(atlas_page)
+
+    select = page.locator('#city-plan-style')
+    expect(select).to_be_visible()
+    expect(select.locator('option')).to_have_count(6)
+    expect(select).to_have_value('as-grown')
+    labels = select.locator('option').all_inner_texts()
+    for _id, label, _note in STYLES:
+        assert label in labels, (label, labels)
+    # The control explains itself, and the note says what the chosen plan does.
+    assert page.locator('#city-plan-style-row').get_attribute('title')
+    expect(page.locator('#city-plan-style-note')).to_contain_text('Der heutige Plan')
+    assert scan(page) == [], format_rows(scan(page))
+
+    # A fort or castle has its own castle styles; the city style belongs to a town.
+    page.locator('#city-kind').select_option('castle')
+    expect(page.locator('#city-plan-style-row')).to_be_hidden()
+    page.locator('#city-kind').select_option('city')
+    expect(page.locator('#city-plan-style-row')).to_be_visible()
+
+    for style_id, label, note in STYLES:
+        select.select_option(style_id)
+        expect(page.locator('#city-plan-style-note')).to_contain_text(note)
+        plan = _generate(page, style_id, f'Style {style_id}')
+        assert plan['style'] == (None if style_id == 'as-grown' else style_id), plan
+        if style_id == 'as-grown':
+            # As grown is today's plan: no style key, no moat, no style places.
+            assert plan['moat'] == 'none'
+            assert plan['plazas'] == 0 and plan['landmarks'] == []
+            assert plan['diagnostics'] == []
+        else:
+            assert plan['diagnostics'], style_id
+        if style_id == 'star-fort':
+            assert (plan['townWalls'], plan['gates'], plan['moat']) == (1, 4, 'wet')
+            assert plan['citadel'] is not None
+        elif style_id == 'walled-medina':
+            assert (plan['townWalls'], plan['gates'], plan['moat']) == (1, 2, 'none')
+            assert 'temple' in plan['landmarks']
+            assert 'avenue' in plan['arterialClasses']
+        elif style_id == 'castle-town':
+            assert plan['townWalls'] == 0 and plan['gates'] == 0
+            assert plan['moat'] == 'none'
+            assert plan['citadel'] == 'wet'
+            assert {'temple', 'barracks'} <= set(plan['landmarks'])
+        elif style_id == 'roman-castrum':
+            assert (plan['townWalls'], plan['gates'], plan['moat']) == (1, 4, 'dry')
+            assert plan['citadel'] is None
+            # The roads cross at the surveyor's centre cell (the nearest buildable
+            # cell to [0, 0]); the forum itself is the central square.
+            assert plan['through'] >= 2
+            assert (abs(plan['centre'][0]) + abs(plan['centre'][1])) <= 20, plan['centre']
+            assert 'temple' in plan['landmarks']
+            assert any(abs(p[0]) <= 1 and abs(p[1]) <= 1 for p in plan['plazaPoints'])
+        elif style_id == 'grid-capital':
+            assert (plan['townWalls'], plan['gates'], plan['moat']) == (1, 4, 'wet')
+            assert plan['citadel'] is not None
+            assert 'palace' in plan['landmarks']
+            assert plan['arterialClasses'] == ['high', 'high']
+        assert scan(page) == [], format_rows(scan(page))
+
+    # A style is saved with the city and comes back with it: save the medina,
+    # reopen it, and the same plan and style are there.
+    medina = _generate(page, 'walled-medina', 'Saved Medina')
+    page.locator('#city-save').click()
+    page.wait_for_function(f'{BUILDER}.state.doc.header.id.startsWith("city_") && !{BUILDER}.state.busy')
+    city_id = page.evaluate(f'{BUILDER}.state.doc.header.id')
+    expect(page.locator('#city-saved')).to_have_value(city_id)
+    with navigating(atlas_page):
+        page.goto(atlas_page.server.url.rstrip('/') + f'/city-builder.html?city={city_id}')
+    page.wait_for_function(f'!!{BUILDER}')
+    page.wait_for_function(f'{BUILDER}.state.doc && !{BUILDER}.state.busy')
+    reopened = page.evaluate(f'{BUILDER}.state.doc.header.recipe.cityStyle || null')
+    assert reopened == 'walled-medina'
+    expect(page.locator('#city-plan-style')).to_have_value('walled-medina')
+    saved_plan = _read_plan(page, 'walled-medina')
+    assert (saved_plan['townWalls'], saved_plan['gates'], saved_plan['moat']) == (1, 2, 'none')
+    assert scan(page) == [], format_rows(scan(page))
