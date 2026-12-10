@@ -1,11 +1,12 @@
 """Which journeys need every layout on every run, and which need one.
 
-Most journeys run at three layouts (desktop, laptop, minimum 960x640), and most of
-them test logic -- a rebuild, a save, an export, a lore edit -- that does
-not change with the window. Running those three times on every gate tested
-the same code three times for a third of the suite's wall clock. Journeys
-that test the *layout* (clipping, accessibility, baselines, drawers, a
-compact-only path, an assertion against the window's size) keep all three.
+Most journeys run at three layouts (desktop, laptop, minimum 960x640), and
+most of them test logic -- a rebuild, a save, an export, a lore edit -- that
+does not change with the window. Running those three times on every gate
+tested the same code three times for a third of the suite's wall clock.
+Journeys that test the *layout* (clipping, accessibility, baselines, drawers,
+a phone-only path, an assertion against the window's size) keep every
+layout they declare.
 
 The rest are `LOGIC`: the gate runs each at one of its layouts, chosen by a
 rotation (tests/e2e/selection.py `rotate_viewports`), so consecutive runs
@@ -36,7 +37,7 @@ SIGNALS = {
     "branches on the layout": re.compile(
         r"viewport\[['\"](?:name|width|height)['\"]\]\s*(?:==|!=|<=|>=|<|>|in\b|not\s+in\b)"
         r"|(?:==|!=|<=|>=|<|>)\s*[\w.]*viewport\[['\"](?:name|width|height)['\"]"),
-    "names a layout": re.compile(r"['\"](?:compact|laptop)['\"]"),
+    "names a layout": re.compile(r"['\"](?:minimum|compact|laptop)['\"]"),
     "resizes the page": re.compile(r"set_viewport_size"),
     "reads clipping": re.compile(r"clipped"),
     "audits accessibility": re.compile(r"axe_probe|\baudit\("),
@@ -45,7 +46,7 @@ SIGNALS = {
 }
 #: File names that say the journey is about layout.
 LAYOUT_NAME = re.compile(
-    r"clipped|visual|axe|accessib|layout|responsive|viewport|compact|mobile"
+    r"clipped|visual|axe|accessib|layout|responsive|viewport|compact|minimum|mobile"
     r"|drawer|overlap|wide|theme|contrast|density|sweep")
 
 
