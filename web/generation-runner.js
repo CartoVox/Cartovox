@@ -926,6 +926,13 @@
           return ['sketch', 'quick', 'full'].includes(chosen?.value)
             ? chosen.value : 'full';
         })();
+        const fit = Boolean(state.createFitSelected) && !atlas;
+        const fitBudget = (() => {
+          const raw = node('header-fit-memory')?.value;
+          if (raw === '' || raw === null || raw === undefined) return null;
+          const gb = Number(raw);
+          return Number.isFinite(gb) && gb >= 0 ? Math.round(gb * 1e9) : null;
+        })();
 
         hideLivePreview();
         elements.generationModal?.classList?.remove('hidden');
@@ -952,7 +959,7 @@
             + (overrideCount
               ? ` · ${overrideCount === 1 ? t('1 custom setting') : t('{count} custom settings', { count: overrideCount })}`
               : ` · ${t('preset defaults')}`)
-            + (tier === 'full' ? '' : ` · ${tier}`)
+            + (fit ? ` · ${t('fit to my memory')}` : tier === 'full' ? '' : ` · ${tier}`)
             + (atlas ? ` · ${t('{quality} atlas', { quality: atlasOptions.quality })}` : '');
         }
         if (elements.generationClock) {
@@ -980,6 +987,8 @@
               atlas,
               atlas_options: atlasOptions,
               tier,
+              ...(fit ? { fit: true,
+                ...(fitBudget !== null ? { fit_budget_bytes: fitBudget } : {}) } : {}),
               memory_profile: node('header-memory-profile')?.value || 'standard',
               brief: inputs.brief ?? null,
               overrides,
@@ -1015,7 +1024,9 @@
             newWorld: !imported,
             doneText: atlas
               ? 'Your world is saved, with its maps, its illustrated atlas, its places and their story.'
-              : READY_WITHOUT_ATLAS[tier] || READY_WITHOUT_ATLAS.full,
+              : fit
+                ? 'Your fit-to-memory world is saved: its maps, its places and their story. Its illustrated atlas can be drawn any time from Atlas.'
+                : READY_WITHOUT_ATLAS[tier] || READY_WITHOUT_ATLAS.full,
           });
           return data;
         } catch (error) {

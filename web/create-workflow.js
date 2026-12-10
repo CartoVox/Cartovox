@@ -169,6 +169,14 @@
     const atlas = Boolean(options.atlas);
     const tier = ['sketch', 'quick', 'full'].includes(options.tier)
       ? options.tier : 'full';
+    if (options.fit && !atlas) {
+      return {
+        id: 'fit-world',
+        label: t('Create fit-to-memory world'),
+        consequence: t('Saved fit-to-memory world · add illustrated plates later'),
+        note: t('The finest globe grid whose measured peak fits the memory budget; the Run details name the grid and peak.'),
+      };
+    }
     if (atlas) {
       const paper = EDITION_PAPERS[options.edition] || '';
       return {

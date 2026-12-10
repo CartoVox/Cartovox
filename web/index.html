@@ -2783,6 +2783,14 @@
                       <span class="create-make-cost" data-make-cost="full" data-i18n="about 80 s">about 80 s</span>
                       <span class="create-make-memory" data-make-memory="full"></span>
                     </label>
+                    <label class="create-make-option create-make-fit" data-create-fit-option data-i18n-attrs="title" title="The finest globe grid whose measured peak fits the memory you give it.">
+                      <input type="radio" name="create-make" id="create-make-fit" value="fit" data-i18n-attrs="title" title="The finest globe grid whose measured peak fits the memory you give it.">
+                      <span class="create-make-art"><img src="assets/create/make-full.webp" alt="" width="400" height="200" loading="lazy"><img class="is-light" src="assets/create/make-full-light.webp" alt="" width="400" height="200" loading="lazy"></span>
+                      <strong data-i18n="Fit to my memory">Fit to my memory</strong>
+                      <span data-i18n="As fine as this computer allows">As fine as this computer allows</span>
+                      <span class="create-make-cost" data-make-cost="fit"></span>
+                      <span class="create-make-memory" data-make-memory="fit"></span>
+                    </label>
                     <label class="create-make-option" data-tip="Stop after any plate and finish later" data-i18n-attrs="data-tip">
                       <input type="radio" name="create-make" id="create-make-atlas" value="atlas">
                       <span class="create-make-art"><img src="assets/create/make-atlas.webp" alt="" width="400" height="200" loading="lazy"></span>
@@ -2792,6 +2800,14 @@
                       <span class="create-make-memory" data-make-memory="atlas"></span>
                     </label>
                   </fieldset>
+                  <div id="create-fit-memory" class="create-fit-memory" hidden>
+                    <label class="field">
+                      <span data-i18n="Memory budget">Memory budget</span>
+                      <input id="header-fit-memory" type="number" min="0" step="0.1" inputmode="decimal"
+                             aria-describedby="create-fit-memory-note">
+                      <small id="create-fit-memory-note" data-i18n="The finest globe grid whose measured peak fits this budget. Defaults to the memory free now; never more than this computer has.">The finest globe grid whose measured peak fits this budget. Defaults to the memory free now; never more than this computer has.</small>
+                    </label>
+                  </div>
                   <p id="create-shape-output-note" class="side-note" hidden data-i18n="This import builds the selected world shape without a publication atlas.">This import builds the selected world shape without a publication atlas.</p>
                   <p id="create-coastline-grid-note" class="side-note" data-keep-note role="status" hidden></p>
                   <!-- The world's name before it is built. Blank keeps the
@@ -14492,7 +14508,14 @@
     <div class="real-earth-tiers">
       <button type="button" class="btn btn-ghost" data-earth-tier="quick" title="Build Earth on a 720 × 360 grid for a faster simulation." data-i18n-attrs="title"><strong data-i18n="Quick Earth">Quick Earth</strong><small>720 × 360</small></button>
       <button type="button" class="btn btn-ghost" data-earth-tier="full" title="Build Earth on a 1440 × 720 grid for more detailed terrain." data-i18n-attrs="title"><strong data-i18n="Full Earth">Full Earth</strong><small>1440 × 720</small></button>
+      <button type="button" class="btn btn-ghost real-earth-fit-button" data-earth-tier="fit" title="Build Earth on the finest grid whose measured peak fits the memory you give it." data-i18n-attrs="title"><strong data-i18n="Fit to my memory">Fit to my memory</strong><small data-earth-fit-grid></small></button>
     </div>
+    <label class="real-earth-fit-budget">
+      <span data-i18n="Fit to my memory budget">Fit to my memory budget</span>
+      <input type="number" data-earth-fit-memory min="0" step="0.1" inputmode="decimal">
+      <span data-i18n="GB">GB</span>
+      <small data-i18n="The finest grid whose measured peak fits this. Defaults to the memory free now; never more than this computer has.">The finest grid whose measured peak fits this. Defaults to the memory free now; never more than this computer has.</small>
+    </label>
     <p role="status" data-earth-status hidden></p>
   </template>
   <template id="sketch-toolbar">

@@ -127,6 +127,21 @@
         }
       }
 
+      function fitChosen() {
+        return doc?.querySelector?.(
+          'input[name="create-make"]:checked')?.value === 'fit';
+      }
+
+      function fitBudget() {
+        const chosen = doc?.querySelector?.(
+          'input[name="create-make"]:checked');
+        if (chosen?.value !== 'fit') return null;
+        const raw = node('header-fit-memory')?.value;
+        if (raw === '' || raw === null || raw === undefined) return null;
+        const gb = Number(raw);
+        return Number.isFinite(gb) && gb >= 0 ? Math.round(gb * 1e9) : null;
+      }
+
       function checklistPayload() {
         return {
           path: route.path === skipped ? '' : (route.path || ''),
@@ -141,6 +156,8 @@
               ? chosen.value : 'full';
           })(),
           atlas: !!node('header-atlas')?.checked,
+          ...(fitChosen() ? { fit: true,
+            ...(fitBudget() !== null ? { fit_budget_bytes: fitBudget() } : {}) } : {}),
           memory_profile: node('header-memory-profile')?.value || 'standard',
           atlas_options: collectAtlasOptions(),
           visited: checklist.visited,
@@ -176,7 +193,8 @@
             }
           }
           if (!response.ok) {
-            throw new Error(payload.error
+            throw new Error((globalThis.AtlasInterfaceLanguage?.say?.(
+              payload.i18n?.error, payload.error) ?? payload.error)
               || t('The run details request failed ({status}).', { status: response.status }));
           }
           if (!payload || !Array.isArray(payload.steps)) {
@@ -368,6 +386,11 @@
         const storageInfo = preflight.storage || {};
         const free = storageInfo.free || {};
         const memory = preflight.memory || {};
+        const fit = preflight.fit || null;
+        const fitText = fit ? globalThis.AtlasFormatting?.fitMemoryText?.(fit, t) : '';
+        const fitNote = fit?.resampled
+          ? t('Real Earth’s 0.25° foundation is 1440 × 720; a finer grid resamples it rather than adding measured ground.')
+          : '';
         const lettering = {
           named: t('Labelled'), unlabelled: t('No labels'), both: t('Both versions'),
         }[shape.label_output] || '';
@@ -440,7 +463,7 @@
             <span class="preflight-shape"><em data-i18n="Run">Run</em><strong>${escapeHtml(
               shape.grid?.text || '')} · ${escapeHtml(atlasDetail)} · ${
               escapeHtml(shape.bundle_text || '')}</strong></span>
-          </div>${timing.note ? `<p data-keep-note class="side-note" data-timing-note>${escapeHtml(timing.note)}</p>` : ''}${preflight.low_memory_profile?.active ? `<p data-keep-note class="side-note">${escapeHtml(preflight.low_memory_profile.text)} ${escapeHtml(preflight.low_memory_profile.reference?.text || preflight.low_memory_profile.measurement?.text || '')} ${escapeHtml(preflight.low_memory_profile.reference?.scope || '')} ${escapeHtml(preflight.low_memory_profile.scope)}</p>` : ''}`;
+          </div>${fitText ? `<p class="side-note preflight-fit" data-keep-note>${escapeHtml(fitText)}</p>` : ''}${fitNote ? `<p class="side-note preflight-fit-note" data-keep-note>${escapeHtml(fitNote)}</p>` : ''}${timing.note ? `<p data-keep-note class="side-note" data-timing-note>${escapeHtml(timing.note)}</p>` : ''}${preflight.low_memory_profile?.active ? `<p data-keep-note class="side-note">${escapeHtml(preflight.low_memory_profile.text)} ${escapeHtml(preflight.low_memory_profile.reference?.text || preflight.low_memory_profile.measurement?.text || '')} ${escapeHtml(preflight.low_memory_profile.reference?.scope || '')} ${escapeHtml(preflight.low_memory_profile.scope)}</p>` : ''}`;
         host.classList.remove('hidden');
         // The build step names these facts on its sheet; it reads them from
         // here rather than asking the server a second time, and the cost of
@@ -794,6 +817,7 @@
         });
         [
           'header-tier-choice', 'header-atlas', 'header-preset-select', 'header-memory-profile', 'header-city-maps',
+          'header-fit-memory', 'create-make',
           'header-atlas-quality', 'header-atlas-label-output',
           'header-atlas-world', 'header-atlas-continents',
           'header-atlas-regions', 'header-atlas-edition',

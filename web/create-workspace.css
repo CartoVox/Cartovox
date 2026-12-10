@@ -7347,3 +7347,30 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   #tab-explorer:has(#create-earth-card:not([hidden])) > #create-start,
   #create-stage-describe:has(> #create-earth-card:not([hidden])) .create-asking-hint { display: none; }
 }
+
+@layer components {
+  .create-fit-memory { display: grid; gap: var(--space-1); margin-block: 0 var(--space-3); }
+  .create-fit-memory[hidden] { display: none; }
+  .create-fit-memory .field { display: grid; gap: var(--space-1); min-width: 0; }
+  .create-fit-memory input { width: 10rem; max-width: 100%; }
+  .real-earth-fit-budget {
+    display: grid;
+    grid-template-columns: auto minmax(4rem, 7rem) auto;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--ink-2);
+    font: var(--text-sm)/1.4 var(--sans);
+  }
+  .real-earth-fit-budget small {
+    grid-column: 1 / -1;
+    color: var(--ink-3);
+    font: var(--text-xs)/1.45 var(--sans);
+  }
+}
+
+@media (max-width: 959px) {
+  .create-make-fit,
+  #create-fit-memory,
+  .real-earth-fit-button,
+  .real-earth-fit-budget { display: none !important; }
+}

@@ -28,12 +28,47 @@ function regionPayload(card) {
   return {region};
 }
 
+function fitBudget(card) {
+  const raw = card.querySelector('[data-earth-fit-memory]')?.value;
+  if (raw === '' || raw === null || raw === undefined) return null;
+  const gb = Number(raw);
+  return Number.isFinite(gb) && gb >= 0 ? Math.round(gb * 1e9) : null;
+}
+
+function fitText(card) {
+  const fit = card.earthPreview?.fit;
+  if (!fit) return '';
+  const said = window.AtlasFormatting?.fitMemoryText?.(fit, t) || '';
+  const note = fit.resampled
+    ? t('Real Earth’s 0.25° foundation is 1440 × 720; a finer grid resamples it rather than adding measured ground.')
+    : '';
+  return [said, note].filter(Boolean).join(' · ');
+}
+
+function rememberFit(card, fit) {
+  if (!fit) return;
+  const input = card.querySelector('[data-earth-fit-memory]');
+  const total = Number(fit.total_bytes || 0);
+  if (input) {
+    if (!input.value && Number(fit.budget_bytes) > 0) {
+      input.value = (Number(fit.budget_bytes) / 1e9).toFixed(1);
+    }
+    if (total > 0) input.max = (total / 1e9).toFixed(1);
+    else input.removeAttribute?.('max');
+  }
+  const grid = card.querySelector('[data-earth-fit-grid]');
+  if (grid && fit.width) grid.textContent = `${fit.width} × ${fit.height}`;
+}
+
 function payload(card, button) {
   const mode = card.querySelector('[data-earth-mode]:checked').value;
+  const budget = fitBudget(card);
   return {tier: button.dataset.earthTier, earth_mode: mode,
     physical_names: mode === 'observed' || card.querySelector('[data-earth-names]').checked,
     name: regionName(card),
     memory_profile: document.getElementById('header-memory-profile')?.value || 'standard',
+    ...(button.dataset.earthTier === 'fit' && budget !== null
+      ? {fit_budget_bytes: budget} : {}),
     ...regionPayload(card)};
 }
 
@@ -72,6 +107,7 @@ export async function preview(card, button) {
   if (starting || card._earthPreview !== preview || generation !== previewGeneration
       || card.dataset.previewTier !== tier) return;
   card.earthPreview = result.body;
+  rememberFit(card, result.body.fit);
   resay(card);
 }
 
@@ -85,7 +121,7 @@ export function resay(card) {
   if (!body) return false;
   const message = body.cost ? window.AtlasJobCosts.text(body.cost, body.cost.error ? 'error' : 'text')
     : window.AtlasInterfaceLanguage.say(body.i18n?.error, body.error);
-  show(card, message);
+  show(card, [message, fitText(card)].filter(Boolean).join(' · '));
   return true;
 }
 
@@ -128,7 +164,19 @@ export async function build(card, button, {prepareWorld, startJob, openWorld}) {
       return;
     }
     const request = payload(card, button);
-    const result = await window.AtlasJobCosts.start(send, request, value => show(card, value));
+    if (request.tier === 'fit') {
+      // Name the chosen grid before the build starts, even when the author
+      // clicked without first hovering for a preview.
+      const review = await send({...request, estimate_only: true});
+      if (review.ok && review.body.fit) {
+        card.earthPreview = review.body;
+        rememberFit(card, review.body.fit);
+        request.fit_budget_bytes = review.body.fit.budget_bytes;
+        resay(card);
+      }
+    }
+    const result = await window.AtlasJobCosts.start(send, request, value =>
+      show(card, [value, fitText(card)].filter(Boolean).join(' · ')));
     if (!result.ok || !result.body.world_id) {
       show(card, window.AtlasInterfaceLanguage.say(result.body.i18n?.error, result.body.error)
         || t('This world could not be started just now.'));
@@ -137,12 +185,13 @@ export async function build(card, button, {prepareWorld, startJob, openWorld}) {
     const region = result.body.region;
     prepareWorld()?.catch?.(() => {});
     const options = {kind: 'generation', startText: t('Setting the world in motion…'),
-      subtitle: t(tier === 'quick' ? 'Quick Earth' : 'Full Earth')};
+      subtitle: t(tier === 'quick' ? 'Quick Earth' : tier === 'fit' ? 'Fit to my memory' : 'Full Earth')};
     if (region) {
       // The host is only the region's ground: the region's own build opens
       // the reveal, so the host does not open a world in Studio first.
       options.reveal = true;
-      options.subtitle = t(tier === 'quick' ? 'Quick Earth: {region}' : 'Full Earth: {region}',
+      options.subtitle = t(tier === 'quick' ? 'Quick Earth: {region}'
+        : tier === 'fit' ? 'Fit to my memory: {region}' : 'Full Earth: {region}',
         {region: t(region.name)});
       options.onComplete = data => buildRegion(card, region, request.name, data.world_id || result.body.world_id,
         openWorld, startJob).catch(() => show(card, t('That region could not be started just now.')));
@@ -285,5 +334,11 @@ export function wire(card) {
   };
   for (const mode of card.querySelectorAll('[data-earth-mode]')) mode.addEventListener('change', sync);
   select.addEventListener('change', sync);
+  const budget = card.querySelector('[data-earth-fit-memory]');
+  budget?.addEventListener('change', () => {
+    card._earthPreview = null;
+    delete card.earthPreview;
+    show(card, '');
+  });
   sync();
 }

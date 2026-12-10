@@ -1156,6 +1156,8 @@
             : `<p class="side-note">${escapeHtml(t('Nothing was changed from the {preset} preset apart from the seed. All {total} other settings are as that preset left them.', {
                preset: String(data.preset || 'balanced'), total: String(data.field_count) }))}</p>`}
           ${renderBuildTimings(data.build, data.builds)}
+          ${data.fit_memory ? `<p class="side-note build-fit">${escapeHtml(
+            Formatting.fitMemoryText(data.fit_memory, t))}</p>` : ''}
           ${renderBuildRecordAtlas(data.atlas || {})}
           ${renderLineage(data.lineage)}
           ${renderInterviewRecord(data.interview)}

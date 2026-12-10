@@ -633,6 +633,10 @@
           buildRows.push(['Earlier builds', earlier.slice(0, 3).map(said).join('\n')]);
         }
       }
+      if (world.fit_memory) {
+        const fit = formatting.fitMemoryText(world.fit_memory, t);
+        if (fit) buildRows.push(['Fit to my memory', fit]);
+      }
       const created = Number(world.created_at) || 0;
       if (created) {
         const day = formatting.dateText(created);

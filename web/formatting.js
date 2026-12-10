@@ -141,6 +141,25 @@
     return `${value} B`;
   }
 
+  /* A fit-to-my-memory build's chosen grid and estimated peak, as the
+     preflight line and the world's Build history say them. Unknown or
+     unavailable fit data says nothing rather than inventing a grid. */
+  function fitMemoryText(fit, t) {
+    if (!fit || !fit.width || !fit.height) return '';
+    const grid = `${fit.width} × ${fit.height}`;
+    const peak = bytes(fit.estimate_bytes);
+    if (fit.too_small) {
+      return t('Fit to my memory: even the coarsest {grid} needs about {peak}; your {budget} budget is too small, so the coarsest grid stays.',
+        { grid, peak, budget: bytes(fit.budget_bytes) });
+    }
+    return t('Fit to my memory: {grid} — {cells} cells, {kilometres} at the equator; about {peak} at peak.', {
+      grid,
+      cells: number(fit.cells),
+      kilometres: `${number(fit.cell_km, { maximumFractionDigits: 1 })} km`,
+      peak,
+    });
+  }
+
   function expiry(entry, locale) {
     const days = Number(entry?.expires_in_days);
     if (!Number.isFinite(days)) return say('expiry unknown', {});
@@ -222,6 +241,7 @@
     rounded,
     duration,
     bytes,
+    fitMemoryText,
     expiry,
     dateLocale,
     paperSize,

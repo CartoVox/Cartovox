@@ -1346,3 +1346,29 @@ def test_continue_tells_the_title_screen_a_ring_from_a_flat_sheet():
     assert flat["aspect"] == pytest.approx(4000 / 3000)
     assert flat["regionId"] == "" and ring["regionId"] == ""
     assert globe["ring"] is False and globe["ringAspect"] == 0
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_fit_build_history_entry_names_the_grid_and_peak():
+    result = _run_library("""
+        const grid = { innerHTML: '', setAttribute() {}, removeAttribute() {}, querySelector: () => null, querySelectorAll: () => [] };
+        const hero = { innerHTML: '', hidden: true, querySelectorAll: () => [] };
+        const controller = library.create({
+          document: { getElementById: id => (id === 'library-continue' ? hero : null), dispatchEvent() {} },
+          state: {}, elements: { archiveGrid: grid },
+          value: String, figure: String, displayUnit: (unit, value) => String(value),
+        });
+        controller.render([
+          { id: 'fit', name: 'Fitted', ready: true, updated_at: 300, stats: {},
+            fit_memory: { width: 1440, height: 720, cells: 1036800, cell_km: 26.6,
+              estimate_bytes: 6348865535, budget_bytes: 16000000000,
+              too_small: false, resampled: false, tier: 'full' },
+            builds: [{ kind: 'new', tier: 'full', seconds: 75, finished_at: 300 }] },
+        ]);
+        return hero.innerHTML;
+    """)
+    assert '<details class="library-build-history"><summary>Build history</summary>' in result
+    assert '<dt>Fit to my memory</dt><dd>Fit to my memory: 1440 × 720' in result
+    assert '1\u00a0036\u00a0800 cells' in result
+    assert '26.6 km at the equator' in result
+    assert 'about 6.3 GB at peak' in result

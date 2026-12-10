@@ -79,16 +79,30 @@
         return Boolean(node('header-atlas')?.checked) && !shapedImport();
       }
 
+      function fitBudgetBytes() {
+        const raw = node('header-fit-memory')?.value;
+        if (raw === '' || raw === null || raw === undefined) return null;
+        const gb = Number(raw);
+        return Number.isFinite(gb) && gb >= 0 ? Math.round(gb * 1e9) : null;
+      }
+
+      function fitChosen() {
+        return Boolean(state.createFitSelected) && !makeAtlas()
+          && node('header-memory-profile')?.value !== 'low_memory';
+      }
+
       function actionModel() {
         const atlas = makeAtlas();
         const tier = tierValue();
         const edition = editionValue();
-        return workflow?.actionModel?.({ atlas, tier, edition }) || {
-          id: atlas ? 'publication-atlas' : `${tier}-world`,
+        return workflow?.actionModel?.({ atlas, tier, edition, fit: fitChosen(),
+          fit_budget_bytes: fitBudgetBytes() }) || {
+          id: atlas ? 'publication-atlas' : fitChosen() ? 'fit-world' : `${tier}-world`,
           label: atlas ? 'Generate publication atlas'
-            : tier === 'sketch' ? 'Create Sketch world'
-              : tier === 'quick' ? 'Create Quick world'
-                : 'Create full-resolution world',
+            : fitChosen() ? 'Create fit-to-memory world'
+              : tier === 'sketch' ? 'Create Sketch world'
+                : tier === 'quick' ? 'Create Quick world'
+                  : 'Create full-resolution world',
           note: '',
         };
       }
@@ -528,10 +542,11 @@
       /* What to make is one choice of four. The tier radios and the atlas
          switch remain the state everything else reads and saves; the choice
          is read from them and writes to them. */
-      const MAKE_VALUES = Object.freeze(['sketch', 'quick', 'full', 'atlas']);
+      const MAKE_VALUES = Object.freeze(['sketch', 'quick', 'full', 'fit', 'atlas']);
 
       function makeValue() {
-        return makeAtlas() ? 'atlas' : tierValue();
+        if (makeAtlas()) return 'atlas';
+        return fitChosen() ? 'fit' : tierValue();
       }
 
       function changed(control) {
@@ -542,11 +557,19 @@
 
       function chooseMake(value) {
         if (!MAKE_VALUES.includes(value) || (value === 'atlas' && shapedImport())) return makeValue();
+        if (value === 'fit' && node('header-memory-profile')?.value === 'low_memory') {
+          return makeValue();
+        }
         const atlas = value === 'atlas';
+        const fit = value === 'fit';
         // The atlas keeps the world detail already chosen for its plates;
         // coming to it from a world choice it starts at Full.
-        const tier = atlas ? (makeValue() === 'atlas' ? tierValue() : 'full') : value;
-        if (tierValue() !== tier) {
+        const tier = atlas ? (makeValue() === 'atlas' ? tierValue() : 'full')
+          : fit ? tierValue() : value;
+        state.createFitSelected = fit;
+        if (fit) {
+          saveFitBudget();
+        } else if (tierValue() !== tier) {
           setTier(tier);
           changed([...(doc.querySelectorAll?.('input[name="header-tier"]') || [])]
             .find(radio => radio.value === tier));
@@ -563,17 +586,43 @@
         return makeValue();
       }
 
+      function saveFitBudget() {
+        const input = node('header-fit-memory');
+        if (!input) return;
+        const total = Number(state.createPreflight?.memory?.total_bytes || 0);
+        const fromChoice = Number(state.createMakeChoices?.fit?.budget_bytes || 0);
+        const available = Number(state.createPreflight?.memory?.available_bytes || 0);
+        const chosen = fromChoice || available;
+        if (!input.value && chosen > 0) {
+          input.value = (Math.min(chosen, total || chosen) / 1e9).toFixed(1);
+        }
+        if (total > 0) input.max = (total / 1e9).toFixed(1);
+        else input.removeAttribute?.('max');
+      }
+
       function syncMake() {
+        if (globalThis.matchMedia?.('(max-width: 959px)').matches
+            && state.createFitSelected) state.createFitSelected = false;
         const value = makeValue();
         const shape = shapedImport();
+        const lowMemory = node('header-memory-profile')?.value === 'low_memory';
+        const fit = node('create-make-fit')?.closest?.('.create-make-option');
+        if (fit) fit.hidden = lowMemory;
+        if (lowMemory && state.createFitSelected) state.createFitSelected = false;
         const note = node('create-shape-output-note');
         if (note) note.hidden = !shape;
         (doc.querySelectorAll?.('input[name="create-make"]') || []).forEach(radio => {
           if (radio.value === 'atlas') radio.disabled = Boolean(shape);
+          if (radio.value === 'fit') radio.disabled = lowMemory;
           radio.checked = radio.value === value;
           radio.closest?.('.create-make-option')?.classList?.toggle(
             'is-selected', radio.checked);
         });
+        const budget = node('create-fit-memory');
+        if (budget) {
+          budget.hidden = value !== 'fit' || lowMemory;
+          if (!budget.hidden) saveFitBudget();
+        }
         // World detail and the plate options belong to the atlas; for a
         // world on its own the choice above already says all of it.
         const atlas = value === 'atlas';
@@ -602,6 +651,7 @@
           memory.textContent = peak ? t('{amount} memory', { amount: peak }) : '';
           memory.classList?.toggle('is-warning', row.fits === false);
         });
+        if (choices?.fit) saveFitBudget();
       }
 
       /* A build's time as the Build step says it: what builds of this
@@ -658,7 +708,13 @@
         const lead = node('create-build-lead');
         if (lead) lead.textContent = buildLead(seed, foundation);
         const output = node('create-build-output');
-        if (output) output.textContent = selectedOutputs();
+        if (output) {
+          const chosenFit = state.createPreflight?.fit;
+          output.textContent = fitChosen() && chosenFit?.width
+            ? [selectedOutputs(), `${chosenFit.width} × ${chosenFit.height}`]
+              .filter(Boolean).join(' · ')
+            : selectedOutputs();
+        }
         const cost = node('create-build-cost');
         if (cost) {
           const storage = state.createPreflight?.storage;
@@ -994,6 +1050,8 @@
         try {
           storage.setItem(CREATE_GENERATION_OPTIONS_KEY, JSON.stringify({
             tier: tierValue(),
+            fit: Boolean(state.createFitSelected),
+            fitBudget: node('header-fit-memory')?.value || '',
             memoryProfile: node('header-memory-profile')?.value || 'standard',
             cityMaps: node('header-city-maps')?.checked !== false,
             atlas: atlas ? Boolean(atlas.checked) : true,
@@ -1045,6 +1103,11 @@
             storage.getItem(CREATE_GENERATION_OPTIONS_KEY) || '{}');
           if (TIER_VALUES.includes(saved.tier)) setTier(saved.tier);
           if (atlas && typeof saved.atlas === 'boolean') atlas.checked = saved.atlas;
+          if (saved.fit && node('header-memory-profile')?.value !== 'low_memory') {
+            state.createFitSelected = true;
+            const budget = node('header-fit-memory');
+            if (budget && saved.fitBudget !== undefined) budget.value = saved.fitBudget;
+          }
           if (node('header-city-maps') && typeof saved.cityMaps === 'boolean') node('header-city-maps').checked = saved.cityMaps;
           const memory = node('header-memory-profile');
           if (memory && ['standard', 'low_memory'].includes(saved.memoryProfile)) memory.value = saved.memoryProfile;
@@ -1170,6 +1233,8 @@
           if (control) control[property] = value;
         };
         setTier('full');
+        state.createFitSelected = false;
+        assign('header-fit-memory', 'value', '');
         assign('header-city-maps', 'checked', true);
         assign('header-atlas', 'checked', true);
         assign('header-atlas-quality', 'value', 'publication');
@@ -1251,6 +1316,7 @@
         }
         listen(node('header-memory-profile'), 'change', () => {
           if (node('header-memory-profile')?.value === 'low_memory') {
+            state.createFitSelected = false;
             setTier('quick');
             const atlas = node('header-atlas');
             if (atlas) atlas.checked = false;
@@ -1258,8 +1324,12 @@
           syncAtlasOptions();
           syncAction();
         });
+        listen(node('header-fit-memory'), 'change', savePreferences);
         (doc.querySelectorAll?.('input[name="header-tier"]') || []).forEach(
           radio => listen(radio, 'change', () => {
+            if (state.createFitSelected && radio.checked) {
+              state.createFitSelected = false;
+            }
             clearMemoryProfile();
             savePreferences();
             syncAction();

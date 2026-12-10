@@ -176,3 +176,24 @@ def test_a_figure_the_server_sent_is_written_in_the_readers_figures():
     assert result['en'] == ['12,345.7', '12,345.7 km away', '0.25', '1200']
     assert result['de'] == result['fr'] == ['12\u00a0345,7', '12\u00a0345,7 km away', '0,25', '1200']
     assert result['none'] == ['12,345.7', '0.25']
+
+
+def test_fit_memory_text_states_the_grid_cells_equator_size_and_peak():
+    result = _run("""
+      const t=(key,values={})=>String(key).replace(/\\{(\\w+)\\}/g,
+        (match,name)=>name in values?String(values[name]):match);
+      console.log(JSON.stringify({
+        chosen:f.fitMemoryText({width:2880,height:1440,cells:4147200,
+          cell_km:13.8,estimate_bytes:19890000000,budget_bytes:32000000000},t),
+        coarsest:f.fitMemoryText({width:360,height:180,cells:64800,
+          cell_km:55.6,estimate_bytes:1660000000,budget_bytes:1000000000,
+          too_small:true},t),
+      }));
+    """)
+    assert result['chosen'].startswith('Fit to my memory: 2880 × 1440')
+    assert '4\u00a0147\u00a0200 cells' in result['chosen']
+    assert '13.8 km at the equator' in result['chosen']
+    assert 'about 19.9 GB at peak' in result['chosen']
+    assert 'even the coarsest 360 × 180' in result['coarsest']
+    assert 'about 1.7 GB' in result['coarsest']
+    assert 'your 1.0 GB budget is too small' in result['coarsest']
