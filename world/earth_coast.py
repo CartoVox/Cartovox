@@ -74,15 +74,70 @@ def bitmap() -> Coast | None:
         return Coast(data["state"], data["index"], data["blocks"])
 
 
-def land_sign(coast: Coast, longitude, latitude) -> np.ndarray:
-    """Bilinear land (+1) and water (-1) at points, zero on the coast."""
+#: Pixels a bitmap sample spans before the coast is drawn as a curve through
+#: the samples (``land_sign``). Read bilinearly, a magnified one-bit bitmap is
+#: its samples' staircase: at 20 km the Gulf of Uraba was a box (CZ3).
+SMOOTH_FROM_PX = 1.0
+#: Most samples the curve's window round a tile's pixels may hold; a wider
+#: reach (a projection cut across the sheet) is read bilinearly.
+SMOOTH_WINDOW = 1 << 22
+#: How far the samples' sign is blurred into its neighbours (samples): a
+#: staircase's steps round into one line, not a bead at every sample.
+SMOOTH_SIGMA = 1.2
+#: Samples round the pixels the window carries: the sign's blur (three
+#: sigma) and the bicubic read (two), so tiles meet exactly.
+SMOOTH_PAD = 8
+#: The measured coast's own fractal edge (world/coastline.py).
+FRACTAL_SALT = 0xC0A5
+
+
+def land_sign(coast: Coast, longitude, latitude, sample_px: float | None = None) -> np.ndarray:
+    """Land (+1) and water (-1) at points, zero on the coast.
+
+    Drawn ``sample_px`` pixels a bitmap sample (SMOOTH_FROM_PX or more), the
+    samples' smoothed sign is read bicubic along a seeded fractal edge, as
+    the world's own coast is (world/coastline.py), so the coast is a curve
+    and not the samples' staircase; every sample's centre keeps its side.
+    Finer than that, or without ``sample_px``, bilinear."""
     u = (np.asarray(longitude, np.float64) + 180.0) * SAMPLES_PER_DEGREE - .5
     v = (90.0 - np.asarray(latitude, np.float64)) * SAMPLES_PER_DEGREE - .5
+    if sample_px is not None and sample_px >= SMOOTH_FROM_PX and u.size:
+        curve = _curved_sign(coast, u, v, float(sample_px))
+        if curve is not None:
+            return curve
     c0, r0 = np.floor(u).astype(np.int64), np.floor(v).astype(np.int64)
     fu, fv = (u - c0).astype(np.float32), (v - r0).astype(np.float32)
     top = coast.bits(r0, c0) * (1 - fu) + coast.bits(r0, c0 + 1) * fu
     bottom = coast.bits(r0 + 1, c0) * (1 - fu) + coast.bits(r0 + 1, c0 + 1) * fu
     return (2.0 * (top * (1 - fv) + bottom * fv) - 1.0).astype(np.float32)
+
+
+def _curved_sign(coast: Coast, u, v, sample_px: float) -> np.ndarray | None:
+    """``land_sign``'s curve at sample positions ``u``, ``v`` (a centre at
+    a whole number), or None when the pixels reach too far for a window."""
+    from . import coastline
+    left, top = int(np.floor(u.min())) - SMOOTH_PAD, int(np.floor(v.min())) - SMOOTH_PAD
+    right, bottom = int(np.floor(u.max())) + SMOOTH_PAD + 1, int(np.floor(v.max())) + SMOOTH_PAD + 1
+    if (right - left) * (bottom - top) > SMOOTH_WINDOW:
+        return None
+    shape = (bottom - top, right - left)
+    bits = coast.bits(np.broadcast_to(np.arange(top, bottom)[:, None], shape),
+                      np.broadcast_to(np.arange(left, right)[None, :], shape))
+    land = bits > .5
+    sign = coastline._smooth(np.where(land, 1.0, -1.0).astype(np.float32), SMOOTH_SIGMA, wrap=False)
+    # Every sample's centre keeps its side (coastline.sign_field).
+    sign = np.where(land, np.maximum(sign, coastline.SIGN_MARGIN),
+                    np.minimum(sign, -coastline.SIGN_MARGIN))
+    out = coastline.sample_cubic(sign, u - left, v - top, wrap=False)
+    # Only the band along the coast is read again along the fractal edge,
+    # laid on the whole bitmap so neighbouring tiles draw one line.
+    near = np.abs(out) < .98
+    if near.any():
+        warp = coastline.fractal_warp(u[near], v[near], 360 * SAMPLES_PER_DEGREE, sample_px,
+                                      salt=FRACTAL_SALT)
+        if warp is not None:
+            out[near] = coastline.sample_cubic(sign, warp[0] - left, warp[1] - top, wrap=False)
+    return out.astype(np.float32)
 
 
 def cell_land_share(coast: Coast, rows: int, columns: int, samples: int = 4,
@@ -162,9 +217,11 @@ def trusted_cells(world_dir: str, cfg, land: np.ndarray) -> np.ndarray | None:
     return trusted if trusted.any() else None
 
 
-def observed_shore(shore: np.ndarray, trusted: np.ndarray, sx, sy, columns: int, rows: int) -> np.ndarray:
+def observed_shore(shore: np.ndarray, trusted: np.ndarray, sx, sy, columns: int, rows: int,
+                   scale: float | None = None) -> np.ndarray:
     """``shore`` with the bitmap's coast in trusted cells (pixel centres ``sx``,
-    ``sy`` in build cells, a cell's centre at a whole number)."""
+    ``sy`` in build cells, a cell's centre at a whole number), drawn ``scale``
+    pixels a build cell (``land_sign``'s curve once a sample is a pixel)."""
     sx = np.broadcast_to(sx, shore.shape)
     sy = np.broadcast_to(sy, shore.shape)
     row = np.clip(np.rint(sy).astype(np.int64), 0, rows - 1)
@@ -174,7 +231,8 @@ def observed_shore(shore: np.ndarray, trusted: np.ndarray, sx, sy, columns: int,
     longitude = (sx[use] + .5) * 360.0 / columns - 180.0
     latitude = 90.0 - (sy[use] + .5) * 180.0 / rows
     out = np.array(shore, dtype=np.float32, copy=True)
-    out[use] = land_sign(bitmap(), longitude, latitude)
+    sample_px = None if scale is None else float(scale) * columns / (360.0 * SAMPLES_PER_DEGREE)
+    out[use] = land_sign(bitmap(), longitude, latitude, sample_px)
     return out
 
 

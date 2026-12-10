@@ -28,6 +28,50 @@ def test_vancouver_island_stands_apart_from_the_mainland(coast):
     assert sign(coast, 50.5, -126.35) < 0
 
 
+def _straight_share(land, run):
+    """Share of the mask's edge pixels in axis-aligned runs of ``run`` pixels."""
+    straight, edges = 0, 0
+    for edge in (land[:, 1:] != land[:, :-1], (land[1:, :] != land[:-1, :]).T):
+        count = np.zeros(edge.shape[1], int)
+        for row in edge:
+            count = np.where(row, count + 1, 0)
+            straight += int((count == run).sum()) * run
+        edges += int(edge.sum())
+    return straight / max(edges, 1)
+
+
+def test_a_magnified_coast_is_a_curve_not_the_samples_staircase(coast):
+    # The Gulf of Uraba at 16 pixels a sample (CZ3): read bilinearly the
+    # coast ran in sample-long straight steps, the gulf's end a box.
+    px = 16
+    step = 1.0 / (ec.SAMPLES_PER_DEGREE * px)
+    lon, lat = np.meshgrid(-76.95 + (np.arange(480) + .5) * step,
+                           8.3 - (np.arange(480) + .5) * step)
+    curve = ec.land_sign(coast, lon, lat, px) > 0
+    stairs = ec.land_sign(coast, lon, lat) > 0
+    assert _straight_share(stairs, int(1.5 * px)) > .1
+    assert _straight_share(curve, int(1.5 * px)) < .02
+    assert abs(curve.mean() - stairs.mean()) < .01
+    # Every sample's centre keeps its side.
+    rows, cols = np.mgrid[int(81.7 * 128) + 2:int(81.7 * 128) + 40,
+                          int(103.05 * 128) + 2:int(103.05 * 128) + 40]
+    centres = ec.land_sign(coast, (cols + .5) / 128 - 180, 90 - (rows + .5) / 128, px)
+    assert np.array_equal(centres > 0, coast.bits(rows, cols) > .5)
+
+
+def test_neighbouring_tiles_draw_one_magnified_coast(coast):
+    px = 8
+    step = 1.0 / (ec.SAMPLES_PER_DEGREE * px)
+    lon, lat = np.meshgrid(-124.0 + (np.arange(300) + .5) * step,
+                           49.4 - (np.arange(200) + .5) * step)
+    whole = ec.land_sign(coast, lon, lat, px)
+    # Two tiles' windows overlapping by a bleed of twenty pixels.
+    west = ec.land_sign(coast, lon[:, :170], lat[:, :170], px)
+    east = ec.land_sign(coast, lon[:, 150:], lat[:, 150:], px)
+    assert np.array_equal(west, whole[:, :170])
+    assert np.array_equal(east, whole[:, 150:])
+
+
 def earth_land(coast, rows=90, columns=180):
     return ec.cell_land_share(coast, rows, columns) >= .5
 

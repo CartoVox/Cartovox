@@ -74,7 +74,9 @@ BLEED = 2
 #: 27: signed elevation shore contours and saved dry hollows tinted in native relief.
 #: 29: zoomed rivers find the finer ground, their saved course the guide (world/river_zoom.py).
 #: 30: Real Earth draws its measured coast finer than the grid (world/earth_coast.py).
-VERSION = 30
+#: 31: the measured coast a curve through its samples, and heights held within
+#: bounds that do not jump at a cell's centre (``_within_cells``).
+VERSION = 31
 #: Tile pixels per device pixel the map shows a level at. The map takes the
 #: first level with at least the screen's device pixels (web/map-tiles.js),
 #: so a level is shown at one to two of its pixels a device pixel, about 1.5
@@ -901,9 +903,30 @@ def _within_cells(values, field, sx, sy):
     """``values`` held between the least and the most of the four cells
     round each pixel. A bicubic sample rings past a step: a rim 1 m high
     under a 57 m ridge dipped below the datum between them and was drawn
-    as land below sea level."""
+    as land below sea level.
+
+    Once the cells round the pixels are fewer than the pixels, the bounds
+    are each cell's 3 x 3 least and most (relief_detail.envelope) read
+    bilinearly: still within the cells about the pixel, and continuous. The
+    four cells' own bounds change as a pixel crosses a cell's centre, and a
+    bicubic overshoot clipped on one side only drew a 1 px line along every
+    cell-centre row and column of a zoomed map (CZ3)."""
     height, width = field.shape
     x, y = np.floor(sx).astype(int), np.floor(sy).astype(int)
+    left, top = (int(x.min()) - 1, int(y.min()) - 1) if x.size else (0, 0)
+    span = (int(x.max()) + 3 - left, int(y.max()) + 3 - top) if x.size else (0, 0)
+    if x.size and span[0] * span[1] <= np.size(values):
+        from .relief_detail import envelope
+        rows = np.clip(np.arange(top, top + span[1]), 0, height - 1)
+        window = np.asarray(field)[rows][:, np.arange(left, left + span[0]) % width]
+        low, high = envelope(window, wrap=False)
+        fx, fy = sx - x, sy - y
+        i, j = x - left, y - top
+
+        def read(bound):
+            return ((bound[j, i] * (1 - fx) + bound[j, i + 1] * fx) * (1 - fy)
+                    + (bound[j + 1, i] * (1 - fx) + bound[j + 1, i + 1] * fx) * fy)
+        return np.clip(values, read(low), read(high))
     x0, x1 = x % width, (x + 1) % width
     y0, y1 = np.clip(y, 0, height - 1), np.clip(y + 1, 0, height - 1)
     corners = (field[y0, x0], field[y0, x1], field[y1, x0], field[y1, x1])
@@ -1359,7 +1382,7 @@ def _padded_shore(source, bounds: dict, pad: int, projection: str) -> tuple:
         shore = _edge_reader(sx, sy, source.columns, scale,
                              lambda field: sample_continuous(field, box, (size, size)))(
                                  source.coast_sign)
-        shore = _earth_shore(source, shore, sx, sy)
+        shore = _earth_shore(source, shore, sx, sy, scale)
         if scale >= 1:
             shore = _drawn_edges(shore, source, bounds, pad, scale, sx, sy)
         return shore, np.ones((size, size), dtype=bool)
@@ -1372,7 +1395,7 @@ def _padded_shore(source, bounds: dict, pad: int, projection: str) -> tuple:
     sy = (90 - latitude) / 180 * source.rows - .5
     shore = _edge_reader(sx, sy, source.columns, bounds["width"] / source.columns,
                          lambda field: _sample_points(field, sx, sy))(source.coast_sign)
-    shore = _earth_shore(source, shore, sx, sy)
+    shore = _earth_shore(source, shore, sx, sy, bounds["width"] / source.columns)
     return np.where(valid, shore, -1.0), valid
 
 
@@ -1400,13 +1423,14 @@ def _measured_heights(source, sx, sy, scale: float, valid):
     return (use, heights) if use.any() else None
 
 
-def _earth_shore(source, shore, sx, sy):
-    """Real Earth's measured coast in the cells that still have it."""
+def _earth_shore(source, shore, sx, sy, scale):
+    """Real Earth's measured coast in the cells that still have it, drawn
+    ``scale`` pixels a cell."""
     trusted = getattr(source, "earth_coast", None)
     if trusted is None:
         return shore
     from .earth_coast import observed_shore
-    return observed_shore(shore, trusted, sx, sy, source.columns, source.rows)
+    return observed_shore(shore, trusted, sx, sy, source.columns, source.rows, scale)
 
 
 def ripple_reach(lines: int) -> int:
@@ -1703,7 +1727,7 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
     # Read along a seeded fractal edge, finer as the map is zoomed, never
     # past a saved cell's centre (world/coastline.py ``fractal_warp``).
     shore = _edge_reader(sx, sy, source.columns, scale, continuous)(source.coast_sign)
-    shore = _earth_shore(source, shore, sx, sy)
+    shore = _earth_shore(source, shore, sx, sy, scale)
     if latitude is None and scale >= 1:
         shore = _drawn_edges(shore, source, bounds, halo, scale, sx, sy)
     land = shore > 0

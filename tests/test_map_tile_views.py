@@ -200,6 +200,25 @@ def test_the_point_reader_reads_what_sample_points_reads():
     assert np.array_equal(points(field * 2), map_tiles._sample_points(field * 2, sx, sy))
 
 
+def test_held_heights_do_not_jump_at_a_cell_centre():
+    # Heights round a Gulf of Uraba cell (CZ3): read bicubic, the tall cell
+    # west of it rings the value below every cell round the pixel, so the
+    # four cells' bound clipped it on one side of the row of centres only:
+    # a 6 m step, a 1 px line in the zoomed relief.
+    from world.coastline import sample_cubic
+    field = np.full((6, 6), 120.0, np.float32)
+    field[1:4, 1:5] = [[202.0, 21.0, 54.4, 73.5],
+                       [349.8, 65.0, 146.0, 86.4],
+                       [168.7, 97.0, 380.2, 366.2]]
+    sy = np.linspace(1.8, 2.2, 401)[:, None]
+    sx = np.full_like(sy, 2.13)
+    values = sample_cubic(field, sx, sy)
+    held = map_tiles._within_cells(values, field, sx, sy)
+    assert np.abs(np.diff(held[:, 0])).max() < .2
+    # Still within the cells about the pixel: above the datum here.
+    assert held.min() >= 21.0 and held.max() <= 380.2
+
+
 def test_traced_fill_meets_the_rounded_border_and_keeps_every_cell_centre():
     yy, xx = np.mgrid[:20, :20]
     field = np.where(xx + yy // 2 < 12, 3, 7)
