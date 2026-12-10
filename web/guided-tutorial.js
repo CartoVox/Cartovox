@@ -605,7 +605,7 @@
         {
           id: 'studios',
           title: 'The Compendium’s studios',
-          text: 'Under Studios: arms and flags, dynasties, tongues with their scripts, a magic system, a pantheon and factions, each made from this world.',
+          text: 'Under Studios: arms and flags, tokens, dynasties, faith and language trees, and tongues with their scripts, each made from this world. Magic systems, pantheons and factions are written under Your writing.',
           tab: 'dossier',
           needsWorld: true,
           targets: ['#codex-category-list [data-codex-group="studios"]'],

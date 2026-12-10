@@ -251,7 +251,15 @@
       const title = make('h3');
       const close = make('button', 'icon-btn'); close.type = 'button';
       close.textContent = '×';
-      say(() => { title.textContent = t('Lore editor'); close.setAttribute('aria-label', t('Close lore editor')); });
+      /* A studio whose forms live in this desk (Arms, Flag maker, the trees)
+         is named in the title while its section is shown, as the studios
+         with dialogs of their own are (UF23). */
+      let studioName = '';
+      const sayTitle = () => {
+        title.textContent = studioName ? t(studioName) : t('Lore editor');
+        close.setAttribute('aria-label', studioName ? t('Close {name}', { name: t(studioName) }) : t('Close lore editor'));
+      };
+      say(sayTitle);
       close.dataset.panelClose = ''; close.dataset.lorePresentation = '';
       close.addEventListener('click', () => closeTools(true));
       // The desk is entered at its title, so Escape and Tab start inside it.
@@ -368,8 +376,19 @@
         // saved preview can observe the disclosure opening before that event.
         showSection(targets.get(prior));
       }
+      function studioFor(section) {
+        if (!section) return '';
+        for (const door of nav.querySelectorAll('[data-codex-group="studios"] [data-lore-section]')) {
+          if (doc.getElementById(door.dataset.loreSection)?.closest('.le-group') === section) {
+            return door.querySelector('[data-i18n]')?.dataset.i18n || door.dataset.i18n || '';
+          }
+        }
+        return '';
+      }
       function showSection(section) {
         for (const candidate of new Set(targets.values())) candidate.hidden = candidate !== section;
+        studioName = studioFor(section);
+        sayTitle();
         if (section?.tagName === 'DETAILS') section.open = true;
         jump.value = section?.id || '';
         realmLabel.hidden = !REALM_SECTIONS.has(section?.id);

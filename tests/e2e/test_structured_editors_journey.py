@@ -216,20 +216,25 @@ def test_lore_section_picker_opens_each_studio_home_in_both_tool_depths(atlas_pa
         for target, home in [("le-arms", "#le-arms"), ("le-flags", "#le-flags"),
                              ("le-lineages", "#le-lineages"), ("btn-open-import-export-arms", "#import-export-page"),
                              ("btn-open-token-composer", "#token-composer-dialog"),
-                             ("btn-open-dynasty", "#dynasty-dialog"), ("btn-open-tongue-studio", "#tongue-studio"),
-                             ("btn-open-magic", '[data-structured-kind="magic_system"]'),
-                             ("btn-open-pantheon", '[data-structured-kind="pantheon"]'),
-                             ("btn-open-factions", '[data-structured-kind="faction_chart"]')]:
+                             ("btn-open-dynasty", "#dynasty-dialog"), ("btn-open-tongue-studio", "#tongue-studio")]:
             if editor.get_attribute("open") is None:
                 editor.locator(":scope > summary").click()
             jump.select_option(value=target)
             expect(page.locator(home)).to_be_visible()
             if target.startswith("le-"):
                 expect(jump).to_have_value(target)
-            elif home.startswith("#"):
-                page.locator(home).locator("[data-panel-close]").first.click()
             else:
-                page.locator("#ls-cancel").click()
+                page.locator(home).locator("[data-panel-close]").first.click()
+        # Magic systems, pantheons and faction charts are lore entries: one
+        # home, under Your writing, and no second door in the Studios (UF23).
+        for door, kind in [("btn-open-magic", "magic_system"), ("btn-open-pantheon", "pantheon"),
+                           ("btn-open-factions", "faction_chart")]:
+            assert page.evaluate("""id => document.getElementById(id)
+                .closest('[data-codex-group]').dataset.codexGroup""", door) == "writing"
+            assert jump.locator(f'option[value="{door}"]').count() == 0
+            page.evaluate("id => document.getElementById(id).click()", door)
+            expect(page.locator(f'[data-structured-kind="{kind}"]')).to_be_visible()
+            page.locator("#ls-cancel").click()
 
 
 def test_translated_finder_and_folded_sidebar_keep_the_editor_doors(atlas_page):

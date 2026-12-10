@@ -133,7 +133,8 @@ def test_empty_faith_questions_leads_to_the_first_faith_form(atlas_page):
     name.fill('The First Lantern')
     page.locator('#le-tree-save').click()
     expect(page.locator('#le-tree-status')).to_contain_text('Saved The First Lantern', timeout=30000)
-    page.get_by_role('button', name='Close lore editor').click()
+    # The trees are a studio: the desk is titled by it while it shows (UF23).
+    page.get_by_role('button', name='Close Religion & language trees').click()
     expect(content.get_by_role('button', name='Edit The First Lantern')).to_be_visible()
 
 

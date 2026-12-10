@@ -765,9 +765,10 @@
           renderActiveCodexView();
         });
       });
-      /* The Studios group: magic, pantheons and factions open their
-         editors in Your lore; the tongue studio opens on the Lexicon's
-         tongue, where another tongue can be chosen. */
+      /* Magic systems, pantheons and faction charts are lore entries: their
+         doors sit under Your writing and open their editors in Your lore
+         (UF23). The tongue studio opens on the Lexicon's tongue, where
+         another tongue can be chosen. */
       const studios = doc.getElementById?.('codex-category-list');
       for (const button of studios?.querySelectorAll?.('[data-lore-structured]') || []) {
         listen(button, 'click', () => context.openLore?.({ structured: button.dataset.loreStructured }));
