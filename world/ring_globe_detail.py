@@ -142,17 +142,59 @@ def etopo() -> np.ndarray:
         return np.asarray(archive["elevation"], dtype=np.float32)
 
 
-def observed(coarse: np.ndarray, band: np.ndarray, scale: int) -> np.ndarray:
+#: Coast-bitmap samples read across each finer cell, each way.
+COAST_SAMPLES = 4
+
+
+def coast_share(shape, cells: np.ndarray):
+    """The shipped Natural Earth coast bitmap's land share (world/earth_coast.py,
+    1/128 degree) of the finer cells ``cells`` (flat indices) of a global grid
+    ``shape``, or None when the app does not carry it."""
+    from .earth_coast import SAMPLES_PER_DEGREE, bitmap
+    coast = bitmap()
+    if coast is None:
+        return None
+    rows, columns = shape
+    offsets = (np.arange(COAST_SAMPLES) + 0.5) / COAST_SAMPLES
+    share = np.empty(cells.size, dtype=np.float32)
+    for start in range(0, cells.size, 200_000):
+        chunk = cells[start:start + 200_000]
+        row, col = np.divmod(chunk, columns)
+        lat = 90.0 - (row[:, None, None] + offsets[None, :, None]) * 180.0 / rows
+        lon = -180.0 + (col[:, None, None] + offsets[None, None, :]) * 360.0 / columns
+        v = np.floor((90.0 - lat) * SAMPLES_PER_DEGREE).astype(np.int64)
+        u = np.floor((lon + 180.0) * SAMPLES_PER_DEGREE).astype(np.int64)
+        v, u = np.broadcast_arrays(v, u)
+        share[start:start + chunk.size] = coast.bits(v.ravel(), u.ravel()).reshape(
+            chunk.size, -1).mean(axis=1)
+    return share
+
+
+def coast_trust(folder, config, coarse: np.ndarray):
+    """The saved cells whose coast the Natural Earth bitmap may draw, as a
+    Real Earth world's map tiles let it (world/earth_coast.py
+    ``trusted_cells``: the globe must still have Earth's coast; not the
+    Antarctic ice front, not ground the author sculpted), or None."""
+    from types import SimpleNamespace
+    from .earth_coast import trusted_cells
+    cfg = SimpleNamespace(real_earth="ring", radius_km=float(config.get("radius_km") or 6371.0))
+    return trusted_cells(str(folder) if folder is not None else "", cfg, coarse > 0)
+
+
+def observed(coarse: np.ndarray, band: np.ndarray, scale: int, trusted=None) -> np.ndarray:
     """Real Earth's finer heights on the belt, ``scale`` times the globe's
     cells: ETOPO at that size (averaged down or read between its quarter
     degrees), cut at the sea level the globe was cut at (0 m; ``coarse``
-    holds its land at +0.5 m or more and its sea at -0.5 m or less). Ground
-    below that level is sea where it joins the globe's own sea -- a strait
-    or a fjord narrower than the globe's cells opens -- and land where it
-    does not: a basin below sea level inland (the Caspian's, the Dead
-    Sea's) stays the land the globe made it. Off the belt, the plain
-    reading of ``coarse``."""
+    holds its land at +0.5 m or more and its sea at -0.5 m or less). In
+    the ``trusted`` saved cells the coast is Natural Earth's 1:10m one
+    (:func:`coast_share`), as the World map draws it; ground the survey put
+    on the other side stands at :data:`LOW_M` or :data:`SHALLOW_M`. Water
+    is sea where it joins the globe's own sea -- a strait or a fjord
+    narrower than the globe's cells opens -- and land where it does not: a
+    basin below sea level inland (the Caspian's, the Dead Sea's) stays the
+    land the globe made it. Off the belt, the plain reading of ``coarse``."""
     from .coast_metrics import components
+    from .earth_coast import LOW_M, SHALLOW_M
     rows, columns = coarse.shape
     source = etopo()
     fine_rows, fine_columns = rows * scale, columns * scale
@@ -165,13 +207,23 @@ def observed(coarse: np.ndarray, band: np.ndarray, scale: int) -> np.ndarray:
             raise ValueError("the saved globe is not on the Real Earth grid")
         heights = upsample(source, int(factor))
     heights = heights.astype(np.float32)
+    on_belt = _expand(band, scale)
     water = heights <= 0
+    if trusted is not None:
+        cells = np.flatnonzero(on_belt & _expand(trusted, scale))
+        share = coast_share(heights.shape, cells) if cells.size else None
+        if share is not None:
+            flat_heights, flat_water = heights.reshape(-1), water.reshape(-1)
+            measured_land = share >= 0.5
+            flat_heights[cells] = np.where(measured_land, np.maximum(flat_heights[cells], LOW_M),
+                                           np.minimum(flat_heights[cells], SHALLOW_M))
+            flat_water[cells] = ~measured_land
     labels = components(water)
     open_sea = np.unique(labels[water & _expand(coarse <= 0, scale)])
     landlocked = water & ~np.isin(labels, open_sea)
     land = ~water | landlocked
     heights = np.where(land, np.maximum(heights, 0.5), np.minimum(heights, -0.5))
-    return np.where(_expand(band, scale), heights, upsample(coarse, scale)).astype(np.float32)
+    return np.where(on_belt, heights, upsample(coarse, scale)).astype(np.float32)
 
 
 # ---------------------------------------------------------------------------
@@ -371,7 +423,7 @@ def detailed(source, grid, cfg, destination, progress=None, *, make=True):
     coarse = np.asarray(source.elevation, dtype=np.float32)
     try:
         if kind == "observed":
-            fine = observed(coarse, band, scale)
+            fine = observed(coarse, band, scale, coast_trust(folder, config, coarse))
         else:
             fine = resimulated(folder, coarse, band, scale, progress)
     except (OSError, KeyError, ValueError):

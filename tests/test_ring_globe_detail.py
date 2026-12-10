@@ -216,3 +216,23 @@ def test_a_ring_build_reads_its_belt_finer_and_rebuilds_the_same_without_its_glo
     flat_world.build(saved)
     with np.load(directory / "world_data.npz") as data:
         np.testing.assert_array_equal(data["elevation"], first)
+
+
+def test_trusted_real_earth_coasts_follow_the_measured_coast_bitmap(worlds, monkeypatch):
+    fine = earth_like(worlds, monkeypatch, strait=False)
+    coarse = np.load(worlds / "source" / "world_data.npz")["elevation"].astype(np.float32)
+    measured = fine > 0
+    measured[20, 240] = True            # an islet the survey's quarter degree misses
+    measured[31:110, 170] = False       # a channel across the land, sea to sea
+    monkeypatch.setattr(detail, "coast_share",
+                        lambda shape, cells: measured.reshape(-1)[cells].astype(np.float32))
+    trusted = np.ones(coarse.shape, bool)
+    trusted[:, :20] = False             # the Antarctic ice front, or sculpted ground
+    measured[100, 10] = True            # ... where the bitmap is not read
+    heights = detail.observed(coarse, np.ones(coarse.shape, bool), 4, trusted)
+    assert heights[20, 240] >= 5.0 and (heights[31:110, 170] <= -30.0).all()
+    assert heights[100, 10] < 0
+    # The inland basin is still the globe's land.
+    assert (heights[61:63, 121:123] > 0).all()
+    untrusted = detail.observed(coarse, np.ones(coarse.shape, bool), 4)
+    assert untrusted[20, 240] < 0 and (untrusted[31:110, 170] > 0).all()
