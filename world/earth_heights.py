@@ -290,8 +290,10 @@ def _open(url: str):
 
     handlers = [ProxyHandler({}), Checked()]
     if not loopback:
-        import ssl
-        handlers.append(HTTPSHandler(context=ssl.create_default_context()))
+        # The updater's trust: Python's own store, else the system's CA
+        # bundle (python.org's macOS Python ships none, and failed GitHub's).
+        from desktop.update_manifest import _tls
+        handlers.append(HTTPSHandler(context=_tls()))
     request = Request(url, headers={"User-Agent": "CartoVox", "Accept-Encoding": "identity"})
     return build_opener(*handlers).open(request, timeout=20)
 
