@@ -564,7 +564,7 @@ const CLEARING_FOREST=.55;
 /* Towns up to about this built radius stand in their clearing; a city has cleared its country. */
 const CLEARING_TOWN_R=600;
 
-export function countryside(field,footprint,extent,seed,roads=[],farming='temperate',forest=0,small=null){
+export function countryside(field,footprint,extent,seed,roads=[],farming='temperate',forest=0,small=null,avoid=[]){
  const [ex,ey,ew,eh]=extent,salt=seed>>>0;
  // How far the farmland reaches: about half the town's width, at least 1.2 km.
  const area=footprint.reduce((sum,ring)=>sum+ringArea(ring),0);
@@ -630,11 +630,12 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
  }
  i0=Math.floor(i0)-2;i1=Math.ceil(i1)+2;j0=Math.floor(j0)-2;j1=Math.ceil(j1)+2;
  const rings=footprint.filter(r=>r.length>=3);
- const outside=(x,y)=>!rings.some(r=>pointInRing(x,y,r));
+ const keepOff=avoid.filter(r=>Array.isArray(r)&&r.length>=3);
+ const outside=(x,y)=>!rings.some(r=>pointInRing(x,y,r))&&!keepOff.some(r=>pointInRing(x,y,r));
  // Distances to the town's edge and to the high roads, from rasters a fifth of a parcel
  // fine: the farmland's edge is judged at thousands of points.
  const pad=[ex-CELL*2,ey-CELL*2,ew+CELL*4,eh+CELL*4];
- const gap=distanceField(rings,true,pad,CELL/5)||(()=>1e9);
+ const gap=distanceField([...rings,...keepOff],true,pad,CELL/5)||(()=>1e9);
  const roadGap=distanceField(roads.filter(l=>l.length>=2),false,pad,CELL/5);
  const fx=field.extent;
  const onGrid=(x,y)=>x>=fx[0]&&y>=fx[1]&&x<=fx[0]+fx[2]&&y<=fx[1]+fx[3];
@@ -661,7 +662,7 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
   const k=`${Math.round(x)},${Math.round(y)}`;
   let found=memo.get(k);
   if(found)return found;
-  const d=rings.length?gap(x,y):reach*.5;
+  const d=rings.length||keepOff.length?gap(x,y):reach*.5;
   const road=roadGap?Math.min(band,roadGap(x,y)):band;
   const along=1+.6*Math.max(0,1-road/band)**(1+roomy);
   const steep=field.slopeAt&&onGrid(x,y)?Math.max(0,field.slopeAt([x,y])-.1)*2.5:0;
@@ -835,6 +836,13 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
    if(rnd()<dense&&pointInRing(px,py,ring))points.push(px,py,3.2+rnd()*2.6);
   }
   if(points.length)trees.push({box,points:Float32Array.from(points)});
+ }
+ // Nothing is farmed on the glacis: a parcel whose middle lies inside the band is
+ // dropped, so no field runs under the pale walk even at its ragged edge.
+ if(keepOff.length){
+  const centre=p=>[p.reduce((x,q)=>x+q[0],0)/p.length,p.reduce((y,q)=>y+q[1],0)/p.length];
+  const free=p=>{const c=centre(p);return !keepOff.some(r=>pointInRing(c[0],c[1],r));};
+  return {parcels:parcels.filter(p=>free(p.ring)),plots:plots.filter(p=>free(p.ring)),trees,assarts};
  }
  return {parcels,plots,trees,assarts};
 }

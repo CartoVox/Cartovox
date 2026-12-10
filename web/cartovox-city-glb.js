@@ -210,6 +210,18 @@ function addWallRun(mesh,a,b,width,footA,footB,height){
  mesh.quad(STONE,hi[0],hi[1],hi[2],hi[3],[0,1,0]);
 }
 
+/* A solid bastion or ravelin: its plan ring extruded from the ground to its height. */
+function addMass(mesh,ring,base,height){
+ const n=ring.length;
+ if(n<3)return;
+ const lo=ring.map(([x,z])=>mesh.vertex(x,base-.5,z)),hi=ring.map(([x,z])=>mesh.vertex(x,base+height,z));
+ for(let i=0;i<n;i++){
+  const j=(i+1)%n,dx=ring[j][0]-ring[i][0],dz=ring[j][1]-ring[i][1];
+  mesh.quad(STONE,lo[i],lo[j],hi[j],hi[i],[dz,0,-dx]);
+ }
+ for(const [a,b,c] of triangulate(ring))mesh.tri(STONE,hi[a],hi[b],hi[c],[0,1,0]);
+}
+
 /* A round tower or gatehouse: a twelve-sided prism standing on `foot`. */
 function addPrism(mesh,[x,z],radius,foot,height){
  const lo=[],hi=[],ring=[];
@@ -352,6 +364,11 @@ export function cityGlb(view,{box}){
   }
   for(const p of wall.towers||[])if(inBox(p))addPrism(works,local(p),Math.max(3,wall.width*1.05),foot(p),TOWER_M);
   for(const p of wall.gateAt||[])if(inBox(p))addPrism(works,local(p),Math.max(4,wall.width*1.5),foot(p),GATE_M);
+ }
+ for(const mass of view.cache.masses||[]){
+  if(!mass.ring?.some(inBox))continue;
+  const ring=mass.ring.map(local),base=Math.min(...mass.ring.map(foot));
+  addMass(works,ring,base,Number(mass.height_m)||WALL_M);
  }
  if(!works.empty)nodes.push({name:'Town walls',mesh:count(works)});
 

@@ -45,14 +45,34 @@ export function wallLines(header){
   if(points.length<2)return;
   const closed=w.closed??!(w.line||w.path);
   out.push({...base,id:String(w.id||`w${i+1}`),points,closed,box:boxOf(points,10)});
-  // A bastioned enceinte's works are plan lines of their own: the bastion's gorge
-  // ring, the ravelin in the ditch, and the glacis' outer edge. They are drawn, cut
-  // in the tabletop and stood up in the oblique and GLB as the wall is.
-  for(const work of w.bastions||[])out.push({...base,id:String(work.id||`bastion-${i+1}`),points:work.ring.map(asPoint).filter(finite),closed:true,givenGates:true,gates:[],box:boxOf(work.ring,10)});
-  for(const work of w.ravelins||[])out.push({...base,id:String(work.id||`ravelin-${i+1}`),points:work.ring.map(asPoint).filter(finite),closed:true,givenGates:true,gates:[],box:boxOf(work.ring,10)});
-  if(w.glacis?.outer)out.push({...base,id:`${String(w.id||`w${i+1}`)}-glacis`,points:w.glacis.outer.map(asPoint).filter(finite),closed:true,givenGates:true,gates:[],box:boxOf(w.glacis.outer,10)});
  });
  return out;
+}
+
+/** The solid works of a bastioned enceinte: its bastion masses and its ravelins. */
+export function workMasses(header){
+ const out=[];
+ for(const w of header.plan?.walls||[]){
+  if(w.trace!=='bastioned')continue;
+  for(const b of w.bastions||[]){
+   const ring=(b.ring||[]).map(asPoint).filter(finite);
+   if(ring.length>=3)out.push({kind:'bastion',id:String(b.id||'bastion'),wall:String(w.id||''),ring,height_m:8});
+  }
+  for(const r of w.ravelins||[]){
+   const ring=(r.ring||[]).map(asPoint).filter(finite);
+   if(ring.length>=3)out.push({kind:'ravelin',id:String(r.id||'ravelin'),wall:String(w.id||''),ring,height_m:5});
+  }
+ }
+ return out;
+}
+
+/* The pale glacis band between the counterscarp and its outer edge, as one ring with the
+   inner edge wound the other way so the band is a band and not a disc. */
+function glacisBand(w){
+ const inner=(w.glacis?.inner||[]).map(asPoint).filter(finite);
+ const outer=(w.glacis?.outer||[]).map(asPoint).filter(finite);
+ if(inner.length<3||outer.length<3)return null;
+ return [...outer,...[...inner].reverse()];
 }
 
 /** Bridges in the plan: [{id, a, b, width}]. */
@@ -402,6 +422,21 @@ export function paintWorks(doc,style,lod,box,cache={}){
   cache.waterGates=crossings;
  }
  ops.push(...ditchOps(header,style,lod,box));
+ // The bastioned enceinte is the wall line itself; its bastions are solid masses and
+ // its ravelins filled triangles in the ditch. The glacis is a pale open band beyond
+ // the counterscarp, with no field or block on it.
+ const masses=workMasses(header);
+ cache.masses=masses;
+ const bands=[];
+ for(const w of header.plan?.walls||[])if(w.trace==='bastioned'){
+  const band=glacisBand(w);
+  if(band)bands.push(band);
+ }
+ if(bands.length)ops.push({layer:LAYERS.fields,kind:'polygons',fill:mix(style.land,style.paper,.55),source:{rings:bands}});
+ const bastionMasses=masses.filter(m=>m.kind==='bastion').map(m=>m.ring).filter(r=>meets(boxOf(r,10),box));
+ const ravelinMasses=masses.filter(m=>m.kind==='ravelin').map(m=>m.ring).filter(r=>meets(boxOf(r,10),box));
+ if(bastionMasses.length)ops.push({layer:LAYERS.walls,kind:'polygons',fill:style.wall,source:{rings:bastionMasses}});
+ if(ravelinMasses.length)ops.push({layer:LAYERS.walls,kind:'polygons',fill:style.wall,stroke:style.wallInk,width:.7,minPx:.8,source:{rings:ravelinMasses}});
  const walls=cache.walls.filter(w=>meets(w.box,box));
  if(walls.length){
   const closed=walls.filter(w=>w.closed).map(w=>w.points),open=walls.filter(w=>!w.closed).map(w=>w.points);
@@ -442,6 +477,18 @@ export function paintWorks(doc,style,lod,box,cache={}){
     ops.push({layer:LAYERS.walls,kind:'polygons',fill:darker(style.wall,.12),stroke:style.wallInk,width:.7,minPx:.8,legend:'gates',source:{rings:gates}});
     ops.push({layer:LAYERS.walls,kind:'polygons',fill:style.road,source:{rings:passages}});
    }
+   // A bastioned gate's road crosses the ditch and the ravelin on a causeway.
+   const causeways=[];
+   for(const wall of header.plan?.walls||[]){
+    if(wall.trace!=='bastioned')continue;
+    for(const gate of wall.gates||[]){
+     const at=asPoint(gate.point),curtain=(wall.curtains||[]).find(c=>c.id===gate.curtain);
+     if(!finite(at)||!curtain?.outward)continue;
+     const span=Number(wall.ditch?.width_m)||16;
+     causeways.push([at,[at[0]+curtain.outward[0]*span,at[1]+curtain.outward[1]*span]]);
+    }
+   }
+   if(causeways.length)ops.push({layer:LAYERS.walls,kind:'lines',stroke:style.road,width:5,minPx:2,cap:'round',source:{rings:causeways}});
   }
  }
 

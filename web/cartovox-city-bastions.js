@@ -1,24 +1,26 @@
 import * as Det from './cartovox-settlement-math.js';
 
 /* SPDX-License-Identifier: MIT
- * CartoVox bastioned trace (CB1 Phase B): an angled enceinte designed from first
- * principles, not taken from another generator.
+ * CartoVox bastioned trace (CB1): an angled enceinte designed from first principles, not
+ * taken from another generator.
  *
- * A trace is a polygon of fronts. At each salient stands a bastion: two faces meeting in
- * a point, two flanks returning from the shoulders, and a gorge open to the town. The
- * face is about a third of its front, so a face's fire sweeps the neighbouring curtain;
- * the flank meets the curtain roughly square. The curtains between the bastions carry
- * the gates, and each gate has a ravelin, a triangular detached work, in the ditch in
- * front of it. The ditch follows the trace, and the covered way and glacis lie outside.
+ * The enceinte is a polygon of fronts. At each corner stands a bastion: two faces meeting
+ * in a salient, two flanks running back to the curtain, and a gorge open to the town. The
+ * wall line is the enceinte itself: curtain → flank → face → salient → face → flank →
+ * curtain, five corners a bastion. The curtain line is the front between two bastions.
+ * A bastion's salient stands a fifth of a front beyond its curtain; its faces are a third
+ * of the front and its flanks a sixth. The ditch is a constant width outside that line,
+ * with the salients rounded; the ravelin is a filled triangle in the ditch before a gate.
  *
- * The frame is the city's: metres, x east, y south. Everything is a pure function of
- * the circuit and the front count, so the same city plans the same trace.
+ * The frame is the city's: metres, x east, y south. Everything is a pure function of the
+ * circuit and the front count, so the same city plans the same trace.
  */
 
 const TAU = Math.PI * 2;
 const P = (x, y) => [x, y];
 const add = (a, b, k = 1) => P(a[0] + b[0] * k, a[1] + b[1] * k);
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+const cross = (a, b) => a[0] * b[1] - a[1] * b[0];
 const hypot = (a, b) => Det.hypot(b[0] - a[0], b[1] - a[1]);
 const unit = (a, b) => {
   const dx = b[0] - a[0], dy = b[1] - a[1], L = Det.hypot(dx, dy) || 1;
@@ -35,113 +37,172 @@ function round(p) {
   return P(Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100);
 }
 
-/* A closed loop pushed `offset` metres out from the town's centre, so a ditch or a
-   glacis follows the trace's own angles rather than a circle. */
-function offsetLoop(ring, offset) {
-  const points = ring.length > 1
-    && ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1]
-    ? ring.slice(0, -1) : ring;
-  const out = [];
-  for (let i = 0; i < points.length; i++) {
-    const before = points[(i - 1 + points.length) % points.length];
-    const here = points[i];
-    const after = points[(i + 1) % points.length];
-    const u = unit(before, here), v = unit(here, after);
-    let n = [u[0] + v[0], u[1] + v[1]];
-    const L = Det.hypot(n[0], n[1]) || 1;
-    n = [n[0] / L, n[1] / L];
-    if (dot(here, n) < 0) n = [-n[0], -n[1]];
-    out.push(P(here[0] + n[0] * offset, here[1] + n[1] * offset));
-  }
-  if (out.length) out.push([...out[0]]);
-  return out.map(round);
+const strip = ring => ring.length > 1
+  && ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1]
+  ? ring.slice(0, -1) : ring;
+
+/* Where two offset segment lines meet. */
+function lineMeet(p, u, q, v) {
+  const d = cross(u, v);
+  if (Math.abs(d) < 1e-9) return null;
+  const t = cross([q[0] - p[0], q[1] - p[1]], v) / d;
+  return P(p[0] + u[0] * t, p[1] + u[1] * t);
 }
 
-/** The ravelin before a gate: a triangle in the ditch, its base along the curtain. */
-export function ravelinForGate(gate, curtain, { ditchM = 18, base = 0.55 } = {}) {
-  const width = hypot(curtain.a, curtain.b) * base;
-  const along = unit(curtain.a, curtain.b);
-  const baseA = add(gate, along, -width / 2);
-  const baseB = add(gate, along, width / 2);
-  const point = add(gate, [curtain.outward[0], curtain.outward[1]], ditchM * 0.9);
-  return {
-    id: `ravelin-${curtain.front + 1}`,
-    curtain: curtain.id,
-    gate: round(gate),
-    ring: [baseA, baseB, point].map(round),
-    width_m: Math.round(width),
-  };
+/**
+ * A closed line `offset` metres outside `ring`, parallel to every edge and a constant
+ * width from it. The outward side is judged from the origin (the city's centre). Convex
+ * corners are rounded around their original vertex; re-entrant corners meet at their
+ * offset lines. Returns an open ring (the last point does not repeat the first).
+ */
+export function offsetOutline(ring, offset) {
+  const pts = strip(ring);
+  const n = pts.length;
+  if (n < 3 || !(Math.abs(offset) > 0)) return pts.map(p => [...p]);
+  let area2 = 0;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i], b = pts[(i + 1) % n];
+    area2 += a[0] * b[1] - b[0] * a[1];
+  }
+  const orient = Math.sign(area2) || 1;
+  const segs = pts.map((a, i) => {
+    const b = pts[(i + 1) % n], u = unit(a, b);
+    let nx = -u[1], ny = u[0];
+    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    if (dot(mid, [nx, ny]) < 0) { nx = -nx; ny = -ny; }
+    return {a, b, u, n: [nx, ny]};
+  });
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const here = pts[i], prev = segs[(i - 1 + n) % n], next = segs[i];
+    const p1 = add(here, prev.n, offset), p2 = add(here, next.n, offset);
+    const convex = cross(prev.u, next.u) * orient > 0;
+    if (convex) {
+      const a1 = Det.atan2(prev.n[1], prev.n[0]), a2 = Det.atan2(next.n[1], next.n[0]);
+      let d = a2 - a1;
+      d -= TAU * Math.round(d / TAU);
+      const steps = Math.max(1, Math.ceil(Math.abs(d) / (Math.PI / 12)));
+      for (let k = 0; k < steps; k++) {
+        const a = a1 + d * k / steps;
+        out.push(P(here[0] + Det.cos(a) * offset, here[1] + Det.sin(a) * offset));
+      }
+    } else {
+      out.push(lineMeet(p1, prev.u, p2, next.u) || p1);
+    }
+  }
+  return out.map(round);
 }
 
 /**
  * The trace around a built circuit of `radius` metres.
  * Returns {fronts, radius, trace, bastions, curtains, ravelins, ditch, glacis}.
- * - trace: the closed outer line of the faces and curtains;
- * - bastions: [{id, point, shoulders, faces, flanks, gorge, ring}];
- * - curtains: [{id, a, b, front, outward}];
- * - ditch: {inner, outer}; glacis: {inner, outer};
+ * - trace: the closed wall line, curtain → flank → face → salient → face → flank →
+ *   curtain, repeated for every front (5 × fronts corners);
+ * - bastions: [{id, point, shoulders, faces, flanks, gorge, ring, front_m,
+ *   projection_m, face_m, flank_m}];
+ * - curtains: [{id, a, b, front, outward}], the stretch of front between two bastions;
+ * - ditch: {inner, outer, width_m}; glacis: {inner, outer, width_m};
  * - ravelins: added by the planner once the roads choose their gates.
  */
-export function bastionedTrace({ radius, fronts = null, ditchM = 18, glacisM = 110,
-  faceShare = 1 / 3, flankShare = 1 / 3 } = {}) {
+export function bastionedTrace({radius, fronts = null, ditchM = 16, glacisM = 110,
+  faceShare = 1 / 3, flankShare = 1 / 6, projectionShare = 0.2} = {}) {
   const R = Math.max(80, Number(radius) || 0);
   const n = fronts == null ? frontsForCircuit(TAU * R)
     : Math.max(5, Math.min(8, Math.round(fronts)));
-  const points = [];
+  const vertices = [];
   for (let i = 0; i < n; i++) {
     const angle = -Math.PI / 2 + i * TAU / n;
-    points.push(P(Det.cos(angle) * R, Det.sin(angle) * R));
+    vertices.push(P(Det.cos(angle) * R, Det.sin(angle) * R));
   }
-  const frontsData = points.map((p, i) => {
-    const q = points[(i + 1) % n];
+  const frontsData = vertices.map((p, i) => {
+    const q = vertices[(i + 1) % n];
     const F = hypot(p, q);
     const u = unit(p, q);
-    const shoulders = [add(p, u, F * faceShare), add(q, u, -F * faceShare)];
-    const mid = [(shoulders[0][0] + shoulders[1][0]) / 2,
-      (shoulders[0][1] + shoulders[1][1]) / 2];
-    let inward = [-u[1], u[0]];
-    if (dot(mid, inward) > 0) inward = [-inward[0], -inward[1]];
-    return {p, q, F, u, a: shoulders[0], b: shoulders[1], inward,
-      outward: [-inward[0], -inward[1]]};
+    let outward = [-u[1], u[0]];
+    const mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+    if (dot(mid, outward) < 0) outward = [-outward[0], -outward[1]];
+    return {p, q, F, u, outward};
   });
-  const curtains = frontsData.map((front, i) => ({
-    id: `curtain-${i + 1}`, a: front.a, b: front.b, front: i,
-    u: front.u, outward: front.outward,
-  }));
-  const bastions = frontsData.map((front, i) => {
-    const previous = frontsData[(i - 1 + n) % n];
-    const left = previous.b;
-    const right = front.a;
-    const leftIn = add(left, previous.inward, previous.F * flankShare);
-    const rightIn = add(right, front.inward, front.F * flankShare);
+  const bastions = [];
+  for (let i = 0; i < n; i++) {
+    const at = vertices[i];
+    const prev = frontsData[(i - 1 + n) % n], here = frontsData[i];
+    const leftNormal = prev.outward, rightNormal = here.outward;
+    const bsum = [leftNormal[0] + rightNormal[0], leftNormal[1] + rightNormal[1]];
+    const bl = Det.hypot(bsum[0], bsum[1]) || 1;
+    const bisector = [bsum[0] / bl, bsum[1] / bl];
+    const front = here.F, flank = flankShare * front;
+    const projection = projectionShare * front;
+    const outwardRun = projection / Math.max(1e-6, dot(bisector, leftNormal));
+    const point = add(at, bisector, outwardRun);
+    const place = g => {
+      const leftIn = add(at, prev.u, -g), rightIn = add(at, here.u, g);
+      const left = add(leftIn, leftNormal, flank), right = add(rightIn, rightNormal, flank);
+      return {leftIn, rightIn, left, right};
+    };
+    // A face is about a third of its front: find the inner end that makes it so.
+    let lo = 0, hi = front * 0.49;
+    for (let k = 0; k < 40; k++) {
+      const mid = (lo + hi) / 2, p = place(mid);
+      const face = (hypot(p.left, point) + hypot(point, p.right)) / 2;
+      if (face > faceShare * front) hi = mid; else lo = mid;
+    }
+    const placed = place((lo + hi) / 2);
+    const faces = [[placed.left, point], [point, placed.right]];
+    const flanks = [[placed.leftIn, placed.left], [placed.right, placed.rightIn]];
+    const ring = [placed.leftIn, placed.left, point, placed.right, placed.rightIn].map(round);
+    const face_m = Math.round(faces.reduce((sum, f) => sum + hypot(f[0], f[1]), 0) / 2 * 100) / 100;
+    bastions.push({
+      id: `bastion-${i + 1}`, point: round(point),
+      shoulders: [round(placed.left), round(placed.right)],
+      faces: faces.map(([a, b]) => [round(a), round(b)]),
+      flanks: flanks.map(([a, b]) => [round(a), round(b)]),
+      gorge: [ring[0], ring[4]],
+      ring, front_m: Math.round(front * 100) / 100,
+      projection_m: Math.round(projection * 100) / 100,
+      face_m, flank_m: Math.round(flank * 100) / 100,
+      inner: [ring[0], ring[4]],
+    });
+  }
+  const curtains = frontsData.map((front, i) => {
+    const a = bastions[i].inner[1];
+    const b = bastions[(i + 1) % n].inner[0];
     return {
-      id: `bastion-${i + 1}`,
-      point: front.p,
-      shoulders: [left, right],
-      faces: [[left, front.p], [front.p, right]],
-      flanks: [[right, rightIn], [left, leftIn]],
-      gorge: [rightIn, leftIn],
-      ring: [left, front.p, right, rightIn, leftIn].map(round),
-      front_m: Math.round(front.F),
+      id: `curtain-${i + 1}`, a, b, front: i,
+      u: unit(a, b), outward: front.outward,
+      length_m: Math.round(hypot(a, b) * 100) / 100,
     };
   });
   const trace = [];
-  points.forEach((point, i) => {
-    trace.push(point, frontsData[i].a, frontsData[i].b);
-  });
-  trace.push(points[0]);
+  for (const bastion of bastions) trace.push(...bastion.ring);
   const traceRound = trace.map(round);
-  const ditchOuter = offsetLoop(traceRound, ditchM);
-  const glacisOuter = offsetLoop(traceRound, ditchM + glacisM);
+  const ditchOuter = offsetOutline(traceRound, ditchM);
+  const glacisOuter = offsetOutline(ditchOuter, glacisM);
   return {
-    fronts: n,
-    radius: R,
+    fronts: n, radius: R,
     trace: traceRound,
-    bastions,
-    curtains,
-    ravelins: [],
-    ditch: {inner: traceRound, outer: ditchOuter},
-    glacis: {inner: ditchOuter, outer: glacisOuter},
+    bastions, curtains, ravelins: [],
+    ditch: {inner: traceRound, outer: ditchOuter, width_m: ditchM},
+    glacis: {inner: ditchOuter, outer: glacisOuter, width_m: glacisM},
+  };
+}
+
+/** The ravelin before a gate: a filled triangle in the ditch, its apex outward. */
+export function ravelinForGate(gate, curtain, { ditchM = 16, base = 0.55 } = {}) {
+  const width = Math.min(0.8, base) * (curtain.length_m || hypot(curtain.a, curtain.b));
+  const along = unit(curtain.a, curtain.b);
+  const outward = curtain.outward;
+  const baseAt = add(gate, outward, Math.max(2, ditchM * 0.22));
+  const apex = add(gate, outward, ditchM * 0.86);
+  const baseA = add(baseAt, along, -width / 2);
+  const baseB = add(baseAt, along, width / 2);
+  return {
+    id: `ravelin-${curtain.front + 1}`,
+    curtain: curtain.id,
+    gate: round(gate),
+    outward: [outward[0], outward[1]],
+    ring: [baseA, apex, baseB].map(round),
+    width_m: Math.round(width),
   };
 }
 

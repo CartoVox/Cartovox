@@ -106,7 +106,7 @@ export function cityFields(doc,field=doc.terrain){
  return countryside(field,doc.header.plan.footprint||[],doc.header.frame.extent,doc.header.seed||0,fieldRoads(doc.header,id=>{
   const bytes=doc.chunks?.get?.(id);
   return bytes?decodeChunk(bytes):null;
- }),farmingFor(doc.header));
+ }),farmingFor(doc.header),0,null,(doc.header.plan?.walls||[]).map(w=>w.glacis?.outer).filter(Array.isArray));
 }
 
 /* Wall circuits of the plan as lines: closed rings come back to their start. */

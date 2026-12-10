@@ -277,6 +277,15 @@ export function sheetPart(view,{area,width,style='plan',part,labels=false}){
   round(wall.towers,Math.max(wall.width*1.05,mpp),TOWER_M);
   round(wall.gateAt,Math.max(wall.width*1.5,mpp),GATE_M);
  }
+ // The bastions and ravelins are solid earthworks, lifted with the wall.
+ for(const mass of view.cache.masses||[]){
+  if(!mass.ring?.length)continue;
+  sctx.fillStyle=`rgb(${code(mass.height_m||WALL_M)},0,255)`;
+  sctx.beginPath();
+  mass.ring.forEach((p,k)=>k?sctx.lineTo(p[0],p[1]):sctx.moveTo(p[0],p[1]));
+  sctx.closePath();
+  sctx.fill();
+ }
  const raw=sctx.getImageData(0,0,pw,ph).data,lift=new Uint8Array(pw*ph),kind=new Uint8Array(pw*ph);
  for(let i=0;i<pw*ph;i++){
   // An edge pixel the canvas half covered carries half the height: it is the thing

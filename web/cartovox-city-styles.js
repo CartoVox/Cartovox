@@ -8,11 +8,10 @@
  * building. The style is saved as `recipe.cityStyle`; a city with no style is planned
  * exactly as it was before this module existed.
  *
- * The star fort's angled trace, the medina's fixed edge kasbah, the castle town's
- * retainer ring and edge temples, and the capital's walled palace precinct need
- * geometry the planner cannot lay yet. Phase A approximates them with the plain wall,
- * the citadel, the market and the central places, and says so in the plan's notes.
- * Phase B brings the bastioned trace and outworks.
+ * The star fort's angled trace and outworks, the medina's fixed edge kasbah, the castle
+ * town's retainer ring and edge temples, and the capital's walled palace precinct are
+ * presets over the planner's own geometry; what a style cannot yet lay is approximated
+ * and says so in the plan's notes.
  */
 
 const freeze = value => Object.freeze(value);
@@ -50,7 +49,7 @@ export const CITY_STYLES = freeze([
   style(
     'star-fort', 'Star fort',
     'A compact planned town inside a bastioned trace, with a wet moat and a citadel.',
-    'The star fort uses a plain wall for now; angled bastions and outworks come in a later pass.',
+    'The star fort’s bastioned trace, ravelins and glacis are its wall and outworks.',
     {
       layout: 'grid',
       shape: 'round',

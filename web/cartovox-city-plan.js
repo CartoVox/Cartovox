@@ -17,6 +17,7 @@ import {applyTerrainEdits,cleanTerrainEdit,editBounds} from './cartovox-city-ter
 import {siteRecipe,harbourSites,bridgeSites,shoreSegments,riverWidth} from './cartovox-city-water.js';
 import {siteGrid,growFootprint,joinCentres,resolveEras,traceLoops,loopArea,simplifyRing,cellOf,causewayLinks,bridgeSpan,CAUSEWAY_MAX_M,encodeCells,decodeCells,pinFootprint} from './cartovox-city-footprint.js';
 import {planArterials,MORE_BRIDGES_FROM,BRIDGE_SPACING_M} from './cartovox-city-arterials.js';
+import {offsetOutline} from './cartovox-city-bastions.js';
 import {planDistricts,MEAN_TYPE_PEOPLE} from './cartovox-city-districts.js';
 import {countryWay,siteName} from './cartovox-city-fill.js';
 import {distToSegment,pointInRing} from './cartovox-settlement-geom.js';
@@ -46,8 +47,9 @@ const COUNTRY_ROAD_M=5;
  * or the edge of the footprint runs on as a country road, bending with the land (countryWay) and
  * stopping at water. Network lines of kind 'country'.
  */
-function countryRoads(network,nodes,field,sheet,footprint=[],cell=0){
- const step=8,gateNodes=nodes.filter(n=>n.kind==='gate'),gates=gateNodes.map(n=>n.point);
+function countryRoads(network,nodes,field,sheet,footprint=[],cell=0,wallGates=[]){
+ const step=8,gateNodes=nodes.filter(n=>n.kind==='gate'),gates=[...gateNodes.map(n=>n.point),...wallGates.map(g=>g.point)];
+ const wallGate=end=>wallGates.find(g=>Det.hypot(g.point[0]-end[0],g.point[1]-end[1])<1)||null;
  // A high road may end at the edge of the built ground without a gate node there.
  const atEdge=p=>footprint.some(ring=>ring.some((a,i)=>distToSegment(p,a,ring[(i+1)%ring.length])<=2*cell));
  const onSheet=p=>p[0]>sheet[0]+step&&p[1]>sheet[1]+step&&p[0]<sheet[2]-step&&p[1]<sheet[3]-step;
@@ -68,10 +70,19 @@ function countryRoads(network,nodes,field,sheet,footprint=[],cell=0){
    const world=gateNodes.find(n=>Number.isFinite(n.bearing)&&Det.hypot(n.point[0]-end[0],n.point[1]-end[1])<1);
    const aim=world?Det.atan2(-Det.cos(world.bearing*Math.PI/180),Det.sin(world.bearing*Math.PI/180)):null;
    const id=`${line.id}-country${last?'':'-0'}`,inTown=way=>way.some(p=>footprint.some(ring=>pointInRing(p,ring)));
-   let way=countryWay(end,Det.atan2(end[1]-back[1],end[0]-back[0]),field,onSheet,step,aim);
+   // A gate in a wet moat's curtain: the road crosses the ditch and its ravelin on a
+   // causeway, then runs on over the fields from the counterscarp.
+   const gate=wallGate(end);
+   let cross=gate?Number(gate.span)||16:0;
+   // The counterscarp is the edge of the water, but a canal's drawn bank can hold a
+   // little past it where a bastion rounds the ditch: start on dry ground.
+   if(gate)while(cross<120&&field.isWet([end[0]+gate.outward[0]*cross,end[1]+gate.outward[1]*cross]))cross+=4;
+   const from=gate?[end[0]+gate.outward[0]*cross,end[1]+gate.outward[1]*cross]:end;
+   if(gate)out.push({id:`${id}-bridge`,points:roundPoints([end,from]),class:'trail',width:COUNTRY_ROAD_M+2,kind:'bridge'});
+   let way=countryWay(from,gate?Det.atan2(gate.outward[1],gate.outward[0]):Det.atan2(end[1]-back[1],end[0]-back[0]),field,onSheet,step,aim);
    // Out over the fields, never back across the town (an end on a river's bank inside it).
    if(inTown(way))continue;
-   if(way.length>=2)out.push({id,points:roundPoints([end,...way]),class:'trail',width:COUNTRY_ROAD_M,kind:'country'});
+   if(way.length>=2)out.push({id,points:roundPoints([from,...way]),class:'trail',width:COUNTRY_ROAD_M,kind:'country'});
    // A world road that meets a river or a lake on its way out crosses it, as the world's
    // road does: on a bridge straight over, then on over the fields beyond. A town hemmed
    // in by a river on that side had its world road stop dead at the bank.
@@ -483,6 +494,31 @@ function fillRectFootprint(grid,foot,{eras,era}){
   if(x<x0||x>x1||y<y0||y>y1)continue;
   const i=r*grid.cols+c;
   if(foot.inside[i]||!grid.buildable[i])continue;
+  foot.inside[i]=1;foot.era[i]=last;foot.capacity[i]=density;added++;
+ }
+ if(added){
+  foot.placed+=added*density;
+  foot.reached=foot.placed>=foot.need*.995;
+ }
+ return added;
+}
+
+/* Fill a bastioned enceinte's interior: every buildable cell inside the gorges and the
+   curtain lines joins the footprint at the walled era's density, so the blocks fill the
+   fort up to the wall's ring street rather than leaving the corners empty. Returns cells
+   added. */
+function fillTraceFootprint(grid,foot,{eras,era,wall}){
+ const last=Math.max(0,Math.min(eras.length-1,era));
+ const density=eras[last].density*grid.cell*grid.cell/10000;
+ const ring=[];
+ for(const b of wall.bastions||[])if(b.inner)ring.push(b.inner[0],b.inner[1]);
+ if(ring.length<3)return 0;
+ let added=0;
+ for(let i=0;i<grid.n;i++){
+  if(foot.inside[i]||!grid.buildable[i]||grid.water[i])continue;
+  const c=i%grid.cols,r=(i-c)/grid.cols;
+  const x=grid.origin[0]+(c+.5)*grid.cell,y=grid.origin[1]+(r+.5)*grid.cell;
+  if(!pointInRing([x,y],ring))continue;
   foot.inside[i]=1;foot.era[i]=last;foot.capacity[i]=density;added++;
  }
  if(added){
@@ -994,6 +1030,13 @@ export function planCity(raw){
   .sort((p,q)=>riverWidth(q)-riverWidth(p))[0]:null;
  const crossings=mainRiver?bridgeSites(field,{maxSpan:bridgeSpan(population),kinds:['river','canal'],bodies:[mainRiver.id],spacing:60}):[];
  const net=planArterials(grid,foot,{centre:[0,0],satellites,population,eras,recipe,intent,harbour:harbours[0]?.shore??null,links,keep:roads,crossings});
+ // A bastioned enceinte's interior is the ground up to its gorges and curtains: fill
+ // the corners inside them so the fort is a town, not a walled field.
+ const traceWall=(net.walls||[]).find(w=>w.trace==='bastioned');
+ if(traceWall){
+  const era=Math.max(0,eras.findIndex(row=>row.id===traceWall.era));
+  fillTraceFootprint(grid,foot,{eras,era,wall:traceWall});
+ }
  // The wall's ditch. A wet one is water the city's field holds (so the sheet, quays
  // and country roads read it), a dry one is the ditch the walls' art ticks; the plan
  // carries the line and kind either way. The style asks for it; a city without a
@@ -1002,8 +1045,9 @@ export function planCity(raw){
  const moatKind=recipe.settlement.wallMoat;
  if((moatKind==='wet'||moatKind==='dry')&&net.walls.length){
   const width=moatKind==='wet'?16:10;
-  const line=roundPoints(moatRing(net.walls[0].ring,width/2+3,[0,0]));
-  moat={kind:moatKind,width_m:width,line};
+  const star=net.walls.find(w=>w.trace==='bastioned');
+  const line=roundPoints(star?offsetOutline(star.ring,width/2):moatRing(net.walls[0].ring,width/2+3,[0,0]));
+  moat={kind:moatKind,width_m:width,line,...(star?{scarp:net.walls[0].ring,counterscarp:star.ditch?.outer||[]}:{})};
   if(moatKind==='wet')field=withWater(field,[{id:'moat',kind:'canal',source:'style',centreline:line,width_m:width}]);
  }
  const quayable=quayCells(field,grid);
@@ -1078,6 +1122,10 @@ export function planCity(raw){
   }
   return out;
  };
+ const starGates=(net.walls||[]).filter(w=>w.trace==='bastioned').flatMap(w=>(w.gates||[]).map(g=>{
+  const curtain=(w.curtains||[]).find(c=>c.id===g.curtain);
+  return curtain?{point:g.point,outward:curtain.outward,span:w.ditch?.width_m||16}:null;
+ }).filter(Boolean));
  const network=net.lines.map(line=>{
   const points=roundPoints(line.points),steps=line.kind==='stair'||line.kind==='bridge'?[]:steppedSegments(points);
   return {id:line.id,points,class:line.class,width:line.width,kind:line.kind,...(line.locked?{locked:true}:{}),...(steps.length?{steps}:{})};
@@ -1094,14 +1142,14 @@ export function planCity(raw){
  // A replan never shrinks the sheet, so the tiles of the city round an edit stay put.
  const was=kept&&Array.isArray(input.state?.extent)?input.state.extent:null;
  if(was){ex0=Math.min(ex0,was[0]);ey0=Math.min(ey0,was[1]);ex1=Math.max(ex1,was[0]+was[2]);ey1=Math.max(ey1,was[1]+was[3]);}
- let country=countryRoads(network,net.nodes,field,[ex0,ey0,ex1,ey1],footprint,grid.cell);
+ let country=countryRoads(network,net.nodes,field,[ex0,ey0,ex1,ey1],footprint,grid.cell,starGates);
  // A world road's bridge that lands at the sheet's edge: the sheet takes in its far bank
  // and a field's width beyond, so the road is seen to go on (as far as the ground does).
  {
   const lands=country.filter(l=>l.kind==='bridge').map(l=>l.points.at(-1)),near=200;
   if(lands.some(p=>p[0]<ex0+near||p[1]<ey0+near||p[0]>ex1-near||p[1]>ey1-near)){
    for(const p of lands){ex0=Math.max(fx,Math.min(ex0,Math.floor(p[0]-near)));ey0=Math.max(fy,Math.min(ey0,Math.floor(p[1]-near)));ex1=Math.min(fx+fw,Math.max(ex1,Math.ceil(p[0]+near)));ey1=Math.min(fy+fh,Math.max(ey1,Math.ceil(p[1]+near)));}
-   country=countryRoads(network,net.nodes,field,[ex0,ey0,ex1,ey1],footprint,grid.cell);
+   country=countryRoads(network,net.nodes,field,[ex0,ey0,ex1,ey1],footprint,grid.cell,starGates);
   }
  }
  network.push(...country);

@@ -128,7 +128,7 @@ export function updateDistrict(view,{districtId,bytes,sha256=null,header=null}){
   if(d)d.sha256=sha256;
  }
  view.chunks.set(districtId,indexChunk(decodeChunk(bytes)));
- delete view.cache.walls;delete view.cache.churches;delete view.cache.symbols;delete view.cache.avenues;
+ delete view.cache.walls;delete view.cache.masses;delete view.cache.churches;delete view.cache.symbols;delete view.cache.avenues;
  view.cache.labels=new Map();
  view.labelCache={};
 }

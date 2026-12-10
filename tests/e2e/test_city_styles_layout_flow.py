@@ -15,7 +15,7 @@ pytestmark = pytest.mark.e2e
 BUILDER = 'window.CartoVoxCityBuilder'
 STYLES = [
     ('as-grown', 'Gewachsen', 'Der heutige Plan'),
-    ('star-fort', 'Sternfestung', 'Die Sternfestung nutzt vorerst eine einfache Mauer'),
+    ('star-fort', 'Sternfestung', 'Die Sternfestung erhält ihre Mauer'),
     ('walled-medina', 'Ummauerte Medina', 'Die Kasbah der Medina'),
     ('castle-town', 'Burgstadt', 'Die Burgstadt legt Burg'),
     ('roman-castrum', 'Römisches Kastell', 'Die Mauer des Kastells'),
@@ -64,7 +64,8 @@ def _read_plan(page, style_id):
         star: (() => {
           const wall = (plan.walls || []).find(row => row.id === 'style-star-fort-wall');
           return wall ? {trace: wall.trace || null, bastions: (wall.bastions || []).length,
-            ravelins: (wall.ravelins || []).length, curtains: (wall.curtains || []).length} : null;
+            ravelins: (wall.ravelins || []).length, curtains: (wall.curtains || []).length,
+            ringPoints: (wall.ring || []).length} : null;
         })(),
         centre, through: through.length,
       };
@@ -122,11 +123,13 @@ def test_city_styles_choose_each_plan_and_show_its_signature(atlas_page):
             assert plan['star']['trace'] == 'bastioned'
             assert 5 <= plan['star']['bastions'] <= 8
             assert plan['star']['bastions'] == plan['star']['curtains']
+            assert plan['star']['ringPoints'] == 5 * plan['star']['curtains']
             assert plan['star']['ravelins'] == 4
             # The Inspector names the works the plan carries.
             page.evaluate("() => window.CartoVoxCityBuilder.editor.select({kind:'walls',id:'style-star-fort-wall'})")
-            expect(page.locator('#city-inspection-panel')).to_contain_text(
-                page.evaluate("() => AtlasInterfaceLanguage.t('Bastions')"), timeout=10000)
+            for term in ('Bastions', 'Ravelins', 'Glacis'):
+                expect(page.locator('#city-inspection-panel')).to_contain_text(
+                    page.evaluate("(term) => AtlasInterfaceLanguage.t(term)", term), timeout=10000)
         elif style_id == 'walled-medina':
             assert (plan['townWalls'], plan['gates'], plan['moat']) == (1, 2, 'none')
             assert 'temple' in plan['landmarks']

@@ -484,7 +484,7 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
    if(!near)return gate;
    const placed={...gate,point:[Math.round(near.point[0]*100)/100,Math.round(near.point[1]*100)/100],curtain:near.curtain.id};
    const curtain=wall.curtains.find(row=>row.id===near.curtain.id);
-   if(curtain)ravelins.push(ravelinForGate(placed.point,curtain));
+   if(curtain)ravelins.push(ravelinForGate(placed.point,curtain,{ditchM:wall.ditch?.width_m||16}));
    return placed;
   });
   wall.ravelins=ravelins;

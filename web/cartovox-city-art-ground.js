@@ -280,7 +280,10 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
  // Fields, woods and hedgerows round the town.
  if(extra.header){
   if(!cache.fieldRoads)cache.fieldRoads=fieldRoads(extra.header,id=>extra.chunks?.get(id)?.chunk);
-  if(!cache.countryside)cache.countryside=countryside(field,footprint,extra.header.frame.extent,extra.header.seed||0,cache.fieldRoads,farming,forestFor(extra.header),villageFor(extra.header));
+  if(!cache.countryside){
+   const avoid=(extra.header.plan?.walls||[]).map(w=>w.glacis?.outer).filter(Array.isArray);
+   cache.countryside=countryside(field,footprint,extra.header.frame.extent,extra.header.seed||0,cache.fieldRoads,farming,forestFor(extra.header),villageFor(extra.header),avoid);
+  }
   const land=cache.countryside,byColour=new Map(),furrows=new Map(),vines=new Map(),gardens=[],pasture=[],terraces=[];
   for(const plot of land.plots){
    if(!meets(plot.box,box))continue;
@@ -447,7 +450,10 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
 export function fairOf(header,field,footprint,cache,chunks){
  if(cache.fair!==undefined)return cache.fair;
  if(!cache.fieldRoads)cache.fieldRoads=fieldRoads(header,id=>chunks?.get(id)?.chunk);
- if(!cache.countryside)cache.countryside=countryside(field,footprint,header.frame.extent,header.seed||0,cache.fieldRoads,farmingFor(header),forestFor(header),villageFor(header));
+ if(!cache.countryside){
+  const avoid=(header.plan?.walls||[]).map(w=>w.glacis?.outer).filter(Array.isArray);
+  cache.countryside=countryside(field,footprint,header.frame.extent,header.seed||0,cache.fieldRoads,farmingFor(header),forestFor(header),villageFor(header),avoid);
+ }
  return cache.fair=fairFieldOf(header,field,footprint,cache.fieldRoads,cache.countryside);
 }
 

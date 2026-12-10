@@ -1,87 +1,149 @@
-"""Bastioned trace (CB1 Phase B): the star fort's angled enceinte and its works."""
+"""Bastioned trace (CB1 Phase B2): the star fort's wall is the bastioned outline."""
 import math
 
 from city_node import run
 
 
-def test_the_trace_is_a_closed_polygon_with_one_bastion_per_front():
+def test_the_wall_is_five_corners_a_front_with_bastion_proportions():
     result = run("""
 const B=await import('./web/cartovox-city-bastions.js');
 const rows=[];
-for(const radius of [150,300,600,1000]){
+for(const radius of [120,240,480,960]){
  const t=B.bastionedTrace({radius});
- rows.push({radius,fronts:t.fronts,bastions:t.bastions.length,curtains:t.curtains.length,
-  trace:t.trace.length,closed:t.trace[0][0]===t.trace.at(-1)[0]&&t.trace[0][1]===t.trace.at(-1)[1],
-  point:t.bastions[0].point,shoulders:t.bastions[0].shoulders,
-  faces:t.bastions[0].faces.map(f=>Math.hypot(f[1][0]-f[0][0],f[1][1]-f[0][1])),
-  front:t.bastions[0].front_m,flank:t.bastions[0].flanks.map(f=>Math.hypot(f[1][0]-f[0][0],f[1][1]-f[0][1])),
-  gutter:t.bastions[0].gorge});
+ rows.push({fronts:t.fronts,trace:t.trace.length,bastions:t.bastions.length,
+  curtains:t.curtains.length,
+  bastion:t.bastions.map(b=>({front:b.front_m,projection:b.projection_m,face:b.face_m,
+   flank:b.flank_m,point:b.point,ring:b.ring.length})),
+  curtain:t.curtains.map(c=>({a:c.a,b:c.b,front:c.length_m}))});
 }
 out(rows);
 """)
-    assert [row['fronts'] for row in result] == [5, 6, 6, 8] or all(
-        5 <= row['fronts'] <= 8 for row in result)
     for row in result:
+        assert 5 <= row['fronts'] <= 8
         assert row['fronts'] == row['bastions'] == row['curtains']
-        assert row['closed'] is True and row['trace'] >= 16
-        # Face about a third of its front; the flank is square to the curtain.
-        assert all(abs(face / row['front'] - 1 / 3) < 0.02 for face in row['faces']), row
-        assert all(abs(flank / row['front'] - 1 / 3) < 0.02 for flank in row['flank']), row
+        assert row['trace'] == 5 * row['fronts']
+        for bastion in row['bastion']:
+            front = bastion['front']
+            assert abs(bastion['projection'] / front - 0.20) < 0.02
+            assert abs(bastion['face'] / front - 1 / 3) < 0.02
+            assert abs(bastion['flank'] / front - 1 / 6) < 0.02
+            assert 0.15 <= bastion['projection'] / front <= 0.28
+            assert bastion['ring'] == 5
+        assert len(row['curtain']) == row['fronts']
 
 
-def test_the_front_count_follows_the_circuit_and_the_shape_is_deterministic():
+def test_every_salient_stands_beyond_its_curtain_line():
     result = run("""
 const B=await import('./web/cartovox-city-bastions.js');
-const small=B.bastionedTrace({radius:120});
-const large=B.bastionedTrace({radius:1200});
-const again=B.bastionedTrace({radius:1200});
-out({small:small.fronts,large:large.fronts,largeTrace:large.fronts,
- same:JSON.stringify(large)===JSON.stringify(again)});
+const t=B.bastionedTrace({radius:420,fronts:6});
+const dist=p=>{let best=Infinity;for(const c of t.curtains){
+ const dx=c.b[0]-c.a[0],dy=c.b[1]-c.a[1],L=Math.hypot(dx,dy)||1;
+ const d=Math.abs((p[0]-c.a[0])*dy-(p[1]-c.a[1])*dx)/L;
+ best=Math.min(best,d);
+}return best;};
+out(t.bastions.map(b=>({point:b.point,front:b.front_m,projection:dist(b.point)})));
 """)
-    assert result['small'] == 5
-    assert result['large'] == 8
-    assert result['same'] is True
+    for row in result:
+        assert 0.15 <= row['projection'] / row['front'] <= 0.28
 
 
-def test_the_star_fort_plan_puts_every_gate_in_a_curtain_and_a_ravelin_before_it():
+def test_the_star_fort_wall_plan_is_bastioned_end_to_end():
     result = run("""
 const made=plan.planCity({version:1,recipe:recipeFor(3000,{cityStyle:'star-fort'})});
 const wall=(made.layout.walls||[]).find(w=>w.id==='style-star-fort-wall');
-const gates=(wall?.gates||[]),ravelins=(wall?.ravelins||[]);
-const inFront=ravelins.every(r=>gates.some(g=>Math.hypot(r.gate[0]-g.point[0],r.gate[1]-g.point[1])<1));
-const curtains=new Set((wall?.curtains||[]).map(c=>c.id));
-const onCurtain=gates.every(g=>curtains.has(g.curtain));
-out({trace:wall?.trace,fronts:wall?.curtains?.length,bastions:wall?.bastions?.length,
- gates:gates.length,ravelins:ravelins.length,onCurtain,inFront,
- closed:(wall?.bastions||[]).every(b=>b.ring[0][0]===b.ring.at(-1)[0])});
+const inside=(p,ring)=>{let odd=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])odd=!odd;}return odd;};
+const outer=wall?.ditch?.outer||[];
+const bastions=(wall?.bastions||[]).map(b=>b.point);
+const ravelins=(wall?.ravelins||[]).flatMap(r=>r.ring);
+const ravelinIn=(wall?.ravelins||[]).every(r=>r.ring.every(p=>inside(p,outer)));
+const scarp=JSON.stringify(wall?.ring)===JSON.stringify(wall?.ditch?.inner);
+const curtain=new Set((wall?.curtains||[]).map(c=>c.id));
+out({trace:wall?.trace,fronts:wall?.curtains?.length,tracePoints:wall?.ring?.length,
+ bastions:wall?.bastions?.length,gates:wall?.gates?.length,ravelins:wall?.ravelins?.length,
+ onCurtain:(wall?.gates||[]).every(g=>curtain.has(g.curtain)),
+ inFront:(wall?.ravelins||[]).every(r=>(wall?.gates||[]).some(g=>Math.hypot(r.gate[0]-g.point[0],r.gate[1]-g.point[1])<1)),
+ scarp,ravelinIn,contains:bastions.every(p=>inside(p,outer)),
+ ditch:wall?.ditch?.width_m,glacis:wall?.glacis?.width_m});
 """)
     assert result['trace'] == 'bastioned'
-    assert 5 <= result['bastions'] <= 8 == result['fronts'] or 5 <= result['bastions'] <= 8
-    assert result['bastions'] == result['fronts']
+    assert result['fronts'] == result['bastions']
+    assert result['tracePoints'] == 5 * result['fronts']
     assert (result['gates'], result['ravelins']) == (4, 4)
-    assert result['onCurtain'] is True
-    assert result['inFront'] is True
+    assert result['onCurtain'] is True and result['inFront'] is True
+    assert result['scarp'] is True and result['contains'] is True and result['ravelinIn'] is True
+    assert result['ditch'] == 16 and result['glacis'] == 110
 
 
-def test_no_block_or_field_sits_on_the_glacis():
+def test_each_gate_road_runs_out_to_the_plan_edge():
+    result = run("""
+const made=plan.planCity({version:1,recipe:recipeFor(3000,{cityStyle:'star-fort'})});
+const wall=(made.layout.walls||[]).find(w=>w.id==='style-star-fort-wall');
+const [ex,ey,ew,eh]=made.layout.extent;
+const edge=p=>Math.min(p[0]-ex,ex+ew-p[0],p[1]-ey,ey+eh-p[1]);
+const edges=made.layout.arterials.edges;
+const country=edges.filter(e=>e.kind==='country');
+out({gates:wall.gates.map(g=>{
+ const near=country.filter(e=>Math.hypot(e.points[0][0]-g.point[0],e.points[0][1]-g.point[1])<160);
+ return {gate:g.point,country:near.length,far:near.map(e=>edge(e.points.at(-1))).sort((a,b)=>a-b)[0]??null};
+}),count:country.length});
+""")
+    assert result['count'] >= 4
+    for gate in result['gates']:
+        assert gate['country'] >= 1, gate
+        assert gate['far'] is not None and gate['far'] <= 30, gate
+
+
+def test_blocks_fill_the_enceinte_to_its_gorges_and_streets():
     result = run("""
 const made=await city.generateCity({version:1,recipe:recipeFor(3000,{cityStyle:'star-fort'})});
 const wall=(made.header.plan.walls||[]).find(w=>w.id==='style-star-fort-wall');
-const g=wall.glacis;
 const inside=(p,ring)=>{let odd=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])odd=!odd;}return odd;};
-const band=p=>inside(p,g.outer)&&!inside(p,g.inner);
-let blocksOn=0,fieldsOn=0;
+const centroids=[];
 for(const bytes of made.chunks.values()){
  const c=doc.decodeChunk(bytes);
  for(let i=0;i<c.blocks.count;i++){
-  const ring=doc.ringOf(c,'blocks',i),m=[ring.reduce((s,p)=>s+p[0],0)/ring.length,ring.reduce((s,p)=>s+p[1],0)/ring.length];
-  if(band(m))blocksOn++;
+  const ring=doc.ringOf(c,'blocks',i);
+  centroids.push([ring.reduce((s,p)=>s+p[0],0)/ring.length,ring.reduce((s,p)=>s+p[1],0)/ring.length]);
  }
 }
-for(const spec of made.header.plan.districts){
- if(spec.type==='farm'){/* a farm district's ground is inside the wall; fields outside are drawn by the art */}
-}
-out({blocksOn,glacis:g.outer.length});
+let outside=0;
+for(const p of centroids)if(!inside(p,wall.ring))outside++;
+const nearest=p=>Math.min(...centroids.map(q=>Math.hypot(q[0]-p[0],q[1]-p[1])));
+const gorge=(wall.bastions||[]).map(b=>nearest([(b.gorge[0][0]+b.gorge[1][0])/2,(b.gorge[0][1]+b.gorge[1][1])/2]));
+const curtain=(wall.curtains||[]).map(c=>nearest([(c.a[0]+c.b[0])/2,(c.a[1]+c.b[1])/2]));
+out({blocks:centroids.length,outside,gorge:Math.max(...gorge),curtain:Math.max(...curtain)});
 """)
-    assert result['blocksOn'] == 0
+    assert result['blocks'] >= 40
+    assert result['outside'] == 0
+    assert result['gorge'] < 50 and result['curtain'] < 45, result
+
+
+def test_the_works_are_masses_not_extra_wall_strokes():
+    result = run("""
+const made=await city.generateCity({version:1,recipe:recipeFor(3000,{cityStyle:'star-fort'})});
+const art=await import('./web/cartovox-city-art-works.js');
+const lines=art.wallLines(made.header).filter(w=>!String(w.id).startsWith('arterials'));
+const masses=art.workMasses(made.header);
+out({lines:lines.map(w=>w.id),massKinds:masses.map(m=>m.kind),
+ bastions:masses.filter(m=>m.kind==='bastion').length,
+ ravelins:masses.filter(m=>m.kind==='ravelin').length});
+""")
+    assert result['lines'] == ['style-star-fort-wall']
+    assert result['bastions'] == 5 and result['ravelins'] == 4
+    assert result['massKinds'].count('bastion') == 5
+
+def test_no_field_is_farmed_on_the_glacis():
+    result = run("""
+const made=await city.generateCity({version:1,recipe:recipeFor(3000,{cityStyle:'star-fort'})});
+const {loadDocView}=await import('./web/cartovox-city-tiles.js');
+const {countryside}=await import('./web/cartovox-city-art-vegetation.js');
+const wall=(made.header.plan.walls||[]).find(w=>w.id==='style-star-fort-wall');
+const view=loadDocView(made.header,{terrain:made.terrainFiles,chunks:Object.fromEntries(made.chunks)});
+const land=countryside(view.field,made.header.plan.footprint||[],made.header.frame.extent,made.header.seed||0,[],'temperate',0,null,[wall.glacis.outer]);
+const inside=(p,ring)=>{let odd=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])odd=!odd;}return odd;};
+let plots=0;
+for(const p of land.plots){const c=[p.ring.reduce((s,q)=>s+q[0],0)/p.ring.length,p.ring.reduce((s,q)=>s+q[1],0)/p.ring.length];if(inside(c,wall.glacis.outer))plots++;}
+out({plots,glacis:wall.glacis.outer.length});
+""")
+    assert result['plots'] == 0
     assert result['glacis'] >= 10
