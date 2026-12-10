@@ -100,11 +100,18 @@ def test_build_and_reopen_ringworld(atlas_page, atlas_server, tmp_path):
         assert (cfg['seed'], cfg['ring_globe'], cfg['ring_inclination_deg'], cfg['ring_node_deg']) == (
             2145, atlas_server.world_dir.name, 60, 23)
         assert (world_dir / 'ring-globe-source.npz').is_file()
+        # The candidate is the quick prototype on the globe's saved cells; the
+        # build reads the belt at the ring's own detail (RD49), so it follows
+        # the candidate's land closely with a longer, finer coast.
+        with np.load(world_dir / 'ring-globe-detail.npz') as kept:
+            assert int(kept['scale']) > 1 and str(kept['kind']) == 'resimulated'
         with np.load(world_dir / 'flat_world.npz') as terrain:
             land = terrain['land']
             coast_edges = np.count_nonzero(land != np.roll(land, 1, axis=1)) + np.count_nonzero(land[1:] != land[:-1])
-            assert measures == [f'{land.mean() * 100:.1f}%', f'{round(coast_edges * 12000 / land.shape[1]):,} km',
-                                f"{round(float(terrain['elevation'].max())):,} m"]
+            share, coast, peak = measures
+            assert abs(float(share.rstrip('%')) - land.mean() * 100) < 3.0
+            assert coast_edges * 12000 / land.shape[1] > 0.9 * float(coast.removesuffix(' km').replace(',', ''))
+            assert peak == f"{round(float(terrain['elevation'].max())):,} m"
         with np.load(world_dir / 'world_data.npz') as data:
             assert not data['landmass_id'][[0, -1]].any()
         export = page.request.get(f'{atlas_server.url}api/worlds/{world_id}/export/geojson?features=outline')

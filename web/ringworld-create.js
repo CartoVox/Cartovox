@@ -567,6 +567,7 @@
       ['adjusted', 'Sea re-levelled to the land share']]);
     const biomeSource = choice('ring_globe_biomes', 'Land biomes', [['no', 'Ring climate'], ['yes', 'From the source globe']]);
     const stretchNote = note();
+    const detailNote = note();
     // A picked line is typed into the same fields, as if the author had.
     const typed = (input, value) => {
       input.value = String(value);
@@ -1158,6 +1159,9 @@
         ? t('Stretched to fit: the globe’s poles run along the rims and its lands are squeezed {factor}× north to south.', {
           factor: figure(squeeze, {maximumFractionDigits: 1}),
         }) : t('Stretched to fit: the globe’s poles run along the rims.');
+      // The candidates read the saved cells; the build the belt at the ring's own detail (RD49).
+      detailNote.hidden = !globe.value;
+      detailNote.textContent = detailNote.hidden ? '' : t('Candidates are a quick preview from the globe’s saved cells. Building reads the globe again at the ring’s own detail along the belt, so coasts come out finer.');
       globe.setCustomValidity(globe.selectedOptions[0]?.disabled ? t('Choose a saved globe with terrain.') : '');
       pickerHost.hidden = !globe.value || !picker;
       // A wrapped globe's saved node also shifts its seam.
