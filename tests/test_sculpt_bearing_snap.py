@@ -40,7 +40,10 @@ def test_shift_endpoint_bearing_distance_seams_poles_and_caps():
           [{lat:52,lon:20},68,8], [{lat:5,lon:179},83,7],
           [{lat:89,lon:-40},118,0.5], [{lat:-72,lon:40},188,2]]) {
           const point=geometry.rhumbDestination(anchor,bearing,distance*Math.PI/180);
-          rows.push({id, anchor, snapped:editor.snapAngle(anchor,point), input_bearing:bearing, expected:distance});
+          const rect=editor.sheetRect(), seen=geometry.latLonToPoint(rect,anchor.lat,anchor.lon);
+          const back=seen && geometry.pointToLatLon(rect,seen.x,seen.y);
+          const shown=!!back && geometry.centralAngleRadians(anchor,back)<1e-7;
+          rows.push({id, anchor, shown, snapped:editor.snapAngle(anchor,point), input_bearing:bearing, expected:distance});
         }
       }
       // Drags along a parallel and along a meridian, on the flat sheet.
@@ -65,6 +68,8 @@ def test_shift_endpoint_bearing_distance_seams_poles_and_caps():
     for row in out['rows']:
         if row['id'] in ('mercator', 'web-mercator') and abs(row['anchor']['lat']) > 85:
             continue  # Input cannot be authored on the capped sheet.
+        if not row['shown']:
+            continue  # Nor on a globe's far side (orthographic).
         bearing, distance = _rhumb(row['anchor'], row['snapped'])
         expected = (math.floor(row['input_bearing'] / 15 + .5) * 15) % 360
         assert ((bearing - expected + 180) % 360) - 180 == pytest.approx(0, abs=1e-6), row
