@@ -171,6 +171,12 @@ MODULE_SYSTEM: Dict[str, str] = {
     "flat_workshop": "tectonics",
     "flat_sun": "orbit",
     "ringworld": "orbit",
+    "ring_globe_detail": "tectonics",
+    "ring_landforms": "tectonics",
+    "planet_ring": "orbit",
+    "real_earth": "terrain_import",
+    "earth_coast": "render",
+    "observed_water": "hydrology",
     # A doughnut planet's size, density and spin: its gravity, day and
     # sunlight round the tube (docs/design/torus-worlds.md).
     "torus_world": "orbit",
