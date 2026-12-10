@@ -118,6 +118,14 @@ export function createInspector(container,ctx){
   container.append(ui.check(t('Demolished: leave a boulevard on its line'),item.demolished,v=>set('walls',item.id,{demolished:v},v?t('Demolish a wall'):t('Rebuild a wall'))));
   const s=wallStats(item);
   figures([[t('Length'),s.length?metres(s.length):null],[t('Gates'),s.gates??t('Where the roads cross it')],[t('Towers'),s.towers]]);
+  // A bastioned enceinte's plan carries its own named works: the bastions at the
+  // salients, the ravelins in the ditch and the glacis outside them.
+  const planWall=editor.doc.header.plan?.walls?.find(row=>row.id===item.id);
+  if(planWall?.trace==='bastioned'){
+   figures([[t('Bastions'),planWall.bastions?.length||0],
+    [t('Ravelins'),planWall.ravelins?.length||0],
+    [t('Glacis'),planWall.glacis?t('Covered way and glacis'):null]]);
+  }
   if(Array.isArray(item.circuit))container.append(ui.note(t('With the wall tool, click the wall’s line to place a gate, or a gate to remove it.')));
   actions(ui.button(t('Delete'),()=>remove('walls',item.id,t('Delete a wall')),{kind:'btn-ghost city-danger'}));
  }

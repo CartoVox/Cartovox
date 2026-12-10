@@ -61,6 +61,11 @@ def _read_plan(page, style_id):
         plazaPoints: (header.intent?.plazas || []).map(plaza => plaza.point),
         arterialClasses: (header.intent?.arterials || []).map(line => line.class),
         diagnostics: header.diagnostics || [],
+        star: (() => {
+          const wall = (plan.walls || []).find(row => row.id === 'style-star-fort-wall');
+          return wall ? {trace: wall.trace || null, bastions: (wall.bastions || []).length,
+            ravelins: (wall.ravelins || []).length, curtains: (wall.curtains || []).length} : null;
+        })(),
         centre, through: through.length,
       };
     }""")
@@ -114,6 +119,14 @@ def test_city_styles_choose_each_plan_and_show_its_signature(atlas_page):
         if style_id == 'star-fort':
             assert (plan['townWalls'], plan['gates'], plan['moat']) == (1, 4, 'wet')
             assert plan['citadel'] is not None
+            assert plan['star']['trace'] == 'bastioned'
+            assert 5 <= plan['star']['bastions'] <= 8
+            assert plan['star']['bastions'] == plan['star']['curtains']
+            assert plan['star']['ravelins'] == 4
+            # The Inspector names the works the plan carries.
+            page.evaluate("() => window.CartoVoxCityBuilder.editor.select({kind:'walls',id:'style-star-fort-wall'})")
+            expect(page.locator('#city-inspection-panel')).to_contain_text(
+                page.evaluate("() => AtlasInterfaceLanguage.t('Bastions')"), timeout=10000)
         elif style_id == 'walled-medina':
             assert (plan['townWalls'], plan['gates'], plan['moat']) == (1, 2, 'none')
             assert 'temple' in plan['landmarks']
@@ -135,7 +148,7 @@ def test_city_styles_choose_each_plan_and_show_its_signature(atlas_page):
         elif style_id == 'grid-capital':
             assert (plan['townWalls'], plan['moat']) == (2, 'wet')
             assert plan['gates'] >= 4
-            assert plan['citadel'] is not None
+            assert plan['citadel'] is None
             assert 'palace' in plan['landmarks']
             assert plan['arterialClasses'] == ['high', 'high']
         assert scan(page) == [], format_rows(scan(page))

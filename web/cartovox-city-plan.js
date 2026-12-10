@@ -1162,7 +1162,8 @@ export function planCity(raw){
   ...(targetArea?{area_km2:cells.length*grid.cell*grid.cell/1e6}:{}),
   arterials:{nodes:net.nodes.map(n=>({...n,point:[round2(n.point[0]),round2(n.point[1])]})),edges:network,
    ports:parts.ports.map(p=>({id:p.id,arterial:p.arterial,s:p.s,point:[round2(p.point[0]),round2(p.point[1])],districts:p.districts}))},
-  walls:[...net.walls.map(w=>({id:w.id,era:w.era,ring:roundPoints(w.ring),...(w.runs?{runs:w.runs.map(roundPoints)}:{}),gates:w.gates.map(g=>({point:[round2(g.point[0]),round2(g.point[1])],arterial:g.arterial})),length_m:w.length_m,demolished:w.demolished,arterial:w.arterial})),
+  walls:[...net.walls.map(w=>({id:w.id,era:w.era,ring:roundPoints(w.ring),...(w.runs?{runs:w.runs.map(roundPoints)}:{}),gates:w.gates.map(g=>({point:[round2(g.point[0]),round2(g.point[1])],arterial:g.arterial,...(g.curtain?{curtain:g.curtain}:{})})),length_m:w.length_m,demolished:w.demolished,arterial:w.arterial,
+    ...(w.trace==='bastioned'?{trace:'bastioned',bastions:w.bastions,curtains:w.curtains,ravelins:w.ravelins,ditch:w.ditch,glacis:w.glacis}:{})})),
    ...(citadelLayout?.walls||[])],
   ...(citadelLayout?{citadel:citadelLayout.plan}:{}),
   // The high roads' bridges, and those a world road crosses on its way out of the town.

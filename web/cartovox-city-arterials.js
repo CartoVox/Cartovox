@@ -10,6 +10,7 @@
  */
 import {travel,cellCentre,cellOf,nearestBuildable,traceLoops,loopArea,simplifyLine,smoothLoop,chaikin,lineLength} from './cartovox-city-footprint.js';
 import * as Det from './cartovox-settlement-math.js';
+import {bastionedTrace,frontsForCircuit,nearestCurtain,ravelinForGate} from './cartovox-city-bastions.js';
 import {BRIDGE_COST_PER_M} from './cartovox-city-water.js';
 
 /** Road classes, as the chunk's `streets.class` names them, and their widths in metres.
@@ -369,9 +370,20 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
   :eras.slice(0,-1).filter(era=>era.walled).map(era=>({id:`w-${era.id}`,era:era.id,circuit:'auto',gates:'auto'}));
  for(const wall of wallIntent){
   const k=eras.findIndex(era=>era.id===wall.era);
-  let rings=[],thin=[];
+  let rings=[],thin=[],works=null;
   if(Array.isArray(wall.circuit)&&wall.circuit.length>=3)rings=[wall.circuit.map(p=>[p[0],p[1]])];
-  else if(k>=0&&wall.circuit==='rect'){
+  else if(k>=0&&recipe.settlement.wallTrace==='bastioned'){
+   // A bastioned enceinte: the footprint's own circuit, its salient fronts and
+   // bastions worked out by cartovox-city-bastions.js. The gates are snapped to
+   // the curtains and given their ravelins after the roads are laid.
+   const member=i=>foot.inside[i]===1&&foot.era[i]<=k;
+   const union=cells.filter(member);
+   let radius=0;
+   for(const i of union){const c=i%grid.cols,r=(i-c)/grid.cols,x=grid.origin[0]+(c+.5)*grid.cell,y=grid.origin[1]+(r+.5)*grid.cell;radius=Math.max(radius,Det.hypot(x,y));}
+   works=bastionedTrace({radius:radius+Math.max(3*grid.cell,30),
+    fronts:frontsForCircuit(2*Math.PI*(radius+Math.max(3*grid.cell,30)))});
+   rings=[works.trace];
+  }else if(k>=0&&wall.circuit==='rect'){
    // A planned rectangular circuit round the built grid: the era's own bounding box,
    // stood off the houses. A style asks for it; the planner's auto circuit is the
    // built outline.
@@ -409,7 +421,8 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
    const paths=runs||[[...ring,ring[0]]];
    // The way along a wall is a main street's width beside it, not an avenue's.
    paths.forEach((points,k)=>lines.push({id:k?`${roadId}-${k+1}`:roadId,points,class:'main',width:Math.round(RING_M*scale)+WALL_M,kind:'ring',wall:id}));
-   walls.push({id,era:wall.era,ring,...(runs?{runs}:{}),gates:[],length_m:Math.round(paths.reduce((sum,p)=>sum+lineLength(p),0)),demolished:!!wall.demolished,arterial:roadId});
+   walls.push({id,era:wall.era,ring,...(runs?{runs}:{}),gates:[],length_m:Math.round(paths.reduce((sum,p)=>sum+lineLength(p),0)),demolished:!!wall.demolished,arterial:roadId,
+    ...(works?{trace:'bastioned',bastions:works.bastions,curtains:works.curtains,ditch:works.ditch,glacis:works.glacis}:{})});
   });
  }
 
@@ -459,6 +472,22 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
     wall.gates.push({point:best,arterial:line.id});
    }
   }
+ }
+ // A bastioned wall's gates sit in its curtains, never in a bastion's face. Snap
+ // each crossing (and each gate carried out to a high road) to the nearest curtain;
+ // its ravelin stands in the ditch before it.
+ for(const wall of walls){
+  if(wall.trace!=='bastioned')continue;
+  const ravelins=[];
+  wall.gates=wall.gates.map(gate=>{
+   const near=nearestCurtain(wall,gate.point);
+   if(!near)return gate;
+   const placed={...gate,point:[Math.round(near.point[0]*100)/100,Math.round(near.point[1]*100)/100],curtain:near.curtain.id};
+   const curtain=wall.curtains.find(row=>row.id===near.curtain.id);
+   if(curtain)ravelins.push(ravelinForGate(placed.point,curtain));
+   return placed;
+  });
+  wall.ravelins=ravelins;
  }
  return {lines,nodes,walls,bridges,harbour:harbour===null?null:cellCentre(grid,harbour),centreCell:root,tree};
 }

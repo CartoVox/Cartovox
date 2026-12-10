@@ -45,6 +45,12 @@ export function wallLines(header){
   if(points.length<2)return;
   const closed=w.closed??!(w.line||w.path);
   out.push({...base,id:String(w.id||`w${i+1}`),points,closed,box:boxOf(points,10)});
+  // A bastioned enceinte's works are plan lines of their own: the bastion's gorge
+  // ring, the ravelin in the ditch, and the glacis' outer edge. They are drawn, cut
+  // in the tabletop and stood up in the oblique and GLB as the wall is.
+  for(const work of w.bastions||[])out.push({...base,id:String(work.id||`bastion-${i+1}`),points:work.ring.map(asPoint).filter(finite),closed:true,givenGates:true,gates:[],box:boxOf(work.ring,10)});
+  for(const work of w.ravelins||[])out.push({...base,id:String(work.id||`ravelin-${i+1}`),points:work.ring.map(asPoint).filter(finite),closed:true,givenGates:true,gates:[],box:boxOf(work.ring,10)});
+  if(w.glacis?.outer)out.push({...base,id:`${String(w.id||`w${i+1}`)}-glacis`,points:w.glacis.outer.map(asPoint).filter(finite),closed:true,givenGates:true,gates:[],box:boxOf(w.glacis.outer,10)});
  });
  return out;
 }

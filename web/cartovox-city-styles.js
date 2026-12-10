@@ -58,6 +58,7 @@ export const CITY_STYLES = freeze([
         ...COMMON_TOWN,
         walls: true,
         wallMoat: 'wet',
+        wallTrace: 'bastioned',
         roadCount: 4,
         roadBearings: GRID_ROADS,
         citadel: true,
@@ -174,7 +175,7 @@ export const CITY_STYLES = freeze([
   style(
     'grid-capital', 'Grid capital',
     'A large rectangular walled grid on the compass, a walled palace precinct on the north–south axis, wide avenues and a wet moat.',
-    'The capital’s palace precinct is a walled rectangle with its own gate; the citadel stands beside it and its wide avenues are the main roads.',
+    'The capital’s palace precinct is a walled rectangle with its own gate and is the capital’s stronghold; its wide avenues are the main roads.',
     {
       layout: 'grid',
       shape: 'rectangular',
@@ -184,9 +185,8 @@ export const CITY_STYLES = freeze([
         wallMoat: 'wet',
         roadCount: 4,
         roadBearings: GRID_ROADS,
-        citadel: true,
-        capital: true,
-        citadelMoat: 'auto',
+        citadel: false,
+        capital: false,
         urbanDensity: 10,
         coreCapacity: 1.2,
         districtPattern: 'grid',
@@ -198,7 +198,7 @@ export const CITY_STYLES = freeze([
       worldContext: { design: { orientation_rad: 0 } },
     },
     oneEra(360, true), 'rect',
-    [Object.freeze({ point: freeze([0, 0]), size: 120 })],
+    [Object.freeze({ point: freeze([0, 70]), size: 100 })],
     [Object.freeze({ point: freeze([0, -105]), kind: 'palace' })],
     [
       Object.freeze({ points: freeze([freeze([-120, 0]), freeze([120, 0])]), class: 'high', width: 20 }),

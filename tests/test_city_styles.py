@@ -55,7 +55,9 @@ out(styles.CITY_STYLES.map(row=>({id:row.id,name:row.name,note:row.note,
 
     capital = by['grid-capital']['recipe']
     assert capital['settlement']['wallMoat'] == 'wet'
-    assert capital['settlement']['capital'] is True
+    # The palace precinct is the capital's stronghold; no separate citadel.
+    assert capital['settlement']['citadel'] is False
+    assert capital['settlement']['capital'] is False
     assert capital['townPlan']['blockScale'] > 1
 
 
@@ -73,7 +75,12 @@ for(const style of styles.CITY_STYLES){
   moat:layout?.moat?.kind||'none',citadel:layout?.citadel?.moat||null,
   plazas:made.intent.plazas.length,landmarks:made.intent.landmarks.map(m=>m.kind),
   arterials:made.intent.arterials.map(a=>({class:a.class,width:a.width})),
-  notes:layout?.diagnostics||[],eras:made.intent.eras.length});
+  notes:layout?.diagnostics||[],eras:made.intent.eras.length,
+  star:(layout?.walls||[]).find(w=>w.id==='style-star-fort-wall')?{
+   trace:(layout.walls.find(w=>w.id==='style-star-fort-wall').trace||null),
+   bastions:(layout.walls.find(w=>w.id==='style-star-fort-wall').bastions||[]).length,
+   ravelins:(layout.walls.find(w=>w.id==='style-star-fort-wall').ravelins||[]).length,
+   curtains:(layout.walls.find(w=>w.id==='style-star-fort-wall').curtains||[]).length}:null});
 }
 out(rows);
 """)
@@ -86,6 +93,10 @@ out(rows);
     assert star['style'] == 'star-fort'
     assert (star['townWalls'], star['gates'], star['moat']) == (1, 4, 'wet')
     assert star['citadel'] is not None
+    assert star['star']['trace'] == 'bastioned'
+    assert 5 <= star['star']['bastions'] <= 8
+    assert star['star']['bastions'] == star['star']['curtains']
+    assert star['star']['ravelins'] == 4
 
     medina = by['walled-medina']
     assert medina['style'] == 'walled-medina'
@@ -112,7 +123,8 @@ out(rows);
     # plus the palace wall's gates.
     assert (capital['townWalls'], capital['moat']) == (2, 'wet')
     assert capital['gates'] >= 4
-    assert capital['citadel'] is not None
+    # The palace precinct is the capital's stronghold; no separate citadel.
+    assert capital['citadel'] is None
     assert 'palace' in capital['landmarks']
     assert [line['class'] for line in capital['arterials']] == ['high', 'high']
 
@@ -237,6 +249,9 @@ for(const style of ['roman-castrum','grid-capital']){
   outerGates:(outer.gates||[]).length,meeting:Math.hypot(point[0]-forum[0],point[1]-forum[1]),through:through.length,
   palaceWall:palaceWall?{points:palaceWall.ring.length,gates:(palaceWall.gates||[]).length}:null,
   palaceInside:!!palace&&!!palaceWall&&inRect(palace.point,palaceWall.ring),
+  square:made.header.intent.plazas[0]?.point||null,
+  squareInPalace:!!p.walls.find(w=>w.id.endsWith('palace-wall'))&&inRect(made.header.intent.plazas[0]?.point||[0,0],p.walls.find(w=>w.id.endsWith('palace-wall')).ring),
+  citadel:!!p.citadel,
   avenues});
 }
 out(rows);
@@ -249,12 +264,17 @@ out(rows);
         assert all(count > 0 for count in row['quad']), row
         assert row['outerGates'] == 4, row
         assert row['through'] >= 2, row
-        # The two through streets meet at the forum, within a few metres.
-        assert row['meeting'] < 10, row
+    # The castrum's two through streets meet at the forum, within a few metres.
+    assert by['roman-castrum']['meeting'] < 10, by['roman-castrum']
     assert by['grid-capital']['palaceWall'] is not None
     assert by['grid-capital']['palaceWall']['points'] == 4
     assert by['grid-capital']['palaceWall']['gates'] >= 1
     assert by['grid-capital']['palaceInside'] is True
+    # The central square sits south of the palace gate, clear of the precinct.
+    assert by['grid-capital']['square'] is not None
+    assert by['grid-capital']['squareInPalace'] is False
     assert any(line['class'] == 'high' and all(p[0] == 0 for p in line['points'])
                for line in by['grid-capital']['avenues'])
+    # The palace precinct is the stronghold; no separate citadel.
+    assert by['grid-capital']['citadel'] is False
     assert by['roman-castrum']['palaceWall'] is None
