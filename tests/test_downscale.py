@@ -125,6 +125,32 @@ class RefinementTests(unittest.TestCase):
         detailed = sub_block_std(refined["elevation"], scale)
         self.assertGreater(detailed, plain * 1.5)
 
+    def test_detail_strength_does_not_step_at_a_saved_cell_edge(self):
+        # CZ1: the amplitude was expanded per block, so a cell beside a peak
+        # drew rough ground and the next one smooth, with a straight seam
+        # between them; zoomed in, the World map showed the saved cells as
+        # rectangles. The roughness either side of the edge of a peak's
+        # reach now differs by a little, not by tens of times.
+        scale = 8
+        coarse = np.zeros((17, 25))
+        coarse[8, 12] = 2000.0
+        east = 14 * scale  # the east edge of the peak's 3 x 3 reach
+        for seed in range(5):
+            refined = ds.refine_elevation(coarse, scale, np.random.default_rng(seed))
+            band = (refined["elevation"] - refined["base"])[7 * scale:10 * scale]
+            rough = np.sqrt(np.mean(np.diff(band, 2, axis=0) ** 2, axis=0))
+            self.assertLess(float(rough[east - 1] / rough[east]), 3.0, f"seed {seed}")
+
+    def test_a_window_rim_does_not_read_the_opposite_edge_as_relief(self):
+        # Wrapped round the window, the flat east rim took the west rim's
+        # mountains as its own relief and was roughened by hundreds of metres.
+        scale = 4
+        coarse = np.full((12, 16), 50.0)
+        coarse[:, 0] = 3000.0
+        refined = ds.refine_elevation(coarse, scale, np.random.default_rng(9))
+        rim = refined["detail"][:, -scale:]
+        self.assertLess(float(np.abs(rim).max()), 1.0)
+
     def test_the_same_window_regenerates_the_same_ground(self):
         fields = fields_for(ramp_world())
         bounds = (30.0, 10.0, -40.0, -10.0)
@@ -679,9 +705,14 @@ def test_rivers_across_a_filled_basin_wander_and_its_water_leaves_where_it_did(m
     # The settled fill (fill_depressions ``settled``) already rules seed
     # 23's floor in shorter lines (44 cells where the bounded passes left
     # 59), so its share is the wander's longest run against less; the
-    # wander's own runs stay under 40 cells on every floor.
-    assert float(np.median(shares)) <= 0.55, shares
-    assert max(longest for longest, _cells in runs.values()) <= 40, runs
+    # wander's own runs stay near 40 cells on every floor. Since the
+    # generated detail fades across a cell rather than stopping at its edge
+    # (CZ1), the floors' edges are rougher and rule shorter lines (seeds 5
+    # and 29: 63 and 44 cells where they ruled 89 and 68), so the shares are
+    # against less again; over ten floors the wander still takes the median
+    # longest run to half the ruled one.
+    assert float(np.median(shares)) <= 0.66, shares
+    assert max(longest for longest, _cells in runs.values()) <= 42, runs
     # Only the routing moved: the ground, and every drop of water off the
     # hollows, are the same.
     for name in ("elevation", "filled_elevation", "land", "lake", "precip_mm"):

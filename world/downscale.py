@@ -392,6 +392,18 @@ def _bilinear(field: np.ndarray, scale: int) -> np.ndarray:
     return across[y0] * (1 - fy) + across[y1] * fy
 
 
+def _smooth_relief(coarse: np.ndarray, scale: int) -> np.ndarray:
+    """The coarse 3 x 3 height range at the fine shape, as a child map reads
+    it (world/regional_refinement_simulation.py): the window's edges
+    repeated outward and spread bilinearly. Expanded per block, the detail
+    it scales changed strength at every saved cell's edge, and a zoomed
+    World map drew the cells as rectangles of rough and smooth ground with
+    straight seams between them (CZ1); wrapped round the window, a rim cell
+    read the opposite edge's heights as its own relief."""
+    from .regional_refinement_geometry import _neighbourhood
+    return _bilinear(_neighbourhood(coarse, np.max) - _neighbourhood(coarse, np.min), scale)
+
+
 def _coarse_relief(field: np.ndarray, radius: int = 1) -> np.ndarray:
     """Local height range of the coarse field, used to scale added detail."""
     highest = np.full(field.shape, -np.inf)
@@ -420,7 +432,7 @@ def refine_elevation(coarse: np.ndarray, scale: int, rng, *,
       refinement adds.
     """
     base = _bilinear(coarse, scale)
-    relief = _expand(_coarse_relief(coarse), scale)
+    relief = _smooth_relief(coarse, scale)
 
     # Sub-cell octaves only, with an amplitude tied to the relief the coarse
     # cell already shows.
@@ -1636,7 +1648,7 @@ def _window_biomes(fields, window, cfg, coarse_biome, elevation, land, lake, tem
         rows, cols = window["rows"], window["cols"]
         coarse_z = np.asarray(fields["elevation"], dtype=float)[np.ix_(rows, cols)]
         hollow = ((_bilinear(coarse_z, scale) - elevation)
-                  / (2.0 * _expand(_coarse_relief(coarse_z), scale) * DETAIL_FRACTION + 50.0))
+                  / (2.0 * _smooth_relief(coarse_z, scale) * DETAIL_FRACTION + 50.0))
         pan = land & ~lake & (_bilinear(coarse_pan, scale) + 0.5 * np.clip(hollow, -1.0, 1.0) > 0.5)
     reefs = None
     if fields.get("reef_kind") is not None:
