@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "name": "Real Earth coastline",
+  "dataset": "Natural Earth 1:10m land and minor islands, v5.1.2",
+  "source": [
+    "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_land.geojson",
+    "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_minor_islands.geojson"
+  ],
+  "license": "Public domain",
+  "license_source": "https://www.naturalearthdata.com/about/terms-of-use/",
+  "samples_per_degree": 128,
+  "width": 46080,
+  "height": 23040,
+  "row_order": "north to south",
+  "column_order": "west to east",
+  "packing": "one-degree blocks: state 0 water, 1 land, 2 coast; a coast block's samples at blocks[index], numpy.packbits along rows, little bit order, 1 is land",
+  "coast_blocks": 7031,
+  "land_share": 0.331103,
+  "tool": "tools/earth_coast_data.py"
+}

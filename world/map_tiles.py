@@ -73,7 +73,8 @@ BLEED = 2
 #: 25: local signed contours and circular tile sampling for marine biome classes.
 #: 27: signed elevation shore contours and saved dry hollows tinted in native relief.
 #: 29: zoomed rivers find the finer ground, their saved course the guide (world/river_zoom.py).
-VERSION = 29
+#: 30: Real Earth draws its measured coast finer than the grid (world/earth_coast.py).
+VERSION = 30
 #: Tile pixels per device pixel the map shows a level at. The map takes the
 #: first level with at least the screen's device pixels (web/map-tiles.js),
 #: so a level is shown at one to two of its pixels a device pixel, about 1.5
@@ -333,6 +334,10 @@ def _source(world_dir: str, stamp: str, need_river_courses: bool = True):
     shore_heights = land_heights(source)
     coast_cells = shore_heights > 0
     source.coast_sign = _coastline.elevation_sign_field(shore_heights)
+    # Real Earth's coast finer than the grid where the world still has it
+    # (VERSION 30, world/earth_coast.py).
+    from .earth_coast import trusted_cells
+    source.earth_coast = trusted_cells(world_dir, source.cfg, coast_cells)
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
         source.observed_lake_bits = data.get("observed_lake_subcells")
         source.observed_visible_lakes = None
@@ -346,8 +351,15 @@ def _source(world_dir: str, stamp: str, need_river_courses: bool = True):
     source.lake_sign = _sign_field(source.displayed.lake)
     source.saved_lake_sign = _sign_field(source.lake)
     sea_floor = source.elevation if source.walls is None else source.walls.sea_floor
-    source.land_side = _extend(source.elevation, coast_cells)
-    source.sea_side = _smooth(_extend(sea_floor, ~coast_cells), SEA_SOFTENING_CELLS)
+    sea_cells, ground_cells, ground = ~coast_cells, coast_cells, source.elevation
+    from .earth_coast import measured_sides
+    sides = measured_sides(coast_cells, source.earth_coast)
+    if sides is not None:
+        water, depths, dry, heights = sides
+        sea_cells, sea_floor = sea_cells | water, np.where(water, depths, sea_floor)
+        ground_cells, ground = ground_cells | dry, np.where(dry, heights, ground)
+    source.land_side = _extend(ground, ground_cells)
+    source.sea_side = _smooth(_extend(sea_floor, sea_cells), SEA_SOFTENING_CELLS)
     source.drawn_shapes = _drawn_shapes(world_dir, coast_cells)
     # The bounds relief finer than a cell keeps to (world/relief_detail.py),
     # and the sea floor's own (world/seafloor_detail.py): its saved cells,
@@ -1324,6 +1336,7 @@ def _padded_shore(source, bounds: dict, pad: int, projection: str) -> tuple:
         shore = _edge_reader(sx, sy, source.columns, scale,
                              lambda field: sample_continuous(field, box, (size, size)))(
                                  source.coast_sign)
+        shore = _earth_shore(source, shore, sx, sy)
         if scale >= 1:
             shore = _drawn_edges(shore, source, bounds, pad, scale, sx, sy)
         return shore, np.ones((size, size), dtype=bool)
@@ -1336,7 +1349,17 @@ def _padded_shore(source, bounds: dict, pad: int, projection: str) -> tuple:
     sy = (90 - latitude) / 180 * source.rows - .5
     shore = _edge_reader(sx, sy, source.columns, bounds["width"] / source.columns,
                          lambda field: _sample_points(field, sx, sy))(source.coast_sign)
+    shore = _earth_shore(source, shore, sx, sy)
     return np.where(valid, shore, -1.0), valid
+
+
+def _earth_shore(source, shore, sx, sy):
+    """Real Earth's measured coast in the cells that still have it."""
+    trusted = getattr(source, "earth_coast", None)
+    if trusted is None:
+        return shore
+    from .earth_coast import observed_shore
+    return observed_shore(shore, trusted, sx, sy, source.columns, source.rows)
 
 
 def ripple_reach(lines: int) -> int:
@@ -1633,6 +1656,7 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
     # Read along a seeded fractal edge, finer as the map is zoomed, never
     # past a saved cell's centre (world/coastline.py ``fractal_warp``).
     shore = _edge_reader(sx, sy, source.columns, scale, continuous)(source.coast_sign)
+    shore = _earth_shore(source, shore, sx, sy)
     if latitude is None and scale >= 1:
         shore = _drawn_edges(shore, source, bounds, halo, scale, sx, sy)
     land = shore > 0

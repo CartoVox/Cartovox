@@ -71,6 +71,8 @@ outputs/
 
 # Generated map data, exports, and media
 *.npz
+# Shipped reference data the app reads (web/assets/reference/*.json says how each is cut).
+!/web/assets/reference/*.npz
 *.zip
 *.png
 *.jpg

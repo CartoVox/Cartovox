@@ -48,7 +48,10 @@ the source versions and the transformations applied to each dataset.
 - NASA and NGA, SRTM Water Body Data v2.1. CartoVox samples the public-domain marine polygons where surveyed channels enter the sea. [USGS EROS](https://www.usgs.gov/centers/eros/science/usgs-eros-archive-digital-elevation-shuttle-radar-topography-mission-water)
 - **SWOT River Database v17b** — Elizabeth H. Altenau, Tamlin M. Pavelsky, Michael T. Durand, Xiao Yang, Renato P. d. M. Frasson and Liam Bendezu (2025). CartoVox rasterizes reach geometry and downstream connections. [Dataset](https://doi.org/10.5281/zenodo.15299138), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Natural Earth 1:10m physical vectors. CartoVox resamples the river
-  courses and geographical names. Public domain.
+  courses and geographical names, and draws Real Earth's zoomed coastline
+  from the land and minor-island polygons
+  (`web/assets/reference/earth-coast-ne10m.npz`, cut by
+  `tools/earth_coast_data.py`). Public domain.
   [Natural Earth terms](https://www.naturalearthdata.com/about/terms-of-use/)
 
 The applicable [Creative Commons Attribution 4.0 International licence](https://creativecommons.org/licenses/by/4.0/)
