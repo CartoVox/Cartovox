@@ -60,6 +60,10 @@ class GenerationSpec:
     #: the saved arrays stay the ones the climate grew.
     home_fate: str | None = None
     home_fate_language: str | None = None
+    #: A fit-to-my-memory build replaces the tier's grid with the one the
+    #: author's memory budget selected, after the tier's solver budgets are
+    #: applied. The tier still names the resolution family it was built in.
+    fit_grid: tuple[int, int] | None = None
 
 
 def kept_era_ice_age(cfg: PlanetConfig, foundation_path: str,
@@ -314,6 +318,12 @@ def _build_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         for name in ("width", "height"):
             quality_adjustments.pop(name, None)
         handle.log(f"[import] keeping the rebuild map's native {columns}×{rows} simulation grid")
+    if spec.fit_grid:
+        columns, rows = (int(value) for value in spec.fit_grid)
+        cfg = dataclasses.replace(cfg, width=columns, height=rows)
+        for name in ("width", "height"):
+            quality_adjustments.pop(name, None)
+        handle.log(f"[fit] fit-to-memory grid {columns}×{rows}")
     # This is a renderer policy shared by relief and illustrated sheets, so it
     # remains meaningful when the atlas itself is disabled.
     cfg = dataclasses.replace(

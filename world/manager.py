@@ -6,6 +6,7 @@ import os
 import threading
 import time
 from collections.abc import Mapping
+from collections.abc import Mapping
 from typing import Any, Dict, List, Optional
 
 from .manifest import (atomic_write_json, ensure_manifest,
@@ -344,6 +345,8 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
     # a world published before the record began has none.
     from .build_history import world_builds
     entry["builds"] = world_builds(manifest)
+    fit_memory = (manifest or {}).get("fit_memory")
+    entry["fit_memory"] = dict(fit_memory) if isinstance(fit_memory, Mapping) else None
     from .rebuild_recovery import offer as recovery_offer
     entry["rebuild_recovery"] = recovery_offer(world_dir, manifest=manifest) if manifest else None
     if project_status == "failed":

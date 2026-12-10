@@ -132,10 +132,23 @@ MEASURED_PEAK_BYTES = (
     (360 * 180, 1300 * MIB, 1378 * MIB),    # Sketch
     (720 * 360, 2153 * MIB, 2391 * MIB),    # Quick
     (1440 * 720, 5265 * MIB, 5265 * MIB),  # Full
+    # 2880 x 1440. The first Linux reference laptop measurement reached a 7,628 MiB serial
+    # high-water before the host OOM killed the run; the four-season run was
+    # cut off before its climate peak. Both columns keep that measured serial
+    # high-water as the conservative bound until the repeat measurements
+    # finish.
+    (2880 * 1440, 7628 * MIB, 7628 * MIB),
 )
 MEASURED_SEASONS = 4
 # Headroom over the measurement for other seeds, presets and imported terrain.
 PEAK_MEMORY_MARGIN = 1.15
+
+# Fit to my memory follows the committed tiers' own doubling step, up from
+# Sketch's 360 x 180. A finer grid than Real Earth's 0.25-degree foundation
+# (1440 x 720) resamples it rather than adding measured ground.
+FIT_GRID_BASE = (360, 180)
+FIT_GRID_STEP = 2
+REAL_EARTH_SOURCE_GRID = (1440, 720)
 
 
 def _measured_peak(cells: int, column: int) -> float:
@@ -191,6 +204,96 @@ def memory_estimate(cfg: Any, *, workers: Optional[int] = None) -> Dict[str, Any
         "source": Text("the build's measured peak for this grid, with 15% headroom; "
                        "plates are sized to the memory free when each is drawn"),
     }
+
+
+def fit_budget_default_bytes() -> int:
+    """The memory free now, clamped to the machine's total, or 0 if unread.
+
+    Create's Fit to my memory budget starts from the same probe
+    :func:`memory_estimate` uses, so the default is the memory the machine
+    could give this build now rather than a remembered figure.
+    """
+    try:
+        from .read_caches import room_for_work
+        available, total = room_for_work()
+    except Exception:  # noqa: BLE001 - best-effort platform reader
+        return 0
+    if total:
+        return max(0, min(int(available), int(total)))
+    return max(0, int(available))
+
+
+def fit_grid(cfg: Any, *, budget_bytes: int,
+             memory_profile: str = "standard",
+             source_kind: str = "procedural") -> Dict[str, Any]:
+    """The finest 2:1 globe grid whose estimated peak fits the budget.
+
+    The grid walks the same doubling step as the committed tiers, from
+    Sketch's 360 x 180 upward. Each candidate is measured with
+    :func:`memory_estimate`, so the 15% headroom is already inside the
+    figure. The coarsest grid is always kept: a budget too small for it is
+    reported plainly rather than shrinking the world below Sketch.
+
+    The budget is clamped to the machine's total memory. ``source_kind``
+    names a Real Earth foundation, whose 0.25-degree source cannot add
+    detail above 1440 x 720; ``resampled`` says so for the preflight.
+
+    The search stops at the largest grid measured in
+    :data:`MEASURED_PEAK_BYTES`. Past it the peak would be an extrapolation,
+    and this choice promises a measured figure.
+    """
+    from .generation_quality import tier_for_grid
+    from .low_memory import PROFILE, normalize
+
+    total = available = 0
+    try:
+        from .read_caches import room_for_work
+        available, total = room_for_work()
+    except Exception:  # noqa: BLE001 - the platform reader is best-effort
+        pass
+    requested = max(0, int(budget_bytes or 0))
+    budget = min(requested, int(total)) if total else requested
+    serial = normalize(memory_profile) == PROFILE
+    largest_measured = max(row[0] for row in MEASURED_PEAK_BYTES)
+    width, height = FIT_GRID_BASE
+    chosen = None
+    coarsest = None
+    while True:
+        candidate = replace(cfg, width=width, height=height)
+        memory = memory_estimate(candidate, workers=1 if serial else None)
+        row = {
+            "width": width,
+            "height": height,
+            "cells": width * height,
+            "cell_km": (2 * math.pi * float(getattr(cfg, "radius_km", 6371.0))
+                        / width),
+            "estimate_bytes": int(memory["estimate_bytes"]),
+            "base_tier": tier_for_grid(width),
+            "too_small": False,
+            "resampled": (str(source_kind) in ("real_earth", "observed_earth")
+                          and width > REAL_EARTH_SOURCE_GRID[0]),
+            "budget_bytes": budget,
+            "requested_bytes": requested,
+            "available_bytes": int(available),
+            "total_bytes": int(total),
+        }
+        if coarsest is None:
+            coarsest = row
+        if budget <= 0:
+            break
+        if row["estimate_bytes"] > budget:
+            break
+        chosen = row
+        if width * height >= largest_measured:
+            break
+        width *= FIT_GRID_STEP
+        height *= FIT_GRID_STEP
+    if chosen is None:
+        chosen = dict(coarsest or {})
+        chosen["too_small"] = True
+    chosen = dict(chosen)
+    chosen["too_small"] = bool(chosen.get("too_small")) or budget <= 0
+    return chosen
 
 
 def tier_estimate_bytes(tier: str, memory_profile: str = "standard") -> int:
@@ -757,7 +860,8 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
               width: int = 0, height: int = 0,
               atlas_source: Optional[bool] = None,
               memory_profile: str = 'standard', source_kind: str = 'procedural',
-              morphology: str = '') -> Dict[str, Any]:
+              morphology: str = '', fit_budget_bytes: Optional[int] = None,
+              ) -> Dict[str, Any]:
     from world.config import apply_dict_overrides
     from world.generation_quality import apply_atlas_finish, enforce_studio_quality
     from world.low_memory import PROFILE, normalize, resolve, validate_run, offer
@@ -773,11 +877,21 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
         # A malformed direct caller still gets a preset preflight rather than
         # losing Create's setup surface.  The HTTP endpoint validates its body.
         effective_cfg = cfg
-    effective_cfg, _adjustments = enforce_studio_quality(
-        effective_cfg, tier=tier)
-    if width and height:
+    fit = None
+    if fit_budget_bytes is not None and not atlas:
+        fit = fit_grid(effective_cfg, budget_bytes=fit_budget_bytes,
+                       memory_profile=memory_profile, source_kind=source_kind)
+        tier = fit["base_tier"]
+        effective_cfg, _adjustments = enforce_studio_quality(
+            effective_cfg, tier=tier)
         effective_cfg = replace(
-            effective_cfg, width=int(width), height=int(height))
+            effective_cfg, width=fit["width"], height=fit["height"])
+    else:
+        effective_cfg, _adjustments = enforce_studio_quality(
+            effective_cfg, tier=tier)
+        if width and height:
+            effective_cfg = replace(
+                effective_cfg, width=int(width), height=int(height))
     effective_cfg, _memory_adjustments = resolve(effective_cfg, memory_profile)
     if isinstance((atlas_options or {}).get('city_maps'), bool):
         effective_cfg = replace(effective_cfg, generate_city_maps=atlas_options['city_maps'])
@@ -796,6 +910,10 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
     # How many climate seasons this run would solve at once, decided as the
     # run itself decides it: from the memory spare on this machine now.
     memory = memory_estimate(effective_cfg, workers=1 if serial else None)
+    if fit is not None:
+        # The chosen grid's estimate is the figure the choice was made on;
+        # keep the preflight and the history entry saying the same number.
+        fit["estimate_bytes"] = int(memory["estimate_bytes"])
     shape = selected_shape(effective_cfg, tier=tier, atlas=atlas,
                            atlas_options=atlas_options,
                            atlas_source=atlas_source,
@@ -865,6 +983,7 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
         "edition": edition_cost(effective_cfg, shape),
         "memory": memory,
         "memory_profile": memory_profile,
+        "fit": fit,
         "city_maps": bool(effective_cfg.generate_city_maps),
         "performance": describe_performance(effective_cfg, memory["climate_workers"], serial=serial),
         "low_memory_profile": offer(memory, active=memory_profile == PROFILE),
@@ -888,7 +1007,8 @@ def make_choices(*, cfg: Any, overrides: Optional[Mapping[str, Any]] = None,
                  history: Optional[Sequence[Mapping[str, Any]]] = None,
                  samples_per_year: int = 4,
                  storage_path=None, memory_profile: str = 'standard', source_kind: str = 'procedural',
-                 morphology: str = '') -> Dict[str, Dict[str, Any]]:
+                 morphology: str = '', fit_budget_bytes: Optional[int] = None,
+                 ) -> Dict[str, Dict[str, Any]]:
     """Time and peak memory for each choice on Create's Build step.
 
     Each row is the same preflight the selected run gets, on the grid a
@@ -924,5 +1044,34 @@ def make_choices(*, cfg: Any, overrides: Optional[Mapping[str, Any]] = None,
             "memory": memory.get("estimate_text", ""),
             "fits": memory.get("fits"),
             "output": report["storage"]["range_text"],
+        }
+    if fit_budget_bytes is not None:
+        # The budget choice is a world at a measured grid, not an atlas; its
+        # card says the same time and peak the selected run will quote.
+        report = preflight(
+            cfg=cfg, tier="full", atlas=False, atlas_options=atlas_options,
+            overrides=overrides, history=history,
+            samples_per_year=samples_per_year, storage_path=storage_path,
+            memory_profile=memory_profile, source_kind=source_kind,
+            morphology=morphology, fit_budget_bytes=fit_budget_bytes)
+        fit = report.get("fit") or {}
+        memory = report["memory"]
+        rows["fit"] = {
+            "tier": fit.get("base_tier", "full"),
+            "atlas": False,
+            "time": report["time"]["range_text"],
+            "time_known": report["time"]["known"],
+            "reference_time": report["time"].get("reference_range_text"),
+            "time_note": report["time"]["note"],
+            "memory": memory.get("estimate_text", ""),
+            "fits": memory.get("fits"),
+            "output": report["storage"]["range_text"],
+            "width": fit.get("width", 0),
+            "height": fit.get("height", 0),
+            "cells": fit.get("cells", 0),
+            "cell_km": fit.get("cell_km", 0.0),
+            "budget_bytes": fit.get("budget_bytes", 0),
+            "too_small": bool(fit.get("too_small")),
+            "resampled": bool(fit.get("resampled")),
         }
     return rows

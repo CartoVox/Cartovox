@@ -295,3 +295,42 @@ def test_credit_counts_what_is_real_and_says_what_is_invented():
     assert text.startswith('Real names: 5 oceans, 12 seas, gulfs and straits, 17 mountain ranges')
     assert 'nations and cities are invented' in text
     assert 'Natural Earth' in text
+
+
+def test_fit_earth_previews_and_launches_the_chosen_grid(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    gib = 1024 ** 3
+    captured = []
+    monkeypatch.setattr(job_runners, 'run_generation', lambda _handle, spec: captured.append(spec))
+    monkeypatch.setattr('world.job_costs.machine_room', lambda: (64 * gib, 64 * gib))
+    monkeypatch.setattr('world.region_maps.machine_room', lambda *_a, **_k: {
+        'disk_free_bytes': 128 * gib, 'disk_total_bytes': 256 * gib,
+        'memory_available_bytes': 64 * gib, 'memory_total_bytes': 64 * gib,
+        'cpus': 18})
+    from world import read_caches
+    monkeypatch.setattr(read_caches, 'room_for_work', lambda: (64 * gib, 64 * gib))
+
+    from world.config import CONFIG
+    from world.generation_preflight import fit_grid
+    budget = 16 * gib
+    chosen = fit_grid(CONFIG, budget_bytes=budget)
+    preview = jobs.post_real_earth(
+        {'tier': 'fit', 'fit_budget_bytes': budget, 'estimate_only': True}, {})
+    assert preview.status == 200
+    fit = preview.body['fit']
+    assert (fit['width'], fit['height']) == (chosen['width'], chosen['height'])
+    assert fit['resampled'] is (chosen['width'] > 1440)
+    assert preview.body['cost']['peak_bytes'] == fit['estimate_bytes']
+
+    def launch(job):
+        job.runner(None)
+        return {'world_id': job.world_id}, 200
+
+    response = jobs.post_real_earth(
+        {'tier': 'fit', 'fit_budget_bytes': budget, 'seed': 42},
+        {'worlds_root': lambda: str(tmp_path), 'launch': launch})
+    assert response.status == 200
+    spec, = captured
+    assert spec.fit_grid == (chosen['width'], chosen['height'])
+    assert spec.tier == chosen['base_tier']
+    assert spec.manifest_extras['fit_memory']['resampled'] is (chosen['width'] > 1440)

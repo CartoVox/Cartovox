@@ -467,7 +467,8 @@ def plan(*, path_id: str = "", purpose_id: str = "",
          visited: Sequence[str] = (),
          width: int = 0, height: int = 0, storage_path=None,
          memory_profile: str = 'standard', generation_inputs: Optional[Mapping[str, Any]] = None,
-         source_kind: str = 'procedural', morphology: str = '') -> Dict[str, Any]:
+         source_kind: str = 'procedural', morphology: str = '',
+         fit_budget_bytes: Optional[int] = None) -> Dict[str, Any]:
     """The six steps, resolved against what the author has answered so far."""
     values = dict(values or {})
     visited = set(visited or ())
@@ -541,6 +542,7 @@ def plan(*, path_id: str = "", purpose_id: str = "",
         height=height,
         memory_profile=memory_profile,
         source_kind=source_kind, morphology=morphology,
+        fit_budget_bytes=(fit_budget_bytes if not atlas else None),
     )
 
     # What each of the Build step's choices costs, beside the one chosen.
@@ -555,6 +557,7 @@ def plan(*, path_id: str = "", purpose_id: str = "",
         samples_per_year=samples,
         storage_path=storage_path,
         source_kind=source_kind, morphology=morphology,
+        fit_budget_bytes=(fit_budget_bytes if not atlas else None),
     )
 
     blocking = [row["id"] for row in steps if row["blocks"]]

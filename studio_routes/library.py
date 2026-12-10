@@ -209,6 +209,9 @@ def get_build_record(world_id: str | None, world_dir: str | None,
         "build": build_timings if isinstance(build_timings, dict) else None,
         # Every recorded build's wall time, newest first (world.json).
         "builds": world_builds(manifest),
+        # The grid and peak a fit-to-my-memory build chose (world.json).
+        "fit_memory": (manifest.get("fit_memory")
+                       if isinstance(manifest.get("fit_memory"), Mapping) else None),
     })
 
 

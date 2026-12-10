@@ -1745,6 +1745,8 @@ def update_manifest(world_dir: str, updates: Dict[str, Any]) -> Dict[str, Any]:
                "creation_name_key",
                # Each publication's wall time (world/build_history.record_world).
                "builds",
+               # The grid and peak a fit-to-my-memory build chose.
+               "fit_memory",
                # A region world's home map (world/region_worlds.py).
                "region_world",
                "discover_entry", "interrupted_job", "example_world", "starter_world", "collection_discovery", "collection_card_id",

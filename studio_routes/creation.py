@@ -16,7 +16,7 @@ from world.creation_checklist import plan as checklist_plan
 from world.generation_quality import enforce_studio_quality
 from world.manager import worlds_dir
 from world.presets import get_preset_config
-from world.ui_text import sidecars
+from world.ui_text import Text, sidecars
 
 from studio_routes.parsers import (
     JsonResponse,
@@ -65,6 +65,8 @@ def get_creation_checklist(query: QueryParams) -> JsonResponse:
 def post_creation_checklist(body: Mapping[str, Any]) -> JsonResponse:
     """Resolve the guide against the author's current Create workspace."""
 
+    fit_budget_bytes = None
+    fit = False
     try:
         values = optional_object(
             body, "values", label="Settings values")
@@ -73,6 +75,13 @@ def post_creation_checklist(body: Mapping[str, Any]) -> JsonResponse:
         atlas_options = optional_object(
             body, "atlas_options", label="Atlas options")
         generation_inputs = optional_object(body, 'generation_inputs', label='Generation inputs') if 'generation_inputs' in body else None
+        fit = body.get('fit') is True
+        requested_budget = body.get('fit_budget_bytes')
+        if requested_budget is not None:
+            if isinstance(requested_budget, bool) or not isinstance(requested_budget, (int, float)) \
+                    or not 0 <= int(requested_budget):
+                raise RequestValidationError('Memory budget must be a whole number of bytes.')
+            fit_budget_bytes = int(requested_budget)
         if generation_inputs is not None:
             # Match Build's nullable brief/profile/intent vocabulary while
             # rejecting an override container composition cannot read.
@@ -92,6 +101,12 @@ def post_creation_checklist(body: Mapping[str, Any]) -> JsonResponse:
         validate_run(memory_profile, tier=tier, atlas=bool(body.get('atlas')))
     except ValueError as error:
         return JsonResponse({'error': str(error)}, 400)
+    if (fit or fit_budget_bytes is not None) and memory_profile == 'low_memory':
+        return JsonResponse(sidecars({'error': Text(
+            'Fit to my memory uses the Standard build performance profile.')}), 400)
+    if (fit or fit_budget_bytes is not None) and fit_budget_bytes is None:
+        from world.generation_preflight import fit_budget_default_bytes
+        fit_budget_bytes = fit_budget_default_bytes()
     width, height = studio_grid(config, tier)
     payload = checklist_plan(
         path_id=str(body.get("path") or ""),
@@ -107,6 +122,7 @@ def post_creation_checklist(body: Mapping[str, Any]) -> JsonResponse:
         height=height,
         storage_path=worlds_dir(),
         memory_profile=memory_profile,
+        **({'fit_budget_bytes': fit_budget_bytes} if fit_budget_bytes is not None else {}),
         **({'generation_inputs': {**generation_inputs, 'preset': preset},
             'source_kind': 'imported' if body.get('terrain_import') else 'authored' if body.get('nation_brief') else 'procedural'}
            if generation_inputs is not None else {}),

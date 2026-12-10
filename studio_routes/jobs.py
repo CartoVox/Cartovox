@@ -1477,8 +1477,8 @@ def post_real_earth(body: Body, context: Context) -> JsonResponse:
     if mode not in ("simulated", "observed"):
         return JsonResponse(error_body(Text("Choose Simulated Earth or Observed Earth.")), 400)
     names = body.get("physical_names", True)
-    if tier not in ("quick", "full") or not isinstance(names, bool):
-        return JsonResponse(error_body(Text("Choose Quick Earth or Full Earth.")), 400)
+    if tier not in ("quick", "full", "fit") or not isinstance(names, bool):
+        return JsonResponse(error_body(Text("Choose Quick Earth, Full Earth or Fit to my memory.")), 400)
     if mode == "observed":
         # An observed build requires the packaged survey and its reader.
         # A request must never silently substitute simulated geography.
@@ -1494,10 +1494,34 @@ def post_real_earth(body: Body, context: Context) -> JsonResponse:
         validate_run(profile, tier=tier, atlas=False)
     except ValueError as exc:
         return JsonResponse(error_body(exc), 400)
+    fit_memory = None
+    if tier == "fit":
+        if profile == "low_memory":
+            return JsonResponse(error_body(Text(
+                "Fit to my memory uses the Standard build performance profile.")), 400)
+        requested_fit = body.get("fit_budget_bytes")
+        if isinstance(requested_fit, bool) or (
+                requested_fit is not None
+                and (not isinstance(requested_fit, (int, float))
+                     or not 0 <= int(requested_fit))):
+            return JsonResponse(error_body(Text(
+                "Memory budget must be a whole number of bytes.")), 400)
+        from world.config import CONFIG
+        from world.generation_preflight import fit_budget_default_bytes, fit_grid
+        budget = (int(requested_fit) if requested_fit is not None
+                  else fit_budget_default_bytes())
+        fit_memory = fit_grid(CONFIG, budget_bytes=budget,
+                              memory_profile=profile, source_kind="real_earth")
+        tier = str(fit_memory["base_tier"])
     from world import earth_regions, region_worlds
     region = None
     extras = None
     estimate = build_cost(tier, profile, mode)
+    if fit_memory is not None:
+        from world.job_costs import cost, machine_room
+        estimate = cost(fit_memory["estimate_bytes"], estimate["seconds"],
+                        room=machine_room(),
+                        fallback=Text("Free some memory before building Earth."))
     host_cost = estimate
     if body.get("region") not in (None, "", "whole", "earth") or "box" in body:
         try:
@@ -1517,6 +1541,8 @@ def post_real_earth(body: Body, context: Context) -> JsonResponse:
         extras = {region_worlds.MANIFEST_KEY: record}
     checked = precheck(body, estimate)
     if checked is not None:
+        if fit_memory is not None and isinstance(checked.body, dict):
+            checked.body["fit"] = fit_memory
         return checked
     request = {"tier": tier, "atlas": False, "overrides": planet_settings(mode), "memory_profile": profile,
                "seed": body.get("seed", secrets.randbelow(2**31)), "name": body.get("name", "Earth"),
@@ -1524,7 +1550,8 @@ def post_real_earth(body: Body, context: Context) -> JsonResponse:
     if region and not body.get("name"):
         request["name"] = earth_regions.description(region)
     response = post_generate(request, context, terrain=foundation(names, mode),
-                             manifest_extras=extras, memory_estimate_bytes=host_cost["peak_bytes"])
+                             manifest_extras=extras, memory_estimate_bytes=host_cost["peak_bytes"],
+                             fit_memory=fit_memory)
     if region and response.status == 200:
         return JsonResponse({**response.body, "region": region}, response.status)
     return response
@@ -1533,6 +1560,7 @@ def post_real_earth(body: Body, context: Context) -> JsonResponse:
 def post_generate(body: Body, context: Context,
                   manifest_extras: Mapping[str, Any] | None = None,
                   *, terrain: dict | None = None, memory_estimate_bytes: int | None = None,
+                  fit_memory: Mapping[str, Any] | None = None,
                   ) -> JsonResponse:
     from studio_routes.geologic_history import history_dir
 
@@ -1562,6 +1590,31 @@ def post_generate(body: Body, context: Context,
         validate_run(memory_profile, tier=tier, atlas=atlas)
     except ValueError as exc:
         return JsonResponse(error_body(exc), 400)
+    requested_fit = body.get("fit_budget_bytes")
+    fit_requested = body.get("fit") is True or requested_fit is not None
+    if fit_requested and not atlas:
+        if memory_profile == 'low_memory':
+            return JsonResponse(error_body(Text(
+                "Fit to my memory uses the Standard build performance profile.")), 400)
+        if isinstance(requested_fit, bool) or (
+                requested_fit is not None
+                and (not isinstance(requested_fit, (int, float))
+                     or not 0 <= int(requested_fit))):
+            return JsonResponse(error_body(Text(
+                "Memory budget must be a whole number of bytes.")), 400)
+        from world.config import CONFIG
+        from world.generation_preflight import fit_budget_default_bytes, fit_grid
+        budget = (int(requested_fit) if requested_fit is not None
+                  else fit_budget_default_bytes())
+        fit_memory = fit_grid(
+            CONFIG, budget_bytes=budget, memory_profile=memory_profile,
+            source_kind='imported' if body.get('terrain_import') else 'procedural')
+    if fit_memory is not None and not atlas:
+        tier = str(fit_memory.get("base_tier") or tier)
+        memory_estimate_bytes = (int(fit_memory.get("estimate_bytes") or 0)
+                                 or memory_estimate_bytes)
+        fit_memory = {**fit_memory, "tier": tier}
+        manifest_extras = {**(manifest_extras or {}), "fit_memory": fit_memory}
     world_name = body.get("name", "")
     if not isinstance(world_name, str) or len(world_name) > 120:
         return JsonResponse(error_body(Text("World name must be text of at most 120 characters")), 400)
@@ -1712,6 +1765,8 @@ def post_generate(body: Body, context: Context,
                + (", from selected deep-time era" if foundation_path else "")
                + (", from confirmed imported map" if terrain else "")
                + (f", {tier}" if tier != "full" else "")
+               + (f", fit to {fit_memory['width']}×{fit_memory['height']}"
+                  if fit_memory and fit_memory.get('width') else "")
                + ((f", with {atlas_options['quality']} atlas") if atlas else ""))
     spec = job_runners.GenerationSpec(
         world_id=world_id, out_dir=out_dir, seed=seed, preset=preset,
@@ -1731,7 +1786,10 @@ def post_generate(body: Body, context: Context,
         planet_profile=inputs["planet_profile"], discover_setup=discover_setup,
         home_fate_language=body.get("lang"),
         home_fate=(body.get("home_fate")
-                   if body.get("home_fate") in ("ruined", "recovering") else None))
+                   if body.get("home_fate") in ("ruined", "recovering") else None),
+        fit_grid=((int(fit_memory["width"]), int(fit_memory["height"]))
+                  if fit_memory and fit_memory.get("width") and fit_memory.get("height")
+                  else None))
     memory_bytes = memory_estimate_bytes or tier_estimate_bytes(tier, memory_profile)
     grid = ((terrain or {}).get("preparation") or {}).get("rebuild_grid")
     if grid:

@@ -17,6 +17,9 @@ from world.generation_preflight import (
     LONG_PUBLICATION_SECONDS,
     STORAGE_WARNING_BYTES,
     STORAGE_WARNING_FREE_SHARE,
+    fit_budget_default_bytes,
+    fit_grid,
+    memory_estimate,
     preflight,
 )
 
@@ -498,3 +501,69 @@ def test_the_reference_says_which_python_it_was_measured_under():
     from world.generation_preflight import REFERENCE_NOTE, REFERENCE_NOTE_WITHOUT_KERNEL
     for note in (REFERENCE_NOTE, REFERENCE_NOTE_WITHOUT_KERNEL):
         assert "Python 3.14" in note and "packaged app has not been timed" in note
+
+
+def _fit_estimate(width, height):
+    return int(memory_estimate(
+        dataclasses.replace(CONFIG, width=width, height=height),
+        workers=1)["estimate_bytes"])
+
+
+def test_fit_grid_walks_the_tiers_step_and_keeps_the_coarsest():
+    for too_small in (0, 1):
+        assert fit_grid(CONFIG, budget_bytes=too_small)["width"] == 360
+        assert fit_grid(CONFIG, budget_bytes=too_small)["too_small"] is True
+
+    for width, height in ((360, 180), (720, 360), (1440, 720), (2880, 1440)):
+        chosen = fit_grid(CONFIG, budget_bytes=_fit_estimate(width, height))
+        assert (chosen["width"], chosen["height"]) == (width, height)
+        assert chosen["cells"] == width * height
+        assert chosen["cell_km"] == pytest.approx(
+            2 * 3.141592653589793 * CONFIG.radius_km / width)
+        assert chosen["too_small"] is False
+    assert fit_grid(
+        CONFIG, budget_bytes=_fit_estimate(360, 180) - 1)["width"] == 360
+    assert fit_grid(
+        CONFIG, budget_bytes=_fit_estimate(360, 180) - 1)["too_small"] is True
+
+
+def test_fit_budget_defaults_to_free_memory_and_is_clamped_to_the_machine(monkeypatch):
+    from types import SimpleNamespace
+    from world import read_caches
+    gib = 1024 ** 3
+    monkeypatch.setattr(read_caches, "room_for_work", lambda: (4 * gib, 8 * gib))
+    assert fit_budget_default_bytes() == 4 * gib
+    chosen = fit_grid(CONFIG, budget_bytes=64 * gib)
+    assert chosen["budget_bytes"] == 8 * gib
+    assert chosen["total_bytes"] == 8 * gib
+
+
+def test_fit_grid_says_when_a_real_earth_source_is_resampled():
+    finer = fit_grid(CONFIG, budget_bytes=_fit_estimate(2880, 1440),
+                     source_kind="real_earth")
+    assert finer["width"] == 2880
+    assert finer["resampled"] is True
+    source = fit_grid(CONFIG, budget_bytes=_fit_estimate(1440, 720),
+                      source_kind="real_earth")
+    assert source["width"] == 1440
+    assert source["resampled"] is False
+
+
+def test_the_preflight_and_make_choices_quote_the_fit_grid(tmp_path):
+    from world.creation_checklist import plan
+    budget = _fit_estimate(720, 360)
+    result = preflight(cfg=CONFIG, tier="full", history=[],
+                       storage_path=tmp_path, fit_budget_bytes=budget)
+    chosen = result["fit"]
+    assert (chosen["width"], chosen["height"]) == (720, 360)
+    assert result["shape"]["grid"]["width"] == 720
+    assert result["shape"]["grid"]["height"] == 360
+    assert result["memory"]["estimate_bytes"] == chosen["estimate_bytes"]
+    assert chosen["base_tier"] == "quick"
+
+    resolved = plan(preset_config=CONFIG, tier="full", history=[],
+                    storage_path=tmp_path, fit_budget_bytes=budget)
+    assert resolved["preflight"]["fit"]["width"] == 720
+    assert resolved["choices"]["fit"]["width"] == 720
+    assert resolved["choices"]["fit"]["tier"] == "quick"
+    assert resolved["choices"]["fit"]["too_small"] is False

@@ -34,6 +34,8 @@ def arguments():
     parser.add_argument('--tier', choices=('sketch', 'quick', 'full'),
                         default='quick')
     parser.add_argument('--seed', type=int, default=822666382)
+    parser.add_argument('--grid', metavar='WIDTHxHEIGHT',
+                        help='simulate this 2:1 grid instead of the tier default')
     parser.add_argument('--preset', help='Use the preset directly instead of a compiled brief')
     parser.add_argument('--memory-profile', choices=('standard', 'low_memory'), default='standard')
     parser.add_argument('--climate-workers', type=int, metavar='N',
@@ -123,15 +125,26 @@ def worker(args):
     output = args.output.resolve()
     world_dir = output / 'data' / 'worlds' / 'benchmark'
     world_dir.mkdir(parents=True)
+    width = height = None
+    if args.grid:
+        try:
+            width, height = (int(part) for part in args.grid.lower().split('x', 1))
+        except ValueError:
+            raise SystemExit('--grid expects WIDTHxHEIGHT, for example 2880x1440')
+        if width < 2 or height < 1 or width != 2 * height:
+            raise SystemExit('--grid expects a 2:1 grid such as 2880x1440')
     if args.preset:
         if args.brief:
             raise ValueError('Choose a preset or a brief, not both')
         from world.presets import get_preset_config
         cfg = dataclasses.replace(get_preset_config(args.preset), seed=args.seed)
+        if width:
+            cfg = dataclasses.replace(cfg, width=width, height=height)
         brief, messages = None, []
     else:
         brief = json.loads(args.brief.read_text(encoding='utf-8')) if args.brief else starter_brief()
-        cfg, brief, messages = compile_brief(brief, seed=args.seed)
+        cfg, brief, messages = compile_brief(brief, seed=args.seed,
+                                             width=width, height=height)
     cfg, adjustments = enforce_studio_quality(cfg, tier=args.tier)
     from contextlib import nullcontext
     from world.generation_performance import worker_limit
@@ -310,6 +323,8 @@ def main():
                '--world-plate', args.world_plate, '--experiment', args.experiment,
                '--implementation', args.implementation,
                '--memory-profile', args.memory_profile, '--worker']
+    if args.grid:
+        command.extend(['--grid', args.grid])
     if args.preset:
         command.extend(['--preset', args.preset])
     for name in ('brief', 'heightmap'):
