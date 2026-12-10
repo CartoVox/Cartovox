@@ -6,7 +6,6 @@ import os
 import threading
 import time
 from collections.abc import Mapping
-from collections.abc import Mapping
 from typing import Any, Dict, List, Optional
 
 from .manifest import (atomic_write_json, ensure_manifest,

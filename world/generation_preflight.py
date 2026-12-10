@@ -134,20 +134,20 @@ MEASURED_PEAK_BYTES = (
     (1440 * 720, 5265 * MIB, 5265 * MIB),  # Full
     # 2880 x 1440, measured on the Linux reference laptop (Intel Core Ultra 9 275HX, 24 cores,
     # 30 GB) on 10 December 2026 with the compiled transport kernel, the
-    # starter brief and seed 20260914, in two real builds:
-    #   one season at a time (--climate-workers 1): 5,656 MiB peak RSS;
-    #   four at once (--climate-workers 4): 10,369 MiB peak RSS.
-    # Both builds reached their climate high-water before the owner's host
-    # shutdown stopped them after that stage; that high-water is the measured
-    # peak written here. The package stayed below the 90/85 C gate and the
-    # machine kept more than 8 GB free. The /tmp sandboxes were deleted.
-    # Reproduce with scripts/benchmark_generation.py:
-    #   python -m scripts.benchmark_generation --output /tmp/fit2880 \
+    # starter brief and seed 20260914, in two complete builds by
+    # scripts/benchmark_generation.py (child peak RSS, imports included):
+    #   one season at a time (--climate-workers 1): 18,043 MiB, at "Visual
+    #     styles and vector exports" (Final terrain 13,482; Climate lower);
+    #   four at once (--climate-workers 4): 16,912 MiB, at "Final terrain"
+    #     (Climate 14,302; Visual styles 16,458).
+    # As for Full, the one-season peak is higher than the four-season one, so
+    # both columns use it. The peak comes after the simulation, which a build
+    # stopped after the climate stage does not see. Reproduce with:
+    #   python -m scripts.benchmark_generation --output /var/tmp/fit2880 \
     #     --tier full --grid 2880x1440 --seed 20260914 --climate-workers 1
-    # and the same line with --climate-workers 4. The row is the largest
-    # measured grid; fit_grid stops there rather than extrapolate an
-    # unmeasured grid.
-    (2880 * 1440, 5656 * MIB, 10369 * MIB),
+    # The row is the largest measured grid; fit_grid stops there rather than
+    # extrapolate an unmeasured grid.
+    (2880 * 1440, 18043 * MIB, 18043 * MIB),
 )
 MEASURED_SEASONS = 4
 # Headroom over the measurement for other seeds, presets and imported terrain.
