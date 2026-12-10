@@ -387,7 +387,6 @@ def drag_title_globe_and_observe_release(page):
     page.wait_for_function("!draggedTitleGlobe.isDragging && draggedTitleGlobe.isRotating")
     before = page.evaluate("draggedTitleGlobe.sphere.quaternion.toArray()")
     page.wait_for_function("q => draggedTitleGlobe.sphere.quaternion.toArray().some((v,i)=>v !== q[i])", arg=before)
-    assert not page.locator('#title-screen.is-zooming').count()
 
 
 @pytest.mark.viewports('desktop', 'compact', reason='title preview input and angular momentum')
@@ -395,27 +394,5 @@ def test_dragging_the_title_preview_turns_it_and_releases_with_inertia(atlas_pag
     page = launch(atlas_page)
     page.wait_for_selector('#title-screen.has-globe')
     drag_title_globe_and_observe_release(page)
-    assert page.evaluate("typeof window.CartoVoxTitleZoom") == "undefined"
     page.keyboard.press('Escape')
     wait_until_left(page)
-
-
-@pytest.mark.viewports('desktop', 'compact', reason='the resting globe retains its arcball when the zoom context is refused')
-def test_a_refused_zoom_context_leaves_the_live_globe_draggable(atlas_page):
-    page = launch(atlas_page)
-    page.wait_for_selector('#title-screen.has-globe')
-    page.wait_for_function("document.getElementById('title-planet').tabIndex === 0")
-    page.evaluate("""() => {
-      const getContext = HTMLCanvasElement.prototype.getContext;
-      HTMLCanvasElement.prototype.getContext = function(type, ...args) {
-        if (this.id === 'title-zoom-canvas' && type === 'webgl2') {
-          window.titleZoomRefused = true;
-          return null;
-        }
-        return getContext.call(this, type, ...args);
-      };
-    }""")
-    page.locator('#title-planet').dispatch_event('wheel', {'deltaY': -150})
-    page.wait_for_function("""() => window.CartoVoxTitleZoom && (window.titleZoomRefused ||
-      CartoVoxTitleBackdrop.softwareRenderer(document.querySelector('#title-globe-canvas').getContext('webgl2')))""")
-    drag_title_globe_and_observe_release(page)

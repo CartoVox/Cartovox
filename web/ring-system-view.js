@@ -16,7 +16,7 @@
        matching commit 7acec2ac6's normalized scroll feel) and keyboard;
      - Hover any ring for its name, radius, width, plane tilt and day length;
      - Click any ring to descend along K10a's approach path
-       (web/title-zoom-ring-system.js) into that ring's World map or Explore
+       into that ring's World map or Explore
        in 3D; Esc returns to the System view;
      - Play / pause, speed (real, 1 day/s, 1 year/s), syzygy-period scrubber
        showing the date in the world's own calendar;

@@ -758,7 +758,6 @@
     "GET /api/worlds/{world_id}/places/{place_id}/city": {"service": "world.city_world", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/places/{place_id}/city-site": {"service": "world.city_site", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/planet-comparison": {"service": "world.manager", "side_effect": "read-only"},
-    "GET /api/worlds/{world_id}/planet-terrain3d": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/plate-motions": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/plate-poster": {"service": "world.plates", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/plate-preview/{path}": {"service": "world.plates", "side_effect": "read-only"},

@@ -2,7 +2,7 @@
    CartoVox ring systems (K10b).
 
    Zero DOM dependencies: runs identically in the browser (System view,
-   title screen, K10a title-zoom adapter) and under Node unit tests.
+   Ring System view) and under Node unit tests.
 
    Coordinate convention (WebGL Y-up, right-handed):
      Maps world/ring_system.py Z-up (X, Y, Z) -> WebGL (X, Z, -Y), so a

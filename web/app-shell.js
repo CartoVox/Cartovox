@@ -25,7 +25,7 @@
           // Chronicle and every World map draw through the same annotation
           // geometry, which loads with either workspace.
           dependencies: {create: ['brief'], world: ['planet', 'art', 'brief', 'map-annotations', 'flythrough', 'animation', 'ring-system'],
-            flythrough: ['planet'], title: ['ring-system'], 'title-zoom': ['ring-system'],
+            flythrough: ['planet'], title: ['ring-system'],
             render: ['art'], manuscript: ['art'], history: ['animation'],
             settings: ['release-notes'], 'update-card': ['release-notes'], chronicle: ['map-annotations', 'animation']},
         });

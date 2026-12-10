@@ -721,7 +721,7 @@
         ringAspect: ringAspect(flat),
         torus: flat?.edge === 'torus' ? (flat.sheet_km?.[1] / flat.sheet_km?.[0] || 0.5) : 0,
         // The sheet's own kilometres, and the region a disc or region world
-        // flies over, so the title zoom can open Explore on that ground.
+        // flies over, so the title screen can open Explore on that ground.
         discRim: region?.picture_rim_share || 1,
         tileOffsets: flat?.tile_offsets,
         ringSystem: system || flat?.ring_system || null,

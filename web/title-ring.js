@@ -289,7 +289,6 @@
     let turned = 0;
     let lastTime = 0;
     let firstFrame = false;
-    let paused = false;
     const fps = Math.max(1, Number(options.fps) || 60);
     const visible = () => !doc.hidden && Boolean(canvas.offsetParent) && (options.visible ? options.visible() : true);
 
@@ -334,7 +333,6 @@
       // Hidden, or the title screen gone: the loop stops (resume() and
       // the window being shown again start it).
       if (!visible()) return;
-      if (paused) return;
       frame = win.requestAnimationFrame(tick);
       if (now - drawnAt < 1000 / fps - 2) return;
       drawnAt = now;
@@ -379,12 +377,7 @@
         resume();
       },
       resume,
-      /* Stop the band while the title zoom draws the same ring. */
       angle: () => turned + (options.handAngle?.() || 0),
-      hold(next) {
-        paused = Boolean(next);
-        if (!paused) resume();
-      },
       /* Whether the loop is waiting on the next frame. */
       running: () => Boolean(frame),
       dispose() {
@@ -432,7 +425,6 @@
     if (!glView) return null;
 
     let disposed = false;
-    let paused = false;
     let frame = 0;
     let drawnAt = -Infinity;
     let startedAt = null;
@@ -483,7 +475,7 @@
 
     function tick(now) {
       frame = 0;
-      if (disposed || paused || !ready()) return;
+      if (disposed || !ready()) return;
       if (!visible()) return;
       frame = win.requestAnimationFrame(tick);
       if (now - drawnAt < 1000 / fps - 2) return;
@@ -492,7 +484,7 @@
     }
 
     function resume() {
-      if (disposed || paused || frame || !ready()) return;
+      if (disposed || frame || !ready()) return;
       if (startedAt === null) startedAt = win.performance.now();
       lastTime = 0;
       frame = win.requestAnimationFrame(tick);
@@ -534,10 +526,6 @@
       resume,
       angle: () => turned + (options.handAngle?.() || 0),
       day: () => day,
-      hold(next) {
-        paused = Boolean(next);
-        if (!paused) resume();
-      },
       running: () => Boolean(frame),
       stats: () => glView.stats(),
       dispose() {

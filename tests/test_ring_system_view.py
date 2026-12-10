@@ -51,33 +51,8 @@ def test_title_keeps_the_saved_system_picture_until_every_body_has_a_texture():
     assert schedules == [[0, 1, 1], [0, 0, 1]]
 
 
-@pytest.mark.skipif(not NODE, reason="Node loads the title zoom adapters")
-@pytest.mark.skipif(not NODE, reason="Node loads the title camera")
-def test_first_zoom_step_waits_for_the_planet_texture():
-    result = _run_node("""
-      const {adapter} = require('./web/title-zoom-ring-system.js');
-      const world = {id:'home',ringSystem:{rings:[{id:'belt',sheet:'belt.png'}],
-        planet:{id:'planet',sheet:'planet.png'}}};
-      const aim = {prepared:{rings:world.ringSystem.rings},ringIndex:0};
-      const sources = [], ready = [];
-      let loadPlanet;
-      adapter.loadPictures(world,aim,{
-        loadImage:url=>url==='belt.png' ? Promise.resolve(url)
-          : new Promise(resolve=>{loadPlanet=()=>resolve(url);}),
-        view:{isSystemGL:true,isPairedGL:true,
-          setRingTexture:(_index,image)=>sources.push(image),setPlanetTexture:image=>sources.push(image)},
-        onReady:image=>ready.push(image),
-      });
-      setImmediate(()=>{
-        const first = ready.slice();
-        loadPlanet();
-        setImmediate(()=>console.log(JSON.stringify({first,ready,sources})));
-      });
-    """)
-    assert result == {'first': [], 'ready': ['belt.png'], 'sources': ['belt.png', 'planet.png']}
-
-
-def test_system_and_title_use_the_chosen_rings_saved_tile_grid(tmp_path):
+@pytest.mark.skipif(not NODE, reason="Node loads web/ring-system-math.js")
+def test_system_uses_the_chosen_rings_saved_tile_grid(tmp_path):
     from world.flat_relief_tiles import level_offsets
     from world.map_tiles import tile_bounds
 
@@ -94,12 +69,10 @@ def test_system_and_title_use_the_chosen_rings_saved_tile_grid(tmp_path):
         ring = next(r for r in record["rings"] if r["id"] == member_id)
         assert tuple(ring["tile_offsets"]) == offsets
         tile = _run_node(f"""
-          globalThis.CartoVoxRingSystemMath = require('./web/ring-system-math.js');
-          globalThis.CartoVoxTitleZoom = {{register() {{}}}};
-          const zoom = require('./web/title-zoom-ring-system.js');
-          const world = {{id:'test', ringSystem:{json.dumps(record)}, tileOffsets:[1,0]}};
-          const aimed = {{ringId:{json.dumps(member_id)}, share:{{fx:.9,fy:.9}}}};
-          console.log(JSON.stringify(zoom.adapter.tile(world, aimed, .9)));
+          const M = require('./web/ring-system-math.js');
+          console.log(JSON.stringify(M.ringTileForSpot(
+            'test', {json.dumps(member_id)}, .9, .9, .9,
+            {json.dumps(list(ring['tile_offsets']))})));
         """)
         assert tile["x"] == 7
         assert tile["y"] == 0
@@ -380,46 +353,18 @@ def test_ray_cylinder_picking_and_calendar_formatting():
     assert out["dEnd"]["atSyzygy"] is True
 
 
-@pytest.mark.skipif(not NODE, reason="Node loads web/title-zoom-ring-system.js and web/ring-system-view.js")
-def test_k10a_ring_system_adapter_and_default_view_storage():
-    """K10a adapter matches only multi-ring systems, scopes tile/picture/terrain
-    to the picked ring, and per-world default-view preference persists cleanly."""
-    spec = ring_system.validate_system({
-        **ring_system.preset_spec("crossed", count=3),
-        "name": "Tri-Ring Adapter",
-        "seed": 19,
-    })
-    out = _run_node(f"""
-      globalThis.CartoVoxRingSystemMath = require('./web/ring-system-math.js');
-      globalThis.CartoVoxTitleRing = require('./web/title-ring.js');
-      const registered = [];
-      globalThis.CartoVoxTitleZoom = {{ register: a => registered.push(a) }};
-      const ZoomSys = require('./web/title-zoom-ring-system.js');
+@pytest.mark.skipif(not NODE, reason="Node loads web/ring-system-view.js")
+def test_ring_system_view_default_open_storage():
+    """The per-world default-view preference is local, renamed with its world
+    and cleared when the world opens on its map again."""
+    out = _run_node("""
       const View = require('./web/ring-system-view.js');
-
-      const sysWorld = {{ id: 'sys-1', name: 'Tri', ring: true, torus: 0, ringSystem: {json.dumps(spec)} }};
-      const singleWorld = {{ id: 'ring-1', name: 'One', ring: true, torus: 0, ringSystem: null }};
-      const planetWorld = {{ id: 'earth-1', name: 'Earth', ring: false, torus: 0 }};
-
-      const adapter = ZoomSys.adapter;
-      const aimNonPrimary = adapter.aim(sysWorld, {{ ringId: 'ring-1', share: {{ fx: 0.35, fy: 0.45 }} }});
-      const pic = adapter.picture(sysWorld, aimNonPrimary);
-      const tileLow = adapter.tile(sysWorld, aimNonPrimary, 0.2);
-      const tileHi = adapter.tile(sysWorld, aimNonPrimary, 0.78);
-      const pose0 = adapter.pose(0, sysWorld, aimNonPrimary);
-      const pose1 = adapter.pose(1, sysWorld, aimNonPrimary);
-      const mesh = adapter.mesh(sysWorld, aimNonPrimary);
-      const spotHit = adapter.spot(sysWorld, aimNonPrimary, {{
-        ndc: {{ x: 0, y: 0 }}, pose: {{ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, t: 0 }}, aspect: 1,
-      }});
-
-      // Per-world default storage.
       const backing = new Map();
-      const store = {{
+      const store = {
         getItem: k => backing.has(k) ? backing.get(k) : null,
         setItem: (k, v) => backing.set(k, String(v)),
         removeItem: k => backing.delete(k),
-      }};
+      };
       const defBefore = [View.isDefaultOpen('w-a', store), View.isDefaultOpen('w-b', store)];
       View.setDefaultOpen('w-a', false, store);
       const defAfterOff = [View.isDefaultOpen('w-a', store), View.isDefaultOpen('w-b', store)];
@@ -427,38 +372,8 @@ def test_k10a_ring_system_adapter_and_default_view_storage():
       const defAfterRename = [View.isDefaultOpen('w-a', store), View.isDefaultOpen('w-a-renamed', store)];
       View.setDefaultOpen('w-a-renamed', true, store);
       const storeEmptyAfterReset = !backing.has(View.DEFAULT_VIEW_KEY);
-
-      process.stdout.write(JSON.stringify({{
-        registeredCount: registered.length,
-        registeredId: registered[0]?.id,
-        matchesSys: adapter.matches(sysWorld),
-        matchesSingle: adapter.matches(singleWorld),
-        matchesPlanet: adapter.matches(planetWorld),
-        aimRingId: aimNonPrimary.ringId,
-        pic,
-        tileLow,
-        tileHi,
-        pose0,
-        pose1,
-        meshVerts: mesh.positions.length / 3,
-        spotHit,
-        defBefore,
-        defAfterOff,
-        defAfterRename,
-        storeEmptyAfterReset,
-      }}));
+      process.stdout.write(JSON.stringify({defBefore, defAfterOff, defAfterRename, storeEmptyAfterReset}));
     """)
-    assert out["registeredCount"] == 1
-    assert out["registeredId"] == "ring-system"
-    assert out["matchesSys"] is True
-    assert out["matchesSingle"] is False
-    assert out["matchesPlanet"] is False
-    assert out["aimRingId"] == "ring-1"
-    assert "ring=ring-1" in out["pic"]
-    assert out["tileLow"] is None
-    assert out["tileHi"] is not None and "ring=ring-1" in out["tileHi"]["url"]
-    assert out["pose0"]["t"] == 0 and out["pose1"]["t"] == 1
-    assert out["meshVerts"] > 100
     assert out["defBefore"] == [True, True]
     assert out["defAfterOff"] == [False, True]
     assert out["defAfterRename"] == [True, False]

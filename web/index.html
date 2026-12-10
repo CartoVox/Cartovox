@@ -522,8 +522,8 @@
       <div class="title-stars"></div>
       <div class="title-pan"><div class="title-map"></div></div>
       <div class="title-planet" id="title-planet" role="button" tabindex="-1"
-           aria-label="Explore this world" aria-keyshortcuts="+ - Enter Space Escape"
-           title="Scroll, pinch or press + and − to zoom. Click or press Enter to open the map here. Esc returns."
+           aria-label="Explore this world" aria-keyshortcuts="Enter Space Escape"
+           title="Drag to turn the globe. Click a place or press Enter to open the map here. Esc returns."
            data-i18n-attrs="aria-label title">
         <div class="title-planet-still"></div>
         <canvas id="title-globe-canvas"></canvas>
@@ -531,23 +531,20 @@
         <div class="title-sheet"><div class="title-sheet-body"><div class="title-sheet-face"></div></div></div>
         <!-- A ringworld's band, turning over its sheet (title-ring.js). -->
         <canvas id="title-ring-canvas"></canvas>
-        <!-- The zoom path, drawn on the first scroll (title-zoom.js). -->
-        <canvas id="title-zoom-canvas"></canvas>
       </div>
       <div class="title-veil"></div>
     </div>
     <div id="title-dive-target" class="title-dive-target" role="group" hidden
-         aria-label="Choose dive destination" data-i18n-attrs="aria-label">
+         aria-label="Choose map destination" data-i18n-attrs="aria-label">
       <button type="button" id="title-dive-planet" class="title-dive-btn"
               data-dive-target="planet" aria-pressed="false"
               data-i18n="Planet" data-i18n-attrs="title"
-              title="Aim the title dive and map opening at the central planet.">Planet</button>
+              title="Aim the map opening at the central planet.">Planet</button>
       <button type="button" id="title-dive-ring" class="title-dive-btn"
               data-dive-target="ring" aria-pressed="true"
               data-i18n="Ring" data-i18n-attrs="title"
-              title="Aim the title dive and map opening at the orbiting habitat ring.">Ring</button>
+              title="Aim the map opening at the orbiting habitat ring.">Ring</button>
     </div>
-    <p id="title-zoom-status" class="sr-only" role="status"></p>
     <div class="title-column">
       <nav class="title-menu" aria-label="Main menu" data-i18n-attrs="aria-label">
         <button type="button" class="title-item title-continue" data-title-action="continue" hidden data-i18n-attrs="title" title="Reopen your most recent world.">
@@ -14542,12 +14539,6 @@
   <script src="title-ring.js" defer type="application/x-cartovox-workspace" data-workspace-asset="title"></script>
   <script src="title-backdrop.js" defer type="application/x-cartovox-workspace" data-workspace-asset="title"></script>
   <!-- The zoom path loads on the first scroll, not with the Library. -->
-  <script src="title-zoom.js" defer type="application/x-cartovox-workspace" data-workspace-asset="title-zoom"></script>
-  <script src="title-zoom-planet.js" defer type="application/x-cartovox-workspace" data-workspace-asset="title-zoom"></script>
-  <script src="title-zoom-ring.js" defer type="application/x-cartovox-workspace" data-workspace-asset="title-zoom"></script>
-  <script src="title-zoom-ring-system.js" defer type="application/x-cartovox-workspace" data-workspace-asset="title-zoom"></script>
-  <script src="title-zoom-torus.js" defer type="application/x-cartovox-workspace" data-workspace-asset="title-zoom"></script>
-  <script src="title-zoom-flat.js" defer type="application/x-cartovox-workspace" data-workspace-asset="title-zoom"></script>
 
 
   <script src="app.js" defer></script>

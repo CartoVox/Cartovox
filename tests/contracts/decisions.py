@@ -815,6 +815,7 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    'GET /api/worlds/{world_id}/planet-terrain3d': "TS1: the title screen no longer zooms into Explore in 3D; the planet terrain3d payload served only that descent.",
     "data:a:data-view=charts": "1.1.6 navigation consolidation (UF20, 2026-12-09): World charts, World facts and the Physical dossier are one World reference page in Write, with a contents list to each section; the separate charts page is gone and the merged page is essential.",
     "data:a:data-view=descriptions": (
         "1.1.6 names and canon: Describe everything is the Names and descriptions "

@@ -157,10 +157,8 @@
     let liveGlobeVisible = false;
     let disposing = 0;
     let audio = null;
-    let zoomFor = '';
     let diveTarget = 'ring';
     let diveWorldId = '';
-    let pointerAim = null;
     const diveGroup = doc.getElementById?.('title-dive-target') || null;
     const divePlanetBtn = doc.getElementById?.('title-dive-planet') || null;
     const diveRingBtn = doc.getElementById?.('title-dive-ring') || null;
@@ -238,7 +236,7 @@
       }
     }
 
-    function setDiveTarget(next, { announce = false } = {}) {
+    function setDiveTarget(next) {
       diveTarget = next === 'planet' ? 'planet' : 'ring';
       const world = title.world();
       if (!isPlanetRing(world)) return;
@@ -246,13 +244,6 @@
       divePlanetBtn?.setAttribute?.('aria-pressed', String(diveTarget === 'planet'));
       diveRingBtn?.setAttribute?.('aria-pressed', String(diveTarget === 'ring'));
       applyRestingHighlight();
-      if (announce) {
-        const name = diveTarget === 'planet'
-          ? (world.ringSystem.planet.name || t('Planet'))
-          : (world.ringSystem.rings[0]?.name || t('Ring'));
-        const status = doc.getElementById?.('title-zoom-status');
-        if (status) status.textContent = t('Dive target: {name}', { name });
-      }
     }
 
     function syncDiveTarget(world = title.world()) {
@@ -263,7 +254,6 @@
       if (!paired) {
         delete screen.dataset.titleDiveTarget;
         diveWorldId = '';
-        pointerAim = null;
         return;
       }
       if (diveWorldId !== world.id) {
@@ -276,14 +266,14 @@
         divePlanetBtn.removeAttribute?.('data-i18n');
         divePlanetBtn.setAttribute?.('data-i18n-live', '');
         divePlanetBtn.textContent = pName;
-        divePlanetBtn.dataset.tip = t('Aim the title dive and map opening at the central planet {name}.', { name: pName });
+        divePlanetBtn.dataset.tip = t('Aim the map opening at the central planet {name}.', { name: pName });
         divePlanetBtn.removeAttribute?.('title');
       }
       if (diveRingBtn) {
         diveRingBtn.removeAttribute?.('data-i18n');
         diveRingBtn.setAttribute?.('data-i18n-live', '');
         diveRingBtn.textContent = rName;
-        diveRingBtn.dataset.tip = t('Aim the title dive and map opening at the habitat ring {name}.', { name: rName });
+        diveRingBtn.dataset.tip = t('Aim the map opening at the habitat ring {name}.', { name: rName });
         diveRingBtn.removeAttribute?.('title');
       }
       setDiveTarget(diveTarget);
@@ -327,18 +317,12 @@
     function describePreview() {
       const still = reduced() || screen.classList.contains('is-world-still');
       const hint = still ? t('Still picture. Click a place or press Enter to open the map.')
-        : globe && (softwareGlobe || heldStill) ? t('Drag to turn the globe. Click a place or press Enter to open the map.')
-        : t('Scroll, pinch or press + and − to zoom. Click or press Enter to open the map here. Esc returns.');
+        : t('Drag to turn the globe. Click a place or press Enter to open the map here. Esc returns.');
       if (preview.title !== hint && preview.dataset.tip !== hint) preview.title = hint;
     }
 
     function showWorld(world) {
       if (world === undefined) return;
-      if ((world?.id || '') !== zoomFor) {
-        dropZoom();
-        screen.classList.remove('is-world-still');
-      }
-      zoomFor = world?.id || '';
       preview.tabIndex = world?.id ? 0 : -1;
       preview.setAttribute('aria-disabled', String(!world?.id));
       if (!globeShown()) {
@@ -477,8 +461,6 @@
       drag = null;
     }
     preview.addEventListener('pointerdown', event => {
-      // The zoom's own pinch and click own the planet while it is moving.
-      if (screen.classList.contains('is-zooming') || screen.classList.contains('is-title-handed')) return;
       // The live globe has its own trackball and inertia (globe.js).
       if (event.target === globe?.canvas && screen.classList.contains('has-globe')) return;
       if (event.button !== 0 || !event.isPrimary || reduced() || screen.classList.contains('is-world-still')) return;
@@ -680,11 +662,10 @@
       describePreview();
       // Motion turned down while it turns: the still sheet; turned up: the band.
       if (reduced()) {
-        dropZoom();
         if (globe) globe.isRotating = false;
         if (ring) { dropRing(); settleRing('sheet'); }
       } else if (title.isShown()) {
-        if (globe && !screen.classList.contains('is-world-still')) globe.isRotating = !zoomSession?.progress();
+        if (globe && !screen.classList.contains('is-world-still')) globe.isRotating = true;
         showWorld(title.world());
       }
     });
@@ -716,7 +697,7 @@
     let leaned = { x: 0, y: 0 };
     screen.addEventListener('pointerleave', () => globe?.setParallax?.(0, 0));
     screen.addEventListener('pointermove', event => {
-      if (reduced() || frame || screen.classList.contains('is-world-still') || screen.classList.contains('is-zooming')) return;
+      if (reduced() || frame || screen.classList.contains('is-world-still')) return;
       frame = win.requestAnimationFrame(() => {
         frame = 0;
         const box = screen.getBoundingClientRect();
@@ -879,7 +860,6 @@
     title.on((type, detail) => {
       if (type === 'world') showWorld(detail); else if (type === 'move' || type === 'activate') sound(type);
       else if (type === 'leave') {
-        dropZoom();
         stopThrow();
         win.clearInterval(timer);
         // The planet's graphics memory goes with it.
@@ -895,117 +875,26 @@
     });
     /* Load the travel camera on demand. Declining travel leaves the
        current title renderer in charge of its picture and input. */
-    let zoomSession = null;
-    let starting = null;
-    let heldStill = false;
-    function dropZoom() {
-      starting = null;
-      heldStill = false;
-      zoomSession?.dispose();
-      zoomSession = null;
-      ring?.hold?.(false);
-    }
-
-    async function startZoom(world) {
-      if (reduced()) return;
-      if (await safeGraphics() || typeof win.WebGL2RenderingContext !== 'function') return null;
-      await title.ensureScripts?.('title-zoom');
-      if (world.id !== title.world()?.id || !title.isShown() || reduced() || softwareGlobe) return null;
-      const Zoom = win.CartoVoxTitleZoom;
-      const used = doc.getElementById('title-zoom-canvas');
-      used.replaceWith(used.cloneNode(false));
-      return Zoom.attach({
-        adapter: Zoom.adapterFor(world), document: doc, window: win, planet: preview, screen, world,
-        facing() {
-          const north = globe?.sphere && new win.THREE.Vector3(0, 1, 0).applyQuaternion(globe.sphere.quaternion);
-          const hit = pointerAim;
-          pointerAim = null;
-          const base = { ...globe?._sphereCentre?.(), roll: north ? Math.atan2(-north.x, north.y) : 0,
-            angle: ring?.angle?.() ?? angle, day: ring?.day?.() ?? 0 };
-          if (!isPlanetRing(world)) return base;
-          const targetBody = hit?.targetBody || diveTarget;
-          const ringId = hit?.ringId || (targetBody === 'planet' ? 'planet' : (world.ringSystem.rings[0]?.id || 'ring-1'));
-          return {
-            ...base,
-            targetBody,
-            ringId,
-            ...(hit?.isPlanet ? { lat: hit.lat, lon: hit.lon } : {}),
-            ...(hit && !hit.isPlanet ? { share: { fx: hit.fx, fy: hit.fy } } : {}),
-          };
-        },
-        software: softwareRenderer,
-        onContextLost() { dropZoom(); heldStill = true; holdArtwork(); },
-        ensure: group => title.ensureScripts?.(group),
-        openAt: (picked, spot) => title.openAt(picked, spot),
-        onActive(active) {
-          ring?.hold?.(active);
-          if (active) stopThrow();
-          if (globe) globe.isRotating = !active && !reduced();
-        },
-      });
-    }
-
-    async function input(action, value) {
+    /* Open the world map at a spot the reader clicked or pressed Enter on. */
+    function openAt(spot) {
       const world = title.world();
       if (!world?.id || !title.isShown()) return;
-      if (!zoomSession && !heldStill && !reduced()) {
-        const pending = starting || (starting = startZoom(world));
-        let session;
-        try { session = await pending; }
-        catch (_error) {
-          if (starting === pending) starting = null;
-          const status = doc.getElementById('title-zoom-status');
-          if (status) status.textContent = t('Could not load this workspace. Open it again to retry.');
-          screen.classList.add('has-zoom-error');
-          return;
-        }
-        if (starting !== pending || world.id !== title.world()?.id || !title.isShown()) return;
-        zoomSession = session;
-        heldStill = !session;
-        if (heldStill) holdArtwork();
-      }
-      if (zoomSession) {
-        if (action !== 'openAt' && doc.activeElement !== preview) preview.focus({ preventScroll: true });
-        zoomSession[action](value);
-      }
-      else if (action === 'openAt' && !value) {
-        if (isPlanetRing(world)) {
-          title.openAt(world, defaultPlanetRingSpot(world));
-        } else {
-          title.openAt(world, world.shape === 'globe' ? globe?._sphereCentre?.() || { lat: 0, lon: -90 } : { fx: 0.5, fy: 0.5 });
-        }
+      if (spot) { title.openAt(world, spot); return; }
+      if (isPlanetRing(world)) {
+        title.openAt(world, defaultPlanetRingSpot(world));
+      } else {
+        title.openAt(world, world.shape === 'globe'
+          ? globe?._sphereCentre?.() || { lat: 0, lon: -90 } : { fx: 0.5, fy: 0.5 });
       }
     }
-
-    const overWorld = event => preview.contains(event.target) || zoomSession?.overGround(event);
-    screen.addEventListener('wheel', event => {
-      const world = title.world();
-      if (!overWorld(event) || !world?.id || reduced() || heldStill || !event.deltaY) return;
-      event.preventDefault();
-      if (isPlanetRing(world) && event.deltaY < 0 && (!zoomSession || zoomSession.progress() <= 0.001)) {
-        const hit = pickRestingPlanetRing(world, event);
-        if (hit) {
-          setDiveTarget(hit.targetBody);
-          pointerAim = hit;
-        } else {
-          pointerAim = null;
-        }
-      }
-      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? preview.clientHeight : 1;
-      input('wheel', event.deltaY * unit);
-    }, { passive: false });
 
     const points = new Map();
     let tap = null;
     // Match the title globe's three-pixel arcball drag threshold.
     const atTap = event => tap && Math.hypot(event.clientX - tap.clientX, event.clientY - tap.clientY) <= 3;
-    const distance = () => {
-      const [a, b] = points.values();
-      return points.size === 2 && a.touch && b.touch ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
-    };
     function stillSpot(event) {
       const world = title.world();
-      if (!world || zoomSession?.progress()) return null;
+      if (!world) return null;
       if (screen.classList.contains('has-ring')) {
         if (isPlanetRing(world)) return pickRestingPlanetRing(world, event) || defaultPlanetRingSpot(world);
         return null;
@@ -1046,7 +935,7 @@
       return null;
     }
     screen.addEventListener('pointerdown', event => {
-      if (!overWorld(event) || event.button !== 0) return;
+      if (!preview.contains(event.target) || event.button !== 0) return;
       points.set(event.pointerId, { x: event.clientX, y: event.clientY, touch: event.pointerType === 'touch' });
       // Capture the pressed face before pointer capture retargets release.
       // Raycast only once the gesture has qualified as a click.
@@ -1056,55 +945,36 @@
     screen.addEventListener('pointermove', event => {
       if (!points.has(event.pointerId)) return;
       if (!atTap(event)) tap = null;
-      const previous = distance();
       const point = points.get(event.pointerId);
       point.x = event.clientX;
       point.y = event.clientY;
-      const next = distance();
-      if (previous && next) {
-        stopThrow();
-        event.stopPropagation();
-        input('pinch', next / previous);
-      }
     }, true);
     screen.addEventListener('pointerup', event => {
       if (points.delete(event.pointerId) && atTap(event)) {
         const spot = stillSpot(tap);
-        if (spot) title.openAt(title.world(), spot);
-        else input('openAt', event);
+        if (spot) openAt(spot);
       }
       tap = null;
     }, true);
     const cancel = event => { points.delete(event.pointerId); tap = null; };
     screen.addEventListener('pointercancel', cancel);
     screen.addEventListener('lostpointercapture', cancel);
-    screen.addEventListener('click', event => {
-      if (!preview.contains(event.target) && zoomSession?.overGround(event)) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-    }, true);
     preview.addEventListener('pointermove', event => {
-      if (drag || screen.classList.contains('is-zooming') || !isPlanetRing(title.world()) || !ring?.setHighlight) return;
+      if (drag || !isPlanetRing(title.world()) || !ring?.setHighlight) return;
       applyRestingHighlight(pickRestingPlanetRing(title.world(), event));
     });
     preview.addEventListener('pointerleave', () => { applyRestingHighlight(); });
     [divePlanetBtn, diveRingBtn].filter(Boolean).forEach(btn => {
       btn.addEventListener('click', () => {
-        setDiveTarget(btn.dataset.diveTarget, { announce: true });
+        setDiveTarget(btn.dataset.diveTarget);
       });
       btn.addEventListener('keydown', event => {
         if (event.altKey || event.ctrlKey || event.metaKey) return;
         if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
           const next = btn === divePlanetBtn ? diveRingBtn : divePlanetBtn;
           if (!next) return;
-          setDiveTarget(next.dataset.diveTarget, { announce: true });
+          setDiveTarget(next.dataset.diveTarget);
           next.focus?.({ preventScroll: true });
-          event.preventDefault();
-          event.stopPropagation();
-        } else if (['+', '='].includes(event.key)) {
-          setDiveTarget(btn.dataset.diveTarget);
-          input('wheel', -150);
           event.preventDefault();
           event.stopPropagation();
         }
@@ -1113,11 +983,10 @@
     preview.addEventListener('keydown', event => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight')
-          && isPlanetRing(title.world()) && !screen.classList.contains('is-zooming')) {
-        setDiveTarget(diveTarget === 'planet' ? 'ring' : 'planet', { announce: true });
+          && isPlanetRing(title.world())) {
+        setDiveTarget(diveTarget === 'planet' ? 'ring' : 'planet');
       }
-      else if (['+', '=', '-', '−'].includes(event.key)) input('wheel', ['-', '−'].includes(event.key) ? 150 : -150);
-      else if (event.key === 'Enter' || event.key === ' ') input('openAt', null);
+      else if (event.key === 'Enter' || event.key === ' ') openAt(null);
       else return;
       event.preventDefault();
       event.stopPropagation();
