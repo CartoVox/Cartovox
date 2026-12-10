@@ -151,7 +151,8 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
   asked.push(b);
  }
  const bearings=[...asked];
- const want=Math.max(roadCount(population),asked.length);
+ const askedCount=Number(recipe.settlement.roadCount);
+ const want=Math.max(Number.isInteger(askedCount)&&askedCount>0?Math.min(24,askedCount):roadCount(population),asked.length);
  const phase=(hash32(`${recipe.seed>>>0}:roads`)%360);
  for(let k=0;bearings.length<want&&k<want*4;k++){
   const b=(phase+k*360/want+(k>=want?180/want:0))%360;
@@ -370,7 +371,17 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
   const k=eras.findIndex(era=>era.id===wall.era);
   let rings=[],thin=[];
   if(Array.isArray(wall.circuit)&&wall.circuit.length>=3)rings=[wall.circuit.map(p=>[p[0],p[1]])];
-  else if(k>=0){
+  else if(k>=0&&wall.circuit==='rect'){
+   // A planned rectangular circuit round the built grid: the era's own bounding box,
+   // stood off the houses. A style asks for it; the planner's auto circuit is the
+   // built outline.
+   const member=i=>foot.inside[i]===1&&foot.era[i]<=k;
+   const union=cells.filter(member);
+   let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+   for(const i of union){const c=i%grid.cols,r=(i-c)/grid.cols,x=grid.origin[0]+(c+.5)*grid.cell,y=grid.origin[1]+(r+.5)*grid.cell;x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);}
+   const pad=Math.max(2*grid.cell,24);
+   rings=[[[x0-pad,y0-pad],[x1+pad,y0-pad],[x1+pad,y1+pad],[x0-pad,y1+pad]]];
+  }else if(k>=0){
    const member=i=>foot.inside[i]===1&&foot.era[i]<=k;
    const union=cells.filter(member);
    const loops=traceLoops(grid,member,union).filter(loop=>loopArea(loop)>=40000);
@@ -422,6 +433,30 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
    for(let i=1;i<line.points.length;i++)for(let j=1;j<ring.length;j++){
     const hit=crossing(line.points[i-1],line.points[i],ring[j-1],ring[j]);
     if(hit&&!wall.gates.some(g=>Det.hypot(g.point[0]-hit[0],g.point[1]-hit[1])<30))wall.gates.push({point:hit,arterial:line.id});
+   }
+  }
+ }
+ // A style's wall stands round the whole built town, so the high roads stop just inside
+ // it and the crossing above finds no gate. Carry each high road out to the wall and put
+ // its gate there; a town wall with no gate had no way in or out.
+ if(recipe.cityStyle){
+  for(const wall of walls){
+   const ring=[...wall.ring,wall.ring[0]];
+   for(const line of lines){
+    if(line.kind!=='radial'||line.points.length<2)continue;
+    const first=line.points[0],last=line.points.at(-1);
+    const outer=Det.hypot(last[0],last[1])>=Det.hypot(first[0],first[1])?['last',last]:['first',first];
+    if(wall.gates.some(g=>Det.hypot(g.point[0]-outer[1][0],g.point[1]-outer[1][1])<30))continue;
+    let best=null,bestD=Infinity;
+    for(let i=1;i<ring.length;i++){
+     const a=ring[i-1],b=ring[i],dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy||1;
+     const t=Math.max(0,Math.min(1,((outer[1][0]-a[0])*dx+(outer[1][1]-a[1])*dy)/L2));
+     const q=[a[0]+dx*t,a[1]+dy*t],d=Det.hypot(q[0]-outer[1][0],q[1]-outer[1][1]);
+     if(d<bestD){best=q;bestD=d;}
+    }
+    if(!best||bestD>400)continue;
+    if(outer[0]==='last')line.points[line.points.length-1]=best;else line.points[0]=best;
+    wall.gates.push({point:best,arterial:line.id});
    }
   }
  }

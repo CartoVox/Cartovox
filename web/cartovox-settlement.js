@@ -25,6 +25,7 @@ import {siteTerrain,gradedWay,MAX_ROAD_GRADE,STEEP_GROUND} from './cartovox-sett
 import {terracePlots,terraceReport} from './cartovox-settlement-terraces.js';
 import {ROAD_KINDS,RAIL_KINDS,isRail,roadWidth,clippedLines,railSvg,blankRoadAngles} from './cartovox-settlement-transport.js';
 import {CASTLE_STYLES,CASTLE_MOATS,plannerKind,villagePlan,castleRequest,resolveCastle,planCastle,offsetConvex,entersRing} from './cartovox-settlement-castle.js';
+import {isCityStyle} from './cartovox-city-styles.js';
 import * as Det from './cartovox-settlement-math.js';
 import {note} from './cartovox-settlement-notes.js';
 // A figure as the reader's language writes it (web/formatting.js): an
@@ -137,17 +138,21 @@ function pointInHull(p,hull){for(let i=0;i<hull.length;i++){const a=hull[i],b=hu
 function coordinates(points,min,label){if(!Array.isArray(points)||points.length<min||points.length>10000)throw Error(t('{label} needs {min}–10,000 points.',{label:t(label),min}));return points.map(p=>{const x=Array.isArray(p)?p[0]:p.x,y=Array.isArray(p)?p[1]:p.y;return [number(x,-1e6,1e6,label,' x'),number(y,-1e6,1e6,label,' y')];});}
 export function validateRecipe(input){
  const r=copy(dict(input,'Recipe'));bounded(r,8*1024*1024,'Recipe');if(r.version!==1)throw Error(t('Use recipe version 1.'));
- for(const key of Object.keys(r))if(!['version','engine','layout','shape','planner','townPlan','agriculture','waterSystem','worldContext','seed','settlement','skin','palette','villageTheme','assetSet','svg','geojson','village','castle'].includes(key))throw Error(t('Unknown recipe option: {key}',{key}));
+ for(const key of Object.keys(r))if(!['version','engine','layout','shape','planner','townPlan','agriculture','waterSystem','worldContext','seed','settlement','skin','palette','villageTheme','assetSet','svg','geojson','village','castle','cityStyle'].includes(key))throw Error(t('Unknown recipe option: {key}',{key}));
  validateWaterSystem(r.waterSystem);
  if(r.worldContext){const context=dict(r.worldContext,'World context');bounded(context,256*1024,'World context');if(context.version!==1)throw Error(t('Use world context version 1.'));const design=dict(context.design,'World design inputs');for(const key of ['forest_fraction','farm_fraction'])number(design[key],0,1,key);number(design.orientation_rad??0,-100,100,'World orientation');if(design.season_temperature_c!==null&&design.season_temperature_c!==undefined)number(design.season_temperature_c,-200,200,'Season temperature');if(design.illustrate_river!==undefined&&typeof design.illustrate_river!=='boolean')throw Error(t('River illustration must be a checkbox.'));}
  if(r.agriculture){dict(r.agriculture,'Agriculture');for(const key of Object.keys(r.agriculture))if(!['hectaresPerPerson','localShare','countrysideDepth'].includes(key))throw Error(t('Unknown agriculture option: {key}',{key}));number(r.agriculture.hectaresPerPerson??.6,.1,5,'Hectares per person');number(r.agriculture.localShare??1,0,1,'Local food share');number(r.agriculture.countrysideDepth??1,0,4,'Countryside depth');}
  const b=dict(r.settlement,'Settlement');
- for(const key of Object.keys(b))if(!['name','population','targetAreaKm2','biome','port','citadel','castle','walls','plaza','temple','shanty','capital','trade','urbanDensity','coreCapacity','roadBearings','oceanBearing','harbourSize','coastlineGeometry','rivers','waterContext','culture','elevation','temperature','goods'].includes(key))throw Error(t('Unknown settlement option: {key}',{key}));
+ for(const key of Object.keys(b))if(!['name','population','targetAreaKm2','biome','port','citadel','castle','walls','plaza','temple','shanty','capital','trade','urbanDensity','coreCapacity','roadBearings','roadCount','wallMoat','citadelMoat','oceanBearing','harbourSize','coastlineGeometry','rivers','waterContext','culture','elevation','temperature','goods'].includes(key))throw Error(t('Unknown settlement option: {key}',{key}));
  if(b.targetAreaKm2==null||b.targetAreaKm2==='')delete b.targetAreaKm2;
  else if(!Number.isFinite(b.targetAreaKm2)||b.targetAreaKm2<=0)throw Error(t('Enter an area greater than zero.'));
  if(b.goods!==undefined&&(!Array.isArray(b.goods)||b.goods.length>64||b.goods.some(g=>typeof g!=='string'||!/^[a-z0-9_]{1,40}$/.test(g))))throw Error(t('A settlement\'s goods are a list of good ids.'));if(typeof b.name!=='string'||!b.name.trim()||b.name.length>80)throw Error(t('Choose a settlement name of 1–80 characters.'));
  number(b.population,1,200000,'Population');if(!Number.isInteger(b.population))throw Error(t('Population must be a whole number.'));number(r.seed,0,2147483647,'Seed');if(!Number.isInteger(r.seed))throw Error(t('Seed must be a whole number.'));
  if(!['auto','village','city','castle'].includes(r.engine))throw Error(t('Choose an automatic, village, city or castle planner.'));
+ if(r.cityStyle!==undefined&&!isCityStyle(r.cityStyle))throw Error(t('Choose a supported city style.'));
+ if(b.wallMoat!==undefined&&!['none','dry','wet'].includes(b.wallMoat))throw Error(t('Choose no moat, a dry ditch or a wet moat.'));
+ if(b.citadelMoat!==undefined&&!['auto','none','dry','wet'].includes(b.citadelMoat))throw Error(t('Choose no moat, a dry ditch or a wet moat.'));
+ if(b.roadCount!==undefined){number(b.roadCount,1,24,'Roads into the city');if(!Number.isInteger(b.roadCount))throw Error(t('Roads into the city must be a whole number.'));}
  if(r.castle!==undefined){
   dict(r.castle,'Castle');
   for(const key of Object.keys(r.castle))if(!['style','moat','town'].includes(key))throw Error(t('Unknown castle option: {key}',{key}));

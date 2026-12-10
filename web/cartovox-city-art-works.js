@@ -285,12 +285,22 @@ function ditchTicks(line,width){
 /** A castle's dry ditches (city-castle.js), or a city's citadel's
     (cartovox-city-citadel.js): a hollow with its banks' edges ticked. */
 export function ditchOps(header,style,lod,box){
- const ditches=[...(header.plan?.castle?.ditches||[]),...(header.plan?.citadel?.ditches||[])].map(d=>({line:(d.line||[]).map(asPoint).filter(finite),width:Number(d.width_m)||9}))
+ const moat=header.plan?.moat;
+ const ditches=[...(header.plan?.castle?.ditches||[]),...(header.plan?.citadel?.ditches||[])]
+  .map(d=>({line:(d.line||[]).map(asPoint).filter(finite),width:Number(d.width_m)||9,wet:!!d.wet}))
+  .concat(moat?.kind==='dry'&&Array.isArray(moat.line)?[{line:moat.line.map(asPoint).filter(finite),width:Number(moat.width_m)||10,wet:false}]:[])
   .filter(d=>d.line.length>=2&&meets(boxOf(d.line,d.width),box));
  if(!ditches.length)return [];
  const ops=[];
  for(const d of ditches){
   const source={rings:[d.line]};
+  if(d.wet){
+   // A water-filled moat reads as water, not as a dry bank: the same colour and edge
+   // the city's river, lake and shore use, so a castle town's castle sits in its moat.
+   ops.push({layer:LAYERS.water,kind:'lines',stroke:style.waterEdge,width:d.width+1.4,minPx:1.6,cap:'round',source});
+   ops.push({layer:LAYERS.water,kind:'lines',stroke:style.water,width:d.width,minPx:1,cap:'round',legend:'water',source});
+   continue;
+  }
   ops.push({layer:LAYERS.banks,kind:'lines',stroke:mix(style.land,style.ink,.4),width:d.width+1,minPx:1.4,cap:'round',source});
   ops.push({layer:LAYERS.banks,kind:'lines',stroke:mix(style.land,style.road,.5),width:d.width,minPx:1,cap:'round',source});
   if(lod!=='overview')ops.push({layer:LAYERS.banks,kind:'lines',stroke:mix(style.land,style.ink,.3),width:.3,minPx:.5,alpha:.85,source:{segments:Float32Array.from(ditchTicks(d.line,d.width))}});

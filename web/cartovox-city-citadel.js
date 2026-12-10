@@ -128,7 +128,8 @@ export function siteCitadel({recipe,field,grid,owner,market,cityRadius,walls=[],
   const reason=best.wetSides>=4?'river-bend':best.h-median>=8?'hill':span>.5&&best.h-low>=.6*span?'high-point':'old-town';
   // Ground that falls away on three sides holds no water: a hill castle's ditch is dry,
   // and a castle in a river's bend has the river for its moat.
-  const moat=reason==='river-bend'?'none':'dry';
+  const askedMoat=b.citadelMoat;
+  const moat=askedMoat&&askedMoat!=='auto'?askedMoat:reason==='river-bend'?'none':'dry';
   return {name,style,moat,seed:seed>>>0,scale,at:roundPoint(best.P),facing:Math.round(best.facing*1000)/1000,reason,height_m:round2(best.h)};
  }
  return null;
@@ -144,7 +145,8 @@ const keepsRoad=s=>s.role==='approach'||s.role==='bridge'||s.cls==='royal'||s.cl
    hamlet, a keep, a concentric castle over a realm's seat of 12,000 or more. */
 function townCastle(recipe,radius){
  const b=recipe.settlement,population=Number(b.population)||0;
- return {style:b.capital&&population>=12000?'concentric':population<500?'motte':'keep',scale:Math.max(.7,Math.min(1,Math.max(60,radius)/300))};
+ return {style:b.capital&&population>=12000?'concentric':population<500?'motte':'keep',scale:Math.max(.7,Math.min(1,Math.max(60,radius)/300)),
+  moat:b.citadelMoat&&b.citadelMoat!=='auto'?b.citadelMoat:'dry'};
 }
 
 /**
@@ -176,14 +178,14 @@ export function siteTownCitadel(recipe,{town,streets,height=()=>0,wet=()=>false,
  // the market below it.
  const top=town.anchors?.find(a=>a.kind==='citadel'&&a.keep>0);
  if(top){
-  const {style,scale}=townCastle(recipe,town.radius);
+  const {style,scale,moat}=townCastle(recipe,town.radius);
   const market=town.blocks.filter(x=>x.ward==='market').map(x=>x.centroid).filter(Boolean)
    .sort((p,q)=>Det.hypot(p[0]-top.pt[0],p[1]-top.pt[1])-Det.hypot(q[0]-top.pt[0],q[1]-top.pt[1]))[0];
   const facing=market?Det.atan2(market[1]-top.pt[1],market[0]-top.pt[0]):0;
-  return {name,style,moat:'dry',seed:seed>>>0,scale,at:roundPoint(top.pt),facing:Math.round(facing*1000)/1000,reason:'hill',height_m:round2(height(top.pt))};
+  return {name,style,moat,seed:seed>>>0,scale,at:roundPoint(top.pt),facing:Math.round(facing*1000)/1000,reason:'hill',height_m:round2(height(top.pt))};
  }
  const radius=Math.max(60,town.builtRadius||0);
- const {style,scale}=townCastle(recipe,radius);
+ const {style,scale,moat}=townCastle(recipe,radius);
  const R=planCastle({style,moat:'dry',seed,at:[0,0],facing:0,name,scale}).radius;
  const kept=town.blocks.filter(x=>TOWN_KEEPS.has(x.ward)).map(x=>x.ring);
  const locked=town.buildings.filter(x=>x.locked).map(x=>x.ring);
@@ -231,8 +233,9 @@ export function siteTownCitadel(recipe,{town,streets,height=()=>0,wet=()=>false,
  for(const o of options)if(score(o)>score(best)+1e-9)best=o;
  const sorted=[...heights].sort((p,q)=>p-q),median=sorted[Math.floor(sorted.length/2)];
  const reason=best.wetSides>=4?'river-bend':best.h-median>=8?'hill':span>.5&&best.h-low>=.6*span?'high-point':'old-town';
- const moat=reason==='river-bend'?'none':'dry';
- return {name,style,moat,seed:seed>>>0,scale,at:roundPoint(best.P),facing:Math.round(best.facing*1000)/1000,reason,height_m:round2(best.h)};
+ const askedMoat=b.citadelMoat;
+ const finalMoat=askedMoat&&askedMoat!=='auto'?askedMoat:reason==='river-bend'?'none':'dry';
+ return {name,style,moat:finalMoat,seed:seed>>>0,scale,at:roundPoint(best.P),facing:Math.round(best.facing*1000)/1000,reason,height_m:round2(best.h)};
 }
 
 /**
@@ -247,7 +250,7 @@ export function citadelPlan(citadel){
   if(part.kind==='wall'&&part.line){
    walls.push({id:`citadel-wall-${walls.length+1}`,line:part.line.map(roundPoint),width_m:Number(props.width)||3,gates:[],era:null,name:props.name||'Wall',towers:false,citadel:true});
   }else if(part.kind==='moat'&&part.line){
-   ditches.push({line:part.line.map(roundPoint),width_m:Number(props.width_m||props.width)||9});
+   ditches.push({line:part.line.map(roundPoint),width_m:Number(props.width_m||props.width)||9,...(props.wet?{wet:true}:{})});
   }
  }
  return {plan:{...citadel,footprint:castle.footprint.map(roundPoint),gate:roundPoint(castle.gate),

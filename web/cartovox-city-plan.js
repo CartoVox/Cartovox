@@ -26,6 +26,7 @@ const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??Str
    in a worker without the formatter, as toLocaleString('en') wrote it. */
 const shownNumber=n=>globalThis.AtlasFormatting?.localeString?.(n,{},'en')??n.toLocaleString('en');
 import {siteCitadel,citadelPlan} from './cartovox-city-citadel.js';
+import {applyCityStyle,cityStyleOf} from './cartovox-city-styles.js';
 import * as Det from './cartovox-settlement-math.js';
 import {note} from './cartovox-settlement-notes.js';
 
@@ -461,6 +462,21 @@ const STREAM_WIDTH_M=40,STREAM_MIN_AREA_M2=20000;
 const ISLAND_CITY_REACH=1.45;
 
 /* A water body as a polygon (a river line becomes its two banks). */
+/* A closed line round `ring`, pushed `offset` metres out from `centre`: a wall's moat. */
+function moatRing(ring,offset,centre){
+ const points=ring.length>1&&ring[0][0]===ring.at(-1)[0]&&ring[0][1]===ring.at(-1)[1]?ring.slice(0,-1):ring;
+ const out=[];
+ for(let i=0;i<points.length;i++){
+  const a=points[(i-1+points.length)%points.length],p=points[i],b=points[(i+1)%points.length];
+  const dx=b[0]-a[0],dy=b[1]-a[1],L=Det.hypot(dx,dy)||1;
+  let nx=-dy/L,ny=dx/L;
+  if((p[0]-centre[0])*nx+(p[1]-centre[1])*ny<0){nx=-nx;ny=-ny;}
+  out.push([p[0]+nx*offset,p[1]+ny*offset]);
+ }
+ if(out.length)out.push([...out[0]]);
+ return out;
+}
+
 function bodyRing(body){
  if(body.polygon)return body.polygon;
  const line=body.centreline,h=body.width_m/2,left=[],right=[];
@@ -833,8 +849,11 @@ export function cityReach(population,intent=null,targetAreaKm2=null){
  * field in document form (with the site's water) and `layout` the city-wide plan.
  */
 export function planCity(raw){
- const input=validateCityInput(raw);
- const intent=input.intent?{...emptyIntent(),...input.intent}:emptyIntent();
+ const validated=validateCityInput(raw);
+ const drawnIntent=validated.intent?{...emptyIntent(),...validated.intent}:emptyIntent();
+ const styled=applyCityStyle(validated,drawnIntent);
+ const input=styled.input,intent=styled.intent;
+ const chosenStyle=cityStyleOf(input.recipe);
  const edits=intent.terrainEdits||[];
  const population=input.recipe.settlement.population;
  // Owner decision D4: 10 m cells, 5 m for a city under 50,000 people.
@@ -919,6 +938,7 @@ export function planCity(raw){
  }
  joinCentres(grid,foot,centres,{population,links,eras});
  const diagnostics=[];
+ if(chosenStyle?.note)diagnostics.push(note(chosenStyle.note));
  if(!foot.reached)diagnostics.push(note('The ground ran out: the land within reach holds about {placed} of {people} people.',{placed:Math.round(foot.placed*MEAN_TYPE_PEOPLE).toLocaleString('en'),people:population.toLocaleString('en')}));
  // A replan stands where the city already stands. Only inside the boxes of the terrain
  // edits that changed (state.reground) does the footprint give up ground the edit made
@@ -938,6 +958,18 @@ export function planCity(raw){
   .sort((p,q)=>riverWidth(q)-riverWidth(p))[0]:null;
  const crossings=mainRiver?bridgeSites(field,{maxSpan:bridgeSpan(population),kinds:['river','canal'],bodies:[mainRiver.id],spacing:60}):[];
  const net=planArterials(grid,foot,{centre:[0,0],satellites,population,eras,recipe,intent,harbour:harbours[0]?.shore??null,links,keep:roads,crossings});
+ // The wall's ditch. A wet one is water the city's field holds (so the sheet, quays
+ // and country roads read it), a dry one is the ditch the walls' art ticks; the plan
+ // carries the line and kind either way. The style asks for it; a city without a
+ // style has no moat key at all.
+ let moat=null;
+ const moatKind=recipe.settlement.wallMoat;
+ if((moatKind==='wet'||moatKind==='dry')&&net.walls.length){
+  const width=moatKind==='wet'?16:10;
+  const line=roundPoints(moatRing(net.walls[0].ring,width/2+3,[0,0]));
+  moat={kind:moatKind,width_m:width,line};
+  if(moatKind==='wet')field=withWater(field,[{id:'moat',kind:'canal',source:'style',centreline:line,width_m:width}]);
+ }
  const quayable=quayCells(field,grid);
  const parts=planDistricts(grid,foot,net,{eras,population,intent,centre:[0,0],satellites,field,recipe,quay:quayable,relief:kept?.relief,groundPerLot});
  const rawPeople=parts.districts.reduce((sum,d)=>sum+d.raw,0)||1;
@@ -1109,6 +1141,7 @@ export function planCity(raw){
   // Kept out of the fill specs: locking a district must not change what it is filled with.
   districts:Object.fromEntries(parts.districts.map(d=>[d.id,{area_m2:Math.round(d.area_m2),era:eras[d.era]?.id??null,...(d.locked?{locked:true}:{})}])),
   // Whether the footprint holds everyone (a world city asked to grow reads wider ground until it does).
+  ...(moat?{moat}:{}),
   reached:!!foot.reached,diagnostics:[...ground.notes,...diagnostics],plan_ms:Date.now()-started,
  };
  // A city high in the mountains stands among them as a town planned whole does

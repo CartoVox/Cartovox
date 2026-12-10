@@ -32,6 +32,7 @@ import {CityHistory} from './city-history.js';
 import {CityEditor,DISTRICT_TYPE,POPULATION_PRESETS,POPULATION_MAX,populationFromSlider,sliderFromPopulation,
  fullIntent,cityStats,unusualDensity,siteExtentFor,plannedDistrictStats,districtTypeLabel,shortcutFor,ringArea,lineLength,isSketch,isCastleDoc,sketchCity,planInput,castleGround,drawnOnBlank,namesTable,widerGround,askBeforePlanning,pageMemoryGB,ASK_FROM_PEOPLE,
  terrainEditAt,movedTerrainEdit,WATER_OPS} from './city-editor.js';
+import {CITY_STYLES,CITY_STYLE_IDS} from './cartovox-city-styles.js';
 import {CityOverlay} from './city-tools-overlay.js';
 import {createDistrictTool} from './city-tools-district.js';
 import {createArterialTool} from './city-tools-arterial.js';
@@ -574,6 +575,9 @@ function controls(){
  node('city-castle-plan').hidden=!castle;
  node('city-castle-replan').disabled=busy;
  node('city-castle-options').hidden=node('city-kind').value!=='castle';
+ const styleSelect=node('city-plan-style');
+ if(styleSelect)styleSelect.disabled=busy;
+ syncCityStyle();
  // The note says Generate city plans what was drawn, so it shows only while it will.
  node('city-sketch-note').hidden=!sketch||startsFromWorld();
  node('city-sketch-aside').hidden=!sketch||!startsFromWorld();
@@ -690,6 +694,9 @@ async function show(doc){
  if(compactPanels.matches&&!state.doc)showPanel(panelToggles[0],false);
  state.doc=doc;
  setArea(doc.header.recipe.settlement.targetAreaKm2);
+ const chosenStyle=doc.header.recipe?.cityStyle;
+ node('city-plan-style').value=CITY_STYLE_IDS.includes(chosenStyle)?chosenStyle:'as-grown';
+ syncCityStyle();
  state.dirty.clear();state.wholeDirty=false;state.shownTarget=null;
  decoded.clear();groundCache=null;
  await view.loadTiles(doc);
@@ -730,12 +737,38 @@ const FARMING_CLIMATE={mediterranean:{biome:'temperate',temperature:18},tropical
  // (cartovox-city-art-vegetation.js forestFor).
  forest:{biome:'forest'}};
 
+/* The city styles the form offers: As grown first, then the named plans. The style's
+   description and its plan note say what the preset does and what Phase A only
+   approximates. */
+function fillCityStyles(){
+ const select=node('city-plan-style');
+ if(!select)return;
+ select.replaceChildren(...CITY_STYLES.map(style=>new Option(t(style.name),style.id)));
+}
+function cityStyleChoice(){
+ const id=node('city-plan-style')?.value;
+ return CITY_STYLES.find(style=>style.id===id)||CITY_STYLES[0];
+}
+function syncCityStyle(){
+ const row=node('city-plan-style-row'),note=node('city-plan-style-note'),select=node('city-plan-style');
+ if(!row||!note)return;
+ const castle=node('city-kind')?.value==='castle';
+ row.hidden=castle;
+ note.hidden=castle;
+ if(castle)return;
+ const style=cityStyleChoice();
+ if(select)select.title=t(style.description);
+ note.textContent=[t(style.description),style.note?t(style.note):''].filter(Boolean).join(' ');
+}
+
 function recipeFromForm(){
  const water=node('city-water').value;
  const population=Math.round(Number(node('city-population').value));
  const seed=Math.round(Number(node('city-seed').value));
  const name=node('city-name').value.trim()||'City';
  const recipe={version:1,engine:'auto',seed,settlement:{name,population,temple:true,plaza:true,...FARMING_CLIMATE[node('city-farming').value]}};
+ const cityStyle=node('city-plan-style')?.value||'as-grown';
+ if(node('city-kind').value!=='castle'&&cityStyle!=='as-grown')recipe.cityStyle=cityStyle;
  if(formArea!==null&&node('city-kind').value!=='castle')recipe.settlement.targetAreaKm2=formArea;
  if(water==='island'){
   // The sea all round, but for the causeway its one road comes in over, from the
@@ -1066,6 +1099,9 @@ async function planFromWorld({keepForm=false}={}){
  });
  if(!state.site)return;
  const recipe=structuredClone(state.site.recipe);
+ const cityStyle=node('city-plan-style')?.value||'as-grown';
+ if(node('city-kind').value==='castle'||cityStyle==='as-grown')delete recipe.cityStyle;
+ else recipe.cityStyle=cityStyle;
  const services=recipe.worldContext?.town_roster?.services;
  if(services){
   recipe.settlement.temple=services.some(row=>row.kind==='temples'&&row.count>0);
@@ -1114,6 +1150,8 @@ async function planOldScene(sceneId){
    ...(saved.waterSystem?{waterSystem:saved.waterSystem}:{}),...(saved.worldContext?{worldContext:saved.worldContext}:{})};
  });
  if(!recipe)return;
+ node('city-plan-style').value=CITY_STYLE_IDS.includes(recipe.cityStyle)?recipe.cityStyle:'as-grown';
+ syncCityStyle();
  node('city-name').value=recipe.settlement.name||'City';
  setPopulation(recipe.settlement.population);
  node('city-seed').value=String(recipe.seed);
@@ -1476,6 +1514,7 @@ async function setPeople(people){
  if(short||placed<people*.97)say(t('The land here holds about {placed} of the {people} people asked for: the sea, lakes and steep ground leave no room to spread, so the city is built as densely as it can be.',{placed:number(placed),people:number(people)}));
 }
 node('city-kind').addEventListener('change',controls);
+node('city-plan-style').addEventListener('change',syncCityStyle);
 node('city-castle-replan').addEventListener('click',()=>runCommand({type:'castle.set',changes:{style:node('city-castle-plan-style').value,moat:node('city-castle-plan-moat').value}},t('Plan the castle again')));
 node('city-rebalance-apply').addEventListener('click',()=>runCommand({type:'city.rebalance'},t('Rebalance the town')));
 node('city-shortcuts-open').addEventListener('click',()=>node('city-shortcuts').showModal());
@@ -1489,6 +1528,8 @@ globalThis.CartoVoxPage?.onFlush(()=>!state.busy&&!editor.busy&&(state.saved||!s
 globalThis.CartoVoxCityBuilder={view,state,tiles,editor,overlay,history,refreshNames,panels,underground,gazetteer,lotAt,get engine(){return engine;}};
 
 status(t('Ready.'));
+fillCityStyles();
+syncCityStyle();
 node('city-tool-title').textContent=TOOL_NAMES[editor.tool]();
 offerWorld();
 renderHistory();

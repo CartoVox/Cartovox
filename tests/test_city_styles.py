@@ -1,0 +1,195 @@
+"""City styles (CB1 Phase A): named presets over the planner's own knobs."""
+import json
+
+import pytest
+
+from city_node import run
+
+STYLE_IDS = ['as-grown', 'star-fort', 'walled-medina', 'castle-town',
+             'roman-castrum', 'grid-capital']
+
+
+def test_every_style_is_a_known_recipe_bundle_and_as_grown_changes_nothing():
+    result = run("""
+const styles=await import('./web/cartovox-city-styles.js');
+const base=recipeFor(80000);
+out(styles.CITY_STYLES.map(row=>({id:row.id,name:row.name,note:row.note,
+ recipe:row.recipe?styles.styledRecipe({...base,cityStyle:row.id}):null,
+ asGrown:styles.styledRecipe({...base,cityStyle:'as-grown'})})));
+""")
+    assert [row['id'] for row in result] == STYLE_IDS
+    by = {row['id']: row for row in result}
+    assert by['as-grown']['recipe'] is None
+    # As grown is the recipe it was given: nothing new, so a city without a
+    # style plans exactly as it did before styles existed.
+    assert by['as-grown']['asGrown']['cityStyle'] == 'as-grown'
+    assert 'layout' not in by['as-grown']['asGrown']
+    assert 'townPlan' not in by['as-grown']['asGrown']
+
+    star = by['star-fort']['recipe']
+    assert star['layout'] == 'grid' and star['shape'] == 'round'
+    assert star['settlement']['walls'] is True
+    assert star['settlement']['wallMoat'] == 'wet'
+    assert star['settlement']['roadCount'] == 4
+    assert star['settlement']['citadel'] is True
+    assert star['settlement']['urbanDensity'] == 14
+    assert star['townPlan']['lotScale'] < 1
+
+    medina = by['walled-medina']['recipe']
+    assert medina['layout'] == 'organic'
+    assert medina['settlement']['wallMoat'] == 'none'
+    assert medina['settlement']['roadCount'] == 2
+    assert medina['townPlan']['irregularity'] > 2
+
+    castle = by['castle-town']['recipe']
+    assert castle['settlement']['walls'] is False
+    assert castle['settlement']['wallMoat'] == 'none'
+    assert castle['settlement']['citadelMoat'] == 'wet'
+
+    castrum = by['roman-castrum']['recipe']
+    assert castrum['shape'] == 'rectangular'
+    assert castrum['settlement']['walls'] is True
+    assert castrum['settlement']['wallMoat'] == 'dry'
+    assert castrum['settlement']['citadel'] is False
+    assert castrum['settlement']['capital'] is False
+
+    capital = by['grid-capital']['recipe']
+    assert capital['settlement']['wallMoat'] == 'wet'
+    assert capital['settlement']['capital'] is True
+    assert capital['townPlan']['blockScale'] > 1
+
+
+def test_each_style_plans_the_signature_its_name_promises():
+    result = run("""
+const styles=await import('./web/cartovox-city-styles.js');
+const rows=[];
+for(const style of styles.CITY_STYLES){
+ const made=plan.planCity({version:1,recipe:recipeFor(80000,style.id==='as-grown'?{}:{cityStyle:style.id})});
+ const layout=made.layout;
+ const townWalls=(layout?.walls||[]).filter(w=>!w.citadel);
+ rows.push({id:style.id,style:made.input.recipe.cityStyle||null,
+  districts:layout?.districts?.length??0,townWalls:townWalls.length,
+  gates:townWalls.reduce((sum,w)=>sum+(w.gates||[]).length,0),
+  moat:layout?.moat?.kind||'none',citadel:layout?.citadel?.moat||null,
+  plazas:made.intent.plazas.length,landmarks:made.intent.landmarks.map(m=>m.kind),
+  arterials:made.intent.arterials.map(a=>({class:a.class,width:a.width})),
+  notes:layout?.diagnostics||[],eras:made.intent.eras.length});
+}
+out(rows);
+""")
+    by = {row['id']: row for row in result}
+    grown = by['as-grown']
+    assert grown['style'] is None and grown['moat'] == 'none'
+    assert grown['plazas'] == 0 and grown['landmarks'] == []
+
+    star = by['star-fort']
+    assert star['style'] == 'star-fort'
+    assert (star['townWalls'], star['gates'], star['moat']) == (1, 4, 'wet')
+    assert star['citadel'] is not None
+
+    medina = by['walled-medina']
+    assert medina['style'] == 'walled-medina'
+    assert (medina['townWalls'], medina['gates'], medina['moat']) == (1, 2, 'none')
+    assert 'temple' in medina['landmarks']
+    assert any(line['class'] == 'avenue' for line in medina['arterials'])
+
+    castle = by['castle-town']
+    assert castle['style'] == 'castle-town'
+    assert castle['townWalls'] == 0 and castle['gates'] == 0
+    assert castle['moat'] == 'none'
+    assert castle['citadel'] == 'wet'
+    assert 'barracks' in castle['landmarks'] and 'temple' in castle['landmarks']
+
+    castrum = by['roman-castrum']
+    assert castrum['style'] == 'roman-castrum'
+    assert (castrum['townWalls'], castrum['gates'], castrum['moat']) == (1, 4, 'dry')
+    assert castrum['citadel'] is None
+    assert 'temple' in castrum['landmarks']
+
+    capital = by['grid-capital']
+    assert capital['style'] == 'grid-capital'
+    assert (capital['townWalls'], capital['gates'], capital['moat']) == (1, 4, 'wet')
+    assert capital['citadel'] is not None
+    assert 'palace' in capital['landmarks']
+    assert [line['class'] for line in capital['arterials']] == ['high', 'high']
+
+    # Every named style says in the plan notes what Phase A approximates; As
+    # grown has no note because nothing about it is approximate.
+    for row in result:
+        if row['id'] == 'as-grown':
+            assert row['notes'] == []
+        else:
+            assert row['notes']
+
+
+def test_the_castrum_has_four_gates_and_its_two_main_streets_cross_at_the_forum():
+    result = run("""
+const made=plan.planCity({version:1,recipe:recipeFor(80000,{cityStyle:'roman-castrum'})});
+const layout=made.layout;
+const centre=layout.arterials.nodes.find(n=>n.id==='centre')?.point||[0,0];
+const radial=layout.arterials.edges.filter(e=>e.kind==='radial');
+const through=radial.filter(e=>e.points.some(p=>Math.hypot(p[0]-centre[0],p[1]-centre[1])<1));
+const dirs=through.map(e=>{const a=e.points[0],b=e.points.at(-1);const p=Math.hypot(a[0]-centre[0],a[1]-centre[1])>Math.hypot(b[0]-centre[0],b[1]-centre[1])?a:b;return Math.round(Math.atan2(p[1]-centre[1],p[0]-centre[0])*180/Math.PI);});
+out({centre,radial:radial.length,through:through.length,dirs,
+ forum:made.intent.plazas[0]?.point||null,gates:layout.walls.filter(w=>!w.citadel).reduce((n,w)=>n+w.gates.length,0)});
+""")
+    assert result['gates'] == 4
+    assert result['forum'] == [0, 0]
+    assert result['through'] >= 2
+    # Two main streets at right angles, as a Roman surveyor set them.
+    dirs = sorted(result['dirs'])
+    assert any(abs(((a - b + 180) % 360) - 180) == 90 for a in dirs for b in dirs)
+
+
+def test_same_settlement_seed_and_style_make_the_same_city():
+    result = run("""
+const styles=await import('./web/cartovox-city-styles.js');
+const hashDoc=made=>{
+ let h=plan.bytesHash(new TextEncoder().encode(JSON.stringify(made.header)),0);
+ for(const raw of made.chunks.values())h=plan.bytesHash(raw,h);
+ h=plan.bytesHash(new Uint8Array(made.terrainFiles.height.buffer,made.terrainFiles.height.byteOffset,made.terrainFiles.height.byteLength),h);
+ h=plan.bytesHash(new TextEncoder().encode(JSON.stringify(made.terrainFiles.water)),h);
+ return h;
+};
+const rows=[];
+for(const style of styles.CITY_STYLES){
+ const recipe=recipeFor(8000,style.id==='as-grown'?{}:{cityStyle:style.id});
+ const first=await city.generateCity({version:1,recipe});
+ const again=await city.generateCity({version:1,recipe});
+ rows.push({id:style.id,style:first.header.recipe.cityStyle||null,same:hashDoc(first)===hashDoc(again),
+  note:first.header.recipe.cityStyle? (first.header.diagnostics||[]).length>0 : (first.header.diagnostics||[]).length===0});
+}
+out(rows);
+""", timeout=300)
+    for row in result:
+        assert row['same'] is True, row
+    by = {row['id']: row for row in result}
+    assert by['as-grown']['style'] is None
+    assert by['as-grown']['note'] is True
+    for style_id in STYLE_IDS[1:]:
+        assert by[style_id]['style'] == style_id, style_id
+
+
+def test_a_saved_style_city_keeps_its_style_and_plans_the_same_plan():
+    result = run("""
+const made=await city.generateCity({version:1,recipe:recipeFor(8000,{cityStyle:'walled-medina'})});
+const saved=commands.cityInput(made);
+const again=await city.generateCity(saved);
+const planOf=doc=>({walls:(doc.header.plan.walls||[]).length,
+ gates:(doc.header.plan.walls||[]).reduce((n,w)=>n+(w.gates||[]).length,0),
+ moat:doc.header.plan.moat?.kind||'none',
+ plazas:doc.header.intent.plazas.length,landmarks:doc.header.intent.landmarks.length,
+ style:doc.header.recipe.cityStyle||null});
+out({savedStyle:saved.recipe.cityStyle,first:planOf(made),again:planOf(again)});
+""", timeout=300)
+    assert result['savedStyle'] == 'walled-medina'
+    assert result['again'] == result['first']
+    assert result['first']['moat'] == 'none' and result['first']['gates'] == 2
+
+
+def test_an_unknown_style_is_refused():
+    result = run("""
+try{plan.planCity({version:1,recipe:recipeFor(3000,{cityStyle:'watch-the-skies'})});out('accepted');}
+catch(error){out(String(error.message||error));}
+""")
+    assert 'supported city style' in result

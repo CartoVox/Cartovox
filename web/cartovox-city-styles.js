@@ -1,0 +1,315 @@
+/* SPDX-License-Identifier: MIT
+ * CartoVox city styles (CB1, Phase A): named bundles over the city planner's own knobs.
+ *
+ * A style sets the street pattern, the walls and their ditch, the road count, the
+ * citadel or castle, the eras (and so the suburbs and densities), the block and plot
+ * mix, and the central places a town of that tradition puts first. It is a preset, not
+ * a second planner: the city engine still plans and fills every street, wall, lot and
+ * building. The style is saved as `recipe.cityStyle`; a city with no style is planned
+ * exactly as it was before this module existed.
+ *
+ * The star fort's angled trace, the medina's fixed edge kasbah, the castle town's
+ * retainer ring and edge temples, and the capital's walled palace precinct need
+ * geometry the planner cannot lay yet. Phase A approximates them with the plain wall,
+ * the citadel, the market and the central places, and says so in the plan's notes.
+ * Phase B brings the bastioned trace and outworks.
+ */
+
+const freeze = value => Object.freeze(value);
+
+const GRID_ROADS = freeze([0, 90, 180, 270]);
+
+const COMMON_TOWN = Object.freeze({
+  temple: true,
+  plaza: true,
+  shanty: false,
+});
+
+const style = (id, name, description, note, recipe, eras, wall, plazas, landmarks, arterials) => freeze({
+  id, name, description, note,
+  recipe,
+  eras,
+  wall,
+  plazas: plazas || freeze([]),
+  landmarks: landmarks || freeze([]),
+  arterials: arterials || freeze([]),
+});
+
+const oneEra = (density, walled) => freeze([Object.freeze({
+  id: 'e1', share: 1, walled, industry: false, density,
+})]);
+
+export const CITY_STYLES = freeze([
+  style(
+    'as-grown', 'As grown',
+    'Today’s plan, grown from the ground and the people.',
+    '',
+    null, null, 'none', [], [], [],
+  ),
+  style(
+    'star-fort', 'Star fort',
+    'A compact planned town inside a bastioned trace, with a wet moat and a citadel.',
+    'The star fort uses a plain wall for now; angled bastions and outworks come in a later pass.',
+    {
+      layout: 'grid',
+      shape: 'round',
+      settlement: {
+        ...COMMON_TOWN,
+        walls: true,
+        wallMoat: 'wet',
+        roadCount: 4,
+        roadBearings: GRID_ROADS,
+        citadel: true,
+        capital: false,
+        citadelMoat: 'auto',
+        urbanDensity: 14,
+        coreCapacity: 1.35,
+      },
+      townPlan: {
+        blockScale: 0.75, lotScale: 0.8, coverage: 0.6,
+        irregularity: 0.3, slumShare: 0,
+      },
+      worldContext: { design: { orientation_rad: 0 } },
+    },
+    oneEra(430, true), 'auto',
+    [Object.freeze({ point: freeze([0, 0]), size: 90 })],
+    [],
+    [],
+  ),
+  style(
+    'walled-medina', 'Walled medina',
+    'Dense irregular lanes and cul-de-sacs, a stone wall with few gates, a central mosque and souk, and a kasbah at the edge.',
+    'The medina’s kasbah is sited near its old town; its fixed edge site comes with the richer quarters.',
+    {
+      layout: 'organic',
+      shape: 'organic',
+      settlement: {
+        ...COMMON_TOWN,
+        walls: true,
+        wallMoat: 'none',
+        roadCount: 2,
+        roadBearings: freeze([0, 180]),
+        citadel: true,
+        capital: false,
+        citadelMoat: 'dry',
+        urbanDensity: 18,
+        coreCapacity: 1.4,
+      },
+      townPlan: {
+        blockScale: 0.95, lotScale: 0.65, coverage: 0.6,
+        irregularity: 2.4, slumShare: 0.08,
+      },
+    },
+    oneEra(510, true), 'auto',
+    [Object.freeze({ point: freeze([0, 0]), size: 110 })],
+    [Object.freeze({ point: freeze([0, 0]), kind: 'temple' })],
+    [Object.freeze({ points: freeze([freeze([-100, 0]), freeze([100, 0])]), class: 'avenue', width: 14 })],
+  ),
+  style(
+    'castle-town', 'Castle town',
+    'A castle on high ground with a wet moat, retainer quarters around it, a merchant grid on the high road, and temples at the edge.',
+    'The castle town lays its castle and merchant grid; its retainer quarters and edge temples are approximated by the castle, the market and the grid.',
+    {
+      layout: 'grid',
+      shape: 'auto',
+      settlement: {
+        ...COMMON_TOWN,
+        walls: false,
+        wallMoat: 'none',
+        roadCount: 4,
+        roadBearings: GRID_ROADS,
+        citadel: true,
+        capital: false,
+        citadelMoat: 'wet',
+        urbanDensity: 12,
+        coreCapacity: 1.2,
+      },
+      townPlan: {
+        blockScale: 0.85, lotScale: 0.9, coverage: 0.55,
+        irregularity: 0.5, slumShare: 0.02,
+      },
+      worldContext: { design: { orientation_rad: 0 } },
+    },
+    oneEra(300, false), 'none',
+    [Object.freeze({ point: freeze([0, 0]), size: 90 })],
+    [
+      Object.freeze({ point: freeze([0, 0]), kind: 'temple' }),
+      Object.freeze({ point: freeze([0, 90]), kind: 'barracks' }),
+    ],
+    [],
+  ),
+  style(
+    'roman-castrum', 'Roman castrum',
+    'A rectangular walled grid, two main streets crossing at a forum, four gates, a dry ditch and no citadel.',
+    'The castrum’s wall is a rectangle round the built grid; its forum is the central square.',
+    {
+      layout: 'grid',
+      shape: 'rectangular',
+      settlement: {
+        ...COMMON_TOWN,
+        walls: true,
+        wallMoat: 'dry',
+        roadCount: 4,
+        roadBearings: GRID_ROADS,
+        citadel: false,
+        castle: false,
+        capital: false,
+        citadelMoat: 'none',
+        urbanDensity: 10,
+        coreCapacity: 1,
+      },
+      townPlan: {
+        blockScale: 0.7, lotScale: 0.8, coverage: 0.5,
+        irregularity: 0, slumShare: 0,
+      },
+      worldContext: { design: { orientation_rad: 0 } },
+    },
+    oneEra(320, true), 'rect',
+    [Object.freeze({ point: freeze([0, 0]), size: 100 })],
+    [Object.freeze({ point: freeze([0, 0]), kind: 'temple' })],
+    [],
+  ),
+  style(
+    'grid-capital', 'Grid capital',
+    'A large rectangular walled grid on the compass, a walled palace precinct on the north–south axis, wide avenues and a wet moat.',
+    'The capital’s walled palace precinct is the citadel and a palace landmark for now; its wide avenues are the main roads.',
+    {
+      layout: 'grid',
+      shape: 'rectangular',
+      settlement: {
+        ...COMMON_TOWN,
+        walls: true,
+        wallMoat: 'wet',
+        roadCount: 4,
+        roadBearings: GRID_ROADS,
+        citadel: true,
+        capital: true,
+        citadelMoat: 'auto',
+        urbanDensity: 10,
+        coreCapacity: 1.2,
+      },
+      townPlan: {
+        blockScale: 1.1, lotScale: 1, coverage: 0.5,
+        irregularity: 0, slumShare: 0.02,
+      },
+      worldContext: { design: { orientation_rad: 0 } },
+    },
+    oneEra(360, true), 'rect',
+    [Object.freeze({ point: freeze([0, 0]), size: 120 })],
+    [Object.freeze({ point: freeze([0, -80]), kind: 'palace' })],
+    [
+      Object.freeze({ points: freeze([freeze([-120, 0]), freeze([120, 0])]), class: 'high', width: 20 }),
+      Object.freeze({ points: freeze([freeze([0, -120]), freeze([0, 120])]), class: 'high', width: 20 }),
+    ],
+  ),
+]);
+
+export const CITY_STYLE_IDS = freeze(CITY_STYLES.map(row => row.id));
+
+/** The style a recipe names, or null for none and As grown. */
+export function cityStyleOf(recipe) {
+  const id = recipe?.cityStyle;
+  if (!id || id === 'as-grown') return null;
+  return CITY_STYLES.find(row => row.id === id) || null;
+}
+
+/** Whether a recipe's cityStyle is one this app knows; As grown is always known. */
+export function isCityStyle(value) {
+  return value === undefined || value === null || value === '' || CITY_STYLE_IDS.includes(value);
+}
+
+/**
+ * The recipe a style plans with: the style's settings laid over the author's recipe.
+ * Name, people, seed, ground, water, climate and any world context stay the author's.
+ * The explicit road bearings are used only when the recipe has none of its own, so a
+ * world's approach roads are never replaced by a blank town's compass.
+ */
+export function styledRecipe(recipe) {
+  const chosen = cityStyleOf(recipe);
+  if (!chosen) return recipe;
+  const base = recipe || {};
+  const baseSettlement = base.settlement || {};
+  const out = {
+    ...base,
+    cityStyle: chosen.id,
+    layout: chosen.recipe.layout,
+    shape: chosen.recipe.shape,
+    settlement: { ...baseSettlement, ...chosen.recipe.settlement },
+    townPlan: { ...(base.townPlan || {}), ...(chosen.recipe.townPlan || {}) },
+  };
+  if (!Array.isArray(baseSettlement.roadBearings) || !baseSettlement.roadBearings.length) {
+    out.settlement = { ...out.settlement, roadBearings: chosen.recipe.settlement.roadBearings };
+  } else if (chosen.recipe.settlement.roadBearings) {
+    const { roadBearings, ...rest } = out.settlement;
+    out.settlement = { ...rest, roadBearings: baseSettlement.roadBearings };
+  }
+  if (chosen.recipe.worldContext) {
+    out.worldContext = {
+      ...(base.worldContext || {}),
+      ...chosen.recipe.worldContext,
+      design: {
+        ...(base.worldContext?.design || {}),
+        ...chosen.recipe.worldContext.design,
+      },
+    };
+  }
+  return out;
+}
+
+const STYLE_PREFIX = 'style-';
+
+function stylePrefix(chosen) {
+  return `${STYLE_PREFIX}${chosen.id}-`;
+}
+
+function hasStyleEntries(intent, prefix) {
+  return ['eras', 'walls', 'plazas', 'landmarks', 'arterials'].some(key =>
+    (intent[key] || []).some(row => String(row?.id || '').startsWith(prefix)));
+}
+
+function styleEntries(chosen) {
+  const prefix = stylePrefix(chosen);
+  const eraId = `${prefix}e1`;
+  const eras = (chosen.eras || []).map((era, i) => ({
+    ...era, id: i ? `${prefix}e${i + 1}` : eraId,
+  }));
+  const walls = chosen.wall && chosen.wall !== 'none'
+    ? [{ id: `${prefix}wall`, era: eraId, circuit: chosen.wall, gates: 'auto' }]
+    : [];
+  const plazas = (chosen.plazas || []).map((plaza, i) => ({
+    ...plaza, id: `${prefix}plaza${i ? i + 1 : ''}`,
+  }));
+  const landmarks = (chosen.landmarks || []).map((mark, i) => ({
+    ...mark, id: `${prefix}landmark${i ? i + 1 : ''}`,
+  }));
+  const arterials = (chosen.arterials || []).map((line, i) => ({
+    ...line, id: `${prefix}arterial${i ? i + 1 : ''}`,
+  }));
+  return { eras, walls, plazas, landmarks, arterials };
+}
+
+/**
+ * The input and intent a fresh style plan starts from. A style's own entries replace an
+ * earlier style's entries; the author's own eras, walls, squares, landmarks and roads
+ * stay. A saved city of the same style already carries its entries, so opening and
+ * replanning it changes nothing.
+ */
+export function applyCityStyle(input, intent) {
+  const chosen = cityStyleOf(input?.recipe);
+  if (!chosen) return { input, intent };
+  const styled = { ...input, recipe: styledRecipe(input.recipe) };
+  const prefix = stylePrefix(chosen);
+  if (hasStyleEntries(intent, prefix)) return { input: styled, intent };
+  const next = { ...intent };
+  for (const key of ['eras', 'walls', 'plazas', 'landmarks', 'arterials']) {
+    next[key] = [...(intent[key] || [])].filter(row => !String(row?.id || '').startsWith(STYLE_PREFIX));
+  }
+  const entries = styleEntries(chosen);
+  for (const key of Object.keys(entries)) next[key] = [...next[key], ...entries[key]];
+  return { input: styled, intent: next };
+}
+
+/** The style's note for the plan's notes, or ''. */
+export function cityStyleNote(recipe) {
+  return cityStyleOf(recipe)?.note || '';
+}
