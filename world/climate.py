@@ -209,6 +209,17 @@ LAND_RAIN_BELT_WIDENING = 0.135
 #: thirds of Earth's rain (packet
 #: docs/scientific-evidence/earth-rain-3-2026-10-16).
 ITCZ_SEA_LAG_YEARS = 1.0 / 12.0
+#: How far behind the sun the air over land runs, days of Earth's year: the
+#: ground and the air above it store the season's heat for weeks, so the
+#: spring equinox is colder than the autumn one. A first-order store whose
+#: time constant is ``tan(lag) / omega``; deep inland about three weeks,
+#: on a coast about a month, where the air comes in off a sea that lags
+#: more. Measured on Earth's land (TerraClimate 1991-2020, quarter-means
+#: centred on the solstices and equinoxes): Yakutia, Mongolia and the
+#: Sahara 21-22 days, the Kazakh steppe 24, western Europe and the
+#: Scandinavian coast 30-31 (docs/lake-water-balance-2026-12-10.md).
+LAND_SEASON_LAG_DAYS = (21.0, 31.0)  # inland, coast
+EARTH_YEAR_DAYS = 365.25
 #: The subpolar trough deepens with the season's temperature drop from the
 #: subtropical ridge to the trough, as the westerlies follow the meridional
 #: temperature gradient (thermal wind): strongest in winter, as on Earth.
@@ -1503,6 +1514,21 @@ class Climate:
         # zero. The rail only binds in extreme configurations.
         swing = np.clip(seasonal - self._seasonal_ref,
                         -self.cfg.max_seasonal_swing_c, self.cfg.max_seasonal_swing_c)
+        lag = self._land_season_lag()
+        if lag is not None:
+            # The land runs behind the sun (``LAND_SEASON_LAG_DAYS``): its
+            # swing is the one the sun drove some weeks before, from the
+            # coast's delay to the interior's. A delay keeps the year's
+            # warmest and coldest as warm and as cold, only later, and the
+            # annual mean where it was, whatever the shape of the sun's
+            # year (polar night included): spring still holds the winter's
+            # cold, autumn the summer's warmth.
+            inland, (coast_delay, inland_delay) = lag
+            m = self.cfg.max_seasonal_swing_c
+            coast, interior = (np.clip(self._profile(self.insolation(self.declination(q), q))
+                                       - self._seasonal_ref, -m, m)
+                               for q in (phase - coast_delay, phase - inland_delay))
+            swing = np.where(self.ocean, swing, coast + (interior - coast) * inland)
 
         # Thermal inertia. Water damps the seasonal signal hard; land follows
         # the sun far more closely, and the further from the sea the closer it
@@ -1513,6 +1539,25 @@ class Climate:
 
         t = self._annual_mean_raw + swing * damp
         return physical_temperature_c(t - self.surface_km * cfg.lapse_rate_c_per_km)
+
+    def _land_season_lag(self):
+        """How far the land runs behind the sun: each cell's share of the
+        way inland (``continentality``) and the coast's and the interior's
+        delays, as fractions of this planet's year. A store's time constant
+        is fixed, so a longer year's season outruns it less: the phase lag
+        is arctan(omega tau). None where the seasons do not come from the
+        sun's declination."""
+        if self.cfg.illumination_mode == "fixed" or self.locked is not None:
+            return None
+        cfg = self.cfg
+        year_days = float(cfg.year_length_days) * float(cfg.day_length_hours) / 24.0
+
+        def delay(days):
+            tangent = np.tan(2.0 * np.pi * days / EARTH_YEAR_DAYS) * EARTH_YEAR_DAYS / max(year_days, 1e-6)
+            return float(np.arctan(tangent)) / (2.0 * np.pi)
+
+        inland, coast = LAND_SEASON_LAG_DAYS
+        return self.continentality, (delay(coast), delay(inland))
 
     def _kept_swing(self, share):
         """The calibrated share of the seasonal swing, for this planet's year.
