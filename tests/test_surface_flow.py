@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from world.sphere import Grid
 from world.surface_flow import split_drainage
-from world.surface_topology import neighbours
+from world.surface_topology import neighbours, heading_sectors
 from world.depression_storage import StorageGeometry
 from world.depression_hierarchy import native_drainage
 
@@ -51,16 +51,28 @@ def test_split_flow_is_acyclic_downhill_conservative_and_matches_sequential(widt
     np.testing.assert_allclose(flow.accumulate(water),batched[0],rtol=1e-13,atol=1e-13)
 
 
-def test_sloping_plane_splits_by_the_existing_gradient_bracketing_rule():
+@pytest.mark.parametrize('row', [6, 1])
+def test_sloping_plane_splits_between_the_neighbours_either_side_on_the_ground(row):
+    # GR4: the pair is the two neighbours whose true bearings bracket the
+    # ground heading, the share by angle between them; row 1 is at 67.5 S,
+    # where a cell is far from square and 45-degree sectors chose wrongly.
     grid=Grid(24,12,100.);y,x=np.indices((12,24));z=1000.-x*3.-y
     land=np.ones(z.shape,bool);flow=split_drainage(grid,z,land)
-    r,c=6,10;east,north=grid.gradient(z)
+    r,c=row,10;east,north=grid.gradient(z)
     theta=np.mod(np.arctan2(-east[r,c],-north[r,c]),2*np.pi)
-    sector=theta/(np.pi/4);fraction=sector-np.floor(sector)
+    w=float(np.asarray(grid.dlon_km)[r,c]);h=float(grid.dlat_km)
+    offsets=((0,-1),(1,-1),(1,0),(1,1),(0,1),(-1,1),(-1,0),(-1,-1))
+    bearings=[np.mod(np.arctan2(dx*w,-dy*h),2*np.pi) for dx,dy in offsets]
+    k=next(k for k in range(8)
+           if np.mod(theta-bearings[k],2*np.pi)<np.mod(bearings[(k+1)%8]-bearings[k],2*np.pi))
+    fraction=np.mod(theta-bearings[k],2*np.pi)/np.mod(bearings[(k+1)%8]-bearings[k],2*np.pi)
+    index=np.arange(z.size).reshape(z.shape)
+    first=index[(r+offsets[k][1])%12,(c+offsets[k][0])%24]
+    second=index[(r+offsets[(k+1)%8][1])%12,(c+offsets[(k+1)%8][0])%24]
     assert 0<fraction<1
+    assert (flow.receiver_a[r,c],flow.receiver_b[r,c])==(first,second)
     assert flow.fraction_b[r,c]==pytest.approx(fraction)
     assert flow.fraction_a[r,c]==pytest.approx(1-fraction)
-    assert flow.receiver_a[r,c]!=flow.receiver_b[r,c]
 
 
 def test_flat_closed_world_routes_to_one_real_pit_and_keeps_every_unit():
@@ -108,7 +120,8 @@ def test_one_hillslope_pulse_fills_two_separate_pits_without_inventing_spills():
     geometry=StorageGeometry(grid,z,land)
     source=np.zeros(z.shape);source[6,10]=1000.
     east,north=grid.gradient(z)
-    sector=np.mod(np.arctan2(-east[6,10],-north[6,10]),2*np.pi)/(np.pi/4)
+    # The share by true bearing between the two neighbours (GR4).
+    sector=heading_sectors(grid,east,north)[6,10]
     southern_share=sector-np.floor(sector)
     result=geometry.fill(source,record_spills=True)
     volumes=result.depth_m*grid.cell_area_km2*1e6

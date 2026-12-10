@@ -97,3 +97,42 @@ def _step_lengths_m(grid, adjacent) -> np.ndarray:
                        np.sum(starts * ends, axis=2))
     distance[:, cells] = angle * grid.radius_km * 1000.
     return distance
+
+
+#: The eight neighbours' offsets (columns east, rows south), in the order of
+#: ``Grid.neighbors8``: N, NE, E, SE, S, SW, W, NW, clockwise from north.
+_DX = np.array([0, 1, 1, 1, 0, -1, -1, -1])
+_DY = np.array([-1, -1, 0, 1, 1, 1, 0, -1])
+
+
+def heading_sectors(grid, de, dn) -> np.ndarray:
+    """The downhill heading of every cell as a fractional neighbour index.
+
+    ``de``, ``dn`` are the slope east and north per km (``grid.gradient``).
+    The integer part names the neighbour (0 north, 1 north-east, ... 7
+    north-west) just counter-clockwise of the heading, the fraction how far
+    the heading lies toward the next one, by angle on the ground.
+
+    The pair is found in the grid's own cells, where the neighbours do lie
+    an eighth of a circle apart: a direction of (east, north) km on the
+    ground is (east / cell width, north / cell height) cells. The fraction
+    is measured between the two neighbours' true bearings, which toward the
+    poles are far from 45 degrees apart (at 80 degrees the north-east
+    neighbour lies 10 degrees east of north). GR4, 10 Dec 2026: before it
+    the ground heading was bracketed as if the cells were square.
+    """
+    de = np.asarray(de, dtype=float)
+    dn = np.asarray(dn, dtype=float)
+    dlon = np.broadcast_to(np.asarray(grid.dlon_km, dtype=float), de.shape)
+    dlat = np.broadcast_to(np.asarray(grid.dlat_km, dtype=float), de.shape)
+    two_pi = 2.0 * np.pi
+    cell = np.mod(np.arctan2(-de / dlon, -dn / dlat), two_pi) / (np.pi / 4.0)
+    first = np.floor(cell).astype(np.int64) % 8
+    second = (first + 1) % 8
+    ground = np.arctan2(-de, -dn)
+    start = np.arctan2(_DX[first] * dlon, -_DY[first] * dlat)
+    end = np.arctan2(_DX[second] * dlon, -_DY[second] * dlat)
+    span = np.mod(end - start, two_pi)
+    past = np.mod(ground - start, two_pi)
+    fraction = np.clip(past / np.maximum(span, 1e-12), 0.0, 1.0)
+    return first + fraction

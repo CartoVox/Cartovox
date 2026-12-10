@@ -411,7 +411,7 @@ def test_lakes_at_one_saddle_overflow_the_way_asked_where_both_can(lakes_apart):
     assert ways(solve_equilibrium(geometry, forcing, prefer={(a, b)})) == {(b, a), (a, 0)}
 
 
-@pytest.mark.parametrize("seed", [133, 198, 304])
+@pytest.mark.parametrize("seed", [133, 173, 198])
 def test_lakes_at_one_level_stop_trading_their_saddle(seed, monkeypatch):
     # On main before 16 October seeds 157, 187 and 442 took the storage
     # fallback after 16 solves. Which of two lakes at one saddle overflows
@@ -437,6 +437,8 @@ def test_lakes_at_one_level_stop_trading_their_saddle(seed, monkeypatch):
     # kept apart they agree with it. Since the rainforest evaporates at its
     # own coefficient (97a50da4d) 70 and 222 agree kept apart without it as
     # well, and 133, 198 and 304 are the first three among 400 that do not.
+    # Since water is shared by the neighbours' true bearings (GR4, 10 Dec
+    # 2026) 304 agrees kept apart; 173 takes its place.
     import world.lake_equilibrium as lake_equilibrium
     import world.settled_water as settled_water
     model, fields, graph, cfg = terraced_world(seed)
@@ -471,7 +473,9 @@ def test_lakes_at_one_level_stop_trading_their_saddle(seed, monkeypatch):
 # first pass; 173 was the one terrain among 700 that needed the held pass.
 # Since the rainforest evaporates at its own coefficient (97a50da4d) 173
 # agrees in the first pass, and 643 is the first among 1,501 that needs it.
-@pytest.mark.parametrize("seed", [643])
+# Since water is shared by the neighbours' true bearings (GR4, 10 Dec 2026)
+# 643 agrees in the first pass and 892 is the first among 1,600.
+@pytest.mark.parametrize("seed", [892])
 def test_lakes_trading_water_at_one_level_agree_once_their_channels_are_held(seed):
     import world.settled_water as settled_water
     model, fields, graph, cfg = terraced_world(seed)

@@ -43,7 +43,12 @@ def _valley(*, lake=True):
                   lake_evaporation_scale=0.0, lake_seepage_mm_yr=0.0)
     grid = Grid(W, H, cfg.radius_km)
     rows, cols = np.mgrid[:H, :W]
-    elev = 20.0 + 25.0 * cols + 60.0 * np.abs(rows - 12)
+    # The grid's cells are half as wide as they are tall, so a slope given
+    # per cell falls more steeply east-west on the ground. The valley sides
+    # fall 90 m a row (60 until GR4, 10 Dec 2026) so the side valley stays
+    # below the slopes around it and its river reaches the hollow, now that
+    # water is routed by the neighbours' true bearings.
+    elev = 20.0 + 25.0 * cols + 90.0 * np.abs(rows - 12)
     side = (rows < 10) & (np.abs(cols - 44) <= 3)
     elev = np.where(side, np.minimum(elev, 1300.0 + 40.0 * (10 - rows) + 80.0 * np.abs(cols - 44)), elev)
     if lake:
@@ -71,7 +76,7 @@ def test_a_river_through_a_lake_is_one_course_measured_from_its_farthest_source(
     upper = next(i for i, r in enumerate(model.rivers)
                  if r["terminal_kind"] == "lake" and int(r["path"][0]) == _cell(12, 92))
     lower = next(i for i, r in enumerate(model.rivers) if int(r["path"][0]) == lake.outlet_cell)
-    side = next(i for i, r in enumerate(model.rivers) if int(r["path"][0]) == _cell(3, 44))
+    side = next(i for i, r in enumerate(model.rivers) if int(r["path"][0]) == _cell(3, 43))
     trunk, tributary = model.river_courses
 
     assert trunk["members"] == [upper, lower]
@@ -118,7 +123,7 @@ def test_the_graph_saves_each_course_for_readers_to_name_and_draw():
     # A course is ranked, and so numbered, as its lowest traced river: the
     # river below the lake is the largest (R1); the upper river's rank (2)
     # names nothing; the side river keeps its own (3).
-    side = next(i for i, r in enumerate(model.rivers) if int(r["path"][0]) == _cell(3, 44))
+    side = next(i for i, r in enumerate(model.rivers) if int(r["path"][0]) == _cell(3, 43))
     assert trunk["rank"] == 1 and trunk["ends_in"] == "sea" and trunk["flows_into"] is None
     assert trunk["through_lakes"] == [lake.id]
     assert trunk["length_km"] == pytest.approx(model.river_courses[0]["length_km"], abs=1e-4)

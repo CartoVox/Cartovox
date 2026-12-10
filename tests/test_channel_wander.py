@@ -219,11 +219,15 @@ def test_a_sketch_grid_draws_the_waves_longer_and_its_channels_swing():
                           wander_field(Grid(WIDTH, HEIGHT, RADIUS_KM), 23).ravel())
 
 
-def test_near_the_poles_channels_do_not_run_along_the_rows():
-    # An even slope at 66-78 N falling east-north-east on the ground. A cell
-    # there is a third as wide as it is tall: measured on the ground the
-    # heading was bracketed as if the cells were square, and the east
-    # neighbour won cell after cell.
+def test_near_the_poles_channels_follow_the_ground_downhill():
+    # A slope at 66-78 N where a cell is a third as wide as it is tall.
+    # Measured from the date line along each row, its "east" distance
+    # shrinks toward the pole, so the ground actually falls about
+    # south-south-east (159 degrees): the reference is the field's own
+    # downhill bearing, not the 70 degrees it was built from. GR4 (10 Dec
+    # 2026): the swing read the heading with the slope multiplied by the
+    # cell widths, which turned polar courses toward north and south; they
+    # ran 21 degrees off the ground's fall here, and now within 10.
     grid = Grid(WIDTH, HEIGHT, RADIUS_KM)
     land = np.zeros((HEIGHT, WIDTH), bool)
     land[12:24, 120:240] = True
@@ -234,11 +238,20 @@ def test_near_the_poles_channels_do_not_run_along_the_rows():
     z = 3000.0 - 0.3 * (east_km * math.sin(bearing) + north_km * math.cos(bearing))
     elevation = np.where(land, z + np.random.default_rng(5).normal(0.0, 0.5, z.shape), -100.0)
     before, after = _routed(grid, elevation, land)
-    cells = np.flatnonzero(land.ravel() & (after >= 0))
-    along_rows = np.mean(after[cells] // WIDTH == cells // WIDTH)
-    # The split flow sends 1% of these cells along a row; the swing turned
-    # 11% that way when it read the heading on the ground, 3% now.
-    assert along_rows < 0.06
+    de, dn = grid.gradient(z)
+    xyz = np.asarray(grid.xyz).reshape(-1, 3)
+    la, lo = np.asarray(grid.lat2d).ravel(), np.asarray(grid.lon2d).ravel()
+    east = np.column_stack((-np.sin(lo), np.cos(lo), np.zeros_like(lo)))
+    north = np.column_stack((-np.sin(la) * np.cos(lo), -np.sin(la) * np.sin(lo), np.cos(la)))
+    inner = land.copy()
+    inner[[12, 23], :] = False
+    inner[:, [120, 239]] = False
+    for down in (before, after):
+        cells = np.flatnonzero(inner.ravel() & (down >= 0))
+        step = xyz[down[cells]] - xyz[cells]
+        course = math.degrees(math.atan2(np.sum(step * east[cells]), np.sum(step * north[cells])))
+        fall = math.degrees(math.atan2(-de.ravel()[cells].mean(), -dn.ravel()[cells].mean()))
+        assert abs((course - fall + 180.0) % 360.0 - 180.0) < 10.0, (course, fall)
 
 
 # -- courses across filled flats on a fine grid (flat_courses) --------------

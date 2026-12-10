@@ -168,17 +168,14 @@ def swing_channels(grid, heads, land, adjacent, seed: int, down, fixed=None,
     land = np.asarray(land, dtype=bool).ravel()
     down = np.asarray(down, dtype=np.int64).ravel()
     de, dn = grid.gradient(heads)
-    # The heading in the grid's own measure, as its eight neighbours lie
-    # (north, north-east, east, ... an eighth of a circle apart in rows and
-    # columns): the drop to each neighbour, not the drop per kilometre.
-    # Toward the poles a cell's east-west side shrinks with the cosine of
-    # the latitude while its north-south side does not, and a heading
-    # measured on the ground (at 70 degrees east-north-east, say) was
-    # bracketed as if the cells were square: the east neighbour, a few
-    # kilometres off, won cell after cell and the channels ran along rows.
-    dlon = np.broadcast_to(np.asarray(grid.dlon_km, dtype=float), heads.shape)
-    sector = (np.mod(np.arctan2(-de * dlon, -dn * float(np.mean(grid.dlat_km))), 2 * np.pi)
-              / (np.pi / 4)).ravel()
+    # The heading as the split drainage brackets it: the pair of neighbours
+    # either side of it on the ground, found in the grid's own cells, and
+    # how far toward the second by true bearing
+    # (world/surface_topology.heading_sectors). Until GR4 (10 Dec 2026) the
+    # slope here was multiplied by the cell widths, which turned polar
+    # headings toward north and south: channels there stopped swinging.
+    from .surface_topology import heading_sectors
+    sector = heading_sectors(grid, de, dn).ravel()
     heading = sector + SWING_SECTORS * swing_field
     base = np.floor(heading)
     share = heading - base

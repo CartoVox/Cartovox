@@ -14,7 +14,7 @@ import numpy as np
 
 from .depression_hierarchy import native_drainage
 from .surface_water_boundary import surface_heads
-from .surface_topology import neighbours, step_lengths_m
+from .surface_topology import heading_sectors, neighbours, step_lengths_m
 from .progress import checkpoint
 
 
@@ -107,8 +107,9 @@ def split_drainage(grid, elevation, land, *, ocean_level_m=0., native=None,
         np.maximum(steepest, slope, out=steepest)
     max_slope[land_cells] = steepest
     de, dn = grid.gradient(heads)
-    heading = np.arctan2(-de.ravel()[land_cells], -dn.ravel()[land_cells])
-    sector = np.mod(heading, 2*np.pi)/(np.pi/4)
+    # Bracketed by the neighbours that actually lie either side of the
+    # heading on the ground (GR4, world/surface_topology.heading_sectors).
+    sector = heading_sectors(grid, de, dn).ravel()[land_cells]
     if turn is not None:
         sector += np.broadcast_to(np.asarray(turn, dtype=float).ravel(), height.shape)[land_cells]
     lower = np.floor(sector)
