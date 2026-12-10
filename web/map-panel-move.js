@@ -396,8 +396,15 @@
         });
         foldState(e);
       }
-      const handle = ev => (!e.enabled || e.enabled()) && (ev.target.closest('.map-panel-grip') === grip ||
-        !ev.target.closest('button,a,input,select,textarea,label,[contenteditable="true"],[role="tab"]'));
+      // A control in the heading keeps its own press. A menu's <summary>
+      // there (Map layers' Download) is one; a heading that is itself a
+      // summary (a workbench) is still the handle.
+      const handle = ev => {
+        if (e.enabled && !e.enabled()) return false;
+        if (ev.target.closest('.map-panel-grip') === grip) return true;
+        const control = ev.target.closest('button,a,input,select,textarea,label,summary,[contenteditable="true"],[role="tab"]');
+        return !control || control === head;
+      };
       head.addEventListener('pointerdown', ev => {
         if (ev.button !== 0 || drag || !visible(layout) || !handle(ev)) return;
         sync(); if (!area) return;

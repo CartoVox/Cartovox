@@ -160,7 +160,8 @@ def test_the_chip_on_screen_keeps_the_turn(atlas_page, tmp_path):
     open_world_export_formats(page)
     chip = page.locator("#btn-dl-stretched")
     assert chip.get_attribute("aria-label") == "Current map as shown: Stretched, turned 90° E"
-    assert chip.get_attribute("data-tip") == "Current map as shown: Stretched, turned 90° E"
+    # The name carries the "as shown" detail; the tip says what a click saves.
+    assert chip.get_attribute("data-tip") == "Save the map exactly as it is shown on screen."
     name, turned = _download(page, "btn-dl-stretched", tmp_path)
     assert name == "Meridian Test World - Physical relief - Stretched - turned 90° E.png", name
     saved_from = [url for url in asked if "centre_lon=90" in url]
