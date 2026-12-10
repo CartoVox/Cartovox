@@ -1638,6 +1638,10 @@
       }
 
       let displayedWorld = null;
+      // The camera a picture still loading keeps. A reselect while it loads
+      // (an appearance change reloads the catalogue, then reopens the map)
+      // cannot measure the plate, and fell back to the whole world.
+      let loadingCamera = null;
       function displayMapView(view, previous = null, camera = null) {
         if (!state.activeWorldId || !view?.available || !view.url) return;
         const displayTicket = ++displayVersion;
@@ -1677,6 +1681,7 @@
         state.mapZoom = reset.zoom;
         state.mapPan = reset.pan;
         const retainedPosition = {zoom: state.mapZoom, x: state.mapPan.x, y: state.mapPan.y};
+        loadingCamera = keepCamera ? { worldId, camera } : null;
         // Seen before at the density it would settle on: show that drawing
         // straight away rather than the plain sheet and then the swap.
         const detail = context.mapDetailTarget?.(view);
@@ -1726,6 +1731,7 @@
               || state.activeLayer !== view.id
               || image.getAttribute('src') !== shownUrl) return;
           setMapFiltering(image, false);
+          loadingCamera = null;
           // A gesture made while this image loads is a newer camera choice.
           if (keepCamera && state.mapZoom === retainedPosition.zoom
               && state.mapPan.x === retainedPosition.x && state.mapPan.y === retainedPosition.y) {
@@ -1828,7 +1834,8 @@
         const view = state.mapCatalog.find(item => item.id === viewId);
         if (!view || !view.available) return false;
         const previous = state.mapCatalog.find(item => item.id === state.activeLayer);
-        const camera = options.preserveCamera === false ? null : context.captureMapCamera?.();
+        const camera = options.preserveCamera === false ? null : context.captureMapCamera?.()
+          || (loadingCamera?.worldId === state.activeWorldId ? loadingCamera.camera : null);
         if (windSeason(view)) {
           // A named sheet is an explicit season choice; do not silently open
           // a differently named sheet because of the previous preference.
