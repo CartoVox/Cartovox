@@ -72,7 +72,8 @@ BLEED = 2
 #: 24: subpixel coverage of shelf and reef class edges.
 #: 25: local signed contours and circular tile sampling for marine biome classes.
 #: 27: signed elevation shore contours and saved dry hollows tinted in native relief.
-VERSION = 28
+#: 29: zoomed rivers find the finer ground, their saved course the guide (world/river_zoom.py).
+VERSION = 29
 #: Tile pixels per device pixel the map shows a level at. The map takes the
 #: first level with at least the screen's device pixels (web/map-tiles.js),
 #: so a level is shown at one to two of its pixels a device pixel, about 1.5
@@ -1019,10 +1020,20 @@ def _build_level_runs(source, courses, sheet_width):
     return runs
 
 
-def _flat_tile_runs(source, sheet_width, reach):
+def _flat_tile_runs(source, sheet_width, reach, *, junctions=False):
     runs = _runs_at(source, sheet_width)
     if not runs:
         return
+    if junctions:
+        # Refined runs bend between their vertices: a tributary ending
+        # partway along a leg gets a vertex there (world/river_zoom.py).
+        from .river_zoom import with_junctions
+        with source.level_run_lock:
+            kept = source.level_runs.get(("junctions", sheet_width))
+            if kept is None:
+                kept = with_junctions(runs)
+                source.level_runs[("junctions", sheet_width)] = kept
+        runs = kept
     # Reuse course extents across tiles, and reject invisible courses in
     # NumPy instead of walking every vertex for every request.
     with source.level_run_lock:
@@ -1900,7 +1911,17 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
     reach = np.array((bounds["x"] - 8, bounds["y"] - 8,
                       bounds["x"] + TILE_SIZE + 8, bounds["y"] + TILE_SIZE + 8)) / scale
     if options["rivers"] and projection == 'equirectangular':
-        for points, weight, turn in _flat_tile_runs(source, bounds["width"], reach):
+        # Zoomed in past the saved cells, each river finds the finer ground
+        # the tile shades, its saved course the guide (world/river_zoom.py).
+        from . import river_zoom
+        heights = river_zoom.ground_sampler(source, scale)
+        for points, weight, turn in _flat_tile_runs(source, bounds["width"], reach,
+                                                    junctions=heights is not None):
+            if heights is not None:
+                shift = turn * source.columns
+                points = river_zoom.refine_run(
+                    points, heights, scale,
+                    (reach[0] - shift, reach[1], reach[2] - shift, reach[3]))
             p = points * scale - (bounds["x"], bounds["y"])
             p[:, 0] += turn * bounds["width"]
             if (p[:, 0].max() < -8 or p[:, 0].min() > TILE_SIZE + 8
