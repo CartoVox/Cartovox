@@ -58,6 +58,7 @@ outputs/
 !/docs/design/flat-worlds.md
 !/docs/design/ringworlds.md
 !/docs/design/torus-worlds.md
+!/docs/design/geodesic-grid.md
 !/docs/design/one-map-shell.md
 !/docs/design/1.0-polish-plan.md
 !/docs/design/shaped-create-audit-2026-12-07.md
