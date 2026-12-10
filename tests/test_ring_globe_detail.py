@@ -193,3 +193,26 @@ def test_coarse_rings_and_previews_read_the_saved_cells(worlds, tmp_path):
     fine = PlanarGrid(300, 24, 50, edge="ring")
     assert detail.detailed(source, fine, cfg, destination, make=False) is source
     assert not (destination / detail.DETAIL_FILE).exists()
+
+
+def test_a_ring_build_reads_its_belt_finer_and_rebuilds_the_same_without_its_globe(worlds, tmp_path):
+    import dataclasses
+    import shutil
+    from world import flat_world
+    from world.config import load_saved_config
+    simulated(worlds)
+    directory = tmp_path / "ring"
+    cfg = dataclasses.replace(config(ring_inclination_deg=35, ring_node_deg=20, civilisation="none"),
+                              width=180, height=90, out_dir=str(directory))
+    lines = []
+    flat_world.build(cfg, log_callback=lines.append)
+    assert any("globe read along the belt" in line and "resimulated" in line for line in lines)
+    with np.load(directory / detail.DETAIL_FILE) as kept:
+        assert int(kept["scale"]) == 4
+    with np.load(directory / "world_data.npz") as data:
+        first = data["elevation"].copy()
+    saved, _ = load_saved_config(json.loads((directory / "world_config.json").read_text()))
+    shutil.rmtree(worlds / "source")
+    flat_world.build(saved)
+    with np.load(directory / "world_data.npz") as data:
+        np.testing.assert_array_equal(data["elevation"], first)
