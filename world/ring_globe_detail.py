@@ -308,27 +308,40 @@ def window(task) -> dict:
                               (OVERLAP * scale, OVERLAP * scale))}
 
 
-def _run(tasks, progress=None):
-    """Every window, on worker processes when this machine has room for
-    them, in the order given; the same bytes either way."""
+def _run(tasks, progress=None) -> list:
+    """Every window, in the order given, on worker processes when this
+    machine has room for them; the same bytes either way. A pool that
+    cannot run (a worker that could not start or was stopped) leaves the
+    windows to be built here, one after another."""
     from .continent_generation import worker_count
+    results = []
+
+    def done(result):
+        results.append(result)
+        if progress is not None:
+            progress(len(results) / len(tasks))
+
     workers = worker_count(len(tasks), worker_bytes=WINDOW_BYTES)
-    if workers <= 1:
-        for number, task in enumerate(tasks):
-            yield window(task)
-            if progress is not None:
-                progress((number + 1) / len(tasks))
-        return
-    import multiprocessing
-    from concurrent.futures import ProcessPoolExecutor
-    from .power_throttling import keep_full_speed
-    context = multiprocessing.get_context("spawn")
-    with ProcessPoolExecutor(max_workers=workers, mp_context=context,
-                             initializer=keep_full_speed) as pool:
-        for number, result in enumerate(pool.map(window, tasks)):
-            yield result
-            if progress is not None:
-                progress((number + 1) / len(tasks))
+    if workers > 1:
+        import multiprocessing
+        from concurrent.futures import ProcessPoolExecutor
+        from concurrent.futures.process import BrokenProcessPool
+        from .power_throttling import keep_full_speed
+        pool = ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn"),
+                                   initializer=keep_full_speed)
+        try:
+            for result in pool.map(window, tasks):
+                done(result)
+        except BrokenProcessPool:
+            results.clear()
+        finally:
+            # A build stopped part way (``progress`` raising) drops the queued windows.
+            pool.shutdown(wait=True, cancel_futures=True)
+        if len(results) == len(tasks):
+            return results
+    for task in tasks[len(results):]:
+        done(window(task))
+    return results
 
 
 def resimulated(world_dir, coarse: np.ndarray, band: np.ndarray, scale: int,
@@ -344,9 +357,17 @@ def resimulated(world_dir, coarse: np.ndarray, band: np.ndarray, scale: int,
     world_dir = str(world_dir)
     _FIELDS.clear()
     try:
-        height, width = _globe_fields(world_dir)[0]["elevation"].shape
+        fields = _globe_fields(world_dir)[0]
+        height, width = fields["elevation"].shape
         if (height, width) != coarse.shape:
             raise ValueError("the saved globe changed size since its snapshot")
+        # The ring's snapshot is its ground: a globe edited since is not
+        # mixed into it (world/ringworld.py read_globe_source makes the same).
+        saved = np.asarray(fields["elevation"], dtype=np.float32)
+        if "land" in fields:
+            saved = np.where(fields["land"] > 0.5, np.maximum(saved, 0.5), np.minimum(saved, -0.5))
+        if not np.array_equal(saved, coarse):
+            raise ValueError("the saved globe changed since the ring's snapshot")
         total = np.zeros((height * scale, width * scale), dtype=np.float32)
         weight = np.zeros_like(total)
         tasks = [(world_dir, tile, scale) for tile in _tiles(band, scale, downscale.MARGIN_CELLS)]

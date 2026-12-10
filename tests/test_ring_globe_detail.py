@@ -236,3 +236,17 @@ def test_trusted_real_earth_coasts_follow_the_measured_coast_bitmap(worlds, monk
     assert (heights[61:63, 121:123] > 0).all()
     untrusted = detail.observed(coarse, np.ones(coarse.shape, bool), 4)
     assert untrusted[20, 240] < 0 and (untrusted[31:110, 170] > 0).all()
+
+
+def test_a_globe_edited_after_the_snapshot_is_not_mixed_into_the_ring(worlds, tmp_path):
+    ground = simulated(worlds)
+    grid = PlanarGrid(300, 24, 50, edge="ring")
+    cfg = config(ring_inclination_deg=35, ring_node_deg=20)
+    destination = tmp_path / "ring"
+    destination.mkdir()
+    first = detail.detailed(ringworld.read_globe_source(cfg, destination), grid, cfg, destination)
+    np.savez_compressed(worlds / "source" / "world_data.npz", elevation=ground + 900, land=ground + 900 > 0)
+    moved = config(ring_inclination_deg=70, ring_node_deg=-60)
+    again = detail.detailed(ringworld.read_globe_source(moved, destination), grid, moved, destination)
+    # The snapshot still holds the old globe; the kept belt is read as it is.
+    np.testing.assert_array_equal(again.fine, first.fine)
