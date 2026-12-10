@@ -664,3 +664,29 @@ def test_advanced_settings_edits_undo_redo_and_survive_a_reset(atlas_page):
         "([name, value]) => Number(state.settingsValues[name]) === Number(value)", arg=[name, changed])
 
 
+
+
+@pytest.mark.viewports("desktop", "laptop", "minimum")
+def test_fit_to_my_memory_names_the_grid_and_peak_before_building(atlas_page):
+    from e2e.test_v082_flow import open_create
+
+    page = open_create(atlas_page)
+    page.locator("#create-step-build").click()
+    page.locator("#create-stage-build").wait_for(state="visible")
+
+    page.locator(".create-make-option:has(#create-make-fit)").click()
+    expect(page.locator("#create-fit-memory")).to_be_visible()
+    page.locator("#header-fit-memory").fill("2")
+    page.locator("#header-fit-memory").press("Tab")
+    page.locator("#create-cost-details > summary").click()
+
+    preflight = page.locator("#create-generation-preflight")
+    fit = preflight.locator(".preflight-fit")
+    expect(fit).to_be_visible(timeout=30_000)
+    expect(fit).to_contain_text("Fit to my memory")
+    expect(fit).to_contain_text("360 × 180")
+    expect(fit).to_contain_text("cells")
+    expect(fit).to_contain_text("km at the equator")
+    expect(page.locator("#create-build-output")).to_contain_text("360 × 180")
+    expect(page.locator("#btn-generate-full")).to_have_text(
+        "Create fit-to-memory world")
