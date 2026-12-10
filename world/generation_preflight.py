@@ -132,12 +132,22 @@ MEASURED_PEAK_BYTES = (
     (360 * 180, 1300 * MIB, 1378 * MIB),    # Sketch
     (720 * 360, 2153 * MIB, 2391 * MIB),    # Quick
     (1440 * 720, 5265 * MIB, 5265 * MIB),  # Full
-    # 2880 x 1440. The first Linux reference laptop measurement reached a 7,628 MiB serial
-    # high-water before the host OOM killed the run; the four-season run was
-    # cut off before its climate peak. Both columns keep that measured serial
-    # high-water as the conservative bound until the repeat measurements
-    # finish.
-    (2880 * 1440, 7628 * MIB, 7628 * MIB),
+    # 2880 x 1440, measured on the Linux reference laptop (Intel Core Ultra 9 275HX, 24 cores,
+    # 30 GB) on 10 December 2026 with the compiled transport kernel, the
+    # starter brief and seed 20260914, in two real builds:
+    #   one season at a time (--climate-workers 1): 5,656 MiB peak RSS;
+    #   four at once (--climate-workers 4): 10,369 MiB peak RSS.
+    # Both builds reached their climate high-water before the owner's host
+    # shutdown stopped them after that stage; that high-water is the measured
+    # peak written here. The package stayed below the 90/85 C gate and the
+    # machine kept more than 8 GB free. The /tmp sandboxes were deleted.
+    # Reproduce with scripts/benchmark_generation.py:
+    #   python -m scripts.benchmark_generation --output /tmp/fit2880 \
+    #     --tier full --grid 2880x1440 --seed 20260914 --climate-workers 1
+    # and the same line with --climate-workers 4. The row is the largest
+    # measured grid; fit_grid stops there rather than extrapolate an
+    # unmeasured grid.
+    (2880 * 1440, 5656 * MIB, 10369 * MIB),
 )
 MEASURED_SEASONS = 4
 # Headroom over the measurement for other seeds, presets and imported terrain.
@@ -153,7 +163,7 @@ REAL_EARTH_SOURCE_GRID = (1440, 720)
 
 def _measured_peak(cells: int, column: int) -> float:
     """One column of MEASURED_PEAK_BYTES at ``cells``: a straight line between
-    the measured tiers, and the last measured slope past Full."""
+    the measured grids, and the last measured slope past the largest one."""
     points = [(row[0], row[column]) for row in MEASURED_PEAK_BYTES]
     if cells <= points[0][0]:
         (c0, b0), (c1, b1) = points[0], points[1]
@@ -166,8 +176,9 @@ def _measured_peak(cells: int, column: int) -> float:
 def memory_estimate(cfg: Any, *, workers: Optional[int] = None) -> Dict[str, Any]:
     """The simulation's peak memory for this grid, against the machine now.
 
-    Interpolated in grid cells between the measured tiers, and extended along
-    the last measured slope for a grid larger than Full. The seasons a run on
+    Interpolated in grid cells between the measured grids, and extended along
+    the last measured slope for a grid larger than the largest measured one.
+    The seasons a run on
     this machine would solve side by side now (``workers``, decided here when
     not given) move it in a straight line from the one-season peak to the
     four-season bound. The allowance used by ``workers_for`` budgets each
