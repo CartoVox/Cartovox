@@ -325,6 +325,15 @@
     max-width: calc(100% - var(--sculpt-map-start) - 24px);
   }
 }
+@media (max-width: 1099px) {
+  /* The docked desk puts the map beside the column instead of under it, so
+     the stage offset above would push the pending-edits bar past the map's
+     right edge. Centre it in the viewport it is actually in. */
+  #app #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready[open]) .sculpt-change-bar {
+    left: 50%;
+    max-width: calc(100% - 24px);
+  }
+}
 @media (max-width: 899px) {
   /* Enlarged/translated headers need room for the scrolling settings pane.
      The reading strip shrinks to the coordinates while editing (world-

@@ -255,3 +255,9 @@
 .travel-contagion-realms { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin: var(--space-2) 0; }
 .travel-contagion-realm { display: inline-flex; align-items: center; gap: var(--space-1); }
 }
+
+@layer workspaces {
+/* The longest origin name ("Westhaven · Westreach") keeps its whole words
+   and the arrow in the Contagion map's narrow controls. */
+#travel-contagion-origin { min-width: 12rem; }
+}
