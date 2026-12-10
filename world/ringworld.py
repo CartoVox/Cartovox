@@ -371,6 +371,11 @@ class GlobeSource:
     biomes: np.ndarray | None
     lakes: np.ndarray | None
     custom_biomes: tuple
+    #: The finer heights a built ring reads along its belt, on a globe grid
+    #: whole times finer than ``elevation`` (world/ring_globe_detail.py), and
+    #: how they were made ("observed" or "resimulated"); None reads ``elevation``.
+    fine: np.ndarray | None = None
+    fine_kind: str = ""
 
 
 def read_globe_source(cfg, destination=None):
@@ -447,15 +452,28 @@ def read_globe_source(cfg, destination=None):
 
 
 def globe_floor(grid, cfg, destination=None, *, source=None):
-    """Sample heights and discrete land classes on the same globe pixel centres."""
+    """Sample heights and discrete land classes on the same globe pixel centres.
+
+    A built ring (``destination`` given) reads the globe at its own detail
+    along its belt, as its build kept it (world/ring_globe_detail.py
+    ``detailed``; the build makes it): heights and land from the finer
+    source, the biomes the saved globe's nearest cell's. The candidate
+    preview, with no destination, reads the saved cells."""
     from .map_tiles import _sample_points
     if source is None:
         source = read_globe_source(cfg, destination)
+    if destination is not None and source.fine is None:
+        from .ring_globe_detail import detailed
+        source = detailed(source, grid, cfg, destination, make=False)
     lon, lat = globe_coordinates(grid, cfg)
     rows, columns = source.elevation.shape
     sx = (lon / math.tau + 0.5) * columns - 0.5
     sy = (0.5 - lat / math.pi) * rows - 0.5
-    sampled = _sample_points(source.elevation, sx, sy)
+    heights = source.elevation if source.fine is None else source.fine
+    scale = heights.shape[1] // columns
+    fx = (lon / math.tau + 0.5) * heights.shape[1] - 0.5
+    fy = (0.5 - lat / math.pi) * heights.shape[0] - 0.5
+    sampled = _sample_points(heights, fx, fy) if scale > 1 else _sample_points(source.elevation, sx, sy)
     if cfg.ring_globe_land_mode in ("adjusted", "adjusted_biomes"):
         # Re-level the copied sea (as a globe with more or less water would
         # stand) so the open floor, the rim walls left out, holds the land
@@ -466,7 +484,8 @@ def globe_floor(grid, cfg, destination=None, *, source=None):
     biomes = None
     if source.biomes is not None:
         ids = _sample_points(source.biomes, sx, sy, nearest=True)
-        dry = _sample_points(source.elevation, sx, sy, nearest=True) > 0
+        dry = (_sample_points(source.elevation, sx, sy, nearest=True) > 0 if scale == 1
+               else _sample_points(heights, fx, fy, nearest=True) > 0)
         if source.lakes is not None:
             dry &= ~_sample_points(source.lakes, sx, sy, nearest=True).astype(bool)
         from .biomes import BIOME_INDEX

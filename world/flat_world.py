@@ -200,6 +200,19 @@ def _build(cfg, log_callback, progress_callback, preview_callback, globe_source)
     progress(0.05, "plates")
     rng = np.random.default_rng(int(cfg.seed))
     t = time.time()
+    if grid.edge == "ring" and cfg.ring_globe:
+        # The globe read at the ring's own detail along its belt (RD49).
+        from .ring_globe_detail import detailed, report
+        from .ringworld import read_globe_source
+        if globe_source is None:
+            globe_source = read_globe_source(cfg, out_dir)
+        globe_source = detailed(globe_source, grid, cfg, out_dir,
+                                progress=lambda share: progress(0.05 + 0.04 * share, "plates"))
+        read = report(globe_source, grid, cfg)
+        if read["scale"] > 1:
+            say(f"  globe read along the belt at {read['read_cell_deg']} degree cells, "
+                f"{read['scale']}x its saved {read['source_cell_deg']} ({read['kind']}), "
+                f"in {time.time() - t:.1f} s")
     tec = flat_tectonics.build(grid, cfg, rng, destination=out_dir, globe_source=globe_source)
     if cfg.terrain_heightmap_path:
         from .terrain_import import import_heightfield
