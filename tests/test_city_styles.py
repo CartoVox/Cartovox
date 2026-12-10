@@ -145,11 +145,15 @@ def test_same_settlement_seed_and_style_make_the_same_city():
     result = run("""
 const styles=await import('./web/cartovox-city-styles.js');
 const hashDoc=made=>{
- let h=plan.bytesHash(new TextEncoder().encode(JSON.stringify(made.header)),0);
- for(const raw of made.chunks.values())h=plan.bytesHash(raw,h);
- h=plan.bytesHash(new Uint8Array(made.terrainFiles.height.buffer,made.terrainFiles.height.byteOffset,made.terrainFiles.height.byteLength),h);
- h=plan.bytesHash(new TextEncoder().encode(JSON.stringify(made.terrainFiles.water)),h);
- return h;
+ const enc=new TextEncoder();
+ let h=0x811c9dc5;
+ const add=bytes=>{h=parseInt(plan.bytesHash(bytes,h),16);};
+ add(enc.encode(JSON.stringify(made.header)));
+ for(const raw of made.chunks.values())add(raw);
+ add(new Uint8Array(made.terrainFiles.height.buffer,made.terrainFiles.height.byteOffset,made.terrainFiles.height.byteLength));
+ add(enc.encode(JSON.stringify(made.terrainFiles.water)));
+ add(enc.encode(JSON.stringify(made.names||null)));
+ return h.toString(16).padStart(8,'0');
 };
 const rows=[];
 for(const style of styles.CITY_STYLES){
