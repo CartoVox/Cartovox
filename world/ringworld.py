@@ -474,6 +474,7 @@ def globe_floor(grid, cfg, destination=None, *, source=None):
     fx = (lon / math.tau + 0.5) * heights.shape[1] - 0.5
     fy = (0.5 - lat / math.pi) * heights.shape[0] - 0.5
     sampled = _sample_points(heights, fx, fy) if scale > 1 else _sample_points(source.elevation, sx, sy)
+    ground = sampled
     if cfg.ring_globe_land_mode in ("adjusted", "adjusted_biomes"):
         # Re-level the copied sea (as a globe with more or less water would
         # stand) so the open floor, the rim walls left out, holds the land
@@ -484,8 +485,9 @@ def globe_floor(grid, cfg, destination=None, *, source=None):
     biomes = None
     if source.biomes is not None:
         ids = _sample_points(source.biomes, sx, sy, nearest=True)
+        # Read finer, the ring's own land is the globe's dry ground.
         dry = (_sample_points(source.elevation, sx, sy, nearest=True) > 0 if scale == 1
-               else _sample_points(heights, fx, fy, nearest=True) > 0)
+               else ground > 0)
         if source.lakes is not None:
             dry &= ~_sample_points(source.lakes, sx, sy, nearest=True).astype(bool)
         from .biomes import BIOME_INDEX
