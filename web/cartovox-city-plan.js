@@ -462,6 +462,36 @@ const STREAM_WIDTH_M=40,STREAM_MIN_AREA_M2=20000;
 const ISLAND_CITY_REACH=1.45;
 
 /* A water body as a polygon (a river line becomes its two banks). */
+/* Fill the built rectangle: every buildable cell inside the footprint's bounding
+   box joins it at `era`'s density, so the castrum and capital blocks reach the wall's
+   corners rather than leaving four fields inside the circuit. Returns cells added. */
+function fillRectFootprint(grid,foot,{eras,era}){
+ const last=Math.max(0,Math.min(eras.length-1,era));
+ const density=eras[last].density*grid.cell*grid.cell/10000;
+ let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+ for(let i=0;i<grid.n;i++){
+  if(!foot.inside[i])continue;
+  const c=i%grid.cols,r=(i-c)/grid.cols,x=grid.origin[0]+(c+.5)*grid.cell,y=grid.origin[1]+(r+.5)*grid.cell;
+  x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);
+ }
+ if(!(x1>=x0&&y1>=y0))return 0;
+ let added=0;
+ const r0=Math.max(0,Math.floor((y0-grid.origin[1])/grid.cell-.5)),r1=Math.min(grid.rows-1,Math.ceil((y1-grid.origin[1])/grid.cell-.5));
+ const c0=Math.max(0,Math.floor((x0-grid.origin[0])/grid.cell-.5)),c1=Math.min(grid.cols-1,Math.ceil((x1-grid.origin[0])/grid.cell-.5));
+ for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++){
+  const x=grid.origin[0]+(c+.5)*grid.cell,y=grid.origin[1]+(r+.5)*grid.cell;
+  if(x<x0||x>x1||y<y0||y>y1)continue;
+  const i=r*grid.cols+c;
+  if(foot.inside[i]||!grid.buildable[i])continue;
+  foot.inside[i]=1;foot.era[i]=last;foot.capacity[i]=density;added++;
+ }
+ if(added){
+  foot.placed+=added*density;
+  foot.reached=foot.placed>=foot.need*.995;
+ }
+ return added;
+}
+
 /* A closed line round `ring`, pushed `offset` metres out from `centre`: a wall's moat. */
 function moatRing(ring,offset,centre){
  const points=ring.length>1&&ring[0][0]===ring.at(-1)[0]&&ring[0][1]===ring.at(-1)[1]?ring.slice(0,-1):ring;
@@ -948,6 +978,12 @@ export function planCity(raw){
  const kept=keptCells(input.state,grid,eras);
  const reground=(Array.isArray(input.state?.reground)?input.state.reground:[]).filter(b=>Array.isArray(b)&&b.length===4);
  if(kept)pinFootprint(grid,foot,kept.era,{boxes:reground,eras});
+ // A rectangular style's town is its walled rectangle: square off the grown
+ // footprint to the built rectangle's bounding box, filling every buildable
+ // cell (the corners included) at the walled era's density. The wall planner
+ // then traces the same rectangle round it.
+ const rectWall=intent.walls?.find(wall=>wall.circuit==='rect');
+ if(rectWall)fillRectFootprint(grid,foot,{eras,era:Math.max(0,eras.findIndex(row=>row.id===rectWall.era))});
  const harbours=planHarbours(field,grid,foot,population,!!(recipe.settlement.port||recipe.settlement.capital));
  // A replan keeps the high roads the city has, re-routing only those the changed edits reach.
  const roads=kept&&Array.isArray(input.state?.roads?.lines)?{lines:input.state.roads.lines,nodes:input.state.roads.nodes,boxes:reground}:null;

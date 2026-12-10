@@ -59,7 +59,7 @@ export const NOTES=[
  'The medina’s kasbah is sited near its old town; its fixed edge site comes with the richer quarters.',
  'The castle town lays its castle and merchant grid; its retainer quarters and edge temples are approximated by the castle, the market and the grid.',
  'The castrum’s wall is a rectangle round the built grid; its forum is the central square.',
- 'The capital’s walled palace precinct is the citadel and a palace landmark for now; its wide avenues are the main roads.',
+ 'The capital’s palace precinct is a walled rectangle with its own gate; the citadel stands beside it and its wide avenues are the main roads.',
 ];
 
 const fill=(template,values)=>template.replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));

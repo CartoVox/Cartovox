@@ -19,7 +19,7 @@ STYLES = [
     ('walled-medina', 'Ummauerte Medina', 'Die Kasbah der Medina'),
     ('castle-town', 'Burgstadt', 'Die Burgstadt legt Burg'),
     ('roman-castrum', 'Römisches Kastell', 'Die Mauer des Kastells'),
-    ('grid-capital', 'Rasterhauptstadt', 'Der ummauerte Palastbezirk'),
+    ('grid-capital', 'Rasterhauptstadt', 'Der Palastbezirk der Hauptstadt'),
 ]
 
 
@@ -133,7 +133,8 @@ def test_city_styles_choose_each_plan_and_show_its_signature(atlas_page):
             assert 'temple' in plan['landmarks']
             assert any(abs(p[0]) <= 1 and abs(p[1]) <= 1 for p in plan['plazaPoints'])
         elif style_id == 'grid-capital':
-            assert (plan['townWalls'], plan['gates'], plan['moat']) == (1, 4, 'wet')
+            assert (plan['townWalls'], plan['moat']) == (2, 'wet')
+            assert plan['gates'] >= 4
             assert plan['citadel'] is not None
             assert 'palace' in plan['landmarks']
             assert plan['arterialClasses'] == ['high', 'high']

@@ -25,7 +25,7 @@ const COMMON_TOWN = Object.freeze({
   shanty: false,
 });
 
-const style = (id, name, description, note, recipe, eras, wall, plazas, landmarks, arterials) => freeze({
+const style = (id, name, description, note, recipe, eras, wall, plazas, landmarks, arterials, palaceWalls) => freeze({
   id, name, description, note,
   recipe,
   eras,
@@ -33,6 +33,7 @@ const style = (id, name, description, note, recipe, eras, wall, plazas, landmark
   plazas: plazas || freeze([]),
   landmarks: landmarks || freeze([]),
   arterials: arterials || freeze([]),
+  palaceWalls: palaceWalls || freeze([]),
 });
 
 const oneEra = (density, walled) => freeze([Object.freeze({
@@ -157,6 +158,7 @@ export const CITY_STYLES = freeze([
         citadelMoat: 'none',
         urbanDensity: 10,
         coreCapacity: 1,
+        districtPattern: 'grid',
       },
       townPlan: {
         blockScale: 0.7, lotScale: 0.8, coverage: 0.5,
@@ -172,7 +174,7 @@ export const CITY_STYLES = freeze([
   style(
     'grid-capital', 'Grid capital',
     'A large rectangular walled grid on the compass, a walled palace precinct on the north–south axis, wide avenues and a wet moat.',
-    'The capital’s walled palace precinct is the citadel and a palace landmark for now; its wide avenues are the main roads.',
+    'The capital’s palace precinct is a walled rectangle with its own gate; the citadel stands beside it and its wide avenues are the main roads.',
     {
       layout: 'grid',
       shape: 'rectangular',
@@ -187,6 +189,7 @@ export const CITY_STYLES = freeze([
         citadelMoat: 'auto',
         urbanDensity: 10,
         coreCapacity: 1.2,
+        districtPattern: 'grid',
       },
       townPlan: {
         blockScale: 1.1, lotScale: 1, coverage: 0.5,
@@ -196,11 +199,13 @@ export const CITY_STYLES = freeze([
     },
     oneEra(360, true), 'rect',
     [Object.freeze({ point: freeze([0, 0]), size: 120 })],
-    [Object.freeze({ point: freeze([0, -80]), kind: 'palace' })],
+    [Object.freeze({ point: freeze([0, -105]), kind: 'palace' })],
     [
       Object.freeze({ points: freeze([freeze([-120, 0]), freeze([120, 0])]), class: 'high', width: 20 }),
-      Object.freeze({ points: freeze([freeze([0, -120]), freeze([0, 120])]), class: 'high', width: 20 }),
+      // The wide avenue runs from the south gate to the palace gate.
+      Object.freeze({ points: freeze([freeze([0, 140]), freeze([0, -20])]), class: 'high', width: 20 }),
     ],
+    [Object.freeze({ id: 'palace-wall', circuit: freeze([freeze([-110, -190]), freeze([110, -190]), freeze([110, -20]), freeze([-110, -20])]), gates: 'auto' })],
   ),
 ]);
 
@@ -273,9 +278,14 @@ function styleEntries(chosen) {
   const eras = (chosen.eras || []).map((era, i) => ({
     ...era, id: i ? `${prefix}e${i + 1}` : eraId,
   }));
-  const walls = chosen.wall && chosen.wall !== 'none'
-    ? [{ id: `${prefix}wall`, era: eraId, circuit: chosen.wall, gates: 'auto' }]
-    : [];
+  const walls = [
+    ...(chosen.wall && chosen.wall !== 'none'
+      ? [{ id: `${prefix}wall`, era: eraId, circuit: chosen.wall, gates: 'auto' }]
+      : []),
+    ...(chosen.palaceWalls || []).map(wall => ({
+      ...wall, id: `${prefix}${wall.id}`, era: eraId,
+    })),
+  ];
   const plazas = (chosen.plazas || []).map((plaza, i) => ({
     ...plaza, id: `${prefix}plaza${i ? i + 1 : ''}`,
   }));

@@ -108,7 +108,10 @@ out(rows);
 
     capital = by['grid-capital']
     assert capital['style'] == 'grid-capital'
-    assert (capital['townWalls'], capital['gates'], capital['moat']) == (1, 4, 'wet')
+    # The city wall and the palace precinct's own wall; the four city gates
+    # plus the palace wall's gates.
+    assert (capital['townWalls'], capital['moat']) == (2, 'wet')
+    assert capital['gates'] >= 4
     assert capital['citadel'] is not None
     assert 'palace' in capital['landmarks']
     assert [line['class'] for line in capital['arterials']] == ['high', 'high']
@@ -197,3 +200,61 @@ try{plan.planCity({version:1,recipe:recipeFor(3000,{cityStyle:'watch-the-skies'}
 catch(error){out(String(error.message||error));}
 """)
     assert 'supported city style' in result
+
+
+def test_rectangular_styles_fill_the_walled_rectangle():
+    result = run("""
+const area=ring=>Math.abs(ring.reduce((sum,p,i)=>{const q=ring[(i+1)%ring.length];return sum+p[0]*q[1]-q[0]*p[1];},0))/2;
+const centre=ring=>[ring.reduce((sum,p)=>sum+p[0],0)/ring.length,ring.reduce((sum,p)=>sum+p[1],0)/ring.length];
+const inRect=(p,ring)=>{const xs=ring.map(q=>q[0]),ys=ring.map(q=>q[1]);return p[0]>=Math.min(...xs)&&p[0]<=Math.max(...xs)&&p[1]>=Math.min(...ys)&&p[1]<=Math.max(...ys);};
+const rows=[];
+for(const style of ['roman-castrum','grid-capital']){
+ const made=await city.generateCity({version:1,recipe:recipeFor(3000,{cityStyle:style})});
+ const p=made.header.plan;
+ const outer=p.walls.find(w=>w.id===`style-${style}-wall`);
+ const wallArea=area(outer.ring);
+ const footArea=p.footprint.reduce((sum,ring)=>sum+Math.abs(area(ring)),0);
+ let blockArea=0;const centroids=[];
+ for(const bytes of made.chunks.values()){
+  const chunk=doc.decodeChunk(bytes);
+  for(let i=0;i<chunk.blocks.count;i++){
+   const ring=doc.ringOf(chunk,'blocks',i);
+   blockArea+=area(ring);centroids.push(centre(ring));
+  }
+ }
+ const xs=outer.ring.map(q=>q[0]),ys=outer.ring.map(q=>q[1]);
+ const cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
+ const quad=[0,0,0,0];
+ for(const [x,y] of centroids)quad[(x>=cx?1:0)+(y>=cy?2:0)]++;
+ const nodes=p.arterials.nodes,point=nodes.find(n=>n.id==='centre')?.point||[0,0];
+ const forum=made.header.intent.plazas[0]?.point||[0,0];
+ const radial=p.arterials.edges.filter(e=>e.kind==='radial');
+ const through=radial.filter(e=>e.points.some(q=>Math.hypot(q[0]-point[0],q[1]-point[1])<1));
+ const palaceWall=p.walls.find(w=>w.id===`style-${style}-palace-wall`);
+ const palace=made.header.intent.landmarks.find(mark=>mark.kind==='palace');
+ const avenues=made.header.intent.arterials.map(a=>({class:a.class,points:a.points}));
+ rows.push({style,footShare:footArea/wallArea,blockShare:blockArea/wallArea,quad,
+  outerGates:(outer.gates||[]).length,meeting:Math.hypot(point[0]-forum[0],point[1]-forum[1]),through:through.length,
+  palaceWall:palaceWall?{points:palaceWall.ring.length,gates:(palaceWall.gates||[]).length}:null,
+  palaceInside:!!palace&&!!palaceWall&&inRect(palace.point,palaceWall.ring),
+  avenues});
+}
+out(rows);
+""", timeout=300)
+    by = {row['style']: row for row in result}
+    for style in ('roman-castrum', 'grid-capital'):
+        row = by[style]
+        # The town fills its walled rectangle, not a circle with four fields in the corners.
+        assert row['footShare'] > 0.7, row
+        assert all(count > 0 for count in row['quad']), row
+        assert row['outerGates'] == 4, row
+        assert row['through'] >= 2, row
+        # The two through streets meet at the forum, within a few metres.
+        assert row['meeting'] < 10, row
+    assert by['grid-capital']['palaceWall'] is not None
+    assert by['grid-capital']['palaceWall']['points'] == 4
+    assert by['grid-capital']['palaceWall']['gates'] >= 1
+    assert by['grid-capital']['palaceInside'] is True
+    assert any(line['class'] == 'high' and all(p[0] == 0 for p in line['points'])
+               for line in by['grid-capital']['avenues'])
+    assert by['roman-castrum']['palaceWall'] is None

@@ -272,6 +272,10 @@ export function autoType(d,{eras,lastWalled,population,industryAllowed}){
 }
 export function autoPattern(type,d,eras,recipe){
  const h=hash32(recipe.seed+':'+d.id+':pattern');
+ // A rectangular planned town (castrum, grid capital) is a grid in every
+ // quarter, including its old-town centre; an organic one keeps its old loops.
+ const forced=recipe?.settlement?.districtPattern;
+ if(forced==='grid'&&!['park','green','cemetery','square','farm'].includes(type))return 'grid';
  if(['residential','suburb','wealthy','old-town'].includes(type)){
   if(d.slope>.08)return 'contour';
   if(recipe.layout==='grid')return 'grid';
