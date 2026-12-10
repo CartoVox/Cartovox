@@ -237,6 +237,8 @@
       undoDepth: 'standard',
       writingSave: 'typing',
       mapDetail: 'auto',
+      // The frame-rate meter (F8), off until asked for (web/frame-rate.js).
+      frameRate: false,
     }),
     // Your defaults (M3): empty until the author saves one.
     defaults: Object.freeze({}),
@@ -262,6 +264,7 @@
     'workspace.undoDepth': Object.freeze(['standard', 'light', 'deep']),
     'workspace.writingSave': Object.freeze(['typing', 'pause', 'minute']),
     'workspace.mapDetail': Object.freeze(['auto', 'original', 'sharpest']),
+    'workspace.frameRate': Object.freeze([false, true]),
   });
 
   function defaults() {
@@ -950,7 +953,7 @@
           accessibility: { appearance: ['textScale', 'motion'] },
           workspace: { workspace: ['startup', 'rememberWorkspaceTabs',
                                    'surface', 'candidateResultsFolded', 'focus', 'titleScreen', 'titleSounds', 'sounds'] },
-          performance: { workspace: ['undoDepth', 'writingSave', 'mapDetail'] },
+          performance: { workspace: ['undoDepth', 'writingSave', 'mapDetail', 'frameRate'] },
           // Your defaults (M3). Create's own record is reset by the surface,
           // through the controls Create owns.
           defaults: { defaults: Object.keys(DEFAULT_GROUPS) },

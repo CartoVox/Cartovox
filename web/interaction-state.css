@@ -174,3 +174,20 @@
 }
 
 }
+
+/* The frame-rate meter (Settings › Performance, F8; web/frame-rate.js). */
+.frame-rate-meter {
+  position: fixed;
+  top: var(--space-2);
+  right: var(--space-3);
+  z-index: 1000;
+  pointer-events: none;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--bg-raised);
+  color: var(--ink);
+  font: var(--text-xs)/1.2 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.frame-rate-meter.is-slow { color: var(--warning); }

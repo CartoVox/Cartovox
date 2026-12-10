@@ -682,6 +682,7 @@
       set('undo-depth', prefs.workspace.undoDepth);
       set('writing-save', prefs.workspace.writingSave);
       set('map-detail-default', prefs.workspace.mapDetail);
+      set('frame-rate', prefs.workspace.frameRate ? 'on' : 'off');
       syncGenerationControls();
       renderYourDefaults();
       // Following the system is only honest if it says what it resolved to.
@@ -1164,6 +1165,7 @@
         'undo-depth': () => ({ workspace: { undoDepth: input.value } }),
         'writing-save': () => ({ workspace: { writingSave: input.value } }),
         'map-detail-default': () => ({ workspace: { mapDetail: input.value } }),
+        'frame-rate': () => ({ workspace: { frameRate: input.value === 'on' } }),
       }[input.name];
       if (!changes) return;
       const applied = controller.set(changes());

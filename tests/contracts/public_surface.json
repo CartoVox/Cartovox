@@ -3336,6 +3336,8 @@
     "name:input:earth-mode|occurrence:2": "input",
     "name:input:explanations|occurrence:1": "input",
     "name:input:explanations|occurrence:2": "input",
+    "name:input:frame-rate|occurrence:1": "input",
+    "name:input:frame-rate|occurrence:2": "input",
     "name:input:gen-atlas": "input",
     "name:input:gen-atlas-continents": "input",
     "name:input:gen-atlas-regions": "input",
