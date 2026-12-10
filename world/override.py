@@ -1651,6 +1651,11 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
             observations = Observations.load(land.shape)
             elev, land, observed_levels = burn_water(
                 grid, elev, land, observations, float(cfg.lake_min_depth_m) + 5.)
+        elif cfg.real_earth:
+            # Simulated water on Earth's ground: real rivers still drain
+            # their basins (RD52, world/observed_earth.drain_mapped_rivers).
+            from .observed_earth import drain_mapped_rivers
+            elev = drain_mapped_rivers(grid, elev, land, float(cfg.lake_min_depth_m) + 5.)
         tec.elevation, tec.land = elev, land
         tec.continental_mask = grid.smooth(
             land.astype(float), passes=5, weight=0.45) > 0.12

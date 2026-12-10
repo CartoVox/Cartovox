@@ -343,6 +343,242 @@ def burn_water(grid, elevation, land, observed, lake_depth):
     return ground, routing_land, fills
 
 
+def drain_mapped_rivers(grid, elevation, land, lake_depth, read=_asset):
+    """Grade Earth's mapped rivers through the sills a coarse grid leaves.
+
+    For Real Earth with simulated water (RD52). Averaged into build cells,
+    the gorges that drain the Congo, the Amazon or the Sudd vanish and each
+    basin became a closed bowl the lake solver filled: three quarters of a
+    Quick build's lake area lay where no surveyed lake is. The mapped
+    channels (Natural Earth centrelines joined to SWORD where surveyed) are
+    cut downstream over each sill as Observed Earth cuts them.
+
+    A cut through a real lake drained it, so each surveyed lake keeps a
+    basin: a bowl ``lake_depth`` deep at its middle inside a rim at its level,
+    as ``burn_water`` gives it. Shallow hollows with no surveyed water (the
+    forest roof ETOPO reads over the Amazon) are filled to their spill.
+    No water, level or coast is imposed: whether a basin fills is the
+    simulation's (climate, inflow, evaporation).
+
+    Against HydroLAKES, lake area where no surveyed lake is fell from 6.9
+    to 1.4 million km2 at the Quick tier and from 10.4 to 1.4 at Full;
+    Victoria, Tanganyika, Malawi and Winnipeg came back. Each lake now
+    lives on its own water budget, so where the simulated climate is short
+    of water (the Great Lakes below Superior) a lake is smaller than the
+    real one instead of filled from a flooded basin round it. Dry land
+    against ETOPO: r 0.9989 -> 0.9977 at Quick.
+    """
+    shape = land.shape
+    with open_bundle(read) as archive:
+        vertices = archive.get("river_vertices_millideg")
+        if vertices is None:
+            down, ids = raster_channels(archive["rivers"], elevation, land)
+        else:
+            down, ids = directed_channels(vertices, archive["river_offsets"], archive["river_line_ids"],
+                                          shape, elevation, land)
+        sword = archive.get("sword_flow" if shape == (720, 1440) else "quick_sword_flow")
+        source = "quick_lakes" if shape == (360, 720) and "quick_lakes" in archive else "lakes"
+        lakes = _labels(archive[source], shape)
+        surveyed = json.loads(str(archive["lake_levels"]))
+        shares = "quick_lake_sixteenths" if shape == (360, 720) else "lake_sixteenths"
+        share = _labels(archive[shares], shape) / 16.0 if shares in archive else (lakes != 0) * 1.0
+    wet = share > 0
+    if sword is not None and sword.shape == shape:
+        down, _ = surveyed_network(sword, down, ids)
+    lake = (lakes != 0) & land
+    # Each lake stands at its surveyed level or ETOPO's surface over it (the
+    # median of its open-water cells), whichever is higher. A varzea lake surveyed at
+    # 1 m in ground ETOPO reads at 30 m became a pit the simulation filled
+    # past its shores; over Michigan or Ladoga ETOPO holds the lakebed.
+    #
+    # ETOPO is read only where a cell is mostly water: averaged over a cell
+    # of mountains a small lake stood hundreds of metres too high and dammed
+    # its river (the Mackenzie held Great Slave at 303 m, not 148).
+    table = np.zeros(int(lakes.max()) + 1)
+    for index, value in surveyed.items():
+        if int(index) < table.size:
+            table[int(index)] = float(value)
+    open_water = lake & (share >= .5)
+    lake_ids = lakes[open_water]
+    order = np.argsort(lake_ids, kind="stable")
+    heights = np.asarray(elevation, float)[open_water][order]
+    starts = np.r_[0, np.flatnonzero(np.diff(lake_ids[order])) + 1]
+    for start, stop in zip(starts, np.r_[starts[1:], lake_ids.size]):
+        index = lake_ids[order][start]
+        etopo = np.median(heights[start:stop])
+        table[index] = max(etopo, table[index]) if str(index) in surveyed else etopo
+    level = table[lakes]
+    # A lake whose level is below the datum (Ladoga is surveyed at -10 m)
+    # keeps ETOPO's basin cell by cell: carved to that level its graded
+    # outlet opened it to the sea and the lake was levelled away.
+    low = lake & (level < .05)
+    level[low] = np.asarray(elevation, float)[low]
+    ground = grade_channels(elevation, land, down, lake, level, lift=False)
+    # A rim at the lake's level round it. Round a great lake every
+    # neighbour rises to it, or Michigan and Winnipeg drained through shore
+    # cells that average in ETOPO's lakebed. Round a small one a shore cell
+    # holding surveyed water rises to it; a dry neighbour rises at most
+    # RIM_LIFT_M: a build cell lower than a mountain lake is a valley,
+    # and lifting it whole raised ground by hundreds of metres.
+    # Lakes that touch are one water: a small lake beside Winnipeg drained
+    # it through its own lower rim.
+    import cv2
+    _, groups = cv2.connectedComponents(lake.astype(np.uint8), connectivity=8)
+    # Measured by surveyed water, not build cells, so a lake is great or
+    # small the same at every resolution.
+    rows = np.nonzero(lake)[0]
+    cell_km2 = (2 * np.pi * 6371.0 / shape[1]) * (np.pi * 6371.0 / shape[0]) * np.cos(
+        np.deg2rad(90.0 - (rows + .5) * 180.0 / shape[0]))
+    area = np.zeros(int(groups.max()) + 1)
+    np.add.at(area, groups[lake], cell_km2 * np.where(wet[lake], share[lake], 1.0))
+    great = lake & (area[groups] >= GREAT_LAKE_KM2)
+
+    def rim_of(cells):
+        surface = np.where(cells, level, -np.inf)
+        rim = surface.copy()
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                if dx or dy:
+                    adjacent = np.roll(surface, (dy, dx), axis=(0, 1))
+                    if dy > 0:
+                        adjacent[0] = -np.inf
+                    elif dy < 0:
+                        adjacent[-1] = -np.inf
+                    np.maximum(rim, adjacent, out=rim)
+        return rim
+
+    small = rim_of(lake & ~great)
+    small = np.where(wet, small, np.minimum(small, ground + RIM_LIFT_M))
+    # Not across a river that only passes by: a rim on the main stem dammed
+    # the Amazon behind its floodplain lakes. A river that enters a great
+    # lake or leaves it holds the lake's level (the Red into Winnipeg, its
+    # Nelson); a small lake rims no river at all (the Rideau leaves Big
+    # Rideau Lake into the St Lawrence's cell, and Ontario stood at 136 m).
+    flat = down.ravel()
+    channel = (flat >= 0).reshape(shape)
+    touching = np.zeros(lake.size, bool)
+    touching[flat[lake.ravel() & (flat >= 0)]] = True
+    entering = (flat >= 0) & lake.ravel()[np.maximum(flat, 0)]
+    passing = ((flat >= 0) & ~touching & ~entering).reshape(shape)
+    ground = np.where(land & ~lake & ~passing, np.maximum(ground, rim_of(great)), ground)
+    ground = np.where(land & ~lake & ~channel, np.maximum(ground, small), ground)
+    # A lake's outlet opens at its level: grade_channels starts each river
+    # below a lake, so the St Clair stood 20 m over Huron and Huron spilled
+    # out through Chicago instead. Never below a great lake it also borders.
+    ground = ground.ravel()
+    source = np.flatnonzero(lake.ravel() & ~low.ravel() & (flat >= 0))
+    target = flat[source]
+    open_ = land.ravel()[target] & ~lake.ravel()[target]
+    # A line that leaves a lake and comes back within a few cells is its
+    # shore, not its outlet: the Niagara's leaves Ontario, runs beside Erie
+    # and re-enters, and cut to Ontario's level it drained Erie.
+    step, own = target.copy(), lakes.ravel()[source]
+    for _ in range(RETURN_CELLS):
+        step = np.where(step >= 0, flat[np.maximum(step, 0)], -1)
+        open_ &= ~((step >= 0) & (lakes.ravel()[np.maximum(step, 0)] == own))
+    bordering = rim_of(great).ravel()[target[open_]]
+    np.minimum.at(ground, target[open_], np.maximum(level.ravel()[source[open_]], bordering) - .05)
+    ground = grade_channels(ground.reshape(shape), land, down, lake, level, lift=False)
+    ground = _open_estuaries(grid, ground, land, lake, down)
+    # Never down to the sea here: a coastal lagoon's bed would open the
+    # coast (Observed Earth settles that with its own sea boundary), and a
+    # bed at the datum was taken for sea-level ground (Ladoga vanished), so
+    # a bed stops a metre above it.
+    #
+    # The bed is a bowl, ``lake_depth`` deep at its middle and shallow at
+    # its shore: carved flat, a lake the simulated climate could not fill
+    # whole was empty (Erie at the Full tier) rather than smaller.
+    inner = cv2.distanceTransform(lake.astype(np.uint8), cv2.DIST_L2, 3)
+    widest = np.zeros(table.size)
+    np.maximum.at(widest, lakes[lake], inner[lake])
+    bowl = np.maximum(inner[lake] / np.maximum(widest[lakes[lake]], 1.0), .1)
+    bed = np.maximum(level[lake] - lake_depth * bowl, 1.0)
+    floor = np.asarray(elevation, float)[lake]
+    ground[lake] = np.minimum(floor, bed)
+    # Where two lakes' cells touch, the higher keeps its edge at its level:
+    # Winnipeg drained through the carved beds of the small lakes round it.
+    step = np.zeros(shape, bool)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if dx or dy:
+                other = np.roll(lakes, (dy, dx), axis=(0, 1))
+                below = np.roll(np.where(lake, level, np.inf), (dy, dx), axis=(0, 1))
+                if dy:
+                    below[0 if dy > 0 else -1] = np.inf
+                step |= lake & (other != 0) & (other != lakes) & (below < level - .5)
+    ground = np.where(step, np.maximum(ground, level), ground)
+    ground = _fill_canopy_pits(grid, ground, land, lake)
+    return np.where(land, ground, elevation).astype(np.asarray(elevation).dtype)
+
+
+#: Touching surveyed lakes with this much surveyed water together (km2) lift every neighbour to their rim.
+GREAT_LAKE_KM2 = 2000.0
+#: A river leaving a lake and re-entering it within this many cells is shore, not outlet.
+RETURN_CELLS = 8
+#: Farthest a mapped river's inland end is carved on to the sea (km).
+ESTUARY_KM = 300.0
+#: Most a surveyed lake's rim lifts a neighbouring cell in simulated Earth (m), a small lake's.
+RIM_LIFT_M = 25.0
+#: Deepest hollow with no surveyed water that simulated Earth fills (m).
+#: ETOPO reads the forest roof over the Amazon and the Congo: open
+#: floodplain under it is a hollow 10-30 m deep, which the lake solver
+#: filled into seas the size of France. Real closed basins (Tarim, Eyre,
+#: Chad, the Aral) are hundreds of metres deep and keep their hollows.
+CANOPY_PIT_M = 40.0
+
+
+def _open_estuaries(grid, ground, land, lake, down):
+    """Carve a mapped river that stops short of the grid's coast on to the sea.
+
+    A centreline ends where its source map's coast is; averaged ETOPO puts
+    the coast of a wide estuary further out, and the cells between stood as
+    a dam (the St Lawrence ended at Quebec behind 290 m of averaged shore,
+    holding Ontario at 136 m). Only ends within ESTUARY_KM of the sea: a
+    river that ends far inland ends in its own basin (the Okavango)."""
+    from .hydrography import priority_flood
+    flat = down.ravel()
+    fed = np.zeros(flat.size, bool)
+    fed[flat[flat >= 0]] = True
+    ends = np.flatnonzero(fed & (flat < 0) & land.ravel() & ~lake.ravel())
+    if not ends.size:
+        return ground
+    _, parent = priority_flood(grid, ground, land)
+    parent, sea, out = parent.ravel(), ~land.ravel(), ground.ravel().copy()
+    longest = int(np.ceil(ESTUARY_KM / (np.pi * 6371.0 / land.shape[0])))
+    for end in ends:
+        path, cell = [], int(parent[end])
+        while cell >= 0 and not sea[cell] and len(path) <= longest:
+            path.append(cell)
+            cell = int(parent[cell])
+        if cell < 0 or not sea[cell] or len(path) > longest:
+            continue
+        cap = out[end]
+        for cell in path:
+            cap = max(cap - .05, .05)
+            out[cell] = min(out[cell], cap)
+    return out.reshape(land.shape)
+
+
+def _fill_canopy_pits(grid, ground, land, lake):
+    """Fill shallow hollows to their spill height, round any surveyed lake in them."""
+    import cv2
+    from .hydrography import priority_flood
+    filled, _ = priority_flood(grid, ground, land)
+    depth = np.where(land, filled - ground, 0.0)
+    hollow = depth > .01
+    if not hollow.any():
+        return ground
+    count, labels = cv2.connectedComponents(hollow.astype(np.uint8), connectivity=8)
+    # A surveyed lake's own carved bed does not count, and is kept: a
+    # floodplain lake stays a lake in the hollow filled round it.
+    dry = hollow & ~lake
+    deepest = np.zeros(count)
+    np.maximum.at(deepest, labels[dry], depth[dry])
+    shallow = deepest <= CANOPY_PIT_M
+    shallow[0] = False
+    return np.where(shallow[labels] & dry, filled, ground)
+
+
 def directed_channels(vertices, offsets, ids, shape, elevation, land):
     """Orient the vector network toward its outlets on ETOPO.
 
@@ -441,8 +677,9 @@ def _orient_channels(edges, labels, elevation, land):
     return receiver.reshape(land.shape), labels.reshape(land.shape)
 
 
-def grade_channels(elevation, land, receiver, lake, levels, arms=None):
-    """Cut downstream over DEM sills, then fill pits up to a step above their outlet."""
+def grade_channels(elevation, land, receiver, lake, levels, arms=None, lift=True):
+    """Cut downstream over DEM sills, then fill pits up to a step above their
+    outlet (``lift``; without it the channels are only cut)."""
     from .surface_flow import forest_layers
     shape = land.shape
     down = receiver.ravel().copy()
@@ -468,7 +705,7 @@ def grade_channels(elevation, land, receiver, lake, levels, arms=None):
     ground[above_datum] = np.maximum(ground[above_datum], .05)
     # Keep the river above its receiving lake or sea, without levelling
     # the channel. Inland below-sea basins keep their own datum.
-    for band in reversed(bands):
+    for band in (reversed(bands) if lift else ()):
         cells,target = edges(band)
         base = np.where(land.ravel()[target] & ~lake.ravel()[target],
                         ground[target], outlet_height[target])
