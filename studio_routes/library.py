@@ -402,7 +402,8 @@ def get_world_detail(world_id: str | None, world_dir: str | None,
     try:
         world = get_world(world_id, head=head, ring_id=ring_id)
     except KeyError as exc:
-        return JsonResponse(error_body(exc.args[0] if exc.args else Text("Ring not found in this ring system.")), 404)
+        said = exc.args[0] if exc.args and isinstance(exc.args[0], Text) else Text("Ring not found in this ring system.")
+        return JsonResponse(error_body(said), 404)
     if not world:
         return JsonResponse(error_body(Text("World not found")), 404)
     folder = {"name": os.path.basename(world_dir), "path": os.path.realpath(world_dir)}

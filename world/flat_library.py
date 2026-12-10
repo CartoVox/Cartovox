@@ -127,7 +127,9 @@ def record(world_dir: str, *, system_root: Optional[str] = None,
     card = {key: flat.get(key) for key in keys if key in flat}
     config = _config(world_dir)
     if "ringworld" in flat:
-        spec = flat["ringworld"]
+        # A ring saved before its light source was recorded reads it from
+        # its settings, as it was built.
+        spec = {"light_source": config.get("ring_light_source") or "central", **flat["ringworld"]}
         card["ringworld"] = dict(spec, **_ring_engineering(world_dir, spec, config))
         # Existing summaries use circumference_km for the length of the sheet.
         # The Library exposes both distances for an independent physical radius.

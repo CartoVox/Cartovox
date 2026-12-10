@@ -680,11 +680,11 @@ def engineering(spec, rim_m, temperature_k=NOMINAL_SURFACE_K, peak_m=None, trans
         # A ring round its own sun drifts off-centre unless thrusters hold it
         # (Niven's ring is unstable in the ring's plane); a free-flying one
         # orbits as one body.
-        "encircles_star": spec["light_source"] == "central",
+        "encircles_star": spec.get("light_source", "central") == "central",
         # A thin cylinder spins steadily about its axis only while that axis
         # has the largest moment of inertia: R**2 > R**2 / 2 + L**2 / 12.
         "spin_axis_stable": belt < math.sqrt(6) * radius,
-        "author_override": bool(spec.get("physics_note")) or abs(spec["spin_gravity_ms2"] - gravity) > 1e-6 * gravity,
+        "author_override": bool(spec.get("physics_note")) or abs(spec.get("spin_gravity_ms2", gravity) - gravity) > 1e-6 * gravity,
         "transit_kmh": transit_kmh,
         "sediment_trapped": True,
     }

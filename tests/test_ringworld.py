@@ -692,3 +692,13 @@ def test_candidate_continent_count_joins_the_seam_and_leaves_out_walls_and_islan
     _, saved = label_landmasses(grid, floor)
     assert [row["area_km2"] for row in saved] == [2.4e6, 200000]
     assert ringworld.land_summary(grid, land, cfg) == {"label": "Continental belt", "continents": 1}
+
+
+def test_a_ring_saved_without_its_light_source_still_reads_its_engineering():
+    # Rings built before the light source was recorded (a V14 Library card
+    # raised KeyError, then the 404 answer failed too).
+    spec = ringworld.properties(PlanetConfig(**ringworld.settings({})))
+    for key in ("light_source", "spin_gravity_ms2"):
+        spec.pop(key)
+    out = ringworld.engineering(spec, 1500)
+    assert out["encircles_star"] is True
