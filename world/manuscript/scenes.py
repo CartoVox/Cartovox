@@ -217,6 +217,33 @@ def normalise_scenes(value: Any) -> list[dict[str, Any]]:
     return rows
 
 
+#: A line that breaks scenes in a manuscript brought in from a file: the
+#: marks CartoVox's own exports print (base.SCENE_BREAK_MARKS) and the
+#: writer's usual ``***`` and ``#``.
+SCENE_BREAK_LINE_RE = re.compile(
+    r"^[ \t]*(?:\\?\*[ \t]*\\?\*[ \t]*\\?\*|\u2042|\u2766|\u00b7[ \t]*\u00b7[ \t]*\u00b7|\\?#)[ \t]*$",
+    re.M)
+
+
+def marked_scene_breaks(markdown: str) -> str:
+    """An imported chapter with its scene breaks as scenes: each break line
+    becomes a scene marker, the text before the first one the opening scene.
+    A book exported and brought back in kept every word but lost its scenes:
+    the export prints a marker as ``* * *`` and the import read that as a
+    paragraph (QA116S turn 4). Text with markers already is left alone."""
+    text = str(markdown or "")
+    if SCENE_MARKER_RE.search(text) or not SCENE_BREAK_LINE_RE.search(text):
+        return text
+    count = 0
+
+    def mark(_match: "re.Match[str]") -> str:
+        nonlocal count
+        count += 1
+        return scene_marker(f"s{count}")
+
+    return SCENE_BREAK_LINE_RE.sub(mark, text)
+
+
 def split_scenes(markdown: str) -> list[dict[str, Any]]:
     """The chapter as ordered segments: ``[{id, start, end, text}]``.
 

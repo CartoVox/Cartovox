@@ -824,3 +824,28 @@ def test_pdf_import_reflows_paragraphs_and_mends_a_novel_layout(tmp_path):
     second = prepared["sections"][1]["markdown"]
     assert second.startswith("## Mina Harker’s Journal\n\n23 September.--Jonathan"), second[:80]
     assert "his new position. He will" in second
+
+
+def test_a_book_exported_and_imported_again_keeps_its_scenes(tmp_path):
+    """The export prints each scene marker as ``* * *``; the import read that
+    as a paragraph, so a round trip (or any manuscript with the usual breaks)
+    came back one scene a chapter (QA116S turn 4)."""
+    from world.manuscript import create_book, create_chapters
+    from world.manuscript.export import export_book
+    from world.manuscript.scenes import scene_marker, split_scenes
+    world = _world(tmp_path)
+    create_book(str(world), "Salt Roads")
+    body = (f"First scene.\n\n{scene_marker('s1')}\n\nSecond scene.\n\n"
+            f"{scene_marker('s2')}\n\nThird scene.\n")
+    create_chapters(str(world), "Salt Roads", [{"title": "Chapter One", "markdown": body}])
+    exported = export_book(str(world), "Salt Roads", "docx")
+    raw = Path(exported["path"]).read_bytes()
+    sections = prepare_writing_file(raw, "Salt Roads.docx", "scrivener")["sections"]
+    chapter = next(row for row in sections if "Second scene" in row["markdown"])
+    texts = [segment["text"] for segment in split_scenes(chapter["markdown"])]
+    assert len(texts) == 3, chapter["markdown"]
+    assert "First scene" in texts[0] and "Third scene" in texts[2]
+    # Markdown's own breaks too, and no break where none was written.
+    marked = prepare_writing_file(b"# One\n\nA.\n\n***\n\nB.\n\n#\n\nC.\n\n# Two\n\nD *e* f.\n",
+                                  "book.md", "scrivener")["sections"]
+    assert [len(split_scenes(row["markdown"])) for row in marked] == [3, 1]

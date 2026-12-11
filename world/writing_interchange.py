@@ -1688,7 +1688,9 @@ def prepare_writing_file(raw: bytes, filename: str, source: str) -> dict[str, An
         markdown = _join_drop_caps(_portable_markdown(_decode_writing(raw, extension))).strip()
         if not markdown:
             raise ValueError("The selected file does not contain readable writing")
-        sections = split_writing_chapters(markdown, stem)
+        from .manuscript.scenes import marked_scene_breaks
+        sections = [{**section, "markdown": marked_scene_breaks(section["markdown"])}
+                    for section in split_writing_chapters(markdown, stem)]
     return {
         "source": source,
         "raw": raw,
