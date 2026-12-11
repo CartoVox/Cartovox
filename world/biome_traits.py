@@ -49,6 +49,9 @@ TRAITS = (
     "fevered",
     # Permanent ice or bare rock at altitude: slow, exposed, unfarmable.
     "impassable_cold",
+    # A standing ice sheet or cap: nobody founds a town on it, however mild
+    # the summer air above a surveyed ice shelf (civilization.liveable_ground).
+    "frozen",
     # Standing timber: cover, fuel, and somewhere for a story to hide.
     "forested",
     # Too dry to carry a traveller without planning for water.
@@ -66,7 +69,7 @@ TERRAN_TRAITS: Dict[str, Dict[str, float]] = {
     "reef":             {"aquatic": 1.0},
     "lake":             {"aquatic": 1.0},
     "salt_pan":         {"parched": 1.0},
-    "ice_cap":          {"impassable_cold": 1.0},
+    "ice_cap":          {"impassable_cold": 1.0, "frozen": 1.0},
     "polar_desert":     {"parched": 1.0},
     "tundra":           {},
     "alpine":           {"impassable_cold": 1.0},

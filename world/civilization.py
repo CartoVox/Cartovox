@@ -93,16 +93,21 @@ _POLAR_NAMES = frozenset(BIOME_NAMES[BIOME_INDEX[key]] for key in POLAR_BIOMES)
 THAW_LINE_C = (-2.0, 4.0)
 
 
-def liveable_ground(warmest_c, ice_fraction=None, biome=None) -> np.ndarray:
+def liveable_ground(warmest_c, ice_fraction=None, biome=None,
+                    vocabulary="terran") -> np.ndarray:
     """How far a cell is ground anyone could live on, 0 to 1: none on an
-    ice sheet or ground the map draws as ice cap (a surveyed ice shelf
-    carries no ice fraction), none where the warmest month stays under
-    :data:`THAW_LINE_C`."""
-    out = smoothstep(*THAW_LINE_C, np.asarray(warmest_c, dtype=float))
+    ice sheet or on ground the map draws as standing ice (the ``frozen``
+    trait: a surveyed ice shelf carries no ice fraction), none where the
+    warmest month stays under :data:`THAW_LINE_C`. Ice is read by trait,
+    not by biome name, so a planet's own vocabulary decides it."""
+    warm = np.asarray(warmest_c, dtype=float)
+    out = smoothstep(*THAW_LINE_C, warm)
     if ice_fraction is not None:
         out = out * (1.0 - np.clip(np.asarray(ice_fraction, dtype=float), 0.0, 1.0))
     if biome is not None:
-        out = np.where(np.asarray(biome) == BIOME_INDEX["ice_cap"], 0.0, out)
+        from .biome_traits import get_vocabulary
+        frozen = get_vocabulary(vocabulary).weight(np.asarray(biome), "frozen")
+        out = out * (1.0 - np.clip(frozen, 0.0, 1.0))
     return out
 
 
@@ -495,7 +500,8 @@ class Civilization:
         # there, so a tidally locked world's night side, at -100 C, took
         # cities and realm seats (world sweep, 2026-12-11). After the
         # smoothing, which would carry a thawed coast's score onto the ice.
-        live = liveable_ground(t_hot, getattr(self.climate, "ice_fraction", None), self.biome)
+        live = liveable_ground(t_hot, getattr(self.climate, "ice_fraction", None), self.biome,
+                               getattr(self.cfg, "biome_vocabulary", "terran"))
         raw = raw * live
         # The ground a realm can rule: settlement.build_realms measures its
         # ruled share and its wilderness over this, not over the ice.

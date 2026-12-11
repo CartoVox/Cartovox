@@ -50,6 +50,7 @@ class TerranTests(unittest.TestCase):
             "waterlogged": {"marsh", "mangrove", "swamp", "bog", "salt_marsh", "flooded_grassland"},
             "fevered": {"marsh", "swamp"},
             "impassable_cold": {"alpine", "ice_cap"},
+            "frozen": {"ice_cap"},
             "forested": {"temperate_forest", "temperate_rain", "taiga", "swamp"},
             "parched": {"polar_desert", "cold_desert", "hot_desert",
                         "semi_arid", "salt_pan", "sand_dunes"},

@@ -28,7 +28,7 @@ from world.sphere import Grid
 #: until smoothing reached as far east-west as north-south (GR3,
 #: Grid.smooth/smooth_km): the canopy's smoothing and the floodplain's reach
 #: on this globe's high-latitude rows moved.
-EARTH_DIGEST = "17beab4992de20b184e62ee3e18f638f504cfab5bfe94f7838ecb58b9d3c88d5"
+EARTH_DIGEST = "03db123a43cfe23372256f15c2b3b9a106373e5e29f98e6027224cff24b614a3"
 
 
 def _world(width=96, height=48):

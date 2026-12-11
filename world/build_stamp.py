@@ -77,7 +77,7 @@ from .ui_text import Text
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 233
+GENERATOR_EPOCH = 235
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -660,6 +660,8 @@ GENERATOR_CHANGES = (
      "More of Real Earth's big rivers carry their real names, among them the Congo, Nile, Ob, Lena and Volga."),
     (233, "CartoVox 1.1.6",
      "Summer heat lows over the subtropical deserts stay shallow, so the Sahara and central Australia lose their invented summer rain."),
+    (235, "CartoVox 1.1.6",
+     "No towns on ice or never-thawing ground, warm high plains are not alpine, and open oceans are not called straits."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its
