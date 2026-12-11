@@ -97,8 +97,7 @@ def test_a_seasons_flows_are_counted_the_same_with_or_without_the_kernel(monkeyp
     from world import transport_kernel
     from world.generation_preflight import MEASURED_PEAK_BYTES, PEAK_MEMORY_MARGIN, memory_estimate
     cfg = replace(CONFIG, width=1440, height=720)
-    cells, serial, together = MEASURED_PEAK_BYTES[-1]
-    assert cells == 1440 * 720
+    cells, serial, together = next(row for row in MEASURED_PEAK_BYTES if row[0] == 1440 * 720)
     for kernel in (True, False):
         monkeypatch.setattr(transport_kernel, 'available', lambda kernel=kernel: kernel)
         assert memory_estimate(cfg, workers=1)['estimate_bytes'] == int(serial * PEAK_MEMORY_MARGIN)
