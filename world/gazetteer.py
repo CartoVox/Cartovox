@@ -772,6 +772,30 @@ class _World:
         return self.names.get("etymology") or {}
 
     @cached_property
+    def spoken_tongues(self) -> List[str]:
+        """The tongues this world names in (lexicon.spoken_families)."""
+        from .lexicon import spoken_families
+        return list(spoken_families(self.names))
+
+    def borrowed_names(self, record: Mapping[str, Any], name: str) -> List[dict]:
+        """A name as every other tongue this world speaks says it with its
+        own sounds (world/borrowing.py); empty for a name in no tongue."""
+        own = str(record.get("lang") or "")
+        if not own or own not in self.tongue_specs:
+            return []
+        from .borrowing import borrowed_forms
+        from .names import _core_of
+        stem = _core_of(name) if record.get("renamed") or not record.get("stem") else str(record["stem"])
+        labels = {key: str(spec.get("label") or key.title()) for key, spec in self.tongue_specs.items()}
+        return borrowed_forms(stem, own, self.tongue_specs, self.spoken_tongues, labels,
+                              profiles=self._tongue_profiles)
+
+    @cached_property
+    def _tongue_profiles(self) -> Dict[str, dict]:
+        """Each tongue's sounds (borrowing.profile), filled as names ask."""
+        return {}
+
+    @cached_property
     def registry(self) -> Dict[str, dict]:
         report = self.summary.get("name_registry") or self._json("name_registry.json", {}) or {}
         return {str(row.get("id")): row for row in (report.get("records") or [])
@@ -1246,7 +1270,9 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
             "cities", row["id"], row["name"], str(subtitle), row["lat"], row["lon"],
             world.page_for("cities", row["name"]),
             aliases=[etym.get("exonym") or "", str(data.get("kind") or ""),
-                     world.settlement_faiths.get(row["id"], "")])
+                     world.settlement_faiths.get(row["id"], ""),
+                     # Found by what a neighbour calls it, too.
+                     *(item["name"] for item in world.borrowed_names(etym, row["name"]))])
         entry["rank"] = 0 if row["tier"] == "Capital" else 1 if row["tier"] == "Regional centre" else 2
         # The tier and the biome in the reader's language, as the realm's
         # line below: the index keeps the English search reads.
@@ -1271,7 +1297,9 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
         entry = _entry(
             "realms", str(fid), str(name), str(subtitle), seat.get("lat"), seat.get("lon"),
             world.page_for("realms", str(name)),
-            aliases=[str(demonyms.get(fid) or ""), str(lore.get("culture_name") or "")])
+            aliases=[str(demonyms.get(fid) or ""), str(lore.get("culture_name") or ""),
+                     *(item["name"] for item in world.borrowed_names(
+                         (world.etymology.get("realms") or {}).get(str(fid)) or {}, str(name)))])
         if lore.get("id"):
             entry["lore_id"] = lore["id"]
         if held is not None:
@@ -1728,6 +1756,8 @@ def _name_section(world: _World, bucket: str, fid: str, name: str) -> Tuple[Opti
         # A renamed place's generated name is not what outsiders call it.
         "exonym": None if renamed and record.get("exonym") == record.get("name")
         else record.get("exonym"),
+        # What each other tongue of the world calls it (world/borrowing.py).
+        "borrowed": world.borrowed_names(record, name),
         "status": registry.get("status"),
     }
     if pronunciation["say"]:
@@ -1743,7 +1773,12 @@ def _name_section(world: _World, bucket: str, fid: str, name: str) -> Tuple[Opti
         facts.append(_fact(Text("Roots"), " + ".join(f"{r['form']} “{r['meaning']}”" for r in pronunciation["roots"]), DERIVED))
     if pronunciation["language"]:
         facts.append(_fact(Text("Tongue"), str(pronunciation["language"]).title(), DERIVED))
-    if pronunciation["exonym"] and str(pronunciation["exonym"]).casefold() != name.casefold():
+    if pronunciation["borrowed"]:
+        facts.append(_fact(Text("In other tongues"),
+                           " · ".join(f"{row['label']}: {row['name']}" for row in pronunciation["borrowed"]),
+                           DERIVED, Text("the name as each tongue's own sounds say it")))
+    elif pronunciation["exonym"] and str(pronunciation["exonym"]).casefold() not in (
+            name.casefold(), str(record.get("stem") or "").casefold()):
         facts.append(_fact(Text("Outsiders call it"), pronunciation["exonym"], DERIVED))
     generated_as = None
     if registry.get("generated") and registry.get("canonical") not in (None, registry["generated"]):
@@ -4761,6 +4796,7 @@ def _tongue_dossier(world: _World, fid: str) -> Dict[str, Any]:
     changes = _sound_change_sentences(tongue.get("changes"))
     if changes:
         dossier["sections"].append(_section("changes", Text("Sound changes"), items=changes, status=AUTHORED))
+    dossier["sections"].append(_loans_section(world, fid))
     dossier["sections"].append(_section("naming", Text("Naming a character"), paragraphs=[Text(
         "Build a name from two roots in the lexicon below, keep the stress where the tongue puts it, "
         "and check it against the sound-alike list of any place it will share a page with.")], status=PROMPT))
@@ -4774,6 +4810,47 @@ def _tongue_dossier(world: _World, fid: str) -> Dict[str, Any]:
     if page:
         dossier["pages"].append(page)
     return _finish(world, dossier)
+
+
+def _loans_section(world: _World, fid: str) -> Optional[Dict[str, Any]]:
+    """How a tongue says the names of the world's other tongues: the sounds
+    it lacks, how many consonants it puts together, how its words end, and
+    the realms' and great cities' names as it says them (world/borrowing.py)."""
+    from .borrowing import adapt, profile
+    spec = world.tongue_specs.get(fid)
+    others = [key for key in world.spoken_tongues if key != fid and key in world.tongue_specs]
+    if not spec or not others:
+        return None
+    mine = profile(spec)
+    theirs = set()
+    for key in others:
+        theirs |= profile(world.tongue_specs[key])["consonants"]
+    facts = []
+    lacks = sorted(theirs - mine["consonants"])
+    if lacks:
+        facts.append(_fact(Text("Sounds it lacks"), ", ".join(lacks), DERIVED,
+                           Text("each becomes the nearest sound it has")))
+    facts.append(_fact(Text("Consonants together"),
+                       Text("one at a time") if mine["medial"] <= 1 else Text("up to {count}", count=mine["medial"]),
+                       DERIVED))
+    finals = sorted(mine["finals"]) if mine["coda"] else []
+    facts.append(_fact(Text("Words end in"),
+                       Text("a vowel, or {letters}", letters=", ".join(finals)) if finals else Text("a vowel"),
+                       DERIVED))
+    items = []
+    for bucket in ("realms", "cities"):
+        for record in (world.etymology.get(bucket) or {}).values():
+            if len(items) >= 6:
+                break
+            if not isinstance(record, Mapping) or record.get("lang") not in others or not record.get("stem"):
+                continue
+            said = adapt(record["stem"], mine)
+            if said.casefold() == str(record["stem"]).casefold():
+                continue
+            label = str(world.tongue_specs[record["lang"]].get("label") or record["lang"]).title()
+            items.append(Text("{name} ({tongue}) becomes {borrowed}",
+                              name=record["stem"], tongue=label, borrowed=said))
+    return _section("loans", Text("Other tongues' names in its mouth"), facts, items=items, status=DERIVED)
 
 
 def _landmark_common(world: _World, dossier: Dict[str, Any], lat: Any, lon: Any,
