@@ -544,7 +544,7 @@ function planShantyClusters({field,net,specs,eras,population,citySeed,recipe}){
  const dry=p=>!field.isWet(p);
  const clear=p=>!inside(p,wall.ring)&&!(glacis&&inside(p,glacis))&&!(moat&&inside(p,moat))&&dry(p);
  const count=Math.max(3,Math.min(6,1+Math.floor(population/8000)));
- const total=Math.max(12,Math.round(population*.012));
+ const total=Math.max(24,Math.round(population*.03));
  const out=[];
  const gates=wall.gates;
  for(let g=0;g<Math.min(gates.length,count);g++){
@@ -553,7 +553,7 @@ function planShantyClusters({field,net,specs,eras,population,citySeed,recipe}){
   const side=[-outward[1],outward[0]];
   const seed=districtSeed(citySeed,`shanty-${g}`);
   let h=seed>>>0;const rnd=()=>{h=(Math.imul(h,1664525)+1013904223)>>>0;return h/4294967296;};
-  const radius=16+rnd()*8,n=5+Math.floor(rnd()*3),turn=rnd()*Math.PI*2;
+  const radius=30+rnd()*16,n=5+Math.floor(rnd()*3),turn=rnd()*Math.PI*2;
   const clearCircle=at=>clear(at)&&[0,Math.PI/2,Math.PI,Math.PI*1.5].every(a=>clear([
    at[0]+Det.cos(a)*(radius+8),at[1]+Det.sin(a)*(radius+8)]));
   let centre=null;

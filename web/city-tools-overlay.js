@@ -92,10 +92,10 @@ export class CityOverlay extends EventTarget{
   for(const d of header.plan.districts){
    // The road network is a chunk of its own, not ground a district covers; a town
    // planned whole has no outline but its box, which would read as a frame on the map.
-   if(d.type==='network'||!hasOutline(d))continue;
+   if(d.type==='network'||!hasOutline(d)||String(d.id).startsWith('shanty'))continue;
    const authored=authoredById.get(d.id),type=DISTRICT_TYPE[authored?.type];
    const ring=districtRing(d);
-   el('path',{d:pathOf(ring,true),class:'city-ov-planned',
+   el('path',{d:pathOf(ring,true),class:'city-ov-planned','data-district':d.id,
     fill:type?type.colour:'none','fill-opacity':type?.18:0,stroke:type?type.colour:'currentColor'},this.layers.planned);
   }
   for(const d of intent.districts){
@@ -110,19 +110,24 @@ export class CityOverlay extends EventTarget{
   // Walls: drawn circuits, and the engine's circuits once it plans them.
   for(const wall of intent.walls){
    if(later.has(wall.era))continue;
-   const ring=Array.isArray(wall.circuit)?wall.circuit:header.plan.walls?.find(w=>w.id===wall.id)?.ring;
+   const planWall=header.plan.walls?.find(w=>w.id===wall.id);
+   const ring=Array.isArray(wall.circuit)?wall.circuit:planWall?.ring;
    if(!ring)continue;
    // A wall stops at a river on a tower each side, with a chain across a river or a narrow
    // neck of a lake (as the map draws it, cartovox-city-art-works.js): its outline here is its dry runs, so it does not
-   // hide the gap. The whole circuit still picks it.
-   const split=this._wallRuns(ring);
+   // hide the gap. The whole circuit still picks it. A bastioned trace's own moat is not
+   // a crossing: its one closed outline is the wall.
+   const split=planWall?.trace==='bastioned'?null:this._wallRuns(ring);
+   if(planWall?.kasbah)el('path',{d:pathOf(ring,true),class:'city-ov-kasbah','data-wall':wall.id},this.layers.walls);
    const cls='city-ov-wall'+(wall.demolished?' is-demolished':'');
-   if(split)for(const run of split.runs)el('path',{d:pathOf(run.points,false),class:cls,stroke:INK.wall},this.layers.walls);
-   else el('path',{d:pathOf(ring,true),class:cls,stroke:INK.wall},this.layers.walls);
+   if(split)for(const run of split.runs)el('path',{d:pathOf(run.points,false),class:cls,stroke:INK.wall,'data-wall':wall.id},this.layers.walls);
+   else el('path',{d:pathOf(ring,true),class:cls,stroke:INK.wall,'data-wall':wall.id},this.layers.walls);
    for(const c of split?.crossings||[])if(c.chain)el('path',{d:pathOf([c.a,c.b],false),class:'city-ov-chain',stroke:INK.wall},this.layers.walls);
-   for(const end of split?.runs.flatMap(run=>run.boom||[])||[])el('circle',{r:6,fill:INK.gate,stroke:INK.wall},this._marker(end,'city-ov-tower',this.layers.walls));
+   if(planWall?.trace!=='bastioned')for(const end of split?.runs.flatMap(run=>run.boom||[])||[])el('circle',{r:6,fill:INK.gate,stroke:INK.wall},this._marker(end,'city-ov-tower',this.layers.walls));
    el('path',{d:pathOf(ring,true),class:'city-ov-hit','data-pick':`walls:${wall.id}`},this.layers.walls);
-   for(const gate of Array.isArray(wall.gates)?wall.gates:[])el('rect',{x:-5,y:-5,width:10,height:10,fill:INK.gate,stroke:INK.wall},this._marker(gate,'city-ov-gate',this.layers.walls));
+   const gateMarks=Array.isArray(wall.gates)?wall.gates
+    :(planWall?.trace==='bastioned'||planWall?.kasbah)?(planWall.gates||[]).map(g=>g.point):[];
+   for(const gate of gateMarks)el('rect',{x:-5,y:-5,width:10,height:10,fill:INK.gate,stroke:INK.wall},this._marker(gate,'city-ov-gate',this.layers.walls));
   }
   for(const road of intent.arterials){
    if(road.points.length<2)continue;

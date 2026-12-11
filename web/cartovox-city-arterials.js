@@ -370,7 +370,7 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
   :eras.slice(0,-1).filter(era=>era.walled).map(era=>({id:`w-${era.id}`,era:era.id,circuit:'auto',gates:'auto'}));
  for(const wall of wallIntent){
   const k=eras.findIndex(era=>era.id===wall.era);
-  let rings=[],thin=[],works=null;
+  let rings=[],thin=[],works=null,kasbahGate=null;
   if(Array.isArray(wall.circuit)&&wall.circuit.length>=3)rings=[wall.circuit.map(p=>[p[0],p[1]])];
   else if(k>=0&&recipe.settlement.wallTrace==='bastioned'){
    // A bastioned enceinte: the footprint's own circuit, its salient fronts and
@@ -405,7 +405,14 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
      if(i===end)break;
      i=(i+1)%n;
     }
-    if(arc.length>=3)rings=[arc];
+    if(arc.length>=3){
+     // The town wall is the outer side; an inner arc and two end walls close the
+     // precinct round a real ward, deep enough to hold its landmark.
+     const depth=48;
+     const inner=arc.map(p=>{const L=Det.hypot(p[0],p[1])||1;return [p[0]*(1-depth/L),p[1]*(1-depth/L)];});
+     rings=[[...arc,...inner.slice().reverse()]];
+     kasbahGate=inner[Math.floor(inner.length/2)];
+    }
    }
   }else if(k>=0&&wall.circuit==='rect'){
    // A planned rectangular circuit round the built grid: the era's own bounding box,
@@ -447,7 +454,7 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
    paths.forEach((points,k)=>lines.push({id:k?`${roadId}-${k+1}`:roadId,points,class:'main',width:Math.round(RING_M*scale)+WALL_M,kind:'ring',wall:id}));
    walls.push({id,era:wall.era,ring,...(runs?{runs}:{}),gates:[],length_m:Math.round(paths.reduce((sum,p)=>sum+lineLength(p),0)),demolished:!!wall.demolished,arterial:roadId,
     ...(works?{trace:'bastioned',bastions:works.bastions,curtains:works.curtains,ditch:works.ditch,glacis:works.glacis}:{}),
-    ...(wall.circuit==='kasbah'?{kasbah:true}:{})});
+    ...(wall.circuit==='kasbah'?{kasbah:true,closed:true,...(kasbahGate?{kasbahGate}:{})}:{})});
   });
  }
 
@@ -503,8 +510,8 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
  // A walled kasbah is a precinct: it needs a way in even if no high road crosses it.
  for(const wall of walls){
   if(!wall.kasbah||wall.gates.length)continue;
-  const ring=wall.ring, last=ring[ring.length-1];
-  wall.gates.push({point:[Math.round((ring[0][0]+last[0])/2*100)/100,Math.round((ring[0][1]+last[1])/2*100)/100],arterial:null});
+  const ring=wall.ring, at=wall.kasbahGate||[Math.round((ring[0][0]+ring[ring.length-1][0])/2*100)/100,Math.round((ring[0][1]+ring[ring.length-1][1])/2*100)/100];
+  wall.gates.push({point:[Math.round(at[0]*100)/100,Math.round(at[1]*100)/100],arterial:null});
  }
  // A bastioned wall's gates sit in its curtains, never in a bastion's face, and a
  // gate stood at a curtain's end reads as a gate in the flank: centre it between the

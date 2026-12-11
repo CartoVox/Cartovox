@@ -435,7 +435,11 @@ export function paintWorks(doc,style,lod,box,cache={}){
   const band=glacisBand(w);
   if(band)bands.push(band);
  }
- if(bands.length)ops.push({layer:LAYERS.fields,kind:'polygons',fill:mix(style.land,style.paper,.55),source:{rings:bands}});
+ if(bands.length){
+  ops.push({layer:LAYERS.fields,kind:'polygons',fill:mix(style.land,style.paper,.55),source:{rings:bands}});
+  const edge=[];for(const w of header.plan?.walls||[])if(w.trace==='bastioned'&&w.glacis?.outer)edge.push(w.glacis.outer);
+  if(edge.length)ops.push({layer:LAYERS.fields,kind:'lines',stroke:mix(style.land,style.ink,.18),width:.5,minPx:.55,alpha:.8,source:{rings:edge}});
+ }
  const bastionMasses=masses.filter(m=>m.kind==='bastion').map(m=>m.ring).filter(r=>meets(boxOf(r,10),box));
  const ravelinMasses=masses.filter(m=>m.kind==='ravelin').map(m=>m.ring).filter(r=>meets(boxOf(r,10),box));
  if(bastionMasses.length)ops.push({layer:LAYERS.walls,kind:'polygons',fill:style.wall,source:{rings:bastionMasses}});

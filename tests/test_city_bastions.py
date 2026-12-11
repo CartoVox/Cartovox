@@ -222,3 +222,40 @@ out({ringLength:k.ring.length,closed:k.closed===true,onWall,landmark:!!castle&&i
     assert result['onWall'] >= 3
     assert result['landmark'] is True
     assert result['overlaps'] is False
+
+def test_canvas_ops_draw_the_full_wall_and_shanty_masses():
+    result = run("""
+const made=await city.generateCity({version:1,recipe:recipeFor(3000,{cityStyle:'star-fort'})});
+const {loadDocView,opsForBox}=await import('./web/cartovox-city-tiles.js');
+const {LAYERS}=await import('./web/cartovox-city-art-styles.js');
+const wall=(made.header.plan.walls||[]).find(w=>w.id==='style-star-fort-wall');
+const view=loadDocView(made.header,{terrain:made.terrainFiles,chunks:Object.fromEntries(made.chunks)});
+const {ops}=opsForBox(view,[-400,-400,400,400],1.76,'plan',{labels:false,relief:false});
+const walls=ops.filter(op=>op.layer===LAYERS.walls);
+const rings=(op)=>op.source?.rings||[];
+const full=walls.find(op=>op.kind==='polygons'&&rings(op).some(r=>r.length===wall.ring.length));
+const fullRing=full&&rings(full).find(r=>r.length===wall.ring.length);
+const length=r=>{let s=0;for(let i=0;i<r.length;i++){const a=r[i],b=r[(i+1)%r.length];s+=Math.hypot(b[0]-a[0],b[1]-a[1]);}return s;};
+const shanty=made.header.plan.shanties?.[0];
+const shantyView=made.chunks.get(shanty.id)?doc.decodeChunk(made.chunks.get(shanty.id)):null;
+const masses=ops.filter(op=>op.layer===LAYERS.buildings&&String(op.source?.chunk?.district||'').startsWith('shanty'));
+out({full:!!full,length:fullRing?length(fullRing):0,perimeter:length(wall.ring),towerCircles:walls.filter(op=>op.kind==='circles').length,dashed:!!full?.dash,
+ shanty:shanty?.id||null,shantyBlocks:shantyView?.blocks?.count||0,shantyMasses:masses.length});
+""")
+    assert result['full'] is True and result['length'] >= .95 * result['perimeter']
+    assert result['towerCircles'] == 0
+    assert result['dashed'] is False
+    assert result['shanty'] and result['shantyBlocks'] > 0
+    assert result['shantyMasses'] > 0
+
+    med = run("""
+const made=await city.generateCity({version:1,recipe:recipeFor(3000,{cityStyle:'walled-medina'})});
+const {loadDocView,opsForBox}=await import('./web/cartovox-city-tiles.js');
+const {LAYERS}=await import('./web/cartovox-city-art-styles.js');
+const k=(made.header.plan.walls||[]).find(w=>w.kasbah);
+const view=loadDocView(made.header,{terrain:made.terrainFiles,chunks:Object.fromEntries(made.chunks)});
+const {ops}=opsForBox(view,[-260,-260,260,260],1.4,'plan',{labels:false,relief:false});
+out({wall:ops.filter(op=>op.layer===LAYERS.walls&&op.kind==='polygons')
+ .some(op=>(op.source?.rings||[]).some(r=>r.length===k.ring.length))});
+""")
+    assert med['wall'] is True

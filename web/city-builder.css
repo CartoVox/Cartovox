@@ -155,6 +155,7 @@
 .city-ov-wall { fill: none; stroke-width: 5; stroke-linejoin: round; }
 .city-ov-wall.is-demolished { stroke-width: 3; stroke-dasharray: 10 6; opacity: .55; }
 .city-ov-chain { fill: none; stroke-width: 2; stroke-dasharray: 3 3; }
+.city-ov-kasbah { fill: #e8d8a8; fill-opacity: .32; stroke: none; pointer-events: none; }
 .city-ov-tower circle { stroke-width: 2; }
 .city-ov-plaza { fill-opacity: .8; stroke-width: 1.5; }
 .city-ov-landmark circle { fill: var(--bg-raised); stroke: var(--ink); stroke-width: 1.5; }

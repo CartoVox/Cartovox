@@ -148,6 +148,8 @@ export function paint(view,styleId,lod,box,extra={}){
  const [x0,y0,x1,y1]=box,origin=chunk.origin;
  const items=cls=>query(view,cls,x0,y0,x1,y1);
  const overview=lod==='overview',close=lod==='buildings'||lod==='full',full=lod==='full';
+ const shanty=String(chunk.district||'').startsWith('shanty');
+ const buildingsOnly=shanty&&!close;
  const blocks=items('blocks');
  if(blocks.length){
   // Blocks grouped by tint: one fill per colour, not one per block.
@@ -222,7 +224,7 @@ export function paint(view,styleId,lod,box,extra={}){
   const toft=chunk.enums['blocks.ward'].indexOf('toft'),lots=toft<0?[]:items('lots').filter(i=>{const b=chunk.lots.block[i];return b<chunk.blocks.count&&chunk.blocks.ward[b]===toft;});
   if(lots.length)ops.push({layer:LAYERS.lots,kind:'polygons',stroke:style.hedge,width:1.1,minPx:.4,alpha:.7,source:{chunk,cls:'lots',items:Uint32Array.from(lots)}});
  }
- const streets=items('streets');
+ const streets=buildingsOnly?[]:items('streets');
  if(streets.length){
   const classes=chunk.enums['streets.class'],roles=chunk.enums['streets.role'];
   const major=new Set(['royal','main'].map(name=>classes.indexOf(name)).filter(c=>c>=0));

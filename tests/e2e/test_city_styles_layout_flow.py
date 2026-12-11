@@ -125,6 +125,22 @@ def test_city_styles_choose_each_plan_and_show_its_signature(atlas_page):
             assert plan['star']['bastions'] == plan['star']['curtains']
             assert plan['star']['ringPoints'] == 5 * plan['star']['curtains']
             assert plan['star']['ravelins'] == 4
+            # The on-screen overlay draws the one closed traced wall, without round
+            # towers or water chains, and gates as openings in the curtains.
+            overlay = page.evaluate("""
+              () => ({
+                walls: [...document.querySelectorAll('[data-layer=walls] .city-ov-wall')]
+                  .map(n => ({wall: n.dataset.wall, closed: n.getAttribute('d').trim().endsWith('Z')})),
+                towers: document.querySelectorAll('.city-ov-tower').length,
+                chains: document.querySelectorAll('.city-ov-chain').length,
+                gates: document.querySelectorAll('.city-ov-gate').length,
+                shantyPlans: [...document.querySelectorAll('.city-ov-planned')]
+                  .filter(n => String(n.dataset.district || '').startsWith('shanty')).length,
+              })
+            """)
+            assert len(overlay['walls']) == 1 and overlay['walls'][0]['closed'] is True, overlay
+            assert overlay['towers'] == 0 and overlay['chains'] == 0, overlay
+            assert overlay['gates'] == 4 and overlay['shantyPlans'] == 0, overlay
             # The Inspector names the works the plan carries.
             page.evaluate("() => window.CartoVoxCityBuilder.editor.select({kind:'walls',id:'style-star-fort-wall'})")
             for term in ('Bastions', 'Ravelins', 'Glacis'):
@@ -134,6 +150,7 @@ def test_city_styles_choose_each_plan_and_show_its_signature(atlas_page):
             assert (plan['townWalls'], plan['gates'], plan['moat']) == (2, 3, 'none')
             assert 'temple' in plan['landmarks']
             assert 'avenue' in plan['arterialClasses']
+            assert page.evaluate("() => !!document.querySelector('.city-ov-wall[data-wall=\"style-walled-medina-kasbah-wall\"]')")
         elif style_id == 'castle-town':
             assert plan['townWalls'] == 0 and plan['gates'] == 0
             assert plan['moat'] == 'none'
