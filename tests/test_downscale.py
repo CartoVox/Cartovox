@@ -311,6 +311,60 @@ class ErosionTests(unittest.TestCase):
         self.assertTrue(np.all(carved <= elevation + 1e-9))
         self.assertLess(float(carved.mean()), float(elevation.mean()))
 
+    def test_a_carved_channel_is_one_groove_at_any_heading(self):
+        # A V-shaped valley falling along a heading; its channel carved, then
+        # the lowest ground within a cell and a half of the valley's axis
+        # read along it, eight samples a cell, as the shaded relief draws it
+        # (bilinear between cells). A channel stepping diagonally was a
+        # string of pits touching at their corners, and every channel's
+        # floor rose and fell from cell to cell: 104 rises and falls along
+        # the 45 degree channel, 42 along the 0 degree one.
+        import cv2
+
+        size = 97
+        centre = (size - 1) / 2
+
+        def bottom(heading):
+            a = math.radians(heading)
+            ys, xs = np.indices((size, size)).astype(float)
+            along = (xs - centre) * math.cos(a) + (ys - centre) * math.sin(a)
+            across = -(xs - centre) * math.sin(a) + (ys - centre) * math.cos(a)
+            ground = (2000.0 - 3.0 * along + 10.0 * np.abs(across)
+                      + np.random.default_rng(3).normal(0.0, 0.3, (size, size)))
+            drains = np.zeros(ground.shape, dtype=bool)
+            drains[0, :] = drains[-1, :] = drains[:, 0] = drains[:, -1] = True
+            carved = ds.erode(ground, np.ones(ground.shape, dtype=bool), drains,
+                              np.ones(ground.shape), 1.0,
+                              relief=np.full(ground.shape, 800.0))["elevation"]
+            steps = np.arange(-0.38 * size, 0.38 * size, 0.125)
+            low = None
+            for offset in np.linspace(-1.5, 1.5, 25):
+                x = centre + steps * math.cos(a) - offset * math.sin(a)
+                y = centre + steps * math.sin(a) + offset * math.cos(a)
+                line = cv2.remap(carved.astype(np.float32), x.astype(np.float32)[None],
+                                 y.astype(np.float32)[None], cv2.INTER_LINEAR)[0]
+                low = line if low is None else np.minimum(low, line)
+            return low
+
+        def turns(profile, tolerance=1.0):
+            count, ref, direction = 0, profile[0], 0
+            for value in profile[1:]:
+                if direction >= 0 and value < ref - tolerance:
+                    count += direction > 0
+                    direction, ref = -1, value
+                elif direction <= 0 and value > ref + tolerance:
+                    count += direction < 0
+                    direction, ref = 1, value
+                elif (direction > 0 and value > ref) or (direction < 0 and value < ref):
+                    ref = value
+            return count
+
+        straight = bottom(0.0)
+        for heading in (0.0, 45.0, 30.0):
+            profile = bottom(heading)
+            self.assertLessEqual(turns(profile), turns(straight) + 2, heading)
+            self.assertLess(float(np.clip(np.diff(profile), 0.0, None).sum()), 25.0, heading)
+
     def test_erosion_on_a_world_with_no_land_is_a_no_op(self):
         elevation = np.full((10, 10), -500.0)
         land = np.zeros(elevation.shape, dtype=bool)

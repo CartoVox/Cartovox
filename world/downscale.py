@@ -244,6 +244,17 @@ STREAM_POWER_M = 0.5
 STREAM_POWER_N = 1.0
 EROSION_STRENGTH = 0.22
 
+#: A channel stepping diagonally from one fine cell to the next crosses the
+#: corner the two cells share, between the two cells either side of the
+#: step: left standing, they closed the channel at every corner and the
+#: shaded relief drew it as a dotted chain of pits. Erosion's last pass
+#: lowers them to the step's upper end (``_diagonal_saddles``), for steps
+#: out of a cell gathering this many (typical) cells' worth of catchment:
+#: on an open hillside nothing is closed off, and lowering every corner
+#: there cut a window's land 12% more than before rather than 5% (Real
+#: Earth at 7.7N 77.2W, 32x).
+CHANNEL_CORNER_CELLS = 16.0
+
 #: The stream power, per metre of the relief round a cell, a pass cuts a
 #: channel by ``EROSION_STRENGTH / EROSION_PASSES`` of that relief at, by
 #: the fine cell's size in kilometres; and the share less each later pass's
@@ -942,13 +953,85 @@ def erode(elevation: np.ndarray, land: np.ndarray, drains: np.ndarray,
         # unbounded, a trunk river crossing steep ground was cut kilometres
         # below the sea.
         share = power / (reference * EROSION_PASS_DECAY ** step * np.maximum(relief, 1.0))
-        incision = (np.minimum(share, INCISION_CEILING) * relief
-                    * (strength / max(passes, 1)))
-        elevation = np.where(land, elevation - np.clip(incision, 0.0, None),
-                             elevation)
+        incision = np.clip(np.minimum(share, INCISION_CEILING) * relief
+                           * (strength / max(passes, 1)), 0.0, None)
+        # No cell is cut below the cell it drains to, and on the last pass
+        # a diagonal step's corner is opened (_no_overshoot, _diagonal_saddles).
+        elevation = _no_overshoot(elevation, np.where(land, elevation - incision, elevation),
+                                  flow["receiver"], land)
+        if step == int(passes) - 1:
+            unit = float(np.median(np.broadcast_to(cell_area, elevation.shape)[land]))
+            channel = accumulation >= CHANNEL_CORNER_CELLS * unit
+            elevation = _diagonal_saddles(elevation, flow["receiver"], land, channel)
         receiver = flow["receiver"]
     return {"elevation": elevation, "filled": filled,
             "accumulation": accumulation, "receiver": receiver}
+
+
+def _no_overshoot(before: np.ndarray, after: np.ndarray, receiver: np.ndarray,
+                  land: np.ndarray) -> np.ndarray:
+    """``after`` (a pass's cut ground) with no land cell cut below the cell
+    it drains to where it stood above it ``before``, solved from the outlets
+    upstream, as the world's erosion is (hydrology.stream_power_surface).
+
+    A pass cuts a window's channels far more than the fall from one cell to
+    the next, and a cell falling more steeply than the next one down was cut
+    below it: channel floors rose and fell from cell to cell, pit then knob,
+    drawn as a chain of beads at any heading. No cell is raised."""
+    flat_before = np.asarray(before, dtype=float).ravel()
+    out = np.asarray(after, dtype=float).ravel().copy()
+    down = np.asarray(receiver, dtype=np.int64).ravel()
+    cells = np.arange(down.size)
+    held = (down >= 0) & np.asarray(land, dtype=bool).ravel()
+    held &= flat_before >= flat_before[np.maximum(down, 0)]
+    onward = np.where(held, down, cells)
+    if not held.any():
+        return out.reshape(np.shape(after))
+    # Hops to the cell's base by pointer jumping; each hop's cells are then
+    # held together, base first.
+    hops = held.astype(np.int64)
+    jump = onward.copy()
+    while True:
+        further = jump[jump]
+        if np.array_equal(further, jump):
+            break
+        hops = hops + hops[jump]
+        jump = further
+    order = np.argsort(hops, kind="stable")
+    bounds = np.searchsorted(hops[order], np.arange(int(hops.max()) + 2))
+    for hop in range(1, int(hops.max()) + 1):
+        group = order[bounds[hop]:bounds[hop + 1]]
+        out[group] = np.maximum(out[group], np.minimum(flat_before[group], out[onward[group]]))
+    return out.reshape(np.shape(after))
+
+
+def _diagonal_saddles(ground: np.ndarray, receiver: np.ndarray, land: np.ndarray,
+                      channel: np.ndarray) -> np.ndarray:
+    """``ground`` with the two land cells beside each diagonal step of the
+    routing (``receiver``, flat indices) out of a ``channel`` cell lowered,
+    where they stand higher, to the higher of the step's two ends.
+
+    The water crosses the corner those two cells share. Standing above the
+    channel, they closed it at every corner: a channel running diagonally
+    was a string of pits touching only at their corners, drawn as a dotted
+    chain of bright and dark bumps. No cell is raised. (Lowered to halfway
+    down the step, a window's filled hollows no longer matched its
+    neighbour's: test_downscale.py, a hollow a window's edge cuts.)"""
+    flat = np.asarray(ground, dtype=float).ravel().copy()
+    down = np.asarray(receiver, dtype=np.int64).ravel()
+    width = np.shape(ground)[1]
+    source = np.flatnonzero((down >= 0) & np.asarray(channel, dtype=bool).ravel())
+    target = down[source]
+    row, col = np.divmod(source, width)
+    to_row, to_col = np.divmod(target, width)
+    diagonal = (row != to_row) & (col != to_col)
+    source, target = source[diagonal], target[diagonal]
+    row, col, to_row, to_col = row[diagonal], col[diagonal], to_row[diagonal], to_col[diagonal]
+    level = np.maximum(flat[source], flat[target])
+    on_land = np.asarray(land, dtype=bool).ravel()
+    for corner in (row * width + to_col, to_row * width + col):
+        np.minimum.at(flat, corner, np.where(on_land[corner], level, np.inf))
+    return flat.reshape(np.shape(ground))
 
 
 class _WindowGrid:
