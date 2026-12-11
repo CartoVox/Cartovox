@@ -51,6 +51,20 @@ LAKE_SHARE = 0.50
 DESERT_SHARE = 0.35
 CONTINENT_SHARE = 0.35
 RIVER_SHARE = 0.45
+#: With the generation's joined courses and basins (_name_rivers_by_basin):
+#: the share of a real river's line on land that must drain to the course's
+#: end, the share of the whole course on that river's system, and the
+#: fewest cells of course on the real line itself. A real line shorter than
+#: RIVER_MIN_LINE_KM (the Shatt al-Arab, a delta branch) names no basin: it
+#: names a river only by the valley test.
+RIVER_BASIN_SHARE = 0.5
+RIVER_COURSE_SHARE = 0.3
+RIVER_MIN_LINE_CELLS = 3
+RIVER_MIN_LINE_KM = 500.0
+#: How far a course's end, or the lake it ends in, may lie from the real
+#: mouth: a simulated coast puts a delta a few cells along the shore.
+MOUTH_REACH_KM = 300.0
+MOUTH_REACH_CELLS = 5.5
 #: How far a cell may lie from the real feature, in cells of the build grid.
 TOLERANCE_CELLS = 2.5
 #: A summit can stand farther from the named peak on the same range; the
@@ -253,9 +267,11 @@ def name_features(grid, measured, hydrology, named, reference=None):
     Terrain features -- continents, ranges, seas, oceans -- are named from the
     ground they sit on, matched generously by overlap. Rivers, lakes and
     deserts take a real name only when the simulation put them where the real
-    one is: a river needs both the real river's valley for most of its length
-    and the real mouth; a lake or desert needs most of its own area over the
-    real one. One real name goes to one simulated feature, the largest overlap.
+    one is: a river needs the real river in its basin, the real mouth and its
+    whole course, lakes included, on the real river's system
+    (:func:`_name_rivers_by_basin`); a lake or desert needs most of its own
+    area over the real one. One real name goes to one simulated feature, the
+    largest overlap.
     """
     import numpy as np
     from .name_continuity import FEATURE_LISTS
@@ -330,48 +346,266 @@ def name_features(grid, measured, hydrology, named, reference=None):
                 votes = _votes(np.array([[row, col]]), nearest.get(bucket), tolerance)
                 assign(bucket, None, key, votes, 1, 1.0)
 
-    # Rivers: the mouth at the real mouth, and most of the path in the real
-    # river's valley. A crossing or a nearby tributary is not the same river.
     if "rivers" in names and "rivers" in masks:
-        paths = {}
-        for river in getattr(hydrology, "rivers", []) or []:
-            path = river.get("path")
-            if path is not None and len(path):
-                paths[int(path[len(path) // 2])] = river
-        mouth_nearest = (_nearest(grid, reference["river_mouths"])
-                         if reference.get("river_mouths") is not None else None)
-        path_nearest = nearest.get("rivers") if "rivers" in masks else None
-        mouth_tolerance = max(120.0, MOUTH_CELLS * _cell_size_km(grid))
-        for index, feature in enumerate(measured.get("rivers") or [], 1):
-            key = f"R{index}"
-            if key not in (named.get("rivers") or {}) or f"rivers:{key}" in claimed:
+        # The generation's joined courses and basins first; then the valley
+        # test, for a stand-in hydrology and for a river left unnamed.
+        judged = _name_rivers_by_basin(grid, measured, hydrology, named, reference, used,
+                                       claimed, tolerance)
+        _name_rivers_by_valley(grid, measured, hydrology, named, reference, used, claimed,
+                               nearest.get("rivers"), tolerance, skip=judged)
+
+
+def _give_river(named, key, name, used, claimed):
+    named["rivers"][key] = name
+    named.get("etymology", {}).get("rivers", {}).pop(key, None)
+    named.get("rivers_far", {}).pop(key, None)
+    named.get("etymology", {}).get("rivers_far", {}).pop(key, None)
+    used.add(name)
+    claimed.add(f"rivers:{key}")
+    real = named.setdefault("real_earth_names", {})
+    real["rivers"] = real.get("rivers", 0) + 1
+
+
+def _measured_rivers(grid, measured, hydrology, named, claimed):
+    """``(key, traced river index, traced river)`` for each named river still
+    open to a real name: the measured record's anchor is the middle of its
+    traced river's path."""
+    import numpy as np
+    paths = {}
+    for index, river in enumerate(getattr(hydrology, "rivers", []) or []):
+        path = river.get("path")
+        if path is not None and len(path):
+            paths[int(path[len(path) // 2])] = (index, river)
+    for number, feature in enumerate(measured.get("rivers") or [], 1):
+        key = f"R{number}"
+        if key not in (named.get("rivers") or {}) or f"rivers:{key}" in claimed:
+            continue
+        found = paths.get(int(feature["row"]) * grid.w + int(feature["col"]))
+        if found is None:
+            continue
+        index, river = found
+        path = river.get("path")
+        if path is None or len(np.asarray(path).reshape(-1)) < 3:
+            continue
+        yield key, index, river
+
+
+def _name_rivers_by_valley(grid, measured, hydrology, named, reference, used, claimed,
+                           path_nearest, tolerance, skip=None):
+    """The mouth at the real mouth, and most of the traced path in the real
+    river's valley. A crossing or a nearby tributary is not the same river.
+
+    The test for a stand-in hydrology with no joined courses or basins, and
+    for the short real lines the basin test does not judge. ``skip`` holds
+    the real rivers the basin test judged: a small coastal river by the
+    Amazon's mouth is all "in the valley" of the Amazon's last cells."""
+    import numpy as np
+    names = reference["names"]
+    mouth_nearest = (_nearest(grid, reference["river_mouths"])
+                     if reference.get("river_mouths") is not None else None)
+    mouth_tolerance = max(120.0, MOUTH_CELLS * _cell_size_km(grid))
+    for key, _, river in _measured_rivers(grid, measured, hydrology, named, claimed):
+        path = np.asarray(river["path"], dtype=np.int64).reshape(-1)
+        rows, cols = np.divmod(path, grid.w)
+        cells = np.stack([rows, cols], axis=1)
+        total = len(cells)
+        votes = _votes(cells, path_nearest, tolerance)
+        mouth = int(river.get("mouth", path[-1]))
+        mouth_cell = np.array([[mouth // grid.w, mouth % grid.w]])
+        mouths = _votes(mouth_cell, mouth_nearest, mouth_tolerance) if mouth_nearest else {}
+        for label, count in sorted(votes.items(), key=lambda pair: (-pair[1], pair[0])):
+            if count < max(3, RIVER_SHARE * total) or label not in mouths:
                 continue
-            river = paths.get(int(feature["row"]) * grid.w + int(feature["col"]))
-            path = river.get("path") if river is not None else None
-            if path is None or len(path) < 3:
+            if skip and label in skip:
                 continue
-            path = np.asarray(path, dtype=np.int64)
-            rows, cols = np.divmod(path, grid.w)
-            cells = np.stack([rows, cols], axis=1)
-            total = len(cells)
-            votes = _votes(cells, path_nearest, tolerance)
-            mouth = int(river.get("mouth", path[-1]))
-            mouth_cell = np.array([[mouth // grid.w, mouth % grid.w]])
-            mouths = _votes(mouth_cell, mouth_nearest, mouth_tolerance) if mouth_nearest else {}
-            for label, count in sorted(votes.items(), key=lambda pair: (-pair[1], pair[0])):
-                if count < max(3, RIVER_SHARE * total) or label not in mouths:
-                    continue
-                name = names["rivers"][label] if label < len(names["rivers"]) else ""
-                if not name or name in used:
-                    continue
-                named["rivers"][key] = name
-                named.get("etymology", {}).get("rivers", {}).pop(key, None)
-                named.get("rivers_far", {}).pop(key, None)
-                named.get("etymology", {}).get("rivers_far", {}).pop(key, None)
-                used.add(name)
-                claimed.add(f"rivers:{key}")
-                real["rivers"] = real.get("rivers", 0) + 1
-                break
+            name = names["rivers"][label] if label < len(names["rivers"]) else ""
+            if not name or name in used:
+                continue
+            _give_river(named, key, name, used, claimed)
+            break
+
+
+def _sample_lines(mask, grid):
+    """A thin line image on the build grid: a cell holds a line if any source
+    pixel inside it does. Nearest-pixel sampling (:func:`_sample`) drops
+    every other pixel of a one-pixel river when the grid is coarser than the
+    image, and whole short rivers with them."""
+    import numpy as np
+    mask = np.asarray(mask)
+    h, w = mask.shape
+    if grid.h >= h and grid.w >= w:
+        return _sample(mask, grid)
+    rows = np.minimum((np.arange(h) * grid.h) // h, grid.h - 1)
+    cols = np.minimum((np.arange(w) * grid.w) // w, grid.w - 1)
+    out = np.zeros((int(grid.h), int(grid.w)), dtype=mask.dtype)
+    hit_r, hit_c = np.nonzero(mask)
+    np.maximum.at(out, (rows[hit_r], cols[hit_c]), mask[hit_r, hit_c])
+    return out
+
+
+def _gap_km(grid, cells, targets):
+    """Great-circle distance (km) between the nearest of two sets of flat cells."""
+    import numpy as np
+    if not len(cells) or not len(targets):
+        return float("inf")
+    a_r, a_c = np.divmod(np.asarray(cells, dtype=np.int64), grid.w)
+    b_r, b_c = np.divmod(np.asarray(targets, dtype=np.int64), grid.w)
+    lat = np.deg2rad(90.0 - (np.arange(int(grid.h)) + 0.5) * 180.0 / grid.h)
+    lon = np.deg2rad(-180.0 + (np.arange(int(grid.w)) + 0.5) * 360.0 / grid.w)
+    p1, l1 = lat[a_r][:, None], lon[a_c][:, None]
+    p2, l2 = lat[b_r][None, :], lon[b_c][None, :]
+    cos = np.sin(p1) * np.sin(p2) + np.cos(p1) * np.cos(p2) * np.cos(l1 - l2)
+    return float(np.arccos(np.clip(cos, -1.0, 1.0)).min() * float(grid.radius_km))
+
+
+def _river_families(mask, count):
+    """Each real river line's system: lines that touch in the reference
+    image (a tributary, an upper course under its own name, a delta branch)
+    share a number. The Missouri is the Mississippi's, the Darling the
+    Murray's, the Jinsha the Yangtze's."""
+    import numpy as np
+    mask = np.asarray(mask).astype(np.int64)
+    parent = np.arange(max(int(count), int(mask.max()) + 1))
+
+    def root(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    h, w = mask.shape
+    padded = np.pad(mask, 1)
+    for dr, dc in ((0, 1), (1, -1), (1, 0), (1, 1)):
+        other = padded[1 + dr:1 + dr + h, 1 + dc:1 + dc + w]
+        touch = (mask > 0) & (other > 0) & (mask != other)
+        for x, y in set(zip(mask[touch].tolist(), other[touch].tolist())):
+            parent[root(x)] = root(y)
+    return np.array([root(x) for x in range(len(parent))])
+
+
+def _name_rivers_by_basin(grid, measured, hydrology, named, reference, used, claimed, tolerance):
+    """Name each river whose basin holds a real river, from the generation's
+    joined courses. Returns the real rivers it judged (every line of at
+    least :data:`RIVER_MIN_LINE_KM`), or None when the hydrology has no
+    courses or basins.
+
+    A course is a river joined through its lakes, source to end
+    (world/river_courses.py). It takes a real river's name when
+
+    * most of the real river's line on land (:data:`RIVER_BASIN_SHARE`) drains
+      to the course's own end: the real river lies in its basin;
+    * the course ends at the real mouth (:data:`MOUTH_REACH_KM`, measured from
+      its end or the lake it ends in), or, reaching the sea, on the real line;
+      a real line the reference gives no mouth (a tributary) names nothing;
+    * its whole course, the lakes it runs through counted, keeps to the real
+      river's system, the lines that touch it in the reference
+      (:data:`RIVER_COURSE_SHARE`: the Missouri is the Mississippi's), and
+      runs on the real river's own line somewhere.
+
+    The lowest stretch alone is not the test: a simulated lake on the real
+    river splits the course there, and the stretch below it often leaves the
+    real valley for a few cells. A tributary that ends in another course's
+    lake cannot take a name, and one real name goes to one river: the pairs
+    are given out best first, by the share of the real river in the basin
+    times the share of the course on its line, then the larger basin.
+    """
+    import numpy as np
+    courses = getattr(hydrology, "river_courses", None)
+    basins = getattr(hydrology, "drainage_basin_id", None)
+    if not courses or basins is None:
+        return None
+    basins = np.asarray(basins).reshape(-1)
+    if basins.size != int(grid.h) * int(grid.w):
+        return None
+    names = reference["names"]["rivers"]
+    lines = _sample_lines(reference["masks"]["rivers"], grid).reshape(-1)
+    land = getattr(hydrology, "land", None)
+    land = (np.ones(lines.size, dtype=bool) if land is None
+            else np.asarray(land, dtype=bool).reshape(-1))
+    on_land = np.flatnonzero((lines > 0) & land)
+    line_label = lines[on_land].astype(np.int64)
+    line_basin = basins[on_land]
+    labels = len(names)
+    line_total = np.bincount(line_label, minlength=labels)
+    mouth_cells = {}
+    if reference.get("river_mouths") is not None:
+        sampled = _sample_lines(reference["river_mouths"], grid).reshape(-1)
+        for cell in np.flatnonzero(sampled):
+            mouth_cells.setdefault(int(sampled[cell]), []).append(int(cell))
+    line_cells = {}
+    for cell in np.flatnonzero(lines):
+        line_cells.setdefault(int(lines[cell]), []).append(int(cell))
+    from .sphere import jump_flood_distance
+    line_distance, line_nearest = jump_flood_distance(
+        grid, (lines > 0).reshape(int(grid.h), int(grid.w)),
+        labels=lines.reshape(int(grid.h), int(grid.w)).astype(np.int64))
+    line_distance, line_nearest = line_distance.reshape(-1), line_nearest.reshape(-1)
+    traced = list(getattr(hydrology, "rivers", []) or [])
+    lake_id = getattr(hydrology, "lake_id", None)
+    lake_id = None if lake_id is None else np.asarray(lake_id).reshape(-1)
+    lowest = {int(course["members"][-1]): course for course in courses if course.get("members")}
+    reach = max(MOUTH_REACH_KM, MOUTH_REACH_CELLS * _cell_size_km(grid))
+    shortest = max(RIVER_MIN_LINE_CELLS, int(np.ceil(RIVER_MIN_LINE_KM / _cell_size_km(grid))))
+    family = _river_families(reference["masks"]["rivers"], len(names))
+    pairs = []
+    for key, index, _ in _measured_rivers(grid, measured, hydrology, named, claimed):
+        course = lowest.get(index)
+        if course is None or int(course.get("flows_into", -1)) != -1:
+            continue
+        # The whole joined course, and the lakes it runs through: a lake on
+        # the real river is on the river.
+        cells = [np.asarray(traced[m]["path"], dtype=np.int64).reshape(-1)
+                 for m in course["members"] if 0 <= m < len(traced)]
+        through = [int(lake) for lake in course.get("through_lakes") or []]
+        if through and lake_id is not None:
+            cells.append(np.flatnonzero(np.isin(lake_id, through)))
+        cells = np.concatenate(cells)
+        if not cells.size:
+            continue
+        basin = basins[int(course["key"])]
+        inside = np.bincount(line_label[line_basin == basin], minlength=labels)
+        share = np.divide(inside, np.maximum(line_total, 1))
+        held = [int(label) for label in np.flatnonzero(
+            (share >= RIVER_BASIN_SHARE) & (line_total >= shortest)) if label > 0]
+        if not held:
+            continue
+        near = line_distance[cells] <= tolerance
+        beside = line_nearest[cells]
+        end = [int(course.get("mouth", cells[0]))]
+        lake = int(course.get("terminal_lake_id", -1))
+        if lake >= 0 and lake_id is not None:
+            end.extend(int(cell) for cell in np.flatnonzero(lake_id == lake))
+        at_sea = str(course.get("terminal_kind")) == "ocean"
+        for label in held:
+            name = names[label] if label < len(names) else ""
+            if not name or name in used:
+                continue
+            own = int(((beside == label) & near).sum())
+            kin = family == family[label]
+            system = float((kin[beside] & near).sum()) / cells.size
+            if own < RIVER_MIN_LINE_CELLS or system < RIVER_COURSE_SHARE:
+                continue
+            if label not in mouth_cells:
+                # The reference gives this line no mouth: a tributary or an
+                # upper course under its own name (the Darling, the
+                # Missouri) never names the river that reaches the sea.
+                continue
+            at_mouth = _gap_km(grid, end, mouth_cells[label]) <= reach
+            if not at_mouth and at_sea:
+                # The reference's mouth for a river that rises by a lake can
+                # sit at its source (the Lena's, by Baikal): reaching the sea
+                # at the real river's own line will do.
+                at_mouth = _gap_km(grid, end[:1], line_cells.get(label, ())) <= reach
+            if not at_mouth:
+                continue
+            pairs.append((float(share[label]) * own / cells.size,
+                          float(course.get("drainage_km2", 0.0)), key, label))
+    for _, _, key, label in sorted(pairs, key=lambda row: (-row[0], -row[1], row[2], row[3])):
+        name = names[label]
+        if name in used or f"rivers:{key}" in claimed:
+            continue
+        _give_river(named, key, name, used, claimed)
+    return {int(label) for label in np.flatnonzero(line_total >= shortest) if label > 0}
 
 
 def name_peaks(grid, measured, named, reference=None):

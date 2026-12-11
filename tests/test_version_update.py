@@ -54,7 +54,7 @@ def test_the_changes_listed_are_the_ones_the_world_lacks():
     older = changes_since(_stamped(GENERATOR_EPOCH - 1))
     assert [row["release"] for row in older] == [
         release for epoch, release, _text in build_stamp.GENERATOR_CHANGES
-        if epoch == GENERATOR_EPOCH]
+        if epoch == GENERATOR_EPOCH and epoch not in build_stamp.CHANGE_KINDS]
     assert changes_since({STAMP_FIELD: current_stamp()}) == []
     for row in changes_since({}):
         assert row["text"] and len(row["text"].split()) <= 20
@@ -69,6 +69,10 @@ def test_a_world_is_not_told_of_changes_to_another_kind_of_world():
     assert "Real Earth" not in invented and "Flat worlds" not in invented
     assert "Doughnut" not in invented and "Rings get" not in invented
     assert "Real Earth's narrow straits" in said({"real_earth": "named"})
+    # Real names for rivers (CZ6) reach only worlds that carry them.
+    assert "big rivers carry their real names" in said({"real_earth": "named"})
+    assert "big rivers carry their real names" not in invented
+    assert "big rivers carry their real names" not in said({"real_earth": "observed"})
     flat = said({"world_shape": "flat"})
     assert "Flat worlds gain their peoples" in flat and "Doughnut" not in flat
     doughnut = said({"world_shape": "flat", "flat_edge": "torus"})

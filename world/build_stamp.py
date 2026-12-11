@@ -77,7 +77,7 @@ from .ui_text import Text
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 231
+GENERATOR_EPOCH = 232
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -656,6 +656,8 @@ GENERATOR_CHANGES = (
      "Ice sheets rise smoothly without seams across them, and Observed Earth's ice sheets cover the land surveyed as ice."),
     (231, "CartoVox 1.1.6",
      "Cold continents get deep winters under their inversions, and frozen bays and enclosed seas no longer warm their shores."),
+    (232, "CartoVox 1.1.6",
+     "More of Real Earth's big rivers carry their real names, among them the Congo, Nile, Ob, Lena and Volga."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its
@@ -697,6 +699,7 @@ GROUND_KEEPING_EPOCHS = frozenset({
     213,  # continent and region landform relief, held stamp bowls
     214,  # continent and region canyons, World-map stamps at full detail
     229,  # local rebuilds drown before the second outlet pass (whole rebuilds unchanged)
+    232,  # Real Earth river names by basin
 })
 
 
@@ -751,6 +754,7 @@ CHANGE_KINDS: Dict[int, Callable[[Mapping[str, Any]], bool]] = {
     222: lambda saved: _edge(saved) in ("wrap", "torus"),
     223: lambda saved: _edge(saved) == "torus",
     226: lambda saved: bool(saved.get("real_earth")),
+    232: lambda saved: saved.get("real_earth") == "named",
 }
 
 

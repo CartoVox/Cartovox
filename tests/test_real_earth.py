@@ -334,3 +334,79 @@ def test_fit_earth_previews_and_launches_the_chosen_grid(tmp_path, monkeypatch):
     assert spec.fit_grid == (chosen['width'], chosen['height'])
     assert spec.tier == chosen['base_tier']
     assert spec.manifest_extras['fit_memory']['resampled'] is (chosen['width'] > 1440)
+
+
+def _basin_river_world():
+    """A real river along row 100 to a mouth at column 150, east of which is
+    sea. The simulated big river runs the real valley, crosses a lake mid-course
+    and meanders five rows south of the valley for most of its lowest stretch;
+    a small coastal river two rows off the real line reaches the sea beside
+    the real mouth in a basin of its own."""
+    import numpy as np
+    w = 360
+    reference = _reference()
+    reference['masks']['rivers'][100, 50:151] = 1
+    mouths = np.zeros((180, 360), dtype=np.uint16)
+    mouths[100, 150] = 1
+    reference['river_mouths'] = mouths
+    land = np.zeros((180, 360), dtype=bool)
+    land[:, :152] = True
+    basins = np.full((180, 360), 9, dtype=np.int32)
+    basins[90:111, 40:152] = 1
+    basins[102:104, 144:152] = 2
+    lake_id = np.full((180, 360), -1, dtype=np.int32)
+    lake_id[99:102, 100:110] = 7
+    upper = [100 * w + col for col in range(50, 100)]
+    lower = ([105 * w + col for col in range(110, 143)]
+             + [row * w + 143 for row in range(105, 99, -1)]
+             + [100 * w + col for col in range(144, 152)])
+    small = [102 * w + col for col in range(145, 152)]
+    rivers = [{'path': np.array(lower), 'mouth': 100 * w + 152},
+              {'path': np.array(small), 'mouth': 102 * w + 152},
+              {'path': np.array(upper), 'mouth': 100 * w + 100}]
+    big = {'key': 100 * w + 151, 'members': [2, 0], 'path': rivers[0]['path'],
+           'mouth': 100 * w + 152, 'drainage_km2': 900000.0, 'terminal_kind': 'ocean',
+           'terminal_lake_id': -1, 'through_lakes': [7], 'flows_into': -1}
+    little = {'key': 102 * w + 151, 'members': [1], 'path': rivers[1]['path'],
+              'mouth': 102 * w + 152, 'drainage_km2': 9000.0, 'terminal_kind': 'ocean',
+              'terminal_lake_id': -1, 'through_lakes': [], 'flows_into': -1}
+    measured = {'rivers': [{'row': 105, 'col': lower[len(lower) // 2] % w},
+                           {'row': 102, 'col': small[len(small) // 2] % w}],
+                'mountain_ranges': [], 'lakes': [], 'deserts': [], 'water_bodies': [],
+                'ocean_sites': [], 'landmasses': []}
+    measured['rivers'][0]['row'] = lower[len(lower) // 2] // w
+    hydrology = SimpleNamespace(rivers=rivers, river_courses=[big, little], land=land,
+                                drainage_basin_id=basins, lake_id=lake_id)
+    return reference, measured, hydrology
+
+
+def test_a_river_through_a_lake_with_a_wandering_lowest_stretch_takes_its_basins_name():
+    """CZ6: the valley vote on the lowest stretch alone missed the Amazon,
+    Congo and Nile. The whole course, its lakes counted, keeps to the real
+    river, the real river lies in its basin and it reaches the real mouth."""
+    reference, measured, hydrology = _basin_river_world()
+    named = _named()
+    named['rivers'].update({'R1': 'Generated', 'R2': 'Small'})
+    named['etymology']['rivers']['R1'] = {'name': 'Generated'}
+    real_earth.name_features(_grid(), measured, hydrology, named, reference=reference)
+    assert named['rivers'] == {'R1': 'Real River', 'R2': 'Small'}
+    assert named['etymology']['rivers'] == {}
+    assert named['real_earth_names']['rivers'] == 1
+
+
+def test_a_small_coastal_river_beside_the_real_mouth_never_takes_the_big_name():
+    """The small river is all in the valley of the real river's last cells and
+    ends at its mouth (the old valley vote would name it), but the real river
+    is not in its basin."""
+    reference, measured, hydrology = _basin_river_world()
+    hydrology.river_courses = hydrology.river_courses[1:]
+    named = _named()
+    named['rivers'].update({'R1': 'Generated', 'R2': 'Small'})
+    real_earth.name_features(_grid(), measured, hydrology, named, reference=reference)
+    assert named['rivers'] == {'R1': 'Generated', 'R2': 'Small'}
+    # Without basins (a stand-in hydrology) the valley vote still applies.
+    named = _named()
+    named['rivers'].update({'R1': 'Generated', 'R2': 'Small'})
+    real_earth.name_features(_grid(), measured, SimpleNamespace(rivers=hydrology.rivers),
+                             named, reference=reference)
+    assert named['rivers'] == {'R1': 'Generated', 'R2': 'Real River'}
