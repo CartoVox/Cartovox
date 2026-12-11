@@ -220,7 +220,32 @@ window.AtlasSceneWorkspace = {init() {
   canvasActions.classList.add('scene-canvas-actions');
   const canvasStatus = document.createElement('div'); canvasStatus.className = 'scene-canvas-status';
   for (const item of [node('render-drawing-status'), node('render-transform-status'), node('render-art-snap-status')]) canvasStatus.append(item);
-  canvasColumn.append(toolRail, modeRow, modeHelp, node('render-object-viewport'), canvasActions, canvasStatus);
+  /* The first minute: an empty scene offers one-click places a writer or GM
+     would recognise, using the same starting layouts and undo as the Canvas
+     task. They go once the scene has anything on it, so they never crowd a
+     scene being drawn. */
+  const quickStart = document.createElement('section'); quickStart.id = 'scene-quick-start'; quickStart.className = 'scene-quick-start';
+  named(quickStart, 'aria-label', 'Start with');
+  const quickTitle = marked(document.createElement('strong'), 'Start with');
+  const quickRow = document.createElement('div'); quickRow.className = 'btn-row';
+  for (const [value, label] of [['tavern', 'Tavern'], ['market', 'Market'], ['gate', 'Castle'], ['harbour', 'Harbour'], ['battlefield', 'Battlefield']]) {
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-ghost scene-quick-start-choice';
+    button.dataset.sceneQuick = value; button.textContent = label; button.dataset.i18n = label;
+    button.addEventListener('click', () => {
+      const template = node('render-scene-template');
+      if (!template) return;
+      template.value = value;
+      template.dispatchEvent(new Event('change', {bubbles: true}));
+      node('btn-scene-create').click();
+    });
+    quickRow.append(button);
+  }
+  quickStart.append(quickTitle, quickRow);
+  const syncQuickStart = () => {
+    const count = Number((node('render-object-count')?.textContent || '0').match(/\d+/)?.[0] || 0);
+    quickStart.hidden = count > 0;
+  };
+  canvasColumn.append(toolRail, modeRow, modeHelp, quickStart, node('render-object-viewport'), canvasActions, canvasStatus);
 
   const inspector = document.createElement('aside'); inspector.id = 'scene-contextual-inspector';
   inspector.className = 'scene-contextual-inspector'; named(inspector, 'aria-label', 'Contextual inspector');
@@ -361,9 +386,9 @@ window.AtlasSceneWorkspace = {init() {
     chooseMode(value);
   });
   node('render-object-mode').addEventListener('change', () => syncAuthoringContext({switchPanel: true}));
-  new MutationObserver(() => syncAuthoringContext()).observe(node('render-object-count'), {childList: true, characterData: true, subtree: true});
+  new MutationObserver(() => {syncAuthoringContext(); syncQuickStart();}).observe(node('render-object-count'), {childList: true, characterData: true, subtree: true});
   node('render-object-list').addEventListener('change', () => syncAuthoringContext());
-  activateInspector('selection'); syncAuthoringContext();
+  activateInspector('selection'); syncAuthoringContext(); syncQuickStart();
 
   editor.querySelector('.map-document-controls .btn-row').append(previewButton);
   editor.querySelector('.map-document-controls').append(node('render-progress'));
