@@ -220,6 +220,50 @@ ITCZ_SEA_LAG_YEARS = 1.0 / 12.0
 #: Scandinavian coast 30-31 (docs/lake-water-balance-2026-12-10.md).
 LAND_SEASON_LAG_DAYS = (21.0, 31.0)  # inland, coast
 EARTH_YEAR_DAYS = 365.25
+#: Snow-covered land in winter sits under a radiative inversion: a shallow
+#: pool of cold, dense air. The surface between the first temperature and
+#: the second is inverted from not at all to fully, at the scale sea-level
+#: pressure is resolved at.
+INVERSION_SURFACE_C = (0.0, -15.0)
+#: A winter inversion's strength, the surface's deficit below the air a
+#: kilometre or two up: this many degrees per degree the surface is below
+#: freezing, up to the most. Arctic and Siberian radiosondes give 10-15 K
+#: over a -25 to -35 C surface and 20-25 K at most (Bradley, Keimig & Diaz
+#: 1992, J. Climate 5:1347; Serreze et al. 1992, J. Climate 5:615).
+INVERSION_STRENGTH = (0.5, 20.0)  # K per K below 0 C, cap K
+#: The cold pool's weight on the surface: hypsometrically, a layer some
+#: 1.5 km deep that much colder raises sea-level pressure by
+#: p g H / (R T^2) per kelvin, about 0.8 hPa. With the inversion above, the
+#: Siberian and Mongolian winter highs, some 20 hPa above their latitude's
+#: mean over a -30 C surface (ERA5 Dec-Feb climatology).
+INVERSION_HPA_PER_K = 0.0
+#: Both fade out between these latitudes, where the thermal term itself is
+#: gone (``_thermal_pressure_weight``): nearer the pole the grid's cells are
+#: too narrow east to west to hold a land-sea pressure pattern, and one that
+#: varied by a hPa round the pole drove 30 m/s winds at 82-89 N.
+INVERSION_POLAR_FADE_DEG = (70.0, 78.0)
+#: The air over a sea is the land's for the share of its last day's travel
+#: it spent over land: the land's share of the ground within this distance
+#: (about a day at 10 m/s). Over an enclosed or shelf sea in winter that air
+#: is the continent's, and the sea under it freezes (Hudson Bay, the Sea of
+#: Okhotsk, the Bothnian Bay, the Arctic shelf seas).
+SEA_AIR_FETCH_KM = 800.0
+#: A sea follows its continent's winter by depth: fully where it is this
+#: shallow or less (a shelf whose whole column the winter cools, stratified
+#: by its rivers' fresh water), not at all from the second depth down, where
+#: the open ocean's deep winter mixing and its heat keep the damping.
+SEA_AIR_SHELF_DEPTH_M = (100.0, 500.0)
+#: The ice shares at which a winter sea counts as land for the distance to
+#: open water (``Climate._winter_open_water``): the distance is averaged
+#: over them, so partial ice is partly land.
+WINTER_ICE_THRESHOLDS = (0.1, 0.3, 0.5, 0.7, 0.9)
+#: The shore's cold and the sea's ice feed each other; this many passes.
+WINTER_OPEN_WATER_PASSES = 3
+#: The subpolar trough is the mean of the travelling cyclones; over land
+#: under a full inversion they fill (the cold dome steers them round it and
+#: lifts them off the surface), and this share of the trough is not there:
+#: the Aleutian and Icelandic lows stay over the sea, the highs over the land.
+INVERSION_TROUGH_FILL = 0.0
 #: The subpolar trough deepens with the season's temperature drop from the
 #: subtropical ridge to the trough, as the westerlies follow the meridional
 #: temperature gradient (thermal wind): strongest in winter, as on Earth.
@@ -1414,6 +1458,11 @@ class Climate:
             seasonal_stack.max(axis=0) - self._seasonal_ref,
             -cfg.max_seasonal_swing_c, cfg.max_seasonal_swing_c)
         pre_ice_warm = pre_ice + warm_swing * land_damp
+        # The coldest phase's swing, for the winter's open water
+        # (``_winter_open_water``).
+        self._cold_swing = np.clip(
+            seasonal_stack.min(axis=0) - self._seasonal_ref,
+            -cfg.max_seasonal_swing_c, cfg.max_seasonal_swing_c)
 
         # A built ice sheet outlasts summers that could never have started
         # it: its surface stands kilometres up and stays white, so it keeps
@@ -1471,6 +1520,8 @@ class Climate:
                        weights=g.cell_area_km2),
             cfg.surface_pressure_bar)
         self.water_budget_mm = float(cfg.global_mean_precip_mm) * self.water_cycle_share
+        self.winter_continentality = self._winter_open_water()
+        self._cold_swing = None
         if self.locked is not None:
             # The day-night contrast the winds and the jet are driven by,
             # and the storm the rain and the sea read.
@@ -1502,6 +1553,46 @@ class Climate:
         return (REFERENCE_MEAN_K * ratio ** 0.25
                 + self.pressure_temperature_offset_c
                 + self.greenhouse_temperature_offset_c)
+
+    def _winter_open_water(self):
+        """Continentality in winter: the distance to OPEN water, a frozen
+        sea counting as land. Its ice lets no heat through, so a winter-
+        frozen bay's shore has an interior's winter (Churchill, on Hudson
+        Bay, -26 C in January). Frozen is the model's own winter sea ice
+        (``SEA_ICE_RAMP_C`` on the coldest phase's air, the land's cold
+        carried over it by ``_sea_air``), read fractionally: the distance is
+        averaged over ``WINTER_ICE_THRESHOLDS``, so a sea 40% iced is land
+        at 40% of them. The shore's cold and the sea's ice feed each other,
+        so it is taken ``WINTER_OPEN_WATER_PASSES`` times."""
+        cfg = self.cfg
+        cont = self.continentality
+        if (self.locked is not None or cfg.illumination_mode == "fixed"
+                or not np.any(self.ocean) or not np.any(self.land)):
+            return cont
+        from .sphere import jump_flood_distance
+        onset = ocean_freezing_onset_c(cfg.ocean_salinity_ppt)
+        sea_damp = self._kept_swing(self._sea_kept_share())
+        for _ in range(WINTER_OPEN_WATER_PASSES):
+            self.winter_continentality = cont
+            land_damp = self._kept_swing(cfg.land_thermal_damping * (
+                1.0 + cfg.continentality_gain * cont))
+            damp = np.where(self.ocean, sea_damp, land_damp) * (1.0 - 0.45 * self.ice_fraction)
+            t = physical_temperature_c(self._annual_mean_raw + self._cold_swing * damp
+                                       - self.surface_km * cfg.lapse_rate_c_per_km)
+            t = self._sea_air(t - self._inversion_deficit(t))
+            ice = np.where(self.ocean, smoothstep(onset, onset - SEA_ICE_RAMP_C, t), 0.0)
+            if not np.any(ice > WINTER_ICE_THRESHOLDS[0]):
+                return cont
+            share = np.zeros_like(cont)
+            for threshold in WINTER_ICE_THRESHOLDS:
+                water = self.ocean & (ice < threshold)
+                if np.any(water):
+                    dist, _ = jump_flood_distance(self.g, water)
+                    share += smoothstep(0.0, 1100.0, np.maximum(self.dist_to_sea, dist))
+                else:
+                    share += 1.0
+            cont = np.where(self.ocean, self.continentality, share / len(WINTER_ICE_THRESHOLDS))
+        return cont
 
     def base_temperature(self, decl, phase=0.0, *, _damping=None):
         """Surface temperature before ocean-current and wind corrections."""
@@ -1536,9 +1627,98 @@ class Climate:
         # rather than into raising the temperature, which is what stops polar
         # summers from running hotter than the tropics under 24-hour daylight.
         damp = _damping if _damping is not None else self._thermal_damping()
+        # The winter half of the swing is damped by the winter's open water
+        # (``_winter_open_water``).
+        damp = np.where(swing < 0.0, self._winter_damping(), damp)
 
         t = self._annual_mean_raw + swing * damp
-        return physical_temperature_c(t - self.surface_km * cfg.lapse_rate_c_per_km)
+        t = physical_temperature_c(t - self.surface_km * cfg.lapse_rate_c_per_km)
+        # Under a winter inversion the surface is colder than the air above
+        # it by the inversion's strength (``INVERSION_STRENGTH``): the same
+        # deficit whose weight raises the winter highs (``pressure_field``).
+        t = t - self._inversion_deficit(t)
+        # The air over an enclosed or shelf sea brings the land's cold.
+        return self._sea_air(t)
+
+    def _inversion_deficit(self, temp):
+        """How much colder a winter inversion leaves the land's surface than
+        the air above it, kelvin, from the temperature the sun and the
+        season give it (``INVERSION_STRENGTH``); not on an ice sheet, whose
+        cold air drains off it (``_winter_inversion``)."""
+        rate, most = INVERSION_STRENGTH
+        return np.clip(-rate * np.asarray(temp, dtype=float), 0.0, most) * self._surface_inversion_share()
+
+    def _surface_inversion_share(self):
+        """``_inversion_share`` faded toward the pole as the pressure's is
+        (``_inversion_reach``): one inversion feeds both."""
+        return self._inversion_share() * self._inversion_reach()
+
+    def _inversion_share(self):
+        """Where a winter inversion forms in full: calm, clear air far from
+        open water (``continentality``), off ice sheets. A coast's sea
+        breezes and storms keep mixing it; the deepest are in continental
+        interiors and basins (Serreze et al. 1992; Bradley et al. 1992)."""
+        # Before the annual level is made there is no ice field: no sheet.
+        ice = getattr(self, "ice_fraction", 0.0)
+        return np.where(self.land, (1.0 - ice)
+                        * getattr(self, "winter_continentality", self.continentality), 0.0)
+
+    def _before_inversion(self, temp):
+        """The temperature above the inversion, from the surface's: the
+        exact inverse of ``base_temperature``'s cooling, so the pressure
+        reads the same deficit the surface took."""
+        rate, most = INVERSION_STRENGTH
+        t = np.asarray(temp, dtype=float)
+        share = self._surface_inversion_share()
+        knee = -(most / rate) * (1.0 + rate * share)
+        above = np.where(t >= knee, t / (1.0 + rate * share), t + most * share)
+        return np.where(t < 0.0, above, t)
+
+    def _enclosed_sea_reach(self):
+        """How much of the land's air an enclosed or shelf sea's air is,
+        0-1: its share of land within ``SEA_AIR_FETCH_KM``, faded out over
+        deep water (``SEA_AIR_SHELF_DEPTH_M``), whose heat the air cannot
+        overcome. Made once."""
+        reach = getattr(self, "_sea_air_reach", None)
+        if reach is None:
+            share = self.g.smooth_km(self.land.astype(float), SEA_AIR_FETCH_KM)
+            depth = -np.asarray(self.elev, dtype=float)
+            shallow_m, deep_m = SEA_AIR_SHELF_DEPTH_M
+            reach = self._sea_air_reach = np.where(
+                self.ocean, np.clip(share, 0.0, 1.0) * smoothstep(deep_m, shallow_m, depth), 0.0)
+            self._sea_air_share = np.maximum(share, 1e-6)
+        return reach
+
+    def _cold_pool(self, temp):
+        """The air above a winter inversion and how fully the inversion
+        forms, 0-1, over land (``_inversion_share``) and over a frozen
+        enclosed sea: snow on sea ice radiates like snow on land, so the
+        ice the moisture solve lays on the sea (``SEA_ICE_RAMP_C``) carries
+        the cold pool across it, in proportion to the sea's enclosure
+        (``_enclosed_sea_reach``). The sea's surface already took the
+        land's cold air (``_sea_air``), so it reads as the air above."""
+        t = np.asarray(temp, dtype=float)
+        onset = ocean_freezing_onset_c(self.cfg.ocean_salinity_ppt)
+        iced = smoothstep(onset, onset - SEA_ICE_RAMP_C, t)
+        share = self._inversion_share() + self._enclosed_sea_reach() * iced
+        return np.where(self.land, self._before_inversion(t), t), share
+
+    def _sea_air(self, temp):
+        """Over the sea, the air colder for the land it crossed
+        (``SEA_AIR_FETCH_KM``, ``SEA_AIR_SHELF_DEPTH_M``)."""
+        reach = self._enclosed_sea_reach()
+        if not np.any(reach > 0.0):
+            return temp
+        t = np.asarray(temp, dtype=float)
+        land_air = self.g.smooth_km(np.where(self.land, t, 0.0), SEA_AIR_FETCH_KM) \
+            / self._sea_air_share
+        # The sea's heat holds its air until it freezes: the land's air takes
+        # over as far as it would ice the sea (the moisture solve's own ramp,
+        # ``SEA_ICE_RAMP_C``), so a tropical gulf in its dry season keeps its
+        # warm water's air.
+        onset = ocean_freezing_onset_c(self.cfg.ocean_salinity_ppt)
+        freezing = smoothstep(onset, onset - SEA_ICE_RAMP_C, land_air)
+        return t + reach * freezing * np.minimum(land_air - t, 0.0)
 
     def _land_season_lag(self):
         """How far the land runs behind the sun: each cell's share of the
@@ -1578,6 +1758,21 @@ class Climate:
             self._sea_kept_share(),
             cfg.land_thermal_damping * (1.0 + cfg.continentality_gain * self.continentality),
         )) * (1.0 - 0.45 * self.ice_fraction)
+
+    def _winter_damping(self):
+        """``_thermal_damping`` with the winter's continentality
+        (``_winter_open_water``). Made once."""
+        damp = getattr(self, "_winter_damp", None)
+        if damp is None:
+            cfg = self.cfg
+            damp = self._winter_damp = self._kept_swing(np.where(
+                self.ocean,
+                self._sea_kept_share(),
+                cfg.land_thermal_damping * (
+                    1.0 + cfg.continentality_gain
+                    * getattr(self, "winter_continentality", self.continentality)),
+            )) * (1.0 - 0.45 * self.ice_fraction)
+        return damp
 
     def _sea_kept_share(self):
         """The share of the swing the sea keeps, by latitude: the setting
@@ -1633,6 +1828,7 @@ class Climate:
         y_ridge = lat - sun * SUBTROPICAL_RIDGE_SHIFT_DEG
 
         he, fe = cfg.hadley_edge_deg, cfg.ferrel_edge_deg
+        inversion = self._winter_inversion(temp) if INVERSION_TROUGH_FILL else 0.0
         # Travelling storms deepen the subpolar trough, and a slowly turning
         # planet has few: its Hadley cells reach toward the poles (Held & Hou
         # 1980, J. Atmos. Sci. 37:515-533). Zero below 48 hours, as in
@@ -1652,6 +1848,7 @@ class Climate:
             - subpolar * np.exp(-(((np.abs(lat) - fe) / np.where(
                 np.abs(lat) < fe, SUBPOLAR_TROUGH_EQUATORWARD_DEG,
                 SUBPOLAR_TROUGH_POLEWARD_DEG)) ** 2))
+            * (1.0 - INVERSION_TROUGH_FILL * inversion)
             + POLAR_HIGH_HPA * smoothstep(72.0, 90.0, np.abs(lat))
         )
         # How deep the belts run (``wind_belt_strength``): the trades and the
@@ -1677,6 +1874,10 @@ class Climate:
         weight = (_thermal_weight if _thermal_weight is not None else
                   self._thermal_pressure_weight())
         p = p - cfg.thermal_pressure_gain * anom * weight
+        # The cold pool under a winter inversion weighs on the surface: the
+        # winter highs of cold continents (``INVERSION_HPA_PER_K``).
+        if INVERSION_HPA_PER_K:
+            p = p + INVERSION_HPA_PER_K * self._inversion_strength(temp)
         if _latent is not None:
             p = p - _latent
         if _monsoon is None:
@@ -1706,6 +1907,36 @@ class Climate:
         p = p * float(cfg.surface_pressure_bar)
 
         return g.smooth(p, passes=6, weight=0.5)
+
+    def _winter_inversion(self, temp):
+        """How far the surface sits under a winter radiative inversion, 0-1:
+        land colder than ``INVERSION_SURFACE_C``, at the scale sea-level
+        pressure is resolved at. The sea's open water and its storms keep
+        the air above it mixed; an ice sheet's cold air does not pool but
+        drains off it, the katabatic winds down its slopes (Parish &
+        Bromwich 1987, Nature 328:51), so its sea-level "high" is the
+        reduction's, not air the circulation feels."""
+        onset, full = INVERSION_SURFACE_C
+        above, share = self._cold_pool(temp)
+        cold = smoothstep(onset, full, above) * share
+        return np.clip(self.g.smooth_km(cold, self.cfg.pressure_smoothing_km), 0.0, 1.0) \
+            * self._inversion_reach()
+
+    def _inversion_strength(self, temp):
+        """The winter inversion over land and frozen enclosed sea, kelvin,
+        at the scale sea-level pressure is resolved at
+        (``INVERSION_STRENGTH``, ``_cold_pool``); not over an ice sheet,
+        whose cold air drains off it (``_winter_inversion``)."""
+        rate, most = INVERSION_STRENGTH
+        above, share = self._cold_pool(temp)
+        deficit = np.clip(-rate * above, 0.0, most) * share
+        return np.maximum(self.g.smooth_km(deficit, self.cfg.pressure_smoothing_km), 0.0) \
+            * self._inversion_reach()
+
+    def _inversion_reach(self):
+        """1 equatorward of ``INVERSION_POLAR_FADE_DEG``, 0 past it."""
+        inner, outer = INVERSION_POLAR_FADE_DEG
+        return smoothstep(outer, inner, np.abs(self.belt_lat_deg))
 
     def _locked_gill_pattern(self):
         """The locked world's Gill pattern, made once."""
@@ -2885,9 +3116,14 @@ class Climate:
                  * smoothstep(*TROPICAL_WAVE_SST_C, temp)
                  * smoothstep(lo, full, alat) * smoothstep(gone, fade, alat)
                  * (1.0 - np.clip(conv_n / TROPICAL_WAVE_CONVERGENCE_LIMIT, 0.0, 1.0)))
+        # The air the moisture travels and condenses in stands above a winter
+        # inversion: the surface layer under it is a few hundred metres thick
+        # (``INVERSION_STRENGTH``), and the column's capacity and the storms'
+        # temperature gradient are the air's above it (``_before_inversion``).
+        column = self._before_inversion(temp)
         # How active the travelling storms are, from the temperature gradient
         # they grow on (``_eddy_activity``).
-        eddies = self._eddy_activity(temp, STORM_TRACK_SMOOTHING_KM)
+        eddies = self._eddy_activity(column, STORM_TRACK_SMOOTHING_KM)
 
         # The sea's uptake through its near-surface air (constants above):
         # the surface exchange C_E U and the mixing w with the column above
@@ -2906,7 +3142,7 @@ class Climate:
                          / (trade_exchange + trade_mixing)))
 
         qsat_sea = magnus_qsat(np.clip(sst, -2.0, 34.0))
-        qsat_air = magnus_qsat(np.clip(temp, -30.0, 45.0))
+        qsat_air = magnus_qsat(np.clip(column, -30.0, 45.0))
         # Sea ice is a lid: under it the sea does not evaporate, and the ice
         # itself sublimates only into air drier than saturation at its own
         # surface temperature. Read as open water at -2 °C, as it was, the
@@ -3139,7 +3375,7 @@ class Climate:
         eddy_weight = exchange = front_keep = ice_uptake = mixing = None
         qsat_air = qsat_column = qsat_ice = recycle = sea_ice = sea_wind = None
         share = storm = subs = subs_n = suppress = unstable = upslope = None
-        waves = westerly = sunlight = temp = sst = sst_anomaly = pressure = None
+        waves = westerly = sunlight = temp = column = sst = sst_anomaly = pressure = None
         surface_u = barrier = None
         for it in range(max(0, int(cfg.moisture_iterations))):
             if counting_from is None and (settled_at is not None

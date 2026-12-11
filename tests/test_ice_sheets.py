@@ -108,6 +108,11 @@ def test_ice_surface_is_the_ground_without_a_sheet():
     assert np.array_equal(lifted, elevation + 10.0)
 
 
+def _without_inversion_or_sea_air(climate):
+    climate._inversion_deficit = lambda temp: 0.0
+    climate._sea_air = lambda temp: temp
+
+
 def test_the_air_over_a_sheet_is_measured_at_its_surface():
     # A planet held to a fifth of its area under ice, all of it on land
     # poleward of 55 degrees.
@@ -118,6 +123,10 @@ def test_the_air_over_a_sheet_is_measured_at_its_surface():
     elevation = np.where(land, 300.0, -3000.0)
     climate = Climate(grid, cfg, elevation, land)
     climate._precompute_annual()
+    # The lapse is what is measured here: the winter inversion's cooling
+    # depends on how cold the surface is, and the sea's air follows the
+    # land's, so neither is a constant offset; both are held out.
+    _without_inversion_or_sea_air(climate)
     thick = climate.ice_thickness_m
     assert thick.max() > 1000.0
     # The ground under the ice stays the ground.
@@ -127,6 +136,7 @@ def test_the_air_over_a_sheet_is_measured_at_its_surface():
     assert np.allclose(lift * 1000.0, thick)
     reference = Climate(grid, cfg, elevation, land)
     reference._precompute_annual()
+    _without_inversion_or_sea_air(reference)
     reference.surface_km = reference.elev_km
     assert np.allclose(bare, reference.base_temperature(0.0))
 
