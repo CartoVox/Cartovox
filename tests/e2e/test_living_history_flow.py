@@ -216,7 +216,9 @@ def test_a_century_is_run_scrubbed_traced_and_pinned(history_page, tmp_path):
     conditions.locator(":scope > summary").click()
     world = history_page.server.data_root / "worlds" / WORLD_ID
     run = json.loads((world / "history_run.json").read_text())
-    told = next(row for row in run["events"] if row["prominence"] >= 2)
+    # The fixture road is dated Year 1; read a run event from a year that
+    # holds it too, so the author's road and the run share the page.
+    told = next(row for row in run["events"] if row["prominence"] >= 2 and row["year"] >= 1)
     timeline.fill(str(told["year"]))
     expect(overlay.locator(".history-political")).to_have_attribute("data-year", str(told["year"]))
     # Reading the year: its events, each saying where it came from, and no
