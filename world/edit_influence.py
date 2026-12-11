@@ -314,6 +314,8 @@ class Influence:
         # rebuild to measure again on the ground a full rebuild sculpts
         # (world/local_rebuild.sculpted_ground).
         self.operations = list(operations or [])
+        # The cells :meth:`widen` took into the footprints, all calls together.
+        self.widened: Optional[np.ndarray] = None
 
     @property
     def local(self) -> bool:
@@ -337,7 +339,10 @@ class Influence:
         components = self.report["components"]
         components["water"].update(_area(grid, self.masks["water"], land))
         components["water"]["reasons"].append(reason)
-        components["water"]["captured"] = _area(grid, added, land)
+        # Every cell any widening took in, not the last one's: a rebuild
+        # widens for a captured river and for the ground its repair moved.
+        self.widened = added if self.widened is None else self.widened | added
+        components["water"]["captured"] = _area(grid, self.widened, land)
         components["ground"].update(_area(grid, ground, land))
         towns = _towns(world_dir, ground)
         components["settlements"].update({"towns": len(towns), "places": towns[:64]})

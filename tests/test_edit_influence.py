@@ -274,6 +274,13 @@ def test_a_captured_course_widens_the_footprint_and_its_towns(world):
     assert report["components"]["water"]["captured"]["cells"] == int(added.sum())
     towns = report["components"]["settlements"]["places"]
     assert [(town["row"], town["col"]) for town in towns] == [(27, 50), (27, 100)]
+    # A second widening (the ground a repair moved) adds to the record; it
+    # held only the last one's cells, 3 where the rebuild took in 7.
+    beside = np.zeros((H, W), dtype=bool)
+    beside[30, 95:98] = True
+    more = result.widen(str(world), grid, land, beside, reason="the ground the repair moved")
+    assert more.any() and not (more & added).any()
+    assert report["components"]["water"]["captured"]["cells"] == int((added | more).sum())
 
 
 def test_a_plate_motion_refuses_a_local_rebuild_and_says_why(world):
