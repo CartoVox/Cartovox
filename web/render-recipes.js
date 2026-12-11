@@ -1391,6 +1391,8 @@
       render();
     }
     return {init, render, persist, update, loadDocument, restoreHistory,
+      timeOfDay: name => objectEditor.timeOfDay?.(name) || false,
+      lightFires: () => objectEditor.lightFires?.() || false,
       objectCopies: () => objectEditor.objectCopies?.(),
       siteSvg: () => objectEditor.siteSvg(),
       generateSite: site => objectEditor.generateSite(site),

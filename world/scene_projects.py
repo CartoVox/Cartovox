@@ -21,7 +21,7 @@ FORMAT = 'atlas-scene-project'
 LAYERS = ('scene', 'objects', 'lighting', 'scene_grid', 'captions')
 #: What a standalone scene may also show: the map furniture a flat scene
 #: carries (world/render_studio.py LOCAL_SCENE_LAYERS), off until chosen.
-ALLOWED_LAYERS = (*LAYERS, 'compass', 'scale_bar', 'cartouche', 'border')
+ALLOWED_LAYERS = (*LAYERS, 'scene_relief', 'compass', 'scale_bar', 'cartouche', 'border')
 MAX_ARCHIVE = 1024 * 1024 * 1024
 MAX_FILES = 10000
 BACKUP_OVERHEAD = 768 * 1024 * 1024  # Retained 512 MiB Atlas ZIP, base64, notes and source metadata.

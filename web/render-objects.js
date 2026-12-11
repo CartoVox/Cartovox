@@ -1917,6 +1917,19 @@
       cave: {enabled: true, darkness: .82, shade: '#0b0e14', color: '#ffb35c', radius: 10, intensity: .85, softness: .6},
       off: {enabled: false},
     };
+    /* A time of day is the scene's sun and its ambience together: a writer
+       asking for dawn gets both without having to find two panels. The lamps
+       already placed stay; a day turns the ambience off, the others deepen it. */
+    const timePresets = {
+      morning: {sun: {enabled: true, azimuth: 95, altitude: 12, strength: .65, shade: '#5a5360'},
+        lighting: {enabled: true, darkness: .25, shade: '#3c3144'}},
+      day: {sun: {enabled: true, azimuth: 180, altitude: 55, strength: .8, shade: '#66707a'},
+        lighting: {enabled: false, darkness: .12, shade: '#172033'}},
+      evening: {sun: {enabled: true, azimuth: 270, altitude: 10, strength: .6, shade: '#4b3b48'},
+        lighting: {enabled: true, darkness: .34, shade: '#34233f'}},
+      night: {sun: {enabled: true, azimuth: 330, altitude: 30, strength: .2, shade: '#202838'},
+        lighting: {enabled: true, darkness: .7, shade: '#10192c'}},
+    };
     /* Kinds of light a scene's light tool places, as tabletops know them
        (Foundry's torch is 20 ft bright and 20 dim; a hooded lantern 30 and
        30): the reach in feet, read in the scene's own grid. */
@@ -2015,6 +2028,23 @@
           sun => { sun[key] = event.target.type === 'number' ? Number(event.target.value) : event.target.value; },
           'change the scene sun'));
       }
+    }
+
+    /** Set a ready-made time of day: the sun and the ambience in one undo step. */
+    function applyTimeOfDay(name) {
+      const preset = timePresets[name];
+      if (!preset) return false;
+      cancelDrawing();
+      return change(() => {
+        studio.appearance.scene_sun = {...sceneSun(), ...preset.sun};
+        const spec = lightingTools.validate({...lightingTools.validate(lighting()), ...preset.lighting});
+        // A dark room with no lamp in it is not an evening: only turn the
+        // ambience on where the scene has a light to carry it.
+        if (!spec.lights.length) spec.enabled = false;
+        studio.appearance.lighting = spec;
+        if (spec.enabled) ensureLightingLayer();
+        ensureSceneReliefLayer();
+      }, 'change the scene sun');
     }
 
     function renderLightingControls() {
@@ -5007,7 +5037,7 @@
         top: box.top / h * 100, bottom: box.bottom / h * 100, cy: box.cy / h * 100};
     }
 
-    return {init, objectCopies, keeper,
+    return {init, objectCopies, keeper, timeOfDay: applyTimeOfDay, lightFires: lightTheFires,
       siteSvg: () => sceneTools.siteSvg(objects().filter(item => layerOf(item).visible), sceneSpec(), canvasHeight()),
       async generateSite({worldId, articleId, kind}) {
         if (kind === 'cave') return caveLayout(sceneTools.sitePlan(worldId, articleId, kind).seed);

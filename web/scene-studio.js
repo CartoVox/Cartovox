@@ -728,6 +728,10 @@ let renderStudioDomain;
         node('scene-output').hidden = false;
       }});
     renderStudioDomain.init();
+    // A small handle for the scene-only workspace: time of day is one edit,
+    // with its sun and ambience kept in one undo step.
+    globalThis.CartoVoxSceneStudio = Object.freeze({timeOfDay: name => renderStudioDomain.timeOfDay(name),
+      lightFires: () => renderStudioDomain.lightFires(), payload: () => renderStudioDomain.payload()});
     hotspots = AtlasSceneHotspots.create({json, sceneId: () => state.activeWorldId, openScene, preview: () => renderStudioDomain.preview(),
       openView: identifier => sceneViews.open(identifier),
       leave: async href => { if (await renderStudioDomain.flush()) CartoVoxPage.go(href); }});

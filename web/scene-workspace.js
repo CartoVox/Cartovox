@@ -224,6 +224,20 @@ window.AtlasSceneWorkspace = {init() {
      would recognise, using the same starting layouts and undo as the Canvas
      task. They go once the scene has anything on it, so they never crowd a
      scene being drawn. */
+  /* The time of day is a scene's sun and ambience together; the choices are
+     the ones the catalog already speaks, so no new words are needed. */
+  const timeLabel = document.createElement('label'); timeLabel.className = 'scene-time-of-day';
+  const timeCaption = marked(document.createElement('span'), 'Time of day');
+  const timeSelect = document.createElement('select'); timeSelect.id = 'scene-time-of-day';
+  for (const [value, label] of [['custom', 'Custom'], ['morning', 'Morning'], ['day', 'Day'], ['evening', 'Evening'], ['night', 'Night']]) {
+    const option = new Option(t(label), value); option.dataset.i18n = label; timeSelect.append(option);
+  }
+  timeSelect.value = 'custom';
+  timeSelect.addEventListener('change', () => {
+    if (timeSelect.value !== 'custom') globalThis.CartoVoxSceneStudio?.timeOfDay(timeSelect.value);
+  });
+  timeLabel.append(timeCaption, timeSelect);
+  canvasActions.append(timeLabel);
   const quickStart = document.createElement('section'); quickStart.id = 'scene-quick-start'; quickStart.className = 'scene-quick-start';
   named(quickStart, 'aria-label', 'Start with');
   const quickTitle = marked(document.createElement('strong'), 'Start with');
@@ -237,6 +251,9 @@ window.AtlasSceneWorkspace = {init() {
       template.value = value;
       template.dispatchEvent(new Event('change', {bubbles: true}));
       node('btn-scene-create').click();
+      const time = {tavern: 'evening', battlefield: 'morning', harbour: 'morning'}[value];
+      if (time && globalThis.CartoVoxSceneStudio?.timeOfDay(time)) timeSelect.value = time;
+      if (['tavern', 'battlefield'].includes(value)) globalThis.CartoVoxSceneStudio?.lightFires();
     });
     quickRow.append(button);
   }

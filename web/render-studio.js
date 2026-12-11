@@ -1633,6 +1633,8 @@
         flush: () => documents?.flush() || Promise.resolve(true),
         history: commandHistory,
         siteSvg: () => recipes?.siteSvg() || '',
+        timeOfDay: name => recipes?.timeOfDay?.(name) || false,
+        lightFires: () => recipes?.lightFires?.() || false,
         generateSite: site => recipes?.generateSite(site),
         selectObject: id => recipes?.selectObject?.(id) || false,
         moveObject: (id, dx, dy) => recipes?.moveObject?.(id, dx, dy) || false,

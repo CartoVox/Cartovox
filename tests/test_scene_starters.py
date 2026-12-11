@@ -22,3 +22,8 @@ out(rows);
     assert by['gate']['count'] >= 10 and {'line', 'castle', 'banner'} <= set(by['gate']['kinds'])
     assert by['harbour']['count'] >= 12 and {'rectangle', 'path', 'ship', 'house_roof'} <= set(by['harbour']['kinds'])
     assert by['battlefield']['count'] >= 15 and {'tent_top', 'campfire', 'standing_stone'} <= set(by['battlefield']['kinds'])
+
+
+def test_a_scene_relief_layer_can_be_saved_in_a_standalone_scene():
+    from world.scene_projects import require_local
+    require_local({'layers': ['scene', 'objects', 'scene_relief'], 'appearance': {'scene': {'space': 'local'}}})
