@@ -208,13 +208,7 @@
       ? require('./chronicle-views.js') : globalThis.AtlasChronicleViews;
     const dateViews = DateViews?.create({document, state, fetch: request,
       onConnections: id => connections.open(id),
-      onSelect: async id => {
-        const era = (state.historicalMapData?.eras || []).find(row => (row.events || []).some(item => item.id === id));
-        const event = era?.events.find(item => item.id === id);
-        if (!event || !await mayDiscardEvent(id)) return;
-        editChronicleEvent(event, era);
-        openEditor('event', {opener: eventRow(id, () => document.getElementById('chronicle-date-content'))});
-      },
+      onSelect: id => chooseEvent(id, eventRow(id, () => document.getElementById('chronicle-date-content'))),
       onMove: (id, year) => moveEventToYear(id, year)});
     const Connections = typeof module !== 'undefined' && module.exports
       ? require('./chronicle-connections.js') : globalThis.AtlasChronicleConnections;
@@ -222,7 +216,8 @@
       onEdit: async id => {
         const era = state.historicalMapData?.eras.find(row => row.events.some(event => event.id === id));
         const event = era?.events.find(row => row.id === id);
-        if (event && await mayDiscardEvent(id)) { editChronicleEvent(event, era); openEditor('event'); }
+        // Escape from the editor comes back to the event's row in Read.
+        if (event && await mayDiscardEvent(id)) { editChronicleEvent(event, era); openEditor('event', {opener: eventRow(id)}); }
       },
       onMap: event => {
         highlightedEvent = {id: event.id, world: state.activeWorldId, branch: state.historicalMapData.branch_id};
@@ -395,6 +390,8 @@ function setChronicleContext(name, {focus = null, opener = null, reveal = true} 
     }
     el.contexts[key]?.classList?.toggle('hidden', key !== next);
   });
+  // The list marks the event read in Read and the one edited in Edit.
+  markSelectedEvent();
   if (focus === 'tab') el.contextTabs[next]?.focus?.();
   else if (focus) focus.focus?.();
   return next;
@@ -1308,11 +1305,13 @@ function renderChronicle() {
     // The number its dot carries on the map.
     const number = numbers.get(event.id);
     const marker = number ? `<b class="chronicle-marker-number" aria-hidden="true">${number}</b>` : '';
-    const selected = event.id === state.historicalEditingEventId;
+    const chosen = chronicleContext() === 'read' && state.chronicleReadEventId
+      ? state.chronicleReadEventId : state.historicalEditingEventId;
+    const selected = event.id === chosen;
     const drag = orderable ? ` draggable="true" data-chronicle-order="${escapeHtml(event.id)}"` : '';
     const keys = orderable ? ' aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' : '';
     return `
-    <article role="listitem"${selected ? ' class="is-selected"' : ''}${drag}><button type="button" data-tip="Open this event in the chronicle editor." data-chronicle-edit-event="${escapeHtml(event.id)}"${selected ? ' aria-current="true"' : ''}${keys}><i style="--event-colour:${escapeHtml(event.colour)}"></i>${marker}<span><strong>${escapeHtml(shownTitle(event))}</strong><small><em class="chronicle-provenance" data-provenance="${from.kind}">${escapeHtml(from.label)}</em> · ${escapeHtml(eventKindName(event.type))}${escapeHtml(yearText(event))} · ${escapeHtml(event.geometry?.coordinates?.length ? t('on the map') : t('not on the map'))}${eventMeasure(event)}${event.persistent ? ` · ${escapeHtml(t('lasts into later eras'))}` : ''}</small></span></button><button type="button" class="text-btn chronicle-connect-event" data-tip="Read the places and writing linked to this event." data-chronicle-connect-event="${escapeHtml(event.id)}" aria-label="${escapeHtml(t('Places and writing for {title}', {title: event.title}))}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></article>`;
+    <article role="listitem"${selected ? ' class="is-selected"' : ''}${drag}><button type="button" data-tip="Read this event, or edit it while Edit is open." data-chronicle-edit-event="${escapeHtml(event.id)}"${selected ? ' aria-current="true"' : ''}${keys}><i style="--event-colour:${escapeHtml(event.colour)}"></i>${marker}<span><strong>${escapeHtml(shownTitle(event))}</strong><small><em class="chronicle-provenance" data-provenance="${from.kind}">${escapeHtml(from.label)}</em> · ${escapeHtml(eventKindName(event.type))}${escapeHtml(yearText(event))} · ${escapeHtml(event.geometry?.coordinates?.length ? t('on the map') : t('not on the map'))}${eventMeasure(event)}${event.persistent ? ` · ${escapeHtml(t('lasts into later eras'))}` : ''}</small></span></button><button type="button" class="text-btn chronicle-connect-event" data-tip="Read the places and writing linked to this event." data-chronicle-connect-event="${escapeHtml(event.id)}" aria-label="${escapeHtml(t('Places and writing for {title}', {title: event.title}))}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></article>`;
   }).join('')
     : `<p class="side-note" data-keep-note>${escapeHtml(byYear() ? t('Nothing recorded in this year.') : t('No events in this era.'))}</p>`;
   renderReadLine(era);
@@ -1634,8 +1633,10 @@ function markSelectedEvent() {
   const list = chronicleElements().events;
   (list?.querySelectorAll?.('article') || []).forEach(row => {
     const button = row.querySelector('[data-chronicle-edit-event]');
-    const selected = Boolean(state.historicalEditingEventId)
-      && button?.dataset.chronicleEditEvent === state.historicalEditingEventId;
+    // The event being read in Read, the one being edited elsewhere.
+    const chosen = chronicleContext() === 'read' && state.chronicleReadEventId
+      ? state.chronicleReadEventId : state.historicalEditingEventId;
+    const selected = Boolean(chosen) && button?.dataset.chronicleEditEvent === chosen;
     row.classList.toggle('is-selected', selected);
     if (selected) button.setAttribute('aria-current', 'true');
     else button?.removeAttribute('aria-current');
@@ -1730,6 +1731,21 @@ async function editEventById(id, opener) {
   if (!event || !await mayDiscardEvent(id)) return;
   if (id !== state.historicalEditingEventId || !state.chronicleEventDirty) editChronicleEvent(event, era);
   openEditor('event', {opener});
+}
+
+/* Choosing an event (its row, its point on the map, its entry in a date
+   view). In Read its account opens first: what it says, what it came of
+   (Because of) and what it led to, with Edit event one click away. It used
+   to open straight into the editor, a form where a reader wanted the story.
+   In Edit, editing follows what is chosen, as before. */
+async function chooseEvent(id, opener) {
+  if (chronicleContext() === 'edit') { await editEventById(id, opener); return; }
+  const found = (state.historicalMapData?.eras || []).some(era => (era.events || []).some(event => event.id === id));
+  if (!found) return;
+  if (chronicleContext() !== 'read') setChronicleContext('read', {reveal: false});
+  state.chronicleReadEventId = id;
+  markSelectedEvent();
+  await connections?.open(id);
 }
 
 /* An event moved in time (dragged along the Gantt's years, or nudged with
@@ -2063,7 +2079,7 @@ function setupChronicle() {
     }
     if (event.type === 'keydown' && !['Enter', ' '].includes(event.key)) return;
     event.preventDefault();
-    editEventById(id, () => el.overlay.querySelector(
+    chooseEvent(id, () => el.overlay.querySelector(
       `[data-chronicle-marker="${globalThis.CSS.escape(id)}"]`));
   }
   listen(el.overlay, 'click', openMarker);
@@ -2163,12 +2179,13 @@ function setupChronicle() {
   listen(el.events, 'click', async event => {
     const connect = event.target?.closest?.('[data-chronicle-connect-event]');
     if (connect) { await connections?.open(connect.dataset.chronicleConnectEvent); return; }
-    // Selecting an event opens its editor. Read by year, the list holds
-    // events of earlier eras too, so its era is looked up.
+    // Choosing an event reads it in Read and edits it in Edit
+    // (chooseEvent). Read by year, the list holds events of earlier eras
+    // too, so its era is looked up.
     const edit = event.target?.closest?.('[data-chronicle-edit-event]');
     if (!edit) return;
     const id = edit.dataset.chronicleEditEvent;
-    await editEventById(id, eventRow(id));
+    await chooseEvent(id, eventRow(id));
   });
   // Dragging an event row into its place in the era, and the keyboard's
   // way to do the same.

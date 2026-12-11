@@ -86,6 +86,7 @@ def test_lean_war_annual_receipt_and_model_rule_are_reachable(history_page, monk
     chosen = page.locator(f'#chronicle-events [data-chronicle-edit-event="lh_{war["id"]}"]')
     expect(chosen.locator('.chronicle-provenance')).to_have_text('From your history run')
     chosen.click()
+    page.locator('#chronicle-connections [data-connection-edit]').click()
     description = page.locator('#chronicle-event-description')
     expect(description).to_have_value(__import__('world.history_events', fromlist=['describe']).describe(war))
     assert 'recorded lean year' in description.input_value()

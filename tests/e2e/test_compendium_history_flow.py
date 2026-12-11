@@ -44,6 +44,7 @@ def test_shared_history_round_trip(atlas_page):
 
     atlas_page.open_tab("chronicle")
     page.locator("#chronicle-events [data-chronicle-edit-event]").filter(has_text="The ice bridge").click()
+    page.locator("#chronicle-connections [data-connection-edit]").click()
     expect(page.locator("#chronicle-event-year")).to_have_value("8")
     page.locator("#chronicle-event-title").fill("The ice bridge fell")
     page.locator("#chronicle-save-event").click()

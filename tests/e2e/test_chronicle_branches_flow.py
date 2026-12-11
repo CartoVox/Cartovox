@@ -35,10 +35,12 @@ def test_a_history_that_never_was(province_page, tmp_path):
     expect(page.locator("#chronicle-branch-note")).to_contain_text("canon is not touched")
 
     # In the branch the war never happens; canon keeps it. Read names the
-    # branch being read; selecting the war opens it, and it is deleted there.
+    # branch being read; the war is read, then edited, and deleted there.
     province_page.open_chronicle_context("read")
     expect(page.locator("#chronicle-read-line")).to_contain_text("The branch “The salt stayed cheap”")
     page.locator("#chronicle-events [data-chronicle-edit-event]").filter(has_text="The Salt War").click()
+    # Choosing it reads it first; Edit event is one click from there.
+    page.locator("#chronicle-connections [data-connection-edit]").click()
     expect(page.locator("#chronicle-event-provenance")).to_contain_text("Your event.")
     page.locator("#chronicle-delete-event").click()
     confirm(page, "Delete the event", "Delete event")

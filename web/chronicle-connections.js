@@ -33,7 +33,10 @@
       if (!selected) return;
       const event = data?.event;
       const title = event?.title || t('Places & writing');
-      const heading = `<div class="chronicle-connection-head"><h2 id="chronicle-connection-heading" tabindex="-1">${esc(title)}</h2><button type="button" class="btn btn-ghost btn-sm" data-connection-close aria-label="Close event connections" data-i18n="Close" data-i18n-attrs="aria-label">Close</button></div>`;
+      // Edit event sits by the title: reading comes first, editing is one
+      // click from it wherever the account is scrolled.
+      const edit = data && !error ? '<button type="button" class="btn btn-secondary btn-sm" data-connection-edit data-i18n="Edit event">Edit event</button>' : '';
+      const heading = `<div class="chronicle-connection-head"><h2 id="chronicle-connection-heading" tabindex="-1">${esc(title)}</h2><div class="chronicle-connection-head-actions">${edit}<button type="button" class="btn btn-ghost btn-sm" data-connection-close aria-label="Close event connections" data-i18n="Close" data-i18n-attrs="aria-label">Close</button></div></div>`;
       if (error || !data) {
         box.innerHTML = heading + `<p role="status">${esc(error || t('Reading event connections…'))}</p>${error ? '<button type="button" class="btn btn-ghost btn-sm" data-connection-retry data-i18n="Retry">Retry</button>' : ''}`;
         return;
@@ -44,7 +47,7 @@
       box.innerHTML = heading + `<p class="chronicle-connection-meta">${esc(ctx.provenance(event).label)} · ${esc(data.branch.title)} · ${esc(data.era.title)} · ${esc(data.year === null ? t('Undated') : event.day_of_year ? t('Year {year} · day {day}', {year: data.year, day: event.day_of_year}) : t('Year {year}', {year: data.year}))}</p>
         ${event.description ? `<p class="chronicle-connection-description">${esc(event.description)}</p>` : ''}
         ${causes()}
-        <div class="chronicle-connection-actions"><button type="button" class="btn btn-ghost btn-sm" data-connection-edit data-i18n="Edit event">Edit event</button><button type="button" class="btn btn-ghost btn-sm" data-connection-map ${event.geometry?.coordinates?.length ? '' : 'disabled'} data-i18n="Show mapped event">Show mapped event</button></div>
+        <div class="chronicle-connection-actions"><button type="button" class="btn btn-ghost btn-sm" data-connection-map ${event.geometry?.coordinates?.length ? '' : 'disabled'} data-i18n="Show mapped event">Show mapped event</button></div>
         <div class="chronicle-connection-columns"><section aria-label="Places for this event" data-i18n-attrs="aria-label">
           <label for="chronicle-connection-place" data-i18n="Place for this scene"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg> Place for this scene</label>
           <select id="chronicle-connection-place"><option value="" data-i18n="Choose a place…">Choose a place…</option>${choices(named, 'Event connections')}${choices(others, 'Other world places')}</select>

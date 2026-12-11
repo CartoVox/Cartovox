@@ -28,7 +28,9 @@ def test_dated_views_open_the_event_editor_and_keep_the_saved_day(atlas_page, tm
     expect(content.locator('.gantt-point')).to_have_count(1)
     second = content.locator('[data-chronicle-edit-event="war"]')
     second.click()
-    expect(page.locator('#chronicle-event-title')).to_have_value('Salt War')
+    # Chosen in Read, an event is read first, its account above the map.
+    expect(page.locator('#chronicle-connection-heading')).to_have_text('Salt War')
+    expect(page.locator('#chronicle-context-read')).to_have_attribute('aria-selected', 'true')
     page.keyboard.press('Escape')
     expect(second).to_be_focused()
     page.locator('#chronicle-date-view').select_option('calendar')
@@ -38,6 +40,7 @@ def test_dated_views_open_the_event_editor_and_keep_the_saved_day(atlas_page, tm
     expect(content.locator('.event-calendar')).to_contain_text('First Fair')
     expect(content).not_to_contain_text('Salt War')
     content.locator('[data-chronicle-edit-event="fair"]').click()
+    page.locator('#chronicle-connections [data-connection-edit]').click()
     expect(page.locator('#chronicle-event-day')).to_have_value('2')
     page.locator('#chronicle-event-day').fill('3')
     page.locator('#chronicle-save-event').click()
@@ -47,6 +50,7 @@ def test_dated_views_open_the_event_editor_and_keep_the_saved_day(atlas_page, tm
     saved = next(e for e in json.loads((folder/'historical_map.json').read_text())['eras'][0]['events'] if e['id']=='fair')
     assert saved['day_of_year'] == 3
     content.locator('[data-chronicle-edit-event="fair"]').click()
+    page.locator('#chronicle-connections [data-connection-edit]').click()
     expect(page.locator('#chronicle-event-day')).to_have_value('3')
     page.locator('#chronicle-date-views').screenshot(path=str(tmp_path/'calendar.png'))
     assert page.locator('#chronicle-date-views').evaluate('el=>el.scrollWidth<=el.clientWidth+1')

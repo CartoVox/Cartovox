@@ -89,7 +89,7 @@ def test_chronicle_point_matches_click_and_opens_event(atlas_page, pixel_ratio):
     circle = mark.locator('circle')
     # The wide and compact layouts have different panel positioning. Check
     # both positions, and prove the SVG itself hits at the drawn centre.
-    for _ in range(2):
+    for turn in range(2):
         circle.scroll_into_view_if_needed()
         hit = circle.evaluate("""circle => {
           const drawn = new DOMPoint(circle.cx.baseVal.value, circle.cy.baseVal.value)
@@ -99,9 +99,11 @@ def test_chronicle_point_matches_click_and_opens_event(atlas_page, pixel_ratio):
         }""")
         assert hit['hit'], hit
         page.mouse.click(hit['x'], hit['y'])
-        expect(page.locator('#chronicle-event-heading')).to_have_text('The Harbour Charter')
-        page.locator('#chronicle-context-read').click()
-        page.locator('#chronicle-panel > .panel-collapse-bar button').click()
+        # A point chosen in Read reads its event first, above the map, and
+        # leaves the panel as it was; the second turn has it folded.
+        expect(page.locator('#chronicle-connection-heading')).to_have_text('The Harbour Charter')
+        if turn == 0:
+            page.locator('#chronicle-panel > .panel-collapse-bar button').click()
 
 
 def test_naming_suggestion_wraps_and_previews_before_saving(atlas_page):

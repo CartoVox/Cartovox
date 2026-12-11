@@ -1,5 +1,6 @@
 """Living History: run a century, scrub it, ask why a border is there, pin a realm and run again."""
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -235,10 +236,15 @@ def test_a_century_is_run_scrubbed_traced_and_pinned(history_page, tmp_path):
     expect(page.locator("#chronicle-branch")).to_be_hidden()
     page.locator(".chronicle-stage").screenshot(path=str(tmp_path / "living-history-year.png"))
 
-    # Selecting an event opens its editor, which says where it came from;
-    # Escape returns to Read and to the event that was selected.
+    # Choosing an event reads it first: its account, with Edit event by its
+    # title. Edit opens the editor, which says where it came from; Escape
+    # returns to Read and to the event that was chosen.
     first = run_row
     first.click()
+    expect(page.locator("#chronicle-connection-heading")).to_have_text(told["title"])
+    expect(page.locator("#chronicle-context-read")).to_have_attribute("aria-selected", "true")
+    expect(first.locator("xpath=..")).to_have_class(re.compile(r"\bis-selected\b"))
+    page.locator("#chronicle-connections [data-connection-edit]").click()
     expect(page.locator("#chronicle-context-edit")).to_have_attribute("aria-selected", "true")
     expect(page.locator("#chronicle-event-title")).to_be_focused()
     expect(page.locator("#chronicle-event-provenance")).to_contain_text("From your history run.")
@@ -249,6 +255,7 @@ def test_a_century_is_run_scrubbed_traced_and_pinned(history_page, tmp_path):
 
     # Unsaved work survives leaving Edit, and Read says it is there.
     first.click()
+    page.locator("#chronicle-connections [data-connection-edit]").click()
     page.locator("#chronicle-event-description").fill("Told again by the author.")
     page.locator("#chronicle-context-read").click()
     expect(page.locator("#chronicle-draft-note")).to_contain_text("Unsaved changes to the event")
