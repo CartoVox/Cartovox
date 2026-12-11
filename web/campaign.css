@@ -28,6 +28,10 @@
 #app .campaign-move-note p { flex: 1 1 14rem; margin: 0; overflow-wrap: anywhere; }
 #app .campaign-move-note .btn { white-space: normal; }
 body.campaign-player-presenting #app .campaign-move-note { display: none; }
+/* Presenting hides the app header, so its Back is carried to the window's
+   top-left corner (navigation-history.js) and sat over the title's first
+   letter. The head starts under it instead. */
+body.campaign-player-presenting #app .campaign-head { padding-top: var(--space-4); }
 
 /* The long profile and session forms share a short section row that stays
    in view. It sits above the form's own scroll, not over it: a row that stuck
@@ -462,8 +466,8 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 /* Below 1100 px the desk is a drawer (campaign.js setCampaignDesk): stacked
    under the Player atlas it took the bottom of the screen and covered the
    map's Fullscreen button and the known-regions and journeys cards. The
-   campaign header opens it; its own × closes it. From 761 px it lies over
-   the atlas's left side; on a phone it opens in the page above the atlas,
+   campaign header opens it; its own × closes it. From 761 px it is a column
+   beside the atlas (below); on a phone it opens in the page above the atlas,
    which scrolls as one. */
 @layer workspaces {
 #app .campaign-desk-toggle,
@@ -483,14 +487,31 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
   #app #campaign-workspace > .campaign-author-tools { max-height: none; border-top: 0; }
 }
 }
+/* From 761 px the open desk is a column beside the stage, not a sheet over
+   it: lying over the atlas's left side it covered the map a token is placed
+   and dragged on, and Present player view, so at the 960 x 640 minimum a GM
+   had to close it to play. The stage keeps the rest of the width; each
+   column scrolls on its own. */
 @media (min-width: 761px) and (max-width: 1099px) {
 @layer workspaces {
-  #app #tab-campaign { position: relative; }
-  #app #campaign-workspace > .campaign-author-tools {
-    position: absolute; inset: 0 auto 0 0; z-index: 30;
-    width: min(380px, 100%);
+  #app #campaign-workspace.campaign-desk-open:not(.campaign-player-mode) {
+    display: grid;
+    grid-template-columns: clamp(260px, 32vw, 340px) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    height: 100%;
+    overflow: hidden;
+  }
+  body.campaign-player-blocked #app #campaign-workspace.campaign-desk-open { display: block; }
+  #app #campaign-workspace.campaign-desk-open > .campaign-author-tools {
+    order: 0;
+    min-height: 0;
+    overflow-y: auto;
     border-right: 1px solid var(--line-strong);
-    box-shadow: var(--shadow-2);
+  }
+  #app #campaign-workspace.campaign-desk-open > .campaign-stage {
+    order: 1;
+    min-height: 0;
+    overflow-y: auto;
   }
 }
 }

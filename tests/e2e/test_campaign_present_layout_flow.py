@@ -31,3 +31,51 @@ def test_the_player_view_fills_the_window(atlas_page, viewport):
     page.locator('#campaign-exit-present').click()
     page.wait_for_function("!document.body.classList.contains('campaign-player-presenting')")
     expect(page.locator('.context-nav-row')).to_be_visible()
+
+
+def _overlap(a, b):
+    return (a['x'] < b['x'] + b['width'] and b['x'] < a['x'] + a['width']
+            and a['y'] < b['y'] + b['height'] and b['y'] < a['y'] + a['height'])
+
+
+def _hit(page, selector, within=None):
+    """Whether a click at the element's centre lands in it (or in `within`), not on something over it."""
+    return page.locator(selector).evaluate("""(node, within) => {
+      const box = node.getBoundingClientRect();
+      const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      const host = within ? document.querySelector(within) : node;
+      return Boolean(top && host.contains(top));
+    }""", within)
+
+
+def test_the_open_desk_leaves_the_map_and_present_usable(atlas_page):
+    """The desk open beside the map, never over it, at every desktop size.
+
+    Below 1100 px it lay over the atlas's left side as a drawer, so at the
+    960 x 640 minimum a GM had to close it to place or drag a token or to
+    press Present player view. Presenting, the app's carried Back sat over
+    the title's first letter.
+    """
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_tab('campaign')
+    page.locator('#campaign-player-summary').wait_for(state='visible')
+    desk = page.locator('#campaign-workspace > .campaign-author-tools')
+    expect(desk).to_be_visible()
+    layer = page.locator('#campaign-table-layer')
+    layer.scroll_into_view_if_needed()
+    assert not _overlap(desk.bounding_box(), layer.bounding_box())
+    assert _hit(page, '#campaign-table-layer', '#campaign-map')
+    present = page.locator('#campaign-present')
+    present.scroll_into_view_if_needed()
+    assert not _overlap(desk.bounding_box(), present.bounding_box())
+    assert _hit(page, '#campaign-present')
+    assert page.locator('#campaign-map').bounding_box()['width'] >= 400
+
+    present.click()
+    page.wait_for_function("document.body.classList.contains('campaign-player-presenting')")
+    back = page.locator('#app-back')
+    if back.is_visible():
+        assert not _overlap(back.bounding_box(), page.locator('#campaign-title').bounding_box())
+    page.locator('#campaign-exit-present').click()
+    page.wait_for_function("!document.body.classList.contains('campaign-player-presenting')")

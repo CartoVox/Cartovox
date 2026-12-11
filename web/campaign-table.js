@@ -878,6 +878,10 @@
       if (tool === 'territory' && name === 'territory' && draft.length >= 3) { finishTerritory(); return; }
       tool = tool === name ? null : name;
       draft = [];
+      // A new map tool moves on from the last move: its note folds away
+      // rather than lie over the map the tool is about to be used on (it
+      // covered the clicks of an arrow at the 960 x 640 minimum).
+      if (tool) hideMoveNote();
       status(tool === 'token' ? t('Click the map where the token stands.')
         : tool === 'operation' ? t('Click along the way the force goes; Finish the arrow when it is drawn.')
         : tool === 'territory' ? t('Click around the area the realm holds; Finish the territory when it is drawn.')
