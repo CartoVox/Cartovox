@@ -267,6 +267,11 @@ KIND_NOUNS = {
     "continent": ("land", "country", "continent", "world"),
 }
 
+#: Words that name water by the coast around it, which an open ocean has
+#: none of: kept out of an ocean's name whatever the tongue's sea words.
+COAST_SHAPED_SEA_WORDS = frozenset(("Gulf", "Bay", "Straits", "Strait", "Sound",
+                                    "Passage", "Narrows", "Harbour", "Roads", "Neck"))
+
 #: What a wetland region is called when a language family has no word of its
 #: own for it. English wetland vocabulary is regional and specific, and each
 #: word here names the kind it is listed under: a "moss" and a "flow" are
@@ -2006,6 +2011,12 @@ class Language:
             return self._summit(rng, stem, gloss)
         stem = self._article(rng, stem)
         gens = self.generic.get(kind) or WETLAND_GENERICS.get(kind)
+        if kind == "sea" and gens:
+            # A "sea" here is a stretch of open ocean (the ocean sites): the
+            # coast-shaped words drew "The Straits of Samahr" and "The Bay of
+            # Foroduil" a thousand kilometres from any shore (world sweep,
+            # 2026-12-11). Enclosed waters are named by their own kind.
+            gens = [gen for gen in gens if str(gen) not in COAST_SHAPED_SEA_WORDS] or ["Sea"]
         if not gens:
             return stem
         # The stem already says "running water"; it does not also need "River".
