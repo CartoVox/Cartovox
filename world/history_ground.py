@@ -552,7 +552,11 @@ def build_ground(world: Mapping[str, Any], seed: int) -> Ground:
         place(r, c, label)
     rng = np.random.default_rng(_stable_hash((int(seed), "living-history/ground")) % (2 ** 31))
     rr, cc = np.nonzero(L)
-    for idx in rng.permutation(len(rr)):
+    # Each cell of the grid draws its own place in the order, so a lake or a
+    # coast moved by an edit leaves every other cell's place, and the
+    # parcels away from it, as they were.
+    rank = rng.random(H * W)[rr * W + cc]
+    for idx in np.argsort(rank, kind="stable"):
         r, c = int(rr[idx]), int(cc[idx])
         label = int(owner_label[r, c])
         if near_seed(r, c, spacing, label):

@@ -173,3 +173,34 @@ def test_legacy_fallbacks_are_reported_separately_from_measured_ground():
         'suitability', 'resource_development_potential', 'lake', 'seasonal_rain'}
     assert 'scenario' in ground.evidence['capacity_basis'].lower()
     assert 'inferred' in ground.evidence['variability_basis'].lower()
+
+
+def _parcels(labels, keep):
+    """Each parcel lying wholly in ``keep``, as its set of cells."""
+    out = set()
+    for parcel in np.unique(labels[labels >= 0]):
+        cells = labels == parcel
+        if keep[cells].all():
+            out.add(frozenset(map(tuple, np.argwhere(cells).tolist())))
+    return out
+
+
+def test_a_lake_added_far_away_leaves_the_other_parcels_as_they_were():
+    """The ground's free seeds were taken in a shuffle of the land's cells, so
+    one lake an edit added anywhere moved every later cell's place in it and
+    re-cut the parcels, and every realm's reference residents, the world over
+    (a local rebuild's far realms changed their Compendium pages). Each cell
+    now draws its own place, and parcels away from the lake stand."""
+    yy, xx = np.indices((48, 96))
+    land = (yy > 8) & (yy < 40)
+    owners = np.where(land, np.where(xx < 48, 0, 7), -1)
+    suitability = np.where(land, .4 + .5 * ((xx * 7 + yy * 3) % 11) / 10, 0.)
+    state = world(land, owners=owners, suitability=suitability)
+    state['lore']['realms'] = [{'id': 'realm_1', 'name': 'First'}, {'id': 'realm_8', 'name': 'Eighth'}]
+    before = build_ground(copy.deepcopy(state), 60613)
+    state['arrays']['lake'][24, 10] = True
+    after = build_ground(state, 60613)
+    far = np.zeros(land.shape, bool)
+    far[:, 40:80] = True
+    kept = _parcels(before.labels, far)
+    assert kept and kept == _parcels(after.labels, far)
