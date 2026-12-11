@@ -661,7 +661,7 @@ GENERATOR_CHANGES = (
     (233, "CartoVox 1.1.6",
      "Summer heat lows over the subtropical deserts stay shallow, so the Sahara and central Australia lose their invented summer rain."),
     (234, "CartoVox 1.1.6",
-     "A river's mouth is where its drawn line ends, and a river entering a lake that drains to the sea ends in that lake."),
+     "River mouths sit where the drawn river ends, and a river running into a lake ends in that lake."),
     (235, "CartoVox 1.1.6",
      "No towns on ice or never-thawing ground, warm high plains are not alpine, and open oceans are not called straits."),
     (236, "CartoVox 1.1.6",
