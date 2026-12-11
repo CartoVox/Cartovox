@@ -42,3 +42,30 @@ def test_a_ready_made_tavern_and_its_time_of_day_are_one_click(atlas_page, tmp_p
     day = page.evaluate("""() => {const p=window.CartoVoxSceneStudio.payload();
       return {sun:p.appearance.scene_sun.azimuth, lighting:p.appearance.lighting.enabled, lights:p.appearance.lighting.lights.length}; }""")
     assert day == {'sun': 180, 'lighting': False, 'lights': 4}, day
+
+
+def test_every_ready_made_scene_renders_at_desk_and_laptop_sizes(atlas_page, tmp_path):
+    """U4b: each starter is a complete place by day and a lit one by night."""
+    page = atlas_page.page
+    for value in ('tavern', 'market', 'gate', 'harbour', 'battlefield'):
+        page.set_viewport_size({'width': 1440, 'height': 900})
+        page = open_scene(atlas_page)
+        page.locator(f'[data-scene-quick="{value}"]').click()
+        page.wait_for_function("!document.querySelector('#render-object-count').textContent.startsWith('0 /')")
+        assert 'scene_grid' not in page.evaluate("() => CartoVoxSceneStudio.payload().layers")
+        for time in ('day', 'night'):
+            page.locator('#scene-time-of-day').select_option(time)
+            page.wait_for_timeout(500)
+            if time == 'night':
+                assert page.locator('[data-scene-lighting]').count() == 1
+                assert page.locator('[data-window-glow]').count() == (16 if value == 'tavern' else 12 if value == 'market' else 8 if value == 'harbour' else 0)
+            else:
+                assert page.locator('[data-window-glow]').count() == 0
+            page.set_viewport_size({'width': 1440, 'height': 900})
+            page.wait_for_timeout(300)
+            page.screenshot(path=str(tmp_path / f'u4b-{value}-{time}-1440.png'))
+            assert scan(page) == [], format_rows(scan(page))
+            page.set_viewport_size({'width': 960, 'height': 640})
+            page.wait_for_timeout(300)
+            page.screenshot(path=str(tmp_path / f'u4b-{value}-{time}-960.png'))
+            assert scan(page) == [], format_rows(scan(page))

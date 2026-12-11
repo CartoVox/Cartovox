@@ -359,6 +359,15 @@
     const usedArt = () => new Set([...artTools.usedIds(objects()), ...(studio.appearance?.painting || []).map(stroke => stroke.asset).filter(Boolean)]);
     const sceneSun = () => ({...studio.catalog.scene_sun_defaults,
                              ...(studio.appearance?.scene_sun || {})});
+    /* A window is a pale blue by day. In the evening or night it takes the
+       hearth-light colour, and its soft halo is painted after the darkness
+       below, so it reads as a lamp rather than a tinted hole in the wall. */
+    function windowsGlow() {
+      const time = node('scene-time-of-day')?.value;
+      if (time === 'evening' || time === 'night') return true;
+      const spec = lighting();
+      return spec.enabled && spec.darkness >= .3 && spec.lights.length > 0;
+    }
     const currentLight = () => lighting().lights.find(item => item.id === activeLight);
     const chosen = () => {
       const items = objects();
@@ -690,6 +699,16 @@
       svg('title', {}, g).textContent = item.name;
       const strokeWidth = item.width * pixelScale;
       let ink = spec.color || item.stroke, fill = spec.color || item.fill;
+      const warmWindow = item.kind === 'window' && windowsGlow();
+      if (warmWindow) {
+        fill = spec.color || '#ffd48a'; ink = spec.color || '#7b4b28';
+        const id = `window-warm-${item.id}`, glow = svg('radialGradient', {id}, defs);
+        svg('stop', {offset: 0, 'stop-color': '#ffe2a3', 'stop-opacity': .78}, glow);
+        svg('stop', {offset: .42, 'stop-color': '#ffc86e', 'stop-opacity': .46}, glow);
+        svg('stop', {offset: 1, 'stop-color': '#ffb84d', 'stop-opacity': 0}, glow);
+        const halo = svg('circle', {cx: 0, cy: 0, r: 3.4, fill: `url(#${id})`, 'pointer-events': 'none'});
+        g.insertBefore(halo, g.firstChild);
+      }
       const asset = assets().find(a => a.id === item.asset), texture = assets().find(a => a.id === item.texture);
       if (texture && item.kind !== 'art' && item.texture_tile > 0) {
         // Tiled on the sheet's own grid (world/map_objects.py tiled_art): the
@@ -1236,9 +1255,11 @@
       // Lights stop at the walls and closed doors that block sight.
       const lit = studio.layers.includes('lighting') && lighting().enabled && lighting().lights.length;
       const walls = lit ? sightBlockers() : [];
-      sheet.section('tail', JSON.stringify([studio.layers.includes('lighting') && lighting(), studio.layers.includes('scene_grid') && studio.appearance.scene, height, wallsKey(walls)]), tail => {
+      const windowGlows = windowsGlow() ? objects().filter(item => item.kind === 'window' && item.visible) : [];
+      sheet.section('tail', JSON.stringify([studio.layers.includes('lighting') && lighting(), studio.layers.includes('scene_grid') && studio.appearance.scene, height, wallsKey(walls), windowGlows.map(item => [item.x, item.y, item.size]).join(';')]), tail => {
         if (studio.layers.includes('lighting')) lightingTools.render(svg, svg('defs', {}, tail), tail, lighting(), height,
-          {reach: (x, y, radius) => sightTools.lit(x, y, radius, walls, 1000, height)});
+          {reach: (x, y, radius) => sightTools.lit(x, y, radius, walls, 1000, height),
+           windows: windowGlows.map(item => ({x: item.x, y: item.y, size: item.size, color: '#ffd48a'}))});
         if (studio.layers.includes('scene_grid')) drawScene(tail);
       });
       sheet.overlays(stage => {
@@ -1928,7 +1949,7 @@
       evening: {sun: {enabled: true, azimuth: 270, altitude: 10, strength: .6, shade: '#4b3b48'},
         lighting: {enabled: true, darkness: .34, shade: '#34233f'}},
       night: {sun: {enabled: true, azimuth: 330, altitude: 30, strength: .2, shade: '#202838'},
-        lighting: {enabled: true, darkness: .7, shade: '#10192c'}},
+        lighting: {enabled: true, darkness: .64, shade: '#10192c'}},
     };
     /* Kinds of light a scene's light tool places, as tabletops know them
        (Foundry's torch is 20 ft bright and 20 dim; a hooded lantern 30 and
@@ -2099,7 +2120,9 @@
       const room = lightingTools.maxLights - lighting().lights.length;
       if (!lit.length) { message(say(fires.length ? 'Every fire already has its light.' : 'Place a campfire, brazier or fireplace first.')); return; }
       editLighting(spec => {
-        spec.enabled = true;
+        // A fire is still placed at dawn or day, but the room stays brighter
+        // than its light: only a dim time of day carries a fire's glow.
+        if (!['day', 'morning'].includes(node('scene-time-of-day')?.value)) spec.enabled = true;
         for (const item of lit.slice(0, room)) {
           const kind = LIGHT_KINDS[FIRE_LIGHTS[item.kind]];
           spec.lights.push({...lightingTools.lightDefaults, id: crypto.randomUUID(), name: item.name,
@@ -4534,8 +4557,16 @@
         message(uiText('This layout would exceed {count} objects.', {count: MAX_OBJECTS}));
         return;
       }
-      const sceneLayers = ['scene', 'objects', ...(lighting().enabled ? ['lighting'] : []), 'scene_grid', 'captions'];
+      const sceneLayers = ['scene', 'objects', ...(lighting().enabled ? ['lighting'] : []), 'captions'];
+      const textures = [...new Set(layout.map(item => item.texture).filter(value => value?.startsWith('scene-texture-')))];
       change(() => {
+        if (textures.length && globalThis.AtlasSceneTextures) {
+          const known = new Set(assets().map(asset => asset.id));
+          const additions = textures.map(id => id.slice('scene-texture-'.length))
+            .filter(kind => globalThis.AtlasSceneTextures.KINDS[kind] && !known.has(`scene-texture-${kind}`))
+            .map(kind => globalThis.AtlasSceneTextures.asset(kind));
+          if (additions.length) studio.appearance.assets = [...assets(), ...additions];
+        }
         objects().push(...layout.map(item => groupTools.assign({...item, layer: activeLayer},[...groupScope,...groupTools.path(item)])));
         if (place) studio.appearance.scene.background = place.ground.background;
         studio.appearance.scene.space = 'local';
