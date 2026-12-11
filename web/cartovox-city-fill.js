@@ -21,7 +21,7 @@ import {fieldFromDocument,townSheet} from './cartovox-city-terrain.js';
 import {buildStreetGraph,pruneToCore,dropEnclosed,keepEdges,CLASS} from './cartovox-settlement-graph.js';
 import {densifyBlocks,buildBlocks,assignWards,tunedWards,tradeQuarters} from './cartovox-settlement-blocks.js';
 import {subdivideBlock} from './cartovox-settlement-lots.js';
-import {buildingsFor} from './cartovox-settlement-buildings.js';
+import {buildingsFor,ringsOverlap} from './cartovox-settlement-buildings.js';
 import {isWetFace} from './cartovox-settlement-site.js';
 import {emptyChunk,packRings,encodeChunk,sha256Hex,specHash,chunkCounts,NONE,STREET_FLAGS,LOT_FLAGS} from './cartovox-city-doc.js';
 import {blankRoadAngles} from './cartovox-settlement-transport.js';
@@ -500,12 +500,38 @@ function codeFor(chunk,key,value){
    town in the rain. */
 export function roofFor(recipe){
  // The desert biome is the desert farming reads too (cartovox-city-art-vegetation.js
- // farmingFor), so the flat roofs and the palm gardens come together.
- if(recipe?.settlement?.biome!=='desert')return null;
+ // farmingFor), so the flat roofs and the palm gardens come together. A style may ask
+ // for a flat-roofed tradition (the medina), and then the same rule applies everywhere.
+ const flat=recipe?.settlement?.biome==='desert'||recipe?.settlement?.flatRoofs;
+ if(!flat)return null;
  return b=>b.church||b.castle||b.abbey||b.kind==='stall'?b.roof||'gable':'flat';
 }
 
-export function chunkFrom(district,origin,{streets,blocks,lots,buildings,props=[]},{kind,storeys,roof=null}){
+/* A deterministic roof material for a building in the planning stage, without loading
+   the art module (the planner must not need its trigonometry). Climate and wealth decide
+   the palette; a flat roof is earthen plaster; churches and halls take lead or copper. */
+const ROOF_WARDS={
+ slum:[.1,0,.7,.2],toft:[.1,0,.65,.25],farm:[.15,0,.6,.25],suburb:[.45,.1,.3,.15],
+ residential:[.55,.15,.18,.12],craft:[.55,.12,.18,.15],docks:[.5,.3,.05,.15],warehouse:[.5,.35,0,.15],market:[.6,.2,.05,.15],
+ townhouse:[.4,.55,0,.05],gentry:[.3,.65,0,.05],manor:[.3,.65,0,.05],civic:[.3,.7,0,0],university:[.35,.65,0,0],
+ temple:[.3,.7,0,0],barracks:[.5,.5,0,0],industry:[.6,.3,0,.1],tannery:[.45,.05,.3,.2],smithy:[.6,.25,0,.15],
+ shambles:[.6,.15,.1,.15],guild:[.3,.7,0,0],
+};
+function roofMaterialFor(b,recipe,i,seed){
+ const kind=b.kind||b.ward,climate=recipe?.settlement?.biome==='desert'?'hot':(recipe?.settlement?.temperature>=22?'hot':recipe?.settlement?.biome==='cold'?'cold':'temperate');
+ if(kind==='church'||kind==='abbey')return (rngHash((seed^Math.imul(i+1,2654435761))>>>0)%3===0)?'copper':'lead';
+ if(kind==='stall')return 'canvas';
+ if(b.roof==='flat')return 'plaster';
+ if(climate==='hot')return (rngHash((seed^Math.imul(i+1,2246822519))>>>0)&1)?'tile':'plaster';
+ if(climate==='cold')return (rngHash((seed^Math.imul(i+1,3266489917))>>>0)&1)?'slate':'shingle';
+ const weights=ROOF_WARDS[b.ward]||ROOF_WARDS.residential,u=(rngHash((seed^Math.imul(i+1,668265263))>>>0)%1000)/1000;
+ let total=0;for(const w of weights)total+=w;let t=u*total;
+ const names=['tile','slate','thatch','shingle'];
+ for(let k=0;k<weights.length;k++){t-=weights[k];if(t<0)return names[k];}
+ return 'tile';
+}
+
+export function chunkFrom(district,origin,{streets,blocks,lots,buildings,props=[]},{kind,storeys,roof=null,forms=false,climate='temperate',core=[0,0],reach=1000}){
  const chunk=emptyChunk(district,origin);
  // A feature the author locked keeps its serial (`serial`); the rest are numbered in order
  // round them, so no two share one.
@@ -550,6 +576,38 @@ export function chunkFrom(district,origin,{streets,blocks,lots,buildings,props=[
    storeys:Uint8Array.from(list,b=>b.locked?b.storeys:storeys(b)),
    roof:Uint8Array.from(list,b=>codeFor(chunk,'buildings.roof',!b.locked&&roof?roof(b):b.roof||'gable')),
    material:Uint8Array.from(list,b=>b.material?codeFor(chunk,'buildings.material',b.material):0),angle:Float32Array.from(list,b=>b.angle||0),range_offsets:rangeOffsets,ranges});
+  if(forms){
+   const holes=list.map(b=>Array.isArray(b.hole)&&b.hole.length>=3?b.hole:[]);
+   if(holes.some(h=>h.length>=3)){
+    const packed=packRings(holes,origin);
+    chunk.extra.push(['buildings.hole_offsets','u32',packed.offsets],['buildings.hole_coords','f32',packed.coords]);
+   }
+   // A final guard at the chunk boundary: no two opt-in footprints share an interior.
+   const kept=[];
+   for(const b of list)if(!kept.some(k=>ringsOverlap(b.ring,k.ring)))kept.push(b);
+   if(kept.length!==list.length){
+    const re=packRings(kept.map(b=>b.ring),origin),rangeOffsets2=new Uint32Array(kept.length+1);
+    let rr=0;kept.forEach((b,i)=>{rr+=(b.ranges||[]).length;rangeOffsets2[i+1]=rr;});
+    const ranges2=new Float32Array(rr*4);let kk=0;
+    for(const b of kept)for(const r of b.ranges||[]){ranges2[kk++]=r.cx-origin[0];ranges2[kk++]=r.cy-origin[1];ranges2[kk++]=r.w;ranges2[kk++]=r.d;}
+    Object.assign(chunk.buildings,{count:kept.length,offsets:re.offsets,coords:re.coords,serial:serials(kept),
+     lot:Uint32Array.from(kept,b=>lotIndex.get(b.lot)??NONE),kind:Uint8Array.from(kept,b=>codeFor(chunk,'buildings.kind',b.locked?b.kind:kind(b))),
+     storeys:Uint8Array.from(kept,b=>b.locked?b.storeys:storeys(b)),roof:Uint8Array.from(kept,b=>codeFor(chunk,'buildings.roof',!b.locked&&roof?roof(b):b.roof||'gable')),
+     material:Uint8Array.from(kept,b=>b.material?codeFor(chunk,'buildings.material',b.material):0),angle:Float32Array.from(kept,b=>b.angle||0),range_offsets:rangeOffsets2,ranges:ranges2});
+    const holes2=kept.map(b=>Array.isArray(b.hole)&&b.hole.length>=3?b.hole:[]);
+    if(holes2.some(h=>h.length>=3)){
+     const hp=packRings(holes2,origin);
+     const he=chunk.extra.find(([n])=>n==='buildings.hole_offsets'),hc=chunk.extra.find(([n])=>n==='buildings.hole_coords');
+     if(he)he[2]=hp.offsets;else chunk.extra.push(['buildings.hole_offsets','u32',hp.offsets]);
+     if(hc)hc[2]=hp.coords;else chunk.extra.push(['buildings.hole_coords','f32',hp.coords]);
+    }
+   }
+   // The plan form (rect/L/T/U/courtyard/long) is a planning choice, kept beside the
+   // building for the Inspector and tests; the roof enum still says how to draw it.
+   const final=kept.length!==list.length?kept:list;
+   if(!chunk.enums['buildings.form'])chunk.enums['buildings.form']=['rect'];
+   chunk.extra.push(['buildings.form','u8',Uint8Array.from(final,b=>codeFor(chunk,'buildings.form',b.form||'rect'))]);
+  }
  }
  if(props.length){
   // Wells and the like, each a point and a size.
@@ -1110,6 +1168,9 @@ export function fillDistrict(spec){
  // spec.density and spec.ports are read once districts carry their own density and
  // share ports along arterials (Phase 1); the whole-town district has neither.
  const options=townOptions(recipe);
+ options.buildingForms=!!recipe.settlement?.buildingForms;
+ options.medina=recipe.cityStyle==='walled-medina';
+ options.flatCourtyard=!!recipe.settlement?.flatRoofs;
  if(spec.ground){
   // Real or drawn ground: the plan stands on the field's heights, and is a hilltop
   // plan exactly when the field puts a summit under the town (§6B.3).
@@ -1211,8 +1272,11 @@ export function fillDistrict(spec){
  streets.push(...out);
  const bbox=boxOf([...fabric,...streets.map(s=>s.points),...heart.map(p=>[p.at])]);
  const origin=[Math.round((bbox[0]+bbox[2])/2),Math.round((bbox[1]+bbox[3])/2)];
+ if(recipe.settlement?.buildingForms)for(const [i,b] of town.buildings.entries())b.material=roofMaterialFor(b,recipe,i,recipe.seed>>>0);
  const chunk=chunkFrom(spec.district,origin,{streets,blocks:town.blocks,lots:town.lots,buildings:town.buildings,props:heart},
-  {kind:b=>b.kind||(b.church?'church':BUILDING_KIND[b.ward]||'house'),storeys:b=>b.castle||b.abbey?b.storeys:b.church||b.kind==='barn'?1:STOREYS[b.ward]||1,roof:roofFor(recipe)});
+  {kind:b=>b.kind||(b.church?'church':BUILDING_KIND[b.ward]||'house'),storeys:b=>b.castle||b.abbey?b.storeys:b.church||b.kind==='barn'?1:STOREYS[b.ward]||1,roof:roofFor(recipe),
+   forms:!!recipe.settlement?.buildingForms,
+   core:[0,0],reach:Math.max(300,town.builtRadius||1000)});
 
  // The site water the plan stood beside, and water the author drew.
  const water=[];
@@ -1797,7 +1861,20 @@ function fillBounded(spec){
  const dense=open?0:spec.type==='suburb'||spec.type==='farm'?.2:DENSE_BY_ERA[Math.min(DENSE_BY_ERA.length-1,spec.era??0)];
  const lots=blocks.flatMap(b=>b.fringe?[]:subdivideBlock(b,s,{wards,dense}));
  const population=spec.recipe?.settlement?.population||spec.people||1000;
- let buildings=buildingsFor(lots,s,{wards,churchLength:Math.max(18,Math.min(105,12+.85*Math.sqrt(Math.min(population,200000))))});
+ let buildings=buildingsFor(lots,s,{wards,churchLength:Math.max(18,Math.min(105,12+.85*Math.sqrt(Math.min(population,200000)))),
+  forms:!spec.shanty&&!!spec.recipe?.settlement?.buildingForms,medina:spec.recipe?.cityStyle==='walled-medina',flatCourtyard:!!spec.recipe?.settlement?.flatRoofs});
+ // A changed form can leave a sliver across a neighbour's party wall: keep the first
+ // footprint and leave the later plot's ground open rather than overlap it.
+ if(spec.shanty||spec.recipe?.settlement?.buildingForms){
+  for(const [i,b] of buildings.entries())b.material=roofMaterialFor(b,spec.recipe,i,spec.seed>>>0);
+  const inside=(p,r)=>{let odd=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])odd=!odd;}return odd;};
+  const cross=(a,b,c,d)=>{const r=[b[0]-a[0],b[1]-a[1]],s=[d[0]-c[0],d[1]-c[1]],den=r[0]*s[1]-r[1]*s[0];if(Math.abs(den)<1e-9)return false;const t=((c[0]-a[0])*s[1]-(c[1]-a[1])*s[0])/den,u=((c[0]-a[0])*r[1]-(c[1]-a[1])*r[0])/den;return t>1e-4&&t<1-1e-4&&u>1e-4&&u<1-1e-4;};
+  const clash=(a,b)=>a.some(p=>inside(p,b))||b.some(p=>inside(p,a))||a.some((p,k)=>b.some((q,m)=>cross(p,a[(k+1)%a.length],q,b[(m+1)%b.length])));
+  const kept=[];
+  for(const b of buildings)if(!kept.some(k=>clash(b.ring,k.ring)))kept.push(b);
+  buildings=kept;
+  if(spec.shanty)buildings=buildings.map(b=>{const c=centroid(b.ring),k=.98;return {...b,ring:b.ring.map(p=>[c[0]+(p[0]-c[0])*k,c[1]+(p[1]-c[1])*k])};});
+ }
  // No house stands in the water, nor unterraced on ground past the slope limit (the
  // field's steep cells, spec.steep).
  const steep=(spec.steep||[]).map(ring=>({ring,box:ringBox(ring)}));
@@ -1839,7 +1916,9 @@ function fillBounded(spec){
  // The springs the plan found this district's ground suits.
  if(spec.springs?.length)props.push(...districtSprings({blocks,buildings},spec.springs,{wet:wetAt,streets,boundary}));
  const chunk=chunkFrom(spec.district,origin,{streets,blocks,lots,buildings,props},
-  {kind:b=>b.castle?b.kind:b.church?'church':BUILDING_KIND[b.ward]||'house',storeys:b=>b.storeys,roof:roofFor(spec.recipe)});
+  {kind:b=>b.castle?b.kind:b.church?'church':BUILDING_KIND[b.ward]||'house',storeys:b=>b.storeys,roof:roofFor(spec.recipe),
+   forms:!spec.shanty&&!!spec.recipe?.settlement?.buildingForms,
+   core:[0,0],reach:Math.max(300,...boundary.map(p=>Det.hypot(p[0],p[1])))});
  chunk.extra.push(['buildings.people','u16',people]);
  return {
   chunk,water:[],bridges:[],footprint:boundary,bbox:fabricBox,people:placed,

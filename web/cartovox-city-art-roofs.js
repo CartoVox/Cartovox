@@ -129,7 +129,8 @@ export function chunkMaterials(chunk,ctx){
   if(kind==='church'||kind==='abbey'){out[i]=index(h%3===0?'copper':'lead');continue;}
   if(kind==='stall'){out[i]=index('canvas');continue;}
   const lot=t.lot[i],block=lot!==NONE?chunk.lots.block[lot]:NONE,ward=block!==NONE?wards[chunk.blocks.ward[block]]:'residential';
-  if(roof==='flat'){out[i]=index(ctx.climate==='hot'?'plaster':u<.7?'lead':'plaster');continue;}
+  if(roof==='flat'){out[i]=index(ctx.flatPlaster?'plaster':ctx.climate==='hot'?'plaster':u<.7?'lead':'plaster');continue;}
+  if(roof==='courtyard'){out[i]=index(ctx.climate==='hot'?'plaster':u<.55?'tile':'slate');continue;}
   if(ctx.climate==='hot'){out[i]=index(u<.82?'tile':'plaster');continue;}
   // The old core is roofed in tile and slate; thatch grows towards the edge of town.
   const a=t.offsets[i],x=t.coords[2*a]+ox-cx,y=t.coords[2*a+1]+oy-cy,r=Math.hypot(x,y)/reach;
@@ -146,6 +147,25 @@ export function chunkMaterials(chunk,ctx){
  return out;
 }
 
+/** The open courtyard of building i, in frame metres, or null. */
+export function buildingHole(chunk,i){
+ const holes=chunk.extra?.find?.(([name])=>name==='buildings.hole_offsets');
+ const coords=chunk.extra?.find?.(([name])=>name==='buildings.hole_coords');
+ if(!holes||!coords)return null;
+ const offsets=holes[2], xy=coords[2], a=offsets[i], b=offsets[i+1];
+ if(b-a<3)return null;
+ const [ox,oy]=chunk.origin,out=[];
+ for(let v=a;v<b;v++)out.push([xy[2*v]+ox,xy[2*v+1]+oy]);
+ return out;
+}
+
+/** A building's outer ring, in frame metres. */
+export function buildingRing(chunk,i){
+ const t=chunk.buildings,[ox,oy]=chunk.origin,out=[];
+ for(let v=t.offsets[i];v<t.offsets[i+1];v++)out.push([t.coords[2*v]+ox,t.coords[2*v+1]+oy]);
+ return out;
+}
+
 /** The ward of each building's block, as the block tint a 'tint' style paints it in. */
 function wardOf(chunk,i){
  const lot=chunk.buildings.lot[i],block=lot!==NONE?chunk.lots.block[lot]:NONE;
@@ -158,7 +178,7 @@ function rangePlanes(cx,cy,w,d,u,v,form){
  const P=(a,b)=>[cx+along[0]*a+across[0]*b,cy+along[1]*a+across[1]*b];
  const corners=[P(-L,-S),P(L,-S),P(L,S),P(-L,S)];
  if(form==='flat')return {planes:[],ridge:[],corners,along,L,S};
- if(form==='hip'){
+ if(form==='hip'||form==='courtyard'){
   const r=Math.max(0,L-S),r0=P(-r,0),r1=P(r,0);
   return {planes:[
    {ring:[corners[0],corners[1],r1,r0],dir:[-across[0],-across[1]]},
@@ -208,9 +228,10 @@ export function paintBuildings(view,items,style,lod,ctx,mpp=null){
  if(style.night)ops.push(...litWindows(chunk,items,style,full,origin));
 
  // The roof's own colour: by material, or by ward for a tinted style.
- const groups=new Map();
+ const groups=new Map(),holes=[];
  const add=(key,i)=>(groups.get(key)||groups.set(key,[]).get(key)).push(i);
  for(const i of items){
+  if(buildingHole(chunk,i)){holes.push(i);continue;}
   if(mode==='tint')add('w:'+wardOf(chunk,i),i);
   else if(mode==='outline'||mode==='wash')add('m:'+(kinds[t.kind[i]]==='church'||kinds[t.kind[i]]==='abbey'?'church':'house'),i);
   // Three tones of each material, by the house: old tiles and new, weathered slate.
@@ -228,6 +249,15 @@ export function paintBuildings(view,items,style,lod,ctx,mpp=null){
    fill=tone==='1'?darker(m.base,.08):tone==='2'?mix(m.base,'#fff4dc',.1):m.base;stroke=mix(m.line,style.ink,.5);
   }
   ops.push({layer:LAYERS.buildings,kind:'polygons',fill,stroke,width:lineWidth,minPx:.5,legend:mode==='roofs'?'roof:'+name.split('|')[0]:'buildings',source:source(list)});
+ }
+ for(const i of holes){
+  let fill,stroke;
+  if(mode==='tint'){const tint=style.wards[wardOf(chunk,i)]||style.lot;fill=darker(tint,.16);stroke=darker(tint,.5);}
+  else if(mode==='outline'){fill=style.roof;stroke=style.ink;}
+  else if(mode==='wash'){fill=style.mass;stroke=style.ink;}
+  else{const m=style.materials[MATERIALS[mats[i]]];fill=m.base;stroke=mix(m.line,style.ink,.5);}
+  ops.push({layer:LAYERS.buildings,kind:'polygons',fill,stroke,width:lineWidth,minPx:.5,
+   source:{rings:[buildingRing(chunk,i)]},holes:[buildingHole(chunk,i)]});
  }
 
  // Planes, ridges, domes and chimneys, from each building's roof ranges.

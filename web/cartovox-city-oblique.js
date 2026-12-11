@@ -32,6 +32,7 @@ import {opsForBox,tileDistricts} from './cartovox-city-tiles.js';
 import {drawOps} from './cartovox-city-paint.js';
 import {query} from './cartovox-city-index.js';
 import {styleFor,parseColour,mix} from './cartovox-city-art-styles.js';
+import {buildingHole} from './cartovox-city-art-roofs.js';
 
 /** Straight down to a low, panoramic angle, as Render Studio's camera allows. */
 export const MAX_PITCH=75;
@@ -238,6 +239,14 @@ export function sheetPart(view,{area,width,style='plan',part,labels=false}){
   path.moveTo(t.coords[2*a]+ox,t.coords[2*a+1]+oy);
   for(let v=a+1;v<b;v++)path.lineTo(t.coords[2*v]+ox,t.coords[2*v+1]+oy);
   path.closePath();
+  // A courtyard is open to the sky: wind its hole the other way so the non-zero fill
+  // leaves it as ground.
+  const hole=buildingHole(t,i);
+  if(hole){
+   path.moveTo(hole[hole.length-1][0],hole[hole.length-1][1]);
+   for(let k=hole.length-2;k>=0;k--)path.lineTo(hole[k][0],hole[k][1]);
+   path.closePath();
+  }
  };
  // Where a building is under a few pixels the city stands in its blocks, each at the
  // mean height of its buildings: as many paths as blocks rather than as houses, which

@@ -125,7 +125,8 @@ export async function opsToSvg(ops,{box,width,height,style='plan',paper='#ffffff
    return `url(#${id})`;
   };
   if(op.kind==='paper'){body.push(`<rect width="${width}" height="${height}" fill="${patternUrl()}"${opacity}/>`);return;}
-  const d=pathData(op,map,k);
+  let d=pathData(op,map,k);
+  if(op.holes?.length)d+=pathData({kind:'polygons',source:{rings:op.holes}},map,k);
   if(!d)return;
   let clip='';
   if(op.mask){
@@ -141,6 +142,7 @@ export async function opsToSvg(ops,{box,width,height,style='plan',paper='#ffffff
    paint=op.kind==='lines'?`fill="none" stroke="${patternUrl()}" stroke-width="${n(width_)}" stroke-linecap="${cap}" stroke-linejoin="round"`:`fill="${patternUrl()}"`;
   }else{
    paint=`fill="${op.fill||'none'}"`;
+   if(op.holes?.length)paint+=' fill-rule="evenodd"';
    if(op.stroke)paint+=` stroke="${op.stroke}" stroke-width="${n(width_)}" stroke-linecap="${cap}" stroke-linejoin="${join}"`;
   }
   // What the path draws, as a class a vector editor selects it by: the workings round a

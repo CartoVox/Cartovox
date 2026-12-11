@@ -139,6 +139,21 @@ const rectRing=(cx,cy,w,d,u,v)=>{
  */
 function compose(form,cx,cy,w,d,u,v,rng){
  const ranges=[{cx,cy,w,d}];
+ if(form==='courtyard'&&w>=6&&d>=6){
+  const wall=Math.max(1.6,Math.min(w,d)*.16),iw=w-wall*2,id=d-wall*2;
+  if(iw>=2.2&&id>=2.2){
+   const ring=rectRing(cx,cy,w,d,u,v),hole=rectRing(cx,cy,iw,id,u,v);
+   const fd=wall,sd=(d-wall)/2;
+   const front={cx:cx,cy:cy-v[1]*(d-wall)/2,w,d:fd};
+   const back={cx:cx,cy:cy+v[1]*(d-wall)/2,w,d:fd};
+   const left={cx:cx-u[0]*(w-wall)/2,cy:cy-u[1]*(w-wall)/2,w:wall,d:sd*2};
+   const right={cx:cx+u[0]*(w-wall)/2,cy:cy+u[1]*(w-wall)/2,w:wall,d:sd*2};
+   return {ring,hole,ranges:[front,back,left,right],form:'courtyard'};
+  }
+ }
+ if(form==='long'&&w>=7&&d>=7){
+  return {ring:rectRing(cx,cy,w,d,u,v),ranges,form:'hip'};
+ }
  if(form==='rect'||w<7||d<7)return {ring:rectRing(cx,cy,w,d,u,v),ranges,form:'gable'};
  if(form==='L'){
   const aw=w*(.5+rng()*.18),ad=d;
@@ -251,6 +266,16 @@ function churchAt(lot,length,c){
  return null;
 }
 
+/* Do two building rings share an interior area? A shared party wall does not count: only
+   a vertex standing inside the other, or edges crossing, does. */
+export function ringsOverlap(a,b){
+ const tol=1e-3,next=(r,i)=>r[(i+1)%r.length];
+ if(a.some(p=>pointInRing(p,b)&&b.every((q,j)=>distToSegment(p,q,next(b,j))>tol)))return true;
+ if(b.some(p=>pointInRing(p,a)&&a.every((q,j)=>distToSegment(p,q,next(a,j))>tol)))return true;
+ for(let i=0;i<a.length;i++)for(let j=0;j<b.length;j++)if(crossesProperly(a[i],next(a,i),b[j],next(b,j),tol))return true;
+ return false;
+}
+
 /* A plot's front edge turned off its street by more than 5 degrees is cut on the slant. */
 const SLANT_COS=Det.cos(5*Math.PI/180);
 
@@ -350,7 +375,14 @@ export function buildingsFor(lots,streams,options={}){
   }
   const centreOf=()=>{const cu=(fit.lo+fit.hi)/2,cv=fit.base+d/2;return [origin[0]+u[0]*cu+v[0]*cv,origin[1]+u[1]*cu+v[1]*cv];};
   let [cx,cy]=centreOf();
-  const form=pick(streams.streamFor('lot.form',lot.id),ward.forms);
+  let form=pick(streams.streamFor('lot.form',lot.id),ward.forms);
+  if(options.forms){
+   const rich=['estate','gentry','manor'].includes(lot.ward);
+   const courtyard=(rich||(options.medina&&['residential','townhouse','craft'].includes(lot.ward)))&&w>=6&&d>=6&&rng()<.7;
+   if(courtyard)form='courtyard';
+   else if(lot.ward==='warehouse'||lot.ward==='industry')form='long';
+   else if(['slum','toft','farm','suburb'].includes(lot.ward))form='rect';
+  }
   if(form==='stall')continue;
   let built=compose(form,cx,cy,w,d,u,v,rng);
   // A footprint the lot cannot hold stands on the neighbour's plot, so it is narrowed
@@ -368,7 +400,7 @@ export function buildingsFor(lots,streams,options={}){
   if(forward>0){
    const step=[-v[0]*forward,-v[1]*forward],moved=built.ring.map(p=>add(p,step));
    if(fitsWithin(moved,lot.ring)){
-    built={...built,ring:moved,ranges:built.ranges.map(r=>({...r,cx:r.cx+step[0],cy:r.cy+step[1]}))};
+    built={...built,ring:moved,hole:built.hole?.map(p=>add(p,step)),ranges:built.ranges.map(r=>({...r,cx:r.cx+step[0],cy:r.cy+step[1]}))};
     fit.base-=forward;
    }
   }
@@ -389,11 +421,29 @@ export function buildingsFor(lots,streams,options={}){
   // A shed of a few square metres left in the corner of a plot is not a building a town
   // map shows: it read as litter at the inner corners of every block.
   if(area(built.ring)<(front?9:4))continue;
+  // A millimetre-scale gap at the party walls of a terrace: opt-in forms (courtyards,
+  // wings) can leave a sliver where two neighbours' strips meet, and a town's buildings
+  // must not overlap even by a finger's width. The change is invisible at map scale.
+  if(options.forms){
+   const c=centroid(built.ring),k=.997;
+   built={...built,ring:built.ring.map(p=>[c[0]+(p[0]-c[0])*k,c[1]+(p[1]-c[1])*k]),
+    hole:built.hole?.map(p=>[c[0]+(p[0]-c[0])*k,c[1]+(p[1]-c[1])*k])};
+  }
+  const ringArea=area(built.ring)-(built.hole?area(built.hole):0);
   out.push({
-   ring:built.ring,ranges:built.ranges,roof:built.form,ward:lot.ward,lot:lot.id,
-   angle:Det.atan2(u[1],u[0]),area:area(built.ring),
+   ring:built.ring,...(built.hole?{hole:built.hole}:{}),ranges:built.ranges,
+   roof:built.form==='courtyard'&&options.flatCourtyard?'flat':built.form,
+   form:built.form,ward:lot.ward,lot:lot.id,
+   angle:Det.atan2(u[1],u[0]),area:ringArea,
    frontage:!!front,
   });
+ }
+ // An opt-in form can touch a neighbour's party wall, but its interior must not stand
+ // on another building. Drop the later of a clashing pair; the lot stays open.
+ if(options.forms){
+  const kept=[];
+  for(const b of out)if(!kept.some(k=>ringsOverlap(b.ring,k.ring)))kept.push(b);
+  return kept;
  }
  return out;
 }

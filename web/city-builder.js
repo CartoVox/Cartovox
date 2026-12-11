@@ -235,7 +235,15 @@ function featureDetails(id){
  if(parsed.cls==='buildings'){
   out.title=t('Building');
   const address=gazetteer.result?gazetteerAddress(id):null;
-  out.rows=[[t('Kind'),en('buildings.kind',table.kind[i])],[t('Storeys'),table.storeys[i]],[t('Roof'),en('buildings.roof',table.roof[i])],[t('Footprint'),t('{m} m²',{m:number(Math.round(ringArea(ring)))})],
+  const holes=chunk.extra.find(([name])=>name==='buildings.hole_offsets');
+  const courtyard=!!holes&&holes[2][i+1]>holes[2][i];
+  const forms=chunk.extra.find(([name])=>name==='buildings.form');
+  const form=forms?chunk.enums['buildings.form']?.[forms[2][i]]:null;
+  const material=en('buildings.material',table.material[i]);
+  out.rows=[[t('Kind'),en('buildings.kind',table.kind[i])],[t('Storeys'),table.storeys[i]],
+   [t('Plan form'),form||(courtyard?t('Courtyard'):en('buildings.roof',table.roof[i]))],
+   [t('Roof material'),material==='default'?t('By climate'):material],
+   [t('Footprint'),t('{m} m²',{m:number(Math.round(ringArea(ring)))})],
    [t('People'),people?number(people[i]):null],[t('Address'),address?addressText(address,t):null]];
   const lot=table.lot[i];
   if(lot<chunk.lots.count)out.lot=`${parsed.district}:lot:${chunk.lots.serial[lot]}`;

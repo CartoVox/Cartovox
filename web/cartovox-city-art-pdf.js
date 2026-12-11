@@ -195,7 +195,8 @@ async function writeOps(doc,w,ops,{toPage,k,cm,style,sans,frame}){
   }
   if(op.kind==='paper')continue;
   const closed=op.kind==='polygons'||op.kind==='circles';
-  const path=tracePath(w,op,closed,(op.minPx||0)*PX_PT/2/k);
+  let path=tracePath(w,op,closed,(op.minPx||0)*PX_PT/2/k);
+  if(op.holes?.length)path+=tracePath(w,{kind:'polygons',source:{rings:op.holes}},true,0);
   if(!path)continue;
   const lw=Math.max(op.width||0,(op.minPx||0)*PX_PT/k),cap=op.cap==='round'?1:0,join=op.cap==='round'||op.kind==='circles'?1:0;
   let paint='';
@@ -211,8 +212,8 @@ async function writeOps(doc,w,ops,{toPage,k,cm,style,sans,frame}){
    paint=op.kind==='lines'?`/Pattern CS /${id} SCN ${f(lw)} w ${cap} J 1 j\n${path}\nS`:`/Pattern cs /${id} scn\n${path}\nf`;
   }else{
    let set='',verb='';
-   if(op.fill){const [r,g,b]=rgb(op.fill);set+=`${f(r)} ${f(g)} ${f(b)} rg `;verb='f';}
-   if(op.stroke){const [r,g,b]=rgb(op.stroke);set+=`${f(r)} ${f(g)} ${f(b)} RG ${f(lw)} w ${cap} J ${join} j `;verb=verb?'B':'S';}
+   if(op.fill){const [r,g,b]=rgb(op.fill);set+=`${f(r)} ${f(g)} ${f(b)} rg `;verb=op.holes?.length?'f*':'f';}
+   if(op.stroke){const [r,g,b]=rgb(op.stroke);set+=`${f(r)} ${f(g)} ${f(b)} RG ${f(lw)} w ${cap} J ${join} j `;verb=verb?(op.holes?.length?'B*':'B'):'S';}
    if(!verb)continue;
    // An rgba() colour carries its own alpha.
    const own=op.fill?rgb(op.fill)[3]:rgb(op.stroke)[3];

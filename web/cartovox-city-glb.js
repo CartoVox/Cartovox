@@ -25,7 +25,8 @@ import {query} from './cartovox-city-index.js';
 import {featureId} from './cartovox-city-doc.js';
 import {buildingHeight} from './cartovox-city-oblique.js';
 import {paintWorks} from './cartovox-city-art-works.js';
-import {styleFor} from './cartovox-city-art-styles.js';
+import {styleFor,parseColour} from './cartovox-city-art-styles.js';
+import {buildingHole} from './cartovox-city-art-roofs.js';
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 /**
@@ -141,56 +142,81 @@ export function triangulate(ring){
  return out;
 }
 
+/* One roof range: a flat top, or a gable or hip over a rectangle, in local x/z. */
+function addRoofRange(mesh,ring,base,eaves,form,material){
+ const n=ring.length;
+ if(n<3)return;
+ if(form==='flat'){
+  const hi=ring.map(([x,z])=>mesh.vertex(x,eaves,z));
+  for(const [a,b,c] of triangulate(ring))mesh.tri(material??FLAT,hi[a],hi[b],hi[c],[0,1,0]);
+  return;
+ }
+ if(n!==4){
+  const hi=ring.map(([x,z])=>mesh.vertex(x,eaves+1.2,z));
+  for(const [a,b,c] of triangulate(ring))mesh.tri(material??FLAT,hi[a],hi[b],hi[c],[0,1,0]);
+  return;
+ }
+ const area=signedArea(ring)/2,sign=area>0?1:-1;
+ const e0=Math.hypot(ring[1][0]-ring[0][0],ring[1][1]-ring[0][1]),e1=Math.hypot(ring[2][0]-ring[1][0],ring[2][1]-ring[1][1]);
+ const span=Math.min(e0,e1),rise=Math.min(span/2*PITCH,Math.max(1.2,eaves-base-1.5));
+ const hi=ring.map(([x,z])=>mesh.vertex(x,eaves,z));
+ const k=e0>=e1?0:1,p=[0,1,2,3].map(i=>ring[(i+k)%4]),h=[0,1,2,3].map(i=>hi[(i+k)%4]);
+ const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
+ let r0=mid(p[3],p[0]),r1=mid(p[1],p[2]);
+ if(form==='hip'){
+  const len=Math.hypot(r1[0]-r0[0],r1[1]-r0[1]),cut=Math.min(span/2,len/2-.05);
+  if(cut>0){const ux=(r1[0]-r0[0])/len,uz=(r1[1]-r0[1])/len;r0=[r0[0]+ux*cut,r0[1]+uz*cut];r1=[r1[0]-ux*cut,r1[1]-uz*cut];}
+ }
+ const top0=mesh.vertex(r0[0],eaves+rise,r0[1]),top1=mesh.vertex(r1[0],eaves+rise,r1[1]),mat=material??ROOF;
+ mesh.tri(mat,h[0],h[1],top1,[0,1,0]);mesh.tri(mat,h[0],top1,top0,[0,1,0]);
+ mesh.tri(mat,h[2],h[3],top0,[0,1,0]);mesh.tri(mat,h[2],top0,top1,[0,1,0]);
+ const outside=(a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1];return [sign*dz,0,-sign*dx];};
+ mesh.tri(form==='hip'?mat:FACADE,h[3],h[0],top0,outside(p[3],p[0]));
+ mesh.tri(form==='hip'?mat:FACADE,h[1],h[2],top1,outside(p[1],p[2]));
+}
+
 /* One building: walls from `base` to the eaves and its roof. ring: [[x, z], ...] without
-   the closing point. */
-function addBuilding(mesh,ring,base,height,roof){
+   the closing point. options: ranges (roof ranges in the same frame), hole (an open
+   courtyard), material (roof material index), angle. */
+function addBuilding(mesh,ring,base,height,roof,options={}){
  const n=ring.length,area=signedArea(ring)/2;
  if(n<3||Math.abs(area)<.5)return;
- const pitched=roof!=='flat'&&n===4;
- let span=0;
- if(pitched){
-  const e0=Math.hypot(ring[1][0]-ring[0][0],ring[1][1]-ring[0][1]),e1=Math.hypot(ring[2][0]-ring[1][0],ring[2][1]-ring[1][1]);
-  span=Math.min(e0,e1);
- }
- // The storeys stand to the eaves; the roof rises from them at its pitch, never more
- // than the house is tall.
  const walls=Math.max(2.4,height-STOREY_ROOF_M),eaves=base+walls;
- const rise=pitched?Math.min(span/2*PITCH,Math.max(1.2,walls)):0;
- const lo=ring.map(([x,z])=>mesh.vertex(x,base,z)),hi=ring.map(([x,z])=>mesh.vertex(x,eaves,z));
  const sign=area>0?1:-1;
+ const lo=ring.map(([x,z])=>mesh.vertex(x,base,z)),hi=ring.map(([x,z])=>mesh.vertex(x,eaves,z));
  for(let i=0;i<n;i++){
   const j=(i+1)%n,dx=ring[j][0]-ring[i][0],dz=ring[j][1]-ring[i][1];
   mesh.quad(FACADE,lo[i],lo[j],hi[j],hi[i],[sign*dz,0,-sign*dx]);
  }
- if(!pitched){
-  for(const [a,b,c] of triangulate(ring))mesh.tri(roof==='flat'?FLAT:ROOF,hi[a],hi[b],hi[c],[0,1,0]);
-  return;
- }
- // The ridge runs along the long sides: from the middle of one short side to the other's.
- const e0=Math.hypot(ring[1][0]-ring[0][0],ring[1][1]-ring[0][1]),e1=Math.hypot(ring[2][0]-ring[1][0],ring[2][1]-ring[1][1]);
- const k=e0>=e1?0:1,p=[0,1,2,3].map(i=>ring[(i+k)%4]),h=[0,1,2,3].map(i=>hi[(i+k)%4]);
- const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
- let r0=mid(p[3],p[0]),r1=mid(p[1],p[2]);
- if(roof==='hip'){
-  const len=Math.hypot(r1[0]-r0[0],r1[1]-r0[1]),cut=Math.min(span/2,len/2-.05);
-  if(cut>0){
-   const ux=(r1[0]-r0[0])/len,uz=(r1[1]-r0[1])/len;
-   r0=[r0[0]+ux*cut,r0[1]+uz*cut];r1=[r1[0]-ux*cut,r1[1]-uz*cut];
+ if(options.hole?.length>=3){
+  const h=options.hole,cx=h.reduce((s,p)=>s+p[0],0)/h.length,cz=h.reduce((s,p)=>s+p[1],0)/h.length;
+  const l=h.map(([x,z])=>mesh.vertex(x,base,z)),u=h.map(([x,z])=>mesh.vertex(x,eaves,z));
+  for(let i=0;i<h.length;i++){
+   const j=(i+1)%h.length,mx=(h[i][0]+h[j][0])/2-cx,mz=(h[i][1]+h[j][1])/2-cz;
+   mesh.quad(FACADE,l[i],l[j],u[j],u[i],[mx,0,mz]);
   }
  }
- const top=eaves+rise,R0=mesh.vertex(r0[0],top,r0[1]),R1=mesh.vertex(r1[0],top,r1[1]);
- mesh.quad(ROOF,h[0],h[1],R1,R0,[0,1,0]);
- mesh.quad(ROOF,h[2],h[3],R0,R1,[0,1,0]);
- // The short sides: a gable wall, or a hipped end of the roof.
- const outward=(a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1];return [sign*dz,roof==='hip'?1:0,-sign*dx];};
- mesh.tri(roof==='hip'?ROOF:FACADE,h[3],h[0],R0,outward(p[3],p[0]));
- mesh.tri(roof==='hip'?ROOF:FACADE,h[1],h[2],R1,outward(p[1],p[2]));
+ const ranges=options.ranges||[];
+ if(ranges.length){
+  const angle=Number(options.angle)||0,u=[Math.cos(angle),Math.sin(angle)],v=[-u[1],u[0]];
+  for(const r of ranges){
+   const pts=[[-r.w/2,-r.d/2],[r.w/2,-r.d/2],[r.w/2,r.d/2],[-r.w/2,r.d/2]].map(([a,b])=>[r.cx+u[0]*a+v[0]*b,r.cy+u[1]*a+v[1]*b]);
+   addRoofRange(mesh,pts,base,eaves,roof==='courtyard'?'hip':roof,options.material);
+  }
+  return;
+ }
+ if(roof==='flat'||n!==4){
+  const hi=ring.map(([x,z])=>mesh.vertex(x,eaves,z));
+  for(const [a,b,c] of triangulate(ring))mesh.tri(options.material??(roof==='flat'?FLAT:ROOF),hi[a],hi[b],hi[c],[0,1,0]);
+  return;
+ }
+ addRoofRange(mesh,ring,base,eaves,roof,options.material);
 }
 
 /** One building alone, for checking: {pos (x, y, z flat), tris: {material: indices}}. */
-export function buildingMesh(ring,base,height,roof){
+export function buildingMesh(ring,base,height,roof,options={}){
  const mesh=new Mesh();
- addBuilding(mesh,ring,base,height,roof);
+ addBuilding(mesh,ring,base,height,roof,options);
  return {pos:mesh.pos,tris:Object.fromEntries(mesh.tris)};
 }
 
@@ -245,7 +271,7 @@ function addPrism(mesh,[x,z],radius,foot,height){
 export function glbFromModel(model){
  const json={asset:{version:'2.0',generator:'CartoVox city'},scene:0,scenes:[{name:model.name,nodes:[0]}],
   nodes:[],meshes:[],accessors:[],bufferViews:[],buffers:[],
-  materials:MATERIALS.map(([name,colour])=>({name,pbrMetallicRoughness:{baseColorFactor:colour,metallicFactor:0,roughnessFactor:.9},doubleSided:false}))};
+  materials:[...MATERIALS,...(model.extraMaterials||[])].map(([name,colour])=>({name,pbrMetallicRoughness:{baseColorFactor:colour,metallicFactor:0,roughnessFactor:.9},doubleSided:false}))};
  const chunks=[];
  let length=0;
  const view=(bytes,target)=>{
@@ -373,10 +399,21 @@ export function cityGlb(view,{box}){
  if(!works.empty)nodes.push({name:'Town walls',mesh:count(works)});
 
  // The buildings, a node a lot in a node a district.
- const districts=[];
+ const districts=[],modelExtra={materials:[]},style=styleFor('plan');
  for(const {d,indexed,hits} of found){
   if(!hits.length)continue;
   const c=indexed.chunk,t=c.buildings,[ox,oy]=c.origin,kinds=c.enums['buildings.kind']||[],roofs=c.enums['buildings.roof']||[];
+  const mats=c.enums['buildings.material']||['default'],matIndex=new Map();
+  const materialOf=i=>{
+   const name=mats[t.material[i]]||'default';
+   if(name==='default')return null;
+   if(!matIndex.has(name)){
+    const col=style.materials[name]?.base||'#b07a5a',p=parseColour(col);
+    matIndex.set(name,MATERIALS.length+modelExtra.materials.length);
+    modelExtra.materials.push([name,[p[0]/255,p[1]/255,p[2]/255,1]]);
+   }
+   return matIndex.get(name);
+  };
   const byLot=new Map();
   for(const i of hits)(byLot.get(t.lot[i])||byLot.set(t.lot[i],[]).get(t.lot[i])).push(i);
   const meshOf=list=>{
@@ -386,7 +423,12 @@ export function cityGlb(view,{box}){
     if(ring.length<3)continue;
     const base=Math.min(...ring.map(p=>field.heightAt(p)));
     const area=Math.abs(signedArea(ring))/2;
-    addBuilding(mesh,ring.map(local),base,buildingHeight(kinds[t.kind[i]],t.storeys[i],area),roofs[t.roof[i]]||'gable');
+    const ranges=[];
+    for(let r=t.range_offsets[i];r<t.range_offsets[i+1];r++)ranges.push({cx:t.ranges[4*r]+ox-cx,cy:t.ranges[4*r+1]+oy-cz,w:t.ranges[4*r+2],d:t.ranges[4*r+3]});
+    const hole=buildingHole(c,i)?.map(([x,z])=>[x-cx,z-cz]);
+    const material=materialOf(i),optIn=material!==null||!!hole||roofs[t.roof[i]]==='courtyard';
+    addBuilding(mesh,ring.map(local),base,buildingHeight(kinds[t.kind[i]],t.storeys[i],area),roofs[t.roof[i]]||'gable',
+     optIn?{ranges,angle:t.angle[i],material,...(hole?{hole}:{})}:{});
    }
    return count(mesh);
   };
@@ -405,7 +447,7 @@ export function cityGlb(view,{box}){
   districts.push({name,extras:{cartovox_id:d.id},children});
  }
  nodes.push({name:'Districts',children:districts});
- const bytes=glbFromModel({name:String(view.header.name||'City'),
+ const bytes=glbFromModel({name:String(view.header.name||'City'),extraMaterials:modelExtra.materials,
   extras:{units:'metres',axes:'x east, y up from sea level, z south of the middle of the area',area:box},nodes});
  return {bytes,buildings,lots:lotCount,triangles};
 }

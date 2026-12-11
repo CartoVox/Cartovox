@@ -22,6 +22,7 @@ const COMMON_TOWN = Object.freeze({
   temple: true,
   plaza: true,
   shanty: false,
+  buildingForms: true,
 });
 
 const style = (id, name, description, note, recipe, eras, wall, plazas, landmarks, arterials, palaceWalls) => freeze({
@@ -92,6 +93,7 @@ export const CITY_STYLES = freeze([
         wallMoat: 'none',
         wealthField: true,
         shantyClusters: true,
+        flatRoofs: true,
         roadCount: 2,
         roadBearings: freeze([0, 180]),
         citadel: false,

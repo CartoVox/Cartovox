@@ -221,7 +221,8 @@ function attempt(archetype,radius,seed,context){
  const lots=blocks.flatMap(b=>subdivideBlock(b,s,{wards,dense,village:context.village,hamlet:context.hamlet}));
  // A church's length from the place it serves: a chapel of twenty metres in a hamlet, a
  // parish church of forty in a market town, a great church of a hundred in a capital.
- let buildings=buildingsFor(lots,s,{wards,maxAspect:archetype==='boroughs'?3.1:undefined,churchLength:Math.max(18,Math.min(105,12+.85*Math.sqrt(context.population||400)))});
+ let buildings=buildingsFor(lots,s,{wards,maxAspect:archetype==='boroughs'?3.1:undefined,churchLength:Math.max(18,Math.min(105,12+.85*Math.sqrt(context.population||400))),
+  forms:!!context.buildingForms,medina:!!context.medina,flatCourtyard:!!context.flatCourtyard});
  if(context.lockedStreets.length)buildings=buildings.filter(b=>avoidsLockedStreets(b.ring,context.lockedStreets));
  // A street the blocks were not cut round (a hill road's ramp laid over a block's
  // corner) runs over its plots: a house it would run through is not built. (The dead
@@ -341,6 +342,9 @@ export function planTown(recipe,options={}){
   temple:!hamlet&&(village||b.temple!==false),
   // A village's houses are cottages, each detached in its garden (tunedWards).
   wards:tunedWards(plan,{village}),
+  buildingForms:!!options.buildingForms,
+  medina:!!options.medina,
+  flatCourtyard:!!options.flatCourtyard,
   village,hamlet,
   // A town where the world's highways meet or cross its river (world/settlement_context.py
   // crossroads_growth): grown by that share, and built up the more for it.

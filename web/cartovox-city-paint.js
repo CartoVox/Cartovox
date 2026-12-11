@@ -500,6 +500,7 @@ export function drawOps(ctx,ops,{box,scale,style='plan'}){
    if(op.kind==='circles')op.minR=(op.minPx||0)/2/scale;
    traceSource(ctx,op,op.kind==='polygons'||op.kind==='circles');
   }
+  if(op.holes?.length)traceSource(ctx,{source:{rings:op.holes}},true);
   if(op.clip){ctx.save();ctx.clip();}
   if(op.texture){
    const {pattern,unit}=patternFor(ctx,style,op.texture,scale),a=op.textureAngle||0,c=Math.cos(a),s=Math.sin(a),k=scale*unit;
@@ -512,7 +513,7 @@ export function drawOps(ctx,ops,{box,scale,style='plan'}){
     ctx.stroke();
    }else{ctx.fillStyle=pattern;ctx.fill();}
   }else{
-   if(op.fill){ctx.fillStyle=op.fill;ctx.fill();}
+   if(op.fill){ctx.fillStyle=op.fill;ctx.fill(op.holes?.length?'evenodd':'nonzero');}
    if(op.stroke){
     ctx.strokeStyle=op.stroke;
     ctx.lineWidth=Math.max(op.width||0,(op.minPx||0)/scale);
