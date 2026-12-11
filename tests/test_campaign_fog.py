@@ -113,6 +113,50 @@ def test_a_seeing_token_clears_the_fog_where_it_stands_and_where_it_goes(world):
     assert before == 4
 
 
+def test_undoing_a_move_covers_the_way_it_went_again(world):
+    act(world, action="set_fog", enabled=True)
+    token = act(world, action="save_token", token={"name": "Scouts", "lat": 0, "lon": 0,
+                                                   "reveal_km": 150})["tokens"][0]
+    act(world, action="move_token", token_id=token["id"], lat=0, lon=5)
+    act(world, action="advance_clock", days=1)
+    campaign = act(world, action="move_token", token_id=token["id"], lat=0, lon=40)   # dragged too far
+    assert fog.visible(campaign["fog"], 30, 0)
+    data = campaigns.update_campaigns(world, {"action": "undo_token_move", "token_id": token["id"]})
+    assert data["undo_move"] == {"token_id": token["id"], "fog": True, "fog_left": False}
+    campaign = next(row for row in data["campaigns"] if row["id"] == data["active_id"])
+    # Back where it stood, and the corridor past it is fog again; the first
+    # day's march is kept.
+    assert (campaign["tokens"][0]["lon"], campaign["tokens"][0]["lat"]) == (5, 0)
+    assert not fog.visible(campaign["fog"], 30, 0) and fog.visible(campaign["fog"], 2.5, 0)
+    # Undo the first move too: the march that move began goes with it.
+    campaign = act(world, action="undo_token_move", token_id=token["id"])
+    assert [row["kind"] for row in campaign["fog"]["steps"]] == ["circle"]
+    assert not fog.visible(campaign["fog"], 4, 0)
+
+
+def test_a_move_undone_after_another_reveal_leaves_that_reveal_and_says_so(world):
+    act(world, action="set_fog", enabled=True)
+    token = act(world, action="save_token", token={"name": "Scouts", "lat": 0, "lon": 0,
+                                                   "reveal_km": 150})["tokens"][0]
+    act(world, action="move_token", token_id=token["id"], lat=0, lon=5)
+    act(world, action="fog_step", step={"op": "reveal", "kind": "circle", "points": [[40, 40]], "radius_km": 50})
+    data = campaigns.update_campaigns(world, {"action": "undo_token_move", "token_id": token["id"]})
+    assert data["undo_move"]["fog"] is False and data["undo_move"]["fog_left"] is True
+    campaign = next(row for row in data["campaigns"] if row["id"] == data["active_id"])
+    assert [row["kind"] for row in campaign["fog"]["steps"]] == ["circle", "path", "circle"]
+
+
+def test_a_token_with_no_trail_can_undo_its_first_move(world):
+    # A starter's or a template's party arrives with no trail.
+    stored = campaigns.load_campaigns(world)
+    stored["campaigns"][0]["tokens"] = [{"id": "token_party", "name": "The party", "lat": 1, "lon": 2, "trail": []}]
+    campaigns.save_campaigns(world, stored)
+    campaign = act(world, action="move_token", token_id="token_party", lat=3, lon=4)
+    assert [(row["lat"], row["lon"]) for row in campaign["tokens"][0]["trail"]] == [(1, 2), (3, 4)]
+    campaign = act(world, action="undo_token_move", token_id="token_party")
+    assert (campaign["tokens"][0]["lat"], campaign["tokens"][0]["lon"]) == (1, 2)
+
+
 def test_undo_reset_and_snapshots_put_the_fog_back(world):
     act(world, action="set_fog", enabled=True)
     act(world, action="fog_step", step={"op": "reveal", "kind": "circle", "points": [[0, 0]], "radius_km": 100})

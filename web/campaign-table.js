@@ -1331,7 +1331,15 @@
           return;
         }
         const undo = event.target.closest('[data-token-undo]');
-        if (undo && current && !playerMode()) {await command({action: 'undo_token_move', token_id: undo.dataset.tokenUndo}, t('Last recorded token move undone.')); return;}
+        if (undo && current && !playerMode()) {
+          const result = await command({action: 'undo_token_move', token_id: undo.dataset.tokenUndo}, null, {control: undo});
+          // The way it went is covered again when its march is still the
+          // fog's last change; otherwise the game master is told what stays.
+          if (result?.undo_move) status(result.undo_move.fog ? t('Last recorded token move undone; the fog it cleared is back.')
+            : result.undo_move.fog_left ? t('Last recorded token move undone. The fog it cleared stays open: something was revealed or covered since.')
+              : t('Last recorded token move undone.'));
+          return;
+        }
         const ending = event.target.closest('[data-territory-end]');
         if (ending && current) {
           const change = current.territory.find(row => row.id === ending.dataset.territoryEnd);

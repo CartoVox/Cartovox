@@ -339,6 +339,7 @@ LOGIC = frozenset({
     "test_campaign_catchup_flow.py",
     "test_campaign_fog_flow.py",
     "test_campaign_military_flow.py",
+    "test_campaign_moves_flow.py",
     "test_campaign_online_flow.py",
     "test_campaign_session_end_flow.py",
     "test_campaign_supplies_flow.py",

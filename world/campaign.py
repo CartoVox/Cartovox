@@ -1310,6 +1310,11 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
             if token is None:
                 raise KeyError("Token not found")
             before = (token["lon"], token["lat"])
+            # A token that never moved may have no trail (a starter's or a
+            # template's party): where it stood is kept first, so its first
+            # move can be undone like any other.
+            if not token["trail"]:
+                token["trail"].append({"day": campaign["clock"]["day"], "lat": token["lat"], "lon": token["lon"]})
             token["lat"] = anno.latitude(command.get("lat"))
             token["lon"] = anno.longitude(command.get("lon"))
             campaign_fog.token_moved(campaign["fog"], token, before, (token["lon"], token["lat"]))
@@ -1361,7 +1366,14 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
                 raise ValueError('This token has no recorded move to undo.')
             token['trail'].pop()
             last = token['trail'][-1]
+            # The way it went is covered again too, so a move made by mistake
+            # shows the players nothing it passed (when its march is still the
+            # fog's last step; anything revealed since is left as it is).
+            here = (token['lon'], token['lat'])
             token['lat'], token['lon'] = last['lat'], last['lon']
+            covered = campaign_fog.token_unmoved(campaign['fog'], token, here, (token['lon'], token['lat']))
+            report = {'undo_move': {'token_id': token['id'], 'fog': covered,
+                                    'fog_left': bool(campaign['fog']['enabled'] and token['reveal_km'] > 0 and not covered)}}
         elif action == "delete_token":
             token_id = str(command.get("token_id") or "")
             campaign["tokens"] = [row for row in campaign["tokens"] if row["id"] != token_id]
@@ -1501,6 +1513,8 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
         result["chronicle"] = report["chronicle"]
     elif report is not None and "card_id" in report:
         result["card_id"] = report["card_id"]
+    elif report is not None and "undo_move" in report:
+        result["undo_move"] = report["undo_move"]
     elif report is not None:
         result["snapshot_report"] = report
     return result

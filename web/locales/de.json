@@ -14409,6 +14409,8 @@
     "Last map choice: {name}. No identity decision was made by the map.": "Letzte Kartenwahl: {name}. Die Karte hat keine Identitätsentscheidung getroffen.",
     "Last quarter": "Letztes Viertel",
     "Last recorded token move undone.": "Letzter aufgezeichneter Zug des Spielsteins rückgängig gemacht.",
+    "Last recorded token move undone. The fog it cleared stays open: something was revealed or covered since.": "Letzter aufgezeichneter Zug des Spielsteins rückgängig gemacht. Der Nebel, den er gelichtet hatte, bleibt offen: Seitdem wurde etwas aufgedeckt oder verdeckt.",
+    "Last recorded token move undone; the fog it cleared is back.": "Letzter aufgezeichneter Zug des Spielsteins rückgängig gemacht; der Nebel, den er gelichtet hatte, ist zurück.",
     "Last saved {when}": "Zuletzt gespeichert {when}",
     "Last seen near {town}": "Zuletzt bei {town} gesehen",
     "Last shaped by": "Zuletzt geformt durch",

@@ -251,6 +251,31 @@ def token_moved(fog: Dict[str, Any], token: Mapping[str, Any],
     del steps[:-MAX_STEPS]
 
 
+def token_unmoved(fog: Dict[str, Any], token: Mapping[str, Any],
+                  here: Sequence[float], back: Sequence[float]) -> bool:
+    """Take back the corridor a token's last move cleared, in place.
+
+    Only while that march is still the fog's last step and ends where the
+    token stands: its points are dropped back to where the token returns
+    (the whole step when that move began it). True when the fog changed;
+    False leaves it alone, because something revealed or covered since sits
+    on top of the march and peeling it out would rewrite that too.
+    """
+    steps = fog.get("steps") or []
+    last = steps[-1] if steps else None
+    at = [round(float(here[0]), 4), round(float(here[1]), 4)]
+    to = [round(float(back[0]), 4), round(float(back[1]), 4)]
+    if not (last and last["kind"] == "path" and last["op"] == "reveal"
+            and last.get("token") == token["id"] and last["points"][-1] == at):
+        return False
+    points = last["points"]
+    while len(points) > 1 and points[-1] != to:
+        points.pop()
+    if len(points) <= 1:
+        steps.pop()
+    return True
+
+
 def token_placed(fog: Dict[str, Any], token: Mapping[str, Any]) -> None:
     """A revealing token shows the players what is around it where it stands."""
     reach = float(token.get("reveal_km") or 0.0)

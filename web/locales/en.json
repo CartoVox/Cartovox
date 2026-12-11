@@ -14409,6 +14409,8 @@
     "Last map choice: {name}. No identity decision was made by the map.": "Last map choice: {name}. No identity decision was made by the map.",
     "Last quarter": "Last quarter",
     "Last recorded token move undone.": "Last recorded token move undone.",
+    "Last recorded token move undone. The fog it cleared stays open: something was revealed or covered since.": "Last recorded token move undone. The fog it cleared stays open: something was revealed or covered since.",
+    "Last recorded token move undone; the fog it cleared is back.": "Last recorded token move undone; the fog it cleared is back.",
     "Last saved {when}": "Last saved {when}",
     "Last seen near {town}": "Last seen near {town}",
     "Last shaped by": "Last shaped by",
