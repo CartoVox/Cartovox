@@ -77,6 +77,15 @@ def test_a_world_is_not_told_of_changes_to_another_kind_of_world():
     # Every tagged epoch is a real one, and changes nothing about the rest.
     epochs = {epoch for epoch, _release, _text in build_stamp.GENERATOR_CHANGES}
     assert set(build_stamp.CHANGE_KINDS) <= epochs
+    # A note naming one kind of world beside every world's change tells the
+    # others only theirs (QA116S turn 3: a 229 invented world was told about
+    # Observed Earth's surveyed ice).
+    def at_229(saved):
+        return " ".join(row["text"] for row in changes_since({**_stamped(229), **saved}))
+    assert "Observed Earth" not in at_229({})
+    assert "Ice sheets rise smoothly" in at_229({})
+    assert "Observed Earth's ice sheets" in at_229({"real_earth": "observed"})
+    assert set(build_stamp.CHANGE_TEXT_ELSEWHERE) <= epochs
 
 
 def test_every_epoch_says_what_it_changed():
@@ -93,6 +102,8 @@ def test_every_change_is_said_in_the_readers_language():
         rows = {row[0]: row for row in csv.reader(handle, delimiter="\t")}
     untranslated = [text for _epoch, _release, text in build_stamp.GENERATOR_CHANGES
                     if text not in rows]
+    untranslated += [text for _test, text in build_stamp.CHANGE_TEXT_ELSEWHERE.values()
+                     if text not in rows]
     assert untranslated == []
     for text in ("…and 1 more change (see Settings › Release notes)",
                  "…and {count} more changes (see Settings › Release notes)"):

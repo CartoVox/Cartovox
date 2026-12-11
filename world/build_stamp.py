@@ -754,12 +754,28 @@ CHANGE_KINDS: Dict[int, Callable[[Mapping[str, Any]], bool]] = {
 }
 
 
+#: Epochs whose note names one kind of world beside what every world gets:
+#: the test a saved config must pass for the whole note, and the part every
+#: other world is told. A 229 invented world's plan read "Observed Earth's
+#: ice sheets cover the land surveyed as ice" (QA116S).
+CHANGE_TEXT_ELSEWHERE: Dict[int, tuple] = {
+    230: (lambda saved: saved.get("real_earth") == "observed",
+          "Ice sheets rise smoothly without seams across them."),
+}
+
+
 def changes_since(saved_config: Any) -> list:
     """The generator changes a world made with ``saved_config`` lacks:
-    those since its epoch, less the ones for another kind of world."""
+    those since its epoch, less the ones for another kind of world, each
+    said as it applies to this one."""
     epoch = epoch_of(saved_config)
     saved = saved_config if isinstance(saved_config, Mapping) else {}
-    return [{"release": release, "text": text}
+
+    def said(since, text):
+        applies, elsewhere = CHANGE_TEXT_ELSEWHERE.get(since, (None, text))
+        return text if applies is None or applies(saved) else elsewhere
+
+    return [{"release": release, "text": said(since, text)}
             for since, release, text in GENERATOR_CHANGES
             if since > epoch and since <= GENERATOR_EPOCH
             and CHANGE_KINDS.get(since, lambda _saved: True)(saved)]
