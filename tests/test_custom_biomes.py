@@ -28,7 +28,7 @@ from world.sphere import Grid
 #: until smoothing reached as far east-west as north-south (GR3,
 #: Grid.smooth/smooth_km): the canopy's smoothing and the floodplain's reach
 #: on this globe's high-latitude rows moved.
-EARTH_DIGEST = "e08c12bf96d2b2023657463fe2d4884e7ce38eb9a3713e9f5a214f9f17835eb6"
+EARTH_DIGEST = "17beab4992de20b184e62ee3e18f638f504cfab5bfe94f7838ecb58b9d3c88d5"
 
 
 def _world(width=96, height=48):
@@ -71,9 +71,11 @@ def _empty_slots():
 def test_earth_lines_keep_every_biome_byte_for_byte():
     (biome, canopy, aridity), _ = _classify()
     digest = hashlib.sha256()
-    # Saved worlds store canopy as float32. The synthetic elevation uses
-    # sin(), whose last double-precision bits differ across math libraries.
-    for array in (biome, canopy.astype("<f4"), aridity):
+    # Canopy runs through exp/pow smoothing whose last double-precision
+    # bits differ across math libraries and NumPy builds (macOS against
+    # Linux: 1,789 cells apart by 5e-16, enough to flip a float32 rounding),
+    # so it is pinned to a millionth.
+    for array in (biome, np.round(canopy, 6), aridity):
         digest.update(np.ascontiguousarray(array).tobytes())
     assert digest.hexdigest() == EARTH_DIGEST
     assert not np.isin(biome, custom_biomes.slot_ids()).any()
