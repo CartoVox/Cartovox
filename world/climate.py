@@ -1790,7 +1790,7 @@ class Climate:
 
     def pressure_field(self, temp, decl, *, _land_pull=None, _thermal_weight=None,
                        _sea_decl=None, _sea_level_lift=None, _latent=None,
-                       _monsoon=None, _ridge_weakening=None):
+                       _monsoon=None, _ridge_weakening=None, _parts=None):
         """
         Modeled sea-level pressure anomaly in hPa, not absolute pressure.
 
@@ -1801,6 +1801,9 @@ class Climate:
         (``_latent_low``), and the summer monsoon trough: ``_monsoon``, an
         earlier solve's season of rain (``_monsoon_latent``), or without one
         the surface's heating above its annual level (``_monsoon_trough``).
+        ``_parts``, a dict, is given the dry heat lows' part of the field
+        under ``"heat_low"``: the land's warm thermal lows and a first
+        solve's monsoon trough (``_shallow_heat_low``).
         """
         cfg, g = self.cfg, self.g
         lat = self.belt_lat_deg
@@ -1873,15 +1876,21 @@ class Climate:
         anom = g.smooth_km(warmth - zonal_mean, cfg.pressure_smoothing_km)
         weight = (_thermal_weight if _thermal_weight is not None else
                   self._thermal_pressure_weight())
-        p = p - cfg.thermal_pressure_gain * anom * weight
+        thermal = cfg.thermal_pressure_gain * anom * weight
+        p = p - thermal
         # The cold pool under a winter inversion weighs on the surface: the
         # winter highs of cold continents (``INVERSION_HPA_PER_K``).
         if INVERSION_HPA_PER_K:
             p = p + INVERSION_HPA_PER_K * self._inversion_strength(temp)
         if _latent is not None:
             p = p - _latent
+        # The heated ground's lows, dry: the warm side of the thermal term
+        # and, without an earlier solve's rain, the monsoon trough read from
+        # the heating (``_shallow_heat_low``).
+        heat_low = np.maximum(thermal, 0.0) * land_pull
         if _monsoon is None:
             _monsoon = self._monsoon_trough(temp - self._annual_level())
+            heat_low = heat_low + _monsoon
         p = p - _monsoon
         if self.locked is not None:
             # A locked world's day-night thermal low and its Gill pattern
@@ -1905,6 +1914,10 @@ class Climate:
         # nearly four times Earth's. Exactly 1.0 at one bar, so no existing
         # world moves.
         p = p * float(cfg.surface_pressure_bar)
+        if _parts is not None:
+            plain = self.locked is None and cfg.illumination_mode != "fixed"
+            _parts["heat_low"] = (g.smooth(-heat_low * float(cfg.surface_pressure_bar),
+                                           passes=6, weight=0.5) if plain else None)
 
         return g.smooth(p, passes=6, weight=0.5)
 
@@ -2913,7 +2926,8 @@ class Climate:
     def precipitation(self, u, v, temp, sst, *, sst_anomaly=None, _wander=None,
                       _terrain_gradient=None, _rise_ground=None, _pace=None, _cancel=None,
                       _initial=None, _window=None, sunlight=None,
-                      _land_evaporation=None, _barrier=None, pressure=None, decl=0.0):
+                      _land_evaporation=None, _barrier=None, pressure=None, decl=0.0,
+                      heat_low=None):
         """
         Moisture is picked up over warm water, carried by the wind, and
         dropped where the air is forced to rise: over mountains (orographic),
@@ -3053,6 +3067,24 @@ class Climate:
         div = g.smooth_km(g.divergence(u, v), cfg.divergence_smoothing_km)
         conv = np.maximum(-div, 0.0)
         conv_n = conv / max(np.percentile(conv, 99), 1e-12)
+        # Under the Hadley cells' descent, beyond their convecting core, a
+        # dry heat low is shallow (``_shallow_heat_low``): its air converges
+        # in the lowest kilometres and flows out above them, and the column
+        # above it still sinks. There the lifts and the descent read the
+        # circulation without it, cell by cell; the moisture still rides the
+        # surface wind it draws.
+        deep_div = div
+        shallow = dry = None
+        if heat_low is not None and pressure is not None:
+            shallow = self._shallow_heat_low()
+            dry = pressure - heat_low
+            dry_u, dry_v = self.winds(dry, carrier=True, _barrier=_barrier)
+            dry_div = g.smooth_km(g.divergence(dry_u * MOISTURE_CARRIER_GAIN,
+                                               dry_v * MOISTURE_CARRIER_GAIN),
+                                  cfg.divergence_smoothing_km)
+            deep_div = div + shallow * (dry_div - div)
+            conv_n = np.maximum(-deep_div, 0.0) / max(np.percentile(conv, 99), 1e-12)
+            dry_u = dry_v = dry_div = None
 
         # Descending air does not rain, full stop. This -- not heavy rainout --
         # is what makes the subtropical deserts: the Hadley cell's sinking limb
@@ -3062,19 +3094,23 @@ class Climate:
         subs = np.maximum(div, 0.0)
         subs_ref = _area_quantile(subs, g.cell_area_km2,
                                   1.0 - SUBSIDENCE_REFERENCE_SHARE)
+        subs = np.maximum(deep_div, 0.0)
         sverdrup = 0.0
         if pressure is not None:
             sverdrup = self._sverdrup_descent(pressure, decl)
-            subs = np.maximum(div + sverdrup, 0.0)
+            if dry is not None:
+                sverdrup = sverdrup + shallow * (
+                    self._sverdrup_descent(dry, decl) - sverdrup)
+            subs = np.maximum(deep_div + sverdrup, 0.0)
         subs_n = np.clip(subs / max(subs_ref, 1e-12), 0.0, 1.0)
         suppress = 1.0 - cfg.subsidence_suppression * subs_n
         # A slope's condensation is held back by the large-scale descent
         # alone (``SLOPE_DESCENT_SMOOTHING_KM``), read against the same
         # reference.
-        broad = np.maximum(g.smooth_km(div, SLOPE_DESCENT_SMOOTHING_KM) + sverdrup, 0.0)
+        broad = np.maximum(g.smooth_km(deep_div, SLOPE_DESCENT_SMOOTHING_KM) + sverdrup, 0.0)
         slope_suppress = 1.0 - cfg.subsidence_suppression * np.clip(
             broad / max(subs_ref, 1e-12), 0.0, 1.0)
-        broad = sverdrup = None
+        broad = sverdrup = shallow = dry = None
 
         # Storm tracks. Most mid-latitude rain is frontal: travelling cyclones
         # lift moist air along their fronts as they run along the westerlies
@@ -3654,6 +3690,28 @@ class Climate:
         """How much harder converging air rains inside the Hadley cells
         (``TROPICAL_CONVERGENCE_GAIN``): the gain inside, 1 beyond."""
         return 1.0 + (TROPICAL_CONVERGENCE_GAIN - 1.0) * self._inner_tropics()
+
+    def _shallow_heat_low(self):
+        """The share of a dry heat low that is shallow: 1 under the Hadley
+        cells' descent beyond their convecting core, between the inner
+        tropics (``_inner_tropics``) and the cells' edge
+        (``_monsoon_edge``), 0 inside the core and beyond the edge.
+
+        The heated ground of the subtropical continents in summer is a heat
+        low, a dry one: its air converges in the lowest two or three
+        kilometres, flows out above them and is capped by the subsiding air
+        of the Hadley cells and the monsoons around it, which still sinks
+        above the low (Racz & Smith 1999, QJRMS 125:225-252, for Australia;
+        Lavaysse et al. 2009, Clim. Dyn. 33:313-330, for the Sahara;
+        Rodwell & Hoskins 1996, QJRMS 122:1385-1404, for the descent). Read
+        as deep ascent, its convergence lifted the column and cancelled the
+        descent, and the Sahara and central Australia rained in summer: a
+        band at 24-30° N of 140-195 mm against 2-3 observed, and Lake
+        Eyre's basin 508 mm in its summer against 133. Inside the core the
+        heat drives deep convection and the low is the monsoon's; beyond
+        the cells' edge a summer low belongs to the westerlies' storms and
+        the moist convection they bring (the Great Lakes' summer rain)."""
+        return (1.0 - self._inner_tropics()) * self._monsoon_edge()
 
     def _vapour_above_ground(self):
         """The share of the column's vapour above the ground that tropical
@@ -4321,11 +4379,13 @@ class Climate:
                 t = worker.base_temperature(decl, ph, _damping=damping)
                 t = t + self.sst_anomaly * sst_reach
                 t = g.smooth(t, passes=2, weight=0.4)
+                parts = {}
                 p = worker.pressure_field(
                     t, decl, _land_pull=land_pull, _thermal_weight=thermal_weight,
                     _sea_decl=worker.declination(ph - ITCZ_SEA_LAG_YEARS),
                     _sea_level_lift=sea_level_lift, _latent=latent,
-                    _monsoon=season_monsoon(si), _ridge_weakening=ridge_weakening)
+                    _monsoon=season_monsoon(si), _ridge_weakening=ridge_weakening,
+                    _parts=parts)
                 uu, vv = worker.winds(p, _constants=wind_constants, _barrier=barrier)
                 su, sv = worker.surface_wind(uu, vv, _ratio=surface_ratio)
                 uu = vv = None
@@ -4373,7 +4433,8 @@ class Climate:
                                           _window=window_inputs,
                                           _land_evaporation=season_evaporation(si),
                                           _barrier=barrier,
-                                          pressure=p, decl=decl)
+                                          pressure=p, decl=decl,
+                                          heat_low=parts["heat_low"])
                 rainfall = (pr * weights[offset] if rainfall is None
                             else rainfall + pr * weights[offset])
                 diagnostic = worker._last_moisture_diagnostic
