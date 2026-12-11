@@ -18,6 +18,9 @@ BECK_CODES = ("Af Am Aw BWh BWk BSh BSk Csa Csb Csc Cwa Cwb Cwc Cfa Cfb Cfc "
 SEASON_MONTHS = {"midwinter": (11, 0, 1), "spring": (2, 3, 4),
                  "midsummer": (5, 6, 7), "autumn": (8, 9, 10)}
 DAYS = np.array([31, 28.25, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31])
+#: IGBP land cover: classes 1-16 are surveyed ground, 15 permanent snow and ice.
+IGBP_CLASSES = 17
+IGBP_SNOW_AND_ICE = 15
 
 
 def open_bundle(read=_asset):
@@ -224,6 +227,20 @@ class Observations:
         climate.precip_cold_half = amounts[:2].sum(axis=0)
         climate.precip_warm_half = amounts[2:].sum(axis=0)
         climate.precip_warm_half_share = climate.precip_warm_half / np.maximum(climate.precip_annual, 1e-9)
+        # The land ice is surveyed too. The biomes draw IGBP's permanent snow
+        # and ice as the ice cap (apply_cover); the simulated summers had put
+        # the sheet's edge far inland, so the relief drew a bare ring round
+        # Antarctica that the biome map covered with ice.
+        surveyed = climate.land & (self.cover > 0) & (self.cover < IGBP_CLASSES)
+        if surveyed.any():
+            from .ice_sheets import ice_sheet_thickness
+            climate.ice_fraction = np.where(
+                surveyed, (self.cover == IGBP_SNOW_AND_ICE).astype(float), climate.ice_fraction)
+            climate.realized_ice_fraction = float(np.average(
+                climate.ice_fraction, weights=np.broadcast_to(climate.g.cell_area_km2, climate.land.shape)))
+            climate.ice_thickness_m = ice_sheet_thickness(
+                climate.g, climate.cfg, climate.elev, climate.ice_fraction, climate.land)
+            climate.surface_km = climate.elev_km + climate.ice_thickness_m / 1000.0
 
     def apply_cover(self, biome, canopy, land, lakes, temperature):
         """Translate IGBP cover to the existing biome and tree-canopy vocabulary."""

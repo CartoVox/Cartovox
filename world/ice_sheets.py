@@ -16,9 +16,17 @@ sheet's height grows with the square root of its size. Lower gravity builds
 thicker ice on the same footprint.
 
 The profile is the ice *surface*, risen from the ground (or the sea) at the
-nearest margin. Over a basin the ice is thick; a range higher than the
-surface stands through it bare, as the Transantarctic Mountains do, instead of
-carrying kilometres of ice on its peaks.
+margin it is measured from. Over a basin the ice is thick; a range higher
+than the surface stands through it bare, as the Transantarctic Mountains do,
+instead of carrying kilometres of ice on its peaks.
+
+The ground the surface rises from is the margin's near the cell, blended over
+the stretch of edge about as near as the nearest (``margin_ground``). Taken
+from the single nearest margin cell it jumped by up to the difference between
+two margins (sea on one side, a 2 km rim on the other) along the line where
+the nearest changed: a straight seam across the sheet, drawn as dotted lines
+across Antarctica. The blend widens with the distance in, so the surface is
+continuous and a cell by the edge still stands on that edge's ground.
 
 Only ice sheets stand up this way: bodies of ice of at least 50,000 km2, the
 size glaciologists draw between an ice cap and an ice sheet. Smaller cover on
@@ -64,6 +72,12 @@ ICE_YIELD_STRESS_PA = 100_000.0
 ICE_DENSITY_KG_M3 = 917.0
 #: Land that keeps ice over at least half its area is under the sheet.
 ICE_SHEET_COVER = 0.5
+#: Edge grounds are gathered in steps of this many metres to blend them: each
+#: step costs one distance pass.
+ICE_MARGIN_STEP_M = 100.0
+#: How far past the nearest margin a farther one still counts in the blend, as
+#: a share of the nearest's distance: its weight falls by e over this much.
+ICE_MARGIN_BLEND = 0.25
 #: Area of one connected body of ice from which it is a sheet, km2, with the
 #: profile fading in from half of it.
 ICE_SHEET_MIN_AREA_KM2 = 50_000.0
@@ -100,8 +114,9 @@ def ice_sheet_thickness(grid, cfg, elevation, ice_fraction, land) -> np.ndarray:
     The margin is the edge of the ice-covered cells: each cell's distance in
     from the margin is the distance to the nearest cell without a sheet (open
     ground or sea), less the half cell between that cell's centre and the
-    edge, and the surface rises from that cell's ground, or from sea level. A
-    body of ice under ``ICE_SHEET_MIN_AREA_KM2`` stands no higher.
+    edge, and the surface rises from the margin's ground near it, or from sea
+    level (``margin_ground``). A body of ice under ``ICE_SHEET_MIN_AREA_KM2``
+    stands no higher.
     """
     from .analysis import label_components
     land = np.asarray(land, dtype=bool)
@@ -109,17 +124,59 @@ def ice_sheet_thickness(grid, cfg, elevation, ice_fraction, land) -> np.ndarray:
     sheet = land & (np.asarray(ice_fraction, dtype=float) >= ICE_SHEET_COVER)
     if not sheet.any():
         return np.zeros(land.shape, dtype=float)
-    distance_km, margin = jump_flood_distance(grid, ~sheet)
+    distance_km, _ = jump_flood_distance(grid, ~sheet)
     inward_m = np.maximum(distance_km - 0.5 * float(grid.dlat_km), 0.0) * 1000.0
     gravity = max(float(getattr(cfg, "gravity", 9.81)), 0.5)
     rise = np.sqrt(2.0 * ICE_YIELD_STRESS_PA * inward_m / (ICE_DENSITY_KG_M3 * gravity))
-    base = np.maximum(ground.reshape(-1)[np.maximum(margin, 0)], 0.0).reshape(land.shape)
+    base = margin_ground(grid, ground, sheet)
     height = np.maximum(base + rise - ground, 0.0)
     labels, bodies = label_components(grid, sheet)
     size = np.zeros(len(bodies) + 1)
     size[[body["id"] + 1 for body in bodies]] = [body["area_km2"] for body in bodies]
     weight = smoothstep(0.5 * ICE_SHEET_MIN_AREA_KM2, ICE_SHEET_MIN_AREA_KM2, size[labels + 1])
     return np.where(sheet, weight * np.minimum(height, ICE_SHEET_MAX_THICKNESS_M), 0.0)
+
+
+def margin_ground(grid, ground, sheet) -> np.ndarray:
+    """The ground (sea level at the least) a sheet's surface rises from at
+    each cell: the edge's, weighted by how near each stretch of it is.
+
+    The edge cells (margin cells beside the sheet) are taken in
+    ``ICE_MARGIN_STEP_M`` steps of their ground. Each step's weight is
+    exp(-(d - d0) / (``ICE_MARGIN_BLEND`` d0)), d its nearest cell's distance
+    and d0 the nearest edge cell's; each step stands at the
+    mean ground of its cells. Every distance is continuous, so the blend is:
+    where one step is much the nearest it is that step's ground, and where
+    two are about as near it passes from one to the other over a stretch as
+    wide as a share of the distance in. A sheet whose edge is all one height
+    rises from that height.
+    """
+    ground = np.asarray(ground, dtype=float)
+    sheet = np.asarray(sheet, dtype=bool)
+    margin = ~sheet
+    held = np.maximum(ground, 0.0)
+    # Beside the sheet: within one cell of it, diagonals included.
+    rows = sheet.copy()
+    rows[1:] |= sheet[:-1]
+    rows[:-1] |= sheet[1:]
+    edge = margin & (rows | np.roll(rows, 1, axis=1) | np.roll(rows, -1, axis=1))
+    if not edge.any():
+        edge = margin
+    if not edge.any():
+        return np.zeros(ground.shape)
+    steps = np.ceil(held / ICE_MARGIN_STEP_M)
+    nearest, _ = jump_flood_distance(grid, edge)
+    reach = ICE_MARGIN_BLEND * np.maximum(nearest, 1e-6)
+    total = np.zeros(ground.shape)
+    weighted = np.zeros(ground.shape)
+    for step in np.unique(steps[edge]):
+        cells = edge & (steps == step)
+        level = float(held[cells].mean())
+        distance, _ = jump_flood_distance(grid, cells)
+        weight = np.exp(-np.maximum(distance - nearest, 0.0) / reach)
+        total += weight
+        weighted += weight * level
+    return weighted / np.maximum(total, 1e-300)
 
 
 def ice_surface(elevation, land, ice_thickness):

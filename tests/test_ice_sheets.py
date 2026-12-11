@@ -81,6 +81,24 @@ def test_a_range_higher_than_the_ice_stands_through_it():
     assert thickness[4:8, 200].min() > 1000.0
 
 
+def test_the_surface_does_not_step_where_the_nearest_margin_changes():
+    # A cap whose edge is sea along half its length and a 2 km rim along the
+    # rest. Risen from the nearest margin's ground, the surface stepped by up
+    # to the rim's height along the line where the nearest margin changed, a
+    # seam drawn across the sheet as dotted lines; the lowest profile is
+    # continuous.
+    grid = Grid(360, 180, 6371.0)
+    land = np.ones((180, 360), dtype=bool)
+    ice = np.zeros(land.shape)
+    ice[:10] = 1.0
+    ground = np.zeros(land.shape)
+    ground[10:, :180] = -200.0
+    land[10:, :180] = False
+    ground[10:, 180:] = 2000.0
+    surface = ground + ice_sheet_thickness(grid, EARTH, ground, ice, land)
+    assert np.abs(np.diff(surface[:10], axis=1)).max() < 200.0
+
+
 def test_ice_surface_is_the_ground_without_a_sheet():
     elevation = np.arange(6, dtype=np.float32).reshape(2, 3)
     land = np.ones((2, 3), dtype=bool)

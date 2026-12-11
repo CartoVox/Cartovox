@@ -92,6 +92,43 @@ def test_seasons_close_to_observed_annual_rain_and_report_unknown_origin():
     np.testing.assert_allclose(annual, model.precip_annual, atol=1e-12, rtol=0)
     np.testing.assert_equal(model.precip_unresolved_source_mm, model.precip_annual)
 
+def test_land_ice_follows_the_surveyed_snow_and_ice():
+    # The simulated summers left a coastal ring of a polar cap bare; the
+    # survey's permanent snow and ice (IGBP 15) covers it, as the biome map
+    # draws it, so the sheet and its height reach the coast.
+    from types import SimpleNamespace
+    from world.config import CONFIG
+    from world.ice_sheets import ice_sheet_thickness
+    from world.sphere import Grid
+    grid = Grid(360, 180, 6371.0)
+    shape = (grid.h, grid.w)
+    land = np.zeros(shape, bool)
+    land[:12] = True
+    elevation = np.where(land, 300.0, -3000.0)
+    simulated = np.zeros(shape)
+    simulated[:6] = 1.0
+    z = np.zeros(shape)
+    model = SimpleNamespace(
+        g=grid, cfg=CONFIG, land=land, elev=elevation,
+        elev_km=np.maximum(elevation, 0.) / 1000., ice_fraction=simulated.copy(),
+        seasons={s: dict(temperature=z.copy(), precip_mm=z.copy(), precip_raw=z.copy())
+                 for s in observed.SEASON_MONTHS}, season_weights=np.array([.25] * 4),
+        temp_annual=z, temp_warmest=z, temp_coldest=z, precip_annual=z, precip_scale=1.,
+        precip_ocean_source_mm=z.copy(), precip_recycled_source_mm=z.copy(),
+        precip_unresolved_source_mm=z.copy(), moisture_unresolved_fraction=z.copy(),
+        moisture_provenance={}, _area_total=np.sum)
+    model.ice_thickness_m = ice_sheet_thickness(grid, CONFIG, elevation, simulated, land)
+    cover = np.where(land, observed.IGBP_SNOW_AND_ICE, 0).astype(np.uint8)
+    months = np.full((12,) + shape, -20., np.float32)
+    data = observed.Observations(months, np.ones_like(months), z, cover, z, z, z, z, None, z, {})
+    data.apply_climate(model)
+    assert np.array_equal(model.ice_fraction, land.astype(float))
+    ring = (slice(6, 12), slice(None))
+    assert not ice_sheet_thickness(grid, CONFIG, elevation, simulated, land)[ring].any()
+    assert (model.ice_thickness_m[8] > 0).all()
+    assert np.allclose(model.surface_km - model.elev_km, model.ice_thickness_m / 1000.)
+
+
 def test_original_raster_bundle_routes_a_one_cell_channel_on_quick_grid():
     source = np.zeros((8, 16), dtype=np.uint16)
     source[2, 3:14] = 7
