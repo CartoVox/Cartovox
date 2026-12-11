@@ -97,3 +97,18 @@ out({small:(small.layout.shanties||[]).length,large:(large.layout.shanties||[]).
 """)
     assert result['large'] > result['small']
     assert result['largePeople'] > result['smallPeople']
+
+def test_as_grown_five_seed_hashes_are_unchanged():
+    result = run("""
+const enc=new TextEncoder();
+const hashDoc=made=>{let h=0x811c9dc5;const add=bytes=>{h=parseInt(plan.bytesHash(bytes,h),16);};add(enc.encode(JSON.stringify(made.header)));for(const raw of made.chunks.values())add(raw);add(new Uint8Array(made.terrainFiles.height.buffer,made.terrainFiles.height.byteOffset,made.terrainFiles.height.byteLength));add(enc.encode(JSON.stringify(made.terrainFiles.water)));add(enc.encode(JSON.stringify(made.names||null)));return h.toString(16).padStart(8,'0');};
+const rows=[];
+for(const seed of [3,17,42,991,20260914]){
+ const made=await city.generateCity({version:1,recipe:{version:1,engine:'auto',seed,settlement:{name:'Proofford',population:3000,temple:true,plaza:true}}});
+ rows.push({seed,hash:hashDoc(made)});
+}
+out(rows);
+""")
+    assert [(r['seed'], r['hash']) for r in result] == [
+        (3, '3d43ca19'), (17, 'bc5245e1'), (42, '4281a6bc'),
+        (991, '4a02d2de'), (20260914, 'acbae23e')]

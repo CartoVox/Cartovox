@@ -146,11 +146,11 @@ const wall=(made.header.plan.walls||[]).find(w=>w.id==='style-star-fort-wall');
 const view=loadDocView(made.header,{terrain:made.terrainFiles,chunks:Object.fromEntries(made.chunks)});
 const land=countryside(view.field,made.header.plan.footprint||[],made.header.frame.extent,made.header.seed||0,[],'temperate',0,null,[wall.glacis.outer]);
 const inside=(p,ring)=>{let odd=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])odd=!odd;}return odd;};
-let plots=0;
-for(const p of land.plots){const c=[p.ring.reduce((s,q)=>s+q[0],0)/p.ring.length,p.ring.reduce((s,q)=>s+q[1],0)/p.ring.length];if(inside(c,wall.glacis.outer))plots++;}
-out({plots,glacis:wall.glacis.outer.length});
+let plots=0,vertices=0;
+for(const p of land.plots){const c=[p.ring.reduce((s,q)=>s+q[0],0)/p.ring.length,p.ring.reduce((s,q)=>s+q[1],0)/p.ring.length];if(inside(c,wall.glacis.outer))plots++;for(const q of p.ring)if(inside(q,wall.glacis.outer))vertices++;}
+out({plots,vertices,glacis:wall.glacis.outer.length});
 """)
-    assert result['plots'] == 0
+    assert result['plots'] == 0 and result['vertices'] == 0
     assert result['glacis'] >= 10
 
 def test_the_fields_are_masked_to_the_glacis_edge():
@@ -164,3 +164,61 @@ out({masked:ops.filter(op=>op.mask).length,outer:wall.glacis.outer.length});
 """)
     assert result['masked'] > 0
     assert result['outer'] >= 10
+
+def test_the_rendered_wall_is_one_closed_bastioned_path():
+    result = run("""
+const made=await city.generateCity({version:1,recipe:recipeFor(3000,{cityStyle:'star-fort'})});
+const {loadDocView,areaSvg}=await import('./web/cartovox-city-tiles.js');
+const wall=(made.header.plan.walls||[]).find(w=>w.id==='style-star-fort-wall');
+const view=loadDocView(made.header,{terrain:made.terrainFiles,chunks:Object.fromEntries(made.chunks)});
+const svg=await areaSvg(view,{area:[-400,-400,400,400],width:800,height:800,style:'plan'});
+const layer=svg.match(/<g id="layer-walls"[^>]*>([\\s\\S]*?)<\/g>/)[1];
+const path=[...layer.matchAll(/<path d="([^"]+)"([^>]*)>/g)].map(m=>({d:m[1],attrs:m[2]}))
+ .find(p=>p.attrs.includes('stroke-width="5.6"')&&p.attrs.includes('fill="none"'));
+const d=path.d,num=[...d.matchAll(/-?\d+(?:\.\d+)?/g)].map(m=>Number(m[0]));
+let length=0;for(let i=2;i+1<num.length;i+=2)length+=Math.hypot(num[i]-num[i-2],num[i+1]-num[i-1]);
+length+=Math.hypot(num[0]-num[num.length-2],num[1]-num[num.length-1]);
+let perimeter=0;for(let i=0;i<wall.ring.length;i++){const a=wall.ring[i],b=wall.ring[(i+1)%wall.ring.length];perimeter+=Math.hypot(b[0]-a[0],b[1]-a[1]);}
+out({one:(d.match(/M/g)||[]).length===1,closed:d.trim().endsWith('Z'),dashed:/stroke-dasharray/.test(path.attrs),length,perimeter});
+""")
+    assert result['one'] is True and result['closed'] is True
+    assert result['dashed'] is False
+    assert result['length'] >= .95 * result['perimeter'], result
+
+
+def test_the_glacis_is_one_smooth_fixed_width_band():
+    result = run("""
+const made=plan.planCity({version:1,recipe:recipeFor(3000,{cityStyle:'star-fort'})});
+const w=made.layout.walls.find(w=>w.id==='style-star-fort-wall');
+const outer=w.glacis.outer,inner=w.glacis.inner;
+const dist=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy||1;const t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L));return Math.hypot(p[0]-a[0]-dx*t,p[1]-a[1]-dy*t);};
+let crossings=0;
+const cross=(a,b,c,d)=>{const r=[b[0]-a[0],b[1]-a[1]],s=[d[0]-c[0],d[1]-c[1]],den=r[0]*s[1]-r[1]*s[0];if(Math.abs(den)<1e-9)return false;const t=((c[0]-a[0])*s[1]-(c[1]-a[1])*s[0])/den,u=((c[0]-a[0])*r[1]-(c[1]-a[1])*r[0])/den;return t>0&&t<1&&u>0&&u<1;};
+for(let i=0;i<outer.length;i++)for(let j=i+2;j<outer.length;j++){if(i===0&&j===outer.length-1)continue;if(cross(outer[i],outer[(i+1)%outer.length],outer[j],outer[(j+1)%outer.length]))crossings++;}
+let min=1e9,max=0;
+for(const p of outer){let d=1e9;for(let i=0;i<inner.length;i++)d=Math.min(d,dist(p,inner[i],inner[(i+1)%inner.length]));min=Math.min(min,d);max=Math.max(max,d);}
+out({points:outer.length,crossings,min,max,width:w.glacis.width_m});
+""")
+    assert result['points'] >= 100
+    assert result['crossings'] == 0
+    assert abs(result['min'] - result['width']) <= 2, result
+    assert abs(result['max'] - result['width']) <= 2, result
+
+
+def test_the_medina_kasbah_is_a_closed_walled_precinct():
+    result = run("""
+const made=plan.planCity({version:1,recipe:recipeFor(3000,{cityStyle:'walled-medina'})});
+const main=(made.layout.walls||[]).find(w=>!w.kasbah);
+const k=(made.layout.walls||[]).find(w=>w.kasbah);
+const inside=(p,ring)=>{let odd=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])odd=!odd;}return odd;};
+const marks=made.intent.landmarks||[],castle=marks.find(m=>m.kind==='castle');
+const onWall=(k.ring||[]).filter(p=>main.ring.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<0.01)).length;
+const plaza=made.intent.plazas?.[0],half=(plaza?.size||0)/2;
+const xs=k.ring.map(p=>p[0]),ys=k.ring.map(p=>p[1]);
+const overlaps=!!plaza&&Math.min(...xs)<plaza.point[0]+half&&Math.max(...xs)>plaza.point[0]-half&&Math.min(...ys)<plaza.point[1]+half&&Math.max(...ys)>plaza.point[1]-half;
+out({ringLength:k.ring.length,closed:k.closed===true,onWall,landmark:!!castle&&inside(castle.point,k.ring),overlaps});
+""")
+    assert result['ringLength'] >= 3 and result['closed'] is True
+    assert result['onWall'] >= 3
+    assert result['landmark'] is True
+    assert result['overlaps'] is False

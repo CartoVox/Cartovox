@@ -31,7 +31,8 @@ export function wallLines(header){
  (header.plan?.walls||[]).forEach((w,i)=>{
   if(!w||typeof w!=='object')return;
   const gates=(Array.isArray(w.gates)?w.gates:[]).map(asPoint).filter(finite);
-  const base={gates,givenGates:Array.isArray(w.gates),width:Number(w.width_m||w.width)||4,era:w.era||null,ownTowers:w.towers===false};
+  const base={gates,givenGates:Array.isArray(w.gates),width:Number(w.width_m||w.width)||4,era:w.era||null,
+   ownTowers:w.towers===false||w.trace==='bastioned',...(w.trace==='bastioned'?{bastioned:true}:{})};
   if(Array.isArray(w.runs)){
    w.runs.forEach((run,k)=>{
     const points=run.map(asPoint).filter(finite);
@@ -407,7 +408,9 @@ export function paintWorks(doc,style,lod,box,cache={}){
   const walls=[],crossings=[];
   for(const whole of wallLines(header)){
    const gates=inferGates(whole,[...doc.chunks.values()]);
-   const split=wallOverWater(whole,doc.field);
+   // A bastioned wall's ditch is its own water; cutting the wall at the moat would
+   // break one continuous trace into dashes. Keep the whole outline.
+   const split=whole.bastioned?{runs:[whole],crossings:[]}:wallOverWater(whole,doc.field);
    crossings.push(...split.crossings.map(c=>({...c,width:whole.width})));
    for(const wall of split.runs){
     // Each run keeps the gates on its own line; a gate in the water is no gate.

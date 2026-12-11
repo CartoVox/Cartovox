@@ -319,6 +319,13 @@ export function paint(view,styleId,lod,box,extra={}){
   }
   if(lights.length)ops.push({layer:LAYERS.buildings,kind:'circles',fill:style.night.window,alpha:overview?.75:.85,minPx:1.8,source:{points:Float32Array.from(lights),origin}});
  }
+ if(lod==='blocks'&&String(chunk.district||'').startsWith('shanty')){
+  // A shanty cluster is small: at the block zoom its huts would vanish into its lanes,
+  // so they are drawn as simple dark building masses, as a poor plot's roofs read.
+  const t=chunk.buildings,list=items('buildings');
+  if(list.length)ops.push({layer:LAYERS.buildings,kind:'polygons',fill:mix(style.ink,style.mass,.28),
+   stroke:style.ink,width:.15,minPx:.3,source:{chunk,cls:'buildings',items:Uint32Array.from(list)}});
+ }
  if(lod==='blocks'){
   // Landmarks read at a distance: churches as solid masses (their symbols are placed for
   // the whole city at once, cartovox-city-art-works.js landmarkPoints).

@@ -840,9 +840,41 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
  // Nothing is farmed on the glacis: a parcel whose middle lies inside the band is
  // dropped, so no field runs under the pale walk even at its ragged edge.
  if(keepOff.length){
-  const centre=p=>[p.reduce((x,q)=>x+q[0],0)/p.length,p.reduce((y,q)=>y+q[1],0)/p.length];
-  const free=p=>{const c=centre(p);return !keepOff.some(r=>pointInRing(c[0],c[1],r));};
-  return {parcels:parcels.filter(p=>free(p.ring)),plots:plots.filter(p=>free(p.ring)),trees,assarts};
+  const boxOf=p=>{let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;for(const q of p){a=Math.min(a,q[0]);b=Math.min(b,q[1]);c=Math.max(c,q[0]);d=Math.max(d,q[1]);}return[a,b,c,d];};
+  const clipOutside=(ring,avoid)=>{
+   let out=ring;
+   const box=boxOf(ring);
+   for(let j=0;j<avoid.length;j++){
+    const a=avoid[j],b=avoid[(j+1)%avoid.length],ab=boxOf([a,b]);
+    if(ab[2]<box[0]-8||ab[0]>box[2]+8||ab[3]<box[1]-8||ab[1]>box[3]+8)continue;
+    let nx=-(b[1]-a[1]),ny=b[0]-a[0];const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+    if(mid[0]*nx+mid[1]*ny<0){nx=-nx;ny=-ny;}
+    const side=p=>(p[0]-a[0])*nx+(p[1]-a[1])*ny;
+    const any=out.some(p=>side(p)<0);if(!any)continue;
+    const clipped=[];
+    for(let k=0;k<out.length;k++){
+     const p=out[k],q=out[(k+1)%out.length],sp=side(p),sq=side(q);
+     if(sp>=0)clipped.push(p);
+     if((sp>=0)!==(sq>=0)){const t=sp/(sp-sq);clipped.push([p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t]);}
+    }
+    if(clipped.length<3)return null;
+    out=clipped;
+   }
+   return out;
+  };
+  const keep=p=>{
+   if(!keepOff.some(r=>pointInRing(p[0],p[1],r))){
+    // A plot wholly outside is kept; one that crosses a boundary is trimmed along it.
+    let ring=p;
+    for(const r of keepOff){const q=clipOutside(ring,r);if(!q)return null;ring=q;}
+    return ring;
+   }
+   return null;
+  };
+  const plotsOut=[],parcelsOut=[];
+  for(const p of plots){const ring=keep(p.ring);if(ring)plotsOut.push({...p,ring,box:boxOf(ring)});}
+  for(const p of parcels){const ring=keep(p.ring);if(ring)parcelsOut.push({...p,ring,box:boxOf(ring)});}
+  return {parcels:parcelsOut,plots:plotsOut,trees,assarts};
  }
  return {parcels,plots,trees,assarts};
 }

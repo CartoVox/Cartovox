@@ -384,14 +384,29 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
     fronts:frontsForCircuit(2*Math.PI*(radius+Math.max(3*grid.cell,30)))});
    rings=[works.trace];
   }else if(k>=0&&wall.circuit==='kasbah'){
-   // A quarter wall at the built town's north-west edge: the medina's kasbah precinct.
-   // It is a rectangle inside the town wall, with its own gates where roads cross it.
-   const member=i=>foot.inside[i]===1&&foot.era[i]<=k;
-   const union=cells.filter(member);
-   let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
-   for(const i of union){const c=i%grid.cols,r=(i-c)/grid.cols,x=grid.origin[0]+(c+.5)*grid.cell,y=grid.origin[1]+(r+.5)*grid.cell;x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);}
-   const pad=Math.max(3*grid.cell,36),w=Math.min(150,Math.max(70,(x1-x0)*.32)),h=Math.min(140,Math.max(70,(y1-y0)*.3));
-   rings=[[[x0+pad,y0+pad],[x0+pad+w,y0+pad],[x0+pad+w,y0+pad+h],[x0+pad,y0+pad+h]]];
+   // A quarter at the town's north-west edge: its outer side is the town wall itself,
+   // its inner side is its own wall. Take a short run of the town wall round its
+   // north-west corner and close it with the inner chord; no square can overlap it.
+   const main=walls.find(w=>!w.kasbah&&Array.isArray(w.ring)&&w.ring.length>=3);
+   if(main){
+    const ring=main.ring,n=ring.length;
+    let start=0,best=Infinity;
+    for(let i=0;i<n;i++){const score=ring[i][0]+ring[i][1];if(score<best){best=score;start=i;}}
+    let end=start,total=0;
+    for(let step=1;step<Math.min(10,n);step++){
+     const next=(start+step)%n;
+     total+=Det.hypot(ring[next][0]-ring[end][0],ring[next][1]-ring[end][1]);
+     end=next;
+     if(total>=55&&step>=2)break;
+    }
+    const arc=[];let i=start;
+    for(let guard=0;guard<n;guard++){
+     arc.push(ring[i]);
+     if(i===end)break;
+     i=(i+1)%n;
+    }
+    if(arc.length>=3)rings=[arc];
+   }
   }else if(k>=0&&wall.circuit==='rect'){
    // A planned rectangular circuit round the built grid: the era's own bounding box,
    // stood off the houses. A style asks for it; the planner's auto circuit is the
@@ -488,8 +503,8 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
  // A walled kasbah is a precinct: it needs a way in even if no high road crosses it.
  for(const wall of walls){
   if(!wall.kasbah||wall.gates.length)continue;
-  const ring=wall.ring;
-  wall.gates.push({point:[Math.round((ring[0][0]+ring[1][0])/2*100)/100,Math.round((ring[0][1]+ring[1][1])/2*100)/100],arterial:null});
+  const ring=wall.ring, last=ring[ring.length-1];
+  wall.gates.push({point:[Math.round((ring[0][0]+last[0])/2*100)/100,Math.round((ring[0][1]+last[1])/2*100)/100],arterial:null});
  }
  // A bastioned wall's gates sit in its curtains, never in a bastion's face, and a
  // gate stood at a curtain's end reads as a gate in the flank: centre it between the

@@ -180,7 +180,7 @@ export function bastionedTrace({radius, fronts = null, ditchM = null, glacisM = 
   // and ceiling in metres so a small fort still has a ditch and a great one no sea.
   const ditchWidth = ditchM == null ? Math.max(22, Math.min(55, frontsData[0].F / 7)) : ditchM;
   const ditchOuter = offsetOutline(traceRound, ditchWidth);
-  const glacisOuter = offsetOutline(ditchOuter, glacisM);
+  const glacisOuter = offsetEnvelope(ditchOuter, glacisM);
   return {
     fronts: n, radius: R,
     trace: traceRound,
@@ -188,6 +188,71 @@ export function bastionedTrace({radius, fronts = null, ditchM = null, glacisM = 
     ditch: {inner: traceRound, outer: ditchOuter, width_m: Math.round(ditchWidth * 100) / 100},
     glacis: {inner: ditchOuter, outer: glacisOuter, width_m: glacisM},
   };
+}
+
+function insideRing(p, ring) {
+  let odd = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i], b = ring[j];
+    if ((a[1] > p[1]) !== (b[1] > p[1])
+      && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) odd = !odd;
+  }
+  return odd;
+}
+
+function ringDistance(p, ring) {
+  let best = Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], b = ring[(i + 1) % ring.length];
+    const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2));
+    best = Math.min(best, Det.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t));
+  }
+  return best;
+}
+
+/**
+ * The outer boundary of a ring buffered by `offset`: the union of the offset edges and
+ * the discs round their vertices, sampled as a radial envelope about the city's centre.
+ * A plain offset self-intersects at a wide ditch's re-entrant corners, leaving loops;
+ * this gives the one smooth outer edge the glacis needs.
+ */
+export function offsetEnvelope(ring, offset, bins = 1440) {
+  const pts = strip(ring), n = pts.length;
+  if (n < 3) return pts.map(p => [...p]);
+  const samples = [];
+  for (let i = 0; i < n; i++) {
+    const a = pts[i], b = pts[(i + 1) % n], u = unit(a, b), L = hypot(a, b);
+    let nx = -u[1], ny = u[0];
+    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    if (dot(mid, [nx, ny]) < 0) { nx = -nx; ny = -ny; }
+    const steps = Math.max(2, Math.ceil(L / 5));
+    for (let k = 0; k <= steps; k++) {
+      const t = k / steps;
+      samples.push([a[0] + (b[0] - a[0]) * t + nx * offset,
+        a[1] + (b[1] - a[1]) * t + ny * offset]);
+    }
+    for (let k = 0; k < 48; k++) {
+      const angle = k / 48 * TAU;
+      samples.push([a[0] + Det.cos(angle) * offset, a[1] + Det.sin(angle) * offset]);
+    }
+  }
+  // Keep the outer side of the buffer only. A point of the dilation that is close to
+  // another stretch of the counterscarp would make a blobby, lopsided band; dropping it
+  // leaves the clean offset points that are the band's outer edge everywhere.
+  const outside = samples.filter(p => !insideRing(p, pts) && ringDistance(p, pts) >= offset - 2);
+  const best = new Array(bins).fill(null);
+  const bestR = new Float64Array(bins).fill(-Infinity);
+  for (const p of outside) {
+    const r = Det.hypot(p[0], p[1]); if (r <= 0) continue;
+    let bin = Math.floor((Det.atan2(p[1], p[0]) + Math.PI) / TAU * bins);
+    bin = ((bin % bins) + bins) % bins;
+    if (r > bestR[bin]) { bestR[bin] = r; best[bin] = p; }
+  }
+  const out = [];
+  for (let i = 0; i < bins; i++) if (best[i]) out.push(best[i]);
+  if (!out.length) return offsetOutline(ring, offset);
+  return out.map(round);
 }
 
 /** The ravelin before a gate: a filled triangle in the ditch, its apex outward. */

@@ -543,8 +543,8 @@ function planShantyClusters({field,net,specs,eras,population,citySeed,recipe}){
  const inside=(p,ring)=>ring?.length>=3&&pointInRing(p,ring);
  const dry=p=>!field.isWet(p);
  const clear=p=>!inside(p,wall.ring)&&!(glacis&&inside(p,glacis))&&!(moat&&inside(p,moat))&&dry(p);
- const count=Math.max(1,Math.min(6,Math.round(population/10000)));
- const total=Math.max(6,Math.round(population*.006));
+ const count=Math.max(3,Math.min(6,1+Math.floor(population/8000)));
+ const total=Math.max(12,Math.round(population*.012));
  const out=[];
  const gates=wall.gates;
  for(let g=0;g<Math.min(gates.length,count);g++){
@@ -1282,7 +1282,7 @@ export function planCity(raw){
   arterials:{nodes:net.nodes.map(n=>({...n,point:[round2(n.point[0]),round2(n.point[1])]})),edges:network,
    ports:parts.ports.map(p=>({id:p.id,arterial:p.arterial,s:p.s,point:[round2(p.point[0]),round2(p.point[1])],districts:p.districts}))},
   walls:[...net.walls.map(w=>({id:w.id,era:w.era,ring:roundPoints(w.ring),...(w.runs?{runs:w.runs.map(roundPoints)}:{}),gates:w.gates.map(g=>({point:[round2(g.point[0]),round2(g.point[1])],arterial:g.arterial,...(g.curtain?{curtain:g.curtain}:{})})),length_m:w.length_m,demolished:w.demolished,arterial:w.arterial,
-    ...(w.trace==='bastioned'?{trace:'bastioned',bastions:w.bastions,curtains:w.curtains,ravelins:w.ravelins,ditch:w.ditch,glacis:w.glacis}:{}),...(w.kasbah?{kasbah:true}:{})})),
+    ...(w.trace==='bastioned'?{trace:'bastioned',bastions:w.bastions,curtains:w.curtains,ravelins:w.ravelins,ditch:w.ditch,glacis:w.glacis}:{}),...(w.kasbah?{kasbah:true,closed:true}:{})})),
    ...(citadelLayout?.walls||[])],
   ...(citadelLayout?{citadel:citadelLayout.plan}:{}),
   // The high roads' bridges, and those a world road crosses on its way out of the town.
