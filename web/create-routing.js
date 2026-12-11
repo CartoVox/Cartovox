@@ -330,10 +330,7 @@
         elements.start?.classList.add('hidden');
         elements.route?.classList.remove('hidden');
         setCreateRouteSurface('resolved', resolved);
-        // A region or a disc has no purpose of its own to name.
-        elements.title.textContent = (workflow.PURPOSELESS_PATHS || []).includes(resolved.path.id)
-          ? t(resolved.path.name)
-          : `${t(resolved.path.name)} · ${t(resolved.purpose.name)}`;
+        elements.title.textContent = routeTitle(resolved);
         elements.detail.textContent = resolved.explanation.join(' ');
         context.renderCreateContractInputs?.();
         elements.steps.innerHTML = (resolved.steps || []).map(step => `
@@ -356,6 +353,25 @@
           }, 0);
         }
         return resolved;
+      }
+
+      // A region or a disc has no purpose of its own to name.
+      function routeTitle(resolved) {
+        return (workflow.PURPOSELESS_PATHS || []).includes(resolved.path.id)
+          ? t(resolved.path.name)
+          : `${t(resolved.path.name)} · ${t(resolved.purpose.name)}`;
+      }
+
+      /* The route's title is live text, not a data-i18n node: say it again
+         in the language the author just switched to (it stayed English). */
+      function resayRoute() {
+        const title = createRouteElements().title;
+        if (!title) return;
+        if (route.surfaceMode === 'resolved' && route.resolved?.path) {
+          title.textContent = routeTitle(route.resolved);
+        } else if (route.surfaceMode === 'manual') {
+          title.textContent = t('Set up by hand');
+        }
       }
 
       function renderSkippedRoute() {
@@ -448,6 +464,7 @@
           Object.assign(route, workflow.backRoute(route));
           renderCreateRoute();
         });
+        listen(context.window, 'atlas:interface-language-changed', resayRoute);
         listen(elements.skip, 'click', skipCreateRoute);
         listen(elements.change, 'click', openCreateRouteChooser);
         listen(elements.tab, 'click', event => {
@@ -495,6 +512,7 @@
         applyCreateRoute,
         chooseRoute,
         renderSkippedRoute,
+        resayRoute,
         openCreateRouteChooser,
         openSearchPurpose,
         skipCreateRoute,

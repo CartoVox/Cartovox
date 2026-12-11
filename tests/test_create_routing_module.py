@@ -194,6 +194,31 @@ def test_resolved_route_updates_visible_controls_before_routing_to_next_action()
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_route_title_follows_a_live_language_switch():
+    """QA116S: switched to German, Create's strip still read "Generate a
+    world · Writing and world building": the title was said once."""
+    result = _run("""
+      const resolved={path:{id:'generate',name:'Generate a world'},
+        purpose:{id:'writing',name:'Writing'},explanation:[],overrides:{},steps:[]};
+      const win=node('window');
+      const controller=routingModule.create({...base,window:win,fetch:async()=>({
+        json:async()=>({resolved})})});controller.setupCreateRoute();
+      controller.route.path='generate';controller.route.purpose='writing';
+      await controller.applyCreateRoute();
+      const before=nodes['create-route-title'].textContent;
+      globalThis.AtlasInterfaceLanguage={t:key=>`de:${key}`};
+      win.listeners['atlas:interface-language-changed']();
+      const after=nodes['create-route-title'].textContent;
+      controller.dispose();
+      process.stdout.write(JSON.stringify({before,after,
+        unhooked:!win.listeners['atlas:interface-language-changed']}));
+    """)
+    assert result["before"] == "Generate a world · Writing"
+    assert result["after"] == "de:Generate a world · de:Writing"
+    assert result["unhooked"] is True
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_failed_answer_is_visible_but_silent_restore_recovers_to_manual():
     result = _run("""
       const controller=routingModule.create(base);controller.route.path='generate';

@@ -21,6 +21,7 @@
           fetch: (...args) => window.fetch(...args),
           escapeHtml: actions.escapeHtml,
           Event: window.Event,
+          window,
           setTimeout: (callback, delay) => window.setTimeout(callback, delay),
           clearTimeout: timer => window.clearTimeout(timer),
           collectBrief: actions.collectBrief,
