@@ -432,3 +432,35 @@ def test_the_largest_ocean_is_not_named_a_zoom_later_for_its_larger_type():
     placed = {label["id"]: label for label in continent_labels.place(candidates, shape, land, wrap=True)["labels"]}
     assert placed["O1"]["min_zoom"] <= placed["O2"]["min_zoom"] == 1
     assert placed["O1"]["size"] == largest["plain_size"]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node to run the browser module")
+def test_a_continents_name_steps_off_the_towns_it_would_cross():
+    """World sweep 2026-12-11 (Ulnoth): "WHENUARANGI" drawn across
+    "Irakrond" and "Waruta" on the settlement layer. Towns' names and marks
+    are obstacles; a continent's name steps a line or part of its width
+    aside to clear them, and gives way only where no step is clear. A town
+    stays put: it has a mark to stand by."""
+    script = """
+const api = require(process.argv[1]);
+const glyphs = Array.from('WHENUARANGI', (ch, i) => ({ ch, x: 300 + i * 20, y: 200, advance: 20 }));
+const shape = { size: 20, glyphs, boxes: [[290, 188, 510, 212]] };
+const continent = { label: { id: 'L1', priority: 100, kind: 'continent' }, boxes: shape.boxes,
+  moves: api.steps(shape).map(moved => ({ shape: moved, boxes: moved.boxes })) };
+const town = [[380, 190, 440, 210]];
+const onMap = (x, y) => x >= 0 && y >= 0 && x <= 1000 && y <= 500;
+const stepped = api.declutter([continent], onMap, town);
+const moved = stepped[0]?.moved?.boxes[0] || null;
+// Hemmed in on every side, it gives way.
+const walls = [[0, 0, 1000, 500]];
+const hemmed = api.declutter([{ ...continent }], onMap, walls).length;
+process.stdout.write(JSON.stringify({ kept: stepped.length, moved, hemmed,
+  movable: ['continent', 'realm', 'ocean', 'sea'].every(k => api.MOVABLE.has(k)) && !api.MOVABLE.has('place') }));
+"""
+    result = subprocess.run(["node", "-e", script, str(ROOT / "web" / "map-names.js")],
+                            check=True, capture_output=True, text=True)
+    out = json.loads(result.stdout)
+    assert out["kept"] == 1 and out["moved"] is not None
+    x0, y0, x1, y1 = out["moved"]
+    assert not (x0 < 440 + 2 and x1 > 380 - 2 and y0 < 210 + 2 and y1 > 190 - 2), out["moved"]
+    assert out["hemmed"] == 0 and out["movable"]

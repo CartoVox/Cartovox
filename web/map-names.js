@@ -172,14 +172,17 @@
     const kept = new Set();
     const order = [...entries].sort((a, b) => (Number(b.label.priority) - Number(a.label.priority))
       || String(a.label.id).localeCompare(String(b.label.id)));
+    const clear = boxes => boxes.length && boxes.every(([x0, y0, x1, y1]) => onMap(x0 - EDGE_PX, y0 - EDGE_PX)
+      && onMap(x1 + EDGE_PX, y0 - EDGE_PX) && onMap(x0 - EDGE_PX, y1 + EDGE_PX)
+      && onMap(x1 + EDGE_PX, y1 + EDGE_PX)) && !boxes.some(hits);
     for (const entry of order) {
-      const boxes = entry.boxes || [];
-      if (!boxes.length) continue;
-      const inside = boxes.every(([x0, y0, x1, y1]) => onMap(x0 - EDGE_PX, y0 - EDGE_PX)
-        && onMap(x1 + EDGE_PX, y0 - EDGE_PX) && onMap(x0 - EDGE_PX, y1 + EDGE_PX)
-        && onMap(x1 + EDGE_PX, y1 + EDGE_PX));
-      if (!inside || boxes.some(hits)) continue;
-      boxes.forEach(file);
+      // Where it was set, or else the first of its `moves` (each { boxes })
+      // that is clear: a continent's name steps off the towns it would
+      // cross rather than being drawn over them or left out.
+      const at = [entry, ...(entry.moves || [])].find(place => clear(place.boxes || []));
+      if (!at) continue;
+      at.boxes.forEach(file);
+      entry.moved = at === entry ? null : at;
       kept.add(entry);
     }
     return entries.filter(entry => kept.has(entry));
@@ -243,25 +246,33 @@
      when the name belongs to a mark it must stay beside. */
   const CUT_STEPS = [[0, 1], [0, -1], [-0.25, 0], [0.25, 0], [-0.5, 0], [0.5, 0],
     [0, 2], [0, -2], [-0.25, 1], [0.25, 1], [-0.25, -1], [0.25, -1]];
-  function stepClear(shape, parted) {
-    if (shape.mark) return null;
+  function shifted(shape, dx, dy) {
+    return {
+      ...shape,
+      glyphs: shape.glyphs.map(glyph => ({ ...glyph, x: glyph.x + dx, y: glyph.y + dy })),
+      boxes: (shape.boxes || []).map(([x0, y0, x1, y1]) => [x0 + dx, y0 + dy, x1 + dx, y1 + dy]),
+      textBox: shape.textBox && [shape.textBox[0] + dx, shape.textBox[1] + dy,
+        shape.textBox[2] + dx, shape.textBox[3] + dy],
+      anchor: shape.anchor && [shape.anchor[0] + dx, shape.anchor[1] + dy],
+    };
+  }
+
+  /* A name's shape stepped by CUT_STEPS: down or up a line, or along by a
+     quarter or a half of its width. */
+  function steps(shape) {
     const width = shape.glyphs.reduce((sum, glyph) => sum + (glyph.advance || 0), 0);
     const height = shape.size * 1.25;
-    for (const [across, down] of CUT_STEPS) {
-      const dx = across * width;
-      const dy = down * height;
-      const moved = {
-        ...shape,
-        glyphs: shape.glyphs.map(glyph => ({ ...glyph, x: glyph.x + dx, y: glyph.y + dy })),
-        boxes: (shape.boxes || []).map(([x0, y0, x1, y1]) => [x0 + dx, y0 + dy, x1 + dx, y1 + dy]),
-        textBox: shape.textBox && [shape.textBox[0] + dx, shape.textBox[1] + dy,
-          shape.textBox[2] + dx, shape.textBox[3] + dy],
-        anchor: shape.anchor && [shape.anchor[0] + dx, shape.anchor[1] + dy],
-      };
-      if (!broken(moved, parted)) return moved;
-    }
-    return null;
+    return CUT_STEPS.map(([across, down]) => shifted(shape, across * width, down * height));
   }
+
+  function stepClear(shape, parted) {
+    if (shape.mark) return null;
+    return steps(shape).find(moved => !broken(moved, parted)) || null;
+  }
+
+  /* The names that step aside for the towns rather than give way to them:
+     the land's and the water's broad names, which no point fixes. */
+  const MOVABLE = new Set(['continent', 'realm', 'region', 'ocean', 'sea']);
 
   /* The line a name is set along, in the layer's units (`k` per screen
      pixel): through its letters' centres, carried on past the first and
@@ -598,14 +609,23 @@
           (x0 - halo) / screenWidth, (y0 - halo - bow) / screenHeight,
           (x1 + halo) / screenWidth, (y1 + halo) / screenHeight))) continue;
         if (!insideCloseView(shape, screen, visible, halo, bow)) continue;
-        entries.push({ label, shape, boxes: shape.boxes || [] });
+        const moves = MOVABLE.has(label.kind) && !shape.mark
+          ? steps(shape).filter(moved => !broken(moved, parted)
+            && insideCloseView(moved, screen, visible, halo, bow)
+            && (!atlas || moved.boxes.every(([x0, y0, x1, y1]) => lens.atlasBoxOnSheet(lens.activeId(),
+              (x0 - halo) / screenWidth, (y0 - halo - bow) / screenHeight,
+              (x1 + halo) / screenWidth, (y1 + halo) / screenHeight))))
+            .map(moved => ({ shape: moved, boxes: moved.boxes || [] }))
+          : [];
+        entries.push({ label, shape, boxes: shape.boxes || [], moves });
       }
       const fragment = doc.createDocumentFragment();
       const defs = doc.createElementNS(SVG, 'defs');
       fragment.appendChild(defs);
       let drawnCount = 0;
       const kept = [];
-      for (const { label, shape } of declutter(entries, onMap, townMarks(screen))) {
+      for (const { label, shape: set, moved } of declutter(entries, onMap, townMarks(screen))) {
+        const shape = moved ? moved.shape : set;
         shape.width = shape.glyphs.reduce((sum, glyph) => sum + (glyph.advance || 0), 0);
         // An ocean is lettered as the continent maps letter a sea.
         const baseFace = lettering.letteringFor?.(label.kind === 'ocean' ? { ...label, kind: 'sea' } : label, {}) || {};
@@ -931,5 +951,5 @@
     return controller.init();
   }
 
-  return { create, start, labelZoom, nameZoom, declutter, EDGE_PX, insideCloseView, CHROME_SELECTOR, fractionToLatLon, broken, partedOn, stepClear, namePath, STORE_KEY, HEIGHTS_KEY, REGIONS_KEY };
+  return { create, start, labelZoom, nameZoom, declutter, steps, MOVABLE, EDGE_PX, insideCloseView, CHROME_SELECTOR, fractionToLatLon, broken, partedOn, stepClear, namePath, STORE_KEY, HEIGHTS_KEY, REGIONS_KEY };
 }));
