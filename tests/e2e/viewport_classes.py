@@ -308,6 +308,7 @@ LOGIC = frozenset({
     "test_detail_sections_flow.py",
     "test_planet_radius_limits_flow.py",
     "test_flat_sky_moons_flow.py",
+    "test_frame_rate_flow.py",
     "test_torus_flow.py",
     "test_two_sided_disc_flow.py",
     "test_arms_flag_import_flow.py",
