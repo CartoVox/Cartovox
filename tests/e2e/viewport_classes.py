@@ -105,6 +105,7 @@ LAYOUT = frozenset({
     "test_built_island_flow.py",
     "test_campaign_battle_flow.py",
     "test_campaign_board_flow.py",
+    "test_campaign_present_layout_flow.py",
     "test_campaign_weather_evidence_flow.py",
     "test_canvas_steady_stage_flow.py",
     "test_cartography_flow.py",

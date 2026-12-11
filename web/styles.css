@@ -7076,6 +7076,9 @@ body.campaign-player-presenting #app { grid-template: minmax(0, 1fr) / minmax(0,
 body.campaign-player-presenting #app > .main-content { grid-area: 1 / 1; margin: 0; }
 body.campaign-player-presenting .tab-view:not(#tab-campaign) { display: none; }
 body.campaign-player-presenting #tab-campaign { display: block; }
+/* The workspace's section bar sits in the shell's second column; shown while
+   presenting, it took that column and squeezed the players' map into the first. */
+body.campaign-player-presenting .context-nav-row { display: none; }
 }
 
 @layer components {
