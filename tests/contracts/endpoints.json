@@ -549,6 +549,7 @@
     "GET /api/worlds/{world_id}/campaigns/invite": {"service": "world.campaign_invite", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/campaigns/living": {"service": "world.campaign", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/campaigns/market": {"service": "world.campaign", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/campaigns/session-log": {"service": "world.campaign", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/campaigns/since": {"service": "world.campaign", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/campaigns/snapshot-diff": {"service": "world.campaign", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/campaigns/starters": {"service": "world.campaign", "side_effect": "read-only"},

@@ -86,3 +86,31 @@ def test_a_move_says_how_far_and_how_long_and_the_clock_takes_it(atlas_page):
     record = saved(atlas_page)
     assert record['clock']['day'] == day + days
     assert (record['tokens'][0]['lon'], record['tokens'][0]['lat']) == (lon, lat)
+
+
+def test_end_session_drafts_what_happened_from_the_table(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_tab('campaign')
+    page.locator('#campaign-player-summary').wait_for(state='visible')
+    page.get_by_role('button', name='Start the next session', exact=True).click()
+    status(page, 'begins on')
+    place_seeing_token(page, '0')
+    drag_token(page, .1, 0)
+    page.locator('#campaign-move-advance').click()
+    status(page, 'pass')
+
+    page.locator('#campaign-session-end').click()
+    summary = page.locator('#campaign-session-summary')
+    summary.fill('They argued with the ferryman.')
+    page.get_by_role('button', name='Draft from the table', exact=True).click()
+    status(page, 'What the table recorded is in What happened')
+    # The game master's own words stay first; the record follows them.
+    text = summary.input_value()
+    assert text.startswith('They argued with the ferryman.\n\nFrom ')
+    assert 'The party travelled' in text and ' km' in text
+    expect(summary).to_be_focused()
+    page.get_by_role('button', name='End the session', exact=True).click()
+    status(page, 'What happened is in its log')
+    session = max(saved(atlas_page)['sessions'], key=lambda row: row['number'])
+    assert 'The party travelled' in session['summary']

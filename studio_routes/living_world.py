@@ -85,3 +85,12 @@ def get_campaign_since(_world_id: str, world_dir: str, query: Query,
     from world.living_world import session_digest
     return _answer(lambda: session_digest(world_dir, _campaign(world_dir, query),
                                           query_value(query, "session_id", "") or None))
+
+
+def get_campaign_session_log(_world_id: str, world_dir: str, query: Query,
+                             _params: Mapping[str, str]) -> JsonResponse:
+    """What the table recorded during a session (the one in play by
+    default), as a draft of its "What happened" (world/campaign_session_log.py)."""
+    from world.campaign_session_log import draft
+    return _answer(lambda: draft(world_dir, _campaign(world_dir, query),
+                                 query_value(query, "session_id", "") or None))

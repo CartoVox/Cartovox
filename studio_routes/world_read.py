@@ -72,7 +72,7 @@ from studio_routes.calendars import (
     get_campaign_today,
 )
 from studio_routes.living_world import (
-    get_campaign_heard, get_campaign_living, get_campaign_market, get_campaign_since,
+    get_campaign_heard, get_campaign_living, get_campaign_market, get_campaign_session_log, get_campaign_since,
 )
 from studio_routes.colour_ramps import get_colour_ramps
 from studio_routes.style_packs import get_style_pack, get_style_pack_file
@@ -515,6 +515,8 @@ WORLD_READ_ROUTES = (
                  get_campaign_market),
     _world_route("/api/worlds/{world_id}/campaigns/since", "campaigns/since",
                  get_campaign_since),
+    _world_route("/api/worlds/{world_id}/campaigns/session-log", "campaigns/session-log",
+                 get_campaign_session_log),
     _world_route("/api/worlds/{world_id}/campaigns/starters", "campaigns/starters",
                  get_campaign_starters),
     _world_route("/api/worlds/{world_id}/campaigns/catchup", "campaigns/catchup",

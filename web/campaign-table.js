@@ -153,6 +153,9 @@
                   title="Write what happened, the rewards and the hooks, then close the session" data-i18n="End session" data-i18n-attrs="title">End session</button>
           <form id="campaign-session-end-form" class="campaign-session-end" hidden>
             <strong id="campaign-session-end-title"></strong>
+            <button type="button" id="campaign-session-draft" class="btn btn-ghost btn-sm"
+                    title="Writes what the table recorded this session into What happened: the days, each token's journey, quests, secrets found, battles and the places the party learned of"
+                    data-i18n="Draft from the table" data-i18n-attrs="title">Draft from the table</button>
             <label><span data-i18n="What happened">What happened</span>
               <textarea id="campaign-session-summary" rows="3" maxlength="4000"></textarea></label>
             <label><span data-i18n="Rewards">Rewards</span>
@@ -1154,6 +1157,30 @@
       node('campaign-session-end').addEventListener('click', () => {
         if (node('campaign-session-end-form').hidden) openEndForm(active());
         else closeEndForm();
+      });
+      // What the table recorded this session (world/campaign_session_log.py),
+      // put into What happened for the game master to edit; never saved
+      // until the session is ended.
+      node('campaign-session-draft').addEventListener('click', async () => {
+        const current = active(), form = node('campaign-session-end-form'), button = node('campaign-session-draft');
+        const worldId = state.activeWorldId;
+        if (!current || !worldId || !form.dataset.session) return;
+        const query = new URLSearchParams({campaign_id: current.id, session_id: form.dataset.session});
+        try {
+          const body = await globalThis.AtlasHelpers.trackWork(async () => {
+            const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/campaigns/session-log?${query}`);
+            const answer = await response.json();
+            if (!response.ok) throw Error(say(answer.i18n?.error, answer.error) || t('Could not read the table’s record.'));
+            return answer;
+          }, {control: button, working: t('Reading…')});
+          if (state.activeWorldId !== worldId || active()?.id !== current.id || form.hidden) return;
+          const lines = (body.lines || []).map((line, index) => say(body.i18n?.lines?.[index], line));
+          const summary = node('campaign-session-summary');
+          const draft = lines.join('\n');
+          summary.value = summary.value.trim() ? `${summary.value.trimEnd()}\n\n${draft}` : draft;
+          summary.focus();
+          status(t('What the table recorded is in What happened. Edit it, then end the session.'));
+        } catch (error) { status(error.message); }
       });
       node('campaign-session-end-cancel').addEventListener('click', () => {
         closeEndForm();
