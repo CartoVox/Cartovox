@@ -464,3 +464,45 @@ def test_import_filters_other_tongues_from_multi_tongue_export(world):
     assert plan["ignored_other_tongues"] == 1
     assert plan["counts"]["add"] == 1
     assert [r["form"] for r in plan["rows"]] == ["vara"]
+
+
+def test_a_respelled_generated_name_keeps_following_its_roots(world):
+    path = str(_copy(world, "respelled-meaning"))
+    family, root = _busiest(lexicon.lexicon_view(path))
+    target = next(use for use in root["uses"] if use["bucket"] == "cities")
+    new_form = root["key"][:-1] + ("a" if not root["key"].endswith("a") else "o")
+    plan, _applied = _respell_through_the_route(path, family, root["key"], new_form)
+    row = next(item for item in plan["renames"] if item["id"] == target["id"])
+    assert row["status"] == "ok"
+    before = next(record for record in json.loads(
+        (Path(path) / "name_registry.json").read_text())["records"] if record["id"] == target["id"])
+    assert before["gloss"] == row["gloss"]
+
+    lexicon.edit(path, {"action": "meaning", "family": family, "root": root["key"],
+                        "meaning": "silver shore"})
+    from world.lore_override import reapply_to_world
+    reapply_to_world(path)
+    after = next(record for record in json.loads(
+        (Path(path) / "name_registry.json").read_text())["records"] if record["id"] == target["id"])
+    assert after["gloss"] != before["gloss"]
+    assert "silver shore" in after["gloss"]
+    assert after["meaning_source"] == "generated"
+
+
+def test_a_respelled_name_keeps_a_meaning_the_author_typed(world):
+    from world.lore_override import reapply_to_world
+    from world.naming import choose_name
+
+    path = str(_copy(world, "respelled-authored-meaning"))
+    family, root = _busiest(lexicon.lexicon_view(path))
+    target = next(use for use in root["uses"] if use["bucket"] == "cities")
+    choose_name(path, target["id"], target["name"], meaning="the author's water")
+    new_form = root["key"][:-1] + ("a" if not root["key"].endswith("a") else "o")
+    _respell_through_the_route(path, family, root["key"], new_form)
+    lexicon.edit(path, {"action": "meaning", "family": family, "root": root["key"],
+                        "meaning": "silver shore"})
+    reapply_to_world(path)
+    after = next(record for record in json.loads(
+        (Path(path) / "name_registry.json").read_text())["records"] if record["id"] == target["id"])
+    assert after["gloss"] == "the author's water"
+    assert after["meaning_source"] == "author"

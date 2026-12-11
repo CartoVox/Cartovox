@@ -435,6 +435,10 @@ def choose_names(world_dir: str, selections: Iterable[Dict[str, Any]],
         entry = choices["entities"].setdefault(entity_id, {})
         previous = entry.get("selected")
         entry.update({"selected": selected, "locked": bool(locked)})
+        if selection.get("respelled_generated"):
+            entry["respelled_generated"] = True
+        else:
+            entry.pop("respelled_generated", None)
         _record_meaning(world_dir, entity_id, entry, previous, selection.get("meaning"))
         _record_replaced(entry, current.get(entity_id))
         _record_since(entry, previous, KEEP_SINCE)
@@ -697,8 +701,10 @@ def build_name_registry(named: Dict[str, Any], seed: int,
             etymology = (etymologies.get(bucket) or {}).get(key, {})
             root_gloss = " + ".join(root.get("meaning", "")
                                     for root in etymology.get("roots", []) if root.get("meaning"))
+            generated_meaning = (etymology.get("gloss") or root_gloss
+                                 if choice.get("respelled_generated") else root_gloss)
             meaning, meaning_source = effective_meaning(
-                choice, etymology, canonical, root_gloss)
+                choice, etymology, canonical, generated_meaning)
             record = {
                 "id": entity_id,
                 "type": bucket,
@@ -1150,6 +1156,7 @@ def choose_name(world_dir: str, entity_id: str, selected: str,
     previous = entry.get("selected")
     replaced = _current_names(world_dir).get(entity_id)
     entry.update({"selected": selected, "locked": bool(locked)})
+    entry.pop("respelled_generated", None)
     _record_meaning(world_dir, entity_id, entry, previous, meaning)
     _record_replaced(entry, replaced)
     _record_since(entry, previous, KEEP_SINCE if since_year is None else since_year)
@@ -1255,6 +1262,8 @@ def effective_meaning(choice: Optional[Dict[str, Any]], etymology: Optional[Dict
     if "meaning" in choice:
         source = "suggested" if choice.get("meaning_from") == "suggestion" else "author"
         return clean_meaning(choice.get("meaning")), source
+    if choice.get("respelled_generated"):
+        return str(generated or ""), "generated"
     if is_renamed(choice, etymology, current_name):
         return "", "unrecorded"
     return str(generated or ""), "generated"
@@ -1263,6 +1272,8 @@ def effective_meaning(choice: Optional[Dict[str, Any]], etymology: Optional[Dict
 def is_renamed(choice: Optional[Dict[str, Any]], etymology: Optional[Dict[str, Any]],
                current_name: Optional[str]) -> bool:
     """Whether a name is no longer the word its etymology describes."""
+    if (choice or {}).get("respelled_generated"):
+        return False
     selected = (choice or {}).get("selected")
     generated_name = (etymology or {}).get("name")
     if selected and selected != generated_name:

@@ -777,7 +777,9 @@ def respell(world_dir: str, family: str, key: str, form: Any,
     Returns the plan, the name choices to lock (``selections``, each with
     the name's meaning so it keeps it) and the natural-region renames.
     """
+    from .naming import load_name_choices
     plan = respell_plan(world_dir, family, key, form)
+    choices = (load_name_choices(world_dir).get("entities") or {})
     data = load(world_dir)
     entries = data["families"].setdefault(family, {"roots": {}})["roots"]
     entry = entries.setdefault(plan["root"], {})
@@ -796,8 +798,18 @@ def respell(world_dir: str, family: str, key: str, form: Any,
         if row["bucket"] == REGION_BUCKET:
             regions[row["key"]] = row["to"]
         else:
-            selections.append({"entity_id": row["id"], "selected": row["to"],
-                               "meaning": row["gloss"]})
+            # A respelling is still a generated name: its meaning must keep
+            # following the roots. Only a meaning the author typed is carried
+            # across as an author's meaning.
+            choice = choices.get(row["id"]) or {}
+            authored = (choice.get("meaning") if "meaning" in choice
+                        and choice.get("meaning_from") != "generated" else None)
+            selection = {"entity_id": row["id"], "selected": row["to"]}
+            if authored is not None:
+                selection["meaning"] = authored
+            else:
+                selection["respelled_generated"] = True
+            selections.append(selection)
         data["names"][row["id"]] = {"name": row["to"], "stem": row["stem"]}
     save(world_dir, data)
     return {**plan, "selections": selections, "regions": regions}
