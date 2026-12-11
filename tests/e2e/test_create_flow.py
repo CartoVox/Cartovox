@@ -674,8 +674,14 @@ def test_fit_to_my_memory_names_the_grid_and_peak_before_building(atlas_page):
     page.locator("#create-step-build").click()
     page.locator("#create-stage-build").wait_for(state="visible")
 
+    # The card is priced before it is picked, never stuck on "Checking…".
+    card_cost = page.locator('[data-make-cost="fit"]')
+    expect(page.locator('[data-make-memory="fit"]')).to_contain_text("memory", timeout=30_000)
+    expect(card_cost).not_to_have_text("Checking…")
     page.locator(".create-make-option:has(#create-make-fit)").click()
     expect(page.locator("#create-fit-memory")).to_be_visible()
+    # The budget names its unit, as Real Earth's does.
+    expect(page.locator("#create-fit-memory .create-fit-memory-input")).to_contain_text("GB")
     page.locator("#header-fit-memory").fill("2")
     page.locator("#header-fit-memory").press("Tab")
     page.locator("#create-cost-details > summary").click()

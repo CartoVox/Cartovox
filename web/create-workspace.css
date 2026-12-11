@@ -7353,6 +7353,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   .create-fit-memory[hidden] { display: none; }
   .create-fit-memory .field { display: grid; gap: var(--space-1); min-width: 0; }
   .create-fit-memory input { width: 10rem; max-width: 100%; }
+  .create-fit-memory-input { display: flex; align-items: center; gap: var(--space-2); color: var(--ink-2); }
   .real-earth-fit-budget {
     display: grid;
     grid-template-columns: auto minmax(4rem, 7rem) auto;

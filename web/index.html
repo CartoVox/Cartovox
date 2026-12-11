@@ -2803,8 +2803,11 @@
                   <div id="create-fit-memory" class="create-fit-memory" hidden>
                     <label class="field">
                       <span data-i18n="Memory budget">Memory budget</span>
-                      <input id="header-fit-memory" type="number" min="0" step="0.1" inputmode="decimal"
-                             aria-describedby="create-fit-memory-note">
+                      <span class="create-fit-memory-input">
+                        <input id="header-fit-memory" type="number" min="0" step="0.1" inputmode="decimal"
+                               aria-describedby="create-fit-memory-note">
+                        <span data-i18n="GB">GB</span>
+                      </span>
                       <small id="create-fit-memory-note" data-i18n="The finest globe grid whose measured peak fits this budget. Defaults to the memory free now; never more than this computer has.">The finest globe grid whose measured peak fits this budget. Defaults to the memory free now; never more than this computer has.</small>
                     </label>
                   </div>
