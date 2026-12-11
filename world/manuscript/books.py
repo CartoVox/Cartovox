@@ -35,6 +35,7 @@ from .metrics import count_words
 from .scenes import world_calendar
 from .storage import (
     locked_write,
+    display_title,
     _atomic_write_text,
     _book_dir,
     _book_summary,
@@ -215,7 +216,8 @@ def _book_name_taken(target: str, current: str | None = None) -> bool:
 
 
 @locked_write
-def create_book(world_dir: str, title: Any, page_size: Any = None) -> dict[str, Any]:
+def create_book(world_dir: str, title: Any, page_size: Any = None, *,
+                display: Any = None) -> dict[str, Any]:
     stem = _portable(clean_title(title, what="Book"), "Book")
     book_dir = _book_dir(world_dir, stem, must_exist=False)
     if _book_name_taken(book_dir):
@@ -227,7 +229,7 @@ def create_book(world_dir: str, title: Any, page_size: Any = None) -> dict[str, 
     # atlas's paper follows it; anything else keeps the default.
     if page_size in STYLE_CHOICES["page_size"]:
         style["page_size"] = page_size
-    _save_manifest(book_dir, {"title": stem, "created_at": now,
+    _save_manifest(book_dir, {"title": display_title(display or title, stem), "created_at": now,
                               "style": style, "chapters": []})
     return _book_summary(book_dir)
 
@@ -258,7 +260,7 @@ def rename_book(world_dir: str, book: Any, title: Any) -> dict[str, Any]:
             if other.get("series_follows") == old_id:
                 other["series_follows"] = os.path.basename(book_dir)
                 _save_manifest(os.path.join(root, name), other)
-    manifest["title"] = stem
+    manifest["title"] = display_title(title, stem)
     _save_manifest(book_dir, manifest)
     showcase_path = os.path.join(_novels_root(world_dir), SHOWCASE_FILE)
     showcase = read_json(showcase_path, {}) or {}
@@ -299,7 +301,7 @@ def create_chapters(world_dir: str, book: Any,
     for chapter in incoming:
         if not isinstance(chapter, Mapping):
             raise ManuscriptError("Each chapter needs a title and text")
-        stem = clean_title(chapter.get("title"), what="Chapter")
+        stem = clean_title(chapter.get("file") or chapter.get("title"), what="Chapter")
         _portable(stem, "Chapter", _deepest_history(book_dir, stem))
         path = _chapter_path(book_dir, stem)
         if stem.casefold() in used or os.path.exists(path):
@@ -312,7 +314,8 @@ def create_chapters(world_dir: str, book: Any,
         # synopsis, notes, scene titles and the Part it opens); normalising
         # bounds every field.
         row = _normalise_chapter({
-            "file": stem, "title": stem, "uid": new_chapter_uid(), "updated_at": updated_at,
+            "file": stem, "title": display_title(chapter.get("title"), stem),
+            "uid": new_chapter_uid(), "updated_at": updated_at,
             **{key: chapter[key] for key in ("synopsis", "notes", "scenes", "status", "part")
                if chapter.get(key)},
         })
@@ -381,7 +384,7 @@ def rename_chapter(world_dir: str, book: Any, chapter: Any, title: Any) -> dict[
         if beat["chapter"] == row["file"]:
             beat["chapter"] = stem
     row["file"] = stem
-    row["title"] = stem
+    row["title"] = display_title(title, stem)
     row["updated_at"] = int(time.time())
     _save_manifest(book_dir, manifest)
     return _book_summary(book_dir)

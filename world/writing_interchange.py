@@ -595,7 +595,8 @@ def _docx_note_texts(archive: zipfile.ZipFile) -> dict:
     return notes
 
 
-def _docx_paragraph_lines(stream: Any, notes: Optional[dict] = None) -> Iterable[str]:
+def _docx_paragraph_lines(stream: Any, notes: Optional[dict] = None,
+                          titles: Optional[list] = None) -> Iterable[str]:
     """Markdown lines from a DOCX body, one paragraph at a time.
 
     Incremental on purpose. Reading the body whole and calling `fromstring`
@@ -637,6 +638,8 @@ def _docx_paragraph_lines(stream: Any, notes: Optional[dict] = None) -> Iterable
             text = _docx_paragraph_text(element, emphasis=not is_heading,
                                         notes=notes)
             if style.lower() == "title":
+                if titles is not None and text.strip():
+                    titles.append(text.strip())
                 yield "# " + text
             elif heading:
                 yield "#" * int(heading.group(1)) + " " + text
@@ -663,13 +666,15 @@ def _docx_paragraph_lines(stream: Any, notes: Optional[dict] = None) -> Iterable
         raise ValueError("DOCX document XML is not readable") from exc
 
 
-def _docx_to_markdown(raw: bytes) -> str:
+def _docx_to_markdown(raw: bytes, titles: Optional[list] = None) -> str:
+    """The document as markdown. ``titles`` collects the text of its
+    paragraphs in Word's Title style, the book's own title page."""
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
             _validate_docx(archive)
             notes = _docx_note_texts(archive)
             with archive.open("word/document.xml") as stream:
-                lines = [line for line in _docx_paragraph_lines(stream, notes)
+                lines = [line for line in _docx_paragraph_lines(stream, notes, titles)
                          if line.strip()]
     except zipfile.BadZipFile as exc:
         raise ValueError("That DOCX file is damaged or incomplete") from exc
@@ -1654,6 +1659,52 @@ def scrivener_folder_upload(rows: Any) -> tuple[bytes, str]:
     return scrivener_project.zip_files(files, folder), f"{folder}.zip"
 
 
+def _docx_core_title(raw: bytes) -> str:
+    """The Title in a .docx file's properties (File > Info), if one was set."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            if "docProps/core.xml" not in archive.namelist():
+                return ""
+            info = archive.getinfo("docProps/core.xml")
+            if info.file_size > 1 << 20:
+                return ""
+            root = ET.fromstring(archive.read("docProps/core.xml"))
+    except (zipfile.BadZipFile, ET.ParseError, KeyError, OSError):
+        return ""
+    node = root.find("{http://purl.org/dc/elements/1.1/}title")
+    text = re.sub(r"\s+", " ", (node.text or "") if node is not None else "").strip()
+    # Word's "Microsoft Word - name.docx" is the file name, not a title.
+    if re.match(r"(?i)^microsoft word\s*-", text) or re.search(r"(?i)\.docx?$", text):
+        return ""
+    return text[:200]
+
+
+def _book_title_line(markdown: str, styled: Sequence[str]) -> tuple:
+    """The book's title and the markdown without its title line.
+
+    A book's title opens it as a lone top-level heading: ``# Title`` in
+    Markdown, or a paragraph in Word's Title style. It named nothing before:
+    the book took its file's name and the heading became a "Front matter"
+    chapter of one line (QA116S turn 5). The heading must come before any
+    writing, and be the only heading at its level unless Word styled it as
+    the Title, so a first chapter's heading is never taken for the title."""
+    lines = markdown.split("\n")
+    first = next((index for index, line in enumerate(lines) if line.strip()), None)
+    if first is None:
+        return "", markdown
+    match = re.fullmatch(r"(#{1,6})\s+(.+?)\s*#*", lines[first].strip())
+    if not match:
+        return "", markdown
+    level, title = len(match.group(1)), match.group(2).strip()
+    same_level = sum(1 for line in lines
+                     if re.fullmatch(r"#{%d}\s+.+" % level, line.strip()))
+    if not (styled and title == styled[0]) and (level != 1 or same_level != 1):
+        return "", markdown
+    if _chapter_title(lines[first].strip()) or len(title) > 200:
+        return "", markdown
+    return title, "\n".join(lines[:first] + lines[first + 1:]).strip() + "\n"
+
+
 def prepare_writing_file(raw: bytes, filename: str, source: str) -> dict[str, Any]:
     """Validate and decode once so storage and manuscript creation agree."""
     source = _target(source)
@@ -1668,6 +1719,7 @@ def prepare_writing_file(raw: bytes, filename: str, source: str) -> dict[str, An
         accepted = ", ".join(sorted(TARGET_EXTENSIONS[source]))
         raise ValueError(f"{source.title()} import accepts {accepted}")
     stem = _safe_stem(original_name)
+    book_title = ""
     transfer = None
     research: list[dict[str, Any]] = []
     if extension == ".zip":
@@ -1685,18 +1737,34 @@ def prepare_writing_file(raw: bytes, filename: str, source: str) -> dict[str, An
             f"# {section['title']}\n\n{_without_scene_markers(section['markdown'])}"
             for section in sections).strip()
     else:
-        markdown = _join_drop_caps(_portable_markdown(_decode_writing(raw, extension))).strip()
+        styled: list[str] = []
+        decoded = (_docx_to_markdown(raw, styled) if extension == ".docx"
+                   else _decode_writing(raw, extension))
+        markdown = _join_drop_caps(_portable_markdown(decoded)).strip()
         if not markdown:
             raise ValueError("The selected file does not contain readable writing")
         from .manuscript.scenes import marked_scene_breaks
+        split = split_writing_chapters(markdown, stem)
+        # A book's title heading names the book and is no chapter of it; a
+        # single piece of writing keeps its heading as its own first line.
+        if extension in (".md", ".markdown", ".txt", ".docx"):
+            book_title, rest = _book_title_line(markdown, styled)
+            without = split_writing_chapters(rest, stem) if book_title and rest.strip() else []
+            if len(without) >= 2:
+                split = without
+            else:
+                book_title = ""
+        if extension == ".docx" and len(split) >= 2:
+            book_title = _docx_core_title(raw) or book_title
         sections = [{**section, "markdown": marked_scene_breaks(section["markdown"])}
-                    for section in split_writing_chapters(markdown, stem)]
+                    for section in split]
     return {
         "source": source,
         "raw": raw,
         "original_name": original_name,
         "extension": extension,
         "stem": stem,
+        **({"book_title": book_title} if book_title else {}),
         "markdown": markdown,
         "sections": sections,
         **({'world_reference':transfer['world_reference']} if transfer else {}),

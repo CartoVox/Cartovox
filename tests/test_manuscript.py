@@ -1269,3 +1269,79 @@ def test_empty_text_replaces_a_written_chapter_only_when_the_author_cleared_it(t
 def update_manuscript_route(world, body):
     from studio_routes.world_mutations import patch_manuscript
     return patch_manuscript(WORLD_ID, world, body, {})
+
+
+def _import_body(name: str, raw: bytes, mime: str) -> dict:
+    return {"source": "scrivener", "filename": name, "create_book": True,
+            "data_url": f"data:{mime};base64," + base64.b64encode(raw).decode(),
+            "book_title": name.rsplit(".", 1)[0], "chapter_title": name.rsplit(".", 1)[0]}
+
+
+def test_an_imported_book_keeps_its_title_and_its_chapters_their_punctuation(tmp_path):
+    """Titles were file names: "Chapter 1: Where?" read "Chapter 1- Where" in
+    the binder and every export, the book was named after its file
+    ("salt-road 2") and its "# Title" line became a one-line Front matter
+    chapter (QA116S turn 5). The file keeps the safe name; the chapter and
+    the book keep their titles as written."""
+    from world.manuscript import set_chapter_status
+    from world.manuscript.export import export_book
+    root = _world(tmp_path).parent
+    prose = "She waited by the water for a long time and said nothing.\n"
+    text = (f"# The Salt Road: A Novel\n\n## Chapter 1: Where?\n\n{prose}\n"
+            f"## Chapter 2: \"Home\"\n\n{prose}\n## Chapter 3\n\n{prose}")
+    preview = _post(root, "writing/import", {**_import_body("salt-road 2.md", text.encode(), "text/markdown"),
+                                             "preview": True}).body["preview"]
+    assert preview["book_title"] == "The Salt Road: A Novel"
+    assert [row["title"] for row in preview["chapters"]] == ["Chapter 1: Where?", 'Chapter 2: "Home"', "Chapter 3"]
+    created = _post(root, "writing/import", _import_body("salt-road 2.md", text.encode(), "text/markdown"))
+    assert created.status == 201
+    (book,) = list_manuscript(str(tmp_path / WORLD_ID))["books"]
+    assert book["title"] == "The Salt Road: A Novel"
+    assert [(row["title"], row["file"]) for row in book["chapters"]] == [
+        ("Chapter 1: Where?", "Chapter 1- Where"), ('Chapter 2: "Home"', "Chapter 2- -Home"),
+        ("Chapter 3", "Chapter 3")]
+    # The title still finds its chapter, and the Read view and exports print it.
+    set_chapter_status(str(tmp_path / WORLD_ID), book["id"], "Chapter 1: Where?", "done")
+    html_out = Path(export_book(str(tmp_path / WORLD_ID), book["id"], "html")["path"]).read_text(encoding="utf-8")
+    assert "Chapter 1: Where?" in html_out and "Chapter 1- Where" not in html_out
+    assert "Front matter" not in html_out
+
+    # Word: the Title-style paragraph names the book, and so does File > Info's Title.
+    from world.writing_interchange import _combined_docx
+    import io, zipfile
+    raw = _combined_docx([{"title": "Ashes of Kell", "markdown": f"# Chapter 1: Smoke?\n\n{prose}\n# Chapter 2\n\n{prose}"}])
+    plan = _post(root, "writing/import", {**_import_body("draft-final.docx", raw,
+                                                         "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+                                          "preview": True}).body["preview"]
+    assert plan["book_title"] == "Ashes of Kell"
+    assert [row["title"] for row in plan["chapters"]] == ["Chapter 1: Smoke?", "Chapter 2"]
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(raw)) as source, zipfile.ZipFile(out, "w") as target:
+        for item in source.infolist():
+            target.writestr(item, source.read(item))
+        target.writestr("docProps/core.xml", '<?xml version="1.0"?><cp:coreProperties xmlns:cp="http://schemas.'
+                        'openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/'
+                        'elements/1.1/"><dc:title>The Kell Cycle: Book One</dc:title></cp:coreProperties>')
+    plan = _post(root, "writing/import", {**_import_body("draft-final.docx", out.getvalue(),
+                                                         "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+                                          "preview": True}).body["preview"]
+    assert plan["book_title"] == "The Kell Cycle: Book One"
+    # A file with no title heading keeps its file's name, and a lone first
+    # chapter heading is not taken for the title.
+    plain = f"# Chapter 1\n\n{prose}\n# Chapter 2\n\n{prose}"
+    plan = _post(root, "writing/import", {**_import_body("tides.md", plain.encode(), "text/markdown"),
+                                          "preview": True}).body["preview"]
+    assert "book_title" not in plan and plan["chapter_count"] == 2
+
+
+def test_a_renamed_chapter_keeps_its_title_and_an_old_book_reads_as_before(tmp_path):
+    from world.manuscript import create_book, create_chapters, rename_chapter
+    world = str(_world(tmp_path))
+    create_book(world, "Salt Roads")
+    create_chapters(world, "Salt Roads", [{"title": "Old Name", "markdown": "Text.\n"}])
+    book = rename_chapter(world, "Salt Roads", "Old Name", "Who Goes There?")
+    (row,) = book["chapters"]
+    assert (row["title"], row["file"]) == ("Who Goes There?", "Who Goes There")
+    assert (tmp_path / WORLD_ID / "codex" / "novels" / "Salt Roads" / "Who Goes There.md").is_file()
+    # A book saved before kept its titles as its file names: they read the same.
+    assert list_manuscript(world)["books"][0]["title"] == "Salt Roads"

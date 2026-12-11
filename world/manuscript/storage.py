@@ -109,6 +109,23 @@ def clean_title(value: Any, *, what: str = "Title") -> str:
     return title
 
 
+def display_title(value: Any, stem: str) -> str:
+    """A title as the author wrote it, for the binder, the Read view and
+    every export: ``clean_title`` makes the file name and turned "Chapter 1:
+    The Road?" into "Chapter 1- The Road" everywhere (QA116S turn 5). Only
+    spacing and control characters go; the file keeps the safe name."""
+    title = re.sub(r"[\x00-\x1f\x7f]+", " ", str(value or ""))
+    title = re.sub(r"\s+", " ", title).strip()
+    if title.lower().endswith((".md", ".markdown")):
+        title = title.rsplit(".", 1)[0].strip()
+    if not title or len(title) > MAX_TITLE_CHARS:
+        return stem
+    try:
+        return title if clean_title(title).casefold() == stem.casefold() else stem
+    except ManuscriptError:
+        return stem
+
+
 def _novels_root(world_dir: str) -> str:
     return os.path.join(os.path.realpath(world_dir), NOVELS_DIR)
 

@@ -321,17 +321,19 @@ def post_writing_import(_world_id: str, world_dir: str, body: Body,
             # a second book could be poured into the first without anyone
             # being asked. Both are visible here before a file is touched.
             from world.manuscript import clean_title
+            from world.manuscript.storage import display_title
 
             sections = prepared["sections"]
             return JsonResponse({"preview": {
                 "filename": prepared["original_name"],
                 "stem": prepared["stem"],
+                **({"book_title": prepared["book_title"]} if prepared.get("book_title") else {}),
                 "chapter_count": len(sections),
                 "word_count": sum(section_words(section["markdown"])
                                   for section in sections),
                 **({'warnings':prepared['warnings']} if prepared.get('warnings') else {}),
                 "chapters": [
-                    {"title": clean_title(section["title"], what="Chapter"),
+                    {"title": display_title(section["title"], clean_title(section["title"], what="Chapter")),
                      "words": section_words(section["markdown"])}
                     for section in sections[:40]],
             }})
@@ -346,8 +348,11 @@ def post_writing_import(_world_id: str, world_dir: str, body: Body,
 
             books = list_manuscript(world_dir)["books"]
             if create_manuscript_book:
-                base_book = clean_title(
-                    body.get("book_title") or prepared["stem"], what="Book")
+                # The book's own title (its Title property or title
+                # heading) before the file's name the client sends.
+                book_heading = (prepared.get("book_title") or body.get("book_title")
+                                or prepared["stem"])
+                base_book = clean_title(book_heading, what="Book")
                 manuscript_book = base_book
                 used_books = {book["id"].casefold() for book in books}
                 suffix = 2
@@ -367,7 +372,8 @@ def post_writing_import(_world_id: str, world_dir: str, body: Body,
             for index, section in enumerate(sections):
                 requested = (body.get("chapter_title")
                              if len(sections) == 1 and index == 0 else None)
-                base = clean_title(requested or section["title"], what="Chapter")
+                heading = requested or section["title"]
+                base = clean_title(heading, what="Chapter")
                 title = base
                 suffix = 2
                 while title.casefold() in used:
@@ -384,8 +390,10 @@ def post_writing_import(_world_id: str, world_dir: str, body: Body,
                 # A Scrivener binder also carries each chapter's synopsis,
                 # notes, scene titles and the Part it opens; other files
                 # carry none of these.
+                # The file takes the safe name; the chapter keeps its title
+                # as written, with its colons and question marks.
                 chapter_specs.append({
-                    "title": title, "markdown": markdown,
+                    "file": title, "title": heading if title == base else title, "markdown": markdown,
                     **{key: section[key] for key in ("synopsis", "notes", "scenes", "part")
                        if section.get(key)}})
         result = store_prepared_writing(
@@ -395,7 +403,8 @@ def post_writing_import(_world_id: str, world_dir: str, body: Body,
             from world.manuscript import create_book, create_chapters, list_manuscript
 
             if create_manuscript_book:
-                create_book(world_dir, manuscript_book)
+                create_book(world_dir, manuscript_book,
+                            display=book_heading if manuscript_book == base_book else manuscript_book)
             book = create_chapters(
                 world_dir, manuscript_book, chapter_specs, after=body.get("after"))
             if prepared.get("research"):
