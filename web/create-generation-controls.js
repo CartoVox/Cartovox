@@ -601,7 +601,7 @@
       }
 
       function syncMake() {
-        if (globalThis.matchMedia?.('(max-width: 959px)').matches
+        if (globalThis.matchMedia?.('(max-width: 899px)').matches
             && state.createFitSelected) state.createFitSelected = false;
         const value = makeValue();
         const shape = shapedImport();

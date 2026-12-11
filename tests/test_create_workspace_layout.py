@@ -395,11 +395,12 @@ def test_build_is_one_sheet_with_generate_at_its_foot(page):
         "el => el.scrollHeight <= el.clientHeight + 1")
     assert page.locator("#btn-generate-full").evaluate(
         "el => el.parentElement.classList.contains('create-stage-foot')")
-    # Four output choices stand vertically beside the preview.
+    # Five output choices (Sketch, Quick, Full, Fit to my memory, atlas)
+    # stand vertically beside the preview.
     options = page.locator(".create-make-option")
-    assert options.count() == 4
-    rows = {round(_rect(page, f".create-make-option:nth-of-type({n})")["y"]) for n in range(1, 5)}
-    assert len(rows) == 4
+    assert options.count() == 5
+    rows = {round(_rect(page, f".create-make-option:nth-of-type({n})")["y"]) for n in range(1, 6)}
+    assert len(rows) == 5
     for name in page.locator(".create-make-option > strong").all():
         assert name.evaluate("el => el.scrollWidth <= el.clientWidth + 1"), name.inner_text()
     # The gear's options are a labelled disclosure here, not a popover.
