@@ -508,7 +508,9 @@
         if (!rect?.width || !element.offsetParent) return;
         out.push([rect.left - screen.left, rect.top - screen.top, rect.right - screen.left, rect.bottom - screen.top]);
       };
-      doc.querySelectorAll?.('[data-settlement-places] text')?.forEach(element => {
+      // The towns' names and their marks' dots: a name across a dot read
+      // as a broken word (web/map-sharpen.js clearOfMarks).
+      doc.querySelectorAll?.('[data-settlement-places] text, [data-settlement-places] [data-mark-box]')?.forEach(element => {
         const rect = element.getBoundingClientRect();
         if (rect.width) out.push([rect.left - screen.left, rect.top - screen.top, rect.right - screen.left, rect.bottom - screen.top]);
       });

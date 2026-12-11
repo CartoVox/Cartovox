@@ -202,6 +202,18 @@
       dot.setAttribute('vector-effect', 'non-scaling-stroke');
       group.appendChild(dot);
     }
+    if (place.mark !== 'wall') {
+      // The dot's extent, which a zero-length stroke does not give: other
+      // towns' names and the World map's keep off it (clearOfMarks).
+      const extent = doc.createElementNS(SVG, 'circle');
+      extent.setAttribute('cx', String(place.x));
+      extent.setAttribute('cy', String(place.y));
+      extent.setAttribute('r', String((style.size + 1.8) / 2));
+      extent.setAttribute('fill', 'none');
+      extent.setAttribute('stroke', 'none');
+      extent.dataset.markBox = '';
+      group.appendChild(extent);
+    }
     if (place.name) {
       const label = doc.createElementNS(SVG, 'text');
       label.textContent = place.name;
@@ -227,11 +239,28 @@
     node.dataset.unit = String(unit);
     for (const label of node.querySelectorAll('text[data-size]')) {
       const offset = Number(label.dataset.offset) * unit;
-      label.setAttribute('x', String(Number(label.dataset.x) + offset));
-      label.setAttribute('y', String(Number(label.dataset.y) - offset * 0.4));
-      label.setAttribute('font-size', String(Number(label.dataset.size) * unit));
+      const size = Number(label.dataset.size) * unit;
+      // Right of its mark, or (settlementPlaces) left, above or below it
+      // where the right would cross another town's mark.
+      const side = label.dataset.side || 'right';
+      const x = Number(label.dataset.x), y = Number(label.dataset.y);
+      label.setAttribute('x', String(side === 'left' ? x - offset : side === 'right' ? x + offset : x));
+      label.setAttribute('text-anchor', side === 'left' ? 'end' : side === 'right' ? 'start' : 'middle');
+      label.setAttribute('y', String(side === 'above' ? y - offset : side === 'below' ? y + offset + size * 0.7
+        : y - offset * 0.4));
+      label.setAttribute('font-size', String(size));
       label.setAttribute('stroke-width', String(2.6 * unit));
     }
+  }
+
+  /* The entries (`{ boxes, own }`, screen px) whose name is clear of every
+     town's mark but its own (`own`, an index into `marks`, or -1): a name
+     set through another town's dot read as a broken word, "Rhosamro h"
+     (world sweep, 2026-12-11). Marks are always drawn, so the name yields. */
+  function clearOfMarks(entries, marks) {
+    const meets = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+    return entries.filter(entry => !marks.some((mark, index) => index !== entry.own
+      && entry.boxes.some(box => meets(box, mark))));
   }
 
   /* Place the full batch's lettering above its pictures so a name can
@@ -265,11 +294,24 @@
       return [r.left, r.top, r.right, r.bottom];
     };
     const obstacles = Array.from(doc.querySelectorAll(names.CHROME_SELECTOR), box);
+    const extents = Array.from(svg.querySelectorAll('[data-mark-box]'));
+    const marks = extents.map(box);
     const entries = Array.from(svg.querySelectorAll('text'), text => ({
       text, label: { id: text.textContent, priority: PLACE_MARKS[text.parentNode.dataset.place]?.size || 0 },
-      boxes: [box(text)],
+      boxes: [box(text)], own: extents.indexOf(text.parentNode.querySelector('[data-mark-box]')),
     }));
-    const kept = new Set(names.declutter(entries,
+    // A name whose right side crosses another town's mark tries its left,
+    // then above and below it.
+    for (const side of ['left', 'above', 'below']) {
+      const clear = new Set(clearOfMarks(entries, marks));
+      const blocked = entries.filter(entry => !clear.has(entry));
+      if (!blocked.length) break;
+      blocked.forEach(entry => { entry.text.dataset.side = side; });
+      delete svg.dataset.unit;
+      fitLabels(svg, 1);
+      blocked.forEach(entry => { entry.boxes = [box(entry.text)]; });
+    }
+    const kept = new Set(names.declutter(clearOfMarks(entries, marks),
       (x, y) => x >= frame.left && x <= frame.right && y >= frame.top && y <= frame.bottom, obstacles));
     for (const entry of entries) {
       if (!kept.has(entry)) entry.text.remove();
@@ -1779,7 +1821,7 @@
     });
   }
 
-  return { create, settlementPlaces, wantedScale, tileCells, tilesFor, tilePixels, cellExtent, contains, partCells,
+  return { create, settlementPlaces, clearOfMarks, wantedScale, tileCells, tilesFor, tilePixels, cellExtent, contains, partCells,
     MAX_PIXELS, MAX_PARTS, STORE_KEY, STYLE_MAX_PIXELS, stylePixels,
     CACHE_BYTES, TILE_FINE, SCALES, VIEWS };
 }));

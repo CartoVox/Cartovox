@@ -1470,3 +1470,20 @@ def test_the_sharpen_switch_says_it_waits_for_a_chosen_map_detail_level():
         said = json.loads((root / "web" / "locales" / f"{code}.json").read_text(encoding="utf-8"))
         said = said.get("messages", said)
         assert hint in said and "Auto" in said[hint] and "2x" in said[hint], code
+
+
+@pytest.mark.skipif(NODE is None, reason="node is required for the map's policy")
+def test_a_towns_name_is_never_set_through_another_towns_mark():
+    """World sweep 2026-12-11: "Rhosamro h", "Mara●ta's Rest" -- a town's
+    name drawn across another town's dot reads as a broken, doubled word.
+    The name gives way to every mark but its own; marks always stand."""
+    out = _run("""
+        const marks = [[100, 100, 106, 106], [140, 98, 148, 106]];
+        const entries = [
+          { id: 'crossing', boxes: [[110, 96, 190, 108]], own: 0 },
+          { id: 'clear', boxes: [[152, 96, 210, 108]], own: 1 },
+          { id: 'by its own', boxes: [[96, 96, 112, 108]], own: 0 },
+        ];
+        process.stdout.write(JSON.stringify(sharpen.clearOfMarks(entries, marks).map(e => e.id)));
+    """)
+    assert out == ["clear", "by its own"]
