@@ -1,0 +1,86 @@
+"""The player-facing Chronicle booklet (world/player_chronicle.py)."""
+from __future__ import annotations
+
+import io
+import json
+from pathlib import Path
+
+from pypdf import PdfReader
+
+from world import player_chronicle
+
+
+def _world(tmp_path: Path) -> str:
+    data = {"eras": [{
+        "id": "era_ash", "title": "The Age of Ash", "year_label": "Year 1–50",
+        "start_year": 1, "end_year": 51, "summary": "Two realms rose around the river.",
+        "order": 0, "events": [
+            {"id": "war", "type": "war", "title": "The Vale rises",
+             "description": "The Kingdom of Vale takes the river crossing.",
+             "year": 10, "participants": ["Kingdom of Vale"]},
+            {"id": "plague", "type": "disaster", "title": "The Grey Fever",
+             "description": "A plague closes the lower market.", "year": 20},
+            {"id": "secret", "type": "politics", "title": "The hidden pact",
+             "description": "The queen poisons the heir.", "year": 30, "hidden": True},
+        ]},
+    ], "active_era_id": "era_ash"}
+    (tmp_path / "historical_map.json").write_text(json.dumps(data), encoding="utf-8")
+    return str(tmp_path)
+
+
+def test_the_booklet_has_eras_realms_wars_plagues_and_famines(tmp_path):
+    book = player_chronicle.contents(_world(tmp_path))
+    text = player_chronicle.markdown(book)
+    assert "The Age of Ash" in text and "Two realms rose around the river." in text
+    assert "The Vale rises" in text and "Kingdom of Vale" in text
+    assert "The Grey Fever" in text
+    assert "The hidden pact" not in text and "poisons" not in text
+
+
+def test_the_booklet_leaves_out_gm_only_events_and_secret_blocks(tmp_path):
+    world = _world(tmp_path)
+    data = json.loads((Path(world) / "historical_map.json").read_text())
+    data["eras"][0]["events"].append({
+        "id": "gm", "type": "war", "title": "The GM's private war",
+        "description": "Only the GM knows.", "year": 40, "gm_only": True})
+    data["eras"][0]["events"].append({
+        "id": "secret-block", "type": "disaster", "title": "The public tremor",
+        "description": "The ground shakes.\n\n> [!secret] The cause\n> is a dragon.", "year": 41})
+    (Path(world) / "historical_map.json").write_text(json.dumps(data))
+    text = player_chronicle.markdown(player_chronicle.contents(world))
+    assert "private war" not in text and "Only the GM" not in text
+    assert "The public tremor" in text and "dragon" not in text
+
+
+def test_a_campaign_hides_its_unrevealed_play_events():
+    campaign = {"id": "campaign_1", "battles": [{"id": "b1", "player_visible": False}],
+                "living": {"revealed": []}}
+    hidden = {"source_event_id": "play:campaign_1:battle:b1"}
+    visible = {"source_event_id": "play:campaign_1:news:n1"}
+    campaign["living"]["revealed"] = [{"id": "n1"}]
+    assert player_chronicle._play_visible(hidden, campaign) is False
+    assert player_chronicle._play_visible(visible, campaign) is True
+    assert player_chronicle._play_visible(visible, None) is False
+
+
+def test_the_booklet_prints_as_a_pdf(tmp_path):
+    data = player_chronicle.pdf(_world(tmp_path))
+    assert data.startswith(b"%PDF")
+    assert PdfReader(io.BytesIO(data)).pages
+
+
+def test_the_export_route_prints_the_booklet(tmp_path):
+    from studio_routes.parsers import FileResponse
+    from studio_routes.world_exports import dispatch_world_export_route
+    root = tmp_path / "worlds"
+    world = root / "world_one"
+    world.mkdir(parents=True)
+    (world / "historical_map.json").write_text(
+        (Path(_world(tmp_path)) / "historical_map.json").read_text(), encoding="utf-8")
+    answer = dispatch_world_export_route(
+        "/api/worlds/world_one/export/player-chronicle", query={"format": ["md"]},
+        worlds_root=str(root))
+    assert isinstance(answer, FileResponse)
+    assert answer.download_name == "world_one_player_chronicle.md"
+    with open(answer.path, encoding="utf-8") as stream:
+        assert "The Age of Ash" in stream.read()

@@ -1082,6 +1082,37 @@ def get_session_sheet(world_id: str, world_dir: str, query: Query,
                         content_type="application/pdf" if fmt == "pdf" else "text/markdown")
 
 
+def get_player_chronicle(world_id: str, world_dir: str, query: Query,
+                         _params: Mapping[str, str]) -> RouteResponse:
+    """The player-safe Chronicle booklet as PDF, or Markdown with ``format=md``."""
+    import tempfile
+    from world import player_chronicle
+    try:
+        fmt = _query_value(query, "format", "pdf")
+        if fmt not in ("pdf", "md"):
+            raise ValueError("The player chronicle downloads as PDF or Markdown")
+        campaign = _query_value(query, "campaign", "") or None
+        if fmt == "pdf":
+            data = player_chronicle.pdf(world_dir, campaign, paper=_query_value(query, "paper", "a4"))
+        else:
+            data = player_chronicle.markdown(player_chronicle.contents(world_dir, campaign)).encode("utf-8")
+        directory = os.path.join(world_dir, "exports")
+        os.makedirs(directory, exist_ok=True)
+        target = os.path.join(directory, f"player-chronicle.{fmt}")
+        fd, temporary = tempfile.mkstemp(dir=directory, suffix=".tmp")
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(data)
+            replace_file(temporary, target)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        return JsonResponse(error_body(exc), 400)
+    return FileResponse(target, download_name=f"{_stem(world_dir)}_player_chronicle.{fmt}",
+                        content_type="application/pdf" if fmt == "pdf" else "text/markdown")
+
+
 def get_mbtiles(world_id: str, world_dir: str, query: Query,
                 _params: Mapping[str, str]) -> RouteResponse:
     """A saved whole-world sheet as an MBTiles pyramid for GIS and map apps."""
@@ -1842,6 +1873,8 @@ WORLD_EXPORT_ROUTES = (
                  get_story_canvas_export),
     _world_route("/api/worlds/{world_id}/export/session-sheet", "export/session-sheet",
                  get_session_sheet),
+    _world_route("/api/worlds/{world_id}/export/player-chronicle", "export/player-chronicle",
+                 get_player_chronicle),
     _world_route("/api/worlds/{world_id}/export/player-vault", "export/player-vault",
                  get_player_vault),
     _world_route("/api/worlds/{world_id}/export/player-atlas", "export/player-atlas",

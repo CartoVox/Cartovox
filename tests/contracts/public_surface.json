@@ -1470,6 +1470,7 @@
     "id:chronicle-pin-to": "input",
     "id:chronicle-pin-year": "input",
     "id:chronicle-play": "button",
+    "id:chronicle-player-chronicle": "a",
     "id:chronicle-realm-growth": "input",
     "id:chronicle-redo": "button",
     "id:chronicle-save-era": "button",

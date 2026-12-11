@@ -1848,6 +1848,17 @@ function setupChronicle() {
   dateViews?.init();
   connections?.init();
   const el = chronicleElements();
+  listen(document.getElementById('chronicle-player-chronicle'), 'click', event => {
+    const worldId = state.activeWorldId;
+    if (!worldId) {
+      event.preventDefault();
+      setChronicleStatus(t('Open a world before printing its player chronicle.'));
+      return;
+    }
+    const target = event.currentTarget;
+    target.href = `/api/worlds/${encodeURIComponent(worldId)}/export/player-chronicle?format=pdf`;
+    target.download = 'player-chronicle.pdf';
+  });
   listen(el.initialize, 'click', initializeChronicle);
   listen(el.emptyInitialize, 'click', initializeChronicle);
   listen(el.keepLoreDraft, 'click', initializeChronicle);

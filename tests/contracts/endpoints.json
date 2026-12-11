@@ -637,6 +637,7 @@
     "GET /api/worlds/{world_id}/export/offline-web-map": {"service": "world.offline_web_map", "side_effect": "derived-artifact-write"},
     "GET /api/worlds/{world_id}/export/owlbear-pack": {"service": "world.export", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/export/player-atlas": {"service": "world.export", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/export/player-chronicle": {"service": "world.export", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/export/player-handout": {"service": "world.export", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/export/player-vault": {"service": "world.export", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/export/polyhedral": {"service": "world.export", "side_effect": "read-only"},

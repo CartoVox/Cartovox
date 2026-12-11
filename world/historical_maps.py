@@ -173,7 +173,7 @@ def _normalise_event(value: Mapping[str, Any]) -> Dict[str, Any]:
     fallback = EVENT_TYPES[event_type]["colour"]
     participants = anno.unique_strings(value.get("participants"), limit=40,
                                        width=100, clean=_presentation_text)
-    return {
+    event = {
         "id": _text(value.get("id"), 100) or _id("event"),
         "type": event_type,
         "title": _presentation_text(value.get("title") or value.get("event"), 180) or "Untitled event",
@@ -205,6 +205,16 @@ def _normalise_event(value: Mapping[str, Any]) -> Dict[str, Any]:
         "led_from": anno.unique_strings(value.get("led_from"), limit=12, width=100, clean=_text),
         "updated_at": anno.timestamp(value.get("updated_at")),
     }
+    # Keep an author's or a campaign's visibility mark on the saved event.
+    # They are optional so older events and payloads keep their shape.
+    for key in ("hidden", "gm_only"):
+        if value.get(key) is True:
+            event[key] = True
+    if value.get("player_visible") is False:
+        event["player_visible"] = False
+    if str(value.get("visibility") or "").strip().lower() in ("hidden", "gm", "gm_only", "private"):
+        event["hidden"] = True
+    return event
 
 
 def _normalise_era(value: Mapping[str, Any], order: int) -> Dict[str, Any]:
@@ -212,7 +222,7 @@ def _normalise_era(value: Mapping[str, Any], order: int) -> Dict[str, Any]:
     # events. Saving an edit must keep every existing event in that era.
     rows = value.get("events") or []
     events = anno.normalise_children(rows, _normalise_event, len(rows))
-    return {
+    era = {
         "id": _text(value.get("id"), 100) or _id("era"),
         "title": _presentation_text(value.get("title") or value.get("era"), 160) or f"Era {order + 1}",
         "year_label": _presentation_text(value.get("year_label") or value.get("year"), 100) or "Undated",
@@ -227,6 +237,12 @@ def _normalise_era(value: Mapping[str, Any], order: int) -> Dict[str, Any]:
         "created_at": anno.timestamp(value.get("created_at")),
         "updated_at": anno.timestamp(value.get("updated_at")),
     }
+    for key in ("hidden", "gm_only"):
+        if value.get(key) is True:
+            era[key] = True
+    if value.get("player_visible") is False:
+        era["player_visible"] = False
+    return era
 
 
 #: Words that type a Chronicle event, matched from the start of a word so a

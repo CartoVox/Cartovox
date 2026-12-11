@@ -1,8 +1,10 @@
 """The Chronicle read by year: a dated war drawn, scrubbed through and compared across two years."""
+import io
 import json
 
 import pytest
 from playwright.sync_api import expect
+from pypdf import PdfReader
 
 from test_provinces_flow import WORLD_ID, province_page  # noqa: F401 (a world of its own)
 
@@ -116,3 +118,15 @@ def test_the_realms_grow_from_their_seats(province_page, tmp_path):
     timeline.fill("95")
     expect(growth).to_have_count(0)
     expect(page.locator("#chronicle-growth-note")).to_have_text("The realms stand at their borders.")
+
+
+def test_the_player_chronicle_downloads_a_pdf(province_page):
+    page = open_chronicle_with_a_war(province_page)
+    link = page.locator('#chronicle-player-chronicle')
+    expect(link).to_be_visible()
+    with page.expect_download() as download:
+        link.click()
+    data = download.value.path().read_bytes()
+    assert data.startswith(b'%PDF')
+    text = "\n".join(page_text.extract_text() or "" for page_text in PdfReader(io.BytesIO(data)).pages)
+    assert "The Salt War" in text and "Founding Era" in text
