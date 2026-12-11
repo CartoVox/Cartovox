@@ -2814,7 +2814,10 @@ def _drawn(result: Mapping[str, Any], factor: int, *, marine_biomes=False, relie
                 size, Image.Resampling.BICUBIC))
         return cubic(side)
 
-    land_side = _within_cells(height_pixels(land_side), land_side, sx, sy)
+    if relief_plate:
+        land_side = _above_datum(height_pixels(land_side), land_side, sx, sy)
+    else:
+        land_side = _within_cells(height_pixels(land_side), land_side, sx, sy)
     sea_side = _within_cells(height_pixels(sea_side), sea_side, sx, sy)
     # The sea floor's shelf breaks, canyons, ridge fabric and seamounts,
     # held within the saved cells under the window, and their rise in the
@@ -2866,6 +2869,26 @@ def _drawn(result: Mapping[str, Any], factor: int, *, marine_biomes=False, relie
         if out[name] is not None:
             out[name] = cubic(out[name]).astype(float)
     return out
+
+
+def _above_datum(values: np.ndarray, field: np.ndarray, sx, sy) -> np.ndarray:
+    """A relief plate's land heights (``values``, the bicubic surface over
+    ``field``) never below the datum where the four cells round a pixel
+    stand above it, nor below the least of them where they do not: a rim
+    is never drawn as land below sea level.
+
+    Held within the four cells (map_tiles._within_cells) as the World map's
+    saved tiles are, the surface was cut flat wherever it dipped past a
+    cell: in every valley, and wherever cells stand level, a carved
+    channel's floor and the sides of its corners among them. The plate
+    lights these pixels directly, and each flat was drawn as a small
+    octagon, a chain of them down every valley (CZ2b)."""
+    height, width = field.shape
+    x, y = np.floor(sx).astype(int), np.floor(sy).astype(int)
+    x0, x1 = np.clip(x, 0, width - 1), np.clip(x + 1, 0, width - 1)
+    y0, y1 = np.clip(y, 0, height - 1), np.clip(y + 1, 0, height - 1)
+    least = np.minimum.reduce((field[y0, x0], field[y0, x1], field[y1, x0], field[y1, x1]))
+    return np.maximum(values, np.minimum(least, 0.0))
 
 
 def _carried(classes: np.ndarray, known: np.ndarray, steps: int = 3) -> np.ndarray:

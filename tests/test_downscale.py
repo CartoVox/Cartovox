@@ -617,6 +617,36 @@ def _drawn_window():
             "channel_threshold_km2": 40.0, "scale": 4, "km_per_cell": 3.0}
 
 
+def test_a_carved_valley_is_drawn_without_flat_octagons_on_the_relief_plate():
+    # An island with a channel cut down a diagonal, its corner cells level
+    # with the step above them as erosion's last pass leaves them, and a
+    # run of cells standing level. Held within the four cells round each
+    # pixel, the plate's surface was cut flat wherever it dipped past a
+    # cell, in the valley and over every level cell, and the light drew
+    # each flat as a small octagon. Now no pixel above the sea is drawn
+    # dead flat, and none dips below the datum.
+    window = _drawn_window()
+    elevation = window["elevation"].copy()
+    land = window["land"]
+    for step in range(7):
+        row, column = 6 + step, 11 + step
+        elevation[row, column] -= 40.0 - 3.0 * step
+    for step in range(6):
+        row, column = 6 + step, 11 + step
+        level = max(elevation[row, column], elevation[row + 1, column + 1])
+        elevation[row, column + 1] = min(elevation[row, column + 1], level)
+        elevation[row + 1, column] = min(elevation[row + 1, column], level)
+    elevation[16, 12:16] = elevation[16, 12]
+    window = dict(window, elevation=elevation)
+    drawn = ds._drawn(window, 8, relief_plate=True)
+    z, inside = drawn["elevation"], drawn["land"]
+    flat = np.zeros(z.shape, dtype=bool)
+    flat[1:-1, 1:-1] = ((z[1:-1, 1:-1] == z[:-2, 1:-1]) & (z[1:-1, 1:-1] == z[2:, 1:-1])
+                        & (z[1:-1, 1:-1] == z[1:-1, :-2]) & (z[1:-1, 1:-1] == z[1:-1, 2:]))
+    assert int((flat & inside).sum()) == 0
+    assert float(z[inside].min()) >= 0.0
+
+
 def test_a_window_is_drawn_for_the_screen_with_its_rivers_and_coast_as_lines(tmp_path):
     from PIL import Image
     result = _drawn_window()
