@@ -527,6 +527,10 @@ def procedural_surface(world_dir: str, rid: str, level: str, sf, window: Sequenc
     treeline = cfg.treeline_base_m - cfg.treeline_fall_m_per_deg * treeline_lat_deg(
         np.nan_to_num(lat), cfg)
     grows = treeline > 300.0
+    # A summer too warm for a tree line (biomes.ALPINE_SUMMER_MARGIN_C).
+    from .biomes import ALPINE_SUMMER_MARGIN_C, biome_lines
+    treeline = np.where(warmest >= biome_lines(cfg)["tundra"] + ALPINE_SUMMER_MARGIN_C,
+                        np.inf, treeline)
 
     # Where a fine land cell's surface comes from: its simulated cell, or the
     # nearest land cell above where the fine coast reaches past that one's.

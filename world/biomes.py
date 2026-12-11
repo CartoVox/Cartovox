@@ -90,7 +90,7 @@ FLOODED_GRASS_DRY_WET_MAX_RATIO = 0.4
 
 
 def refine_grasslands(out, *, elev, treeline_m, slope, climate, aridity,
-                      seasonal_flood=None, polar_warmest_c=None):
+                      seasonal_flood=None, polar_warmest_c=None, above_line=None):
     """Refine open hosts; retain mixed grass, cold steppe and dry savanna.
 
     Rain thresholds are authoring approximations within already open,
@@ -99,6 +99,10 @@ def refine_grasslands(out, *, elev, treeline_m, slope, climate, aridity,
     growing summer and gentler terrain near the local treeline. Flooded grass
     uses a broad river/delta footprint plus a wet/dry climate contrast; it is
     seasonal inundation *potential*, not observed flood duration.
+
+    ``above_line`` is ground over the tree line's height that a warm summer
+    kept out of the alpine zone (`treeline_height_m`): near the line it is
+    upland grass as the alpine ground there would have been.
     """
     idx = BIOME_INDEX
     out = np.asarray(out, dtype=np.int16).copy()
@@ -115,6 +119,8 @@ def refine_grasslands(out, *, elev, treeline_m, slope, climate, aridity,
     open_host = np.isin(out, [idx[key] for key in GRASSLAND_CLASSES
                             if key != "flooded_grassland"])
     upland_host = open_host | (out == idx["alpine"])
+    if above_line is not None:
+        upland_host = upland_host | np.asarray(above_line, dtype=bool)
     montane = (upland_host & (elev >= MONTANE_MIN_ELEVATION_M)
                & (treeline_m > 300.0)
                & (elev >= treeline_m - MONTANE_TREE_MARGIN_M)
@@ -166,6 +172,16 @@ POLAR_WARMEST_C = 10.0
 #: summer stayed a degree below freezing was labelled an ice-cap climate
 #: and drawn as green tundra (docs/scientific-evidence/ice-line-2026-11-12).
 ICE_CAP_WARMEST_C = 0.0
+#: How far over the polar line (°C) a summer may run and still stand above
+#: the tree line. The alpine zone is drawn where the ground rises past a
+#: height that falls with latitude (`alpine_ground`), which is Earth's tree
+#: line only while Earth's summers come with it: on a desert planet the
+#: plains at 70° are 1,100 m high with 21 °C summers, and the height rule
+#: drew a belt of bare alpine rock round both poles; a pangaea's lake-strewn
+#: lowlands at 68° (Dwa, 22 °C summers) went the same way. Real tree lines
+#: sit near a 10 °C warmest month; five degrees over it no summer is cold
+#: enough to keep the trees out, so the ground keeps its climate's class.
+ALPINE_SUMMER_MARGIN_C = 5.0
 #: The classes drawn only where no month reaches ``POLAR_WARMEST_C``.
 POLAR_CLASSES = ("tundra", "polar_desert", "ice_cap")
 #: Warm of the polar line, a coldest month below this (°C) is the boreal
@@ -421,6 +437,20 @@ def biome_lines(cfg):
     lines["ice"] = min(lines["ice"], lines["tundra"])
     lines["desert"] = min(lines["desert"], lines["grassland"])
     return lines
+
+
+def treeline_height_m(grid, cfg, t_hot=None) -> np.ndarray:
+    """The height (m) the alpine zone starts above: ``treeline_base_m`` at
+    the equator, less ``treeline_fall_m_per_deg`` each degree, and nowhere
+    where the warmest season ``t_hot`` is :data:`ALPINE_SUMMER_MARGIN_C`
+    over the world's polar line (see that constant)."""
+    from .disc_shape import treeline_lat_deg
+    height = (float(cfg.treeline_base_m) - float(cfg.treeline_fall_m_per_deg)
+              * treeline_lat_deg(grid.lat2d_deg, cfg))
+    if t_hot is None:
+        return height
+    warm = np.asarray(t_hot, dtype=float) >= biome_lines(cfg)["tundra"] + ALPINE_SUMMER_MARGIN_C
+    return np.where(warm, np.inf, height)
 
 
 #: The map-reading classes a biome guide can set, and how much each one
@@ -995,10 +1025,8 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
     # latitude (~4,300 m at the equator, ~1,000 m at 60°, sea level by ~78°).
     # It must fall gently: a steeper law drives the treeline underground in the
     # subpolar zone and mislabels every cold upland as alpine rock, which wipes
-    # out tundra and taiga entirely.
-    from .disc_shape import treeline_lat_deg
-    treeline_m = cfg.treeline_base_m - cfg.treeline_fall_m_per_deg * treeline_lat_deg(
-        grid.lat2d_deg, cfg)
+    # out tundra and taiga entirely. A warm summer lifts it out of reach.
+    treeline_m = treeline_height_m(grid, cfg, t_hot)
     # Only meaningful where trees could grow at all; past that latitude the
     # polar branch above already has the right answer.
     alpine = L & (elev > treeline_m) & (treeline_m > 300.0)
@@ -1069,7 +1097,11 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
         for code, key in enumerate(painted["class_ids"]):
             if key == "wetland":
                 seasonal_flood &= np.asarray(painted["classes"]) != code
-    out = refine_grasslands(out, elev=elev, treeline_m=treeline_m, slope=slope,
+    # Upland grass hugs the height line itself (its own summer test keeps it
+    # off ground too warm or too cold for it).
+    height_line = treeline_height_m(grid, cfg)
+    out = refine_grasslands(out, elev=elev, treeline_m=height_line, slope=slope,
+                           above_line=L & (elev > height_line) & ~alpine,
                            climate=climate, aridity=aridity,
                            seasonal_flood=seasonal_flood,
                            polar_warmest_c=lines["tundra"])
@@ -1092,7 +1124,9 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
     # or a long dry season holds open.
     water = smoothstep(*CANOPY_EVAPORATIVE_FRACTION, soil_water.evaporative_fraction * wood)
     steep = smoothstep(0.06, 0.012, slope)
-    above_treeline = smoothstep(0.0, 700.0, treeline_m - elev)
+    # The canopy thins up to the height line itself, as it always has: a warm
+    # summer keeps the class, not a closed forest on the heights.
+    above_treeline = smoothstep(0.0, 700.0, height_line - elev)
     canopy = warmth * water * (0.55 + 0.45 * steep) * above_treeline
     canopy = np.where(L, np.clip(canopy, 0.0, 1.0), 0.0)
     canopy = grid.smooth(canopy, passes=2, weight=0.35) * L

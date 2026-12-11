@@ -557,9 +557,8 @@ def apply_zones(climate, grid, land, zones: Sequence[Mapping[str, Any]], *,
                          mask_climates=mask_climates, seed=seed, anchors=anchors)
     fields["temperature_cooling_c"] = cooling_targets(climate, fields, land)
     # The biome map's alpine zone (`biomes.classify`).
-    from .disc_shape import treeline_lat_deg
-    treeline = (float(cfg.treeline_base_m)
-                - float(cfg.treeline_fall_m_per_deg) * treeline_lat_deg(grid.lat2d_deg, cfg))
+    from .biomes import treeline_height_m
+    treeline = treeline_height_m(grid, cfg, getattr(climate, "temp_warmest", None))
     fields["precip_target_mm"] = dryness_targets(cfg, climate, fields, land,
                                                  elevation=elevation,
                                                  area=grid.cell_area_km2,

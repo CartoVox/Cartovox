@@ -598,6 +598,11 @@ def _downscale_biomes(fields, window, cfg, z, land, lake, climate, rain, fine_la
     # The tree line is the one boundary the fine relief genuinely resolves.
     treeline = (float(getattr(cfg, "treeline_base_m", 4300.0))
                 - float(getattr(cfg, "treeline_fall_m_per_deg", 55.0)) * np.abs(fine_lat))[:, None]
+    if warm is not None:
+        # A summer too warm for a tree line (biomes.ALPINE_SUMMER_MARGIN_C).
+        from .biomes import ALPINE_SUMMER_MARGIN_C
+        treeline = np.where(np.asarray(warm) >= lines["tundra"] + ALPINE_SUMMER_MARGIN_C,
+                            np.inf, treeline)
     alpine = land & (z > treeline) & (treeline > 300.0)
     below = land & (best == BIOME_INDEX["alpine"]) & (z < treeline - 150.0)
     if below.any():
