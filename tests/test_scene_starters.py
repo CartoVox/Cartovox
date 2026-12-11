@@ -12,16 +12,28 @@ const defaults={kind:'mountain',name:'Mountain',x:50,y:50,size:2,aspect:1,angle:
 const rows=[];
 for(const id of ['tavern','market','gate','harbour','battlefield']){
  const objects=tools.layout(id,defaults,2);
- rows.push({id,count:objects.length,kinds:[...new Set(objects.map(x=>x.kind))],names:objects.map(x=>x.name)});
+ rows.push({id,count:objects.length,kinds:[...new Set(objects.map(x=>x.kind))],names:objects.map(x=>x.name),
+   textures:objects.filter(x=>x.texture).map(x=>x.texture),rings:objects.filter(x=>x.rings?.length).length,
+   windows:objects.filter(x=>x.kind==='window').length,banners:objects.filter(x=>x.kind==='banner').map(x=>x.fill)});
 }
 out(rows);
 """)
     by = {row['id']: row for row in result}
-    assert by['tavern']['count'] >= 20 and {'path', 'house_roof', 'brazier', 'chair'} <= set(by['tavern']['kinds'])
-    assert by['market']['count'] >= 15 and {'rectangle', 'market_stall', 'well', 'palm_canopy'} <= set(by['market']['kinds'])
-    assert by['gate']['count'] >= 10 and {'line', 'castle', 'banner'} <= set(by['gate']['kinds'])
-    assert by['harbour']['count'] >= 12 and {'rectangle', 'path', 'ship', 'house_roof'} <= set(by['harbour']['kinds'])
-    assert by['battlefield']['count'] >= 15 and {'tent_top', 'campfire', 'standing_stone'} <= set(by['battlefield']['kinds'])
+    # The starters are lived-in places now: city-plan house forms, windows,
+    # textured ground and the props a scene needs to read at a glance.
+    assert by['tavern']['count'] >= 35 and {'polygon', 'window', 'brazier', 'chair', 'wagon'} <= set(by['tavern']['kinds'])
+    assert by['tavern']['rings'] >= 8 and by['tavern']['windows'] >= 12
+    assert {'scene-texture-grass', 'scene-texture-cobbles'} <= set(by['tavern']['textures'])
+    assert by['market']['count'] >= 30 and {'polygon', 'market_stall', 'well', 'window', 'brazier'} <= set(by['market']['kinds'])
+    assert by['market']['rings'] >= 6 and by['market']['windows'] >= 8
+    assert {'scene-texture-dirt', 'scene-texture-flagstones'} <= set(by['market']['textures'])
+    assert by['gate']['count'] >= 15 and {'line', 'castle', 'tent_top', 'campfire'} <= set(by['gate']['kinds'])
+    assert {'scene-texture-grass', 'scene-texture-cobbles'} <= set(by['gate']['textures'])
+    assert by['harbour']['count'] >= 30 and {'polygon', 'path', 'ship', 'window', 'brazier'} <= set(by['harbour']['kinds'])
+    assert by['harbour']['rings'] >= 4 and {'scene-texture-water', 'scene-texture-cobbles', 'scene-texture-flagstones'} <= set(by['harbour']['textures'])
+    assert by['battlefield']['count'] >= 25 and {'tent_top', 'campfire', 'standing_stone', 'banner'} <= set(by['battlefield']['kinds'])
+    assert {'scene-texture-grass', 'scene-texture-dirt'} <= set(by['battlefield']['textures'])
+    assert '#8a3b34' in by['battlefield']['banners'] and '#35536b' in by['battlefield']['banners']
 
 
 def test_a_scene_relief_layer_can_be_saved_in_a_standalone_scene():

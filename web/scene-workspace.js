@@ -251,9 +251,9 @@ window.AtlasSceneWorkspace = {init() {
       template.value = value;
       template.dispatchEvent(new Event('change', {bubbles: true}));
       node('btn-scene-create').click();
-      const time = {tavern: 'evening', battlefield: 'morning', harbour: 'morning'}[value];
+      const time = {tavern: 'evening', market: 'day', gate: 'morning', battlefield: 'morning', harbour: 'morning'}[value];
       if (time && globalThis.CartoVoxSceneStudio?.timeOfDay(time)) timeSelect.value = time;
-      if (['tavern', 'battlefield'].includes(value)) globalThis.CartoVoxSceneStudio?.lightFires();
+      globalThis.CartoVoxSceneStudio?.lightFires();
     });
     quickRow.append(button);
   }

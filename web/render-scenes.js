@@ -64,6 +64,38 @@
     if(!Object.hasOwn(templates,id))throw Error(t('Unknown scene layout.'));
     const objects=[];
     function add(kind,x,y,size,other={}){objects.push({...JSON.parse(JSON.stringify(defaults)),id:crypto.randomUUID(),kind,name:kind[0].toUpperCase()+kind.slice(1),x,y,size,...other});}
+    const tile=(kind,size=4)=>globalThis.AtlasSceneTextures?.tile?.(kind,40)??size;
+    const surface=(kind,x,y,size,aspect,color,angle=0,name='Ground')=>
+      add('polygon',x,y,size,{aspect,angle,points:[[-1,-1],[1,-1],[1,1],[-1,1]],fill:color,stroke:'#5a503f',width:.8,
+        texture:kind?`scene-texture-${kind}`:'',texture_tile:kind?tile(kind):0,name});
+    const ground=(kind,color,name='Ground')=>surface(kind,50,50,100,2,color,0,name);
+    const road=(kind,color,x=50,y=50,size=90,aspect=.26,angle=90,name='Road')=>
+      surface(kind,x,y,size,aspect,color,angle,name);
+
+    /* Houses take the city builder's plan forms, not a rectangle stamp: an L
+       or T wing, a U with its yard open, or a courtyard with a hole, under a
+       roof of the climate's material. The shape is what the plan shows; the
+       kit stands it up in the isometric view. */
+    const roofs={tile:'#a7613f',slate:'#7d7f86',thatch:'#c2a466',shingle:'#8c6c4d',lead:'#8a929a',copper:'#79a596',plaster:'#e2d4b4'};
+    const houseRings={
+      L:[[-1,-1],[1,-1],[1,-.08],[-.12,-.08],[-.12,1],[-1,1]],
+      T:[[-1,-1],[1,-1],[1,-.08],[.32,-.08],[.32,1],[-.32,1],[-.32,-.08],[-1,-.08]],
+      U:[[-1,-1],[1,-1],[1,1],[.42,1],[.42,.08],[-.42,.08],[-.42,1],[-1,1]],
+      courtyard:[[-1,-1],[1,-1],[1,1],[-1,1]],
+      long:[[-1,-.55],[1,-.55],[1,.55],[-1,.55]],
+      rect:[[-1,-1],[1,-1],[1,1],[-1,1]],
+    };
+    const house=(form,x,y,size,angle=0,material='tile',label=null)=>{
+      const outer=houseRings[form]||houseRings.rect;
+      const rings=form==='courtyard'?[outer,[[-.48,-.48],[.48,-.48],[.48,.48],[-.48,.48]]]:[outer];
+      add('polygon',x,y,size,{angle,rings,fill:roofs[material]||roofs.tile,stroke:'#3b2a20',width:.7,
+        name:label||`${form==='courtyard'?'Courtyard':form} house, ${material} roof`,height:12,shadow:.28});
+      const a=Number(angle)*Math.PI/180, w=Math.max(1.1,size*.17);
+      const at=(lx,ly)=>windowAt(x+lx*Math.cos(a)-ly*Math.sin(a),y+lx*Math.sin(a)+ly*Math.cos(a),w,angle);
+      at(size*.55,-size*.24); at(size*.42,size*.3);
+    };
+    const windowAt=(x,y,size=1.1,angle=0)=>add('window',x,y,size,{angle,fill:'#c9dde0',stroke:'#3b2a20',width:.35,name:'Window',height:1});
+    const person=(x,y,name='Citizen',color='#8b4a3b')=>add('ellipse',x,y,1.25,{fill:color,stroke:'#2f241e',width:.4,name,height:2});
     if(id==='hall'){
       // The floor lies flat; the walls stand ten units tall and block sight
       // (render-sight.js, and the tabletop export), with a door in the
@@ -99,11 +131,12 @@
     }else if(id==='tavern'){
       // A street of inns: doors and benches face the road, a sign over the
       // busiest door, and lamps where the street turns.
-      add('path',50,50,92,{points:[[-1,.1],[-.55,.02],[-.12,-.03],[.34,.02],[.66,-.02],[1,.08]],width:17,
-        stroke:'#ae9c77',fill:'none',name:'Tavern street',cap:'round',handles:[]});
-      for(const [x,y,angle]of [[30,17,0],[30,32,0],[30,67,0],[30,82,0],[70,17,180],[70,32,180],[70,67,180],[70,82,180]])
-        add('house_roof',x,y,8.2,{angle,fill:'#9c5a3f',shadow:.4,name:'Inn',height:15});
-      for(const [x,y]of [[31,25],[69,25],[31,75],[69,75]])
+      ground('grass','#96a274');
+      road('cobbles','#a8916b',50,50,88,.26,90,'Cobbled street');
+      const inns=[['L',30,17,0,'tile'],['T',30,32,0,'slate'],['U',30,67,0,'thatch'],['courtyard',30,82,0,'tile'],
+        ['L',70,17,180,'shingle'],['T',70,32,180,'tile'],['U',70,67,180,'slate'],['courtyard',70,82,180,'thatch']];
+      for(const [form,x,y,angle,material]of inns)house(form,x,y,8.2,angle,material,'Inn');
+      for(const [x,y]of [[40,36],[60,36],[40,64],[60,64]])
         add('brazier',x,y,1.7,{fill:'#5a5048',shadow:.3,name:'Street brazier',height:3});
       for(const [x,y]of [[43,37],[57,63]]) add('table_round',x,y,2.1,{fill:'#8a6440',name:'Tavern table',height:3});
       for(const [x,y,angle]of [[40,37,90],[46,37,90],[54,63,90],[60,63,90]])add('chair',x,y,3.1,{angle,fill:'#8a6440',name:'Bench',height:2});
@@ -112,23 +145,33 @@
       add('banner',48,29,3.2,{angle:90,fill:'#9b3d31',name:"Innkeeper's sign",height:10});
       add('tree_canopy',13,44,8,{fill:'#6f8a52',shadow:.35,name:'Elm',height:20});
       add('tree_canopy',87,55,7,{fill:'#6f8a52',shadow:.35,name:'Elm',height:20});
+      for(const [x,y]of [[23,55],[77,42]])add('wagon',x,y,2.8,{fill:'#94693f',name:'Delivery cart',height:5});
+      for(const [x,y,name,color]of [[44,33,'Innkeeper','#7a3b32'],[56,66,'Traveller','#35536b'],[29,47,'Citizen','#8b4a3b'],[71,50,'Citizen','#6b5437']])person(x,y,name,color);
+      add('market_stall',47,53,3.4,{fill:'#b58f3d',name:'Bread stall',height:8});
     }else if(id==='market'){
       // A medina market: a paved, shaded square with its stalls in rows, a
       // well at the crossing and the houses shoulder to shoulder around it.
-      add('rectangle',50,50,27,{aspect:1.15,fill:'#d8c8a5',stroke:'#a39171',name:'Market square'});
+      ground('dirt','#9b8b6c');
+      surface('flagstones',50,50,28,1.15,'#cbb998',0,'Market paving');
       add('well',50,50,3.1,{fill:'#9a9488',name:'Market well',height:3});
       for(const [x,y]of [[38,40],[62,40],[38,60],[62,60]])add('market_stall',x,y,4.4,{fill:'#c9a13b',name:'Market stall',height:8});
       for(const [x,y]of [[32,48],[68,48],[47,34],[53,66]])add('market_stall',x,y,3,{fill:'#c9b48a',name:'Awning',height:6});
-      for(const [x,y,angle]of [[30,16,0],[50,13,0],[70,16,0],[27,84,0],[50,87,0],[73,84,0]])
-        add('house_roof',x,y,8.5,{angle,fill:'#b07a5a',shadow:.35,name:'Medina house',height:13});
+      const medina=[['U',30,16,0,'tile'],['courtyard',50,13,0,'plaster'],['T',70,16,0,'tile'],
+        ['L',27,84,0,'thatch'],['courtyard',50,87,0,'tile'],['U',73,84,0,'plaster']];
+      for(const [form,x,y,angle,material]of medina)house(form,x,y,8.5,angle,material,'Medina house');
       for(const [x,y]of [[18,34],[82,34],[18,66],[82,66]])
         add('palm_canopy',x,y,4.2,{fill:'#7d9a4e',shadow:.35,name:'Palm',height:20});
       for(const [x,y]of [[42,45],[58,55],[45,59],[55,41]])add('barrel',x,y,1.5,{fill:'#94693f',name:'Barrel',height:4});
+      for(const [x,y]of [[34,54],[66,46],[48,42],[52,58]])add('crate',x,y,1.4,{fill:'#b48a57',name:'Produce crate',height:3});
+      for(const [x,y]of [[33,33],[67,33],[33,67],[67,67]])add('brazier',x,y,1.6,{fill:'#5a5048',name:'Market brazier',height:3});
+      add('wagon',26,50,3.2,{fill:'#94693f',name:'Market cart',height:5});
+      for(const [x,y,name,color]of [[41,35,'Trader','#7a3b32'],[59,65,'Shopper','#35536b'],[35,64,'Citizen','#8b4a3b'],[64,38,'Citizen','#6b5437']])person(x,y,name,color);
       add('banner',50,24,2.7,{angle:0,fill:'#7d3f70',name:'Souk banner',height:10});
     }else if(id==='gate'){
       // A castle gate: a curtain wall with its gatehouse, the road through,
       // and a camp of retainers waiting under the towers.
-      add('path',50,50,88,{angle:90,points:[[-1,0],[1,0]],width:18,stroke:'#ae9c77',fill:'none',name:'Gate road',cap:'butt'});
+      ground('grass','#95a072');
+      road('cobbles','#a8916b',50,50,88,.26,0,'Gate road');
       add('line',50,39,72,{angle:0,points:[[-1,0],[1,0]],width:12,height:10,stroke:'#4b4034',name:'Curtain wall'});
       add('castle',50,33,7.5,{fill:'#a89f8c',stroke:'#493d30',name:'Gatehouse',height:18});
       for(const [x,y]of [[34,33],[66,33]])add('banner',x,y,2.2,{angle:0,fill:'#7d2f2f',name:'Banner',height:9});
@@ -136,31 +179,47 @@
       for(const [x,y]of [[45,62],[55,62]])add('campfire',x,y,1.3,{fill:'#e2944d',name:'Campfire'});
       for(const [x,y]of [[26,48],[74,48]])add('tree_canopy',x,y,8,{fill:'#6f8a52',shadow:.35,name:'Tree',height:20});
       add('wagon',50,72,3.4,{fill:'#94693f',name:'Supply wagon',height:5});
+      for(const [x,y]of [[34,62],[66,62]])add('crate',x,y,1.6,{fill:'#b48a57',name:'Supply crate',height:3});
+      for(const [x,y,name,color]of [[43,45,'Guard','#7a3b32'],[57,45,'Guard','#35536b'],[47,68,'Retainer','#6b5437'],[53,68,'Retainer','#7a3b32']])person(x,y,name,color);
     }else if(id==='harbour'){
       // A working harbour: the sea along the top, a quay road below it, and
       // warehouses, crates and ships at the water.
-      add('rectangle',50,16,30,{aspect:4,fill:'#6f98a8',stroke:'#5f8495',name:'Harbour water'});
-      add('path',50,38,78,{angle:0,points:[[-1,0],[1,0]],width:16,stroke:'#ae9c77',fill:'none',name:'Quay road',cap:'round'});
-      add('path',50,48,78,{angle:0,points:[[-1,0],[1,0]],width:5,stroke:'#7a6b58',fill:'none',name:'Quay edge'});
-      for(const [x,y,angle]of [[24,58,0],[44,60,0],[64,58,0],[84,60,0]])
-        add('house_roof',x,y,8,{angle,fill:'#8d6043',shadow:.4,name:'Warehouse',height:15});
+      ground('dirt','#a29373');
+      add('polygon',50,12,92,{aspect:2.2,points:[[-1,-.8],[1,-.8],[1,.02],[.8,.008],[.55,.024],[.3,.01],[.05,.02],[-.2,.008],[-.5,.022],[-.78,.01],[-1,.018]],
+        fill:'#6f98a8',stroke:'#5f8495',width:1,texture:'scene-texture-water',texture_tile:tile('water',32),name:'Harbour water'});
+      add('path',50,29,94,{points:[[-1,0],[-.7,.05],[-.4,-.03],[-.1,.05],[.2,-.02],[.5,.06],[.8,-.02],[1,.04]],width:2.2,
+        stroke:'#d9cdb0',fill:'none',name:'Shoreline foam',height:0});
+      road('cobbles','#a8916b',50,48,70,.26,90,'Quay road');
+      surface('flagstones',50,37,80,.26,'#c2b08f',90,'Quay');
+      const warehouses=[['long',24,70,0,'slate'],['U',44,71,0,'shingle'],['long',64,70,0,'thatch'],['T',84,71,0,'slate']];
+      for(const [form,x,y,angle,material]of warehouses)house(form,x,y,7.6,angle,material,'Warehouse');
+      for(const [x,y]of [[22,45],[78,45]])add('brazier',x,y,1.6,{fill:'#5a5048',name:'Quay brazier',height:3});
       for(const [x,y]of [[30,43],[58,43],[78,43]]) add('crate',x,y,1.7,{fill:'#b48a57',name:'Cargo crate',height:3});
       for(const [x,y]of [[35,50],[55,50],[75,50]]) add('barrel',x,y,1.5,{fill:'#94693f',name:'Barrel',height:4});
       for(const [x,y,angle]of [[28,17,0],[72,17,0]])add('ship',x,y,7.5,{angle,fill:'#6e4f31',name:'Sailing ship',height:9});
       for(const [x,y]of [[20,30],[82,30]])add('banner',x,y,2.2,{angle:0,fill:'#355f78',name:'Quay banner',height:8});
+      for(const [x,y]of [[28,37],[75,37]])add('wagon',x,y,3,{fill:'#94693f',name:'Cargo wagon',height:5});
+      for(const [x,y,name,color]of [[42,35,'Docker','#7a3b32'],[60,35,'Docker','#35536b'],[50,56,'Merchant','#6b5437'],[66,47,'Citizen','#8b4a3b']])person(x,y,name,color);
+      add('market_stall',50,33,3.2,{fill:'#b58f3d',name:'Fish stall',height:8});
     }else if(id==='battlefield'){
       // A dawn field: two camps, a road between, mist in the hollows and
       // the old standing stones at the ridge.
-      add('path',50,50,95,{points:[[-1,.35],[-.6,.15],[-.2,.05],[.25,-.02],[.65,-.12],[1,-.3]],width:15,
-        stroke:'#ae9c77',fill:'none',name:'Battlefield road',cap:'round',handles:[]});
+      ground('grass','#a9b17a');
+      add('polygon',50,32,72,{aspect:1.8,points:[[-1,-.3],[-.7,-.55],[-.1,-.35],[.4,-.5],[.9,-.1],[.5,.35],[-.2,.3],[-.8,.15]],
+        fill:'#b8b984',stroke:'#87935f',width:.6,texture:'scene-texture-grass',texture_tile:tile('grass',40),name:'Ridge'});
+      surface('dirt',50,50,92,.26,'#9b8765',82,'Battlefield road');
       for(const [x,y]of [[13,18],[19,32],[12,72],[20,84],[84,20],[79,38],[88,70],[82,85]])
         add('tree_canopy',x,y,7.4,{fill:'#5c7444',shadow:.3,name:'Battlefield tree',height:20});
       for(const [x,y,angle]of [[35,24,-12],[44,18,8],[62,78,8],[53,84,-10]])add('tent_top',x,y,3.6,{angle,fill:'#cdb48a',shadow:.25,name:'Camp tent',height:7});
-      for(const [x,y]of [[34,32],[66,67]])add('campfire',x,y,1.4,{fill:'#e2944d',name:'Campfire'});
+      for(const [x,y]of [[31,39],[69,61]])add('campfire',x,y,1.4,{fill:'#e2944d',name:'Campfire'});
       for(const [x,y]of [[39,26],[60,63]])add('banner',x,y,2.4,{angle:0,fill:'#8a3b34',name:'War banner',height:9});
       for(const [x,y]of [[50,26],[49,74]])add('standing_stone',x,y,2.6,{fill:'#9a968c',name:'Standing stone',height:8});
       for(const [x,y]of [[45,44],[55,56]])add('bush',x,y,2.2,{fill:'#7f9a5c',name:'Bramble',height:3});
       add('pond',50,66,10,{fill:'#7fa6ad',name:'Marsh pool'});
+      for(const [x,y]of [[28,20],[72,80]])add('banner',x,y,2.6,{angle:0,fill:'#8a3b34',name:'Red banner',height:9});
+      for(const [x,y]of [[38,22],[62,78]])add('banner',x,y,2.6,{angle:0,fill:'#35536b',name:'Blue banner',height:9});
+      for(const [x,y,name,color]of [[38,32,'Red guard','#8a3b34'],[43,36,'Red guard','#8a3b34'],[57,62,'Blue guard','#35536b'],[62,58,'Blue guard','#35536b'],[50,46,'Herald','#6b5437']])person(x,y,name,color);
+      add('wagon',36,50,3,{fill:'#94693f',name:'Baggage cart',height:5});
     }
     return fit(objects,aspect);
   }

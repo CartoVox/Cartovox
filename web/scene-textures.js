@@ -17,6 +17,7 @@
     flagstones:{name:'Flagstones',cells:2},
     planks:{name:'Planks',cells:2},
     grass:{name:'Grass',cells:2},
+    dirt:{name:'Dirt',cells:2},
     sand:{name:'Sand',cells:2},
     water:{name:'Water',cells:3},
     deep_water:{name:'Deep water',cells:3},
@@ -102,6 +103,15 @@
           const lean=jitter(4),tall=5+rand()*6;
           out.push({type:'curve',points:[[x+blade*1.6,y],[x+blade*1.6+lean*.3,y-tall*.5],[x+blade*1.6+lean*.7,y-tall*.8],[x+blade*1.6+lean,y-tall]],stroke:green,width:1.2});
         }
+      }
+    }else if(kind==='dirt'){
+      ground('#9b8765');
+      for(let i=0;i<7;i++)out.push({type:'ellipse',x:rand()*SIZE,y:rand()*SIZE,rx:28+rand()*38,ry:18+rand()*26,angle:jitter(1.2),
+        fill:rand()<.5?'rgba(166,145,108,.3)':'rgba(97,77,54,.22)'});
+      for(let i=0;i<90;i++)out.push({type:'ellipse',x:rand()*SIZE,y:rand()*SIZE,rx:1.2+rand()*2.4,ry:.8+rand()*1.4,angle:jitter(1),fill:rand()<.5?'rgba(76,60,43,.45)':'rgba(218,197,157,.4)'});
+      for(let i=0;i<5;i++){
+        const x=rand()*SIZE,y=rand()*SIZE,w=14+rand()*22;
+        out.push({type:'curve',points:[[x,y],[x+w*.3,y+jitter(5)],[x+w*.7,y+jitter(5)],[x+w,y]],stroke:'rgba(110,86,58,.32)',width:1});
       }
     }else if(kind==='sand'){
       ground('#d8c493');
