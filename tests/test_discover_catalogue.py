@@ -223,6 +223,9 @@ def test_the_page_filters_by_every_chosen_tag_and_rarity():
     assert.ok(discover.searchRows(rows, 'ocean volcanic').some(row => row.id === 'boiling-necklace'));
     assert.equal(discover.timeText({{seconds:[15, 60]}}), 'About 1 min');
     assert.equal(discover.timeText({{seconds:[60, 240]}}), 'About 1 min to 4 min');
+    // A fixed recipe's measured size, not a tier band it outgrew (QA116S turn 4).
+    assert.equal(discover.diskText({{bytes:[127254720, 256410240], measured_bytes: 349900000}}), '350 MB on disk');
+    assert.equal(discover.diskText({{bytes:[127254720, 256410240]}}), '127 MB to 256 MB on disk');
     """
     result = subprocess.run([NODE, "-e", script], text=True, capture_output=True, timeout=20)
     assert result.returncode == 0, result.stderr

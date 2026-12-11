@@ -123,7 +123,11 @@
     return t('{count} MB', { count: Math.round(Number(bytes) / 1e6) });
   }
 
+  /* A catalogue world is one fixed recipe, so what its build measured is
+     what it takes: Create's band for its tier ran below it for 24 of 50. */
   function diskText(estimate) {
+    const measured = Number(estimate?.measured_bytes);
+    if (Number.isFinite(measured) && measured > 0) return t('{size} on disk', { size: megabytes(measured) });
     const [low, high] = estimate?.bytes || [];
     if (!Number.isFinite(low) || !Number.isFinite(high)) return '';
     return t('{low} to {high} on disk', { low: megabytes(low), high: megabytes(high) });
