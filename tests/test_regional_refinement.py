@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from world.storage import CACHE_DIRS
 from world import (
     regional_refinement_geometry,
     regional_refinement_hydrology,
@@ -116,8 +117,10 @@ def _digest(world: Path) -> dict:
     out = {}
     for path in sorted(world.rglob("*")):
         relative = path.relative_to(world).as_posix()
+        # Derived caches (world/storage.py CACHE_DIRS) are not the parent's
+        # saved data; reading its ground may measure geosites into one.
         if (path.is_dir() or relative == "regional_projects.json"
-                or relative.startswith(regional_refinement_settings.CACHE_DIR)):
+                or relative.split("/", 1)[0] in CACHE_DIRS):
             continue
         out[relative] = hashlib.sha256(path.read_bytes()).hexdigest()
     return out

@@ -241,7 +241,7 @@ def test_the_head_of_a_world_starts_the_servers_read_ahead(monkeypatch):
     from studio_routes import library
 
     record = {"id": "w1", "record_part": "head", "name": "W"}
-    monkeypatch.setattr("world.manager.get_world", lambda world_id, head=False: dict(record))
+    monkeypatch.setattr("world.manager.get_world", lambda world_id, head=False, ring_id=None: dict(record))
     monkeypatch.setattr("world.build_stamp.world_generator_notice", lambda folder: None)
     warmed = []
     context = {"reconcile": lambda *_args: None,
@@ -260,7 +260,7 @@ def test_a_ready_region_head_sends_the_saved_look_without_warming_the_globe(tmp_
     from world import presentation
 
     record = {"id": "w1", "record_part": "head", "region_world": {"built": True}}
-    monkeypatch.setattr("world.manager.get_world", lambda world_id, head=False: dict(record))
+    monkeypatch.setattr("world.manager.get_world", lambda world_id, head=False, ring_id=None: dict(record))
     monkeypatch.setattr("world.build_stamp.world_generator_notice", lambda folder: None)
     presentation.save_presentation(str(tmp_path), {"home_view": "imported_map", "map_style": "satellite"})
     warmed = []
