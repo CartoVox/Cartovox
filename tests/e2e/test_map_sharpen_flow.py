@@ -150,7 +150,15 @@ def test_zooming_in_sharpens_the_view_by_itself_and_keeps_the_world(atlas_page):
     page.evaluate(CENTRE, [0.42, 0.45, 6])
     page.wait_for_function("() => ['loading', 'unavailable'].includes(AtlasMapSharpen.instance.status().state)"
                            " && AtlasMapSharpen.instance.status().reason !== 'coarse'", timeout=60_000)
-    if page.evaluate('AtlasMapSharpen.instance.status().state') == 'loading':
+    # The window may already be in hand (this view was sharpened on the
+    # curved map), so 'loading' passes at once and nothing is asked for:
+    # the line is held to "Sharpening" only while a request is being held
+    # (QA116S turn 3: it read "Sharpened 32×", rightly, with none held).
+    for _ in range(20):
+        if held or page.evaluate('AtlasMapSharpen.instance.status().state') != 'loading':
+            break
+        page.wait_for_timeout(250)
+    if held and page.evaluate('AtlasMapSharpen.instance.status().state') == 'loading':
         expect(page.locator('#map-resolution-summary')).to_contain_text(re.compile('sharpening', re.I))
     released.append(True)
     for route in held:
