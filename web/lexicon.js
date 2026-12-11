@@ -70,6 +70,12 @@
   function flags(row) {
     const out = [];
     if (row.added) out.push(['added', t('added')]);
+    /* Lent by a lesser flavour and said the tongue's way (one voice). */
+    if (row.borrowed?.form) {
+      out.push(['borrowed', row.borrowed.from
+        ? t('from {language} {form}', { language: row.borrowed.from, form: row.borrowed.form })
+        : t('was {form}', { form: row.borrowed.form })]);
+    }
     if (row.respelled) out.push(['respelled', t('was {form}', { form: row.generated_form })]);
     if (row.reglossed) out.push(['reglossed', t('meaning changed')]);
     if (row.locked) out.push(['locked', t('locked')]);

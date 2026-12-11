@@ -805,6 +805,11 @@ def normalise_tongue(raw: Any) -> Optional[Dict[str, Any]]:
     changes = sound_changes.clean(raw.get("changes"))
     if changes:
         out["changes"] = changes
+    # One voice: the lesser flavours' roots said the leading flavour's way
+    # (world/borrowing.py), so a blend sounds like one language rather than
+    # a word from each. Off unless asked for, so a saved tongue keeps its words.
+    if raw.get("one_voice") is True:
+        out["one_voice"] = True
     # The author's grammar sketch: word order, plurals, how a question is
     # asked. Read by people, not by the names: it travels to the tongue's
     # page and its dictionary.
@@ -1057,6 +1062,8 @@ def _build_own(tongue: Mapping[str, Any]) -> Dict[str, Any]:
     sounds = tongue.get("sounds")
     if sounds_ready(sounds):
         _spell_in_sounds(spec, tongue, sounds)
+    elif tongue.get("one_voice") and len(ordered) > 1:
+        _speak_in_one_voice(spec, tongue, dominant)
     # The author's stress, and its accent mark, hold whether the words are
     # spelled in the author's letters or the flavours'.
     if sounds and sounds.get("stress"):
@@ -1064,6 +1071,60 @@ def _build_own(tongue: Mapping[str, Any]) -> Dict[str, Any]:
     if sounds and sounds.get("accent") and not writes_acute(sounds):
         spec["accent"] = True
     return spec
+
+
+def _flavour_spec(flavour: str) -> Dict[str, Any]:
+    """A flavour as a spec of its own: every root it has, and its customs."""
+    spec = {key: value for key, value in FLAVOURS[flavour].items()
+            if key not in ("prefixes", "stems", "suffixes")}
+    for bank in ("prefixes", "stems", "suffixes"):
+        spec[bank] = _lex(flavour, bank)
+    return spec
+
+
+def _speak_in_one_voice(spec: Dict[str, Any], tongue: Mapping[str, Any], dominant: str) -> None:
+    """Say every root the lesser flavours lent the way the leading one would.
+
+    A blend of Old Norse and Japanese otherwise prints Fjordamachi beside
+    Kitahara: a word from each language, not one language. Each lent root
+    is said with the leading flavour's sounds and syllables
+    (borrowing.adapt), the way a language takes in a loanword, keeping its
+    meaning; the leading flavour's clusters, fill vowels and syllable shape
+    become the tongue's. The author's sample words stay as typed. A root
+    remembers what it was as ``borrowed`` ({"from", "form"})."""
+    from .borrowing import adapt, profile
+    lead = _flavour_spec(dominant)
+    voice = profile(lead)
+    authored = {m["form"] for bank in _sample_morphemes(tongue["samples"]).values() for m in bank}
+    native = {m["form"] for bank in ("prefixes", "stems", "suffixes") for m in lead[bank]}
+    sources = {}
+    for flavour in tongue["flavours"]:
+        for bank in ("prefixes", "stems", "suffixes"):
+            for m in _lex(flavour, bank):
+                sources.setdefault(m["form"], FLAVOURS[flavour]["label"])
+    for bank in ("prefixes", "stems", "suffixes"):
+        taken = {m["form"] for m in spec[bank]}
+        said = []
+        for morpheme in spec[bank]:
+            form = morpheme["form"]
+            if form in authored or form in native:
+                said.append(morpheme)
+                continue
+            new = adapt(form, voice).lower()
+            if new == form or len(new) < 2 or new in taken:
+                said.append(morpheme)
+                continue
+            taken.add(new)
+            said.append({**morpheme, "form": new,
+                         "borrowed": {"from": sources.get(form, ""), "form": form}})
+        spec[bank] = said
+    for key in ("max_cluster", "hard_cluster", "fill_vowels", "min_len", "max_len", "stress"):
+        if key in lead:
+            spec[key] = lead[key]
+    spec["fill_vowels"] = tuple(spec.get("fill_vowels") or ())
+    if lead.get("open_syllable"):
+        spec["open_syllable"] = True
+    spec["blurb"] += f" Said in one voice: every word the way {FLAVOURS[dominant]['label']} says it."
 
 
 def _spell_in_sounds(spec: Dict[str, Any], tongue: Mapping[str, Any],

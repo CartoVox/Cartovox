@@ -340,6 +340,9 @@
                    value="${escapeHtml(tongue.notes || '')}" maxlength="200" aria-label="Describe the tongue" data-i18n-attrs="placeholder aria-label">
           </div>
           <div class="tongue-chips" role="group" aria-label="Flavours" data-i18n-attrs="aria-label">${chips}</div>
+          <label class="tongue-one-voice" title="${escapeHtml(t('A blend of flavours otherwise mixes a word from each. With one voice, the lesser flavours lend their roots and meanings, and the leading flavour says them its own way. Sounds, when set, decide instead.'))}">
+            <input type="checkbox" data-tongue-field="one_voice"${tongue.one_voice ? ' checked' : ''}>
+            <span data-i18n="One voice: the leading flavour says every word">One voice: the leading flavour says every word</span></label>
           <div class="tongue-row">
             <input data-tongue-field="samples" placeholder="Sample words you like (optional)"
                    value="${escapeHtml((tongue.samples || []).join(', '))}" aria-label="Sample words" data-i18n-attrs="placeholder aria-label">
@@ -715,6 +718,9 @@
         }
       }
       if (field === 'samples') tongue.samples = samplesFromText(target.value);
+      if (field === 'one_voice') {
+        if (target.checked) tongue.one_voice = true; else delete tongue.one_voice;
+      }
       if (field === 'changes') tongue.changes = target.value;
       if (field === 'grammar') tongue.grammar = target.value;
       if (field === 'word_order') {
@@ -767,7 +773,9 @@
     function add(seed = {}) {
       if (tongues().length >= MAX_TONGUES) return null;
       reveal();
-      const tongue = { name: seed.name || '', flavours: seed.flavours || {}, samples: seed.samples || [], notes: seed.notes || '' };
+      /* A new tongue speaks in one voice (world/tongues.py); a saved one keeps its words. */
+      const tongue = { name: seed.name || '', flavours: seed.flavours || {}, samples: seed.samples || [], notes: seed.notes || '',
+        one_voice: seed.one_voice ?? true };
       if (tongue.notes && !Object.keys(tongue.flavours).length) tongue.flavours = flavoursFromText(tongue.notes, aliases);
       tongues().push(tongue);
       ensureId(tongue);

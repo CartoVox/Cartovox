@@ -436,6 +436,10 @@ def _dictionary(spec: Mapping[str, Any], entries: Mapping[str, Mapping[str, Any]
                     "notes": entry.get("notes") or "",
                     "was": list(entry.get("was") or []),
                 }
+                # A root a one-voice tongue took from a lesser flavour (tongues._speak_in_one_voice).
+                if isinstance(root.get("borrowed"), Mapping) and root["borrowed"].get("form"):
+                    row["borrowed"] = {"from": str(root["borrowed"].get("from") or ""),
+                                       "form": str(root["borrowed"]["form"])}
             if role not in row["roles"]:
                 row["roles"].append(role)
     for key, entry in entries.items():

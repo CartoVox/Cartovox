@@ -8913,6 +8913,9 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .tongue-row input { flex: 1 1 auto; min-width: 0; }
 .tongue-row .icon-btn { flex: 0 0 auto; }
 .tongue-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 2px 0 var(--space-2); }
+/* One voice: the leading flavour says the lesser flavours' roots (world/tongues.py). */
+.tongue-one-voice { display: flex; align-items: center; gap: 6px; margin: 0 0 var(--space-2); font-size: var(--text-sm); color: var(--ink); }
+.tongue-card.has-parent .tongue-one-voice { opacity: .45; }
 /* A daughter tongue speaks its parent's words; its own flavour chips stand aside. */
 .tongue-card.has-parent .tongue-chips { opacity: .45; }
 .tongue-chip {
