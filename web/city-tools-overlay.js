@@ -118,7 +118,7 @@ export class CityOverlay extends EventTarget{
    // hide the gap. The whole circuit still picks it. A bastioned trace's own moat is not
    // a crossing: its one closed outline is the wall.
    const split=planWall?.trace==='bastioned'?null:this._wallRuns(ring);
-   if(planWall?.kasbah)el('path',{d:pathOf(ring,true),class:'city-ov-kasbah','data-wall':wall.id},this.layers.walls);
+   if(planWall?.kasbah)el('path',{d:pathOf(ring,true),class:'city-ov-kasbah',fill:INK.plaza,'data-wall':wall.id},this.layers.walls);
    const cls='city-ov-wall'+(wall.demolished?' is-demolished':'');
    if(split)for(const run of split.runs)el('path',{d:pathOf(run.points,false),class:cls,stroke:INK.wall,'data-wall':wall.id},this.layers.walls);
    else el('path',{d:pathOf(ring,true),class:cls,stroke:INK.wall,'data-wall':wall.id},this.layers.walls);
