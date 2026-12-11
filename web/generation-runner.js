@@ -1022,6 +1022,9 @@
             // A world Create made from nothing opens in the author's default
             // look; an imported map keeps the look its own picture chose.
             newWorld: !imported,
+            // A fit build's base tier is a grid size, not the author's choice:
+            // its finish names Fit to my memory, not "Quick" or "Full".
+            fit: Boolean(fit && !atlas),
             doneText: atlas
               ? 'Your world is saved, with its maps, its illustrated atlas, its places and their story.'
               : fit
@@ -1354,7 +1357,8 @@
                   ? t(doneText || 'The world is rebuilt in full detail.')
                   : copy.sheets || copy.file ? copy.completed
                   : atlasRender.available_later
-                    ? t(PLATES_LATER[data.outputs?.tier] || PLATES_LATER.full)
+                    ? t(options.fit && doneText ? doneText
+                      : PLATES_LATER[data.outputs?.tier] || PLATES_LATER.full)
                     : deferred
                       ? (deferred === 1
                         ? t('Your world is saved. 1 atlas plate is left to draw later from Atlas.')

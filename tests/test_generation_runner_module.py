@@ -397,6 +397,28 @@ def test_the_finish_says_the_tier_and_rebuild_the_job_reports(outputs, expected)
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_fit_to_memory_finish_names_the_fit_not_its_base_tier():
+    """QA116S: a Fit to my memory world built on the 720 grid finished with
+    "Your Quick world is saved", the job's base tier, not the author's pick."""
+    fit = ("Your fit-to-memory world is saved: its maps, its places and their story."
+           " Its illustrated atlas can be drawn any time from Atlas.")
+    result = _run("""
+      const payload={status:'completed',world_id:'world-1',logs:[],log_total:0,
+        progress:100,elapsed:3,eta:0,outputs:{tier:'quick',atlas_render:{available_later:true}}};
+      const controller=generationRunner.create({document,elements,
+        state:{isGenerating:true,activeJobId:'world-1'},
+        fetch:async()=>({ok:true,async json(){return payload;}}),
+        sessionStorage:{setItem(){}},formatDuration:value=>`${value}s`,
+        interactionState:{setDisabled(){}},setInterval,clearInterval,showDock(){},
+        loadArchive:async()=>{},loadWorldIntoStudio(){},logError(){}});
+      controller.init();controller.poll('world-1',{fit:true,doneText:%s});
+      timerCallbacks.get(2)().then(()=>process.stdout.write(JSON.stringify({
+        step:elements.generationStepText.textContent})));
+    """ % json.dumps(fit))
+    assert result["step"] == fit
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 @pytest.mark.parametrize("scrolled_back", [False, True])
 def test_a_finished_log_ends_on_its_last_line_unless_the_author_scrolled_back(scrolled_back):
     """The finish redraws the window round the log; a log that was following
