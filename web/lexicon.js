@@ -807,8 +807,17 @@
       }
       if (!row) return;
       if (action === 'meaning') {
-        change({ action: 'meaning', root: row.key, meaning: field('meaning') },
-          () => t('{root} means “{meaning}” now.', { root: title(row.form), meaning: field('meaning') || row.meaning }));
+        /* Read before the busy render redraws the field with the old meaning. */
+        const meaning = field('meaning');
+        change({ action: 'meaning', root: row.key, meaning },
+          () => {
+            const values = { root: title(row.form), meaning: meaning || row.meaning, count: (row.uses || []).length };
+            /* The names built on it follow (naming.apply_name_meanings). */
+            if (values.count === 1) return t('{root} means “{meaning}” now, and so does the name built on it.', values);
+            return values.count
+              ? t('{root} means “{meaning}” now, and so do the {count} names built on it.', values)
+              : t('{root} means “{meaning}” now.', values);
+          });
       } else if (action === 'restore') {
         change({ action: 'restore', root: row.key }, () => t('{root} means what the tongue first said again.', { root: title(row.form) }));
       } else if (action === 'lock' || action === 'unlock') {

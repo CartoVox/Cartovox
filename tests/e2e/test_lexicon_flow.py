@@ -65,10 +65,10 @@ def _seed_vahlen_names(world):
     names["languages"] = {"C1": "vahlen"}
     names["etymology"] = {"cities": {
         "C1": {"name": "Steinhav", "stem": "Steinhav", "kind": "city", "lang": "vahlen",
-               "gloss": "stone of the open sea",
+               "gloss": "open sea of the stone",
                "roots": [{"form": "Stein", "meaning": "stone"}, {"form": "Hav", "meaning": "the open sea"}]},
         "s1": {"name": "Varghav", "stem": "Varghav", "kind": "city", "lang": "vahlen",
-               "gloss": "wolf of the open sea",
+               "gloss": "open sea of the wolf",
                "roots": [{"form": "Varg", "meaning": "wolf"}, {"form": "Hav", "meaning": "the open sea"}]},
     }}
     summary["name_registry"] = write_name_registry(str(world), names, 20260830)
@@ -104,6 +104,9 @@ def test_the_lexicon_shows_a_roots_names_changes_its_meaning_and_respells_it(atl
     detail.get_by_role("button", name="Save", exact=True).click()
     expect(lexicon.locator('[data-lexicon-row="hav"]')).to_contain_text("the grey sea")
     expect(lexicon.locator('[data-lexicon-row="hav"]')).to_contain_text("meaning changed")
+    # The names built on it follow (naming.follow_root_meanings).
+    expect(lexicon.locator(".lexicon-status")).to_contain_text(
+        "Hav means “the grey sea” now, and so do the 2 names built on it.")
 
     # A respelling is previewed name by name, then applied.
     detail = lexicon.locator(".lexicon-detail")
@@ -120,7 +123,8 @@ def test_the_lexicon_shows_a_roots_names_changes_its_meaning_and_respells_it(atl
 
     choices = json.loads((world / "name_choices.json").read_text())["entities"]
     assert choices["cities:C1"]["selected"] == "Steinhaf"
-    assert choices["cities:C1"]["meaning"] == "stone of the open sea"
+    # The root means "the grey sea" now, so the name it locks does too.
+    assert choices["cities:C1"]["meaning"] == "grey sea of the stone"
     stored = json.loads((world / "lexicon.json").read_text())["families"]["vahlen"]["roots"]["hav"]
     assert stored["form"] == "haf" and stored["meaning"] == "the grey sea"
 

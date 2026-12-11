@@ -39253,6 +39253,8 @@
     "{root} is locked: every rebuild keeps it in every dialect of the tongue.": "{root} est verrouillée : chaque reconstruction la garde dans chaque dialecte de la langue.",
     "{root} is written {stem}.": "{root} s’écrit {stem}.",
     "{root} means what the tongue first said again.": "{root} signifie de nouveau ce que la langue disait d’abord.",
+    "{root} means “{meaning}” now, and so do the {count} names built on it.": "{root} signifie désormais « {meaning} », tout comme les {count} noms bâtis dessus.",
+    "{root} means “{meaning}” now, and so does the name built on it.": "{root} signifie désormais « {meaning} », tout comme le nom bâti dessus.",
     "{root} means “{meaning}” now.": "{root} signifie désormais « {meaning} ».",
     "{root} removed from the tongue.": "{root} retirée de la langue.",
     "{rounds} round of erosion — not {rounds} unit of time.": "{rounds} tour d’érosion — pas {rounds} unité de temps.",

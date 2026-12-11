@@ -8,8 +8,10 @@ could not see a tongue's whole dictionary, say which of its roots their world
 uses, or change one. This is that dictionary, per world:
 
 * a root's **meaning** is metadata and changes at once: the next name asked
-  for by meaning, the tongue's page and every later build read the new word;
-  names already built on the root keep the gloss they were given;
+  for by meaning, the tongue's page and every later build read the new word,
+  and a generated name already built on the root means what its roots mean
+  now (naming.apply_name_meanings); a meaning the author wrote for a name
+  stays theirs;
 * **respelling** a root re-derives every name built on it. The renames are
   previewed name by name, then applied through the ordinary locked name
   choice (the same one Rename everything uses), so labels, lore, the
@@ -33,6 +35,7 @@ rebuild back past the names.
 """
 from __future__ import annotations
 
+import copy
 import csv
 import io
 import json
@@ -224,6 +227,25 @@ def families(world_dir: str) -> Dict[str, Dict[str, Dict[str, Any]]]:
             for family, block in load(world_dir)["families"].items()}
 
 
+def root_meanings(world_dir: str) -> Dict[str, Dict[str, str]]:
+    """``{family: {spelling: meaning}}`` for every root the author gave a
+    meaning, under both the generator's spelling and the author's respelling,
+    so a name built on the root reads it (naming.apply_name_meanings)."""
+    out: Dict[str, Dict[str, str]] = {}
+    for family, entries in families(world_dir).items():
+        meanings = {}
+        for key, entry in entries.items():
+            meaning = str(entry.get("meaning") or "").strip() if "meaning" in entry else ""
+            if not meaning:
+                continue
+            meanings[str(key).lower()] = meaning
+            if entry.get("form"):
+                meanings[str(entry["form"]).lower()] = meaning
+        if meanings:
+            out[family] = meanings
+    return out
+
+
 # ---------------------------------------------------------------------------
 # The tongue with the author's words in it
 # ---------------------------------------------------------------------------
@@ -328,6 +350,10 @@ def name_records(world_dir: str, names: Optional[Mapping[str, Any]] = None) -> L
     canonical = {str(row.get("id")): str(row.get("canonical"))
                  for row in (registry.get("records") or [])
                  if isinstance(row, Mapping) and row.get("canonical")}
+    # A generated name means what its roots mean now (naming.follow_root_meanings),
+    # so a respelling locks the meaning the dossier shows, not the one it was built with.
+    from .naming import follow_root_meanings
+    meanings = root_meanings(world_dir)
     out = []
     for bucket, records in (names.get("etymology") or {}).items():
         if not isinstance(records, Mapping):
@@ -347,6 +373,10 @@ def name_records(world_dir: str, names: Optional[Mapping[str, Any]] = None) -> L
                     current_bucket.get(key) if isinstance(current_bucket, Mapping) else None)
             if not isinstance(current, str) or not current:
                 continue
+            if meanings.get(str(record.get("lang") or "")):
+                record = copy.deepcopy(dict(record))
+                record["gloss"] = follow_root_meanings(record, record.get("gloss"),
+                                                       meanings[str(record.get("lang"))])
             out.append({"bucket": bucket, "key": str(key), "id": _entity(bucket, str(key)),
                         "name": current, "generated": str(record.get("name") or ""),
                         "stem": str(record.get("stem") or record.get("name") or ""),

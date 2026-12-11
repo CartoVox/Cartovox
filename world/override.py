@@ -3373,8 +3373,9 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     # A locked name carries its own meaning into every page and export, not
     # the generated name's (world/naming.py apply_name_meanings).
     named = apply_name_choices(named, load_name_choices(out_dir))
+    from .lexicon import root_meanings
     from .naming import apply_name_meanings
-    apply_name_meanings(named, load_name_choices(out_dir))
+    apply_name_meanings(named, load_name_choices(out_dir), root_meanings(out_dir))
     # A wall the author left unnamed takes a name in the world's old tongue;
     # the walls are saved for every map and page that reads them
     # (world/walls.py). A world with no wall writes nothing.

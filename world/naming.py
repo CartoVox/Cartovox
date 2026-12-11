@@ -1270,13 +1270,69 @@ def is_renamed(choice: Optional[Dict[str, Any]], etymology: Optional[Dict[str, A
     return bool(current_name and generated_name and current_name != generated_name)
 
 
-def apply_name_meanings(names: Dict[str, Any], choices: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+def _legacy_gloss(parts: List[Dict[str, Any]]) -> str:
+    """The gloss generators before the relation fix wrote for these roots:
+    every compound read "head of the modifier", so a head that was already a
+    relation doubled ("throne of of the underground")."""
+    from .names import _first_sense, _strip_grammar
+    senses = [_strip_grammar(_first_sense(p["meaning"])) for p in parts]
+    senses = [s for s in senses if s and s != "the"]
+    if len(senses) < 2:
+        return senses[0] if senses else "the unnamed"
+    head, mod = senses[-1], senses[0]
+    return head if head == mod else f"{head} of the {mod}"
+
+
+def follow_root_meanings(record: Dict[str, Any], gloss: Optional[str],
+                         meanings: Optional[Dict[str, str]] = None) -> Optional[str]:
+    """A generated gloss read again from the record's roots, in place.
+
+    The gloss is written once, when the name is built. Two things leave it
+    behind: a generator that has since learnt to read the roots better (a
+    world saved before the relation fix still says "throne of of the
+    underground"), and an author who gave a root a new meaning in the
+    Lexicon, so ``Wic`` means "harbour" now but every name built on it still
+    meant "trading place". ``meanings`` is the record's tongue's re-glossed
+    roots, keyed by the lowercase spelling (``lexicon.root_meanings``).
+
+    Each root's meaning becomes the Lexicon's, with the generator's kept as
+    ``generated_meaning`` so this can be applied again, and undone, safely.
+    The gloss is re-read only when it is demonstrably the one composed from
+    those roots; any other gloss (a meaning someone wrote) is returned as it
+    was. Returns the gloss the record should carry."""
+    from .names import _compose_gloss
+    roots = [r for r in (record.get("roots") or []) if isinstance(r, dict) and r.get("form")]
+    if not roots:
+        return gloss
+    meanings = meanings or {}
+    base = [{"meaning": str(r.get("generated_meaning", r.get("meaning")) or "")} for r in roots]
+    before = [{"meaning": str(r.get("meaning") or "")} for r in roots]
+    composed = {_compose_gloss(base), _legacy_gloss(base), _compose_gloss(before), _legacy_gloss(before)}
+    for root, original in zip(roots, base):
+        meaning = meanings.get(str(root["form"]).lower())
+        if meaning and meaning != original["meaning"]:
+            root["generated_meaning"] = original["meaning"]
+            root["meaning"] = meaning
+        elif "generated_meaning" in root:
+            root["meaning"] = root.pop("generated_meaning")
+    if gloss is None or str(gloss) not in composed:
+        return gloss
+    return _compose_gloss([{"meaning": str(r.get("meaning") or "")} for r in roots])
+
+
+def apply_name_meanings(names: Dict[str, Any], choices: Optional[Dict[str, Any]],
+                        root_meanings: Optional[Dict[str, Dict[str, str]]] = None) -> Dict[str, Any]:
     """Make every etymology record say what its name means now, in place.
 
     The Compendium, gazetteer, handbooks and exports all read a name's meaning
     from ``names["etymology"]``, which is written once from the generated
     name. A rename left it there. The generated gloss is kept beside it as
-    ``generated_gloss`` so this can be applied again, and undone, safely."""
+    ``generated_gloss`` so this can be applied again, and undone, safely.
+
+    ``root_meanings`` is the world's Lexicon re-glossings by tongue
+    (``lexicon.root_meanings``): a generated name built on a root the author
+    gave a new meaning means what its roots mean now
+    (:func:`follow_root_meanings`)."""
     entities = (choices or {}).get("entities") or {}
     etymologies = (names or {}).get("etymology") or {}
     for bucket, records in etymologies.items():
@@ -1292,7 +1348,9 @@ def apply_name_meanings(names: Dict[str, Any], choices: Optional[Dict[str, Any]]
             else:
                 current = current_bucket.get(key) if isinstance(current_bucket, dict) else None
                 entity_id = f"{bucket}:{key}"
-            generated = record.get("generated_gloss", record.get("gloss"))
+            generated = follow_root_meanings(
+                record, record.get("generated_gloss", record.get("gloss")),
+                (root_meanings or {}).get(str(record.get("lang") or "")))
             choice = entities.get(entity_id)
             meaning, source = effective_meaning(choice, record, current, generated)
             # The roots and the sound describe the generated word; a renamed

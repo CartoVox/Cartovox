@@ -599,8 +599,10 @@ class _World:
             return names
         # A world renamed before meanings followed names still carries the
         # generated gloss in its summary; read it as it would be saved now.
+        from .lexicon import root_meanings
         from .naming import apply_name_meanings, load_name_choices
-        return apply_name_meanings(copy.deepcopy(names), load_name_choices(self.dir))
+        return apply_name_meanings(copy.deepcopy(names), load_name_choices(self.dir),
+                                   root_meanings(self.dir))
 
     @cached_property
     def lore(self) -> dict:

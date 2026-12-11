@@ -135,7 +135,8 @@ def publish(out_dir: str, grid, cfg, result, world_summary: Dict[str, Any], *,
     registry = write_name_registry(out_dir, generated, story_seed)
     save_generated_names(out_dir, generated)
     named = apply_name_choices(generated, load_name_choices(out_dir))
-    apply_name_meanings(named, load_name_choices(out_dir))
+    from .lexicon import root_meanings
+    apply_name_meanings(named, load_name_choices(out_dir), root_meanings(out_dir))
     # The walls the author drew, named and saved for the maps and pages
     # that read them (world/walls.py); a world with none writes nothing.
     from .walls import name_walls, write_saved_walls
