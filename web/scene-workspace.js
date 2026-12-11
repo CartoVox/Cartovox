@@ -237,7 +237,7 @@ window.AtlasSceneWorkspace = {init() {
     if (timeSelect.value !== 'custom') globalThis.CartoVoxSceneStudio?.timeOfDay(timeSelect.value);
   });
   timeLabel.append(timeCaption, timeSelect);
-  canvasActions.append(timeLabel);
+  editor.querySelector(':scope > .scene-header')?.append(timeLabel);
   const quickStart = document.createElement('section'); quickStart.id = 'scene-quick-start'; quickStart.className = 'scene-quick-start';
   named(quickStart, 'aria-label', 'Start with');
   const quickTitle = marked(document.createElement('strong'), 'Start with');

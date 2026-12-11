@@ -1,5 +1,6 @@
 """Scene Studio's first minute: a ready-made place and its time of day, at desk and laptop widths."""
 import pytest
+from clipped_text import format_rows, scan
 from test_art_capacity_flow import open_scene
 
 pytestmark = [pytest.mark.e2e, pytest.mark.viewports('desktop')]
@@ -27,9 +28,12 @@ def test_a_ready_made_tavern_and_its_time_of_day_are_one_click(atlas_page, tmp_p
     page.set_viewport_size({'width': 1440, 'height': 900})
     page.wait_for_timeout(700)
     page.screenshot(path=str(tmp_path / 'scene-first-minute-1440.png'))
+    assert scan(page) == [], format_rows(scan(page))
     page.set_viewport_size({'width': 960, 'height': 640})
     page.wait_for_timeout(700)
     page.screenshot(path=str(tmp_path / 'scene-first-minute-960.png'))
+    assert page.locator('#scene-time-of-day').is_visible()
+    assert scan(page) == [], format_rows(scan(page))
 
     # Time of day is one scene-wide edit: it moves the sun and turns the room's
     # ambience off by day, while the four braziers stay as placed lights.
