@@ -14,6 +14,8 @@
  * and says so in the plan's notes.
  */
 
+import * as Det from './cartovox-settlement-math.js';
+
 const freeze = value => Object.freeze(value);
 
 const GRID_ROADS = freeze([0, 90, 180, 270]);
@@ -39,6 +41,39 @@ const style = (id, name, description, note, recipe, eras, wall, plazas, landmark
 const oneEra = (density, walled) => freeze([Object.freeze({
   id: 'e1', share: 1, walled, industry: false, density,
 })]);
+
+/* A named square is sized for its people as for its tradition: a forum is about an
+   insula, a medina courtyard stays small beside the mosque, a capital lays a parade,
+   and a castle town widens its high street into a market. The three area anchors are
+   for 3,000, 20,000 and 200,000 people; the points between interpolate in log measure. */
+const STYLE_SQUARES = freeze({
+  'star-fort': freeze({kind: 'place', shape: 'rect', areas: [2400, 6000, 12000], paving: 'cobbles'}),
+  'walled-medina': freeze({kind: 'courtyard', shape: 'rect', areas: [900, 2000, 4000], paving: 'flags'}),
+  'castle-town': freeze({kind: 'market', shape: 'market', areas: [1800, 4000, 8500], aspect: 4.5, market: true, paving: 'flags'}),
+  'roman-castrum': freeze({kind: 'forum', shape: 'rect', areas: [2200, 4500, 9000], paving: 'cobbles'}),
+  'grid-capital': freeze({kind: 'parade', shape: 'rect', areas: [4500, 10000, 22000], paving: 'flags'}),
+});
+
+function squareAreaFor(population, [small, middle, large]) {
+  const people = Math.max(1, Number(population) || 3000);
+  if (people <= 3000) return small;
+  if (people >= 200000) return large;
+  if (people <= 20000) return small * Det.pow(middle / small, Det.log(people / 3000) / Det.log(20000 / 3000));
+  return middle * Det.pow(large / middle, Det.log(people / 20000) / Det.log(10));
+}
+
+function styleSquare(sizing, population) {
+  if (!sizing) return {};
+  const area = squareAreaFor(population, sizing.areas);
+  const aspect = sizing.aspect || 1;
+  const width = Math.sqrt(area / aspect), length = width * aspect;
+  return {
+    shape: sizing.shape, kind: sizing.kind, market: !!sizing.market, paving: sizing.paving,
+    width: Math.round(width * 10) / 10, length: Math.round(length * 10) / 10,
+    size: Math.round(Math.sqrt(area) * 10) / 10,
+    area: Math.round(area), angle: 0,
+  };
+}
 
 export const CITY_STYLES = freeze([
   style(
@@ -279,7 +314,7 @@ function hasStyleEntries(intent, prefix) {
     (intent[key] || []).some(row => String(row?.id || '').startsWith(prefix)));
 }
 
-function styleEntries(chosen) {
+function styleEntries(chosen, population) {
   const prefix = stylePrefix(chosen);
   const eraId = `${prefix}e1`;
   const eras = (chosen.eras || []).map((era, i) => ({
@@ -293,8 +328,9 @@ function styleEntries(chosen) {
       ...wall, id: `${prefix}${wall.id}`, era: eraId,
     })),
   ];
+  const sizing = STYLE_SQUARES[chosen.id];
   const plazas = (chosen.plazas || []).map((plaza, i) => ({
-    ...plaza, id: `${prefix}plaza${i ? i + 1 : ''}`,
+    ...plaza, ...styleSquare(sizing, population), id: `${prefix}plaza${i ? i + 1 : ''}`,
   }));
   const landmarks = (chosen.landmarks || []).map((mark, i) => ({
     ...mark, id: `${prefix}landmark${i ? i + 1 : ''}`,
@@ -321,7 +357,7 @@ export function applyCityStyle(input, intent) {
   for (const key of ['eras', 'walls', 'plazas', 'landmarks', 'arterials']) {
     next[key] = [...(intent[key] || [])].filter(row => !String(row?.id || '').startsWith(STYLE_PREFIX));
   }
-  const entries = styleEntries(chosen);
+  const entries = styleEntries(chosen, styled.recipe.settlement?.population);
   for (const key of Object.keys(entries)) next[key] = [...next[key], ...entries[key]];
   return { input: styled, intent: next };
 }

@@ -85,8 +85,9 @@ const PRISM_SIDES=12;
 /** Materials, as linear-ish base colours. */
 const MATERIALS=[
  ['Facade',[.82,.76,.66,1]],['Roof, tiled',[.55,.22,.15,1]],['Roof, flat',[.45,.45,.47,1]],
- ['Town wall',[.62,.6,.56,1]],['Ground',[.42,.5,.3,1]],['Water',[.22,.4,.58,1]]];
-const FACADE=0,ROOF=1,FLAT=2,STONE=3,GROUND=4,WATER=5;
+ ['Town wall',[.62,.6,.56,1]],['Ground',[.42,.5,.3,1]],['Water',[.22,.4,.58,1]],
+ ['Square paving',[.78,.72,.58,1]],['Tree',[.2,.36,.18,1]],['Market stall',[.66,.36,.22,1]]];
+const FACADE=0,ROOF=1,FLAT=2,STONE=3,GROUND=4,WATER=5,PAVING=6,TREE=7,STALL=8;
 
 /* ---- geometry ---------------------------------------------------------------- */
 
@@ -237,7 +238,7 @@ function addWallRun(mesh,a,b,width,footA,footB,height){
 }
 
 /* A solid bastion or ravelin: its plan ring extruded from the ground to its height. */
-function addMass(mesh,ring,base,height){
+function addMass(mesh,ring,base,height,material=STONE){
  const n=ring.length;
  if(n<3)return;
  const lo=ring.map(([x,z])=>mesh.vertex(x,base-.5,z)),hi=ring.map(([x,z])=>mesh.vertex(x,base+height,z));
@@ -249,7 +250,7 @@ function addMass(mesh,ring,base,height){
 }
 
 /* A round tower or gatehouse: a twelve-sided prism standing on `foot`. */
-function addPrism(mesh,[x,z],radius,foot,height){
+function addPrism(mesh,[x,z],radius,foot,height,material=STONE){
  const lo=[],hi=[],ring=[];
  for(let k=0;k<PRISM_SIDES;k++){
   const a=2*Math.PI*k/PRISM_SIDES,p=[x+radius*Math.cos(a),z+radius*Math.sin(a)];
@@ -397,6 +398,36 @@ export function cityGlb(view,{box}){
   addMass(works,ring,base,Number(mass.height_m)||WALL_M);
  }
  if(!works.empty)nodes.push({name:'Town walls',mesh:count(works)});
+
+ // The planned squares: a paved plate, a fountain basin, trees and, on market day, the
+ // stalls, as the same simple forms the plan carries. They are one node, so a game can
+ // find the life of the square without reading a district.
+ {
+  const squares=(view.header.plan?.squares||[]).filter(q=>q.furniture&&Array.isArray(q.ring)
+   &&q.ring.length>=3&&q.ring.some(inBox));
+  if(squares.length){
+   const furniture=new Mesh(),baseOf=ring=>Math.min(...ring.map(foot));
+   for(const square of squares){
+    const ring=square.ring,f=square.furniture;
+    addMass(furniture,ring.map(local),baseOf(square.ring),.12,PAVING);
+    if(f.fountain?.point){
+     const [x,y]=f.fountain.point,r=Math.max(1.4,Number(f.fountain.radius)||2.2),base=foot(f.fountain.point);
+     addPrism(furniture,local([x,y]),r,base,.75,PAVING);
+     addPrism(furniture,local([x,y]),r*.52,base+.55,.12,WATER);
+    }
+    for(const tree of f.trees||[])if(inBox(tree.point))
+     addPrism(furniture,local(tree.point),Math.max(1.1,Number(tree.radius)||1.6),foot(tree.point),4.5,TREE);
+    for(const stall of f.stalls||[]){
+     if(!inBox(stall.point))continue;
+     const a=Number(stall.angle)||0,u=[Math.cos(a),Math.sin(a)],v=[-u[1],u[0]],w=Number(stall.width)||4,d=Number(stall.depth)||2;
+     const [x,y]=stall.point,corners=[[-w/2,-d/2],[w/2,-d/2],[w/2,d/2],[-w/2,d/2]]
+      .map(([p,q])=>[x+u[0]*p+v[0]*q,y+u[1]*p+v[1]*q]);
+     addMass(furniture,corners.map(local),foot(stall.point),2.1,STALL);
+    }
+   }
+   nodes.push({name:'Square furniture',mesh:count(furniture)});
+  }
+ }
 
  // The buildings, a node a lot in a node a district.
  const districts=[],modelExtra={materials:[]},style=styleFor('plan');

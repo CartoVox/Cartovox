@@ -28,6 +28,7 @@ const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??Str
 const shownNumber=n=>globalThis.AtlasFormatting?.localeString?.(n,{},'en')??n.toLocaleString('en');
 import {siteCitadel,citadelPlan} from './cartovox-city-citadel.js';
 import {applyCityStyle,cityStyleOf} from './cartovox-city-styles.js';
+import {intentSquareRing,squareFurniture} from './cartovox-city-squares.js';
 import * as Det from './cartovox-settlement-math.js';
 import {note} from './cartovox-settlement-notes.js';
 import {buildWealthModel} from './cartovox-city-wealth.js';
@@ -36,17 +37,8 @@ import {buildWealthModel} from './cartovox-city-wealth.js';
    cap is checked here and the rest of the recipe is checked by that validator. */
 const STUDIO_POPULATION=200000;
 
-const isObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 
-/* The exact planned square a style or author asked for, as the overlay and fill draw it. */
-function intentPlazaRing(plaza){
- const half=Math.max(10,Number(plaza.size)||70)/2,[x,y]=plaza.point;
- if(plaza.shape==='round'){
-  const out=[];for(let k=0;k<40;k++){const a=k/40*Math.PI*2;out.push([x+Det.cos(a)*half,y+Det.sin(a)*half]);}
-  return out;
- }
- return [[x-half,y-half],[x+half,y-half],[x+half,y+half],[x-half,y+half]];
-}
+const isObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 
 /* A polyline cut where it runs through any of the rings: the outside pieces only. */
 function clipPolylineOutside(points,rings){
@@ -1249,7 +1241,10 @@ export function planCity(raw){
  network.push(...country);
  // A planned square is paved and bounded by frontage: high roads stop at its edge
  // rather than crossing it. The square's own boundary street is added by the fill.
- const plazaSquares=(intent.plazas||[]).map(p=>({...p,ring:intentPlazaRing(p)}));
+ const plazaSquares=(intent.plazas||[]).map(p=>{
+  const ring=intentSquareRing(p);
+  return {...p,ring,furniture:squareFurniture({...p,ring},{landmarks:intent.landmarks||[],population})};
+ });
  if(plazaSquares.length){
   const rings=plazaSquares.map(p=>p.ring),clipped=[];
   for(const line of network){

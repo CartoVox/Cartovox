@@ -598,6 +598,38 @@ export function paintWorks(doc,style,lod,box,cache={}){
   if(shown.length)ops.push(...treeOps(style,Float32Array.from(shown),null,lod,doc.light,doc.mpp));
  }
 
+ // The plan's squares: their paving, fountain or well, trees and market stalls. The
+ // plan header carries the furniture, so the canvas and the 3D model use one truth.
+ if(!overview){
+  const squares=(header.plan?.squares||[]).filter(q=>q.furniture&&Array.isArray(q.ring)
+   &&q.ring.length>=3&&meets(boxOf(q.ring,20),box));
+  if(squares.length){
+   const stalls=[],basins=[],spouts=[],trees=[];
+   for(const square of squares){
+    const f=square.furniture;
+    if(f.paving){
+     ops.push({layer:LAYERS.blockDetail,kind:'polygons',role:'square-paving',fill:style.wards.market,texture:f.paving,
+      alpha:.9,source:{rings:[square.ring]}});
+    }
+    if(f.fountain?.point){
+     const [x,y]=f.fountain.point,r=Math.max(1.4,Number(f.fountain.radius)||2.2);
+     basins.push(x,y,r);spouts.push(x,y,.55);
+    }
+    for(const tree of f.trees||[])if(meets(boxOf([tree.point],12),box))trees.push(tree.point[0],tree.point[1],tree.radius);
+    for(const stall of f.stalls||[])if(meets(boxOf([stall.point],16),box))
+     stalls.push(rect(stall.point,stall.angle||0,stall.width,stall.depth));
+   }
+   if(basins.length){
+    ops.push({layer:LAYERS.symbols,kind:'circles',role:'square-fountain',fill:style.stone,stroke:style.ink,width:.25,minPx:.35,source:{points:Float32Array.from(basins)}});
+    ops.push({layer:LAYERS.symbols,kind:'circles',fill:style.water,stroke:style.ink,width:.15,minPx:.25,source:{points:Float32Array.from(basins.map((v,i)=>i%3===2?v*.42:v))}});
+    ops.push({layer:LAYERS.symbols,kind:'circles',fill:style.stone,stroke:style.ink,width:.1,minPx:.2,source:{points:Float32Array.from(spouts)}});
+   }
+   if(stalls.length)ops.push({layer:LAYERS.blockDetail,kind:'polygons',role:'square-stalls',fill:style.roof,stroke:style.ink,
+    width:.22,minPx:.3,alpha:.92,source:{rings:stalls}});
+   if(trees.length)for(const op of treeOps(style,Float32Array.from(trees),null,lod,doc.light,doc.mpp))ops.push({...op,role:'square-trees'});
+  }
+ }
+
  // Landmarks the author placed, as symbols.
  const marks=landmarkList(header).filter(l=>l.at[0]>=box[0]&&l.at[0]<=box[2]&&l.at[1]>=box[1]&&l.at[1]<=box[3]);
  if(marks.length)ops.push({layer:LAYERS.symbols,kind:'symbols',symbol:'landmark',sizePx:11,fill:style.ink,stroke:style.paper,legend:'landmark',source:{points:Float32Array.from(marks.flatMap(l=>l.at))}});

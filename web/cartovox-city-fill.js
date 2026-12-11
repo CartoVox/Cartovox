@@ -32,6 +32,7 @@ import {wealthAt} from './cartovox-city-wealth.js';
 import {townWallClearance,wallCircuit} from './cartovox-settlement-outline.js';
 import {siteAbbey} from './cartovox-city-abbey.js';
 import * as Det from './cartovox-settlement-math.js';
+import {intentSquareRing} from './cartovox-city-squares.js';
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 /* generate()'s seeded draw (cartovox-settlement.js), so the plan axis it takes from the
@@ -1732,22 +1733,11 @@ export function formalSquare(point,half,rng,angle){
  * its streets meet, larger in a larger city and never more than a third of the district
  * across. Each is {id, point, size, ring}.
  */
-/* The exact rectangle an intent square asks for: x/y ± size/2, axis aligned as the
-   overlay draws it. */
-function intentSquare(point,half){
- return [[point[0]-half,point[1]-half],[point[0]+half,point[1]-half],
-  [point[0]+half,point[1]+half],[point[0]-half,point[1]+half]];
-}
-function circleSquare(point,r,n=40){
- const out=[];for(let k=0;k<n;k++){const a=k/n*Math.PI*2;out.push([point[0]+Det.cos(a)*r,point[1]+Det.sin(a)*r]);}return out;
-}
-
 function districtSquares(spec,boundary,centre,angle,s){
  // A quarter laid out by line has its squares laid out with it, square to its streets.
  const planned=PLANNED.has(spec.pattern||'grid');
  const shape=planned?formalSquare:squareRing;
- const out=(spec.plazas||[]).map(p=>({...p,planned:true,
-  ring:p.shape==='round'?circleSquare(p.point,p.size/2):intentSquare(p.point,p.size/2)}));
+ const out=(spec.plazas||[]).map(p=>({...p,planned:true,ring:intentSquareRing(p)}));
  const formal=planned&&FORMAL.has(spec.type)&&(spec.type!=='residential'||rngHash(spec.seed>>>0)%2===0);
  if(out.length||!(SQUARED.has(spec.type)||formal)||!pointInRing(centre,boundary))return out;
  if((spec.water||[]).some(ring=>pointInRing(centre,ring)))return out;

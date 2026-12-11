@@ -139,21 +139,28 @@ out(rows);
             assert row['notes']
 
 
-def test_the_castrum_has_four_gates_and_its_two_main_streets_cross_at_the_forum():
+def test_the_castrum_has_four_gates_and_its_main_streets_leave_the_forum_at_right_angles():
     result = run("""
 const made=plan.planCity({version:1,recipe:recipeFor(80000,{cityStyle:'roman-castrum'})});
 const layout=made.layout;
 const centre=layout.arterials.nodes.find(n=>n.id==='centre')?.point||[0,0];
 const radial=layout.arterials.edges.filter(e=>e.kind==='radial');
 const through=radial.filter(e=>e.points.some(p=>Math.hypot(p[0]-centre[0],p[1]-centre[1])<1));
-const dirs=through.map(e=>{const a=e.points[0],b=e.points.at(-1);const p=Math.hypot(a[0]-centre[0],a[1]-centre[1])>Math.hypot(b[0]-centre[0],b[1]-centre[1])?a:b;return Math.round(Math.atan2(p[1]-centre[1],p[0]-centre[0])*180/Math.PI);});
-out({centre,radial:radial.length,through:through.length,dirs,
- forum:made.intent.plazas[0]?.point||null,gates:layout.walls.filter(w=>!w.citadel).reduce((n,w)=>n+w.gates.length,0)});
+const gates=(layout.walls||[]).filter(w=>!w.citadel).flatMap(w=>w.gates||[]).map(g=>g.point);
+// The cardo and decumanus leave the forum at right angles and run out to the gates.
+const roads=radial.map(e=>{const a=e.points[0],b=e.points.at(-1);const p=Math.hypot(a[0]-centre[0],a[1]-centre[1])>Math.hypot(b[0]-centre[0],b[1]-centre[1])?a:b;
+ return {dir:Math.round(Math.atan2(p[1]-centre[1],p[0]-centre[0])*180/Math.PI),gate:Math.min(...gates.map(g=>Math.hypot(g[0]-p[0],g[1]-p[1])))};
+});
+out({centre,radial:radial.length,through:through.length,roads,
+ forum:made.intent.plazas[0]?.point||null,gates:gates.length,forumRing:made.layout.squares?.[0]?.ring||null});
 """)
     assert result['gates'] == 4
     assert result['forum'] == [0, 0]
     assert result['through'] == 0
     assert result['radial'] >= 4
+    assert all(road['gate'] <= 1 for road in result['roads']), result['roads']
+    axes = sorted({(round(road['dir'] / 90) * 90) % 360 for road in result['roads']})
+    assert axes == [0, 90, 180, 270], result['roads']
 
 
 def test_same_settlement_seed_and_style_make_the_same_city():

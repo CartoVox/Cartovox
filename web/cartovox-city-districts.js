@@ -481,7 +481,10 @@ export function planDistricts(grid,foot,net,{eras,population,intent,centre,satel
  for(const plaza of intent.plazas||[]){
   if(!Array.isArray(plaza.point))continue;
   const k=ownerNear(plaza.point);
-  if(k>=0)districts[k].plazas.push({id:String(plaza.id),point:[plaza.point[0],plaza.point[1]],size:Math.max(20,Math.min(400,Number(plaza.size)||60))});
+  if(k<0)continue;
+  const kept={id:String(plaza.id),point:[plaza.point[0],plaza.point[1]],size:Math.max(20,Math.min(400,Number(plaza.size)||60))};
+  for(const key of ['shape','width','length','angle','kind','market','marketDay','paving'])if(plaza[key]!==undefined)kept[key]=plaza[key];
+  districts[k].plazas.push(kept);
  }
  for(const mark of intent.landmarks||[]){
   if(!Array.isArray(mark.point))continue;
