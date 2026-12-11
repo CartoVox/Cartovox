@@ -830,8 +830,9 @@
         // Only when the Atlas itself is open: a world opened elsewhere reads
         // its plates in the background and draws nothing.
         const atlasShown = Boolean(doc.getElementById?.('tab-atlas')?.classList?.contains('active'));
-        if (!drawnSheets && atlasShown && data.atlas_render?.available_later && !unavailable
-            && !drawnOnOpen.has(worldId) && !state.isGenerating) {
+        if (drawsOnOpen({ drawnSheets, atlasShown, availableLater: data.atlas_render?.available_later,
+          unavailable, drawnBefore: drawnOnOpen.has(worldId), generating: state.isGenerating,
+          regionHome: home })) {
           drawnOnOpen.add(worldId);
           list.innerHTML = `<div class="atlas-deferred-card atlas-drawing-card" role="status" id="atlas-drawing-card">
             <strong data-i18n="Drawing this world's atlas">Drawing this world's atlas</strong>
@@ -1701,5 +1702,16 @@
     return controller;
   }
 
-  return { create };
+  /* Whether opening the Atlas draws a world's plates at draft quality: a
+     world with nothing drawn yet, the Atlas on screen, once per world. Not
+     a region world: its plates are its region's, and the planet's waiting
+     plates are the hidden host's -- opening its Atlas drew twelve of them
+     behind the region's own (QA116S turn 3). */
+  function drawsOnOpen({ drawnSheets, atlasShown, availableLater, unavailable,
+    drawnBefore, generating, regionHome }) {
+    return !drawnSheets && Boolean(atlasShown) && Boolean(availableLater) && !unavailable
+      && !drawnBefore && !generating && !regionHome?.built;
+  }
+
+  return { create, drawsOnOpen };
 }));

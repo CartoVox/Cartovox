@@ -423,3 +423,20 @@ def test_a_sheet_the_reader_opened_stays_when_the_list_is_read_again():
     """)
     assert result["opened"] == ["Illustrated world", "World"]
     assert result["reread"] == "Taimotu — city plan"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_region_world_does_not_draw_its_hidden_planets_plates_on_open():
+    """Opening a region world's Atlas drew twelve plates of its hidden host
+    planet behind the region's own (QA116S turn 3)."""
+    result = _run("""
+      const base = { drawnSheets: 0, atlasShown: true, availableLater: true,
+        unavailable: false, drawnBefore: false, generating: false, regionHome: null };
+      return {
+        planet: atlas.drawsOnOpen(base),
+        region: atlas.drawsOnOpen({ ...base, regionHome: { built: true, region: 'r1' } }),
+        unbuilt: atlas.drawsOnOpen({ ...base, regionHome: { built: false } }),
+        drawn: atlas.drawsOnOpen({ ...base, drawnSheets: 3 }),
+      };
+    """)
+    assert result == {"planet": True, "region": False, "unbuilt": True, "drawn": False}
