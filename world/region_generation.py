@@ -2062,6 +2062,7 @@ def run_job(handle, world_dir: str, rid: str, level: str, peoples: Optional[bool
     half = 0.5 if back else 1.0
 
     from .live_preview import discard_numbered
+    started = time.perf_counter()
     try:
         record = generate(world_dir, rid, level, log=handle.log, stop=handle.stop_requested,
                           progress=lambda f, label: handle.progress(half * f * share, said(label)),
@@ -2095,6 +2096,10 @@ def run_job(handle, world_dir: str, rid: str, level: str, peoples: Optional[bool
         # tiles it kept.
         handle.update(live_preview=None)
         discard_numbered(world_dir, "region")
+    if window is None:
+        # A region world's home region is its build: the Library's figure.
+        from .region_worlds import record_home_build
+        record_home_build(world_dir, rid, level, time.perf_counter() - started)
     outputs = {"region": rid, "level": level, "status": record["status"],
                "steps": len(record["steps"]), "measured": record.get("measured")}
     warnings = list((record.get("validation") or {}).get("warnings") or [])

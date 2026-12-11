@@ -699,3 +699,26 @@ def test_a_region_worlds_compendium_names_none_of_the_host_realms_outside_it(tmp
     ensure_manifest(str(other), world_id="plain", seed=1, name="Plain")
     assert rw.scoped_lore(str(other), lore) == lore
     assert rw.present_host_realms(str(other)) is None
+
+
+def test_a_region_worlds_build_time_counts_its_region_not_only_its_planet(tmp_path):
+    """The Library said "Built in 48s" of a region world: only the hidden
+    planet's build was recorded (QA116S turn 4). The home region's first
+    build joins it; a later one is a rebuild; another region is not counted."""
+    from world import region_worlds as rw
+    from world.build_history import world_builds
+    from world.manifest import ensure_manifest, load_manifest, update_manifest
+    world = tmp_path / "w"
+    world.mkdir()
+    ensure_manifest(str(world), world_id="w", seed=1, name="Host")
+    update_manifest(str(world), {"builds": [{"seconds": 47.9, "kind": "new", "tier": "sketch",
+                                             "finished_at": 1}],
+                                 rw.MANIFEST_KEY: {"stage": "region", "region": "r559eb2f084",
+                                                   "level": "standard"}})
+    assert not rw.record_home_build(str(world), "r000000000a", "standard", 300.0)
+    assert rw.record_home_build(str(world), "r559eb2f084", "standard", 212.1)
+    rows = world_builds(load_manifest(str(world)))
+    assert [(r["kind"], r["tier"], r["seconds"]) for r in rows] == [("new", "standard", 260.0)]
+    assert rw.record_home_build(str(world), "r559eb2f084", "high", 90.0)
+    rows = world_builds(load_manifest(str(world)))
+    assert [(r["kind"], r["seconds"]) for r in rows] == [("whole_rebuild", 90.0), ("new", 260.0)]

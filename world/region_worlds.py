@@ -1780,3 +1780,34 @@ def scoped_lore(world_dir: str, lore: Mapping[str, Any]) -> Dict[str, Any]:
             shown[key] = [row for row in lore[key]
                           if not isinstance(row, Mapping) or authored(row) or keep[key](row)]
     return shown
+
+
+# ---------------------------------------------------------------------------
+# How long a region world took to build
+# ---------------------------------------------------------------------------
+
+#: The tiers a region world's hidden host planet is built at (host_tier).
+HOST_TIERS = ("sketch", "quick")
+
+
+def record_home_build(world_dir: str, rid: str, level: str, seconds: float) -> bool:
+    """Count a region world's home region build in its Library figures.
+
+    Only the host planet's build was recorded, so a region world's card said
+    "Built in 48s" of a build that took minutes more (QA116S turn 4). The
+    first build of the home region joins the planet's row (one figure, the
+    whole build, at the region's level); a later one is a rebuild of its own.
+    A region that is not the world's home is not the world's build."""
+    from .build_history import record_world, world_builds
+    from .manifest import load_manifest, update_manifest, utc_timestamp
+    manifest = load_manifest(world_dir) or {}
+    record = manifest.get(MANIFEST_KEY)
+    if not isinstance(record, Mapping) or record.get("region") != rid or seconds <= 0:
+        return False
+    rows = world_builds(manifest)
+    if len(rows) == 1 and rows[0]["kind"] == "new" and rows[0]["tier"] in HOST_TIERS:
+        whole = {**rows[0], "seconds": round(rows[0]["seconds"] + float(seconds), 1),
+                 "tier": str(level), "finished_at": utc_timestamp()}
+        update_manifest(world_dir, {"builds": [whole]})
+        return True
+    return record_world(world_dir, seconds, kind="whole_rebuild", tier=str(level))
