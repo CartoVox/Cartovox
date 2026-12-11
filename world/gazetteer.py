@@ -1251,6 +1251,10 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
         entry["i18n"] = {"subtitle": subtitle.message()}
         entries.append(entry)
 
+    # A region world's front page picks its realms from those the region
+    # holds, not the hidden planet's (QA116S turn 3).
+    from .region_worlds import present_host_realms
+    held = present_host_realms(root) if home else None
     for fid, name in realm_names.items():
         lore = world.lore_realm_by_fid.get(str(fid)) or {}
         pieces = [_government(lore.get("government_type"), lore) or Text("Realm")]
@@ -1268,6 +1272,8 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
             aliases=[str(demonyms.get(fid) or ""), str(lore.get("culture_name") or "")])
         if lore.get("id"):
             entry["lore_id"] = lore["id"]
+        if held is not None:
+            entry["in_region"] = str(fid) in held
         # The line stays English in the index (search reads it); the reader
         # sees it in their language from its message (world/ui_text.py).
         entry["i18n"] = {"subtitle": subtitle.message()}

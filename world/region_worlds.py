@@ -1650,3 +1650,133 @@ def home(world_dir: str) -> Dict[str, Any]:
     if not isinstance(record, Mapping) or not record.get("region"):
         raise FileNotFoundError("This world's region has not been chosen yet")
     return dict(record)
+
+
+# ---------------------------------------------------------------------------
+# The Compendium of a region world
+# ---------------------------------------------------------------------------
+
+#: Lore lists whose generated rows each name realms, peoples and places: a
+#: region world keeps only the rows whose names are all in its region.
+SCOPED_LORE_LISTS = ("realms", "cultures", "author_questions", "story_hooks",
+                     "places_of_power", "interpretation_alternatives")
+
+
+def _host_realm_id(ref: Any) -> Optional[str]:
+    """The lore id (``realm_<n>``) of a region record's host-realm reference
+    (``C<n>``); None for the region's own crown or no realm."""
+    if not isinstance(ref, Mapping):
+        return None
+    key = str(ref.get("id") or "")
+    return f"realm_{key[1:]}" if key[:1] == "C" and key[1:].isdigit() else None
+
+
+def _home_peoples(world_dir: str) -> Optional[Tuple[Mapping[str, Any], Mapping[str, Any]]]:
+    """A built region world's home record and its settled peoples, or None."""
+    from . import region_peoples as rp
+    from .manifest import load_manifest, read_json
+    record = (load_manifest(world_dir) or {}).get(MANIFEST_KEY)
+    if not isinstance(record, Mapping) or not record.get("region") or not record.get("level"):
+        return None
+    try:
+        peoples = read_json(rp.peoples_path(world_dir, str(record["region"]),
+                                            str(record["level"])), None)
+    except (KeyError, ValueError, OSError):
+        return None
+    return (record, peoples) if isinstance(peoples, Mapping) else None
+
+
+def present_host_realms(world_dir: str) -> Optional[set]:
+    """The host realms (``C<n>``) a built region world's places and divisions
+    belong to, or None when the world is not one."""
+    found = _home_peoples(world_dir)
+    if found is None:
+        return None
+    peoples = found[1]
+    refs = [*(peoples.get("realms") or []),
+            *((p.get("realm") if isinstance(p, Mapping) else None) for p in peoples.get("places") or []),
+            *((d.get("realm") if isinstance(d, Mapping) else None) for d in peoples.get("divisions") or [])]
+    return {f"C{rid.split('_', 1)[1]}" for rid in map(_host_realm_id, refs) if rid}
+
+
+def scoped_lore(world_dir: str, lore: Mapping[str, Any]) -> Dict[str, Any]:
+    """A built region world's lore as its Compendium shows it: the host
+    planet's generated realms, peoples, questions, story hooks and places of
+    power only where everything they name is present in the region.
+
+    The host is hidden behind the region, but its whole ``world_lore.json``
+    was the Compendium's: the overview asked who shares the water round a
+    capital a thousand kilometres away, and about the border of two realms
+    neither of which reaches the region (QA116S turn 3). Present are the
+    region's own names (its places, divisions and crowned realm), the host
+    realms its places and divisions belong to and their peoples (wherever
+    their hearths), the host's
+    places of power inside the region's window, and any host name the
+    region's own place lore names. Rows the author wrote are kept as they
+    are; a world that is not a built region world is returned unchanged."""
+    found = _home_peoples(world_dir)
+    if found is None:
+        return dict(lore)
+    record, peoples = found
+    rows = lambda key: [row for row in lore.get(key) or [] if isinstance(row, Mapping)]
+    realms, cultures, powers = rows("realms"), rows("cultures"), rows("places_of_power")
+    places = [p for p in peoples.get("places") or [] if isinstance(p, Mapping)]
+    divisions = [d for d in peoples.get("divisions") or [] if isinstance(d, Mapping)]
+    present_ids = {f"realm_{key[1:]}" for key in present_host_realms(world_dir) or ()}
+    present = {str(v) for v in (
+        peoples.get("name"), *(p.get("name") for p in places),
+        *(d.get("name") for d in divisions), *(d.get("seat_name") for d in divisions),
+        *(r.get("name") for r in peoples.get("realms") or [] if isinstance(r, Mapping)))
+        if v}
+    for realm in realms:
+        if realm.get("id") in present_ids:
+            present.update(str(v) for v in (realm.get("name"), realm.get("culture_name")) if v)
+    centre, size = record.get("centre") or [], record.get("size") or {}
+    if len(centre) == 2 and size.get("width_km") and size.get("height_km"):
+        half_w, half_h = float(size["width_km"]) / 2.0, float(size["height_km"]) / 2.0
+        for power in powers:
+            if power.get("lat") is None or power.get("lon") is None or not power.get("name"):
+                continue
+            x, y = forward_laea(float(centre[0]), float(centre[1]),
+                                float(power["lat"]), float(power["lon"]))
+            if abs(float(x)) <= half_w and abs(float(y)) <= half_h:
+                present.add(str(power["name"]))
+    host_ids = {str(r.get("id")) for r in realms if r.get("id")}
+    host = {str(v) for v in (
+        *(r.get(k) for r in realms for k in ("name", "capital", "culture_name")),
+        *(c.get(k) for c in cultures for k in ("name", "primary_hearth")),
+        *(p.get("name") for p in powers),
+        *((lore.get("names") or {}).get("cities") or {}).values()) if v} - present
+    # Host context the region's own lore names explicitly is present too.
+    told = " ".join(str(p.get("lore") or "") for p in places)
+    present |= {name for name in host if name in told}
+    host -= present
+
+    def holds(*names: Any) -> bool:
+        for name in names:
+            name = str(name or "").replace("[[", "").replace("]]", "").strip()
+            if name and (name in host or (name in host_ids and name not in present_ids)):
+                return False
+        return True
+
+    def authored(row: Mapping[str, Any]) -> bool:
+        return row.get("canon_status") not in (None, "generated_suggestion", "author_question")
+
+    keep = {
+        "realms": lambda r: r.get("id") in present_ids,
+        # A people of a realm present is present, wherever its hearth.
+        "cultures": lambda c: str(c.get("name") or "") in present,
+        "author_questions": lambda q: holds(q.get("realm_id"), q.get("realm_name"),
+                                            *(q.get("related_entities") or [])),
+        "story_hooks": lambda h: holds(h.get("key_location"), h.get("factions_involved"),
+                                       *(step.get("label") for step in h.get("causal_chain") or []
+                                         if isinstance(step, Mapping))),
+        "places_of_power": lambda p: str(p.get("name") or "") in present,
+        "interpretation_alternatives": lambda i: holds(i.get("subject")),
+    }
+    shown = dict(lore)
+    for key in SCOPED_LORE_LISTS:
+        if isinstance(lore.get(key), list):
+            shown[key] = [row for row in lore[key]
+                          if not isinstance(row, Mapping) or authored(row) or keep[key](row)]
+    return shown

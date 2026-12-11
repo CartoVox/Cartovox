@@ -2490,7 +2490,8 @@
     function homeHtml() {
       const draw = paint();
       const entries = view.index?.entries || [];
-      const realms = entries.filter(row => row.kind === 'realms');
+      // A region world's realms are those its region holds (in_region).
+      const realms = entries.filter(row => row.kind === 'realms' && row.in_region !== false);
       const mapSrc = worldMapUrl(view.worldId, homeProjection());
       const worldName = view.index?.world || state.activeWorldData?.name || '';
       const pins = realms.filter(row => Number.isFinite(row.lat) && Number.isFinite(row.lon)).map(row => {

@@ -619,3 +619,83 @@ def test_owner_region_brief_suggests_matching_options_and_discloses_unread_words
     assert "river delta" not in " ".join(selected["unread_words"])
     assert rw.read_aim("A river delta")["suggested_choices"]["water"] == "delta"
     assert not rw.read_aim("A river delta")["unread_words"]
+
+
+def test_a_region_worlds_compendium_names_none_of_the_host_realms_outside_it(tmp_path):
+    """A region world built from a host with realms outside it lists none of
+    them: the overview asked about the water round a far capital and the
+    border of two realms neither of which reached the region (QA116S turn 3)."""
+    import json as _json
+    import os as _os
+    from world import region_peoples as rp
+    from world import region_worlds as rw
+    from world.manifest import ensure_manifest, update_manifest
+    world = tmp_path / "w"
+    world.mkdir()
+    ensure_manifest(str(world), world_id="w", seed=1, name="Host")
+    update_manifest(str(world), {rw.MANIFEST_KEY: {
+        "stage": "region", "region": "r559eb2f084", "level": "standard", "centre": [10.0, 20.0],
+        "size": {"width": 50, "height": 50, "unit": "mi", "width_km": 80.0, "height_km": 80.0}}})
+    path = rp.peoples_path(str(world), "r559eb2f084", "standard")
+    _os.makedirs(_os.path.dirname(path), exist_ok=True)
+    places = [{"id": "rt1", "name": "Khazdum", "class": "capital", "realm": {"id": "crown"},
+               "lore": "Khazdum is a town of about 900 people."},
+              {"id": "rv2", "name": "Oakmere", "class": "village", "realm": {"id": "C1", "index": 0},
+               "lore": "Oakmere is a village. It trades salt with Farport."}]
+    with open(path, "w", encoding="utf-8") as handle:
+        _json.dump({"name": "Skarnoth", "places": places,
+                    "realms": [{"id": "crown", "name": "Kingdom of Karakzad"}],
+                    "divisions": [{"name": "Barony of Khazdum", "seat_name": "Khazdum",
+                                   "realm": {"id": "C1", "index": 0}}]}, handle)
+
+    def realm(n, name, capital, culture):
+        return {"id": f"realm_{n}", "name": name, "capital": capital,
+                "culture_id": f"culture_{n}", "culture_name": culture}
+
+    def question(n, realm_name, *related):
+        return {"id": f"q{n}", "realm_id": f"realm_{n}", "realm_name": realm_name,
+                "question": "?", "related_entities": [f"realm_{n}", *related],
+                "canon_status": "author_question"}
+
+    lore = {
+        "realms": [realm(1, "Nearholt", "Farport", "Holtfolk"),
+                   realm(2, "Meniyah", "Nkai'Brokk", "Meni"),
+                   realm(3, "Felakumaat", "Sundar", "Felak")],
+        "cultures": [{"id": "culture_1", "name": "Holtfolk", "primary_hearth": "Elsewhere"},
+                     {"id": "culture_2", "name": "Meni", "primary_hearth": "Nkai'Brokk"}],
+        "author_questions": [
+            question(1, "Nearholt", "Farport"),
+            question(2, "Meniyah", "Nkai'Brokk"),
+            question(3, "Felakumaat", "Sundar", "Meniyah")],
+        "story_hooks": [
+            {"title": "The claim", "key_location": "Nkai'Brokk", "factions_involved": None,
+             "causal_chain": [{"label": "Meniyah"}], "canon_status": "generated_suggestion"},
+            {"title": "Salt", "key_location": "Oakmere", "factions_involved": "Nearholt",
+             "causal_chain": [{"label": "Oakmere"}], "canon_status": "generated_suggestion"},
+            {"title": "Mine", "key_location": "Sundar", "canon_status": "author_canon"}],
+        "places_of_power": [{"name": "The Inner Well", "lat": 10.1, "lon": 20.1},
+                            {"name": "The Far Spire", "lat": -40.0, "lon": 100.0}],
+        "interpretation_alternatives": [{"subject": "Meniyah"}, {"subject": "Nearholt"}],
+        "religions": [{"name": "untouched"}],
+    }
+    # The Compendium's front page picks its realms from the same set.
+    assert rw.present_host_realms(str(world)) == {"C1"}
+    shown = rw.scoped_lore(str(world), lore)
+    outside = ("Meniyah", "Felakumaat", "Nkai'Brokk", "Sundar", "Meni", "The Far Spire")
+    for key in rw.SCOPED_LORE_LISTS:
+        said = _json.dumps([row for row in shown[key] if row.get("canon_status") != "author_canon"])
+        assert not any(name in said for name in outside), (key, said)
+    assert [r["name"] for r in shown["realms"]] == ["Nearholt"]
+    assert [c["name"] for c in shown["cultures"]] == ["Holtfolk"]
+    # Farport is outside, but the region's own lore names it: kept.
+    assert [q["id"] for q in shown["author_questions"]] == ["q1"]
+    assert [h["title"] for h in shown["story_hooks"]] == ["Salt", "Mine"]
+    assert [p["name"] for p in shown["places_of_power"]] == ["The Inner Well"]
+    assert [i["subject"] for i in shown["interpretation_alternatives"]] == ["Nearholt"]
+    assert shown["religions"] == lore["religions"]
+    # A world that is not a region world is shown as it is.
+    other = tmp_path / "plain"
+    other.mkdir()
+    ensure_manifest(str(other), world_id="plain", seed=1, name="Plain")
+    assert rw.scoped_lore(str(other), lore) == lore
+    assert rw.present_host_realms(str(other)) is None

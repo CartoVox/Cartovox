@@ -569,17 +569,17 @@ ${questionPreview.map(question => authorQuestionCard(question, { compact: true }
 
 ${viewLink('questions', uiText('Open all {count} measured author questions', {count: questions.length}))}` : ''}
 ${worldLoreMarkdown()}
-## ${presentation.compact.length ? uiText('Promoted realms') : uiText('Sovereign realms')}
+${presentation.detailed.length ? `## ${presentation.compact.length ? uiText('Promoted realms') : uiText('Sovereign realms')}
 ${presentation.detailed.map(r => kv([
   [`[[${r.name}]]`, uiText('{government} · capital [[{capital}]] · [[{culture}]]', {government: governmentWord(r) || uiText('Realm'), capital: r.capital, culture: r.culture_name})],
-])).join('')}
+])).join('')}` : ''}
 
 ${presentation.compact.length ? `## ${uiText('Other polities')}
 
 ${presentation.compact.map(r => `- **${r.name}** — ${uiText('capital [[{capital}]] · {government}', {capital: r.capital, government: governmentWord(r) || uiText('Realm')})}`).join('\n')}` : ''}
 
-## ${uiText('Cultures')}
-${lore.cultures.map(c => kv([
+${(lore.cultures || []).length ? `## ${uiText('Cultures')}` : ''}
+${(lore.cultures || []).map(c => kv([
   [`[[${c.name}]]`, `${cultureWord(c, 'archetype')} — ${cultureWord(c, 'environment')}`],
 ])).join('')}
 

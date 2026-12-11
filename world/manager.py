@@ -783,6 +783,11 @@ def _attach_lore(world: Dict[str, Any], world_dir: str) -> None:
         if "cultures" in shown:
             from .culture_tree import present_cultures
             shown["cultures"] = present_cultures(world_dir, shown.get("cultures") or [])
+        if isinstance(world.get("region_world"), Mapping):
+            # A region world's Compendium is its region's: none of the hidden
+            # planet's realms, questions or hooks from outside it.
+            from .region_worlds import scoped_lore
+            shown = scoped_lore(world_dir, shown)
         world["lore"] = shown
         world["lore_deferred"] = [key for key in DEFERRED_LORE if key in lore]
 
