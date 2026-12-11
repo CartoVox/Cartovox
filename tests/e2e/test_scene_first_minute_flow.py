@@ -52,7 +52,7 @@ def test_every_ready_made_scene_renders_at_desk_and_laptop_sizes(atlas_page, tmp
         page = open_scene(atlas_page)
         page.locator(f'[data-scene-quick="{value}"]').click()
         page.wait_for_function("!document.querySelector('#render-object-count').textContent.startsWith('0 /')")
-        assert page.evaluate("() => CartoVoxSceneStudio.payload().appearance.scene.canvas") == 'wide'
+        assert page.evaluate("() => CartoVoxSceneStudio.payload().appearance.scene.canvas") == '3:2'
         assert 'scene_grid' not in page.evaluate("() => CartoVoxSceneStudio.payload().layers")
         # Every roof, door and prop is on the sheet; only the painted ground
         # and water may run past its edges.
@@ -68,6 +68,17 @@ def test_every_ready_made_scene_renders_at_desk_and_laptop_sizes(atlas_page, tmp
           return bad;
         }""")
         assert outside == [], (value, outside)
+        # The starter is 3:2: at both widths the view is filled by the
+        # drawing, with neither a large empty band nor a long scroll.
+        for width, height in ((1440, 900), (960, 640)):
+            page.set_viewport_size({'width': width, 'height': height})
+            page.wait_for_timeout(250)
+            fit = page.evaluate("""() => {
+              const p=document.querySelector('#render-object-viewport').getBoundingClientRect();
+              const c=document.querySelector('#render-object-canvas').getBoundingClientRect();
+              return [p.height,c.height];
+            }""")
+            assert -28 <= fit[1] - fit[0] <= 24, (value, width, fit)
         for time in ('day', 'night'):
             page.locator('#scene-time-of-day').select_option(time)
             page.wait_for_timeout(500)
@@ -84,3 +95,30 @@ def test_every_ready_made_scene_renders_at_desk_and_laptop_sizes(atlas_page, tmp
             page.wait_for_timeout(300)
             page.screenshot(path=str(tmp_path / f'u4b-{value}-{time}-960.png'))
             assert scan(page) == [], format_rows(scan(page))
+
+
+def test_harbour_ships_lie_in_the_water_at_the_quay(atlas_page):
+    page = open_scene(atlas_page)
+    page.locator('[data-scene-quick="harbour"]').click()
+    page.wait_for_function("!document.querySelector('#render-object-count').textContent.startsWith('0 /')")
+    boxes = page.evaluate("""() => {
+      const s=document.querySelector('#render-object-canvas');
+      const find=name=>[...s.querySelectorAll('[data-object-id]')]
+        .find(g=>g.querySelector('title')?.textContent===name);
+      const box=g=>{const b=g.querySelector(':scope > g').getBoundingClientRect();
+        return {left:b.left,top:b.top,right:b.right,bottom:b.bottom};};
+      return {canvas:s.getBoundingClientRect().toJSON(),water:box(find('Harbour water')),quay:box(find('Quay')),
+        ships:[...s.querySelectorAll('[data-object-id]')]
+          .filter(g=>g.querySelector('title')?.textContent==='Sailing ship').map(box)};
+    }""")
+    assert len(boxes['ships']) == 2, boxes
+    canvas, water, quay = boxes['canvas'], boxes['water'], boxes['quay']
+    # The visible water runs across the canvas and ends at the quay face.
+    left, right = max(canvas['left'], water['left']), min(canvas['right'], water['right'])
+    top, bottom = max(canvas['top'], water['top']), min(quay['top'], water['bottom'])
+    for ship in boxes['ships']:
+        assert left - 1 <= ship['left'] < ship['right'] <= right + 1, boxes
+        assert top - 1 <= ship['top'] < ship['bottom'] <= bottom + 1.5, boxes
+        assert quay['top'] - ship['bottom'] <= 2, boxes
+    assert page.locator('[data-object-id]').filter(has_text='Mooring line').count() >= 2
+    assert page.locator('[data-object-id]').filter(has_text='Gangplank').count() >= 1

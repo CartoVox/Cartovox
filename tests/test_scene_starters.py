@@ -39,7 +39,8 @@ out(rows);
     assert by['harbour']['count'] >= 70 and {'polygon', 'path', 'ship', 'window', 'door', 'pillar'} <= set(by['harbour']['kinds'])
     assert by['harbour']['doors'] >= 4 and by['harbour']['windows'] >= 8
     assert by['harbour']['ridges'] >= 4 and len(by['harbour']['roofFills']) >= 2
-    assert {'Quay edge', 'Mooring line', 'Gangplank', 'Quay piling'} <= set(by['harbour']['names'])
+    assert {'Quay edge', 'Mooring line', 'Gangplank', 'Quay piling', 'Crane jib', 'Drying net'} <= set(by['harbour']['names'])
+    assert any(name.startswith('Warehouse') for name in by['harbour']['names']) and any(name.startswith('Harbour office') for name in by['harbour']['names'])
     assert {'scene-texture-water', 'scene-texture-cobbles', 'scene-texture-flagstones'} <= set(by['harbour']['textures'])
     assert by['battlefield']['count'] >= 45 and {'path', 'tent_top', 'campfire', 'standing_stone', 'banner'} <= set(by['battlefield']['kinds'])
     assert {'Ford stream', 'Stream bank', 'Churned ground', 'Low rise'} <= set(by['battlefield']['names'])

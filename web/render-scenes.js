@@ -232,30 +232,53 @@
       for(const [x,y]of [[38,70],[62,70]])add('barrel',x,y,1.4,{fill:'#94693f',name:'Supply barrel',height:4});
       for(const [x,y,name,color]of [[43,45,'Guard','#7a3b32'],[57,45,'Guard','#35536b'],[47,68,'Retainer','#6b5437'],[53,68,'Retainer','#7a3b32'],[40,40,'Tower guard','#7a3b32'],[60,40,'Tower guard','#35536b']])person(x,y,name,color);
     }else if(id==='harbour'){
-      // A working harbour: the sea along the top, a quay road below it, and
-      // warehouses, crates and ships at the water.
+      // A working harbour: ships lie alongside the quay face, a street and
+      // warehouse yard run behind it, and cranes, nets and stacked cargo make
+      // the waterfront read as a place of work.
       ground('dirt','#a29373');
       add('polygon',50,10,92,{aspect:2.2,points:[[-1,-.8],[1,-.8],[1,.22],[.8,.19],[.55,.24],[.3,.2],[.05,.23],[-.2,.19],[-.5,.23],[-.78,.2],[-1,.22]],
         fill:'#6f98a8',stroke:'#5f8495',width:1,texture:'scene-texture-water',texture_tile:tile('water',32),name:'Harbour water'});
       band('flagstones','#c2b08f',50,39,84,.1,'Quay');
       band('flagstones','#5d4b38',50,39,84,.025,'Quay edge');
       add('path',50,39,84,{points:[[-1,0],[1,0]],width:2.8,stroke:'#4b3a28',fill:'none',name:'Quay edge line',height:0,cap:'butt'});
-      band('cobbles','#a8916b',50,48,74,.08,'Quay road');
-      const warehouses=[['long',24,68,0,'slate'],['U',44,69,0,'shingle'],['long',64,68,0,'clay'],['T',84,69,0,'slate']];
-      for(const [form,x,y,angle,material]of warehouses)house(form,x,y,7.8,angle,material,'Warehouse');
-      for(const [x,y]of [[22,43],[78,43]])add('brazier',x,y,1.6,{fill:'#5a5048',name:'Quay brazier',height:3});
-      for(const [x,y]of [[30,43],[58,43],[78,43]]) add('crate',x,y,1.7,{fill:'#b48a57',name:'Cargo crate',height:3});
-      for(const [x,y]of [[35,50],[55,50],[75,50]]) add('barrel',x,y,1.5,{fill:'#94693f',name:'Barrel',height:4});
-      for(const [x,y,angle]of [[28,27,0],[72,27,0]])add('ship',x,y,7.5,{angle,fill:'#6e4f31',name:'Sailing ship',height:9});
+      band('cobbles','#a8916b',50,55,84,.1,'Harbour street');
+      band('cobbles','#9d896b',50,76,84,.14,'Warehouse yard');
+      band('cobbles','#968566',50,94,84,.2,'Back lane');
+      // Full-sized working buildings front the street; their doors face it.
+      const harbourBuildings=[['long',16,70,180,'slate',12,'Warehouse'],
+        ['U',40,71,180,'shingle',12,'Warehouse'],['long',63,70,180,'clay',12,'Warehouse'],
+        ['rect',84,72,180,'slate',8,'Harbour office']];
+      for(const [form,x,y,angle,material,size,label]of harbourBuildings)house(form,x,y,size,angle,material,label);
+      for(const [x,y,size]of [[26,60,2.4],[27,63,2.1],[30,61,1.8],[52,61,2.2],[53,64,1.8],[73,61,2.4],[76,63,2.1]])add('crate',x,y,size,{fill:'#b48a57',name:'Stacked cargo crate',height:3});
+      for(const [x,y]of [[34,60],[48,62],[68,61],[80,60],[70,82]])add('barrel',x,y,1.6,{fill:'#94693f',name:'Cargo barrel',height:4});
+      // A quay crane with its mast, jib, rope and hook.
+      add('pillar',61,35,1.6,{fill:'#5b3d27',name:'Crane base',height:8});
+      add('path',61,31,12,{points:[[0,1],[0,-.65],[.78,-.65]],width:1.4,stroke:'#4a3120',fill:'none',name:'Crane jib',height:0,cap:'round'});
+      add('path',61,31,12,{points:[[.78,-.65],[.78,.12]],width:.55,stroke:'#4a3120',fill:'none',name:'Crane rope',height:0});
+      add('path',61,31,12,{points:[[.65,.12],[.91,.12]],width:1,stroke:'#4a3120',fill:'none',name:'Crane hook',height:0});
+      // A net drying on the quay, stretched between its posts.
+      add('polygon',47,45,5,{aspect:1.1,points:[[-1,-.65],[1,-.65],[1,.65],[-1,.65]],fill:'#68725b',opacity:.5,
+        stroke:'#3f4a38',width:.5,name:'Drying net',height:0});
+      add('path',47,45,10,{points:[[-1,-.65],[1,.65],[-1,.65],[1,-.65],[-1,-.65],[0,-.65],[0,.65],[-1,0],[1,0]],width:.5,
+        stroke:'#3f4a38',fill:'none',name:'Fishing net',height:0,cap:'round'});
+      for(const [x,y]of [[20,43],[78,43]])add('brazier',x,y,1.6,{fill:'#5a5048',name:'Quay brazier',height:3});
+      for(const [x,y]of [[30,45],[58,45],[78,45]]) add('crate',x,y,1.7,{fill:'#b48a57',name:'Quay crate',height:3});
+      for(const [x,y]of [[35,50],[55,50],[75,50]]) add('barrel',x,y,1.5,{fill:'#94693f',name:'Quay barrel',height:4});
+      // The ships sit wholly in the water, their hulls at the quay face.
+      for(const [x,y,angle]of [[28,23.8,0],[72,23.8,0]])add('ship',x,y,7.5,{angle,fill:'#6e4f31',name:'Sailing ship',height:9});
       for(const [x,y]of [[20,32],[82,32]])add('banner',x,y,2.2,{angle:0,fill:'#355f78',name:'Quay banner',height:8});
       for(const [x,y]of [[18,38],[32,38],[68,38],[82,38]])add('path',x,y,2.2,{points:[[0,-1],[0,1]],width:2.2,stroke:'#4e3827',fill:'none',name:'Quay piling',height:5,cap:'round'});
-      for(const [x,y]of [[28,37],[75,37]])add('wagon',x,y,3,{fill:'#94693f',name:'Cargo wagon',height:5});
-      // A rope and gangplank tie the left ship to the quay.
-      add('path',31,31,3,{points:[[-1,1],[1,-1]],width:.85,stroke:'#3f2c1d',fill:'none',name:'Mooring line',height:0,cap:'round'});
+      for(const [x,y]of [[28,40],[75,40]])add('wagon',x,y,3,{fill:'#94693f',name:'Cargo wagon',height:5});
+      // A mooring line to the bollard, and a gangplank on the left ship.
+      add('path',31,29,3.4,{points:[[-1,1],[1,-1]],width:.9,stroke:'#3f2c1d',fill:'none',name:'Mooring line',height:0,cap:'round'});
       add('pillar',33,37,1.2,{fill:'#4e3827',name:'Mooring bollard',height:4});
-      add('path',30,34,3.6,{points:[[-1,1],[1,-1]],width:3,stroke:'#b08a50',fill:'none',name:'Gangplank',height:1,cap:'round'});
-      for(const [x,y,name,color]of [[42,35,'Docker','#7a3b32'],[60,35,'Docker','#35536b'],[50,56,'Merchant','#6b5437'],[66,47,'Citizen','#8b4a3b']])person(x,y,name,color);
-      add('market_stall',50,33,3.2,{fill:'#b58f3d',name:'Fish stall',height:8});
+      add('path',69,29,3.4,{points:[[-1,1],[1,-1]],width:.9,stroke:'#3f2c1d',fill:'none',name:'Mooring line',height:0,cap:'round'});
+      add('pillar',67,37,1.2,{fill:'#4e3827',name:'Mooring bollard',height:4});
+      add('path',30,33,3.6,{points:[[-1,1],[1,-1]],width:3,stroke:'#b08a50',fill:'none',name:'Gangplank',height:1,cap:'round'});
+      for(const [x,y,name,color]of [[42,42,'Docker','#7a3b32'],[60,42,'Docker','#35536b'],[50,57,'Harbour master','#6b5437'],[66,50,'Clerk','#8b4a3b'],[26,74,'Warehouse hand','#6b5437'],[57,74,'Warehouse hand','#7a3b32'],[88,58,'Citizen','#8b4a3b']])person(x,y,name,color);
+      for(const [x,y]of [[32,90],[64,90],[74,90],[38,96],[68,96]])add('crate',x,y,1.8,{fill:'#b48a57',name:'Back-lane crate',height:3});
+      for(const [x,y]of [[44,90],[56,90],[50,96]])add('barrel',x,y,1.5,{fill:'#94693f',name:'Back-lane barrel',height:4});
+      add('market_stall',50,45,3.2,{fill:'#b58f3d',name:'Fish stall',height:8});
     }else if(id==='battlefield'){
       // A dawn field with two camps facing each other across a ford: a red
       // host on the left, a blue host on the right, and open, broken ground

@@ -4550,7 +4550,7 @@
           place = await placeLayout();
           layout = place.objects;
         } else layout = sceneTools.layout(template, studio.catalog.object_defaults,
-          starter ? 2 : sceneTools.aspect(studio.appearance.scene || {}));
+          starter ? 1.5 : sceneTools.aspect(studio.appearance.scene || {}));
       } catch (error) {
         message(error.message);
         return;
@@ -4564,7 +4564,7 @@
       change(() => {
         // The five starters are composed on the wide sheet they fill; a blank
         // canvas keeps whatever proportion its author chose.
-        if (starter) studio.appearance.scene.canvas = 'wide';
+        if (starter) studio.appearance.scene.canvas = '3:2';
         if (textures.length && globalThis.AtlasSceneTextures) {
           const known = new Set(assets().map(asset => asset.id));
           const additions = textures.map(id => id.slice('scene-texture-'.length))
