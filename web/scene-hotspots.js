@@ -31,6 +31,7 @@ window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview, openView
         <label data-i18n="Opens">Opens<select id="hotspot-kind" aria-label="What the hotspot opens" data-i18n-attrs="aria-label"></select></label>
         <label data-i18n="Destination">Destination<select id="hotspot-target" aria-label="Destination scene" data-i18n-attrs="aria-label" required></select></label>
       </div>
+      <label class="hotspot-note-field"><span data-i18n="Note">Note</span><textarea id="hotspot-note" maxlength="400" rows="2" aria-label="Note" data-i18n-attrs="aria-label"></textarea></label>
       <button type="button" id="hotspot-place" class="btn btn-ghost" data-i18n="Place on preview">Place on preview</button>
       <details><summary data-i18n="Exact position (optional)">Exact position (optional)</summary><div class="scene-create">
         <label data-i18n="From left (%)">From left (%)<input id="hotspot-x" type="number" min="0" max="100" step="0.001" value="50" required></label>
@@ -103,7 +104,7 @@ window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview, openView
   function edit(pin) {
     if (busy || !flush()) return;
     editing = pin.id; draftDocument = pin.document;
-    node('hotspot-label').value = pin.label; node('hotspot-x').value = pin.x; node('hotspot-y').value = pin.y;
+    node('hotspot-label').value = pin.label; node('hotspot-note').value = pin.note || ''; node('hotspot-x').value = pin.x; node('hotspot-y').value = pin.y;
     targetChoices(pinKey(pin), pinName(pin), pinKind(pin));
     node('hotspot-editor').open = true;
     message(pin.source_target ? t('Original destination: {name}. Choose a scene to reconnect.', {name: pin.source_target.name}) : t('Change the label, destination or position, then save.'));
@@ -159,6 +160,7 @@ window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview, openView
     pins.forEach((pin, index) => {
       const row = document.createElement('div'); row.className = 'hotspot-row';
       const label = document.createElement('span'); label.textContent = `${index+1}. ${pin.label} → ${pinName(pin)}${pin.available ? '' : ` ${t('(unavailable; reconnect or restore)')}`}`; row.append(label);
+      if (pin.note) { const note = document.createElement('p'); note.className = 'hotspot-note'; note.textContent = pin.note; row.append(note); }
       const actions = document.createElement('div'); actions.className = 'btn-row'; row.append(actions);
       button(actions, t('Go to {name}', {name: pin.label}), event => navigate(pin, event.currentTarget), !pin.available);
       button(actions, t('Edit {name}', {name: pin.label}), () => edit(pin));
@@ -211,9 +213,10 @@ window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview, openView
     const chosen = destinations(kind).find(row => row.key === key)
       || (old && pinKind(old) === kind && pinKey(old) === key ? {target: old.target, destination: old.destination} : null);
     if (!chosen || (kind === 'scene' && !chosen.target)) {message(t('Choose an available destination.')); return;}
+    const note = node('hotspot-note').value.trim();
     const pin = {id: editing || crypto.randomUUID(), document: draftDocument || currentDocument(), label: node('hotspot-label').value.trim(),
       x: Number(node('hotspot-x').value), y: Number(node('hotspot-y').value), target: chosen.target || null, source_target: null,
-      ...(chosen.destination ? {destination: chosen.destination} : {})};
+      ...(note ? {note} : {}), ...(chosen.destination ? {destination: chosen.destination} : {})};
     persist([...data.pins.filter(row => row.id !== editing), pin], t('Hotspot saved with this map.'), false, node('hotspot-save'));
   });
   node('hotspot-place').addEventListener('click', () => {

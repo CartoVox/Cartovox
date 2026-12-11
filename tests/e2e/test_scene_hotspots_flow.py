@@ -146,3 +146,13 @@ def test_failed_hotspot_load_keeps_other_maps_usable_and_can_retry(atlas_page):
     expect(page.locator('#hotspot-save')).to_be_enabled()
     page.get_by_role('button',name='Open scene My scene',exact=True).click()
     expect(page.get_by_role('button',name='Go to Tavern door',exact=True)).to_be_enabled()
+
+
+def test_a_hotspot_note_is_kept_for_the_game_master(atlas_page):
+    page=open_scene(atlas_page);setup(page)
+    page.get_by_label('Note',exact=True).fill('The guard knows the password.\nAsk for Mara.')
+    save(page)
+    expect(page.locator('#hotspot-list')).to_contain_text('The guard knows the password.')
+    page.get_by_role('button',name='Reload hotspots',exact=True).click()
+    page.locator('#hotspot-status').get_by_text('Choose a numbered pin',exact=False).wait_for()
+    expect(page.locator('#hotspot-list')).to_contain_text('Ask for Mara.')

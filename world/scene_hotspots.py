@@ -7,6 +7,8 @@ from . import scene_hierarchy as hierarchy
 
 MAX_BYTES = 65536
 MAX_PINS = 100
+#: A game master's note is shown only in Scene Studio; short enough to keep 100 pins in one small file.
+MAX_NOTE = 400
 
 
 #: What a pin opens besides a scene: a saved viewpoint (of this scene, or of
@@ -52,7 +54,8 @@ def clean(value):
     seen = set()
     for pin in value['pins']:
         keys = {'id', 'document', 'label', 'x', 'y', 'target', 'source_target'}
-        if (not isinstance(pin, dict) or set(pin) not in (keys, keys | {'destination'})
+        if (not isinstance(pin, dict) or not set(pin) <= keys | {'destination', 'note'}
+                or not {'id', 'document', 'label', 'x', 'y', 'target', 'source_target'} <= set(pin)
                 or not isinstance(pin['id'], str) or not re.fullmatch(r'[a-zA-Z0-9_-]{1,80}', pin['id'])
                 or pin['id'] in seen or not isinstance(pin['document'], str)
                 or not re.fullmatch(r'[a-zA-Z0-9_-]{1,80}', pin['document'])
@@ -60,6 +63,9 @@ def clean(value):
                 or any(ord(c) < 32 for c in pin['label'])
                 or any(type(pin[k]) not in (int, float) or not 0 <= pin[k] <= 100 or not math.isfinite(pin[k]) for k in ('x', 'y'))):
             raise ValueError('Invalid scene hotspot label, identity or position')
+        if 'note' in pin and (not isinstance(pin['note'], str) or len(pin['note']) > MAX_NOTE
+                or any(ord(c) < 32 and c not in '\n\t' for c in pin['note'])):
+            raise ValueError('A scene hotspot note is text up to {count} characters'.format(count=MAX_NOTE))
         seen.add(pin['id'])
         for key in ('target', 'source_target'):
             hierarchy.clean(pin[key])

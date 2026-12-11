@@ -151,3 +151,14 @@ def test_embedded_world_backup_preserves_pins_as_explicit_source_references(link
     restored=pins.read(result['scene_ids'][0])['pins'][0]
     assert restored['target'] is None and restored['source_target']==tree.reference(b)
     assert pins.read(a['id'])['pins'][0]['available']
+
+
+def test_a_pin_carries_a_game_masters_note_and_rejects_an_overlong_one(library):
+    a=scenes.create('A'); b=scenes.create('B')
+    row={**pin(b), 'note': 'The guard knows the password.\nAsk for Mara.'}
+    saved=save(a,[row])
+    assert saved['pins'][0]['note'] == row['note']
+    assert pins.read(a['id'])['pins'][0]['note'] == row['note']
+    with pytest.raises(ValueError, match='400'):
+        save(a,[{**row, 'note': 'x'*401}],1)
+    assert pins.read(a['id'])['pins'][0]['note'] == row['note']
