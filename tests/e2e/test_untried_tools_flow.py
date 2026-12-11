@@ -81,3 +81,20 @@ def test_dismissing_the_line_is_remembered(atlas_page):
     atlas_page.open_fixture_world()
     page.wait_for_function("() => untriedToolsDomain.isDismissed() === true")
     assert not page.locator("#untried-tools").is_visible()
+
+
+def test_the_line_moves_aside_when_the_pill_grows(atlas_page):
+    """A region world's home map adds "Show the planet" to the pill after the
+    line is placed; the line sat on Chronicle (QA116S turn 3)."""
+    page = _show_the_line(atlas_page)
+    page.evaluate("""() => {
+      const wide = document.createElement('span');
+      wide.id = 'qa-wide-pill-part';
+      wide.style.cssText = 'display:inline-block;width:180px';
+      document.getElementById('world-task-rail').appendChild(wide);
+    }""")
+    page.wait_for_function("""() => {
+      const rail = document.getElementById('world-task-rail').getBoundingClientRect();
+      const line = document.getElementById('untried-tools-toggle').getBoundingClientRect();
+      return line.left >= rail.right;
+    }""", timeout=5_000)

@@ -226,9 +226,17 @@
     /* Beside the World/Maps pill, whose width is its labels'. Measured
        rather than guessed so the line never sits on the pill, and only
        while both are on screen: a hidden tab measures zero. */
+    let watched = null;
     function place() {
       const strip = node('untried-tools');
       const rail = node('world-task-rail');
+      /* The pill grows after the line is placed: a region world's home map
+         adds "Show the planet" to it, and the line sat on Chronicle (QA116S
+         turn 3). Placed again whenever the pill's size changes. */
+      if (rail && rail !== watched && typeof win.ResizeObserver === 'function') {
+        watched = rail;
+        new win.ResizeObserver(() => place()).observe(rail);
+      }
       const host = strip?.parentElement;
       const pill = rail?.getBoundingClientRect?.();
       const box = host?.getBoundingClientRect?.();
