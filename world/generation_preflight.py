@@ -88,16 +88,31 @@ def reference_note() -> str:
     return REFERENCE_NOTE if available() else REFERENCE_NOTE_WITHOUT_KERNEL
 
 
-# Broad empirical base ranges for a saved world without illustrated plates,
-# about 0.8x below to 1.5x above the 16 October 2026 reference builds (the
-# starter brief, seed 20260914, at GENERATOR_EPOCH 61): Sketch 91.6 MiB, Quick
-# 156.3 MiB (seed 991 on the balanced preset: 161.7 MiB) and Full 393.4 MiB,
-# each with the deferred atlas source Studio prepares.  The earlier bands
-# (25-60, 45-100 and 180-360 MiB) were from worlds that saved far less.
+# Empirical base ranges for a saved world before its illustrated plates (the
+# plates' pixels are added on top), measured at GENERATOR_EPOCH 232-234 on
+# whole saved world folders, deferred atlas source and caches included, as the
+# Library card and the build history count them (QA116S turn 5): the 50
+# Discover catalogue worlds and eleven builds on a second machine.
+#   Sketch  102-173 MiB over  7 globes  (the band was 70-140: four of seven above it)
+#   Quick   175-334 MiB over 47 globes  (120-240: 24 of 47 above it)
+#   Full    429-834 MiB over  2 globes  (310-590: both outside it)
+# Each band reaches about 10% past the smallest and largest measured (20% for
+# Full, from two builds); tests/test_generation_preflight.py pins it against
+# the table.  The October 2026 bands came from the starter brief alone.
 BASE_OUTPUT_BYTES = {
-    "sketch": (70 * MIB, 140 * MIB),
-    "quick": (120 * MIB, 240 * MIB),
-    "full": (310 * MIB, 590 * MIB),
+    "sketch": (90 * MIB, 190 * MIB),
+    "quick": (155 * MIB, 365 * MIB),
+    "full": (360 * MIB, 1000 * MIB),
+}
+
+# A flat world saves a plane, not a sphere: about a quarter of a globe's.
+# Quick measured 50-73 MiB on sheets of 4,500 x 2,800 to 8,000 x 4,000 km;
+# Sketch 29-30 MiB at the default sheet, and the Discover flat shelf's Sketch
+# worlds of 4,500-8,000 km run 19-63 MiB.  A Full flat world is not measured:
+# it keeps the globe's band.
+FLAT_OUTPUT_BYTES = {
+    "sketch": (15 * MIB, 70 * MIB),
+    "quick": (45 * MIB, 90 * MIB),
 }
 
 # World-ready wall time, with plate rendering deferred. Each band surrounds
@@ -838,7 +853,8 @@ def storage_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any
                   Text("{count} saved outputs of this shape on this machine "
                        "({system} {architecture})", count=len(matching), **_machine_parts()))
     else:
-        low, high = BASE_OUTPUT_BYTES[shape["tier"]]
+        low, high = (FLAT_OUTPUT_BYTES.get(shape["tier"]) if getattr(cfg, "world_shape", "globe") == "flat"
+                     else None) or BASE_OUTPUT_BYTES[shape["tier"]]
         pixels = _plate_output_pixels(cfg, shape)
         # Illustrated sheets measured in this renderer usually land well below
         # raw RGBA.  The wide 0.45--1.5 byte/pixel band covers sparse parchment

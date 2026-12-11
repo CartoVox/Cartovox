@@ -15,6 +15,7 @@ from world.config import CONFIG
 from world.generation_performance import worker_limit
 from world.generation_preflight import (
     LONG_PUBLICATION_SECONDS,
+    MIB,
     STORAGE_WARNING_BYTES,
     STORAGE_WARNING_FREE_SHARE,
     fit_budget_default_bytes,
@@ -590,3 +591,36 @@ def test_sizes_are_said_with_the_readers_decimal_mark(tmp_path):
     storage = resolved["preflight"]["storage"]
     assert "join" in storage["i18n"]["range_text"]["values"]["low"]
     assert "join" in storage["free"]["i18n"]["free_text"]
+
+
+#: Whole saved world folders, in MiB, as the Library and build history count
+#: them (QA116S turn 5): the 50 Discover catalogue worlds, eleven builds on a
+#: second machine and, for flat Sketch, the Discover flat shelf. Each is a
+#: draft world plate only, as the catalogue recipes ask.
+MEASURED_MIB = {
+    ('full', 'globe'): [428.6, 834.1],
+    ('quick', 'flat'): [50.0, 55.2, 55.3, 58.3, 73.2],
+    ('quick', 'globe'): [174.6, 191.9, 204.0, 205.4, 219.7, 221.9, 222.3, 224.1, 224.3, 225.4, 225.9, 232.3, 233.2, 235.1, 235.7, 239.0, 239.6, 241.9, 242.2, 242.3, 242.7, 242.7, 242.9, 243.5, 244.2, 245.1, 245.4, 249.2, 251.4, 253.0, 254.4, 255.4, 255.7, 256.5, 257.5, 259.2, 259.3, 260.0, 260.2, 264.5, 265.0, 265.9, 273.0, 285.5, 310.2, 321.8, 333.5],
+    ('sketch', 'flat'): [19.2, 19.7, 22.0, 29.5, 30.1, 32.2, 32.5, 36.8, 39.4, 40.4, 40.9, 44.8, 47.0, 50.3, 52.8, 55.3, 62.2, 63.3],
+    ('sketch', 'globe'): [102.2, 141.5, 148.5, 155.2, 161.5, 163.6, 173.3],
+}
+
+
+@pytest.mark.parametrize("tier,shape", sorted(MEASURED_MIB))
+def test_the_quoted_disk_band_holds_every_measured_world(tier, shape, tmp_path):
+    """Create quoted 70-140 MiB for a Sketch world and 120-240 MiB for a
+    Quick one; four of seven Sketch and 24 of 47 Quick worlds saved more, and
+    a flat world a quarter of either (QA116S turn 5). The band now holds
+    every measured world with a little room, and is no wider than the
+    measured spread with that room."""
+    from dataclasses import replace
+    options = {"projection": "equal-earth", "quality": "draft", "include_world": True,
+               "include_continents": False, "include_regions": False, "label_output": "named",
+               "label_profile": "balanced", "lake_profile": "balanced", "edition": "none"}
+    cfg = replace(CONFIG, world_shape=shape)
+    low, high = preflight(cfg=cfg, tier=tier, atlas=True, atlas_options=options,
+                          history=[], storage_path=tmp_path)["storage"]["range_bytes"]
+    measured = [value * MIB for value in MEASURED_MIB[(tier, shape)]]
+    assert low <= min(measured) and max(measured) <= high, (low / MIB, high / MIB)
+    assert min(measured) - low >= 0.04 * min(measured) and high - max(measured) >= 0.04 * max(measured)
+    assert high / low <= 1.5 * max(measured) / min(measured)
