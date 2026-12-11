@@ -22,7 +22,7 @@ epoch, :func:`ground_epoch`), so writing it invalidates nothing.
 from __future__ import annotations
 
 import os
-from typing import Any, Dict, Mapping, Optional
+from typing import Any, Callable, Dict, Mapping, Optional
 
 from .ui_text import Text
 
@@ -729,12 +729,38 @@ def needs_update(saved_config: Any) -> bool:
     return epoch_of(saved_config) < GENERATOR_EPOCH
 
 
+def _shape(saved: Mapping[str, Any]) -> str:
+    return str(saved.get("world_shape") or "globe")
+
+
+def _edge(saved: Mapping[str, Any]) -> str:
+    return str(saved.get("flat_edge") or "sea") if _shape(saved) == "flat" else ""
+
+
+#: Epochs whose change reaches only one kind of world, with the test a saved
+#: config must pass for its update plan to list it: an invented globe was
+#: told "Real Earth's narrow straits stay open" (QA116S). An epoch not named
+#: here is listed for every world.
+CHANGE_KINDS: Dict[int, Callable[[Mapping[str, Any]], bool]] = {
+    122: lambda saved: _shape(saved) == "disc",
+    **{epoch: (lambda saved: _shape(saved) == "flat") for epoch in (188, 189, 190, 191, 192)},
+    194: lambda saved: _edge(saved) in ("wrap", "torus"),
+    216: lambda saved: _edge(saved) == "ring",
+    222: lambda saved: _edge(saved) in ("wrap", "torus"),
+    223: lambda saved: _edge(saved) == "torus",
+    226: lambda saved: bool(saved.get("real_earth")),
+}
+
+
 def changes_since(saved_config: Any) -> list:
-    """The generator changes a world made with ``saved_config`` lacks."""
+    """The generator changes a world made with ``saved_config`` lacks:
+    those since its epoch, less the ones for another kind of world."""
     epoch = epoch_of(saved_config)
+    saved = saved_config if isinstance(saved_config, Mapping) else {}
     return [{"release": release, "text": text}
             for since, release, text in GENERATOR_CHANGES
-            if since > epoch and since <= GENERATOR_EPOCH]
+            if since > epoch and since <= GENERATOR_EPOCH
+            and CHANGE_KINDS.get(since, lambda _saved: True)(saved)]
 
 
 def _identity() -> tuple[str, str]:
