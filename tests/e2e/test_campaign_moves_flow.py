@@ -54,3 +54,35 @@ def test_undoing_a_move_covers_the_fog_it_cleared(atlas_page):
     assert [step['kind'] for step in record['fog']['steps']] == ['circle']
     assert len(record['tokens'][0]['trail']) == 1
     expect(page.locator('#campaign-tokens [data-token-undo]')).to_be_disabled()
+
+
+def test_a_move_says_how_far_and_how_long_and_the_clock_takes_it(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_tab('campaign')
+    page.locator('#campaign-player-summary').wait_for(state='visible')
+    place_seeing_token(page, '0')
+    pace = page.locator('#campaign-tokens [data-token-field="pace"]')
+    expect(pace).to_have_value('foot')                     # a party walks
+    pace.select_option('horse')
+    status(page, 'Saved.')
+    assert saved(atlas_page)['tokens'][0]['pace'] == 'horse'
+    day = saved(atlas_page)['clock']['day']
+
+    drag_token(page, .1, 0)
+    note = page.locator('#campaign-move-note')
+    expect(note).to_be_visible()
+    expect(note).to_contain_text('as the crow flies')
+    expect(note).to_contain_text('Horseback')
+    record = saved(atlas_page)
+    lon, lat = record['tokens'][0]['lon'], record['tokens'][0]['lat']
+    advance = page.locator('#campaign-move-advance')
+    expect(advance).to_be_visible()
+    days = int(advance.inner_text().split()[1])
+    assert days >= 1
+    advance.click()
+    status(page, 'pass')
+    expect(note).to_be_hidden()
+    record = saved(atlas_page)
+    assert record['clock']['day'] == day + days
+    assert (record['tokens'][0]['lon'], record['tokens'][0]['lat']) == (lon, lat)

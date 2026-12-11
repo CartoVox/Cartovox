@@ -14,7 +14,7 @@ import math
 import os
 import re
 import time
-from typing import Any, Dict, Mapping
+from typing import Any, Dict, Mapping, Sequence
 
 from . import annotations as anno
 from . import campaign_battles
@@ -64,6 +64,12 @@ MAX_PLAYER_NOTES = 120
 MAX_PLAYER_LOG = 300
 PLAYER_LOG_KINDS = ("roll", "move", "note", "journey", "accepted", "declined", "removed")
 TOKEN_KINDS = ("party", "army", "fleet", "unit", "marker")
+#: How a token travels (world/travel_settings.py MODES), for the time a move
+#: on the table takes; "" is a marker that does not travel. The modes that
+#: need a railway, a ring or the Underworld are left to the Travel tab.
+TOKEN_PACES = ("foot", "horse", "caravan", "wagon", "march", "courier", "ship",
+               "riverboat", "griffon", "dragon", "airship")
+DEFAULT_PACE = {"party": "foot", "army": "march", "fleet": "ship", "unit": "foot", "marker": ""}
 QUEST_STATUSES = ("open", "done", "failed")
 OPERATION_KINDS = ("advance", "retreat", "raid", "supply")
 
@@ -631,6 +637,45 @@ def _radius_km(world_dir: str) -> float:
     return float(config.get("radius_km") or 6371.0)
 
 
+def _pace(value: Any, kind: str) -> str:
+    # None is a token saved before paces: it travels as its kind does.
+    # "" is chosen: no travel time.
+    pace = _text(value, 20)
+    if pace in TOKEN_PACES or (value is not None and pace == ""):
+        return pace
+    return DEFAULT_PACE.get(kind, "foot")
+
+
+def km_between(world_dir: str, lat: float, lon: float, lat2: float, lon2: float) -> float:
+    """How far apart two points are: over the globe, or straight across a
+    flat world's sheet."""
+    from .planar_grid import sheet_of
+    sheet = sheet_of(world_dir)
+    if sheet is not None:
+        return float(sheet.km(float(lat), float(lon), float(lat2), float(lon2)))
+    a, b = math.radians(float(lat)), math.radians(float(lat2))
+    dlon = math.radians(float(lon2) - float(lon))
+    cosine = math.sin(a) * math.sin(b) + math.cos(a) * math.cos(b) * math.cos(dlon)
+    return math.acos(max(-1.0, min(1.0, cosine))) * _radius_km(world_dir)
+
+
+def move_time(world_dir: str, token: Mapping[str, Any], before: Sequence[float]) -> Dict[str, Any] | None:
+    """What a move on the table cost in time: the distance from where the
+    token stood (lon, lat) to where it stands, as the crow flies, and the
+    days that is at its pace across open country (world/travel_settings.py).
+    None for a token that does not travel."""
+    from .travel_settings import MODES
+    pace = token.get("pace") or ""
+    if pace not in MODES:
+        return None
+    km = km_between(world_dir, before[1], before[0], token["lat"], token["lon"])
+    days = km / float(MODES[pace]["speed_km_day"])
+    return {"token_id": token["id"], "pace": pace, "km": round(km, 1), "days": round(days, 1),
+            # The days a game master would put on the clock for it; a move
+            # under half a day takes none.
+            "clock_days": int(math.floor(days + 0.5))}
+
+
 def _realm_key(value: Any) -> str:
     key = _text(value, 12)
     return key if key[:1] == "C" and key[1:].isdigit() else ""
@@ -666,6 +711,8 @@ def _normalise_token(value: Mapping[str, Any]) -> Dict[str, Any]:
         # The realm a fleet placed by hand sails for (a world realm key, "C3");
         # a copied saved force names its own. "" for none.
         "realm": _realm_key(value.get("realm")),
+        # How it travels: the pace a move on the table is timed at.
+        "pace": _pace(value.get("pace"), kind if kind in TOKEN_KINDS else "party"),
         "trail": trail,
     }
 
@@ -1325,6 +1372,9 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
             else:
                 token["trail"].append(step)
             token["trail"] = token["trail"][-MAX_TRAIL:]
+            timed = move_time(world_dir, token, before)
+            if timed is not None:
+                report = {"move": timed}
         elif action == "forage":
             # A day's foraging where the token stands: a draw from the world's
             # foraging table restocks the days of supplies it names.
@@ -1515,6 +1565,8 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
         result["card_id"] = report["card_id"]
     elif report is not None and "undo_move" in report:
         result["undo_move"] = report["undo_move"]
+    elif report is not None and "move" in report:
+        result["move"] = report["move"]
     elif report is not None:
         result["snapshot_report"] = report
     return result

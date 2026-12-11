@@ -25,6 +25,11 @@
   // drawn. "Open" is a verb elsewhere in the catalog, so the quest status
   // names its own message and keeps the English label.
   const TOKEN_KINDS = [['party', 'Party'], ['army', 'Army'], ['fleet', 'Fleet'], ['unit', 'Unit'], ['marker', 'Marker']];
+  // How a token travels, for the time a move on the table takes
+  // (world/campaign.py TOKEN_PACES, labelled as world/travel_settings.py MODES).
+  const TOKEN_PACES = [['foot', 'On foot'], ['horse', 'Horseback'], ['caravan', 'Caravan'], ['wagon', 'Ox wagon'],
+    ['march', 'Marching column'], ['courier', 'Relay courier'], ['ship', 'Sailing ship'], ['riverboat', 'River boat'],
+    ['griffon', 'Griffon'], ['dragon', 'Dragon'], ['airship', 'Airship'], ['', 'No travel time']];
   const QUEST_STATUSES = [['open', 'Open', 'Open (quest status)'], ['done', 'Done'], ['failed', 'Failed']];
   const OPERATION_KINDS = [['advance', 'Advance'], ['retreat', 'Retreat'], ['raid', 'Raid'], ['supply', 'Supply line']];
   const SVG = 'http://www.w3.org/2000/svg';
@@ -260,6 +265,16 @@
       layer.setAttribute('role', 'img');
       layer.setAttribute('aria-label', t('Campaign tokens and operation arrows'));
       overlay.after(layer);
+      // What a move on the map cost in time, over the map where the move was
+      // made, with the clock's days for it one press away.
+      const moveNote = doc.createElement('div');
+      moveNote.id = 'campaign-move-note';
+      moveNote.className = 'campaign-move-note';
+      moveNote.hidden = true;
+      moveNote.innerHTML = `<p id="campaign-move-text" role="status" data-i18n-live></p>
+        <button type="button" id="campaign-move-advance" class="btn btn-primary btn-sm" data-i18n-live></button>
+        <button type="button" id="campaign-move-dismiss" class="icon-btn" aria-label="${escapeHtml(t('Dismiss'))}" data-i18n-live>×</button>`;
+      overlay.parentElement?.append(moveNote);
       wire(panel, layer);
       render();
     }
@@ -726,6 +741,7 @@
           <input maxlength="80" value="${escapeHtml(shownName(token.name))}" data-token-field="name" aria-label="Token name" data-i18n-attrs="aria-label">
           <div class="campaign-table-line">
             <select data-token-field="kind" aria-label="Kind of token" data-i18n-attrs="aria-label">${options(TOKEN_KINDS, token.kind)}</select>
+            <select data-token-field="pace" aria-label="${escapeHtml(t('How {name} travels; a move on the map is timed at this pace', {name: shownName(token.name)}))}">${options(TOKEN_PACES, token.pace ?? 'foot')}</select>
             <input type="color" value="${escapeHtml(token.colour)}" data-token-field="colour" aria-label="Token colour" data-i18n-attrs="aria-label">
             <label class="campaign-clock-days"><span data-i18n="Sees">Sees</span><input type="number" min="0" max="2000" step="0.001" value="${Number(token.reveal_km || 0)}" data-token-field="reveal_km" aria-label="${escapeHtml(t('How far {name} sees, in km', {name: shownName(token.name)}))}"><span>km</span></label>
             <label class="campaign-clock-days${supplyClass(token.supplies_days)}"><span>${escapeHtml(t('Rations'))}</span><input type="number" min="0" max="10000" step="1" value="${token.supplies_days ?? ''}" placeholder="–" data-token-field="supplies_days" aria-label="${escapeHtml(t('Days of rations {name} carries; the clock uses one a day', {name: shownName(token.name)}))}"><span>${escapeHtml(t('days'))}</span></label>
@@ -842,6 +858,8 @@
         militaryPick = null; if (tool === 'military') tool = null;
         status(t('Saved-force placement cancelled because the world or campaign changed. Choose a source again.'));
       }
+      // A move's time is about this campaign's table, told to the game master.
+      if (playerMode() || moveFor !== `${state.activeWorldId}/${current?.id || ''}`) hideMoveNote();
       renderLayer(current);
       syncMoveUndo(current);
       // A campaign render while notes are being typed would wipe them; the
@@ -1043,6 +1061,31 @@
       }).catch(() => { calendars.pending = null; });
     }
 
+    /* A move's distance and time (world/campaign.py move_time), shown over
+       the map; Advance puts its days on the clock as the Days field would. */
+    let moveDays = 0, moveFor = '';
+    function hideMoveNote() {
+      const note = node('campaign-move-note');
+      if (note) note.hidden = true;
+      moveDays = 0;
+    }
+    function showMoveNote(move, token) {
+      const note = node('campaign-move-note');
+      if (!note || !move || playerMode()) { hideMoveNote(); return; }
+      const pace = TOKEN_PACES.find(([value]) => value === move.pace)?.[1] || move.pace;
+      const km = Units.format('distance-km', move.km, {digits: move.km < 10 ? 1 : 0});
+      const days = move.days < .5 ? t('under half a day') : move.days === 1 ? t('about 1 day')
+        : t('about {count} days', {count: move.days});
+      node('campaign-move-text').textContent = t('{name}: {distance} as the crow flies · {pace} · {days}',
+        {name: shownName(token?.name || ''), distance: km, pace: t(pace), days});
+      moveDays = move.clock_days;
+      moveFor = `${state.activeWorldId}/${active()?.id || ''}`;
+      const advance = node('campaign-move-advance');
+      advance.hidden = moveDays < 1;
+      advance.textContent = moveDays === 1 ? t('Advance 1 day') : t('Advance {count} days', {count: moveDays});
+      note.hidden = false;
+    }
+
     /* After the clock moves: name whoever has run out of supplies, and the
        clocks the world moved (world/living_world.py). */
     function suppliesNote(result, said) {
@@ -1066,6 +1109,13 @@
         command({action: 'advance_clock', days}, said, {control: node('campaign-clock-advance'), working: t('Advancing…')})
           .then(result => suppliesNote(result, said));
       });
+      node('campaign-move-advance')?.addEventListener('click', () => {
+        if (moveDays < 1) return;
+        node('campaign-clock-days').value = String(moveDays);
+        hideMoveNote();
+        node('campaign-clock-advance').click();
+      });
+      node('campaign-move-dismiss')?.addEventListener('click', hideMoveNote);
       // The game master's page for tonight (world/session_sheet.py); its
       // rumours and encounters are rolled afresh each time.
       node('campaign-session-sheet').addEventListener('click', async () => {
@@ -1332,6 +1382,7 @@
         }
         const undo = event.target.closest('[data-token-undo]');
         if (undo && current && !playerMode()) {
+          hideMoveNote();
           const result = await command({action: 'undo_token_move', token_id: undo.dataset.tokenUndo}, null, {control: undo});
           // The way it went is covered again when its march is still the
           // fog's last change; otherwise the game master is told what stays.
@@ -1401,8 +1452,9 @@
         if (!moved) return;
         const [lon, lat] = pointer(event, layer);
         const token = active()?.tokens?.find(row => row.id === id);
-        await command({action: 'move_token', token_id: id, lat, lon},
+        const result = await command({action: 'move_token', token_id: id, lat, lon},
                       t('{name} moved on {day}.', {name: token ? shownName(token.name) : t('The token'), day: active()?.clock_label || t('this day')}));
+        if (result?.move) showMoveNote(result.move, token); else hideMoveNote();
       };
       layer.addEventListener('pointerup', finish);
       layer.addEventListener('pointercancel', finish);

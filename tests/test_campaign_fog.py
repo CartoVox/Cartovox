@@ -214,3 +214,26 @@ def test_the_browser_reads_the_fog_exactly_as_the_server_does():
     browser = json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
     server = [fog.visible(value, lon, lat) for lon, lat in points]
     assert browser == server and 50 < sum(server) < 550
+
+
+def test_a_move_is_timed_at_the_tokens_pace(world):
+    party = act(world, action="save_token", token={"name": "The party", "lat": 0, "lon": 0})["tokens"][0]
+    assert party["pace"] == "foot"                        # a party walks unless told otherwise
+    data = campaigns.update_campaigns(world, {"action": "move_token", "token_id": party["id"], "lat": 0, "lon": 2})
+    move = data["move"]
+    # Two degrees of the equator on an Earth-sized world, 27 km a day on foot.
+    assert move["token_id"] == party["id"] and move["pace"] == "foot"
+    assert 222 < move["km"] < 223 and move["days"] == 8.2 and move["clock_days"] == 8
+    mounted = act(world, action="save_token", token={**party, "pace": "horse"})["tokens"][0]
+    assert mounted["pace"] == "horse"
+    data = campaigns.update_campaigns(world, {"action": "move_token", "token_id": party["id"], "lat": 0, "lon": 2.1})
+    assert data["move"]["pace"] == "horse" and data["move"]["clock_days"] == 0   # an afternoon's ride
+    # Kinds travel as they would; a marker and a token told so take no time.
+    fleet = act(world, action="save_token", token={"name": "Fleet", "kind": "fleet", "lat": 0, "lon": 0})["tokens"][-1]
+    marker = act(world, action="save_token", token={"name": "Here", "kind": "marker", "lat": 0, "lon": 0})["tokens"][-1]
+    still = act(world, action="save_token", token={"name": "Camp", "pace": "", "lat": 0, "lon": 0})["tokens"][-1]
+    assert (fleet["pace"], marker["pace"], still["pace"]) == ("ship", "", "")
+    for token in (marker, still):
+        assert "move" not in campaigns.update_campaigns(world, {"action": "move_token", "token_id": token["id"], "lat": 1, "lon": 1})
+    # An unknown pace is the kind's own.
+    assert act(world, action="save_token", token={"name": "Odd", "pace": "teleport", "lat": 0, "lon": 0})["tokens"][-1]["pace"] == "foot"

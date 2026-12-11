@@ -21,6 +21,13 @@
 /* The game master's key to the faded places the players do not know yet. */
 #app .campaign-map-unknown { position: absolute; left: var(--space-2); bottom: var(--space-2); max-width: calc(100% - 2 * var(--space-2)); margin: 0; padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-panel); color: var(--ink-2); font-size: var(--text-xs); pointer-events: none; }
 #app .campaign-map-unknown[hidden] { display: none; }
+/* A move's distance and time over the map, with its days one press away
+   (campaign-table.js showMoveNote). */
+#app .campaign-move-note { position: absolute; top: var(--space-2); left: var(--space-2); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); max-width: min(34rem, calc(100% - 2 * var(--space-2))); margin: 0; padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-panel); color: var(--ink); box-shadow: var(--shadow-1); font-size: var(--text-xs); }
+#app .campaign-move-note[hidden] { display: none; }
+#app .campaign-move-note p { flex: 1 1 14rem; margin: 0; overflow-wrap: anywhere; }
+#app .campaign-move-note .btn { white-space: normal; }
+body.campaign-player-presenting #app .campaign-move-note { display: none; }
 
 /* The long profile and session forms share a short section row that stays
    in view. It sits above the form's own scroll, not over it: a row that stuck
