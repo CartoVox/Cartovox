@@ -373,6 +373,7 @@
             from: { view: 'gazetteer', label: t('the Gazetteer') } }),
           openNations: () => actions.openNationsPanel(),
           decorateRenames: host => services.codexRenameDomain.decorate(host),
+          openChronicleEvent: (id, branch) => openSearchResult({ type: 'chronicle', event: id, branch }),
         });
       }
 

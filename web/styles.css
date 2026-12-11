@@ -11883,6 +11883,15 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .lore-secret { border-left: 3px solid var(--warning); }
 .lore-secret-label { font-size: var(--text-xs); color: var(--ink-3); font-weight: 600; }
 .ms-item-event { border-left-color: var(--ok); }
+/* A timeline event that opens in the Chronicle reads as its title, linked. */
+.ms-item-chronicle {
+  justify-self: start; padding: 0; border: 0; background: none; text-align: left;
+  font: inherit; font-weight: 600; color: var(--info); cursor: pointer;
+  text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--info) 40%, transparent);
+  text-underline-offset: 2px; overflow-wrap: anywhere;
+}
+.ms-item-chronicle:hover { text-decoration-color: currentColor; }
+.ms-item-note { border-left-color: transparent; color: var(--ink-3); }
 /* "Say it in…" on a tongue's page (web/gazetteer.js sayInTongue). */
 .tongue-say { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: end; margin: 0 10px var(--space-2); }
 .tongue-say label { display: flex; flex-direction: column; gap: var(--space-1); flex: 1 1 200px; min-width: 0; }

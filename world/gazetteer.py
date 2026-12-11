@@ -574,10 +574,11 @@ class _World:
 
     @cached_property
     def chronicle_events(self) -> List[Tuple[dict, dict]]:
-        """The canon Chronicle's events the author wrote there, with their eras.
+        """The canon Chronicle's events the author wrote there or a history
+        run filed (``lh_`` ids, world/living_history.py), with their eras.
 
-        Events the Chronicle took over from the generated history keep a
-        ``source_event_id`` and are left out: a dossier's story material
+        Events the Chronicle took over from the lore's generated history keep
+        a ``source_event_id`` and are left out: a dossier's story material
         already lists them from the lore.
         """
         from .historical_maps import HISTORY_FILE, _lines
@@ -589,8 +590,8 @@ class _World:
         except (TypeError, ValueError, KeyError, IndexError):
             return []
         return [(era, event) for era in canon["eras"] for event in era["events"]
-                if not event.get("source_event_id")
-                and event.get("canon_status") in ("author_canon", None)]
+                if _run_event(event) or (not event.get("source_event_id")
+                                         and event.get("canon_status") in ("author_canon", None))]
 
     @cached_property
     def names(self) -> dict:
@@ -3375,12 +3376,38 @@ def _chronicle_when(era: Mapping[str, Any], event: Mapping[str, Any]) -> str:
     return label if label and label != "Undated" else str(era.get("title") or "")
 
 
+def _run_event(event: Mapping[str, Any]) -> bool:
+    """Whether a Chronicle event came from a history run (edited or not)."""
+    return event.get("canon_status") == "living_history" or str(event.get("id") or "").startswith("lh_")
+
+
+#: What a page's timeline keeps first when it holds more than it shows: the
+#: author's own events, then a realm's endings and turns, its wars, its
+#: plagues and flights, and last its towns and roads.
+CHRONICLE_RANK = {"border": 1, "politics": 1, "war": 2, "disaster": 3, "migration": 3}
+
+
+def _spread(rows: List[Any], count: int) -> List[Any]:
+    """``count`` of ``rows``, evenly across them, first and last kept."""
+    if count <= 0:
+        return []
+    if len(rows) <= count:
+        return list(rows)
+    if count == 1:
+        return [rows[0]]
+    return [rows[round(k * (len(rows) - 1) / (count - 1))] for k in range(count)]
+
+
 def _chronicle_section(world: _World, dossier: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     """The entry's own timeline: the canon Chronicle's events that touch it.
 
     An event touches an entry that takes part in it, that it renames or
-    ends, or that its title or description names. In the order they
-    happened, as Kanka and World Anvil keep a timeline on every page.
+    ends, or that its title or description names; a history run's event,
+    whose long telling names every place its weather touched, only by its
+    title. In the order they happened, as Kanka and World Anvil keep a
+    timeline on every page; each opens in the Chronicle. A page with more
+    than it shows keeps the author's events and the run's turning points,
+    spread over its years, and says how many more the Chronicle holds.
     """
     names = _mention_names(dossier)
     if not names or not world.chronicle_events:
@@ -3403,25 +3430,44 @@ def _chronicle_section(world: _World, dossier: Mapping[str, Any]) -> Optional[Di
                    | {str(x).casefold() for x in event.get("ends") or []}
                    | {str(row.get(key) or "").casefold() for row in event.get("renames") or []
                       for key in ("from", "to")})
-        if not (folded & touched or pattern.search(f"{event.get('title') or ''} {event.get('description') or ''}")):
+        run = _run_event(event)
+        told = f"{event.get('title') or ''}" + ("" if run else f" {event.get('description') or ''}")
+        if not (folded & touched or pattern.search(told)):
             continue
         text = " ".join(_clean_markdown_links(event.get("description")).split())
         if len(text) > MENTION_EXCERPT:
             text = text[:MENTION_EXCERPT].rsplit(" ", 1)[0] + "…"
         when = _chronicle_when(era, event)
         item = {"kind": "event", "title": f"{when}: {event.get('title')}" if when else str(event.get("title")),
-                "text": text or None, "status": AUTHORED}
+                "text": text or None,
+                "status": MODELLED if event.get("canon_status") == "living_history" else AUTHORED,
+                "chronicle_event": str(event.get("id") or ""), "chronicle_branch": "canon"}
+        if run:
+            # The run's own telling is read in the Chronicle; here its consequence.
+            consequence = next((line[len("Consequence:"):].strip() for line in str(event.get("description") or "")
+                                .splitlines() if line.startswith("Consequence:")), "")
+            item["text"] = consequence or None
         if born is not None and isinstance(event.get("year"), int):
             from .manuscript.links import age_in
             age = age_in(born, died, event["year"])
             if age is not None:
                 item["age"] = Text("aged {age}", age=age)
-        rows.append(((event.get("year") is None, event.get("year") or 0, era.get("order") or 0), item))
+        rank = CHRONICLE_RANK.get(str(event.get("type")), 4) if event.get("canon_status") == "living_history" else 0
+        rows.append(((event.get("year") is None, event.get("year") or 0, era.get("order") or 0), item, rank))
     if not rows:
         return None
     rows.sort(key=lambda row: row[0])
-    return _section("chronicle", Text("In the Chronicle"), items=[row[1] for row in rows[:MAX_LIST * 2]],
-                    status=AUTHORED)
+    shown = rows
+    if len(rows) > MAX_LIST * 2:
+        shown = []
+        for rank in sorted({row[2] for row in rows}):
+            tier = [row for row in rows if row[2] == rank]
+            shown += _spread(tier, MAX_LIST * 2 - len(shown))
+        shown.sort(key=lambda row: row[0])
+    items = [row[1] for row in shown]
+    if len(rows) > len(shown):
+        items.append({"kind": "note", "title": Text("{count} more in the Chronicle", count=len(rows) - len(shown))})
+    return _section("chronicle", Text("In the Chronicle"), items=items, status=AUTHORED)
 
 
 def _finish(world: _World, dossier: Dict[str, Any]) -> Dict[str, Any]:

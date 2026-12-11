@@ -330,7 +330,11 @@
       if (!items?.length) return '';
       return `<ul class="ms-items">${items.map(item => {
         if (typeof item === 'string') return `<li>${esc(item)}</li>`;
-        return `<li class="ms-item ms-item-${esc(item.kind || 'note')}"><strong>${esc(item.title || '')}</strong>${item.age ? ` <span class="ms-item-age">(${esc(item.age)})</span>` : ''}${badgeHtml(item.status, statuses)}${item.text ? `<span>${esc(item.text)}</span>` : ''}${item.question ? `<em>${esc(item.question)}</em>` : ''}${item.evidence ? `<small>${esc(item.evidence)}</small>` : ''}</li>`;
+        // A Chronicle event opens there, at its year (world/gazetteer.py _chronicle_section).
+        const title = item.chronicle_event
+          ? `<button type="button" class="ms-item-chronicle" data-gazetteer-chronicle="${esc(item.chronicle_event)}" data-chronicle-branch="${esc(item.chronicle_branch || 'canon')}" title="${esc(t('Open this event in the Chronicle'))}">${esc(item.title || '')}</button>`
+          : `<strong>${esc(item.title || '')}</strong>`;
+        return `<li class="ms-item ms-item-${esc(item.kind || 'note')}">${title}${item.age ? ` <span class="ms-item-age">(${esc(item.age)})</span>` : ''}${badgeHtml(item.status, statuses)}${item.text ? `<span>${esc(item.text)}</span>` : ''}${item.question ? `<em>${esc(item.question)}</em>` : ''}${item.evidence ? `<small>${esc(item.evidence)}</small>` : ''}</li>`;
       }).join('')}</ul>`;
     }
 
@@ -1101,6 +1105,8 @@
     const openDescribeAll = context.openDescribeAll || null;
     const openNations = context.openNations || null;
     const decorateRenames = context.decorateRenames || null;
+    /* An event of the page's timeline, opened in the Chronicle. */
+    const openChronicleEvent = context.openChronicleEvent || null;
     const ownedListeners = [];
     let initialized = false;
     let sequence = 0;
@@ -2129,6 +2135,12 @@
       const character = event.target?.closest?.('[data-add-character]');
       if (character && target?.contains?.(character)) {
         addCharacter(character.dataset.addCharacter, character.dataset.characterTongue, character, character.dataset.characterPronouns);
+        return true;
+      }
+      const chronicle = event.target?.closest?.('[data-gazetteer-chronicle]');
+      if (chronicle && target?.contains?.(chronicle) && typeof openChronicleEvent === 'function') {
+        Promise.resolve(openChronicleEvent(chronicle.dataset.gazetteerChronicle, chronicle.dataset.chronicleBranch || 'canon'))
+          .catch(error => announce(error?.message || String(error)));
         return true;
       }
       const roll = event.target?.closest?.('[data-gazetteer-roll]');
