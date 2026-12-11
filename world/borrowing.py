@@ -115,6 +115,17 @@ def profile(spec: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
             if len(form) < 2:
                 continue
             parts = tokens(form, units)
+            # A tongue with no authored inventory writes its phonology in
+            # its roots. Read the letters inside a cluster-like digraph too:
+            # ``thrak`` says it has plain t and h, not only a th sound. A
+            # single sound such as ``ng`` or ``wh`` stays whole, so Motu is
+            # not credited with g or w it never says alone.
+            if not units:
+                for token in parts:
+                    if len(token) > 1 and token not in ("ng", "wh"):
+                        for char in token:
+                            if char.isalpha():
+                                (vowels if char in VOWELS else consonants).add(char)
             runs = _runs(parts)
             for i, (vowel, run) in enumerate(runs):
                 if vowel:

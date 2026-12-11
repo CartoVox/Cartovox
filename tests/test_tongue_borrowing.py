@@ -84,3 +84,9 @@ def test_the_gazetteer_lists_what_other_tongues_call_a_place(tmp_path):
     # The same word is no "outsiders' name".
     assert "Outsiders call it" not in facts
     assert pronunciation["borrowed"][0]["tongue"] == "aeloria"
+
+
+def test_khorash_reads_plain_t_from_its_own_phonology():
+    # thrak is t + h in Khorash's roots; the loan profile must not report
+    # that the tongue lacks plain t just because it never spells t alone.
+    assert "t" in _p("khorash")["consonants"]
