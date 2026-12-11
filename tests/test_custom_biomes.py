@@ -24,8 +24,11 @@ from world.sphere import Grid
 #: classify() on `_world` at the default config, before the lines were rules.
 #: 9edef350... until frozen ground was judged by the mean of a season and the
 #: one before, not the colder (RD53 phase 1b, world/soil_water.quick_share):
-#: aridity runs through the soil's water, and only it moved.
-EARTH_DIGEST = "273b4e034ef5a1fca7262439a3fd39b4e70f585ecb50de65b8dd6196f82b30d3"
+#: aridity runs through the soil's water, and only it moved. 273b4e03...
+#: until smoothing reached as far east-west as north-south (GR3,
+#: Grid.smooth/smooth_km): the canopy's smoothing and the floodplain's reach
+#: on this globe's high-latitude rows moved.
+EARTH_DIGEST = "e08c12bf96d2b2023657463fe2d4884e7ce38eb9a3713e9f5a214f9f17835eb6"
 
 
 def _world(width=96, height=48):

@@ -18,6 +18,10 @@ def transect_world():
     h, w = f['land'].shape
     grid = Grid(w, h, CONFIG.radius_km)
     grid.lat2d_deg = f['latitude_deg']
+    # The transect's rows are analytic cases at the latitudes above, not the
+    # 32 x 64 globe's rows: its cells stand for equal ground both ways, so the
+    # globe's polar-row east-west spread (GR3, Grid.zonal_stretch) is off.
+    grid.__dict__['zonal_stretch'] = np.ones(h)
     climate = SimpleNamespace(**{key: f[key].copy() for key in (
         'temp_annual', 'temp_warmest', 'temp_coldest', 'precip_annual',
         'precip_driest', 'precip_wettest')})
