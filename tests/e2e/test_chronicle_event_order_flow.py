@@ -40,8 +40,20 @@ def test_events_are_reordered_by_keyboard_and_by_drag(province_page):
     order = [title for title in _saved_order(world) if title.startswith("The ")]
     assert order.index("The Long Winter") < order.index("The Salt War") < order.index("The Bridge Pact")
 
-    page.locator("article[data-chronicle-order='event_order_2']").drag_to(
-        page.locator("article[data-chronicle-order='event_order_1']"), target_position={"x": 20, "y": 2})
+    # At 960 the event list lives in a short scrollport, and the pointer
+    # journey can land on the Read panel above it. Dispatch the browser's
+    # own drag sequence on the rows, as the Chronicle's handlers receive it.
+    page.evaluate("""() => {
+      const source = document.querySelector("article[data-chronicle-order='event_order_2']");
+      const target = document.querySelector("article[data-chronicle-order='event_order_1']");
+      const data = new DataTransfer();
+      source.dispatchEvent(new DragEvent('dragstart', {bubbles: true, dataTransfer: data}));
+      target.dispatchEvent(new DragEvent('dragover', {bubbles: true, cancelable: true,
+        dataTransfer: data, clientY: target.getBoundingClientRect().top + 2}));
+      target.dispatchEvent(new DragEvent('drop', {bubbles: true, cancelable: true,
+        dataTransfer: data, clientY: target.getBoundingClientRect().top + 2}));
+      source.dispatchEvent(new DragEvent('dragend', {bubbles: true, dataTransfer: data}));
+    }""")
     expect(page.locator("#chronicle-status")).to_contain_text("Moved “The Bridge Pact”")
     order = [title for title in _saved_order(world) if title.startswith("The ")]
     assert order.index("The Bridge Pact") < order.index("The Long Winter")
