@@ -1164,6 +1164,14 @@ class Settlements:
         columns = np.minimum(np.arange(width) * coarsen, claims.shape[1] - 1)
         return claims[np.ix_(rows, columns)]
 
+    def _rulable(self):
+        """The land a realm can rule: what the settlement score found
+        liveable (civilization.liveable_ground), else all of it."""
+        live = getattr(self.civ, "liveable", None)
+        if live is None or np.shape(live) != self.land.shape or not np.any(live):
+            return self.land
+        return self.land & np.asarray(live, dtype=bool)
+
     def _realm_candidates(self, walk_km):
         """Every place that could raise a flag, strongest first, and how many
         of them to start with.
@@ -1205,7 +1213,7 @@ class Settlements:
             # provincial capitals to rule a share of the land would put
             # generated realms back.
             return cradles, pool, 0, 0
-        land_km2 = float(g.cell_area_km2[self.land].sum())
+        land_km2 = float(np.broadcast_to(g.cell_area_km2, self.land.shape)[self._rulable()].sum())
         ruled_km2 = land_km2 * (1.0 - float(np.clip(cfg.wilderness_share, 0.0, 0.9)))
         typical_km2 = np.pi * max(walk_km, 1.0) ** 2 * REALM_PACKING
         requested_minors = int(np.clip(
@@ -1552,12 +1560,16 @@ class Settlements:
         # out, or a world has as many polities as a reader can hold.
         area_c = self._coarse(g.cell_area_km2, k)
         ruled_target = 1.0 - float(np.clip(cfg.wilderness_share, 0.0, 0.9))
-        land_area = float(area_c[land_c].sum())
+        # The share is of the ground people can live on: an ice sheet no one
+        # settles is outside every writ, and counting it seated twenty more
+        # realms elsewhere to make up for it (world sweep, 2026-12-11).
+        rulable_c = land_c & (self._coarse(self._rulable().astype(float), k) > 0.4)
+        land_area = float(area_c[rulable_c].sum())
         for _ in range(1 if held_seats is not None else REALM_SEAT_PASSES):
             owner, dist, absorbed = flood(reach)
             if held_seats is not None:
                 break
-            held = (owner >= 0) & land_c
+            held = (owner >= 0) & rulable_c
             ruled = float(area_c[held].sum()) / max(land_area, 1e-9)
             room = minor_limit - (len(seeds) - len(cradles))
             if ruled >= ruled_target or len(seated) >= len(pool) or room <= 0:
@@ -1637,8 +1649,8 @@ class Settlements:
             cut = self.held.wilderness_cut
             if cut is not None:
                 owner = np.where(dist > cut, np.int16(-1), owner)
-        elif share > 0 and land_c.any():
-            cut = wilderness_line(dist, land_c, self._coarse(self.g.cell_area_km2, k), share)
+        elif share > 0 and rulable_c.any():
+            cut = wilderness_line(dist, rulable_c, self._coarse(self.g.cell_area_km2, k), share)
             owner = np.where(dist > cut, np.int16(-1), owner)
 
         # A capital rules the ground it stands on.
@@ -1723,9 +1735,10 @@ class Settlements:
         if back is not None:
             face_split = self.keep_on_faces(back)
 
-        actual_ruled = float(
-            g.cell_area_km2[(self.realm >= 0) & self.land].sum()
-        ) / max(float(g.cell_area_km2[self.land].sum()), 1e-9)
+        area = np.broadcast_to(g.cell_area_km2, self.land.shape)
+        rulable = self._rulable()
+        actual_ruled = float(area[(self.realm >= 0) & rulable].sum()) / max(
+            float(area[rulable].sum()), 1e-9)
         self.realm_reach = {
             "reach_km": walk_km,
             "seats": len(seeds),

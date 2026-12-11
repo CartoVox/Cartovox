@@ -495,7 +495,11 @@ class Civilization:
         # there, so a tidally locked world's night side, at -100 C, took
         # cities and realm seats (world sweep, 2026-12-11). After the
         # smoothing, which would carry a thawed coast's score onto the ice.
-        raw = raw * liveable_ground(t_hot, getattr(self.climate, "ice_fraction", None), self.biome)
+        live = liveable_ground(t_hot, getattr(self.climate, "ice_fraction", None), self.biome)
+        raw = raw * live
+        # The ground a realm can rule: settlement.build_realms measures its
+        # ruled share and its wilderness over this, not over the ice.
+        self.liveable = L & (live > 0.0)
         if getattr(self, "flooded", None) is not None:
             raw = np.where(self.flooded, 0.0, raw)
 

@@ -59,3 +59,20 @@ def test_ground_drawn_as_ice_cap_scores_nothing_whatever_its_ice_fraction():
     values = liveable_ground(np.array([5.0, 5.0]), np.zeros(2),
                              np.array([BIOME_INDEX["ice_cap"], BIOME_INDEX["tundra"]]))
     np.testing.assert_array_equal(values, [0.0, 1.0])
+
+
+def test_realms_measure_their_ruled_share_over_liveable_ground():
+    from world.settlement import Settlements as Settlement
+    land = np.ones((4, 6), bool)
+    land[:, 0] = False
+    settle = Settlement.__new__(Settlement)
+    settle.land = land
+    settle.civ = SimpleNamespace(liveable=np.zeros((4, 6), bool))
+    # Nothing liveable recorded at all: every land cell counts, as before.
+    np.testing.assert_array_equal(settle._rulable(), land)
+    liveable = np.zeros((4, 6), bool)
+    liveable[:2, :] = True                 # the thawed half
+    settle.civ = SimpleNamespace(liveable=liveable)
+    np.testing.assert_array_equal(settle._rulable(), land & liveable)
+    settle.civ = SimpleNamespace()         # a civilisation without the field
+    np.testing.assert_array_equal(settle._rulable(), land)
