@@ -564,15 +564,44 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWa
    walled.add([[a[0]+n[0],a[1]+n[1]],[b[0]+n[0],b[1]+n[1]],[b[0]-n[0],b[1]-n[1]],[a[0]-n[0],a[1]-n[1]]]);
   }
  }
+ // A landmark's marker is a symbol of its own: no name but its own is set over it,
+ // and that name stands below the marker.
+ const symbols=new Collider(Math.max(40,260*mpp));
+ for(const mark of header.intent?.landmarks||[])if(Array.isArray(mark.point)){
+  const r=Math.max(6,11*mpp),p=mark.point;
+  symbols.add([[p[0]-r,p[1]-r],[p[0]+r,p[1]-r],[p[0]+r,p[1]+r],[p[0]-r,p[1]+r]]);
+ }
  const tryPlace=label=>{
   if(only&&!only.has(labelKey(label)))return false;
-  if(!inFrame(label.corners)||!collider.free(label.corners))return false;
-  // With `offWalls` (the illustrated sheet, whose walls are drawn in towers and stone),
-  // no name but a gate's sits on a wall.
-  if((label.kind==='street'||offWalls&&label.kind!=='gate')&&!walled.free(label.corners))return false;
+  if(!inFrame(label.corners)||!collider.free(label.corners)||!symbols.free(label.corners))return false;
+  // No name is written across a town wall, a gate's included: a gate's name moves off
+  // the wall to the first side that is clear.
+  if(!walled.free(label.corners))return false;
   collider.add(label.corners);placed.push(label);return true;
  };
  const nameOf=(id,fallback)=>typeof names[id]==='string'&&names[id].trim()?names[id].trim().slice(0,80):fallback;
+
+ // The author's landmarks and squares first: they are what the place is known by.
+ if(lod!=='overview'){
+  for(const mark of header.intent?.landmarks||[]){
+   if(!Array.isArray(mark.point))continue;
+   const text=nameOf(mark.id);
+   if(!text)continue;
+   const gap=(type.landmark.size*1.4+24)*mpp;
+   for(const dy of [gap,-gap]){
+    if(tryPlace(make('landmark',text,type.landmark,mark.point[0],mark.point[1]+dy,0)))break;
+   }
+  }
+  for(const plaza of header.intent?.plazas||[]){
+   if(!Array.isArray(plaza.point))continue;
+   const text=nameOf(plaza.id);
+   if(!text)continue;
+   const size=Number(plaza.width)||Number(plaza.size)||60;
+   for(const [dx,dy] of [[0,0],[0,size*.34],[0,-size*.34],[0,size*.72],[0,-size*.72],[0,size*1.4],[0,-size*1.4],[0,size*1.85],[0,-size*1.85],[size*1.5,0],[-size*1.5,0]]){
+    if(tryPlace(make('square',text,type.district,plaza.point[0]+dx,plaza.point[1]+dy,0,.82)))break;
+   }
+  }
+ }
 
  // Water first: it is the widest and the least movable.
  // A salt flat is named as its water is.
@@ -627,6 +656,43 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWa
   }
  }
 
+ // Landmarks and gates, close up.
+ if(lod==='buildings'||lod==='full'){
+  for(const view of doc.chunks.values()){
+   // Churches, a village's mill and its abbey (cartovox-city-fill.js).
+   const chunk=view.chunk,t=chunk.buildings,kinds=chunk.enums['buildings.kind'],church=kinds.indexOf('church'),mill=kinds.indexOf('mill'),abbey=kinds.indexOf('abbey'),[ox,oy]=chunk.origin;
+   if(church<0&&mill<0&&abbey<0)continue;
+   for(let i=0;i<t.count;i++){
+    if(t.kind[i]!==church&&t.kind[i]!==mill&&t.kind[i]!==abbey)continue;
+    let x=0,y=0,y1=-Infinity;const a=t.offsets[i],b=t.offsets[i+1];
+    for(let v=a;v<b;v++){x+=t.coords[2*v];y+=t.coords[2*v+1];y1=Math.max(y1,t.coords[2*v+1]);}
+    const id=featureId(chunk.district,'buildings',t.serial[i]);
+    const text=nameOf(id,t.kind[i]===mill?'Mill':placeholderName(t.kind[i]===abbey?'abbey':'church',id));
+    const cx=x/(b-a)+ox,cy=y1+oy+type.landmark.size*mpp*1.1;
+    tryPlace(make('landmark',text,type.landmark,cx,cy,0));
+   }
+  }
+  // A mining town's workings and a salt town's pans by their names: Silver Adit, Smelter,
+  // Salt House (cartovox-city-upland.js), each under what it names. The same workings the
+  // ground draws (the view's cache, when it has one).
+  const cache=doc.cache||art;
+  if(cache.mines===undefined&&doc.field?.slopeAt){
+   if(!cache.fieldRoads)cache.fieldRoads=fieldRoads(header,id=>doc.chunks?.get(id)?.chunk);
+   cache.mines=mineWorkings(header,doc.field,header.plan?.footprint||[],cache.fieldRoads);
+  }
+  const fair=doc.field?.slopeAt?fairOf(header,doc.field,header.plan?.footprint||[],cache,doc.chunks):null;
+  if(fair?.at)tryPlace(make('landmark','Fair Field',type.landmark,cache.fair.at[0],cache.fair.at[1],0,.95));
+  for(const w of cache.mines?.labels||[]){
+   const id=`works:${w.kind}:${Math.round(w.at[0])}:${Math.round(w.at[1])}`;
+   tryPlace(make('landmark',nameOf(id,w.text),type.landmark,w.at[0],w.at[1]+type.landmark.size*mpp*1.2,0,.85));
+  }
+  for(const wall of art.walls)wall.gateAt.forEach((g,k)=>{
+   const id=`${wall.id}:gate:${k}`,gap=type.landmark.size*mpp*2.4;
+   for(const [dx,dy] of [[0,-gap],[0,gap],[gap,0],[-gap,0],[0,-gap*1.8],[0,gap*1.8]]){
+    if(tryPlace(make('gate',nameOf(id,placeholderName('gate',id)),type.landmark,g[0]+dx,g[1]+dy,0)))break;
+   }
+  });
+ }
  // Districts, or the quarters of a one-district town, while the view is wide.
  if(lod!=='full'){
   // An open place between the roads (a square, a churchyard, a green) is too small to
@@ -635,9 +701,9 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWa
   if(!art.districtNames)art.districtNames=districtNames(header,names,doc.field);
   const spots=districts.length?districts.filter(d=>want('district',art.districtNames[d.id],type.district)).map(d=>{
    const ring=d.boundary||d.polygon||header.intent?.districts?.find(x=>x.id===d.id)?.polygon;
-   // The district the citadel stands in has its name moved off the castle: to the
-   // deepest other ground of the district, as a name kept off an export's furniture is.
-   const others=avoid.length||(castle&&d.id===citadel.district)?[]:null;
+   // The name moves off a landmark's marker or a wall to the deepest other ground of
+   // its district when its first place is taken.
+   const others=[];
    const inner=Array.isArray(ring)&&ring.length>=3?innerPoint(ring,null,others):null;
    const at=inner?inner.at:[(d.bbox[0]+d.bbox[2])/2,(d.bbox[1]+d.bbox[3])/2];
    return {text:art.districtNames[d.id],at,others,area:(d.bbox[2]-d.bbox[0])*(d.bbox[3]-d.bbox[1])};
@@ -694,41 +760,6 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWa
   }
  }
 
- // Landmarks and gates, close up.
- if(lod==='buildings'||lod==='full'){
-  for(const view of doc.chunks.values()){
-   // Churches, a village's mill and its abbey (cartovox-city-fill.js).
-   const chunk=view.chunk,t=chunk.buildings,kinds=chunk.enums['buildings.kind'],church=kinds.indexOf('church'),mill=kinds.indexOf('mill'),abbey=kinds.indexOf('abbey'),[ox,oy]=chunk.origin;
-   if(church<0&&mill<0&&abbey<0)continue;
-   for(let i=0;i<t.count;i++){
-    if(t.kind[i]!==church&&t.kind[i]!==mill&&t.kind[i]!==abbey)continue;
-    let x=0,y=0,y1=-Infinity;const a=t.offsets[i],b=t.offsets[i+1];
-    for(let v=a;v<b;v++){x+=t.coords[2*v];y+=t.coords[2*v+1];y1=Math.max(y1,t.coords[2*v+1]);}
-    const id=featureId(chunk.district,'buildings',t.serial[i]);
-    const text=nameOf(id,t.kind[i]===mill?'Mill':placeholderName(t.kind[i]===abbey?'abbey':'church',id));
-    const cx=x/(b-a)+ox,cy=y1+oy+type.landmark.size*mpp*1.1;
-    tryPlace(make('landmark',text,type.landmark,cx,cy,0));
-   }
-  }
-  // A mining town's workings and a salt town's pans by their names: Silver Adit, Smelter,
-  // Salt House (cartovox-city-upland.js), each under what it names. The same workings the
-  // ground draws (the view's cache, when it has one).
-  const cache=doc.cache||art;
-  if(cache.mines===undefined&&doc.field?.slopeAt){
-   if(!cache.fieldRoads)cache.fieldRoads=fieldRoads(header,id=>doc.chunks?.get(id)?.chunk);
-   cache.mines=mineWorkings(header,doc.field,header.plan?.footprint||[],cache.fieldRoads);
-  }
-  const fair=doc.field?.slopeAt?fairOf(header,doc.field,header.plan?.footprint||[],cache,doc.chunks):null;
-  if(fair?.at)tryPlace(make('landmark','Fair Field',type.landmark,cache.fair.at[0],cache.fair.at[1],0,.95));
-  for(const w of cache.mines?.labels||[]){
-   const id=`works:${w.kind}:${Math.round(w.at[0])}:${Math.round(w.at[1])}`;
-   tryPlace(make('landmark',nameOf(id,w.text),type.landmark,w.at[0],w.at[1]+type.landmark.size*mpp*1.2,0,.85));
-  }
-  for(const wall of art.walls)wall.gateAt.forEach((g,k)=>{
-   const id=`${wall.id}:gate:${k}`;
-   tryPlace(make('gate',nameOf(id,placeholderName('gate',id)),type.landmark,g[0],g[1]-type.landmark.size*mpp*1.6,0));
-  });
- }
  return placed;
 }
 

@@ -86,6 +86,9 @@ export class CityOverlay extends EventTarget{
   const later=this._laterEras(intent);
   const sel=this.editor.selection;
   const faded=item=>item&&item.era&&later.has(item.era);
+  // A planned city's names are placed by the map's label engine, round landmarks, squares
+  // and each other; only a sketch, which has no plan yet, letters its own intent here.
+  const ownLabels=!header.plan?.districts?.length;
 
   // Planned districts: the engine's outlines, quiet, with their names.
   const authoredById=new Map(intent.districts.map(d=>[d.id,d]));
@@ -104,7 +107,7 @@ export class CityOverlay extends EventTarget{
    const density=Math.max(0,Math.min(2,this.preview?.id===d.id?this.preview.density:(d.density??type.density)));
    el('path',{d:pathOf(d.polygon,true),class:'city-ov-district'+(d.locked?' is-locked':''),'data-pick':`districts:${d.id}`,
     fill:type.colour,'fill-opacity':(.12+.16*Math.min(1,density)).toFixed(3),stroke:type.colour,opacity:faded(d)?.2:1},this.layers.districts);
-   if(this.nameOf(d.id))this._label(centroid(d.polygon),this.nameOf(d.id),'city-ov-label',this.layers.districts);
+   if(ownLabels&&this.nameOf(d.id))this._label(centroid(d.polygon),this.nameOf(d.id),'city-ov-label',this.layers.districts);
   }
   for(const edit of intent.terrainEdits)this._terrain(edit);
   // Walls: drawn circuits, and the engine's circuits once it plans them.
@@ -129,13 +132,20 @@ export class CityOverlay extends EventTarget{
     :(planWall?.trace==='bastioned'||planWall?.kasbah)?(planWall.gates||[]).map(g=>g.point):[];
    for(const gate of gateMarks)el('rect',{x:-5,y:-5,width:10,height:10,fill:INK.gate,stroke:INK.wall},this._marker(gate,'city-ov-gate',this.layers.walls));
   }
+  // A finished city already draws its roads from the plan. The intent arterial is a
+  // control line, not the street the planner built, so it is shown only while the
+  // arterial tool (or a selected arterial) is in hand; a style's own line is never
+  // drawn over its winding streets.
+  const showRoads=this.tool?.id==='arterial'||sel?.kind==='arterials';
   for(const road of intent.arterials){
-   if(road.points.length<2)continue;
+   if(road.points.length<2||String(road.id).startsWith('style-'))continue;
    const cls=ROAD_CLASS[road.class]||ROAD_CLASS.street;
    const d=pathOf(road.points,false);
-   el('path',{d,class:`city-ov-road-case is-${cls.id}`,stroke:INK.arterialCase},this.layers.arterials);
-   el('path',{d,class:`city-ov-road is-${cls.id}`+(road.crossing&&road.crossing!=='none'?' is-crossing':''),stroke:INK.arterial},this.layers.arterials);
-   if(road.locked)el('path',{d,class:'city-ov-lockline',stroke:INK.lock},this.layers.arterials);
+   if(showRoads){
+    el('path',{d,class:`city-ov-road-case is-${cls.id}`,stroke:INK.arterialCase},this.layers.arterials);
+    el('path',{d,class:`city-ov-road is-${cls.id}`+(road.crossing&&road.crossing!=='none'?' is-crossing':''),stroke:INK.arterial},this.layers.arterials);
+    if(road.locked)el('path',{d,class:'city-ov-lockline',stroke:INK.lock},this.layers.arterials);
+   }
    el('path',{d,class:'city-ov-hit','data-pick':`arterials:${road.id}`},this.layers.arterials);
   }
   for(const plaza of intent.plazas){
@@ -151,7 +161,7 @@ export class CityOverlay extends EventTarget{
    shape.setAttribute('class','city-ov-plaza');shape.setAttribute('data-pick',`plazas:${plaza.id}`);
    shape.setAttribute('data-plaza',plaza.id);shape.setAttribute('fill',INK.plaza);shape.setAttribute('fill-opacity','.16');shape.setAttribute('stroke',INK.wall);
    if(faded(plaza))shape.setAttribute('opacity','.2');
-   if(this.nameOf(plaza.id))this._label([x,y+half],this.nameOf(plaza.id),'city-ov-label',this.layers.plazas,14);
+   if(ownLabels&&this.nameOf(plaza.id))this._label([x,y+half],this.nameOf(plaza.id),'city-ov-label',this.layers.plazas,14);
   }
   for(const mark of intent.landmarks){
    const kind=LANDMARK_KIND[mark.kind]||LANDMARK_KIND.monument;
@@ -160,7 +170,7 @@ export class CityOverlay extends EventTarget{
    if(faded(mark))g.setAttribute('opacity','.2');
    el('circle',{r:11},g);
    const glyph=el('text',{y:5,'text-anchor':'middle'},g);glyph.textContent=kind.glyph;
-   if(this.nameOf(mark.id)){const name=el('text',{y:27,'text-anchor':'middle',class:'city-ov-name'},g);name.textContent=this.nameOf(mark.id);}
+   if(ownLabels&&this.nameOf(mark.id)){const name=el('text',{y:27,'text-anchor':'middle',class:'city-ov-name'},g);name.textContent=this.nameOf(mark.id);}
   }
   // Locked streets and buildings, from their chunks.
   for(const id of featureLocks(header)){

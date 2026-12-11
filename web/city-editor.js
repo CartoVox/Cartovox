@@ -776,8 +776,11 @@ export async function applyCommand(doc,command,{runner=null,generate=generateCit
  if(type==='engine.restore')return restoreVia(doc,command,options);
  if(type==='city.restore'){
   // The saved id and revision are the server's, whatever the city looked like then.
-  const back={...command.doc,header:{...command.doc.header,id:doc.header.id,revision:doc.header.revision}};
-  return {doc:back,patch:changeOf(doc,back),inverse:{type:'city.restore',doc}};
+  // An exact restore (a Generate's previous city) keeps its own header too.
+  const exact=!!command.exact;
+  const back=exact?command.doc:{...command.doc,header:{...command.doc.header,id:doc.header.id,revision:doc.header.revision}};
+  return {doc:back,patch:{...changeOf(doc,back),...(exact?{whole:true}:{})},
+   inverse:{type:'city.restore',doc,...(exact?{exact:true}:{})}};
  }
  if(isCastleDoc(doc)){
   // A castle on its own is planned by the castle planner (city-castle.js), not the

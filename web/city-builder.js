@@ -696,9 +696,11 @@ function showScale(){
 }
 view.addEventListener('viewport',showScale);
 
-/** Hand a document to the tile workers and show it. */
-async function show(doc){
+/** Hand a document to the tile workers and show it. `keepHistory` makes a Generate
+    one undoable step: the previous document is kept as the inverse. */
+async function show(doc,{keepHistory=false,historyLabel=null}={}){
  doc={...doc,names:namesTable(doc.names)};
+ const previous=editor.doc;
  if(compactPanels.matches&&!state.doc)showPanel(panelToggles[0],false);
  state.doc=doc;
  setArea(doc.header.recipe.settlement.targetAreaKm2);
@@ -709,7 +711,12 @@ async function show(doc){
  decoded.clear();groundCache=null;
  await view.loadTiles(doc);
  node('city-empty').hidden=true;
- editor.open(doc);
+ editor.open(doc,{keepHistory});
+ if(keepHistory&&previous&&historyLabel)history.push({
+  label:historyLabel,snapshot:true,
+  command:{type:'city.restore',doc,exact:true},
+  inverse:{type:'city.restore',doc:previous,exact:true},
+ });
  view.open(doc.header);
  if(state.openAt){
   // A scene's view of its city: the map opens where the scene looks.
@@ -845,7 +852,7 @@ async function generate(recipe,{site=null,terrain=null,from=null,notice=null}={}
    }
    state.timings=doc.report.timings_ms;state.storedBytes=null;
    status(t('Drawing the city…'));
-   await show(doc);
+   await show(doc,{keepHistory:true,historyLabel:t('Generate city')});
    // The ground drawn first is now the city's: the map is put down with the Select tool,
    // so the drawn outlines the Terrain tool shows are not dashed over the finished city.
    if(sketch||input.intent)setTool('select');
@@ -875,7 +882,7 @@ async function generateCastle(recipe,{site=null,terrain=null,from=null}={}){
   const people=asked>=1&&asked<=CASTLE_MAX_PEOPLE?asked:CASTLE_PEOPLE;
   const doc=await castleCity({recipe:castleRecipe(recipe,{style:node('city-castle-style').value,moat:node('city-castle-moat').value,people}),site,terrain});
   state.timings=null;state.storedBytes=null;
-  await show(doc);
+  await show(doc,{keepHistory:true,historyLabel:t('Generate castle')});
   state.saved=false;
   status(t('Planned {name}, a castle of {people} people. Save the city to keep it.',{name:doc.header.name,people:number(doc.header.population.placed)}));
  });

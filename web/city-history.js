@@ -18,6 +18,8 @@ import {HISTORY_LIMIT,CityHistory as EngineHistory} from './cartovox-city-comman
 export {HISTORY_LIMIT};
 /** Replaced chunks the history may hold, bytes (the engine history's own budget). */
 export const HISTORY_BYTES=new EngineHistory().maxBytes;
+/** Whole-document Generate snapshots kept on the undo side: the last few only. */
+export const SNAPSHOT_LIMIT=3;
 
 /** Bytes of chunks an inverse holds: an engine restore's, or a batch's parts. */
 export function inverseBytes(inverse){
@@ -49,6 +51,10 @@ export class CityHistory{
    bytes-=inverseBytes(this.done[0].inverse);
    this.done.shift();
   }
+  // A Generate holds a whole document, not one district's chunks: keep only the last
+  // few snapshots, so re-planning a city cannot grow the history without bound.
+  const snapshots=this.done.filter(entry=>entry.snapshot);
+  while(snapshots.length>SNAPSHOT_LIMIT){this.done.splice(this.done.indexOf(snapshots.shift()),1);}
  }
  /** A new edit: it clears the redo side, as every editor does. */
  push(entry){
