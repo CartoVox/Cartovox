@@ -50,6 +50,38 @@ def _reaches(world_dir, land, lake):
                          fields.get('drainage_km2', zero), fields.get('discharge_mean_m3s', zero))
 
 
+def drawn_courses(reaches, cols, rows, *, land=None, lake=None, elevation=None,
+                  receiver=None, wraps=(False, False), cell_km=(1.0, 1.0),
+                  meander_scale=1.0, seed=0):
+    """Each reach as the course the globe's rivers take (world/river_course.py),
+    eased and splined through its routed cells, with its drawn width.
+
+    Drawn through the cell centres instead, a flat sheet's rivers were D8
+    wiring at zoom: straight legs with 45 and 90 degree corners (world
+    sweep, 2026-12-11). ``cell_km`` (east, south), ``meander_scale`` and
+    ``seed`` are the world's, as hydrology.py gives the globe's: without
+    them a course has no ground to swing over and stays on its D8 legs."""
+    from .river_course import courses_for_reaches
+    reaches = [dict(reach) for reach in reaches
+               if len(np.asarray(reach.get('path', ()), dtype=np.int64)) >= 2]
+    if reaches:
+        courses_for_reaches(reaches, cols, rows, land=land, lake=lake, elevation=elevation,
+                            receiver=receiver, dlon_km=np.full((rows, cols), float(cell_km[0])),
+                            dlat_km=float(cell_km[1]), meander_scale=float(meander_scale),
+                            seed=int(seed))
+    courses = []
+    for reach in reaches:
+        cells = np.asarray(reach['path'], dtype=np.int64)
+        drawn = reach.get('geometry_xy')
+        points = (np.asarray(drawn, dtype=float) if drawn is not None and len(drawn) >= 2
+                  else np.column_stack((cells % cols, cells // cols)).astype(float) + .5)
+        for axis, period, wrapped in ((0, cols, wraps[0]), (1, rows, wraps[1])):
+            if wrapped:
+                points[:, axis] = np.unwrap(points[:, axis], period=period)
+        courses.append((points, 0.7 + 0.25 * min(5, reach.get('stream_order', 1))))
+    return courses
+
+
 def source(world_dir):
     """One immutable reading per worker. A rebuild changes the cache key."""
     config = _config(world_dir)
@@ -78,16 +110,13 @@ def source(world_dir):
     sea = map_tiles._extend(elevation, ~ground, wrap=sheet.wraps)
     low, high = relief_detail.envelope(bed, wrap=sheet.wraps)
     sea_low, sea_high = relief_detail.envelope(sea, wrap=sheet.wraps)
-    courses = []
-    for reach in _reaches(world_dir, land, lake):
-        cells = np.asarray(reach['path'], dtype=np.int64)
-        if len(cells) < 2:
-            continue
-        points = np.column_stack((cells % cols, cells // cols)).astype(float) + .5
-        for axis, period, wraps in ((0, cols, sheet.wraps), (1, rows, sheet.wraps_y)):
-            if wraps:
-                points[:, axis] = np.unwrap(points[:, axis], period=period)
-        courses.append((points, 0.7 + 0.25 * min(5, reach.get('stream_order', 1))))
+    receiver = _fields(world_dir, ('channel_receiver',)).get('channel_receiver')
+    courses = drawn_courses(_reaches(world_dir, land, lake), cols, rows, land=land, lake=lake,
+                            elevation=fields['elevation'], receiver=receiver,
+                            wraps=(sheet.wraps, sheet.wraps_y),
+                            cell_km=(sheet.width_km / cols, sheet.height_km / rows),
+                            meander_scale=float(config.get('channel_meander_scale') or 1.0),
+                            seed=int(config.get('seed') or 0))
     boxes = np.array([(p.min(axis=0), p.max(axis=0)) for p, _ in courses])
     return SimpleNamespace(sheet=sheet, rows=rows, cols=cols, edge=config.get('flat_edge'),
                            bed=kept(bed), low=kept(low), high=kept(high),
