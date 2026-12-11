@@ -541,6 +541,16 @@ def place(candidates_list: Sequence[Mapping[str, Any]], shape: Tuple[int, int],
     for candidate in candidates_list:
         last = _leaves(candidate, shape, zooms)
         first = _size_zoom(candidate, shape, zooms)
+        plain = candidate.get("plain_size")
+        if plain is not None and float(plain) < float(candidate["size"]):
+            # A name set larger for its rank (the largest ocean's, world/
+            # world_labels._rank_sizes) is set at its kind's own size where
+            # the enlargement alone would hold it back a zoom: the inland
+            # sea a world was made for went unnamed at fit while the least
+            # ocean was named (world sweep, 2026-12-11).
+            settled = {**candidate, "size": float(plain)}
+            if _size_zoom(settled, shape, zooms) < first:
+                candidate, first = settled, _size_zoom(settled, shape, zooms)
         if first > last:
             dropped.append(candidate["id"])
             continue

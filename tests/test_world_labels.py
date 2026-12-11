@@ -411,3 +411,24 @@ process.stdout.write(JSON.stringify({ kept, edge: api.EDGE_PX }));
     out = json.loads(result.stdout)
     assert out["kept"] == ["clear"]
     assert out["edge"] >= 4
+
+
+def test_the_largest_ocean_is_not_named_a_zoom_later_for_its_larger_type():
+    """World sweep 2026-12-11 (Hajamagus): the inland sea the world was
+    made for, the largest ocean, had its name set a fifth larger for its
+    rank, which alone held it back to zoom 2; the least ocean was named at
+    fit. The rank's enlargement gives way before the zoom does."""
+    from world import continent_labels, world_labels
+    shape = (360, 720)
+    land = np.zeros(shape, dtype=bool)
+    features = [world_labels._feature("O1", "ocean", "Burnethurs Sea", (265, 152), rank=1, extent=127.3),
+                world_labels._feature("O2", "ocean", "Ankh-Ahr", (150, 570), rank=2, extent=108.7)]
+    candidates = continent_labels.candidates(features, [], shape)
+    world_labels._rank_sizes(candidates)
+    largest = next(c for c in candidates if c["id"] == "O1")
+    assert largest["size"] > largest["plain_size"]
+    # The enlarged name alone would not fit its water until zoom 2.
+    assert continent_labels._size_zoom(largest, shape, continent_labels.zoom_range(*shape)) == 2
+    placed = {label["id"]: label for label in continent_labels.place(candidates, shape, land, wrap=True)["labels"]}
+    assert placed["O1"]["min_zoom"] <= placed["O2"]["min_zoom"] == 1
+    assert placed["O1"]["size"] == largest["plain_size"]

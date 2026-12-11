@@ -67,7 +67,8 @@ from . import continent_labels
 #: 11: compact Fit lettering follows thin continents and clears open-water shores.
 #: 12: retain a saved rename when a registry still holds the generated label.
 #: 13: rivers numbered as their names are (hydrology_export.saved_named_rivers).
-VERSION = 13
+#: 14: a name enlarged for its rank never shows a zoom later for it (plain_size).
+VERSION = 14
 #: Natural regions lettered on the World map: the largest this many, each
 #: at least this large; a smaller one first shows at a deeper zoom, where
 #: its ground holds its name. A mountain or desert region is its range's or
@@ -481,6 +482,10 @@ def _rank_sizes(candidates: List[Dict[str, Any]]) -> None:
         if candidate["kind"] == "peak":
             candidate["size"] = max(float(candidate["size"]), SUMMIT_PX)
         if candidate["kind"] in RANKED_SIZE_KINDS:
+            # Its kind's own size, which a name enlarged for its rank falls
+            # back to where the enlargement alone would show it a zoom later
+            # (continent_labels.place).
+            candidate["plain_size"] = max(float(candidate["size"]), READABLE_PX)
             spread = max(counts[candidate["kind"]] - 1, 1)
             share = min(max(int(candidate["rank"]) - 1, 0), spread) / spread
             size = float(candidate["size"]) * (RANK_SIZE_RANGE[0] - (RANK_SIZE_RANGE[0] - RANK_SIZE_RANGE[1]) * share)
