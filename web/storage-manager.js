@@ -118,7 +118,7 @@
       const total = element('storage-library-total');
       if (total) {
         total.textContent = t('Library: {size}', { size: formatBytes(report.library_bytes, formatting) })
-          + (disk.available ? ` · ${t('{free} free of {total}', { free: disk.free_text, total: disk.total_text })}` : '');
+          + (disk.available ? ` · ${t('{free} free of {total}', { free: formatBytes(disk.free_bytes, formatting), total: formatBytes(disk.total_bytes, formatting) })}` : '');
       }
       const cache = report.cache || {};
       const cacheNote = element('storage-cache-note');

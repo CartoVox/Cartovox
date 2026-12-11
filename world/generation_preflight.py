@@ -772,13 +772,16 @@ def edition_cost(cfg: Any, shape: Mapping[str, Any]) -> Dict[str, Any]:
     return cost
 
 
-def _format_bytes(value: float) -> str:
+def _format_bytes(value: float) -> Joined:
+    """A size as the page says it: "14.1 GiB" in English, "14,1 GiB" in
+    German. A Joined of a Figure and its unit, so the reader's decimal mark
+    reaches every sentence and field that quotes it."""
     value = max(0.0, float(value))
     if value >= GIB:
-        return f"{value / GIB:.1f} GiB"
+        return Joined([Figure(value / GIB, ".1f"), "GiB"])
     if value >= MIB:
-        return f"{round(value / MIB)} MiB"
-    return f"{round(value / 1024)} KiB"
+        return Joined([Figure(round(value / MIB), "d"), "MiB"])
+    return Joined([Figure(round(value / 1024), "d"), "KiB"])
 
 
 def disk_space(path: Optional[os.PathLike[str] | str] = None) -> Dict[str, Any]:

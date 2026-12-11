@@ -567,3 +567,26 @@ def test_the_preflight_and_make_choices_quote_the_fit_grid(tmp_path):
     assert resolved["choices"]["fit"]["width"] == 720
     assert resolved["choices"]["fit"]["tier"] == "quick"
     assert resolved["choices"]["fit"]["too_small"] is False
+
+
+def test_sizes_are_said_with_the_readers_decimal_mark(tmp_path):
+    """German read "14.1 GiB" in Create and Real Earth: the size was English
+    text the client could not write again (QA116S turn 2)."""
+    from world.creation_checklist import plan
+    from world.generation_preflight import GIB, MIB, _format_bytes
+    from world.job_costs import cost
+    from world.ui_text import Text, say, sidecars
+
+    assert str(_format_bytes(14.1 * GIB)) == "14.1 GiB"
+    assert say(_format_bytes(14.1 * GIB), "de") == "14,1 GiB"
+    assert say(Text("about {size}", size=_format_bytes(14.1 * GIB)), "de").endswith("14,1 GiB")
+    assert say(_format_bytes(300 * MIB), "de") == "300 MiB"
+    quote = cost(int(14.1 * GIB), 60, room=(int(20.5 * GIB), int(32 * GIB)), fallback=Text("Smaller"))
+    assert "14,1 GiB" in say(quote["text"], "de") and "20,5 GiB" in say(quote["text"], "de")
+
+    resolved = sidecars(plan(preset_config=CONFIG, tier="full", history=[], storage_path=tmp_path))
+    memory = resolved["preflight"]["memory"]
+    assert memory["i18n"]["estimate_text"]["values"]["size"]["join"][0]["digits"] == 1
+    storage = resolved["preflight"]["storage"]
+    assert "join" in storage["i18n"]["range_text"]["values"]["low"]
+    assert "join" in storage["free"]["i18n"]["free_text"]

@@ -1,4 +1,6 @@
 """Create controls stay readable and operable in short and narrow authoring windows."""
+import re
+
 import pytest
 from playwright.sync_api import expect
 
@@ -345,3 +347,24 @@ def test_regional_navigation_and_deep_time_actions_have_explanations(atlas_page)
         assert option.get_attribute('title'), option.text_content()
     for button in page.locator('[data-history-event-filter]').all():
         assert button.evaluate("e=>Boolean(e.title || AtlasUiHints.instance.explanationFor(e))")
+
+
+@pytest.mark.viewports("desktop", reason="the sizes are said by the server's messages, not laid out")
+def test_create_and_real_earth_say_sizes_with_the_german_decimal_mark(atlas_page):
+    """German read "14.1 GiB": the size was English text the page could not
+    write again (QA116S turn 2)."""
+    page = _describe(atlas_page)
+    page.evaluate("atlasAppSettings.set({appearance:{language:'de'}})")
+    expect(page.locator('html')).to_have_attribute('lang', 'de')
+    english = re.compile(r'\d\.\d+\s*[GMK]iB')
+    sizes = page.locator('[data-make-memory]')
+    expect(sizes.first).to_contain_text('iB', timeout=15000)
+    said = ' '.join(sizes.all_text_contents())
+    assert not english.search(said), said
+    page.locator('#btn-create-earth').click()
+    card = page.locator('#create-earth-card')
+    card.locator('[data-earth-tier=quick]').hover()
+    status = card.locator('[data-earth-status]')
+    expect(status).to_contain_text('GiB', timeout=15000)
+    assert re.search(r'\d,\d GiB', status.text_content()), status.text_content()
+    assert not english.search(status.text_content()), status.text_content()
