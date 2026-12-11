@@ -1300,14 +1300,15 @@ def follow_root_meanings(record: Dict[str, Any], gloss: Optional[str],
     The gloss is re-read only when it is demonstrably the one composed from
     those roots; any other gloss (a meaning someone wrote) is returned as it
     was. Returns the gloss the record should carry."""
-    from .names import _compose_gloss
+    from .names import _compose_gloss, _legacy_compose_gloss
     roots = [r for r in (record.get("roots") or []) if isinstance(r, dict) and r.get("form")]
     if not roots:
         return gloss
     meanings = meanings or {}
     base = [{"meaning": str(r.get("generated_meaning", r.get("meaning")) or "")} for r in roots]
     before = [{"meaning": str(r.get("meaning") or "")} for r in roots]
-    composed = {_compose_gloss(base), _legacy_gloss(base), _compose_gloss(before), _legacy_gloss(before)}
+    composed = {_compose_gloss(base), _legacy_compose_gloss(base), _legacy_gloss(base),
+                _compose_gloss(before), _legacy_compose_gloss(before), _legacy_gloss(before)}
     for root, original in zip(roots, base):
         meaning = meanings.get(str(root["form"]).lower())
         if meaning and meaning != original["meaning"]:

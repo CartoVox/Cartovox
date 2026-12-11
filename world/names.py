@@ -357,14 +357,76 @@ def _strip_grammar(sense):
     return re.sub(r"\s+", " ", s).strip()
 
 
-def _compose_gloss(parts):
-    """
-    Read the compound the way a philologist would: the last content morpheme is
-    the head, the first is what modifies it. `khaz` + `dum` is not "stone-born,
-    excavated hall" but "excavated hall of the stone-born", which is what the
-    name actually says.
-    """
-    senses = [_strip_grammar(_first_sense(p["meaning"])) for p in parts]
+#: A short adjective list for reading a gloss. It mirrors the Lexicon's
+#: describing words (world/lexicon.py) without importing that module here.
+_DESCRIBING = frozenset("""
+old new great high low little small big long short broad narrow wide deep shallow
+fair bright dark black white red green blue grey gray golden silver holy sacred wild
+cold hot warm dry wet still quiet loud first last royal noble true good bad hidden
+lost far near upper lower beautiful strong proud free blessed cursed dead living
+eastern western northern southern east west north south green-gold pale swift slow
+""".split())
+_DESCRIBING_ENDINGS = ("ern", "ful", "ous", "less", "ed", "ing", "en")
+#: Nouns that happen to end in a describing suffix; they must not turn an
+#: ordinary head into an adjective ("peace-offering", "dwelling").
+_NOUN_LIKE = frozenset("""
+peace-offering offering dwelling building meeting morning evening wedding clothing landing crossing
+spring thing king ring wing string ending beginning blessing warning gathering greeting saying being
+painting carving writing reading binding setting evening-tide
+maiden garden raven queen token oven wren linen
+""".split())
+
+
+def _sense_of(part):
+    """The readable sense of one root, without an article or a leading
+    relation word ("of the sky" -> "sky")."""
+    sense = _strip_grammar(_first_sense(part.get("meaning") if isinstance(part, dict) else part))
+    sense = re.sub(r"^(of|from|to)\s+(the\s+)?", "", sense).strip()
+    return sense
+
+
+def _is_adjective(sense):
+    """Whether a sense describes something rather than naming it."""
+    if not sense:
+        return False
+    if sense in _DESCRIBING:
+        return True
+    if sense in _NOUN_LIKE:
+        return False
+    words = sense.split()
+    # A phrase is a noun phrase ("holy mere", "excavated hall"); its first
+    # word may describe the noun, but the phrase itself is not an adjective.
+    return len(words) == 1 and words[0].endswith(_DESCRIBING_ENDINGS)
+
+
+def _is_verb(raw, sense):
+    """Tell a verb root from a noun phrase. The generator's verb roots are
+    glossed as "that which dreams wetly", "rises" or "to dream"; the old
+    "head of the modifier" order turned those into nonsense."""
+    low = str(raw or "").strip().lower()
+    if low.startswith(("that which ", "to ")):
+        return True
+    words = sense.split()
+    if len(words) > 1 and words[-1].endswith("ly") and " that " not in f" {sense} ":
+        return True
+    # A bare word ending in -s is far more often a plural noun ("sands",
+    # "reeds") than a verb; leave it to the noun reading.
+    return False
+
+
+def _split_head(sense):
+    """A noun phrase as (modifier, head): "holy mere" -> ("holy", "mere")."""
+    words = sense.split()
+    if len(words) > 1 and _is_adjective(words[0]) and not words[1].startswith(("of", "the")):
+        return words[0], " ".join(words[1:])
+    return "", sense
+
+
+def _legacy_compose_gloss(parts):
+    """The old composition, kept for recognising meanings saved by it.
+    Names used this text for their doubled-generic check; see
+    :func:`_name_gloss` below."""
+    senses = [_sense_of(p) for p in parts]
     senses = [s for s in senses if s and s != "the"]
     if not senses:
         return "the unnamed"
@@ -373,11 +435,81 @@ def _compose_gloss(parts):
     head, mod = senses[-1], senses[0]
     if head == mod:
         return head
-    # A head that is already a relation ("throne of", "the way of") takes its
-    # modifier straight after: "way of the life", not "way of of the life".
     if head.endswith(" of"):
         return f"{head} the {mod}"
     return f"{head} of the {mod}"
+
+
+def _name_gloss(parts):
+    """The gloss naming uses to decide whether a generic would repeat the
+    stem ("Lake Lake"). It must stay the old reading: the nicer display
+    wording below must never move a generated name."""
+    return _legacy_compose_gloss(parts)
+
+
+def _join_nouns(senses):
+    if not senses:
+        return ""
+    if len(senses) == 1:
+        return senses[0]
+    return " and ".join(senses)
+
+
+def _base_gloss(senses):
+    """Compose noun and adjective roots; verbs are left to the caller."""
+    if not senses:
+        return ""
+    nouns = [i for i, (sense, kind) in enumerate(senses) if kind == "noun"]
+    adjectives = [sense for sense, kind in senses if kind == "adjective"]
+    if not nouns:
+        return " ".join(adjectives)
+    head_index = nouns[-1]
+    head_modifier, head = _split_head(senses[head_index][0])
+    head_adjectives = ([head_modifier] if head_modifier else [])
+    prefixes = adjectives + head_adjectives
+    modifiers = [re.sub(r"\s+of$", "", sense) for i, (sense, kind) in enumerate(senses)
+                 if i != head_index and kind == "noun"]
+    phrase = " ".join([p for p in prefixes if p] + [head])
+    if not modifiers:
+        return phrase
+    # A relation head already supplies its "of": "way of the life".
+    if head.endswith(" of"):
+        return f"{phrase} the {_join_nouns(modifiers)}"
+    return f"{phrase} of the {_join_nouns(modifiers)}"
+
+
+def _compose_gloss(parts):
+    """Read a compound name as natural English.
+
+    The last noun is the head. Describing words go before it ("cold lake");
+    another noun becomes its place ("home of the broken interval"); a verb
+    becomes a relative place clause ("home where something dreams wetly"),
+    so every root is heard and no meaning says "dreams wetly of".
+    """
+    senses = [_sense_of(p) for p in parts]
+    sensed = [(sense, "verb" if _is_verb(p.get("meaning") if isinstance(p, dict) else p, sense)
+               else "adjective" if _is_adjective(sense) else "noun")
+              for p, sense in zip(parts, senses) if sense and sense != "the"]
+    if not sensed:
+        return "the unnamed"
+    if len(sensed) == 1:
+        sense, kind = sensed[0]
+        if kind == "verb":
+            return f"where something {sense}"
+        return sense
+    verbs = [sense for sense, kind in sensed if kind == "verb"]
+    nonverbs = [(sense, kind) for sense, kind in sensed if kind != "verb"]
+    base = _base_gloss(nonverbs)
+    if not verbs:
+        return base
+    clause = " and ".join(verbs)
+    if base and any(kind == "noun" for sense, kind in nonverbs):
+        return f"{base} where something {clause}"
+    # Only describing words beside the verb: read it as a place where they do
+    # the thing ("where the almost-named dreams wetly").
+    adjectives = [sense for sense, kind in sensed if kind == "adjective"]
+    subject = ("the " + " ".join(adjectives)) if adjectives else "something"
+    return f"where {subject} {clause}"
 
 
 def _meaning_concepts(value):
@@ -1945,7 +2077,9 @@ class Language:
         base_kind = "range" if kind == "peak" else kind if kind in PRIMARY_DOMAINS else "continent"
         stem, parts = self.stem(rng, base_kind)
         gloss = _compose_gloss(parts)
-        name = self._decorate(rng, stem, gloss, kind)
+        # Keep the old semantic reading for the generic-double check: naming
+        # must not move when the displayed meaning gets better grammar.
+        name = self._decorate(rng, stem, _name_gloss(parts), kind)
         if self.accent:
             # Marked here, where every name begins, so a realm, a manor and
             # a person drafted without a record are written the same way.
