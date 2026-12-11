@@ -130,3 +130,31 @@ def test_the_sheet_opens_with_last_time_as_end_session_wrote_it(world):
     assert "## Last time: session 1, Into the marsh" in text
     assert "- Rewards: 40 gold" in text and "- Threads to pick up: Who rang the bell?" in text
     assert text.index("## Last time") < text.index("## Strong start")
+
+
+def test_the_sheet_and_the_today_card_read_the_same_week(world, monkeypatch):
+    week = [{"date": f"Day {n}", "in_days": n, "temperature_c": 20.0 + n,
+             "sky": "overcast", "water": "rain" if n % 2 else "dry",
+             "wind": "a light breeze", "wind_from": "west", "storms": []}
+            for n in range(1, campaign_today.DEFAULT_OUTLOOK_DAYS + 1)]
+    calls = []
+
+    def card(_dir, _id, days):
+        calls.append(days)
+        return {
+            "date": {"text": "12 Hearthmoon"}, "clock_label": "Day 1", "festivals": [],
+            "festivals_ahead": [], "place": {"name": "The Company"},
+            "weather": {"sky": "overcast", "water": "light rain", "temperature_c": 19.0,
+                        "wind": "a light breeze", "wind_from": "west", "storms": []},
+            "outlook": week[:days],
+            "outlook_summary": {"low_c": 21.0, "high_c": 27.0, "wet_days": 3, "storm_days": 0},
+        }
+
+    monkeypatch.setattr(campaign_today, "today", card)
+    today = campaign_today.today(world, "campaign", campaign_today.DEFAULT_OUTLOOK_DAYS)
+    sheet = session_sheet.build(world, today=datetime.date(2026, 11, 11), randbelow=lambda n: 0)
+    assert calls == [campaign_today.DEFAULT_OUTLOOK_DAYS] * 2
+    assert sheet["outlook"] == today["outlook"]
+    assert sheet["outlook_summary"] == today["outlook_summary"]
+    assert sheet["outlook_summary"]["low_c"] < sheet["outlook_summary"]["high_c"]
+    assert f"Next days: 21 to 27 °C, 3 wet" in session_sheet.markdown(sheet)

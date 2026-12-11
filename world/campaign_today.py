@@ -23,6 +23,8 @@ from __future__ import annotations
 from typing import Any, Dict, List, Mapping, Optional
 
 MAX_OUTLOOK_DAYS = 14
+#: The week the Today card and the printable session sheet both read.
+DEFAULT_OUTLOOK_DAYS = 7
 
 
 def _party(campaign: Mapping[str, Any]) -> Optional[Mapping[str, Any]]:
@@ -49,7 +51,7 @@ def player_line(weather: Optional[Mapping[str, Any]], date_text: str) -> str:
     return f"{date_text}: {line}." if date_text else f"{line}."
 
 
-def today(world_dir: str, campaign_id: Any = None, days: Any = 7) -> Dict[str, Any]:
+def today(world_dir: str, campaign_id: Any = None, days: Any = DEFAULT_OUTLOOK_DAYS) -> Dict[str, Any]:
     """Today on the campaign clock, where the party token stands."""
     from .campaign import _find, campaign_calendar, clock_label, load_campaigns, world_calendar
     from .gazetteer import _World

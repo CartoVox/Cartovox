@@ -62,13 +62,13 @@ def build(world_dir: str, campaign_id: Any = None, *, today: Optional[datetime.d
     """The sheet's contents for one campaign (the active one by default)."""
     from .campaign import _find, load_campaigns
     from .campaign_board import clock_text
-    from .campaign_today import _party, today as campaign_day
+    from .campaign_today import DEFAULT_OUTLOOK_DAYS, _party, today as campaign_day
     from .manifest import load_manifest
     from .roll_tables import table_at
 
     data = load_campaigns(world_dir)
     campaign = _find(data, str(campaign_id or data.get("active_id") or ""))
-    day = campaign_day(world_dir, campaign["id"], 3)
+    day = campaign_day(world_dir, campaign["id"], DEFAULT_OUTLOOK_DAYS)
     sessions = sorted(campaign.get("sessions") or [], key=lambda row: row["number"])
     session = sessions[-1] if sessions else None
     # The recap the table opens with: the last session that ended, as its
@@ -103,7 +103,8 @@ def build(world_dir: str, campaign_id: Any = None, *, today: Optional[datetime.d
         "festivals": day.get("festivals") or [],
         "festivals_ahead": day.get("festivals_ahead") or [],
         "place": day.get("place"), "weather": day.get("weather"),
-        "outlook_summary": day.get("outlook_summary"), "weather_note": day.get("note") or "",
+        "outlook": day.get("outlook") or [], "outlook_summary": day.get("outlook_summary"),
+        "weather_note": day.get("note") or "",
         "supplies": supplies, "clocks": clocks,
         "session": ({"number": session["number"], "title": session.get("title") or "",
                      "strong_start": session.get("strong_start") or "",

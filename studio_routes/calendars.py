@@ -143,10 +143,10 @@ def patch_calendars(_world_id: str, world_dir: str, body: Mapping[str, Any] | No
 def get_campaign_today(_world_id: str, world_dir: str, query: Query,
                        _params: Mapping[str, str]) -> JsonResponse:
     """Today on a campaign's clock where the party stands (world/campaign_today.py)."""
-    from world.campaign_today import today
+    from world.campaign_today import DEFAULT_OUTLOOK_DAYS, today
     try:
-        return JsonResponse(today(world_dir, query_value(query, "campaign_id", ""),
-                                  query_value(query, "days", "7") or 7))
+        days = query_value(query, "days", "") or DEFAULT_OUTLOOK_DAYS
+        return JsonResponse(today(world_dir, query_value(query, "campaign_id", ""), days))
     except KeyError as exc:
         return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
     except (OSError, LookupError, ValueError) as exc:
