@@ -124,3 +124,75 @@ def test_a_strait_the_grid_made_land_has_measured_depth(coast):
     assert water[r, c] and depths[r, c] <= ec.SHALLOW_M
     assert not water[~land].any() and not ground[land].any()
     assert (heights[ground] >= ec.LOW_M).all()
+
+
+def _synthetic_coast(land_blocks):
+    """A bitmap of whole one-degree blocks: land where ``land_blocks``."""
+    state = np.where(land_blocks, ec.LAND, ec.SEA).astype(np.uint8)
+    return ec.Coast(state, np.full(state.shape, -1, np.int32),
+                    np.zeros((0, ec.SAMPLES_PER_DEGREE, ec.SAMPLES_PER_DEGREE // 8), np.uint8))
+
+
+def test_a_strait_the_grid_pinched_shut_is_sea_again(monkeypatch):
+    # Quarter-degree cells under a bitmap of whole degrees: a continent with
+    # a sea basin behind a strait. The measured coast has the strait open;
+    # the grid closed it, so the basin was water the ocean never reached:
+    # land below the datum, then lakes (CZ3).
+    from world.sphere import Grid
+    from world.sea_basins import sea_basins
+    measured = np.zeros((180, 360), bool)
+    measured[40:50, 100:115] = True
+    measured[44:46, 104:106] = False        # the basin
+    measured[44, 106:115] = False           # its strait to the open sea
+    measured[47, 102] = True                # a hollow the coast holds as land
+    monkeypatch.setattr(ec, "bitmap", lambda: _synthetic_coast(measured))
+    cells = lambda a, b, c, d: np.s_[4 * a:4 * b, 4 * c:4 * d]
+    land = np.repeat(np.repeat(measured, 4, 0), 4, 1)
+    pinch = cells(44, 45, 110, 111)
+    land[pinch] = True                      # the grid closed the strait
+    elevation = np.where(land, 200.0, -300.0).astype(np.float32)
+    hollow = cells(47, 48, 102, 103)
+    land[hollow], elevation[hollow] = False, -40.0
+    grid = Grid(1440, 720, 6371.0)
+    assert (sea_basins(grid, ~land)[0][cells(44, 46, 104, 106)] < 0).all()
+    out, opened, reopened = ec.reopen_straits(grid, elevation, land)
+    basins, _ = sea_basins(grid, ~opened)
+    assert (basins[cells(44, 46, 104, 106)] == 0).all()
+    assert reopened[pinch].any() and not reopened[~land].any()
+    assert int(reopened.sum()) <= 8 and (out[reopened] <= ec.SHALLOW_M).all()
+    # The hollow the measured coast holds as land keeps its depth, enclosed.
+    assert (basins[hollow] < 0).all() and (out[hollow] == -40.0).all()
+    # A world whose land is not Earth's any more keeps its own.
+    assert not ec.reopen_straits(grid, elevation, land & (np.arange(720) > 300)[:, None])[2].any()
+
+
+def test_real_earth_keeps_the_strait_of_georgia_a_sea():
+    # The Full grid's import of Earth's ground (CZ3): 38 cells round the
+    # Strait of Georgia, Puget Sound and the fjords were land below the datum.
+    import dataclasses
+    from world.config import CONFIG
+    from world.import_outcomes import config_fields
+    from world.real_earth import foundation
+    from world.sphere import Grid
+    from world.terrain_import import import_heightfield
+    import tempfile
+    found = foundation(True)
+    with tempfile.TemporaryDirectory() as out:
+        with open(f"{out}/{found['filename']}", "wb") as handle:
+            handle.write(found["bytes"])
+        prepared = found["preparation"]
+        cfg = dataclasses.replace(
+            CONFIG, width=1440, height=720, out_dir=out, terrain_heightmap_path=found["filename"],
+            terrain_image_mode=prepared["terrain_image_mode"],
+            terrain_sea_level_fraction=prepared["terrain_sea_level_fraction"],
+            real_earth="named", **config_fields(prepared["report"]))
+        made = import_heightfield(cfg, Grid(1440, 720, cfg.radius_km))
+    box = np.s_[int((90 - 53.0) * 4):int((90 - 48.0) * 4), int((180 - 128.0) * 4):int((180 - 121.0) * 4)]
+    below = made.land[box] & (made.elevation[box] < 0)
+    assert int(below.sum()) == 0
+    assert made.report["mapping"]["measured_straits"]["reopened_cells"] > 0
+    # Earth's own ground below sea level stays: the Dead Sea and Qattara.
+    for lat, lon in ((31.5, 35.5), (29.6, 27.4)):
+        row, col = int((90 - lat) * 4), int((lon + 180) * 4)
+        near = np.s_[row - 2:row + 3, col - 2:col + 3]
+        assert (made.land[near] & (made.elevation[near] < 0)).any()

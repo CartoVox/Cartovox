@@ -1163,6 +1163,15 @@ def import_heightfield(cfg, grid, reference_elevation=None,
     # Water the sea does not reach is a lake on the land, painted or not: the
     # hydrology settles it from its own water budget, and it has no ocean
     # tide. Last, so the drainage above still reads it as open water.
+    # Real Earth's straits narrower than a cell first: the grid closed them,
+    # and the sea behind them must not become land below the datum.
+    if getattr(cfg, "real_earth", ""):
+        from .earth_coast import reopen_straits
+        elevation, land, reopened = reopen_straits(grid, elevation, land)
+        if reopened.any():
+            mapping["measured_straits"] = {
+                "reopened_cells": int(reopened.sum()),
+                "source": "Natural Earth 1:10m coast (world/earth_coast.py)"}
     from .sea_basins import lakes_are_land
     land = lakes_are_land(grid, land)
     land_share = float(grid.cell_area_km2[land].sum() / grid.total_area_km2)

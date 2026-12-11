@@ -217,6 +217,83 @@ def trusted_cells(world_dir: str, cfg, land: np.ndarray) -> np.ndarray | None:
     return trusted if trusted.any() else None
 
 
+#: A basin the grid closed off is Earth's sea again when the measured coast
+#: holds some of it as sea (its cells' mean land share under this) and every
+#: cell on its way to the sea holds some measured water too: one of a cell's
+#: sixteen samples (15/16 land) is a fjord 2 km wide in a quarter-degree
+#: cell; Juan de Fuca's narrowest cell is 0.6 land. Lakes are land in
+#: Natural Earth's coast, so a lake bed, the Dead Sea or a polder (1.0) is
+#: never joined to the sea.
+STRAIT_BASIN_LAND_SHARE = 0.95
+STRAIT_LAND_SHARE = 0.95
+
+
+def reopen_straits(grid, elevation: np.ndarray, land: np.ndarray):
+    """Real Earth's sea where the grid pinched its strait shut (CZ3).
+
+    Juan de Fuca and Johnstone Strait are narrower than a quarter degree,
+    so the build grid closed them and the Strait of Georgia's basin, cut
+    off from the ocean, became land below the datum and filled with lakes.
+    Water the ocean does not reach (world/sea_basins.py), where Natural
+    Earth's coast says it is sea, is joined back to the ocean along its
+    wettest way out: the land cells on that way become sea at the bundled
+    soundings or SHALLOW_M. A hollow the measured coast holds as land (the
+    Dead Sea, Qattara, a lake bed under its surface, a polder) is not
+    touched. Returns ``(elevation, land, cells)``, ``cells`` the reopened
+    land; unchanged without the bitmap, or where the land is no longer
+    Earth's (``trusted_cells``' agreement).
+    """
+    from .hydrography import _priority_flood_core
+    from .sea_basins import sea_basins, water_components
+    land = np.asarray(land, dtype=bool)
+    none = np.zeros(land.shape, dtype=bool)
+    coast = bitmap()
+    if coast is None:
+        return elevation, land, none
+    water = ~land
+    basins, _ = sea_basins(grid, water)
+    enclosed = water & (basins < 0)
+    if not enclosed.any():
+        return elevation, land, none
+    rows, columns = land.shape
+    share = cell_land_share(coast, rows, columns)
+    latitude = 90.0 - (np.arange(rows) + .5) * 180.0 / rows
+    band = (latitude >= AGREEMENT_LATITUDES[0]) & (latitude <= AGREEMENT_LATITUDES[1])
+    if np.mean((share[band] >= .5) == land[band]) < AGREEMENT:
+        return elevation, land, none
+    # The Antarctic coast is ETOPO's ice front: no way out through it.
+    cost = np.where(band[:, None] | (latitude[:, None] > AGREEMENT_LATITUDES[1]),
+                    share, 2.0).astype(np.float64)
+    # Every cell's least-wet way to the sea: the largest land share on it.
+    worst, parent, _ = _priority_flood_core(grid, cost, basins < 0)
+    worst, parent = worst.ravel(), parent.ravel()
+    labels, _ = water_components(grid, enclosed)
+    flat = labels.ravel()
+    cells = np.flatnonzero(flat >= 0)
+    body = flat[cells]
+    count = int(body.max()) + 1
+    measured = np.bincount(body, weights=share.ravel()[cells], minlength=count)
+    measured /= np.maximum(np.bincount(body, minlength=count), 1)
+    # Each body's way out from its cell with the wettest way.
+    order = np.lexsort((cells, worst[cells], body))
+    first = order[np.r_[True, body[order][1:] != body[order][:-1]]]
+    sea = (basins >= 0).ravel()
+    opened = np.zeros(land.size, dtype=bool)
+    for start in cells[first]:
+        if measured[flat[start]] >= STRAIT_BASIN_LAND_SHARE or worst[start] >= STRAIT_LAND_SHARE:
+            continue
+        cell = int(start)
+        while cell >= 0 and not sea[cell] and not opened[cell]:
+            opened[cell] = True
+            cell = int(parent[cell])
+    opened = opened.reshape(land.shape) & land
+    if not opened.any():
+        return elevation, land, none
+    elevation = np.asarray(elevation).copy()
+    elevation[opened] = np.minimum(elevation[opened], SHALLOW_M)
+    return elevation, land & ~opened, opened
+
+
 def observed_shore(shore: np.ndarray, trusted: np.ndarray, sx, sy, columns: int, rows: int,
                    scale: float | None = None) -> np.ndarray:
     """``shore`` with the bitmap's coast in trusted cells (pixel centres ``sx``,
