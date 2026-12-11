@@ -172,13 +172,16 @@ def test_snow_stored_in_winter_waters_the_spring():
 
 
 def test_snowmelt_on_frozen_ground_is_the_spring_flood():
-    # A hard winter: the ground is still frozen when its snow melts, so most
-    # of the melt runs off at once instead of soaking in.
+    # A hard winter: the ground is still frozen when its snow melts, so half
+    # the melt runs off at once instead of soaking in. (Most, 0.6, while the
+    # ground was judged by the colder of the season and the one before; it
+    # is their mean since the air itself runs behind the sun, RD53 phase 1b:
+    # 77 mm of 150.)
     climate = _climate((600, 300, 300, 300), temps=(-12.0, 6.0, 16.0, 6.0))
     _grid, water = _solve(climate)
     snow = 600 * 0.25
     assert water.surplus_mm[0, 0] == 0.0
-    assert water.quick_mm[1, 0] > 0.6 * snow
+    assert water.quick_mm[1, 0] > 0.5 * snow
     assert water.surplus_mm[1, 0] == water.surplus_mm[:, 0].max()
     # The summer's own rain soaks into thawed ground.
     assert water.quick_mm[2, 0] == 0.0

@@ -39,9 +39,10 @@ cycled through the year until the annual cycle repeats.
   paths pass water on before the soil can hold it. Part of the water
   reaching the soil runs off as the store fills, the share ``(S / C)**2``
   (the HBV model's soil routine, Bergström 1976; saturated ground near the
-  streams grows as the soil wets). Ground still frozen from the season
-  before (or now) sheds up to :data:`FROZEN_GROUND_FAST` of its water, the
-  spring flood on frozen soil. And where the hydrology passes its ground
+  streams grows as the soil wets). Frozen ground, judged by the mean of
+  this season's air and the season before's (the soil thaws after the
+  air), sheds up to :data:`FROZEN_GROUND_FAST` of its water, the spring
+  flood on frozen soil. And where the hydrology passes its ground
   (:func:`solve`'s ``infiltrability``), tight rock and steep slopes shed
   part of a heavy month's water before it soaks in; built-over ground sheds
   all of it to the drains; and glacier melt runs straight off.
@@ -672,13 +673,17 @@ def quick_share(temperature, weights, water_mm, infiltrability=None):
     """The share of each season's water that runs off before the soil holds it.
 
     ``temperature`` and ``water_mm`` are ``(season, cells)``. Ground is
-    frozen by the colder of this season and the one before it (the soil
-    thaws after the air), up to :data:`FROZEN_GROUND_FAST`; ground whose
+    frozen by the mean of this season's air and the season before's, up to
+    :data:`FROZEN_GROUND_FAST`: the soil thaws after the air, about half a
+    season here. The air itself already runs weeks behind the sun
+    (world/climate.py ``LAND_SEASON_LAG_DAYS``), so the colder of the two,
+    as before, counted the lag twice: a frozen spring sample shed the whole
+    summer's melt and rain; ground whose
     ``infiltrability`` is under :data:`TIGHT_GROUND_INFILTRABILITY` sheds up
     to :data:`TIGHT_GROUND_FAST` of a month of :data:`HEAVY_MONTH_MM` or more.
     """
     t = np.asarray(temperature, dtype=float)
-    ground = np.minimum(t, np.roll(t, 1, axis=0))
+    ground = 0.5 * (t + np.roll(t, 1, axis=0))
     frozen = FROZEN_GROUND_FAST * np.clip((1.0 - ground) / 10.0, 0.0, 1.0)
     if infiltrability is None:
         return frozen

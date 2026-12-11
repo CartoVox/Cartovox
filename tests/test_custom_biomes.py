@@ -22,7 +22,10 @@ from world.config import CONFIG, apply_dict_overrides, load_saved_config
 from world.sphere import Grid
 
 #: classify() on `_world` at the default config, before the lines were rules.
-EARTH_DIGEST = "9edef350de4c36449566a7505125aa7e3b9e5aaa31677a7f13af99e91971f561"
+#: 9edef350... until frozen ground was judged by the mean of a season and the
+#: one before, not the colder (RD53 phase 1b, world/soil_water.quick_share):
+#: aridity runs through the soil's water, and only it moved.
+EARTH_DIGEST = "273b4e034ef5a1fca7262439a3fd39b4e70f585ecb50de65b8dd6196f82b30d3"
 
 
 def _world(width=96, height=48):
