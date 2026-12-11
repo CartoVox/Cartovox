@@ -137,6 +137,55 @@ out({lines:lines.map(w=>w.id),massKinds:masses.map(m=>m.kind),
     assert result['bastions'] == 5 and result['ravelins'] == 4
     assert result['massKinds'].count('bastion') == 5
 
+def test_each_bastion_has_a_terreplein_guns_and_a_gorge_ramp():
+    result = run("""
+const made=plan.planCity({version:1,recipe:recipeFor(3000,{cityStyle:'star-fort'})});
+const wall=(made.layout.walls||[]).find(w=>w.id==='style-star-fort-wall');
+const inside=(p,ring)=>{let odd=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])odd=!odd;}return odd;};
+const nearFace=(p,faces)=>Math.min(...faces.flatMap(([a,b])=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy||1;const t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L));return Math.hypot(p[0]-a[0]-dx*t,p[1]-a[1]-dy*t);}));
+out((wall.bastions||[]).map(b=>{
+ const gorge=[(b.gorge[0][0]+b.gorge[1][0])/2,(b.gorge[0][1]+b.gorge[1][1])/2];
+ return {id:b.id,terreplein:b.terreplein?.length||0,ramp:b.ramp?.length||0,guns:b.guns?.length||0,
+  terrepleinIn:(b.terreplein||[]).every(p=>inside(p,b.ring)),
+  rampIn:(b.ramp||[]).some(p=>inside(p,b.ring)),
+  rampAtGorge:Math.min(...(b.ramp||[]).map(p=>Math.hypot(p[0]-gorge[0],p[1]-gorge[1])))<5,
+  gunIn:(b.guns||[]).every(p=>inside(p,b.ring)),gunFace:(b.guns||[]).every(p=>nearFace(p,b.faces)<6)};
+}));
+""")
+    assert len(result) == 5
+    for row in result:
+        assert row['terreplein'] >= 3 and row['ramp'] >= 3 and row['guns'] >= 4, row
+        assert row['terrepleinIn'] and row['rampIn'] and row['rampAtGorge'], row
+        assert row['gunIn'] and row['gunFace'], row
+
+
+def test_blocks_zoom_keeps_the_terreplein_quiet_and_close_zoom_shows_guns():
+    result = run("""
+const made=await city.generateCity({version:1,recipe:recipeFor(3000,{cityStyle:'star-fort'})});
+const {loadDocView,opsForBox}=await import('./web/cartovox-city-tiles.js');
+const {LAYERS,styleFor,mix}=await import('./web/cartovox-city-art-styles.js');
+const style=styleFor('plan');
+const view=loadDocView(made.header,{terrain:made.terrainFiles,chunks:Object.fromEntries(made.chunks)});
+const read=(mpp)=>{const {ops}=opsForBox(view,[-400,-400,400,400],mpp,'plan',{labels:false,relief:false});
+ const walls=ops.filter(op=>op.layer===LAYERS.walls);
+ return {tops:walls.filter(op=>op.kind==='polygons'&&op.fill===mix(style.land,style.paper,.35)).reduce((n,op)=>n+(op.source?.rings||[]).length,0),
+  ramps:walls.filter(op=>op.kind==='polygons'&&op.fill===style.road).reduce((n,op)=>n+(op.source?.rings||[]).length,0),
+  guns:walls.filter(op=>op.kind==='circles'&&op.source?.points).reduce((n,op)=>n+op.source.points.length/3,0)};};
+out({blocks:read(1.76),close:read(.12)});
+""")
+    assert result['blocks']['tops'] >= 5 and result['blocks']['ramps'] >= 5
+    assert result['blocks']['guns'] == 0
+    assert result['close']['guns'] == 20
+
+
+def test_as_grown_has_no_bastion_terreplein():
+    result = run("""
+const made=plan.planCity({version:1,recipe:recipeFor(3000,{})});
+out({walls:(made.layout?.walls||[]).length,bastions:(made.layout?.walls||[]).flatMap(w=>w.bastions||[]).length});
+""")
+    assert result['walls'] == 0 and result['bastions'] == 0
+
+
 def test_no_field_is_farmed_on_the_glacis():
     result = run("""
 const made=await city.generateCity({version:1,recipe:recipeFor(3000,{cityStyle:'star-fort'})});

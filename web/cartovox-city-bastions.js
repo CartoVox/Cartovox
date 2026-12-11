@@ -152,13 +152,28 @@ export function bastionedTrace({radius, fronts = null, ditchM = null, glacisM = 
     const flanks = [[placed.leftIn, placed.left], [placed.right, placed.rightIn]];
     const ring = [placed.leftIn, placed.left, point, placed.right, placed.rightIn].map(round);
     const face_m = Math.round(faces.reduce((sum, f) => sum + hypot(f[0], f[1]), 0) / 2 * 100) / 100;
+    // The terreplein is the earth platform inside the mass, open to the town at the
+    // gorge. A short ramp climbs from the town to that opening; the guns sit just
+    // inside the faces, facing the field.
+    const centre = ring.reduce((sum, p) => add(sum, p, 1 / ring.length), P(0, 0));
+    const terreplein = ring.map(p => round(add(centre, [p[0] - centre[0], p[1] - centre[1]], 0.62)));
+    const gorgeMid = P((ring[0][0] + ring[4][0]) / 2, (ring[0][1] + ring[4][1]) / 2);
+    const up = unit(gorgeMid, point);
+    const rampEnd = add(gorgeMid, up, Math.min(24, front * 0.08));
+    const side = [-up[1], up[0]], rampHalf = 2.6;
+    const ramp = [add(gorgeMid, side, rampHalf), add(rampEnd, side, rampHalf),
+      add(rampEnd, side, -rampHalf), add(gorgeMid, side, -rampHalf)].map(round);
+    const guns = faces.flatMap(([a, b]) => [0.45, 0.72].map(t => {
+      const p = P(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
+      return round(add(p, unit(p, centre), 4.8));
+    }));
     bastions.push({
       id: `bastion-${i + 1}`, point: round(point),
       shoulders: [round(placed.left), round(placed.right)],
       faces: faces.map(([a, b]) => [round(a), round(b)]),
       flanks: flanks.map(([a, b]) => [round(a), round(b)]),
       gorge: [ring[0], ring[4]],
-      ring, front_m: Math.round(front * 100) / 100,
+      ring, terreplein, ramp, guns, front_m: Math.round(front * 100) / 100,
       projection_m: Math.round(projection * 100) / 100,
       face_m, flank_m: Math.round(flank * 100) / 100,
       inner: [ring[0], ring[4]],

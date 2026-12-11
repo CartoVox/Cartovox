@@ -57,7 +57,11 @@ export function workMasses(header){
   if(w.trace!=='bastioned')continue;
   for(const b of w.bastions||[]){
    const ring=(b.ring||[]).map(asPoint).filter(finite);
-   if(ring.length>=3)out.push({kind:'bastion',id:String(b.id||'bastion'),wall:String(w.id||''),ring,height_m:8});
+   if(ring.length<3)continue;
+   const points=value=>(Array.isArray(value)?value:[]).map(asPoint).filter(finite);
+   const terreplein=points(b.terreplein),ramp=points(b.ramp),guns=points(b.guns);
+   out.push({kind:'bastion',id:String(b.id||'bastion'),wall:String(w.id||''),ring,height_m:8,
+    ...(terreplein.length>=3?{terreplein}:{}),...(ramp.length>=3?{ramp}:{}),...(guns.length?{guns}:{})});
   }
   for(const r of w.ravelins||[]){
    const ring=(r.ring||[]).map(asPoint).filter(finite);
@@ -440,9 +444,28 @@ export function paintWorks(doc,style,lod,box,cache={}){
   const edge=[];for(const w of header.plan?.walls||[])if(w.trace==='bastioned'&&w.glacis?.outer)edge.push(w.glacis.outer);
   if(edge.length)ops.push({layer:LAYERS.fields,kind:'lines',stroke:mix(style.land,style.ink,.18),width:.5,minPx:.55,alpha:.8,source:{rings:edge}});
  }
- const bastionMasses=masses.filter(m=>m.kind==='bastion').map(m=>m.ring).filter(r=>meets(boxOf(r,10),box));
+ const bastions=masses.filter(m=>m.kind==='bastion');
+ const bastionMasses=bastions.map(m=>m.ring).filter(r=>meets(boxOf(r,10),box));
  const ravelinMasses=masses.filter(m=>m.kind==='ravelin').map(m=>m.ring).filter(r=>meets(boxOf(r,10),box));
  if(bastionMasses.length)ops.push({layer:LAYERS.walls,kind:'polygons',fill:style.wall,source:{rings:bastionMasses}});
+ // The top of each bastion is an earth terreplein, reached from the town by a short
+ // ramp at the gorge. At Blocks the platform and ramp stay quiet flat fills; the guns
+ // are marks for the closer views only.
+ const terrepleins=bastions.map(m=>m.terreplein).filter(r=>r&&meets(boxOf(r,10),box));
+ const ramps=bastions.map(m=>m.ramp).filter(r=>r&&meets(boxOf(r,10),box));
+ if(terrepleins.length)ops.push({layer:LAYERS.walls,kind:'polygons',fill:mix(style.land,style.paper,.35),source:{rings:terrepleins}});
+ if(ramps.length&&!overview){
+  ops.push({layer:LAYERS.walls,kind:'polygons',fill:style.road,source:{rings:ramps}});
+  ops.push({layer:LAYERS.walls,kind:'polygons',stroke:style.wallInk,width:.35,minPx:.5,alpha:.7,source:{rings:ramps}});
+ }
+ if(close){
+  const points=[];
+  for(const m of bastions)for(const p of m.guns||[]){
+   if(!meets(boxOf([p],8),box))continue;
+   points.push(p[0],p[1],1.5);
+  }
+  if(points.length)ops.push({layer:LAYERS.walls,kind:'circles',fill:style.wallInk,stroke:style.ink,width:.25,minPx:.35,source:{points:Float32Array.from(points)}});
+ }
  if(ravelinMasses.length)ops.push({layer:LAYERS.walls,kind:'polygons',fill:style.wall,stroke:style.wallInk,width:.7,minPx:.8,source:{rings:ravelinMasses}});
  const walls=cache.walls.filter(w=>meets(w.box,box));
  if(walls.length){
