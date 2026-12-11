@@ -660,6 +660,8 @@ GENERATOR_CHANGES = (
      "More of Real Earth's big rivers carry their real names, among them the Congo, Nile, Ob, Lena and Volga."),
     (233, "CartoVox 1.1.6",
      "Summer heat lows over the subtropical deserts stay shallow, so the Sahara and central Australia lose their invented summer rain."),
+    (234, "CartoVox 1.1.6",
+     "A river's mouth is where its drawn line ends, and a river entering a lake that drains to the sea ends in that lake."),
     (235, "CartoVox 1.1.6",
      "No towns on ice or never-thawing ground, warm high plains are not alpine, and open oceans are not called straits."),
     (236, "CartoVox 1.1.6",
@@ -706,6 +708,7 @@ GROUND_KEEPING_EPOCHS = frozenset({
     214,  # continent and region canyons, World-map stamps at full detail
     229,  # local rebuilds drown before the second outlet pass (whole rebuilds unchanged)
     232,  # Real Earth river names by basin
+    234,  # river mouths where the drawn line ends (summary only)
 })
 
 

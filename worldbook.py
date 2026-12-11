@@ -14,7 +14,7 @@ from world.measurements import MEASUREMENT_VERSION, area_mean, land_outside_lake
 from world.labels import component_interior_points
 from world.names import resolve_hearth_display_names
 from world.political_presentation import NO_REALMS_YET
-from world.river_courses import (course_numbers, ends_in as course_end, numbered_courses,
+from world.river_courses import (course_numbers, drawn_mouth, ends_in as course_end, numbered_courses,
                                  rank_area, ranked as ranked_rivers, upper_courses)
 from world.settlement import (PASS_BYPASS_APPROACH_RADII, PASS_BYPASS_EASY_EXTRA,
                               PASS_FLANK_REACH_KM, PASS_FLANK_RISE_M)
@@ -26,6 +26,29 @@ def fmt_coord(lat, lon):
     ns = "N" if lat >= 0 else "S"
     ew = "E" if lon >= 0 else "W"
     return f"{abs(lat):.1f}°{ns} {abs(lon):.1f}°{ew}"
+
+
+def river_end(grid, hyd, course, rec):
+    """Write where a course ends into its summary row ``rec`` and return
+    ``(ends_in, end lake id)``.
+
+    Where the river ends: the sea, a lake (which may overflow on as another
+    river, whose tributary this is) or a closed basin. The mouth is where the
+    drawn river ends (QA116S turn 5): the coast cell its line reaches, not the
+    sea cell beyond, or the shore of the lake it enters when that lake carries
+    its water on to the sea with no river drawn; that lake's outlet is kept
+    beside it as ``lake_outlet``."""
+    ends, end_lake = course_end(course)
+    mouth, outlet = drawn_mouth(hyd, course)
+    j, k = divmod(int(mouth), grid.w)
+    rec["mouth"] = fmt_coord(float(grid.lat2d_deg[j, k]), float(grid.lon2d_deg[j, k]))
+    if outlet is not None:
+        oj, ok = divmod(int(course["mouth"]), grid.w)
+        rec["lake_outlet"] = {"to": ends, "at": fmt_coord(float(grid.lat2d_deg[oj, ok]),
+                                                         float(grid.lon2d_deg[oj, ok]))}
+        ends, end_lake = "lake", int(outlet)
+    rec["ends_in"] = ends
+    return ends, end_lake
 
 
 def _turned_over_words(cfg, tilt):
@@ -710,22 +733,17 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
     seconds_per_year = cfg.year_length_days * cfg.day_length_hours * 3600.0
     number_of = course_numbers(hyd, river_order)
     for i, r in numbered_courses(hyd, river_order, count=20):
-        j, k = divmod(r["mouth"], grid.w)
-        lat = float(grid.lat2d_deg[j, k]); lon = float(grid.lon2d_deg[j, k])
         cumecs = r["discharge_m3yr"] / seconds_per_year
-        # Where the river ends: the sea, a lake (which may overflow on as
-        # another river, whose tributary this is) or a closed basin.
-        ends, end_lake = course_end(r)
         rec = {"rank": i, "length_km": r["length_km"],
-               "basin_km2": r["drainage_km2"], "discharge_m3s": cumecs,
-               "mouth": fmt_coord(lat, lon), "ends_in": ends}
+               "basin_km2": r["drainage_km2"], "discharge_m3s": cumecs}
+        ends, end_lake = river_end(grid, hyd, r, rec)
         if ends == "lake":
             rec["end_lake_id"] = end_lake
         source = r.get("source_cell")
         if source is not None and int(source) >= 0:
             sj, sk = divmod(int(source), grid.w)
             rec["source"] = fmt_coord(float(grid.lat2d_deg[sj, sk]), float(grid.lon2d_deg[sj, sk]))
-        through = [int(value) for value in r.get("through_lakes") or []]
+        through = [int(value) for value in r.get("through_lakes") or [] if int(value) != end_lake]
         if through:
             rec["through_lake_ids"] = through
         rec["traced_rivers"] = len(r.get("members") or ()) or 1
@@ -736,7 +754,11 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
         nm = river_names.get(f"R{i}")
         end = ("the sea" if ends == "sea" else
                _lake_label(lake_names.get(end_lake)) if ends == "lake"
-               else "a closed basin") + f", {fmt_coord(lat, lon)}"
+               else "a closed basin") + f", {rec['mouth']}"
+        if rec.get("lake_outlet"):
+            outlet = rec["lake_outlet"]
+            end += (f" (the lake drains to the sea at {outlet['at']})" if outlet["to"] == "sea"
+                    else f" (the lake drains on to a closed basin at {outlet['at']})")
         if receiving is not None and river_names.get(f"R{receiving}"):
             end += f" (drains on as R{receiving} — {river_names[f'R{receiving}']})"
         rrows.append([f"R{i}" + (f" — **{nm}**" if nm else ""),

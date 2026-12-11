@@ -172,6 +172,39 @@ def course_stretches(hydro: Any, course: Dict[str, Any]) -> List[Any]:
     return paths or [course["path"]]
 
 
+def drawn_mouth(hydro: Any, course: Dict[str, Any]) -> tuple:
+    """Where a course's drawn line ends, as ``(cell, lake id or None)``.
+
+    A course's ``mouth`` is where its water ends: the sea cell beyond the
+    coast, or, for a river entering a lake that overflows to the sea with no
+    river drawn below it, that lake's outlet, far from the line. Readers
+    pinning the river (the summary, the gazetteer) want the line's own end:
+    its last cell, beside the sea or on the lake's shore. The lake id is
+    given when the line ends in a lake that the course runs on through."""
+    path = np.asarray(course_stretches(hydro, course)[0], dtype=np.int64).reshape(-1)
+    if not path.size:
+        return int(course["mouth"]), None
+    # The coast cell the line reaches: a line drawn on into the sea ends on
+    # its last land cell. Read on ``land``, which both saved stages keep
+    # (world/stage_checkpoint.py): a story-only rebuild resumes on them.
+    land = np.asarray(hydro.land, dtype=bool).reshape(-1)
+    on_land = np.flatnonzero(land[path])
+    end = int(path[on_land[-1]]) if on_land.size else int(path[-1])
+    if ends_in(course)[0] == "lake":
+        return end, None
+    down = getattr(hydro, "channel_downstream", None)
+    if down is None:
+        return end, None
+    after = int(np.asarray(down, dtype=np.int64).reshape(-1)[end])
+    if after < 0:
+        return end, None
+    # Lake cells by ``lake`` rather than ``water``: a story-only rebuild
+    # restores only what the names stage keeps, and that holds the lakes.
+    in_lake = bool(np.asarray(hydro.lake, dtype=bool).reshape(-1)[after])
+    lake = int(np.asarray(hydro.lake_id, dtype=np.int64).reshape(-1)[after])
+    return end, (lake if in_lake and lake >= 0 else None)
+
+
 def upper_courses(hydro: Any) -> set:
     """Traced rivers that are the upper course of a river running through a lake."""
     return {member for course in river_courses(hydro) for member in (course.get("members") or [])[:-1]}

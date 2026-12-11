@@ -5196,6 +5196,16 @@ def _river_dossier(world: _World, fid: str) -> Dict[str, Any]:
         if receiving_name:
             end_facts.append(_fact(Text("Drains on as"), Text("{river}, of which it is a tributary",
                                                               river=receiving_name), DERIVED))
+        outlet = row.get("lake_outlet")
+        if isinstance(outlet, Mapping) and outlet.get("at"):
+            # The lake carries its water on with no river drawn below it.
+            out_lat, out_lon = _parse_coord(outlet.get("at"))
+            if out_lat is not None:
+                end_facts.append(_fact(Text("The lake drains"),
+                                       Text("to the sea at {where}", where=world.where(out_lat, out_lon))
+                                       if outlet.get("to") == "sea" else
+                                       Text("to a closed basin at {where}", where=world.where(out_lat, out_lon)),
+                                       DERIVED))
     elif ends == "closed basin":
         end_facts = [_fact(Text("Flow where it ends"), flow, DERIVED),
                      _fact(Text("Ends in"), Text("a closed basin at {where}", where=world.where(lat, lon)), DERIVED)]

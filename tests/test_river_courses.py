@@ -439,3 +439,41 @@ def test_the_world_map_letters_each_river_name_on_its_own_river(tmp_path, fixtur
         for number in expected]}), encoding="utf-8")
     assert _basin_names(str(tmp_path), basin_id.reshape(height, width)) == {
         number: f"River {number}" for number in expected}
+
+
+@pytest.mark.parametrize("fixture", [valley, coastal_lake])
+def test_a_rivers_summary_mouth_is_where_its_drawn_line_ends(fixture):
+    """The summary's mouth was where a course's water ends: the sea cell
+    beyond the coast (2 to 5 cells offshore on a lake world), or the far
+    outlet of a lake that overflows to the sea with no river drawn below it,
+    so the gazetteer pinned a river up to 16 cells from its line (QA116S
+    turn 5). It is the drawn line's last point now, a river entering such a
+    lake ends in it, and the lake's outlet is kept beside it."""
+    from worldbook import fmt_coord, river_end
+    model = fixture()
+    grid = model.g
+    land = np.asarray(model.land, dtype=bool).reshape(-1)
+    lake_id = np.asarray(model.lake_id).reshape(-1)
+    down = np.asarray(model.channel_downstream).reshape(-1)
+    seen_outlet = False
+    for course in model.river_courses:
+        rec = {}
+        ends, end_lake = river_end(grid, model, course, rec)
+        line = np.asarray(course_stretches(model, course)[0]).reshape(-1)
+        last = int(line[np.flatnonzero(land[line])[-1]])
+        j, k = divmod(last, grid.w)
+        assert rec["mouth"] == fmt_coord(float(grid.lat2d_deg[j, k]), float(grid.lon2d_deg[j, k]))
+        # Within a cell of the drawn line's last point: on it, or the coast
+        # cell before the one step it takes into the sea.
+        end_row, end_col = divmod(int(line[-1]), grid.w)
+        assert abs(end_row - j) <= 1 and min(abs(end_col - k), grid.w - abs(end_col - k)) <= 1
+        after = int(down[last])
+        if ends == "sea":
+            assert after >= 0 and not land[after]
+        if "lake_outlet" in rec:
+            seen_outlet = True
+            assert ends == "lake" and end_lake == int(lake_id[after]) >= 0
+            assert rec["lake_outlet"]["to"] == "sea"
+            oj, ok = divmod(int(course["mouth"]), grid.w)
+            assert rec["lake_outlet"]["at"] == fmt_coord(float(grid.lat2d_deg[oj, ok]), float(grid.lon2d_deg[oj, ok]))
+    assert seen_outlet == (fixture is coastal_lake)
