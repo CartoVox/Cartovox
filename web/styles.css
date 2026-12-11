@@ -12146,7 +12146,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .mt-lane-toggle { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-xs); color: var(--ink-2); }
 .mt-canvas {
   border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunken);
-  overflow: auto; max-height: 420px;
+  overflow: auto; max-height: max(260px, 52vh);
 }
 .mt-svg { width: 100%; min-width: 720px; height: auto; display: block; }
 .mt-grid-line, .mt-lane-sep { stroke: var(--line); stroke-width: 1; }
@@ -12157,10 +12157,29 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .mt-empty-plate { fill: var(--bg-panel); stroke: var(--line); }
 .mt-empty { fill: var(--ink); font-family: var(--serif); font-size: var(--text-md); }
 .mt-empty-hint { fill: var(--ink-3); font-size: var(--text-xs); }
-.mt-item rect { fill: var(--bg-raised); stroke: var(--accent); stroke-width: 1.4; }
-.mt-item.is-flagged rect { stroke: var(--danger); stroke-width: 2; }
-.mt-item text { fill: var(--ink); font-size: var(--text-2xs); }
+.mt-item { cursor: pointer; }
+.mt-item:focus-visible { outline: none; }
+.mt-bar rect { fill: var(--bg-raised); stroke: var(--accent); stroke-width: 1.2; }
+.mt-era rect { fill: var(--bg-panel); stroke: var(--line-strong); }
+.mt-dot circle { fill: var(--bg-raised); stroke: var(--accent); stroke-width: 1.6; }
+.mt-item.is-flagged rect, .mt-item.is-flagged circle { stroke: var(--danger); stroke-width: 2; }
+.mt-item.is-selected rect, .mt-item.is-selected circle,
+.mt-item:focus-visible rect, .mt-item:focus-visible circle { fill: var(--accent); stroke: var(--focus-ring); stroke-width: 2; }
+.mt-label { fill: var(--ink); font-size: var(--text-2xs); pointer-events: none; }
+.mt-item.is-selected .mt-label.is-inside { fill: var(--ink-inverse); }
+.mt-cluster { cursor: zoom-in; }
+.mt-cluster rect { fill: var(--bg-panel); stroke: var(--accent); stroke-width: 1.2; }
+.mt-cluster text { fill: var(--ink); font-size: var(--text-2xs); font-weight: 600; pointer-events: none; }
+.mt-cluster.is-selected rect, .mt-cluster:focus-visible rect { stroke: var(--focus-ring); stroke-width: 2; }
+.mt-more { cursor: pointer; }
+.mt-more text { fill: var(--info); font-size: var(--text-2xs); text-decoration: underline; }
+.mt-more:focus-visible text { fill: var(--ink); }
+.mt-selection { margin: var(--space-2) 0 0; font-size: var(--text-sm); color: var(--ink-2); overflow-wrap: anywhere; }
+.mt-selection[hidden] { display: none; }
+.mt-selection strong { color: var(--ink); }
+.mt-selection span { display: block; margin-top: var(--space-1); }
 .mt-causal-arrow { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-dasharray: 4 2; }
+.mt-causal-arrow.is-recorded { stroke-dasharray: none; }
 .mt-arrow-head { fill: var(--accent); }
 .mt-lower { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--space-3); margin-top: var(--space-3); }
 .mt-card { padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-raised); }

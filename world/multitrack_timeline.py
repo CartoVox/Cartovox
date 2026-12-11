@@ -160,6 +160,46 @@ def _load_saved_links(world_dir: str) -> List[Dict[str, str]]:
     return out
 
 
+def _realm_lifespans(world_dir: str) -> List[Dict[str, Any]]:
+    """The realms of the world's last Living History run, as lifespans.
+
+    Read from the run's eras file (world/living_history.py ERAS_FILE), which
+    the Chronicle's political map draws from too. A realm too small to map
+    is left out, as the Chronicle leaves it out.
+    """
+    run = read_json(os.path.join(world_dir, "history_eras.json"), None)
+    if not isinstance(run, Mapping):
+        return []
+    start, end = _parse_year(run.get("start_year")), _parse_year(run.get("end_year"))
+    if start is None or end is None or end < start:
+        return []
+    out: List[Dict[str, Any]] = []
+    for row in run.get("realms") or ():
+        if not isinstance(row, Mapping) or row.get("too_small"):
+            continue
+        name = _clean_text(row.get("name"), 120)
+        if not name:
+            continue
+        founded, ended = _parse_year(row.get("founded")), _parse_year(row.get("ended"))
+        first = founded if founded is not None else start
+        last = ended if ended is not None else end + 1.0
+        if last <= first:
+            last = first + 1.0
+        out.append({
+            "id": f"realm:{row.get('id') or row.get('index')}",
+            "lane": "realms",
+            "kind": "realm",
+            "title": name,
+            "start_year": first,
+            "end_year": last,
+            "founded_year": founded,
+            "ended_year": ended,
+            "subtitle": "Realm",
+            "detail": "",
+        })
+    return out
+
+
 def build(world_dir: str) -> Dict[str, Any]:
     """Build the unified multi-track timeline, causal links, and impossibility checks."""
     from .manuscript import books as ms_books, characters as ms_chars, scenes as ms_scenes
@@ -194,14 +234,19 @@ def build(world_dir: str) -> Dict[str, Any]:
     links: List[Dict[str, str]] = []
     seen_links: set = set()
 
-    def add_link(src: str, dst: str, label: str = "caused") -> None:
+    def add_link(src: str, dst: str, label: str = "caused", origin: str = "chronicle") -> None:
+        # ``origin``: "author" for a link drawn here (timeline_links.json),
+        # "chronicle" for one the Chronicle records (an event's caused_by, a
+        # history run's led_from). A run files hundreds of the latter, so the
+        # board draws those only for the event being read.
         if not src or not dst or src == dst:
             return
         key = (src, dst, label.casefold())
         if key in seen_links:
             return
         seen_links.add(key)
-        links.append({"id": f"link:{src}->{dst}", "source": src, "target": dst, "label": label})
+        links.append({"id": f"link:{src}->{dst}", "source": src, "target": dst, "label": label,
+                      "origin": origin})
 
     # 1. Characters swimlane (lifelines + birth/death lookup for ages)
     chars = ms_chars.list_characters(world_dir)
@@ -246,6 +291,7 @@ def build(world_dir: str) -> Dict[str, Any]:
                 "start_year": era_start,
                 "end_year": era_end if era_end is not None and era_end >= era_start else era_start + 10.0,
                 "subtitle": "Era",
+                "kind": "era",
                 "detail": _clean_text(era.get("summary"), 200),
             })
         for ev_idx, ev in enumerate(era.get("events") or (), 1):
@@ -276,16 +322,28 @@ def build(world_dir: str) -> Dict[str, Any]:
                 "end_year": ev_end if ev_end is not None and ev_end >= yr else yr,
                 "subtitle": era_title,
                 "detail": _clean_text(ev.get("description") or ev.get("summary"), 200),
+                "kind": "event",
                 "caused_by": ev.get("caused_by") or "",
+                "led_from": [str(cid) for cid in ev.get("led_from") or () if cid],
             })
 
-    # Wire built-in causal links from Chronicle events
+    # Wire built-in causal links from Chronicle events: an author's
+    # caused_by, and the earlier events a history run's causes cite.
     for item in list(items):
         cb = str(item.pop("caused_by", "") or "").strip()
         if cb:
             src_id = chronicle_event_ids.get(cb) or chronicle_event_ids.get(cb.casefold())
             if src_id:
                 add_link(src_id, item["id"], "led to")
+        for cited in item.pop("led_from", None) or ():
+            src_id = chronicle_event_ids.get(cited)
+            if src_id:
+                add_link(src_id, item["id"], "led to")
+
+    # A history run's realms, each one bar from its founding (or the run's
+    # first year) to its end (or the run's last): the Realms track reads as
+    # who stood when, rather than a sliver for every event of the run.
+    items.extend(_realm_lifespans(world_dir))
 
     # World lore timeline events & faiths
     for t_idx, era in enumerate(lore.get("timeline") or (), 1):
@@ -412,7 +470,7 @@ def build(world_dir: str) -> Dict[str, Any]:
     valid_ids = {row["id"] for row in items}
     for saved_link in _load_saved_links(world_dir):
         if saved_link["source"] in valid_ids and saved_link["target"] in valid_ids:
-            add_link(saved_link["source"], saved_link["target"], saved_link["label"])
+            add_link(saved_link["source"], saved_link["target"], saved_link["label"], "author")
 
     # 4. Impossibility checks
     impossibilities: List[Dict[str, Any]] = []

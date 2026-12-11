@@ -36,12 +36,94 @@
       const day = Math.max(1, Math.round((year - whole) * yearDays) + 1);
       return `Y${whole} d${day}`;
     }
-    if (spanYears <= 2.5) {
+    if (spanYears <= 10) {
       const whole = Math.floor(year);
       const month = Math.min(12, Math.max(1, Math.floor((year - whole) * 12) + 1));
       return `Y${whole} m${month}`;
     }
     return `Y${Math.round(year)}`;
+  }
+
+
+  /* ---- Layout: what a track can show at this zoom, readably. ----
+     A run of Living History files hundreds of events and a hundred realms.
+     Drawn one box per item they were slivers cut mid-word. Now a span wide
+     enough to see is a bar in a packed row (realms first), the rest are dots
+     gathered into a counted cluster where they crowd, and a name is drawn
+     whole or not at all. Pure, so tests can lay out a run without a page. */
+  const LAYOUT = Object.freeze({
+    pad: 8, barH: 14, rowGap: 4, dotRow: 16, labelRow: 14,
+    clusterPx: 28, pill: 22, spanMinPx: 6, maxSpanRows: 10, maxLabelRows: 2, labelGap: 8,
+  });
+
+  function approxWidth(text) { return String(text).length * 6; }
+
+  function layoutLane(items, {xOf, plotLeft, plotRight, measure = approxWidth, expanded = false} = {}) {
+    const L = LAYOUT;
+    const visible = items.filter(item => xOf(item.end_year) >= plotLeft - 2 && xOf(item.start_year) <= plotRight + 2);
+    const spans = [], points = [];
+    for (const item of visible) {
+      const x1 = xOf(item.start_year), x2 = xOf(item.end_year);
+      const isSpan = item.kind === 'realm' || item.kind === 'era' ? x2 - x1 >= 2 : x2 - x1 >= L.spanMinPx;
+      (isSpan ? spans : points).push({item, x1: Math.max(plotLeft, x1), x2: Math.min(plotRight, x2)});
+    }
+    // Realms (and eras) claim rows before an event long enough to be a bar;
+    // the ones that rose or fell in view before those that stood throughout.
+    const rank = row => (row.item.kind === 'era' ? 0 : row.item.kind === 'realm' ? 1 : 2);
+    const changes = row => (row.item.founded_year != null || row.item.ended_year != null ? 0 : 1);
+    spans.sort((a, b) => rank(a) - rank(b) || changes(a) - changes(b) || a.x1 - b.x1
+      || String(a.item.title).localeCompare(String(b.item.title)));
+    const rows = [];
+    const bars = [];
+    let hiddenSpans = 0;
+    const rowCap = expanded ? Infinity : L.maxSpanRows;
+    for (const span of spans) {
+      const width = measure(span.item.title);
+      const inside = span.x2 - span.x1 >= width + 12;
+      const outsideEnd = span.x2 + 4 + width;
+      const showLabel = inside || outsideEnd <= plotRight;
+      const reserve = Math.max(span.x2, showLabel && !inside ? outsideEnd : span.x2) + L.labelGap;
+      let row = rows.findIndex(end => end <= span.x1);
+      if (row < 0) {
+        if (rows.length >= rowCap) { hiddenSpans += 1; continue; }
+        row = rows.length; rows.push(0);
+      }
+      rows[row] = reserve;
+      bars.push({...span, row, label: showLabel ? (inside ? 'inside' : 'after') : null, width});
+    }
+    // Dots: neighbours closer than a dot's reach gather into one counted
+    // cluster, which zooms in when chosen.
+    points.sort((a, b) => a.x1 - b.x1);
+    const marks = [];
+    for (const point of points) {
+      const x = point.x1;
+      const last = marks[marks.length - 1];
+      if (last && x - last.x0 <= L.clusterPx) {
+        last.items.push(point.item); last.x1 = x;
+      } else marks.push({x0: x, x1: x, items: [point.item]});
+    }
+    const labelRows = [];
+    for (const mark of marks) {
+      mark.cluster = mark.items.length > 1;
+      // A cluster's pill sits in its own slot, so neighbours never touch.
+      mark.x = mark.cluster ? Math.min(plotRight - L.pill / 2, mark.x0 + L.pill / 2) : mark.x0;
+      mark.label = null;
+      if (mark.cluster) continue;
+      const width = measure(mark.items[0].title);
+      const left = mark.x - 4;
+      if (left + width > plotRight) continue;
+      let row = labelRows.findIndex(end => end <= left);
+      if (row < 0) {
+        if (labelRows.length >= L.maxLabelRows) continue;
+        row = labelRows.length; labelRows.push(0);
+      }
+      labelRows[row] = left + width + L.labelGap;
+      mark.label = {row, x: left, width};
+    }
+    const spanH = rows.length ? rows.length * (L.barH + L.rowGap) : 0;
+    const pointH = marks.length ? L.dotRow + labelRows.length * L.labelRow : 0;
+    const height = Math.max(44, L.pad * 2 + spanH + (spanH && pointH ? L.rowGap : 0) + pointH + (hiddenSpans ? L.labelRow : 0));
+    return {bars, marks, spanRows: rows.length, labelRows: labelRows.length, hiddenSpans, spanH, height};
   }
 
   function init(doc) {
@@ -71,6 +153,9 @@
     let viewStart = 0;
     let viewSpan = 100;
     let highlightIds = new Set();
+    let selectedId = '';
+    const expandedLanes = new Set();
+    const selectionEl = doc.getElementById('mt-selection');
 
     function fitAll() {
       const minY = Number(data.span?.min_year ?? 0);
@@ -170,26 +255,80 @@
       }
     }
 
+    /* Text widths in the board's own units: the SVG's viewBox is its
+       rendered width, so a measured name is the width it is drawn at. */
+    let measureCtx = null, measureFont = '';
+    function measurer() {
+      const probe = doc.createElementNS?.('http://www.w3.org/2000/svg', 'text');
+      if (probe && svg) {
+        probe.setAttribute('class', 'mt-label');
+        svg.append(probe);
+        const style = doc.defaultView?.getComputedStyle?.(probe);
+        measureFont = style ? `${style.fontWeight} ${style.fontSize} ${style.fontFamily}` : '';
+        probe.remove();
+      }
+      if (!measureCtx) measureCtx = doc.createElement('canvas')?.getContext?.('2d') || null;
+      if (!measureCtx || !measureFont) return approxWidth;
+      measureCtx.font = measureFont;
+      const cache = new Map();
+      return text => {
+        const key = String(text);
+        if (!cache.has(key)) cache.set(key, Math.ceil(measureCtx.measureText(key).width));
+        return cache.get(key);
+      };
+    }
+
+    function yearsText(item) {
+      const from = Math.round(item.start_year), to = Math.round(item.end_year);
+      if (item.kind === 'realm') {
+        return to - from <= 1 ? t('Year {year}', {year: from}) : t('Years {from}–{to}', {from, to: to - 1});
+      }
+      return to - from <= 1 ? t('Year {year}', {year: from}) : t('Years {from}–{to}', {from, to});
+    }
+
+    function zoomTo(lo, hi) {
+      const span = Math.max(0.05, hi - lo);
+      viewStart = lo - span * 0.25;
+      viewSpan = span * 1.5;
+      render();
+    }
+
     function render() {
       if (!svg) return;
       const lanes = (data.swimlanes || []).filter(l => enabledLanes.has(l.id));
       const labelW = 136;
-      const plotW = 780;
-      const totalW = labelW + plotW + 24;
+      const totalW = Math.max(720, Math.round(canvas?.clientWidth || 0) || 940);
+      const plotW = totalW - labelW - 24;
+      const plotLeft = labelW + 2, plotRight = labelW + plotW;
       const headerH = 38;
-      const laneH = 74;
-      const totalH = headerH + Math.max(1, lanes.length) * laneH + 18;
-      svg.setAttribute('viewBox', `0 0 ${totalW} ${totalH}`);
-
       const xOf = yr => labelW + ((yr - viewStart) / Math.max(0.001, viewSpan)) * plotW;
+      const measure = measurer();
+      const L = LAYOUT;
 
       const parts = [
         '<defs><marker id="mt-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">'
         + '<path d="M0,1 L9,5 L0,9 z" class="mt-arrow-head"/></marker></defs>',
       ];
+      const laneIndex = new Map(lanes.map((l, idx) => [l.id, idx]));
+      const byLane = new Map(lanes.map(l => [l.id, []]));
+      // Eras run across every track: a strip under the years, not rows of
+      // the Realms track (they were in it, and pushed its realms down).
+      const eras = [];
+      for (const item of data.items || []) {
+        if (item.kind === 'era') { if (laneIndex.has(item.lane)) eras.push(item); }
+        else byLane.get(item.lane)?.push(item);
+      }
+      const eraH = eras.length ? 24 : 0;
+      const laid = lanes.map(lane => layoutLane(byLane.get(lane.id), {
+        xOf, plotLeft, plotRight, measure, expanded: expandedLanes.has(lane.id)}));
+      const tops = [];
+      let y = headerH + eraH;
+      laid.forEach(box => { tops.push(y); y += box.height; });
+      const totalH = y + 18;
+      svg.setAttribute('viewBox', `0 0 ${totalW} ${totalH}`);
 
       // Axis ticks
-      const tickCount = 6;
+      const tickCount = Math.max(4, Math.min(10, Math.floor(plotW / 110)));
       for (let i = 0; i <= tickCount; i += 1) {
         const yr = viewStart + (viewSpan * i) / tickCount;
         const x = Math.round(xOf(yr));
@@ -197,66 +336,136 @@
         parts.push(`<text class="mt-axis-label" x="${x}" y="20" text-anchor="middle">${esc(formatAxisTick(yr, viewSpan, data.year_days || 365))}</text>`);
       }
 
+      const flaggedIds = new Set((data.impossibilities || []).flatMap(im => im.item_ids || []));
       const itemPos = new Map();
-      const laneIndex = new Map(lanes.map((l, idx) => [l.id, idx]));
+      const selectable = (item, cls, inner, extra = '') => `<g class="mt-item ${cls} is-${esc(item.lane)}${item.kind ? ` is-kind-${esc(item.kind)}` : ''}`
+        + `${highlightIds.has(item.id) || flaggedIds.has(item.id) ? ' is-flagged' : ''}${item.id === selectedId ? ' is-selected' : ''}"`
+        + ` data-mt-item="${esc(item.id)}" tabindex="0" role="button" aria-pressed="${item.id === selectedId}"${extra}>`
+        + `<title>${esc(`${item.title} · ${yearsText(item)}${item.subtitle ? ' · ' + t(item.subtitle) : ''}`)}</title>${inner}</g>`;
 
-      // Swimlane bands
-      lanes.forEach((lane, idx) => {
-        const y = headerH + idx * laneH;
-        parts.push(`<rect class="mt-lane-bg${idx % 2 ? ' is-alt' : ''}" x="0" y="${y}" width="${totalW}" height="${laneH}"/>`);
-        parts.push(`<line class="mt-lane-sep" x1="0" y1="${y}" x2="${totalW}" y2="${y}"/>`);
-        parts.push(`<text class="mt-lane-label" x="12" y="${y + laneH / 2 + 4}">${esc(t(lane.label))}</text>`);
-      });
-
-      // Items inside swimlanes
-      const laneStack = new Map();
-      for (const item of data.items || []) {
-        if (!laneIndex.has(item.lane)) continue;
-        const x1 = xOf(item.start_year);
-        const x2 = xOf(item.end_year);
-        if (x2 < labelW - 60 || x1 > totalW + 60) continue;
-        const idx = laneIndex.get(item.lane);
-        const slot = (laneStack.get(item.lane) || 0) % 2;
-        laneStack.set(item.lane, (laneStack.get(item.lane) || 0) + 1);
-        const y = headerH + idx * laneH + 10 + slot * 28;
-        const drawX = Math.max(labelW + 2, x1);
-        const drawW = Math.max(76, Math.min(plotW - (drawX - labelW), Math.max(12, x2 - drawX)));
-        const flagged = highlightIds.has(item.id)
-          || (data.impossibilities || []).some(im => (im.item_ids || []).includes(item.id));
-        const ageChip = item.character_age != null ? ` (${t('age {age}', { age: item.character_age })})` : '';
-        const text = `${item.title}${ageChip}`;
-        itemPos.set(item.id, { cx: drawX + drawW / 2, cy: y + 11, x: drawX, y });
-        parts.push(
-          `<g class="mt-item is-${esc(item.lane)}${flagged ? ' is-flagged' : ''}" data-mt-item="${esc(item.id)}">`
-          + `<title>${esc(`${item.title}${item.subtitle ? ' · ' + item.subtitle : ''}`)}</title>`
-          + `<rect x="${drawX}" y="${y}" width="${drawW}" height="22" rx="4"/>`
-          + `<text x="${drawX + 6}" y="${y + 15}">${esc(text.slice(0, 26))}</text></g>`
-        );
+      for (const era of eras) {
+        const x1 = Math.max(plotLeft, xOf(era.start_year)), x2 = Math.min(plotRight, xOf(era.end_year));
+        if (x2 - x1 < 2) continue;
+        const fits = x2 - x1 >= measure(era.title) + 12;
+        itemPos.set(era.id, {cx: x1 + 8, cy: headerH + 10});
+        parts.push(selectable(era, 'mt-bar mt-era',
+          `<rect x="${x1}" y="${headerH}" width="${x2 - x1 - 1}" height="20" rx="2"/>`
+          + (fits ? `<text class="mt-label is-inside" x="${x1 + 6}" y="${headerH + 14}">${esc(era.title)}</text>` : '')));
       }
 
-      // Causal link arrows
+      lanes.forEach((lane, idx) => {
+        const top = tops[idx], box = laid[idx];
+        parts.push(`<rect class="mt-lane-bg${idx % 2 ? ' is-alt' : ''}" x="0" y="${top}" width="${totalW}" height="${box.height}"/>`);
+        parts.push(`<line class="mt-lane-sep" x1="0" y1="${top}" x2="${totalW}" y2="${top}"/>`);
+        parts.push(`<text class="mt-lane-label" x="12" y="${top + 20}">${esc(t(lane.label))}</text>`);
+        // Bars, a row each where they would overlap.
+        for (const bar of box.bars) {
+          const by = top + L.pad + bar.row * (L.barH + L.rowGap);
+          const width = Math.max(2, bar.x2 - bar.x1);
+          const label = bar.label === 'inside'
+            ? `<text class="mt-label is-inside" x="${bar.x1 + 6}" y="${by + L.barH - 3}">${esc(bar.item.title)}</text>`
+            : bar.label === 'after' ? `<text class="mt-label" x="${bar.x2 + 4}" y="${by + L.barH - 3}">${esc(bar.item.title)}</text>` : '';
+          itemPos.set(bar.item.id, {cx: bar.x1 + Math.min(width, 24) / 2, cy: by + L.barH / 2});
+          parts.push(selectable(bar.item, 'mt-bar',
+            `<rect x="${bar.x1}" y="${by}" width="${width}" height="${L.barH}" rx="3"/>${label}`));
+        }
+        if (box.hiddenSpans) {
+          parts.push(`<g class="mt-more" data-mt-expand="${esc(lane.id)}" tabindex="0" role="button">`
+            + `<text x="${plotLeft + 4}" y="${top + L.pad + box.spanH + L.labelRow - 3}">${esc(t('{count} more · show all', {count: box.hiddenSpans}))}</text></g>`);
+        } else if (expandedLanes.has(lane.id) && box.spanRows > L.maxSpanRows) {
+          parts.push(`<g class="mt-more" data-mt-collapse="${esc(lane.id)}" tabindex="0" role="button">`
+            + `<text x="12" y="${top + 38}">${esc(t('Show fewer'))}</text></g>`);
+        }
+        // Dots and counted clusters, then the names that fit whole.
+        const dotY = top + L.pad + box.spanH + (box.spanH ? L.rowGap : 0) + (box.hiddenSpans ? L.labelRow : 0) + L.dotRow / 2;
+        for (const mark of box.marks) {
+          if (mark.cluster) {
+            const count = String(mark.items.length);
+            const w = Math.max(18, Math.min(L.pill, measure(count) + 8));
+            const lo = Math.min(...mark.items.map(row => row.start_year));
+            const hi = Math.max(...mark.items.map(row => row.end_year));
+            for (const row of mark.items) itemPos.set(row.id, {cx: mark.x, cy: dotY});
+            const hasSelected = mark.items.some(row => row.id === selectedId);
+            parts.push(`<g class="mt-cluster is-${esc(lane.id)}${hasSelected ? ' is-selected' : ''}" data-mt-zoom="${lo},${hi}" tabindex="0" role="button">`
+              + `<title>${esc(t('{count} events, {years}. Choose to zoom in.', {count: mark.items.length, years: yearsText({start_year: lo, end_year: hi})}))}</title>`
+              + `<rect x="${mark.x - w / 2}" y="${dotY - 8}" width="${w}" height="16" rx="8"/>`
+              + `<text x="${mark.x}" y="${dotY + 4}" text-anchor="middle">${esc(count)}</text></g>`);
+            continue;
+          }
+          const item = mark.items[0];
+          itemPos.set(item.id, {cx: mark.x, cy: dotY});
+          const label = mark.label
+            ? `<text class="mt-label" x="${mark.label.x}" y="${dotY + L.dotRow / 2 + (mark.label.row + 1) * L.labelRow - 3}">${esc(item.title)}</text>` : '';
+          parts.push(selectable(item, 'mt-dot', `<circle cx="${mark.x}" cy="${dotY}" r="5"/>${label}`));
+        }
+      });
+
+      // Causal arrows: what the author drew, always; what the Chronicle
+      // records (a run files hundreds), for the item being read.
       for (const link of data.links || []) {
+        if (link.origin !== 'author' && link.source !== selectedId && link.target !== selectedId) continue;
         const a = itemPos.get(link.source);
         const b = itemPos.get(link.target);
-        if (!a || !b) continue;
-        const mx = (a.cx + b.cx) / 2;
-        const my = Math.min(a.cy, b.cy) - 18;
+        if (!a || !b || (a.cx === b.cx && a.cy === b.cy)) continue;
+        // Close neighbours (two bars that start together) bow out to the
+        // left, so the arrow is seen rather than a stub.
+        const near = Math.abs(a.cx - b.cx) < 40;
+        const mx = near ? Math.min(a.cx, b.cx) - 36 : (a.cx + b.cx) / 2;
+        const my = near ? (a.cy + b.cy) / 2 : Math.min(a.cy, b.cy) - 18;
         parts.push(
-          `<path class="mt-causal-arrow" data-mt-link="${esc(link.id)}" d="M${a.cx},${a.cy} Q${mx},${my} ${b.cx},${b.cy}" marker-end="url(#mt-arrow)">`
-          + `<title>${esc(link.label || t('caused'))}</title></path>`
+          `<path class="mt-causal-arrow${link.origin === 'author' ? '' : ' is-recorded'}" data-mt-link="${esc(link.id)}" d="M${a.cx},${a.cy} Q${mx},${my} ${b.cx},${b.cy}" marker-end="url(#mt-arrow)">`
+          + `<title>${esc(t(link.label || 'caused'))}</title></path>`
         );
       }
 
       // Undated eras and events (a lore draft's "Early settlement") have no
       // place on a year axis; an empty board says how to fill it.
       if (!(data.items || []).some(item => laneIndex.has(item.lane))) {
-        // Centred on the first four tracks: the board scrolls below them.
-        const cy = headerH + (Math.min(Math.max(1, lanes.length), 4) * laneH) / 2;
+        const cy = headerH + Math.min(totalH - headerH - 18, 4 * 74) / 2;
         parts.push(`<rect class="mt-empty-plate" x="${labelW + 40}" y="${cy - 34}" width="${plotW - 80}" height="62" rx="4"/>`);
         parts.push(`<text class="mt-empty" x="${labelW + plotW / 2}" y="${cy - 8}" text-anchor="middle">${esc(t('Nothing on these tracks has a year yet.'))}</text>`);
         parts.push(`<text class="mt-empty-hint" x="${labelW + plotW / 2}" y="${cy + 14}" text-anchor="middle">${esc(t('Give an era or event a year in Chronicle › Edit, or a character a birth year, and it appears here.'))}</text>`);
       }
       svg.innerHTML = parts.join('');
+      renderSelection();
+    }
+
+    /* The item being read, with what led to it and what it led to: the
+       arrows on the board, named here too. */
+    function renderSelection() {
+      if (!selectionEl) return;
+      const item = (data.items || []).find(row => row.id === selectedId);
+      if (!item) { selectionEl.hidden = true; selectionEl.replaceChildren(); return; }
+      const named = id => (data.items || []).find(row => row.id === id)?.title;
+      const before = (data.links || []).filter(link => link.target === item.id).map(link => named(link.source)).filter(Boolean);
+      const after = (data.links || []).filter(link => link.source === item.id).map(link => named(link.target)).filter(Boolean);
+      const parts = [`<strong>${esc(item.title)}</strong> · ${esc(yearsText(item))}`];
+      if (before.length) parts.push(`<span>${esc(t('Because of'))}: ${esc(before.join(' · '))}</span>`);
+      if (after.length) parts.push(`<span>${esc(t('What it led to'))}: ${esc(after.join(' · '))}</span>`);
+      selectionEl.innerHTML = parts.join(' ');
+      selectionEl.hidden = false;
+    }
+
+    function choose(target) {
+      const zoom = target.closest?.('[data-mt-zoom]');
+      if (zoom) {
+        const [lo, hi] = zoom.dataset.mtZoom.split(',').map(Number);
+        zoomTo(lo, hi);
+        return true;
+      }
+      const expand = target.closest?.('[data-mt-expand]');
+      if (expand) { expandedLanes.add(expand.dataset.mtExpand); render(); return true; }
+      const collapse = target.closest?.('[data-mt-collapse]');
+      if (collapse) { expandedLanes.delete(collapse.dataset.mtCollapse); render(); return true; }
+      const item = target.closest?.('[data-mt-item]');
+      if (item) {
+        const id = item.dataset.mtItem;
+        selectedId = selectedId === id ? '' : id;
+        render();
+        svg.querySelector(`[data-mt-item="${globalThis.CSS?.escape ? CSS.escape(id) : id}"]`)?.focus?.();
+        return true;
+      }
+      return false;
     }
 
     async function load() {
@@ -268,6 +477,7 @@
         const body = await res.json();
         if (!res.ok) throw new Error(body.error || t('Could not load timeline.'));
         data = body;
+        if (!(data.items || []).some(row => row.id === selectedId)) selectedId = '';
         renderLaneToggles();
         syncLinkSelectors();
         renderIssues();
@@ -326,6 +536,12 @@
       render();
     });
     fitBtn?.addEventListener('click', fitAll);
+    svg?.addEventListener('click', event => { choose(event.target); });
+    doc.defaultView?.addEventListener?.('resize', () => { if (dialog.open) render(); });
+    svg?.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      if (choose(event.target)) event.preventDefault();
+    });
     addLinkBtn?.addEventListener('click', addCausalLink);
     canvas?.addEventListener('wheel', e => {
       e.preventDefault();
@@ -336,5 +552,5 @@
     }, { passive: false });
   }
 
-  return { init, formatAxisTick };
+  return { init, formatAxisTick, layoutLane, LAYOUT };
 }));
