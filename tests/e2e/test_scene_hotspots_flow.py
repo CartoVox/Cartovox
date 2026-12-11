@@ -1,6 +1,7 @@
 """Clickable scene pins on real rendered maps, with portable navigation."""
 import pytest
 from playwright.sync_api import expect
+from clipped_text import format_rows, scan
 from test_art_capacity_flow import open_scene
 from test_scene_hierarchy_flow import child
 from test_standalone_scene_flow import navigating, open_scene_sections
@@ -156,3 +157,8 @@ def test_a_hotspot_note_is_kept_for_the_game_master(atlas_page):
     page.get_by_role('button',name='Reload hotspots',exact=True).click()
     page.locator('#hotspot-status').get_by_text('Choose a numbered pin',exact=False).wait_for()
     expect(page.locator('#hotspot-list')).to_contain_text('Ask for Mara.')
+    for width, height in ((1440, 900), (960, 640)):
+        page.set_viewport_size({'width': width, 'height': height})
+        page.wait_for_timeout(300)
+        issues = scan(page)
+        assert issues == [], (width, format_rows(issues))

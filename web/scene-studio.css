@@ -618,3 +618,20 @@ html.embedded-page .scene-page main { box-shadow: none; }
 .hotspot-note-field { display: grid; gap: 4px; margin: var(--space-2) 0; }
 .hotspot-note-field textarea { width: 100%; resize: vertical; }
 .hotspot-note { margin: 4px 0 0; color: var(--ink-2); font-size: var(--text-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* The destination's own text is longer than its share of the three-column
+   form: give it a readable stretch and let the other fields wrap. */
+#scene-hotspots .scene-create label:has(#hotspot-target) { flex: 1 1 10.5rem; }
+#hotspot-target { min-width: 10.5rem; }
+
+/* The hotspot form has a long destination and a short label: two even
+   columns, with the destination on its own line, keep every control's
+   text inside its box in the narrow inspector. */
+#scene-hotspots #hotspot-form .scene-create {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: var(--space-2);
+}
+#scene-hotspots #hotspot-form .scene-create > label { min-width: 0; }
+#scene-hotspots #hotspot-form .scene-create > label:has(#hotspot-target) { grid-column: 1 / -1; }
+#scene-hotspots #hotspot-form .scene-create :is(input, select) { width: 100%; min-width: 0; }
