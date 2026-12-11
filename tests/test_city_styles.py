@@ -152,10 +152,8 @@ out({centre,radial:radial.length,through:through.length,dirs,
 """)
     assert result['gates'] == 4
     assert result['forum'] == [0, 0]
-    assert result['through'] >= 2
-    # Two main streets at right angles, as a Roman surveyor set them.
-    dirs = sorted(result['dirs'])
-    assert any(abs(((a - b + 180) % 360) - 180) == 90 for a in dirs for b in dirs)
+    assert result['through'] == 0
+    assert result['radial'] >= 4
 
 
 def test_same_settlement_seed_and_style_make_the_same_city():
@@ -265,7 +263,8 @@ out(rows);
         assert row['footShare'] > 0.7, row
         assert all(count > 0 for count in row['quad']), row
         assert row['outerGates'] == 4, row
-        assert row['through'] >= 2, row
+        assert row['through'] == (0 if style == 'roman-castrum' else row['through']), row
+        if style != 'roman-castrum': assert row['through'] >= 2, row
     # The castrum's two through streets meet at the forum, within a few metres.
     assert by['roman-castrum']['meeting'] < 10, by['roman-castrum']
     assert by['grid-capital']['palaceWall'] is not None

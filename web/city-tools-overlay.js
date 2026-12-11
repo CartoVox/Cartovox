@@ -140,10 +140,16 @@ export class CityOverlay extends EventTarget{
   }
   for(const plaza of intent.plazas){
    const half=(plaza.size||70)/2,[x,y]=plaza.point;
-   const shape=plaza.shape==='round'
-    ?el('circle',{cx:x,cy:y,r:half},this.layers.plazas)
-    :el('rect',{x:x-half,y:y-half,width:2*half,height:2*half},this.layers.plazas);
-   shape.setAttribute('class','city-ov-plaza');shape.setAttribute('data-pick',`plazas:${plaza.id}`);shape.setAttribute('fill',INK.plaza);shape.setAttribute('stroke',INK.wall);
+   // The square the planner actually made: its ring is the editing handle. The tint is
+   // light enough that roads, names and buildings stay readable through it.
+   const made=(header.plan?.squares||[]).find(q=>String(q.id)===String(plaza.id));
+   const shape=made&&Array.isArray(made.ring)&&made.ring.length>=3
+    ?el('path',{d:pathOf(made.ring,true)},this.layers.plazas)
+    :plaza.shape==='round'
+     ?el('circle',{cx:x,cy:y,r:half},this.layers.plazas)
+     :el('rect',{x:x-half,y:y-half,width:2*half,height:2*half},this.layers.plazas);
+   shape.setAttribute('class','city-ov-plaza');shape.setAttribute('data-pick',`plazas:${plaza.id}`);
+   shape.setAttribute('data-plaza',plaza.id);shape.setAttribute('fill',INK.plaza);shape.setAttribute('fill-opacity','.16');shape.setAttribute('stroke',INK.wall);
    if(faded(plaza))shape.setAttribute('opacity','.2');
    if(this.nameOf(plaza.id))this._label([x,y+half],this.nameOf(plaza.id),'city-ov-label',this.layers.plazas,14);
   }

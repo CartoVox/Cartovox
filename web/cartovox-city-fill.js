@@ -1732,11 +1732,22 @@ export function formalSquare(point,half,rng,angle){
  * its streets meet, larger in a larger city and never more than a third of the district
  * across. Each is {id, point, size, ring}.
  */
+/* The exact rectangle an intent square asks for: x/y ± size/2, axis aligned as the
+   overlay draws it. */
+function intentSquare(point,half){
+ return [[point[0]-half,point[1]-half],[point[0]+half,point[1]-half],
+  [point[0]+half,point[1]+half],[point[0]-half,point[1]+half]];
+}
+function circleSquare(point,r,n=40){
+ const out=[];for(let k=0;k<n;k++){const a=k/n*Math.PI*2;out.push([point[0]+Det.cos(a)*r,point[1]+Det.sin(a)*r]);}return out;
+}
+
 function districtSquares(spec,boundary,centre,angle,s){
  // A quarter laid out by line has its squares laid out with it, square to its streets.
  const planned=PLANNED.has(spec.pattern||'grid');
  const shape=planned?formalSquare:squareRing;
- const out=(spec.plazas||[]).map(p=>({...p,ring:shape(p.point,p.size/2,s.stream('district.square:'+p.id),angle)}));
+ const out=(spec.plazas||[]).map(p=>({...p,planned:true,
+  ring:p.shape==='round'?circleSquare(p.point,p.size/2):intentSquare(p.point,p.size/2)}));
  const formal=planned&&FORMAL.has(spec.type)&&(spec.type!=='residential'||rngHash(spec.seed>>>0)%2===0);
  if(out.length||!(SQUARED.has(spec.type)||formal)||!pointInRing(centre,boundary))return out;
  if((spec.water||[]).some(ring=>pointInRing(centre,ring)))return out;
@@ -1827,7 +1838,7 @@ function fillBounded(spec){
   const quay=onStream.has(ring)?quayLine(ring,QUAY_SET_BACK_M):ring;
   lines.push({pts:[...quay,quay[0]],cls:CLASS.TOWN,width:6,role:'quay',locked_id:'water'});
  }
- for(const p of squares)lines.push({pts:[...p.ring,p.ring[0]],cls:CLASS.TOWN,width:6,role:'street',plaza:p.id});
+ for(const p of squares)lines.push({pts:[...p.ring,p.ring[0]],cls:CLASS.TOWN,width:6,role:'street',plaza:p.id,...(p.planned?{intentPlaza:p.id}:{})});
  // Snap within a metre or two: the long pattern lines would otherwise set a snapping
  // distance of tens of metres and fold the outline's short sides together.
  const wetAt=p=>wet.some(ring=>pointInRing(p,ring));
@@ -1875,6 +1886,12 @@ function fillBounded(spec){
   buildings=kept;
   if(spec.shanty)buildings=buildings.map(b=>{const c=centroid(b.ring),k=.98;return {...b,ring:b.ring.map(p=>[c[0]+(p[0]-c[0])*k,c[1]+(p[1]-c[1])*k])};});
  }
+ // A planned square is paved: no ordinary building stands in it. The landmark marker
+ // remains at its edge; the church/hall block is placed outside it.
+ {
+  const planned=spec.squares?.length?spec.squares:squares.filter(q=>q.planned);
+  if(planned.length)buildings=buildings.filter(b=>!planned.some(q=>pointInRing(centroid(b.ring),q.ring)));
+ }
  // No house stands in the water, nor unterraced on ground past the slope limit (the
  // field's steep cells, spec.steep).
  const steep=(spec.steep||[]).map(ring=>({ring,box:ringBox(ring)}));
@@ -1883,10 +1900,10 @@ function fillBounded(spec){
  buildings=buildings.filter(b=>{const c=centroid(b.ring);return pointInRing(c,boundary)&&!(wet.length&&wet.some(r=>pointInRing(c,r)))&&!(steep.length&&onSteep(c));});
  const keptLots=new Set(buildings.map(b=>b.lot));
  // Streets: every edge of the graph but the road's edge along the outline.
- const streets=[];
+ let streets=[];
  for(let e=0;e<graph.edgeCount;e++){
   const meta=graph.emeta[e]||{};
-  if(meta.role==='frontage')continue;
+  if(meta.role==='frontage'||meta.intentPlaza)continue;
   const a=graph.point(graph.ea[e]),b=graph.point(graph.eb[e]);
   // A street over ground too steep to build on is a stair or a ramp in turns.
   let stepped=false;
@@ -1897,8 +1914,28 @@ function fillBounded(spec){
   streets.push({points:[a,b],cls:STREET_CLASS[Math.max(0,Math.min(6,graph.eclass[e]))],
    role:['lane','street','quay'].includes(meta.role)?meta.role:'street',width:graph.ewidth[e],flags:stepped?STREET_FLAGS.stepped:0});
  }
+ // A planned square has frontage, not streets running through it. The high roads were
+ // clipped at the plan stage; a local edge left with its middle inside the paved square
+ // stops at its edge instead.
+ {
+  const planned=spec.squares?.length?spec.squares:squares.filter(q=>q.planned);
+  if(planned.length){
+   const inside=p=>planned.some(q=>pointInRing(p,q.ring));
+   const kept=[];
+   for(const line of streets){
+    let run=[];
+    for(let k=0;k<line.points.length;k++){
+     const p=line.points[k],inSquare=inside(p);
+     if(!inSquare)run.push(p);
+     else if(run.length>=2){kept.push({...line,points:run});run=[];}
+     else run=[]; // a single point inside is not a street
+    }
+    if(run.length>=2)kept.push({...line,points:run});
+   }
+   streets=kept;
+  }
+ }
  keepLocked({streets,buildings},spec.locked);
- // The citadel's ground is cleared; the district it stands in raises it, its people
  // housed in the town's houses rather than counted into the castle's halls.
  const castle=spec.citadel?carveCitadel(spec.citadel,{owner:!!spec.citadel.owner,streets,blocks,lots,buildings,
   roads:boundary.flatMap((p,i)=>edges[i]?[[p,boundary[(i+1)%boundary.length]]]:[])}):[];
@@ -1908,6 +1945,31 @@ function fillBounded(spec){
  if(castle.length){buildings.push(...castle);people=new Uint16Array(buildings.length);people.set(housed);}
  const fabricBox=boxOf([boundary,...buildings.map(b=>b.ring)]);
  const origin=[Math.round((box.x0+box.x1)/2),Math.round((box.y0+box.y1)/2)];
+ // The final clearance after castle/citadel streets and halls have been added: the
+ // planned square is paved to its frontage and nothing stands or runs through it. The
+ // square's own edge is left as the frontage line (distance 0 from the ring).
+ {
+  const planned=spec.squares?.length?spec.squares:squares.filter(q=>q.planned);
+  if(planned.length){
+   const distance=(p,ring)=>{let best=Infinity;for(let i=0;i<ring.length;i++)best=Math.min(best,distToSegment(p,ring[i],ring[(i+1)%ring.length]));return best;};
+   const inside=(p,ring)=>pointInRing(p,ring)&&distance(p,ring)>.05;
+   const inSquare=p=>planned.some(q=>inside(p,q.ring));
+   const centre=b=>{const c=centroid(b.ring),avg=[0,0];for(const q of b.ring){avg[0]+=q[0]/b.ring.length;avg[1]+=q[1]/b.ring.length;}return {c,avg};};
+   buildings=buildings.filter(b=>{const p=centre(b);return !inSquare(p.c)&&!inSquare(p.avg);});
+   const kept=[];
+   for(const line of streets){
+    let run=[];
+    for(let k=1;k<line.points.length;k++){
+     const a=line.points[k-1],b=line.points[k],m=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+     if(!inSquare(m)){if(!run.length)run=[a];run.push(b);}
+     else if(run.length>=2){kept.push({...line,points:run});run=[];}
+     else run=[];
+    }
+    if(run.length>=2)kept.push({...line,points:run});
+   }
+   streets=kept;
+  }
+ }
  // The district's share of the city's wells (waterSystem.wellCount), by its people, in
  // its open places and yards as a town's are.
  const cityPeople=Number(spec.recipe?.settlement?.population)||0;

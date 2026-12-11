@@ -38,6 +38,43 @@ const STUDIO_POPULATION=200000;
 
 const isObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 
+/* The exact planned square a style or author asked for, as the overlay and fill draw it. */
+function intentPlazaRing(plaza){
+ const half=Math.max(10,Number(plaza.size)||70)/2,[x,y]=plaza.point;
+ if(plaza.shape==='round'){
+  const out=[];for(let k=0;k<40;k++){const a=k/40*Math.PI*2;out.push([x+Det.cos(a)*half,y+Det.sin(a)*half]);}
+  return out;
+ }
+ return [[x-half,y-half],[x+half,y-half],[x+half,y+half],[x-half,y+half]];
+}
+
+/* A polyline cut where it runs through any of the rings: the outside pieces only. */
+function clipPolylineOutside(points,rings){
+ if(!rings.length)return [points];
+ const inside=p=>rings.some(r=>pointInRing(p,r));
+ const cross=(a,b,c,d)=>{const r=[b[0]-a[0],b[1]-a[1]],s=[d[0]-c[0],d[1]-c[1]],den=r[0]*s[1]-r[1]*s[0];
+  if(Math.abs(den)<1e-10)return null;
+  const t=((c[0]-a[0])*s[1]-(c[1]-a[1])*s[0])/den,u=((c[0]-a[0])*r[1]-(c[1]-a[1])*r[0])/den;
+  return t>0&&t<1&&u>=0&&u<=1?t:null;};
+ const out=[];let run=null;
+ for(let i=1;i<points.length;i++){
+  const a=points[i-1],b=points[i],ts=[0,1];
+  for(const ring of rings)for(let j=0;j<ring.length;j++){
+   const t=cross(a,b,ring[j],ring[(j+1)%ring.length]);if(t!==null)ts.push(t);
+  }
+  ts.sort((p,q)=>p-q);
+  for(let k=1;k<ts.length;k++){
+   const t0=ts[k-1],t1=ts[k];if(t1-t0<1e-9)continue;
+   const p0=[a[0]+(b[0]-a[0])*t0,a[1]+(b[1]-a[1])*t0],p1=[a[0]+(b[0]-a[0])*t1,a[1]+(b[1]-a[1])*t1];
+   const mid=[(p0[0]+p1[0])/2,(p0[1]+p1[1])/2];
+   if(!inside(mid)){if(!run)run=[p0];run.push(p1);}
+   else if(run){if(run.length>=2)out.push(run);run=null;}
+  }
+ }
+ if(run&&run.length>=2)out.push(run);
+ return out;
+}
+
 /* How wide a country road is, in metres: a cart and a cart passing. */
 const COUNTRY_ROAD_M=5;
 
@@ -1210,6 +1247,26 @@ export function planCity(raw){
   }
  }
  network.push(...country);
+ // A planned square is paved and bounded by frontage: high roads stop at its edge
+ // rather than crossing it. The square's own boundary street is added by the fill.
+ const plazaSquares=(intent.plazas||[]).map(p=>({...p,ring:intentPlazaRing(p)}));
+ if(plazaSquares.length){
+  const rings=plazaSquares.map(p=>p.ring),clipped=[];
+  for(const line of network){
+   for(const [k,points] of clipPolylineOutside(line.points,rings).entries()){
+    if(points.length>=2)clipped.push({...line,id:k?`${line.id}-${k+1}`:line.id,points});
+   }
+  }
+  network.length=0;network.push(...clipped);
+ }
+ // A planned square spans district boundaries at the plan's heart: each district it
+ // touches gets the same exclusion, so no neighbour builds into it.
+ const squareTouches=(square,boundary)=>pointInRing(square.point,boundary)
+  ||square.ring.some(p=>pointInRing(p,boundary))||boundary.some(p=>pointInRing(p,square.ring));
+ if(plazaSquares.length)for(const spec of specs)if(spec.boundary){
+  const own=plazaSquares.filter(square=>squareTouches(square,spec.boundary));
+  if(own.length)spec.squares=own;
+ }
  // The trades' quarters, given to the districts they reach.
  const oldTown=parts.districts.find(d=>d.hasCentre);
  const market=oldTown?.plazas[0]?.point||oldTown?.centroid||[0,0];
@@ -1274,6 +1331,7 @@ export function planCity(raw){
  }
  const layout={
   eras,people_scale:scale,extent:[ex0,ey0,ex1-ex0,ey1-ey0],footprint,
+  ...(plazaSquares.length?{squares:plazaSquares}:{}),
   ...(wealth?{wealth}:{}),
   ...(shanties.length?{shanties}:{}),
   // Drawn outlines are simplified and can enclose lakes. Only occupied

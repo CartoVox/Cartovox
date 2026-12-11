@@ -157,7 +157,7 @@
 .city-ov-chain { fill: none; stroke-width: 2; stroke-dasharray: 3 3; }
 .city-ov-kasbah { fill-opacity: .32; stroke: none; pointer-events: none; }
 .city-ov-tower circle { stroke-width: 2; }
-.city-ov-plaza { fill-opacity: .8; stroke-width: 1.5; }
+.city-ov-plaza { fill-opacity: .16; stroke-width: 1.5; }
 .city-ov-landmark circle { fill: var(--bg-raised); stroke: var(--ink); stroke-width: 1.5; }
 .city-ov-landmark text { fill: var(--ink); font-family: var(--sans); font-size: var(--text-sm); }
 .city-ov-name, .city-ov-label text { fill: var(--ink); font-family: var(--sans); font-size: var(--text-xs); paint-order: stroke; stroke: var(--bg); stroke-width: 3; stroke-linejoin: round; }

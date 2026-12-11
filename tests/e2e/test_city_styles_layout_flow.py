@@ -61,6 +61,7 @@ def _read_plan(page, style_id):
         plazaPoints: (header.intent?.plazas || []).map(plaza => plaza.point),
         arterialClasses: (header.intent?.arterials || []).map(line => line.class),
         diagnostics: header.diagnostics || [],
+        squares: (plan.squares || []).map(square => ({id: String(square.id), points: (square.ring || []).length})),
         star: (() => {
           const wall = (plan.walls || []).find(row => row.id === 'style-star-fort-wall');
           return wall ? {trace: wall.trace || null, bastions: (wall.bastions || []).length,
@@ -110,6 +111,13 @@ def test_city_styles_choose_each_plan_and_show_its_signature(atlas_page):
         expect(page.locator('#city-plan-style-note')).to_contain_text(note)
         plan = _generate(page, style_id, f'Style {style_id}')
         assert plan['style'] == (None if style_id == 'as-grown' else style_id), plan
+        overlay_squares = page.evaluate("""
+          () => [...document.querySelectorAll('.city-ov-plaza')].map(n => ({
+            id: String(n.dataset.plaza || ''), opacity: n.getAttribute('fill-opacity'),
+          }))
+        """)
+        assert [q['id'] for q in overlay_squares] == [q['id'] for q in plan['squares']], (style_id, overlay_squares, plan['squares'])
+        assert all(q['opacity'] == '.16' for q in overlay_squares), overlay_squares
         if style_id == 'as-grown':
             # As grown is today's plan: no style key, no moat, no style places.
             assert plan['moat'] == 'none'
@@ -159,9 +167,8 @@ def test_city_styles_choose_each_plan_and_show_its_signature(atlas_page):
         elif style_id == 'roman-castrum':
             assert (plan['townWalls'], plan['gates'], plan['moat']) == (1, 4, 'dry')
             assert plan['citadel'] is None
-            # The roads cross at the surveyor's centre cell (the nearest buildable
-            # cell to [0, 0]); the forum itself is the central square.
-            assert plan['through'] >= 2
+            # The forum is a paved square: the high roads stop at its frontage.
+            assert plan['through'] == 0
             assert (abs(plan['centre'][0]) + abs(plan['centre'][1])) <= 20, plan['centre']
             assert 'temple' in plan['landmarks']
             assert any(abs(p[0]) <= 1 and abs(p[1]) <= 1 for p in plan['plazaPoints'])
