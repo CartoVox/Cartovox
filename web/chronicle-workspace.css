@@ -56,6 +56,22 @@
 #app .chronicle-linked-scenes .btn::after { content: '↗'; grid-column: 2; grid-row: 1 / span 2; align-self: center; color: var(--info); }
 #app .chronicle-linked-scenes :is(strong, span) { grid-column: 1; }
 #app .chronicle-linked-scenes span { color: var(--ink-3); font-size: var(--text-xs); }
+/* What led to an event and what it led to: two columns of ways through. */
+#app .chronicle-connection-causes {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--space-4); margin: var(--space-3) 0;
+}
+#app .chronicle-connection-causes h3 { margin: 0 0 var(--space-2); font: 550 var(--text-sm)/1.3 var(--sans); }
+#app .chronicle-cause-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+#app .chronicle-cause-list .btn {
+  display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; justify-content: stretch;
+  gap: 2px; width: 100%; text-align: left;
+  height: auto; white-space: normal; overflow-wrap: anywhere;
+  padding: var(--space-2); font-size: var(--text-sm); background: transparent;
+  border: 0; border-bottom: 1px solid var(--rule); border-radius: 0;
+}
+#app .chronicle-cause-list .btn:hover { background: var(--sheet-2); }
+#app .chronicle-cause-year { color: var(--ink-3); font: var(--text-xs)/1.4 var(--mono); }
 #app .chronicle-event-list article > .chronicle-connect-event {
   width: auto; margin-left: var(--space-5); padding: 2px var(--space-2) var(--space-2);
   font-size: var(--text-xs); color: var(--info);

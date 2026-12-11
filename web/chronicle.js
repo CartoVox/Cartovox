@@ -230,6 +230,18 @@
         if (index >= 0) { state.historicalEraIndex = index; state.chronicleScale = 'era'; renderChronicle(); }
         document.getElementById('chronicle-map')?.scrollIntoView?.({block: 'center'});
       },
+      // A cause or consequence: the Chronicle moves to its year (or era)
+      // and reads that event's connections.
+      onFollow: async id => {
+        const index = (state.historicalMapData?.eras || []).findIndex(era => era.events.some(row => row.id === id));
+        if (index < 0) return false;
+        const event = state.historicalMapData.eras[index].events.find(row => row.id === id);
+        stopChroniclePlayback();
+        if (byYear() && Number.isFinite(event.year)) state.chronicleYear = event.year;
+        else state.historicalEraIndex = index;
+        renderChronicle();
+        return connections.open(id);
+      },
       onPlace: context.openPlace || (() => {}), onWrite: context.writeScene || (() => {}),
       onScene: context.openScene || (() => {}),
     });

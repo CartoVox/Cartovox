@@ -76,8 +76,33 @@ def event_connections(world_dir, event_id, branch='canon'):
                                    'scene': scene['id'], 'title': scene.get('title') or f"Scene {scene['index'] + 1}",
                                    'year': scene.get('year'), 'location': scene.get('location')})
     line = next(row for row in data['branches'] if row['id'] == branch)
+    because, followed = causal_links(data, event)
     return {'event': event, 'era': {'id': era['id'], 'title': era['title']},
             'branch': {'id': branch, 'title': line['title']}, 'year': year,
             'history': dict(history.metadata),
             'places': sorted(places.values(), key=lambda row: (not bool(row['relation']), row['name'].casefold(), row['id'])),
-            'scenes': linked}
+            'scenes': linked, 'because': because, 'followed': followed}
+
+
+#: Events listed at most under "What it led to".
+MAX_FOLLOWED = 12
+
+
+def causal_links(data, event):
+    """The events of this line that led to ``event`` and the ones it led to.
+
+    A run's events name the earlier events their causes cite
+    (``led_from``, world/living_history.py). An event the author deleted
+    since is left out rather than guessed at.
+    """
+    rows = {}
+    for era in data['eras']:
+        for item in era['events']:
+            rows[item['id']] = ({'id': item['id'], 'title': item['title'], 'type': item['type'],
+                                 'year': item['year'] if item.get('year') is not None else era.get('start_year'),
+                                 'era': era['title']}, item)
+    because = [rows[cid][0] for cid in event.get('led_from') or [] if cid in rows and cid != event['id']]
+    followed = [row for row, item in rows.values()
+                if event['id'] in (item.get('led_from') or []) and item['id'] != event['id']]
+    followed.sort(key=lambda row: (row['year'] is None, row['year'] or 0, row['title']))
+    return because, followed[:MAX_FOLLOWED]

@@ -297,7 +297,20 @@ def chronicle_event(event: Mapping[str, Any]) -> Dict[str, Any]:
         "ends": event.get("ends") or [], "renames": event.get("renames") or [],
         "source_event_id": event["id"], "canon_status": LIVING_STATUS,
         "measured_evidence": event.get("causes") or [],
+        # The earlier events its causes name: the famine that opened a realm
+        # to war, the lost war that divided it.
+        "led_from": list(dict.fromkeys("lh_" + str(cited) for row in event.get("causes") or []
+                                       for cited in row.get("events") or []))[:12],
     }
+
+
+def chronicle_rows(events: Sequence[Mapping[str, Any]]) -> List[Mapping[str, Any]]:
+    """The run's events the Chronicle tells: the notable ones, and the lesser
+    events they name as a cause (a succession crisis that divided a realm
+    before a war took it), so every cause a told event cites can be read."""
+    told = [row for row in events if row.get("prominence", 0) >= CHRONICLE_MIN_PROMINENCE]
+    cited = {str(item) for row in told for cause in row.get("causes") or [] for item in cause.get("events") or []}
+    return [row for row in events if row.get("prominence", 0) >= CHRONICLE_MIN_PROMINENCE or row["id"] in cited]
 
 
 def _era_title(events: Sequence[Mapping[str, Any]], start: int, end: int) -> str:
@@ -344,7 +357,7 @@ def apply_to_chronicle(world_dir: str) -> Dict[str, Any]:
                 kept_author[event["id"]] = event
     params = run["params"]
     start, end = int(params["start_year"]), int(params["start_year"]) + int(params["span"]) - 1
-    notable = [row for row in run["events"] if row.get("prominence", 0) >= CHRONICLE_MIN_PROMINENCE]
+    notable = chronicle_rows(run["events"])
     new_eras = []
     written: List[str] = []
     placed_author = set()

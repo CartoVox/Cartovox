@@ -200,6 +200,9 @@ def _normalise_event(value: Mapping[str, Any]) -> Dict[str, Any]:
             value.get("author_question"), 1000),
         "measured_evidence": _measured_evidence(
             value.get("measured_evidence")),
+        # Earlier events of this line that led to this one (a run's causes,
+        # world/living_history.py): ids, read by the event's connections.
+        "led_from": anno.unique_strings(value.get("led_from"), limit=12, width=100, clean=_text),
         "updated_at": anno.timestamp(value.get("updated_at")),
     }
 

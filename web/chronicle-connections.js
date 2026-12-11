@@ -43,6 +43,7 @@
       const choices = (rows, label) => rows.length ? `<optgroup label="${esc(t(label))}">${rows.map(row => `<option value="${esc(row.id)}" ${row.id === placeId ? 'selected' : ''}>${esc(row.name)} · ${esc(row.relation || row.kind)}${row.presence === 'absent' ? ` · ${esc(t('absent in this year'))}` : ''}</option>`).join('')}</optgroup>` : '';
       box.innerHTML = heading + `<p class="chronicle-connection-meta">${esc(ctx.provenance(event).label)} · ${esc(data.branch.title)} · ${esc(data.era.title)} · ${esc(data.year === null ? t('Undated') : event.day_of_year ? t('Year {year} · day {day}', {year: data.year, day: event.day_of_year}) : t('Year {year}', {year: data.year}))}</p>
         ${event.description ? `<p class="chronicle-connection-description">${esc(event.description)}</p>` : ''}
+        ${causes()}
         <div class="chronicle-connection-actions"><button type="button" class="btn btn-ghost btn-sm" data-connection-edit data-i18n="Edit event">Edit event</button><button type="button" class="btn btn-ghost btn-sm" data-connection-map ${event.geometry?.coordinates?.length ? '' : 'disabled'} data-i18n="Show mapped event">Show mapped event</button></div>
         <div class="chronicle-connection-columns"><section aria-label="Places for this event" data-i18n-attrs="aria-label">
           <label for="chronicle-connection-place" data-i18n="Place for this scene"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg> Place for this scene</label>
@@ -55,6 +56,16 @@
           ${data.scenes.length ? `<ul class="chronicle-linked-scenes">${data.scenes.map((scene, index) => `<li><button type="button" class="btn btn-ghost" data-connection-scene="${index}"><strong>${esc(scene.title)}</strong><span>${esc(scene.book_title)} / ${esc(scene.chapter_title)}${scene.year === null ? '' : ` · ${esc(t('year {year}', {year: scene.year}))}`}</span></button></li>`).join('')}</ul>` : '<p data-i18n="No manuscript scene is linked yet.">No manuscript scene is linked yet.</p>'}
         </section></div>`;
       syncPlace();
+    }
+    /* What led to the event and what it led to (a run's causes cite the
+       events they name, world/chronicle_connections.py causal_links): each
+       a way to the other event, as a reader follows a footnote. */
+    function causes() {
+      const lists = [['because', 'Because of'], ['followed', 'What it led to']]
+        .filter(([key]) => (data[key] || []).length);
+      if (!lists.length) return '';
+      const row = item => `<li><button type="button" class="btn btn-ghost" data-connection-follow="${esc(item.id)}"><span class="chronicle-cause-year">${esc(item.year === null || item.year === undefined ? t('Undated') : t('Year {year}', {year: item.year}))}</span><strong>${esc(item.title)}</strong></button></li>`;
+      return `<div class="chronicle-connection-causes">${lists.map(([key, label]) => `<section aria-labelledby="chronicle-causes-${key}"><h3 id="chronicle-causes-${key}">${esc(t(label))}</h3><ul class="chronicle-cause-list">${data[key].map(row).join('')}</ul></section>`).join('')}</div>`;
     }
     function place() {
       return data?.places.find(row => row.id === host()?.querySelector('#chronicle-connection-place')?.value);
@@ -103,6 +114,8 @@
       const captured = selected, report = data;
       try {
         busy = true; actionError = ''; syncPlace();
+        const follow = target.closest('[data-connection-follow]');
+        if (follow) { busy = false; await ctx.onFollow?.(follow.dataset.connectionFollow); return; }
         if (target.closest('[data-connection-edit]')) await ctx.onEdit(report.event.id);
         else if (target.closest('[data-connection-map]')) ctx.onMap(report.event);
         else if (target.closest('[data-connection-place]')) { const row = place(); if (row) await ctx.onPlace(row); }

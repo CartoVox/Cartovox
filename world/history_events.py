@@ -62,8 +62,15 @@ KINDS: Dict[str, Tuple[str, int]] = {
 assert all(kind in EVENT_TYPES for kind, _ in KINDS.values())
 
 
-def cause(label: str, value: str, source: str) -> Dict[str, str]:
-    return {"label": label, "value": value, "source": source}
+def cause(label: str, value: str, source: str, events: Sequence[Optional[str]] = ()) -> Dict[str, Any]:
+    """One reason an event happened. ``events`` are the ids of the earlier
+    events the reason names (the famine, the lost war), kept so the
+    Chronicle can link what led to what; a reason naming none has none."""
+    row: Dict[str, Any] = {"label": label, "value": value, "source": source}
+    cited = [str(item) for item in dict.fromkeys(events) if item]
+    if cited:
+        row["events"] = cited
+    return row
 
 
 def pct(value: float) -> str:

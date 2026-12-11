@@ -64,7 +64,9 @@ from .history_reach import ROAD_DISCOUNT, graph as reach_graph, shortest_paths, 
 
 #: 15: fisheries, herds and foraging feed people beyond the fields, and
 #: realms gain technology era by era (world/history_wild.py).
-ENGINE_VERSION = 15
+#: 16: an event's causes cite the earlier events they name (``events``), so
+#: the Chronicle can say what led to what.
+ENGINE_VERSION = 16
 TEMPOS = {"calm": 0.6, "steady": 1.0, "turbulent": 1.6}
 TEMPO_LABELS = {"calm": "Calm", "steady": "Steady", "turbulent": "Turbulent"}
 SPAN_MIN, SPAN_MAX = 100, 600
@@ -222,6 +224,11 @@ def year_rng(seed: int, variant: int, year: int, stream: str = "") -> np.random.
 def _era_marks() -> Dict[str, float]:
     """What an era of a realm's years adds up to, for its technology."""
     return {"years": 0, "stability": 0.0, "war_years": 0, "openness": 0.0}
+
+
+def _note_event(note: Sequence[Any]) -> Optional[str]:
+    """The id of the event a realm note was told by, if it has one."""
+    return note[3] if len(note) > 3 and isinstance(note[3], str) else None
 
 
 class Stopped(RuntimeError):
@@ -481,10 +488,19 @@ class Engine:
         ew = "E" if lon >= 0 else "W"
         return f"at {abs(lat):.0f}°{ns} {abs(lon):.0f}°{ew}"
 
-    def note(self, r: int, year: int, kind: str, text: str) -> None:
+    def note(self, r: int, year: int, kind: str, text: str, event_id: Optional[str] = None) -> List[Any]:
+        """Remember a shock or a turn in realm ``r``'s story, and the event that told it.
+
+        A note is ``[year, kind, text, event id]``; a later event that names
+        the note as a cause cites that event (:func:`ev.cause`'s ``events``),
+        so the Chronicle can say what led to what. The row is returned so a
+        note written before its event exists can be given the event's id.
+        """
         notes = self.realms[r]["notes"]
-        notes.append([year, kind, text])
+        row = [year, kind, text, event_id]
+        notes.append(row)
         del notes[:-12]
+        return row
 
     def _pin_hit(self, pin: Mapping[str, Any], event_id: Optional[str], text: str) -> Dict[str, str]:
         state = self.pin_state[pin["id"]]
@@ -1037,8 +1053,10 @@ class Engine:
         self.migration_room[groups[end]] = max(0.0, spare_before - moved)
         realm["flight_year"] = year
         where = self.realms[target]["name"] if target >= 0 else f"unclaimed country {self._bearing(end)}"
+        told = ([row[2] for row in realm.get("famine_tolls") or [] if row[0] == year]
+                + ([realm["lean_event"]] if realm.get("lean_year") == year and realm.get("lean_event") else []))
         causes = [ev.cause("Famine", f"The famine of {year} killed {ev.pct(fraction)} of {realm['name']}'s people.",
-                           "food balance")]
+                           "food balance", events=told[:1])]
         causes.append(ev.cause("Bread", f"The connected receiving region had covered its annual food need, "
                                f"with {spare_before:,.0f} person-years of simulated harvest surplus still available "
                                "to support new settlers. Future harvests remain uncertain.", "receiving region's food ledger"))
@@ -1053,7 +1071,7 @@ class Engine:
             geometry=ev.line_geometry([(self.g.lon[start], self.g.lat[start]), (self.g.lon[end], self.g.lat[end])]),
             extra={"moved_people": moved, "source_parcels": source.tolist(), "destination_parcel": end,
                    "receiving_surplus_before": spare_before, "food_unit": "person_year"}))
-        self.note(r, year, "migration", f"the flight of {year}")
+        self.note(r, year, "migration", f"the flight of {year}", self.events[-1]["id"])
 
     def _drought_cause(self, r: int, within: int = 6) -> Optional[Dict[str, Any]]:
         """The realm's worst harvest in the last few years, if it was a bad one."""
@@ -1155,7 +1173,7 @@ class Engine:
                                      "famine_parcels": sorted(struck), "food_balance": dict(ledger)})
         self.events.append(event)
         realm["famine_event"] = event["id"]
-        self.note(r, year, "famine", f"the famine of {year}")
+        self.note(r, year, "famine", f"the famine of {year}", event["id"])
 
     def _running_on(self, last: str, affected: np.ndarray) -> Optional[Dict[str, Any]]:
         """Last year's famine or lean year, if this year's hunger is the same one running on.
@@ -1256,7 +1274,7 @@ class Engine:
                                      "food_balance": dict(ledger)})
         self.events.append(event)
         realm["lean_event"] = event["id"]
-        self.note(r, year, "lean_year", f"the lean year of {year}")
+        self.note(r, year, "lean_year", f"the lean year of {year}", event["id"])
 
     @staticmethod
     def _famine_consequence(realm: Mapping[str, Any], fraction: float) -> str:
@@ -1415,7 +1433,6 @@ class Engine:
                 blow = float(rng.uniform(0.12, 0.28))
                 realm["stability"] = max(0.0, realm["stability"] - blow)
                 realm["crisis_year"] = year
-                self.note(r, year, "succession", f"the succession crisis of {year}")
                 cap = realm["capital"]
                 self.events.append(ev.make_event(
                     year=year, kind="succession", title=f"Succession crisis in {realm['name']}",
@@ -1424,6 +1441,7 @@ class Engine:
                                                  f"{blow:.2f} of its standing (stability now {realm['stability']:.2f}).",
                                      "succession hazard")],
                     geometry=ev.point_geometry(self.g.lon[cap], self.g.lat[cap])))
+                self.note(r, year, "succession", f"the succession crisis of {year}", self.events[-1]["id"])
 
     # 6a. Plague -------------------------------------------------------
 
@@ -1462,7 +1480,9 @@ class Engine:
                 place = self.place_name(cap) or self.realms[origin]["name"]
                 plague = {"id": f"plague_{year}", "year": year, "origin": origin, "front": [], "hit": [],
                           "deaths": 0.0, "length": int(rng.integers(3, 7)), "done": False, "spread": [],
-                          "name": self.namer.plague(self.realms[origin]["family"], f"{year}", place)}
+                          "name": self.namer.plague(self.realms[origin]["family"], f"{year}", place),
+                          # ev.make_event's id for the plague told below.
+                          "event_id": f"y{year}-plague-{self.realms[origin]['id']}"}
                 self.plagues.append(plague)
                 self._strike(plague, origin, year, rng, None, None)
                 density = sums["pop"][origin] / max(sums["area"][origin], 1.0)
@@ -1539,7 +1559,9 @@ class Engine:
         realm = self.realms[r]
         realm["stability"] = max(0.0, realm["stability"] - 0.12)
         realm["plague_year"] = year
-        self.note(r, year, "plague", f"{plague['name']} ({year}), which killed {ev.pct(rate)} of its people")
+        realm["plague_event"] = plague.get("event_id")
+        self.note(r, year, "plague", f"{plague['name']} ({year}), which killed {ev.pct(rate)} of its people",
+                  plague.get("event_id"))
 
     # 6b. Collapse ------------------------------------------------------
 
@@ -1591,8 +1613,8 @@ class Engine:
                 parcels=changed)
             self.events.append(event)
             for s in successors:
-                self.note(s, year, "founding", f"its founding in the collapse of {realm['name']} ({year})")
-            self.note(r, year, "collapse", f"its collapse in {year}")
+                self.note(s, year, "founding", f"its founding in the collapse of {realm['name']} ({year})", event["id"])
+            self.note(r, year, "collapse", f"its collapse in {year}", event["id"])
 
     def _seats(self, r: int, parcels: np.ndarray, count: int) -> List[int]:
         """The capital and the most populous parcels far enough from one another."""
@@ -1635,11 +1657,12 @@ class Engine:
         since = self.year - 25
         tolls = {int(event["year"]): float(event.get("deaths_share") or 0.0) for event in self.events
                  if event["kind"] == "famine" and event["realms"] == [realm["id"]] and event["year"] >= since}
-        shocks = [text for year, kind, text in realm["notes"] if year >= since
-                  and kind in {"famine", "lean_year", "plague", "succession", "war_lost"}
-                  and (kind != "famine" or tolls.get(year, 0.0) >= FAMINE_OPENING_FLOOR)]
+        shocks = [note for note in realm["notes"] if note[0] >= since
+                  and note[1] in {"famine", "lean_year", "plague", "succession", "war_lost"}
+                  and (note[1] != "famine" or tolls.get(note[0], 0.0) >= FAMINE_OPENING_FLOOR)][-4:]
         if shocks:
-            causes.append(ev.cause("Shocks", f"{realm['name']} had suffered {', '.join(shocks[-4:])}.", "realm record"))
+            causes.append(ev.cause("Shocks", f"{realm['name']} had suffered {', '.join(note[2] for note in shocks)}.",
+                                   "realm record", events=[_note_event(note) for note in shocks]))
         causes.append(ev.cause("Stability", f"Its stability had fallen to {realm['stability']:.2f} "
                                             f"(0 = ungovernable, 1 = settled).", "stability"))
         parcels = self.parcels_of(r)
@@ -1772,8 +1795,8 @@ class Engine:
                     geometry=ev.area_geometry(self.g.labels, group),
                     parcels=[[int(p), realm["id"], self.realms[new]["id"]] for p in group])
                 self.events.append(event)
-                self.note(r, year, "secession", f"the loss of {name} in {year}")
-                self.note(new, year, "founding", f"its secession from {realm['name']} ({year})")
+                self.note(r, year, "secession", f"the loss of {name} in {year}", event["id"])
+                self.note(new, year, "founding", f"its secession from {realm['name']} ({year})", event["id"])
                 realm["stability"] = min(0.6, realm["stability"] + 0.15)
             else:
                 realm["stability"] = max(0.0, realm["stability"] - 0.05)
@@ -1998,7 +2021,8 @@ class Engine:
         lean = self._lean_war_receipt(b)
         famine = self._recent_famine(b) if lean is None else None
         if famine is not None:
-            causes.append(ev.cause("Famine", famine, "realm record; famines make a realm an opening"))
+            causes.append(ev.cause("Famine", famine, "realm record; famines make a realm an opening",
+                                   events=[self._famine_opening(b)[1][2]]))
         if lean is not None:
             causes.append(ev.cause("Lean year", f"The recorded lean year in {B['name']} in {lean['year']} "
                                    f"killed {ev.share_text(lean['annual_share'])} of its pre-harvest population, "
@@ -2009,14 +2033,17 @@ class Engine:
                                    f"the hunger term {lean['hunger_multiplier']:.3f}× its baseline. "
                                    "Repeated years and famine do not add together; war remains a chance, "
                                    "not a necessary outcome. This is a storytelling assumption, not a calibrated forecast.",
-                                   f"event {lean['event_id']}, annual_tolls year {lean['year']}; scenario war-opening rule"))
+                                   f"event {lean['event_id']}, annual_tolls year {lean['year']}; scenario war-opening rule",
+                                   events=[lean["event_id"]]))
         if B["plague_year"] is not None and self.year - B["plague_year"] <= OPENING_YEARS:
             causes.append(ev.cause("Plague", f"{B['name']} was still burying the dead of the plague of "
-                                             f"{B['plague_year']}.", "realm record"))
+                                             f"{B['plague_year']}.", "realm record", events=[B.get("plague_event")]))
         if B["stability"] < 0.45:
-            why = [text for y, kind, text in B["notes"] if y >= self.year - 15 and kind in {"succession", "war_lost", "secession"}]
+            why = [note for note in B["notes"] if note[0] >= self.year - 15
+                   and note[1] in {"succession", "war_lost", "secession"}]
             causes.append(ev.cause("Division", f"{B['name']} was divided (stability {B['stability']:.2f}"
-                                               + (f", after {why[-1]}" if why else "") + ").", "stability"))
+                                               + (f", after {why[-1][2]}" if why else "") + ").", "stability",
+                                   events=[_note_event(why[-1])] if why else ()))
         def purse(realm: Mapping[str, Any]) -> str:
             held = max(realm["treasury"], 0.0)
             return "was empty" if held < 0.05 else f"held {ev.years_of(held)} of revenue"
@@ -2066,6 +2093,8 @@ class Engine:
             causes.append(ev.cause("Allies", f"{names} came to {B['name']}'s aid against the larger "
                                              f"{A['name']}.", "balance of power"))
         b_parcels = self.parcels_of(b)
+        # Notes this war leaves, given the war's event id once it is told.
+        told: List[List[Any]] = []
         pins_noted: List[Dict[str, str]] = []
         taken: List[int] = []
         annex = False
@@ -2101,7 +2130,7 @@ class Engine:
             A["stability"] = max(0.0, A["stability"] - 0.1)
             A["weariness"] = min(1.0, A["weariness"] + 0.2)
             A["lost_war_year"] = year
-            self.note(a, year, "war_lost", f"its defeat by {B['name']} in {year}")
+            told.append(self.note(a, year, "war_lost", f"its defeat by {B['name']} in {year}"))
             if rng.random() < 0.35 and not by_sea:
                 taken = self._frontier_take(b, a, mine, 1)
                 if self.parcels_of(a).size <= len(taken):
@@ -2167,7 +2196,7 @@ class Engine:
             kind, title = "annexation", f"{W['name']} annexes {L['name']}"
             consequence = (f"{L['name']} is no more; {W['name']} now holds {ev.km2(after_area)} "
                            f"({ev.share_text(after_area / self.land_km2)} of {LAND_BASIS}).")
-            self.note(winner, year, "annexed", f"its annexation of {L['name']} in {year}")
+            told.append(self.note(winner, year, "annexed", f"its annexation of {L['name']} in {year}"))
         elif taken:
             kind = "conquest"
             what = place or ev.frontier_text(len(taken))
@@ -2175,7 +2204,7 @@ class Engine:
                      else f"{W['name']} throws back {L['name']} and takes {what}")
             consequence = (f"{W['name']} grew from {ev.km2(before_area)} to {ev.km2(after_area)}; "
                            f"{L['name']} keeps {ev.frontier_text(int(self.parcels_of(loser).size))}.")
-            self.note(loser, year, "war_lost", f"its loss of {place or 'ground'} to {W['name']} in {year}")
+            told.append(self.note(loser, year, "war_lost", f"its loss of {place or 'ground'} to {W['name']} in {year}"))
         else:
             kind = "war"
             title = (f"{A['name']} defeats {B['name']}, but no ground changes hands" if won
@@ -2198,6 +2227,8 @@ class Engine:
             prominence=None if (annex or len(taken) >= 2 or any(
                 (self.seat_town(p) or {}).get("tier", 2) < 2 for p in taken)) else 1)
         self.events.append(event)
+        for row in told:
+            row[3] = event["id"]
         for note in pins_noted:
             state = self.pin_state[note["pin"]]
             if event["id"] not in state["events"]:
@@ -2441,8 +2472,11 @@ class Engine:
                     continue
                 self._end_town(town, year, "abandoned")
                 shock_records = self._town_shock_records(owner, p, year)[-3:]
-                shocks = [text for _, text, _ in shock_records]
-                local_wars = [event_id for _, _, event_id in shock_records if event_id is not None]
+                shocks = [row[1] for row in shock_records]
+                local_wars = [row[2] for row in shock_records if row[2] is not None]
+                # The famines and plagues told cite the events that told them.
+                told = {(note[0], note[2]): _note_event(note) for note in realm["notes"]}
+                cited = [row[2] or told.get((row[0], row[1])) for row in shock_records]
                 self.events.append(ev.make_event(
                     year=year, kind="town_abandoned", title=f"{town['name']} is abandoned", subject=town["id"],
                     participants=[realm["name"], town["name"]], realms=[realm["id"]],
@@ -2450,7 +2484,8 @@ class Engine:
                                                  f"{ev.pct(emptied)} of its peak population"
                                                  + (f", after {', '.join(shocks)}" if shocks else "") + ".",
                                      "parcel population; recorded local war parcel transfers (local_war_events)"
-                                     if local_wars else "parcel population"), self._ground_cause(np.asarray([p]))],
+                                     if local_wars else "parcel population",
+                                     events=cited), self._ground_cause(np.asarray([p]))],
                     geometry=ev.point_geometry(town["lon"], town["lat"]), settlements=[town["id"]],
                     ends=[town["name"]],
                     extra={"local_war_events": local_wars} if local_wars else None))
@@ -2479,7 +2514,7 @@ class Engine:
 
     def _town_shocks(self, r: int, p: int, year: int) -> List[str]:
         """Recent famines, plagues and recorded war losses local to parcel ``p``."""
-        return [text for _, text, _ in self._town_shock_records(r, p, year)]
+        return [row[1] for row in self._town_shock_records(r, p, year)]
 
     def _town_shock_records(self, r: int, p: int, year: int) -> List[Tuple[int, str, Optional[str]]]:
         """Local shock descriptions with the identity of any war they cite.
@@ -2516,7 +2551,7 @@ class Engine:
         realm = self.realms[r]
         hungry = {event["year"] for event in self.events if event["kind"] == "famine"
                   and event["realms"] == [realm["id"]] and p in event["famine_parcels"]}
-        records = [(y, text, None) for y, kind, text in realm["notes"] if year - 30 <= y <= year
+        records = [(y, text, None) for y, kind, text, *_ in realm["notes"] if year - 30 <= y <= year
                    and kind in {"famine", "plague"} and (kind != "famine" or y in hungry)
                    and (kind != "plague" or self._owner_before(p, y) == r)]
         names = {row["id"]: row["name"] for row in self.realms}

@@ -39828,3 +39828,5 @@ Found: {text}	Gefunden: {text}	Découvert : {text}	Hallado: {text}	Encontrado: {
 Battle: {title}.	Schlacht: {title}.	Bataille : {title}.	Batalla: {title}.	Batalha: {title}.	Bitwa: {title}.
 The party learned of {names}.	Die Gruppe erfuhr von {names}.	Le groupe a appris l’existence de {names}.	El grupo supo de {names}.	O grupo soube de {names}.	Drużyna dowiedziała się o {names}.
 The party learned of {names} and {count} more places.	Die Gruppe erfuhr von {names} und {count} weiteren Orten.	Le groupe a appris l’existence de {names} et de {count} autres lieux.	El grupo supo de {names} y de {count} lugares más.	O grupo soube de {names} e de mais {count} lugares.	Drużyna dowiedziała się o {names} i {count} innych miejscach.
+Because of	Wegen	À cause de	A causa de	Por causa de	Z powodu
+What it led to	Wozu es führte	Ce qui en découla	Lo que provocó	O que se seguiu	Co z tego wynikło
