@@ -546,7 +546,13 @@ def plan(*, path_id: str = "", purpose_id: str = "",
     )
 
     # What each of the Build step's choices costs, beside the one chosen.
-    from world.generation_preflight import make_choices
+    # The Fit to my memory card is priced before the author picks it, from
+    # the same default budget a first pick would send; otherwise it read
+    # "Checking…" until chosen, as if the estimate had stalled.
+    from world.generation_preflight import fit_budget_default_bytes, make_choices
+    card_budget = fit_budget_bytes
+    if card_budget is None and memory_profile != 'low_memory':
+        card_budget = fit_budget_default_bytes()
     choices = make_choices(
         cfg=cost_cfg,
         overrides=cost_overrides,
@@ -557,7 +563,7 @@ def plan(*, path_id: str = "", purpose_id: str = "",
         samples_per_year=samples,
         storage_path=storage_path,
         source_kind=source_kind, morphology=morphology,
-        fit_budget_bytes=(fit_budget_bytes if not atlas else None),
+        fit_budget_bytes=card_budget,
     )
 
     blocking = [row["id"] for row in steps if row["blocks"]]

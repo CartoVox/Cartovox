@@ -68,3 +68,27 @@ def test_the_world_record_exposes_the_fit_choice(tmp_path):
     update_manifest(str(world), {'fit_memory': fit})
     entry = _entry_from_dir('fit_world', worlds_root=str(tmp_path))
     assert entry['fit_memory'] == fit
+
+
+def test_the_fit_card_is_priced_before_the_author_picks_it(monkeypatch):
+    """QA116S: Create's Build step showed "Checking…" on the Fit to my memory
+    card until it was picked: the checklist priced it only once a budget
+    was sent. It is priced from the default budget a first pick sends, the
+    chosen run is unchanged, and Low memory (which hides the card) skips it."""
+    from world import read_caches
+    from world.creation_checklist import plan
+    gib = 1024 ** 3
+    monkeypatch.setattr(read_caches, 'room_for_work', lambda: (6 * gib, 16 * gib))
+    plain = plan(preset_config=CONFIG, tier='quick', atlas=False, history=[],
+                 width=720, height=360)
+    fit = plain['choices']['fit']
+    assert fit['budget_bytes'] == 6 * gib
+    assert fit['width'] == fit_grid(CONFIG, budget_bytes=6 * gib)['width']
+    assert fit['time'] and fit['memory']
+    assert 'fit' not in plain['preflight'] or not plain['preflight'].get('fit')
+    atlas = plan(preset_config=CONFIG, tier='full', atlas=True, history=[],
+                 width=1440, height=720)
+    assert atlas['choices']['fit']['budget_bytes'] == 6 * gib
+    low = plan(preset_config=CONFIG, tier='quick', atlas=False, history=[],
+               width=720, height=360, memory_profile='low_memory')
+    assert 'fit' not in low['choices']
