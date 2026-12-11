@@ -1451,3 +1451,22 @@ def test_four_pixel_ridges_have_even_curvature_at_each_bearing():
             ink = _curvature(grid, ridge, reach)
             powers.append(np.mean(ink[inside]**2) / np.mean(ridge[inside]**2))
         assert max(powers) / min(powers) < 1.05
+
+
+def test_the_sharpen_switch_says_it_waits_for_a_chosen_map_detail_level():
+    """Under Map detail Auto, Physical relief draws its own tiles and the
+    switch did nothing at deep zoom while its hint promised finer ground
+    (QA116S turn 2). Its hint names the condition, in every language."""
+    import json
+    import re
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "web" / "index.html").read_text(encoding="utf-8")
+    label = re.search(r'<label class="[^"]*map-sharpen-control"[^>]*title="([^"]+)"', html)
+    assert label, "the Sharpen as I zoom label carries its hint"
+    hint = label.group(1)
+    assert "chosen level" in hint and "on Auto" in hint
+    for code in ("de", "fr", "es", "pt", "pl"):
+        said = json.loads((root / "web" / "locales" / f"{code}.json").read_text(encoding="utf-8"))
+        said = said.get("messages", said)
+        assert hint in said and "Auto" in said[hint] and "2x" in said[hint], code
