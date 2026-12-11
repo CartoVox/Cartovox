@@ -4544,11 +4544,13 @@
       const template = node('render-scene-template').value;
       if (template === 'cave') { await caveLayout(); return; }
       let layout, place = null;
+      const starter = ['tavern', 'market', 'gate', 'harbour', 'battlefield'].includes(template);
       try {
         if (template === 'place') {
           place = await placeLayout();
           layout = place.objects;
-        } else layout = sceneTools.layout(template, studio.catalog.object_defaults, sceneTools.aspect(studio.appearance.scene || {}));
+        } else layout = sceneTools.layout(template, studio.catalog.object_defaults,
+          starter ? 2 : sceneTools.aspect(studio.appearance.scene || {}));
       } catch (error) {
         message(error.message);
         return;
@@ -4560,6 +4562,9 @@
       const sceneLayers = ['scene', 'objects', ...(lighting().enabled ? ['lighting'] : []), 'captions'];
       const textures = [...new Set(layout.map(item => item.texture).filter(value => value?.startsWith('scene-texture-')))];
       change(() => {
+        // The five starters are composed on the wide sheet they fill; a blank
+        // canvas keeps whatever proportion its author chose.
+        if (starter) studio.appearance.scene.canvas = 'wide';
         if (textures.length && globalThis.AtlasSceneTextures) {
           const known = new Set(assets().map(asset => asset.id));
           const additions = textures.map(id => id.slice('scene-texture-'.length))
