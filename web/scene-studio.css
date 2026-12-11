@@ -615,9 +615,9 @@ html.embedded-page .scene-page main { box-shadow: none; }
 }
 .scene-time-of-day select { min-width: 10rem; }
 
-.hotspot-note-field { display: grid; gap: 4px; margin: var(--space-2) 0; }
+.hotspot-note-field { display: grid; gap: var(--space-1); margin: var(--space-2) 0; }
 .hotspot-note-field textarea { width: 100%; resize: vertical; }
-.hotspot-note { margin: 4px 0 0; color: var(--ink-2); font-size: var(--text-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
+.hotspot-note { margin: var(--space-1) 0 0; color: var(--ink-2); font-size: var(--text-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
 /* The destination's own text is longer than its share of the three-column
    form: give it a readable stretch and let the other fields wrap. */
 #scene-hotspots .scene-create label:has(#hotspot-target) { flex: 1 1 10.5rem; }
