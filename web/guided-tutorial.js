@@ -1059,7 +1059,7 @@
             { number: index + 1, count: tutorial.steps.length }));
           setText('guided-tutorial-title', t(current.title));
           setText('guided-tutorial-text', needsWorld
-            ? t('Open a world first: choose Open generated world when a build finishes, or open one from the Library.')
+            ? t('Open a world first: choose Open the map when a build finishes, or open one from the Library.')
             : t(current.text, { review: t('Review & re-simulate') }));
           const waiting = current.waiting?.(probe, memory) || '';
           setText('guided-tutorial-status', waiting ? t(waiting) : status);

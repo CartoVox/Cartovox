@@ -745,3 +745,18 @@ def test_a_completed_region_notice_clears_when_leaving_the_map_or_after_its_hold
         "anotherRunShows": True,
         "discStays": True,
     }
+
+
+def test_the_dock_open_button_is_keyed_by_the_label_it_shows():
+    """#btn-dock-open was keyed "Open generated world" while the dock wrote
+    "Open the map" into it (job-presentation.js openLabel); the tutorial
+    named the old label too (QA116S turn 2)."""
+    import re
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "web" / "index.html").read_text(encoding="utf-8")
+    button = re.search(r'<button[^>]*id="btn-dock-open"[^>]*data-i18n="([^"]+)">([^<]+)</button>', html)
+    assert button and button.group(1) == button.group(2) == "Open the map"
+    presentation = (root / "web" / "job-presentation.js").read_text(encoding="utf-8")
+    assert "'Open the map'" in presentation
+    assert "Open generated world" not in (root / "web" / "guided-tutorial.js").read_text(encoding="utf-8")
