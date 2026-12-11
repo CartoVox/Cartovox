@@ -1500,11 +1500,17 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     routed = None
     references = []
 
+    first_clim_saved = on_first_climate(saved.clim, getattr(hyd_saved, "first_climate", None))
+
     def mouths_routing(height, ground_land=None, readings=None):
         # Read for its mouths and channels only (override.py routes the
-        # same way): its rivers are not drawn.
+        # same way): its rivers are not drawn. On the first climate, as a
+        # full rebuild reads the mouths its deltas and drowned valleys are
+        # made at before it solves the final one: on the final rain a river
+        # carried another load, a fan taken out was not built again, and the
+        # sea drowned the valley the full rebuild's fan holds.
         water = hydrology(height, read_land if ground_land is None else ground_land,
-                          saved.clim, [], readings=readings)
+                          first_clim_saved, [], readings=readings)
         water.draw_courses = False
         return water.run(erosion_passes=0)
 
