@@ -19,8 +19,11 @@ a small part of the land, :func:`rebuild_ground` starts from the saved ground
    rebuild's first pass read (world/basin_outlets.py,
    :func:`reopened_outlets`, :func:`first_climate`); a saved cut that pass
    opens and does not cut again, away from the moved ground, is put back,
-   and every other outlet stands as it was cut. A full rebuild's second
-   pass, on its final rain, is not run again. The coast's own works are
+   and every other outlet stands as it was cut. The deltas and the sea's
+   rise below read the ground before a full rebuild's second pass, on its
+   final rain (``outlet_incision_late_m``), as that rebuild reads it; its
+   held cuts are laid back after them, and the pass is made again on the
+   window's rain for the lakes the edit reaches. The coast's own works are
    built again only within a valley's reach (world/coastal_forms.MAX_REACH_KM)
    of the ground the edit moves: the deltas whose rivers run through the
    edited basins there are built again, and new ones at the mouths there,
@@ -1193,6 +1196,16 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
                 else np.asarray(incision, dtype=np.float64))
     incised = incision != 0
     saved_incision = incision
+    # Of those, the cuts a full rebuild's second pass made on its final rain
+    # (world/override.py), after it drowned its valleys and read its mouths:
+    # those are read here on the ground before them too, and the second
+    # pass's cuts are laid back afterwards. A world saved before they were
+    # kept apart holds them all as the first pass's.
+    late_incision = getattr(hyd_saved, "outlet_incision_late_m", None)
+    late_incision = (np.zeros(land.shape) if late_incision is None
+                     else np.asarray(late_incision, dtype=np.float64))
+    first_incision = np.where(late_incision != 0, incision - late_incision, incision)
+    late_incised = late_incision != 0
 
     def refuse_held_ground(moved_ground):
         if np.any(moved_ground[fan_held]):
@@ -1390,6 +1403,9 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # that is the saved cut to the byte.
     base = repaired.astype(np.float32).astype(np.float64)
     cut_ground = (base + incision).astype(np.float32).astype(np.float64)
+    # The same with only the first pass's cuts: the ground the first pass,
+    # the deltas and the sea's rise read, before the second pass cut.
+    first_cut_ground = (base + first_incision).astype(np.float32).astype(np.float64)
     saved_repaired = saved_before + np.asarray(hyd_saved.terrain_repair_delta_m, dtype=np.float64)
     changed = base != saved_repaired
     # The saved arms of the sea within reach of the ground moved so far are
@@ -1398,6 +1414,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     moved = (delta != 0) | (before != saved_before) | changed
     still_formed = formed & ~drowned_reach(grid, formed, moved, masks["water"], reach)[1]
     held, within = incised, None
+    restored = np.zeros(land.shape, dtype=bool)
     outlets_record = None
     stage(0.2, Text("settling the lakes and their outlets"))
     if changed.any():
@@ -1451,7 +1468,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         drowned_cut = incised & (fan_held | still_formed | deposited)
         held, within, _water = reopened_outlets(
             grid, changed, incised & ~drowned_cut,
-            np.where(drowned_cut, cut_ground, repaired), cut_ground, settle_first)
+            np.where(drowned_cut, cut_ground, repaired), first_cut_ground, settle_first)
         held = held | drowned_cut
         # The ground the outlet passes keep, as a full rebuild keeps it: the
         # repair's, the river lines the author drew and, here, the outlets
@@ -1461,8 +1478,10 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         if lines is not None:
             outlet_protected |= np.asarray(lines, dtype=bool) & read_land
         graben = getattr(saved.tec, "rift_graben", None)
-    repaired = np.where(held, cut_ground, repaired)
-    incision = np.where(held, cut_ground - base, 0.0)
+    # The held cuts as the first pass left them; the second pass's are laid
+    # back after the sea's rise, below.
+    repaired = np.where(held, first_cut_ground, repaired)
+    incision = np.where(held, first_cut_ground - base, 0.0)
     if within is not None:
         first = incise_outlets(grid, cfg, repaired, read_land, settle_first,
                                protected=outlet_protected | still_formed, glacial=glacial,
@@ -1476,8 +1495,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         # one the saved world drained (0.6 s of a whole-world settle at Quick).
         restored = incised & ~held & ~(first.change_m < 0.0) & ~_dilate(changed, 1)
         if restored.any():
-            repaired = np.where(restored, cut_ground, repaired)
-            incision = np.where(restored, cut_ground - base, incision)
+            repaired = np.where(restored, first_cut_ground, repaired)
+            incision = np.where(restored, first_cut_ground - base, incision)
         outlets_record = {"lakes_reached": first.report["lakes_considered"],
                           "reopened_cells": int((incised & ~held & ~restored).sum()),
                           "restored_cells": int(restored.sum()),
@@ -1488,7 +1507,9 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # the water is routed on that ground once, as the full rebuild routes
     # the mouths its deltas and drowned valleys are read from.
     saved_land, land = land, edited_land
-    saved_cut_ground = (saved_repaired + saved_incision).astype(np.float32)
+    # The saved ground as its full rebuild read its mouths: with the first
+    # pass's cuts and not the second's.
+    saved_cut_ground = (saved_repaired + first_incision).astype(np.float32)
     built_deltas, fans_now, fans_record = saved_fans, fan, None
     delta_published = (saved.published or {}).get("delta_building")
     ground = np.where(fan_held, old_elev, repaired)
@@ -1673,7 +1694,10 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         saved_change = (np.zeros(land.shape) if deposit is None
                         else np.asarray(deposit, dtype=np.float64))
         saved_protected = np.asarray(hyd_saved.terrain_repair_protected, dtype=bool)
-        reference_coast = SimpleNamespace(elev=old_elev - saved_change,
+        # The saved coast as its full rebuild laid it out: before the second
+        # outlet pass, whose cuts no sea-made ground holds.
+        saved_coast = old_elev - saved_change - late_incision
+        reference_coast = SimpleNamespace(elev=saved_coast,
                                           land=saved_land & ~built_up, drowned=saved_form != 0)
         saved_sinks = [int(row["mouth"]) for row in sinks if isinstance(row.get("mouth"), int)]
         edited_sinks = saved_sinks
@@ -1684,13 +1708,13 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
                              and not any(isinstance(row.get(key), int)
                                          and 0 <= row[key] < flat.size and bool(flat[row[key]])
                                          for key in ("last_land", "mouth"))]
-            before_rise = old_elev - saved_change - saved_form
+            before_rise = saved_coast - saved_form
             drowned_saved = drown_again(
                 cfg, grid, reference_routing(), before_rise, saved_read_land | fan, old_elev,
                 saved_form, region, taken, blocked=saved_protected, built_deltas=saved_fans,
                 glacial_intensity=getattr(glacial, "intensity", None))
             reference_coast = SimpleNamespace(
-                elev=np.where(deposited, old_elev - saved_change, drowned_saved["elevation"]),
+                elev=np.where(deposited, saved_coast, drowned_saved["elevation"]),
                 land=drowned_saved["land"], drowned=drowned_saved["change_m"] != 0)
             saved_sinks = outside_sinks + list(drowned_saved["ria_mouths"])
             edited_sinks = outside_sinks + list(again["ria_mouths"])
@@ -1733,6 +1757,16 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # At the archive's precision, as a full rebuild routes its final ground.
     elev = np.where(fan_held | held_deposits, old_elev, ground).astype(np.float32).astype(
         np.float64)
+    # The second pass's held cuts laid back on the ground the sea left, as a
+    # full rebuild cuts them after its valleys are drowned; not where the sea
+    # now holds the ground, which its second pass leaves uncut.
+    late_held = ((held | restored) & late_incised & land
+                 & ~formed & ~fan_cells(land.shape, built_deltas) & ~deposited)
+    late_cut = np.zeros(land.shape)
+    if late_held.any():
+        elev = np.where(late_held, cut_ground, elev)
+        late_cut = np.where(late_held, (cut_ground - base) - incision, 0.0)
+        incision = np.where(late_held, cut_ground - base, incision)
 
     def take_moved_ground(what):
         # Ground the edit moved past its basins: the repair breaching a
@@ -1815,6 +1849,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             elev = np.where(late.change_m < 0.0, late.elevation, elev).astype(
                 np.float32).astype(np.float64)
             incision = incision + late.change_m
+            late_cut = late_cut + late.change_m
             take_moved_ground("the lake outlets cut on the window's rain")
         late = None
         outlets_record["cut_again"] = sum(
@@ -1846,6 +1881,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     if form is not None:
         hyd.coastal_form_m = form
     hyd.outlet_incision_m = incision
+    hyd.outlet_incision_late_m = late_cut
     if deposit is not None:
         hyd.coastal_deposit_m = deposit
     for name, values in deposit_fields.items():

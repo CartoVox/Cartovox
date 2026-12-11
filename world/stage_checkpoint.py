@@ -146,8 +146,9 @@ READ: Dict[str, frozenset] = {
         # world/coastal_deposits.py).
         "coastal_form_m", "coastal_deposit_m", "coastal_deposit_kind", "barrier_density",
         "spit_density", "reef_kind", "reef_density", "cay_density",
-        # The lake outlets humid basins cut (world/basin_outlets.py).
-        "outlet_incision_m",
+        # The lake outlets humid basins cut (world/basin_outlets.py), and
+        # those of them the second pass cut, on the final climate.
+        "outlet_incision_m", "outlet_incision_late_m",
         # A lake's outflow drawn on to a river it joins part-way along
         # (world/river_course.py with_lake_outflows) follows the routing.
         "channel_downstream",
@@ -235,6 +236,9 @@ TERRAIN_READ: Optional[Dict[str, frozenset]] = {
         # A local rebuild wears an edit from the ground before erosion, and
         # adds a new river line's valley to the saved ones.
         "erosion_before_m", "line_valley_cut_m", "coastal_form_m", "outlet_incision_m",
+        # And drowns valleys and reads mouths on the ground before the
+        # outlets the second pass cut, as a full rebuild does.
+        "outlet_incision_late_m",
         # And settles the edited basins' lakes on the first climate, where
         # it cuts their outlets again.
         "first_climate",
@@ -981,6 +985,7 @@ def round_ground(grid: Any, *objects: Any) -> None:
 EXACT_ARCHIVE_FIELDS = frozenset({('Hydrology', 'terrain_repair_delta_m'),
                                    ('Hydrology', 'coastal_form_m'),
                                    ('Hydrology', 'outlet_incision_m'),
+                                   ('Hydrology', 'outlet_incision_late_m'),
                                    ('Hydrology', 'coastal_deposit_m')})
 
 

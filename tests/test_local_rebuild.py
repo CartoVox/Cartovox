@@ -656,7 +656,25 @@ def _outlet_site(world: Path):
     return 90.0 - (row + 0.5) * 180.0 / h, -180.0 + (col + 0.5) * 360.0 / w
 
 
-def test_an_edit_on_a_cut_lake_outlet_cuts_it_again_and_stays_local(worlds):
+def _outlet_edits(world: Path):
+    lat, lon = _outlet_site(world)
+    return {"elevation_nudges": [{
+        "id": "edit_on_outlet", "lat": lat, "lon": lon, "radius_km": 150.0,
+        "mode": "delta", "delta_m": 1500.0, "strength": 1.0, "aspect": 1.0,
+        "bearing_deg": 0.0}]}
+
+
+@pytest.fixture(scope="module")
+def outlet_edit(worlds):
+    """The world rebuilt locally with an edit on a cut lake outlet."""
+    edits = _outlet_edits(worlds.built)
+    stats = {}
+    world, log, captured = _rebuild(worlds.built, worlds.root / "outlet", edits, True,
+                                    stats=stats)
+    return SimpleNamespace(world=world, log=log, captured=captured, stats=stats, edits=edits)
+
+
+def test_an_edit_on_a_cut_lake_outlet_cuts_it_again_and_stays_local(worlds, outlet_edit):
     """Since Delta V12 a local rebuild held every outlet as cut, so an edit
     that wore the ground under one could sink it below the sea into a dry
     pit (hydrology.lake_flux), and that edit rebuilt the whole world. The
@@ -664,14 +682,8 @@ def test_an_edit_on_a_cut_lake_outlet_cuts_it_again_and_stays_local(worlds):
     rebuild cuts them: the edit stays local, the saved world verifies, and
     the outlets outside the edit's basins are the saved ones to the byte."""
     from world.scientific_validation import validate_saved_world
-    lat, lon = _outlet_site(worlds.built)
-    edits = {"elevation_nudges": [{
-        "id": "edit_on_outlet", "lat": lat, "lon": lon, "radius_km": 150.0,
-        "mode": "delta", "delta_m": 1500.0, "strength": 1.0, "aspect": 1.0,
-        "bearing_deg": 0.0}]}
-    stats = {}
-    world, log, captured = _rebuild(worlds.built, worlds.root / "outlet", edits, True,
-                                    stats=stats)
+    world, log, captured = outlet_edit.world, outlet_edit.log, outlet_edit.captured
+    edits, stats = outlet_edit.edits, outlet_edit.stats
     assert stats.get("rebuilt") == "local", log
     assert "lakes the edit reaches settled again" in log
     summary = json.loads((world / "world_summary.json").read_text())
@@ -685,13 +697,12 @@ def test_an_edit_on_a_cut_lake_outlet_cuts_it_again_and_stays_local(worlds):
     outside = ~_footprint(worlds.built, edits, captured).masks["water"]
     assert local["outlet_incision_m"][outside].tobytes() == \
         built["outlet_incision_m"][outside].tobytes()
-    # What this rebuild cut, only into land and never below the sea. Outside
-    # the edit the cuts are the full build's, checked above; there the sea's
-    # own shaping can take a cut coastal outlet into the sea afterwards
-    # (coastal_form_m). A saved cut held as it was is the saved world's.
-    cut = ((local["outlet_incision_m"] != built["outlet_incision_m"])
-           & (local["outlet_incision_m"] != 0) & ~outside)
-    assert cut.any()
+    # Every cut in the edit's basins, cut again or held as saved, only into
+    # land and never below the sea. Outside the edit the cuts are the full
+    # build's, checked above; there the sea's own shaping can take a cut
+    # coastal outlet into the sea afterwards (coastal_form_m).
+    cut = (local["outlet_incision_m"] != 0) & ~outside
+    assert ((local["outlet_incision_m"] != built["outlet_incision_m"]) & cut).any()
     assert local["land"][cut].all() and (local["elevation"][cut] > 0).all()
     record = json.loads((world / "climate_coupling.json").read_text())["terrain_repair"]
     # Cut on the first climate or on the final one, as a full build's two
@@ -699,6 +710,59 @@ def test_an_edit_on_a_cut_lake_outlet_cuts_it_again_and_stays_local(worlds):
     passes = record["outlet_incision_local"]
     assert sum(passes[name]["outcomes"].get("applied", 0)
                for name in ("first", "after_climate") if name in passes) > 0
+
+
+def _saved_hydrology(world: Path):
+    """The saved ground's hydrology, as a local rebuild reads it back."""
+    from world.generation_policy import story_config
+    from world.local_rebuild import saved_ground
+    from world.manifest import read_json
+    from world.override import _resolved_config_for_world, get_world_overrides
+    from world.sphere import Grid
+    from world.terrain_datum import generation_config
+    seed = int(json.loads((world / "world_config.json").read_text())["seed"])
+    cfg = generation_config(_resolved_config_for_world(str(world), seed, "balanced", {}),
+                            saved_world=True)
+    ctx = SimpleNamespace(out_dir=str(world), cfg=cfg,
+                          grid=Grid(cfg.width, cfg.height, cfg.radius_km),
+                          seed=seed, preset="balanced", names_before=None, name_continuity=False,
+                          previous_summary=read_json(str(world / "world_summary.json"), {}))
+    ctx.story_cfg = story_config(cfg)
+    ctx.story_seed = int(ctx.story_cfg.seed)
+    return saved_ground(ctx, get_world_overrides(str(world))).hyd
+
+
+def test_an_edit_by_a_second_pass_outlet_drowns_no_valley_a_full_rebuild_keeps(
+        worlds, outlet_edit):
+    """A full rebuild drowns its valleys before its second outlet pass cuts,
+    on its final rain (world/override.py); a local rebuild drowned them on
+    the ground that already held the saved second pass's cuts. Through such
+    an outlet a lake's whole basin reached the sea at a valley the full
+    rebuild's water hardly reaches, and the sea drowned it: land at 77 m
+    went to -65 m where the saved and the full rebuild keep land (RD55,
+    lake outlet incision -65/-112/-72 m on the epoch-228 fixture world). The
+    saved world keeps the second pass's cuts apart, and the local rebuild
+    drowns and reads its mouths on the ground before them."""
+    full, full_log, _captured = _rebuild(worlds.built, worlds.root / "outlet-full",
+                                         outlet_edit.edits, False)
+    names = ("land", "coastal_form_m", "elevation")
+    built, local, whole = (_fields(world, *names)
+                           for world in (worlds.built, outlet_edit.world, full))
+    drowned_here = ((local["coastal_form_m"] != built["coastal_form_m"])
+                    & ~local["land"].astype(bool) & whole["land"].astype(bool))
+    assert not drowned_here.any(), [
+        (int(r), int(c), float(built["elevation"][r, c]), float(local["elevation"][r, c]),
+         float(whole["elevation"][r, c])) for r, c in zip(*np.nonzero(drowned_here))]
+    # The second pass's cuts are kept apart from the total, in the saved
+    # world and in the one the local rebuild saves for the next.
+    for world in (worlds.built, outlet_edit.world):
+        hyd = _saved_hydrology(world)
+        late = np.asarray(hyd.outlet_incision_late_m)
+        total = np.asarray(hyd.outlet_incision_m)
+        assert (late <= 0).all() and ((late != 0) <= (total != 0)).all()
+    late = np.asarray(_saved_hydrology(worlds.built).outlet_incision_late_m)
+    record = json.loads((worlds.built / "climate_coupling.json").read_text())
+    assert int((late != 0).sum()) == record["outlet_cuts_after_climate"]["cells"]
 
 
 def _ice_age_ground(world: Path):

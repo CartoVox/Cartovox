@@ -9420,6 +9420,7 @@
     "Edits change only “{title}”; canon is not touched.": "Zmiany dotyczą tylko „{title}”; kanon pozostaje nietknięty.",
     "Edits change the canon history.": "Zmiany dotyczą historii kanonicznej.",
     "Edits rebuilt locally leave deltas, sandbars and reefs far from the edit as they were, and cut lake outlets once.": "Edycje przebudowane lokalnie zostawiają odległe delty, mierzeje i rafy bez zmian, a ujścia jezior wcinają tylko raz.",
+    "Edits rebuilt locally near a lake outlet no longer drown a river valley a whole rebuild keeps as land.": "Edycje przebudowane lokalnie w pobliżu ujścia jeziora nie zalewają już doliny rzecznej, którą pełna przebudowa zostawia jako ląd.",
     "Edits rebuilt locally work out lakes and erosion in the edited basins alone, so they finish sooner.": "Edycje przebudowane lokalnie wyznaczają jeziora i erozję tylko w edytowanych zlewniach, więc kończą się szybciej.",
     "Edits that lost their deposit ({count})": "Zmiany bez złoża ({count})",
     "Edits the drawing": "Zmienia rysunek",

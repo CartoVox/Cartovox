@@ -138,7 +138,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace) -> SimpleNamesp
     # The ground the last full rebuild built, as it stands.
     for name in ("erosion_flow_model_version", "line_valley_cut_m", "erosion_before_m",
                  "terrain_repair_delta_m", "terrain_repair_before_m",
-                 "terrain_repair_protected", "outlet_incision_m", "coastal_form_m",
+                 "terrain_repair_protected", "outlet_incision_m", "outlet_incision_late_m",
+                 "coastal_form_m",
                  "coastal_deposit_m", *DEPOSIT_FIELDS):
         value = getattr(hyd_saved, name, None)
         if value is not None:

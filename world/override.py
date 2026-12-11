@@ -2056,6 +2056,10 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         grid, cfg, elev, land, lambda ground: make_hydrology(ground, clim).settle_lakes(),
         protected=outlet_protected, glacial=glacial, graben=graben)
     outlet_change = outlets.change_m
+    # The second pass's own cuts, kept apart from the total: a local rebuild
+    # drowns valleys and reads river mouths on the ground before them, as
+    # this rebuild does, and lays them back afterwards (world/local_rebuild.py).
+    late_outlet_change = np.zeros_like(outlet_change)
     elev = outlets.elevation
     terrain_repair["outlet_incision"] = outlets.report
     if outlets.report["cut_cells"]:
@@ -2215,6 +2219,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
             elev = np.where(late.change_m < 0.0, late.elevation, elev).astype(
                 np.float32).astype(np.float64)
             outlet_change = outlet_change + late.change_m
+            late_outlet_change = late.change_m
         late = None
         step("hydrology: routing final rainfall without further terrain erosion")
         hyd = make_hydrology(elev, clim, final=True).run(erosion_passes=0)
@@ -2258,6 +2263,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     hyd.terrain_repair_before_m = repair_before
     hyd.terrain_repair_protected = repair_protected
     hyd.outlet_incision_m = outlet_change
+    hyd.outlet_incision_late_m = late_outlet_change
     if coastal_forms_change is not None:
         hyd.coastal_form_m = coastal_forms_change
     if coastal_deposits is not None:
