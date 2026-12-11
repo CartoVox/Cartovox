@@ -769,7 +769,13 @@ def test_a_ring_asks_for_a_texture_twice_its_box_and_never_the_example_globe():
     # It draws only while shown, and stops when the title screen goes.
     assert "if (!visible()) return;" in drawing
     assert "visible: () => title.isShown() && !reduced()" in ring
-    assert "disposing = win.setTimeout(() => { dispose(); dropRing(); }, 400);" in backdrop
+    put_away = backdrop[backdrop.index("disposing = win.setTimeout(() => {"):]
+    put_away = put_away[:put_away.index("}, 400);")]
+    assert "dispose();" in put_away and "dropRing();" in put_away
+    # Shown again, the planet draws on a fresh canvas: dispose() lost the
+    # last one's context, and the still frame is decided afresh.
+    assert "is-world-still" in put_away
+    assert "used.replaceWith(used.cloneNode(false));" in backdrop[backdrop.index("async function planet"):]
     # The World map's planet has no ring body (the fork's design, not taken).
     globe = (WEB / "globe.js").read_text(encoding="utf-8")
     assert "setBodyShape" not in globe and "innerRing" not in globe

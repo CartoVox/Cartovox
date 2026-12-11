@@ -396,3 +396,73 @@ def test_dragging_the_title_preview_turns_it_and_releases_with_inertia(atlas_pag
     drag_title_globe_and_observe_release(page)
     page.keyboard.press('Escape')
     wait_until_left(page)
+
+
+# The title planet's own turn over about a second, in radians: the globe
+# (globe.js) caught at its next frame, after its spin has gathered
+# (spinEase, 3.2 s from its first map), with nothing pressed or moved.
+TITLE_PLANET_TURN = """async () => {
+  window.titleGlobe = null;
+  const animate = PlanetGlobe.prototype.animate;
+  PlanetGlobe.prototype.animate = function (...args) {
+    if (this.canvas?.id === 'title-globe-canvas' && !this.disposed) window.titleGlobe = this;
+    return animate.apply(this, args);
+  };
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  for (let tries = 0; !window.titleGlobe?.spinFrom && tries < 100; tries += 1) await wait(100);
+  const globe = window.titleGlobe;
+  PlanetGlobe.prototype.animate = animate;
+  if (!globe?.spinFrom) return null;
+  await wait(Math.max(0, 3300 - (performance.now() - globe.spinFrom)));
+  const before = globe.sphere.quaternion.clone();
+  await wait(1000);
+  return before.angleTo(globe.sphere.quaternion);
+}"""
+
+
+@pytest.mark.viewports('desktop', reason='the title planet turns the same at any window size')
+def test_the_title_planet_turns_by_itself_and_again_when_the_title_returns(atlas_page):
+    """Owner 11 Dec: the zoom went, the turn stays. With no input the title's
+    planet turns slowly, at launch and when the title opens again over the
+    running app (Back, the rail's logo), whose globe drew on the lost canvas
+    of the one put away and stood still."""
+    page = launch(atlas_page)
+    page.locator("#title-screen.has-globe").wait_for(timeout=20_000)
+    turn = page.evaluate(TITLE_PLANET_TURN)
+    # spinSpeed 0.0011 a 60th of a second: about 0.066 radians a second.
+    assert turn is not None and 0.02 < turn < 0.2, turn
+
+    page.keyboard.press("Escape")
+    wait_until_left(page)
+    # Put away for good (title-backdrop.js disposes 400 ms after leaving).
+    page.wait_for_timeout(600)
+    page.evaluate("titleScreenDomain.show()")
+    page.wait_for_function("""() => document.getElementById('title-screen')
+      .matches('.has-globe, .is-world-still')""", timeout=20_000)
+    shown = page.evaluate("document.getElementById('title-screen').className")
+    assert "has-globe" in shown and "is-world-still" not in shown, shown
+    turn = page.evaluate(TITLE_PLANET_TURN)
+    assert turn is not None and 0.02 < turn < 0.2, turn
+    page.keyboard.press("Escape")
+    wait_until_left(page)
+
+
+@pytest.mark.viewports('desktop', reason='reduced motion keeps the same still frame at any window size')
+def test_reduced_motion_keeps_the_title_planet_still(atlas_page):
+    page = launch(atlas_page, reduced=True)
+    moving = """() => ({
+      globe: document.getElementById('title-screen').classList.contains('has-globe'),
+      running: document.getAnimations().filter(a => a.playState === 'running'
+        && document.getElementById('title-planet').contains(a.effect?.target)).map(a => a.animationName),
+      still: getComputedStyle(document.querySelector('.title-planet-still'), '::before').animationName,
+    })"""
+    for again in (False, True):
+        if again:
+            page.keyboard.press("Escape")
+            wait_until_left(page)
+            page.evaluate("titleScreenDomain.show()")
+            page.locator("#title-screen").wait_for(state="visible")
+        page.wait_for_timeout(1500)
+        assert page.evaluate(moving) == {"globe": False, "running": [], "still": "none"}
+    page.keyboard.press("Escape")
+    wait_until_left(page)

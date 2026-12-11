@@ -159,6 +159,7 @@
     let audio = null;
     let diveTarget = 'ring';
     let diveWorldId = '';
+    let shownFor = null;
     const diveGroup = doc.getElementById?.('title-dive-target') || null;
     const divePlanetBtn = doc.getElementById?.('title-dive-planet') || null;
     const diveRingBtn = doc.getElementById?.('title-dive-ring') || null;
@@ -323,6 +324,9 @@
 
     function showWorld(world) {
       if (world === undefined) return;
+      // Another world: its own renderer decides again whether it may turn.
+      if ((world?.id || '') !== shownFor) screen.classList.remove('is-world-still');
+      shownFor = world?.id || '';
       preview.tabIndex = world?.id ? 0 : -1;
       preview.setAttribute('aria-disabled', String(!world?.id));
       if (!globeShown()) {
@@ -387,6 +391,13 @@
       // binding, not a property of window.
       const Globe = typeof PlanetGlobe === 'function' ? PlanetGlobe : null;
       if (!title.isShown() || reduced() || !globeShown() || !Globe || globe) return;
+      // A canvas keeps the one context it was ever given, and dispose() loses
+      // the last planet's on purpose. The title opened again over the running
+      // app (Back, the rail's logo) draws its planet on a fresh canvas, as the
+      // ring's band does; on the lost one the planet never came back and the
+      // still picture stood frozen in its place.
+      const used = doc.getElementById?.('title-globe-canvas');
+      if (used?.cloneNode) used.replaceWith(used.cloneNode(false));
       try {
         globe = new Globe('title-globe-canvas', 'title-planet', {
           ids: { status: null, hud: null, spin: null, background: null, mode: null, reset: null,
@@ -864,7 +875,13 @@
         win.clearInterval(timer);
         // The planet's graphics memory goes with it.
         win.clearTimeout(disposing);
-        disposing = win.setTimeout(() => { dispose(); dropRing(); }, 400);
+        // The next showing decides afresh whether its world may move.
+        disposing = win.setTimeout(() => {
+          dispose();
+          dropRing();
+          shownFor = null;
+          screen.classList.remove('is-world-still');
+        }, 400);
       } else if (type === 'show') {
         // Opened again over the running app (the rail's logo): the tips
         // turn again; the planet came back with the 'world' just before.
