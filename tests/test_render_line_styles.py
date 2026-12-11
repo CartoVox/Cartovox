@@ -26,9 +26,12 @@ LAYERS = ["ocean", "land", "coastline", "borders", "mountains", "forests", "obje
 #: geography.svg, as rendered before Delta V16's line styles existed, then
 #: re-taken when 1.0 drew every sheet's coast from the World map's drawn
 #: coast (world/coastline.py). The shaded snow and dry-basin tint in
-#: f78f33272 changed only the land and mountain layers.
+#: f78f33272 changed only the land and mountain layers. The land layer
+#: alone was re-taken for two deliberate relief changes, each bisected:
+#: 45cd6933b's continuous-ridge detail noise and caf697b91's continuous
+#: height bounds (no cell-centre hairlines).
 BEFORE = {
-    "ocean": "2050e596d06f259a", "land": "5eeb922577261477",
+    "ocean": "2050e596d06f259a", "land": "908f059ab0e217b2",
     "coastline": "f44b01c082bf5fc1", "mountains": "05e7926ff7f34869",
     "forests": "1a123af88fe36b2c", "borders": "aede78447c44e44b",
     "objects": "07854d2fef297a06", "svg": "2b2d7131fbb376a5",
