@@ -113,3 +113,41 @@ def test_read_view_words_match_the_exports():
     assert out["code"] == "pl" and out["auto"] == "fr"
     assert out["heading"] == "Rozdział 3: Brod" and out["named"] == "Epilog"
     assert "Wszelkie prawa zastrzeżone." in out["notice"] and "11 listopada 2026" in out["notice"]
+
+
+def test_a_prologue_or_front_matter_takes_no_chapter_number(tmp_path):
+    """A Prologue took number 1, so the first chapter printed "Chapter 2";
+    an imported "Front matter" printed as "Chapter 1: Front matter" beside
+    the book's own Chapter 1 (QA116S turn 4). Every export and the Read view
+    count only the chapters that take a number."""
+    from world.manuscript.book_language import chapter_numbers
+    assert chapter_numbers(["Prologue", "The Ford", "The Bell", "Epilogue", "The Sea"]) == [1, 1, 2, 2, 3]
+    assert chapter_numbers(["Front matter", "The Ford"]) == [1, 1]
+    world = tmp_path / "world"
+    (world / "codex").mkdir(parents=True)
+    (world / "world_summary.json").write_text('{"name": "Test"}', encoding="utf-8")
+    (world / "world_lore.json").write_text('{"realms": []}', encoding="utf-8")
+    create_book(str(world), "Book")
+    for title in ("Front matter", "Prologue", "The Ford", "The Bell"):
+        create_chapter(str(world), "Book", title, markdown=f"{title} text.\n")
+    set_book_style(str(world), "Book", {"chapter_numbers": True, "language": "en"})
+    for fmt in ("html", "epub", "docx"):
+        path = export_book(str(world), "Book", fmt)["path"]
+        if fmt == "html":
+            said = Path(path).read_text(encoding="utf-8")
+        else:
+            with zipfile.ZipFile(path) as archive:
+                said = " ".join(archive.read(name).decode("utf-8", "replace")
+                                for name in archive.namelist() if name.endswith((".xml", ".xhtml")))
+        assert "Chapter 1: The Ford" in said and "Chapter 2: The Bell" in said, fmt
+        assert "Chapter 1: Front matter" not in said and "Chapter 3" not in said, fmt
+    if NODE:
+        script = f"""
+            const T = require({json.dumps(str(ROOT / 'web' / 'manuscript-text.js'))});
+            const rows = ['Front matter', 'Prologue', 'The Ford', 'The Bell'].map(title => ({{ title }}));
+            console.log(JSON.stringify(rows.map((row, index) =>
+              T.chapterHeading(row, index, {{ chapter_numbers: true }}, undefined, rows))));
+        """
+        out = json.loads(subprocess.run([NODE, "-e", script], capture_output=True, text=True,
+                                        check=True).stdout)
+        assert out == ["Front matter", "Prologue", "Chapter 1: The Ford", "Chapter 2: The Bell"]

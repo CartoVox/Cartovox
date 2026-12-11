@@ -472,7 +472,7 @@
   const english = (key, values = {}) => String(key).replace(/\{(\w+)\}/g,
     (match, name) => (name in values ? String(values[name]) : match));
   // A title that already names itself in any book language takes no number.
-  const NAMED_CHAPTER_RE = /^(chapter|prologue|epilogue|kapitel|prolog|epilog|chapitre|épilogue|cap[ií]tulo|pr[oó]logo|ep[ií]logo|rozdzia[lł])(?![\p{L}\p{N}_])/iu;
+  const NAMED_CHAPTER_RE = /^(chapter|prologue|epilogue|kapitel|prolog|epilog|chapitre|épilogue|cap[ií]tulo|pr[oó]logo|ep[ií]logo|rozdzia[lł]|front matter)(?![\p{L}\p{N}_])/iu;
   const MONTH_KEYS = Object.freeze(['{day} January {year}', '{day} February {year}', '{day} March {year}',
     '{day} April {year}', '{day} May {year}', '{day} June {year}', '{day} July {year}', '{day} August {year}',
     '{day} September {year}', '{day} October {year}', '{day} November {year}', '{day} December {year}']);
@@ -578,11 +578,21 @@
     return key === 'copyright' ? copyrightText(style, say) : String(style?.[key] || '').trim();
   }
 
-  function chapterHeading(row, index, style, say = english) {
+  /* A chapter's number counts only the chapters before it that take one:
+     a Prologue, an Epilogue, an imported "Front matter" or a chapter that
+     names itself does not (book_language.chapter_numbers, the same rule). */
+  function chapterNumber(rows, index) {
+    if (!Array.isArray(rows)) return index + 1;
+    const counted = rows.slice(0, index + 1)
+      .filter(row => !NAMED_CHAPTER_RE.test(String(row?.title || ''))).length;
+    return Math.max(counted, 1);
+  }
+
+  function chapterHeading(row, index, style, say = english, rows = null) {
     const title = String(row?.title || '');
     if (!style?.chapter_numbers) return title;
     if (NAMED_CHAPTER_RE.test(title)) return title;
-    return say('Chapter {number}: {title}', { number: index + 1, title });
+    return say('Chapter {number}: {title}', { number: chapterNumber(rows, index), title });
   }
 
   /* The Read view and every export print the chapter's title above its
@@ -682,7 +692,7 @@
       // A Part's title page counts but prints no furniture.
       page('atlas-ms-part', 'none', 'none')];
     book.chapters.forEach((row, index) => {
-      const chapter = chapterHeading(row, index, style, say);
+      const chapter = chapterHeading(row, index, style, say, book.chapters);
       const values = runningText(book, style, chapter);
       rules.push(page(`atlas-ms-${index}`, values.header ? content(values.header) : 'none', values.footer ? content(values.footer) : 'none'));
       // A paperback's left-hand pages carry the author instead.

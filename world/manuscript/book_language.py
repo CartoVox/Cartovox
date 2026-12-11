@@ -22,9 +22,11 @@ BOOK_LANGUAGES = ("auto",) + LANGUAGES
 
 #: A chapter title that already names itself ("Chapter 9", "Prologue") in
 #: any of the book languages is printed without a number before it.
+#: A chapter whose title names itself (or is the import's front matter):
+#: printed as it is, and not counted when the chapters are numbered.
 NAMED_CHAPTER_RE = re.compile(
     r"^(chapter|prologue|epilogue|kapitel|prolog|epilog|chapitre|épilogue|cap[ií]tulo|"
-    r"pr[oó]logo|ep[ií]logo|rozdzia[lł])\b", re.I)
+    r"pr[oó]logo|ep[ií]logo|rozdzia[lł]|front matter)\b", re.I)
 
 _MONTHS = ("{day} January {year}", "{day} February {year}", "{day} March {year}",
            "{day} April {year}", "{day} May {year}", "{day} June {year}", "{day} July {year}",
@@ -41,6 +43,20 @@ def book_language(style: Mapping[str, Any], interface: Any = None) -> str:
 def words(key: str, code: str, **values: Any) -> str:
     """One of the book's own words in language ``code``."""
     return say(Text(key, **values), code)
+
+
+def chapter_numbers(titles: list[str]) -> list[int]:
+    """Each chapter's number as its heading prints it: a Prologue, an
+    Epilogue, an imported "Front matter" or a chapter that names itself
+    takes no number of its own. A Prologue used to take 1, so the book's
+    first chapter printed as "Chapter 2" (QA116S turn 4). A named row keeps
+    the count so far; its heading is its title whatever the number."""
+    out, count = [], 0
+    for title in titles:
+        if not NAMED_CHAPTER_RE.match(str(title or "")):
+            count += 1
+        out.append(max(count, 1))
+    return out
 
 
 def chapter_heading(title: str, number: int, code: str) -> str:

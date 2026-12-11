@@ -338,7 +338,7 @@
         link.type = 'button';
         link.className = 'ms-contents-link';
         link.dataset.readJump = row.file;
-        link.textContent = chapterHeading(row, index, style, say);
+        link.textContent = chapterHeading(row, index, style, say, book.chapters);
         item.appendChild(link);
         list.appendChild(item);
       });
@@ -645,7 +645,7 @@
         article.style.page = `atlas-ms-${index}`;
         const heading = document.createElement('h2');
         heading.className = 'manuscript-page-chapter';
-        heading.textContent = chapterHeading(row, index, style, say);
+        heading.textContent = chapterHeading(row, index, style, say, book.chapters);
         const running = runningText(book, style, heading.textContent);
         for (const where of ['header', 'footer']) {
           if (running[where] || (where === 'header' && running.verso)) article.appendChild(runningLine(where, running, style));

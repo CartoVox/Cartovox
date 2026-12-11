@@ -33,7 +33,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from .base import DOCX_FIGURE_MAX_PX, SCENE_BREAK_MARKS
-from .book_language import book_language, chapter_heading, words
+from .book_language import book_language, chapter_heading, chapter_numbers, words
 from .export import _art_html, _chapter_html, _matter, _matter_html, _part_html, _part_line
 from .figures import figure_file, figure_label
 
@@ -528,6 +528,7 @@ def book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir: 
                 book.toc.append({"label": heading, "href": "maps.xhtml", "children": []})
 
         parent: list[dict[str, Any]] = book.toc
+        numbers = chapter_numbers([page["title"] for _index, page, _body, _paths in chapters])
         for index, page, body, paths in chapters:
             for path in sorted(set(paths)):
                 href = figure(path)
@@ -540,7 +541,7 @@ def book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir: 
                                   "", body)
             chapter_title = page["title"]
             if style.get("chapter_numbers", True):
-                chapter_title = chapter_heading(chapter_title, index, code)
+                chapter_title = chapter_heading(chapter_title, numbers[index - 1], code)
             name = f"chapter-{index:03d}.xhtml"
             if page.get("part"):
                 part_name = f"part-{index:03d}.xhtml"

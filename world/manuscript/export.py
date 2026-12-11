@@ -30,7 +30,7 @@ from .base import (
 )
 from ..writing_interchange import INLINE_MARKDOWN_RE, inline_markdown
 from .figures import figure_file, figure_label, figure_options, is_figure_path
-from .book_language import book_language, book_parts, chapter_heading, copyright_text, words
+from .book_language import book_language, book_parts, chapter_heading, chapter_numbers, copyright_text, words
 from . import storage
 from .scenes import split_scenes
 from .suggestions import as_written
@@ -98,13 +98,14 @@ def without_title_heading(markdown: str, titles: Iterable[str]) -> str:
 def _book_pages(book_dir: str, manifest: dict[str, Any]) -> list[dict[str, Any]]:
     pages = []
     parts = book_parts(manifest["chapters"], book_language(manifest["style"]))
+    numbers = chapter_numbers([row["title"] for row in manifest["chapters"]])
     for index, row in enumerate(manifest["chapters"], 1):
         path = os.path.join(book_dir, row["file"] + ".md")
         # Pending suggestions are proposals: an export is the text as written.
         text = as_written(storage._read_text(path))
         title = row["title"]
         if manifest["style"].get("chapter_numbers"):
-            title = chapter_heading(title, index, book_language(manifest["style"]))
+            title = chapter_heading(title, numbers[index - 1], book_language(manifest["style"]))
         text = without_title_heading(text.strip(), (row["title"], title))
         page = {"source": f"{row['file']}.md", "title": title, "markdown": text.strip() + "\n",
                 "file": row["file"], "scene_ids": [segment["id"] for segment in split_scenes(text)]}
@@ -1116,12 +1117,13 @@ def _book_html(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], image_
     head.extend(_matter_html(*row) for row in _matter(style, "front"))
     if style.get("contents_page") and pages:
         head.append(_contents_html(pages, lambda index: f"#chapter-{index}", code))
+    numbers = chapter_numbers([page["title"] for page in pages])
     for index, page in enumerate(pages, 1):
         body, used = _chapter_html(page["markdown"], image_prefix, f"c{index}", mark)
         figures.extend(used)
         chapter_title = page["title"]
         if style.get("chapter_numbers", True):
-            chapter_title = chapter_heading(chapter_title, index, code)
+            chapter_title = chapter_heading(chapter_title, numbers[index - 1], code)
         chapter_title = html.escape(chapter_title, quote=False)
         if page.get("part"):
             part_art = page["part"].get("image")
