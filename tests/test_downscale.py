@@ -1261,3 +1261,26 @@ def test_a_tributary_beside_its_river_joins_it_and_a_star_is_staggered():
     receiver = joined["receiver"].ravel()
     assert receiver[index[6, 10]] == index[5, 11]
     assert receiver[index[4, 9]] == index[5, 10] and receiver[index[6, 9]] == index[5, 10]
+
+
+def test_a_cell_the_water_crosses_uphill_is_not_cut_into_a_pit():
+    """Beads beside a drawn river at Sharpen zoom (QA116S turn 2): the World
+    map's course, held over a window's fine ridges, routed water uphill on
+    the ground; each such cell was still cut, sinking 1-1.5 km below the
+    uncut knob it drained to, a diagonal ladder of pits and knobs. A cell
+    below its receiver is now left as it stood; the knob is still cut, but
+    not below it."""
+    from world.downscale import _no_overshoot
+    # A course of five cells left to right: 400 m drains up to a 1900 m
+    # knob, which drains to 500 m, then 1800 m, then the outlet at 100 m.
+    before = np.array([[400.0, 1900.0, 500.0, 1800.0, 100.0]])
+    receiver = np.array([[1, 2, 3, 4, -1]])
+    land = np.ones_like(before, dtype=bool)
+    cut = before - np.array([[600.0, 600.0, 600.0, 600.0, 0.0]])
+    out = _no_overshoot(before, cut, receiver, land)
+    # The cells below their receivers keep their ground; the knobs are cut,
+    # never below the cell they drain to.
+    assert out[0, 0] == 400.0 and out[0, 2] == 500.0
+    assert out[0, 1] == 1300.0 and out[0, 3] == 1200.0
+    # Never raised.
+    assert np.all(out <= before)

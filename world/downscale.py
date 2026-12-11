@@ -164,7 +164,10 @@ def _check_consumer() -> None:
 #: 33: acute tributary approaches use the eased trunk tangent (river geometry 11).
 #: 35: a hollow's held water fades back to the ground round its cells
 #: instead of ending in a cliff on a cell edge (``world_pool_floor``).
-SCHEMA_VERSION = 35
+#: 36: a cell the water crosses uphill on the ground is not cut, so a
+#: World-map course held over fine ridges is no ladder of pits and knobs
+#: (``_no_overshoot``).
+SCHEMA_VERSION = 36
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed: sixteen and
@@ -985,7 +988,15 @@ def _no_overshoot(before: np.ndarray, after: np.ndarray, receiver: np.ndarray,
     down = np.asarray(receiver, dtype=np.int64).ravel()
     cells = np.arange(down.size)
     held = (down >= 0) & np.asarray(land, dtype=bool).ravel()
-    held &= flat_before >= flat_before[np.maximum(down, 0)]
+    # A cell already standing below the cell it drains to (the water
+    # crosses it uphill on the ground: a World-map course held over the
+    # window's fine ridges, or a filled hollow) is not cut at all. Cut, it
+    # sank further below its receiver every pass, a deep pit between the
+    # uncut knobs either side: a ladder of beads beside a drawn river
+    # (QA116S). The knob below it is still cut, down to it.
+    climbs = held & (flat_before < flat_before[np.maximum(down, 0)])
+    out[climbs] = np.maximum(out[climbs], flat_before[climbs])
+    held &= ~climbs
     onward = np.where(held, down, cells)
     if not held.any():
         return out.reshape(np.shape(after))
