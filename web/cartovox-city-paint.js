@@ -43,7 +43,7 @@ export const LAYERS=ART_LAYERS;
 export const STYLES=ART_STYLES;
 export const STYLE_IDS=ART_STYLE_IDS;
 
-const BLOCK_TEXTURE={guild:'flags',smithy:'dirt',tannery:'dirt',market:'flags',temple:'flags',civic:'flags',university:'flags',docks:'flags',warehouse:'flags',green:'grass',park:'grass',cemetery:'grass',garden:'garden',slum:'dirt',toft:'dirt',farm:'dirt'};
+const BLOCK_TEXTURE={guild:'flags',smithy:'dirt',tannery:'dirt',market:'flags',temple:'flags',civic:'flags',university:'flags',docks:'flags',warehouse:'flags',green:'grass',park:'grass',cemetery:'grass',garden:'garden',estate:'garden',slum:'dirt',toft:'dirt',farm:'dirt'};
 const PAVED=new Set(['royal','main','town']);
 
 function enumCode(chunk,key,value){return chunk.enums[key].indexOf(value);}
@@ -479,6 +479,12 @@ export function drawOps(ctx,ops,{box,scale,style='plan'}){
    ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
    continue;
   }
+  if(op.mask){
+   ctx.save();
+   ctx.beginPath();
+   traceSource(ctx,{source:{rings:op.mask.rings}},true);
+   ctx.clip('evenodd');
+  }
   ctx.beginPath();
   if(op.kind==='ridges')traceRidges(ctx,op.source);
   else{
@@ -507,6 +513,7 @@ export function drawOps(ctx,ops,{box,scale,style='plan'}){
    }
   }
   if(op.clip)ctx.restore();
+  if(op.mask)ctx.restore();
  }
  ctx.globalAlpha=1;
  ctx.setTransform(1,0,0,1,0,0);

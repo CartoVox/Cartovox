@@ -28,6 +28,7 @@ import {blankRoadAngles} from './cartovox-settlement-transport.js';
 import {carveCitadel,siteTownCitadel,citadelPlan,townCastleKeep,wantsCitadel} from './cartovox-city-citadel.js';
 import {siteTerrain} from './cartovox-settlement-terrain.js';
 import {FARMSTEAD_PEOPLE,villagePlan} from './cartovox-settlement-castle.js';
+import {wealthAt} from './cartovox-city-wealth.js';
 import {townWallClearance,wallCircuit} from './cartovox-settlement-outline.js';
 import {siteAbbey} from './cartovox-city-abbey.js';
 import * as Det from './cartovox-settlement-math.js';
@@ -1533,6 +1534,21 @@ function districtWards(blocks,spec,centre,water){
  if(spec.harbour)harbourWarehouses(blocks,spec.harbour);
  // The trades' quarters the plan placed city-wide (tannery, smithy, shambles, guild).
  if(spec.trades?.length)tradeQuarters(blocks,spec.trades,water);
+ // The plan's wealth field decides the ordinary blocks: rich ground takes a few large
+ // garden estates, poor ground narrow close-packed cottages. Block-specific trades,
+ // squares and landmarks keep their own wards.
+ if(spec.wealth){
+  const ordinary=new Set(['residential','craft','townhouse','slum','suburb']);
+  for(const b of blocks){
+   const w=wealthAt(spec.wealth,b.centroid,{upslope:spec.upslope||0,shoreShare:spec.shoreShare||0});
+   b.wealth=w;
+   if(!ordinary.has(b.ward)||b.principal)continue;
+   if(w>=.62)b.ward='estate';
+   else if(w>=.53)b.ward='gentry';
+   else if(w<=.44)b.ward='slum';
+   else if(w<=.5&&b.ward==='residential')b.ward='townhouse';
+  }
+ }
  for(const plaza of spec.plazas||[])for(const b of blocks)if(pointInRing(b.centroid,plaza.ring))b.ward='market';
  for(const mark of spec.landmarks||[]){
   let best=null,bestD=Infinity;

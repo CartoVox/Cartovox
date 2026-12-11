@@ -436,7 +436,7 @@ export function subdivideBlock(block,streams,options={}){
  // A high street's town houses stand on burgage plots (BURGAGE), unless a trade has
  // taken the block since.
  const burgage=!!block.burgage&&block.ward==='townhouse';
- const ward=burgage?BURGAGE:table[block.ward]||table.residential;
+ let ward=burgage?BURGAGE:table[block.ward]||table.residential;
  if(ward.open||!ward.lot)return [];
  // A church stands in its churchyard, which is the whole block (cartovox-settlement-
  // buildings.js raises the church in it). Cut into plots it was one small T among houses.
@@ -459,6 +459,12 @@ export function subdivideBlock(block,streams,options={}){
   // other part's yard, and its house stood off every street. Its ground is backland.
   return [...subdivideBlock({...special.use,special:true},streams,options),...subdivideBlock({...special.rest,special:true},streams,options)]
    .filter(lot=>lot.frontage).map((lot,k)=>({...lot,index:k}));
+ }
+ // Wealthed ground takes larger plots with more open garden, poor ground smaller ones
+ // with less; the ward's own lot and coverage are the middle of the range.
+ if(!burgage&&Number.isFinite(block.wealth)){
+  const w=Math.max(0,Math.min(1,block.wealth));
+  ward={...ward,lot:ward.lot*(.7+.8*w),coverage:Math.min(.92,ward.coverage*(1.25-.65*w))};
  }
  // A ward that sets its plots' frontage (`width`, the burgage's) keeps to it.
  const params={

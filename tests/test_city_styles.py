@@ -73,6 +73,7 @@ for(const style of styles.CITY_STYLES){
   districts:layout?.districts?.length??0,townWalls:townWalls.length,
   gates:townWalls.reduce((sum,w)=>sum+(w.gates||[]).length,0),
   moat:layout?.moat?.kind||'none',citadel:layout?.citadel?.moat||null,
+  kasbah:(layout?.walls||[]).some(w=>w.kasbah),
   plazas:made.intent.plazas.length,landmarks:made.intent.landmarks.map(m=>m.kind),
   arterials:made.intent.arterials.map(a=>({class:a.class,width:a.width})),
   notes:layout?.diagnostics||[],eras:made.intent.eras.length,
@@ -100,7 +101,8 @@ out(rows);
 
     medina = by['walled-medina']
     assert medina['style'] == 'walled-medina'
-    assert (medina['townWalls'], medina['gates'], medina['moat']) == (1, 2, 'none')
+    assert (medina['townWalls'], medina['gates'], medina['moat']) == (2, 3, 'none')
+    assert medina['citadel'] is None and medina['kasbah'] is True
     assert 'temple' in medina['landmarks']
     assert any(line['class'] == 'avenue' for line in medina['arterials'])
 
@@ -203,7 +205,7 @@ out({savedStyle:saved.recipe.cityStyle,first:planOf(made),again:planOf(again)});
 """, timeout=300)
     assert result['savedStyle'] == 'walled-medina'
     assert result['again'] == result['first']
-    assert result['first']['moat'] == 'none' and result['first']['gates'] == 2
+    assert result['first']['moat'] == 'none' and result['first']['gates'] == 3
 
 
 def test_an_unknown_style_is_refused():

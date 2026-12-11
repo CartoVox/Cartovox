@@ -9,6 +9,7 @@ import {DISTRICT_TYPES,DISTRICT_TYPE,districtTypeLabel,PATTERNS,ROAD_CLASSES,CRO
 import {ui} from './city-tools-overlay.js';
 import {STAMP_KINDS,STAMP_SHAPES,stampFootprint} from './cartovox-city-plots.js';
 import {STAMP_KIND_LABELS,STAMP_SHAPE_LABELS} from './city-tools-plot.js';
+import {wealthAt} from './cartovox-city-wealth.js';
 // A figure from toFixed in the reader's decimal mark (web/formatting.js).
 const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
@@ -294,6 +295,7 @@ export function createInspector(container,ctx){
   if(sel.point){
    const ground=ctx.groundAt(sel.point);
    if(ground)figures([[t('Ground'),t('{height} m above the sea',{height:Math.round(ground.height)})],[t('Slope'),t('{grade}%',{grade:decimalText((ground.slope*100).toFixed(1))})],[t('Buildable'),ground.buildable?t('Yes'):t('No')]]);
+   if(header.plan?.wealth)figures([[t('Wealth'),decimalText((wealthAt(header.plan.wealth,sel.point)*100).toFixed(0))+'%']]);
   }
   if(sel.kind==='terrainEdits')groundList(intent,sel);
  }

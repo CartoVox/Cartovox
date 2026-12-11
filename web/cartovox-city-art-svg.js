@@ -128,7 +128,12 @@ export async function opsToSvg(ops,{box,width,height,style='plan',paper='#ffffff
   const d=pathData(op,map,k);
   if(!d)return;
   let clip='';
-  if(op.clip){const id=`c${clipCount++}`;defs.push(`<clipPath id="${id}"><path d="${d}"/></clipPath>`);clip=` clip-path="url(#${id})"`;}
+  if(op.mask){
+   const id=`c${clipCount++}`;
+   const md=pathData({kind:'polygons',source:{rings:op.mask.rings}},map,k);
+   defs.push(`<clipPath id="${id}"><path d="${md}" clip-rule="evenodd"/></clipPath>`);
+   clip=` clip-path="url(#${id})"`;
+  }else if(op.clip){const id=`c${clipCount++}`;defs.push(`<clipPath id="${id}"><path d="${d}"/></clipPath>`);clip=` clip-path="url(#${id})"`;}
   const width_=Math.max((op.width||0)*k,op.minPx||0);
   const cap=op.cap||'butt',join=op.cap==='round'||op.kind==='circles'?'round':'miter';
   let paint;

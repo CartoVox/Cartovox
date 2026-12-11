@@ -442,6 +442,13 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
    ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:style.waterEdge,width:1,minPx:.75,source:{rings:islands}});
   }
  }
+ // Fields are cut to the glacis's smooth outer edge, not the field lattice's stairs.
+ const glacis=(extra.header?.plan?.walls||[]).map(w=>w.glacis?.outer).filter(Array.isArray);
+ if(glacis.length){
+  const [fx,fy,fw,fh]=field.extent;
+  const mask={rings:[[[fx-10,fy-10],[fx+fw+10,fy-10],[fx+fw+10,fy+fh+10],[fx-10,fy+fh+10]],...glacis]};
+  for(const op of ops)if(op.layer===LAYERS.fields)op.mask=mask;
+ }
  return ops;
 }
 

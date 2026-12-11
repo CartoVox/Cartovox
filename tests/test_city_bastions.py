@@ -63,7 +63,8 @@ out({trace:wall?.trace,fronts:wall?.curtains?.length,tracePoints:wall?.ring?.len
  onCurtain:(wall?.gates||[]).every(g=>curtain.has(g.curtain)),
  inFront:(wall?.ravelins||[]).every(r=>(wall?.gates||[]).some(g=>Math.hypot(r.gate[0]-g.point[0],r.gate[1]-g.point[1])<1)),
  scarp,ravelinIn,contains:bastions.every(p=>inside(p,outer)),
- ditch:wall?.ditch?.width_m,glacis:wall?.glacis?.width_m});
+ ditch:wall?.ditch?.width_m,glacis:wall?.glacis?.width_m,front:wall?.bastions?.[0]?.front_m,
+ gateT:(wall?.gates||[]).map(g=>{const c=(wall.curtains||[]).find(c=>c.id===g.curtain);if(!c)return null;const dx=c.b[0]-c.a[0],dy=c.b[1]-c.a[1];return ((g.point[0]-c.a[0])*dx+(g.point[1]-c.a[1])*dy)/(dx*dx+dy*dy);})});
 """)
     assert result['trace'] == 'bastioned'
     assert result['fronts'] == result['bastions']
@@ -71,7 +72,10 @@ out({trace:wall?.trace,fronts:wall?.curtains?.length,tracePoints:wall?.ring?.len
     assert (result['gates'], result['ravelins']) == (4, 4)
     assert result['onCurtain'] is True and result['inFront'] is True
     assert result['scarp'] is True and result['contains'] is True and result['ravelinIn'] is True
-    assert result['ditch'] == 16 and result['glacis'] == 110
+    assert result['glacis'] == 110
+    assert 22 <= result['ditch'] <= 55
+    assert 0.12 <= result['ditch'] / result['front'] <= 0.19
+    assert all(0.3 <= t <= 0.7 for t in result['gateT']), result['gateT']
 
 
 def test_each_gate_road_runs_out_to_the_plan_edge():
@@ -101,6 +105,7 @@ const inside=(p,ring)=>{let odd=false;for(let i=0,j=ring.length-1;i<ring.length;
 const centroids=[];
 for(const bytes of made.chunks.values()){
  const c=doc.decodeChunk(bytes);
+ if(String(c.district||'').startsWith('shanty'))continue;
  for(let i=0;i<c.blocks.count;i++){
   const ring=doc.ringOf(c,'blocks',i);
   centroids.push([ring.reduce((s,p)=>s+p[0],0)/ring.length,ring.reduce((s,p)=>s+p[1],0)/ring.length]);
@@ -147,3 +152,15 @@ out({plots,glacis:wall.glacis.outer.length});
 """)
     assert result['plots'] == 0
     assert result['glacis'] >= 10
+
+def test_the_fields_are_masked_to_the_glacis_edge():
+    result = run("""
+const made=await city.generateCity({version:1,recipe:recipeFor(3000,{cityStyle:'star-fort'})});
+const {loadDocView,opsForBox}=await import('./web/cartovox-city-tiles.js');
+const wall=(made.header.plan.walls||[]).find(w=>w.id==='style-star-fort-wall');
+const view=loadDocView(made.header,{terrain:made.terrainFiles,chunks:Object.fromEntries(made.chunks)});
+const {ops}=opsForBox(view,[-400,-400,400,400],1,'plan',{labels:false,relief:false});
+out({masked:ops.filter(op=>op.mask).length,outer:wall.glacis.outer.length});
+""")
+    assert result['masked'] > 0
+    assert result['outer'] >= 10

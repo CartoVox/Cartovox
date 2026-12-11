@@ -219,7 +219,8 @@ async function writeOps(doc,w,ops,{toPage,k,cm,style,sans,frame}){
    paint=`${w.alpha(alpha*own)}${set}\n${path}\n${verb}`;
   }
   const prefix=op.texture?w.alpha(alpha):'';
-  w.push(`q ${frame} cm ${prefix}\n${op.clip?`${path}\nW n\n`:''}${paint}\nQ`);
+  const mask=op.mask?tracePath(w,{kind:'polygons',source:{rings:op.mask.rings}},true,(op.minPx||0)*PX_PT/2/k):'';
+  w.push(`q ${frame} cm ${prefix}\n${mask?`${mask}\nW* n\n`:''}${op.clip?`${path}\nW n\n`:''}${paint}\nQ`);
  }
 }
 

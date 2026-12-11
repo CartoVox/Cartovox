@@ -104,7 +104,7 @@ export function offsetOutline(ring, offset) {
  * - ditch: {inner, outer, width_m}; glacis: {inner, outer, width_m};
  * - ravelins: added by the planner once the roads choose their gates.
  */
-export function bastionedTrace({radius, fronts = null, ditchM = 16, glacisM = 110,
+export function bastionedTrace({radius, fronts = null, ditchM = null, glacisM = 110,
   faceShare = 1 / 3, flankShare = 1 / 6, projectionShare = 0.2} = {}) {
   const R = Math.max(80, Number(radius) || 0);
   const n = fronts == null ? frontsForCircuit(TAU * R)
@@ -176,13 +176,16 @@ export function bastionedTrace({radius, fronts = null, ditchM = 16, glacisM = 11
   const trace = [];
   for (const bastion of bastions) trace.push(...bastion.ring);
   const traceRound = trace.map(round);
-  const ditchOuter = offsetOutline(traceRound, ditchM);
+  // A ditch a hairline at fort scale is no ditch: a seventh of a front, with a floor
+  // and ceiling in metres so a small fort still has a ditch and a great one no sea.
+  const ditchWidth = ditchM == null ? Math.max(22, Math.min(55, frontsData[0].F / 7)) : ditchM;
+  const ditchOuter = offsetOutline(traceRound, ditchWidth);
   const glacisOuter = offsetOutline(ditchOuter, glacisM);
   return {
     fronts: n, radius: R,
     trace: traceRound,
     bastions, curtains, ravelins: [],
-    ditch: {inner: traceRound, outer: ditchOuter, width_m: ditchM},
+    ditch: {inner: traceRound, outer: ditchOuter, width_m: Math.round(ditchWidth * 100) / 100},
     glacis: {inner: ditchOuter, outer: glacisOuter, width_m: glacisM},
   };
 }

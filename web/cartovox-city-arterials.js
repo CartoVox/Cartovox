@@ -383,6 +383,15 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
    works=bastionedTrace({radius:radius+Math.max(3*grid.cell,30),
     fronts:frontsForCircuit(2*Math.PI*(radius+Math.max(3*grid.cell,30)))});
    rings=[works.trace];
+  }else if(k>=0&&wall.circuit==='kasbah'){
+   // A quarter wall at the built town's north-west edge: the medina's kasbah precinct.
+   // It is a rectangle inside the town wall, with its own gates where roads cross it.
+   const member=i=>foot.inside[i]===1&&foot.era[i]<=k;
+   const union=cells.filter(member);
+   let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+   for(const i of union){const c=i%grid.cols,r=(i-c)/grid.cols,x=grid.origin[0]+(c+.5)*grid.cell,y=grid.origin[1]+(r+.5)*grid.cell;x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);}
+   const pad=Math.max(3*grid.cell,36),w=Math.min(150,Math.max(70,(x1-x0)*.32)),h=Math.min(140,Math.max(70,(y1-y0)*.3));
+   rings=[[[x0+pad,y0+pad],[x0+pad+w,y0+pad],[x0+pad+w,y0+pad+h],[x0+pad,y0+pad+h]]];
   }else if(k>=0&&wall.circuit==='rect'){
    // A planned rectangular circuit round the built grid: the era's own bounding box,
    // stood off the houses. A style asks for it; the planner's auto circuit is the
@@ -416,13 +425,14 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
    // Where an older wall already stands along this circuit (both follow the same cliff
    // or shore), the newer wall joins it there rather than running beside it; along a
    // sea or lake shore the water is the defence, and the quays stand there instead.
-   const runs=freeRuns(ring,[...walls.map(w=>w.ring),...shores],Math.max(30,3*grid.cell));
+   const runs=wall.circuit==='kasbah'?null:freeRuns(ring,[...walls.map(w=>w.ring),...shores],Math.max(30,3*grid.cell));
    if(runs&&!runs.length)return;
    const paths=runs||[[...ring,ring[0]]];
    // The way along a wall is a main street's width beside it, not an avenue's.
    paths.forEach((points,k)=>lines.push({id:k?`${roadId}-${k+1}`:roadId,points,class:'main',width:Math.round(RING_M*scale)+WALL_M,kind:'ring',wall:id}));
    walls.push({id,era:wall.era,ring,...(runs?{runs}:{}),gates:[],length_m:Math.round(paths.reduce((sum,p)=>sum+lineLength(p),0)),demolished:!!wall.demolished,arterial:roadId,
-    ...(works?{trace:'bastioned',bastions:works.bastions,curtains:works.curtains,ditch:works.ditch,glacis:works.glacis}:{})});
+    ...(works?{trace:'bastioned',bastions:works.bastions,curtains:works.curtains,ditch:works.ditch,glacis:works.glacis}:{}),
+    ...(wall.circuit==='kasbah'?{kasbah:true}:{})});
   });
  }
 
@@ -441,6 +451,7 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
 
  // Gates: where a road crosses a wall's line.
  for(const wall of walls){
+  if(wall.kasbah)continue;
   for(const ring of wall.runs||[[...wall.ring,wall.ring[0]]])for(const line of lines){
    if(line.kind==='ring'||line.kind==='outline')continue;
    for(let i=1;i<line.points.length;i++)for(let j=1;j<ring.length;j++){
@@ -454,6 +465,7 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
  // its gate there; a town wall with no gate had no way in or out.
  if(recipe.cityStyle){
   for(const wall of walls){
+   if(wall.kasbah)continue;
    const ring=[...wall.ring,wall.ring[0]];
    for(const line of lines){
     if(line.kind!=='radial'||line.points.length<2)continue;
@@ -473,20 +485,50 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
    }
   }
  }
- // A bastioned wall's gates sit in its curtains, never in a bastion's face. Snap
- // each crossing (and each gate carried out to a high road) to the nearest curtain;
- // its ravelin stands in the ditch before it.
+ // A walled kasbah is a precinct: it needs a way in even if no high road crosses it.
+ for(const wall of walls){
+  if(!wall.kasbah||wall.gates.length)continue;
+  const ring=wall.ring;
+  wall.gates.push({point:[Math.round((ring[0][0]+ring[1][0])/2*100)/100,Math.round((ring[0][1]+ring[1][1])/2*100)/100],arterial:null});
+ }
+ // A bastioned wall's gates sit in its curtains, never in a bastion's face, and a
+ // gate stood at a curtain's end reads as a gate in the flank: centre it between the
+ // two bastions. If two gates share a curtain they take places either side of its
+ // middle. The high road's end moves with its gate.
  for(const wall of walls){
   if(wall.trace!=='bastioned')continue;
-  const ravelins=[];
-  wall.gates=wall.gates.map(gate=>{
+  const groups=new Map();
+  for(const gate of wall.gates){
    const near=nearestCurtain(wall,gate.point);
-   if(!near)return gate;
-   const placed={...gate,point:[Math.round(near.point[0]*100)/100,Math.round(near.point[1]*100)/100],curtain:near.curtain.id};
-   const curtain=wall.curtains.find(row=>row.id===near.curtain.id);
-   if(curtain)ravelins.push(ravelinForGate(placed.point,curtain,{ditchM:wall.ditch?.width_m||16}));
-   return placed;
-  });
+   if(!near)continue;
+   const list=groups.get(near.curtain.id);
+   if(list)list.push(gate);else groups.set(near.curtain.id,[gate]);
+  }
+  const ravelins=[];
+  for(const [id,gates] of groups){
+   const curtain=wall.curtains.find(row=>row.id===id);
+   if(!curtain)continue;
+   gates.forEach((gate,k)=>{
+    const t=gates.length===1?.5:.35+.3*(k/(gates.length-1));
+    const at=[curtain.a[0]+(curtain.b[0]-curtain.a[0])*t,
+      curtain.a[1]+(curtain.b[1]-curtain.a[1])*t];
+    const point=[Math.round(at[0]*100)/100,Math.round(at[1]*100)/100];
+    const line=lines.find(row=>row.id===gate.arterial);
+    if(line&&line.points.length){
+     let end=-1,best=Infinity;
+     for(const i of [0,line.points.length-1]){
+      const d=Det.hypot(line.points[i][0]-gate.point[0],line.points[i][1]-gate.point[1]);
+      if(d<best){best=d;end=i;}
+     }
+     if(end>=0&&best<20)line.points[end]=point;
+    }
+    const placed={...gate,point,curtain:curtain.id};
+    const ravelin=ravelinForGate(point,curtain,{ditchM:wall.ditch?.width_m||16});
+    if(gates.length>1)ravelin.id=`${ravelin.id}-${k+1}`;
+    ravelins.push(ravelin);
+    wall.gates[wall.gates.indexOf(gate)]=placed;
+   });
+  }
   wall.ravelins=ravelins;
  }
  return {lines,nodes,walls,bridges,harbour:harbour===null?null:cellCentre(grid,harbour),centreCell:root,tree};

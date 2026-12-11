@@ -268,6 +268,8 @@ export function finishHeader({input,intent,layout,districts,people,population,te
   intent,
   plan:{footprint:layout.footprint,arterials:layout.arterials,districts,walls:layout.walls,bridges:layout.bridges,harbours:layout.harbours,
    eras:layout.eras,centres:layout.centres,people_scale:layout.people_scale,planned_from:recipeKey(recipe),
+   ...(layout.wealth?{wealth:layout.wealth}:{}),
+   ...(layout.shanties?{shanties:layout.shanties}:{}),
    ...(layout.moat?{moat:layout.moat}:{}),
    ...(layout.area_km2!==undefined?{area_km2:layout.area_km2}:{}),
    ...(layout.citadel?{citadel:layout.citadel}:{}),

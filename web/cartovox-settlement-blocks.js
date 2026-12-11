@@ -26,6 +26,9 @@ export const WARDS={
  craft:     {lot:130,  sigma:.30, coverage:.62, setback:1,  strategy:'comb', forms:['rect','L'],         align:true,  jitter:.4,  terrace:true},
  townhouse: {lot:100,  sigma:.25, coverage:.7,  setback:.5, strategy:'comb', forms:['rect'],             align:true,  jitter:.2,  terrace:true},
  gentry:    {lot:380,  sigma:.35, coverage:.32, setback:4,  strategy:'obb',  forms:['L','U','T'],        align:true,  jitter:0},
+ // A rich block's garden estate: a few large plots with their houses well back, the
+ // open ground inside the plots green (cartovox-city-paint.js, wealth).
+ estate:    {lot:1300, sigma:.22, coverage:.17, setback:7,  strategy:'obb',  forms:['U','T'],            align:true,  jitter:0},
  manor:     {lot:1800, sigma:.2,  coverage:.2,  setback:9,  strategy:'obb',  forms:['U','T'],            align:true,  jitter:0},
  temple:    {lot:800,  sigma:.2,  coverage:.28, setback:6,  strategy:'obb',  forms:['T'],                align:true,  jitter:0},
  docks:     {lot:210,  sigma:.30, coverage:.64, setback:.5, strategy:'comb', forms:['rect','L'],         align:true,  jitter:.3,  terrace:true},

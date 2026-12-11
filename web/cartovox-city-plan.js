@@ -30,6 +30,7 @@ import {siteCitadel,citadelPlan} from './cartovox-city-citadel.js';
 import {applyCityStyle,cityStyleOf} from './cartovox-city-styles.js';
 import * as Det from './cartovox-settlement-math.js';
 import {note} from './cartovox-settlement-notes.js';
+import {buildWealthModel} from './cartovox-city-wealth.js';
 
 /* The recipe validator caps population at today's Settlement Studio limit; the city's own
    cap is checked here and the rest of the recipe is checked by that validator. */
@@ -526,6 +527,61 @@ function fillTraceFootprint(grid,foot,{eras,era,wall}){
   foot.reached=foot.placed>=foot.need*.995;
  }
  return added;
+}
+
+/* An irregular cluster of poor plots beside a gate road, beyond the ditch and glacis:
+   the houses that grow up outside a wall. Deterministic from the city seed; the number
+   and the people in them grow with the town. */
+function planShantyClusters({field,net,specs,eras,population,citySeed,recipe}){
+ if(!recipe.settlement.shantyClusters||!net.walls?.length)return [];
+ const wall=[...net.walls].sort((a,b)=>{
+  const span=r=>{const xs=r.map(p=>p[0]),ys=r.map(p=>p[1]);return Math.max(...xs)-Math.min(...xs)+Math.max(...ys)-Math.min(...ys);};
+  return span(b.ring)-span(a.ring);
+ })[0];
+ if(!wall?.gates?.length)return [];
+ const glacis=wall.glacis?.outer||null,moat=wall.ditch?.outer||null;
+ const inside=(p,ring)=>ring?.length>=3&&pointInRing(p,ring);
+ const dry=p=>!field.isWet(p);
+ const clear=p=>!inside(p,wall.ring)&&!(glacis&&inside(p,glacis))&&!(moat&&inside(p,moat))&&dry(p);
+ const count=Math.max(1,Math.min(6,Math.round(population/10000)));
+ const total=Math.max(6,Math.round(population*.006));
+ const out=[];
+ const gates=wall.gates;
+ for(let g=0;g<Math.min(gates.length,count);g++){
+  const gate=gates[g],curtain=(wall.curtains||[]).find(c=>c.id===gate.curtain);
+  const outward=curtain?.outward||(()=>{const L=Det.hypot(gate.point[0],gate.point[1])||1;return [gate.point[0]/L,gate.point[1]/L];})();
+  const side=[-outward[1],outward[0]];
+  const seed=districtSeed(citySeed,`shanty-${g}`);
+  let h=seed>>>0;const rnd=()=>{h=(Math.imul(h,1664525)+1013904223)>>>0;return h/4294967296;};
+  const radius=16+rnd()*8,n=5+Math.floor(rnd()*3),turn=rnd()*Math.PI*2;
+  const clearCircle=at=>clear(at)&&[0,Math.PI/2,Math.PI,Math.PI*1.5].every(a=>clear([
+   at[0]+Det.cos(a)*(radius+8),at[1]+Det.sin(a)*(radius+8)]));
+  let centre=null;
+  for(const latSign of [1,-1]){
+   for(let d=30;d<=320&&!centre;d+=6){
+    for(const lat of [16,26,38,52]){
+     const p=[gate.point[0]+outward[0]*d+side[0]*lat*latSign,gate.point[1]+outward[1]*d+side[1]*lat*latSign];
+     if(clearCircle(p)){centre=p;break;}
+    }
+   }
+   if(centre)break;
+  }
+  if(!centre)continue;
+  const boundary=[];
+  for(let k=0;k<n;k++){
+   const a=turn+k*Math.PI*2/n+(rnd()-.5)*.14,r=radius*(.8+rnd()*.35);
+   boundary.push([Math.round((centre[0]+Det.cos(a)*r)*100)/100,Math.round((centre[1]+Det.sin(a)*r)*100)/100]);
+  }
+  if(!boundary.every(clear))continue;
+  const id=`shanty-${wall.id||'wall'}-${g+1}`;
+  const people=Math.max(4,Math.round(total/count));
+  specs.push({district:id,type:'slums',seed:districtSeed(citySeed,id),recipe,boundary,
+   edges:boundary.map(()=>0),pattern:'organic',density:1.7,people,era:Math.max(0,eras.length-1),
+   centre:[Math.round(centre[0]*100)/100,Math.round(centre[1]*100)/100],water:[],steep:[],
+   plazas:[],landmarks:[],ports:[],shanty:true});
+  out.push({id,boundary,centre,people});
+ }
+ return out;
 }
 
 /* A closed line round `ring`, pushed `offset` metres out from `centre`: a wall's moat. */
@@ -1044,8 +1100,8 @@ export function planCity(raw){
  let moat=null;
  const moatKind=recipe.settlement.wallMoat;
  if((moatKind==='wet'||moatKind==='dry')&&net.walls.length){
-  const width=moatKind==='wet'?16:10;
   const star=net.walls.find(w=>w.trace==='bastioned');
+  const width=star?Math.round(Number(star.ditch?.width_m)||0)||16:moatKind==='wet'?16:10;
   const line=roundPoints(star?offsetOutline(star.ring,width/2):moatRing(net.walls[0].ring,width/2+3,[0,0]));
   moat={kind:moatKind,width_m:width,line,...(star?{scarp:net.walls[0].ring,counterscarp:star.ditch?.outer||[]}:{})};
   if(moatKind==='wet')field=withWater(field,[{id:'moat',kind:'canal',source:'style',centreline:line,width_m:width}]);
@@ -1131,12 +1187,13 @@ export function planCity(raw){
   return {id:line.id,points,class:line.class,width:line.width,kind:line.kind,...(line.locked?{locked:true}:{}),...(steps.length?{steps}:{})};
  });
  specs.unshift({district:'arterials',type:'network',seed:districtSeed(citySeed,'arterials'),recipe,boundary:null,pattern:'network',density:1,ports:[],people:0,network});
+ const shanties=planShantyClusters({field,net,specs,eras,population,citySeed,recipe});
  // The footprint's outline and the sheet round it, from the plan alone, so a district
  // redrawn later never moves the sheet.
  const cells=[];for(let i=0;i<grid.n;i++)if(foot.inside[i])cells.push(i);
  const footprint=traceLoops(grid,i=>foot.inside[i]===1,cells).filter(loop=>loopArea(loop)>=(targetArea?1:10000)).map(loop=>roundPoints(simplifyRing(loop,grid.cell*.5)));
  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
- for(const ring of [...footprint,...network.map(l=>l.points)])for(const p of ring){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}
+ for(const ring of [...footprint,...network.map(l=>l.points),...shanties.map(s=>s.boundary)])for(const p of ring){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}
  const pad=Math.max(300,.08*Math.max(x1-x0,y1-y0)),[fx,fy,fw,fh]=field.extent;
  let ex0=Math.max(fx,Math.floor(x0-pad)),ey0=Math.max(fy,Math.floor(y0-pad)),ex1=Math.min(fx+fw,Math.ceil(x1+pad)),ey1=Math.min(fy+fh,Math.ceil(y1+pad));
  // A replan never shrinks the sheet, so the tiles of the city round an edit stay put.
@@ -1203,15 +1260,29 @@ export function planCity(raw){
   }
   citadelLayout={plan:{...kept,district:home?.district??null},walls:curtain};
  }
+ // The wealth field: a pure function of the plan's own places, roads, walls and water.
+ // A style opts in; As grown without the knob plans exactly as it did.
+ let wealth=null;
+ if(recipe.settlement.wealthField){
+  const allGates=[...net.walls.flatMap(w=>w.gates||[]),...(citadelLayout?.walls||[]).flatMap(w=>w.gates||[])];
+  const landmarks=[...(intent.landmarks||[]),...(citadelLayout?.plan?.at?[{point:citadelLayout.plan.at,kind:'citadel'}]:[])];
+  const wallReach=Math.max(0,...net.walls.flatMap(w=>(w.ring||[]).map(p=>Det.hypot(p[0],p[1]))));
+  wealth=buildWealthModel({radius:Math.max(150,wallReach||radius),plazas:[...(intent.plazas||[]),{point:market}],landmarks,
+   arterials:network,walls:[...net.walls.map(w=>w.ring),...(citadelLayout?.walls||[])],
+   gates:allGates,trades,flow,water:field.water,seed:citySeed});
+  for(const spec of specs)if(spec.boundary)spec.wealth=wealth;
+ }
  const layout={
   eras,people_scale:scale,extent:[ex0,ey0,ex1-ex0,ey1-ey0],footprint,
+  ...(wealth?{wealth}:{}),
+  ...(shanties.length?{shanties}:{}),
   // Drawn outlines are simplified and can enclose lakes. Only occupied
   // growth cells count toward the author's urban area.
   ...(targetArea?{area_km2:cells.length*grid.cell*grid.cell/1e6}:{}),
   arterials:{nodes:net.nodes.map(n=>({...n,point:[round2(n.point[0]),round2(n.point[1])]})),edges:network,
    ports:parts.ports.map(p=>({id:p.id,arterial:p.arterial,s:p.s,point:[round2(p.point[0]),round2(p.point[1])],districts:p.districts}))},
   walls:[...net.walls.map(w=>({id:w.id,era:w.era,ring:roundPoints(w.ring),...(w.runs?{runs:w.runs.map(roundPoints)}:{}),gates:w.gates.map(g=>({point:[round2(g.point[0]),round2(g.point[1])],arterial:g.arterial,...(g.curtain?{curtain:g.curtain}:{})})),length_m:w.length_m,demolished:w.demolished,arterial:w.arterial,
-    ...(w.trace==='bastioned'?{trace:'bastioned',bastions:w.bastions,curtains:w.curtains,ravelins:w.ravelins,ditch:w.ditch,glacis:w.glacis}:{})})),
+    ...(w.trace==='bastioned'?{trace:'bastioned',bastions:w.bastions,curtains:w.curtains,ravelins:w.ravelins,ditch:w.ditch,glacis:w.glacis}:{}),...(w.kasbah?{kasbah:true}:{})})),
    ...(citadelLayout?.walls||[])],
   ...(citadelLayout?{citadel:citadelLayout.plan}:{}),
   // The high roads' bridges, and those a world road crosses on its way out of the town.

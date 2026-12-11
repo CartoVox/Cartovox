@@ -131,7 +131,7 @@ def test_city_styles_choose_each_plan_and_show_its_signature(atlas_page):
                 expect(page.locator('#city-inspection-panel')).to_contain_text(
                     page.evaluate("(term) => AtlasInterfaceLanguage.t(term)", term), timeout=10000)
         elif style_id == 'walled-medina':
-            assert (plan['townWalls'], plan['gates'], plan['moat']) == (1, 2, 'none')
+            assert (plan['townWalls'], plan['gates'], plan['moat']) == (2, 3, 'none')
             assert 'temple' in plan['landmarks']
             assert 'avenue' in plan['arterialClasses']
         elif style_id == 'castle-town':
@@ -171,5 +171,5 @@ def test_city_styles_choose_each_plan_and_show_its_signature(atlas_page):
     assert reopened == 'walled-medina'
     expect(page.locator('#city-plan-style')).to_have_value('walled-medina')
     saved_plan = _read_plan(page, 'walled-medina')
-    assert (saved_plan['townWalls'], saved_plan['gates'], saved_plan['moat']) == (1, 2, 'none')
+    assert (saved_plan['townWalls'], saved_plan['gates'], saved_plan['moat']) == (2, 3, 'none')
     assert scan(page) == [], format_rows(scan(page))
