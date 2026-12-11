@@ -132,6 +132,10 @@
 
   /* Screen pixels kept clear round every name on screen. */
   const CLEAR_PX = 2;
+  /* Screen pixels a name keeps inside the drawn world's edge, past its
+     letters' halo: corners only just on the map left "Aearond Horn" sitting
+     on the top edge of Equal Earth, its halo cut by the outline (QA116S). */
+  const EDGE_PX = 6;
   /* The workspace's own panels over the map (the task rail, the Planet
      card, the dock and its key): a name under one could not be read, so
      each counts as a name already set (here and in the Landmarks overlay,
@@ -171,8 +175,9 @@
     for (const entry of order) {
       const boxes = entry.boxes || [];
       if (!boxes.length) continue;
-      const inside = boxes.every(box => onMap(box[0], box[1]) && onMap(box[2], box[1])
-        && onMap(box[0], box[3]) && onMap(box[2], box[3]));
+      const inside = boxes.every(([x0, y0, x1, y1]) => onMap(x0 - EDGE_PX, y0 - EDGE_PX)
+        && onMap(x1 + EDGE_PX, y0 - EDGE_PX) && onMap(x0 - EDGE_PX, y1 + EDGE_PX)
+        && onMap(x1 + EDGE_PX, y1 + EDGE_PX));
       if (!inside || boxes.some(hits)) continue;
       boxes.forEach(file);
       kept.add(entry);
@@ -924,5 +929,5 @@
     return controller.init();
   }
 
-  return { create, start, labelZoom, nameZoom, declutter, insideCloseView, CHROME_SELECTOR, fractionToLatLon, broken, partedOn, stepClear, namePath, STORE_KEY, HEIGHTS_KEY, REGIONS_KEY };
+  return { create, start, labelZoom, nameZoom, declutter, EDGE_PX, insideCloseView, CHROME_SELECTOR, fractionToLatLon, broken, partedOn, stepClear, namePath, STORE_KEY, HEIGHTS_KEY, REGIONS_KEY };
 }));

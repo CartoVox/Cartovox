@@ -390,3 +390,24 @@ console.log(JSON.stringify([
     result = subprocess.run(["node", "-e", script, str(ROOT / "web" / "map-names.js")],
                             capture_output=True, text=True, check=True)
     assert json.loads(result.stdout) == [True, False, False, False, True]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node to run the browser module")
+def test_a_name_keeps_clear_of_the_maps_edge_not_just_inside_it():
+    """"Aearond Horn" sat on Equal Earth's top edge: its box's corners were
+    just on the map, so its halo was cut by the outline (QA116S turn 2)."""
+    script = """
+const api = require(process.argv[1]);
+const entry = (id, box) => ({ label: { id, priority: 50 }, boxes: [box] });
+const onMap = (x, y) => x >= 0 && y >= 0 && x <= 1000 && y <= 500;
+const kept = api.declutter([
+  entry('top', [100, 1, 180, 13]), entry('left', [2, 200, 80, 212]),
+  entry('bottom', [300, 488, 380, 499]), entry('clear', [400, 8, 460, 20]),
+], onMap).map(e => e.label.id);
+process.stdout.write(JSON.stringify({ kept, edge: api.EDGE_PX }));
+"""
+    result = subprocess.run(["node", "-e", script, str(ROOT / "web" / "map-names.js")],
+                            check=True, capture_output=True, text=True)
+    out = json.loads(result.stdout)
+    assert out["kept"] == ["clear"]
+    assert out["edge"] >= 4
