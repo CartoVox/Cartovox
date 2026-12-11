@@ -27,3 +27,18 @@ out(rows);
 def test_a_scene_relief_layer_can_be_saved_in_a_standalone_scene():
     from world.scene_projects import require_local
     require_local({'layers': ['scene', 'objects', 'scene_relief'], 'appearance': {'scene': {'space': 'local'}}})
+
+
+def test_a_city_scene_keeps_the_citys_style_roofs_and_squares():
+    result = run("""
+const made=await city.generateCity({version:1,recipe:recipeFor(3000,{cityStyle:'star-fort'})});
+const sheet=await import('./web/city-sheet.js');
+const [x,y,w,h]=made.header.frame.extent,source=sheet.settlementSource(made,[x,y,x+w,y+h],{});
+const features=source.geojson.features;
+out({style:source.geojson.metadata.cartovox_generator.recipe.cityStyle,
+ roofs:features.filter(f=>f.properties?.roof?.ranges?.length).length,
+ squares:features.filter(f=>f.properties?.kind==='market'||f.properties?.role==='market-place').length,
+ buildings:features.filter(f=>f.properties?.kind==='house').length});
+""", timeout=300)
+    assert result['style'] == 'star-fort'
+    assert result['buildings'] > 100 and result['roofs'] > 0 and result['squares'] > 0, result

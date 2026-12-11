@@ -247,6 +247,11 @@ export function cityFeatures(doc,box,{names={},fields=false,extras=[],castle=nul
 function sheetRecipe(header,palette){
  const recipe=structuredClone(header.recipe);
  recipe.settlement={...recipe.settlement,population:Math.max(1,Math.min(RECIPE_POPULATION,Math.round(Number(recipe.settlement?.population)||1)))};
+ // A named city style's world context carries design inputs, not the
+ // settlement maker's version: give the sheet the version it validates.
+ if(recipe.worldContext&&typeof recipe.worldContext==='object'&&!Array.isArray(recipe.worldContext))
+  recipe.worldContext={...recipe.worldContext,version:1,
+   design:{forest_fraction:.3,farm_fraction:.5,...(recipe.worldContext.design||{})}};
  if(palette&&Object.hasOwn(PALETTES,palette))recipe.palette=palette;
  return recipe;
 }
