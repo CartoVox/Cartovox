@@ -66,7 +66,8 @@ from . import continent_labels
 #: 10: keep continent labels on their own land when the usual anchor will not fit.
 #: 11: compact Fit lettering follows thin continents and clears open-water shores.
 #: 12: retain a saved rename when a registry still holds the generated label.
-VERSION = 12
+#: 13: rivers numbered as their names are (hydrology_export.saved_named_rivers).
+VERSION = 13
 #: Natural regions lettered on the World map: the largest this many, each
 #: at least this large; a smaller one first shows at a deeper zoom, where
 #: its ground holds its name. A mountain or desert region is its range's or
@@ -251,10 +252,9 @@ def world_features(world_dir: str, heights: Optional[str] = None
     """Every named physical feature of a saved world as a label candidate
     feature (``continent_labels.candidates``), and the land mask.
     ``heights`` (a unit system) writes each summit's height after its name."""
-    from types import SimpleNamespace
     from .analysis import CONTINENT_MIN_AREA_KM2, label_components, numbered
     from .continent_features import spine_path
-    from .hydrology_export import saved_main_rivers
+    from .hydrology_export import saved_named_rivers
     from .labels import component_interior_points
     from .manifest import read_json
     from .river_courses import course_stretches, numbered_courses
@@ -372,9 +372,8 @@ def world_features(world_dir: str, heights: Optional[str] = None
 
     # Rivers, on their lower course.
     river_names = names.get("rivers") or {}
-    rivers = saved_main_rivers(world_dir) if river_names else []
-    if rivers:
-        hydro = SimpleNamespace(rivers=rivers, land=land)
+    hydro = saved_named_rivers(world_dir, land) if river_names else None
+    if hydro is not None:
         for number, course in numbered_courses(hydro, order.get("rivers"), RIVER_LIMIT):
             name = river_names.get(f"R{number}")
             if not name:

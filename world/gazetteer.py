@@ -5853,18 +5853,16 @@ def _own_region_dossier(world: _World, fid: str) -> Dict[str, Any]:
 def _rivers_through(world: _World, mask) -> List[dict]:
     """The named rivers whose course runs through a set of cells, the
     longest stretch inside it first."""
-    from types import SimpleNamespace
     import numpy as np
     try:
-        from .hydrology_export import saved_main_rivers
+        from .hydrology_export import saved_named_rivers
         from .river_courses import course_stretches, numbered_courses
         names = world.names.get("rivers") or {}
-        rivers = saved_main_rivers(world.dir) if names else []
+        hydro = saved_named_rivers(world.dir, mask) if names else None
     except (ImportError, OSError, ValueError, KeyError):
         return []
-    if not rivers:
+    if hydro is None:
         return []
-    hydro = SimpleNamespace(rivers=rivers, land=mask)
     flat = np.asarray(mask).reshape(-1)
     found = []
     try:

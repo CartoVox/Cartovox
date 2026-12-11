@@ -103,24 +103,49 @@ def _river_names(world_dir: str) -> Dict[str, str]:
     return names
 
 
+def _river_order(world_dir: str):
+    """The rank each river number points at, as the names keep it
+    (``feature_order``, world/name_continuity.keep_features), or None."""
+    generated = read_json(os.path.join(world_dir, "world_names.generated.json"), {}) or {}
+    return (generated.get("feature_order") or {}).get("rivers") or None
+
+
 def _basin_names(world_dir: str, basin_id: np.ndarray) -> Dict[int, str]:
     """The basin each named main river drains, by that river's name.
 
-    The largest river wins a basin it shares with a smaller one. Ranks are
-    the saved ``main_rivers`` order, which is the names' ``R1``, ``R2``...
-    (world/hydrology_export.py).
+    The largest river wins a basin it shares with a smaller one. Rivers are
+    numbered as their names are, through their lakes and with the names'
+    kept ``feature_order`` (hydrology_export.saved_named_rivers): the saved
+    ``main_rivers`` order is generation's tracing order, not ``R1``, ``R2``.
+    A graph saved without courses has only that order to go by.
     """
+    from .hydrology_export import saved_river_records
+    from .river_courses import course_stretches, numbered_courses
     graph = read_json(os.path.join(world_dir, "hydrology_graph.json"), {}) or {}
     names = _river_names(world_dir)
     flat = basin_id.reshape(-1)
+    records = saved_river_records(graph) if names else None
+    if records is not None:
+        from types import SimpleNamespace
+        hydro = SimpleNamespace(rivers=records[0], river_courses=records[1])
+        ends = []
+        for number, course in numbered_courses(hydro, _river_order(world_dir)):
+            stretches = course_stretches(hydro, course)
+            lowest = np.asarray(stretches[0], dtype=np.int64).reshape(-1)
+            highest = np.asarray(stretches[-1], dtype=np.int64).reshape(-1)
+            ends.append((number, lowest[-1:].tolist() + highest[:1].tolist()))
+    else:
+        ends = [(rank, [row.get("mouth"), row.get("head")])
+                for rank, row in enumerate(graph.get("main_rivers") or [], 1)
+                if isinstance(row, Mapping)]
     out: Dict[int, str] = {}
-    for rank, row in enumerate(graph.get("main_rivers") or [], 1):
-        name = names.get(f"rivers:R{rank}", "").strip()
-        if not name or not isinstance(row, Mapping):
+    for number, cells in ends:
+        name = names.get(f"rivers:R{number}", "").strip()
+        if not name:
             continue
-        for key in ("mouth", "head"):
+        for value in cells:
             try:
-                cell = int(row.get(key))
+                cell = int(value)
             except (TypeError, ValueError):
                 continue
             if 0 <= cell < flat.size and flat[cell] > 0:
@@ -240,7 +265,11 @@ def old_course(world_dir: str, graph: Mapping[str, Any], cells: np.ndarray,
         return None
     flow_at, leaves, path, ends, meets = best
     rank = ranks.get(leaves) or ranks.get(path[0]) or 0
-    name = _river_names(world_dir).get(f"rivers:R{rank}", "").strip() if rank else ""
+    # A course's saved rank is the rank its number is drawn from, with the
+    # names' kept order (world/river_courses.course_number), not its number.
+    from .river_courses import course_number
+    number = course_number(rank - 1, _river_order(world_dir)) if rank else None
+    name = _river_names(world_dir).get(f"rivers:R{number}", "").strip() if number else ""
     bare = name[4:] if name.lower().startswith("the ") else name
     river = Text("the {river}", river=bare) if bare else Text("the river")
     cells_text = (Text("{count} cell", count=len(path)) if len(path) == 1

@@ -18,7 +18,7 @@ import pytest
 from world.config import CONFIG
 from world.hydrology import Hydrology
 from world.hydrology_export import build_hydrology_graph, saved_course_reaches
-from world.river_courses import (course_number, course_numbers, courses_from_records, ends_in,
+from world.river_courses import (course_number, course_numbers, course_stretches, courses_from_records, ends_in,
                                  numbered_courses, river_courses, upper_courses)
 from world.sphere import Grid
 
@@ -388,3 +388,54 @@ def test_a_plate_drawn_after_the_build_letters_the_rivers_a_plate_drawn_in_it_do
     in_the_build = lettered(model, "build.png")
     assert in_the_build == ["river Long Water", "river Long Water (2)"]
     assert lettered(inputs["hydrology"], "later.png") == in_the_build
+
+
+@pytest.mark.parametrize("order", [None, [1, 0, 2]])
+@pytest.mark.parametrize("fixture", [valley, coastal_lake])
+def test_the_world_map_letters_each_river_name_on_its_own_river(tmp_path, fixture, order):
+    """The World map numbered the saved main stems by their own basins, each
+    stretch above a lake holding a number of its own, so most names sat on
+    another river: "Mississippi" across the Amazon (CZ5). Each label now
+    stands on the course generation named under its number, and readers
+    that name a basin or a region's rivers read the same numbering."""
+    import json
+    from world import world_labels
+    from world.hydrology_export import write_hydrology_graph
+    from world.river_lines import _basin_names
+    model = fixture()
+    land = np.asarray(model.land, dtype=bool)
+    height, width = land.shape
+    expected = {number: course for number, course in numbered_courses(model, order)}
+    assert len(expected) >= 2
+    names = {"rivers": {f"R{number}": f"River {number}" for number in expected}}
+    if order:
+        names["feature_order"] = {"rivers": order}
+    np.savez_compressed(tmp_path / "world_data.npz", land=land,
+                        elevation=np.asarray(model.elev, dtype=np.float32))
+    (tmp_path / "world_config.json").write_text(json.dumps(
+        {"width": width, "height": height, "radius_km": 1200.0}), encoding="utf-8")
+    (tmp_path / "world_summary.json").write_text(json.dumps({"names": names}), encoding="utf-8")
+    (tmp_path / "world_names.generated.json").write_text(json.dumps(names), encoding="utf-8")
+    write_hydrology_graph(str(tmp_path), model)
+
+    features, _land = world_labels.world_features(str(tmp_path))
+    rivers = [feature for feature in features if feature["kind"] == "river"]
+    assert rivers
+    for feature in rivers:
+        number = int(feature["id"][1:])
+        assert feature["name"]["name"] == f"River {number}"
+        cells = np.concatenate([np.asarray(path, dtype=np.int64).reshape(-1)
+                                for path in course_stretches(model, expected[number])])
+        rows, cols = np.divmod(cells, width)
+        row, col = feature["anchor"]
+        assert float(np.min(np.hypot(rows - row, cols - col))) <= 2.0, feature["id"]
+
+    # A river's basin is named after the river that drains it.
+    basin_id = np.zeros(height * width, dtype=np.int32)
+    for number, course in expected.items():
+        basin_id[int(course_stretches(model, course)[0][-1])] = number
+    (tmp_path / "name_registry.json").write_text(json.dumps({"records": [
+        {"id": f"rivers:R{number}", "type": "rivers", "canonical": f"River {number}"}
+        for number in expected]}), encoding="utf-8")
+    assert _basin_names(str(tmp_path), basin_id.reshape(height, width)) == {
+        number: f"River {number}" for number in expected}

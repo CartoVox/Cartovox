@@ -545,6 +545,30 @@ def saved_main_rivers(world_dir: str, graph: dict | None = None) -> list[dict]:
     return rivers
 
 
+def saved_named_rivers(world_dir: str, land: Any = None) -> Any:
+    """A saved world's rivers numbered as their names are: a hydrology
+    stand-in for world/river_courses.numbered_courses, whose ``R<n>`` is the
+    river the name forge called ``R<n>``.
+
+    The named courses come from the graph as generation joined them through
+    their lakes (:func:`saved_river_records`). The bare main stems
+    (:func:`saved_main_rivers`) are ranked by their own basins, with every
+    upper stretch above a lake holding a number of its own, so numbering
+    them put most names on another river: the World map lettered
+    "Mississippi" across the Amazon. A graph saved without courses gives the
+    stems, the closest it holds. None if the world saved no rivers.
+    """
+    from types import SimpleNamespace
+    from .manifest import read_json
+    graph = read_json(os.path.join(world_dir, "hydrology_graph.json"), {}) or {}
+    records = saved_river_records(graph)
+    if records is not None:
+        rivers, courses = records
+        return SimpleNamespace(rivers=rivers, river_courses=courses, land=land)
+    rivers = saved_main_rivers(world_dir, graph)
+    return SimpleNamespace(rivers=rivers, land=land) if rivers else None
+
+
 def write_hydrology_graph(world_dir: str, hydrology: Any) -> str:
     path = os.path.join(world_dir, "hydrology_graph.json")
     atomic_write_json(path, build_hydrology_graph(hydrology), compact=True)
