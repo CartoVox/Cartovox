@@ -1267,3 +1267,33 @@ def test_edit_controls_have_messages_in_every_interface_language(world):
     for code in ("en", "de", "es", "fr", "pl", "pt"):
         catalog = json.loads((catalogs / f"{code}.json").read_text())["messages"]
         assert not (labels - set(catalog)), sorted(labels - set(catalog))
+
+
+def test_a_region_worlds_index_counts_what_its_region_holds(tmp_path):
+    """The Compendium home page of a region world showed the hidden planet's
+    map and its counts, 2,304 towns for a region of 60 (QA116S turn 5).
+    Every located host entry says whether it lies in the region's window,
+    each shelf counts what the region holds, and the planet's entries stay
+    in the index for "Show the planet"."""
+    from world import region_peoples as rp
+    from world import region_worlds as rw
+    from world.manifest import ensure_manifest, update_manifest
+    world = build_world(tmp_path)
+    ensure_manifest(str(world), world_id=WORLD_ID, seed=1, name="Test")
+    update_manifest(str(world), {rw.MANIFEST_KEY: {
+        "stage": "region", "region": "r559eb2f084", "level": "standard", "centre": [37.5, -77.5],
+        "size": {"width_km": 400.0, "height_km": 400.0}}})
+    path = rp.peoples_path(str(world), "r559eb2f084", "standard")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump({"name": "Vale March", "realms": [], "divisions": [],
+                   "places": [{"id": "rt1", "name": "Highport", "class": "town", "realm": {"id": "C1", "index": 0},
+                               "lat": 37.5, "lon": -77.5, "population": 900, "lore": ""}]}, handle)
+    index = build_gazetteer_index(str(world))
+    assert index["region"]["picture"] == f"/api/worlds/{WORLD_ID}/region-world/picture"
+    kinds = {row["id"]: row for row in index["kinds"]}
+    assert kinds["cities"]["count"] == 3 and kinds["cities"]["region_count"] == 1
+    assert kinds["deserts"]["region_count"] == 0
+    shown = {row["name"] for row in index["entries"] if row["kind"] in ("cities", "realms", "deserts")
+             and row.get("in_region") is not False}
+    assert shown == {"Highport", "Kingdom of the Vale"}

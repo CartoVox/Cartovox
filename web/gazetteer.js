@@ -1115,6 +1115,8 @@
 
     const view = {
       worldId: null, index: null, indexWorld: null, query: '', group: '', sideQuery: '',
+      // The region world whose hidden planet the Compendium shows, or null.
+      planetWorld: null,
       entryId: null, dossier: null, dossierWorld: null, page: null, loading: false, error: '', kind: '', history: [],
       // The tag the A–Z of the author's lore is narrowed to, or ''.
       tag: '',
@@ -1887,7 +1889,7 @@
     }
 
     function openRandom() {
-      const rows = (view.index?.entries || []).filter(row => row.id !== view.entryId);
+      const rows = (view.index?.entries || []).filter(row => row.id !== view.entryId && shownHere(row));
       if (!rows.length) return null;
       view.query = '';
       return open(rows[Math.floor(Math.random() * rows.length)].id);
@@ -1980,7 +1982,7 @@
         </article>`);
       } else if (view.kind && !view.query.trim()) {
         const kindInfo = (view.index?.kinds || []).find(row => row.id === view.kind);
-        const every = (view.index?.entries || []).filter(row => row.kind === view.kind);
+        const every = (view.index?.entries || []).filter(row => row.kind === view.kind && shownHere(row));
         // Every kind is narrowed by its tags (world/author_tags.py).
         const tags = entryTags(every);
         if (view.tag && !tags.some(row => sameTag(row.tag, view.tag))) view.tag = '';
@@ -2092,6 +2094,16 @@
         if (!active()) { switchTab('dossier'); selectView('gazetteer'); }
         browseKind(kind);
         if (indexStale(forWorld())) loadIndex().then(() => { if (active() && view.kind === kind) redrawInPlace(); });
+        return true;
+      }
+      const scopeToggle = event.target?.closest?.('[data-compendium-action="planet"]');
+      if (scopeToggle && target?.contains?.(scopeToggle)) {
+        view.planetWorld = regionHome() ? view.indexWorld : null;
+        const page = scopeToggle.closest('.compendium-home')?.parentElement;
+        if (page) {
+          decoratePage(page, 'overview');
+          page.querySelector?.('[data-compendium-action="planet"]')?.focus?.({ preventScroll: true });
+        }
         return true;
       }
       if (event.target?.closest?.('[data-compendium-action="random"]') && target?.contains?.(event.target)) {
@@ -2310,7 +2322,7 @@
        the button counts them in. */
     async function printKind(button) {
       const worldId = forWorld();
-      const rows = alphabetical((view.index?.entries || []).filter(row => row.kind === view.kind))
+      const rows = alphabetical((view.index?.entries || []).filter(row => row.kind === view.kind && shownHere(row)))
         .flatMap(([, list]) => list);
       if (!worldId || !rows.length || rows.length > PRINT_KIND_LIMIT) return null;
       const label = button?.textContent || '';
@@ -2499,21 +2511,30 @@
       return homeAreas.loading;
     }
 
+    /* A region world's Compendium reads its region: its home page, shelf
+       counts and lists hold what lies in the region (index.region,
+       in_region), until "Show the planet" turns to the hidden planet it was
+       cut from (QA116S turn 5). Host pages open either way. */
+    const regionHome = () => Boolean(view.index?.region) && view.planetWorld !== view.indexWorld;
+    const shownHere = row => !regionHome() || row.in_region !== false;
+
     function homeHtml() {
       const draw = paint();
       const entries = view.index?.entries || [];
+      const region = regionHome();
       // A region world's realms are those its region holds (in_region).
-      const realms = entries.filter(row => row.kind === 'realms' && row.in_region !== false);
-      const mapSrc = worldMapUrl(view.worldId, homeProjection());
+      const realms = entries.filter(row => row.kind === 'realms' && shownHere(row));
+      const mapSrc = region ? view.index.region.picture : worldMapUrl(view.worldId, homeProjection());
       const worldName = view.index?.world || state.activeWorldData?.name || '';
-      const pins = realms.filter(row => Number.isFinite(row.lat) && Number.isFinite(row.lon)).map(row => {
+      const pins = region ? '' : realms.filter(row => Number.isFinite(row.lat) && Number.isFinite(row.lon)).map(row => {
         const point = homeMapPoint(row.lon, row.lat, homeProjection());
         return `<button type="button" class="compendium-home-pin" data-tip="${escapeHtml(t('Read the Compendium page for {name}.', {name: row.name}))}" data-compendium-open="${escapeHtml(row.id)}" style="--x:${point.x}%;--y:${point.y}%"><span>${escapeHtml(row.name)}</span></button>`;
       }).join('');
       const map = mapSrc ? `<figure class="compendium-home-map">
-          <div class="compendium-home-map-frame"><img src="${escapeHtml(mapSrc)}" alt="${escapeHtml(t('Map of {name}', { name: worldName }))}"><div class="tile-picture" data-world-tiles data-projection="${homeProjection()}" aria-hidden="true"></div>${realmAreasHtml(homeAreas.shapes)}${pins}</div>
-          <figcaption>${escapeHtml(realms.length ? t('Choose a realm on the map to read its page.') : t('The world, as built.'))}</figcaption>
+          <div class="compendium-home-map-frame"><img src="${escapeHtml(mapSrc)}" alt="${escapeHtml(t('Map of {name}', { name: worldName }))}">${region ? '' : `<div class="tile-picture" data-world-tiles data-projection="${homeProjection()}" aria-hidden="true"></div>${realmAreasHtml(homeAreas.shapes)}`}${pins}</div>
+          <figcaption>${escapeHtml(region ? t('The region, as built.') : realms.length ? t('Choose a realm on the map to read its page.') : t('The world, as built.'))}</figcaption>
         </figure>` : '';
+      const scope = view.index?.region ? `<p class="compendium-home-scope"><button type="button" class="btn btn-ghost btn-sm" data-compendium-action="planet" data-tip="${escapeHtml(region ? t('Show the planet this region lies on') : t('Back to the region this world is about'))}">${escapeHtml(region ? t('Show the planet') : t('Back to the region'))}</button></p>` : '';
       const day = Math.floor(Date.now() / 86400000);
       const featured = realms.length ? realms[day % realms.length] : null;
       const featuredHtml = featured ? `<article class="compendium-home-featured" data-featured="${escapeHtml(featured.id)}">
@@ -2530,12 +2551,13 @@
           ?? new Date(row.created_at * 1000).toLocaleDateString(globalThis.AtlasInterfaceLanguage?.locale?.(), { day: 'numeric', month: 'short', year: 'numeric' })) : '';
         return `<li><span>${escapeHtml(row.i18n?.label ? sayAll(row).label : t(row.label || row.kind || ''))}</span>${when ? `<small>${escapeHtml(when)}</small>` : ''}</li>`;
       }).join('')}</ol></section>` : '';
-      const shelves = (view.index?.kinds || []).filter(kind => kind.count && kind.id !== 'world' && kind.group !== 'world')
-        .sort((a, b) => b.count - a.count).slice(0, 8);
+      const shelfCount = kind => (region ? Number(kind.region_count) || 0 : kind.count);
+      const shelves = (view.index?.kinds || []).filter(kind => shelfCount(kind) && kind.id !== 'world' && kind.group !== 'world')
+        .sort((a, b) => shelfCount(b) - shelfCount(a)).slice(0, 8);
       const browse = `<section class="compendium-home-browse"><h3>${escapeHtml(t('Browse'))}</h3><div class="ms-chips">${shelves.map(kind =>
-        `<button type="button" class="ms-chip" data-tip="${escapeHtml(t('Browse the Compendium entries for {name}.', {name: t(kind.label)}))}" data-compendium-kind="${escapeHtml(kind.id)}">${escapeHtml(t(kind.label))}<small>${escapeHtml(String(kind.count))}</small></button>`).join('')}
+        `<button type="button" class="ms-chip" data-tip="${escapeHtml(t('Browse the Compendium entries for {name}.', {name: t(kind.label)}))}" data-compendium-kind="${escapeHtml(kind.id)}">${escapeHtml(t(kind.label))}<small>${escapeHtml(String(shelfCount(kind)))}</small></button>`).join('')}
         <button type="button" class="ms-chip" data-tip="Read a randomly chosen entry from this world’s Compendium." data-compendium-action="random">${escapeHtml(t('Random page'))}</button></div>${loreTags(entries).length ? tagFilterHtml(loreTags(entries), 'data-compendium-tag') : ''}${pinsHtml('data-compendium-open=')}${draw.historyHtml(view.history).replaceAll('data-gazetteer-id=', 'data-compendium-open=')}</section>`;
-      return `${map}<div class="compendium-home-side">${featuredHtml}${recent}${browse}</div>`;
+      return `${map}<div class="compendium-home-side">${scope}${featuredHtml}${recent}${browse}</div>`;
     }
 
     /* The long category pages (every realm on one page) point each entry at
@@ -2590,7 +2612,7 @@
         home.querySelector('.compendium-home-map')?.remove();
       }, { once: true });
       paintWorldTiles(home);
-      if (!home.querySelector('.compendium-home-realms')) {
+      if (!regionHome() && !home.querySelector('.compendium-home-realms')) {
         loadRealmAreas(worldId)?.then?.(shapes => {
           const frame = home.querySelector('.compendium-home-map-frame');
           if (!shapes || !frame?.isConnected || frame.querySelector('.compendium-home-realms')) return;

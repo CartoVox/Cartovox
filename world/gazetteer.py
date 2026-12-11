@@ -1565,6 +1565,20 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
     except Exception:  # noqa: BLE001 - a damaged tag file must not hide the world
         pass
 
+    # A region world's home page reads the region, not its hidden planet
+    # (QA116S turn 5): every located host entry says whether it lies in the
+    # region's window, and each shelf counts what the region holds.
+    region_counts: Optional[Dict[str, int]] = None
+    if home:
+        from .region_worlds import window_test
+        inside = window_test(root)
+        region_counts = {}
+        for row in entries:
+            if inside is not None and "in_region" not in row and row["kind"] not in REGION_OWN_KINDS \
+                    and row.get("lat") is not None and row.get("lon") is not None:
+                row["in_region"] = inside(row["lat"], row["lon"])
+            if row.get("in_region") is not False:
+                region_counts[row["kind"]] = region_counts.get(row["kind"], 0) + 1
     kinds = []
     counts: Dict[str, int] = {}
     for row in entries:
@@ -1572,7 +1586,8 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
     for kind, label, group in KINDS:
         if counts.get(kind):
             kinds.append({"id": kind, "label": label, "group": group,
-                          "group_label": GROUP_LABELS[group], "count": counts[kind]})
+                          "group_label": GROUP_LABELS[group], "count": counts[kind],
+                          **({"region_count": region_counts.get(kind, 0)} if region_counts is not None else {})})
     index = {
         "schema_version": SCHEMA_VERSION,
         "world": world.world_name,
@@ -1581,6 +1596,8 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
         "groups": [{"id": key, "label": label} for key, label in GROUP_LABELS.items()
                    if any(row["group"] == key for row in entries)],
         "statuses": STATUS_LABELS,
+        **({"region": {"picture": f"/api/worlds/{os.path.basename(root)}/region-world/picture"}}
+           if home else {}),
     }
     with _INDEX_LOCK:
         _INDEX_CACHE[root] = (stamp, index)
@@ -6802,6 +6819,10 @@ def _wall_dossier(world: _World, fid: str) -> Dict[str, Any]:
 REGION_CLASS_LABELS = {"capital": "Capital", "city": "City", "town": "Town", "village": "Village",
                        "hamlet": "Hamlet", "castle": "Castle"}
 REGION_ROAD_LABELS = {"main_road": "Main road", "road": "Road", "track": "Track"}
+
+
+#: A region world's own index rows: always in its region.
+REGION_OWN_KINDS = frozenset({"regionplaces", "regiondivisions"})
 
 
 def _region_home(world_dir: str) -> Optional[Tuple[str, str]]:

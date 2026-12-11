@@ -722,3 +722,55 @@ def test_a_region_worlds_build_time_counts_its_region_not_only_its_planet(tmp_pa
     assert rw.record_home_build(str(world), "r559eb2f084", "high", 90.0)
     rows = world_builds(load_manifest(str(world)))
     assert [(r["kind"], r["seconds"]) for r in rows] == [("whole_rebuild", 90.0), ("new", 260.0)]
+
+
+def test_a_crowned_region_asks_its_own_questions_and_offers_its_own_hooks(tmp_path):
+    """A crowned region is a realm the host never knew, so scoping left its
+    overview with no questions and no story hooks (QA116S turn 5). It asks
+    its own, from its crown, its lords and its places, as the planet's are
+    asked: measured evidence, the answer left to the author."""
+    import json as _json
+    import os as _os
+    from world import region_peoples as rp
+    from world import region_worlds as rw
+    from world.manifest import ensure_manifest, update_manifest
+    world = tmp_path / "w"
+    world.mkdir()
+    ensure_manifest(str(world), world_id="w", seed=1, name="Host")
+    update_manifest(str(world), {rw.MANIFEST_KEY: {
+        "stage": "region", "region": "r559eb2f084", "level": "standard", "centre": [10.0, 20.0],
+        "size": {"width_km": 80.0, "height_km": 80.0}}})
+    path = rp.peoples_path(str(world), "r559eb2f084", "standard")
+    _os.makedirs(_os.path.dirname(path), exist_ok=True)
+    crown = {"id": "crown", "name": "Kingdom of Karakzad", "crowned": True, "capital": "rt1",
+             "ruler": {"name": "Ulda", "title": "Queen"}}
+    places = [{"id": "rt1", "name": "Khazdum", "class": "capital", "realm": {"id": "crown"}, "population": 4200,
+               "precip_mm": 640, "lat": 10.0, "lon": 20.0, "port": False},
+              {"id": "rt2", "name": "Saltreach", "class": "town", "realm": {"id": "crown"}, "population": 1800,
+               "port": True, "lat": 10.1, "lon": 20.2},
+              {"id": "rc3", "name": "Greywatch", "class": "castle", "realm": {"id": "crown"}, "castellan": "Brann",
+               "lat": 9.9, "lon": 19.9}]
+    divisions = [{"name": "Barony of Saltreach", "seat": "rt2", "seat_name": "Saltreach", "area_km2": 900.0,
+                  "lord": {"name": "Odo", "title": "Baron"}, "realm": {"id": "crown"}}]
+    with open(path, "w", encoding="utf-8") as handle:
+        _json.dump({"name": "Skarnoth", "places": places, "realms": [crown], "divisions": divisions,
+                    "measured": {"harbours": 1, "crossings": {"bridge": 3, "ford": 2, "ferry": 0}}}, handle)
+    lore = {"realms": [{"id": "realm_2", "name": "Meniyah", "capital": "Nkai'Brokk"}],
+            "author_questions": [{"id": "q2", "realm_id": "realm_2", "realm_name": "Meniyah", "question": "?",
+                                  "related_entities": ["realm_2"], "canon_status": "author_question"}],
+            "story_hooks": [{"title": "The claim", "key_location": "Nkai'Brokk",
+                             "causal_chain": [{"label": "Meniyah"}], "canon_status": "generated_suggestion"}]}
+    shown = rw.scoped_lore(str(world), lore)
+    questions = shown["author_questions"]
+    assert [q["id"].rsplit("_", 1)[1] for q in questions] == ["water", "obligation", "harbour", "crossings", "castle"]
+    assert all(q["realm_name"] == "Kingdom of Karakzad" and q["canon_status"] == "author_question"
+               and q["measured_evidence"] and q["map_focus"]["name"] for q in questions)
+    assert "Baron Odo of Barony of Saltreach" in questions[1]["question"]
+    hooks = shown["story_hooks"]
+    assert [h["title"] for h in hooks] == ["The claim on Khazdum", "The lord of Saltreach", "Ships at Saltreach"]
+    assert all(h["canon_status"] == "generated_suggestion" and h["causal_chain"] for h in hooks)
+    text = _json.dumps(shown)
+    assert "Meniyah" not in text and "Nkai'Brokk" not in text
+    # A question the author wrote stays, ahead of the region's own.
+    lore["author_questions"].append({"id": "mine", "question": "Mine?", "canon_status": "author_canon"})
+    assert [q["id"] for q in rw.scoped_lore(str(world), lore)["author_questions"]][:1] == ["mine"]

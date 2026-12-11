@@ -8,6 +8,7 @@ people, lord and story; a chapter's [[link]] to it opens that dossier in
 the Manuscript's World panel. Export › Large map in the region viewer makes
 a 4K PNG of the region with its own names. Everything made is deleted.
 """
+import re
 from pathlib import Path
 
 import pytest
@@ -175,3 +176,49 @@ def test_a_region_worlds_atlas_gazetteer_writing_and_large_map(atlas_page, tmp_p
     with Image.open(saved) as image:
         assert max(image.size) == 4096
     saved.unlink()
+
+
+@pytest.mark.viewports('desktop', 'minimum', reason='the home page reflows beside its map at the minimum')
+@pytest.mark.merge_on_demand
+def test_a_region_worlds_compendium_home_reads_the_region_until_shown_the_planet(atlas_page, tmp_path):
+    """A region world's Compendium home page drew the hidden planet's map
+    and counted its 2,304 towns for a region of 60 (QA116S turn 5). It
+    shows the region's map and counts; "Show the planet" turns it to the
+    planet, whose pages open as before, and back."""
+    page = atlas_page.page
+    _build_region_world()
+    atlas_page.reload()
+    page.get_by_role("button", name=f"Open {WORLD_NAME}", exact=True).click()
+    page.wait_for_function("() => window.AtlasContinentMaps?.instance.current()?.home === true",
+                           timeout=240_000)
+    atlas_page.open_workspace("write", "dossier")
+    open_compendium_section(page, "overview")
+    home = page.locator(".compendium-home")
+    expect(home).to_be_visible(timeout=60_000)
+    expect(home.locator(".compendium-home-map img")).to_have_attribute("src", re.compile(r"region-world/picture"))
+    expect(home.locator(".compendium-home-realms, .compendium-home-pin")).to_have_count(0)
+    chips = home.locator("[data-compendium-kind]")
+
+    def counts():
+        return {chip.get_attribute("data-compendium-kind"): int(chip.locator("small").inner_text().replace(",", ""))
+                for chip in chips.all()}
+
+    region = counts()
+    assert region and all(value > 0 for value in region.values())
+    # A shelf lists what the region holds: as many rows as its count.
+    kind = next(iter(region))
+    chips.first.click()
+    rows = page.locator(".gazetteer-az [data-gazetteer-id]")
+    expect(rows).to_have_count(region[kind], timeout=30_000)
+
+    open_compendium_section(page, "overview")
+    toggle = page.locator('.compendium-home [data-compendium-action="planet"]')
+    expect(toggle).to_have_text("Show the planet")
+    toggle.click()
+    expect(toggle).to_have_text("Back to the region")
+    expect(home.locator(".compendium-home-map img")).not_to_have_attribute("src", re.compile(r"region-world/picture"))
+    planet = counts()
+    assert sum(planet.values()) > sum(region.values())
+    toggle.click()
+    expect(toggle).to_have_text("Show the planet")
+    assert counts() == region

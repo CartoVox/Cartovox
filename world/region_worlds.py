@@ -1699,6 +1699,28 @@ def present_host_realms(world_dir: str) -> Optional[set]:
     return {f"C{rid.split('_', 1)[1]}" for rid in map(_host_realm_id, refs) if rid}
 
 
+def window_test(world_dir: str):
+    """A built region world's test of whether a point lies in its region's
+    window (``inside(lat, lon) -> bool``), or None for any other world."""
+    found = _home_peoples(world_dir)
+    if found is None:
+        return None
+    record = found[0]
+    centre, size = record.get("centre") or [], record.get("size") or {}
+    if len(centre) != 2 or not size.get("width_km") or not size.get("height_km"):
+        return None
+    lat0, lon0 = float(centre[0]), float(centre[1])
+    half_w, half_h = float(size["width_km"]) / 2.0, float(size["height_km"]) / 2.0
+
+    def inside(lat: Any, lon: Any) -> bool:
+        try:
+            x, y = forward_laea(lat0, lon0, float(lat), float(lon))
+        except (TypeError, ValueError):
+            return False
+        return bool(abs(float(x)) <= half_w and abs(float(y)) <= half_h)
+    return inside
+
+
 def scoped_lore(world_dir: str, lore: Mapping[str, Any]) -> Dict[str, Any]:
     """A built region world's lore as its Compendium shows it: the host
     planet's generated realms, peoples, questions, story hooks and places of
@@ -1731,16 +1753,11 @@ def scoped_lore(world_dir: str, lore: Mapping[str, Any]) -> Dict[str, Any]:
     for realm in realms:
         if realm.get("id") in present_ids:
             present.update(str(v) for v in (realm.get("name"), realm.get("culture_name")) if v)
-    centre, size = record.get("centre") or [], record.get("size") or {}
-    if len(centre) == 2 and size.get("width_km") and size.get("height_km"):
-        half_w, half_h = float(size["width_km"]) / 2.0, float(size["height_km"]) / 2.0
-        for power in powers:
-            if power.get("lat") is None or power.get("lon") is None or not power.get("name"):
-                continue
-            x, y = forward_laea(float(centre[0]), float(centre[1]),
-                                float(power["lat"]), float(power["lon"]))
-            if abs(float(x)) <= half_w and abs(float(y)) <= half_h:
-                present.add(str(power["name"]))
+    inside = window_test(world_dir)
+    if inside is not None:
+        present.update(str(power["name"]) for power in powers
+                       if power.get("name") and power.get("lat") is not None
+                       and power.get("lon") is not None and inside(power["lat"], power["lon"]))
     host_ids = {str(r.get("id")) for r in realms if r.get("id")}
     host = {str(v) for v in (
         *(r.get(k) for r in realms for k in ("name", "capital", "culture_name")),
@@ -1779,7 +1796,159 @@ def scoped_lore(world_dir: str, lore: Mapping[str, Any]) -> Dict[str, Any]:
         if isinstance(lore.get(key), list):
             shown[key] = [row for row in lore[key]
                           if not isinstance(row, Mapping) or authored(row) or keep[key](row)]
+    # A crowned region is a realm of its own the host never knew: none of the
+    # host's questions or hooks hold there, so the overview was empty
+    # (QA116S turn 5). It asks its own, from its own crown, lords and places.
+    crown = next((r for r in peoples.get("realms") or []
+                  if isinstance(r, Mapping) and r.get("crowned")), None)
+    if crown is not None:
+        own_questions, own_hooks = crown_story(crown, places, divisions, peoples.get("measured") or {})
+        generated = lambda rows: [r for r in rows if isinstance(r, Mapping) and not authored(r)]
+        if not generated(shown.get("author_questions") or []):
+            shown["author_questions"] = [*(shown.get("author_questions") or []), *own_questions]
+        if not generated(shown.get("story_hooks") or []):
+            shown["story_hooks"] = [*(shown.get("story_hooks") or []), *own_hooks]
     return shown
+
+
+def crown_story(crown: Mapping[str, Any], places: Sequence[Mapping[str, Any]],
+                divisions: Sequence[Mapping[str, Any]], measured: Mapping[str, Any]
+                ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """A crowned region's author questions and story hooks, written as the
+    planet's are (world/lore.py): measured facts as evidence, the social
+    answer left to the author, a map focus and a note target on each."""
+    realm_name = str(crown.get("name") or "the realm")
+    ruler = crown.get("ruler") if isinstance(crown.get("ruler"), Mapping) else {}
+    ruler_title = str(ruler.get("title") or "ruler")
+    by_id = {str(p.get("id")): p for p in places}
+    capital = by_id.get(str(crown.get("capital"))) or next(
+        (p for p in places if p.get("class") == "capital"), None)
+    if capital is None:
+        return [], []
+    capital_name = str(capital.get("name"))
+    target = {"kind": "realm", "id": "crown", "name": realm_name}
+
+    def focus(place: Mapping[str, Any], kind: str) -> Dict[str, Any]:
+        return {"name": str(place.get("name")), "kind": kind,
+                **({"lat": round(float(place["lat"]), 4), "lon": round(float(place["lon"]), 4)}
+                   if place.get("lat") is not None and place.get("lon") is not None else {})}
+
+    questions: List[Dict[str, Any]] = []
+
+    def ask(suffix: str, question: str, why: str, dimensions: List[str],
+            evidence: List[Dict[str, str]], where: Dict[str, Any], related: List[str]) -> None:
+        qid = f"decision_crown_{suffix}"
+        questions.append({
+            "id": qid, "realm_id": "crown", "realm_name": realm_name, "question": question,
+            "why_now": why, "dimensions": dimensions, "measured_evidence": evidence,
+            "field_status": {"measured_evidence": "measured"}, "map_focus": where,
+            "override_target": {**target, "note_slug": qid},
+            "related_entities": list(dict.fromkeys([realm_name, *[r for r in related if r]])),
+            "canon_status": "author_question"})
+
+    rain = round(float(capital.get("precip_mm") or 0))
+    ask("water", f"Who decides how water is shared around {capital_name}, and what remains outside that authority?",
+        f"The region's climate at {capital_name} records about {rain:,} mm of rain each year"
+        + (", and it is a harbour" if capital.get("port") else "") + ". The social rule is not authored.",
+        ["climate", "water"],
+        [{"label": "Annual rainfall", "value": f"{rain:,} mm/year", "source": "region.places.precip_mm"},
+         {"label": "People", "value": f"{int(capital.get('population') or 0):,}",
+          "source": "region.places.population"}],
+        focus(capital, "capital"), [capital_name])
+    lords = sorted((d for d in divisions if isinstance(d.get("lord"), Mapping)
+                    and d.get("seat_name") and d.get("seat") != capital.get("id")),
+                   key=lambda d: -float(d.get("area_km2") or 0))
+    if lords:
+        held = lords[0]
+        lord = held["lord"]
+        lord_name = " ".join(str(v) for v in (lord.get("title"), lord.get("name")) if v)
+        seat = by_id.get(str(held.get("seat"))) or {"name": held["seat_name"]}
+        ask("obligation", f"What does {lord_name} of {held['name']} owe the {ruler_title} in {capital_name}, "
+            "and what would make that debt go unpaid?",
+            f"{held['name']} holds about {round(float(held.get('area_km2') or 0)):,} km² round {held['seat_name']}, "
+            f"the largest lordship outside {capital_name}'s own. The obligation is not authored.",
+            ["politics", "land"],
+            [{"label": "Area", "value": f"{round(float(held.get('area_km2') or 0)):,} km²",
+              "source": "region.divisions.area_km2"},
+             {"label": "Seat", "value": str(held["seat_name"]), "source": "region.divisions.seat_name"}],
+            focus(seat, "seat"), [held["name"], str(held["seat_name"])])
+    ports = sorted((p for p in places if p.get("port") and p is not capital and p.get("class") != "castle"),
+                   key=lambda p: -int(p.get("population") or 0))
+    if ports:
+        port = ports[0]
+        ask("harbour", f"Who profits when ships put in at {port['name']}, and who in {capital_name} wants that changed?",
+            f"{port['name']} is a harbour of about {int(port.get('population') or 0):,} people; "
+            f"the region has {int(measured.get('harbours') or len(ports))} harbours. Who holds its quays is not authored.",
+            ["trade", "sea"],
+            [{"label": "People", "value": f"{int(port.get('population') or 0):,}", "source": "region.places.population"},
+             {"label": "Harbours", "value": str(int(measured.get("harbours") or len(ports))),
+              "source": "region.measured.harbours"}],
+            focus(port, "harbour"), [str(port["name"])])
+    crossings = measured.get("crossings") or {}
+    passages = sum(int(crossings.get(k) or 0) for k in ("bridge", "ford", "ferry"))
+    if passages:
+        ask("crossings", f"Who keeps the bridges, fords and ferries on the roads to {capital_name}, "
+            "and what do they take for passage?",
+            f"The region's roads cross water {passages:,} times: {int(crossings.get('bridge') or 0):,} bridges, "
+            f"{int(crossings.get('ford') or 0):,} fords and {int(crossings.get('ferry') or 0):,} ferries. "
+            "Who levies them is not authored.",
+            ["roads", "trade"],
+            [{"label": kind.title() + "s", "value": str(int(crossings.get(kind) or 0)),
+              "source": f"region.measured.crossings.{kind}"} for kind in ("bridge", "ford", "ferry")],
+            focus(capital, "capital"), [capital_name])
+    castles = [p for p in places if p.get("class") == "castle" and p.get("castellan")]
+    if castles:
+        castle = castles[0]
+        ask("castle", f"For whom does {castle['castellan']} hold {castle['name']}, and against whom?",
+            f"{castle['name']} is one of {len(castles)} castles with a castellan in {realm_name}. "
+            "Its allegiance is not authored.",
+            ["politics", "defence"],
+            [{"label": "Castles", "value": str(len(castles)), "source": "region.places.class"}],
+            focus(castle, "castle"), [str(castle["name"])])
+
+    def chain(label: str, detail: str, source: str) -> Dict[str, str]:
+        return {"label": label, "detail": detail, "source": source}
+
+    def hook(title: str, category: str, synopsis: str, factions: Optional[str], location: str,
+             steps: List[Dict[str, str]], question: str) -> Dict[str, Any]:
+        return {"title": title, "category": category, "synopsis": synopsis,
+                "factions_involved": factions, "key_location": location, "causal_chain": steps,
+                "author_question": question, "canon_status": "generated_suggestion"}
+
+    hooks = [hook(
+        f"The claim on {capital_name}", "Hearth and authority",
+        f"[[{capital_name}]] is the seat of [[{realm_name}]], a town of about "
+        f"{int(capital.get('population') or 0):,} people with about {rain:,} mm of rain a year. "
+        f"Its {ruler_title} rules from it; what holds that rule in place is not set down.",
+        None, capital_name,
+        [chain(capital_name, f"about {int(capital.get('population') or 0):,} people", "region.places.population"),
+         chain(realm_name, f"ruled from {capital_name}", "region.realms.capital")],
+        f"Who would take {capital_name} if the {ruler_title} fell, and what would they promise to keep it?")]
+    if lords:
+        held = lords[0]
+        lord = held["lord"]
+        lord_name = " ".join(str(v) for v in (lord.get("title"), lord.get("name")) if v)
+        hooks.append(hook(
+            f"The lord of {held['seat_name']}", "Lord and crown",
+            f"[[{held['name']}]] is held by {lord_name} from [[{held['seat_name']}]], "
+            f"about {round(float(held.get('area_km2') or 0)):,} km² of [[{realm_name}]]. "
+            f"What it owes [[{capital_name}]] is not set down.",
+            held["name"], str(held["seat_name"]),
+            [chain(str(held["seat_name"]), "seat of the largest lordship", "region.divisions.seat_name"),
+             chain(str(held["name"]), f"about {round(float(held.get('area_km2') or 0)):,} km²", "region.divisions.area_km2"),
+             chain(realm_name, f"ruled from {capital_name}", "region.realms.capital")],
+            f"What would {lord_name} ask of the {ruler_title} in return for loyalty?"))
+    if ports:
+        port = ports[0]
+        hooks.append(hook(
+            f"Ships at {port['name']}", "Trade and harbour",
+            f"[[{port['name']}]] is the busiest harbour of [[{realm_name}]] outside [[{capital_name}]], "
+            f"a town of about {int(port.get('population') or 0):,} people. Who holds its quays is not set down.",
+            None, str(port["name"]),
+            [chain(str(port["name"]), "harbour", "region.places.port"),
+             chain(realm_name, f"ruled from {capital_name}", "region.realms.capital")],
+            f"What cargo comes into {port['name']} that {capital_name} would rather never arrived?"))
+    return questions, hooks
 
 
 # ---------------------------------------------------------------------------
