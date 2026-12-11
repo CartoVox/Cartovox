@@ -65,7 +65,8 @@ from .history_reach import ROAD_DISCOUNT, graph as reach_graph, shortest_paths, 
 #: 15: fisheries, herds and foraging feed people beyond the fields, and
 #: realms gain technology era by era (world/history_wild.py).
 #: 16: an event's causes cite the earlier events they name (``events``), so
-#: the Chronicle can say what led to what.
+#: the Chronicle can say what led to what; a plague keeps its toll (``deaths``)
+#: so an era can be named for a great mortality.
 ENGINE_VERSION = 16
 TEMPOS = {"calm": 0.6, "steady": 1.0, "turbulent": 1.6}
 TEMPO_LABELS = {"calm": "Calm", "steady": "Steady", "turbulent": "Turbulent"}
@@ -1520,6 +1521,7 @@ class Engine:
                          for t, s, link, y in spread[:8]]
                 causes.append(ev.cause("Spread", "It spread to " + ", ".join(parts) + ".", "realm links"))
             event["causes"] = causes
+            event["deaths"] = float(plague["deaths"])
             event["consequence"] = (f"{ev.people(plague['deaths'])} died across {len(plague['hit'])} "
                                     f"realm{'s' if len(plague['hit']) != 1 else ''}.")
             last = max([plague["year"]] + [row[3] for row in spread])

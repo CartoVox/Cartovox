@@ -313,18 +313,127 @@ def chronicle_rows(events: Sequence[Mapping[str, Any]]) -> List[Mapping[str, Any
     return [row for row in events if row.get("prominence", 0) >= CHRONICLE_MIN_PROMINENCE or row["id"] in cited]
 
 
-def _era_title(events: Sequence[Mapping[str, Any]], start: int, end: int) -> str:
-    kinds = [row["kind"] for row in events]
-    if not kinds:
-        return f"Years {start}–{end}: quiet years"
-    for kind, word in (("collapse", "breaking"), ("annexation", "conquest"), ("plague", "plague"),
-                       ("secession", "secession"), ("conquest", "wars"), ("famine", "hunger"),
-                       ("road", "roads"), ("town_founded", "settling")):
+#: A realm "rises" in an era when its wars won it at least this share of the land.
+RISE_SHARE = 0.005
+#: A plague names its era when it killed at least this share of the world's people.
+GREAT_MORTALITY = 0.05
+#: Realms named at most in each line of an era's summary.
+ERA_NAMES = 3
+
+
+def _listed(items: Sequence[str]) -> str:
+    """"A", "A and B", "A, B and C", or "A, B, C and 2 more"."""
+    items = list(items)
+    shown = items[:ERA_NAMES]
+    more = len(items) - len(shown)
+    if more:
+        return ", ".join(shown) + f" and {more} more"
+    return shown[0] if len(shown) == 1 else ", ".join(shown[:-1]) + " and " + shown[-1]
+
+
+def _span(row: Mapping[str, Any]) -> str:
+    last = int(row.get("end_year") or row["year"] + 1) - 1
+    return f"{row['year']}" if last <= row["year"] else f"{row['year']}–{last}"
+
+
+def era_story(events: Sequence[Mapping[str, Any]], run: Mapping[str, Any], start: int,
+              end: int) -> Dict[str, Any]:
+    """What an era of a run was: who rose, who fell, what broke away, the plagues and famines.
+
+    ``events`` are all the run's events of the era, told or not. Returns the
+    candidate titles, best first (the caller keeps eras' titles distinct),
+    and the summary's sentences. Read only from the run's own log and realms.
+    """
+    realms = {row["id"]: row for row in run.get("realms") or []}
+    name = lambda rid: realms.get(rid, {}).get("name") or str(rid)  # noqa: E731
+    area = [float(row.get("area_km2") or 0.0) for row in run.get("parcels") or []]
+    land = float(run.get("land_km2") or 0.0) or sum(area) or 1.0
+
+    def taken_km2(row: Mapping[str, Any]) -> float:
+        return sum(area[int(item[0])] for item in row.get("parcels") or []
+                   if 0 <= int(item[0]) < len(area))
+
+    won: Dict[str, List[float]] = {}
+    swallowed: Dict[str, List[str]] = {}
+    for row in events:
+        if row["kind"] in ("conquest", "annexation") and row.get("winner") in realms:
+            tally = won.setdefault(row["winner"], [0.0, 0])
+            tally[0] += taken_km2(row)
+            tally[1] += 1
+            if row["kind"] == "annexation" and row.get("loser") in realms:
+                swallowed.setdefault(row["winner"], []).append(name(row["loser"]))
+    rising = sorted(((km, wars, rid) for rid, (km, wars) in won.items() if km >= RISE_SHARE * land),
+                    key=lambda item: (-item[0], item[2]))
+    fallen = []
+    for rid, realm in realms.items():
+        ended = realm.get("ended")
+        if ended is None or not start <= int(ended) <= end or realm.get("too_small"):
+            continue
+        ending = next((row for row in events if row["kind"] == "annexation" and row.get("loser") == rid
+                       and int(row["year"]) == int(ended)), None)
+        fallen.append((-(taken_km2(ending) if ending else 0.0), int(ended), name(rid),
+                       name(ending["winner"]) if ending and ending.get("winner") in realms else None))
+    fallen.sort()
+    risen = sorted((int(realm["founded"]), realm["name"], name(realm.get("parent")))
+                   for realm in realms.values()
+                   if realm.get("founded") is not None and start <= int(realm["founded"]) <= end
+                   and realm.get("parent") and not realm.get("too_small"))
+    broken: Dict[str, int] = {}
+    for _, _, parent in risen:
+        broken[parent] = broken.get(parent, 0) + 1
+    plagues = sorted((row for row in events if row["kind"] == "plague"),
+                     key=lambda row: (-float(row.get("deaths") or 0.0), int(row["year"])))
+    famines = [row for row in events if row["kind"] == "famine"]
+    stats = run.get("stats") or {}
+    people = dict(zip(stats.get("year") or [], stats.get("population") or []))
+
+    def mortality(row: Mapping[str, Any]) -> float:
+        return float(row.get("deaths") or 0.0) / max(float(people.get(row["year"]) or 0.0), 1.0)
+
+    lines: List[str] = []
+    # A great mortality names its era; a lesser plague only an era that has nothing else.
+    titles: List[str] = [row["title"] for row in plagues if mortality(row) >= GREAT_MORTALITY]
+    for km, wars, rid in rising[:2]:
+        titles.append(f"the rise of {name(rid)}")
+        line = (f"{name(rid)} won {ev.km2(km)} in {wars} war{'s' if wars != 1 else ''}")
+        if swallowed.get(rid):
+            line += f", swallowing {_listed(swallowed[rid])}"
+        lines.append(line + ".")
+    if fallen:
+        titles.append(f"the fall of {fallen[0][2]}")
+        lines.append("Fell: " + _listed([f"{realm} ({f'to {winner}, ' if winner else ''}{year})"
+                                          for _, year, realm, winner in fallen]) + ".")
+    for parent, count in sorted(broken.items(), key=lambda item: (-item[1], item[0])):
+        if count >= 2:
+            titles.append(f"the breaking of {parent}")
+        break
+    if risen:
+        lines.append("Broke away: " + _listed([f"{realm} from {parent} ({year})" for year, realm, parent in risen]) + ".")
+    for row in plagues:
+        lines.append(f"{row['title']} ({_span(row)}): {row.get('consequence') or 'a plague'}".rstrip(".") + ".")
+    if famines:
+        worst = max(famines, key=lambda row: (float(row.get("deaths") or 0.0), -int(row["year"])))
+        lines.append(f"{len(famines)} famine{'s' if len(famines) != 1 else ''}; the worst, "
+                     f"{worst['title'][0].lower()}{worst['title'][1:]} ({_span(worst)}), "
+                     f"killed {ev.people(float(worst.get('deaths') or 0.0))}.")
+    titles += [row["title"] for row in plagues if mortality(row) < GREAT_MORTALITY]
+    kinds = {row["kind"] for row in events}
+    for kind, word in (("collapse", "breaking"), ("annexation", "conquest"), ("secession", "secession"),
+                       ("conquest", "wars"), ("famine", "hunger"), ("road", "roads"),
+                       ("town_founded", "settling")):
         if kind in kinds:
-            if kind == "plague":
-                plague = next(row for row in events if row["kind"] == "plague")
-                return f"Years {start}–{end}: {plague['title']}"
-            return f"Years {start}–{end}: the years of {word}"
+            titles.append(f"the years of {word}")
+    titles.append("quiet years" if not events else "")
+    return {"titles": titles, "lines": lines}
+
+
+def _era_title(story: Mapping[str, Any], start: int, end: int, used: set) -> str:
+    """The era's title: its first candidate no earlier era has taken."""
+    for title in story["titles"]:
+        heading = f"Years {start}–{end}: {title}" if title else f"Years {start}–{end}"
+        if title not in used:
+            used.add(title)
+            return heading
     return f"Years {start}–{end}"
 
 
@@ -362,6 +471,7 @@ def apply_to_chronicle(world_dir: str) -> Dict[str, Any]:
     written: List[str] = []
     placed_author = set()
     order_base = len(other_eras)
+    used_titles: set = set()
     for k, era_start in enumerate(range(start, end + 1, ERA_YEARS)):
         era_end = min(end, era_start + ERA_YEARS - 1)
         mine = [row for row in notable if era_start <= row["year"] <= era_end]
@@ -382,12 +492,16 @@ def apply_to_chronicle(world_dir: str) -> Dict[str, Any]:
                 events.append(event)
                 placed_author.add(cid)
         events = events[:400]
+        story = era_story([row for row in run["events"] if era_start <= row["year"] <= era_end],
+                          run, era_start, era_end)
         new_eras.append({
-            "id": f"{LIVING_ERA_PREFIX}{era_start}", "title": _era_title(mine, era_start, era_end),
+            "id": f"{LIVING_ERA_PREFIX}{era_start}", "title": _era_title(story, era_start, era_end, used_titles),
             "year_label": f"{era_start}–{era_end}", "start_year": era_start, "end_year": era_end + 1,
-            "summary": (f"Generated by Living History ({TEMPO_LABELS.get(params['tempo'], params['tempo'])} tempo): "
-                        f"{len(mine)} events from the world's own pressures. Edit any of them; your edits stay "
-                        "when history is run again."),
+            # The era's story; an era with none to tell says where it came from.
+            "summary": " ".join(story["lines"]) or (
+                f"Generated by Living History ({TEMPO_LABELS.get(params['tempo'], params['tempo'])} tempo): "
+                f"{len(mine)} events from the world's own pressures. Edit any of them; your edits stay "
+                "when history is run again."),
             "order": order_base + k, "events": events,
         })
     # An author's event whose years this run no longer covers keeps an era of its own.
