@@ -87,6 +87,25 @@ _POLAR_IDS = frozenset(BIOME_INDEX[key] for key in POLAR_BIOMES)
 _POLAR_NAMES = frozenset(BIOME_NAMES[BIOME_INDEX[key]] for key in POLAR_BIOMES)
 
 
+#: The warmest month (°C) under which no one settles at all, and the one
+#: over which the cold no longer counts against a site. Earth's northernmost
+#: towns stand on coasts whose warmest month reaches about +4 °C.
+THAW_LINE_C = (-2.0, 4.0)
+
+
+def liveable_ground(warmest_c, ice_fraction=None, biome=None) -> np.ndarray:
+    """How far a cell is ground anyone could live on, 0 to 1: none on an
+    ice sheet or ground the map draws as ice cap (a surveyed ice shelf
+    carries no ice fraction), none where the warmest month stays under
+    :data:`THAW_LINE_C`."""
+    out = smoothstep(*THAW_LINE_C, np.asarray(warmest_c, dtype=float))
+    if ice_fraction is not None:
+        out = out * (1.0 - np.clip(np.asarray(ice_fraction, dtype=float), 0.0, 1.0))
+    if biome is not None:
+        out = np.where(np.asarray(biome) == BIOME_INDEX["ice_cap"], 0.0, out)
+    return out
+
+
 def too_cold_to_farm(warmest_c, biome=None) -> bool:
     """Whether a site is too cold to ripen a crop.
 
@@ -471,6 +490,12 @@ class Civilization:
         raw = np.where(L, raw, 0.0)
         raw = np.where(self.hydro.water, raw * 0.15, raw)      # not on the lake itself
         raw = g.smooth(raw, passes=2, weight=0.3) * L
+        # Nobody founds a town on an ice sheet or where no month thaws. The
+        # harbour, the workable ground and the mountains near by still scored
+        # there, so a tidally locked world's night side, at -100 C, took
+        # cities and realm seats (world sweep, 2026-12-11). After the
+        # smoothing, which would carry a thawed coast's score onto the ice.
+        raw = raw * liveable_ground(t_hot, getattr(self.climate, "ice_fraction", None), self.biome)
         if getattr(self, "flooded", None) is not None:
             raw = np.where(self.flooded, 0.0, raw)
 
