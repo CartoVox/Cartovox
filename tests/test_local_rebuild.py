@@ -685,10 +685,13 @@ def test_an_edit_on_a_cut_lake_outlet_cuts_it_again_and_stays_local(worlds):
     outside = ~_footprint(worlds.built, edits, captured).masks["water"]
     assert local["outlet_incision_m"][outside].tobytes() == \
         built["outlet_incision_m"][outside].tobytes()
-    # Cut only into land, and never below the sea. Outside the edit the cuts
-    # are the full build's, checked above; there the sea's own shaping can
-    # take a cut coastal outlet into the sea afterwards (coastal_form_m).
-    cut = (local["outlet_incision_m"] != 0) & ~outside
+    # What this rebuild cut, only into land and never below the sea. Outside
+    # the edit the cuts are the full build's, checked above; there the sea's
+    # own shaping can take a cut coastal outlet into the sea afterwards
+    # (coastal_form_m). A saved cut held as it was is the saved world's.
+    cut = ((local["outlet_incision_m"] != built["outlet_incision_m"])
+           & (local["outlet_incision_m"] != 0) & ~outside)
+    assert cut.any()
     assert local["land"][cut].all() and (local["elevation"][cut] > 0).all()
     record = json.loads((world / "climate_coupling.json").read_text())["terrain_repair"]
     # Cut on the first climate or on the final one, as a full build's two

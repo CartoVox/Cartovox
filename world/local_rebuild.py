@@ -1469,8 +1469,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
                                graben=graben, within=within)
         repaired = first.elevation
         incision = incision + first.change_m
-        # One pass, not a full rebuild's two: the outlets a full rebuild cut
-        # on its final rain are not sought again on the window's. A saved
+        # The first of a full rebuild's two passes; the second, on the
+        # window's rain, follows the climate below. A saved
         # cut this pass opened and did not cut again, where the moved ground
         # does not meet it, is put back as it was cut, so its lake stays the
         # one the saved world drained (0.6 s of a whole-world settle at Quick).
@@ -1794,7 +1794,31 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
              "built again); every other stands as the sea built it")
         laid = deposit_edited = deposit_saved = None
     if within is not None:
-        outlets_record["cut_again"] = outlets_record["first"]["outcomes"].get("applied", 0)
+        # The second outlet pass a full rebuild makes, on its final rain
+        # (world/override.py), made here on the window's: a lake the edit's
+        # basins fill past their rim only on that rain spills and cuts as it
+        # does there. Lakes an earlier pass cut, and the ground the sea, the
+        # deltas and the repair hold, are not cut. The climate is not solved
+        # again for these channels, as a full rebuild does not solve it.
+        late_protected = outlet_protected | still_formed | fan_cells(land.shape, built_deltas)
+        for change in (form, deposit):
+            if change is not None:
+                late_protected |= np.asarray(change) != 0
+        late = incise_outlets(
+            grid, cfg, elev, land,
+            lambda height: hydrology(height, land, clim, built_deltas).settle_lakes(),
+            protected=late_protected, glacial=glacial, graben=graben,
+            already_cut=incision < 0.0, within=within)
+        outlets_record["after_climate"] = late.report
+        outlets_record["lakes_reached"] += late.report["lakes_considered"]
+        if late.report["cut_cells"]:
+            elev = np.where(late.change_m < 0.0, late.elevation, elev).astype(
+                np.float32).astype(np.float64)
+            incision = incision + late.change_m
+            take_moved_ground("the lake outlets cut on the window's rain")
+        late = None
+        outlets_record["cut_again"] = sum(
+            outlets_record[name]["outcomes"].get("applied", 0) for name in ("first", "after_climate"))
         step(f"  lake outlets: {outlets_record['lakes_reached']} lakes the edit reaches "
              f"settled again, {outlets_record['cut_again']} cutting their outlets; every other "
              "outlet stands as it was cut")
