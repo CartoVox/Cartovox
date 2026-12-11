@@ -823,7 +823,19 @@ def test_a_region_view_reads_a_finer_level_where_it_simulates_finer_cells(built,
         finer = cc.paint_block(target, "rugosity", rows, cols, deep)
         target.finer = lambda r, c, s: [p for p in parts if p[2].key[3] == "standard"]
         standard = cc.paint_block(target, "rugosity", rows, cols, deep)
-        assert np.abs(finer - standard).mean() > 0.5
+        # Read where the ground has relief at either level. Ground flat at
+        # both sits on the ramp's floor colour, which no finer level can
+        # change: since GR3's isotropic smoothing (446ba93bd) this seed's
+        # region centre is flatter, and 606 of the 707 unchanged pixels
+        # were that one floor colour, so a whole-block mean measured how
+        # rugged the seeded ground is rather than whether High is read.
+        colours, counts = np.unique(standard.reshape(-1, 3), axis=0, return_counts=True)
+        floor = colours[counts.argmax()]
+        relief = (standard != floor).any(-1) | (finer != floor).any(-1)
+        changed = (finer != standard).any(-1)
+        assert relief.sum() > 0.2 * relief.size
+        assert changed[relief].mean() > 0.6
+        assert np.abs(finer - standard)[relief].mean() > 0.5
     finally:
         os.remove(rg.build_path(world, rid, "high"))
         cc.clear()
