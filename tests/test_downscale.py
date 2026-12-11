@@ -941,6 +941,28 @@ def test_a_hollow_a_windows_edge_cuts_fills_to_the_worlds_level_in_every_window(
     assert np.percentile(after, 95) < 10.0 and np.median(after) < 1.0
 
 
+def test_a_hollows_held_water_fades_to_the_ground_instead_of_a_cliff_on_a_cell_edge():
+    # QA116S: the world's level was held over a hollow's cells and the whole
+    # ring of cells round them, then dropped to the ground at the ring's
+    # outer edge: where the fine ground beyond stood lower, the routed
+    # surface fell 200 m in one step along a saved cell's edge, and the
+    # window's erosion cut a dead-straight dotted trench at its foot. The
+    # water still stands at the level over the hollow's cells; round them it
+    # fades back to the ground with no step near the hollow's depth.
+    scale = 4
+    coarse = np.full((6, 6), 300.0)
+    surface = coarse.copy()
+    surface[2:4, 2:4] = 500.0
+    floor = ds.world_pool_floor(surface, coarse, np.ones((6, 6), dtype=bool), scale)
+    ground = np.full((24, 24), 300.0)
+    routed = np.maximum(ground, floor(ground))
+    assert np.all(routed[8:16, 8:16] == 500.0)
+    steps = np.maximum(np.abs(np.diff(routed, axis=0)).max(), np.abs(np.diff(routed, axis=1)).max())
+    assert steps < 0.45 * 200.0, steps
+    # Nothing is raised past the ring round the hollow's cells.
+    assert np.all(routed[:4] == 300.0) and np.all(routed[:, 20:] == 300.0)
+
+
 def test_the_relief_and_runoff_a_window_reads_are_the_worlds_round_each_cell():
     rng = np.random.default_rng(8)
     elevation = rng.normal(500.0, 400.0, (40, 80))

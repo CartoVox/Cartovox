@@ -162,7 +162,9 @@ def _check_consumer() -> None:
 #: 31: carried tributaries meet the trunk at a finite angle (river geometry 10).
 #: 32: natural catchments route around paved ground in a sharpened window.
 #: 33: acute tributary approaches use the eased trunk tangent (river geometry 11).
-SCHEMA_VERSION = 34
+#: 35: a hollow's held water fades back to the ground round its cells
+#: instead of ending in a cliff on a cell edge (``world_pool_floor``).
+SCHEMA_VERSION = 35
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed: sixteen and
@@ -1169,14 +1171,24 @@ def world_pool_floor(surface, coarse_elevation: np.ndarray, coarse_land: np.ndar
     reach = _expand(np.where(pooled, level, beside), scale).astype(float)
     core = _expand(pooled, scale).astype(bool)
     known = np.isfinite(reach)
+    # Over the pooled cells the water stands at the level; across the ring
+    # round them it fades back to the ground with the distance from them,
+    # rounded at their corners. Held at the level to the ring's outer edge,
+    # the raised water ended there in a cliff along a saved cell's edge, and
+    # the window's erosion cut a straight trench at its foot: a zoomed World
+    # map drew dead-straight dotted grooves round a hollow's cells (QA116S).
+    distance = cv2.distanceTransform((~core).astype(np.uint8), cv2.DIST_L2, 5)
+    weight = np.clip(1.0 - distance / (scale + 1.0), 0.0, 1.0).astype(float)
 
     def floor(ground):
-        under = known & (np.asarray(ground, dtype=float) < reach)
+        ground = np.asarray(ground, dtype=float)
+        under = known & (ground < reach)
         count, labels = cv2.connectedComponents(under.astype(np.uint8), connectivity=4)
         joined = np.zeros(count, dtype=bool)
         joined[np.unique(labels[under & core])] = True
         joined[0] = False
-        return np.where(joined[labels], reach, -np.inf)
+        held = np.where(known, ground + weight * (np.where(known, reach, 0.0) - ground), -np.inf)
+        return np.where(joined[labels], held, -np.inf)
 
     return floor
 
