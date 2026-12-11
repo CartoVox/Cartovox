@@ -145,7 +145,8 @@ class MoistureCrop:
         area = np.ascontiguousarray(self.take(grid.cell_area_km2))
         # What `exchange_mix` reads of a grid: the crop's own areas and rows.
         self.grid = SimpleNamespace(cell_area_km2=area, h=self.shape[0],
-                                    w=self.shape[1])
+                                    w=self.shape[1],
+                                    zonal_stretch=grid.zonal_stretch[self.rows])
         self.area = area
         self.interior_area = np.where(interior, area, 0.0)
         self._carrier = None

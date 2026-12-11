@@ -13,6 +13,77 @@ from functools import cached_property
 import numpy as np
 
 
+#: Cells squared that one pass of ``Grid.smooth`` spreads a field along each
+#: axis, per unit weight: two cardinal neighbours at 0.175 and four diagonal
+#: ones at 0.075, each one cell away along the axis.
+SMOOTH_PASS_VARIANCE = 2 * 0.175 + 4 * 0.075
+
+
+#: Row transforms' gains by (width, variance), built once: a smoothing
+#: called thousands of times a build reuses a handful of variances.
+_ZONAL_GAINS: dict = {}
+_ZONAL_LOCK = threading.Lock()
+
+
+def _zonal_plan(w, variance):
+    key = (w, variance.tobytes())
+    with _ZONAL_LOCK:
+        plan = _ZONAL_GAINS.get(key)
+    if plan is None:
+        rows = np.flatnonzero(variance > 1e-12)
+        if rows.size and rows[-1] - rows[0] + 1 == rows.size:
+            rows = slice(int(rows[0]), int(rows[-1]) + 1)
+        wave = 1.0 - np.cos(2.0 * np.pi * np.arange(w // 2 + 1) / w)
+        plan = (rows, np.exp(-variance[rows, None] * wave[None, :]))
+        with _ZONAL_LOCK:
+            if len(_ZONAL_GAINS) >= 256:
+                _ZONAL_GAINS.clear()
+            _ZONAL_GAINS[key] = plan
+    return plan
+
+
+def zonal_spread(field, variance, out=None):
+    """Each row of ``field`` (``(..., h, w)``) diffused along itself, east-west
+    with longitude wrapping, by a discrete heat kernel of ``variance[j]``
+    cells squared for row ``j``.
+
+    The kernel is the limit of many small three-point steps: its Fourier gain
+    ``exp(-variance * (1 - cos k))`` is positive, keeps every row's mean
+    (``k = 0``) and wraps, and a variance past the row's own length leaves the
+    row at its mean (the cap at the poles, where a cell is a sliver). Rows of
+    zero variance, and rows holding a non-finite value, are left as they are.
+    A field with no negative value gets none back from rounding.
+    """
+    field = np.asarray(field)
+    if out is None:
+        out = np.array(field, dtype=np.result_type(field.dtype, np.float64), copy=True)
+    elif out is not field:
+        np.copyto(out, field)
+    w = out.shape[-1]
+    if w < 2:
+        return out
+    # Past 2 w**2 the row's longest wave keeps less than 1e-16 of itself.
+    variance = np.minimum(np.asarray(variance, dtype=float), 2.0 * w * w)
+    rows, gain = _zonal_plan(w, variance)
+    if not isinstance(rows, slice) and not rows.size:
+        return out
+    block = out[..., rows, :]
+    if not np.isfinite(block).all():
+        if out.ndim != 2:
+            return out
+        index = np.arange(out.shape[0])[rows]
+        finite = np.isfinite(out[index]).all(axis=-1)
+        index, gain = index[finite], gain[finite]
+        if not index.size:
+            return out
+        rows, block = index, out[index]
+    spread = np.fft.irfft(np.fft.rfft(block, axis=-1) * gain, n=w, axis=-1)
+    if block.min() >= 0:
+        np.maximum(spread, 0.0, out=spread)
+    out[..., rows, :] = spread
+    return out
+
+
 class Grid:
     """Equirectangular sampling of a sphere.
 
@@ -182,12 +253,54 @@ class Grid:
         dvn = (self.roll_y(vn, 1) - self.roll_y(vn, -1)) / (2.0 * self.dlat_km)
         return due + dvn / np.maximum(cl, 1e-3)
 
-    def smooth(self, field, passes=1, weight=0.5):
-        from .gpu_acceleration import smooth
-        accelerated = smooth(self, field, passes, weight)
-        return accelerated if accelerated is not None else self._smooth_cpu(field, passes, weight)
+    @cached_property
+    def zonal_stretch(self):
+        """Per row, (cell height / cell width)**2: how many times further, in
+        cells squared, a stencil must reach east-west to cover the ground it
+        covers north-south. 1 at the equator, 1/cos(latitude)**2 elsewhere."""
+        width = np.asarray(self.dlon_km, dtype=float).mean(axis=1)
+        return (self.dlat_km / np.maximum(width, 1e-6)) ** 2
 
-    def _smooth_cpu(self, field, passes=1, weight=0.5):
+    def isotropic(self, out, variance):
+        """``out`` (a fresh plane of this grid), spread east-west in place by
+        what a stencil of ``variance`` cells squared per axis leaves short in
+        km (GR3, docs/design/geodesic-grid.md).
+
+        A stencil that treats neighbours alike by index reaches cos(latitude)
+        as far east-west as north-south on the ground, so every smooth left
+        polar fields streaked along the rows. Each row is given the rest of
+        the reach as a periodic heat kernel along it (:func:`zonal_spread`):
+        positive, mean-preserving, capped at the whole row near the poles.
+        """
+        if variance > 0 and getattr(out, "shape", None) == (self.h, self.w):
+            extra = variance * np.maximum(self.zonal_stretch - 1.0, 0.0)
+            zonal_spread(out, extra, out=out)
+        return out
+
+    def smooth(self, field, passes=1, weight=0.5, isotropic=True):
+        """``passes`` of the nine-point stencil, then (``isotropic``) each
+        row spread east-west to the reach in km they have north-south.
+
+        ``isotropic=False`` keeps the stencil's own reach, a cell per pass:
+        for a masked mean that must not carry a value across a one-cell wall
+        (the row spread reaches past it)."""
+        from .gpu_acceleration import smooth
+        accelerated = smooth(self, field, passes, weight, isotropic)
+        return (accelerated if accelerated is not None
+                else self._smooth_cpu(field, passes, weight, isotropic))
+
+    def _smooth_cpu(self, field, passes=1, weight=0.5, isotropic=True):
+        """``smooth`` on the processor: the stencil's passes
+        (:meth:`_stencil_cpu`), then each row spread east-west to the same
+        reach in km as the passes reach north-south (:meth:`isotropic`).
+        Each pass spreads ``SMOOTH_PASS_VARIANCE * weight`` cells squared
+        along each axis."""
+        out = self._stencil_cpu(field, passes, weight)
+        if passes > 0 and isotropic:
+            self.isotropic(out, SMOOTH_PASS_VARIANCE * float(weight) * int(passes))
+        return out
+
+    def _stencil_cpu(self, field, passes=1, weight=0.5):
         """Cheap diffusive smoothing that respects sphere topology.
 
         Written into five scratch planes rather than the two dozen temporaries
@@ -253,14 +366,18 @@ class Grid:
         cell_km = np.pi * self.radius_km / self.h
         o = max(1, int(round(length_km / cell_km)))
         out = field
+        variance = 0.0
         while o >= 1:
             out = (
                 out
                 + self.roll_x(out, o) + self.roll_x(out, -o)
                 + self.roll_y(out, o) + self.roll_y(out, -o)
             ) / 5.0
+            # Each stage spreads 2 o**2 / 5 cells squared along each axis.
+            variance += 2.0 * o * o / 5.0
             o //= 2
-        return out
+        # East-west as far in km as north-south (GR3).
+        return self.isotropic(out, variance)
 
     def great_circle_km(self, xyz_a, xyz_b):
         dot = np.clip(np.sum(xyz_a * xyz_b, axis=-1), -1.0, 1.0)

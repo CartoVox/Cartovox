@@ -35,9 +35,15 @@ def test_symmetric_mixing_preserves_constant_and_locality():
     g = Grid(36, 18, 6100)
     np.testing.assert_allclose(exchange_mix(g, np.ones((18,36)), .55), 1)
     q = np.zeros((18,36)); q[0,0] = 1
-    result = exchange_mix(g,q,1)
+    result = exchange_mix(g,q,1,isotropic=False)
     assert set(map(tuple,np.argwhere(result))) == {(0,0),(0,1),(0,35),(1,0)}
     assert result.max() <= 1
+    # Isotropic (GR3): the links' rows only, spread along them, nothing lost.
+    spread = exchange_mix(g,q,1)
+    assert set(np.argwhere(spread)[:, 0]) == {0, 1}
+    assert spread.min() >= 0 and spread.max() <= 1
+    assert np.sum(spread*g.cell_area_km2) == pytest.approx(np.sum(q*g.cell_area_km2), rel=1e-14)
+    assert spread[1].sum() == pytest.approx(result[1].sum(), rel=1e-13)
 
 
 def test_persistent_convergence_cannot_compress_a_uniform_carrier():

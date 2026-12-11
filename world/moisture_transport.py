@@ -6,6 +6,7 @@ area times concentration is the extensive quantity transferred between cells.
 import numpy as np
 
 from . import transport_kernel
+from .sphere import zonal_spread
 
 
 def _apart(out, field):
@@ -14,12 +15,61 @@ def _apart(out, field):
     return out.copy() if out is field else out
 
 
-def exchange_mix(grid, field, strength, offsets=(1,)):
+def zonal_variance(grid, strength, offsets=(1,), weight=None):
+    """Per row, the east-west spread (cells squared) ``exchange_mix`` of
+    ``strength`` over ``offsets`` falls short of its north-south spread in km.
+
+    An offset's links move s/4 of a cell to each side ``o`` cells away: s*o**2/2
+    cells squared east-west, and north-south as the links' areas allow (less
+    beside a pole); a row's mean link weight times that when the links are
+    weighted. A row whose cells are cos(latitude) as wide as they are tall
+    needs 1/cos**2 as much east-west to match in km (GR3). None for a grid that does not
+    say how its rows stretch (it is taken as isotropic already).
+    """
+    stretch = getattr(grid, 'zonal_stretch', None)
+    if stretch is None:
+        return None
+    stretch = np.asarray(stretch, dtype=float)
+    s = 1 - (1-strength)**(1/len(offsets))
+    area = np.asarray(grid.cell_area_km2, dtype=float)[:, 0]
+    h = len(area)
+    variance = np.zeros(h)
+    for offset in offsets:
+        o = max(1, int(offset))
+        # North-south: the share each row sends o rows up and down, as the
+        # links' min(A_i, A_j) give it (a closed edge sends none).
+        reach = np.zeros(h)
+        if o < h:
+            shared = np.minimum(area[:-o], area[o:])
+            reach[:-o] += shared/area[:-o]
+            reach[o:] += shared/area[o:]
+        variance += np.maximum(s*.25*o*o*(reach*stretch - 2.0), 0.0)
+    if weight is not None:
+        # Summed row by row in memory order, whatever layout the weight came
+        # in (a window's crop is gathered by column): the same means either way.
+        variance = variance*np.ascontiguousarray(weight, dtype=float).mean(axis=1)
+    return variance
+
+
+def _isotropic(out, field, variance):
+    """``out`` spread east-west by ``variance`` (in place when ``out`` is a
+    fresh plane, never ``field`` itself)."""
+    if variance is None or out.ndim != 2 or variance.shape != out.shape[:1]:
+        return out
+    return zonal_spread(out, variance, out=None if out is field else out)
+
+
+def exchange_mix(grid, field, strength, offsets=(1,), isotropic=True):
     """Symmetric pair exchanges on a periodic-longitude, closed-latitude graph.
 
     Each cardinal link has conductance s*min(A_i,A_j)/4. Thus total
     outgoing fraction is at most s, and the update is a convex combination.
     Wide offsets preserve the existing multiscale equatorial mixing length.
+
+    ``isotropic`` then spreads each row east-west by what the links leave
+    short of the north-south reach in km (``zonal_variance``): a positive,
+    row-mean-preserving periodic kernel, so the area total is kept. A row's
+    cells share one area, so a row's mean is its share of the total.
     """
     if not 0 <= strength <= 1:
         raise ValueError('moisture mixing strength must lie in [0, 1]')
@@ -51,10 +101,12 @@ def exchange_mix(grid, field, strength, offsets=(1,)):
             incoming[:-o] += conductance*out[o:]
             incoming[o:] += conductance*out[:-o]
         out = out*(1-outgoing/area) + incoming/area
+    if isotropic:
+        out = _isotropic(out, field, zonal_variance(grid, strength, offsets))
     return _apart(out, field)
 
 
-def exchange_many(grid, fields, strength, offsets=(1,)):
+def exchange_many(grid, fields, strength, offsets=(1,), isotropic=True):
     """``exchange_mix`` of each field, the compiled kernel mixing them together.
 
     Every result is bit for bit its own ``exchange_mix``: the kernel reads the
@@ -66,7 +118,7 @@ def exchange_many(grid, fields, strength, offsets=(1,)):
         raise ValueError('moisture mixing strength must lie in [0, 1]')
     outs = [np.asarray(field, dtype=float) for field in fields]
     if len(outs) < 2 or outs[0].ndim != 2 or not transport_kernel.exchange_usable(outs[0].size):
-        return [exchange_mix(grid, field, strength, offsets) for field in fields]
+        return [exchange_mix(grid, field, strength, offsets, isotropic) for field in fields]
     s = 1 - (1-strength)**(1/len(offsets))
     area = grid.cell_area_km2
     for offset in offsets:
@@ -74,12 +126,13 @@ def exchange_many(grid, fields, strength, offsets=(1,)):
         cx, cy, retain = _exchange_terms(grid, s, o)
         mixed = transport_kernel.exchange_offset_many(outs, cx, cy, retain, area, o)
         if mixed is None:
-            return [exchange_mix(grid, field, strength, offsets) for field in fields]
+            return [exchange_mix(grid, field, strength, offsets, isotropic) for field in fields]
         outs = mixed
-    return [_apart(out, field) for out, field in zip(outs, fields)]
+    variance = zonal_variance(grid, strength, offsets) if isotropic else None
+    return [_apart(_isotropic(out, field, variance), field) for out, field in zip(outs, fields)]
 
 
-def weighted_exchange(grid, strength, offsets, weight):
+def weighted_exchange(grid, strength, offsets, weight, extra_variance=None):
     """``exchange_mix`` with each link's conductance scaled by its cells' weight.
 
     A link carries the mean of the weights of the two cells it joins, so the
@@ -88,6 +141,11 @@ def weighted_exchange(grid, strength, offsets, weight):
     share within what it holds, so the update stays a convex combination.
     The planes are built once: the returned function mixes any field on this
     grid with them.
+
+    Isotropic as ``exchange_mix`` is, with each row's east-west spread scaled
+    by the row's mean weight. ``extra_variance`` (per row, cells squared) is
+    spread in the same transform: the east-west share of a mixing applied
+    next with ``isotropic=False``, so a step costs one transform a field.
     """
     if not 0 <= strength <= 1:
         raise ValueError('moisture mixing strength must lie in [0, 1]')
@@ -113,6 +171,10 @@ def weighted_exchange(grid, strength, offsets, weight):
             raise ValueError('weighted moisture mixing would move more than a cell holds')
         terms.append((o, np.ascontiguousarray(cx), cy,
                       np.ascontiguousarray(retain)))
+    variance = zonal_variance(grid, strength, offsets, weight)
+    if extra_variance is not None:
+        variance = (np.asarray(extra_variance, dtype=float) if variance is None
+                    else variance + extra_variance)
 
     def mix(field):
         out = np.asarray(field, dtype=float)
@@ -129,7 +191,7 @@ def weighted_exchange(grid, strength, offsets, weight):
                 incoming[:-o] += cy*out[o:]
                 incoming[o:] += cy*out[:-o]
             out = out*retain + incoming/area
-        return _apart(out, field)
+        return _apart(_isotropic(out, field, variance), field)
 
     def mix_many(fields):
         """``mix`` of each field; the kernel mixes them in one pass per offset."""
@@ -142,7 +204,8 @@ def weighted_exchange(grid, strength, offsets, weight):
                 if mixed is None:
                     return [mix(field) for field in fields]
                 outs = mixed
-            return [_apart(out, field) for out, field in zip(outs, fields)]
+            return [_apart(_isotropic(out, field, variance), field)
+                    for out, field in zip(outs, fields)]
         return [mix(field) for field in fields]
 
     mix.many = mix_many

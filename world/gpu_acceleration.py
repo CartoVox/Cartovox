@@ -16,6 +16,8 @@ import time
 
 import numpy as np
 
+from .sphere import SMOOTH_PASS_VARIANCE
+
 ENV='CARTOVOX_GPU'
 LIBRARY_ENV='CARTOVOX_METAL_LIBRARY'
 MIN_CELLS=262144
@@ -117,10 +119,14 @@ def _attempt(kind,field,signature,cpu,gpu,requested):
             _decisions[key]=False;_stats['cpu_fallbacks']+=1;_stats['last_reason']='Metal failure; CPU fallback';return None
 
 
-def smooth(grid,field,passes,weight):
+def smooth(grid,field,passes,weight,isotropic=True):
     if np.shape(field)!=(grid.h,grid.w):return None
     if not isinstance(passes,(int,np.integer)) or not 1<=passes<=128 or not isinstance(weight,(float,int,np.floating)) or not math.isfinite(weight) or not 0<weight<=1:return None
-    return _attempt('smooth',field,(passes,float(weight)),lambda:grid._smooth_cpu(field,passes,weight),lambda:raw_smooth(field,passes,weight),grid.gpu_backend if hasattr(grid,'gpu_backend') else choice())
+    # The kernel runs the stencil's passes; the east-west spread that makes
+    # them isotropic in km (GR3) is the processor's, in float64, on both sides.
+    variance=SMOOTH_PASS_VARIANCE*float(weight)*int(passes)*bool(isotropic)
+    return _attempt('smooth',field,(passes,float(weight),bool(isotropic)),lambda:grid._smooth_cpu(field,passes,weight,isotropic),
+                    lambda:grid.isotropic(raw_smooth(field,passes,weight),variance),grid.gpu_backend if hasattr(grid,'gpu_backend') else choice())
 
 
 def hillshade(grid,field,vert,azimuth,altitude,cpu):

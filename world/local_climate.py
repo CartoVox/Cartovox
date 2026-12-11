@@ -65,14 +65,38 @@ RAIN_MIXING = (1 - (1 - .4) ** 3, (1, 1, 1))
 MIXING_REACH = 3
 
 
-def _dilate(mask: np.ndarray, cells: int) -> np.ndarray:
+def _dilate(mask: np.ndarray, cells: int, east_west=None) -> np.ndarray:
+    """``mask`` grown ``cells`` cells each way, and row ``j`` a further
+    ``east_west[j]`` cells along itself (longitude wrapping)."""
     out = mask.copy()
     for _ in range(int(cells)):
         grown = out | np.roll(out, 1, axis=1) | np.roll(out, -1, axis=1)
         grown[1:] |= out[:-1]
         grown[:-1] |= out[1:]
         out = grown
+    if east_west is None:
+        return out
+    w = out.shape[1]
+    for j in np.flatnonzero((np.asarray(east_west) > 0) & out.any(axis=1)):
+        r = int(east_west[j])
+        if 2 * r + 1 >= w:
+            out[j] = True
+            continue
+        padded = np.concatenate([out[j, w - r:], out[j], out[j, :r]]).astype(np.int64)
+        total = np.concatenate([[0], np.cumsum(padded)])
+        out[j] = (total[2 * r + 1:] - total[:w]) > 0
     return out
+
+
+def _mixing_reach_east_west(grid):
+    """Per row, the cells east-west the rain's final smoothing reaches past
+    ``MIXING_REACH``: three standard deviations of the spread that makes it
+    isotropic in km (GR3, ``moisture_transport.zonal_variance``)."""
+    from .moisture_transport import zonal_variance
+    variance = zonal_variance(grid, *RAIN_MIXING)
+    if variance is None:
+        return None
+    return np.minimum(np.ceil(3.0 * np.sqrt(variance)), grid.w).astype(np.int64)
 
 
 def _inner_taper(mask: np.ndarray, cells: int) -> np.ndarray:
@@ -324,7 +348,7 @@ def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
     rain_changed = np.zeros(land.shape, dtype=bool)
     for ratio in raw_ratio.values():
         rain_changed |= ratio != 1.0
-    rain_mask = _dilate(rain_changed, MIXING_REACH) & reach
+    rain_mask = _dilate(rain_changed, MIXING_REACH, _mixing_reach_east_west(grid)) & reach
 
     out = copy.copy(clim)
     out.seasons = {name: copy.copy(season) for name, season in clim.seasons.items()}

@@ -202,7 +202,7 @@ def octave_sum(perm, xyz, frequency: Sequence[float], shift: Sequence[float],
 
 
 def smooth(out: np.ndarray, grid_width: int, passes: int, weight: float) -> bool:
-    """``Grid._smooth_cpu``'s passes over ``out`` (a C-contiguous float64
+    """``Grid._stencil_cpu``'s passes over ``out`` (a C-contiguous float64
     plane the caller owns), in place. False when the kernel does not take
     the call, and ``out`` is then untouched."""
     library = _load()
@@ -388,7 +388,7 @@ def self_check() -> Optional[str]:
         if not smooth(plane, width, 3, 0.4):
             return "its smoothing refuses an ordinary call"
         with numpy_only():
-            if plane.tobytes() != grid._smooth_cpu(field, 3, 0.4).tobytes():
+            if plane.tobytes() != grid._stencil_cpu(field, 3, 0.4).tobytes():
                 return "its smoothing does not reproduce NumPy's"
     from .sphere import jump_flood_distance
     grid = Grid(48, 24, 6371.0)

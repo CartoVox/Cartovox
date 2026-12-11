@@ -31,7 +31,7 @@ import numpy as np
 
 from . import grid_kernel, rain_kernel
 from .moisture_transport import (projected_sampler, exchange_mix, eddy_offsets,
-                                 exchange_many, weighted_exchange)
+                                 exchange_many, weighted_exchange, zonal_variance)
 from .progress import active_check, cancel_scope, checkpoint
 from .config import rotation_sign
 from .orbit import (annual_mean_stellar_flux, daily_mean_insolation,
@@ -2312,7 +2312,9 @@ class Climate:
         wet_f = wet.astype(float)
         # Fixed wet-cell weights keep both transport and mixing from importing
         # temperatures on land into coastal water.
-        mix_weight = np.maximum(g.smooth(wet_f, passes=1, weight=0.30), 1e-12)
+        # The stencil's own reach (``isotropic=False``): a pass reaches one
+        # cell, so no heat crosses a one-cell wall between basins.
+        mix_weight = np.maximum(g.smooth(wet_f, passes=1, weight=0.30, isotropic=False), 1e-12)
         if cfg.sst_advect_iterations > 0:
             # Currents and the coast mask are fixed throughout this pass.
             advect = self._advection_sampler(cu * reference_ms, cv * reference_ms, dt)
@@ -2336,7 +2338,7 @@ class Climate:
             for _mix in range(2):
                 # Reapply the wet boundary on each pass, so heat cannot pass
                 # through a one-cell land barrier during the second sweep.
-                mixed = g.smooth(departure, passes=1, weight=0.30)
+                mixed = g.smooth(departure, passes=1, weight=0.30, isotropic=False)
                 departure = np.where(wet, mixed / mix_weight, 0.0)
             t = t_ref + departure
 
@@ -3068,8 +3070,11 @@ class Climate:
         ice_qsat, ice_rate = (qsat_ice.reshape(-1)[iced],
                               cfg.evaporation_rate * ice_uptake.reshape(-1)[iced])
         # The storms' moisture mixing, its planes built once for every step.
+        # It also spreads the grid smoothing's east-west share (GR3), which
+        # follows it every step: one row transform a tracer, not two.
         eddy_mix = weighted_exchange(domain, cfg.eddy_mixing, mixing_offsets,
-                                     eddy_weight)
+                                     eddy_weight,
+                                     extra_variance=zonal_variance(domain, 0.10))
 
         # The step's arithmetic between its transports, compiled where the
         # library has it (world/rain_kernel.py). A window's totals are over
@@ -3088,9 +3093,10 @@ class Climate:
             ice_qsat=ice_qsat, ice_rate=ice_rate)
 
         def grid_smooth(field):
-            return exchange_mix(domain, field, 0.10)
+            return exchange_mix(domain, field, 0.10, isotropic=False)
         # The tracers are smoothed together, each exactly as alone.
-        grid_smooth.many = lambda fields: exchange_many(domain, fields, 0.10)
+        grid_smooth.many = lambda fields: exchange_many(domain, fields, 0.10,
+                                                        isotropic=False)
 
         dt = 3.0e4
         prepared_flows = {}  # At most the six seeded wander states per call.
@@ -3245,8 +3251,8 @@ class Climate:
                 # it across cell boundaries. Mixing conserves the declared
                 # source mass.
                 evapotranspiration_source += returned
-            for _ in range(3):
-                returned = exchange_mix(domain, returned, 0.55)
+            # Three passes at 0.55, spread east-west once for all three.
+            returned = exchange_mix(domain, returned, 1 - (1 - .55) ** 3, (1, 1, 1))
             given = None if fused is None else fused.give_back(
                 q, returned, source_q["recycled"])
             if given is None:
@@ -3528,8 +3534,7 @@ class Climate:
                             out=np.full_like(rain, np.inf), where=demand_mm > 1e-9)
         arid, humid = SUBCLOUD_ARIDITY
         dry = np.where(ground, np.clip((humid - aridity) / (humid - arid), 0.0, 1.0), 0.0)
-        for _ in range(3):
-            dry = exchange_mix(domain, dry, 0.55)
+        dry = exchange_mix(domain, dry, 1 - (1 - .55) ** 3, (1, 1, 1))
         return (1.0 - SUBCLOUD_EVAPORATION_MAX * np.where(ground, dry, 0.0),
                 float(scale))
 

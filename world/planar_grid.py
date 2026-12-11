@@ -256,8 +256,9 @@ class PlanarGrid:
         return ((self.roll_x(ue, -1) - self.roll_x(ue, 1))
                 + (self.roll_y(un, 1) - self.roll_y(un, -1))) / step
 
-    def smooth(self, field, passes=1, weight=0.5):
-        """``Grid.smooth``'s diffusion with the same weights, on the sheet."""
+    def smooth(self, field, passes=1, weight=0.5, isotropic=True):
+        """``Grid.smooth``'s diffusion with the same weights, on the sheet.
+        A sheet's cells are square, so it is isotropic either way."""
         out = np.asarray(field, dtype=np.float64).copy()
         for _ in range(int(passes)):
             north, south = self.roll_y(out, 1), self.roll_y(out, -1)

@@ -204,8 +204,10 @@ class PlaneGrid:
         return np.stack([n, self.roll_x(n, -1), self.roll_x(a, -1), self.roll_x(s, -1),
                          s, self.roll_x(s, 1), self.roll_x(a, 1), self.roll_x(n, 1)])
 
-    def smooth(self, field, passes=1, weight=0.5):
-        """``sphere.Grid.smooth``'s diffusion, on the window."""
+    def smooth(self, field, passes=1, weight=0.5, isotropic=True):
+        """``sphere.Grid.smooth``'s stencil, on the window. The globe's
+        east-west row spread (GR3) is not applied here: ``isotropic`` is
+        taken for the same calls and changes nothing."""
         out = np.asarray(field, dtype=np.float64).copy()
         for _ in range(int(passes)):
             north, south = self.roll_y(out, 1), self.roll_y(out, -1)

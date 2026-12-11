@@ -153,13 +153,19 @@ class GeneratedWorldTests(unittest.TestCase):
             flat = Tectonics(grid, cfg, np.random.default_rng(2))
             without = flat.run()
         from world.sea_basins import water_components
-        labels, _ = water_components(grid, without <= 0.0)
+        labels, areas = water_components(grid, without <= 0.0)
         ocean = labels == 0
         np.testing.assert_array_equal(with_swells[ocean], without[ocean])
         self.assertFalse(np.any(lifted.land & ~flat.land & ocean))
-        # Land gained is only shallow enclosed water the swell rode up.
+        # Land gained is only enclosed water the swell rode up: shallow, or
+        # too small to hold the swell back whole (``_swell_fade``; a polar
+        # sea of a few narrow cells is small).
         gained = lifted.land & ~flat.land
-        self.assertTrue(np.all(without[gained] > -tectonics_module.SWELL_WATER_DEPTH_M[1]))
+        deepest = np.zeros(labels.max() + 1)
+        np.minimum.at(deepest, labels[labels >= 0], without[labels >= 0])
+        rode = ((deepest > -tectonics_module.SWELL_WATER_DEPTH_M[1])
+                | (areas < tectonics_module.SWELL_WATER_AREA_KM2[1]))
+        self.assertTrue(np.all(rode[labels[gained]]))
         self.assertTrue(np.all(with_swells >= without))
         self.assertGreater(float((with_swells > 1000.0).sum()),
                            float((without > 1000.0).sum()))

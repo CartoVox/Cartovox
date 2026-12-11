@@ -64,7 +64,7 @@ def test_gpu_preferences_preserve_memory_and_refuse_unavailable_hardware(monkeyp
 @pytest.mark.parametrize('passes',[1,3,20])
 def test_actual_gpu_smoothing_and_shading_preserve_poles_seam_and_bounds(shape,passes):
     grid=Grid(shape[1],shape[0],6100);field=np.random.default_rng(43).normal(300,1800,shape)
-    before=field.copy();actual=gpu.raw_smooth(field,passes,.5);expected=grid._smooth_cpu(field,passes,.5)
+    before=field.copy();actual=gpu.raw_smooth(field,passes,.5);expected=grid._stencil_cpu(field,passes,.5)
     assert np.allclose(actual,expected,rtol=3e-6,atol=2e-4)
     assert np.isfinite(actual).all() and field.tobytes()==before.tobytes()
     assert actual.min()>=field.min()-1e-3 and actual.max()<=field.max()+1e-3
@@ -81,7 +81,7 @@ def test_actual_measured_dispatch_and_variable_projection_fallback(monkeypatch):
     # envelope, whichever processor is faster on this particular device.
     actual=grid.smooth(field,20,.5);expected=grid._smooth_cpu(field,20,.5)
     assert np.allclose(actual,expected,rtol=3e-6,atol=2e-4)
-    assert ('smooth',field.shape,(20,.5)) in gpu._decisions
+    assert ('smooth',field.shape,(20,.5,True)) in gpu._decisions
     grid.dlon_km[:,1]*=2
     assert gpu.hillshade(grid,field,5,315,42,lambda:_hillshade_cpu(grid,field)) is None
 
