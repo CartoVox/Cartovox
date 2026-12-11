@@ -167,7 +167,13 @@ def _check_consumer() -> None:
 #: 36: a cell the water crosses uphill on the ground is not cut, so a
 #: World-map course held over fine ridges is no ladder of pits and knobs
 #: (``_no_overshoot``).
-SCHEMA_VERSION = 36
+#: 37: a window carries the world's ice sheets (``ice_thickness_m``): drawn
+#: as ice, as the World map's tiles draw them, with no river on them.
+SCHEMA_VERSION = 37
+
+#: Ice this thick, m, carries no river drawn on its surface: the window's
+#: routing runs on the ground beneath it, and the World map draws none there.
+ICE_RIVER_MAX_M = 50.0
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed: sixteen and
@@ -2075,6 +2081,15 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
                            channel_need)
     accumulation = np.where(fine_land, flow["accumulation"], 0.0)
     rivers = channel_ground & (accumulation >= channel_need)
+    # The world's ice sheets, laid over the window's ground as the World
+    # map's tiles lay them: a sharpened Antarctica was bare rock threaded
+    # with rivers (QA116S).
+    coarse_ice = take("ice_thickness_m")
+    fine_ice = None
+    if coarse_ice is not None and np.any(coarse_ice > 0.0):
+        fine_ice = np.where(fine_land, np.maximum(_bilinear(np.maximum(coarse_ice, 0.0), scale), 0.0),
+                            0.0)
+        rivers &= fine_ice < ICE_RIVER_MAX_M
 
     # Trim the margin so nothing edge-affected is reported. Beside a pole
     # there is no margin to trim, only the pole: the rows up to it are
@@ -2119,6 +2134,7 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
         "precip_mm": crop(fine_precip),
         "flow_accumulation_km2": crop(accumulation),
         "is_river": crop(rivers),
+        "ice_thickness_m": crop(fine_ice),
         "lake": crop(fine_lake),
         "biome_id": crop(fine_biome),
         "receiver": reported_receiver,
@@ -2190,7 +2206,7 @@ MIN_SPAN_DEG = 2.0
 SOURCE_FIELDS = ("elevation", "land", "temp_annual", "precip_annual",
                  "wind_u", "wind_v", "biome_id", "sealed_runoff_mask", "lake", "temp_warmest", "temp_coldest",
                  "flow_receiver_a", "channel_receiver", "drainage_km2", "lake_id", "is_river",
-                 "hydrology_filled_elevation_m")
+                 "hydrology_filled_elevation_m", "ice_thickness_m")
 
 #: The sub-cell coast the window reads too, where the world saved it
 #: (world/regional_coasts.py COAST_FIELDS).
@@ -2797,6 +2813,7 @@ def _drawn(result: Mapping[str, Any], factor: int, *, marine_biomes=False, relie
            "precip_mm": result.get("precip_mm"),
            "flow_accumulation_km2": result.get("flow_accumulation_km2"),
            "biome_id": result.get("biome_id"),
+           "ice_thickness_m": result.get("ice_thickness_m"),
            "sign": None, "factor": 1}
     if factor <= 1:
         return out
@@ -2891,6 +2908,10 @@ def _drawn(result: Mapping[str, Any], factor: int, *, marine_biomes=False, relie
     for name in ("temperature_c", "precip_mm", "flow_accumulation_km2"):
         if out[name] is not None:
             out[name] = cubic(out[name]).astype(float)
+    if out["ice_thickness_m"] is not None:
+        out["ice_thickness_m"] = np.where(drawn_land, np.maximum(
+            cv2.resize(np.asarray(out["ice_thickness_m"], dtype=np.float32), size,
+                       interpolation=cv2.INTER_LINEAR), 0.0), 0.0).astype(float)
     return out
 
 
@@ -3128,7 +3149,8 @@ def render_window(result: Mapping[str, Any], out_path: str,
         cfg = replace(relief_config, draw_graticule=False)
         render_relief(grid, cfg, elevation, land, hydro, out_path, map_style=look[0],
                       shallows=look[1], biome_id=drawn["biome_id"], draw_geography=False,
-                      draw_rivers=False, palette=palette)
+                      draw_rivers=False, ice_thickness=drawn.get("ice_thickness_m"),
+                      palette=palette)
         return out_path
 
     # The same lighting as the world's relief sheet (render.hillshade),
@@ -3196,6 +3218,10 @@ def render_window(result: Mapping[str, Any], out_path: str,
         from .render import LAND_RAMP_STOPS, SEA_RAMP, land_ramp
         rgb = np.where(land[..., None], land_ramp(elevation, LAND_RAMP_STOPS),
                        SEA_RAMP(np.minimum(elevation, 0.0)))
+        if drawn.get("ice_thickness_m") is not None:
+            # An ice sheet drawn as ice, as the World map's relief draws it.
+            from .ice_sheets import wash_ice_sheets
+            rgb = wash_ice_sheets(np.array(rgb, dtype=float), land, drawn["ice_thickness_m"])
         rgb = rgb * np.where(land, 0.42 + 0.78 * shade, 1.0)[..., None]
         # The sea floor in the World map's one light, as its tiles' sea is.
         rgb = _sea_light(rgb, land, gradient_x, gradient_y, metres_per_cell, look[1])

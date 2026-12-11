@@ -1284,3 +1284,32 @@ def test_a_cell_the_water_crosses_uphill_is_not_cut_into_a_pit():
     assert out[0, 1] == 1300.0 and out[0, 3] == 1200.0
     # Never raised.
     assert np.all(out <= before)
+
+
+def test_a_window_draws_the_worlds_ice_sheet_as_ice_with_no_river_on_it(tmp_path):
+    """Sharpened, Antarctica was bare rock threaded with rivers: the window
+    never read the world's ice (QA116S turn 3). It carries the saved
+    ``ice_thickness_m``, draws it washed to ice as the World map's relief
+    does, and lays no river on thick ice."""
+    from PIL import Image
+    fields = fields_for(ramp_world())
+    ice = np.zeros_like(fields["elevation"])
+    ice[20:45, 20:100] = 1500.0
+    plain = ds.downscale_window(fields, bounds=(30.0, 10.0, -40.0, -10.0), scale=4, seed=11)
+    iced = ds.downscale_window({**fields, "ice_thickness_m": ice},
+                               bounds=(30.0, 10.0, -40.0, -10.0), scale=4, seed=11)
+    assert plain["is_river"].any()
+    thick = iced["ice_thickness_m"] > ds.ICE_RIVER_MAX_M
+    assert thick.sum() > 0.5 * iced["land"].sum()
+    assert not (iced["is_river"] & thick).any()
+    # The ground under the ice is the same ground: the ice is drawn, not built.
+    assert np.array_equal(plain["elevation"], iced["elevation"])
+    for name, result in (("plain", plain), ("iced", iced)):
+        ds.render_window(result, str(tmp_path / f"{name}.png"), pixels=256)
+    before = np.asarray(Image.open(tmp_path / "plain.png").convert("RGB"), dtype=float)
+    after = np.asarray(Image.open(tmp_path / "iced.png").convert("RGB"), dtype=float)
+    from world.ice_sheets import ICE_SHEET_WHITE
+    white = np.asarray(ICE_SHEET_WHITE, dtype=float)
+    # Over the ice the plate is near the ice's white; without it, rock.
+    over = after.shape[0] // 2, after.shape[1] // 2
+    assert np.abs(after[over] - white).sum() < np.abs(before[over] - white).sum()
