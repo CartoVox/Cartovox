@@ -15,6 +15,24 @@
   function settings() { return root.atlasAppSettings || null; }
   function wanted() { return Boolean(settings()?.get?.()?.workspace?.[FIELD]); }
 
+  // The meter sits at the top right of the content area, just below the
+  // header rows, so it never covers the world chip or the search box. The
+  // rows change height with the window and the layout preferences, and can
+  // be hidden, so their bottom edge is read from the page itself.
+  const HEADERS = '.app-header, .context-nav-row';
+  function place() {
+    const doc = root.document;
+    if (!meter || !doc) return;
+    let bottom = 0;
+    for (const row of doc.querySelectorAll(HEADERS)) {
+      const rect = row.getBoundingClientRect();
+      // The app header is a rail down the left side in the sheet layout; only
+      // a bar across the top pushes the meter down.
+      if (rect.width > rect.height && rect.height > 0 && rect.top < 160) bottom = Math.max(bottom, rect.bottom);
+    }
+    meter.style.top = `${Math.round(bottom) + 8}px`;
+  }
+
   function show() {
     const doc = root.document;
     if (!doc?.body || meter) return;
@@ -24,6 +42,7 @@
     meter.setAttribute('aria-hidden', 'true');
     meter.textContent = t('{fps} fps', { fps: '…' });
     doc.body.append(meter);
+    place();
     let since = root.performance.now();
     let last = since;
     let frames = 0;
@@ -38,6 +57,7 @@
         meter.textContent = t('{fps} fps · slowest {ms} ms', { fps, ms: Math.round(slowest) });
         meter.classList.toggle('is-slow', slowest > 50);
         since = now; frames = 0; slowest = 0;
+        place();
       }
       frame = root.requestAnimationFrame(tick);
     };
@@ -61,6 +81,7 @@
 
   function start() {
     root.addEventListener('atlas:preferences-changed', sync);
+    root.addEventListener('resize', place);
     root.addEventListener('keydown', event => {
       if (event.key !== 'F8' || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
       event.preventDefault();

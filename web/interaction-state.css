@@ -175,10 +175,12 @@
 
 }
 
-/* The frame-rate meter (Settings › Performance, F8; web/frame-rate.js). */
+/* The frame-rate meter (Settings › Performance, F8; web/frame-rate.js). It
+   sits just below the header rows; frame-rate.js sets its top from their
+   bottom edge, and this is only the fallback before it is placed. */
 .frame-rate-meter {
   position: fixed;
-  top: var(--space-2);
+  top: calc(var(--header-h, 56px) + var(--context-nav-h, 44px) + var(--space-2));
   right: var(--space-3);
   z-index: 1000;
   pointer-events: none;
