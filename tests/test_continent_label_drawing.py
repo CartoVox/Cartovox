@@ -160,3 +160,44 @@ def test_a_place_name_on_two_lines_is_drawn_in_the_placements_own_line_boxes():
         assert browser["rows"] == 2 and browser["glyphs"] == len("Saint Aldric") + len("upon Wendmere")
         for mine, theirs in zip(browser["boxes"], server):
             assert mine == pytest.approx(list(theirs), abs=0.11), align
+
+
+def test_a_curved_name_the_projection_shortens_fits_its_line_or_is_left_off():
+    """World sweep 2026-12-11: towards the outline's edge the projection
+    drew a name's line shorter than its letters ("XENB" of Rixenbar, the
+    rest past the line's ends never drawn; letters crowding elsewhere).
+    The name is set smaller to fit its own line, or left off."""
+    frame = {"width": 100, "height": 100}
+    zoom = 2
+    ppc = cell_px(100, 100, zoom)
+    text, size = "RIXENBAR", 12.0
+    advances = text_advances(text, size, 0.2)
+    x, glyphs = 20.0 * ppc, []
+    for ch, advance in zip(text, advances):
+        x += advance / 2
+        glyphs.append([ch, x / ppc / 100, 0.5, 0.0])
+        x += advance / 2
+    label = {"id": "c1", "text": text, "kind": "continent", "set_zoom": zoom,
+             "style": {"size_px": size, "tracking_em": 0.2}, "glyphs": glyphs}
+
+    def drawn(squeeze):
+        return _node("""
+          const [label, scale, squeeze] = args;
+          const shape = api.geometry(label, { frame: { width: 100, height: 100 }, scale,
+            toScreen: (x, y) => [x * scale * squeeze, y * scale] });
+          process.stdout.write(JSON.stringify([shape.size, shape.glyphs.map(g => [g.x, g.advance])]));
+        """, label, ppc, squeeze)
+
+    size_at, placed = drawn(1.0)
+    assert size_at == pytest.approx(size) and len(placed) == len(text)
+    line = [g[1] * ppc * 100 * 0.85 for g in glyphs]
+    size_at, placed = drawn(0.85)
+    assert size_at == pytest.approx(size * 0.85, rel=0.01)
+    for i in range(1, len(placed)):
+        # Neighbours a mean of their own (smaller) advances apart: none crowds.
+        assert placed[i][0] - placed[i - 1][0] == pytest.approx(
+            (placed[i][1] + placed[i - 1][1]) / 2, rel=0.01)
+    # Every letter on the drawn line, none past its ends.
+    assert line[0] - 1e-6 <= placed[0][0] and placed[-1][0] <= line[-1] + 1e-6
+    size_at, placed = drawn(0.5)
+    assert placed == []

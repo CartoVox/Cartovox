@@ -149,6 +149,22 @@
     return out;
   }
 
+  /* How much of a curved name's own size fits the line through its glyphs'
+     centres as drawn (`points`, screen px): 1 when the line holds the run
+     from its first glyph's centre to its last at `advances`, less where the
+     drawing has shortened the line. */
+  const FIT_FLOOR = 0.7;
+  function fitOnLine(points, advances) {
+    if (points.length < 2 || advances.length < 2) return 1;
+    let run = 0;
+    for (let i = 1; i < points.length; i += 1) {
+      run += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+    }
+    const span = advances.reduce((sum, value) => sum + value, 0)
+      - advances[0] / 2 - advances[advances.length - 1] / 2;
+    return span > 0 ? Math.min(1, run / span) : 1;
+  }
+
   /* A text box round its anchor point; `align` as the server's
      (l/m/r across, t/m/s down). */
   function textBox(cx, cy, width, height, align) {
@@ -187,17 +203,30 @@
     const out = { id: label.id, label, size, ppc, boxes: [], glyphs: [], mark: null, anchor: null };
     if (Array.isArray(label.glyphs) && label.glyphs.length) {
       const points = label.glyphs.map(g => view.toScreen(g[1] * frame.width, g[2] * frame.height));
+      // The projection can draw a name's line shorter than the letters set
+      // on it (towards a pole or the outline's edge): they crowded on one
+      // another, and those past the line's ends were not drawn at all, as
+      // "XENB" of Rixenbar (world sweep, 2026-12-11). The name is set
+      // smaller to fit its line, and left off below FIT_FLOOR of its size.
+      const fit = fitOnLine(points, advances);
+      if (fit < FIT_FLOOR) return out;
+      const sized = fit < 0.98 ? advances.map(value => value * fit) : advances;
+      const glyphSize = fit < 0.98 ? size * fit : size;
+      out.size = glyphSize;
       // The server sets a name `variant` of the way along its line's spare
       // length, in pixels at each zoom (world/continent_labels.layout): on
       // the ground its middle moves as the zoom does, by this much from
       // where the zoom it was set at put it, so it never jumps at the next.
       const along = Number.isFinite(label.variant) ? (0.5 - label.variant) * width * (1 - stretch) : 0;
-      const placed = stretch > 1.02 || nameScale !== 1 ? relay(points, advances, along, nameScale !== 1)
+      const placed = stretch > 1.02 || nameScale !== 1 || sized !== advances
+        ? relay(points, sized, along * (sized === advances ? 1 : fit), nameScale !== 1)
         : label.glyphs.map((g, i) => [points[i][0], points[i][1], g[3]]);
       placed.forEach(([x, y, angle], i) => {
         const ch = chars[i] ?? '';
-        out.glyphs.push({ ch, x, y, angle, advance: advances[i] });
-        if (!/\s/u.test(ch)) out.boxes.push([x - size * 0.45, y - size * 0.55, x + size * 0.45, y + size * 0.55]);
+        out.glyphs.push({ ch, x, y, angle, advance: sized[i] });
+        if (!/\s/u.test(ch)) {
+          out.boxes.push([x - glyphSize * 0.45, y - glyphSize * 0.55, x + glyphSize * 0.45, y + glyphSize * 0.55]);
+        }
       });
       return out;
     }
