@@ -155,3 +155,29 @@ def test_docked_chapter_menu_fits_the_writing_desk(atlas_page):
     desk = page.locator('#manuscript-main').bounding_box()
     assert body['x'] >= desk['x'] - 1
     assert body['x'] + body['width'] <= desk['x'] + desk['width'] + 1
+
+
+def test_a_long_chapter_name_wraps_whole_beside_a_panel(atlas_page):
+    """With Insights open, a long chapter name was cut to "Chapter 1-
+    Crossing at Kara…" (QA116S turn 4): it wraps instead, whole."""
+    from clipped_text import scan
+    from test_manuscript_split_flow import BASE, _remove_manuscript_fixture
+    page = atlas_page.page
+    book = f"Long names {atlas_page.viewport['name']}"
+    title = "Chapter Twelve and the Long Road Down from the Salt Marshes to the Sea"
+    _remove_manuscript_fixture(atlas_page, book)
+    for body in ({"action": "create_book", "title": book},
+                 {"action": "create_chapter", "book": book, "title": title,
+                  "markdown": "The road ran on.\n"}):
+        page.evaluate("""async ({url, body}) => {
+          const r = await fetch(url, {method: 'PATCH', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(body)});
+          if (!r.ok) throw Error((await r.json()).error);
+        }""", {"url": BASE + "/manuscript", "body": body})
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('write', 'manuscript')
+    page.locator('#manuscript-book-select').select_option(book)
+    expect(page.locator('#manuscript-title')).to_have_text(title)
+    page.locator('#manuscript-side-tabs [data-side-tab="insights"]').click()
+    expect(page.locator('#manuscript-side-insights')).to_be_visible()
+    assert scan(page, '#manuscript-title') == []

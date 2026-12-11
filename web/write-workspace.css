@@ -72,15 +72,17 @@ body.write-workspace-ready {
   flex: 1 1 auto;
 }
 
-/* "Scene 2 of 3" stays one line and whole; the name gives way instead. */
+/* "Scene 2 of 3" stays one line and whole; the name wraps beside it. */
 :where(body.write-workspace-ready) #tab-manuscript .write-strip-identity #manuscript-scene-position {
   flex: none;
 }
 
+/* A long chapter name wraps onto a second line, whole: it was cut to
+   "Chapter 1- Crossing at Kara…" with Insights open (QA116S turn 4), and
+   no text is cut off. */
 :where(body.write-workspace-ready) #tab-manuscript .write-strip-identity #manuscript-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 /* The format row is the marks area now, and it carries More. */
