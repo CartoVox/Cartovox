@@ -684,7 +684,7 @@ def _built_ground_tint(rgb, land, biome_id, map_style):
     return rgb
 
 
-def _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names, *,
+def _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names, *, sea_ice=None,
                         pnginfo, map_style, draw_geography=True, draw_rivers=True,
                         biome_id=None, palette=planet_palette.EARTH):
     """A classic atlas sheet: stepped height and depth bands, flat.
@@ -698,6 +698,8 @@ def _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names, *,
     rgb = np.where(land[..., None], land_band_fill(elev, land_stops),
                    band_fill(np.minimum(elev, -1e-6), sea_stops))
     rgb = _built_ground_tint(rgb, land, biome_id, map_style)
+    from .sea_ice import wash_frozen_sea
+    rgb = wash_frozen_sea(np.asarray(rgb, dtype=float), sea_ice)
     from .lake_display import select_lakes_for_display
     displayed = getattr(hydro, "displayed_lakes", None) or select_lakes_for_display(
         grid, hydro, names=names,
@@ -747,7 +749,7 @@ class _ReliefBlockGrid:
 
 def _relief_image(grid, cfg, elev, bed, land, hydro, names, *, map_style, shallows,
                   biome_id, canopy, ground_surface, ice_thickness, draw_geography,
-                  land_stops, sea_stops, water_level, tile_cache=None,
+                  land_stops, sea_stops, water_level, tile_cache=None, sea_ice=None,
                   palette=planet_palette.EARTH):
     """The relief sheet's pixels, before rivers, grid and caption.
 
@@ -797,7 +799,8 @@ def _relief_image(grid, cfg, elev, bed, land, hydro, names, *, map_style, shallo
     if fraction is not None and np.shape(fraction) == land.shape:
         inputs["lake_fraction"] = fraction
     for name, field in (("blurred", blurred), ("biome_id", biome_id), ("canopy", canopy),
-                        ("ground_surface", ground_surface), ("ice_thickness", ice_thickness)):
+                        ("ground_surface", ground_surface), ("ice_thickness", ice_thickness),
+                        ("sea_ice", sea_ice)):
         if field is not None:
             inputs[name] = np.asarray(field)
 
@@ -828,7 +831,7 @@ def _relief_image(grid, cfg, elev, bed, land, hydro, names, *, map_style, shallo
 def _relief_pixels(grid, cfg, elev, land, lake, salt_pan, *, map_style, shallows, lake_fraction=None,
                    draw_geography, land_stops, sea_stops, water_level, detail,
                    blurred=None, biome_id=None, canopy=None, ground_surface=None,
-                   ice_thickness=None, palette=planet_palette.EARTH):
+                   ice_thickness=None, sea_ice=None, palette=planet_palette.EARTH):
     ground = land & ~lake & ~salt_pan
     sh = hillshade(grid, elev, cfg.hillshade_exaggeration, cfg.hillshade_azimuth_deg)
     # 1 shows the seafloor's relief through the sea colour; a flat sea is flat.
@@ -849,6 +852,8 @@ def _relief_pixels(grid, cfg, elev, land, lake, salt_pan, *, map_style, shallows
     rgb = _built_ground_tint(rgb, land, biome_id, map_style)
     from .ice_sheets import wash_ice_sheets
     rgb = wash_ice_sheets(rgb, land, ice_thickness)
+    from .sea_ice import wash_frozen_sea
+    rgb = wash_frozen_sea(rgb, sea_ice)
     if map_style == "classic":
         shade = np.where(land, 0.42 + 0.78 * sh,
                          0.80 + 0.30 * (sea_relief * sh + (1 - sea_relief) * .7))[..., None]
@@ -1006,7 +1011,8 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
                   *, pnginfo=None, map_style="natural", biome_id=None,
                   canopy=None, shallows="glow", ground_surface=None,
                   draw_geography=True, draw_rivers=True, ice_thickness=None,
-                  satellite=None, reuse_blocks=False, palette=planet_palette.EARTH):
+                  satellite=None, reuse_blocks=False, palette=planet_palette.EARTH,
+                  sea_ice=None):
     """The physical relief sheet.
 
     ``draw_rivers`` is the author's switch for the river ink (the
@@ -1014,7 +1020,9 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
     rivers are left out of the drawing only -- never out of the world.
     ``ice_thickness`` (the saved ``ice_thickness_m``) lifts the tints and
     the shading onto the ice sheets' surface; the ground under them stays
-    ``elev`` for everything else. ``satellite`` carries the Satellite look's
+    ``elev`` for everything else. ``sea_ice`` (world/sea_ice.py
+    ``frozen_sea_cover``) washes the sea that never thaws to ice.
+    ``satellite`` carries the Satellite look's
     ground and water inputs at this grid (world/satellite.py), when the
     caller has them."""
     if getattr(hydro, 'finite_hydrology_schema', None) is not None:
@@ -1035,7 +1043,8 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
         return _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names,
                                    pnginfo=pnginfo, map_style=map_style,
                                    draw_geography=draw_geography,
-                                   draw_rivers=draw_rivers, biome_id=biome_id, palette=palette)
+                                   draw_rivers=draw_rivers, biome_id=biome_id, palette=palette,
+                                   sea_ice=sea_ice)
     shallows = normalise_shallows(shallows)
     land_stops, sea_stops = ramp_stops(map_style)
     water_level = -600.0 if map_style == "graphical" else -200.0
@@ -1045,7 +1054,7 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
                         ice_thickness=ice_thickness, draw_geography=draw_geography,
                         land_stops=land_stops, sea_stops=sea_stops,
                         water_level=water_level, tile_cache=out_path if reuse_blocks else None,
-                        palette=palette)
+                        palette=palette, sea_ice=sea_ice)
     del elev
     water = tuple(int(v) for v in ramp(np.array(water_level), sea_stops)) + (255,)
     if draw_geography and draw_rivers:
@@ -1082,7 +1091,7 @@ def _biome_colours(rgb, land, canopy, sh, coast):
 def render_biomes(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                   title=None, *, pnginfo=None, map_style="natural",
                   ground_surface=None, draw_rivers=True, ice_thickness=None,
-                  palette=planet_palette.EARTH):
+                  palette=planet_palette.EARTH, sea_ice=None):
     from .ice_sheets import ice_surface
     sh = hillshade(grid, ice_surface(elev, land, ice_thickness),
                    cfg.hillshade_exaggeration * 0.8, cfg.hillshade_azimuth_deg)
@@ -1090,6 +1099,9 @@ def render_biomes(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     rgb = _sand_tint(rgb, grid, land, ground_surface, 0.85)
     planet_palette.paint_ground(rgb, palette, elev, land, biome_id=biome_id,
                                 water=np.asarray(hydro.lake, dtype=bool) if palette != planet_palette.EARTH else None)
+    if sea_ice is not None:
+        from .sea_ice import wash_frozen_sea
+        rgb = wash_frozen_sea(np.array(rgb, dtype=float), sea_ice)
 
     from .raster_tiles import pixels
     fields = dict(rgb=rgb, land=land, canopy=canopy, sh=sh,

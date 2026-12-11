@@ -127,3 +127,66 @@ def classify_saved_world(world_dir: str) -> np.ndarray:
 def class_row(value: int):
     """Return the display contract for one classified cell, if any."""
     return SEA_ICE_BY_VALUE.get(int(value))
+
+
+#: A sea whose warmest month stays this far under its freezing onset never
+#: thaws: it is drawn as ice all through. The cover eases in over the margin,
+#: so the pack's edge follows the summer isotherm, currents and all.
+FROZEN_SEA_MARGIN_C = 3.0
+
+
+def frozen_sea_cover(land, temp_warmest, freezing_onset_c: float) -> np.ndarray:
+    """How much of each sea cell the map draws as standing ice, 0 to 1.
+
+    The general maps drew every sea as open water, so a snowball's -50 C
+    oceans were blue on the relief and biome sheets and ice only on the sea
+    ice layer (world sweep, 2026-12-11). Only the sea that does not thaw in
+    its warmest month is drawn: perennial pack, not the winter fringe."""
+    land = np.asarray(land, dtype=bool)
+    warmest = np.asarray(temp_warmest, dtype=float)
+    below = np.clip((float(freezing_onset_c) - warmest) / FROZEN_SEA_MARGIN_C, 0.0, 1.0)
+    cover = below * below * (3.0 - 2.0 * below)
+    return np.where(land, 0.0, cover).astype(np.float32)
+
+
+def frozen_sea_of(data, salinity_ppt=None) -> np.ndarray | None:
+    """``frozen_sea_cover`` from saved fields (an npz or a mapping), or None
+    for a world saved without its warmest month."""
+    files = getattr(data, "files", None) or list(data)
+    if "temp_warmest" not in files or "land" not in files:
+        return None
+    onset = ocean_freezing_onset_c(35.0 if salinity_ppt is None else salinity_ppt)
+    return frozen_sea_cover(data["land"], data["temp_warmest"], onset)
+
+
+def frozen_sea_saved(world_dir: str) -> np.ndarray | None:
+    """``frozen_sea_of`` a saved world folder, at its saved salinity."""
+    from .config import load_saved_config
+    from .manifest import read_json
+    try:
+        cfg, _report = load_saved_config(
+            read_json(os.path.join(world_dir, "world_config.json"), {}) or {})
+        salinity = cfg.ocean_salinity_ppt
+    except (OSError, TypeError, ValueError):
+        salinity = None
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+        return frozen_sea_of(data, salinity)
+
+
+def wash_frozen_sea(rgb, cover):
+    """Wash the drawn sea toward the ice sheets' white where it stays frozen,
+    a band of rows at a time, in place; ``rgb`` is returned."""
+    if cover is None:
+        return rgb
+    from .ice_sheets import ICE_SHEET_WASH, ICE_SHEET_WHITE, WASH_BAND_ROWS
+    cover = np.asarray(cover)
+    if not cover.any():
+        return rgb
+    for top in range(0, rgb.shape[0], WASH_BAND_ROWS):
+        rows = slice(top, top + WASH_BAND_ROWS)
+        wash = ICE_SHEET_WASH * cover[rows]
+        keep = 1.0 - wash
+        for channel, white in enumerate(ICE_SHEET_WHITE):
+            rgb[rows, :, channel] *= keep
+            rgb[rows, :, channel] += white * wash
+    return rgb

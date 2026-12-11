@@ -3794,11 +3794,16 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         sheets_on_disk.done = True
     sheets_on_disk.done = False
 
+    from .climate import ocean_freezing_onset_c
+    from .sea_ice import frozen_sea_cover
+    # The sea that never thaws is drawn as ice on the general sheets.
+    frozen_sea = frozen_sea_cover(land, clim.temp_warmest,
+                                  ocean_freezing_onset_c(cfg.ocean_salinity_ppt))
     if not keep_relief:
         relief_kwargs = dict(title="Physical relief, rivers and lakes", names=named,
                              biome_id=biome_id, canopy=canopy,
                              ground_surface=sim.ground_surface,
-                             ice_thickness=clim.ice_thickness_m)
+                             ice_thickness=clim.ice_thickness_m, sea_ice=frozen_sea)
         sheet('map_worker.relief_sheets', (cfg, elev, land, sent["hydro"], o), relief_kwargs,
               lambda: relief_sheets(grid, cfg, elev, land, hyd, o, **relief_kwargs))
         sheet_records.append(('relief and globes', relief_key, relief_files))
@@ -3806,7 +3811,7 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         write_imported()
     if draw_physical:
         biome_kwargs = dict(title="Biomes and vegetation", ground_surface=sim.ground_surface,
-                            ice_thickness=clim.ice_thickness_m)
+                            ice_thickness=clim.ice_thickness_m, sea_ice=frozen_sea)
         sheet('map_worker.biome_sheets', (cfg, elev, land, sent["hydro"], biome_id, canopy, o),
               biome_kwargs,
               lambda: biome_sheets(grid, cfg, elev, land, hyd, biome_id, canopy, o,

@@ -337,6 +337,8 @@ def _source(world_dir: str, stamp: str, need_river_courses: bool = True):
                          draw_titles=False, data_map_detail_scale=1,
                          data_map_coast_detail=0.0)
     source.ice_thickness = scaled_ice_thickness(world_dir, 1)
+    from .sea_ice import frozen_sea_saved
+    source.frozen_sea = frozen_sea_saved(world_dir)
     # The saved-ground terms and river ink are pure derived answers. A
     # relief view with hidden rivers needs only ground, including its lake
     # selections and delta washes. Load the courses if a later view wants
@@ -1860,6 +1862,9 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
                 grain_field=grain(sx, sy, scale, seed=int(getattr(source.cfg, "seed", 0) or 0),
                                   columns=source.columns))
         ice = _surface_ice(source, continuous)
+        frozen_sea = getattr(source, "frozen_sea", None)
+        if frozen_sea is not None:
+            frozen_sea = np.where(land, 0.0, np.clip(continuous(frozen_sea), 0.0, 1.0))
         # The land cover (Graphical relief's biomes, the sand tint) with the
         # biome map's smooth class edges once a cell is a few pixels wide:
         # read nearest, every cell was a square of colour at 4x.
@@ -1902,14 +1907,14 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
                                      source.radius_km, replace(cfg, out_dir=''), style, shallows, palette,
                                      colour_terrain, hollow, land, lake, hydro.salt_pan, hydro.displayed_delta_fan,
                                      vars(displayed), classes, canopy,
-                                     ground, ice, grid.terrain_slopes, light))
+                                     ground, ice, frozen_sea, grid.terrain_slopes, light))
             kept_png = reuse_raster(footprint)
         if kept_png is None:
             image = render_relief(grid, cfg, colour_terrain, land, hydro, None,
                                   map_style=style, shallows=shallows,
                                   biome_id=classes, canopy=canopy, ground_surface=ground,
                                   draw_geography=False, ice_thickness=ice,
-                                  satellite=satellite, palette=palette)
+                                  satellite=satellite, palette=palette, sea_ice=frozen_sea)
             if hollow is not None:
                 image = _tint_hollow_coverage(image, hollow, style)
             # The Satellite look keeps its own sun and takes the shared light's
