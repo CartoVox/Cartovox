@@ -360,6 +360,7 @@ LOGIC = frozenset({
     "test_chronicle_branches_flow.py",
     "test_chronicle_drag_flow.py",
     "test_chronicle_event_order_flow.py",
+    "test_chronicle_loading_flow.py",
     "test_chronicle_years_flow.py",
     "test_city_map_choice_flow.py",
     "test_climate_apply_flow.py",

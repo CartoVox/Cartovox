@@ -672,6 +672,12 @@ async function loadHistoricalMap(options = {}) {
     setChronicleContext('read', {reveal: false});
   }
   const turn = ++chronicleTurn;
+  // Until this world's history arrives the Chronicle says it is reading,
+  // rather than "No historical eras yet" with Write the first era live.
+  if (state.historicalMapData?.worldId !== worldId) {
+    state.chronicleReadingWorld = worldId;
+    renderChronicle();
+  }
   try {
     const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/historical-map`, { signal });
     const result = await response.json();
@@ -692,10 +698,22 @@ async function loadHistoricalMap(options = {}) {
     history?.load({force: Boolean(options.force)});
   } catch (error) {
     if (signal?.aborted || state.activeWorldId !== worldId || turn !== chronicleTurn) return false;
+    state.chronicleReadingWorld = null;
     state.historicalMapData = null;
     renderChronicle();
     setChronicleStatus(error.message, true);
+  } finally {
+    if (turn === chronicleTurn && state.chronicleReadingWorld === worldId) {
+      state.chronicleReadingWorld = null;
+      if (state.activeWorldId === worldId) renderChronicle();
+    }
   }
+}
+
+/* The world's history is on its way (loadHistoricalMap). */
+function chronicleReading() {
+  return Boolean(state.activeWorldId) && state.chronicleReadingWorld === state.activeWorldId
+    && state.historicalMapData?.worldId !== state.activeWorldId;
 }
 
 async function openEvent(id, branch = 'canon') {
@@ -944,18 +962,19 @@ function renderChronicleMap() {
     document.getElementById('chronicle-map')?.classList?.toggle('is-first-page', Boolean(state.activeWorldId));
     if (el.overlay) el.overlay.innerHTML = '';
     const begins = Boolean(data?.lore_history);
-    if (el.emptyTitle) el.emptyTitle.textContent = state.activeWorldId
-      ? t('Start this world’s Chronicle') : t('Open a generated world first');
+    const reading = chronicleReading();
+    if (el.emptyTitle) el.emptyTitle.textContent = reading ? t('Reading authored historical eras…')
+      : state.activeWorldId ? t('Start this world’s Chronicle') : t('Open a generated world first');
     if (el.emptyDetail) {
       el.emptyDetail.textContent = !state.activeWorldId ? ''
         : data?.lore_draft === 'set_aside'
           ? t('You set the drafted history aside. Begin again from what the world’s lore tells, write the first era yourself, or let centuries of history run.')
           : begins ? t('Begin from what the world’s lore tells, write the first era yourself, or let centuries of history run.')
             : t('This world’s lore tells no history yet. Write the first era yourself, or let centuries of history run.');
-      el.emptyDetail.hidden = !state.activeWorldId;
+      el.emptyDetail.hidden = !state.activeWorldId || reading;
     }
     el.emptyInitialize?.classList.toggle('hidden', !begins);
-    el.emptyActions?.classList.toggle('hidden', !state.activeWorldId);
+    el.emptyActions?.classList.toggle('hidden', !state.activeWorldId || reading);
     el.empty?.classList.remove('hidden');
     return;
   }
@@ -1181,10 +1200,11 @@ function renderChronicle() {
     el.initialize.classList.toggle('hidden', !data?.lore_history);
     el.sync.classList.add('hidden');
     el.editor?.classList.add('hidden');
-    el.initialize.disabled = !hasWorld;
-    el.addEra.disabled = !hasWorld;
-    el.sync.disabled = !hasWorld;
-    el.heading.textContent = t('No historical eras yet');
+    const reading = chronicleReading();
+    el.initialize.disabled = !hasWorld || reading;
+    el.addEra.disabled = !hasWorld || reading;
+    el.sync.disabled = !hasWorld || reading;
+    el.heading.textContent = reading ? t('Reading authored historical eras…') : t('No historical eras yet');
     el.summary.textContent = '';
     el.play.disabled = true;
     el.timeline.min = '0'; el.timeline.max = '0'; el.timeline.value = '0';
@@ -1430,7 +1450,8 @@ function renderReadLine(era) {
   if (el.editEra) el.editEra.disabled = !era;
   if (!el.readLine) return;
   if (!era) {
-    el.readLine.textContent = state.activeWorldId ? t('No history yet.') : t('No world open.');
+    el.readLine.textContent = !state.activeWorldId ? t('No world open.')
+      : chronicleReading() ? t('Reading authored historical eras…') : t('No history yet.');
     return;
   }
   const data = state.historicalMapData;
