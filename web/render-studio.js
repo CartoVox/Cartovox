@@ -1634,6 +1634,7 @@
         history: commandHistory,
         siteSvg: () => recipes?.siteSvg() || '',
         timeOfDay: name => recipes?.timeOfDay?.(name) || false,
+        timeOfDayNow: () => recipes?.timeOfDayNow?.() || 'custom',
         lightFires: () => recipes?.lightFires?.() || false,
         generateSite: site => recipes?.generateSite(site),
         selectObject: id => recipes?.selectObject?.(id) || false,

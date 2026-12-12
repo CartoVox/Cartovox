@@ -1392,6 +1392,7 @@
     }
     return {init, render, persist, update, loadDocument, restoreHistory,
       timeOfDay: name => objectEditor.timeOfDay?.(name) || false,
+      timeOfDayNow: () => objectEditor.timeOfDayNow?.() || 'custom',
       lightFires: () => objectEditor.lightFires?.() || false,
       objectCopies: () => objectEditor.objectCopies?.(),
       siteSvg: () => objectEditor.siteSvg(),

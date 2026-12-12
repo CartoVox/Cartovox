@@ -152,3 +152,20 @@ def test_one_undo_takes_a_starter_back_and_a_town_scene_offers_none(atlas_page):
     page.locator('#scene-status').get_by_text('Fortstad is ready to edit.', exact=False).wait_for(timeout=60_000)
     assert page.evaluate("() => Boolean(CartoVoxSceneStudio.payload().appearance.reference?.data)")
     assert page.locator('#scene-quick-start').is_hidden()
+
+
+def test_the_time_of_day_picker_follows_undo_and_redo(atlas_page):
+    """QA116S round 6: Undo moved the sun back but the picker still said Evening."""
+    page = open_scene(atlas_page)
+    picker = page.locator('#scene-time-of-day')
+    assert picker.input_value() == 'custom'
+    picker.select_option('evening')
+    page.wait_for_function("CartoVoxSceneStudio.payload().appearance.scene_sun?.azimuth === 270")
+    picker.select_option('night')
+    page.wait_for_function("CartoVoxSceneStudio.payload().appearance.scene_sun?.azimuth === 330")
+    page.locator('#btn-object-undo').click()
+    page.wait_for_function("document.querySelector('#scene-time-of-day').value === 'evening'")
+    page.locator('#btn-object-undo').click()
+    page.wait_for_function("document.querySelector('#scene-time-of-day').value === 'custom'")
+    page.locator('#btn-object-redo').click()
+    page.wait_for_function("document.querySelector('#scene-time-of-day').value === 'evening'")

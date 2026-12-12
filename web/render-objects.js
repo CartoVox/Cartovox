@@ -2052,6 +2052,15 @@
     }
 
     /** Set a ready-made time of day: the sun and the ambience in one undo step. */
+    /* The preset the scene's sun stands at now, or 'custom': the Time of day
+       picker reads it after an Undo or Redo, so it never names a time the
+       scene has been taken back from. */
+    function timeOfDayNow() {
+      if (!studio.catalog) return 'custom';   // asked before the studio has loaded
+      const sun = sceneSun();
+      return Object.keys(timePresets).find(name => ['azimuth', 'altitude', 'strength']
+        .every(key => Number(sun[key]) === timePresets[name].sun[key])) || 'custom';
+    }
     function applyTimeOfDay(name) {
       const preset = timePresets[name];
       if (!preset) return false;
@@ -5073,7 +5082,7 @@
         top: box.top / h * 100, bottom: box.bottom / h * 100, cy: box.cy / h * 100};
     }
 
-    return {init, objectCopies, keeper, timeOfDay: applyTimeOfDay, lightFires: lightTheFires,
+    return {init, objectCopies, keeper, timeOfDay: applyTimeOfDay, timeOfDayNow, lightFires: lightTheFires,
       siteSvg: () => sceneTools.siteSvg(objects().filter(item => layerOf(item).visible), sceneSpec(), canvasHeight()),
       async generateSite({worldId, articleId, kind}) {
         if (kind === 'cave') return caveLayout(sceneTools.sitePlan(worldId, articleId, kind).seed);
