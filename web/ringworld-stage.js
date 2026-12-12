@@ -1154,9 +1154,93 @@ void main() {
     }
   }
 
+  /* Same periodic cubic, curvature bounds and arc quadrature as world/ring_path.py.
+     Angles are radians here. The node anchors the knots, independently of the seam. */
+  function beltPath(offsets, halfWidth) {
+    const f = offsets.map(value => value * RAD);
+    const n = f.length;
+    const h = TAU / n;
+    const rhs = f.map((v, i) => 6 * (f[(i+n-1)%n] - 2*v + f[(i+1)%n]) / (h*h));
+    // Each iteration halves the maximum error in the cyclic system.
+    let m = f.map(() => 0);
+    for (let turn = 0; turn < 54; turn++) {
+      m = rhs.map((v, i) => (v - m[(i+n-1)%n] - m[(i+1)%n]) / 4);
+    }
+    function sample(t) {
+      const left = Math.floor(t/h);
+      const i = (left % n + n) % n, j = (i+1)%n;
+      const b = t/h - left, a = 1-b;
+      const lat = a*f[i] + b*f[j] + ((a**3-a)*m[i] + (b**3-b)*m[j]) * h*h/6;
+      const slope = (f[j]-f[i])/h + ((1-3*a*a)*m[i] + (3*b*b-1)*m[j]) * h/6;
+      return {lat, slope, second: a*m[i] + b*m[j], speed: Math.hypot(Math.cos(lat), slope)};
+    }
+    const dt = h / 128;
+    const bend = Math.tan(halfWidth);
+    let safe = halfWidth < Math.PI/2, length = 0, prev = sample(0);
+    for (let k = 1; k <= 128*n; k++) {
+      const p = sample(dt*k);
+      const dd = Math.max(Math.abs(prev.second), Math.abs(p.second));
+      const error = dd * dt*dt/8;
+      const peak = Math.max(Math.abs(prev.lat), Math.abs(p.lat));
+      const bound = peak + error;
+      const d = Math.max(Math.abs(prev.slope), Math.abs(p.slope)) + dd*dt/2;
+      const low = Math.max(0, d - dd*dt*1.5);
+      const c = Math.cos(bound), high = Math.cos(Math.max(0, peak - d*dt - error));
+      const numerator = dd*high + Math.sin(bound)*(high*high + 2*d*d);
+      safe &&= bound < Math.PI/2 && bend*numerator < Math.hypot(c, low)**3 &&
+        bend*Math.sin(bound)*Math.hypot(high, d) < c*c;
+      length += (prev.speed + p.speed) * dt/2;
+      prev = p;
+    }
+    function point(t, across = 0) {
+      const {lat, slope, speed} = sample(t);
+      const c = Math.cos(lat), s = Math.sin(lat), x = Math.cos(t), y = Math.sin(t);
+      const a = Math.cos(across), b = Math.sin(across)/speed;
+      return [a*c*x + b*(slope*y - c*s*x), a*c*y - b*(slope*x + c*s*y), a*s + b*c*c];
+    }
+    return {point, sample, length, safe};
+  }
+
+  /* Each safe edge is single-valued in longitude. Tabulate its height so
+     shading a rotating globe takes one lookup per pixel, even near a turn. */
+  function beltMask(path, halfWidth, circle, lat, lon) {
+    const count = 1440;
+    function edge(across) {
+      const heights = new Float64Array(count);
+      let previous, z0;
+      for (let i = 0; i <= count; i++) {
+        const [x, y, z] = path.point(i * TAU/count, across);
+        const end = Math.atan2(y, x) * count/TAU;
+        if (i) {
+          if (previous > end) previous -= count;
+          for (let k = Math.ceil(previous); k < end; k++) {
+            heights[(count+k)%count] = z0 + (z-z0)*(k-previous)/(end-previous);
+          }
+        }
+        previous = end;
+        z0 = z;
+      }
+      return heights;
+    }
+    const lower = edge(-halfWidth), upper = edge(halfWidth);
+    const view = [vector({lat: 0, lon: lon+90}), vector({lat: lat+90, lon}), vector({lat, lon})];
+    const basis = angle => {
+      const u = vector(circlePoint(circle.inclination, circle.node, angle));
+      return view.map(axis => dot(u, axis));
+    };
+    const [ux, uy, uz] = basis(0), [vx, vy, vz] = basis(90);
+    return (x, y, z, height) => {
+      const angle = Math.atan2(vx*x + vy*y + vz*z, ux*x + uy*y + uz*z);
+      const i = (count + Math.round(angle * count/TAU)) % count;
+      return lower[i] <= height && height <= upper[i];
+    };
+  }
+
+  const foldWarning = () => t('This bend would fold the belt. Move the points closer to the circle or make the belt narrower.');
+
   /* A saved globe the author turns by dragging. Clicks set A, B or the
      seam. ``onCircle`` hears a new great circle, ``onSeam`` a seam phase. */
-  function createPicker(host, {onCircle, onSeam}) {
+  function createPicker(host, {onCircle, onSeam, onPath}) {
     const doc = root.document;
     const canvas = doc.createElement('canvas');
     canvas.className = 'ring-picker-canvas';
@@ -1166,13 +1250,14 @@ void main() {
     const tools = doc.createElement('div');
     tools.className = 'ring-picker-tools';
     const pointButtons = {};
-    for (const [which, label] of [['A', t('Place point A')], ['B', t('Place point B')], ['seam', t('Place seam')]]) {
+    for (const [which, label] of [['A', t('Place point A')], ['B', t('Place point B')], ['seam', t('Place seam')], ['bend', t('Bend belt')]]) {
       const button = doc.createElement('button');
       button.type = 'button';
       button.className = 'btn btn-ghost';
       button.textContent = label;
       button.dataset.point = which;
-      button.title = which === 'seam' ? t('Click the globe to place the seam along the belt’s centreline.')
+      button.title = which === 'bend' ? t('Drag a numbered point sideways or use the slider to bend the belt.')
+        : which === 'seam' ? t('Click the globe to place the seam along the belt’s centreline.')
         : t('Click the globe to move point {point} and change the path of the belt.', {point: which});
       button.addEventListener('click', () => { next = which; problem = ''; drawSoon(); });
       pointButtons[which] = button;
@@ -1181,7 +1266,99 @@ void main() {
     const reading = doc.createElement('output');
     reading.className = 'ring-picker-reading';
     reading.setAttribute('aria-live', 'polite');
-    host.append(canvas, tools, reading);
+    const editor = doc.createElement('div');
+    editor.className = 'ring-bends';
+    editor.hidden = true;
+    const select = doc.createElement('select');
+    select.title = t('Choose a point to move and turn the globe to face it.');
+    select.setAttribute('aria-label', t('Belt point'));
+    const offset = doc.createElement('input');
+    Object.assign(offset, {type: 'range', min: '-60', max: '60', step: '0.25',
+      title: t('Move this point sideways from the great circle.')});
+    offset.setAttribute('aria-label', t('Offset from the circle'));
+    const angle = doc.createElement('output');
+    const distortion = doc.createElement('output');
+    distortion.className = 'ring-distortion';
+    const actions = doc.createElement('div');
+    actions.className = 'ring-picker-tools';
+    function action(label, tip, run) {
+      const button = doc.createElement('button');
+      Object.assign(button, {type: 'button', className: 'btn btn-ghost btn-sm', title: tip, textContent: label});
+      button.addEventListener('click', run);
+      actions.append(button);
+      return button;
+    }
+    const add = action(t('Add point'), t('Add a point and space the points evenly around the belt.'), () => resize(1));
+    const remove = action(t('Remove point'), t('Use one fewer point and space the points evenly around the belt.'), () => resize(-1));
+    action(t('Reset to circle'), t('Remove all bends and keep the inclination and seam.'), () => {
+      selected = 0;
+      onPath([]);
+    });
+    editor.append(select, angle, offset, actions);
+    for (const event of ['input', 'change']) editor.addEventListener(event, e => e.stopPropagation());
+    host.append(canvas, tools, editor, distortion, reading);
+
+    let selected = 0;
+    let knots = Array(6).fill(0);
+    let path = null;
+    let halfWidth = 0;
+    function at(degrees) {
+      if (!path) return circlePoint(circle.inclination, circle.node, degrees);
+      const [x, y, z] = path.point(degrees*RAD);
+      const u = vector(circlePoint(circle.inclination, circle.node, 0));
+      const v = vector(circlePoint(circle.inclination, circle.node, 90));
+      const w = beltNormal(circle.inclination, circle.node);
+      return place(u.map((value, i) => x*value + y*v[i] + z*w[i]));
+    }
+    function focusPoint() {
+      const point = at(360*selected/knots.length);
+      lon0 = point.lon;
+      lat0 = point.lat;
+      drawSoon();
+    }
+    function resize(delta) {
+      const length = knots.length + delta;
+      selected = Math.round(selected*length/knots.length) % length;
+      onPath(Array.from({length}, (_, i) => path
+        ? Math.max(-60, Math.min(60, round(path.sample(i*TAU/length).lat/RAD, 4))) : 0));
+      focusPoint();
+    }
+    function move(value) {
+      const values = [...knots];
+      values[selected] = value;
+      onPath(values);
+    }
+    select.addEventListener('change', () => {
+      selected = select.selectedIndex;
+      focusPoint();
+    });
+    offset.addEventListener('input', () => move(offset.valueAsNumber));
+    function showEditor() {
+      editor.hidden = next !== 'bend' || circle.mode === 'full_wrap';
+      if (!editor.hidden) {
+        if (select.length !== knots.length) {
+          select.replaceChildren(...knots.map((_, i) => new Option(t('Point {number}', {number: i+1}), i)));
+        }
+        select.selectedIndex = selected;
+        offset.value = String(knots[selected]);
+        angle.textContent = figure(knots[selected]) + '°';
+        add.disabled = knots.length >= 24;
+        remove.disabled = knots.length <= 4;
+      }
+      distortion.hidden = !path;
+      if (!path) {
+        distortion.textContent = '';
+        distortion.classList.remove('ring-fold');
+        return;
+      }
+      const ratio = TAU/path.length;
+      const values = {percent: figure(Math.abs(ratio-1)*100, {maximumFractionDigits: 2})};
+      distortion.classList.toggle('ring-fold', !path.safe);
+      distortion.textContent = !path.safe ? foldWarning() : ratio < 1
+        ? t('The belt keeps its length. The globe is squeezed by {percent}% along it.', values)
+        : t('The belt keeps its length. The globe is stretched by {percent}% along it.', values);
+    }
+
 
     let pixels = null;
     let loadedFor = '';
@@ -1245,7 +1422,7 @@ void main() {
       const size = Math.max(64, Math.round(canvas.clientWidth * scale));
       if (canvas.width !== size || canvas.height !== size) Object.assign(canvas, {width: size, height: size});
       const context = canvas.getContext('2d');
-      const radius = size / 2 - 2 * scale;
+      const radius = size / 2 - (next === 'bend' ? 8 : 2) * scale;
       const centre = size / 2;
       const image = context.createImageData(size, size);
       const data = image.data;
@@ -1256,6 +1433,7 @@ void main() {
       const belt = beltFootprint(circle.inclination, circle.node, circle.width, circle.length, lat0, lon0);
       const [nx, ny, nz] = belt.normal;
       const beltEdge = wrapped ? 0 : belt.edge;
+      const mask = path?.safe && beltMask(path, halfWidth, circle, lat0, lon0);
       for (let row = 0; row < size; row++) {
         const y = (centre - row - 0.5) / radius;
         for (let column = 0; column < size; column++) {
@@ -1282,7 +1460,8 @@ void main() {
             data[at + 1] = 98 * shade;
             data[at + 2] = 122 * shade;
           }
-          if (beltEdge && Math.abs(nx * x + ny * y + nz * z) <= beltEdge) {
+          const height = nx*x + ny*y + nz*z;
+          if (beltEdge && (path ? mask && mask(x, y, z, height) : Math.abs(height) <= beltEdge)) {
             data[at] = data[at] * 0.66 + 243 * 0.34;
             data[at + 1] = data[at + 1] * 0.66 + 151 * 0.34;
             data[at + 2] = data[at + 2] * 0.66 + 62 * 0.34;
@@ -1301,11 +1480,11 @@ void main() {
       const ink = 'rgb(20, 24, 32)';
       let drawing = false;
       const seamLon = wrap180(circle.phase + circle.node + 180);
-      const path = wrapped
+      const trace = wrapped
         ? Array.from({length: 91}, (_, index) => ({lat: index * 2 - 90, lon: seamLon}))
-        : Array.from({length: 361}, (_, index) => circlePoint(circle.inclination, circle.node, index));
+        : Array.from({length: 361}, (_, index) => at(index));
       context.beginPath();
-      for (const point of path) {
+      for (const point of trace) {
         const p = toCanvas(point);
         if (!p.visible) { drawing = false; continue; }
         if (drawing) context.lineTo(p.x, p.y); else context.moveTo(p.x, p.y);
@@ -1334,9 +1513,13 @@ void main() {
       if (wrapped) {
         mark({lat: 0, lon: seamLon}, t('Seam'), true);
       } else {
-        mark(circlePoint(circle.inclination, circle.node, circle.phase + 180), t('Seam'), next === 'seam');
-        mark(points.A, t('A|belt-point'), next === 'A');
-        mark(points.B, t('B|belt-point'), next === 'B');
+        if (next === 'bend') {
+          knots.forEach((_, i) => mark(at(360*i/knots.length), String(i+1), selected === i));
+        } else {
+          mark(at(circle.phase + 180), t('Seam'), next === 'seam');
+          mark(points.A, t('A|belt-point'), next === 'A');
+          mark(points.B, t('B|belt-point'), next === 'B');
+        }
       }
       drawPickerLabels(context, labels, size, scale, halo, ink);
       for (const [which, button] of Object.entries(pointButtons)) {
@@ -1345,9 +1528,11 @@ void main() {
       }
       const where = ({lat, lon}) => t('{lat}° {ns}, {lon}° {ew}', {
         lat: tenths(Math.abs(lat)), ns: t(lat < 0 ? 'S' : 'N'), lon: tenths(Math.abs(lon)), ew: t(lon < 0 ? 'W' : 'E')});
+      showEditor();
       if (problem) reading.textContent = problem;
       else if (wrapped) reading.textContent = t('Click the globe where the map’s east–west seam should fall. Seam at {lon}° longitude.',
         {lon: figure(round(seamLon, 1))});
+      else if (next === 'bend') reading.textContent = t('Drag a numbered point sideways or use the slider to bend the belt.');
       else if (next === 'seam') reading.textContent = t('Click the globe to place the seam along the belt’s centreline.');
       else reading.textContent = t('The belt runs from A ({a}) toward B ({b}). Click the globe to move point {next}.',
         {a: where(points.A), b: where(points.B), next});
@@ -1369,6 +1554,7 @@ void main() {
         if (phase !== null && phase !== circle.phase) onSeam?.(phase);
         return;
       }
+      if (next === 'bend') return;
       const placed = {...points, [next]: point};
       const found = greatCircle(placed.A, placed.B);
       if (!found) {
@@ -1384,10 +1570,37 @@ void main() {
     canvas.addEventListener('pointerdown', event => {
       if (event.button !== 0 || !event.isPrimary) return;
       press = {id: event.pointerId, x: event.clientX, y: event.clientY, moved: false};
+      if (next === 'bend' && circle.mode !== 'full_wrap') {
+        const box = canvas.getBoundingClientRect();
+        const r = box.width/2 - 8;
+        let closest = 14;
+        knots.forEach((_, i) => {
+          const p = project(at(360*i/knots.length));
+          const distance = Math.hypot(press.x - box.left - box.width/2 - r*p.x, press.y - box.top - box.height/2 + r*p.y);
+          if (p.visible && distance < closest) {
+            closest = distance;
+            selected = i;
+            press.bending = true;
+          }
+        });
+        drawSoon();
+      }
       canvas.setPointerCapture?.(event.pointerId);
     });
     canvas.addEventListener('pointermove', event => {
       if (press?.id !== event.pointerId) return;
+      if (press.bending) {
+        const box = canvas.getBoundingClientRect();
+        const r = box.width/2 - 8;
+        const point = unproject((event.clientX - box.left - box.width/2)/r, (box.top + box.height/2 - event.clientY)/r);
+        if (point) {
+          const height = dot(vector(point), beltNormal(circle.inclination, circle.node));
+          const value = Math.asin(Math.max(-1, Math.min(1, height))) / RAD;
+          const rounded = Math.max(-60, Math.min(60, Math.round(4*value)/4));
+          if (rounded !== knots[selected]) move(rounded);
+        }
+        return;
+      }
       const dx = event.clientX - press.x;
       const dy = event.clientY - press.y;
       if (!press.moved && Math.hypot(dx, dy) < 4) return;
@@ -1403,7 +1616,7 @@ void main() {
       if (press?.id !== event.pointerId) return;
       const was = press;
       press = null;
-      if (was.moved) return;
+      if (was.moved || was.bending) return;
       const box = canvas.getBoundingClientRect();
       const radius = box.width / 2 - 2;
       const point = unproject((event.clientX - box.left - box.width / 2) / radius,
@@ -1425,11 +1638,19 @@ void main() {
 
     /* The fields' line: the globe, the placement and its numbers. Points the
        author placed stay while they still lie on it. */
-    function update({globe, mode, inclination, node, phase, width, length}) {
+    function update({globe, mode, inclination, node, phase, width, length, offsets = []}) {
       load(globe || '');
-      const nextCircle = {mode, inclination: inclination || 0, node: node || 0, phase: phase || 0,
+      const nextCircle = {mode, offsets, inclination: inclination || 0, node: node || 0, phase: phase || 0,
         width: width || 0, length: length || 0};
-      if (JSON.stringify(nextCircle) === JSON.stringify(circle)) return;
+      if (JSON.stringify(nextCircle) === JSON.stringify(circle)) return path && !path.safe ? foldWarning() : '';
+      if (mode === 'full_wrap') next = 'seam';
+      else if (circle.mode === 'full_wrap' || !circle.offsets?.some(Boolean) && offsets.some(Boolean)) {
+        next = offsets.some(Boolean) ? 'bend' : 'A';
+      }
+      knots = offsets.length ? offsets : Array(6).fill(0);
+      selected = Math.min(selected, knots.length-1);
+      halfWidth = width > 0 && length > 0 ? Math.PI * width/length : 0;
+      path = knots.some(Boolean) ? beltPath(knots, halfWidth) : null;
       if (mode !== 'full_wrap' && [points.A, points.B].some(point => offCircle(nextCircle.inclination, nextCircle.node, point) > 0.05)) {
         points = {A: circlePoint(nextCircle.inclination, nextCircle.node, nextCircle.phase),
           B: circlePoint(nextCircle.inclination, nextCircle.node, nextCircle.phase + 90)};
@@ -1437,13 +1658,14 @@ void main() {
       circle = nextCircle;
       problem = '';
       drawSoon();
+      return path && !path.safe ? foldWarning() : '';
     }
 
     return {update, canvas};
   }
 
   root.AtlasRingworldStage = Object.freeze({
-    greatCircle, circlePoint, seamPhase, beltFootprint, rimProfile, rimInset, layerLabels, sectionGeometry,
+    greatCircle, circlePoint, seamPhase, beltFootprint, beltPath, rimProfile, rimInset, layerLabels, sectionGeometry,
     cutawayMesh, drawSection, drawSystem, systemBandsMesh, createStage, createPicker,
     reducedMotion, REASONS,
   });

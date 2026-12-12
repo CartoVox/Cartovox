@@ -162,7 +162,7 @@
     'ring_daylight', 'ring_screens', 'custom_daylight', 'day_length_hours',
     'ring_lamp_offset_deg', 'ring_lamp_swing_deg',
     'ring_globe', 'ring_globe_mode', 'ring_inclination_deg', 'ring_node_deg',
-    'ring_globe_phase_deg', 'ring_globe_land_mode', 'ring_globe_biomes',
+    'ring_globe_phase_deg', 'ring_globe_land_mode', 'ring_globe_biomes', 'ring_path_offsets',
     'ring_landform', 'ring_sectors', 'ring_pattern_strength', 'ring_spill_mountains',
     'ring_edge_treatment', 'target_land_fraction', 'craton_warp', 'max_orogeny_m',
     'trench_depth_m', 'flat_wind_turn_deg',
@@ -559,7 +559,12 @@
       ['full_wrap', 'The whole globe, stretched onto the belt']]);
     const pickerHost = element('div');
     pickerHost.className = 'ring-picker';
-    group.append(pickerHost);
+    // A form snapshot stores strings. Decode the points only at the
+    // preview/build boundary, and omit a straight path from old recipes.
+    const pathOffsets = element('input');
+    Object.assign(pathOffsets, {type: 'hidden', name: 'ring_path_offsets'});
+    const bends = value => value ? String(value).split(',').map(Number) : [];
+    group.append(pickerHost, pathOffsets);
     const inclination = number('ring_inclination_deg', 'Great-circle inclination (°)', 0, 0, 180, 'any');
     const node = number('ring_node_deg', 'Ascending node longitude (°)', 0, -180, 180, 'any');
     const phase = number('ring_globe_phase_deg', 'Seam position along the globe (°)', 0, -180, 180, 'any');
@@ -579,6 +584,7 @@
         typed(node, circle.node_deg);
       },
       onSeam: value => typed(phase, value),
+      onPath: values => typed(pathOffsets, values),
     });
     const setStrip = globeStrip(pickerHost);
     async function listGlobes() {
@@ -846,6 +852,9 @@
         spin.period = ring.spin?.period || 0;
         catchmentKm2 = ring.catchmentKm2 ?? DEFAULT_CATCHMENT_KM2;
         if (catchmentSystem) showCatchmentUnits();
+        if (ring.form.ring_globe && !Array.from(globe.options).some(option => option.value === ring.form.ring_globe)) {
+          globe.add(new Option(ring.form.ring_globe, ring.form.ring_globe));
+        }
         for (const key of RING_FORM_KEYS) {
           const control = form.elements[key];
           if (!control || ring.form[key] == null) continue;
@@ -1162,12 +1171,12 @@
       // The candidates read the saved cells; the build the belt at the ring's own detail (RD49).
       detailNote.hidden = !globe.value;
       detailNote.textContent = detailNote.hidden ? '' : t('Candidates are a quick preview from the globe’s saved cells. Building reads the globe again at the ring’s own detail along the belt, so coasts come out finer.');
-      globe.setCustomValidity(globe.selectedOptions[0]?.disabled ? t('Choose a saved globe with terrain.') : '');
       pickerHost.hidden = !globe.value || !picker;
       // A wrapped globe's saved node also shifts its seam.
-      picker?.update({globe: globe.value, mode: globeMode.value, inclination: inclination.valueAsNumber,
+      const fold = picker?.update({offsets: globe.value && !wrapped ? bends(pathOffsets.value) : [], globe: globe.value, mode: globeMode.value, inclination: inclination.valueAsNumber,
         node: wrapped ? saved.ring_node_deg || 0 : node.valueAsNumber, phase: phase.valueAsNumber,
         width: width.valueAsNumber, length: circumference.valueAsNumber});
+      globe.setCustomValidity(globe.selectedOptions[0]?.disabled ? t('Choose a saved globe with terrain.') : fold || '');
       const description = t(landformHelp[landform.value]);
       landform.dataset.tip = description;
       landform.setAttribute('aria-description', description);
@@ -1385,7 +1394,8 @@
               : `${ring.name}: ${t('A new random seed')}`),
         };
       }
-      const terrain = globe.value ? [said(globe), said(globeMode), said(landMode), said(biomeSource)]
+      const bent = globeMode.value !== 'full_wrap' && bends(pathOffsets.value).some(Boolean);
+      const terrain = globe.value ? [said(globe), bent ? t('Bend belt') : said(globeMode), said(landMode), said(biomeSource)]
         : [said(landform), t('Land share {share}%', {share: Math.round(Number(form.elements.target_land_fraction.value) * 100)})];
       if (edge.value !== 'natural') terrain.push(said(edge));
       return {
@@ -1463,7 +1473,7 @@
         system_eclipses: _sysEclipses, system_precession: _sysPrecession, system_syzygy_days: _sysSyz,
         edit_shared_story, edit_system_eclipses, edit_system_precession, edit_syzygy_days,
         edit_ring_plane_tilt_deg, edit_ring_plane_node_deg,
-        ring_member_name, ring_member_role, ring_plane_tilt_deg, ring_plane_node_deg, ...settings}
+        ring_member_name, ring_member_role, ring_plane_tilt_deg, ring_plane_node_deg, ring_path_offsets, ...settings}
         = Object.fromEntries(new FormData(form));
       if (source || physics === 'override') {
         settings.ring_spin_hours = spin.period;
@@ -1492,6 +1502,9 @@
       // Keep the saved values of disabled advanced controls. Inheritance only
       // applies while a globe is selected and its land biomes are requested.
       const variantSettings = {...saved, ...settings};
+      const offsets = bends(ring_path_offsets);
+      if (globe.value && globeMode.value !== 'full_wrap' && offsets.some(Boolean)) variantSettings.ring_path_offsets = offsets;
+      else delete variantSettings.ring_path_offsets;
       if (paired()) Object.assign(variantSettings, {ring_radius_km: orbitRadius.valueAsNumber,
         ring_light_source: 'orbital', flat_width_km: circumference.valueAsNumber});
       if (!globe.value && chosen?.land_settings && landform.value === 'continental') {
@@ -1534,12 +1547,14 @@
       ]);
       const skip = new Set([
         'scale', 'recipe', 'physics', 'brightness', 'custom_daylight', 'detail', 'seed',
-        'ring_globe_biomes', 'trench_depth_m', 'atmospheric_greenhouse_c',
+        'ring_globe_biomes', 'ring_path_offsets', 'trench_depth_m', 'atmospheric_greenhouse_c',
       ]);
       const fieldAir = f.ring_air_holder === 'field';
       const naturalLight = f.ring_light_source === 'orbital';
       const hasGlobe = Boolean(f.ring_globe);
       const wrappedGlobe = f.ring_globe_mode === 'full_wrap';
+      const offsets = bends(f.ring_path_offsets);
+      if (hasGlobe && !wrappedGlobe && offsets.some(Boolean)) ringSettings.ring_path_offsets = offsets;
       for (const key of RING_FORM_KEYS) {
         if (skip.has(key) || f[key] == null) continue;
         if (fieldAir && ['ring_rim_height_m', 'ring_spill_mountains', 'ring_wall_wear'].includes(key)) continue;

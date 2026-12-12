@@ -1,8 +1,12 @@
 """The source globe and flat strip in Ring Create's Terrain step."""
+import json
+import math
+
 import pytest
 from playwright.sync_api import expect
 
-from browser_helpers import open_library_shape, ring_step
+from browser_helpers import open_library_shape, ring_step, show_flat_world_card
+from conftest import _remove_fixture_tree
 from clipped_text import format_rows, scan
 
 pytestmark = pytest.mark.e2e
@@ -177,3 +181,70 @@ def test_docked_globe_source_and_belt_mode_can_be_read(atlas_page, atlas_server)
         text = menu.locator('option:checked').inner_text()
         clipped = [row for row in scan(page) if row['text'] == text]
         assert not clipped, format_rows(clipped)
+
+
+@pytest.mark.viewports('minimum', reason='the globe, points and strip fit the smallest desktop')
+def test_bent_belt_build_and_reopen(atlas_page, atlas_server, tmp_path):
+    page = atlas_page.page
+    dialog, globe = _open_picker(page, atlas_server)
+    ring_step(dialog, 'size')
+    dialog.locator('[name=flat_height_km]').fill('600')
+    ring_step(dialog, 'terrain')
+    dialog.locator('[data-point=bend]').click()
+    editor = dialog.locator('.ring-bends')
+    editor.get_by_role('button', name='Add point').click()
+    expect(editor.locator('option')).to_have_count(7)
+    editor.get_by_role('button', name='Remove point').click()
+    expect(editor.locator('option')).to_have_count(6)
+    slider = editor.get_by_role('slider')
+    slider.press('End')
+    expect(dialog.locator('.ring-fold')).to_contain_text('narrower')
+    assert not dialog.locator('[name=ring_globe]').evaluate('el => el.validity.valid')
+    editor.get_by_role('button', name='Reset to circle').click()
+    expect(slider).to_have_value('0')
+    for count in (5, 4):
+        editor.get_by_role('button', name='Remove point').click()
+        expect(editor.locator('option')).to_have_count(count)
+    strip = dialog.locator('.ring-globe-strip img')
+    expect(strip).to_be_visible(timeout=60_000)
+    straight = strip.get_attribute('src')
+    globe.evaluate("el => el.scrollIntoView({block: 'center'})")
+    globe.screenshot(path=tmp_path / 'straight.png')
+    box = globe.bounding_box()
+    x, y = box['x'] + box['width']/2, box['y'] + box['height']/2
+    radius = box['width']/2 - 8
+    # Resizing centres the globe on point 1. Pull the strip up to the
+    # fixture continent’s north coast at 52.5° N, outside the original ±9°.
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, y - radius*math.sin(math.radians(50)), steps=8)
+    page.mouse.up()
+    expect(dialog.locator('.ring-distortion')).to_contain_text('squeezed')
+    bends = [float(v) for v in dialog.locator('[name=ring_path_offsets]').input_value().split(',')]
+    assert bends == [pytest.approx(50, abs=1), 0, 0, 0]
+    expect(strip).not_to_have_attribute('src', straight, timeout=60_000)
+    expect(strip).to_be_visible(timeout=60_000)
+    globe.screenshot(path=tmp_path / 'bent.png')
+    assert dialog.evaluate('el => el.scrollWidth <= el.clientWidth')
+    ring_step(dialog, 'build')
+    dialog.locator('[name=generated_lore]').select_option('none')
+    with page.expect_response('**/api/flat-world/build') as started:
+        dialog.locator('[type=submit]').click()
+    assert started.value.ok, started.value.text()
+    world_id = started.value.json()['world_id']
+    world_dir = atlas_server.world_dir.parent / world_id
+    try:
+        page.locator('#generation-modal.is-revealed #btn-view-generated-world').wait_for(timeout=300000)
+        cfg = json.loads((world_dir / 'world_config.json').read_text())
+        assert cfg['ring_path_offsets'] == bends
+        atlas_page.reload()
+        page.locator(f'#archive-grid button.card-media-open[data-world-id="{world_id}"]').click()
+        show_flat_world_card(page)
+        page.locator('#map-view-menu > summary').click()
+        page.locator('#ringworld-new-from-settings').click()
+        variant = page.locator('#ringworld-variant-dialog')
+        ring_step(variant, 'terrain')
+        variant.locator('[data-point=bend]').click()
+        expect(variant.locator('.ring-bends input')).to_have_value(str(bends[0]).removesuffix('.0'))
+    finally:
+        _remove_fixture_tree(world_dir)

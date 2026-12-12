@@ -152,6 +152,7 @@ def test_every_saved_ring_setting_round_trips_through_the_variant(
     from world.config import PlanetConfig, write_world_config
     from world.flat_library import library_card, record
 
+    bends = [7.125, 0, -2, 0, 1, 0] if holder == 'dome' else []
     authored = dict(
         flat_width_km=40000, flat_height_km=7000, gravity=8.8, ring_rim_height_m=12003.41,
         ring_rim_sea_percent=5.1, ring_daylight=0.3141592, day_length_hours=37.1234,
@@ -168,7 +169,8 @@ def test_every_saved_ring_setting_round_trips_through_the_variant(
         dry_line_scale=1.24, coastal_erosion=1.23, ring_landform='engineered',
         ring_light_source='orbital' if from_globe else 'central', ring_air_holder=holder,
         ring_edge_treatment=edge, ring_wall_wear=wear, ring_keel_thickness_km=1.25,
-        ring_globe_mode='full_wrap', ring_globe_land_mode='adjusted', ring_globe_biomes=from_globe,
+        ring_globe_mode='great_circle' if bends else 'full_wrap', ring_path_offsets=bends,
+        ring_globe_land_mode='adjusted', ring_globe_biomes=from_globe,
         rotation_direction='retrograde',
         generated_lore='none', civilisation='authored', realm_source='authored', ring_sectors=7,
         ring_screens=8, generated_languages=False, ring_spill_mountains=not from_globe,
@@ -190,6 +192,8 @@ def test_every_saved_ring_setting_round_trips_through_the_variant(
     recipe = card['workshop']
     # Neutral choices are deliberately absent from a saved config and payload.
     omitted = {'ring_edge_treatment', 'ring_wall_wear'} if holder == 'field' else set()
+    if not bends:
+        omitted.add('ring_path_offsets')
     assert omitted.isdisjoint(saved)
     expected = {key: saved[key] for key in set(ringworld.WORKSHOP_FIELDS) - omitted}
     if from_globe:
@@ -241,6 +245,7 @@ def test_every_saved_ring_setting_round_trips_through_the_variant(
         biome_source.select_option('yes')
         dialog.locator('[name=ring_globe]').select_option('')
         procedural = build_payload()
+        assert 'ring_path_offsets' not in procedural['settings']
         assert 'ring_globe_biomes' not in procedural['settings']
         assert generate_body(procedural)['overrides']['ring_globe'] == ''
 

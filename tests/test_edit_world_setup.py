@@ -83,3 +83,14 @@ def test_saved_mask_and_sampled_coasts_can_keep_their_land():
     assert changes == {"flat_sun": "twin"}
     assert _terrain("", "ringworld", {"ring_globe_land_mode": "adjusted_biomes"},
                     {"ring_globe_land_mode": "adjusted"}) == "keep"
+
+
+def test_moving_or_resetting_belt_points_rebuilds_the_ground():
+    plain = {'ring_globe': 'source', 'flat_height_km': 600}
+    bent = {**plain, 'ring_path_offsets': [18.25, 0, 0, 0, 0, 0]}
+    for before, after in ((plain, bent), (bent, plain)):
+        cfg = PlanetConfig(**ringworld.settings(before))
+        changes, _ = _plan({'kind': 'ringworld'}, {'settings': after, 'initial_settings': before},
+                           dataclasses.asdict(cfg))
+        assert changes == {'ring_path_offsets': after.get('ring_path_offsets', [])}
+        assert _terrain('', 'ringworld', changes) == 'regenerate'

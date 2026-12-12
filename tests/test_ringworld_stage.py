@@ -285,3 +285,26 @@ def test_create_system_presets_match_python_definitions():
             assert js_r["precession_k"] == py_r["plane"]["precession_k"]
             for field in ("flat_width_km", "flat_height_km", "stellar_irradiance_wm2", "ring_landform", "target_land_fraction"):
                 assert js_r["settings"][field] == pytest.approx(py_r["settings"][field])
+
+
+def test_picker_agrees_with_the_built_belt_on_lengths_edges_and_folds():
+    from world.ring_path import BeltPath
+
+    cases = [[50, 0, 0, 0], [15] * 6, [60, 0, 0, 0, 0, 0], [2, -2] * 12]
+    for seed in (11, 47, 203):
+        cases.append(np.random.default_rng(seed).uniform(-10, 10, size=7).tolist())
+    observed = _stage("""api => (%s).map(offsets => {
+      const path = api.beltPath(offsets, Math.PI/20);
+      return {length: path.length, safe: path.safe, edge: path.point(-0.3, Math.PI/20)};
+    })""" % json.dumps(cases))
+    for bends, actual in zip(cases, observed):
+        try:
+            path = BeltPath(bends, math.pi / 20)
+        except ValueError as error:
+            assert 'fold' in str(error) and not actual['safe']
+            continue
+        assert actual['safe']
+        assert actual['length'] == pytest.approx(path.length, abs=1e-11)
+        centre, normal = path.frame(0, math.pi - 0.3)
+        edge = np.cos(math.pi/20)*np.array(centre) + np.sin(math.pi/20)*np.array(normal)
+        np.testing.assert_allclose(actual['edge'], edge, atol=1e-11)
