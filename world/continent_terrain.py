@@ -1563,6 +1563,7 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     if coast_lassos:
         edits = []
     late = [op for op in edits if laid_late(op, cell_km)]
+    vacated = None
     edits = [op for op in edits if not laid_late(op, cell_km)
              and not (survey is not None and (keeps_footprint(op) or world_detail(op)))]
     set_down = None
@@ -1583,6 +1584,9 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
         lifted = laid.get("lifted")
         if lifted is not None and set_down.any():
             lifted = lifted & ~set_down
+        # The cells the island was lifted off (less any it was set down on
+        # again): its old site, which is sea.
+        vacated = lifted
         if set_down.any():
             keep_sea = keep_sea & ~set_down
             keep_land = keep_land | set_down
@@ -1877,6 +1881,13 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
             # its cells keep their side, at the shore.
             z = np.where(land_of(before), np.maximum(z, sea_level + SHORE_MARGIN_M),
                          np.minimum(z, sea_level - SHORE_MARGIN_M))
+    if vacated is not None and vacated.any():
+        # An island's old site stays sea. The step above holds the island
+        # as its cells' means, and where its old and new sites share a cell
+        # (a world cell, or a coarser step's) the means put back the volume
+        # the island took away onto the old site: a moved islet left land
+        # standing up to 40 m where it had been.
+        z = np.where(vacated, np.minimum(z, sea_level - SHORE_MARGIN_M), z)
     land = land_of(z)
     lap("world_means")
     coast_kind = (np.zeros(shape, dtype=np.int8) if shaped is None
