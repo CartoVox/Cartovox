@@ -57,6 +57,9 @@ def test_keyboard_map_reads_cells_and_jumps_without_switching_layer(atlas_page, 
     control.get_by_role("button", name="Previous").press("Enter")
     expect(reader).not_to_have_text(previous)
     expect(reader).to_contain_text("Terrain:")
+    # The focused map cursor's hover hint comes and goes with the hint delay
+    # and the run's load; keep it out of the picture so the reader is compared.
+    page.add_style_tag(content="#ui-tip { visibility: hidden !important; }")
     page.screenshot(path=tmp_path / "keyboard-map-after.png")
     compare_feature(atlas_page, "world-keyboard-map")
     control.locator("#keyboard-map-kind").select_option("realms")
