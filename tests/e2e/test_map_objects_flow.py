@@ -344,7 +344,8 @@ def test_a_vertex_lands_on_another_shapes_vertex_and_a_caption_sits_above_artwor
         canvas.evaluate("el => el.scrollIntoView({block:'center',behavior:'instant'})")
         box=canvas.bounding_box();return box['x']+box['width']*x,box['y']+box['height']*y
     page.locator('#render-object-mode').select_option('polygon')
-    for shape in ([(.15,.2),(.3,.2),(.3,.4)],[(.5,.5),(.65,.5),(.65,.7)]):
+    # Keep both ends of the snap drag clear of the dock's sticky tabs.
+    for shape in ([(.15,.38),(.3,.38),(.3,.52)],[(.5,.5),(.65,.5),(.65,.64)]):
         for x,y in shape:
             px,py=at(x,y);page.mouse.click(px,py)
         page.locator('#btn-object-finish').click()

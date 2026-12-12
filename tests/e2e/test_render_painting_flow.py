@@ -72,7 +72,7 @@ def test_paint_with_pressure_scatter_trees_undo_save_reload_and_export(atlas_pag
     page.locator('#render-paint-color').fill('#b0302a')
     page.locator('#render-paint-size').fill('3')
     page.locator('#render-paint-hardness').fill('50')
-    points = [[.15 + .05 * i, .3 + .01 * (i % 2)] for i in range(10)]
+    points = [[.15 + .05 * i, .4 + .01 * (i % 2)] for i in range(10)]
     page.evaluate(PEN, [points, [round(.1 + .1 * i, 2) for i in range(10)]])
     page.wait_for_function("document.querySelector('#render-paint-status').textContent.startsWith('Painted')")
     assert page.locator('[data-paint-layer="base"] canvas').count() == 1
@@ -94,7 +94,11 @@ def test_paint_with_pressure_scatter_trees_undo_save_reload_and_export(atlas_pag
 
     # An eraser stroke, undone through the editor's own history.
     page.locator('#render-paint-tool').select_option('erase')
-    page.mouse.move(box['x'] + box['width'] * .3, box['y'] + box['height'] * .2)
+    # Selecting the tool scrolls the short dock back to the controls.
+    canvas = page.locator('#render-object-canvas')
+    canvas.evaluate("el => el.scrollIntoView({block: 'center', behavior: 'instant'})")
+    box = canvas.bounding_box()
+    page.mouse.move(box['x'] + box['width'] * .3, box['y'] + box['height'] * .35)
     page.mouse.down()
     page.mouse.move(box['x'] + box['width'] * .32, box['y'] + box['height'] * .45, steps=6)
     page.mouse.up()
@@ -108,7 +112,7 @@ def test_paint_with_pressure_scatter_trees_undo_save_reload_and_export(atlas_pag
     page.locator('#render-paint-tool').select_option('pick')
     page.locator('#render-object-canvas').evaluate("el => el.scrollIntoView({block: 'center', behavior: 'instant'})")
     box = page.locator('#render-object-canvas').bounding_box()
-    page.mouse.click(box['x'] + box['width'] * .58, box['y'] + box['height'] * .305)
+    page.mouse.click(box['x'] + box['width'] * .58, box['y'] + box['height'] * .405)
     page.wait_for_function("document.querySelector('#render-paint-status').textContent.startsWith('Picked')")
     picked = page.locator('#render-paint-color').input_value()
     red, green, blue = (int(picked[i:i + 2], 16) for i in (1, 3, 5))
