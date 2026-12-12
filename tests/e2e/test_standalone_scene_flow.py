@@ -70,7 +70,7 @@ def test_standalone_scene_library_and_backup(atlas_page,tmp_path):
     # (8e5811841).
     offered = set(page.locator('[data-render-layer]').evaluate_all(
         'boxes => boxes.map(box => box.dataset.renderLayer)'))
-    assert offered == {'scene', 'scene_grid', 'objects', 'lighting', 'captions',
+    assert offered == {'scene', 'scene_grid', 'objects', 'scene_relief', 'lighting', 'captions',
                        'paper', 'compass', 'scale_bar', 'cartouche', 'border'}, offered
     assert not page.locator('#render-palette').is_visible()
     # Layer moves must cross hidden geographic entries in the stored order.
