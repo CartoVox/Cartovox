@@ -328,8 +328,9 @@
             <span data-i18n="Export">Export</span>
             ${EXPORTS.map(([format, label, title]) => `<button type="button" class="btn btn-ghost btn-sm" data-relations-export="${format}"
               title="${escapeHtml(title)}" data-i18n="${escapeHtml(label)}" data-i18n-attrs="title">${escapeHtml(label)}</button>`).join('')}
-            <label class="btn btn-ghost btn-sm" title="Make character pages from a GEDCOM family file, and fill the empty family fields of pages you have" data-i18n-attrs="title">
-              <span data-i18n="Import GEDCOM…">Import GEDCOM…</span><input type="file" id="relations-gedcom-file" accept=".ged,.gedcom,text/plain" hidden></label></div>
+            <button type="button" id="relations-gedcom-open" class="btn btn-ghost btn-sm" title="Make character pages from a GEDCOM family file, and fill the empty family fields of pages you have" data-i18n-attrs="title">
+              <span data-i18n="Import GEDCOM…">Import GEDCOM…</span></button>
+            <input type="file" id="relations-gedcom-file" accept=".ged,.gedcom,text/plain" hidden></div>
           <div id="relations-gedcom-plan"></div>
           <p class="side-note" id="relations-export-status" tabindex="-1" role="status" aria-live="polite"></p>
         </section>`;
@@ -345,7 +346,9 @@
       }
       target.querySelectorAll('[data-relations-export]').forEach(button => button.addEventListener('click',
         () => exportWeb(target, button.dataset.relationsExport)));
-      target.querySelector('#relations-gedcom-file')?.addEventListener('change', event => readGedcom(target, event.target));
+      const familyFile = target.querySelector('#relations-gedcom-file');
+      target.querySelector('#relations-gedcom-open')?.addEventListener('click', () => familyFile.click());
+      familyFile?.addEventListener('change', () => readGedcom(target, familyFile));
       target.querySelectorAll('[data-relations-kind]').forEach(box => box.addEventListener('change', () => {
         if (box.checked) shown.add(box.dataset.relationsKind); else shown.delete(box.dataset.relationsKind);
         render({ repaintDraft: true });

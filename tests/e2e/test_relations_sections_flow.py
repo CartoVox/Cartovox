@@ -143,7 +143,12 @@ def test_gedcom_download_can_be_selected_and_imported(province_page, tmp_path):
     assert file.suffix == ".ged"
     download.value.save_as(file)
     reader = page.locator("#relations-gedcom-file")
-    reader.set_input_files(file)
+    page.locator('[data-relations-export="gedcom"]').press("Tab")
+    opener = page.get_by_role("button", name="Import GEDCOM…")
+    expect(opener).to_be_focused()
+    with page.expect_file_chooser() as choose:
+        opener.press("Enter")
+    choose.value.set_files(file)
     plan = page.locator("#relations-gedcom-plan")
     expect(plan).to_contain_text("New character pages: 1")
     expect(plan).to_contain_text("Alba Keller")
