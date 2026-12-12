@@ -156,3 +156,13 @@ def test_small_ordinaries_preserve_two_rows_and_strewn_fur_uses_one_mask():
     assert len(root.findall(".//{*}pattern")) == 1
     img = pixels(s)
     assert np.count_nonzero(img[:,:,0] > 180)>150
+
+
+def test_blazon_distinguishes_strewn_field_from_strewn_ordinary_and_names_rank():
+    charges = {"kind":"fleur-de-lis","arrangement":"semé","tincture":"or"}
+    s = spec(charge=charges,ordinary={"kind":"pall","tincture":"argent"})
+    assert h.blazon(s) == "Azure semé of fleurs-de-lis or, a pall argent."
+    s = spec(charge={**charges,"tincture":"gules"},ordinary={"kind":"chief","tincture":"argent"},
+             ornaments={"helm":"knight","crest":"eagle displayed","right":"unicorn"})
+    assert h.blazon(s) == ("Azure, a chief argent semé of fleurs-de-lis gules. A knight’s helm, "
+                           "for a crest on a torse an eagle displayed proper, to sinister a unicorn proper.")

@@ -182,7 +182,7 @@ def _plural(kind):
     from .heraldry import PLURALS
     if kind in PLURALS:
         return PLURALS[kind]
-    irregular = {"wolf":"wolves","fox":"foxes","goose":"geese","salmon":"salmon","starfish":"starfish",
+    irregular = {"wolf":"wolves","fox":"foxes","phoenix":"phoenixes","goose":"geese","salmon":"salmon","starfish":"starfish",
                  "fleur-de-lis":"fleurs-de-lis","ivy leaf":"ivy leaves","oak leaf":"oak leaves",
                  "maple leaf":"maple leaves","scales":"pairs of scales","chain":"chains","lotus":"lotuses",
                  "compass":"compasses","hourglass":"hourglasses","grapes":"bunches of grapes",
@@ -252,7 +252,13 @@ def blazon(spec, lang="en"):
             figure = ("an " if kind[0] in "aeiou" else "a ")+figure
             if kind == "flaunches":
                 figure = figure[2:]
-            if charge and charge["arrangement"] != "semé":
+            if charge and charge["arrangement"] == "semé":
+                if kind in ON:
+                    figure += " "+_charge_words(charge)
+                else:
+                    parts[0] += " "+_charge_words(charge)
+                charge = None
+            if charge:
                 detail = _charge_words(charge)
                 if kind in WITHIN:
                     figure = detail+" within "+figure
@@ -270,6 +276,8 @@ def blazon(spec, lang="en"):
                      "three":term("two and one"), "four":term("four quarterly"), "semé":term("semé")}[charge["arrangement"]]
             parts.append(f'{count} {term(charge["kind"])} {term(charge["tincture"])}')
     frame = spec.get("ornaments",{})
+    if lang == "en" and frame:
+        return ", ".join(parts)+". "+_honours(frame)
     for key, label in (("helm","helm"),("coronet","coronet"),("crest","crest on a torse"),
                        ("mantling","mantling"),("left","dexter supporter"),("right","sinister supporter"),
                        ("compartment","compartment"),("crown","crown"),("motto","motto")):
@@ -285,3 +293,27 @@ def blazon(spec, lang="en"):
                 value = term(k)
             parts.append(term(label)+" "+value)
     return ", ".join(parts)+"."
+
+
+
+def _honours(frame):
+    """External ornaments follow the blazon of the shield itself."""
+    words = []
+    if rank := frame.get("helm"):
+        words.append(f"a {rank}’s helm")
+    if rank := frame.get("coronet"):
+        words.append(("an " if rank == "earl" else "a ")+rank+"’s coronet")
+    if pair := frame.get("mantling"):
+        words.append(f"mantling {pair[0]} lined {pair[1]}")
+    for key, role in (("crest","for a crest on a torse"), ("left","to dexter"), ("right","to sinister")):
+        if kind := frame.get(key):
+            figure = _charge_words({"kind":kind,"tincture":"proper","arrangement":"one"})
+            words.append(role+" "+figure)
+    if base := frame.get("compartment"):
+        words.append("on a compartment of "+base)
+    if frame.get("crown"):
+        words.append("a crown or above all")
+    if motto := frame.get("motto"):
+        words.append(f"motto “{motto}”")
+    text = ", ".join(words)
+    return text[0].upper()+text[1:]+"."
