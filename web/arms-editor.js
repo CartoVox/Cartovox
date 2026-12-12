@@ -151,8 +151,8 @@
               <label data-i18n="Search charges">Search charges<input type="search" id="le-arms-search" title="Find a charge by name or group and select its picture." data-i18n-attrs="title" autocomplete="off"></label>
               <div id="le-arms-gallery"></div>
             </details>
-            <label data-i18n="Charge">Charge<select id="le-arms-charge" aria-label="Charge" data-i18n-attrs="aria-label"></select></label>
-            <label data-i18n="Arrangement">Arrangement<select id="le-arms-arrangement" aria-label="How many charges" data-i18n-attrs="aria-label"></select></label>
+            <label class="realm-design-wide" data-i18n="Charge">Charge<select id="le-arms-charge" aria-label="Charge" data-i18n-attrs="aria-label"></select></label>
+            <label class="realm-design-wide" data-i18n="Arrangement">Arrangement<select id="le-arms-arrangement" aria-label="How many charges" data-i18n-attrs="aria-label"></select></label>
             <label class="realm-design-wide" data-i18n="Charge tincture">Charge tincture<select id="le-arms-charge-tincture" aria-label="Tincture of the charges" data-i18n-attrs="aria-label"></select></label>
           </fieldset>
           <details class="arms-ornaments">
@@ -160,8 +160,8 @@
             <div class="realm-design-fields">
               <label data-i18n="Helm">Helm<select id="le-arms-helm" title="Place a helm of this rank above the shield." data-i18n-attrs="title"></select></label>
               <label data-i18n="Coronet">Coronet<select id="le-arms-coronet" title="Add the coronet of this rank above the shield or helm." data-i18n-attrs="title"></select></label>
-              <label data-i18n="Crest on a torse">Crest on a torse<select id="le-arms-crest" title="Set the figure that stands on the twisted wreath." data-i18n-attrs="title"></select></label>
-              <label class="arms-crown"><input type="checkbox" id="le-arms-crown" title="Add a crown above the other ornaments." data-i18n-attrs="title"><span data-i18n="Crown">Crown</span></label>
+              <label class="realm-design-wide" data-i18n="Crest on a torse">Crest on a torse<select id="le-arms-crest" title="Set the figure that stands on the twisted wreath." data-i18n-attrs="title"></select></label>
+              <label class="arms-crown realm-design-wide"><input type="checkbox" id="le-arms-crown" title="Add a crown above the other ornaments." data-i18n-attrs="title"><span data-i18n="Crown">Crown</span></label>
               <label data-i18n="Mantling">Mantling<select id="le-arms-mantling" title="Drape cloth of this colour behind the shield." data-i18n-attrs="title"></select></label>
               <label data-i18n="Lining">Lining<select id="le-arms-lining" title="Choose the colour inside the folds of the cloth." data-i18n-attrs="title"></select></label>
               <label data-i18n="Dexter supporter">Dexter supporter<select id="le-arms-left" title="Place a beast on the viewer’s left." data-i18n-attrs="title"></select></label>

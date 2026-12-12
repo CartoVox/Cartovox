@@ -145,6 +145,11 @@ def test_workshop_search_ornaments_variations_and_downloads(atlas_page, tmp_path
     page.evaluate("() => window.__atlasInterfaceLanguage.set('de')")
     expect(control('blazon')).to_contain_text('Wappenhelm')
     expect(control('origin')).to_have_text('Dein Wappen für dieses Reich.')
+    # German figure names such as Adler mit ausgebreiteten Schwingen
+    # should remain readable in both places beside the proof.
+    control('charge').select_option('eagle displayed')
+    for field in ('charge', 'crest'):
+        assert control(field).evaluate('el => el.scrollWidth <= el.clientWidth + 1')
     control('random').click()
     expect(control('motto')).to_have_value('')
     expect(control('keep')).to_be_enabled()
