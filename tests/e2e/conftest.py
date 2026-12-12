@@ -233,7 +233,7 @@ class AtlasBrowserPage:
         actual = self.page.locator('html').get_attribute('data-app-theme')
         assert actual == chosen, f'Requested {chosen}; browser applied {actual}'
 
-    def open_fixture_world(self) -> None:
+    def open_fixture_world(self, *, map_timeout: float | None = None) -> None:
         # Found by the world's id, which is neither words (the button's name
         # follows the interface language) nor unique to it: any world can be
         # called "Meridian Test World", and a copy of the fixture is.
@@ -250,7 +250,7 @@ class AtlasBrowserPage:
         # Opening is complete only once the initial raster and viewport tiles
         # finish. Tests can then author or change workspaces without racing old
         # canonical reads. Strict error collectors remain active throughout.
-        self.wait_for_map_ready()
+        self.wait_for_map_ready(timeout=map_timeout)
 
     def wait_for_map_ready(self, *, timeout: float | None = None) -> None:
         """Finish the selected picture and queued automatic detail reads."""

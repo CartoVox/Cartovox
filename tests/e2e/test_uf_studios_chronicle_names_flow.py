@@ -52,13 +52,15 @@ def test_studios_opens_trees_and_creates_a_faith_and_cult(atlas_page):
 @pytest.mark.parametrize('pixel_ratio', [1, 2])
 def test_chronicle_point_matches_click_and_opens_event(atlas_page, pixel_ratio):
     page = atlas_page.page
-    atlas_page.open_fixture_world()
+    # At 2560 x 1440 each projection can need over a hundred detail tiles.
+    map_timeout = 90_000 if atlas_page.viewport['name'] == 'wide' else None
+    atlas_page.open_fixture_world(map_timeout=map_timeout)
     page.locator('#map-view-menu > summary').click()
     page.locator('#map-projection-select').select_option('mollweide')
     page.wait_for_function("""() => state.mapCatalog.find(view => view.id === 'style_realms')
         ?.projection?.id === 'mollweide'""")
     page.locator('#map-view-menu > summary').click()
-    atlas_page.wait_for_map_ready()
+    atlas_page.wait_for_map_ready(timeout=map_timeout)
     atlas_page.open_workspace('write', 'chronicle')
     page.locator('#chronicle-events [data-chronicle-edit-event]').first.wait_for()
     atlas_page.open_chronicle_event_editor()
