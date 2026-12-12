@@ -2,7 +2,9 @@
 
 import re
 import shutil
+from contextlib import contextmanager
 
+import numpy as np
 import pytest
 from playwright.sync_api import expect
 
@@ -254,16 +256,17 @@ def test_a_refined_working_map_picks_its_simulated_height(atlas_page):
     assert float(target.input_value()) == pytest.approx(sampled.value.json()["height_m"] / .3048, abs=.04)
 
 
-def test_flat_world_uses_miles_and_places_a_target_mark(atlas_page, atlas_server):
+@contextmanager
+def opened_sheet(atlas_page, atlas_server, kind):
     page = atlas_page.page
-    status, answer = page.evaluate("""async () => {
+    status, answer = page.evaluate("""async kind => {
       const response = await fetch('/api/flat-world/build', {
         method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({name: 'Height targets on a sheet', seed: 5, detail: 'sketch',
+        body: JSON.stringify({kind, name: 'Height targets on a sheet', seed: 5, detail: 'sketch',
           civilisation: 'none', generated_languages: 'no'}),
       });
       return [response.status, await response.json()];
-    }""")
+    }""", kind)
     assert status == 200, answer
     world = answer["world_id"]
     world_dir = atlas_server.world_dir.parent / world
@@ -283,6 +286,16 @@ def test_flat_world_uses_miles_and_places_a_target_mark(atlas_page, atlas_server
         page.locator(f'#archive-grid button.card-media-open[data-world-id="{world}"]').click()
         page.wait_for_function("id => state.activeWorldId === id", arg=world)
         atlas_page.wait_for_map_ready()
+        yield world_dir
+    finally:
+        atlas_page.leave()
+        if (world_dir / "flat_world.json").exists():
+            shutil.rmtree(world_dir)
+
+
+def test_flat_world_uses_miles_and_places_a_target_mark(atlas_page, atlas_server):
+    page = atlas_page.page
+    with opened_sheet(atlas_page, atlas_server, "flat"):
         imperial(page)
         toggle = page.locator("#btn-toggle-flat-world")
         if toggle.get_attribute("aria-pressed") == "false":
@@ -301,7 +314,67 @@ def test_flat_world_uses_miles_and_places_a_target_mark(atlas_page, atlas_server
         page.mouse.click(x, y)
         mark = page.evaluate("AtlasFlatWorldMap.instance.state().added[0]")
         assert mark["height_mode"] == "set" and mark["radius_km"] == pytest.approx(160.9344)
-    finally:
-        atlas_page.leave()
-        if (world_dir / "flat_world.json").exists():
-            shutil.rmtree(world_dir)
+
+
+@pytest.mark.parametrize("kind", ["ringworld", "torus", "flat"])
+def test_flat_sculpt_geometry(atlas_page, atlas_server, kind):
+    """A round dab stays under the pointer and survives review and rebuild."""
+    from test_sculpt_review_flow import wait_review
+
+    page = atlas_page.page
+    with opened_sheet(atlas_page, atlas_server, kind) as world_dir:
+        if page.locator("#btn-close-flat-world").is_visible():
+            page.locator("#btn-close-flat-world").click()
+        raise_sculptor(page)
+        page.locator("#sculpt-tool-select").select_option("raise")
+        page.wait_for_function("mapEditor.live?.ready")
+        with np.load(world_dir / "world_data.npz") as saved:
+            old = saved["elevation"]
+        h, w = old.shape
+        sheet = page.evaluate("mapEditor.live.grid.sheet")
+        assert sheet["edge"] == {"ringworld": "ring", "torus": "torus", "flat": "sea"}[kind]
+        radius = sheet["height_km"] * .075
+        page.evaluate("km => mapEditor.setBrushRadiusKm(km)", radius)
+        rect = page.evaluate("""AtlasMapGeometry.geoRectForImage(
+            document.querySelector('#active-map-img'), null)""")
+        for row in (h // 2, round(.15 * h)):
+            x = rect["left"] + rect["width"] * .5
+            y = rect["top"] + rect["height"] * row / h
+            page.mouse.click(x, y)
+            page.mouse.move(x + 1, y)
+            page.mouse.move(x, y)
+            ring = page.locator(".sculpt-brush-ring").first
+            expect(ring).to_be_visible()
+            box = ring.bounding_box()
+            assert box["width"] / box["height"] == pytest.approx(1, abs=.02)
+            assert box["x"] + box["width"] / 2 == pytest.approx(x, abs=1)
+            assert box["y"] + box["height"] / 2 == pytest.approx(y, abs=1)
+        def live_delta():
+            return np.array(page.evaluate("""() => {
+              const l = mapEditor.live;
+              return Array.from(l.committed, (z, i) => z - l.saved[i]);
+            }""")).reshape(h, w)
+
+        live = live_delta()
+        for dab in (live[:h // 3], live[h // 3:]):
+            rows, cols = np.where(dab > .01)
+            assert np.ptp(cols) + 1 == pytest.approx(h * .15, abs=1)
+            assert np.ptp(rows) + 1 == pytest.approx(h * .15, abs=1)
+        # A long edge-parallel stroke must stay straight on the belt.
+        y = rect["top"] + rect["height"] * .8
+        page.mouse.move(rect["left"] + rect["width"] * .32, y)
+        page.mouse.down()
+        page.mouse.move(rect["left"] + rect["width"] * .68, y, steps=16)
+        page.mouse.up()
+        live = live_delta()
+        rows, cols = np.where(live[round(.66 * h):] > .01)
+        assert np.ptp(rows) + 1 == pytest.approx(h * .15, abs=2)
+        assert np.ptp(cols) + 1 == pytest.approx(w * .36 + h * .15, abs=2)
+        page.locator("#btn-apply-resimulate").click()
+        wait_review(page)
+        with page.expect_response("**/resimulate") as job:
+            page.locator("#text-input-submit").click()
+        assert job.value.ok
+        page.wait_for_function("!state.isGenerating", timeout=90000)
+        with np.load(world_dir / "world_data.npz") as saved:
+            np.testing.assert_allclose(saved["elevation"] - old, live, atol=.002)

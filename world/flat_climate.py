@@ -1093,7 +1093,8 @@ def _belt_air(grid, air):
     return np.asarray(air).reshape(MONTHS, -1)[:, grid.inside.reshape(-1)].mean(axis=1)
 
 
-def simulate(grid, cfg, sun, elevation, land, timings=None, *, globe_biomes=None) -> FlatClimate:
+def simulate(grid, cfg, sun, elevation, land, timings=None, *, globe_biomes=None,
+             authored_ground=False) -> FlatClimate:
     """The flat world's climate, water and biomes."""
     import time
     from . import flat_currents, flat_hydrology
@@ -1111,7 +1112,8 @@ def simulate(grid, cfg, sun, elevation, land, timings=None, *, globe_biomes=None
     land = np.asarray(land, dtype=bool) & inside
     # The hollows the rivers would have filled are plains before the
     # climate reads the ground (world/flat_hydrology.py).
-    hollows = flat_hydrology.settle_hollows(grid, np.asarray(elevation, dtype=float), land)
+    hollows = flat_hydrology.settle_hollows(grid, np.asarray(elevation, dtype=float), land,
+                                            preserve_ground=authored_ground)
     elevation = hollows.filled_ground
     cg = climate_grid(grid)
     eg = climate_grid(grid, ENERGY_CELLS)

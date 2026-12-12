@@ -9,9 +9,8 @@ globe's pipeline. On a flat world (studio_routes/flat_worlds.py
 ``FLAT_JOBS``) the same requests are checked by the globe's own routes and
 the job they start builds the whole flat world again
 (world/flat_world.py ``build``, 3 to 8 s at Sketch), whose peoples read
-the edits (world/flat_author.py). The ground on a flat world is Sculpted
-with its own marks (``flat-sculpt``), so a resimulate that carries terrain
-edits is refused with that answer.
+the edits (world/flat_author.py).
+The same rebuild replays the Sculptor on the sheet in world/flat_world.py.
 """
 
 from __future__ import annotations
@@ -27,27 +26,28 @@ from .parsers import JsonResponse
 if TYPE_CHECKING:
     from world.jobs import JobHandle, JobLaunch
 
-#: The edit lists a flat world's rebuild reads (world/flat_author.py); the
-#: rest are a globe's ground and are Sculpted on a flat world with its
-#: own marks.
-FLAT_EDIT_BUCKETS = ("feature_removals", "custom_pois")
+#: Flat-world authoring reads the peoples and the Sculptor's terrain.
+FLAT_EDIT_BUCKETS = ("feature_removals", "custom_pois", "elevation_nudges")
 
 
 def post_flat_resimulate(world_id: str, world_dir: str, body: Mapping[str, Any],
                          context: Mapping[str, Callable[..., Any]]) -> JsonResponse:
     """``POST /api/worlds/<id>/resimulate`` on a flat world: the staged
-    edits of its peoples kept and the flat world built again with them."""
+    terrain and peoples edits kept and the flat world built again with them."""
     from world.ui_text import Text, error_body
     body = dict(body or {})
     overrides = body.get("overrides") or {}
     if not isinstance(overrides, Mapping):
         return JsonResponse({"error": "Sculpt overrides must be an object"}, 400)
-    ground = [bucket for bucket, rows in overrides.items()
-              if isinstance(rows, list) and rows and bucket not in FLAT_EDIT_BUCKETS]
-    if ground:
+    unsupported = [bucket for bucket, rows in overrides.items()
+                   if isinstance(rows, list) and rows and bucket not in FLAT_EDIT_BUCKETS]
+    nudges = overrides.get("elevation_nudges", [])
+    if (unsupported or not isinstance(nudges, list)
+            or any(not isinstance(op, Mapping) or op.get("mode") in ("plate_motion", "mountain_guide")
+                   or not (op.get("mode") or {"lat", "lon"} <= op.keys())
+                   for op in nudges)):
         return JsonResponse({
-            **error_body(Text("A flat world's ground is shaped with its own Sculpt marks; only edits "
-                              "of its peoples are rebuilt here.")),
+            **error_body(Text("Flat worlds are experimental: this is not on a flat world yet.")),
             **_unavailable()}, 409)
     strategy = str(body.get("override_strategy") or "append").strip().lower()
     # The globe's checks (revision, strategy, seed), then a whole flat
@@ -181,7 +181,8 @@ def run_flat_edits(handle: JobHandle, world_dir: str, incoming: Mapping[str, Any
                                            for bucket in FLAT_EDIT_BUCKETS})
     save_world_overrides(target_dir, merged)
     count = sum(len(incoming.get(bucket) or []) for bucket in FLAT_EDIT_BUCKETS)
-    rebuild_flat_settings(handle, world_dir, kind="edit", label="Flat world peoples edited",
+    label = "Flat world sculpt" if incoming.get("elevation_nudges") else "Flat world peoples edited"
+    rebuild_flat_settings(handle, world_dir, kind="edit", label=label,
              extra={"flat_edits": count}, sheet_dir=target_dir)
 
 

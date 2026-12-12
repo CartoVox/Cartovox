@@ -160,7 +160,7 @@ def review_world(world_dir, world_id, overrides, strategy, expected_revision):
     # world rebuilds only that part (world/edit_influence.py).
     local_rebuild = None
     influence = None
-    if not resumes and not at_peoples:
+    if not resumes and not at_peoples and not getattr(grid, "plane", False):
         from .edit_influence import analyse
         try:
             influence = analyse(world_dir, stored, effective)

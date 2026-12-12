@@ -224,6 +224,18 @@ def _build(cfg, log_callback, progress_callback, preview_callback, globe_source)
         tec.elevation = apply_sculpt(grid, tec.elevation, marks)
         tec.land = (tec.elevation > 0.0) & grid.inside
         say(f"  {len(marks)} sculpt mark{'' if len(marks) == 1 else 's'} pressed into the ground")
+    # Replay the World Sculptor after card marks, on the same grid as the
+    # saved elevation. A rebuild always starts with fresh, unedited relief.
+    nudges = (read_json(os.path.join(out_dir, "overrides.json"), {}) or {}).get("elevation_nudges")
+    if nudges:
+        from .override import apply_elevation_nudges
+        from .flat_hydrology import settle_hollows
+        # The field sent to the brush already includes sediment. Settle
+        # once before replay, so a fresh basin is not filled straight up.
+        base = settle_hollows(grid, tec.elevation, tec.land).filled_ground
+        edited = apply_elevation_nudges(grid, base, nudges, gravity_ms2=cfg.gravity)
+        tec.elevation = np.where(grid.inside, edited, tec.elevation)
+        tec.land = (tec.elevation > 0.0) & grid.inside
     t = lap("tectonics", t)
     emit_preview("relief", elevation=tec.elevation, land=tec.land)
     say(f"  {len(tec.plates)} plates; land {tec.land[grid.inside].mean():.1%}, "
@@ -238,7 +250,8 @@ def _build(cfg, log_callback, progress_callback, preview_callback, globe_source)
     progress(0.45, "climate")
     climate_timings: Dict[str, float] = {}
     clim = flat_climate.simulate(grid, cfg, sun, tec.elevation, tec.land,
-                                 timings=climate_timings, globe_biomes=tec.globe_biomes)
+                                 timings=climate_timings, globe_biomes=tec.globe_biomes,
+                                 authored_ground=bool(nudges))
     # The hollows the rivers fill are plains in the saved ground too.
     tec.elevation = clim.ground_m.astype(tec.elevation.dtype)
     t = lap("climate", t)
@@ -551,6 +564,8 @@ def apply_sculpt(grid, elevation, marks) -> np.ndarray:
     follows the brush's edge. Outside the outline nothing moves.
     """
     from .sculpt_height import height_gap
+    from .sculpt_sheet import sheet_grid
+    grid = sheet_grid(grid)
     out = np.asarray(elevation, dtype=np.float64).copy()
     for mark in marks:
         if mark["mode"] in ("landform", "island_outline"):

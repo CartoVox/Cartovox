@@ -285,9 +285,11 @@ def area_weight(grid):
     return (np.asarray(grid.cell_area_km2, dtype=float) / grid.cell_km ** 2).reshape(-1)
 
 
-def settle_hollows(grid, elevation, land) -> Hollows:
+def settle_hollows(grid, elevation, land, *, preserve_ground=False) -> Hollows:
     """Fill the overfilled hollows to their brims and keep the underfilled
-    ones, which may hold lakes (step 1 of the module's docstring)."""
+    ones, which may hold lakes (step 1 of the module's docstring).
+    Sculpted ground has already settled. Route water through its new
+    hollows without burying the edit under a second round of sediment."""
     land = np.asarray(land, dtype=bool)
     z = np.asarray(elevation, dtype=float)
     downstream, filled = flood(grid, z, land)
@@ -312,7 +314,7 @@ def settle_hollows(grid, elevation, land) -> Hollows:
         count = cells.size if weight is None else float(weight[cells].sum())
         room = SUBSIDENCE_MM_YR * count * cell_km2 * shape
         sediment = DENUDATION_MM_YR * float(flat_catchment[cells].max())
-        if deepest >= LAKE_DEPTH_M and room > sediment:
+        if preserve_ground or (deepest >= LAKE_DEPTH_M and room > sediment):
             kept[cells] = True
             kept_count += 1
         else:
