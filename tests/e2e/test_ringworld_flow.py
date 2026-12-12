@@ -410,3 +410,61 @@ def test_ringworld_transparent_field_exposes_the_open_edge(atlas_page):
     _ready(page)
     state = _state(page)
     assert state["ring"] and not state["rimWalls"] and not state["contextLost"]
+
+
+@pytest.mark.viewports("desktop", "minimum")
+def test_ringworld_field_set_in_from_the_edge(atlas_page):
+    """RF-1: a field may stand in from each edge; walls never take it."""
+    page = atlas_page.page
+    open_library_shape(page, "ringworld")
+    form = page.locator("#ringworld-dialog form")
+    dialog = page.locator("#ringworld-dialog")
+    holder = form.locator('[name="ring_air_holder"]')
+    inset = form.locator('[name="ring_field_inset"]')
+    expect(holder).to_have_value("walls")
+    expect(inset).to_be_hidden()
+    holder.select_option("field")
+    expect(inset).to_be_visible()
+    expect(inset).to_have_value("0")
+    hint = ("How far the force field stands in from each edge of the belt. "
+            "The ground outside it is exposed to space: airless, frozen and bare.")
+    # The hover tip and the hint under the control.
+    expect(inset).to_have_attribute("data-tip", hint)
+    expect(inset.locator("xpath=..").locator(".planar-hint")).to_have_text(hint)
+    expect(form.get_by_text("Field set in from the edge (km)", exact=True)).to_be_visible()
+    # At least a fifth of the belt stays in air: the most is 40% of its width.
+    width = form.locator('[name="flat_height_km"]')
+    width.fill("2000")
+    expect(inset).to_have_attribute("max", "800")
+    width.fill("1000")
+    expect(inset).to_have_attribute("max", "400")
+    inset.fill("150")
+    section = dialog.locator(".ring-section-svg")
+    expect(section).to_contain_text("Exposed to space")
+    expect(section).to_contain_text("Field set in 150 km from each edge")
+    # Walls hide it and leave it out of the build; the field sends it.
+    holder.select_option("walls")
+    expect(inset).to_be_hidden()
+    holder.select_option("field")
+    expect(inset).to_have_value("150")
+    sent = []
+
+    def capture(route):
+        sent.append(route.request.post_data_json)
+        route.fulfill(status=400, content_type="application/json", body='{"error": "captured"}')
+
+    page.route("**/api/flat-world/build", capture)
+    ring_step(dialog, "build")
+    form.locator('[name="name"]').fill("Inset Ring")
+    form.locator('[type="submit"]').click()
+    for _ in range(100):
+        if sent:
+            break
+        page.wait_for_timeout(100)
+    assert sent, "the build request was not sent"
+    assert sent[0]["settings"]["ring_field_inset_km"] == 150
+    # The refused build was this test's own stand-in for the server.
+    expect(dialog.get_by_text("captured")).to_be_visible()
+    atlas_page.failures.console_errors[:] = [message for message in atlas_page.failures.console_errors
+                                             if "status of 400" not in message]
+    assert sent[0]["settings"]["ring_air_holder"] == "field"
