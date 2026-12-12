@@ -1410,3 +1410,41 @@ def test_a_height_packs_sea_floor_eases_into_the_open_sea_it_lacks():
     assert 0 < reach[1] < 1 and 0 < reach[5] < 1
     assert reach[7] == 0.0 and reach[8] == 0.0              # inside a missing block
     np.testing.assert_array_equal(reach, pack.reach(lon + 360.0, lat, 0.5))
+
+
+def test_curved_classes_prepare_one_cubic_lookup_per_window(monkeypatch):
+    calls = []
+    cubic = map_tiles._coastline.cubic_sampler
+
+    def prepare(shape, *args, **kwargs):
+        calls.append(shape)
+        return cubic(shape, *args, **kwargs)
+
+    monkeypatch.setattr(map_tiles._coastline, "cubic_sampler", prepare)
+    yy, xx = np.mgrid[:8, :12]
+    read = map_tiles._curved_class_sampler(xx / 8, yy / 8, 16, 12)
+    classes = read.window(np.arange(96).reshape(6, 16) % 3)
+    scores = [read(classes == i) for i in range(3)]
+    assert len(calls) == 1
+    assert all(np.isfinite(score).all() for score in scores)
+
+
+def test_changing_layers_reuses_ground_but_a_neighbour_samples_its_own(world, monkeypatch):
+    from world import seafloor_detail
+    calls = []
+    original = seafloor_detail.draw
+
+    def sample(*args, **kwargs):
+        calls.append(True)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(seafloor_detail, "draw", sample)
+    root = str(world)
+    first = map_tiles.render_tile(root, "relief", 4, 2, 2).read_bytes()
+    map_tiles.render_tile(root, "biomes", 4, 2, 2)
+    assert len(calls) == 1
+    for x in (3, 4, 2):
+        plan = map_tiles.tile_plan(root, "relief", 4, x, 2)
+        map_tiles.draw_planned(plan)
+    assert len(calls) == 4
+    assert plan.png_path.read_bytes() == first

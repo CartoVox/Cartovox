@@ -219,8 +219,12 @@ def sample_cubic(field: np.ndarray, x, y, *, wrap: bool = True) -> np.ndarray:
     """``field`` read bicubic (Keys, a = -0.5, through its samples) at cell
     positions ``x``, ``y``, a centre at a whole number: columns wrap
     (or hold, for a window), rows hold."""
-    field = np.asarray(field, dtype=np.float32)
-    rows, columns = field.shape
+    return cubic_sampler(np.shape(field), x, y, wrap=wrap)(field)
+
+
+def cubic_sampler(shape, x, y, *, wrap=True):
+    """Prepare the four Keys weights and indices on each axis once per set of points."""
+    rows, columns = shape
     x = np.asarray(x, dtype=np.float64)
     y = np.asarray(y, dtype=np.float64)
     ix, iy = np.floor(x).astype(np.int64), np.floor(y).astype(np.int64)
@@ -231,16 +235,21 @@ def sample_cubic(field: np.ndarray, x, y, *, wrap: bool = True) -> np.ndarray:
         return ((-0.5 * t3 + t2 - 0.5 * t), (1.5 * t3 - 2.5 * t2 + 1.0),
                 (-1.5 * t3 + 2.0 * t2 + 0.5 * t), (0.5 * t3 - 0.5 * t2))
     wx, wy = weights(tx), weights(ty)
-    out = np.zeros(x.shape, dtype=np.float32)
-    for j in range(4):
-        row = np.clip(iy + j - 1, 0, rows - 1)
-        across = np.zeros(x.shape, dtype=np.float32)
-        for i in range(4):
-            column = ix + i - 1
-            column = column % columns if wrap else np.clip(column, 0, columns - 1)
-            across += wx[i] * field[row, column]
-        out += wy[j] * across
-    return out
+    cols = [((ix + i) % columns if wrap else np.clip(ix + i, 0, columns - 1))
+            for i in (-1, 0, 1, 2)]
+    lines = [np.clip(iy + j, 0, rows - 1) for j in (-1, 0, 1, 2)]
+
+    def read(field):
+        field = np.asarray(field, dtype=np.float32)
+        out = np.zeros(x.shape, dtype=np.float32)
+        for row, vertical in zip(lines, wy):
+            across = np.zeros(x.shape, dtype=np.float32)
+            for column, horizontal in zip(cols, wx):
+                across += horizontal * field[row, column]
+            out += vertical * across
+        return out
+
+    return read
 
 
 def _segments(field: np.ndarray, level: float) -> List[np.ndarray]:

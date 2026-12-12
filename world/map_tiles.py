@@ -362,6 +362,7 @@ def _source(world_dir: str, stamp: str, need_river_courses: bool = True):
     for name, value in _kept_parts(world_dir, source, need_river_courses).items():
         setattr(source, name, value)
     source.river_courses_ready = need_river_courses
+    source.tile_ground = OrderedDict()
     source.level_runs = {}
     source.level_run_extents = {}
     source.level_run_lock = threading.Lock()
@@ -1209,6 +1210,9 @@ def _edge_smoothed(source, name: str, field, cell_land, nearest, land, sx, sy, c
     class edges smoothed between cell centres (``_smoothed_classes``),
     worked only on the pixels of cells beside another class: the same
     classes as smoothing every pixel, at a fraction of the cost."""
+    values = np.unique(nearest)
+    if values.size < 2:
+        return nearest
     pixels = categorical(_class_edge_cells(source, name, field, cell_land)).astype(bool)
     if not pixels.any():
         return nearest
@@ -1223,11 +1227,11 @@ def _edge_smoothed(source, name: str, field, cell_land, nearest, land, sx, sy, c
     else:
         lake = None
     out[pixels] = _smoothed_classes(field, cell_land, nearest[pixels], land[pixels], sampler,
-                                    values=np.unique(nearest), cell_lake=lake_cells, lake=lake)
+                                    values=values, cell_lake=lake_cells, lake=lake)
     return out
 
 
-def _coastal_biomes(source, classes, land, cell_land, sx, sy, scale, categorical, *, coverage=False):
+def _coastal_biomes(source, classes, land, cell_land, sx, sy, scale, categorical, *, coverage=False, lake=None):
     """Paint the shore from each side's own biomes, with curved shelf and reef edges."""
     edges = categorical(_class_edge_cells(source, "biome_id", source.biome_id, cell_land)).astype(bool)
     cells_on_land = categorical(cell_land).astype(bool)
@@ -1237,6 +1241,12 @@ def _coastal_biomes(source, classes, land, cell_land, sx, sy, scale, categorical
     # tint over the water.
     sea_edge = ~land & (edges | cells_on_land)
     land_edge = land & ~cells_on_land
+    # Where drawn land crosses saved sea, every land edge is painted from
+    # ashore below, and every sea edge from offshore. In that case the
+    # preliminary class pass would be overwritten in its entirety.
+    if scale >= SMOOTH_CLASSES_FROM and not land_edge.any():
+        classes = _edge_smoothed(source, "biome_id", source.biome_id, cell_land, classes,
+                                 land, sx, sy, categorical, scale=scale, lake=lake)
     if not (sea_edge.any() or land_edge.any()):
         return (classes, None) if coverage else classes
     with _LOCK:
@@ -1257,7 +1267,8 @@ def _coastal_biomes(source, classes, land, cell_land, sx, sy, scale, categorical
             # it instead of stopping at a cell's side.
             land_edge = land & (land_edge | edges)
         filled = nearest_ashore[land_edge]
-        if scale >= SMOOTH_CLASSES_FROM:
+        values = np.unique(filled)
+        if scale >= SMOOTH_CLASSES_FROM and values.size > 1:
             # Land drawn over cells saved as sea (Real Earth's measured coast,
             # an author's drawn shore) takes the land's classes carried
             # there with their edges curved as everywhere else: read nearest,
@@ -1267,10 +1278,12 @@ def _coastal_biomes(source, classes, land, cell_land, sx, sy, scale, categorical
                                           np.broadcast_to(sy, shape)[land_edge], source, scale)
             filled = _smoothed_classes(ashore, np.ones(ashore.shape, dtype=bool), filled,
                                        np.ones(filled.shape, dtype=bool), sampler,
-                                       values=np.unique(nearest_ashore[land_edge]))
+                                       values=values)
         classes[land_edge] = filled
     samples = None
-    if sea_edge.any() and marine:
+    if len(marine) == 1:
+        classes[sea_edge] = marine[0][0]
+    elif sea_edge.any() and marine:
         x = np.broadcast_to(sx, land.shape)[sea_edge]
         y = np.broadcast_to(sy, land.shape)[sea_edge]
         warp = _marine_biome_warp(source.columns, scale)
@@ -1448,10 +1461,15 @@ def _curved_class_sampler(sx, sy, columns: int, scale: float, salt: int = CLASS_
             return field[rows]
         return field[rows][:, np.arange(x0, x1) % field.shape[1]]
 
+    cubic = None
+
     def read(indicator):
+        nonlocal cubic
         # ``indicator`` is already windowed (``_smoothed_classes``).
         sign = _coastline.sign_field(np.asarray(indicator) >= 0.5, wrap=whole)
-        return _coastline.sample_cubic(sign, wx - (0 if whole else x0), wy - y0, wrap=whole)
+        if cubic is None:
+            cubic = _coastline.cubic_sampler(sign.shape, wx - (0 if whole else x0), wy - y0, wrap=whole)
+        return cubic(sign)
 
     read.window = window
     read.floor = -np.inf
@@ -1867,6 +1885,23 @@ def _limb_clip(projection, bounds):
     return "polygon(" + ",".join(points(left, dy) + points(right[::-1], dy[::-1])) + ")"
 
 
+def _ground_at(source, key, sample):
+    """Reuse a few tiles' sampled ground across views in this worker."""
+    cache = source.tile_ground
+    with _LOCK:
+        if key in cache:
+            cache.move_to_end(key)
+            return cache[key]
+    ground = sample()
+    with _LOCK:
+        cache[key] = ground
+        cache.move_to_end(key)
+        # At most two 528-square sets of heights, shore and land per worker.
+        while len(cache) > 2:
+            cache.popitem(last=False)
+    return ground
+
+
 def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
     from .render_studio import sample_continuous, sample_categorical, sample_mask
     from .render import render_relief
@@ -1907,17 +1942,6 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
     walls = getattr(source, "walls", None)
     from .sea_basins import land_heights
     coast = land_heights(source)
-    # The coast is where the saved land's smoothed sign crosses zero
-    # (_sign_field), signed by the saved land, so a dry hollow below the
-    # datum is land and no coastline is inked round it; and along a shape
-    # the author drew, the line they drew.
-    # Read along a seeded fractal edge, finer as the map is zoomed, never
-    # past a saved cell's centre (world/coastline.py ``fractal_warp``).
-    shore = _edge_reader(sx, sy, source.columns, scale, continuous)(source.coast_sign)
-    shore = _earth_shore(source, shore, sx, sy, scale)
-    if latitude is None and scale >= 1:
-        shore = _drawn_edges(shore, source, bounds, halo, scale, sx, sy)
-    land = shore > 0
     # The Satellite look draws water as water: no coast or lake ink, and
     # rivers without a bank line (world/satellite.py). Drawn finer than the
     # grid, its ground colour and its coast are read through the same seeded
@@ -1926,63 +1950,81 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
     satellite_look = (view == "relief"
                       and load_presentation(source.world_dir)["map_style"] == "satellite")
     warped = None
-    if satellite_look:
-        if scale >= SMOOTH_CLASSES_FROM:
-            warped = _class_sampler(sx, sy, int(getattr(source.cfg, "seed", 0) or 0),
-                                    source.columns)
-            land = (warped(coast) > 0) & valid
-    # Each side drawn from its own heights: sampled across the coast, a rim
-    # 1 m high beside a sea 4 km deep made a cell-wide pale ramp, a glow
-    # round every island, and the land's edge a slope into the sea.
-    if latitude is None:
-        z_land = _within_cells(continuous(source.land_side), source.land_side, sx, sy)
-        z_sea = _within_cells(continuous(source.sea_side), source.sea_side, sx, sy)
-    else:
-        z_land = points(source.land_side, bounded=True)
-        z_sea = points(source.sea_side, bounded=True)
-    # Relief finer than a cell, once the tile draws a cell over a few
-    # pixels (world/relief_detail.py): a share of the local relief, held
-    # within the saved heights round each point. Shading and colour only.
-    # The sea's are its own (below).
-    fine = _fine_relief(sx, sy, source.columns, scale) if land.any() else None
-    if fine is not None:
-        from . import relief_detail
+    if satellite_look and scale >= SMOOTH_CLASSES_FROM:
+        warped = _class_sampler(sx, sy, int(getattr(source.cfg, "seed", 0) or 0),
+                                source.columns)
+
+    def sample_ground():
+        # The coast is where the saved land's smoothed sign crosses zero
+        # (_sign_field), signed by the saved land, so a dry hollow below the
+        # datum is land and no coastline is inked round it; and along a shape
+        # the author drew, the line they drew.
+        # Read along a seeded fractal edge, finer as the map is zoomed, never
+        # past a saved cell's centre (world/coastline.py ``fractal_warp``).
+        shore = _edge_reader(sx, sy, source.columns, scale, continuous)(source.coast_sign)
+        shore = _earth_shore(source, shore, sx, sy, scale)
+        if latitude is None and scale >= 1:
+            shore = _drawn_edges(shore, source, bounds, halo, scale, sx, sy)
+        land = shore > 0 if warped is None else (warped(coast) > 0) & valid
+        # Each side drawn from its own heights: sampled across the coast, a rim
+        # 1 m high beside a sea 4 km deep made a cell-wide pale ramp, a glow
+        # round every island, and the land's edge a slope into the sea.
         if latitude is None:
-            linear = lambda a: sample_linear(a, box, size)
+            z_land = _within_cells(continuous(source.land_side), source.land_side, sx, sy)
+            z_sea = _within_cells(continuous(source.sea_side), source.sea_side, sx, sy)
         else:
-            linear = points
-        z_land = relief_detail.add(z_land, fine, *map(linear, source.land_envelope),
-                                   relief_detail.LAND_SHARE)
-    # The sea floor's shelf breaks, canyons, ridge fabric, abyssal hills
-    # and seamounts, held within its saved cells round each point
-    # (world/seafloor_detail.py), lit below by the map's one light.
-    from . import seafloor_detail
-    # The shelf's edge is drawn on the floor without that finer relief
-    # (``_sea_tone``): through it the isobath was a hairy fringe at 4x.
-    z_floor = z_sea
-    if view in _tile_views.FLOW_VIEWS:
-        # A flow view washes its sea with the field it shows, as its sheet
-        # does: the floor's fabric under the wash showed only as noise, and
-        # was a quarter of the tile's drawing.
-        lit_sea = z_sea
-    else:
-        z_sea, lit_sea = seafloor_detail.draw(z_sea, sx, sy, scale, source.sea_detail, ~land)
-    measured = _measured_heights(source, sx, sy, scale, valid)
-    if measured is not None:
-        use, heights = measured
-        z_land = np.where(use & land, np.maximum(heights, 1.0), z_land)
-        sea = use & ~land
-        if sea.any():
-            # The pack has no block of open sea: its floor eases into the
-            # map's own toward one instead of stepping on the degree line.
-            reach = np.zeros(heights.shape, dtype=np.float32)
-            sx_, sy_ = np.broadcast_arrays(sx, sy)
-            reach[sea] = source.earth_heights.reach(
-                (sx_[sea] + .5) * 360.0 / source.columns - 180.0,
-                90.0 - (sy_[sea] + .5) * 180.0 / source.rows, PACK_SEA_FADE_DEG)
-            sea_heights = np.minimum(heights, -1.0)
-            z_sea = np.where(sea, reach * sea_heights + (1 - reach) * z_sea, z_sea)
-            lit_sea = np.where(sea, reach * sea_heights + (1 - reach) * lit_sea, lit_sea)
+            z_land = points(source.land_side, bounded=True)
+            z_sea = points(source.sea_side, bounded=True)
+        # Relief finer than a cell, once the tile draws a cell over a few
+        # pixels (world/relief_detail.py): a share of the local relief, held
+        # within the saved heights round each point. Shading and colour only.
+        # The sea's are its own (below).
+        fine = _fine_relief(sx, sy, source.columns, scale) if land.any() else None
+        if fine is not None:
+            from . import relief_detail
+            if latitude is None:
+                linear = lambda a: sample_linear(a, box, size)
+            else:
+                linear = points
+            z_land = relief_detail.add(z_land, fine, *map(linear, source.land_envelope),
+                                       relief_detail.LAND_SHARE)
+        # The sea floor's shelf breaks, canyons, ridge fabric, abyssal hills
+        # and seamounts, held within its saved cells round each point
+        # (world/seafloor_detail.py), lit below by the map's one light.
+        from . import seafloor_detail
+        # The shelf's edge is drawn on the floor without that finer relief
+        # (``_sea_tone``): through it the isobath was a hairy fringe at 4x.
+        z_floor = z_sea
+        if view in _tile_views.FLOW_VIEWS:
+            # A flow view washes its sea with the field it shows, as its sheet
+            # does: the floor's fabric under the wash showed only as noise, and
+            # was a quarter of the tile's drawing.
+            lit_sea = z_sea
+        else:
+            z_sea, lit_sea = seafloor_detail.draw(z_sea, sx, sy, scale, source.sea_detail, ~land)
+        measured = _measured_heights(source, sx, sy, scale, valid)
+        if measured is not None:
+            use, heights = measured
+            z_land = np.where(use & land, np.maximum(heights, 1.0), z_land)
+            sea = use & ~land
+            if sea.any():
+                # The pack has no block of open sea: its floor eases into the
+                # map's own toward one instead of stepping on the degree line.
+                reach = np.zeros(heights.shape, dtype=np.float32)
+                sx_, sy_ = np.broadcast_arrays(sx, sy)
+                reach[sea] = source.earth_heights.reach(
+                    (sx_[sea] + .5) * 360.0 / source.columns - 180.0,
+                    90.0 - (sy_[sea] + .5) * 180.0 / source.rows, PACK_SEA_FADE_DEG)
+                sea_heights = np.minimum(heights, -1.0)
+                z_sea = np.where(sea, reach * sea_heights + (1 - reach) * z_sea, z_sea)
+                lit_sea = np.where(sea, reach * sea_heights + (1 - reach) * lit_sea, lit_sea)
+        return shore, land, z_land, z_sea, z_floor, lit_sea
+
+    # A layer switch or a changed Biomes legend repaints the same ground.
+    # The source owns the revision (including Earth packs and drawn coasts).
+    key = (bounds["width"], bounds["height"], bounds["x"], bounds["y"], projection,
+           satellite_look, view in _tile_views.FLOW_VIEWS)
+    shore, land, z_land, z_sea, z_floor, lit_sea = _ground_at(source, key, sample_ground)
     z = np.where(land, z_land, z_sea)
     # A built island's paving at its height, the sea beside it the sea's
     # (world/built_islands.py).
@@ -2160,10 +2202,8 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
         classes = categorical(source.biome_id)
         coverage = None
         if scale >= SMOOTH_CLASSES_FROM:
-            classes = _edge_smoothed(source, "biome_id", source.biome_id, coast > 0, classes,
-                                     land, sx, sy, categorical, scale=scale, lake=lake)
             classes, coverage = _coastal_biomes(
-                source, classes, land, coast > 0, sx, sy, scale, categorical, coverage=True)
+                source, classes, land, coast > 0, sx, sy, scale, categorical, coverage=True, lake=lake)
         classes = classes_of(classes)
         neutral = rgb
         rgb = _paint_categories(neutral, shade, classes, categories, selected, land, view)

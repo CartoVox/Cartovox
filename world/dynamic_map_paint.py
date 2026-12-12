@@ -129,6 +129,8 @@ def _paint_categories(rgb: np.ndarray, shade: np.ndarray,
         if row["key"] not in selected:
             continue
         mask = values == int(row["value"])
+        if not mask.any():
+            continue
         if view_id in {"soils", "bedrock", "realms", "river_regimes",
                        "stream_order", "lake_regimes", "drainage_basins",
                        "koppen", "vegetation_types", "faiths", "dryland_landforms", "endorheic_basins",
