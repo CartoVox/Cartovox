@@ -43,7 +43,12 @@ def test_campaign_actions_reveals_battle_and_board_fit(atlas_page, tmp_path, the
             assert abs(first['y'] - second['y']) < 1, (left, first, right, second)
     else:
         title = page.locator('#campaign-title')
-        assert title.bounding_box()['height'] <= title.evaluate('el => parseFloat(getComputedStyle(el).lineHeight)') + 1
+        # At minimum width the open desk sits beside the map (efb55745e).
+        # At 125% text the name can break between words, without clipping.
+        alongside = page.locator('#campaign-workspace.campaign-desk-open').count() and app.viewport['width'] < 1100
+        lines = 2 if alongside and theme == 'light' else 1
+        assert title.bounding_box()['height'] <= lines * title.evaluate('el => parseFloat(getComputedStyle(el).lineHeight)') + 1
+        assert title.evaluate('el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1')
         select = page.locator('#campaign-select').bounding_box()
         create = page.locator('#campaign-new').bounding_box()
         if create['y'] >= select['y'] + select['height'] - 1:
