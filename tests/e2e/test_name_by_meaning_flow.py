@@ -5,6 +5,7 @@ locked with that meaning."""
 import json
 import re
 
+from name_meaning_helpers import submit_name
 from compendium_helpers import open_compendium_section, open_gazetteer_entry
 from test_write_flow import _open_lore_section
 import pytest
@@ -69,7 +70,7 @@ def test_a_name_is_found_by_what_it_means_and_kept_with_that_meaning(atlas_page,
     expect(dialog).to_be_visible()
     expect(pick).to_be_focused()
     pick.click()
-    preview.get_by_role("button", name="Apply", exact=True).click()
+    submit_name(page, preview.get_by_role("button", name="Apply", exact=True))
     expect(preview).to_be_hidden()
     expect(dialog).to_be_hidden()
     renamed = page.locator("article.name-record:visible").filter(
@@ -175,7 +176,7 @@ def test_inline_rename_saves_the_suggestion_meaning_on_the_same_page(atlas_page)
     first.get_by_role("button", name="Put in name field").click()
     expect(form.get_by_role("textbox", name="New name", exact=True)).to_have_value(chosen)
     expect(land.locator("header h3")).to_contain_text("Westreach")
-    form.get_by_role("button", name="Save", exact=True).click()
+    submit_name(page, form.get_by_role("button", name="Save", exact=True))
     expect(page.get_by_role("button", name=f"Rename the realm {chosen}", exact=True)).to_be_visible()
     expect(land.locator("header h3")).to_contain_text(chosen)
     kept = json.loads((world / "name_choices.json").read_text())["entities"]["realms:C1"]

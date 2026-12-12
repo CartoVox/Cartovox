@@ -4,6 +4,7 @@ import json
 import pytest
 from playwright.sync_api import expect
 
+from name_meaning_helpers import submit_name
 from compendium_helpers import open_compendium_section
 from test_world_authoring_flow import open_tool, prepare, saved_lore
 
@@ -162,7 +163,7 @@ def test_naming_suggestion_wraps_and_previews_before_saving(atlas_page):
 
     choice.click()
     expect(dialog.locator('#name-preview-map-label')).to_be_visible()
-    dialog.get_by_role('button', name='Apply', exact=True).click()
+    submit_name(page, dialog.get_by_role('button', name='Apply', exact=True))
     expect(dialog).to_be_hidden()
     expect(page.locator('.name-record h3').filter(has_text=name).first).to_be_visible()
     assert len(changes) == 1

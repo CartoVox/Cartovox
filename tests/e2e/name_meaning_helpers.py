@@ -15,6 +15,16 @@ pytestmark = pytest.mark.e2e
 WORLD_ID = "world_professionalization"
 
 
+def submit_name(page, button, *, expected_status=200):
+    """Wait for the write before checking the refreshed Compendium."""
+    with page.expect_response(lambda r: r.url.endswith("/names") and r.request.method == "PATCH") as saved:
+        button.click()
+    response = saved.value
+    assert response.status == expected_status, (response.status, response.text())
+    if expected_status == 409:
+        assert response.json()["conflict"]["revision"]
+
+
 def _seed_etymology(world):
     """The fixture's names carry no etymology; give its two towns one each
     and build the registry from them the way a generated world does."""
