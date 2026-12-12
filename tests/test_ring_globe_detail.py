@@ -195,14 +195,16 @@ def test_coarse_rings_and_previews_read_the_saved_cells(worlds, tmp_path):
     assert not (destination / detail.DETAIL_FILE).exists()
 
 
-def test_a_ring_build_reads_its_belt_finer_and_rebuilds_the_same_without_its_globe(worlds, tmp_path):
+@pytest.mark.parametrize("bends", [[], [9.25, 0, -3, 0, 1, 0]], ids=["circle", "bent"])
+def test_a_ring_build_reads_its_belt_finer_and_rebuilds_the_same_without_its_globe(worlds, tmp_path, bends):
     import dataclasses
     import shutil
     from world import flat_world
     from world.config import load_saved_config
     simulated(worlds)
     directory = tmp_path / "ring"
-    cfg = dataclasses.replace(config(ring_inclination_deg=35, ring_node_deg=20, civilisation="none"),
+    cfg = dataclasses.replace(config(ring_inclination_deg=35, ring_node_deg=20, civilisation="none",
+                                     ring_path_offsets=bends),
                               width=180, height=90, out_dir=str(directory))
     lines = []
     flat_world.build(cfg, log_callback=lines.append)
@@ -212,6 +214,7 @@ def test_a_ring_build_reads_its_belt_finer_and_rebuilds_the_same_without_its_glo
     with np.load(directory / "world_data.npz") as data:
         first = data["elevation"].copy()
     saved, _ = load_saved_config(json.loads((directory / "world_config.json").read_text()))
+    assert saved.ring_path_offsets == bends
     shutil.rmtree(worlds / "source")
     flat_world.build(saved)
     with np.load(directory / "world_data.npz") as data:
