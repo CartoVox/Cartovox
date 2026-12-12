@@ -233,12 +233,14 @@
       if(ticket!==generation) return;
       if(!failed && chosen!=='en') history.set(chosen,loaded);
       const previous=chosen===language?null:said;
+      observer.disconnect?.();
       language=chosen;messages=loaded;doc.documentElement.lang=language;
       if(previous) {said=new Map();resay(previous);}
       // Untranslated UI/legal prose keeps English pronunciation; marked
       // messages override this. Authored content is never traversed for text.
       doc.body.setAttribute('lang','en');scan(doc);
       loadFailed=failed;describe();
+      if(language!=='en') observer.observe(doc.body, watch);
       win.dispatchEvent(new win.CustomEvent('atlas:interface-language-changed',{detail:{language,failed}}));
     }
     // The note sits in the Settings markup, which mounts on first open; a
@@ -249,16 +251,31 @@
       if(note) apply(note);
       if(note) note.textContent=loadFailed?'Language could not load. English remains available.':translated('Some specialist explanations remain in English. Your authored text stays unchanged.');
     }
-    const pending=new Set();let scheduled=false;
+    // Only a newly inserted subtree needs its descendants translated. A
+    // changed title or a chart replacing its SVG does not change its siblings.
+    const inserted=new Set(), changed=new Set();
+    const watch={subtree:true,childList:true,characterData:true,attributes:true,
+      attributeFilter:['aria-label','title','placeholder','alt']};
+    let scheduled=false;
     const observer=new win.MutationObserver(changes=>{
-      if(language==='en') return;
       for(const change of changes) {
-        if(change.type==='childList') change.addedNodes.forEach(node=>pending.add(node));
-        pending.add(change.target.nodeType===3?change.target.parentElement:change.target);
+        if(change.type==='childList') {
+          for(const node of change.addedNodes) if(node.nodeType===1) inserted.add(node);
+        }
+        changed.add(change.target.nodeType===3?change.target.parentElement:change.target);
       }
-      if(!scheduled) {scheduled=true;win.queueMicrotask(()=>{scheduled=false;const work=[...pending];pending.clear();work.forEach(node=>{if(node?.isConnected) scan(node);});});}
+      if(scheduled) return;
+      scheduled=true;
+      win.queueMicrotask(()=>{
+        scheduled=false;
+        if(language!=='en') {
+          for(const node of changed) if(node?.isConnected && !inserted.has(node)) apply(node);
+          for(const node of inserted) if(node.isConnected) scan(node);
+        }
+        changed.clear();
+        inserted.clear();
+      });
     });
-    observer.observe(doc.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','title','placeholder','alt']});
     win.addEventListener('atlas:preferences-changed',event=>{const chosen=normalize(event.detail?.preferences?.appearance?.language);if(chosen!==desired) void set(chosen);});
     win.addEventListener('storage',event=>{if(event.key===KEY || event.key===null) void set(read());});
     win.addEventListener('atlas:settings-mounted',describe);

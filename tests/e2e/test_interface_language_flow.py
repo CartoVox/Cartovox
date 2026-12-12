@@ -129,6 +129,26 @@ def test_a_manual_paragraph_is_one_message_around_its_own_markup(atlas_page):
       onlyText:[...p.childNodes].every(node=>node.nodeType===3 || window.__paletteKids.includes(node))})""")
     assert said['text'].startswith('Die Befehlspalette (Ctrl/⌘ K) setzt jede Einstellung')
     assert said['kids']==9 and said['same'] and said['onlyText']
+    # Inserting a control in a large panel translates its new subtree once
+    # without scanning the entire panel and its unchanged siblings again.
+    text, scans = page.evaluate("""async () => {
+      const panel=document.createElement('section');
+      document.body.append(panel);
+      const settle=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+      await settle();
+      let scans=0;
+      panel.querySelectorAll=function(...args){
+        if(args[0].startsWith('[data-i18n]')) scans++;
+        return Element.prototype.querySelectorAll.apply(this,args);
+      };
+      panel.insertAdjacentHTML('beforeend','<div><button data-i18n="Settings">Settings</button></div>');
+      await settle();
+      const translated=panel.textContent;
+      panel.remove();
+      return [translated,scans];
+    }""")
+    assert text == 'Einstellungen'
+    assert scans == 0
     # The rail's German words ("Einstellungen") sit on one line, set tighter
     # where they need it, never split by a guessed hyphen.
     wide=atlas_page.viewport['name']!='compact'
