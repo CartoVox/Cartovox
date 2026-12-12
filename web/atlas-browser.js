@@ -68,22 +68,27 @@
         fields.disabled = fields.hidden;
       }
     }
-    /* A flat world's world sheet is the sheet itself (world/flat_atlas.py):
-       no projection, so a stretched rectangle (or both) would only draw it
-       twice. Those choices go while one is open and come back after. */
+    /* A flat or disc world's world sheet is the sheet itself
+       (world/flat_atlas.py, world/disc_worlds.py): no projection, so a
+       stretched rectangle (or both) would only draw it twice, and a world
+       shape would say a projection the sheet cannot have. Those choices go
+       while one is open and come back after. */
     function syncFlatWorldFormats() {
       const format = doc.getElementById('atlas-generate-world-format');
+      const projection = doc.getElementById('atlas-generate-projection-field');
       if (!format) return;
-      const flat = Boolean(doc.body?.classList?.contains('flat-world-open'));
+      const sheet = Boolean(doc.body?.classList?.contains('flat-world-open')
+        || doc.body?.classList?.contains('disc-world-open'));
+      if (projection) projection.hidden = sheet;
       for (const option of format.options || []) {
         if (option.value === 'projected') continue;
-        option.hidden = flat;
-        option.disabled = flat;
+        option.hidden = sheet;
+        option.disabled = sheet;
       }
-      if (flat && format.value !== 'projected') {
+      if (sheet && format.value !== 'projected') {
         format.dataset.beforeFlat = format.value;
         format.value = 'projected';
-      } else if (!flat && format.dataset.beforeFlat) {
+      } else if (!sheet && format.dataset.beforeFlat) {
         format.value = format.dataset.beforeFlat;
         delete format.dataset.beforeFlat;
       }

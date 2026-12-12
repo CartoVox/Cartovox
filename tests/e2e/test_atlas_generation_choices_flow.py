@@ -81,6 +81,21 @@ def test_selected_atlas_formats_draw_without_resimulation(atlas_page):
     assert {p['projection'] for p in summary['atlas_plates']} == {'robinson', 'equirectangular'}
 
 
+@pytest.mark.viewports('desktop', 'minimum')
+def test_flat_and_disc_worlds_hide_the_projected_world_shape(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('world', 'atlas')
+    page.locator('.atlas-generate > summary').click()
+    field = page.locator('#atlas-generate-projection-field')
+    expect(field).to_be_visible()
+    for sheet in ('flat-world-open', 'disc-world-open'):
+        page.evaluate("name => document.body.classList.add(name)", sheet)
+        expect(field).to_be_hidden()
+        page.evaluate("name => document.body.classList.remove(name)", sheet)
+        expect(field).to_be_visible()
+
+
 @pytest.mark.viewports('desktop', reason='The stacked tablet places the collections below the plate')
 def test_collections_are_reachable_below_the_docked_atlas(atlas_page):
     page = atlas_page.page
