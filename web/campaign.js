@@ -248,27 +248,39 @@
      cut keeps at least STARTER_SHEET_SHARE of the sheet's width. */
   const STARTER_SHEET_SHARE = 0.4;
 
-  /* Fit the untouched starting reveal, using the same geography as the fog.
-     After the GM changes the fog or the party explores, show the full map. */
+  /* What Present shows first while the fog is on: the known (unfogged)
+     ground with room about it, never the whole world, where a 60 km sight
+     is a few pixels. Nothing known yet frames the party token (or the
+     starting place). Fog off, the players know the whole map. */
   function startingFrame(campaign, project, fog, summary, planet) {
-    const start = campaign.starting_place;
-    const steps = campaign.fog?.steps;
-    if (!start || !fog || !campaign.fog?.enabled || steps?.length !== 1) return null;
-    const [step] = steps;
-    if (step.op !== 'reveal' || step.kind !== 'circle'
-        || Math.abs(step.points[0][0] - start.lon) > 0.0001
-        || Math.abs(step.points[0][1] - start.lat) > 0.0001) return null;
-    const centre = project(start.lon, start.lat);
-    if (!centre) return null;
+    if (!fog || !campaign?.fog?.enabled) return null;
     const measure = fog.measureFor(summary, planet);
-    const ring = fog.circleRing(step.points[0], step.radius_km, measure).map(([lon, lat]) => project(lon, lat));
-    const width = Math.min(1000, Math.max(8, ...ring.filter(Boolean).map(point => {
-      const dx = Math.abs(point.x - centre.x);
-      return Math.max(Math.min(dx, Math.abs(1000 - dx)), 2 * Math.abs(point.y - centre.y)) * 3.2;
-    })));
+    const reveals = (campaign.fog.steps || []).filter(step => step.op === 'reveal' && step.points?.length);
+    const candidates = [];
+    for (const step of reveals) {
+      for (const ring of fog.rings(step, measure)) candidates.push(...ring);
+      candidates.push(...step.points);
+    }
+    // A long march is many circles: a few thousand of their points are
+    // enough to find the edges.
+    const stride = Math.max(1, Math.ceil(candidates.length / 4000));
+    let known = candidates.filter((point, index) => index % stride === 0
+      && fog.visible(campaign.fog, point[0], point[1], measure));
+    if (!known.length) {
+      const token = (campaign.tokens || []).find(row => row.player_visible !== false
+        && Number.isFinite(row.lon) && Number.isFinite(row.lat));
+      const here = token || campaign.starting_place;
+      if (!here || !Number.isFinite(here.lon) || !Number.isFinite(here.lat)) return null;
+      known = fog.circleRing([here.lon, here.lat], Number(token?.reveal_km) > 0 ? Number(token.reveal_km) : 60, measure);
+    }
+    const shown = known.map(([lon, lat]) => project(lon, lat)).filter(Boolean);
+    if (!shown.length) return null;
+    const xs = shown.map(point => point.x), ys = shown.map(point => point.y);
+    const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const width = Math.min(1000, Math.max(8, (right - left) * 1.6, (bottom - top) * 2 * 1.6));
     const height = width / 2;
-    return { x: Math.max(0, Math.min(1000 - width, centre.x - width / 2)),
-      y: Math.max(0, Math.min(500 - height, centre.y - height / 2)), width, height };
+    return { x: Math.max(0, Math.min(1000 - width, (left + right) / 2 - width / 2)),
+      y: Math.max(0, Math.min(500 - height, (top + bottom) / 2 - height / 2)), width, height };
   }
   function starterSheetFrame(aspect, places = []) {
     const tall = Number(aspect) > 0 ? Number(aspect) : 0.5;

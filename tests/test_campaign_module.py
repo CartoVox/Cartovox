@@ -404,8 +404,41 @@ def test_player_frame_reads_the_initial_hexcrawl_circle_without_expanding_fog():
     """)
     frame = result["frame"]
     centre = result["centre"]
-    assert frame["x"] + frame["width"] / 2 == pytest.approx(centre["x"])
-    assert frame["y"] + frame["height"] / 2 == pytest.approx(centre["y"])
+    assert frame["x"] + frame["width"] / 2 == pytest.approx(centre["x"], abs=.5)
+    assert frame["y"] + frame["height"] / 2 == pytest.approx(centre["y"], abs=.5)
     assert 0.4 < result["ratio"] < 0.8
-    assert result["afterCover"] is None
+    # Nothing known any more, and no token: the starting place, not the world.
+    after = result["afterCover"]
+    assert after["width"] < 100
+    assert after["x"] + after["width"] / 2 == pytest.approx(centre["x"], abs=1)
     assert not result["knownAfterCover"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_present_frames_the_known_ground_never_the_whole_world():
+    """QA116S round 7: on a world-scale map the players' view was almost all fog."""
+    fog_path = json.dumps(str(WEB / "campaign-fog.js"))
+    result = _run_campaign("""
+        const fog = require(""" + fog_path + """);
+        const project = (lon, lat) => ({x: (lon + 180) / .36, y: (90 - lat) / .36});
+        const planet = {radius_km: 6100};
+        const march = {op: 'reveal', kind: 'path', points: [[10, 5], [14, 6], [18, 9]], radius_km: 60};
+        const party = {id: 'p', name: 'The party', lon: 18, lat: 9, reveal_km: 60, player_visible: true};
+        const explored = {tokens: [party], fog: {enabled: true, steps: [
+          {op: 'reveal', kind: 'circle', points: [[10, 5]], radius_km: 60}, march]}};
+        const covered = {tokens: [party], fog: {enabled: true, steps: [
+          march, {op: 'cover', kind: 'area', points: [[0, -10], [30, -10], [30, 20], [0, 20]]}]}};
+        const off = {tokens: [party], fog: {enabled: false, steps: [march]}};
+        return {explored: campaign.startingFrame(explored, project, fog, {}, planet),
+          covered: campaign.startingFrame(covered, project, fog, {}, planet),
+          off: campaign.startingFrame(off, project, fog, {}, planet),
+          from: project(10, 5), to: project(18, 9), party: project(18, 9)};
+    """)
+    frame = result["explored"]
+    assert frame is not None and frame["width"] < 100            # a few hundred km, not the world
+    inside = lambda point, f: f["x"] <= point["x"] <= f["x"] + f["width"] and f["y"] <= point["y"] <= f["y"] + f["height"]
+    assert inside(result["from"], frame) and inside(result["to"], frame)
+    covered = result["covered"]                                  # nothing known: the party token
+    assert covered["width"] < 40 and inside(result["party"], covered)
+    assert covered["x"] + covered["width"] / 2 == pytest.approx(result["party"]["x"], abs=1)
+    assert result["off"] is None                                 # no fog: the whole map is known
