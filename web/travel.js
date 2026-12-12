@@ -2246,7 +2246,7 @@
       // The result column, beside the map, and the page below it, start at the top.
       el.overview?.closest?.('.travel-result-column')?.scrollTo?.({ top: 0 });
       el.overview?.closest?.('.travel-stage')?.scrollTo?.({ top: 0 });
-      if (win?.matchMedia?.('(max-width: 1099px)').matches) {
+      if (win?.matchMedia?.('(max-width: 959px)').matches) {
         el.title?.closest?.('.page-head')?.scrollIntoView?.({ block: 'start' });
       }
       // The weather reads the day the journey set out (its slider counts from 0).
@@ -2447,7 +2447,7 @@
 
     /* The journey desk (travel.css): the route map is the page and the
        result a column beside it, as Settlement Studio reviews a plan.
-       Between 1100 and 1520 px there is room for one column beside the
+       Between 960 and 1520 px there is room for one column beside the
        map, so a journey shown folds the journey setup to its rail -- not
        remembered: the author's own fold is the one kept -- and opening the
        setup from the map's bar puts the result away until the next journey
@@ -2463,7 +2463,7 @@
       const resultClose = doc.getElementById('travel-result-close');
       const canvas = doc.getElementById('travel-map-canvas');
       if (!layout || !overview || !win?.matchMedia || !win.MutationObserver) return null;
-      const narrow = win.matchMedia('(min-width: 1100px) and (max-width: 1520px)');
+      const narrow = win.matchMedia('(min-width: 960px) and (max-width: 1520px)');
       const setupOpen = () => !setup?.classList.contains('is-panel-collapsed');
       const openSetup = open => win.atlasLayout?.setCollapsedPanel?.(
         'travel-setup', !open, { persist: false });

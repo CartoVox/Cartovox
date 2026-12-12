@@ -129,7 +129,22 @@
 #app .travel-map:is(:fullscreen, .map-surface-fallback) .travel-map-canvas { width: min(100cqw, 200cqh); }
 }
 
-@media (min-width: 1100px) {
+/* At the minimum desktop width, Setup and Results take turns beside the
+   map. Keep the collapsed Setup rail alongside it, too. */
+@media (min-width: 960px) and (max-width: 1099px) {
+@layer overrides {
+  #app .travel-layout {
+    grid-template-columns: 320px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    overflow: hidden;
+  }
+  #app .travel-layout.has-collapsed-sidebar {
+    grid-template-columns: var(--collapse-rail-w) minmax(0, 1fr);
+  }
+  #app #travel-setup { order: 0; max-height: none; }
+}
+}
+@media (min-width: 960px) {
 @layer workspaces {
   /* The desk ends at the window's foot; only the result column scrolls. */
   #app .travel-stage { display: flex; flex-direction: column; overflow: hidden; padding-bottom: var(--space-4); }
@@ -168,7 +183,7 @@
   }
 }
 }
-@media (max-width: 1099px) {
+@media (max-width: 959px) {
 @layer workspaces {
   #app .travel-column-close { display: none; }
 }
