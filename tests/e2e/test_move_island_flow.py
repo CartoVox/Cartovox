@@ -246,6 +246,14 @@ def test_wrapping_band_previews_without_a_turn_handle_and_undo_restores_it(atlas
       const live = window.mapEditor.live;
       return live.heightAt(...source) < 0 && live.heightAt(...destination) > 0;
     }""", arg=[source, destination])
+    if atlas_page.viewport["name"] == "desktop":
+        # The live field changes before the worker paints the hatching. Capture
+        # the finished band, clear of the temporary "Moved" message.
+        page.wait_for_function("""() => {
+          const tiles = document.querySelectorAll('.sculpt-fine-tile');
+          return tiles.length > 0 && [...tiles].every(tile => !tile.hidden);
+        }""")
+        page.locator("#map-editor-feedback").wait_for(state="hidden")
     page.screenshot(path=str(tmp_path / "band-moved.png"), animations="disabled")
     compare_feature(atlas_page, "world-seam-island-move")
 
