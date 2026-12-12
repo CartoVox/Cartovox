@@ -11,6 +11,7 @@ exactly as it was.
 """
 from pathlib import Path
 
+import re
 import pytest
 from tests.e2e.map_shell import choose, choose_view
 
@@ -107,7 +108,11 @@ def test_a_continent_is_generated_opened_read_and_left_for_the_world(atlas_page)
     assert "Estimate" in card.inner_text() and smallest["name"] in card.inner_text()
     assert card.locator('[data-continent-action="generate"]').get_attribute("data-tip")
     cost = smallest["levels"]["standard"]["cost"]
-    assert cost["text" if cost["fits"] else "error"] in card.inner_text()
+    # The estimate ends with the memory free *now* (d58cf8a99, 1.2), read
+    # again when the card draws: 17.3 GiB in the listing can be 17.4 by then.
+    def steady(text):
+        return re.sub(r"\d+(?:[.,]\d+)? GiB free now", "GiB free now", text)
+    assert steady(cost["text" if cost["fits"] else "error"]) in steady(card.inner_text())
     _nothing_clipped(page, "#continents-panel")
 
     # Generate runs as a job: the card says it is building and offers no
