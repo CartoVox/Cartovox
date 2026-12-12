@@ -245,7 +245,7 @@ class _Namer:
         return family or self.ancient
 
     def name(self, record: Mapping[str, Any]) -> Dict[str, Any]:
-        from .names import FAMILIES as NAME_FAMILIES, Language, installed_tongues
+        from .names import FAMILIES as NAME_FAMILIES, Language, _compose_gloss, installed_tongues
         # A coastal landform's name is drawn for its kind and place, not its
         # number: one more fjord found does not rename every sound after it.
         key = (f"{record['kind']}@{int(record['row'])},{int(record['col'])}"
@@ -281,8 +281,12 @@ class _Namer:
                 for attempt in range(8):
                     draw = np.random.default_rng(zlib.crc32(
                         f"{self.seed}:geosite-name:{key}:{attempt}".encode()))
-                    composed = language.compose(draw, kind)
-                    stem = str(composed.get("stem") or "").strip()
+                    # The site supplies its own generic. Draw the same
+                    # stem as Language.draft, without decorating it or
+                    # finding an exonym for every rejected name. Each
+                    # attempt has its own seed, so no later draw moves.
+                    bare, parts = language.stem(draw, kind)
+                    stem = language.mark(bare).strip()
                     # "Skirafjord Fjords": the stem already says what the
                     # generic says.
                     if not stem or _doubles(pattern, stem):
@@ -290,10 +294,12 @@ class _Namer:
                     full = pattern.format(s=stem)
                     if full.casefold() in self.taken or stem.casefold() in self.taken:
                         continue
+                    meaning = _compose_gloss(parts)
+                    readable, _ = language.say(stem)
                     self.taken.add(full.casefold())
                     self.taken.add(stem.casefold())
-                    return {"name": full, "name_meaning": composed.get("gloss"),
-                            "name_say": composed.get("say"), "name_language": family}
+                    return {"name": full, "name_meaning": meaning,
+                            "name_say": readable, "name_language": family}
         except (KeyError, ValueError, TypeError, ImportError):
             return {}
         return {}

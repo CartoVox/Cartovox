@@ -297,8 +297,14 @@ def test_plume_records_read_the_tectonics_without_changing_it():
 
 # ------------------------------------------------------------ the saved world
 
-def test_build_names_every_site_in_the_realms_tongue(tmp_path):
+def test_build_names_every_site_in_the_realms_tongue(tmp_path, monkeypatch):
+    from world.names import Language
+
+    def unused(*args):
+        raise AssertionError("geosites need no generic or exonym")
+
     world = _world(tmp_path)
+    monkeypatch.setattr(Language, "compose", unused)
     result = geosites.build(str(world))
     sites = result["sites"]
     assert sites and all(site["name"] for site in sites)
