@@ -667,8 +667,11 @@ GENERATOR_CHANGES = (
     (236, "CartoVox 1.2",
      "Seas that never thaw are drawn as ice on the relief and biome maps."),
     (237, "CartoVox 1.2",
+     "Seas that never thaw are drawn as ice on the relief and biome maps."),
+    (237, "CartoVox 1.2",
      "Real Earth lakes narrower than a map cell stay rivers, ending cell-sized lakes peppering British Columbia."),
     (238, "CartoVox 1.2",
+     "A never-thawing sea's edge follows the ocean's warmth, meanders with its eddies and loosens into drift ice."),
      "A never-thawing sea's edge follows the ocean's warmth, meanders with its eddies and loosens into drift ice."),
 )
 
