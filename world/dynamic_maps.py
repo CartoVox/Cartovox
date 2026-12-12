@@ -154,6 +154,14 @@ def _render(data_path: str, view_id: str, variant_key: str,
             land_deposits=land_deposits, ice_cover=ice_cover, spread_enabled=spread_enabled,
             wild_crops_enabled=wild_crops_enabled, arid_support_enabled=arid_support_enabled,
             scale=scale)
+        if view_id == "biomes" and world_dir:
+            # The sea that never thaws is ice here as on the saved biome
+            # sheet (world/sea_ice.py); the class filter redraws through here.
+            from .sea_ice import wash_frozen_sea
+            from .upsample import scaled_frozen_sea
+            cover = scaled_frozen_sea(world_dir, scale, land)
+            if cover is not None and cover.shape == land.shape:
+                rgb = wash_frozen_sea(np.asarray(rgb, dtype=float), cover)
         if view_id in {"natural_regions", "groundwater"}:
             values = np.asarray(render_data[_VIEW_ARRAY[view_id]], dtype=np.int32)
 

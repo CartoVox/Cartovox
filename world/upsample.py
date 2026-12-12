@@ -146,6 +146,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
     "relief": {
         "output": "01_relief.png", "renderer": "relief",
         "required_fields": ("elevation", "land"),
+        # 1: the sea that never thaws is drawn as ice when zoomed in, too.
+        "recipe_version": 1,
         "cache_dependencies": ("hydrology_graph.json",),
     },
     "sea_level_scenario": {
@@ -201,7 +203,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "required_fields": ("elevation", "land", "biome_id"),
         "primary_field": "biome_id", "dynamic_filter": True,
         # 1: near-twin swatches (dunes, swamp, mangrove, prairies) told apart.
-        "recipe_version": 1,
+        # 2: the sea that never thaws is drawn as ice on screen and zoomed in.
+        "recipe_version": 2,
         "cache_dependencies": ("hydrology_graph.json",),
     },
     "crust_history": {
@@ -2505,6 +2508,25 @@ def scaled_ice_thickness(world_dir: str, scale: int = 1) -> np.ndarray | None:
         return np.maximum(upsample_continuous(data["ice_thickness_m"], scale, bounded=True), 0.0)
 
 
+def scaled_frozen_sea(world_dir: str, scale: int = 1, land=None) -> np.ndarray | None:
+    """The sea that never thaws (``world.sea_ice.frozen_sea_cover``) at
+    ``scale``, none of it on ``land``; None when the world has none.
+
+    The 1x sheets wash it to ice; without it here a snowball's frozen ocean
+    turned to open water as soon as the map was zoomed in."""
+    from .sea_ice import frozen_sea_saved
+    cover = frozen_sea_saved(world_dir)
+    if cover is None or not np.any(cover):
+        return None
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+        sea = ~np.asarray(data["land"], dtype=bool)
+    # Read over the sea alone, so the coast's land cells do not thin the pack.
+    cover = np.nan_to_num(upsample_scientific(cover, scale, valid=sea), nan=0.0)
+    if land is not None:
+        cover = np.where(np.asarray(land, dtype=bool), 0.0, cover)
+    return np.clip(cover, 0.0, 1.0).astype(np.float32)
+
+
 def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                          variant: str | None = None) -> str:
     """Re-render one registered saved-field view at `scale`, and cache it.
@@ -2639,6 +2661,7 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                         ground_surface=scaled_ground_surface(world_dir, scale),
                         draw_rivers=rivers,
                         ice_thickness=scaled_ice_thickness(world_dir, scale),
+                        sea_ice=scaled_frozen_sea(world_dir, scale, land),
                         satellite=satellite, palette=palette)
                 elif renderer == "biomes":
                     render_biomes(
@@ -2646,7 +2669,8 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                         temporary_path, pnginfo=png_metadata, map_style=map_style,
                         ground_surface=scaled_ground_surface(world_dir, scale),
                         draw_rivers=rivers,
-                        ice_thickness=scaled_ice_thickness(world_dir, scale), palette=palette)
+                        ice_thickness=scaled_ice_thickness(world_dir, scale),
+                        sea_ice=scaled_frozen_sea(world_dir, scale, land), palette=palette)
                 else:
                     from world.dynamic_maps import render_dynamic_map
                     body = render_dynamic_map(

@@ -2,6 +2,7 @@
 
 World sweep 2026-12-11: the snowball's -50 C oceans were open blue water on
 the relief and biome sheets; only the sea-ice layer showed them frozen."""
+import os
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -71,3 +72,64 @@ def test_frozen_sea_is_drawn_as_ice(tmp_path, monkeypatch, sheet):
     assert ice[2] - ice[0] < 0.5 * (water[2] - water[0]), (ice, water)
     # The temperate sea is untouched.
     assert np.allclose(_sea_pixels(frozen, land, east), _sea_pixels(open_water, land, east))
+
+
+def _frozen_saved_world(world_dir):
+    # The dashboard maps' small saved world, its western sea (columns 0-3)
+    # frozen through the summer.
+    import sys
+    sys.path.insert(0, os.path.dirname(__file__))
+    from test_dynamic_maps import _saved_world
+    _saved_world(world_dir)
+    path = os.path.join(world_dir, "world_data.npz")
+    with np.load(path, allow_pickle=False) as data:
+        fields = {key: data[key] for key in data.files}
+    warmest = np.asarray(fields["temp_warmest"], dtype=np.float32).copy()
+    warmest[:, :4] = -50.0
+    fields["temp_warmest"] = warmest
+    np.savez_compressed(path, **fields)
+    return fields["land"]
+
+
+def _west_and_east_sea(body, land, scale):
+    from io import BytesIO
+    from PIL import Image
+    rgb = np.asarray(Image.open(BytesIO(body)).convert("RGB"), dtype=float)
+    land = np.repeat(np.repeat(np.asarray(land, dtype=bool), scale, 0), scale, 1)
+    columns = np.arange(land.shape[1])
+    west = ~land & (columns[None, :] < 3 * scale)
+    east = ~land & (columns[None, :] >= 21 * scale)
+    return rgb[west].mean(axis=0), rgb[east].mean(axis=0)
+
+
+@pytest.mark.parametrize('scale', [1, 2])
+def test_the_biome_map_on_screen_draws_the_frozen_sea_as_ice(tmp_path, scale):
+    # The World map's biome view is redrawn through the class filter
+    # (dynamic-map), not read from the saved sheet; it drew the snowball's
+    # frozen ocean as open navy water (QA116S round 6).
+    from world.dynamic_maps import render_dynamic_map
+    land = _frozen_saved_world(str(tmp_path))
+    ice, water = _west_and_east_sea(render_dynamic_map(str(tmp_path), "biomes", scale=scale), land, scale)
+    assert ice.mean() > water.mean() + 60, (ice, water)
+
+
+def test_the_zoomed_relief_and_biome_maps_keep_the_frozen_sea(tmp_path):
+    # Zooming in redraws the relief and biomes at 2x (upsample.render_scaled_source);
+    # the frozen sea there was open water.
+    from world.upsample import scaled_frozen_sea
+    land = _frozen_saved_world(str(tmp_path))
+    cover = scaled_frozen_sea(str(tmp_path), 2)
+    assert cover.shape == (land.shape[0] * 2, land.shape[1] * 2)
+    # (the edges wrap round to each other, so read inside them)
+    assert cover[:, 2:6].min() > 0.99 and cover[:, 40:44].max() == 0.0
+    big_land = np.repeat(np.repeat(land, 2, 0), 2, 1)
+    assert not scaled_frozen_sea(str(tmp_path), 2, big_land)[big_land].any()
+
+
+def test_zoomed_relief_and_biome_pictures_kept_before_the_fix_are_redrawn():
+    # A zoomed picture is kept on disk under its recipe version, not the
+    # renderer's code: without a new version, a world zoomed before this fix
+    # keeps showing its frozen sea as open water.
+    from world.upsample import SCALED_VIEW_REGISTRY
+    assert SCALED_VIEW_REGISTRY["relief"].get("recipe_version", 0) >= 1
+    assert SCALED_VIEW_REGISTRY["biomes"].get("recipe_version", 0) >= 2
