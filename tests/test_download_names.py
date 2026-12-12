@@ -337,6 +337,7 @@ COMPUTED_PAGE_NAMES = {
     ("seasonal-plates-export.js", "(record.zip_name || 'seasonal_plates.zip').replace(/\\.zip$/i, '.json')"):
         "the zip's name with .json",
     ("lineage-editor.js", "filename"): "`${kind}-tree.svg`",
+    ("family-chart.js", "'family-tree.' + fmt"): "fmt is png or pdf",
     ("globe-turntable.js", "name"): "`<world>-spinning-globe.<format>`: gif, webp, mp4 or webm",
     ("map-catalog.js", "downloadName"): "the map catalogue's file names (map-detail.js downloadName)",
     ("map-exports.js", "served"):
