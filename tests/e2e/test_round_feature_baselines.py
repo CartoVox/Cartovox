@@ -105,7 +105,13 @@ def test_marine_classes_draw_at_deep_zoom(atlas_page):
     page.evaluate("() => selectMapView('biomes')")
     page.wait_for_function("() => state.activeLayer === 'biomes'")
     atlas_page.wait_for_map_ready()
-    page.evaluate(CENTRE, [38 / w, 12 / h, 20])
+    # Real detail now opens a dock and refits the camera. Close the offer
+    # before framing the two reef seams at the same pixels in both shots.
+    centre = [38 / w, 12 / h, 20]
+    page.evaluate(CENTRE, centre)
+    page.locator(".map-real-detail-close").click()
+    page.wait_for_function("document.querySelector('#map-viewport').clientWidth === 1340")
+    page.evaluate(CENTRE, centre)
     page.wait_for_function(TILES_SETTLED, timeout=120_000)
     assert page.evaluate(VIEW_TILES)["covered"]
     viewport = page.locator("#map-viewport")
