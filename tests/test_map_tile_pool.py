@@ -407,3 +407,10 @@ def test_scripts_draw_in_their_own_process(world):
     assert map_tile_pool.active() is None
     assert map_tile_pool.target(str(world)) is False
     assert map_tiles.render_tile(str(world), "relief", 0, 0, 0).is_file()
+
+
+def test_a_large_pool_reserves_cpu_for_non_map_work_between_tile_requests():
+    pool = map_tile_pool.TilePool()
+    for size, speculative in ((1, 1), (2, 1), (3, 2), (12, 2)):
+        pool._size = size
+        assert pool._warm_slots() == speculative

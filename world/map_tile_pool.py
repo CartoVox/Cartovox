@@ -603,7 +603,9 @@ class TilePool:
     # -- drawing ahead -----------------------------------------------------
 
     def _warm_slots(self) -> int:
-        return max(1, self._size - 1)
+        # Speculative tiles share the desktop with the editor, GPU driver and
+        # other world reads. Only requested tiles should occupy a large pool.
+        return max(1, min(2, self._size - 1))
 
     def _can_warm(self) -> bool:
         return (self.warm_ahead and self._executor is not None and self._ready.is_set()
