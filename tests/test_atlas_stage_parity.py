@@ -45,6 +45,11 @@ Re-recorded 2026-11-18 for all three environments. The named world plate
 now letters both capitals beside their symbols (3c795f91a). The two older
 environments also pick up the October river drawing. The six inspected
 plates agree across environments and between serial and parallel rendering.
+
+Re-recorded 2026-12-12 for Linux only: the sea is coloured per pixel from a
+sea floor smoothed below a cell (world/atlas_stages.py ``sea_floor``), so
+banks and shelf lines no longer draw the grid. Land is unchanged. The Mac
+environment needs the same re-record there.
 """
 
 from __future__ import annotations

@@ -415,6 +415,26 @@ def stage_summary(report: dict[str, Any] | None, top: int = 3) -> str:
 # Stage 1 — fields
 # ---------------------------------------------------------------------------
 
+def sea_floor(Ep: np.ndarray, Lp: np.ndarray, cell_px: float) -> np.ndarray:
+    """The plate's heights with the sea floor smoothed below a cell.
+
+    Depth is one value per cell, and it changes fast from cell to cell over a
+    shelf or a bank. A bicubic lift is separable, so the depth colours and the
+    shelf line and isobaths drawn from it showed the grid: banks as rounded
+    squares and shelf edges as stairs. The sea is not drawn finer than the
+    simulation knows it, but it should not draw the grid either, so a blur of
+    about a cell rounds the floor before any of that is drawn from it. Land
+    keeps the bicubic heights its relief is shaded from."""
+    from .atlas import _soft
+    if Lp.all():
+        return Ep
+    floor = _soft(Ep, max(1.0, cell_px * 0.75), exact=True)
+    if not Ep.flags.writeable:
+        Ep = Ep.copy()
+    np.copyto(Ep, floor, where=~Lp)
+    return Ep
+
+
 def prepare_fields(resampler: Resampler, geometry: PlateGeometry, cfg: Any,
                    grid: Any, elev: np.ndarray, land: np.ndarray,
                    hydro: Any, biome_id: np.ndarray, canopy: np.ndarray,
@@ -483,6 +503,7 @@ def prepare_fields(resampler: Resampler, geometry: PlateGeometry, cfg: Any,
                 4.0 * part * (1 - part), 0, 1)
         del crink
     Lp = Lf > 0.5
+    Ep = sea_floor(Ep, Lp, px_per_cell)
     # Canopy and magic intensity at working size are only read by the symbol
     # stage, which lifts them itself rather than carrying two full planes
     # through every raster stage before it.
@@ -538,11 +559,21 @@ def stage_base_paint(fields: PlateFields, geometry: PlateGeometry,
         base[..., k] = np.where(sea, np.interp(dep, stops, cols[:, k]), base[..., k])
 
     # Magical ground repaints whatever was under it.
+    magical = np.zeros(L.shape, bool)
     for fid, col in (FANTASY_COLOR.items() if magic else ()):
         m = FID == fid
         if m.any():
             w = np.clip(FIN[m], 0, 1)[..., None] * 0.88
             base[m] = base[m] * (1 - w) + np.array(col, np.float32) * w
+            magical |= m
+
+    # Open sea is coloured per pixel from the plate's smoothed sea floor
+    # (``stage_fields``), not per cell: a cell's colour changes a whole depth
+    # band at a time over a shelf, and no blur of that hides the grid. The
+    # cells hold no colour of their own; their share of each pixel is put back
+    # below with the colour of that pixel's depth.
+    open_sea = sea & ~magical
+    base[open_sea] = 0.0
 
     # Broad sheets need a quieter ground under their names. Wash the land
     # pigment toward paper without changing any biome, shore or feature mask;
@@ -574,6 +605,18 @@ def stage_base_paint(fields: PlateFields, geometry: PlateGeometry,
         r = max(1.0, (Wp / max(ncol, 1)) * cfg.atlas_ground_softness * bleed)
         for k in range(3):
             rgb[..., k] = _soft(rgb[..., k], r, exact=True)
+    if open_sea.any():
+        share = up(open_sea.astype(np.float32))
+        if cfg.atlas_ground_softness > 0:
+            share = _soft(share, r, exact=True)
+        np.clip(share, 0.0, 1.0, out=share)
+        Ep = fields.Ep
+        for rows in row_bands(geometry.Hp):
+            d = np.clip(-Ep[rows] / 4000.0, 0, 1)
+            s = share[rows]
+            for k in range(3):
+                rgb[rows, :, k] += s * np.interp(d, stops, cols[:, k]).astype(np.float32)
+        del share
     if ground == "wash":
         _watercolour_wash(rgb, fields, geometry, resampler)
     return Canvas(rgb)
