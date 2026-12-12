@@ -157,10 +157,10 @@ def _corners(iu, iv, wrap: int, key: int):
             _lattice_hash(iu % wrap, iv + 1, key), _lattice_hash((iu + 1) % wrap, iv + 1, key))
 
 
-def _fractal_noise(gx, gy, columns: int, cell_px: float, salt: int):
+def _noise_fields(gx, gy, columns, cell_px, salts):
     """Value noise in [-1, 1] at cell positions, its octaves faded by how
     many pixels their lattice step spans; None when none shows."""
-    out = None
+    fields = [None] * len(salts)
     total = 0.0
     for octave, frequency in enumerate(FRACTAL_OCTAVES):
         weight = FRACTAL_PERSISTENCE ** octave
@@ -178,15 +178,20 @@ def _fractal_noise(gx, gy, columns: int, cell_px: float, salt: int):
         fu = fu * fu * fu * (fu * (fu * 6 - 15) + 10)
         fv = fv * fv * fv * (fv * (fv * 6 - 15) + 10)
         iu, iv = iu.astype(np.int64), iv.astype(np.int64)
-        key = int(salt) * 31 + octave
-        a, b, c, d = _corners(iu, iv, wrap, key)
-        top = a + (b - a) * fu
-        bottom = c + (d - c) * fu
-        term = (weight * fade) * (top + (bottom - top) * fv)
-        out = term if out is None else out + term
-    if out is None:
-        return None
-    return np.clip(out * (FRACTAL_GAIN / total), -1.0, 1.0)
+        for i, salt in enumerate(salts):
+            key = int(salt) * 31 + octave
+            a, b, c, d = _corners(iu, iv, wrap, key)
+            top = a + (b - a) * fu
+            bottom = c + (d - c) * fu
+            term = (weight * fade) * (top + (bottom - top) * fv)
+            fields[i] = term if fields[i] is None else fields[i] + term
+    if fields[0] is None:
+        return fields
+    return [np.clip(field * (FRACTAL_GAIN / total), -1.0, 1.0) for field in fields]
+
+
+def _fractal_noise(gx, gy, columns: int, cell_px: float, salt: int):
+    return _noise_fields(gx, gy, columns, cell_px, (salt,))[0]
 
 
 def fractal_shows(cell_px: float) -> bool:
@@ -204,10 +209,9 @@ def fractal_warp(gx, gy, columns: int, cell_px: float, *, salt: int = 0):
     cell; None when it is drawn too small for any octave to show."""
     gx = np.asarray(gx, dtype=np.float64)
     gy = np.asarray(gy, dtype=np.float64)
-    dx = _fractal_noise(gx, gy, columns, cell_px, 2 * int(salt))
+    dx, dy = _noise_fields(gx, gy, columns, cell_px, (2 * int(salt), 2 * int(salt) + 1))
     if dx is None:
         return None
-    dy = _fractal_noise(gx, gy, columns, cell_px, 2 * int(salt) + 1)
     off_x, off_y = gx - np.round(gx), gy - np.round(gy)
     # 0 at a centre, 1 at a cell's edge.
     away = 1.0 - (np.cos(np.pi * off_x) * np.cos(np.pi * off_y)) ** 2

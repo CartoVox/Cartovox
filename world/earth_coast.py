@@ -294,20 +294,24 @@ def reopen_straits(grid, elevation: np.ndarray, land: np.ndarray):
     return elevation, land & ~opened, opened
 
 
-def observed_shore(shore: np.ndarray, trusted: np.ndarray, sx, sy, columns: int, rows: int,
+def observed_shore(shore, trusted: np.ndarray, sx, sy, columns: int, rows: int,
                    scale: float | None = None) -> np.ndarray:
     """``shore`` with the bitmap's coast in trusted cells (pixel centres ``sx``,
     ``sy`` in build cells, a cell's centre at a whole number), drawn ``scale``
     pixels a build cell (``land_sign``'s curve once a sample is a pixel)."""
-    sx = np.broadcast_to(sx, shore.shape)
-    sy = np.broadcast_to(sy, shore.shape)
+    # A fully measured window does not need the generated fractal shoreline.
+    # A caller drawing it on demand can pass a zero-argument reader.
+    shape = np.broadcast_shapes(np.shape(sx), np.shape(sy), () if callable(shore) else np.shape(shore))
+    sx = np.broadcast_to(sx, shape)
+    sy = np.broadcast_to(sy, shape)
     row = np.clip(np.rint(sy).astype(np.int64), 0, rows - 1)
     use = trusted[row, np.rint(sx).astype(np.int64) % columns]
     if not use.any():
-        return shore
+        return shore() if callable(shore) else shore
     longitude = (sx[use] + .5) * 360.0 / columns - 180.0
     latitude = 90.0 - (sy[use] + .5) * 180.0 / rows
-    out = np.array(shore, dtype=np.float32, copy=True)
+    out = (np.empty(shape, dtype=np.float32) if use.all() else
+           np.array(shore() if callable(shore) else shore, dtype=np.float32, copy=True))
     sample_px = None if scale is None else float(scale) * columns / (360.0 * SAMPLES_PER_DEGREE)
     out[use] = land_sign(bitmap(), longitude, latitude, sample_px)
     return out

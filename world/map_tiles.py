@@ -1562,7 +1562,7 @@ def _earth_shore(source, shore, sx, sy, scale):
     ``scale`` pixels a cell."""
     trusted = getattr(source, "earth_coast", None)
     if trusted is None:
-        return shore
+        return shore() if callable(shore) else shore
     from .earth_coast import observed_shore
     return observed_shore(shore, trusted, sx, sy, source.columns, source.rows, scale)
 
@@ -1961,8 +1961,8 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
         # the author drew, the line they drew.
         # Read along a seeded fractal edge, finer as the map is zoomed, never
         # past a saved cell's centre (world/coastline.py ``fractal_warp``).
-        shore = _edge_reader(sx, sy, source.columns, scale, continuous)(source.coast_sign)
-        shore = _earth_shore(source, shore, sx, sy, scale)
+        edge = _edge_reader(sx, sy, source.columns, scale, continuous)
+        shore = _earth_shore(source, lambda: edge(source.coast_sign), sx, sy, scale)
         if latitude is None and scale >= 1:
             shore = _drawn_edges(shore, source, bounds, halo, scale, sx, sy)
         land = shore > 0 if warped is None else (warped(coast) > 0) & valid

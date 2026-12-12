@@ -196,3 +196,12 @@ def test_real_earth_keeps_the_strait_of_georgia_a_sea():
         row, col = int((90 - lat) * 4), int((lon + 180) * 4)
         near = np.s_[row - 2:row + 3, col - 2:col + 3]
         assert (made.land[near] & (made.elevation[near] < 0)).any()
+
+
+def test_fully_measured_shore_does_not_draw_the_generated_edge():
+    sx, sy = np.meshgrid(np.arange(4), np.arange(2))
+    trusted = np.ones((2, 4), dtype=bool)
+    expected = ec.observed_shore(np.zeros_like(sx), trusted, sx, sy, 4, 2)
+    actual = ec.observed_shore(lambda: pytest.fail("Generated edge was read"),
+                               trusted, sx, sy, 4, 2)
+    np.testing.assert_array_equal(actual, expected)
