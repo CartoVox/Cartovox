@@ -128,6 +128,40 @@ PLACE_INPUTS = ("world_summary.json", "world_config.json", "world_data.npz", "tr
                 "world_features.geojson")
 
 
+def _ordered_places(summary, town_limit=None, wanted=()):
+    rows = list(_place_rows(summary))
+    names = summary.get("names") or {}
+    fixed = [item for item in rows if not item[0].startswith("t")]
+    towns = sorted(
+        (item for item in rows if item[0].startswith("t")),
+        key=lambda item: float(item[2].get("suitability") or 0.0),
+        reverse=True)
+    if town_limit is not None:
+        towns = towns[:max(0, int(town_limit))] + [
+            item for item in towns[max(0, int(town_limit)):] if item[0] in wanted or item[1] == "Capital"]
+
+    ordered = fixed + towns
+    if names.get("capital_moves"):
+        # Retain realm order for the world's first suggested journey.
+        owners = {move["seat"]: int(key[1:]) for key, move in names["capital_moves"].items()}
+        def capital_order(item):
+            key, tier, _ = item
+            if tier != "Capital":
+                return (1, 0)
+            return (0, owners[key] if key in owners else int(key[1:]))
+        ordered.sort(key=capital_order)
+    return ordered
+
+
+def place_names(world_dir: str) -> dict:
+    """The same named endpoints in picker order, without solving travel modes."""
+    from .manifest import read_shared_json
+    summary = read_shared_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    cities = (summary.get("names") or {}).get("cities") or {}
+    return {key: str(cities.get(key) or row.get("name") or key)
+            for key, _tier, row in _ordered_places(summary)}
+
+
 def _current_places(world_dir: str, town_limit, wanted) -> Tuple[list, bool]:
     """The current world's endpoints and whether it has a railway."""
     summary = _load_json(os.path.join(world_dir, "world_summary.json"), {})
@@ -139,7 +173,6 @@ def _current_places(world_dir: str, town_limit, wanted) -> Tuple[list, bool]:
     city_names = names.get("cities") or {}
     realm_names = names.get("realms") or {}
 
-    rows = list(_place_rows(summary))
     railed = _has_railways(world_dir)
     ringed = _rim_transit(world_dir)
     # The summary's settlement rows carry no realm; the saved territory does.
@@ -172,26 +205,8 @@ def _current_places(world_dir: str, town_limit, wanted) -> Tuple[list, bool]:
     from .coast_reading import cell_km, coast_reading
     cell = cell_km(realm_map.shape[0] if realm_map is not None and realm_map.ndim == 2 else None,
                    (summary.get("planet") or {}).get("radius_km") or config.get("radius_km"))
-    fixed = [item for item in rows if not item[0].startswith("t")]
-    towns = sorted(
-        (item for item in rows if item[0].startswith("t")),
-        key=lambda item: float(item[2].get("suitability") or 0.0),
-        reverse=True)
-    if town_limit is not None:
-        towns = towns[:max(0, int(town_limit))] + [
-            item for item in towns[max(0, int(town_limit)):] if item[0] in wanted or item[1] == "Capital"]
-
     places = []
-    ordered = fixed + towns
-    if names.get("capital_moves"):
-        # Retain realm order for the world's first suggested journey.
-        owners = {move["seat"]: int(key[1:]) for key, move in names["capital_moves"].items()}
-        def capital_order(item):
-            key, tier, _ = item
-            if tier != "Capital":
-                return (1, 0)
-            return (0, owners[key] if key in owners else int(key[1:]))
-        ordered.sort(key=capital_order)
+    ordered = _ordered_places(summary, town_limit, wanted)
     for place_id, tier, row in ordered:
         coast_value = row.get("coast_distance_km")
         coast = float(coast_value) if coast_value is not None else 1.0e9

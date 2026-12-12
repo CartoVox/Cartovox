@@ -926,7 +926,7 @@ def _current(stacks: Mapping[str, Any], stored: Any) -> bool:
 def undo_summary(world_dir: str) -> Dict[str, Any]:
     """What Undo and Redo would take back or put again, by label."""
     stacks = _read_undo(world_dir)
-    if not _current(stacks, _stored(world_dir)):
+    if (stacks["undo"] or stacks["redo"]) and not _current(stacks, _stored(world_dir)):
         return {"undo": None, "redo": None}
     return {name: (stacks[name][-1].get("label") or "the last Chronicle edit") if stacks[name] else None
             for name in ("undo", "redo")}

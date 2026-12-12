@@ -284,12 +284,9 @@ def choices(world_dir: str) -> list[dict]:
 
 def map_targets(world_dir: str) -> dict:
     """Friendly stable targets for the Chronicle's explicit consequences."""
-    try:
-        places = _base_places(world_dir)
-    except FileNotFoundError:
-        places = []
+    from .travel_inputs import place_names
     lore = _json(Path(world_dir) / "world_lore.json", optional=True)
-    catalog = {"settlements": {row["id"]:row["name"] for row in places},
+    catalog = {"settlements": place_names(world_dir),
                "routes": {feature_id(row,i):(row.get("properties") or {}).get("name") or feature_id(row,i)
                           for i,row in enumerate(transport_features(world_dir))},
                "realms": {row["id"]:row.get("name") or row["id"]

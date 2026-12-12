@@ -40,3 +40,17 @@ def test_a_caller_may_still_ask_for_fewer_towns_and_keep_the_ones_it_names(tmp_p
     world = _world_with_towns(tmp_path, 150)
     trimmed = {place["id"] for place in travel_places(str(world), town_limit=90, include=["t150"])["places"]}
     assert "t150" in trimmed and "t149" not in trimmed and len(trimmed) == 93
+
+
+def test_chronicle_targets_keep_every_place_in_travel_order_without_reading_modes(tmp_path, monkeypatch):
+    from world import travel_inputs
+    from world.historical_state import map_targets
+
+    world = str(_world_with_towns(tmp_path, 150))
+    expected = [{"id": row["id"], "title": row["name"]} for row in travel_places(world)["places"]]
+
+    def unused(*args, **kwargs):
+        raise AssertionError("The Chronicle needs no route modes")
+
+    monkeypatch.setattr(travel_inputs, "travel_places", unused)
+    assert map_targets(world)["settlements"] == expected
