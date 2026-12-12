@@ -166,3 +166,26 @@ def test_blazon_distinguishes_strewn_field_from_strewn_ordinary_and_names_rank()
              ornaments={"helm":"knight","crest":"eagle displayed","right":"unicorn"})
     assert h.blazon(s) == ("Azure, a chief argent semé of fleurs-de-lis gules. A knight’s helm, "
                            "for a crest on a torse an eagle displayed proper, to sinister a unicorn proper.")
+
+
+def test_lone_beasts_fill_the_field_and_proper_has_a_sable_outline():
+    for kind in ("lion rampant", "griffin", "rose", "eagle displayed"):
+        s = spec(charge={"kind":kind,"tincture":"or"})
+        rows, cols = np.where(pixels(s)[:,:,0] > 150)
+        assert 63 <= np.ptp(cols) <= 74, kind
+        assert abs((int(cols.min())+int(cols.max()))/2 - 50) <= 2
+        if kind in ("lion rampant","griffin"):
+            assert 75 <= np.ptp(rows) <= 88
+    s = spec(field={"tinctures":["or"]},charge={"kind":"lion rampant","tincture":"proper"})
+    assert np.count_nonzero(pixels(s)[10:98,18:82,0] < 130) > 80
+    s["ornaments"] = {"left":"griffin", "right":"unicorn", "crest":"eagle displayed"}
+    root = valid(s)
+    assert len([e for e in root.findall(".//{*}path") if e.get("stroke") == h.TINCTURES["sable"]]) >= 4
+
+
+def test_grouped_figures_keep_their_scale_on_pointed_and_notched_shields():
+    from world.heraldry_render import field_figures
+    for shape in h.options()["shapes"]:
+        for arrangement in ("two","two in fess","three","four"):
+            figures = field_figures(shape,"lion rampant",arrangement)
+            assert min(x[2] for x in figures) > .30, (shape,arrangement)

@@ -87,7 +87,7 @@ class Vector:
         yield
         self.body.append("</g>")
 
-    def paint(self, parts, colour, at=None, stroke=0):
+    def paint(self, parts, colour, at=None, stroke=0, pen=INK):
         from .heraldry import TINCTURES
         if colour in workshop.FURS:
             key = f"{self.uid}-fur-{colour.replace(' ', '-')}"
@@ -101,7 +101,7 @@ class Vector:
                 self.furs.add(key)
             colour = f"url(#{key})"
         fill = TINCTURES.get(colour, colour)
-        edge = f' stroke="{INK}" stroke-width="{stroke:g}" stroke-linejoin="round"' if stroke else ""
+        edge = f' stroke="{pen}" stroke-width="{stroke:g}" stroke-linejoin="round"' if stroke else ""
         for d in parts:
             self.body.append(f'{self.element(d,at)} fill="{fill}"{edge}/>')
 
@@ -161,7 +161,7 @@ class Raster:
         yield
         self.stack.pop()
 
-    def paint(self, parts, colour, at=None, stroke=0):
+    def paint(self, parts, colour, at=None, stroke=0, pen=INK):
         from PIL import ImageChops, ImageDraw
         from .heraldry import TINCTURES
         from .heraldry_png import subpaths
@@ -186,11 +186,14 @@ class Raster:
             paste(colour, mask)
         if stroke:
             x,y,s,t = at or (0,0,1,1)
+            from PIL import Image
+            line = Image.new("1", self.image.size)
             for d in parts:
                 for poly in subpaths(d):
-                    ImageDraw.Draw(self.image).line([((x+i*s-self.x)*self.scale,(y+j*t-self.y)*self.scale)
-                                                    for i,j in poly+poly[:1]], INK,
+                    ImageDraw.Draw(line).line([((x+i*s-self.x)*self.scale,(y+j*t-self.y)*self.scale)
+                                                    for i,j in poly+poly[:1]], 1,
                                                    max(1,round(stroke*abs(s)*self.scale)),joint="curve")
+            paste(pen, ImageChops.logical_and(self.stack[-1],line) if self.stack else line)
 
     def motto(self, words, y):
         from PIL import Image, ImageDraw
@@ -268,6 +271,59 @@ def motif(kind):
     return art.DRAWINGS.get(kind) or (_charge_path(kind),)
 
 
+@lru_cache(maxsize=512)
+def field_figures(shape, kind, arrangement):
+    """Size by the drawn figure, not a common circumscribed circle.
+
+    Keep each group at a single scale. Test the actual contours against the
+    shield, including its notches. Shrink only if a tip would meet the rim.
+    """
+    import cv2
+    import numpy as np
+    from .heraldry import _shield_path
+    from .heraldry_png import _Canvas, subpaths
+    contour = np.array([point for d in motif(kind) for poly in subpaths(d) for point in poly])
+    centre = (contour.min(0)+contour.max(0))/2
+    size = np.ptp(contour,axis=0)
+    tall = kind in ("lion rampant","griffin","bear","dragon","wyvern")
+    w,h,positions = {
+        "one": (136,162,[(100,110)]),
+        "two": (92,84,[(100,59),(100,157)]),
+        "two in fess": (76,104,[(57,110),(143,110)]),
+        "three": (74,86,[(57,63),(143,63),(100,159)]),
+        "four": (68,76,[(61,65),(139,65),(61,149),(139,149)]),
+    }[arrangement]
+    scale = np.array([w,h])/size
+    if not tall:
+        scale[:] = scale.min()
+    cloth = _Canvas(200,240,1).mask(_shield_path(shape)).astype("uint8")
+    safe = cv2.erode(cloth, np.ones((13,13),np.uint8))
+    # Sample even long straight segments: a tournament bouche may intrude
+    # between two otherwise safe endpoints.
+    samples = np.zeros((160,160),np.uint8)
+    for d in motif(kind):
+        for poly in subpaths(d):
+            cv2.polylines(samples, [np.rint(np.array(poly)+80).astype("int32")], True, 1)
+    offsets = (np.argwhere(samples)[:,::-1]-80-centre)*scale
+    # Contract the group as a whole on pointed or notched shields. Shrinking
+    # only the charges can strand their centres against a lozenge's edge.
+    anchor = np.array([100,110 if arrangement == "one" else 120])
+    for percent in range(100,0,-2):
+        centres = anchor+(np.array(positions)-anchor)*percent/100
+        xy = np.rint(centres[:,None,:]+offsets*percent/100).astype(int)
+        if safe[xy[:,:,1],xy[:,:,0]].all():
+            break
+    sx,sy = scale*percent/100
+    return [(x-centre[0]*sx,y-centre[1]*sy,sx,sy) for x,y in centres]
+
+
+def outline(canvas, kind, at):
+    # Underpaint every component first. The union of the fills covers the
+    # inner half of the stroke and the join of a head, body, wing or tail.
+    from .heraldry import TINCTURES
+    canvas.paint(motif(kind),"none",at,stroke=3,pen=TINCTURES["sable"])
+
+
 def shield(canvas, spec):
     from .heraldry import _shield_path
     border = _shield_path(spec["shape"])
@@ -284,8 +340,16 @@ def shield(canvas, spec):
             canvas.paint(figure,ordinary["tincture"])
         if charge := spec.get("charge"):
             kind = charge["kind"]
-            spots = placements(spec["shape"], ordinary.get("kind"),ordinary.get("line"),charge["arrangement"])
-            with canvas.clip(motif(kind), [(x,y,s,s) for x,y,s in spots]):
+            arrangement = charge["arrangement"]
+            if ordinary or arrangement == "semé":
+                spots = placements(spec["shape"], ordinary.get("kind"),ordinary.get("line"),arrangement)
+                figures = [(x,y,s,s) for x,y,s in spots]
+            else:
+                figures = field_figures(spec["shape"],kind,arrangement)
+            if charge["tincture"] == "proper" and kind in art.BEASTS:
+                for at in figures:
+                    outline(canvas,kind,at)
+            with canvas.clip(motif(kind), figures):
                 if charge["tincture"] == "counterchanged":
                     canvas.paint([border],inks[1])
                     for i,d in enumerate(pieces):
@@ -342,7 +406,9 @@ def ornaments(c, extras):
         if animal := extras.get(side):
             from .heraldry_png import subpaths
             feet = max(j for d in motif(animal) for p in subpaths(d) for i,j in p)
-            c.paint(motif(animal),proper(animal),(x,246-feet*1.65,sign*.97,1.65),1.6)
+            at = (x,246-feet*1.65,sign*.97,1.65)
+            outline(c,animal,at)
+            c.paint(motif(animal),proper(animal),at)
     top = 2
     if rank := extras.get("helm"):
         metal = GOLD if rank == "sovereign" else "#bbc2c7"
@@ -378,7 +444,9 @@ def ornaments(c, extras):
         for i in range(6):
             c.paint(["M-9 5 Q-11 -6 -3 -6 H9 L3 5Z"],pair[i%2],(70+12*i,top-5,1,1),1)
         crest = extras["crest"]
-        c.paint(motif(crest),proper(crest),(100,top-46,.55,.55),1.8)
+        at = (100,top-46,.55,.55)
+        outline(c,crest,at)
+        c.paint(motif(crest),proper(crest),at)
         top -= 82
     if extras.get("crown"):
         c.paint(motif("crown"),GOLD,(100,top-22,.48,.44),3)
