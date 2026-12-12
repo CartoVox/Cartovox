@@ -109,12 +109,12 @@
     },
     {
      "label": "Land",
-     "value": 32.5,
+     "value": 32.4,
      "unit": "%"
     },
     {
      "label": "Highest peak",
-     "value": 6982,
+     "value": 6747,
      "unit": " m"
     }
    ],
@@ -124,11 +124,11 @@
      60
     ],
     "bytes": [
-     127254720,
-     256410240
+     163954880,
+     387482240
     ],
-    "measured_seconds": 40.2,
-    "measured_bytes": 253640340
+    "measured_seconds": 134.9,
+    "measured_bytes": 251769014
    },
    "previews": {
     "globe": "supercontinent/globe.webp",
@@ -372,7 +372,7 @@
     },
     {
      "label": "Islands",
-     "value": 9,
+     "value": 10,
      "unit": ""
     },
     {
@@ -382,7 +382,7 @@
     },
     {
      "label": "Highest peak",
-     "value": 7317,
+     "value": 7416,
      "unit": " m"
     }
    ],
@@ -392,11 +392,11 @@
      60
     ],
     "bytes": [
-     127254720,
-     256410240
+     163954880,
+     387482240
     ],
-    "measured_seconds": 36.6,
-    "measured_bytes": 265317938
+    "measured_seconds": 97.6,
+    "measured_bytes": 253947256
    },
    "previews": {
     "globe": "ice-age/globe.webp",
@@ -520,7 +520,7 @@
     },
     {
      "label": "Highest peak",
-     "value": 7514,
+     "value": 7522,
      "unit": " m"
     }
    ],
@@ -530,11 +530,11 @@
      60
     ],
     "bytes": [
-     127254720,
-     256410240
+     163954880,
+     387482240
     ],
-    "measured_seconds": 47.9,
-    "measured_bytes": 254083036
+    "measured_seconds": 119.5,
+    "measured_bytes": 255757777
    },
    "previews": {
     "globe": "desert-planet/globe.webp",
@@ -932,7 +932,7 @@
     },
     {
      "label": "Highest peak",
-     "value": 6570,
+     "value": 6731,
      "unit": " m"
     }
    ],
@@ -942,11 +942,11 @@
      60
     ],
     "bytes": [
-     127254720,
-     256410240
+     163954880,
+     387482240
     ],
-    "measured_seconds": 29.5,
-    "measured_bytes": 201213766
+    "measured_seconds": 102.0,
+    "measured_bytes": 195002275
    },
    "previews": {
     "globe": "snowball/globe.webp",
@@ -1736,7 +1736,7 @@
     },
     {
      "label": "Islands",
-     "value": 56,
+     "value": 57,
      "unit": ""
     },
     {
@@ -1746,7 +1746,7 @@
     },
     {
      "label": "Highest peak",
-     "value": 7225,
+     "value": 7231,
      "unit": " m"
     }
    ],
@@ -1756,11 +1756,11 @@
      60
     ],
     "bytes": [
-     127254720,
-     256410240
+     163954880,
+     387482240
     ],
-    "measured_seconds": 40.7,
-    "measured_bytes": 286230334
+    "measured_seconds": 112.9,
+    "measured_bytes": 272773326
    },
    "previews": {
     "globe": "fjord-coast/globe.webp",
@@ -2015,7 +2015,7 @@
     },
     {
      "label": "Highest peak",
-     "value": 9080,
+     "value": 8859,
      "unit": " m"
     }
    ],
@@ -2025,11 +2025,11 @@
      60
     ],
     "bytes": [
-     127254720,
-     256410240
+     163954880,
+     387482240
     ],
-    "measured_seconds": 32.4,
-    "measured_bytes": 253982321
+    "measured_seconds": 111.2,
+    "measured_bytes": 247546683
    },
    "previews": {
     "globe": "canyon-plateau/globe.webp",
@@ -2949,17 +2949,17 @@
     },
     {
      "label": "Islands",
-     "value": 9,
+     "value": 10,
      "unit": ""
     },
     {
      "label": "Land",
-     "value": 31.9,
+     "value": 31.8,
      "unit": "%"
     },
     {
      "label": "Highest peak",
-     "value": 6853,
+     "value": 6842,
      "unit": " m"
     }
    ],
@@ -2969,11 +2969,11 @@
      60
     ],
     "bytes": [
-     127254720,
-     256410240
+     163954880,
+     387482240
     ],
-    "measured_seconds": 32.0,
-    "measured_bytes": 256014340
+    "measured_seconds": 102.1,
+    "measured_bytes": 233985507
    },
    "previews": {
     "globe": "rust-world/globe.webp",
@@ -3634,7 +3634,7 @@
     },
     {
      "label": "Islands",
-     "value": 13,
+     "value": 16,
      "unit": ""
     },
     {
@@ -3644,7 +3644,7 @@
     },
     {
      "label": "Highest peak",
-     "value": 6492,
+     "value": 6513,
      "unit": " m"
     }
    ],
@@ -3654,11 +3654,11 @@
      60
     ],
     "bytes": [
-     127254720,
-     256410240
+     163954880,
+     387482240
     ],
-    "measured_seconds": 34.0,
-    "measured_bytes": 261321521
+    "measured_seconds": 97.5,
+    "measured_bytes": 253998196
    },
    "previews": {
     "globe": "cold-steppe/globe.webp",
@@ -5042,7 +5042,7 @@
     },
     {
      "label": "Islands",
-     "value": 16,
+     "value": 15,
      "unit": ""
     },
     {
@@ -5052,7 +5052,7 @@
     },
     {
      "label": "Highest peak",
-     "value": 6515,
+     "value": 6291,
      "unit": " m"
     }
    ],
@@ -5062,11 +5062,11 @@
      60
     ],
     "bytes": [
-     127254720,
-     256410240
+     163954880,
+     387482240
     ],
-    "measured_seconds": 37.3,
-    "measured_bytes": 270054643
+    "measured_seconds": 93.0,
+    "measured_bytes": 267064465
    },
    "previews": {
     "globe": "mountain-spine/globe.webp",
@@ -5187,7 +5187,7 @@
     },
     {
      "label": "Islands",
-     "value": 15,
+     "value": 14,
      "unit": ""
     },
     {
@@ -5197,7 +5197,7 @@
     },
     {
      "label": "Highest peak",
-     "value": 6514,
+     "value": 6466,
      "unit": " m"
     }
    ],
@@ -5207,11 +5207,11 @@
      60
     ],
     "bytes": [
-     127254720,
-     256410240
+     163954880,
+     387482240
     ],
-    "measured_seconds": 50.6,
-    "measured_bytes": 337420379
+    "measured_seconds": 122.3,
+    "measured_bytes": 330261459
    },
    "previews": {
     "globe": "brass-meridian/globe.webp",
@@ -5617,12 +5617,12 @@
     },
     {
      "label": "Land",
-     "value": 66.9,
+     "value": 66.8,
      "unit": "%"
     },
     {
      "label": "Highest peak",
-     "value": 9232,
+     "value": 8727,
      "unit": " m"
     }
    ],
@@ -5632,11 +5632,11 @@
      60
     ],
     "bytes": [
-     127254720,
-     256410240
+     163954880,
+     387482240
     ],
-    "measured_seconds": 50.7,
-    "measured_bytes": 349746011
+    "measured_seconds": 117.9,
+    "measured_bytes": 348815389
    },
    "previews": {
     "globe": "basin-stairs/globe.webp",
@@ -6027,17 +6027,17 @@
     },
     {
      "label": "Islands",
-     "value": 123,
+     "value": 127,
      "unit": ""
     },
     {
      "label": "Land",
-     "value": 37.1,
+     "value": 37.2,
      "unit": "%"
     },
     {
      "label": "Highest peak",
-     "value": 6903,
+     "value": 6890,
      "unit": " m"
     }
    ],
@@ -6047,11 +6047,11 @@
      60
     ],
     "bytes": [
-     127254720,
-     256410240
+     163954880,
+     387482240
     ],
-    "measured_seconds": 34.4,
-    "measured_bytes": 272869343
+    "measured_seconds": 149.0,
+    "measured_bytes": 256138525
    },
    "previews": {
     "globe": "under-the-giant/globe.webp",
