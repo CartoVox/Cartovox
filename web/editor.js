@@ -2566,7 +2566,7 @@ class MapEditor {
 
   paintSpacingKm() {
     const grid = this.live?.grid;
-    const cellKm = grid ? Math.PI * grid.radiusKm / grid.h : 10;
+    const cellKm = grid ? grid.dlatKm : 10;
     return Math.max(this.brushRadiusKm * 0.12, cellKm * 0.35, 1);
   }
 
@@ -9139,7 +9139,7 @@ class MapEditor {
     const corner = Math.atan2(ex, ey) * 180 / Math.PI;
     const turn = Number(operation.bearing_deg || 0);
     const corners = [corner, 180 - corner, 180 + corner, 360 - corner].map(angle => {
-      const point = geometry.destinationPoint({ lat, lon }, turn + angle, reach);
+      const point = geometry.destinationPoint({ lat, lon }, turn + angle, reach, planet);
       return { lat: point.lat, lon: point.lon };
     });
     const classes = ['sculpt-operation', Number(operation.delta_m || 0) >= 0 ? 'is-raise' : 'is-lower',
@@ -9188,7 +9188,7 @@ class MapEditor {
     const corner = Math.atan2(halfW, halfH) * 180 / Math.PI;
     const turn = Number(operation.bearing_deg || 0);
     const corners = [corner, 180 - corner, 180 + corner, 360 - corner].map(angle => {
-      const point = geometry.destinationPoint({ lat, lon }, turn + angle, reach);
+      const point = geometry.destinationPoint({ lat, lon }, turn + angle, reach, planet);
       return { lat: point.lat, lon: point.lon };
     });
     const kind = ['lower', 'min'].includes(operation.stamp_blend) ? 'is-lower' : 'is-raise';

@@ -1002,7 +1002,8 @@
     /** Size the canvas for the plate and the active projection. */
     layout(plate) {
       if (!this.canvas || !this.grid || !plate) return;
-      const projection = this.projection();
+      const lens = this.projection();
+      const projection = this.grid?.sheet && lens?.activeId?.() !== 'equirectangular' ? null : lens;
       const projected = Boolean(projection?.isActive?.());
       const id = projected ? `${projection.activeId()}:${projection.centreLongitude?.() || 0}` : 'equirect';
       const width = projected
@@ -1036,7 +1037,8 @@
         this.detail = null;
         return false;
       }
-      const projection = this.projection();
+      const lens = this.projection();
+      const projection = this.grid?.sheet && lens?.activeId?.() !== 'equirectangular' ? null : lens;
       const projected = Boolean(projection?.isActive?.());
       // An equirectangular sheet, turned or not, keeps longitude on columns
       // and latitude on rows, so its lookup is two short axes.

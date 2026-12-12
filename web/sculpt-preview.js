@@ -1216,6 +1216,7 @@
       world/terrain_protection.protection_polygon reads them. */
   function unwrappedCorners(points) {
     if (!Array.isArray(points)) return [];
+    if (geometry?.flatSheet?.()) return [...points, points[0]];
     const corners = [];
     for (const point of points) {
       const lat = Number(point?.lat);
@@ -1368,7 +1369,7 @@
       const distance = Math.hypot(north, east);
       const direction = Math.atan2(east, north) * 180 / Math.PI;
       points.push(geometry.destinationPoint(
-        { lat, lon }, direction, distance / planet * 180 / Math.PI));
+        { lat, lon }, direction, distance / planet * 180 / Math.PI, planet));
     }
     return points;
   }
@@ -1379,6 +1380,7 @@
      date line is drawn as one shape split at the seam. */
   function polygonRing(points) {
     if (!Array.isArray(points) || points.length < 3) return [];
+    if (geometry?.flatSheet?.()) return [...points, points[0]];
     const corners = [];
     for (const point of points) {
       const lat = Number(point?.lat);
@@ -1547,15 +1549,15 @@
       * crestWidthFactor(sample.arcKm, radius, roughness, seed)
       * factor / planet * 180 / Math.PI;
     const left = samples.map(sample => geometry.destinationPoint(
-      sample.point, sample.bearing - 90, offsetDegrees(sample)));
+      sample.point, sample.bearing - 90, offsetDegrees(sample), planet));
     const right = samples.map(sample => geometry.destinationPoint(
-      sample.point, sample.bearing + 90, offsetDegrees(sample)));
+      sample.point, sample.bearing + 90, offsetDegrees(sample), planet));
     const cap = (sample, from) => {
       const degrees = offsetDegrees(sample);
       const points = [];
       for (let step = 1; step < 8; step += 1) {
         points.push(geometry.destinationPoint(
-          sample.point, from + 180 * step / 8, degrees));
+          sample.point, from + 180 * step / 8, degrees, planet));
       }
       return points;
     };
@@ -1607,9 +1609,9 @@
     const bearing = Number(operation?.bearing_deg || 0);
     const centre = { lat: Number(operation.lat), lon: Number(operation.lon) };
     const points = [
-      geometry.destinationPoint(centre, bearing + 180, degrees),
+      geometry.destinationPoint(centre, bearing + 180, degrees, planet),
       centre,
-      geometry.destinationPoint(centre, bearing, degrees),
+      geometry.destinationPoint(centre, bearing, degrees, planet),
     ];
     return geometry.splitAtAntimeridian(points).filter(segment => segment.length > 1);
   }

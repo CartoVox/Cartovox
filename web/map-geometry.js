@@ -223,6 +223,7 @@
      simulation's own sheet is active. */
   function activeProjection() {
     const projection = typeof globalThis !== 'undefined' ? globalThis.AtlasMapProjection : null;
+    if (flatSheet() && projection?.activeId?.() !== 'equirectangular') return null;
     return projection?.isActive?.() ? projection : null;
   }
 
@@ -301,6 +302,54 @@
     return sheet && Number(sheet.width_km) > 0 && Number(sheet.height_km) > 0 ? sheet : null;
   }
 
+  /** Frame-degree offsets on an unrolled sheet, using only its actual joins. */
+  function sheetStep(a, b, sheet) {
+    let x = b.lon - a.lon, y = b.lat - a.lat;
+    if (sheet.wraps) x -= 360 * Math.round(x / 360);
+    if (sheet.wraps_y) y -= 180 * Math.round(y / 180);
+    return { x, y };
+  }
+
+  // Sculpt paths are straight on the sheet. Split at either join and
+  // clip at a real edge; crossing a belt wall never reflects a brush.
+  function sheetSegments(points, sheet = flatSheet()) {
+    const lens = activeProjection();
+    const cx = lens?.centreLongitude?.() || 0;
+    const cy = lens?.centreLatitude?.() || 0;
+    const runs = [];
+    let run = null;
+    for (let i = 1; i < points.length; i += 1) {
+      const a = points[i - 1], b = points[i];
+      const { x, y } = sheetStep(a, b, sheet);
+      let u = a.lon - cx, v = a.lat - cy;
+      if (sheet.wraps) u -= 360 * Math.floor((u + 180) / 360);
+      if (sheet.wraps_y) v -= 180 * Math.floor((v + 90) / 180);
+      const cuts = [0, 1];
+      for (const t of [(-180 - u) / x, (180 - u) / x, (-90 - v) / y, (90 - v) / y]) {
+        if (t > 0 && t < 1) cuts.push(t);
+      }
+      cuts.sort((p, q) => p - q);
+      for (let j = 1; j < cuts.length; j += 1) {
+        const start = cuts[j - 1], end = cuts[j], mid = (start + end) / 2;
+        const ix = Math.floor((u + mid * x + 180) / 360);
+        const iy = Math.floor((v + mid * y + 90) / 180);
+        if ((ix && !sheet.wraps) || (iy && !sheet.wraps_y) || start === end) continue;
+        // Stay on this side of a turned map's exact seam.
+        const point = t => ({
+          lon: cx + Math.max(-179.99999999, Math.min(179.99999999, u + t * x - ix * 360)),
+          lat: cy + Math.max(-89.99999999, Math.min(89.99999999, v + t * y - iy * 180)),
+        });
+        const first = point(start), previous = run?.[run.length - 1];
+        if (!previous || Math.abs(first.lon - previous.lon) + Math.abs(first.lat - previous.lat) > 1e-6) {
+          run = [first];
+          runs.push(run);
+        }
+        run.push(point(end));
+      }
+    }
+    return runs;
+  }
+
   /** A frame-degree point on a flat sheet, as km east and north of its middle. */
   function sheetPointKm(point, sheet = flatSheet()) {
     if (!sheet || !point) return null;
@@ -350,6 +399,11 @@
 
   /** Compass bearing at the first point of the shorter great-circle arc. */
   function initialBearingDegrees(from, to) {
+    const sheet = flatSheet();
+    if (sheet && from && to) {
+      const { x, y } = sheetStep(from, to, sheet);
+      return (Math.atan2(x * sheet.width_km / 360, y * sheet.height_km / 180) * 180 / Math.PI + 360) % 360;
+    }
     const lat1 = Number(from && from.lat);
     const lon1 = Number(from && from.lon);
     const lat2 = Number(to && to.lat);
@@ -367,7 +421,7 @@
   }
 
   /** End point after travelling an angular distance along a compass bearing. */
-  function destinationPoint(from, bearingDegrees, distanceDegrees) {
+  function destinationPoint(from, bearingDegrees, distanceDegrees, radiusKm) {
     const lat = Number(from && from.lat);
     const lon = Number(from && from.lon);
     const bearing = Number(bearingDegrees);
@@ -378,6 +432,12 @@
     const lambda1 = lon * radians;
     const theta = bearing * radians;
     const delta = distance * radians;
+    const sheet = radiusKm && flatSheet();
+    if (sheet) {
+      const km = delta * radiusKm;
+      return { lat: lat + km * Math.cos(theta) * 180 / sheet.height_km,
+        lon: lon + km * Math.sin(theta) * 360 / sheet.width_km };
+    }
     const sinPhi2 = Math.sin(phi1) * Math.cos(delta)
       + Math.cos(phi1) * Math.sin(delta) * Math.cos(theta);
     const phi2 = Math.asin(Math.max(-1, Math.min(1, sinPhi2)));
@@ -488,6 +548,14 @@
    * matters because two exactly opposite clicks do not define a unique route.
    */
   function sampleGreatCircle(from, to, stepDegrees) {
+    const sheet = flatSheet();
+    if (sheet && from && to) {
+      const { x, y } = sheetStep(from, to, sheet);
+      const n = Math.max(1, Math.ceil(Math.max(Math.abs(x), Math.abs(y)) / (stepDegrees || 1)));
+      return Array.from({ length: n + 1 }, (_, i) => ({
+        lat: Number(from.lat) + y * i / n, lon: Number(from.lon) + x * i / n,
+      }));
+    }
     const angle = centralAngleRadians(from, to);
     if (angle == null) return [];
     const step = Math.max(0.25, Number(stepDegrees) || 2) * Math.PI / 180.0;
@@ -530,6 +598,7 @@
   /** Split a geographic line at the map seam, adding matching edge points. */
   function splitAtAntimeridian(points) {
     if (!Array.isArray(points) || !points.length) return [];
+    if (flatSheet()) return sheetSegments(points);
     // A flat sheet about another meridian is parted at its own seam.
     const lens = activeProjection();
     if (lens?.isAtlasProjection?.(lens.activeId?.())) {
@@ -589,6 +658,7 @@
   /** Great-circle display segments ready for an equirectangular SVG plate. */
   function greatCircleSegments(points, stepDegrees) {
     if (!Array.isArray(points) || points.length < 2) return [];
+    if (flatSheet()) return sheetSegments(points);
     const sampled = [];
     for (let index = 1; index < points.length; index += 1) {
       const leg = sampleGreatCircle(points[index - 1], points[index], stepDegrees);

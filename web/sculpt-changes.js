@@ -356,7 +356,7 @@
       }
       const toPoint = (u, v) => geometry.latLonToPoint(local,
         90 - (v + 0.5) * 180 / h, -180 + (u + 0.5) * 360 / w);
-      const lens = globalThis.AtlasMapProjection;
+      const lens = live.grid.sheet ? null : globalThis.AtlasMapProjection;
       const torn = (u0, v0, u1, v1) => Boolean(lens?.isActive?.() && lens.activeTears?.(
         -180 + (u0 + 0.5) * 360 / w, 90 - (v0 + 0.5) * 180 / h,
         -180 + (u1 + 0.5) * 360 / w, 90 - (v1 + 0.5) * 180 / h));
@@ -498,7 +498,7 @@
     sheet() {
       const projection = root.AtlasMapProjection;
       const centre = Number(projection?.centreLongitude?.() || 0);
-      const id = projection?.activeId?.() || 'equirectangular';
+      const id = this.live?.grid?.sheet ? 'equirectangular' : projection?.activeId?.() || 'equirectangular';
       return id === 'equirectangular' ? { flat: true, centre } : { flat: false, id, centre };
     }
 

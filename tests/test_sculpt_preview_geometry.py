@@ -483,3 +483,31 @@ def test_replacement_payload_preserves_unknown_keys_and_operation_state():
     assert result["payload"]["feature_removals"][0]["feature_type"] == "river"
     assert result["payload"]["custom_pois"] == []
     assert result["payload"]["region_briefs"][0]["text"] == "cave system"
+
+
+def test_sheet_cursor_bounds_and_paths_use_chart_km_and_split_only_at_real_joins():
+    rows = _run("""
+      const geometry = globalThis.AtlasMapGeometry || require('./web/map-geometry.js');
+      const sheet = globalThis.AtlasFlatSheet = {width_km:12000, height_km:2000, wraps:true, wraps_y:false, edge:'ring'};
+      const boxes = [0, 63].map(lat => {
+        const paths = preview.footprintSegments({lat, lon:0, radius_km:150}, 6100, 1);
+        const points = paths.flat().map(p=>geometry.sheetPointKm(p));
+        return ['x','y'].map(key=>Math.max(...points.map(p=>p[key])) - Math.min(...points.map(p=>p[key])));
+      });
+      const across = [{lat:65,lon:175}, {lat:65,lon:-175}];
+      const north = [{lat:84,lon:15}, {lat:-84,lon:15}];
+      const belt = geometry.greatCircleSegments(across,1);
+      const wall = geometry.greatCircleSegments(north,1);
+      sheet.edge='torus'; sheet.wraps_y=true;
+      const tube = geometry.greatCircleSegments(north,1);
+      sheet.edge='sea'; sheet.wraps=sheet.wraps_y=false;
+      const open = geometry.greatCircleSegments(across,1);
+      console.log(JSON.stringify({boxes,belt,wall,tube,open}));
+    """)
+    for width, height in rows['boxes']:
+        assert width == pytest.approx(300)
+        assert height == pytest.approx(300)
+    assert len(rows['belt']) == len(rows['tube']) == 2
+    assert len(rows['wall']) == len(rows['open']) == 1
+    assert all(p['lat'] == 65 for segment in rows['belt'] for p in segment)
+    assert all(p['lon'] == 15 for segment in rows['tube'] for p in segment)
