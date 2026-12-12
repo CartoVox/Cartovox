@@ -393,3 +393,46 @@ def test_monsoon_arrows_keep_their_place_on_a_maps_own_frame(tmp_path, monkeypat
     assert len(inside) >= 3
     for x, y in inside:
         assert min(np.hypot(x - cx, y - cy) for cx, cy in close) < 1.0, (x, y)
+
+
+def test_polar_open_water_only_builds_hazards_that_can_reach_it(tmp_path, monkeypatch):
+    fields = _world(tmp_path)
+    fields["sst_anomaly"][:] = 0
+    monkeypatch.setattr(hm, "_fields", lambda _: fields)
+    world = str(tmp_path)
+    expected = {"seismic": hm._label(hm.SEISMIC_CLASSES,
+                                      hm.seismic(world)["classes"][0, 0]) or "Stable"}
+
+    def unrelated(*args):
+        raise AssertionError("computed an unreachable hazard")
+
+    for name in ("monsoon", "tsunami", "snow", "storms", "cyclones"):
+        monkeypatch.setattr(hm, name, unrelated)
+    assert hm.cell_hazards(world, 0, 0) == expected
+    # Sea fog can reach across the seam and a small world puts even
+    # the poles within range of the final day of a cyclone.
+    fields["sst_anomaly"][0, -1] = -1.
+    assert hm._possible_sea_fog(world, fields, 0, 0)
+    assert hm._cyclone_row_in_range(world, fields, 30)
+    monkeypatch.setattr(hm, "_radius_km", lambda _: 500.)
+    assert hm._cyclone_row_in_range(world, fields, 0)
+
+
+def test_cell_hazards_match_the_full_grids_at_sea_and_on_the_coast(tmp_path):
+    fields = _world(tmp_path)
+    world = str(tmp_path)
+    storms = hm.storms(world)
+    passages = hm.cyclones(world)["passages"]
+    for row in (0, 5, 22, 30, 100, 180, 320, 350, 359):
+        for col in (0, 296, 297, 299, 300, 650, 719):
+            actual = hm.cell_hazards(world, row, col)
+            assert actual.get("monsoon") == hm._label(
+                hm.MONSOON_CLASSES, hm.monsoon(world)["classes"][row, col])
+            warning = hm.tsunami(world)["classes"][row, col]
+            assert actual.get("tsunami") == (
+                hm._label(hm.TSUNAMI_CLASSES, warning) if warning in (1, 2, 3) else None)
+            assert ("cyclones" in actual) == (hm._cell(
+                passages, row, col, fields["land"].shape) >= .5)
+            frequent = [hm.STORM_NAMES[k] for k in hm.STORM_VARIANTS
+                        if hm.storm_word(float(storms[k][row, col])) == "frequent"]
+            assert actual.get("storms") == (", ".join(frequent) or None)

@@ -144,6 +144,8 @@ CLASS_TABLES = {
     "monsoon": MONSOON_CLASSES,
 }
 
+SEA_FOG_RADIUS_KM = 80.0
+SEA_FOG_ANOMALY_C = 0.4
 CYCLONE_YEARS = 32
 CYCLONE_RADIUS_KM = 250.0
 HURRICANE_WIND_MS = 33.0
@@ -322,13 +324,18 @@ def _resize(values: np.ndarray, shape: Tuple[int, int]) -> np.ndarray:
     return _resize_continuous(np.asarray(values, dtype=float), shape)
 
 
+def _box_radii(radius_km: float, geo: _Geo):
+    ry = max(1, int(round(radius_km / geo.dlat_km)))
+    rx = np.clip(np.rint(radius_km / geo.dlon_km), 1, max(1, geo.w // 2 - 1)).astype(int)
+    return ry, rx
+
+
 def _box(field: np.ndarray, radius_km: float, geo: _Geo,
          passes: int = 2) -> np.ndarray:
     """Box blur of a given ground radius; longitude wraps, rows widen poleward."""
     out = np.asarray(field, dtype=float)
     h, w = out.shape
-    ry = max(1, int(round(radius_km / geo.dlat_km)))
-    rx = np.clip(np.rint(radius_km / geo.dlon_km), 1, max(1, w // 2 - 1)).astype(int)
+    ry, rx = _box_radii(radius_km, geo)
     reach = int(rx.max())
     cols = np.arange(w)
     hi = cols[None, :] + reach + rx[:, None] + 1
@@ -968,8 +975,8 @@ def storms_from(source) -> Dict[str, np.ndarray]:
     anomaly = np.asarray(fields["sst_anomaly"], dtype=float)
     land_near = _box(land.astype(float), 150.0, geo, 1) > 0.01
     cold_water = np.where(land | ~land_near, 0.0,
-                          np.clip((-anomaly - 0.4) / 1.1, 0.0, 1.0))
-    coast_reach = _box(cold_water, 80.0, geo, 1) * 2.0
+                          np.clip((-anomaly - SEA_FOG_ANOMALY_C) / 1.1, 0.0, 1.0))
+    coast_reach = _box(cold_water, SEA_FOG_RADIUS_KM, geo, 1) * 2.0
     near_sea = _box((~land).astype(float), 100.0, geo, 1)
     sea_fog = (np.clip(coast_reach, 0.0, 1.0)
                * np.clip(near_sea * 2.5, 0.0, 1.0)
@@ -1518,6 +1525,40 @@ def reading(world_dir: str, view_id: str, row: int, col: int) -> Dict[str, Any]:
     return {"view": view_id, "line": line, **({"evidence": evidence} if evidence else {})}
 
 
+def _cyclone_row_in_range(world_dir, fields, row):
+    """Bound the track and the disc it stamps on the counting grid."""
+    from .weather_events import CYCLONE_POLE_LIMIT_DEG, MAX_DEGREES_PER_DAY
+    from .weather_year import STORM_MAX_LATITUDE_DEG
+
+    h, w = fields["season_midwinter_temperature"].shape
+    count_h = h // 2 if w >= 720 and h % 2 == 0 and w % 2 == 0 else h
+    target = int(row * count_h / fields["land"].shape[0])
+    # The last daily step can go beyond the cut-off. Include a further
+    # row for rounding the track coordinates and mapping to cell edges.
+    limit = max(STORM_MAX_LATITUDE_DEG, CYCLONE_POLE_LIMIT_DEG) + MAX_DEGREES_PER_DAY
+    margin = math.ceil(CYCLONE_RADIUS_KM * count_h / (math.pi * _radius_km(world_dir)))
+    first = math.floor((90.0 - limit) / 180.0 * count_h) - margin - 1
+    return first <= target < count_h - first
+
+
+def _window(field, row, col, ry, rx):
+    """A neighbourhood with the same pole and seam handling as _box."""
+    h, w = field.shape
+    rows = field[max(0, row - ry):min(h, row + ry + 1)]
+    if 2 * rx + 1 >= w:
+        return rows
+    return rows[:, np.arange(col - rx, col + rx + 1) % w]
+
+
+def _possible_sea_fog(world_dir, fields, row, col):
+    # The other four storm scores and valley fog are land-only. If the
+    # sea-fog box contains no cold water, no season can make fog frequent.
+    anomaly = fields["sst_anomaly"]
+    geo = _Geo(*anomaly.shape, _radius_km(world_dir))
+    ry, rx = _box_radii(SEA_FOG_RADIUS_KM, geo)
+    return np.any(_window(anomaly, row, col, ry, rx[row]) < -SEA_FOG_ANOMALY_C)
+
+
 def cell_hazards(world_dir: str, row: int, col: int) -> Dict[str, Any]:
     """The inspector's hazard section: the cheap views, read at one cell."""
     fields = _fields(world_dir)
@@ -1526,7 +1567,9 @@ def cell_hazards(world_dir: str, row: int, col: int) -> Dict[str, Any]:
     if available(fields, "seismic_hazard"):
         value = int(seismic(world_dir)["classes"][row, col])
         out["seismic"] = _label(SEISMIC_CLASSES, value) or "Stable"
-    if available(fields, "tsunami_exposure"):
+    # Only the three neighbour passes in tsunami_from carry a land
+    # exposure to sea. The offshore seam class isn't a cell warning.
+    if available(fields, "tsunami_exposure") and _window(land, row, col, 3, 3).any():
         value = int(tsunami(world_dir)["classes"][row, col])
         if value in (1, 2, 3):
             out["tsunami"] = _label(TSUNAMI_CLASSES, value)
@@ -1540,12 +1583,12 @@ def cell_hazards(world_dir: str, row: int, col: int) -> Dict[str, Any]:
                            f"peak {float(data['peak_cm'][row, col]):,.0f} cm")
         else:
             out["snow"] = "No snow cover"
-    if available(fields, "monsoon"):
+    if land[row, col] and available(fields, "monsoon"):
         label = _label(MONSOON_CLASSES,
                        int(monsoon(world_dir)["classes"][row, col]))
         if label:
             out["monsoon"] = label
-    if available(fields, "tropical_cyclones"):
+    if available(fields, "tropical_cyclones") and _cyclone_row_in_range(world_dir, fields, row):
         try:
             passages = _cell(cyclones(world_dir)["passages"], row, col,
                              land.shape)
@@ -1553,7 +1596,8 @@ def cell_hazards(world_dir: str, row: int, col: int) -> Dict[str, Any]:
             passages = 0.0
         if passages >= 0.5:
             out["cyclones"] = f"{passages:.0f} a decade within 250 km"
-    if available(fields, "storm_climate"):
+    if available(fields, "storm_climate") and (
+            land[row, col] or _possible_sea_fog(world_dir, fields, row, col)):
         data = storms(world_dir)
         frequent = [STORM_NAMES[key] for key in STORM_VARIANTS
                     if storm_word(float(data[key][row, col])) == "frequent"]
