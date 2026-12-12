@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 import os
 from dataclasses import fields
+from typing import Any, Mapping
 
 from world.config import OPTIONAL_RING_DEFAULTS, load_saved_config
 from world.manifest import load_manifest, read_json
@@ -248,7 +249,7 @@ def _plan_ring_system_edits(ring_sys, active_ring, raw_edits):
     }
 
 
-def apply_setup(world_id, world_dir, body, context):
+def apply_setup(world_id: str, world_dir: str, body: Mapping[str, Any], context: Any) -> Any:
     from world.generation_preflight import saved_world_estimate_bytes
     from world.job_costs import machine_room, ring_system_rebuild_cost
     from world.jobs import JobLaunch
@@ -341,7 +342,7 @@ def apply_setup(world_id, world_dir, body, context):
     label = Text("Edit world setup")
     preset = manifest.get("preset") or "balanced"
 
-    def run(handle):
+    def run(handle: Any) -> None:
         if ((load_manifest(world_dir) or {}).get("active_revision") or "legacy") != revision:
             handle.fail(ValueError(Text("This world changed after the edit list was loaded. Reload it before applying changes.")))
         elif ring_sys is not None and sys_changed:

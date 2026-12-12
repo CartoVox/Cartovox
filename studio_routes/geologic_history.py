@@ -432,7 +432,7 @@ def _history_cost(body, cfg, *, previous=0, shorter=(), heights=(), source_cells
     from studio_routes.job_costs import precheck
     from world.job_costs import cost, history_work, machine_room
 
-    def at(width, height, duration):
+    def at(width: int, height: int, duration: float) -> tuple[int, float]:
         return history_work(width, height, duration, cfg.step_myr, cfg.snapshot_interval_myr,
                             previous=previous, source_cells=source_cells)
 
@@ -574,7 +574,7 @@ def post_history_continue(worlds_root: str, _query: Query,
         extra = float(body.get("extra_myr", 100))
         target = previous + extra
 
-        def valid_extension(years):
+        def valid_extension(years: float) -> bool:
             return (math.isfinite(years) and 0 < years <= 400
                     and (previous + years) / cfg.step_myr <= 400
                     and (previous + years) / cfg.snapshot_interval_myr <= 80

@@ -14,7 +14,12 @@ from functools import lru_cache
 
 import numpy as np
 
+from typing import Any, Mapping, TYPE_CHECKING
+
 from studio_routes.parsers import BinaryResponse
+
+if TYPE_CHECKING:
+    from studio_routes.parsers import JsonResponse
 from studio_routes.world_read_common import Query
 
 
@@ -75,14 +80,14 @@ def get_preview(query: Query) -> BinaryResponse:
                           cache_control="public, max-age=86400")
 
 
-def get_heights():
+def get_heights() -> JsonResponse:
     from studio_routes.parsers import JsonResponse
     from world import earth_heights
     from world.ui_text import sidecars
     return JsonResponse(sidecars({"packs": earth_heights.status()}))
 
 
-def post_heights(body):
+def post_heights(body: Mapping[str, Any]) -> JsonResponse:
     from studio_routes.parsers import JsonResponse
     from world import earth_heights
     from world.ui_text import Text, error_body, sidecars

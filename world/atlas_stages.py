@@ -1725,7 +1725,7 @@ def stage_walls(img: Image.Image, geometry: PlateGeometry, resampler: Resampler,
 def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry,
                   resampler: Resampler, cfg: Any, seed: int,
                   rng: np.random.Generator, tec: Any, civ: Any, settle: Any,
-                  fantasy: Any, look: Any = None, grid: Any = None, names=None) -> tuple:
+                  fantasy: Any, look: Any = None, grid: Any = None, names: Any = None) -> tuple:
     """Stamp every symbol; return the image, a world sheet's town marks and
     the stamps drawn.
 
