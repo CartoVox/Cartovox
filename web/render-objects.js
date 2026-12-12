@@ -4820,7 +4820,17 @@
         syncZoomButtons();
       }
       if (zoom && doc.defaultView?.ResizeObserver) {
-        wholeSheetObserver = new doc.defaultView.ResizeObserver(() => syncWholeSheet());
+        let fittedHeight;
+        wholeSheetObserver = new doc.defaultView.ResizeObserver(entries => {
+          if (!studio.appearance?.scene) return;
+          // Zoom resizes the SVG on every wheel frame. Its fit depends only
+          // on the viewport and the sheet's aspect, so avoid measuring the
+          // freshly painted SVG again when those are unchanged.
+          const height = canvasHeight();
+          if (height === fittedHeight && entries.every(entry => entry.target === canvas())) return;
+          fittedHeight = height;
+          syncWholeSheet();
+        });
         for (const element of [node('render-object-viewport'), canvas()]) if (element) wholeSheetObserver.observe(element);
       }
       if (zoom) syncZoomButtons();

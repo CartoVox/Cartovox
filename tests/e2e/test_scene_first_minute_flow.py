@@ -202,6 +202,26 @@ def test_starter_zoom_reuses_ink_and_two_quick_turns_reach_the_opposite_corner(a
     }""")
     assert created < 5, created
     assert sync_reads == 0
+    # A zoom between two magnified sizes changes the sheet, while the
+    # viewport and the aspect used for the Whole sheet choice stay put.
+    fit_reads = page.evaluate("""async () => {
+      const port = document.querySelector('#render-object-viewport');
+      const get = Object.getOwnPropertyDescriptor(Element.prototype, 'clientHeight').get;
+      let reads = 0;
+      Object.defineProperty(port, 'clientHeight', {
+        configurable: true, get() { reads++; return get.call(this); }
+      });
+      try {
+        const zoom = document.querySelector('#render-object-zoom');
+        zoom.value = '4';
+        zoom.dispatchEvent(new Event('change'));
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+        return reads;
+      } finally {
+        delete port.clientHeight;
+      }
+    }""")
+    assert fit_reads == 0
     page.locator('#scene-view-iso').check()
     canvas = page.locator('#scene-iso-canvas')
     page.wait_for_function("Number(document.querySelector('#scene-iso-canvas').dataset.draws) > 0")
