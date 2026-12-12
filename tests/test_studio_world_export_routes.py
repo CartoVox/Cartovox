@@ -157,7 +157,8 @@ def test_projection_export_preserves_source_selection_and_legacy_alias(tmp_path)
     assert invalid.status == 400
     assert invalid.body == {
         "error": "Projection must be Stretched (equirectangular), Mercator, Equal Earth, "
-                 "Mollweide, Robinson, the Gott double-sided disk, the Cahill or "
+                 "Mollweide, Robinson, Orthographic, Winkel tripel, Sinusoidal, Interrupted Goode "
+                 "homolosine, the Gott double-sided disk, the Cahill or "
                  "Waterman butterfly, or the polyhedral icosahedron",
     }
 
