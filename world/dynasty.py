@@ -505,10 +505,27 @@ def read(world_dir: str) -> Dict[str, Any]:
                 "from_character": False,
             }
 
+    # The chart owns a relation after its first page edit, including
+    # an explicit removal of a link supplied by the house.
+    for kind, first, second in g["relations"]:
+        if first not in by_id or second not in by_id:
+            continue
+        if kind == "parent" and first not in by_id[second]["parents"]:
+            by_id[second]["parents"].append(first)
+        elif kind == "spouse" and second not in by_id[first]["spouses"]:
+            by_id[first]["spouses"].append(second)
+    for kind, first, second in g["removed"]:
+        if kind == "parent" and second in by_id:
+            by_id[second]["parents"] = [p for p in by_id[second]["parents"] if p != first]
+        if kind == "spouse":
+            for own, other in ((first, second), (second, first)):
+                if own in by_id:
+                    by_id[own]["spouses"] = [p for p in by_id[own]["spouses"] if p != other]
+
     # Ensure spouse links are symmetric and filter dangling ids.
     valid_ids = set(by_id)
     for row in by_id.values():
-        row["parents"] = [p for p in row["parents"] if p in valid_ids and p != row["id"]][:2]
+        row["parents"] = [p for p in row["parents"] if p in valid_ids and p != row["id"]]
         row["spouses"] = [s for s in row["spouses"] if s in valid_ids and s != row["id"]]
     for row in by_id.values():
         for sp in list(row["spouses"]):

@@ -24,9 +24,12 @@ def layout(chart):
             partners[b].append(a)
         elif edge["kind"] == "parent":
             parents[b].append(a)
+    first_parents = {key: i for i, key in enumerate(parents.get(chart["root"], ()))}
     rank, ordered = {}, []
     for level in sorted(rows):
         row = rows[level]
+        if level == -1:
+            row.sort(key=lambda n: first_parents.get(n["id"], len(first_parents)))
         by_id = {n["id"]: n for n in row}
         order = {key: i for i, key in enumerate(by_id)}
         groups, seen = [], set()
@@ -43,8 +46,9 @@ def layout(chart):
                         stack.append(other)
                         seen.add(other)
             anchors = sorted({rank[p] for node in group for p in parents[node] if p in rank})
-            groups.append((anchors or [float("inf")], order[key], group))
-        keys = [key for _, _, group in sorted(groups) for key in group]
+            priority = first_parents.get(key, len(first_parents)) if level == -1 else 0
+            groups.append((priority, anchors or [float("inf")], order[key], group))
+        keys = [key for _, _, _, group in sorted(groups) for key in group]
         rank.update((key, i) for i, key in enumerate(keys))
         ordered.append([by_id[key] for key in keys])
 

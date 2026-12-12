@@ -31,6 +31,8 @@ def test_typed_parent_sets_sibling_and_secret(tmp_path):
     change(tmp_path, "Kit", None, "sibling", name="Bee")
     g = family.world_graph(tmp_path)
     assert g["parents"]["Kit"] == ["Rue", "Tam", "Fenn"]
+    positions = {p["id"]: p["x"] for p in family_chart.read(tmp_path, "Kit")["nodes"]}
+    assert positions["Rue"] < positions["Tam"] < positions["Fenn"]
     assert family.relatives(g, "Bee")["siblings"] == ["Kit"]
     assert set(pages(tmp_path)["Kit"]["parents"].split(", ")) == {"Fenn", "Rue", "Tam"}
     safe = family_chart.read(tmp_path, "Kit", player=True)
@@ -96,6 +98,8 @@ def test_dynasty_removal_and_undo(tmp_path):
     assert pages(tmp_path)["Kit"]["parents"] == "Alda"
     removal = change(tmp_path, "id-1", "Kit", operation="remove")
     assert not family.world_graph(tmp_path)["parents"].get("Kit")
+    from world import dynasty
+    assert not next(m for m in dynasty.read(tmp_path)["members"] if m["id"] == "Kit")["parents"]
     undo(tmp_path, removal)
     undo(tmp_path, adopted)
     assert set(pages(tmp_path)) == {"Kit"} and saved.read_bytes() == raw
