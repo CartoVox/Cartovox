@@ -715,7 +715,10 @@
           // than asking for it again and again.
           if (!globalThis.AtlasAuthorTags?.picker) { host.textContent = ''; return; }
           tagsAsked = '';
-          if (view.sceneId === selected.id) render();
+          // Only the picker is drawn again: a whole render here rebuilt
+          // every panel, closing the folds the author had open and taking
+          // focus from where Review had just put it.
+          if (view.sceneId === selected.id) renderSceneTags(selected);
         });
         return;
       }
