@@ -337,7 +337,7 @@ COMPUTED_PAGE_NAMES = {
     ("seasonal-plates-export.js", "(record.zip_name || 'seasonal_plates.zip').replace(/\\.zip$/i, '.json')"):
         "the zip's name with .json",
     ("lineage-editor.js", "filename"): "`${kind}-tree.svg`",
-    ("family-chart.js", "'family-tree.' + fmt"): "fmt is png or pdf",
+    ("family-chart.js", "`${t('family-tree')}.${fmt}`"): "fmt is png or pdf",
     ("globe-turntable.js", "name"): "`<world>-spinning-globe.<format>`: gif, webp, mp4 or webm",
     ("map-catalog.js", "downloadName"): "the map catalogue's file names (map-detail.js downloadName)",
     ("map-exports.js", "served"):
@@ -353,13 +353,13 @@ COMPUTED_PAGE_NAMES = {
     ("render-structure-library.js", "name"): "'cartovox-structure-library.json' and '.structure-library.json'",
     ("colour-ramp-studio.js", "name"): "'<world>-colour-ramps.json'",
     ("style-packs.js", "filename"): "'<name>.cvxstyle'",
-    ("scene-iso-view.js", "name"): "ends ' isometric <width>px.png'",
+    ("scene-iso-view.js", "name"): "localised isometric title and width ending in .png",
     ("scene-hotspots.js", "destination.name"): "an imported attachment's own file name",
     ("tabletop.js", "destination.name"): "an imported attachment's own file name",
     ("world-hotspots.js", "target.name"): "an imported attachment's own file name",
     ("world-canvas-files.js", "result.name"): "'drawn-world.png'",
-    ("sky-observatory.js", "`orrery.${format}`"): "format is svg or pdf (world/orrery_chart.py FORMATS)",
-    ("weather-year.js", "`wind-map.${format}`"): "format is png or svg (world/wind_map.py FORMATS)",
+    ("sky-observatory.js", "`${t('orrery')}.${format}`"): "format is svg or pdf (world/orrery_chart.py FORMATS)",
+    ("weather-year.js", "`${t('wind-map')}.${format}`"): "format is png or svg (world/wind_map.py FORMATS)",
     ("generation-jobs.js", "file.name"):
         "a finished large map's name, which world/large_maps.py gives through download_name() and its format",
     ("world-recipe.js", "fileName(recipe)"): "ends '.atlas-recipe.json'",
@@ -381,7 +381,7 @@ COMPUTED_PAGE_NAMES = {
     ("city-export.js", "filename"):
         "ends `.${out.ext}`: png, zip, svg, pdf, dd2vtt or geojson; city-oblique.js passes '(tilted view).png';"
         " a square battle map picture is battleMapName() + '.png' (its columns x rows before it)",
-    ("weather-year.js", "'weather-year-' + year.layer + '.' + extension"): "extension is mp4 or webm",
+    ("weather-year.js", "`${t('weather-year')}-${Helpers.safeFilename(label)}.${extension}`"): "extension is mp4 or webm",
     ("sky-observatory.js",
      "`${kind==='tonight'?'tonights-sky':kind==='both'?'planisphere':kind==='handout'?'star-chart-handout':`${kind}ern-star-chart`}.${format}`"):
         "format is svg, png or pdf (the chart menu's kind:format)",

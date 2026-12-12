@@ -40350,3 +40350,20 @@ Compendium: live vault	Kompendium: Live-Vault	Compendium : coffre synchronisé	C
 {count} {count|one:event|other:events}	{count} {count|one:Ereignis|other:Ereignisse}	{count} {count|one:événement|other:événements}	{count} {count|one:suceso|other:sucesos}	{count} {count|one:acontecimento|other:acontecimentos}	{count} {count|one:wydarzenie|few:wydarzenia|many:wydarzeń|other:wydarzenia}
 {count} {count|one:person|other:people}/{unit}	{count} {count|one:Person|other:Personen}/{unit}	{count} hab./{unit}	{count} hab./{unit}	{count} hab./{unit}	{count} os./{unit}
 {people} {people|one:person|other:people}	{people} Einwohner	{people} {people|one:habitant|other:habitants}	{people} {people|one:habitante|other:habitantes}	{people} {people|one:habitante|other:habitantes}	Mieszkańcy: {people}
+family-tree	Stammbaum	arbre-généalogique	árbol-genealógico	árvore-genealógica	drzewo-genealogiczne
+{name} families	{name} Familien	{name} familles	{name} familias	{name} famílias	{name} rodziny
+{name} relations	{name} Beziehungen	{name} relations	{name} relaciones	{name} relações	{name} powiązania
+{title} isometric {width}px	{title} isometrisch {width}px	{title} isométrique {width}px	{title} isométrica {width}px	{title} isométrica {width}px	{title} izometria {width}px
+players-scene-sheet	Spieler-Szenenblatt	fiche-de-scène-joueurs	ficha-de-escena-jugadores	ficha-de-cena-jogadores	karta-sceny-graczy
+scene-sheet	Szenenblatt	fiche-de-scène	ficha-de-escena	ficha-de-cena	karta-sceny
+room-key	Raumverzeichnis	liste-des-salles	índice-de-salas	índice-de-salas	wykaz-pomieszczeń
+players-one-page	Spieler-Einzelseite	page-unique-joueurs	una-página-jugadores	uma-página-jogadores	jedna-strona-graczy
+one-page	Einzelseite	page-unique	una-página	uma-página	jedna-strona
+players-view	Spieleransicht	vue-des-joueurs	vista-de-jugadores	vista-dos-jogadores	widok-graczy
+players	Spieler	joueurs	jugadores	jogadores	gracze
+player-chronicle	Spielerchronik	chronique-des-joueurs	crónica-de-jugadores	crónica-dos-jogadores	kronika-graczy
+orrery	Planetenmodell	planétaire	planetario	planetário	planetarium
+stellar-neighbourhood	Sternennachbarschaft	voisinage-stellaire	vecindario-estelar	vizinhança-estelar	sąsiedztwo-gwiazd
+wind-map	Windkarte	carte-des-vents	mapa-de-vientos	mapa-dos-ventos	mapa-wiatru
+storm-season	Sturmsaison	saison-des-tempêtes	temporada-de-tormentas	época-de-tempestades	sezon-burz
+weather-year	Wetterjahr	année-météorologique	año-meteorológico	ano-meteorológico	rok-pogodowy

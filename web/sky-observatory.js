@@ -672,7 +672,7 @@
    }
    const url=URL.createObjectURL(await response.blob());
    const link=doc.createElement('a');
-   link.href=url;link.download=`orrery.${format}`;link.click();
+   link.href=url;link.download=`${t('orrery')}.${format}`;link.click();
    win.setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   /* The year's eclipses beside the eclipse picture: each one's date and

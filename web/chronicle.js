@@ -1898,7 +1898,7 @@ function setupChronicle() {
     }
     const target = event.currentTarget;
     target.href = `/api/worlds/${encodeURIComponent(worldId)}/export/player-chronicle?format=pdf`;
-    target.download = 'player-chronicle.pdf';
+    target.download = `${t('player-chronicle')}.pdf`;
   });
   listen(el.initialize, 'click', initializeChronicle);
   listen(el.emptyInitialize, 'click', initializeChronicle);

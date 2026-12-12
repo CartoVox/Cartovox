@@ -196,7 +196,7 @@ window.AtlasSceneFog = {create({json, sceneId, changed = () => {}}) {
       return new Promise(resolve => picture.toBlob(resolve, 'image/png'));
     }, {control: node('fog-download'), working: t('Preparing…'), notice: false});
     const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob); link.download = 'players-view.png';
+    link.href = URL.createObjectURL(blob); link.download = `${t('players-view')}.png`;
     document.body.append(link); link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     message(t('Downloaded the preview with the fog as the players see it.'));

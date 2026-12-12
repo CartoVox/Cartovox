@@ -90,7 +90,7 @@
     let url=source;
     try {
       const a=document.createElement('a');
-      a.download='stellar-neighbourhood.svg';
+      a.download=`${t('stellar-neighbourhood')}.svg`;
       if(png){
         const img=new Image();
         img.src=source;
@@ -101,7 +101,7 @@
         const image=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
         if(!image) throw Error(t('The chart could not be drawn.'));
         url=URL.createObjectURL(image);
-        a.download='stellar-neighbourhood.png';
+        a.download=`${t('stellar-neighbourhood')}.png`;
       }
       a.href=url;a.click();
     } finally {

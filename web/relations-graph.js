@@ -661,9 +661,9 @@
         const response = await request(url);
         if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || t('The download could not be made'));
         const Helpers = globalThis.AtlasHelpers;
-        const name = state.activeWorldData?.name || 'world';
+        const name = state.activeWorldData?.name || t('World');
         const ending = {canvas: 'canvas', graphml: 'graphml', svg: 'svg', gedcom: 'ged'}[format];
-        const stem = format === 'gedcom' ? `${name} families` : `${name} relations`;
+        const stem = format === 'gedcom' ? t('{name} families', {name}) : t('{name} relations', {name});
         Helpers.saveBlob(await response.blob(), `${Helpers.safeFilename(stem)}.${ending}`, {document: doc});
         say(target, t('Downloaded.'));
       } catch (error) { say(target, error.message); }

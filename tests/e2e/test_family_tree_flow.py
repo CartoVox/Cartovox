@@ -62,6 +62,14 @@ def test_a_dynasty_is_read_as_a_tree(province_page, tmp_path, viewport):
         assert started.value.path().read_bytes().startswith(signature)
     chart.press("Escape")
     expect(opener).to_be_focused()
+    page.evaluate("atlasAppSettings.set({appearance: {language: 'de'}})")
+    expect(page.locator("html")).to_have_attribute("lang", "de")
+    page.locator("[data-family-chart]").first.click()
+    with page.expect_download() as german:
+        page.get_by_role("link", name="PNG herunterladen", exact=True).click()
+    assert german.value.suggested_filename == "Stammbaum.png"
+    assert german.value.path().read_bytes().startswith(b"\x89PNG")
+    page.keyboard.press("Escape")
 
 
 def test_edit_family_on_the_chart(province_page, tmp_path, viewport):

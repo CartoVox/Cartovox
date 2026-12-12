@@ -386,7 +386,8 @@
       try {
         const result = await (track ? track(work, {control: exportButton, working: t('Exporting…'),
           notice: {title: t('Still drawing the isometric picture'), detail: t('Every wall, door and piece is drawn at the chosen size. The picture is still being made.')}}) : work());
-        const name = `${(title() || 'scene').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'scene'} isometric ${result.width}px.png`;
+        const stem = (title() || '').replace(/[\\/:*?"<>|]+/g, ' ').trim() || t('scene');
+        const name = `${t('{title} isometric {width}px', {title: stem, width: result.width})}.png`;
         const url = root.URL.createObjectURL(result.blob), link = doc.createElement('a');
         link.href = url; link.download = name; doc.body.append(link); link.click(); link.remove();
         root.setTimeout(() => root.URL.revokeObjectURL(url), 1000);

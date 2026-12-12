@@ -1091,7 +1091,7 @@ let renderStudioDomain;
         }, {control, working: t('Filming…')});
         if (identifier !== state.activeWorldId) return;
         lastAnimation = {scene: identifier, blob, type};
-        const title = (node('scene-title').textContent || 'scene').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'scene';
+        const title = (node('scene-title').textContent || t('scene')).replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || t('scene');
         download(blob, `${title}.${type === 'video/mp4' ? 'mp4' : 'webm'}`);
         vttStatus(type === 'video/webm'
           ? 'Animated battle map downloaded. Export the Foundry module now and it plays as the scene\'s background.'
@@ -1251,8 +1251,10 @@ let renderStudioDomain;
             if (!answer.ok) throw Error((await answer.json()).error);
             return answer;
           }, {control: node(id), working: sheet ? t('Drawing…') : t('Preparing…')});
-          const title = (node('scene-title').textContent || 'scene').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'scene';
-          download(await response.blob(), `${title}${players ? '-players' : ''}${sheet ? '-scene-sheet' : players ? '' : '-room-key'}.${sheet ? 'pdf' : format}`);
+          const title = (node('scene-title').textContent || t('scene')).replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || t('scene');
+          const edition = sheet ? (players ? t('players-scene-sheet') : t('scene-sheet'))
+            : (players ? t('players') : t('room-key'));
+          download(await response.blob(), `${title}-${edition}.${sheet ? 'pdf' : format}`);
           if (sheet) roomKeyStatus(players ? 'Players\' scene sheet downloaded: the battle map without its secret doors, then each room\'s number, title and description.'
             : 'Scene sheet downloaded: the battle map with its grid and room numbers on a page of its own, then the room key.');
           else roomKeyStatus(players ? 'Players\' copy downloaded: each room\'s number, title and description, without the game-master lines.' : 'Room key downloaded.');
@@ -1272,8 +1274,8 @@ let renderStudioDomain;
             if (!answer.ok) throw Error((await answer.json()).error);
             return answer;
           }, {control: node(id), working: t('Drawing…')});
-          const title = (node('scene-title').textContent || 'scene').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'scene';
-          download(await response.blob(), `${title}${players ? '-players' : ''}-one-page.pdf`);
+          const title = (node('scene-title').textContent || t('scene')).replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || t('scene');
+          download(await response.blob(), `${title}-${players ? t('players-one-page') : t('one-page')}.pdf`);
           roomKeyStatus(players ? 'Players\' one-page sheet downloaded: the maps without secret doors and the key without the game master\'s lines.'
             : 'One-page dungeon downloaded: every level\'s map, the numbered key and the wandering table on one page.');
         } catch (e) { roomKeyStatus(e.message); }
@@ -1291,7 +1293,7 @@ let renderStudioDomain;
     node('scene-vtt-svg').addEventListener('click', () => {
       const svg = renderStudioDomain.siteSvg();
       if (!svg) { vttStatus('This scene has no rooms yet.'); return; }
-      const title = (node('scene-title').textContent || 'scene').replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'scene';
+      const title = (node('scene-title').textContent || t('scene')).replace(/[^\p{L}\p{N} _-]/gu, '').trim() || t('scene');
       download(new Blob([svg], {type: 'image/svg+xml'}), `${title}.svg`);
     });
     node('scene-vtt-png').addEventListener('click', async () => {
@@ -1305,7 +1307,7 @@ let renderStudioDomain;
           return {plan, image: await previewDataUrl()};
         }, {control, working: 'Preparing…'});
         if (!image) throw Error(t('The scene has no picture yet. Open its preview, then try again.'));
-        const title = (node('scene-title').textContent || 'scene').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'scene';
+        const title = (node('scene-title').textContent || t('scene')).replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || t('scene');
         const name = plan.grid === 'square' ? `${title}_${plan.squares[0]}x${plan.squares[1]}.png` : `${title}.png`;
         download(await (await fetch(image)).blob(), name);
         vttStatus(plan.grid === 'square'

@@ -1180,7 +1180,7 @@
         const url = win.URL.createObjectURL(blob);
         const link = doc.createElement('a');
         link.href = url;
-        link.download = 'storm-season-' + year.events.seed + '.png';
+        link.download = `${t('storm-season')}-${year.events.seed}.png`;
         link.click();
         win.setTimeout(() => win.URL.revokeObjectURL(url), 1000);
       }
@@ -1297,7 +1297,9 @@
         const url = win.URL.createObjectURL(blob);
         const link = doc.createElement('a');
         link.href = url;
-        link.download = 'weather-year-' + year.layer + '.' + extension;
+        const layer = year.index.layers.find(row => row.id === year.layer);
+        const label = say(layer?.i18n?.label, layer?.label || year.layer);
+        link.download = `${t('weather-year')}-${Helpers.safeFilename(label)}.${extension}`;
         link.click();
         win.setTimeout(() => win.URL.revokeObjectURL(url), 1000);
         recordStatus(t('The year’s video is downloaded ({format}).', { format: extension.toUpperCase() }));
@@ -1834,7 +1836,7 @@
           const url = win.URL.createObjectURL(blob);
           const link = doc.createElement('a');
           link.href = url;
-          link.download = `wind-map.${format}`;
+          link.download = `${t('wind-map')}.${format}`;
           link.click();
           win.setTimeout(() => win.URL.revokeObjectURL(url), 1000);
           status.textContent = t('Wind map downloaded.');

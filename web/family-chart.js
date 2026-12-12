@@ -87,7 +87,7 @@
       link.className = 'btn btn-ghost btn-sm';
       link.textContent = link.title = t(key);
       if (print) { link.target = '_blank'; link.rel = 'noopener'; }
-      else link.download = 'family-tree.' + fmt;
+      else link.download = `${t('family-tree')}.${fmt}`;
       downloads.append(link);
       exports.push({link, fmt});
     }
