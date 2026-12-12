@@ -559,21 +559,31 @@ def drain_mapped_rivers(grid, elevation, land, lake_depth, read=_asset):
     widest = np.zeros(table.size)
     np.maximum.at(widest, lakes[lake], inner[lake])
     bowl = np.maximum(inner[lake] / np.maximum(widest[lakes[lake]], 1.0), .1)
-    bed = np.maximum(level[lake] - lake_depth * np.where(resolved[lake], bowl, 0.0), 1.0)
+    bed = np.maximum(level[lake] - lake_depth * bowl, 1.0)
     floor = np.asarray(elevation, float)[lake]
-    ground[lake] = np.minimum(floor, bed)
+    # A cell finer than the grid is the lake's shore at its level: lower,
+    # it drained the whole cells beside it (Dubawnt stood empty).
+    ground[lake] = np.where(resolved[lake], np.minimum(floor, bed), np.maximum(ground[lake], level[lake]))
     # Where two lakes' cells touch, the higher keeps its edge at its level:
     # Winnipeg drained through the carved beds of the small lakes round it.
+    # Only a lake that holds water can drain another: in lake country every
+    # cell of Michikamau touched some lake finer than the grid, and each was
+    # raised to the level, leaving it no basin at all.
     step = np.zeros(shape, bool)
     for dy in (-1, 0, 1):
         for dx in (-1, 0, 1):
             if dx or dy:
                 other = np.roll(lakes, (dy, dx), axis=(0, 1))
-                below = np.roll(np.where(lake, level, np.inf), (dy, dx), axis=(0, 1))
+                below = np.roll(np.where(lake & resolved, level, np.inf), (dy, dx), axis=(0, 1))
                 if dy:
                     below[0 if dy > 0 else -1] = np.inf
                 step |= lake & (other != 0) & (other != lakes) & (below < level - .5)
     ground = np.where(step, np.maximum(ground, level), ground)
+    # A lake finer than the grid beside one that fills whole cells is that
+    # lake's shore, at its level: graded to its own lower level, the small
+    # lakes round Dubawnt and Michikamau drained them dry.
+    shore = rim_of(lake & resolved)
+    ground = np.where(lake & ~resolved & ~channel, np.maximum(ground, shore), ground)
     ground = _fill_canopy_pits(grid, ground, land, lake & resolved, lake & ~resolved)
     return np.where(land, ground, elevation).astype(np.asarray(elevation).dtype)
 

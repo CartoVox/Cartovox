@@ -122,3 +122,15 @@ def test_resolved_cells_round_a_lake_to_whole_cells():
     assert out[1].tolist() == [False, True, True, False]
     assert not out[2, 0]
     assert out[3, 0] and not out[3, 1]
+
+
+def test_a_lake_that_fills_its_cells_keeps_its_basin_among_finer_lakes(earth, lakes):
+    """Lake country's whole-cell lakes stood dry beside the finer lakes round them (LK2)."""
+    grid, _ground, land, drained = earth
+    with oe.open_bundle() as archive:
+        names = json.loads(str(archive["lake_names"]))
+    filled, _ = priority_flood(grid, drained.astype(float), land)
+    held = {name: int(((filled - drained) > 1.0)[(lakes == names.index(name)) & land].sum())
+            for name in ("Michikamau", "Saimaa", "Winnipegosis")}
+    # Before LK2: 1, 2 and 1 cells held water.
+    assert held["Michikamau"] >= 3 and held["Saimaa"] >= 4 and held["Winnipegosis"] >= 2, held
