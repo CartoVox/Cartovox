@@ -100,7 +100,8 @@ def _finding(atlas_page, words):
         page.locator('.world-task-button[data-world-task="world"]').click()
     atlas_page.open_world_panel()
     finding = page.locator(".simulation-health .health-check").filter(has_text=words)
-    finding.scroll_into_view_if_needed()
+    # The overview can replace its findings as the world loads. Let the
+    # subsequent click or screenshot resolve and scroll the current row.
     finding.wait_for(state="visible")
     return finding
 
