@@ -675,3 +675,21 @@ def test_docking_uses_the_loaded_plate_even_when_the_image_box_did_not_resize(in
       process.stdout.write(JSON.stringify([docked,controller.captureCamera()]));
     """)
     assert result == [{"zoom": 2.5, "x": .5, "y": .5}, {"zoom": 1.5, "x": .5, "y": .5}]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_measurement_survives_the_resize_that_docks_its_panel():
+    result = _run("""
+      let resize;
+      class ResizeObserver {constructor(handler){resize=handler;} observe(){} disconnect(){}}
+      const controller=mapInteractions.create({document,window:windowTarget,state,elements,ResizeObserver});
+      controller.init();
+      state.mapMeasureEnabled=true;
+      coords.textContent='Start measuring';
+      resize();
+      const measuring=coords.textContent;
+      state.mapMeasureEnabled=false;
+      resize();
+      process.stdout.write(JSON.stringify([measuring,coords.textContent]));
+    """)
+    assert result == ["Start measuring", "Hover for coordinates"]

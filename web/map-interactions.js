@@ -868,7 +868,7 @@
       function announceTurn() {
         const readout = elements.mapMouseCoords;
         if (!readout) return;
-        if (showAtlasRectangleHint()) return;
+        if (showAtlasRectangleHint() || state.mapMeasureEnabled) return;
         const centre = Math.round(wrap?.centre?.() || 0);
         let at = centre
           ? t(centre > 0 ? '{degrees}°E at the centre' : '{degrees}°W at the centre', { degrees: Math.abs(centre) })
