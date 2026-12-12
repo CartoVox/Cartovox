@@ -323,6 +323,8 @@ def test_a_saved_town_draws_its_dated_stages_and_returns_to_today(atlas_page, tm
         picker.select_option(stage['id'])
         ink.append(painting(k)[0])
         expect(progress).to_be_hidden(timeout=60_000)
+        # The original place name cannot show through gaps in the streets.
+        expect(page.locator('g.map-name[data-name="place:C1"]')).to_be_hidden()
         page.screenshot(path=tmp_path / f"town-{stage['id']}.png")
     assert 0 < ink[0] < ink[1] < today[0]
     assert painting(len(stages) - 1) == today

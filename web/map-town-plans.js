@@ -309,6 +309,7 @@
     let offer = null;
     let picker = null;
     let pickedPlan = null;
+    let coveredName = null;
     let worldId = null;
     let index = null;
     let indexAt = 0;
@@ -442,6 +443,16 @@
         && screen.y + reach >= 0 && screen.y - reach <= stage.height;
     }
 
+    // The town is named in the picker. Its map-scale lettering underneath
+    // would otherwise peek out in fragments between the streets. Map names
+    // can be redrawn independently while the town stays on screen.
+    function syncTownName() {
+      coveredName?.classList.remove('is-under-town-plan');
+      coveredName = pickedPlan ? el('map-name-layer')?.querySelector(
+        `g.map-name[data-name="place:${CSS.escape(pickedPlan.row.id)}"]`) : null;
+      coveredName?.classList.add('is-under-town-plan');
+    }
+
     // One control for the grown town nearest the centre of the view. The
     // drawing carries the whole stage list so scrubbing needs no new reads.
     function showPicker(plan) {
@@ -449,6 +460,7 @@
       picker?.remove();
       picker = null;
       pickedPlan = plan;
+      syncTownName();
       if (!plan) return;
       const { growth } = plan.drawing;
       picker = doc.createElement('label');
@@ -959,6 +971,7 @@
       doc.addEventListener('cartovox:map-turned', onLayout);
       doc.addEventListener('cartovox:projection-changed', onLayout);
       doc.addEventListener('cartovox:city-saved', refresh);
+      doc.addEventListener('cartovox:map-names-drawn', syncTownName);
     }
 
     /* A city saved in the city builder: the world's plans are read again, so
@@ -980,6 +993,7 @@
       doc.removeEventListener('cartovox:map-turned', onLayout);
       doc.removeEventListener('cartovox:projection-changed', onLayout);
       doc.removeEventListener('cartovox:city-saved', refresh);
+      doc.removeEventListener('cartovox:map-names-drawn', syncTownName);
       if (settleTimer) win.clearTimeout(settleTimer);
       reset();
       layer?.remove();
