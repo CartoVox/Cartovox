@@ -138,3 +138,18 @@ def test_showing_all_lifts_the_row_cap_and_zooming_in_parts_the_clusters():
     # Ten years across the board: a one-year event is a bar, not a dot.
     assert not near['marks']
     assert sum(1 for bar in near['bars'] if bar['item']['kind'] == 'event') + near['hiddenSpans'] >= len(events)
+
+
+def test_an_era_too_long_for_its_strip_still_says_which_era_it_is():
+    # A run's later eras are named after their plagues ("Years 200-299: The
+    # Red Cough of Seladolen") and at the Decades scale their strip left them
+    # blank. The name after the years, then the years alone, stand in.
+    out = run_commonjs(MODULE, '''
+      const m = text => String(text).length * 6;
+      const t = 'Years 200–299: The Red Cough of Seladolen';
+      return [api.eraLabel(t, 'Years 200–300', 400, m), api.eraLabel(t, 'Years 200–300', 160, m),
+              api.eraLabel(t, 'Years 200–300', 90, m), api.eraLabel(t, 'Years 200–300', 20, m),
+              api.eraLabel('Long ago without years in its name', 'Years 1–2', 60, m)];
+    ''')
+    assert out == ['Years 200–299: The Red Cough of Seladolen', 'The Red Cough of Seladolen',
+                   'Years 200–300', '', 'Years 1–2']

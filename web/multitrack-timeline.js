@@ -58,6 +58,16 @@
 
   function approxWidth(text) { return String(text).length * 6; }
 
+  /* An era's name in its strip, whole: its title, or the name after the
+     title's years ("Years 200–299: The Red Cough of Seladolen" reads "The Red
+     Cough of Seladolen"), or its years; '' when not even those fit. A run's
+     later eras, named after their plagues, were left as blank boxes. */
+  function eraLabel(title, years, room, measure = approxWidth) {
+    const text = String(title || '');
+    const named = text.includes(': ') ? text.slice(text.indexOf(': ') + 2) : '';
+    return [text, named, String(years || '')].find(label => label && measure(label) <= room) || '';
+  }
+
   function layoutLane(items, {xOf, plotLeft, plotRight, measure = approxWidth, expanded = false} = {}) {
     const L = LAYOUT;
     const visible = items.filter(item => xOf(item.end_year) >= plotLeft - 2 && xOf(item.start_year) <= plotRight + 2);
@@ -346,11 +356,11 @@
       for (const era of eras) {
         const x1 = Math.max(plotLeft, xOf(era.start_year)), x2 = Math.min(plotRight, xOf(era.end_year));
         if (x2 - x1 < 2) continue;
-        const fits = x2 - x1 >= measure(era.title) + 12;
+        const label = eraLabel(era.title, yearsText(era), x2 - x1 - 12, measure);
         itemPos.set(era.id, {cx: x1 + 8, cy: headerH + 10});
         parts.push(selectable(era, 'mt-bar mt-era',
           `<rect x="${x1}" y="${headerH}" width="${x2 - x1 - 1}" height="20" rx="2"/>`
-          + (fits ? `<text class="mt-label is-inside" x="${x1 + 6}" y="${headerH + 14}">${esc(era.title)}</text>` : '')));
+          + (label ? `<text class="mt-label is-inside" x="${x1 + 6}" y="${headerH + 14}">${esc(label)}</text>` : '')));
       }
 
       lanes.forEach((lane, idx) => {
@@ -552,5 +562,5 @@
     }, { passive: false });
   }
 
-  return { init, formatAxisTick, layoutLane, LAYOUT };
+  return { init, formatAxisTick, layoutLane, eraLabel, LAYOUT };
 }));
