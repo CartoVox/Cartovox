@@ -405,17 +405,22 @@
         const control = ev.target.closest('button,a,input,select,textarea,label,summary,[contenteditable="true"],[role="tab"]');
         return !control || control === head;
       };
-      head.addEventListener('pointerdown', ev => {
+      // Render Studio's close, fold and move buttons are siblings of its
+      // interactive summary. Its grip still owns a complete drag gesture.
+      const handles = head.contains(grip) ? [head] : [head, grip];
+      for (const target of handles) target.addEventListener('pointerdown', ev => {
         if (ev.button !== 0 || drag || !visible(layout) || !handle(ev)) return;
         sync(); if (!area) return;
         const capture = ev.target.closest('.map-panel-grip') || head;
         drag = {entry:e, head, capture, id:ev.pointerId, box:panel.getBoundingClientRect(), x:ev.clientX, y:ev.clientY};
         capture.setPointerCapture(ev.pointerId);
       });
-      head.addEventListener('pointermove', move);
-      head.addEventListener('pointerup', ev => finish(ev));
-      head.addEventListener('pointercancel', ev => finish(ev, true));
-      head.addEventListener('lostpointercapture', ev => finish(ev, true));
+      for (const target of handles) {
+        target.addEventListener('pointermove', move);
+        target.addEventListener('pointerup', ev => finish(ev));
+        target.addEventListener('pointercancel', ev => finish(ev, true));
+        target.addEventListener('lostpointercapture', ev => finish(ev, true));
+      }
       // A pointer double-click needs its original heading under both clicks.
       // Keyboard activation is immediate. Let existing workbench summary
       // handlers keep their own close/minimise semantics.
@@ -425,7 +430,7 @@
         if (!ev.detail) action();
         else if (ev.detail === 1) clickTimer = win.setTimeout(action, 320);
       }
-      head.addEventListener('dblclick', ev => {
+      for (const target of handles) target.addEventListener('dblclick', ev => {
         if (!handle(ev)) return;
         ev.preventDefault();
         win.clearTimeout(clickTimer);
@@ -507,6 +512,7 @@
     for (const [id, selector, home, nativeFold, ambient] of extra) {
       const panel = doc.getElementById(id), head = panel?.querySelector(selector);
       if (head) shared.attach(panel, {head, home, nativeFold, ambient,
+        before: id === 'render-studio' ? panel.querySelector('#btn-close-render-studio') : null,
         sheetOnPhone:id === 'render-preview-stage' || id === 'map-build-preview'});
     }
     function watchHeading(panel, selector, home) {

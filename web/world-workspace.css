@@ -3041,7 +3041,12 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 :is(#app,body) .map-panel-grip { display: inline-grid; place-items: center; touch-action: none; }
 #generation-modal:not(.is-beside-map) .map-panel-grip { display: none; }
 #app [data-panel-dock].is-panel-folded { height: auto; max-height: var(--panel-h); }
-#app [data-panel-dock].is-panel-folded > :not(.map-panel-handle) { display: none; }
+#app [data-panel-dock].is-panel-folded > :not(.map-panel-handle, .map-panel-control) { display: none; }
+#app #tab-studio #render-studio > summary { padding-right: calc(44px + 2 * var(--space-5)); }
+#app #tab-studio #render-studio > .map-panel-control {
+  position: absolute; top: var(--space-1); right: 36px; height: 24px; z-index: 3;
+}
+#app #tab-studio #render-studio > .map-panel-fold { right: calc(36px + var(--space-5)); }
 #app #tab-studio #editor-toolbar[data-panel-dock]:not(.is-minimized) .sculpt-workarea {
   grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr);
 }
