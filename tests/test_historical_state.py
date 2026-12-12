@@ -58,6 +58,24 @@ def saved_run(world, *, variant=0):
     return eras
 
 
+def test_chronicle_reuses_the_saved_active_line_for_target_choices(world, monkeypatch):
+    from world import historical_maps
+    from world.historical_state import map_targets
+
+    event(world, 'rename', 15, target='cities:C1', name='Old Harbour')
+    expected = map_targets(str(world))
+    calls = []
+    normalise = historical_maps._lines
+
+    def counted(raw):
+        calls.append(1)
+        return normalise(raw)
+
+    monkeypatch.setattr(historical_maps, '_lines', counted)
+    assert load_historical_map(str(world))['state_targets'] == expected
+    assert len(calls) == 1
+
+
 def test_damaged_current_targets_keep_saved_chronicle_readable(world):
     event(world, 'rename', 15, target='cities:C1', name='Old Harbour')
     before = (world / 'historical_map.json').read_bytes()

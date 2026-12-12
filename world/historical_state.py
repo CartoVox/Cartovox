@@ -283,7 +283,7 @@ def choices(world_dir: str) -> list[dict]:
     return rows
 
 
-def map_targets(world_dir: str) -> dict:
+def map_targets(world_dir: str, *, saved_line=None) -> dict:
     """Friendly stable targets for the Chronicle's explicit consequences."""
     from .travel_inputs import place_names
     lore = _json(Path(world_dir) / "world_lore.json", optional=True)
@@ -292,10 +292,17 @@ def map_targets(world_dir: str) -> dict:
                           for i,row in enumerate(transport_features(world_dir))},
                "realms": {row["id"]:row.get("name") or row["id"]
                           for row in lore.get("realms") or [] if row.get("id")}}
-    from .historical_maps import _lines
-    raw = _json(Path(world_dir) / 'historical_map.json', optional=True)
-    lines, _ = _lines(raw)
-    line = next((row for row in lines if row['id'] == raw.get('active_branch_id')), lines[0])
+    path = Path(world_dir) / 'historical_map.json'
+    if saved_line is None:
+        from .historical_maps import _lines
+        raw = _json(path, optional=True)
+        lines, _ = _lines(raw)
+        line = next((row for row in lines if row['id'] == raw.get('active_branch_id')), lines[0])
+    else:
+        # Keep the picker's size limit when the panel already read the saved line.
+        if path.stat().st_size > MAX_STATE_BYTES:
+            raise ValueError("Historical state is too large to read")
+        line = saved_line
     key = line.get('state_key')
     if key and re.fullmatch(r'[a-f0-9]{64}', key):
         try:

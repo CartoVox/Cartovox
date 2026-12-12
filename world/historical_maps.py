@@ -765,7 +765,12 @@ def load_historical_map(world_dir: str, branch: str | None = None, *,
     result["skipped_records"] = skipped
     from .historical_state import map_targets, STATE_ACTIONS
     try:
-        result["state_targets"] = map_targets(world_dir)
+        # Consequences use the active saved line, even when reading an alternate.
+        # Legacy lore and an unfiled draft can add events to the displayed line.
+        saved_line = None
+        if raw.get("lore_timeline_joined") and not result.get("draft"):
+            saved_line = next((row for row in lines if row["id"] == raw.get("active_branch_id")), lines[0])
+        result["state_targets"] = map_targets(world_dir, saved_line=saved_line)
     except (OSError, ValueError, KeyError, TypeError):
         # The optional target picker must not hide a readable Chronicle when
         # its current world catalog is damaged. Dated-state readers continue
