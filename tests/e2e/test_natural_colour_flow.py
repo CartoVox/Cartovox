@@ -1,7 +1,6 @@
 """Choose natural colour, inspect saved seasons, and export both projections."""
 from tests.e2e.map_shell import open_world_export_formats
 from io import BytesIO
-from pathlib import Path
 
 import numpy as np
 from PIL import Image
@@ -107,7 +106,7 @@ def test_natural_colour_seasons_and_picture_exports(atlas_page, tmp_path):
         picker.select_option("spring")
         _shows(page, "natural_colour", season="spring", projection="robinson")
         atlas_page.wait_for_map_ready()
-        screenshot = Path("/private/tmp") / f"cartovox-natural-colour-{atlas_page.viewport['name']}.png"
+        screenshot = tmp_path / f"cartovox-natural-colour-{atlas_page.viewport['name']}.png"
         page.screenshot(path=str(screenshot))
         assert archive.read_bytes() == evidence
     finally:

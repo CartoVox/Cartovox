@@ -8,7 +8,7 @@ import pytest
 pytestmark = pytest.mark.e2e
 
 
-def test_scientific_views_redraw_at_four_times_without_changing_saved_data(atlas_page):
+def test_scientific_views_redraw_at_four_times_without_changing_saved_data(atlas_page, tmp_path):
     from environment_atlas_helpers import _environment_fields, _open
     from test_sheet_density_flow import _detail, _close_view
     world = atlas_page.server.world_dir
@@ -33,7 +33,7 @@ def test_scientific_views_redraw_at_four_times_without_changing_saved_data(atlas
         new URL(image.src).searchParams.get('projection')==='equirectangular';
     }''')
     _close_view(page)
-    packet = Path(os.environ.get('ATLAS_E2E_ARTIFACTS', '/private/tmp/cartovox-scientific-density'))
+    packet = Path(os.environ.get('ATLAS_E2E_ARTIFACTS') or tmp_path)
     packet.mkdir(parents=True, exist_ok=True)
     for view, group in [('soil_properties', 'terrain'), ('fisheries', 'water_air'), ('sea_level_scenario', 'water_air')]:
         _open(atlas_page, view, group)
