@@ -1112,6 +1112,31 @@ def test_a_river_through_lakes_is_one_river_from_its_farthest_source(world: Path
             "relation": "drains on as"} in tributary["related"]
 
 
+def test_dossier_seasons_share_one_temperature_grid_until_the_archive_changes(world, monkeypatch):
+    from world import seasonal_temperature
+    from world.gazetteer import _World
+
+    reader = _World(str(world))
+    loads = []
+    original = seasonal_temperature.season_temperature_grids
+
+    def counted(data):
+        loads.append(1)
+        return original(data)
+
+    monkeypatch.setattr(seasonal_temperature, "season_temperature_grids", counted)
+    first = reader.seasonal(15, 0)
+    assert first and reader.seasonal(15, 0) == first
+    assert reader.seasonal(-15, 0)
+    assert loads == [1]
+    archive = world / "world_data.npz"
+    other = world / "replacement.npz"
+    other.write_bytes(archive.read_bytes())
+    other.replace(archive)
+    assert reader.seasonal(15, 0) == first
+    assert loads == [1, 1]
+
+
 def test_southern_rivers_and_senses_use_the_local_season_names(world: Path):
     from world.gazetteer import _World, _climate_sections, _senses
     cell = {"coordinates": {"cell_center_latitude": -30.0},

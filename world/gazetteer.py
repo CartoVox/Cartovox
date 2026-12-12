@@ -560,6 +560,9 @@ class _World:
         self.dir = os.path.realpath(world_dir)
         # A pinned reading of the archive for many dossiers (bulk_world).
         self.scope = scope
+        self._season_stamp = None
+        self._season_grids = None
+        self._last_seasonal = None
         self.editing = False
 
     def _json(self, name: str, default: Any = None) -> Any:
@@ -1105,6 +1108,12 @@ class _World:
         path = os.path.join(self.dir, "world_data.npz")
         if la is None or lo is None or not os.path.isfile(path):
             return {}
+        stamp = stat_stamp(path)
+        if stamp != self._season_stamp:
+            self._season_grids = self._last_seasonal = None
+            self._season_stamp = stamp
+        if self._last_seasonal and self._last_seasonal[0] == (la, lo):
+            return self._last_seasonal[1]
         out: Dict[str, Dict[str, Optional[float]]] = {}
         try:
             import numpy as np
@@ -1129,7 +1138,9 @@ class _World:
                 # The seasons' one shared reading at the place's cell (the
                 # frame with the annual mean's fine detail), not its frame box's.
                 from .seasonal_temperature import season_temperature_grids
-                grids = season_temperature_grids(data)
+                if self._season_grids is None:
+                    self._season_grids = season_temperature_grids(data)
+                grids = self._season_grids
                 for season in SEASONS:
                     share = (raw[season] / total) if raw[season] and total else None
                     temperature = None
@@ -1147,6 +1158,7 @@ class _World:
                     }
         except (OSError, ValueError):
             return {}
+        self._last_seasonal = ((la, lo), out)
         return out
 
 
