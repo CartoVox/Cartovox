@@ -49,7 +49,12 @@ def test_other_worlds_show_beside_the_world_to_continue(returning_page):
         has_not=page.locator(f'[data-world-id="{continued}"]'))
     assert others.count() >= 2
     viewport = page.viewport_size
-    if viewport['width'] >= 900:
+    # The navigation rail takes space outside Continue's container.
+    width = hero.evaluate("""el => {
+        const style = getComputedStyle(el);
+        return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    }""")
+    if viewport['width'] >= 900 and width > 780:
         # The shelf's first row starts in the first view, with room to read it.
         top = others.first.bounding_box()['y']
         assert top <= viewport['height'] - 100, (top, viewport)
@@ -60,6 +65,12 @@ def test_other_worlds_show_beside_the_world_to_continue(returning_page):
         name = hero.locator('#library-continue-name').bounding_box()
         assert media['x'] > name['x'] + name['width']
         assert media['height'] >= 150
+    else:
+        body = hero.locator('.library-continue-body').bounding_box()
+        media = hero.locator('.library-continue-media').bounding_box()
+        assert media['y'] >= body['y'] + body['height'] - 1
+        others.first.scroll_into_view_if_needed()
+        expect(others.first).to_be_in_viewport()
     # Nothing in the band is cut off at any width.
     assert hero.evaluate('''el => [...el.querySelectorAll('h2, p, dt, dd, .btn, .eyebrow, strong')]
         .every(part => part.scrollWidth <= part.clientWidth + 1)''')
