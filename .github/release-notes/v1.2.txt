@@ -1,0 +1,245 @@
+CartoVox 1.2 — in development
+
+CartoVox 1.2 follows CartoVox 1.1.5, released on 7 December 2026.
+
+## Highlights
+
+- New world kind, Planet + ring
+- Ring systems: several rings in one world, seen together in 3D
+- Real Earth and Observed Earth, with Earth's natural names
+- A Back button, and a hover explanation on every control
+- Polish across Create, the World map, Sculpt and Climate
+
+## Getting around
+
+- Drag a World panel by its heading to dock it on the left, right or bottom of the map, or let it float; docked panels make room instead of covering the map, panels sharing an edge become tabs, and CartoVox remembers where you put each one. Sculpt, Render Studio, the inspectors and the workshops all dock this way, and each has a keyboard grip.
+- A Back button beside the logo, top left, takes you to the previous screen wherever you are, like a browser. Alt+Left and the mouse's back button do the same, and it asks first if you have unsaved changes.
+- Right-click the map (or press Shift+F10) and choose "New location here" to start a town at that spot. It opens straight in the City builder, and on a region map the town sits on the region's finer terrain.
+- Drag the title screen's globe, ring or torus to spin it. When you let go it coasts back into its slow turn.
+
+## Cities
+
+- Give a city an area as well as a population, in the City builder or on a settlement's gazetteer page. The plan aims for that area, then shows how much ground it covers and how densely people live, and warns when the density looks unlikely. Leave Area empty to plan as before.
+- Give a city a named style in the City builder: As grown, Star fort, Walled medina, Castle town, Roman castrum or Grid capital. Each sets the streets, walls, moat, castle or citadel and the mix of quarters, and the saved city keeps its style.
+- The Roman castrum and Grid capital are the rectangle they are walled by: their blocks fill it edge to edge, the castrum's two main streets run gate to gate through the forum, and the capital's palace precinct is a walled rectangle with its own gate.
+- Buildings now take their forms from lot, frontage and wealth: cottages are rectangles, larger town houses L/T/U plans, rich and medina houses closed courtyards, warehouses long halls; roof colours follow the climate and the building's wealth (thatch, tile, slate, plaster, lead and copper). The City builder's styles opt into the forms; As grown keeps its plan.
+- The Star fort's town wall is one continuous bastioned outline — curtain, flank, face, salient — with solid bastions, no round towers, gates at the middle of their curtains, a ravelin in the moat before every gate, and a glacis whose smooth outer edge the fields meet; every gate road runs on into the country.
+- A city's ground carries a deterministic wealth field: richer at its square, palace and main roads and on high riverside ground, poorer by the wall's trades and outside its gates. Rich blocks take fewer large garden plots, poor blocks narrow close-packed ones, and several small shanty clusters of huts grow beyond the gates and glacis; the medina's kasbah is a closed walled precinct at the town's edge.
+- The Star fort's ditch now scales with its fronts (about a seventh of a front), its gates stand at the middle of their curtains, and fields are clipped to the glacis's smooth outer edge.
+- The Grid capital's central square sits south of the palace gate, clear of the precinct, and the palace precinct is the capital's stronghold: no separate castle.
+- A planned square is now a real paved square: its buildings and streets stop at its frontage, high roads end at its edge, and its overlay is a light outline that no longer hides the names and buildings beneath it.
+- A star fort's bastions now have an earth terreplein, a short ramp from the town at the gorge and a few gun marks on their faces; at Blocks zoom they stay quiet flat earthworks.
+- Named styles size their squares to their tradition and people: a forum about an insula, a small medina courtyard, a capital parade, a castle town's long Strassenmarkt and the star fort's place d'armes. Paving, a fountain or well, trees along the edges and market stalls make them lived-in places, shown simply in the plan, the oblique view and the 3D model.
+- The city's names are placed once for the whole map: landmarks, then squares, districts and streets, each moved or hidden when it would collide, and none crosses a town wall. Generate is one undoable step that keeps the previous city, and the arterial editing line is no longer left across a finished plan.
+- Scene Studio's empty canvas now offers five ready-made places — Tavern, Market, Castle, Harbour and Battlefield — that lay a starting scene in one click and then get out of the way.
+- A scene's Time of day now sets its sun and its ambience together — Morning, Day, Evening or Night — and the height-and-shadow layer that carries it saves with the scene.
+- A scene hotspot can now carry a short game master's note — the password, the witness, the thing behind the door — kept with the saved map and shown in Scene Studio, never in the players' view.
+- A town planned with a named city style now saves as a Scene Studio scene: its illustrated sheet carries the city's buildings, roof ranges and market squares, with the style's minimal world context given the version and ground defaults the sheet validates.
+- The five ready-made scenes are lived-in places: textured cobbles, flagstones, grass, dirt and water underfoot; inns, houses and warehouses with the city builder's L/T/U/courtyard/long forms and climate roof colours; windows on every building; and tables, barrels, carts, stalls, tents, banners, trees and people enough to fill the street, market, quay and camp. The Preview grid starts off for a ready-made scene.
+- Scene lights now fall off as soft radial pools and stop at walls with a feathered edge, not hard wedges; away from the lamps Evening and Night go dark while lit windows carry a warm halo and pane of their own.
+- Starter buildings now have pitched, hipped roofs with a ridge along the long side, a sunlit and a shaded slope, climate roof materials and a door you can see. The Tavern street reads as a tavern, stable, smithy and courtyard house around an inn yard; Market and Castle get the same roofs and doors.
+- Harbour is a working quay: ships sit in the water alongside a dark stone lip with pilings, a mooring line and a gangplank, with warehouses behind. Battlefield has a red camp and a blue camp at opposite ends, two coloured banner groups, tents and fires each side, low broken ground and a ford between them. Every starter's buildings and props stay inside its canvas.
+- Harbour ships now lie wholly in the water at the quay face, each tied to a bollard and one with a gangplank; full-sized warehouses and a harbour office front a cobbled street and yard behind the quay, with stacked cargo, drying nets, a quay crane and a working crowd.
+- The five ready-made scenes now open at 3:2, the proportion of the Scene Studio view at desk and laptop widths, so the drawing fills the canvas instead of leaving a band below it.
+
+## Nations
+
+- Move a nation's capital to another of its settlements from the Nations panel or the settlement's gazetteer page. The former capital stays on the map as a city, and the move can be undone.
+
+## Chronicle
+
+- The Chronicle now prints a Player chronicle: a booklet of its eras and summaries, the realms and peoples, and the wars, plagues and famines a table could know. Author-hidden and GM-only events, secret blocks and a campaign’s unrevealed play stay out of the player copy.
+- A history run's events say what led to them. An event's Places & writing panel lists Because of (the famine, lost war or succession crisis behind it) and What it led to; click one to move the Chronicle to that event. The lesser events a told event names, such as a succession crisis, are filed in the Chronicle too. Run history again to see it.
+- A history run's eras are told: each era's summary says which realms rose and what they swallowed, which fell and to whom, what broke away, the plagues and the worst famine, and each era takes its own title (a great mortality, the rise of a realm, the fall of another) instead of "the years of breaking" again and again.
+- A realm's or settlement's page in the Compendium lists its history run under In the Chronicle: its wars, annexations, plagues and flights, each with what came of it. Click one to open it in the Chronicle; a realm with more than the page shows keeps its turning points across the years and says how many more the Chronicle holds.
+
+## Ringworlds
+
+- Planet + ring has its own card picture in Create.
+- New world kind, Planet + ring: a fully simulated planet paired with an inhabited ring under one star and one year. Choose an orbiting habitat, a spinning ring whose floor is home, or a tethered orbital ring with space elevators, or start from the Ruined home and Recovering home presets. The ring's shadow sweeps a seasonal belt across the planet while the planet eclipses and lights the ring at night; both bodies get their own maps, almanacs and exports, and appear together in the 3D System view, the title screen, the Library, search and the ring system sheet.
+- A new 1 AU ring preset. Wherever a ring's size is shown, the mapped stretch is labelled separately from the full circumference.
+- Ring Create's Advanced options add ocean trench relief, river catchment size and a greenhouse warming offset. Rings that don't use them build exactly as before.
+- A ring cut from a saved globe can keep that globe's biomes, not just its heights (off by default). While you pick the slice, a live strip shows the belt that will become the ring.
+- New ring edges and walls: shallow shelves or alternating spillways at the rim, terraced walls, a roofed dome that seals the air, and optional wear for old rings. Terrain, winds, transit, the flythrough and the cross-section all follow the walls you choose. Rings without these options build as before.
+- Rings can have a keel, a foundation layer under the floor. The cross-section now has a magnified, labelled inset of the thin rim layers, and you can open a 3D cutaway of the ring when your graphics settings allow it.
+- Ring Create's globe picker keeps the A and B labels readable at the globe's edge, shows the belt at its true width so you can see what ends up in the ring, and lets you place the seam with a click.
+- Reopening a saved ring as a variant now keeps every setting you chose.
+
+## Map looks
+
+- Four more projections for the World map, atlas and exports, alongside Mollweide and Robinson: Orthographic (the globe seen from space), Winkel tripel, Sinusoidal, and Interrupted Goode homolosine, whose lines and labels stop cleanly at its gaps.
+- Dymaxion (Fuller) projection with a seam editor. A glass d20 around the globe shows where the seams fall: drag it to turn it, watch the cuts coloured by how much land they cross, or ask it to keep the land whole. Then lay the 20 triangles out flat however you like. Your layout is saved with the world, and PNG, SVG and PDF exports use it, with labels kept inside each triangle and optional glue tabs and fold lines for a paper globe.
+- Seasonal plates: export any saved world as twelve monthly satellite-look plates plus a looping GIF. Snow cover comes and goes, the ground wets and dries, sea ice grows and melts, and vegetation greens about six weeks behind the weather. Each plate is drawn from the world's own simulated seasons, on planets and on ring, flat, torus and disc worlds, and the export shows its memory and time estimate first like other heavy jobs.
+- Import your own picture for a realm's, house's or settlement's arms, or a realm's flag (PNG, JPEG or SVG up to 4 MB). It shows everywhere the drawn design did: dossiers, the Compendium, the gazetteer, the dynasty poster, tokens and exports. "Use the designed flag" switches back. Imported SVGs are cleaned of scripts and outside links.
+- Reader's companion: choose many pages at once. Shift-click (or Shift-Space) chooses a range, Ctrl- or Cmd-click toggles one page, and Select all and Clear work on what Find shows, with a live count of the pages chosen.
+- Chronicle: drag an event's point or bar along the Gantt's years to move it in time. The date shows while you drag, Undo takes it back, and Left/Right nudge a focused event by a year.
+- The map's right-click menu and the Back button over a dialog now have a proper panel background; they were drawn see-through.
+- The Compendium has a Maps page with a Current day / Past eras switch: read the world as built, or each past era oldest first, with its map, events and dates and a link into the Chronicle.
+- Real Earth in one click: Quick Earth and Full Earth on Create, and a Real Earth card in Discover. The world is built on real Earth terrain (NOAA ETOPO 2022, at a quarter degree for Full) and then simulated as usual: climate, rivers, biomes, peoples, nations and stories. Peoples and places are invented; oceans, seas, ranges, rivers, deserts and lakes carry their real names (Natural Earth), which you can switch off. World health compares the result with the real Earth, and the dossier credits the data and says the climate is simulated.
+- Ring systems on Create keep each ring's candidates and the one you selected when you switch to another ring and back.
+- The "Your world is ready" screen no longer shows the previous picture at the sides of a narrower one (a ring's strip), and its heading starts clear of the Back arrow.
+- Explore in 3D: scrolling (a touchpad's two fingers or the wheel) now flies ahead and back, and sideways; Shift+scroll sets the speed. Before, scrolling only changed the speed, so it seemed to do nothing.
+- The start screen no longer flashes a ringworld's flat strip before its turning ring appears; the strip shows only where the ring is not drawn (reduced motion, Safe graphics, no WebGL2).
+- Real Earth now opens from its own button beside Surprise me on Create, and is no longer offered in Discover.
+- The Climate place is clearer: one scrolling column with a fixed head, the same headings and help in every section, one Apply bar that says what is pending, Share these rules in its own section, and every line in the interface language.
+- The Create ringworld preview, orbit diagram and cross-section now sit in their own boxes with captions below, so tilted rings no longer paint over labels.
+- Every button and option now explains itself on hover, in all six languages, and a check fails the build if a control ever ships without one.
+- Ring System view: a ring system opens on a live 3D view of all its rings round their star, each spinning and precessing toward syzygy and casting eclipse shadows; play, speed and a scrubber with the world's calendar, hover a ring for its size and day, click to descend into its map or Explore in 3D. The title screen turns all the rings together, and each world can be set to open straight on its ring map instead.
+- Real Earth regions: build one of eight named regions of Earth (Europe, Africa, Asia, the Mediterranean and more) or draw your own box, as an Observed or Simulated Earth, Quick or Full; the world opens on that region and its natural features carry their real names.
+- Observed Earth: Real Earth now offers two Earths. Observed Earth carries measured climate (1991-2020), mapped rivers and lakes on their real courses and shores, real land cover and every natural feature's real name (about 98% of climate zones and 45 of the 50 largest rivers match); Simulated Earth keeps Earth's terrain and generates a new climate on it. Peoples, nations and cities stay invented in both.
+- 3D terrain now shows flat worlds, doughnuts and the active ring of a ring system (it used to open on an error), and says why the globe view is not offered there.
+- Ring land variety: a ring's default belt now grows several curved continents with headlands, seas and island chains; four new land layouts, with archipelagos of curved island chains, volcanic peaks and reef lagoons; Vary the land (on by default) gives each candidate its own layout, continent count and land share, per ring; the Library card of a ring system pictures every ring and totals their geography.
+- One home per editor: Studios now lists only the makers (arms, flags, tokens, dynasties, faith and language trees, tongues), and each opens a window named after itself. Magic systems, pantheons and faction charts are lore you write, so their one door is under Your writing, beside Your lore. Search, the palette and dossiers still open the editor on the record you picked.
+- Ring systems come alive: neighbouring rings cast moving eclipse bands and tilted rings get orbital seasons, the Almanac tracks when the rings line up, an optional Shared story links peoples and search across rings, and each ring exports on its own or together on a one-page ring system sheet.
+- Ruined and recovering homes: ruin a copy of a world (or the world itself) and guide its recovery through four stages, from the map or a colony ring's sky; the Chronicle remembers the fall and the return, and the recovered world comes back to its living picture exactly.
+- Ring keel: a ringworld's floor can have a keel under its bedrock. The section and a new magnified inset draw walls, air, terrain, seas and keel at one true scale, a 3D cutaway opens on demand, and the hoop-stress reading now carries the keel's mass. Each ring in a system keeps its own keel.
+- Ring systems: build one world that is a named system of 2 to 5 named rings round a shared star, each with its own radius, width, tilt, spin and terrain and climate brief. Presets: coplanar nested, crossed (tilted, gimbal-like) and the primary / inner / middle / outer roles. A ring picker on the World map moves between the rings, and the Library card says how many rings the system has. Single rings and planets build exactly as before.
+- The Library opens with less to load: the Dymaxion editor, Measure and map notes now load with the world map, which keeps the Library's startup scripts back under budget (2,256,458 bytes against 2,280,000).
+- Names and descriptions: Rename everything and Describe everything are one sheet, with each thing's name, meaning and description on the same row. Both old doors open it.
+- Tags: name one, give it a colour and a short explanation, and put it on realms, cultures, faiths, species, places, characters, magic systems, pantheons, lore pages or scenes. A tag's page gathers everything it is on, and search, the Gazetteer and the web of relations show tags.
+- One Import/Export page: tick what to include, pick Blender, Unreal, Tabletop or Files, and export; formats that can come back are imported from the same page. Every older export button opens it with the right things ticked, and every export keeps its file name and contents.
+- One World reference page in Write: World charts, World facts and the physical dossier are one page with a short contents list, opened in place. Every old link, search result and tour step lands on its part of the page.
+- One Region place: Tools > Regions and Sculpt > Story's "Describe a region" are one panel. Draw a region (lasso, polygon, brush, circle or rectangle), name it, give it a kind (including biome), describe it and see how the description was read, all in one place; your descriptions and their region briefs sit together in one list.
+- One Climate place: Rain and warmth and the Climate Lab are merged. Read a season, change rain and warmth, try any setting with its maps, place one region, write the world's rules and keep the review bundle, all in one panel with one Climate tile.
+- Realms & geopolitics now lives in the gazetteer: each realm's name opens its full page (government, ruler, relations, disputes, arms and flag, print and exports), and the realm and culture lists fold by letter or branch and filter as you type.
+- Your writing has full Species & creatures and Religions tabs, like Cultures and Realms: search the list, open a page, and edit through the editor that already owns each entry. Faith names open their gazetteer page.
+- Detail on request: mark a stretch of the world in Sculpt, edit it at the world's working resolution, then bake it back at 2x, 4x or 8x detail. The World map and the globe outline any stretch that your edits have changed since its last bake, with a Bake button and an estimate of the time and memory it needs. Planets only for now; flat, ring and torus sheets say so.
+- Measured landforms: Sculpt has a library of 34 real landforms (craters, calderas, fjords, deltas, atolls, mesas and more, from a 13 km crater to the Andes) and 19 real island outlines. Place one at true size, turn it, set its opacity and blend (raise, lower, replace, max or min) and add jitter; it previews live on the globe and stays through rebuilds like your other sculpting. It works on flat, torus and ring sheets too. Data: NOAA ETOPO 2022 (CC0) and Natural Earth (public domain), bundled.
+- Paint biomes: in Sculpt and in Draw your world, paint a biome straight onto the land, give a biome your world's own name, and mark a biome region in Tools > Regions. The climate stays simulated; your paint is kept through rebuilds, and the map, cell inspector and gazetteer say where a biome is painted rather than simulated. Vegetation, settlements and the natural-colour map follow the paint.
+- Web of relations: separate sections for realms, cultures, people and languages, tie names that fit the pair (alliance, vassalage or war between realms; kin, mentor or rival between people), and points you can drag into an arrangement it remembers. Ties you already wrote keep their words.
+- Cultures and languages as trees: add your own cultures and subcultures, hide a generated culture (and bring it back), and add sub-languages that write in their tongue's script with their own grammar. Your additions follow their places through a rebuild. The Tongue studio now has a language and sub-language chooser at the top, so you make entries for each.
+- Succession laws: female-preference and female-only primogeniture join the Dynasty studio's laws, and you can write your own law. Give it a name and say who may inherit, whether the eldest, the youngest or an elected heir comes first, and whether siblings or cousins are in line. Existing thrones keep their law until you change it.
+- A tongue's Lexicon can import a dictionary from CSV, TSV or JSON. You see what will be added, updated or skipped before you apply, you choose how duplicate headwords are handled, and entries can carry a part of speech and notes. The Lexicon now also exports TSV and JSON, which import back unchanged.
+- Edit world setup reopens the Create steps for a saved world (ring, planet, disc, torus or flat) so you can change fundamentals such as swapping a ring's force fields for walls. Before you apply, it tells you whether the land stays, the rim is reshaped, or the terrain is regenerated. The world keeps its name, and your names, locked settlements and story pins follow the places that survive.
+- Ring and flat maps stay sharp when you zoom in. The terrain is shaded at screen resolution and rivers are drawn as smooth lines instead of blocky cells, and panning got smoother too.
+- Sharpen as I zoom no longer draws the map's cells as rectangles: zoomed in, the finer ground used to turn rough or smooth at each cell's edge, with straight seams between neighbours. It now fades from one cell's roughness to the next, as continent and region maps already did. This also applies to new region worlds and ring builds.
+- Sharpen as I zoom draws its valleys as continuous grooves. A channel running diagonally used to show as a dotted chain of bright and dark bumps, and channel floors rose and fell from one point to the next; now each valley runs downhill unbroken in any direction, without the small flat squares that used to sit along valley floors. This also applies to new region worlds and ring builds.
+- Planet palette: give a world alien colours (Red leaf, Violet, Blue-grey or Ochre) for its vegetation, rock, soil, ocean and sky across its maps, globe and exports. It changes only the look, never the world, and Earth stays the default.
+
+## Sculpting
+
+- Sculptor tool names, Lake suggestions included, now fit inside their buttons in every interface language: the palette lays out two tools a row when docked and one on a phone.
+- Every sculpt tool on the World, continent and region maps now sizes its brush in km or miles, following your units setting. The height brush has four modes: Relative, Set, Raise to and Lower to. Alt-click picks up the height under the cursor, and each world keeps a palette of six saved levels.
+- Click where a river should start and the Sculptor offers up to five downhill routes to the sea, a lake or a parent river. Pick one, or add a tributary the same way, and set how much it meanders, how wide its valley is and how deep it cuts. Apply carves the valley and re-runs the water, and the change can be undone.
+- Lake suggestions: the Sculptor highlights up to eight natural basins that could hold a lake. Pick one, set its water level in metres or feet, and stage it in one click. A rebuild fills it, and the edit can be undone or removed.
+- Coast lasso: draw a loop round a stretch of coast in any Sculptor (World, continent or region) to redraw its shoreline, with sliders for roughness, bay width, island size and shelf depth. Ground outside the loop stays as it was, and the loop is one edit you can undo or remove.
+- Deterrace smooths stepped, contour-like terrain into natural ramps, and Re-terrace turns slopes into steps of a height and softness you choose. Both work as brushes or on the whole map or region, and both can be undone or removed later.
+- A sculpt edit that rebuilds only its own area now matches a whole rebuild more closely: a river delta the edit reaches is built again instead of its valley flooding, and a lake the edit fills past its rim cuts its outlet as it would in a whole rebuild.
+- A local rebuild that adds or removes a lake no longer changes the population figures of nations far from the edit.
+- A sculpt edit near a lake's outlet that rebuilds only its own area no longer drowns a river valley under the sea where a whole rebuild keeps it as land.
+
+## Compendium
+
+- Story hooks and Faith questions open their own editors, and a world with no faith yet offers a form to write the first one.
+- In Lands, "Open a close-up here" and "Show on natural-regions map" now go to different places, and realms have a single Edit button.
+- Trade and economy says exactly which name, scale or lot a currency amount still needs, with a link to each.
+- History in the Compendium and Write › Chronicle are now one record: add, edit or remove events and change eras from either, see the change in the other at once, and undo from both. Events and eras saved before 1.2 carry over.
+- The Studios faith and language tree opens every time, so you can create religions and cults from it again.
+- Chronicle events can be clicked exactly where their dots are drawn, at any zoom, pan or screen scale.
+- Naming studio shows suggested names in full and previews one on the map and in its gazetteer entry. Apply keeps it, Cancel goes back, and the map doesn't reload.
+- Edit on a settlement, realm or tongue page now edits everything on that page in place: name, market, garrison, livelihood, cuisine, people and power, armies and fleets, trade, story material and connections. Every section's Edit opens the same editor and brings you back afterwards. A settlement's services, businesses and townsfolk are saved with it, and Scene Studio uses them when it builds the town.
+- Deposits: rename a kind of deposit everywhere at once (every "tin" becomes your own word), or edit all the deposits you've filtered in one go. Each batch is one undoable change.
+- Places of power can be edited from the Compendium or the Landmarks map, and dragged to a new spot with Undo. They stay put through rebuilds.
+- Trade flows has a Trade routes tab where you draw routes, move their waypoints, and edit their names and notes. Saved routes also appear in the Compendium.
+- World facts open on the Compendium page instead of jumping to the World tab, and you can sort and download them there.
+
+## Tongues
+
+- Compound name meanings read naturally now: a describing first root goes before its noun ("cold lake"), every root of a three-root name is heard (Selaglanduil keeps its holy mere), and a verb head reads as a place clause ("a trading place where something dreams wetly") instead of "dreams wetly of". Generated names are unchanged: the nicer reading only changes the meaning text, and the doubled-generic check still uses the old semantic reading.
+- A tongue's loan profile reads the plain letters inside cluster-like digraphs as well as the roots' sounds, so Khorash is no longer listed as lacking t when its own th roots use it.
+- A name means what its roots mean now. Give a root a new meaning in the Lexicon and every generated name built on it reads the new meaning in its gazetteer page, its roots and the Compendium; Restore puts the old one back. Worlds saved earlier stop doubling words in a meaning ("throne of of the underground"). A meaning you wrote for a name stays yours.
+- Each tongue says the world's names with its own sounds. A place's gazetteer page lists what every other tongue of the world calls it (a tongue with no z or no clusters says Gundzad its own way), a tongue's page shows the sounds it lacks and how it takes in its neighbours' names, and the gazetteer finds a place by a neighbour's name for it.
+- One voice for blended tongues: a new tongue that mixes flavours no longer prints a word from each (Shimafjord beside Higashistad). The lesser flavours lend their roots and meanings and the leading flavour says them its own way, so Japanese with a little Old Norse gives Wikahama and Sakiheima. A box on the tongue's card turns it off, the Lexicon marks each lent root with where it came from, and tongues saved before keep their words.
+
+## Exports
+
+- Export presets for Blender, Unreal, Tabletop and Files tick the right layers for you, and you can still adjust them before downloading one ZIP. Layers include a 16-bit heightmap with a JSON scale file (metres per pixel, lowest and highest point, projection), land, sea, water and biome masks, rainfall, temperature, night lights, and transparent river, contour and hillshade overlays.
+
+## Heavy jobs
+
+- Continent and region builds, refinements, large exports up to 16K, Render Studio renders and Deep Time runs now show roughly how long they will take and how much memory they need on your machine before they start. When there isn't enough free memory, the job doesn't start, and the message tells you a smaller option that fits.
+
+## Performance
+
+- The title screen's turning globe skips work it never shows, so it appears sooner.
+
+## Campaign
+
+- Moving a token on the Campaign map says how far it went and how long that takes: "The party: 212 km as the crow flies · On foot · about 7.9 days", with a button that puts those days on the clock (rations and water, weather and the world's clocks move with it). Each token has a pace (on foot, horseback, wagon, marching column, ship, griffon and more); parties walk, armies march and fleets sail unless you choose otherwise.
+- End session has Draft from the table: it writes what the table recorded into What happened for you to edit, the dates the session covered, how far each token travelled and between which towns, quests opened, done or failed, secrets found, battles fought and the places the party's fog revealed.
+
+## Polish
+- The printable session sheet and the Campaign Today card now read the same seven-day outlook, so their wet days, storm days and daily low-to-high range agree.
+- A respelled generated name now keeps following its roots when a Lexicon meaning changes; a meaning the author typed stays the author’s.
+- A frame-rate meter: press F8 anywhere (or Settings › Performance › Frame rate) to see, just below the header, how many frames CartoVox draws each second and the slowest one, so you can check how smoothly a map moves on your computer.
+
+- Seasons on land now run a few weeks behind the sun, as on Earth: spring is colder than autumn (by about 10-15 °C in Earth's continental interiors, where it used to be the same). Every world's climate changes; rebuild to see it.
+- Frozen ground thaws a little after the air instead of a whole season later, so a cold spring no longer sends all of the summer's snowmelt and rain straight to the rivers: northern soils stay wetter in summer and their rivers carry less.
+- Climate near the poles no longer streaks east–west: smoothing and moisture mixing now reach as far east–west as north–south on the ground, where the map's cells grow narrow, so polar rain, temperature and pressure lose their stripes along the map's rows. Every world's climate changes slightly; rebuild to see it.
+- The title screen no longer zooms on scroll; drag still spins the globe, and Explore in 3D opens from the world.
+- The title screen's planet turns slowly by itself again when you come back to the title (Back, or the logo): it stood still after the first visit. Reduced motion still keeps it still.
+- Create can fit the globe to your memory: Fit to my memory picks the finest grid whose measured peak fits the budget you set, names the grid and peak before building, and records them in the world's build history. Real Earth says when a finer grid resamples its 0.25° ground.
+- Zoomed Physical relief draws continuous mountain ridges: the shading no longer leaves little screen-aligned crosses over the peaks.
+- Real Earth with simulated water no longer floods the Congo, the Amazon, the Sudd or the land round Great Slave Lake: real rivers drain their basins and estuaries, so invented lake area falls from about 7-10 million km2 to 1.4 million, and Victoria, Tanganyika, Malawi and Winnipeg come back. Each lake now lives on its own simulated water budget, so a dry simulated climate shows as a smaller lake. Rebuild an Earth to see it.
+- Rivers near the poles run truly downhill: water is shared between the neighbouring cells that actually lie either side of the slope, where the map's cells grow narrow, so polar rivers no longer drift off their valleys and wander like rivers elsewhere. Rebuild a world to see it.
+- Real Earth keeps Vancouver Island an island: zoomed maps draw Earth's coast from Natural Earth's 1:10m land, about 1 km fine, so straits, inlets and islands narrower than a map cell (the Strait of Georgia, Johnstone Strait) keep their shape. Sculpted ground and worlds with a moved sea level keep their own coast.
+- Real Earth keeps its narrow straits open: where Juan de Fuca, the Dardanelles or a fjord is narrower than a map cell, the build no longer closes it, so the Strait of Georgia, Puget Sound and the Sea of Marmara stay sea instead of land below sea level dotted with square lakes. Earth's real low ground (the Dead Sea, Qattara) stays land. Rebuild an Earth to see it.
+- Deep-zoomed Real Earth coasts are curves: past the survey's 1 km steps the coast no longer runs in square steps (the Gulf of Urabá's end was drawn as a box), and zoomed relief no longer shows faint 1 px lines along the map's cell rows and columns.
+- Ice sheets no longer show dotted lines across them: a sheet's surface now rises smoothly from the ground along its edge instead of stepping where the nearest stretch of edge changes, as it did across Antarctica. On Observed Earth the ice sheets now cover the land the survey maps as ice, as the biome map does, instead of ending where simulated summers would melt them, which left a bare ring round Antarctica. Rebuild a world to see it.
+- Cold continents get their deep winters: far from open water the ground under a winter inversion runs colder than the air above it (Yakutia's midwinter about -33 °C, against Earth's -30), and a bay or enclosed sea that freezes no longer keeps its shores mild, so Hudson Bay, the Sea of Okhotsk and the Gulf of Bothnia ice over in winter. Rain still reads the air above the inversion, so the rain and the lakes stay as they were. Rebuild a world to see it.
+- Summer heat lows over the subtropical deserts are now shallow under the sinking air above them, so the Sahara and central Australia lose their invented summer rain (Lake Eyre's basin from 893 to 313 mm a year, against Earth's 251; the Sahara at 18-30° N from 231 to 125 mm). Rebuild a world to see it.
+- Real Earth with simulated climate gives its big rivers their real names far more often: a river now takes a name when the real river lies in its basin, it reaches the real mouth and its whole course, lakes included, keeps to the real river, instead of only when its last stretch below a lake followed the real valley. On a Quick Earth about 20 rivers carry real names instead of about 10, among them the Congo, Nile, Ob, Lena, Amur, Paraná, Volga and Danube; a small river beside a big river's mouth never takes its name. Rebuild an Earth to see it.
+- Real Earth can draw finer: the world's record (World overview, Real Earth) offers optional downloads of Earth's heights at 2 arc-minutes, 1 arc-minute and 30 arc-seconds (about 3.7, 1.8 and 0.9 km). Once one is installed, zoomed Real Earth maps and rings drawn from a Real Earth globe read it on Earth's own land and coast; nothing downloads until you click, every download is checked before it is installed, and Remove takes it away again.
+- Map layers' Download menu opens again: pressing it no longer starts dragging the panel instead.
+- The smallest window (960 x 640) is now checked on every screen: the Sculptor's pending-edits bar stays over the map and the Contagion origin list shows whole place names there.
+- Ringworlds built by older versions open again: a ring saved before its light source was recorded no longer fails to load its Library card.
+- Changing Map appearance keeps your view: the style, shallows and other looks redraw the same place at the same zoom, so options compare side by side instead of jumping back to the whole world.
+- Zoomed-in rivers follow the ground: past the point where the world's cells show, each river bends along the lower ground of the finer relief instead of running as a ruled line, keeping its saved course as the guide and meeting its tributaries where it did. Nothing saved changes.
+- No more perfectly round "nipple" peaks: one-cell height spikes are removed before smoothing, as survey data is cleaned, and volcanoes and seamounts grow as elongated shields with low rift ridges and, on the biggest, a summit caldera. Worlds change only when rebuilt.
+- Rings, Earth and 3D got a polish pass: ring flights return to the spot you picked, system titles show fully textured worlds, and Real Earth explains an invalid region before you build.
+- Create's After a fall choices (Living world, Ruined home, Recovering home) have their own labelled row under the planet types.
+- Write, the Compendium, the Gazetteer and Tags got a polish pass: links and tags open the right planet or ring, search keeps its place and focus, and every control explains itself on hover in all six languages.
+- Polish across Create: painted biomes and ring choices survive going back and forth, Real Earth's build buttons stay reachable, and candidate cards and workshop settings read clearly in small windows.
+- A ringworld drawn from a saved globe is as detailed as the ring itself: the build reads the globe at the ring's own cell size along the belt it covers, Real Earth from its quarter-degree survey (the Strait of Gibraltar opens, Britain keeps its isles) and a generated globe re-simulated there at 2x to 8x. The quick candidates still read the globe's own cells. Rings change only when rebuilt.
+- Polish across the World map, Sculpt, Story and Climate: Climate and Coast Lab apply exactly the preview you see, a ring's 3D terrain shows its floor at the right scale, and map, Sculpt, Atlas and Campaign controls fit smaller windows and every language.
+- Create's Fit to my memory card shows its time and memory as soon as the Build step opens, instead of "Checking…" until you pick it.
+- Sharpen as I zoom no longer draws dead-straight dotted grooves round a filled hollow: the water a hollow holds at the world's level now fades back to the ground round its cells instead of ending in a cliff along a cell edge. Nothing saved changes; region worlds built from now on use the same ground.
+- Sharpen as I zoom no longer draws a ladder of beads beside a river where the World map's course crosses fine ridges: ground the water crosses uphill is no longer dug into a deep pit between uncut knobs. Nothing saved changes; region worlds built from now on use the same ground.
+- Sharpen as I zoom keeps a world's ice sheets: zoomed in, Antarctica and Greenland stay ice, as the World map draws them, instead of turning to bare rock threaded with rivers. Nothing saved changes.
+- The "tools to try" line on the World map moves aside when the bar beside it grows, so it no longer covers Chronicle on a region world's home map.
+- Opening a region world's Atlas no longer starts drawing a dozen plates of its hidden planet in the background; the Atlas shows the region's own plates straight away.
+- A region world's Compendium is about its region: its overview, questions, story hooks, peoples, places of power and featured realm name only the realms, peoples and places the region holds, not the rest of the hidden planet.
+- A region world's Compendium home page shows the region's own map, and its Browse shelves count and list what lies in the region rather than across the hidden planet. "Show the planet" turns the home page to the planet it was cut from, and its pages open as before. A crowned region, a realm the planet never knew, asks its own questions and offers its own story hooks, from its crown, lords, harbours, crossings and castles.
+- A region world's Library card counts the region's own build in its build time, not only the hidden planet it was cut from.
+- A river's mouth is where its drawn line ends: the coast cell its line reaches, not a point offshore, and a river that runs into a lake draining to the sea ends in that lake, with the lake's outlet said in its Compendium page. The gazetteer's Show on map pins the drawn end. (Rebuild an older world to refresh its rivers.)
+- Discover gives each world's size on disk as its build measured it, not the general estimate for its size class, which ran below it for nearly half the worlds.
+- Create's disk estimate is measured afresh on 66 saved worlds: Sketch 90 to 190 MiB, Quick 155 to 365 MiB and Full 360 MiB to 1 GiB before plates, where nearly half of the worlds saved more than the old figures; a flat world is quoted its own, about a quarter of a globe's. The low-disk warning reads the same figures.
+- A manuscript brought in from Word, Markdown or another file keeps its scenes: scene-break lines such as * * *, *** or # start a new scene, so a book exported from CartoVox and imported again comes back with every scene where it was.
+- A long chapter name wraps onto a second line above the editor instead of being cut off with "…" when a side panel such as Insights is open.
+- Numbered chapters count only chapters: a Prologue, an Epilogue or an imported Front matter no longer takes a number, so a book that opens with a Prologue starts at Chapter 1 in Read, print and every export.
+- Chapter and book titles keep their punctuation: "Chapter 1: Where?" no longer reads "Chapter 1- Where" in the binder, Read and every export. Only the file on disk takes the safe name.
+- An imported book is named after its own title: the Title in a Word file's properties, a paragraph in Word's Title style or a "# Title" heading opening a Markdown file, and that heading is no longer a one-line Front matter chapter. A file with none keeps its file's name.
+- Create's route title ("Generate a world · Writing and world building") now follows a language switch at once instead of staying in the old language until Create was reopened.
+- Memory and disk sizes in Create, Real Earth and Settings › Storage are written with your language's decimal mark ("14,1 GiB" in German) instead of always with a point.
+- The Sharpen as I zoom hint now says it applies when Map detail is a chosen level (2x, 3x or 4x): on Auto, Physical relief draws its own detail tiles instead.
+- A world's Update to this version plan lists only the changes for its kind of world: an invented world is no longer told about Real Earth's straits, flat worlds, rings or doughnut planets.
+- World map names keep a little clear of the map's edge instead of sitting on it with their outline cut.
+- Campaign's Present player view fills the window again: the players' map was squeezed into a narrow strip at the left edge, with the section bar left showing beside it.
+- Campaign: Undo last recorded move also covers the fog the move cleared, so a party dragged too far shows the players nothing it passed; and a party from a starter or a template can undo its very first move.
+- The alpine zone needs a cool summer as well as height: a desert planet's high plains, or a pangaea's lake country, with 20 °C summers are no longer drawn as a belt of bare alpine rock round the poles.
+- No town, city or realm seat is founded on an ice sheet or on ground whose warmest month never thaws: a tidally locked world's night side and a snowball's ice stay empty, and people gather on the open ground. Realms divide the ground people can live on, so an empty ice cap no longer adds realms elsewhere.
+- An open ocean is no longer named a strait, a bay or a gulf: those words now go only to waters a coast really encloses.
+- A sea that never thaws is drawn as ice: a snowball's frozen oceans are pale pack ice on the Physical relief and Biomes maps, as on the Sea ice layer, instead of open blue water. Rebuild a world to see it on its saved maps.
+- A flat world's rivers curve at zoom as a globe's do, instead of running in straight legs with 45° and 90° corners.
+- A curved name the map's projection squeezes, near a pole or the map's edge, is set smaller to fit its line, or left out, instead of losing its letters past the line's ends ("XENB" for Rixenbar).
+- The inland sea a world is made for is named on the whole-world view: the largest sea's name no longer waits for a closer zoom because it is set in larger type.
+- No name is drawn through a town's dot: a town's name moves to the left of, above or below its own dot instead, so names no longer look broken or doubled ("Rhosamro h").
+- A continent's name moves aside from the towns it would cross on the Settlements map, instead of being drawn over their names or left out.
+- Campaign at the smallest window (960 x 640): the open desk now sits beside the map instead of over it, so you can place and drag tokens and press Present player view without closing it; a move's note folds away when you pick the next map tool, and the Back button no longer covers the first letter of the players' title.
+- Chronicle's Multi-track timeline reads after a Living History run: each realm of the run is a bar from its founding to its end, crowded events gather into counted clusters that zoom in when you choose them, names are drawn whole or not at all, and choosing an event draws arrows to what led to it and what it led to.
+- Choosing an event in Chronicle's Read (its row, its point on the map, or its entry in Event views) now reads it first: its account, what it came of and what it led to, with Edit event beside its title. Choosing an event while Edit is open still edits it.
+- While the Chronicle reads a world's history it says so, instead of showing "No historical eras yet" with Write the first era and Run history ready to press for a moment.
+
+## Translations
+
+- Layout names, Area preview notes and the About version fallback now follow your interface language, even when you switch it live.

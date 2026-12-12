@@ -52,21 +52,21 @@ RETIRED_SINCE_BASELINE: dict[str, dict[str, str]] = {
     # of its own. The Updates row's one remaining action is recorded as a
     # rename, not a retirement, because finding a newer build still works.
     "controls": {
-        # 1.1.6 (8 December 2026): the owner approved retiring Realms &
+        # 1.2 (8 December 2026): the owner approved retiring Realms &
         # geopolitics into the gazetteer's realm pages, which say more. The
         # nav entry is gone; realm names and capitals open their gazetteer
         # pages, and the realm shelf is the gazetteer's Realm, A to Z list.
         "data:a:data-view=realms": (
-            "1.1.6 navigation consolidation (2026-12-08): Realms & "
+            "1.2 navigation consolidation (2026-12-08): Realms & "
             "geopolitics is retired into the gazetteer's realm pages; the "
             "Compendium's Gazetteer holds the realm shelf and every realm's "
             "page."),
-        # 1.1.6 (9 December 2026, UF20): World charts, World facts and the
+        # 1.2 (9 December 2026, UF20): World charts, World facts and the
         # Physical dossier are one World reference page in Write. The
         # separate Physical dossier entry is gone; the page keeps its
         # contents list and its Markdown, links and print unchanged.
         "data:a:data-view=raw_dossier": (
-            "1.1.6 navigation consolidation (UF20, 2026-12-09): the "
+            "1.2 navigation consolidation (UF20, 2026-12-09): the "
             "Physical dossier is a section of the one World reference page "
             "in Write, beside World charts and World facts; its Markdown, "
             "wiki links and print are unchanged."),

@@ -816,9 +816,9 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
     'GET /api/worlds/{world_id}/planet-terrain3d': "TS1: the title screen no longer zooms into Explore in 3D; the planet terrain3d payload served only that descent.",
-    "data:a:data-view=charts": "1.1.6 navigation consolidation (UF20, 2026-12-09): World charts, World facts and the Physical dossier are one World reference page in Write, with a contents list to each section; the separate charts page is gone and the merged page is essential.",
+    "data:a:data-view=charts": "1.2 navigation consolidation (UF20, 2026-12-09): World charts, World facts and the Physical dossier are one World reference page in Write, with a contents list to each section; the separate charts page is gone and the merged page is essential.",
     "data:a:data-view=descriptions": (
-        "1.1.6 names and canon: Describe everything is the Names and descriptions "
+        "1.2 names and canon: Describe everything is the Names and descriptions "
         "sheet (data-view=renames). The old view id still opens that sheet, on the kind the door asked for."
     ),
     "geojson-features": "The select became a named group with direct All, Just rivers and Just outline export actions.",

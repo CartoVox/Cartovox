@@ -2,7 +2,7 @@
 
 import re
 
-APP_VERSION = "1.1.6"
+APP_VERSION = "1.2"
 APP_DISPLAY_NAME = "CartoVox"
 # The Delta programme for invited testers ended with Delta V16.1. From 1.0,
 # every build is a stable release anyone may open. APP_VERSION supplies the

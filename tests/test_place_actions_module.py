@@ -216,7 +216,7 @@ def test_every_tool_says_what_it_operates_on():
     assert "btn-flat-explore3d" in result["grouped"]
     assert "btn-ringworld-arch" in result["grouped"]
     # UF21 merged the old Climate tile into the Climate Lab's one place.
-    # 1.1.6 adds Ruined home to Simulation.
+    # 1.2 adds Ruined home to Simulation.
     assert "btn-ruin-home" in result["grouped"]
     assert len(set(result["grouped"])) == result["tools"] == 33
     # Closer maps after Inspect and Artwork after Viewing, so the three

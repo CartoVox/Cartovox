@@ -93,17 +93,17 @@ Intel Mac and AppImage users can install updates from the release page.
 | Other glibc 2.34+ x86-64 | `CartoVox-1.1.5-Linux-x64-glibc2.34-portable.tar.gz` |
 | Single-file Linux app, glibc 2.34+ x86-64 | `CartoVox-1.1.5-Linux-x86_64.AppImage` |
 
-CartoVox 1.1.6 is being built. These are the planned names for its
+CartoVox 1.2 is being built. These are the planned names for its
 installers; they are not downloads yet.
 
 | Platform | Installer |
 | --- | --- |
-| macOS (Apple Silicon) | `CartoVox-1.1.6-macOS-arm64.dmg` (upcoming) |
-| macOS (Intel) | `CartoVox-1.1.6-macOS-x64.dmg` (upcoming) |
-| Windows x64 | `CartoVox-1.1.6-Windows-Setup.exe` (upcoming) |
-| Debian 12+ / Ubuntu 22.04+ x64 | `CartoVox-1.1.6-Linux-x64.deb` (upcoming) |
-| Other glibc 2.34+ x86-64 | `CartoVox-1.1.6-Linux-x64-glibc2.34-portable.tar.gz` (upcoming) |
-| Single-file Linux app, glibc 2.34+ x86-64 | `CartoVox-1.1.6-Linux-x86_64.AppImage` (upcoming) |
+| macOS (Apple Silicon) | `CartoVox-1.2-macOS-arm64.dmg` (upcoming) |
+| macOS (Intel) | `CartoVox-1.2-macOS-x64.dmg` (upcoming) |
+| Windows x64 | `CartoVox-1.2-Windows-Setup.exe` (upcoming) |
+| Debian 12+ / Ubuntu 22.04+ x64 | `CartoVox-1.2-Linux-x64.deb` (upcoming) |
+| Other glibc 2.34+ x86-64 | `CartoVox-1.2-Linux-x64-glibc2.34-portable.tar.gz` (upcoming) |
+| Single-file Linux app, glibc 2.34+ x86-64 | `CartoVox-1.2-Linux-x86_64.AppImage` (upcoming) |
 
 
 For scale, the **Delta V15 (0.9.16)** installers measure: macOS disk image
