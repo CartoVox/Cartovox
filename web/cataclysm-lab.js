@@ -986,11 +986,33 @@
           <span>${escapeHtml(parts.join(' · '))}</span></span></li>`;
       }
 
+      /* An eruption exports as the map plays it, square about the vent and
+         at up to 96 frames between its saved ones; the others as the
+         scrubber's frames over a relief map. */
+      function exportFits(eruption) {
+        const box = node('cataclysm-animation-export');
+        const note = box?.querySelector?.('.side-note');
+        const frames = node('cataclysm-animation-export-frames');
+        if (note) {
+          const text = eruption
+            ? 'The eruption as the map plays it, framed on the vent: ground, flows, ash and towns, with the time beneath.'
+            : 'The frames as the scrubber shows them, over a plain relief map with the time beneath.';
+          note.setAttribute('data-i18n', text);
+          note.textContent = t(text);
+        }
+        if (frames) {
+          frames.max = eruption ? '96' : '24';
+          if (eruption && Number(frames.value) === 24) frames.value = '48';
+          if (!eruption && Number(frames.value) > 24) frames.value = '24';
+        }
+      }
+
       function renderResult() {
         const reading = lab.reading;
         const host = node('cataclysm-result');
         if (!host || !reading) return;
         host.hidden = false;
+        exportFits(reading.kind === 'eruption');
         const layers = node('cataclysm-layer');
         if (layers) {
           layers.innerHTML = reading.layers.map(id => `<option value="${id}">${escapeHtml(t(reading.kind === 'impact' && id === 'winter' ? 'Impact winter' : LAYERS[id]))}</option>`).join('');

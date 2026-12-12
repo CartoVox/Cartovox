@@ -95,6 +95,24 @@ def test_real_saved_animation_decodes_and_keeps_every_numerical_field(sources, k
     assert not list(Path(current.output_root).glob(".animation-*"))
 
 
+def test_an_eruption_is_filmed_on_its_vent_between_its_saved_frames(sources):
+    # An eruption is drawn as the map plays it, square about the vent, at
+    # as many frames as asked (world/eruption_film.py).
+    event = {"kind": "eruption", "lat": 30.0, "lon": 15.0, "volume_km3": 2, "magma": "basalt"}
+    current = spec(sources, "cataclysm", frames=40, event=event)
+    assert current.options["film"] is True and current.frames == 40
+    archive = sources[1] / "world_data.npz"
+    before = archive.read_bytes()
+    frames = list(animations.source_frames(current))
+    assert len(frames) == 40 and {frame.size for frame in frames} == {(640, 640 + 48)}
+    first, last = (np.asarray(frame)[48:] for frame in (frames[0], frames[-1]))
+    assert not np.array_equal(first, last)
+    # Lava glows at the vent, in the middle of the square, by the end.
+    middle = last[310:330, 310:330].reshape(-1, 3).astype(int)
+    assert (middle[:, 0] - middle[:, 2]).max() > 60
+    assert archive.read_bytes() == before
+
+
 def test_chronicle_borders_step_through_the_dated_years(sources):
     current = spec(sources, "chronicle-borders", frames=5)
     assert current.options["years"] == [0, 8, 15, 22, 30]

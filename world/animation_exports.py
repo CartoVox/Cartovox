@@ -183,9 +183,16 @@ def prepare(source_dir, output_root, animation_id, body) -> AnimationSpec:
             # A Cataclysm Lab event played over the saved ground: its own
             # frames, as the panel's scrubber shows them (world/cataclysm.py).
             from .cataclysm import FRAMES, clean_event
-            frames = min(frames, FRAMES)
-            options = {"event": clean_event(body.get("event") or {}),
-                       "indices": np.linspace(0, FRAMES - 1, frames).round().astype(int).tolist()}
+            event = clean_event(body.get("event") or {})
+            if event["kind"] == "eruption":
+                # An eruption is filmed on its own square about the vent,
+                # as the panel plays it (world/eruption_film.py), at any
+                # number of frames between its saved ones.
+                options = {"event": event, "film": True}
+            else:
+                frames = min(frames, FRAMES)
+                options = {"event": event,
+                           "indices": np.linspace(0, FRAMES - 1, frames).round().astype(int).tolist()}
         elif kind == "weather-year":
             from .weather_year import LAYERS
             layer = str(body.get("layer") or "rain")
@@ -694,6 +701,12 @@ def source_frames(spec, check=lambda: None):
         for picture, text in animation_frames(spec.source_dir, spec.options, spec.frames, spec.width):
             check()
             yield caption(picture, spec.width, text)
+        return
+    if spec.kind == "cataclysm" and spec.options.get("film"):
+        from .eruption_film import film
+        for picture, text in film(spec.source_dir, spec.options["event"], spec.frames, spec.width):
+            check()
+            yield caption(picture, spec.width, text, aspect=1.0)
         return
     if spec.kind == "cataclysm":
         from .cataclysm import caption as event_caption, frame_image, relief_base, simulate
