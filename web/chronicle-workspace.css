@@ -95,10 +95,16 @@
    column. Nothing floats in a shadowed box. */
 #app .chronicle-stage { padding-top: var(--space-5); }
 #app .chronicle-head { flex-wrap: wrap; row-gap: var(--space-3); margin-bottom: var(--space-4); }
-#app .chronicle-head > div:first-child { flex: 1 1 28rem; min-width: 0; }
+/* Printing belongs beside the title so the playback controls keep their
+   full row, including Read by on a laptop. */
+#app .chronicle-title-row {
+  flex: 1 1 28rem; min-width: 0;
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3);
+}
+#app .chronicle-title-row > div { flex: 1 1 16rem; min-width: 0; }
 /* Under 760 px the head stacks (styles.css .page-head.compact), where a
    28rem basis became 28rem of empty height above the bar. */
-@media (max-width: 760px) { #app .chronicle-head > div:first-child { flex-basis: auto; } }
+@media (max-width: 760px) { #app .chronicle-title-row { flex-basis: auto; } }
 #app .chronicle-head .chronicle-playback-controls { flex-wrap: wrap; column-gap: var(--space-2); }
 /* The views, playback and Read by share one row at 1280 px: Multi-track
    timeline and Design calendars on the bar left Read by a row of its own. */
