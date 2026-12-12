@@ -128,7 +128,10 @@ def test_camera_gradients_hover_lettering_and_moving_lens(atlas_page,tmp_path):
     assert page.evaluate('state.mapLettering')==dict(text=False,icons=True,fixedSize=True,textSize=1.4,iconSize=1.5)
     glyph=page.locator('#lore-map-overlay .lore-marker-glyph').first
     height=glyph.bounding_box()['height']
-    page.locator('#btn-zoom-out').click(click_count=6);app.wait_for_map_ready()
+    # Saved views can reopen with both lettering and Real detail docked.
+    # Step out from Fit so this always tests a glyph below fit scale.
+    page.locator('#btn-zoom-reset').click();app.wait_for_map_ready()
+    page.locator('#btn-zoom-out').click();app.wait_for_map_ready()
     assert page.evaluate('state.mapZoom')<1
     assert glyph.bounding_box()['height']==pytest.approx(height,abs=1)
     page.locator('#btn-zoom-reset').click();app.wait_for_map_ready()
