@@ -37883,6 +37883,7 @@
     "{choice}, completes the grade from {origin}": "{choice}, completa o grau a partir de {origin}",
     "{choice}, on top of {origin}": "{choice}, sobre {origin}",
     "{choice}, set in your brief": "{choice}, definido na sua proposta",
+    "{city}: {stage}": "{city}: {stage}",
     "{class}-type {kind} · {temperature} K": "{kind} do tipo {class} · {temperature} K",
     "{climate} ({code})": "{climate} ({code})",
     "{climate} across {where} of the largest continent": "{climate} {where} do maior continente",

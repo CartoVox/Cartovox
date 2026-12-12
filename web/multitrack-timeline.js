@@ -357,7 +357,7 @@
       const selectable = (item, cls, inner, extra = '') => `<g class="mt-item ${cls} is-${esc(item.lane)}${item.kind ? ` is-kind-${esc(item.kind)}` : ''}`
         + `${highlightIds.has(item.id) || flaggedIds.has(item.id) ? ' is-flagged' : ''}${item.id === selectedId ? ' is-selected' : ''}"`
         + ` data-mt-item="${esc(item.id)}" tabindex="0" role="button" aria-pressed="${item.id === selectedId}"${extra}>`
-        + `<title>${esc(`${item.title} · ${yearsText(item)}${item.subtitle ? ' · ' + t(item.subtitle) : ''}`)}</title>${inner}</g>`;
+        + `<title>${esc(`${item.title} · ${yearsText(item)}${item.subtitle ? ' · ' + (item.lane === 'cities' ? item.subtitle : t(item.subtitle)) : ''}`)}</title>${inner}</g>`;
 
       for (const era of eras) {
         const x1 = Math.max(plotLeft, xOf(era.start_year)), x2 = Math.min(plotRight, xOf(era.end_year));
@@ -496,7 +496,7 @@
         const res = await globalThis.fetch(`/api/worlds/${encodeURIComponent(worldId)}/multitrack-timeline`);
         const body = await res.json();
         if (!res.ok) throw new Error(body.error || t('Could not load timeline.'));
-        data = body;
+        data = globalThis.AtlasInterfaceLanguage?.sayAll?.(body) ?? body;
         if (!(data.items || []).some(row => row.id === selectedId)) selectedId = '';
         renderLaneToggles();
         syncLinkSelectors();
@@ -527,7 +527,7 @@
         });
         const body = await res.json();
         if (!res.ok) throw new Error(body.error || t('Could not save causal link.'));
-        data = body;
+        data = globalThis.AtlasInterfaceLanguage?.sayAll?.(body) ?? body;
         renderIssues();
         render();
         if (statusEl) statusEl.textContent = t('Causal link added.');

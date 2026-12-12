@@ -184,3 +184,24 @@ def test_history_only_timeline_does_not_build_scene_place_catalogues(tmp_path, m
     monkeypatch.setattr(timeline.gz, "build_gazetteer_index", unnecessary)
     monkeypatch.setattr(timeline, "_settlement_foundings", unnecessary)
     assert timeline.build(str(tmp_path))["items"] == []
+
+
+def test_city_titles_translate_stages_but_keep_place_and_event_names(tmp_path, monkeypatch):
+    from world import city_world
+
+    city = {"name": "Village", "growth": [
+        {"kind": "began", "year": 10},
+        {"kind": "stage", "year": 20, "name": "Market town"},
+        {"kind": "walls", "year": 20},
+        {"kind": "burnt", "year": 30, "title": "Fire"},
+        {"kind": "burnt", "year": 40},
+    ]}
+    monkeypatch.setattr(city_world, "cities_index", lambda path: [{"place_id": "a"}])
+    monkeypatch.setattr(city_world, "place_city", lambda path, place: city)
+    rows = mt._city_growth_items(str(tmp_path))
+    assert rows[0]["title"] == "Village: Hamlet"
+    titles = [row["i18n"]["title"] for row in rows]
+    assert all(t["key"] == "{city}: {stage}" and t["values"]["city"] == "Village" for t in titles)
+    stages = [t["values"]["stage"] for t in titles]
+    assert stages[3] == "Fire"
+    assert [s["key"] for s in stages if isinstance(s, dict)] == ["Hamlet", "Market town", "Walls", "Fire"]

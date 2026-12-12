@@ -209,6 +209,7 @@ MAX_CITIES = 60
 def _city_growth_items(world_dir: str) -> List[Dict[str, Any]]:
     """The Cities lane: each planned city's dated stages and burnings."""
     from .city_world import cities_index, place_city
+    from .ui_text import Text
     out: List[Dict[str, Any]] = []
     try:
         rows = cities_index(world_dir)
@@ -230,11 +231,15 @@ def _city_growth_items(world_dir: str) -> List[Dict[str, Any]]:
             if entry["kind"] in ("began", "stage"):
                 after = next((s for s in stages if float(s["year"]) > start), None)
                 end = float(after["year"]) if after else start + 10.0
-                stage = entry.get("name") or ("Hamlet" if entry["kind"] == "began" else str(entry["stage"]))
+                stage = Text(entry["name"]) if entry.get("name") else (
+                    Text("Hamlet") if entry["kind"] == "began" else str(entry["stage"]))
             else:
-                end, stage = start, entry.get("title") or entry["kind"]
+                end = start
+                stage = entry.get("title") or (Text("Walls") if entry["kind"] == "walls" else Text("Fire"))
+            title = Text("{city}: {stage}", city=city["name"], stage=stage)
             out.append({"id": f"city:{row['place_id']}:{k}", "lane": "cities",
-                        "title": _clean_text(f"{city['name']}: {stage}", 120), "start_year": start, "end_year": end,
+                        "title": _clean_text(title, 120), "i18n": {"title": title.message()},
+                        "start_year": start, "end_year": end,
                         "subtitle": city["name"], "detail": _clean_text(details.get(id(entry), ""), 200),
                         "kind": f"city-{entry['kind']}", "place_id": row["place_id"]})
     return out

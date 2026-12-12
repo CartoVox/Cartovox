@@ -22,8 +22,8 @@ def test_multitrack_timeline_opens_zooms_and_toggles_swimlanes(atlas_page):
     dialog = page.locator("#multitrack-timeline-dialog")
     expect(dialog).to_be_visible()
 
-    # All 5 swimlane toggles appear once loaded.
-    for lane_id in ("realms", "wars", "characters", "faiths", "chapters"):
+    # All 6 swimlane toggles appear once loaded.
+    for lane_id in ("realms", "wars", "characters", "faiths", "chapters", "cities"):
         expect(page.locator(f'input[data-mt-lane-toggle="{lane_id}"]')).to_be_visible(timeout=15_000)
 
     # SVG timeline renders swimlanes and responds to scale changes (millennia -> days) and zoom.
