@@ -12,10 +12,6 @@ from __future__ import annotations
 
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Set
 
-MAX_GENERATIONS = 3
-MAX_PEOPLE = 400
-
-
 def _names(value: Any) -> List[str]:
     return [part.strip() for part in str(value or "").replace(";", ",").split(",") if part.strip()]
 
@@ -24,7 +20,7 @@ def graph(characters: Iterable[Mapping[str, Any]]) -> Dict[str, Any]:
     """Everyone the character pages name, and how they are related."""
     people: Dict[str, Dict[str, Any]] = {}
     lookup: Dict[str, str] = {}
-    rows = list(characters)[:MAX_PEOPLE]
+    rows = list(characters)
     for row in rows:
         fields = row.get("fields") or {}
         people[row["id"]] = {"id": row["id"], "name": row["name"], "page": True,
@@ -57,7 +53,7 @@ def graph(characters: Iterable[Mapping[str, Any]]) -> Dict[str, Any]:
                 spouses.setdefault(own, set()).add(spouse)
                 spouses.setdefault(spouse, set()).add(own)
     # A child with no house of its own is of its first-named parent's house.
-    for _ in range(MAX_GENERATIONS * 4):
+    while True:
         changed = False
         for child, named in parents.items():
             if people[child]["house"]:
@@ -94,22 +90,33 @@ def relatives(g: Mapping[str, Any], key: str) -> Dict[str, List[str]]:
             "siblings": siblings, "house": kin}
 
 
-def tree(g: Mapping[str, Any], key: str, up: int = 2, down: int = 2) -> Dict[str, Any]:
-    """The person's family, generation by generation: their ancestors ``up``
-    and descendants ``down``, with every spouse beside the one they married."""
-    up, down = min(up, MAX_GENERATIONS), min(down, MAX_GENERATIONS)
-    generation: Dict[str, int] = {key: 0}
-    frontier = [key]
-    for level in range(1, up + 1):
-        frontier = [parent for child in frontier for parent in g["parents"].get(child) or []
-                    if parent not in generation]
-        for parent in frontier:
-            generation[parent] = -level
-    frontier = [key]
-    for level in range(1, down + 1):
-        frontier = [child for parent in frontier for child in children_of(g, parent) if child not in generation]
-        for child in frontier:
-            generation[child] = level
+def tree(g: Mapping[str, Any], key: str, up: int = 2, down: int = 2, *,
+         include_siblings: bool = False) -> Dict[str, Any]:
+    """Read the requested depth. Each person appears once, including in cyclic old pages."""
+    if key not in g["people"]:
+        raise KeyError(key)
+    generation = {key: 0}
+    children = {}
+    for child, parents in g["parents"].items():
+        for parent in parents:
+            children.setdefault(parent, []).append(child)
+
+    def expand(links, depth, direction):
+        frontier = {key}
+        for level in range(1, depth + 1):
+            frontier = {other for node in frontier for other in links.get(node, ())
+                        if other not in generation}
+            if not frontier:
+                return False
+            generation.update((node, direction * level) for node in frontier)
+        return any(other not in generation for node in frontier for other in links.get(node, ()))
+
+    more_up = expand(g["parents"], up, -1)
+    more_down = expand(children, down, 1)
+    if include_siblings:
+        for parent in g["parents"].get(key, ()):
+            for sibling in children[parent]:
+                generation.setdefault(sibling, 0)
     # A descendant's other parent stands beside the one it descends from.
     for person, level in list(generation.items()):
         if level > 0:
@@ -124,4 +131,4 @@ def tree(g: Mapping[str, Any], key: str, up: int = 2, down: int = 2) -> Dict[str
               if b in generation and a < b]
     nodes = [{**g["people"][person], "generation": level} for person, level in generation.items()]
     nodes.sort(key=lambda node: (node["generation"], _order(g, node["id"])))
-    return {"root": key, "nodes": nodes, "edges": edges}
+    return {"root": key, "nodes": nodes, "edges": edges, "more_up": more_up, "more_down": more_down}

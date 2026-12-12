@@ -61,3 +61,24 @@ def test_the_dossier_carries_the_family(tmp_path):
     alda = build_gazetteer_entry(str(world), "characters:Alda Venn")
     alda_facts = {row["label"]: row["value"] for row in next(s for s in alda["sections"] if s["id"] == "family")["facts"]}
     assert alda_facts["Parents"] == "Old Tam (no page yet)" and alda_facts["Married to"] == "Brun Holt"
+
+
+def test_chart_expansion_keeps_deep_generations_and_late_pages():
+    pages = [{"id": str(i), "name": str(i), "fields": {"parents": str(i-1) if i else ""}}
+             for i in range(410)]
+    g = family.graph(pages)
+    preview = family.tree(g, "405", up=2, down=2)
+    assert preview["more_up"] and preview["more_down"]
+    all_kin = family.tree(g, "405", up=1000, down=1000)
+    assert len(all_kin["nodes"]) == 410
+    assert not all_kin["more_up"] and not all_kin["more_down"]
+    assert {p["id"]: p["generation"] for p in all_kin["nodes"]}["0"] == -405
+
+
+def test_chart_can_include_siblings_and_survives_a_cycle_in_an_old_page():
+    g = family.graph(rows())
+    chart = family.tree(g, "Mara Venn", include_siblings=True)
+    assert ("Tobbe", 0) in [(n["id"], n["generation"]) for n in chart["nodes"]]
+    g["parents"]["Alda Venn"].append("Mara Venn")
+    chart = family.tree(g, "Mara Venn", 10000, 10000, include_siblings=True)
+    assert len(chart["nodes"]) == len({node["id"] for node in chart["nodes"]})
