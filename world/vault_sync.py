@@ -483,6 +483,18 @@ def read_upload(body: Mapping[str, Any]) -> Dict[str, Any]:
     else:
         raise ValueError("Choose the vault as a .zip file or a folder")
 
+    upload = upload_from(raw, ignored)
+    if not upload["pages"] and not upload["images"]:
+        raise ValueError("No Markdown pages were found in that vault")
+    return upload
+
+
+def upload_from(raw: Dict[str, bytes], ignored: Optional[List[Dict[str, str]]] = None) -> Dict[str, Any]:
+    """Pages and images by vault path, checked as an upload is: the shape
+    :func:`_plan` reads, from a zip, a picked folder or a live vault
+    (world/live_vault.py). ``raw`` holds only the paths :func:`_wanted` keeps."""
+    ignored = list(ignored or [])
+    raw = dict(raw)
     manifest = None
     marker = raw.pop(f"{STATE_DIR}/{MANIFEST_NAME}", None)
     if marker is not None:
@@ -514,8 +526,6 @@ def read_upload(body: Mapping[str, Any]) -> Dict[str, Any]:
             images[relative] = data
     if page_bytes > MAX_PAGES_BYTES or image_bytes > MAX_IMAGES_BYTES:
         raise ValueError("The vault's pages are limited to 48 MiB and its images to 32 MiB")
-    if not pages and not images:
-        raise ValueError("No Markdown pages were found in that vault")
     return {"pages": pages, "images": images, "manifest": manifest, "ignored": ignored[:200]}
 
 
@@ -1343,11 +1353,17 @@ OWNER_LABELS = {"generated": "CartoVox page", "imported": "Imported lore", "chap
                 "author": "Your page", "author-file": "Image"}
 
 
-def _plan(world_dir: str, upload: Dict[str, Any]) -> Dict[str, Any]:
+def _plan(world_dir: str, upload: Dict[str, Any], record: Optional[dict] = None) -> Dict[str, Any]:
+    """The review of an upload. ``record`` stands in for the export record: a
+    live vault (world/live_vault.py) compares with what it last synced, not
+    with a zip CartoVox packed."""
     lore, summary = _load_world(world_dir)
     manifest, found = upload.get("manifest"), "vault"
-    record = _export_record(world_dir, manifest.get("id")) if manifest else None
     notes = []
+    if record is not None:
+        manifest, found = record["manifest"], "live"
+    else:
+        record = _export_record(world_dir, manifest.get("id")) if manifest else None
     if manifest is None:
         record = _export_record(world_dir)
         manifest = record["manifest"] if record else None
@@ -1765,8 +1781,6 @@ def apply(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
     Everything one sync writes is recorded as it is written, so a failure part
     way puts back what was already done, and a finished sync can be undone.
     """
-    from .lore_import import edit_page, batch_folder, revision
-    from .lore_override import get_lore_overrides, save_lore_overrides
     upload = read_upload(body)
     planned = _plan(world_dir, upload)
     if body.get("token") != planned["review"]["token"]:
@@ -1777,7 +1791,14 @@ def apply(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
     for key, choice in decisions.items():
         if choice not in planned["items"][key]["options"]:
             raise ValueError(f"{planned['items'][key]['path']}: choose one of its offered actions")
+    return apply_planned(world_dir, planned, decisions)
 
+
+def apply_planned(world_dir: str, planned: Dict[str, Any], decisions: Mapping[str, str]) -> Dict[str, Any]:
+    """Carry out a plan from :func:`_plan` with checked choices (a review's,
+    or a live vault's). The caller holds the world's document lock."""
+    from .lore_import import edit_page, batch_folder, revision
+    from .lore_override import get_lore_overrides, save_lore_overrides
     overrides_path = os.path.join(world_dir, "lore_overrides.json")
     edits = _page_edits(world_dir)
     stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
