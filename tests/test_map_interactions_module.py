@@ -599,10 +599,6 @@ def test_app_commands_use_injected_controllers():
 
 @pytest.mark.skipif(not NODE, reason="node is required")
 def test_zoom_before_first_loaded_image_resize_survives_opening_and_closing_dock():
-
-
-@pytest.mark.skipif(not NODE, reason="node is required")
-def test_first_dock_after_image_load_preserves_zoom_when_initial_resize_had_no_picture():
     result = _run("""
       let resize;
       class ResizeObserver {constructor(handler){resize=handler;} observe(){} disconnect(){}}
@@ -656,6 +652,12 @@ def test_docking_uses_the_loaded_plate_even_when_the_image_box_did_not_resize(in
 
 
 @pytest.mark.skipif(not NODE, reason="node is required")
+def test_first_dock_after_image_load_preserves_zoom_when_initial_resize_had_no_picture():
+    result = _run("""
+      let resize;
+      class ResizeObserver {constructor(handler){resize=handler;} observe(){} disconnect(){}}
+      const geometry=require(MAP_GEOMETRY);
+      const workspace=require(MAP_GEOMETRY.replace('map-geometry','map-workspace'));
       Object.assign(image,{offsetParent:stage,offsetLeft:0,offsetTop:0,offsetWidth:1000,
         offsetHeight:600,naturalWidth:0,naturalHeight:0,complete:false});
       Object.assign(stage,{clientWidth:1000,clientHeight:600});
