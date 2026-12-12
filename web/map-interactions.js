@@ -361,6 +361,9 @@
       }
 
       function handleOverlaySync() {
+        // The first resize can precede the picture. Loading it gives us
+        // the fitted size without another resize, before any panel docks.
+        if (!laidOut) laidOut = currentLayout();
         // The turned sheet is a background sized to the plate, so it has to
         // be re-laid whenever the plate moves -- a new map, a resize, a
         // return from a hidden tab.

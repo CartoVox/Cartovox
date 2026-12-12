@@ -599,6 +599,10 @@ def test_app_commands_use_injected_controllers():
 
 @pytest.mark.skipif(not NODE, reason="node is required")
 def test_zoom_before_first_loaded_image_resize_survives_opening_and_closing_dock():
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_first_dock_after_image_load_preserves_zoom_when_initial_resize_had_no_picture():
     result = _run("""
       let resize;
       class ResizeObserver {constructor(handler){resize=handler;} observe(){} disconnect(){}}
@@ -649,3 +653,25 @@ def test_docking_uses_the_loaded_plate_even_when_the_image_box_did_not_resize(in
     for axis in ('x', 'y'):
         assert result['after'][axis] == pytest.approx(result['before'][axis])
     assert result['after']['zoom'] == pytest.approx(4.5)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+      Object.assign(image,{offsetParent:stage,offsetLeft:0,offsetTop:0,offsetWidth:1000,
+        offsetHeight:600,naturalWidth:0,naturalHeight:0,complete:false});
+      Object.assign(stage,{clientWidth:1000,clientHeight:600});
+      const controller=mapInteractions.create({document,window:windowTarget,state,elements,
+        mapGeometry:geometry,mapWorkspace:workspace,ResizeObserver});
+      controller.init();
+      resize();
+      Object.assign(image,{naturalWidth:100,naturalHeight:50,complete:true});
+      for (const load of image.listeners.get('load')) load();
+      state.mapZoom=1.5;
+      controller.updateTransform();
+      stage.clientWidth=image.offsetWidth=600;
+      resize();
+      const docked=controller.captureCamera();
+      stage.clientWidth=image.offsetWidth=1000;
+      resize();
+      process.stdout.write(JSON.stringify([docked,controller.captureCamera()]));
+    """)
+    assert result == [{"zoom": 2.5, "x": .5, "y": .5}, {"zoom": 1.5, "x": .5, "y": .5}]
