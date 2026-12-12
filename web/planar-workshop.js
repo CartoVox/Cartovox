@@ -69,6 +69,7 @@
     gravity: "Stronger gravity requires a faster spin at the same radius.",
     rotation_direction: "Reverse the spin to reverse the direction shadows travel around the belt.",
     ring_air_holder: "Terraced walls rise in four steps. A roof seals the belt. A field leaves the edges open.",
+    ring_field_inset: "How far the force field stands in from each edge of the belt. The ground outside it is exposed to space: airless, frozen and bare.",
     ring_edge_treatment: "Shelves slope into shallow water. Spillways alternate channels with raised headlands.",
     ring_wall_wear: "Lower the original wall height to show wear, or keep the walls at their built height.",
     ring_rim_height_m: "Height of the walls along both rims. Walls lower than about 40 km cannot hold 99% of an Earth-like atmosphere.",

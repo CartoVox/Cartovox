@@ -18,7 +18,7 @@ flat_outline flat_edge flat_width_km flat_height_km target_land_fraction craton_
 max_orogeny_m trench_depth_m ring_landform ring_sectors ring_pattern_strength
 ring_globe ring_globe_mode ring_path_offsets ring_globe_phase_deg ring_globe_land_mode ring_node_deg
 ring_inclination_deg ring_rim_height_m ring_rim_sea_percent ring_air_holder
-ring_spill_mountains ring_edge_treatment ring_wall_wear torus_major_km torus_minor_km
+ring_spill_mountains ring_edge_treatment ring_wall_wear ring_field_inset_km torus_major_km torus_minor_km
 torus_tube_scale torus_spin_hours torus_density_gcc torus_landform torus_pattern_strength
 """.split())
 

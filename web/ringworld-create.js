@@ -106,6 +106,8 @@
   }
   const AU_KM = 149597870.7;
   const DEFAULT_TRENCH_M = -8900;
+  // At least a fifth of the belt stays in air (world/ringworld.max_field_inset_km).
+  const FIELD_INSET_SHARE = 0.4;
   const DEFAULT_CATCHMENT_KM2 = 9000;
   const largestSheet = {flat_width_km: 40000, flat_height_km: 8000, gravity: 9.80665, ring_rim_height_m: 50000,
     ring_light_source: 'central', max_orogeny_m: 9000, ring_transit_kmh: 3000, ring_rim_sea_percent: 2};
@@ -156,7 +158,7 @@
   };
   const RING_FORM_KEYS = [
     'scale', 'recipe', 'flat_width_km', 'flat_height_km', 'gravity', 'physics',
-    'ring_physics_note', 'rotation_direction', 'ring_air_holder', 'ring_wall_wear',
+    'ring_physics_note', 'rotation_direction', 'ring_air_holder', 'ring_field_inset_km', 'ring_wall_wear',
     'ring_rim_height_m', 'ring_keel_thickness_km', 'ring_rim_sea_percent', 'ring_transit_kmh',
     'ring_light_source', 'brightness', 'stellar_irradiance_wm2', 'atmospheric_greenhouse_c',
     'ring_daylight', 'ring_screens', 'custom_daylight', 'day_length_hours',
@@ -507,6 +509,23 @@
     section('Air and rims', 'size');
     const air = choice('ring_air_holder', 'Air held by', [['walls', 'Rim walls'], ['field', 'A transparent field'],
       ['terraces', 'Terraced walls'], ['dome', 'Roofed dome']]);
+    // A field may stand in from each edge (RF-1). The control shows the
+    // reader's units; the hidden field carries kilometres to the build.
+    const insetKm = element('input');
+    Object.assign(insetKm, {type: 'hidden', name: 'ring_field_inset_km', value: '0'});
+    group.append(insetKm);
+    const inset = number('ring_field_inset', 'Field set in from the edge ({unit})', 0, 0, 800, 'any');
+    inset.step = 'any';
+    let insetSystem;
+    const insetShown = km => Number((units.convert('distance-km', km, insetSystem) ?? 0).toFixed(3));
+    function showInsetUnits() {
+      insetSystem = units.current();
+      inset.max = String(insetShown(FIELD_INSET_SHARE * (width.valueAsNumber || 0)));
+      inset.value = String(insetShown(Number(insetKm.value) || 0));
+      inset.parentElement.firstElementChild.textContent = t('Field set in from the edge ({unit})', {
+        unit: t(units.unit('distance-km', insetSystem)),
+      });
+    }
     const wear = choice('ring_wall_wear', 'Wall wear by age', [['none', 'None'],
       ['weathered', 'Weathered (10% lower)'], ['ancient', 'Ancient (30% lower)']]);
     const rim = number('ring_rim_height_m', 'Rim height (m)', 50000, 0, 2000000, 'any');
@@ -656,6 +675,7 @@
     }
     const unitObserver = new MutationObserver(() => {
       showCatchmentUnits();
+      showInsetUnits();
       refresh();
     });
     dialog.addEventListener('close', () => unitObserver.disconnect());
@@ -863,6 +883,7 @@
             control.step = globalThis.AtlasFormatting?.decimalStep(control.value, control.min) ?? 'any';
           }
         }
+        if (insetSystem) showInsetUnits();
         chosen = ring.chosen || null;
       } finally {
         loadingRing = false;
@@ -1141,6 +1162,9 @@
         control.disabled = field;
         control.parentElement.hidden = field;
       }
+      insetKm.disabled = inset.disabled = !field;
+      inset.parentElement.hidden = !field;
+      if (insetSystem) inset.max = String(insetShown(FIELD_INSET_SHARE * (width.valueAsNumber || 0)));
       const natural = light.value === 'orbital';
       for (const input of [form.elements.ring_daylight, form.elements.day_length_hours]) {
         input.disabled = natural;
@@ -1327,7 +1351,7 @@
           : null;
       if (stage && shown.every(value => Number.isFinite(value) && value >= 0) && radius > 0 && width.valueAsNumber > 0) {
         stage.update({width_km: width.valueAsNumber, radius_km: radius, rim_km: crest / 1000, field,
-          keel_km: keelKm,
+          keel_km: keelKm, inset_km: field && inset.checkValidity() ? Number(insetKm.value) || 0 : 0,
           holder: air.value, edge: edge.value, wear: field ? 'none' : wear.value,
           sectionChoices: [air.value === 'terraces' || dome ? air.selectedOptions[0].text : '',
             edge.value === 'natural' ? '' : edge.selectedOptions[0].text,
@@ -1473,7 +1497,8 @@
         system_eclipses: _sysEclipses, system_precession: _sysPrecession, system_syzygy_days: _sysSyz,
         edit_shared_story, edit_system_eclipses, edit_system_precession, edit_syzygy_days,
         edit_ring_plane_tilt_deg, edit_ring_plane_node_deg,
-        ring_member_name, ring_member_role, ring_plane_tilt_deg, ring_plane_node_deg, ring_path_offsets, ...settings}
+        ring_member_name, ring_member_role, ring_plane_tilt_deg, ring_plane_node_deg, ring_path_offsets,
+        ring_field_inset: _insetShown, ...settings}
         = Object.fromEntries(new FormData(form));
       if (source || physics === 'override') {
         settings.ring_spin_hours = spin.period;
@@ -1514,6 +1539,7 @@
       if (!variantSettings.ring_keel_thickness_km) delete variantSettings.ring_keel_thickness_km;
       if (edge.value === 'natural') delete variantSettings.ring_edge_treatment;
       if (wear.disabled || wear.value === 'none') delete variantSettings.ring_wall_wear;
+      if (air.value !== 'field' || !variantSettings.ring_field_inset_km) delete variantSettings.ring_field_inset_km;
       if (ring_globe_biomes === 'yes') variantSettings.ring_globe_biomes = true;
       else delete variantSettings.ring_globe_biomes;
       const out = {kind: 'ringworld', name, detail, settings: variantSettings, seed: resolvedSeed};
@@ -1558,6 +1584,7 @@
       for (const key of RING_FORM_KEYS) {
         if (skip.has(key) || f[key] == null) continue;
         if (fieldAir && ['ring_rim_height_m', 'ring_spill_mountains', 'ring_wall_wear'].includes(key)) continue;
+        if (!fieldAir && key === 'ring_field_inset_km') continue;
         if (naturalLight && ['ring_daylight', 'day_length_hours', 'ring_screens'].includes(key)) continue;
         if (f.ring_light_source !== 'central' && ['ring_lamp_offset_deg', 'ring_lamp_swing_deg'].includes(key)) continue;
         if (!hasGlobe && ['ring_globe_mode', 'ring_inclination_deg', 'ring_node_deg', 'ring_globe_phase_deg', 'ring_globe_land_mode'].includes(key)) continue;
@@ -1585,6 +1612,7 @@
       if (!ringSettings.ring_keel_thickness_km) delete ringSettings.ring_keel_thickness_km;
       if (f.ring_edge_treatment === 'natural') delete ringSettings.ring_edge_treatment;
       if (fieldAir || f.ring_wall_wear === 'none') delete ringSettings.ring_wall_wear;
+      if (!ringSettings.ring_field_inset_km) delete ringSettings.ring_field_inset_km;
       if (hasGlobe && f.ring_globe_biomes === 'yes') ringSettings.ring_globe_biomes = true;
       const seedVal = ring.chosen?.seed ?? (f.seed === '' || f.seed == null ? undefined : Number(f.seed));
       return {detail: ring.detail || f.detail || 'sketch', seed: seedVal, settings: ringSettings};
@@ -1749,6 +1777,10 @@
       }
       if (event.target === orbitRadius && paired()) pairedRadiusEdited = true;
       if (event.target === catchment) catchmentKm2 = units.areaKm2(catchment.value, catchmentSystem);
+      if (event.target === inset) {
+        const km = inset.value === '' ? 0 : inset.valueAsNumber / units.convert('distance-km', 1, insetSystem);
+        insetKm.value = String(Number.isFinite(km) ? Number(km.toFixed(6)) : 0);
+      }
       if (event.target === recipe && recipes[recipe.value]) {
         for (const [key, value] of Object.entries(recipes[recipe.value])) form.elements[key].value = value;
       } else if (event.target.name in recipes.garden) recipe.value = 'custom';
@@ -1832,6 +1864,7 @@
     dialog.showModal();
     function refreshSources() {
       showCatchmentUnits();
+      showInsetUnits();
       unitObserver.observe(document.documentElement, {attributes: true, attributeFilter: ['data-unit-system']});
       listGlobes();
     }
