@@ -620,3 +620,32 @@ def test_zoom_before_first_loaded_image_resize_survives_opening_and_closing_dock
       process.stdout.write(JSON.stringify({docked,restored:state.mapZoom}));
     """)
     assert result == {"docked": 2, "restored": 1.25}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+@pytest.mark.parametrize("initial_width", [0, 100], ids=["empty", "other-projection"])
+def test_docking_uses_the_loaded_plate_even_when_the_image_box_did_not_resize(initial_width):
+    result = _run("image.naturalWidth=" + str(initial_width) + ";" + """
+      let resize;
+      class ResizeObserver {constructor(handler){resize=handler;} observe(){} disconnect(){}}
+      const geometry=require(MAP_GEOMETRY);
+      image.offsetParent=stage;
+      Object.assign(image,{offsetLeft:0,offsetTop:0,offsetWidth:800,offsetHeight:400});
+      const controller=mapInteractions.create({document,window:windowTarget,state,elements,
+        mapGeometry:geometry,mapWorkspace:require(MAP_GEOMETRY.replace("map-geometry","map-workspace")),ResizeObserver});
+      controller.init();
+      resize();
+      // A different aspect ratio fits a narrower plate in the same CSS box.
+      image.naturalWidth=75;
+      for (const handler of image.listeners.get('load')) handler();
+      state.mapZoom=3;
+      state.mapPan={x:-180,y:60};
+      controller.updateTransform();
+      const before=controller.captureCamera();
+      stage.clientWidth=image.offsetWidth=400;
+      resize();
+      process.stdout.write(JSON.stringify({before,after:controller.captureCamera()}));
+    """)
+    for axis in ('x', 'y'):
+        assert result['after'][axis] == pytest.approx(result['before'][axis])
+    assert result['after']['zoom'] == pytest.approx(4.5)

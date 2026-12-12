@@ -305,6 +305,15 @@
       }
 
       function handleResolutionRefresh() {
+        // The observer can see an empty image before its first load. A new
+        // projection can also change the fitted plate without resizing the
+        // image element. Remember the loaded plate for the next dock change,
+        // leaving any pending stage resize for the observer to handle.
+        const now = currentLayout();
+        if (now && (!laidOut || (laidOut.stageWidth === now.stageWidth
+            && laidOut.stageHeight === now.stageHeight))) {
+          laidOut = { ...now, exactPan: laidOut?.exactPan };
+        }
         context.updateMapResolutionBadge?.();
       }
 
