@@ -104,11 +104,15 @@ def test_species_map_filters_by_group_finds_saffron_and_explains_its_colours(atl
     assert "Crops" in card_text and "dry-summer uplands" in card_text
     assert "altitude" in card_text.lower() and "spice" in card_text
     assert key.is_visible() and "Ideal" in key.inner_text()
-    # The key sits beside the map, inside the viewport, not off its edge.
+    # Docking the library narrows the map, while the readout stays at the
+    # foot of the full workspace. Keep the key inside both of its hosts.
     box = legend.bounding_box()
-    viewport = page.locator("#map-viewport").bounding_box()
-    assert box["x"] >= viewport["x"] - 1
-    assert box["x"] + box["width"] <= viewport["x"] + viewport["width"] + 1
+    for selector in ("#map-dock-readout", "#tab-studio .map-panel"):
+        host = page.locator(selector).bounding_box()
+        assert box["x"] >= host["x"] - 1
+        assert box["x"] + box["width"] <= host["x"] + host["width"] + 1
+        assert box["y"] >= host["y"] - 1
+        assert box["y"] + box["height"] <= host["y"] + host["height"] + 1
     # Nothing about choosing a species writes to the saved world.
     assert (atlas_page.server.world_dir / "world_data.npz").read_bytes() == before
 
