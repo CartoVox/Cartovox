@@ -1366,7 +1366,7 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight', neighbours
     companions = _companions(cfg, setup, time, solar_lon, dist, _tilt, theta, lat, lon)
     system_sky = {} if fixed else _system_sky(cfg, time, solar_lon, dist, _tilt, theta, lat, lon)
     if revision(world_dir) != stamp:
-        raise ValueError('Sky inputs changed while reading; reopen the explorer')
+        raise StaleSky('Sky inputs changed while reading; reopen the explorer')
     suitability = screen(cfg, moons, mass)
     if host_report and not host_report['plausibility']['plausible']:
         suitability['warnings'].append(host_report['plausibility']['note'])

@@ -99,6 +99,25 @@ def test_stale_saves_cannot_overwrite_the_other_author(world):
     assert (world/sky.FILE).read_bytes()==before
 
 
+def test_observatory_rereads_a_layer_when_setup_is_saved_mid_draw(world, monkeypatch):
+    from studio_routes.observatory import get_observatory
+
+    saved_sky = sky._saved_sky
+
+    def read_then_save(folder):
+        result = saved_sky(folder)
+        monkeypatch.setattr(sky, '_saved_sky', saved_sky)
+        sky.save(folder, {'revision': sky.revision(folder),
+                          'setup': {'constellation_names': ['The River Treaty']}})
+        return result
+
+    monkeypatch.setattr(sky, '_saved_sky', read_then_save)
+    answer = get_observatory('w', str(world), {'layer': ['eclipse']}, {})
+    assert answer.status == 200
+    assert answer.body['revision'] == sky.revision(str(world))
+    assert answer.body['setup']['constellation_names'] == ['The River Treaty']
+
+
 def test_the_save_route_answers_a_stale_save_with_a_conflict(world):
     from studio_routes.observatory import patch_observatory
     rev=sky.revision(str(world))

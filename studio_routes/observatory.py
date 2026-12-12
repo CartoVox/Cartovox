@@ -8,14 +8,21 @@ from world.ui_text import Text
 
 def get_observatory(_world_id: str, world_dir: str, query: QueryParams,
                     _params: Mapping[str, str]) -> JsonResponse:
-    from world.sky_observatory import view
+    from world.sky_observatory import StaleSky, view
     try:
         if query_value(query, 'study') == '1':
             from world.moon_study import read
             return JsonResponse(read(world_dir))
         from world.home_fate import observed_home
-        result = view(world_dir, neighbours=query_value(query, 'neighbours') == '1', **{key:query_value(query,key,default) for key,default in
-            [('day','0'),('hour','0'),('lat','0'),('lon','0'),('layer','daylight')]})
+        options = {key: query_value(query, key, default) for key, default in
+                   [('day', '0'), ('hour', '0'), ('lat', '0'), ('lon', '0'), ('layer', 'daylight')]}
+        options['neighbours'] = query_value(query, 'neighbours') == '1'
+        try:
+            result = view(world_dir, **options)
+        except StaleSky:
+            # Saving setup can overlap a layer change. Discard the mixed
+            # reading and try once with the new inputs. Never retry a save.
+            result = view(world_dir, **options)
         return JsonResponse({**result, **observed_home(_world_id, world_dir)})
     except FileNotFoundError as exc:
         return JsonResponse({'error':str(exc)},404)

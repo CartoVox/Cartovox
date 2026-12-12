@@ -13,7 +13,7 @@ from . import flat_almanac
 def view(world_dir, *, day, hour, lat, lon, layer):
     from .flat_world import VOID_RGB
     from .sky_constellations import read as read_figures
-    from .sky_observatory import VERSION, _star_chart, load, named_setup, number, revision
+    from .sky_observatory import VERSION, StaleSky, _star_chart, load, named_setup, number, revision
 
     stamp = revision(world_dir)
     sky = flat_almanac._setup(world_dir)
@@ -61,7 +61,7 @@ def view(world_dir, *, day, hour, lat, lon, layer):
                                                 0., 90., 0., edits=read_figures(world_dir))
     r, c = grid.cell_at(x, y)
     if revision(world_dir) != stamp:
-        raise ValueError("Sky inputs changed while reading; reopen the explorer")
+        raise StaleSky("Sky inputs changed while reading; reopen the explorer")
     return dict(schema_version=VERSION, revision=stamp, setup=setup, day=day, hour=hour,
                 year_days=year, day_length_hours=hours, image="data:image/png;base64," +
                 base64.b64encode(output.getvalue()).decode(), stars=points, constellations=figures,
