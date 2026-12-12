@@ -235,3 +235,137 @@ def test_the_world_map_hands_over_in_its_projection_and_the_moving_map_holds_its
     # The chip's way back: the World map again.
     page.locator("#continent-handoff-back").click()
     page.wait_for_function("() => !AtlasContinentMaps.instance.isOpen()", timeout=30_000)
+
+
+def _coast(atlas_page, kind):
+    """Find a deep tile edge crossed by the coast, away from the map margin."""
+    import numpy as np
+    from e2e.prebuilt import build_world
+    from world import continent_views as cv
+    from world.config import PlanetConfig
+    from world.continent_generation import generate
+    from world.continents import list_continents
+    from world.flat_closer import sheet_for
+    from world.flat_world import build
+    from world.manager import rebuild_index
+    from world.manifest import ensure_manifest, read_json, record_revision
+    from world.planar_grid import measuring
+    from world.ringworld import settings
+
+    world = atlas_page.server.world_dir.parent / f"world_coast_{kind}"
+    options = settings({"flat_width_km": 6000, "flat_height_km": 3000, "ring_rim_height_m": 0}) \
+        if kind == "ring" else {}
+    cfg = PlanetConfig(**options, width=180, height=90, seed=11, out_dir=str(world))
+    if kind == "ring":
+        build(cfg)
+    else:
+        build_world(cfg, atlas_enabled=False, prepare_deferred_atlas=False)
+    ensure_manifest(str(world), world_id=world.name, name=kind, seed=11, project_status="completed")
+    record_revision(str(world), kind="generate", label=kind,
+                    resolved_config=read_json(str(world / "world_config.json"), {}))
+    with measuring(sheet_for(str(world)) if kind == "ring" else None):
+        rows = list_continents(str(world))["continents"]
+        number = (rows[0] if kind == "ring" else min(rows, key=lambda c: c["area_km2"]))["number"]
+        generate(str(world), number, workers=1)
+        land = cv.arrays(str(world), number, ["_signed"])["_signed"] > 0
+    rebuild_index()
+    height, width = land.shape
+    info = cv.pyramid(width, height)
+    level = info["max_level"]
+    scale = info["base_pixels_per_cell"] * 2 ** level
+    span = info["tile_size"] / scale
+    crossings = []
+    for x in range(1, int(width / span)):
+        col = round(x * span)
+        for row in np.flatnonzero(np.diff(land[:, col])):
+            if span < row < height - span:
+                near = land[row-8:row+8, col-8:col+8]
+                crossings.append((np.count_nonzero(np.diff(near, axis=0)), x, int(row)))
+    _, x, row = max(crossings)
+    return world.name, number, level, x, [x * span / width, (row + 1) / height, scale, 1]
+
+
+@pytest.mark.viewports("desktop", reason="one real deep coastal boundary per kind of world")
+@pytest.mark.parametrize("kind", ["ring", "globe"])
+def test_coastal_tiles_change_together(atlas_page, kind):
+    from playwright.sync_api import expect
+
+    page = atlas_page.page
+    world, number, level, x, camera = _coast(atlas_page, kind)
+    atlas_page.reload()
+    page.locator(f'#archive-grid button.card-media-open[data-world-id="{world}"]').click()
+    atlas_page.wait_for_map_ready()
+    assert page.evaluate("n => AtlasContinentMaps.instance.openContinent(n)", number)
+    page.wait_for_function(SETTLED, timeout=120_000)
+    # Keep the right half waiting while the left arrives. Start with the
+    # whole parent in memory, including its vectors, at exactly half scale.
+    page.evaluate("""([level, x]) => {
+      const fetch = window.fetch;
+      const left = new Promise(ok => window.sendLeft = ok);
+      const right = new Promise(ok => window.sendRight = ok);
+      window.requested = new Set();
+      window.fetch = async (url, ...args) => {
+        if (String(url).includes('/continent-tile?')) {
+          const q = new URL(url, location.href).searchParams;
+          if (Number(q.get('level')) === level && q.get('view') === 'relief') {
+            const side = Number(q.get('x')) < x ? left : right;
+            requested.add(side);
+            await side;
+            const response = await fetch.call(window, url, ...args);
+            if (side === left) window.arrived = performance.now();
+            return response;
+          }
+        }
+        return fetch.call(window, url, ...args);
+      };
+      window.strip = () => {
+        const c = document.querySelector('#continent-canvas');
+        return c.getContext('2d').getImageData(c.width / 2 - 96, c.height / 2 - 128, 192, 256).data;
+      };
+    }""", [level, x])
+    fly = "args => AtlasContinentMaps.instance.flyTo(...args)"
+    page.evaluate(fly, [*camera[:2], camera[2] / 2, 1])
+    page.evaluate(NEXT_FRAME)
+    page.wait_for_function(SETTLED, timeout=120_000)
+    page.evaluate(fly, camera)
+    page.wait_for_function("level => requested.size === 2 && +document.querySelector('#continent-stage').dataset.level === level",
+                           arg=level)
+    # Use the resting draw on both sides of the comparison. A moving
+    # canvas deliberately uses a faster smoothing filter.
+    page.wait_for_function("start => performance.now() - start > 320", arg=page.evaluate("performance.now()"))
+    covered = page.evaluate("""() => {
+      window.base = strip();
+      sendLeft();
+      return base.every((value, index) => index % 4 !== 3 || value === 255);
+    }""")
+    try:
+        # Wait past the viewer's 180 ms fade once the first half arrives.
+        page.wait_for_function("() => performance.now() - window.arrived > 500", timeout=60_000)
+        changed = page.evaluate("""() => {
+          const now = strip(), count = [0, 0];
+          for (let i = 0; i < now.length; i += 4) {
+            if (Math.abs(now[i + 1] - base[i + 1]) > 8) count[Number(i / 4 % 192 >= 96)]++;
+          }
+          return count;
+        }""")
+        # A saved change must invalidate both cached and still-coming tiles.
+        page.locator("#map-view-menu > summary").click()
+        water = page.locator("#map-shallows-select")
+        water.select_option("ripples")
+        expect(water).to_be_enabled(timeout=60_000)
+    finally:
+        page.evaluate("() => sendRight()")
+    page.wait_for_function(SETTLED, timeout=120_000)
+    # The water's green channel changes smoothly across the join. Average
+    # over sea pixels so a ripple or a label crossing the edge is harmless.
+    jumps = page.evaluate("""() => {
+      const pixels = strip(), sea = [];
+      for (let i = 96 * 4; i < pixels.length; i += 192 * 4) {
+        if (pixels[i+2] > pixels[i+1] && pixels[i-2] > pixels[i-3])
+          sea.push(Math.abs(pixels[i+1] - pixels[i-3]));
+      }
+      return sea;
+    }""")
+    assert len(jumps) > 20 and sum(jumps) / len(jumps) < 3, (len(jumps), sum(jumps), changed)
+    assert covered and changed == [0, 0], changed
+    expect(water).to_have_value("ripples")

@@ -212,7 +212,7 @@
   const TILE_TRIES = 2;
   // The coasts' vectors held, tile by tile.
   const COASTS_HELD = 600;
-  /* A tile that comes fades in over what stood in for it, over this long. */
+  /* A level that comes fades in over what stood in for it, over this long. */
   const TILE_FADE_MS = 180;
   /* Resting this long, the map fetches ahead: the tiles round the view and
      the next level's under its middle, this many at most. */
@@ -3534,7 +3534,7 @@
       entry.seen = clock();
       if (entry.ready) return entry;
       const stand = open.shown.get(place);
-      return stand?.ready ? { picture: stand.picture, ready: true, standing: true, state: 'ready' } : entry;
+      return stand?.ready ? { picture: stand.picture, ready: true, standing: true, state: entry.state } : entry;
     }
 
     /* The picture held for a tile, without asking for it; kept from being
@@ -3543,9 +3543,9 @@
       const store = open.tiles;
       const place = tilePlace({ level, x, y }, side);
       const entry = store.entries.get(pictureKey(place));
-      const found = entry?.ready ? entry : (open.shown.get(place)?.ready ? open.shown.get(place) : null);
-      if (found) found.frame = store.frame;
-      return found;
+      if (!entry?.ready) return null;
+      entry.frame = store.frame;
+      return entry;
     }
 
     function decodePicture(blob) {
@@ -3671,12 +3671,10 @@
       }
       // A tile let go for its next try is asked for by the next paint.
       if (retried && current === open) drawTiles();
-      // The places' last pictures and coasts, without those let go.
-      if (current.shown.size > TILES_HELD + COASTS_HELD) {
+      // The places' last pictures, without those let go.
+      if (current.shown.size > TILES_HELD) {
         for (const [place, entry] of current.shown) {
-          if (entry.state === 'gone' || (entry.paths && current.shown.size > 2 * (TILES_HELD + COASTS_HELD))) {
-            current.shown.delete(place);
-          }
+          if (entry.state === 'gone') current.shown.delete(place);
         }
       }
     }
@@ -3696,8 +3694,8 @@
       return `coast|${appearanceQuery()}|${tile.level}|${tile.x}|${tile.y}`;
     }
 
-    /* A tile's coast as vectors, asked for by this paint; until it comes,
-       the place's last coast (before the finer detail changed) stands in. */
+    /* Ask for the vectors of this exact revision. The previous complete
+       level already carries its own matching coasts. */
     function coast(tile) {
       const place = coastPlace(tile);
       const key = pictureKey(place);
@@ -3722,16 +3720,16 @@
               width: Number(path.width) || 0.7,
             }));
             entry.controller = null;
-            current.shown.set(place, entry);
             if (open === current) draw();
           }).catch(() => {
             entry.controller = null;
             entry.paths = entry.paths || [];
+            if (open === current) draw();
           });
       }
       entry.frame = open.tiles.frame;
       entry.seen = clock();
-      return entry.paths ? entry : open.shown.get(place) || entry;
+      return entry;
     }
 
     /* The coast held for a tile, without asking for it. */
@@ -3742,7 +3740,7 @@
         entry.frame = open.tiles.frame;
         return entry;
       }
-      return open.shown.get(place)?.paths ? open.shown.get(place) : null;
+      return null;
     }
 
     async function loadOverlays(current) {
@@ -3842,74 +3840,94 @@
     let lastPose = '';
     let restTimer = 0;
 
-    /* One tile of the view: its picture when held (fading in over its
-       stand-in just after it came), else the part of the nearest coarser
-       picture held over it with any finer pictures held over that, so the
-       map never blanks or drops to blocks while a tile comes. Returns
-       whether it is still waited for and whether it is fading in. */
-    function paintTile(ctx, tile, side, order, view) {
-      const entry = image(tile, side, order);
-      const rect = tileRect(tile, view.camera, view.width, view.height, view.ratio);
-      const own = entry.ready && !entry.standing;
-      const fade = own ? Math.min(1, (view.now - entry.readyAt) / TILE_FADE_MS) : 1;
-      let painted = false;
-      if (!entry.ready || fade < 1) {
-        const coarser = paintStandIn(ctx, tile, side, rect, view);
-        painted = Boolean(coarser);
-        // Nothing coarser held a few levels up: the parent is fetched
-        // first, a quarter as many tiles to cover the view. Taking over from
-        // the World map (which stands in under it meanwhile), just after the
-        // middle tiles asked for ahead with the parents (warmAhead).
-        if (!entry.ready && tile.level > 0 && (!coarser || tile.level - coarser.level > 2)) {
-          image({ level: tile.level - 1, x: Math.floor(tile.x / 2), y: Math.floor(tile.y / 2) },
-            side, open.warp ? HANDOFF_WARM_TILES - 0.5 + order / 1000 : order - 1000);
+    /* A view changes resolution as a whole. Mixing a close tile with its
+       parent leaves a rectangle of different shading, and the parent's
+       water lines are twice as far apart. Keep asking in centre order,
+       but show the nearest complete level until the new one covers the
+       view. Compare has its own set to the right of the divider. */
+    function paintGround(ctx, tiles, side, view, bounds) {
+      const { camera, width, height, ratio, level } = view;
+      const store = open.tiles;
+      const key = side ? 'comparison' : 'ground';
+      const previous = store[key];
+      let waiting = 0;
+      let newest = 0;
+      const requested = tiles.map((tile, order) => {
+        const entry = image(tile, side, order);
+        if (!entry.ready || entry.standing) {
+          if (entry.state !== 'failed') waiting += 1;
+          return null;
+        }
+        newest = Math.max(newest, entry.readyAt);
+        // Fetch the vectors after the picture frees its connection.
+        const lines = side ? null : coast(tile);
+        if (lines && !lines.paths) waiting += 1;
+        return { tile, entry, lines };
+      });
+      const complete = requested.every(Boolean);
+      let fade = complete ? Math.min(1, (view.now - newest) / TILE_FADE_MS) : 0;
+      let base = null;
+      if (fade < 1 && tiles.length) {
+        // A new revision of the same view can replace its tiles in any
+        // order. Keep the previous complete drawing while that happens.
+        if (previous && previous.length === tiles.length && previous.every(({ tile, entry }, i) =>
+          entry.ready && tile.level === level && tile.x === tiles[i].x && tile.y === tiles[i].y)) {
+          base = previous;
+        }
+        if (!base) base = sharedParent(level, side, bounds);
+        if (!complete && level && (!base || level - base[0].tile.level > 2)) {
+          // Keep a single whole-map fallback for a jump beyond the cache.
+          if (!base && level > 1) image({ level: 0, x: 0, y: 0 }, side, -1001);
+          tiles.forEach((tile, order) => {
+            image({ level: level - 1, x: Math.floor(tile.x / 2), y: Math.floor(tile.y / 2) },
+              side, open.warp ? HANDOFF_WARM_TILES - 0.5 + order / 1000 : order - 1000);
+          });
         }
       }
-      if (entry.ready) {
+      function drawLevel(rows) {
+        for (const { tile, entry } of rows) {
+          entry.frame = store.frame;
+          const rect = tileRect(tile, camera, width, height, ratio);
+          ctx.drawImage(entry.picture, rect.x, rect.y, rect.w, rect.h);
+        }
+      }
+      if (base) drawLevel(base);
+      if (complete) {
+        if (!base) fade = 1;
         ctx.globalAlpha = fade;
-        ctx.drawImage(entry.picture, rect.x, rect.y, rect.w, rect.h);
+        drawLevel(requested);
         ctx.globalAlpha = 1;
-        painted ||= fade > 0;
+        if (fade === 1) store[key] = requested;
       }
-      // A tile standing in for the one coming is drawn, and waited for.
-      return { waiting: own || entry.state === 'failed' ? 0 : 1, fading: fade < 1, painted };
+      const rows = complete ? requested : base;
+      // No isolated patch of water lines while neighbouring vectors load.
+      const coasts = rows?.every(row => row.lines?.paths) ? rows : [];
+      return { waiting, fading: complete && fade < 1, pictures: rows?.length || 0, coasts };
     }
 
-    /* What stands in for a tile not held yet: the coarser picture's part
-       over it, then any of its four finer tiles held (zooming out). */
-    function paintStandIn(ctx, tile, side, rect, view) {
-      const info = open.info;
-      const part = coarserPart(info.tile_size, tile, (level, x, y) => Boolean(heldImage(level, x, y, side)));
-      if (part) {
-        const coarse = heldImage(part.level, part.x, part.y, side);
-        ctx.drawImage(coarse.picture, part.sx, part.sy, part.size, part.size, rect.x, rect.y, rect.w, rect.h);
+    /* Draw each parent once at its own bounds. Cutting its image into
+       separate source rectangles can clamp smoothing at the cuts. */
+    function sharedParent(depth, side, bounds) {
+      for (let level = depth - 1; level >= 0; level -= 1) {
+        const rows = tilesFor(open.info, level, ...bounds).map(tile => ({
+          tile, entry: heldImage(level, tile.x, tile.y, side),
+          lines: side ? null : heldCoast(level, tile.x, tile.y),
+        }));
+        if (rows.length && rows.every(row => row.entry)) return rows;
       }
-      if (tile.level < deepestLevel(info)) {
-        const half = tile.span / 2;
-        for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-          const fine = heldImage(tile.level + 1, tile.x * 2 + dx, tile.y * 2 + dy, side);
-          if (!fine) continue;
-          const at = tileRect({ cellX: tile.cellX + dx * half, cellY: tile.cellY + dy * half, span: half },
-            view.camera, view.width, view.height, view.ratio);
-          ctx.drawImage(fine.picture, at.x, at.y, at.w, at.h);
-        }
-      }
-      return part;
+      return null;
     }
 
-    /* One tile's coast (`entry`) laid on the tile `at` ({cellX, cellY,
-       span}), clipped to `clip` (device pixels) when it stands in for a
-       finer tile's. */
+    /* Coast paths extend into their tracing halo. Clip every stroke to its
+       tile, or the same ripples are inked twice along the joins. */
     function strokeCoast(ctx, entry, at, clip, view) {
       const { camera, width, height, ratio } = view;
       const pixel = at.span * camera.scale * ratio / open.info.tile_size;
-      if (clip) {
-        ctx.save();
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.beginPath();
-        ctx.rect(clip.x, clip.y, clip.w, clip.h);
-        ctx.clip();
-      }
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.beginPath();
+      ctx.rect(clip.x, clip.y, clip.w, clip.h);
+      ctx.clip();
       ctx.setTransform(pixel, 0, 0, pixel,
         ((at.cellX - camera.cx) * camera.scale + width / 2) * ratio,
         ((at.cellY - camera.cy) * camera.scale + height / 2) * ratio);
@@ -3924,7 +3942,7 @@
       ctx.strokeStyle = 'rgba(38, 52, 42, 0.9)';
       ctx.lineWidth = 0.9 * ratio / pixel;
       for (const path of entry.paths) ctx.stroke(path);
-      if (clip) ctx.restore();
+      ctx.restore();
     }
 
     /* The tiles fetched ahead at rest: those round the view at its level
@@ -4103,17 +4121,11 @@
       if (!warped && !open.region && !info.disc && !stage?.hasAttribute('data-handoff-under')) {
         paintMargin(ctx, view);
       }
-      let waiting = 0;
-      let fading = false;
-      let pictures = 0;
       const tiles = byCentre(tilesFor(info, level, left, top, right, bottom), camera.cx, camera.cy);
-      tiles.forEach((tile, order) => {
-        const drawn = paintTile(ctx, tile, null, order, view);
-        if (drawn.painted) open.firstGround?.();
-        waiting += drawn.waiting;
-        pictures += drawn.waiting ? 0 : 1;
-        fading = fading || drawn.fading;
-      });
+      const ground = paintGround(ctx, tiles, null, view, [left, top, right, bottom]);
+      let { waiting, fading } = ground;
+      const { pictures, coasts } = ground;
+      if (pictures) open.firstGround?.();
       // Compare: right of the divider, the second view's tiles.
       if (open.compare) {
         const split = Math.round(open.compare.at * width * ratio);
@@ -4121,13 +4133,14 @@
         ctx.beginPath();
         ctx.rect(split, 0, canvas.width - split, canvas.height);
         ctx.clip();
-        tiles.forEach((tile, order) => {
+        const visible = tiles.filter(tile => {
           const rect = tileRect(tile, camera, width, height, ratio);
-          if (rect.x + rect.w < split) return;
-          const drawn = paintTile(ctx, tile, open.compare, order, view);
-          waiting += drawn.waiting;
-          fading = fading || drawn.fading;
+          return rect.x + rect.w >= split;
         });
+        const divider = left + split / (ratio * camera.scale);
+        const compared = paintGround(ctx, visible, open.compare, view, [divider, top, right, bottom]);
+        waiting += compared.waiting;
+        fading ||= compared.fading;
         ctx.restore();
       }
       // At rest with the view drawn: the tiles round it and the next
@@ -4148,10 +4161,10 @@
       let over = null;
       if (warped || (resting && !waiting && !fading)) {
         releaseOver();
-        over = paintOverGround(ctx, view, tiles, left, top, right, bottom);
+        over = paintOverGround(ctx, view, coasts, left, top, right, bottom);
         overDirty = false;
       } else {
-        over = holdOver(view, tiles, left, top, right, bottom, resting);
+        over = holdOver(view, coasts, left, top, right, bottom, resting);
         // Held, the names and lines are drawn on the map once it is still.
         waiting += 1;
       }
@@ -4222,13 +4235,11 @@
        (an array), the places and names are laid out into it rather than
        drawn; null, they are left out. */
     function paintOverGround(ctx, view, tiles, left, top, right, bottom, stamps) {
-      const { camera, width, height, ratio } = view;
       const info = open.info;
+      const { camera, width, height, ratio } = view;
       let waiting = 0;
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      // The coast, as vectors traced at this level; a tile whose coast has
-      // not come yet is drawn with the nearest coarser coast held, clipped
-      // to the tile, so the coast never drops out mid-zoom.
+      // Only vectors from the same complete level as the ground.
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
       // Traced on the tiles' pixels, which run on past the frame's edge,
@@ -4247,24 +4258,8 @@
         ctx.arc(rim.x, rim.y, rim.radius, 0, 2 * Math.PI);
         ctx.clip();
       }
-      for (const tile of tiles) {
-        // A tile's coast is asked for once its picture is in: asked for
-        // with it, the coasts took the browser's six connections to the app
-        // ahead of the pictures, and a map taking over from the World map
-        // waited on them. Until then the nearest coarser coast held stands in.
-        let entry = heldImage(tile.level, tile.x, tile.y) ? coast(tile)
-          : heldCoast(tile.level, tile.x, tile.y) || { paths: null };
-        let at = tile;
-        let clip = null;
-        if (!entry.paths) {
-          const part = coarserPart(info.tile_size, tile, (lv, x, y) => Boolean(heldCoast(lv, x, y)));
-          if (!part) continue;
-          entry = heldCoast(part.level, part.x, part.y);
-          const span = info.tile_size / (info.base_pixels_per_cell * 2 ** part.level);
-          at = { cellX: part.x * span, cellY: part.y * span, span };
-          clip = tileRect(tile, camera, width, height, ratio);
-        }
-        strokeCoast(ctx, entry, at, clip, view);
+      for (const { tile, lines } of tiles) {
+        strokeCoast(ctx, lines, tile, tileRect(tile, camera, width, height, ratio), view);
       }
       ctx.restore();
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -4332,7 +4327,9 @@
       const dy = laid ? height / 2 * (1 - k) + (laid.cy - camera.cy) * camera.scale : 0;
       const edge = OVER_EDGE * Math.max(width, height);
       const exact = laid && laid.cx === camera.cx && laid.cy === camera.cy && laid.scale === camera.scale;
-      const holds = laid && laid.width === width && laid.height === height && laid.ratio === ratio
+      const coastLevel = tiles[0]?.tile.level;
+      const holds = laid && laid.coastLevel === coastLevel
+        && laid.width === width && laid.height === height && laid.ratio === ratio
         && (resting ? exact && !overDirty
           : k < OVER_SCALE_LIMIT && k > 1 / OVER_SCALE_LIMIT
             && dx < edge && dy < edge && dx + width * k > width - edge && dy + height * k > height - edge);
@@ -4358,7 +4355,7 @@
         drawn = paintOverGround(ctx, view, tiles, left, top, right, bottom, stamps);
         if (stamps) letterStamps(stamps, view, zoom);
         overDirty = false;
-        overLayer.laid = { cx: camera.cx, cy: camera.cy, scale: camera.scale, width, height, ratio,
+        overLayer.laid = { coastLevel, cx: camera.cx, cy: camera.cy, scale: camera.scale, width, height, ratio,
           at: clock(), cost: clock() - began };
         layerCanvas.style.transform = '';
       } else {
