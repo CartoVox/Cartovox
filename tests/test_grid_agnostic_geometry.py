@@ -35,7 +35,12 @@ GLOBE_BEFORE = {"seed": "1fe600e1f68e2a51", "dist_m": "3d36914df0992638",
 # The historical float32 dot products and arccos on 5709d71f3 yield these
 # two exact gap matrices with the Mac arm64 and Linux x86-64 math libraries.
 # The 11 landmass labels match; the largest distance difference is 2.4 m.
-GLOBE_GAPS_BEFORE = {"8a39e6c15502bdcc", "d4fc7b9e4ae49dd5"}
+# The float32 matmul's last bit follows OpenBLAS's kernel for the CPU: on
+# the Linux reference laptop (Core Ultra 9 275HX, Haswell/Zen kernels) 5709d71f3 itself gives
+# 774f834b636ea0d1 (Sandybridge/Prescott kernels give a3e37dc2e5887917), the
+# same at every thread count and on every commit since, so it is a platform
+# reading, not a change (G1b, 12 Dec 2026).
+GLOBE_GAPS_BEFORE = {"8a39e6c15502bdcc", "d4fc7b9e4ae49dd5", "774f834b636ea0d1"}
 
 
 def test_the_globe_reads_exactly_as_it_did():

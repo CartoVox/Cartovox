@@ -564,6 +564,7 @@ def test_a_region_biomes_view_has_no_world_cell_blocks(built):
         return _edge_means(lambda a, b: np.abs(rgb[a] - rgb[b]).sum(axis=-1) > 24,
                            cells, land)
 
+    transitions = []
     for x in range(2):
         window = rv.tile_window(finest.w, finest.h, level, x, 0)
         rows, cols = cv._pixel_cells(window)
@@ -577,9 +578,12 @@ def test_a_region_biomes_view_has_no_world_cell_blocks(built):
         land = (rgba[..., 3] > 0) & (sampled["_signed"] > 0)
         across, within = edges(rgba[..., :3], cells, land)
         # Low within-cell jump rates can make a few natural crossings look
-        # large as a ratio. Measure the excess on World edges and require
-        # real biome transitions within cells.
-        assert within > 0.001 and across - within < maximum_excess, (x, across, within)
+        # large as a ratio. Measure the excess on World edges here, and
+        # require real biome transitions within cells over both tiles: since
+        # epoch 241 (G1) tile 1 is all bog (its 1% of salt marsh went with
+        # the coast's change), so it has no edges to measure, nor any blocks.
+        assert across - within < maximum_excess, (x, across, within)
+        transitions.append(within)
 
         # Paint the same ground with nearest World-cell classes. The same
         # detector must reject these coarse blocks even without a coast.
@@ -588,6 +592,7 @@ def test_a_region_biomes_view_has_no_world_cell_blocks(built):
         blocked_across, blocked_within = edges(
             np.clip(blocked, 0, 255).astype(np.uint8), cells, land)
         assert blocked_across - blocked_within >= maximum_excess, (x, blocked_across, blocked_within)
+    assert max(transitions) > 0.001, transitions
 
 
 

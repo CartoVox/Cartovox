@@ -314,12 +314,26 @@ def test_names_far_from_the_islands_are_all_kept(rebuilt):
     # under its own name at its own place.
     with np.load(rebuilt.world / "world_data.npz") as saved:
         lake = np.asarray(saved["lake"]) > 0
+        biome = np.asarray(saved["biome_id"])
+    # The same holds for a desert at the edge of its rain: since epoch 241
+    # (G1) this world holds a two-cell desert of 71,485 km2 (the floor is
+    # 60,000) at 249 mm, and the edit's 0.4% more rain (land's median is
+    # 0.2%) turns it to short-grass prairie at the 250 mm line. A desert's
+    # name may go with its desert ground, and only then.
+    from world.atlas_regions import DESERT_BIOMES
+    from world.biomes import BIOME_INDEX
+    desert = np.isin(biome, [BIOME_INDEX[key] for key in DESERT_BIOMES if key in BIOME_INDEX])
     h, w = lake.shape
 
     def dried(site):
         row = min(h - 1, int((90.0 - site[0]) / 180.0 * h))
         col = int((site[1] + 180.0) % 360.0 / 360.0 * w)
         return not lake[max(0, row - 1):row + 2, np.arange(col - 1, col + 2) % w].any()
+
+    def bare(site):
+        row = min(h - 1, int((90.0 - site[0]) / 180.0 * h))
+        col = int((site[1] + 180.0) % 360.0 / 360.0 * w)
+        return not desert[max(0, row - 1):row + 2, np.arange(col - 1, col + 2) % w].any()
 
     # The same whole-world rainfall change can join a formerly separate
     # tributary through a lake to its lower course. It then bears the lower
@@ -349,6 +363,10 @@ def test_names_far_from_the_islands_are_all_kept(rebuilt):
                                           for (bucket, _), (kept, at) in after.items()}:
             continue
         if key[0] == "lakes" and dried(site):
+            continue
+        if (key[0] == "deserts" and now == "<gone>" and bare(site)
+                and name not in {kept for (bucket, _), (kept, _at) in after.items()
+                                 if bucket == "deserts"}):
             continue
         if key[0] == "rivers" and key[1] in joined:
             continue
