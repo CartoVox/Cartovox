@@ -7369,9 +7369,11 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   }
 }
 
-@media (max-width: 899px) {
-  .create-make-fit,
-  #create-fit-memory,
-  .real-earth-fit-button,
-  .real-earth-fit-budget { display: none !important; }
+@layer components {
+  @media (max-width: 899px) {
+    .create-make-fit,
+    #create-fit-memory,
+    .real-earth-fit-button,
+    .real-earth-fit-budget { display: none !important; }
+  }
 }

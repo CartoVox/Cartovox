@@ -175,6 +175,7 @@
 
 }
 
+@layer components {
 /* The frame-rate meter (Settings › Performance, F8; web/frame-rate.js). It
    sits just below the header rows; frame-rate.js sets its top from their
    bottom edge, and this is only the fallback before it is placed. */
@@ -193,3 +194,4 @@
   font-variant-numeric: tabular-nums;
 }
 .frame-rate-meter.is-slow { color: var(--warning); }
+}
