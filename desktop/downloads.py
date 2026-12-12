@@ -35,6 +35,7 @@ import logging
 import os
 import sys
 import threading
+import time
 import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
@@ -222,6 +223,61 @@ def tell_page(window: Any, path: str, automatic: bool) -> None:
     threading.Thread(target=send, name="cartovox-download-saved", daemon=True).start()
 
 
+def _discover_receipt(asset: str, path: Path, *, timeout: float = 30) -> dict | None:
+    """Save dialogs choose a destination *before* the engine writes anything.
+
+    These are small local assets. Check the exact bytes, including when a
+    panel renamed the file or the webview wrote through a temporary file.
+    A partial or failed transfer leaves the previous receipt alone.
+    """
+    from world import discover_catalogue, discover_downloads
+    from world.web_assets import WebAssets
+
+    row = next((item for item in discover_catalogue.load()["entries"]
+                if item.get("style_file") == asset), None)
+    if not row:
+        return None
+    bundled = WebAssets.default().read(asset)
+    if not bundled:
+        return None
+    expected = bundled[0]
+    deadline = time.monotonic() + timeout
+    while True:
+        matches = False
+        try:
+            if path.is_file() and path.stat().st_size == len(expected):
+                with path.open("rb") as saved:
+                    matches = saved.read(len(expected) + 1) == expected
+        except OSError:
+            pass  # the engine may still hold the file exclusively
+        if matches:
+            return {"id": row["id"], **discover_downloads.record(row["id"], destination=path)}
+        if time.monotonic() >= deadline:
+            return None
+        time.sleep(0.15)
+
+
+def _destination(window: Any, path: str, automatic: bool, url: str) -> None:
+    tell_page(window, path, automatic)
+    if "/assets/discover/" not in url:
+        return
+    asset = urllib.parse.urlsplit(url).path.lstrip("/")
+    if not asset.startswith("assets/discover/") or not asset.endswith(".cvxstyle"):
+        return
+
+    def verify():
+        try:
+            receipt = _discover_receipt(asset, Path(path))
+            run = getattr(window, "run_js", None) or getattr(window, "evaluate_js", None)
+            if receipt and run:
+                run("window.dispatchEvent(new CustomEvent('cartovox:discover-downloaded', "
+                    "{detail: " + json.dumps(receipt) + "}))")
+        except Exception:
+            logging.getLogger(LOGGER_NAME).warning("Could not report a Discover download")
+
+    threading.Thread(target=verify, name="cartovox-discover-download", daemon=True).start()
+
+
 # ---- Windows: WebView2 -----------------------------------------------------
 
 def edge_download_starting(view: Any, sender: Any, args: Any, *, winforms: Any,
@@ -232,12 +288,12 @@ def edge_download_starting(view: Any, sender: Any, args: Any, *, winforms: Any,
     window = getattr(view, "pywebview_window", None)
     operation = getattr(args, "DownloadOperation", None)
     default = str(args.ResultFilePath or "")
-    plan = save_plan(os.path.basename(default), str(getattr(operation, "MimeType", "") or ""),
-                     str(getattr(operation, "Uri", "") or ""))
+    url = str(getattr(operation, "Uri", "") or "")
+    plan = save_plan(os.path.basename(default), str(getattr(operation, "MimeType", "") or ""), url)
     automatic = destinations.automatic(plan)
     if automatic:
         args.ResultFilePath = automatic
-        tell_page(window, automatic, True)
+        _destination(window, automatic, True, url)
         return
     dialog = winforms.SaveFileDialog()
     folder = destinations.start_folder(os.path.dirname(default))
@@ -258,7 +314,7 @@ def edge_download_starting(view: Any, sender: Any, args: Any, *, winforms: Any,
         path = chosen_path(str(dialog.FileName), plan)
         args.ResultFilePath = path
         destinations.chosen(path)
-        tell_page(window, path, False)
+        _destination(window, path, False, url)
     else:
         args.Cancel = True
 
@@ -272,14 +328,15 @@ def qt_download_requested(view: Any, download: Any, *, file_dialog: Any,
     destinations = destinations or _destinations
     window = getattr(view, "pywebview_window", None)
     url = download.url()
+    url = url.toString() if hasattr(url, "toString") else str(url)
     plan = save_plan(download.suggestedFileName() or download.downloadFileName(),
-                     download.mimeType(), url.toString() if hasattr(url, "toString") else str(url))
+                     download.mimeType(), url)
     automatic = destinations.automatic(plan)
     if automatic:
         download.setDownloadDirectory(os.path.dirname(automatic))
         download.setDownloadFileName(os.path.basename(automatic))
         download.accept()
-        tell_page(window, automatic, True)
+        _destination(window, automatic, True, url)
         return
     folder = destinations.start_folder(
         download.downloadDirectory() or downloads_folder or os.path.expanduser("~"))
@@ -300,7 +357,7 @@ def qt_download_requested(view: Any, download: Any, *, file_dialog: Any,
     download.setDownloadFileName(os.path.basename(path))
     download.accept()
     destinations.chosen(path)
-    tell_page(window, path, False)
+    _destination(window, path, False, url)
 
 
 # ---- macOS: WKWebView ------------------------------------------------------
@@ -392,7 +449,8 @@ def _cocoa_backend(cocoa: Any) -> None:
             path, automatic = ask(suggested, response)
             handler(Foundation.NSURL.fileURLWithPath_(path) if path else None)
             if path:
-                tell_page(window_of(download), path, automatic)
+                url = str(response.URL().absoluteString() or "") if response and response.URL() else ""
+                _destination(window_of(download), path, automatic, url)
 
     class CartoVoxBrowserDelegate(BrowserView.BrowserDelegate):
         def webView_decidePolicyForNavigationResponse_decisionHandler_(

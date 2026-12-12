@@ -56,6 +56,22 @@ def _open_folder(path: Path) -> None:
         subprocess.Popen(["xdg-open", str(path)])
 
 
+def _reveal_download(path: Path) -> None:
+    """Select the file where supported. Never launch the file itself."""
+    if sys.platform == "darwin":
+        subprocess.Popen(["open", "-R", str(path)])
+    elif os.name == "nt":
+        subprocess.Popen(["explorer.exe", "/select,", str(path)])
+    else:
+        try:
+            subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.FileManager1",
+                            "--object-path", "/org/freedesktop/FileManager1", "--method",
+                            "org.freedesktop.FileManager1.ShowItems", repr([path.as_uri()]), ""],
+                           check=True, timeout=5, capture_output=True)
+        except (OSError, subprocess.SubprocessError):
+            _open_folder(path.parent)
+
+
 def _open_window(url: str, title: str) -> None:
     """A second native window on this app's own server (it shares the cookies)."""
     import webview
@@ -488,6 +504,20 @@ class DesktopApi:
         except BaseException as exc:
             logging.getLogger(LOGGER_NAME).exception("Could not open the players' view")
             return {"ok": False, "error": f"The players' view did not open: {exc}"}
+
+    def reveal_discover_download(self, identifier: str) -> dict:
+        """Accept only a catalogue id. No caller-supplied path crosses this bridge."""
+        from world import discover_catalogue, discover_downloads
+        try:
+            entry = discover_catalogue.entry(discover_catalogue.load(), identifier)
+            if entry.get("style_file"):
+                target = discover_downloads.saved_path(identifier)
+                if target:
+                    _reveal_download(target)
+                    return {"ok": True}
+        except (OSError, KeyError, ValueError):
+            pass
+        return {"ok": False}
 
     def download_settings(self) -> dict:
         """Where downloads go (desktop/downloads.py): ``ask`` each time, or
