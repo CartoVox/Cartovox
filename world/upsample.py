@@ -147,7 +147,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "output": "01_relief.png", "renderer": "relief",
         "required_fields": ("elevation", "land"),
         # 1: the sea that never thaws is drawn as ice when zoomed in, too.
-        "recipe_version": 1,
+        # 2: its edge follows the ocean, with a drift-ice margin (SI2).
+        "recipe_version": 2,
         "cache_dependencies": ("hydrology_graph.json",),
     },
     "sea_level_scenario": {
@@ -204,7 +205,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "primary_field": "biome_id", "dynamic_filter": True,
         # 1: near-twin swatches (dunes, swamp, mangrove, prairies) told apart.
         # 2: the sea that never thaws is drawn as ice on screen and zoomed in.
-        "recipe_version": 2,
+        # 3: its edge follows the ocean, with a drift-ice margin (SI2).
+        "recipe_version": 3,
         "cache_dependencies": ("hydrology_graph.json",),
     },
     "crust_history": {

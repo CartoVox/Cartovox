@@ -131,5 +131,122 @@ def test_zoomed_relief_and_biome_pictures_kept_before_the_fix_are_redrawn():
     # renderer's code: without a new version, a world zoomed before this fix
     # keeps showing its frozen sea as open water.
     from world.upsample import SCALED_VIEW_REGISTRY
-    assert SCALED_VIEW_REGISTRY["relief"].get("recipe_version", 0) >= 1
-    assert SCALED_VIEW_REGISTRY["biomes"].get("recipe_version", 0) >= 2
+    assert SCALED_VIEW_REGISTRY["relief"].get("recipe_version", 0) >= 2
+    assert SCALED_VIEW_REGISTRY["biomes"].get("recipe_version", 0) >= 3
+
+
+# SI2 (2026-12-12): the edge of the frozen sea was a ruler-straight latitude
+# line, because the summer sea is dominated by the climate's zonal ice-albedo
+# step. The edge now follows the ocean (world/sea_ice.py).
+
+def _cold_ocean(warm_sector_c=0.0, cooling_c=11.0, width=144):
+    """An all-sea globe whose summer sea has an ice age's albedo step: a
+    gentle bare gradient, minus the cooling of a zonal ice fraction that
+    ramps in across the edge from 50 to 65 degrees, plus a warm current in
+    one sector."""
+    from world.sphere import Grid
+    grid = Grid(width, width // 2, 6371.0)
+    lat = grid.lat2d_deg
+    ice = np.clip((np.abs(lat) - 50.0) / 15.0, 0.0, 1.0)
+    bare = 15.0 - 0.3 * np.abs(lat)
+    warmest = bare - cooling_c * ice
+    lon = grid.lon2d_deg
+    warmest = warmest + np.where(np.abs(lon) < 30.0, warm_sector_c, 0.0)
+    land = np.zeros(lat.shape, dtype=bool)
+    coldest = warmest - 12.0
+    return grid, land, warmest, coldest, ice
+
+
+def _edge_lat(cover, grid, columns):
+    """Mean latitude of the northern pack's edge (cover 0.5) over columns."""
+    lat = grid.lat2d_deg[:, 0]
+    north = lat > 0
+    edges = []
+    for j in columns:
+        frozen = np.nonzero(north & (cover[:, j] >= 0.5))[0]
+        edges.append(lat[frozen.max()])
+    return float(np.mean(edges))
+
+
+def test_a_warm_current_moves_the_edge_across_the_bare_gradient():
+    grid, land, warmest, _coldest, ice = _cold_ocean(warm_sector_c=3.0)
+    lon = grid.lon2d_deg[0]
+    warm = np.nonzero(np.abs(lon) < 20.0)[0]
+    calm = np.nonzero(np.abs(lon) > 60.0)[0]
+    cell = frozen_sea_cover(land, warmest, 0.0)
+    read = frozen_sea_cover(land, warmest, 0.0, grid=grid, ice_fraction=ice,
+                            albedo_cooling_c=11.0)
+    pointwise = _edge_lat(cell, grid, calm) - _edge_lat(cell, grid, warm)
+    following = _edge_lat(read, grid, calm) - _edge_lat(read, grid, warm)
+    # Cell by cell the albedo step swallows the current; with the cooling
+    # following the ice, the warm sector's edge lies well poleward.
+    assert following <= pointwise - 2.0, (pointwise, following)
+    # The calm sea keeps its line.
+    assert abs(_edge_lat(read, grid, calm) - _edge_lat(cell, grid, calm)) <= 2.6
+
+
+def test_the_albedo_reading_never_adds_ice():
+    grid, land, warmest, _coldest, ice = _cold_ocean(warm_sector_c=-3.0)
+    cell = frozen_sea_cover(land, warmest, 0.0)
+    read = frozen_sea_cover(land, warmest, 0.0, grid=grid, ice_fraction=ice,
+                            albedo_cooling_c=11.0)
+    assert np.all(read <= cell + 1e-6)
+
+
+def test_the_edge_is_not_a_latitude_line_and_is_seeded():
+    grid, land, warmest, _coldest, _ice = _cold_ocean()
+    lat = grid.lat2d_deg[:, 0]
+    line = frozen_sea_cover(land, warmest, 0.0)
+    first = frozen_sea_cover(land, warmest, 0.0, grid=grid, seed=7)
+    again = frozen_sea_cover(land, warmest, 0.0, grid=grid, seed=7)
+    other = frozen_sea_cover(land, warmest, 0.0, grid=grid, seed=8)
+
+    def spread(cover):
+        rows = [np.nonzero((lat > 0) & (cover[:, j] >= 0.5))[0].max()
+                for j in range(grid.w)]
+        return float(np.std(lat[rows]))
+
+    assert spread(line) == 0.0
+    assert spread(first) >= 0.8, spread(first)
+    assert np.array_equal(first, again)
+    assert not np.array_equal(first, other)
+    # The eddies move the edge; deep in the pack and far out at sea nothing.
+    assert np.all(first[np.abs(lat) > 80] == 1.0) and np.all(first[np.abs(lat) < 30] == 0.0)
+
+
+def test_drift_ice_loosens_the_packs_edge_and_adds_none_beyond_it():
+    # At the Discover maps' 720 x 360: the margin is a few cells wide.
+    grid, land, warmest, coldest, _ice = _cold_ocean(width=720)
+    lat = grid.lat2d_deg[:, 0]
+    bare = frozen_sea_cover(land, warmest, 0.0)
+    drift = frozen_sea_cover(land, warmest, 0.0, grid=grid, temp_coldest=coldest)
+    assert np.all(drift <= bare + 1e-6)
+    assert np.array_equal(drift >= 0.15, bare >= 0.15)
+    column = drift[:, 0]
+    edge = np.nonzero((lat > 0) & (bare[:, 0] >= 0.5))[0].max()
+    # Pack, then drift ice: loose at the open edge, compact a few cells in.
+    assert column[edge] < 0.8
+    assert column[edge - 6] > 0.97
+    assert np.all(np.diff(column[edge - 6:edge + 1]) <= 1e-6)
+
+
+def test_a_warm_sea_melts_the_drift_closer_to_the_pack():
+    from world.sea_ice import DRIFT_ICE_REACH_KM
+    grid, land, warmest, coldest, _ice = _cold_ocean(width=720)
+    lat = grid.lat2d_deg[:, 0]
+    cool = frozen_sea_cover(land, warmest, 0.0, grid=grid, temp_coldest=coldest)
+    # The same pack beside a warm current's open water.
+    pack = frozen_sea_cover(land, warmest, 0.0) >= 0.5
+    warmer = np.where(pack, warmest, warmest + 10.0)
+    hot = frozen_sea_cover(land, warmer, 0.0, grid=grid, temp_coldest=coldest)
+    edge = np.nonzero((lat > 0) & pack[:, 0])[0].max()
+    assert hot[edge - 1, 0] > cool[edge - 1, 0]
+    assert DRIFT_ICE_REACH_KM <= 200.0
+
+
+def test_saved_reading_uses_the_worlds_config(tmp_path):
+    from world.sea_ice import frozen_sea_saved
+    _frozen_saved_world(str(tmp_path))
+    first = frozen_sea_saved(str(tmp_path))
+    assert first is not None and not first.flags.writeable
+    assert frozen_sea_saved(str(tmp_path)) is first

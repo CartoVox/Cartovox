@@ -1,7 +1,7 @@
 {
  "kind": "cartovox-discover-catalogue",
  "schema_version": 1,
- "generator_epoch": 237,
+ "generator_epoch": 238,
  "worlds": [
   {
    "id": "supercontinent",

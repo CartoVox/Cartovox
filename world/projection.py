@@ -257,7 +257,7 @@ def render_saved_projection_source(world_dir: str, source_key: str) -> str:
         ice_thickness = (np.asarray(data["ice_thickness_m"], dtype=float)
                          if "ice_thickness_m" in data.files else None)
         from .sea_ice import frozen_sea_of
-        frozen_sea = frozen_sea_of(data, getattr(cfg, "ocean_salinity_ppt", None))
+        frozen_sea = frozen_sea_of(data, cfg)
         if source_key == "biomes" and biome_id is None:
             raise ValueError("saved world is missing biome fields")
 

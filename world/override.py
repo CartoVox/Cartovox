@@ -3798,7 +3798,10 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     from .sea_ice import frozen_sea_cover
     # The sea that never thaws is drawn as ice on the general sheets.
     frozen_sea = frozen_sea_cover(land, clim.temp_warmest,
-                                  ocean_freezing_onset_c(cfg.ocean_salinity_ppt))
+                                  ocean_freezing_onset_c(cfg.ocean_salinity_ppt),
+                                  grid=grid, temp_coldest=clim.temp_coldest,
+                                  ice_fraction=clim.ice_fraction,
+                                  albedo_cooling_c=cfg.ice_albedo_cooling_c, seed=cfg.seed)
     if not keep_relief:
         relief_kwargs = dict(title="Physical relief, rivers and lakes", names=named,
                              biome_id=biome_id, canopy=canopy,
