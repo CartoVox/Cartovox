@@ -1,4 +1,4 @@
-"""Library actions stay on one accessible row (wrapped on a phone) in both library arrangements."""
+"""Library actions wrap only when needed in both library arrangements."""
 import pytest
 from playwright.sync_api import expect
 
@@ -19,27 +19,30 @@ def check_row(atlas_page):
         'Import project backup']
     geometry = row.evaluate("""el => ({
       width: el.clientWidth, scrollWidth: el.scrollWidth,
+      gap: parseFloat(getComputedStyle(el).columnGap),
+      padding: parseFloat(getComputedStyle(el).paddingInlineStart) + parseFloat(getComputedStyle(el).paddingInlineEnd),
       buttons: [...el.querySelectorAll(':scope > .btn')].map(button => {
         const box = button.getBoundingClientRect();
         const icon = button.querySelector('svg');
-        return {top: box.top, height: box.height, icon: !!icon && icon.getBBox().width > 0};
+        return {top: box.top, width: box.width, height: box.height, icon: !!icon && icon.getBBox().width > 0};
       }),
       pageWidth: document.documentElement.scrollWidth,
       viewport: innerWidth,
     })""")
     boxes = geometry['buttons']
-    if atlas_page.viewport['width'] > 620:
-        assert max(box['top'] for box in boxes) - min(box['top'] for box in boxes) < 1
+    # Actions wrap when they would otherwise be clipped (6100f848c).
+    # The navigation rail can leave too little room even at desktop minimum.
+    needed = sum(box['width'] for box in boxes) + geometry['gap'] * (len(boxes) - 1)
+    rows = {round(box['top']) for box in boxes}
+    if needed + geometry['padding'] <= geometry['width']:
+        assert len(rows) == 1
     else:
-        # On a phone the actions wrap rather than scroll sideways (8a358385d),
-        # so every action is whole without scrolling.
-        assert geometry['scrollWidth'] <= geometry['width'] + 1
+        assert len(rows) == 2
+    assert geometry['scrollWidth'] <= geometry['width'] + 1
     assert max(box['height'] for box in boxes) - min(box['height'] for box in boxes) < 1
     assert all(box['icon'] for box in boxes)
     assert page.locator('#library-open-tabletop use').get_attribute('href') == '#i-dice'
     assert geometry['pageWidth'] <= geometry['viewport']
-    if atlas_page.viewport['width'] >= 900:
-        assert geometry['scrollWidth'] <= geometry['width'] + 1
 
     # Keyboard focus scrolls the same row to reveal each full action.
     buttons.first.focus()
