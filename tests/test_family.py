@@ -115,12 +115,13 @@ def test_dynasty_kin_joins_pages_by_id_without_overwriting_authored_relations(tm
     create_character(str(tmp_path), "Rue", {"spouses": "Lin"})
     create_character(str(tmp_path), "Lin")
     path = tmp_path / "dynasties.json"
-    path.write_text(json.dumps({"members": {"Rue": {"spouses": ["Lin", "noble-1"]},
+    path.write_text(json.dumps({"members": {"Rue": {"spouses": ["Lin", "noble-1"], "house": "West"},
                                            "noble-1": {"name": "Tam", "house": "Reed"},
                                            "noble-2": {"name": "Kit", "parents": ["Rue"], "branch": "illegitimate"}}}))
     before = path.read_bytes()
     chart = read(str(tmp_path), "Rue")
     people = {n["id"]: n for n in chart["nodes"]}
+    assert people["noble-2"]["house"] == "West"
     assert people["noble-1"]["name"] == "Tam" and not people["noble-1"]["page"]
     assert {e["to"] for e in chart["edges"] if e.get("source") == "dynasty"} == {"noble-1", "noble-2"}
     assert next(e for e in chart["edges"] if e["kind"] == "parent")["status"] == "illegitimate"

@@ -87,7 +87,14 @@ def world_graph(world_dir, characters=None):
                for key, raw in _load_saved(world_dir)["members"].items() if isinstance(raw, Mapping)}
     g["relations"] = {}
     for key, row in records.items():
-        if row["deleted"] or key in g["people"] or not row["name"]:
+        if row["deleted"]:
+            continue
+        if key in g["people"]:
+            person = g["people"][key]
+            if not person["house"]:
+                person["house"] = row["cadet_house"] or row["house"]
+            continue
+        if not row["name"]:
             continue
         g["people"][key] = {"id": key, "name": row["name"], "page": False, "dynasty": True,
                             "house": row["cadet_house"] or row["house"], "born": row["born"], "died": row["died"]}
@@ -107,6 +114,7 @@ def world_graph(world_dir, characters=None):
                 relation = g["relations"][edge_key(kind, other, key)] = {"source": "dynasty"}
                 if kind == "parent" and row["branch"] == "illegitimate":
                     relation["status"] = "illegitimate"
+    _inherit_houses(g["people"], g["parents"])
     return g
 
 
