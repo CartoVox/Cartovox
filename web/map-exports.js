@@ -2046,7 +2046,15 @@
             poll: (id, options) => context.pollGenerationLogs?.(id, options),
             onLayout: () => {
               const panel = largeMap?.element?.();
-              if (panel) Object.assign(panel.style, { top: '56px', maxHeight: 'calc(100% - 72px)' });
+              if (!panel) return;
+              // Docked (map-panel-move.js, 1.2), the dock places it below
+              // the task rail; an inline top beats the dock's box and held
+              // its heading, and the close button, under the rail.
+              if (panel.dataset.panelDock || globalThis.AtlasMapPanelMove) {
+                for (const name of ['top', 'max-height']) panel.style.removeProperty(name);
+              } else {
+                Object.assign(panel.style, { top: '56px', maxHeight: 'calc(100% - 72px)' });
+              }
             },
           });
         }
