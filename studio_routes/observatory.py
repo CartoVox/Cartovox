@@ -39,6 +39,7 @@ def get_orrery(_world_id: str, world_dir: str, query: QueryParams,
                _params: Mapping[str, str]) -> RouteResponse:
     """The system from above, the sibling planets' paths through this
     world's sky and the year's conjunctions (world/planetary_system.py)."""
+    from world.orrery_editor import editor_data, proposed_setup
     from world.planetary_system import orrery
     from world.sky_observatory import _saved_sky
     from world.orrery_chart import FORMATS, draw, paper_choices
@@ -47,13 +48,16 @@ def get_orrery(_world_id: str, world_dir: str, query: QueryParams,
         cfg, setup = _saved_sky(world_dir)
         if cfg.world_shape != 'globe':
             return JsonResponse(error_body(Text('Only a globe has an orrery: its sun does not circle a plane or a disc.')), 404)
+        generated = "system" not in setup and not setup["planets"]
+        setup = proposed_setup(cfg, setup)
         fmt = query_value(query, 'format', '')
         if fmt:
             chart = draw(world_dir, cfg, setup, fmt=fmt, size=query_value(query, 'size', 'a3'),
                          day=query_value(query, 'day', '0'),
                          language=language(query_value(query, 'lang', 'en')))
             return BinaryResponse(chart, FORMATS[fmt], download_name=f'orrery.{fmt}')
-        return JsonResponse(sidecars(dict(orrery(cfg, setup), paper_sizes=paper_choices())))
+        return JsonResponse(sidecars(dict(orrery(cfg, setup), paper_sizes=paper_choices(),
+                                          editor=editor_data(world_dir,cfg,setup,generated))))
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, KeyError, TypeError) as exc:

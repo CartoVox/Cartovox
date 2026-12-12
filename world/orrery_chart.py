@@ -125,6 +125,12 @@ def _system(figure, cfg, layout, day, scale, *, rect=(.032, .28, .55, .59), comp
                 *(row["distance_au"] for row in planets),
                 *(row.get("orbit_au", 0.) for row in layout["stars"]),
                 belt["outer_au"] if belt else 0.) * 1.08
+    zone = layout.get("habitable_zone")
+    if zone and zone["inner_au"] and zone["inner_au"] < reach:
+        from matplotlib.patches import Wedge
+        inner = math.sqrt(zone["inner_au"]/reach)
+        outer = math.sqrt(min(zone["outer_au"] or reach, reach)/reach)
+        axes.add_patch(Wedge((0,0), outer, 0, 360, width=outer-inner, color=HOME, alpha=.12, lw=0))
     home_at = _home(cfg)
     path = [_scaled(home_at(d)[1], reach)
             for d in np.linspace(0, cfg.year_length_days, 241)]
@@ -153,6 +159,7 @@ def _system(figure, cfg, layout, day, scale, *, rect=(.032, .28, .55, .59), comp
         else:
             _dot(axes, (0, 0), SUN, 6., scale)
 
+    # The star pair is an orrery edit. Only sibling periods use its mass.
     rows = [(_scaled(home_at(day)[1], reach), HOME, 4.8)]
     rows.extend((_scaled(sibling_position(cfg, row, day), reach), row["colour"],
                  min(6.5, 2. + math.sqrt(row["radius_earth"]))) for row in planets)

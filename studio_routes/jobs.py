@@ -2091,7 +2091,14 @@ def post_climate_apply(world_id: str, world_dir: str, body: Body,
             "reason": "no_seed",
         }, 409)
     try:
-        plan = apply_plan(world_dir, changes)
+        if "orrery_revision" in body:
+            from world.orrery_editor import home_plan
+            from world.sky_observatory import revision
+            if body["orrery_revision"] != revision(world_dir):
+                return JsonResponse(error_body(Text("Sky inputs changed; reopen the explorer before saving")), 409)
+            plan = home_plan(world_dir, changes)
+        else:
+            plan = apply_plan(world_dir, changes)
     except ValueError as exc:
         return JsonResponse(error_body(exc), 400)
     label = plan["label"]

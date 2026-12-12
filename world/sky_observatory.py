@@ -75,11 +75,14 @@ def _clean_name(name):
 def clean(value):
     if not isinstance(value, dict):
         raise ValueError('Sky setup must be an object')
-    if set(value) - set(DEFAULT):
+    from .orrery_editor import PLANET_KEYS, clean_system, planet_details
+    if set(value) - set(DEFAULT) - {"system"}:
         raise ValueError('Unknown sky setup field')
     if value.get('schema_version', VERSION) != VERSION:
         raise ValueError('Unsupported sky setup version')
     out = dict(DEFAULT)
+    if "system" in value:
+        out["system"] = clean_system(value["system"])
     solstice = value.get('solstice_eclipse', 'none')
     if solstice not in ('none', *SOLSTICE_LONGITUDES):
         raise ValueError('Choose a summer solstice for the authored eclipse.')
@@ -103,7 +106,7 @@ def clean(value):
         out[kind] = []
         for i, row in enumerate(rows):
             # A sibling planet may carry its colour on the orrery and the sky chart.
-            extra = {'colour'} if kind == 'planets' else set()
+            extra = {'colour', *PLANET_KEYS} if kind == 'planets' else set()
             if not isinstance(row, dict) or set(row) - {'name', *specs, *extra}:
                 raise ValueError('Unknown ' + kind + ' field')
             name = _clean_name(row.get('name', f'{kind.title()} {i + 1}'))
@@ -116,6 +119,8 @@ def clean(value):
                 if not given:
                     raise ValueError('A planet colour is written #rrggbb')
                 cleaned['colour'] = given
+            if extra and PLANET_KEYS.intersection(row):
+                cleaned.update(planet_details({**row, **cleaned}))
             out[kind].append(cleaned)
     names = value.get('constellation_names', [])
     if (not isinstance(names, list) or len(names) > 12
@@ -1221,13 +1226,13 @@ def _companions(cfg, setup, time, solar_lon, dist, tilt=None, theta=None, lat=0.
     With the sky's turn (``tilt`` and ``theta``) each also says where it
     stands for the observer, so the night-sky chart can draw it.
     """
-    from .planetary_system import DEFAULT_PLANET_COLOURS, system_mass
+    from .planetary_system import DEFAULT_PLANET_COLOURS, sibling_period_local_days
+    from .orrery_editor import visual_config
+    cfg = visual_config(cfg, setup)
     companions = []
     home = np.array([-math.cos(solar_lon), -math.sin(solar_lon), 0.]) * dist
-    mass = system_mass(cfg, cfg.star_mass_solar)
     for index, body in enumerate(setup['planets']):
-        period = (365.2568983 * math.sqrt(body['distance_au'] ** 3 / mass)
-                  * 24 / cfg.day_length_hours)
+        period = sibling_period_local_days(cfg, body['distance_au'], body.get('mass_earth', 0))
         a = 2 * np.pi * time / period + math.radians(body['phase_deg'])
         p = np.array([math.cos(a), math.sin(a), 0.]) * body['distance_au'] * AU_KM
         delta = p - home
