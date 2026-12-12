@@ -87,13 +87,17 @@ def _shift(a: np.ndarray, dr: int, dc: int, fill) -> np.ndarray:
 
 
 def _window_max(a: np.ndarray, radius: int) -> np.ndarray:
-    out = a.copy()
+    # A vertical window does not wrap. Compare the overlapping rows
+    # in place, then take both longitude neighbours from one padded copy.
+    rows = a.copy()
     for d in range(1, radius + 1):
-        out = np.maximum(out, np.maximum(_shift(a, d, 0, -np.inf), _shift(a, -d, 0, -np.inf)))
-    rows = out.copy()
+        np.maximum(rows[d:], a[:-d], out=rows[d:])
+        np.maximum(rows[:-d], a[d:], out=rows[:-d])
+    padded = np.pad(rows, ((0, 0), (radius, radius)), mode="wrap")
     for d in range(1, radius + 1):
-        out = np.maximum(out, np.maximum(np.roll(rows, d, axis=1), np.roll(rows, -d, axis=1)))
-    return out
+        for start in (radius - d, radius + d):
+            np.maximum(rows, padded[:, start:start + a.shape[1]], out=rows)
+    return rows
 
 
 def _window_min(a: np.ndarray, radius: int) -> np.ndarray:
@@ -103,14 +107,18 @@ def _window_min(a: np.ndarray, radius: int) -> np.ndarray:
 def _window_mean(a: np.ndarray, radius: int) -> np.ndarray:
     a = np.asarray(a, dtype=np.float64)
     total = np.zeros_like(a)
-    count = np.zeros_like(a)
-    ones = np.ones_like(a)
+    # All columns have the same number of neighbours. Preserve the
+    # original row then column addition order, including at the seam.
+    h, w = a.shape
+    count = np.zeros((h, 1))
+    padded = np.pad(a, ((0, 0), (radius, radius)), mode="wrap")
     for dr in range(-radius, radius + 1):
-        shifted = _shift(a, dr, 0, 0.0)
-        valid = _shift(ones, dr, 0, 0.0)
-        for dc in range(-radius, radius + 1):
-            total += np.roll(shifted, dc, axis=1)
-            count += np.roll(valid, dc, axis=1)
+        source = padded[max(0, -dr):h - max(0, dr)]
+        target = slice(max(0, dr), h - max(0, -dr))
+        if abs(dr) < h:
+            for dc in range(-radius, radius + 1):
+                total[target] += source[:, radius - dc:radius - dc + w]
+            count[target] += 2 * radius + 1
     return total / np.maximum(count, 1.0)
 
 
@@ -137,13 +145,10 @@ def _components(mask: np.ndarray) -> Tuple[np.ndarray, int]:
     padded = np.zeros((rows, cols + 2), dtype=np.int8)
     padded[:, 1:-1] = mask
     edges = np.diff(padded, axis=1)
-    run_rows, starts, ends = [], [], []
-    for r in range(rows):
-        s = np.flatnonzero(edges[r] == 1)
-        e = np.flatnonzero(edges[r] == -1)
-        run_rows.extend([r] * len(s))
-        starts.extend(s.tolist())
-        ends.extend(e.tolist())
+    # nonzero visits the starts and ends in the same row-major order.
+    rr, left = np.nonzero(edges == 1)
+    run_rows, starts = rr.tolist(), left.tolist()
+    ends = np.nonzero(edges == -1)[1].tolist()
     n = len(starts)
     parent = list(range(n))
 

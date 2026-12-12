@@ -450,3 +450,19 @@ def test_the_views_are_heuristic_catalogue_entries():
         assert len(rows[view]["description"].split()) <= 15
         assert MAP_EVIDENCE_CLASS_BY_ID[view] == "heuristic"
         assert MAP_SPECIFIC_LIMITATIONS[view]
+
+
+def test_geosite_windows_keep_the_original_addition_order_and_wrap():
+    # Means near a threshold decide whether a site exists. The two
+    # longitude edges touch, but a polar row has fewer neighbours.
+    a = np.random.default_rng(42).normal(size=(9, 17))
+    for radius in (0, 1, 3):
+        neighbours = []
+        for dr in range(-radius, radius + 1):
+            shifted = geosite_ground._shift(a, dr, 0, np.nan)
+            for dc in range(-radius, radius + 1):
+                neighbours.append(np.roll(shifted, dc, axis=1))
+        np.testing.assert_array_equal(geosite_ground._window_max(a, radius),
+                                      np.nanmax(neighbours, axis=0))
+        np.testing.assert_array_equal(geosite_ground._window_mean(a, radius),
+                                      np.nanmean(neighbours, axis=0))
