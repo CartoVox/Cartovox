@@ -49,8 +49,8 @@ def test_accepted_geography_mentions_are_reachable_and_advisory(atlas_page, monk
     monkeypatch.setattr(fixtures, 'submission', lambda: submission)
     # Build and accept via the real draft adapters; the expensive physical
     # producer is the established isolated fixture simulator, not a user world.
-    identifiers = ({'desktop': 'c', 'laptop': 'd', 'compact': 'e'} if settlement_coverage == 'complete'
-                   else {'desktop': 'a', 'laptop': 'b', 'compact': 'f'})
+    identifiers = ({'desktop': 'c', 'laptop': 'd', 'minimum': '0', 'compact': 'e'} if settlement_coverage == 'complete'
+                   else {'desktop': 'a', 'laptop': 'b', 'minimum': '9', 'compact': 'f'})
     identifier = identifiers[atlas_page.viewport['name']] * 32
     folder, state = fixtures.ready(source, monkeypatch, identifier=identifier)
     geography(folder / 'world', {'rivers': [('R1', 'Another River', 60, 60)],
