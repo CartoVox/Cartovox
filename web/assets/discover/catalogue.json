@@ -388,15 +388,15 @@
    ],
    "estimate": {
     "seconds": [
-     15,
-     60
+     30,
+     105
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 97.6,
-    "measured_bytes": 253947256
+    "measured_seconds": 337.6,
+    "measured_bytes": 254014845
    },
    "previews": {
     "globe": "ice-age/globe.webp",
@@ -938,15 +938,15 @@
    ],
    "estimate": {
     "seconds": [
-     15,
-     60
+     30,
+     105
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 102.0,
-    "measured_bytes": 195002275
+    "measured_seconds": 298.6,
+    "measured_bytes": 195100361
    },
    "previews": {
     "globe": "snowball/globe.webp",
