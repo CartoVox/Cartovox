@@ -51,9 +51,10 @@ def _world(width=180, height=90, seed=11):
 
 def _browser(grid, elevation, operations, gravity_ms2=None):
     sheet = None
-    if getattr(grid, 'plane', False):
+    if getattr(grid, "plane", False):
+        from world.sculpt_preview import _runs
         sheet = dict(width_km=grid.width_km, height_km=grid.height_km,
-                     wraps=grid.wraps, wraps_y=grid.wraps_y, edge=grid.edge)
+                     wraps=grid.wraps, wraps_y=grid.wraps_y, edge=grid.edge, outside=_runs(~grid.inside))
     payload = json.dumps({
         "sheet": sheet,
         "w": grid.w, "h": grid.h, "radius": grid.radius_km, "gravity": gravity_ms2,
@@ -830,8 +831,9 @@ def test_drawn_water_cut_and_its_bank_match_the_rebuild(land_outside):
 
 @pytest.mark.parametrize("edge", ["ring", "torus", "sea", "wrap"])
 def test_sheet_brush_is_round_at_the_rim_and_middle_and_follows_the_pointer(edge):
-    from world.planar_grid import PlanarGrid
-    grid = PlanarGrid(240, 60, 10, edge=edge)
+    from world.planar_grid import PlanarGrid, TorusGrid
+    grid = (TorusGrid(240, 60, 1200 / np.pi, 300 / np.pi) if edge == "torus"
+            else PlanarGrid(240, 60, 10, edge=edge))
     elevation = np.zeros((grid.h, grid.w))
     for lat in (0, 66):
         op = dict(STROKE, tool="raise", radius_km=60, path=[dict(lat=lat, lon=0)])
@@ -857,3 +859,15 @@ def test_sheet_brush_is_round_at_the_rim_and_middle_and_follows_the_pointer(edge
             assert bool(expected[:, grid.w // 2].any()) != grid.wraps
         if op.get('tool') == 'lower':
             assert bool(expected[-1].any()) == grid.wraps_y
+
+
+def test_sheet_brush_stops_at_a_cut_out_disc_rim():
+    from world.planar_grid import PlanarGrid
+    y, x = np.ogrid[-50:50, -50:50]
+    inside = np.hypot(y + .5, x + .5) <= 50
+    grid = PlanarGrid(100, 100, 10, edge="sea", inside=inside)
+    elevation = np.zeros((grid.h, grid.w))
+    op = dict(STROKE, tool="raise", radius_km=120, path=[dict(lat=62, lon=122)])
+    expected = _python(grid, elevation, [op])
+    assert expected[inside].any() and not expected[~inside].any()
+    np.testing.assert_allclose(_browser(grid, elevation, [op]), expected, atol=TOLERANCE_M, rtol=0)
