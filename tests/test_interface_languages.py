@@ -626,10 +626,13 @@ def test_the_map_tile_count_agrees_with_its_number_in_french():
 def test_feature_counts_inflect_independently_in_the_shipped_catalogues():
     result = node("""
       const ui = require('./web/interface-language.js');
+      const routes = 'Of {total} recorded {total|one:path|other:paths}, {represented} {represented|one:connects|other:connect} history parcels.';
       const events = '{count} {count|one:event|other:events}';
       const family = '{file}: {people} {people|one:person|other:people} in {families} {families|one:family|other:families}.';
       const messages = locale => ui.catalog(require('./web/locales/' + locale + '.json'), locale);
       process.stdout.write(JSON.stringify([
+        ui.t(routes, {total:1, represented:1}),
+        ui.t(routes, {total:2, represented:0}),
         ui.t(family, {file:'Alba.ged', people:1, families:0}),
         ui.t(family, {file:'Family.ged', people:2, families:1}),
         ...['en', 'de', 'fr', 'es', 'pt', 'pl'].map(locale =>
@@ -637,6 +640,8 @@ def test_feature_counts_inflect_independently_in_the_shipped_catalogues():
       ]));
     """)
     assert result == [
+        'Of 1 recorded path, 1 connects history parcels.',
+        'Of 2 recorded paths, 0 connect history parcels.',
         'Alba.ged: 1 person in 0 families.', 'Family.ged: 2 people in 1 family.',
         ['1 event', '2 events', '5 events'], ['1 Ereignis', '2 Ereignisse', '5 Ereignisse'],
         ['1 événement', '2 événements', '5 événements'], ['1 suceso', '2 sucesos', '5 sucesos'],

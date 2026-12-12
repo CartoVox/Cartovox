@@ -341,7 +341,7 @@
             <span><input type="checkbox" id="deferred-atlas-follow-regions"
               ${render?.selection?.region_plates === 'mine' ? 'checked' : ''}>
               ${escapeHtml(t('Plates follow my regions'))}</span>
-            <small>${escapeHtml(t('One regional plate for each of your {count} drawn realms and working maps, framed on it, instead of one per founding city.', { count: Number(authorRegions) }))}</small>
+            <small>${escapeHtml(t('Frame one plate per drawn realm or working map ({count} {count|one:plate|other:plates} in all). This replaces the plates for founding cities.', { count: Number(authorRegions) }))}</small>
           </label>` : ''}
           ${hasRegionPlates ? `
           <label class="atlas-deferred-lettering" for="deferred-atlas-region-frame"
