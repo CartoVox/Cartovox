@@ -730,7 +730,7 @@
           const geometry = item.rings?.length ? {d:curves.ringsPath(item.rings,item.ring_handles),'fill-rule':'evenodd'} : item.handles.length ? {d: curves.path(item)} : {points: path.points.map(p => p.join(',')).join(' ')};
           const dash = item.dash === 'solid' ? 'none' : item.dash === 'dashed' ? `${strokeWidth * 5} ${strokeWidth * 3}` : `${strokeWidth} ${strokeWidth * 2}`;
           svg(item.rings?.length || item.handles.length ? 'path' : path.closed ? 'polygon' : 'polyline', {
-            ...geometry,
+            ...geometry, 'data-object-ink': '',
             fill: path.fill && item.fill !== 'none' ? fill : 'none', stroke: ink, 'stroke-dasharray': dash,
             // Ends and corners as world/map_objects.py draws them; "auto" is
             // round for a solid freeform path and flat otherwise.
@@ -1036,7 +1036,8 @@
       const drawable = item => !near || near.has(item.id) || selection.has(item.id) || fresh.has(item.id);
       // What every object's look depends on besides itself; kept as one
       // string between redraws so comparing it is comparing a reference.
-      const context = `${pixelScale}|${height}|${spec.color || ''}|${assets().map(asset => asset.id).join(',')}`;
+      const appearanceContext = `${height}|${spec.color || ''}|${assets().map(asset => asset.id).join(',')}`;
+      const context = `${pixelScale}|${appearanceContext}`;
       if (context !== drawContext) drawContext = context;
       const shownOf = item => drag?.ringPreview?.get(item.id) || stylePreview?.items.get(item.id) || transformDrag?.preview.get(item.id) || (drag?.vertex===null?drag.items.get(item.id):null) || item;
       const place = (space, item) => {
@@ -1046,6 +1047,22 @@
         const vertex = item.id === selected && tool === 'vertices' && !heldItem(item) ? (item.rings?.length ? `${activeRing}:${activeVertex}` : activeVertex) : -1;
         // The same object, looking the same way, as last time: its elements stand.
         let entry = volatile ? null : placed.get(shown);
+        // Zoom changes the screen-space stroke and dashes. Keep the geometry,
+        // texture definitions and hit target of a retained object in place.
+        if (entry && entry.context !== drawContext && entry.appearanceContext === appearanceContext
+            && entry.key[0] === contentKeys.get(shown)
+            && entry.space === space && entry.vertex === vertex && entry === sheet.entry(id)
+            && !(tool === 'vertices' && item.id === selected)) {
+          const width = shown.width * pixelScale;
+          entry.ink ??= entry.outer.querySelectorAll('[data-object-ink]');
+          for (const path of entry.ink) {
+            path.setAttribute('stroke-width', width);
+            if (shown.dash !== 'solid') path.setAttribute('stroke-dasharray',
+              shown.dash === 'dashed' ? `${width * 5} ${width * 3}` : `${width} ${width * 2}`);
+          }
+          entry.context = drawContext;
+          entry.key = [entry.key[0], vertex, drawContext];
+        }
         if (entry && !(entry.space === space && entry.vertex === vertex
             && entry.context === drawContext && sheet.keep(id, entry))) entry = null;
         if (!entry) {
@@ -1069,7 +1086,7 @@
             // Drawn afresh, or its elements took new attributes: where it was
             // drawn, its pick outline and its framed groups are read again.
             const art = entry.outer.firstElementChild, hit = entry.outer.lastElementChild;
-            Object.assign(entry, {space, vertex, context: drawContext, at: {x: shown.x, y: shown.y}, pick: undefined, plain,
+            Object.assign(entry, {space, vertex, context: drawContext, appearanceContext, ink: null, at: {x: shown.x, y: shown.y}, pick: undefined, plain,
               frames: plain && art?.firstElementChild?.hasAttribute('transform') && hit?.hasAttribute('transform') ? [art.firstElementChild, hit] : null});
           }
           if (volatile) placed.delete(shown); else placed.set(shown, entry);

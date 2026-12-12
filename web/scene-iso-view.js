@@ -116,7 +116,7 @@
       windows: node('scene-iso-windows').checked, shadows: node('scene-iso-shadows').checked,
       floorsBelow: node('scene-iso-below').checked, frame: node('scene-iso-frame').value,
       lamps: node('scene-iso-lamps').checked, captions: node('scene-iso-captions').checked});
-    let turn = 'auto', mode = 'plan', catalog = null, pending = 0, lastSignature = '', lastModel = null, busy = false;
+    let turn = 'auto', mode = 'plan', catalog = null, delay = 0, frame = 0, lastSignature = '', lastModel = null, busy = false;
     let lastPixels = null, selected = new Set(), saving = 0, press = null, dragged = false;
     const images = new Map();
 
@@ -172,7 +172,6 @@
         + floors + cycles + hidden;
     }
     async function draw(force = false) {
-      pending = 0;
       if (mode === 'plan' || busy) return;
       const settings = current();
       if (!settings) { status.textContent = t('Open a scene to see it in isometric.'); return; }
@@ -219,8 +218,15 @@
     function schedule(force = false) {
       if (mode === 'plan') return;
       if (force) lastSignature = '';
-      if (pending) return;
-      pending = root.setTimeout(() => root.requestAnimationFrame(() => draw()), 120);
+      if (frame) return;
+      const queue = () => {
+        delay = 0;
+        frame = root.requestAnimationFrame(() => { frame = 0; draw(); });
+      };
+      if (force) {
+        root.clearTimeout(delay);
+        queue();
+      } else if (!delay) delay = root.setTimeout(queue, 120);
     }
     /* What this map's picture is set to, in the saved file's names. */
     function settings() {
@@ -266,7 +272,7 @@
     });
     panel.querySelector('.scene-iso-bar').addEventListener('change', () => { schedule(true); persist(); });
     const rotate = step => {
-      const now = lastModel ? lastModel.turn : 0;
+      const now = turn === 'auto' ? (lastModel?.turn ?? 0) : Number(turn);
       turn = ((now + step) % 4 + 4) % 4;
       schedule(true);
       persist();
@@ -405,7 +411,7 @@
       look({mode: value, view}) { turn = view ?? 'auto'; setMode(value); schedule(true); },
       /* The fog changed or was shown or hidden (scene-fog.js). */
       fogChanged() { schedule(); },
-      dispose() { observer.disconnect(); unsubscribe?.(); root.clearInterval(poll); root.clearTimeout(saving); },
+      dispose() { observer.disconnect(); unsubscribe?.(); root.clearInterval(poll); root.clearTimeout(saving); root.clearTimeout(delay); root.cancelAnimationFrame(frame); },
     };
   }
 

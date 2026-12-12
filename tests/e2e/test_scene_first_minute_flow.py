@@ -169,3 +169,34 @@ def test_the_time_of_day_picker_follows_undo_and_redo(atlas_page):
     page.wait_for_function("document.querySelector('#scene-time-of-day').value === 'custom'")
     page.locator('#btn-object-redo').click()
     page.wait_for_function("document.querySelector('#scene-time-of-day').value === 'evening'")
+
+
+def test_starter_zoom_reuses_ink_and_two_quick_turns_reach_the_opposite_corner(atlas_page):
+    page = open_scene(atlas_page)
+    page.locator('[data-scene-quick="market"]').click()
+    page.locator('#render-object-canvas [data-object-id]').first.wait_for()
+    # A camera change must not construct a detached copy of every roof and
+    # shop sign just to update the width of its stroke.
+    created = page.evaluate("""() => {
+      const create = document.createElementNS;
+      let count = 0;
+      document.createElementNS = function(ns, tag, ...rest) {
+        if (tag === 'polygon' || tag === 'polyline') count++;
+        return create.call(this, ns, tag, ...rest);
+      };
+      try {
+        const zoom = document.querySelector('#render-object-zoom');
+        zoom.value = '2';
+        zoom.dispatchEvent(new Event('change'));
+      } finally { document.createElementNS = create; }
+      return count;
+    }""")
+    assert created < 5, created
+    page.locator('#scene-view-iso').check()
+    canvas = page.locator('#scene-iso-canvas')
+    page.wait_for_function("Number(document.querySelector('#scene-iso-canvas').dataset.draws) > 0")
+    before = canvas.get_attribute('data-corner')
+    page.locator('#scene-iso-turn-right').evaluate('button => { button.click(); button.click(); }')
+    corners = ['south-east', 'north-east', 'north-west', 'south-west']
+    page.wait_for_function("corner => document.querySelector('#scene-iso-canvas').dataset.corner === corner",
+                           arg=corners[(corners.index(before) + 2) % 4])
