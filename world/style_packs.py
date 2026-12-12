@@ -364,7 +364,7 @@ def load_state(world_dir: str) -> Dict[str, Any]:
         drawing = clean_drawing(data.get("symbol_drawing"), local=True)
     except ValueError:
         drawing = ""
-    return {"name": _text(data.get("name"), 60), "source": _text(data.get("source"), 40),
+    return {"name": _text(data.get("name"), 60), "source": _text(data.get("source"), 100),
             "symbol_drawing": drawing, "studio": studio}
 
 
@@ -579,7 +579,7 @@ def source(body: Mapping[str, Any]) -> Tuple[Dict[str, Any], Dict[str, Any], Dic
         row = entry(load(), body["discover_entry"])
         if row.get("kind") != "style" or "manifest" not in row["recipe"]:
             raise ValueError(Text("Unknown style preset"))
-        return clean_manifest(row["recipe"]["manifest"]), {}, {}, "discover"
+        return clean_manifest(row["recipe"]["manifest"]), {}, {}, f"discover:{row['id']}"
     if body.get("preset"):
         return preset(str(body["preset"])), {}, {}, f"preset:{body['preset']}"
     data = body.get("file")

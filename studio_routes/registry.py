@@ -225,7 +225,7 @@ FAMILIES = {
     "jobs": RouteFamily("jobs", "dispatch_job_route", ("GLOBAL_JOB_ROUTES", "WORLD_JOB_ROUTES"), (
         "/api/animations", "/api/example-world", "/api/real-earth/", "/api/flat-world/", "/api/generate",
         "/api/region-world/host", "/api/worlds/",
-        "/api/discover/build", "/api/discover/share", "/api/discover/open-share"), flat_family="jobs"),
+        "/api/discover/build", "/api/discover/download", "/api/discover/share", "/api/discover/open-share"), flat_family="jobs"),
     "scenes": RouteFamily("scenes", "dispatch_scene_route", ("SCENE_ROUTES",),
                           ("/api/scenes",), path_at=1),
     "cities": RouteFamily("cities", "dispatch_city_route", ("CITY_ROUTES",),

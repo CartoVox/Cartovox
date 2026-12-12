@@ -16,12 +16,25 @@ from .parsers import JsonResponse
 
 def get_discover() -> JsonResponse:
     from world.discover_catalogue import load, public
+    from world.discover_downloads import history
     from world.ui_text import Text, error_body
     try:
-        return JsonResponse(public(load()))
+        catalogue = load()
+        return JsonResponse({**public(catalogue), "downloads": history(catalogue)})
     except (OSError, ValueError) as exc:
         return JsonResponse(error_body(Text("Discover could not be read: {error}",
                                             error=str(exc))), 500)
+
+
+def post_discover_download(body: Mapping[str, Any]) -> JsonResponse:
+    """A browser has handed a bundled file to its download manager."""
+    from world.discover_downloads import record
+    from world.ui_text import Text, error_body
+    try:
+        return JsonResponse(record(body.get("id")))
+    except (ValueError, KeyError, OSError) as exc:
+        return JsonResponse(error_body(Text("Could not remember this download.")),
+                            500 if isinstance(exc, OSError) else 400)
 
 
 def post_discover_build(body: Mapping[str, Any],
