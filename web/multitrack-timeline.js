@@ -309,7 +309,7 @@
       render();
     }
 
-    function render() {
+    function render(updateSelection = true) {
       if (!svg) return;
       const lanes = (data.swimlanes || []).filter(l => enabledLanes.has(l.id));
       const labelW = 136;
@@ -443,7 +443,7 @@
         parts.push(`<text class="mt-empty-hint" x="${labelW + plotW / 2}" y="${cy + 14}" text-anchor="middle">${esc(t('Give an era or event a year in Chronicle › Edit, or a character a birth year, and it appears here.'))}</text>`);
       }
       svg.innerHTML = parts.join('');
-      renderSelection();
+      if (updateSelection) renderSelection();
     }
 
     /* The item being read, with what led to it and what it led to: the
@@ -560,12 +560,16 @@
       if (choose(event.target)) event.preventDefault();
     });
     addLinkBtn?.addEventListener('click', addCausalLink);
+    let wheelFrame = 0;
     canvas?.addEventListener('wheel', e => {
       e.preventDefault();
       const c = viewStart + viewSpan / 2;
       viewSpan = Math.max(0.01, Math.min(200000, viewSpan * (e.deltaY < 0 ? 0.8 : 1.25)));
       viewStart = c - viewSpan / 2;
-      render();
+      if (!wheelFrame) wheelFrame = doc.defaultView.requestAnimationFrame(() => {
+        wheelFrame = 0;
+        if (dialog.open) render(false);
+      });
     }, { passive: false });
   }
 

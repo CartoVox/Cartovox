@@ -35,6 +35,23 @@ def test_multitrack_timeline_opens_zooms_and_toggles_swimlanes(atlas_page):
     page.locator("#mt-zoom-in").click()
     expect(svg.locator(".mt-axis-label").first).to_contain_text("d")
 
+    # A trackpad can deliver several deltas before the display advances.
+    # All affect the time range, with one SVG rebuild for that frame.
+    first, final, rebuilds = svg.evaluate("""async chart => {
+      const axis = () => [...chart.querySelectorAll('.mt-axis-label')].map(node => node.textContent).join();
+      const first = axis();
+      let rebuilds = 0;
+      const observer = new MutationObserver(changes => { rebuilds += changes.length; });
+      observer.observe(chart, {childList: true});
+      for (let i = 0; i < 6; i++)
+        chart.parentElement.dispatchEvent(new WheelEvent('wheel', {deltaY: 80, cancelable: true}));
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      observer.disconnect();
+      return [first, axis(), rebuilds];
+    }""")
+    assert first != final
+    assert rebuilds == 1
+
     # Toggling a swimlane off removes it from the rendered SVG.
     page.locator('input[data-mt-lane-toggle="faiths"]').uncheck()
     expect(svg).not_to_contain_text("Faiths")
