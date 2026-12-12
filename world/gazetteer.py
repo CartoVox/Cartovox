@@ -560,6 +560,7 @@ class _World:
         self.dir = os.path.realpath(world_dir)
         # A pinned reading of the archive for many dossiers (bulk_world).
         self.scope = scope
+        self.pending_sites = None
         self._season_stamp = None
         self._season_grids = None
         self._last_seasonal = None
@@ -2875,7 +2876,8 @@ def _nearby_landmarks(world: _World, lat: Any, lon: Any, *, exclude_id: str = ""
         return []
     # Keep the same order as the index, without generating unrelated underground features.
     rows = []
-    for entry in _land_entries(world) + _water_entries(world) + _geosite_entries(world.dir):
+    sites = world.pending_sites.result() if world.pending_sites else _geosite_entries(world.dir)
+    for entry in _land_entries(world) + _water_entries(world) + sites:
         if entry["kind"] not in ("ranges", "rivers", "lakes", "deserts", "waters", "oceans", "powers", "lands",
                                  "continents", "volcanoes", "caves", "coasts", "springs", "vents"):
             continue
@@ -7656,9 +7658,35 @@ def build_gazetteer_entry(world_dir: str, entry_id: str, *,
         # shared index, so only asked for by its own id.
         from .lore_scope import dossier as lore_dossier
         return lore_dossier(world_dir, str(entry_id))
+    single = world is None
     world = world if world is not None else _World(world_dir)
     world.editing = editing
     kind, fid = _resolve_entry(world, entry_id)
+    if single and kind in ("cities", "continents", "ranges", "deserts", "rivers",
+                           "lakes", "oceans", "waters", "powers"):
+        # Older saves and restored archives can lack the post-build geography
+        # cache. Its terrain analysis is independent of the place's weather.
+        from .geosite_specs import CACHE_DIR, CACHE_FILE
+        from .low_memory import PROFILE, saved_profile
+        if (not os.path.exists(os.path.join(world.dir, CACHE_DIR, CACHE_FILE))
+                and saved_profile(world.dir) != PROFILE and 0 < math.prod(world.grid_shape) <= 1_000_000):
+            from concurrent.futures import ThreadPoolExecutor
+            from .manifest import shared_reads
+
+            def sites():
+                with shared_reads():
+                    return _geosite_entries(world.dir)
+
+            # Both readers use the same immutable summary. Read it once
+            # before starting the worker, and join it inside this snapshot.
+            _ = world.summary
+            with ThreadPoolExecutor(max_workers=1, thread_name_prefix="gazetteer-sites") as pool:
+                world.pending_sites = pool.submit(sites)
+                return _entry_contents(world, kind, fid)
+    return _entry_contents(world, kind, fid)
+
+
+def _entry_contents(world: _World, kind: str, fid: str) -> Dict[str, Any]:
     if kind == "world":
         return _world_dossier(world)
     if kind == "extremes":

@@ -1352,3 +1352,27 @@ def test_surface_dossiers_do_not_generate_the_underworld(world: Path, monkeypatc
     for entry in ("realms:C1", "cities:C1"):
         build_gazetteer_entry(str(world), entry)
     assert not calls
+
+
+def test_missing_geosites_are_read_alongside_the_first_place(world, monkeypatch):
+    from threading import Event
+    from world import gazetteer
+    from world.geosite_specs import CACHE_DIR, CACHE_FILE
+
+    started, reading_cell = Event(), Event()
+    original = gazetteer._World.cell
+
+    def sites(folder):
+        started.set()
+        assert reading_cell.wait(timeout=5)
+        return []
+
+    def cell(self, *a, **kw):
+        reading_cell.set()
+        assert started.wait(timeout=2)
+        return original(self, *a, **kw)
+
+    (world / CACHE_DIR / CACHE_FILE).unlink(missing_ok=True)
+    monkeypatch.setattr(gazetteer, "_geosite_entries", sites)
+    monkeypatch.setattr(gazetteer._World, "cell", cell)
+    build_gazetteer_entry(str(world), "cities:C1")
