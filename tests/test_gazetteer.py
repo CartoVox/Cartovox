@@ -1344,9 +1344,10 @@ def test_dossier_route_lookup_keeps_legacy_endpoint_metadata_after_an_edit(tmp_p
 
 
 def test_surface_dossiers_do_not_generate_the_underworld(world: Path, monkeypatch):
-    from world import gazetteer
+    from world import feature_routes, gazetteer
 
     calls = []
+    monkeypatch.setattr(feature_routes, "routes_at_cell", lambda *a: calls.append(a) or [])
     monkeypatch.setattr(gazetteer, "_underworld_rows", lambda *a, **kw: calls.append(a) or [])
     for entry in ("realms:C1", "cities:C1"):
         build_gazetteer_entry(str(world), entry)

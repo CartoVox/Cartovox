@@ -1099,7 +1099,7 @@ class _World:
                 return flat_cell(self.dir, la, lo)
             from .cell_inspector import inspect_world_cell
             return inspect_world_cell(self.dir, la, lo, scope=self.scope,
-                                      include_hazards=include_hazards, include_marine=False)
+                                      include_hazards=include_hazards, for_dossier=True)
         except (OSError, ValueError, KeyError, TypeError, ImportError):
             return None
 

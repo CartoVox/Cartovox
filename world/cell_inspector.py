@@ -993,14 +993,15 @@ def _bio_realm_reading(table: Any, value: Any) -> Optional[dict]:
 def inspect_world_cell(world_dir: str, latitude: float,
                        longitude: float, *, scope: Any = None,
                        pick_km: Optional[float] = None, include_hazards: bool = True,
-                       include_marine: bool = True) -> dict[str, Any]:
+                       for_dossier: bool = False) -> dict[str, Any]:
     """Return the saved classification and measurements at ``lat/lon``.
 
     Latitude must be in [-90, 90]. Longitude accepts any finite value and is
     wrapped into [-180, 180), matching the equirectangular map seam. Pass a
     :class:`world.cell_scope.CellScope` to inspect many cells of one world
-    from one reading of it. Pass include_marine=False when the caller
-    never uses marine_zone, to avoid computing a global habitat map.
+    from one reading of it. A dossier never uses the global marine habitat
+    map or the editor's selectable routes. It reads the settlement target
+    and looks up its transport links by endpoint instead.
 
     ``pick_km`` is how far from the point a click on the map reaches: the
     Sculptor's Select tool sends what its pointer covers on screen, and every
@@ -1228,7 +1229,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     ValueError):
                 sea_ice = None
         marine_zone = None
-        if not land and include_marine:
+        if not land and not for_dossier:
             try:
                 from .marine import class_row as marine_row
                 from .marine import habitats_saved_world
@@ -1340,7 +1341,8 @@ def inspect_world_cell(world_dir: str, latitude: float,
         try:
             from .feature_routes import _line_reaches, route_ends, route_name, routes_at_cell
             from .recipe_roads import where_from
-            routes = (scope.routes_at(row, col, shape) if scope is not None
+            routes = (() if for_dossier else
+                      scope.routes_at(row, col, shape) if scope is not None
                       else routes_at_cell(world_dir, row, col, shape))
             for route in routes:
                 # Selection reaches a few cells either side of a route; only

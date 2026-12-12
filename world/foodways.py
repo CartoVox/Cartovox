@@ -79,6 +79,7 @@ WILD = {
     "sweet": ("berries",),
     "building": ("oak", "pine", "birch", "bamboo", "palm", "mangrove", "swamp_cypress"),
 }
+WILD_IDS = frozenset(key for group in WILD.values() for key in group)
 #: Herds whose fat is rendered: lard from pigs, tallow from the cattle kind.
 LARD = frozenset({"pig"})
 TALLOW = frozenset({"cattle", "sheep", "goat", "yak", "water_buffalo", "camel", "reindeer"})
@@ -268,7 +269,7 @@ def realm_ground(world, fid: str) -> _Ground:
         area = _area(world.dir, mask.shape)
         ground.rocks, ground.alluvium = _rocks(world.dir, mask, area)
         ground.origin, ground.origin_share = _origin(world.dir, mask, area)
-        seen = presence(world.dir)
+        seen = presence(world.dir, only=WILD_IDS)
         for keys in WILD.values():
             for key in keys:
                 share = seen.in_realm(key, index)
@@ -295,7 +296,7 @@ def town_ground(world, fid: str) -> _Ground:
             area = _area(world.dir, mask.shape)
             ground.rocks, ground.alluvium = _rocks(world.dir, mask, area)
             ground.origin, ground.origin_share = _origin(world.dir, mask, area)
-        seen = presence(world.dir)
+        seen = presence(world.dir, only=WILD_IDS)
         for keys in WILD.values():
             for key in keys:
                 if seen.at_town(key, fid):

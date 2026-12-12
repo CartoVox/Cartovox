@@ -255,15 +255,20 @@ def _stamp(world_dir: str) -> tuple:
                  for name in ("world_data.npz", "world_config.json", "bestiary.json", "world_summary.json"))
 
 
-def presence(world_dir: str) -> Presence:
+def presence(world_dir: str, *, only: frozenset[str] | None = None) -> Presence:
     """Where each wild species, author species and creature can live, read
-    once per saved world and kept in memory against the files' stamps."""
-    key = (os.path.realpath(world_dir), _stamp(world_dir))
+    once per saved world and kept in memory against the files' stamps.
+    A reader can ask for just the species it uses. A full web can answer
+    such a request, while a partial reading must never supply a full web."""
+    base = (os.path.realpath(world_dir), _stamp(world_dir))
+    key = (*base, only)
     with _CACHE_LOCK:
+        if only is not None and (*base, None) in _CACHE:
+            key = (*base, None)
         if key in _CACHE:
             _CACHE.move_to_end(key)
             return _CACHE[key]
-    value = _read_presence(world_dir)
+    value = _read_presence(world_dir, only)
     with _CACHE_LOCK:
         _CACHE[key] = value
         while len(_CACHE) > _CACHE_SIZE:
@@ -275,7 +280,7 @@ def _creature_id(creature: Mapping[str, Any]) -> str:
     return f"creature:{creature['id']}"
 
 
-def _read_presence(world_dir: str) -> Presence:
+def _read_presence(world_dir: str, only: frozenset[str] | None = None) -> Presence:
     from . import bestiary, species_ranges
     from .settlement_context import settlement_records
     reading = _Reading(world_dir)
@@ -314,17 +319,23 @@ def _read_presence(world_dir: str) -> Presence:
 
     entries: List[Tuple[str, Dict[str, Any], np.ndarray, bool]] = []
     for row in species_ranges.MAP_SPECIES:
+        if only is not None and row["id"] not in only:
+            continue
         if row["group"] not in WILD_GROUPS and row["group"] not in ("crops", "livestock", "husbandry"):
             continue
         field = species_ranges._range_field(habitat, study, row, native=True)
         entries.append((row["id"], row, field >= species_ranges.LIVES, species_ranges.is_sea_species(row)))
         habitat._memo.clear()
     for row in authored:
+        if only is not None and row["id"] not in only:
+            continue
         record = species_ranges.author_species.habitat_row(row)
         field = species_ranges._range_field(habitat, study, record)
         entries.append((row["id"], record, field >= species_ranges.LIVES, row["domain"] == "sea"))
         habitat._memo.clear()
     for creature in creatures:
+        if only is not None and _creature_id(creature) not in only:
+            continue
         field = bestiary.suitability(reading, creature)
         entries.append((_creature_id(creature), {**creature, "group": "creature"},
                         field >= bestiary.IN_RANGE, False))

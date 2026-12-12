@@ -166,3 +166,25 @@ def test_the_dossiers_carry_the_sheet_and_the_bible_binds_it(world):
     rows = foodways.bible_rows(str(world))
     assert rows and rows[0][0] == "Greenvale" and "*" not in rows[0][1]
     assert say(rows[0][1], "en") == rows[0][1]
+
+
+def test_dossier_reads_only_food_species_and_keeps_the_same_ranges(world, monkeypatch):
+    from world import species_ranges
+    from world.gazetteer import _World
+
+    seen = []
+    original = species_ranges._range_field
+
+    def measure(habitat, study, row, **kw):
+        seen.append(row["id"])
+        return original(habitat, study, row, **kw)
+
+    monkeypatch.setattr(species_ranges, "_range_field", measure)
+    realm = foodways.realm_ground(_World(str(world)), "C1")
+    town = foodways.town_ground(_World(str(world)), "C1")
+    wanted = {key for group in foodways.WILD.values() for key in group}
+    assert seen and set(seen) <= wanted and len(seen) == len(set(seen))
+    full = food_web.presence(str(world))
+    assert set(full.ids) - wanted
+    assert realm.wild == {k: full.in_realm(k, 0) for k in wanted if full.in_realm(k, 0) >= foodways.WILD_SHARE}
+    assert town.wild == {k: 1.0 for k in wanted if full.at_town(k, "C1")}
