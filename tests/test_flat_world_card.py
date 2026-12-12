@@ -72,7 +72,7 @@ def test_a_flat_worlds_atlas_form_offers_no_stretched_twin():
     and both-formats choices while a flat world is open."""
     source = (ROOT / "web" / "atlas-browser.js").read_text(encoding="utf-8")
     sync = source[source.index("function syncFlatWorldFormats()"):source.index("function rectangleHint(")]
-    assert "flat-world-open" in sync and "option.hidden = flat" in sync
+    assert "flat-world-open" in sync and "disc-world-open" in sync and "option.hidden = sheet" in sync
     assert "format.value = 'projected'" in sync
     assert "syncFlatWorldFormats();" in source[source.index("Helpers.notOnFlatWorld?.(data)"):]
 
