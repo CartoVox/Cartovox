@@ -219,7 +219,7 @@ def get_family_gedcom(_world_id: str, world_dir: str, _query: Query,
     import os
     try:
         name = (read_json(os.path.join(world_dir, "world.json"), {}) or {}).get("name") or ""
-        return BinaryResponse(export(world_dir, name).encode("utf-8"), "text/plain; charset=utf-8",
+        return BinaryResponse(export(world_dir, name).encode("utf-8"), "text/vnd.familysearch.gedcom; charset=utf-8",
                               cache_control="no-store")
     except (OSError, LookupError, ValueError, KeyError) as exc:
         return _error(exc)

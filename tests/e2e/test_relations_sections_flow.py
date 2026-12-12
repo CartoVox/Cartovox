@@ -127,3 +127,29 @@ def test_sections_fitting_ties_and_a_dragged_arrangement(province_page):
     page.get_by_role("button", name="Realms", exact=True).click()
     again = web.locator('[data-relations-node="realms:C1"]').get_attribute("transform")
     assert again == moved
+
+
+def test_gedcom_download_can_be_selected_and_imported(province_page, tmp_path):
+    from world.family import world_graph
+    from world.manuscript.characters import create_character
+
+    world = str(province_page.server.data_root / "worlds" / WORLD_ID)
+    create_character(world, "Loïc Keller", {"parents": "Alba Keller"})
+    page = province_page.page
+    _open(page, province_page)
+    with page.expect_download() as download:
+        page.locator('[data-relations-export="gedcom"]').click()
+    file = tmp_path / download.value.suggested_filename
+    assert file.suffix == ".ged"
+    download.value.save_as(file)
+    reader = page.locator("#relations-gedcom-file")
+    reader.set_input_files(file)
+    plan = page.locator("#relations-gedcom-plan")
+    expect(plan).to_contain_text("New character pages: 1")
+    expect(plan).to_contain_text("Alba Keller")
+    page.locator("#relations-gedcom-apply").click()
+    expect(plan).to_be_empty()
+    assert world_graph(world)["people"]["Alba Keller"]["page"]
+    reader.set_input_files(file)
+    expect(plan).to_contain_text("New character pages: 0")
+    expect(page.locator("#relations-gedcom-apply")).to_have_count(0)
