@@ -119,9 +119,10 @@ def test_the_review_is_named_pages_and_guides_say_what_they_read(atlas_page, tmp
     page = _attach(atlas_page)
     names = [" ".join(name.split()) for name in page.locator(
         '#create-steps [data-steps-for="own"] .create-step-name').all_inner_texts()]
-    # On a phone the step bar drops its "optional" notes to fit seven steps;
-    # Skip on each step says it instead.
-    expected = STEP_NAMES if viewport in SIZES else [
+    # On a phone (at most 620 px wide) the step bar drops its "optional"
+    # notes to fit seven steps; Skip on each step says it instead. The 960 px
+    # minimum window keeps them.
+    expected = STEP_NAMES if viewport != "compact" else [
         name.removesuffix(" optional") for name in STEP_NAMES]
     assert names == expected
     build = page.locator("#create-step-own-build")
