@@ -20,6 +20,7 @@
  */
 import {decodeChunk} from './cartovox-city-doc.js';
 import {decodeCells} from './cartovox-city-footprint.js';
+import * as Det from './cartovox-settlement-math.js';
 
 /* FNV-1a over a string's UTF-16 units: which building a dated event's quarter centres on. */
 function hash32(text){
@@ -192,7 +193,7 @@ export function stageYears(chronicle,count){
   if(k-1<anchors.length&&anchors[k-1]>prev){from.push(anchors[k-1]);prev=anchors[k-1];continue;}
   if(present===null){from.push(null);continue;}
   // The stages left after the last growth the history dates, spread to the present.
-  const left=count-k+1,at=prev+Math.round((present-prev)*Math.pow(1/left,.7));
+  const left=count-k+1,at=prev+Math.round((present-prev)*Det.pow(1/left,.7));
   from.push(at>prev&&at<present?at:null);
   if(from[k]!==null)prev=from[k];
  }
@@ -212,7 +213,7 @@ export function stepYears(chronicle,count){
  const c=chronicle||{},num=v=>Number.isFinite(v)?v:null;
  const founded=num(c.founded),standing=num(c.standing_by),present=num(c.present);
  if(count<1||(founded===null&&standing===null))return null;
- const along=(a,b,k,n)=>a+Math.round((b-a)*Math.pow(k/n,.7));
+ const along=(a,b,k,n)=>a+Math.round((b-a)*Det.pow(k/n,.7));
  const from=[];
  if(founded!==null)for(let k=0;k<count;k++)from.push(present===null?(k?null:founded):along(founded,present,k,count));
  else{
