@@ -20,9 +20,12 @@ def test_section_finder_preserves_all_routes_and_the_original_text_search(atlas_
     # UF20 merged World charts, World facts and the Physical dossier into
     # one World reference page: 25 sections became 23. UF24 folded Describe
     # everything into the Names and descriptions sheet (22); the Tags page is 23.
-    assert page.locator('.codex-nav-link').count() == 23
+    # The Live vault added Your pages (39bf125fe).
+    assert page.locator('.codex-nav-link').count() == 24
     original = page.locator('.codex-nav-link').evaluate_all('(links) => links.map(link => link.dataset.view)')
-    assert len(set(original)) == 23 and 'world' in original and 'descriptions' not in original and 'maps' in original and 'tags' in original and 'realms' not in original
+    assert len(set(original)) == 24
+    assert {'world', 'maps', 'tags', 'your_pages'} <= set(original)
+    assert not {'descriptions', 'realms'} & set(original)
     assert not {'charts', 'world_facts', 'raw_dossier'} & set(original)
     finder = page.locator('#compendium-section-search')
     finder.fill('Lexicon')
