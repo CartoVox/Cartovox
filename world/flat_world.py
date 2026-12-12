@@ -875,10 +875,19 @@ def draw_maps(grid, tec, sun, clim, peoples=None) -> Dict[str, Any]:
     water = clim.river | lakes
     relief = np.where(land[..., None], _ramp(elev, LAND_RAMP), _ramp(elev, SEA_RAMP))
     relief[lakes] = RIVER_RGB
-    maps = {"relief": _finish(grid, relief, shade=np.where(land, shade, 0.36), rivers=water)}
     colours = np.asarray(BIOME_COLORS, dtype=float)
+    # A ring's sea beyond its field is frozen through (world/flat_climate.py).
+    frozen = getattr(clim, "airless", None)
+    frozen = None if frozen is None else frozen & ~land
+    if frozen is not None:
+        relief[frozen] = colours[BIOME_INDEX["ice_cap"]]
+    maps = {"relief": _finish(grid, relief, shade=np.where(land, shade, 0.36), rivers=water)}
     biome = np.where(clim.biome >= 0, clim.biome, BIOME_INDEX["ocean"])
-    maps["biomes"] = _finish(grid, colours[biome], shade=np.where(land, shade, 0.36),
+    biome_rgb = colours[biome]
+    if frozen is not None:
+        biome_rgb[frozen] = colours[BIOME_INDEX["ice_cap"]]
+    ground = land if frozen is None else land | frozen
+    maps["biomes"] = _finish(grid, biome_rgb, shade=np.where(ground, shade, 0.36),
                              rivers=clim.river, smooth=False)
     coast = land != grid.roll_x(land, 1)
     coast |= land != grid.roll_y(land, 1)

@@ -1088,6 +1088,20 @@ def _torus_spin(grid, cfg):
     return coriolis_rows(grid, cfg)
 
 
+def _vacuum_strip(cfg, sun, land, space, monthly):
+    """The months' temperature with the strip's ground airless, °C: its
+    regolith and its sea's ice under the same sun, radiating straight to
+    space (world/ringworld.py ``vacuum_months``)."""
+    from .ringworld import vacuum_months
+    hours = float(getattr(cfg, "day_length_hours", 24.0) or 24.0)
+    out = np.array(monthly, dtype=float, copy=True)
+    for ground, cells in (("regolith", space & land), ("ice", space & ~land)):
+        if cells.any():
+            out[:, cells] = vacuum_months(sun.monthly[:, cells], sun.daylight[:, cells],
+                                          hours, ground)[0]
+    return out
+
+
 def _belt_air(grid, air):
     """The months' mean air over the world, °C."""
     return np.asarray(air).reshape(MONTHS, -1)[:, grid.inside.reshape(-1)].mean(axis=1)
@@ -1115,16 +1129,28 @@ def simulate(grid, cfg, sun, elevation, land, timings=None, *, globe_biomes=None
     hollows = flat_hydrology.settle_hollows(grid, np.asarray(elevation, dtype=float), land,
                                             preserve_ground=authored_ground)
     elevation = hollows.filled_ground
-    cg = climate_grid(grid)
-    eg = climate_grid(grid, ENERGY_CELLS)
+    # A field set in from the belt's edges leaves its outer strips exposed to
+    # space (world/ringworld.py ``airless``). The field is the air's wall:
+    # the energy, winds, currents and moisture are solved over the air alone,
+    # as a disc's are over its own ground, and the strips get the vacuum's.
+    from .ringworld import airless
+    space = airless(grid, cfg)
+    air_grid = grid
+    if space.any():
+        import copy
+        air_grid = copy.copy(grid)
+        air_grid.inside = inside & ~space
+    air_inside = air_grid.inside
+    cg = climate_grid(air_grid)
+    eg = climate_grid(air_grid, ENERGY_CELLS)
     coarse = cg.grid
     shape_c = (MONTHS, coarse.h, coarse.w)
     shape_e = (MONTHS, eg.grid.h, eg.grid.w)
-    land_share = cg.down(land.astype(float), weight=inside)
-    ground_c = cg.down(np.where(land, np.maximum(elevation, 0.0), 0.0), weight=inside)
+    land_share = cg.down(land.astype(float), weight=air_inside)
+    ground_c = cg.down(np.where(land, np.maximum(elevation, 0.0), 0.0), weight=air_inside)
     f0, beta, f_c = coriolis(coarse, cfg)
-    energy_land = eg.down(land.astype(float), weight=inside)
-    sun_e = eg.down(sun.monthly, weight=inside)
+    energy_land = eg.down(land.astype(float), weight=air_inside)
+    sun_e = eg.down(sun.monthly, weight=air_inside)
 
     def air_on_climate_grid(balance):
         return cg.down(eg.up(balance.air.reshape(shape_e)))
@@ -1162,6 +1188,8 @@ def simulate(grid, cfg, sun, elevation, land, timings=None, *, globe_biomes=None
         ground = np.minimum(ground, TROPOPAUSE_M)
     height = ground / 1000.0 * LAPSE_C_PER_KM
     monthly = np.where(land[None], land_t, sea_t) - height[None]
+    if space.any():
+        monthly = _vacuum_strip(cfg, sun, land, space, monthly)
     annual = monthly.mean(axis=0)
     u = cg.up(u_c)
     v = cg.up(v_c)
@@ -1174,11 +1202,19 @@ def simulate(grid, cfg, sun, elevation, land, timings=None, *, globe_biomes=None
     month_s = year_seconds(cfg) / MONTHS
     rain_monthly = fine_rain(cg, moist, u, v, breeze, elevation) * month_s
     rain_monthly = np.where(inside[None], rain_monthly, 0.0)
+    if space.any():
+        u, v = np.where(space[None], 0.0, u), np.where(space[None], 0.0, v)
+        pressure = np.where(space[None], 0.0, pressure)
+        rain_monthly = np.where(space[None], 0.0, rain_monthly)
     rain = rain_monthly.sum(axis=0)
     sea = inside & ~land
     current_e = np.where(sea, cg.up(currents.u), 0.0)
     current_n = np.where(sea, cg.up(currents.v), 0.0)
     sea_ice_months = np.where(sea, (sea_t < SEA_FREEZE_C).sum(axis=0), 0).astype(np.int8)
+    if space.any():
+        current_e = np.where(space, 0.0, current_e)
+        current_n = np.where(space, 0.0, current_n)
+        sea_ice_months = np.where(sea & space, MONTHS, sea_ice_months).astype(np.int8)
     growing = np.where(land, (monthly >= GROWING_C).sum(axis=0), 0).astype(np.int8)
     snow = np.where(land, snow_share(monthly, rain_monthly), 0.0)
     koppen_class, aridity = koppen(monthly, rain_monthly, land, cfg)
@@ -1186,13 +1222,20 @@ def simulate(grid, cfg, sun, elevation, land, timings=None, *, globe_biomes=None
 
     # The months' water: snow, runoff, baseflow, lakes and rivers.
     pet_month = PET_MM_PER_C * np.maximum(monthly, 0.0) / MONTHS
-    flow = flat_hydrology.water(grid, cfg, elevation, land, hollows.kept, monthly,
-                                rain_monthly, pet_month, month_s)
+    # Rivers end where the air does: the strip is no water's way to the sea.
+    flow = flat_hydrology.water(grid, cfg, elevation, land & ~space if space.any() else land,
+                                hollows.kept, monthly, rain_monthly, pet_month, month_s)
     flow.measures["hollows"] = hollows.measures
     lake = flow.lake
     biome = classify(cfg, annual, monthly, rain, koppen_class, elevation, land, lake, inside)
     if globe_biomes is not None:
         inherit_land_biomes(grid, cfg, biome, globe_biomes, land, lake)
+    if space.any():
+        # Bare regolith: nothing grows without air. (The biome table is append-
+        # only with the author's slots last, so the class is the barest one;
+        # the readouts name it as exposed to space from the same mask.)
+        from .biomes import BIOME_INDEX
+        biome[space & land] = BIOME_INDEX["polar_desert"]
     lap("water_biomes")
     clim = FlatClimate(
         temperature_c=annual, monthly_c=monthly, wind_e=u.mean(axis=0), wind_n=v.mean(axis=0),
@@ -1203,6 +1246,8 @@ def simulate(grid, cfg, sun, elevation, land, timings=None, *, globe_biomes=None
         rain_monthly_mm=rain_monthly, snow_share=snow, growing_months=growing,
         sea_ice_months=sea_ice_months, current_e=current_e, current_n=current_n,
         koppen=koppen_class, aridity=aridity, ground_m=elevation, water=flow)
+    # The strips beyond a ring's field, for the maps that draw them.
+    clim.airless = space if space.any() else None
     clim.measures = measures(grid, cfg, clim, elevation, land, sun, currents, cg, eg,
                              balance, moist, f0, beta)
     return clim

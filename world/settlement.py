@@ -823,6 +823,8 @@ class Settlements:
             cost += 10.0 * (fid == FANTASY_INDEX["ashland"])
             cost += 14.0 * (fid == FANTASY_INDEX["firelands"])
         cost = np.where(L, cost, 260.0)                         # sea is not a road
+        if getattr(self, "barred_mask", None) is not None:
+            cost = np.where(self.barred_mask, 260.0, cost)      # nor is ground without air
         return cost
 
     def _coarse(self, a, k, how="mean"):
@@ -1015,6 +1017,10 @@ class Settlements:
         ground = self.land & ~np.asarray(getattr(self.hyd, "lake", False), dtype=bool)
         if getattr(self, "reservoir_mask", None) is not None:
             ground = ground & ~self.reservoir_mask
+        # Ground no one can live or travel on: a ring's strip exposed to
+        # space (world/flat_peoples.py).
+        if getattr(self, "barred_mask", None) is not None:
+            ground = ground & ~self.barred_mask
         return ground
 
     def _build_generated_routes(self):
@@ -1954,6 +1960,10 @@ class Settlements:
         lake = np.asarray(getattr(self.hyd, "lake", False), dtype=bool)
         ground = self.land & ~lake
         water = ~self.land & ~lake
+        if getattr(self, "barred_mask", None) is not None:
+            # A sea frozen solid under no air carries no ship.
+            ground = ground & ~self.barred_mask
+            water = water & ~self.barred_mask
         canal = getattr(self, "canal_mask", None)
         sea_alone = None
         if canal is not None:

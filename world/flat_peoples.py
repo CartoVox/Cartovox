@@ -206,13 +206,17 @@ def flat_civilisation(grid, fields: Mapping[str, Any], cfg,
     works = lay_dams(grid, elevation, land, view.hyd, author.operations, view.clim)
     if works.dams and out_dir:
         submerged(works, out_dir)
+    # A ring's strip outside its field is exposed to space (world/ringworld.py
+    # ``airless``): nobody settles it, no road crosses it, no realm claims it.
+    from .ringworld import airless
+    space = airless(grid, cfg)
     with continuity.on_sheet(grid):
         placed = flat_author.anchors(grid, cfg, view, author, say)
         civ = Civilization(
             grid, cfg, elevation, land, view.clim, view.hyd, view.biome_id, view.canopy,
             view.aridity, surface=view.surface, resources=view.resources,
             groundwater=view.groundwater, farming=view.farming,
-            flooded=works.mask, anchors=placed.anchors, adopt=placed.adopt,
+            flooded=works.mask, barred=space if space.any() else None, anchors=placed.anchors, adopt=placed.adopt,
             previous=continuity.previous_cells(names_before, grid) if continuing else None).run()
         edits = flat_author.shape_places(grid, cfg, civ, author, placed, out_dir, say)
         say(f"  {len(civ.cradles)} cradles, {len(civ.secondary)} secondary centres, "
@@ -235,6 +239,8 @@ def flat_civilisation(grid, fields: Mapping[str, Any], cfg,
                              fantasy=fant, surface=view.surface,
                              drawn_realms=author.drawn_realms, zones=None)
         settle.reservoir_mask = works.mask
+        if space.any():
+            settle.barred_mask = space
         flat_author.configure(settle, author, grid)
         if continuing and settle.realm_id_powers:
             settle.previous_capitals = {
@@ -249,6 +255,12 @@ def flat_civilisation(grid, fields: Mapping[str, Any], cfg,
             settle.previous_hearths = continuity.fallen_hearths(
                 names_before, (order or {}).get("pairs") or {}, len(civ.cradles))
         settle.run()
+        if space.any() and getattr(settle, "realm", None) is not None:
+            # No realm rules ground nobody can live on.
+            settle.realm = np.where(space, -1, settle.realm).astype(settle.realm.dtype)
+            if getattr(settle, "realm_growth_km", None) is not None:
+                settle.realm_growth_km = np.where(space, -1.0, settle.realm_growth_km).astype(
+                    np.asarray(settle.realm_growth_km).dtype)
         feature_edits = flat_author.finish(grid, land, settle, author, edits, say)
         from .dams import report_author_dams
         feature_edits["settlement"].extend(report_author_dams(works, author.operations))

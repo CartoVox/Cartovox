@@ -234,6 +234,19 @@ def _box_mean(values: np.ndarray, radius: int) -> np.ndarray:
                     borderType=cv2.BORDER_REPLICATE)
 
 
+def _nearest_rows(masked: np.ndarray) -> np.ndarray:
+    """Each row's own index, or where ``masked`` the nearest unmasked
+    row's (every row's own where all are masked)."""
+    count = len(masked)
+    index = np.arange(count)
+    if masked.all() or not masked.any():
+        return index
+    before = np.maximum.accumulate(np.where(masked, -1, index))
+    after = np.minimum.accumulate(np.where(masked, count, index)[::-1])[::-1]
+    use_after = (before < 0) | ((after < count) & (after - index < index - before))
+    return np.where(masked, np.where(use_after, after, before), index)
+
+
 def tile_climate(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndarray], cfg,
                  *, season_samples: Mapping[str, Mapping[str, float]],
                  weights: Sequence[float]) -> Dict[str, np.ndarray]:
@@ -249,8 +262,27 @@ def tile_climate(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.nd
     lapse = float(getattr(cfg, "lapse_rate_c_per_km", 6.2))
     fy, fx = crop.local(window.lat, window.lon)
 
+    space_world = fields.get("_airless")
+    space = None
+    if space_world is not None and np.any(space_world):
+        # A ring's strip beyond its field: each side of the field reads its
+        # own side's climate, so neither the vacuum's cold nor the air's
+        # rain is smeared across it (and kept means cannot overshoot).
+        space_world = np.asarray(space_world, dtype=bool)
+        row_c, col_c = crop.cell_of(window.lat, window.lon)
+        space = space_world[row_c, col_c]
+        # The strip is whole rows of the belt: each side's rows are read
+        # from the nearest row of the other's where it has none.
+        strip_rows = space_world.any(axis=1)
+        air_rows = _nearest_rows(strip_rows)
+        strip_from = _nearest_rows(~strip_rows)
+
     def smooth(name):
-        return crop.bilinear(np.asarray(fields[name], dtype=float), fy, fx)
+        values = np.asarray(fields[name], dtype=float)
+        if space is None:
+            return crop.bilinear(values, fy, fx)
+        air, strip = values[air_rows], values[strip_from]
+        return np.where(space, crop.bilinear(strip, fy, fx), crop.bilinear(air, fy, fx))
 
     # -- what the fine ground changes inside a world cell ----------------------
     surface = np.maximum(z, sea_level)
@@ -329,6 +361,9 @@ def tile_climate(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.nd
         lying += (storage > 1.0).astype(np.int8)
     out["snow_seasons"] = np.where(land, lying, 0).astype(np.int8)
     out["land_ice"] = land & ((out["temp_warmest"] < 0.0) | (snow.accumulation_mm_year > 0.0))
+    if space is not None:
+        # No snow falls without air: the strip's ground is bare, not ice.
+        out["land_ice"] &= ~space
     seasons = {season: {"precip_mm": season_p[k], "temperature": season_t[k],
                         "declination_deg": float((season_samples.get(season) or {})
                                                  .get("declination_deg", 0.0)),

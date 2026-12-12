@@ -637,7 +637,18 @@ def build(world_dir: str, number: int, record: Optional[Mapping[str, Any]] = Non
     frame, fields, cf = sheet["frame"], sheet["fields"], sheet["cf"]
     factor = int(cf.factor)
     world = _world_divisions(world_dir)
-    divisions = settle(world, frame, fields, sheet["inside"], factor)
+    inside = np.asarray(sheet["inside"], dtype=bool)
+    from .config import load_saved_config
+    from .manifest import read_json
+    from .ringworld import saved_airless
+    space = saved_airless(world_dir, load_saved_config(
+        read_json(os.path.join(world_dir, "world_config.json"), {}) or {})[0])
+    if space is not None:
+        # A ring's strip beyond its field, read cell by world cell as its
+        # climate is (world/continent_climate.py): no realm rules it.
+        wrow, wcol, _off = _world_cells(frame, space.shape)
+        inside = inside & ~space[wrow, wcol]
+    divisions = settle(world, frame, fields, inside, factor)
     try:
         overlay = build_lore_overlay(world_dir, prepare=False)
     except (FileNotFoundError, OSError, ValueError):

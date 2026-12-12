@@ -184,13 +184,19 @@ def _ring_engineering(world_dir: str, spec: Dict[str, Any], config: Dict[str, An
     peak (the walls left out) and the rest of world/ringworld.py
     ``engineering``. A ring built before these readings gets them too."""
     from .ringworld import DEFAULT_TRANSIT_KMH, NOMINAL_SURFACE_K, engineering, wall_profile
-    temperature_k, peak_m = NOMINAL_SURFACE_K, None
+    temperature_k, peak_m, exposed_c = NOMINAL_SURFACE_K, None, None
     try:
         fields = _fields(world_dir, ("elevation", "temp_annual", "flat_inside"))
         grid = saved_grid(world_dir, fields)
         floor = grid.inside
         if spec.get("rim_height_m", 0) > 0:
             floor = floor & (wall_profile(grid, spec.get("air_holder")) == 0)
+        if spec.get("field_inset_km", 0) > 0:
+            # The air is the field's: the strips beyond it hold none.
+            beyond = grid.inside & (grid.height_km / 2.0 - np.abs(grid.y2d_km) < spec["field_inset_km"])
+            floor = floor & ~beyond
+            if "temp_annual" in fields and beyond.any():
+                exposed_c = float(fields["temp_annual"][beyond].mean())
         if "elevation" in fields and floor.any():
             peak_m = float(fields["elevation"][floor].max())
         if "temp_annual" in fields and floor.any():
@@ -199,7 +205,20 @@ def _ring_engineering(world_dir: str, spec: Dict[str, Any], config: Dict[str, An
         pass
     transit = config.get("ring_transit_kmh")
     transit = DEFAULT_TRANSIT_KMH if not isinstance(transit, (int, float)) else float(transit)
-    return engineering(spec, float(spec.get("rim_height_m") or 0.0), temperature_k, peak_m, transit)
+    out = engineering(spec, float(spec.get("rim_height_m") or 0.0), temperature_k, peak_m, transit)
+    if exposed_c is not None:
+        out["exposed_temperature_c"] = round(exposed_c, 1)
+    return out
+
+
+def _field_inset_km(world_dir: str) -> float:
+    """How far a ring's air field stands in from the belt's edges, km (0
+    where it stands at the edge, or walls hold the air)."""
+    config = _config(world_dir) or {}
+    inset = config.get("ring_field_inset_km", 0.0)
+    if config.get("ring_air_holder") != "field" or not isinstance(inset, (int, float)):
+        return 0.0
+    return max(float(inset), 0.0)
 
 
 def library_card(world_dir: str) -> Optional[Dict[str, Any]]:
@@ -238,6 +257,7 @@ def map_catalog(world_id: str, world_dir: str, *, ring_id: Optional[str] = None)
     cell_km = float(grid.get("cell_km") or 0.0)
     config = _config(world_dir) if flat.get("edge") == "ring" else {}
     field = config.get("ring_air_holder") == "field"
+    inset = _field_inset_km(world_dir) if field else 0.0
     spill = not field and bool(config.get("ring_spill_mountains") and config.get("ring_rim_height_m"))
     ring_suffix = f"&ring={quote(ring_id, safe='')}" if ring_id else ""
     views: List[Dict[str, Any]] = []
@@ -262,6 +282,7 @@ def map_catalog(world_id: str, world_dir: str, *, ring_id: Optional[str] = None)
             "source_size": size,
             **({"spill_mountains": True} if spill and view_id == HOME_VIEW else {}),
             **({"transparent_air_field": True} if field and view_id == HOME_VIEW else {}),
+            **({"field_inset_km": inset} if inset > 0 else {}),
         })
     for definition in STATIC_MAP_VIEWS:
         key = definition["id"]
@@ -451,6 +472,20 @@ def cell(world_dir: str, latitude: float, longitude: float) -> Dict[str, Any]:
             "landmass": int(landmass) or None,
         },
     }
+    inset = _field_inset_km(world_dir) if grid.edge == "ring" else 0.0
+    # Across the belt: a ring's ends wrap, its long sides are its edges.
+    belt_km = grid.height_km / 2.0 - abs(y_km)
+    if inside and inset > 0 and belt_km < inset:
+        # Beyond a ring's field (world/ringworld.py ``airless``): no air, no
+        # weather, no water but ice, nothing living.
+        beyond = inset - max(belt_km, 0.0)
+        answer["flat"]["exposed_to_space"] = True
+        answer["flat"]["field_km"] = round(beyond, 1)
+        answer["ecology"]["biome"] = Text("Exposed to space")
+        answer["surface"]["note"] = Text(
+            "Exposed to space beyond the field, {distance} km out: airless, frozen and bare.",
+            distance=f"{beyond:,.0f}")
+        return sidecars(answer)
     from .home_fate import cell_reading
     fate = cell_reading(world_dir, row, col, fields) if inside else None
     if fate:

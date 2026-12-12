@@ -125,6 +125,7 @@ def _ring_place(world_dir: str, setup, x_km: float, y_km: float) -> Dict[str, fl
             "rotation_hours": round(spec["rotation_hours"], 3), "speed_kms": round(spec["speed_kms"], 3),
             "rim_km": round(rim_km, 1), "rim_height_m": round(float(spec["rim_height_m"]), 0),
             "air_holder": spec["air_holder"],
+            "field_inset_km": round(float(spec.get("field_inset_km", 0.0)), 1),
             "lamp_wm2": round(float(spec["lamp_wm2"]), 0),
             "daylight_percent": round(100 * float(spec["daylight_fraction"]), 0),
             "cycle_hours": round(float(spec["cycle_hours"]), 2)}
@@ -455,7 +456,21 @@ def almanac(world_dir: str, lat: float, lon: float, *, step: str = "month",
             turn = _hours(ring["rotation_hours"])
             speed = f"{ring['speed_kms']:,.2f}"
             rim = f"{ring['rim_km']:,.1f}"
-            if ring["air_holder"] == "field":
+            inset = ring.get("field_inset_km", 0.0)
+            if ring["air_holder"] == "field" and inset > 0 and ring["rim_km"] < inset:
+                notes.append(Text("The ring turns once every {turn}, its floor racing round at {speed} km/s. "
+                                  "This ground lies outside the air field, exposed to space: airless, "
+                                  "frozen and bare. The field stands {field} km inward; the belt's open "
+                                  "edge is {rim} km away.",
+                                  turn=turn, speed=speed, rim=rim,
+                                  field=f"{inset - ring['rim_km']:,.1f}"))
+            elif ring["air_holder"] == "field" and inset > 0:
+                notes.append(Text("The ring turns once every {turn}, its floor racing round at {speed} km/s. "
+                                  "A transparent air field stands {field} km away, set in {inset} km from "
+                                  "the belt's open edge; beyond it the ground is exposed to space.",
+                                  turn=turn, speed=speed, field=f"{ring['rim_km'] - inset:,.1f}",
+                                  inset=f"{inset:,.0f}"))
+            elif ring["air_holder"] == "field":
                 notes.append(Text("The ring turns once every {turn}, its floor racing round at {speed} km/s. "
                                   "A transparent air field stands at the open edge {rim} km away.",
                                   turn=turn, speed=speed, rim=rim))

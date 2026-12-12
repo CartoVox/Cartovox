@@ -305,11 +305,14 @@ class Civilization:
     def __init__(self, grid, cfg, elev, land, climate, hydro, biome_id, canopy,
                  aridity, surface=None, resources=None, farming=None,
                  anchors=None, adopt=None, groundwater=None, held=None,
-                 previous=None, flooded=None):
+                 previous=None, flooded=None, barred=None):
         self.g = grid
         # Ground under the author's reservoirs (world/dams.py): no town stands
         # there, so the villages a dam drowns move away. None for most worlds.
         self.flooded = flooded
+        # Ground nobody can live on at all (a ring's strip exposed to space,
+        # world/flat_peoples.py): it scores nothing. None for most worlds.
+        self.barred = barred
         self.cfg = cfg
         self.elev = elev
         self.land = land
@@ -526,6 +529,9 @@ class Civilization:
                      else (float(np.min(raw)), float(np.max(raw))))
         self.scale = {"river": river_scale, "raw": raw_scale}
         self.suitability = np.clip(_scaled(raw, raw_scale) * L, 0.0, 1.0)
+        if getattr(self, "barred", None) is not None:
+            self.suitability = np.where(self.barred, 0.0, self.suitability)
+            self.liveable = self.liveable & ~self.barred
         if self.held is not None:
             # Outside the area the edit reaches the ground scores as it did.
             self.suitability = np.where(self.held.region, self.suitability,
@@ -1411,6 +1417,9 @@ class Civilization:
         desert = smoothstep(OASIS_TOWN_STEPPE_ARIDITY, OASIS_TOWN_DESERT_ARIDITY,
                             np.asarray(self.aridity, dtype=float))
         oasis = np.where((np.asarray(classes) == 2) & self.land, desert, 0.0)
+        if getattr(self, "barred", None) is not None:
+            # No spring rises in a vacuum.
+            oasis = np.where(self.barred, 0.0, oasis)
         return score + OASIS_TOWN_BONUS * oasis.reshape(-1)
 
     def _describe(self, idx, primary):

@@ -332,6 +332,12 @@ def world_inputs(world_dir: str, grid, scale_land: np.ndarray,
     from .config import load_saved_config
     saved = load_saved_config(config)[0]
     fields.update(surface_aids(world_dir, grid, fields, saved))
+    from .ringworld import saved_airless
+    space = saved_airless(world_dir, saved)
+    if space is not None:
+        # A ring's strips beyond its field (world/ringworld.py ``airless``):
+        # the tiles keep the air's climate and the vacuum's apart.
+        fields["_airless"] = space
     # The open sea's means as the tiles keep them, eased between the world's
     # cells; the world's own fields stay as saved.
     sea_level = float(getattr(saved, "sea_level_m", 0.0))

@@ -335,6 +335,79 @@ def airless(grid, cfg) -> np.ndarray:
     return np.asarray(from_edge < inset) & grid.inside
 
 
+def saved_airless(world_dir, cfg):
+    """:func:`airless` for a saved world's grid, from its saved rows'
+    distances (``flat_y_km``); None where no strip lies beyond a field."""
+    import os
+    inset = field_inset_km(cfg)
+    path = os.path.join(world_dir, "world_data.npz")
+    if inset <= 0.0 or not os.path.exists(path):
+        return None
+    with np.load(path, allow_pickle=False) as data:
+        if "flat_y_km" not in data.files or "flat_inside" not in data.files:
+            return None
+        inside = np.asarray(data["flat_inside"], dtype=bool)
+        rows = np.asarray(data["flat_y_km"], dtype=float).reshape(-1, 1)
+    from_edge = float(cfg.flat_height_km) / 2.0 - np.abs(rows)
+    space = np.broadcast_to(from_edge < inset, inside.shape) & inside
+    return space if space.any() else None
+
+
+# Ground with no air over it: bare regolith (the Moon's: Bond albedo ~0.12,
+# thermal inertia ~55 J m^-2 K^-1 s^-1/2) and a frozen sea's ice (bright and
+# conductive). The interior's own heat seeps up at Earth's rate.
+VACUUM_GROUND = {"regolith": (0.12, 55.0), "ice": (0.6, 2100.0)}
+VACUUM_EMISSIVITY = 0.95
+VACUUM_FLOOR_WM2 = 0.09
+STEFAN_BOLTZMANN = 5.670374419e-8
+
+
+def vacuum_day(flux_wm2, daylight, day_hours, ground="regolith", *, steps=192, days=40):
+    """An airless surface's temperature through one day, K: shape (steps,)
+    + the inputs' broadcast shape.
+
+    With no air there is no greenhouse, no wind and no water vapour to carry
+    heat sideways or hold it overnight. The sun (its daily mean ``flux``,
+    up for a ``daylight`` share of the day) heats a skin of ground one
+    diurnal thermal depth thick; it radiates as a grey body day and night.
+    The skin's heat capacity per area is the thermal inertia times
+    sqrt(day / pi). Stepped until the day repeats."""
+    albedo, inertia = VACUUM_GROUND[ground]
+    flux, lit, hours = np.broadcast_arrays(np.asarray(flux_wm2, float),
+                                           np.clip(np.asarray(daylight, float), 1e-3, 1.0),
+                                           np.asarray(day_hours, float))
+    period = np.maximum(hours, 1.0) * 3600.0
+    capacity = inertia * np.sqrt(period / math.pi)
+    peak = (1.0 - albedo) * flux / lit
+    dt = period / steps
+    temp = np.maximum((((1.0 - albedo) * flux + VACUUM_FLOOR_WM2)
+                       / (VACUUM_EMISSIVITY * STEFAN_BOLTZMANN)) ** 0.25, 30.0)
+    phase = (np.arange(steps) + 0.5) / steps
+    out = np.empty((steps,) + temp.shape)
+    for _day in range(days):
+        for step in range(steps):
+            # Noon in the middle of the lit share of the day.
+            gain = np.where(np.abs(phase[step] - 0.5) < lit / 2.0, peak, 0.0) + VACUUM_FLOOR_WM2
+            loss = VACUUM_EMISSIVITY * STEFAN_BOLTZMANN * temp ** 4
+            # Implicit in the loss, so a thin skin cannot overshoot.
+            temp = temp + dt * (gain - loss) / (capacity + 4.0 * dt * loss / temp)
+            out[step] = temp
+    return out
+
+
+def vacuum_months(flux_monthly, daylight_monthly, day_hours, ground="regolith"):
+    """Each month's mean, coldest and warmest hour on airless ground, °C,
+    for monthly flux and daylight arrays of any shape. Distinct inputs are
+    solved once each (a belt's strip has few)."""
+    flux = np.round(np.asarray(flux_monthly, float), 1)
+    lit = np.round(np.asarray(daylight_monthly, float), 3)
+    pairs, back = np.unique(np.stack([flux.ravel(), lit.ravel()]), axis=1, return_inverse=True)
+    day = vacuum_day(pairs[0], pairs[1], float(day_hours), ground) - 273.15
+    mean, low, high = day.mean(axis=0), day.min(axis=0), day.max(axis=0)
+    back = np.asarray(back).ravel()
+    return tuple(values[back].reshape(flux.shape) for values in (mean, low, high))
+
+
 def wall_width_share(holder):
     return 0.08 if holder == "terraces" else 0.04
 

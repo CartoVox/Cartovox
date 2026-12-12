@@ -487,6 +487,12 @@ def tile_surface(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.nd
     biome = np.where(authored, world_biome, biome).astype(np.int16)
     biome = _world_folded_deserts(biome, world_biome, nearest("aridity", 1.0), land)
     canopy = np.where(authored, 0.0, canopy)
+    if "_airless" in fields:
+        # A ring's strip beyond its field: bare regolith, nothing grows
+        # (the world's class for it, world/flat_climate.py).
+        space = land & (nearest("_airless", 0) > 0.5)
+        biome = np.where(space, BIOME_INDEX["polar_desert"], biome).astype(np.int16)
+        canopy = np.where(space, 0.0, canopy)
     out: Dict[str, np.ndarray] = {"biome_id": biome, "canopy": canopy.astype(np.float32)}
 
     # -- soils: the world's soil rules on the fine ground ---------------------
