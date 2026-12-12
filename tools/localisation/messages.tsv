@@ -40367,3 +40367,53 @@ stellar-neighbourhood	Sternennachbarschaft	voisinage-stellaire	vecindario-estela
 wind-map	Windkarte	carte-des-vents	mapa-de-vientos	mapa-dos-ventos	mapa-wiatru
 storm-season	Sturmsaison	saison-des-tempêtes	temporada-de-tormentas	época-de-tempestades	sezon-burz
 weather-year	Wetterjahr	année-météorologique	año-meteorológico	ano-meteorológico	rok-pogodowy
+Eruption	Ausbruch	Éruption	Erupción	Erupção	Erupcja
+A vent of my own, chosen on the map	Ein eigener Schlot, auf der Karte gewählt	Une bouche à moi, choisie sur la carte	Una boca propia, elegida en el mapa	Uma cratera minha, escolhida no mapa	Własny krater, wybrany na mapie
+As the volcano would	Wie der Vulkan es täte	Comme le ferait le volcan	Como lo haría el volcán	Como o vulcão faria	Tak, jak zrobiłby to wulkan
+How it erupts	Wie er ausbricht	Comment il entre en éruption	Cómo entra en erupción	Como entra em erupção	Jak wybucha
+How it erupted	Wie er ausbrach	Comment il est entré en éruption	Cómo entró en erupción	Como entrou em erupção	Jak wybuchł
+Lava pours out (effusive)	Lava quillt hervor (effusiv)	La lave s’écoule (effusive)	La lava se derrama (efusiva)	A lava escorre (efusiva)	Lawa się wylewa (wylewna)
+It blows apart (explosive)	Er zerbirst (explosiv)	Il vole en éclats (explosive)	Estalla en pedazos (explosiva)	Rebenta em pedaços (explosiva)	Rozrywa go (eksplozywna)
+Lava poured out: {magma}	Lava quoll hervor: {magma}	La lave s’est écoulée : {magma}	La lava se derramó: {magma}	A lava escorreu: {magma}	Lawa się wylała: {magma}
+It blew apart: {magma}	Er zerbarst: {magma}	Il a volé en éclats : {magma}	Estalló en pedazos: {magma}	Rebentou em pedaços: {magma}	Rozerwało go: {magma}
+runny basalt	dünnflüssiger Basalt	basalte fluide	basalto fluido	basalto fluido	rzadki bazalt
+sticky andesite	zäher Andesit	andésite visqueuse	andesita viscosa	andesito viscoso	lepki andezyt
+gas-rich rhyolite	gasreicher Rhyolith	rhyolite riche en gaz	riolita rica en gases	riólito rico em gases	bogaty w gazy ryolit
+non-explosive	nicht explosiv	non explosive	no explosiva	não explosiva	nieeksplozywna
+gentle	sanft	douce	suave	suave	łagodna
+explosive	explosiv	explosive	explosiva	explosiva	eksplozywna
+severe	heftig	violente	violenta	violenta	gwałtowna
+cataclysmic	katastrophal	cataclysmique	cataclísmica	cataclísmica	katastrofalna
+paroxysmal	paroxysmal	paroxysmale	paroxística	paroxística	paroksyzmalna
+colossal	kolossal	colossale	colosal	colossal	kolosalna
+super-colossal	superkolossal	super-colossale	supercolosal	supercolossal	superkolosalna
+mega-colossal	megakolossal	méga-colossale	megacolosal	megacolossal	megakolosalna
+dormant	ruhend	endormi	dormido	adormecido	uśpiony
+extinct	erloschen	éteint	extinto	extinto	wygasły
+Column of ash and gas	Säule aus Asche und Gas	Colonne de cendres et de gaz	Columna de ceniza y gas	Coluna de cinza e gás	Słup popiołu i gazu
+It erupted for	Er brach aus während	Il est resté en éruption	Estuvo en erupción durante	Esteve em erupção durante	Wybuch trwał
+Lava buried the ground	Lava begrub den Boden	La lave a enseveli le sol	La lava sepultó el suelo	A lava soterrou o solo	Lawa pogrzebała ziemię
+Pyroclastic flows buried the ground	Glutlawinen begruben den Boden	Des nuées ardentes ont enseveli le sol	Los flujos piroclásticos sepultaron el suelo	Os fluxos piroclásticos soterraram o solo	Spływy piroklastyczne pogrzebały ziemię
+{distance} from the vent	{distance} vom Schlot	à {distance} de la bouche	a {distance} de la boca	a {distance} da cratera	{distance} od krateru
+{distance} {bearing} of the vent	{distance} {bearing} des Schlots	à {distance} au {bearing} de la bouche	a {distance} al {bearing} de la boca	a {distance} a {bearing} da cratera	{distance} na {bearing} od krateru
+The waking of {volcano}	Das Erwachen von {volcano}	Le réveil de {volcano}	El despertar de {volcano}	O despertar de {volcano}	Przebudzenie: {volcano}
+the volcano	der Vulkan	le volcan	el volcán	o vulcão	wulkan
+Wake this volcano	Diesen Vulkan wecken	Réveiller ce volcan	Despertar este volcán	Despertar este vulcão	Obudź ten wulkan
+Erupt {name} in the Cataclysm Lab and watch where its ash and lava go.	Lass {name} im Katastrophenlabor ausbrechen und sieh, wohin Asche und Lava ziehen.	Faites entrer {name} en éruption dans le labo des cataclysmes et regardez où vont ses cendres et sa lave.	Haz que {name} entre en erupción en el laboratorio de cataclismos y mira adónde van su ceniza y su lava.	Faça {name} entrar em erupção no laboratório de cataclismos e veja para onde vão a cinza e a lava.	Wywołaj erupcję {name} w Laboratorium katastrof i zobacz, dokąd płyną popiół i lawa.
+Waking {name}…	{name} erwacht …	Réveil de {name}…	Despertando {name}…	A despertar {name}…	Budzenie: {name}…
+{name} chosen. Play it to wake it.	{name} gewählt. Spiel es ab, um ihn zu wecken.	{name} choisi. Lancez-le pour le réveiller.	{name} elegido. Reprodúcelo para despertarlo.	{name} escolhido. Reproduza para o despertar.	Wybrano: {name}. Odtwórz, aby go obudzić.
+Day {day}, hour {hour}	Tag {day}, Stunde {hour}	Jour {day}, heure {hour}	Día {day}, hora {hour}	Dia {day}, hora {hour}	Dzień {day}, godzina {hour}
+safe	sicher	épargné	a salvo	a salvo	bezpieczne
+buried	begraben	enseveli	sepultado	soterrado	pogrzebane
+Buried under lava	Unter Lava begraben	Enseveli sous la lave	Sepultado bajo la lava	Soterrado pela lava	Pogrzebane pod lawą
+Buried under a pyroclastic flow	Unter einer Glutlawine begraben	Enseveli sous une nuée ardente	Sepultado bajo un flujo piroclástico	Soterrado por um fluxo piroclástico	Pogrzebane pod spływem piroklastycznym
+Buried under {depth} of ash	Unter {depth} Asche begraben	Enseveli sous {depth} de cendres	Sepultado bajo {depth} de ceniza	Soterrado sob {depth} de cinza	Pogrzebane pod {depth} popiołu
+Cut off: {depth} of ash closes the roads and brings roofs down	Abgeschnitten: {depth} Asche sperren die Straßen und bringen Dächer zum Einsturz	Coupé du monde : {depth} de cendres ferment les routes et font s’effondrer les toits	Aislado: {depth} de ceniza cierran los caminos y hunden los tejados	Isolado: {depth} de cinza fecham as estradas e derrubam telhados	Odcięte: {depth} popiołu zamyka drogi i zawala dachy
+{depth} of ash spoils the harvest and fouls the wells	{depth} Asche verderben die Ernte und verschmutzen die Brunnen	{depth} de cendres gâtent la récolte et souillent les puits	{depth} de ceniza arruinan la cosecha y ensucian los pozos	{depth} de cinza estragam a colheita e sujam os poços	{depth} popiołu niszczy plony i zanieczyszcza studnie
+A dusting of ash ({depth})	Ein Hauch von Asche ({depth})	Un voile de cendres ({depth})	Una capa fina de ceniza ({depth})	Uma poeira de cinza ({depth})	Cienka warstwa popiołu ({depth})
+Safe: the wind carries the ash away	Sicher: Der Wind trägt die Asche fort	Épargné : le vent emporte les cendres	A salvo: el viento se lleva la ceniza	A salvo: o vento leva a cinza	Bezpieczne: wiatr unosi popiół
+reached at {when}	erreicht um {when}	atteint à {when}	alcanzado en {when}	atingido em {when}	dotarło: {when}
+ash from {when}	Asche ab {when}	cendres dès {when}	ceniza desde {when}	cinza a partir de {when}	popiół od: {when}
+{when}: no named town lies within its reach.	{when}: Keine benannte Stadt liegt in seiner Reichweite.	{when} : aucune ville nommée n’est à sa portée.	{when}: ningún pueblo con nombre queda a su alcance.	{when}: nenhuma povoação com nome fica ao seu alcance.	{when}: żadne nazwane miasto nie leży w jego zasięgu.
+{when}: {place}, {fate}.	{when}: {place}, {fate}.	{when} : {place}, {fate}.	{when}: {place}, {fate}.	{when}: {place}, {fate}.	{when}: {place}, {fate}.
+Only an eruption has a scene to play.	Nur ein Ausbruch hat eine Szene zum Abspielen.	Seule une éruption a une scène à jouer.	Solo una erupción tiene una escena que reproducir.	Só uma erupção tem uma cena para reproduzir.	Tylko erupcja ma scenę do odtworzenia.

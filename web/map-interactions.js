@@ -1382,6 +1382,31 @@
         return true;
       }
 
+      /* Frame a place on the World map as it is, a span of `spanDegrees`
+         of latitude filling about two thirds of the stage's height (the
+         Cataclysm Lab frames a woken volcano's reach). No layer change and
+         no inspector: the tool that asks draws over the map itself. */
+      function frameCoordinate(latitude, longitude, spanDegrees) {
+        const stage = elements.mapContainer || node('map-container');
+        const image = elements.activeMapImg;
+        if (!stage || !image?.naturalWidth || !image.naturalHeight) return false;
+        const plate = geometry.geoRectInLayout?.(image, currentGeoFrame());
+        const point = plate && geometry.latLonToPoint?.(plate, latitude, longitude);
+        if (!point || !(plate.height > 0)) return false;
+        const span = Math.max(0.01, Math.min(180, Number(spanDegrees) || 10));
+        const wanted = (stage.clientHeight * 0.66) / (plate.height * span / 180);
+        const next = workspace.focusPoint?.({
+          zoom: wanted, minimumZoom: 1, maxZoom: maxZoom(), point,
+          stageWidth: stage.clientWidth, stageHeight: stage.clientHeight,
+        });
+        if (!next) return false;
+        state.mapZoom = next.zoom;
+        state.mapPan = { x: next.pan.x + drawerClearance(stage), y: next.pan.y };
+        clampPan();
+        updateTransform();
+        return true;
+      }
+
       const controller = Object.freeze({
         init,
         dispose,
@@ -1399,6 +1424,7 @@
         updateTransform,
         focusCoordinate,
         focusArea,
+        frameCoordinate,
         showFocusArea,
         cancelPendingFocus,
         captureCamera,

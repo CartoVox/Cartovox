@@ -103,6 +103,8 @@
           claimWorldPanel: actions.claimWorldPanel,
           showLandRegionPage: actions.showLandRegionPage,
           openGazetteer: id => services.gazetteerDomain.show(id),
+          // A volcano near the cell, erupted in the Cataclysm Lab.
+          wakeVolcano: site => services.cataclysmLabDomain.wake(site),
           renameCanonicalName: actions.renameCanonicalNameFromMap,
           selectMapView: actions.selectMapView,
           setMapVariant: (viewId, variant) => services.mapCatalogDomain?.setDynamicVariant?.(viewId, variant),

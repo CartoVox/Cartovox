@@ -980,7 +980,7 @@ def _cataclysm_event(query: Query) -> dict:
     from world.cataclysm import CONTROLS
 
     event = {"kind": query_value(query, "kind", "") or ""}
-    names = {"lat", "lon", "season", "collapse", "impactor"}
+    names = {"lat", "lon", "season", "collapse", "impactor", "style", "magma", "volcano"}
     for controls in CONTROLS.values():
         names.update(controls)
     for name in sorted(names):
@@ -1018,8 +1018,26 @@ def get_cataclysm_frame(_world_id: str, world_dir: str, query: Query,
         index = _integer_query(query, "frame", "0")
         layer = query_value(query, "layer", "event") or "event"
         subject = query_value(query, "subject", "") or ""
-        image = frame_image(world_dir, _cataclysm_event(query), index, layer, subject=subject)
+        ash = query_value(query, "ash", "1") not in ("0", "false", "no")
+        image = frame_image(world_dir, _cataclysm_event(query), index, layer, subject=subject, ash=ash)
         image = project_image(turn_source(image, centre), projection)
+        output = io.BytesIO()
+        image.save(output, format="PNG")
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+    return BinaryResponse(output.getvalue(), content_type="image/png")
+
+
+def get_cataclysm_scene(_world_id: str, world_dir: str, query: Query,
+                        _params: Mapping[str, str]) -> RouteResponse:
+    """An eruption's scene sheet (world/cataclysm.py scene_image): the fine
+    square about the vent, frame by frame, as one PNG the panel animates."""
+    from world.cataclysm import scene_image
+    try:
+        subject = query_value(query, "subject", "") or ""
+        image = scene_image(world_dir, _cataclysm_event(query), subject=subject)
         output = io.BytesIO()
         image.save(output, format="PNG")
     except FileNotFoundError as exc:

@@ -614,6 +614,8 @@ const coastLabDomain = workspaceAssets.defer('world', () => appActions.composeCo
 const cataclysmLabDomain = workspaceAssets.defer('world', () => window.AtlasCataclysmLab.create({
   document, window, state, fetch: (...args) => window.fetch(...args),
   escapeHtml: appActions.escapeHtml, displayUnit: appActions.displayUnit,
+  // A woken volcano's reach framed on the World map.
+  frameMap: (lat, lon, spanDegrees) => mapInteractionsDomain.frameCoordinate(lat, lon, spanDegrees),
 }), {close: () => false});
 
 const renderStudioDomain = appActions.composeRenderStudioDomain();

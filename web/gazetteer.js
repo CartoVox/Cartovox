@@ -1097,6 +1097,7 @@
     const selectView = context.selectView || (() => {});
     const focusMap = context.focusMap || null;
     const showSpecies = context.showSpecies || null;
+    const wakeVolcano = context.wakeVolcano || null;
     const copyText = context.copyText || null;
     const announce = context.announce || (() => {});
     const renderMarkdown = context.renderMarkdown || null;
@@ -1594,6 +1595,7 @@
         RULE,
         dossier.location && (!dossier.region_map || dossier.disc_climate) && view.worldId && globalThis.AtlasPlaceClimate ? `<button type="button" ${item} data-gazetteer-action="climate-chart" title="${escapeHtml(t('This place’s months: temperature, rain, the dry season and its climate class'))}">${escapeHtml(t('Climate chart'))}</button>
           <button type="button" ${item} data-gazetteer-action="almanac" title="${escapeHtml(t('This place’s year of sunrise and sunset, moons, eclipses and tides'))}">${escapeHtml(t('Almanac'))}</button>` : '',
+        /^volcanoes:/.test(dossier.id || '') && dossier.location && view.worldId && typeof wakeVolcano === 'function' ? `<button type="button" ${item} data-gazetteer-action="wake-volcano" title="${escapeHtml(t('Erupt {name} in the Cataclysm Lab and watch where its ash and lava go.', { name: dossier.name || '' }))}">${escapeHtml(t('Wake this volcano'))}</button>` : '',
         /^(biomes|species):/.test(dossier.id || '') && view.worldId && globalThis.AtlasFoodWeb ? `<button type="button" ${item} data-gazetteer-action="food-web" title="${escapeHtml(t('Who eats whom here, and what would follow if a species vanished or arrived'))}">${escapeHtml(t('Food web'))}</button>` : '',
         /^realms:/.test(dossier.id || '') && view.worldId && globalThis.AtlasRealmDashboard ? `<button type="button" ${item} data-gazetteer-action="realm-dashboard" title="${escapeHtml(t('Its people, harvest and army, trade, and how its speech shifts from town to town'))}">${escapeHtml(t('Realm dashboard'))}</button>` : '',
         /^(realms|cities):/.test(dossier.id || '') && view.worldId ? `<button type="button" ${item} data-gazetteer-action="foodways" data-format="md" title="${escapeHtml(t('What it eats, burns, wears and builds with, read from the world'))}">${escapeHtml(t('Cuisine sheet (Markdown)'))}</button>
@@ -2220,6 +2222,9 @@
             units: globalThis.AtlasUnits?.current?.() || 'metric',
             view: kind === 'almanac' ? 'almanac' : 'chart',
           });
+        } else if (kind === 'wake-volcano' && view.dossier?.location && typeof wakeVolcano === 'function') {
+          wakeVolcano({ id: String(view.dossier.id).split(':').pop(), name: view.dossier.name || '',
+            lat: view.dossier.location.lat, lon: view.dossier.location.lon });
         } else if (kind === 'food-web' && view.dossier && view.worldId) {
           const [entryKind, entryId] = String(view.dossier.id).split(':');
           globalThis.AtlasFoodWeb?.open({

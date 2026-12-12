@@ -100,12 +100,14 @@ def test_log_sliders_span_orders_of_magnitude_and_round_like_an_author():
       const volume = cataclysm.KINDS[0].controls[0];
       return [cataclysm.fromSlider(volume, 0), Math.round(cataclysm.fromSlider(volume, 1000)),
               cataclysm.toSlider(volume, 1000), cataclysm.roundValue(volume, 1187.4),
-              cataclysm.roundValue(volume, 3.14)];
+              cataclysm.roundValue(volume, 3.14), cataclysm.roundValue(volume, 0.01234)];
     """)
-    assert result[0] == pytest.approx(1.0)
+    # From a lava fountain's thousandth of a cubic kilometre to a
+    # supervolcano's five thousand, rounded to two figures.
+    assert result[0] == pytest.approx(0.001)
     assert result[1] == 5000
     assert 0 < result[2] < 1000
-    assert result[3:] == [1200, 3]
+    assert result[3:] == [1200, 3.1, 0.012]
 
 
 def test_the_ranges_match_what_the_server_accepts():
@@ -124,12 +126,12 @@ def test_playing_reads_the_event_and_keeping_writes_the_chronicle_and_the_crater
       lab.setKind('impact');
       lab.setPlace(10, 20);
       await lab.run();
-      const read = calls[0][0];
+      const read = calls.find(call => call[0].includes('/cataclysm?'))[0];
       nodes['cataclysm-year'].value = '412';
       await lab.keep();
       return {read, frame: nodes['made-img'].attributes.src, facts: nodes['cataclysm-facts'].innerHTML,
               title: nodes['cataclysm-title'].value, terrainHidden: nodes['cataclysm-terrain-row'].hidden,
-              kept: calls[1], added, status: nodes['cataclysm-status'].textContent,
+              kept: calls.find(call => call[0].includes('/chronicle')), added, status: nodes['cataclysm-status'].textContent,
               open: !nodes['cataclysm-lab-panel'].classList.contains('hidden')};
     """)
     assert result["open"]

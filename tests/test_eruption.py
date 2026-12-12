@@ -1,0 +1,134 @@
+"""The woken volcano (world/eruption.py through world/cataclysm.py): its
+size, magma and style, the clock it plays on, the towns' fates and the
+scene sheet the Lab animates."""
+import io
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from world import cataclysm, eruption
+from world.manifest import atomic_write_json
+from tests.test_cataclysm import H, W, _lat, _lon, build_world
+
+
+def _towns(path, towns):
+    atomic_write_json(str(path / "world_summary.json"), {"towns": towns})
+    cataclysm._simulate_cached.cache_clear()
+    return str(path)
+
+
+@pytest.fixture
+def world(tmp_path):
+    return str(build_world(tmp_path))
+
+
+def test_vei_runs_from_a_lava_fountain_to_a_supervolcano():
+    assert [eruption.vei(v) for v in (0.001, 0.01, 0.1, 1, 10, 100, 1000, 5000)] == [
+        2, 3, 4, 5, 6, 7, 8, 8]
+    assert cataclysm.vei(1.0) == 5
+    low, high = cataclysm.CONTROLS["eruption"]["volume_km3"][:2]
+    assert low <= 0.001 and high >= 1000
+
+
+def test_events_keep_two_figures_and_only_known_styles_and_ids():
+    event = cataclysm.clean_event({"kind": "eruption", "lat": 0, "lon": 0, "volume_km3": 0.01234,
+                                   "style": "boiling", "magma": "rhyolite",
+                                   "volcano": "V12; drop"})
+    assert event["volume_km3"] == 0.012
+    assert event["style"] == "auto" and event["magma"] == "rhyolite"
+    assert "volcano" not in event
+    kept = cataclysm.clean_event({"kind": "eruption", "lat": 0, "lon": 0, "volcano": "V116",
+                                  "style": "effusive"})
+    assert kept["volcano"] == "V116" and kept["style"] == "effusive"
+
+
+def test_magma_follows_the_volcano_and_style_follows_magma_and_size():
+    assert eruption.magma_for_site({"kind": "shield"}) == "basalt"
+    assert eruption.magma_for_site({"kind": "caldera"}) == "rhyolite"
+    assert eruption.magma_for_site({"kind": "stratovolcano"}) == "andesite"
+    assert eruption.magma_for_site({"kind": "mud_volcano"}) is None
+    boundary = np.zeros((H, W), dtype=np.int8)
+    boundary[30, 70] = 3                                     # a subduction seam
+    assert eruption.magma_from_ground(boundary, _lat(30), _lon(70), 1.0) == "andesite"
+    assert eruption.magma_from_ground(boundary, _lat(5), _lon(10), 0.1) == "basalt"
+    assert eruption.magma_from_ground(boundary, _lat(5), _lon(10), 100.0) == "rhyolite"
+    assert eruption.style_for("basalt", 50.0) == "effusive"
+    assert eruption.style_for("andesite", 0.005) == "effusive"
+    assert eruption.style_for("andesite", 1.0) == "explosive"
+    assert eruption.style_for("rhyolite", 0.01) == "explosive"
+
+
+def test_small_eruptions_play_in_hours_and_super_eruptions_in_days(world):
+    small = cataclysm.reading(world, {"kind": "eruption", "lat": _lat(30), "lon": _lon(70),
+                                      "volume_km3": 0.01, "magma": "andesite"})
+    assert small["unit"] == "hours"
+    assert small["times"][-1] in eruption.ENDS_H
+    assert small["facts"]["vei"] == 3 and small["facts"]["style"] == "explosive"
+    assert small["scene"]["end_h"] == small["times"][-1]
+    assert "winter" not in small or not small.get("winter")
+    great = cataclysm.reading(world, {"kind": "eruption", "lat": _lat(30), "lon": _lon(70),
+                                      "volume_km3": 1000})
+    assert great["unit"] == "days"
+    assert great["times"][-1] == pytest.approx(eruption.ENDS_H[-1] / 24.0)
+    assert great["facts"]["vei"] == 8
+    lava = cataclysm.reading(world, {"kind": "eruption", "lat": _lat(30), "lon": _lon(70),
+                                     "volume_km3": 0.1, "magma": "basalt"})
+    assert lava["facts"]["style"] == "effusive" and lava["scene"]["near_kind"] == "lava"
+    assert lava["facts"]["duration_h"] > small["facts"]["duration_h"]
+
+
+def test_a_town_at_the_vent_is_buried_and_one_far_upwind_is_safe(tmp_path):
+    path = build_world(tmp_path)
+    world = _towns(path, [
+        {"name": "Ventside", "lat": _lat(30), "lon": _lon(70)},
+        {"name": "Windward", "lat": _lat(30), "lon": _lon(68)},
+    ])
+    reading = cataclysm.reading(world, {"kind": "eruption", "lat": _lat(30), "lon": _lon(70),
+                                        "volume_km3": 10, "magma": "rhyolite"})
+    fates = {row["name"]: row for row in reading["places"]}
+    assert fates["Ventside"]["fate"] == "buried"
+    assert fates["Ventside"]["buried_by"] == "ignimbrite"
+    assert fates["Ventside"]["distance_km"] < 1.0
+    assert fates["Windward"]["fate"] == "safe"
+    order = [eruption.FATE_ORDER[row["fate"]] for row in reading["places"]]
+    assert order == sorted(order)
+
+
+def test_ash_drifts_with_the_wind_and_is_never_more_than_was_erupted(tmp_path):
+    path = build_world(tmp_path)
+    world = cataclysm.world_for(str(path))
+    event = cataclysm.clean_event({"kind": "eruption", "lat": _lat(30), "lon": _lon(70),
+                                   "volume_km3": 1, "magma": "andesite"})
+    played = eruption.run(world, event, 7, None)
+    local = played["local"]
+    final = played["local_final_m"]
+    n = local.n
+    assert final[:, n // 2 + 4:].sum() > final[:, :n // 2 - 4].sum()     # east wind
+    fallen_km3 = float((played["solve_final_m"] * world.grid.area_km2).sum() / 1000.0)
+    assert fallen_km3 <= 1.0 + 1e-6
+    air = played["local_air"]
+    assert air.shape[0] == cataclysm.FRAMES and air[0].sum() == 0.0
+
+
+def test_the_scene_sheet_is_a_png_of_frames_and_a_still(world):
+    from studio_routes.world_reference_reads import get_cataclysm_scene
+    before = {path.name: path.read_bytes() for path in Path(world).iterdir()}
+    query = {"kind": ["eruption"], "lat": [str(_lat(30))], "lon": [str(_lon(70))],
+             "volume_km3": ["10"], "magma": ["rhyolite"]}
+    response = get_cataclysm_scene("w", world, query, {})
+    assert response.status == 200 and response.content_type == "image/png"
+    sheet = np.asarray(Image.open(io.BytesIO(response.body)))
+    n = eruption.LOCAL_CELLS
+    tiles = cataclysm.SCENE_TILES
+    assert sheet.shape == (tiles * n, tiles * n, 4)
+    still = sheet[(cataclysm.FRAMES // tiles) * n:(cataclysm.FRAMES // tiles + 1) * n,
+                  (cataclysm.FRAMES % tiles) * n:(cataclysm.FRAMES % tiles + 1) * n]
+    assert still[n // 2, n // 2, 0] > 0                    # the vent was buried
+    last = cataclysm.FRAMES - 1
+    deposit = sheet[(last // tiles) * n:(last // tiles + 1) * n, (last % tiles) * n:(last % tiles + 1) * n, 1]
+    assert deposit.max() > 0
+    refused = get_cataclysm_scene("w", world, {"kind": ["flood"]}, {})
+    assert refused.status == 400
+    assert {path.name: path.read_bytes() for path in Path(world).iterdir()} == before

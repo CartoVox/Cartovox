@@ -68,7 +68,7 @@ SOLVE_WIDTH = 480
 PICTURE_WIDTH = 1440
 #: Each control: (low, high, default, decimals).
 CONTROLS = {
-    "eruption": {"volume_km3": (1.0, 5000.0, 1000.0, 0)},
+    "eruption": {"volume_km3": (0.001, 5000.0, 1.0, 4)},
     "impact": {"diameter_m": (10.0, 20000.0, 1000.0, 0),
                "velocity_kms": (11.0, 72.0, 20.0, 1),
                "angle_deg": (15.0, 90.0, 45.0, 0)},
@@ -126,9 +126,21 @@ def clean_event(raw: Mapping[str, Any]) -> Dict[str, Any]:
     for name, (low, high, default, digits) in CONTROLS[kind].items():
         event[name] = _number(raw, name, low, high, default, digits)
     if kind == "eruption":
+        from .eruption import MAGMAS, STYLES
+        # Two significant figures, as an author would say it: 0.012 km^3,
+        # 1,200 km^3.
+        volume = event["volume_km3"]
+        event["volume_km3"] = float(f"{volume:.2g}")
         season = str(raw.get("season") or "midsummer")
         event["season"] = season if season in SEASONS else "midsummer"
         event["collapse"] = raw.get("collapse", True) is not False
+        style = str(raw.get("style") or "auto")
+        event["style"] = style if style in STYLES else "auto"
+        magma = str(raw.get("magma") or "auto")
+        event["magma"] = magma if magma in MAGMAS else "auto"
+        volcano = str(raw.get("volcano") or "").strip()[:24]
+        if volcano and all(ch.isalnum() or ch in "_-" for ch in volcano):
+            event["volcano"] = volcano
     if kind == "impact":
         impactor = str(raw.get("impactor") or "rock")
         event["impactor"] = impactor if impactor in IMPACTORS else "rock"
@@ -159,9 +171,8 @@ def event_key(event: Mapping[str, Any]) -> str:
 def vei(volume_km3: float) -> int:
     """The Volcanic Explosivity Index of a bulk tephra volume (Newhall and
     Self 1982): each step past VEI 5 (1 km^3) is ten times the volume."""
-    if volume_km3 < 0.1:
-        return 4
-    return int(min(8, 5 + math.floor(math.log10(volume_km3) + 1e-9)))
+    from .eruption import vei as eruption_vei
+    return eruption_vei(volume_km3)
 
 
 # ---------------------------------------------------------------------------
@@ -401,6 +412,27 @@ class _CloserMap:
 
     def contains(self, lat: float, lon: float) -> bool:
         return self._row_col(lat, lon) is not None
+
+    def sample_many(self, lat: np.ndarray, lon: np.ndarray) -> Optional[np.ndarray]:
+        """The closer map's height at many points; NaN where it has none
+        (None for a frame that cannot place points in bulk)."""
+        frame = self.frame
+        if not (hasattr(frame, "forward_km") and hasattr(frame, "x_min_km") and hasattr(frame, "y_max_km")):
+            return None
+        try:
+            x, y = frame.forward_km(np.asarray(lat, dtype=float), np.asarray(lon, dtype=float))
+        except (TypeError, ValueError):
+            return None
+        x = np.asarray(x, dtype=float)
+        y = np.asarray(y, dtype=float)
+        ok = np.isfinite(x) & np.isfinite(y)
+        col = np.floor((np.where(ok, x, 0.0) - float(frame.x_min_km)) / float(frame.cell_km)).astype(int)
+        row = np.floor((float(frame.y_max_km) - np.where(ok, y, 0.0)) / float(frame.cell_km)).astype(int)
+        ok &= (row >= 0) & (row < self.h) & (col >= 0) & (col < self.w)
+        row = np.clip(row, 0, self.h - 1)
+        col = np.clip(col, 0, self.w - 1)
+        ok &= self.known[row, col]
+        return np.where(ok, self.elevation[row, col], np.nan)
 
     def sample(self, lat: float, lon: float) -> Optional[Tuple[float, bool]]:
         rc = self._row_col(lat, lon)
@@ -973,91 +1005,33 @@ def _winter_curve(world: World, lat: float, peak: float, tau: float,
 
 
 def _eruption(world: World, event: Mapping[str, Any], seed: int) -> Dict[str, Any]:
-    """A supervolcano's ash, its caldera, its winter and, from a caldera that
-    collapses beside the sea, its tsunami.
+    """An eruption of any size (world/eruption.py): its ash over the fine
+    square about the vent and over the world, the ground it buried, and
+    for a great explosive one its caldera, its winter and, from a caldera
+    that collapses beside the sea, its tsunami.
 
-    The ash is ASH_PARTICLES seeded particles carrying half the bulk volume
-    (the rest an ignimbrite within 9 km x V^(1/3) of the vent, as Toba's
-    reached about 100 km). They are released over the first hours into an
-    umbrella cloud 140 km x V^0.3 wide (a gravity current spreading at the
-    neutral height; Sparks 1986), carried by the season's saved wind and by
-    eddy diffusion of 1e5 m^2/s, and each settles out at a rate from three
-    hours to two weeks (coarse grains fall first). The caldera's rim
-    diameter is 1.8 km x V^0.45, fitted to Crater Lake (50 km^3, ~10 km),
-    Long Valley and Yellowstone (2,500 km^3, ~60 km).
+    The caldera's rim diameter is 1.8 km x V^0.45, fitted to Crater Lake
+    (50 km^3, ~10 km), Long Valley and Yellowstone (2,500 km^3, ~60 km); a
+    caldera forms only from 10 km^3 of explosive eruption up.
     """
+    from . import eruption as model
     g = world.grid
     lat, lon = event["lat"], event["lon"]
     volume = event["volume_km3"]
-    rng = np.random.default_rng(seed)
-    umbrella_km = 140.0 * volume ** 0.3
-    release_h = 6.0 * (volume / 10.0) ** 0.25
-    count = ASH_PARTICLES
-    born = rng.uniform(0.0, release_h, count)
-    reach = umbrella_km * np.sqrt(rng.uniform(0.0, 1.0, count))
-    heading = rng.uniform(0.0, 2 * math.pi, count)
-    plat = lat + reach * np.cos(heading) / (math.pi * g.radius_km / 180.0)
-    plon = lon + reach * np.sin(heading) / (math.pi * g.radius_km / 180.0) / max(
-        math.cos(math.radians(lat)), 0.05)
-    fall_h = np.exp(rng.uniform(math.log(3.0), math.log(14 * 24.0), count))
-    mass = np.full(count, FALL_SHARE * volume / count)        # km^3 each
-    u, v = world.wind(event["season"])
-    deposit = np.zeros((g.h, g.w))
-    # The ignimbrite near the vent.
-    ignimbrite_km = 9.0 * volume ** (1.0 / 3.0)
-    distance = g.distance_km(lat, lon)
-    near = distance <= max(ignimbrite_km, g.dlat_km * 0.5)
-    deposit[near] += (1.0 - FALL_SHARE) * volume / max(float(g.area_km2[near].sum()), 1e-9) * g.area_km2[near]
-    steps = int(round(ASH_DAYS * 24.0 / ASH_STEP_H))
-    dt = ASH_STEP_H * 3600.0
-    sigma_km = math.sqrt(2.0 * ASH_DIFFUSIVITY * dt) / 1000.0
-    km_per_deg = math.pi * g.radius_km / 180.0
-    snap_at = {int(round(k * steps / (FRAMES - 1))): k for k in range(FRAMES)}
-    deposits = np.zeros((FRAMES, g.h, g.w), dtype=np.float32)
-    airborne = np.zeros((FRAMES, g.h, g.w), dtype=np.float32)
-    cell_index = lambda la, lo: (
-        np.clip(((90.0 - la) / 180.0 * g.h).astype(int), 0, g.h - 1),
-        (((lo + 180.0) / 360.0 * g.w).astype(int)) % g.w)
-
-    def snapshot(frame: int, clock_h: float) -> None:
-        aloft = (born <= clock_h) & (mass > 0)
-        rows, cols = cell_index(plat[aloft], plon[aloft])
-        load = np.zeros((g.h, g.w))
-        np.add.at(load, (rows, cols), mass[aloft])
-        # The particles stand for a cloud: smoothed over the cells round them.
-        for _ in range(2):
-            load = (load + np.roll(load, 1, 1) + np.roll(load, -1, 1)
-                    + np.vstack([load[:1], load[:-1]]) + np.vstack([load[1:], load[-1:]])) / 5.0
-        airborne[frame] = (load / g.area_km2 * 1000.0).astype(np.float32)
-        deposits[frame] = (deposit / g.area_km2 * 1000.0).astype(np.float32)
-
-    for step in range(steps + 1):
-        clock_h = step * ASH_STEP_H
-        if step in snap_at:
-            snapshot(snap_at[step], clock_h)
-        if step == steps:
-            break
-        aloft = born <= clock_h
-        rows, cols = cell_index(plat, plon)
-        plat_new = plat + np.where(aloft, v[rows, cols] * dt / 1000.0 / km_per_deg
-                                   + rng.normal(0.0, sigma_km, count) / km_per_deg, 0.0)
-        cos_lat = np.maximum(np.cos(np.radians(plat)), 0.05)
-        plon = plon + np.where(aloft, (u[rows, cols] * dt / 1000.0
-                                       + rng.normal(0.0, sigma_km, count)) / (km_per_deg * cos_lat), 0.0)
-        plat = np.clip(plat_new, -89.5, 89.5)
-        plon = (plon + 180.0) % 360.0 - 180.0
-        settling = np.where(aloft, 1.0 - np.exp(-ASH_STEP_H / fall_h), 0.0)
-        fallen = mass * settling
-        mass = mass - fallen
-        rows, cols = cell_index(plat, plon)
-        np.add.at(deposit, (rows, cols), fallen)
-    ash_m = deposit / g.area_km2 * 1000.0
-    winter = _winter(world, lat, volume, ash_m)
+    site = model.find_site(world.world_dir, event.get("volcano", ""))
+    played = model.run(world, event, seed, site)
+    style = played["style"]
+    numbers = played["plan"]
+    ash_m = played["solve_final_m"]
+    big = style == "explosive" and volume >= 1.0 or style == "effusive" and volume >= 5.0
+    winter = _winter(world, lat, volume, ash_m) if big else None
     vent_height = world.height_at(lat, lon)
     caldera_km = 1.8 * volume ** 0.45
+    collapses = bool(event.get("collapse", True)) and style == "explosive" and volume >= 10.0
     terrain = None
     wave = None
-    if event.get("collapse", True):
+    distance = g.distance_km(lat, lon)
+    if collapses:
         from .craters import REACH
         if vent_height > 0:
             terrain = {"mode": "stroke", "tool": "crater", "crater_kind": "caldera",
@@ -1072,14 +1046,32 @@ def _eruption(world: World, event: Mapping[str, Any], seed: int) -> Dict[str, An
             wave = _tsunami(world, sources,
                             lambda r: height * np.sqrt(start / (start + r))
                             * np.sqrt(10 * start / (10 * start + r)), "caldera")
+    local = played["local"]
+    local_ash = played["local_final_m"]
     over = lambda metres: round(float(g.area_km2[ash_m >= metres].sum()))
-    facts = {"volume_km3": volume, "vei": vei(volume), "umbrella_km": umbrella_km,
-             "caldera_km": caldera_km if event.get("collapse", True) else 0.0,
-             "ash_km2_1mm": over(0.001), "ash_km2_1cm": over(0.01), "ash_km2_10cm": over(0.1),
-             "ash_max_m": float(ash_m.max()), "on_land": vent_height > 0}
-    return {"facts": facts, "wave": wave, "unit": "days", "end": ASH_DAYS,
-            "terrain": terrain, "ash": {"deposit": deposits, "airborne": airborne, "final_m": ash_m},
-            "winter": winter}
+    over_local = lambda metres: round(float((local_ash >= metres).sum() * local.area_km2))
+    # A small eruption's ash is measured on the fine square, a great one's
+    # over the whole world.
+    measure = over if played["days"] else over_local
+    facts = {"volume_km3": volume, "vei": vei(volume), "magma": played["magma"], "style": style,
+             "plume_km": numbers["plume_km"], "duration_h": numbers["duration_h"],
+             "umbrella_km": numbers["umbrella_km"],
+             "caldera_km": caldera_km if collapses else 0.0,
+             "near_kind": played["near_kind"], "near_km": played["near_km"],
+             "ash_km2_1mm": measure(0.001), "ash_km2_1cm": measure(0.01), "ash_km2_10cm": measure(0.1),
+             "ash_max_m": float(max(ash_m.max(), local_ash.max())), "on_land": vent_height > 0,
+             "vent_height_m": vent_height}
+    if site is not None:
+        facts["volcano"] = str(site.get("name") or site.get("label") or "")
+        facts["volcano_kind"] = str(site.get("kind") or "")
+    if played["days"]:
+        unit, end = "days", played["end_h"] / 24.0
+    else:
+        unit, end = "hours", played["end_h"]
+    return {"facts": facts, "wave": wave, "unit": unit, "end": end,
+            "terrain": terrain, "ash": {"deposit": played["solve_deposit"], "airborne": played["solve_air"],
+                                        "final_m": ash_m},
+            "winter": winter, "played": played}
 
 
 def _flood(world: World, event: Mapping[str, Any]) -> Dict[str, Any]:
@@ -1196,7 +1188,20 @@ def _simulate_cached(world_dir: str, stamp: tuple, key: str, subject: str) -> Di
     result["event"] = event
     end = float(result["end"])
     result["times"] = [end * index / (FRAMES - 1) for index in range(FRAMES)]
-    result["places"] = _place_rows(world, result, _places(world_dir, closer=world.closer))
+    places = _places(world_dir, closer=world.closer)
+    if event["kind"] == "eruption":
+        from .eruption import fates
+        hours = [value * (24.0 if result["unit"] == "days" else 1.0) for value in result["times"]]
+        rows = fates(world, result["played"], places, hours)
+        if result.get("wave") is not None:
+            waves = {row["name"]: row for row in _place_rows(world, {**result, "ash": None}, places)}
+            for row in rows:
+                for key in ("runup_m", "arrival_h", "flooded"):
+                    if key in waves.get(row["name"], {}):
+                        row[key] = waves[row["name"]][key]
+        result["places"] = rows
+    else:
+        result["places"] = _place_rows(world, result, places)
     return result
 
 
@@ -1250,7 +1255,74 @@ def reading(world_dir: str, event: Mapping[str, Any], subject: str = "") -> Dict
     }
     if world.closer is not None:
         out["finer_cells"] = [world.closer.w, world.closer.h]
+    if result.get("played") is not None:
+        out["scene"] = _scene_meta(result)
     return out
+
+
+#: The scene sheet's tiles a side: FRAMES frames and one still.
+SCENE_TILES = 5
+
+
+def _scene_meta(result: Mapping[str, Any]) -> Dict[str, Any]:
+    """What the panel needs to animate an eruption's scene sheet."""
+    played = result["played"]
+    air, deposit = _scene_scales(played)
+    numbers = played["plan"]
+    return {"local": played["local"].describe(), "tiles": SCENE_TILES, "frames": FRAMES,
+            "air_log": [round(air[0], 3), round(air[1], 3)],
+            "deposit_log": [round(deposit[0], 3), round(deposit[1], 3)],
+            "end_h": played["end_h"], "style": played["style"], "magma": played["magma"],
+            "near_kind": played["near_kind"], "duration_h": round(numbers["duration_h"], 2),
+            "plume_km": round(numbers["plume_km"], 1)}
+
+
+def _scene_scales(played: Mapping[str, Any]) -> Tuple[Tuple[float, float], Tuple[float, float]]:
+    top_air = math.log10(max(float(played["local_air"].max()), 1e-9))
+    top_dep = math.log10(max(float(played["local_final_m"].max()), 1e-3))
+    return (top_air - 3.0, top_air), (math.log10(1e-4), max(top_dep, -3.0))
+
+
+def _bytes(values: np.ndarray, scale: Tuple[float, float]) -> np.ndarray:
+    """A log-scaled field as 1..255 (0 where under the scale's foot)."""
+    low, high = scale
+    logged = np.log10(np.maximum(np.asarray(values, dtype=float), 1e-12))
+    out = 1.0 + 254.0 * np.clip((logged - low) / max(high - low, 1e-6), 0.0, 1.0)
+    return np.where(logged >= low, np.round(out), 0).astype(np.uint8)
+
+
+def _arrival_bytes(hours: np.ndarray, end_h: float) -> np.ndarray:
+    """When each cell was reached as 1..254 over the eruption's clock; 0
+    where it never was."""
+    hours = np.asarray(hours, dtype=float)
+    reached = np.isfinite(hours) & (hours <= end_h)
+    out = 1.0 + 253.0 * np.clip(np.where(reached, hours, 0.0) / max(end_h, 1e-6), 0.0, 1.0)
+    return np.where(reached, np.round(out), 0).astype(np.uint8)
+
+
+def scene_image(world_dir: str, event: Mapping[str, Any], subject: str = ""):
+    """An eruption's scene as one sheet the panel animates: FRAMES tiles of
+    the fine square about the vent (red the ash aloft, green the ash on the
+    ground, both log-scaled as the reading's ``scene`` says) and a last
+    tile of when the ground by the vent was buried (red)."""
+    from PIL import Image
+    result = simulate(world_dir, event, subject=clean_subject(subject))
+    played = result.get("played")
+    if played is None:
+        raise ValueError(Text("Only an eruption has a scene to play."))
+    air, deposit = _scene_scales(played)
+    n = played["local"].n
+    sheet = np.zeros((SCENE_TILES * n, SCENE_TILES * n, 4), dtype=np.uint8)
+    sheet[..., 3] = 255
+    for index in range(FRAMES + 1):
+        row, col = divmod(index, SCENE_TILES)
+        tile = sheet[row * n:(row + 1) * n, col * n:(col + 1) * n]
+        if index < FRAMES:
+            tile[..., 0] = _bytes(played["local_air"][index], air)
+            tile[..., 1] = _bytes(played["local_deposit"][index], deposit)
+        else:
+            tile[..., 0] = _arrival_bytes(played["near_arrival_h"], played["end_h"])
+    return Image.fromarray(sheet, mode="RGBA")
 
 
 def _event_area(world: World, result: Mapping[str, Any]) -> Optional[List[List[float]]]:
@@ -1320,8 +1392,10 @@ def _log(values: np.ndarray) -> np.ndarray:
     return np.log10(np.maximum(values, 1e-9))
 
 
-def _layer_rgba(world: World, result: Mapping[str, Any], layer: str, index: int) -> np.ndarray:
-    """The frame's RGBA on the solve grid (the flood's on the world's grid)."""
+def _layer_rgba(world: World, result: Mapping[str, Any], layer: str, index: int,
+                ash_drawn: bool = True) -> np.ndarray:
+    """The frame's RGBA on the solve grid (the flood's on the world's grid);
+    without ``ash_drawn`` an eruption's ash is left to the panel's scene."""
     g = world.grid
     index = int(min(FRAMES - 1, max(0, index)))
     clock = result["times"][index]
@@ -1355,7 +1429,7 @@ def _layer_rgba(world: World, result: Mapping[str, Any], layer: str, index: int)
         rgba[..., :3] = rgba[..., :3] * (1 - alpha) + layer_rgba[..., :3] * alpha
         rgba[..., 3:4] = np.maximum(rgba[..., 3:4], layer_rgba[..., 3:4] * mask[..., None])
 
-    ash = result.get("ash")
+    ash = result.get("ash") if ash_drawn else None
     if ash is not None:
         airborne = ash["airborne"][index]
         cloud = np.clip(_log(airborne) + 4.0, 0.0, 3.0) / 3.0
@@ -1397,7 +1471,7 @@ def _edge(mask: np.ndarray) -> np.ndarray:
 
 
 def frame_image(world_dir: str, event: Mapping[str, Any], index: int, layer: str = "event",
-                width: Optional[int] = None, subject: str = ""):
+                width: Optional[int] = None, subject: str = "", ash: bool = True):
     """One frame as an equirectangular RGBA picture of the whole world (using
     a closer map's finer saved ground when ``subject`` names one)."""
     from PIL import Image
@@ -1406,7 +1480,7 @@ def frame_image(world_dir: str, event: Mapping[str, Any], index: int, layer: str
     world = world_for(world_dir, subject=subj)
     if layer not in ("event", "winter", "harvest"):
         raise ValueError(Text("Choose the event, its volcanic winter or its harvest."))
-    rgba = _layer_rgba(world, result, layer, index)
+    rgba = _layer_rgba(world, result, layer, index, ash_drawn=ash)
     image = Image.fromarray(np.clip(rgba, 0, 255).astype(np.uint8), mode="RGBA")
     h, w = world.full_shape
     target_w = int(width or min(w, PICTURE_WIDTH))

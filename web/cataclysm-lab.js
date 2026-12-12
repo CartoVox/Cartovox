@@ -1,4 +1,4 @@
-/* CartoVox Cataclysm Lab: a supervolcano, an asteroid, a great quake or a
+/* CartoVox Cataclysm Lab: an eruption, an asteroid, a great quake or a
    rising sea played over the saved world (world/cataclysm.py).
 
    The author chooses what happens and clicks where; the server plays it and
@@ -8,7 +8,13 @@
    Chronicle's own Undo) and, for an impact crater or a caldera, an ordinary
    Crater edit waiting in Sculpt terrain, applied with a rebuild like any
    other. The frames export as a GIF, WebP, MP4 or WebM through the shared
-   animation exporter (web/animation-exports.js). */
+   animation exporter (web/animation-exports.js).
+
+   An eruption of any size, from a lava fountain to a supervolcano, is
+   woken from a volcano the world placed (its Compendium page, the cell
+   inspector's landforms, or a click on it here) and played live over the
+   World map (web/cataclysm-scene.js): its ash drifting on the season's
+   winds, the ground it buried, and what befalls each town nearby. */
 (function attachAtlasCataclysmLab(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -29,8 +35,8 @@
        CONTROLS (the server clamps whatever it is sent). A log slider moves
        through orders of magnitude. */
     const KINDS = Object.freeze([
-      Object.freeze({ id: 'eruption', label: 'Supervolcano', place: true, controls: Object.freeze([
-        Object.freeze({ id: 'volume_km3', label: 'Erupted volume', min: 1, max: 5000, value: 1000, log: true, unit: 'volume-km3', digits: 0 }),
+      Object.freeze({ id: 'eruption', label: 'Eruption', place: true, controls: Object.freeze([
+        Object.freeze({ id: 'volume_km3', label: 'Erupted volume', min: 0.001, max: 5000, value: 1, log: true, unit: 'volume-km3', significant: 2 }),
       ]) }),
       Object.freeze({ id: 'impact', label: 'Asteroid', place: true, controls: Object.freeze([
         Object.freeze({ id: 'diameter_m', label: 'Asteroid diameter', min: 10, max: 20000, value: 1000, log: true, unit: 'length-m', digits: 0 }),
@@ -49,6 +55,31 @@
     const IMPACTORS = Object.freeze([['rock', 'Stone'], ['iron', 'Iron'], ['ice', 'Ice (a comet)']]);
     const LAYERS = Object.freeze({ event: 'The event', winter: 'Volcanic winter', harvest: 'Harvest lost' });
     const PLAY_MS = 450;
+    /* An eruption's scrubber steps and the seconds it takes to play through
+       (the website's replay runs ten days in about eight). */
+    const SCENE_STEPS = 240;
+    const SCENE_SECONDS = 10;
+    const MAGMA_WORDS = Object.freeze({ basalt: 'runny basalt', andesite: 'sticky andesite', rhyolite: 'gas-rich rhyolite' });
+    const STYLES = Object.freeze([
+      ['auto', 'As the volcano would'], ['effusive', 'Lava pours out (effusive)'], ['explosive', 'It blows apart (explosive)']]);
+    /* The Volcanic Explosivity Index's own words (Newhall and Self 1982). */
+    const VEI_WORDS = Object.freeze(['non-explosive', 'gentle', 'explosive', 'severe', 'cataclysmic',
+      'paroxysmal', 'colossal', 'super-colossal', 'mega-colossal']);
+    /* What a woken volcano of each kind does unless the author says
+       otherwise: a stratovolcano a Mount St Helens, a caldera a
+       super-eruption, a shield or a fissure a season of lava. */
+    const WAKE_VOLUME = Object.freeze({
+      stratovolcano: 1, caldera: 1000, crater_lake: 10, shield: 0.1, fissure: 0.5, cinder: 0.01,
+      maar: 0.01, seamount: 0.05, guyot: 0.05,
+    });
+    const WAKE_KINDS = Object.freeze(Object.keys(WAKE_VOLUME));
+
+    /* The Volcanic Explosivity Index of a bulk volume, as world/eruption.py
+       reads it. Exported for tests. */
+    function veiFor(volume) {
+      if (!(volume > 0)) return 0;
+      return Math.min(8, Math.max(0, 5 + Math.floor(Math.log10(volume) + 1e-9)));
+    }
 
     /* A log slider's 0..1000 position and the value it stands for. */
     function fromSlider(control, position) {
@@ -67,6 +98,7 @@
        would say it ("1,200 km³", not "1,187.4"). */
     function roundValue(control, value) {
       if (!control.log) return Number(value);
+      if (control.significant) return Number(Number(value).toPrecision(control.significant));
       const scale = 10 ** Math.max(0, Math.floor(Math.log10(value)) - 1);
       return Math.round(value / scale) * scale;
     }
@@ -76,6 +108,11 @@
       const number = Number(value) || 0;
       if (unit === 'metres') return t('The sea {metres} m higher', { metres: decimal(number, 0) });
       if (unit === 'days') return t('Day {day}', { day: decimal(number, 1) });
+      if (unit === 'eruption-hours') {
+        const whole = Math.floor(number);
+        return whole < 48 ? t('Hour {hour}', { hour: whole })
+          : t('Day {day}, hour {hour}', { day: Math.floor(whole / 24), hour: whole % 24 });
+      }
       if (unit === 'minutes') return t('{minutes} min after the impact', { minutes: decimal(number, 0) });
       const hours = Math.floor(number);
       const minutes = Math.round((number - hours) * 60);
@@ -98,6 +135,14 @@
         season: 'midsummer',
         impactor: 'rock',
         collapse: true,
+        style: 'auto',
+        // The placed volcano the vent is ({id, name, kind}), if one is.
+        volcano: null,
+        volcanoes: { worldId: null, rows: [], loading: null },
+        // An eruption's scrubber position (0..SCENE_STEPS) and whether its
+        // scene sheet is loaded and drawn over the World map.
+        position: 0,
+        sceneReady: false,
         reading: null,
         event: null,
         worldId: null,
@@ -113,6 +158,11 @@
       let resizeObserver = null;
       const Animations = typeof module !== 'undefined' && module.exports
         ? require('./animation-exports.js') : globalThis.AtlasAnimationExports;
+      const SceneModule = typeof module !== 'undefined' && module.exports
+        ? require('./cataclysm-scene.js') : globalThis.AtlasCataclysmScene;
+      const scene = SceneModule?.create({ document: doc, window: win }) || null;
+      // The app's own reading of the setting and the system's (app-settings.js).
+      const reducedMotion = () => doc.documentElement?.getAttribute?.('data-motion') === 'reduced';
       const animation = Animations?.create({ document: doc, window: win, fetch: request,
         id: 'cataclysm-animation-export',
         source: () => ({ kind: 'cataclysm', world_id: state.activeWorldId || '', event: lab.event || {} }) });
@@ -154,6 +204,8 @@
         if (spec.id === 'eruption') {
           event.season = lab.season;
           event.collapse = lab.collapse;
+          event.style = lab.style;
+          if (lab.volcano?.id) event.volcano = lab.volcano.id;
         }
         if (spec.id === 'impact') event.impactor = lab.impactor;
         return event;
@@ -177,8 +229,69 @@
       }
 
       function controlValueText(control, value) {
-        if (control.unit) return displayUnit(control.unit, value, control.digits ?? 0);
-        return decimal(value, control.digits ?? 0);
+        const digits = control.significant
+          ? Math.max(0, control.significant - 1 - Math.floor(Math.log10(Math.max(value, 1e-9))))
+          : control.digits ?? 0;
+        const text = control.unit ? displayUnit(control.unit, value, digits) : decimal(value, digits);
+        if (control.id !== 'volume_km3') return text;
+        const index = veiFor(value);
+        return `${text} · ${t('VEI {vei}', { vei: index })} ${t(VEI_WORDS[index])}`;
+      }
+
+      /* ---- the world's volcanoes ---------------------------------------- */
+
+      function volcanoOptions() {
+        const rows = lab.volcanoes.worldId === state.activeWorldId ? lab.volcanoes.rows : [];
+        const chosen = lab.volcano?.id || '';
+        const known = rows.some(row => row.id === chosen);
+        const own = `<option value=""${chosen && known ? '' : ' selected'}>${escapeHtml(t('A vent of my own, chosen on the map'))}</option>`;
+        const extra = chosen && !known
+          ? `<option value="${escapeHtml(chosen)}" selected>${escapeHtml(lab.volcano.name || chosen)}</option>` : '';
+        return own + extra + rows.map(row => `<option value="${escapeHtml(row.id)}"${row.id === chosen ? ' selected' : ''}>${escapeHtml(
+          `${row.name} · ${row.kind_label || ''}${row.status ? ` · ${t(row.status)}` : ''}`)}</option>`).join('');
+      }
+
+      /* The named volcanoes that can be woken, the live ones first. */
+      function loadVolcanoes() {
+        const worldId = state.activeWorldId;
+        if (!worldId || typeof request !== 'function') return Promise.resolve();
+        if (lab.volcanoes.worldId === worldId) return lab.volcanoes.loading || Promise.resolve();
+        const loading = (async () => {
+          try {
+            const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/geosites?family=volcano`);
+            const body = await response.json();
+            if (!response.ok || worldId !== state.activeWorldId) return;
+            const order = { active: 0, dormant: 1, extinct: 2 };
+            const rows = (body.sites || []).filter(site => site.name && WAKE_KINDS.includes(site.kind)
+              && Number(site.elevation_m) > -200)
+              .map(site => ({ id: String(site.id), name: site.name, kind: site.kind, kind_label: site.kind_label,
+                status: site.status || '', lat: Number(site.lat), lon: Number(site.lon) }))
+              .sort((a, b) => (order[a.status] ?? 3) - (order[b.status] ?? 3) || a.name.localeCompare(b.name));
+            if (lab.volcanoes.worldId !== worldId) return;
+            lab.volcanoes.rows = rows;
+            const select = node('cataclysm-controls')?.querySelector?.('[data-cataclysm-choice="volcano"]');
+            if (select) select.innerHTML = volcanoOptions();
+          } catch (_) {
+            // The list is a convenience: a vent chosen on the map still plays.
+          } finally {
+            if (lab.volcanoes.worldId === worldId) lab.volcanoes.loading = null;
+          }
+        })();
+        lab.volcanoes = { worldId, rows: [], loading };
+        return loading;
+      }
+
+      /* The vent at a placed volcano: its place, its name and the size an
+         eruption of its kind has unless the author says otherwise. */
+      function chooseVolcano(site, { keepVolume = false } = {}) {
+        if (!site) {
+          lab.volcano = null;
+          return;
+        }
+        lab.volcano = { id: String(site.id), name: site.name || site.label || '', kind: site.kind || '' };
+        lab.place = { lat: Number(site.lat), lon: Number(site.lon) };
+        if (!keepVolume) lab.values.volume_km3 = WAKE_VOLUME[site.kind] ?? 1;
+        lab.style = 'auto';
       }
 
       function renderControls() {
@@ -195,10 +308,15 @@
             <output data-cataclysm-value="${control.id}">${escapeHtml(controlValueText(control, value))}</output></label>`;
         });
         if (spec.id === 'eruption') {
+          rows.unshift(`<label class="cataclysm-control cataclysm-volcano"><span>${escapeHtml(t('Volcano'))}</span>
+            <select data-cataclysm-choice="volcano">${volcanoOptions()}</select></label>`);
+          rows.push(`<label class="cataclysm-control"><span>${escapeHtml(t('How it erupts'))}</span>
+            <select data-cataclysm-choice="style">${STYLES.map(([id, label]) => `<option value="${id}"${id === lab.style ? ' selected' : ''}>${escapeHtml(t(label))}</option>`).join('')}</select></label>`);
           rows.push(`<label class="cataclysm-control"><span>${escapeHtml(t('Season'))}</span>
             <select data-cataclysm-choice="season">${SEASONS.map(([id, label]) => `<option value="${id}"${id === lab.season ? ' selected' : ''}>${escapeHtml(t(label))}</option>`).join('')}</select></label>`);
-          rows.push(`<label class="cataclysm-check"><input type="checkbox" data-cataclysm-choice="collapse"${lab.collapse ? ' checked' : ''}>
+          rows.push(`<label class="cataclysm-check" data-cataclysm-collapse${lab.values.volume_km3 >= 10 ? '' : ' hidden'}><input type="checkbox" data-cataclysm-choice="collapse"${lab.collapse ? ' checked' : ''}>
             <span>${escapeHtml(t('The summit collapses into a caldera'))}</span></label>`);
+          loadVolcanoes();
         }
         if (spec.id === 'impact') {
           rows.push(`<label class="cataclysm-control"><span>${escapeHtml(t('Made of'))}</span>
@@ -234,9 +352,21 @@
           lab.values[id] = value;
           const output = node('cataclysm-controls')?.querySelector?.(`[data-cataclysm-value="${id}"]`);
           if (output) output.textContent = controlValueText(control, value);
+          const collapse = node('cataclysm-controls')?.querySelector?.('[data-cataclysm-collapse]');
+          if (collapse && id === 'volume_km3') collapse.hidden = value < 10;
           return;
         }
         const choice = target?.dataset?.cataclysmChoice;
+        if (choice === 'volcano') {
+          if (event.type !== 'change') return;
+          const site = lab.volcanoes.rows.find(row => row.id === target.value);
+          if (site) chooseVolcano(site);
+          else lab.volcano = null;
+          renderControls();
+          drawMarker();
+          return;
+        }
+        if (choice === 'style') lab.style = target.value;
         if (choice === 'season') lab.season = target.value;
         if (choice === 'impactor') lab.impactor = target.value;
         if (choice === 'collapse') lab.collapse = Boolean(target.checked);
@@ -255,6 +385,7 @@
         const lon = Number(String(node('cataclysm-lon')?.value || '').replace(',', '.'));
         if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90) return;
         lab.place = { lat, lon: ((lon + 540) % 360) - 180 };
+        lab.volcano = null;
         syncPlace();
         drawMarker();
       }
@@ -283,11 +414,7 @@
 
       function handleCloserPlace(lat, lon) {
         if (!lab.picking || !isOpen()) return;
-        lab.place = { lat: Number(lat), lon: Number(lon) };
-        stopPicking();
-        drawMarker();
-        status(t('Chosen: {lat}°, {lon}°. Play it to see what happens.', {
-          lat: decimal(lab.place.lat, 2), lon: decimal(lab.place.lon, 2) }));
+        choosePlace(lat, lon);
       }
 
       function pickOnMap(event) {
@@ -302,11 +429,34 @@
         if (!point) return;
         event.preventDefault();
         event.stopPropagation();
-        lab.place = { lat: point.lat, lon: point.lon };
+        choosePlace(point.lat, point.lon);
+      }
+
+      /* A clicked place: for an eruption, the placed volcano within reach
+         of the click (a few of the world's cells) is the vent, named. */
+      function choosePlace(lat, lon) {
+        lab.place = { lat: Number(lat), lon: Number(lon) };
+        lab.volcano = null;
         stopPicking();
         drawMarker();
         status(t('Chosen: {lat}°, {lon}°. Play it to see what happens.', {
-          lat: decimal(point.lat, 2), lon: decimal(point.lon, 2) }));
+          lat: decimal(lab.place.lat, 2), lon: decimal(lab.place.lon, 2) }));
+        if (lab.kind !== 'eruption') return;
+        const rows = lab.volcanoes.worldId === state.activeWorldId ? lab.volcanoes.rows : [];
+        const radius = 6371;
+        const reach = Math.max(60, 2 * 2 * Math.PI * radius / 1440);
+        let best = null;
+        for (const row of rows) {
+          const dlat = (row.lat - lab.place.lat) * Math.PI / 180;
+          const dlon = (((row.lon - lab.place.lon + 540) % 360) - 180) * Math.PI / 180;
+          const km = radius * Math.hypot(dlat, dlon * Math.cos(lab.place.lat * Math.PI / 180));
+          if (km <= reach && (!best || km < best.km)) best = { row, km };
+        }
+        if (!best) return;
+        chooseVolcano(best.row, { keepVolume: true });
+        renderControls();
+        drawMarker();
+        status(t('{name} chosen. Play it to wake it.', { name: best.row.name }));
       }
 
       function handleKey(event) {
@@ -337,6 +487,9 @@
           listen(layer, 'load', () => {
             if (!lab.reading || lab.worldId !== state.activeWorldId) return;
             fit();
+            // A picture asked for before an eruption's scene took over stays
+            // hidden when it arrives.
+            if (sceneMode() && lab.layer === 'event' && !lab.reading.tsunami) return;
             layer.classList.remove('hidden');
           });
           listen(layer, 'error', () => {
@@ -400,7 +553,10 @@
         }
         dot.style.left = `${rect.left + at.x * rect.width}px`;
         dot.style.top = `${rect.top + at.y * rect.height}px`;
-        dot.classList.remove('hidden');
+        // Laid out inside the zoomed sheet: kept its size on screen. An
+        // eruption's glowing vent marks its own place.
+        dot.style.transform = `scale(${1 / Math.max(0.05, Number(state.mapZoom) || 1)})`;
+        dot.classList.toggle('hidden', Boolean(scene?.isShown()));
       }
 
       function fit() {
@@ -415,6 +571,7 @@
             width: `${rect.width}px`, height: `${rect.height}px` });
         }
         drawMarker();
+        if (scene?.isShown()) scene.draw();
       }
 
       function frameUrl(index, forCloser = false) {
@@ -422,6 +579,8 @@
         const subject = lab.subject || activeSubject();
         const parameters = eventParameters(lab.event, {
           frame: index, layer: lab.layer,
+          // The scene draws the ash itself; the picture carries the rest.
+          ...(!forCloser && sceneMode() ? { ash: 0 } : {}),
           projection: forCloser ? 'equirectangular' : (lens?.activeId?.() || 'equirectangular'),
           centre_lon: forCloser ? 0 : (lens?.centreLongitude?.() || 0),
           ...(subject ? { subject } : {}),
@@ -429,10 +588,67 @@
         return `/api/worlds/${encodeURIComponent(lab.worldId)}/cataclysm/frame?${parameters}`;
       }
 
+      /* An eruption played live over the World map (web/cataclysm-scene.js):
+         its scrubber runs in fine steps of the eruption's own clock. */
+      function sceneMode() {
+        return Boolean(lab.reading?.scene && lab.sceneReady && scene && !ownMap()
+          && lab.worldId === state.activeWorldId);
+      }
+
+      function sceneHours(position = lab.position) {
+        return lab.reading.scene.end_h * position / SCENE_STEPS;
+      }
+
+      function sceneTimeText(hours) {
+        return lab.reading.unit === 'days' ? timeLabel('days', hours / 24) : timeLabel('eruption-hours', hours);
+      }
+
+      function showPosition(position) {
+        if (!sceneMode()) {
+          showFrame(position);
+          return;
+        }
+        lab.position = Math.max(0, Math.min(SCENE_STEPS, Number(position) || 0));
+        const hours = sceneHours();
+        const scrub = node('cataclysm-frame');
+        if (scrub) {
+          if (scrub.max !== String(SCENE_STEPS)) scrub.max = String(SCENE_STEPS);
+          if (Number(scrub.value) !== Math.round(lab.position)) scrub.value = String(Math.round(lab.position));
+        }
+        const text = lab.layer === 'event' ? sceneTimeText(hours)
+          : lab.layer === 'winter' ? t('The coldest year') : t('The year of the worst harvest');
+        const label = node('cataclysm-time');
+        if (label && label.textContent !== text) label.textContent = text;
+        scrub?.setAttribute('aria-valuetext', text);
+        scene.setHours(hours);
+        const was = scene.isShown();
+        scene.show(lab.layer === 'event' && isOpen());
+        if (was !== scene.isShown()) drawMarker();
+        // The caldera's wave, the winter and the harvest are the server's
+        // pictures; an eruption with none of them needs no picture.
+        const index = Math.round(lab.position / SCENE_STEPS * (lab.reading.frames - 1));
+        const picture = lab.layer !== 'event' || Boolean(lab.reading.tsunami);
+        if (!picture) {
+          node('cataclysm-overlay-img')?.classList.add('hidden');
+          return;
+        }
+        if (index === lab.frame && node('cataclysm-overlay-img')?.getAttribute('src')) return;
+        lab.frame = index;
+        const layer = overlay();
+        const url = frameUrl(index, false);
+        if (layer.getAttribute('src') !== url) layer.setAttribute('src', url);
+      }
+
       function showFrame(index) {
         if (!lab.reading || lab.worldId !== state.activeWorldId) return;
+        if (sceneMode()) {
+          showPosition(Number(index) / (lab.reading.frames - 1) * SCENE_STEPS);
+          return;
+        }
+        scene?.show(false);
         lab.frame = Math.max(0, Math.min(lab.reading.frames - 1, Number(index) || 0));
         const scrub = node('cataclysm-frame');
+        if (scrub && scrub.max !== String(lab.reading.frames - 1)) scrub.max = String(lab.reading.frames - 1);
         if (scrub && Number(scrub.value) !== lab.frame) scrub.value = String(lab.frame);
         const label = node('cataclysm-time');
         const text = lab.layer === 'event'
@@ -456,6 +672,7 @@
       }
 
       function hideOverlay() {
+        scene?.show(false);
         node('cataclysm-overlay-img')?.classList.add('hidden');
         node('cataclysm-marker')?.classList.add('hidden');
         const maps = win.AtlasContinentMaps?.instance || globalThis.AtlasContinentMaps?.instance;
@@ -464,15 +681,17 @@
 
       function refreshOverlay() {
         if (!isOpen()) return;
-        if (lab.reading && lab.worldId === state.activeWorldId) showFrame(lab.frame);
-        else hideOverlay();
+        if (lab.reading && lab.worldId === state.activeWorldId) {
+          if (sceneMode()) showPosition(lab.position);
+          else showFrame(lab.frame);
+        } else hideOverlay();
         drawMarker();
       }
 
       /* ---- playing ------------------------------------------------------ */
 
       function pause() {
-        if (lab.playing !== null) clearTimer(lab.playing);
+        if (lab.playing !== null && lab.playing !== 'scene') clearTimer(lab.playing);
         lab.playing = null;
         const button = node('btn-cataclysm-play');
         if (button) {
@@ -487,8 +706,35 @@
           pause();
           return;
         }
-        if (lab.frame >= lab.reading.frames - 1) showFrame(0);
         const button = node('btn-cataclysm-play');
+        if (sceneMode()) {
+          if (lab.position >= SCENE_STEPS) showPosition(0);
+          if (button) {
+            button.textContent = t('Pause');
+            button.setAttribute('aria-pressed', 'true');
+          }
+          if (lab.layer !== 'event') {
+            lab.layer = 'event';
+            const layers = node('cataclysm-layer');
+            if (layers) layers.value = 'event';
+          }
+          scene.setMotion(!reducedMotion());
+          if (!reducedMotion()) {
+            // The scene's own frames carry the clock (sceneTick).
+            lab.playing = 'scene';
+            showPosition(lab.position);
+            return;
+          }
+          lab.playing = setTimer(() => {
+            if (lab.position >= SCENE_STEPS) {
+              pause();
+              return;
+            }
+            showPosition(Math.min(SCENE_STEPS, lab.position + SCENE_STEPS / (lab.reading.frames - 1)));
+          }, PLAY_MS);
+          return;
+        }
+        if (lab.frame >= lab.reading.frames - 1) showFrame(0);
         if (button) {
           button.textContent = t('Pause');
           button.setAttribute('aria-pressed', 'true');
@@ -503,6 +749,65 @@
           }
           showFrame(lab.frame + 1);
         }, PLAY_MS);
+      }
+
+      /* Each of the scene's drawn frames moves a playing eruption on. */
+      function sceneTick(seconds) {
+        if (lab.playing !== 'scene' || !sceneMode()) return;
+        const next = lab.position + seconds / SCENE_SECONDS * SCENE_STEPS;
+        if (next >= SCENE_STEPS) {
+          showPosition(SCENE_STEPS);
+          pause();
+          status(endSummary());
+          return;
+        }
+        showPosition(next);
+      }
+
+      /* What an eruption left, in a sentence, once it has played through. */
+      function endSummary() {
+        const reading = lab.reading;
+        if (!reading?.scene) return '';
+        const worst = reading.places?.[0];
+        const when = sceneTimeText(reading.scene.end_h);
+        if (!worst) return t('{when}: no named town lies within its reach.', { when });
+        return t('{when}: {place}, {fate}.', { when, place: worst.name, fate: fateText(worst).toLowerCase() });
+      }
+
+      /* The scene's sheet, loaded and decoded before the eruption plays. */
+      async function loadScene(worldId, event, subject) {
+        lab.sceneReady = false;
+        if (!scene || !lab.reading?.scene || ownMap() || typeof win.Image !== 'function') return false;
+        const image = new win.Image();
+        image.src = `/api/worlds/${encodeURIComponent(worldId)}/cataclysm/scene?${eventParameters(event, subject ? { subject } : {})}`;
+        await image.decode();
+        if (lab.worldId !== worldId || lab.event !== event) return false;
+        scene.load(lab.reading.scene, image);
+        scene.setPlaces(sceneMarks(lab.reading));
+        scene.setMotion(!reducedMotion());
+        lab.sceneReady = true;
+        lab.position = 0;
+        return true;
+      }
+
+      /* The towns the scene rings, with their ash. */
+      function sceneMarks(reading) {
+        return (reading.places || []).slice(0, 8).map(place => ({
+          name: place.name, lat: place.lat, lon: place.lon, fate: place.fate,
+          from_h: place.fate === 'safe' ? null : place.buried_at_h ?? place.ash_from_h ?? null,
+          // The map already names the town: the scene adds only what befell it.
+          text: place.fate === 'safe' ? t('safe')
+            : place.fate === 'buried' && place.buried_by ? t('buried')
+              : depthText(place.ash_m),
+        }));
+      }
+
+      /* Frame the woken volcano's reach on the World map. */
+      function frameScene() {
+        const local = lab.reading?.scene?.local;
+        if (!local || ownMap()) return;
+        const span = 2 * local.half_km / local.km_per_degree;
+        context.frameMap?.(local.lat, local.lon, span);
       }
 
       /* ---- running the event ------------------------------------------- */
@@ -532,16 +837,30 @@
           lab.worldId = worldId;
           lab.subject = data.subject || subject;
           lab.layer = 'event';
+          lab.sceneReady = false;
+          lab.frame = 0;
+          scene?.show(false);
           renderResult();
+          if (data.scene) {
+            try {
+              await loadScene(worldId, data.event, lab.subject);
+            } catch (_) {
+              lab.sceneReady = false;
+            }
+            if (version !== runVersion || worldId !== state.activeWorldId || !initialized) return;
+            if (lab.sceneReady) frameScene();
+          }
           status(data.finer_ground
             ? t('Played using this map’s finer ground and sea depths. Scrub or play it through; nothing has changed in the world.')
             : t('Played. Scrub or play it through; nothing has changed in the world.'));
           // With reduced motion the frames do not run by themselves: the
           // last one, the outcome, is shown and Play is still there.
-          if (doc.documentElement?.getAttribute('data-motion') === 'reduced') {
-            showFrame(lab.reading.frames - 1);
+          if (reducedMotion()) {
+            if (sceneMode()) showPosition(SCENE_STEPS);
+            else showFrame(lab.reading.frames - 1);
           } else {
-            showFrame(0);
+            if (sceneMode()) showPosition(0);
+            else showFrame(0);
             play();
           }
         } catch (error) {
@@ -559,9 +878,22 @@
         const rows = [];
         const add = (label, value) => rows.push([label, value]);
         if (reading.kind === 'eruption') {
-          add(t('Explosivity'), t('VEI {vei}', { vei: facts.vei }));
-          add(t('Erupted volume'), displayUnit('volume-km3', facts.volume_km3, 0));
-          add(t('Ash cloud across'), displayUnit('distance-km', facts.umbrella_km * 2, 0));
+          if (facts.volcano) add(t('Volcano'), facts.volcano);
+          add(t('Explosivity'), `${t('VEI {vei}', { vei: facts.vei })} · ${t(VEI_WORDS[facts.vei] || '')}`);
+          if (facts.style) {
+            add(t('How it erupted'), facts.style === 'effusive'
+              ? t('Lava poured out: {magma}', { magma: t(MAGMA_WORDS[facts.magma] || facts.magma) })
+              : t('It blew apart: {magma}', { magma: t(MAGMA_WORDS[facts.magma] || facts.magma) }));
+          }
+          const volumeDigits = Math.max(0, 1 - Math.floor(Math.log10(Math.max(facts.volume_km3, 1e-9))));
+          add(t('Erupted volume'), displayUnit('volume-km3', facts.volume_km3, volumeDigits));
+          if (facts.plume_km != null) add(t('Column of ash and gas'), displayUnit('distance-km', facts.plume_km, 0));
+          if (facts.duration_h != null) add(t('It erupted for'), durationText(facts.duration_h));
+          if (facts.style !== 'effusive') add(t('Ash cloud across'), displayUnit('distance-km', facts.umbrella_km * 2, 0));
+          if (facts.near_km > 0) {
+            add(facts.near_kind === 'lava' ? t('Lava buried the ground') : t('Pyroclastic flows buried the ground'),
+              t('{distance} from the vent', { distance: displayUnit('distance-km', facts.near_km, facts.near_km < 10 ? 1 : 0) }));
+          }
           add(t('Under 1 cm of ash or more'), displayUnit('area-km2', facts.ash_km2_1cm, 0));
           add(t('Under 10 cm of ash or more'), displayUnit('area-km2', facts.ash_km2_10cm, 0));
           if (facts.caldera_km > 0) add(t('Caldera'), displayUnit('distance-km', facts.caldera_km, 0));
@@ -603,6 +935,50 @@
         return rows;
       }
 
+      function durationText(hours) {
+        if (hours < 1.5) return t('{minutes} minutes', { minutes: Math.round(hours * 60) });
+        if (hours < 48) return t('{hours} hours', { hours: Math.round(hours) });
+        return t('{days} days', { days: Math.round(hours / 24) });
+      }
+
+      /* An ash depth as an author would read it: millimetres, then
+         centimetres' worth of metres. */
+      function depthText(metres) {
+        const value = Number(metres) || 0;
+        if (value < 0.1) return displayUnit('precipitation-mm', Math.max(value * 1000, 0.1), value * 1000 < 1 ? 1 : 0);
+        return displayUnit('length-m', value, value < 10 ? 1 : 0);
+      }
+
+      /* A town's fate in plain words. */
+      function fateText(place) {
+        const depth = depthText(place.ash_m);
+        if (place.fate === 'buried') {
+          if (place.buried_by === 'lava') return t('Buried under lava');
+          if (place.buried_by === 'ignimbrite') return t('Buried under a pyroclastic flow');
+          return t('Buried under {depth} of ash', { depth });
+        }
+        if (place.fate === 'cut_off') return t('Cut off: {depth} of ash closes the roads and brings roofs down', { depth });
+        if (place.fate === 'spoiled') return t('{depth} of ash spoils the harvest and fouls the wells', { depth });
+        if (place.fate === 'dusted') return t('A dusting of ash ({depth})', { depth });
+        return t('Safe: the wind carries the ash away');
+      }
+
+      function eruptionPlace(place, unit) {
+        const parts = [t('{distance} {bearing} of the vent', {
+          distance: displayUnit('distance-km', place.distance_km, place.distance_km < 10 ? 1 : 0), bearing: t(place.bearing) })];
+        if (place.buried_at_h != null) {
+          parts.push(t('reached at {when}', { when: unit === 'days' ? timeLabel('days', place.buried_at_h / 24)
+            : timeLabel('eruption-hours', place.buried_at_h) }));
+        } else if (place.ash_from_h != null && place.fate !== 'safe') {
+          parts.push(t('ash from {when}', { when: unit === 'days' ? timeLabel('days', place.ash_from_h / 24)
+            : timeLabel('eruption-hours', place.ash_from_h) }));
+        }
+        if (place.runup_m != null) parts.push(t('wave {height}', { height: displayUnit('length-m', place.runup_m, 1) }));
+        return `<li class="cataclysm-fate" data-fate="${escapeHtml(place.fate)}"><span class="cataclysm-fate-mark" aria-hidden="true"></span>
+          <span><strong>${escapeHtml(place.name)}</strong> <b>${escapeHtml(fateText(place))}</b>
+          <span>${escapeHtml(parts.join(' · '))}</span></span></li>`;
+      }
+
       function renderResult() {
         const reading = lab.reading;
         const host = node('cataclysm-result');
@@ -616,7 +992,7 @@
         }
         const scrub = node('cataclysm-frame');
         if (scrub) {
-          scrub.max = String(reading.frames - 1);
+          scrub.max = String(reading.scene ? SCENE_STEPS : reading.frames - 1);
           scrub.value = '0';
         }
         const facts = node('cataclysm-facts');
@@ -637,7 +1013,9 @@
         }
         const places = node('cataclysm-places');
         if (places) {
-          places.innerHTML = reading.places.length ? reading.places.map((place) => {
+          places.innerHTML = reading.kind === 'eruption' && reading.places.length
+            ? reading.places.map(place => eruptionPlace(place, reading.unit)).join('')
+            : reading.places.length ? reading.places.map((place) => {
             const parts = [];
             if (place.runup_m != null) {
               parts.push(t('wave {height}', { height: displayUnit('length-m', place.runup_m, 1) }));
@@ -668,8 +1046,13 @@
 
       function defaultTitle(reading) {
         const nearest = reading.places?.[0]?.name;
+        // The server names a volcano it knows; one the panel was handed
+        // keeps the name it came with.
+        const volcano = reading.facts?.volcano
+          || (lab.volcano?.name && lab.volcano.id === reading.event?.volcano ? lab.volcano.name : '');
         const names = {
-          eruption: nearest ? t('The great eruption near {place}', { place: nearest }) : t('The great eruption'),
+          eruption: volcano ? t('The waking of {volcano}', { volcano })
+            : nearest ? t('The great eruption near {place}', { place: nearest }) : t('The great eruption'),
           impact: nearest ? t('The skyfall near {place}', { place: nearest }) : t('The skyfall'),
           megathrust: nearest ? t('The great quake and wave at {place}', { place: nearest }) : t('The great quake'),
           flood: t('The rising of the sea'),
@@ -763,6 +1146,9 @@
 
       function clearResult() {
         pause();
+        scene?.clear();
+        lab.sceneReady = false;
+        lab.volcano = null;
         lab.reading = null;
         lab.event = null;
         lab.place = null;
@@ -771,6 +1157,29 @@
         if (host) host.hidden = true;
         hideOverlay();
         syncPlace();
+      }
+
+      /* Wake a placed volcano (its Compendium page, the cell inspector or a
+         click): the lab opens on it and plays the eruption its kind has. */
+      async function wake(site) {
+        if (!site || !Number.isFinite(Number(site.lat)) || !Number.isFinite(Number(site.lon))) return;
+        if (!initialized) init();
+        const panel = node('cataclysm-lab-panel');
+        if (panel?.classList.contains('hidden')) node('btn-cataclysm-lab')?.click?.();
+        if (lab.reading && lab.worldId !== state.activeWorldId) clearResult();
+        lab.kind = 'eruption';
+        if (!site.kind) {
+          // A page names the volcano; the world's list says what kind it is.
+          await loadVolcanoes();
+          const known = lab.volcanoes.rows.find(row => row.id === String(site.id));
+          if (known) site = { ...known, ...site, kind: known.kind };
+        }
+        chooseVolcano(site);
+        renderKinds();
+        renderControls();
+        drawMarker();
+        status(t('Waking {name}…', { name: lab.volcano?.name || t('the volcano') }));
+        await run();
       }
 
       function close() {
@@ -806,13 +1215,18 @@
         listen(node('btn-cataclysm-play'), 'click', play);
         listen(node('cataclysm-frame'), 'input', (event) => {
           pause();
-          showFrame(Number(event.target.value));
+          if (sceneMode()) showPosition(Number(event.target.value));
+          else showFrame(Number(event.target.value));
         });
         listen(node('cataclysm-layer'), 'change', (event) => {
           pause();
           lab.layer = event.target.value;
-          showFrame(lab.frame);
+          if (sceneMode()) {
+            lab.frame = -1;
+            showPosition(lab.position);
+          } else showFrame(lab.frame);
         });
+        scene?.onTick(sceneTick);
         listen(node('btn-cataclysm-keep'), 'click', keep);
         listen(node('map-viewport'), 'click', pickOnMap, true);
         listen(doc, 'keydown', handleKey);
@@ -840,6 +1254,7 @@
         runVersion += 1;
         close();
         animation?.dispose?.();
+        scene?.dispose();
         resizeObserver?.disconnect();
         while (ownedListeners.length) {
           const listener = ownedListeners.pop();
@@ -853,8 +1268,11 @@
         close,
         run,
         keep,
+        wake,
         showFrame,
         eventQuery,
+        sceneHours: () => (lab.reading?.scene ? sceneHours() : null),
+        sceneLayout: () => (scene?.isShown() ? scene.layout() : null),
         isInitialized: () => initialized,
         reading: () => lab.reading,
         setPlace: (lat, lon) => {
@@ -872,5 +1290,5 @@
       return controller;
     }
 
-    return { create, timeLabel, fromSlider, toSlider, roundValue, KINDS };
+    return { create, timeLabel, fromSlider, toSlider, roundValue, veiFor, KINDS, WAKE_VOLUME };
   }));

@@ -372,6 +372,12 @@
           context.openDeposit?.(deposit.dataset.cellDeposit);
           return;
         }
+        const waking = event.target?.closest?.('[data-cell-wake-volcano]');
+        if (waking && activeCoordinates?.worldId === state.activeWorldId) {
+          const site = wakeable.get(waking.dataset.cellWakeVolcano);
+          if (site) context.wakeVolcano?.(site);
+          return;
+        }
         const gazetteer = event.target?.closest?.('[data-cell-gazetteer]');
         if (gazetteer && activeCoordinates?.worldId === state.activeWorldId) {
           context.openGazetteer?.(gazetteer.dataset.cellGazetteer);
@@ -728,6 +734,12 @@
           : '<p class="cell-grid-note" data-i18n="No named deposit within reach of this cell.">No named deposit within reach of this cell.</p>') + add;
       }
 
+      /* The volcano kinds the Cataclysm Lab can wake (world/eruption.py
+         WAKE_KINDS), and the ones listed for this cell by id. */
+      const WAKE_KINDS = ['stratovolcano', 'caldera', 'shield', 'fissure', 'cinder', 'maar',
+        'crater_lake', 'seamount', 'guyot'];
+      let wakeable = new Map();
+
       /* Volcanoes, caves and coastal landforms within reach (world/geosites.py),
          filled in after the cell like the deposits; each opens its dossier. */
       async function fillGeosites(lat, lon, version, worldId) {
@@ -742,12 +754,19 @@
         const box = elements.cellInspectorBody?.querySelector?.('[data-cell-geosites]');
         if (!box) return;
         const named = (rows || []).filter(row => row.gazetteer_id);
+        wakeable = new Map();
         box.innerHTML = named.length
-          ? `<h5 data-i18n="Landforms nearby">Landforms nearby</h5><ul class="cell-deposit-list">${named.map(row => `<li>
+          ? `<h5 data-i18n="Landforms nearby">Landforms nearby</h5><ul class="cell-deposit-list">${named.map((row) => {
+            // A volcano can be woken in the Cataclysm Lab (cataclysm-lab.js).
+            const wakes = typeof context.wakeVolcano === 'function' && row.family === 'volcano'
+              && WAKE_KINDS.includes(row.kind) && Number(row.elevation_m) > -200;
+            if (wakes) wakeable.set(String(row.id), row);
+            return `<li>
               <button type="button" class="cell-deposit" data-tip="${escapeHtml(t('Read the Compendium page for {name}.', {name: row.name}))}" data-cell-gazetteer="${escapeHtml(row.gazetteer_id)}">
                 <strong>${escapeHtml(row.name)}</strong>
                 <span>${escapeHtml([row.kind_label, row.status, displayUnit('distance-km', row.distance_km, 0)].filter(Boolean).join(' · '))}</span>
-              </button></li>`).join('')}</ul>`
+              </button>${wakes ? `<button type="button" class="btn btn-ghost btn-sm cell-wake-volcano" data-cell-wake-volcano="${escapeHtml(row.id)}" data-tip="${escapeHtml(t('Erupt {name} in the Cataclysm Lab and watch where its ash and lava go.', {name: row.name}))}">${escapeHtml(t('Wake this volcano'))}</button>` : ''}</li>`;
+          }).join('')}</ul>`
           : '';
       }
 

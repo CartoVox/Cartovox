@@ -350,6 +350,11 @@
             await actions.switchTab('studio');
             return services.mapCatalogDomain.showSpecies(id);
           },
+          // A volcano's page wakes it in the Cataclysm Lab on the World map.
+          wakeVolcano: async site => {
+            await actions.switchTab('studio');
+            return services.cataclysmLabDomain.wake(site);
+          },
           makeCapital: async (worldId, nation, settlement) => {
             await services.nationsPanel.ensure?.();
             if (state.activeWorldId !== worldId) return null;
