@@ -1171,9 +1171,9 @@
         ctx.fillStyle = '#aab3c0';
         ctx.fillText([
           t('Seed {seed}', { seed: year.events.seed }),
-          t('{count} cyclones', { count: total.cyclones }),
-          t('{count} fronts', { count: total.frontal }),
-          t('{count} landfalls', { count: total.landfalls }),
+          t('{count} {count|one:cyclone|other:cyclones}', { count: total.cyclones }),
+          t('{count} {count|one:front|other:fronts}', { count: total.frontal }),
+          t('{count} {count|one:landfall|other:landfalls}', { count: total.landfalls }),
         ].join(' · '), 16, top + 28);
         const blob = await new Promise(resolve => canvas.toBlob?.(resolve, 'image/png'));
         if (!blob) return;
@@ -1317,9 +1317,9 @@
         const character = data.character || {};
         const parts = [
           `<strong>${escapeHtml(t('Seed {seed}', { seed: data.seed }))}</strong>`,
-          escapeHtml(t('{count} cyclones', { count: total.cyclones })),
-          escapeHtml(t('{count} fronts', { count: total.frontal })),
-          escapeHtml(t('{count} landfalls', { count: total.landfalls })),
+          escapeHtml(t('{count} {count|one:cyclone|other:cyclones}', { count: total.cyclones })),
+          escapeHtml(t('{count} {count|one:front|other:fronts}', { count: total.frontal })),
+          escapeHtml(t('{count} {count|one:landfall|other:landfalls}', { count: total.landfalls })),
         ];
         if (total.strongest) {
           parts.push(escapeHtml(t('strongest {name} ({category}, {wind})', {
@@ -1330,7 +1330,7 @@
         const extremes = data.extremes?.summary;
         if (extremes) {
           const hottest = extremes.hottest?.peak_c;
-          parts.push(escapeHtml(!extremes.hottest ? t('{count} heatwaves', { count: extremes.heatwaves })
+          parts.push(escapeHtml(!extremes.hottest ? t('{count} {count|one:heatwave|other:heatwaves}', { count: extremes.heatwaves })
             : extremes.heatwaves === 1 ? t('1 heatwave, hottest {temperature}', { temperature: measure('temperature-c', hottest) })
               : t('{count} heatwaves, hottest {temperature}', { count: extremes.heatwaves, temperature: measure('temperature-c', hottest) })));
           if (extremes.cold_snaps) {
@@ -1347,8 +1347,8 @@
         const blooms = data.blooms?.summary;
         if (blooms?.blooms) {
           parts.push(escapeHtml(blooms.toxic
-            ? t('{count} plankton blooms, {toxic} with a toxic risk', { count: blooms.blooms, toxic: blooms.toxic })
-            : t('{count} plankton blooms', { count: blooms.blooms })));
+            ? t('{count} {count|one:plankton bloom|other:plankton blooms}, {toxic} with a toxic risk', { count: blooms.blooms, toxic: blooms.toxic })
+            : t('{count} {count|one:plankton bloom|other:plankton blooms}', { count: blooms.blooms })));
         }
         const offset = Number(character.sea_offset_c || 0);
         if (offset) {
@@ -1371,11 +1371,11 @@
           const tide = landfalls && event.landfalls[0].tide_range_m
             ? ` ${t('on a {range} tide', { range: measure('length-m', event.landfalls[0].tide_range_m, 1) })}` : '';
           const where = landfalls
-            ? (landfalls === 1 ? t('1 landfall') : t('{count} landfalls', { count: landfalls })) + tide
+            ? (landfalls === 1 ? t('1 landfall') : t('{count} {count|one:landfall|other:landfalls}', { count: landfalls })) + tide
             : t('stays at sea');
           const gust = event.peak_gust ? `, ${t('gusts {gust}', { gust: measure('wind-ms', event.peak_gust) })}` : '';
           const line = [stormCategoryWord(event.category), eventDate(event),
-            `${t('{days} days, peak {wind}', { days: event.days, wind: measure('wind-ms', event.peak_wind) })}${gust}, ${where}`].join(' · ');
+            `${t('{days} {days|one:day|other:days}, peak {wind}', { days: event.days, wind: measure('wind-ms', event.peak_wind) })}${gust}, ${where}`].join(' · ');
           return `<li><span class="weather-year-swatch" style="background:${escapeHtml(stormColour(event))}"></span>`
             + `<button type="button" data-tip="Go to the first date of this event." data-event-id="${escapeHtml(event.id)}">${escapeHtml(event.name)}</button>`
             + `<span class="side-note">${escapeHtml(line)}</span></li>`;
@@ -1410,7 +1410,7 @@
         }
         spells.filter(event => event.kind === 'cold_snap').slice(0, 6).forEach(event => {
           const line = [eventDate(event),
-            t('{days} days, down to {temperature}', { days: event.days, temperature: measure('temperature-c', event.low_c) })].join(' · ');
+            t('{days} {days|one:day|other:days}, down to {temperature}', { days: event.days, temperature: measure('temperature-c', event.low_c) })].join(' · ');
           rows.push(`<li>${swatch(SPELL_COLOURS.cold_snap)}`
             + `<button type="button" data-tip="Go to the first date of this event." data-event-id="${escapeHtml(event.id)}">${escapeHtml(t('Cold snap'))}</button>`
             + `<span class="side-note">${escapeHtml(line)}</span></li>`);
@@ -1450,7 +1450,7 @@
         }
         (data.blooms?.events || []).filter(event => (event.steps || []).includes(year.step)).slice(0, 6).forEach(event => {
           const line = [eventDate(event),
-            t('{days} days', { days: Math.round(event.days) })].join(' · ');
+            t('{days} {days|one:day|other:days}', { days: Math.round(event.days) })].join(' · ');
           rows.push(`<li>${swatch(SPELL_COLOURS[event.toxic ? 'toxic_bloom' : 'bloom'])}`
             + `<button type="button" data-tip="Go to the first date of this event." data-event-id="${escapeHtml(event.id)}">${escapeHtml(event.toxic ? t('Bloom with a toxic risk') : t('Plankton bloom'))}</button>`
             + `<span class="side-note">${escapeHtml(line)}</span></li>`);
@@ -2010,7 +2010,7 @@
         if (which === 'heat') {
           const days = grid.heatwave_days?.[row]?.[col];
           if (days === null || days === undefined) return '';
-          return t('heatwaves {days} days a year, peak {temperature}', {
+          return t('heatwaves {days} {days|one:day|other:days} a year, peak {temperature}', {
             days, temperature: measure('temperature-c', grid.heatwave_peak_c?.[row]?.[col]) });
         }
         const yearly = grid.gust_1yr_ms?.[row]?.[col];

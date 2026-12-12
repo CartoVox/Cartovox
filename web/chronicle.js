@@ -1512,7 +1512,7 @@ function renderLoreDraft() {
   if (!el.loreDraft) return;
   el.loreDraft.hidden = !draft;
   if (!draft || !el.loreDraftDetail) return;
-  el.loreDraftDetail.textContent = t('{events} events across {eras} eras, from what the build recorded: the realms’ seats and borders, faith questions and places of power. {proposals} are proposals for you to accept, change or delete. Nothing is saved until you keep it, and editing any entry keeps it.',
+  el.loreDraftDetail.textContent = t('{events} {events|one:event|other:events} across {eras} {eras|one:era|other:eras}, from what the build recorded: the realms’ seats and borders, faith questions and places of power. {proposals} are proposals for you to accept, change or delete. Nothing is saved until you keep it, and editing any entry keeps it.',
     {events: draft.events, eras: draft.eras, proposals: draft.proposals});
 }
 
@@ -1536,7 +1536,7 @@ function renderChronicleBranches() {
       : t('Edits change only “{title}”; canon is not touched.', {title: line?.title || t('this branch')});
   }
   if (el.branch) {
-    el.branch.innerHTML = lines.map(row => `<option value="${escapeHtml(row.id)}"${row.id === data.branch_id ? ' selected' : ''}>${escapeHtml(row.id === 'canon' ? t(row.title) : row.title)}${row.id === 'canon' ? '' : ` · ${escapeHtml(t('{count} events', {count: row.event_count}))}`}</option>`).join('');
+    el.branch.innerHTML = lines.map(row => `<option value="${escapeHtml(row.id)}"${row.id === data.branch_id ? ' selected' : ''}>${escapeHtml(row.id === 'canon' ? t(row.title) : row.title)}${row.id === 'canon' ? '' : ` · ${escapeHtml(t('{count} {count|one:event|other:events}', {count: row.event_count}))}`}</option>`).join('');
   }
   const canon = !data || data.branch_id === 'canon';
   if (el.branchAdopt) el.branchAdopt.disabled = canon;
@@ -1778,7 +1778,7 @@ function editChronicleEvent(event, era = null) {
   syncSaveEvent();
   el.drawStatus.textContent = state.historicalDrawPoints.length
     ? (state.historicalDrawPoints.length === 1 ? t('1 existing point · draw again to replace geometry')
-      : t('{count} existing points · draw again to replace geometry', {count: state.historicalDrawPoints.length}))
+      : t('{count} {count|one:existing point|other:existing points} · draw again to replace geometry', {count: state.historicalDrawPoints.length}))
     : t('Not on the map yet · it can be saved unplaced.');
   state.chronicleEventDirty = false;
   markSelectedEvent();

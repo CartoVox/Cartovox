@@ -365,7 +365,7 @@
       const params = status.params || {};
       const tempo = (status.tempos || []).find(row => row.id === params.tempo)?.label || params.tempo;
       const stale = (status.stale || []).map(why => t({world: 'the world changed since this run', model: 'the history model changed since this run', pins: 'your pins changed since this run'}[why] || 'the saved inputs changed')).join(` ${t('and')} `);
-      target.textContent = t('{span} years from year {start} · {tempo} · {events} events · {realms} realms standing at the end.', {
+      target.textContent = t('{span} {span|one:year|other:years} from year {start} · {tempo} · {events} {events|one:event|other:events} · {realms} {realms|one:realm|other:realms} standing at the end.', {
         span: params.span, start: params.start_year, tempo, events: status.event_count, realms: status.realms_alive })
         + (stale ? ` ${t('Out of date: {reasons}. Run it again to update.', {reasons: stale})}` : '');
       target.classList?.toggle('is-stale', Boolean(stale));

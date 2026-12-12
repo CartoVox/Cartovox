@@ -14,7 +14,7 @@
   const classes = [['O',30000,35000],['B',10000,15000],['A',7500,8500],['F',6000,6500],
     ['G',5200,5772],['K',3700,4500],['M',0,3200]];
   const spectral = k => classes.find(([,min]) => k >= min)?.[0];
-  const periodLabel = days => t('Orbital period · {days} local days', {days:Number(days.toPrecision(5))});
+  const periodLabel = days => t('Orbital period · {days} {days|one:local day|other:local days}', {days:Number(days.toPrecision(5))});
 
   // Same day zero (northern spring equinox) as sky_observatory.solar_longitude.
   function ellipse(distance, e, year, periapsis) {

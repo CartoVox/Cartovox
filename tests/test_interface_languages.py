@@ -621,3 +621,25 @@ def test_the_map_tile_count_agrees_with_its_number_in_french():
         done => ui.message(fr, '{done} of {total} tiles', {done, total: 8}))));
     """)
     assert result == ['0 tuile sur 8', '1 tuile sur 8', '2 tuiles sur 8']
+
+
+def test_feature_counts_inflect_independently_in_the_shipped_catalogues():
+    result = node("""
+      const ui = require('./web/interface-language.js');
+      const events = '{count} {count|one:event|other:events}';
+      const family = '{file}: {people} {people|one:person|other:people} in {families} {families|one:family|other:families}.';
+      const messages = locale => ui.catalog(require('./web/locales/' + locale + '.json'), locale);
+      process.stdout.write(JSON.stringify([
+        ui.t(family, {file:'Alba.ged', people:1, families:0}),
+        ui.t(family, {file:'Family.ged', people:2, families:1}),
+        ...['en', 'de', 'fr', 'es', 'pt', 'pl'].map(locale =>
+          [1,2,5].map(count => ui.message(messages(locale), events, {count})))
+      ]));
+    """)
+    assert result == [
+        'Alba.ged: 1 person in 0 families.', 'Family.ged: 2 people in 1 family.',
+        ['1 event', '2 events', '5 events'], ['1 Ereignis', '2 Ereignisse', '5 Ereignisse'],
+        ['1 événement', '2 événements', '5 événements'], ['1 suceso', '2 sucesos', '5 sucesos'],
+        ['1 acontecimento', '2 acontecimentos', '5 acontecimentos'],
+        ['1 wydarzenie', '2 wydarzenia', '5 wydarzeń'],
+    ]

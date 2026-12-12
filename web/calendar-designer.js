@@ -224,10 +224,10 @@
     let drift = '';
     if (leap && facts && Number(facts.every) === Number(leap.every)) {
       const days = Math.abs(Number(facts.drift_days));
-      drift = days < 0.5 ? t('Over {years} years the calendar keeps to the sun.', {years: leap.every})
+      drift = days < 0.5 ? t('Over {years} {years|one:year|other:years} the calendar keeps to the sun.', {years: leap.every})
         : Number(facts.drift_days) > 0
-          ? t('Over {years} years the calendar runs {days} days behind the sun; a leap month of {suggested} days keeps it there.', {years: leap.every, days: decimalText(days.toFixed(1)), suggested: suggestedLeapDays(draft, leap.every)})
-          : t('Over {years} years the calendar runs {days} days ahead of the sun; a leap month of {suggested} days keeps it there.', {years: leap.every, days: decimalText(days.toFixed(1)), suggested: suggestedLeapDays(draft, leap.every)});
+          ? t('Over {years} {years|one:year|other:years} the calendar runs {days} {days|one:day|other:days} behind the sun; a leap month of {suggested} {suggested|one:day|other:days} keeps it there.', {years: leap.every, days: decimalText(days.toFixed(1)), suggested: suggestedLeapDays(draft, leap.every)})
+          : t('Over {years} {years|one:year|other:years} the calendar runs {days} {days|one:day|other:days} ahead of the sun; a leap month of {suggested} {suggested|one:day|other:days} keeps it there.', {years: leap.every, days: decimalText(days.toFixed(1)), suggested: suggestedLeapDays(draft, leap.every)});
     } else if (leap) drift = t('Save the calendar to see how it keeps to the sun.');
     return `<section class="calendar-designer-grid"><h3 data-i18n="Leap month">${escape(t('Leap month'))}</h3>
         <label class="calendar-designer-check"><input type="checkbox" data-leap="on"${leap ? ' checked' : ''}>
@@ -271,9 +271,9 @@
   function factsText(draft) {
     const layout = draft.layout || {};
     const parts = [layout.lunar
-      ? t('{count} months, each the moon’s {days} days', {count: layout.months, days: decimalText(Number(layout.month_days).toFixed(1))})
-      : t('{count} months of {days} days, by agreement', {count: layout.months, days: decimalText(Number(layout.month_days).toFixed(1))})];
-    if (layout.outside_days) parts.push(t('{count} days outside the months', {count: layout.outside_days}));
+      ? t('{count} {count|one:month|other:months}, each the moon’s {days} {days|one:day|other:days}', {count: layout.months, days: decimalText(Number(layout.month_days).toFixed(1))})
+      : t('{count} {count|one:month|other:months} of {days} {days|one:day|other:days}, by agreement', {count: layout.months, days: decimalText(Number(layout.month_days).toFixed(1))})];
+    if (layout.outside_days) parts.push(t('{count} {count|one:day|other:days} outside the months', {count: layout.outside_days}));
     const leap = draft.intercalation?.leap_month;
     if (leap) parts.push(t('a leap month every {years} years', {years: leap.every}));
     else if (layout.leap_fraction >= 0.01) parts.push(t('a leap day about every {years} years', {years: Math.round(1 / layout.leap_fraction)}));

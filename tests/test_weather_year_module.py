@@ -20,6 +20,7 @@ NODE = shutil.which("node")
 def _run(script):
     module = (WEB / "weather-year.js").as_posix()
     source = textwrap.dedent(f"""
+        globalThis.AtlasInterfaceLanguage = require({json.dumps((WEB / "interface-language.js").as_posix())});
         const weatherYear = require({json.dumps(module)});
         const result = (() => {{ {script} }})();
         Promise.resolve(result).then(value =>
@@ -323,6 +324,8 @@ def test_opening_draws_this_years_storms_and_the_log_follows_the_step():
     """)
     assert "/weather-year/events?steps=12&seed=&frequency=1&intensity=1&variability=0.5" in result["eventsUrl"]
     assert "Seed 4242" in result["summary"] and "2 cyclones" in result["summary"]
+    assert "1 front" in result["summary"] and "1 fronts" not in result["summary"]
+    assert "1 landfall" in result["summary"] and "1 landfalls" not in result["summary"]
     assert "Aster" in result["summary"] and "+0.7" in result["summary"]
     assert result["seed"] == "4242", "the world seed is shown once the server answers"
     assert "Brine" in result["step0"] and "Aster" not in result["step0"], "a storm that wraps the year end lives in step 0"

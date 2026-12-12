@@ -297,7 +297,7 @@
       for(const k of ['png','svg','home','sky']) if(action(k)) action(k).disabled=busy||!!bad;
       if(bad)note(t('Enter a value')+' · '+bad.closest('label').textContent.trim()+
         (bad.min?' ('+bad.min+'–'+bad.max+')':''));
-      else note(dirty()?t('Unsaved form edits'):t('{count} neighbouring systems',{count:draft.rows.length-1}));
+      else note(dirty()?t('Unsaved form edits'):t('{count} {count|one:neighbouring system|other:neighbouring systems}',{count:draft.rows.length-1}));
       const card=$('[data-near-info]');
       const klass=k=>({D:t('White dwarf'),L:t('Brown dwarf')})[k]||k;
       const parts=[[t('Spectral class'),[klass(row.kind),klass(row.companion)].filter(Boolean).join(' + ')],
