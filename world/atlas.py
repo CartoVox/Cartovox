@@ -2969,8 +2969,17 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                 or not (realm_limit or phase[0] == "pinned")):
             return
         realm = crop(settle.realm)
-        for i, _c in enumerate(civ.cradles if civ else []):
-            nm = names.get("realms", {}).get(f"C{i+1}")
+        realm_names = names.get("realms", {})
+        order_realms = list(range(len(civ.cradles if civ else [])))
+        if mode == "region" and title:
+            # A region plate names its own realm first. Offered in founding
+            # order, an older neighbour in the frame took a region sheet's
+            # one realm name, and the Isles of Manajinn's own sheet had no
+            # "Isles of Manajinn" on it.
+            own = str(title).lower()
+            order_realms.sort(key=lambda i: str(realm_names.get(f"C{i+1}") or "").lower() != own)
+        for i in order_realms:
+            nm = realm_names.get(f"C{i+1}")
             if not nm:
                 continue
             m = (realm == i) & LANDC
