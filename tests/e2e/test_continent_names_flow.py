@@ -315,7 +315,13 @@ def test_map_name_style_is_searchable_and_applies_to_each_map(atlas_page):
           Number(node.getAttribute('font-size'))]))""")
     common = set(before) & set(after)
     assert common
-    assert all(after[key] == pytest.approx(before[key] * 2, abs=.005) for key in common)
+    # A name is set smaller to fit the line the projection draws (3eaeb9b53,
+    # 1.2), so at double size a name whose line has no room for it stops
+    # short of double (this world's lake L5: 13 -> 21.5). Every name grows,
+    # none past double, and most double exactly.
+    assert all(before[key] < after[key] <= before[key] * 2 + .005 for key in common)
+    doubled = [key for key in common if after[key] == pytest.approx(before[key] * 2, abs=.005)]
+    assert len(doubled) * 2 > len(common), (before, after)
     expect(page.locator("#active-map-img")).to_have_attribute("src", ground)
 
     # Observe the text operations on the close-map canvas, including when it
