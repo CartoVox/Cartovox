@@ -2217,8 +2217,8 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
   font: 400 var(--text-xs)/1.4 var(--sans);
 }
 
-/* The side panel: the spread, the ways to more worlds, the chosen world
-   (the part that scrolls when it is long), the shortlist at the foot. */
+/* Scroll the whole rail in its grid row above the footer. The spread and
+   wrapped actions alone can fill that row before the chosen world begins. */
 :where(body.create-workspace-ready) #tab-explorer .candidate-rail {
   display: flex;
   flex-direction: column;
@@ -2226,7 +2226,7 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
   min-height: 0;
 }
 
-:where(body.create-workspace-ready) #tab-explorer .candidate-rail > :not(.candidate-detail) {
+:where(body.create-workspace-ready) #tab-explorer .candidate-rail > * {
   flex: none;
 }
 
@@ -2438,7 +2438,6 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
 
 /* The chosen world, whole -- or, before one is chosen, what the set spans. */
 :where(body.create-workspace-ready) #tab-explorer .candidate-detail {
-  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
