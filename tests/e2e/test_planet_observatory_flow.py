@@ -274,15 +274,21 @@ def test_orrery_live_edits_undo_save_and_climate_confirmation(atlas_page, tmp_pa
     picker.select_option("home")
     field("axial_tilt_deg").fill("32")
     check("home")
+    button("moon").click()
+    assert not json.loads((root / "sky_scenario.json").read_text())["moons"]
     with page.expect_response("**/climate-apply") as reply:
         button("review").click()
     assert reply.value.request.post_data_json["preview"] is True
     assert reply.value.ok, reply.value.text()
+    assert reply.value.json()["changed"]["moons"]["to"][0]["distance_km"] == 200000
     confirm = page.locator("#text-input-modal")
     expect(confirm).to_be_visible()
     page.screenshot(path=str(tmp_path / "review.png"))
     confirm.locator("[data-cancel-text-input]").last.click(timeout=3000)
     button("undo").click()
+    expect(button("review")).to_be_visible()
+    button("undo").click()
     expect(button("review")).to_be_hidden()
+    assert not json.loads((root / "sky_scenario.json").read_text())["moons"]
     button("back").click()
     assert before == hashes()

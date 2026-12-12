@@ -155,11 +155,15 @@ def editor_data(world_dir, cfg, setup, generated):
     from .manifest import read_json
     from .sky_observatory import revision
     from .orbit import periapsis_solar_longitude_deg, precessed_periapsis_phase_deg
+    from .tides import planet_mass_earth
     from pathlib import Path
     saved, _ = load_saved_config(read_json(str(Path(world_dir)/"world_config.json")))
     return {"generated":generated, "revision":revision(world_dir), "system":setup["system"],
             "spectral_class":spectral_class(setup["system"]["primary"]["temperature_k"]),
-            "planets":setup["planets"], "home":{k:getattr(saved,k) for k in HOME_FIELDS},
+            "planets":setup["planets"], "home":dict(
+                {k:getattr(saved,k) for k in HOME_FIELDS}, moons=setup["moons"]),
+            "home_mass_earth":planet_mass_earth(cfg), "home_radius_km":cfg.radius_km,
+            "moon_radius_km":setup["primary_radius_km"], "moon_phase_deg":setup["primary_phase_deg"],
             "limits":{k:LIMITS[k] for k in HOME_FIELDS}, "exomoon":saved.exomoon_enabled,
             "periapsis_deg":periapsis_solar_longitude_deg(precessed_periapsis_phase_deg(cfg)), "year_days":EARTH_ORBIT_DAYS,
             "solar_mass_earth":SOLAR_MASS_EARTH, "lunar_mass_earth":LUNAR_MASS_EARTH,
@@ -171,15 +175,27 @@ def home_plan(world_dir, changes):
     from pathlib import Path
     from .config import LIMITS, load_saved_config
     from .manifest import read_json
-    from .sky_observatory import number
+    from .sky_observatory import clean, load, number
     from .ui_text import Text
-    _fields(changes, HOME_FIELDS)
+    _fields(changes, (*HOME_FIELDS, "moons"))
     cfg, _ = load_saved_config(read_json(str(Path(world_dir)/"world_config.json")))
     if cfg.world_shape != "globe" or cfg.exomoon_enabled:
         raise ValueError("This orbit belongs to the host world.")
-    fields = {k:number(v,*LIMITS[k],k) for k,v in changes.items()}
+    fields = {k:number(v,*LIMITS[k],k) for k,v in changes.items() if k in HOME_FIELDS}
     fields = {k:v for k,v in fields.items() if getattr(cfg,k) != v}
-    if not fields:
+    changed = {k:{"field":k, "from":getattr(cfg,k), "to":v} for k,v in fields.items()}
+    plan = {"fields":fields, "label":Text("Home orbit, seasons and moons"), "changed":changed}
+    # The extra moons belong to sky_scenario.json, never world_config.json.
+    # Stage them with the config only inside the accepted rebuild job.
+    if "moons" in changes:
+        previous = load(world_dir)["moons"]
+        moons = clean({"moons":changes["moons"]})["moons"]
+        if moons != previous:
+            for moon in moons:
+                if moon not in previous and moon["distance_km"] <= cfg.radius_km + moon["radius_km"]:
+                    raise ValueError("Move the moon outside its planet.")
+            plan["sky_moons"] = moons
+            changed["moons"] = {"field":"moons", "from":previous, "to":moons}
+    if not changed:
         raise ValueError("Change a home-world setting first.")
-    return {"fields":fields, "label":Text("Home orbit, seasons and moons"),
-            "changed":{k:{"field":k,"from":getattr(cfg,k),"to":v} for k,v in fields.items()}}
+    return plan

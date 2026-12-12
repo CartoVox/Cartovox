@@ -2106,6 +2106,8 @@ def post_climate_apply(world_id: str, world_dir: str, body: Body,
     # and starts at the climate (world/climate_rebuild.py).
     from world.stage_checkpoint import would_resume_climate
     keeps_terrain, _why = would_resume_climate(world_dir, plan["fields"])
+    if "sky_moons" in plan:
+        keeps_terrain = False  # the tide inputs invalidate the saved checkpoint
     # A rebuild redraws the atlas plates a world already has
     # (world/override._rebuild_atlas_request), so the estimate counts them.
     atlas = (os.path.isdir(os.path.join(world_dir, "plates"))
@@ -2132,7 +2134,8 @@ def post_climate_apply(world_id: str, world_dir: str, body: Body,
         return refused
     spec = world_update_job_runners.ErosionAcceptSpec(
         world_id, world_dir, seed, preset, label, plan["fields"], updated,
-        revision_kind="climate", subject="climate", review=True, disc=plan.get("disc"))
+        revision_kind="climate", subject="climate", review=True, disc=plan.get("disc"),
+        sky_moons=plan.get("sky_moons"), sky_revision=body.get("orrery_revision"))
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] re-simulating {world_id} — {label}",

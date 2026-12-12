@@ -93,3 +93,53 @@ def test_save_round_trip_conflict_and_rebuild_handoff(tmp_path,monkeypatch):
     monkeypatch.setattr(jobs,"_launch",lambda ctx,job: captured.append(job))
     jobs.post_climate_apply("w",root,{**preview,"preview":False},{})
     assert captured[0].kind == "climate" and hashes() == before
+
+
+@pytest.mark.parametrize("had_sky", [True, False])
+@pytest.mark.parametrize("outcome", ["complete", "cancel", "fail", "stale"])
+def test_home_moons_are_staged_only_during_the_confirmed_job(tmp_path, monkeypatch, had_sky, outcome):
+    from dataclasses import replace
+    from test_job_resilience import _StubHandle, _erosion_spec, _resimulate_world
+    from world import jobs as worker, world_update_job_runners as runners
+    from world.tides import added_moons
+    _, root = _resimulate_world(tmp_path, "world_erode")
+    path = root / sky.FILE
+    config = root / "world_config.json"
+    config.write_text('{"seed":5,"erosion_passes":2}')
+    if had_sky:
+        path.write_text('{"planets":[{"name":"Astra"}]}')
+    revision = sky.revision(root)
+    moons = [{"name":"Tern", "distance_km":345678}]
+    plan = editor.home_plan(root, {"moons":moons})
+    assert plan["fields"] == {}
+    assert not sky.load(root)["moons"]
+    assert sky.revision(root) == revision
+    if outcome == "stale":
+        path.write_text('{"planets":[{"name":"Newer"}]}')
+    before = path.read_bytes() if path.exists() else None
+    old_config = config.read_bytes()
+    seen = []
+    def rebuild(*args, **kwargs):
+        cfg = PlanetConfig(out_dir=str(root))
+        seen.extend(added_moons(cfg))
+        if outcome == "cancel":
+            raise worker.GenerationCancelled("cancelled")
+        if outcome == "fail":
+            raise RuntimeError("failed")
+        kwargs["commit_callback"]()
+        return {}
+    monkeypatch.setattr("world.override.resimulate_with_overrides", rebuild)
+    spec = replace(_erosion_spec(root), settings={}, updated_config={"seed":5,"erosion_passes":2},
+                   sky_moons=plan["sky_moons"], sky_revision=revision)
+    handle = _StubHandle()
+    runners.run_erosion_accept(handle, spec)
+    assert seen == ([] if outcome == "stale" else plan["sky_moons"])
+    if outcome == "complete":
+        assert handle.failed is None
+        assert sky.load(root)["moons"] == plan["sky_moons"]
+        assert "moons" not in json.loads(config.read_text())
+        if had_sky:
+            assert sky.load(root)["planets"][0]["name"] == "Astra"
+    else:
+        assert (path.read_bytes() if path.exists() else None) == before
+        assert config.read_bytes() == old_config

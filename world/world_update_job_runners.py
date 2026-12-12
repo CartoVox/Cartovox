@@ -186,6 +186,9 @@ class ErosionAcceptSpec:
     #: manifest once the rebuild has finished.
     disc: Mapping[str, Any] | None = None
     setup: Mapping[str, Any] | None = None
+    # Only the home-orbit editor stages extra moon changes for tides.
+    sky_moons: list | None = None
+    sky_revision: str | None = None
 
 
 def _measured(world_dir: str) -> Mapping[str, Any] | None:
@@ -239,15 +242,27 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
             "Writing the updated world; cancellation is no longer "
             "offered so the maps and the archive cannot disagree.")
 
+    previous_sky = None
+    staged_sky_path = None
+    staged_config = False
+
     def _put_back_previous_settings() -> None:
-        if previous_config is None:
-            return
+        if staged_sky_path is not None:
+            if previous_sky is None:
+                from pathlib import Path
+                Path(staged_sky_path).unlink(missing_ok=True)
+            else:
+                _restore_bytes(staged_sky_path, previous_sky)
+        if staged_config and previous_config is not None:
+            _restore_bytes(config_path, previous_config)
+
+    def _restore_bytes(path, content):
         fd, temporary = tempfile.mkstemp(prefix=".erosion-", dir=world_dir)
         with os.fdopen(fd, "wb") as out:
-            out.write(previous_config)
+            out.write(content)
             out.flush()
             os.fsync(out.fileno())
-        replace_file(temporary, config_path)
+        replace_file(temporary, path)
 
     before = _measured(world_dir) if spec.review else None
     try:
@@ -255,7 +270,20 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
         # An edit to the disc's frame or a brief's words alone leaves the
         # numerical world intact, even when it has no simulation checkpoint.
         if not spec.setup or spec.settings:
+            if spec.sky_revision is not None:
+                from . import sky_observatory as sky
+                if sky.revision(world_dir) != spec.sky_revision:
+                    raise sky.StaleSky("Sky inputs changed; reopen the explorer before saving")
+                if spec.sky_moons is not None:
+                    sky_path = os.path.join(world_dir, sky.FILE)
+                    if os.path.exists(sky_path):
+                        with open(sky_path, "rb") as source:
+                            previous_sky = source.read()
+                    sky.save(world_dir, {"revision":spec.sky_revision,
+                                        "setup":{**sky.load(world_dir), "moons":spec.sky_moons}})
+                    staged_sky_path = sky_path
             atomic_write_json(config_path, dict(spec.updated_config))
+            staged_config = True
             stats = resimulate_with_overrides(
                 spec.world_id, spec.seed, spec.preset, {},
                 log_callback=handle.log, progress_callback=handle.progress,

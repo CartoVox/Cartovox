@@ -590,8 +590,12 @@
     async rebuild(changes,labels){
      const apply=preview=>send('climate-apply','POST',{changes,preview,orrery_revision:revision});
      const plan=await apply(true);
+     const list=moons=>moons.map(m=>m.name+' ('+[m.distance_km+' km',m.radius_km+' km',
+       m.mass_lunar+' ☾',m.phase_deg+'°',m.inclination_deg+'°'].join(', ')+')').join(', ')||'—';
      const description=[
-      ...Object.values(plan.changed).map(({field,from,to})=>t(labels[field])+' '+from+' → '+to+'.'),
+      ...Object.values(plan.changed).map(({field,from,to})=>field==='moons'
+        ? t('Additional moons')+' '+list(from)+' → '+list(to)+'.'
+        : t(labels[field])+' '+from+' → '+to+'.'),
       t('The whole world is simulated again with this setting. Places keep their names where they are still there, your edits are kept, and the world as it is now stays in its history as a restore point.'),
       globalThis.AtlasInterfaceLanguage?.say?.(plan.estimate?.i18n?.text,plan.estimate?.text||''),
       plan.generator?.title

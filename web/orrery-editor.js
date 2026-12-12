@@ -62,9 +62,15 @@
     const year = value('year_length_days',body.year_local_days);
     const distance = value('orbital_distance_au',body.home.distance_au);
     const e = value('orbital_eccentricity',body.home.eccentricity);
+    // The home moons use the same Earth-Moon calibration as world/tides.py.
+    const extras = draft.home.moons.map(moon => ({...moon,
+      period_local_days:27.3217*(moon.distance_km/384400)**1.5 * 24/body.day_hours *
+        Math.sqrt((1+cfg.lunar_mass_earth)/(cfg.home_mass_earth+moon.mass_lunar*cfg.lunar_mass_earth))}));
     const home = {distance_au:distance,eccentricity:e,
-      path:ellipse(distance,e,year,cfg.periapsis_deg), satellites:draft.home.moon_mass_lunar > 0 ?
-        [{distance_km:draft.home.moon_distance_km,radius_km:1737,period_local_days:draft.home.moon_orbital_period_days}] : []};
+      path:ellipse(distance,e,year,cfg.periapsis_deg), satellites:[...extras]};
+    if (draft.home.moon_mass_lunar > 0) home.satellites.push({
+      distance_km:draft.home.moon_distance_km, radius_km:cfg.moon_radius_km, phase_deg:cfg.moon_phase_deg,
+      period_local_days:draft.home.moon_orbital_period_days});
     const belt = body.belt && {...body.belt,periods_local_days:[period(body.belt.inner_au,total),period(body.belt.outer_au,total)]};
     return {year_local_days:year, home, stars, planets, belt, selected,
       habitable_zone:{inner_au:edge(1.1),outer_au:edge(.36)}};
@@ -79,7 +85,7 @@
     const stack = [];
     const visual = () => ({system:draft.system,planets:draft.planets});
     const changed = () => !same(saved,visual());
-    const homeChanges = () => Object.fromEntries(Object.entries(draft.home).filter(([k,v])=>cfg.home[k]!==v));
+    const homeChanges = () => Object.fromEntries(Object.entries(draft.home).filter(([k,v])=>!same(cfg.home[k],v)));
     const climate = () => Object.keys(homeChanges()).length > 0;
     const $ = selector => host.querySelector(selector);
     const action = name => $('[data-system-action="'+name+'"]');
@@ -99,12 +105,25 @@
     const labels = {orbital_distance_au:'Orbit radius (AU)', orbital_eccentricity:'Eccentricity',
       year_length_days:'Year length (days)', axial_tilt_deg:'Axial tilt (°)', moon_mass_lunar:'Moon mass (lunar)',
       moon_distance_km:'Moon distance (km)', moon_orbital_period_days:'Moon period (days)',moon_inclination_deg:'Moon inclination (°)'};
+    const moons = () => selected==='home' ? draft.home.moons : row().satellites;
+    const radius = () => selected==='home' ? cfg.home_radius_km : row().radius_earth*cfg.radius_km;
+    function moonFields() {
+      return `${moons().map((moon,i)=>`<section class="system-moon"><div class="sky-fields">
+          ${input('name','Moon name',null,moon,i)}${input('distance_km','Moon distance (km)',[100,1e8],moon,i)}
+          ${input('radius_km','Radius (km)',[1,100000],moon,i)}${input('mass_lunar','Moon mass (lunar)',[1e-8,1000],moon,i)}
+          ${input('phase_deg','Phase (°)',[0,360],moon,i)}${input('inclination_deg','Inclination (°)',[0,180],moon,i)}</div>
+          <p class="system-period" data-moon-period="${i}"></p>
+          ${button('remove-'+i,'Remove moon','Remove this moon from its planet.')}</section>`).join('')}
+        <div class="system-actions">${moons().length<8 ? button('moon','Add moon','Put a moon in orbit around this planet.') : ''}
+        ${selected==='home' ? '' : button('remove-planet','Remove planet','Remove this planet and its moons.')}</div>`;
+    }
     function fields() {
       const item = row();
       if (selected === 'home') {
         if (cfg.exomoon) return `<p>${esc(t('This orbit belongs to the host world.'))}</p>`;
         return `<p class="side-note" data-keep-note>${esc(t('These settings affect climate and tides. Applying them rebuilds the world. Set moon mass to zero for no moon.'))}</p>
-          <div class="sky-fields">${Object.entries(labels).map(([k,label])=>input(k,label,cfg.limits[k])).join('')}</div>`;
+          <div class="sky-fields">${Object.entries(labels).map(([k,label])=>input(k,label,cfg.limits[k])).join('')}</div>
+          <strong>${esc(t('Additional moons'))}</strong>${moonFields()}`;
       }
       const name = input('name','Name');
       if (draft.system[selected]) {
@@ -124,23 +143,16 @@
         ${input('distance_au','Orbit radius (AU)',[.01,1000])}${input('phase_deg','Phase (°)',[0,360])}
         ${input('mass_earth','Mass (Earths)',[.00001,30000])}${input('radius_earth','Radius (Earths)',[.01,100])}
         ${input('colour','Colour')}${input('albedo','Albedo',[.001,1])}
-        <label class="system-rings"><input type="checkbox" data-system-field="rings" ${item.rings?'checked':''}>${esc(t('Rings'))}</label></div>
-        ${item.satellites.map((moon,i)=>`<section class="system-moon"><div class="sky-fields">
-          ${input('name','Moon name',null,moon,i)}${input('distance_km','Moon distance (km)',[100,1e8],moon,i)}
-          ${input('radius_km','Radius (km)',[1,100000],moon,i)}${input('mass_lunar','Moon mass (lunar)',[1e-8,1000],moon,i)}
-          ${input('phase_deg','Phase (°)',[0,360],moon,i)}</div>
-          <p class="side-note" data-keep-note data-moon-period="${i}"></p>
-          ${button('remove-'+i,'Remove moon','Remove this moon from its planet.')}</section>`).join('')}
-        <div class="system-actions">${item.satellites.length<8 ? button('moon','Add moon','Put a moon in orbit around this planet.') : ''}
-        ${button('remove-planet','Remove planet','Remove this planet and its moons.')}</div>`;
+        <label class="system-rings" title="${esc(t('Rings'))}"><input type="checkbox" data-system-field="rings" ${item.rings?'checked':''}>${esc(t('Rings'))}</label></div>
+        ${moonFields()}`;
     }
     host.hidden = false;
-    host.innerHTML = `<div class="system-stage"><div data-system-view></div><p class="side-note" data-keep-note data-system-period></p></div>
+    host.innerHTML = `<div class="system-stage"><div data-system-view></div><p class="system-period" data-system-period></p></div>
       <div class="system-controls"><label class="system-picker"><span>${esc(t('Star system'))}</span>
-      <select data-system-pick></select></label>
+      <select data-system-pick title="${esc(t('Star system'))}"></select></label>
       <div class="system-actions">${button('planet','Add planet','Add a planet to this system.')}
       ${button('companion','Add companion','Add a second star.')}</div>
-      <div data-system-fields></div><p class="side-note" data-keep-note data-system-help></p></div>
+      <div data-system-fields></div><p class="system-period" data-system-help></p></div>
       <div class="system-actions system-foot">${button('back','Back','Return to Sky & planet.','ghost')}
       <span role="status" data-system-status></span>${button('undo','Undo','Undo the last system edit.')}
       ${button('save','Save system','Save the stars and planets without rebuilding.','primary')}
@@ -169,6 +181,8 @@
       update();
     }
     function issue() {
+      if(draft.home.moons.some(m=>m.distance_km<=cfg.home_radius_km+m.radius_km && !cfg.home.moons.some(old=>same(m,old))))
+        return t('Move the moon outside its planet.');
       for (const planet of draft.planets) {
         if (planet.satellites.some(m=>m.distance_km<=planet.radius_earth*cfg.radius_km+m.radius_km))
           return t('Move the moon outside its planet.');
@@ -196,8 +210,11 @@
       const days = selected==='home' ? next.year_local_days :
         next.planets[selected]?.period_local_days || next.stars[1]?.period_local_days;
       $('[data-system-period]').textContent = days ? periodLabel(days) : '';
-      next.planets[selected]?.satellites.forEach((m,i)=>{
-        $('[data-moon-period="'+i+'"]').textContent=periodLabel(m.period_local_days);
+      const satellites = selected==='home' ? next.home.satellites.slice(0,draft.home.moons.length)
+        : next.planets[selected]?.satellites;
+      satellites?.forEach((m,i)=>{
+        const output=$('[data-moon-period="'+i+'"]');
+        if(output) output.textContent=periodLabel(m.period_local_days);
       });
     }
     function remember() {
@@ -212,7 +229,7 @@
       if(editing!==el) { remember(); editing=el; }
       if(!el.validity.valid) { update(); return; }
       const moon=el.dataset.moon;
-      const target=moon ? row().satellites[Number(moon)] : row();
+      const target=moon ? moons()[Number(moon)] : row();
       if(key==='class') {
         target.temperature_k=classes.find(([c])=>c===el.value)[2];
         field('temperature_k').value=target.temperature_k;
@@ -244,10 +261,10 @@
         draft.planets.splice(Number(selected),1);
         selected='primary';
       } else if(key==='moon') {
-        const i=row().satellites.length+1;
-        row().satellites.push({name:t('Moon')+' '+i,distance_km:Math.round(Math.max(200000,row().radius_earth*15000)*i),
+        const i=moons().length+1;
+        moons().push({name:t('Moon')+' '+i,distance_km:Math.round(Math.max(200000,radius()*2.5)*i),
           mass_lunar:.1,radius_km:800,phase_deg:137*i%360,inclination_deg:5,node_deg:0,albedo:.12});
-      } else row().satellites.splice(Number(key.slice(7)),1);
+      } else moons().splice(Number(key.slice(7)),1);
       draw(true);
       if(key==='moon') panel.querySelector('.system-moon:last-of-type input')?.focus();
     }
