@@ -10,8 +10,8 @@
         "named": "0ae8efb465d189e40773fadcebbc8fbe03d7eb0bf25dde8c113f6fc3ddb150ae"
       },
       "world": {
-        "companion": "21f3c0c859595462ea71f525b87f71efe3acbe151fc4890baca55dc8f5b611e1",
-        "named": "8967ab786a541b67c20cf712066c6ecee12ba39705124db47cc9ef8f93c23719"
+        "companion": "bff4337ea66f2ba96884218cbdb1cbfba5b2f4cfaecd6d7360f22d25090e2723",
+        "named": "0a68a2894b6d1435085f83f688f1b0257678b33251431a7e99513844d087f6f3"
       }
     },
     "Linux x86_64, layout 0.10.5, Pillow 12.3.0, NumPy 2.5.4, FreeType 2.14.3, Matplotlib 3.11.2": {
