@@ -246,6 +246,11 @@ CartoVox 1.2 follows CartoVox 1.1.5, released on 7 December 2026.
 - Chronicle's Multi-track timeline reads after a Living History run: each realm of the run is a bar from its founding to its end, crowded events gather into counted clusters that zoom in when you choose them, names are drawn whole or not at all, and choosing an event draws arrows to what led to it and what it led to.
 - Choosing an event in Chronicle's Read (its row, its point on the map, or its entry in Event views) now reads it first: its account, what it came of and what it led to, with Edit event beside its title. Choosing an event while Edit is open still edits it.
 - While the Chronicle reads a world's history it says so, instead of showing "No historical eras yet" with Write the first era and Run history ready to press for a moment.
+- Atlas plates draw the sea floor round: a bank or a shelf no longer shows as the squares of the world's cells, and the shelf line and depth contours around it run as curves instead of stairs. Redraw a plate to see it.
+- An atlas plate's degree numbers (20°S, 140°W) no longer sit under a place name: the names are set first and a degree a name covers is left off; its grid line still runs.
+- The locator inset on continent and region plates finds the sheet on a world with no sea: lakes are drawn as water, and a world that is nearly all land (a desert planet) shades its highlands, instead of showing an empty tan box.
+- Real Earth's atlas has a plate for each of its seven continents: Africa and Europe get their own sheets, and the Asia sheet no longer runs from the Atlantic to the Pacific. The five sheets it drew before keep their numbers and label edits.
+- A region plate always names its own realm: a neighbour founded earlier no longer takes the one realm name the sheet has room for.
 
 ## Translations
 
