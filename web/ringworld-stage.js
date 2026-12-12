@@ -1259,7 +1259,14 @@ void main() {
       button.title = which === 'bend' ? t('Drag a numbered point sideways or use the slider to bend the belt.')
         : which === 'seam' ? t('Click the globe to place the seam along the belt’s centreline.')
         : t('Click the globe to move point {point} and change the path of the belt.', {point: which});
-      button.addEventListener('click', () => { next = which; problem = ''; drawSoon(); });
+      button.addEventListener('click', () => {
+        next = which;
+        problem = '';
+        drawSoon();
+        // Keep the globe and the slider together when the editor opens
+        // near the bottom of a short workshop.
+        if (which === 'bend') canvas.scrollIntoView({block: 'start', behavior: 'instant'});
+      });
       pointButtons[which] = button;
       tools.append(button);
     }
@@ -1342,6 +1349,7 @@ void main() {
         select.selectedIndex = selected;
         offset.value = String(knots[selected]);
         angle.textContent = figure(knots[selected]) + '°';
+        offset.setAttribute('aria-valuetext', angle.textContent);
         add.disabled = knots.length >= 24;
         remove.disabled = knots.length <= 4;
       }

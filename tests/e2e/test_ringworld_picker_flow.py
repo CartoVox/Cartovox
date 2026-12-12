@@ -226,6 +226,7 @@ def test_bent_belt_build_and_reopen(atlas_page, atlas_server, tmp_path):
     expect(strip).to_be_visible(timeout=60_000)
     globe.screenshot(path=tmp_path / 'bent.png')
     assert dialog.evaluate('el => el.scrollWidth <= el.clientWidth')
+    assert dialog.locator('.ring-picker').evaluate('el => el.scrollWidth <= el.clientWidth')
     ring_step(dialog, 'build')
     dialog.locator('[name=generated_lore]').select_option('none')
     with page.expect_response('**/api/flat-world/build') as started:
