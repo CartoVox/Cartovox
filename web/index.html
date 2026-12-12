@@ -9315,6 +9315,43 @@
                   <div class="writing-transfer-row"><button type="button" id="notes-inbox-check" class="btn btn-ghost btn-sm" data-i18n="Check inbox" data-i18n-attrs="title" title="Scan the inbox folder for notes that are ready to review.">Check inbox</button><button type="button" id="notes-inbox-review" class="btn btn-ghost btn-sm" data-i18n="Review inbox notes" data-i18n-attrs="title" title="Review the notes in this inbox before choosing what to import.">Review inbox notes</button></div>
                   <p id="notes-inbox-status" class="side-note" role="status" data-i18n="Open a saved world to review captures.">Open a saved world to review captures.</p>
                 </details>
+                <details id="live-vault-panel" class="writing-transfer live-vault">
+                  <summary data-i18n="Live vault">Live vault</summary>
+                  <p class="side-note" data-keep-note data-i18n="Keep a folder on disk, such as your Obsidian vault, in step with this Compendium. Edits travel both ways; deleted pages and pages changed on both sides wait for you.">Keep a folder on disk, such as your Obsidian vault, in step with this Compendium. Edits travel both ways; deleted pages and pages changed on both sides wait for you.</p>
+                  <div id="live-vault-unlinked" class="live-vault-link">
+                    <label for="live-vault-path" class="side-note" data-i18n="Folder path">Folder path</label>
+                    <input type="text" id="live-vault-path" spellcheck="false" autocomplete="off" data-i18n-attrs="placeholder" placeholder="/full/path/to/your/vault">
+                    <div class="writing-transfer-row">
+                      <button type="button" id="live-vault-link" class="btn btn-ghost btn-sm" data-i18n="Link folder" data-i18n-attrs="title" title="Keep this folder in step with the Compendium. Pages already in it are compared, never overwritten.">Link folder</button>
+                      <button type="button" id="live-vault-choose" class="btn btn-ghost btn-sm" hidden data-i18n="Choose folder" data-i18n-attrs="title" title="Pick the folder to keep in step with the Compendium.">Choose folder</button>
+                    </div>
+                  </div>
+                  <dl id="live-vault-facts" class="live-vault-facts" hidden>
+                    <dt data-i18n="Folder">Folder</dt><dd id="live-vault-folder"></dd>
+                    <dt data-i18n="Last sync">Last sync</dt><dd id="live-vault-last"></dd>
+                  </dl>
+                  <div id="live-vault-linked" class="writing-transfer-row" hidden>
+                    <button type="button" id="live-vault-sync" class="btn btn-ghost btn-sm" data-i18n="Sync now" data-i18n-attrs="title" title="Bring both sides level now instead of waiting for the next check.">Sync now</button>
+                    <button type="button" id="live-vault-unlink" class="btn btn-ghost btn-sm" data-i18n="Unlink" data-i18n-attrs="title" title="Stop keeping the folder in step. Its files stay where they are.">Unlink</button>
+                  </div>
+                  <ul id="live-vault-issues" class="live-vault-issues"></ul>
+                  <p id="live-vault-status" class="side-note" role="status" data-i18n="Open a saved world to link a folder.">Open a saved world to link a folder.</p>
+                  <dialog id="live-vault-compare" class="vault-sync-dialog live-vault-compare" aria-labelledby="live-vault-compare-title">
+                    <h2 id="live-vault-compare-title" data-i18n="Changed on both sides">Changed on both sides</h2>
+                    <p id="live-vault-compare-page" class="vault-sync-path"></p>
+                    <div class="live-vault-sides">
+                      <section><h3 data-i18n="In CartoVox">In CartoVox</h3><pre id="live-vault-compendium"></pre></section>
+                      <section><h3 data-i18n="In your folder">In your folder</h3><pre id="live-vault-vault"></pre></section>
+                    </div>
+                    <p class="side-note" data-i18n="The version you do not keep is saved in the world folder.">The version you do not keep is saved in the world folder.</p>
+                    <div class="btn-row">
+                      <button type="button" class="btn btn-ghost btn-sm" id="live-vault-compare-later" data-i18n="Decide later">Decide later</button>
+                      <button type="button" class="btn btn-ghost btn-sm" data-live-choice="both" data-i18n="Keep both">Keep both</button>
+                      <button type="button" class="btn btn-ghost btn-sm" data-live-choice="vault" data-i18n="Use the folder’s">Use the folder’s</button>
+                      <button type="button" class="btn btn-primary btn-sm" data-live-choice="compendium" data-i18n="Use CartoVox’s">Use CartoVox’s</button>
+                    </div>
+                  </dialog>
+                </details>
                 <span class="codex-transfer-label" data-i18n="Export">Export</span>
                 <button id="btn-export-obsidian-zip" class="btn btn-ghost btn-block" data-i18n="Illustrated Obsidian vault (.zip)" data-i18n-attrs="title" title="Download this world’s illustrated notes as a vault you can open in Obsidian.">
                   <svg class="icon"><use href="#i-download"/></svg> Illustrated Obsidian vault (.zip)
@@ -14307,6 +14344,7 @@
   <script src="link-suggest.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="codex-bulk-describe.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="notes-inbox.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="live-vault.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="sync-safety.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="vault-sync.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="codex-browser.js" defer></script>

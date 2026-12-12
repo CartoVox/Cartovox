@@ -267,6 +267,25 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
         return JsonResponse(error_body(error), 400)
 
 
+def _live_vault_action(world_dir: str, action: str, body: Body) -> dict:
+    """A linked folder kept in two-way sync with the Compendium (world/live_vault.py).
+
+    ``live-link`` takes a typed path for the browser build; the desktop app
+    links through its native folder picker instead."""
+    from world import live_vault
+    page = body.get('page')
+    if action == 'live-status': return live_vault.status(world_dir)
+    if action == 'live-pending': return live_vault.pending(world_dir)
+    if action == 'live-link': return live_vault.link(world_dir, body.get('folder'))
+    if action == 'live-unlink': return live_vault.unlink(world_dir)
+    if action == 'live-sync': return live_vault.sync(world_dir)
+    if action == 'live-compare': return live_vault.compare(world_dir, page)
+    if action == 'live-resolve': return live_vault.resolve(world_dir, page, body.get('choice'))
+    if action == 'live-delete': return live_vault.confirm_delete(world_dir, page, body.get('delete') is True)
+    if action == 'live-restore': return live_vault.restore_page(world_dir, page)
+    raise ValueError('Unknown live vault action')
+
+
 def post_vault_sync(_world_id: str, world_dir: str, body: Body,
                     _context: Context) -> JsonResponse:
     """An edited Obsidian vault brought back: review, apply, undo (world/vault_sync.py)."""
@@ -275,6 +294,8 @@ def post_vault_sync(_world_id: str, world_dir: str, body: Body,
     from world.manager import invalidate_search_index
     try:
         action = body.get('action')
+        if isinstance(action, str) and action.startswith('live-'):
+            return JsonResponse(_live_vault_action(world_dir, action, body))
         if action in ('inbox-status', 'inbox-create', 'inbox-preview', 'inbox-apply'):
             from world import notes_inbox
             if action == 'inbox-status': result = notes_inbox.status()

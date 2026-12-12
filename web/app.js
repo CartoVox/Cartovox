@@ -156,6 +156,7 @@ Object.defineProperties(appServices, {
   vaultSyncDomain: { get: () => vaultSyncDomain },
   syncSafetyDomain: { get: () => syncSafetyDomain },
   notesInboxDomain: { get: () => notesInboxDomain },
+  liveVaultDomain: { get: () => liveVaultDomain },
   loreImportDomain: { get: () => loreImportDomain },
   codexBulkRenameDomain: { get: () => codexBulkRenameDomain },
   lexiconDomain: { get: () => lexiconDomain },
@@ -418,6 +419,9 @@ codexRenameDomain.init(elements.dossierContent);
 // (web/vault-sync.js). Its lore edits reach the editor and the Compendium at once.
 const notesInboxDomain = workspaceAssets.defer('world', () => appActions.composeNotesInboxDomain());
 workspaceAssets.register('world', () => { notesInboxDomain.mount(); });
+// A folder kept in two-way sync with the Compendium (web/live-vault.js).
+const liveVaultDomain = workspaceAssets.defer('world', () => appActions.composeLiveVaultDomain());
+workspaceAssets.register('world', () => { liveVaultDomain.mount(); });
 const syncSafetyDomain = workspaceAssets.defer('world', () => appActions.composeSyncSafetyDomain());
 workspaceAssets.register('world', () => { syncSafetyDomain.mount(); });
 const vaultSyncDomain = workspaceAssets.defer('world', () => appActions.composeVaultSyncDomain());

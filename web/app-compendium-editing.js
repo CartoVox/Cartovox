@@ -205,6 +205,13 @@
           fetch: (...args) => window.fetch(...args), vault: () => services.vaultSyncDomain});
       }
 
+      function composeLiveVaultDomain() {
+        return window.AtlasLiveVault.create({document, state, window,
+          fetch: (...args) => window.fetch(...args),
+          changed: async () => { await loadLoreOverrides(); await refreshWorldData(); },
+        });
+      }
+
       function composeSyncSafetyDomain() {
         return window.AtlasSyncSafety.create({document, state, fetch: (...args) => window.fetch(...args),
           changed: async () => { await loadLoreOverrides(); await refreshWorldData(); },
@@ -396,7 +403,7 @@
         composeMarketEditorDomain,
         composeCodexRenameDomain,
         composeVaultSyncDomain,
-        composeNotesInboxDomain, composeSyncSafetyDomain,
+        composeNotesInboxDomain, composeLiveVaultDomain, composeSyncSafetyDomain,
         composeLoreImportDomain,
         composeCodexBulkRenameDomain,
         composeCodexBulkDescribeDomain,

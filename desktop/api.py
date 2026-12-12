@@ -540,6 +540,19 @@ class DesktopApi:
         except (OSError, ValueError) as error:
             return {'ok': False, 'error': str(error)}
 
+    def choose_live_vault(self) -> dict:
+        """A folder for the Compendium's live vault, picked in a native dialog.
+
+        Only the chosen path comes back; the page links it through the
+        world's own edit route, which checks the folder (world/live_vault.py)
+        and holds the world's document lock while the first sync runs."""
+        try:
+            selected = self._folder_picker()
+            if selected is None: return {'ok': False, 'cancelled': True}
+            return {'ok': True, 'folder': str(selected)}
+        except (OSError, ValueError, RuntimeError) as error:
+            return {'ok': False, 'error': str(error)}
+
     def open_tabletop(self, scene_id: str = '', document: str = 'composition',
                       players: bool = False, world_id: str = '', channel: str = '',
                       floor: int | None = None) -> dict:

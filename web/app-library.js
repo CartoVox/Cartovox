@@ -631,6 +631,7 @@
             services.vaultSyncDomain.refresh();
             services.syncSafetyDomain.clear();
             services.notesInboxDomain.clear();
+            services.liveVaultDomain.clear();
             if (document.getElementById('tab-atlas')?.classList.contains('active')) {
               actions.loadAtlasPlates();
             }

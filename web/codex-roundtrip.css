@@ -6,6 +6,23 @@
    kept on CartoVox's pages -- and an imported record's type, aliases and
    fields edited after import (web/lore-import.js). */
 
+/* The live vault (web/live-vault.js): a linked folder, its facts, and the
+   pages waiting for the author, with conflicts compared side by side. */
+.live-vault-link { display: grid; gap: var(--space-1); }
+.live-vault-link input { width: 100%; box-sizing: border-box; font: 0.85em/1.4 var(--mono); }
+.live-vault-facts { display: grid; grid-template-columns: auto 1fr; gap: 2px var(--space-2); margin: var(--space-1) 0; }
+.live-vault-facts dt { color: var(--ink-3); }
+.live-vault-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; font: 0.85em/1.4 var(--mono); }
+.live-vault-issues { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.live-vault-issues li { display: grid; gap: 2px; padding: var(--space-1) var(--space-2); border: 1px solid var(--line); background: var(--bg-sunken); }
+.live-vault-issues li[data-kind="conflict"] { border-color: var(--danger); }
+.live-vault-page { font: 0.85em/1.4 var(--mono); overflow-wrap: anywhere; }
+.live-vault-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.live-vault-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.live-vault-sides h3 { margin: 0 0 var(--space-1); }
+.live-vault-sides pre { margin: 0; max-height: 50vh; overflow: auto; padding: var(--space-2); white-space: pre-wrap; overflow-wrap: anywhere; font: 0.8em/1.45 var(--mono); background: var(--bg-sunken); border: 1px solid var(--line); }
+.live-vault-compare .btn-row { flex-wrap: wrap; }
+
 .vault-sync-kept { display: grid; gap: 6px; margin-top: 6px; }
 .vault-sync-kept-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
 .vault-sync-kept-list li { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--space-2); align-items: center; }
