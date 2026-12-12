@@ -118,10 +118,9 @@ def test_map_library_and_hover_reading_survive_class_legend_changes(atlas_page):
         "simple_map": baseline, "class_map": expanded}
     assert clear_of_readout()
     map_box = page.locator("#active-map-img").bounding_box()
-    page.mouse.move(
-        map_box["x"] + map_box["width"] * 0.52,
-        map_box["y"] + map_box["height"] * 0.45,
-    )
+    spot = (map_box["x"] + map_box["width"] * 0.52,
+            map_box["y"] + map_box["height"] * 0.45)
+    page.mouse.move(*spot)
     page.wait_for_function("""() => {
       const reading = document.getElementById('map-hover-reading');
       return reading && !reading.hidden && reading.textContent
@@ -131,18 +130,37 @@ def test_map_library_and_hover_reading_survive_class_legend_changes(atlas_page):
     reading_text = reading.text_content()
     expanded_reading = reading.bounding_box()
     expanded_readout = page.locator("#map-dock-readout").bounding_box()
+    # The class key sits under the docked library, off the map, since the
+    # 1.2 docks (df4a748f5): the click leaves the map and the reading stands
+    # down, as it does over the rail below. The docks also give the map the
+    # key's room, so the pointer goes back to the same part of the map (the
+    # cell under it can differ by a row): the reading's line must not move.
     toggle.click()
+    page.evaluate("""() => new Promise(resolve => requestAnimationFrame(
+      () => requestAnimationFrame(resolve)))""")
+    folded_box = page.locator("#active-map-img").bounding_box()
+    page.mouse.move(folded_box["x"] + folded_box["width"] * 0.52,
+                    folded_box["y"] + folded_box["height"] * 0.45)
+    page.wait_for_function("""() => {
+      const reading = document.getElementById('map-hover-reading');
+      return reading && !reading.hidden && reading.textContent
+        && reading.textContent !== '…';
+    }""")
     page.evaluate("""() => new Promise(resolve => requestAnimationFrame(
       () => requestAnimationFrame(resolve)))""")
     collapsed = frame()
     collapsed_reading = reading.bounding_box()
     collapsed_readout = page.locator("#map-dock-readout").bounding_box()
     assert reading.is_visible()
-    assert reading.text_content() == reading_text
+    reading_text = reading.text_content()
     assert same_column(collapsed, baseline), {
         "simple_map": baseline, "collapsed_classes": collapsed}
     assert clear_of_readout()
-    assert collapsed_reading["width"] == expanded_reading["width"]
+    # The reading fills its line beside the coordinates, so its width moves
+    # with their digits (8.8°N, then 10.8°N at the same part of the map);
+    # the key's fold must not move the line's end.
+    assert (collapsed_reading["x"] + collapsed_reading["width"]
+            == expanded_reading["x"] + expanded_reading["width"])
     assert collapsed_reading["height"] == expanded_reading["height"]
     assert collapsed_readout["width"] == expanded_readout["width"]
     assert page.evaluate("""() => {
