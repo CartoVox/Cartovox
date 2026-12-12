@@ -25,11 +25,11 @@ import re
 import threading
 from collections import OrderedDict
 from contextlib import contextmanager
-from functools import cached_property
+from functools import cached_property, lru_cache
 from typing import Any, Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Tuple
 
-from .freshness import input_stamp
-from .manifest import read_json
+from .freshness import input_stamp, stat_stamp
+from .manifest import read_json, read_shared_json
 from .lore_status import field_status, lore_value
 from .measurements import LAND_BASIS
 from .political_presentation import NO_REALMS_YET
@@ -517,6 +517,20 @@ def _uniq(rows: Iterable[Any]) -> List[Any]:
 # A saved world, read lazily
 # --------------------------------------------------------------------------
 
+@lru_cache(maxsize=2)
+def _filed_events(path, stamp):
+    """Read-only canon events for dossiers of the same saved Chronicle."""
+    from .historical_maps import _normalise_all, _ordered
+    raw = read_json(path, {}) or {}
+    try:
+        eras, _ = _normalise_all(raw.get("eras"))
+    except (TypeError, ValueError, KeyError, IndexError):
+        return []
+    return [(era, event) for era in _ordered(eras) for event in era["events"]
+            if _run_event(event) or (not event.get("source_event_id")
+                                     and event.get("canon_status") in ("author_canon", None))]
+
+
 class _World:
     def __init__(self, world_dir: str, scope: Any = None):
         self.dir = os.path.realpath(world_dir)
@@ -530,7 +544,6 @@ class _World:
     @cached_property
     def summary(self) -> dict:
         # Only read: the shared, frozen parse every route opening a world reads.
-        from .manifest import read_shared_json
         return read_shared_json(os.path.join(self.dir, "world_summary.json"), {}) or {}
 
     @cached_property
@@ -581,17 +594,9 @@ class _World:
         a ``source_event_id`` and are left out: a dossier's story material
         already lists them from the lore.
         """
-        from .historical_maps import HISTORY_FILE, _lines
-        raw = self._json(HISTORY_FILE, {}) or {}
-        if not raw.get("eras"):
-            return []
-        try:
-            canon = _lines(raw)[0][0]
-        except (TypeError, ValueError, KeyError, IndexError):
-            return []
-        return [(era, event) for era in canon["eras"] for event in era["events"]
-                if _run_event(event) or (not event.get("source_event_id")
-                                         and event.get("canon_status") in ("author_canon", None))]
+        from .historical_maps import HISTORY_FILE
+        path = os.path.join(self.dir, HISTORY_FILE)
+        return _filed_events(path, stat_stamp(path))
 
     @cached_property
     def names(self) -> dict:
@@ -607,7 +612,7 @@ class _World:
 
     @cached_property
     def lore(self) -> dict:
-        return self._json("world_lore.json", {}) or {}
+        return read_shared_json(os.path.join(self.dir, "world_lore.json"), {}) or {}
 
     @cached_property
     def physiography(self) -> dict:
@@ -820,9 +825,9 @@ class _World:
 
     @cached_property
     def routes_by_endpoint(self) -> Dict[str, List[dict]]:
-        from .transport_facts import transport_kind
+        from .transport_facts import saved_transport_features, transport_kind
         out: Dict[str, List[dict]] = {}
-        for feature in self.features:
+        for feature in saved_transport_features(self.dir, _shared=True):
             props = feature.get("properties") or {}
             kind = transport_kind(feature)
             if kind is None:

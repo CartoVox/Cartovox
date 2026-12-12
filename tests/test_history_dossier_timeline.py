@@ -37,3 +37,26 @@ def test_a_realm_page_lists_the_run_events_it_took_part_in(tmp_path):
 def test_spread_keeps_the_first_and_last():
     assert gz._spread(list(range(10)), 3) == [0, 4, 9]
     assert gz._spread([1, 2], 5) == [1, 2] and gz._spread([1, 2], 0) == []
+
+
+def test_dossiers_share_one_read_of_the_filed_events_until_an_edit(tmp_path, monkeypatch):
+    from world import historical_maps
+    from world.manifest import atomic_write_json
+
+    path = tmp_path / historical_maps.HISTORY_FILE
+    doc = {"eras": [{"id": "one", "events": [{"id": "lh_first", "title": "Old title"}]}]}
+    atomic_write_json(str(path), doc)
+    normalise = historical_maps._normalise_all
+    reads = []
+
+    def counted(rows):
+        reads.append(len(rows))
+        return normalise(rows)
+
+    monkeypatch.setattr(historical_maps, "_normalise_all", counted)
+    for _ in range(2):
+        assert gz._World(str(tmp_path)).chronicle_events[0][1]["title"] == "Old title"
+    doc["eras"][0]["events"][0]["title"] = "New title"
+    atomic_write_json(str(path), doc)
+    assert gz._World(str(tmp_path)).chronicle_events[0][1]["title"] == "New title"
+    assert reads == [1, 1]

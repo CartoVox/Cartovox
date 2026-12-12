@@ -288,7 +288,7 @@ FEATURE_INPUTS = ("transport_source.json", "world_config.json", "world_summary.j
                   "world_features.geojson")
 
 
-def saved_transport_features(world_dir) -> list[dict]:
+def saved_transport_features(world_dir, *, _shared=False) -> list[dict]:
     """Prefer validated native routes; optional exports are a legacy fallback.
 
     A present empty source means no routes. A damaged source is an error, never
@@ -296,7 +296,8 @@ def saved_transport_features(world_dir) -> list[dict]:
     """
     key = (os.path.realpath(world_dir),
            tuple(stat_stamp(os.path.join(world_dir, name)) for name in FEATURE_INPUTS))
-    kept = _FEATURES.get(key)
+    # Read-only consumers project small facts without copying entire route geometries.
+    kept = _FEATURES.peek(key) if _shared else _FEATURES.get(key)
     if kept is not None:
         return kept
     features = _saved_transport_features(world_dir)

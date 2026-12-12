@@ -14,7 +14,7 @@ import re
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from . import gazetteer as gz
-from .manifest import atomic_write_json, read_json
+from .manifest import atomic_write_json, read_json, read_shared_json
 from .map_documents import synchronized
 
 LINKS_FILE = "timeline_links.json"
@@ -230,7 +230,7 @@ def build(world_dir: str) -> Dict[str, Any]:
     if year_days <= 0:
         year_days = 365.0
     radius_km = float(config.get("radius_km") or 6371.0)
-    lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
+    lore = read_shared_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
     chronicle = read_json(os.path.join(world_dir, "historical_map.json"), {}) or {}
 
     places = None

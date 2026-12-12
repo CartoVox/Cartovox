@@ -1317,6 +1317,18 @@ def follow_root_meanings(record: Dict[str, Any], gloss: Optional[str],
         return gloss
     meanings = meanings or {}
 
+    if not any("generated_meaning" in root or meanings.get(str(root["form"]).lower())
+               for root in roots):
+        # With no root edits the original, previous and restored readings
+        # coincide. Older generated glosses still receive their correction.
+        if gloss is None:
+            return None
+        parts = [{"meaning": str(root.get("meaning") or "")} for root in roots]
+        current = _compose_gloss(parts)
+        if gloss == current or str(gloss) in (_legacy_compose_gloss(parts), _legacy_gloss(parts)):
+            return current
+        return gloss
+
     def read(rows):
         # Each root as the gloss reads it: a re-glossed noun stays a noun.
         parts = []
