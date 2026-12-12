@@ -871,7 +871,10 @@
       function announceTurn() {
         const readout = elements.mapMouseCoords;
         if (!readout) return;
-        if (showAtlasRectangleHint() || state.mapMeasureEnabled) return;
+        // An armed Area preview or climate explain says its own instruction
+        // there; a World render (resetTurn) must not put the resting hint back.
+        if (showAtlasRectangleHint() || state.mapMeasureEnabled
+          || state.regionLensArmed || state.climateExplainArmed) return;
         const centre = Math.round(wrap?.centre?.() || 0);
         let at = centre
           ? t(centre > 0 ? '{degrees}°E at the centre' : '{degrees}°W at the centre', { degrees: Math.abs(centre) })
