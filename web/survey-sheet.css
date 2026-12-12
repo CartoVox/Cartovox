@@ -2892,19 +2892,14 @@ body.cmdk-open > .ui-tip { display: none; }
 }
 
 }
-/* From 1100 px both bars are one row again, and every group's tools fit the
-   strip's row but Relief's: up to 1122 px its ten buttons beside history and
-   Close came up to 23 px short, so Weather wrapped to a second row and the
-   drawing moved 14.5 px whenever Relief was fronted. Up to 1200 px the
-   strip's buttons take 6 px either side rather than 8, which fits Relief's
-   row with 29 px to spare at 1100 px; above that it fits with 8. */
-@media (min-width: 1100px) and (max-width: 1200px) {
+/* Cover includes a biome picker and a region picker. Reserve its second
+   row for every group on laptops, so changing tools leaves the pen still. */
+@media (min-width: 1100px) and (max-width: 1400px) {
 @layer components {
-
-  #app .wc-strip .btn-sm { padding-inline: 6px; }
+  #app .wc-strip { min-height: calc(48px + 30px + var(--space-1)); }
+}
 }
 
-}
 /* Larger text (Settings, 110% and 125%) widens every bar, so the widths
    above move up with it, or the drawing moved again: by 25.5 px at 1100 px
    with 110% text, and at 125% by 15.5 px at 761 px, 26.3 px from 1100 to
@@ -2929,7 +2924,6 @@ body.cmdk-open > .ui-tip { display: none; }
 
   /* Neither bar fits one row here at 110% or 125%: both keep the narrow
      desk's two rows, as above. */
-  :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .wc-strip { min-height: calc(48px + 30px + var(--space-1)); }
   /* Nor do a relief brush's settings at any text size since the Mirror
      joined them (3bd15808e), below. */
   #app .wc-options { min-height: calc(1.5 * var(--text-xs) + 30px + 4 * var(--space-1) + 1px); }
@@ -2942,7 +2936,6 @@ body.cmdk-open > .ui-tip { display: none; }
 @layer components {
 
   /* Nor at 125% up to 1280 px. */
-  :root[data-text-scale="1.25"] #app .wc-strip { min-height: calc(48px + 30px + var(--space-1)); }
   #app .wc-options { min-height: calc(1.5 * var(--text-xs) + 30px + 4 * var(--space-1) + 1px); }
   #app .wc-brush.is-active::before { content: ''; order: 1; flex: 0 0 100%; height: 0; }
   #app .wc-brush.is-active > :is(.wc-relief-only, .world-canvas-keep-coast, .world-canvas-mirror) { order: 2; min-height: 30px; }
