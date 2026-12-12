@@ -775,7 +775,9 @@ def orrery(cfg: Any, setup: Mapping[str, Any]) -> Dict[str, Any]:
     year = float(cfg.year_length_days)
     day_hours = float(cfg.day_length_hours)
     at = _home(cfg)
-    days = np.arange(0.0, year + 1e-9, 1.0 / APPARENT_STEPS_PER_DAY)
+    # A long fictional year must not create millions of samples on open.
+    step = max(1.0 / APPARENT_STEPS_PER_DAY, year / 4096)
+    days = np.arange(0.0, year + 1e-9, step)
     home_path = []
     for day in np.arange(0.0, year + 1e-9, max(year / 360.0, 0.25)):
         _lam, home = at(float(day))
@@ -852,7 +854,7 @@ def orrery(cfg: Any, setup: Mapping[str, Any]) -> Dict[str, Any]:
         **layout,
         "home": {"distance_au": float(cfg.orbital_distance_au),
                  "eccentricity": float(cfg.orbital_eccentricity), "path": home_path},
-        "apparent": {"step_days": 1.0 / APPARENT_STEPS_PER_DAY, "bodies": apparent},
+        "apparent": {"step_days": step, "bodies": apparent},
         "events": events,
         "limits": Text("Sibling planets move on circles in the home orbit's plane, at Kepler's "
                        "periods round the system's mass; they do not pull on one another or on "

@@ -27,6 +27,7 @@
           document,
           state,
           fetch: (...args) => window.fetch(...args),
+          startJob: (worldId, options) => services.generationRunnerDomain.attach(worldId, options),
           openStarPoster: options => services.mapExportsDomain.showStarPosterSetup(options),
           escapeHtml: actions.escapeHtml,
           requestConfirmation: actions.requestConfirmation,

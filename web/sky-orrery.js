@@ -1,8 +1,7 @@
 /* The orrery in Sky & planet: the world's stars, its sibling planets and an
    asteroid belt seen from above, turned by a time scrubber, and each
    planet's path through this world's sky across the year, retrograde loops
-   drawn bold (world/planetary_system.py orrery). Read-only: the planets are
-   authored in the Sky setup. */
+   drawn bold (world/planetary_system.py orrery). The editor replaces the geometry during playback. */
 (function attachAtlasSkyOrrery(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -83,15 +82,20 @@
     </figure>`;
   }
 
+  function starTint({temperature_k: k}) {
+    return k < 3700 ? '#ff9677' : k < 5200 ? '#ffbc80' : k >= 10000 ? '#a6cfff'
+      : k >= 7500 ? '#d9eaff' : k >= 6000 ? '#fff5da' : '#f3cf6b';
+  }
+
   function render(holder, body, options = {}) {
     const win = options.window || globalThis;
-    const data = sayAll(body);
-    const year = Number(data.year_local_days) || 365;
+    let data = sayAll(body);
+    let year = Number(data.year_local_days) || 365;
     const dateText = options.dateText || (day => t('Day {day}', {day: Math.floor(day) + 1}));
-    const planets = data.planets || [];
+    let planets = data.planets || [];
     const events = data.events || [];
     const legend = [
-      `<li><i class="sky-orrery-key" style="--sky-orrery-key:#f3cf6b"></i>${escape(t(data.star_system === 'circumbinary' ? 'The two suns' : 'The sun'))}</li>`,
+      `<li><i class="sky-orrery-key" style="--sky-orrery-key:#f3cf6b"></i>${escape(data.stars?.map(row => row.display_name).filter(Boolean).join(' · ') || t(data.star_system === 'circumbinary' ? 'The two suns' : 'The sun'))}</li>`,
       `<li><i class="sky-orrery-key" style="--sky-orrery-key:#6fa8dc"></i>${escape(t('This world'))}</li>`,
       ...planets.map(row => `<li><i class="sky-orrery-key" style="--sky-orrery-key:${escape(row.colour)}"></i>${escape(row.name)}</li>`),
       data.belt ? `<li><i class="sky-orrery-key" style="--sky-orrery-key:#9a8f7f"></i>${escape(t('Asteroid belt'))}</li>` : '',
@@ -117,6 +121,8 @@
         <label><span data-orrery-date></span>
           <input type="range" data-orrery-day min="0" max="${Math.round(year * YEARS)}" step="0.5" value="0"></label>
       </div>
+      <p class="side-note sky-zone" data-zone></p>
+      <div class="sky-orrery-details" ${options.editing ? 'hidden' : ''}>
       ${exportControls}
       <ul class="sky-orrery-legend">${legend}</ul>
       ${companion ? `<p class="side-note">${escape(t('The companion star lies {distance} AU away, off the edge of this view, toward the arrow.', {distance: Math.round(companion.distance_au)}))}</p>` : ''}
@@ -125,12 +131,25 @@
       <h3 class="sky-orrery-title">${escape(t('The year’s conjunctions'))}</h3>
       ${events.length ? `<ol class="sky-orrery-events">${events.map(row => `<li><span>${escape(dateText(row.day - 1))}</span>${escape(row.label)}</li>`).join('')}</ol>`
         : `<p class="side-note">${escape(t('No conjunctions this year.'))}</p>`}
-      <p class="side-note">${escape(t('Distances drawn on a square-root scale.'))} ${escape(data.limits || '')}</p>`;
+      <p class="side-note">${escape(t('Distances drawn on a square-root scale.'))} ${escape(data.limits || '')}</p></div>`;
     const canvas = holder.querySelector('canvas');
+    if (options.editing) canvas.width = canvas.height = 900;
     const slider = holder.querySelector('[data-orrery-day]');
     const play = holder.querySelector('[data-orrery-play]');
     const date = holder.querySelector('[data-orrery-date]');
-    const reach = Math.max(
+    function zoneLabel() {
+      const zone = data.habitable_zone;
+      const label = holder.querySelector('[data-zone]');
+      label.hidden = !zone;
+      if (!zone) return;
+      const fmt = n => Number(n.toPrecision(3));
+      label.textContent = zone.outer_au ? t('Habitable zone · {inner}–{outer} AU',
+        {inner:fmt(zone.inner_au), outer:fmt(zone.outer_au)}) : t('No bounded habitable zone');
+      label.title = t('Approximate range for Earth-like sunlight. Climate also depends on the atmosphere.');
+    }
+    zoneLabel();
+    const extent = () => Math.max(
+      ...(data.stars || []).map(row => row.orbit_au || 0),
       Number(data.home?.distance_au || 1) * (1 + Number(data.home?.eccentricity || 0)),
       ...planets.map(row => Number(row.distance_au) || 0),
       Number(data.belt?.outer_au || 0), 0.05) * 1.08;
@@ -153,8 +172,10 @@
       const day = Number(slider.value) || 0;
       const ctx = canvas.getContext?.('2d');
       if (!ctx) return;
-      const size = canvas.width;
+      const size = 360;
+      if (options.editing) ctx.setTransform(canvas.width/size,0,0,canvas.height/size,0,0);
       const centre = size / 2;
+      const reach = extent();
       const scale = au => Math.sqrt(Math.max(au, 0) / reach) * (centre - 10);
       const place = ([x, y]) => {
         const r = Math.hypot(x, y);
@@ -164,6 +185,23 @@
       ctx.clearRect(0, 0, size, size);
       ctx.fillStyle = '#0d1424';
       ctx.fillRect(0, 0, size, size);
+      const zone = data.habitable_zone;
+      if (zone?.inner_au && zone.inner_au < reach) {
+        const inner = scale(zone.inner_au);
+        const outer = scale(Math.min(zone.outer_au || reach, reach));
+        ctx.strokeStyle = 'rgba(97,211,162,.27)';
+        ctx.lineWidth = outer - inner;
+        ctx.beginPath();
+        ctx.arc(centre, centre, (inner + outer)/2, 0, Math.PI*2);
+        ctx.stroke();
+      }
+      function highlight(key, x, y, radius) {
+        if (data.selected !== key) return;
+        ctx.strokeStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(x, y, radius + 4, 0, Math.PI*2);
+        ctx.stroke();
+      }
       ctx.lineWidth = 1;
       // The orbits, then the belt, the stars and the planets on them.
       ctx.strokeStyle = 'rgba(160,180,210,.35)';
@@ -195,24 +233,47 @@
           const angle = (Number(star.longitude_deg) || 0) * Math.PI / 180;
           const ex = centre + Math.cos(angle) * (centre - 8);
           const ey = centre - Math.sin(angle) * (centre - 8);
-          ctx.fillStyle = '#ffe3a3';
+          ctx.fillStyle = starTint(star);
           ctx.beginPath();
           ctx.arc(ex, ey, 4, 0, 2 * Math.PI);
           ctx.fill();
+          highlight('companion', ex, ey, 4);
           continue;
         }
         const [px, py] = star.orbit_au ? place(bodyAt(star, day)) : [centre, centre];
-        ctx.fillStyle = '#f3cf6b';
+        ctx.fillStyle = starTint(star);
+        const radius = Math.min(12, Math.max(3, 7 * Math.pow(star.luminosity_solar || .001, .14)));
         ctx.beginPath();
-        ctx.arc(px, py, star.name === 'first' ? 7 : 5, 0, 2 * Math.PI);
+        ctx.arc(px, py, radius, 0, 2 * Math.PI);
         ctx.fill();
+        highlight(star.name === 'first' ? 'primary' : 'companion', px, py, radius);
       }
-      for (const row of planets) {
+      function drawMoons(moons, px, py, radius) {
+        for (const moon of moons || []) {
+          // Distances are exaggerated so moons remain visible at system scale.
+          const distance = radius + 3 + Math.log10(moon.distance_km) * 1.4;
+          const [x, y] = bodyAt({...moon, distance_au:distance}, day);
+          ctx.fillStyle = '#dddce7';
+          ctx.beginPath();
+          ctx.arc(px+x, py-y, Math.min(3, 1+moon.radius_km/4000), 0, 2*Math.PI);
+          ctx.fill();
+        }
+      }
+      for (const [index,row] of planets.entries()) {
         const [px, py] = place(bodyAt(row, day));
         ctx.fillStyle = row.colour;
         ctx.beginPath();
-        ctx.arc(px, py, Math.max(2.5, Math.min(7, 2 + Math.sqrt(row.radius_earth || 1) * 1.6)), 0, 2 * Math.PI);
+        const radius = Math.min(10, 2 + Math.sqrt(row.radius_earth || 1) * 1.6);
+        ctx.arc(px, py, radius, 0, 2 * Math.PI);
         ctx.fill();
+        if (row.rings) {
+          ctx.strokeStyle = row.colour;
+          ctx.beginPath();
+          ctx.ellipse(px, py, radius*1.8, radius*.45, -.4, 0, 2*Math.PI);
+          ctx.stroke();
+        }
+        highlight(String(index), px, py, radius);
+        drawMoons(row.satellites, px, py, radius);
       }
       const [hx, hy] = place(homeAt(data.home || {}, year, day));
       ctx.fillStyle = '#6fa8dc';
@@ -221,6 +282,8 @@
       ctx.fill();
       ctx.strokeStyle = '#ffffff';
       ctx.stroke();
+      highlight('home', hx, hy, 5);
+      drawMoons(data.home.satellites, hx, hy, 5);
       const which = Math.floor(day / year) + 1;
       const text = t('Year {year}, {date}', {year: which, date: dateText(day % year)});
       date.textContent = text;
@@ -276,6 +339,14 @@
     draw();
     return Object.freeze({
       stop() { stopped = true; pause(); },
+      update(next) {
+        data = next;
+        planets = next.planets;
+        year = next.year_local_days;
+        slider.max = String(Math.round(year * YEARS));
+        zoneLabel();
+        draw();
+      },
       draw,
     });
   }

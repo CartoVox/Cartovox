@@ -154,13 +154,14 @@ def editor_data(world_dir, cfg, setup, generated):
     from .config import LIMITS, load_saved_config
     from .manifest import read_json
     from .sky_observatory import revision
+    from .orbit import periapsis_solar_longitude_deg, precessed_periapsis_phase_deg
     from pathlib import Path
     saved, _ = load_saved_config(read_json(str(Path(world_dir)/"world_config.json")))
     return {"generated":generated, "revision":revision(world_dir), "system":setup["system"],
             "spectral_class":spectral_class(setup["system"]["primary"]["temperature_k"]),
             "planets":setup["planets"], "home":{k:getattr(saved,k) for k in HOME_FIELDS},
             "limits":{k:LIMITS[k] for k in HOME_FIELDS}, "exomoon":saved.exomoon_enabled,
-            "star_mass_solar":saved.star_mass_solar, "year_days":EARTH_ORBIT_DAYS,
+            "periapsis_deg":periapsis_solar_longitude_deg(precessed_periapsis_phase_deg(cfg)), "year_days":EARTH_ORBIT_DAYS,
             "solar_mass_earth":SOLAR_MASS_EARTH, "lunar_mass_earth":LUNAR_MASS_EARTH,
             "au_km":AU_KM, "radius_km":EARTH_RADIUS_KM}
 

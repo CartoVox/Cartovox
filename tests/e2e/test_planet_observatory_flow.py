@@ -211,3 +211,78 @@ def test_sky_setup_follows_a_language_switch(atlas_page):
     page.evaluate("() => { void window.__atlasInterfaceLanguage.set('en'); }")
     expect(page.locator('#sky-status')).to_have_text('Saved')
     expect(page.get_by_role('radio', name='Northern summer solstice')).to_be_visible()
+
+
+def test_orrery_live_edits_undo_save_and_climate_confirmation(atlas_page, tmp_path):
+    import hashlib
+    root = atlas_page.server.world_dir
+    config = root / "world_config.json"
+    config.write_text(json.dumps({**json.loads(config.read_text()), "seed": 973}))
+    page, _ = _open(atlas_page)
+    def hashes():
+        return [hashlib.sha256((root / name).read_bytes()).digest()
+                for name in ("world_data.npz", "world_config.json")]
+    before = hashes()
+    minimum = atlas_page.viewport["name"] == "minimum"
+    atlas_page.set_theme("dark" if minimum else "light")
+    if minimum:
+        page.evaluate("() => window.__atlasInterfaceLanguage.set('de')")
+    page.locator("#sky-orrery > summary").click()
+    launch = page.locator("#sky-edit-system")
+    launch.click()
+    editor = page.locator("#sky-system-editor")
+    def button(key):
+        return editor.locator(f'[data-system-action="{key}"]')
+    def field(key):
+        return editor.locator(f'[data-system-field="{key}"]').first
+    def check(label):
+        assert editor.evaluate("e=>e.scrollWidth<=e.clientWidth+1 && e.scrollHeight<=e.clientHeight+1")
+        assert editor.locator(".system-controls").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+        page.screenshot(path=str(tmp_path / (label + ".png")))
+    field("name").fill("Mira")
+    field("class").select_option("K")
+    expect(field("temperature_k")).to_have_value("4500")
+    check("primary")
+    editor.locator("[data-orrery-play]").click()
+    button("companion").click()
+    field("name").fill("Mira B")
+    button("planet").click()
+    field("name").fill("Arden")
+    field("type").select_option("ice")
+    field("rings").check()
+    period = editor.locator("[data-system-period]")
+    old = period.inner_text()
+    field("distance_au").fill("3.8")
+    expect(period).not_to_have_text(old)
+    button("moon").click()
+    button("remove-0").click()
+    button("undo").click()
+    expect(field("distance_km")).to_be_visible()
+    expect(editor.locator("[data-orrery-play]")).to_have_attribute("aria-pressed", "true")
+    check("planet")
+    button("save").click()
+    expect(button("save")).to_be_disabled()
+    button("back").click()
+    expect(page.locator(".sky-orrery-legend")).to_contain_text("Arden")
+    launch.click()
+    expect(field("name")).to_have_value("Mira")
+    picker = editor.locator("[data-system-pick]")
+    picker.select_option(label="Arden")
+    expect(field("rings")).to_be_checked()
+    expect(field("type")).to_have_value("ice")
+    expect(field("distance_km")).to_be_visible()
+    picker.select_option("home")
+    field("axial_tilt_deg").fill("32")
+    check("home")
+    with page.expect_response("**/climate-apply") as reply:
+        button("review").click()
+    assert reply.value.request.post_data_json["preview"] is True
+    assert reply.value.ok, reply.value.text()
+    confirm = page.locator("#text-input-modal")
+    expect(confirm).to_be_visible()
+    page.screenshot(path=str(tmp_path / "review.png"))
+    confirm.locator("[data-cancel-text-input]").last.click(timeout=3000)
+    button("undo").click()
+    expect(button("review")).to_be_hidden()
+    button("back").click()
+    assert before == hashes()
