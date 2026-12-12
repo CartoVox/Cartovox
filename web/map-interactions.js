@@ -226,6 +226,10 @@
             handleDetailResize();
           });
           resizeObserver.observe(image);
+          // The bottom dock can resize just the stage while the sheet
+          // keeps its aspect ratio, especially as a hidden tab returns.
+          const stage = elements.mapContainer || node('map-container');
+          if (stage) resizeObserver.observe(stage);
         }
         syncMobileMapAspect();
         return controller;

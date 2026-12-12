@@ -79,7 +79,7 @@ def test_init_is_idempotent_and_dispose_removes_every_listener_and_observer():
     result = _run("""
       const observers=[];
       class ResizeObserver {constructor(handler){this.handler=handler;observers.push(this);}
-        observe(target){this.target=target;}disconnect(){this.disconnected=true;}}
+        observe(target){(this.targets ??= []).push(target.id);}disconnect(){this.disconnected=true;}}
       const controller=mapInteractions.create({document,window:windowTarget,state,
         elements,ResizeObserver});
       controller.init();controller.init();
@@ -90,7 +90,7 @@ def test_init_is_idempotent_and_dispose_removes_every_listener_and_observer():
         buttons:[zoomIn,zoomOut,zoomReset,close].map(node=>
           [...node.listeners.values()].reduce((n,set)=>n+set.size,0)),
         pointOverlay:[...pointOverlay.listeners].map(([name,set])=>[name,set.size]),
-        observers:observers.length,observed:observers[0].target.id,
+        observers:observers.length,observed:observers[0].targets,
         draggable:image.draggable};
       state.isPanning=true;viewport.classes.add('is-panning');
       controller.dispose();controller.dispose();
@@ -115,7 +115,7 @@ def test_init_is_idempotent_and_dispose_removes_every_listener_and_observer():
         "buttons": [1, 1, 1, 1],
         "pointOverlay": [["pointerdown", 1], ["click", 1], ["keydown", 1]],
         "observers": 1,
-        "observed": "active-map-img",
+        "observed": ["active-map-img", "map-container"],
         "draggable": False,
     }
     assert set(result["after"]) == {0}

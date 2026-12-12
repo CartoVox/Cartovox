@@ -297,11 +297,12 @@ def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
     def assert_camera_held():
         # A dock changes the fitted scale and translation. Compare the
         # ground under the centre and its on-screen scale after layout.
-        page.wait_for_function(
-            "sheet => Math.abs(AtlasMapGeometry.geoRectForImage(document.getElementById("
-            "'active-map-img'), AtlasEditorBridge.currentGeoFrame()).width - sheet) <= 0.02 * sheet",
-            arg=zoomed["sheet"])
-        assert page.evaluate(MIDDLE)["point"] == pytest.approx(zoomed["point"], abs=0.5)
+        page.wait_for_function("""before => {
+            const after = (""" + MIDDLE + """)();
+            return Math.abs(after.sheet - before.sheet) <= 0.02 * before.sheet
+                && Math.abs(after.point?.lon - before.point.lon) <= 0.5
+                && Math.abs(after.point?.lat - before.point.lat) <= 0.5;
+        }""", arg=zoomed)
 
     # The library and tools all own the same workbench slot. Opening a new
     # task makes the previous surface leave without destroying either tool.
