@@ -15,7 +15,7 @@ import math
 import os
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass, fields, replace
+from dataclasses import dataclass, field, fields, replace
 
 from .build_stamp import STAMP_FIELD as BUILD_STAMP_FIELD
 
@@ -199,6 +199,7 @@ class PlanetConfig:
     # re-levelled to the land share. The defaults copy the circle as before.
     ring_globe_mode: str = "great_circle"
     ring_globe_phase_deg: float = 0.0  # the seam's place along the source, degrees past the ascending node
+    ring_path_offsets: list[float] = field(default_factory=list)  # signed degrees from the great circle
     ring_globe_land_mode: str = "exact"
     ring_screens: int = 1             # evenly spaced shadows along the belt
     ring_daylight: float = 0.5         # fraction of a lighting cycle exposed to the central lamp
@@ -1573,7 +1574,7 @@ _HIDDEN_IN_STUDIO = {
     "ring_landform", "ring_sectors", "ring_pattern_strength",
     "ring_light_source", "ring_spin_hours", "ring_radius_km", "ring_physics_note",
     "ring_globe", "ring_inclination_deg", "ring_node_deg", "ring_spill_mountains", "ring_transit_kmh",
-    "ring_globe_mode", "ring_globe_phase_deg", "ring_globe_land_mode",
+    "ring_globe_mode", "ring_globe_phase_deg", "ring_globe_land_mode", "ring_path_offsets",
     "ring_lamp_offset_deg", "ring_lamp_swing_deg",
     "torus_major_km", "torus_minor_km", "torus_density_gcc", "torus_spin_hours",
     "torus_landform", "torus_pattern_strength", "torus_physics_note", "torus_tube_scale",
@@ -1717,6 +1718,9 @@ def config_schema(cfg: PlanetConfig = None):
 
 def _coerce_config_value(name, raw, current):
     """One conversion contract for applied settings and migration evidence."""
+    if name == "ring_path_offsets":
+        from .ring_path import offsets
+        return offsets(raw)
     if name == "custom_biomes":
         from .custom_biomes import normalise
         return tuple(normalise(raw))
@@ -1965,7 +1969,7 @@ _SAVED_WORLD_FILLS = {"terrain_sea_level_auto": False}
 # These choices are saved only when selected. Their absence is the original
 # ring recipe, including in older configs and checkpoint identities.
 OPTIONAL_RING_DEFAULTS = {"ring_edge_treatment": "natural", "ring_wall_wear": "none",
-                          "ring_keel_thickness_km": 0.0}
+                          "ring_keel_thickness_km": 0.0, "ring_path_offsets": []}
 
 
 # Absent optional choices carry their original behaviour in saved configs,
@@ -2047,7 +2051,7 @@ def load_saved_config(saved: dict, *, base: "PlanetConfig" = None):
     for name in sorted(known):
         if name not in saved:
             if name in OPTIONAL_SAVED_DEFAULTS:
-                overrides[name] = OPTIONAL_SAVED_DEFAULTS[name]
+                overrides[name] = [] if name == "ring_path_offsets" else OPTIONAL_SAVED_DEFAULTS[name]
                 continue
             if name in _SAVED_WORLD_FILLS:
                 overrides[name] = _SAVED_WORLD_FILLS[name]

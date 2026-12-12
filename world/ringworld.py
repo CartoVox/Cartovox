@@ -97,7 +97,7 @@ _CHOICES = {
 }
 WORKSHOP_FIELDS = (*DEFAULTS, *_SPIN_AND_ANGLES, *_TEXT_LENGTHS, *_OPTIONAL_NUMBERS, *_CHOICES,
                    "ring_sectors", "ring_screens", "generated_languages", "ring_spill_mountains",
-                   "ring_transit_kmh", "fantasy_enabled")
+                   "ring_transit_kmh", "ring_path_offsets", "fantasy_enabled")
 
 
 def settings(raw):
@@ -148,6 +148,14 @@ def settings(raw):
         if choice not in allowed:
             raise ValueError(Text("A ringworld setting is outside its allowed range."))
         out[key] = choice
+    if "ring_path_offsets" in raw:
+        from .ring_path import BeltPath, offsets
+        bends = offsets(raw["ring_path_offsets"])
+        if any(bends):
+            if not out["ring_globe"] or out["ring_globe_mode"] != "great_circle":
+                raise ValueError(Text("Choose a saved globe and its great circle before bending the belt."))
+            BeltPath(bends, math.pi * out["flat_height_km"] / out["flat_width_km"])
+            out["ring_path_offsets"] = bends
     inherit = raw.get("ring_globe_biomes", False)
     if not isinstance(inherit, bool):
         raise ValueError(Text("A ringworld setting is outside its allowed range."))
@@ -517,9 +525,17 @@ def globe_coordinates(grid, cfg):
         return along + math.radians(cfg.ring_node_deg), lat
     across = grid.y2d_km * math.tau / grid.width_km
     tilt = math.radians(cfg.ring_inclination_deg)
-    x = np.cos(across) * np.cos(along)
-    y = np.cos(across) * np.sin(along)
-    z = np.sin(across)
+    if any(getattr(cfg, "ring_path_offsets", ())):
+        from .ring_path import BeltPath
+        path = BeltPath(cfg.ring_path_offsets, math.pi * grid.height_km / grid.width_km)
+        columns = grid.x_km if hasattr(grid, "x_km") else grid.x2d_km
+        centre, normal = path.frame(columns / grid.width_km + 0.5, math.radians(cfg.ring_globe_phase_deg))
+        c, s = np.cos(across), np.sin(across)
+        x, y, z = (c * axis + s * side for axis, side in zip(centre, normal))
+    else:
+        x = np.cos(across) * np.cos(along)
+        y = np.cos(across) * np.sin(along)
+        z = np.sin(across)
     lat = np.arcsin(np.clip(y * math.sin(tilt) + z * math.cos(tilt), -1, 1))
     lon = np.arctan2(y * math.cos(tilt) - z * math.sin(tilt), x) + math.radians(cfg.ring_node_deg)
     return lon, lat

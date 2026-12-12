@@ -495,6 +495,7 @@ MODULE_FIELD_SYSTEM: Dict[Tuple[str, str], str] = {
     ("ringworld", "ring_keel_thickness_km"): "atlas",
     ("ringworld", "ring_rim_sea_percent"): "tectonics",
     ("ringworld", "ring_globe_mode"): "tectonics",
+    ("ringworld", "ring_path_offsets"): "tectonics",
     ("ringworld", "ring_globe_phase_deg"): "tectonics",
     ("ringworld", "ring_globe_land_mode"): "tectonics",
     ("torus_world", "torus_landform"): "tectonics",
@@ -1270,6 +1271,7 @@ DEFINITIONS: Dict[str, str] = {
     "ring_globe_mode": "Copy one great circle of a saved globe at its own scale, or "
                        "stretch the whole globe onto the belt: its poles run along "
                        "the rims and its north-south is squeezed against its east-west.",
+    "ring_path_offsets": "Bend the belt to include places away from the great circle.",
     "ring_globe_phase_deg": "Slide the saved globe along the belt: which part of it "
                             "sits at the map's east-west seam.",
     "ring_globe_land_mode": "Keep the saved globe's own coasts, or raise or lower its "
