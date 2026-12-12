@@ -121,9 +121,11 @@ def test_coast_and_river_ink_sit_on_their_geometry_from_1x_to_street_zoom(atlas_
         _projection(page, projection)
         page.wait_for_function(READY, timeout=90_000)
     # The cards that float over the map (the Planet card's globe turns
-    # between photographs) and the town plans, which are not tile ink.
+    # between photographs) and the town plans are not tile ink. Remove
+    # their layout boxes too so the Real detail prompt cannot dock and
+    # resize the measured plate partway through a zoom.
     page.evaluate("""() => document.head.insertAdjacentHTML('beforeend',
-      '<style>#world-planet,.map-hd-card,.map-real-detail,.map-town-plans,.map-town-plan-offer{visibility:hidden}</style>')""")
+      '<style>#world-planet,.map-hd-card,.map-real-detail,.map-town-plans,.map-town-plan-offer{display:none!important}</style>')""")
     # Where a river meets the coast near the middle of the view, kept there
     # at every zoom.
     target = page.evaluate("""() => {
