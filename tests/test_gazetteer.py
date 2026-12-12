@@ -1300,3 +1300,15 @@ def test_a_region_worlds_index_counts_what_its_region_holds(tmp_path):
     shown = {row["name"] for row in index["entries"] if row["kind"] in ("cities", "realms", "deserts")
              and row.get("in_region") is not False}
     assert shown == {"Highport", "Kingdom of the Vale"}
+
+
+def test_dossier_route_lookup_keeps_legacy_endpoint_metadata_after_an_edit(tmp_path):
+    from world.gazetteer import _World
+
+    # An old feature may name its ends without recording a line geometry.
+    props = {"type": "Road", "endpoints": ["C1", "s1"], "name": "First road"}
+    path = tmp_path / "world_features.geojson"
+    for name in ("First road", "Changed road"):
+        props["name"] = name
+        path.write_text(json.dumps({"features": [{"properties": props}]}))
+        assert _World(str(tmp_path)).routes_by_endpoint["C1"][0]["name"] == name

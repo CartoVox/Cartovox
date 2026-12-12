@@ -531,6 +531,30 @@ def _filed_events(path, stamp):
                                      and event.get("canon_status") in ("author_canon", None))]
 
 
+@lru_cache(maxsize=2)
+def _endpoint_index(world_dir, stamp):
+    """The route facts dossiers use, including endpoint records in old GeoJSON."""
+    from .transport_facts import transport_kind
+    out: Dict[str, List[dict]] = {}
+    for feature in _World(world_dir).features:
+        props = feature.get("properties") or {}
+        kind = transport_kind(feature)
+        if kind is None:
+            continue
+        ends = props.get("endpoints") or []
+        if len(ends) != 2:
+            continue
+        for here, there in ((ends[0], ends[1]), (ends[1], ends[0])):
+            out.setdefault(str(here), []).append({
+                "to": str(there), "name": props.get("name"),
+                "kind": kind.replace('_', ' '),
+                "route_class": props.get("route_class"),
+                "length_km": _num(props.get("length_km")),
+            })
+    return out
+
+
+
 class _World:
     def __init__(self, world_dir: str, scope: Any = None):
         self.dir = os.path.realpath(world_dir)
@@ -821,28 +845,13 @@ class _World:
         from .transport_facts import saved_transport_features, is_transport_feature
         report = self._json("world_features.geojson", {}) or {}
         return [row for row in (report.get("features") or []) if isinstance(row, Mapping)
-                and not is_transport_feature(row)] + saved_transport_features(self.dir)
+                and not is_transport_feature(row)] + saved_transport_features(self.dir, _shared=True)
 
     @cached_property
     def routes_by_endpoint(self) -> Dict[str, List[dict]]:
-        from .transport_facts import saved_transport_features, transport_kind
-        out: Dict[str, List[dict]] = {}
-        for feature in saved_transport_features(self.dir, _shared=True):
-            props = feature.get("properties") or {}
-            kind = transport_kind(feature)
-            if kind is None:
-                continue
-            ends = props.get("endpoints") or []
-            if len(ends) != 2:
-                continue
-            for here, there in ((ends[0], ends[1]), (ends[1], ends[0])):
-                out.setdefault(str(here), []).append({
-                    "to": str(there), "name": props.get("name"),
-                    "kind": kind.replace('_', ' '),
-                    "route_class": props.get("route_class"),
-                    "length_km": _num(props.get("length_km")),
-                })
-        return out
+        from .transport_facts import FEATURE_INPUTS
+        stamp = tuple(stat_stamp(os.path.join(self.dir, name)) for name in FEATURE_INPUTS)
+        return _endpoint_index(self.dir, stamp)
 
     @cached_property
     def settlements(self) -> List[dict]:
