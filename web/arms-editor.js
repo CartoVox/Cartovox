@@ -26,7 +26,11 @@
       .replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const LINE_LABELS = {plain: 'Straight line', wavy: 'Wavy line'};
   // "Key" alone is a map's key; the charge is the object.
-  const MESSAGES = {key: 'Key|object'};
+  const MESSAGES = Object.fromEntries(['Scroll','Ring','Label','Lock','Quarter','Key','English']
+    .map(word => [word.toLowerCase(), word+'|arms']));
+  const lineTitle = line => tr(LINE_LABELS[line] || line[0].toUpperCase()+line.slice(1)+' line');
+  const tierced = division => division.startsWith('tierced') || division === 'per pall inverted';
+  const arrangements = {two: 'Two in pale', three: 'Two and one', four: 'Four quarterly'};
   const titled = (value) => tr(MESSAGES[value]
     || LABELS[value] || String(value).charAt(0).toUpperCase() + String(value).slice(1));
 
@@ -38,11 +42,24 @@
     if (!divided && values.ordinary) spec.ordinary = {kind: values.ordinary, line: values.line || 'plain', tincture: values.ordinaryTincture};
     if (values.charge) spec.charge = {kind: values.charge, arrangement: values.arrangement || 'one',
       tincture: divided ? 'counterchanged' : values.chargeTincture};
+    if (values.version === 2 || (spec.ordinary?.line === 'wavy'
+        && !['fess','pale','bend','bend sinister','chief','chevron'].includes(values.ordinary))) spec.version = 2;
+    if (divided) {
+      if (tierced(values.division)) spec.field.tinctures.push(values.third);
+      if (values.partition && values.partition !== 'plain') spec.field.line = values.partition;
+      if (values.count) spec.field.count = Number(values.count);
+      if (spec.charge && values.chargeTincture === 'proper') spec.charge.tincture = 'proper';
+    }
+    if (values.ornaments && Object.keys(values.ornaments).length) spec.ornaments = values.ornaments;
     return spec;
   }
 
   function create({document: doc, state, fetch: request, escapeHtml, save}) {
     const node = id => doc.getElementById(id);
+    const control = name => node('le-arms-'+name);
+    const get = name => control(name).value;
+    const external = ['helm','coronet','crest','left','right','compartment','motto'];
+    let specVersion, mottoTimer;
     let data = null, current = null, epoch = 0, previewing = 0, mounted = false, valid = false;
     // Every house's and place's arms as last read, and which one the
     // controls are editing (`current.group` set) instead of the realm's.
@@ -64,8 +81,8 @@
       return (blank ? `<option value="">${escapeHtml(blank)}</option>` : '')
         + values.map(value => `<option value="${escapeHtml(value)}"${value === chosen ? ' selected' : ''}>${escapeHtml(label(value))}</option>`).join('');
     }
-    function tinctures(chosen) {
-      return (data?.options?.tinctures || []).map(row =>
+    function tinctures(chosen, solids = false) {
+      return (data?.options?.tinctures || []).filter(row => !solids || !row.fur).map(row =>
         `<option value="${row.id}"${row.id === chosen ? ' selected' : ''}>${escapeHtml(titled(row.id))}${row.metal ? ` ${escapeHtml(tr('(metal)'))}` : ''}</option>`).join('');
     }
     function status(text, values) { const line = node('le-arms-status'); if (line) line.textContent = tr(text, values); }
@@ -80,6 +97,8 @@
       group.id = 'le-arms';
       group.innerHTML = `
         <h3 class="realm-design-title" data-i18n="Arms of the chosen realm">Arms of the chosen realm</h3>
+        <div class="arms-workbench">
+        <div class="arms-proof">
         <figure class="le-arms-view realm-design-preview" aria-label="Arms preview" data-i18n-attrs="aria-label">
           <div class="realm-design-art"><img id="le-arms-image" loading="lazy" alt=""></div>
           <figcaption>
@@ -88,6 +107,13 @@
             <p id="le-arms-origin" class="side-note" data-keep-note></p>
           </figcaption>
         </figure>
+        <div class="btn-row arms-tools">
+          <button type="button" class="btn btn-sm" id="le-arms-random" data-i18n="Random arms" title="Draw a new design without changing the saved arms." data-i18n-attrs="title">Random arms</button>
+          <button type="button" class="btn btn-sm" id="le-arms-variation" data-i18n="Variation" title="Try another design with these tinctures and ornaments." data-i18n-attrs="title">Variation</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="le-arms-svg" title="Download SVG" data-i18n-attrs="title">SVG</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="le-arms-png" title="Download PNG" data-i18n-attrs="title">PNG</button>
+        </div>
+        </div>
         <div class="le-arms-controls">
           <fieldset class="realm-design-fields">
             <legend data-i18n="Shield &amp; field">Shield &amp; field</legend>
@@ -95,6 +121,9 @@
             <label data-i18n="Field division">Field division<select id="le-arms-division" aria-label="Field" data-i18n-attrs="aria-label"></select></label>
             <label data-i18n="Field tincture">Field tincture<select id="le-arms-tincture" aria-label="Field tincture" data-i18n-attrs="aria-label"></select></label>
             <label data-i18n="Second tincture">Second tincture<select id="le-arms-second" aria-label="Second tincture" data-i18n-attrs="aria-label"></select></label>
+            <label data-i18n="Third tincture" hidden>Third tincture<select id="le-arms-third" title="Choose the third colour of this three-part field." data-i18n-attrs="title"></select></label>
+            <label data-i18n="Line of partition" hidden>Line of partition<select id="le-arms-partition" title="Shape the edges between the field tinctures." data-i18n-attrs="title"></select></label>
+            <label data-i18n="Pieces" hidden>Pieces<select id="le-arms-count" title="Set how many pieces divide the field." data-i18n-attrs="title"></select></label>
           </fieldset>
           <fieldset class="realm-design-fields">
             <legend data-i18n="Ordinary">Ordinary</legend>
@@ -104,11 +133,30 @@
           </fieldset>
           <fieldset class="realm-design-fields">
             <legend data-i18n="Charge">Charge</legend>
+            <details class="realm-design-wide arms-browser" id="le-arms-browser">
+              <summary data-i18n="Browse charges">Browse charges</summary>
+              <label data-i18n="Search charges">Search charges<input type="search" id="le-arms-search" title="Find a charge by name or group and select its picture." data-i18n-attrs="title" autocomplete="off"></label>
+              <div id="le-arms-gallery"></div>
+            </details>
             <label data-i18n="Charge">Charge<select id="le-arms-charge" aria-label="Charge" data-i18n-attrs="aria-label"></select></label>
             <label data-i18n="Arrangement">Arrangement<select id="le-arms-arrangement" aria-label="How many charges" data-i18n-attrs="aria-label"></select></label>
             <label class="realm-design-wide" data-i18n="Charge tincture">Charge tincture<select id="le-arms-charge-tincture" aria-label="Tincture of the charges" data-i18n-attrs="aria-label"></select></label>
           </fieldset>
-        </div>
+          <details class="arms-ornaments">
+            <summary data-i18n="External ornaments">External ornaments</summary>
+            <div class="realm-design-fields">
+              <label data-i18n="Helm">Helm<select id="le-arms-helm" title="Place a helm of this rank above the shield." data-i18n-attrs="title"></select></label>
+              <label data-i18n="Coronet">Coronet<select id="le-arms-coronet" title="Add the coronet of this rank above the shield or helm." data-i18n-attrs="title"></select></label>
+              <label data-i18n="Crest on a torse">Crest on a torse<select id="le-arms-crest" title="Set the figure that stands on the twisted wreath." data-i18n-attrs="title"></select></label>
+              <label class="arms-crown"><input type="checkbox" id="le-arms-crown" title="Add a crown above the other ornaments." data-i18n-attrs="title"><span data-i18n="Crown">Crown</span></label>
+              <label data-i18n="Mantling">Mantling<select id="le-arms-mantling" title="Drape cloth of this colour behind the shield." data-i18n-attrs="title"></select></label>
+              <label data-i18n="Lining">Lining<select id="le-arms-lining" title="Choose the colour inside the folds of the cloth." data-i18n-attrs="title"></select></label>
+              <label data-i18n="Dexter supporter">Dexter supporter<select id="le-arms-left" title="Place a beast on the viewer’s left." data-i18n-attrs="title"></select></label>
+              <label data-i18n="Sinister supporter">Sinister supporter<select id="le-arms-right" title="Place a beast on the viewer’s right." data-i18n-attrs="title"></select></label>
+              <label data-i18n="Compartment">Compartment<select id="le-arms-compartment" title="Choose the ground beneath the shield and supporters." data-i18n-attrs="title"></select></label>
+              <label data-i18n="Motto scroll">Motto scroll<input type="text" maxlength="80" id="le-arms-motto" title="Write a motto on a scroll below the shield. Leave it empty to remove the scroll." data-i18n-attrs="title"></label>
+            </div>
+          </details>
         <div class="realm-design-footer">
           <div class="btn-row realm-design-actions">
             <button type="button" id="le-arms-keep" class="btn btn-primary btn-sm" disabled data-i18n="Keep these arms">Keep these arms</button>
@@ -118,6 +166,8 @@
           </div>
           <p id="le-arms-status" class="side-note realm-design-status" role="status"></p>
         </div>
+        </div>
+        </div>
         <details id="le-arms-more" class="le-arms-more">
           <summary data-i18n="Arms of houses, towns and provinces">Arms of houses, towns and provinces</summary>
           <p class="side-note" data-keep-note data-i18n="Each noble house on the character pages bears its realm’s colour and a charge read from its name’s meaning; a cadet house bears its parent’s arms differenced. Each realm seat, regional centre and province bears its realm’s colour in chief and a charge of its own. Drawn into the world’s arms folder.">Each noble house on the character pages bears its realm’s colour and a charge read from its name’s meaning; a cadet house bears its parent’s arms differenced. Each realm seat, regional centre and province bears its realm’s colour in chief and a charge of its own. Drawn into the world’s arms folder.</p>
@@ -126,6 +176,11 @@
       realm.after(group);
       doc.defaultView?.addEventListener?.('atlas:interface-language-changed', () => {
         if (shownArms) showBlazon(shownArms);
+        if (current && data) {
+          const draft = drafts.get(draftKey(current));
+          fill(draft || current.spec);
+          if (draft) changed();
+        }
         if (more && node('le-arms-more').open) renderMore(node('le-arms-more-list'));
       });
       node('le-arms-more').addEventListener('toggle', () => { if (node('le-arms-more').open) loadMore(); });
@@ -135,15 +190,29 @@
         const editing = event.target.closest?.('[data-edit-arms]');
         if (editing) editMore(editing.dataset.armsGroup, editing.dataset.editArms);
       });
-      group.addEventListener('change', event => { if (event.target.tagName === 'SELECT') changed(); });
-      // A field reached by Tab under the footer that stays in view is
-      // scrolled clear of it (the desk's scroll-padding, compendium-workspace.css),
-      // as the Flag maker's are.
-      group.addEventListener('focusin', event => {
-        const footer = group.querySelector('.realm-design-footer');
-        if (!footer || footer.contains(event.target) || node('le-arms-more')?.contains(event.target)) return;
-        if (event.target.getBoundingClientRect().bottom > footer.getBoundingClientRect().top) event.target.scrollIntoView({ block: 'nearest' });
+      group.addEventListener('change', event => {
+        if (event.target === control('division')) counts();
+        if (event.target.tagName === 'SELECT' || event.target === control('crown')) changed();
       });
+      control('motto').addEventListener('input', () => {
+        clearTimeout(mottoTimer);
+        previewing++;
+        setValid(false);
+        drafts.set(draftKey(current), specFrom(values()));
+        mottoTimer = setTimeout(() => changed(), 180);
+      });
+      control('browser').addEventListener('toggle', gallery);
+      control('search').addEventListener('input', gallery);
+      control('gallery').addEventListener('click', event => {
+        const button = event.target.closest('[data-figure]');
+        if (!button || current?.image) return;
+        control('charge').value = button.dataset.figure;
+        control('browser').open = false;
+        control('charge').focus();
+        changed();
+      });
+      for (const action of ['random','variation']) control(action).addEventListener('click', () => changed(action));
+      for (const format of ['svg','png']) control(format).addEventListener('click', () => download(format));
       node('le-realm-select').addEventListener('change', show);
       node('le-arms-keep').addEventListener('click', keep);
       node('le-arms-world').addEventListener('click', useWorlds);
@@ -217,7 +286,7 @@
           : (group === 'houses' ? tr('Drawn from the house’s realm and the meaning of its name.')
             : tr('Drawn from its realm’s colour and its own charge.'));
       fill(row.spec);
-      valid = !row.image;
+      setValid(!row.image);
       node('le-arms-keep').disabled = true;
       node('le-arms-world').disabled = !row.authored;
       status('');
@@ -319,7 +388,7 @@
       try {
         const answer = await request(`/api/worlds/${encodeURIComponent(worldId)}/arms/more/file?id=${encodeURIComponent(id)}&format=${encodeURIComponent(format)}`);
         if (!answer.ok) throw new Error((await answer.json().catch(() => ({}))).error || tr('The download could not be made'));
-        Helpers.saveBlob(await answer.blob(), `${Helpers.safeFilename(tr('Arms of {name}', {name}))}.${format}`, {document: doc});
+        Helpers.saveBlob(await answer.blob(), `${Helpers.safeFilename(tr('Arms of {name}', {name}))}.${format}`, {document: doc, attach: false});
       } catch (error) { status(error.message); }
     }
 
@@ -328,44 +397,105 @@
       return (data?.realms || []).find(row => row.id === value || row.name === value) || null;
     };
 
+    function counts(value) {
+      const list = data.options.counts[get('division')] || [];
+      control('count').innerHTML = options(list, value || (['barry','gyronny'].includes(get('division')) ? 8 : 6), '', String);
+      control('count').parentElement.hidden = !list.length;
+    }
+
+    function gallery() {
+      if (!control('browser').open || !data) return;
+      const query = get('search').trim().toLocaleLowerCase();
+      const {groups, motifs} = data.options;
+      control('gallery').innerHTML = Object.entries(groups).map(([group, names]) => {
+        const results = names.filter(k => [group, k, titled(group), titled(k)]
+          .some(word => word.toLocaleLowerCase().includes(query)));
+        if (!results.length) return '';
+        return `<h5>${escapeHtml(titled(group))}</h5><div class="arms-samples">${results.map(k => {
+          const paths = motifs[k].map(d => `<path fill-rule="evenodd" d="${escapeHtml(d)}"/>`).join('');
+          return `<button type="button" class="btn btn-ghost" data-figure="${escapeHtml(k)}" aria-pressed="${k === get('charge')}">
+            <svg aria-hidden="true" viewBox="-72 -72 144 144" fill="currentColor">${paths}</svg>
+            ${escapeHtml(titled(k))}</button>`;
+        }).join('')}</div>`;
+      }).join('') || `<p>${escapeHtml(tr('No matching charges'))}</p>`;
+    }
+
+    function grouped(chosen, blank) {
+      return options([], '', blank) + Object.entries(data.options.groups).map(([group, kinds]) =>
+        `<optgroup label="${escapeHtml(titled(group))}">${options(kinds, chosen)}</optgroup>`).join('');
+    }
+
     function fill(spec) {
-      const o = data.options;
-      node('le-arms-shape').innerHTML = options(o.shapes, spec.shape);
-      node('le-arms-division').innerHTML = options(o.divisions, spec.field.division);
-      node('le-arms-tincture').innerHTML = tinctures(spec.field.tinctures[0]);
-      node('le-arms-second').innerHTML = tinctures(spec.field.tinctures[1] || (o.tinctures.find(row => row.metal !== o.tinctures.find(t => t.id === spec.field.tinctures[0])?.metal)?.id));
-      node('le-arms-ordinary').innerHTML = options(o.ordinaries, spec.ordinary?.kind, tr('No ordinary'));
-      node('le-arms-line').innerHTML = options(o.lines, spec.ordinary?.line || 'plain', '',
-        line => tr(LINE_LABELS[line] || `${titled(line)} line`));
-      node('le-arms-ordinary-tincture').innerHTML = tinctures(spec.ordinary?.tincture || 'argent');
-      node('le-arms-charge').innerHTML = options(o.charges, spec.charge?.kind, tr('No charge'));
-      node('le-arms-arrangement').innerHTML = options(o.arrangements, spec.charge?.arrangement || 'one');
-      node('le-arms-charge-tincture').innerHTML = tinctures(spec.charge && spec.charge.tincture !== 'counterchanged' ? spec.charge.tincture : 'or');
+      clearTimeout(mottoTimer);
+      previewing++;
+      specVersion = spec.version;
+      const o = data.options, extras = spec.ornaments || {};
+      const [first, second, third] = spec.field.tinctures;
+      const alternative = o.tinctures.find(row => row.metal !== o.tinctures.find(t => t.id === first)?.metal)?.id;
+      control('shape').innerHTML = options(o.shapes, spec.shape);
+      control('division').innerHTML = options(o.divisions, spec.field.division);
+      control('tincture').innerHTML = tinctures(first);
+      control('second').innerHTML = tinctures(second || alternative);
+      control('third').innerHTML = tinctures(third || ['gules','azure','vert'].find(t => ![first,second].includes(t)));
+      control('partition').innerHTML = options(o.lines, spec.field.line || 'plain', '', lineTitle);
+      counts(spec.field.count);
+      control('ordinary').innerHTML = options(o.ordinaries, spec.ordinary?.kind, tr('No ordinary'));
+      control('line').innerHTML = options(o.lines, spec.ordinary?.line || 'plain', '', lineTitle);
+      control('ordinary-tincture').innerHTML = tinctures(spec.ordinary?.tincture || alternative);
+      control('charge').innerHTML = grouped(spec.charge?.kind, tr('No charge'));
+      control('arrangement').innerHTML = options(o.arrangements, spec.charge?.arrangement || 'one', '',
+        key => arrangements[key] ? tr(arrangements[key]) : titled(key));
+      const ink = spec.charge?.tincture || alternative;
+      control('charge-tincture').innerHTML = tinctures(ink) + options(['proper','counterchanged'], ink);
+      for (const [name, list] of Object.entries({helm:o.helms, coronet:o.coronets, compartment:o.compartments,
+        left:o.groups.Beasts, right:o.groups.Beasts})) control(name).innerHTML = options(list, extras[name], tr('None'));
+      control('crest').innerHTML = grouped(extras.crest, tr('None'));
+      control('mantling').innerHTML = options([], '', tr('None')) + tinctures(extras.mantling?.[0], true);
+      control('lining').innerHTML = tinctures(extras.mantling?.[1] || 'argent', true);
+      control('crown').checked = !!extras.crown;
+      control('motto').value = extras.motto || '';
+      gallery();
       enable();
     }
 
     function values() {
-      return {shape: node('le-arms-shape').value, division: node('le-arms-division').value,
-        tincture: node('le-arms-tincture').value, second: node('le-arms-second').value,
-        ordinary: node('le-arms-ordinary').value, line: node('le-arms-line').value,
-        ordinaryTincture: node('le-arms-ordinary-tincture').value, charge: node('le-arms-charge').value,
-        arrangement: node('le-arms-arrangement').value, chargeTincture: node('le-arms-charge-tincture').value};
+      const ornaments = Object.fromEntries(external.filter(k => get(k)).map(k => [k,get(k)]));
+      if (control('crown').checked) ornaments.crown = true;
+      if (get('mantling')) ornaments.mantling = [get('mantling'),get('lining')];
+      return {version:specVersion, shape:get('shape'), division:get('division'), partition:get('partition'),
+        count:get('count'), tincture:get('tincture'), second:get('second'), third:get('third'),
+        ordinary:get('ordinary'), line:get('line'), ordinaryTincture:get('ordinary-tincture'),
+        charge:get('charge'), arrangement:get('arrangement'), chargeTincture:get('charge-tincture'), ornaments};
     }
 
-    /* Only the controls the chosen field can use. */
+    function setValid(value) {
+      valid = value;
+      if (!valid) control('keep').disabled = true;
+      for (const key of ['variation','svg','png']) control(key).disabled = !valid;
+    }
+
     function enable() {
       const v = values(), divided = v.division !== 'plain';
       const imported = Boolean(current?.image);
-      node('le-arms-shape').disabled = imported;
-      node('le-arms-tincture').disabled = imported;
-      node('le-arms-second').disabled = imported || !divided;
-      node('le-arms-ordinary').disabled = imported || divided;
-      node('le-arms-line').disabled = imported || divided || !v.ordinary;
-      node('le-arms-ordinary-tincture').disabled = imported || divided || !v.ordinary;
-      node('le-arms-charge').disabled = imported;
-      node('le-arms-arrangement').disabled = imported || !v.charge;
-      node('le-arms-charge-tincture').disabled = imported || divided || !v.charge;
-      node('le-arms-charge-tincture').title = divided ? tr('A charge on a divided field is counterchanged') : '';
+      control('random').disabled = imported;
+      control('browser').hidden = imported;
+      for (const input of node('le-arms').querySelectorAll('.le-arms-controls :is(select,input)')) input.disabled = imported;
+      control('second').disabled = imported || !divided;
+      control('third').parentElement.hidden = !tierced(v.division);
+      control('partition').parentElement.hidden = !divided;
+      control('ordinary').disabled = imported || divided;
+      control('line').disabled = control('ordinary-tincture').disabled = imported || divided || !v.ordinary;
+      control('arrangement').disabled = control('charge-tincture').disabled = imported || !v.charge;
+      control('lining').disabled = imported || !v.ornaments.mantling;
+      const inks = control('charge-tincture');
+      for (const option of inks.options) {
+        option.hidden = option.disabled = divided ? !['proper','counterchanged'].includes(option.value)
+          : option.value === 'counterchanged';
+      }
+      if (divided && v.chargeTincture !== 'proper') inks.value = 'counterchanged';
+      else if (!divided && v.chargeTincture === 'counterchanged') {
+        inks.value = data.options.tinctures.find(t => t.metal !== data.options.tinctures.find(x => x.id === v.tincture)?.metal).id;
+      }
     }
 
     /* Arms designed but not kept, per realm, house or place, so choosing
@@ -394,9 +524,13 @@
     }
 
     function show() {
+      previewing++;
+      clearTimeout(mottoTimer);
       current = chosen();
       const image = node('le-arms-image');
       if (!current) {
+        setValid(false);
+        control('random').disabled = true;
         shownArms = null;
         savedImage = '';
         node('le-arms-realm').textContent = '';
@@ -415,7 +549,7 @@
       node('le-arms-origin').textContent = current.image ? tr('Your imported picture.')
         : current.authored ? tr('Your arms for this realm.') : tr('Drawn from the realm\'s colour, land and rule.');
       fill(current.spec);
-      valid = !current.image;
+      setValid(!current.image);
       node('le-arms-keep').disabled = true;
       node('le-arms-world').disabled = !current.authored;
       status('');
@@ -440,29 +574,58 @@
       } catch (error) { if (version === epoch) status(error.message); }
     }
 
-    async function changed() {
+    async function download(format) {
+      if (!valid || !current) return;
+      const name = current.name, spec = specFrom(values());
+      try {
+        const response = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/arms/preview`, {
+          method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({spec, format})});
+        if (!response.ok) throw Error(tr('The download could not be made'));
+        const png = format === 'png' && response.headers.get('Content-Type')?.includes('image/png');
+        const drawing = png ? null : await response.json();
+        if (!png && !drawing?.svg) throw Error(tr(drawing?.reason || 'The download could not be made'));
+        const blob = png ? await response.blob() : new Blob([drawing.svg], {type: 'image/svg+xml'});
+        Helpers.saveBlob(blob, `${Helpers.safeFilename(tr('Arms of {name}', {name}))}.${format}`, {document: doc, attach: false});
+      } catch (error) { status(error.message); }
+    }
+
+    async function changed(action) {
+      clearTimeout(mottoTimer);
       enable();
       if (!current) return;
-      const spec = specFrom(values()), version = ++previewing;
-      drafts.set(draftKey(current), spec);
+      const spec = specFrom(values()), version = ++previewing, world = state.activeWorldId;
+      setValid(false);
+      if (!action) drafts.set(draftKey(current), spec);
       status(tr('Drawing…'));
       try {
         const { response, value } = await trackWork(async () => {
           const answer = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/arms/preview`, {
-            method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({spec})});
+            method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({spec,action})});
           return { response: answer, value: await answer.json() };
         }, { region: viewBox(), notice: false });
-        if (version !== previewing) return;
+        if (version !== previewing || state.activeWorldId !== world) return;
         if (!response.ok) throw Error(value.error || tr('These arms could not be drawn'));
-        if (!value.valid) { valid = false; node('le-arms-keep').disabled = true; status(value.reason); return; }
-        valid = true;
+        if (!value.valid) {
+          const reason = value.reason || '';
+          status(reason.includes('one metal and one colour')
+            ? tr('Use a metal and a colour, or choose a fur. Each part needs a different tincture.')
+            : reason.includes('rule of tincture')
+              ? (reason.startsWith('A ') || reason.includes('ordinary') ? tr('The ordinary breaks the rule of tincture') : tr('The charge breaks the rule of tincture'))
+              : reason);
+          return;
+        }
+        if (action) {
+          drafts.set(draftKey(current), value.spec);
+          fill(value.spec);
+        }
+        setValid(true);
         savedImage = '';
         node('le-arms-image').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(value.svg);
         showBlazon(value);
         node('le-arms-keep').disabled = false;
         status(current.group ? tr('Not kept yet: Keep these arms to make them {name}’s.', {name: current.name})
           : tr('Not kept yet: Keep these arms to make them the realm\'s.'));
-      } catch (error) { status(error.message); }
+      } catch (error) { if (version === previewing) status(error.message); }
     }
 
     async function keep() {

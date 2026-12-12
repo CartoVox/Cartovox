@@ -96,3 +96,59 @@ def test_arms_are_shown_changed_refused_and_kept(atlas_page, tmp_path):
     page.locator('#le-arms-status').filter(has_text="bears the world's arms again").wait_for()
     kept = {row['id']: row for row in json.loads((world / 'arms' / 'arms.json').read_text())['realms']}
     assert not kept['realm_0']['authored']
+
+
+def test_workshop_search_ornaments_variations_and_downloads(atlas_page, tmp_path):
+    import xml.etree.ElementTree as ET
+    from PIL import Image
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "dossier")
+    _open_lore_section(page, 'Arms')
+    page.locator('#lore-desk-realm').select_option('realm_0')
+    arms = page.locator('#le-arms')
+    def control(name):
+        return arms.locator('#le-arms-' + name)
+    expect(control('blazon')).not_to_be_empty()
+    for key, value in (('shape','swiss'),('division','gyronny'),('count','12'),
+                       ('tincture','or'),('second','gules'),('partition','indented')):
+        control(key).select_option(value)
+    control('browser').locator('summary').click()
+    control('search').fill('lion')
+    page.screenshot(path=tmp_path/'charges.png')
+    control('gallery').get_by_role('button',name='Lion rampant',exact=True).click()
+    control('arrangement').select_option('two in fess')
+    expect(control('blazon')).to_contain_text('two lions rampant in fess counterchanged')
+    arms.locator('.arms-ornaments summary').click()
+    for key, value in (('helm','knight'),('crest','eagle displayed'),('mantling','azure'),
+                       ('left','griffin'),('right','unicorn'),('compartment','rock')):
+        control(key).select_option(value)
+    control('motto').fill('Through wind & water')
+    expect(control('blazon')).to_contain_text('Through wind & water')
+    page.screenshot(path=tmp_path/'ornaments.png')
+    for fmt in ('svg','png'):
+        with page.expect_download() as downloading:
+            control(fmt).click(timeout=6000)
+        file = downloading.value
+        assert file.suggested_filename.endswith('.'+fmt)
+        if fmt == 'svg':
+            assert ET.parse(file.path()).find('.//{*}text').text == 'Through wind & water'
+        else:
+            assert Image.open(file.path()).size == (800,960)
+    control('variation').click()
+    expect(control('charge')).not_to_have_value('lion rampant')
+    expect(control('motto')).to_have_value('Through wind & water')
+    control('keep').click()
+    expect(control('status')).to_contain_text('Kept as the arms')
+    expect(control('motto')).to_have_value('Through wind & water')
+    atlas_page.set_theme('dark')
+    page.evaluate("() => window.__atlasInterfaceLanguage.set('de')")
+    expect(control('blazon')).to_contain_text('Wappenhelm')
+    control('random').click()
+    expect(control('motto')).to_have_value('')
+    expect(control('keep')).to_be_enabled()
+    page.screenshot(path=tmp_path/'random-de.png')
+    assert arms.evaluate('(e) => e.scrollWidth <= e.clientWidth + 1')
+    page.evaluate("() => window.__atlasInterfaceLanguage.set('en')")
+    control('world').click()
+    expect(control('status')).to_contain_text("bears the world's arms again")

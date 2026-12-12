@@ -222,6 +222,9 @@
       add('codex', key, 'view:dossier', label, { essentials });
     }
 
+    // The lore editor mounts this panel and its two image downloads together.
+    add('panel', 'arms-workshop', 'codex:lore', 'Arms of the chosen realm');
+
     // Character dossier dialogs are composed when opened.
     add('panel', 'family-chart', 'codex:gazetteer', 'Family tree');
     add('panel', 'family-editor', 'panel:family-chart', 'Edit relationship');

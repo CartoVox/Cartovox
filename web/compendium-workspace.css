@@ -395,12 +395,6 @@
   #app #tab-dossier .lore-section-footer {
     bottom: calc(0px - var(--space-4)); padding-bottom: var(--space-4);
   }
-  #app #tab-dossier .le-arms-controls .realm-design-fields:not(:first-child) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  #app #tab-dossier .le-arms-controls .realm-design-fields:not(:first-child) .realm-design-wide {
-    grid-column: auto;
-  }
   #app #tab-dossier .realm-design .flag-preview {
     grid-template-columns: minmax(0, 220px) minmax(0, 1fr); align-items: center;
   }
@@ -879,4 +873,41 @@
   .world-reference-section:first-of-type { padding-top: 0; border-top: 0; }
   .world-reference-body { display: grid; gap: var(--space-3); min-width: 0; }
   .world-reference-dossier-title { margin: 0; }
+}
+
+@layer workspaces {
+  #le-arms { container-type: inline-size; }
+  .arms-workbench, .arms-proof { display: grid; min-width: 0; gap: var(--space-3); align-items: start; }
+  .arms-workbench { grid-template-columns: minmax(0, 1fr); }
+  .arms-proof { grid-template-columns: minmax(0, 1fr); }
+  #le-arms .arms-browser { min-width: 0; }
+  #le-arms :is(.arms-browser, .arms-ornaments) > summary { display: block; padding-left: var(--space-5); }
+  #le-arms .realm-design-footer { position: static; }
+  .arms-tools { display: flex; flex-wrap: wrap; justify-content: center; }
+  .arms-workbench .realm-design-fields :is(input[type="text"], input[type="search"]) {
+    min-width: 0; width: 100%; min-height: var(--control-h);
+  }
+  .arms-workbench .realm-design-fields label.arms-crown {
+    display: flex; align-items: center; gap: var(--space-2); cursor: pointer;
+  }
+  .arms-workbench :is(.arms-ornaments, .arms-browser) > summary {
+    padding: var(--space-2) 0; cursor: pointer; font-weight: 600; color: var(--accent);
+  }
+  .arms-workbench [hidden] { display: none !important; }
+  #le-arms-gallery { max-height: 34vh; overflow: auto; overscroll-behavior: contain; }
+  #le-arms-gallery h5 { margin: var(--space-3) 0 var(--space-2); color: var(--ink-2); }
+  .arms-samples { display: grid; gap: var(--space-1); grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr)); }
+  .arms-samples .btn { flex-direction: column; overflow-wrap: anywhere; min-width: 0; padding: var(--space-2); font-size: var(--text-xs); }
+  .arms-samples .btn[aria-pressed="true"] { background: var(--accent-dim); border-color: var(--accent); }
+  .arms-samples svg { display: block; width: 3rem; height: 3rem; }
+  @container (min-width: 540px) {
+    .arms-workbench { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--space-4); }
+    .arms-proof {
+      position: sticky; top: calc(var(--lore-desk-head-h) + var(--space-1));
+      gap: var(--space-2);
+    }
+    .realm-design .arms-proof .le-arms-view { grid-template-columns: minmax(0, 1fr); text-align: center; }
+    .realm-design .arms-proof .le-arms-view img { width: min(100%, 18vh); }
+    .arms-proof figcaption { max-height: 13vh; overflow: auto; }
+  }
 }

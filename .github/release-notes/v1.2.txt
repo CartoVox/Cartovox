@@ -129,6 +129,7 @@ CartoVox 1.2 follows CartoVox 1.1.5, released on 7 December 2026.
 - A sculpt edit near a lake's outlet that rebuilds only its own area no longer drowns a river valley under the sea where a whole rebuild keeps it as land.
 
 ## Compendium
+- Design arms for realms, houses and places with 15 shields, 30 field divisions, 12 line styles and 164 searchable charges. Add furs, a helm, a crest, supporters and a motto. Try variations and download SVG or PNG before keeping a design. Existing arms stay the same until you edit them.
 - Open a character’s family tree from their dossier. Follow ancestors and descendants across generations, with partners side by side and portraits from character pages. Download the displayed generations as a PNG or a printable vector PDF.
 - Add a parent, partner, child or sibling from a card, or drag one person onto another. Select a line to change the relationship, give it your own name, mark it secret or remove it. Undo restores the character pages too.
 - Bring adoptive, foster and birth families through GEDCOM. The player-safe tree leaves secret relationships out of the chart, PNG and PDF.
