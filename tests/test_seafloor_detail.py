@@ -114,6 +114,25 @@ def test_a_large_river_has_a_canyon_down_the_slope():
     assert all(c["width"] < sd.CANYON_WIDTH[1] + 1e-6 for c in made.canyons)
 
 
+def test_rectangular_shelf_shares_octave_coordinates_and_matches_scattered_samples(monkeypatch):
+    gx, gy = np.meshgrid(np.linspace(-2, 4, 64), np.linspace(10, 16, 48))
+    z = (-800 + 3 * gx + gy).astype(np.float32)
+    low, high = z - 1500, z + 750
+    low[:2] = z[:2]
+    expected = sd.shelf(z.ravel(), low.ravel(), high.ravel(), gx.ravel(), gy.ravel(), 60, 1.)
+    octave = sd.relief_detail._octave
+    sizes = []
+
+    def measured(x, y, *args):
+        sizes.append((x.size, y.size))
+        return octave(x, y, *args)
+
+    monkeypatch.setattr(sd.relief_detail, '_octave', measured)
+    actual = sd.shelf(z, low, high, gx, gy, 60, 1.)
+    np.testing.assert_array_equal(actual.ravel(), expected)
+    assert sizes == [(64, 48), (64, 48)]
+
+
 def test_the_shelf_bends_at_its_edge_and_keeps_its_bounds():
     z = np.linspace(-80.0, -2400.0, 200).astype(np.float32)
     low = np.full_like(z, -2400.0)

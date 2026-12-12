@@ -796,10 +796,20 @@ def shelf(z, low, high, gx, gy, columns: int, fade: float) -> np.ndarray:
     z = np.array(z, dtype=np.float32)
     if not near.any():
         return z
-    x, y = np.mod(gx[near], columns), gy[near]
+    # A zoom tile usually covers one small, rectangular part of the shelf.
+    # Read its repeated coordinates once per axis. Keep sparse/projected
+    # samples on their original point list.
+    rectangular = (gx.ndim == 2 and np.count_nonzero(near) > near.size // 2
+                   and np.all(gx == gx[:1]) and np.all(gy == gy[:, :1]))
+    if rectangular:
+        x, y = np.mod(gx[:1], columns), gy[:, :1]
+    else:
+        x, y = np.mod(gx[near], columns), gy[near]
     wander = np.clip((relief_detail._octave(x, y, columns, 1.5, SALT * 17)
                       + 0.5 * relief_detail._octave(x, y, columns, 3.0, SALT * 19)) / 0.9,
                      -1.0, 1.0)
+    if rectangular:
+        wander = wander[near]
     top, span, here = high[near], span[near], z[near]
     reach = span * np.clip(SHELF_REACH + SHELF_REACH_WANDER * wander, 0.1, 0.6)
     # The shelf's own depth below the local top at its edge.
