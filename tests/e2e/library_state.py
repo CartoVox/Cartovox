@@ -1,5 +1,6 @@
 """Reset only the disposable library owned by this browser harness."""
 from pathlib import Path
+import errno
 import shutil
 import threading
 import time
@@ -15,14 +16,36 @@ def reset_library(root):
         if entry.name == OWNER:
             continue
         if entry.is_dir() and not entry.is_symlink():
-            shutil.rmtree(entry)
+            _remove_tree(entry)
         else:
             entry.unlink()
+
+
+def _remove_tree(path, attempts=5):
+    # A map tile drawn ahead can land in a world's .map-tiles between
+    # rmtree listing the folder and removing it (ENOTEMPTY); the pool is
+    # settled first (drain_library_writers), so a second pass finds it empty.
+    for attempt in range(attempts):
+        try:
+            shutil.rmtree(path)
+            return
+        except OSError as exc:
+            if exc.errno not in (errno.ENOTEMPTY, errno.EEXIST) or attempt == attempts - 1:
+                raise
+            time.sleep(0.2 * (attempt + 1))
 
 
 def drain_library_writers(timeout=45.0):
     """Join this pytest process's world workers before replacing its library."""
     deadline = time.monotonic() + timeout
+    # Tiles drawn ahead are written by the map pool's worker processes, not
+    # by a thread here: let the pool finish what it is drawing, then stop it
+    # (the next journey's open starts it again).
+    from world import map_tile_pool
+    pool = map_tile_pool.active()
+    if pool is not None:
+        pool.settle(min(30.0, timeout))
+        pool.stop()
     while True:
         writers = [
             thread for thread in threading.enumerate()
