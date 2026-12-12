@@ -491,14 +491,14 @@ OPEN_QUIET_SECONDS = 1.0
 OPEN_QUIET_LIMIT_SECONDS = 30.0
 
 
-def _idle_open(world_dir: str) -> bool:
+def _idle_open(world_dir: str, limit: float = OPEN_QUIET_LIMIT_SECONDS) -> bool:
     from .low_memory import PROFILE, saved_profile
     from .server_activity import wait_for_quiet
     if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
         return False
     if saved_profile(world_dir) == PROFILE:
         return False
-    if not wait_for_quiet(OPEN_QUIET_SECONDS, OPEN_QUIET_LIMIT_SECONDS):
+    if not wait_for_quiet(OPEN_QUIET_SECONDS, limit):
         return False
     # Not beside a build, an export or a render: they want the memory.
     from .jobs import MEMORY_GATE, REGISTRY
@@ -513,7 +513,9 @@ def warm_dossiers_when_quiet(world_dir: str, log: Callable[[str], None] | None =
     Reuse the readers' own file stamps and eviction limits. Release the shared
     lock between readings so an edit can proceed, and yield to new work.
     """
-    if not _idle_open(world_dir):
+    # A busy first open can still be serving the map at 30 seconds.
+    # Give that first quiet interval longer, without starting beside it.
+    if not _idle_open(world_dir, limit=90.0):
         return
     from .field_source import WorldFieldSource
     from . import food_web, foodways, gazetteer, hazard_maps

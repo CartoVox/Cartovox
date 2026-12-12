@@ -363,7 +363,13 @@ def test_quiet_open_primes_shared_dossier_readings_without_building_pages(tmp_pa
 
     np.savez(tmp_path / "world_data.npz", land=np.ones((4, 8), dtype=bool))
     calls = []
-    monkeypatch.setattr(server_activity, "wait_for_quiet", lambda *_: True)
+    waits = []
+
+    def quiet(seconds, limit):
+        waits.append(limit)
+        return len(waits) > 1 or limit > 30
+
+    monkeypatch.setattr(server_activity, "wait_for_quiet", quiet)
     monkeypatch.setattr(food_web, "presence", lambda *_, **kw: calls.append("food"))
     monkeypatch.setattr(hazard_maps, "available", lambda fields, view: view == "storm_climate")
     monkeypatch.setattr(hazard_maps, "storms", lambda *_: calls.append("storms"))
