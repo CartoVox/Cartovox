@@ -138,12 +138,11 @@ def test_drag_reopen_reset_and_stack_panels(atlas_page, tmp_path):
     pin.click()
     atlas_page.open_world_tool('btn-coast-lab')
     coast = page.locator('#coast-lab-panel')
-    check_panel(page, coast, 'left')
-    tabs = page.locator('.panel-dock-tabs:visible')
-    expect(tabs.get_by_role('button')).to_have_count(2)
-    tabs.locator('[data-panel=editor-toolbar]').click()
-    check_panel(page, panel, 'left')
-    expect(coast).to_be_hidden()
+    # A tool opened beside a pinned one takes the opposite edge, so the two
+    # are compared side by side rather than stacked as tabs (bbfc415d4).
+    assert not overlaps(check_panel(page, coast, 'right'), check_panel(page, panel, 'left'))
+    expect(page.locator('.panel-dock-tabs:visible')).to_have_count(0)
+    # Floated, the pinned tool leaves the left edge to the Coast Lab's own dock.
     grip.press('ArrowRight')
     assert not overlaps(check_panel(page, coast, 'left'), check_panel(page, panel, 'floating'))
     coast.locator('.map-panel-grip').press('ArrowRight')
