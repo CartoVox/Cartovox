@@ -204,6 +204,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     # Rings, a second star and the sibling planets' sky.
     "planetary_system": "orbit",
     "orrery_chart": "orbit",
+    "orrery_editor": "orbit",
     # Seas boiled away past the runaway-greenhouse edge, when asked: the
     # air the climate is solved under.
     "runaway_greenhouse": "climate",
