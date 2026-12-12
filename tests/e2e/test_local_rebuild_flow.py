@@ -136,13 +136,22 @@ def test_a_small_peak_is_reviewed_and_rebuilt_locally(atlas_page):
     assert alternative.inner_text() in ("Rebuild the whole world instead",
                                         "Rebuild the whole world, just as fast here")
     assert alternative.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
-    requests = []
-    page.on("request", lambda request: requests.append(request.post_data_json)
-            if request.url.endswith("/resimulate") else None)
-    page.locator("#text-input-submit").click()
-    page.locator("#generation-step-text").filter(
-        has_text="Rebuilding the area around your edit").wait_for(timeout=60_000)
-    assert requests and requests[0]["rebuild_scope"] == "local"
+    # The first job poll replaces the initial step. Hold the real request
+    # until we have seen the local progress card, then let the rebuild run.
+    submissions = []
+
+    def check_start(route):
+        try:
+            page.locator("#generation-step-text").filter(
+                has_text="Rebuilding the area around your edit").wait_for(timeout=60_000)
+            submissions.append(route.request.post_data_json)
+        finally:
+            route.continue_()
+
+    page.route("**/resimulate", check_start, times=1)
+    with page.expect_response("**/resimulate", timeout=120_000):
+        page.locator("#text-input-submit").click()
+    assert submissions and submissions[0]["rebuild_scope"] == "local"
 
     def solved_locally():
         summary = json.loads((world_dir / "world_summary.json").read_text())
