@@ -113,3 +113,21 @@ def test_failed_second_write_rolls_back_first(tmp_path, monkeypatch):
     with pytest.raises(OSError):
         change(tmp_path, "Rue", None, "spouse", name="Kit")
     assert not pages(tmp_path)["Rue"]["spouses"]
+
+
+@pytest.mark.parametrize("partner", ["married", "betrothed", "lover", "consort", "divorced", "widowed", "oath-bound"])
+def test_gedcom_round_trip_different_parent_sets_and_siblings(tmp_path, partner):
+    from world import gedcom
+    create_character(tmp_path, "Kit")
+    for title, status in (("Rue", "birth"), ("Tam", "birth"), ("Alda", "adopted"), ("Bee", "fostered"),
+                          ("Gale", "illegitimate"), ("Nell", "mentor")):
+        change(tmp_path, None, "Kit", name=title, status=status, secret=title == "Bee")
+    change(tmp_path, "Tam", "Rue", "spouse", status=partner, secret=True)
+    change(tmp_path, "Kit", None, "sibling", name="Lin")
+    text = gedcom.export(tmp_path)
+    assert "2 PEDI adopted" in text and "2 PEDI foster" in text and text.count("1 FAMC ") == 5
+    target = tmp_path / "imported"
+    gedcom.apply(target, text)
+    g = family.world_graph(target)
+    assert g["relations"] == family.world_graph(tmp_path)["relations"]
+    assert not gedcom.plan(target, text)["update"]

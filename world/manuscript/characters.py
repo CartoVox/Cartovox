@@ -59,7 +59,10 @@ def _clean_field(value: Any) -> str:
 def character_page(name: str, fields: Mapping[str, Any], summary: str = "") -> str:
     lines = ["---", f"name: {name}"]
     for key in FIELDS:
-        value = _clean_field(fields.get(key))
+        if fields.get("family_links") and key in {"parents", "spouses"}:
+            value = re.sub(r"\s+", " ", str(fields.get(key) or "")).strip()
+        else:
+            value = _clean_field(fields.get(key))
         if value:
             lines.append(f"{key}: {value}")
     if fields.get("family_links"):

@@ -15,14 +15,16 @@ never overwritten. Applying makes those pages and fills those fields.
 """
 from __future__ import annotations
 
-import os
+from collections import defaultdict
 import re
 from typing import Any, Dict, List, Mapping, Optional, Tuple
+
+from . import family
+from .map_documents import synchronized
 
 MAX_LINE = 240
 MAX_IMPORT_BYTES = 4_000_000
 MAX_IMPORT_PEOPLE = 400
-FILLABLE = ("house", "parents", "spouses", "born", "birthplace", "died", "pronouns")
 _YEAR = re.compile(r"^\d{1,4}( BC)?$")
 _LINE = re.compile(r"^\s*(\d+)\s+(?:(@[^@]+@)\s+)?(\S+)(?:\s(.*))?$")
 
@@ -76,10 +78,16 @@ def families(g: Mapping[str, Any]) -> List[Dict[str, Any]]:
     """Every family in a family graph: its partners (one or two) and children."""
     found: Dict[frozenset, Dict[str, Any]] = {}
     for child, parents in sorted(g.get("parents", {}).items()):
-        key = frozenset(parents)
-        if not key:
-            continue
-        found.setdefault(key, {"partners": sorted(key), "children": []})["children"].append(child)
+        # GEDCOM assigns a pedigree to one entire FAMC. Keep unlike
+        # links separate and never truncate a third parent.
+        groups = defaultdict(list)
+        for parent in parents:
+            link = g.get("relations", {}).get(("parent", parent, child), {})
+            groups[link.get("status", "birth"), bool(link.get("secret"))].append(parent)
+        for group in groups.values():
+            for offset in range(0, len(group), 2):
+                key = frozenset(group[offset:offset + 2])
+                found.setdefault(key, {"partners": sorted(key), "children": []})["children"].append(child)
     for a, others in sorted(g.get("spouses", {}).items()):
         for b in others:
             found.setdefault(frozenset((a, b)), {"partners": sorted((a, b)), "children": []})
@@ -97,7 +105,7 @@ def export(world_dir: str, world_name: str = "") -> str:
     people = g["people"]
     # Only people in a family go in a family file; a lone page is not a tree.
     kin = {key for key, value in g["parents"].items() if value} | {p for v in g["parents"].values() for p in v}
-    kin |= set(g["spouses"])
+    kin |= set(g["spouses"]) | set(g.get("siblings", {}))
     order = sorted(kin, key=lambda key: (str(people[key]["name"]).casefold(), key))
     xref = {key: f"@I{index + 1}@" for index, key in enumerate(order)}
     rows = families(g)
@@ -127,18 +135,25 @@ def export(world_dir: str, world_name: str = "") -> str:
             lines += _value_lines(1, "NOTE", f"Character page {paths.get(key) or key}")
         else:
             lines += _value_lines(1, "NOTE", "Named on a character page; no page of their own yet")
+        for sibling in g.get("siblings", {}).get(key, ()):
+            if sibling > key:
+                lines.append(f"1 _CVX_SIBLING {xref[sibling]}")
+                if g["relations"]["sibling", key, sibling].get("secret"):
+                    lines.append("2 _CVX_SECRET Y")
         for index, row in enumerate(rows):
             if key in row["partners"]:
                 lines.append(f"1 FAMS {fam_ref[index]}")
             if key in row["children"]:
                 lines.append(f"1 FAMC {fam_ref[index]}")
-                # PEDI describes the child's link to the whole family, not to a single adult.
-                statuses = {(g["relations"].get(edge_key("parent", p, key)) or {}).get("status")
-                            for p in row["partners"]}
-                if len(statuses) == 1:
-                    pedigree = {"birth": "birth", "adopted": "adopted", "fostered": "foster"}.get(statuses.pop())
-                    if pedigree:
-                        lines.append(f"2 PEDI {pedigree}")
+                link = g["relations"].get(("parent", row["partners"][0], key), {})
+                status = link.get("status", "birth")
+                pedigree = {"birth": "birth", "adopted": "adopted", "fostered": "foster"}.get(status)
+                if pedigree:
+                    lines.append(f"2 PEDI {pedigree}")
+                else:
+                    lines += _value_lines(2, "_CVX_STATUS", status)
+                if link.get("secret"):
+                    lines.append("2 _CVX_SECRET Y")
     for index, row in enumerate(rows):
         lines.append(f"0 {fam_ref[index]} FAM")
         partners = sorted(row["partners"], key=lambda key: 0 if _sex(fields.get(key, {}).get("pronouns")) == "M"
@@ -151,6 +166,12 @@ def export(world_dir: str, world_name: str = "") -> str:
             events = {"married": ("MARR",), "betrothed": ("ENGA",), "divorced": ("MARR", "DIV"),
                       "widowed": ("MARR",)}.get(status, ())
             lines.extend(f"1 {tag} Y" for tag in events)
+            if status not in ("married", "betrothed", "divorced"):
+                lines += _value_lines(1, "_CVX_STATUS", status)
+            if details.get("secret"):
+                lines.append("1 _CVX_SECRET Y")
+        elif len(partners) == 2:
+            lines.append("1 _CVX_COPARENTS Y")
         lines += [f"1 CHIL {xref[child]}" for child in row["children"]]
     lines.append("0 TRLR")
     return "\n".join(lines) + "\n"
@@ -197,6 +218,13 @@ def parse(text: str) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, Dict[str, Any
                     record["fams"].append(value.strip())
                 elif tag == "FAMC":
                     record["famc"].append(value.strip())
+                elif tag == "_CVX_SIBLING":
+                    record.setdefault("siblings", {})[value.strip()] = False
+            elif level == 2 and event == "_CVX_SIBLING" and tag == "_CVX_SECRET":
+                siblings = record["siblings"]
+                siblings[next(reversed(siblings))] = value == "Y"
+            elif level == 2 and event == "FAMC" and tag in ("_CVX_STATUS", "_CVX_SECRET"):
+                record.setdefault(tag, {})[record["famc"][-1]] = value.strip()
             elif level == 2 and tag == "PEDI" and event == "FAMC" and record["famc"]:
                 record.setdefault("pedigrees", {})[record["famc"][-1]] = value.strip().lower()
             elif level == 2 and tag == "DATE" and event in ("BIRT", "DEAT"):
@@ -210,9 +238,59 @@ def parse(text: str) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, Dict[str, Any
                 record["partners"].append(value.strip())
             elif tag == "CHIL":
                 record["children"].append(value.strip())
+            elif tag in ("_CVX_STATUS", "_CVX_SECRET", "_CVX_COPARENTS"):
+                record[tag] = value.strip()
             elif tag in ("MARR", "DIV", "ENGA") and value.strip().upper() != "N":
                 record.setdefault("events", []).append(tag)
     return people, fams
+
+
+def _import_links(people, fams, ids, display, existing):
+    """Resolve references once, then write each pair only on its canonical page."""
+    docs, pairs = defaultdict(dict), set()
+    fields = {row["id"]: row["fields"] for row in existing}
+
+    def add(kind, first, second, status, secret):
+        if first not in ids or second not in ids or ids[first] == ids[second]:
+            return
+        pair = family.edge_key(kind, ids[first], ids[second])
+        _, a, b = pair
+        if pair in pairs:
+            return
+        owner, target = (b, a) if kind == "parent" else (a, b)
+        affected = [b] if kind == "parent" else [a, b]
+        field = {"parent": "parents", "spouse": "spouses"}.get(kind)
+        # Import is fill-only. Do not add a reciprocal shadow capable of
+        # reintroducing a relationship an existing page already controls.
+        if any(fields.get(key, {}).get("family_links") or (field and fields.get(key, {}).get(field))
+               for key in affected):
+            return
+        pairs.add(pair)
+        docs[owner].setdefault("links", []).append({"kind": kind, "id": target, "status": status, "secret": secret})
+        if field:
+            for key in affected:
+                docs[key].setdefault(field, []).append(display[a if key == b else b])
+
+    for ref, person in people.items():
+        for other, secret in person.get("siblings", {}).items():
+            add("sibling", ref, other, "sibling", secret)
+        for fam in person["famc"]:
+            if fam in fams and ref not in fams[fam]["children"]:
+                fams[fam]["children"].append(ref)
+    for ref, row in fams.items():
+        partners = list(dict.fromkeys(row["partners"]))
+        for child in row["children"]:
+            person = people.get(child, {})
+            pedigree = person.get("pedigrees", {}).get(ref, "birth")
+            status = person.get("_CVX_STATUS", {}).get(ref) or {"foster": "fostered"}.get(pedigree, pedigree)
+            for parent in partners:
+                add("parent", parent, child, status, person.get("_CVX_SECRET", {}).get(ref) == "Y")
+        if len(partners) == 2 and row.get("_CVX_COPARENTS") != "Y":
+            events = row.get("events", [])
+            status = "divorced" if "DIV" in events else "married" if "MARR" in events else (
+                "betrothed" if "ENGA" in events else "married")
+            add("spouse", *partners, row.get("_CVX_STATUS") or status, row.get("_CVX_SECRET") == "Y")
+    return docs
 
 
 def plan(world_dir: str, text: str) -> Dict[str, Any]:
@@ -231,13 +309,22 @@ def plan(world_dir: str, text: str) -> Dict[str, Any]:
         for name in [row["name"], row["id"], *(row.get("aliases") or [])]:
             by_name.setdefault(str(name).casefold(), row)
     names = {ref: person["name"] or person["given"] or ref.strip("@") for ref, person in people.items()}
+    from .manuscript.storage import clean_title
+    ids, display = {}, {}
+    for ref, name in names.items():
+        if not name.strip():
+            continue
+        page = by_name.get(name.casefold())
+        key = page["id"] if page else clean_title(name, what="Character name")
+        ids[ref], display[key] = key, page["name"] if page else key
+    docs = _import_links(people, fams, ids, display, existing)
     create, update, skipped = [], [], []
     for ref, person in sorted(people.items(), key=lambda item: names[item[0]].casefold()):
-        parents = [names[p] for fam in person["famc"] for p in (fams.get(fam) or {}).get("partners", []) if p in names]
-        spouses = [names[p] for fam in person["fams"] for p in (fams.get(fam) or {}).get("partners", [])
-                   if p in names and p != ref]
-        wanted = {"house": person["surname"], "parents": ", ".join(dict.fromkeys(parents[:2])),
-                  "spouses": ", ".join(dict.fromkeys(spouses)), "born": person["born"], "birthplace": person.get("birthplace", ""),
+        data = docs.get(ids.get(ref), {})
+        wanted = {"house": person["surname"], "parents": ", ".join(data.get("parents", [])),
+                  "spouses": ", ".join(data.get("spouses", [])),
+                  "family_links": family.encode_links(data) if data else "",
+                  "born": person["born"], "birthplace": person.get("birthplace", ""),
                   "died": person["died"],
                   "pronouns": {"M": "he/him", "F": "she/her"}.get(person["sex"], "")}
         wanted = {key: value for key, value in wanted.items() if value}
@@ -257,41 +344,30 @@ def plan(world_dir: str, text: str) -> Dict[str, Any]:
             "create": create, "update": update, "skipped": skipped}
 
 
-def _fill_page(world_dir: str, page_id: str, fill: Mapping[str, str]) -> None:
-    """Add front-matter lines for empty fields of one character page."""
-    from .manuscript.characters import CHARACTERS_DIR, _FRONT_RE, _clean_field, parse_front_matter
-    from .manuscript.storage import _atomic_write_text, _inside, _read_text
-    root = os.path.realpath(os.path.join(world_dir, CHARACTERS_DIR))
-    path = os.path.realpath(os.path.join(root, page_id + ".md"))
-    if not _inside(root, path) or not os.path.isfile(path):
-        raise ValueError(f"No character page {page_id!r}")
-    text = _read_text(path)
-    current = parse_front_matter(text)
-    added = [f"{key}: {_clean_field(value)}" for key, value in fill.items()
-             if key in FILLABLE and not current.get(key) and _clean_field(value)]
-    if not added:
-        return
-    match = _FRONT_RE.match(text)
-    if match:
-        block = match.group(1)
-        # Drop an empty "key:" line the page already holds for a field we fill.
-        kept = [line for line in block.split("\n")
-                if not (":" in line and line.split(":", 1)[0].strip().lower() in fill and not line.split(":", 1)[1].strip())]
-        text = "---\n" + "\n".join(kept + added) + "\n---\n" + text[match.end():]
-    else:
-        text = "---\n" + "\n".join(added) + "\n---\n" + text
-    _atomic_write_text(path, text)
-
-
+@synchronized
 def apply(world_dir: str, text: str) -> Dict[str, Any]:
-    """Make the pages and fill the fields :func:`plan` lists."""
-    from .manuscript.characters import create_character
+    """Publish the same pages as the preview as a single versioned batch."""
+    from .family_edits import _publish, _rewrite
+    from .manuscript.characters import character_page, list_characters, _clean_field
+    from .manuscript.storage import clean_title
     steps = plan(world_dir, text)
+    current = {row["id"]: row["text"] for row in list_characters(world_dir, snapshot=True)}
+    before, after = {}, {}
     made, filled = [], []
     for row in steps["create"]:
-        made.append(create_character(world_dir, row["name"], row["fields"],
-                                     "Brought in from a GEDCOM family file.")["id"])
+        key = clean_title(row["name"], what="Character name")
+        if key in after or key in current:
+            from .ui_text import Text
+            raise ValueError(Text("That character already has a page. Choose it in the list."))
+        before[key] = None
+        after[key] = character_page(key, row["fields"], "Brought in from a GEDCOM family file.")
+        made.append(key)
     for row in steps["update"]:
-        _fill_page(world_dir, row["id"], row["fill"])
-        filled.append(row["id"])
+        key = row["id"]
+        before[key] = current[key]
+        values = {field: value if field in ("family_links", "parents", "spouses") else _clean_field(value)
+                  for field, value in row["fill"].items()}
+        after[key] = _rewrite(current[key], values)
+        filled.append(key)
+    _publish(world_dir, before, after)
     return {**steps, "made": made, "filled": filled}
