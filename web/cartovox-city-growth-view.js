@@ -5,7 +5,8 @@
  * stages and the stage of every cell of its grid (plan.growth). This reads the finished
  * city back through them: each building stands from the stage of the cell its middle is
  * in, a block from its first building, a street from the earliest ground it runs over,
- * and a wall from the last stage of its era (a hamlet has no wall). Nothing is drawn
+ * and a wall from the last stage of its era (a hamlet has no wall), or from the stage the
+ * history dates its walls in, when that is later. Nothing is drawn
  * that the plan does not have, so an earlier stage shows less of the city, never another
  * city:
  *
@@ -32,6 +33,8 @@ export const TOWN_KINDS=new Set(['hall']);
 /** The share of the standing town a sack or a fire burns. */
 export const BURNT_SHARE=.2;
 /* What says a dated event burnt the town: a Living History sack, or a title that says so. */
+/* What says a dated event raised the town's walls. */
+const WALLED=/\b(walls?|walled|fortified|fortifications)\b/i;
 const BURNS=/\b(sack|sacked|sacking|burn|burns|burned|burnt|fire|razed|razing|plunder|plundered|pillage|pillaged)\b/i;
 
 /** Whether the history's event burnt the town (a sack, a fire). */
@@ -133,7 +136,11 @@ export function readStages(doc,{cache=new Map(),events=[],years=null}={}){
  }
  const walls=(plan.walls||[]).filter(w=>!w.citadel);
  // A wall with no era (a town planned whole) went round the first era's town.
- const wallStage=w=>w.era&&lastOfEra.has(w.era)?lastOfEra.get(w.era):(lastOfEra.get(g.stages[0].era)??0);
+ const eraStage=w=>w.era&&lastOfEra.has(w.era)?lastOfEra.get(w.era):(lastOfEra.get(g.stages[0].era)??0);
+ // No circuit stands before the stage in which the history first dates walls, when that
+ // is later than its era (never earlier: a wall round ground not yet built is invented).
+ const walledIn=years?events.findIndex(list=>(list||[]).some(e=>WALLED.test(String(e?.title||'')))):-1;
+ const wallStage=w=>{const k=eraStage(w);return walledIn>=0?Math.max(k,walledIn):k;};
  const stages=g.stages.map((st,k)=>{
   let people=0;
   for(const d of districts){
@@ -152,4 +159,41 @@ export function readStages(doc,{cache=new Map(),events=[],years=null}={}){
    lines:[...streets.filter(s=>s.stage>k).map(s=>s.line),...walls.filter(w=>wallStage(w)>k).map(wallLine).filter(Boolean)]}),
   burntAt:k=>(burntIn.get(k)?.buildings||[]).map(b=>b.ring),
   buildings};
+}
+
+/* A dated event that says the town grew: Living History's own growth and refoundings, or
+   a Chronicle event about its walls, its charter or its market. */
+const GREW=/\b(wall|walls|walled|fortified|fortifications|charter|chartered|market|markets|grew|grown|expanded|enlarged)\b/i;
+export function grows(event){
+ return event?.kind==='grown'||event?.kind==='refounded'||(!event?.founding&&GREW.test(String(event?.title||'')));
+}
+
+/**
+ * The years of a city's `count` stages from what the world's history says grew it:
+ * stage 0 from the founding (or, for a place the history found already standing, from
+ * before it), each later stage from the next dated growth (grows) the history records,
+ * the stages past the last of those spread over the years left, as the first stages of a
+ * town last longest. [{from, to}] (a year or null each), or null when the history dates
+ * no growth: the caller spreads the stages as before (city-growth.js stepYears).
+ */
+export function stageYears(chronicle,count){
+ const c=chronicle||{},num=v=>Number.isFinite(v)?v:null;
+ const founded=num(c.founded),standing=num(c.standing_by),present=num(c.present);
+ const first=founded??standing;
+ if(count<2||first===null)return null;
+ let anchors=[...new Set((c.events||[]).filter(e=>Number.isFinite(e.year)&&e.year>first&&(present===null||e.year<present)&&grows(e)).map(e=>e.year))].sort((a,b)=>a-b);
+ if(!anchors.length)return null;
+ // More growths than stages: as many as there are stages to begin, evenly through them.
+ if(anchors.length>count-1)anchors=Array.from({length:count-1},(_,j)=>anchors[Math.floor(j*anchors.length/(count-1))]);
+ const from=[founded];
+ let prev=first;
+ for(let k=1;k<count;k++){
+  if(k-1<anchors.length&&anchors[k-1]>prev){from.push(anchors[k-1]);prev=anchors[k-1];continue;}
+  if(present===null){from.push(null);continue;}
+  // The stages left after the last growth the history dates, spread to the present.
+  const left=count-k+1,at=prev+Math.round((present-prev)*Math.pow(1/left,.7));
+  from.push(at>prev&&at<present?at:null);
+  if(from[k]!==null)prev=from[k];
+ }
+ return from.map((year,k)=>({from:year,to:k+1<count?(from[k+1]??(k===0&&founded===null?standing:null)):present}));
 }

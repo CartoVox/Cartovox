@@ -198,3 +198,40 @@ out({err:g.err||null,kind:steps?.kind,names:steps?.steps.map(s=>s.title),standin
     # The last stage is the city as planned: nothing masked; people rise to it.
     assert rows['later'][-1] == 0 and rows['later'][0] > rows['later'][1]
     assert abs(rows['people'][-1] - rows['placed']) <= 0.01 * rows['placed']
+
+
+def test_history_dates_the_stages_plans_a_realms_new_town_and_raises_its_walls():
+    rows = run("""
+const view=await import('./web/cartovox-city-growth-view.js');
+const sim=await import('./web/cartovox-city-growth-sim.js');
+const g=await import('./web/city-growth.js');
+const grown={year:930,kind:'grown',title:'Grown: Ardane',source:'living_history',founding:false};
+const walled={year:1300,kind:'other',title:'The walls of Ardane are raised',source:'chronicle',founding:false};
+const years=view.stageYears({founded:812,present:1460,events:[grown,walled]},5);
+const none=view.stageYears({founded:812,present:1460,events:[{year:1000,kind:'battle',title:'A battle',founding:false}]},5);
+// A town a Living History realm founded was laid out; one the world began with was not.
+const founded={founded:812,present:1460,events:[{year:812,kind:'founded',title:'Founded: Ardane',source:'living_history',founding:true}]};
+const ctx=chron=>({version:1,design:{forest_fraction:.2,farm_fraction:.5},chronicle:chron});
+const realm=recipeFor(40000,{seed:11});realm.worldContext=ctx(founded);
+const plain=recipeFor(40000,{seed:11});plain.worldContext=ctx({founded:812,present:1460,events:[]});
+const a=plan.planCity({version:1,recipe:realm}),b=plan.planCity({version:1,recipe:plain});
+const oldTown=p=>p.districts.filter(d=>d.type==='old-town').map(d=>d.pattern);
+// A faith's seat began round its temple.
+const temple=sim.chooseNucleus({recipe:{settlement:{},worldContext:{faith_seat:{name:'X'}}},field:{water:[]}}).kind;
+// Walls the history dates late wait for that stage.
+const late=recipeFor(60000,{seed:11});late.worldContext=ctx({founded:812,present:1460,events:[900,1000,1100].map(year=>({year,kind:'grown',title:'Grown',source:'living_history',founding:false})).concat([{year:1420,kind:'other',title:'New walls round the town',source:'chronicle',founding:false}])});
+const early=recipeFor(60000,{seed:11});early.worldContext=ctx({founded:812,present:1460,events:[]});
+const walls=async r=>{const d=await city.generateCity({version:1,recipe:r});return g.growthSteps(d).steps.map(s=>s.walls.length);};
+out({years,none,planned:[a.layout.growth.planned,b.layout.growth.planned],grid:[oldTown(a),oldTown(b)],temple,
+ late:await walls(late),early:await walls(early)});
+""", timeout=300)
+    assert [y['from'] for y in rows['years']][:2] == [812, 930]
+    assert 1300 in [y['from'] for y in rows['years']] and rows['years'][-1]['to'] == 1460
+    assert rows['none'] is None
+    assert rows['planned'] == [True, False]
+    assert rows['grid'][0] and all(p == 'grid' for p in rows['grid'][0]) and 'grid' not in rows['grid'][1]
+    assert rows['temple'] == 'temple'
+    # The circuits stand at the end of their eras; the town grew in 900, 1000 and 1100
+    # and walled itself in 1420, so no circuit stands before the stage of 1420.
+    assert rows['early'][1] >= 1 and rows['late'][1] == 0
+    assert rows['late'][3] == 0 and rows['late'][4] >= 1

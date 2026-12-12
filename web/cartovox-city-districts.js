@@ -14,6 +14,7 @@
 import {cellCentre,cellOf,traceLoops,loopArea,simplifyIndices,rasterLine,smoothLoop} from './cartovox-city-footprint.js';
 import {portsAlong,hash32} from './cartovox-city-arterials.js';
 import * as Det from './cartovox-settlement-math.js';
+import {plannedTown} from './cartovox-city-growth-sim.js';
 
 /** District types: today's quarters and the city's own. */
 export const DISTRICT_TYPES=['old-town','market','residential','craft','docks','industry','slums','wealthy','temple','civic','university','park','square','green','cemetery','farm','suburb','barracks','warehouse','town'];
@@ -279,6 +280,9 @@ export function autoPattern(type,d,eras,recipe){
  if(['residential','suburb','wealthy','old-town'].includes(type)){
   if(d.slope>.08)return 'contour';
   if(recipe.layout==='grid')return 'grid';
+  // A town the history says was laid out (cartovox-city-growth-sim.js plannedTown) keeps
+  // its founding grid in the old town; what grew round it after is grown.
+  if(d.era===0&&type==='old-town'&&plannedTown(recipe))return 'grid';
   if(recipe.layout==='organic'&&d.era===0)return 'organic';
  }
  switch(type){

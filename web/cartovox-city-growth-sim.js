@@ -31,11 +31,17 @@
 import {travel,bridgeSpan,roughness,growFootprint,nearestBuildable} from './cartovox-city-footprint.js';
 import * as Det from './cartovox-settlement-math.js';
 
+/* A Chronicle founding whose title says the town was laid out, not grown. */
+const LAID_OUT=/\b(laid out|planned|plantation|colony|colonia|chartered|bastide)\b/i;
+
 /** Whether a town was laid out at its founding (a grid on its main road) rather than grown:
-    the recipe's grid layout, or a founding the world's history makes a planned one
-    (settlement.planned, world/settlement_context.py). */
+    the recipe's grid layout, or what the world's history says of its founding
+    (recipe.worldContext.chronicle, world/city_chronicle.py): a town a Living History
+    realm founded, or a Chronicle founding whose title says it was laid out. */
 export function plannedTown(recipe){
- return recipe?.layout==='grid'||recipe?.settlement?.planned===true;
+ if(recipe?.layout==='grid')return true;
+ const events=recipe?.worldContext?.chronicle?.events;
+ return Array.isArray(events)&&events.some(e=>e?.founding&&(e.source==='living_history'&&e.kind==='founded'||LAID_OUT.test(String(e.title||''))));
 }
 
 /** Nucleus kinds, as the lore names them. */
@@ -67,7 +73,8 @@ export function roadBearings(recipe){
  * are the planner's own centres (harbourCentre, bridgeheadCentres); `field` the ground.
  * A port's harbour first; then a river at the centre or a road that crosses one (a ford
  * or bridge); then a seat's castle on the highest buildable ground near the centre, when
- * the ground rises enough to be worth holding; then a holy site's temple; else the
+ * the ground rises enough to be worth holding; then a faith's seat (worldContext.faith_seat)
+ * round its temple; else the
  * crossroads of its roads.
  */
 export function chooseNucleus({recipe,field,grid,harbour=null,bridgeheads=[]}){
@@ -79,7 +86,7 @@ export function chooseNucleus({recipe,field,grid,harbour=null,bridgeheads=[]}){
   const top=highGround(grid,[0,0],400);
   if(top)return {kind:'castle',point:top.point,why:'high ground worth holding'};
  }
- if(s.holySite||s.temple==='holy')return {kind:'temple',point:[0,0],why:'a holy place'};
+ if(recipe?.worldContext?.faith_seat)return {kind:'temple',point:[0,0],why:'a holy place'};
  return {kind:'crossroads',point:[0,0],why:roadBearings(recipe).length>=2?'where its roads met':'its first well and market'};
 }
 

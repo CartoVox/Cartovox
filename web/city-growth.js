@@ -22,7 +22,7 @@
 import {decodeChunk} from './cartovox-city-doc.js';
 import {styleFor} from './cartovox-city-art-styles.js';
 import {growthPhases,PHASES} from './cartovox-settlement-growth.js';
-import {hasStages,readStages} from './cartovox-city-growth-view.js';
+import {hasStages,readStages,stageYears} from './cartovox-city-growth-view.js';
 import {cityFeatures} from './city-sheet.js';
 import {FrameLayer,pathOf,svgNode} from './city-layers.js';
 
@@ -77,7 +77,8 @@ export function growthSteps(doc,{cache=new Map()}={}){
  // A city that grew (CB2): its stages, read from the growth its plan keeps
  // (cartovox-city-growth-view.js), dated where the history dates the place.
  if(hasStages(plan)){
-  const count=plan.growth.stages.length,years=stepYears(chronicle,count);
+  // Each stage begins at the next growth the history dates, where it dates any.
+  const count=plan.growth.stages.length,years=stageYears(chronicle,count)||stepYears(chronicle,count);
   const events=years?plan.growth.stages.map((_,k)=>stepEvents(chronicle,years,k)):[];
   const read=readStages(doc,{cache,events,years});
   const eraIndex=new Map(eras.map((e,i)=>[e.id,i]));
