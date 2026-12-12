@@ -376,16 +376,17 @@ def test_stellar_neighbourhood_map_edits_sky_and_print(atlas_page, tmp_path):
     launch.click()
     picker.select_option("a1")
     expect(field("name")).to_have_value("Bell & Finch")
+    stem = "Sternennachbarschaft" if window == "minimum" else "stellar-neighbourhood"
     for fmt in ("svg", "png"):
         with page.expect_download() as download:
             button(fmt).click()
-        name = f"stellar-neighbourhood.{fmt}"
+        name = f"{stem}.{fmt}"
         assert download.value.suggested_filename == name
         download.value.save_as(tmp_path / name)
-    chart = ET.parse(tmp_path / "stellar-neighbourhood.svg").getroot()
+    chart = ET.parse(tmp_path / f"{stem}.svg").getroot()
     assert {"Bell & Finch","Cairn"} <= {el.text for el in chart.findall(".//{*}text")}
     assert len(chart.findall(".//{*}circle")) == picker.locator("option").count()+5
-    assert Image.open(tmp_path / "stellar-neighbourhood.png").size == (2020,1320)
+    assert Image.open(tmp_path / f"{stem}.png").size == (2020,1320)
     with page.expect_response("**/observatory?*neighbours=1*") as response:
         button("sky").click()
     expect(page.locator("#sky-neighbour-check")).to_be_checked()
