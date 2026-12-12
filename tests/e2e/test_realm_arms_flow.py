@@ -144,6 +144,7 @@ def test_workshop_search_ornaments_variations_and_downloads(atlas_page, tmp_path
     atlas_page.set_theme('dark')
     page.evaluate("() => window.__atlasInterfaceLanguage.set('de')")
     expect(control('blazon')).to_contain_text('Wappenhelm')
+    expect(control('origin')).to_have_text('Dein Wappen für dieses Reich.')
     control('random').click()
     expect(control('motto')).to_have_value('')
     expect(control('keep')).to_be_enabled()

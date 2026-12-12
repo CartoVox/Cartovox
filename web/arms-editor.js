@@ -26,7 +26,7 @@
       .replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const LINE_LABELS = {plain: 'Straight line', wavy: 'Wavy line'};
   // "Key" alone is a map's key; the charge is the object.
-  const MESSAGES = Object.fromEntries(['Scroll','Ring','Label','Lock','Quarter','Key','English']
+  const MESSAGES = Object.fromEntries(['Scroll','Ring','Label','Lock','Quarter','Key','English','Horse','Rose','Apple','Arrow']
     .map(word => [word.toLowerCase(), word+'|arms']));
   const lineTitle = line => tr(LINE_LABELS[line] || line[0].toUpperCase()+line.slice(1)+' line');
   const tierced = division => division.startsWith('tierced') || division === 'per pall inverted';
@@ -65,6 +65,19 @@
     // controls are editing (`current.group` set) instead of the realm's.
     let more = null, shownArms = null, savedImage = '';
     const words = row => globalThis.AtlasInterfaceLanguage?.blazon?.(row) ?? row.blazon;
+    function showSubject(row) {
+      control('image').alt = tr('Arms of {name}', {name: row.name});
+      control('realm').textContent = row.name;
+      if (row.group) {
+        node('le-arms-origin').textContent = row.image ? tr('Your imported picture for {name}.', {name: row.name})
+          : row.authored ? tr('Your arms for {name}.', {name: row.name})
+            : (row.group === 'houses' ? tr('Drawn from the house’s realm and the meaning of its name.')
+              : tr('Drawn from its realm’s colour and its own charge.'));
+      } else {
+        node('le-arms-origin').textContent = row.image ? tr('Your imported picture.')
+          : row.authored ? tr('Your arms for this realm.') : tr('Drawn from the realm\'s colour, land and rule.');
+      }
+    }
     function showBlazon(row) {
       shownArms = row;
       // An imported picture has no blazon of its own; the drawn design's
@@ -177,6 +190,7 @@
       doc.defaultView?.addEventListener?.('atlas:interface-language-changed', () => {
         if (shownArms) showBlazon(shownArms);
         if (current && data) {
+          showSubject(current);
           const draft = drafts.get(draftKey(current));
           fill(draft || current.spec);
           if (draft) changed();
@@ -278,13 +292,8 @@
       current = {...row, group};
       savedImage = '';
       node('le-arms-image').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(row.svg);
-      node('le-arms-image').alt = tr('Arms of {name}', {name: row.name});
-      node('le-arms-realm').textContent = row.name;
+      showSubject(current);
       showBlazon(row);
-      node('le-arms-origin').textContent = row.image ? tr('Your imported picture for {name}.', {name: row.name})
-        : row.authored ? tr('Your arms for {name}.', {name: row.name})
-          : (group === 'houses' ? tr('Drawn from the house’s realm and the meaning of its name.')
-            : tr('Drawn from its realm’s colour and its own charge.'));
       fill(row.spec);
       setValid(!row.image);
       node('le-arms-keep').disabled = true;
@@ -543,11 +552,8 @@
       const stamp = current.image ? `${current.image.file}:${epoch}` : current.blazon;
       savedImage = `/api/worlds/${encodeURIComponent(dataWorld)}/file/${current.path}?v=${encodeURIComponent(stamp)}`;
       showSavedImage();
-      image.alt = tr('Arms of {name}', {name: current.name});
-      node('le-arms-realm').textContent = current.name;
+      showSubject(current);
       showBlazon(current);
-      node('le-arms-origin').textContent = current.image ? tr('Your imported picture.')
-        : current.authored ? tr('Your arms for this realm.') : tr('Drawn from the realm\'s colour, land and rule.');
       fill(current.spec);
       setValid(!current.image);
       node('le-arms-keep').disabled = true;
@@ -576,7 +582,7 @@
 
     async function download(format) {
       if (!valid || !current) return;
-      const name = current.name, spec = specFrom(values());
+      const name = current.name, spec = shownArms?.spec || current.spec;
       try {
         const response = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/arms/preview`, {
           method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({spec, format})});
@@ -630,7 +636,7 @@
 
     async function keep() {
       if (!current || !valid) return;
-      const spec = specFrom(values());
+      const spec = shownArms.spec;
       drafts.delete(draftKey(current));
       if (current.group) {
         const {group, id, name} = current;
