@@ -163,10 +163,18 @@
       const bottom = Math.min(desk.bottom, visual ? visual.offsetTop + visual.height : win.innerHeight);
       if (right <= left || bottom <= top) return;
       const groups = {left: [], right: [], bottom: [], floating: []};
+      // Keep a pinned tool in its dock. Give the comparison tool the
+      // opposite edge for this pairing only, preserving saved positions.
+      const pinned = panels.get(layout.dataset?.worldPinned);
+      const pinnedSide = pinned && visible(pinned.panel) ? zone(pinned) : null;
       for (const e of panels.values()) {
         const shown = (!e.enabled || e.enabled()) && visible(e.panel) && !e.panel.classList.contains('is-panel-collapsed')
           && (e.panel.tagName !== 'DETAILS' || e.panel.open);
-        const side = zone(e);
+        let side = zone(e);
+        if (shown && pinnedSide === side && e !== pinned && !e.instrument && !e.ambient) {
+          if (side === 'left') side = 'right';
+          else if (side === 'right') side = 'left';
+        }
         if (shown && side !== 'home') {
           // Old versions stored displacement from the panel's original CSS
           // position. Capture that origin before applying the new fixed box.
