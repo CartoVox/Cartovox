@@ -149,6 +149,7 @@ def test_gedcom_download_can_be_selected_and_imported(province_page, tmp_path):
     expect(plan).to_contain_text("Alba Keller")
     page.locator("#relations-gedcom-apply").click()
     expect(plan).to_be_empty()
+    expect(page.locator("#relations-export-status")).to_contain_text("Made 1 character pages")
     assert world_graph(world)["people"]["Alba Keller"]["page"]
     reader.set_input_files(file)
     expect(plan).to_contain_text("New character pages: 0")

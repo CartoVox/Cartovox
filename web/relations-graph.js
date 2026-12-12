@@ -180,6 +180,7 @@
     // Drawing relations: on, a drag from one name to another draws a tie,
     // and `pending` is the tie waiting for its name.
     let drawing = false, pending = null, editNote = '';
+    let importReceipt = null;
     let friendly = false, loading = false, movingPoint = null;
     // One entry and its neighbours, the part of the drawing in view, and the
     // section shown ('' is every name together).
@@ -330,8 +331,18 @@
             <label class="btn btn-ghost btn-sm" title="Make character pages from a GEDCOM family file, and fill the empty family fields of pages you have" data-i18n-attrs="title">
               <span data-i18n="Import GEDCOM…">Import GEDCOM…</span><input type="file" id="relations-gedcom-file" accept=".ged,.gedcom,text/plain" hidden></label></div>
           <div id="relations-gedcom-plan"></div>
-          <p class="side-note" id="relations-export-status" role="status" aria-live="polite"></p>
+          <p class="side-note" id="relations-export-status" tabindex="-1" role="status" aria-live="polite"></p>
         </section>`;
+      // The successful write replaces this entire view while the graph
+      // reloads. Announce the result on the new view, with focus restored.
+      if (importReceipt) {
+        if (importReceipt.world === state.activeWorldId) {
+          const {made, filled} = importReceipt;
+          say(target, t('Made {made} character pages and filled {filled}.', {made, filled}));
+          target.querySelector('#relations-export-status').focus();
+        }
+        importReceipt = null;
+      }
       target.querySelectorAll('[data-relations-export]').forEach(button => button.addEventListener('click',
         () => exportWeb(target, button.dataset.relationsExport)));
       target.querySelector('#relations-gedcom-file')?.addEventListener('change', event => readGedcom(target, event.target));
@@ -684,8 +695,10 @@
           try {
             const done = await ask(true);
             host.innerHTML = '';
-            say(target, t('Made {made} character pages and filled {filled}.', {made: done.made.length, filled: done.filled.length}));
+            if (state.activeWorldId !== world) return;
             reset();
+            if (state.activeCodexView !== 'relations') return;
+            importReceipt = {world, made: done.made.length, filled: done.filled.length};
             render();
           } catch (error) { event.target.disabled = false; say(target, error.message); }
         });
