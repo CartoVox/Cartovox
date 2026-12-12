@@ -256,6 +256,101 @@ def test_a_continents_names_are_drawn_opened_found_and_focused(atlas_page):
     assert not page.evaluate("AtlasContinentMaps.instance.isOpen()")
 
 
+@pytest.mark.viewports('desktop', reason='one generated ring checks the catalog reload and both lettering layers')
+def test_ring_name_background_survives_reload_and_changes_the_continent(atlas_page):
+    from playwright.sync_api import expect
+    from tests.e2e.test_map_names_flow import SHOWN
+    from world.config import PlanetConfig
+    from world.continent_generation import generate
+    from world.continents import list_continents
+    from world.flat_closer import sheet_for
+    from world.flat_world import build
+    from world.manager import rebuild_index
+    from world.manifest import ensure_manifest, read_json, record_revision
+    from world.planar_grid import measuring
+    from world.ringworld import settings
+
+    world = atlas_page.server.world_dir.parent / "world_ring_lettering"
+    ring = settings({"flat_width_km": 6000, "flat_height_km": 3000, "ring_rim_height_m": 0})
+    build(PlanetConfig(**ring, width=180, height=90, seed=11, out_dir=str(world)))
+    ensure_manifest(str(world), world_id=world.name, name="Ring lettering", seed=11, project_status="completed")
+    record_revision(str(world), kind="generate", label="Ring",
+                    resolved_config=read_json(str(world / "world_config.json"), {}))
+    with measuring(sheet_for(str(world))):
+        number = list_continents(str(world))["continents"][0]["number"]
+        generate(str(world), number, workers=1)
+    rebuild_index()
+
+    page = atlas_page.page
+    background = page.locator("#map-name-background")
+    opacity = page.locator("#map-name-opacity")
+    plates = page.locator("#map-name-layer .map-name-background")
+
+    def open_names():
+        page.locator("#map-view-menu > summary").click()
+        if page.locator("#map-name-style").get_attribute("open") is None:
+            page.locator("#map-name-style > summary").click()
+
+    def open_ring():
+        atlas_page.reload()
+        page.locator(f'#archive-grid button.card-media-open[data-world-id="{world.name}"]').click()
+        atlas_page.wait_for_map_ready()
+        page.wait_for_function(SHOWN)
+        open_names()
+
+    open_ring()
+    background.select_option("on")
+    # The control is disabled until PATCH and the following /maps read finish.
+    expect(opacity).to_be_enabled()
+    expect(background).to_have_value("on")
+    expect(plates.first).to_have_attribute("fill-opacity", "0.35")
+    opacity.press("ArrowRight")
+    expect(opacity).to_be_enabled()
+    expect(plates.first).to_have_attribute("fill-opacity", "0.4")
+
+    open_ring()
+    expect(background).to_have_value("on")
+    expect(opacity).to_have_value("40")
+    expect(plates.first).to_have_attribute("fill-opacity", "0.4")
+    background.select_option("off")
+    expect(background).to_be_enabled()
+    expect(background).to_have_value("off")
+    expect(opacity).to_be_disabled()
+    expect(plates).to_have_count(0)
+    page.wait_for_function(SHOWN)
+
+    page.locator("#map-view-menu > summary").click()
+    atlas_page.open_world_tool("#btn-continents")
+    page.locator(f'#continents-panel .continent-card[data-continent="{number}"] '
+                 '[data-continent-action="open"]').click()
+    _names_settled(page)
+    assert _drawn(page)
+    open_names()
+    # At rest the names are painted directly on the ground canvas. Observe
+    # a fresh text pass on each change, including the pass without plates.
+    page.evaluate("""() => {
+      const ctx = document.getElementById('continent-canvas').getContext('2d');
+      const {fill, fillText} = ctx;
+      document.addEventListener('cartovox:map-name-style', () => {
+        window.namePaint = {letters: 0, plates: 0};
+      }, true);
+      ctx.fill = function (...args) {
+        if (window.namePaint && Math.abs(this.globalAlpha - 0.4) < 0.001) window.namePaint.plates++;
+        return fill.apply(this, args);
+      };
+      ctx.fillText = function (...args) {
+        if (window.namePaint) window.namePaint.letters++;
+        return fillText.apply(this, args);
+      };
+    }""")
+    for choice in ("on", "off"):
+        background.select_option(choice)
+        expect(background).to_be_enabled()
+        expect(background).to_have_value(choice)
+        page.wait_for_function("() => window.namePaint?.letters > 0")
+        assert page.evaluate("window.namePaint.plates > 0") == (choice == "on")
+
+
 @pytest.mark.viewports('desktop', reason='one generated world, continent and region share a saved name style')
 def test_map_name_style_is_searchable_and_applies_to_each_map(atlas_page):
     from playwright.sync_api import expect
