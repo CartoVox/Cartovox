@@ -123,14 +123,21 @@ def test_the_lexicon_shows_a_roots_names_changes_its_meaning_and_respells_it(atl
 
     choices = json.loads((world / "name_choices.json").read_text())["entities"]
     assert choices["cities:C1"]["selected"] == "Steinhaf"
-    # The root means "the grey sea" now, so the name it locks does too.
-    assert choices["cities:C1"]["meaning"] == "grey sea of the stone"
+    # A respelled generated name keeps following its roots (fc1f25f9f): the
+    # choice locks the spelling, not a meaning; the registry reads the
+    # meaning from the roots, so it says "the grey sea" now.
+    assert choices["cities:C1"].get("respelled_generated") is True
+    assert "meaning" not in choices["cities:C1"]
     stored = json.loads((world / "lexicon.json").read_text())["families"]["vahlen"]["roots"]["hav"]
     assert stored["form"] == "haf" and stored["meaning"] == "the grey sea"
 
     # The saved respelling starts an atlas lettering redraw and reloads
     # the open world when it finishes. Follow the new name after that reload.
     atlas_page.finish_label_refresh()
+    record = next(row for row in json.loads((world / "name_registry.json").read_text())["records"]
+                  if row["id"] == "cities:C1")
+    assert record["gloss"] == "grey sea of the stone"
+    assert record["meaning_source"] == "generated"
 
     # A name opens its place.
     detail = lexicon.locator(".lexicon-detail")
