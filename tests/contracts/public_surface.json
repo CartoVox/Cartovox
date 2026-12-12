@@ -550,6 +550,7 @@
     "id:atlas-pdf-labels": "select",
     "id:atlas-pdf-older": "input",
     "id:atlas-pdf-page": "select",
+    "id:atlas-plates-cue": "button",
     "id:atlas-poster": "a",
     "id:atlas-poster-pages": "select",
     "id:atlas-poster-paper": "select",

@@ -96,6 +96,21 @@ def test_flat_and_disc_worlds_hide_the_projected_world_shape(atlas_page):
         expect(field).to_be_visible()
 
 
+@pytest.mark.viewports('minimum')
+def test_the_plate_list_cue_brings_the_stacked_list_into_view(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('world', 'atlas')
+    cue = page.locator('#atlas-plates-cue')
+    expect(cue).to_be_visible()
+    collections = page.locator('#atlas-collections')
+    assert collections.bounding_box()['y'] >= page.viewport_size['height']
+    cue.click()
+    expect(collections).to_be_visible()
+    box = collections.bounding_box()
+    assert 0 <= box['y'] < page.viewport_size['height']
+
+
 @pytest.mark.viewports('desktop', reason='The stacked tablet places the collections below the plate')
 def test_collections_are_reachable_below_the_docked_atlas(atlas_page):
     page = atlas_page.page

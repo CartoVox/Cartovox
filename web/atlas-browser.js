@@ -1586,6 +1586,10 @@
         if (format) format.disabled = !world?.checked;
         if (projection) projection.disabled = !world?.checked || format?.value === 'rectangular';
       });
+      listen(doc.getElementById('atlas-plates-cue'), 'click', () => {
+        doc.querySelector('#tab-atlas .atlas-layout > .side-panel')
+          ?.scrollIntoView({ block: 'start', inline: 'nearest' });
+      });
       listen(zoomIn, 'click', () => nudgeAtlasZoom(1.25));
       listen(zoomOut, 'click', () => nudgeAtlasZoom(0.8));
       listen(zoomFit, 'click', fitAtlasPlate);
