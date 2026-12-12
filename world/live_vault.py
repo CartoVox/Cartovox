@@ -53,7 +53,7 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from . import vault_sync
 from .manifest import atomic_write_json
-from .windows_safe import atomic_write_bytes
+from .windows_safe import atomic_write_bytes, replace_file
 
 STATE = "live-vault.json"
 KEPT = ".live-vault"
@@ -399,7 +399,7 @@ def _move_aside(folder: str, relative: str) -> None:
     stamp = time.strftime("%Y%m%dT%H%M%S", time.gmtime())
     target = inside(folder, f"{VAULT_STATE}/trash/{stamp}/{relative}")
     os.makedirs(os.path.dirname(target), exist_ok=True)
-    os.replace(source, target)
+    replace_file(source, target)
 
 
 def _changed(world_dir: str) -> None:
@@ -533,7 +533,7 @@ def sync(world_dir: str, choices: Optional[Mapping[str, str]] = None) -> dict:
             stamp = time.strftime("%Y%m%dT%H%M%S", time.gmtime())
             target = inside(codex, f"{vault_sync.TRASH}/{stamp}/{relative}")
             os.makedirs(os.path.dirname(target), exist_ok=True)
-            os.replace(inside(codex, relative), target)
+            replace_file(inside(codex, relative), target)
             changed = True
     folder_moved = {relative for relative, (_, there, base) in moved.items() if there != base}
     waited = {relative for relative in moved

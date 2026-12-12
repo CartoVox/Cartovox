@@ -25,7 +25,6 @@ import json
 import math
 import os
 import re
-import shutil
 import time
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -33,6 +32,7 @@ import numpy as np
 
 from .sculpt_stroke import STROKE_TOOLS
 from .ui_text import Text, sidecars
+from .windows_safe import remove_tree
 
 FILE = "detail_sections.json"
 CACHE_DIR = ".detail-sections"
@@ -195,7 +195,7 @@ def _remove_file(world_dir: str) -> None:
     if os.path.islink(root):
         return
     if os.path.isdir(root):
-        shutil.rmtree(root)
+        remove_tree(root)
 
 
 def _clean(value: Any) -> Dict[str, Any]:
@@ -664,7 +664,7 @@ def _cache_dir(world_dir: str, ident: str) -> str:
 def _drop_cache(world_dir: str, ident: str) -> None:
     folder = _cache_dir(world_dir, ident)
     if os.path.isdir(folder) and not os.path.islink(folder):
-        shutil.rmtree(folder)
+        remove_tree(folder)
 
 
 def _status(section: Mapping[str, Any], stale: bool) -> Tuple[Text, Optional[Text]]:

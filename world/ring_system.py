@@ -50,6 +50,7 @@ from .ringworld import (
     settings as ring_settings,
 )
 from .ui_text import Text, language
+from .windows_safe import replace_file
 
 SCHEMA_VERSION = 1
 SYSTEM_FILE = "ring_system.json"
@@ -1594,7 +1595,7 @@ def build_system(system: Mapping[str, Any], out_dir: str, *,
                     os.makedirs(os.path.dirname(dst), exist_ok=True)
                     tmp = f"{dst}.tmp.{os.getpid()}"
                     shutil.copy2(src, tmp)
-                    os.replace(tmp, dst)
+                    replace_file(tmp, dst)
             preview_callback(forwarded)
 
         flat_world.build(

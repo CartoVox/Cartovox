@@ -32,6 +32,7 @@ from urllib.parse import urlsplit
 import numpy as np
 
 from .ui_text import Text
+from .windows_safe import replace_file
 
 MAGIC = b"CVXHGT1\0"
 BLOCK_ROWS, BLOCK_COLUMNS = 180, 360
@@ -414,7 +415,7 @@ def _download(row: dict, cancel: threading.Event) -> None:
         if received != size or digest.hexdigest() != row["sha256"]:
             raise ValueError(DAMAGED)
         Pack(temporary)  # a readable pack, not only the right bytes
-        os.replace(temporary, target_folder / row["filename"])
+        replace_file(temporary, target_folder / row["filename"])
         temporary = None
         with _PACKS_LOCK:
             _PACKS.clear()
