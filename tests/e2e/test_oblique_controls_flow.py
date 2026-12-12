@@ -61,12 +61,22 @@ def test_oblique_controls_preview_download_reset_and_return(atlas_page, tmp_path
     with Image.open(target) as image:
         assert image.size == (report['size']['width'], report['size']['height'])
         assert 'tilted 42 degrees' in image.info['Description']
-    # Last focusable item wraps to Close; Escape restores the original action.
-    dialog.get_by_text('About this view', exact=True).focus()
-    page.keyboard.press('Tab')
-    expect(page.locator('#oblique-close')).to_be_focused()
-    page.keyboard.press('Shift+Tab')
-    expect(dialog.get_by_text('About this view', exact=True)).to_be_focused()
+    # Tab stays in the dialog and wraps. After its last item comes the app's
+    # Back, carried into an open dialog (cc385a229); the wrap reaches the
+    # head's Move this panel grip (680f80fa3) and then Close. Shift+Tab walks
+    # back the same way. Escape restores the original action.
+    about = dialog.get_by_text('About this view', exact=True)
+    back = dialog.locator('#app-back')
+    grip = dialog.locator('.oblique-head .map-panel-grip')
+    close = page.locator('#oblique-close')
+    expect(back).to_be_enabled()
+    about.focus()
+    for stop in (back, grip, close):
+        page.keyboard.press('Tab')
+        expect(stop).to_be_focused()
+    for stop in (grip, back, about):
+        page.keyboard.press('Shift+Tab')
+        expect(stop).to_be_focused()
     bounds = dialog.evaluate('(el)=>({width:el.clientWidth, scroll:el.scrollWidth, height:el.getBoundingClientRect().height})')
     assert bounds['scroll'] <= bounds['width'] + 1
     assert bounds['height'] <= atlas_page.viewport['height']
