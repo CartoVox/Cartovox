@@ -181,6 +181,31 @@ class Pack:
         return heights.astype(np.float32), ka & kb & kc & kd
 
 
+    def reach(self, longitude, latitude, fade_deg: float):
+        """How far (0-1) each point is inside the pack's blocks: 0 at the
+        side of a block the pack leaves out (it keeps only blocks with land,
+        so the open sea's are missing), 1 from ``fade_deg`` degrees in,
+        smooth between. The sea floor drawn from the pack eases into the
+        map's own across it instead of stepping on a whole degree (ZM1c)."""
+        x = np.asarray(longitude, np.float64) + 180.0
+        y = 90.0 - np.asarray(latitude, np.float64)
+        column, row = np.floor(x).astype(np.int64), np.floor(y).astype(np.int64)
+        fx, fy = x - column, y - row
+        row = np.clip(row, 0, BLOCK_ROWS - 1)
+        far = np.where(self.present[row, column % BLOCK_COLUMNS], np.inf, 0.0)
+        for dr in (-1, 0, 1):
+            for dc in (-1, 0, 1):
+                if dr == dc == 0:
+                    continue
+                absent = ~self.present[np.clip(row + dr, 0, BLOCK_ROWS - 1), (column + dc) % BLOCK_COLUMNS]
+                if not absent.any():
+                    continue
+                ax = 0.0 if dc == 0 else (fx if dc < 0 else 1.0 - fx)
+                ay = 0.0 if dr == 0 else (fy if dr < 0 else 1.0 - fy)
+                far = np.where(absent, np.minimum(far, np.hypot(ax, ay)), far)
+        t = np.clip(far / float(fade_deg), 0.0, 1.0)
+        return (t * t * (3.0 - 2.0 * t)).astype(np.float32)
+
 # ---------------------------------------------------------------------------
 # The catalogue and what is installed
 # ---------------------------------------------------------------------------

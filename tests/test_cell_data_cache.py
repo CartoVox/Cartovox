@@ -232,3 +232,22 @@ def test_project_metadata_edits_do_not_invalidate_saved_cells(tmp_path):
         manifest.write_text('{"name":"After","notes":"New notes",'
                             '"updated_at":123,"active_revision":"r0001"}')
     assert cell_data.cache_info()['entries'] > 0
+
+
+def test_stacked_fields_read_one_cell_through_every_layer(tmp_path):
+    # ZM1c: an Observed Earth world's lake bits (4, h, w) and the monthly
+    # fields (12, h, w) raised "too many values to unpack": inspecting any
+    # cell of an Observed Earth world failed.
+    path = tmp_path / 'world_data.npz'
+    rng = np.random.default_rng(3)
+    bits = rng.integers(0, 2 ** 63, (4, 37, 65), dtype=np.uint64)
+    months = rng.normal(10, 5, (12, 37, 65)).astype(np.float32)
+    np.savez(path, observed_lake_subcells=bits, temp_monthly=months,
+             elevation=np.zeros((37, 65), np.float32))
+    with cell_data.open_cell_data(path) as data:
+        for row, col in [(0, 0), (31, 33), (36, 64)]:
+            assert int(data['observed_lake_subcells'][2, row, col]) == int(bits[2, row, col])
+            np.testing.assert_array_equal(data['temp_monthly'][:, row, col], months[:, row, col])
+            assert float(data['elevation'][row, col]) == 0.0
+        with pytest.raises(IndexError):
+            data['temp_monthly'][:, 37, 0]

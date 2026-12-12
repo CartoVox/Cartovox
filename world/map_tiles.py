@@ -78,7 +78,7 @@ BLEED = 2
 #: bounds that do not jump at a cell's centre (``_within_cells``).
 #: 32: class edges curved as the coast is up close (``_curved_class_sampler``),
 #: land over sea cells included.
-VERSION = 33
+VERSION = 34
 #: Tile pixels per device pixel the map shows a level at. The map takes the
 #: first level with at least the screen's device pixels (web/map-tiles.js),
 #: so a level is shown at one to two of its pixels a device pixel, about 1.5
@@ -1510,6 +1510,11 @@ def _padded_shore(source, bounds: dict, pad: int, projection: str) -> tuple:
     return np.where(valid, shore, -1.0), valid
 
 
+#: Degrees over which a height pack's sea floor eases into the map's own
+#: toward an open-sea block the pack leaves out (ZM1c).
+PACK_SEA_FADE_DEG = 0.5
+
+
 def _measured_heights(source, sx, sy, scale: float, valid):
     """Real Earth's measured heights at a tile's pixels from the finest
     installed pack (world/earth_heights.py), once a cell is more than a
@@ -1639,15 +1644,16 @@ def _edge_reader(sx, sy, columns: int, scale: float, fallback, salt: int = 0):
 OBSERVED_SHORE_CURVES_FROM = 2.0
 
 
-def _observed_lake_sign(bits, sx, sy, scale: float):
+def _observed_lake_sign(bits, sx, sy, scale: float, keep=None):
     """Observed Earth's measured lakes (sixteen by sixteen bits a cell,
     world/observed_earth.py) as a sign at a tile's pixels, drawn ``scale``
     pixels a cell: the bits round the tile as a smoothed sign at their own
     resolution (world/coastline.py ``sign_field``), read bicubic along the
     lakes' seeded fractal edge once that shows. Read nearest, each bit was a
     square: a lake a few bits wide was a staircase of rectangles with
-    ruler-straight sides at mid zoom (ZM1b). None while a bit is under
-    OBSERVED_SHORE_CURVES_FROM pixels, where nearest is finer than a pixel.
+    ruler-straight sides at mid zoom (ZM1b). ``keep`` (cells) leaves out the
+    lakes of the others. None while a bit is under OBSERVED_SHORE_CURVES_FROM
+    pixels, where nearest is finer than a pixel.
 
     Only a window of bits round the points is read; its margin covers the
     smoothing's and the bicubic's reach, so tiles meet exactly."""
@@ -1672,6 +1678,11 @@ def _observed_lake_sign(bits, sx, sy, scale: float):
     offset = (rows % 16) * 16 + cols % 16
     word = bits[offset // 64, rows // 16, cols // 16]
     water = ((word >> (offset % 64).astype(np.uint64)) & np.uint64(1)).astype(bool)
+    if keep is not None:
+        # Each cell's bits are its own lake's (observed_earth.subcell_grid):
+        # a lake the profile hides is left out bit by bit, and the shown
+        # lakes keep their own curved shores beside it.
+        water &= np.asarray(keep, dtype=bool)[rows // 16, cols // 16]
     if not water.any():
         return np.full(sx.shape, -1.0, dtype=np.float32)
     if water.all():
@@ -1960,9 +1971,18 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
     if measured is not None:
         use, heights = measured
         z_land = np.where(use & land, np.maximum(heights, 1.0), z_land)
-        sea_heights = np.minimum(heights, -1.0)
-        z_sea = np.where(use & ~land, sea_heights, z_sea)
-        lit_sea = np.where(use & ~land, sea_heights, lit_sea)
+        sea = use & ~land
+        if sea.any():
+            # The pack has no block of open sea: its floor eases into the
+            # map's own toward one instead of stepping on the degree line.
+            reach = np.zeros(heights.shape, dtype=np.float32)
+            sx_, sy_ = np.broadcast_arrays(sx, sy)
+            reach[sea] = source.earth_heights.reach(
+                (sx_[sea] + .5) * 360.0 / source.columns - 180.0,
+                90.0 - (sy_[sea] + .5) * 180.0 / source.rows, PACK_SEA_FADE_DEG)
+            sea_heights = np.minimum(heights, -1.0)
+            z_sea = np.where(sea, reach * sea_heights + (1 - reach) * z_sea, z_sea)
+            lit_sea = np.where(sea, reach * sea_heights + (1 - reach) * lit_sea, lit_sea)
     z = np.where(land, z_land, z_sea)
     # A built island's paving at its height, the sea beside it the sea's
     # (world/built_islands.py).
@@ -2024,7 +2044,10 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
         elif source.observed_visible_lakes is None:
             shown_lakes = saved_lakes
         else:
-            shown_lakes = np.where(categorical(source.observed_visible_lakes), saved_lakes, -1.)
+            shown_lakes = _observed_lake_sign(observed_bits, sx, sy, scale,
+                                              keep=source.observed_visible_lakes)
+            if shown_lakes is None:
+                shown_lakes = np.where(categorical(source.observed_visible_lakes), saved_lakes, -1.)
         displayed = SimpleNamespace(lake=shown_lakes > 0, salt_pan=mask(source.displayed.salt_pan))
         hydro = SimpleNamespace(lake=lake, salt_pan=mask(source.salt_pan), land=land,
                                 rivers=[], river_reaches=[], displayed_lakes=displayed,

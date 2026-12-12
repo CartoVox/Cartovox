@@ -157,7 +157,7 @@ class Observations:
             lake_source = "quick_lakes" if shape == (360, 720) and "quick_lakes" in archive else "lakes"
             shore = "quick_" if shape == (360, 720) else ""
             return cls(temperature, rain, koppen_classes(area_classes(archive["koppen"], shape, 0)),
-                       area_classes(archive["land_cover"], shape, 255), archive["rivers"],
+                       _natural(area_classes(archive["land_cover"], shape, 255)), archive["rivers"],
                        archive.get("river_vertices_millideg"), archive.get("river_offsets"), archive.get("river_line_ids"),
                        None, _labels(archive[lake_source], shape), json.loads(str(archive["lake_levels"])),
                        archive.get("sword_flow" if shape == (720, 1440) else "quick_sword_flow")
@@ -261,6 +261,48 @@ class Observations:
                                .03, .12, .03, .02, .2, 0, 0])
         return np.where(valid, mapped, biome).astype(biome.dtype), np.where(
             valid, tree_share[np.minimum(cover, len(keys) - 1)], canopy)
+
+
+#: MODIS IGBP's urban and built-up class.
+IGBP_URBAN = 13
+
+
+def natural_cover(cover: np.ndarray, ground: np.ndarray) -> np.ndarray:
+    """IGBP ``cover`` with each urban cell on ``ground`` given the most
+    common natural class among its eight neighbours (the lowest class on a
+    tie; longitude wraps), filled in from a city's edge to its middle. A
+    city with no natural cover beside it on any side is open grassland."""
+    cover = np.asarray(cover).copy()
+    ground = np.asarray(ground, dtype=bool)
+    todo = ground & (cover == IGBP_URBAN)
+    natural = (cover > 0) & (cover < IGBP_CLASSES) & (cover != IGBP_URBAN)
+    while todo.any():
+        counts = np.zeros((IGBP_CLASSES,) + cover.shape, dtype=np.int16)
+        for dy in (-1, 0, 1):
+            rows = np.clip(np.arange(cover.shape[0]) + dy, 0, cover.shape[0] - 1)
+            for dx in (-1, 0, 1):
+                if dx == dy == 0:
+                    continue
+                c = np.roll(cover[rows], -dx, axis=1)
+                ok = np.roll(natural[rows], -dx, axis=1)
+                for k in np.unique(c[ok & todo]):
+                    counts[k] += (ok & (c == k)).astype(np.int16)
+        best = counts.argmax(axis=0)
+        reached = todo & (counts.max(axis=0) > 0)
+        if not reached.any():
+            break
+        cover[reached] = best[reached]
+        natural |= reached
+        todo &= ~reached
+    cover[todo] = 10  # grassland
+    return cover
+
+
+def _natural(cover: np.ndarray) -> np.ndarray:
+    """The surveyed cover with no city in it (``natural_cover``): Real
+    Earth has no real cities, so urban cover is never saved as Built
+    ground, an author's paving, nor named by the inspector (ZM1c)."""
+    return natural_cover(cover, (cover > 0) & (cover < IGBP_CLASSES))
 
 
 def burn_water(grid, elevation, land, observed, lake_depth):

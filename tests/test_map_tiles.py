@@ -1370,3 +1370,43 @@ def test_measured_lake_shores_are_curves_not_squares_of_bits_at_mid_zoom():
     # Tiles meet exactly: a point reads the same in any window round it.
     part = map_tiles._observed_lake_sign(bits, sx[:120, :150], sy[:120, :150], scale)
     np.testing.assert_array_equal(part, sign[:120, :150])
+
+
+def test_a_hidden_measured_lake_leaves_its_neighbours_curved_shores():
+    # ZM1c: the profile's visible lakes were cut by the nearest cell, a
+    # ruler-straight edge across a lake drawn with curved shores.
+    water = np.zeros((16 * 4, 16 * 6), dtype=bool)
+    water[20:44, 18:46] = True                     # one lake in cells 1-2 x 1-2
+    water[20:44, 50:62] = True                     # a second lake in column 3
+    bits = _lake_bits(water)
+    keep = np.zeros((4, 6), dtype=bool)
+    keep[1:3, 1:3] = True                          # only the first is shown
+    scale = 91.0
+    sx, sy = np.meshgrid(np.arange(0.5, 4.5, 1 / scale), np.arange(0.5, 3.5, 1 / scale))
+    every = map_tiles._observed_lake_sign(bits, sx, sy, scale)
+    shown = map_tiles._observed_lake_sign(bits, sx, sy, scale, keep=keep)
+    second = (sx > 2.8) & (sx < 3.2) & (sy > 1.0) & (sy < 2.0)
+    assert np.all(every[second] > 0) and np.all(shown[second] <= 0)
+    first = (sx > 1.0) & (sx < 2.0) & (sy > 1.0) & (sy < 2.0)
+    np.testing.assert_array_equal(shown[first] > 0, every[first] > 0)
+    # Its shore is the curve, not a cell side: the east shore wanders.
+    rows = (sy[:, 0] > 1.2) & (sy[:, 0] < 2.0)
+    east = shown.shape[1] - 1 - np.argmax((shown[rows] > 0)[:, ::-1], axis=1)
+    assert len(set(east.tolist())) > 2
+
+
+def test_a_height_packs_sea_floor_eases_into_the_open_sea_it_lacks():
+    # ZM1c: the pack keeps only one-degree blocks with land, so its sea
+    # floor stopped on a whole degree beside the open sea's.
+    from world.earth_heights import BLOCK_COLUMNS, BLOCK_ROWS, Pack
+    pack = Pack.__new__(Pack)
+    pack.present = np.zeros((BLOCK_ROWS, BLOCK_COLUMNS), dtype=bool)
+    pack.present[40, 50] = pack.present[40, 51] = True    # 49-51 N, 130-128 W
+    lat = np.full(9, 49.5)
+    lon = np.array([-129.99, -129.75, -129.5, -129.0, -128.5, -128.25, -128.01, -130.2, -128.0 + 1e-9])
+    reach = pack.reach(lon, lat, 0.5)
+    assert reach[0] < 0.01 and reach[6] < 0.01              # at the open sea's side
+    assert reach[2] == 1.0 and reach[3] == 1.0 and reach[4] == 1.0
+    assert 0 < reach[1] < 1 and 0 < reach[5] < 1
+    assert reach[7] == 0.0 and reach[8] == 0.0              # inside a missing block
+    np.testing.assert_array_equal(reach, pack.reach(lon + 360.0, lat, 0.5))

@@ -112,8 +112,11 @@ class _Field:
         self.ndim = len(self.shape)
 
     def __getitem__(self, position):
-        row, col = map(int, position)
-        height, width = self.shape
+        # A stacked field (months, an Observed Earth lake's bit words) is
+        # read [lead, row, col], its lead axis whole in the tile.
+        *lead, row, col = position
+        row, col = int(row), int(col)
+        height, width = self.shape[-2:]
         if not (0 <= row < height and 0 <= col < width):
             raise IndexError('cell is outside the saved field')
         y, x = row // TILE_SIZE * TILE_SIZE, col // TILE_SIZE * TILE_SIZE
@@ -124,11 +127,11 @@ class _Field:
         if tile is None:
             # Decode the exact field, retaining only a small, exact tile.
             # Copy avoids keeping the full grid alive through a NumPy view.
-            tile = self.owner.saved[self.name][y:y + TILE_SIZE, x:x + TILE_SIZE].copy()
+            tile = self.owner.saved[self.name][..., y:y + TILE_SIZE, x:x + TILE_SIZE].copy()
             # Publish only after the entire archive read passes its consistency
             # check. A concurrent writer must not poison the old content key.
             self.owner.remember(key, tile)
-        return tile[row - y, col - x]
+        return tile[(*lead, row - y, col - x)]
 
 
 class _CellData:

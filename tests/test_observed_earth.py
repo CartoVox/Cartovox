@@ -344,3 +344,34 @@ def test_zoomed_lake_shore_uses_surveyed_subcell_positions_across_the_map_seam()
     x = np.array([-.5 + 15.5/16, -.5 + 14.5/16, 1.5 + 15.5/16])
     y = np.full(x.shape, -.5 + 8.5/16)
     assert observed.sample_shoreline(bits,x,y).tolist() == [True,False,True]
+
+
+def test_real_earth_has_no_real_cities():
+    # ZM1c: urban cover (IGBP 13) was saved as Built ground, an author's
+    # paving; it takes the natural cover round it, from the edge inward.
+    import numpy as np
+    from world.observed_earth import IGBP_URBAN, natural_cover
+    cover = np.full((7, 9), 5, dtype=np.uint8)          # mixed forest
+    cover[:, 6:] = 10                                    # grassland east
+    cover[2:5, 2:5] = IGBP_URBAN                         # a 3 x 3 city
+    cover[3, 6] = IGBP_URBAN                             # a town on the line
+    cover[0, 0] = 255                                    # sea or no data
+    ground = (cover > 0) & (cover < 17)
+    out = natural_cover(cover, ground)
+    assert not np.any(out == IGBP_URBAN)
+    assert np.all(out[2:5, 2:5] == 5)                    # the forest round it
+    assert out[3, 6] == 10                               # five grass, three forest
+    assert out[0, 0] == 255
+    unchanged = cover != IGBP_URBAN
+    assert np.array_equal(out[unchanged], cover[unchanged])
+    np.testing.assert_array_equal(out, natural_cover(cover, ground))
+    # A city with no natural ground beside it is open grassland.
+    alone = np.full((3, 3), 255, dtype=np.uint8)
+    alone[1, 1] = IGBP_URBAN
+    assert natural_cover(alone, alone == IGBP_URBAN)[1, 1] == 10
+
+
+def test_the_bundled_cover_holds_no_city():
+    from world.observed_earth import IGBP_URBAN, Observations
+    for shape in ((360, 720), (720, 1440)):
+        assert not (Observations.load(shape).cover == IGBP_URBAN).any()
