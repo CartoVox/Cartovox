@@ -140,6 +140,8 @@ def _journey(atlas_page, world_dir, number, latitude):
     assert saved["graticule"]["parallels"] is True
     assert [line["name"] for line in saved["graticule"]["lines"]] == ["Home parallel"]
     _nothing_clipped(page, "#continent-grid")
+    for card in (page.locator("#continent-grid"), panel):
+        assert card.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
     box = panel.bounding_box()
     width = page.evaluate("window.innerWidth")
     assert box["x"] >= 0 and box["x"] + box["width"] <= width + 0.5, (box, width)
