@@ -353,16 +353,18 @@
 }
 }
 
-/* A flat or disc world's world sheet is the sheet itself, so there is no
-   projected world shape to choose. The form's own sync does the same when
-   the Atlas opens; this keeps the choice gone while a sheet is open. */
-body.flat-world-open #app #atlas-generate-projection-field,
-body.disc-world-open #app #atlas-generate-projection-field { display: none; }
+@layer workspaces {
+  /* A flat or disc world's world sheet is the sheet itself, so there is no
+     projected world shape to choose. The form's own sync does the same when
+     the Atlas opens; this keeps the choice gone while a sheet is open. */
+  body.flat-world-open #app #atlas-generate-projection-field,
+  body.disc-world-open #app #atlas-generate-projection-field { display: none; }
 
-/* Stacked below 1100 px, the plate takes the stage and the plate list follows
-   out of sight. A small cue on the plate's own bar says where it went and
-   takes the reader there; the ordinary side-by-side Atlas has no use for it. */
-#app .atlas-plates-cue { display: none; }
-@media (min-width: 761px) and (max-width: 1099px) {
-  #app .atlas-plates-cue { display: inline-flex; align-items: center; gap: var(--space-1); }
+  /* Stacked below 1100 px, the plate takes the stage and the plate list follows
+     out of sight. A small cue on the plate's own bar says where it went and
+     takes the reader there; the ordinary side-by-side Atlas has no use for it. */
+  #app .atlas-plates-cue { display: none; }
+  @media (min-width: 761px) and (max-width: 1099px) {
+    #app .atlas-plates-cue { display: inline-flex; align-items: center; gap: var(--space-1); }
+  }
 }
