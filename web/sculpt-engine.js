@@ -68,8 +68,10 @@
       sinLon[c] = Math.sin(lon[c]);
       cosLon[c] = Math.cos(lon[c]);
     }
+    // world/planar_grid.py points(): use one continuous plane for texture.
+    const noiseScale = sheet ? Math.sqrt(sheet.width_km * sheet.height_km / (4 * Math.PI)) : 0;
     return Object.freeze({
-      w, h, sheet, outside, size: w * h, radiusKm: radius, latDeg, lonDeg, lat, lon,
+      w, h, sheet, outside, noiseScale, size: w * h, radiusKm: radius, latDeg, lonDeg, lat, lon,
       sinLat, cosLat, sinLon, cosLon, dlatKm, dlonKm, cellAreaKm2,
       gravityMs2: Number.isFinite(gravity) ? gravity : null,
     });
@@ -1010,9 +1012,11 @@
       const row = Math.floor(index / grid.w);
       const column = index - row * grid.w;
       const cl = grid.cosLat[row];
-      const x = cl * grid.cosLon[column];
-      const y = cl * grid.sinLon[column];
-      const z = grid.sinLat[row];
+      const x = grid.sheet ? ((column + .5) * grid.dlatKm - grid.sheet.width_km / 2) / grid.noiseScale
+        : cl * grid.cosLon[column];
+      const y = grid.sheet ? (grid.sheet.height_km / 2 - (row + .5) * grid.dlatKm) / grid.noiseScale
+        : cl * grid.sinLon[column];
+      const z = grid.sheet ? .318 : grid.sinLat[row];
       if (tool === 'noise') {
         next = base + noise.fbm(x, y, z, 4, freq, 2.0, 0.5, offset)
           * amount * weight * strength;

@@ -1216,13 +1216,13 @@
       world/terrain_protection.protection_polygon reads them. */
   function unwrappedCorners(points) {
     if (!Array.isArray(points)) return [];
-    if (geometry?.flatSheet?.()) return [...points, points[0]];
+    const sheet = geometry?.flatSheet?.();
     const corners = [];
     for (const point of points) {
       const lat = Number(point?.lat);
       let lon = Number(point?.lon);
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) return [];
-      if (corners.length) {
+      if (corners.length && (!sheet || sheet.wraps)) {
         const previous = corners[corners.length - 1].lon;
         while (lon - previous > 180) lon -= 360;
         while (lon - previous < -180) lon += 360;
