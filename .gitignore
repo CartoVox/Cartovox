@@ -86,6 +86,8 @@ outputs/
 *.pdf
 !docs/screenshots/*.png
 !docs/screenshots/*.jpg
+# The What's new tour's pictures, shipped with the app (web/whats-new.js).
+!/web/assets/whats-new/*/*.webp
 # The river guide's test map (tests/test_river_guide.py).
 !tests/fixtures/river_guide/*.png
 !docs/scientific-evidence/ocean-currents-2026-09-06/*.md

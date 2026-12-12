@@ -33,85 +33,69 @@
     const WAIT_MS = 8000;
     const POLL_MS = 120;
 
-    // Each illustration is a bundled CartoVox render or a diagram of the control.
-    const ART = Object.freeze({
-      create: () => `<div class="wn-create-rail" aria-hidden="true" data-wn-create-rail>
-        ${['Planet', 'Land', 'Peoples', 'Tongues', 'Tectonics', 'Limits', 'Advanced']
-          .map((label, index) => `<span><svg class="icon" aria-hidden="true"><use href="#i-brief-${label.toLowerCase()}"/></svg>
-            <strong>${t(label)}</strong><small>${t(index ? 'default' : 'From your story')}</small></span>`).join('')}
-      </div>`,
-      privacy: () => `<svg viewBox="0 0 560 350" aria-hidden="true">
-        <rect width="560" height="350" class="wn-board"/>
-        <use href="#i-lock" x="180" y="75" width="200" height="200" class="wn-ink"/>
-      </svg>`,
-    });
-
     /* --- what this version brings -----------------------------------------
-       Each card: its words (catalog messages), its picture, whether Show me
-       needs an open world, and the Show me itself. */
+       Each card: its words (catalog messages), its picture (taken from a
+       world built in CartoVox itself, assets/whats-new/1.2/), whether Show
+       me needs an open world, and the Show me itself. */
+    const PICTURES = 'assets/whats-new/1.2/';
     const FEATURES = Object.freeze([
       {
-        id: 'create',
-        title: 'Set up your world in Create',
-        text: 'Open Planet, Land or another section to set up the world yourself, or write a few sentences. CartoVox reads the story on your computer and shows the settings it can fill from your words. Click any of those settings to review it.',
+        id: 'rings', title: 'Planet + ring',
+        text: 'Build a simulated planet with an inhabited ring in the same sky, or a system of two to five rings round one star. Neighbouring rings cast moving eclipse bands, and a 3D view shows them all turning.',
         needsWorld: false,
       },
       {
-        id: 'history', title: 'Deep Time',
-        text: 'Simulate up to a billion years before looking ahead. See the time estimate before you start.',
-        image: 'start-deep-time.jpg', needsWorld: false,
-      },
-      {
-        id: 'age', title: 'Age my world',
-        text: 'Choose a saved globe and run its plates forward 100 to 400 million years. Keep an era to build a separate world.',
-        image: 'assets/discover/supercontinent/globe.webp', needsWorld: false,
-      },
-      {
-        id: 'follow', title: 'Follow a continent',
-        text: 'Track land as it splits or joins another continent. Timeline markers take you straight to rifts, collisions and ice ages.',
-        image: 'assets/discover/rift-valleys/map.webp', needsWorld: false,
-      },
-      {
-        id: 'film', title: 'Export video / GIF',
-        text: 'Open a saved history and export the whole timeline as an MP4 or GIF. Include event captions to show what happened along the way.',
-        image: 'assets/discover/hotspot-chains/map.webp', needsWorld: false,
-      },
-      {
-        id: 'moons', title: 'Sky setup',
-        text: 'Add up to eight extra moons. See how their combined pull shapes tides and steadies the planet’s tilt, then check whether their orbits hold.',
-        image: 'assets/discover/great-moon/globe.webp', needsWorld: true,
-      },
-      {
-        id: 'detail', title: 'Map detail',
-        text: 'Zoom in on the World map. CartoVox reuses drawing workers and terrain data so new detail appears sooner.',
-        image: 'start-atlas.jpg', needsWorld: true,
-      },
-      {
-        id: 'islands', title: 'Continents & regions',
-        text: 'Continent maps leave sea around the mainland and keep islands at the edge whole. Rebuild an existing continent map to update its frame.',
-        image: 'assets/discover/glasswater-isles/map.webp', needsWorld: true,
-      },
-      {
-        id: 'zoom', title: 'Zoom to a spot',
-        text: 'On the World map, Area preview frames a place. On a continent or region, Zoom to a spot moves the map closer to the point you click.',
-        image: 'start-region.jpg', needsWorld: true,
-      },
-      {
-        id: 'names', title: 'Map names',
-        text: 'Choose the size, font and outline of names in Map appearance. Your world, continent and region exports keep the same lettering.',
-        image: 'assets/discover/fjord-coast/plate.webp', needsWorld: true,
-      },
-      {
-        id: 'chart', title: 'Sea chart poster',
-        text: 'Open a print-ready butterfly sea chart from Make or Export. Soundings, harbours and sea lanes are already selected.',
-        image: 'assets/discover/bellglass-strait/map.webp', needsWorld: true,
-      },
-      {
-        id: 'privacy', title: 'Data & privacy',
-        text: 'Anonymous usage reports are off by default. Preview the next report, turn reporting off or delete what you sent in Settings. Your worlds and writing stay on your computer.',
+        id: 'earth', title: 'Real Earth',
+        text: 'Build Earth itself from Create: Quick or Full Earth, or one of eight regions. Observed Earth adds measured climate and Earth’s own names for seas, ranges and rivers. Lakes hold their water, polar seas keep their ice, and no real cities are placed.',
         needsWorld: false,
       },
-    ].map(feature => Object.freeze({ ...feature, art: ART[feature.id] || (() => `<img src="${feature.image}" alt="" decoding="async">`) })));
+      {
+        id: 'cities', title: 'City styles',
+        text: 'Give a town a style in the City builder: Star fort, Walled medina, Castle town, Roman castrum, Grid capital or As grown. Buildings take their shape from their lot and its wealth, and a city of a million people plans in seconds.',
+        needsWorld: true,
+      },
+      {
+        id: 'family', title: 'Family trees',
+        text: 'Open a character’s family tree from their dossier. Add a parent, partner or child from a card, or drag one person onto another. Adoptive and foster families come in through GEDCOM.',
+        needsWorld: true,
+      },
+      {
+        id: 'arms', title: 'Heraldry workshop',
+        text: 'Design arms for realms, houses and places: 15 shields, 30 divisions, 12 line styles and 164 charges, with helm, crest, supporters and motto. Or import a picture of your own.',
+        needsWorld: true,
+      },
+      {
+        id: 'stars', title: 'Edit the star system',
+        text: 'In Sky & planet, change the star, the planets and their moons on the live orrery. Their orbits move as you edit, before anything is saved.',
+        needsWorld: true,
+      },
+      {
+        id: 'vault', title: 'Live vault',
+        text: 'Link a folder, such as your Obsidian vault, and the Compendium keeps it in step both ways. Edits to CartoVox’s pages come back as lore edits, and nothing is lost when both sides change. Your pages reads the notes you keep there.',
+        needsWorld: true,
+      },
+      {
+        id: 'scenes', title: 'Ready-made scenes',
+        text: 'Start a scene as a Tavern, Market, Castle, Harbour or Battlefield, already furnished and lit for its time of day. A hotspot can hold a note only the game master sees.',
+        needsWorld: true,
+      },
+      {
+        id: 'chronicle', title: 'Living history',
+        text: 'Each event in a history run says what led to it and what followed, and each era tells its own story. Drag events along the years, then print a Player chronicle with no secrets in it.',
+        needsWorld: true,
+      },
+      {
+        id: 'zoom', title: 'Deep zoom',
+        text: 'Zoom far into the World map and the ground stays natural: no blocky cells, no grid lines, and valleys run as continuous grooves.',
+        needsWorld: true,
+      },
+      {
+        id: 'projections', title: 'More projections',
+        text: 'Read the World map, atlas and exports in six projections, or unfold the world as a Dymaxion map with a seam editor. Export twelve monthly satellite-look plates and a looping GIF.',
+        needsWorld: true,
+      },
+    ].map(feature => Object.freeze({ ...feature, image: `${PICTURES}${feature.id}.webp`,
+      art: () => `<img src="${PICTURES}${feature.id}.webp" alt="" decoding="async">` })));
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -258,77 +242,94 @@
         return button;
       }
 
-      // A new Deep Time session has no timeline yet. Offer a saved history or
-      // the simulation controls without starting a job on the author's behalf.
-      async function historyControl(selector, ticket) {
-        await go('history');
-        point(await until(() => visible(selector) || visible('#history-saved')
-          || visible('#history-duration'), ticket));
+      /* The world map's View menu, open, for the controls kept in it. */
+      async function viewMenu(ticket) {
+        await go('studio');
+        const trigger = await until(() => visible('#map-view-menu > summary'), ticket);
+        if (trigger && !trigger.parentElement.open) trigger.click();
+        return trigger;
+      }
+
+      /* A studio that runs in its own page (the City builder, Scene Studio):
+         opened in its frame, the frame outlined and the control to start
+         with outlined inside it. */
+      async function studioPage(path, frameId, selector, ticket) {
+        const world = appState()?.activeWorldId;
+        const opened = await context.openPage?.(`${path}${path.includes('?') ? '&' : '?'}world_id=${encodeURIComponent(world || '')}`);
+        if (!opened || ticket !== showing) return;
+        const frame = await until(() => visible(`#${frameId}`), ticket);
+        point(frame);
+        const inner = await until(() => {
+          const page = frame?.contentDocument;
+          const found = page?.querySelector?.(selector);
+          return found && found.getClientRects?.().length ? found : null;
+        }, ticket);
+        point(inner);
+      }
+
+      /* A Compendium section, opened from its contents. */
+      async function compendium(view, ticket) {
+        await go('dossier');
+        const link = await until(() => doc.querySelector?.(`.codex-nav-link[data-view="${view}"]`), ticket);
+        const group = link?.closest?.('details');
+        if (group && !group.open) group.open = true;
+        link?.click();
+        return link;
       }
 
       const RUN = {
-        async create(ticket) {
-          go('explorer');
-          const control = await until(() => visible('#btn-brief-set'), ticket);
-          control?.click();
-          point(control);
+        async rings(ticket) {
+          await go('archive');
+          const opener = await until(() => visible('#home-start-shapes'), ticket);
+          if (opener && node('home-shapes-menu')?.hidden) opener.click();
+          point(await until(() => visible('[data-open-planet-ring]'), ticket) || opener);
         },
-        history: ticket => historyControl('#history-duration', ticket),
-        async age(ticket) {
-          await go('history');
-          const section = await until(() => visible('#history-age-world > summary'), ticket);
-          if (section) {
-            section.parentElement.open = true;
-            point(section);
-          }
+        async earth(ticket) {
+          await go('explorer');
+          point(await until(() => visible('#btn-create-earth'), ticket));
         },
-        follow: ticket => historyControl('#history-follow-continent', ticket),
-        film: ticket => historyControl('#history-animation-export > summary', ticket),
-        async moons(ticket) {
+        cities: ticket => studioPage('/city-builder.html', 'settlement-frame', '#city-plan-style', ticket),
+        async family(ticket) {
+          await compendium('gazetteer', ticket);
+          // The page redraws when its index arrives: point after that.
+          const ready = () => doc.querySelector?.('[data-gazetteer-action="random"]:not([disabled])');
+          point(await until(() => visible('[data-family-chart]') || (ready() && visible('#gazetteer-search')), ticket)
+            || visible('#gazetteer-search'));
+        },
+        async arms(ticket) {
+          await go('dossier');
+          const button = await until(() => node('btn-open-arms'), ticket);
+          const group = button?.closest?.('details');
+          if (group && !group.open) group.open = true;
+          point(await until(() => visible('#btn-open-arms'), ticket));
+        },
+        async stars(ticket) {
           await openTool('btn-sky-observatory', ticket);
-          const setup = await until(() => visible('#sky-setup-section > summary'), ticket);
-          if (setup) {
-            setup.parentElement.open = true;
-            point(visible('#sky-setup [data-sky-add="moons"]') || setup);
-          }
+          // The editor sits in the Orrery fold, shown once the orrery loads.
+          const orrery = await until(() => node('sky-orrery'), ticket);
+          if (orrery && !orrery.open) orrery.open = true;
+          point(await until(() => visible('#sky-edit-system'), ticket) || visible('#sky-title'));
         },
-        async detail(ticket) {
-          await go('studio');
-          point(await until(() => visible('#btn-zoom-in'), ticket));
+        async vault(ticket) {
+          await go('dossier');
+          const menu = await until(() => node('compendium-transfers'), ticket);
+          if (menu && !menu.open) menu.open = true;
+          const panel = await until(() => node('live-vault-panel'), ticket);
+          if (panel && !panel.open) panel.open = true;
+          point(await until(() => visible('#live-vault-panel > summary'), ticket));
         },
-        async islands(ticket) {
-          await openTool('btn-continents', ticket);
-          const title = await until(() => visible('#continents-title'), ticket);
-          if (title) {
-            title.tabIndex = -1;
-            point(title);
-          }
+        scenes: ticket => studioPage('/scene-studio.html?start=blank', 'scenes-frame', '.scene-quick-start-choice, .scene-starters', ticket),
+        async chronicle(ticket) {
+          await go('chronicle');
+          point(await until(() => visible('#chronicle-player-chronicle') || visible('#chronicle-heading'), ticket));
         },
         async zoom(ticket) {
-          await go('studio');
-          const trigger = await until(() => visible('#map-tools-menu > summary'), ticket);
-          if (trigger) {
-            if (!trigger.parentElement.open) trigger.click();
-            point(await until(() => visible('#btn-region-lens'), ticket));
-          }
+          await viewMenu(ticket);
+          point(await until(() => visible('.map-sharpen-control'), ticket));
         },
-        async names(ticket) {
-          await go('studio');
-          const trigger = await until(() => visible('#map-view-menu > summary'), ticket);
-          if (trigger) {
-            if (!trigger.parentElement.open) trigger.click();
-            node('map-name-style').open = true;
-            point(await until(() => visible('#map-name-size'), ticket));
-          }
-        },
-        async chart(ticket) {
-          await openTool('btn-dl-sea-chart', ticket);
-          point(await until(() => visible('#vector-map-format'), ticket));
-        },
-        async privacy(ticket) {
-          await win.atlasAppSettingsSurface?.open?.('data');
-          point(await until(() => visible('#settings-usage-report-on')
-            || visible('[data-settings-section="data"][aria-current="page"]'), ticket));
+        async projections(ticket) {
+          await viewMenu(ticket);
+          point(await until(() => visible('#map-projection-select'), ticket));
         },
       };
 

@@ -113,6 +113,8 @@
           window,
           state: () => state,
           switchTab,
+          // The City builder and Scene Studio open in their frames.
+          openPage: path => services.embeddedPagesDomain.open(path),
           edition: window.CartoVoxFirstRunTour?.WHATS_NEW_EDITION,
           onOwnWorlds: () => switchTab('archive'),
           markSeen: () => window.CartoVoxFirstRunTour?.markWhatsNewSeen(localStorage),

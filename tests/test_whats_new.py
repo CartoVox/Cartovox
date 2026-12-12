@@ -79,8 +79,8 @@ def test_an_update_offers_the_tour_on_its_card_and_a_newcomer_gets_the_welcome()
     assert result["newcomer"] == {"offered": True, "tour": True, "updates": 0}
     assert result["returning"] == {"offered": True, "tour": False}
     assert result["again"] is False
-    assert result["shown"] == [["0.9.18", "1.1.5", True], ["1.0.1", "1.1.5", True]]
-    assert result["seen"] == "1.1.5"
+    assert result["shown"] == [["0.9.18", "1.2", True], ["1.0.1", "1.2", True]]
+    assert result["seen"] == "1.2"
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -138,3 +138,26 @@ def _visible_index_text():
     return re.sub(r"<[^>]+>", " ", text)
 
 
+
+
+# --- each card: its picture and its six languages ---------------------------
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_every_card_of_this_edition_has_its_picture_and_six_languages():
+    from PIL import Image
+
+    edition = re.search(r"WHATS_NEW_EDITION = '([^']+)'", (WEB / "first-run-tour.js").read_text(encoding="utf-8"))[1]
+    cards = _whats_new()
+    assert 10 <= len(cards) <= 12
+    assert len({card["id"] for card in cards}) == len(cards)
+    with (ROOT / "tools" / "localisation" / "messages.tsv").open(encoding="utf-8", newline="") as handle:
+        rows = {row[0]: row for row in csv.reader(handle, delimiter="\t", quoting=csv.QUOTE_NONE)}
+    for card in cards:
+        # The picture is this edition's, taken from a world built in CartoVox.
+        source = re.search(r'src="([^"]+)"', card["art"])[1]
+        assert source == f"assets/whats-new/{edition}/{card['id']}.webp", card["id"]
+        with Image.open(WEB / source) as picture:
+            assert (picture.format, picture.size) == ("WEBP", (800, 500)), card["id"]
+        for words in (card["title"], card["text"]):
+            row = rows.get(words)
+            assert row and len(row) == 6 and all(cell.strip() for cell in row[1:]), words
