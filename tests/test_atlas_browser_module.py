@@ -64,6 +64,7 @@ def test_atlas_browser_lifecycle_registers_once_and_disposes_in_reverse_order():
         ['add','window','keydown'],
         ["add", "atlas-generate-form", "submit"],
         ["add", "atlas-generate-form", "change"],
+        ["add", "atlas-plates-cue", "click"],
         ["add", "atlas-zoom-in", "click"],
         ["add", "atlas-zoom-out", "click"],
         ["add", "atlas-zoom-fit", "click"],
