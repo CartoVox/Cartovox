@@ -1372,3 +1372,35 @@ def test_a_fit_build_history_entry_names_the_grid_and_peak():
     assert '1\u00a0036\u00a0800 cells' in result
     assert '26.6 km at the equator' in result
     assert 'about 6.3 GB at peak' in result
+
+
+def test_stop_during_update_start_waits_for_server_registration():
+    result = _run_library_async("""
+        const calls = [];
+        let release, starting;
+        const pending = new Promise(resolve => starting = resolve);
+        const strip = {innerHTML:'', hidden:true};
+        const controller = library.create({
+          document:{getElementById:id => id === 'library-version-updates' ? strip : null},
+          state:{savedWorlds:[{id:'old', name:'Ashvale'}]},
+          elements:{archiveGrid:{innerHTML:'', querySelectorAll:()=>[]}},
+          value:String, displayUnit:()=>'', requestConfirmation:async()=>true,
+          fetch:async (url, options={})=>{
+            if (url.endsWith('/version-update') && options.body === '{}') {
+              starting();
+              await new Promise(resolve => release = resolve);
+              calls.push('registered');
+            }
+            if (url.endsWith('/generate/cancel')) calls.push(JSON.parse(options.body).world_id);
+            return {ok:true, json:async()=>url.includes('/generate/status')
+              ? {status:'cancelled'} : {available:true, running:'1.2', worlds:[], entries:[]}};
+          },
+        });
+        const update = controller.updateWorldVersion('old');
+        await pending;
+        const stopping = controller.stopWorldUpdates();
+        release();
+        await Promise.all([update, stopping]);
+        return calls;
+    """)
+    assert result == ["registered", "old"]

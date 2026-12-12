@@ -2121,6 +2121,7 @@
     };
 
     let restoringUpdates = false;
+    let startingUpdate = null;
 
     async function restoreUpdates() {
       if (updates.current || restoringUpdates) return;
@@ -2297,12 +2298,14 @@
         renderUpdateStrip();
         try {
           if (!world.alreadyStarted) {
-            if (world.recovering) await startRecovery(world.id);
-            else await startUpdate(world.id);
+            startingUpdate = world.recovering ? startRecovery(world.id) : startUpdate(world.id);
+            await startingUpdate;
           }
         } catch (error) {
           ending = t('{name} did not start: {error}', { name: updates.currentName, error: error.message });
           break;
+        } finally {
+          startingUpdate = null;
         }
         await loadArchive();
         const result = await waitForUpdate(world.id);
@@ -2447,6 +2450,9 @@
       updates.queue = [];
       renderUpdateStrip();
       try {
+        // Stop is available while the start request is still in flight.
+        // A cancel before registration returns 404 and leaves the job running.
+        if (startingUpdate) await startingUpdate;
         // Restored queued jobs already belong to the server. Removing their
         // cards alone would leave them scheduled after the current one stops.
         for (const worldId of queued) {
