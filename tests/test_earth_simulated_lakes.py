@@ -134,3 +134,33 @@ def test_a_lake_that_fills_its_cells_keeps_its_basin_among_finer_lakes(earth, la
             for name in ("Michikamau", "Saimaa", "Winnipegosis")}
     # Before LK2: 1, 2 and 1 cells held water.
     assert held["Michikamau"] >= 3 and held["Saimaa"] >= 4 and held["Winnipegosis"] >= 2, held
+
+
+def test_a_lake_keeps_its_water_where_its_river_runs_on_into_a_finer_lake(earth, lakes):
+    """Bratsk drained into the Ust-Ilim cell at 291 m and Dubawnt into a pond at 188 (F4).
+
+    The ground now holds Bratsk's four hollows; the simulation still fills
+    one, its overflow crossing the flat reservoir to Ust-Ilim (see the F4
+    note in docs/lake-water-balance-2026-12-10.md)."""
+    grid, _ground, land, drained = earth
+    with oe.open_bundle() as archive:
+        names = json.loads(str(archive["lake_names"]))
+    filled, _ = priority_flood(grid, drained.astype(float), land)
+    held = {name: int(((filled - drained) > 1.0)[(lakes == names.index(name)) & land].sum())
+            for name in ("Bratsk Reservoir", "Dubawnt", "Peipsi", "Mistassini")}
+    # Before F4: 1, 1, 0 and 0 cells held water.
+    assert (held["Bratsk Reservoir"] >= 4 and held["Dubawnt"] >= 3 and held["Peipsi"] >= 2
+            and held["Mistassini"] >= 1), held
+
+
+def test_only_a_lakes_own_outlet_rises_to_its_level():
+    lakes = np.array([[1, 1, 2, 0, 3]])
+    holding = lakes == 1
+    fine = lakes >= 2
+    level = np.array([[50.0, 50.0, 10.0, 0.0, 10.0]])
+    ground = np.array([[40.0, 40.0, 10.0, 5.0, 10.0]])
+    # Lake 1 runs into lake 2's cell; a river from elsewhere passes through lake 3's.
+    flat = np.array([1, 2, 3, -1, 3])
+    out = oe._outlet_shore(ground, lakes, holding, fine, level, flat)
+    assert out[0, 2] == pytest.approx(49.95)
+    assert out[0, 4] == 10.0 and (out[0, :2] == 40.0).all()

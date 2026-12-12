@@ -584,8 +584,53 @@ def drain_mapped_rivers(grid, elevation, land, lake_depth, read=_asset):
     # lakes round Dubawnt and Michikamau drained them dry.
     shore = rim_of(lake & resolved)
     ground = np.where(lake & ~resolved & ~channel, np.maximum(ground, shore), ground)
+    # The same holds on a lake's own outlet: where it runs into a lower lake
+    # finer than the grid, that cell is the outlet at the lake's level, or
+    # it drained the lake above it (Bratsk into the Ust-Ilim cell at 291 m,
+    # Dubawnt into a pond at 188). A river that only passes is left alone.
+    ground = _outlet_shore(ground, lakes, lake & resolved & ~low, lake & ~resolved & channel, level, flat)
     ground = _fill_canopy_pits(grid, ground, land, lake & resolved, lake & ~resolved)
     return np.where(land, ground, elevation).astype(np.asarray(elevation).dtype)
+
+
+def _outlet_shore(ground, lakes, holding, fine, level, flat):
+    """Raise each fine lake cell on a holding lake's outlet, beside its water, to that lake's level.
+
+    ``holding`` marks lake cells that hold water, ``fine`` lake cells finer
+    than the grid that a river runs through and ``flat`` the river network's
+    next cell. A fine cell within RETURN_CELLS of a lake down its river and
+    touching that lake's water stands at the lake's level less 5 cm, as any
+    outlet opens.
+    """
+    shape = lakes.shape
+    ids = lakes.ravel()
+    start = np.flatnonzero((lakes != 0).ravel() & (flat >= 0))
+    owner, step = ids[start], flat[start]
+    cells, owners = [], []
+    for _ in range(RETURN_CELLS):
+        live = step >= 0
+        owner, step = owner[live], step[live]
+        hit = fine.ravel()[step] & (ids[step] != owner)
+        cells.append(step[hit])
+        owners.append(owner[hit])
+        step = flat[step]
+    cells, owners = np.concatenate(cells), np.concatenate(owners)
+    if not cells.size:
+        return ground
+    rows, cols = np.divmod(cells, shape[1])
+    beside = np.zeros(cells.size, bool)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if dx or dy:
+                y = rows + dy
+                inside = (y >= 0) & (y < shape[0])
+                n = np.clip(y, 0, shape[0] - 1) * shape[1] + (cols + dx) % shape[1]
+                beside |= inside & holding.ravel()[n] & (ids[n] == owners)
+    table = np.zeros(int(ids.max()) + 1)
+    table[ids[holding.ravel()]] = level.ravel()[holding.ravel()]
+    out = ground.copy().ravel()
+    np.maximum.at(out, cells[beside], table[owners[beside]] - .05)
+    return out.reshape(shape)
 
 
 def resolved_lake_cells(lakes, share, land):

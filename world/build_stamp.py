@@ -77,7 +77,7 @@ from .ui_text import Text
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 241
+GENERATOR_EPOCH = 242
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -676,6 +676,8 @@ GENERATOR_CHANGES = (
      "Lakes: Real Earth's lake country keeps its basins; generated ranges lose cell-sized pits finer than their relief."),
     (241, "CartoVox 1.2",
      "Ocean trenches keep their full depth, and a rebuilt saved world or ground kept as supplied keeps its single-cell peaks."),
+    (242, "CartoVox 1.2",
+     "Real Earth lakes whose river runs on into a smaller lake hold their water: Dubawnt, Peipsi and Mistassini fill again."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its
@@ -775,6 +777,7 @@ CHANGE_KINDS: Dict[int, Callable[[Mapping[str, Any]], bool]] = {
     226: lambda saved: bool(saved.get("real_earth")),
     232: lambda saved: saved.get("real_earth") == "named",
     237: lambda saved: bool(saved.get("real_earth")),
+    242: lambda saved: bool(saved.get("real_earth")),
     239: lambda saved: saved.get("real_earth") == "observed",
 }
 
