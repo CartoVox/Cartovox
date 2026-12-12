@@ -91,10 +91,10 @@ def read(world_dir, person, up=2, down=2, *, player=False):
     if not player:
         chart["revision"] = revision(world_dir, pages)
         chart["characters"] = [{key: p[key] for key in ("id", "name", "aliases")} for p in pages]
-    paths = {p["id"]: p["path"] for p in pages}
+    by_id = {p["id"]: p for p in pages}
     for node in chart["nodes"]:
-        if node["id"] in paths:
-            node["portrait"] = portrait(world_dir, paths[node["id"]])
+        if node["id"] in by_id:
+            node["portrait"] = portrait(world_dir, by_id[node["id"]])
     return chart
 
 
@@ -105,13 +105,10 @@ def portrait(world_dir, page):
     from urllib.parse import unquote
 
     vault = (Path(world_dir) / "codex").resolve()
-    source = (Path(world_dir) / page).resolve()
+    source = (Path(world_dir) / page["path"]).resolve()
     if not source.is_relative_to(vault):
         return ""
-    try:
-        text = source.read_text(encoding="utf-8")
-    except (OSError, UnicodeError):
-        return ""
+    text = page["text"]
     embeds = re.finditer(r"!\[\[([^\]\n|]+)(?:\|[^\]\n]*)?\]\]|!\[[^\]\n]*\]\((?:<([^>\n]+)>|([^()\n]+))\)", text)
     for embed in embeds:
         target = unquote(next(value for value in embed.groups() if value)).strip()
