@@ -158,8 +158,6 @@ def test_observed_world_sources_reach_the_build_record_and_dossier(atlas_page):
 @pytest.mark.viewports('desktop', 'laptop', 'minimum')
 def test_real_earth_fit_previews_its_grid_and_says_when_it_resamples(atlas_page, monkeypatch):
     gib = 1024 ** 3
-    budget_gb = '17.2'
-    budget = round(float(budget_gb) * 1e9)
     monkeypatch.setattr('world.job_costs.machine_room', lambda: (64 * gib, 64 * gib))
     from world import read_caches
     monkeypatch.setattr(read_caches, 'room_for_work', lambda: (64 * gib, 64 * gib))
@@ -171,15 +169,19 @@ def test_real_earth_fit_previews_its_grid_and_says_when_it_resamples(atlas_page,
     fit = card.locator('[data-earth-tier="fit"]')
     expect(fit).to_be_visible()
     expect(card.locator('.real-earth-fit-budget')).to_be_visible()
-    card.locator('[data-earth-fit-memory]').fill(budget_gb)
-    fit.focus()
-    from world.config import CONFIG
-    from world.generation_preflight import fit_grid
-    chosen = fit_grid(CONFIG, budget_bytes=budget)
-    grid = f"{chosen['width']} × {chosen['height']}"
+    # GR1 measured the peak of a complete 2880 build. 17.2 GB now fits
+    # the native foundation, and a larger budget reaches the finer grid.
+    field = card.locator('[data-earth-fit-memory]')
     status = card.locator('[data-earth-status]')
-    expect(status).to_contain_text('Fit to my memory', timeout=30_000)
-    expect(status).to_contain_text(grid)
-    expect(status).to_contain_text('resamples')
-    expect(card.locator('[data-earth-fit-grid]')).to_have_text(grid)
-    expect(card.locator('[data-earth-fit-memory]')).to_have_value('17.2')
+    for budget_gb, grid, resampled in (('17.2', '1440 × 720', False),
+                                      ('24.5', '2880 × 1440', True)):
+        field.fill(budget_gb)
+        fit.focus()
+        expect(status).to_contain_text('Fit to my memory', timeout=30_000)
+        expect(status).to_contain_text(grid)
+        if resampled:
+            expect(status).to_contain_text('resamples')
+        else:
+            expect(status).not_to_contain_text('resamples')
+        expect(card.locator('[data-earth-fit-grid]')).to_have_text(grid)
+        expect(field).to_have_value(budget_gb)
