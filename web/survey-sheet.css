@@ -2892,9 +2892,9 @@ body.cmdk-open > .ui-tip { display: none; }
 }
 
 }
-/* Cover includes a biome picker and a region picker. Reserve its second
-   row for every group on laptops, so changing tools leaves the pen still. */
-@media (min-width: 1100px) and (max-width: 1400px) {
+/* Cover's biome and region pickers still wrap on a 1440px desktop with
+   Linux fonts. Keep room for both rows when switching groups. */
+@media (min-width: 1100px) and (max-width: 1520px) {
 @layer components {
   #app .wc-strip { min-height: calc(48px + 30px + var(--space-1)); }
 }
