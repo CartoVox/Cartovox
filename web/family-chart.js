@@ -47,6 +47,9 @@
     safe.title = t('Hide secret relations in the chart and its exports.');
     edition.append(safe, ' ', t('Player-safe edition'));
     tools.append(edition);
+    const downloads = document.createElement('div');
+    downloads.className = 'family-chart-downloads';
+    close.before(downloads);
     const exports = [];
     for (const [key, fmt, print] of [['Download PNG', 'png'], ['Download PDF', 'pdf'], ['Print / PDF', 'pdf', true]]) {
       const link = document.createElement('a');
@@ -54,7 +57,7 @@
       link.textContent = link.title = t(key);
       if (print) { link.target = '_blank'; link.rel = 'noopener'; }
       else link.download = 'family-tree.' + fmt;
-      tools.append(link);
+      downloads.append(link);
       exports.push({link, fmt});
     }
     safe.onchange = () => {
