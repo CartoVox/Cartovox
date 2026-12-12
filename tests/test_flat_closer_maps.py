@@ -326,3 +326,62 @@ def test_flat_hexcrawl_and_foundry_grid_share_the_sheet_scale(flat_world, tmp_pa
         scene = next(row["document"] for row in content["scenes"] if row["key"] == "world")
         asset = scene["background"]["src"].removeprefix("modules/")
         assert archive.read(asset) == (world / "maps" / "relief.png").read_bytes()
+
+
+def _ring_continent(open_edges):
+    """A field-held ring's belt (wrapping east-west, open at its two ends)
+    with a continent across its whole width, framed as continents.analyse
+    frames it: the frame rows' sheet y and the belt's half width."""
+    from world import continents as cn
+    from world.planar_grid import PlanarGrid
+    grid = PlanarGrid(240, 40, 50.0, edge="ring")
+    labels = np.zeros((grid.h, grid.w), dtype=np.int32)
+    labels[:, 40:120] = 1                     # land from end to end of the belt
+    with measuring(Sheet(grid.width_km, grid.height_km, wraps=True, wraps_y=False)):
+        cf = cn.frame_landmass_levels(grid, labels, 1, ("standard",), continents=[1],
+                                      open_edges=open_edges)["standard"]
+    f = cf.frame
+    centre = f.lat0 / 180.0 * grid.height_km
+    y = f.y_max_km - (np.arange(f.h) + 0.5) * f.cell_km + centre
+    return f, y, grid.height_km / 2.0
+
+
+def _stretched_rows(y, half):
+    """Frame rows past the belt's end: each reads the edge row back, so it
+    holds the edge's values straight down (the tester's streaks)."""
+    return int(np.sum(np.abs(y) > half))
+
+
+def test_a_field_held_rings_continent_frame_stops_at_the_belts_ends():
+    # Before: the sea margin took the frame ~300 km past each end, where
+    # every frame row read the edge row back (frames.sheet_degrees), so the
+    # map's top and bottom were the edge's cells stretched into columns.
+    f, y, half = _ring_continent(open_edges=False)
+    assert _stretched_rows(y, half) > 0
+    f, y, half = _ring_continent(open_edges=True)
+    assert _stretched_rows(y, half) == 0
+    # Up to the edge: the belt's last Standard cell is in the frame.
+    assert y.max() > half - 2 * f.cell_km and y.min() < -half + 2 * f.cell_km
+    # The long way round is untouched: the frame still wraps the seam.
+    assert f.w * f.cell_km > 80 * 50.0
+
+
+def test_open_sheet_edges_follow_the_rings_air_holder(tmp_path):
+    import json
+    from world.continents import _open_sheet_edges
+
+    def world(name, **config):
+        folder = tmp_path / name
+        folder.mkdir()
+        (folder / "world_config.json").write_text(json.dumps(config))
+        return str(folder)
+
+    ring = {"world_shape": "flat", "flat_edge": "ring"}
+    assert _open_sheet_edges(world("field", **ring, ring_air_holder="field"))
+    assert _open_sheet_edges(world("rimless", **ring, ring_air_holder="walls", ring_rim_height_m=0))
+    # Built rims keep the frames (and saved continent maps) they had.
+    for holder in ("walls", "terraces", "dome"):
+        assert not _open_sheet_edges(world(holder, **ring, ring_air_holder=holder,
+                                           ring_rim_height_m=1500))
+    assert _open_sheet_edges(world("sea", world_shape="flat", flat_edge="sea"))
+    assert not _open_sheet_edges(world("globe", world_shape="globe"))

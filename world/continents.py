@@ -424,6 +424,59 @@ def _edge_clearance_km(grid) -> float:
     return float(grid.cell_km if getattr(grid, "plane", False) else world_cell_km(grid))
 
 
+def _hold_to_sheet(grid, extent, lat0, lon0, std_cell) -> None:
+    """Hold a flat world's frame inside the sheet's edges that do not wrap:
+    a ringworld's two ends, every side of a sheet with a sea or a wall.
+
+    Past such an edge there is no world. A frame point there read the edge
+    row back (frames.sheet_degrees), so a continent map reaching past a
+    ring's end drew each column's edge cell straight down it: stretched
+    streaks of land and sea over the outer few hundred km (tester, a
+    field-held ring with no rim sea, 12 Dec 2026). The frame's rows (and
+    columns) stop at the edge instead; whole Standard cells, so every level
+    keeps sharing the box. A globe and a torus's wrapping axes are left as
+    they are."""
+    if not getattr(grid, "plane", False):
+        return
+    (i0, i1), (j0, j1) = extent["x_cells"], extent["y_cells"]
+    if not getattr(grid, "wraps_y", getattr(grid, "wraps", False)):
+        centre = float(lat0) / 180.0 * float(grid.height_km)
+        top = float(grid.height_km) / 2.0 - centre
+        bottom = -float(grid.height_km) / 2.0 - centre
+        j1 = min(j1, int(math.floor(top / std_cell + 1e-9)))
+        j0 = max(j0, int(math.ceil(bottom / std_cell - 1e-9)))
+    if not getattr(grid, "wraps", False):
+        centre = float(lon0) / 360.0 * float(grid.width_km)
+        east = float(grid.width_km) / 2.0 - centre
+        west = -float(grid.width_km) / 2.0 - centre
+        i1 = min(i1, int(math.floor(east / std_cell + 1e-9)))
+        i0 = max(i0, int(math.ceil(west / std_cell - 1e-9)))
+    if i1 > i0 and j1 > j0:
+        extent["x_cells"], extent["y_cells"] = (int(i0), int(i1)), (int(j0), int(j1))
+
+
+def _open_sheet_edges(world_dir: str) -> bool:
+    """Whether a world's continent frames stop at its sheet's edges
+    (:func:`_hold_to_sheet`): a flat world's sheet, and a ringworld whose
+    ends stand open, held by a transparent field or with no rim. A ring
+    with built rims keeps the frames it has always had: their walls stand
+    at the ends, and their saved continent maps are left exactly as they
+    are."""
+    from types import SimpleNamespace
+    from .grid_for import is_flat, world_config
+    if not world_dir or not is_flat(world_dir):
+        return False
+    config = world_config(world_dir) or {}
+    if config.get("flat_edge") != "ring":
+        return True
+    from .ringworld import rim_height
+    ring = SimpleNamespace(
+        ring_air_holder=config.get("ring_air_holder") or "walls",
+        ring_wall_wear=config.get("ring_wall_wear") or "none",
+        ring_rim_height_m=float(config.get("ring_rim_height_m", 1500.0) or 0.0))
+    return rim_height(ring) <= 0.0
+
+
 def _plane_box(extent, std_cell):
     (i0, i1), (j0, j1) = extent["x_cells"], extent["y_cells"]
     return i0 * std_cell, i1 * std_cell, j0 * std_cell, j1 * std_cell
@@ -532,7 +585,8 @@ def _settle_edges(extent, std_cell, corners, clear, rounds, sphere_km):
 def frame_landmass_levels(grid, labels, label: int, levels: Sequence[str] = LEVEL_ORDER,
                           land: Optional[np.ndarray] = None, *,
                           islands: Sequence[int] = (),
-                          continents: Optional[Sequence[int]] = None) -> Dict[str, ContinentFrame]:
+                          continents: Optional[Sequence[int]] = None,
+                          open_edges: bool = False) -> Dict[str, ContinentFrame]:
     """Frame the landmass ``label`` and nearby ``islands`` at each detail level.
 
     The centre is the middle of the smallest cap holding them
@@ -547,6 +601,9 @@ def frame_landmass_levels(grid, labels, label: int, levels: Sequence[str] = LEVE
     no island, so an island it would cut is taken in whole or left out
     (:func:`_settle_edges`, for up to :data:`WHOLE_ISLAND_ROUNDS` rounds).
     Continents are never taken in: a neighbour may show in part.
+
+    ``open_edges``: the frame stops at the sheet's edges that do not wrap
+    (:func:`_hold_to_sheet`).
     """
     from .frames import LAEAFrame
     labels = np.asarray(labels)
@@ -572,7 +629,11 @@ def frame_landmass_levels(grid, labels, label: int, levels: Sequence[str] = LEVE
         sphere = (float("inf") if getattr(grid, "plane", False)
                   else 2.0 * float(grid.radius_km))
         _settle_edges(extent, std_cell, corners, clear, WHOLE_ISLAND_ROUNDS, sphere)
+        if open_edges:
+            _hold_to_sheet(grid, extent, lat0, lon0, std_cell)
         cut = _edge_islands(corners, _plane_box(extent, std_cell), extent["reach_km"], clear)
+    elif open_edges:
+        _hold_to_sheet(grid, extent, lat0, lon0, std_cell)
     (i0, i1), (j0, j1) = extent["x_cells"], extent["y_cells"]
     land = labels > 0 if land is None else np.asarray(land, dtype=bool)
     land_rows, land_cols = np.nonzero(land)
@@ -840,11 +901,12 @@ def _analysed(world_dir: str, digest: str) -> Dict[str, Any]:
     for island, entry in membership.items():
         if entry["distance_km"] <= NEARBY_ISLAND_KM + coast_cell:
             nearby.setdefault(entry["nearest"], []).append(island)
+    open_edges = _open_sheet_edges(world_dir)
     continents = []
     for row in bounds:
         number, label = int(row["number"]), int(row["label"])
         frames = frame_landmass_levels(grid, labels, label, islands=nearby.get(number, ()),
-                                       continents=list(continent_labels))
+                                       continents=list(continent_labels), open_edges=open_edges)
         seen = in_frame(grid, frames["standard"], labels)
         continents.append({"bounds": dict(row), "number": number, "label": label,
                            "name": names.get(f"L{number}"), "frames": frames,
