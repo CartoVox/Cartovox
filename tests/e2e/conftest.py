@@ -842,7 +842,10 @@ def isolated_library(atlas_server):
         raise AssertionError(
             f'Jobs were running before this journey began (cancelled): {leftover}')
     yield
-    with atlas_server.request_lifecycle.quiesce():
+    # A build-size preview is a synchronous HTTP request. Closing Chromium
+    # cannot stop its terrain calculation. Give it the same bounded drain
+    # as a build job before the next journey can replace the library.
+    with atlas_server.request_lifecycle.quiesce(timeout=180):
         leaked = _stop_active_jobs()
         drain_library_writers()
     if leaked:
