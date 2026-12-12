@@ -172,6 +172,7 @@ CartoVox 1.2 follows CartoVox 1.1.5, released on 7 December 2026.
 - End session has Draft from the table: it writes what the table recorded into What happened for you to edit, the dates the session covered, how far each token travelled and between which towns, quests opened, done or failed, secrets found, battles fought and the places the party's fog revealed.
 
 ## Polish
+- Generated worlds no longer pepper their mountain ranges with cell-sized lakes: a hollow shallower than the relief around it drains through its outlet, while glacial lake districts, rift lakes and big lakes stay.
 - Real Earth's lake country holds its lakes again: Saimaa, Michikamau, Manitoba and Winnipegosis no longer drain dry through the smaller lakes around them.
 - Real Earth with simulated water no longer peppers British Columbia and other mountain country with cell-sized lakes: a lake narrower than the map's cells (Okanagan, Shuswap) is a river valley at that scale, and lakes that fill their cells (Superior, Ladoga, Saimaa) stay.
 - A root you give a new meaning in the Lexicon stays a noun in the names built on it: Hir re-glossed as "warden" makes Rhunehir "warden of the sunrise", not "warden sunrise".

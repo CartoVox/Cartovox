@@ -247,3 +247,27 @@ def test_a_channel_across_an_even_drained_floor_bends_and_reaches_the_water():
     assert max(course_rows) - min(course_rows) >= 3
     moves = {(b // width - a // width, b % width - a % width) for a, b in zip(path[:-1], path[1:])}
     assert len(moves) >= 3
+
+
+def test_a_hollow_finer_than_the_relief_round_it_drains_whole():
+    """One-cell lakes stood in every range of a generated world (LK2): a
+    cell's neighbours differing by a kilometre hold valleys deeper than the
+    5 m a drained floor kept, so nothing of the hollow is left standing."""
+    cfg = replace(CONFIG, width=W, height=H, radius_km=300., erosion_passes=0)
+    grid = Grid(W, H, cfg.radius_km)
+    yy, xx = np.mgrid[:H, :W]
+    z = 40.0 + 25.0 * xx
+    row, col = CENTRE
+    # A rough range round one cell 60 m below its lowest neighbour, the
+    # saddle to the west.
+    z[row - 1:row + 2, col - 1:col + 2] = [[1900.0, 1300.0, 1700.0],
+                                           [1000.0, 940.0, 1500.0],
+                                           [1600.0, 1200.0, 1800.0]]
+    z[:, :3] = -400.0
+    land = z > 0
+    settle = settle_with(cfg, grid, land, 1800, 15)
+    assert basin_lake(settle(z)) is not None
+    result = incise(grid, cfg, z, land, settle)
+    assert np.all(result.change_m <= 0)
+    assert basin_lake(settle(result.elevation)) is None
+    assert [r["held_by"] for r in result.report["lakes"] if r["pit"] == row * W + col] == ["subgrid"]

@@ -25,6 +25,13 @@ its saddle. This model gives those hollows their age:
   ice scoured below its sill, plus any moraine on the sill, and the part of
   a rift lake that lies in the graben. It never drops below the lake it
   drains into, or a few metres above its own floor.
+* What is left (the drained floor's few metres, the depth the cut did not
+  reach; not the ice's overdeepening) is finer than the grid when shallower
+  than a quarter of the relief between the lake's neighbouring cells: a cell
+  that spans that much relief holds a valley deeper than the remnant, and
+  the outlet is cut to the old floor. Otherwise every range of a generated
+  world held cell-sized lakes; the relief grows with the cell, so the rule
+  follows the grid.
 * The cut is one channel: from the deepest water left across the old lake
   floor to the saddle, then along the cheapest cut through the rim until the
   ground beyond is no higher, falling all the way; where the ground does not
@@ -72,6 +79,14 @@ BASIN_AGE_YR = 1.0e6
 #: Depth left in a drained basin's lowest point: a shallow remnant or marsh
 #: (the Congo's cuvette lakes, Balaton).
 RESIDUAL_DEPTH_M = 5.0
+#: What an outlet leaves is finer than the grid when shallower than this
+#: share of the relief between the lake's neighbouring cells. That relief
+#: spans two cells; the ground inside one spans about half of it, and a
+#: valley through that ground cuts about half again, deeper than the
+#: remnant, so real ground there drains. The relief grows with the cell, so
+#: the rule follows the grid. On a balanced Quick world it dried 148 of 276
+#: one-cell lakes and none of the 30 lakes of ten cells or more.
+SUBGRID_RELIEF_SHARE = 0.25
 #: Cuts smaller than this are not made.
 MINIMUM_LOWERING_M = 1.0
 #: Fall of the cut channel: the least that keeps it running downhill, a big
@@ -112,6 +127,13 @@ LOWERING_FRACTIONS = (1.0, 0.75, 0.5, 0.35, 0.2, 0.1)
 #: every step alike and the cheapest course a ruled grid line; one about
 #: 1,200 km long crossed a drained floor of a seed-23 world.
 FLOOR_RELIEF_M = 25.0
+
+
+def subgrid_relief(elevation, land, adjacent):
+    """The relief between each cell's land neighbours in metres, flat (sea ones read as the cell)."""
+    z = np.asarray(elevation, dtype=np.float64).ravel()
+    around = np.where(np.asarray(land, dtype=bool).ravel()[adjacent], z[adjacent], z[None, :])
+    return around.max(axis=0) - around.min(axis=0)
 
 
 def lowering_m(outflow_m3s: float) -> float:
@@ -501,6 +523,20 @@ def _cut(ctx, z, settled, cut_before, records, counts):
             floor = max(floor, water)
         bound = max(floors, key=floors.get)
         target = max(level - lowering, floors[bound])
+        # What the outlet leaves (a drained floor's marsh, the depth the cut
+        # did not reach) is finer than the grid when shallower than a share
+        # of the relief between the lake's neighbours: a valley the cell does
+        # not resolve drains it, and it stood as a cell-sized lake in every
+        # range (LK2). The ice's overdeepening is the young depth of real
+        # lake country and is kept.
+        fine = SUBGRID_RELIEF_SHARE * float(ctx.relief[cells].min())
+        holding = bound if floors[bound] > level - lowering else "incision"
+        if lowering > 0.0 and holding in ("drained", "incision") and target - floor_z < fine:
+            subgrid = max([floor_z, *(floors[name] for name in ("sea", "downstream", "rift")
+                                      if name in floors)])
+            if subgrid < target:
+                target = floors["subgrid"] = subgrid
+                bound = "subgrid"
         details = {"outflow_m3s": round(discharge, 2), "lowering_m": round(lowering, 1),
                    "held_by": bound if floors[bound] > level - lowering else "incision"}
         if level - target < MINIMUM_LOWERING_M:
@@ -518,6 +554,10 @@ def _cut(ctx, z, settled, cut_before, records, counts):
                 if level - attempt < MINIMUM_LOWERING_M:
                     break
                 remaining = _remaining_lake(int(node.pit), cells, z, attempt, ctx.adjacent)
+                if not remaining and bound == "subgrid":
+                    # Cut to its floor, no water is left: the channel starts
+                    # at the lowest point of the old bed.
+                    remaining = {int(node.pit)}
                 inner = _inner_path(path[0], cells, z, attempt, ctx.adjacent, remaining,
                                     ctx.wander, ctx.steps)
                 if inner is None:
@@ -593,6 +633,7 @@ def incise(grid, cfg, elevation, land, settle, *, protected=None,
                                   else np.asarray(within, dtype=bool).ravel()))
     ctx.adjacent = neighbours(grid)
     ctx.steps = step_lengths_m(grid, ctx.adjacent)
+    ctx.relief = subgrid_relief(before, land, ctx.adjacent)
     from .channel_wander import wander_field
     # A grid too coarse for the unresolved relief cuts along the spill path.
     ctx.wander = wander_field(grid, int(getattr(cfg, "seed", 0)))
