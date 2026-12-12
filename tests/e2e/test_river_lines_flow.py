@@ -46,9 +46,9 @@ def _build_world():
     world_dir = Path(worlds_root()) / WORLD_ID
     if not (world_dir / "world_data.npz").exists():
         cfg, _ = enforce_studio_quality(get_preset_config("balanced"), tier="sketch")
-        cfg = dataclasses.replace(cfg, seed=24, out_dir=str(world_dir))
+        cfg = dataclasses.replace(cfg, seed=31, out_dir=str(world_dir))
         build_world(cfg, atlas_enabled=False, prepare_deferred_atlas=False)
-        ensure_manifest(str(world_dir), world_id=WORLD_ID, seed=24,
+        ensure_manifest(str(world_dir), world_id=WORLD_ID, seed=31,
                         name="River Lines Journey", project_status="completed")
         record_revision(str(world_dir), kind="generate", label="Sketch",
                         resolved_config=read_json(str(world_dir / "world_config.json"), {}))
@@ -400,7 +400,9 @@ def test_a_river_line_replaces_the_old_course_and_gives_it_back(atlas_page):
     page.locator("#btn-minimize-sculptor").click()
     # Delta V15's rain and erosion (epochs 113-119) cut seed 11's valleys so
     # deep that no line bowed off a river runs downhill all the way; seed 24
-    # has two such courses. The Planet card is closed so that nothing floats
+    # had two such courses until 1.2's relief (epochs 228-241) left none, and
+    # of seeds 25-31 at Sketch seed 31 has the most (8 on 4 rivers; 29 has 2,
+    # the rest none). The Planet card is closed so that nothing floats
     # over the sheet the journey draws on.
     page.get_by_role("button", name="Close planet", exact=True).click()
     page.locator("#world-planet").wait_for(state="hidden")
