@@ -43,6 +43,7 @@
       let previewVersion = 0;
       let requestedPreview = null;
       let requestedTier = null;
+      let waitingForWorld = null;
       const tierListeners = [];
       function selectedTier() {
         const value = doc.querySelector?.('input[name="header-tier"]:checked')?.value;
@@ -63,8 +64,24 @@
         if (initialized) return controller;
         initialized = true;
         const refresh = () => Promise.resolve().then(() => {
-          if (initialized && requestedPreview && !state.activeWorldId
-              && requestedTier !== selectedTier()) preview(...requestedPreview);
+          if (!initialized || !requestedPreview || state.activeWorldId
+              || requestedTier === selectedTier()) return;
+          // Back on Create, the Build step draws its own previews. Don't
+          // also simulate every intermediate tier for the hidden World tab.
+          const world = previewNode('tab-studio');
+          if (world && win.IntersectionObserver && !world.classList.contains('active')) {
+            if (!waitingForWorld) {
+              waitingForWorld = new win.IntersectionObserver(entries => {
+                if (!entries.some(entry => entry.isIntersecting)) return;
+                waitingForWorld?.disconnect();
+                waitingForWorld = null;
+                refresh();
+              });
+              waitingForWorld.observe(world);
+            }
+            return;
+          }
+          preview(...requestedPreview);
         });
         const controls = [...(doc.querySelectorAll?.('input[name="header-tier"]') || []),
           previewNode('header-memory-profile'), previewNode('header-atlas')];
@@ -76,6 +93,8 @@
       }
 
       function cancel(options = {}) {
+        waitingForWorld?.disconnect();
+        waitingForWorld = null;
         requestedPreview = null;
         previewVersion += 1;
         setBusy(false);

@@ -63,6 +63,37 @@ def test_choose_cache_facts_and_late_responses_follow_the_selected_tier():
     assert result['handlers'] == 0
 
 
+def test_hidden_world_draws_only_the_latest_tier_on_return():
+    result = _run(r"""
+      (async()=>{
+        const radio=node('tier');radio.value='quick';
+        let changed, shown;
+        radio.addEventListener=(type,fn)=>changed=fn;
+        document.querySelector=()=>radio;
+        document.querySelectorAll=()=>[radio];
+        const world=document.getElementById('tab-studio');
+        class IntersectionObserver {
+          constructor(fn){shown=fn;}
+          observe() {}
+          disconnect(){shown=null;}
+        }
+        const controller=preview.create({document,Image,state:{},fetch,elements:{},window:{IntersectionObserver}}).init();
+        await controller.preview(991,'balanced');
+        for(const tier of ['full','sketch']){
+          radio.value=tier;
+          await changed();
+        }
+        const hidden=requests.length;
+        world.classList.add('active');
+        shown([{isIntersecting:true}]);
+        await new Promise(resolve=>setImmediate(resolve));
+        controller.dispose();
+        process.stdout.write(JSON.stringify({hidden,tiers:requests.map(([,body])=>body.tier)}));
+      })().catch(error=>{console.error(error);process.exitCode=1;});
+    """)
+    assert result == {'hidden': 1, 'tiers': ['quick', 'sketch']}
+
+
 def test_world_preview_rechecks_a_changed_tier_and_discards_the_old_response():
     result = _run(r"""
       (async()=>{
