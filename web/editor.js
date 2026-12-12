@@ -4559,6 +4559,11 @@ class MapEditor {
         return { shape: 'circle', lat: gesture.anchor.lat,
           lon: gesture.anchor.lon, radius_km: radiusKm };
       }
+      const sheet = this.live?.grid?.sheet;
+      if (sheet) {
+        return { shape: 'rect', lat: gesture.anchor.lat, lon: gesture.anchor.lon,
+          lat_span_deg: 360 * radiusKm / sheet.height_km, lon_span_deg: 720 * radiusKm / sheet.width_km };
+      }
       const latSpan = (radiusKm * 2) / 111.0;
       const shrink = Math.max(0.08, Math.cos(gesture.anchor.lat * Math.PI / 180));
       return { shape: 'rect', lat: gesture.anchor.lat, lon: gesture.anchor.lon,
@@ -6082,9 +6087,11 @@ class MapEditor {
     const kmPerDegree = Math.PI * planetKm / 180;
     const lat0 = corners.reduce((sum, corner) => sum + Number(corner.lat), 0) / corners.length;
     const lon0 = Number(corners[0].lon);
-    const across = kmPerDegree * Math.cos(lat0 * Math.PI / 180);
+    const sheet = this.live?.grid?.sheet;
+    const across = sheet ? sheet.width_km / 360 : kmPerDegree * Math.cos(lat0 * Math.PI / 180);
     const points = corners.map(corner => ({
-      x: ((Number(corner.lon) - lon0 + 540) % 360 - 180) * across,
+      x: (sheet && !sheet.wraps ? Number(corner.lon) - lon0
+        : (Number(corner.lon) - lon0 + 540) % 360 - 180) * across,
       y: (Number(corner.lat) - lat0) * kmPerDegree,
     }));
     let area = 0;

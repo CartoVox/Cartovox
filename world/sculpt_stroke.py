@@ -650,7 +650,8 @@ def polygon_weights(grid, corners, *, radius_km=100.0, hardness=0.35,
     rr, cc = np.nonzero(weights)
     lat = np.asarray(grid.lat_deg)[rr + first]
     lon = np.asarray(grid.lon_deg)[cc]
-    scale = np.cos(np.radians(lat))
+    scale = (grid.width_km / (2 * grid.height_km) if getattr(grid, "plane", False)
+             else np.cos(np.radians(lat)))
     km_per_degree = math.pi * float(grid.radius_km) / 180.0
     distance = np.full(lat.shape, float(radius_km), dtype=np.float64)
     for (ay, ax), (by, bx) in zip(corners, corners[1:] + corners[:1]):

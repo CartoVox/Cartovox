@@ -239,6 +239,9 @@ def sculpt_protection_mask(grid: Grid, operation: Mapping[str, Any]) -> np.ndarr
         validate_sculpt_protection(operation)
         return polygon_mask(grid, protection_polygon(operation))
     lat, lon, radius = validate_sculpt_protection(operation)
+    if getattr(grid, "plane", False):
+        from .sculpt_sheet import offsets
+        return grid.inside & (np.hypot(*offsets(grid, lat, lon)) <= radius)
     latitude, longitude = math.radians(lat), math.radians(lon)
     centre = np.array([math.cos(latitude) * math.cos(longitude),
                        math.cos(latitude) * math.sin(longitude), math.sin(latitude)])

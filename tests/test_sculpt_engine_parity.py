@@ -845,6 +845,8 @@ def test_sheet_brush_is_round_at_the_rim_and_middle_and_follows_the_pointer(edge
         dict(STROKE, tool="lower", radius_km=65, path=[dict(lat=87, lon=0)]),
         dict(STROKE, tool="stamp", stamp_shape="volcano", bearing_deg=33, radius_km=75,
              path=[dict(lat=63, lon=177)]),
+        dict(mode="range", radius_km=55, delta_m=1200, detail_seed=11,
+             path=[dict(lat=68, lon=176), dict(lat=74, lon=-165)]),
         dict(mode="delta", lat=67, lon=170, radius_km=70, aspect=1.75, bearing_deg=68, delta_m=540),
     ]:
         expected = _python(grid, elevation, [op])

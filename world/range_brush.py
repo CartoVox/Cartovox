@@ -147,12 +147,19 @@ def crest_fields(grid, operation: Mapping[str, Any]
     seed = _range_seed(nodes, operation.get("detail_seed"))
     saddle_depth = 0.12 + 0.28 * roughness
 
-    points = [_unit_vector(lat, lon) for lat, lon, _ in nodes]
     heights = [default_m if height is None else height
                for _, _, height in nodes]
-    spans = [math.acos(min(1.0, max(-1.0, float(np.dot(points[index],
-                                                       points[index + 1])))))
-             * grid.radius_km for index in range(len(points) - 1)]
+    plane = getattr(grid, "plane", False)
+    if plane:
+        from .sculpt_sheet import segments, sheet_grid
+        grid = sheet_grid(grid)
+        points = [grid.frame_point(lat, lon) for lat, lon, _ in nodes]
+        spans = [grid.distance_km(*a, *b) for a, b in zip(points, points[1:])]
+    else:
+        points = [_unit_vector(lat, lon) for lat, lon, _ in nodes]
+        spans = [math.acos(min(1.0, max(-1.0, float(np.dot(points[index],
+                                                           points[index + 1])))))
+                 * grid.radius_km for index in range(len(points) - 1)]
 
     shape = (grid.h, grid.w)
     distance_km = np.full(shape, np.inf, dtype=np.float64)
@@ -162,21 +169,27 @@ def crest_fields(grid, operation: Mapping[str, Any]
     travelled = 0.0
     described = False
     for index in range(len(points) - 1):
-        start, end = points[index], points[index + 1]
-        chord = end - start
-        chord_sq = float(np.dot(chord, chord))
-        if chord_sq <= 1e-18:  # a peak clicked twice adds no run
-            continue
-        start_dot_chord = float(np.dot(start, chord))
-        to_start = np.einsum("ijk,k->ij", grid.xyz, start)
-        to_chord = np.einsum("ijk,k->ij", grid.xyz, chord)
-        # Closest point of the chord, then projected back onto the sphere: the
-        # nearest point of the great-circle segment without a per-cell solve.
-        along = np.clip((to_chord - start_dot_chord) / chord_sq, 0.0, 1.0)
-        length = np.sqrt(np.maximum(
-            1e-18, 1.0 + 2.0 * along * start_dot_chord + along * along * chord_sq))
-        cosine = np.clip((to_start + along * to_chord) / length, -1.0, 1.0)
-        separation = np.arccos(cosine) * grid.radius_km
+        if plane:
+            if not spans[index]:
+                continue
+            _, separation, along, *_ = next(segments(grid, nodes[index:index+2], np.inf))
+            separation[~grid.inside] = np.inf
+        else:
+            start, end = points[index], points[index + 1]
+            chord = end - start
+            chord_sq = float(np.dot(chord, chord))
+            if chord_sq <= 1e-18:  # a peak clicked twice adds no run
+                continue
+            start_dot_chord = float(np.dot(start, chord))
+            to_start = np.einsum("ijk,k->ij", grid.xyz, start)
+            to_chord = np.einsum("ijk,k->ij", grid.xyz, chord)
+            # Closest point of the chord, then projected back onto the sphere: the
+            # nearest point of the great-circle segment without a per-cell solve.
+            along = np.clip((to_chord - start_dot_chord) / chord_sq, 0.0, 1.0)
+            length = np.sqrt(np.maximum(
+                1e-18, 1.0 + 2.0 * along * start_dot_chord + along * along * chord_sq))
+            cosine = np.clip((to_start + along * to_chord) / length, -1.0, 1.0)
+            separation = np.arccos(cosine) * grid.radius_km
 
         closer = separation < distance_km
         described = True

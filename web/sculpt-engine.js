@@ -827,7 +827,8 @@
       let weight = 1;
       if (unwrapped) {
         const lat = grid.latDeg[row], lon = grid.lonDeg[index % grid.w];
-        const scale = Math.cos(lat * Math.PI / 180);
+        const scale = grid.sheet ? grid.sheet.width_km / (2 * grid.sheet.height_km)
+          : Math.cos(lat * Math.PI / 180);
         let distance = params.radiusKm;
         for (let edge = 0; edge < unwrapped.length; edge += 1) {
           const [ay, ax] = unwrapped[edge];
@@ -2080,11 +2081,15 @@
     const roughness = clip(Number(op.roughness ?? 0.45) || 0, 0, 1);
     const seed = pathSeed(nodes, op.detail_seed);
     const saddleDepth = 0.12 + 0.28 * roughness;
-    const points = nodes.map(node => unit(node.lat, node.lon));
+    const points = grid.sheet ? nodes.map(n => [n.lat, n.lon]) : nodes.map(n => unit(n.lat, n.lon));
     const heights = nodes.map(node => (node.height === null ? defaultM : node.height));
     const spans = [];
     for (let i = 0; i + 1 < points.length; i += 1) {
-      spans.push(Math.acos(clip(dot(points[i], points[i + 1]), -1, 1)) * grid.radiusKm);
+      if (grid.sheet) {
+        const { width_km: w, height_km: h, wraps, wraps_y: wrapY } = grid.sheet;
+        spans.push(Math.hypot(near((points[i + 1][1] - points[i][1]) * w / 360, w, wraps),
+          near((points[i + 1][0] - points[i][0]) * h / 180, h, wrapY)));
+      } else spans.push(Math.acos(clip(dot(points[i], points[i + 1]), -1, 1)) * grid.radiusKm);
     }
     // Widest reach any segment can have: half-width * 1.3 * RANGE_REACH.
     const reach = radiusKm * 1.3 * 2.0 / grid.radiusKm;
@@ -2093,13 +2098,34 @@
     for (let s = 0; s + 1 < points.length; s += 1) {
       const start = points[s];
       const end = points[s + 1];
+      const segmentTravelled = travelled;
+      const record = (index, separation, fraction) => {
+        const previous = best.get(index);
+        if (previous && !(separation < previous.distance)) return;
+        const arcKm = segmentTravelled + fraction * spans[s];
+        const crest = heights[s] + (heights[s + 1] - heights[s]) * fraction;
+        const saddle = 1.0 - saddleDepth * Math.sin(Math.PI * fraction);
+        best.set(index, {
+          distance: separation,
+          amplitude: crest * saddle * crestProfile(arcKm, radiusKm, roughness, seed),
+          halfWidth: radiusKm * widthProfile(arcKm, radiusKm, roughness, seed),
+        });
+      };
+      if (grid.sheet) {
+        if (!spans[s]) continue;
+        visitSheet(grid, start, end, reach * grid.radiusKm, (i, r, c, u, v, dx, dy) => {
+          const t = clip((u * dx + v * dy) / (dx * dx + dy * dy), 0, 1);
+          record(i, Math.hypot(u - t * dx, v - t * dy), t);
+        });
+        travelled += spans[s];
+        continue;
+      }
       const chord = [end[0] - start[0], end[1] - start[1], end[2] - start[2]];
       const chordSq = dot(chord, chord);
       // Python skips a doubled peak without adding its (zero) leg.
       if (chordSq <= 1e-18) continue;
       const startDotChord = dot(start, chord);
       const { points: along, pad } = slerpPoints(start, end, reach * 0.5);
-      const segmentTravelled = travelled;
       visitCaps(grid, along.map(toLatLon), reach + pad, (index, row, column) => {
         const cl = grid.cosLat[row];
         const x = cl * grid.cosLon[column];
@@ -2112,16 +2138,7 @@
           1.0 + 2.0 * fraction * startDotChord + fraction * fraction * chordSq));
         const cosine = clip((toStart + fraction * toChord) / length, -1, 1);
         const separation = Math.acos(cosine) * grid.radiusKm;
-        const previous = best.get(index);
-        if (previous && !(separation < previous.distance)) return;
-        const arcKm = segmentTravelled + fraction * spans[s];
-        const crest = heights[s] + (heights[s + 1] - heights[s]) * fraction;
-        const saddle = 1.0 - saddleDepth * Math.sin(Math.PI * fraction);
-        best.set(index, {
-          distance: separation,
-          amplitude: crest * saddle * crestProfile(arcKm, radiusKm, roughness, seed),
-          halfWidth: radiusKm * widthProfile(arcKm, radiusKm, roughness, seed),
-        });
+        record(index, separation, fraction);
       });
       travelled += spans[s];
     }
@@ -2791,6 +2808,12 @@
     const radius = Number(op.radius_km);
     const cells = [];
     if (![lat, lon, radius].every(Number.isFinite)) return cells;
+    if (grid.sheet) {
+      visitSheet(grid, [lat, lon], [lat, lon], radius, (index, r, c, x, y) => {
+        if (Math.hypot(x, y) <= radius) cells.push(index);
+      });
+      return cells;
+    }
     const centre = unit(lat, lon);
     visitCaps(grid, [[lat * DEG, lon * DEG]], radius / grid.radiusKm, (index, row, column) => {
       const cl = grid.cosLat[row];

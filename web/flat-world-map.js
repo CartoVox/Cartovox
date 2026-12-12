@@ -837,21 +837,25 @@
             : geometry()?.sheetPointKm?.({ lat: mark.lat, lon: mark.lon });
           if (!at) continue;
           const radius = Number(mark.radius_km) || 0;
-          const period = sheet.width_km;
-          const centre = win.AtlasMapProjection?.centreLongitude?.() || 0;
-          const x = sheet.edge === 'ring'
-            ? at.x - period * centre / 360 : at.x;
-          const wrapped = x - period * Math.floor((x + halfW) / period);
-          const copies = sheet.edge === 'ring' ? [wrapped - period, wrapped, wrapped + period] : [x];
+          const copies = (value, span, wraps, offset) => {
+            if (!wraps) return [value];
+            const centre = value - span * Math.floor(value / span + .5);
+            return [centre - span, centre, centre + span].filter(v => Math.abs(v) <= span / 2 + offset);
+          };
+          const projection = win.AtlasMapProjection;
+          const x = at.x - (sheet.wraps ? sheet.width_km * (projection?.centreLongitude?.() || 0) / 360 : 0);
+          const y = at.y - (sheet.wraps_y ? sheet.height_km * (projection?.centreLatitude?.() || 0) / 180 : 0);
           const box = measuredBox(mark);
-          for (const east of copies) {
-            if (!box && (east + radius < -halfW || east - radius > halfW)) continue;
+          const reach = box ? Infinity : radius;
+          const xs = copies(x, sheet.width_km, sheet.wraps, reach);
+          const ys = copies(y, sheet.height_km, sheet.wraps_y, reach);
+          for (const east of xs) for (const north of ys) {
             const node = box
-              ? measuredShape(east, at.y, box, mark)
+              ? measuredShape(east, north, box, mark)
               : doc.createElementNS('http://www.w3.org/2000/svg', 'circle');
             if (!box) {
               node.setAttribute('cx', String(east));
-              node.setAttribute('cy', String(-at.y));
+              node.setAttribute('cy', String(-north));
               node.setAttribute('r', String(radius));
             }
             const tone = mark.mode === 'island_outline' ? 'land'
