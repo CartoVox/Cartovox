@@ -76,7 +76,9 @@ BLEED = 2
 #: 30: Real Earth draws its measured coast finer than the grid (world/earth_coast.py).
 #: 31: the measured coast a curve through its samples, and heights held within
 #: bounds that do not jump at a cell's centre (``_within_cells``).
-VERSION = 31
+#: 32: class edges curved as the coast is up close (``_curved_class_sampler``),
+#: land over sea cells included.
+VERSION = 32
 #: Tile pixels per device pixel the map shows a level at. The map takes the
 #: first level with at least the screen's device pixels (web/map-tiles.js),
 #: so a level is shown at one to two of its pixels a device pixel, about 1.5
@@ -99,6 +101,20 @@ SMOOTH_CLASSES_FROM = 1
 #: and how many seeded waves make the wandering (map_tiles._class_sampler).
 WARP_CELLS = 0.35
 WARP_WAVES = 4
+#: Tile pixels per simulation cell from which class edges are drawn as the
+#: coast is: a smoothed sign of each class read bicubic along the coast's
+#: seeded fractal edge (``_curved_class_sampler``). Up close, the bilinear
+#: reading above draws a row of cells as a ruler-straight edge, a diagonal
+#: pair as an X, and a lone cell as a diamond (ZM1, Real Earth at 49.5 N
+#: 125.5 W, 2026-12-12).
+CURVED_CLASSES_FROM = 6.0
+#: The fractal's salt for class edges, apart from the coast's and lakes'.
+CLASS_EDGE_SALT = 2
+#: Class edges wander this many times as far as the coast's (its
+#: FRACTAL_REACH_CELLS): a checkerboard of two classes smooths to zero lines
+#: along the cells' own sides, and the coast's reach left half a cell of
+#: them straight. Still nothing at a cell's centre.
+CLASS_EDGE_REACH = 1.6
 DEPENDENCIES = ("world_data.npz", "world_config.json", "world_summary.json",
                 "hydrology_graph.json")
 #: The coast's sign field (world/coastline.py ``sign_field``).
@@ -1132,7 +1148,8 @@ def _project_courses(source, projection, runs, sheet_width=None):
     return source.projected_courses
 
 
-def _smoothed_classes(field, cell_land, nearest, land, continuous, values=None):
+def _smoothed_classes(field, cell_land, nearest, land, continuous, values=None,
+                      cell_lake=None, lake=None):
     """Class boundaries drawn as curves between cell centres, for appearance.
 
     Each class present in the tile is interpolated as a 0/1 indicator and a
@@ -1143,9 +1160,25 @@ def _smoothed_classes(field, cell_land, nearest, land, continuous, values=None):
     every pixel's class is one saved in the cells around it. Where neither
     side has weight the nearest cell's class stays, as it was drawn before.
     """
+    window = getattr(continuous, "window", None)
+    if window is not None:
+        # The sampler reads only its own few cells: indicators for those.
+        field, cell_land = window(field), window(cell_land)
+        if cell_lake is not None:
+            cell_lake = window(cell_lake)
     result = nearest.copy()
-    for side, cells in ((land, cell_land), (~land, ~cell_land)):
-        best = np.zeros(nearest.shape, dtype=np.float64)
+    # A curved sampler's weights are signs, below zero for every class
+    # where three classes meet: the most is taken there, not the nearest
+    # cell's class, whose straight side showed through.
+    floor = getattr(continuous, "floor", 0.0)
+    sides = ((land, cell_land), (~land, ~cell_land))
+    if cell_lake is not None and lake is not None:
+        # The drawn lakes are a side of their own, as the sea is: a lake's
+        # class stays inside its drawn shore and dry land's outside it.
+        sides = ((land & ~lake, cell_land & ~cell_lake), (land & lake, cell_land & cell_lake),
+                 (~land, ~cell_land))
+    for side, cells in sides:
+        best = np.full(nearest.shape, floor, dtype=np.float64)
         for value in (np.unique(nearest) if values is None else values):
             indicator = (field == value) & cells
             if not indicator.any():
@@ -1179,7 +1212,8 @@ def _class_edge_cells(source, name: str, field, cell_land) -> np.ndarray:
     return differs
 
 
-def _edge_smoothed(source, name: str, field, cell_land, nearest, land, sx, sy, categorical):
+def _edge_smoothed(source, name: str, field, cell_land, nearest, land, sx, sy, categorical,
+                   scale: float = 0.0, lake=None):
     """``nearest`` (a class field read nearest at a tile's pixels) with its
     class edges smoothed between cell centres (``_smoothed_classes``),
     worked only on the pixels of cells beside another class: the same
@@ -1188,11 +1222,17 @@ def _edge_smoothed(source, name: str, field, cell_land, nearest, land, sx, sy, c
     if not pixels.any():
         return nearest
     shape = nearest.shape
-    sampler = _class_sampler(np.broadcast_to(sx, shape)[pixels], np.broadcast_to(sy, shape)[pixels],
-                             int(getattr(source.cfg, "seed", 0) or 0), source.columns)
+    sampler = _edge_class_sampler(np.broadcast_to(sx, shape)[pixels],
+                                  np.broadcast_to(sy, shape)[pixels], source, scale)
     out = np.array(nearest, copy=True)
+    lake_cells = None
+    if lake is not None and scale >= CURVED_CLASSES_FROM:
+        lake_cells = np.asarray(source.lake, dtype=bool)
+        lake = lake[pixels]
+    else:
+        lake = None
     out[pixels] = _smoothed_classes(field, cell_land, nearest[pixels], land[pixels], sampler,
-                                    values=np.unique(nearest))
+                                    values=np.unique(nearest), cell_lake=lake_cells, lake=lake)
     return out
 
 
@@ -1200,7 +1240,11 @@ def _coastal_biomes(source, classes, land, cell_land, sx, sy, scale, categorical
     """Paint the shore from each side's own biomes, with curved shelf and reef edges."""
     edges = categorical(_class_edge_cells(source, "biome_id", source.biome_id, cell_land)).astype(bool)
     cells_on_land = categorical(cell_land).astype(bool)
-    sea_edge = ~land & edges
+    # Sea drawn over cells saved as land (Real Earth's measured straits, an
+    # author's drawn shore) takes the sea's classes even far from a class
+    # edge: left alone it kept the land's colour, a rectangle of land
+    # tint over the water.
+    sea_edge = ~land & (edges | cells_on_land)
     land_edge = land & ~cells_on_land
     if not (sea_edge.any() or land_edge.any()):
         return (classes, None) if coverage else classes
@@ -1215,7 +1259,25 @@ def _coastal_biomes(source, classes, land, cell_land, sx, sy, scale, categorical
             source.biome_coast = coast
     ashore, marine = coast
     if land_edge.any():
-        classes[land_edge] = categorical(ashore)[land_edge]
+        nearest_ashore = categorical(ashore)
+        if scale >= SMOOTH_CLASSES_FROM:
+            # The land's class edges near the shore are read from the one
+            # field on both sides of the saved coast, so they run on across
+            # it instead of stopping at a cell's side.
+            land_edge = land & (land_edge | edges)
+        filled = nearest_ashore[land_edge]
+        if scale >= SMOOTH_CLASSES_FROM:
+            # Land drawn over cells saved as sea (Real Earth's measured coast,
+            # an author's drawn shore) takes the land's classes carried
+            # there with their edges curved as everywhere else: read nearest,
+            # they were blocks of colour with ruler-straight sides.
+            shape = land.shape
+            sampler = _edge_class_sampler(np.broadcast_to(sx, shape)[land_edge],
+                                          np.broadcast_to(sy, shape)[land_edge], source, scale)
+            filled = _smoothed_classes(ashore, np.ones(ashore.shape, dtype=bool), filled,
+                                       np.ones(filled.shape, dtype=bool), sampler,
+                                       values=np.unique(nearest_ashore[land_edge]))
+        classes[land_edge] = filled
     samples = None
     if sea_edge.any() and marine:
         x = np.broadcast_to(sx, land.shape)[sea_edge]
@@ -1357,6 +1419,62 @@ def _class_sampler(sx, sy, seed: int, columns: int, origin=(0.0, 0.0)):
     wx = sx + np.clip(dx * reach, -1.0, 1.0) * WARP_CELLS
     wy = sy + np.clip(dy * reach, -1.0, 1.0) * WARP_CELLS
     return lambda field: _sample_points(field, wx, wy)
+
+
+def _curved_class_sampler(sx, sy, columns: int, scale: float, salt: int = CLASS_EDGE_SALT):
+    """A class sampler for ``_smoothed_classes`` that draws class edges as
+    the coast is drawn: each class's cells as a smoothed sign
+    (world/coastline.py ``sign_field``), read bicubic along the coast's
+    seeded fractal edge. A cell's centre keeps its saved class (the sign
+    holds SIGN_MARGIN there, the fractal does not move a centre and the
+    bicubic passes through its samples); between centres the edge is a
+    curve with the coast's own wandering, finer as the map is zoomed, the
+    same on every tile and zoom. None when the cells are drawn too small.
+
+    It reads a window of the cells round the points only, and says which
+    (``window``), so the classes are worked on those cells alone."""
+    warp = _coastline.fractal_warp(sx, sy, columns, scale, salt=_coastline.FRACTAL_SALT + salt)
+    if warp is None:
+        return None
+    sx, sy = np.asarray(sx, dtype=np.float64), np.asarray(sy, dtype=np.float64)
+    wx = sx + (warp[0] - sx) * CLASS_EDGE_REACH
+    wy = sy + (warp[1] - sy) * CLASS_EDGE_REACH
+    if wx.size == 0:
+        return None
+    # The bicubic's reach and the sign's smoothing: what a point reads is
+    # the same in the window as on the whole grid, so tiles meet.
+    margin = 6
+    x0 = int(np.floor(np.min(wx))) - margin
+    x1 = int(np.ceil(np.max(wx))) + margin + 1
+    y0 = int(np.floor(np.min(wy))) - margin
+    y1 = int(np.ceil(np.max(wy))) + margin + 1
+    whole = x1 - x0 >= columns
+
+    def window(field):
+        field = np.asarray(field)
+        rows = np.clip(np.arange(y0, y1), 0, field.shape[0] - 1)
+        if whole:
+            return field[rows]
+        return field[rows][:, np.arange(x0, x1) % field.shape[1]]
+
+    def read(indicator):
+        # ``indicator`` is already windowed (``_smoothed_classes``).
+        sign = _coastline.sign_field(np.asarray(indicator) >= 0.5, wrap=whole)
+        return _coastline.sample_cubic(sign, wx - (0 if whole else x0), wy - y0, wrap=whole)
+
+    read.window = window
+    read.floor = -np.inf
+    return read
+
+
+def _edge_class_sampler(sx, sy, source, scale: float):
+    """The class sampler for a tile's pixels: curved like the coast once a
+    cell is CURVED_CLASSES_FROM pixels wide, gently warped bilinear below."""
+    if scale >= CURVED_CLASSES_FROM:
+        curved = _curved_class_sampler(sx, sy, source.columns, scale)
+        if curved is not None:
+            return curved
+    return _class_sampler(sx, sy, int(getattr(source.cfg, "seed", 0) or 0), source.columns)
 
 
 def _path(points: np.ndarray) -> str:
@@ -1872,10 +1990,10 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
         if scale >= SMOOTH_CLASSES_FROM:
             if style in BIOME_LOOKS or palette != planet_palette.EARTH:
                 biome_px = _edge_smoothed(source, "biome_id", source.biome_id, coast > 0, biome_px,
-                                          land, sx, sy, categorical)
+                                          land, sx, sy, categorical, scale=scale, lake=lake)
             if ground is not None:
                 ground = _edge_smoothed(source, "ground_surface", source.ground_surface, coast > 0,
-                                        ground, land, sx, sy, categorical)
+                                        ground, land, sx, sy, categorical, scale=scale)
         # The relief's own sun is left out: the shared light below is the
         # map's (world/relief_light.py), on every terrain view alike.
         cfg = source.cfg if satellite_look else replace(source.cfg, hillshade_exaggeration=0.0)
@@ -1961,7 +2079,7 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
         coverage = None
         if scale >= SMOOTH_CLASSES_FROM:
             classes = _edge_smoothed(source, "biome_id", source.biome_id, coast > 0, classes,
-                                     land, sx, sy, categorical)
+                                     land, sx, sy, categorical, scale=scale, lake=lake)
             classes, coverage = _coastal_biomes(
                 source, classes, land, coast > 0, sx, sy, scale, categorical, coverage=True)
         classes = classes_of(classes)

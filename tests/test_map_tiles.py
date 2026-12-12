@@ -1231,3 +1231,92 @@ def test_relief_tile_uses_the_physical_length_of_a_longitude_pixel(world, monkey
     map_tiles._draw(src, "relief", bounds, _options())
     km, lat = widths[0]
     np.testing.assert_allclose(km, np.cos(np.deg2rad(lat)) * 2 * np.pi * src.radius_km / bounds["width"])
+
+
+# ZM1 (2026-12-12): up close (Real Earth at 49.5 N 125.5 W, the deepest
+# zoom) class edges drawn bilinear between cell centres were ruler-straight
+# along a row of cells, an X across a checkerboard and a block where land
+# was drawn over cells saved as sea. They are drawn as the coast is.
+
+def _close_up(field, per_cell=48, seed_columns=None, lake=None, cell_lake=None):
+    rows, columns = field.shape
+    sx, sy = np.meshgrid(2 + np.arange((columns - 4) * per_cell) / per_cell,
+                         2 + np.arange((rows - 4) * per_cell) / per_cell)
+    nearest = map_tiles._sample_points(field, sx, sy, nearest=True)
+    land = np.ones(sx.shape, dtype=bool)
+    sampler = map_tiles._curved_class_sampler(sx, sy, seed_columns or columns, float(per_cell))
+    assert sampler is not None
+    drawn = map_tiles._smoothed_classes(field, np.ones(field.shape, dtype=bool), nearest, land,
+                                        sampler, cell_lake=cell_lake, lake=lake)
+    return drawn, nearest
+
+
+def _longest_straight_run(drawn):
+    """The longest run of pixels along which the class changes from one row
+    (or column) to the next at the same place."""
+    longest = 0
+    for a in (drawn, drawn.T):
+        changes = a[1:] != a[:-1]
+        for row in changes:
+            run = 0
+            for flag in row:
+                run = run + 1 if flag else 0
+                longest = max(longest, run)
+    return longest
+
+
+def test_close_up_class_edges_are_curves_through_every_centre():
+    field = np.full((14, 20), 3, dtype=np.int16)
+    field[7:] = 7                       # a long straight row of cells
+    field[2:6, 10:14] = np.indices((4, 4)).sum(axis=0) % 2 * 9 + 3   # a checkerboard
+    drawn, nearest = _close_up(field)
+    # Every cell centre keeps its saved class, and no class is invented.
+    assert np.array_equal(drawn[::48, ::48], field[2:12, 2:18])
+    assert set(np.unique(drawn)) <= set(np.unique(field))
+    # Bilinear drew the row's edge as one straight line across 16 cells;
+    # here no edge runs straight for even half a cell.
+    assert _longest_straight_run(nearest) >= 16 * 48
+    assert _longest_straight_run(drawn) < 24
+
+
+def test_close_up_class_edges_meet_across_tiles():
+    """The sampler reads a window of cells round its own points: two halves
+    of a picture draw exactly what the whole does."""
+    rng = np.random.default_rng(3)
+    field = rng.choice(np.array([3, 7, 12], dtype=np.int16), size=(16, 40))
+    sx, sy = np.meshgrid(np.arange(4.0, 30.0, 1 / 16), np.arange(4.0, 12.0, 1 / 16))
+    ones = np.ones(field.shape, dtype=bool)
+
+    def draw(x, y):
+        nearest = map_tiles._sample_points(field, x, y, nearest=True)
+        sampler = map_tiles._curved_class_sampler(x, y, field.shape[1], 16.0)
+        return map_tiles._smoothed_classes(field, ones, nearest, np.ones(x.shape, bool), sampler,
+                                           values=np.unique(field))
+
+    whole = draw(sx, sy)
+    mid = sx.shape[1] // 2
+    halves = np.concatenate((draw(sx[:, :mid], sy[:, :mid]), draw(sx[:, mid:], sy[:, mid:])), axis=1)
+    assert np.array_equal(whole, halves)
+
+
+def test_a_lakes_class_stays_inside_its_drawn_shore():
+    field = np.full((12, 16), 5, dtype=np.int16)
+    field[4:8, 5:11] = 3              # the lake's class
+    cell_lake = field == 3
+    per_cell = 32
+    sx, sy = np.meshgrid(2 + np.arange(12 * per_cell) / per_cell,
+                         2 + np.arange(8 * per_cell) / per_cell)
+    # The drawn shore: a fractal edge of its own, as the tiles draw lakes.
+    lake = map_tiles._edge_reader(sx, sy, field.shape[1], float(per_cell),
+                                  lambda a: map_tiles._sample_points(a, sx, sy))(
+        map_tiles._sign_field(cell_lake, wrap=False)) > 0
+    drawn, _nearest = _close_up(field, per_cell=per_cell, lake=lake, cell_lake=cell_lake)
+    assert np.all(drawn[lake] == 3) and not np.any(drawn[~lake] == 3)
+
+
+def test_close_up_class_edges_start_past_a_few_pixels_a_cell():
+    from types import SimpleNamespace
+    source = SimpleNamespace(cfg=SimpleNamespace(seed=1), columns=40)
+    x, y = np.meshgrid(np.arange(4.0, 8.0, 0.25), np.arange(4.0, 8.0, 0.25))
+    assert getattr(map_tiles._edge_class_sampler(x, y, source, 2.0), "window", None) is None
+    assert map_tiles._edge_class_sampler(x, y, source, map_tiles.CURVED_CLASSES_FROM).window
