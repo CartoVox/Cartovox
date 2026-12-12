@@ -39886,3 +39886,19 @@ Consort	Gemahl oder Gemahlin	Consort	Consorte	Consorte	Małżonek władcy
 Widowed	Verwitwet	Veuvage	Viudez	Viuvez	Wdowieństwo
 Divorced	Geschieden	Divorce	Divorcio	Divórcio	Rozwód
 Sibling	Geschwister	Frère ou sœur	Hermano o hermana	Irmão ou irmã	Rodzeństwo
+Undo the last change to the family and its character pages.	Die letzte Änderung an der Familie und ihren Charakterseiten rückgängig machen.	Annuler la dernière modification de la famille et des fiches de personnages.	Deshacer el último cambio en la familia y las páginas de personajes.	Anular a última alteração à família e às páginas de personagens.	Cofnij ostatnią zmianę rodziny i stron jej postaci.
+Use + to add a relative, drag one card onto another to link them, or select a line to edit it.	Füge mit + Verwandte hinzu, ziehe eine Karte auf eine andere, um sie zu verbinden, oder wähle eine Linie zum Bearbeiten.	Ajoutez un proche avec +, faites glisser une fiche sur une autre pour les relier ou sélectionnez un trait pour le modifier.	Usa + para añadir un familiar, arrastra una ficha a otra para vincularlas o elige una línea para editarla.	Use + para adicionar um familiar, arraste um cartão sobre outro para os ligar ou selecione uma linha para a editar.	Dodaj krewnego przez +, przeciągnij kartę na inną, aby je połączyć, lub wybierz linię, aby ją edytować.
+The family could not be saved. Reload the tree and try again.	Die Familie konnte nicht gespeichert werden. Lade den Stammbaum neu und versuche es erneut.	Échec de l’enregistrement de la famille. Rechargez l’arbre et réessayez.	No se pudo guardar la familia. Vuelve a cargar el árbol e inténtalo de nuevo.	Não foi possível guardar a família. Volte a carregar a árvore e tente novamente.	Nie udało się zapisać rodziny. Wczytaj drzewo ponownie i spróbuj jeszcze raz.
+Edit relationship	Beziehung bearbeiten	Modifier la relation	Editar relación	Editar relação	Edytuj relację
+Parent of	Elternteil von	Parent de	Progenitor de	Progenitor de	Rodzic osoby
+Partner of	Partner von	Partenaire de	Pareja de	Parceiro de	Osoba partnerska dla
+Child of	Kind von	Enfant de	Hijo de	Filho de	Dziecko osoby
+Sibling of	Geschwister von	Frère ou sœur de	Hermano o hermana de	Irmão ou irmã de	Rodzeństwo osoby
++ Parent	+ Elternteil	+ Parent	+ Progenitor	+ Progenitor	+ Rodzic
++ Partner	+ Partner	+ Partenaire	+ Pareja	+ Parceiro	+ Partner
++ Child	+ Kind	+ Enfant	+ Hijo	+ Filho	+ Dziecko
++ Sibling	+ Geschwister	+ Frère ou sœur	+ Hermano o hermana	+ Irmão ou irmã	+ Rodzeństwo
+Find a character or type a new name	Figur suchen oder neuen Namen eingeben	Chercher un personnage ou saisir un nouveau nom	Busca un personaje o escribe un nombre nuevo	Procure uma personagem ou escreva um novo nome	Znajdź postać lub wpisz nowe imię
+Create “{name}”	„{name}“ erstellen	Créer « {name} »	Crear «{name}»	Criar «{name}»	Utwórz „{name}”
+Add a relative to {name}	Verwandte für {name} hinzufügen	Ajouter un proche à {name}	Añadir un familiar de {name}	Adicionar um familiar de {name}	Dodaj osobę do rodziny postaci {name}
+Partners	Partner	Partenaires	Parejas	Parceiros	Partnerzy

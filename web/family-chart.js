@@ -10,10 +10,34 @@
     return node;
   }
 
+  const statusLabels = {
+    married: 'Married', betrothed: 'Betrothed', lover: 'Lover', consort: 'Consort', widowed: 'Widowed',
+    divorced: 'Divorced', birth: 'Born to', adopted: 'Adopted', fostered: 'Fostered',
+    illegitimate: 'Illegitimate', sibling: 'Sibling',
+  };
+  const statuses = {
+    parent: ['birth', 'adopted', 'fostered', 'illegitimate'],
+    spouse: ['married', 'betrothed', 'lover', 'consort', 'widowed', 'divorced'],
+    sibling: ['sibling'],
+  };
+  function label(value) {
+    return Object.hasOwn(statusLabels, value) ? t(statusLabels[value]) : value;
+  }
+  globalThis.AtlasFamilyChart = {label};
+
+  function accessibleAction(node, action) {
+    node.onclick = action;
+    node.onkeydown = event => {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); action(); }
+    };
+  }
+
   function openChart(trigger) {
     const {world, ring, familyChart} = trigger.dataset;
     const url = '/api/worlds/' + encodeURIComponent(world);
     let root = familyChart, up = 2, down = 2, data, request, zoom = 1, drag;
+    const history = [];
+    let saving = false, changed = false, moved = false;
     const dialog = document.createElement('dialog');
     dialog.className = 'family-chart';
     dialog.setAttribute('aria-labelledby', 'family-chart-title');
@@ -42,6 +66,13 @@
     button('Zoom out', () => scale(zoom / 1.25), '−');
     button('Zoom in', () => scale(zoom * 1.25), '+');
     button('Fit tree', () => { if (data) scale(Math.min(stage.clientWidth / data.width, stage.clientHeight / data.height, 1)); });
+    const undo = button('Undo', () => {
+      if (history.length) save({operation: 'undo', undo: history.at(-1).token});
+    });
+    undo.title = t('Undo the last change to the family and its character pages.');
+    undo.disabled = true;
+    const reload = button('Reload', () => load(root, up, down));
+    reload.hidden = true;
     const edition = document.createElement('label'), safe = document.createElement('input');
     safe.type = 'checkbox';
     safe.title = t('Hide secret relations in the chart and its exports.');
@@ -67,6 +98,156 @@
       load(root, up, down);
     };
     const hint = t('Drag the background to pan. Select a person to centre their tree.');
+    const editHint = t('Use + to add a relative, drag one card onto another to link them, or select a line to edit it.');
+
+    async function save(change, editor, focusId) {
+      if (saving || !data?.revision || safe.checked) return;
+      saving = true;
+      const feedback = editor?.querySelector('[role=status]') || status;
+      const revision = data.revision;
+      const endpoint = url + '/family-tree' + (ring ? '?ring=' + encodeURIComponent(ring) : '');
+      feedback.textContent = t('Saving…');
+      dialog.inert = true;
+      if (editor) editor.inert = true;
+      try {
+        const response = await fetch(endpoint, {method: 'PATCH', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({...change, revision})});
+        const result = await response.json();
+        if (response.status === 409) {
+          history.length = 0;
+          undo.disabled = true;
+          editor?.close();
+          reload.hidden = false;
+          status.textContent = t('The family changed elsewhere. Reload the tree before editing.');
+          reload.focus();
+          return;
+        }
+        if (!response.ok) {
+          feedback.textContent = globalThis.AtlasInterfaceLanguage?.say?.(result.i18n?.error, result.error) || result.error;
+          return;
+        }
+        changed = true;
+        editor?.close();
+        let target = result.ids?.[focusId] || root;
+        if (change.operation === 'undo') {
+          target = history.pop().root;
+        } else {
+          history.push({token: result.undo, root});
+        }
+        data = null;
+        await load(target, up, down);
+      } catch {
+        feedback.textContent = t('The family could not be saved. Reload the tree and try again.');
+        reload.hidden = false;
+      } finally {
+        saving = false;
+        dialog.inert = false;
+        if (editor) editor.inert = false;
+      }
+    }
+
+    function edit(person, other, edge) {
+      if (saving || !data?.revision || safe.checked) return;
+      const editor = document.createElement('dialog');
+      editor.className = 'family-editor';
+      editor.setAttribute('aria-labelledby', 'family-edit-title');
+      editor.innerHTML = '<form><h3 id="family-edit-title"></h3><p class="family-pair"></p>'
+        + '<div class="family-edit-fields"></div><p role="status"></p><div class="family-actions"></div></form>';
+      const form = editor.querySelector('form'), fields = form.querySelector('.family-edit-fields');
+      const actions = form.querySelector('.family-actions');
+      form.querySelector('h3').textContent = edge ? t('Edit relationship') : t('Add relationship');
+      form.querySelector('.family-pair').textContent = other ? person.name + ' → ' + other.name : person.name;
+      function field(tag, key, name) {
+        const wrap = document.createElement('label'), input = document.createElement(tag);
+        input.name = name;
+        input.title = t(key);
+        wrap.append(t(key), input);
+        fields.append(wrap);
+        return input;
+      }
+      function action(key, fn, primary = false) {
+        const btn = document.createElement('button');
+        btn.className = primary ? 'btn btn-primary' : 'btn btn-ghost';
+        btn.textContent = btn.title = t(key);
+        btn.type = fn ? 'button' : 'submit';
+        if (fn) btn.onclick = fn;
+        actions.append(btn);
+        return btn;
+      }
+      const role = field('select', 'Relationship', 'kind');
+      const choices = other ? ['Parent of', 'Partner of', 'Child of', 'Sibling of']
+        : ['+ Parent', '+ Partner', '+ Child', '+ Sibling'];
+      ['parent', 'spouse', 'child', 'sibling'].forEach((key, i) => role.add(new Option(t(choices[i]), key)));
+      if (edge) { role.value = edge.kind; role.disabled = true; }
+      let search, results;
+      if (!other) {
+        search = field('input', 'Find a character or type a new name', 'search');
+        search.type = 'search';
+        search.autocomplete = 'off';
+        results = field('select', 'Character', 'person');
+        results.size = 4;
+        results.required = true;
+        search.oninput = () => {
+          const query = search.value.trim().toLocaleLowerCase();
+          results.replaceChildren();
+          const matches = data.characters.filter(n => n.id !== person.id && [n.name, n.id, ...n.aliases]
+            .some(name => name.toLocaleLowerCase().includes(query)));
+          for (const n of matches) results.add(new Option(n.name === n.id ? n.name : n.name + ' · ' + n.id, n.id));
+          if (query && !matches.some(n => n.name.toLocaleLowerCase() === query)) {
+            const create = new Option(t('Create “{name}”', {name: search.value.trim()}), '');
+            create.dataset.create = 'true';
+            results.add(create);
+          }
+          results.selectedIndex = results.options.length ? 0 : -1;
+        };
+        search.oninput();
+      }
+      const kind = () => role.value === 'child' ? 'parent' : role.value;
+      const statusInput = field('select', 'Relationship type', 'status');
+      const custom = field('input', 'Custom', 'custom');
+      custom.maxLength = 80;
+      statusInput.onchange = () => {
+        custom.required = statusInput.value === '';
+        custom.parentElement.hidden = !custom.required;
+      };
+      role.onchange = () => {
+        const options = statuses[kind()];
+        statusInput.replaceChildren();
+        for (const key of options) statusInput.add(new Option(label(key), key));
+        if (kind() !== 'sibling') statusInput.add(new Option(t('Custom'), ''));
+        statusInput.parentElement.hidden = kind() === 'sibling';
+        if (edge?.status && !options.includes(edge.status)) {
+          custom.value = edge.status;
+          statusInput.value = '';
+        } else if (edge?.status) statusInput.value = edge.status;
+        statusInput.onchange();
+      };
+      role.onchange();
+      const secret = field('input', 'Secret', 'secret');
+      secret.type = 'checkbox';
+      secret.checked = Boolean(edge?.secret);
+      secret.title = t('Hide secret relations in the chart and its exports.');
+      if (edge) action('Remove relationship', () => save({operation: 'remove', from: edge.from,
+        to: edge.to, kind: edge.kind}, editor, person.id));
+      action('Cancel', () => editor.close());
+      action('Save', null, true);
+      form.onsubmit = event => {
+        event.preventDefault();
+        const create = results?.selectedOptions[0]?.dataset.create;
+        const target = other?.id ?? (create ? null : results.value);
+        const reverse = other ? role.value === 'child' : role.value === 'parent';
+        const [from, to] = reverse ? [target, person.id] : [person.id, target];
+        save({operation: edge ? 'change' : 'add', from, to, kind: kind(), secret: secret.checked,
+          status: statusInput.value || custom.value.trim(), ...(create ? {name: search.value.trim()} : {})},
+          editor, edge ? root : person.id);
+      };
+      editor.oncancel = event => { if (saving) event.preventDefault(); };
+      editor.onclose = () => editor.remove();
+      document.body.append(editor);
+      editor.showModal();
+      (edge ? statusInput : search || role).focus();
+    }
+
     function locate(x, y) {
       stage.scrollLeft = x * zoom - stage.clientWidth / 2;
       stage.scrollTop = y * zoom - stage.clientHeight / 2;
@@ -92,9 +273,21 @@
         const [start, bend1, bend2, end] = edge.curve;
         const link = el('path', {d: `M${start} C${bend1} ${bend2} ${end}`,
           class: 'family-chart-line', 'data-kind': edge.kind, 'stroke-dasharray': edge.dashes.join(' ') || 'none'});
-        const relation = edge.status === 'illegitimate' ? t('Illegitimate') : t(edge.kind === 'spouse' ? 'Spouse' : 'Parent');
-        link.append(el('title', {}, edge.label || relation));
-        svg.append(link);
+        const relation = label(edge.status || statuses[edge.kind][0]);
+        const source = people.get(edge.from), target = people.get(edge.to);
+        const description = [source.name, relation, target.name, edge.secret ? t('Secret') : ''].filter(Boolean).join(' · ');
+        const group = el('g', {class: 'family-edge', 'aria-label': description});
+        group.append(el('title', {}, description), link);
+        if (!safe.checked) {
+          group.setAttribute('tabindex', '0');
+          group.setAttribute('role', 'button');
+          group.dataset.familyLink = edge.kind;
+          const midpoint = axis => (start[axis] + 3*bend1[axis] + 3*bend2[axis] + end[axis]) / 8;
+          group.append(el('path', {d: link.getAttribute('d'), class: 'family-edge-hit'}),
+            el('circle', {cx: midpoint(0), cy: midpoint(1), r: 5, class: 'family-edge-handle'}));
+          accessibleAction(group, () => edit(source, target, edge));
+        }
+        svg.append(group);
       }
       nodes.forEach((n, i) => {
         const card = el('g', {class: 'family-chart-card', role: 'button', tabindex: '0',
@@ -112,17 +305,23 @@
           card.append(image);
         }
         const clip = el('clipPath', {id: 'family-name-' + i});
-        clip.append(el('rect', {x: 49, y: 4, width: w-56, height: h-8}));
+        clip.append(el('rect', {x: 49, y: 4, width: w-(safe.checked ? 56 : 82), height: h-8}));
         const caption = el('g', {'clip-path': `url(#family-name-${i})`});
         const line = [n.born, n.died].filter(Boolean).join(' – ') || n.house || '';
         caption.append(el('text', {x: 50, y: line ? 28 : 37}, n.name));
         if (line) caption.append(el('text', {x: 50, y: 47, class: 'family-chart-detail'}, line));
         card.append(clip, caption);
-        card.onclick = () => { if (n.id !== root) load(n.id, 2, 2); };
-        card.onkeydown = event => {
-          if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); card.onclick(); }
-        };
+        accessibleAction(card, () => { if (!moved && n.id !== root) load(n.id, 2, 2); });
         svg.append(card);
+        if (!safe.checked) {
+          const title = t('Add a relative to {name}', {name: n.name});
+          const add = el('g', {class: 'family-add', role: 'button', tabindex: '0', 'aria-label': title,
+            'data-family-add': n.id, transform: `translate(${n.x+w-17} ${n.y+h/2})`});
+          add.append(el('title', {}, title), el('circle', {r: 12}),
+            el('text', {'text-anchor': 'middle', y: 5}, '+'));
+          accessibleAction(add, () => edit(n));
+          svg.append(add);
+        }
       });
       scale(zoom);
       const person = people.get(root);
@@ -130,7 +329,9 @@
       heading.textContent = t('Family tree') + ' · ' + person.name;
       older.disabled = !data.more_up;
       younger.disabled = !data.more_down;
-      status.textContent = hint;
+      undo.disabled = !history.length || safe.checked;
+      reload.hidden = true;
+      status.textContent = safe.checked ? hint : editHint;
     }
     async function load(person, ancestors, descendants) {
       request?.abort();
@@ -152,22 +353,59 @@
           link.href = url + '/family-tree?' + query;
         }
       } catch (e) {
-        if (!signal.aborted) status.textContent = t('The family tree could not be read.');
+        if (!signal.aborted) {
+          status.textContent = t('The family tree could not be read.');
+          reload.hidden = false;
+        }
       }
     }
     stage.addEventListener('wheel', e => {
       if (e.ctrlKey || e.metaKey) { e.preventDefault(); scale(zoom * (e.deltaY < 0 ? 1.12 : 1/1.12), e.clientX, e.clientY); }
     }, {passive: false});
     stage.onpointerdown = e => {
-      if (e.button !== 0 || e.target.closest('[data-family-person]')) return;
-      drag = {x: e.clientX, y: e.clientY, left: stage.scrollLeft, top: stage.scrollTop};
-      stage.setPointerCapture(e.pointerId);
+      moved = false;
+      if (e.button !== 0 || e.target.closest('.family-add, .family-edge')) return;
+      const card = e.target.closest('[data-family-person]');
+      if (card && safe.checked) return;
+      drag = {x: e.clientX, y: e.clientY, left: stage.scrollLeft, top: stage.scrollTop, card};
+      if (!card) stage.setPointerCapture(e.pointerId);
     };
     stage.onpointermove = e => {
-      if (drag) stage.scrollTo(drag.left + drag.x - e.clientX, drag.top + drag.y - e.clientY);
+      if (!drag) return;
+      if (!drag.card) {
+        stage.scrollTo(drag.left + drag.x - e.clientX, drag.top + drag.y - e.clientY);
+        return;
+      }
+      if (!moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
+      moved = true;
+      stage.setPointerCapture(e.pointerId);
+      drag.card.classList.add('is-source');
+      const target = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-family-person]');
+      drag.target?.classList.remove('is-target');
+      drag.target = target === drag.card ? null : target;
+      drag.target?.classList.add('is-target');
     };
-    stage.onlostpointercapture = () => { drag = null; };
-    dialog.addEventListener('close', () => { request?.abort(); dialog.remove(); trigger.focus(); }, {once: true});
+    function resetDrag() {
+      drag?.target?.classList.remove('is-target');
+      drag?.card?.classList.remove('is-source');
+      drag = null;
+    }
+    stage.onpointerup = () => {
+      const id = drag?.card?.dataset.familyPerson, other = drag?.target?.dataset.familyPerson;
+      resetDrag();
+      if (id && other) edit(data.nodes.find(n => n.id === id), data.nodes.find(n => n.id === other));
+      setTimeout(() => { moved = false; }, 0);
+    };
+    stage.onlostpointercapture = stage.onpointercancel = resetDrag;
+    dialog.oncancel = e => { if (saving) e.preventDefault(); };
+    dialog.addEventListener('close', () => {
+      request?.abort();
+      dialog.remove();
+      trigger.focus();
+      if (changed) document.dispatchEvent(new CustomEvent('cartovox:dossier-saved', {
+        detail: {worldId: world, id: 'characters:' + familyChart, ringId: ring, family: true},
+      }));
+    }, {once: true});
     document.body.append(dialog);
     dialog.showModal();
     load(root, up, down);

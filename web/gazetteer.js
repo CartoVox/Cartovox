@@ -2731,11 +2731,12 @@
       return true;
     }
 
-    async function refreshEditedPage({detail: {worldId, id, ringId}}) {
+    async function refreshEditedPage({detail: {worldId, id, ringId, family}}) {
       if (state.activeWorldId !== worldId) return;
       const qualifiedId = ringId ? `ring:${ringId}:${id}` : id;
       preview.dossiers.delete(id);
       preview.dossiers.delete(qualifiedId);
+      if (family) preview.dossiers.clear();
       const entry = view.entryId;
       const turn = sequence;
       await loadIndex({force: true});
@@ -2746,6 +2747,7 @@
           view.dossierWorld = state.activeWorldData;
           preview.dossiers.set(id, result.body);
           redrawInPlace();
+          if (family && result.body.pages?.[0]) await loadPage(result.body.pages[0], turn);
         }
       }
       if (state.activeWorldId === worldId) await context.refreshWorldData?.();
