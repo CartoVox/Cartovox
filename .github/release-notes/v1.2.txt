@@ -19,6 +19,8 @@ CartoVox 1.2 follows CartoVox 1.1.5, released on 7 December 2026.
 
 ## Cities
 
+- Cities grow from a hamlet. The town begins where its site says (a harbour, the river crossing, under a castle, round a holy place, where its roads met), and How the city grew steps from that hamlet through the market town and its walls to faubourgs strung along the roads out of the gates, then the suburbs.
+- Towns of the World map that the history dates grow the same way, over their own streets, instead of the growth read from the finished plan; a sack or fire the history dates leaves a burnt quarter, rebuilt in the next stage.
 - Give a city an area as well as a population, in the City builder or on a settlement's gazetteer page. The plan aims for that area, then shows how much ground it covers and how densely people live, and warns when the density looks unlikely. Leave Area empty to plan as before.
 - Give a city a named style in the City builder: As grown, Star fort, Walled medina, Castle town, Roman castrum or Grid capital. Each sets the streets, walls, moat, castle or citadel and the mix of quarters, and the saved city keeps its style.
 - The Roman castrum and Grid capital are the rectangle they are walled by: their blocks fill it edge to edge, the castrum's two main streets run gate to gate through the forum, and the capital's palace precinct is a walled rectangle with its own gate.

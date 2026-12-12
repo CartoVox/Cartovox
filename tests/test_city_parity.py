@@ -151,9 +151,11 @@ out({big:read(growth.growthSteps(big)),town:read(growth.growthSteps(town)),eras:
         # Nothing is later than the city today.
         assert g['later'][-1] == [0, 0] and g['later'][0][0] > 0
     big, town = result['big'], result['town']
-    assert big['kind'] == 'eras' and len(big['steps']) == result['eras'] and not big['inferred']
+    # A city grows through stages finer than its eras (CB2): a hamlet first, unwalled,
+    # each walled era's circuit standing by the era's last stage.
+    assert big['kind'] == 'stages' and len(big['steps']) > result['eras'] and not big['inferred']
     walls = [s['walls'] for s in big['steps']]
-    assert walls == sorted(walls) and walls[0] >= 1
+    assert walls == sorted(walls) and walls[0] == 0 and walls[-1] >= 1
     assert town['kind'] == 'phases' and len(town['steps']) == 4 and town['inferred']
 
 

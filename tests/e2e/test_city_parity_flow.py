@@ -180,30 +180,43 @@ def test_an_illustrated_png_past_one_canvas_is_drawn_in_bands_to_the_bottom(atla
     assert min(rows[8:56]) > 4, rows
 
 
-@pytest.mark.viewports('desktop', reason='a view of the map; the phone layout is scanned in the castle journey')
-def test_the_city_grows_through_its_eras_with_their_walls(atlas_page):
+@pytest.mark.viewports('desktop', 'minimum', reason='a view of the map, read at the smallest desktop window too')
+def test_the_city_grows_through_its_stages_from_a_hamlet_with_their_walls(atlas_page):
     page = open_builder(atlas_page)
     generate(page, 80000)
     growth = page.locator('#city-growth')
     growth.wait_for()
-    page.wait_for_function(f'{PANELS}.growth && {PANELS}.growth.kind==="eras"')
+    page.wait_for_function(f'{PANELS}.growth && {PANELS}.growth.kind==="stages"')
     steps = page.evaluate(f'{PANELS}.growth.steps.length')
-    assert steps >= 2
+    names = page.evaluate(f'{PANELS}.growth.steps.map(s=>s.title)')
+    assert names[:2] == ['Hamlet', 'Market town'] and names[-2:] == ['Faubourgs', 'Suburbs'], names
     page.locator('#city-growth-title').filter(has_text=f'{steps} of {steps}').wait_for()
     assert page.locator('#city-growth-keep').is_hidden()
-    # The first era: what came later is open country, and its wall stands.
+    # The first stage: a hamlet where the town began, no wall yet, the rest open country.
     page.locator('#city-growth-step').fill('1')
-    page.locator('#city-growth-title').filter(has_text=f'1 of {steps} · ').wait_for()
+    page.locator('#city-growth-title').filter(has_text=f'1 of {steps} · Hamlet').wait_for()
+    assert 'It began as a hamlet' in page.locator('#city-growth-note').inner_text()
     assert page.locator('.city-growth-mask [data-growth="later"]').count() == 1
-    walls = page.evaluate(f'{PANELS}.growth.steps[0].walls.length')
-    assert page.locator('.city-growth-mask [data-growth="walls"]').count() == walls
+    assert page.locator('.city-growth-mask [data-growth="walls"]').count() == 0
     assert page.evaluate(f'{BUILDER}.editor.eraView') == 0
+    # Stepping through: each stage's title, more standing each time, the walls as their
+    # eras close; everything readable in the panel at this window size.
     standing = page.evaluate(f'{PANELS}.growth.steps.map(s=>s.buildings)')
-    assert standing == sorted(standing) and standing[0] < standing[-1]
+    assert all(a < b for a, b in zip(standing, standing[1:])) and standing[0] < 0.02 * standing[-1]
+    for k in range(1, steps):
+        page.locator('#city-growth-step').fill(str(k + 1))
+        page.locator('#city-growth-title').filter(has_text=f'{k + 1} of {steps} · {names[k]}').wait_for()
+        walls = page.evaluate(f'{PANELS}.growth.steps[{k}].walls.length')
+        if k < steps - 1:
+            assert page.locator('.city-growth-mask [data-growth="walls"]').count() == walls
+        title = page.locator('#city-growth-title')
+        assert title.evaluate('e=>e.scrollWidth<=e.clientWidth+1'), names[k]
+    assert page.evaluate(f'{PANELS}.growth.steps.at(-2).walls.length') >= 1
+    page.locator('#city-growth-step').fill('1')
     assert page.locator('#city-growth-keep').is_visible()
     # Played through to the city today.
     page.get_by_role('button', name='Play', exact=True).click()
-    page.locator('#city-growth-title').filter(has_text=f'{steps} of {steps}').wait_for(timeout=30000)
+    page.locator('#city-growth-title').filter(has_text=f'{steps} of {steps}').wait_for(timeout=60000)
     page.wait_for_function("document.querySelector('.city-growth-mask').hidden")
 
     # A town planned whole grows through four phases read out of its plan.

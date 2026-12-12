@@ -6,6 +6,11 @@
  * plays through them: at each era only the districts of that era and the ones before it
  * stand, with the walls of those eras, and what came later is open country again.
  *
+ * A city whose plan grew (CB2: cartovox-city-growth-sim.js, and a dated town planned
+ * whole, cartovox-city-town-growth.js) is shown by its stages, finer than its eras: a
+ * hamlet first, each building as of the stage its ground was built in, the burnt
+ * quarter of a dated sack or fire (cartovox-city-growth-view.js).
+ *
  * A town planned whole has no eras of its own, so its growth is read out of its plan as
  * the settlement maker read it (cartovox-settlement-growth.js): every building's age is
  * the walk from the market to it, cheaper along the great roads, split into four phases.
@@ -17,6 +22,7 @@
 import {decodeChunk} from './cartovox-city-doc.js';
 import {styleFor} from './cartovox-city-art-styles.js';
 import {growthPhases,PHASES} from './cartovox-settlement-growth.js';
+import {hasStages,readStages} from './cartovox-city-growth-view.js';
 import {cityFeatures} from './city-sheet.js';
 import {FrameLayer,pathOf,svgNode} from './city-layers.js';
 
@@ -54,8 +60,8 @@ export function stepEvents(chronicle,years,k){
 }
 
 /**
- * The steps of a city's growth. Returns {kind: 'eras'|'phases', steps: [{id, title,
- * summary?, people, buildings, walls: [wall]}], total (buildings), and, for drawing,
+ * The steps of a city's growth. Returns {kind: 'stages'|'eras'|'phases', steps: [{id, title,
+ * summary?, people, buildings, walls: [wall], built?, burnt?, fire?, era?}], total (buildings), and, for drawing,
  * `later(k)` → {rings, lines}: what had not been built by step k}.
  */
 export function growthSteps(doc,{cache=new Map()}={}){
@@ -68,6 +74,17 @@ export function growthSteps(doc,{cache=new Map()}={}){
   if(!years)return steps;
   return steps.map((s,k)=>({...s,years:years[k],events:stepEvents(chronicle,years,k)}));
  };
+ // A city that grew (CB2): its stages, read from the growth its plan keeps
+ // (cartovox-city-growth-view.js), dated where the history dates the place.
+ if(hasStages(plan)){
+  const count=plan.growth.stages.length,years=stepYears(chronicle,count);
+  const events=years?plan.growth.stages.map((_,k)=>stepEvents(chronicle,years,k)):[];
+  const read=readStages(doc,{cache,events,years});
+  const eraIndex=new Map(eras.map((e,i)=>[e.id,i]));
+  const steps=read.stages.map((st,k)=>({id:st.id,title:st.name,era:eraIndex.get(st.era)??null,people:st.people,buildings:st.buildings,
+   built:st.built,walls:st.walls,burnt:st.burnt,fire:st.fire,...(years?{years:years[k],events:events[k]}:{})}));
+  return {kind:'stages',steps,total:read.total,later:read.later,burntAt:read.burntAt,chronicle,nucleus:plan.growth.nucleus,planned:!!plan.growth.planned};
+ }
  const districts=plan.districts.filter(d=>d.type!=='network');
  const total=districts.reduce((n,d)=>n+(d.counts?.buildings||0),0);
  // A citadel's curtain is its castle's, not one of the city's circuits.
@@ -155,6 +172,9 @@ export class GrowthMask extends FrameLayer{
   // Later ground first, its edge widened a little so no street or wall line peeks out.
   if(rings.length)svgNode('path',{d:pathOf(rings),fill:style.countryside,stroke:style.countryside,'stroke-width':6,'stroke-linejoin':'round','data-growth':'later'},this.world);
   if(lines.length)svgNode('path',{d:pathOf(lines,false),fill:'none',stroke:style.countryside,'stroke-width':14,'stroke-linecap':'round','stroke-linejoin':'round','data-growth':'later-lines'},this.world);
+  // A quarter a sack or a fire burnt in this stage: its buildings as ruins.
+  const burnt=growth.burntAt?.(k)||[];
+  if(burnt.length)svgNode('path',{d:pathOf(burnt),fill:style.ink||'#3b2f2a','fill-opacity':.55,stroke:style.ink||'#3b2f2a','stroke-width':1,'vector-effect':'non-scaling-stroke','data-growth':'burnt'},this.world);
   for(const wall of growth.steps[k].walls){
    const ring=wallRing(wall);
    if(ring)svgNode('path',{d:pathOf([ring],!wall.line),fill:'none',stroke:style.ink||'#3b2f2a','stroke-width':3,'vector-effect':'non-scaling-stroke','stroke-linejoin':'round','data-growth':'walls'},this.world);

@@ -358,19 +358,28 @@ export function createPanels(ctx){
   step=Math.max(0,Math.min(growth.steps.length-1,k));
   range.value=String(step+1);
   const s=growth.steps[step],last=step===growth.steps.length-1;
-  node('city-growth-title').textContent=t('{n} of {count} · {title}',{n:step+1,count:growth.steps.length,title:growth.kind==='phases'?t(s.title):s.title});
+  node('city-growth-title').textContent=t('{n} of {count} · {title}',{n:step+1,count:growth.steps.length,title:growth.kind==='eras'?s.title:t(s.title)});
   // "About" reads as a round figure: 97,001 people was the sum of every
   // house's share, said to the person.
   const about=Math.abs(s.people)>=1000?Number(Number(s.people).toPrecision(3)):Math.round(s.people);
   const parts=[t('{standing} of {total} buildings standing, about {people} people.',{standing:number(s.buildings),total:number(growth.total),people:number(about)})];
   if(s.walls.length)parts.push(s.walls.length===1?t('1 wall circuit stands.'):t('{count} wall circuits stand.',{count:s.walls.length}));
+  if(growth.kind==='stages'&&step===0&&growth.nucleus){
+   const began={harbour:t('It began as a hamlet on the shore where boats put in.'),ford:t('It began as a hamlet where its road crossed the river.'),
+    castle:t('It began as a hamlet under a castle on the high ground.'),temple:t('It began as a hamlet round a holy place.'),
+    crossroads:t('It began as a hamlet where its roads met.')}[growth.nucleus.kind];
+   if(began)parts.push(began);
+   if(growth.planned)parts.push(t('It was laid out as a grid on its main road.'));
+  }
+  if(growth.kind==='stages'&&step>0&&s.built)parts.push(t('{count} of them raised in this stage.',{count:number(s.built)}));
+  if(s.fire)parts.push(t('{count} buildings burnt in {year} ({title}): the burnt quarter, rebuilt by the next stage.',{count:number(s.burnt),year:String(s.fire.year),title:s.fire.title}));
   // The years the world's history gives the step, and the history's events in them.
   if(s.years){
    const {from,to}=s.years,founded=growth.chronicle?.founded;
    const span=from!==null&&to!==null?t('From {from} to {to}.',{from:String(from),to:String(to)})
     :from!==null?t('From {from}.',{from:String(from)}):to!==null?t('Before {to}.',{to:String(to)}):null;
    const lead=[];
-   if(step===0&&Number.isFinite(founded))lead.push(t('Founded in {year}: the old town stands where it was first settled.',{year:String(founded)}));
+   if(step===0&&Number.isFinite(founded))lead.push(growth.kind==='stages'?t('Founded in {year}.',{year:String(founded)}):t('Founded in {year}: the old town stands where it was first settled.',{year:String(founded)}));
    if(span)lead.push(span);
    parts.unshift(...lead);
    if(s.events?.length)parts.push(t('In its history: {events}.',{events:s.events.slice(0,4).map(e=>`${e.year} ${e.title}`).join('; ')}));
@@ -382,6 +391,7 @@ export function createPanels(ctx){
   mask.show(growth,last?null:step);
   // The eras strip and the author's plan show the same era.
   if(growth.kind==='eras'&&!fromStrip){editor.eraView=last?null:step;ctx.redraw();ctx.renderEras?.();}
+  else if(growth.kind==='stages'&&!fromStrip&&Number.isInteger(s.era)){editor.eraView=last?null:s.era;ctx.redraw();ctx.renderEras?.();}
  }
  function readGrowth(){
   const doc=editor.doc;
@@ -446,8 +456,10 @@ export function createPanels(ctx){
  }
  /** "Show the city then" on the eras strip: the growth view goes to that era. */
  function showEra(k){
-  if(!growth||growth.kind!=='eras')return false;
-  showStep(k===null?growth.steps.length-1:k,{fromStrip:true});
+  if(!growth||(growth.kind!=='eras'&&growth.kind!=='stages'))return false;
+  // A city grown in stages shows an era as it stood at the era's last stage.
+  const at=k===null?growth.steps.length-1:growth.kind==='stages'?growth.steps.reduce((j,st,i)=>st.era===k?i:j,growth.steps.length-1):k;
+  showStep(at,{fromStrip:true});
   return true;
  }
  return {refresh,stepInside,showEra,makeScene,area,get growth(){return growth;},get step(){return step;},get food(){return food;},get water(){return water;}};

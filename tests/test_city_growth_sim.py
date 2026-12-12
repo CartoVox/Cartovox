@@ -166,3 +166,35 @@ out({stages:g.stages.map(s=>s.name),kind:g.nucleus.kind,per,outside,total:u.coun
     assert rows['same'] and rows['plain'] is None
     # The town itself is the same town, dated or not: the stages only say when.
     assert rows['fabric']
+
+
+def test_the_growth_view_reads_stages_a_hamlet_first_and_a_burnt_quarter_rebuilt():
+    rows = run("""
+const g=await import('./web/city-growth.js').catch(e=>({err:String(e)}));
+const r=recipeFor(60000,{seed:11,waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:30,riverWidthM:40}});
+r.worldContext={version:1,design:{forest_fraction:.2,farm_fraction:.5},chronicle:{founded:812,present:1460,basis:'chronicle',
+ events:[{year:1250,title:'Sacked: by the river raiders',kind:'sacked',source:'living_history',founding:false}]}};
+const doc0=await city.generateCity({version:1,recipe:r});
+const steps=g.growthSteps?g.growthSteps(doc0):null;
+out({err:g.err||null,kind:steps?.kind,names:steps?.steps.map(s=>s.title),standing:steps?.steps.map(s=>s.buildings),
+ walls:steps?.steps.map(s=>s.walls.length),burnt:steps?.steps.map(s=>s.burnt),fire:steps?.steps.map(s=>s.fire?.year??null),
+ years:steps?.steps.map(s=>s.years),later:steps?.steps.map((s,k)=>steps.later(k).rings.length),burntRings:steps?.steps.map((s,k)=>steps.burntAt(k).length),
+ total:steps?.total,people:steps?.steps.map(s=>s.people),placed:doc0.header.population.placed});
+""", timeout=300)
+    assert rows['err'] is None, rows['err']
+    assert rows['kind'] == 'stages'
+    assert rows['names'] == ['Hamlet', 'Market town', 'Medieval town', 'Faubourgs', 'Suburbs']
+    standing = rows['standing']
+    # What stands only grows, from a hamlet of a few dozen buildings to the whole city.
+    assert all(a < b for a, b in zip(standing, standing[1:])) and standing[-1] == rows['total']
+    assert standing[0] < 0.02 * rows['total']
+    # The hamlet has no wall; the two walled eras' circuits stand by their last stages.
+    assert rows['walls'][0] == 0 and rows['walls'][-1] >= 1
+    # The sack of 1250 burnt a fifth of the town standing in its stage, rebuilt by the next.
+    k = next(i for i, y in enumerate(rows['fire']) if y == 1250)
+    assert k < len(standing) - 1
+    assert rows['burntRings'][k] == rows['burnt'][k] == -(-standing[k] // 5)
+    assert sum(1 for b in rows['burntRings'] if b) == 1
+    # The last stage is the city as planned: nothing masked; people rise to it.
+    assert rows['later'][-1] == 0 and rows['later'][0] > rows['later'][1]
+    assert abs(rows['people'][-1] - rows['placed']) <= 0.01 * rows['placed']
