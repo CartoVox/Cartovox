@@ -130,6 +130,8 @@ CartoVox 1.2 follows CartoVox 1.1.5, released on 7 December 2026.
 
 ## Compendium
 - Open a character’s family tree from their dossier. Follow ancestors and descendants across generations, with partners side by side and portraits from character pages. Download the displayed generations as a PNG or a printable vector PDF.
+- Add a parent, partner, child or sibling from a card, or drag one person onto another. Select a line to change the relationship, give it your own name, mark it secret or remove it. Undo restores the character pages too.
+- Bring adoptive, foster and birth families through GEDCOM. The player-safe tree leaves secret relationships out of the chart, PNG and PDF.
 
 - Story hooks and Faith questions open their own editors, and a world with no faith yet offers a form to write the first one.
 - In Lands, "Open a close-up here" and "Show on natural-regions map" now go to different places, and realms have a single Edit button.
