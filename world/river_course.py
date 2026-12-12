@@ -571,13 +571,15 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
         if chord.shape == points.shape:
             points = _prefer_dry(points, chord, width, height, blocked)
 
-    if len(points) >= 4:
+    # Whole-river shifts already include the wander. Its amplitude is
+    # zero here, so a second set of distances and normals goes unused.
+    if cell_shifts is None and len(points) >= 4:
         segments = np.linalg.norm(np.diff(points, axis=0), axis=1)
         distance = np.concatenate(([0.0], np.cumsum(segments)))
         total = float(distance[-1]) if distance[-1] > 0 else 1.0
         confinement = float(_clip(float(attributes.get("confinement", 0.5) or 0.0), 0.0, 1.0))
-        amplitude = (wander_amplitude(attributes, meander_scale=meander_scale,
-                                      length_cells=total) if cell_shifts is None else 0.0)
+        amplitude = wander_amplitude(attributes, meander_scale=meander_scale,
+                                     length_cells=total)
         direction = _gradient(points)
         norms = np.maximum(np.linalg.norm(direction, axis=1), 1e-9)
         normal = np.column_stack((-direction[:, 1] / norms, direction[:, 0] / norms))
@@ -822,18 +824,27 @@ def _room_within(points, normal, side, cells, width, height, reach=0.6, step=0.0
     room = river_kernel.room_within(points, normal, side, cells, steps, width, height)
     if room is not None:
         return room
+    # Test the offsets together. Stop at the first gap even if the
+    # normal enters another allowed cell beyond it. Bound the scratch
+    # space on long reaches.
     room = np.zeros(len(points))
-    open_ = np.ones(len(points), dtype=bool)
-    for t in steps:
-        moved = points + normal * (side * t)[:, None]
-        rows, cols = _cells_under(moved, width, height)
+    if not len(steps):
+        return room
+    for start in range(0, len(points), 1024):
+        part = slice(start, start + 1024)
+        moved = (points[part, None, :] +
+                 normal[part, None, :] * (side[part, None] * steps)[:, :, None])
+        rows, cols = _cells_under(moved.reshape(-1, 2), width, height)
         index = rows * int(width) + cols
         at = np.minimum(np.searchsorted(cells, index), len(cells) - 1)
-        open_ &= cells[at] == index
-        if not open_.any():
-            break
-        room = np.where(open_, t, room)
+        outside = (cells[at] != index).reshape(-1, len(steps))
+        first = outside.argmax(axis=1)
+        room[part] = np.where(outside[:, 0], 0.0, steps[first - 1])
     return room
+
+
+_NEIGHBOURS = np.array([(dy, dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1)
+                        if dy or dx], dtype=np.int64).T
 
 
 def _floodplain(cells, terrain, blocked, width, height):
@@ -845,21 +856,16 @@ def _floodplain(cells, terrain, blocked, width, height):
     if found is not None:
         return found
     rows, cols = np.divmod(np.asarray(cells, dtype=np.int64), int(width))
-    found = []
-    for dy in (-1, 0, 1):
-        for dx in (-1, 0, 1):
-            if dy == 0 and dx == 0:
-                continue
-            near_rows = rows + dy
-            inside = (near_rows >= 0) & (near_rows < height)
-            near_rows = near_rows[inside]
-            near_cols = np.mod(cols[inside] + dx, width)
-            low = (ground[near_rows, near_cols] & ~wet[near_rows, near_cols]
-                   & (z[near_rows, near_cols] <= z[rows[inside], cols[inside]]))
-            if blocked is not None:
-                low &= ~blocked[near_rows, near_cols]
-            found.append(near_rows[low] * int(width) + near_cols[low])
-    return np.unique(np.concatenate(found)) if found else np.zeros(0, dtype=np.int64)
+    dy, dx = _NEIGHBOURS
+    near_rows = rows[:, None] + dy
+    near_cols = (cols[:, None] + dx) % width
+    inside = (near_rows >= 0) & (near_rows < height)
+    near_rows.clip(0, height - 1, out=near_rows)
+    near = near_rows, near_cols
+    low = inside & ground[near] & ~wet[near] & (z[near] <= z[rows, cols][:, None])
+    if blocked is not None:
+        low &= ~blocked[near]
+    return np.unique(near_rows[low] * int(width) + near_cols[low])
 
 
 def _sliding(values, half, reduce):
@@ -1185,6 +1191,15 @@ def _climbing_walk(points, z, ground, wet):
         if ay == by and ay in (0., float(h)):
             continue
         dx, dy = bx-ax, by-ay
+        # Most spline samples stay strictly within one cell. The full
+        # walk visits just the midpoint there, or none for a degenerate
+        # segment below its coordinate tolerance.
+        if math.floor(ax) == math.floor(bx) and math.floor(ay) == math.floor(by):
+            tolerance = 4*math.ulp(max(1., abs(ax), abs(ay), abs(bx), abs(by)))
+            if max(abs(dx), abs(dy), 1e-14) > tolerance:
+                if climbs(cell(ax + dx * .5, ay + dy * .5)):
+                    yield index, previous
+            continue
         times = [0., 1.]
         for start, stop, step in ((ax, bx, dx), (ay, by, dy)):
             if abs(step) < 1e-14: continue

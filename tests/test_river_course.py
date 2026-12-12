@@ -782,3 +782,14 @@ def test_a_lake_outflow_is_left_out_with_a_lake_the_drawing_hides():
     hidden = through_hidden_lakes(rows, cell=1.0, shown_water=painted(np.zeros_like(lake)),
                                   width=width)
     assert [row["id"] for row in hidden] == [0]
+
+
+def test_python_meander_room_stops_at_the_first_gap_across_batches(monkeypatch):
+    # The normal can re-enter the plain. A later dry cell cannot make
+    # the channel jump over the gap. Check the final short batch too.
+    monkeypatch.setattr(rc.river_kernel, "room_within", lambda *args: None)
+    points = np.tile([[0.5, 0.5], [1.5, 0.5], [2.5, 0.5]], (343, 1))
+    normal = np.tile([1., 0.], (len(points), 1))
+    room = rc._room_within(points, normal, np.ones(len(points)), [0, 2, 3],
+                           4, 1, reach=2., step=.25)
+    np.testing.assert_array_equal(room, np.tile([.25, 0., 2.], 343))
