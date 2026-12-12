@@ -4,6 +4,8 @@ the map in hours, names what befell the towns, and keeps it in the
 Chronicle."""
 from __future__ import annotations
 
+import re
+
 import pytest
 from playwright.sync_api import expect
 
@@ -40,11 +42,22 @@ def test_a_woken_volcano_plays_over_the_map_and_is_kept(atlas_page):
     page.wait_for_function("() => (cataclysmLabDomain.sceneHours() ?? 0) > 0")
     expect(page.locator('#cataclysm-time')).to_contain_text('Hour')
     play = page.locator('#btn-cataclysm-play')
+    slider = page.locator('#cataclysm-frame')
+    small = page.evaluate("innerWidth < 1200 || innerHeight < 800")
+    if small and play.get_attribute('aria-pressed') == 'true':
+        # On a small window the panel folds to its scrubber while it
+        # plays, and unfolds on asking.
+        expect(panel).to_have_class(re.compile(r'\bis-compact\b'))
+        expect(slider).to_be_visible()
+        expect(play).to_be_visible()
+        details = page.locator('#btn-cataclysm-details')
+        expect(details).to_be_visible()
+        details.click()
+        expect(panel).not_to_have_class(re.compile(r'\bis-compact\b'))
     if play.get_attribute('aria-pressed') == 'true':
         play.click()
     expect(play).to_have_attribute('aria-pressed', 'false')
     # Scrubbed to the end, the ash is down and the vent's square is on screen.
-    slider = page.locator('#cataclysm-frame')
     slider.focus()
     page.keyboard.press('End')
     page.wait_for_function(

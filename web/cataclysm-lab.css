@@ -111,4 +111,20 @@
 #app .cataclysm-fate[data-fate="spoiled"] .cataclysm-fate-mark { color: var(--warning); }
 #app .cataclysm-fate[data-fate="dusted"] .cataclysm-fate-mark { color: var(--ink-3); }
 
+/* Playing on a small window the panel folds to its strip: the title and
+   the playing controls, the map taking the room (cataclysm-lab.js
+   setCompact). Show details opens it again. */
+#app #tab-studio #map-viewport > .cataclysm-lab-panel.is-compact { bottom: auto; height: auto; max-height: none; }
+#app .cataclysm-lab-panel.is-compact .cataclysm-body > :not(#cataclysm-result),
+#app .cataclysm-lab-panel.is-compact #cataclysm-result > :not(.cataclysm-scrubber),
+#app .cataclysm-lab-panel.is-compact .explorer-panel-head strong { display: none; }
+#app .cataclysm-lab-panel.is-compact .cataclysm-body { overflow: visible; }
+
+}
+
+/* A docked panel takes its height from the dock (world-workspace.css,
+   overrides); folded to its scrubber while it plays, it is only as tall
+   as that. */
+@layer overrides {
+#app [data-panel-dock].cataclysm-lab-panel.is-compact { height: auto; max-height: var(--panel-h); }
 }

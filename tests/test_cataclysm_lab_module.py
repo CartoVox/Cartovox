@@ -184,3 +184,41 @@ def test_with_reduced_motion_the_frames_wait_on_the_outcome_and_the_scrubber_say
     assert result["pressed"] in (None, "false")
     assert result["said"] == "23 min after the impact"
     assert result["live"] is None
+
+
+def _scene(script):
+    path = (WEB / "cataclysm-scene.js").as_posix()
+    source = f"const scene = require({json.dumps(path)}); process.stdout.write(JSON.stringify((() => {{ {script} }})()));"
+    result = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=60)
+    if result.returncode:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+def test_a_towns_name_and_fate_sit_beside_its_ring_clear_of_the_others():
+    boxes = _scene("""
+      const view = {width: 400, height: 300};
+      const taken = [{left: 195, right: 205, top: 95, bottom: 105}];
+      const first = scene.placeLabel(200, 100, 120, 17, taken, view);
+      taken.push(first);
+      // A second town just below the first: its label may not cover the
+      // first's, so it goes to another side.
+      taken.push({left: 205, right: 215, top: 103, bottom: 113});
+      const second = scene.placeLabel(210, 108, 120, 17, taken, view);
+      // A town at the right edge puts its name on the left.
+      const edge = scene.placeLabel(390, 200, 120, 17, [], view);
+      return {first, second, edge};
+    """)
+    first, second, edge = boxes["first"], boxes["second"], boxes["edge"]
+    assert first["left"] == 210 and first["top"] == 91.5          # right of the ring
+    overlap = not (second["right"] <= first["left"] or second["left"] >= first["right"]
+                   or second["bottom"] <= first["top"] or second["top"] >= first["bottom"])
+    assert not overlap
+    assert edge["right"] <= 380
+
+
+def test_lava_cools_from_white_hot_to_a_dark_crust():
+    colours = _scene("return [0, 1.5, 8, 30, 400].map(scene.lavaColour);")
+    assert colours[0][0] == 255 and colours[0][2] > 150                  # white-yellow
+    assert all(a[0] + a[1] >= b[0] + b[1] for a, b in zip(colours, colours[1:]))  # ever dimmer
+    assert max(colours[-1]) < 60                                         # a dark crust

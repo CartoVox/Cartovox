@@ -220,6 +220,11 @@
         return Math.round(Math.min(preferred, area.width * (both ? .34 : .49)));
       }
       const lw = sideWidth(groups.left), rw = sideWidth(groups.right);
+      // A lone panel folded to a strip over the map (is-dock-overlay, as
+      // the Cataclysm Lab's scrubber while it plays) keeps its place in
+      // the dock but leaves the map its room.
+      const overlay = side => groups[side].length === 1 && groups[side][0].panel.classList.contains('is-dock-overlay');
+      const keepLeft = overlay('left') ? 0 : lw, keepRight = overlay('right') ? 0 : rw;
       const bottomItems = groups.bottom;
       function current(side) {
         const members = groups[side];
@@ -252,12 +257,12 @@
       }
       // Shrink the actual viewport, so picking, zoom, canvas rendering and
       // the keyboard camera all receive the same dimensions as the author.
-      pixels(layout, '--dock-left', lw ? boxes.left.right - desk.left + GAP : 0);
-      pixels(layout, '--dock-right', rw ? desk.right - boxes.right.left + GAP : 0);
+      pixels(layout, '--dock-left', keepLeft ? boxes.left.right - desk.left + GAP : 0);
+      pixels(layout, '--dock-right', keepRight ? desk.right - boxes.right.left + GAP : 0);
       pixels(layout, '--dock-top', active ? y - desk.top : 0);
       pixels(layout, '--dock-bottom', active ? desk.bottom - (bh ? boxes.bottom.top : area.bottom) : 0);
-      const freeLeft = lw ? boxes.left.right + GAP : area.left;
-      const freeRight = rw ? boxes.right.left - GAP : area.right;
+      const freeLeft = keepLeft ? boxes.left.right + GAP : area.left;
+      const freeRight = keepRight ? boxes.right.left - GAP : area.right;
       const free = rect(freeLeft, y, Math.max(1, freeRight - freeLeft), sideHeight);
       const floats = groups.floating;
       // Multiple floating panels share lanes along the longer axis so each
@@ -283,7 +288,7 @@
       }
       // A dock may switch edges without changing either element's width.
       // Composers positioning a sheet on the real stage also need that move.
-      const signature = [lw, rw, bh, area.top, area.bottom, area.width,
+      const signature = [keepLeft, keepRight, lw, rw, bh, area.top, area.bottom, area.width,
         ...[...panels.values()].filter(e => e.shown).map(e => e.key + ':' + e.side + ':' + (placeOf(e).x || 0) + ':' + (placeOf(e).y || 0))].join('|');
       if (signature !== lastLayout) {
         lastLayout = signature;

@@ -704,6 +704,7 @@
     "id:btn-candidate-search-next": "button",
     "id:btn-candidate-search-previous": "button",
     "id:btn-candidates-back": "button",
+    "id:btn-cataclysm-details": "button",
     "id:btn-cataclysm-keep": "button",
     "id:btn-cataclysm-lab": "button",
     "id:btn-cataclysm-pick": "button",

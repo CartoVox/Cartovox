@@ -58,7 +58,7 @@
     /* An eruption's scrubber steps and the seconds it takes to play through
        (the website's replay runs ten days in about eight). */
     const SCENE_STEPS = 240;
-    const SCENE_SECONDS = 10;
+    const SCENE_SECONDS = 18;
     const MAGMA_WORDS = Object.freeze({ basalt: 'runny basalt', andesite: 'sticky andesite', rhyolite: 'gas-rich rhyolite' });
     const STYLES = Object.freeze([
       ['auto', 'As the volcano would'], ['effusive', 'Lava pours out (effusive)'], ['explosive', 'It blows apart (explosive)']]);
@@ -693,6 +693,7 @@
       function pause() {
         if (lab.playing !== null && lab.playing !== 'scene') clearTimer(lab.playing);
         lab.playing = null;
+        setCompact(false);
         const button = node('btn-cataclysm-play');
         if (button) {
           button.textContent = t('Play');
@@ -719,6 +720,7 @@
             if (layers) layers.value = 'event';
           }
           scene.setMotion(!reducedMotion());
+          if (smallWindow() && !lab.detailsWanted) setCompact(true);
           if (!reducedMotion()) {
             // The scene's own frames carry the clock (sceneTick).
             lab.playing = 'scene';
@@ -807,13 +809,54 @@
         const scene = lab.reading?.scene;
         const local = scene?.local;
         if (!local || ownMap()) return;
-        // Close enough to see the flows, wide enough for the ash to drift
-        // onto the towns: lava fills the view; an explosive eruption's view
-        // takes in its flows three and a half times over, within the ash's
-        // square.
+        // Close enough to see the flows, wide enough for the cloud's edge:
+        // lava fills the view; an explosive eruption's view takes in its
+        // flows two and a half times over (a great one's, which reach much
+        // further, less) and its umbrella cloud up to 150 km out.
         const near = scene.near?.half_km || local.half_km;
-        const half = scene.style === 'effusive' ? 1.6 * near : Math.min(local.half_km, Math.max(3.5 * near, 80));
+        const reach = (scene.vei || 0) >= 6 ? 1.7 : 2.5;
+        const half = scene.style === 'effusive' ? 0.95 * near
+          : Math.min(local.half_km, Math.max(reach * near, Math.min(0.9 * (scene.umbrella_km || 0), 150), 30));
         context.frameMap?.(local.lat, local.lon, 2 * half / local.km_per_degree);
+      }
+
+      /* Where a played eruption first opens: an explosive one as its
+         column stands and just before its flows pour out (a great one at
+         once), lava as it runs. */
+      function dramaticPosition(scene) {
+        const duration = Number(scene?.duration_h) || 0;
+        const end = Number(scene?.end_h) || 1;
+        const hours = scene?.style === 'explosive'
+          ? ((scene.vei || 0) >= 6 ? 0.04 : 0.25) * duration
+          : 0.12 * duration;
+        return Math.max(0, Math.min(SCENE_STEPS, hours / end * SCENE_STEPS));
+      }
+
+      /* On a small window the panel folds to its playing strip while the
+         eruption plays, and the map takes the room; it opens again when the
+         eruption stops or the author asks for the details. */
+      function smallWindow() {
+        const width = win.innerWidth || 0;
+        const height = win.innerHeight || 0;
+        return width > 0 && (width < 1200 || height < 800);
+      }
+
+      function setCompact(on) {
+        const panel = node('cataclysm-lab-panel');
+        if (!panel) return;
+        const was = panel.classList.contains('is-compact');
+        panel.classList.toggle('is-compact', Boolean(on));
+        // Folded, the panel lies over the map rather than beside it, so
+        // the map takes the room (map-panel-move.js).
+        panel.classList.toggle('is-dock-overlay', Boolean(on));
+        const details = node('btn-cataclysm-details');
+        if (details) details.hidden = !on;
+        if (Boolean(on) !== was && lab.sceneReady) {
+          // Framed again once the map has its new size.
+          const later = win.setTimeout?.bind(win);
+          if (later) later(frameScene, 160);
+          else frameScene();
+        }
       }
 
       /* ---- running the event ------------------------------------------- */
@@ -829,6 +872,7 @@
         const subject = activeSubject();
         const version = ++runVersion;
         pause();
+        lab.detailsWanted = false;
         stopPicking();
         status(t('Playing the event over the saved world…'));
         const button = node('btn-cataclysm-run');
@@ -859,13 +903,14 @@
           status(data.finer_ground
             ? t('Played using this map’s finer ground and sea depths. Scrub or play it through; nothing has changed in the world.')
             : t('Played. Scrub or play it through; nothing has changed in the world.'));
-          // With reduced motion the frames do not run by themselves: the
-          // last one, the outcome, is shown and Play is still there.
+          // With reduced motion the frames do not run by themselves; Play
+          // is still there. An eruption opens where it is at its most striking and plays
+          // on from there.
           if (reducedMotion()) {
-            if (sceneMode()) showPosition(SCENE_STEPS);
+            if (sceneMode()) showPosition(dramaticPosition(lab.reading.scene));
             else showFrame(lab.reading.frames - 1);
           } else {
-            if (sceneMode()) showPosition(0);
+            if (sceneMode()) showPosition(dramaticPosition(lab.reading.scene));
             else showFrame(0);
             play();
           }
@@ -1244,6 +1289,12 @@
         listen(node('cataclysm-lon'), 'change', typedPlace);
         listen(node('btn-cataclysm-run'), 'click', run);
         listen(node('btn-cataclysm-play'), 'click', play);
+        listen(node('btn-cataclysm-details'), 'click', () => {
+          lab.detailsWanted = true;
+          setCompact(false);
+          node('btn-cataclysm-play')?.focus?.();
+        });
+        listen(win, 'resize', () => { if (!smallWindow()) setCompact(false); });
         listen(node('cataclysm-frame'), 'input', (event) => {
           pause();
           if (sceneMode()) showPosition(Number(event.target.value));

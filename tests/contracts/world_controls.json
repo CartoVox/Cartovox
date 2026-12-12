@@ -56,6 +56,7 @@
     "btn-atlas-rectangle": "MODE:tools",
     "btn-boolean-shapes": "MODE:render",
     "btn-build-draft": "NESTED:rebuild-drafts-panel",
+    "btn-cataclysm-details": "NESTED:btn-cataclysm-lab",
     "btn-cataclysm-keep": "NESTED:btn-cataclysm-lab",
     "btn-cataclysm-lab": "MODE:tools",
     "btn-cataclysm-pick": "NESTED:btn-cataclysm-lab",
