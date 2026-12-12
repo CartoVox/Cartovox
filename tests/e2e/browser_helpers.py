@@ -59,6 +59,9 @@ def show_flat_world_card(page):
     cover the map (flat-world-map.js COMPACT_QUERY); Map appearance → the
     shape's own switch brings it back, as an author does."""
     page.wait_for_function("() => document.body.classList.contains('flat-world-open')")
+    # app-library sets flat-world-open before switching to the map. A card
+    # in the inactive workspace is invisible even when already switched on.
+    page.locator('#tab-studio.active').wait_for(state='visible')
     card = page.locator('#flat-world-card')
     if card.is_visible():
         return
