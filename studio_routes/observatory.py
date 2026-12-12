@@ -56,8 +56,16 @@ def get_orrery(_world_id: str, world_dir: str, query: QueryParams,
                          day=query_value(query, 'day', '0'),
                          language=language(query_value(query, 'lang', 'en')))
             return BinaryResponse(chart, FORMATS[fmt], download_name=f'orrery.{fmt}')
-        return JsonResponse(sidecars(dict(orrery(cfg, setup), paper_sizes=paper_choices(),
-                                          editor=editor_data(world_dir,cfg,setup,generated))))
+        from world.tides import added_moon_month_local_days
+        model = orrery(cfg, setup)
+        moons = [dict(m, period_local_days=added_moon_month_local_days(cfg, m)) for m in setup["moons"]]
+        if cfg.moon_mass_lunar > 0:
+            moons.append(dict(distance_km=cfg.moon_distance_km, radius_km=setup["primary_radius_km"],
+                              phase_deg=setup["primary_phase_deg"], inclination_deg=cfg.moon_inclination_deg,
+                              period_local_days=cfg.moon_orbital_period_days))
+        model["home"]["satellites"] = moons
+        return JsonResponse(sidecars(dict(model, paper_sizes=paper_choices(),
+                                          editor=editor_data(world_dir, cfg, setup, generated))))
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, KeyError, TypeError) as exc:

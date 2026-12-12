@@ -121,7 +121,7 @@ def _system(figure, cfg, layout, day, scale, *, rect=(.032, .28, .55, .59), comp
     axes = _axes(figure, rect)
     planets, belt = layout["planets"], layout["belt"]
     home_au = cfg.orbital_distance_au
-    reach = max(home_au * (1 + cfg.orbital_eccentricity),
+    reach = max((layout.get("habitable_zone") or {}).get("outer_au") or 0., home_au * (1 + cfg.orbital_eccentricity),
                 *(row["distance_au"] for row in planets),
                 *(row.get("orbit_au", 0.) for row in layout["stars"]),
                 belt["outer_au"] if belt else 0.) * 1.08

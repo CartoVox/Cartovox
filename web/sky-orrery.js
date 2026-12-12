@@ -117,9 +117,9 @@
     holder.innerHTML = `
       <canvas class="sky-orrery-canvas" width="360" height="360" role="img" aria-label="${escape(t('The system from above'))}"></canvas>
       <div class="sky-orrery-time">
-        <button type="button" class="btn btn-ghost btn-sm" data-orrery-play aria-pressed="false">${escape(t('Play'))}</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-orrery-play title="${escape(t('Play or pause'))}" aria-pressed="false">${escape(t('Play'))}</button>
         <label><span data-orrery-date></span>
-          <input type="range" data-orrery-day min="0" max="${Math.round(year * YEARS)}" step="0.5" value="0"></label>
+          <input type="range" data-orrery-day title="${escape(t('Day of the year'))}" min="0" max="${Math.round(year * YEARS)}" step="${Math.min(.25,year/1500)}" value="0"></label>
       </div>
       <p class="side-note sky-zone" data-zone></p>
       <div class="sky-orrery-details" ${options.editing ? 'hidden' : ''}>
@@ -150,6 +150,7 @@
     zoneLabel();
     const extent = () => Math.max(
       ...(data.stars || []).map(row => row.orbit_au || 0),
+      data.habitable_zone?.outer_au || 0,
       Number(data.home?.distance_au || 1) * (1 + Number(data.home?.eccentricity || 0)),
       ...planets.map(row => Number(row.distance_au) || 0),
       Number(data.belt?.outer_au || 0), 0.05) * 1.08;
@@ -255,7 +256,8 @@
           const [x, y] = bodyAt({...moon, distance_au:distance}, day);
           ctx.fillStyle = '#dddce7';
           ctx.beginPath();
-          ctx.arc(px+x, py-y, Math.min(3, 1+moon.radius_km/4000), 0, 2*Math.PI);
+          const tilt = (Number(moon.inclination_deg)||0)*Math.PI/180;
+          ctx.arc(px+x, py-y*Math.cos(tilt), Math.min(3, 1+moon.radius_km/4000), 0, 2*Math.PI);
           ctx.fill();
         }
       }
@@ -266,6 +268,17 @@
         const radius = Math.min(10, 2 + Math.sqrt(row.radius_earth || 1) * 1.6);
         ctx.arc(px, py, radius, 0, 2 * Math.PI);
         ctx.fill();
+        if (row.type === 'gas' || row.type === 'ice') {
+          ctx.save();
+          ctx.clip();
+          ctx.fillStyle = 'rgba(255,255,255,.42)';
+          if (row.type === 'gas') {
+            for (const fraction of [-.65, -.12, .32]) ctx.fillRect(px-radius, py+radius*fraction, radius*2, radius*.22);
+          } else {
+            ctx.fillRect(px-radius,py-radius,radius*2,radius*.65);
+          }
+          ctx.restore();
+        }
         if (row.rings) {
           ctx.strokeStyle = row.colour;
           ctx.beginPath();
@@ -282,8 +295,17 @@
       ctx.fill();
       ctx.strokeStyle = '#ffffff';
       ctx.stroke();
+      if (data.selected === 'home') {
+        // Axial tilt indicated as a short axis through the home marker.
+        const tilt = data.home.tilt_deg*Math.PI/180;
+        const dx = 7*Math.sin(tilt), dy = 7*Math.cos(tilt);
+        ctx.beginPath();
+        ctx.moveTo(hx-dx, hy+dy);
+        ctx.lineTo(hx+dx, hy-dy);
+        ctx.stroke();
+      }
       highlight('home', hx, hy, 5);
-      drawMoons(data.home.satellites, hx, hy, 5);
+      drawMoons(data.home?.satellites, hx, hy, 5);
       const which = Math.floor(day / year) + 1;
       const text = t('Year {year}, {date}', {year: which, date: dateText(day % year)});
       date.textContent = text;
@@ -343,7 +365,11 @@
         data = next;
         planets = next.planets;
         year = next.year_local_days;
+        slider.step = String(Math.min(.25,year/1500));
         slider.max = String(Math.round(year * YEARS));
+        play.title=t('Play or pause');
+        play.textContent=t(frame===null?'Play':'Pause');
+        slider.title=t('Day of the year');
         zoneLabel();
         draw();
       },

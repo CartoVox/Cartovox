@@ -25,7 +25,7 @@
     return Array.from({length:361}, (_,i) => {
       const m = mean + 2*Math.PI*i/360;
       let a = m;
-      for (let j=0; j<12; j++) a -= (a-e*Math.sin(a)-m)/(1-e*Math.cos(a));
+      for (let j=0; j<20; j++) a -= (a-e*Math.sin(a)-m)/(1-e*Math.cos(a));
       const x = distance*(e-Math.cos(a)), y = -distance*b*Math.sin(a);
       return [year*i/360, x*Math.cos(p)-y*Math.sin(p), x*Math.sin(p)+y*Math.cos(p)];
     });
@@ -66,10 +66,11 @@
     const extras = draft.home.moons.map(moon => ({...moon,
       period_local_days:27.3217*(moon.distance_km/384400)**1.5 * 24/body.day_hours *
         Math.sqrt((1+cfg.lunar_mass_earth)/(cfg.home_mass_earth+moon.mass_lunar*cfg.lunar_mass_earth))}));
-    const home = {distance_au:distance,eccentricity:e,
+    const home = {distance_au:distance,eccentricity:e,tilt_deg:draft.home.axial_tilt_deg,
       path:ellipse(distance,e,year,cfg.periapsis_deg), satellites:[...extras]};
     if (draft.home.moon_mass_lunar > 0) home.satellites.push({
       distance_km:draft.home.moon_distance_km, radius_km:cfg.moon_radius_km, phase_deg:cfg.moon_phase_deg,
+      inclination_deg:draft.home.moon_inclination_deg,
       period_local_days:draft.home.moon_orbital_period_days});
     const belt = body.belt && {...body.belt,periods_local_days:[period(body.belt.inner_au,total),period(body.belt.outer_au,total)]};
     return {year_local_days:year, home, stars, planets, belt, selected,
@@ -92,7 +93,7 @@
     const field = name => $('[data-system-field="'+name+'"]');
     const row = () => selected === 'home' ? draft.home : draft.system[selected] || draft.planets[Number(selected)];
     const button = (key,label,title,style='secondary') =>
-      `<button type="button" class="btn btn-${style} btn-sm" data-system-action="${key}" title="${esc(t(title))}">${esc(t(label))}</button>`;
+      `<button type="button" class="btn btn-${style} btn-sm" data-system-action="${key}" data-label="${esc(label)}" data-help="${esc(title)}" title="${esc(t(title))}">${esc(t(label))}</button>`;
     function input(key,label,limits,source=row(),moon='') {
       const type = limits ? `type="number" step="any" min="${limits[0]}" max="${limits[1]}"` :
         key==='colour' ? 'type="color"' : 'type="text" maxlength="80" pattern=".*\\S.*"';
@@ -190,7 +191,7 @@
       return '';
     }
     function update() {
-      const invalid = !!panel.querySelector(':invalid');
+      const invalid = panel.querySelector(':invalid');
       const problem = issue();
       const home = climate(), dirty = changed();
       const canSave = !invalid && !problem;
@@ -201,10 +202,15 @@
       action('review').disabled = busy || !canSave;
       action('undo').disabled = busy || !stack.length;
       action('planet').disabled = action('companion').disabled = picker.disabled;
+      if(action('moon')) action('moon').disabled=picker.disabled;
       status.textContent = problem || (home && dirty ? t('Save the sky first, then review the rebuild.') :
         home ? t('Climate changes need a rebuild.') : dirty ? t('Unsaved form edits') :
         generated ? t('Generated from the seed. Save to keep this system.') : '');
-      if (invalid) return;
+      if (invalid) {
+        status.textContent = t('Enter a value')+' · '+invalid.closest('label').textContent.trim()
+          +(invalid.type==='number'?' ('+invalid.min+'–'+invalid.max+')':'');
+        return;
+      }
       const next = preview(body,draft,selected);
       view.update(next);
       const days = selected==='home' ? next.year_local_days :
@@ -305,7 +311,14 @@
     };
     draw();
     picker.focus();
-    return {requestClose:()=>run('back'), close(){
+    return {requestClose:()=>run('back'), translate(){
+      host.setAttribute('aria-label',t('Edit star system'));
+      $('.system-picker span').textContent=picker.title=t('Star system');
+      for(const el of host.querySelectorAll('[data-system-action]')) {
+        el.textContent=t(el.dataset.label);el.title=t(el.dataset.help);
+      }
+      if(!panel.querySelector(':invalid')) draw();
+    }, close(){
       closed=true;view.stop();host.hidden=true;host.onclick=null;host.replaceChildren();
     }};
   }

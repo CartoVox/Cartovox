@@ -729,8 +729,8 @@ def orrery_layout(cfg: Any, setup: Mapping[str, Any]) -> Dict[str, Any]:
                  {"name": "second", "mass_solar": m2, "luminosity_solar": l2,
                   "orbit_au": separation * m1 / (m1 + m2)}]
         for row in stars:
-            row["period_local_days"] = round(
-                _kepler_days(separation, m1 + m2) * 24.0 / day_hours, 4)
+            period = _kepler_days(separation, m1 + m2) * 24.0 / day_hours
+            row["period_local_days"] = period if setup.get("system") else round(period, 4)
         stars[1]["phase_deg"] = 0.0
         stars[0]["phase_deg"] = 180.0
     elif mode == "companion":

@@ -143,3 +143,33 @@ def test_home_moons_are_staged_only_during_the_confirmed_job(tmp_path, monkeypat
     else:
         assert (path.read_bytes() if path.exists() else None) == before
         assert config.read_bytes() == old_config
+
+
+@pytest.mark.parametrize("mode", ["single", "circumbinary", "companion"])
+def test_live_orbits_match_the_saved_model(tmp_path, mode):
+    """Changing the clock, a moon or a binary cannot make Save jump a track."""
+    import subprocess
+    from pathlib import Path
+    from world.tides import added_moon_month_local_days
+    build_world(str(tmp_path))
+    cfg = PlanetConfig(seed=7, orbital_eccentricity=.6, longitude_of_periapsis_deg=57,
+                       year_length_days=402, day_length_hours=19, star_system=mode)
+    setup = editor.proposed_setup(cfg, sky.clean({"moons":[{"name":"Kestrel"}]}))
+    body = ps.orrery(cfg, setup)
+    body["editor"] = editor.editor_data(tmp_path, cfg, setup, True)
+    script = """
+    const {preview} = require('./web/orrery-editor.js');
+    const body = JSON.parse(require('fs').readFileSync(0,'utf8'));
+    console.log(JSON.stringify(preview(body,body.editor,'home')));
+    """
+    preview = json.loads(subprocess.check_output(
+        ["node", "-e", script], cwd=Path(__file__).parents[1], text=True, input=json.dumps(body)))
+    assert preview["habitable_zone"] == pytest.approx(body["habitable_zone"])
+    for model, live in zip(body["home"]["path"], preview["home"]["path"], strict=True):
+        assert live == pytest.approx(model, abs=5.1e-4)
+    first = preview["home"]["satellites"][0]
+    assert first["period_local_days"] == pytest.approx(added_moon_month_local_days(cfg, first))
+    for model, live in zip(body["planets"], preview["planets"], strict=True):
+        assert live["period_local_days"] == pytest.approx(model["period_local_days"])
+        for moon, rendered in zip(model["satellites"], live["satellites"], strict=True):
+            assert rendered["period_local_days"] == pytest.approx(moon["period_local_days"])

@@ -381,6 +381,7 @@
    node('sky-disc-note').hidden=!data.disc;node('sky-disc-note').textContent=discSays();
    node('sky-stage').style.setProperty('--sky-map-ratio',data.flat_sheet&&!stars ? String(data.flat_sheet.width_km/data.flat_sheet.height_km) : '2');
    node('sky-earth').hidden=Boolean(data.flat_sheet);
+   node('sky-orrery').hidden=Boolean(data.flat_sheet||data.disc);
    if(stars)drawStars();else node('sky-map').src=data.image;
    node('sky-hour').max=String(data.day_length_hours);node('sky-hour').step=String(data.day_length_hours/96);node('sky-day').max=String(Math.max(0,Math.ceil(data.year_days)-1));
    readouts();
@@ -590,15 +591,22 @@
     async rebuild(changes,labels){
      const apply=preview=>send('climate-apply','POST',{changes,preview,orrery_revision:revision});
      const plan=await apply(true);
-     const list=moons=>moons.map(m=>m.name+' ('+[m.distance_km+' km',m.radius_km+' km',
-       m.mass_lunar+' ☾',m.phase_deg+'°',m.inclination_deg+'°'].join(', ')+')').join(', ')||'—';
+     const notice=globalThis.AtlasInterfaceLanguage?.sayAll?.(plan.generator)??plan.generator;
+     const moonLabels={name:'Moon name',distance_km:'Moon distance (km)',radius_km:'Radius (km)',
+       mass_lunar:'Moon mass (lunar)',phase_deg:'Phase (°)',inclination_deg:'Inclination (°)'};
+     const moonChanges=(from,to)=>Array.from({length:Math.max(from.length,to.length)},(_,i)=>{
+      if(!from[i]||!to[i])return (from[i]?.name||'—')+' → '+(to[i]?.name||'—');
+      const details=Object.entries(moonLabels).filter(([key])=>from[i][key]!==to[i][key])
+       .map(([key,label])=>t(label)+' '+from[i][key]+' → '+to[i][key]);
+      return details.length?[from[i].name,...details].join(', '):'';
+     }).filter(Boolean).join('. ');
      const description=[
       ...Object.values(plan.changed).map(({field,from,to})=>field==='moons'
-        ? t('Additional moons')+' '+list(from)+' → '+list(to)+'.'
+        ? t('Additional moons')+' '+moonChanges(from,to)+'.'
         : t(labels[field])+' '+from+' → '+to+'.'),
       t('The whole world is simulated again with this setting. Places keep their names where they are still there, your edits are kept, and the world as it is now stays in its history as a restore point.'),
       globalThis.AtlasInterfaceLanguage?.say?.(plan.estimate?.i18n?.text,plan.estimate?.text||''),
-      plan.generator?.title
+      notice?.title,notice?.detail
      ].filter(Boolean).join(' ');
      if(!await context.requestConfirmation({eyebrow:t('Climate'),title:t('Apply this change and rebuild the world?'),
        description,confirmLabel:t('Apply and rebuild')})||!current())return;
@@ -736,7 +744,7 @@
    // Create's moon settings open the Sky setup at its added moons.
    showMoons=!flat&&options.section==='moons';const setupSection=node('sky-setup-section');if(setupSection&&showMoons)setupSection.open=true;
   for(const key of ['sky-save','sky-play','sky-export'])node(key).disabled=true;returnFocus=doc.activeElement;host.showModal();
-   node('sky-orrery').open=false;
+   node('sky-orrery').open=false;node('sky-orrery').hidden=true;
    node('sky-home-recovery').hidden=true;
    node('sky-map').removeAttribute('src');node('sky-stars').getContext?.('2d')?.clearRect(0,0,720,400);
    // The year's length arrives with the first view; until then the slider
@@ -902,7 +910,9 @@
    listen(node('sky-export'),'click',()=>{const what=node('sky-export-what')?.value||'catalogue';
     if(what!=='catalogue'){exportChart(what);return;}
     if(!data)return;const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=doc.createElement('a');a.href=url;a.download='sky-catalogue.json';a.click();win.setTimeout(()=>URL.revokeObjectURL(url),1000);});
-   listen(win,'atlas:interface-language-changed',()=>{translate();if(data)render();if(earth&&node('sky-earth')?.open)node('sky-earth-body').innerHTML=earthTable(earth);renderEclipses();});
+   listen(win,'atlas:interface-language-changed',()=>{translate();if(data)render();
+    if(systemEditor)systemEditor.translate();else if(host.open&&node('sky-orrery').open)loadOrrery();
+    if(earth&&node('sky-earth')?.open)node('sky-earth-body').innerHTML=earthTable(earth);renderEclipses();});
    translate();
    return controller;
   }

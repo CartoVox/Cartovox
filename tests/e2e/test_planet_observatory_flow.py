@@ -223,6 +223,8 @@ def test_orrery_live_edits_undo_save_and_climate_confirmation(atlas_page, tmp_pa
         return [hashlib.sha256((root / name).read_bytes()).digest()
                 for name in ("world_data.npz", "world_config.json")]
     before = hashes()
+    if atlas_page.viewport["name"] == "desktop":
+        page.set_viewport_size({"width":1440, "height":900})
     minimum = atlas_page.viewport["name"] == "minimum"
     atlas_page.set_theme("dark" if minimum else "light")
     if minimum:
@@ -243,6 +245,14 @@ def test_orrery_live_edits_undo_save_and_climate_confirmation(atlas_page, tmp_pa
     field("class").select_option("K")
     expect(field("temperature_k")).to_have_value("4500")
     check("primary")
+    if atlas_page.viewport["name"] == "laptop":
+        page.emulate_media(reduced_motion="reduce")
+        for language in ["fr", "pl", "pt", "es", "en"]:
+            page.evaluate("code => window.__atlasInterfaceLanguage.set(code)", language)
+            expect(button("save")).to_have_text(page.evaluate(
+                "() => window.AtlasInterfaceLanguage.t('Save system')"))
+            expect(field("name")).to_have_value("Mira")
+            check(language)
     editor.locator("[data-orrery-play]").click()
     button("companion").click()
     field("name").fill("Mira B")
@@ -283,6 +293,8 @@ def test_orrery_live_edits_undo_save_and_climate_confirmation(atlas_page, tmp_pa
     assert reply.value.json()["changed"]["moons"]["to"][0]["distance_km"] == 200000
     confirm = page.locator("#text-input-modal")
     expect(confirm).to_be_visible()
+    if minimum:
+        expect(confirm).not_to_contain_text("Made with an earlier")
     page.screenshot(path=str(tmp_path / "review.png"))
     confirm.locator("[data-cancel-text-input]").last.click(timeout=3000)
     button("undo").click()
@@ -290,5 +302,7 @@ def test_orrery_live_edits_undo_save_and_climate_confirmation(atlas_page, tmp_pa
     button("undo").click()
     expect(button("review")).to_be_hidden()
     assert not json.loads((root / "sky_scenario.json").read_text())["moons"]
-    button("back").click()
+    page.keyboard.press("Escape")
+    expect(editor).to_be_hidden()
+    expect(launch).to_be_visible()
     assert before == hashes()
