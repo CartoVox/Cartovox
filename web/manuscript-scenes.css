@@ -318,6 +318,12 @@
   #manuscript-main.ms-outline-open .manuscript-outline > * { flex-shrink: 0; }
   #manuscript-main.ms-outline-open .manuscript-outline > .manuscript-outline-view { flex: 0 0 100%; }
 }
+/* A short window (the 960 x 640 minimum) keeps the grid in view under the
+   open filters: they scroll in a band of their own instead of taking the
+   Outline's height. */
+@media (max-height: 760px) {
+  .manuscript-plotline-filters[open] { max-height: 120px; overflow-y: auto; flex-shrink: 0; }
+}
 @media (max-width: 620px) {
   .manuscript-plotline-filters[open] { max-height: 180px; overflow-y: auto; flex-shrink: 0; }
   .ms-plotline-open, .ms-plotline-link { min-height: 44px; }
