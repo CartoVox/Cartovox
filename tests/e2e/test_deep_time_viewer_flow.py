@@ -38,7 +38,11 @@ def test_saved_history_reads_back_its_cycle_views_motions_names_and_ground(atlas
         "document.querySelectorAll('#history-frame-overlay .history-past-name').length > 0")
     expect(page.locator('#history-frame-key')).to_contain_text('Plate motion, 5 cm a year')
 
-    # A click on the map says what that ground is.
+    # A click on the map says what that ground is. At 960x640 the frame sits
+    # below the fold of the scrolled stage (the 1.2 stage head wraps,
+    # 705363218), and ticking the overlays scrolled it off the top: bring
+    # it back before clicking into it, as a reader would.
+    page.locator('#history-frame').scroll_into_view_if_needed()
     box = page.locator('#history-frame').bounding_box()
     page.mouse.click(box['x'] + box['width'] * 0.5, box['y'] + box['height'] * 0.55)
     expect(page.locator('#history-probe')).to_be_visible()
