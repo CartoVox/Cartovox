@@ -180,7 +180,7 @@
     // Drawing relations: on, a drag from one name to another draws a tie,
     // and `pending` is the tie waiting for its name.
     let drawing = false, pending = null, editNote = '';
-    let importReceipt = null;
+    let importReceipt = null, previewNumber = 0;
     let friendly = false, loading = false, movingPoint = null;
     // One entry and its neighbours, the part of the drawing in view, and the
     // section shown ('' is every name together).
@@ -675,37 +675,56 @@
       input.value = '';
       const world = state.activeWorldId;
       if (!file || !world) return;
-      const text = await file.text();
-      const ask = async apply => {
+      // A new selection immediately retires the previous Apply button.
+      // Neither an old file read nor its preview may replace a newer choice.
+      const number = ++previewNumber;
+      const current = () => number === previewNumber && input.isConnected && state.activeWorldId === world;
+      const host = target.querySelector('#relations-gedcom-plan');
+      const opener = target.querySelector('#relations-gedcom-open');
+      host.replaceChildren();
+      const ask = async (text, apply) => {
         const response = await request(`/api/worlds/${encodeURIComponent(world)}/family-tree/gedcom`, {
           method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text, apply})});
         const body = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(body.error || t('The GEDCOM file could not be read'));
         return body;
       };
-      const host = target.querySelector('#relations-gedcom-plan');
       try {
         say(target, t('Reading the family file…'));
-        const plan = await ask(false);
+        const text = await file.text();
+        if (!current()) return;
+        const plan = await ask(text, false);
+        if (!current()) return;
         const fills = plan.update.reduce((sum, row) => sum + Object.keys(row.fill).length, 0);
         host.innerHTML = `<p>${escapeHtml(t('{file}: {people} people in {families} families.', {file: file.name, people: plan.people, families: plan.families}))}
           ${escapeHtml(t('New character pages: {pages}. Empty fields filled on pages you have: {fills}. Nothing you have written is changed.', {pages: plan.create.length, fills}))}</p>
           ${plan.create.length ? `<p class="side-note">${escapeHtml(plan.create.slice(0, 30).map(row => row.name).join(', '))}${plan.create.length > 30 ? '…' : ''}</p>` : ''}
-          ${plan.create.length || plan.update.length ? `<button type="button" class="btn btn-primary btn-sm" id="relations-gedcom-apply" data-i18n="Bring these families in">${escapeHtml(t('Bring these families in'))}</button>` : ''}`;
+          ${plan.create.length || plan.update.length ? `<button type="button" class="btn btn-primary btn-sm" id="relations-gedcom-apply" data-i18n="Bring these families in">${escapeHtml(t('Bring these families in'))}</button>` : ''}
+          <button type="button" class="btn btn-ghost btn-sm" id="relations-gedcom-cancel"
+            title="${escapeHtml(t('Close without saving'))}">${escapeHtml(t('Cancel import'))}</button>`;
+        const cancel = host.querySelector('#relations-gedcom-cancel');
+        cancel.addEventListener('click', () => {
+          host.replaceChildren();
+          say(target, '');
+          opener.focus();
+        });
         say(target, plan.create.length || plan.update.length ? '' : t('Everyone in that file is already written here.'));
         host.querySelector('#relations-gedcom-apply')?.addEventListener('click', async event => {
-          event.target.disabled = true;
+          event.target.disabled = cancel.disabled = opener.disabled = true;
           try {
-            const done = await ask(true);
+            const done = await ask(text, true);
             host.innerHTML = '';
             if (state.activeWorldId !== world) return;
             reset();
             if (state.activeCodexView !== 'relations') return;
             importReceipt = {world, made: done.made.length, filled: done.filled.length};
             render();
-          } catch (error) { event.target.disabled = false; say(target, error.message); }
+          } catch (error) {
+            event.target.disabled = cancel.disabled = opener.disabled = false;
+            if (current()) say(target, error.message);
+          }
         });
-      } catch (error) { host.innerHTML = ''; say(target, error.message); }
+      } catch (error) { if (current()) say(target, error.message); }
     }
 
     function reset() { data = null; loadedFor = null; }

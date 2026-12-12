@@ -159,3 +159,33 @@ def test_gedcom_download_can_be_selected_and_imported(province_page, tmp_path):
     reader.set_input_files(file)
     expect(plan).to_contain_text("New character pages: 0")
     expect(page.locator("#relations-gedcom-apply")).to_have_count(0)
+
+
+def test_replacing_a_gedcom_preview_retires_the_previous_import(province_page, tmp_path):
+    page = province_page.page
+    _open(page, province_page)
+    reader = page.locator("#relations-gedcom-file")
+    plan = page.locator("#relations-gedcom-plan")
+
+    def choose(name):
+        path = tmp_path / f"{name}.ged"
+        path.write_text(f"0 HEAD\n1 CHAR UTF-8\n0 @I1@ INDI\n1 NAME {name}\n0 TRLR\n")
+        reader.set_input_files(path)
+
+    choose("Alba")
+    expect(plan).to_contain_text("Alba.ged")
+    # Hold a replacement in flight, then choose a third file.
+    held = []
+    page.route("**/family-tree/gedcom", lambda route: held.append(route), times=1)
+    with page.expect_request("**/family-tree/gedcom"):
+        choose("Bruno")
+    expect(plan).to_be_empty()
+    choose("Carla")
+    expect(plan).to_contain_text("Carla.ged")
+    with page.expect_response("**/family-tree/gedcom") as late:
+        held[0].continue_()
+    late.value.finished()
+    expect(plan).to_contain_text("Carla.ged")
+    plan.get_by_role("button", name="Cancel").click()
+    expect(plan).to_be_empty()
+    expect(page.get_by_role("button", name="Import GEDCOM…")).to_be_focused()
