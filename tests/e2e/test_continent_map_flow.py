@@ -379,7 +379,9 @@ def test_tools_shows_the_way_back_after_close(atlas_page):
     atlas_page.wait_for_map_ready()
     trigger = page.locator("#map-tools-menu > summary")
     cue = page.locator("#map-tools-menu.is-reopen-cued > summary")
-    panel = page.locator("#climate-lab-panel")
+    # Climate adjusts the whole planet, so it is World-map only; Weather year
+    # works at every scale and shares the same Tools reopen cue.
+    panel = page.locator("#weather-year-panel")
     for scope in ("world", "continent", "region"):
         if scope == "continent":
             page.evaluate("number => AtlasContinentMaps.instance.openContinent(number)", number)
@@ -395,9 +397,9 @@ def test_tools_shows_the_way_back_after_close(atlas_page):
         expect(cue).to_be_visible()
         trigger.click()
         expect(cue).to_have_count(0)
-        page.locator("#btn-climate-lab").click()
+        page.locator("#btn-weather-year").click()
         expect(panel).to_be_visible()
-        page.locator("#btn-close-climate-lab").click()
+        page.locator("#btn-close-weather-year").click()
         expect(panel).to_be_hidden()
         expect(cue).to_be_visible()
         assert page.evaluate(capture) == before
