@@ -912,7 +912,11 @@ def test_current_description_uses_relative_strength_and_omits_missing_current():
     assert 'relative strength' not in empty
 
 
-def test_an_ocean_reports_its_distance_from_land_and_a_sea_its_extent(world: Path):
+def test_an_ocean_reports_its_distance_from_land_and_a_sea_its_extent(world: Path, monkeypatch):
+    from world import marine
+
+    # The article needs the saved ice reading, never the global habitat map.
+    monkeypatch.setattr(marine, "habitats_saved_world", lambda *_: pytest.fail("unused habitat map"))
     path = world / "world_summary.json"
     summary = json.loads(path.read_text(encoding="utf-8"))
     summary["names"]["oceans"] = {"O1": "The Cold Deep"}
@@ -1337,3 +1341,13 @@ def test_dossier_route_lookup_keeps_legacy_endpoint_metadata_after_an_edit(tmp_p
         props["name"] = name
         path.write_text(json.dumps({"features": [{"properties": props}]}))
         assert _World(str(tmp_path)).routes_by_endpoint["C1"][0]["name"] == name
+
+
+def test_surface_dossiers_do_not_generate_the_underworld(world: Path, monkeypatch):
+    from world import gazetteer
+
+    calls = []
+    monkeypatch.setattr(gazetteer, "_underworld_rows", lambda *a, **kw: calls.append(a) or [])
+    for entry in ("realms:C1", "cities:C1"):
+        build_gazetteer_entry(str(world), entry)
+    assert not calls

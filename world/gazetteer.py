@@ -1098,7 +1098,8 @@ class _World:
                 from .flat_library import cell as flat_cell
                 return flat_cell(self.dir, la, lo)
             from .cell_inspector import inspect_world_cell
-            return inspect_world_cell(self.dir, la, lo, scope=self.scope, include_hazards=include_hazards)
+            return inspect_world_cell(self.dir, la, lo, scope=self.scope,
+                                      include_hazards=include_hazards, include_marine=False)
         except (OSError, ValueError, KeyError, TypeError, ImportError):
             return None
 
@@ -1245,6 +1246,134 @@ def _ring_system_gazetteer_index(root: str, *, write_cache: bool = True) -> Dict
     }
 
 
+def _land_entries(world: _World) -> List[Dict[str, Any]]:
+    entries = []
+    names, summary = world.names, world.summary
+    for index, row in enumerate(summary.get("landmasses") or [], 1):
+        name = (names.get("continents") or {}).get(f"L{index}")
+        if not name or not isinstance(row, Mapping):
+            continue
+        lat, lon = _parse_coord(row.get("centroid"))
+        entries.append(_entry("continents", f"L{index}", str(name),
+                              f"landmass of {_km2(row.get('area_km2'))}", lat, lon))
+
+    for region in world.regions:
+        name = region.get("name")
+        if not name:
+            continue
+        centroid = region.get("centroid") or {}
+        entries.append(_entry(
+            "lands", str(region["id"]), str(name),
+            f"{region.get('label') or 'natural region'} · {_km2(region.get('area_km2'))}",
+            centroid.get("latitude_deg"), centroid.get("longitude_deg"),
+            world.page_for("lands", str(region["id"]), str(name))))
+
+    # The author's own regions, beside the natural ones: a West Coast is
+    # looked for where a writer looks for the land's regions.
+    from .own_regions import KIND_LABELS as OWN_KIND_LABELS
+    for region in world.own_regions:
+        centroid = region.get("anchor") or region.get("centroid") or {}
+        label = OWN_KIND_LABELS.get(region.get("kind"), "Region")
+        entry = _entry(
+            "lands", str(region["id"]), str(region["name"]),
+            f"{label.lower()} · {_km2(region.get('area_km2'))}",
+            centroid.get("latitude_deg"), centroid.get("longitude_deg"),
+            world.page_for("lands", str(region["id"]), str(region["name"])))
+        entry["kind_label"] = label
+        entry["i18n"] = {"subtitle": Text("{label} · {area}", label=Text(label),
+                                          area=_km2(region.get("area_km2"))).message()}
+        entries.append(entry)
+
+    for index, row in enumerate(summary.get("mountain_ranges") or [], 1):
+        name = (names.get("ranges") or {}).get(f"M{index}")
+        if not name or not isinstance(row, Mapping):
+            continue
+        lat, lon = _parse_coord(row.get("centroid"))
+        entries.append(_entry(
+            "ranges", f"M{index}", str(name),
+            f"{_km(row.get('length_km'))} long · summit {_m(row.get('max_elev_m'))} · {row.get('origin') or 'range'}",
+            lat, lon))
+
+    for index, row in enumerate(summary.get("deserts") or [], 1):
+        name = (names.get("deserts") or {}).get(f"D{index}")
+        if not name or not isinstance(row, Mapping):
+            continue
+        lat, lon = _parse_coord(row.get("centroid"))
+        entries.append(_entry(
+            "deserts", f"D{index}", str(name),
+            f"{_km2(row.get('area_km2'))} · {str(row.get('cause') or 'desert').split(' — ')[0]}",
+            lat, lon))
+    return entries
+
+
+def _water_entries(world: _World) -> List[Dict[str, Any]]:
+    entries = []
+    names, summary = world.names, world.summary
+    for index, row in enumerate(summary.get("rivers") or [], 1):
+        if not isinstance(row, Mapping):
+            continue
+        index = row["rank"] if isinstance(row.get("rank"), int) else index
+        name = (names.get("rivers") or {}).get(f"R{index}")
+        if not name:
+            continue
+        lat, lon = _parse_coord(row.get("mouth"))
+        entries.append(_entry(
+            "rivers", f"R{index}", str(name),
+            f"{_km(row.get('length_km'))} · basin {_km2(row.get('basin_km2'))}", lat, lon))
+
+    grid_h, grid_w = _grid_shape(world)
+    for index, site in enumerate(names.get("lake_sites") or [], 1):
+        if not isinstance(site, Mapping) or not site.get("name"):
+            continue
+        lat, lon = _rowcol_latlon(site.get("row"), site.get("col"), grid_h, grid_w)
+        entries.append(_entry("lakes", f"K{index}", str(site["name"]),
+                              f"lake of {_km2(site.get('area_km2'))}", lat, lon))
+
+    for index, site in enumerate(names.get("ocean_sites") or [], 1):
+        if not isinstance(site, Mapping) or not site.get("name"):
+            continue
+        lat, lon = _rowcol_latlon(site.get("row"), site.get("col"), grid_h, grid_w)
+        entries.append(_entry("oceans", f"O{index}", str(site["name"]), "ocean", lat, lon))
+
+    for index, site in enumerate(names.get("water_sites") or [], 1):
+        if not isinstance(site, Mapping) or not site.get("name"):
+            continue
+        lat, lon = site.get("lat"), site.get("lon")
+        if lat is None:
+            lat, lon = _rowcol_latlon(site.get("row"), site.get("col"), grid_h, grid_w)
+        entries.append(_entry(
+            "waters", f"W{index}", str(site["name"]),
+            f"{site.get('kind') or 'sea'} · {_km2(site.get('area_km2'))}", lat, lon))
+
+    for index, row in enumerate(summary.get("places_of_power") or [], 1):
+        if not isinstance(row, Mapping):
+            continue
+        name = (names.get("powers") or {}).get(f"P{index}") or row.get("name") or f"Site {index}"
+        entry = _entry(
+            "powers", f"P{index}", str(name), str(row.get("kind") or "place of power"),
+            row.get("lat"), row.get("lon"),
+            world.page_for("places_of_power", str(name)))
+        # A story pin the author did not call a place of magic is a landmark.
+        if row.get("magical") is False:
+            entry["kind_label"] = LANDMARK_LABEL
+            entry["search"] += " landmark"
+        entries.append(entry)
+    return entries
+
+
+def _geosite_entries(world_dir: str, *, write_cache: bool = True) -> List[Dict[str, Any]]:
+    entries = []
+    for kind, site in _geosite_rows(world_dir, write_cache=write_cache):
+        entry = _entry(kind, str(site["id"]), str(site["name"]), _geosite_subtitle(site),
+                       site.get("lat"), site.get("lon"),
+                       aliases=_GEOSITE_SEARCH_WORDS.get(site["kind"], ()))
+        entry["feature_kind"] = site["kind"]
+        entry["feature_terms"] = [site["kind"].replace("_", " "),
+                                  *_GEOSITE_SEARCH_WORDS.get(site["kind"], ())]
+        entries.append(entry)
+    return entries
+
+
 def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[str, Any]:
     """Every named thing a writer can open, with enough to search and sort."""
     root = os.path.realpath(world_dir)
@@ -1379,60 +1508,7 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
             page=world.page_for("root", "Tongues"),
             aliases=list(tongue.get("hearth_names") or [])))
 
-    for index, row in enumerate(summary.get("landmasses") or [], 1):
-        name = (names.get("continents") or {}).get(f"L{index}")
-        if not name or not isinstance(row, Mapping):
-            continue
-        lat, lon = _parse_coord(row.get("centroid"))
-        entries.append(_entry("continents", f"L{index}", str(name),
-                              f"landmass of {_km2(row.get('area_km2'))}", lat, lon))
-
-    for region in world.regions:
-        name = region.get("name")
-        if not name:
-            continue
-        centroid = region.get("centroid") or {}
-        entries.append(_entry(
-            "lands", str(region["id"]), str(name),
-            f"{region.get('label') or 'natural region'} · {_km2(region.get('area_km2'))}",
-            centroid.get("latitude_deg"), centroid.get("longitude_deg"),
-            world.page_for("lands", str(region["id"]), str(name))))
-
-    # The author's own regions, beside the natural ones: a West Coast is
-    # looked for where a writer looks for the land's regions.
-    from .own_regions import KIND_LABELS as OWN_KIND_LABELS
-    for region in world.own_regions:
-        centroid = region.get("anchor") or region.get("centroid") or {}
-        label = OWN_KIND_LABELS.get(region.get("kind"), "Region")
-        entry = _entry(
-            "lands", str(region["id"]), str(region["name"]),
-            f"{label.lower()} · {_km2(region.get('area_km2'))}",
-            centroid.get("latitude_deg"), centroid.get("longitude_deg"),
-            world.page_for("lands", str(region["id"]), str(region["name"])))
-        entry["kind_label"] = label
-        entry["i18n"] = {"subtitle": Text("{label} · {area}", label=Text(label),
-                                          area=_km2(region.get("area_km2"))).message()}
-        entries.append(entry)
-
-    for index, row in enumerate(summary.get("mountain_ranges") or [], 1):
-        name = (names.get("ranges") or {}).get(f"M{index}")
-        if not name or not isinstance(row, Mapping):
-            continue
-        lat, lon = _parse_coord(row.get("centroid"))
-        entries.append(_entry(
-            "ranges", f"M{index}", str(name),
-            f"{_km(row.get('length_km'))} long · summit {_m(row.get('max_elev_m'))} · {row.get('origin') or 'range'}",
-            lat, lon))
-
-    for index, row in enumerate(summary.get("deserts") or [], 1):
-        name = (names.get("deserts") or {}).get(f"D{index}")
-        if not name or not isinstance(row, Mapping):
-            continue
-        lat, lon = _parse_coord(row.get("centroid"))
-        entries.append(_entry(
-            "deserts", f"D{index}", str(name),
-            f"{_km2(row.get('area_km2'))} · {str(row.get('cause') or 'desert').split(' — ')[0]}",
-            lat, lon))
+    entries.extend(_land_entries(world))
 
     for row in summary.get("built_islands") or []:
         if not isinstance(row, Mapping) or not row.get("id"):
@@ -1459,64 +1535,9 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
         entries.append(_entry("species", row["id"], row["name"], SPECIES_GROUPS[row["group"]],
                               aliases=(row["note"], *row.get("uses", ()))))
 
-    for index, row in enumerate(summary.get("rivers") or [], 1):
-        if not isinstance(row, Mapping):
-            continue
-        index = row["rank"] if isinstance(row.get("rank"), int) else index
-        name = (names.get("rivers") or {}).get(f"R{index}")
-        if not name:
-            continue
-        lat, lon = _parse_coord(row.get("mouth"))
-        entries.append(_entry(
-            "rivers", f"R{index}", str(name),
-            f"{_km(row.get('length_km'))} · basin {_km2(row.get('basin_km2'))}", lat, lon))
+    entries.extend(_water_entries(world))
 
-    grid_h, grid_w = _grid_shape(world)
-    for index, site in enumerate(names.get("lake_sites") or [], 1):
-        if not isinstance(site, Mapping) or not site.get("name"):
-            continue
-        lat, lon = _rowcol_latlon(site.get("row"), site.get("col"), grid_h, grid_w)
-        entries.append(_entry("lakes", f"K{index}", str(site["name"]),
-                              f"lake of {_km2(site.get('area_km2'))}", lat, lon))
-
-    for index, site in enumerate(names.get("ocean_sites") or [], 1):
-        if not isinstance(site, Mapping) or not site.get("name"):
-            continue
-        lat, lon = _rowcol_latlon(site.get("row"), site.get("col"), grid_h, grid_w)
-        entries.append(_entry("oceans", f"O{index}", str(site["name"]), "ocean", lat, lon))
-
-    for index, site in enumerate(names.get("water_sites") or [], 1):
-        if not isinstance(site, Mapping) or not site.get("name"):
-            continue
-        lat, lon = site.get("lat"), site.get("lon")
-        if lat is None:
-            lat, lon = _rowcol_latlon(site.get("row"), site.get("col"), grid_h, grid_w)
-        entries.append(_entry(
-            "waters", f"W{index}", str(site["name"]),
-            f"{site.get('kind') or 'sea'} · {_km2(site.get('area_km2'))}", lat, lon))
-
-    for index, row in enumerate(summary.get("places_of_power") or [], 1):
-        if not isinstance(row, Mapping):
-            continue
-        name = (names.get("powers") or {}).get(f"P{index}") or row.get("name") or f"Site {index}"
-        entry = _entry(
-            "powers", f"P{index}", str(name), str(row.get("kind") or "place of power"),
-            row.get("lat"), row.get("lon"),
-            world.page_for("places_of_power", str(name)))
-        # A story pin the author did not call a place of magic is a landmark.
-        if row.get("magical") is False:
-            entry["kind_label"] = LANDMARK_LABEL
-            entry["search"] += " landmark"
-        entries.append(entry)
-
-    for kind, site in _geosite_rows(world_dir, write_cache=write_cache):
-        entry = _entry(kind, str(site["id"]), str(site["name"]), _geosite_subtitle(site),
-                       site.get("lat"), site.get("lon"),
-                       aliases=_GEOSITE_SEARCH_WORDS.get(site["kind"], ()))
-        entry["feature_kind"] = site["kind"]
-        entry["feature_terms"] = [site["kind"].replace("_", " "),
-                                  *_GEOSITE_SEARCH_WORDS.get(site["kind"], ())]
-        entries.append(entry)
+    entries.extend(_geosite_entries(world_dir, write_cache=write_cache))
 
     # What lies under the world (world/underworld.py): its caverns, seas,
     # rivers and mine shafts. The portals that are surface geosites keep
@@ -2852,9 +2873,9 @@ def _nearby_landmarks(world: _World, lat: Any, lon: Any, *, exclude_id: str = ""
     la, lo = _num(lat), _num(lon)
     if la is None or lo is None:
         return []
-    index = build_gazetteer_index(world.dir)
+    # Keep the same order as the index, without generating unrelated underground features.
     rows = []
-    for entry in index["entries"]:
+    for entry in _land_entries(world) + _water_entries(world) + _geosite_entries(world.dir):
         if entry["kind"] not in ("ranges", "rivers", "lakes", "deserts", "waters", "oceans", "powers", "lands",
                                  "continents", "volcanoes", "caves", "coasts", "springs", "vents"):
             continue
@@ -4508,10 +4529,10 @@ def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
                   DERIVED),
             _fact(Text("Capital"), lore.get("capital") or (inside[0]["name"] if inside else "—"), DERIVED),
         ]))
-    index = build_gazetteer_index(world.dir)
+    # Keep the same order as the index, without generating unrelated underground features.
     nearby = {str(value) for key in ("ranges", "rivers", "deserts", "powers")
               for value in geo.get(key) or []}
-    for entry in index["entries"]:
+    for entry in _land_entries(world) + _water_entries(world):
         if entry["kind"] in ("ranges", "rivers", "deserts", "powers") and entry["name"] in nearby:
             dossier["related"].append({"id": entry["id"], "name": entry["name"], "kind": entry["kind"],
                                        "relation": Text("within reach")})

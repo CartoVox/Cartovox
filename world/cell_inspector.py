@@ -992,13 +992,15 @@ def _bio_realm_reading(table: Any, value: Any) -> Optional[dict]:
 
 def inspect_world_cell(world_dir: str, latitude: float,
                        longitude: float, *, scope: Any = None,
-                       pick_km: Optional[float] = None, include_hazards: bool = True) -> dict[str, Any]:
+                       pick_km: Optional[float] = None, include_hazards: bool = True,
+                       include_marine: bool = True) -> dict[str, Any]:
     """Return the saved classification and measurements at ``lat/lon``.
 
     Latitude must be in [-90, 90]. Longitude accepts any finite value and is
     wrapped into [-180, 180), matching the equirectangular map seam. Pass a
     :class:`world.cell_scope.CellScope` to inspect many cells of one world
-    from one reading of it.
+    from one reading of it. Pass include_marine=False when the caller
+    never uses marine_zone, to avoid computing a global habitat map.
 
     ``pick_km`` is how far from the point a click on the map reaches: the
     Sculptor's Select tool sends what its pointer covers on screen, and every
@@ -1226,7 +1228,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     ValueError):
                 sea_ice = None
         marine_zone = None
-        if not land:
+        if not land and include_marine:
             try:
                 from .marine import class_row as marine_row
                 from .marine import habitats_saved_world
