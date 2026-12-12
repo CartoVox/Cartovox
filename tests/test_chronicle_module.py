@@ -87,8 +87,9 @@ def test_chronicle_lifecycle_registers_once_disposes_and_stops_playback():
     # Ordering the era's events by drag (start, over, drop, end) and by the
     # keyboard adds five. The drafted history's Keep and Start from a blank
     # page add one each. Map markers own a click and a keyboard listener.
-    # Print player chronicle adds one click listener.
-    assert len(result["added"]) == 74
+    # Print player chronicle adds one click listener, and Read again on a
+    # stalled read one more.
+    assert len(result["added"]) == 75
     assert result["removed"].count(["clear", 47]) == 1
     assert sorted(row[1:] for row in result["removed"] if row[0] == "remove") == sorted(
         row[1:] for row in result["added"]
