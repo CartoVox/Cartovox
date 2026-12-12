@@ -1080,7 +1080,41 @@ def status_of(stored: Optional[Mapping[str, Any]], analysis) -> str:
             or stored.get("algorithm") != ALGORITHM
             or (stored.get("generation") or {}).get("algorithm") != TERRAIN_ALGORITHM):
         return "out_of_date"
+    if _reframed(stored, analysis):
+        return "out_of_date"
     return str(stored["status"])
+
+
+#: The frame's place and size: what a continent generated on an older frame
+#: no longer matches.
+FRAME_GEOMETRY = ("lat0", "lon0", "x_min_km", "y_max_km", "width_km", "height_km")
+
+
+def _reframed(stored: Mapping[str, Any], analysis) -> bool:
+    """Whether a flat world's generated continent was framed differently
+    from how the world frames it now. A flat sheet's frames stop at its
+    ends since 2026-12-12 (:func:`_hold_to_sheet`); a continent generated
+    before ran past them and streaked there. The algorithm's name stayed,
+    so a globe's continents (never held) are not marked: only a frame that
+    really moved is. Its Update builds it again on the new frame; what the
+    author made there (strokes in latitude and longitude, names, places)
+    is kept by the world, not the tiles."""
+    if not getattr(analysis.get("grid"), "plane", False):
+        return False
+    number = (stored.get("continent") or {}).get("number")
+    try:
+        continent = _find(analysis, int(number))
+    except (KeyError, TypeError, ValueError):
+        return False
+    now = frame_description(continent["frames"]["standard"])
+    before = stored.get("frame") or {}
+    return any(not _close(before.get(key), now.get(key)) for key in FRAME_GEOMETRY)
+
+
+def _close(a, b) -> bool:
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return abs(float(a) - float(b)) <= 1e-6 * max(1.0, abs(float(a)), abs(float(b)))
+    return a == b
 
 
 def missing_files(world_dir: str, number: int, stored: Mapping[str, Any]) -> int:
