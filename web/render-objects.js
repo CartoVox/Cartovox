@@ -702,7 +702,13 @@
       if (item.clip) art.setAttribute('clip-path', `url(#editor-clip-${item.clip})`);
       const transform = transforms.svgTransform(item, canvasHeight());
       const painted = maskDrag?.item.id === item.id ? {...item, masks: [...item.masks, maskDrag.stroke]} : item;
-      const g = svg('g', {transform}, paintTools.content(svg, defs, art, painted, canvasHeight()));
+      // Plain artwork and its pick rectangle share one transform. Keeping a
+      // second transformed group per object slows down compositing on
+      // a crowded sheet. Effects must still leave the pick rectangle alone.
+      const shared = item.opacity === 1 && item.blend === 'normal' && !item.clip
+        && !item.shadow && !item.blur && !painted.masks.length && !item.rings?.length;
+      const g = shared ? art : svg('g', {}, paintTools.content(svg, defs, art, painted, canvasHeight()));
+      g.setAttribute('transform', transform);
       svg('title', {}, g).textContent = item.name;
       const strokeWidth = item.width * pixelScale;
       let ink = spec.color || item.stroke, fill = spec.color || item.fill;
@@ -753,7 +759,7 @@
         paintTools.erase(svg, defs, group, art, item);
         group.append(outer);
       }
-      const hit = svg('g', {transform}, outer);
+      const hit = shared ? art : svg('g', {transform}, outer);
       // An invisible hit target makes thin lines and small stamps selectable.
       if(item.rings?.length)svg('path',{d:curves.ringsPath(item.rings,item.ring_handles),'fill-rule':'evenodd',fill:'transparent',stroke:'transparent','stroke-width':1.5,'vector-effect':'non-scaling-stroke'},hit);
       svg('rect', {x: -1.1, y: -1.1, width: 2.2, height: 2.2, fill: item.rings?.length ? 'none' : 'transparent',
@@ -1078,7 +1084,7 @@
             content = JSON.stringify(shown) + (maskDrag?.item.id === item.id ? JSON.stringify(maskDrag.stroke) : '');
             if (volatile) contentKeys.delete(shown); else contentKeys.set(shown, content);
           }
-          // Only moved: the two framed groups take the new place, nothing else.
+          // Only moved: reposition the artwork and its pick target together.
           const plain = volatile ? null : plainOf(shown), held = sheet.entry(id);
           if (plain && held?.plain && held.vertex === vertex && held.context === drawContext && held.frames
               && plain.every((value, i) => value === held.plain[i])) {
@@ -1093,17 +1099,16 @@
             // Drawn afresh, or its elements took new attributes: where it was
             // drawn, its pick outline and its framed groups are read again.
             const art = entry.outer.firstElementChild, hit = entry.outer.lastElementChild;
-            Object.assign(entry, {space, vertex, context: drawContext, appearanceContext, ink: null, at: {x: shown.x, y: shown.y}, pick: undefined, plain,
-              frames: plain && art?.firstElementChild?.hasAttribute('transform') && hit?.hasAttribute('transform') ? [art.firstElementChild, hit] : null});
+            const frames = art === hit ? [hit] : [art.firstElementChild, hit];
+            const pick = art === hit ? hit.querySelector('rect') : hit.firstElementChild;
+            Object.assign(entry, {space, vertex, context: drawContext, appearanceContext, ink: null,
+              at: {x: shown.x, y: shown.y}, pick, outline: pick?.getAttribute('stroke'), plain,
+              frames: plain && frames.every(frame => frame?.hasAttribute('transform')) ? frames : null});
           }
           if (volatile) placed.delete(shown); else placed.set(shown, entry);
         }
         // Selection only changes the outline of the pick target: an attribute,
         // which a browser repaints without re-sorting the whole sheet.
-        if (entry.pick === undefined) {
-          entry.pick = entry.outer.lastElementChild?.firstElementChild || null;
-          entry.outline = entry.pick?.getAttribute('stroke');
-        }
         const outline = selection.has(item.id) ? '#2879cd' : 'none';
         if (entry.pick && entry.outline !== outline) { entry.pick.setAttribute('stroke', outline); entry.outline = outline; }
         // A drag that was called off leaves its travel on the element.
