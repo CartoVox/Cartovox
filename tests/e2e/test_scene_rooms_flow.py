@@ -25,11 +25,12 @@ def test_rooms_doors_and_furniture_reach_the_universal_vtt_export(atlas_page, tm
     page.wait_for_function("document.getElementById('render-object-mode').value === 'room'")
     page.locator('#render-room-use').select_option('library')
     canvas.scroll_into_view_if_needed()
-    box = canvas.bounding_box()
     columns = int(page.locator('#render-scene-columns').input_value())
-    cell = box['width'] / columns
 
     def at(c, r):
+        # Quick start leaves once the first room exists. The grid moves up.
+        box = canvas.bounding_box()
+        cell = box['width'] / columns
         return box['x'] + c * cell, box['y'] + r * cell
 
     def lay(c0, r0, c1, r1):
