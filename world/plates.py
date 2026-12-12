@@ -505,6 +505,45 @@ def _slugify(s, fallback):
     return out.strip("-") or fallback
 
 
+#: A Real Earth continent is framed on its own ground and the parts of it at
+#: least this share of its largest part (Greenland with North America), not
+#: on every island the reference gives it (Hawaii would frame the Pacific).
+EARTH_CONTINENT_PART_SHARE = 0.08
+
+
+def _earth_continents(grid, cfg, land):
+    """Real Earth's continents, largest first, as ``(name, cells, area_km2)``
+    of the world's land under the packaged Natural Earth continents
+    (world/real_earth.py); None for any other world."""
+    if not getattr(cfg, "real_earth", "") or getattr(grid, "plane", False):
+        return None
+    from .real_earth import _reference, _sample
+    try:
+        reference = _reference()
+    except (OSError, KeyError, ValueError):
+        return None
+    labels = reference["names"].get("continents") or []
+    mask = reference["masks"].get("continents")
+    if mask is None or len(labels) < 2:
+        return None
+    sampled = _sample(mask, grid)
+    out = []
+    for index, name in enumerate(labels):
+        if not index or not name:
+            continue
+        _, parts = label_components(grid, np.asarray(land, bool) & (sampled == index),
+                                    min_area_km2=CONTINENT_MIN_AREA_KM2, describe=False)
+        if not parts:
+            continue
+        largest = max(part["area_km2"] for part in parts)
+        kept = [part for part in parts
+                if part["area_km2"] >= largest * EARTH_CONTINENT_PART_SHARE]
+        out.append((str(name), np.concatenate([part["cells"] for part in kept]),
+                    float(sum(part["area_km2"] for part in parts))))
+    out.sort(key=lambda row: -row[2])
+    return out or None
+
+
 def choose_plates(grid, cfg, land, elev, hydro, civ, fantasy, settle, names,
                   max_continents=5, max_regions=6, region_frame=WHOLE_REGIONS,
                   outline=True):
@@ -548,8 +587,43 @@ def choose_plates(grid, cfg, land, elev, hydro, civ, fantasy, settle, names,
     })
 
     # ---- one plate per continent ---------------------------------------
-    _, comps = label_components(grid, land, min_area_km2=CONTINENT_MIN_AREA_KM2)
     cont_names = (names or {}).get("continents", {})
+    earth = _earth_continents(grid, cfg, land)
+    if earth is not None:
+        # Real Earth's continents are the ones a reader knows, not its
+        # landmasses: Africa, Europe and Asia are one landmass, which drew
+        # one plate titled "Asia" from the Atlantic to the Pacific.
+        refs = {name: key for key, name in cont_names.items() if isinstance(name, str)}
+        # A sheet's number is its identity (its file, its label edits), so
+        # a continent the landmass plan already drew keeps that number, and
+        # the continents it did not draw take the numbers after them.
+        slots = {}
+        for i in range(1, max_continents + 1):
+            nm = cont_names.get(f"L{i}")
+            if any(row[0] == nm for row in earth) and nm not in slots.values():
+                slots[i] = nm
+        free = (i for i in range(1, 11) if i not in slots)
+        for nm, _cells, _area in earth:
+            if nm not in slots.values():
+                slots[next(free)] = nm
+        rows = {row[0]: row for row in earth}
+        for i, name in sorted(slots.items()):
+            nm, cells, area = rows[name]
+            plates.append({
+                "kind": "continent",
+                "file": f"{i:02d}-{_slugify(nm, f'continent-{i}')}",
+                "title": nm,
+                "title_ref": f"continents:{refs[nm]}" if nm in refs else None,
+                "mode": "continent",
+                "region": _bbox_window(grid, cells, margin=0.04,
+                                       min_height_km=1800.0, aspect=1.22,
+                                       max_expand=0.12),
+                "width_px": int(cfg.plate_width_continent),
+                "area_km2": area,
+                "why": f"Earth's continent {nm}, {area / 1e6:.1f} M km2",
+            })
+    _, comps = (label_components(grid, land, min_area_km2=CONTINENT_MIN_AREA_KM2)
+                if earth is None else (None, []))
     for i, c in enumerate(comps[:max_continents], 1):
         nm = cont_names.get(f"L{i}") or f"Continent {i}"
         plates.append({
