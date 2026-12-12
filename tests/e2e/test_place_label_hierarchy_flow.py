@@ -52,8 +52,11 @@ def test_label_hierarchy_density_direct_position_history_and_reopen(atlas_page, 
     preview = page.locator('#render-preview-img')
     preview.wait_for(state='visible', timeout=60000)
     page.wait_for_function("document.querySelector('#render-preview-img').naturalWidth > 0")
+    # Render measures from the bounding box. Locator.click would add the
+    # border again, more than one percentage point on a small preview.
+    preview.scroll_into_view_if_needed()
     box = preview.bounding_box(); assert box
-    preview.click(position={'x': box['width'] * .62, 'y': box['height'] * .35})
+    page.mouse.click(round(box['x'] + box['width'] * .62), round(box['y'] + box['height'] * .35))
     assert page.locator('#render-place-position').input_value() == 'manual'
     assert abs(float(page.locator('#render-place-x').input_value()) - 62) < 1
     assert abs(float(page.locator('#render-place-y').input_value()) - 35) < 1
