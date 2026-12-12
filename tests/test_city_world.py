@@ -239,3 +239,32 @@ def test_authored_town_is_a_city_site_before_rebuild(tmp_path):
     assert not any(row['id'] == 'edit_plain_marker' for row in rows)
     context = settlement_context(str(folder), folder.name, town['id'])['recipe']['worldContext']
     assert (context['source']['lat'], context['source']['lon']) == (town['lat'], town['lon'])
+
+
+def test_town_plan_selects_the_saved_growth_stage_and_its_lore_date(world):
+    from world.town_plans import plan_drawing
+
+    folder = world / 'cities' / 'C1'
+    header = city_document.read_header(folder)
+    header['plan']['growth'] = {
+        'grid': {'cols': 2, 'rows': 1, 'cell_m': 10, 'origin': [0, 0]}, 'cells': 'AAE=',
+        'stages': [{'id': 'old-hamlet', 'name': 'Hamlet', 'era': 'old'},
+                   {'id': 'old', 'name': 'Market town', 'era': 'old'},
+                   {'id': 'new', 'name': 'Suburbs', 'era': 'new'}],
+        'entries': [{'kind': 'began', 'year': 812, 'stage': 0},
+                    {'kind': 'stage', 'year': 880, 'stage': 1, 'name': 'Market town'},
+                    {'kind': 'walls', 'year': 888, 'stage': 1},
+                    {'kind': 'stage', 'year': 920, 'stage': 2, 'name': 'Suburbs'}],
+    }
+    city_document.save('C1', {'document': header, 'base_revision': header['revision']}, world_dir=str(world))
+    before = city_document.read_header(folder)
+    present = plan_drawing(str(world), 'city:C1')
+    assert 'growth' not in present
+    for era, k, year in [('old-hamlet', 0, 812), ('old', 1, 880), ('new', 2, 920)]:
+        drawing = plan_drawing(str(world), 'city:C1', era=era)
+        assert drawing['growth']['stage'] == k
+        assert drawing['growth']['stages'][k]['year'] == year
+        assert drawing['extent'] == present['extent']
+    with pytest.raises(ValueError):
+        plan_drawing(str(world), 'city:C1', era='missing')
+    assert city_document.read_header(folder) == before

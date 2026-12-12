@@ -50,9 +50,10 @@ function enumCode(chunk,key,value){return chunk.enums[key].indexOf(value);}
 
 /** The lamps along a chunk's high and main streets, 24 m apart: [x, y, r, ...] with r
     the pool of light's radius. Chunk-relative. */
-function streetLamps(chunk){
+function streetLamps(chunk,visible){
  const t=chunk.streets,classes=chunk.enums['streets.class'],roles=chunk.enums['streets.role'],out=[];
  for(let i=0;i<t.count;i++){
+  if(visible&&!visible('streets',i))continue;
   const cls=classes[t.class[i]],role=roles[t.role[i]];
   if(!['royal','main','town'].includes(cls)||role==='approach')continue;
   let carry=12;
@@ -66,9 +67,10 @@ function streetLamps(chunk){
 }
 
 /** Steps across every stepped street: short rungs, a metre apart. Chunk-relative. */
-function stepRungs(chunk){
+function stepRungs(chunk,visible){
  const t=chunk.streets,out=[];
  for(let i=0;i<t.count;i++){
+  if(visible&&!visible('streets',i))continue;
   if(!(t.flags[i]&1))continue;
   const half=t.width[i]/2;
   for(let v=t.offsets[i];v+1<t.offsets[i+1];v++){
@@ -146,7 +148,10 @@ export function paint(view,styleId,lod,box,extra={}){
  const farming=extra.ctx?.farming||'temperate',desert=farming==='desert';
  const style=climateStyle(styleFor(styleId),farming),chunk=view.chunk,ops=[],art=view.art||(view.art={});
  const [x0,y0,x1,y1]=box,origin=chunk.origin;
- const items=cls=>query(view,cls,x0,y0,x1,y1);
+ const items=cls=>{
+  const list=query(view,cls,x0,y0,x1,y1);
+  return extra.visible?list.filter(i=>extra.visible(cls,i)):list;
+ };
  const overview=lod==='overview',close=lod==='buildings'||lod==='full',full=lod==='full';
  const shanty=String(chunk.district||'').startsWith('shanty');
  const buildingsOnly=shanty&&!close;
@@ -274,7 +279,7 @@ export function paint(view,styleId,lod,box,extra={}){
   }
   // By night the lamps of the town's main streets, a pool of light every 24 m.
   if(style.night&&!overview){
-   if(!art.lamps)art.lamps=streetLamps(chunk);
+   if(!art.lamps)art.lamps=streetLamps(chunk,extra.visible);
    if(art.lamps.length){
     // Each pool fades out from the lamp: three discs, each fainter and wider.
     for(const [share,alpha] of [[1,.07],[.66,.08],[.36,.1]])
@@ -284,11 +289,11 @@ export function paint(view,styleId,lod,box,extra={}){
   }
   // From afar the high roads are strings of their lamps.
   else if(style.night&&network){
-   if(!art.lamps)art.lamps=streetLamps(chunk);
+   if(!art.lamps)art.lamps=streetLamps(chunk,extra.visible);
    if(art.lamps.length)ops.push({layer:LAYERS.symbols,kind:'circles',fill:style.night.lamp,alpha:1,minPx:2.4,source:{points:art.lamps.map((v,k)=>k%3===2?.5:v),origin}});
   }
   if(full){
-   if(!art.rungs)art.rungs=stepRungs(chunk);
+   if(!art.rungs)art.rungs=stepRungs(chunk,extra.visible);
    if(art.rungs.length)ops.push({layer:LAYERS.streetDetail,kind:'lines',stroke:style.ink,width:.12,minPx:.3,alpha:.55,source:{segments:art.rungs,origin}});
   }
  }

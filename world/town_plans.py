@@ -42,6 +42,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
 from .manifest import load_manifest, read_json
+from .ui_text import Text
 
 DRAWING_FORMAT = "cartovox-town-plan-drawing"
 DRAWING_VERSION = 1
@@ -599,18 +600,18 @@ def plans_index(world_dir: str) -> dict:
     }
 
 
-def plan_drawing(world_dir: str, plan: str) -> dict:
+def plan_drawing(world_dir: str, plan: str, *, era: Optional[str] = None) -> dict:
     """One plan's drawing, by the ``plan`` its index row names."""
     if plan.startswith("scene_"):
         return scene_plan(world_dir, plan)
     if plan.startswith("city:"):
-        return city_document_plan(world_dir, plan[len("city:"):])
+        return city_document_plan(world_dir, plan[len("city:"):], era=era)
     if plan.startswith(SKETCH_PREFIX):
         return town_sketch(world_dir, plan[len(SKETCH_PREFIX):])
     return city_plan(world_dir, plan)
 
 
-def city_document_plan(world_dir: str, place_id: str) -> dict:
+def city_document_plan(world_dir: str, place_id: str, *, era: Optional[str] = None) -> dict:
     """An author's city: its frame, for the map to draw it from the document's tiles."""
     from . import city_document
     from .city_world import city_folder
@@ -624,9 +625,32 @@ def city_document_plan(world_dir: str, place_id: str) -> dict:
     points = [p for ring in header["plan"].get("footprint") or [] for p in ring]
     built = (max(max(p[0] for p in points) - min(p[0] for p in points),
                  max(p[1] for p in points) - min(p[1] for p in points)) if points else max(w, h))
-    return {
+    drawing = {
         "format": DRAWING_FORMAT, "version": DRAWING_VERSION, "source": "city_document",
         "id": place_id, "city_id": header["id"], "name": header["name"], "revision": header["revision"],
         "extent": {"x": x, "y": y, "width": w, "height": h}, "footprint_m": round(float(built), 1),
         "population": header["population"]["placed"], "note": NOTE, "layers": {},
     }
+    if era is not None:
+        # The map paints the saved districts in its city worker. Pass the stage
+        # index into that same growth grid, dated by the Cities lane's entries.
+        from .city_world import growth_lore
+        growth = header["plan"].get("growth") or {}
+        steps = growth.get("stages") if isinstance(growth, dict) else None
+        if isinstance(steps, list) and len(steps) > 1 and growth.get("cells") and growth.get("grid"):
+            years = {row["stage"]: row["year"] for row in growth_lore(header, {})
+                     if row["kind"] in ("began", "stage")}
+            stages = [{"id": st["id"], "name": st["name"], "era": st.get("era"),
+                       "year": years.get(i)} for i, st in enumerate(steps)]
+            # An era includes all of its substages. A stage id picks one exactly.
+            indices = {st["era"]: i for i, st in enumerate(stages)}
+            indices.update({st["id"]: i for i, st in enumerate(stages)})
+            indices["present"] = len(stages) - 1
+            if era not in indices:
+                raise ValueError(Text("Choose a town plan"))
+            drawing["growth"] = {"stage": indices[era], "stages": stages}
+            if indices[era] < len(stages) - 1:
+                del drawing["population"]  # Only the worker has the per-building counts.
+        elif era != "present":
+            raise ValueError(Text("Choose a town plan"))
+    return drawing

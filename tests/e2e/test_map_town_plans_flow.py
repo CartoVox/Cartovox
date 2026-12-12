@@ -257,3 +257,67 @@ def test_a_town_plans_river_is_the_maps_river_and_joins_it_at_the_towns_edge(atl
     page.locator('#map-viewport').screenshot(path=str(shot))
     print(f"town plan river: ends {ends[0]:.2f} m and {ends[1]:.2f} m from the map's river line; "
           f"widest bend {middle:.0f} m; screenshot {shot}")
+
+
+@pytest.mark.viewports('desktop', 'laptop', 'minimum', reason='the era picker on the map at each desktop size')
+def test_a_saved_town_draws_its_dated_stages_and_returns_to_today(atlas_page, tmp_path):
+    page = atlas_page.page
+    atlas_page.failures.ignore_navigation_aborts = True
+    atlas_page.open_fixture_world()
+    page.wait_for_function(READY, timeout=90_000)
+    row, drawing = page.evaluate("""async () => {
+      const city = await import('./cartovox-city.js'), doc = await import('./cartovox-city-doc.js');
+      const world_id = state.activeWorldId, place_id = 'C1';
+      const recipe = {version:1, engine:'auto', seed:1,
+        settlement:{name:'Testford', population:5000, temple:true, plaza:true},
+        worldContext:{version:1, design:{forest_fraction:.2, farm_fraction:.5},
+          chronicle:{founded:812, present:1460, basis:'chronicle', events:[]}}};
+      const town = await city.generateCity({version:1, recipe, name:'Testford',
+        site:{world_id, place_id, region_id:null, level:'world', lonlat:[0,0], north_rad:0, source_cell_m:null}});
+      const saved = await fetch('/api/cities', {method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({...await doc.packForSave(town), world_id, place_id})});
+      if (!saved.ok) throw Error(await saved.text());
+      const path = '/api/worlds/' + world_id + '/town-plans';
+      const index = await (await fetch(path)).json();
+      const first = await (await fetch(path + '/drawing?plan=city:C1&era=e1-hamlet')).json();
+      AtlasTownPlans.instance.refresh();
+      return [index.plans.find(p => p.id === place_id), first];
+    }""")
+    assert drawing['growth']['stage'] == 0
+    stages = drawing['growth']['stages']
+    assert stages[0]['year'] == 812
+    page.wait_for_function('() => AtlasTownPlans.instance.debug().indexed')
+    zoom = page.evaluate(ZOOM_FOR, [row['lat'], row['lon'], drawing['footprint_m'], 980])
+    page.evaluate(CENTRE, [row['lat'], row['lon'], zoom])
+    picker = page.locator('.map-town-era select')
+    expect(picker).to_be_visible(timeout=30_000)
+    expect(picker).to_have_value(stages[-1]['id'])
+    expect(picker.locator('option').first).to_contain_text('812')
+    assert picker.locator("..").evaluate("e => {const r=e.getBoundingClientRect(); return e.contains("
+                                        "document.elementFromPoint(r.left+2,r.y+r.height/2))}")
+    assert picker.evaluate('e => {const r=e.getBoundingClientRect(); return document.elementFromPoint('
+                           'r.x+r.width/2,r.y+r.height/2)===e}')
+
+    def painting(k):
+        canvas = page.locator(f'.map-town-plan[data-town-plan="C1"] canvas[data-growth-stage="{k}"]')
+        canvas.wait_for()
+        return canvas.evaluate("""c => {
+          const data = c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+          let ink = 0, hash = 0;
+          for (let i=0;i<data.length;i++) {
+            hash = Math.imul(31,hash) + data[i] | 0;
+            if (i%4===3 && data[i]) ink++;
+          }
+          return [ink,hash];
+        }""")
+
+    today = painting(len(stages) - 1)
+    ink = []
+    for k, stage in enumerate(stages):
+        picker.select_option(stage['id'])
+        ink.append(painting(k)[0])
+        page.screenshot(path=tmp_path / f"town-{stage['id']}.png")
+    assert 0 < ink[0] < ink[1] < today[0]
+    assert painting(len(stages) - 1) == today
+    page.evaluate(CENTRE, [row['lat'], row['lon'], 1])
+    expect(picker).to_have_count(0)

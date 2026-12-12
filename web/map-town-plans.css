@@ -25,6 +25,16 @@
 #app .map-town-plan-canvas {
   position: absolute; left: 0; top: 0; transform-origin: 0 0;
 }
+#app .map-town-era {
+  position: absolute; top: 4rem; left: 50%; transform: translateX(-50%); z-index: 8;
+  display: flex; align-items: center; gap: var(--space-2); max-width: 60%;
+  padding: var(--space-1) var(--space-2);
+  background: var(--dock-surface); color: var(--dock-ink);
+  border: 1px solid var(--dock-line-strong); box-shadow: var(--shadow-instrument);
+  font: 600 var(--text-sm) var(--sans);
+}
+#app .map-town-era span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#app .map-town-era select { width: auto; min-width: 0; }
 /* The town's name, under it, the size the markers' names are on screen. */
 #app .map-town-plan-name,
 #app .map-town-offer {

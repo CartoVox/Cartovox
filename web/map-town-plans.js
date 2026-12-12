@@ -307,6 +307,8 @@
     let settleTimer = null;
     let layer = null;
     let offer = null;
+    let picker = null;
+    let pickedPlan = null;
     let worldId = null;
     let index = null;
     let indexAt = 0;
@@ -375,6 +377,7 @@
       rasterBytes = 0;
       offer?.remove();
       offer = null;
+      showPicker(null);
       setShown(0);
       const st = appState();
       st.mapStreetZoom = null;
@@ -439,6 +442,41 @@
         && screen.y + reach >= 0 && screen.y - reach <= stage.height;
     }
 
+    // One control for the grown town nearest the centre of the view. The
+    // drawing carries the whole stage list so scrubbing needs no new reads.
+    function showPicker(plan) {
+      if (plan === pickedPlan) return;
+      picker?.remove();
+      picker = null;
+      pickedPlan = plan;
+      if (!plan) return;
+      const { growth } = plan.drawing;
+      picker = doc.createElement('label');
+      picker.className = 'map-town-era';
+      const name = doc.createElement('span');
+      name.textContent = plan.drawing.name;
+      const select = doc.createElement('select');
+      select.setAttribute('aria-label', t('How the city grew'));
+      select.title = t('Show the city then');
+      growth.stages.forEach((step, i) => {
+        const option = doc.createElement('option');
+        option.value = step.id;
+        const today = i === growth.stages.length - 1 ? t('Today') : null;
+        option.textContent = [step.year, t(step.name), today].filter(v => v != null).join(' · ');
+        option.selected = i === growth.stage;
+        select.appendChild(option);
+      });
+      select.addEventListener('change', () => {
+        growth.stage = select.selectedIndex;
+        renderCity(plan, plan.cityScale);
+      });
+      picker.append(name, select);
+      for (const type of ['pointerdown', 'mousedown', 'wheel', 'keydown']) {
+        picker.addEventListener(type, event => event.stopPropagation());
+      }
+      el('map-viewport')?.appendChild(picker);
+    }
+
     /* Each frame the map moves: which plans show, by arithmetic alone. */
     function sync() {
       if (!active || !plate || !plans.size) return;
@@ -447,13 +485,18 @@
       const zoom = st.mapZoom || 1;
       const rescale = captionZoom !== zoom;
       captionZoom = zoom;
-      let count = 0;
+      let count = 0, nearest = null, distance = Infinity;
       for (const plan of plans.values()) {
         if (!plan.frame) continue;
         const pixels = footprintPixels(plan.frame, footprint(plan), zoom);
         plan.close = nextShown(plan.close, pixels);
         const visible = plan.close && Boolean(plan.canvas) && inView(plan.frame, pixels);
         if (visible) count += 1;
+        if (visible && plan.drawing.growth) {
+          const p = toScreen(plan.frame, stage, st.mapPan || { x: 0, y: 0 }, zoom);
+          const d = (p.x - stage.width / 2) ** 2 + (p.y - stage.height / 2) ** 2;
+          if (d < distance) { nearest = plan; distance = d; }
+        }
         if (plan.visible !== visible) {
           plan.visible = visible;
           plan.node?.classList.toggle('is-shown', visible);
@@ -463,6 +506,7 @@
         }
       }
       if (rescale && offer && !offer.hidden) letter(offer, zoom);
+      showPicker(nearest);
       setShown(count);
     }
 
@@ -480,6 +524,7 @@
       }
       if (offer) offer.hidden = true;
       offered = null;
+      showPicker(null);
       setShown(0);
     }
 
@@ -555,6 +600,7 @@
       drawingRequest = plan;
       try {
         const query = new URLSearchParams({ plan: plan.row.plan, rev: String(plan.row.revision || '') });
+        if (plan.row.source === 'city_document') query.set('era', 'present');
         const response = await win.fetch(`/api/worlds/${encodeURIComponent(id)}/town-plans/drawing?${query}`,
           { signal: abort.signal });
         const data = await response.json();
@@ -593,8 +639,9 @@
     /* An author's city: its districts drawn by its own paint layer, off the
        page's thread, then laid on the map like any plan. */
     async function renderCity(plan, scale) {
-      const style = cityStyle();
-      if (plan.cityScale === scale && plan.cityStyle === style) return;
+      const style = cityStyle(), stage = plan.drawing.growth?.stage;
+      if (plan.cityScale === scale && plan.cityStyle === style && plan.cityStage === stage) return;
+      plan.cityStage = stage;
       plan.cityScale = scale;
       plan.cityStyle = style;
       const id = worldId;
@@ -602,8 +649,8 @@
         const cities = await import('./city-map-tiles.js');
         const side = Math.ceil(Math.max(plan.drawing.extent.width, plan.drawing.extent.height) * scale);
         const { bitmap, extent } = await cities.drawCity({ worldId: id, placeId: plan.row.id,
-          revision: plan.row.revision, side, style });
-        if (worldId !== id || plans.get(plan.row.id) !== plan || plan.cityScale !== scale || plan.cityStyle !== style) {
+          revision: plan.row.revision, side, style, stage });
+        if (worldId !== id || plans.get(plan.row.id) !== plan || plan.cityScale !== scale || plan.cityStyle !== style || plan.cityStage !== stage) {
           bitmap.close?.();
           return;
         }
@@ -612,6 +659,14 @@
         // Drawn after the map settled: show it now, as settle() shows a plan it draws.
         sync();
       } catch (_error) {
+        if (plan.cityStage !== stage || plan.cityScale !== scale || plan.cityStyle !== style) return;
+        // Keep the control in step with the last successful painting.
+        if (plan.canvas && plan.drawing.growth) {
+          plan.drawing.growth.stage = Number(plan.canvas.dataset.growthStage);
+          if (pickedPlan === plan) picker.querySelector('select').selectedIndex = plan.drawing.growth.stage;
+          plan.cityStage = plan.drawing.growth.stage;
+          return;
+        }
         // A city that cannot be drawn stays its marker.
         plan.failed = true;
         plan.cityScale = null;
@@ -626,6 +681,7 @@
       const extent = plan.drawing.extent;
       const canvas = doc.createElement('canvas');
       canvas.className = 'map-town-plan-canvas';
+      if (plan.drawing.growth) canvas.dataset.growthStage = plan.cityStage;
       canvas.width = Math.max(1, Math.ceil(extent.width * scale));
       canvas.height = Math.max(1, Math.ceil(extent.height * scale));
       canvas.setAttribute('aria-hidden', 'true');
@@ -677,6 +733,7 @@
         plan.canvas.remove();
         plan.canvas = null;
         plan.scale = null;
+        plan.cityScale = null;
         plan.bytes = 0;
         plan.visible = false;
         plan.node?.classList.remove('is-shown');

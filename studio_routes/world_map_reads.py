@@ -1909,8 +1909,9 @@ def get_town_plan_drawing(_world_id: str, world_dir: str, query: Query,
     plan = str(query_value(query, "plan", "") or "")
     if not re.fullmatch(r"[A-Za-z0-9_:-]{1,120}", plan):
         return JsonResponse(error_body(Text("Choose a town plan")), 400)
+    era = str(query_value(query, "era", "") or "") or None
     try:
-        return JsonResponse(plan_drawing(world_dir, plan), body_etag=True,
+        return JsonResponse(plan_drawing(world_dir, plan, era=era), body_etag=True,
                             cache_control="private, no-cache, must-revalidate")
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)

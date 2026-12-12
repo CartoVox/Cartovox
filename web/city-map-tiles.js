@@ -39,9 +39,9 @@ async function ensure(worldId,placeId,revision){
  return {key,header:await loaded.get(key)};
 }
 
-export async function drawCity({worldId,placeId,revision,side,style='plan'}){
+export async function drawCity({worldId,placeId,revision,side,style='plan',stage=null}){
  const {key}=await ensure(worldId,placeId,revision);
- const {bitmap,square}=await workers().run('draw',{key,side,style});
+ const {bitmap,square}=await workers().run('draw',{key,side,style,stage});
  return {bitmap,extent:{x:square[0],y:square[1],width:square[2],height:square[2]}};
 }
 

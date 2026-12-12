@@ -68,7 +68,7 @@ const ringOf=(coords,offsets,i,[ox,oy])=>{
  * [ring]}, where `built` is how many buildings the stage raised and `burnt` the number a
  * dated sack or fire burnt in it (0 when none).
  */
-export function readStages(doc,{cache=new Map(),events=[],years=null}={}){
+export function readStages(doc,{cache=new Map(),events=[],years=null,index=null}={}){
  const header=doc.header,plan=header.plan,g=plan.growth,G=g.grid,n=G.cols*G.rows;
  const cellStage=decodeCells(g.cells,n)||new Int8Array(n).fill(-1);
  const count=g.stages.length,last=count-1;
@@ -85,6 +85,7 @@ export function readStages(doc,{cache=new Map(),events=[],years=null}={}){
  const decode=d=>{
   const bytes=doc.chunks.get(d.id);
   if(!bytes)return null;
+  if(bytes.chunk)return bytes.chunk; // Already decoded by the world map's tile worker.
   let chunk=cache.get(d.id)?.sha===d.sha256?cache.get(d.id).chunk:null;
   if(!chunk){chunk=decodeChunk(bytes);cache.set(d.id,{sha:d.sha256,chunk});}
   return chunk;
@@ -96,6 +97,11 @@ export function readStages(doc,{cache=new Map(),events=[],years=null}={}){
   if(!chunk)continue;
   const own=d.type==='network'?last:fallback(d);
   const origin=chunk.origin,u=chunk.buildings,kinds=chunk.enums['buildings.kind']||[];
+  // The map draws only the standing features, instead of masking a finished
+  // town. Keep their first stage by chunk row, using exactly the same pass.
+  const rows=index?Object.fromEntries(['buildings','blocks','streets','lots','props'].map(
+   key=>[key,new Uint8Array(chunk[key].count)])):null;
+  if(rows)index.set(d.id,rows);
   const firstOfBlock=new Map();
   const mine=[];
   for(let i=0;i<(u?.count||0);i++){
@@ -103,7 +109,8 @@ export function readStages(doc,{cache=new Map(),events=[],years=null}={}){
    let s=stageAt(at);
    if(s<0)s=own;
    if(s===0&&count>1&&TOWN_KINDS.has(kinds[u.kind[i]]))s=1;
-   const b={district:d.id,stage:s,at,ring:ringOf(u.coords,u.offsets,i,origin)};
+   if(rows)rows.buildings[i]=s;
+   const b={district:d.id,stage:s,at,ring:rows?null:ringOf(u.coords,u.offsets,i,origin),i};
    buildings.push(b);mine.push(b);
    const lot=u.lot[i],block=lot<chunk.lots.count?chunk.lots.block[lot]:-1;
    if(block>=0)firstOfBlock.set(block,Math.min(firstOfBlock.get(block)??last,s));
@@ -113,14 +120,24 @@ export function readStages(doc,{cache=new Map(),events=[],years=null}={}){
   for(let i=0;i<(bl?.count||0);i++){
    let s=firstOfBlock.get(i);
    if(s===undefined){s=stageAt(centroid(bl.coords,bl.offsets,i,origin));if(s<0)s=own;}
-   blocks.push({stage:s,ring:ringOf(bl.coords,bl.offsets,i,origin)});
+   if(rows)rows.blocks[i]=s;
+   else blocks.push({stage:s,ring:ringOf(bl.coords,bl.offsets,i,origin)});
   }
   const st=chunk.streets;
   for(let i=0;i<(st?.count||0);i++){
    const line=ringOf(st.coords,st.offsets,i,origin);
    let s=Infinity;
    for(const p of line){const k=stageAt(p);if(k>=0)s=Math.min(s,k);}
-   streets.push({stage:Number.isFinite(s)?s:own,line});
+   if(!Number.isFinite(s))s=own;
+   if(rows)rows.streets[i]=s;
+   else streets.push({stage:s,line});
+  }
+  if(rows){
+   for(let i=0;i<rows.lots.length;i++)rows.lots[i]=rows.blocks[chunk.lots.block[i]]??own;
+   for(let i=0;i<rows.props.length;i++){
+    const s=stageAt([origin[0]+chunk.props.coords[2*i],origin[1]+chunk.props.coords[2*i+1]]);
+    rows.props[i]=s<0?own:s;
+   }
   }
  }
  const total=buildings.length;
@@ -133,7 +150,12 @@ export function readStages(doc,{cache=new Map(),events=[],years=null}={}){
   if(standing.length<5)continue;
   const seed=standing[hash32(`${fire.year}:${fire.title}`)%standing.length].at;
   const near=standing.map((b,i)=>({b,i,d:(b.at[0]-seed[0])**2+(b.at[1]-seed[1])**2})).sort((p,q)=>p.d-q.d||p.i-q.i);
-  burntIn.set(k,{event:fire,buildings:near.slice(0,Math.ceil(standing.length*BURNT_SHARE)).map(x=>x.b)});
+  const burnt=near.slice(0,Math.ceil(standing.length*BURNT_SHARE)).map(x=>x.b);
+  if(index)for(const b of burnt){
+   const {buildings:u,origin}=doc.chunks.get(b.district).chunk;
+   b.ring=ringOf(u.coords,u.offsets,b.i,origin);
+  }
+  burntIn.set(k,{event:fire,buildings:burnt});
  }
  const walls=(plan.walls||[]).filter(w=>!w.citadel);
  // A wall with no era (a town planned whole) went round the first era's town.
@@ -253,6 +275,15 @@ export function stepEvents(chronicle,years,k){
  return events.filter(e=>Number.isFinite(e.year)&&(from===null||e.year>=from)&&(last||to===null||e.year<to));
 }
 
+/** Date the builder, map and lore from the same history, including fires and walls. */
+export function datedStages(doc,options={}){
+ const g=doc.header.plan.growth,count=g.stages.length;
+ const chronicle=doc.header.recipe?.worldContext?.chronicle||null;
+ const years=stageYears(chronicle,count)||stepYears(chronicle,count);
+ const events=years?g.stages.map((_,k)=>stepEvents(chronicle,years,k)):[];
+ return {...readStages(doc,{...options,events,years}),events,years};
+}
+
 /* The district most of `list`'s buildings stand in (ties by id), or null. */
 function mostIn(list){
  const count=new Map();
@@ -276,11 +307,7 @@ function mostIn(list){
 export function growthEntries(doc,{cache=new Map()}={}){
  const plan=doc.header.plan;
  if(!hasStages(plan))return [];
- const g=plan.growth,count=g.stages.length;
- const chronicle=doc.header.recipe?.worldContext?.chronicle||null;
- const years=stageYears(chronicle,count)||stepYears(chronicle,count);
- const events=years?g.stages.map((_,k)=>stepEvents(chronicle,years,k)):[];
- const read=readStages(doc,{cache,events,years});
+ const g=plan.growth,read=datedStages(doc,{cache}),{years}=read;
  const yearOf=k=>years?.[k]?.from??null;
  const builtIn=k=>read.buildings.filter(b=>b.stage===k);
  const out=[{kind:'began',stage:0,year:yearOf(0),nucleus:g.nucleus?.kind||'crossroads',planned:!!g.planned,district:mostIn(builtIn(0))}];
