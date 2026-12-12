@@ -670,6 +670,7 @@
     "GET /api/worlds/{world_id}/export/world-website": {"service": "world.export", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/export/xyz-tiles": {"service": "world.export", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/facts": {"service": "world.world_facts", "side_effect": "read-only-computation"},
+    "GET /api/worlds/{world_id}/family-tree": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/family-tree/gedcom": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/feature-selection": {"service": "world.feature_selection", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/file/{path}": {"service": "world.manager", "side_effect": "read-only"},

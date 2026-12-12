@@ -8,7 +8,7 @@ from test_provinces_flow import WORLD_ID, province_page  # noqa: F401 (a world o
 pytestmark = pytest.mark.e2e
 
 
-def test_a_dynasty_is_read_as_a_tree(province_page, tmp_path):
+def test_a_dynasty_is_read_as_a_tree(province_page, tmp_path, viewport):
     from world.manuscript.characters import create_character
     world = str(province_page.server.data_root / "worlds" / WORLD_ID)
     create_character(world, "Alda Venn", {"aliases": "Alda", "house": "Venn", "parents": "Old Tam",
@@ -41,3 +41,17 @@ def test_a_dynasty_is_read_as_a_tree(province_page, tmp_path):
     expect(page.locator(".ms-family-person.is-root")).to_contain_text("Alda Venn")
     expect(page.locator(".ms-family")).to_contain_text("Tobbe")
     expect(page.locator(".ms-family")).to_contain_text("Mara Venn")
+
+    opener = page.get_by_role("button", name="Open family tree", exact=True)
+    opener.click()
+    chart = page.get_by_role("dialog", name="Family tree · Alda Venn")
+    expect(chart).to_be_visible()
+    expect(chart.locator("[data-family-person]")).to_have_count(5)
+    chart.get_by_role("button", name="Zoom in").click()
+    chart.get_by_role("button", name="Fit tree").click()
+    chart.locator('[data-family-person="Mara Venn"]').press("Enter")
+    chart = page.get_by_role("dialog", name="Family tree · Mara Venn")
+    expect(chart).to_be_visible()
+    chart.screenshot(path=str(tmp_path / f"full-family-{viewport['width']}.png"))
+    chart.press("Escape")
+    expect(opener).to_be_focused()

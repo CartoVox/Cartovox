@@ -221,7 +221,7 @@
       const ringId = view.sideDossier?.ring_id;
       const asset = url => ringId ? kit.onBody(url, ringId) : url;
       return kit.renderers({
-        escapeHtml,
+        escapeHtml, worldId: view.worldId,
         figureSrc: path => asset(figureSrc(view.worldId, path)),
         fileSrc: path => asset(kit.loreFileUrl?.(view.worldId, path)),
         tongueFigureSrc: (kind, tongue) => asset(kit.tongueFigureUrl?.(view.worldId, kind, tongue)) ?? null,

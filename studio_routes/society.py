@@ -196,6 +196,16 @@ def get_relations_graph_file(_world_id: str, world_dir: str, query: Query,
         return _error(exc)
 
 
+def get_family_chart(_world_id: str, world_dir: str, query: Query,
+                     _params: Mapping[str, str]) -> JsonResponse:
+    from world.family_chart import read
+    try:
+        return JsonResponse(read(world_dir, query_value(query, "person", ""),
+                                 _int(query, "up", 2), _int(query, "down", 2)))
+    except (OSError, LookupError, ValueError) as exc:
+        return _error(exc)
+
+
 def get_family_gedcom(_world_id: str, world_dir: str, _query: Query,
                       _params: Mapping[str, str]) -> RouteResponse:
     """Every family the character pages name, as a GEDCOM 5.5.1 file."""

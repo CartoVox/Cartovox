@@ -62,7 +62,7 @@ from studio_routes.book_map import get_book_map
 from studio_routes.treasure_map import get_treasure_map
 from studio_routes.props_studio import get_props
 from studio_routes.society import (
-    get_coinage, get_dynasty, get_family_gedcom, get_name_forge, get_name_forge_file, get_price_list,
+    get_coinage, get_dynasty, get_family_chart, get_family_gedcom, get_name_forge, get_name_forge_file, get_price_list,
     get_price_list_file, get_relations_graph_file, get_town_inn, get_town_inn_file,
     get_town_services, get_town_services_file, get_more_arms, get_more_arms_file, get_trade_flows, get_trade_flows_file,
 )
@@ -722,6 +722,7 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/price-list", "price-list", get_price_list),
     _world_route("/api/worlds/{world_id}/coinage", "coinage", get_coinage),
     _world_route("/api/worlds/{world_id}/relations-graph/file", "relations-graph/file", get_relations_graph_file),
+    _world_route("/api/worlds/{world_id}/family-tree", "family-tree", get_family_chart),
     _world_route("/api/worlds/{world_id}/family-tree/gedcom", "family-tree/gedcom", get_family_gedcom),
     _world_route("/api/worlds/{world_id}/dynasty", "dynasty", get_dynasty),
     _world_route("/api/worlds/{world_id}/tokens", "tokens", get_tokens),

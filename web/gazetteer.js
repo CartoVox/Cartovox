@@ -288,7 +288,7 @@
 
   /* HTML for a dossier and its surroundings. `escapeHtml` is the host's
      escaper; `figureSrc` maps a figure path to a URL or null. */
-  function renderers({ escapeHtml, figureSrc = () => null, tongueFigureSrc = () => null, fileSrc = () => null,
+  function renderers({ escapeHtml, worldId, figureSrc = () => null, tongueFigureSrc = () => null, fileSrc = () => null,
                       canInsertFigure = false, openAll = false, canAddCharacter = false, canRoll = false } = {}) {
     const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
 
@@ -687,6 +687,10 @@
       place();
       parts.push(structuredHtml(dossier.structured));
       parts.push(rollTablesHtml(dossier));
+      if (dossier.kind === 'characters' && worldId) {
+        const id = String(dossier.id).replace(/^(?:ring:[^:]+:)?characters:/, '');
+        parts.push(`<button class="btn btn-ghost" type="button" data-family-chart="${esc(id)}" data-world="${esc(worldId)}" data-ring="${esc(dossier.ring_id || '')}" title="${esc(t('Open family tree'))}">${esc(t('Open family tree'))}</button>`);
+      }
       parts.push(familyHtml(dossier.family_tree));
       parts.push(natalHtml(dossier));
       parts.push(neighboursHtml(dossier.neighbours));
@@ -1489,7 +1493,7 @@
     function paint(dossier = view.dossier) {
       const ringId = dossier?.ring_id;
       return renderers({
-        escapeHtml, figureSrc: path => onBody(figureUrl(view.worldId, path), ringId), canInsertFigure: false, openAll: true,
+        escapeHtml, worldId: view.worldId, figureSrc: path => onBody(figureUrl(view.worldId, path), ringId), canInsertFigure: false, openAll: true,
         fileSrc: path => onBody(loreFileUrl(view.worldId, path), ringId),
         tongueFigureSrc: (kind, tongue) => onBody(tongueFigureUrl(view.worldId, kind, tongue), ringId),
         canAddCharacter: typeof request === 'function', canRoll: true,

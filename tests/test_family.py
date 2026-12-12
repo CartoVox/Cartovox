@@ -82,3 +82,27 @@ def test_chart_can_include_siblings_and_survives_a_cycle_in_an_old_page():
     g["parents"]["Alda Venn"].append("Mara Venn")
     chart = family.tree(g, "Mara Venn", 10000, 10000, include_siblings=True)
     assert len(chart["nodes"]) == len({node["id"] for node in chart["nodes"]})
+
+
+def test_chart_keeps_couples_and_siblings_together_and_uses_a_page_portrait(tmp_path):
+    from world.family_chart import read
+    from world.manuscript.characters import create_character
+    for name, fields in (("Mara", {"spouses": "Zed"}), ("Zed", {}),
+                         ("Alda", {"parents": "Mara, Zed"}), ("Bryn", {"parents": "Mara, Zed"})):
+        create_character(str(tmp_path), name, fields, summary="![Portrait](<../pictures/My portrait.png>)")
+    pictures = tmp_path / "codex" / "pictures"
+    pictures.mkdir()
+    (pictures / "My portrait.png").touch()
+    nodes = {n["id"]: n for n in read(str(tmp_path), "Alda")["nodes"]}
+    assert nodes["Alda"]["portrait"] == "codex/pictures/My portrait.png"
+    assert nodes["Alda"]["y"] == nodes["Bryn"]["y"] > nodes["Mara"]["y"] == nodes["Zed"]["y"]
+    assert nodes["Mara"]["x"] < nodes["Zed"]["x"]
+    assert nodes["Alda"]["x"] < nodes["Bryn"]["x"]
+
+
+def test_chart_portrait_stays_in_the_vault(tmp_path):
+    from world.family_chart import read
+    from world.manuscript.characters import create_character
+    (tmp_path / "outside.png").touch()
+    create_character(str(tmp_path), "Solo", {}, summary="![local](../../outside.png) ![remote](https://example.org/a.png)")
+    assert read(str(tmp_path), "Solo")["nodes"][0]["portrait"] == ""
