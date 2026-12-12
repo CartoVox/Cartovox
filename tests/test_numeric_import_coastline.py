@@ -9,6 +9,7 @@ from PIL import Image
 
 from studio_routes.jobs import _terrain_upload
 from world.config import CONFIG
+from world.dem_despike import despike
 from world import import_workshop as iw
 from world.reference_worlds import reviewed_numeric_coast
 from world.sea_basins import lakes_are_land
@@ -241,7 +242,10 @@ def test_a_source_sea_level_moves_the_confirmed_coast_and_keeps_the_authors_edit
     the new sea stayed land at +1 m. Now the coast moves with the datum where
     the mask only restated the heights, and the author's edits stand."""
     raw, mask = _edited_coast()
-    relative = raw.astype(np.float64) - datum
+    # Imports are despiked (29d8ae11a): at +100 m the removed speck is a cell
+    # 340 m proud of a -400 m sea floor, a seamount spike, and takes the
+    # floor's height. Islands, cells above the sea in a sea, are kept.
+    relative = despike(raw.astype(np.float64) - datum, sea_level=0.0)
     result = _build_npz(tmp_path, raw, mask, 64, 32, datum)
     unedited = mask == (raw > 0)
     expected_land = np.where(unedited, relative > 0, mask)

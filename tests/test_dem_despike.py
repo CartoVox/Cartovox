@@ -33,3 +33,16 @@ def test_a_broad_mountain_keeps_its_summit():
     fixed = despike(z)
     assert fixed[30, 60] == z[30, 60]
     assert np.count_nonzero(fixed != z) == 0
+
+
+def test_a_one_cell_island_is_kept_when_the_sea_level_is_known():
+    # An imported coast's one-cell island stood 300 m above a -300 m sea and
+    # was despiked to the sea floor: a confirmed island sank. With the sea
+    # level given an island stays; a spike under the sea still goes.
+    z = np.full((9, 18), -300.0)
+    z[4, 4] = 300.0
+    z[4, 12] = -20.0                  # 280 m proud, still under the sea
+    kept = despike(z, sea_level=0.0)
+    assert kept[4, 4] == 300.0
+    assert kept[4, 12] == -300.0
+    assert despike(z)[4, 4] == -300.0              # no sea level: a spike as before

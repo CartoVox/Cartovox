@@ -44,9 +44,14 @@ def _neighbours(z: np.ndarray) -> np.ndarray:
 
 def despike(elevation, passes: int = 2, *,
             min_prominence_m: float = MIN_PROMINENCE_M,
-            sigma: float = SIGMA) -> np.ndarray:
+            sigma: float = SIGMA, sea_level: float | None = None) -> np.ndarray:
     """Return ``elevation`` with isolated outlier cells replaced by their
-    neighbourhood's median. The input is not modified."""
+    neighbourhood's median. The input is not modified.
+
+    ``sea_level``: where the coast is known (an imported heightfield), a cell
+    above it whose neighbourhood lies at or below it is an island, not a
+    spike, and is kept: replaced by the sea floor's median it sank, and an
+    island the author confirmed in review went with it."""
     z = np.asarray(elevation, dtype=np.float64).copy()
     for _ in range(max(1, int(passes))):
         stack = _neighbours(z)
@@ -62,6 +67,8 @@ def despike(elevation, passes: int = 2, *,
         outlier = ((z > stack.max(axis=0))
                    & (prominence > np.maximum(min_prominence_m, sigma * robust_sigma))
                    & isolated)
+        if sea_level is not None:
+            outlier &= ~((z > sea_level) & (median <= sea_level))
         if not outlier.any():
             break
         z[outlier] = median[outlier]
