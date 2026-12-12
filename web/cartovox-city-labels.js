@@ -571,9 +571,19 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWa
   const r=Math.max(6,11*mpp),p=mark.point;
   symbols.add([[p[0]-r,p[1]-r],[p[0]+r,p[1]-r],[p[0]+r,p[1]+r],[p[0]-r,p[1]+r]]);
  }
- const tryPlace=label=>{
+ // A square's marker likewise: only the square's own name may stand on it (a district's,
+ // or the castle town's own name, sat across one).
+ const squareMarks=[];
+ for(const plaza of header.intent?.plazas||[]){
+  const p=plaza.point||plaza.at;
+  if(!Array.isArray(p))continue;
+  const r=Math.max(6,11*mpp);
+  squareMarks.push({id:plaza.id,corners:[[p[0]-r,p[1]-r],[p[0]+r,p[1]-r],[p[0]+r,p[1]+r],[p[0]-r,p[1]+r]]});
+ }
+ const tryPlace=(label,own=null)=>{
   if(only&&!only.has(labelKey(label)))return false;
   if(!inFrame(label.corners)||!collider.free(label.corners)||!symbols.free(label.corners))return false;
+  if(squareMarks.some(mark=>mark.id!==own&&boxesOverlap(mark.corners,label.corners)))return false;
   // No name is written across a town wall, a gate's included: a gate's name moves off
   // the wall to the first side that is clear.
   if(!walled.free(label.corners))return false;
@@ -598,7 +608,7 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWa
    if(!text)continue;
    const size=Number(plaza.width)||Number(plaza.size)||60;
    for(const [dx,dy] of [[0,0],[0,size*.34],[0,-size*.34],[0,size*.72],[0,-size*.72],[0,size*1.4],[0,-size*1.4],[0,size*1.85],[0,-size*1.85],[size*1.5,0],[-size*1.5,0]]){
-    if(tryPlace(make('square',text,type.district,plaza.point[0]+dx,plaza.point[1]+dy,0,.82)))break;
+    if(tryPlace(make('square',text,type.district,plaza.point[0]+dx,plaza.point[1]+dy,0,.82),plaza.id))break;
    }
   }
  }
@@ -727,10 +737,16 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWa
    if(label.width>=Math.sqrt(s.area)*1.4||tryPlace(label))continue;
    // Kept off the furniture, the name moves to the deepest other ground of its district
    // still at least half its own height inside it.
+   let named=false;
    for(const spot of s.others||[]){
     if(spot.depth<label.size*.6)break;
-    if(tryPlace(make('district',s.text,type.district,spot.at[0],spot.at[1],0,scale)))break;
+    if(tryPlace(make('district',s.text,type.district,spot.at[0],spot.at[1],0,scale))){named=true;break;}
    }
+   // Still unplaced (a one-district town whose heart is a square's marker): just clear of
+   // the marker, above or below it, before the name is given up.
+   const step=label.size*1.25+Math.max(6,11*mpp)*2,across=label.width/2+Math.max(6,11*mpp)*2;
+   for(const [dx,dy] of named?[]:[[0,step],[0,-step],[across,0],[-across,0],[across,step],[-across,step],[across,-step],[-across,-step],[0,2*step],[0,-2*step]])
+    if(tryPlace(make('district',s.text,type.district,s.at[0]+dx,s.at[1]+dy,0,scale)))break;
   }
  }
 

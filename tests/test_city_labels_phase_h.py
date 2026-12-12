@@ -48,3 +48,31 @@ out(rows);
     for row in result:
         assert row['overlaps'] == 0, row
         assert row['onWall'] == 0, row
+
+
+def test_no_name_sits_on_a_landmark_or_square_marker_but_its_own():
+    """QA116S round 7: the castle town's city-name label sat across a square's marker."""
+    result = run("""
+const styles=__STYLES__,seeds=__SEEDS__,rows=[];
+const {loadDocView}=await import('./web/cartovox-city-tiles.js');
+const labels=await import('./web/cartovox-city-labels.js');
+for(const style of styles)for(const seed of seeds){
+ const recipe=recipeFor(3000,style==='as-grown'?{seed}:{cityStyle:style,seed});
+ const made=await city.generateCity({version:1,recipe});
+ const view=loadDocView(made.header,{terrain:made.terrainFiles,chunks:Object.fromEntries(made.chunks)});
+ const names={},marks=[];
+ for(const x of made.header.intent.plazas||[]){names[x.id]='Square '+x.id.slice(-4);marks.push({own:names[x.id],at:x.point||x.at});}
+ for(const x of made.header.intent.landmarks||[]){names[x.id]='Landmark '+x.id.slice(-4);marks.push({own:names[x.id],at:x.point});}
+ view.names=names;
+ for(const mpp of [3,1.76,.5]){
+  const placed=labels.placeLabels({...view,labelCache:{}},mpp,'plan'),r=Math.max(6,11*mpp);
+  for(const label of placed)for(const mark of marks){
+   if(!Array.isArray(mark.at)||label.text===mark.own||label.text===mark.own.toUpperCase())continue;
+   const p=mark.at,box=[[p[0]-r,p[1]-r],[p[0]+r,p[1]-r],[p[0]+r,p[1]+r],[p[0]-r,p[1]+r]];
+   if(labels.boxesOverlap(label.corners,box))rows.push({style,seed,mpp,label:label.text,kind:label.kind,marker:mark.own});
+  }
+ }
+}
+out(rows);
+""".replace('__STYLES__', repr(STYLES)).replace('__SEEDS__', repr(SEEDS)), timeout=600)
+    assert result == [], result[:12]
