@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from playwright.sync_api import expect
@@ -40,7 +41,11 @@ def test_destructive_settings_reset_uses_the_atlas_confirmation(atlas_page):
 def test_tracked_work_shows_itself_and_hands_the_control_back(atlas_page):
     page = atlas_page.page
     atlas_page.open_workspace("home", "archive")
-    page.clock.install()
+    # The assertions measure exactly 67 seconds. Time spent by the driver
+    # between run_for calls must not add another tick on a busy machine.
+    now = datetime.now(timezone.utc)
+    page.clock.install(time=now)
+    page.clock.pause_at(now + timedelta(seconds=5))
     # A control of the page's own, enabled and with an icon, so the restore
     # has children and a tooltip to hand back exactly.
     page.evaluate("""() => {
@@ -64,7 +69,9 @@ def test_tracked_work_shows_itself_and_hands_the_control_back(atlas_page):
     assert "Working on it" in probe.get_attribute("data-disabled-reason")
     page.clock.run_for(1000)
     bar = page.locator("#app-activity-bar")
-    assert "is-active" in bar.get_attribute("class")
+    # A Library request may already own the shared reveal timer, started
+    # before the clock was installed. Let that real timer fire as well.
+    expect(bar).to_have_class(re.compile(r"\bis-active\b"))
     page.clock.run_for(2000)
     assert probe.inner_text().strip() == "Probing… 3 s"
     notice = page.locator(".interaction-notice.is-loading", has_text="Still probing")
@@ -74,6 +81,7 @@ def test_tracked_work_shows_itself_and_hands_the_control_back(atlas_page):
     page.clock.run_for(60000)
     assert notice.is_visible()
     assert probe.inner_text().strip() == "Probing… 1 min 07 s"
+    page.clock.resume()
     page.evaluate("async () => { window.releaseProbe(); await window.probeDone; }")
     assert notice.count() == 0
     assert not probe.is_disabled()
