@@ -32,6 +32,10 @@ def forge(cfg=CONFIG, seed=1741, realms=()):
 LEGACY = json.loads((ROOT / "tests/fixtures/naming-style-legacy-parity.json").read_text())
 
 
+# Re-taken 2026-12-12 at 4dc5b8f33 (compound meanings read naturally): across
+# the eight cases only etymology text moved (10 city, 8 realm, 1 world gloss,
+# e.g. "cold north of the high-throned" -> "high-throned cold north"); every
+# name and family is byte-identical to the snapshot before it.
 @pytest.mark.parametrize("case", LEGACY["cases"], ids=lambda row: f"{row['seed']}-custom{row['custom']}")
 def test_full_default_name_world_matches_prechange_snapshot_exactly(case):
     specs = tongues.family_specs_for([{"id": "legacy-custom", "name": "Legacy Custom",
