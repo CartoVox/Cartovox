@@ -114,8 +114,14 @@ def test_saved_workshop_rebuilds_the_original(atlas_page, atlas_server, kind):
         names = json.loads((folder / 'world_summary.json').read_text())['names']
         assert names['world'] == before['names']['world']
         assert 'Harbour of Lanterns' in names['cities'].values()
-        released = json.loads((folder / 'world_name_reconciliation.json').read_text())['released_names']
-        assert any(entry['name'] == 'Old Watch' for entry in released)
+        # An author's name is never lost: it still names the city whose place
+        # survived, or waits in the released-names review. Which happens
+        # depends on the land: since the ring's continents were reshaped
+        # (19bf84579) this fixture's C1 survives the walls rebuild.
+        review = folder / 'world_name_reconciliation.json'
+        released = json.loads(review.read_text())['released_names'] if review.exists() else []
+        assert ('Old Watch' in names['cities'].values()
+                or any(entry['name'] == 'Old Watch' for entry in released)), (names['cities'], released)
         assert get_world_overrides(str(folder))['custom_pois'] == pins
     elif kind == 'flat':
         assert saved['flat_sun'] == 'twin'
