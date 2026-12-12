@@ -65,10 +65,15 @@ def _digest(array) -> str:
 # A controlled old-formula run reproduces all previous hashes. Across 58
 # saved fields, only temperature and precipitation move; all geology is equal.
 # Full paired hashes: docs/testing/delta-v6-deep-time-orbital-field-hashes.json.
+# Re-recorded 12 Dec 2026 (G1): held to v1.1.5 (epoch 224); moved first at
+# 29d8ae11a (despiking and irregular plume edifices in every era, 0.262872 ->
+# 0.263310 dry land), then GR3 (epoch 228, every smooth as far east-west as
+# north-south in km) and the climate epochs since (0.262392). Crust is
+# unchanged throughout.
 LEGACY_DIGESTS = {
-    "elevation": "ab19208cb28c1f82",
-    "temperature": "6c59bae90fd4e352",
-    "precip": "84d13c9aed189ef6",
+    "elevation": "a42c8e0a6d20c2a1",
+    "temperature": "a8109a806faf4092",
+    "precip": "f2a69ad08d5a7ab4",
     "crust": "193e84546b03d834",
 }
 
@@ -89,7 +94,7 @@ def test_default_ice_feedback_and_off_reproduce_the_current_forcing_baseline():
     assert _digest(last.precipitation_mm) == LEGACY_DIGESTS["precip"]
     assert _digest(last.crust_kind) == LEGACY_DIGESTS["crust"]
     assert history.snapshots[-1].metrics["dry_land_fraction"] == pytest.approx(
-        0.262872, abs=1e-6)
+        0.262392, abs=1e-6)
     assert last.ice_thickness_m is None and last.sea_level_m == 0.0
     assert "ice_area_fraction" not in history.snapshots[-1].metrics
 

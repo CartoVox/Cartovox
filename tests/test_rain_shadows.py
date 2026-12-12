@@ -46,7 +46,10 @@ def test_flat_ground_keeps_every_lift():
     grid, keep, _ = _keep(0.0)
     # Near the poles a 1,500 km read along a parallel reaches the coasts.
     mid = np.abs(grid.lat2d_deg[:, 0]) < 60.0
-    assert np.allclose(keep[mid, 34:134], 1.0)
+    # GR3 (epoch 228) smooths as far east-west as north-south in km, with a
+    # heat kernel's tail: the far coast's fall reaches the plain's last cells
+    # by under 1e-4 (the stencil alone stopped dead three cells out).
+    assert np.allclose(keep[mid, 34:134], 1.0, rtol=0.0, atol=1e-4)
     # Off the far coast the air has come down only the plain's 200 m.
     assert keep.min() > 0.85
 
@@ -54,7 +57,10 @@ def test_flat_ground_keeps_every_lift():
 def test_a_high_range_dries_its_lee_and_not_its_windward_side():
     _, keep, row = _keep(2500.0)
     windward = keep[row, 40:60]
-    lee_foot = keep[row, 63:67]
+    # The lee foot is a cell further from the crest since GR3 (epoch 228):
+    # at 45 degrees the envelope now reaches as far east-west in km as
+    # north-south, so the descent starts a cell sooner and ends a cell later.
+    lee_foot = keep[row, 64:68]
     far_lee = keep[row, 71:75]
     assert windward.min() > 0.99
     assert lee_foot.max() < 0.3
@@ -72,7 +78,8 @@ def test_a_faster_wind_carries_the_shadow_further():
     _, fast, _ = _keep(2500.0, westerly_ms=18.0)
     assert fast[row, 68:74].mean() < slow[row, 68:74].mean()
     # Far beyond the range both have recovered.
-    assert np.allclose(fast[row, 82:120], 1.0)
+    # Within 1e-4: GR3's heat-kernel tail (epoch 228), not a shadow.
+    assert np.allclose(fast[row, 82:120], 1.0, rtol=0.0, atol=1e-4)
 
 
 def test_lee_humidity_deficit_recovers_once_after_a_fixed_descent(monkeypatch):
@@ -158,8 +165,9 @@ def test_the_crest_deepens_the_shadow():
     mean_ground = climate._lee_descent_keep(u, v, barrier["envelope"], barrier["envelope"])
     ridges = climate._lee_descent_keep(u, v, barrier["crest"], barrier["envelope"])
     assert ridges[row, 63:75].mean() < mean_ground[row, 63:75].mean()
-    # Upwind of the range nothing has come down.
-    assert ridges[row, 40:60].min() > 0.99
+    # Upwind of the range nothing has come down. The cell against the range
+    # (59) sits inside the envelope's east-west reach since GR3 (epoch 228).
+    assert ridges[row, 40:59].min() > 0.99
 
 
 def test_the_air_climbs_onto_the_land_it_rises_to():
@@ -178,7 +186,8 @@ def test_the_air_climbs_onto_the_land_it_rises_to():
     # Centred, the sea before the coast climbs as hard as the coast.
     assert centred[row, 29] >= 0.9 * centred[row, 30]
     assert climb[row, 29] < 0.6 * climb[row, 30]
-    assert np.all(climb[row, :27] < 1e-9)
+    # Column 26 lies in GR3's heat-kernel tail (4e-9, epoch 228).
+    assert np.all(climb[row, :26] < 1e-9)
     # The range's rise lifts the air over the range, not before it.
     assert 50 + int(np.argmax(centred[row, 50:70])) < RANGE_COLUMNS.start
     assert 50 + int(np.argmax(climb[row, 50:70])) in range(RANGE_COLUMNS.start,

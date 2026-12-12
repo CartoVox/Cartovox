@@ -113,3 +113,16 @@ def test_no_trench_depth_cuts_no_trench_and_leaves_the_abyss_alone():
     assert usual.min() < -9500.0
     assert none.min() > CONFIG.abyssal_floor_m - 300.0
     assert abs(np.median(none) - np.median(usual)) < 150.0
+
+
+def test_boundary_relief_keeps_the_stencils_own_reach(monkeypatch):
+    # G1: GR3's east-west row spread (epoch 228) is for climate. The
+    # boundary distance, intensity and carried fields are smoothed only to
+    # hide the jump flood's seams, so the relief must be bit for bit what it
+    # is with the row spread switched off; with it, every trench came out
+    # shallower (cells cut a kilometre deep 22 -> 9 at seed 3).
+    from world.sphere import Grid
+    _, spread = relief_without(classified(3))
+    monkeypatch.setattr(Grid, "isotropic", lambda self, out, variance: out)
+    _, stencil = relief_without(classified(3))
+    assert np.array_equal(spread, stencil)

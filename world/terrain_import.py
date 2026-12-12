@@ -667,9 +667,13 @@ def import_heightfield(cfg, grid, reference_elevation=None,
             try:
                 relative = np.asarray(raw, dtype=np.float64) - source_level
                 # Despike the source at its own resolution before the resize
-                # can spread a one-cell spike, then the resampled ground.
+                # can spread a one-cell spike, then the resampled ground. A
+                # saved world's own terrain, or ground kept as supplied, is
+                # the author's: its one-cell peaks were drawn, and stay.
                 from .dem_despike import despike
-                relative = despike(relative, sea_level=0.0)
+                keep_peaks = snapshot or as_supplied
+                if not keep_peaks:
+                    relative = despike(relative, sea_level=0.0)
                 elevation = _resize_float(relative, grid.w, grid.h)
             except FloatingPointError as error:
                 raise ValueError('Numeric heightfield exceeds the supported finite elevation range') from error
@@ -677,7 +681,8 @@ def import_heightfield(cfg, grid, reference_elevation=None,
             raise ValueError('Numeric heightfield exceeds the supported finite elevation range')
         # A DEM's one-cell spike becomes a radial bump on every smoother map;
         # despike the resampled ground before its coast is read.
-        elevation = despike(elevation, sea_level=0.0)
+        if not keep_peaks:
+            elevation = despike(elevation, sea_level=0.0)
         land = elevation > 0.0
         reconciled_cells = 0
         if snapshot and authored_land is not None:

@@ -17,7 +17,7 @@ import numpy as np
 from world.atlas import _box
 from world.climate import Climate
 from world.config import CONFIG
-from world.sphere import Grid
+from world.sphere import SMOOTH_PASS_VARIANCE, Grid
 
 
 def _grid():
@@ -51,14 +51,23 @@ def _smooth_reference(g, field, passes, weight):
 
 
 def test_smooth_is_bit_identical_to_its_expression_form():
+    # GR3 (epoch 228): smooth is the stencil's passes, then each row spread
+    # east-west by what they leave short in km. The stencil (isotropic=False)
+    # is the expression form bit for bit, and the default is that same
+    # stencil followed by Grid.isotropic, bit for bit.
     g = _grid()
     f = _field()
     for passes, weight in ((1, 0.5), (3, 0.4), (10, 0.5), (6, 0.55), (2, 0.1)):
+        stencil = _smooth_reference(g, f, passes, weight)
+        assert np.array_equal(g.smooth(f, passes, weight, isotropic=False), stencil)
         assert np.array_equal(g.smooth(f, passes, weight),
-                              _smooth_reference(g, f, passes, weight))
+                              g.isotropic(stencil, SMOOTH_PASS_VARIANCE * weight * passes))
     mask = f > 0
-    assert np.array_equal(g.smooth(mask, 5, 0.45),
+    assert np.array_equal(g.smooth(mask, 5, 0.45, isotropic=False),
                           _smooth_reference(g, mask, 5, 0.45))
+    assert np.array_equal(g.smooth(mask, 5, 0.45),
+                          g.isotropic(_smooth_reference(g, mask, 5, 0.45),
+                                      SMOOTH_PASS_VARIANCE * 0.45 * 5))
     assert np.array_equal(g.smooth(f, 0, 0.5), f)
     assert g.smooth(f, 2, 0.5) is not f
 

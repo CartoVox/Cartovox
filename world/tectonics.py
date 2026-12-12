@@ -2372,8 +2372,8 @@ class Tectonics:
         # Nearest-seed territories leave faint radial seams where they meet.
         # A light smoothing of the distance and intensity fields removes them
         # without changing the geology.
-        dist = self.grid.smooth(dist, passes=2, weight=0.5)
-        inten = self.grid.smooth(inten, passes=2, weight=0.5)
+        dist = self.grid.smooth(dist, passes=2, weight=0.5, isotropic=False)
+        inten = self.grid.smooth(inten, passes=2, weight=0.5, isotropic=False)
         return dist, inten, over
 
     def _carry(self, btype_value, field):
@@ -2396,7 +2396,7 @@ class Tectonics:
         if seed is None:
             return np.zeros(self.plate_id.shape)
         carried = np.asarray(field).reshape(-1)[np.maximum(seed, 0)]
-        return self.grid.smooth(carried, passes=2, weight=0.5)
+        return self.grid.smooth(carried, passes=2, weight=0.5, isotropic=False)
 
     def _drawable_km(self, wavelength_km):
         """The finest wavelength, in km, this grid can draw as landform.
