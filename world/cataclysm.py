@@ -1280,6 +1280,13 @@ def _scene_meta(result: Mapping[str, Any]) -> Dict[str, Any]:
             "plume_km": round(numbers["plume_km"], 1), "vei": result["facts"].get("vei"),
             "umbrella_km": round(float(numbers.get("umbrella_km") or 0.0), 1),
             "caldera_km": round(float(result["facts"].get("caldera_km") or 0.0), 2),
+            # The umbrella's spreading (eruption.umbrella_at), the wind it
+            # drifts on and the climax, when the first collapse's flows
+            # are halfway out.
+            "spread_h": round(float(numbers.get("spread_h") or numbers["duration_h"]), 3),
+            "drift_kmh": [round(value, 2) for value in played.get("drift_kmh", (0.0, 0.0))],
+            "climax_h": played.get("climax_h"),
+            "pdc_km": played.get("pdc_km", 0.0),
             # The flows' strip below the frames: the hour each flow reached a
             # cell, how much of it it covers, and its channel.
             "flows": {"top": SCENE_TILES * played["local"].n, "cells": played["near"].n},

@@ -150,6 +150,10 @@
         layer: 'event',
         picking: false,
         playing: null,
+        // Whether the camera follows the spreading cloud (until the
+        // author moves the map), and the half-width it last framed.
+        followCamera: false,
+        framedHalf: 0,
       };
       KINDS.forEach(kind => kind.controls.forEach((control) => { lab.values[control.id] = control.value; }));
       const ownedListeners = [];
@@ -595,8 +599,28 @@
           && lab.worldId === state.activeWorldId);
       }
 
-      function sceneHours(position = lab.position) {
-        return lab.reading.scene.end_h * position / SCENE_STEPS;
+      /* An explosive eruption's clock runs slowly through its climax and
+         quickens after, so the column, the flows and the spreading cloud
+         are seen and the days of ash after them still pass: the
+         scrubber's steps are spread over the hours exponentially. Lava's
+         clock runs evenly. */
+      function sceneWarp(scene) {
+        if (!scene || scene.style !== 'explosive') return 0;
+        const end = Number(scene.end_h) || 1;
+        const climax = Number(scene.climax_h) || Number(scene.duration_h) || end;
+        return Math.max(0.5, Math.min(4.5, 1.2 * Math.log(end / Math.max(climax, 1e-3))));
+      }
+
+      function sceneHours(position = lab.position, scene = lab.reading.scene) {
+        const share = position / SCENE_STEPS;
+        const k = sceneWarp(scene);
+        return scene.end_h * (k ? Math.expm1(k * share) / Math.expm1(k) : share);
+      }
+
+      function scenePosition(hours, scene = lab.reading.scene) {
+        const share = Math.max(0, Math.min(1, hours / (Number(scene.end_h) || 1)));
+        const k = sceneWarp(scene);
+        return SCENE_STEPS * (k ? Math.log1p(share * Math.expm1(k)) / k : share);
       }
 
       function sceneTimeText(hours) {
@@ -621,12 +645,13 @@
         if (label && label.textContent !== text) label.textContent = text;
         scrub?.setAttribute('aria-valuetext', text);
         scene.setHours(hours);
+        followCamera(hours);
         const was = scene.isShown();
         scene.show(lab.layer === 'event' && isOpen());
         if (was !== scene.isShown()) drawMarker();
         // The caldera's wave, the winter and the harvest are the server's
         // pictures; an eruption with none of them needs no picture.
-        const index = Math.round(lab.position / SCENE_STEPS * (lab.reading.frames - 1));
+        const index = Math.round(hours / lab.reading.scene.end_h * (lab.reading.frames - 1));
         const picture = lab.layer !== 'event' || Boolean(lab.reading.tsunami);
         if (!picture) {
           node('cataclysm-overlay-img')?.classList.add('hidden');
@@ -756,7 +781,9 @@
       /* Each of the scene's drawn frames moves a playing eruption on. */
       function sceneTick(seconds) {
         if (lab.playing !== 'scene' || !sceneMode()) return;
-        const next = lab.position + seconds / SCENE_SECONDS * SCENE_STEPS;
+        // A great eruption's run is longer, so its climax can be watched.
+        const span = (lab.reading.scene.vei || 0) >= 6 ? 1.5 * SCENE_SECONDS : SCENE_SECONDS;
+        const next = lab.position + seconds / span * SCENE_STEPS;
         if (next >= SCENE_STEPS) {
           showPosition(SCENE_STEPS);
           pause();
@@ -805,31 +832,67 @@
       }
 
       /* Frame the woken volcano's reach on the World map. */
-      function frameScene() {
+      function frameScene(hours = sceneMode() ? sceneHours() : 0) {
         const scene = lab.reading?.scene;
         const local = scene?.local;
         if (!local || ownMap()) return;
-        // Close enough to see the flows, wide enough for the cloud's edge:
-        // lava fills the view; an explosive eruption's view takes in its
-        // flows two and a half times over (a great one's, which reach much
-        // further, less) and its umbrella cloud up to 150 km out.
-        const near = scene.near?.half_km || local.half_km;
-        const reach = (scene.vei || 0) >= 6 ? 1.7 : 2.5;
-        const half = scene.style === 'effusive' ? 0.95 * near
-          : Math.min(local.half_km, Math.max(reach * near, Math.min(0.9 * (scene.umbrella_km || 0), 150), 30));
+        const half = sceneHalf(scene, hours);
+        lab.framedHalf = half;
         context.frameMap?.(local.lat, local.lon, 2 * half / local.km_per_degree);
       }
 
-      /* Where a played eruption first opens: an explosive one as its
-         column stands and just before its flows pour out (a great one at
-         once), lava as it runs. */
-      function dramaticPosition(scene) {
+      /* How far the umbrella's edge has run from the column by an hour
+         (eruption.umbrella_at): out as the two-thirds power of time. */
+      function umbrellaKm(scene, hours) {
+        const share = Math.max(0, Math.min(1, hours / Math.max(Number(scene.spread_h) || 1, 1e-6)));
+        return (Number(scene.umbrella_km) || 0) * Math.max(share ** (2 / 3), 0.04);
+      }
+
+      /* Half the side of the view an hour of the scene wants. Lava fills
+         the view. A small explosive eruption takes in its flows two and a
+         half times over and its cloud up to 150 km out. A great one opens
+         on its climax, close enough for the ring of flows, and eases out
+         as the umbrella spreads over the land, to take in its whole reach
+         with room about it. */
+      function sceneHalf(scene, hours) {
+        const local = scene.local;
+        const near = scene.near?.half_km || local.half_km;
+        if (scene.style === 'effusive') return 0.95 * near;
+        if ((scene.vei || 0) < 5) {
+          return Math.min(local.half_km, Math.max(2.5 * near, Math.min(0.9 * (scene.umbrella_km || 0), 150), 30));
+        }
+        const flows = Math.max(2.2 * (Number(scene.pdc_km) || 0), 30);
+        const far = Math.min(local.half_km, Math.max(1.3 * (scene.umbrella_km || 0), flows));
+        const climax = Number(scene.climax_h) || 0;
+        const open = Math.min(far, Math.max(flows, 0.9 * umbrellaKm(scene, climax)));
+        const [east, north] = scene.drift_kmh || [0, 0];
+        const drifted = Math.hypot(east, north) * 0.5 * Math.min(hours, Number(scene.spread_h) || 0);
+        const wanted = Math.max(flows, 1.15 * umbrellaKm(scene, hours) + drifted);
+        return Math.max(open, Math.min(far, wanted));
+      }
+
+      /* While the eruption plays the camera follows the umbrella out,
+         until the author moves the map. */
+      function followCamera(hours) {
+        if (!lab.followCamera || !lab.sceneReady || !lab.framedHalf) return;
+        const scene = lab.reading?.scene;
+        if (!scene || scene.style !== 'explosive') return;
+        const half = sceneHalf(scene, hours);
+        if (Math.abs(half - lab.framedHalf) / lab.framedHalf > 0.015) frameScene(hours);
+      }
+
+      /* Where a played eruption first opens: an explosive one at its
+         climax, its column standing and its first flows pouring out; lava
+         as it runs. */
+      function dramaticHours(scene) {
         const duration = Number(scene?.duration_h) || 0;
-        const end = Number(scene?.end_h) || 1;
-        const hours = scene?.style === 'explosive'
-          ? ((scene.vei || 0) >= 6 ? 0.04 : 0.25) * duration
-          : 0.12 * duration;
-        return Math.max(0, Math.min(SCENE_STEPS, hours / end * SCENE_STEPS));
+        if (scene?.style !== 'explosive') return 0.12 * duration;
+        return scene.climax_h !== null && Number.isFinite(Number(scene.climax_h))
+          ? Number(scene.climax_h) : 0.25 * duration;
+      }
+
+      function dramaticPosition(scene) {
+        return Math.max(0, Math.min(SCENE_STEPS, scenePosition(dramaticHours(scene), scene)));
       }
 
       /* On a small window the panel folds to its playing strip while the
@@ -854,7 +917,7 @@
         if (Boolean(on) !== was && lab.sceneReady) {
           // Framed again once the map has its new size.
           const later = win.setTimeout?.bind(win);
-          if (later) later(frameScene, 160);
+          if (later) later(() => frameScene(), 160);
           else frameScene();
         }
       }
@@ -898,7 +961,8 @@
               lab.sceneReady = false;
             }
             if (version !== runVersion || worldId !== state.activeWorldId || !initialized) return;
-            if (lab.sceneReady) frameScene();
+            lab.followCamera = true;
+            if (lab.sceneReady) frameScene(dramaticHours(lab.reading.scene));
           }
           status(data.finer_ground
             ? t('Played using this map’s finer ground and sea depths. Scrub or play it through; nothing has changed in the world.')
@@ -1311,6 +1375,10 @@
         scene?.onTick(sceneTick);
         listen(node('btn-cataclysm-keep'), 'click', keep);
         listen(node('map-viewport'), 'click', pickOnMap, true);
+        // The author taking the map stops the camera following the cloud.
+        const holdCamera = () => { lab.followCamera = false; };
+        listen(node('map-container'), 'wheel', holdCamera, { passive: true });
+        listen(node('map-container'), 'pointerdown', holdCamera);
         listen(doc, 'keydown', handleKey);
         listen(node('active-map-img'), 'load', refreshOverlay);
         listen(doc, 'cartovox:projection-changed', hideOverlay);

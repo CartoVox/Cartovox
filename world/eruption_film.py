@@ -30,17 +30,35 @@ PANEL_PX = 960.0
 
 
 def view_half_km(scene: Mapping[str, Any]) -> float:
-    """Half the side of the framed square, as the panel frames the map:
-    lava fills it; an explosive eruption's takes in its flows two and a
-    half times over (a great one's less) and its umbrella cloud up to
-    150 km out."""
+    """Half the side of the framed square, as the panel frames the map at
+    the eruption's end: lava fills it; a small explosive eruption's takes
+    in its flows two and a half times over and its umbrella cloud up to
+    150 km out; a great one's (VEI 5 and up) the whole reach of its
+    umbrella with room about it, so the land under it is seen."""
     local = scene["local"]["half_km"]
     near = scene.get("near", {}).get("half_km") or local
     if scene.get("style") == "effusive":
         return 0.95 * near
-    reach = 1.7 if (scene.get("vei") or 0) >= 6 else 2.5
-    umbrella = min(0.9 * float(scene.get("umbrella_km") or 0.0), 150.0)
-    return min(local, max(reach * near, umbrella, 30.0))
+    umbrella = float(scene.get("umbrella_km") or 0.0)
+    if (scene.get("vei") or 0) >= 5:
+        return min(local, max(1.3 * umbrella, 2.5 * near))
+    return min(local, max(2.5 * near, min(0.9 * umbrella, 150.0), 30.0))
+
+
+def scene_hours(share: float, end_h: float, explosive: bool, climax_h: float) -> float:
+    """The hour at a share of the run, as the panel's scrubber spreads
+    them: an explosive eruption's clock slow through its climax and quick
+    after; lava's even."""
+    if not explosive:
+        return end_h * share
+    k = float(np.clip(1.2 * math.log(end_h / max(climax_h, 1e-3)), 0.5, 4.5))
+    return end_h * math.expm1(k * share) / math.expm1(k)
+
+
+def umbrella_km(plan: Mapping[str, Any], hours: float) -> float:
+    """The umbrella's edge, km from the column (eruption.umbrella_at)."""
+    share = min(1.0, max(0.0, hours / max(float(plan.get("spread_h") or 1.0), 1e-6)))
+    return float(plan.get("umbrella_km") or 0.0) * max(share ** (2.0 / 3.0), 0.04)
 
 
 def lava_colour(age: np.ndarray) -> np.ndarray:
@@ -346,8 +364,15 @@ def frames(world: Any, result: Mapping[str, Any], count: int, width: int,
         out = (np.log10(np.maximum(values, 1e-12)) - low) / max(high - low, 1e-6)
         return np.where(values > 0, np.clip(out, 0.0, 1.0), 0.0)
 
+    climax = float(played.get("climax_h") or 0.25 * duration)
+    yy, xx = np.mgrid[0:size, 0:size] + 0.5
+    rows_km = local.half_km - (np.arange(local.n) + 0.5) * local.cell_km
+    cols_km = (np.arange(local.n) + 0.5) * local.cell_km - local.half_km
+    vei_ring = explosive and vei >= 6 and kinds.get("pdc") is not None
+    pdc_km = float(played.get("pdc_km") or 0.0)
+
     for index in range(count):
-        hours = end_h * index / max(count - 1, 1)
+        hours = scene_hours(index / max(count - 1, 1), end_h, explosive, climax)
         position = hours / max(end_h, 1e-9) * (count_f - 1)
         k = min(count_f - 2, int(position))
         mix = position - k
@@ -356,13 +381,34 @@ def frames(world: Any, result: Mapping[str, Any], count: int, width: int,
         clock = index * 0.35
         rgb = base.copy()
         # The ash on the ground darkens and greys it, the relief reading
-        # through.
+        # through: a pale blanket where a dusting fell, darker in steps
+        # through each tenfold of depth, a line at each (the isopachs).
         settled = ash(logged(down, down_lo, down_hi))
-        dust = np.where(settled > 0.03, np.minimum(0.9, 1.1 * settled ** 0.9), 0.0) * ash.fade
-        shade = 214 - 120 * settled ** 1.3 + grain * 10
-        tone = np.stack([shade + 4, shade + 1, shade - 4], -1)
-        rgb *= 1 - dust[..., None] + dust[..., None] * tone / 255.0
-        _over(rgb, tone, 0.3 * dust)
+        if not explosive:
+            dust = np.where(settled > 0.03, np.minimum(0.9, 1.1 * settled ** 0.9), 0.0) * ash.fade
+            shade = 214 - 120 * settled ** 1.3 + grain * 10
+            tone = np.stack([shade + 4, shade + 1, shade - 4], -1)
+            rgb *= 1 - dust[..., None] + dust[..., None] * tone / 255.0
+            _over(rgb, tone, 0.3 * dust)
+        else:
+            metres = 10.0 ** (down_lo + settled * (down_hi - down_lo))
+            depth_log = np.log10(np.maximum(metres, 1e-6))
+            depth = np.clip((depth_log + 3.6) / 3.6, 0.0, 1.0)
+            band = np.clip(depth_log + 3.3, 0.0, 4.0)
+            step = _smoothstep(0.7, 1.0, band % 1.0)
+            dust = (np.minimum(0.92, 0.5 + 0.45 * depth) * _smoothstep(-3.4, -3.1, depth_log)
+                    * (settled > 0.003) * ash.fade)
+            shade = 228 - 132 * depth ** 0.8 - 10 * step + grain * 8
+            tone = np.stack([shade + 4, shade + 1, shade - 5], -1)
+            rgb *= 1 - dust[..., None] + dust[..., None] * tone / 255.0
+            _over(rgb, tone, 0.3 * dust)
+            level = np.floor(np.where(dust > 0, depth_log + 3.0, -9.0))
+            line = np.zeros((size, size))
+            line[:, 1:] += level[:, 1:] != level[:, :-1]
+            line[1:, :] += level[1:, :] != level[:-1, :]
+            line = np.clip(_blur(np.minimum(line, 1.0) * (level > -1) * (level < 4), 0.6 * px) * 2.0, 0.0, 1.0)
+            if line.any():
+                _over(rgb, np.array([58.0, 52.0, 46.0]), 0.5 * line)
         # The flows: drawn onto their own layer, then laid down with a soft
         # shadow under them.
         layer = np.zeros((size, size, 3))
@@ -458,23 +504,83 @@ def frames(world: Any, result: Mapping[str, Any], count: int, width: int,
         # The cloud, and its shadow cast to the south-east.
         air_level = logged(air, air_lo, air_hi)
         thick = ash(air_level)
-        if thick.max() > 0.1:
+        if thick.max() > 0.08:
+            # In tones by how much ash it holds: a thin tan haze the land
+            # reads through, thickening to bright billowed tops.
             lit = np.clip((ash_nw(air_level) - ash_se(air_level)) * 9, -1.0, 1.0)
             drift = int(clock * 0.6) * 3
             billow = 1 - 2 * np.abs(np.roll(grain, drift, axis=1))
-            body = _smoothstep(0.46, 0.53, thick + grain * 0.06)
-            core = _smoothstep(0.6, 0.95, thick)
-            rim = body * (1 - _smoothstep(0.5, 0.62, thick))
-            light = 178 + 46 * lit + 48 * billow * body + 14 * grain - 26 * core - 44 * rim
-            veil = 0.2 * _smoothstep(0.1, 0.4, thick)
-            cover = np.where(thick > 0.1, np.maximum(veil, body * (0.62 + 0.3 * core)), 0.0) * ash.fade
+            density = _smoothstep(0.25, 0.95, thick + grain * 0.05)
+            light = 160 + 64 * density + 34 * lit + 34 * billow * density + 10 * grain
+            cover = np.where(thick > 0.08, 0.16 * _smoothstep(0.08, 0.3, thick) + 0.7 * density ** 1.3,
+                             0.0) * ash.fade
             shadow = _shifted(_blur(cover, 3 * px), int(9 * px), int(12 * px))
             rgb *= 1 - 0.24 * shadow[..., None]
-            _over(rgb, np.stack([light + 8, light + 3, light - 8], -1), cover)
+            _over(rgb, np.stack([light + 12 - 6 * density, light + 4 - 2 * density, light - 12 + 4 * density], -1),
+                  cover)
+        # The umbrella's spreading edge: a gravity current about its
+        # drifting ash, thick over the column, thinner out, with a lit head.
+        reach_r = umbrella_km(plan, hours)
+        fading = 1 - float(_smoothstep(duration, duration + max(12.0, 0.5 * duration), np.array(hours)))
+        if explosive and reach_r > 0 and hours > 0.02 and fading > 0.01:
+            mass = air.sum()
+            follow = float(_smoothstep(0.0, float(plan.get("spread_h") or duration), np.array(hours)))
+            ce = float((air.sum(0) * cols_km).sum() / mass) * follow if mass > 0 else 0.0
+            cn = float((air.sum(1) * rows_km).sum() / mass) * follow if mass > 0 else 0.0
+            cx, cy = centre + ce * scale, centre - cn * scale
+            dx, dy = xx - cx, yy - cy
+            dist = np.hypot(dx, dy)
+            theta = np.arctan2(dy, dx)
+            radius = reach_r * scale
+            lobes = int(np.clip(round(radius / 6), 28, 140))
+            lump = (0.03 * np.sin(7 * theta + 1.3 + 0.08 * hours) + 0.02 * np.sin(13 * theta + 4.1 - 0.11 * hours)
+                    + 0.012 * np.sin(23 * theta + 2.2)
+                    + 0.014 * (np.abs(np.sin(lobes * theta / 2 + 0.4 * np.sin(3 * theta) + 0.05 * hours)) ** 0.6 - 0.75))
+            edge_r = radius * (1 + lump)
+            inside = _edge(edge_r - dist)
+            vent_d = np.hypot(xx - centre, yy - centre) / np.maximum(edge_r, 1e-6)
+            out = np.clip(dist / np.maximum(edge_r, 1e-6), 0.0, 1.0)
+            share = np.clip(0.5 * vent_d + 0.5 * out, 0.0, 1.0)
+            body = np.interp(share, [0, 0.3, 0.65, 0.9, 1.0], [0.78, 0.5, 0.24, 0.34, 0.5]) * inside * fading
+            shadow = _shifted(_blur(inside, 6 * px), int(8 * px), int(11 * px))
+            rgb *= 1 - 0.16 * fading * shadow[..., None]
+            _over(rgb, np.stack([232 - 14 * share, 226 - 14 * share, 214 - 14 * share], -1), body)
+            width = max(4 * px, min(36 * px, 0.05 * radius))
+            head = np.clip(1 - (edge_r - dist) / width, 0.0, 1.0) ** 1.5 * inside
+            sun = -(dx + dy) / np.maximum(dist, 1e-6) / math.sqrt(2)
+            head_tone = 215 + 37 * sun
+            _over(rgb, np.stack([head_tone + 4, head_tone + 1, head_tone - 6], -1), 0.86 * head * fading)
+            crisp = np.clip(1 - np.abs(edge_r - dist) / max(1.0, px), 0.0, 1.0)
+            _over(rgb, np.array([150.0, 140.0, 128.0]), 0.55 * crisp * fading)
+        # A great eruption's column falling all round: a ring of flows
+        # racing out from the vent at its climax.
+        if vei_ring and pdc_km > 0:
+            onset = 0.03 * duration
+            kmh = 0.5 * pdc_km / max(climax - onset, 1e-3)
+            ring_km = (hours - onset) * kmh
+            if 0 < ring_km < pdc_km:
+                weight = 1 - (ring_km / pdc_km) ** 3
+                cover = kinds["pdc"]["cover"]
+                for k in range(84):
+                    turn = (k + (k * 0.618) % 1) / 84 * math.tau
+                    rr = ring_km * (1 + 0.06 * math.sin(5 * turn + clock * 1.7))
+                    x = centre + rr * math.cos(turn) * scale
+                    y = centre - rr * math.sin(turn) * scale
+                    if not (0 <= x < size and 0 <= y < size) or cover[int(y), int(x)] < 0.15:
+                        continue
+                    b = max(4 * px, 0.2 * rr * scale * (0.7 + 0.6 * ((k * 0.383) % 1)))
+                    _disc(rgb, x, y, b * 1.6, [(0, (255, 120, 40), 0.3), (1, (255, 80, 20), 0.0)],
+                          add=True, strength=weight)
+                    _disc(rgb, x - 0.3 * b, y - 0.35 * b, b,
+                          [(0, (240, 232, 220), 0.95), (0.6, (158, 146, 132), 0.88), (1, (96, 86, 76), 0.0)],
+                          strength=weight)
         # The vent's fire while it erupts, fading after; the column over it.
         live = hours <= duration
         fade = 1.0 if live else max(0.0, 1 - (hours - duration) / max(24.0, duration))
-        strength = (1.0 if live else 0.35 * fade) if explosive else (0.9 if live else 0.3 * fade)
+        # An explosive vent wanes after its climax rather than going out.
+        wane = 1.0 if live else math.exp(-(hours - duration) / (duration + 12))
+        strength = ((1.0 if live else max(0.2, 0.9 * wane)) if explosive
+                    else (0.9 if live else 0.3 * fade))
         if strength > 0.01:
             _disc(rgb, centre, centre, vent_r * 3.4,
                   [(0, (255, 96, 20), 0.6), (0.4, (255, 60, 0), 0.2), (1, (255, 40, 0), 0.0)],
@@ -482,10 +588,11 @@ def frames(world: Any, result: Mapping[str, Any], count: int, width: int,
             _disc(rgb, centre, centre, vent_r,
                   [(0, (255, 255, 240), 1.0), (0.25, (255, 214, 90), 0.95), (0.6, (255, 90, 10), 0.5),
                    (1, (255, 60, 0), 0.0)], add=True, strength=strength)
-        if explosive and live:
-            r = column * (0.35 + 0.65 * min(1.0, hours / 0.6))
+        if explosive and (live or wane > 0.08):
+            r = column * (0.35 + 0.65 * min(1.0, hours / 0.6)) * (0.45 + 0.55 * wane)
+            dim = 0.4 + 0.6 * wane
             _disc(rgb, centre + r * 0.35, centre + r * 0.45, r * 1.6,
-                  [(0, (20, 18, 16), 0.38), (0.6, (20, 18, 16), 0.14), (1, (20, 18, 16), 0.0)])
+                  [(0, (20, 18, 16), 0.38), (0.6, (20, 18, 16), 0.14), (1, (20, 18, 16), 0.0)], strength=dim)
             for k in range(9):
                 turn = k / 9 * math.tau + clock * 0.25 * (1 if k % 2 else -1)
                 swell = 0.5 + 0.5 * math.sin(clock * 1.3 + k * 1.7)
@@ -493,9 +600,11 @@ def frames(world: Any, result: Mapping[str, Any], count: int, width: int,
                 bx = centre + math.cos(turn) * r * 0.55
                 by = centre + math.sin(turn) * r * 0.55
                 _disc(rgb, bx - br * 0.1, by - br * 0.1, br,
-                      [(0, (236, 232, 224), 0.96), (0.55, (170, 164, 154), 0.92), (1, (112, 106, 98), 0.0)])
+                      [(0, (236, 232, 224), 0.96), (0.55, (170, 164, 154), 0.92), (1, (112, 106, 98), 0.0)],
+                      strength=dim)
             _disc(rgb, centre - r * 0.08, centre - r * 0.1, r * 0.75,
-                  [(0, (250, 248, 242), 1.0), (0.6, (196, 190, 180), 0.95), (1, (140, 134, 124), 0.0)])
+                  [(0, (250, 248, 242), 1.0), (0.6, (196, 190, 180), 0.95), (1, (140, 134, 124), 0.0)],
+                  strength=dim)
         picture = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), mode="RGB")
         draw = ImageDraw.Draw(picture)
         if explosive and live and vei >= 5 and rng.random() < 0.35:

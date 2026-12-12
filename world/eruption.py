@@ -141,6 +141,10 @@ def plan(volume_km3: float, style: str) -> Dict[str, float]:
         near_share = 0.5 if volume_km3 >= DAYS_FROM_KM3 else 0.25 if volume_km3 >= 1.0 else 0.1
         diffusivity = float(np.clip(3e4 * volume_km3 ** 0.25, 3e3, 1e5))
         speedup = 1.5
+        # The umbrella spreads as a gravity current, its edge running out
+        # as the two-thirds power of time (Woods and Kienle 1994) until the
+        # column wanes.
+        spread_h = 0.8 * duration_h
     else:
         duration_h = float(np.clip(24.0 * (volume_km3 / 0.001) ** 0.3, 12.0, 240.0))
         plume_km = float(np.clip(2.0 + 1.5 * math.log10(max(volume_km3, 1e-4) / 0.001), 1.5, 8.0))
@@ -148,9 +152,18 @@ def plan(volume_km3: float, style: str) -> Dict[str, float]:
         near_share = 0.96
         diffusivity = 2e3
         speedup = 1.0
+        spread_h = duration_h
     return {"duration_h": duration_h, "plume_km": plume_km, "umbrella_km": umbrella_km,
             "near_share": near_share, "fall_share": 1.0 - near_share,
-            "diffusivity": diffusivity, "speedup": speedup}
+            "diffusivity": diffusivity, "speedup": speedup, "spread_h": spread_h}
+
+
+def umbrella_at(numbers: Mapping[str, float], hours: Any) -> Any:
+    """How far the umbrella's edge has run from the column by ``hours``
+    (an array or a number): out as the two-thirds power of time, to its
+    full reach once it has spread."""
+    share = np.clip(np.asarray(hours, dtype=float) / max(numbers["spread_h"], 1e-6), 0.0, 1.0)
+    return numbers["umbrella_km"] * np.maximum(share ** (2.0 / 3.0), 0.04)
 
 
 def half_width_km(volume_km3: float, style: str, cell_km: float) -> float:
@@ -315,16 +328,19 @@ def lava_length_km(lava_km3: float, slope: float, magma: str = "basalt") -> floa
 
 
 def pdc_flat_km(volume_km3: float) -> float:
-    """How far a pyroclastic flow runs over flat ground: about 10 km for a
-    cubic kilometre (Mount St Helens 1980, 8 km), 80 km for a thousand
-    (Taupo 232 CE)."""
-    return float(np.clip(10.0 * volume_km3 ** 0.3, 0.5, 250.0))
+    """How far a pyroclastic flow runs over flat ground: about 12 km for a
+    cubic kilometre (Mount St Helens 1980, 8 km; Pinatubo 1991, 5 km^3,
+    16 km), 80 to 150 km for the hundreds to thousands of a
+    caldera-forming eruption (Taupo 232 CE, 80 km; the Campanian
+    ignimbrite, over 80 km and across the sea)."""
+    return float(np.clip(12.0 * volume_km3 ** 0.35, 0.5, 250.0))
 
 
 def pdc_line(volume_km3: float) -> Tuple[float, float]:
     """The energy line: the collapsing column's height above the vent in
-    metres, and the line's fall per metre run (H/L)."""
-    mu = float(np.clip(0.12 * volume_km3 ** -0.07, 0.05, 0.25))
+    metres, and the line's fall per metre run (H/L): the great flows are
+    the most mobile (Hayashi and Self 1992)."""
+    mu = float(np.clip(0.12 * volume_km3 ** -0.15, 0.03, 0.25))
     return pdc_flat_km(volume_km3) * 1000.0 * mu, mu
 
 
@@ -398,16 +414,27 @@ def flows(world: Any, lat: float, lon: float, volume: float, style: str, magma: 
                                  round(h, 2)) for r, cc, h in lava["sea"]])
     else:
         top_m, mu = pdc_line(volume)
-        onset = (0.05 if volume >= 10.0 else 0.3) * duration_h
+        onset = (0.03 if volume >= 10.0 else 0.3) * duration_h
         # A flow's run takes minutes, less than a step of the clock: it is
-        # played out over a twenty-fifth of the clock so its front is seen
+        # played out over a fiftieth of the clock so its front is seen
         # to run, never faster than it would.
-        shown_kmh = min(PDC_KMH, (top_m / mu / 1000.0) / max(0.04 * end_h, 1e-3))
+        shown_kmh = min(PDC_KMH, (top_m / mu / 1000.0) / max(0.02 * end_h, 1e-3))
+        if volume >= 10.0:
+            # A great eruption's column falls all round while its umbrella
+            # is still a couple of the flows' reaches across: the flows'
+            # front is halfway out when the umbrella's edge is 2.4 reaches
+            # out, so the two are seen together.
+            reach = pdc_flat_km(volume)
+            meet = numbers["spread_h"] * min(1.0, 2.4 * reach / max(numbers["umbrella_km"], 1e-6)) ** 1.5
+            meet = float(np.clip(meet, onset + 0.25, 0.5 * duration_h))
+            shown_kmh = min(PDC_KMH, 0.5 * reach / (meet - onset))
         pdc = fl.pyroclastic(ground, near.cell_km, top_m, mu, near_km3, volume, duration_h, onset,
                              PDC_PULSES, shown_kmh, seed)
         area = float(pdc["covered"].sum()) * near.area_km2
         pdc_m[pdc["covered"]] = float(np.clip(near_km3 * 1e9 / max(area * 1e6, 1.0), 0.5, 500.0))
-        out.update(pdc_km=round(pdc["km"], 2), pdc_km2=round(area, 2), pdc_top_m=round(top_m))
+        # The climax: the first collapse's front halfway out.
+        out.update(pdc_km=round(pdc["km"], 2), pdc_km2=round(area, 2), pdc_top_m=round(top_m),
+                   climax_h=round(onset + 0.5 * pdc["km"] / max(shown_kmh, 1e-6), 3))
         # Lahars: in the rains after, from where loose ash lies thick
         # enough to be washed off (or the flows left it), down the channels.
         rows, cols, inside = local.index(near.lat_grid.ravel(), near.lon_grid.ravel())
@@ -562,7 +589,13 @@ def run(world: Any, event: Mapping[str, Any], seed: int,
     final_local = blur(local_deposit, 2) / local.area_km2 * 1000.0
     ground_flows = flows(world, lat, lon, volume, style, magma, numbers, seed, site,
                          local, final_local, end_h)
+    # The wind the umbrella drifts on, at the vent (km/h east and north).
+    u, v = world.wind(event["season"])
+    row = int(np.clip((90.0 - lat) / 180.0 * g.h, 0, g.h - 1))
+    col = int(((lon + 180.0) / 360.0 * g.w)) % g.w
+    drift = (float(u[row, col]) * 3.6 * numbers["speedup"], float(v[row, col]) * 3.6 * numbers["speedup"])
     return {
+        "drift_kmh": drift,
         "magma": magma, "style": style, "plan": numbers, "local": local, "ground": ground,
         "end_h": end_h, "days": days, "local_air": local_air, "local_deposit": local_dep,
         "local_final_m": final_local, "solve_air": solve_air, "solve_deposit": solve_dep,
@@ -609,7 +642,10 @@ def _transport(world: Any, local: Local, numbers: Mapping[str, float], event: Ma
     # Released into the umbrella: fine ash spreads with it, lapilli fall
     # from the column near the vent.
     spread = 1.0 - np.exp(-fall_h / 2.0)
-    reach = numbers["umbrella_km"] * np.sqrt(rng.uniform(0.0, 1.0, count)) * np.maximum(spread, 0.1)
+    # Each grain joins the umbrella as far out as its edge has run when it
+    # rises, so the cloud is seen to spread.
+    reach = (umbrella_at(numbers, born) * np.sqrt(rng.uniform(0.0, 1.0, count))
+             * np.maximum(spread, 0.1))
     heading = rng.uniform(0.0, 2 * math.pi, count)
     km_deg = math.pi * g.radius_km / 180.0
     plat = lat + reach * np.cos(heading) / km_deg

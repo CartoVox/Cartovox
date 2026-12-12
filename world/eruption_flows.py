@@ -311,15 +311,20 @@ def pyroclastic(ground: np.ndarray, cell_km: float, top_m: float, mu: float, nea
     # A small flow is led by every valley; a great one's momentum carries it
     # straight over the lesser ridges.
     steer = float(np.clip(top_m / 1000.0, 0.5, 4.0))
+    # A caldera-forming eruption opens with its column falling all round
+    # at once: a ring of flows racing out from the vent.
+    ring = volume_km3 >= 10.0
     for pulse in range(pulses):
         start = onset_h + (duration_h - onset_h) * pulse / max(pulses, 1)
         # Each collapse has its own height and leans its own way.
-        top = vent + top_m * float(rng.uniform(0.5, 1.0))
+        first = ring and pulse == 0
+        top = vent + top_m * (1.0 if first else float(rng.uniform(0.5, 1.0)))
         lean = rng.uniform(-math.pi, math.pi)
-        for _ in range(per_pulse):
+        for k in range(per_pulse * (3 if first else 1)):
             # A small collapse pours down one flank; a caldera-forming one
             # from a ring of vents in every direction at once.
-            angle = lean + rng.normal(0.0, spread)
+            angle = (2 * math.pi * (k + rng.uniform()) / (3 * per_pulse) if first
+                     else lean + rng.normal(0.0, spread))
             path = walk(rows, n, cell_km, (c, c), (math.sin(angle), math.cos(angle)),
                         (top - vent) / max(mu, 1e-3) / 1000.0 + 1.0, rng,
                         grade=steer * reference, momentum=1.0, jitter=0.35,
@@ -338,10 +343,12 @@ def pyroclastic(ground: np.ndarray, cell_km: float, top_m: float, mu: float, nea
     walked = np.argwhere(trace.visits > 0)
     reach = float(np.hypot(walked[:, 0] - c, walked[:, 1] - c).max()) * cell_km
     # Valley-ponded ignimbrite lies some metres deep, more for bigger flows.
-    thick = float(np.clip(6.0 * volume_km3 ** 0.25, 2.0, 60.0))
+    # A great sheet spreads thinner and wider, filling the valleys and
+    # mantling the ground between them over much of its reach.
+    thick = float(np.clip(6.0 * volume_km3 ** 0.25, 2.0, 15.0))
     least = max(2.0, 0.01 * pulses * per_pulse)
-    _widths(trace, near_km3 * 1e9 / thick / 1e6, cell_km, slope, 0.3 * max(reach, cell_km) / cell_km,
-            least)
+    area = min(near_km3 * 1e9 / thick / 1e6, 0.45 * math.pi * reach ** 2)
+    _widths(trace, area, cell_km, slope, 0.3 * max(reach, cell_km) / cell_km, least)
     spread = trace.spread(cell_km, kmh, least)
     return {**spread, "km": reach}
 

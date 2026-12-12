@@ -90,6 +90,42 @@
       return { left, top, right: left + width, bottom: top + height };
     }
 
+    /* How far the umbrella's edge has run from the column by an hour, in
+       km (world/eruption.py umbrella_at): out as the two-thirds power of
+       time, to its full reach once it has spread. Exported for tests. */
+    function umbrellaKm(meta, hours) {
+      const share = Math.max(0, Math.min(1, hours / Math.max(Number(meta.spread_h) || 1, 1e-6)));
+      return (Number(meta.umbrella_km) || 0) * Math.max(share ** (2 / 3), 0.04);
+    }
+
+    /* Where a field crosses a level: marching squares over an n x n grid
+       of cell-centred values, as segments [x0, y0, x1, y1] in cell units
+       (centres at whole numbers + 0.5). Exported for tests. */
+    function contourSegments(values, n, level) {
+      const out = [];
+      const at = (x, y) => values[y * n + x];
+      const cross = (a, b) => (level - a) / ((b - a) || 1e-12);
+      for (let y = 0; y < n - 1; y += 1) {
+        for (let x = 0; x < n - 1; x += 1) {
+          const a = at(x, y); const b = at(x + 1, y); const c = at(x + 1, y + 1); const d = at(x, y + 1);
+          const code = (a >= level ? 8 : 0) | (b >= level ? 4 : 0) | (c >= level ? 2 : 0) | (d >= level ? 1 : 0);
+          if (code === 0 || code === 15) continue;
+          const top = [x + 0.5 + cross(a, b), y + 0.5];
+          const right = [x + 1.5, y + 0.5 + cross(b, c)];
+          const bottom = [x + 0.5 + cross(d, c), y + 1.5];
+          const left = [x + 0.5, y + 0.5 + cross(a, d)];
+          const pairs = {
+            1: [[left, bottom]], 2: [[bottom, right]], 3: [[left, right]], 4: [[top, right]],
+            5: [[left, top], [bottom, right]], 6: [[top, bottom]], 7: [[left, top]], 8: [[left, top]],
+            9: [[top, bottom]], 10: [[top, right], [left, bottom]], 11: [[top, right]], 12: [[left, right]],
+            13: [[bottom, right]], 14: [[left, bottom]],
+          }[code];
+          for (const [p, q] of pairs) out.push([p[0], p[1], q[0], q[1]]);
+        }
+      }
+      return out;
+    }
+
     function create(context = {}) {
       const doc = context.document || {};
       const win = context.window || {};
@@ -297,9 +333,26 @@
           air[k] = a.air[k] * (1 - mix) + b.air[k] * mix;
           down[k] = a.down[k] * (1 - mix) + b.down[k] * mix;
         }
+        state.down = down;
+        // Where the cloud's ash is centred now, km east and north of the
+        // vent: the umbrella's edge is drawn about it as it drifts.
+        {
+          const [lo, hi] = meta.air_log || [-3, 0];
+          const half = meta.local.half_km;
+          let mass = 0; let east = 0; let north = 0;
+          for (let k = 0; k < n * n; k += 1) {
+            if (air[k] <= 0.004) continue;
+            const w = 10 ** (lo + (air[k] * 255 - 1) / 254 * (hi - lo));
+            mass += w;
+            east += w * (((k % n) + 0.5) / n * 2 - 1) * half;
+            north += w * (1 - (Math.floor(k / n) + 0.5) / n * 2) * half;
+          }
+          state.airCentre = mass > 0 ? [east / mass, north / mass] : [0, 0];
+        }
         const below = ground.image.data;
         const above = cloud.image.data;
         const drift = state.clock * 0.6;
+        const [low, high] = meta.deposit_log || [-4, 0];
         for (let y = 0; y < size; y += 1) {
           for (let x = 0; x < size; x += 1) {
             const i = y * size + x;
@@ -310,37 +363,45 @@
             const fade = edgeFade(n, fx, fy);
             const settled = between(down, n, fx, fy);
             let alpha = 0;
-            if (settled > 0.03) {
-              // Drawn to darken (multiply) so the ground's relief reads
-              // through: a pale grey dusting, darker where it lies deep.
+            if (meta.style === 'effusive' && settled > 0.03) {
+              // Lava's ash: a pale grey dusting, darker where it lies deep.
               const shade = 214 - 120 * settled ** 1.3 + noise * 10;
               below[i * 4] = shade + 4;
               below[i * 4 + 1] = shade + 1;
               below[i * 4 + 2] = shade - 4;
               alpha = Math.min(0.9, 1.1 * settled ** 0.9);
+            } else if (meta.style !== 'effusive' && settled > 0.003) {
+              // Drawn to darken (multiply) so the ground's relief reads
+              // through: a pale blanket where a dusting fell, darker in
+              // steps through each tenfold of depth (the isopachs).
+              const metres = 10 ** (low + Math.max(0, settled * 255 - 1) / 254 * (high - low));
+              const depth = Math.max(0, Math.min(1, (Math.log10(Math.max(metres, 1e-6)) + 3.6) / 3.6));
+              const band = Math.max(0, Math.min(4, Math.log10(Math.max(metres, 1e-6)) + 3.3));
+              const step = smoothstep(0.7, 1, band % 1);
+              const shade = 228 - 132 * depth ** 0.8 - 10 * step + noise * 8;
+              below[i * 4] = shade + 4;
+              below[i * 4 + 1] = shade + 1;
+              below[i * 4 + 2] = shade - 5;
+              alpha = Math.min(0.92, 0.5 + 0.45 * depth) * smoothstep(-3.4, -3.1, Math.log10(Math.max(metres, 1e-6)));
             }
             below[i * 4 + 3] = alpha * fade * 255;
             const thick = between(air, n, fx, fy);
             alpha = 0;
-            if (thick > 0.1) {
-              // The cloud's top in billows: lit on its north-west side,
-              // shadowed in the folds between them; a thin veil the ground
-              // reads through, and the umbrella with a clear edge, densest
-              // over its core.
+            if (thick > 0.08) {
+              // The cloud in tones by how much ash it holds: a thin tan
+              // haze the land reads through at its edges and down its
+              // drifting tail, thickening to bright billowed tops over the
+              // column, lit on their north-west sides. The umbrella's own
+              // edge is drawn crisp over it (drawUmbrella).
               const slope = between(air, n, fx - 1.4, fy - 1.4) - between(air, n, fx + 1.4, fy + 1.4);
               const lit = Math.max(-1, Math.min(1, slope * 9));
-              // Rounded billows with darker seams between them.
               const billow = 1 - 2 * Math.abs(grain[(i + Math.floor(drift) * 3) % grain.length]);
-              const body = smoothstep(0.46, 0.53, thick + noise * 0.06);
-              const core = smoothstep(0.6, 0.95, thick);
-              // Bright tops, a darker rim where the umbrella thins out.
-              const rim = body * (1 - smoothstep(0.5, 0.62, thick));
-              const light = 178 + 46 * lit + 48 * billow * body + 14 * noise - 26 * core - 44 * rim;
-              above[i * 4] = light + 8;
-              above[i * 4 + 1] = light + 3;
-              above[i * 4 + 2] = light - 8;
-              const veil = 0.2 * smoothstep(0.1, 0.4, thick);
-              alpha = Math.max(veil, body * (0.62 + 0.3 * core));
+              const density = smoothstep(0.25, 0.95, thick + noise * 0.05);
+              const light = 160 + 64 * density + 34 * lit + 34 * billow * density + 10 * noise;
+              above[i * 4] = light + 12 - 6 * density;
+              above[i * 4 + 1] = light + 4 - 2 * density;
+              above[i * 4 + 2] = light - 12 + 4 * density;
+              alpha = 0.16 * smoothstep(0.08, 0.3, thick) + 0.7 * density ** 1.3;
             }
             above[i * 4 + 3] = alpha * fade * 255;
           }
@@ -632,6 +693,297 @@
         ctx.restore();
       }
 
+      const hash = k => { const v = Math.sin(k * 12.9898 + 4.1414) * 43758.5453; return v - Math.floor(v); };
+
+      /* A square's cell coordinates (0..n across, west to east and north
+         to south) on screen, read between a lattice of projected points
+         so long lines cost a handful of projections. */
+      function latticeOf(at, square, n, steps = 16) {
+        const points = [];
+        for (let j = 0; j <= steps; j += 1) {
+          for (let i = 0; i <= steps; i += 1) {
+            points.push(squarePoint(at, (i / steps * 2 - 1) * square.half_km,
+              (1 - j / steps * 2) * square.half_km, square));
+          }
+        }
+        if (points.some(point => !point)) return null;
+        return (u, v) => {
+          const gx = Math.max(0, Math.min(steps - 1e-6, u / n * steps));
+          const gy = Math.max(0, Math.min(steps - 1e-6, v / n * steps));
+          const i = Math.floor(gx); const j = Math.floor(gy);
+          const fx = gx - i; const fy = gy - j;
+          const p00 = points[j * (steps + 1) + i]; const p10 = points[j * (steps + 1) + i + 1];
+          const p01 = points[(j + 1) * (steps + 1) + i]; const p11 = points[(j + 1) * (steps + 1) + i + 1];
+          return [(p00.x * (1 - fx) + p10.x * fx) * (1 - fy) + (p01.x * (1 - fx) + p11.x * fx) * fy,
+            (p00.y * (1 - fx) + p10.y * fx) * (1 - fy) + (p01.y * (1 - fx) + p11.y * fx) * fy];
+        };
+      }
+
+      /* The fallen ash's isopachs: a line where it lies a millimetre, a
+         centimetre, ten centimetres and a metre deep, read on the ash
+         square three times finer than it was simulated. */
+      const LEVELS_M = [0.001, 0.01, 0.1, 1];
+      function isopachs() {
+        const meta = state.meta;
+        const down = state.down;
+        const n = state.n;
+        const { index, mix } = framePosition(state.hours, meta.end_h, meta.frames);
+        const key = `${index}:${Math.round(mix * 40)}`;
+        if (state.isopachKey === key) return state.isopachLines;
+        const up = 3;
+        const m = n * up;
+        const fine = new Float32Array(m * m);
+        for (let y = 0; y < m; y += 1) {
+          for (let x = 0; x < m; x += 1) fine[y * m + x] = between(down, n, (x + 0.5) / up, (y + 0.5) / up);
+        }
+        const [low, high] = meta.deposit_log || [-4, 0];
+        const lines = [];
+        LEVELS_M.forEach((metres, rank) => {
+          const level = (1 + 254 * (Math.log10(metres) - low) / Math.max(high - low, 1e-6)) / 255;
+          if (!(level > 0.004 && level < 0.999)) return;
+          const segments = contourSegments(fine, m, level).map(seg => seg.map(value => value / up));
+          if (segments.length) lines.push({ rank, segments });
+        });
+        state.isopachKey = key;
+        state.isopachLines = lines;
+        return lines;
+      }
+
+      function drawIsopachs(ctx, at, ratio) {
+        if (!state.down || state.meta.style === 'effusive') return;
+        const lines = isopachs();
+        if (!lines.length) return;
+        const toScreen = latticeOf(at, state.meta.local, state.n);
+        if (!toScreen) return;
+        ctx.save();
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (const { rank, segments } of lines) {
+          ctx.beginPath();
+          for (const [x0, y0, x1, y1] of segments) {
+            const [ax, ay] = toScreen(x0, y0);
+            const [bx, by] = toScreen(x1, y1);
+            ctx.moveTo(ax, ay);
+            ctx.lineTo(bx, by);
+          }
+          ctx.lineWidth = 2.6 + 0.4 * rank;
+          ctx.strokeStyle = 'rgba(250,247,238,0.28)';
+          ctx.stroke();
+          ctx.lineWidth = 0.8 + 0.3 * rank;
+          ctx.strokeStyle = `rgba(58,52,46,${0.4 + 0.12 * rank})`;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      /* The umbrella cloud's spreading edge: a gravity current running out
+         from the column, drifting downwind, its rim a crisp row of lit
+         billows over a thickened head, a shadow on the land below. It
+         fades as the column wanes and the cloud breaks up downwind. */
+      function drawUmbrella(ctx, at, ratio, part) {
+        const meta = state.meta;
+        if (meta.style !== 'explosive' || !(Number(meta.umbrella_km) > 0)) return;
+        const t = state.hours;
+        const duration = Number(meta.duration_h) || 1;
+        const strength = 1 - smoothstep(duration, duration + Math.max(12, 0.5 * duration), t);
+        if (t <= 0.02 || strength <= 0.01) return;
+        const radius = umbrellaKm(meta, t);
+        // Centred on the column while it spreads, then on its drifting ash.
+        const [ae, an] = state.airCentre || [0, 0];
+        const follow = smoothstep(0, Number(meta.spread_h) || duration, t);
+        const ce = ae * follow;
+        const cn = an * follow;
+        const centre = squarePoint(at, ce, cn);
+        if (!centre) return;
+        const clock = state.motion ? state.clock : 0;
+        // The edge in rounded lobes (the current's head breaking into
+        // billows) over a few broad lumps, all slowly turning over.
+        const roughly = radius * pixelsPerKm(at);
+        const lobes = Math.max(28, Math.min(140, Math.round(roughly / 6)));
+        const count = Math.max(240, lobes * 8);
+        const points = [];
+        for (let k = 0; k < count; k += 1) {
+          const angle = k / count * Math.PI * 2;
+          const lump = 0.03 * Math.sin(7 * angle + 1.3 + 0.08 * t + 0.2 * clock)
+            + 0.02 * Math.sin(13 * angle + 4.1 - 0.11 * t) + 0.012 * Math.sin(23 * angle + 2.2 + 0.3 * clock);
+          const scallop = 0.014 * (Math.abs(Math.sin(lobes * angle / 2 + 0.4 * Math.sin(3 * angle) + 0.05 * t)) ** 0.6 - 0.75);
+          const r = radius * (1 + lump + scallop);
+          const point = squarePoint(at, ce + r * Math.cos(angle), cn + r * Math.sin(angle));
+          if (!point) return;
+          points.push(point);
+        }
+        const across = points.reduce((sum, p) => sum + Math.hypot(p.x - centre.x, p.y - centre.y), 0) / count;
+        if (across < 4) return;
+        const outline = (dx = 0, dy = 0) => {
+          ctx.beginPath();
+          points.forEach((p, k) => (k ? ctx.lineTo(p.x + dx, p.y + dy) : ctx.moveTo(p.x + dx, p.y + dy)));
+          ctx.closePath();
+        };
+        ctx.save();
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        const vent = squarePoint(at, 0, 0) || centre;
+        if (part === 'body') {
+          // Its shadow on the land to the south-east.
+          ctx.save();
+          ctx.filter = 'blur(6px)';
+          ctx.fillStyle = `rgba(28,24,20,${0.16 * strength})`;
+          outline(8, 11);
+          ctx.fill();
+          ctx.restore();
+          // The body: thick and bright over the column, thinning outward
+          // so the land shows through, and thickening again in the head of
+          // the current at its edge.
+          const body = ctx.createRadialGradient(vent.x, vent.y, 0, centre.x, centre.y, across);
+          body.addColorStop(0, `rgba(236,230,220,${0.78 * strength})`);
+          body.addColorStop(0.3, `rgba(226,220,208,${0.5 * strength})`);
+          body.addColorStop(0.65, `rgba(214,206,194,${0.24 * strength})`);
+          body.addColorStop(0.9, `rgba(224,218,208,${0.34 * strength})`);
+          body.addColorStop(1, `rgba(236,232,224,${0.5 * strength})`);
+          ctx.fillStyle = body;
+          outline();
+          ctx.fill();
+          // Its top in broad soft billows, lit from the north-west with a
+          // shadow to the south-east, thickest over the column.
+          ctx.save();
+          outline();
+          ctx.clip();
+          const tops = Math.max(18, Math.min(110, Math.round(across / 5)));
+          for (let k = 0; k < tops; k += 1) {
+            const share = Math.sqrt(hash(k + 101)) * 0.9;
+            const angle = hash(k + 211) * Math.PI * 2 + 0.02 * clock;
+            const x = centre.x + (vent.x - centre.x) * (1 - share) + share * across * Math.cos(angle);
+            const y = centre.y + (vent.y - centre.y) * (1 - share) + share * across * Math.sin(angle);
+            const b = across * (0.07 + 0.1 * hash(k + 307)) * (1.2 - 0.5 * share);
+            const a = (0.42 - 0.3 * share) * strength;
+            halo(ctx, x + 0.3 * b, y + 0.35 * b, b, [[0, `rgba(96,88,78,${0.5 * a})`], [1, 'rgba(96,88,78,0)']]);
+            halo(ctx, x - 0.15 * b, y - 0.2 * b, 0.85 * b, [[0, `rgba(255,253,248,${a})`], [0.6, `rgba(250,247,240,${0.45 * a})`], [1, 'rgba(250,247,240,0)']]);
+          }
+          // Waves running out through the umbrella's top from the pulsing
+          // column, as rings of light and shade.
+          for (let k = 0; k < 4; k += 1) {
+            const share = ((k + 0.35 * t + (state.motion ? 0.05 * clock : 0)) % 4) / 4 * 0.85 + 0.1;
+            const fade = Math.sin(Math.PI * (share - 0.1) / 0.85) * strength;
+            ctx.beginPath();
+            points.forEach((p, i) => {
+              const x = vent.x + (p.x - vent.x) * share;
+              const y = vent.y + (p.y - vent.y) * share;
+              if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+            });
+            ctx.closePath();
+            ctx.lineWidth = Math.max(2, across * 0.025);
+            ctx.strokeStyle = `rgba(250,248,242,${0.18 * fade})`;
+            ctx.stroke();
+            ctx.save();
+            ctx.translate(0.6 * ctx.lineWidth, 0.8 * ctx.lineWidth);
+            ctx.lineWidth *= 0.6;
+            ctx.strokeStyle = `rgba(110,100,88,${0.1 * fade})`;
+            ctx.stroke();
+            ctx.restore();
+          }
+          ctx.restore();
+          ctx.restore();
+          return;
+        }
+        // The rim: the gravity current's head, a band thicker and brighter
+        // than the cloud behind it, lit on its north-west side and in shade
+        // on its south-east, its lobes catching the light.
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = `rgba(66,58,50,${0.3 * strength})`;
+        outline(1.5, 2);
+        ctx.stroke();
+        ctx.save();
+        outline();
+        ctx.clip();
+        const width = Math.max(4, Math.min(36, across * 0.05));
+        const sun = ctx.createLinearGradient(centre.x - across, centre.y - across, centre.x + across, centre.y + across);
+        sun.addColorStop(0, `rgba(252,250,245,${0.92 * strength})`);
+        sun.addColorStop(0.5, `rgba(232,227,218,${0.86 * strength})`);
+        sun.addColorStop(1, `rgba(178,170,158,${0.86 * strength})`);
+        ctx.filter = `blur(${Math.max(1, width * 0.25)}px)`;
+        ctx.lineWidth = 2 * width;
+        ctx.strokeStyle = sun;
+        ctx.globalAlpha = 0.55;
+        outline();
+        ctx.stroke();
+        ctx.filter = 'none';
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = 0.9 * width;
+        outline();
+        ctx.stroke();
+        // Each lobe lit on its sunward face.
+        const step = count / lobes;
+        for (let k = 0; k < lobes; k += 1) {
+          const p = points[Math.round((k + 0.5) * step) % count];
+          const b = (0.6 + 0.5 * hash(k + 17)) * Math.PI * across / lobes;
+          const x = centre.x + (p.x - centre.x) * 0.98;
+          const y = centre.y + (p.y - centre.y) * 0.98;
+          halo(ctx, x + 0.3 * b, y + 0.35 * b, b, [[0, `rgba(110,100,88,${0.14 * strength})`], [1, 'rgba(110,100,88,0)']]);
+          halo(ctx, x - 0.2 * b, y - 0.25 * b, 0.9 * b, [[0, `rgba(255,254,250,${0.4 * strength})`], [1, 'rgba(255,254,250,0)']]);
+        }
+        ctx.restore();
+        // A crisp edge.
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = `rgba(150,140,128,${0.55 * strength})`;
+        outline();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      /* A great eruption's column falling all round at its climax: a ring
+         of pyroclastic flows racing out from the vent wherever the flows
+         reached, billowing grey over a glowing base. */
+      function drawCollapseRing(ctx, at, ratio) {
+        const meta = state.meta;
+        if (meta.style !== 'explosive' || (meta.vei || 0) < 6 || !state.flows) return;
+        const climax = Number(meta.climax_h);
+        const reach = Number(meta.pdc_km) || 0;
+        const onset = 0.03 * (Number(meta.duration_h) || 0);
+        if (!(climax > onset) || !(reach > 0)) return;
+        const kmh = 0.5 * reach / (climax - onset);
+        const r = (state.hours - onset) * kmh;
+        if (r <= 0 || r > reach) return;
+        const strength = 1 - (r / reach) ** 3;
+        const near = meta.near;
+        const cover = state.flows.kinds[FLOW].cover;
+        const nn = state.flows.n;
+        const scale = pixelsPerKm(at);
+        const clock = state.motion ? state.clock : 0;
+        const puffs = 84;
+        const placed = [];
+        for (let k = 0; k < puffs; k += 1) {
+          const angle = (k + hash(k)) / puffs * Math.PI * 2;
+          const rr = r * (1 + 0.06 * Math.sin(5 * angle + clock * 1.7) + 0.04 * (hash(k + 7) - 0.5));
+          const east = rr * Math.cos(angle);
+          const north = rr * Math.sin(angle);
+          const fx = (east + near.half_km) / (2 * near.half_km) * nn;
+          const fy = (near.half_km - north) / (2 * near.half_km) * nn;
+          if (between(cover, nn, fx, fy) < 0.15) continue;
+          const p = squarePoint(at, east, north, near);
+          if (!p) continue;
+          placed.push({ p, b: Math.max(4, 0.2 * rr * scale * (0.7 + 0.6 * hash(k + 13))) });
+        }
+        if (!placed.length) return;
+        ctx.save();
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        ctx.globalCompositeOperation = 'lighter';
+        for (const { p, b } of placed) {
+          halo(ctx, p.x, p.y, b * 1.6, [[0, `rgba(255,120,40,${0.3 * strength})`], [1, 'rgba(255,80,20,0)']]);
+        }
+        ctx.globalCompositeOperation = 'source-over';
+        for (const { p, b } of placed) {
+          const light = ctx.createRadialGradient(p.x - 0.3 * b, p.y - 0.35 * b, 0.1 * b, p.x, p.y, b);
+          light.addColorStop(0, `rgba(240,232,220,${0.95 * strength})`);
+          light.addColorStop(0.6, `rgba(158,146,132,${0.88 * strength})`);
+          light.addColorStop(1, 'rgba(96,86,76,0)');
+          ctx.fillStyle = light;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, b, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
       /* A collapsing caldera: as the eruption empties the chamber the
          summit drops into a ring-faulted basin, its walls lit on the far
          side and shadowed on the near, still steaming. */
@@ -689,7 +1041,10 @@
         const t = state.clock;
         const pulse = state.motion ? 1 + 0.1 * Math.sin(t * 3.1) + 0.06 * Math.cos(t * 7.3) : 1;
         const base = Math.max(explosive ? 13 : 9, Math.min(90, (explosive ? 3 : 2) * scale)) * ratio;
-        const strength = explosive ? (live ? 1 : 0.35 * fade) : (live ? 0.9 : 0.3 * fade);
+        // An explosive vent wanes after its climax rather than going out:
+        // the glow and a dimming, shrinking plume go on for a while.
+        const wane = live ? 1 : Math.exp(-(hours - duration) / (duration + 12));
+        const strength = explosive ? (live ? 1 : Math.max(0.2, 0.9 * wane)) : (live ? 0.9 : 0.3 * fade);
         if (strength <= 0.01) return;
         const x = vent.x * ratio;
         const y = vent.y * ratio;
@@ -724,7 +1079,7 @@
           }
         }
         ctx.restore();
-        if (explosive && live) drawColumn(ctx, x, y, scale, ratio, strength);
+        if (explosive && (live || wane > 0.08)) drawColumn(ctx, x, y, scale, ratio, strength, wane);
       }
 
       /* The column's top on screen: wider for a higher column, and never
@@ -737,12 +1092,12 @@
 
       /* The column's top seen from above: a dome of boiling ash, lit from
          the north-west, over the vent; lightning flickers in a big one. */
-      function drawColumn(ctx, x, y, scale, ratio, strength) {
+      function drawColumn(ctx, x, y, scale, ratio, strength, wane = 1) {
         const meta = state.meta;
         const t = state.motion ? state.clock : 0;
         const radius = columnRadius(scale, meta) * ratio;
         const rise = Math.min(1, state.hours / 0.6);
-        const size = radius * (0.35 + 0.65 * rise);
+        const size = radius * (0.35 + 0.65 * rise) * (0.45 + 0.55 * wane);
         ctx.save();
         ctx.globalAlpha = strength;
         // A soft shadow under the column on the cloud and the ground.
@@ -773,7 +1128,7 @@
         ctx.arc(x, y, size * 0.75, 0, Math.PI * 2);
         ctx.fill();
         // Lightning in the ash of a big eruption.
-        if ((meta.vei || 0) >= 5 && state.motion) {
+        if ((meta.vei || 0) >= 5 && state.motion && state.hours <= meta.duration_h) {
           if (Math.random() < 0.09) {
             const angle = Math.random() * Math.PI * 2;
             const points = [[x + Math.cos(angle) * size * 0.2, y + Math.sin(angle) * size * 0.2]];
@@ -942,6 +1297,7 @@
           ctx.restore();
           drawSteam(ctx, at, ratio);
         }
+        drawIsopachs(ctx, at, ratio);
         drawCaldera(ctx, at, ratio);
         // The cloud, and its shadow cast to the south-east on what is below.
         const sky = warped(2, at, cloud.canvas, state.meta.local, ratio);
@@ -950,7 +1306,10 @@
         ctx.filter = `brightness(0) blur(${Math.round(3 * ratio)}px)`;
         ctx.drawImage(sky, 9 * ratio, 12 * ratio);
         ctx.restore();
+        drawUmbrella(ctx, at, ratio, 'body');
         ctx.drawImage(sky, 0, 0);
+        drawUmbrella(ctx, at, ratio, 'rim');
+        drawCollapseRing(ctx, at, ratio);
         drawVent(ctx, at, ratio);
         drawPlaces(ctx, at, ratio);
         hideMapNames(true);
@@ -1040,5 +1399,5 @@
       });
     }
 
-    return { create, framePosition, arrivalHours, lavaColour, placeLabel, FATE_COLOURS };
+    return { create, framePosition, arrivalHours, lavaColour, placeLabel, umbrellaKm, contourSegments, FATE_COLOURS };
   }));

@@ -78,6 +78,12 @@ def test_small_eruptions_play_in_hours_and_super_eruptions_in_days(world):
     assert lava["facts"]["style"] == "effusive" and lava["facts"]["lava_km"] > 0
     assert lava["facts"]["pdc_km"] == 0 and small["facts"]["pdc_km"] > 0
     assert lava["facts"]["duration_h"] > small["facts"]["duration_h"]
+    # The scene says when an explosive eruption's climax is (where the
+    # panel opens), how long its umbrella spreads and how it drifts.
+    scene = great["scene"]
+    assert 0 < scene["climax_h"] < scene["duration_h"] and 0 < scene["spread_h"] < scene["duration_h"]
+    assert len(scene["drift_kmh"]) == 2 and scene["pdc_km"] > 0
+    assert lava["scene"]["climax_h"] is None
 
 
 def test_a_town_at_the_vent_is_buried_and_one_far_upwind_is_safe(tmp_path):
@@ -223,3 +229,30 @@ def test_a_great_eruption_leaves_nudges_that_hold_its_volume(tmp_path):
     small = cataclysm.reading(world, {"kind": "eruption", "lat": _lat(30), "lon": _lon(75),
                                       "volume_km3": 0.01, "magma": "basalt"})
     assert small["world_edits"] == []
+
+
+def test_a_great_eruptions_flows_run_far_and_its_umbrella_spreads_then_stops():
+    # Ignimbrite runs further the more is erupted, past the old 120 km
+    # bound for the greatest (Taupo ~80 km, the Campanian ~100 km).
+    reaches = [eruption.pdc_flat_km(v) for v in (0.1, 1.0, 10.0, 300.0, 3000.0)]
+    assert reaches == sorted(reaches)
+    assert 10.0 < reaches[1] < 15.0 and 70.0 < reaches[3] < 110.0 and reaches[4] > 120.0
+    numbers = eruption.plan(300.0, "explosive")
+    early, quarter, done = eruption.umbrella_at(numbers, [0.0, 0.25 * numbers["spread_h"], 2 * numbers["spread_h"]])
+    assert early < 0.05 * numbers["umbrella_km"]
+    assert quarter == pytest.approx(numbers["umbrella_km"] * 0.25 ** (2 / 3))
+    assert done == pytest.approx(numbers["umbrella_km"])
+    assert numbers["spread_h"] < numbers["duration_h"]
+
+
+def test_a_great_eruptions_film_takes_in_its_umbrella_and_lingers_on_its_climax():
+    from world import eruption_film
+    scene = {"local": {"half_km": 2200.0}, "near": {"half_km": 160.0}, "style": "explosive",
+             "vei": 7, "umbrella_km": 775.0}
+    assert eruption_film.view_half_km(scene) == pytest.approx(1.3 * 775.0)
+    small = dict(scene, vei=4, umbrella_km=60.0, near={"half_km": 20.0})
+    assert eruption_film.view_half_km(small) == pytest.approx(54.0)
+    hours = [eruption_film.scene_hours(k / 10, 240.0, True, 4.0) for k in range(11)]
+    assert hours[0] == 0 and hours[-1] == pytest.approx(240.0) and hours == sorted(hours)
+    assert hours[2] < 12.0                          # a fifth of the film within the first half-day
+    assert eruption_film.scene_hours(0.5, 240.0, False, 4.0) == pytest.approx(120.0)

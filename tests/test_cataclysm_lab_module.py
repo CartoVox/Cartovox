@@ -222,3 +222,27 @@ def test_lava_cools_from_white_hot_to_a_dark_crust():
     assert colours[0][0] == 255 and colours[0][2] > 150                  # white-yellow
     assert all(a[0] + a[1] >= b[0] + b[1] for a, b in zip(colours, colours[1:]))  # ever dimmer
     assert max(colours[-1]) < 60                                         # a dark crust
+
+
+def test_the_umbrella_spreads_as_the_two_thirds_power_of_time_and_stops_at_its_reach():
+    radii = _scene("""
+      const meta = {umbrella_km: 800, spread_h: 30};
+      return [0, 3.75, 30, 90].map(hours => scene.umbrellaKm(meta, hours));
+    """)
+    assert radii[0] == pytest.approx(0.04 * 800)                         # the column's own top
+    assert radii[1] == pytest.approx(800 * (3.75 / 30) ** (2 / 3))       # a quarter of the reach
+    assert radii[2] == radii[3] == pytest.approx(800)
+
+
+def test_isopachs_are_drawn_where_the_ash_crosses_each_depth():
+    segments = _scene("""
+      // A cone of ash, deepest in the middle of a 9 x 9 square.
+      const n = 9, values = [];
+      for (let y = 0; y < n; y += 1) for (let x = 0; x < n; x += 1)
+        values.push(Math.max(0, 1 - Math.hypot(x - 4, y - 4) / 4));
+      return {half: scene.contourSegments(values, n, 0.5), none: scene.contourSegments(values, n, 2).length};
+    """)
+    assert segments["none"] == 0
+    points = [(x, y) for x0, y0, x1, y1 in segments["half"] for x, y in ((x0, y0), (x1, y1))]
+    # Each point of the line lies about two cells from the peak (at 4.5).
+    assert points and all(abs(((x - 4.5) ** 2 + (y - 4.5) ** 2) ** 0.5 - 2.0) < 0.35 for x, y in points)
