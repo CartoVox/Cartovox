@@ -230,6 +230,7 @@ def map_catalog(world_id: str, world_dir: str, *, ring_id: Optional[str] = None)
     from .map_catalog import MAP_GROUPS, STATIC_MAP_VIEWS
     from .dynamic_map_controls import dynamic_map_spec
     from .sharpen_views import VIEWS as LAND_VIEWS
+    from .presentation import load_presentation
     from .home_fate import stamp as fate_stamp
     fate = fate_stamp(world_dir)
     flat = summary(world_dir)
@@ -305,12 +306,18 @@ def map_catalog(world_id: str, world_dir: str, *, ring_id: Optional[str] = None)
             if tiles:
                 view["resolution"]["tiles"] = tiles
     used = {view["group"] for view in views}
+    # Sheets have their own projection and fixed relief colours, but use the
+    # same saved lettering as globes, including on continent and region maps.
+    presentation = {"home_view": "natural_colour" if fate else HOME_VIEW, "projection": "flat_sheet",
+                    "map_style": "flat", "style_options": []}
+    names = load_presentation(world_dir).get("map_names")
+    if names is not None:
+        presentation["map_names"] = names
     from .ui_text import sidecars
     return sidecars({
         "schema_version": 1,
         "flat_world": True,
-        "presentation": {"home_view": "natural_colour" if fate else HOME_VIEW, "projection": "flat_sheet",
-                         "map_style": "flat", "style_options": []},
+        "presentation": presentation,
         "groups": [dict(group) for group in MAP_GROUPS if group["id"] in used],
         "evidence_classes": [],
         "tasks": [],

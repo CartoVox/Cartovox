@@ -99,6 +99,35 @@ def test_the_build_presses_the_saved_marks_into_the_ground(tmp_path):
     assert after[middle] > before[middle] + 1000.0
 
 
+@pytest.mark.parametrize("edge", ["sea", "ring"])
+def test_flat_catalog_keeps_saved_name_style_on_its_own_sheet(tmp_path, edge):
+    from studio_routes.flat_worlds import intercept
+    from studio_routes.world_mutations import patch_presentation
+    from studio_routes.world_read import WORLD_READ_ROUTES
+    from world.flat_library import FLAT_FILE
+    from world.map_name_style import DEFAULT
+
+    folder = tmp_path / "sheet"
+    folder.mkdir()
+    (folder / FLAT_FILE).write_text(json.dumps({"edge": edge, "grid": {"width": 180, "height": 90}}))
+
+    def presentation():
+        response = intercept("world_read", WORLD_READ_ROUTES, "/api/worlds/sheet/maps", None, str(tmp_path))
+        assert response.status == 200
+        return response.body["presentation"]
+
+    assert "map_names" not in presentation()
+    for background in ("on", "off"):
+        names = {**DEFAULT, "background": background, "opacity": 65, "font": "sans", "scale": 125}
+        saved = patch_presentation("sheet", str(folder), {"map_names": names}, {})
+        assert saved.status == 200 and saved.body["map_names"] == names
+        catalog = presentation()
+        assert catalog["map_names"] == names
+        assert catalog["projection"] == "flat_sheet" and catalog["home_view"] == "flat_relief"
+    patch_presentation("sheet", str(folder), {"map_names": DEFAULT}, {})
+    assert "map_names" not in presentation()
+
+
 def test_the_flat_world_answers_the_world_map(flat_world):
     from world.flat_library import cell, geojson, is_flat_world, map_catalog, places, record
     assert is_flat_world(flat_world)
