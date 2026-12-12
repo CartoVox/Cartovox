@@ -584,8 +584,7 @@ export function chunkFrom(district,origin,{streets,blocks,lots,buildings,props=[
     chunk.extra.push(['buildings.hole_offsets','u32',packed.offsets],['buildings.hole_coords','f32',packed.coords]);
    }
    // A final guard at the chunk boundary: no two opt-in footprints share an interior.
-   const kept=[];
-   for(const b of list)if(!kept.some(k=>ringsOverlap(b.ring,k.ring)))kept.push(b);
+   const kept=keepSeparateBuildings(list,ringsOverlap);
    if(kept.length!==list.length){
     const re=packRings(kept.map(b=>b.ring),origin),rangeOffsets2=new Uint32Array(kept.length+1);
     let rr=0;kept.forEach((b,i)=>{rr+=(b.ranges||[]).length;rangeOffsets2[i+1]=rr;});
