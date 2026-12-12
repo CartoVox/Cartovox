@@ -366,7 +366,7 @@ def test_a_field_held_rings_continent_frame_stops_at_the_belts_ends():
     assert f.w * f.cell_km > 80 * 50.0
 
 
-def test_open_sheet_edges_follow_the_rings_air_holder(tmp_path):
+def test_every_flat_sheet_holds_its_continent_frames_to_its_ends(tmp_path):
     import json
     from world.continents import _open_sheet_edges
 
@@ -379,9 +379,9 @@ def test_open_sheet_edges_follow_the_rings_air_holder(tmp_path):
     ring = {"world_shape": "flat", "flat_edge": "ring"}
     assert _open_sheet_edges(world("field", **ring, ring_air_holder="field"))
     assert _open_sheet_edges(world("rimless", **ring, ring_air_holder="walls", ring_rim_height_m=0))
-    # Built rims keep the frames (and saved continent maps) they had.
+    # Built rims stop at the ends too: the wall is drawn at its own width.
     for holder in ("walls", "terraces", "dome"):
-        assert not _open_sheet_edges(world(holder, **ring, ring_air_holder=holder,
-                                           ring_rim_height_m=1500))
+        assert _open_sheet_edges(world(holder, **ring, ring_air_holder=holder,
+                                       ring_rim_height_m=1500))
     assert _open_sheet_edges(world("sea", world_shape="flat", flat_edge="sea"))
     assert not _open_sheet_edges(world("globe", world_shape="globe"))

@@ -457,24 +457,12 @@ def _hold_to_sheet(grid, extent, lat0, lon0, std_cell) -> None:
 
 def _open_sheet_edges(world_dir: str) -> bool:
     """Whether a world's continent frames stop at its sheet's edges
-    (:func:`_hold_to_sheet`): a flat world's sheet, and a ringworld whose
-    ends stand open, held by a transparent field or with no rim. A ring
-    with built rims keeps the frames it has always had: their walls stand
-    at the ends, and their saved continent maps are left exactly as they
-    are."""
-    from types import SimpleNamespace
-    from .grid_for import is_flat, world_config
-    if not world_dir or not is_flat(world_dir):
-        return False
-    config = world_config(world_dir) or {}
-    if config.get("flat_edge") != "ring":
-        return True
-    from .ringworld import rim_height
-    ring = SimpleNamespace(
-        ring_air_holder=config.get("ring_air_holder") or "walls",
-        ring_wall_wear=config.get("ring_wall_wear") or "none",
-        ring_rim_height_m=float(config.get("ring_rim_height_m", 1500.0) or 0.0))
-    return rim_height(ring) <= 0.0
+    (:func:`_hold_to_sheet`): every flat sheet, rings included. Past a
+    sheet's end there is no ground, and a frame running on read the last
+    row again: a field-held ring's ends streaked, and a walled ring's 80 km
+    wall was drawn up to 200 km thick. Wrapping axes are not held."""
+    from .grid_for import is_flat
+    return bool(world_dir) and is_flat(world_dir)
 
 
 def _plane_box(extent, std_cell):
