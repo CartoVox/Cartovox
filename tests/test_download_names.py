@@ -212,6 +212,8 @@ ROUTE_NAMES = {
     ("world_exports.py", "get_free_reader"): ["FILENAME"],
     ("world_exports.py", "get_reader_packet"): ["f'{_stem(world_dir)}_reader_companion.zip'"],
     ("world_exports.py", "get_player_vault"): ["f'{_stem(world_dir)}_player_vault.zip'"],
+    # The player-safe chronicle (U8), as PDF or Markdown.
+    ("world_exports.py", "get_player_chronicle"): ["f'{_stem(world_dir)}_player_chronicle.{fmt}'"],
     ("world_exports.py", "get_player_atlas"): [
         "f'{_stem(world_dir)}_player_atlas_{page}{atlas_file_suffix(True, edges)}.pdf'"],
     ("world_exports.py", "get_token_sheet"): [
