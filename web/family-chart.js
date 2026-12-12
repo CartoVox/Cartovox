@@ -105,13 +105,13 @@
       saving = true;
       const feedback = editor?.querySelector('[role=status]') || status;
       const revision = data.revision;
-      const endpoint = url + '/family-tree' + (ring ? '?ring=' + encodeURIComponent(ring) : '');
+      const endpoint = url + '/family-tree';
       feedback.textContent = t('Saving…');
       dialog.inert = true;
       if (editor) editor.inert = true;
       try {
         const response = await fetch(endpoint, {method: 'PATCH', headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({...change, revision})});
+          body: JSON.stringify({...change, revision, ring})});
         const result = await response.json();
         if (response.status === 409) {
           history.length = 0;

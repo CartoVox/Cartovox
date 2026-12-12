@@ -811,7 +811,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
         "calendars/calendarium", "sky-dates", "sky-dates/day", "natal-sky",
         "place-shortlists", "map-measurements", "colour-ramps", "furniture-designs", "furniture-designs/preview", "edits", "sync-safety", "names", "lexicon",
         # The Compendium studios read saved subjects and artwork from the sheet.
-        "tokens", "dynasty", "tongues/studio", "tongues/font", "tags", "lineages", "arms/more", "arms/more/file",
+        "tokens", "dynasty", "family-tree", "family-tree/gedcom", "tongues/studio", "tongues/font", "tags", "lineages", "arms/more", "arms/more/file",
         "title-picture", "rebuild-drafts", "story-canvases",
         "manuscript", "manuscript/chapter", "manuscript/history", "manuscript/search",
         "manuscript/text", "manuscript/export", "manuscript/ebook-check", "manuscript/links", "manuscript/glossary",
@@ -827,7 +827,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
     "world_mutations": frozenset({
         "story-pins", "observatory", "observatory/constellations", "observatory/constellations/lore", "body-maps",
         "", "calendars", "bestiary", "wildlife", "food-web", "map-measurements", "colour-ramps", "furniture-designs", "presentation", "manuscript", "lore_overrides",
-        "lore_overrides/merge", "weather-year/sheet", "ring-system", "tokens", "dynasty", "tongues/studio", "tags",
+        "lore_overrides/merge", "weather-year/sheet", "ring-system", "tokens", "dynasty", "family-tree", "family-tree/gedcom", "tongues/studio", "tags",
         # Renaming in the Naming studio, one name or a batch (P5b).
         "names", "names/batch",
     }) | NATION_MUTATIONS | frozenset({"history/pins"}) | ATLAS_MUTATIONS,
@@ -907,6 +907,9 @@ def intercept(family: str, routes: Iterable[Any], path: str, method: str | None,
     if ring_sys and tail not in SYSTEM_LEVEL_ROUTES.get(family, frozenset()):
         from .parsers import query_value
         requested = query_value(query or {}, "ring", "") or None
+        if family == "world_mutations" and tail == "family-tree" and isinstance(body, Mapping):
+            # The PATCH dispatcher receives the body, without a query.
+            requested = body.get("ring") or requested
         if not (family == "world_read" and tail in CROSS_RING_READS and not requested):
             system = load_system(world_dir)
             if system is not None:

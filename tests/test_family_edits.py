@@ -1,5 +1,6 @@
 """Round trips through Markdown, including stale editors and Dynasty ownership."""
 import json
+from pathlib import Path
 
 import pytest
 
@@ -149,3 +150,33 @@ def test_shared_readers_resolve_the_same_typed_links(tmp_path):
     assert {e["label"] for e in graph(world)["edges"] if e["kind"] == "family"} == {"Adopted", "Betrothed", "Sibling"}
     kit = next(p for p in lifelines(world)["people"] if p["id"] == "Kit")
     assert {e["status"] for e in kit["family"]} == {"adopted", "betrothed", "sibling"}
+
+
+@pytest.mark.parametrize("shape", ["globe", "region", "earth", "flat", "disc", "torus", "ring", "system"])
+def test_chart_dispatch_reads_and_writes_the_requested_sheet(tmp_path, shape):
+    from studio_routes.registry import dispatch_world_mutation_route, dispatch_world_read_route
+    from world.ring_system import save_system, ring_dir
+    root = tmp_path / "worlds"
+    world = root / "test"
+    world.mkdir(parents=True)
+    (world / "world.json").write_text(json.dumps({"world_shape": shape}))
+    if shape in {"flat", "disc", "torus", "ring", "system"}:
+        (world / "flat_world.json").write_text(json.dumps({"world_shape": shape}))
+    ring = ""
+    sheet = world
+    if shape == "system":
+        save_system(str(world), {"active_ring_id": "ring-1", "rings": [{"id": "ring-1"}, {"id": "ring-2"}]})
+        ring = "ring-2"
+        sheet = Path(ring_dir(str(world), ring))
+        create_character(ring_dir(str(world)), "Kit")
+    create_character(sheet, "Kit")
+    url = "/api/worlds/test/family-tree"
+    read = dispatch_world_read_route(url, query={"person": ["Kit"], "ring": [ring]}, worlds_root=str(root))
+    assert read.status == 200 and "revision" in read.body
+    change = {"operation": "add", "from": "Kit", "name": "Lin", "kind": "spouse",
+              "revision": read.body["revision"], "ring": ring}
+    result = dispatch_world_mutation_route("PATCH", url, body=change, worlds_root=str(root))
+    assert result.status == 200
+    assert pages(sheet)["Kit"]["spouses"] == "Lin"
+    if ring:
+        assert not pages(ring_dir(str(world)))["Kit"]["spouses"]

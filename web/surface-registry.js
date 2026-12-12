@@ -222,6 +222,10 @@
       add('codex', key, 'view:dossier', label, { essentials });
     }
 
+    // Character dossier dialogs are composed when opened.
+    add('panel', 'family-chart', 'codex:gazetteer', 'Family tree');
+    add('panel', 'family-editor', 'panel:family-chart', 'Edit relationship');
+
     // App settings pages (web/app-settings.html).
     for (const [key, label, extra = {}] of [['appearance', 'Appearance'],
       ['workspace', 'Workspace & layout'], ['customise', 'Customise'], ['accessibility', 'Accessibility'], ['creation', 'Creation defaults'],
