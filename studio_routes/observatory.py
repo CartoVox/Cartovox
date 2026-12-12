@@ -14,7 +14,7 @@ def get_observatory(_world_id: str, world_dir: str, query: QueryParams,
             from world.moon_study import read
             return JsonResponse(read(world_dir))
         from world.home_fate import observed_home
-        result = view(world_dir, **{key:query_value(query,key,default) for key,default in
+        result = view(world_dir, neighbours=query_value(query, 'neighbours') == '1', **{key:query_value(query,key,default) for key,default in
             [('day','0'),('hour','0'),('lat','0'),('lon','0'),('layer','daylight')]})
         return JsonResponse({**result, **observed_home(_world_id, world_dir)})
     except FileNotFoundError as exc:
@@ -259,3 +259,27 @@ def patch_body_maps(_world_id: str, world_dir: str, body: Mapping[str, Any],
         return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return JsonResponse(error_body(exc), 400)
+
+
+def get_neighbourhood(_world_id: str, world_dir: str, _query: QueryParams,
+                      _params: Mapping[str, str]) -> JsonResponse:
+    from world.stellar_neighbourhood import read
+    from world.sky_observatory import StaleSky
+    try:
+        return JsonResponse(read(world_dir))
+    except StaleSky as exc:
+        return JsonResponse({'error':str(exc)}, 409)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return JsonResponse({'error':str(exc)}, 400)
+
+
+def patch_neighbourhood(_world_id: str, world_dir: str, body: Mapping[str, Any],
+                        _params: Mapping[str, str]) -> JsonResponse:
+    from world.stellar_neighbourhood import save
+    from world.sky_observatory import StaleSky
+    try:
+        return JsonResponse(save(world_dir, body))
+    except StaleSky as exc:
+        return JsonResponse({'error':str(exc)}, 409)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return JsonResponse({'error':str(exc)}, 400)

@@ -1169,7 +1169,7 @@ def authored_sky(cfg, setup, edits=None):
     return merge(generated_sky(cfg, setup), edits)
 
 
-def _star_chart(cfg, setup, theta, lat, lon, axis=None, edits=None):
+def _star_chart(cfg, setup, theta, lat, lon, axis=None, edits=None, nearby_dir=None):
     """The fictional catalogue, the stars above the observer and their figures.
 
     With ``axis`` (``axis_of``) the stars stand where the wobble has turned
@@ -1177,6 +1177,9 @@ def _star_chart(cfg, setup, theta, lat, lon, axis=None, edits=None):
     are the author's (world/sky_constellations.py read).
     """
     sky_now = authored_sky(cfg, setup, edits)
+    if nearby_dir is not None:
+        from .stellar_neighbourhood import overlay
+        overlay(nearby_dir, cfg, setup, sky_now)
     ids, mags, colours = sky_now['ids'], sky_now['magnitudes'], sky_now['colours']
     stars = precessed_stars(sky_now['vectors'], axis)
     sky = rz(stars, -theta)
@@ -1190,6 +1193,8 @@ def _star_chart(cfg, setup, theta, lat, lon, axis=None, edits=None):
     def called(i):
         row = named.get(ids[i])
         out = dict(name=row['name'], meaning=row['meaning']) if row else {}
+        if row and row.get('nearby'):
+            out['nearby'] = True
         if colours[i]:
             out['colour'] = colours[i]
         if not isinstance(ids[i], int):
@@ -1288,7 +1293,7 @@ def _system_sky(cfg, time, solar_lon, dist, tilt, theta, lat, lon):
     return out
 
 
-def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
+def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight', neighbours=False):
     from .grid_for import is_flat
     if is_flat(world_dir):
         from .flat_observatory import view as flat_view
@@ -1352,7 +1357,8 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
     from .sky_constellations import read as read_edits
     edits = read_edits(world_dir)
     points, constellations, catalogue, zenith = _star_chart(
-        cfg, named, theta, lat, lon, axis, edits)
+        cfg, named, theta, lat, lon, axis, edits,
+        world_dir if neighbours and layer == 'stars' and cfg.world_shape == 'globe' else None)
     epoch = authored_sky(cfg, named, edits)
     names = {row['id']: row['name'] for row in catalogue if row.get('name')}
     pole = celestial_pole(epoch['vectors'], epoch['magnitudes'], axis,

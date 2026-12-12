@@ -205,6 +205,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "planetary_system": "orbit",
     "orrery_chart": "orbit",
     "orrery_editor": "orbit",
+    "stellar_neighbourhood": "orbit",
     # Seas boiled away past the runaway-greenhouse edge, when asked: the
     # air the climate is solved under.
     "runaway_greenhouse": "climate",

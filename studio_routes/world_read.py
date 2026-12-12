@@ -53,7 +53,7 @@ from studio_routes.seasonal_plates import get_seasonal_plates_download, get_seas
 from studio_routes.observatory import (
     get_body_map_file, get_body_maps,
     get_constellation_lore, get_constellations, get_eclipse_calendar, get_impact_history, get_observatory,
-    get_orrery,
+    get_neighbourhood, get_orrery,
     get_planet_comparison, get_star_chart)
 from studio_routes.almanac import (
     get_almanac, get_almanac_file, get_climograph, get_climograph_file,
@@ -695,6 +695,8 @@ WORLD_READ_ROUTES = (
                  "weather-year", get_weather_year),
     _world_route("/api/worlds/{world_id}/observatory/eclipses", "observatory/eclipses",
                  get_eclipse_calendar),
+    _world_route("/api/worlds/{world_id}/observatory/neighbourhood", "observatory/neighbourhood",
+                 get_neighbourhood),
     _world_route("/api/worlds/{world_id}/observatory/orrery", "observatory/orrery",
                  get_orrery),
     _world_route("/api/worlds/{world_id}/body-maps/file", "body-maps/file", get_body_map_file),
