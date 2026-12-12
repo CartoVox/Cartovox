@@ -2039,22 +2039,27 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
 
         # ---- graticule --------------------------------------------------
         # Drawn under the names so type always wins, and on both lettering
-        # variants: a coordinate net is geography, not a label.
+        # variants: a coordinate net is geography, not a label. Its degrees
+        # are set after the names, where no name stands: a name placed over
+        # a degree hid both.
+        degrees = []
         # Not on a curved sheet's closer look: its net is not straight.
         if flat_sheet and warp is None and turned is None and look.shows("grid"):
             # A flat world has no meridians: a grid of round km from the
             # sheet's middle, on the world sheet too (it is not projected).
-            _km_grid(img, grid, W, H, r0, r1, c0, c1, inset=frame_pad * 1.7)
+            _km_grid(img, grid, W, H, r0, r1, c0, c1, inset=frame_pad * 1.7,
+                     letters=degrees)
         elif atlas_projection_frame is not None and look.shows("grid"):
             _projected_graticule(img, plate_projection, atlas_projection_frame)
         elif mode != "world" and warp is None and turned is None and look.shows("grid"):
             _graticule(img, grid, W, H, r0, r1, c0, c1,
-                       inset=frame_pad * 1.7)
+                       inset=frame_pad * 1.7, letters=degrees)
 
         # ---- labels -----------------------------------------------------
         # Drawn after the downsample so type is crisp rather than resampled,
         # and in descending importance so the big names claim space first.
         plate_edits = None
+        taken = []
         if has_names and names is not None:
             from .atlas_label_edits import PlateEdits
             from .atlas_label_edits import load as load_label_edits
@@ -2077,7 +2082,8 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                 projected_xy=label_xy, cell_lookup=cell_lookup,
                 label_ppc=label_ppc, label_edits=plate_edits,
                 river_course=None if ground is None else ground.snap_course,
-                own_regions=look.shows("own_regions"), box_on_sheet=label_box_on_sheet)
+                own_regions=look.shows("own_regions"), box_on_sheet=label_box_on_sheet,
+                taken=taken)
             audit["label_mode"] = "full"
             audit["lettering_faces"] = lettering_faces()
             PLATE_AUDITS[str(target_path)] = audit
@@ -2117,6 +2123,8 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                 "overlaps": 0,
                 "misplaced": [],
             }
+        if degrees:
+            _letter_degrees(ImageDraw.Draw(img, "RGBA"), degrees, taken)
 
         if veil is not None:
             img = veil(img, window, grid)
@@ -2290,7 +2298,7 @@ def _projected_graticule(img, projection, box):
                   width=max(1, round(box[2] / 1900)))
 
 
-def _graticule(img, grid, W, H, r0, r1, c0, c1, inset=0.0):
+def _graticule(img, grid, W, H, r0, r1, c0, c1, inset=0.0, letters=None):
     """A faint coordinate net with degree labels along two edges.
 
     Parallels are labelled at the left edge and meridians along the bottom,
@@ -2299,6 +2307,9 @@ def _graticule(img, grid, W, H, r0, r1, c0, c1, inset=0.0):
 
     On a sheet across the date line the meridians count on past 180 degrees
     and are lettered as the longitudes they are: 170°E, 180°, 170°W.
+
+    ``letters``: a list to hold the degrees (``_letter_degrees``) rather
+    than set them now, so a sheet's names can be set first.
     """
     lat_top = 90.0 - r0 * 180.0 / grid.h
     lat_bot = 90.0 - r1 * 180.0 / grid.h
@@ -2318,6 +2329,13 @@ def _graticule(img, grid, W, H, r0, r1, c0, c1, inset=0.0):
     # would be painted and then covered.
     inset = int(max(4, W * 0.006) + inset)
 
+    def letter(xy, text, anchor):
+        degree = (xy, text, anchor, font, halo)
+        if letters is None:
+            _letter_degrees(d, [degree])
+        else:
+            letters.append(degree)
+
     def fmt(value, positive, negative):
         text = f"{abs(value):g}°"
         return text + (positive if value > 0 else negative if value < 0 else "")
@@ -2336,20 +2354,31 @@ def _graticule(img, grid, W, H, r0, r1, c0, c1, inset=0.0):
         y = (lat_top - lat) / lat_span * H
         d.line([(0, y), (W, y)], fill=line, width=width)
         if 0.04 * H < y < 0.96 * H:
-            d.text((inset, y), fmt(lat, "N", "S"), font=font, fill=INK,
-                   anchor="lm", stroke_width=2, stroke_fill=halo)
+            letter((inset, y), fmt(lat, "N", "S"), "lm")
         lat += step
     lon = np.ceil(lon_left / step) * step
     while lon < lon_right - 1e-9:
         x = (lon - lon_left) / lon_span * W
         d.line([(x, 0), (x, H)], fill=line, width=width)
         if 0.05 * W < x < 0.95 * W:
-            d.text((x, H - inset), fmt_lon(lon), font=font, fill=INK,
-                   anchor="mb", stroke_width=2, stroke_fill=halo)
+            letter((x, H - inset), fmt_lon(lon), "mb")
         lon += step
 
 
-def _km_grid(img, grid, W, H, r0, r1, c0, c1, inset=0.0):
+def _letter_degrees(d, letters, taken=()):
+    """Set the graticule's degrees (``_graticule``, ``_km_grid``), each
+    but those a name already covers. A name is the map's; a degree is only
+    where it is, and its line still crosses the sheet."""
+    for xy, text, anchor, font, halo in letters:
+        box = d.textbbox(xy, text, font=font, anchor=anchor, stroke_width=2)
+        if any(not (box[2] < b[0] or box[0] > b[2] or box[3] < b[1] or box[1] > b[3])
+               for b in taken):
+            continue
+        d.text(xy, text, font=font, fill=INK, anchor=anchor, stroke_width=2,
+               stroke_fill=halo)
+
+
+def _km_grid(img, grid, W, H, r0, r1, c0, c1, inset=0.0, letters=None):
     """A flat world's coordinate net: faint lines at round km from the
     sheet's middle, the middle's own a little darker, lettered in km east
     or west and north or south of it along two edges (``_graticule`` on a
@@ -2369,6 +2398,13 @@ def _km_grid(img, grid, W, H, r0, r1, c0, c1, inset=0.0):
     font = _font(max(9, int(W * 0.0085)), "italic")
     inset = int(max(4, W * 0.006) + inset)
 
+    def letter(xy, text, anchor):
+        degree = (xy, text, anchor, font, PAPER)
+        if letters is None:
+            _letter_degrees(d, [degree])
+        else:
+            letters.append(degree)
+
     def words(value, positive, negative):
         if abs(value) < 1e-6:
             return "0 km"
@@ -2381,8 +2417,7 @@ def _km_grid(img, grid, W, H, r0, r1, c0, c1, inset=0.0):
         d.line([(0, y), (W, y)], fill=(INK[0], INK[1], INK[2], 96 if middle else 54),
                width=width * (2 if middle else 1))
         if 0.04 * H < y < 0.96 * H:
-            d.text((inset, y), words(y_km, "N", "S"), font=font, fill=INK,
-                   anchor="lm", stroke_width=2, stroke_fill=PAPER)
+            letter((inset, y), words(y_km, "N", "S"), "lm")
         y_km += step
     x_km = np.ceil(x_left / step) * step
     while x_km < x_right - 1e-9:
@@ -2391,8 +2426,7 @@ def _km_grid(img, grid, W, H, r0, r1, c0, c1, inset=0.0):
         d.line([(x, 0), (x, H)], fill=(INK[0], INK[1], INK[2], 96 if middle else 54),
                width=width * (2 if middle else 1))
         if 0.05 * W < x < 0.95 * W:
-            d.text((x, H - inset), words(x_km, "E", "W"), font=font, fill=INK,
-                   anchor="mb", stroke_width=2, stroke_fill=PAPER)
+            letter((x, H - inset), words(x_km, "E", "W"), "mb")
         x_km += step
 
 
@@ -2629,9 +2663,11 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                  biome_id, km_per_px, title=None, margin=0.0, plate="",
                  ridge_skeleton=None, projected_xy=None, cell_lookup=None,
                  label_ppc=None, label_edits=None, river_course=None,
-                 own_regions=True, box_on_sheet=None):
+                 own_regions=True, box_on_sheet=None, taken=None):
     """
     Set every name on the plate, strongest first.
+
+    ``taken``: a list given the rectangles every name set covers.
 
     The order is the hierarchy (world/atlas_label_edits.py ``CATEGORIES``):
     capitals, realm names, regional names (every named region the plate can
@@ -3438,6 +3474,8 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                 ledger.record("river", True)
 
     lp.flush()
+    if taken is not None:
+        taken.extend(box for box, _group in lp.boxes)
     audit = lp.audit()
     budget_audit = ledger.audit()
     # Preserve the original geometric measurements and raw drop reasons while

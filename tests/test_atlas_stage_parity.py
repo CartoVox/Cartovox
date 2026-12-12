@@ -49,7 +49,9 @@ plates agree across environments and between serial and parallel rendering.
 Re-recorded 2026-12-12 for Linux only: the sea is coloured per pixel from a
 sea floor smoothed below a cell (world/atlas_stages.py ``sea_floor``), so
 banks and shelf lines no longer draw the grid. Land is unchanged. The Mac
-environment needs the same re-record there.
+environment needs the same re-record there. Re-recorded again the same day:
+the graticule's degrees are set after the names and left off where a name
+stands (the continent plate's river name had covered five of them).
 """
 
 from __future__ import annotations
