@@ -588,3 +588,15 @@
 .near-note textarea { resize: vertical; }
 #sky-neighbourhood [data-near="remove"] { color: var(--danger); }
 }
+
+@layer components {
+.near-visible { margin-top: var(--space-4); }
+.near-visible h3 { margin: 0 0 var(--space-2); font-size: var(--text-md); }
+.near-visible .btn {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(25%, auto);
+  align-items: center; gap: var(--space-2); width: 100%; text-align: start;
+  font-variant-numeric: tabular-nums; border-bottom: 1px solid var(--line);
+}
+.near-visible .btn span:first-child { overflow-wrap: anywhere; white-space: normal; }
+.near-visible .btn span:last-child { text-align: end; }
+}

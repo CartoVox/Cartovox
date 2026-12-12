@@ -103,3 +103,21 @@ def test_home_follows_the_orrery_and_visible_points_follow_constellation_edits(r
 def test_invalid_edits_rejected(data):
     with pytest.raises(ValueError):
         n.clean(data)
+
+
+def test_oblique_rotation_preserves_length_and_print_projection_keeps_the_distance():
+    import json
+    import subprocess
+    from pathlib import Path
+    rows = list(n.population(17))
+    script = """
+    const {position} = require('./web/stellar-neighbourhood.js');
+    const stars = JSON.parse(require('fs').readFileSync(0,'utf8'));
+    console.log(JSON.stringify(stars.map(r=>[position(r,true,0,0),position(r,false,.4,.55),
+                                             position(r,false,1.5,-.5)])));
+    """
+    values = json.loads(subprocess.check_output(
+        ['node', '-e', script], cwd=Path(__file__).parents[1], text=True, input=json.dumps(rows)))
+    for row,(flat,a,b) in zip(rows,values,strict=True):
+        assert flat[2] == 0 and a != b
+        assert all(math.hypot(*v) == pytest.approx(row["ly"]) for v in (flat,a,b))

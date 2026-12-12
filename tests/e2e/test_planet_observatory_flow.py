@@ -333,6 +333,13 @@ def test_stellar_neighbourhood_map_edits_sky_and_print(atlas_page, tmp_path):
         page.screenshot(path=str(tmp_path / (name+".png")))
     expect(canvas).to_be_visible()
     check("space")
+    if window == "laptop":
+        for lang in ("es","pt","pl","fr","en"):
+            page.evaluate("code=>window.__atlasInterfaceLanguage.set(code)",lang)
+            check(lang)
+    panel.locator("[data-select-near]").first.click()
+    expect(field("name")).to_be_visible()
+    picker.select_option("home")
     assert 21 <= picker.locator("option").count() <= 61
     initial = canvas.evaluate("e=>e.toDataURL()")
     box = canvas.bounding_box()
@@ -345,6 +352,10 @@ def test_stellar_neighbourhood_map_edits_sky_and_print(atlas_page, tmp_path):
     button("fit").click()
     button("mode").click()
     check("flat")
+    # Direct hit on the central system returns to the orrery card.
+    picker.select_option(index=1)
+    canvas.click(position={"x":box["width"]/2,"y":box["height"]/2})
+    expect(button("home")).to_be_visible()
     picker.select_option(index=1)
     field("name").fill("Cairn")
     field("inhabited").check()

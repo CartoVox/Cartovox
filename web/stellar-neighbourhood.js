@@ -15,7 +15,10 @@
     M:'#ff8066', D:'#e3f6ff', L:'#cd8c64'};
   const rad = Math.PI/180;
   const clamp = (x,min,max) => Math.max(min,Math.min(max,x));
-  const fmt = x => globalThis.AtlasFormatting?.localDecimal?.(x.toFixed(1)) ?? x.toFixed(1);
+  const fmt = x => {
+    const value=(Math.abs(x)<.05?0:x).toFixed(1);
+    return globalThis.AtlasFormatting?.localDecimal?.(value) ?? value;
+  };
   const distance = row => t('{distance} ly',{distance:fmt(row.ly)});
   const spectral = row => row.kind+(row.companion?' + '+row.companion:'');
   const label = row => [row.name, spectral(row), distance(row)].join(' · ');
@@ -108,7 +111,7 @@
 
   function map(canvas, choose) {
     const ctx=canvas.getContext('2d');
-    const camera=()=>({yaw:.2,pitch:.54,zoom:1});
+    const camera=()=>({yaw:.2,pitch:.54,zoom:1,dx:0,dy:0});
     let view=camera(), flat=false, selected='home', rows=[], dots=[], hits=[], drag=null, hover=null;
     function draw(){
       const {width:w,height:h}=canvas.getBoundingClientRect();
@@ -119,9 +122,10 @@
       }
       ctx.setTransform(dpr,0,0,dpr,0,0);
       const size=Math.min(w,h), s=(size-48)*view.zoom/100;
+      const cx=w/2+view.dx, cy=h/2+view.dy;
       const project=row=>{
         const [x,y,z]=position(row,flat,view.yaw,view.pitch);
-        return {row,x:w/2+x*s,y:h/2+y*s,z};
+        return {row,x:cx+x*s,y:cy+y*s,z};
       };
       dots=rows.map(project).sort((a,b)=>a.z-b.z);
       const bg=ctx.createRadialGradient(w/2,h/2,0,w/2,h/2,Math.max(w,h)*.65);
@@ -130,18 +134,18 @@
       ctx.font='11px sans-serif';
       for(let ly=10;ly<=50;ly+=10){
         ctx.strokeStyle='rgba(162,195,219,.35)';
-        ctx.beginPath();ctx.ellipse(w/2,h/2,s*ly,s*ly*(flat?1:Math.abs(Math.sin(view.pitch))),0,0,Math.PI*2);ctx.stroke();
+        ctx.beginPath();ctx.ellipse(cx,cy,s*ly,s*ly*(flat?1:Math.abs(Math.sin(view.pitch))),0,0,Math.PI*2);ctx.stroke();
         ctx.fillStyle='#afc6d5';
-        ctx.fillText(String(ly),w/2+ly*s-7,h/2+15);
+        ctx.fillText(String(ly),cx+ly*s-7,cy+15);
       }
       if(!flat) for(const dot of dots) {
         const p=project({...dot.row,ly:dot.row.ly*Math.cos(dot.row.dec*rad),dec:0});
         ctx.strokeStyle='rgba(151,191,214,.23)';
         ctx.beginPath();ctx.moveTo(dot.x,dot.y);ctx.lineTo(p.x,p.y);ctx.stroke();
       }
-      const occupied=[];
+      const occupied=Array.from({length:5},(_,i)=>[cx+(i+1)*s*10-8,cy+3,16,14]);
       hits=[];
-      const priority=row=>row.id===hover?6:row.id===selected?5:row.id==='home'?4:row.inhabited?3:row.visible?2:1;
+      const priority=row=>row.id===selected?6:row.id==='home'?5:row.inhabited?3:row.visible?2:1;
       for(const {x,y,z,row} of dots) {
         const r=row.id==='home'?6:(row.visible?3.7:2.6)*(1+z/190);
         const fill=colour[row.kind];
@@ -159,9 +163,12 @@
         occupied.push([x-6,y-6,12,12]);
       }
       const labels=[...dots].sort((a,b)=>priority(b.row)-priority(a.row)||a.row.ly-b.row.ly);
+      // Faint stars can always be inspected. Leave room around the named ones.
+      const budget=Math.max(6,Math.floor(w*h/16000));
       for (const {x,y,row} of labels) {
+        if(hits.length>=budget && priority(row)===1 && row.id!==hover)continue;
         if (x<0||x>w||y<0||y>h) continue;
-        const strong=priority(row)>=4;
+        const strong=priority(row)>=4 || row.id===hover;
         ctx.font=(strong?'bold 12':'11')+'px sans-serif';
         const short=[...row.name].length>18?[...row.name].slice(0,17).join('')+'…':row.name;
         const text=label({...row,name:short});
@@ -170,7 +177,7 @@
         if(strong) places.push([clamp(x-len/2,3,w-len-3),clamp(y-28,3,h-21)]);
         for(const [i,[u,v]] of places.entries()){
           if(u<2||v<2||u+len>w-2||v+18>h-2)continue;
-          if(i<6 && occupied.some(([a,b,c,d])=>a<u+len && a+c>u && b<v+19 && b+d>v))continue;
+          if((i<6 || row.id!==selected) && occupied.some(([a,b,c,d])=>a<u+len && a+c>u && b<v+19 && b+d>v))continue;
           occupied.push([u,v,len,19]);hits.push({u,v,len,row});
           ctx.fillStyle=strong?'#223f55':'rgba(10,22,36,.84)';ctx.fillRect(u,v,len,18);
           ctx.fillStyle=row.inhabited?'#83e7c5':strong?'#fff4d7':'#c9dae9';
@@ -185,17 +192,27 @@
       return hits.find(p=>p.u<=x&&p.u+p.len>=x&&p.v<=y&&p.v+18>=y)?.row;
     }
     const rotate=(dx,dy)=>{view.yaw+=dx;view.pitch=clamp(view.pitch+dy,-1.56,1.56);draw();};
-    const zoom=factor=>{view.zoom=clamp(view.zoom*factor,.72,5);draw();};
+    function zoom(factor,anchor) {
+      const {width:w,height:h}=canvas.getBoundingClientRect();
+      const p=anchor || dots.find(d=>d.row.id===selected);
+      const next=clamp(view.zoom*factor,.72,5), ratio=next/view.zoom;
+      if(next<=1){view.dx=0;view.dy=0;}
+      else if(p){
+        view.dx=(p.x-w/2)*(1-ratio)+view.dx*ratio;
+        view.dy=(p.y-h/2)*(1-ratio)+view.dy*ratio;
+      }
+      view.zoom=next;draw();
+    }
     canvas.onpointerdown=e=>{
       if(e.button!==0)return;
       canvas.setPointerCapture(e.pointerId);
-      drag={x:e.clientX,y:e.clientY,moved:false};hover=null;
+      drag={x:e.clientX,y:e.clientY,moved:false,row:at(e)};hover=null;
     };
     canvas.onpointermove=e=>{
       if(!drag) {
         const row=at(e);
         if(row?.id!==hover){
-          hover=row?.id;canvas.title=row?label(row):t('Drag to rotate. Use the wheel to zoom.');
+          hover=row?.id;canvas.title=row?label(row):flat?t('Distance and right ascension from home'):t('Drag to rotate. Use the wheel to zoom.');
           canvas.style.cursor=row?'pointer':flat?'default':'grab';draw();
         }
         return;
@@ -204,11 +221,14 @@
       if(!drag.moved && Math.hypot(dx,dy)<4)return;
       drag={x:e.clientX,y:e.clientY,moved:true};
       if(!flat)rotate(dx*.009,dy*.009);
+      else if(view.zoom>1){
+        view.dx+=dx;view.dy+=dy;draw();
+      }
     };
-    canvas.onpointerup=e=>{const row=drag&&!drag.moved&&at(e);drag=null;if(row)choose(row.id);};
+    canvas.onpointerup=()=>{const row=drag&&!drag.moved&&drag.row;drag=null;if(row)choose(row.id);};
     canvas.onlostpointercapture=()=>{drag=null;};
     canvas.onpointerleave=()=>{hover=null;draw();};
-    canvas.onwheel=e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.001));};
+    canvas.onwheel=e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.001),{x:e.offsetX,y:e.offsetY});};
     canvas.onkeydown=e=>{
       const keys={ArrowLeft:[-.14,0],ArrowRight:[.14,0],ArrowUp:[0,-.14],ArrowDown:[0,.14]};
       if(keys[e.key]&&!flat)rotate(...keys[e.key]);
@@ -221,7 +241,14 @@
     const observer=new ResizeObserver(draw);
     observer.observe(canvas);
     return {
-      update(items,id){rows=items;selected=id;draw();},
+      update(items,id){
+        const changed=selected!==id;
+        rows=items;selected=id;draw();
+        const point=dots.find(d=>d.row.id===id);
+        if(changed && point && view.zoom>1){
+          view.dx+=canvas.clientWidth/2-point.x;view.dy+=canvas.clientHeight/2-point.y;draw();
+        }
+      },
       mode(twoD){flat=twoD;view=camera();draw();},
       reset(){view=camera();draw();},zoom,
       stop(){observer.disconnect();}
@@ -277,15 +304,23 @@
         [t('Distance'),distance(row)]];
       if(row.ly)parts.push([t('Apparent magnitude'),fmt(row.magnitude)],
         [t('From home'),row.visible?t('Visible to the naked eye'):t('Telescope needed')]);
+      if(row.id.startsWith('s'))parts.push([t('Right ascension'),fmt(row.ra)+'°'],[t('Declination'),fmt(row.dec)+'°']);
       card.innerHTML=parts.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('');
       scene.update(draft.rows,draft.id);
+    }
+    function visibleList(){
+      const nearby=draft.rows.filter(r=>r.visible).sort((a,b)=>a.magnitude-b.magnitude);
+      if(!nearby.length)return '';
+      return `<section class="near-visible"><h3>${esc(t('Visible to the naked eye'))}</h3>
+        ${nearby.map(r=>`<button class="btn btn-ghost btn-sm" type="button" data-select-near="${r.id}" title="${esc(label(r))}">
+        <span>${esc(r.name)}</span><span>${esc(spectral(r))}</span><span>${esc(distance(r))}</span></button>`).join('')}</section>`;
     }
     function form(focus=false) {
       editing=null;
       const row=current(), added=row.id.startsWith('a');
       $('.near-fields').innerHTML=`<dl class="near-info" data-near-info></dl>`+
         (row.id==='home'?`<p class="system-period">${esc(t('Your home system follows the orrery.'))}</p>
-          ${button('home','Edit star system','Edit the stars, planets and moons in the orrery.')}`:
+          ${button('home','Edit star system','Edit the stars, planets and moons in the orrery.')}${visibleList()}`:
         `<div class="sky-fields">${text('name','Name',row)}
           ${added?kind('kind','Spectral class',row)+kind('companion','Companion star',row)+
             text('ly','Distance (ly)',row,.1,model.radius)+text('ra','Right ascension (°)',row,0,360)+text('dec','Declination (°)',row,-90,90):''}</div>
@@ -405,6 +440,8 @@
       form();toggleMap();
     }
     host.onclick=e=>{
+      const selection=e.target.closest('[data-select-near]')?.dataset.selectNear;
+      if(selection){pick(selection);$('[data-near-pick]').focus();return;}
       const key=e.target.closest('[data-near]')?.dataset.near;
       if(key)run(key).catch(err=>{if(!closed)note(err.message);});
     };
