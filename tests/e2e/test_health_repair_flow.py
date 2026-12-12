@@ -24,6 +24,7 @@ from playwright.sync_api import expect
 from e2e.browser_helpers import wait_for_saved
 
 from tests.e2e.feature_baselines import compare_feature
+from rebuild_tables import assert_whole_words
 
 pytestmark = pytest.mark.e2e
 
@@ -278,7 +279,13 @@ def test_warning_comparisons_measure_the_rebuilt_copy_and_restore_the_world(atla
     assert biome_report["elevation_cells"] == 0
     assert biome_report["biome_cells"] > 0
     expect(biome).to_contain_text("Isolated biome cells")
-    compare_feature(atlas_page, "world-warning-repair-comparison", locator=biome)
+    table = biome.locator("table").first
+    assert_whole_words(table)
+    # The expanded card is taller than the dock. Photograph what the author
+    # sees at the table, without the sticky footer or the map behind the pane.
+    table.evaluate("el => el.scrollIntoView({block: 'start', behavior: 'instant'})")
+    pane = page.locator("#editor-toolbar .sculpt-scroll-content").filter(has=page.locator(".rebuild-draft-card"))
+    compare_feature(atlas_page, "world-warning-repair-comparison", locator=pane)
     with np.load(world_dir / "world_data.npz") as saved:
         np.testing.assert_array_equal(saved["elevation"], heights)
     biome.locator('p').filter(has_text="Exact footprint").first.screenshot(path=str(tmp_path / "biome-footprint.png"))

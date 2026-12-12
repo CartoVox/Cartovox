@@ -169,6 +169,25 @@
       finally {resumeDrawing?.();}
     }
   }
+  // Both the grid summary and a picked cell can open inside a narrow
+  // Sculpt dock. Reuse the translated column names beside stacked values.
+  function comparisonTable(table, labels) {
+    const head = table.createTHead().insertRow();
+    for (const label of labels) {
+      const th = document.createElement('th');
+      th.scope = 'col';
+      th.textContent = label;
+      head.append(th);
+    }
+    for (const cell of table.querySelectorAll('tbody td')) {
+      if (cell.colSpan === 1 && cell.textContent) cell.dataset.measure = labels[cell.cellIndex];
+    }
+    const scroll = document.createElement('div');
+    scroll.className = 'rebuild-measures';
+    scroll.append(table);
+    return scroll;
+  }
+
   function spatialReview(card, report, draftId) {
     const section=document.createElement('details'); section.className='rebuild-change-maps';
     const title=document.createElement('summary'); title.textContent=uiText('Where did things change?'); section.append(title);
@@ -209,7 +228,6 @@
           +(cell.inside_protection===true?uiText(' · inside protected ground'):cell.inside_protection===false?uiText(' · outside protected ground'):'')
           +` · ${cell.changed.length?uiText('changed: {fields}',{fields:cell.changed.join(', ')}):uiText('nothing measured changed here')}`;
         const table=document.createElement('table'); table.className='rebuild-cell-table';
-        const top=table.createTHead().insertRow(); for(const text of ['Field','Before','After','']){const th=document.createElement('th'); th.scope='col'; th.textContent=text; top.append(th);}
         const body=table.createTBody();
         for(const field of cell.fields){
           const tr=body.insertRow(); const th=document.createElement('th'); th.scope='row'; th.textContent=field.label; tr.append(th);
@@ -219,7 +237,9 @@
           tr.insertCell().textContent=shown(field.after)+(typeof field.after==='number'?unit:'');
           tr.insertCell().textContent=field.changed?(Number.isFinite(field.delta)?`${deviceNumber(field.delta,{signDisplay:'exceptZero'})}${unit}`:uiText('changed')):'';
         }
-        readout.replaceChildren(head,table);
+        readout.replaceChildren(head, comparisonTable(table, [
+          uiText('Field'), uiText('Before'), uiText('After'), uiText('Delta'),
+        ]));
       } catch(error) { if(current(world,ticket)) readout.textContent=error.message; }
     }
     probe.addEventListener('submit',event=>{
@@ -298,15 +318,20 @@
         paragraph(card, row.report.notice);
         const table = document.createElement('table');
         const caption = document.createElement('caption'); caption.textContent = uiText('Measured changes across the saved grid'); table.append(caption);
-        const head = table.createTHead().insertRow(); for(const text of ['System','Changed cells','Range / detail']) {const th=document.createElement('th'); th.scope='col'; th.textContent=uiText(text); head.append(th);}
         const body = table.createTBody();
         for(const field of row.report.fields) {
           const tr=body.insertRow();
-          const values=[uiText(field.label), field.available ? `${deviceNumber(field.changed_cells)} (${decimalText(field.percent.toFixed(2))}%)` : uiText('Unavailable'),
+          const system = document.createElement('th');
+          system.scope = 'row';
+          system.textContent = uiText(field.label);
+          tr.append(system);
+          const values=[field.available ? `${deviceNumber(field.changed_cells)} (${decimalText(field.percent.toFixed(2))}%)` : uiText('Unavailable'),
             field.available && field.unit ? uiText('{minimum} to {maximum} {unit}; tolerance {tolerance}',{minimum:decimalText(unsignedZero(field.minimum.toFixed(2))),maximum:decimalText(unsignedZero(field.maximum.toFixed(2))),unit:field.unit,tolerance:field.tolerance}) : field.available ? uiText('Cells with a different classification') : uiText('Missing or incompatible saved field')];
           values.forEach(text=>{const td=tr.insertCell(); td.textContent=text;});
         }
-        card.append(table);
+        card.append(comparisonTable(table, [
+          uiText('System'), uiText('Changed cells'), uiText('Range / detail'),
+        ]));
         spatialReview(card,row.report,row.id);
         window.AtlasRebuildContinuity.render(card,row.report,row.id,{
           editable:row.status==='ready' && !row.stale,

@@ -5,6 +5,7 @@ import shutil
 import numpy as np
 import pytest
 from playwright.sync_api import expect
+from rebuild_tables import assert_whole_words
 from world import rebuild_drafts as drafts
 from world.manifest import load_manifest, read_json, atomic_write_json
 from test_sculpt_protection_flow import open_sculpt as open_fixture_sculpt
@@ -187,6 +188,7 @@ def test_spatial_map_selection_download_and_refresh_preserve_review(atlas_page,t
     page.wait_for_function("""() => { const text=document.querySelector('.rebuild-cell-readout')?.textContent||'';
       return text && text!=='Reading the cell…'; }""")
     assert readout.locator('table').count()==1, readout.inner_text()
+    assert_whole_words(readout.locator('table'))
     assert 'changed: Elevation' in readout.inner_text()
     row=readout.locator('tbody tr').filter(has_text='Elevation')
     assert row.locator('td').last.inner_text()=='+20 m'
