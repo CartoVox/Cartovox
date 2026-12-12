@@ -1620,8 +1620,18 @@
       }
     }
     function transformPoint(event) {
-      const rect=canvas().getBoundingClientRect();
-      return {x:(event.clientX-rect.left)/rect.width*1000,y:(event.clientY-rect.top)/rect.height*canvasHeight()};
+      // Pick in the same coordinates as the drawn handles. The bounding
+      // rectangle includes the border and any letterboxing around the SVG.
+      const stage = canvas();
+      const cursor = stage.createSVGPoint();
+      cursor.x = event.clientX;
+      cursor.y = event.clientY;
+      const {x, y} = cursor.matrixTransform(stage.getScreenCTM().inverse());
+      return {x, y};
+    }
+    function roomPoint(event) {
+      const {x, y} = transformPoint(event);
+      return {x: clamp(x, 0, 1000), y: clamp(y, 0, canvasHeight())};
     }
     function startTransform(event,grip) {
       if (!transformable()) return;
@@ -3598,10 +3608,10 @@
     }
 
     function point(event) {
-      const rect = canvas().getBoundingClientRect();
+      const {x, y} = transformPoint(event);
       const step = snapStep();
       const snap = (v, s) => clamp(s ? Math.round(v / s) * s : v, 0, 100);
-      const at = {x: snap((event.clientX - rect.left) / rect.width * 100, step), y: snap((event.clientY - rect.top) / rect.height * 100, step * 1000 / canvasHeight())};
+      const at = {x: snap(x / 10, step), y: snap(y / yScale(), step * 1000 / canvasHeight())};
       if (!gridSnapping() || event.altKey) return at;
       const grid = snapAt({x: at.x * 10, y: at.y * yScale()}, event);
       return {x: grid.x / 10, y: grid.y / yScale()};
@@ -3783,8 +3793,7 @@
       }
       if (tool === 'room') {
         if (geographic()) { message(say('Rooms are drawn on a scene: use scene paper first (Canvas & grid).')); return; }
-        const rect = canvas().getBoundingClientRect();
-        const at = {x: clamp((event.clientX - rect.left) / rect.width * 1000, 0, 1000), y: clamp((event.clientY - rect.top) / rect.height * canvasHeight(), 0, canvasHeight())};
+        const at = roomPoint(event);
         roomDrag = {id: event.pointerId, start: at, end: at, erase: event.altKey, round: event.shiftKey};
         canvas().setPointerCapture(event.pointerId);
         drawRoomBox(canvas());
@@ -3874,8 +3883,7 @@
       if (transformDrag) { moveTransform(event); return; }
       if (roomDrag) {
         if (roomDrag.id !== event.pointerId) return;
-        const rect = canvas().getBoundingClientRect();
-        roomDrag.end = {x: clamp((event.clientX - rect.left) / rect.width * 1000, 0, 1000), y: clamp((event.clientY - rect.top) / rect.height * canvasHeight(), 0, canvasHeight())};
+        roomDrag.end = roomPoint(event);
         drawRoomBox(canvas());
         return;
       }
