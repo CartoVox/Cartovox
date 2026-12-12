@@ -19,7 +19,7 @@ def run(script):
     const context={document:{getElementById:()=>null},window:{crypto:{randomUUID:()=> 'copy-id'}},
       worldId:()=>world,snapshot:()=>settings,apply:x=>{settings=x;applied.push(copy(x));},
       textures:x=>settings.textures=x,confirm:async()=>true,
-      setTimeout:()=>1,clearTimeout:()=>{},
+      setTimeout:(fn,delay)=>{if(delay===700)context.autoSave=fn;return 1;},clearTimeout:()=>{},
       fetch:async(url,options)=>{
         const key=url.split('/')[3];
         if(!options.body){
@@ -51,6 +51,20 @@ def test_initial_migration_and_reopen_use_project_not_browser_composition():
       world='second';settings.detail=.4;await editor.open();
       world='first';settings.detail=.9;await editor.open();
       assert.equal(settings.detail,.2);assert.equal(calls.length,2);
+    ''')
+
+
+def test_a_drag_defers_autosave_but_not_an_explicit_flush():
+    run('''
+      await editor.open();
+      context.dragging=()=>true;
+      settings.detail=.3;editor.changed();
+      const first=context.autoSave;
+      first();
+      assert.notEqual(context.autoSave,first);
+      assert.equal(calls.length,1);
+      assert.equal(await editor.flush(),true);
+      assert.equal(calls[1].settings.detail,.3);
     ''')
 
 

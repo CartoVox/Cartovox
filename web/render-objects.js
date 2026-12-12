@@ -5121,6 +5121,7 @@
     }
 
     return {init, objectCopies, keeper, timeOfDay: applyTimeOfDay, timeOfDayNow, lightFires: lightTheFires,
+      dragging: () => Boolean(drag || transformDrag || boxSelect || roomDrag || lightDrag || maskDrag || layerMaskDrag),
       siteSvg: () => sceneTools.siteSvg(objects().filter(item => layerOf(item).visible), sceneSpec(), canvasHeight()),
       async generateSite({worldId, articleId, kind}) {
         if (kind === 'cave') return caveLayout(sceneTools.sitePlan(worldId, articleId, kind).seed);

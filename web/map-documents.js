@@ -138,7 +138,13 @@
     }
     function queue(session) {
       if (session.timer) cancel(session.timer);
-      session.timer = schedule(() => { session.timer = null; flushSession(session); }, 700);
+      session.timer = schedule(() => {
+        session.timer = null;
+        // Keep the saved snapshot queued while the next gesture is moving.
+        // Save now and closing the document still flush immediately.
+        if (owns(session) && context.dragging?.()) queue(session);
+        else flushSession(session);
+      }, 700);
     }
     function changed() {
       if (!active?.ready || !owns(active)) return;

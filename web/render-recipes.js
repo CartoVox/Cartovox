@@ -1395,6 +1395,7 @@
       timeOfDayNow: () => objectEditor.timeOfDayNow?.() || 'custom',
       lightFires: () => objectEditor.lightFires?.() || false,
       objectCopies: () => objectEditor.objectCopies?.(),
+      dragging: () => objectEditor.dragging?.(),
       siteSvg: () => objectEditor.siteSvg(),
       generateSite: site => objectEditor.generateSite(site),
       selectObject: id => objectEditor.selectObject?.(id),

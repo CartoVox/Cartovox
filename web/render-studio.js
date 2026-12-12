@@ -118,6 +118,7 @@
       });
       const documents = globalThis.AtlasMapDocuments?.create({
         ownerLabel,
+        dragging: () => recipes?.dragging?.(),
         saved: keepHistory,
         opened: where => { restoreKeptHistory(where); },
         document: doc, window: context.window || globalThis, fetch: request,
@@ -543,7 +544,14 @@
       function refreshPlanSoon() {
         syncPlanControls();
         if (planTimer) stopTimer(planTimer);
-        planTimer = startTimer(() => { planTimer = null; if (initialized) fetchPlan(); }, 200);
+        planTimer = startTimer(function whenStill() {
+          planTimer = null;
+          if (!initialized) return;
+          // A second drag can start before the previous edit's timer fires.
+          // Don't send a whole composition, or its tentative positions, mid-drag.
+          if (recipes?.dragging?.()) planTimer = startTimer(whenStill, 200);
+          else fetchPlan();
+        }, 200);
       }
       async function refreshPlan() {
         if (planTimer) { stopTimer(planTimer); planTimer = null; }
@@ -563,9 +571,12 @@
         // hides. One out of sight (behind another task, or a dismissed scene
         // preview) is not redrawn on the server for every edit.
         const image = doc.getElementById?.('render-preview-img');
-        const inSight = Boolean(image?.getClientRects?.().length) && !image.classList.contains('hidden');
-        if (live?.active() && live.update({ redraw: inSight }) !== 'inactive') return;
-        if (recipes) doc.getElementById?.('render-preview-img')?.classList.add('hidden');
+        if (live?.active()) {
+          // A layout read after every edit forces the whole scene to reflow.
+          const inSight = !image?.classList.contains('hidden') && Boolean(image?.getClientRects?.().length);
+          if (live.update({ redraw: inSight }) !== 'inactive') return;
+        }
+        if (recipes) image?.classList.add('hidden');
       }
       async function fetchPlan() {
         const honesty = doc.getElementById?.('render-honesty');
