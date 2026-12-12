@@ -1000,22 +1000,18 @@ def storms(world_dir: str) -> Dict[str, np.ndarray]:
 # Tropical cyclones
 # ---------------------------------------------------------------------------
 
-def _sheet_stamp(world_dir: str) -> tuple:
-    try:
-        stat = os.stat(os.path.join(world_dir, "weather_sheet.json"))
-        return (int(stat.st_size), int(stat.st_mtime_ns))
-    except OSError:
-        return ("missing",)
+# load_year, the planet's rotation and the author's weather options.
+_CYCLONE_INPUTS = ("world_data.npz", "world_config.json", "orbital_forcing.json", "weather_sheet.json")
 
 
 @lru_cache(maxsize=4)
-def _cyclones_cached(world_dir: str, stamp: tuple,
-                     sheet: tuple) -> Dict[str, np.ndarray]:
+def _cyclones_cached(world_dir: str, stamp: tuple) -> Dict[str, np.ndarray]:
     from .kept_answers import kept_arrays
 
     # A dossier needs the same decades of tracks as the map. Keep the two
     # counted grids across sessions so a first click does not trace them again.
-    saved = kept_arrays(world_dir, "cyclone-passages", lambda: _draw_cyclones(world_dir))
+    saved = kept_arrays(world_dir, "cyclone-passages", lambda: _draw_cyclones(world_dir),
+                        inputs=_CYCLONE_INPUTS)
     return {**saved, "years": int(saved["years"])}
 
 
@@ -1170,8 +1166,10 @@ def _passages(tracks, geo: _Geo, disc, minimum_wind: float) -> np.ndarray:
 
 
 def cyclones(world_dir: str) -> Dict[str, np.ndarray]:
+    from .freshness import input_stamp
+
     real = os.path.realpath(world_dir)
-    return _cyclones_cached(real, saved_world_stamp(real), _sheet_stamp(real))
+    return _cyclones_cached(real, input_stamp(real, _CYCLONE_INPUTS))
 
 
 # ---------------------------------------------------------------------------

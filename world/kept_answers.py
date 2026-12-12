@@ -6,7 +6,7 @@ first imports and parses of the hundred readers behind it, for an answer
 that is a pure function of the world's saved files and the running code.
 Kept here, a new session reads it back in a few milliseconds.
 
-The key is every saved file's name, size and content digest under the world
+The default key is every saved file's name, size and content digest under the world
 folder, less the folders a read itself writes (the hidden caches and the
 projection warps) and ``sky_names.json``, plus the code revision and the
 request's own parts. A save of any file the answer could have read is a new
@@ -132,7 +132,7 @@ def _keep_digests(base: str, rows: dict) -> None:
         pass
 
 
-def _content_rows(base: str, rows: list) -> list:
+def _content_rows(base: str, rows: list, *, complete: bool = True) -> list:
     """Each stamped file of a world as its name, size and content digest,
     reusing the digests kept for the world where a file's stamp still
     matches, and keeping any read afresh."""
@@ -151,7 +151,9 @@ def _content_rows(base: str, rows: list) -> list:
             if len(digest) == 64:
                 fresh[name] = [*stamp, digest]
         out.append((name, size, digest))
-    if fresh:
+    # A renderer can reuse the digest index, but a partial inventory must
+    # neither prune unrelated entries nor write during a speculative build.
+    if fresh and complete:
         present = {row[0] for row in out}
         merged = {name: row for name, row in kept_rows.items() if name in present}
         merged.update(fresh)
@@ -185,14 +187,24 @@ def _tree(path: str, top: bool, rows: list) -> None:
         rows.append((entry.path, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_ino))
 
 
-def files_stamp(world_dir: str, roots: Iterable[str] = ()) -> str:
+def files_stamp(world_dir: str, roots: Iterable[str] = (), *,
+                inputs: tuple[str, ...] | None = None) -> str:
     """One digest of every saved file's name, size and content under
     ``world_dir`` (and of each of ``roots``: a file, or a folder whole), as
-    described above. Only files whose stamps moved are read."""
+    described above. A renderer with a closed set of inputs can restrict
+    the world scan to those files. Only files whose stamps moved are read."""
     base = os.path.realpath(world_dir)
     found: list = []
-    _tree(base, True, found)
-    rows: list = _content_rows(base, found)
+    if inputs is None:
+        _tree(base, True, found)
+    else:
+        for name in inputs:
+            path = os.path.join(base, name)
+            try:
+                found.append((path, *_stamp(os.stat(path))))
+            except FileNotFoundError:
+                continue
+    rows: list = _content_rows(base, found, complete=inputs is None)
     for root in roots:
         rows.append((root, "root"))
         outside: list = []
@@ -342,7 +354,7 @@ def _write_arrays(path: str, key: str, arrays: dict) -> None:
 
 
 def kept_arrays(world_dir: str, name: str, build: Callable[[], dict], *, parts: Any = None,
-                roots: Iterable[str] = ()) -> dict:
+                roots: Iterable[str] = (), inputs: tuple[str, ...] | None = None) -> dict:
     """``build()``'s named arrays, or the ones it gave for the same saved files.
 
     As ``kept``, for an answer that is arrays rather than JSON (a drawing's
@@ -355,19 +367,19 @@ def kept_arrays(world_dir: str, name: str, build: Callable[[], dict], *, parts: 
     with _LOCK:
         building = _BUILDING.setdefault(path, threading.Lock())
     with building:
-        stamp = files_stamp(world_dir, roots)
+        stamp = files_stamp(world_dir, roots, inputs=inputs)
         key = _key(stamp, name, parts)
         arrays = _read_arrays(path, key)
         if arrays is not None:
             return arrays
         arrays = {field: np.asarray(value) for field, value in build().items()}
-        if files_stamp(world_dir, roots) == stamp:
+        if files_stamp(world_dir, roots, inputs=inputs) == stamp:
             _write_arrays(path, key, arrays)
         return arrays
 
 
 def arrays_held(world_dir: str, name: str, *, parts: Any = None,
-                roots: Iterable[str] = ()) -> bool:
+                roots: Iterable[str] = (), inputs: tuple[str, ...] | None = None) -> bool:
     """Whether the bundle ``kept_arrays`` would read back now is kept.
 
     Only the bundle's key is read, not its arrays: asking used to decode
@@ -375,7 +387,7 @@ def arrays_held(world_dir: str, name: str, *, parts: Any = None,
     to say yes."""
     import numpy as np
     roots = tuple(str(root) for root in roots)
-    key = _key(files_stamp(world_dir, roots), name, parts)
+    key = _key(files_stamp(world_dir, roots, inputs=inputs), name, parts)
     try:
         with np.load(_arrays_path(world_dir, name, parts), allow_pickle=False) as data:
             return ARRAYS_KEY in data.files and str(data[ARRAYS_KEY]) == key

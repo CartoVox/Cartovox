@@ -293,6 +293,8 @@ def test_first_dossier_in_a_new_session_reuses_cyclone_tracks_until_weather_chan
     kept_answers.warm(tmp_path.name, str(tmp_path))
     assert len(reads) == 1
     first = hm.cyclones(str(tmp_path))
+    # A change outside the renderer's inputs must not retrace the storms.
+    (tmp_path / "divisions.json").write_text('{"revision":1}')
     hm._cyclones_cached.cache_clear()
     reopened = hm.cyclones(str(tmp_path))
     assert len(reads) == 1
@@ -303,6 +305,10 @@ def test_first_dossier_in_a_new_session_reuses_cyclone_tracks_until_weather_chan
     (tmp_path / "weather_sheet.json").write_text('{"frequency":"high"}')
     hm.cyclones(str(tmp_path))
     assert len(reads) == 2
+    # The orbit affects storm warmth even with an unchanged weather sheet.
+    (tmp_path / "orbital_forcing.json").write_text('{}')
+    hm.cyclones(str(tmp_path))
+    assert len(reads) == 3
 
 
 def test_storm_dust_does_not_turn_cached_freshwater_into_a_salt_pan(tmp_path, monkeypatch):
