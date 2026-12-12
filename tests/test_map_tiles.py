@@ -1448,3 +1448,12 @@ def test_changing_layers_reuses_ground_but_a_neighbour_samples_its_own(world, mo
         map_tiles.draw_planned(plan)
     assert len(calls) == 4
     assert plan.png_path.read_bytes() == first
+
+
+def test_rectangular_relief_bounds_equal_the_same_points_sampled_individually():
+    rng = np.random.default_rng(42)
+    field = rng.normal(size=(17, 31)).astype(np.float32)
+    x, y = np.meshgrid(np.linspace(-2, 3, 137), np.linspace(-1, 4, 94))
+    values = rng.normal(size=x.shape).astype(np.float32)
+    expected = map_tiles._within_cells(values, field, x, y)
+    np.testing.assert_array_equal(map_tiles._within_cells(values, field, x[:1], y[:, :1]), expected)

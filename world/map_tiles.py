@@ -934,6 +934,11 @@ def _within_cells(values, field, sx, sy):
         i, j = x - left, y - top
 
         def read(bound):
+            if fx.ndim == fy.ndim == 2 and fx.shape[0] == fy.shape[1] == 1:
+                # Rectangular tile: every pixel row reads the same columns.
+                # Interpolate those once for each source row of the window.
+                across = bound[:, i[0]] * (1 - fx) + bound[:, i[0] + 1] * fx
+                return across[j[:, 0]] * (1 - fy) + across[j[:, 0] + 1] * fy
             return ((bound[j, i] * (1 - fx) + bound[j, i + 1] * fx) * (1 - fy)
                     + (bound[j + 1, i] * (1 - fx) + bound[j + 1, i + 1] * fx) * fy)
         return np.clip(values, read(low), read(high))
@@ -1970,8 +1975,8 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
         # 1 m high beside a sea 4 km deep made a cell-wide pale ramp, a glow
         # round every island, and the land's edge a slope into the sea.
         if latitude is None:
-            z_land = _within_cells(continuous(source.land_side), source.land_side, sx, sy)
-            z_sea = _within_cells(continuous(source.sea_side), source.sea_side, sx, sy)
+            z_land = _within_cells(continuous(source.land_side), source.land_side, sx[:1], sy[:, :1])
+            z_sea = _within_cells(continuous(source.sea_side), source.sea_side, sx[:1], sy[:, :1])
         else:
             z_land = points(source.land_side, bounded=True)
             z_sea = points(source.sea_side, bounded=True)
