@@ -254,6 +254,7 @@ CartoVox 1.2 follows CartoVox 1.1.5, released on 7 December 2026.
 - The locator inset on continent and region plates finds the sheet on a world with no sea: lakes are drawn as water, and a world that is nearly all land (a desert planet) shades its highlands, instead of showing an empty tan box.
 - Real Earth's atlas has a plate for each of its seven continents: Africa and Europe get their own sheets, and the Asia sheet no longer runs from the Atlantic to the Pacific. The five sheets it drew before keep their numbers and label edits.
 - A region plate always names its own realm: a neighbour founded earlier no longer takes the one realm name the sheet has room for.
+- Campaign: Advance is its own Undo step. Undo advance takes back the days with the rations and water they used and the clocks the world moved, and the session draft follows; a token's move is undone on its own, so two Undos take back a travel and its advance.
 
 ## Translations
 

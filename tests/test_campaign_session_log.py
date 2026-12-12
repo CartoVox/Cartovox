@@ -71,3 +71,33 @@ def test_the_route_answers_the_draft_with_its_sidecar(world):
     body = json.loads(body) if isinstance(body, (bytes, str)) else body
     assert body["lines"][0] == "From Day 1 to Day 3: 2 days."
     assert body["i18n"]["lines"][0]["key"] == "From {first} to {last}: {count} days."
+
+
+def test_two_undos_take_back_a_move_and_its_advance(world):
+    """QA116S round 7: Advance is its own undo step, with its rations; the draft follows."""
+    party = act(world, action="save_token", token={"name": "The party", "lat": 0, "lon": 0,
+                                                   "supplies_days": 5, "water_days": 30})["tokens"][0]
+    before = act(world, action="start_session")
+    first = log.draft(world, before)["lines"]
+    act(world, action="move_token", token_id=party["id"], lat=0, lon=3)
+    moved = act(world, action="advance_clock", days=12)
+    assert moved["clock"]["day"] == 12 and moved["tokens"][0]["supplies_days"] == 0
+    assert moved["can_undo_advance"]
+    undone = act(world, action="undo_advance")
+    token = undone["tokens"][0]
+    assert undone["clock"]["day"] == 0 and (token["supplies_days"], token["water_days"]) == (5, 30)
+    assert (token["lat"], token["lon"]) == (0, 3)                      # the move is its own step
+    assert not undone["can_undo_advance"]
+    back = act(world, action="undo_token_move", token_id=party["id"])
+    assert (back["tokens"][0]["lat"], back["tokens"][0]["lon"]) == (0, 0)
+    assert log.draft(world, back)["lines"] == first
+    with pytest.raises(ValueError):
+        act(world, action="undo_advance")
+
+
+def test_an_advance_is_not_undone_once_the_clock_was_set_elsewhere(world):
+    act(world, action="advance_clock", days=3)
+    campaign = act(world, action="set_clock", day=40)
+    assert not campaign["can_undo_advance"]
+    with pytest.raises(ValueError):
+        act(world, action="undo_advance")

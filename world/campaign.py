@@ -58,6 +58,8 @@ MAX_QUESTS = 300
 MAX_OPERATIONS = 300
 MAX_TERRITORY = 400
 MAX_DAY = 1_000_000
+# Advances of the clock kept to undo, newest last (action undo_advance).
+MAX_ADVANCES = 20
 #: Notes players pin on the shared campaign map, and the record of what
 #: players did from their own devices (world/campaign_invite.py).
 MAX_PLAYER_NOTES = 120
@@ -92,6 +94,9 @@ def _new_campaign(name: str = "First campaign") -> Dict[str, Any]:
         "regions": [],
         "snapshots": [],
         "clock": {"day": 0, "start_day_of_year": 0.0, "weather_shown": False},
+        # Each clock advance, so Undo can take back its days, the rations
+        # they used and the world clocks they moved (_normalise_advance).
+        "advances": [],
         # The culture's calendar the clock is read in (world/calendar_designer.py);
         # empty for the world's own count of days.
         "calendar": "",
@@ -147,6 +152,8 @@ def _normalise_campaign(value: Mapping[str, Any]) -> Dict[str, Any]:
         anno.normalise_children(value.get("snapshots"), discovery.normalise,
                                 discovery.MAX_SNAPSHOTS + 1))
     campaign["clock"] = _normalise_clock(value.get("clock"))
+    campaign["advances"] = [row for row in (_normalise_advance(row) for row in (value.get("advances") or [])[-MAX_ADVANCES:]
+                                            if isinstance(row, Mapping)) if row]
     campaign["calendar"] = _text(value.get("calendar"), 80)
     campaign["sessions"] = anno.normalise_children(
         value.get("sessions"), _normalise_session, MAX_SESSIONS)
@@ -523,6 +530,27 @@ def _normalise_clock(value: Any) -> Dict[str, Any]:
             "start_day_of_year": round(_number(value.get("start_day_of_year"), 0, 100000), 3),
             # Whether the players are shown the day's weather where the party stands.
             "weather_shown": bool(value.get("weather_shown", False))}
+
+
+def _normalise_advance(value: Mapping[str, Any]) -> Dict[str, Any] | None:
+    """One advance of the clock: the days it ran, what it took from each
+    token's rations and water, and the steps it moved each world clock."""
+    try:
+        return {"from_day": _day(value.get("from_day")), "to_day": _day(value.get("to_day")),
+                "tokens": [{"id": _text(row.get("id"), 80),
+                            "supplies_days": round(_number(row.get("supplies_days"), -MAX_SUPPLY_DAYS, MAX_SUPPLY_DAYS), 1),
+                            "water_days": round(_number(row.get("water_days"), -MAX_SUPPLY_DAYS, MAX_SUPPLY_DAYS), 1)}
+                           for row in value.get("tokens") or [] if isinstance(row, Mapping)][:MAX_TOKENS],
+                "clocks": [{"card": _text(row.get("card"), 80), "step": int(_number(row.get("step"), 0, 1000))}
+                           for row in value.get("clocks") or [] if isinstance(row, Mapping)][:200]}
+    except (TypeError, ValueError):
+        return None
+
+
+def can_undo_advance(campaign: Mapping[str, Any]) -> bool:
+    """Whether the newest advance is still where the clock stands."""
+    advances = campaign.get("advances") or []
+    return bool(advances) and advances[-1]["to_day"] == (campaign.get("clock") or {}).get("day")
 
 
 def _normalise_session(value: Mapping[str, Any]) -> Dict[str, Any]:
@@ -973,6 +1001,7 @@ def _with_clock_labels(world_dir: str, result: Dict[str, Any]) -> Dict[str, Any]
         # world's calendar: both computed on read, never stored.
         campaign["profile_revision"] = _profile_revision(campaign)
         campaign["board_revision"] = campaign_board.revision(campaign.get("board"))
+        campaign["can_undo_advance"] = can_undo_advance(campaign)
         start = (campaign.get("clock") or {}).get("start_day_of_year") or 0.0
         # A journey saved from Travel, in the campaign's dates.
         for track in campaign.get("tracks") or []:
@@ -1247,21 +1276,49 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
             days = int(_number(command.get("days"), -MAX_DAY, MAX_DAY, 1))
             before = campaign["clock"]["day"]
             campaign["clock"]["day"] = _day(campaign["clock"]["day"] + days)
+            advance = {"from_day": before, "to_day": campaign["clock"]["day"], "tokens": [], "clocks": []}
             # The world moves with the clock: clocks tied to a war or a
             # harvest move for the days that passed (never back).
             if campaign["clock"]["day"] > before and any(
                     (card.get("clock") or {}).get("driver") for card in campaign["board"]["cards"]):
                 from .living_world import drive_clocks
                 moved = drive_clocks(world_dir, campaign, before, campaign["clock"]["day"])
+                advance["clocks"] = [{"card": row["card"], "step": row["step"]} for row in moved]
                 if moved:
                     report = {"ticked": [row["title"] for row in moved], "moved": moved}
             # Each day on the clock is a day's rations and water used (or,
             # turning the clock back, given back).
             for token in campaign["tokens"]:
+                used = {"id": token["id"], "supplies_days": 0.0, "water_days": 0.0}
                 for key in ("supplies_days", "water_days"):
                     if token[key] is not None:
-                        token[key] = round(min(MAX_SUPPLY_DAYS, max(0.0, token[key] - days)), 1)
+                        left = round(min(MAX_SUPPLY_DAYS, max(0.0, token[key] - days)), 1)
+                        used[key], token[key] = round(token[key] - left, 1), left
+                if used["supplies_days"] or used["water_days"]:
+                    advance["tokens"].append(used)
+            if advance["to_day"] != before:
+                campaign["advances"] = (campaign["advances"] + [advance])[-MAX_ADVANCES:]
+        elif action == "undo_advance":
+            # Advance is its own undo step: the days go back, and with them
+            # the rations and water they used and the world clocks they moved.
+            # A move made before it is undone on its own (undo_token_move).
+            if not can_undo_advance(campaign):
+                raise ValueError("There is no advance of the clock to undo.")
+            advance = campaign["advances"].pop()
+            campaign["clock"]["day"] = advance["from_day"]
+            tokens = {token["id"]: token for token in campaign["tokens"]}
+            for used in advance["tokens"]:
+                token = tokens.get(used["id"])
+                for key in ("supplies_days", "water_days") if token else ():
+                    if token[key] is not None:
+                        token[key] = round(min(MAX_SUPPLY_DAYS, max(0.0, token[key] + used[key])), 1)
+            cards = {card["id"]: card for card in campaign["board"]["cards"]}
+            for row in advance["clocks"]:
+                clock = (cards.get(row["card"]) or {}).get("clock")
+                if clock:
+                    clock["filled"] = max(0, clock["filled"] - row["step"])
         elif action == "set_clock":
+            campaign["advances"] = []
             campaign["clock"] = _normalise_clock({**campaign["clock"], **{
                 key: command[key] for key in ("day", "start_day_of_year", "weather_shown") if key in command}})
         elif action == "set_calendar":
@@ -1272,6 +1329,7 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
             playing = next((row for row in campaign["sessions"] if row["end_day"] is None), None)
             if playing is None:
                 raise ValueError("No session is in play: start one first")
+            campaign["advances"] = []
             for key in ("summary", "rewards", "hooks"):
                 if key in command:
                     playing[key] = _text(command.get(key), 4000 if key == "summary" else 1200)
@@ -1281,6 +1339,7 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
             # now are kept as a snapshot named after it, so the board can be
             # put back to the end of any session.
             today = campaign["clock"]["day"]
+            campaign["advances"] = []
             sessions = campaign["sessions"]
             number = max((row["number"] for row in sessions), default=0) + 1
             # Secrets the party has not found yet wait for the next session:

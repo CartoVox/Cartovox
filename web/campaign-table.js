@@ -146,6 +146,7 @@
             <label class="campaign-clock-days"><span data-i18n="Days">Days</span>
               <input id="campaign-clock-days" type="number" min="1" max="3650" step="1" value="7"></label>
             <button type="button" data-tip="Advance the campaign clock by the number of days you entered." id="campaign-clock-advance" class="btn btn-ghost btn-sm" data-i18n="Advance">Advance</button>
+            <button type="button" data-tip="Take back the last advance of the clock: its days, the rations and water they used, and the clocks the world moved. A token's move is undone on its own." id="campaign-clock-undo" class="btn btn-ghost btn-sm" disabled data-i18n="Undo advance">Undo advance</button>
           </div>
           <button type="button" id="campaign-session-start" class="btn btn-ghost btn-sm"
                   title="Snapshots what the party knows, then opens a new session" data-i18n="Start the next session" data-i18n-attrs="title">Start the next session</button>
@@ -836,6 +837,7 @@
         else control.disabled = !current;
       }
       node('campaign-fog-undo').disabled = !current || !fogHistory.length;
+      node('campaign-clock-undo').disabled = !current?.can_undo_advance || playerMode();
       renderMilitary();
       syncMoveUndo(current);
       renderCalendars(current);
@@ -1115,6 +1117,11 @@
         const said = days === 1 ? t('1 day passes.') : t('{count} days pass.', {count: days});
         command({action: 'advance_clock', days}, said, {control: node('campaign-clock-advance'), working: t('Advancing…')})
           .then(result => suppliesNote(result, said));
+      });
+      node('campaign-clock-undo').addEventListener('click', () => {
+        const before = active()?.clock_label;
+        command({action: 'undo_advance'}, null, {control: node('campaign-clock-undo'), working: t('Undoing…')})
+          .then(result => { if (result) status(t('Advance undone: back to {day}, with the rations and water it used.', {day: active()?.clock_label || before})); });
       });
       node('campaign-move-advance')?.addEventListener('click', () => {
         if (moveDays < 1) return;

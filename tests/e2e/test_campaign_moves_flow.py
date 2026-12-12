@@ -86,6 +86,16 @@ def test_a_move_says_how_far_and_how_long_and_the_clock_takes_it(atlas_page):
     record = saved(atlas_page)
     assert record['clock']['day'] == day + days
     assert (record['tokens'][0]['lon'], record['tokens'][0]['lat']) == (lon, lat)
+    # QA116S round 7: Advance is its own undo step; the move is undone apart.
+    page.get_by_role('button', name='Undo advance', exact=True).click()
+    status(page, 'Advance undone')
+    record = saved(atlas_page)
+    assert record['clock']['day'] == day
+    assert (record['tokens'][0]['lon'], record['tokens'][0]['lat']) == (lon, lat)
+    expect(page.get_by_role('button', name='Undo advance', exact=True)).to_be_disabled()
+    page.locator('[data-token-undo]').click()
+    status(page, 'Last recorded token move undone')
+    assert (saved(atlas_page)['tokens'][0]['lon'], saved(atlas_page)['tokens'][0]['lat']) != (lon, lat)
 
 
 def test_end_session_drafts_what_happened_from_the_table(atlas_page):
