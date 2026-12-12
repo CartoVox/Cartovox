@@ -311,6 +311,30 @@ def test_first_dossier_in_a_new_session_reuses_cyclone_tracks_until_weather_chan
     assert len(reads) == 3
 
 
+def test_speculative_cyclone_reads_neither_create_nor_replace_a_kept_grid(tmp_path):
+    from world import kept_answers
+
+    _world(tmp_path)
+    folder = str(tmp_path)
+    cache = tmp_path / kept_answers.KEPT_DIR
+    before = hm.cyclones(folder)
+    assert not cache.exists()
+    hm.keep_cyclones(folder)
+    bundle, = cache.glob("cyclone-passages-*.npz")
+    original = bundle.read_bytes()
+
+    # A rebuild can inspect a changed climate before validation fails.
+    sheet = tmp_path / "weather_sheet.json"
+    sheet.write_text('{"frequency":"high"}')
+    hm.cyclones(folder)
+    assert bundle.read_bytes() == original
+    sheet.unlink()
+    hm._cyclones_cached.cache_clear()
+    restored = hm.cyclones(folder)
+    for key in ("passages", "severe"):
+        assert restored[key].tobytes() == before[key].tobytes()
+
+
 def test_storm_dust_does_not_turn_cached_freshwater_into_a_salt_pan(tmp_path, monkeypatch):
     fields = _world(tmp_path)
     fields['lake_regime_id'] = np.zeros((H, W), dtype=np.int8)

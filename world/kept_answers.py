@@ -353,6 +353,18 @@ def _write_arrays(path: str, key: str, arrays: dict) -> None:
         pass
 
 
+def read_input_arrays(world_dir: str, name: str, inputs: tuple[str, ...]) -> dict | None:
+    """Read a renderer's kept grids without writing on a miss.
+
+    A speculative rebuild can render against unpublished inputs. Only its
+    successful warm-up may replace the previous world's answer.
+    """
+    path = _arrays_path(world_dir, name, None)
+    if not os.path.isfile(path):
+        return None
+    return _read_arrays(path, _key(files_stamp(world_dir, inputs=inputs), name, None))
+
+
 def kept_arrays(world_dir: str, name: str, build: Callable[[], dict], *, parts: Any = None,
                 roots: Iterable[str] = (), inputs: tuple[str, ...] | None = None) -> dict:
     """``build()``'s named arrays, or the ones it gave for the same saved files.
@@ -483,7 +495,7 @@ def warm(world_id: str, world_dir: str, log: Callable[[str], None] | None = None
                 with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
                     has_cyclones = hazard_maps.available(data.files, "tropical_cyclones")
                 if has_cyclones:
-                    hazard_maps.cyclones(world_dir)
+                    hazard_maps.keep_cyclones(world_dir)
     except Exception as exc:  # noqa: BLE001 - the Gazetteer can measure these on demand
         if log:
             log(f"[open] Gazetteer readings were not kept ahead of the first open: {exc}")
@@ -546,7 +558,7 @@ def warm_dossiers_when_quiet(world_dir: str, log: Callable[[str], None] | None =
                    lambda folder: gazetteer._World(folder).routes_by_endpoint,
                    gazetteer.warm_place_cells]
         for view, read in (("storm_climate", hazard_maps.storms),
-                           ("tropical_cyclones", hazard_maps.cyclones),
+                           ("tropical_cyclones", hazard_maps.keep_cyclones),
                            ("seismic_hazard", hazard_maps.seismic),
                            ("tsunami_exposure", hazard_maps.tsunami),
                            ("snow_depth", hazard_maps.snow),

@@ -1001,18 +1001,29 @@ def storms(world_dir: str) -> Dict[str, np.ndarray]:
 # ---------------------------------------------------------------------------
 
 # load_year, the planet's rotation and the author's weather options.
+_CYCLONE_CACHE = "cyclone-passages"
 _CYCLONE_INPUTS = ("world_data.npz", "world_config.json", "orbital_forcing.json", "weather_sheet.json")
 
 
 @lru_cache(maxsize=4)
 def _cyclones_cached(world_dir: str, stamp: tuple) -> Dict[str, np.ndarray]:
-    from .kept_answers import kept_arrays
+    from .kept_answers import read_input_arrays
 
-    # A dossier needs the same decades of tracks as the map. Keep the two
-    # counted grids across sessions so a first click does not trace them again.
-    saved = kept_arrays(world_dir, "cyclone-passages", lambda: _draw_cyclones(world_dir),
-                        inputs=_CYCLONE_INPUTS)
+    saved = read_input_arrays(world_dir, _CYCLONE_CACHE, _CYCLONE_INPUTS)
+    if saved is None:
+        return _draw_cyclones(world_dir)
     return {**saved, "years": int(saved["years"])}
+
+
+def keep_cyclones(world_dir: str) -> None:
+    """Prime the session and keep the grids under the warm-up's document lock."""
+    from .kept_answers import arrays_held, kept_arrays
+
+    if arrays_held(world_dir, _CYCLONE_CACHE, inputs=_CYCLONE_INPUTS):
+        cyclones(world_dir)
+    else:
+        kept_arrays(world_dir, _CYCLONE_CACHE, lambda: cyclones(world_dir),
+                    inputs=_CYCLONE_INPUTS)
 
 
 def _draw_cyclones(world_dir: str) -> Dict[str, Any]:
