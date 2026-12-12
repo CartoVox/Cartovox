@@ -38,15 +38,22 @@ def _map_file(world_dir: str) -> str:
 def _timeline(world_dir: str) -> List[str]:
     """The canon history, era by era, with the years the Chronicle gives."""
     from .historical_maps import load_historical_map
+    from .player_chronicle import _engine_era, _is_private, player_prose
     lines: List[str] = []
     for era in load_historical_map(world_dir, branch="canon").get("eras") or []:
-        events = [event for event in era.get("events") or [] if event.get("canon_status") != "generated_proposal"]
-        if not events and not era.get("summary"):
+        if _is_private(era):
+            continue
+        # Readers get what the player chronicle gives: no hidden events or
+        # secret blocks, and none of the engine's working.
+        events = [event for event in era.get("events") or []
+                  if event.get("canon_status") != "generated_proposal" and not _is_private(event)]
+        summary = player_prose(era.get("summary") or "", engine=_engine_era(era))
+        if not events and not summary:
             continue
         years = era.get("year_label") or ""
         lines += [f"## {era.get('title') or 'An era'}" + (f" ({years})" if years and years != "Undated" else ""), ""]
-        if era.get("summary"):
-            lines += [str(era["summary"]), ""]
+        if summary:
+            lines += [summary, ""]
         for event in sorted(events, key=lambda row: (row.get("year") is None, row.get("year") or 0)):
             when = ""
             if isinstance(event.get("year"), int):
@@ -54,8 +61,9 @@ def _timeline(world_dir: str) -> List[str]:
                 last = event.get("end_year") - 1 if isinstance(event.get("end_year"), int) else None
                 when = f"Year {event['year']}" + (f"–{last}" if last is not None and last > event["year"] else "") + " — "
             text = f"- {when}**{event.get('title') or 'An event'}**"
-            if event.get("description"):
-                text += f": {event['description']}"
+            description = player_prose(event.get("description") or "")
+            if description:
+                text += f": {description}"
             lines.append(text)
         lines.append("")
     return lines
