@@ -1489,9 +1489,15 @@
 
       function paint(host, markup) {
         if (markup === lastMarkup) return;
+        // A second reading can arrive while the author is operating a fold
+        // with the keyboard. Replace its summary without losing their place.
+        const active = doc.activeElement;
+        const key = active?.matches?.('summary') && host.contains(active)
+          ? active.parentElement.dataset.fold : null;
         const restore = keepScroll(host);
         host.innerHTML = markup;
         lastMarkup = markup;
+        if (key) host.querySelector(`[data-fold="${key}"] > summary`)?.focus({ preventScroll: true });
         restore();
       }
 

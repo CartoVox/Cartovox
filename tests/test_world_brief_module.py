@@ -329,10 +329,16 @@ def test_what_the_search_checks_says_which_checks_no_world_ocean_leaves_out():
       (async()=>{
         await controller.readThesis();
         const dry=controls['brief-thesis-reading'].innerHTML;
+        const host=controls['brief-thesis-reading'];
+        const summary={matches:selector=>selector==='summary',parentElement:{dataset:{fold:'search-checks'} } };
+        document.activeElement=summary;
+        host.contains=el=>el===summary;
+        let refocused;
+        host.querySelector=selector=>({focus:()=>{refocused=selector;} });
         await controller.readThesis();
         const ocean=controls['brief-thesis-reading'].innerHTML;
         controller.dispose();
-        process.stdout.write(JSON.stringify({dry,ocean}));
+        process.stdout.write(JSON.stringify({dry,ocean,refocused}));
       })();
     """)
     assert '<p data-checks-left-out="dry">No world ocean: the land is &lt;one&gt; mass.' in result["dry"]
@@ -340,6 +346,7 @@ def test_what_the_search_checks_says_which_checks_no_world_ocean_leaves_out():
             'No overwhelming landmass (≤ 82%).</p>') in result["dry"]
     assert 'What the search checks' in result["dry"]
     assert 'data-checks-left-out' not in result["ocean"]
+    assert result["refocused"] == '[data-fold="search-checks"] > summary'
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
