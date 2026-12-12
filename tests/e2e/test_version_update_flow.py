@@ -177,12 +177,13 @@ def test_a_world_an_older_build_made_is_updated_and_its_previous_version_kept(at
         assert "Continents and coasts may come out differently:" in description
         # ...the newest eight changes as lists under their releases' names,
         # and the older rest counted, pointing at the release notes.
-        from world.build_stamp import GENERATOR_CHANGES, GENERATOR_EPOCH
-        lacking = [row for row in GENERATOR_CHANGES if 1 < row[0] <= GENERATOR_EPOCH]
+        # The plan excludes changes for other world kinds (425613c35).
+        from world.build_stamp import changes_since
+        lacking = changes_since(_read(world_dir / "world_config.json"))
         headings = notes.locator("h3").all_inner_texts()
-        assert headings[0] == lacking[-1][1]
+        assert headings[0] == lacking[-1]["release"]
         first = notes.locator("section").first.locator("li").first.inner_text()
-        assert first == lacking[-1][2]
+        assert first == lacking[-1]["text"]
         assert notes.locator("li").count() == 8
         assert notes.locator(".version-update-more").inner_text() == (
             f"…and {len(lacking) - 8} more changes (see Settings › Release notes)")
