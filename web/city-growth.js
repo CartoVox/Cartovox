@@ -56,7 +56,7 @@ export function growthSteps(doc,{cache=new Map()}={}){
   const eraIndex=new Map(eras.map((e,i)=>[e.id,i]));
   const steps=read.stages.map((st,k)=>({id:st.id,title:st.name,era:eraIndex.get(st.era)??null,people:st.people,buildings:st.buildings,
    built:st.built,walls:st.walls,burnt:st.burnt,fire:st.fire,...(years?{years:years[k],events:events[k]}:{})}));
-  return {kind:'stages',steps,total:read.total,later:read.later,burntAt:read.burntAt,chronicle,nucleus:plan.growth.nucleus,planned:!!plan.growth.planned};
+  return {kind:'stages',steps,total:read.total,later:read.later,marketsAt:read.marketsAt,burntAt:read.burntAt,chronicle,nucleus:plan.growth.nucleus,planned:!!plan.growth.planned};
  }
  const districts=plan.districts.filter(d=>d.type!=='network');
  const total=districts.reduce((n,d)=>n+(d.counts?.buildings||0),0);
@@ -145,6 +145,13 @@ export class GrowthMask extends FrameLayer{
   // Later ground first, its edge widened a little so no street or wall line peeks out.
   if(rings.length)svgNode('path',{d:pathOf(rings),fill:style.countryside,stroke:style.countryside,'stroke-width':6,'stroke-linejoin':'round','data-growth':'later'},this.world);
   if(lines.length)svgNode('path',{d:pathOf(lines,false),fill:'none',stroke:style.countryside,'stroke-width':14,'stroke-linecap':'round','stroke-linejoin':'round','data-growth':'later-lines'},this.world);
+  // Cover the finished paving only while the market is still a common.
+  for(const {site,ring} of growth.marketsAt?.(k)||[]){
+   const early=ring!==site;
+   if(early)svgNode('path',{d:pathOf([site]),fill:style.countryside,stroke:style.countryside,'stroke-width':1},this.world);
+   svgNode('path',{d:pathOf([ring]),fill:early?style.wards.market||style.lot:'none',stroke:style.ink,
+    'stroke-width':1,'vector-effect':'non-scaling-stroke','data-growth':'market'},this.world);
+  }
   // A quarter a sack or a fire burnt in this stage: its buildings as ruins.
   const burnt=growth.burntAt?.(k)||[];
   if(burnt.length)svgNode('path',{d:pathOf(burnt),fill:style.ink||'#3b2f2a','fill-opacity':.55,stroke:style.ink||'#3b2f2a','stroke-width':1,'vector-effect':'non-scaling-stroke','data-growth':'burnt'},this.world);

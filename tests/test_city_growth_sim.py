@@ -259,3 +259,30 @@ out({sum,placed,total,expected,people:stages.map(s=>s.people),standing:stages.ma
     assert rows["people"][-1] == rows["placed"]
     assert rows["standing"] == [sum(rows["built"][:i+1]) for i in range(len(rows["built"]))]
     assert sum(rows["built"]) == rows["total"]
+
+
+def test_the_hamlet_market_widens_on_its_own_ground_in_the_town():
+    rows = run("""
+const {datedStages}=await import('./web/cartovox-city-growth-view.js');
+const {growthSteps}=await import('./web/city-growth.js');
+const r=recipeFor(5000,{seed:1});
+r.worldContext={version:1,design:{forest_fraction:.2,farm_fraction:.5},
+ chronicle:{founded:812,present:1460,basis:'chronicle',events:[]}};
+const D=await city.generateCity({version:1,recipe:r}),before=await doc.packForSave(D);
+const growth=growthSteps(D),index=new Map(),map=datedStages(D,{index});
+const area=ring=>Math.abs(ring.reduce((a,[x,y],i)=>{
+ const [u,v]=ring[(i+1)%ring.length];return a+x*v-y*u;
+},0))/2;
+const sizes=growth.steps.map((step,k)=>{
+ const squares=growth.marketsAt(k);
+ assert.deepEqual(squares,map.marketsAt(k));
+ assert.equal(squares.length,1);
+ const {ring,site}=squares[0];
+ return [area(ring),area(site)];
+});
+assert.deepEqual(await doc.packForSave(D),before);
+out(sizes);
+""")
+    hamlet, market, present = rows
+    assert 0 < hamlet[0] < market[0] == present[0]
+    assert hamlet[1] == market[1] == present[0]

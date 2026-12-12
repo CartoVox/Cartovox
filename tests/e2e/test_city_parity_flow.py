@@ -203,14 +203,19 @@ def test_the_city_grows_through_its_stages_from_a_hamlet_with_their_walls(atlas_
     # eras close; everything readable in the panel at this window size.
     standing = page.evaluate(f'{PANELS}.growth.steps.map(s=>s.buildings)')
     assert all(a < b for a, b in zip(standing, standing[1:])) and standing[0] < 0.02 * standing[-1]
+    markets = 0
     for k in range(1, steps):
         page.locator('#city-growth-step').fill(str(k + 1))
         page.locator('#city-growth-title').filter(has_text=f'{k + 1} of {steps} · {names[k]}').wait_for()
         walls = page.evaluate(f'{PANELS}.growth.steps[{k}].walls.length')
         if k < steps - 1:
             assert page.locator('.city-growth-mask [data-growth="walls"]').count() == walls
+            count = page.evaluate(f'{PANELS}.growth.marketsAt({k}).length')
+            assert page.locator('.city-growth-mask [data-growth="market"]').count() == count
+            markets += count
         title = page.locator('#city-growth-title')
         assert title.evaluate('e=>e.scrollWidth<=e.clientWidth+1'), names[k]
+    assert markets > 0
     assert page.evaluate(f'{PANELS}.growth.steps.at(-2).walls.length') >= 1
     page.locator('#city-growth-step').fill('1')
     assert page.locator('#city-growth-keep').is_visible()

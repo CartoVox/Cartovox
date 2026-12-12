@@ -90,7 +90,7 @@ export function readStages(doc,{cache=new Map(),events=[],years=null,index=null}
   if(!chunk){chunk=decodeChunk(bytes);cache.set(d.id,{sha:d.sha256,chunk});}
   return chunk;
  };
- const buildings=[],blocks=[],streets=[];
+ const buildings=[],blocks=[],streets=[],markets=[];
  const perDistrict=new Map();
  for(const d of plan.districts){
   const chunk=decode(d);
@@ -116,12 +116,21 @@ export function readStages(doc,{cache=new Map(),events=[],years=null,index=null}
    if(block>=0)firstOfBlock.set(block,Math.min(firstOfBlock.get(block)??last,s));
   }
   if(d.type!=='network')perDistrict.set(d.id,mine);
-  const bl=chunk.blocks;
+  const bl=chunk.blocks,market=chunk.enums['blocks.ward']?.indexOf('market')??-1;
   for(let i=0;i<(bl?.count||0);i++){
    let s=firstOfBlock.get(i);
    if(s===undefined){s=stageAt(centroid(bl.coords,bl.offsets,i,origin));if(s<0)s=own;}
-   if(rows)rows.blocks[i]=s;
-   else blocks.push({stage:s,ring:ringOf(bl.coords,bl.offsets,i,origin)});
+   // An open market starts as a small common around the future cross
+   // or fountain. At the next expansion it takes the whole saved square.
+   // Leave built-up wards and the final plan exactly as drawn.
+   if(market>=0&&bl.ward[i]===market&&!firstOfBlock.has(i)&&s<last){
+    const site=ringOf(bl.coords,bl.offsets,i,origin);
+    const [x,y]=centroid(bl.coords,bl.offsets,i,origin);
+    const common=site.map(([u,v])=>[(u+x)/2,(v+y)/2]);
+    markets.push({stage:s,site,common});
+    if(rows)rows.blocks[i]=s+1; // The map paints the common in its place until then.
+   }else if(rows)rows.blocks[i]=s;
+   if(!rows)blocks.push({stage:s,ring:ringOf(bl.coords,bl.offsets,i,origin)});
   }
   const st=chunk.streets;
   for(let i=0;i<(st?.count||0);i++){
@@ -202,6 +211,7 @@ export function readStages(doc,{cache=new Map(),events=[],years=null,index=null}
  return {stages,total,
   later:k=>({rings:[...blocks.filter(b=>b.stage>k).map(b=>b.ring),...buildings.filter(b=>b.stage>k).map(b=>b.ring)],
    lines:[...streets.filter(s=>s.stage>k).map(s=>s.line),...walls.filter(w=>wallStage(w)>k).map(wallLine).filter(Boolean)]}),
+  marketsAt:k=>markets.filter(m=>k>=m.stage).map(m=>({site:m.site,ring:k===m.stage?m.common:m.site})),
   burntAt:k=>(burntIn.get(k)?.buildings||[]).map(b=>b.ring),
   burntBuildings:k=>burntIn.get(k)?.buildings||[],
   buildings};

@@ -24,14 +24,18 @@ const KEEP=3;
 function past(view,k){
  if(!view.history){
   const index=new Map(),read=datedStages(view,{index});
-  const stages=read.stages.map((stage,i)=>({...stage,ruins:read.burntAt(i)}));
+  const stages=read.stages.map((stage,i)=>({...stage,ruins:read.burntAt(i),markets:read.marketsAt(i)}));
   view.history={index,stages};
  }
  return {index:view.history.index,stage:view.history.stages[k]};
 }
 
 function overlays(ops,stage,style){
- const ink=styleFor(style).ink;
+ const {ink,wards,lot}=styleFor(style);
+ for(const {site,ring} of stage.markets){
+  ops.push({layer:LAYERS.blockDetail,kind:'polygons',fill:ring===site?null:wards.market||lot,
+   stroke:ink,width:.45,minPx:1,source:{rings:[ring]}});
+ }
  if(stage.ruins.length)ops.push({layer:LAYERS.symbols,kind:'polygons',fill:ink,alpha:.55,source:{rings:stage.ruins}});
  for(const wall of stage.walls){
   const line=wall.ring||wall.circuit||wall.points||wall.polygon||wall.line;
