@@ -21,6 +21,9 @@
  *   the founding (a ford town's far bridgehead in the founding itself: both ends of the
  *   crossing are as old as the ford).
  *
+ * The stages are finer than the eras (growthStages): a hamlet, then the market town, the
+ * eras between, and for a larger town its faubourgs out of the gates before its suburbs.
+ *
  * Every cell keeps the era that reached it, and the rest of the planner (arterials,
  * districts, fill) builds the finished town on it as before. Pure and deterministic: the
  * grid, the seed and the eras give the same town, ties broken by cell index.
@@ -28,13 +31,22 @@
 import {travel,bridgeSpan,roughness,growFootprint,nearestBuildable} from './cartovox-city-footprint.js';
 import * as Det from './cartovox-settlement-math.js';
 
+/** Whether a town was laid out at its founding (a grid on its main road) rather than grown:
+    the recipe's grid layout, or a founding the world's history makes a planned one
+    (settlement.planned, world/settlement_context.py). */
+export function plannedTown(recipe){
+ return recipe?.layout==='grid'||recipe?.settlement?.planned===true;
+}
+
 /** Nucleus kinds, as the lore names them. */
 export const NUCLEUS_KINDS=['harbour','ford','castle','temple','crossroads'];
 /** How much cheaper (as a share of the cost) growth runs along a road in era k = 1, 2, 3…
     (the founding has none: a hamlet is a cluster, not a ribbon). */
-export const RIBBON=[0,.75,.55,.35];
+export const RIBBON=[0,.9,.55,.35];
 /** Half-width of a road's corridor, metres: a frontage lot and its yard either side. */
 export const CORRIDOR_M=70;
+/* A cell on a road's corridor (within CORRIDOR_M of its line): exp(-1). */
+const GATE_NEAR=Det.exp(-1);
 
 const deg=b=>b*Math.PI/180;
 const unit=b=>[Det.sin(deg(b)),-Det.cos(deg(b))];
@@ -118,19 +130,29 @@ export function growthLines(nucleus,bearings,centres,reach){
  return lines;
 }
 
-/* Per-cell multiplier on the travel cost for era k: the seed's roughness, cheaper along
-   the growth lines by RIBBON[k]. */
-function eraCost(grid,rough,lines,step){
- const ribbon=RIBBON[Math.min(step,RIBBON.length-1)];
- if(!ribbon||!lines.length)return rough;
- const out=new Float32Array(grid.n);
- for(let r=0;r<grid.rows;r++)for(let c=0;c<grid.cols;c++){
-  const i=r*grid.cols+c,p=[grid.origin[0]+(c+.5)*grid.cell,grid.origin[1]+(r+.5)*grid.cell];
+/* Each cell's nearness to the growth lines, exp(-(d/CORRIDOR_M)^2) (1 on a line, 0 far
+   from every one), for the cells `ok` says may grow; computed once a town. */
+function lineNearness(grid,lines,ok){
+ const near=new Float32Array(grid.n);
+ if(!lines.length)return near;
+ for(let i=0;i<grid.n;i++){
+  if(!ok(i))continue;
+  const c=i%grid.cols,r=(i-c)/grid.cols,p=[grid.origin[0]+(c+.5)*grid.cell,grid.origin[1]+(r+.5)*grid.cell];
   let d=Infinity;
   for(const [a,b] of lines)d=Math.min(d,segmentDistance(p,a,b));
-  const q=d/CORRIDOR_M,near=Det.exp(-q*q);
-  out[i]=rough[i]*(1-ribbon*near);
+  const q=d/CORRIDOR_M;
+  near[i]=q<4?Det.exp(-q*q):0;
  }
+ return near;
+}
+
+/* Per-cell multiplier on the travel cost for a stage: the seed's roughness, cheaper
+   along the growth lines by RIBBON[step]. */
+function eraCost(grid,rough,near,step){
+ const ribbon=RIBBON[Math.min(step,RIBBON.length-1)];
+ if(!ribbon)return rough;
+ const out=new Float32Array(grid.n);
+ for(let i=0;i<grid.n;i++)out[i]=rough[i]*(1-ribbon*near[i]);
  return out;
 }
 
@@ -149,33 +171,80 @@ function plannedOrder(grid,nucleus,bearing,reachable){
  return cells.map(p=>p[1]);
 }
 
-/* How much cheaper growth runs along a road in era k: none while the town is walled
-   (it fills its circuit first), then RIBBON's steps for the eras outside the gates, the
-   faubourgs strung along the roads out of them. */
-function ribbonStep(eras,k){
- let walled=0;
- eras.forEach((era,i)=>{if(era.walled)walled=i;});
- return k<=walled?0:k-walled;
+/** About how many people the hamlet a town began as held. */
+export const HAMLET_PEOPLE=300;
+
+/**
+ * The stages a town grew through: finer than its eras, each a part of one. The first era
+ * begins as a hamlet (about HAMLET_PEOPLE people, never more than half the era) and the
+ * rest of it is the market town; a town of more than 20,000 whose last era stands outside
+ * any wall has its faubourgs strung along the roads out of the gates before its suburbs
+ * fill the ground between them. Every other era is one stage. [{id, name, era (index),
+ * part (of the era's ground)}]. The eras themselves (walls, densities, districts) are
+ * untouched: a stage only says when a cell was built.
+ */
+export function growthStages(eras,population){
+ const out=[];
+ const lastWalled=eras.reduce((k,era,i)=>era.walled?i:k,-1);
+ eras.forEach((era,k)=>{
+  if(k===0){
+   const people=Math.max(1,era.share*population);
+   const part=Math.max(.05,Math.min(.5,HAMLET_PEOPLE/people));
+   out.push({id:`${era.id}-hamlet`,name:'Hamlet',era:0,part});
+   if(eras.length>1||part<.5)out.push({id:era.id,name:era.name==='Old town'?'Market town':era.name,era:0,part:1-part});
+   return;
+  }
+  if(k===eras.length-1&&k>lastWalled&&population>20000){
+   out.push({id:`${era.id}-faubourgs`,name:'Faubourgs',era:k,part:.25},{id:era.id,name:era.name,era:k,part:.75});
+   return;
+  }
+  out.push({id:era.id,name:era.name,era:k,part:1});
+ });
+ return out;
+}
+
+/* How much cheaper growth runs along a road in stage s: none while the town is walled
+   (it fills its circuit first) and none for the hamlet, then RIBBON's steps for the
+   stages outside the gates, the faubourgs strung along the roads out of them. */
+function ribbonStep(eras,stages,s){
+ const lastWalled=eras.reduce((k,era,i)=>era.walled?i:k,-1);
+ if(s===0||stages[s].era<=lastWalled)return 0;
+ let step=0;
+ for(let j=1;j<=s;j++)if(stages[j].era>lastWalled)step++;
+ return step;
 }
 
 /**
- * Grow the town era by era. The town it grows into is the footprint the planner always
- * grew (growFootprint over `centres`, the market, a harbour, bridgeheads, villages): its
- * ground, its banks, its bridges and how many people each era houses are as they were.
- * What the eras now say is how the town got there: each era takes as many of those cells
- * as the sweep gave it, in the order a town grows (from `nucleus`, the edge outward, along
- * its roads outside the walls), so era 0 is the hamlet at its beginning, not a ring.
- * `planned` lays the founding out square on the main road. Returns growFootprint's answer
- * ({inside, era, capacity, placed, reached, need}) with `from` (the cell each was reached
- * from), `nucleus`, `lines` and, per era, the cells it added (`added`).
+ * Grow the town stage by stage. The town it grows into is the footprint the planner
+ * always grew (growFootprint over `centres`, the market, a harbour, bridgeheads,
+ * villages), or `footprint` ({inside, era}) when the caller has one: its ground, its
+ * banks, its bridges and how many cells each era holds are as they were. What the stages
+ * say is how the town got there: each takes its part of its era's cells in the order a
+ * town grows (from `nucleus`, the edge outward, along its roads outside the walls), so the
+ * first is the hamlet the town began as, not a ring. `stages` from growthStages unless
+ * given; `planned` lays the founding out square on the main road. Returns {inside, era,
+ * capacity, placed, reached, need} as growFootprint does, with `stage` (per cell, -1
+ * outside), `stages`, `from` (the cell each was reached from), `nucleus`, `lines` and the
+ * cells each stage added (`added`). `weight` (per cell) counts a stage's share in what
+ * the cells hold rather than in cells: a town planned whole counts its buildings.
  */
-export function growEras(grid,{nucleus,centres=[],population,eras,gross=1,links=[],seed=0,recipe=null,planned=false}){
+export function growEras(grid,{nucleus,centres=[],population,eras,gross=1,links=[],seed=0,recipe=null,planned=false,stages=null,footprint=null,weight=null}){
  const cellHa=grid.cell*grid.cell/10000;
  if(!centres.length)centres=[{point:nucleus.point,start:0}];
- const whole=growFootprint(grid,{centres,population,eras,gross,links,seed});
- const counts=eras.map(()=>0);
- for(let i=0;i<grid.n;i++)if(whole.inside[i])counts[whole.era[i]]++;
- const era=new Int8Array(grid.n).fill(-1),capacity=new Float32Array(grid.n),inside=new Uint8Array(grid.n);
+ const whole=footprint||growFootprint(grid,{centres,population,eras,gross,links,seed});
+ stages=stages||growthStages(eras,population);
+ // How many cells each era holds: the footprint's own eras, or the counts given with a
+ // footprint that has none (a town planned whole, cartovox-city-town-growth.js).
+ const counts=Array.isArray(whole.counts)?[...whole.counts]:eras.map(()=>0);
+ if(!Array.isArray(whole.counts))for(let i=0;i<grid.n;i++)if(whole.inside[i])counts[whole.era[i]]++;
+ // Each stage's share of its era's cells, the era's last stage taking what is left.
+ const want=stages.map(()=>0);
+ eras.forEach((era,k)=>{
+  const mine=stages.map((st,s)=>st.era===k?s:-1).filter(s=>s>=0);
+  let left=counts[k];
+  mine.forEach((s,j)=>{want[s]=j===mine.length-1?left:Math.min(left,Math.round(counts[k]*stages[s].part));left-=want[s];});
+ });
+ const era=new Int8Array(grid.n).fill(-1),stage=new Int8Array(grid.n).fill(-1),capacity=new Float32Array(grid.n),inside=new Uint8Array(grid.n);
  // The cell each was reached from (-1 for where a centre began): the way the town grew.
  const from=new Int32Array(grid.n).fill(-1);
  const rough=roughness(grid,seed),maxSpan=bridgeSpan(population);
@@ -183,20 +252,26 @@ export function growEras(grid,{nucleus,centres=[],population,eras,gross=1,links=
  const reach=Det.hypot(grid.cols*grid.cell,grid.rows*grid.cell);
  const others=centres.map(c=>c.point).filter(p=>Det.hypot(p[0]-nucleus.point[0],p[1]-nucleus.point[1])>grid.cell);
  const lines=growthLines(nucleus.point,bearings,others,reach);
- const added=eras.map(()=>0);
+ const added=stages.map(()=>0),got=stages.map(()=>0);
  const ok=i=>whole.inside[i]===1;
- const take=(i,k)=>{inside[i]=1;era[i]=k;capacity[i]=eras[k].density*cellHa;added[k]++;};
- const done={inside,era,capacity,from,need:whole.need,nucleus,lines,added};
+ let near=null;
+ const nearness=()=>near||(near=lineNearness(grid,lines,ok));
+ // What a stage's count is of: cells, or (`weight`, per cell) the buildings standing in them.
+ const take=(i,s)=>{const k=stages[s].era;inside[i]=1;era[i]=k;stage[i]=s;capacity[i]=eras[k].density*cellHa;added[s]++;got[s]+=weight?weight[i]:1;};
  const start=nearestCell(grid,nucleus.point,ok);
- if(start<0)return {...whole,...done,inside:whole.inside,era:whole.era,capacity:whole.capacity,placed:whole.placed,reached:whole.reached};
- for(let k=0;k<eras.length;k++){
-  if(!counts[k])continue;
-  if(k===0&&planned){
+ const done=(placed,reached)=>({inside,era,stage,stages,capacity,from,placed,reached,need:whole.need,nucleus,lines,added});
+ if(start<0){
+  // No ground at all: the footprint as it grew, each era one stage.
+  return {...whole,stage:whole.era||new Int8Array(grid.n).fill(-1),stages:eras.map((e,k)=>({id:e.id,name:e.name,era:k,part:1})),from,nucleus,lines,added:counts};
+ }
+ for(let s=0;s<stages.length;s++){
+  if(!want[s])continue;
+  if(s===0&&planned){
    // The founding grid: as far as travel reaches from the nucleus (so it never jumps a
    // river or a cliff), in rectangle order.
    const near=travel(grid,[{cell:start,start:0}],{maxSpan,links,rough,allowed:ok});
    for(const i of plannedOrder(grid,nucleus.point,bearings[0]??0,near.done)){
-    if(added[0]>=counts[0])break;
+    if(got[0]>=want[0])break;
     take(i,0);from[i]=near.pred[i];
    }
    continue;
@@ -205,34 +280,46 @@ export function growEras(grid,{nucleus,centres=[],population,eras,gross=1,links=
   if(!added.some(Boolean)){
    sources.push({cell:start,start:0});
    // A ford town begins at both ends of its crossing: the far bank's bridgehead is as old
-   // as the market (with the head start the sweep always gave it).
+   // as the market.
    if(nucleus.kind==='ford')for(const c of centres)if(c.kind==='bridgehead'){
     const cell=nearestCell(grid,c.point,ok);
-    if(cell>=0)sources.push({cell,start:c.start||0});
+    if(cell>=0)sources.push({cell,start:0});
    }
   }
   else{
-   for(let i=0;i<grid.n;i++)if(inside[i])sources.push({cell:i,start:0});
+   // The first stage outside the walls grows out of the gates: from where the town meets
+   // its roads, not from its whole edge (else the faubourgs are a ring, not ribbons).
+   const gates=ribbonStep(eras,stages,s)===1&&lines.length;
+   for(let i=0;i<grid.n;i++)if(inside[i]&&(!gates||nearness()[i]>=GATE_NEAR))sources.push({cell:i,start:0});
+   if(gates&&!sources.length)for(let i=0;i<grid.n;i++)if(inside[i])sources.push({cell:i,start:0});
    // The town's other centres begin growing after the founding: a harbour quarter, a
    // bridgehead over the river, a village the town will swallow (its head start kept).
+   const first=stages.findIndex((st,j)=>j>0&&want[j]>0)===s;
    for(const c of centres){
     const cell=nearestCell(grid,c.point,ok);
-    if(cell>=0&&!inside[cell])sources.push({cell,start:(c.start||0)*(k===1?1:.5)});
+    // (A ford's far bridgehead is the founding's other end: no later than the market.)
+    const late=nucleus.kind==='ford'&&c.kind==='bridgehead'&&stages[s].era===0?0:(c.start||0)*(first?1:.5);
+    if(cell>=0&&!inside[cell])sources.push({cell,start:late});
    }
   }
-  const cost=eraCost(grid,rough,lines,ribbonStep(eras,k)),taken=[];
+  const step=ribbonStep(eras,stages,s),cost=step?eraCost(grid,rough,nearness(),step):rough,taken=[];
   const run=travel(grid,sources,{maxSpan,links,rough:cost,allowed:ok,limit:i=>{
-   if(!inside[i]){take(i,k);taken.push(i);}
-   return added[k]>=counts[k];
+   if(!inside[i]){take(i,s);taken.push(i);}
+   return got[s]>=want[s];
   }});
   for(const i of taken)from[i]=run.pred[i];
  }
- // Ground no era's travel reached (cut off from every centre): the last era's, each cell
- // its own beginning.
- for(let i=0;i<grid.n;i++)if(ok(i)&&!inside[i])take(i,eras.length-1);
+ // Ground no stage's travel reached (cut off from every centre): its era's last stage,
+ // each cell its own beginning.
+ for(let i=0;i<grid.n;i++)if(ok(i)&&!inside[i]){
+  const k=whole.era?whole.era[i]:eras.length-1;
+  let s=stages.length-1;
+  for(let j=0;j<stages.length;j++)if(stages[j].era===k)s=j;
+  take(i,s);
+ }
  let placed=0;
  for(let i=0;i<grid.n;i++)placed+=capacity[i];
- return {...done,placed,reached:placed>=whole.need*.995};
+ return done(placed,!(whole.need>0)||placed>=whole.need*.995);
 }
 
 /* The cell of `ok` nearest `point` (ties by index), or -1. */
@@ -253,18 +340,18 @@ function nearestCell(grid,point,ok){
 }
 
 /** Whether every cell was reached from the town as it stood: following `from` from a
-    cell of era k leads, through cells of era k, to a cell of an earlier era or to a
+    cell of stage k leads, through cells of stage k, to a cell of an earlier stage or to a
     centre the town grew from, never out of the footprint. The invariant that a town grows
     from its edge (over a bridge or a stair where the travel crossed one). */
 export function erasGrowFromEdge(foot){
  for(let i=0;i<foot.inside.length;i++){
   if(!foot.inside[i])continue;
-  const k=foot.era[i];
+  const when=foot.stage||foot.era,k=when[i];
   let u=i,steps=0;
   while(foot.from[u]>=0&&steps++<foot.inside.length){
    const v=foot.from[u];
-   if(!foot.inside[v]||foot.era[v]>k)return false;
-   if(foot.era[v]<k)break;
+   if(!foot.inside[v]||when[v]>k)return false;
+   if(when[v]<k)break;
    u=v;
   }
  }

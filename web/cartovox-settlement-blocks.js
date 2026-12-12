@@ -71,7 +71,7 @@ export const BURGAGE={...WARDS.townhouse,lot:420,sigma:.22,coverage:.22,setback:
     shambles away from the market square, the guild halls by it. */
 export const TRADES=['tannery','smithy','shambles','guild'];
 /* The wards a trade's quarter may take over: ordinary houses and workshops, never the
-   market, a church, a manor or open ground. */
+   market, a church, a manor or open ground (and a tanyard, works too). */
 const TRADE_FROM=new Set(['residential','craft','townhouse','slum','docks','warehouse','suburb']);
 
 /**
@@ -86,7 +86,8 @@ export function tradeQuarters(blocks,anchors,water=[]){
  for(const a of anchors){
   const near=[];
   for(const b of blocks){
-   if(!TRADE_FROM.has(b.ward)||b.area<150)continue;
+   // A tanyard is a works itself: on a riverside of works it takes one of their blocks.
+   if(!(TRADE_FROM.has(b.ward)||(a.trade==='tannery'&&b.ward==='industry'))||b.area<150)continue;
    const d=dist(b.centroid,a.point);
    if(d<=a.reach&&!(a.wet&&shore(b)>a.wet))near.push({b,d});
   }

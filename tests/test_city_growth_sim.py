@@ -25,19 +25,21 @@ const xy=i=>{const c=i%cols,r=(i-c)/cols;return [-800+(c+.5)*cell,-800+(r+.5)*ce
 def test_a_town_grows_from_its_nucleus_out_from_its_edge_and_never_onto_water_or_cliffs():
     rows = run(GRID + """
 const foot=grow();
-let wet=0,steep=0,count=[0,0,0];
+let wet=0,steep=0,count=foot.stages.map(()=>0),order=true;
 for(let i=0;i<n;i++)if(foot.inside[i]){
  if(grid.water[i])wet++;
  if(!grid.buildable[i])steep++;
- count[foot.era[i]]++;
+ count[foot.stage[i]]++;
+ if(foot.stages[foot.stage[i]].era!==foot.era[i])order=false;
 }
-out({wet,steep,count,edge:sim.erasGrowFromEdge(foot),nucleusEra:foot.era[cellOf([0,0])],
- reached:foot.reached,added:foot.added});
+out({wet,steep,count,order,edge:sim.erasGrowFromEdge(foot),nucleusStage:foot.stage[cellOf([0,0])],
+ reached:foot.reached,added:foot.added,names:foot.stages.map(s=>s.name)});
 """)
     assert rows['wet'] == 0 and rows['steep'] == 0
-    assert rows['edge'] is True and rows['nucleusEra'] == 0 and rows['reached']
-    # Every era added ground, and the eras' cells are the ones it says it added.
-    assert all(c > 0 for c in rows['count']) and rows['count'] == rows['added']
+    assert rows['edge'] is True and rows['nucleusStage'] == 0 and rows['reached']
+    # Every stage added ground, each within its era, and the cells are the ones it says it added.
+    assert all(c > 0 for c in rows['count']) and rows['count'] == rows['added'] and rows['order']
+    assert rows['names'][0] == 'Hamlet'
 
 
 def test_early_growth_strings_out_along_the_high_road():
@@ -57,15 +59,16 @@ def test_a_planned_founding_is_a_rectangle_on_its_main_road_and_grows_organicall
     rows = run(GRID + """
 const foot=grow({planned:true});
 let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity,cells=0;
-for(let i=0;i<n;i++)if(foot.inside[i]&&foot.era[i]===0){const p=xy(i);x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);cells++;}
+for(let i=0;i<n;i++)if(foot.inside[i]&&foot.stage[i]===0){const p=xy(i);x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);cells++;}
 const box=((x1-x0)/cell+1)*((y1-y0)/cell+1);
 // Later eras: not a rectangle round the founding.
 let lx0=Infinity,lx1=-Infinity,ly0=Infinity,ly1=-Infinity,later=0;
 for(let i=0;i<n;i++)if(foot.inside[i]){const p=xy(i);lx0=Math.min(lx0,p[0]);lx1=Math.max(lx1,p[0]);ly0=Math.min(ly0,p[1]);ly1=Math.max(ly1,p[1]);later++;}
 out({fill:cells/box,long:(x1-x0)/(y1-y0),laterFill:later/(((lx1-lx0)/cell+1)*((ly1-ly0)/cell+1)),edge:sim.erasGrowFromEdge(foot)});
 """)
-    # The founding fills its box; it runs along the east-west road, twice as long as wide.
-    assert rows['fill'] > .95 and rows['long'] > 1.6, rows
+    # The founding (its hamlet stage, a small grid) fills its box; it runs along the
+    # east-west road, twice as long as wide.
+    assert rows['fill'] > .9 and rows['long'] > 1.6, rows
     assert rows['laterFill'] < .9 and rows['edge'] is True, rows
 
 
@@ -102,8 +105,64 @@ const river={waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:
 const a=plan.planCity(inputFor(40000,river)),b=plan.planCity(inputFor(40000,river));
 const g=plan.planCity(inputFor(40000,{layout:'grid'}));
 delete a.layout.plan_ms;delete b.layout.plan_ms;
-out({ford:a.layout.growth,grid:g.layout.growth.planned,same:JSON.stringify(a.layout)===JSON.stringify(b.layout)});
+const fc=a.layout.footprint_cells,n=fc.grid.cols*fc.grid.rows;
+const {decodeCells}=await import('./web/cartovox-city-footprint.js');
+const era=decodeCells(fc.cells,n),stage=decodeCells(a.layout.growth.cells,n);
+const st=a.layout.growth.stages;
+let agree=true;for(let i=0;i<n;i++)if((era[i]<0)!==(stage[i]<0)||(stage[i]>=0&&st[stage[i]].era!==fc.eras[era[i]]))agree=false;
+out({ford:a.layout.growth,grid:g.layout.growth.planned,same:JSON.stringify(a.layout)===JSON.stringify(b.layout),agree});
 """, timeout=300)
     assert rows['ford']['nucleus']['kind'] == 'ford' and rows['ford']['planned'] is False
-    assert all(c > 0 for c in rows['ford']['cells'])
+    # Hamlet, market town, medieval town, faubourgs, suburbs: every cell of the plan's
+    # footprint has a stage, within the era the footprint gives it.
+    assert [s['name'] for s in rows['ford']['stages']] == ['Hamlet', 'Market town', 'Medieval town', 'Faubourgs', 'Suburbs']
+    assert all(s['cells'] > 0 for s in rows['ford']['stages']) and rows['agree']
     assert rows['grid'] is True and rows['same'] is True
+
+
+def test_stages_by_size_a_hamlet_first_and_faubourgs_only_for_larger_towns():
+    rows = run('''
+const sim=await import('./web/cartovox-city-growth-sim.js');
+const fp=await import('./web/cartovox-city-footprint.js');
+out(Object.fromEntries([800,8000,25000,60000,400000].map(p=>[p,sim.growthStages(fp.defaultEras(p),p).map(s=>[s.name,Math.round(s.part*100)/100])])));
+''')
+    names = {p: [s[0] for s in v] for p, v in rows.items()}
+    assert names['800'] == ['Hamlet', 'Market town', 'Outskirts']
+    assert names['8000'] == ['Hamlet', 'Market town', 'Outskirts']
+    assert names['25000'] == ['Hamlet', 'Market town', 'Faubourgs', 'Outskirts']
+    assert names['60000'] == ['Hamlet', 'Market town', 'Medieval town', 'Faubourgs', 'Suburbs']
+    assert names['400000'][:2] == ['Hamlet', 'Market town'] and names['400000'][-2:] == ['Faubourgs', 'Suburbs']
+    # A hamlet is a few hundred people, however big the town became: a small part of a
+    # city's old town, half a village's at most.
+    assert rows['60000'][0][1] <= .05 and rows['800'][0][1] == .5
+
+
+def test_a_dated_town_planned_whole_grows_stage_by_stage_over_its_own_buildings():
+    """A town of 30,000 or fewer is planned whole; where the world's history dates it, its
+    plan keeps the stage each of its cells was built in (cartovox-city-town-growth.js);
+    an undated town keeps the growth its plan is read as."""
+    rows = run("""
+const {decodeCells}=await import('./web/cartovox-city-footprint.js');
+const dated=(population,extra={})=>{const r=recipeFor(population,{seed:11,waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:30,riverWidthM:25},...extra});
+ r.worldContext={version:1,design:{forest_fraction:.2,farm_fraction:.5},chronicle:{founded:812,present:1460,basis:'chronicle',events:[]}};return r;};
+const a=await city.generateCity({version:1,recipe:dated(5000)}),b=await city.generateCity({version:1,recipe:dated(5000)});
+const plain=await city.generateCity({version:1,recipe:recipeFor(5000,{seed:11,waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:30,riverWidthM:25}})});
+const g=a.header.plan.growth,G=g.grid,stage=decodeCells(g.cells,G.cols*G.rows);
+// The buildings each stage holds, by the cell their middle stands in.
+const c=doc.decodeChunk(a.chunks.get('d1')),[ox,oy]=c.origin,u=c.buildings,per=g.stages.map(()=>0);let outside=0;
+for(let i=0;i<u.count;i++){
+ let x=0,y=0,k=0;for(let v=u.offsets[i];v<u.offsets[i+1];v++){x+=u.coords[2*v]+ox;y+=u.coords[2*v+1]+oy;k++;}
+ const cc=Math.floor((x/k-G.origin[0])/G.cell_m),rr=Math.floor((y/k-G.origin[1])/G.cell_m),s=stage[rr*G.cols+cc];
+ if(s>=0)per[s]++;else outside++;
+}
+out({stages:g.stages.map(s=>s.name),kind:g.nucleus.kind,per,outside,total:u.count,
+ same:JSON.stringify(g)===JSON.stringify(b.header.plan.growth),plain:plain.header.plan.growth??null,
+ fabric:a.header.plan.districts[0].sha256===plain.header.plan.districts[0].sha256});
+""", timeout=300)
+    assert rows['stages'] == ['Hamlet', 'Market town', 'Outskirts'] and rows['kind'] == 'ford'
+    # The hamlet is houses (a few dozen), each later stage more; every building has a stage.
+    assert 5 <= rows['per'][0] <= 60 and rows['per'][0] < rows['per'][1] < rows['per'][2], rows
+    assert rows['outside'] == 0
+    assert rows['same'] and rows['plain'] is None
+    # The town itself is the same town, dated or not: the stages only say when.
+    assert rows['fabric']

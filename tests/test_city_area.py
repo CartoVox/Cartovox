@@ -15,7 +15,7 @@ def test_ordinary_plans_and_encoded_districts_keep_their_pre_area_fingerprints()
     # (cartovox-city-growth-sim.js); the village, planned whole, is untouched.
     old = {
         'village-150': '163c388a184c8709cfc8af42ae7858537b605afe8bae5fc49a76f13d64f8e8af',
-        'city-60000-river': 'd8e3785d3f786a5d15402f23747881562f5d3c34605039dc66b78d11c22c5a94',
+        'city-60000-river': 'a1d3d65b6645e1956f65aeba2b2609ac1077b042a3403795dd169e3df07445ce',
     }
     if not NODE:
         pytest.skip('Node is required for the city engine tests')

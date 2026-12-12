@@ -10,6 +10,7 @@
 import {CITY_FORMAT,CITY_VERSION,ENGINE,validateHeader,tileIndex,canonicalJSON} from './cartovox-city-doc.js';
 import {flatField,fieldToDocument,fieldFromDocument,townSheet} from './cartovox-city-terrain.js';
 import {siteTerrain,uplandFlanks} from './cartovox-settlement-terrain.js';
+import {datedPlace,townGrowth} from './cartovox-city-town-growth.js';
 
 /** Two minutes for the whole job, as Settlement Studio's worker deadline. */
 export const DEADLINE_MS=120000;
@@ -173,6 +174,9 @@ export function assembleCity(plan,fills){
   districts.push({id:spec.district,type:spec.type||'town',pattern:fill.report.archetype,seed:spec.seed,input_hash:fill.input_hash,
    chunk:`districts/${spec.district}.cvd.gz`,sha256:fill.sha256,bytes:fill.bytes.byteLength,revision:0,bbox:fill.bbox,counts:fill.counts});
  });
+ // A town the world's history dates grows stage by stage over its own built ground
+ // (cartovox-city-town-growth.js); an undated one's growth is read from its plan.
+ const growth=datedPlace(recipe)&&chunks.has('d1')?townGrowth(terrain,chunks.get('d1'),recipe,intent):null;
  const counts=districts.reduce((sum,d)=>{for(const [k,v] of Object.entries(d.counts))sum[k]=(sum[k]||0)+v;return sum;},{});
  const header={
   format:CITY_FORMAT,version:CITY_VERSION,id:input.id,name:input.name,seed:recipe.seed>>>0,engine:{...ENGINE},
@@ -187,7 +191,8 @@ export function assembleCity(plan,fills){
   // its record, and its curtain walls as the plan's walls (cartovox-city-citadel.js).
   plan:{footprint:fills.flatMap(f=>f.outline||[f.footprint]).filter(r=>r.length>=3),arterials:{nodes:[],edges:[],ports:[]},districts,
    walls:fills.flatMap(f=>[...(f.walls||[]),...(f.citadel?.walls||[])]),bridges:fills.flatMap(f=>f.bridges),harbours:[],planned_from:recipeKey(recipe),
-   ...(fills.find(f=>f.citadel)?{citadel:fills.find(f=>f.citadel).citadel.plan}:{})},
+   ...(fills.find(f=>f.citadel)?{citadel:fills.find(f=>f.citadel).citadel.plan}:{}),
+   ...(growth?{growth}:{})},
   index:tileIndex(districts),
   stats:{districts:districts.length,...counts,people:Math.min(population,people)},
   diagnostics:[...(plan.notes||[]),...fills.flatMap(f=>f.report.notes||[])],
@@ -274,7 +279,8 @@ export function finishHeader({input,intent,layout,districts,people,population,te
    ...(layout.moat?{moat:layout.moat}:{}),
    ...(layout.area_km2!==undefined?{area_km2:layout.area_km2}:{}),
    ...(layout.citadel?{citadel:layout.citadel}:{}),
-   ...(layout.footprint_cells?{footprint_cells:layout.footprint_cells}:{})},
+   ...(layout.footprint_cells?{footprint_cells:layout.footprint_cells}:{}),
+   ...(layout.growth?{growth:layout.growth}:{})},
   index:tileIndex(districts),
   // The squares, greens and churchyards between the roads are counted apart from districts.
   stats:{districts:districts.filter(d=>d.type!=='network'&&!d.place).length,places:districts.filter(d=>d.place).length,...counts,people:placed},

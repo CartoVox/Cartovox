@@ -17,7 +17,8 @@ import {applyTerrainEdits,cleanTerrainEdit,editBounds} from './cartovox-city-ter
 import {siteRecipe,harbourSites,bridgeSites,shoreSegments,riverWidth} from './cartovox-city-water.js';
 import {siteGrid,growFootprint,joinCentres,resolveEras,traceLoops,loopArea,simplifyRing,cellOf,causewayLinks,bridgeSpan,CAUSEWAY_MAX_M,encodeCells,decodeCells,pinFootprint} from './cartovox-city-footprint.js';
 import {planArterials,MORE_BRIDGES_FROM,BRIDGE_SPACING_M} from './cartovox-city-arterials.js';
-import {chooseNucleus,growEras} from './cartovox-city-growth-sim.js';
+import {chooseNucleus,growEras,plannedTown} from './cartovox-city-growth-sim.js';
+export {plannedTown};
 import {offsetOutline} from './cartovox-city-bastions.js';
 import {planDistricts,MEAN_TYPE_PEOPLE} from './cartovox-city-districts.js';
 import {countryWay,siteName} from './cartovox-city-fill.js';
@@ -960,11 +961,23 @@ function satellitesFor(population,seed,radius){
  return out;
 }
 
-/** Whether a town was laid out at its founding (a grid on its main road) rather than grown:
-    the recipe's grid layout, or a founding the world's history makes a planned one
-    (settlement.planned, world/settlement_context.py). */
-export function plannedTown(recipe){
- return recipe?.layout==='grid'||recipe?.settlement?.planned===true;
+/* How the town grew (cartovox-city-growth-sim.js), as the plan keeps it: its nucleus,
+   its stages ({id, name, era id, cells}) and, on the footprint's grid, the stage of every
+   cell. A cell the footprint gained or kept after the growth (a replan's pinned ground,
+   a walled rectangle's corners) is its era's last stage. */
+function growthLayout(foot,grid,eras,nucleus,planned){
+ const stages=foot.stages,stage=new Int8Array(grid.n).fill(-1);
+ const lastOf=eras.map((e,k)=>stages.reduce((s,st,j)=>st.era===k?j:s,-1));
+ const cells=stages.map(()=>0);
+ for(let i=0;i<grid.n;i++){
+  if(!foot.inside[i])continue;
+  const k=foot.era[i],s=foot.stage[i]>=0&&stages[foot.stage[i]].era===k?foot.stage[i]:lastOf[k];
+  stage[i]=s;if(s>=0)cells[s]++;
+ }
+ return {nucleus:{kind:nucleus.kind,point:roundPoints([nucleus.point])[0],why:nucleus.why},planned,
+  grid:{cell_m:grid.cell,cols:grid.cols,rows:grid.rows,origin:[...grid.origin]},
+  stages:stages.map((st,s)=>({id:st.id,name:st.name,era:eras[st.era].id,cells:cells[s]})),
+  cells:encodeCells({inside:foot.inside,era:stage},grid.n)};
 }
 
 /* The footprint a replan keeps (`state.footprint_cells`, the plan's own), when it was
@@ -1358,8 +1371,7 @@ export function planCity(raw){
  const layout={
   eras,people_scale:scale,extent:[ex0,ey0,ex1-ex0,ey1-ey0],footprint,
   // How the town began and grew (cartovox-city-growth-sim.js).
-  ...(nucleus?{growth:{nucleus:{kind:nucleus.kind,point:roundPoints([nucleus.point])[0],why:nucleus.why},planned:plannedTown(recipe),
-   cells:foot.added?[...foot.added]:null}}:{}),
+  ...(nucleus&&foot.stages?{growth:growthLayout(foot,grid,eras,nucleus,plannedTown(recipe))}:{}),
   ...(plazaSquares.length?{squares:plazaSquares}:{}),
   ...(wealth?{wealth}:{}),
   ...(shanties.length?{shanties}:{}),
