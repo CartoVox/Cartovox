@@ -79,7 +79,14 @@ def test_find_keep_reload_update_and_delete_places(atlas_page, theme):
     expect(page.locator('.map-focus-marker')).to_have_count(1)
     expect(page.locator('#map-focus-status')).to_be_visible()
     source = page.locator('#active-map-img').get_attribute('src')
-    camera = page.locator('#map-container').get_attribute('style')
+    # Clearing the marker also frees the inspector dock. Compare the
+    # geographic centre and drawn scale, since zoom is relative to fit.
+    camera = '''() => {
+      const {x, y} = mapInteractionsDomain.captureCamera();
+      const {width, height} = mapInteractionsDomain.currentGeoRect();
+      return [x * width, y * height, width, height];
+    }'''
+    before = page.evaluate(camera)
     clear = page.locator('#btn-clear-map-focus')
     assert clear.evaluate('''el => {
       const r = el.getBoundingClientRect();
@@ -91,7 +98,7 @@ def test_find_keep_reload_update_and_delete_places(atlas_page, theme):
     expect(page.locator('#map-focus-status')).not_to_be_visible()
     expect(page.locator('#cell-inspector')).not_to_be_visible()
     assert page.locator('#active-map-img').get_attribute('src') == source
-    assert page.locator('#map-container').get_attribute('style') == camera
+    assert page.evaluate(camera) == pytest.approx(before, abs=1)
     assert len(json.loads(path.read_text())['shortlists'][0]['places']) == 1
     # The inspector's own close also removes its located-point marker.
     show_tasks(page)
