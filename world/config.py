@@ -212,6 +212,7 @@ class PlanetConfig:
     ring_lamp_swing_deg: float = 0.0
     ring_spill_mountains: bool = False  # sediment piled against the rim walls (world/ringworld.py)
     ring_transit_kmh: float = 600.0    # the rim transit's pace in the Journey Lab; 0 is none
+    ring_field_inset_km: float = 0.0   # a field-held ring's field stands this far in from each edge
     # A doughnut planet (flat_edge "torus", world/torus_world.py): its
     # major and minor radii, bulk density, an author's spin (0 is the
     # shape's own equilibrium spin) and its terrain pattern.
@@ -1252,6 +1253,7 @@ LIMITS = {
     "ring_rim_height_m": (0.0, 2000000.0),
     "ring_keel_thickness_km": (0.0, 2000.0),
     "ring_transit_kmh": (0.0, 20000.0),
+    "ring_field_inset_km": (0.0, 8000.0),
     "ring_rim_sea_percent": (0.0, 8.0),
     "ring_daylight": (0.1, 1.0),
     "ring_spin_hours": (0.0, 1e9),
@@ -1574,7 +1576,7 @@ _HIDDEN_IN_STUDIO = {
     "ring_landform", "ring_sectors", "ring_pattern_strength",
     "ring_light_source", "ring_spin_hours", "ring_radius_km", "ring_physics_note",
     "ring_globe", "ring_inclination_deg", "ring_node_deg", "ring_spill_mountains", "ring_transit_kmh",
-    "ring_globe_mode", "ring_globe_phase_deg", "ring_globe_land_mode", "ring_path_offsets",
+    "ring_field_inset_km", "ring_globe_mode", "ring_globe_phase_deg", "ring_globe_land_mode", "ring_path_offsets",
     "ring_lamp_offset_deg", "ring_lamp_swing_deg",
     "torus_major_km", "torus_minor_km", "torus_density_gcc", "torus_spin_hours",
     "torus_landform", "torus_pattern_strength", "torus_physics_note", "torus_tube_scale",
@@ -1969,7 +1971,8 @@ _SAVED_WORLD_FILLS = {"terrain_sea_level_auto": False}
 # These choices are saved only when selected. Their absence is the original
 # ring recipe, including in older configs and checkpoint identities.
 OPTIONAL_RING_DEFAULTS = {"ring_edge_treatment": "natural", "ring_wall_wear": "none",
-                          "ring_keel_thickness_km": 0.0, "ring_path_offsets": []}
+                          "ring_keel_thickness_km": 0.0, "ring_path_offsets": [],
+                          "ring_field_inset_km": 0.0}
 
 
 # Absent optional choices carry their original behaviour in saved configs,

@@ -177,6 +177,12 @@ def settings(raw):
     out["ring_spill_mountains"] = spill and out["ring_air_holder"] != "field"
     if out["ring_air_holder"] == "field":
         out["ring_wall_wear"] = "none"
+    inset = raw.get("ring_field_inset_km", 0.0)
+    if (isinstance(inset, bool) or not isinstance(inset, (int, float)) or not math.isfinite(inset)
+            or not 0.0 <= inset <= max_field_inset_km(out["flat_height_km"])):
+        raise ValueError(Text("A ringworld setting is outside its allowed range."))
+    # Only a field stands in from the edge; walls stand at it.
+    out["ring_field_inset_km"] = float(inset) if out["ring_air_holder"] == "field" else 0.0
     transit = raw.get("ring_transit_kmh", DEFAULT_TRANSIT_KMH)
     low, high = LIMITS["ring_transit_kmh"]
     if isinstance(transit, bool) or not isinstance(transit, (int, float)) or not low <= transit <= high:
@@ -297,6 +303,36 @@ def shape_continents(score, grid, cfg, coast_noise, province=None):
         reach = (along ** 8 + np.abs(across / 0.85) ** 8) ** (1 / 8)
         pattern = 2.4 * (0.8 - reach)
     return (1 - 0.8 * cfg.ring_pattern_strength) * score + cfg.ring_pattern_strength * pattern
+
+
+#: A field set in from the belt's edges leaves at least this share of the
+#: belt's width in its air (each edge's inset is at most half the rest).
+FIELD_AIR_SHARE = 0.2
+
+
+def max_field_inset_km(width_km):
+    """The farthest a field may stand in from each edge of a belt
+    ``width_km`` wide: a band of :data:`FIELD_AIR_SHARE` of it stays in air."""
+    return float(width_km) * (1.0 - FIELD_AIR_SHARE) / 2.0
+
+
+def field_inset_km(cfg) -> float:
+    """How far a field-held ring's field stands in from each edge, km; 0
+    for walls, a roof or a field at the edge."""
+    if getattr(cfg, "flat_edge", "ring") != "ring" or getattr(cfg, "ring_air_holder", "walls") != "field":
+        return 0.0
+    return max(0.0, float(getattr(cfg, "ring_field_inset_km", 0.0) or 0.0))
+
+
+def airless(grid, cfg) -> np.ndarray:
+    """The belt's cells outside a field set in from its edges: exposed to
+    space, with no air above them (all False where the field stands at the
+    edge, or the air is held by walls or a roof)."""
+    inset = field_inset_km(cfg) if getattr(grid, "edge", None) == "ring" else 0.0
+    if inset <= 0.0:
+        return np.zeros((grid.h, grid.w), dtype=bool)
+    from_edge = grid.height_km / 2.0 - np.abs(grid.y2d_km)
+    return np.asarray(from_edge < inset) & grid.inside
 
 
 def wall_width_share(holder):
@@ -596,7 +632,8 @@ def properties(cfg):
             "screens": 0 if cfg.ring_light_source == "orbital" else cfg.ring_screens,
             "rotation_direction": cfg.rotation_direction,
             "cycle_hours": hours if cfg.ring_light_source == "orbital" else cfg.day_length_hours, "lamp_wm2": cfg.stellar_irradiance_wm2,
-            **({"keel_thickness_km": cfg.ring_keel_thickness_km} if cfg.ring_keel_thickness_km > 0 else {})}
+            **({"keel_thickness_km": cfg.ring_keel_thickness_km} if cfg.ring_keel_thickness_km > 0 else {}),
+            **({"field_inset_km": field_inset_km(cfg)} if field_inset_km(cfg) > 0 else {})}
 
 
 #: The rim transit a new ring's Journey Lab offers, km/h (a maglev's pace),
