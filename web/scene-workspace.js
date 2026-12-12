@@ -250,10 +250,14 @@ window.AtlasSceneWorkspace = {init() {
       if (!template) return;
       template.value = value;
       template.dispatchEvent(new Event('change', {bubbles: true}));
+      // The place, its time of day and its lit fires are one undo step.
+      const history = globalThis.CartoVoxSceneStudio?.history?.();
+      const mark = history?.state().undoCount ?? 0;
       node('btn-scene-create').click();
       const time = {tavern: 'evening', market: 'day', gate: 'morning', battlefield: 'morning', harbour: 'morning'}[value];
       if (time && globalThis.CartoVoxSceneStudio?.timeOfDay(time)) timeSelect.value = time;
       globalThis.CartoVoxSceneStudio?.lightFires();
+      history?.fold(history.state().undoCount - mark);
     });
     quickRow.append(button);
   }

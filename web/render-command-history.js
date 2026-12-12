@@ -164,6 +164,19 @@
       notify();
       return true;
     }
+    /* The last `count` steps become one, under the first one's name: a
+       ready-made scene lays its objects, sets its time of day and lights its
+       fires, and one Undo takes all of it back. */
+    function fold(count) {
+      const n = Math.min(undo.length, Math.trunc(Number(count) || 0));
+      if (n < 2) return false;
+      const parts = undo.splice(undo.length - n);
+      const first = parts[0], last = parts.at(-1);
+      undo.push({label: first.label, before: first.before, after: last.after,
+        beforeContext: first.beforeContext, afterContext: last.afterContext});
+      notify();
+      return true;
+    }
     function reset() {
       undo.length = 0;
       redo.length = 0;
@@ -202,6 +215,7 @@
       undo: () => step(undo, redo, 'undo'),
       redo: () => step(redo, undo, 'redo'),
       jump,
+      fold,
       reset,
       subscribe,
       state,

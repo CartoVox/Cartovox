@@ -80,3 +80,31 @@ def test_history_jumps_to_any_step_in_one_apply_and_keeps_the_rest():
     assert data["forward"]["redoLabels"] == ["edit 4"]
     assert data["same"] is False
     assert data["origin"]["value"] == {"n": 0} and data["origin"]["undoCount"] == 0
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_ready_made_scene_is_one_undo_step():
+    # Scene Studio's starters lay the place, set its time of day and light its
+    # fires: three records the workspace folds into one, so one Undo empties
+    # the canvas again and one Redo brings the whole place back.
+    source = textwrap.dedent(f"""
+      const historyTools=require({json.dumps(MODULE.as_posix())});
+      let value={{n:0}};
+      const history=historyTools.create({{apply:next=>{{value=next;}}}});
+      history.record('earlier edit',{{n:-1}},{{n:0}});
+      const mark=history.state().undoCount;
+      history.record('create scene',{{n:0}},{{n:1}},{{before:{{selected:'a'}},after:{{selected:'b'}}}});
+      history.record('change the scene sun',{{n:1}},{{n:2}});
+      history.record('light the fires',{{n:2}},{{n:3}},{{before:{{selected:'c'}},after:{{selected:'d'}}}});value={{n:3}};
+      const folded=history.fold(history.state().undoCount-mark);
+      const after=history.state();
+      history.undo();const undone=value;
+      history.redo();const redone=value;
+      process.stdout.write(JSON.stringify({{folded,after,undone,redone,single:history.fold(1)}}));
+    """)
+    result = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    data = json.loads(result.stdout)
+    assert data["folded"] is True and data["single"] is False
+    assert data["after"]["undoCount"] == 2 and data["after"]["undoLabel"] == "create scene"
+    assert data["undone"] == {"n": 0} and data["redone"] == {"n": 3}
