@@ -460,14 +460,21 @@ def warm(world_id: str, world_dir: str, log: Callable[[str], None] | None = None
     from .document_lock import document_lock
     from .manifest import shared_reads
     from .underworld import world_underworld
+    from . import hazard_maps
+    import numpy as np
     try:
         with document_lock(world_dir, timeout=0, shared=True), shared_reads():
             if os.path.isfile(os.path.join(world_dir, "world_data.npz")):
                 world_underworld(world_dir)
+                # A capital or sea dossier also reports storm passages. Older
+                # and planar worlds can lack the saved seasonal inputs.
+                with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+                    has_cyclones = hazard_maps.available(data.files, "tropical_cyclones")
+                if has_cyclones:
+                    hazard_maps.cyclones(world_dir)
     except Exception as exc:  # noqa: BLE001 - the Gazetteer can measure these on demand
         if log:
-            log(f"[open] Gazetteer geography was not kept ahead of the first open: {exc}")
-
+            log(f"[open] Gazetteer readings were not kept ahead of the first open: {exc}")
 
 
 def warm_in_background(world_id: str, world_dir: str,

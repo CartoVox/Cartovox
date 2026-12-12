@@ -1011,7 +1011,15 @@ def _sheet_stamp(world_dir: str) -> tuple:
 @lru_cache(maxsize=4)
 def _cyclones_cached(world_dir: str, stamp: tuple,
                      sheet: tuple) -> Dict[str, np.ndarray]:
-    del stamp, sheet
+    from .kept_answers import kept_arrays
+
+    # A dossier needs the same decades of tracks as the map. Keep the two
+    # counted grids across sessions so a first click does not trace them again.
+    saved = kept_arrays(world_dir, "cyclone-passages", lambda: _draw_cyclones(world_dir))
+    return {**saved, "years": int(saved["years"])}
+
+
+def _draw_cyclones(world_dir: str) -> Dict[str, Any]:
     from .config import rotation_sign
     from .weather_events import (
         DayClock, _area_weights, _expected_counts, _genesis_potential, _genesis_windows,

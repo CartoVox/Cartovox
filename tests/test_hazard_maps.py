@@ -250,8 +250,7 @@ class HazardMapTests(unittest.TestCase):
         data = hm.cyclones(self.world)
         self.assertTrue(np.all(data["passages"] >= 0.0))
         self.assertTrue(np.all(data["severe"] <= data["passages"] + 1e-9))
-        again = hm._cyclones_cached.__wrapped__(
-            os.path.realpath(self.world), ("x",), ("y",))
+        again = hm._draw_cyclones(os.path.realpath(self.world))
         np.testing.assert_array_equal(data["passages"], again["passages"])
         body = render_dynamic_map(self.world, "tropical_cyclones",
                                   variant="passages")
@@ -272,6 +271,38 @@ class HazardMapTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_first_dossier_in_a_new_session_reuses_cyclone_tracks_until_weather_changes(tmp_path, monkeypatch):
+    from world import kept_answers, map_tiles, map_tile_pool, underworld, weather_events
+
+    _world(tmp_path)
+    reads = []
+    original = weather_events._genesis_windows
+
+    def windows(*args, **kwargs):
+        reads.append(1)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(weather_events, "_genesis_windows", windows)
+    monkeypatch.setattr(kept_answers, "map_catalog", lambda *_: {})
+    monkeypatch.setattr(kept_answers, "held", lambda *_, **__: True)
+    monkeypatch.setattr(map_tiles, "keep_source", lambda _: True)
+    monkeypatch.setattr(map_tile_pool, "target", lambda _: None)
+    monkeypatch.setattr(underworld, "world_underworld", lambda _: {})
+    kept_answers.warm(tmp_path.name, str(tmp_path))
+    assert len(reads) == 1
+    first = hm.cyclones(str(tmp_path))
+    hm._cyclones_cached.cache_clear()
+    reopened = hm.cyclones(str(tmp_path))
+    assert len(reads) == 1
+    np.testing.assert_array_equal(first["passages"], reopened["passages"])
+    np.testing.assert_array_equal(first["severe"], reopened["severe"])
+    assert type(reopened["years"]) is int
+
+    (tmp_path / "weather_sheet.json").write_text('{"frequency":"high"}')
+    hm.cyclones(str(tmp_path))
+    assert len(reads) == 2
 
 
 def test_storm_dust_does_not_turn_cached_freshwater_into_a_salt_pan(tmp_path, monkeypatch):
