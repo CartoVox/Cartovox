@@ -177,7 +177,11 @@ def test_starter_zoom_reuses_ink_and_two_quick_turns_reach_the_opposite_corner(a
     page.locator('#render-object-canvas [data-object-id]').first.wait_for()
     # A camera change must not construct a detached copy of every roof and
     # shop sign just to update the width of its stroke.
-    created = page.evaluate("""() => {
+    created, sync_reads = page.evaluate("""async () => {
+      const stage = document.querySelector('#render-object-canvas');
+      const box = stage.getBoundingClientRect;
+      let reads = 0;
+      stage.getBoundingClientRect = function() { reads++; return box.call(this); };
       const create = document.createElementNS;
       let count = 0;
       document.createElementNS = function(ns, tag, ...rest) {
@@ -188,10 +192,16 @@ def test_starter_zoom_reuses_ink_and_two_quick_turns_reach_the_opposite_corner(a
         const zoom = document.querySelector('#render-object-zoom');
         zoom.value = '2';
         zoom.dispatchEvent(new Event('change'));
-      } finally { document.createElementNS = create; }
-      return count;
+        const syncReads = reads;
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+        return [count, syncReads];
+      } finally {
+        document.createElementNS = create;
+        delete stage.getBoundingClientRect;
+      }
     }""")
     assert created < 5, created
+    assert sync_reads == 0
     page.locator('#scene-view-iso').check()
     canvas = page.locator('#scene-iso-canvas')
     page.wait_for_function("Number(document.querySelector('#scene-iso-canvas').dataset.draws) > 0")

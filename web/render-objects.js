@@ -4770,7 +4770,10 @@
       listen('render-object-zoom', 'change', event => {
         canvas().style.width = `${Number(event.target.value) * 100}%`;
         layout = null;
-        draw();
+        // The observer draws the resized sheet before paint, after the wheel
+        // handler has anchored the viewport. Measuring it here forced a second
+        // layout and drew all of the same ink twice for a single zoom.
+        if (!resizeObserver) draw();
         syncZoomButtons();
       });
       const zoom = node('render-object-zoom');
