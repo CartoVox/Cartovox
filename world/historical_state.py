@@ -17,7 +17,7 @@ from typing import Any, Mapping
 
 import numpy as np
 
-from .manifest import atomic_write_json, load_json
+from .manifest import atomic_write_json, load_json, shared_document
 
 PREVIEW = "generated-history"
 STATE_DIR = "history_states"
@@ -179,9 +179,10 @@ def freeze_routes(world_dir, event):
 
 def _json(path: Path, *, optional=False) -> dict:
     try:
-        if path.stat().st_size > MAX_STATE_BYTES:
+        stat = path.stat()
+        if stat.st_size > MAX_STATE_BYTES:
             raise ValueError("Historical state is too large to read")
-        data = load_json(path)
+        data = shared_document(path, stat) if path.name == "world_lore.json" else load_json(path)
     except FileNotFoundError:
         if optional:
             return {}
