@@ -165,7 +165,8 @@ def _terrain(world_dir, kind, changes, saved=None):
             if changes["ring_globe_land_mode"].removesuffix("_biomes") == saved.get("ring_globe_land_mode", "exact").removesuffix("_biomes"):
                 ground.remove("ring_globe_land_mode")
         if ground and ground <= {"ring_air_holder", "ring_wall_wear", "ring_rim_height_m",
-                                 "ring_spill_mountains", "ring_edge_treatment", "ring_rim_sea_percent"}:
+                                 "ring_spill_mountains", "ring_edge_treatment", "ring_rim_sea_percent",
+                                 "ring_field_inset_km"}:
             return "rim"
         return "regenerate" if ground else "keep"
     from world.override import get_world_overrides

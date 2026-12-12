@@ -877,10 +877,12 @@ def draw_maps(grid, tec, sun, clim, peoples=None) -> Dict[str, Any]:
     relief[lakes] = RIVER_RGB
     colours = np.asarray(BIOME_COLORS, dtype=float)
     # A ring's sea beyond its field is frozen through (world/flat_climate.py).
-    frozen = getattr(clim, "airless", None)
-    frozen = None if frozen is None else frozen & ~land
-    if frozen is not None:
+    space = getattr(clim, "airless", None)
+    frozen = None if space is None else space & ~land
+    if space is not None:
+        # And its ground is bare rock, not the lowlands' green.
         relief[frozen] = colours[BIOME_INDEX["ice_cap"]]
+        relief[space & land] = colours[BIOME_INDEX["polar_desert"]]
     maps = {"relief": _finish(grid, relief, shade=np.where(land, shade, 0.36), rivers=water)}
     biome = np.where(clim.biome >= 0, clim.biome, BIOME_INDEX["ocean"])
     biome_rgb = colours[biome]
