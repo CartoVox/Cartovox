@@ -125,3 +125,25 @@ def test_dynasty_kin_joins_pages_by_id_without_overwriting_authored_relations(tm
     assert {e["to"] for e in chart["edges"] if e.get("source") == "dynasty"} == {"noble-1", "noble-2"}
     assert next(e for e in chart["edges"] if e["kind"] == "parent")["status"] == "illegitimate"
     assert path.read_bytes() == before
+
+
+def test_player_chart_removes_secret_parents_and_inferred_siblings_and_house():
+    g = family.graph(rows())
+    g["relations"] = {family.edge_key("parent", p, "Mara Venn"): {"secret": True}
+                      for p in g["parents"]["Mara Venn"]}
+    safe = family.player_graph(g)
+    visible = family.tree(safe, "Mara Venn", include_siblings=True)
+    assert not {"Alda Venn", "Brun Holt", "Tobbe"} & {n["id"] for n in visible["nodes"]}
+    assert not safe["people"]["Mara Venn"]["house"]
+    assert g["people"]["Mara Venn"]["house"] == "Venn"
+
+
+def test_chart_print_uses_vector_paths_and_printable_names(tmp_path):
+    from world.family_chart import export, read
+    from world.manuscript.characters import create_character
+    create_character(str(tmp_path), "Rue", {"parents": "Lin"})
+    chart = read(str(tmp_path), "Rue")
+    png = export(str(tmp_path), chart, "png")
+    assert png.startswith(b"\x89PNG")
+    pdf = export(str(tmp_path), chart, "pdf")
+    assert pdf.startswith(b"%PDF-") and b"/Font" in pdf and b"/Subtype /Image" not in pdf

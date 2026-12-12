@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from studio_routes.parsers import BinaryResponse, JsonResponse, RouteResponse, query_value
+from studio_routes.parsers import BinaryResponse, JsonResponse, RouteResponse, query_flag, query_value
 from studio_routes.world_read_common import Query
 from world.ui_text import error_body, sidecars
 
@@ -197,11 +197,16 @@ def get_relations_graph_file(_world_id: str, world_dir: str, query: Query,
 
 
 def get_family_chart(_world_id: str, world_dir: str, query: Query,
-                     _params: Mapping[str, str]) -> JsonResponse:
-    from world.family_chart import read
+                     _params: Mapping[str, str]) -> RouteResponse:
+    from world.family_chart import export, read
     try:
-        return JsonResponse(read(world_dir, query_value(query, "person", ""),
-                                 _int(query, "up", 2), _int(query, "down", 2)))
+        chart = read(world_dir, query_value(query, "person", ""), _int(query, "up", 2),
+                     _int(query, "down", 2), player=query_flag(query, "player", False))
+        fmt = query_value(query, "format", "json")
+        if fmt in {"png", "pdf"}:
+            return BinaryResponse(export(world_dir, chart, fmt), {"png": "image/png", "pdf": "application/pdf"}[fmt],
+                                  cache_control="no-store")
+        return JsonResponse(chart)
     except (OSError, LookupError, ValueError) as exc:
         return _error(exc)
 

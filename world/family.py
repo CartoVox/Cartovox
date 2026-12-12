@@ -52,6 +52,11 @@ def graph(characters: Iterable[Mapping[str, Any]]) -> Dict[str, Any]:
             if spouse != own:
                 spouses.setdefault(own, set()).add(spouse)
                 spouses.setdefault(spouse, set()).add(own)
+    _inherit_houses(people, parents)
+    return {"people": people, "parents": parents, "spouses": {key: sorted(value) for key, value in spouses.items()}}
+
+
+def _inherit_houses(people, parents):
     # A child with no house of its own is of its first-named parent's house.
     while True:
         changed = False
@@ -64,7 +69,6 @@ def graph(characters: Iterable[Mapping[str, Any]]) -> Dict[str, Any]:
                 changed = True
         if not changed:
             break
-    return {"people": people, "parents": parents, "spouses": {key: sorted(value) for key, value in spouses.items()}}
 
 
 def edge_key(kind, first, second):
@@ -104,6 +108,24 @@ def world_graph(world_dir, characters=None):
                 if kind == "parent" and row["branch"] == "illegitimate":
                     relation["status"] = "illegitimate"
     return g
+
+
+def player_graph(g):
+    """Filter private links before traversal, including the houses inherited through them."""
+    private = {key for key, data in g.get("relations", {}).items() if data.get("secret")}
+    if not private:
+        return g
+    people = {key: dict(node) for key, node in g["people"].items()}
+    for node in people.values():
+        if node.pop("house_inherited", False):
+            node["house"] = ""
+    parents = {child: [p for p in values if edge_key("parent", p, child) not in private]
+               for child, values in g["parents"].items()}
+    spouses = {p: [q for q in values if edge_key("spouse", p, q) not in private]
+               for p, values in g["spouses"].items()}
+    _inherit_houses(people, parents)
+    return {**g, "people": people, "parents": parents, "spouses": spouses,
+            "relations": {key: data for key, data in g.get("relations", {}).items() if key not in private}}
 
 
 def children_of(g: Mapping[str, Any], key: str) -> List[str]:

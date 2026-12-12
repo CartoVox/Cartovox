@@ -53,5 +53,10 @@ def test_a_dynasty_is_read_as_a_tree(province_page, tmp_path, viewport):
     chart = page.get_by_role("dialog", name="Family tree · Mara Venn")
     expect(chart).to_be_visible()
     chart.screenshot(path=str(tmp_path / f"full-family-{viewport['width']}.png"))
+    chart.get_by_role("checkbox", name="Player-safe edition").check()
+    for label, signature in [("Download PDF", b"%PDF-"), ("Download PNG", b"\x89PNG")]:
+        with page.expect_download() as started:
+            chart.get_by_role("link", name=label).click()
+        assert started.value.path().read_bytes().startswith(signature)
     chart.press("Escape")
     expect(opener).to_be_focused()

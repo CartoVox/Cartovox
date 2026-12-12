@@ -42,6 +42,27 @@
     button('Zoom out', () => scale(zoom / 1.25), '−');
     button('Zoom in', () => scale(zoom * 1.25), '+');
     button('Fit tree', () => { if (data) scale(Math.min(stage.clientWidth / data.width, stage.clientHeight / data.height, 1)); });
+    const edition = document.createElement('label'), safe = document.createElement('input');
+    safe.type = 'checkbox';
+    safe.title = t('Hide secret relations in the chart and its exports.');
+    edition.append(safe, ' ', t('Player-safe edition'));
+    tools.append(edition);
+    const exports = [];
+    for (const [key, fmt, print] of [['Download PNG', 'png'], ['Download PDF', 'pdf'], ['Print / PDF', 'pdf', true]]) {
+      const link = document.createElement('a');
+      link.className = 'btn btn-ghost btn-sm';
+      link.textContent = link.title = t(key);
+      if (print) { link.target = '_blank'; link.rel = 'noopener'; }
+      else link.download = 'family-tree.' + fmt;
+      tools.append(link);
+      exports.push({link, fmt});
+    }
+    safe.onchange = () => {
+      svg.replaceChildren();
+      data = null;
+      for (const {link} of exports) link.removeAttribute('href');
+      load(root, up, down);
+    };
     const hint = t('Drag the background to pan. Select a person to centre their tree.');
     function locate(x, y) {
       stage.scrollLeft = x * zoom - stage.clientWidth / 2;
@@ -65,14 +86,11 @@
       svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
       const people = new Map(nodes.map(n => [n.id, n]));
       for (const edge of edges) {
-        const a = people.get(edge.from), b = people.get(edge.to);
-        const horizontal = edge.kind !== 'parent' && a.y === b.y;
-        const left = a.x < b.x ? a : b, right = left === a ? b : a;
-        const x = a.x + w / 2, y = a.y + h, dest = b.x + w / 2, mid = (y + b.y) / 2;
-        const d = horizontal ? `M${left.x + w} ${left.y + h/2} H${right.x}`
-          : `M${x} ${y} C${x} ${mid} ${dest} ${mid} ${dest} ${b.y}`;
-        const link = el('path', {d, class: 'family-chart-line', 'data-kind': edge.kind});
-        link.append(el('title', {}, edge.label || t(edge.kind === 'spouse' ? 'Spouse' : 'Parent')));
+        const [start, bend1, bend2, end] = edge.curve;
+        const link = el('path', {d: `M${start} C${bend1} ${bend2} ${end}`,
+          class: 'family-chart-line', 'data-kind': edge.kind, 'stroke-dasharray': edge.dashes.join(' ') || 'none'});
+        const relation = edge.status === 'illegitimate' ? t('Illegitimate') : t(edge.kind === 'spouse' ? 'Spouse' : 'Parent');
+        link.append(el('title', {}, edge.label || relation));
         svg.append(link);
       }
       nodes.forEach((n, i) => {
@@ -118,6 +136,7 @@
       status.textContent = t('Loading…');
       const query = new URLSearchParams({person, up: ancestors, down: descendants});
       if (ring) query.set('ring', ring);
+      if (safe.checked) query.set('player', '1');
       try {
         const response = await fetch(url + '/family-tree?' + query, {signal});
         if (!response.ok) throw Error(response.status);
@@ -125,6 +144,10 @@
         if (signal.aborted) return;
         root = person; up = ancestors; down = descendants; data = chart;
         draw();
+        for (const {link, fmt} of exports) {
+          query.set('format', fmt);
+          link.href = url + '/family-tree?' + query;
+        }
       } catch (e) {
         if (!signal.aborted) status.textContent = t('The family tree could not be read.');
       }
