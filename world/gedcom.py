@@ -110,6 +110,12 @@ def export(world_dir: str, world_name: str = "") -> str:
     xref = {key: f"@I{index + 1}@" for index, key in enumerate(order)}
     rows = families(g)
     fam_ref = {index: f"@F{index + 1}@" for index in range(len(rows))}
+    unions, parent_sets = defaultdict(list), defaultdict(list)
+    for index, row in enumerate(rows):
+        for partner in row["partners"]:
+            unions[partner].append(index)
+        for child in row["children"]:
+            parent_sets[child].append(index)
     lines = ["0 HEAD", "1 SOUR CARTOVOX", "2 NAME CartoVox", "1 GEDC", "2 VERS 5.5.1", "2 FORM LINEAGE-LINKED",
              "1 CHAR UTF-8"]
     if world_name:
@@ -140,20 +146,20 @@ def export(world_dir: str, world_name: str = "") -> str:
                 lines.append(f"1 _CVX_SIBLING {xref[sibling]}")
                 if g["relations"]["sibling", key, sibling].get("secret"):
                     lines.append("2 _CVX_SECRET Y")
-        for index, row in enumerate(rows):
-            if key in row["partners"]:
-                lines.append(f"1 FAMS {fam_ref[index]}")
-            if key in row["children"]:
-                lines.append(f"1 FAMC {fam_ref[index]}")
-                link = g["relations"].get(("parent", row["partners"][0], key), {})
-                status = link.get("status", "birth")
-                pedigree = {"birth": "birth", "adopted": "adopted", "fostered": "foster"}.get(status)
-                if pedigree:
-                    lines.append(f"2 PEDI {pedigree}")
-                else:
-                    lines += _value_lines(2, "_CVX_STATUS", status)
-                if link.get("secret"):
-                    lines.append("2 _CVX_SECRET Y")
+        for index in unions[key]:
+            lines.append(f"1 FAMS {fam_ref[index]}")
+        for index in parent_sets[key]:
+            row = rows[index]
+            lines.append(f"1 FAMC {fam_ref[index]}")
+            link = g["relations"].get(("parent", row["partners"][0], key), {})
+            status = link.get("status", "birth")
+            pedigree = {"birth": "birth", "adopted": "adopted", "fostered": "foster"}.get(status)
+            if pedigree:
+                lines.append(f"2 PEDI {pedigree}")
+            else:
+                lines += _value_lines(2, "_CVX_STATUS", status)
+            if link.get("secret"):
+                lines.append("2 _CVX_SECRET Y")
     for index, row in enumerate(rows):
         lines.append(f"0 {fam_ref[index]} FAM")
         partners = sorted(row["partners"], key=lambda key: 0 if _sex(fields.get(key, {}).get("pronouns")) == "M"

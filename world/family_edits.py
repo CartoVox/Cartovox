@@ -131,21 +131,25 @@ def _change(world_dir, pages, body):
         if not isinstance(new_name, str) or body["operation"] != "add":
             raise ValueError(Text("Choose a character page."))
         title = clean_title(new_name, what="Character name")
-        if title in g["people"] or title.casefold() in g["lookup"]:
+        found = g["lookup"].get(title.casefold())
+        if title in g["people"] or (found and g["people"][found]["page"]):
             raise ValueError(Text("That character already has a page. Choose it in the list."))
+        if found:
+            title = found
+        else:
+            g["people"][title] = {"name": title, "page": False}
         if first is None and second is not None:
             first = title
         elif second is None and first is not None:
             second = title
         else:
             raise ValueError(Text("Choose a character page."))
-        g["people"][title] = {"name": title, "page": False}
     if first not in g["people"] or second not in g["people"] or first == second:
         raise ValueError(Text("Choose two different people."))
     pair = family.edge_key(kind, first, second)
     field = {"parent": "parents", "spouse": "spouses", "sibling": "siblings"}[kind]
     exists = first in g[field].get(second, ())
-    if exists != (body["operation"] != "add"):
+    if exists != (body["operation"] != "add") and not (exists and new_name is not None):
         raise ValueError(Text("Check the existing relationship between these people."))
     if kind == "parent" and body["operation"] == "add" and _cycle(g, first, second):
         raise ValueError(Text("A person cannot be their own ancestor."))
@@ -167,11 +171,16 @@ def _change(world_dir, pages, body):
         original[key] = person
         names[key] = node["name"]
         before[key] = texts.get(key)
-        sources[key] = texts[key] if key in texts else character_page(node["name"], node)
+        # Removing a legacy name must not create a new, unrelated page for it.
+        if key in texts:
+            sources[key] = texts[key]
+        elif body["operation"] != "remove" or node.get("dynasty"):
+            sources[key] = character_page(node["name"], node)
     pair = family.edge_key(kind, *original)
     after = {key: _patch_page(key, text, g, pair, details, names, original) for key, text in sources.items()}
     after = {key: value for key, value in after.items() if value != before[key]}
-    return {key: before[key] for key in after}, after, {old: key for key, old in original.items()}
+    ids = {old: key for key, old in original.items() if key in sources}
+    return {key: before[key] for key in after}, after, ids
 
 
 @synchronized

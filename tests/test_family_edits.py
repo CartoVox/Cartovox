@@ -184,3 +184,13 @@ def test_chart_dispatch_reads_and_writes_the_requested_sheet(tmp_path, shape):
     assert pages(sheet)["Kit"]["spouses"] == "Lin"
     if ring:
         assert not pages(ring_dir(str(world)))["Kit"]["spouses"]
+
+
+def test_removing_unwritten_kin_does_not_materialise_a_page(tmp_path):
+    create_character(tmp_path, "Kit", {"parents": "Alda"})
+    result = change(tmp_path, "named:Alda", "Kit", operation="remove")
+    assert list(pages(tmp_path)) == ["Kit"] and not pages(tmp_path)["Kit"]["parents"]
+    undo(tmp_path, result)
+    change(tmp_path, None, "Kit", name="Alda", status="adopted")
+    assert family.world_graph(tmp_path)["parents"]["Kit"] == ["Alda"]
+    assert set(pages(tmp_path)) == {"Kit", "Alda"}
