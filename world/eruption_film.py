@@ -47,18 +47,55 @@ def view_half_km(scene: Mapping[str, Any]) -> float:
 
 def scene_hours(share: float, end_h: float, explosive: bool, climax_h: float) -> float:
     """The hour at a share of the run, as the panel's scrubber spreads
-    them: an explosive eruption's clock slow through its climax and quick
-    after; lava's even."""
+    them (cataclysm-lab.js sceneHours): an explosive eruption spends the
+    first quarter on its opening hours, to a little past its climax, and
+    quickens after; lava's clock is even."""
     if not explosive:
         return end_h * share
-    k = float(np.clip(1.2 * math.log(end_h / max(climax_h, 1e-3)), 0.5, 4.5))
-    return end_h * math.expm1(k * share) / math.expm1(k)
+    opening = min(1.6 * climax_h, 0.5 * end_h)
+    k = float(np.clip(1.2 * math.log(end_h / max(opening, 1e-3)), 0.5, 4.5))
+    if share <= 0.25:
+        return opening * share / 0.25
+    rest = (share - 0.25) / 0.75
+    return opening + (end_h - opening) * math.expm1(k * rest) / math.expm1(k)
 
 
 def umbrella_km(plan: Mapping[str, Any], hours: float) -> float:
     """The umbrella's edge, km from the column (eruption.umbrella_at)."""
     share = min(1.0, max(0.0, hours / max(float(plan.get("spread_h") or 1.0), 1e-6)))
     return float(plan.get("umbrella_km") or 0.0) * max(share ** (2.0 / 3.0), 0.04)
+
+
+def camera_half_km(scene: Mapping[str, Any], hours: float) -> float:
+    """Half the side of the view at an hour, as the panel's camera has it
+    (cataclysm-lab.js sceneHalf): lava and a small eruption hold still; a
+    great one opens close on its climax, eases out as its umbrella
+    spreads and, VEI 6 up, comes back in on its deposits once the cloud
+    has gone."""
+    local = scene["local"]["half_km"]
+    near = scene.get("near", {}).get("half_km") or local
+    vei = scene.get("vei") or 0
+    if scene.get("style") == "effusive" or vei < 5:
+        return view_half_km(scene)
+    plan = {"umbrella_km": scene.get("umbrella_km") or 0.0,
+            "spread_h": scene.get("spread_h") or scene.get("duration_h") or 1.0}
+    pdc = float(scene.get("pdc_km") or 0.0)
+    flows = max((1.6 if vei >= 6 else 2.2) * pdc, 30.0)
+    far = min(local, max(1.3 * plan["umbrella_km"], flows))
+    climax = float(scene.get("climax_h") or 0.0)
+    opening = min(far, max(flows, 1.1 * umbrella_km(plan, climax)))
+    east, north = scene.get("drift_kmh") or (0.0, 0.0)
+    drifted = math.hypot(east, north) * 0.5 * min(hours, float(plan["spread_h"]))
+    wanted = max(flows, 1.15 * umbrella_km(plan, hours) + drifted)
+    spreading = max(opening, min(far, wanted))
+    if vei < 6:
+        return spreading
+    duration = float(scene.get("duration_h") or 0.0)
+    settled = 1.5 * duration
+    end = float(scene.get("end_h") or settled)
+    back = float(_smoothstep(settled, settled + 0.35 * (end - settled), np.array(hours)))
+    deposit = min(far, max(3.0 * pdc, 0.45 * plan["umbrella_km"]))
+    return spreading + (deposit - spreading) * back
 
 
 def lava_colour(age: np.ndarray) -> np.ndarray:
@@ -292,6 +329,33 @@ def _disc(rgb: np.ndarray, x: float, y: float, r: float, stops, *, add: bool = F
         _over(patch, colour, alpha)
 
 
+def _hash(k: float) -> float:
+    """The panel's fixed scatter (cataclysm-scene.js hash): 0..1."""
+    value = math.sin(k * 12.9898 + 4.1414) * 43758.5453
+    return value - math.floor(value)
+
+
+def _segment(rgb: np.ndarray, x0: float, y0: float, x1: float, y1: float, half_width: float, stops,
+             strength: float = 1.0) -> None:
+    """A round-ended stroke from (x0, y0) to (x1, y1), its colour and alpha
+    running along it by ``stops`` (share of the way, (r, g, b), alpha)."""
+    h, w, _ = rgb.shape
+    pad = half_width + 1
+    left, right = max(0, int(min(x0, x1) - pad)), min(w, int(max(x0, x1) + pad) + 1)
+    top, bottom = max(0, int(min(y0, y1) - pad)), min(h, int(max(y0, y1) + pad) + 1)
+    if left >= right or top >= bottom:
+        return
+    yy, xx = np.mgrid[top:bottom, left:right] + 0.5
+    dx, dy = x1 - x0, y1 - y0
+    length = max(dx * dx + dy * dy, 1e-9)
+    along = np.clip(((xx - x0) * dx + (yy - y0) * dy) / length, 0.0, 1.0)
+    off = np.hypot(xx - (x0 + along * dx), yy - (y0 + along * dy))
+    at = [stop[0] for stop in stops]
+    colour = np.stack([np.interp(along, at, [stop[1][k] for stop in stops]) for k in range(3)], -1)
+    alpha = np.interp(along, at, [stop[2] for stop in stops]) * np.clip(half_width - off + 0.5, 0.0, 1.0)
+    _over(rgb[top:bottom, left:right], colour, alpha * strength)
+
+
 def frames(world: Any, result: Mapping[str, Any], count: int, width: int,
            scales: Tuple[Tuple[float, float], Tuple[float, float]]) -> Iterator[Tuple[Any, str]]:
     """``count`` pictures ``width`` pixels square, from the eruption's start
@@ -305,74 +369,119 @@ def frames(world: Any, result: Mapping[str, Any], count: int, width: int,
     vei = int(facts.get("vei") or 0)
     scene = {"local": local.describe(), "near": near.describe(), "style": played["style"],
              "vei": vei, "umbrella_km": plan.get("umbrella_km") or 0.0}
-    half = view_half_km(scene)
-    size = int(max(64, min(width, 2048)))
-    px = size / PANEL_PX                         # the panel's pixel, here
-    view = Local(local.lat0, local.lon0, half, size, local.radius_km)
-    seed = int(abs(local.lat0 * 1000 + local.lon0 * 7)) + 7
-    base = _ground(world, view, seed)
-    # Grains at the panel's scales: in the ash square's cells for the ash,
-    # in the near square's for the flows.
-    ash_span = 2.0 * half / local.cell_km
-    flow_span = 2.0 * half / near.cell_km
-    grain = _noise(size, tuple(ash_span / s for s in (16, 8, 4, 2, 1)), seed + 1)
-    twist = _noise(size, tuple(ash_span / s for s in (16, 8, 4, 2, 1)), seed + 2)
-    flow_grain = _noise(size, tuple(flow_span / s for s in (12, 6, 3, 1.5)), seed + 3)
-    flow_twist = _noise(size, tuple(flow_span / s for s in (12, 6, 3, 1.5)), seed + 4)
-    fine = _noise(size, tuple(flow_span / s for s in (3, 1.5)), seed + 5)
-    ash = _Reader(local, view, (twist * 1.3, grain * 1.3))
-    # The cloud's slope across 2.8 of its cells, lit from the north-west,
-    # as the panel reads it: smooth over the cells' edges.
-    ash_nw = _Reader(local, view, (twist * 1.3 - 1.4, grain * 1.3 - 1.4))
-    ash_se = _Reader(local, view, (twist * 1.3 + 1.4, grain * 1.3 + 1.4))
-    flows = _Reader(near, view, (flow_twist * 0.35, flow_grain * 0.35))
     end_h = float(played["end_h"])
     duration = float(plan["duration_h"])
     explosive = played["style"] == "explosive"
+    climax = float(played.get("climax_h") or 0.25 * duration)
+    scene.update(pdc_km=float(played.get("pdc_km") or 0.0), climax_h=climax, duration_h=duration,
+                 end_h=end_h, spread_h=float(plan.get("spread_h") or duration),
+                 drift_kmh=played.get("drift_kmh") or (0.0, 0.0))
+    size = int(max(64, min(width, 2048)))
+    px = size / PANEL_PX                         # the panel's pixel, here
+    seed = int(abs(local.lat0 * 1000 + local.lon0 * 7)) + 7
     ramp = max(0.2, end_h * 0.01)
-    # The flows at the picture's pixels: how much of each they cover, when
-    # they came and their channels; fixed for the whole film.
-    kinds: Dict[str, Dict[str, np.ndarray]] = {}
-    for kind in ("lahar", "pdc", "lava"):
-        cover = played.get(f"{kind}_cover")
-        if cover is None or not np.asarray(cover).any():
-            continue
-        kinds[kind] = {"cover": flows(cover), "at": flows.hours(played[f"{kind}_at"]),
-                       "channel": flows(played[f"{kind}_channel"])}
-    angle = np.arctan2(*np.mgrid[0:size, 0:size] + 0.5 - size / 2.0)
-    streak = 0.5 + 0.5 * np.sin(angle * 38 + flow_grain * 4)
     frames_air = played["local_air"]
     frames_down = played["local_deposit"]
     count_f = frames_air.shape[0]
     (air_lo, air_hi), (down_lo, down_hi) = scales
-    scale = size / (2.0 * half)                 # pixels a km
-    centre = size / 2.0
     plume = float(plan.get("plume_km") or 0.0)
-    least = max(18.0, 0.05 * PANEL_PX) if vei >= 6 else 18.0
-    column = max(least * px, min(170.0 * px, (2 + 0.6 * plume) * scale))
-    vent_r = max((13.0 if explosive else 9.0) * px, min(90.0 * px, (3.0 if explosive else 2.0) * scale))
-    caldera = float(facts.get("caldera_km") or 0.0) / 2.0 * scale
-    sea_points = [(east * scale + centre, centre - north * scale, float(hour))
-                  for east, north, hour in played.get("sea_entries", [])]
     places = [row for row in result.get("places", []) if row.get("lat") is not None][:8]
     name_font = _font(13.5 * px, "body@600")
     chip_font = _font(11.0 * px, "sans@600")
     title = facts.get("volcano") or "the volcano"
     rng = np.random.default_rng(seed)
+    rows_km = local.half_km - (np.arange(local.n) + 0.5) * local.cell_km
+    cols_km = (np.arange(local.n) + 0.5) * local.cell_km - local.half_km
+    pdc_km = float(played.get("pdc_km") or 0.0)
+    # How far the flows ran along each of the ring's bearings: a front
+    # stalls there, against the ridges that held it.
+    ran_km = np.zeros(120)
+    pdc_cover = played.get("pdc_cover")
+    if pdc_cover is not None and pdc_km > 0:
+        cover_n = np.asarray(pdc_cover).shape[0]
+        for k in range(120):
+            turn = (k + _hash(k)) / 120 * math.tau
+            for step in range(1, 61):
+                rr = pdc_km * step / 60
+                col = int((rr * math.cos(turn) + near.half_km) / (2 * near.half_km) * cover_n)
+                row = int((near.half_km - rr * math.sin(turn)) / (2 * near.half_km) * cover_n)
+                if 0 <= row < cover_n and 0 <= col < cover_n and pdc_cover[row, col] >= 0.15:
+                    ran_km[k] = rr
 
     def logged(values, low, high):
         out = (np.log10(np.maximum(values, 1e-12)) - low) / max(high - low, 1e-6)
         return np.where(values > 0, np.clip(out, 0.0, 1.0), 0.0)
 
-    climax = float(played.get("climax_h") or 0.25 * duration)
-    yy, xx = np.mgrid[0:size, 0:size] + 0.5
-    rows_km = local.half_km - (np.arange(local.n) + 0.5) * local.cell_km
-    cols_km = (np.arange(local.n) + 0.5) * local.cell_km - local.half_km
-    vei_ring = explosive and vei >= 6 and kinds.get("pdc") is not None
-    pdc_km = float(played.get("pdc_km") or 0.0)
+    # The camera eases as the panel's does. Each frame is drawn on the
+    # nearest wider of a ladder of views (each a two-thirds of the last),
+    # then cropped and scaled to its own: the ground and its grains are
+    # made once a rung.
+    times = [scene_hours(index / max(count - 1, 1), end_h, explosive, climax) for index in range(count)]
+    halves = [camera_half_km(scene, hours) for hours in times]
+    widest = max(halves)
+    ladder = [widest]
+    while ladder[-1] / 1.5 >= min(halves) * 0.999:
+        ladder.append(ladder[-1] / 1.5)
+    rungs: Dict[int, Dict[str, Any]] = {}
+
+    def rung(step: int) -> Dict[str, Any]:
+        if step in rungs:
+            return rungs[step]
+        half = ladder[step]
+        view = Local(local.lat0, local.lon0, half, size, local.radius_km)
+        base = _ground(world, view, seed)
+        # Grains at the panel's scales: in the ash square's cells for the
+        # ash, in the near square's for the flows.
+        ash_span = 2.0 * half / local.cell_km
+        flow_span = 2.0 * half / near.cell_km
+        grain = _noise(size, tuple(ash_span / s for s in (16, 8, 4, 2, 1)), seed + 1)
+        twist = _noise(size, tuple(ash_span / s for s in (16, 8, 4, 2, 1)), seed + 2)
+        flow_grain = _noise(size, tuple(flow_span / s for s in (12, 6, 3, 1.5)), seed + 3)
+        flow_twist = _noise(size, tuple(flow_span / s for s in (12, 6, 3, 1.5)), seed + 4)
+        fine = _noise(size, tuple(flow_span / s for s in (3, 1.5)), seed + 5)
+        ash = _Reader(local, view, (twist * 1.3, grain * 1.3))
+        # The cloud's slope across 2.8 of its cells, lit from the
+        # north-west, as the panel reads it: smooth over the cells' edges.
+        ash_nw = _Reader(local, view, (twist * 1.3 - 1.4, grain * 1.3 - 1.4))
+        ash_se = _Reader(local, view, (twist * 1.3 + 1.4, grain * 1.3 + 1.4))
+        flows = _Reader(near, view, (flow_twist * 0.35, flow_grain * 0.35))
+        # The flows at the picture's pixels: how much of each they cover,
+        # when they came and their channels.
+        kinds: Dict[str, Dict[str, np.ndarray]] = {}
+        for kind in ("lahar", "pdc", "lava"):
+            cover = played.get(f"{kind}_cover")
+            if cover is None or not np.asarray(cover).any():
+                continue
+            kinds[kind] = {"cover": flows(cover), "at": flows.hours(played[f"{kind}_at"]),
+                           "channel": flows(played[f"{kind}_channel"])}
+        angle = np.arctan2(*np.mgrid[0:size, 0:size] + 0.5 - size / 2.0)
+        scale = size / (2.0 * half)                 # pixels a km
+        least = max(18.0, 0.05 * PANEL_PX) if vei >= 6 else 18.0
+        rungs[step] = dict(
+            half=half, base=base, grain=grain, flow_grain=flow_grain, flow_twist=flow_twist, fine=fine,
+            ash=ash, ash_nw=ash_nw, ash_se=ash_se, kinds=kinds,
+            streak=0.5 + 0.5 * np.sin(angle * 38 + flow_grain * 4), scale=scale,
+            column=max(least * px, min(170.0 * px, (2 + 0.6 * plume) * scale)),
+            vent_r=max((13.0 if explosive else 9.0) * px, min(90.0 * px, (3.0 if explosive else 2.0) * scale)),
+            caldera=float(facts.get("caldera_km") or 0.0) / 2.0 * scale,
+            sea_points=[(east * scale + size / 2.0, size / 2.0 - north * scale, float(hour))
+                        for east, north, hour in played.get("sea_entries", [])],
+            yy_xx=np.mgrid[0:size, 0:size] + 0.5)
+        return rungs[step]
+
+    centre = size / 2.0
 
     for index in range(count):
-        hours = scene_hours(index / max(count - 1, 1), end_h, explosive, climax)
+        hours = times[index]
+        step = max(k for k, value in enumerate(ladder) if value >= halves[index] * 0.999)
+        here = rung(step)
+        (base, grain, flow_grain, flow_twist, fine, ash, ash_nw, ash_se, kinds, streak, scale, column,
+         vent_r, caldera, sea_points) = (here[name] for name in (
+            "base", "grain", "flow_grain", "flow_twist", "fine", "ash", "ash_nw", "ash_se", "kinds",
+            "streak", "scale", "column", "vent_r", "caldera", "sea_points"))
+        yy, xx = here["yy_xx"]
+        vei_ring = explosive and vei >= 6 and kinds.get("pdc") is not None
+        zoom = here["half"] / halves[index]
         position = hours / max(end_h, 1e-9) * (count_f - 1)
         k = min(count_f - 2, int(position))
         mix = position - k
@@ -438,10 +547,14 @@ def frames(world: Any, result: Mapping[str, Any], count: int, width: int,
             if seen.any():
                 shown = np.clip((age + ramp) / ramp, 0.0, 1.0)
                 hot = np.clip(1 - age / 5.0, 0.0, 1.0)
-                colour = np.stack([196 + 18 * streak + flow_grain * 24 + 50 * hot,
-                                   186 + 16 * streak + flow_grain * 24 + 6 * hot,
-                                   166 + 12 * streak + flow_grain * 20 - 40 * hot], -1)
-                a = 0.93 * _smoothstep(0.36, 0.58, flow["cover"]) * shown
+                # Ignimbrite: a warm pinkish-tan sheet, darkest where it
+                # ponded in the valleys, with a darker rim.
+                valley = np.clip(flow["channel"] * 1.4, 0.0, 1.0)
+                rim = 1 - _smoothstep(0.36, 0.62, flow["cover"])
+                colour = np.stack([216 - 30 * valley + 14 * streak + flow_grain * 18 - 34 * rim + 40 * hot,
+                                   174 - 38 * valley + 10 * streak + flow_grain * 16 - 40 * rim + 18 * hot,
+                                   146 - 40 * valley + 8 * streak + flow_grain * 14 - 40 * rim - 30 * hot], -1)
+                a = 0.95 * _smoothstep(0.36, 0.58, flow["cover"]) * shown
                 front = seen & (age < 5 * ramp)
                 if front.any():
                     kf = np.where(front, 1 - np.maximum(age, 0.0) / (5 * ramp), 0.0)
@@ -497,10 +610,23 @@ def frames(world: Any, result: Mapping[str, Any], count: int, width: int,
         # A collapsing caldera.
         if caldera > 0 and hours > 0.35 * duration:
             f = float(_smoothstep(0.35 * duration, 0.9 * duration, np.array(hours)))
-            r = max(6.0 * px, caldera)
+            r = max(7.0 * px, caldera)
             _disc(rgb, centre + 0.15 * r, centre + 0.18 * r, r,
                   [(0, (46, 40, 36), 0.95), (0.75, (66, 58, 50), 0.9), (1, (90, 80, 70), 0.0)],
                   strength=0.25 + 0.75 * f)
+            # Its walls, lit on the south-east face, and after the eruption
+            # a dark lake on its floor.
+            yy_c, xx_c = here["yy_xx"]
+            ring_d = np.abs(np.hypot(xx_c - centre, yy_c - centre) - 0.92 * r)
+            wall = np.clip(1 - ring_d / max(1.0, 0.09 * r), 0.0, 1.0) * f
+            sun = np.clip(((xx_c - centre) + (yy_c - centre)) / max(r, 1e-6) / 1.4, -1.0, 1.0)
+            tone = 130 + 100 * sun
+            _over(rgb, np.stack([tone, tone - 10, tone - 24], -1), 0.8 * wall)
+            filled = float(_smoothstep(duration, duration + 0.4 * (end_h - duration), np.array(hours)))
+            if filled > 0:
+                _disc(rgb, centre, centre, 0.8 * r,
+                      [(0, (58, 98, 118), 1.0), (0.85, (28, 52, 70), 1.0), (1, (28, 52, 70), 0.0)],
+                      strength=filled)
         # The cloud, and its shadow cast to the south-east.
         air_level = logged(air, air_lo, air_hi)
         thick = ash(air_level)
@@ -555,25 +681,38 @@ def frames(world: Any, result: Mapping[str, Any], count: int, width: int,
         # A great eruption's column falling all round: a ring of flows
         # racing out from the vent at its climax.
         if vei_ring and pdc_km > 0:
-            onset = 0.03 * duration
-            kmh = 0.5 * pdc_km / max(climax - onset, 1e-3)
+            onset = 0.01 * duration
+            kmh = 0.7 * pdc_km / max(climax - onset, 1e-3)
             ring_km = (hours - onset) * kmh
             if 0 < ring_km < pdc_km:
                 weight = 1 - (ring_km / pdc_km) ** 3
-                cover = kinds["pdc"]["cover"]
-                for k in range(84):
-                    turn = (k + (k * 0.618) % 1) / 84 * math.tau
-                    rr = ring_km * (1 + 0.06 * math.sin(5 * turn + clock * 1.7))
+                placed = []
+                for k in range(120):
+                    turn = (k + _hash(k)) / 120 * math.tau
+                    ran = ran_km[k]
+                    if ran <= 0:
+                        continue
+                    lead = 0.86 + 0.2 * _hash(k + 7) + 0.05 * math.sin(5 * turn + clock * 1.7)
+                    rr = min(ring_km * lead, ran)
+                    stalled = (min(1.0, max(0.0, 1 - (ring_km * lead - ran) / (0.3 * pdc_km)))
+                               if ring_km * lead > ran else 1.0)
+                    if stalled <= 0.02:
+                        continue
                     x = centre + rr * math.cos(turn) * scale
                     y = centre - rr * math.sin(turn) * scale
-                    if not (0 <= x < size and 0 <= y < size) or cover[int(y), int(x)] < 0.15:
-                        continue
-                    b = max(4 * px, 0.2 * rr * scale * (0.7 + 0.6 * ((k * 0.383) % 1)))
-                    _disc(rgb, x, y, b * 1.6, [(0, (255, 120, 40), 0.3), (1, (255, 80, 20), 0.0)],
-                          add=True, strength=weight)
+                    b = max(4 * px, 0.17 * rr * scale * (0.55 + 0.9 * _hash(k + 13) ** 2))
+                    placed.append((x, y, centre + 0.3 * (x - centre), centre + 0.3 * (y - centre), b,
+                                   weight * stalled))
+                for x, y, bx, by, b, w in placed:
+                    _segment(rgb, bx, by, x, y, 0.45 * b, [(0, (70, 58, 48), 0.0), (0.55, (84, 70, 58), 0.5),
+                                                            (1, (110, 94, 80), 0.8)], strength=w)
+                for x, y, bx, by, b, w in placed:
+                    _disc(rgb, x, y, b * 1.6, [(0, (255, 120, 40), 0.36), (1, (255, 80, 20), 0.0)],
+                          add=True, strength=w)
+                for x, y, bx, by, b, w in placed:
                     _disc(rgb, x - 0.3 * b, y - 0.35 * b, b,
-                          [(0, (240, 232, 220), 0.95), (0.6, (158, 146, 132), 0.88), (1, (96, 86, 76), 0.0)],
-                          strength=weight)
+                          [(0, (232, 222, 208), 0.95), (0.55, (146, 132, 116), 0.92), (1, (84, 72, 62), 0.0)],
+                          strength=w)
         # The vent's fire while it erupts, fading after; the column over it.
         live = hours <= duration
         fade = 1.0 if live else max(0.0, 1 - (hours - duration) / max(24.0, duration))
@@ -593,6 +732,14 @@ def frames(world: Any, result: Mapping[str, Any], count: int, width: int,
             dim = 0.4 + 0.6 * wane
             _disc(rgb, centre + r * 0.35, centre + r * 0.45, r * 1.6,
                   [(0, (20, 18, 16), 0.38), (0.6, (20, 18, 16), 0.14), (1, (20, 18, 16), 0.0)], strength=dim)
+            # The vent's fire lighting the cloud round the column's foot,
+            # and the dark skirt of ash it boils up out of.
+            _disc(rgb, centre, centre, r * 1.9,
+                  [(0, (255, 120, 40), 0.0), (0.5, (255, 120, 40), 0.55), (0.7, (255, 84, 20), 0.3),
+                   (1, (255, 60, 0), 0.0)], add=True, strength=wane)
+            _disc(rgb, centre + 0.08 * r, centre + 0.1 * r, r * 1.25,
+                  [(0, (46, 38, 32), 0.9), (0.7, (62, 52, 44), 0.72), (0.88, (84, 70, 58), 0.3),
+                   (1, (84, 70, 58), 0.0)], strength=dim)
             for k in range(9):
                 turn = k / 9 * math.tau + clock * 0.25 * (1 if k % 2 else -1)
                 swell = 0.5 + 0.5 * math.sin(clock * 1.3 + k * 1.7)
@@ -600,23 +747,32 @@ def frames(world: Any, result: Mapping[str, Any], count: int, width: int,
                 bx = centre + math.cos(turn) * r * 0.55
                 by = centre + math.sin(turn) * r * 0.55
                 _disc(rgb, bx - br * 0.1, by - br * 0.1, br,
-                      [(0, (236, 232, 224), 0.96), (0.55, (170, 164, 154), 0.92), (1, (112, 106, 98), 0.0)],
+                      [(0, (236, 232, 224), 0.96), (0.55, (150, 142, 132), 0.92), (1, (84, 76, 68), 0.0)],
                       strength=dim)
             _disc(rgb, centre - r * 0.08, centre - r * 0.1, r * 0.75,
-                  [(0, (250, 248, 242), 1.0), (0.6, (196, 190, 180), 0.95), (1, (140, 134, 124), 0.0)],
+                  [(0, (240, 236, 228), 1.0), (0.6, (178, 170, 160), 0.95), (1, (140, 134, 124), 0.0)],
                   strength=dim)
         picture = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), mode="RGB")
         draw = ImageDraw.Draw(picture)
-        if explosive and live and vei >= 5 and rng.random() < 0.35:
-            # Lightning in the ash of a big eruption.
+        for _ in range(2 if explosive and live and vei >= 5 else 0):
+            # Lightning from the column out through the ash of a big one.
             turn = rng.uniform(0, math.tau)
-            points = [(centre + math.cos(turn) * column * 0.2, centre + math.sin(turn) * column * 0.2)]
-            for _ in range(7):
+            points = [(centre + math.cos(turn) * column * 0.25, centre + math.sin(turn) * column * 0.25)]
+            for _ in range(8):
                 turn += rng.uniform(-0.6, 0.6)
                 x, y = points[-1]
-                points.append((x + math.cos(turn) * column * 0.16, y + math.sin(turn) * column * 0.16))
+                points.append((x + math.cos(turn) * column * 0.19, y + math.sin(turn) * column * 0.19))
             draw.line(points, fill=(150, 170, 255), width=max(2, int(4 * px)))
             draw.line(points, fill=(250, 252, 255), width=max(1, int(1.4 * px)))
+        if zoom > 1.0005:
+            # This frame's own view, out of its rung's.
+            side = size / zoom
+            corner = (size - side) / 2.0
+            picture = picture.crop((corner, corner, corner + side, corner + side)).resize(
+                (size, size), Image.Resampling.LANCZOS)
+            draw = ImageDraw.Draw(picture)
+            scale *= zoom
+            column *= zoom
         # The towns: a ring in the colour of their fate, the name and the
         # fate beside it, clear of each other and of the column.
         taken: List[Tuple] = []

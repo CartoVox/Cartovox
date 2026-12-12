@@ -604,23 +604,38 @@
          are seen and the days of ash after them still pass: the
          scrubber's steps are spread over the hours exponentially. Lava's
          clock runs evenly. */
-      function sceneWarp(scene) {
-        if (!scene || scene.style !== 'explosive') return 0;
+      /* An explosive eruption's clock: the first quarter of the run is
+         spent on its opening hours, to a little past its climax, so the
+         column, the ring of flows and the cloud's first spread are seen;
+         the rest quickens through the days of ash after. Lava's clock runs
+         evenly. Mirrored by eruption_film.scene_hours. */
+      const OPENING_SHARE = 0.25;
+      function sceneClock(scene) {
+        if (!scene || scene.style !== 'explosive') return null;
         const end = Number(scene.end_h) || 1;
-        const climax = Number(scene.climax_h) || Number(scene.duration_h) || end;
-        return Math.max(0.5, Math.min(4.5, 1.2 * Math.log(end / Math.max(climax, 1e-3))));
+        const climax = Number(scene.climax_h) || 0.25 * (Number(scene.duration_h) || end);
+        const opening = Math.min(1.6 * climax, 0.5 * end);
+        const k = Math.max(0.5, Math.min(4.5, 1.2 * Math.log(end / Math.max(opening, 1e-3))));
+        return { end, opening, k };
       }
 
       function sceneHours(position = lab.position, scene = lab.reading.scene) {
         const share = position / SCENE_STEPS;
-        const k = sceneWarp(scene);
-        return scene.end_h * (k ? Math.expm1(k * share) / Math.expm1(k) : share);
+        const clock = sceneClock(scene);
+        if (!clock) return scene.end_h * share;
+        if (share <= OPENING_SHARE) return clock.opening * share / OPENING_SHARE;
+        const rest = (share - OPENING_SHARE) / (1 - OPENING_SHARE);
+        return clock.opening + (clock.end - clock.opening) * Math.expm1(clock.k * rest) / Math.expm1(clock.k);
       }
 
       function scenePosition(hours, scene = lab.reading.scene) {
         const share = Math.max(0, Math.min(1, hours / (Number(scene.end_h) || 1)));
-        const k = sceneWarp(scene);
-        return SCENE_STEPS * (k ? Math.log1p(share * Math.expm1(k)) / k : share);
+        const clock = sceneClock(scene);
+        if (!clock) return SCENE_STEPS * share;
+        const at = Math.max(0, Math.min(clock.end, hours));
+        if (at <= clock.opening) return SCENE_STEPS * OPENING_SHARE * at / clock.opening;
+        const rest = Math.log1p((at - clock.opening) / (clock.end - clock.opening) * Math.expm1(clock.k)) / clock.k;
+        return SCENE_STEPS * (OPENING_SHARE + (1 - OPENING_SHARE) * rest);
       }
 
       function sceneTimeText(hours) {
@@ -718,7 +733,10 @@
       function pause() {
         if (lab.playing !== null && lab.playing !== 'scene') clearTimer(lab.playing);
         lab.playing = null;
-        setCompact(false);
+        // On a small window a paused eruption keeps the map's room: the
+        // panel stays folded to its scrubber until the author asks for the
+        // details.
+        if (!(smallWindow() && sceneMode() && !lab.detailsWanted)) setCompact(false);
         const button = node('btn-cataclysm-play');
         if (button) {
           button.textContent = t('Play');
@@ -861,14 +879,30 @@
         if ((scene.vei || 0) < 5) {
           return Math.min(local.half_km, Math.max(2.5 * near, Math.min(0.9 * (scene.umbrella_km || 0), 150), 30));
         }
-        const flows = Math.max(2.2 * (Number(scene.pdc_km) || 0), 30);
+        // A great one opens close on its ring of flows.
+        const flows = Math.max(((scene.vei || 0) >= 6 ? 1.6 : 2.2) * (Number(scene.pdc_km) || 0), 30);
         const far = Math.min(local.half_km, Math.max(1.3 * (scene.umbrella_km || 0), flows));
         const climax = Number(scene.climax_h) || 0;
-        const open = Math.min(far, Math.max(flows, 0.9 * umbrellaKm(scene, climax)));
+        const open = Math.min(far, Math.max(flows, 1.1 * umbrellaKm(scene, climax)));
         const [east, north] = scene.drift_kmh || [0, 0];
         const drifted = Math.hypot(east, north) * 0.5 * Math.min(hours, Number(scene.spread_h) || 0);
         const wanted = Math.max(flows, 1.15 * umbrellaKm(scene, hours) + drifted);
-        return Math.max(open, Math.min(far, wanted));
+        const spreading = Math.max(open, Math.min(far, wanted));
+        if ((scene.vei || 0) < 6) return spreading;
+        // Once its cloud has gone, a great one's camera comes back in on
+        // what it left: the ignimbrite sheet, the caldera and the thick
+        // ash about them.
+        const duration = Number(scene.duration_h) || 0;
+        const settled = 1.5 * duration;
+        const end = Number(scene.end_h) || settled;
+        const back = smoothstepOf(settled, settled + 0.35 * (end - settled), hours);
+        const deposit = Math.min(far, Math.max(3 * (Number(scene.pdc_km) || 0), 0.45 * (scene.umbrella_km || 0)));
+        return spreading + (deposit - spreading) * back;
+      }
+
+      function smoothstepOf(low, high, value) {
+        const k = Math.max(0, Math.min(1, (value - low) / Math.max(high - low, 1e-9)));
+        return k * k * (3 - 2 * k);
       }
 
       /* While the eruption plays the camera follows the umbrella out,
@@ -1286,6 +1320,7 @@
 
       function clearResult() {
         pause();
+        setCompact(false);
         scene?.clear();
         lab.sceneReady = false;
         lab.volcano = null;
@@ -1324,6 +1359,7 @@
 
       function close() {
         pause();
+        setCompact(false);
         stopPicking();
         node('cataclysm-lab-panel')?.classList.add('hidden');
         node('btn-cataclysm-lab')?.setAttribute('aria-pressed', 'false');

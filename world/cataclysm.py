@@ -138,7 +138,12 @@ def clean_event(raw: Mapping[str, Any]) -> Dict[str, Any]:
         event["style"] = style if style in STYLES else "auto"
         magma = str(raw.get("magma") or "auto")
         event["magma"] = magma if magma in MAGMAS else "auto"
-        volcano = str(raw.get("volcano") or "").strip()[:24]
+        # The placed volcano's id; a site as the panel holds it ({id, name,
+        # kind}) gives its id too.
+        volcano = raw.get("volcano")
+        if isinstance(volcano, Mapping):
+            volcano = volcano.get("id")
+        volcano = str(volcano or "").strip()[:24]
         if volcano and all(ch.isalnum() or ch in "_-" for ch in volcano):
             event["volcano"] = volcano
     if kind == "impact":

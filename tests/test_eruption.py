@@ -256,3 +256,26 @@ def test_a_great_eruptions_film_takes_in_its_umbrella_and_lingers_on_its_climax(
     assert hours[0] == 0 and hours[-1] == pytest.approx(240.0) and hours == sorted(hours)
     assert hours[2] < 12.0                          # a fifth of the film within the first half-day
     assert eruption_film.scene_hours(0.5, 240.0, False, 4.0) == pytest.approx(120.0)
+
+
+def test_a_great_eruptions_film_opens_close_on_its_climax_and_comes_back_to_its_deposits():
+    from world import eruption_film
+    scene = {"local": {"half_km": 2200.0}, "near": {"half_km": 160.0}, "style": "explosive", "vei": 7,
+             "umbrella_km": 775.0, "pdc_km": 80.0, "climax_h": 1.6, "spread_h": 30.0,
+             "duration_h": 37.0, "end_h": 240.0, "drift_kmh": (0.0, 0.0)}
+    opening = eruption_film.camera_half_km(scene, 1.6)
+    spread = eruption_film.camera_half_km(scene, 40.0)
+    after = eruption_film.camera_half_km(scene, 240.0)
+    # Close enough at the climax for the ring of flows (1.6 of their reach),
+    # out with the spreading umbrella, then back on the sheet and the thick ash.
+    assert opening == pytest.approx(128.0) and spread == pytest.approx(1.15 * 775.0)
+    assert after == pytest.approx(0.45 * 775.0)
+    lava = dict(scene, style="effusive")
+    assert eruption_film.camera_half_km(lava, 1.6) == eruption_film.camera_half_km(lava, 240.0)
+
+
+def test_the_film_names_the_volcano_however_the_panel_sends_it():
+    by_id = cataclysm.clean_event({"kind": "eruption", "lat": 1, "lon": 2, "volcano": "V1"})
+    as_site = cataclysm.clean_event({"kind": "eruption", "lat": 1, "lon": 2,
+                                     "volcano": {"id": "V1", "name": "The Ryukumo Caldera"}})
+    assert by_id["volcano"] == as_site["volcano"] == "V1"

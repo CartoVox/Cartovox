@@ -470,15 +470,19 @@
                 if (age > -ramp) {
                   const shown = clamp01((age + ramp) / ramp);
                   const edge = smoothstep(0.36, 0.58, cover);
-                  // Grey pumice and ash, streaked out from the vent as it
-                  // settled, and still hot for a while.
+                  // Ignimbrite: a warm pinkish-tan sheet of pumice and ash,
+                  // streaked out from the vent, deepest (and darkest) where
+                  // it ponded in the valleys, with a darker rim where it
+                  // thins out; still hot for a while.
                   const angle = Math.atan2(fy - c, fx - c);
                   const streak = 0.5 + 0.5 * Math.sin(angle * 38 + noise * 4);
                   const hot = clamp01(1 - age / 5);
-                  let fr = 196 + 18 * streak + noise * 24 + 50 * hot;
-                  let fg = 186 + 16 * streak + noise * 24 + 6 * hot;
-                  let fb = 166 + 12 * streak + noise * 20 - 40 * hot;
-                  let a = 0.93 * edge * shown;
+                  const valley = clamp01(between(flow.channel, n, fx, fy) * 1.4);
+                  const rim = 1 - smoothstep(0.36, 0.62, cover);
+                  let fr = 216 - 30 * valley + 14 * streak + noise * 18 - 34 * rim + 40 * hot;
+                  let fg = 174 - 38 * valley + 10 * streak + noise * 16 - 40 * rim + 18 * hot;
+                  let fb = 146 - 40 * valley + 8 * streak + noise * 14 - 40 * rim - 30 * hot;
+                  let a = 0.95 * edge * shown;
                   if (front) {
                     // The moving front: a billowing grey cloud racing over
                     // the ground, puffing out past the deposit's edge.
@@ -938,9 +942,10 @@
         if (meta.style !== 'explosive' || (meta.vei || 0) < 6 || !state.flows) return;
         const climax = Number(meta.climax_h);
         const reach = Number(meta.pdc_km) || 0;
-        const onset = 0.03 * (Number(meta.duration_h) || 0);
+        const onset = 0.01 * (Number(meta.duration_h) || 0);
         if (!(climax > onset) || !(reach > 0)) return;
-        const kmh = 0.5 * reach / (climax - onset);
+        // The front is seven tenths out at the climax (eruption.flows).
+        const kmh = 0.7 * reach / (climax - onset);
         const r = (state.hours - onset) * kmh;
         if (r <= 0 || r > reach) return;
         const strength = 1 - (r / reach) ** 3;
@@ -949,33 +954,70 @@
         const nn = state.flows.n;
         const scale = pixelsPerKm(at);
         const clock = state.motion ? state.clock : 0;
-        const puffs = 84;
+        const vent = squarePoint(at, 0, 0, near);
+        if (!vent) return;
+        // How far the flows ran along each bearing: a front stalls there,
+        // against the ridges that held it.
+        const puffs = 120;
+        if (!state.flowReach || state.flowReach.cover !== cover) {
+          const reachOf = new Float32Array(puffs);
+          for (let k = 0; k < puffs; k += 1) {
+            const angle = (k + hash(k)) / puffs * Math.PI * 2;
+            for (let step = 1; step <= 60; step += 1) {
+              const rr = reach * step / 60;
+              const fx = (rr * Math.cos(angle) + near.half_km) / (2 * near.half_km) * nn;
+              const fy = (near.half_km - rr * Math.sin(angle)) / (2 * near.half_km) * nn;
+              if (between(cover, nn, fx, fy) >= 0.15) reachOf[k] = rr;
+            }
+          }
+          state.flowReach = { cover, reachOf };
+        }
         const placed = [];
         for (let k = 0; k < puffs; k += 1) {
           const angle = (k + hash(k)) / puffs * Math.PI * 2;
-          const rr = r * (1 + 0.06 * Math.sin(5 * angle + clock * 1.7) + 0.04 * (hash(k + 7) - 0.5));
+          const ran = state.flowReach.reachOf[k];
+          if (ran <= 0) continue;
+          // Some heads lead, some lag; each is held where its flow stopped.
+          const lead = 0.86 + 0.2 * hash(k + 7) + 0.05 * Math.sin(5 * angle + clock * 1.7);
+          const rr = Math.min(r * lead, ran);
+          const stalled = r * lead > ran ? clamp01(1 - (r * lead - ran) / (0.3 * reach)) : 1;
+          if (stalled <= 0.02) continue;
           const east = rr * Math.cos(angle);
           const north = rr * Math.sin(angle);
-          const fx = (east + near.half_km) / (2 * near.half_km) * nn;
-          const fy = (near.half_km - north) / (2 * near.half_km) * nn;
-          if (between(cover, nn, fx, fy) < 0.15) continue;
           const p = squarePoint(at, east, north, near);
-          if (!p) continue;
-          placed.push({ p, b: Math.max(4, 0.2 * rr * scale * (0.7 + 0.6 * hash(k + 13))) });
+          const back = squarePoint(at, 0.3 * east, 0.3 * north, near);
+          if (!p || !back) continue;
+          placed.push({ p, back, b: Math.max(4, 0.17 * rr * scale * (0.55 + 0.9 * hash(k + 13) ** 2)), stalled });
         }
         if (!placed.length) return;
         ctx.save();
         ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        // Each flow's trail streaming back toward the vent: dark, hot ash
+        // racing over the ground, the outward rush seen even held still.
+        ctx.lineCap = 'round';
+        for (const { p, back, b, stalled } of placed) {
+          const trail = ctx.createLinearGradient(back.x, back.y, p.x, p.y);
+          trail.addColorStop(0, 'rgba(70,58,48,0)');
+          trail.addColorStop(0.55, `rgba(84,70,58,${0.5 * strength * stalled})`);
+          trail.addColorStop(1, `rgba(110,94,80,${0.8 * strength * stalled})`);
+          ctx.strokeStyle = trail;
+          ctx.lineWidth = 0.9 * b;
+          ctx.beginPath();
+          ctx.moveTo(back.x, back.y);
+          ctx.lineTo(p.x, p.y);
+          ctx.stroke();
+        }
         ctx.globalCompositeOperation = 'lighter';
-        for (const { p, b } of placed) {
-          halo(ctx, p.x, p.y, b * 1.6, [[0, `rgba(255,120,40,${0.3 * strength})`], [1, 'rgba(255,80,20,0)']]);
+        for (const { p, b, stalled } of placed) {
+          halo(ctx, p.x, p.y, b * 1.6, [[0, `rgba(255,120,40,${0.36 * strength * stalled})`], [1, 'rgba(255,80,20,0)']]);
         }
         ctx.globalCompositeOperation = 'source-over';
-        for (const { p, b } of placed) {
+        // The fronts: billowing grey-brown heads, lit on their sunward side.
+        for (const { p, b, stalled } of placed) {
           const light = ctx.createRadialGradient(p.x - 0.3 * b, p.y - 0.35 * b, 0.1 * b, p.x, p.y, b);
-          light.addColorStop(0, `rgba(240,232,220,${0.95 * strength})`);
-          light.addColorStop(0.6, `rgba(158,146,132,${0.88 * strength})`);
-          light.addColorStop(1, 'rgba(96,86,76,0)');
+          light.addColorStop(0, `rgba(232,222,208,${0.95 * strength * stalled})`);
+          light.addColorStop(0.55, `rgba(146,132,116,${0.92 * strength * stalled})`);
+          light.addColorStop(1, 'rgba(84,72,62,0)');
           ctx.fillStyle = light;
           ctx.beginPath();
           ctx.arc(p.x, p.y, b, 0, Math.PI * 2);
@@ -997,7 +1039,7 @@
         const vent = project(at, meta.local.lat, meta.local.lon);
         if (!vent) return;
         const f = smoothstep(begin, done, state.hours);
-        const r = Math.max(6, across / 2 * pixelsPerKm(at)) * ratio;
+        const r = Math.max(7, across / 2 * pixelsPerKm(at)) * ratio;
         const x = vent.x * ratio;
         const y = vent.y * ratio;
         ctx.save();
@@ -1012,7 +1054,7 @@
         ctx.fill();
         // The ring fault's walls: the south-east face lit, the north-west
         // in shadow (the light comes from the north-west).
-        ctx.lineWidth = Math.max(2, r * 0.09);
+        ctx.lineWidth = Math.max(2.5, r * 0.16);
         const wall = ctx.createLinearGradient(x - r, y - r, x + r, y + r);
         wall.addColorStop(0, 'rgba(24,20,18,0.85)');
         wall.addColorStop(0.5, 'rgba(120,108,96,0.6)');
@@ -1021,6 +1063,19 @@
         ctx.beginPath();
         ctx.ellipse(x, y, r * 0.95, r * 0.87, 0.3, 0, Math.PI * 2);
         ctx.stroke();
+        // After the eruption rain and ground water fill the floor: a dark
+        // lake inside the walls.
+        const filled = smoothstep(meta.duration_h, meta.duration_h + 0.4 * (meta.end_h - meta.duration_h), state.hours);
+        if (filled > 0) {
+          const lake = ctx.createRadialGradient(x - r * 0.2, y - r * 0.2, r * 0.05, x, y, r * 0.8);
+          lake.addColorStop(0, `rgba(58,98,118,${filled})`);
+          lake.addColorStop(0.85, `rgba(28,52,70,${filled})`);
+          lake.addColorStop(1, 'rgba(36,62,78,0)');
+          ctx.fillStyle = lake;
+          ctx.beginPath();
+          ctx.ellipse(x, y, r * 0.8, r * 0.73, 0.3, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
       }
 
@@ -1103,6 +1158,15 @@
         // A soft shadow under the column on the cloud and the ground.
         halo(ctx, x + size * 0.35, y + size * 0.45, size * 1.6,
           [[0, 'rgba(20,18,16,0.38)'], [0.6, 'rgba(20,18,16,0.14)'], [1, 'rgba(20,18,16,0)']]);
+        const blazing = state.hours <= meta.duration_h ? 1 : wane;
+        // The vent's fire lighting the cloud round the column's foot, and
+        // the dark skirt of ash where the column boils up out of it.
+        ctx.globalCompositeOperation = 'lighter';
+        halo(ctx, x, y, size * 1.9, [[0, 'rgba(255,120,40,0)'], [0.5, `rgba(255,120,40,${0.55 * blazing})`],
+          [0.7, `rgba(255,84,20,${0.3 * blazing})`], [1, 'rgba(255,60,0,0)']]);
+        ctx.globalCompositeOperation = 'source-over';
+        halo(ctx, x + size * 0.08, y + size * 0.1, size * 1.25, [[0, 'rgba(46,38,32,0.9)'],
+          [0.7, 'rgba(62,52,44,0.72)'], [0.88, 'rgba(84,70,58,0.3)'], [1, 'rgba(84,70,58,0)']]);
         // Billows rolling round the dome.
         for (let k = 0; k < 9; k += 1) {
           const angle = k / 9 * Math.PI * 2 + t * 0.25 * (k % 2 ? 1 : -1);
@@ -1112,41 +1176,52 @@
           const py = y + Math.sin(angle) * size * 0.55;
           const light = ctx.createRadialGradient(px - r * 0.35, py - r * 0.35, r * 0.1, px, py, r);
           light.addColorStop(0, 'rgba(236,232,224,0.96)');
-          light.addColorStop(0.55, 'rgba(170,164,154,0.92)');
-          light.addColorStop(1, 'rgba(112,106,98,0)');
+          light.addColorStop(0.55, 'rgba(150,142,132,0.92)');
+          light.addColorStop(1, 'rgba(84,76,68,0)');
           ctx.fillStyle = light;
           ctx.beginPath();
           ctx.arc(px, py, r, 0, Math.PI * 2);
           ctx.fill();
         }
         const crown = ctx.createRadialGradient(x - size * 0.25, y - size * 0.3, size * 0.05, x, y, size * 0.75);
-        crown.addColorStop(0, 'rgba(250,248,242,1)');
-        crown.addColorStop(0.6, 'rgba(196,190,180,0.95)');
+        crown.addColorStop(0, 'rgba(240,236,228,1)');
+        crown.addColorStop(0.6, 'rgba(178,170,160,0.95)');
         crown.addColorStop(1, 'rgba(140,134,124,0)');
         ctx.fillStyle = crown;
         ctx.beginPath();
         ctx.arc(x, y, size * 0.75, 0, Math.PI * 2);
         ctx.fill();
         // Lightning in the ash of a big eruption.
-        if ((meta.vei || 0) >= 5 && state.motion && state.hours <= meta.duration_h) {
-          if (Math.random() < 0.09) {
-            const angle = Math.random() * Math.PI * 2;
-            const points = [[x + Math.cos(angle) * size * 0.2, y + Math.sin(angle) * size * 0.2]];
+        if ((meta.vei || 0) >= 5 && state.hours <= meta.duration_h) {
+          // Bolts from the column out through the ash. Playing, they
+          // flicker at random; held still, the hour's own few stand, so a
+          // paused picture shows them too.
+          const bolt = (random, born) => {
+            const angle = random() * Math.PI * 2;
+            const points = [[x + Math.cos(angle) * size * 0.25, y + Math.sin(angle) * size * 0.25]];
             let heading = angle;
-            for (let k = 0; k < 7; k += 1) {
-              heading += (Math.random() - 0.5) * 1.2;
+            for (let k = 0; k < 8; k += 1) {
+              heading += (random() - 0.5) * 1.2;
               const [px, py] = points[points.length - 1];
-              points.push([px + Math.cos(heading) * size * 0.16, py + Math.sin(heading) * size * 0.16]);
+              points.push([px + Math.cos(heading) * size * 0.19, py + Math.sin(heading) * size * 0.19]);
             }
-            state.bolts.push({ points, born: state.clock });
+            return { points, born };
+          };
+          const seed = Math.floor(state.hours * 6) * 7;
+          let k = 0;
+          const random = () => { k += 1; return hash(seed + k); };
+          const bolts = [bolt(random, state.clock), bolt(random, state.clock)];
+          if (state.motion) {
+            if (Math.random() < 0.16) state.bolts.push(bolt(Math.random, state.clock));
+            state.bolts = state.bolts.filter(one => state.clock - one.born < 0.16);
+            bolts.push(...state.bolts);
           }
-          state.bolts = state.bolts.filter(bolt => state.clock - bolt.born < 0.16);
           ctx.globalCompositeOperation = 'lighter';
-          for (const bolt of state.bolts) {
-            const flicker = 1 - (state.clock - bolt.born) / 0.16;
+          for (const bolt of bolts) {
+            const flicker = Math.max(0.6, 1 - (state.clock - bolt.born) / 0.16);
             ctx.globalAlpha = strength * flicker;
-            halo(ctx, bolt.points[0][0], bolt.points[0][1], size * 0.7,
-              [[0, 'rgba(200,214,255,0.55)'], [1, 'rgba(160,180,255,0)']]);
+            const tip = bolt.points[bolt.points.length - 1];
+            halo(ctx, tip[0], tip[1], size * 0.35, [[0, 'rgba(200,214,255,0.14)'], [1, 'rgba(160,180,255,0)']]);
             for (const [width, colour] of [[4, 'rgba(150,170,255,0.5)'], [1.4, 'rgba(250,252,255,1)']]) {
               ctx.lineWidth = width * ratio;
               ctx.strokeStyle = colour;

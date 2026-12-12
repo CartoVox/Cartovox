@@ -28,6 +28,12 @@ def test_a_woken_volcano_plays_over_the_map_and_is_kept(atlas_page):
     # The vent and its kind of eruption are the volcano's.
     expect(page.locator('#cataclysm-controls select').first).to_contain_text('Mount Testfire')
     page.wait_for_function("() => cataclysmLabDomain.reading()?.scene", timeout=120_000)
+    # On a small window the playing panel folds to its scrubber, and stays
+    # folded when paused, until the author asks for the details.
+    page.wait_for_function("() => (cataclysmLabDomain.sceneHours() ?? 0) > 0")
+    details = page.locator('#btn-cataclysm-details')
+    if details.is_visible():
+        details.click()
     # The fixture has no volcano of its own, so the vent reads its magma
     # from the ground: the author makes it blow apart and plays it again.
     page.locator('select[data-cataclysm-choice="style"]').select_option('explosive')

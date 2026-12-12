@@ -414,27 +414,29 @@ def flows(world: Any, lat: float, lon: float, volume: float, style: str, magma: 
                                  round(h, 2)) for r, cc, h in lava["sea"]])
     else:
         top_m, mu = pdc_line(volume)
-        onset = (0.03 if volume >= 10.0 else 0.3) * duration_h
+        onset = (0.01 if volume >= 10.0 else 0.3) * duration_h
         # A flow's run takes minutes, less than a step of the clock: it is
         # played out over a fiftieth of the clock so its front is seen
         # to run, never faster than it would.
         shown_kmh = min(PDC_KMH, (top_m / mu / 1000.0) / max(0.02 * end_h, 1e-3))
         if volume >= 10.0:
             # A great eruption's column falls all round while its umbrella
-            # is still a couple of the flows' reaches across: the flows'
-            # front is halfway out when the umbrella's edge is 2.4 reaches
-            # out, so the two are seen together.
+            # is still young: the flows' front is seven tenths out when the
+            # umbrella's edge is a reach and a quarter out, so the ring of
+            # flows rushes out across a good share of it.
             reach = pdc_flat_km(volume)
-            meet = numbers["spread_h"] * min(1.0, 2.4 * reach / max(numbers["umbrella_km"], 1e-6)) ** 1.5
+            meet = numbers["spread_h"] * min(1.0, 1.25 * reach / max(numbers["umbrella_km"], 1e-6)) ** 1.5
             meet = float(np.clip(meet, onset + 0.25, 0.5 * duration_h))
-            shown_kmh = min(PDC_KMH, 0.5 * reach / (meet - onset))
+            shown_kmh = min(PDC_KMH, 0.7 * reach / (meet - onset))
         pdc = fl.pyroclastic(ground, near.cell_km, top_m, mu, near_km3, volume, duration_h, onset,
                              PDC_PULSES, shown_kmh, seed)
         area = float(pdc["covered"].sum()) * near.area_km2
         pdc_m[pdc["covered"]] = float(np.clip(near_km3 * 1e9 / max(area * 1e6, 1.0), 0.5, 500.0))
-        # The climax: the first collapse's front halfway out.
+        # The climax: the first collapse's front seven tenths out (half
+        # out for a lesser eruption).
         out.update(pdc_km=round(pdc["km"], 2), pdc_km2=round(area, 2), pdc_top_m=round(top_m),
-                   climax_h=round(onset + 0.5 * pdc["km"] / max(shown_kmh, 1e-6), 3))
+                   climax_h=round(onset + (0.7 if volume >= 10.0 else 0.5) * pdc["km"]
+                                  / max(shown_kmh, 1e-6), 3))
         # Lahars: in the rains after, from where loose ash lies thick
         # enough to be washed off (or the flows left it), down the channels.
         rows, cols, inside = local.index(near.lat_grid.ravel(), near.lon_grid.ravel())
