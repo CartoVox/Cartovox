@@ -444,6 +444,29 @@ def _fine_point(frame, lat: float, lon: float) -> Tuple[float, float]:
             float((x[0] - frame.x_min_km) / frame.cell_km))
 
 
+def _unwrapped(points: Sequence[Tuple[float, float]], frame) -> List[Tuple[float, float]]:
+    """A line's fine points kept continuous on a sheet that wraps (a ring's
+    length, a doughnut's both ways). The frame puts every point within half
+    a turn of its centre, so two neighbours either side of the turn's far
+    point land a whole circumference apart; clipped, that jump was a piece
+    from one edge of the frame to the other, a straight line across the sea
+    (Hishima's stripes, 2026-12-12). Each point is moved by whole turns to
+    the copy nearest the point before it."""
+    sheet = getattr(frame, "sheet", None)
+    if sheet is None or not points:
+        return list(points)
+    turns = (float(sheet.height_km) / frame.cell_km if getattr(sheet, "wraps_y", False) else None,
+             float(sheet.width_km) / frame.cell_km if getattr(sheet, "wraps", False) else None)
+    out = [tuple(points[0])]
+    for point in points[1:]:
+        moved = list(point)
+        for axis, turn in enumerate(turns):
+            if turn:
+                moved[axis] -= turn * round((moved[axis] - out[-1][axis]) / turn)
+        out.append((moved[0], moved[1]))
+    return out
+
+
 def _lonlat(frame, row: float, col: float) -> List[float]:
     x = frame.x_min_km + col * frame.cell_km
     y = frame.y_max_km - row * frame.cell_km
@@ -543,7 +566,7 @@ def lay_routes(routes: Sequence[Mapping[str, Any]], frame, fields: Mapping[str, 
         rank = ("railway" if kind == "railway" else "sea_lane" if kind == "sea_lane"
                 else ROAD_KIND_RANK.get(road_kind, "spur"))
         for line_index, line in enumerate(lines):
-            points = [_fine_point(frame, lat, lon) for lon, lat in line]
+            points = _unwrapped([_fine_point(frame, lat, lon) for lon, lat in line], frame)
             for piece, start_rim, end_rim in rp._clip_pieces(points, height, width):
                 if kind == "railway":
                     # Alignment is evidence: the author's line, as drawn.
