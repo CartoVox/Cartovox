@@ -1270,6 +1270,7 @@ function renderChronicle() {
   }
   el.editor?.classList.remove('hidden');
   el.addEra.disabled = false;
+  el.sync.disabled = !hasWorld;
   showEraControls(el, true);
   renderChronicleBranches();
   el.initialize.classList.add('hidden');
