@@ -262,9 +262,13 @@ window.AtlasSceneWorkspace = {init() {
     quickRow.append(button);
   }
   quickStart.append(quickTitle, quickRow);
+  /* A scene saved from a town (or one an author brought a map into) has its
+     ground as a reference picture and no objects yet: it is not empty, and a
+     starter would lay a tavern over the town. */
   const syncQuickStart = () => {
     const count = Number((node('render-object-count')?.textContent || '0').match(/\d+/)?.[0] || 0);
-    quickStart.hidden = count > 0;
+    const ground = Boolean(globalThis.CartoVoxSceneStudio?.payload?.()?.appearance?.reference?.data);
+    quickStart.hidden = count > 0 || ground;
   };
   canvasColumn.append(toolRail, modeRow, modeHelp, quickStart, node('render-object-viewport'), canvasActions, canvasStatus);
 
@@ -521,7 +525,7 @@ window.AtlasSceneWorkspace = {init() {
     // parent and child scenes. Initial disclosure is established above; a
     // scene switch must not erase that working context.
     scene.open = true;
-    toolHelp(); activateInspector('selection'); syncAuthoringContext();
+    toolHelp(); activateInspector('selection'); syncAuthoringContext(); syncQuickStart();
     node('scene-tool-search').value = ''; search();
   }};
 }};

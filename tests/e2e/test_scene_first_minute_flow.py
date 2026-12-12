@@ -122,3 +122,33 @@ def test_harbour_ships_lie_in_the_water_at_the_quay(atlas_page):
         assert quay['top'] - ship['bottom'] <= 2, boxes
     assert page.locator('[data-object-id]').filter(has_text='Mooring line').count() >= 2
     assert page.locator('[data-object-id]').filter(has_text='Gangplank').count() >= 1
+
+
+def test_one_undo_takes_a_starter_back_and_a_town_scene_offers_none(atlas_page):
+    """QA116S round 6: Undo refused a starter ("not a local scene"), and a town
+    saved as a scene offered the starters over its streets, where one click
+    laid a tavern over the town."""
+    from test_city_styles_layout_flow import _generate, _open
+    from test_standalone_scene_flow import navigating
+    errors = []
+    atlas_page.page.on('pageerror', lambda error: errors.append(str(error)))
+    page = open_scene(atlas_page)
+    page.locator('[data-scene-quick="market"]').click()
+    page.wait_for_function("!document.querySelector('#render-object-count').textContent.startsWith('0 /')")
+    page.locator('#btn-object-undo').click()
+    page.wait_for_function("document.querySelector('#render-object-count').textContent.startsWith('0 /')")
+    assert page.locator('#scene-quick-start').is_visible()
+    assert not errors, errors
+
+    page = _open(atlas_page)
+    _generate(page, 'star-fort', 'Fortstad', population='3000', seed='42')
+    page.wait_for_function('!window.CartoVoxCityBuilder.editor.busy && !window.CartoVoxCityBuilder.state.busy')
+    page.locator('#city-scene-save').scroll_into_view_if_needed()
+    page.locator('#city-scene-save').click()
+    page.locator('#city-scene-open').wait_for(state='visible', timeout=60_000)
+    href = page.locator('#city-scene-open').get_attribute('href')
+    with navigating(atlas_page):
+        page.goto(atlas_page.server.url.rstrip('/') + href)
+    page.locator('#scene-status').get_by_text('Fortstad is ready to edit.', exact=False).wait_for(timeout=60_000)
+    assert page.evaluate("() => Boolean(CartoVoxSceneStudio.payload().appearance.reference?.data)")
+    assert page.locator('#scene-quick-start').is_hidden()
