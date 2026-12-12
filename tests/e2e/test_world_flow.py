@@ -291,10 +291,17 @@ def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
 
-    map_stage = page.locator("#map-container")
     page.get_by_role("button", name="Zoom in", exact=True).click()
-    focused_transform = map_stage.evaluate("element => element.style.transform")
     zoomed = page.evaluate(MIDDLE)
+
+    def assert_camera_held():
+        # A dock changes the fitted scale and translation. Compare the
+        # ground under the centre and its on-screen scale after layout.
+        page.wait_for_function(
+            "sheet => Math.abs(AtlasMapGeometry.geoRectForImage(document.getElementById("
+            "'active-map-img'), AtlasEditorBridge.currentGeoFrame()).width - sheet) <= 0.02 * sheet",
+            arg=zoomed["sheet"])
+        assert page.evaluate(MIDDLE)["point"] == pytest.approx(zoomed["point"], abs=0.5)
 
     # The library and tools all own the same workbench slot. Opening a new
     # task makes the previous surface leave without destroying either tool.
@@ -339,12 +346,7 @@ def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
     assert measure.get_attribute("aria-pressed") == "true"
     # Focus widens the stage, and a zoomed-in map keeps the place in its
     # middle at the same size on screen (e3d320d6f), so its zoom eases.
-    page.wait_for_function(
-        "sheet => Math.abs(AtlasMapGeometry.geoRectForImage(document.getElementById("
-        "'active-map-img'), AtlasEditorBridge.currentGeoFrame()).width - sheet) <= 0.02 * sheet",
-        arg=zoomed["sheet"])
-    held = page.evaluate(MIDDLE)
-    assert held["point"] == pytest.approx(zoomed["point"], abs=0.5)
+    assert_camera_held()
 
     atlas_page.open_world_tool("#btn-focus-map")
     assert focus.get_attribute("aria-pressed") == "false"
@@ -355,19 +357,13 @@ def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
     assert not library.is_visible()
     assert page.locator("#map-measure-panel").is_visible()
     assert measure.get_attribute("aria-pressed") == "true"
-    # Leaving Focus gives the zoomed view back.
-    page.wait_for_function(
-        "zoom => Math.abs(state.mapZoom - zoom) <= 0.02 * zoom", arg=zoomed["zoom"])
-    back = page.evaluate(MIDDLE)
-    assert back["point"] == pytest.approx(zoomed["point"], abs=0.5)
-    focused_transform = map_stage.evaluate("element => element.style.transform")
+    assert_camera_held()
 
     # Tab navigation keeps map state without inventing a drawer that was not
     # open before leaving the map.
     atlas_page.open_tab("travel")
     atlas_page.open_tab("studio")
-    assert map_stage.evaluate(
-        "element => element.style.transform") == focused_transform
+    assert_camera_held()
     assert not library.is_visible()
 
     # The panel's own way off the map. Its handler is delegated from the
