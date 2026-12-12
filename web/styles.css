@@ -12147,6 +12147,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .mt-canvas {
   border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunken);
   overflow: auto; max-height: max(260px, 52vh);
+  contain: layout paint;
 }
 .mt-svg { width: 100%; min-width: 720px; height: auto; display: block; }
 .mt-grid-line, .mt-lane-sep { stroke: var(--line); stroke-width: 1; }

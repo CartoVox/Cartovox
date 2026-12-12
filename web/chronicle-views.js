@@ -221,7 +221,8 @@
       }).catch(()=>{});
     }
     function render() {
-      const host = el('chronicle-date-content'); if (!host) return;
+      const host = el('chronicle-date-content');
+      if (!host || el('chronicle-date-views')?.open === false) return;
       load();
       const view = el('chronicle-date-view')?.value || 'timeline';
       el('chronicle-calendar-year-field').hidden = view !== 'calendar';
@@ -328,6 +329,7 @@
       listen(doc, 'cartovox:dossier-saved', event => {
         if (event.detail?.family && event.detail.worldId === world) loadLives(world);
       });
+      listen(el('chronicle-date-views'),'toggle',render);
       listen(el('chronicle-date-view'),'change',render);
       listen(el('chronicle-date-search'),'input',render);
       listen(el('chronicle-calendar-year'),'change',()=>{const value=el('chronicle-calendar-year').value; if(value.trim() && Number.isInteger(Number(value)))chosenYear=Number(value);render();});

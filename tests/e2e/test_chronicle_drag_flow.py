@@ -28,6 +28,8 @@ def test_a_chronicle_event_is_dragged_and_nudged_in_time(atlas_page):
     atlas_page.open_fixture_world()
     atlas_page.open_workspace('write', 'dossier')
     atlas_page.open_tab('chronicle')
+    # A closed event browser does not render every event behind the map.
+    assert page.locator('#chronicle-date-content').inner_html() == ''
     page.locator('#chronicle-date-views > summary').click()
     content = page.locator('#chronicle-date-content')
     expect(content).to_contain_text('First Fair')
