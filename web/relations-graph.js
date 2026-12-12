@@ -189,6 +189,9 @@
     const stamp = () => `${state.activeWorldId}:${state.activeWorldData?.updated_at || ''}`;
     // A tag saved anywhere changes what the web's names carry.
     if (typeof doc?.addEventListener === 'function') {
+      doc.addEventListener('cartovox:dossier-saved', event => {
+        if (event.detail?.family && event.detail.worldId === state.activeWorldId) reset();
+      });
       doc.addEventListener('cartovox:tags-saved', event => {
         if (event.detail?.worldId && event.detail.worldId !== state.activeWorldId) return;
         reset();
@@ -204,7 +207,7 @@
         const response = await request(`/api/worlds/${encodeURIComponent(world)}/relations-graph`);
         const body = await response.json();
         if (state.activeWorldId !== world) return;
-        data = response.ok ? body : {nodes: [], edges: [], kinds: [], error: body.error};
+        data = response.ok ? (globalThis.AtlasInterfaceLanguage?.sayAll?.(body) ?? body) : {nodes: [], edges: [], kinds: [], error: body.error};
         loadedFor = key;
       } finally { loading = false; }
       render();

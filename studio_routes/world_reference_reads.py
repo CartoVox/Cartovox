@@ -74,8 +74,9 @@ def get_relations_graph(_world_id: str, world_dir: str, _query: Query,
                         _params: Mapping[str, str]) -> JsonResponse:
     """Every recorded relation in the world as one graph (world/relations_graph.py)."""
     from world.relations_graph import graph
+    from world.ui_text import sidecars
     try:
-        return JsonResponse(graph(world_dir))
+        return JsonResponse(sidecars(graph(world_dir)))
     except (OSError, ValueError, KeyError) as exc:
         return JsonResponse(error_body(Text("The web of relations could not be read: {error}", error=str(exc))), 400)
 

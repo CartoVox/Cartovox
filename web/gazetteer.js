@@ -534,8 +534,8 @@
       const married = new Map();
       for (const edge of family.edges || []) {
         if (edge.kind !== 'spouse') continue;
-        married.set(edge.from, [...(married.get(edge.from) || []), edge.to]);
-        married.set(edge.to, [...(married.get(edge.to) || []), edge.from]);
+        married.set(edge.from, [...(married.get(edge.from) || []), {id: edge.to, status: edge.status}]);
+        married.set(edge.to, [...(married.get(edge.to) || []), {id: edge.from, status: edge.status}]);
       }
       const person = node => {
         const years = [node.born, node.died].filter(Boolean).join(' – ');
@@ -556,9 +556,14 @@
           if (placed.has(node.id)) continue;
           placed.add(node.id);
           const group = [person(node)];
-          for (const spouse of married.get(node.id) || []) {
+          for (const {id: spouse, status} of married.get(node.id) || []) {
             const other = inRow.find(item => item.id === spouse);
-            if (other && !placed.has(other.id)) { placed.add(other.id); group.push('<span class="ms-family-wed" aria-label="married to" data-i18n-attrs="aria-label">⚭</span>', person(other)); }
+            if (other && !placed.has(other.id)) {
+              placed.add(other.id);
+              const label = globalThis.AtlasFamilyChart?.label(status) || status || t('married to');
+              const mark = status && status !== 'married' ? esc(label) : '⚭';
+              group.push(`<span class="ms-family-wed" title="${esc(label)}" aria-label="${esc(label)}">${mark}</span>`, person(other));
+            }
           }
           parts.push(`<span class="ms-family-couple">${group.join('')}</span>`);
         }

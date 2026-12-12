@@ -199,17 +199,26 @@ def lifelines(world_dir: str) -> dict[str, Any]:
     listed when it has a Year and names a character with a page, by name or
     alias, as its point of view or among its characters.
     """
-    from ..family import world_graph
+    from ..family import details, world_graph
     from .base import MANIFEST_NAME
     from .characters import list_characters
     from .scenes import scene_rows
     from .storage import _novels_root
     pages = list_characters(world_dir)
-    kin = world_graph(world_dir, pages)["people"]
+    graph = world_graph(world_dir, pages)
+    kin = graph["people"]
     people, lookup = [], {}
     for page in pages:
         fields = page.get("fields") or {}
+        links = []
+        for field in ("parents", "children", "spouses", "siblings"):
+            for key in graph[field].get(page["id"], ()):
+                link = details(graph, page["id"], field, key)
+                if link.get("status"):
+                    links.append({"name": kin[key]["name"], "role": field, "status": link["status"],
+                                  "secret": bool(link.get("secret"))})
         people.append({"id": page["id"], "name": page["name"], "aliases": page.get("aliases") or [],
+                       "family": links,
                        "house": str((kin.get(page["id"]) or {}).get("house") or fields.get("house") or ""),
                        "born": born_year(fields.get("born")), "died": born_year(fields.get("died"))})
         for name in [page["id"], page["name"], *(page.get("aliases") or [])]:

@@ -84,7 +84,7 @@ def graph(world_dir: str) -> Dict[str, Any]:
 
     # Families, from the character pages.
     try:
-        from .family import world_graph
+        from .family import details, label as family_label, visible_siblings, world_graph
         kin = world_graph(world_dir)
     except (OSError, ValueError):
         kin = {"people": {}, "parents": {}, "spouses": {}}
@@ -97,10 +97,15 @@ def graph(world_dir: str) -> Dict[str, Any]:
 
     for child, parents in kin["parents"].items():
         for parent in parents:
-            edge(person(parent), person(child), "family", "parent of", "", directed=True)
+            status = details(kin, child, "parents", parent).get("status")
+            edge(person(parent), person(child), "family", family_label(status) if status else "parent of", "", directed=True)
     for a, others in kin["spouses"].items():
         for b in others:
-            edge(person(a), person(b), "family", "married to", "")
+            status = details(kin, a, "spouses", b).get("status")
+            edge(person(a), person(b), "family", family_label(status) if status else "married to", "")
+    for a in kin.get("siblings", {}):
+        for b in visible_siblings(kin, a):
+            edge(person(a), person(b), "family", family_label("sibling"))
 
     # Imported records and the relationships drawn between them.
     try:
@@ -216,7 +221,7 @@ def _web_stamp(root: str) -> Tuple[Any, ...]:
         names = []
     for name in names:
         batches.append((name, _files_stamp(os.path.join(imported, name, ".import"))))
-    return (input_stamp(root, ("world_lore.json", "lore_merges.json", "relations.json",
+    return (input_stamp(root, ("world_lore.json", "lore_merges.json", "relations.json", "dynasties.json",
                               "codex/tags.json")),
             _files_stamp(os.path.join(root, "codex", "characters"), ".md"), tuple(batches))
 

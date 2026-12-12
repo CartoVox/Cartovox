@@ -131,3 +131,21 @@ def test_gedcom_round_trip_different_parent_sets_and_siblings(tmp_path, partner)
     g = family.world_graph(target)
     assert g["relations"] == family.world_graph(tmp_path)["relations"]
     assert not gedcom.plan(target, text)["update"]
+
+
+def test_shared_readers_resolve_the_same_typed_links(tmp_path):
+    from tests.professionalization_world import build_professionalization_world
+    from world.gazetteer import build_gazetteer_entry
+    from world.manuscript.links import lifelines
+    from world.relations_graph import graph
+    world = str(build_professionalization_world(tmp_path))
+    create_character(world, "Kit", {"born": "311"})
+    change(world, None, "Kit", name="Alda", status="adopted")
+    change(world, "Kit", None, "spouse", name="Zed", status="betrothed")
+    change(world, "Kit", None, "sibling", name="Rue")
+    dossier = build_gazetteer_entry(world, "characters:Kit")
+    facts = {f["label"]: f["value"] for s in dossier["sections"] if s["id"] == "family" for f in s["facts"]}
+    assert facts["Partners"] == "Zed · Betrothed" and facts["Parents"] == "Alda · Adopted"
+    assert {e["label"] for e in graph(world)["edges"] if e["kind"] == "family"} == {"Adopted", "Betrothed", "Sibling"}
+    kit = next(p for p in lifelines(world)["people"] if p["id"] == "Kit")
+    assert {e["status"] for e in kit["family"]} == {"adopted", "betrothed", "sibling"}

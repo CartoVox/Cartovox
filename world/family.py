@@ -159,6 +159,23 @@ def edge_key(kind, first, second):
     return kind, first, second
 
 
+def details(g, key, field, other):
+    """Look up either direction of a link without consulting the vault again."""
+    if field == "parents":
+        pair = ("parent", other, key)
+    elif field == "children":
+        pair = ("parent", key, other)
+    else:
+        pair = edge_key("spouse" if field == "spouses" else "sibling", key, other)
+    return g.get("relations", {}).get(pair, {})
+
+
+def visible_siblings(g, key):
+    """An explicit sibling link has its own line only until a parent is shared."""
+    parents = set(g["parents"].get(key, ()))
+    return [s for s in g.get("siblings", {}).get(key, ()) if not parents.intersection(g["parents"].get(s, ()))]
+
+
 def world_graph(world_dir, characters=None):
     """Combine written kin with the Dynasty studio's members, identified by stable ID."""
     from .dynasty import _clean_member_overlay, _load_saved
@@ -283,8 +300,8 @@ def tree(g: Mapping[str, Any], key: str, up: int = 2, down: int = 2, *,
              for child in generation for parent in g["parents"].get(child) or [] if parent in generation]
     edges += [{"from": a, "to": b, "kind": "spouse"} for a in generation for b in g["spouses"].get(a) or []
               if b in generation and a < b]
-    edges += [{"from": a, "to": b, "kind": "sibling"} for a in generation for b in g["siblings"].get(a, ())
-              if b in generation and a < b and not set(g["parents"].get(a, ())).intersection(g["parents"].get(b, ()))]
+    edges += [{"from": a, "to": b, "kind": "sibling"} for a in generation for b in visible_siblings(g, a)
+              if b in generation and a < b]
     metadata = g.get("relations", {})
     for edge in edges:
         edge.update(metadata.get(edge_key(edge["kind"], edge["from"], edge["to"]), {}))

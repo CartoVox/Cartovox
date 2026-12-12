@@ -6548,7 +6548,8 @@ def _faith_tongue(world: _World, value: Any) -> str:
 
 def _character_dossier(world: _World, fid: str) -> Dict[str, Any]:
     from .manuscript.characters import list_characters
-    person = next((row for row in list_characters(world.dir) if row["id"] == fid), None)
+    pages = list_characters(world.dir)
+    person = next((row for row in pages if row["id"] == fid), None)
     if person is None:
         raise KeyError(f"No character {fid!r} in this world")
     fields = person.get("fields") or {}
@@ -6597,15 +6598,30 @@ def _character_dossier(world: _World, fid: str) -> Dict[str, Any]:
         dossier.setdefault("related", []).append(related_faith)
     dossier["sections"].append(_section("person", Text("The person"), facts))
     # The family the character pages write down (world/family.py).
-    from .family import world_graph, relatives, tree
-    kin = world_graph(world.dir)
+    from .family import details, label as family_label, world_graph, relatives, tree
+    kin = world_graph(world.dir, pages)
     related = relatives(kin, fid)
     people = kin["people"]
     name = lambda key: (str(people[key]["name"]) if people[key]["page"]  # noqa: E731
                         else Text("{name} (no page yet)", name=str(people[key]["name"])))
     house = people[fid].get("house") or ""
-    family = [_fact(label, Joined([name(key) for key in related[field]], ", "), "authored")
-              for field, label in (("parents", Text("Parents")), ("spouses", Text("Married to")),
+    def relation_label(field, key, default):
+        link = details(kin, fid, field, key)
+        return family_label(link["status"]) if link.get("status") else default
+
+    def relative_name(field, key):
+        parts = [name(key)]
+        link = details(kin, fid, field, key)
+        if link.get("status") and field != "siblings":
+            parts.append(family_label(link["status"]))
+        if link.get("secret"):
+            parts.append(Text("Secret"))
+        return Joined(parts, " · ")
+
+    partners = Text("Partners") if any(details(kin, fid, "spouses", k).get("status")
+                                        for k in related["spouses"]) else Text("Married to")
+    family = [_fact(label, Joined([relative_name(field, k) for k in related[field]], ", "), "authored")
+              for field, label in (("parents", Text("Parents")), ("spouses", partners),
                                    ("children", Text("Children")), ("siblings", Text("Brothers and sisters")))]
     if house:
         family.insert(0, _fact(Text("House"), Text("{house} (by birth)", house=house)
@@ -6625,7 +6641,7 @@ def _character_dossier(world: _World, fid: str) -> Dict[str, Any]:
             for key in related[field]:
                 if people[key]["page"] and f"characters:{key}" not in seen:
                     dossier.setdefault("related", []).append({"id": f"characters:{key}", "name": people[key]["name"],
-                                                              "kind": "characters", "relation": relation})
+                                                              "kind": "characters", "relation": relation_label(field, key, relation)})
     dossier["pages"] = [{"path": person["path"], "title": person["name"]}]
     # The tongue and realm the character's page names, as written, so Write's
     # Suggest a name draws names their people would give.

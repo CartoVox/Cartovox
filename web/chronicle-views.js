@@ -122,7 +122,10 @@
       // The bar is drawn for the eye; a screen reader hears its dots' words.
       const heard = touches(person).map(row => t('{name}, aged {age}', {name: row.event.title, age: ageIn(person, row.start) ?? '—'}))
         .concat(scenes(person).map(scene => t('{name}, aged {age}', {name: scene.title || scene.chapter_title, age: ageIn(person, scene.year) ?? '—'})));
-      return `<li><div class="lifeline-who"><strong>${esc(person.name)}</strong><small>${esc(span)}${person.house ? ` · ${esc(person.house)}` : ''}</small>${heard.length ? `<span class="sr-only">${esc(heard.join('; '))}</span>` : ''}</div><div class="gantt-track lifeline-track" aria-hidden="true"><i class="gantt-bar${Number.isInteger(person.died) ? '' : ' lifeline-living'}" style="left:${at(person.born)}%;width:${Math.max(0, at(end) - at(person.born))}%"></i>${dots}</div></li>`;
+      const roles = {parents: t('Parents'), children: t('Children'), spouses: t('Partners'), siblings: t('Brothers and sisters')};
+      const family = (person.family || []).map(link => [roles[link.role], link.name,
+        globalThis.AtlasFamilyChart?.label(link.status) || link.status, link.secret ? t('Secret') : ''].filter(Boolean).join(' · ')).join('\n');
+      return `<li><div class="lifeline-who"><strong${family ? ` title="${esc(family)}"` : ''}>${esc(person.name)}</strong><small>${esc(span)}${person.house ? ` · ${esc(person.house)}` : ''}</small>${heard.length ? `<span class="sr-only">${esc(heard.join('; '))}</span>` : ''}</div><div class="gantt-track lifeline-track" aria-hidden="true"><i class="gantt-bar${Number.isInteger(person.died) ? '' : ' lifeline-living'}" style="left:${at(person.born)}%;width:${Math.max(0, at(end) - at(person.born))}%"></i>${dots}</div></li>`;
     }).join('');
     return `${filter}<p class="side-note">${esc(t('Years {min}–{max}. Each bar runs from birth to death; round dots are Chronicle events, square dots are dated scenes.', {min, max}))}</p><ol class="date-gantt date-lifelines">${plotted}</ol>`;
   }
@@ -322,6 +325,9 @@
     }
     function init() {
       if(active)return;active=true;
+      listen(doc, 'cartovox:dossier-saved', event => {
+        if (event.detail?.family && event.detail.worldId === world) loadLives(world);
+      });
       listen(el('chronicle-date-view'),'change',render);
       listen(el('chronicle-date-search'),'input',render);
       listen(el('chronicle-calendar-year'),'change',()=>{const value=el('chronicle-calendar-year').value; if(value.trim() && Number.isInteger(Number(value)))chosenYear=Number(value);render();});
