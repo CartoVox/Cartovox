@@ -596,7 +596,15 @@
         // Keep the existing season parameter as the single picker; only maps
         // without one need a shared control above their ordinary key.
         paint(view);
-        if (view?.transparent_air_field && target) {
+        if (view?.field_inset_km > 0 && target) {
+          // A field set in from the belt's edges (world/ringworld.py airless):
+          // every map says where the air stops and what lies beyond.
+          const inset = units.format?.('distance-km', view.field_inset_km, { digits: 0 })
+            || `${Math.round(view.field_inset_km)} km`;
+          target.insertAdjacentHTML('beforeend', `<p class="map-reading-note" data-exposed-strip>${
+            escape(t('Exposed to space beyond the field, {distance} from each edge: airless, frozen and bare.', { distance: inset }))}</p>`);
+          target.classList.remove('hidden');
+        } else if (view?.transparent_air_field && target) {
           target.insertAdjacentHTML('beforeend', `<p class="map-reading-note">${
             escape(t('A transparent field holds the air at both edges: walk to the rim and look out into space.'))}</p>`);
           target.classList.remove('hidden');

@@ -87,7 +87,16 @@
     if (ring?.air_retained == null) return [];
     const percent = value => grouped(value * 100, 2);
     const signed = value => (value >= 0 ? '+' : '−') + grouped(Math.abs(value) * 100, 2);
-    const rows = ring.air_holder === 'field'
+    const inset = ring.air_holder === 'field' ? Number(ring.field_inset_km) || 0 : 0;
+    const rows = inset > 0
+      ? [[t('Air held by'), t('A transparent field holds the air {distance} in from each edge.', {
+          distance: Units.format('distance-km', inset, { digits: 0 }) })],
+        [t('Exposed to space beyond the field'), ring.exposed_temperature_c == null
+          ? t('{distance} at each edge: airless, frozen and bare.', { distance: Units.format('distance-km', inset, { digits: 0 }) })
+          : t('{distance} at each edge: airless, frozen and bare, {temperature} on average.', {
+            distance: Units.format('distance-km', inset, { digits: 0 }),
+            temperature: Units.format('temperature-c', ring.exposed_temperature_c) })]]
+      : ring.air_holder === 'field'
       ? [[t('Air held by'), t('A transparent field holds the air at both edges: walk to the rim and look out into space.')]]
       : ring.air_holder === 'dome' ? [[t('Air held by'), t('The roof seals both ends and holds all the air.')]]
       : [[t('Air held by the rim walls'), t('{share}% (scale height {height} at {temperature})', {
