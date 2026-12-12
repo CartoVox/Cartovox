@@ -53,5 +53,35 @@ class RiverZoomTests(unittest.TestCase):
         self.assertTrue(np.any(np.all(np.isclose(line, (1.5, 0.0)), axis=1)))
 
 
+def test_junction_lookup_does_not_scan_the_sheet_for_each_tip(monkeypatch):
+    # Most of the measured courses on Earth are nowhere near each other.
+    # Count coordinates fed to the bounding-box minimum, independent of CPU.
+    coordinates = 0
+    minimum = np.minimum
+
+    def counted(left, right, **kwargs):
+        nonlocal coordinates
+        coordinates += np.size(left)
+        return minimum(left, right, **kwargs)
+
+    runs = [(np.array([[x, 0.], [x, 1.], [x, 2.]]), 1.) for x in range(1000)]
+    runs.append((np.array([[1.0005, 0.5], [2., 1.5]]), 0.5))
+    with monkeypatch.context() as patch:
+        patch.setattr(np, "minimum", counted)
+        joined = river_zoom.with_junctions(runs)
+    assert coordinates <= 10 * len(runs)
+    np.testing.assert_array_equal(joined[1][0][1], runs[-1][0][0])
+    np.testing.assert_array_equal(joined[2][0][-2], runs[-1][0][1])
+
+def test_equal_distance_junctions_keep_their_original_tip_order():
+    # The two tips project to the same point on the diagonal. Sorting on x
+    # would reverse them, changing the refined course.
+    points = np.array([[0., 0.], [3., 3.]])
+    first = np.array([[2., 0.], [1.0004, .9996]])
+    second = np.array([[.9996, 1.0004], [0., 2.]])
+    joined = river_zoom.with_junctions([(points, 1.), (first, .5), (second, .5)])
+    np.testing.assert_array_equal(joined[0][0], [points[0], first[1], second[0], points[1]])
+
+
 if __name__ == "__main__":
     unittest.main()

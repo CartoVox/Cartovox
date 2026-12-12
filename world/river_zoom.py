@@ -169,6 +169,36 @@ def eased_leg(line, start: int, stop: int, cell_px: float) -> np.ndarray:
     return eased
 
 
+def _junction_candidates(starts, ends, tips, tolerance):
+    """Leg and tip indices whose bounding boxes meet, in bounded batches.
+
+    Searching the sorted tips along the wider axis avoids comparing every
+    tributary with every leg on Earth. One long leg can span many tips, so
+    batch the matches, not the legs, before checking the other axis.
+    """
+    axis = int(np.argmax(np.ptp(tips, axis=0)))
+    other = 1 - axis
+    order = np.argsort(tips[:, axis])
+    along = tips[order, axis]
+    low = np.minimum(starts, ends)
+    high = np.maximum(starts, ends)
+    begin = np.searchsorted(along + tolerance, low[:, axis])
+    stop = np.searchsorted(along - tolerance, high[:, axis], side="right")
+    # A flattened list of matches would concatenate order[begin:stop]
+    # for each leg. Recover the leg and position without building that list.
+    offsets = np.cumsum(stop - begin)
+    total = int(offsets[-1]) if offsets.size else 0
+    batch = 65536
+    for base in range(0, total, batch):
+        match = np.arange(base, min(base + batch, total))
+        index = np.searchsorted(offsets, match, side="right")
+        tip = order[stop[index] - (offsets[index] - match)]
+        across = tips[tip, other]
+        near = ((low[index, other] <= across + tolerance)
+                & (high[index, other] >= across - tolerance))
+        yield index[near], tip[near]
+
+
 def with_junctions(runs) -> list:
     """``runs`` (points, weight) with a vertex added wherever another run
     ends partway along one of their legs, so refining that leg keeps the
@@ -181,21 +211,17 @@ def with_junctions(runs) -> list:
     first = np.concatenate(([0], np.cumsum([len(points) - 1 for points, _ in runs])))
     leg = ends - starts
     length2 = np.maximum((leg * leg).sum(axis=1), 1e-12)
+    tips = np.vstack([(points[0], points[-1]) for points, _ in runs])
     extra = {}
-    for k, (points, _) in enumerate(runs):
-        for tip in (points[0], points[-1]):
-            near = np.flatnonzero((np.minimum(starts[:, 0], ends[:, 0]) <= tip[0] + 1e-3)
-                                  & (np.maximum(starts[:, 0], ends[:, 0]) >= tip[0] - 1e-3)
-                                  & (np.minimum(starts[:, 1], ends[:, 1]) <= tip[1] + 1e-3)
-                                  & (np.maximum(starts[:, 1], ends[:, 1]) >= tip[1] - 1e-3)
-                                  & (owner != k))
-            if not near.size:
-                continue
-            t = ((tip - starts[near]) * leg[near]).sum(axis=1) / length2[near]
-            gap = np.hypot(*(starts[near] + t[:, None] * leg[near] - tip).T)
-            for index, at, off in zip(near, t, gap):
-                if off < 1e-3 and 1e-3 < at < 1 - 1e-3:
-                    extra.setdefault(int(index), []).append((float(at), tip))
+    for index, tip in _junction_candidates(starts, ends, tips, 1e-3):
+        foreign = owner[index] != tip // 2
+        index, tip = index[foreign], tip[foreign]
+        t = ((tips[tip] - starts[index]) * leg[index]).sum(axis=1) / length2[index]
+        gap = np.hypot(*(starts[index] + t[:, None] * leg[index] - tips[tip]).T)
+        keep = (gap < 1e-3) & (t > 1e-3) & (t < 1 - 1e-3)
+        for i, at, point in zip(index[keep], t[keep], tip[keep]):
+            # Break ties in the original run and endpoint order.
+            extra.setdefault(int(i), []).append((float(at), int(point)))
     if not extra:
         return list(runs)
     out = []
@@ -206,8 +232,8 @@ def with_junctions(runs) -> list:
             continue
         built = [points[0]]
         for j in range(len(points) - 1):
-            for _, tip in sorted(extra.get(first[k] + j, []), key=lambda item: item[0]):
-                built.append(np.asarray(tip, dtype=np.float64))
+            for _, tip in sorted(extra.get(first[k] + j, [])):
+                built.append(np.asarray(tips[tip], dtype=np.float64))
             built.append(points[j + 1])
         out.append((np.asarray(built), weight))
     return out
