@@ -75,7 +75,8 @@ def test_small_eruptions_play_in_hours_and_super_eruptions_in_days(world):
     assert great["facts"]["vei"] == 8
     lava = cataclysm.reading(world, {"kind": "eruption", "lat": _lat(30), "lon": _lon(70),
                                      "volume_km3": 0.1, "magma": "basalt"})
-    assert lava["facts"]["style"] == "effusive" and lava["scene"]["near_kind"] == "lava"
+    assert lava["facts"]["style"] == "effusive" and lava["facts"]["lava_km"] > 0
+    assert lava["facts"]["pdc_km"] == 0 and small["facts"]["pdc_km"] > 0
     assert lava["facts"]["duration_h"] > small["facts"]["duration_h"]
 
 
@@ -125,10 +126,67 @@ def test_the_scene_sheet_is_a_png_of_frames_and_a_still(world):
     assert sheet.shape == (tiles * n, tiles * n, 4)
     still = sheet[(cataclysm.FRAMES // tiles) * n:(cataclysm.FRAMES // tiles + 1) * n,
                   (cataclysm.FRAMES % tiles) * n:(cataclysm.FRAMES % tiles + 1) * n]
-    assert still[n // 2, n // 2, 0] > 0                    # the vent was buried
+    assert still[n // 2, n // 2, 1] > 0        # a pyroclastic flow buried the vent
+    assert still[..., 0].max() == 0            # an explosive eruption has no lava
     last = cataclysm.FRAMES - 1
     deposit = sheet[(last // tiles) * n:(last // tiles + 1) * n, (last % tiles) * n:(last % tiles + 1) * n, 1]
     assert deposit.max() > 0
     refused = get_cataclysm_scene("w", world, {"kind": ["flood"]}, {})
     assert refused.status == 400
     assert {path.name: path.read_bytes() for path in Path(world).iterdir()} == before
+
+
+def _slope(rows=128, fall_m_per_cell=20.0):
+    """Ground falling to the east, with a valley cut down its middle."""
+    cols = np.arange(rows)[None, :]
+    ground = 2000.0 - fall_m_per_cell * cols + np.zeros((rows, 1))
+    ground[60:68, 64:] -= 60.0
+    return ground
+
+
+def test_lava_runs_downhill_and_further_for_more_of_it():
+    ground = _slope()
+    walks = eruption.lava_walks(ground, 0.5, 20.0, seed=3)
+    ends = [walk[-1] for walk in walks]
+    assert all(c >= 64 for _, c, _ in ends)          # every walk went down, east
+    assert max(km for *_, km in ends) <= 20.0 + 1.0
+    assert eruption.lava_length_km(1.0, 0.04) > eruption.lava_length_km(0.01, 0.04)
+    assert eruption.lava_length_km(0.1, 0.1) > eruption.lava_length_km(0.1, 0.01)
+    assert eruption.lava_length_km(0.1, 0.04, "basalt") > eruption.lava_length_km(0.1, 0.04, "rhyolite")
+
+
+def test_a_pyroclastic_flow_stops_where_its_energy_line_meets_the_ground():
+    flat = np.zeros((65, 65)) + 100.0
+    flat[32, 32] = 100.0
+    run = eruption.energy_cone(flat, 1.0, 100.0 + 1000.0, 0.1)
+    reached = np.isfinite(run)
+    assert reached[32, 32] and reached[32, 32 + 9] and not reached[32, 32 + 11]
+    # A wall higher than the line holds it back on that side.
+    walled = flat.copy()
+    walled[:, 36] = 5000.0
+    run = eruption.energy_cone(walled, 1.0, 1100.0, 0.1)
+    assert not np.isfinite(run[32, 40]) and np.isfinite(run[32, 26])
+
+
+def test_lahars_run_down_the_channels_from_the_loose_ash():
+    ground = _slope()
+    loose = np.zeros(ground.shape, dtype=bool)
+    loose[:, 60:70] = True
+    run = eruption.lahar_runs(ground, 0.5, loose, None, 15.0)
+    ran = np.isfinite(run)
+    assert ran.any()
+    cols = np.nonzero(ran)[1]
+    assert cols.max() > 70                           # carried on downhill
+    assert run[ran].max() <= 15.0 + 1.0
+
+
+def test_a_great_eruption_leaves_nudges_that_hold_its_volume(tmp_path):
+    world = str(build_world(tmp_path))
+    flood = cataclysm.reading(world, {"kind": "eruption", "lat": _lat(30), "lon": _lon(75),
+                                      "volume_km3": 50, "magma": "basalt"})
+    edits = flood["world_edits"]
+    assert edits and all(edit["mode"] == "delta" and edit["delta_m"] >= 1.0 for edit in edits)
+    assert all(edit["radius_km"] >= 10.0 for edit in edits)
+    small = cataclysm.reading(world, {"kind": "eruption", "lat": _lat(30), "lon": _lon(75),
+                                      "volume_km3": 0.01, "magma": "basalt"})
+    assert small["world_edits"] == []

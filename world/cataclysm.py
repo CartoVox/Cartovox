@@ -342,7 +342,7 @@ def spill_levels(height: np.ndarray, sea: np.ndarray) -> np.ndarray:
 # Saved fields
 # ---------------------------------------------------------------------------
 
-_INPUTS = ("elevation", "land", "temp_warmest", "farming_potential", "boundary_type",
+_INPUTS = ("elevation", "land", "temp_warmest", "farming_potential", "boundary_type", "is_river",
            *(f"season_{season}_wind_{axis}" for season in SEASONS for axis in "uv"),
            "wind_u", "wind_v")
 
@@ -1057,7 +1057,9 @@ def _eruption(world: World, event: Mapping[str, Any], seed: int) -> Dict[str, An
              "plume_km": numbers["plume_km"], "duration_h": numbers["duration_h"],
              "umbrella_km": numbers["umbrella_km"],
              "caldera_km": caldera_km if collapses else 0.0,
-             "near_kind": played["near_kind"], "near_km": played["near_km"],
+             "lava_km": played.get("lava_km", 0.0), "lava_km2": played.get("lava_km2", 0.0),
+             "pdc_km": played.get("pdc_km", 0.0), "pdc_km2": played.get("pdc_km2", 0.0),
+             "lahar_km": played.get("lahar_km", 0.0),
              "ash_km2_1mm": measure(0.001), "ash_km2_1cm": measure(0.01), "ash_km2_10cm": measure(0.1),
              "ash_max_m": float(max(ash_m.max(), local_ash.max())), "on_land": vent_height > 0,
              "vent_height_m": vent_height}
@@ -1069,6 +1071,7 @@ def _eruption(world: World, event: Mapping[str, Any], seed: int) -> Dict[str, An
     else:
         unit, end = "hours", played["end_h"]
     return {"facts": facts, "wave": wave, "unit": unit, "end": end,
+            "world_edits": model.flow_edits(world, played),
             "terrain": terrain, "ash": {"deposit": played["solve_deposit"], "airborne": played["solve_air"],
                                         "final_m": ash_m},
             "winter": winter, "played": played}
@@ -1273,7 +1276,7 @@ def _scene_meta(result: Mapping[str, Any]) -> Dict[str, Any]:
             "air_log": [round(air[0], 3), round(air[1], 3)],
             "deposit_log": [round(deposit[0], 3), round(deposit[1], 3)],
             "end_h": played["end_h"], "style": played["style"], "magma": played["magma"],
-            "near_kind": played["near_kind"], "duration_h": round(numbers["duration_h"], 2),
+            "near": played["near"].describe(), "duration_h": round(numbers["duration_h"], 2),
             "plume_km": round(numbers["plume_km"], 1)}
 
 
@@ -1304,7 +1307,8 @@ def scene_image(world_dir: str, event: Mapping[str, Any], subject: str = ""):
     """An eruption's scene as one sheet the panel animates: FRAMES tiles of
     the fine square about the vent (red the ash aloft, green the ash on the
     ground, both log-scaled as the reading's ``scene`` says) and a last
-    tile of when the ground by the vent was buried (red)."""
+    tile, on the finer near square, of the hour lava (red), pyroclastic
+    flows (green) and lahars (blue) reached each cell."""
     from PIL import Image
     result = simulate(world_dir, event, subject=clean_subject(subject))
     played = result.get("played")
@@ -1321,7 +1325,8 @@ def scene_image(world_dir: str, event: Mapping[str, Any], subject: str = ""):
             tile[..., 0] = _bytes(played["local_air"][index], air)
             tile[..., 1] = _bytes(played["local_deposit"][index], deposit)
         else:
-            tile[..., 0] = _arrival_bytes(played["near_arrival_h"], played["end_h"])
+            for channel, name in enumerate(("lava_h", "pdc_h", "lahar_h")):
+                tile[..., channel] = _arrival_bytes(played[name], played["end_h"])
     return Image.fromarray(sheet, mode="RGBA")
 
 

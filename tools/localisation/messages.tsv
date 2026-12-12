@@ -40392,8 +40392,6 @@ dormant	ruhend	endormi	dormido	adormecido	uśpiony
 extinct	erloschen	éteint	extinto	extinto	wygasły
 Column of ash and gas	Säule aus Asche und Gas	Colonne de cendres et de gaz	Columna de ceniza y gas	Coluna de cinza e gás	Słup popiołu i gazu
 It erupted for	Er brach aus während	Il est resté en éruption	Estuvo en erupción durante	Esteve em erupção durante	Wybuch trwał
-Lava buried the ground	Lava begrub den Boden	La lave a enseveli le sol	La lava sepultó el suelo	A lava soterrou o solo	Lawa pogrzebała ziemię
-Pyroclastic flows buried the ground	Glutlawinen begruben den Boden	Des nuées ardentes ont enseveli le sol	Los flujos piroclásticos sepultaron el suelo	Os fluxos piroclásticos soterraram o solo	Spływy piroklastyczne pogrzebały ziemię
 {distance} from the vent	{distance} vom Schlot	à {distance} de la bouche	a {distance} de la boca	a {distance} da cratera	{distance} od krateru
 {distance} {bearing} of the vent	{distance} {bearing} des Schlots	à {distance} au {bearing} de la bouche	a {distance} al {bearing} de la boca	a {distance} a {bearing} da cratera	{distance} na {bearing} od krateru
 The waking of {volcano}	Das Erwachen von {volcano}	Le réveil de {volcano}	El despertar de {volcano}	O despertar de {volcano}	Przebudzenie: {volcano}
@@ -40417,3 +40415,8 @@ ash from {when}	Asche ab {when}	cendres dès {when}	ceniza desde {when}	cinza a 
 {when}: no named town lies within its reach.	{when}: Keine benannte Stadt liegt in seiner Reichweite.	{when} : aucune ville nommée n’est à sa portée.	{when}: ningún pueblo con nombre queda a su alcance.	{when}: nenhuma povoação com nome fica ao seu alcance.	{when}: żadne nazwane miasto nie leży w jego zasięgu.
 {when}: {place}, {fate}.	{when}: {place}, {fate}.	{when} : {place}, {fate}.	{when}: {place}, {fate}.	{when}: {place}, {fate}.	{when}: {place}, {fate}.
 Only an eruption has a scene to play.	Nur ein Ausbruch hat eine Szene zum Abspielen.	Seule une éruption a une scène à jouer.	Solo una erupción tiene una escena que reproducir.	Só uma erupção tem uma cena para reproduzir.	Tylko erupcja ma scenę do odtworzenia.
+Lava ran	Die Lava floss	La lave a coulé	La lava corrió	A lava correu	Lawa spłynęła
+Pyroclastic flows ran	Glutlawinen rasten	Les nuées ardentes ont couru	Los flujos piroclásticos corrieron	Os fluxos piroclásticos correram	Spływy piroklastyczne dotarły
+Lahars ran down the rivers	Lahare flossen die Flüsse hinab	Des lahars ont dévalé les rivières	Los lahares bajaron por los ríos	Os lahares desceram pelos rios	Lahary spłynęły rzekami
+Buried under lahar mud	Unter Laharschlamm begraben	Enseveli sous la boue d’un lahar	Sepultado bajo el lodo de un lahar	Soterrado pela lama de um lahar	Pogrzebane pod błotem laharu
+Also stage what it left (lava, flow deposits, a caldera) in Sculpt terrain, to apply with a rebuild	Auch Hinterlassenes (Lava, Stromablagerungen, eine Caldera) in „Gelände formen“ vormerken, um es mit einem Neuaufbau anzuwenden	Préparer aussi ce qu’elle a laissé (lave, dépôts de coulées, une caldeira) dans Modeler le terrain, à appliquer lors d’une reconstruction	Preparar también lo que dejó (lava, depósitos de flujos, una caldera) en Modelar el terreno, para aplicarlo al reconstruir	Preparar também o que deixou (lava, depósitos de fluxos, uma caldeira) em Modelar o terreno, para aplicar com uma reconstrução	Przygotuj też to, co pozostawiła (lawa, osady spływów, kaldera) w narzędziu Rzeźbij teren, do zastosowania przy przebudowie

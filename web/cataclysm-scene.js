@@ -1,13 +1,14 @@
 /* CartoVox Cataclysm Lab scene: an eruption drawn live over the World map.
 
-   The server plays the eruption (world/eruption.py) and sends its fine
-   square about the vent as one sheet of tiles (world/cataclysm.py
-   scene_image): frame by frame the ash aloft and the ash on the ground,
-   and a last tile of when the ground by the vent was buried. This module
-   blends those frames for any hour, draws them on a canvas laid over the
-   map in its projection, and lights the vent and the fresh lava. The vent's
-   glow and sparks are illustration; the ash, the buried ground and the
-   towns' readings are the simulation's.
+   The server plays the eruption (world/eruption.py) and sends it as one
+   sheet of tiles (world/cataclysm.py scene_image): frame by frame the ash
+   aloft and the ash on the ground over a wide square about the vent, and a
+   last tile, on a finer near square, of the hour lava, pyroclastic flows
+   and lahars reached each cell. This module blends those for any hour and
+   draws them on a canvas laid over the map in its projection: the ash on
+   the ground, the flows, their heat, and the cloud over all. The vent's
+   glow and sparks and the churn of a flow's front are illustration; where
+   the ash and the flows go, and the towns' readings, are the simulation's.
 
    Nothing here fetches or decides: cataclysm-lab.js loads the sheet, sets
    the hour and the towns, and says when to draw. */
@@ -66,8 +67,11 @@
         motion: true, clock: 0, frameId: null, last: 0, sparks: [], onTick: null,
       };
       let canvas = null;
-      let field = null;
-      let fieldImage = null;
+      // Offscreen layers: the ash on the ground and the cloud on the wide
+      // square, the flows and their heat on the near one.
+      let ground = null;
+      let cloud = null;
+      let flowsLayer = null;
       let glow = null;
       let grain = null;
 
@@ -116,13 +120,16 @@
         state.n = n;
         state.sparks = [];
         const size = n * DETAIL;
-        field = doc.createElement('canvas');
-        field.width = size;
-        field.height = size;
-        fieldImage = field.getContext('2d').createImageData(size, size);
-        glow = doc.createElement('canvas');
-        glow.width = Math.max(8, Math.round(n / 4));
-        glow.height = glow.width;
+        const layerOf = (side) => {
+          const made = doc.createElement('canvas');
+          made.width = side;
+          made.height = side;
+          return { canvas: made, image: made.getContext('2d').createImageData(side, side) };
+        };
+        ground = layerOf(size);
+        cloud = layerOf(size);
+        flowsLayer = layerOf(size);
+        glow = layerOf(Math.max(8, Math.round(n / 2)));
         grain = makeGrain(size, meta.local.lat * 1000 + meta.local.lon);
       }
 
@@ -151,43 +158,45 @@
         return out;
       }
 
-      /* The field at the current hour, drawn into the offscreen canvas: the
-         ash on the ground, what buried the ground by the vent, and over
-         them the cloud, lit from the north-west so it reads as a body of
-         smoke rather than a stain. */
-      function paintField() {
+      /* A tile's values read between cells, so a field is smooth at any
+         zoom. */
+      function between(values, n, fx, fy) {
+        const x = Math.max(0, Math.min(n - 1.001, fx - 0.5));
+        const y = Math.max(0, Math.min(n - 1.001, fy - 0.5));
+        const x0 = Math.floor(x); const y0 = Math.floor(y);
+        const tx = x - x0; const ty = y - y0;
+        const i = y0 * n + x0;
+        return (values[i] * (1 - tx) + values[i + 1] * tx) * (1 - ty)
+          + (values[i + n] * (1 - tx) + values[i + n + 1] * tx) * ty;
+      }
+
+      /* Fade towards a square's edge, so what it holds thins away instead
+         of stopping at a line. */
+      function edgeFade(n, fx, fy) {
+        const edge = Math.min(fx, fy, n - fx, n - fy) / (n * 0.14);
+        if (edge >= 1) return 1;
+        const soft = Math.max(0, edge);
+        return soft * soft * (3 - 2 * soft);
+      }
+
+      /* The wide square at the current hour: the ash on the ground (a warm
+         grey darkening as it deepens) and the cloud, lit from the north-west
+         so it reads as a body of smoke rather than a stain. */
+      function paintAsh() {
         const meta = state.meta;
         const n = state.n;
         const size = n * DETAIL;
-        const end = meta.end_h;
-        const { index, mix } = framePosition(state.hours, end, meta.frames);
+        const { index, mix } = framePosition(state.hours, meta.end_h, meta.frames);
         const a = state.tiles[index];
         const b = state.tiles[index + 1];
-        const still = state.tiles[meta.frames];
-        const pixels = fieldImage.data;
-        const lava = meta.near_kind === 'lava';
-        const hours = state.hours;
-        const glowCtx = glow.getContext('2d');
-        const glowSize = glow.width;
-        const glowData = glowCtx.createImageData(glowSize, glowSize);
-        const glowScale = glowSize / n;
-        // The cloud and the ground ash for this hour, cell by cell.
         const air = new Float32Array(n * n);
         const down = new Float32Array(n * n);
         for (let k = 0; k < n * n; k += 1) {
           air[k] = (a[k * 3] * (1 - mix) + b[k * 3] * mix) / 255;
           down[k] = (a[k * 3 + 1] * (1 - mix) + b[k * 3 + 1] * mix) / 255;
         }
-        // Read between cells, so the drawn field is smooth at any zoom.
-        const between = (values, fx, fy) => {
-          const x = Math.max(0, Math.min(n - 1.001, fx - 0.5));
-          const y = Math.max(0, Math.min(n - 1.001, fy - 0.5));
-          const x0 = Math.floor(x); const y0 = Math.floor(y);
-          const tx = x - x0; const ty = y - y0;
-          const i = y0 * n + x0;
-          return (values[i] * (1 - tx) + values[i + 1] * tx) * (1 - ty)
-            + (values[i + n] * (1 - tx) + values[i + n + 1] * tx) * ty;
-        };
+        const below = ground.image.data;
+        const above = cloud.image.data;
         for (let y = 0; y < size; y += 1) {
           for (let x = 0; x < size; x += 1) {
             const i = y * size + x;
@@ -195,77 +204,142 @@
             const twist = grain[(i + 7919) % grain.length];
             const fx = (x + 0.5 + noise * 2.6) / DETAIL;
             const fy = (y + 0.5 + twist * 2.6) / DETAIL;
-            const sx = Math.min(n - 1, Math.max(0, Math.floor(fx)));
-            const sy = Math.min(n - 1, Math.max(0, Math.floor(fy)));
-            const k = sy * n + sx;
-            const cloud = between(air, fx, fy);
-            const ground = between(down, fx, fy);
-            const buriedAt = arrivalHours(still[k * 3], end);
-            let r = 0; let g = 0; let bl = 0; let alpha = 0;
-            if (ground > 0.02) {
-              // Settled ash: a warm grey that darkens as it deepens.
-              const shade = 168 - 92 * ground + noise * 16;
-              r = shade + 8; g = shade + 2; bl = shade - 8;
-              alpha = Math.min(0.88, 0.78 * ground ** 1.25);
+            const fade = edgeFade(n, fx, fy);
+            const settled = between(down, n, fx, fy);
+            let alpha = 0;
+            if (settled > 0.02) {
+              const shade = 168 - 92 * settled + noise * 16;
+              below[i * 4] = shade + 8;
+              below[i * 4 + 1] = shade + 2;
+              below[i * 4 + 2] = shade - 8;
+              alpha = Math.min(0.88, 0.78 * settled ** 1.25);
             }
-            if (buriedAt <= hours) {
-              const age = hours - buriedAt;
-              if (lava) {
-                const [lr, lg, lb] = lavaColour(age);
-                r = lr; g = lg; bl = lb;
-                alpha = 0.97;
-                if (age < 72) {
-                  const gi = (Math.floor(sy * glowScale) * glowSize + Math.floor(sx * glowScale)) * 4;
-                  const heat = Math.max(0, 1 - age / 72);
-                  glowData.data[gi] = 255;
-                  glowData.data[gi + 1] = Math.max(glowData.data[gi + 1], 120 * heat);
-                  glowData.data[gi + 2] = 24;
-                  glowData.data[gi + 3] = Math.max(glowData.data[gi + 3], 255 * heat);
-                }
-              } else {
-                // A pyroclastic flow's deposit: pale, and hot at its front.
-                const hot = Math.max(0, 1 - age / 3);
-                r = 214 + 36 * hot + noise * 12; g = 202 - 40 * hot + noise * 12; bl = 184 - 90 * hot + noise * 12;
-                alpha = 0.92;
-                if (hot > 0) {
-                  const gi = (Math.floor(sy * glowScale) * glowSize + Math.floor(sx * glowScale)) * 4;
-                  glowData.data[gi] = 255;
-                  glowData.data[gi + 1] = Math.max(glowData.data[gi + 1], 140 * hot);
-                  glowData.data[gi + 2] = 60;
-                  glowData.data[gi + 3] = Math.max(glowData.data[gi + 3], 200 * hot);
-                }
-              }
-            }
-            if (cloud > 0.015) {
-              // Lit from the north-west: brighter where the cloud thickens
-              // towards the light, darker in its lee.
-              const slope = between(air, fx - 1.2, fy - 1.2) - between(air, fx + 1.2, fy + 1.2);
+            below[i * 4 + 3] = alpha * fade * 255;
+            const thick = between(air, n, fx, fy);
+            alpha = 0;
+            if (thick > 0.015) {
+              const slope = between(air, n, fx - 1.2, fy - 1.2) - between(air, n, fx + 1.2, fy + 1.2);
               const lit = Math.max(-1, Math.min(1, slope * 3));
-              const body = Math.min(1, cloud * 1.25);
+              const body = Math.min(1, thick * 1.25);
               const light = 66 + 92 * (1 - body) ** 1.5 + 42 * lit + noise * 12;
-              const over = Math.max(0, Math.min(0.94, (cloud ** 0.8) * 1.1 + noise * 0.08 * cloud));
-              const cr = light + 9; const cg = light + 5; const cb = light + 2;
-              const premulR = cr * over + r * alpha * (1 - over);
-              const premulG = cg * over + g * alpha * (1 - over);
-              const premulB = cb * over + bl * alpha * (1 - over);
-              alpha = over + alpha * (1 - over);
-              r = premulR / alpha; g = premulG / alpha; bl = premulB / alpha;
+              above[i * 4] = light + 9;
+              above[i * 4 + 1] = light + 5;
+              above[i * 4 + 2] = light + 2;
+              alpha = Math.max(0, Math.min(0.94, (thick ** 0.8) * 1.1 + noise * 0.08 * thick));
             }
-            // Fade out towards the square's edge, so the cloud thins away
-            // instead of stopping at a line.
-            const edge = Math.min(fx, fy, n - fx, n - fy) / (n * 0.14);
-            if (edge < 1) {
-              const soft = Math.max(0, edge);
-              alpha *= soft * soft * (3 - 2 * soft);
-            }
-            pixels[i * 4] = r;
-            pixels[i * 4 + 1] = g;
-            pixels[i * 4 + 2] = bl;
-            pixels[i * 4 + 3] = Math.max(0, Math.min(255, alpha * 255));
+            above[i * 4 + 3] = alpha * fade * 255;
           }
         }
-        field.getContext('2d').putImageData(fieldImage, 0, 0);
-        glowCtx.putImageData(glowData, 0, 0);
+        ground.canvas.getContext('2d').putImageData(ground.image, 0, 0);
+        cloud.canvas.getContext('2d').putImageData(cloud.image, 0, 0);
+      }
+
+      /* The near square at the current hour: lava cooling from white heat
+         to a dark crust, a pyroclastic flow's churning front and the pale
+         ground it leaves, lahars of grey-brown mud down the channels; and
+         their heat into the glow layer. */
+      function paintFlows() {
+        const meta = state.meta;
+        const n = state.n;
+        const size = n * DETAIL;
+        const end = meta.end_h;
+        const hours = state.hours;
+        const still = state.tiles[meta.frames];
+        const pixels = flowsLayer.image.data;
+        const heat = glow.image.data;
+        heat.fill(0);
+        const glowSize = glow.canvas.width;
+        const glowScale = glowSize / n;
+        const warm = (sx, sy, r, g, b, a) => {
+          const gi = (Math.floor(sy * glowScale) * glowSize + Math.floor(sx * glowScale)) * 4;
+          if (a <= heat[gi + 3]) return;
+          heat[gi] = r; heat[gi + 1] = g; heat[gi + 2] = b; heat[gi + 3] = a;
+        };
+        const t = state.clock;
+        // Which cells each flow has reached by now, read between cells so
+        // the edges are smooth, and when, read at the nearest cell.
+        const reachedLava = new Float32Array(n * n);
+        const reachedFlow = new Float32Array(n * n);
+        const reachedMud = new Float32Array(n * n);
+        let any = false;
+        for (let k = 0; k < n * n; k += 1) {
+          reachedLava[k] = arrivalHours(still[k * 3], end) <= hours ? 1 : 0;
+          reachedFlow[k] = arrivalHours(still[k * 3 + 1], end) <= hours ? 1 : 0;
+          reachedMud[k] = arrivalHours(still[k * 3 + 2], end) <= hours ? 1 : 0;
+          any = any || reachedLava[k] > 0 || reachedFlow[k] > 0 || reachedMud[k] > 0;
+        }
+        if (!any) {
+          pixels.fill(0);
+        } else {
+          for (let y = 0; y < size; y += 1) {
+            for (let x = 0; x < size; x += 1) {
+              const i = y * size + x;
+              const noise = grain[i];
+              const twist = grain[(i + 7919) % grain.length];
+              // A finer fray than the ash's: flows have sharper edges.
+              const fx = (x + 0.5 + noise * 1.6) / DETAIL;
+              const fy = (y + 0.5 + twist * 1.6) / DETAIL;
+              const sx = Math.min(n - 1, Math.max(0, Math.floor(fx)));
+              const sy = Math.min(n - 1, Math.max(0, Math.floor(fy)));
+              const k = (sy * n + sx) * 3;
+              const edge = cover => Math.max(0, Math.min(1, (cover - 0.35) / 0.3));
+              let r = 0; let g = 0; let b = 0; let alpha = 0;
+              const mudCover = edge(between(reachedMud, n, fx, fy));
+              if (mudCover > 0) {
+                const age = Math.max(0, hours - arrivalHours(still[k + 2], end));
+                const wet = Math.max(0, 1 - age / 24);
+                r = 92 - 22 * wet + noise * 12; g = 76 - 20 * wet + noise * 10; b = 60 - 16 * wet + noise * 8;
+                if (age < 1.5) {
+                  // The front: a churning brown surge.
+                  const churn = 0.5 + 0.5 * Math.sin(t * 6 + noise * 9);
+                  r += 50 * churn; g += 38 * churn; b += 22 * churn;
+                }
+                alpha = 0.92 * mudCover;
+              }
+              const flowCover = edge(between(reachedFlow, n, fx, fy));
+              if (flowCover > 0) {
+                const age = Math.max(0, hours - arrivalHours(still[k + 1], end));
+                const hot = Math.max(0, 1 - age / 4);
+                // Grey pumice and ash, streaked as it settled.
+                const streak = 0.5 + 0.5 * Math.sin((fx + fy * 0.6) * 1.7 + noise * 6);
+                let fr = 152 + 12 * streak + 60 * hot + noise * 16;
+                let fg = 146 + 11 * streak + 10 * hot + noise * 16;
+                let fb = 138 + 10 * streak - 40 * hot + noise * 16;
+                if (age < 1) {
+                  // The front: a billowing grey cloud racing over the ground.
+                  const churn = 0.5 + 0.5 * Math.sin(t * 7 + noise * 11 + twist * 7);
+                  const shade = 120 + 110 * churn;
+                  fr = shade; fg = shade - 4; fb = shade - 10;
+                }
+                r = r * (1 - flowCover) + fr * flowCover;
+                g = g * (1 - flowCover) + fg * flowCover;
+                b = b * (1 - flowCover) + fb * flowCover;
+                alpha = Math.max(alpha, 0.94 * flowCover);
+                if (hot > 0) warm(sx, sy, 255, 110 * hot + 40, 30, 190 * hot * flowCover);
+              }
+              const lavaCover = edge(between(reachedLava, n, fx, fy));
+              if (lavaCover > 0) {
+                const age = Math.max(0, hours - arrivalHours(still[k], end));
+                const [lr, lg, lb] = lavaColour(age);
+                const crack = age > 8 && noise > 0.25 ? 0.6 : 1;
+                r = r * (1 - lavaCover) + lr * crack * lavaCover;
+                g = g * (1 - lavaCover) + lg * crack * lavaCover;
+                b = b * (1 - lavaCover) + lb * crack * lavaCover;
+                alpha = Math.max(alpha, 0.97 * lavaCover);
+                if (age < 72) {
+                  const heatLeft = Math.max(0, 1 - age / 72);
+                  warm(sx, sy, 255, 120 * heatLeft, 24, 255 * heatLeft * lavaCover);
+                }
+              }
+              pixels[i * 4] = r;
+              pixels[i * 4 + 1] = g;
+              pixels[i * 4 + 2] = b;
+              pixels[i * 4 + 3] = alpha * 255;
+            }
+          }
+        }
+        flowsLayer.canvas.getContext('2d').putImageData(flowsLayer.image, 0, 0);
+        glow.canvas.getContext('2d').putImageData(glow.image, 0, 0);
       }
 
       /* Plate geometry on screen: the map image's box and the viewport's. */
@@ -286,9 +360,10 @@
         return point ? { x: point.x - at.view.left, y: point.y - at.view.top } : null;
       }
 
-      /* A point of the square, east and north km of the vent, on screen. */
-      function squarePoint(at, east, north) {
-        const local = state.meta.local;
+      /* A point of a square (the wide one unless told), east and north km
+         of the vent, on screen. */
+      function squarePoint(at, east, north, square = state.meta.local) {
+        const local = square;
         const lat = Math.max(-89.9, Math.min(89.9, local.lat + north / local.km_per_degree));
         const cos = Math.max(0.02, Math.cos(lat * Math.PI / 180));
         const lon = local.lon + east / (local.km_per_degree * cos);
@@ -300,7 +375,7 @@
          ('lighter'), so the soft edge of one fills the soft edge of the
          next and no seam shows; then the layer onto the map. */
       let layer = null;
-      function drawWarped(ctx, at, source, overlap) {
+      function drawWarped(ctx, at, source, overlap, square) {
         const target = ctx.canvas;
         if (!layer) layer = doc.createElement('canvas');
         if (layer.width !== target.width || layer.height !== target.height) {
@@ -314,7 +389,7 @@
         flat.scale(ratio, ratio);
         flat.imageSmoothingEnabled = true;
         flat.globalCompositeOperation = 'lighter';
-        warpInto(flat, at, source, overlap);
+        warpInto(flat, at, source, overlap, square);
         flat.globalCompositeOperation = 'source-over';
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -322,8 +397,8 @@
         ctx.restore();
       }
 
-      function warpInto(ctx, at, source, overlap) {
-        const local = state.meta.local;
+      function warpInto(ctx, at, source, overlap, square) {
+        const local = square;
         const half = local.half_km;
         const size = source.width;
         const step = size / PATCHES;
@@ -332,10 +407,10 @@
           for (let pj = 0; pj < PATCHES; pj += 1) {
             const east = -half + pj * km;
             const north = half - pi * km;
-            const p00 = squarePoint(at, east, north);
-            const p10 = squarePoint(at, east + km, north);
-            const p01 = squarePoint(at, east, north - km);
-            const p11 = squarePoint(at, east + km, north - km);
+            const p00 = squarePoint(at, east, north, local);
+            const p10 = squarePoint(at, east + km, north, local);
+            const p01 = squarePoint(at, east, north - km, local);
+            const p11 = squarePoint(at, east + km, north - km, local);
             if (!p00 || !p10 || !p01 || !p11) continue;
             // A patch the projection tears across its seam is skipped.
             if (Math.abs(p10.x - p00.x) > at.rect.width / 3) continue;
@@ -500,15 +575,21 @@
         const ctx = surface.getContext('2d');
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, width, height);
-        paintField();
+        paintAsh();
+        const near = state.meta.near || state.meta.local;
+        paintFlows();
         ctx.save();
         ctx.scale(ratio, ratio);
         ctx.imageSmoothingEnabled = true;
-        drawWarped(ctx, at, field, 0);
-        // Fresh lava lights the ground about it.
+        drawWarped(ctx, at, ground.canvas, 0, state.meta.local);
+        drawWarped(ctx, at, flowsLayer.canvas, 0, near);
+        // Fresh lava and hot flows light the ground about them.
         ctx.globalCompositeOperation = 'lighter';
         ctx.globalAlpha = state.motion ? 0.55 + 0.12 * Math.sin(state.clock * 5.3) : 0.6;
-        drawWarped(ctx, at, glow, 0);
+        drawWarped(ctx, at, glow.canvas, 0, near);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
+        drawWarped(ctx, at, cloud.canvas, 0, state.meta.local);
         ctx.restore();
         drawVent(ctx, at, ratio);
         drawPlaces(ctx, at, ratio);

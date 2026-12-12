@@ -804,10 +804,16 @@
 
       /* Frame the woken volcano's reach on the World map. */
       function frameScene() {
-        const local = lab.reading?.scene?.local;
+        const scene = lab.reading?.scene;
+        const local = scene?.local;
         if (!local || ownMap()) return;
-        const span = 2 * local.half_km / local.km_per_degree;
-        context.frameMap?.(local.lat, local.lon, span);
+        // Close enough to see the flows, wide enough for the ash to drift
+        // onto the towns: lava fills the view; an explosive eruption's view
+        // takes in its flows three and a half times over, within the ash's
+        // square.
+        const near = scene.near?.half_km || local.half_km;
+        const half = scene.style === 'effusive' ? 1.6 * near : Math.min(local.half_km, Math.max(3.5 * near, 80));
+        context.frameMap?.(local.lat, local.lon, 2 * half / local.km_per_degree);
       }
 
       /* ---- running the event ------------------------------------------- */
@@ -890,10 +896,10 @@
           if (facts.plume_km != null) add(t('Column of ash and gas'), displayUnit('distance-km', facts.plume_km, 0));
           if (facts.duration_h != null) add(t('It erupted for'), durationText(facts.duration_h));
           if (facts.style !== 'effusive') add(t('Ash cloud across'), displayUnit('distance-km', facts.umbrella_km * 2, 0));
-          if (facts.near_km > 0) {
-            add(facts.near_kind === 'lava' ? t('Lava buried the ground') : t('Pyroclastic flows buried the ground'),
-              t('{distance} from the vent', { distance: displayUnit('distance-km', facts.near_km, facts.near_km < 10 ? 1 : 0) }));
-          }
+          const reach = km => t('{distance} from the vent', { distance: displayUnit('distance-km', km, km < 10 ? 1 : 0) });
+          if (facts.lava_km > 0) add(t('Lava ran'), `${reach(facts.lava_km)} · ${displayUnit('area-km2', facts.lava_km2, 0)}`);
+          if (facts.pdc_km > 0) add(t('Pyroclastic flows ran'), `${reach(facts.pdc_km)} · ${displayUnit('area-km2', facts.pdc_km2, 0)}`);
+          if (facts.lahar_km > 0) add(t('Lahars ran down the rivers'), displayUnit('distance-km', facts.lahar_km, facts.lahar_km < 10 ? 1 : 0));
           add(t('Under 1 cm of ash or more'), displayUnit('area-km2', facts.ash_km2_1cm, 0));
           add(t('Under 10 cm of ash or more'), displayUnit('area-km2', facts.ash_km2_10cm, 0));
           if (facts.caldera_km > 0) add(t('Caldera'), displayUnit('distance-km', facts.caldera_km, 0));
@@ -955,6 +961,7 @@
         if (place.fate === 'buried') {
           if (place.buried_by === 'lava') return t('Buried under lava');
           if (place.buried_by === 'ignimbrite') return t('Buried under a pyroclastic flow');
+          if (place.buried_by === 'lahar') return t('Buried under lahar mud');
           return t('Buried under {depth} of ash', { depth });
         }
         if (place.fate === 'cut_off') return t('Cut off: {depth} of ash closes the roads and brings roofs down', { depth });
@@ -1032,7 +1039,9 @@
           terrain.hidden = !reading.terrain && !reading.world_edits?.length;
           const label = terrain.querySelector?.('span');
           if (label) {
-            const key = reading.world_edits?.length ? 'Also stage the change on the World map for review and rebuilding'
+            const key = reading.kind === 'eruption'
+              ? 'Also stage what it left (lava, flow deposits, a caldera) in Sculpt terrain, to apply with a rebuild'
+              : reading.world_edits?.length ? 'Also stage the change on the World map for review and rebuilding'
               : 'Also add its crater to Sculpt terrain, to apply with a rebuild';
             label.dataset.i18n = key;
             label.textContent = t(key);
