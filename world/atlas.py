@@ -2205,7 +2205,8 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                 plate_audit["name_refs"] = sorted(key_refs.union(plate_audit.get("name_refs", ())))
         if locator_w:
             _locator(img, land, grid, W, sheet_height, band, pad, locator_w,
-                     r0, r1, c0, c1, ih=locator_h, lake=getattr(hydro, "lake", None))
+                     r0, r1, c0, c1, ih=locator_h, lake=getattr(hydro, "lake", None),
+                     elevation=elev)
 
         # ---- cartouche -------------------------------------------------
         world_name = (names or {}).get("world") if names else None
@@ -2485,12 +2486,14 @@ def _sheet_scale(img, W, H, km_per_px, inset=0.0):
 
 
 def _locator(img, land, grid, W, sheet_height, band, pad, iw, r0, r1, c0, c1, ih=None,
-             lake=None):
+             lake=None, elevation=None):
     """A whole-world silhouette in the margin with this sheet's frame on it,
     ``ih`` high (half its width, a globe's frame, when not given).
 
     ``lake`` is water too: a world of one landmass (a desert planet) had a
-    blank inset, land from edge to edge, and nothing to find the frame by."""
+    blank inset, land from edge to edge, and nothing to find the frame by.
+    Where the inset is still nearly all land, ``elevation`` shades its
+    highlands a tone darker, so the ranges the plates draw place the frame."""
     ih = max(8, iw // 2) if ih is None else max(8, int(ih))
     x1 = W - pad * 3
     x0 = x1 - iw
@@ -2504,6 +2507,18 @@ def _locator(img, land, grid, W, sheet_height, band, pad, iw, r0, r1, c0, c1, ih
     tile = np.empty((ih, iw, 3), dtype=np.uint8)
     tile[...] = LETTERING["locator_sea"]
     tile[mask] = LETTERING["locator_land"]
+    if elevation is not None and mask.mean() > 0.9:
+        heights = np.asarray(elevation, np.float32)[np.asarray(land, bool)]
+        low, high = np.percentile(heights, (75, 95)) if heights.size else (0.0, 0.0)
+        if high > low:
+            lifted = np.asarray(Image.fromarray(
+                np.where(land, elevation, low).astype(np.float32), mode="F")
+                .resize((iw, ih), Image.BILINEAR))
+            upland = (np.clip((lifted - low) / (high - low), 0, 1) * 0.5)[..., None]
+            plain = np.array(LETTERING["locator_land"], np.float32)
+            tone = np.array(_shade(LETTERING["locator_land"], 0.8), np.float32)
+            shaded = plain * (1 - upland) + tone * upland
+            tile[mask] = np.clip(np.rint(shaded[mask]), 0, 255).astype(np.uint8)
     img.paste(Image.fromarray(tile), (x0, y0))
     d = ImageDraw.Draw(img, "RGBA")
     d.rectangle([x0, y0, x0 + iw - 1, y0 + ih - 1],
