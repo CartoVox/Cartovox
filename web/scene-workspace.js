@@ -249,23 +249,52 @@ window.AtlasSceneWorkspace = {init() {
   for (const [value, label] of [['tavern', 'Tavern'], ['market', 'Market'], ['gate', 'Castle'], ['harbour', 'Harbour'], ['battlefield', 'Battlefield']]) {
     const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-ghost scene-quick-start-choice';
     button.dataset.sceneQuick = value; button.textContent = label; button.dataset.i18n = label;
-    button.addEventListener('click', () => {
-      const template = node('render-scene-template');
-      if (!template) return;
-      template.value = value;
-      template.dispatchEvent(new Event('change', {bubbles: true}));
-      // The place, its time of day and its lit fires are one undo step.
-      const history = globalThis.CartoVoxSceneStudio?.history?.();
-      const mark = history?.state().undoCount ?? 0;
-      node('btn-scene-create').click();
-      const time = {tavern: 'evening', market: 'day', gate: 'morning', battlefield: 'morning', harbour: 'morning'}[value];
-      if (time && globalThis.CartoVoxSceneStudio?.timeOfDay(time)) timeSelect.value = time;
-      globalThis.CartoVoxSceneStudio?.lightFires();
-      history?.fold(history.state().undoCount - mark);
-    });
+    button.addEventListener('click', () => quickChoice(value));
     quickRow.append(button);
   }
-  quickStart.append(quickTitle, quickRow);
+  /* A scene just created is still being read for a moment after its editor
+     shows (scene-studio.js openScene marks it data-opening): a place laid
+     then was replaced by the scene as it was read. A
+     choice made while it opens waits, says so, and is laid once it is
+     ready; it is never lost. */
+  const quickWait = document.createElement('span'); quickWait.className = 'scene-quick-start-wait';
+  quickWait.setAttribute('role', 'status'); quickWait.hidden = true; marked(quickWait, 'Getting ready…');
+  let quickQueued = null;
+  const editorOpening = () => editor?.dataset.opening === 'true';
+  function quickChoice(value) {
+    if (editorOpening()) {
+      quickQueued = value;
+      quickWait.hidden = false;
+      for (const choice of quickRow.querySelectorAll('[data-scene-quick]')) {
+        choice.setAttribute('aria-pressed', String(choice.dataset.sceneQuick === value));
+      }
+      return;
+    }
+    layQuick(value);
+  }
+  if (editor) new MutationObserver(() => {
+    if (editorOpening() || !quickQueued) return;
+    const value = quickQueued; quickQueued = null;
+    quickWait.hidden = true;
+    for (const choice of quickRow.querySelectorAll('[data-scene-quick]')) choice.removeAttribute('aria-pressed');
+    // A scene that failed to open said why; nothing is laid behind it.
+    if (!editor.hidden && !quickStart.hidden) layQuick(value);
+  }).observe(editor, {attributes: true, attributeFilter: ['data-opening']});
+  function layQuick(value) {
+    const template = node('render-scene-template');
+    if (!template) return;
+    template.value = value;
+    template.dispatchEvent(new Event('change', {bubbles: true}));
+    // The place, its time of day and its lit fires are one undo step.
+    const history = globalThis.CartoVoxSceneStudio?.history?.();
+    const mark = history?.state().undoCount ?? 0;
+    node('btn-scene-create').click();
+    const time = {tavern: 'evening', market: 'day', gate: 'morning', battlefield: 'morning', harbour: 'morning'}[value];
+    if (time && globalThis.CartoVoxSceneStudio?.timeOfDay(time)) timeSelect.value = time;
+    globalThis.CartoVoxSceneStudio?.lightFires();
+    history?.fold(history.state().undoCount - mark);
+  }
+  quickStart.append(quickTitle, quickRow, quickWait);
   /* A scene saved from a town (or one an author brought a map into) has its
      ground as a reference picture and no objects yet: it is not empty, and a
      starter would lay a tavern over the town. */

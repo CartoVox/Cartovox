@@ -542,6 +542,9 @@ let renderStudioDomain;
   async function openScene(scene) {
     if(navigationBusy || hierarchyBusy || transferBusy) throw Error(t('Wait for the current scene operation to finish.'));
     navigationBusy=true;syncSceneTransferControls();
+    // Until the whole scene is read, a quick start waits (scene-workspace.js):
+    // laid sooner, the scene being read replaced it.
+    node('scene-editor').dataset.opening = 'true';
     try {
       if (renderStudioDomain && !await renderStudioDomain.flush()) throw Error(t('Save the current scene before switching.'));
       state.activeWorldId = scene.id;
@@ -578,7 +581,7 @@ let renderStudioDomain;
         }
       }
       status(said('{name} is ready to edit.', {name: scene.name}));
-    } finally {navigationBusy=false;syncSceneTransferControls();}
+    } finally {navigationBusy=false;delete node('scene-editor').dataset.opening;syncSceneTransferControls();}
   }
   /* A returning author's scenes come first, newest first, each with a
      picture of its map, the world it belongs to and when it was last

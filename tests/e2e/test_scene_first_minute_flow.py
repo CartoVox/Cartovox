@@ -1,7 +1,10 @@
 """Scene Studio's first minute: a ready-made place and its time of day, at desk and laptop widths."""
+import shutil
+
 import pytest
 from clipped_text import format_rows, scan
 from test_art_capacity_flow import open_scene
+from test_standalone_scene_flow import navigating
 
 pytestmark = [pytest.mark.e2e, pytest.mark.viewports('desktop')]
 
@@ -230,3 +233,30 @@ def test_starter_zoom_reuses_ink_and_two_quick_turns_reach_the_opposite_corner(a
     corners = ['south-east', 'north-east', 'north-west', 'south-west']
     page.wait_for_function("corner => document.querySelector('#scene-iso-canvas').dataset.corner === corner",
                            arg=corners[(corners.index(before) + 2) % 4])
+
+
+def test_a_quick_start_pressed_the_moment_the_scene_opens_is_laid(atlas_page):
+    """Pressed while the new scene is still being read, the choice waits with
+    "Getting ready…" and is laid once it is ready: never a silent no-op."""
+    page = atlas_page.page
+    shutil.rmtree(atlas_page.server.data_root/'scenes', ignore_errors=True)
+    with navigating(atlas_page):
+        page.goto(atlas_page.server.url.rstrip('/') + '/scene-studio.html')
+    page.get_by_text('No scenes yet. Create a canvas above.', exact=True).wait_for()
+
+    # The new scene's links are read slowly, as on a large world: the editor
+    # is showing while the scene is still being read.
+    def slow(route):
+        page.wait_for_timeout(1500)
+        route.continue_()
+    page.route('**/api/scenes/*/hierarchy', slow)
+    page.get_by_role('button', name='Create scene', exact=True).click()
+    harbour = page.locator('[data-scene-quick="harbour"]')
+    harbour.wait_for(state='visible')
+    harbour.click()
+    assert page.locator('.scene-quick-start-wait').is_visible()
+    page.wait_for_function("!document.querySelector('#render-object-count').textContent.startsWith('0 /')",
+                           timeout=20_000)
+    assert page.evaluate("() => CartoVoxSceneStudio.payload().appearance.objects.length") >= 20
+    assert page.locator('.scene-quick-start-wait').is_hidden()
+    assert page.locator('#scene-time-of-day').input_value() == 'morning'
