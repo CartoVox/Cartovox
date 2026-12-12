@@ -7252,6 +7252,11 @@ def _city_part(world: _World, dossier: Dict[str, Any], place_id: str, population
     section = _section("city", Text("The city"), facts, items=items if len(items) > 1 else ())
     if section:
         dossier["sections"].append(section)
+    grew = _city_growth_items(city.get("growth") or [])
+    if grew:
+        growth = _section("city-growth", Text("How the city grew"), (), items=grew)
+        if growth:
+            dossier["sections"].append(growth)
     for item in city["named"]:
         if item["kind"] in CITY_ENTRY_KINDS:
             dossier["related"].append({"id": f"cityplaces:{place_id}~{item['id']}", "name": item["name"],
@@ -7261,6 +7266,43 @@ def _city_part(world: _World, dossier: Dict[str, Any], place_id: str, population
     if city["ground"]["stale"]:
         dossier["caveats"].append(Text("The map changed after this city read its ground. Choose Refresh ground "
                                        "from the map to read it again."))
+
+
+#: How a city began, by the nucleus its growth chose (web/cartovox-city-growth-sim.js).
+_CITY_BEGAN = {
+    "harbour": "It began as a hamlet on the shore where boats put in.",
+    "ford": "It began as a hamlet where its road crossed the river.",
+    "castle": "It began as a hamlet under a castle on the high ground.",
+    "temple": "It began as a hamlet round a holy place.",
+    "crossroads": "It began as a hamlet where its roads met.",
+}
+
+
+def _city_growth_items(entries: Sequence[Mapping[str, Any]]) -> List[Any]:
+    """A city's growth (city_world.growth_lore) as the dossier says it: each entry what
+    the growth did, its year where the history dates it, its quarter by the city's name."""
+    items: List[Any] = []
+    for row in entries:
+        kind, quarter = row.get("kind"), row.get("quarter")
+        if kind == "began":
+            what: Any = Text(_CITY_BEGAN.get(str(row.get("nucleus")), _CITY_BEGAN["crossroads"]))
+            if row.get("planned"):
+                what = Joined([what, Text("It was laid out as a grid on its main road.")])
+        elif kind == "stage":
+            stage = Text(str(row.get("name") or "")) if row.get("name") else str(row.get("stage"))
+            what = (Text("{stage}: built mostly in {quarter}.", stage=stage, quarter=quarter) if quarter
+                    else Text("{stage}.", stage=stage))
+        elif kind == "walls":
+            what = Text("Its first walls stood.")
+        elif kind == "burnt":
+            title = row.get("title") or ""
+            what = (Text("{event}: {quarter} burnt, and was rebuilt.", event=title, quarter=quarter) if quarter
+                    else Text("{event}: a quarter burnt, and was rebuilt.", event=title))
+        else:
+            continue
+        year = row.get("year")
+        items.append(Text("{year}: {what}", year=str(year), what=what) if year is not None else what)
+    return items
 
 
 def _city_feature_dossier(world: _World, fid: str) -> Dict[str, Any]:

@@ -1,6 +1,7 @@
 """Multi-track horizontal timeline unifying Chronicle lifelines and Manuscript timelines.
 
-Provides five swimlanes (realms, wars, characters, faiths, book chapters),
+Provides six swimlanes (realms, wars, characters, faiths, book chapters, and the
+cities the author planned, as their growth dates them),
 character age annotations, causal link arrows, zoom scales from millennia
 down to days, and impossibility checks (travel-cost overlap for a person in
 two far-apart places too close in time, and scenes dated before a settlement
@@ -24,6 +25,7 @@ SWIMLANES: Tuple[Tuple[str, str], ...] = (
     ("characters", "Characters"),
     ("faiths", "Faiths"),
     ("chapters", "Book chapters"),
+    ("cities", "Cities"),
 )
 SCALES: Tuple[Tuple[str, str, float], ...] = (
     ("millennia", "Millennia", 2000.0),
@@ -197,6 +199,44 @@ def _realm_lifespans(world_dir: str) -> List[Dict[str, Any]]:
             "subtitle": "Realm",
             "detail": "",
         })
+    return out
+
+
+#: Most cities the Cities lane draws.
+MAX_CITIES = 60
+
+
+def _city_growth_items(world_dir: str) -> List[Dict[str, Any]]:
+    """The Cities lane: each planned city's dated stages and burnings."""
+    from .city_world import cities_index, place_city
+    out: List[Dict[str, Any]] = []
+    try:
+        rows = cities_index(world_dir)
+    except (OSError, ValueError):
+        return out
+    for row in rows[:MAX_CITIES]:
+        try:
+            city = place_city(world_dir, row["place_id"])
+        except (OSError, ValueError):
+            continue
+        if not city:
+            continue
+        entries = [e for e in city.get("growth") or [] if e.get("year") is not None]
+        stages = [e for e in entries if e["kind"] in ("began", "stage")]
+        said = gz._city_growth_items([dict(e, year=None) for e in entries])
+        details = dict(zip((id(e) for e in entries), said))
+        for k, entry in enumerate(entries):
+            start = float(entry["year"])
+            if entry["kind"] in ("began", "stage"):
+                after = next((s for s in stages if float(s["year"]) > start), None)
+                end = float(after["year"]) if after else start + 10.0
+                stage = entry.get("name") or ("Hamlet" if entry["kind"] == "began" else str(entry["stage"]))
+            else:
+                end, stage = start, entry.get("title") or entry["kind"]
+            out.append({"id": f"city:{row['place_id']}:{k}", "lane": "cities",
+                        "title": _clean_text(f"{city['name']}: {stage}", 120), "start_year": start, "end_year": end,
+                        "subtitle": city["name"], "detail": _clean_text(details.get(id(entry), ""), 200),
+                        "kind": f"city-{entry['kind']}", "place_id": row["place_id"]})
     return out
 
 
@@ -392,6 +432,10 @@ def build(world_dir: str) -> Dict[str, Any]:
                 "subtitle": "Faith",
                 "detail": _clean_text(rel.get("summary") or rel.get("doctrine"), 200),
             })
+
+    # 2b. The author's cities, as their growth dates them (world/city_world.py growth_lore):
+    # each stage from its year to the next, and a sack or fire at its own year.
+    items.extend(_city_growth_items(world_dir))
 
     # 3. Book chapters & dated scenes swimlane + character appearances for impossibility checks
     appearances_by_char: Dict[str, List[Dict[str, Any]]] = {}

@@ -11,6 +11,7 @@ import {CITY_FORMAT,CITY_VERSION,ENGINE,validateHeader,tileIndex,canonicalJSON} 
 import {flatField,fieldToDocument,fieldFromDocument,townSheet} from './cartovox-city-terrain.js';
 import {siteTerrain,uplandFlanks} from './cartovox-settlement-terrain.js';
 import {datedPlace,townGrowth} from './cartovox-city-town-growth.js';
+import {growthEntries} from './cartovox-city-growth-view.js';
 
 /** Two minutes for the whole job, as Settlement Studio's worker deadline. */
 export const DEADLINE_MS=120000;
@@ -199,6 +200,7 @@ export function assembleCity(plan,fills){
   revision:0,
  };
  if(input.author)header.author=input.author;
+ if(header.plan.growth)header.plan.growth={...header.plan.growth,entries:growthEntries({header,chunks})};
  validateHeader(header);
  return {header,terrain,terrainFiles:{height:files.height,water:files.water,...(plan.terrainBase?{base:plan.terrainBase}:{})},chunks,names:{version:1,names:{}},
   report:{districts:fills.map(f=>({district:f.district,...f.report}))}};
@@ -289,6 +291,8 @@ export function finishHeader({input,intent,layout,districts,people,population,te
  };
  // The author's settings the page keeps beside the intent (feature locks), kept as given.
  if(author??input.author)header.author=author??input.author;
+ // How the city grew, as lore the Compendium and the Chronicle read (CB2).
+ if(header.plan.growth)header.plan.growth={...header.plan.growth,entries:growthEntries({header,chunks})};
  validateHeader(header);
  return {header,terrain,terrainFiles,chunks,names:names||{version:1,names:{}},report};
 }

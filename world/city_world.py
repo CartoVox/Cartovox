@@ -226,6 +226,32 @@ def _place_record(world_dir: str, place_id: str) -> Optional[Dict[str, Any]]:
     return next((row for row in rows if row.get('id') == place_id), None)
 
 
+#: The lore a city's growth writes (web/cartovox-city-growth-view.js growthEntries).
+GROWTH_KINDS = ('began', 'stage', 'walls', 'burnt')
+
+
+def growth_lore(header: Mapping[str, Any], names: Mapping[str, str]) -> List[Dict[str, Any]]:
+    """How the city grew, as its plan records it (``plan.growth.entries``), each entry's
+    quarter named from the city's own names (in its tongue), earliest first. A quarter is
+    named only in a city of several quarters: a town planned whole is one."""
+    growth = ((header.get('plan') or {}).get('growth') or {})
+    rows = growth.get('entries') if isinstance(growth, Mapping) else None
+    quarters = [d for d in (header.get('plan') or {}).get('districts') or [] if is_quarter(d)]
+    out = []
+    for row in rows or []:
+        if not isinstance(row, Mapping) or row.get('kind') not in GROWTH_KINDS:
+            continue
+        year = row.get('year')
+        district = str(row.get('district') or '')
+        out.append({'kind': row['kind'], 'stage': int(row.get('stage') or 0),
+                    'year': int(year) if isinstance(year, (int, float)) and not isinstance(year, bool) else None,
+                    'name': str(row.get('name') or '')[:80], 'nucleus': str(row.get('nucleus') or '')[:20],
+                    'planned': bool(row.get('planned')), 'title': str(row.get('title') or '')[:180],
+                    'district': district or None,
+                    'quarter': names.get(district) if district and len(quarters) > 1 else None})
+    return out
+
+
 def place_city(world_dir: str, place_id: str) -> Optional[Dict[str, Any]]:
     """The city a world keeps for a place, as the gazetteer and the maps show it; None without one."""
     folder = city_folder(world_dir, place_id)
@@ -240,6 +266,7 @@ def place_city(world_dir: str, place_id: str) -> Optional[Dict[str, Any]]:
         'lonlat': site.get('lonlat'), 'extent': (header.get('frame') or {}).get('extent'),
         'culture': header.get('culture'), 'stats': stats(header, names),
         'named': named_features(header, names), 'ground': ground_state(world_dir, header, _place_record(world_dir, place_id)),
+        'growth': growth_lore(header, names),
         'updated_at': (folder / 'city.json').stat().st_mtime,
     }
 

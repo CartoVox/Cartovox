@@ -28,36 +28,10 @@ import {FrameLayer,pathOf,svgNode} from './city-layers.js';
 
 const wallRing=w=>w?.ring||w?.circuit||w?.points||w?.polygon||w?.line||null;
 
-/**
- * The years of a city's `count` steps of growth, from what the world's history says of
- * the place (recipe.worldContext.chronicle, world/city_chronicle.py): [{from, to}], a
- * year or null each, or null when the history gives the city no year at all. A city
- * founded in year X grows from X to the latest year its history reaches; the first step
- * lasts longest, as a town's first centuries do (its eras hold ever more people), so
- * step k begins (k / count)^0.7 of the way along. A place a Living History run found
- * already standing has an old town older than the run's first year.
- */
-export function stepYears(chronicle,count){
- const c=chronicle||{},num=v=>Number.isFinite(v)?v:null;
- const founded=num(c.founded),standing=num(c.standing_by),present=num(c.present);
- if(count<1||(founded===null&&standing===null))return null;
- const along=(a,b,k,n)=>a+Math.round((b-a)*Math.pow(k/n,.7));
- const from=[];
- if(founded!==null)for(let k=0;k<count;k++)from.push(present===null?(k?null:founded):along(founded,present,k,count));
- else{
-  from.push(null);
-  for(let k=1;k<count;k++)from.push(present===null?(k===1?standing:null):along(standing,present,k-1,count-1));
- }
- return from.map((year,k)=>({from:year,to:k+1<count?from[k+1]??(k===0&&founded===null?standing:null):present}));
-}
-
-/** The history's events within one step's years (the last step takes the rest). */
-export function stepEvents(chronicle,years,k){
- const events=chronicle?.events||[];
- if(!years)return [];
- const {from,to}=years[k],last=k===years.length-1;
- return events.filter(e=>Number.isFinite(e.year)&&(from===null||e.year>=from)&&(last||to===null||e.year<to));
-}
+// The years and events of a city's steps (moved to the pure module, which the plan's lore
+// entries read at Generate too).
+export {stepYears,stepEvents} from './cartovox-city-growth-view.js';
+import {stepYears,stepEvents} from './cartovox-city-growth-view.js';
 
 /**
  * The steps of a city's growth. Returns {kind: 'stages'|'eras'|'phases', steps: [{id, title,

@@ -1,5 +1,5 @@
 /* Multi-track horizontal timeline: zoomable from millennia down to days,
- * unifying Chronicle lifelines and Manuscript chapters across 5 swimlanes
+ * unifying Chronicle lifelines and Manuscript chapters across 6 swimlanes (the author's cities among them)
  * (realms, wars, characters, faiths, book chapters), with character ages,
  * causal link arrows, and impossibility checks.
  * Loaded with the world workspace (zero Library startup bytes).
@@ -159,7 +159,7 @@
     const statusEl = doc.getElementById('mt-status');
 
     let data = { swimlanes: [], scales: [], year_days: 365, span: { min_year: 0, max_year: 100 }, items: [], links: [], impossibilities: [] };
-    let enabledLanes = new Set(['realms', 'wars', 'characters', 'faiths', 'chapters']);
+    let enabledLanes = new Set(['realms', 'wars', 'characters', 'faiths', 'chapters', 'cities']);
     let viewStart = 0;
     let viewSpan = 100;
     let highlightIds = new Set();

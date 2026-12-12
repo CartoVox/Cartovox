@@ -158,6 +158,7 @@ export function readStages(doc,{cache=new Map(),events=[],years=null}={}){
   later:k=>({rings:[...blocks.filter(b=>b.stage>k).map(b=>b.ring),...buildings.filter(b=>b.stage>k).map(b=>b.ring)],
    lines:[...streets.filter(s=>s.stage>k).map(s=>s.line),...walls.filter(w=>wallStage(w)>k).map(wallLine).filter(Boolean)]}),
   burntAt:k=>(burntIn.get(k)?.buildings||[]).map(b=>b.ring),
+  burntBuildings:k=>burntIn.get(k)?.buildings||[],
   buildings};
 }
 
@@ -196,4 +197,77 @@ export function stageYears(chronicle,count){
   if(from[k]!==null)prev=from[k];
  }
  return from.map((year,k)=>({from:year,to:k+1<count?(from[k+1]??(k===0&&founded===null?standing:null)):present}));
+}
+
+/**
+ * The years of a city's `count` steps of growth, from what the world's history says of
+ * the place (recipe.worldContext.chronicle, world/city_chronicle.py): [{from, to}], a
+ * year or null each, or null when the history gives the city no year at all. A city
+ * founded in year X grows from X to the latest year its history reaches; the first step
+ * lasts longest, as a town's first centuries do (its eras hold ever more people), so
+ * step k begins (k / count)^0.7 of the way along. A place a Living History run found
+ * already standing has an old town older than the run's first year.
+ */
+export function stepYears(chronicle,count){
+ const c=chronicle||{},num=v=>Number.isFinite(v)?v:null;
+ const founded=num(c.founded),standing=num(c.standing_by),present=num(c.present);
+ if(count<1||(founded===null&&standing===null))return null;
+ const along=(a,b,k,n)=>a+Math.round((b-a)*Math.pow(k/n,.7));
+ const from=[];
+ if(founded!==null)for(let k=0;k<count;k++)from.push(present===null?(k?null:founded):along(founded,present,k,count));
+ else{
+  from.push(null);
+  for(let k=1;k<count;k++)from.push(present===null?(k===1?standing:null):along(standing,present,k-1,count-1));
+ }
+ return from.map((year,k)=>({from:year,to:k+1<count?from[k+1]??(k===0&&founded===null?standing:null):present}));
+}
+
+/** The history's events within one step's years (the last step takes the rest). */
+export function stepEvents(chronicle,years,k){
+ const events=chronicle?.events||[];
+ if(!years)return [];
+ const {from,to}=years[k],last=k===years.length-1;
+ return events.filter(e=>Number.isFinite(e.year)&&(from===null||e.year>=from)&&(last||to===null||e.year<to));
+}
+
+/* The district most of `list`'s buildings stand in (ties by id), or null. */
+function mostIn(list){
+ const count=new Map();
+ for(const b of list)count.set(b.district,(count.get(b.district)||0)+1);
+ let best=null,most=0;
+ for(const [id,n] of [...count].sort((p,q)=>String(p[0]).localeCompare(String(q[0]))))if(n>most){best=id;most=n;}
+ return best;
+}
+
+/**
+ * The city's growth as lore (plan.growth.entries): what the growth did, dated where the
+ * world's history dates the place, and nothing it did not do. [{kind, stage, year,
+ * ...}], earliest first:
+ * - began: the hamlet (`nucleus` kind, `planned` when laid out), in `district`;
+ * - stage: stage `stage` (`name`) began, its ground mostly in `district`;
+ * - walls: the town's first walls stood;
+ * - burnt: a sack or a fire (`title`, the history's) burnt `district`'s quarter.
+ * `district` is a plan district id: the reader names it in the town's own language from
+ * the city's names (city_world.py, the growth panel). `doc` is {header, chunks}.
+ */
+export function growthEntries(doc,{cache=new Map()}={}){
+ const plan=doc.header.plan;
+ if(!hasStages(plan))return [];
+ const g=plan.growth,count=g.stages.length;
+ const chronicle=doc.header.recipe?.worldContext?.chronicle||null;
+ const years=stageYears(chronicle,count)||stepYears(chronicle,count);
+ const events=years?g.stages.map((_,k)=>stepEvents(chronicle,years,k)):[];
+ const read=readStages(doc,{cache,events,years});
+ const yearOf=k=>years?.[k]?.from??null;
+ const builtIn=k=>read.buildings.filter(b=>b.stage===k);
+ const out=[{kind:'began',stage:0,year:yearOf(0),nucleus:g.nucleus?.kind||'crossroads',planned:!!g.planned,district:mostIn(builtIn(0))}];
+ let walls=0;
+ read.stages.forEach((st,k)=>{
+  if(k>0)out.push({kind:'stage',stage:k,year:yearOf(k),name:st.name,district:mostIn(builtIn(k))});
+  if(st.walls.length>walls&&!walls)out.push({kind:'walls',stage:k,year:yearOf(k)});
+  walls=Math.max(walls,st.walls.length);
+  if(st.fire)out.push({kind:'burnt',stage:k,year:Number.isFinite(st.fire.year)?st.fire.year:yearOf(k),title:String(st.fire.title||'').slice(0,180),
+   district:mostIn(read.burntBuildings(k))});
+ });
+ return out;
 }

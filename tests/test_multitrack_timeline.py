@@ -95,7 +95,7 @@ def test_multitrack_timeline_swimlanes_ages_links_and_impossibilities(tmp_path):
     data = mt.build(world_dir)
 
     # All 5 swimlanes and all 6 zoom scales (millennia down to days) are present.
-    assert [s["id"] for s in data["swimlanes"]] == ["realms", "wars", "characters", "faiths", "chapters"]
+    assert [s["id"] for s in data["swimlanes"]] == ["realms", "wars", "characters", "faiths", "chapters", "cities"]
     assert [s["id"] for s in data["scales"]] == ["millennia", "centuries", "decades", "years", "months", "days"]
 
     lanes_populated = {item["lane"] for item in data["items"]}
