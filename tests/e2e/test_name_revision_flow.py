@@ -6,7 +6,7 @@ from playwright.sync_api import expect
 
 from compendium_helpers import open_compendium_section
 from test_lore_revision_flow import _second_window
-from name_meaning_helpers import _seed_etymology
+from name_meaning_helpers import _seed_etymology, submit_name
 
 pytestmark = pytest.mark.e2e
 
@@ -45,9 +45,10 @@ def test_a_stale_rename_dialog_keeps_its_name_and_meaning_for_review(atlas_page)
         _open(other, 'renames')
         other.page.locator('[data-rename-entity="cities:C1"]').fill('Newer Haven')
         _apply(other.page, 200)
-        with first.expect_response(lambda r: r.url.endswith('/names')
-                                   and r.request.method == 'PATCH' and r.status == 409):
-            first.locator('#text-input-submit').click()
+        # The other window owns its redraw. Finish that write while the
+        # first window still holds the original revision and its draft.
+        other.finish_label_refresh()
+        submit_name(first, first.locator('#text-input-submit'), expected_status=409)
         newer = first.locator('article.name-record:visible').filter(
             has=first.locator('h3', has_text='Newer Haven')).first
         expect(newer).to_be_visible()
@@ -56,9 +57,7 @@ def test_a_stale_rename_dialog_keeps_its_name_and_meaning_for_review(atlas_page)
         newer.get_by_role('button', name='Write my own & lock').click()
         expect(first.locator('#text-input-value')).to_have_value('My Draft Haven')
         expect(first.locator('#text-input-second')).to_have_value('a sheltered ford')
-        with first.expect_response(lambda r: r.url.endswith('/names')
-                                   and r.request.method == 'PATCH' and r.status == 200):
-            first.locator('#text-input-submit').click()
+        submit_name(first, first.locator('#text-input-submit'))
         expect(first.locator('article.name-record:visible').filter(
             has=first.locator('h3', has_text='My Draft Haven')).first).to_contain_text('a sheltered ford')
         assert (world / 'world_data.npz').read_bytes() == fields
