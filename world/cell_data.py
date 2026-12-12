@@ -109,6 +109,7 @@ class _Field:
                 self.shape, dtype = array.shape, array.dtype
         if dtype.hasobject:
             raise ValueError('Object arrays cannot be loaded when allow_pickle=False')
+        self.dtype = dtype
         self.ndim = len(self.shape)
 
     def __getitem__(self, position):
@@ -119,6 +120,12 @@ class _Field:
         height, width = self.shape[-2:]
         if not (0 <= row < height and 0 <= col < width):
             raise IndexError('cell is outside the saved field')
+        points = self.owner.points
+        if points is not None and self.name != '_address' and self.name in points.dtype.fields:
+            address = row * width + col
+            index = points['_address'].searchsorted(address)
+            if index < len(points) and points['_address'][index] == address:
+                return points[self.name][index]
         y, x = row // TILE_SIZE * TILE_SIZE, col // TILE_SIZE * TILE_SIZE
         key = (*self.owner.key, self.name, y, x)
         tile = self.owner.pending.get(key)
@@ -138,6 +145,7 @@ class _CellData:
     def __init__(self, saved, key):
         self.saved, self.key = saved, key
         self.files = saved.files
+        self.points = _get((*key, "points"))
         self._fields = {}
         self.pending = OrderedDict()
         self.pending_bytes = 0
@@ -224,6 +232,36 @@ def open_cell_data(path):
         _check_unchanged(stream, digest, before, path, path_before, revision)
         for key, tile in data.pending.items():
             _put(key, tile)
+
+
+def warm_points(path, shape, points):
+    """Sample scattered named cells once per grid, within the tile budget.
+
+    Only ordinary 2-D fields on this grid participate. The sparse table is
+    another read-only tile under the archive digest. Unknown cells and
+    stacked/lower-resolution fields still take the normal path.
+    """
+    h, w = shape
+    addresses = sorted({r * w + c for r, c in points if 0 <= r < h and 0 <= c < w})
+    if not addresses:
+        return
+    with open_cell_data(path) as data:
+        if data.points is not None:
+            return
+        columns = [('_address', np.int64)]
+        for name in data.files:
+            field = data[name]
+            if name != '_address' and field.shape == shape and field.dtype.kind in 'biuf':
+                columns.append((name, field.dtype))
+        dtype = np.dtype(columns)
+        if dtype.itemsize * len(addresses) > MAX_CACHE_BYTES // 2:
+            return
+        table = np.empty(len(addresses), dtype=dtype)
+        table['_address'] = addresses
+        cells = np.divmod(table['_address'], w)
+        for name, _ in columns[1:]:
+            table[name] = data.saved[name][cells]
+        data.remember((*data.key, "points"), table)
 
 
 class _PinnedCellData:

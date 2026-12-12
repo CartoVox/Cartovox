@@ -1375,6 +1375,19 @@ def _geosite_entries(world_dir: str, *, write_cache: bool = True) -> List[Dict[s
     return entries
 
 
+def warm_place_cells(world_dir: str) -> None:
+    """Pick the cells at the same coordinates used by the place articles."""
+    from .cell_data import warm_points
+    from .cell_inspector import _cell_index
+
+    world = _World(world_dir)
+    shape = world.grid_shape
+    rows = world.settlements + _land_entries(world) + _water_entries(world)
+    points = (_cell_index(shape, row["lat"], (row["lon"] + 180) % 360 - 180)[:2]
+              for row in rows if row.get("lat") is not None and row.get("lon") is not None)
+    warm_points(os.path.join(world.dir, "world_data.npz"), shape, points)
+
+
 def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[str, Any]:
     """Every named thing a writer can open, with enough to search and sort."""
     root = os.path.realpath(world_dir)

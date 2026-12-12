@@ -529,7 +529,8 @@ def warm_dossiers_when_quiet(world_dir: str, log: Callable[[str], None] | None =
             return
         readers = [lambda folder: food_web.presence(folder, only=foodways.WILD_IDS),
                    lambda folder: gazetteer._World(folder).chronicle_events,
-                   lambda folder: gazetteer._World(folder).routes_by_endpoint]
+                   lambda folder: gazetteer._World(folder).routes_by_endpoint,
+                   gazetteer.warm_place_cells]
         for view, read in (("storm_climate", hazard_maps.storms),
                            ("tropical_cyclones", hazard_maps.cyclones),
                            ("seismic_hazard", hazard_maps.seismic),

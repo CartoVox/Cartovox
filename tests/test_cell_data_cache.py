@@ -251,3 +251,22 @@ def test_stacked_fields_read_one_cell_through_every_layer(tmp_path):
             assert float(data['elevation'][row, col]) == 0.0
         with pytest.raises(IndexError):
             data['temp_monthly'][:, 37, 0]
+
+
+def test_named_cells_reuse_exact_values_across_tiles_and_expire_on_rewrite(tmp_path):
+    path = tmp_path / 'world_data.npz'
+    fields = write(path)
+    points = [(2, 64), (36, 1), (7, 2), (7, 2)]
+    cell_data.warm_points(path, fields['land'].shape, points)
+    with patch.object(np.lib.npyio.NpzFile, '__getitem__', side_effect=AssertionError('decoded twice')):
+        with cell_data.open_cell_data(path) as data:
+            for name, field in fields.items():
+                for point in points:
+                    assert data[name][point].tobytes() == field[point].tobytes()
+    with cell_data.open_cell_data(path) as data:
+        assert data['elevation'][2, 63] == fields['elevation'][2, 63]
+    stamp = path.stat()
+    new = write(path, 5)
+    os.utime(path, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+    with cell_data.open_cell_data(path) as data:
+        assert data['elevation'][7, 2] == new['elevation'][7, 2]
