@@ -258,3 +258,36 @@ def test_estimate_does_not_bake_and_the_route_lists(tmp_path):
         worlds_root=str(library))
     assert refused.status == 400
     assert "No section has that id." in refused.body["error"]
+
+
+def test_reload_can_list_sections_while_a_writer_holds_the_document_lock(tmp_path, monkeypatch):
+    import studio
+    from world import document_lock, folder_access
+
+    world = _world(tmp_path)
+    monkeypatch.setattr(studio, "worlds_dir", lambda: str(tmp_path))
+
+    def busy(_directory):
+        raise document_lock.DocumentBusy("project busy")
+
+    monkeypatch.setattr(document_lock, "document_lock", busy)
+    handler = studio.StudioHandler.__new__(studio.StudioHandler)
+    handler.command = "POST"
+    handler.path = f"/api/worlds/{world.name}/detail-sections"
+    handler._authorize_mutation = lambda: True
+    handler._content_length = lambda: 2
+    replies = []
+
+    def reply(body, status):
+        if status == 200:
+            assert folder_access._READERS.get(folder_access._key(world)) == 1
+            assert body["sections"] == []
+        replies.append(status)
+
+    handler._send_json = reply
+    for action in ("list", "note", "add", "remove", "bake"):
+        handler._read_json_body = lambda _limit: ({"action": action}, True)
+        handler.do_POST()
+    assert replies == [200, 409, 409, 409, 409]
+    assert not folder_access._READERS.get(folder_access._key(world))
+    assert not (world / "detail_sections.json").exists()

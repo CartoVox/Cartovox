@@ -1190,6 +1190,10 @@ class StudioHandler(BaseHTTPRequestHandler):
                  'merge-all-preview', 'duplicates'}
         if self.command == 'POST':
             from world.endpoint_contract import READ_COMPUTE_SUFFIXES, RENDER_PREVIEW_READ_SUFFIXES
+            # Reload reads the detail overlay even while a project save
+            # is finishing. Only list is read-only: note can mark sections stale.
+            if path.split("/", 4)[-1] == "detail-sections" and body.get("action", "list") == "list":
+                return self._with_world_read(path.split("/", 4)[3], callback)
             if path.endswith(RENDER_PREVIEW_READ_SUFFIXES):
                 return self._with_world_read(path.split("/", 4)[3], callback)
             if path.endswith(READ_COMPUTE_SUFFIXES): return callback()
