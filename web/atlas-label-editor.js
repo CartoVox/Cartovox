@@ -439,7 +439,7 @@
       const section = el('section', 'atlas-label-section atlas-key-section');
       // Said what it keys: a bare "Key" over two invented names, each "1
       // area shown", told the reader nothing (re-audit 2, #14).
-      section.appendChild(el('h3', '', t('Places of power')));
+      section.appendChild(el('h3', '', t('Places of Power')));
       section.appendChild(el('p', 'atlas-label-hint',
         t('Magic ground the plate paints in its own colour. Choose one to outline it.')));
       const list = el('ul', 'atlas-key-list');

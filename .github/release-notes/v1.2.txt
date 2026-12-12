@@ -248,6 +248,7 @@ CartoVox 1.2 follows CartoVox 1.1.5, released on 7 December 2026.
 - While the Chronicle reads a world's history it says so, instead of showing "No historical eras yet" with Write the first era and Run history ready to press for a moment.
 - Atlas plates draw the sea floor round: a bank or a shelf no longer shows as the squares of the world's cells, and the shelf line and depth contours around it run as curves instead of stairs. Redraw a plate to see it.
 - A flat or disc world's Atlas no longer offers a Projected world shape: its world sheet is the sheet itself, as the world-format choices already say.
+- The Places of Power key on an illustrated world plate now carries its heading above the swatches, as the other key sections do; the Atlas key panel names it in every interface language.
 - An atlas plate's degree numbers (20°S, 140°W) no longer sit under a place name: the names are set first and a degree a name covers is left off; its grid line still runs.
 - The locator inset on continent and region plates finds the sheet on a world with no sea: lakes are drawn as water, and a world that is nearly all land (a desert planet) shades its highlands, instead of showing an empty tan box.
 - Real Earth's atlas has a plate for each of its seven continents: Africa and Europe get their own sheets, and the Asia sheet no longer runs from the Atlantic to the Pacific. The five sheets it drew before keep their numbers and label edits.

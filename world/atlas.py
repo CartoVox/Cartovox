@@ -2028,7 +2028,9 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     legend_rows = _legend_layout(
         all_legend_entries, W, _legend_font(W),
         reserve=(locator_w + int(W * 0.02)) if locator_w else 0)[1]
-    band = max(38, int(W * 0.045), int(24 + legend_rows * W * 0.018),
+    # The margin key's heading is a row of its own above the swatches.
+    band = max(38, int(W * 0.045),
+               int(24 + (legend_rows + (1 if all_legend_entries else 0)) * W * 0.018),
                int((locator_h * 1.3 if flat_sheet else locator_w * 0.65) + 12)) \
         if cfg.atlas_margin else 0
     frame_pad = frame_widths(W, H + band)[0]
@@ -3633,7 +3635,8 @@ def _legend(d, W, H, pad, font, entries, band=0, reserve=0):
         # Laid out horizontally along the margin, so it never covers geography.
         cols, _rows, pitch, fh = _legend_layout(entries, W, font, reserve)
         x0 = int(W * 0.40)
-        y0 = H - band + int(band * 0.17)
+        y0 = H - band + int(band * 0.17) + int(fh * 1.25)
+        d.text((x0, y0 - fh * 1.25), "Places of Power", fill=INK, font=font)
         for k, row in enumerate(entries):
             cx = x0 + (k % cols) * pitch
             cy = y0 + (k // cols) * int(fh * 1.50)
