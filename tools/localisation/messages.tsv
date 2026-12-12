@@ -40287,3 +40287,38 @@ It was laid out as a grid on its main road.	Es wurde als Raster an seiner Haupts
 Its first walls stood.	Seine ersten Mauern standen.	Ses premiers remparts s’élevèrent.	Se alzaron sus primeras murallas.	Ergueram-se as suas primeiras muralhas.	Stanęły jego pierwsze mury.
 {event}: {quarter} burnt, and was rebuilt.	{event}: {quarter} brannte ab und wurde wieder aufgebaut.	{event} : {quarter} brûla, puis fut rebâti.	{event}: {quarter} ardió y fue reconstruido.	{event}: {quarter} ardeu e foi reconstruído.	{event}: {quarter} spłonęło i zostało odbudowane.
 {event}: a quarter burnt, and was rebuilt.	{event}: ein Viertel brannte ab und wurde wieder aufgebaut.	{event} : un quartier brûla, puis fut rebâti.	{event}: un barrio ardió y fue reconstruido.	{event}: um bairro ardeu e foi reconstruído.	{event}: jedna dzielnica spłonęła i została odbudowana.
+2D chart	2D-Karte	Carte 2D	Mapa 2D	Mapa 2D	Mapa 2D
+3D view	3D-Ansicht	Vue 3D	Vista 3D	Vista 3D	Widok 3D
+Stellar neighbourhood	Sternumgebung	Voisinage stellaire	Vecindario estelar	Vizinhança estelar	Gwiezdne sąsiedztwo
+Explore and edit nearby star systems.	Erkunde und bearbeite nahe Sternsysteme.	Explorez et modifiez les systèmes stellaires voisins.	Explora y edita sistemas estelares cercanos.	Explore e edite sistemas estelares próximos.	Odkrywaj i edytuj pobliskie układy gwiezdne.
+Add a nearby system to this world.	Füge dieser Welt ein nahes Sternsystem hinzu.	Ajoutez un système stellaire voisin à ce monde.	Añade un sistema estelar cercano a este mundo.	Adicione um sistema estelar próximo a este mundo.	Dodaj pobliski układ gwiezdny do tego świata.
+Brown dwarf	Brauner Zwerg	Naine brune	Enana marrón	Anã castanha	Brązowy karzeł
+White dwarf	Weißer Zwerg	Naine blanche	Enana blanca	Anã branca	Biały karzeł
+D · White dwarf   L · Brown dwarf   + · Binary system	D · Weißer Zwerg   L · Brauner Zwerg   + · Doppelstern	D · Naine blanche   L · Naine brune   + · Système binaire	D · Enana blanca   L · Enana marrón   + · Sistema binario	D · Anã branca   L · Anã castanha   + · Sistema binário	D · Biały karzeł   L · Brązowy karzeł   + · Układ podwójny
+Declination (°)	Deklination (°)	Déclinaison (°)	Declinación (°)	Declinação (°)	Deklinacja (°)
+Distance (ly)	Entfernung (Lj.)	Distance (al)	Distancia (a. l.)	Distância (a.l.)	Odległość (lata świetlne)
+Distance and right ascension from home	Entfernung und Rektaszension von der Heimatwelt aus	Distance et ascension droite depuis le monde d’origine	Distancia y ascensión recta desde el mundo natal	Distância e ascensão reta a partir do mundo natal	Odległość i rektascensja ze świata macierzystego
+Download the projected chart with its distance rings and key.	Lade die Karte mit Entfernungsringen und Legende herunter.	Téléchargez la carte avec ses cercles de distance et sa légende.	Descarga el mapa con anillos de distancia y leyenda.	Descarregue o mapa com anéis de distância e legenda.	Pobierz mapę z pierścieniami odległości i legendą.
+Drag to rotate. Use the wheel to zoom.	Zum Drehen ziehen. Mit dem Mausrad zoomen.	Faites glisser pour pivoter. Zoomez avec la molette.	Arrastra para girar. Usa la rueda para cambiar el zoom.	Arraste para rodar. Use a roda para ampliar ou reduzir.	Przeciągnij, aby obrócić. Użyj kółka, aby zmienić przybliżenie.
+From home	Von der Heimatwelt aus	Vu du monde d’origine	Desde el mundo natal	Do mundo natal	Ze świata macierzystego
+Inhabited	Bewohnt	Habité	Habitado	Habitado	Zamieszkany
+Label visible neighbours in the night sky.	Beschrifte sichtbare Nachbarsterne am Nachthimmel.	Indiquez les noms des étoiles voisines visibles dans le ciel nocturne.	Muestra los nombres de las estrellas cercanas visibles en el cielo nocturno.	Mostre os nomes das estrelas próximas visíveis no céu noturno.	Pokaż nazwy pobliskich gwiazd widocznych na nocnym niebie.
+Label nearby stars	Nachbarsterne beschriften	Nommer les étoiles voisines	Mostrar nombres de estrellas cercanas	Mostrar nomes das estrelas próximas	Pokaż nazwy pobliskich gwiazd
+Lore note	Notiz zur Weltgeschichte	Note de contexte	Nota de trasfondo	Nota de contexto	Notatka o świecie
+Mark this system with a green ring.	Markiere dieses System mit einem grünen Ring.	Marquez ce système d’un anneau vert.	Marca este sistema con un anillo verde.	Marque este sistema com um anel verde.	Oznacz ten układ zielonym pierścieniem.
+PNG	PNG	PNG	PNG	PNG	PNG
+Remove star	Stern entfernen	Retirer l’étoile	Quitar estrella	Remover estrela	Usuń gwiazdę
+Remove this system from the neighbourhood.	Entferne dieses System aus der Sternumgebung.	Retirez ce système du voisinage stellaire.	Quita este sistema del vecindario estelar.	Remova este sistema da vizinhança estelar.	Usuń ten układ z sąsiedztwa.
+Right ascension (°)	Rektaszension (°)	Ascension droite (°)	Ascensión recta (°)	Ascensão reta (°)	Rektascensja (°)
+Rotate the neighbourhood in three dimensions.	Drehe die Sternumgebung in drei Dimensionen.	Faites pivoter le voisinage stellaire en trois dimensions.	Gira el vecindario estelar en tres dimensiones.	Rode a vizinhança estelar em três dimensões.	Obróć gwiezdne sąsiedztwo w trzech wymiarach.
+Save changes to the stellar neighbourhood.	Speichere die Änderungen an der Sternumgebung.	Enregistrez les modifications du voisinage stellaire.	Guarda los cambios del vecindario estelar.	Guarde as alterações à vizinhança estelar.	Zapisz zmiany w gwiezdnym sąsiedztwie.
+Select a star	Stern auswählen	Choisir une étoile	Selecciona una estrella	Selecione uma estrela	Wybierz gwiazdę
+Systems by distance	Systeme nach Entfernung	Systèmes par distance	Sistemas por distancia	Sistemas por distância	Układy według odległości
+Telescope needed	Teleskop erforderlich	Télescope nécessaire	Se necesita telescopio	Requer telescópio	Wymagany teleskop
+The chart could not be drawn.	Die Karte konnte nicht gezeichnet werden.	Impossible de tracer la carte.	No se pudo dibujar el mapa.	Não foi possível desenhar o mapa.	Nie udało się narysować mapy.
+Visible to the naked eye	Mit bloßem Auge sichtbar	Visible à l’œil nu	Visible a simple vista	Visível a olho nu	Widoczna gołym okiem
+Your home system follows the orrery.	Das Heimatsystem wird im Planetarium bearbeitet.	Le système d’origine suit les réglages du planétaire.	El sistema natal sigue los ajustes del planetario.	O sistema natal segue as definições do planetário.	Układ macierzysty korzysta z ustawień modelu planetarnego.
+{count} neighbouring systems	Nachbarsysteme · {count}	Systèmes voisins · {count}	Sistemas cercanos · {count}	Sistemas próximos · {count}	Pobliskie układy · {count}
+{distance} ly	{distance} Lj.	{distance} al	{distance} a. l.	{distance} a.l.	{distance} l.św.
+Check the star name and note.	Prüfe den Sternnamen und die Notiz.	Vérifiez le nom de l’étoile et la note.	Revisa el nombre de la estrella y la nota.	Verifique o nome da estrela e a nota.	Sprawdź nazwę gwiazdy i notatkę.
+Check the star list.	Prüfe die Sternliste.	Vérifiez la liste des étoiles.	Revisa la lista de estrellas.	Verifique a lista de estrelas.	Sprawdź listę gwiazd.

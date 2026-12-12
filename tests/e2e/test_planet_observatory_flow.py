@@ -306,3 +306,81 @@ def test_orrery_live_edits_undo_save_and_climate_confirmation(atlas_page, tmp_pa
     expect(editor).to_be_hidden()
     expect(launch).to_be_visible()
     assert before == hashes()
+
+
+def test_stellar_neighbourhood_map_edits_sky_and_print(atlas_page, tmp_path):
+    import xml.etree.ElementTree as ET
+    from PIL import Image
+    page, _ = _open(atlas_page)
+    window = atlas_page.viewport["name"]
+    if window == "desktop":
+        page.set_viewport_size({"width":1440, "height":900})
+    atlas_page.set_theme("dark" if window == "minimum" else "light")
+    if window == "minimum":
+        page.evaluate("() => window.__atlasInterfaceLanguage.set('de')")
+    launch = page.locator("#sky-open-neighbours")
+    launch.click()
+    panel = page.locator("#sky-neighbourhood")
+    canvas = panel.locator("canvas")
+    picker = panel.locator("[data-near-pick]")
+    def button(key):
+        return panel.locator(f'[data-near="{key}"]')
+    def field(key):
+        return panel.locator(f'[data-near-field="{key}"]')
+    def check(name):
+        assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth+1 && e.scrollHeight<=e.clientHeight+1")
+        assert panel.locator(".system-controls").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+        page.screenshot(path=str(tmp_path / (name+".png")))
+    expect(canvas).to_be_visible()
+    check("space")
+    assert 21 <= picker.locator("option").count() <= 61
+    initial = canvas.evaluate("e=>e.toDataURL()")
+    box = canvas.bounding_box()
+    page.mouse.move(box["x"]+50, box["y"]+100)
+    page.mouse.down()
+    page.mouse.move(box["x"]+190, box["y"]+90, steps=5)
+    page.mouse.up()
+    assert canvas.evaluate("e=>e.toDataURL()") != initial
+    button("in").click()
+    button("fit").click()
+    button("mode").click()
+    check("flat")
+    picker.select_option(index=1)
+    field("name").fill("Cairn")
+    field("inhabited").check()
+    field("note").fill("An old sea.")
+    button("remove").click()
+    button("undo").click()
+    expect(field("name")).to_have_value("Cairn")
+    expect(field("inhabited")).to_be_checked()
+    button("add").click()
+    field("name").fill("Bell & Finch")
+    field("kind").select_option("F")
+    field("companion").select_option("K")
+    field("ly").fill("12")
+    check("card")
+    button("save").click()
+    expect(button("save")).to_be_disabled()
+    button("back").click()
+    launch.click()
+    picker.select_option("a1")
+    expect(field("name")).to_have_value("Bell & Finch")
+    for fmt in ("svg", "png"):
+        with page.expect_download() as download:
+            button(fmt).click()
+        name = f"stellar-neighbourhood.{fmt}"
+        assert download.value.suggested_filename == name
+        download.value.save_as(tmp_path / name)
+    chart = ET.parse(tmp_path / "stellar-neighbourhood.svg").getroot()
+    assert {"Bell & Finch","Cairn"} <= {el.text for el in chart.findall(".//{*}text")}
+    assert len(chart.findall(".//{*}circle")) == picker.locator("option").count()+5
+    assert Image.open(tmp_path / "stellar-neighbourhood.png").size == (2020,1320)
+    with page.expect_response("**/observatory?*neighbours=1*") as response:
+        button("sky").click()
+    expect(page.locator("#sky-neighbour-check")).to_be_checked()
+    assert any(s.get("name") == "Bell & Finch" and s.get("nearby")
+               for s in response.value.json()["catalogue"])
+    expect(page.locator("#sky-stars")).to_be_visible()
+    launch.click()
+    button("home").click()
+    expect(page.locator("#sky-system-editor")).to_be_visible()

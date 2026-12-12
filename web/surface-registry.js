@@ -86,6 +86,7 @@
     add('panel', 'map-viewport', MAP, 'World map', { element: 'map-viewport' });
     // Built by world-workspace.js at boot, so it has no markup.
     add('panel', 'world-task-rail', MAP, 'Task rail', { element: 'world-task-rail' });
+    add('panel', 'sky-neighbourhood', MAP, 'Stellar neighbourhood', { essentials: false, needs: ['planet'] });
     add('panel', 'sky-system-editor', MAP, 'Edit star system', { essentials: false, needs: ['planet'] });
     add('panel', 'world-planet', MAP, 'Planet card',
         { element: 'world-planet', toggle: 'btn-toggle-planet', essentials: false, needs: ['planet'] });

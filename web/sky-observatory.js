@@ -114,7 +114,7 @@
  function create(context={}){
   const doc=context.document,request=context.fetch,state=context.state||{},win=context.window||doc?.defaultView;
   let host,initialized=false,version=0,worldId=null,revision=null,draft=null,data=null,timer=null,returnFocus=null,playing=false,playEpoch=0,draftEpoch=0,saveVersion=0,stageObserver=null,calendar=null,calendarWorld=null,settle=null,earth=null,earthWorld=null,eclipses=null,eclipseWorld=null,discNight='';
-  let systemEditor=null,systemData=null,orreryEpoch=0,savedSetup=null;
+  let openHomeOnLoad=false,systemEditor=null,systemData=null,orreryEpoch=0,savedSetup=null;
   let study=null,studyVersion=0,orreryView=null,eclipseVersion=0,showMoons=false;
   const listeners=[];const node=id=>doc?.getElementById(id);
   function listen(el,type,fn){if(el?.addEventListener){el.addEventListener(type,fn);listeners.push([el,type,fn]);}}
@@ -213,7 +213,7 @@
    node('sky-observer-hint').textContent=t(stars?'The sky as the observer sees it. Choose where they stand on any other layer.':'Click the map to move the observer.');
   }
   function translate(){if(!host)return;
-   for(const[selector,label]of [['#sky-title','Sky & planet'],['#sky-edit-system','Edit star system'],['#sky-edit-constellations','Edit constellations'],['#sky-body-maps','Maps of moons and planets'],['#sky-eyebrow','Weather'],['#sky-save','Save sky setup'],['#sky-refresh','Try again'],['#sky-export','Export'],
+   for(const[selector,label]of [['#sky-title','Sky & planet'],['#sky-edit-system','Edit star system'],['#sky-open-neighbours','Stellar neighbourhood'],['#sky-neighbour-label','Label nearby stars'],['#sky-edit-constellations','Edit constellations'],['#sky-body-maps','Maps of moons and planets'],['#sky-eyebrow','Weather'],['#sky-save','Save sky setup'],['#sky-refresh','Try again'],['#sky-export','Export'],
     ['#sky-setup-section > summary','Sky setup'],['#sky-assumptions > summary','Model assumptions'],['#sky-position > summary','Exact position'],['#sky-earth > summary','Compared with Earth'],['#sky-orrery > summary','Orrery'],['#sky-eclipses-title','This year’s eclipses'],
     ['#sky-layer-caption','Layer'],['#sky-day-caption','Date'],['#sky-observer-caption','Observer'],['#sky-lat-caption','Latitude'],['#sky-lon-caption','Longitude'],
     ['#sky-assumptions .side-note','Local solar time: midnight is 0; noon is half the day length.']])host.querySelector(selector).textContent=t(label);
@@ -324,9 +324,14 @@
     ctx.fillStyle='#fff3d0';ctx.beginPath();ctx.arc(x,y,size,0,2*Math.PI);ctx.fill();
     label(t('Second sun'),x+size,y,'#ffe7a1',Math.min(140,width*.35));
    }
+   for(const star of stars.values())if(star.nearby){
+    const [x,y]=point(star);
+    ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.strokeStyle='#83e7c5';ctx.lineWidth=1;ctx.stroke();
+    label(star.name,x,y,'#83e7c5',Math.min(142,width*.32));
+   }
    for(const figure of data.constellations){const anchor=stars.get(figure.edges[0]?.[0]);if(anchor)label(figure.name,...point(anchor),'#94b3c6',Math.min(120,width*.3));}
    // The brightest stars by their own names (world/sky_observatory.py STAR_MEANINGS), where room is left.
-   for(const star of stars.values()){if(star.name)label(star.name,...point(star),'#c9d6ea',Math.min(110,width*.28));}
+   for(const star of stars.values()){if(star.name&&!star.nearby)label(star.name,...point(star),'#c9d6ea',Math.min(110,width*.28));}
    ctx.fillStyle='#d4dce8';ctx.textAlign='center';ctx.fillText('N',cx,cy-r-5);ctx.fillText('S',cx,cy+r+font);ctx.fillText('E',cx+r+font,cy+font/3);ctx.fillText('W',cx-r-font,cy+font/3);
    if(sunAlt>-6){ctx.fillStyle='#ffe7a1';ctx.fillText(t('Daytime sky — stars shown for orientation'),cx,height-3,width-12);}
   }
@@ -382,6 +387,8 @@
    node('sky-stage').style.setProperty('--sky-map-ratio',data.flat_sheet&&!stars ? String(data.flat_sheet.width_km/data.flat_sheet.height_km) : '2');
    node('sky-earth').hidden=Boolean(data.flat_sheet);
    node('sky-orrery').hidden=Boolean(data.flat_sheet||data.disc);
+   node('sky-open-neighbours').hidden=node('sky-orrery').hidden;
+   node('sky-neighbour-toggle').hidden=!stars||node('sky-orrery').hidden;
    if(stars)drawStars();else node('sky-map').src=data.image;
    node('sky-hour').max=String(data.day_length_hours);node('sky-hour').step=String(data.day_length_hours/96);node('sky-day').max=String(Math.max(0,Math.ceil(data.year_days)-1));
    readouts();
@@ -550,13 +557,49 @@
     if(epoch!==orreryEpoch||!host.open||state.activeWorldId!==id||!node('sky-orrery').open)return;if(!response.ok)throw Error(body.error||t('The orrery could not load.'));
     systemData=body;node('sky-edit-system').hidden=!body.editor;
     orreryView=Orrery.render(holder,body,{window:win,dateText,download:params=>downloadOrrery(id,params)});
+    if(openHomeOnLoad){openHomeOnLoad=false;editSystem();}
    }catch(error){if(epoch===orreryEpoch)holder.textContent=error.message;}
   }
   function stopSystem(){
-   orreryEpoch++;
+   orreryEpoch++;openHomeOnLoad=false;
    orreryView?.stop();orreryView=null;
    systemEditor?.close();systemEditor=null;
    host?.querySelector('.sky-body')?.classList.remove('is-editing-system');
+  }
+  async function openNeighbours(){
+   if(!worldId||systemEditor||worldId!==state.activeWorldId)return;
+   pause();node('sky-orrery').open=false;
+   const id=worldId,epoch=++orreryEpoch,button=node('sky-open-neighbours');
+   const current=()=>host.open&&id===state.activeWorldId&&epoch===orreryEpoch;
+   async function send(fields){
+    const response=await request('/api/worlds/'+encodeURIComponent(id)+'/observatory/neighbourhood',fields?
+      {method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(fields)}:{});
+    const result=await response.json();
+    if(!response.ok)throw Error(t(result.error||'Could not load sky'));
+    return result;
+   }
+   button.disabled=true;status(t('Loading…'));
+   try{
+    const model=await send();
+    if(!current())return;
+    status('');
+    host.querySelector('.sky-body').classList.add('is-editing-system');
+    systemEditor=globalThis.AtlasStellarNeighbourhood.open(node('sky-neighbourhood'),model,{
+     confirm:context.requestConfirmation,save:send,
+     back(keyName){
+      if(!current())return;
+      stopSystem();
+      if(keyName==='sky'){
+       node('sky-layer').value='stars';node('sky-neighbour-check').checked=true;key();
+       node('sky-neighbour-check').focus();
+      }else if(keyName==='home'){
+       node('sky-orrery').open=true;openHomeOnLoad=true;
+      }else button.focus();
+      refresh();
+     }
+    });
+   }catch(error){if(current()){stopSystem();status(error.message);}}
+   finally{button.disabled=false;}
   }
   function editSystem(){
    if(!systemData||systemEditor||!draft||worldId!==state.activeWorldId)return;
@@ -671,6 +714,7 @@
    if(settle!==null){win?.clearTimeout(settle);settle=null;}
    const token=++version;worldId=id;status(t('Loading…'));node('sky-refresh').hidden=true;node('sky-export').disabled=true;node('sky-stage').setAttribute('aria-busy','true');
    const query=new URLSearchParams(Object.fromEntries(['day','hour','lat','lon','layer'].map(k=>[k,node('sky-'+k)?.value||'0'])));
+   if(node('sky-neighbour-check').checked&&node('sky-layer').value==='stars')query.set('neighbours','1');
    try{const response=await request(`/api/worlds/${encodeURIComponent(id)}/observatory?${query}`);const body=await response.json();
     if(token!==version||state.activeWorldId!==id||!host.open)return;if(!response.ok)throw Error(body.error||t('Could not load sky'));
     data=body;if(first||!draft){revision=body.revision;savedSetup=body.setup;draft=structuredClone(body.setup);form();node('sky-save').disabled=false;}
@@ -745,6 +789,7 @@
    showMoons=!flat&&options.section==='moons';const setupSection=node('sky-setup-section');if(setupSection&&showMoons)setupSection.open=true;
   for(const key of ['sky-save','sky-play','sky-export'])node(key).disabled=true;returnFocus=doc.activeElement;host.showModal();
    node('sky-orrery').open=false;node('sky-orrery').hidden=true;
+   node('sky-open-neighbours').hidden=true;node('sky-neighbour-toggle').hidden=true;node('sky-neighbour-check').checked=false;
    node('sky-home-recovery').hidden=true;
    node('sky-map').removeAttribute('src');node('sky-stars').getContext?.('2d')?.clearRect(0,0,720,400);
    // The year's length arrives with the first view; until then the slider
@@ -840,6 +885,8 @@
       <label class="sky-field"><span id="sky-layer-caption">${escape(t('Layer'))}</span><select data-tip="Choose which sky phenomenon to display on the map." id="sky-layer">${LAYERS.map(([k,l])=>`<option value="${k}">${escape(t(l))}</option>`).join('')}</select></label>
       <div class="sky-observer"><span class="sky-caption" id="sky-observer-caption">${escape(t('Observer'))}</span><strong id="sky-observer-readout"></strong><p id="sky-observer-hint" class="sky-hint"></p>
        <details id="sky-position"><summary>${escape(t('Exact position'))}</summary><div class="sky-fields"><label for="sky-lat"><span id="sky-lat-caption">${escape(t('Latitude'))}</span><input id="sky-lat" type="number" step="0.001" min="-90" max="90" value="0"></label><label for="sky-lon"><span id="sky-lon-caption">${escape(t('Longitude'))}</span><input id="sky-lon" type="number" step="0.001" min="-180" max="180" value="0"></label></div></details></div>
+      <button id="sky-open-neighbours" class="btn btn-secondary btn-sm" type="button" data-tip="Explore and edit nearby star systems." hidden>${escape(t('Stellar neighbourhood'))}</button>
+      <label id="sky-neighbour-toggle" data-tip="Label visible neighbours in the night sky." hidden><input type="checkbox" id="sky-neighbour-check"> <span id="sky-neighbour-label">${escape(t('Label nearby stars'))}</span></label>
       <button data-tip="Draw and name the constellations for this world’s sky." id="sky-edit-constellations" type="button" class="btn btn-secondary btn-sm" hidden>${escape(t('Edit constellations'))}</button>
       <div id="sky-report"></div><p id="sky-warnings" class="side-note"></p>
       <button data-tip="Browse surface maps for the moons and planets in this system." id="sky-body-maps" type="button" class="btn btn-secondary btn-sm">${escape(t('Maps of moons and planets'))}</button>
@@ -856,6 +903,7 @@
       <details id="sky-setup-section"><summary>${escape(t('Sky setup'))}</summary><div id="sky-setup"></div><button id="sky-save" type="button" class="btn btn-primary">${escape(t('Save sky setup'))}</button></details>
       <details id="sky-assumptions"><summary>${escape(t('Model assumptions'))}</summary><p class="side-note" data-i18n="Local solar time: midnight is 0; noon is half the day length.">${escape(t('Local solar time: midnight is 0; noon is half the day length.'))}</p><p id="sky-limits" class="side-note"></p></details>
      </div>
+     <section id="sky-neighbourhood" hidden></section>
      <section id="sky-system-editor" aria-label="${escape(t('Edit star system'))}" hidden></section>
      <section id="sky-constellations" class="sky-constellations" aria-labelledby="sky-cons-title" hidden></section>
      <section id="sky-body-map" class="sky-body-map" aria-labelledby="sky-bm-title" hidden></section>
@@ -863,6 +911,8 @@
     <div class="modal-foot sky-foot"><p id="sky-status" role="status" aria-live="polite" data-i18n-live></p><button id="sky-refresh" data-tip="Draw the sky again for the selected place and time." type="button" class="btn btn-ghost" hidden>${escape(t('Try again'))}</button><label class="sky-export-what"><span class="sr-only" data-i18n="What to export">${escape(t('What to export'))}</span><select data-tip="Choose the sky catalogue, chart or printable sheet to download." id="sky-export-what">${EXPORTS.map(([value,label])=>`<option value="${value}">${escape(t(label))}</option>`).join('')}</select></label><button id="sky-export" type="button" class="btn btn-secondary" title="${escape(t('Export the chosen sky catalogue or sheet as a file.'))}" aria-label="${escape(t('Export sky catalogue'))}">${escape(t('Export'))}</button></div>`;
    listen(host.querySelector('.sky-close'),'click',()=>systemEditor?systemEditor.requestClose():close());
    listen(node('sky-edit-system'),'click',editSystem);
+   listen(node('sky-open-neighbours'),'click',openNeighbours);
+   listen(node('sky-neighbour-check'),'change',()=>{pause();refresh();});
    listen(node('sky-edit-constellations'),'click',editConstellations);
    listen(node('sky-body-maps'),'click',()=>mapBody(null));
    listen(node('sky-report'),'click',event=>{const button=event.target.closest?.('[data-body-map]');if(button)mapBody(button.dataset.bodyMap);});
