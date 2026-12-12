@@ -301,7 +301,17 @@ def _variants(candidate: Mapping[str, Any], sea_direction=None) -> List[Any]:
         return offsets
     if placement == "line":
         return [0.5, 0.34, 0.66, 0.2, 0.8]
-    return [(0.0, 0.0), (0.0, -1.0), (0.0, 1.0), (-1.5, 0.0), (1.5, 0.0)]
+    steps = [(0.0, 0.0), (0.0, -1.0), (0.0, 1.0), (-1.5, 0.0), (1.5, 0.0)]
+    if candidate["kind"] == "realm":
+        # A realm that holds most of its continent shares the continent's
+        # anchor, and one of its own lines is too small a step to clear the
+        # continent's larger name: the Emirate of Haj-Istan, 71% of
+        # Wahat-Sepat, was lettered only at the one zoom before it leaves
+        # (Continent Map Journey, 2026-12-12). Further rows, each centred and
+        # then a step and a half either way (a ragged coast takes one end of
+        # a long title into the sea), before a zoom deeper.
+        steps += [(dx, dy) for dy in (2.0, -2.0, 3.0, -3.0) for dx in (0.0, -1.5, 1.5)]
+    return steps
 
 
 def layout(candidate: Mapping[str, Any], variant, zoom: int, shape: Tuple[int, int]

@@ -354,3 +354,35 @@ def test_a_place_name_that_fits_keeps_one_line_and_one_word_is_never_broken():
     assert "lines" not in one and "lines" not in cl.drawn(one, 0, shape)
     placed, _shape = _crowded_town("Aldricshamwendmerefellsmoor")
     assert "t1" in placed["dropped"]
+
+
+def test_a_realm_under_its_continents_name_steps_clear_rather_than_waiting_a_zoom():
+    """A realm that holds most of its continent shares its anchor; its name
+    steps further than one of its own lines to clear the continent's larger
+    name, at the continent's own zooms, before it waits for a deeper one."""
+    shape = (282, 325)
+    land = np.zeros(shape, dtype=bool)
+    land[60:240, 40:290] = True
+    anchor = [154, 164]
+    common = {"anchor": anchor, "path": None, "cells": None, "mark": False}
+    continent = cl._candidate({"id": "L1"}, "WAHAT-SEPAT", {
+        **common, "kind": "continent", "class": "continent", "placement": "area",
+        "size": 24, "upper": True, "tracking": 0.35, "bold": True, "italic": False,
+        "priority": 100, "zoom": 0, "extent_cells": 300.0, "feature": "L1"},
+        shape=shape, count=1)
+    realm = cl._candidate({"id": "realm-C10"}, "EMIRATE OF HAJ-ISTAN", {
+        **common, "kind": "realm", "class": "realm", "placement": "area",
+        "size": 15, "upper": True, "tracking": 0.35, "bold": True, "italic": False,
+        "priority": 90, "zoom": 0, "extent_cells": 240.0, "feature": "realm-C10"},
+        shape=shape, count=1)
+    placed = cl.place([continent, realm], shape, land)
+    rows = {row["id"]: row for row in placed["labels"]}
+    assert set(rows) == {continent["id"], realm["id"]}
+    assert rows[realm["id"]]["min_zoom"] <= rows[continent["id"]]["max_zoom"]
+    assert abs(rows[realm["id"]]["variant"][1]) >= 2
+    for zoom in range(rows[realm["id"]]["min_zoom"], rows[continent["id"]]["max_zoom"] + 1):
+        a = cl.layout(rows[realm["id"]], rows[realm["id"]]["variant"], zoom, shape)["boxes"]
+        b = cl.layout(rows[continent["id"]], rows[continent["id"]]["variant"], zoom, shape)["boxes"]
+        assert not any(cl.boxes_overlap(x, y) for x in a for y in b)
+    # Other kinds keep their five steps.
+    assert len(cl._variants(continent)) == 5
