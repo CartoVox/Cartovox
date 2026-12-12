@@ -359,7 +359,8 @@ def test_world_shapes_menu_holds_every_shape_start(atlas_page):
     expect(card).to_have_attribute('aria-expanded', 'false')
     page.keyboard.press(' ')
     expect(menu).to_be_visible()
-    page.locator('#archive-grid').click(position={'x': 2, 'y': 2})
+    # On a short window the open menu overlaps the first row of worlds.
+    page.locator('#home-start-title').click()
     expect(menu).to_be_hidden()
     page.evaluate("atlasAppSettings.set({workspace:{surface:'essentials'}})")
     card.click()
