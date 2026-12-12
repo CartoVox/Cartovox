@@ -2205,7 +2205,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                 plate_audit["name_refs"] = sorted(key_refs.union(plate_audit.get("name_refs", ())))
         if locator_w:
             _locator(img, land, grid, W, sheet_height, band, pad, locator_w,
-                     r0, r1, c0, c1, ih=locator_h)
+                     r0, r1, c0, c1, ih=locator_h, lake=getattr(hydro, "lake", None))
 
         # ---- cartouche -------------------------------------------------
         world_name = (names or {}).get("world") if names else None
@@ -2484,14 +2484,21 @@ def _sheet_scale(img, W, H, km_per_px, inset=0.0):
     d.text((cx, top - 2), "N", font=font, fill=INK, anchor="mb")
 
 
-def _locator(img, land, grid, W, sheet_height, band, pad, iw, r0, r1, c0, c1, ih=None):
+def _locator(img, land, grid, W, sheet_height, band, pad, iw, r0, r1, c0, c1, ih=None,
+             lake=None):
     """A whole-world silhouette in the margin with this sheet's frame on it,
-    ``ih`` high (half its width, a globe's frame, when not given)."""
+    ``ih`` high (half its width, a globe's frame, when not given).
+
+    ``lake`` is water too: a world of one landmass (a desert planet) had a
+    blank inset, land from edge to edge, and nothing to find the frame by."""
     ih = max(8, iw // 2) if ih is None else max(8, int(ih))
     x1 = W - pad * 3
     x0 = x1 - iw
     y0 = sheet_height - band + max(0, (band - ih) // 2)
-    silhouette = Image.fromarray(np.asarray(land, bool).astype(np.uint8) * 255)
+    dry = np.asarray(land, bool)
+    if lake is not None:
+        dry = dry & ~np.asarray(lake, bool)
+    silhouette = Image.fromarray(dry.astype(np.uint8) * 255)
     silhouette = silhouette.resize((iw, ih), Image.BILINEAR)
     mask = np.asarray(silhouette) > 96
     tile = np.empty((ih, iw, 3), dtype=np.uint8)

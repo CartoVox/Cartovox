@@ -2,12 +2,12 @@
   "environments": {
     "Linux x86_64, layout 0.10.5, Pillow 12.3.0, NumPy 2.5.4, FreeType 2.14.3, Matplotlib 3.11.2": {
       "continent": {
-        "companion": "d8415f5850000d0ae65afccdade7ecc3c96da3168ad4c92256b655d6244fdc48",
-        "named": "4c5f04814a90b0eca87b34eaa1cf7e27938c332c8bddd5417dfa9f35cb6e2650"
+        "companion": "e40e14ea60a88dc49c34abd1d4293e67eec159f5e01133c64e333099f2c80bc9",
+        "named": "96a342dff35de6631cf3f49b3bd942cd8a37cf35c70cadd12347d65e979d6808"
       },
       "region": {
-        "companion": "e4e5f07ec14738e22b75340704099eda09bd7d8091c25f4c2a4f01cf55deaf93",
-        "named": "3ab03ca8fdf65b4ab18b8f3eada584f8a95cef130a81f204a16ded5ef70b1468"
+        "companion": "d9127a73ed909b4181c42702bf8768160ad9767332b681841ddc607f87323e8e",
+        "named": "d94c17dfbfa86bd486e8b042b6284d806a62138cbc614f83b12e9d645aba72e7"
       },
       "world": {
         "companion": "21f3c0c859595462ea71f525b87f71efe3acbe151fc4890baca55dc8f5b611e1",
