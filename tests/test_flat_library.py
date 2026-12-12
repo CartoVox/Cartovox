@@ -128,6 +128,25 @@ def test_flat_catalog_keeps_saved_name_style_on_its_own_sheet(tmp_path, edge):
     assert "map_names" not in presentation()
 
 
+@pytest.mark.parametrize("edge", ["sea", "ring"])
+def test_closer_tiles_follow_the_saved_shallows(tmp_path, edge):
+    """The browser keeps both ground and coast by appearance, even when
+    the World map itself uses the sheet's fixed colours."""
+    from world.flat_library import FLAT_FILE, map_catalog
+    from world.presentation import appearance_revision, save_presentation
+
+    world = str(tmp_path)
+    (tmp_path / FLAT_FILE).write_text(json.dumps({"edge": edge, "grid": {"width": 180, "height": 90}}))
+    tokens = []
+    for water in ("glow", "ripples", "glow"):
+        save_presentation(world, {"shallows": water})
+        look = map_catalog("sheet", world)["presentation"]
+        assert look["shallows"] == water
+        assert look["appearance_revision"] == appearance_revision(world)
+        tokens.append(look["appearance_revision"])
+    assert tokens[0] == tokens[2] != tokens[1]
+
+
 def test_the_flat_world_answers_the_world_map(flat_world):
     from world.flat_library import cell, geojson, is_flat_world, map_catalog, places, record
     assert is_flat_world(flat_world)

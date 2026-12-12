@@ -249,7 +249,7 @@ def map_catalog(world_id: str, world_dir: str, *, ring_id: Optional[str] = None)
     from .map_catalog import MAP_GROUPS, STATIC_MAP_VIEWS
     from .dynamic_map_controls import dynamic_map_spec
     from .sharpen_views import VIEWS as LAND_VIEWS
-    from .presentation import load_presentation
+    from .presentation import load_presentation, look_token
     from .home_fate import stamp as fate_stamp
     fate = fate_stamp(world_dir)
     flat = summary(world_dir)
@@ -331,9 +331,14 @@ def map_catalog(world_id: str, world_dir: str, *, ring_id: Optional[str] = None)
     # same saved lettering as globes, including on continent and region maps.
     presentation = {"home_view": "natural_colour" if fate else HOME_VIEW, "projection": "flat_sheet",
                     "map_style": "flat", "style_options": []}
-    names = load_presentation(world_dir).get("map_names")
-    if names is not None:
-        presentation["map_names"] = names
+    # Continent and region tiles use the saved look. Their immutable
+    # addresses must change together, both the ground and the coast vectors.
+    saved = load_presentation(world_dir)
+    presentation["shallows"] = saved["shallows"]
+    presentation["appearance_revision"] = look_token(
+        saved["map_style"], saved["shallows"], saved["rivers"], saved.get("planet_palette"))
+    if "map_names" in saved:
+        presentation["map_names"] = saved["map_names"]
     from .ui_text import sidecars
     return sidecars({
         "schema_version": 1,
