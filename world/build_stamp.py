@@ -77,7 +77,7 @@ from .ui_text import Text
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 236
+GENERATOR_EPOCH = 237
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -666,6 +666,8 @@ GENERATOR_CHANGES = (
      "No towns on ice or never-thawing ground, warm high plains are not alpine, and open oceans are not called straits."),
     (236, "CartoVox 1.2",
      "Seas that never thaw are drawn as ice on the relief and biome maps."),
+    (237, "CartoVox 1.2",
+     "Real Earth lakes narrower than a map cell stay rivers, ending cell-sized lakes peppering British Columbia."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its
