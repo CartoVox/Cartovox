@@ -259,6 +259,7 @@ CartoVox 1.2 follows CartoVox 1.1.5, released on 7 December 2026.
 - Campaign: Present opens on what the players know, framed with room about it, rather than the whole world, where a party's sight was a few pixels under the fog. With nothing known yet it frames the party token.
 - Campaign: a move's Advance button rounds the trip up, so the party arrives: 88.1 days is "Advance 89 days", not 88.
 - City builder: no name is set on a square's marker but the square's own; a district's name (or the castle town's own name) moves just clear of it rather than across it.
+- Chronicle: a read of the history that fails or does not answer within 20 seconds no longer leaves "Reading authored historical eras…" up for good. It says why (the server's reason, or that a large world may still be opening) and offers Try reading again.
 
 ## Translations
 

@@ -1432,6 +1432,7 @@
     "id:chronicle-edit-focus-event": "button",
     "id:chronicle-empty-add-era": "button",
     "id:chronicle-empty-initialize": "button",
+    "id:chronicle-empty-retry": "button",
     "id:chronicle-empty-run-history": "button",
     "id:chronicle-era-end": "input",
     "id:chronicle-era-select": "select",
