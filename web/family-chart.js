@@ -129,6 +129,8 @@
         changed = true;
         editor?.close();
         let target = result.ids?.[focusId] || root;
+        if (change.operation === 'remove' && (focusId === change.from || focusId === change.to)
+            && !Object.hasOwn(result.ids, focusId)) target = Object.values(result.ids)[0] || familyChart;
         if (change.operation === 'undo') {
           target = history.pop().root;
         } else {
@@ -228,7 +230,7 @@
       secret.checked = Boolean(edge?.secret);
       secret.title = t('Hide secret relations in the chart and its exports.');
       if (edge) action('Remove relationship', () => save({operation: 'remove', from: edge.from,
-        to: edge.to, kind: edge.kind}, editor, person.id));
+        to: edge.to, kind: edge.kind}, editor, root));
       action('Cancel', () => editor.close());
       action('Save', null, true);
       form.onsubmit = event => {
@@ -264,6 +266,19 @@
       const resized = svg.getBoundingClientRect();
       stage.scrollBy(x * zoom + resized.left - px, y * zoom + resized.top - py);
     }
+    function fitCaption(text, width) {
+      if (text.getComputedTextLength() <= width) return;
+      const letters = Array.from(text.textContent);
+      let start = 0, end = letters.length;
+      while (start + 1 < end) {
+        const mid = Math.floor((start + end) / 2);
+        text.textContent = letters.slice(0, mid).join('') + '…';
+        if (text.getComputedTextLength() <= width) start = mid;
+        else end = mid;
+      }
+      text.textContent = letters.slice(0, start).join('') + '…';
+    }
+
     function draw() {
       const {width, height, card_width: w, card_height: h, nodes, edges} = data;
       svg.replaceChildren();
@@ -277,14 +292,26 @@
         const source = people.get(edge.from), target = people.get(edge.to);
         const description = [source.name, relation, target.name, edge.secret ? t('Secret') : ''].filter(Boolean).join(' · ');
         const group = el('g', {class: 'family-edge', 'aria-label': description});
-        group.append(el('title', {}, description), link);
+        group.append(el('title', {}, relation), link);
+        const show = () => {
+          status.textContent = description;
+        };
+        const hide = () => {
+          if (reload.hidden) status.textContent = safe.checked ? hint : editHint;
+        };
+        group.onpointerenter = group.onfocus = show;
+        group.onpointerleave = group.onblur = hide;
         if (!safe.checked) {
           group.setAttribute('tabindex', '0');
           group.setAttribute('role', 'button');
           group.dataset.familyLink = edge.kind;
-          const midpoint = axis => (start[axis] + 3*bend1[axis] + 3*bend2[axis] + end[axis]) / 8;
+          // Stay clear of the central crossing between two siblings and their parents.
+          const fraction = edge.kind === 'parent' ? 0.33 : 0.5;
+          const rest = 1 - fraction;
+          const point = axis => rest**3 * start[axis] + 3 * rest**2 * fraction * bend1[axis]
+            + 3 * rest * fraction**2 * bend2[axis] + fraction**3 * end[axis];
           group.append(el('path', {d: link.getAttribute('d'), class: 'family-edge-hit'}),
-            el('circle', {cx: midpoint(0), cy: midpoint(1), r: 5, class: 'family-edge-handle'}));
+            el('circle', {cx: point(0), cy: point(1), r: 5, class: 'family-edge-handle'}));
           accessibleAction(group, () => edit(source, target, edge));
         }
         svg.append(group);
@@ -313,6 +340,7 @@
         card.append(clip, caption);
         accessibleAction(card, () => { if (!moved && n.id !== root) load(n.id, 2, 2); });
         svg.append(card);
+        for (const text of caption.children) fitCaption(text, w - (safe.checked ? 56 : 82));
         if (!safe.checked) {
           const title = t('Add a relative to {name}', {name: n.name});
           const add = el('g', {class: 'family-add', role: 'button', tabindex: '0', 'aria-label': title,
@@ -372,6 +400,7 @@
     };
     stage.onpointermove = e => {
       if (!drag) return;
+      if (!(e.buttons & 1)) { resetDrag(); return; }
       if (!drag.card) {
         stage.scrollTo(drag.left + drag.x - e.clientX, drag.top + drag.y - e.clientY);
         return;
@@ -398,6 +427,13 @@
     };
     stage.onlostpointercapture = stage.onpointercancel = resetDrag;
     dialog.oncancel = e => { if (saving) e.preventDefault(); };
+    dialog.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!undo.disabled) undo.click();
+      }
+    });
     dialog.addEventListener('close', () => {
       request?.abort();
       dialog.remove();

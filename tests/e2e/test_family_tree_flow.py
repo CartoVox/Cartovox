@@ -18,6 +18,8 @@ def test_a_dynasty_is_read_as_a_tree(province_page, tmp_path, viewport):
     create_character(world, "Tobbe", {"parents": "Alda Venn, Brun Holt", "born": "309"})
 
     page = province_page.page
+    if viewport["name"] in ("desktop", "laptop"):
+        page.set_viewport_size({"width": viewport["width"], "height": 900 if viewport["name"] == "desktop" else 800})
     page.get_by_role("button", name="Open Province Test World", exact=True).click()
     page.wait_for_function("""() => document.getElementById('active-world-title')?.textContent
       ?.includes('Province Test World')""")
@@ -69,6 +71,8 @@ def test_edit_family_on_the_chart(province_page, tmp_path, viewport):
     create_character(world, "Mara Venn")
     create_character(world, "Brun Holt", {"aliases": "Oak"})
     page = province_page.page
+    if viewport["name"] in ("desktop", "laptop"):
+        page.set_viewport_size({"width": viewport["width"], "height": 900 if viewport["name"] == "desktop" else 800})
     page.get_by_role("button", name="Open Province Test World", exact=True).click()
     page.locator("#world-dashboard .eyebrow[data-active-revision='r0001']").wait_for(state="attached")
     province_page.open_workspace("write", "dossier")
@@ -100,6 +104,8 @@ def test_edit_family_on_the_chart(province_page, tmp_path, viewport):
     editor.screenshot(path=str(tmp_path / "edit-family.png"))
     editor.get_by_role("button", name="Save", exact=True).click()
     expect(couple).to_have_accessible_name("Alda Venn · Betrothed · Brun Holt · Secret")
+    couple.hover()
+    expect(chart.locator("[role=status]")).to_contain_text("Betrothed")
     assert world_graph(world)["relations"]["spouse", "Alda Venn", "Brun Holt"]["secret"]
     safe = chart.get_by_role("checkbox", name="Player-safe edition")
     safe.check()
@@ -119,3 +125,21 @@ def test_edit_family_on_the_chart(province_page, tmp_path, viewport):
     chart.screenshot(path=str(tmp_path / "edited-chart.png"))
     chart.get_by_role("button", name="Close", exact=True).click()
     expect(page.locator(".ms-family")).to_contain_text("Alda Venn")
+    province_page.set_theme("dark")
+    page.evaluate("() => window.__atlasInterfaceLanguage.set('de')")
+    page.locator('[data-family-chart="Mara Venn"]').click()
+    expect(plus).to_be_visible()
+    expect(chart.locator("h2")).to_contain_text("Stammbaum")
+    assert chart.evaluate("el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight")
+    chart.screenshot(path=str(tmp_path / "family-dark-de.png"))
+    plus.press("Enter")
+    editor.locator('[name="kind"]').select_option("sibling")
+    editor.locator('[name="search"]').fill("Helene")
+    assert editor.evaluate("el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight")
+    editor.screenshot(path=str(tmp_path / "sibling-dark-de.png"))
+    editor.get_by_role("button", name="Speichern", exact=True).click()
+    expect(chart.locator('[data-family-person="Helene"]')).to_be_visible()
+    chart.get_by_role("button", name="Rückgängig", exact=True).click()
+    expect(chart.locator('[data-family-person="Helene"]')).to_have_count(0)
+    assert "Helene" not in world_graph(world)["people"]
+    chart.press("Escape")
