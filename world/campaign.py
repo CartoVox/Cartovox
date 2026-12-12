@@ -986,7 +986,7 @@ def _profile_revision(campaign: Mapping[str, Any]) -> str:
     return hashlib.sha256(json.dumps(values, ensure_ascii=True).encode("ascii")).hexdigest()[:16]
 
 
-def _with_clock_labels(world_dir: str, result: Dict[str, Any]) -> Dict[str, Any]:
+def _with_clock_labels(world_dir: str, result: Dict[str, Any], *, map_only: bool = False) -> Dict[str, Any]:
     from .ui_text import message
     calendar = world_calendar(world_dir)
     for campaign in result.get("campaigns") or []:
@@ -1031,6 +1031,11 @@ def _with_clock_labels(world_dir: str, result: Dict[str, Any]) -> Dict[str, Any]
                                 for row in list_characters(world_dir)]
     except (OSError, ValueError, KeyError):
         result["characters"] = []
+    if map_only:
+        # The map draws the saved tokens, tracks and fog. The editor reads
+        # the available forces, their war histories and battle outcomes on entry.
+        result['map_only'] = True
+        return result
     from .campaign_military import catalog, source_status
     military = catalog(world_dir)
     result['military_sources'] = military['sources']
@@ -1064,10 +1069,10 @@ def _normalise_all(rows: Any) -> tuple[list[Dict[str, Any]], int]:
     return anno.normalise_all(rows, _normalise_campaign)
 
 
-def load_campaigns(world_dir: str, create_default: bool = False) -> Dict[str, Any]:
+def load_campaigns(world_dir: str, create_default: bool = False, *, map_only: bool = False) -> Dict[str, Any]:
     from .document_lock import document_lock
-    with document_lock(world_dir, timeout=None):
-        return _load_campaigns(world_dir, create_default)
+    with document_lock(world_dir, timeout=None, shared=map_only and not create_default):
+        return _load_campaigns(world_dir, create_default, map_only=map_only)
 
 
 def _read_campaign_file(path: str) -> Mapping[str, Any]:
@@ -1083,7 +1088,7 @@ def _read_campaign_file(path: str) -> Mapping[str, Any]:
     return raw
 
 
-def _load_campaigns(world_dir: str, create_default: bool = False) -> Dict[str, Any]:
+def _load_campaigns(world_dir: str, create_default: bool = False, *, map_only: bool = False) -> Dict[str, Any]:
     path = os.path.join(world_dir, CAMPAIGN_FILE)
     raw = _read_campaign_file(path)
     campaigns, skipped = _normalise_all(raw.get("campaigns"))
@@ -1098,7 +1103,7 @@ def _load_campaigns(world_dir: str, create_default: bool = False) -> Dict[str, A
     }
     if create_default and not os.path.isfile(path):
         atomic_write_json(path, result)
-    return _with_clock_labels(world_dir, result)
+    return _with_clock_labels(world_dir, result, map_only=map_only)
 
 
 def campaign_names(world_dir: str) -> list:

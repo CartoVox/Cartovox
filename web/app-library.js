@@ -606,7 +606,7 @@
                 if (signal.aborted) return;
                 // A rebuilt world places its deposits again from the new rock.
                 services.depositsDomain.reset();
-                await actions.loadCampaigns({ force: true, signal });
+                await actions.loadCampaigns({ force: true, signal, mapOnly: true });
               })(),
               actions.loadRegionalProjects({ force: true, signal }),
               // The Chronicle owns its server read when it opens. Reconnect it

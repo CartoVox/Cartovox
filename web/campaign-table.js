@@ -841,8 +841,13 @@
       renderMilitary();
       syncMoveUndo(current);
       renderCalendars(current);
-      renderToday(current);
-      living?.render(current);
+      // Opening a world loads campaign pins for the map. Only the table
+      // displays its weather and news, both of which simulate a whole world.
+      // Entering Campaign renders the current profile again.
+      if (node('tab-campaign')?.classList.contains('active')) {
+        renderToday(current);
+        living?.render(current);
+      }
     }
 
     function syncMoveUndo(current) {

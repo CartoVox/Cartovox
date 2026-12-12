@@ -276,3 +276,18 @@ def test_campaign_reads_reuse_the_catalog_until_its_files_change(military_world,
     atomic_write_json(str(military_world / 'world_lore.json'), lore)
     assert campaign.load_campaigns(str(military_world))['military_sources'][0]['name'] == 'Renamed Banner'
     assert len(calls) == 2
+
+
+def test_world_map_reads_campaign_tokens_without_deriving_table_forces(military_world, monkeypatch):
+    from studio_routes.world_reference_reads import get_campaigns
+    from world import campaign_military
+
+    campaign.update_campaigns(str(military_world), placement(military_world))
+    full = campaign.load_campaigns(str(military_world))
+    monkeypatch.setattr(campaign_military, 'catalog', lambda _: pytest.fail("map opened the force catalogue"))
+    profiles = get_campaigns(military_world.name, str(military_world), {'part': ['map']}, {}).body
+    assert profiles['map_only']
+    assert profiles['active_id'] == full['active_id']
+    token = profiles['campaigns'][0]['tokens'][0]
+    full_token = full['campaigns'][0]['tokens'][0]
+    assert token == {key: value for key, value in full_token.items() if key != 'military_source_status'}

@@ -808,7 +808,9 @@ async function loadCampaigns(options = {}) {
     return;
   }
   const worldId = state.activeWorldId;
-  if (state.campaignData?.worldId === state.activeWorldId && !options.force) {
+  const mapOnly = options.mapOnly && !document.getElementById('tab-campaign').classList.contains('active')
+    && readSavedPlayerMode()?.worldId !== worldId;
+  if (state.campaignData?.worldId === worldId && !options.force && (mapOnly || !state.campaignData.map_only)) {
     renderCampaignStudio();
     restorePlayerMode();
     return;
@@ -818,7 +820,8 @@ async function loadCampaigns(options = {}) {
   ++campaignViewVersion;
   const ownsView = () => !signal?.aborted && state.activeWorldId === worldId && requestVersion === campaignRequestVersion;
   try {
-    const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/campaigns`, { signal });
+    const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/campaigns`
+      + (mapOnly ? '?part=map' : ''), { signal });
     const result = await response.json();
     if (!ownsView()) return;
     // A flat world has no campaigns yet: a quiet line, not a failed read.

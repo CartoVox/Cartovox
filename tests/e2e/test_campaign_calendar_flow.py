@@ -20,8 +20,19 @@ def saved(atlas_page, name='campaigns.json'):
 
 def test_the_clock_reads_in_a_cultures_calendar_with_the_partys_weather(atlas_page):
     page = atlas_page.page
-    atlas_page.open_fixture_world()
-    atlas_page.open_tab('campaign')
+    # World opening reads campaign pins for the map. The forecast and living
+    # world belong to the table and must leave that connection free until entry.
+    readings = []
+    page.on("request", lambda request: readings.append(request.url)
+            if re.search(r"/campaigns/(today|living)\?", request.url) else None)
+    with page.expect_request(re.compile(r"/campaigns\?part=map$")):
+        atlas_page.open_fixture_world()
+    page.wait_for_function("""() => document.querySelector('#campaign-select')?.value""")
+    assert readings == []
+    with (page.expect_request(re.compile(r"/campaigns$")),
+          page.expect_request(re.compile(r"/campaigns/today\?")),
+          page.expect_request(re.compile(r"/campaigns/living\?"))):
+        atlas_page.open_tab('campaign')
     page.locator('#campaign-player-summary').wait_for(state='visible')
     expect(page.locator('#campaign-table-panel')).to_be_visible()
 
