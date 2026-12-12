@@ -413,3 +413,26 @@ def test_the_sculptor_writes_the_record_the_rebuild_reads():
     assert max(c[0] for c in larger) - min(c[0] for c in larger) == pytest.approx(8.0)
     assert out["overPole"] is None
     assert (out["kind"], out["glyph"], out["tool"]) == ("flatten", "B", "paint")
+
+
+def test_observed_earth_cities_are_not_walled_platforms():
+    # ZM1b: measured urban cover was saved as Built ground, and every city
+    # cell stood as a flat square platform with straight shaded sides.
+    import numpy as np
+    from world import built_islands
+    from world.biomes import BIOME_INDEX
+    biome = np.full((6, 8), BIOME_INDEX["temperate_forest"], dtype=np.int16)
+    biome[:, 5:] = BIOME_INDEX["temperate_grass"]
+    biome[2, 2] = biome[3, 5] = BIOME_INDEX["built_ground"]
+    land = np.ones(biome.shape, dtype=bool)
+    out = built_islands.unpaved_cover(biome, land, None)
+    assert built_islands.saved_platform(out, land) is None
+    assert out[2, 2] == BIOME_INDEX["temperate_forest"]
+    assert out[3, 5] in (BIOME_INDEX["temperate_forest"], BIOME_INDEX["temperate_grass"])
+    kept = biome != BIOME_INDEX["built_ground"]
+    assert out.dtype == biome.dtype and np.array_equal(out[kept], biome[kept])
+    # An author's built island keeps its paving.
+    authored = np.zeros(biome.shape, dtype=bool)
+    authored[2, 2] = True
+    out = built_islands.unpaved_cover(biome, land, authored)
+    assert out[2, 2] == BIOME_INDEX["built_ground"] and out[3, 5] != BIOME_INDEX["built_ground"]

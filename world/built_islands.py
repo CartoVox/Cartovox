@@ -272,6 +272,41 @@ def saved_platform(biome_id: Optional[np.ndarray],
     return cells if cells.any() else None
 
 
+def _filled(classes: np.ndarray, cells: np.ndarray) -> np.ndarray:
+    """``classes`` with each of ``cells`` given a class beside it, filled in
+    from the cells round them, longitude wrapped."""
+    classes = np.asarray(classes).copy()
+    todo = np.asarray(cells, dtype=bool).copy()
+    while todo.any():
+        reached = np.zeros(todo.shape, dtype=bool)
+        for neighbour, known in zip(_around(classes, True, "edge"),
+                                    _around(~todo, True, "edge")):
+            take = todo & ~reached & known
+            classes = np.where(take, neighbour, classes)
+            reached |= take
+        if not reached.any():
+            break
+        todo &= ~reached
+    return classes
+
+
+def unpaved_cover(biome_id: np.ndarray, land: np.ndarray,
+                  authored: Optional[np.ndarray]) -> np.ndarray:
+    """An Observed Earth world's biomes as its maps draw them: Built ground
+    only on ``authored``, the cells the author's built islands cover
+    (:func:`built_mask`). The measured cover's urban class was saved as
+    Built ground, and the maps stood every city cell as a walled platform,
+    a flat square with ruler-straight sides and shading at mid zoom (ZM1b);
+    those cells take the cover beside them."""
+    paved = saved_platform(biome_id, land)
+    if paved is None:
+        return biome_id
+    measured = paved if authored is None else paved & ~np.asarray(authored, dtype=bool)
+    if not measured.any():
+        return biome_id
+    return _filled(biome_id, measured).astype(np.asarray(biome_id).dtype)
+
+
 def ground_without(elevation: np.ndarray, built: np.ndarray,
                    wrap: bool = False) -> np.ndarray:
     """The ground with each platform cell given the mean height of the
@@ -402,19 +437,7 @@ class Walls:
         self.height = np.where(beside, spread, height).astype(np.float32)
         #: The sea's class under each platform, from the sea beside it, for a
         #: drawn pixel of a platform cell that the wall leaves in the sea.
-        classes = np.asarray(biome_id).copy()
-        todo = built.copy()
-        while todo.any():
-            reached = np.zeros(todo.shape, dtype=bool)
-            for neighbour, known in zip(_around(classes, True, "edge"),
-                                        _around(~todo, True, "edge")):
-                take = todo & ~reached & known
-                classes = np.where(take, neighbour, classes)
-                reached |= take
-            if not reached.any():
-                break
-            todo &= ~reached
-        self.sea_class = classes
+        self.sea_class = _filled(biome_id, built)
 
     def stand(self, z: np.ndarray, land: np.ndarray, categorical
               ) -> Tuple[np.ndarray, np.ndarray]:

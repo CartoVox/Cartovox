@@ -338,22 +338,34 @@ def test_cache_cannot_follow_a_symlink_outside_world(world, tmp_path):
         map_tiles.render_tile(str(world), "relief", 0, 0, 0)
 
 
-def test_negative_land_tint_stays_on_its_saved_cells_at_deep_zoom():
-    field = np.zeros((5, 8), dtype=bool)
-    field[2, 3] = True
-    sx, sy = np.meshgrid(np.linspace(2.4, 3.6, 241), np.linspace(1.4, 2.6, 241))
-    coverage = map_tiles._hollow_coverage(field, sx, sy)
-    owned = (abs(sx - 3.0) < 0.5) & (abs(sy - 2.0) < 0.5)
-    assert np.all(coverage[~owned] == 0.0)
-    assert coverage[120, 120] == 1.0
-    assert coverage[120, 198] > coverage[120, 218] > coverage[120, 220] == 0.0
-    assert coverage[170, 170] < coverage[120, 170]
-    np.testing.assert_allclose(coverage, map_tiles._hollow_coverage(field, sx + 8, sy), atol=1e-6)
+def test_negative_land_tint_is_a_curve_round_its_saved_cells_at_mid_zoom():
+    # ZM1b: the tint was cut at each cell's side, a ruler-straight green
+    # rectangle at the tester's 50 km view; it follows the fractal edge now.
+    from world.coastline import sample_cubic
+    field = np.zeros((24, 48), dtype=bool)
+    field[8:14, 20:30] = True
+    sign = map_tiles._sign_field(field)
+    scale = 64.0
+    sx, sy = np.meshgrid(np.arange(17.0, 33.0, 1 / scale), np.arange(5.0, 17.0, 1 / scale))
+    continuous = lambda f: sample_cubic(f, sx, sy)
+    coverage = map_tiles._hollow_coverage(sign, map_tiles._edge_reader(sx, sy, 48, scale, continuous, salt=2))
+    centre = (np.abs(sx - 24.5) < 0.6) & (np.abs(sy - 10.5) < 0.6)
+    far = (np.abs(sx - 24.5) > 7.0) | (np.abs(sy - 10.5) > 5.0)
+    assert np.all(coverage[centre] == 1.0) and np.all(coverage[far] == 0.0)
+    # Not a straight side: along the hollow's west side the edge's column
+    # wanders by more than a few pixels.
+    rows = (sy[:, 0] > 9.0) & (sy[:, 0] < 12.0)
+    edge = np.argmax(coverage[rows] > 0.5, axis=1)
+    assert edge.max() - edge.min() > 4
+    # Seeded: the same pixels read the same tint; tiles meet exactly.
+    again = map_tiles._hollow_coverage(sign, map_tiles._edge_reader(sx, sy, 48, scale, continuous, salt=2))
+    np.testing.assert_array_equal(coverage, again)
+    assert map_tiles._hollow_coverage(None, continuous) is None
     tint = map_tiles._tint_hollow_coverage(Image.new("RGB", sx.shape[::-1], (127, 159, 128)),
                                            coverage, "natural")
     a = np.asarray(tint).astype(int)
-    assert np.all(a[~owned] == (127, 159, 128))
-    assert 0 < np.abs(a[120, 120] - (127, 159, 128)).max() < 24
+    assert np.all(a[far] == (127, 159, 128))
+    assert 0 < np.abs(a[centre][0] - (127, 159, 128)).max() < 24
 
 
 def test_equal_lake_pixel_bands_reuse_warp_but_keep_distinct_sign_reads(monkeypatch):
@@ -1320,3 +1332,41 @@ def test_close_up_class_edges_start_past_a_few_pixels_a_cell():
     x, y = np.meshgrid(np.arange(4.0, 8.0, 0.25), np.arange(4.0, 8.0, 0.25))
     assert getattr(map_tiles._edge_class_sampler(x, y, source, 2.0), "window", None) is None
     assert map_tiles._edge_class_sampler(x, y, source, map_tiles.CURVED_CLASSES_FROM).window
+
+
+def _lake_bits(water):
+    """Pack a (16h, 16w) bool water map into observed_earth's (4, h, w) bits."""
+    rows, columns = water.shape[0] // 16, water.shape[1] // 16
+    bits = np.zeros((4, rows, columns), dtype=np.uint64)
+    r, c = np.nonzero(water)
+    offset = (r % 16) * 16 + c % 16
+    np.bitwise_or.at(bits, (offset // 64, r // 16, c // 16),
+                     np.left_shift(np.uint64(1), (offset % 64).astype(np.uint64)))
+    return bits
+
+
+def test_measured_lake_shores_are_curves_not_squares_of_bits_at_mid_zoom():
+    # ZM1b: Observed Earth's lakes read their sixteenth-of-a-cell bits
+    # nearest, so a lake a few bits wide was a staircase of rectangles.
+    from world.observed_earth import sample_shoreline
+    water = np.zeros((16 * 6, 16 * 12), dtype=bool)
+    water[30:62, 40:46] = True      # a lake six bits wide, a long rectangle
+    water[40:46, 46:70] = True      # and its arm
+    bits = _lake_bits(water)
+    scale = 91.0
+    sx, sy = np.meshgrid(np.arange(1.0, 5.5, 1 / scale), np.arange(1.0, 4.5, 1 / scale))
+    assert map_tiles._observed_lake_sign(bits, sx, sy, 16.0) is None
+    sign = map_tiles._observed_lake_sign(bits, sx, sy, scale)
+    nearest = sample_shoreline(bits, sx, sy)
+    # Every bit's centre keeps its side; the shore is still the lake's.
+    ux, uy = (sx + 0.5) * 16 - 0.5, (sy + 0.5) * 16 - 0.5
+    centres = (np.abs(ux - np.rint(ux)) < 0.02) & (np.abs(uy - np.rint(uy)) < 0.02)
+    assert np.array_equal((sign > 0)[centres], nearest[centres])
+    assert abs((sign > 0).mean() - nearest.mean()) < 0.2 * nearest.mean()
+    # The lake's long side is no longer one column of pixels from end to end.
+    rows = (uy[:, 0] > 33) & (uy[:, 0] < 58)
+    edge = np.argmax(sign[rows] > 0, axis=1)
+    assert len(set(edge.tolist())) > 2
+    # Tiles meet exactly: a point reads the same in any window round it.
+    part = map_tiles._observed_lake_sign(bits, sx[:120, :150], sy[:120, :150], scale)
+    np.testing.assert_array_equal(part, sign[:120, :150])

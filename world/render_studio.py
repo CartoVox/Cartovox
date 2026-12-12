@@ -528,6 +528,24 @@ def honesty(columns: int, rows: int, radius_km: float, width: int,
 # The world, loaded once
 # ---------------------------------------------------------------------------
 
+def _authored_platforms(world_dir: str, shape) -> Optional[np.ndarray]:
+    """The cells of a saved world's grid its author's built islands cover,
+    from its edit list (world/built_islands.py ``built_mask``)."""
+    from types import SimpleNamespace
+    from .built_islands import built_mask
+    from .edit_schema import enabled_operations
+    from .override import get_world_overrides
+    try:
+        operations = enabled_operations(get_world_overrides(world_dir).get("elevation_nudges") or [])
+    except (OSError, ValueError):
+        return None
+    rows, columns = shape
+    grid = SimpleNamespace(h=rows, w=columns,
+                           lat_deg=90.0 - (np.arange(rows) + 0.5) * 180.0 / rows,
+                           lon_deg=-180.0 + (np.arange(columns) + 0.5) * 360.0 / columns)
+    return built_mask(grid, operations)
+
+
 class Source:
     """The saved fields a render reads, loaded once and sampled per tile."""
 
@@ -614,7 +632,13 @@ class Source:
         # edges for the coast and its ink, the sea floor beside them for the
         # drawn sea, their own height for every drawn pixel of the paving.
         # None, and the same arrays, in a world without one.
-        from .built_islands import walled_coast, walls
+        from .upsample import load_saved_config
+        self.cfg, self.saved_config = load_saved_config(self.world_dir)
+        from .built_islands import unpaved_cover, walled_coast, walls
+        if getattr(self.cfg, "real_earth", "") == "observed":
+            # Measured cities are not built islands (ZM1b).
+            self.biome_id = unpaved_cover(self.biome_id, self.land_elevation > 0.0,
+                                          _authored_platforms(self.world_dir, self.biome_id.shape))
         self.walls = walls(self.elevation, self.land_elevation > 0.0, self.biome_id)
         #: What the coast's ink is traced from at the grid's own cells.
         self.coast_ink = self.elevation
@@ -634,8 +658,6 @@ class Source:
             self.biome_id, self.canopy, _stage, _dead = shown(
                 self.world_dir, self.biome_id, self.canopy, fate_land, self.elevation)
 
-        from .upsample import load_saved_config
-        self.cfg, self.saved_config = load_saved_config(self.world_dir)
         self.radius_km = float(self.saved_config.get(
             "radius_km", getattr(self.cfg, "radius_km", 6100.0)))
         # A flat world's sheet (world/planar_grid.py): its frame degrees are

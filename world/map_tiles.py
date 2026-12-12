@@ -78,7 +78,7 @@ BLEED = 2
 #: bounds that do not jump at a cell's centre (``_within_cells``).
 #: 32: class edges curved as the coast is up close (``_curved_class_sampler``),
 #: land over sea cells included.
-VERSION = 32
+VERSION = 33
 #: Tile pixels per device pixel the map shows a level at. The map takes the
 #: first level with at least the screen's device pixels (web/map-tiles.js),
 #: so a level is shown at one to two of its pixels a device pixel, about 1.5
@@ -392,6 +392,7 @@ def _source(world_dir: str, stamp: str, need_river_courses: bool = True):
                               if "land" in data.files else np.zeros_like(coast_cells))
     source.shelf_reach = _shelf_reach(coast_cells)
     source.lake_sign = _sign_field(source.displayed.lake)
+    source.below_datum_sign = _sign_field(source.below_datum) if source.below_datum.any() else None
     source.saved_lake_sign = _sign_field(source.lake)
     sea_floor = source.elevation if source.walls is None else source.walls.sea_floor
     sea_cells, ground_cells, ground = ~coast_cells, coast_cells, source.elevation
@@ -879,30 +880,20 @@ def _drawn_edges(shore, source, bounds, halo, scale, sx, sy):
     return shore
 
 
-def _hollow_coverage(field, sx, sy):
-    """Fade the tint within the actual saved depressions, never outside them."""
-    height, width = field.shape
-    sx, sy = np.broadcast_arrays(sx, sy)
-    col = np.floor(sx + 0.5).astype(np.int64)
-    row = np.floor(sy + 0.5).astype(np.int64)
-    owned = field[np.clip(row, 0, height - 1), col % width]
-    if not np.any(owned):
+def _hollow_coverage(sign, read):
+    """How much of the "Land below sea level" tint each pixel takes: the
+    hollow's sign field (``_sign_field`` of the dry below-datum cells) read
+    by ``read``, the tile's fractal edge reader, so the tint's edge is the
+    seeded curve the lakes and coasts have. It was cut where each cell met a
+    dry neighbour, and drew the hollows as ruler-straight green rectangles
+    at mid zoom (ZM1b). Full from half way to a cell's centre, none past the
+    curve, so each saved cell keeps its centre's tint."""
+    if sign is None:
         return None
-    x, y, col, row = sx[owned], sy[owned], col[owned], row[owned]
-    dx, dy = x - col, y - row
-    col, row = col % width, np.clip(row, 0, height - 1)
-    edge = np.ones(dx.shape, dtype=np.float32)
-    for ox, oy in ((-1, 0), (0, -1), (1, 0), (0, 1)):
-        neighbour = field[np.clip(row + oy, 0, height - 1), (col + ox) % width]
-        edge = np.minimum(edge, np.where(neighbour, 1.0, (0.5 - dx * ox - dy * oy) * 4.0))
-    # Bicubic coverage rounds the corners. The inner fade also keeps its
-    # transition continuous across an edge where the adjacent cell is dry
-    # ground above the datum.
-    coverage = np.clip(_coastline.sample_cubic(field, x, y), 0.0, 1.0)
-    coverage = np.minimum(np.clip(edge, 0.0, 1.0), coverage)
-    result = np.zeros(sx.shape, dtype=np.float32)
-    result[owned] = coverage * coverage * (3.0 - 2.0 * coverage)
-    return result
+    coverage = np.clip(np.asarray(read(sign), dtype=np.float32) * 2.0, 0.0, 1.0)
+    if not coverage.any():
+        return None
+    return coverage * coverage * (3.0 - 2.0 * coverage)
 
 
 def _tint_hollow_coverage(image, coverage, style):
@@ -1643,6 +1634,71 @@ def _edge_reader(sx, sy, columns: int, scale: float, fallback, salt: int = 0):
     return read
 
 
+#: Pixels a measured lake's sixteenth of a cell must span before its
+#: shoreline is drawn as a curve rather than read nearest (ZM1b).
+OBSERVED_SHORE_CURVES_FROM = 2.0
+
+
+def _observed_lake_sign(bits, sx, sy, scale: float):
+    """Observed Earth's measured lakes (sixteen by sixteen bits a cell,
+    world/observed_earth.py) as a sign at a tile's pixels, drawn ``scale``
+    pixels a cell: the bits round the tile as a smoothed sign at their own
+    resolution (world/coastline.py ``sign_field``), read bicubic along the
+    lakes' seeded fractal edge once that shows. Read nearest, each bit was a
+    square: a lake a few bits wide was a staircase of rectangles with
+    ruler-straight sides at mid zoom (ZM1b). None while a bit is under
+    OBSERVED_SHORE_CURVES_FROM pixels, where nearest is finer than a pixel.
+
+    Only a window of bits round the points is read; its margin covers the
+    smoothing's and the bicubic's reach, so tiles meet exactly."""
+    if bits is None or scale / 16.0 < OBSERVED_SHORE_CURVES_FROM:
+        return None
+    _, height, width = bits.shape
+    rows_all, columns_all = 16 * height, 16 * width
+    sx, sy = np.broadcast_arrays(np.asarray(sx, dtype=np.float64), np.asarray(sy, dtype=np.float64))
+    if sx.size == 0:
+        return None
+    # Bit centres at whole numbers.
+    ux, uy = (sx + 0.5) * 16.0 - 0.5, (sy + 0.5) * 16.0 - 0.5
+    # A window of bits round the points, wide enough for the fractal's
+    # reach (under half a bit) as well as the smoothing's and the bicubic's.
+    margin = 7
+    x0 = int(np.floor(np.min(ux))) - margin
+    x1 = int(np.ceil(np.max(ux))) + margin + 1
+    y0 = int(np.floor(np.min(uy))) - margin
+    y1 = int(np.ceil(np.max(uy))) + margin + 1
+    rows = np.clip(np.arange(y0, y1), 0, rows_all - 1)[:, None]
+    cols = (np.arange(x0, x1) % columns_all)[None, :]
+    offset = (rows % 16) * 16 + cols % 16
+    word = bits[offset // 64, rows // 16, cols // 16]
+    water = ((word >> (offset % 64).astype(np.uint64)) & np.uint64(1)).astype(bool)
+    if not water.any():
+        return np.full(sx.shape, -1.0, dtype=np.float32)
+    if water.all():
+        return np.ones(sx.shape, dtype=np.float32)
+    import cv2
+    # Bits whose neighbours are all on their side as far as the smoothing
+    # and the bicubic reach read as that side; only the shore's are curved.
+    kernel = np.ones((13, 13), np.uint8)
+    lake = water.astype(np.uint8)
+    shore = cv2.dilate(lake, kernel) != cv2.erode(lake, kernel)
+    ix = np.clip(np.rint(ux).astype(np.int64) - x0, 0, water.shape[1] - 1)
+    iy = np.clip(np.rint(uy).astype(np.int64) - y0, 0, water.shape[0] - 1)
+    plain = np.where(water[iy, ix], 1.0, -1.0).astype(np.float32)
+    near = shore[iy, ix]
+    if not near.any():
+        return plain
+    sign = _coastline.sign_field(water, wrap=False)
+    # The seeded edge, as _edge_reader draws it.
+    gx, gy = ux[near], uy[near]
+    warp = _coastline.fractal_warp(gx, gy, columns_all, scale / 16.0,
+                                   salt=_coastline.FRACTAL_SALT + 1)
+    if warp is not None:
+        gx, gy = warp[0], np.clip(warp[1], -0.5, rows_all - 0.5)
+    plain[near] = _coastline.sample_cubic(sign, gx - x0, gy - y0, wrap=False)
+    return plain
+
+
 def _surface_ice(source, continuous):
     """Snow and ice thin at the glacier margin as the saved thickness does."""
     if source.ice_thickness is None:
@@ -1941,7 +1997,9 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
         saved_lakes = lake_edge(source.saved_lake_sign)
     else:
         from .observed_earth import sample_shoreline
-        saved_lakes = np.where(sample_shoreline(observed_bits, sx, sy), 1., -1.)
+        saved_lakes = _observed_lake_sign(observed_bits, sx, sy, scale)
+        if saved_lakes is None:
+            saved_lakes = np.where(sample_shoreline(observed_bits, sx, sy), 1., -1.)
     lake = saved_lakes > 0
     look = load_presentation(source.world_dir)
     style, shallows = look["map_style"], look["shallows"]
@@ -2002,7 +2060,8 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
         hollow = None
         if not satellite_look:
             colour_terrain = np.where(land, np.maximum(terrain, 0.0), terrain)
-            hollow = _hollow_coverage(source.below_datum, sx, sy)
+            hollow = _hollow_coverage(source.below_datum_sign,
+                                      _edge_reader(sx, sy, source.columns, scale, continuous, salt=2))
             if hollow is not None:
                 dry = land & ~displayed.lake & ~lake & ~displayed.salt_pan & ~hydro.salt_pan
                 if built is not None:
