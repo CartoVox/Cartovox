@@ -37,7 +37,7 @@
       lands: 'brief-land', gazetteer: 'atlas', maps: 'atlas', cultures: 'brief-peoples',
       world: 'library', timeline: 'rotate', religions: 'generate', trade: 'route',
       places_of_power: 'star', relations: 'disks', lore: 'lore',
-      companion: 'brief-story', impact: 'search', notes: 'library', names: 'wc-annotate',
+      companion: 'brief-story', impact: 'search', notes: 'library', your_pages: 'lore', names: 'wc-annotate',
       lexicon: 'brief-tongues', renames: 'shuffle', descriptions: 'lore', lore_import: 'download' };
     const authoringIcons = { 'btn-open-lineages': 'disks', 'btn-open-flags': 'wc-territory',
       'btn-open-arms': 'sc-realm', 'btn-open-dynasty': 'brief-peoples', 'btn-open-token-composer': 'target', 'btn-open-tongue-studio': 'brief-tongues',

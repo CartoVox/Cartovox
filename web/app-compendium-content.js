@@ -294,6 +294,7 @@
           renderMaps: () => compendiumMaps().render(),
           renderWorldReference: options => renderWorldReference(options),
           renderLoreImport: () => services.loreImportDomain.render(),
+          renderYourPages: () => services.liveVaultDomain.renderPages(),
           renderBulkRename: () => { services.codexBulkDescribeDomain.init(); services.codexBulkDescribeDomain.render(); },
           renderLexicon: () => { services.lexiconDomain.init(); services.lexiconDomain.render(); },
           renderCultureTree: () => { services.cultureTreeDomain.init(); services.cultureTreeDomain.render(); },

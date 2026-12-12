@@ -3,10 +3,13 @@
 
    While a world with a linked folder is open the panel asks every few seconds
    whether either side changed (a read that takes no lock), and syncs only
-   when something did. Pages deleted in the folder wait here for a yes or no,
-   a page changed on both sides is shown side by side with three choices, and
-   an edit to a page CartoVox writes is refused with a way to put CartoVox's
-   page back. Nothing is lost: what a choice replaces is kept in the world. */
+   when something did. What the folder changed is brought back by the vault
+   engine (world/vault_sync.py): an edit to a CartoVox page becomes lore
+   edits, chapters and imported pages save through their own history. Pages
+   deleted in the folder wait here for a yes or no, a page changed on both
+   sides is shown side by side with the choices its owner allows, and a file
+   CartoVox could not read waits with a way to put CartoVox's copy back.
+   Nothing is lost: what a choice replaces is kept in the world. */
 (function attachAtlasLiveVault(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -64,8 +67,7 @@
       note.className = 'side-note';
       note.textContent = kind === 'conflict' ? t('Changed in CartoVox and in the folder')
         : kind === 'delete' ? t('Deleted in the folder')
-          : row.owner === 'name' ? t('This name cannot be saved on every system; rename it in the folder.')
-            : t('CartoVox writes this page; an edit made in the folder is not taken in.');
+          : t('CartoVox could not bring this file back; the folder’s copy is left as it is.');
       const row_actions = doc.createElement('span');
       row_actions.className = 'live-vault-actions';
       actions.forEach(node => row_actions.append(node));
@@ -92,20 +94,26 @@
         list.append(issue('conflict', row, [button(t('Compare'), () => compare(row.page))]));
       }
       for (const row of data.deletes || []) {
-        list.append(issue('delete', row, [
-          button(t('Delete in CartoVox'), () => act('live-delete', {page: row.page, delete: true}),
-            t('Move this page to the Compendium’s trash.')),
+        const options = row.options || [];
+        const remove = options.includes('trash')
+          ? button(t('Delete in CartoVox'), () => act('live-delete', {page: row.page, delete: true}),
+            t('Move this page to the Compendium’s trash.'))
+          : options.includes('hide')
+            ? button(t('Leave it out'), () => act('live-delete', {page: row.page, delete: true}),
+              t('CartoVox stops writing this page to the folder; the Compendium panel can show it again.'))
+            : null;
+        list.append(issue('delete', row, [remove,
           button(t('Keep it'), () => act('live-delete', {page: row.page, delete: false}),
             t('Write the page back into the folder.')),
-        ]));
+        ].filter(Boolean)));
       }
-      for (const row of data.refused || []) {
-        list.append(issue('refused', row, row.owner === 'name' ? [] : [
+      for (const row of data.unread || []) {
+        list.append(issue('unread', row, [
           button(t('Put CartoVox’s page back'), () => act('live-restore', {page: row.page}),
-            t('Your edited copy is kept in the world folder.')),
+            t('The folder’s copy is kept in the world folder.')),
         ]));
       }
-      const waiting = (data.conflicts || []).length + (data.deletes || []).length + (data.refused || []).length;
+      const waiting = (data.conflicts || []).length + (data.deletes || []).length + (data.unread || []).length;
       if (!data.reachable) message(t('The linked folder cannot be reached. Nothing is synced until it is back.'));
       else if (waiting === 1) message(t('1 page waits for you.'));
       else if (waiting) message(t('{count} pages wait for you.', {count: waiting}));
@@ -167,6 +175,10 @@
         el('live-vault-compare-page').textContent = page;
         el('live-vault-compendium').textContent = data.compendium;
         el('live-vault-vault').textContent = data.vault;
+        // Only the choices this page's owner allows (an image has no "both").
+        el('live-vault-compare').querySelectorAll('[data-live-choice]').forEach(node => {
+          node.hidden = !(data.choices || []).includes(node.dataset.liveChoice);
+        });
         const dialog = el('live-vault-compare');
         if (!dialog.open) dialog.showModal();
       } catch (error) { message(error.message); }
@@ -195,7 +207,111 @@
       } catch (error) { message(error.message); }
     }
 
-    function clear() { sequence++; stop(); comparing = null; refresh(); }
+    /* "Your pages": the author's pages no other view shows (world/your_pages.py),
+       read here with their [[links]] opening dossiers, or each other. */
+    let pagesTicket = 0, openPage = null;
+
+    function node(tag, text, className) {
+      const made = doc.createElement(tag);
+      if (text !== undefined && text !== null) made.textContent = text;
+      if (className) made.className = className;
+      return made;
+    }
+
+    function splitProperties(markdown) {
+      const text = String(markdown || '');
+      const match = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
+      if (!match) return {properties: [], body: text};
+      const properties = match[1].split(/\r?\n/).map(line => line.match(/^([^:#\s][^:]*):\s*(.*)$/))
+        .filter(Boolean).map(found => [found[1].trim(), found[2].trim()]);
+      return {properties, body: text.slice(match[0].length)};
+    }
+
+    async function renderPages(path = openPage) {
+      const host = context.host?.();
+      const world = state.activeWorldId, ticket = ++pagesTicket;
+      if (!host) return;
+      if (!world) { host.replaceChildren(node('h1', t('Your pages')), node('p', t('Open a saved world to read its pages.'), 'side-note')); return; }
+      try {
+        const listing = await call('pages-list');
+        if (ticket !== pagesTicket || world !== state.activeWorldId || state.activeCodexView !== 'your_pages') return;
+        if (path && listing.pages.some(row => row.path === path)) { await showPage(path, listing, ticket); return; }
+        openPage = null;
+        const parts = [node('h1', t('Your pages')),
+          node('p', t('Pages you keep in the Compendium that no other view shows: pages written in your vault, notes inbox captures, writing imports. Read them here; edit them where they live.'), 'side-note')];
+        if (!listing.pages.length) {
+          parts.push(node('p', t('No pages of your own yet. Write one in a linked live vault, or bring a vault back.')));
+        } else {
+          const list = node('ul', null, 'your-pages-list');
+          for (const row of listing.pages) {
+            const item = node('li');
+            const open = node('button', row.title, 'btn btn-ghost btn-sm your-pages-open');
+            open.type = 'button';
+            open.dataset.page = row.path;
+            open.addEventListener('click', () => { openPage = row.path; renderPages(row.path); });
+            item.append(open);
+            if (row.folder) item.append(node('span', row.folder, 'side-note'));
+            list.append(item);
+          }
+          parts.push(list);
+          if (listing.truncated) parts.push(node('p', t('Only the first 2,000 pages are listed.'), 'side-note'));
+        }
+        host.replaceChildren(...parts);
+      } catch (error) {
+        if (ticket === pagesTicket) host.replaceChildren(node('h1', t('Your pages')), node('p', error.message, 'side-note'));
+      }
+    }
+
+    async function showPage(path, listing, ticket) {
+      const host = context.host?.();
+      const world = state.activeWorldId;
+      const data = await call('pages-read', {page: path});
+      if (ticket !== pagesTicket || world !== state.activeWorldId || !host) return;
+      const titles = new Map(listing.pages.map(row => [row.title.toLocaleLowerCase(), row.path]));
+      const bar = node('div', null, 'writing-transfer-row your-page-bar');
+      const back = node('button', t('All your pages'), 'btn btn-ghost btn-sm');
+      back.type = 'button';
+      back.addEventListener('click', () => { openPage = null; renderPages(null); });
+      bar.append(back);
+      if (listing.live && bridge()?.open_vault_page) {
+        const external = node('button', t('Open in your vault'), 'btn btn-ghost btn-sm');
+        external.type = 'button';
+        external.title = t('Open this page from the linked folder in your Markdown app.');
+        external.addEventListener('click', async () => {
+          const result = await bridge().open_vault_page(world, path);
+          if (result && !result.ok && result.error) note.textContent = result.error;
+        });
+        bar.append(external);
+      }
+      const note = node('p', null, 'side-note');
+      note.setAttribute('role', 'status');
+      const {properties, body} = splitProperties(data.markdown);
+      // A page that opens with its own heading is titled by it, not twice.
+      const titled = /^\s*#\s+\S/.test(body);
+      const parts = [bar, ...(titled ? [] : [node('h1', data.title)]), node('p', data.path, 'vault-sync-path')];
+      if (properties.length) {
+        const list = node('dl', null, 'your-page-properties');
+        for (const [key, value] of properties) list.append(node('dt', key), node('dd', value));
+        parts.push(list);
+      }
+      const article = node('div', null, 'your-page-body');
+      context.renderMarkdown?.(article, body);
+      // A link to another of these pages opens it here; any other link
+      // goes on to the Compendium, which opens the dossier it names.
+      article.addEventListener('click', event => {
+        const link = event.target?.closest?.('[data-wikilink]');
+        const target = link && titles.get(String(link.getAttribute('data-wikilink')).split('#')[0].toLocaleLowerCase());
+        if (!target) return;
+        event.preventDefault();
+        event.stopPropagation();
+        openPage = target;
+        renderPages(target);
+      });
+      parts.push(article, note);
+      host.replaceChildren(...parts);
+    }
+
+    function clear() { sequence++; stop(); comparing = null; openPage = null; refresh(); }
 
     function mount() {
       if (mounted) return;
@@ -215,7 +331,7 @@
       refresh();
     }
 
-    return {mount, refresh, clear};
+    return {mount, refresh, clear, renderPages};
   }
   return {create};
 }));

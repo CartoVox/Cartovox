@@ -208,6 +208,8 @@
       function composeLiveVaultDomain() {
         return window.AtlasLiveVault.create({document, state, window,
           fetch: (...args) => window.fetch(...args),
+          host: () => document.getElementById('dossier-content'),
+          renderMarkdown: (target, markdown) => services.codexBrowserDomain.renderMarkdown(target, markdown),
           changed: async () => { await loadLoreOverrides(); await refreshWorldData(); },
         });
       }

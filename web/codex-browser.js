@@ -512,6 +512,8 @@
       // with the map each is read on and its own events.
       if (view === 'maps') { context.renderMaps?.(); return; }
       if (view === 'lore_import') { context.renderLoreImport?.(); return; }
+      // The author's pages no other view shows (web/live-vault.js).
+      if (view === 'your_pages') { context.renderYourPages?.(); return; }
       // The author's lore by category and scope renders itself: it is a set
       // of forms as much as a page (web/lore-catalog.js).
       if (view === 'lore') { context.renderLoreCatalog?.(); return; }

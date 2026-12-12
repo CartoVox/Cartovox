@@ -270,7 +270,7 @@ CartoVox 1.2 follows CartoVox 1.1.5, released on 7 December 2026.
 - Campaign: a move's Advance button rounds the trip up, so the party arrives: 88.1 days is "Advance 89 days", not 88.
 - City builder: no name is set on a square's marker but the square's own; a district's name (or the castle town's own name) moves just clear of it rather than across it.
 - Chronicle: a read of the history that fails or does not answer within 20 seconds no longer leaves "Reading authored historical eras…" up for good. It says why (the server's reason, or that a large world may still be opening) and offers Try reading again.
-- Compendium: a Live vault keeps a folder on disk, such as your Obsidian vault, in step with the Compendium while the world is open. Edits travel both ways; a page deleted in the folder waits for your yes, a page changed on both sides is shown side by side with nothing lost, and edits to CartoVox's own pages are refused with a note. Unlinking keeps the files.
+- Compendium: a Live vault keeps a folder on disk, such as your Obsidian vault, in step with the Compendium while the world is open. What you write there comes back as a vault sync does: an edit to a CartoVox page becomes lore edits, chapters and imported pages save through their own history, and each sync can be undone. A page deleted in the folder waits for your yes, a page changed on both sides is shown side by side with nothing lost, and unlinking keeps the files. A new Your pages view reads the pages you keep there that no other view shows, with their links opening dossiers.
 
 ## Translations
 

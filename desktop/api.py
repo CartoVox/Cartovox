@@ -553,6 +553,30 @@ class DesktopApi:
         except (OSError, ValueError, RuntimeError) as error:
             return {'ok': False, 'error': str(error)}
 
+    def open_vault_page(self, world_id: str, page: str) -> dict:
+        """Open one of the author's pages in the world's linked live vault with
+        the system's app for Markdown (Obsidian, where it is the default).
+
+        A world id and a Compendium path cross the bridge; the file opened is
+        the linked folder's copy, checked to stay inside that folder."""
+        from studio_routes.request import resolve_world_directory
+        from world import live_vault
+        from world.world_ids import is_world_id
+        if not is_world_id(world_id):
+            return {'ok': False, 'error': 'Choose a saved world.'}
+        try:
+            folder, problem = resolve_world_directory(str(worlds_root()), str(world_id))
+            state = live_vault.load_state(str(folder)) if folder and not problem else None
+            if state is None:
+                return {'ok': False, 'error': 'Link a folder in the Live vault panel first.'}
+            target = Path(live_vault.inside(state['folder'], page))
+            if not target.is_file():
+                return {'ok': False, 'error': 'The linked folder has no copy of that page yet.'}
+            self._path_opener(target)
+            return {'ok': True}
+        except (OSError, ValueError) as error:
+            return {'ok': False, 'error': str(error)}
+
     def open_tabletop(self, scene_id: str = '', document: str = 'composition',
                       players: bool = False, world_id: str = '', channel: str = '',
                       floor: int | None = None) -> dict:

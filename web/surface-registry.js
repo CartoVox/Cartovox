@@ -214,7 +214,7 @@
       ['relations', 'Web of relations'],
       ['lore', 'Your lore'], ['tags', 'Tags'], ['species', 'Species & creatures'],
       ['religions', 'Religions'], ['companion', 'Reader’s companion'],
-      ['impact', 'Old names in your books'], ['notes', 'Your canon', false],
+      ['impact', 'Old names in your books'], ['notes', 'Your canon', false], ['your_pages', 'Your pages'],
       ['names', 'Naming studio', false], ['lexicon', 'Lexicon'],
       ['renames', 'Names and descriptions'],
       ['lore_import', 'Import lore', false],

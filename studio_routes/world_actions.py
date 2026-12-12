@@ -283,6 +283,12 @@ def _live_vault_action(world_dir: str, action: str, body: Body) -> dict:
     if action == 'live-resolve': return live_vault.resolve(world_dir, page, body.get('choice'))
     if action == 'live-delete': return live_vault.confirm_delete(world_dir, page, body.get('delete') is True)
     if action == 'live-restore': return live_vault.restore_page(world_dir, page)
+    if action == 'pages-list':
+        from world.your_pages import list_pages
+        return {**list_pages(world_dir), 'live': live_vault.status(world_dir).get('linked', False)}
+    if action == 'pages-read':
+        from world.your_pages import read_page
+        return read_page(world_dir, page)
     raise ValueError('Unknown live vault action')
 
 
@@ -294,7 +300,7 @@ def post_vault_sync(_world_id: str, world_dir: str, body: Body,
     from world.manager import invalidate_search_index
     try:
         action = body.get('action')
-        if isinstance(action, str) and action.startswith('live-'):
+        if isinstance(action, str) and action.startswith(('live-', 'pages-')):
             return JsonResponse(_live_vault_action(world_dir, action, body))
         if action in ('inbox-status', 'inbox-create', 'inbox-preview', 'inbox-apply'):
             from world import notes_inbox

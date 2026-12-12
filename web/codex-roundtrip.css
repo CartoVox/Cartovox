@@ -23,6 +23,15 @@
 .live-vault-sides pre { margin: 0; max-height: 50vh; overflow: auto; padding: var(--space-2); white-space: pre-wrap; overflow-wrap: anywhere; font: 0.8em/1.45 var(--mono); background: var(--bg-sunken); border: 1px solid var(--line); }
 .live-vault-compare .btn-row { flex-wrap: wrap; }
 
+/* Your pages (web/live-vault.js): the author's own pages, read in the Compendium. */
+.your-pages-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.your-pages-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
+.your-pages-list .side-note { margin: 0; overflow-wrap: anywhere; }
+.your-page-bar { margin-bottom: var(--space-2); }
+.your-page-properties { display: grid; grid-template-columns: auto 1fr; gap: 2px var(--space-3); margin: 0 0 var(--space-3); padding: var(--space-2); background: var(--bg-sunken); border: 1px solid var(--line); }
+.your-page-properties dt { color: var(--ink-3); font: 0.85em/1.4 var(--mono); }
+.your-page-properties dd { margin: 0; min-width: 0; overflow-wrap: anywhere; font: 0.85em/1.4 var(--mono); }
+
 .vault-sync-kept { display: grid; gap: 6px; margin-top: 6px; }
 .vault-sync-kept-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
 .vault-sync-kept-list li { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--space-2); align-items: center; }

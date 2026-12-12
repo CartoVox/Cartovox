@@ -1200,7 +1200,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     return self._with_world_read(path.split("/", 4)[3], callback)
             if path.endswith('/lore-import') and body.get('action') in reads: return callback()
             if path.endswith('/cave-scene') and body.get('action') == 'preview': return callback()
-            if path.endswith('/codex/vault-sync') and body.get('action') in ('preview', 'status', 'inbox-status', 'inbox-preview', 'live-status', 'live-pending', 'live-compare'): return callback()
+            if path.endswith('/codex/vault-sync') and body.get('action') in ('preview', 'status', 'inbox-status', 'inbox-preview', 'live-status', 'live-pending', 'live-compare', 'pages-list', 'pages-read'): return callback()
             # Use this version moves both world folders: it waits for their
             # readers to finish (world/folder_access.py) and only then takes
             # the document lock itself. Held from here, the lock kept a
