@@ -197,7 +197,7 @@ out({err:g.err||null,kind:steps?.kind,names:steps?.steps.map(s=>s.title),standin
     assert sum(1 for b in rows['burntRings'] if b) == 1
     # The last stage is the city as planned: nothing masked; people rise to it.
     assert rows['later'][-1] == 0 and rows['later'][0] > rows['later'][1]
-    assert abs(rows['people'][-1] - rows['placed']) <= 0.01 * rows['placed']
+    assert rows['people'][-1] == rows['placed']
 
 
 def test_history_dates_the_stages_plans_a_realms_new_town_and_raises_its_walls():
@@ -235,3 +235,27 @@ out({years,none,planned:[a.layout.growth.planned,b.layout.growth.planned],grid:[
     # and walled itself in 1420, so no circuit stands before the stage of 1420.
     assert rows['early'][1] >= 1 and rows['late'][1] == 0
     assert rows['late'][3] == 0 and rows['late'][4] >= 1
+
+
+def test_each_growth_stage_accounts_for_the_placed_population_exactly():
+    rows = run("""
+const {readStages}=await import('./web/cartovox-city-growth-view.js');
+const D=await city.generateCity(inputFor(60000,{seed:11}));
+const {stages,total,buildings}=readStages(D),districts=D.header.plan.districts.filter(d=>d.people);
+const placed=D.header.population.placed,sum=districts.reduce((n,d)=>n+d.people,0);
+let weight=0,allocated=0;
+const expected=stages.map(()=>0);
+for(const d of districts){
+ const homes=buildings.filter(b=>b.district===d.id);
+ weight+=d.people;
+ const next=Math.round(placed*weight/sum),quota=next-allocated;
+ allocated=next;
+ for(let k=0;k<stages.length;k++)expected[k]+=Math.round(quota*homes.filter(b=>b.stage<=k).length/homes.length);
+}
+out({sum,placed,total,expected,people:stages.map(s=>s.people),standing:stages.map(s=>s.buildings),built:stages.map(s=>s.built)});
+""", timeout=300)
+    assert rows["sum"] == rows["placed"] + 1  # Independent rounding in this saved city.
+    assert rows["people"] == rows["expected"]
+    assert rows["people"][-1] == rows["placed"]
+    assert rows["standing"] == [sum(rows["built"][:i+1]) for i in range(len(rows["built"]))]
+    assert sum(rows["built"]) == rows["total"]

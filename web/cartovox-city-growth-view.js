@@ -142,17 +142,39 @@ export function readStages(doc,{cache=new Map(),events=[],years=null}={}){
  // is later than its era (never earlier: a wall round ground not yet built is invented).
  const walledIn=years?events.findIndex(list=>(list||[]).some(e=>WALLED.test(String(e?.title||'')))):-1;
  const wallStage=w=>{const k=eraStage(w);return walledIn>=0?Math.max(k,walledIn):k;};
- const stages=g.stages.map((st,k)=>{
-  let people=0;
-  for(const d of districts){
-   const mine=perDistrict.get(d.id)||[];
-   if(!mine.length)continue;
-   people+=(d.people||0)*mine.filter(b=>b.stage<=k).length/mine.length;
+ // A saved district's people were rounded independently, while placed
+ // is capped at the city's target. Apportion that exact total by rounding
+ // cumulative shares, then each district's share over its own buildings.
+ // The differences always add back to the district, even at a half tie.
+ const placed=header.population?.placed??0;
+ const weight=districts.reduce((n,d)=>n+(d.people||0),0);
+ const people=new Array(count).fill(0),built=new Array(count).fill(0);
+ for(const b of buildings)built[b.stage]++;
+ function allocate(mine,quota,own){
+  const added=new Array(count).fill(0);
+  for(const b of mine)added[b.stage]++;
+  let homes=0;
+  for(let k=0;k<count;k++){
+   homes+=added[k];
+   people[k]+=mine.length?Math.round(quota*homes/mine.length):(k>=own?quota:0);
   }
-  if(!districts.length||districts.length===1&&!districts[0].people)people=(header.population?.placed||0)*buildings.filter(b=>b.stage<=k).length/Math.max(1,total);
+ }
+ if(!weight)allocate(buildings,placed,last);
+ else{
+  let through=0,assigned=0;
+  for(const d of districts){
+   through+=d.people||0;
+   const next=Math.round(placed*through/weight);
+   allocate(perDistrict.get(d.id)||[],next-assigned,fallback(d));
+   assigned=next;
+  }
+ }
+ let standing=0;
+ const stages=g.stages.map((st,k)=>{
   const fire=burntIn.get(k);
-  return {id:st.id,name:st.name,era:st.era,people:Math.round(people),
-   buildings:buildings.filter(b=>b.stage<=k).length,built:buildings.filter(b=>b.stage===k).length,
+  standing+=built[k];
+  return {id:st.id,name:st.name,era:st.era,people:people[k],
+   buildings:standing,built:built[k],
    walls:walls.filter(w=>wallStage(w)<=k),burnt:fire?fire.buildings.length:0,fire:fire?.event||null};
  });
  return {stages,total,
