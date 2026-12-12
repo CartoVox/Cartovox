@@ -773,6 +773,87 @@
     return out;
   }
 
+  /* The locator card's geometry round a continent's frame (paintLocator):
+     its size in CSS pixels, where a place (degrees) falls on it, the world
+     picture's rectangles and the place under a point of the card given as
+     fractions of its size. `outline` is the frame's edge in [lat, lon].
+
+     A globe's card is 200 x 100, a 2:1 window of degrees about two and a
+     half times the frame's reach. A flat world's sheet, a ring's belt or a
+     torus (`frame.sheet`, map-projection-laea.js) is laid out in its own
+     km, so its true length and width keep their proportions: the window is
+     as long as the frame's reach asks, at most the sheet, and the card
+     follows the belt's width between LOCATOR_MIN_H and LOCATOR_MAX_H
+     pixels, letterboxed past a narrow belt's long edges and held to a wide
+     sheet's. Columns wrap where the sheet does (a ring along its length, a
+     torus both ways); a sheet with edges stops at them. */
+  const LOCATOR_W = 200;
+  const LOCATOR_H = 100;
+  const LOCATOR_MIN_H = 48;
+  const LOCATOR_MAX_H = 150;
+  function locatorGeometry(frame, outline) {
+    const lonC = frame.lon0;
+    const wrap = lon => ((lon - lonC + 540) % 360) - 180;
+    const sheet = frame.sheet;
+    if (!sheet || !(sheet.width_km > 0) || !(sheet.height_km > 0)) {
+      const reach = outline.reduce((most, [lat, lon]) => Math.max(most, Math.abs(wrap(lon)),
+        2 * Math.abs(lat - frame.lat0)), 0);
+      const spanLon = Math.min(360, Math.max(30, reach * 2 * 2.4));
+      const spanLat = spanLon / 2;
+      const latC = Math.max(-90 + spanLat / 2, Math.min(90 - spanLat / 2, frame.lat0));
+      const y = lat => LOCATOR_H / 2 + (latC - lat) / spanLat * LOCATOR_H;
+      return {
+        width: LOCATOR_W, height: LOCATOR_H, sheet: false,
+        x: lon => LOCATOR_W / 2 + wrap(lon) / spanLon * LOCATOR_W, y,
+        pictures: [-360, 0, 360].map(turn => ({
+          x: LOCATOR_W / 2 + (-180 - lonC + turn) / spanLon * LOCATOR_W, y: y(90),
+          width: 360 / spanLon * LOCATOR_W, height: 180 / spanLat * LOCATOR_H })),
+        place: (fx, fy) => ({ lat: latC - (fy - 0.5) * spanLat, lon: lonC + (fx - 0.5) * spanLon }),
+      };
+    }
+    const W = sheet.width_km;
+    const H = sheet.height_km;
+    const wrapsX = Boolean(sheet.wraps);
+    const wrapsY = wrapsX && sheet.edge !== 'ring' && sheet.wraps_y !== false;
+    // Plane km with the sheet's middle at 0 and north up; a wrapping
+    // length is measured from the frame's middle the short way round.
+    const X = lon => (wrapsX ? wrap(lon) : lon) / 360 * W;
+    const Y = lat => lat / 180 * H;
+    const x0 = wrapsX ? 0 : X(lonC);
+    const y0 = Y(frame.lat0);
+    const reach = outline.reduce((most, [lat, lon]) => Math.max(most, Math.abs(X(lon) - x0),
+      Math.abs(Y(lat) - y0)), 0);
+    const spanX = Math.min(W, Math.max(reach * 2 * 2.4, Math.min(W, H) / 2));
+    const km = spanX / LOCATOR_W;
+    const height = Math.round(Math.max(LOCATOR_MIN_H, Math.min(LOCATOR_MAX_H, H / km)));
+    const spanY = height * km;
+    const held = (middle, span, whole) => (span >= whole ? 0
+      : Math.max(-whole / 2 + span / 2, Math.min(whole / 2 - span / 2, middle)));
+    const xC = wrapsX ? 0 : held(x0, spanX, W);
+    const yC = wrapsY ? y0 : held(y0, spanY, H);
+    const x = lon => LOCATOR_W / 2 + (X(lon) - xC) / km;
+    const y = lat => height / 2 - (Y(lat) - yC) / km;
+    const left = (wrapsX ? (-180 - lonC) / 360 * W : -W / 2) - xC;
+    const pictures = [];
+    for (const across of wrapsX ? [-W, 0, W] : [0]) {
+      for (const down of wrapsY ? [-H, 0, H] : [0]) {
+        pictures.push({ x: LOCATOR_W / 2 + (left + across) / km, y: height / 2 - (H / 2 - yC + down) / km,
+          width: W / km, height: H / km });
+      }
+    }
+    return {
+      width: LOCATOR_W, height, sheet: true, x, y, pictures,
+      place: (fx, fy) => {
+        const px = xC + (fx - 0.5) * LOCATOR_W * km;
+        const py = yC + (0.5 - fy) * height * km;
+        const lon = (wrapsX ? lonC : 0) + px / W * 360;
+        const lat = py / H * 180;
+        return { lon: ((lon + 540) % 360) - 180,
+          lat: wrapsY ? ((((lat + 90) % 180) + 180) % 180) - 90 : Math.max(-90, Math.min(90, lat)) };
+      },
+    };
+  }
+
   /* The continent whose built map holds a point (degrees) well inside its
      frame, the smallest frame where several do, from the Continents
      listing's rows; null where none does. `laea` is the browser's
@@ -4559,8 +4640,6 @@
        zoom buttons, while the Planet is put away: the world's natural
        colour, the open map's frame and, in gold, the part of it on screen.
        A click there moves the map to that place. */
-    const LOCATOR_W = 200;
-    const LOCATOR_H = 100;
     let locatorPicture = null;
     let locatorBox = null;
 
@@ -4596,8 +4675,8 @@
       const laeaApi = laea();
       if (!node || !laeaApi) return;
       const frame = open.info.frame;
-      // The frame's outline in degrees, and the window round it: about two
-      // and a half times its reach, at least 30° wide, 2:1.
+      // The frame's outline in degrees, and the window round it
+      // (locatorGeometry).
       const outline = [];
       for (const [ax, ay, bx, by] of [[0, 0, 1, 0], [1, 0, 1, 1], [1, 1, 0, 1], [0, 1, 0, 0]]) {
         for (let k = 0; k < 16; k += 1) {
@@ -4605,33 +4684,26 @@
           if (at && Number.isFinite(at.lat)) outline.push([at.lat, at.lon]);
         }
       }
-      const lonC = frame.lon0;
-      const wrap = lon => ((lon - lonC + 540) % 360) - 180;
-      const reach = outline.reduce((most, [lat, lon]) => Math.max(most, Math.abs(wrap(lon)),
-        2 * Math.abs(lat - frame.lat0)), 0);
-      const spanLon = Math.min(360, Math.max(30, reach * 2 * 2.4));
-      const spanLat = spanLon / 2;
-      const latC = Math.max(-90 + spanLat / 2, Math.min(90 - spanLat / 2, frame.lat0));
-      locatorBox = { lonC, latC, spanLon, spanLat };
+      const geometry = locatorGeometry(frame, outline);
+      const { width, height, x, y } = geometry;
+      locatorBox = geometry;
       const ratio = win.devicePixelRatio || 1;
-      if (node.width !== LOCATOR_W * ratio) {
-        node.width = LOCATOR_W * ratio;
-        node.height = LOCATOR_H * ratio;
+      if (node.width !== width * ratio || node.height !== height * ratio) {
+        node.width = width * ratio;
+        node.height = height * ratio;
       }
+      // The stylesheet's 100 px is a globe's; a sheet's card follows it.
+      node.style.height = geometry.sheet ? `${height}px` : '';
       const ctx = node.getContext('2d');
       if (!ctx) return;
-      const x = lon => LOCATOR_W / 2 + wrap(lon) / spanLon * LOCATOR_W;
-      const y = lat => LOCATOR_H / 2 + (latC - lat) / spanLat * LOCATOR_H;
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      ctx.clearRect(0, 0, LOCATOR_W, LOCATOR_H);
-      ctx.fillStyle = 'rgb(12, 35, 64)';
-      ctx.fillRect(0, 0, LOCATOR_W, LOCATOR_H);
+      ctx.clearRect(0, 0, width, height);
+      // Past a sheet's edges is nothing, not sea.
+      ctx.fillStyle = geometry.sheet ? 'rgb(8, 12, 18)' : 'rgb(12, 35, 64)';
+      ctx.fillRect(0, 0, width, height);
       const picture = locatorImage();
       if (picture) {
-        for (const turn of [-360, 0, 360]) {
-          const left = LOCATOR_W / 2 + (-180 - lonC + turn) / spanLon * LOCATOR_W;
-          ctx.drawImage(picture, left, y(90), 360 / spanLon * LOCATOR_W, 180 / spanLat * LOCATOR_H);
-        }
+        for (const rect of geometry.pictures) ctx.drawImage(picture, rect.x, rect.y, rect.width, rect.height);
       }
       const ringPath = points => {
         ctx.beginPath();
@@ -4667,9 +4739,8 @@
     function onLocatorClick(event) {
       if (!open || !locatorBox) return;
       const rect = event.currentTarget.getBoundingClientRect();
-      const { lonC, latC, spanLon, spanLat } = locatorBox;
-      const lon = lonC + ((event.clientX - rect.left) / rect.width - 0.5) * spanLon;
-      const lat = latC - ((event.clientY - rect.top) / rect.height - 0.5) * spanLat;
+      const { lat, lon } = locatorBox.place((event.clientX - rect.left) / rect.width,
+        (event.clientY - rect.top) / rect.height);
       const at = laea()?.toFraction(open.info.frame, lat, ((lon + 540) % 360) - 180);
       if (!at || !(at.fx >= 0 && at.fx <= 1 && at.fy >= 0 && at.fy <= 1)) {
         note(t('That place is off this map'));
@@ -6621,6 +6692,9 @@
         view: open.view, season: open.season, projection: open.projection, disc: open.info.disc || null } : null),
       setProjection,
       camera: () => (open ? { ...open.camera, frame: { width: open.info.frame.width, height: open.info.frame.height } } : null),
+      /* The locator card as last drawn (locatorGeometry): its CSS size and the world picture's rectangles. */
+      locator: () => (locatorBox ? { width: locatorBox.width, height: locatorBox.height, sheet: locatorBox.sheet,
+        pictures: locatorBox.pictures.map(rect => ({ ...rect })) } : null),
       /* Where a projection sheet lies on the canvas, in its CSS pixels; null on the map's own frame. */
       sheetBox: () => (open && open.projection !== 'laea' && open.sheetBox ? { ...open.sheetBox } : null),
       labelsDrawn: () => (open ? layer().drawn() : []),
@@ -6694,7 +6768,7 @@
   }
 
   const api = { create, cardModel, continentViewFor, sheetProjection, viewOptions, levelFor, tilesFor, frameScale,
-    deepestLevel, coarserPart, tileRect, byCentre, lineBox, continentAt,
+    deepestLevel, coarserPart, tileRect, byCentre, lineBox, continentAt, locatorGeometry,
     discPlane, discPicture, nextDetailLevel, warpMesh, meshTriangles, meshAffine, meshAt, drawWarped, packStamps, stampRect };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = create(document, window);
