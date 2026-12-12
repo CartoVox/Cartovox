@@ -7334,6 +7334,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
       display: grid;
       grid-template-rows: auto minmax(0, 1fr);
     }
+    #create-earth-card .real-earth-tiers { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     #tab-explorer #create-earth-card {
       min-height: 0;
       overflow-y: auto;
