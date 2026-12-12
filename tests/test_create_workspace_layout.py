@@ -1779,3 +1779,11 @@ def test_dimension_tuning_stays_reachable_without_overflow(browser,width,height,
         assert page.script_errors==[]
     finally:
         page.close()
+
+
+def test_create_rules_do_not_invalidate_every_descendant_on_svg_insertion():
+    # Chromium merges :has() invalidation sets. A universal child (even
+    # narrowed by :not) makes a wheel tick in Chronicle restyle the whole
+    # workspace. Name the children or use sibling selectors instead.
+    css = (WEB / "create-workspace.css").read_text(encoding="utf-8")
+    assert not re.search(r":has\([^{}]+?\)\s*>\s*(?:\*|:not\()", css)

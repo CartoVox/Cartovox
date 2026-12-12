@@ -7007,7 +7007,9 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   .ring-steps .ring-source:has(> .ring-picker:not([hidden])) {
     grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(220px, 320px); align-items: start;
   }
-  .ring-steps .ring-source:has(> .ring-picker:not([hidden])) > :not(.ring-picker) { grid-column: 1; }
+  /* Name the controls. A universal child after :has() invalidates the whole
+     document on unrelated SVG edits, including every Chronicle zoom. */
+  .ring-steps .ring-source:has(> .ring-picker:not([hidden])) > :is(legend, label, .field-note) { grid-column: 1; }
   .ring-steps .ring-source > .ring-picker { grid-column: 2; grid-row: 1 / span 8; }
   .ring-depth { display: flex; justify-content: flex-end; }
   .ring-steps .ring-depth label:has(.planar-hint),
@@ -7343,7 +7345,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 
 @layer overrides {
   /* Start is a sibling of the Describe stage and floats over it on laptops. */
-  #create-stage-describe:has(> #create-earth-card:not([hidden])) > :not(.create-stage-head, #create-earth-card),
+  #create-stage-describe > #create-earth-card:not([hidden]) ~ *,
   #tab-explorer:has(#create-earth-card:not([hidden])) > #create-start,
   #create-stage-describe:has(> #create-earth-card:not([hidden])) .create-asking-hint { display: none; }
 }

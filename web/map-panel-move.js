@@ -150,7 +150,7 @@
       if (!visible(layout)) {
         for (const e of panels.values()) if (e.external) {
           delete e.panel.dataset.panelDock;
-          e.panel.classList.remove('panel-dock-inactive');
+          e.panel.classList.toggle('panel-dock-inactive', false);
           e.shown = false;
         }
         return;
@@ -176,7 +176,7 @@
           if (!e.shown || e.side !== side) selected.set(side, e.key);
         } else {
           delete e.panel.dataset.panelDock;
-          e.panel.classList.remove('panel-dock-inactive');
+          e.panel.classList.toggle('panel-dock-inactive', false);
         }
         e.panel.classList.toggle('is-panel-moved', shown && Boolean(placeOf(e).dock || placeOf(e).x || placeOf(e).y));
         e.shown = shown;
@@ -270,7 +270,7 @@
         const wantedY = Number.isFinite(p.y) ? p.y + (legacy ? legacy.top : area.top) : lane.top + (lane.height - h) / 2;
         const x = clamp(wantedX, lane.left, lane.right - w);
         const dy = clamp(wantedY, lane.top, lane.bottom - h);
-        e.panel.dataset.panelDock = 'floating'; e.panel.classList.remove('panel-dock-inactive');
+        e.panel.dataset.panelDock = 'floating'; e.panel.classList.toggle('panel-dock-inactive', false);
         position(e.panel, rect(x, dy, w, h));
       }
       // A dock may switch edges without changing either element's width.

@@ -35,6 +35,18 @@ def test_multitrack_timeline_opens_zooms_and_toggles_swimlanes(atlas_page):
     page.locator("#mt-zoom-in").click()
     expect(svg.locator(".mt-axis-label").first).to_contain_text("d")
 
+    # Dock observers must settle even when their map is behind the chart.
+    # Removing an absent class on every frame wakes the observer again.
+    assert page.evaluate("""async () => {
+      const panels = document.querySelectorAll('.world-panel-external');
+      let writes = 0;
+      const observer = new MutationObserver(records => { writes += records.length; });
+      for (const panel of panels) observer.observe(panel, {attributeFilter: ['class']});
+      for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+      observer.disconnect();
+      return writes;
+    }""") == 0
+
     # A trackpad can deliver several deltas before the display advances.
     # All affect the time range, with one SVG rebuild for that frame.
     first, final, rebuilds, inserted = svg.evaluate("""async chart => {
