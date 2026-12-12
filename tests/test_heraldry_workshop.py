@@ -123,3 +123,22 @@ def test_opt_in_generation_is_stable_and_variation_preserves_the_authors_words()
     original = spec(ornaments={"motto":"Keep me"},charge={"kind":"rose","tincture":"or"})
     variation = workshop.design(8,{},original)
     assert original != variation and original["ornaments"] == variation["ornaments"]
+
+
+def test_localized_terms_and_workshop_preview_exports():
+    from studio_routes.world_actions import post_arms_preview
+    from world.ui_text import catalog
+    o = h.options()
+    for code in ("de","fr","es","pt","pl"):
+        messages = catalog(code)
+        for group in ("charges","shapes","ordinaries","divisions","groups","helms","coronets","compartments"):
+            for key in o[group]:
+                label = key[0].upper()+key[1:]
+                assert label in messages or label+"|arms" in messages,(code,key)
+    s = spec(charge={"kind":"lion passant","tincture":"or"})
+    assert "Schreitender Löwe" in h.blazons(s)["de"]
+    for action in ("random","variation"):
+        result = post_arms_preview("w","",{"spec":s,"action":action},None)
+        assert result.body["valid"] and result.body["spec"] != s
+    result = post_arms_preview("w","",{"spec":s,"format":"png"},None)
+    assert Image.open(io.BytesIO(result.body)).size == (800,960)

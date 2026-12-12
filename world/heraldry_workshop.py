@@ -27,6 +27,7 @@ def options():
     return {"shapes": [*h.SHAPES, *geo.SHIELDS], "divisions": [*h.DIVISIONS, *geo.DIVISIONS],
             "ordinaries": [*h.ORDINARIES, *geo.ORDINARIES], "lines": list(geo.LINES),
             "charges": list(CHARGES), "groups": art.GROUPS, "counts": geo.COUNTS,
+            "motifs": {k: art.DRAWINGS.get(k) or (h._charge_path(k),) for k in CHARGES},
             "arrangements": list(ARRANGEMENTS), "helms": RANKS, "coronets": CORONETS,
             "compartments": COMPARTMENTS, "on": ON,
             "tinctures": [{"id": k, "colour": v, "metal": k in h.METALS} for k,v in h.TINCTURES.items()]
@@ -142,7 +143,7 @@ def design(seed, context, base=None):
         if "charge" in spec:
             spec["charge"] = {**spec["charge"], "kind": rng.choice([k for k in CHARGES if k != spec["charge"]["kind"]])}
         else:
-            spec["shape"] = rng.choice([k for k in options()["shapes"] if k != spec["shape"]])
+            spec["shape"] = rng.choice([k for k in (*h.SHAPES,*geo.SHIELDS) if k != spec["shape"]])
         if "ordinary" in spec:
             spec["ordinary"] = {**spec["ordinary"], "line": line}
         elif spec["field"]["division"] != "plain":
@@ -154,11 +155,11 @@ def design(seed, context, base=None):
         a,b = b,a
     if rng.random() < .08:
         a = rng.choice(tuple(FURS))
-    spec = {"version": 2, "shape": weighted(h.SHAPES, options()["shapes"]),
+    spec = {"version": 2, "shape": weighted(h.SHAPES, (*h.SHAPES,*geo.SHIELDS)),
             "field": {"division": "plain", "tinctures": [a]}}
     style = rng.random()
     if style < .36:
-        division = weighted(h.DIVISIONS[1:], options()["divisions"][1:])
+        division = weighted(h.DIVISIONS[1:], (*h.DIVISIONS[1:],*geo.DIVISIONS))
         inks = [a,b]
         if division.startswith("tierced") or division == "per pall inverted":
             inks.append(rng.choice([t for t in h.COLOURS if t not in inks]))
@@ -166,7 +167,7 @@ def design(seed, context, base=None):
         if division in geo.COUNTS:
             spec["field"]["count"] = rng.choice(geo.COUNTS[division])
     elif style < .7:
-        kind = weighted(h.ORDINARIES, options()["ordinaries"])
+        kind = weighted(h.ORDINARIES, (*h.ORDINARIES,*geo.ORDINARIES))
         spec["ordinary"] = {"kind": kind, "line": line, "tincture": b}
         if kind in ON:
             b = a

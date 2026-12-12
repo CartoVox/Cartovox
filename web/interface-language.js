@@ -22,7 +22,7 @@
   function catalog(value,language) {
     if(!value || value.locale!==language || !value.messages || typeof value.messages!=='object' || Array.isArray(value.messages)) throw Error('Unsupported interface language catalog');
     const messages=Object.create(null),entries=Object.entries(value.messages);
-    if(entries.length>40000) throw Error('Interface language catalog is too large');
+    if(entries.length>45000) throw Error('Interface language catalog is too large');
     for(const [key,text] of entries) {
       if(typeof text!=='string' || !key || key.length>2000 || text.length>4000 || /[<>\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text) || tokens(key)!==tokens(text) || !chooses(key,text)) throw Error('Invalid interface message');
       messages[key]=text;

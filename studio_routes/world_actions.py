@@ -55,7 +55,7 @@ def post_flags_preview(_world_id: str, _world_dir: str, body: Body,
 
 
 def post_arms_preview(_world_id: str, _world_dir: str, body: Body,
-                      _context: Context) -> JsonResponse:
+                      _context: Context) -> RouteResponse:
     """Draw an author's arms design, or say which rule it breaks.
 
     A design heraldry does not allow is a normal answer while an author is
@@ -64,7 +64,20 @@ def post_arms_preview(_world_id: str, _world_dir: str, body: Body,
     """
     from world import heraldry
     try:
-        spec = heraldry.clean_spec(body.get("spec"))
+        if body.get("action") in ("random", "variation"):
+            from secrets import randbits
+            seed = randbits(32)
+            if body["action"] == "variation":
+                from world.heraldry_workshop import design
+                spec = design(seed, {}, heraldry.clean_spec(body.get("spec")))
+            else:
+                spec = heraldry.design(seed, {}, expanded=True)
+        else:
+            spec = heraldry.clean_spec(body.get("spec"))
+        if body.get("format") == "png":
+            from studio_routes.parsers import BinaryResponse
+            from world.heraldry_png import png
+            return BinaryResponse(png(spec, 800), "image/png")
     except ValueError as exc:
         return JsonResponse({"valid": False, "reason": str(exc)})
     return JsonResponse({"valid": True, "spec": spec, "blazon": heraldry.blazon(spec),

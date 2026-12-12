@@ -87,7 +87,7 @@ def catalogs(source_bytes=None):
             # A key with its context ("Plates|tectonic") reads in English
             # as the word alone.
             result['en'][row[0]]=plain(row[0])
-    if len(result["en"])>40000:raise ValueError('Interface language catalog is too large')
+    if len(result["en"])>45000:raise ValueError('Interface language catalog is too large')
     # Validate every locale before a normal build writes its first file.
     for language,messages in result.items():catalog_body(language,messages)
     return result
