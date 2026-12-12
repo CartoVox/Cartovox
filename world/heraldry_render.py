@@ -79,10 +79,10 @@ class Vector:
         return f'<path d="{d}"{placed} fill-rule="evenodd" clip-rule="evenodd"'
 
     @contextmanager
-    def clip(self, parts, at=None):
+    def clip(self, parts, placements=(None,)):
         self.seq += 1
         key = f"{self.uid}-{self.seq}"
-        paths = "".join(self.element(d, at)+"/>" for d in parts)
+        paths = "".join(self.element(d, at)+"/>" for at in placements for d in parts)
         self.body.append(f'<defs><clipPath id="{key}">{paths}</clipPath></defs><g clip-path="url(#{key})">')
         yield
         self.body.append("</g>")
@@ -123,25 +123,40 @@ class Raster:
         self.image = Image.new("RGBA", (width*3, round(width*1.2)*3))
         self.stack = []
 
-    def mask(self, parts, at):
+    def mask(self, parts, placements):
         from PIL import Image, ImageChops, ImageDraw
         from .heraldry_png import subpaths
-        mask = Image.new("1",self.image.size)
-        x,y,s,t = at or (0,0,1,1)
-        for d in parts:
-            one = Image.new("1", self.image.size)
-            for poly in subpaths(d):
-                layer = Image.new("1", self.image.size)
-                ImageDraw.Draw(layer).polygon([((x+i*s-self.x)*self.scale, (y+j*t-self.y)*self.scale)
-                                               for i,j in poly], fill=1)
-                one = ImageChops.logical_xor(one, layer)
-            mask = ImageChops.logical_or(mask, one)
+        # Union the repeated figures before colouring them. Plain silhouettes
+        # need one canvas even for a field strewn with hundreds of petals.
+        mask = Image.new("1", self.image.size)
+        draw = ImageDraw.Draw(mask)
+        shapes = [subpaths(d) for d in parts]
+        for at in placements:
+            x,y,s,t = at or (0,0,1,1)
+            for shape in shapes:
+                polygons = [[((x+i*s-self.x)*self.scale, (y+j*t-self.y)*self.scale)
+                             for i,j in poly] for poly in shape]
+                if len(polygons) == 1:
+                    draw.polygon(polygons[0],fill=1)
+                    continue
+                # Even-odd holes must only cut out their own figure. Limit
+                # temporary masks to the figure's bounds, including overhangs.
+                x0 = math.floor(min(u for poly in polygons for u,v in poly))
+                y0 = math.floor(min(v for poly in polygons for u,v in poly))
+                w = math.ceil(max(u for poly in polygons for u,v in poly))-x0+1
+                h = math.ceil(max(v for poly in polygons for u,v in poly))-y0+1
+                one = Image.new("1",(w,h))
+                for poly in polygons:
+                    layer = Image.new("1", one.size)
+                    ImageDraw.Draw(layer).polygon([(u-x0,v-y0) for u,v in poly],fill=1)
+                    one = ImageChops.logical_xor(one, layer)
+                mask.paste(1, (x0,y0,x0+w,y0+h), one)
         return mask
 
     @contextmanager
-    def clip(self, parts, at=None):
+    def clip(self, parts, placements=(None,)):
         from PIL import ImageChops
-        mask = self.mask(parts, at)
+        mask = self.mask(parts, placements)
         self.stack.append(ImageChops.logical_and(self.stack[-1], mask) if self.stack else mask)
         yield
         self.stack.pop()
@@ -150,7 +165,7 @@ class Raster:
         from PIL import ImageChops, ImageDraw
         from .heraldry import TINCTURES
         from .heraldry_png import subpaths
-        mask = self.mask(parts, at)
+        mask = self.mask(parts, (at,))
         if self.stack:
             mask = ImageChops.logical_and(self.stack[-1], mask)
         def paste(ink, m):
@@ -217,10 +232,24 @@ def placements(shape, ordinary, line, arrangement):
     targets = {"one": [(100,111)], "two": [(100,67),(100,158)], "two in fess": [(54,110),(146,110)],
                "three": [(57,66),(143,66),(100,158)], "four": [(57,65),(143,65),(57,153),(143,153)]}[arrangement]
     radius = {1:69,2:40,3:36,4:33}[len(targets)]
-    if ordinary == "chief" and len(targets) > 1:
-        targets = [(200*(i+.5)/len(targets),35) for i in range(len(targets))]
     if ordinary in workshop.ON:
         radius = min(radius, (31 if len(targets)==1 else 21))
+    if ordinary in ("canton", "quarter", "chief", "billet", "inescutcheon"):
+        # Pack the requested arrangement *inside* a small ordinary. Mapping
+        # the full shield's targets directly onto a canton piles them up in
+        # its lower corner, and a chief needs two rows for a quarterly set.
+        left, top, w, h = cv2.boundingRect(cloth.astype("uint8"))
+        cols = 1 if arrangement in ("one", "two") else 2
+        rows = 1 if arrangement in ("one", "two in fess") else 2
+        radius = min(radius, .46*w/cols, .46*h/rows)
+        targets = [(left + w*(.5 if x == 100 else .25 if x < 100 else .75),
+                    top + h*(.5 if rows == 1 else .25 if y < 110 else .75)) for x,y in targets]
+    if ordinary == "cross" and len(targets) >= 3:
+        targets = [(55,120),(145,120),(100,168)]
+        if arrangement == "four":
+            targets.append((100,72))
+    if ordinary == "saltire" and len(targets) == 3:
+        targets = [(50,70),(150,70),(100,120)]
     yy,xx = np.ogrid[:240,:200]
     spots = []
     clearance = cv2.distanceTransform(cloth.astype("uint8"),cv2.DIST_L2,5)
@@ -256,26 +285,22 @@ def shield(canvas, spec):
         if charge := spec.get("charge"):
             kind = charge["kind"]
             spots = placements(spec["shape"], ordinary.get("kind"),ordinary.get("line"),charge["arrangement"])
-            def charges(colour):
-                for x,y,s in spots:
-                    if colour in workshop.FURS:
-                        with canvas.clip(motif(kind),(x,y,s,s)):
-                            canvas.paint([border],colour)
-                    else:
-                        canvas.paint(motif(kind),colour,(x,y,s,s))
-            def layer():
+            with canvas.clip(motif(kind), [(x,y,s,s) for x,y,s in spots]):
                 if charge["tincture"] == "counterchanged":
-                    charges(inks[1])
+                    canvas.paint([border],inks[1])
                     for i,d in enumerate(pieces):
-                        with canvas.clip([d]):
-                            charges(inks[(i+2)%len(inks)])
+                        canvas.paint([d],inks[(i+2)%len(inks)])
                 else:
-                    charges(proper(kind) if charge["tincture"] == "proper" else charge["tincture"])
-            if charge["arrangement"] == "semé" and ordinary:
-                with canvas.clip(figure if ordinary["kind"] in workshop.ON else [border+"".join(figure)]):
-                    layer()
-            else:
-                layer()
+                    ink = proper(kind) if charge["tincture"] == "proper" else charge["tincture"]
+                    if not ordinary:
+                        canvas.paint([border],ink)
+                    elif ordinary["kind"] in workshop.ON:
+                        canvas.paint(figure,ink)
+                    else:
+                        # The ordinary sits over the strewn field. Repaint it
+                        # within the clip so even interlaced frets stay intact.
+                        canvas.paint([border],ink)
+                        canvas.paint(figure,ordinary["tincture"])
     canvas.paint([border],"none",stroke=4)
 
 

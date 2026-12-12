@@ -142,3 +142,17 @@ def test_localized_terms_and_workshop_preview_exports():
         assert result.body["valid"] and result.body["spec"] != s
     result = post_arms_preview("w","",{"spec":s,"format":"png"},None)
     assert Image.open(io.BytesIO(result.body)).size == (800,960)
+
+
+def test_small_ordinaries_preserve_two_rows_and_strewn_fur_uses_one_mask():
+    from world.heraldry_render import placements
+    for ordinary in ("canton","quarter","chief","billet","inescutcheon"):
+        a,b,c,d = placements("heater",ordinary,"plain","four")
+        assert max(a[1],b[1]) < min(c[1],d[1])
+        assert max(a[0],c[0]) < min(b[0],d[0])
+    s = spec(charge={"kind":"snowflake","arrangement":"semé","tincture":"ermine"})
+    root = valid(s)
+    assert len(root.findall(".//{*}clipPath")) == 2
+    assert len(root.findall(".//{*}pattern")) == 1
+    img = pixels(s)
+    assert np.count_nonzero(img[:,:,0] > 180)>150
