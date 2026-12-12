@@ -51,6 +51,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 import math
+from threading import Condition
 from typing import Any, Dict, Mapping, Optional, Tuple
 
 import numpy as np
@@ -2255,6 +2256,8 @@ MAX_FINE_CELLS = 700_000
 #: same request do not re-simulate the ground twice.
 _RECENT: Dict[tuple, Tuple[Dict[str, Any], bool]] = {}
 _RECENT_LIMIT = 6
+_WINDOW_READY = Condition()
+_BUILDING: set[tuple] = set()
 
 
 def fit_scale(bounds, scale: int, height: int, width: int,
@@ -2304,10 +2307,30 @@ def _resimulate(world_dir: str, bounds, scale: int, biomes: bool = False) -> Dic
     stamp = os.stat(data_path).st_mtime_ns if os.path.isfile(data_path) else 0
     key = (SCHEMA_VERSION, os.path.abspath(world_dir), stamp,
            tuple(round(float(value), 4) for value in bounds), int(scale))
-    cached = _RECENT.get(key)
-    if cached is not None and (cached[1] or not biomes):
-        return cached[0]
-    _RECENT.pop(key, None)
+    # A split plate requests several parts at once. Share their simulation
+    # while allowing different windows to build independently. An abandoned
+    # request releases the key so a connected reader can take its place.
+    with _WINDOW_READY:
+        _WINDOW_READY.wait_for(lambda: key not in _BUILDING)
+        cached = _RECENT.get(key)
+        if cached is not None and (cached[1] or not biomes):
+            return cached[0]
+        _BUILDING.add(key)
+    try:
+        _check_consumer()
+        result = _build_window(world_dir, bounds, scale, biomes)
+        with _WINDOW_READY:
+            if key not in _RECENT and len(_RECENT) >= _RECENT_LIMIT:
+                _RECENT.pop(next(iter(_RECENT)))
+            _RECENT[key] = (result, bool(biomes))
+        return result
+    finally:
+        with _WINDOW_READY:
+            _BUILDING.remove(key)
+            _WINDOW_READY.notify_all()
+
+
+def _build_window(world_dir: str, bounds, scale: int, biomes: bool) -> Dict[str, Any]:
     fields, cfg, _stamp = _saved_fields(world_dir)
     height, width = fields["elevation"].shape
     served = fit_scale(bounds, scale, height, width)
@@ -2329,9 +2352,6 @@ def _resimulate(world_dir: str, bounds, scale: int, biomes: bool = False) -> Dic
         courses=window_courses(world_dir, bounds, height, width, radius_km), sheet=sheet)
     _check_consumer()
     result["requested_scale"] = int(scale)
-    if len(_RECENT) >= _RECENT_LIMIT:
-        _RECENT.pop(next(iter(_RECENT)))
-    _RECENT[key] = (result, bool(biomes))
     return result
 
 

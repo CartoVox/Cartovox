@@ -1313,3 +1313,22 @@ def test_a_window_draws_the_worlds_ice_sheet_as_ice_with_no_river_on_it(tmp_path
     # Over the ice the plate is near the ice's white; without it, rock.
     over = after.shape[0] // 2, after.shape[1] // 2
     assert np.abs(after[over] - white).sum() < np.abs(before[over] - white).sum()
+
+
+def test_concurrent_parts_of_one_sharpened_plate_share_the_simulation(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from tests.professionalization_world import build_professionalization_world
+
+    world = build_professionalization_world(tmp_path)
+    start = Barrier(4)
+
+    def part():
+        start.wait(timeout=10)
+        return ds.resimulate_bounds(str(world), 20, 0, -30, 0, 2, biomes=True)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        parts = [pool.submit(part) for _ in range(4)]
+        windows = [part.result() for part in parts]
+    assert all(window is windows[0] for window in windows)
