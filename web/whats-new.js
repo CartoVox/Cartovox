@@ -50,8 +50,8 @@
         needsWorld: false,
       },
       {
-        id: 'cities', title: 'City styles',
-        text: 'Give a town a style in the City builder: Star fort, Walled medina, Castle town, Roman castrum, Grid capital or As grown. Buildings take their shape from their lot and its wealth, and a city of a million people plans in seconds.',
+        id: 'growth', title: 'Cities that grow',
+        text: 'Watch a town grow from a hamlet. In the City builder, How the city grew plays it from where it began, at a river crossing, a harbour or under a castle, through the market town and its walls to faubourgs along the roads out of the gates, then the suburbs. Towns your world’s history dates grow by its dates, and six named city styles set the plan.',
         needsWorld: true,
       },
       {
@@ -252,17 +252,22 @@
 
       /* A studio that runs in its own page (the City builder, Scene Studio):
          opened in its frame, the frame outlined and the control to start
-         with outlined inside it. */
+         with outlined inside it (the first showing of `selector`, one or a
+         list in order). */
       async function studioPage(path, frameId, selector, ticket) {
         const world = appState()?.activeWorldId;
         const opened = await context.openPage?.(`${path}${path.includes('?') ? '&' : '?'}world_id=${encodeURIComponent(world || '')}`);
         if (!opened || ticket !== showing) return;
         const frame = await until(() => visible(`#${frameId}`), ticket);
         point(frame);
+        // The first of the controls (in the order given) that is showing.
         const inner = await until(() => {
           const page = frame?.contentDocument;
-          const found = page?.querySelector?.(selector);
-          return found && found.getClientRects?.().length ? found : null;
+          for (const each of [].concat(selector)) {
+            const found = page?.querySelector?.(each);
+            if (found && found.getClientRects?.().length) return found;
+          }
+          return null;
         }, ticket);
         point(inner);
       }
@@ -288,7 +293,9 @@
           await go('explorer');
           point(await until(() => visible('#btn-create-earth'), ticket));
         },
-        cities: ticket => studioPage('/city-builder.html', 'settlement-frame', '#city-plan-style', ticket),
+        // On a world's town; a city already planned there shows its growth.
+        growth: ticket => studioPage('/city-builder.html?start=world', 'settlement-frame',
+          ['#city-growth-play', '#city-generate'], ticket),
         async family(ticket) {
           await compendium('gazetteer', ticket);
           // The page redraws when its index arrives: point after that.

@@ -9,7 +9,7 @@ pytestmark = pytest.mark.e2e
 DESTINATIONS = {
     'rings': '[data-open-planet-ring], #home-start-shapes',
     'earth': '#btn-create-earth',
-    'cities': '#settlement-frame',
+    'growth': '#settlement-frame',
     'family': '[data-family-chart], #gazetteer-search',
     'arms': '#btn-open-arms',
     'stars': '#sky-edit-system, #sky-title',
@@ -50,9 +50,9 @@ def test_release_tour_destinations(atlas_page):
         highlighted = page.locator(', '.join(selector.strip() + '.route-highlight:visible'
                                              for selector in targets.split(',')))
         expect(highlighted.first, f'{feature} should point to {targets}').to_be_visible(timeout=12_000)
-        if feature in ('cities', 'scenes'):
+        if feature in ('growth', 'scenes'):
             # Inside the frame, the control to start with is outlined too.
             frame = page.frame_locator(targets)
-            inner = '#city-plan-style' if feature == 'cities' else '.scene-quick-start-choice, .scene-starters'
+            inner = '#city-growth-play, #city-generate' if feature == 'growth' else '.scene-quick-start-choice, .scene-starters'
             expect(frame.locator(', '.join(s.strip() + '.route-highlight' for s in inner.split(','))).first
                    ).to_be_attached(timeout=12_000)
