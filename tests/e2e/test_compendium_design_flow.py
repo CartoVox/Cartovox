@@ -1,5 +1,6 @@
 """The desktop Compendium keeps its real navigation and editing workflows."""
 import json
+from urllib.parse import parse_qs, urlsplit
 import pytest
 from compendium_helpers import open_compendium_section, open_compendium_transfers, open_gazetteer_entry
 
@@ -140,3 +141,22 @@ def _check_overview_question(atlas_page):
     assert form.locator('textarea').input_value() == 'A draft answer in the new overview'
     form.locator('a[href^="#atlas-answer-cancel-"]').click()
     assert card.locator('a[href^="#atlas-question-edit-"]').is_visible()
+
+
+def test_featured_realm_waits_for_its_card_before_building_a_dossier(atlas_page):
+    page = atlas_page.page
+    held = []
+    requests = []
+    page.route('**/gazetteer/cards', lambda route: held.append(route))
+    page.route('**/arms/test.svg', lambda route: route.fulfill(
+        content_type='image/svg+xml', body='<svg xmlns="http://www.w3.org/2000/svg"/>'))
+    page.on('request', lambda request: requests.append(request.url))
+    page = open_desk(atlas_page)
+    featured = page.locator('.compendium-home-featured[data-featured]')
+    featured.wait_for()
+    realm = featured.get_attribute('data-featured')
+    assert held
+    held[0].fulfill(json={'cards': {realm: {'arms': 'arms/test.svg', 'facts': []}}})
+    featured.locator('img[src$="/arms/test.svg"]').wait_for(state='attached')
+    assert not any('/gazetteer/entry?' in url and parse_qs(urlsplit(url).query).get('id') == [realm]
+                   for url in requests)

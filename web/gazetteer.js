@@ -1269,7 +1269,7 @@
     }
     /* A link's hover card: the entry it names, then its dossier's first
        facts once read (dossiers are kept per world for the next hover). */
-    const preview = { timer: 0, node: null, card: null, id: '', dossiers: new Map(), cards: new Map(), cardsKey: '' };
+    const preview = { timer: 0, node: null, card: null, id: '', dossiers: new Map(), cards: new Map(), cardsKey: '', cardsRead: null };
     const PREVIEW_DELAY_MS = 450;
     const PREVIEW_LINKS = '.ms-chip[data-gazetteer-id], [data-wikilink], [data-gazetteer-open], [data-compendium-open]';
 
@@ -1365,15 +1365,16 @@
        its arms and facts at once rather than waiting for the dossier. */
     function loadCards(worldId, revision) {
       const key = `${worldId}\n${revision}`;
-      if (preview.cardsKey === key) return;
+      if (preview.cardsKey === key) return preview.cardsRead;
       preview.cardsKey = key;
       preview.cards = new Map();
       // Dossiers read before a rebuild may name arms and figures it removed.
       preview.dossiers.clear();
-      json(`/api/worlds/${encodeURIComponent(worldId)}/gazetteer/cards`).then(result => {
+      preview.cardsRead = json(`/api/worlds/${encodeURIComponent(worldId)}/gazetteer/cards`).then(result => {
         if (!result.ok || preview.cardsKey !== key || !result.body?.cards) return;
         preview.cards = new Map(Object.entries(result.body.cards));
       }).catch(() => {});
+      return preview.cardsRead;
     }
 
     /* The id a bare name answers to, from the loaded index; null until the
@@ -2642,14 +2643,20 @@
         if (src && slot) slot.innerHTML = `<img src="${escapeHtml(src)}" alt="${escapeHtml(sayAll(arms).label || '')}">`;
       };
       if (preview.dossiers.has(id)) { fill(preview.dossiers.get(id)); return; }
-      // The realm's card has its arms already, without its whole dossier.
-      const card = preview.cards.get(id);
-      if (card?.arms) {
-        fill({ figures: [{ kind: 'arms', path: card.arms, label: t('Arms of {name}', { name: featured.querySelector('h3')?.textContent || '' }) }] });
-        return;
-      }
-      json(`/api/worlds/${encodeURIComponent(worldId)}/gazetteer/entry?id=${encodeURIComponent(id)}`).then(result => {
-        if (!result.ok || !Array.isArray(result.body?.sections) || state.activeWorldId !== worldId) return;
+      // The index may already be visible while its lighter pointer cards are
+      // still arriving. An absent coat of arms is also a complete card.
+      const revision = currentRevision();
+      loadCards(worldId, revision).then(async () => {
+        if (!featured.isConnected || state.activeWorldId !== worldId || currentRevision() !== revision) return;
+        const card = preview.cards.get(id);
+        if (card) {
+          if (card.arms) fill({ ring_id: card.ring_id, figures: [{ kind: 'arms', path: card.arms,
+            label: t('Arms of {name}', { name: featured.querySelector('h3')?.textContent || '' }) }] });
+          return;
+        }
+        const result = await json(`/api/worlds/${encodeURIComponent(worldId)}/gazetteer/entry?id=${encodeURIComponent(id)}`);
+        if (!result.ok || !Array.isArray(result.body?.sections) || state.activeWorldId !== worldId
+            || currentRevision() !== revision) return;
         preview.dossiers.set(id, result.body);
         if (featured.isConnected) fill(result.body);
       }).catch(() => {});
