@@ -199,13 +199,13 @@ def lifelines(world_dir: str) -> dict[str, Any]:
     listed when it has a Year and names a character with a page, by name or
     alias, as its point of view or among its characters.
     """
-    from ..family import graph
+    from ..family import world_graph
     from .base import MANIFEST_NAME
     from .characters import list_characters
     from .scenes import scene_rows
     from .storage import _novels_root
     pages = list_characters(world_dir)
-    kin = graph(pages)["people"]
+    kin = world_graph(world_dir, pages)["people"]
     people, lookup = [], {}
     for page in pages:
         fields = page.get("fields") or {}

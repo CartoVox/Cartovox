@@ -84,9 +84,8 @@ def graph(world_dir: str) -> Dict[str, Any]:
 
     # Families, from the character pages.
     try:
-        from .family import graph as family_graph
-        from .manuscript.characters import list_characters
-        kin = family_graph(list_characters(world_dir))
+        from .family import world_graph
+        kin = world_graph(world_dir)
     except (OSError, ValueError):
         kin = {"people": {}, "parents": {}, "spouses": {}}
 

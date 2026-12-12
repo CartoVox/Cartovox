@@ -67,6 +67,45 @@ def graph(characters: Iterable[Mapping[str, Any]]) -> Dict[str, Any]:
     return {"people": people, "parents": parents, "spouses": {key: sorted(value) for key, value in spouses.items()}}
 
 
+def edge_key(kind, first, second):
+    if kind in {"spouse", "sibling"}:
+        first, second = sorted((first, second))
+    return kind, first, second
+
+
+def world_graph(world_dir, characters=None):
+    """Combine written kin with the Dynasty studio's members, identified by stable ID."""
+    from .dynasty import _clean_member_overlay, _load_saved
+    from .manuscript.characters import list_characters
+
+    g = graph(list_characters(world_dir) if characters is None else characters)
+    records = {key: _clean_member_overlay(key, raw)
+               for key, raw in _load_saved(world_dir)["members"].items() if isinstance(raw, Mapping)}
+    g["relations"] = {}
+    for key, row in records.items():
+        if row["deleted"] or key in g["people"] or not row["name"]:
+            continue
+        g["people"][key] = {"id": key, "name": row["name"], "page": False, "dynasty": True,
+                            "house": row["cadet_house"] or row["house"], "born": row["born"], "died": row["died"]}
+    for key, row in records.items():
+        if row["deleted"] or key not in g["people"]:
+            continue
+        for field, kind in (("parents", "parent"), ("spouses", "spouse")):
+            for other in row[field]:
+                if other not in g["people"] or records.get(other, {}).get("deleted"):
+                    continue
+                adjacent = g[field].setdefault(key, [])
+                if other in adjacent:
+                    continue
+                adjacent.append(other)
+                if kind == "spouse":
+                    g[field].setdefault(other, []).append(key)
+                relation = g["relations"][edge_key(kind, other, key)] = {"source": "dynasty"}
+                if kind == "parent" and row["branch"] == "illegitimate":
+                    relation["status"] = "illegitimate"
+    return g
+
+
 def children_of(g: Mapping[str, Any], key: str) -> List[str]:
     return sorted((child for child, parents in g["parents"].items() if key in parents),
                   key=lambda child: _order(g, child))
@@ -129,6 +168,9 @@ def tree(g: Mapping[str, Any], key: str, up: int = 2, down: int = 2, *,
              for child in generation for parent in g["parents"].get(child) or [] if parent in generation]
     edges += [{"from": a, "to": b, "kind": "spouse"} for a in generation for b in g["spouses"].get(a) or []
               if b in generation and a < b]
+    metadata = g.get("relations", {})
+    for edge in edges:
+        edge.update(metadata.get(edge_key(edge["kind"], edge["from"], edge["to"]), {}))
     nodes = [{**g["people"][person], "generation": level} for person, level in generation.items()]
     nodes.sort(key=lambda node: (node["generation"], _order(g, node["id"])))
     return {"root": key, "nodes": nodes, "edges": edges, "more_up": more_up, "more_down": more_down}

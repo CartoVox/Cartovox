@@ -6597,8 +6597,8 @@ def _character_dossier(world: _World, fid: str) -> Dict[str, Any]:
         dossier.setdefault("related", []).append(related_faith)
     dossier["sections"].append(_section("person", Text("The person"), facts))
     # The family the character pages write down (world/family.py).
-    from .family import graph, relatives, tree
-    kin = graph(list_characters(world.dir))
+    from .family import world_graph, relatives, tree
+    kin = world_graph(world.dir)
     related = relatives(kin, fid)
     people = kin["people"]
     name = lambda key: (str(people[key]["name"]) if people[key]["page"]  # noqa: E731

@@ -106,3 +106,22 @@ def test_chart_portrait_stays_in_the_vault(tmp_path):
     (tmp_path / "outside.png").touch()
     create_character(str(tmp_path), "Solo", {}, summary="![local](../../outside.png) ![remote](https://example.org/a.png)")
     assert read(str(tmp_path), "Solo")["nodes"][0]["portrait"] == ""
+
+
+def test_dynasty_kin_joins_pages_by_id_without_overwriting_authored_relations(tmp_path):
+    import json
+    from world.family_chart import read
+    from world.manuscript.characters import create_character
+    create_character(str(tmp_path), "Rue", {"spouses": "Lin"})
+    create_character(str(tmp_path), "Lin")
+    path = tmp_path / "dynasties.json"
+    path.write_text(json.dumps({"members": {"Rue": {"spouses": ["Lin", "noble-1"]},
+                                           "noble-1": {"name": "Tam", "house": "Reed"},
+                                           "noble-2": {"name": "Kit", "parents": ["Rue"], "branch": "illegitimate"}}}))
+    before = path.read_bytes()
+    chart = read(str(tmp_path), "Rue")
+    people = {n["id"]: n for n in chart["nodes"]}
+    assert people["noble-1"]["name"] == "Tam" and not people["noble-1"]["page"]
+    assert {e["to"] for e in chart["edges"] if e.get("source") == "dynasty"} == {"noble-1", "noble-2"}
+    assert next(e for e in chart["edges"] if e["kind"] == "parent")["status"] == "illegitimate"
+    assert path.read_bytes() == before

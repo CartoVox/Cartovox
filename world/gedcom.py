@@ -88,12 +88,12 @@ def families(g: Mapping[str, Any]) -> List[Dict[str, Any]]:
 
 def export(world_dir: str, world_name: str = "") -> str:
     """Every family the character pages name, as a GEDCOM 5.5.1 file."""
-    from .family import graph
+    from .family import world_graph
     from .manuscript.characters import list_characters
     characters = list_characters(world_dir)
     fields = {row["id"]: row.get("fields") or {} for row in characters}
     paths = {row["id"]: row.get("path") or "" for row in characters}
-    g = graph(characters)
+    g = world_graph(world_dir, characters)
     people = g["people"]
     # Only people in a family go in a family file; a lone page is not a tree.
     kin = {key for key, value in g["parents"].items() if value} | {p for v in g["parents"].values() for p in v}

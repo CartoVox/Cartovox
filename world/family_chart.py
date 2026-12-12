@@ -54,7 +54,7 @@ def layout(chart):
 
 def read(world_dir, person, up=2, down=2):
     pages = list_characters(world_dir)
-    g = family.graph(pages)
+    g = family.world_graph(world_dir, pages)
     chart = layout(family.tree(g, person, max(0, up), max(0, down), include_siblings=True))
     paths = {p["id"]: p["path"] for p in pages}
     for node in chart["nodes"]:
