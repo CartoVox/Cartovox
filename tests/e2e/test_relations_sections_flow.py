@@ -154,7 +154,7 @@ def test_gedcom_download_can_be_selected_and_imported(province_page, tmp_path):
     expect(plan).to_contain_text("Alba Keller")
     page.locator("#relations-gedcom-apply").click()
     expect(plan).to_be_empty()
-    expect(page.locator("#relations-export-status")).to_contain_text("Made 1 character pages")
+    expect(page.locator("#relations-export-status")).to_contain_text("Made 1 character page and filled 0.")
     assert world_graph(world)["people"]["Alba Keller"]["page"]
     reader.set_input_files(file)
     expect(plan).to_contain_text("New character pages: 0")
@@ -173,7 +173,7 @@ def test_replacing_a_gedcom_preview_retires_the_previous_import(province_page, t
         reader.set_input_files(path)
 
     choose("Alba")
-    expect(plan).to_contain_text("Alba.ged")
+    expect(plan).to_contain_text("Alba.ged: 1 person in 0 families.")
     # Hold a replacement in flight, then choose a third file.
     held = []
     page.route("**/family-tree/gedcom", lambda route: held.append(route), times=1)

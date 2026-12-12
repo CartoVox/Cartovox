@@ -318,11 +318,11 @@
           <div class="relations-filters">${kinds}
             <label data-i18n="Friendly ties"><input type="checkbox" id="relations-friendly"${friendly ? ' checked' : ''}> Friendly ties</label></div>
           <div class="relations-filters">${focusControl}</div>
-          ${nodes.length ? `<svg id="relations-graph" class="relations-graph" viewBox="${view.x.toFixed(1)} ${view.y.toFixed(1)} ${view.w.toFixed(1)} ${view.h.toFixed(1)}" role="group" aria-label="${escapeHtml(t('Web of relations: {names} names, {ties} ties', {names: nodes.length, ties: edges.length}))}">
+          ${nodes.length ? `<svg id="relations-graph" class="relations-graph" viewBox="${view.x.toFixed(1)} ${view.y.toFixed(1)} ${view.w.toFixed(1)} ${view.h.toFixed(1)}" role="group" aria-label="${escapeHtml(t('Web of relations: {names} {names|one:name|other:names}, {ties} {ties|one:tie|other:ties}', {names: nodes.length, ties: edges.length}))}">
             <defs><marker id="relations-arrow" viewBox="0 0 10 10" refX="16" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M0,0 L10,5 L0,10 Z" fill="#b8b2a2"/></marker></defs>${lines}${dots}</svg>`
             : `<p class="side-note" id="relations-graph-status">${escapeHtml(data.error || (section ? t('Nothing is in this section yet.') : t('Nothing is tied to anything yet.')))}</p>`}
-          <p class="side-note">${escapeHtml(t('{names} names · {ties} ties', {names: nodes.length, ties: edges.length}))}</p>
+          <p class="side-note">${escapeHtml(t('{names} {names|one:name|other:names} · {ties} {ties|one:tie|other:ties}', {names: nodes.length, ties: edges.length}))}</p>
           ${editorMarkup(everyName)}
           <div class="relations-filters relations-exports" role="group" aria-label="Export the web" data-i18n-attrs="aria-label">
             <span data-i18n="Export">Export</span>
@@ -339,7 +339,7 @@
       if (importReceipt) {
         if (importReceipt.world === state.activeWorldId) {
           const {made, filled} = importReceipt;
-          say(target, t('Made {made} character pages and filled {filled}.', {made, filled}));
+          say(target, t('Made {made} {made|one:character page|other:character pages} and filled {filled}.', {made, filled}));
           target.querySelector('#relations-export-status').focus();
         }
         importReceipt = null;
@@ -696,7 +696,7 @@
         const plan = await ask(text, false);
         if (!current()) return;
         const fills = plan.update.reduce((sum, row) => sum + Object.keys(row.fill).length, 0);
-        host.innerHTML = `<p>${escapeHtml(t('{file}: {people} people in {families} families.', {file: file.name, people: plan.people, families: plan.families}))}
+        host.innerHTML = `<p>${escapeHtml(t('{file}: {people} {people|one:person|other:people} in {families} {families|one:family|other:families}.', {file: file.name, people: plan.people, families: plan.families}))}
           ${escapeHtml(t('New character pages: {pages}. Empty fields filled on pages you have: {fills}. Nothing you have written is changed.', {pages: plan.create.length, fills}))}</p>
           ${plan.create.length ? `<p class="side-note">${escapeHtml(plan.create.slice(0, 30).map(row => row.name).join(', '))}${plan.create.length > 30 ? '…' : ''}</p>` : ''}
           ${plan.create.length || plan.update.length ? `<button type="button" class="btn btn-primary btn-sm" id="relations-gedcom-apply" data-i18n="Bring these families in">${escapeHtml(t('Bring these families in'))}</button>` : ''}
