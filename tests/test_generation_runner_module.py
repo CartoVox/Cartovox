@@ -1629,3 +1629,28 @@ def test_reveal_buttons_have_translated_hover_help_for_their_actions():
     for lang in ('de', 'es', 'fr', 'pl', 'pt'):
         messages = json.loads((WEB / 'locales' / f'{lang}.json').read_text())['messages']
         assert keys <= messages.keys()
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_an_attached_rebuild_waits_for_the_server_before_offering_cancel():
+    result = _run("""
+      let cancellable=false;
+      const controller=generationRunner.create({document,state:{},elements,
+        fetch:async()=>({ok:true,json:async()=>({status:'running',kind:'climate',
+          world_id:'w1',progress:1,cancellable,logs:[]})}),
+        interactionState:{setDisabled(button,disabled){button.disabled=disabled;}},
+        setInterval,clearInterval});
+      controller.init();
+      controller.attach('w1',{kind:'climate'});
+      const disabled=()=>elements.btnCancelGeneration.disabled;
+      const poll=timerCallbacks.get(2);
+      (async()=>{
+        const initial=disabled();
+        await poll();
+        const protectedStep=disabled();
+        cancellable=true;
+        await poll();
+        process.stdout.write(JSON.stringify({initial,protectedStep,stoppable:!disabled()}));
+      })();
+    """)
+    assert result == {"initial": True, "protectedStep": True, "stoppable": True}

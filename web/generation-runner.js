@@ -1089,7 +1089,9 @@
           elements.generationLogTerminal.innerHTML = '';
         }
         elements.btnViewGeneratedWorld?.classList?.add('hidden');
-        setCancellationAvailable(true);
+        // An attached job may be committing a protected world edit. Keep
+        // Work elsewhere available until the first poll reports cancellable.
+        setCancellationAvailable(false, false, true);
 
         context.resetDockDismissal?.();
         context.showDock?.({
