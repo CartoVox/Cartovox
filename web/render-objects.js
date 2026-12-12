@@ -505,7 +505,7 @@
     // entire scene's JSON into a new string on every edit and history step.
     const fingerprint = () => ({
       objects: objects().map(contentOf),
-      visibleLayers: JSON.stringify(studio.layers),
+      visibleLayers: JSON.stringify([studio.layers, studio.layerOrder]),
       settings: JSON.stringify([assets().map(artTools.fingerprint), studio.appearance.scene, lighting(), drawingLayers(), groupFlags(), referenceFingerprint(), clipMasks(), studio.appearance.structure_links || []]),
     });
     const sameFingerprint = (before, after, compareLayers = true) => before === after
@@ -537,11 +537,18 @@
       if (node('render-arrange-status')) node('render-arrange-status').textContent='';
       if (transformDrag) finishTransform(true);
       if (includeObjects && !studio.layers.includes('objects')) studio.layers.push('objects');
+      const previousLayers = signature?.visibleLayers;
       signature = fingerprint();
       // The recipe editor asks this editor to refresh when told of a change;
       // it has just been drawn, so that request is already met.
       committing = true;
-      try { render(signature, false); revealSelected(); renderLayers(); changed(); } finally { committing = false; }
+      try {
+        render(signature, false);
+        revealSelected();
+        // Adding artwork can enable layers, but moving it leaves the stack alone.
+        if (previousLayers !== signature.visibleLayers) renderLayers();
+        changed();
+      } finally { committing = false; }
     }
     function restore(value) {
       studio.appearance.scene = value.scene;
@@ -1824,12 +1831,15 @@
         const label = node(id)?.closest('label');
         if (label) label.hidden = !units;
       }
-      for (const mark of doc.querySelectorAll('[data-scene-size-unit-suffix]')) {
+      // Both unit labels live in the inspector. A document-wide query also
+      // walks every path and handle on the drawing for each selection or move.
+      const inspector = node('render-object-fields');
+      for (const mark of inspector.querySelectorAll('[data-scene-size-unit-suffix]')) {
         mark.hidden = !units;
         mark.textContent = units ? ` (${units.unit})` : '';
       }
       if (!units || !node('render-object-across')) return;
-      for (const mark of doc.querySelectorAll('[data-scene-size-unit]')) mark.textContent = units.unit;
+      for (const mark of inspector.querySelectorAll('[data-scene-size-unit]')) mark.textContent = units.unit;
       const size = Number(node('render-object-size').value), aspect = Number(node('render-object-aspect').value);
       if (!(size > 0) || !(aspect > 0)) return;
       // Size keeps its exact share; the measures it gives drop the float's

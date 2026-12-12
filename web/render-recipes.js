@@ -302,14 +302,17 @@
     }
     const node = id => doc.getElementById(id);
     const listeners = [];
+    const layerSettings = () => JSON.stringify([studio.layerOrder, studio.layers,
+      studio.appearance?.layer_styles, studio.appearance?.landmark_styles, studio.appearance?.division_styles]);
     function restoreHistory(value, editorContext) {
+      const previousLayers = layerSettings();
       const safe = checked({format: FORMAT, version: 1, settings: value}, studio.catalog, objectEditor?.keeper?.()).settings;
       Object.assign(studio, {base: safe.base, layers: safe.layers, appearance: safe.appearance,
         layerOrder: safe.layer_order, detail: safe.detail, resolution: value.resolution,
         textures: clone(value.textures || {})});
       objectEditor?.retainHistoryContext(editorContext);
       current = 'custom';
-      render();
+      render({keepLayers: previousLayers === layerSettings()});
       changed();
     }
     function applyDirectionSettings(value, label) {
@@ -464,12 +467,13 @@
       if (rampsStudio?.load) rampsStudio.load().then(fill).catch(() => {});
       else fill([]);
     }
-    function render() {
+    function render({keepLayers = false} = {}) {
       const catalog = studio.catalog;
       if (!catalog || !node('render-recipe')) return;
       studio.appearance ||= clone(catalog.appearance_defaults);
       studio.layerOrder ||= catalog.layers.map(x => x.id);
       if (loadedWorld !== state.activeWorldId) {
+        keepLayers = false;
         loadedWorld = state.activeWorldId;
         const saved = readStore();
         recipes = [];
@@ -506,7 +510,9 @@
       node('render-base-note').textContent = t(catalog.bases.find(x => x.id === studio.base)?.note || '');
       node('render-detail').value = studio.detail;
       node('render-detail-val').textContent = studio.detail ? t('{value} — invented grain', {value: decimalText(studio.detail.toFixed(2))}) : t('off');
-      directionEditor.render(); showcaseEditor.render(); featureLetteringEditor.render(); renderLayers(); renderCaptions(); placeEditor.render(); objectEditor.render(); rampEditor.render();
+      directionEditor.render(); showcaseEditor.render(); featureLetteringEditor.render();
+      if (!keepLayers) renderLayers();
+      renderCaptions(); placeEditor.render(); objectEditor.render(); rampEditor.render();
     }
     let landmarkCatalog = [];
     const symbols = () => [['default', t('Default')], ['circle', t('Circle')], ['square', t('Square')], ['diamond', t('Diamond')], ['triangle', t('Triangle')], ['star', t('Star')]];
