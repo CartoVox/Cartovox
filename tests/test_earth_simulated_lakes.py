@@ -86,3 +86,39 @@ def test_a_mountain_lake_does_not_dam_its_river(earth, lakes):
     index = names.index("Great Slave")
     cells = (lakes == index) & land
     assert np.median(filled[cells]) < float(levels[str(index)]) + 20.0
+
+
+BOXES = {"interior British Columbia": (49.5, 56.0, -126.0, -116.0),
+         "Canadian Shield": (47.0, 55.0, -95.0, -75.0), "Finland": (60.0, 67.0, 22.0, 31.5)}
+
+
+def _box(name):
+    south, north, west, east = BOXES[name]
+    return np.s_[int((90 - north) * 2):int((90 - south) * 2), int((west + 180) * 2):int((east + 180) * 2)]
+
+
+def test_a_lake_finer_than_the_grid_holds_no_basin(earth, lakes):
+    """Valley lakes an eighth of a cell wide filled whole cells: shotgun lakes (LK1)."""
+    grid, _ground, land, drained = earth
+    filled, _ = priority_flood(grid, drained.astype(float), land)
+    hollow = (filled - drained) > 1.0
+    # Interior BC's lakes (Okanagan, Shuswap, Quesnel) are all finer than a
+    # Quick cell: none of their cells may hold water.
+    bc = _box("interior British Columbia")
+    assert (lakes[bc] != 0).sum() > 20
+    assert hollow[bc].sum() <= 2, "interior British Columbia holds cell-sized lakes"
+    # Lake country keeps the lakes that fill its cells.
+    assert hollow[_box("Canadian Shield")].sum() >= 5
+    assert hollow[_box("Finland")].sum() >= 10
+
+
+def test_resolved_cells_round_a_lake_to_whole_cells():
+    lakes = np.zeros((4, 4), np.int32)
+    share = np.zeros((4, 4))
+    lakes[1, 1:4] = 1; share[1, 1:4] = (.9, .5, .2)  # 1.6 cells of water
+    lakes[2, 0] = 2; share[2, 0] = .3                # a lake finer than the grid
+    lakes[3, 0:2] = (3, 4); share[3, 0:2] = (.6, .1)  # mostly water, shared
+    out = oe.resolved_lake_cells(lakes, share, np.ones((4, 4), bool))
+    assert out[1].tolist() == [False, True, True, False]
+    assert not out[2, 0]
+    assert out[3, 0] and not out[3, 1]

@@ -425,6 +425,14 @@ def drain_mapped_rivers(grid, elevation, land, lake_depth, read=_asset):
         etopo = np.median(heights[start:stop])
         table[index] = max(etopo, table[index]) if str(index) in surveyed else etopo
     level = table[lakes]
+    # A lake holds a basin only in the whole cells its surveyed water fills:
+    # a valley lake an eighth of a cell wide was carved into every cell it
+    # touched, and each filled whole (interior British Columbia stood at 51
+    # thousand km2 of water for 10 thousand surveyed, in cell-shaped blobs).
+    # A lake finer than the grid still sets its river's level and outlet, as
+    # any lake does, but its cells lie flat at that level, with no bowl or
+    # rim to hold standing water: land with the river through it.
+    resolved = resolved_lake_cells(lakes, share, land)
     # A lake whose level is below the datum (Ladoga is surveyed at -10 m)
     # keeps ETOPO's basin cell by cell: carved to that level its graded
     # outlet opened it to the sea and the lake was levelled away.
@@ -464,7 +472,7 @@ def drain_mapped_rivers(grid, elevation, land, lake_depth, read=_asset):
                     np.maximum(rim, adjacent, out=rim)
         return rim
 
-    small = rim_of(lake & ~great)
+    small = rim_of(lake & resolved & ~great)
     small = np.where(wet, small, np.minimum(small, ground + RIM_LIFT_M))
     # Not across a river that only passes by: a rim on the main stem dammed
     # the Amazon behind its floodplain lakes. A river that enters a great
@@ -509,7 +517,7 @@ def drain_mapped_rivers(grid, elevation, land, lake_depth, read=_asset):
     widest = np.zeros(table.size)
     np.maximum.at(widest, lakes[lake], inner[lake])
     bowl = np.maximum(inner[lake] / np.maximum(widest[lakes[lake]], 1.0), .1)
-    bed = np.maximum(level[lake] - lake_depth * bowl, 1.0)
+    bed = np.maximum(level[lake] - lake_depth * np.where(resolved[lake], bowl, 0.0), 1.0)
     floor = np.asarray(elevation, float)[lake]
     ground[lake] = np.minimum(floor, bed)
     # Where two lakes' cells touch, the higher keeps its edge at its level:
@@ -524,8 +532,50 @@ def drain_mapped_rivers(grid, elevation, land, lake_depth, read=_asset):
                     below[0 if dy > 0 else -1] = np.inf
                 step |= lake & (other != 0) & (other != lakes) & (below < level - .5)
     ground = np.where(step, np.maximum(ground, level), ground)
-    ground = _fill_canopy_pits(grid, ground, land, lake)
+    ground = _fill_canopy_pits(grid, ground, land, lake & resolved, lake & ~resolved)
     return np.where(land, ground, elevation).astype(np.asarray(elevation).dtype)
+
+
+def resolved_lake_cells(lakes, share, land):
+    """The cells of each surveyed lake that a grid of this size can hold as water.
+
+    A lake is given its cells in order of their surveyed water, most first,
+    for as long as the water still to place fills at least half the next
+    cell: a lake's painted area is its surveyed area rounded to whole cells,
+    and a lake smaller than half a cell is finer than the grid and stays
+    land, its river running through, as a coast is read at a cell's centre.
+    A cell that is mostly water is kept whichever lakes share it. The rule scales with the grid, so a finer build resolves more and smaller
+    lakes; lake country (the Shield, Finland) keeps the many lakes that fill
+    its cells.
+    """
+    shape = lakes.shape
+    rows = np.arange(shape[0])
+    # Cell areas in a lake's own units are all that matter: shares of a cell
+    # at each latitude, with no planet radius.
+    weight = np.cos(np.deg2rad(90.0 - (rows + .5) * 180.0 / shape[0]))[:, None] * np.ones(shape)
+    held = (lakes != 0) & land
+    flat = np.flatnonzero(held)
+    if not flat.size:
+        return held
+    ids = lakes.ravel()[flat]
+    size = weight.ravel()[flat]
+    water = np.where(share.ravel()[flat] > 0, share.ravel()[flat], 0.0) * size
+    order = np.lexsort((flat, -water, ids))
+    ids, flat, size, water = ids[order], flat[order], size[order], water[order]
+    starts = np.r_[0, np.flatnonzero(np.diff(ids)) + 1]
+    keep = np.zeros(flat.size, bool)
+    for start, stop in zip(starts, np.r_[starts[1:], ids.size]):
+        left = float(water[start:stop].sum())
+        for k in range(start, stop):
+            if left < .5 * size[k]:
+                break
+            keep[k] = True
+            left -= size[k]
+    out = np.zeros(lakes.size, bool)
+    out[flat[keep]] = True
+    # A cell mostly under water is water whichever lakes share it: lake
+    # country's cells hold many lakes, none of which alone fills half.
+    return out.reshape(shape) | (held & (share >= .5))
 
 
 #: Touching surveyed lakes with this much surveyed water together (km2) lift every neighbour to their rim.
@@ -576,8 +626,13 @@ def _open_estuaries(grid, ground, land, lake, down):
     return out.reshape(land.shape)
 
 
-def _fill_canopy_pits(grid, ground, land, lake):
-    """Fill shallow hollows to their spill height, round any surveyed lake in them."""
+def _fill_canopy_pits(grid, ground, land, lake, finer=None):
+    """Fill shallow hollows to their spill height, round any surveyed lake in them.
+
+    A hollow whose only surveyed water is finer than the grid (``finer``) is
+    filled whatever its depth: the valley it averages into holds a river,
+    not a cell of standing water.
+    """
     import cv2
     from .hydrography import priority_flood
     filled, _ = priority_flood(grid, ground, land)
@@ -592,6 +647,12 @@ def _fill_canopy_pits(grid, ground, land, lake):
     deepest = np.zeros(count)
     np.maximum.at(deepest, labels[dry], depth[dry])
     shallow = deepest <= CANOPY_PIT_M
+    if finer is not None:
+        fine = np.zeros(count, bool)
+        fine[labels[hollow & finer]] = True
+        held = np.zeros(count, bool)
+        held[labels[hollow & lake]] = True
+        shallow |= fine & ~held
     shallow[0] = False
     return np.where(shallow[labels] & dry, filled, ground)
 

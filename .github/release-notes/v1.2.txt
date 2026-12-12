@@ -169,6 +169,7 @@ CartoVox 1.2 follows CartoVox 1.1.5, released on 7 December 2026.
 - End session has Draft from the table: it writes what the table recorded into What happened for you to edit, the dates the session covered, how far each token travelled and between which towns, quests opened, done or failed, secrets found, battles fought and the places the party's fog revealed.
 
 ## Polish
+- Real Earth with simulated water no longer peppers British Columbia and other mountain country with cell-sized lakes: a lake narrower than the map's cells (Okanagan, Shuswap) is a river valley at that scale, and lakes that fill their cells (Superior, Ladoga, Saimaa) stay.
 - A root you give a new meaning in the Lexicon stays a noun in the names built on it: Hir re-glossed as "warden" makes Rhunehir "warden of the sunrise", not "warden sunrise".
 - The multi-track timeline names every era in its strip: one too long for its box shows its name without the years, or just its years, instead of an empty box.
 - A sea that never thaws stays ice on the World map's biome view and when you zoom in on the relief or biomes; on a snowball world it used to turn back to open water there.
