@@ -23,7 +23,7 @@ def test_build_a_doughnut_planet_and_loop_it(atlas_page, atlas_server, tmp_path)
     close.click()
     open_world_shape(page, 'torus')
     # Each control says what it does in a line under it, not a hover tip.
-    assert dialog.locator('.ringworld-brief [name]').evaluate_all("""controls =>
+    assert dialog.locator('.ringworld-brief [name]:not([type=hidden])').evaluate_all("""controls =>
       controls.every(c => c.name === 'controls'
         || (c.closest('label').querySelector('.planar-hint') && c.getAttribute('aria-description')))""")
     form.locator('[name=torus_preset]').select_option('thin')

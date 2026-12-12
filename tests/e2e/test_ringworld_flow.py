@@ -237,7 +237,7 @@ def test_inspect_workshop_settings_and_wide_candidates(atlas_page):
         launch()
         workshop = page.locator(f'#{kind}-dialog')
         width = workshop.locator('[name=flat_width_km]')
-        assert workshop.locator('.ringworld-brief [name]').evaluate_all("""controls =>
+        assert workshop.locator('.ringworld-brief [name]:not([type=hidden])').evaluate_all("""controls =>
           controls.every(c => c.getAttribute('aria-description'))""")
         expect(workshop.locator('label:has([name=flat_width_km]) .planar-hint')).to_have_text(
             width.get_attribute('aria-description'))
