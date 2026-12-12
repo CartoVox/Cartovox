@@ -353,6 +353,36 @@ def _polygon_weights(params, lat, lon) -> np.ndarray:
     return weights
 
 
+def _brush_point(params, lat, lon):
+    """A disc stroke lives on its face. Homogeneous (x, y, 1) lets
+    segment projection and the signed side test work on either surface."""
+    if not params.get("disc_face"):
+        return _unit(lat, lon)
+    from .crisp_coasts import disc_xy
+    back = params["disc_face"] == "back"
+    x, y = disc_xy(-lat if back else lat, -lon if back else lon, params["planet_radius_km"])
+    return np.stack((x, y, np.ones_like(x)), axis=-1)
+
+
+def _radial_distance(params, lat, lon):
+    point = _brush_point(params, lat, lon)
+    centre = _brush_point(params, *params["nodes"][0][:2])
+    if params.get("disc_face"):
+        return np.hypot(point[..., 0] - centre[0], point[..., 1] - centre[1])
+    return np.arccos(np.clip(point @ centre, -1.0, 1.0)) * params["planet_radius_km"]
+
+
+def _stamp_frame(params, lat, lon):
+    from . import sculpt_stamp
+    if not params.get("disc_face"):
+        return sculpt_stamp.frame(params, _unit(lat, lon), params["planet_radius_km"])
+    from .landform_stamps import turn_km
+    delta = _brush_point(params, lat, lon) - _brush_point(params, *params["nodes"][0][:2])
+    right, up = turn_km(delta[..., 0], delta[..., 1], params["bearing_deg"])
+    ex, ey = params["stamp_extent"]
+    return right / (params["radius_km"] * ex), up / (params["radius_km"] * ey)
+
+
 def cell_weights(params: Mapping[str, Any], lat: np.ndarray, lon: np.ndarray,
                  cell_km: float) -> np.ndarray:
     """A stroke's weight in [0, 1] on cells at ``lat``, ``lon`` (degrees, any
@@ -365,16 +395,16 @@ def cell_weights(params: Mapping[str, Any], lat: np.ndarray, lon: np.ndarray,
         return _polygon_weights(params, lat, lon)
     if params["tool"] == "stamp":
         from . import sculpt_stamp
-        u, v = sculpt_stamp.frame(params, _unit(lat, lon), params["planet_radius_km"])
+        u, v = _stamp_frame(params, lat, lon)
         return sculpt_stamp.edge_weights(params, u, v)
     if params["tool"] in ("landform", "island_outline"):
         from .landform_stamps import cell_weight
         return cell_weight(params, lat, lon)
     planet = float(params["planet_radius_km"])
     radius_km = float(params["radius_km"])
-    xyz = _unit(lat, lon)
+    xyz = _brush_point(params, lat, lon)
     nodes = params["nodes"]
-    vectors = [_unit(a, b) for a, b, _p in nodes]
+    vectors = [_brush_point(params, a, b) for a, b, _p in nodes]
     segments = [(0, 0)] if len(vectors) == 1 else [(k, k + 1) for k in range(len(vectors) - 1)]
     size_by_pressure = params["pressure"] in ("size", "both")
     strength_by_pressure = params["pressure"] in ("strength", "both")
@@ -397,15 +427,18 @@ def cell_weights(params: Mapping[str, Any], lat: np.ndarray, lon: np.ndarray,
             along = np.clip((to_chord - start_dot_chord) / chord_sq, 0.0, 1.0)
             nearest_point = start + along[..., None] * chord
             side = np.where(xyz @ np.cross(start, end) >= 0.0, flip, -flip)
-        # The angle through atan2 of the cross and dot products, not arccos
-        # of the cosine: a cosine near 1 (a cell on the brush's line) loses
-        # half its digits to arccos, and the last bit NumPy's dot product
-        # rounds the other way on another platform moves a cliff's face by
-        # centimetres. atan2 of the cross, which is exactly zero when the
-        # cell is the segment's own point, keeps the distance to noise.
-        cross = np.cross(xyz, nearest_point)
-        distance = np.arctan2(np.sqrt(np.einsum("...k,...k->...", cross, cross)),
-                              np.einsum("...k,...k->...", xyz, nearest_point)) * planet
+        if params.get("disc_face"):
+            distance = np.hypot(xyz[..., 0] - nearest_point[..., 0], xyz[..., 1] - nearest_point[..., 1])
+        else:
+            # The angle through atan2 of the cross and dot products, not arccos
+            # of the cosine: a cosine near 1 (a cell on the brush's line) loses
+            # half its digits to arccos, and the last bit NumPy's dot product
+            # rounds the other way on another platform moves a cliff's face by
+            # centimetres. atan2 of the cross, which is exactly zero when the
+            # cell is the segment's own point, keeps the distance to noise.
+            cross = np.cross(xyz, nearest_point)
+            distance = np.arctan2(np.sqrt(np.einsum("...k,...k->...", cross, cross)),
+                                  np.einsum("...k,...k->...", xyz, nearest_point)) * planet
         pressure = pa + (pb - pa) * along
         size = (MIN_PRESSURE_SIZE + (1.0 - MIN_PRESSURE_SIZE) * pressure
                 if size_by_pressure else 1.0)
@@ -449,15 +482,12 @@ def stroke_ground(params: Mapping[str, Any], z: np.ndarray, lat: np.ndarray, lon
     delta = params["delta_m"]
     if tool == "crater":
         from .craters import crater_heights
-        centre = _unit(params["nodes"][0][0], params["nodes"][0][1])
-        cosine = np.clip(_unit(lat[selected], lon[selected]) @ centre, -1.0, 1.0)
-        out[selected] = crater_heights(params, h, np.arccos(cosine) * params["planet_radius_km"],
-                                       cell_km)
+        distance = _radial_distance(params, lat[selected], lon[selected])
+        out[selected] = crater_heights(params, h, distance, cell_km)
         return out
     if tool == "stamp":
         from . import sculpt_stamp
-        u, v = sculpt_stamp.frame(params, _unit(lat[selected], lon[selected]),
-                                  params["planet_radius_km"])
+        u, v = _stamp_frame(params, lat[selected], lon[selected])
         new = sculpt_stamp.heights(params, h, w, sculpt_stamp.value(params, u, v))
     elif tool in ("landform", "island_outline"):
         from .landform_stamps import paint_cells
@@ -538,8 +568,7 @@ def snap_caldera(raw: Mapping[str, Any], params: Dict[str, Any], z: np.ndarray,
     if params.get("tool") != "crater" or params.get("crater_kind") != "caldera":
         return dict(raw), params
     from .craters import rim_radius_km, summit_near
-    centre = _unit(params["nodes"][0][0], params["nodes"][0][1])
-    distance = np.arccos(np.clip(_unit(lat, lon) @ centre, -1.0, 1.0)) * params["planet_radius_km"]
+    distance = _radial_distance(params, lat, lon)
     peak = summit_near(np.where(reached, z, -np.inf), np.where(reached, distance, np.inf),
                        rim_radius_km(params))
     if peak is None:
@@ -612,6 +641,8 @@ def stroke_params(operation: Mapping[str, Any], planet_radius_km: float,
         raise ValueError("A continent edit moves the ground: forests are painted on the world")
     if params["fill"] == "whole" and params.get("area") is None:
         raise ValueError(Text("A whole-region pass needs its region outline"))
+    if operation.get("disc_face") in ("front", "back"):
+        params["disc_face"] = operation["disc_face"]
     params["planet_radius_km"] = float(planet_radius_km)
     params["gravity_ms2"] = gravity_ms2
     return params

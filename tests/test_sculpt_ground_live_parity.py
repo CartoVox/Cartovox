@@ -287,3 +287,28 @@ def test_a_crater_is_shown_where_it_lands_as_it_is_then_measured(kind):
     assert np.abs(python - z).max() > 10.0
     assert np.max(np.abs(browser - python)) <= TOLERANCE_M
     assert np.array_equal(browser[~reached], z[~reached])
+
+
+@pytest.mark.parametrize("face", ["front", "back"])
+def test_disc_brush_keeps_the_same_radius_from_hub_to_rim(face):
+    from world.crisp_coasts import disc_latlon
+
+    offsets = np.arange(-40, 41, 2)
+    x, y = np.meshgrid(offsets, offsets)
+    for east in (0, PLANET_KM * 1.32):
+        ll = disc_latlon((x + east).ravel(), y.ravel(), PLANET_KM)
+        lat, lon = (v.reshape(x.shape) for v in ll.T)
+        if face == "back":
+            lat, lon = -lat, -lon
+        z = np.zeros_like(lat)
+        reached = np.ones_like(z, dtype=bool)
+        op = dict(tool="raise", disc_face=face, radius_km=31, delta_m=450,
+                  path=_path([(lat[20, 20], lon[20, 20])]))
+        ops = [op, dict(op, tool="stamp", stamp_shape="volcano", bearing_deg=33)]
+        for operation in ops:
+            [browser] = _browser(z, lat, lon, reached, [operation], 5.0)
+            params = stroke_params(dict(operation, mode="stroke"), PLANET_KM)
+            python = stroke_ground(params, z, lat, lon, 2., reached=reached)
+            if operation["tool"] == "raise":
+                np.testing.assert_array_equal(python > 0, np.hypot(x, y) < 31)
+            np.testing.assert_allclose(browser, python, atol=TOLERANCE_M, rtol=0)

@@ -85,6 +85,7 @@
       params.radiusKm = params.reachKm;
     }
     params.planetKm = Number(planetRadiusKm);
+    params.discFace = op.disc_face;
     return params;
   }
 
@@ -94,9 +95,28 @@
     return [Math.cos(a) * Math.cos(b), Math.cos(a) * Math.sin(b), Math.sin(a)];
   }
 
+  // Equal-area disc face, as in world/continent_sculpt._brush_point.
+  function brushPoint(params, lat, lon) {
+    if (!params.discFace) return unit(lat, lon);
+    const sign = params.discFace === 'back' ? -1 : 1;
+    const rho = 2 * params.planetKm * Math.sin((90 - sign * lat) * Math.PI / 360);
+    const angle = sign * lon * Math.PI / 180;
+    return [rho * Math.sin(angle), -rho * Math.cos(angle), 1];
+  }
+
+  function stampFrame(params, lat, lon) {
+    const [x, y, z] = brushPoint(params, lat, lon);
+    if (!params.discFace) return engineOf().stampFrame(params, x, y, z, params.planetKm);
+    const [cx, cy] = brushPoint(params, ...params.nodes[0]);
+    const turn = params.stampBearingDeg * Math.PI / 180;
+    const c = Math.cos(turn), s = Math.sin(turn);
+    return [((x - cx) * c - (y - cy) * s) / (params.radiusKm * params.stampExtent[0]),
+      ((y - cy) * c + (x - cx) * s) / (params.radiusKm * params.stampExtent[1])];
+  }
+
   /** Segment `s` of a stroke as its two unit vectors and pressures. */
   function segmentsOf(params) {
-    const vectors = params.nodes.map(node => unit(node[0], node[1]));
+    const vectors = params.nodes.map(node => brushPoint(params, node[0], node[1]));
     const list = [];
     if (vectors.length === 1) list.push([0, 0]);
     else for (let k = 0; k + 1 < vectors.length; k += 1) list.push([k, k + 1]);
@@ -129,7 +149,7 @@
         start[2] * end[0] - start[0] * end[2],
         start[0] * end[1] - start[1] * end[0]];
       for (const i of cells) {
-        const [x, y, z] = unit(lat[i], lon[i]);
+        const [x, y, z] = brushPoint(params, lat[i], lon[i]);
         let along = 0;
         let sign = 1;
         let nx = start[0];
@@ -153,7 +173,7 @@
         const crossX = y * nz - z * ny;
         const crossY = z * nx - x * nz;
         const crossZ = x * ny - y * nx;
-        const distance = Math.atan2(
+        const distance = params.discFace ? Math.hypot(x - nx, y - ny) : Math.atan2(
           Math.sqrt(crossX * crossX + crossY * crossY + crossZ * crossZ), dot) * planet;
         const pressure = pa + (pb - pa) * along;
         const size = sizeByPressure
@@ -176,8 +196,7 @@
   function layStamp(params, lat, lon, weights, cells) {
     const engine = engineOf();
     for (const i of cells) {
-      const [x, y, z] = unit(lat[i], lon[i]);
-      weights[i] = engine.stampEdge(params, engine.stampFrame(params, x, y, z, params.planetKm));
+      weights[i] = engine.stampEdge(params, stampFrame(params, lat[i], lon[i]));
     }
   }
 
@@ -197,11 +216,10 @@
       if (!(w > 0)) continue;
       if (params.affect === 'land' && !(h > 0)) continue;
       if (params.affect === 'sea' && !(h <= 0)) continue;
-      const [x, y, zz] = unit(lat[i], lon[i]);
       picked.push(i);
       hs.push(h);
       ws.push(w);
-      ss.push(engine.stampValue(params, engine.stampFrame(params, x, y, zz, params.planetKm)));
+      ss.push(engine.stampValue(params, stampFrame(params, lat[i], lon[i])));
     }
     const next = engine.stampHeights(params, hs, ws, ss);
     picked.forEach((i, k) => { out[i] = next[k]; });
@@ -341,6 +359,8 @@
     minRadiusKm = MIN_RADIUS_KM) {
     const engine = engineOf();
     const params = engine.strokeParams(op);
+    params.discFace = op.disc_face;
+    params.planetKm = planetKm;
     if (!params.nodes.length) return null;
     const radius = Number(op.radius_km);
     params.radiusKm = Number.isFinite(radius) ? clip(radius, minRadiusKm, MAX_RADIUS_KM) : 100;
@@ -348,10 +368,11 @@
     const n = w * h;
     const distance = new Float64Array(n);
     const measure = (centreLat, centreLon) => {
-      const [cx, cy, cz] = unit(centreLat, centreLon);
+      const [cx, cy, cz] = brushPoint(params, centreLat, centreLon);
       for (let i = 0; i < n; i += 1) {
-        const [x, y, zz] = unit(lat[i], lon[i]);
-        distance[i] = Math.acos(clip(x * cx + y * cy + zz * cz, -1, 1)) * planetKm;
+        const [x, y, zz] = brushPoint(params, lat[i], lon[i]);
+        distance[i] = params.discFace ? Math.hypot(x - cx, y - cy)
+          : Math.acos(clip(x * cx + y * cy + zz * cz, -1, 1)) * planetKm;
       }
     };
     measure(params.nodes[0][0], params.nodes[0][1]);

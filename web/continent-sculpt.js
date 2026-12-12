@@ -1429,14 +1429,19 @@
        words as its lore, as the World map keeps a described region: a place
        of power of the kind of magic the words name, if any. */
     /* The dabs a described area's words stand for, at `at`. */
+    function brushSurface() {
+      const open = current();
+      return isDisc(open) ? { disc_face: open.info.frame.lat0 < 0 ? 'back' : 'front' } : {};
+    }
+
     function describedEdits(at) {
       const path = [{ lat: at.lat, lon: at.lon }];
       return (described.reading?.brushes || []).map(brush => (brush.tool === 'crater' ? {
-        tool: 'crater', path, radius_km: settings.size * CRATER_REACH, crater_kind: brush.crater_kind,
+        ...brushSurface(), tool: 'crater', path, radius_km: settings.size * CRATER_REACH, crater_kind: brush.crater_kind,
         ...(brush.crater_kind === 'caldera' ? { depth_share: settings.depthShare } : {}),
         keep_lake: Boolean(brush.keep_lake),
       } : {
-        tool: brush.tool, path, radius_km: settings.size, hardness: 0.35,
+        ...brushSurface(), tool: brush.tool, path, radius_km: settings.size, hardness: 0.35,
         strength: brush.strength ?? 0.75, delta_m: brush.delta_m ?? settings.height,
         target_m: brush.target_m ?? settings.target,
       }));
@@ -1471,7 +1476,7 @@
     function strokeEdit(strokeTool, points, twin = false, seed = undefined) {
       if (toolSpec(strokeTool)?.stamp) return stampEdit(points[0], twin);
       return {
-        tool: strokeTool, path: points.map(p => ({ lat: p.lat, lon: p.lon })),
+        ...brushSurface(), tool: strokeTool, path: points.map(p => ({ lat: p.lat, lon: p.lon })),
         radius_km: settings.size, hardness: 0.35,
         strength: toolSpec(strokeTool)?.terracePass ? 1 : settings.strength,
         delta_m: settings.height, target_m: settings.target,
@@ -1488,7 +1493,7 @@
     function stampEdit(at, twin = false) {
       const image = settings.stampShape === 'image' ? settings.stampImage : null;
       return {
-        tool: 'stamp', path: [{ lat: at.lat, lon: at.lon }], radius_km: settings.size,
+        ...brushSurface(), tool: 'stamp', path: [{ lat: at.lat, lon: at.lon }], radius_km: settings.size,
         hardness: settings.stampHardness, strength: settings.strength,
         delta_m: (settings.stampDig ? -1 : 1) * settings.height,
         stamp_shape: image ? 'image' : (settings.stampShape === 'image' ? 'volcano' : settings.stampShape),
@@ -1501,7 +1506,7 @@
     /* The Crater tool's edit at the first of `points`. */
     function craterEdit(points) {
       return {
-        tool: 'crater', path: [{ lat: points[0].lat, lon: points[0].lon }],
+        ...brushSurface(), tool: 'crater', path: [{ lat: points[0].lat, lon: points[0].lon }],
         radius_km: settings.size * CRATER_REACH, crater_kind: settings.craterKind,
         // A caldera's depth, as the World map's Crater tool records it.
         ...(settings.craterKind === 'caldera' ? { depth_share: settings.depthShare } : {}),
