@@ -105,3 +105,15 @@ def test_local_store_keeps_each_stamp_once_and_trims_old_compositions_first():
     """
     result = subprocess.run([NODE, "-e", script, str(MODULE)], capture_output=True, text=True, check=True)
     assert result.stdout == "ok"
+
+
+def test_the_scene_workspace_accepts_every_layer_a_local_scene_may_hold():
+    # A ready-made scene or a time of day turns on height shadows
+    # (scene_relief); the browser's list must agree with the server's, or
+    # Undo and reopening such a scene are refused as "not a local scene".
+    import re
+    source = MODULE.read_text(encoding="utf-8")
+    match = re.search(r"const localLayer = id => \[([^\]]*)\]\.includes\(id\)", source)
+    assert match, "localLayer list not found"
+    browser = set(re.findall(r"'([a-z_]+)'", match.group(1)))
+    assert browser == set(rs.LOCAL_SCENE_LAYERS)

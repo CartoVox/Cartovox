@@ -169,6 +169,7 @@ CartoVox 1.2 follows CartoVox 1.1.5, released on 7 December 2026.
 - End session has Draft from the table: it writes what the table recorded into What happened for you to edit, the dates the session covered, how far each token travelled and between which towns, quests opened, done or failed, secrets found, battles fought and the places the party's fog revealed.
 
 ## Polish
+- Scene Studio's ready-made places (Tavern, Market, Castle, Harbour, Battlefield) can be undone again: Undo no longer refuses them as "not a local scene" because of their height shadows.
 - The printable session sheet and the Campaign Today card now read the same seven-day outlook, so their wet days, storm days and daily low-to-high range agree.
 - A respelled generated name now keeps following its roots when a Lexicon meaning changes; a meaning the author typed stays the author’s.
 - A frame-rate meter: press F8 anywhere (or Settings › Performance › Frame rate) to see, just below the header, how many frames CartoVox draws each second and the slowest one, so you can check how smoothly a map moves on your computer.

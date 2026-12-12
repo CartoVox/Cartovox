@@ -279,7 +279,7 @@
                    previewSettings, previewBlob, renderSettings, refreshPlan, redrawPreview,
                    durable = false, sceneOnly = false}) {
     // What a local scene may hold (world/render_studio.py LOCAL_SCENE_LAYERS).
-    const localLayer = id => ['scene', 'objects', 'lighting', 'scene_grid', 'captions', 'paper',
+    const localLayer = id => ['scene', 'objects', 'scene_relief', 'lighting', 'scene_grid', 'captions', 'paper',
       'compass', 'scale_bar', 'cartouche', 'border'].includes(id);
     // "Only layers in use" lists the checked layers alone: a sheet uses a
     // dozen of the thirty, and the rest are a long scroll between them.
