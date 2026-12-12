@@ -2193,12 +2193,10 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
         river_colour = ("#{:02x}{:02x}{:02x}".format(*map(int, WATER_RGB))
                         if view == "natural_colour" else "#468fcc")
     else:
-        from .dynamic_map_paint import (_neutral_geography, _paint_categories, _paint_lakes,
-                                        neutral_colours)
+        from .dynamic_map_paint import _neutral_geography, _paint_categories, _paint_lakes
         from .dynamic_map_types import _FieldBundle
-        rgb, shade = _neutral_geography(grid, z, land, style, shallows)
-        if sea_tone is not None:
-            rgb = neutral_colours(np.where(shown, z, sea_tone), land, shade, style, shallows)
+        colour_elevation = np.where(shown, z, sea_tone) if sea_tone is not None else z
+        rgb, shade = _neutral_geography(grid, z, land, style, shallows, colour_elevation=colour_elevation)
         if palette != planet_palette.EARTH:
             rgb[~land] = planet_palette.tint(rgb[~land], palette, "ocean")
         categories = source.biome_spec["categories"]

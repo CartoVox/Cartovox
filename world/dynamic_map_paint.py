@@ -82,9 +82,10 @@ def _world_placer(world_dir, size: tuple[int, int], world_px: tuple[float, float
 
 def _neutral_geography(grid: Grid, elevation: np.ndarray,
                        land: np.ndarray, map_style="natural",
-                       shallows="glow") -> tuple[np.ndarray, np.ndarray]:
+                       shallows="glow", *, colour_elevation=None) -> tuple[np.ndarray, np.ndarray]:
     shade = hillshade(grid, elevation, vert_exag=2.8)
-    return neutral_colours(elevation, land, shade, map_style, shallows), shade
+    terrain = elevation if colour_elevation is None else colour_elevation
+    return neutral_colours(terrain, land, shade, map_style, shallows), shade
 
 
 def neutral_colours(elevation: np.ndarray, land: np.ndarray, shade: np.ndarray,
