@@ -2733,7 +2733,7 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None,
     Standard world).
     """
     from .manifest import read_json
-    from .river_course import courses_for_reaches, lake_outflow_reaches, walk_receivers
+    from .river_course import lake_outflow_reaches, walk_receivers
     from .river_display import reach_basin
 
     scale = validate_scale(scale)
@@ -2823,7 +2823,7 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None,
     if drawn is None:
         drawn = _kept_courses(world_dir, key, len(rebuilt))
     if drawn is None:
-        courses_for_reaches(rebuilt, width, height, **settings)
+        _draw_saved_courses(rebuilt, width, height, settings)
         drawn = _hold_courses(key, rebuilt)
         _keep_courses(world_dir, key, drawn)
     del fields, settings
@@ -2864,6 +2864,99 @@ _COURSES: dict = {}
 _COURSES_LOCK = threading.Lock()
 #: The most course geometry held between calls, bytes.
 COURSES_HELD_BYTES = 256 * 1024 * 1024
+
+
+def _course_batches(rows, workers):
+    """Keep a whole network on one worker, in saved order. A shared
+    cell also couples two otherwise separate rivers (_river_lines)."""
+    by_id = {row["id"]: i for i, row in enumerate(rows)}
+    if len(by_id) != len(rows) or -1 in by_id:
+        return [rows]
+    parent = list(range(len(rows)))
+
+    def root(index):
+        while index != parent[index]:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    owner = {}
+    for i, row in enumerate(rows):
+        for link in (*row["upstream_reaches"], row["downstream_reach"],
+                     row.get("lake_outlet_reach", -1)):
+            if link in by_id:
+                parent[root(by_id[link])] = root(i)
+        for cell in row["path"]:
+            parent[root(owner.setdefault(int(cell), i))] = root(i)
+    sizes = {}
+    for i, row in enumerate(rows):
+        network = root(i)
+        sizes[network] = sizes.get(network, 0) + len(row["path"])
+    loads = [0] * workers
+    assignment = {}
+    for network in sorted(sizes, key=sizes.get, reverse=True):
+        worker = loads.index(min(loads))
+        assignment[network] = worker
+        loads[worker] += sizes[network]
+    batches = [[] for _ in range(workers)]
+    for i, row in enumerate(rows):
+        batches[assignment[root(i)]].append(row)
+    return [batch for batch in batches if batch]
+
+
+def _draw_network(batch, width, height, settings, shores):
+    from .river_course import courses_for_reaches
+    courses_for_reaches(batch, width, height, **settings, _shores=shores)
+    return [{key: row[key] for key in ("geometry_xy", "geometry_terrain_fallback",
+                                      "geometry_terrain_fallback_legs", "lake_crossing_xy")
+             if key in row} for row in batch]
+
+
+def _course_workers(count, width, height):
+    # Budget a process and its terrain planes. Small selections cost
+    # less than spawning and passing the terrain to two workers.
+    if count < 3000:
+        return 1
+    import multiprocessing
+    import __main__
+    if multiprocessing.current_process().daemon or getattr(__main__, "__file__", "") == "<stdin>":
+        return 1
+    from .continent_generation import worker_count
+    return worker_count(min(4, count // 1500), worker_bytes=256 * 1024**2 + 96 * width * height)
+
+
+def _draw_saved_courses(rows, width, height, settings):
+    """Draw independent networks together only on large, cold reads.
+    The common lake plan needs to see even channels in other networks."""
+    from .river_course import courses_for_reaches, _lake_shore_plan
+
+    workers = _course_workers(len(rows), width, height)
+    if workers > 1:
+        import multiprocessing
+        from concurrent.futures import ProcessPoolExecutor
+        from concurrent.futures.process import BrokenProcessPool
+
+        batches = _course_batches(rows, workers)
+        if len(batches) > 1:
+            standing = settings["water"] if settings["water"] is not None else settings["lake"]
+            shores = {} if standing is None else _lake_shore_plan(
+                rows, {row["id"]: row for row in rows}, width, height,
+                np.asarray(standing, dtype=bool), land=settings["land"], receiver=settings["receiver"])
+            local = {k: v for k, v in settings.items() if k != "receiver"}
+            try:
+                with ProcessPoolExecutor(max_workers=len(batches),
+                                         mp_context=multiprocessing.get_context("spawn")) as pool:
+                    tasks = [pool.submit(_draw_network, batch, width, height, local,
+                                         [shores.get(id(row)) for row in batch]) for batch in batches]
+                    results = [task.result() for task in tasks]
+            except (BrokenProcessPool, OSError):
+                pass  # No row has been changed. Draw here instead.
+            else:
+                for batch, drawings in zip(batches, results):
+                    for row, drawing in zip(batch, drawings):
+                        row.update(drawing)
+                return
+    courses_for_reaches(rows, width, height, **settings)
 
 
 def _course_key(rows: list, width: int, height: int, settings: dict) -> str:

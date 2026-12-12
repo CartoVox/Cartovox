@@ -793,3 +793,39 @@ def test_python_meander_room_stops_at_the_first_gap_across_batches(monkeypatch):
     room = rc._room_within(points, normal, np.ones(len(points)), [0, 2, 3],
                            4, 1, reach=2., step=.25)
     np.testing.assert_array_equal(room, np.tile([.25, 0., 2.], 343))
+
+
+def test_cold_course_workers_keep_every_shared_cell_link_and_lake(monkeypatch):
+    from world import upsample
+
+    land, lake = _grid()
+    terrain = np.random.default_rng(28).random(land.shape)
+    rows = []
+    for i in range(10):
+        first = 40 * (i + 1) + 11
+        rows.append(dict(id=i, path=np.arange(first, first + 4), upstream_reaches=[],
+                         downstream_reach=-1))
+    rows[0]["downstream_reach"] = 1
+    rows[1]["upstream_reaches"] = [0]
+    rows[1]["lake_outlet_reach"] = 2
+    rows[3]["path"][0] = rows[2]["path"][-1]
+    rows[8]["path"] += 5
+    rows[9]["path"] += 14
+    receiver = np.full(land.shape, -1)
+    receiver[9, 19] = 9 * 40 + 20
+    receiver[10, 23:25] = [10 * 40 + 24, 10 * 40 + 25]
+    settings = dict(land=land, water=lake, lake=lake, elevation=terrain, receiver=receiver)
+    expected = [row.copy() for row in rows]
+    rc.courses_for_reaches(expected, 40, 20, **settings)
+    batches = upsample._course_batches(rows, 2)
+    assert len(batches) == 2
+    assert any([r["id"] for r in batch][:4] == [0, 1, 2, 3] for batch in batches)
+    monkeypatch.setattr(upsample, "_course_workers", lambda *_: 2)
+    upsample._draw_saved_courses(rows, 40, 20, settings)
+    for serial, parallel in zip(expected, rows):
+        assert serial.keys() == parallel.keys()
+        for key, value in serial.items():
+            if isinstance(value, np.ndarray):
+                assert value.tobytes() == parallel[key].tobytes()
+            else:
+                assert value == parallel[key]

@@ -1608,7 +1608,8 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
                         samples_per_cell: int = SAMPLES_PER_CELL,
                         seed: int = 0,
                         memo: Optional[CourseMemo] = None,
-                        receiver: Optional[np.ndarray] = None) -> int:
+                        receiver: Optional[np.ndarray] = None,
+                        _shores=None) -> int:
     """Set ``geometry_xy`` on every reach that carries a ``path``.
 
     A tributary leaves along its own last leg but is asked to arrive along
@@ -1663,9 +1664,14 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
     if standing is not None:
         standing = np.asarray(standing, dtype=bool)
         standing = standing.reshape(height, width) if standing.size == width * height else None
-    shores = ({} if standing is None else
-              _lake_shore_plan(rows, by_id, width, height, standing,
-                               land=land, receiver=receiver))
+    if _shores is not None:
+        # The saved graph was split between workers after finding lake
+        # outflows. Object identities are local to this process.
+        shores = {id(row): plan for row, plan in zip(rows, _shores) if plan is not None}
+    else:
+        shores = ({} if standing is None else
+                  _lake_shore_plan(rows, by_id, width, height, standing,
+                                   land=land, receiver=receiver))
     count = 0
     for reach in rows:
         path = reach.get("path")
