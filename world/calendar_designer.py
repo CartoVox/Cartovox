@@ -352,6 +352,7 @@ class _Namer:
             self.roots += [row for row in _roots(self.spec) if (row["bank"], row["form"]) not in kept]
         self.forms = {str(row.get("form") or "").casefold() for row in self.roots}
         self.coined: Dict[str, Optional[Dict[str, Any]]] = {}
+        self.root_matches = {}
         return self
 
     def __exit__(self, *exc):
@@ -413,7 +414,9 @@ class _Namer:
         for word in words:
             found = []
             for said in HEADS.get(word, (word,)):
-                found = roots_for(said, self.roots, limit=4)
+                if said not in self.root_matches:
+                    self.root_matches[said] = roots_for(said, self.roots, limit=4)
+                found = self.root_matches[said]
                 if word in HEADS:
                     found = [root for root in found if root.get("match") == "exact"]
                 if found:

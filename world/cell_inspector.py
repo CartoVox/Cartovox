@@ -992,7 +992,7 @@ def _bio_realm_reading(table: Any, value: Any) -> Optional[dict]:
 
 def inspect_world_cell(world_dir: str, latitude: float,
                        longitude: float, *, scope: Any = None,
-                       pick_km: Optional[float] = None) -> dict[str, Any]:
+                       pick_km: Optional[float] = None, include_hazards: bool = True) -> dict[str, Any]:
     """Return the saved classification and measurements at ``lat/lon``.
 
     Latitude must be in [-90, 90]. Longitude accepts any finite value and is
@@ -1866,11 +1866,12 @@ def inspect_world_cell(world_dir: str, latitude: float,
             hydrology.get("channel_morphology") if hydrology.get("river") else None,
             hydrology.get("snowmelt_fraction"), hydrology.get("seasonal_discharge_m3s"),
             hydrology.get("channel_bed"))
-        try:
-            from .hazard_maps import cell_hazards
-            result["hazards"] = cell_hazards(world_dir, row, col)
-        except (OSError, KeyError, LookupError, ValueError):
-            result["hazards"] = {}
+        if include_hazards:
+            try:
+                from .hazard_maps import cell_hazards
+                result["hazards"] = cell_hazards(world_dir, row, col)
+            except (OSError, KeyError, LookupError, ValueError):
+                result["hazards"] = {}
         ring_gravity = _ring_gravity(world_dir, ground_m, row, shape[0])
         if ring_gravity is not None:
             result["surface"]["ring_gravity_ms2"] = ring_gravity

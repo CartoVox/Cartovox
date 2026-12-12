@@ -1070,7 +1070,7 @@ class _World:
         except Exception:  # noqa: BLE001 - a fixture world may lack the orbit
             return {}
 
-    def cell(self, lat: Any, lon: Any) -> Optional[dict]:
+    def cell(self, lat: Any, lon: Any, *, include_hazards: bool = True) -> Optional[dict]:
         la, lo = _num(lat), _num(lon)
         if la is None or lo is None:
             return None
@@ -1081,7 +1081,7 @@ class _World:
                 from .flat_library import cell as flat_cell
                 return flat_cell(self.dir, la, lo)
             from .cell_inspector import inspect_world_cell
-            return inspect_world_cell(self.dir, la, lo, scope=self.scope)
+            return inspect_world_cell(self.dir, la, lo, scope=self.scope, include_hazards=include_hazards)
         except (OSError, ValueError, KeyError, TypeError, ImportError):
             return None
 
@@ -4483,12 +4483,14 @@ def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
             _fact(Text("Capital"), lore.get("capital") or (inside[0]["name"] if inside else "—"), DERIVED),
         ]))
     index = build_gazetteer_index(world.dir)
+    nearby = {str(value) for key in ("ranges", "rivers", "deserts", "powers")
+              for value in geo.get(key) or []}
     for entry in index["entries"]:
-        if entry["kind"] in ("ranges", "rivers", "deserts", "powers") and entry["name"] in {str(v) for key in ("ranges", "rivers", "deserts", "powers") for v in (geo.get(key) or [])}:
+        if entry["kind"] in ("ranges", "rivers", "deserts", "powers") and entry["name"] in nearby:
             dossier["related"].append({"id": entry["id"], "name": entry["name"], "kind": entry["kind"],
                                        "relation": Text("within reach")})
     if lat is not None:
-        cell = world.cell(lat, lon)
+        cell = world.cell(lat, lon, include_hazards=False)
         dossier["seasons"] = _seasons(world, lat, lon, cell)
         dossier["sections"].append(_sky(world, lat, cell))
         dossier["senses"] = _senses(world, cell, capital["data"] if capital else {})

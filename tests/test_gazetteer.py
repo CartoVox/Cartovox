@@ -593,7 +593,10 @@ def test_seasons_follow_the_saved_fields_and_the_local_hemisphere(world: Path):
     assert south[0]["local_label"] == "high summer" and south[2]["local_label"] == "deep winter"
 
 
-def test_realm_dossier_lists_its_settlements_geography_and_alternatives(world: Path):
+def test_realm_dossier_lists_its_settlements_geography_and_alternatives(world: Path, monkeypatch):
+    from world import hazard_maps
+    monkeypatch.setattr(hazard_maps, "cell_hazards",
+                        lambda *_: pytest.fail("Realm pages do not display a hazard reading"))
     dossier = build_gazetteer_entry(str(world), "realms:C1")
     realm = _facts(dossier, "realm")
     assert realm["Territory"]["value"] == "4.0% of the world's land outside lakes"
