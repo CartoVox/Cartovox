@@ -447,7 +447,6 @@ def test_tools_use_the_open_continent_and_region(atlas_page):
             ('btn-regions', 'regions-panel', '#btn-close-regions'),
             ('btn-erosion-lab', 'erosion-lab-panel', '#btn-close-erosion-lab'),
             ('btn-coast-lab', 'coast-lab-panel', '#btn-close-coast-lab'),
-            ('btn-climate-lab', 'climate-lab-panel', '#btn-close-climate-lab'),
             ('btn-weather-year', 'weather-year-panel', '#btn-close-weather-year'),
             ('btn-cataclysm-lab', 'cataclysm-lab-panel', '#btn-close-cataclysm-lab'),
             ('btn-name-forge', 'name-forge', '#name-forge [data-panel-close]'),
@@ -524,9 +523,20 @@ def test_tools_use_the_open_continent_and_region(atlas_page):
         page.locator('#btn-close-report').click()
         stayed()
 
+        # Climate includes whole-planet rain and warmth. The explanation
+        # and Weather year above still belong to the open map.
         page.locator('#map-tools-menu > summary').click()
+        expect(page.locator('#btn-climate-lab')).to_be_disabled()
+        expect(page.locator('#btn-climate-lab')).to_have_attribute(
+            'aria-description', 'Open the World map to adjust the whole planet’s climate.')
         expect(page.locator('#btn-turn-world')).to_be_disabled()
         expect(page.locator('#btn-turn-world')).to_have_attribute(
             'aria-description', 'Open the World map to turn the planet.')
         page.locator('#map-tools-menu > summary').click()
         stayed()
+
+    page.locator('#continent-canvas').press('Escape')
+    expect(page.locator('#continent-stage')).to_be_hidden()
+    atlas_page.open_world_tool('#btn-climate-lab')
+    expect(page.locator('#climate-lab-panel')).to_be_visible()
+    page.locator('#btn-close-climate-lab').click()
