@@ -430,6 +430,10 @@ def test_ringworld_field_set_in_from_the_edge(atlas_page):
             "The ground outside it is exposed to space: airless, frozen and bare.")
     # The hover tip and the hint under the control.
     expect(inset).to_have_attribute("data-tip", hint)
+    # A screen reader hears the same words once the control is in use: the
+    # control opened disabled, and its own description comes back with it.
+    expect(inset).to_be_enabled()
+    expect(inset).to_have_attribute("aria-description", hint)
     expect(inset.locator("xpath=..").locator(".planar-hint")).to_have_text(hint)
     expect(form.get_by_text("Field set in from the edge (km)", exact=True)).to_be_visible()
     # At least a fifth of the belt stays in air: the most is 40% of its width.

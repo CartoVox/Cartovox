@@ -450,18 +450,35 @@
         if (own) control.dataset.originalDisabledTitle = own;
       }
       const arriving = control.dataset.disabledReason !== copy;
+      // The control's own description (its help, written by its panel or
+      // by the hint layer from its title) is lent to the reason, not lost:
+      // kept whenever it is anything but a reason this put there, so help
+      // written while the control was already disabled is kept too. It is
+      // kept even when it reads as the reason: a control with no reason of
+      // its own is explained by its own tip (reasonFor), and that is still
+      // its description once it works.
+      const described = control.getAttribute('aria-description');
+      if (described !== null && described !== control.dataset.disabledReason) {
+        control.dataset.originalDisabledDescription = described;
+      }
       if (arriving) control.dataset.disabledReason = copy;
       if (controlTip(control) !== copy) control.setAttribute('title', copy);
-      if (control.getAttribute('aria-description') !== copy) {
-        control.setAttribute('aria-description', copy);
-      }
+      if (described !== copy) control.setAttribute('aria-description', copy);
       // Only when the reason is new or has changed its words. Re-asserting the
       // same one must not undo an Escape the reader has already pressed.
       if (arriving) activeDisabledTooltip?.revealIfPointerOn?.(control);
     } else {
       const generatedTitle = control.dataset.disabledReason || '';
       delete control.dataset.disabledReason;
-      control.removeAttribute('aria-description');
+      // Its own description comes back; only a reason this put there goes.
+      // A control never explained keeps whatever describes it.
+      const own = control.dataset.originalDisabledDescription;
+      if (own !== undefined) {
+        control.setAttribute('aria-description', own);
+        delete control.dataset.originalDisabledDescription;
+      } else if (generatedTitle && control.getAttribute('aria-description') === generatedTitle) {
+        control.removeAttribute('aria-description');
+      }
       const shown = controlTip(control);
       if (control.dataset.originalDisabledTitle) {
         control.setAttribute('title', control.dataset.originalDisabledTitle);

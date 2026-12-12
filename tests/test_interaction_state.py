@@ -152,6 +152,59 @@ class InteractionStateModuleTests(unittest.TestCase):
         self.assertEqual(result["enabled"]["title"], "Original action title")
         self.assertIsNone(result["enabled"]["reason"])
 
+    def test_a_re_enabled_control_gets_its_own_description_back(self):
+        result = run_node("""
+          const make = described => {
+            const attrs = new Map(described ? [['aria-description', described]] : []);
+            return {attrs, control: {
+              id: 'ring-inset', disabled: false, dataset: {}, textContent: '',
+              setAttribute(name, value) { attrs.set(name, String(value)); },
+              getAttribute(name) { return attrs.has(name) ? attrs.get(name) : null; },
+              removeAttribute(name) { attrs.delete(name); }
+            }};
+          };
+          const help = make('How far the field stands in from each edge.');
+          states.setDisabled(help.control, true, 'Choose a field first.');
+          const whileDisabled = help.attrs.get('aria-description');
+          // The reason changes its words while the control waits.
+          states.setDisabled(help.control, true, 'Pick a transparent field first.');
+          states.setDisabled(help.control, false);
+          const restored = help.attrs.get('aria-description');
+          // Help written while the control is already disabled is kept too.
+          const late = make(null);
+          states.setDisabled(late.control, true, 'Choose a field first.');
+          late.attrs.set('aria-description', 'Help that came later.');
+          states.setDisabled(late.control, true, 'Choose a field first.');
+          states.setDisabled(late.control, false);
+          // A control with no description of its own has none afterwards.
+          const bare = make(null);
+          states.setDisabled(bare.control, true, 'Choose a field first.');
+          states.setDisabled(bare.control, false);
+          // Enabling a control that was never disabled keeps its description.
+          const never = make('Its own words.');
+          states.setDisabled(never.control, false);
+          // Its own tip is its reason when it has none (reasonFor): the
+          // description still comes back, word for word the same.
+          const tipped = make('Stands in from each edge.');
+          tipped.attrs.set('data-tip', 'Stands in from each edge.');
+          states.setDisabled(tipped.control, true);
+          const tippedReason = tipped.control.dataset.disabledReason;
+          states.setDisabled(tipped.control, false);
+          return {whileDisabled, restored, late: late.attrs.get('aria-description'),
+                  tippedReason, tipped: tipped.attrs.get('aria-description'),
+                  bare: bare.attrs.has('aria-description'),
+                  never: never.attrs.get('aria-description'),
+                  kept: help.control.dataset.originalDisabledDescription || null};
+        """)
+        self.assertEqual(result["whileDisabled"], "Choose a field first.")
+        self.assertEqual(result["restored"], "How far the field stands in from each edge.")
+        self.assertEqual(result["late"], "Help that came later.")
+        self.assertFalse(result["bare"])
+        self.assertEqual(result["never"], "Its own words.")
+        self.assertIsNone(result["kept"])
+        self.assertEqual(result["tippedReason"], "Stands in from each edge.")
+        self.assertEqual(result["tipped"], "Stands in from each edge.")
+
     def test_a_book_less_manuscript_says_how_to_start_a_book(self):
         result = run_node("""
           const attrs = new Map();
