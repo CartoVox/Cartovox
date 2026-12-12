@@ -74,7 +74,7 @@ class PlaneGrid:
         self.lat_deg = np.zeros(self.h)
         self.cell_area_km2 = np.full((self.h, self.w), self.cell_km ** 2)
 
-    def smooth_km(self, field, length_km):
+    def smooth_km(self, field, length_km, isotropic=True):
         """The globe grid's cascade of halving offsets (world/sphere.py
         ``Grid.smooth_km``), in the plane's own cells."""
         o = max(1, int(round(length_km / self.cell_km)))

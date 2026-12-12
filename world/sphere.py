@@ -351,9 +351,13 @@ class Grid:
             np.add(tmp, card, out=out)
         return out
 
-    def smooth_km(self, field, length_km):
+    def smooth_km(self, field, length_km, isotropic=True):
         """
         Smooth to a physical length scale rather than a cell count.
+
+        ``isotropic=False`` keeps the cascade's own reach, without the row
+        spread (GR3): for a sculpt brush, whose change must stay near its
+        footprint and match the browser's engine (web/sculpt-engine.js).
 
         `smooth(passes=N)` blurs over sqrt(N) *cells*, so doubling the grid
         resolution halves the physical smoothing length and small-scale ripple
@@ -377,7 +381,7 @@ class Grid:
             variance += 2.0 * o * o / 5.0
             o //= 2
         # East-west as far in km as north-south (GR3).
-        return self.isotropic(out, variance)
+        return self.isotropic(out, variance) if isotropic else out
 
     def great_circle_km(self, xyz_a, xyz_b):
         dot = np.clip(np.sum(xyz_a * xyz_b, axis=-1), -1.0, 1.0)

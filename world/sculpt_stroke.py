@@ -776,7 +776,8 @@ def apply_stroke(grid, out: np.ndarray, operation: Mapping[str, Any],
     elif tool in ("smooth", "weather", "shore"):
         # Smoothed from the whole grid so the band's edges read their true
         # neighbours; the same cascade the browser runs.
-        soft = grid.smooth_km(out, smooth_length_km(grid, params["radius_km"]))
+        soft = grid.smooth_km(out, smooth_length_km(grid, params["radius_km"]),
+                              isotropic=False)
         soft = soft[first:last + 1][selected]
         if tool == "smooth":
             share = 1.0

@@ -268,7 +268,7 @@ class PlanarGrid:
             out = out * (1.0 - weight) + (card + diag) * weight
         return out
 
-    def smooth_km(self, field, length_km):
+    def smooth_km(self, field, length_km, isotropic=True):
         """``Grid.smooth_km``'s cascade of halving offsets, in the sheet's cells."""
         o = max(1, int(round(float(length_km) / self.cell_km)))
         out = np.asarray(field, dtype=np.float64)
@@ -569,7 +569,7 @@ class TorusGrid(PlanarGrid):
         dvn = (self.roll_y(carried, 1) - self.roll_y(carried, -1)) / (2.0 * self.dy_km)
         return due + dvn / reach
 
-    def smooth_km(self, field, length_km):
+    def smooth_km(self, field, length_km, isotropic=True):
         """The halving cascade of :meth:`PlanarGrid.smooth_km`, each row's
         east-west offsets as many km as its north-south ones."""
         o = max(1, int(round(float(length_km) / self.dy_km)))

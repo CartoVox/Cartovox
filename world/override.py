@@ -446,7 +446,7 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
             elif mode == "footprint_smooth":
                 smoothing_km = max(10.0, float(nudge.get(
                     "smoothing_km", radius_km * 0.35)))
-                softened = grid.smooth_km(out, smoothing_km)
+                softened = grid.smooth_km(out, smoothing_km, isotropic=False)
                 out[footprint] = (out[footprint] * (1.0 - strength)
                                   + softened[footprint] * strength)
             else:
@@ -595,7 +595,7 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
             falloff = np.exp(-0.5 * (dist_km[mask] / sigma) ** 2)
             if mode == "smooth":
                 passes = max(1, min(12, int(round(radius_km / max(grid.dlat_km, 1.0)))))
-                softened = grid.smooth(out, passes=passes, weight=0.45)
+                softened = grid.smooth(out, passes=passes, weight=0.45, isotropic=False)
                 alpha = np.clip(falloff * strength, 0.0, 1.0)
                 out[mask] = out[mask] * (1.0 - alpha) + softened[mask] * alpha
             elif mode == "flatten":
