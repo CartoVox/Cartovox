@@ -442,7 +442,11 @@
         parts.push(`<text class="mt-empty" x="${labelW + plotW / 2}" y="${cy - 8}" text-anchor="middle">${esc(t('Nothing on these tracks has a year yet.'))}</text>`);
         parts.push(`<text class="mt-empty-hint" x="${labelW + plotW / 2}" y="${cy + 14}" text-anchor="middle">${esc(t('Give an era or event a year in Chronicle › Edit, or a character a birth year, and it appears here.'))}</text>`);
       }
-      svg.innerHTML = parts.join('');
+      // Insert the finished drawing as a unit. Live document observers would
+      // otherwise inspect each new tick, lane and event separately on every zoom.
+      const drawing = doc.createElementNS('http://www.w3.org/2000/svg', 'g');
+      drawing.innerHTML = parts.join('');
+      svg.replaceChildren(drawing);
       if (updateSelection) renderSelection();
     }
 
