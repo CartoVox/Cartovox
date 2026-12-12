@@ -14230,6 +14230,8 @@
     "Lakes that never settled fill the hollows beside their level ground first; every other world is unchanged.": "Jeziora, które nigdy się nie ustalały, najpierw wypełniają zagłębienia obok swojego płaskiego dna; każdy inny świat się nie zmienia.",
     "Lakes upstream trap their rivers' sediment, so deltas below lakes build smaller or not at all.": "Jeziora w górze biegu zatrzymują osady swoich rzek, więc delty poniżej jezior są mniejsze albo nie powstają wcale.",
     "Lakes:": "Jeziora:",
+    "Lakes: Real Earth's lake country keeps its basins; generated ranges lose cell-sized pits finer than their relief.": "Jeziora: pojezierza prawdziwej Ziemi zachowują swoje niecki; wygenerowane pasma tracą zagłębienia wielkości komórki, drobniejsze niż ich rzeźba.",
+    "Lakes: mountain ranges lose cell-sized pits finer than their relief.": "Jeziora: pasma górskie tracą zagłębienia wielkości komórki, drobniejsze niż ich rzeźba.",
     "Lakeshore settlement": "Osada nad brzegiem jeziora",
     "Lambert azimuthal equal-area": "Azymutalne równopolowe Lamberta",
     "Lambert azimuthal equal-area, centred {lat} {lon} · {cell} km cells · 1 : {ratio} at 300 dpi": "Odwzorowanie azymutalne równopolowe Lamberta, środek {lat} {lon} · komórki {cell} km · 1 : {ratio} przy 300 dpi",

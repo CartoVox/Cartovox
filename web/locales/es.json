@@ -14230,6 +14230,8 @@
     "Lakes that never settled fill the hollows beside their level ground first; every other world is unchanged.": "Los lagos que nunca se asentaban llenan primero las hondonadas junto a su suelo llano; cualquier otro mundo no cambia.",
     "Lakes upstream trap their rivers' sediment, so deltas below lakes build smaller or not at all.": "Los lagos aguas arriba atrapan los sedimentos de sus ríos, así que los deltas por debajo de lagos se forman más pequeños o no se forman.",
     "Lakes:": "Lagos:",
+    "Lakes: Real Earth's lake country keeps its basins; generated ranges lose cell-sized pits finer than their relief.": "Lagos: las regiones lacustres de la Tierra real conservan sus cuencas; las cordilleras generadas pierden hoyas del tamaño de una celda, más finas que su relieve.",
+    "Lakes: mountain ranges lose cell-sized pits finer than their relief.": "Lagos: las cordilleras pierden hoyas del tamaño de una celda, más finas que su relieve.",
     "Lakeshore settlement": "Asentamiento a orillas de un lago",
     "Lambert azimuthal equal-area": "Acimutal equivalente de Lambert",
     "Lambert azimuthal equal-area, centred {lat} {lon} · {cell} km cells · 1 : {ratio} at 300 dpi": "Proyección acimutal equivalente de Lambert, centrada en {lat} {lon} · celdas de {cell} km · 1 : {ratio} a 300 ppp",
