@@ -21,7 +21,7 @@ def _task(page,name):
 def test_object_editing_roundtrip_and_vector_export(atlas_page,tmp_path):
     page=_open_render(atlas_page)
     page.locator('#render-recipe').select_option('landmass')
-    page.get_by_text('Map document & saved versions', exact=True).click()
+    # Undo, Redo and Save are outside the disclosure. Leave room for the canvas.
     page.get_by_role('tab', name='Artwork', exact=True).click()
     open_object_panel(page)
     width = page.locator('#render-object-canvas').bounding_box()['width']
@@ -57,7 +57,7 @@ def test_object_editing_roundtrip_and_vector_export(atlas_page,tmp_path):
     reveal(page,'#render-object-lock');page.locator('#render-object-lock').uncheck()
     page.locator('#render-object-mode').select_option('select')
     stamp=canvas.locator(f'[data-object-id="{selected}"] rect')
-    canvas.evaluate("el => el.scrollIntoView({block:'center',behavior:'instant'})")
+    stamp.scroll_into_view_if_needed()
     bounds=stamp.bounding_box()
     page.mouse.move(bounds['x']+bounds['width']/2,bounds['y']+bounds['height']/2)
     page.mouse.down()
