@@ -93,3 +93,24 @@ def test_the_lexicon_lists_meanings_under_both_spellings(tmp_path):
         "families": {"vahlen": {"roots": {"wic": {"meaning": "harbour", "form": "vik"},
                                           "hav": {"form": "haf"}, "orm": {"locked": True}}}}}))
     assert lexicon.root_meanings(str(tmp_path)) == {"vahlen": {"wic": "harbour", "vik": "harbour"}}
+
+
+def test_a_reglossed_noun_root_stays_a_noun_in_the_names_built_on_it():
+    # Vynatalan's Hir "lord of the march" re-glossed as "warden": Rhunehir read
+    # "warden sunrise", because a word ending in -en was taken for a
+    # describing word. The root was a noun and stays one; a real describing
+    # word is still read as one, and clearing the meaning brings the old back.
+    record = {"roots": [{"form": "Rhun", "meaning": "sunrise"},
+                        {"form": "Hir", "meaning": "lord of the march"}],
+              "gloss": "lord of the march of the sunrise"}
+    gloss = follow_root_meanings(record, record["gloss"], {"hir": "warden"})
+    assert gloss == "warden of the sunrise"
+    gloss = follow_root_meanings(record, gloss, {"hir": "guardian"})
+    assert gloss == "guardian of the sunrise"
+    gloss = follow_root_meanings(record, gloss, {"hir": "high"})
+    assert gloss == "high sunrise"
+    assert follow_root_meanings(record, gloss, {}) == "lord of the march of the sunrise"
+    # A world saved with the misread gloss is read again.
+    stale = {"roots": [{"form": "Rhun", "meaning": "sunrise"},
+                       {"form": "Hir", "meaning": "warden", "generated_meaning": "lord of the march"}]}
+    assert follow_root_meanings(stale, "warden sunrise", {"hir": "warden"}) == "warden of the sunrise"

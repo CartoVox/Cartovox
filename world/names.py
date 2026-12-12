@@ -377,6 +377,21 @@ maiden garden raven queen token oven wren linen
 """.split())
 
 
+def kept_noun(generated_meaning, meaning) -> bool:
+    """Whether a root the author re-glossed in the Lexicon is still a noun.
+
+    A root the generator built as a noun ("lord of the march") keeps that
+    reading when its new meaning only looks like a describing word by its
+    ending ("warden", "heaven", "linden"): otherwise "Rhunehir" went from
+    "lord of the march of the sunrise" to "warden sunrise". A real describing
+    word ("high") is read as one."""
+    before, after = _sense_of({"meaning": generated_meaning}), _sense_of({"meaning": meaning})
+    if not before or not after or before == after:
+        return False
+    was_noun = not _is_verb(generated_meaning, before) and not _is_adjective(before)
+    return was_noun and _is_adjective(after) and after not in _DESCRIBING
+
+
 def _sense_of(part):
     """The readable sense of one root, without an article or a leading
     relation word ("of the sky" -> "sky")."""
@@ -487,8 +502,9 @@ def _compose_gloss(parts):
     so every root is heard and no meaning says "dreams wetly of".
     """
     senses = [_sense_of(p) for p in parts]
-    sensed = [(sense, "verb" if _is_verb(p.get("meaning") if isinstance(p, dict) else p, sense)
-               else "adjective" if _is_adjective(sense) else "noun")
+    sensed = [(sense, (p.get("as") if isinstance(p, dict) and p.get("as") in ("noun", "adjective", "verb")
+                       else "verb" if _is_verb(p.get("meaning") if isinstance(p, dict) else p, sense)
+                       else "adjective" if _is_adjective(sense) else "noun"))
               for p, sense in zip(parts, senses) if sense and sense != "the"]
     if not sensed:
         return "the unnamed"
