@@ -884,6 +884,7 @@
   #le-arms :is(.arms-browser, .arms-ornaments) > summary { display: block; padding-left: var(--space-5); }
   #le-arms .realm-design-footer { position: static; }
   .arms-tools { display: flex; flex-wrap: wrap; justify-content: center; }
+  .arms-proof figcaption:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: var(--focus-offset); }
   .arms-workbench .realm-design-fields :is(input[type="text"], input[type="search"]) {
     min-width: 0; width: 100%; min-height: var(--control-h);
   }

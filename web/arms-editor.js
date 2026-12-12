@@ -114,7 +114,7 @@
         <div class="arms-proof">
         <figure class="le-arms-view realm-design-preview" aria-label="Arms preview" data-i18n-attrs="aria-label">
           <div class="realm-design-art"><img id="le-arms-image" loading="lazy" alt=""></div>
-          <figcaption>
+          <figcaption tabindex="0">
             <h4 id="le-arms-realm" class="realm-design-name"></h4>
             <p id="le-arms-blazon" class="le-arms-blazon"></p>
             <p id="le-arms-origin" class="side-note" data-keep-note></p>
