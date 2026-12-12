@@ -212,16 +212,11 @@
     --sculpt-workbench-width: clamp(420px, 36vw, 520px);
     --sculpt-rail-width: 56px;
     --sculpt-dock-width: var(--sculpt-workbench-width);
-    --sculpt-dock-start: var(--world-workspace-inset);
   }
   /* Pinning deliberately shares the desk with another panel. Use the
      existing companion widths so neither panel is pushed off the window. */
   #tab-studio .studio-layout[data-world-pinned] {
     --sculpt-workbench-width: var(--world-workbench-width);
-  }
-  /* Opened beside a pinned panel, the column stands in the second slot. */
-  #tab-studio .studio-layout[data-world-pinned]:has(#editor-toolbar:not(.is-world-pinned)) {
-    --sculpt-dock-start: calc(var(--world-workspace-inset) * 2 + var(--world-workbench-width));
   }
   #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready.is-minimized) {
     --sculpt-dock-width: var(--sculpt-rail-width);
@@ -316,22 +311,12 @@
   #editor-toolbar.is-minimized .sculpt-tool-group .editor-tool-btn:not(:hover, .active, [aria-pressed="true"]) {
     background: transparent;
   }
-  /* The pending-edits bar sits in the viewport, which runs under the
-     column too: centred on the whole stage it slid half under the column
-     and cut off "Show on map". Centre it on the map the column leaves. */
-  #app #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready[open]) .sculpt-change-bar {
-    --sculpt-map-start: calc(var(--sculpt-dock-start) + var(--sculpt-dock-width) + var(--world-workspace-inset));
-    left: calc(50% + var(--sculpt-map-start) / 2);
-    max-width: calc(100% - var(--sculpt-map-start) - 24px);
-  }
-}
-@media (max-width: 1099px) {
-  /* The docked desk puts the map beside the column instead of under it, so
-     the stage offset above would push the pending-edits bar past the map's
-     right edge. Centre it in the viewport it is actually in. */
-  #app #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready[open]) .sculpt-change-bar {
-    left: 50%;
-    max-width: calc(100% - 24px);
+  /* Docking already removes the palette and the bottom controls from
+     the viewport. Use the remaining width before wrapping, and keep the
+     drawing area clear even on a short stage. A moved bar has its own box. */
+  #app #tab-studio .has-panel-docks .sculpt-change-bar:not([data-panel-dock]) {
+    bottom: var(--space-1);
+    width: max-content;
   }
 }
 @media (max-width: 899px) {
