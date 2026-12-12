@@ -466,6 +466,7 @@ LOGIC = frozenset({
     "test_limits_workshop_flow.py",
     "test_line_art_book_map_flow.py",
     "test_lithology_flow.py",
+    "test_live_vault_flow.py",
     "test_living_history_flow.py",
     "test_living_world_flow.py",
     "test_local_rebuild_flow.py",
