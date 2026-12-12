@@ -24,7 +24,6 @@ from studio_routes.world_read_common import (
     _integer_query,
     _saved_report,
     document_snapshot_read,
-    import_snapshot_readers,
     unreadable_project_file,
 )
 from world import geosite_specs
@@ -177,34 +176,32 @@ def get_lore_detail(_world_id: str, world_dir: str, _query: Query,
 
 def get_lore_map(_world_id: str, world_dir: str, _query: Query,
                  _params: Mapping[str, str]) -> JsonResponse:
-    from world.lore_map import build_lore_overlay
-    from world.political_maps import ensure_saved, publication_pending
-    from world.document_lock import document_lock
-    from world.manifest import shared_reads
+    from world.political_maps import ensure_saved
 
     try:
-        # First-open division is slow. Prepare before the document snapshot
-        # so another project can still save while geometry is calculated.
+        # Keep slow first-open geometry outside the document lock. The
+        # snapshot follows a rename that landed while we were preparing it.
         ensure_saved(world_dir)
-        import_snapshot_readers()
-        # A save may have deferred preparation's document publication;
-        # complete it against the latest documents under this same lock,
-        # held alone for that. Otherwise the read shares it with other reads.
-        # Its readers parsed world_summary.json eleven times (0.6 s at Quick).
-        with document_lock(world_dir, timeout=None,
-                           shared=not publication_pending(world_dir)), shared_reads():
-            # Kept by the saved files it is drawn from (world/kept_answers.py);
-            # it also reads the scenes planned from the world's towns.
-            from world.kept_answers import kept
-            from world.scene_projects import root as scenes_root
-            return JsonResponse(kept(
-                world_dir, "lore-map",
-                lambda: build_lore_overlay(world_dir, prepare=False),
-                parts=(os.path.basename(world_dir), "sheet-marks"), roots=(str(scenes_root()),)))
+        return _lore_map_snapshot(_world_id, world_dir, _query, _params)
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:
         return JsonResponse(error_body(exc), 400)
+
+
+@document_snapshot_read
+def _lore_map_snapshot(_world_id: str, world_dir: str, _query: Query,
+                       _params: Mapping[str, str]) -> JsonResponse:
+    from world.kept_answers import kept
+    from world.lore_map import build_lore_overlay
+    from world.manifest import shared_reads
+    from world.scene_projects import root as scenes_root
+
+    with shared_reads():
+        return JsonResponse(kept(
+            world_dir, "lore-map",
+            lambda: build_lore_overlay(world_dir, prepare=False),
+            parts=(os.path.basename(world_dir), "sheet-marks"), roots=(str(scenes_root()),)))
 
 
 def get_reading(_world_id: str, world_dir: str, query: Query,

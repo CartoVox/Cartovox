@@ -419,6 +419,28 @@ def test_a_moved_world_still_building_is_never_taken_for_an_interrupted_run(libr
             REGISTRY.aliases.pop("dhurrond-1a2b3c4d", None)
 
 
+def test_lore_map_follows_a_rename_between_preparation_and_snapshot(library, monkeypatch):
+    from studio_routes.world_reference_reads import get_lore_map
+    from world import lore_map, political_maps
+
+    old = make_world(library, "world-1a2b3c4d")
+    new = library / "dhurrond-1a2b3c4d"
+
+    def prepare(folder):
+        wm.move_world(str(library), old.name, new.name)
+
+    def overlay(folder, *, prepare):
+        assert not prepare
+        assert Path(folder) == new
+        return {"features": []}
+
+    monkeypatch.setattr(political_maps, "ensure_saved", prepare)
+    monkeypatch.setattr(lore_map, "build_lore_overlay", overlay)
+    response = get_lore_map(old.name, str(old), {}, {})
+    assert response.status == 200 and response.body["features"] == []
+    assert not old.exists()
+
+
 def test_dossier_read_follows_renames_while_waiting_for_its_snapshot(library, monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
