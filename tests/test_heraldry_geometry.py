@@ -28,3 +28,19 @@ def test_repeated_divisions_have_distinct_counts():
         masks = [canvas.mask(g.fields({"division": kind, "count": n})[0]) for n in counts]
         assert len(set(m.tobytes() for m in masks)) == len(counts)
         assert all(.32 < m.mean() < .68 for m in masks)
+
+
+def test_original_charges_are_distinct_grouped_drawable_silhouettes():
+    from world.heraldry_charges import DRAWINGS, GROUPS
+    import numpy as np
+    canvas = _Canvas(128, 128, 1)
+    seen = set()
+    names = [name for group in GROUPS.values() for name in group]
+    assert len(names) == len(set(names)) >= 150
+    for name in names:
+        paths = DRAWINGS[name] if name in DRAWINGS else (h._charge_path(name),)
+        mask = np.logical_or.reduce([canvas.mask(d, (64, 64, .8)) for d in paths])
+        assert mask.sum() > 300 and not mask[[0, -1]].any() and not mask[:, [0, -1]].any(), name
+        assert mask.tobytes() not in seen, name
+        seen.add(mask.tobytes())
+    assert set(DRAWINGS) <= set(names)
