@@ -311,11 +311,18 @@ def test_a_saved_town_draws_its_dated_stages_and_returns_to_today(atlas_page, tm
           return [ink,hash];
         }""")
 
+    progress = page.locator('#map-tile-progress')
+    assert picker.evaluate("""el => {
+      const message = document.getElementById('map-tile-progress');
+      return !message || message.hidden
+        || message.getBoundingClientRect().top >= el.parentElement.getBoundingClientRect().bottom;
+    }""")
     today = painting(len(stages) - 1)
     ink = []
     for k, stage in enumerate(stages):
         picker.select_option(stage['id'])
         ink.append(painting(k)[0])
+        expect(progress).to_be_hidden(timeout=60_000)
         page.screenshot(path=tmp_path / f"town-{stage['id']}.png")
     assert 0 < ink[0] < ink[1] < today[0]
     assert painting(len(stages) - 1) == today
