@@ -474,6 +474,24 @@ def test_changing_the_lens_puts_the_world_back_at_its_own_meridian():
     assert result["sameLensAgain"] == -30
 
 
+def test_world_refresh_respects_the_closer_maps_turn_restriction():
+    result = _interactions("""
+      const button = nodes['btn-turn-world'];
+      button.dataset.closerDisabled = '';
+      button.disabled = true;
+      button.attributes['data-disabled-reason'] = 'Open the World map to turn the planet.';
+      win.listeners.resize();
+      const closer = { armed: controller.setTurnArmed(true), disabled: button.disabled,
+                       reason: button.attributes['data-disabled-reason'] };
+      delete button.dataset.closerDisabled;
+      win.listeners.resize();
+      return { closer, world: { disabled: button.disabled, armed: controller.setTurnArmed(true) } };
+    """)
+    assert result["closer"] == {"armed": False, "disabled": True,
+                                "reason": "Open the World map to turn the planet."}
+    assert result["world"] == {"disabled": False, "armed": True}
+
+
 def test_the_tool_is_offered_only_for_sheets_that_can_carry_a_turn():
     """Atlas plates, cartography styles and finished projection products all
     carry a frame, a border or lettering laid out for the meridian they open

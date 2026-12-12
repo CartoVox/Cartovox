@@ -800,10 +800,13 @@
          continent in the middle and then having it snap back would make the
          tool pointless. `1:1` is the way home. */
       function setTurnArmed(armed) {
+        const button = node('btn-turn-world');
+        // A continent or region owns the disabled button and its explanation.
+        // The hidden World sheet can still finish loading or resize behind it.
+        if (button?.dataset?.closerDisabled !== undefined) return false;
         const allowed = turnableView() && Boolean(wrap?.available?.());
         const next = Boolean(armed) && allowed;
         state.mapTurnArmed = next;
-        const button = node('btn-turn-world');
         if (button) {
           button.setAttribute?.('aria-pressed', String(next));
           button.classList?.toggle('active', next);
