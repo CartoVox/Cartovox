@@ -440,11 +440,21 @@ def field_payload(world_dir: str) -> bytes:
         raise ValueError("The saved elevation field is not a world grid")
     overrides = read_json(os.path.join(world_dir, "overrides.json"), {}) or {}
     protections = _saved_holds(overrides)
+    sheet = {}
+    radius = _world_radius_km(world_dir, manifest)
+    from .grid_for import is_flat
+    if is_flat(world_dir):
+        grid = grid_for(world_dir, elevation.shape[1], elevation.shape[0], radius)
+        radius = grid.height_km / math.pi
+        sheet["sheet"] = dict(width_km=grid.width_km, height_km=grid.height_km,
+                              edge=grid.edge, wraps=grid.wraps, wraps_y=grid.wraps_y,
+                              outside=_runs(~grid.inside))
     header = json.dumps({
+        **sheet,
         "schema_version": 1,
         "width": int(elevation.shape[1]),
         "height": int(elevation.shape[0]),
-        "radius_km": _world_radius_km(world_dir, manifest),
+        "radius_km": radius,
         # The planet's surface gravity: where an impact crater turns
         # complex (world/craters.py transition_km).
         "gravity_ms2": world_gravity_ms2(world_dir),

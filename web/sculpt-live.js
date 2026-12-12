@@ -272,7 +272,7 @@
     /** Take a decoded field (the load path, and tests). */
     adopt(header, elevation) {
       this.grid = this.engine.createGrid(header.width, header.height, header.radius_km,
-        header.gravity_ms2);
+        header.gravity_ms2, header.sheet);
       this.saved = elevation;
       this.hollow = hollowMask(header);
       this.water = null;

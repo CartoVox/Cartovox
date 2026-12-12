@@ -50,7 +50,12 @@ def _world(width=180, height=90, seed=11):
 
 
 def _browser(grid, elevation, operations, gravity_ms2=None):
+    sheet = None
+    if getattr(grid, 'plane', False):
+        sheet = dict(width_km=grid.width_km, height_km=grid.height_km,
+                     wraps=grid.wraps, wraps_y=grid.wraps_y, edge=grid.edge)
     payload = json.dumps({
+        "sheet": sheet,
         "w": grid.w, "h": grid.h, "radius": grid.radius_km, "gravity": gravity_ms2,
         "elevation": elevation.ravel().tolist(), "operations": operations,
     })
@@ -60,7 +65,7 @@ def _browser(grid, elevation, operations, gravity_ms2=None):
         process.stdin.on('data', chunk => raw += chunk);
         process.stdin.on('end', () => {{
           const data = JSON.parse(raw);
-          const grid = engine.createGrid(data.w, data.h, data.radius, data.gravity);
+          const grid = engine.createGrid(data.w, data.h, data.radius, data.gravity, data.sheet);
           const result = engine.applyOperations(
             grid, Float64Array.from(data.elevation), data.operations);
           process.stdout.write(JSON.stringify(Array.from(result.field)));
@@ -821,3 +826,31 @@ def test_drawn_water_cut_and_its_bank_match_the_rebuild(land_outside):
           "polygon": [{"lat": 28, "lon": 0}, {"lat": 28, "lon": 22},
                       {"lat": 12, "lon": 22}, {"lat": 12, "lon": 0}]}
     _assert_same([op])
+
+
+@pytest.mark.parametrize("edge", ["ring", "torus", "sea", "wrap"])
+def test_sheet_brush_is_round_at_the_rim_and_middle_and_follows_the_pointer(edge):
+    from world.planar_grid import PlanarGrid
+    grid = PlanarGrid(240, 60, 10, edge=edge)
+    elevation = np.zeros((grid.h, grid.w))
+    for lat in (0, 66):
+        op = dict(STROKE, tool="raise", radius_km=60, path=[dict(lat=lat, lon=0)])
+        expected = _python(grid, elevation, [op])
+        rr, cc = np.nonzero(expected)
+        assert len(rr) and np.ptp(rr) == np.ptp(cc) == 11
+        np.testing.assert_allclose(_browser(grid, elevation, [op]), expected, atol=TOLERANCE_M, rtol=0)
+    for op in [
+        dict(STROKE, tool="raise", radius_km=55, pressure='both',
+             path=[dict(lat=68, lon=176), dict(lat=74, lon=-165, p=.75)]),
+        dict(STROKE, tool="lower", radius_km=65, path=[dict(lat=87, lon=0)]),
+        dict(STROKE, tool="stamp", stamp_shape="volcano", bearing_deg=33, radius_km=75,
+             path=[dict(lat=63, lon=177)]),
+        dict(mode="delta", lat=67, lon=170, radius_km=70, aspect=1.75, bearing_deg=68, delta_m=540),
+    ]:
+        expected = _python(grid, elevation, [op])
+        np.testing.assert_allclose(_browser(grid, elevation, [op]), expected, atol=TOLERANCE_M, rtol=0)
+        if op.get('tool') == 'raise':
+            assert bool(expected[:, 0].any()) == grid.wraps
+            assert bool(expected[:, grid.w // 2].any()) != grid.wraps
+        if op.get('tool') == 'lower':
+            assert bool(expected[-1].any()) == grid.wraps_y

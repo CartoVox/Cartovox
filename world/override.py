@@ -382,6 +382,9 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
         return elev
 
     out = elev.copy()
+    if getattr(grid, "plane", False):
+        from .sculpt_sheet import sheet_grid
+        grid = sheet_grid(grid)
     if terrain_protection is None:
         terrain_protection = TerrainProtection.from_elevation(grid, elev, nudges)
     if terrain_protection is not None:
@@ -565,11 +568,15 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
         # An island drawn on a disc's own map is round on the disc
         # (world/crisp_coasts.py), not on its hidden globe.
         on_disc = mode == "island" and island_plane(nudge) is not None
-        if on_disc or aspect > 1.0 or irregularity > 0.0:
+        on_sheet = getattr(grid, "plane", False)
+        if on_sheet or on_disc or aspect > 1.0 or irregularity > 0.0:
             # Offsets on the ground around the click let one click describe
             # an elongated ridge or river course with a repeatable bearing,
             # the same shape at a pole as at the equator.
-            if on_disc:
+            if on_sheet:
+                from .sculpt_sheet import offsets
+                east, north = offsets(grid, lat, lon)
+            elif on_disc:
                 east, north = disc_offsets_km(grid, lat, lon)
             else:
                 east, north = ground_offsets_km(
@@ -590,6 +597,8 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
 
         # Smooth Gaussian falloff
         mask = dist_km < (radius_km * 2.0)
+        if on_sheet:
+            mask &= grid.inside
         if mask.any():
             sigma = radius_km * 0.5
             falloff = np.exp(-0.5 * (dist_km[mask] / sigma) ** 2)

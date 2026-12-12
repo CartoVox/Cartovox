@@ -341,6 +341,15 @@ def _row_band(grid, lat, lon, reach_km):
 def _footprint(grid, params):
     """Weights and the xyz of the rows the footprint can reach."""
     lat, lon, _pressure = params["nodes"][0]
+    if getattr(grid, "plane", False):
+        from .sculpt_sheet import turned
+        x, y = turned(grid, params)
+        if params["tool"] == "landform":
+            x, y = x / (params["width_km"] / 2), y / (params["height_km"] / 2)
+            weights = edge_weight(x, y)
+        else:
+            weights, _ = island_heights(params, np.zeros_like(x), x, y)
+        return weights * grid.inside, 0, grid.h - 1, (x, y)
     first, last = _row_band(grid, lat, lon, float(params["reach_km"]))
     xyz = grid.xyz[first:last + 1]
     if params["tool"] == "landform":
@@ -376,11 +385,11 @@ def apply_band(grid, elevation, params) -> None:
     if not chosen.any():
         return
     if params["tool"] == "landform":
-        u, v = _frame(params, xyz, grid.radius_km)
+        u, v = xyz if getattr(grid, "plane", False) else _frame(params, xyz, grid.radius_km)
         metres = landform_metres(params, u[chosen], v[chosen])
         band[chosen] = blend_heights(params, band[chosen], weights[chosen], metres)
     else:
-        right, up = local_km(lat, lon, xyz, grid.radius_km, params["bearing_deg"])
+        right, up = xyz if getattr(grid, "plane", False) else local_km(lat, lon, xyz, grid.radius_km, params["bearing_deg"])
         _weight, updated = island_heights(params, band, right, up)
         band[chosen] = updated[chosen]
     elevation[first:last + 1] = band

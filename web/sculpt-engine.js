@@ -36,10 +36,10 @@
      The grid: cell centres exactly as world/sphere.py places them, and
      the planet's surface gravity (null when not known: Earth's), which
      an impact crater's shape reads. */
-  function createGrid(width, height, radiusKm, gravityMs2 = null) {
+  function createGrid(width, height, radiusKm, gravityMs2 = null, sheet = null) {
     const w = Math.max(2, Math.trunc(width));
     const h = Math.max(2, Math.trunc(height));
-    const radius = Number(radiusKm);
+    const radius = sheet ? sheet.height_km / Math.PI : Number(radiusKm);
     const latDeg = new Float64Array(h);
     const lonDeg = new Float64Array(w);
     const lat = new Float64Array(h);
@@ -50,14 +50,16 @@
     const cosLon = new Float64Array(w);
     const dlonKm = new Float64Array(h);
     const cellAreaKm2 = new Float64Array(h);
-    const dlatKm = Math.PI * radius / h;
+    const dlatKm = sheet ? sheet.height_km / h : Math.PI * radius / h;
+    const outside = sheet?.outside?.length ? new Uint8Array(w * h) : null;
+    for (const [start, length] of sheet?.outside || []) outside.fill(1, start, start + length);
     const gravity = gravityMs2 === null || gravityMs2 === undefined ? NaN : Number(gravityMs2);
     for (let r = 0; r < h; r += 1) {
       latDeg[r] = 90.0 - (r + 0.5) * (180.0 / h);
       lat[r] = latDeg[r] * DEG;
       sinLat[r] = Math.sin(lat[r]);
       cosLat[r] = Math.cos(lat[r]);
-      dlonKm[r] = Math.max(2.0 * Math.PI * radius / w * cosLat[r], 1e-6);
+      dlonKm[r] = sheet ? sheet.width_km / w : Math.max(2.0 * Math.PI * radius / w * cosLat[r], 1e-6);
       cellAreaKm2[r] = dlatKm * dlonKm[r];
     }
     for (let c = 0; c < w; c += 1) {
@@ -67,7 +69,7 @@
       cosLon[c] = Math.cos(lon[c]);
     }
     return Object.freeze({
-      w, h, size: w * h, radiusKm: radius, latDeg, lonDeg, lat, lon,
+      w, h, sheet, outside, size: w * h, radiusKm: radius, latDeg, lonDeg, lat, lon,
       sinLat, cosLat, sinLon, cosLon, dlatKm, dlonKm, cellAreaKm2,
       gravityMs2: Number.isFinite(gravity) ? gravity : null,
     });
@@ -185,6 +187,10 @@
      Smoothing — Grid.smooth and Grid.smooth_km, element for element. */
   function rollX(grid, src, n, out) {
     const { w, h } = grid;
+    if (grid.sheet && !grid.sheet.wraps) {
+      for (let i = 0; i < grid.size; i += 1) out[i] = src[i - i % w + clip(i % w - n, 0, w - 1)];
+      return out;
+    }
     const shift = ((n % w) + w) % w;
     for (let r = 0; r < h; r += 1) {
       const base = r * w;
@@ -200,9 +206,10 @@
     const half = Math.trunc(w / 2);
     const shift = ((n % h) + h) % h;
     for (let r = 0; r < h; r += 1) {
-      const from = ((r - shift) % h + h) % h;
+      const from = grid.sheet && !grid.sheet.wraps_y ? clip(r - n, 0, h - 1) : ((r - shift) % h + h) % h;
       out.set(src.subarray(from * w, from * w + w), r * w);
     }
+    if (grid.sheet) return out;
     if (n > 0) {
       for (let r = 0; r < n; r += 1) {
         const from = n - 1 - r;
@@ -632,6 +639,77 @@
   /** Stroke weights: a Map-like pair of typed arrays over the cells it can
       touch. `segmentRange` limits evaluation to segments [from, to) so a
       live stroke can add one segment at a time. */
+  // Frame degrees locate a point on a sheet. All brush distances and
+  // bearings are in the chart's km, even on a doughnut's inner rows.
+  const near = (d, period, wraps) => wraps ? d - period * Math.floor(d / period + 0.5) : d;
+
+  function sheetOffset(grid, row, col, lat, lon) {
+    const s = grid.sheet;
+    return [near((grid.lonDeg[col] - lon) * s.width_km / 360, s.width_km, s.wraps),
+      near((grid.latDeg[row] - lat) * s.height_km / 180, s.height_km, s.wraps_y)];
+  }
+
+  // Unwrap about the segment midpoint. Visiting just its expanded box
+  // keeps painting proportional to the brush size (world/sculpt_sheet.py).
+  function visitSheet(grid, a, b, reach, visit) {
+    const { width_km: w, height_km: h, wraps, wraps_y: wrapY } = grid.sheet;
+    const dx = near((b[1] - a[1]) * w / 360, w, wraps);
+    const dy = near((b[0] - a[0]) * h / 180, h, wrapY);
+    const x = (a[1] + 180) / 360 * w - w / 2 + dx / 2;
+    const y = a[0] / 90 * (h / 2) + dy / 2;
+    const cols = [];
+    for (let c = 0; c < grid.w; c += 1) {
+      const east = near((c + 0.5) * grid.dlatKm - w / 2 - x, w, wraps);
+      if (Math.abs(east) <= reach + Math.abs(dx) / 2) cols.push([c, east + dx / 2]);
+    }
+    if (!cols.length) return;
+    for (let r = 0; r < grid.h; r += 1) {
+      const north = near(h / 2 - (r + 0.5) * grid.dlatKm - y, h, wrapY);
+      if (Math.abs(north) > reach + Math.abs(dy) / 2) continue;
+      for (const [c, u] of cols) {
+        const index = r * grid.w + c;
+        if (!grid.outside?.[index]) visit(index, r, c, u, north + dy / 2, dx, dy);
+      }
+    }
+  }
+
+  function sheetStroke(grid, params, weights, segmentFrom, side) {
+    const { nodes, radiusKm, pressure, hardness } = params;
+    const flip = params.side === 'right' ? -1 : 1;
+    const face = cliffFaceKm(grid, radiusKm);
+    let first = Infinity, last = -1;
+    for (let k = segmentFrom; k < Math.max(1, nodes.length - 1); k += 1) {
+      const a = nodes[k], b = nodes[k + 1] || a;
+      visitSheet(grid, a, b, radiusKm, (i, r, c, u, v, dx, dy) => {
+        const length2 = dx * dx + dy * dy;
+        const along = length2 ? clip((u * dx + v * dy) / length2, 0, 1) : 0;
+        const distance = Math.hypot(u - along * dx, v - along * dy);
+        const p = a[2] + (b[2] - a[2]) * along;
+        const size = pressure === 'size' || pressure === 'both'
+          ? MIN_PRESSURE_SIZE + (1 - MIN_PRESSURE_SIZE) * p : 1;
+        let weight = falloff(distance / (radiusKm * size), hardness);
+        if (pressure === 'strength' || pressure === 'both') weight *= p;
+        if (side) {
+          side.plain[i] = Math.max(side.plain[i], weight);
+          if (distance < Math.abs(side.signed[i])) side.signed[i] = (dx * v - dy * u >= 0 ? flip : -flip) * distance;
+          weights[i] = side.plain[i] * cliffFace(side.signed[i], face);
+        } else weights[i] = Math.max(weights[i], weight);
+        first = Math.min(first, r);
+        last = Math.max(last, r);
+      });
+    }
+    return last < 0 ? null : [first, last];
+  }
+
+  function sheetLocal(grid, params, row, col) {
+    const [east, north] = sheetOffset(grid, row, col, ...params.nodes[0]);
+    const turn = params.stampBearingDeg * DEG;
+    const ct = Math.cos(turn), st = Math.sin(turn);
+    const u = east * ct - north * st, v = north * ct + east * st;
+    if (params.tool !== 'stamp') return [u, v];
+    return [u / (params.radiusKm * params.stampExtent[0]), v / (params.radiusKm * params.stampExtent[1])];
+  }
+
   function strokeWeights(grid, params, weights, segmentFrom = 0, side = null) {
     if (params.whole) {
       if (!params.area) weights.fill(1);
@@ -677,6 +755,7 @@
     // says why), so it carries two more arrays than the plain maximum.
     if (params.tool === 'cliff' && !side) side = strokeSide(grid, params);
     const flip = params.side === 'right' ? -1 : 1;
+    if (grid.sheet) return sheetStroke(grid, params, weights, segmentFrom, side);
     const faceKm = cliffFaceKm(grid, radiusKm);
     const vectors = nodes.map(node => unit(node[0], node[1]));
     const segments = [];
@@ -1043,7 +1122,8 @@
       const cosine = clip(cl * grid.cosLon[column] * centre[0]
         + cl * grid.sinLon[column] * centre[1] + grid.sinLat[row] * centre[2], -1, 1);
       cells.push(i);
-      ratio.push(Math.acos(cosine) * grid.radiusKm / rimKm);
+      ratio.push((grid.sheet ? Math.hypot(...sheetOffset(grid, row, column, ...params.nodes[0]))
+        : Math.acos(cosine) * grid.radiusKm) / rimKm);
       heights.push(field[i]);
     }
     return { cells, next: craterHeights(params, heights, ratio, grid.dlatKm, grid.gravityMs2) };
@@ -1441,16 +1521,17 @@
     const [lat, lon] = params.nodes[0];
     let r0 = Infinity;
     let r1 = -Infinity;
-    visitCaps(grid, [[lat * DEG, lon * DEG]], stampReach(params, grid.radiusKm),
-      (index, row, column) => {
+    const take = (index, row, column) => {
         const cl = grid.cosLat[row];
-        const weight = stampEdge(params, stampFrame(params, cl * grid.cosLon[column],
+        const weight = stampEdge(params, grid.sheet ? sheetLocal(grid, params, row, column) : stampFrame(params, cl * grid.cosLon[column],
           cl * grid.sinLon[column], grid.sinLat[row], grid.radiusKm));
         if (!(weight > 0)) return;
         weights[index] = Math.max(weights[index], weight);
         if (row < r0) r0 = row;
         if (row > r1) r1 = row;
-      });
+    };
+    if (grid.sheet) visitSheet(grid, params.nodes[0], params.nodes[0], params.radiusKm * Math.SQRT2, take);
+    else visitCaps(grid, [[lat * DEG, lon * DEG]], stampReach(params, grid.radiusKm), take);
     return Number.isFinite(r0) ? [r0, r1] : null;
   }
 
@@ -1472,7 +1553,7 @@
       cells.push(i);
       hs.push(h);
       ws.push(weight);
-      ss.push(stampValue(params, stampFrame(params, cl * grid.cosLon[column],
+      ss.push(stampValue(params, grid.sheet ? sheetLocal(grid, params, row, column) : stampFrame(params, cl * grid.cosLon[column],
         cl * grid.sinLon[column], grid.sinLat[row], grid.radiusKm)));
     }
     const next = stampHeights(params, hs, ws, ss);
@@ -1670,9 +1751,9 @@
     const reach = ratio >= 1 ? Math.PI / 2 : Math.asin(Math.min(1, ratio));
     let r0 = Infinity;
     let r1 = -Infinity;
-    visitCaps(grid, [[lat * DEG, lon * DEG]], reach, (index, row, column) => {
+    const take = (index, row, column) => {
       const cl = grid.cosLat[row];
-      const local = landformLocal(params, cl * grid.cosLon[column],
+      const local = grid.sheet ? sheetLocal(grid, params, row, column) : landformLocal(params, cl * grid.cosLon[column],
         cl * grid.sinLon[column], grid.sinLat[row], grid.radiusKm);
       if (!local) return;
       const weight = params.tool === 'landform'
@@ -1682,7 +1763,9 @@
       weights[index] = Math.max(weights[index], weight);
       if (row < r0) r0 = row;
       if (row > r1) r1 = row;
-    });
+    };
+    if (grid.sheet) visitSheet(grid, params.nodes[0], params.nodes[0], params.reachKm, take);
+    else visitCaps(grid, [[lat * DEG, lon * DEG]], reach, take);
     return Number.isFinite(r0) ? [r0, r1] : null;
   }
 
@@ -1698,7 +1781,7 @@
       const row = Math.floor(i / grid.w);
       const column = i - row * grid.w;
       const cl = grid.cosLat[row];
-      const local = landformLocal(params, cl * grid.cosLon[column],
+      const local = grid.sheet ? sheetLocal(grid, params, row, column) : landformLocal(params, cl * grid.cosLon[column],
         cl * grid.sinLon[column], grid.sinLat[row], grid.radiusKm);
       if (!local) continue;
       if (params.tool === 'island_outline') {
@@ -2080,7 +2163,17 @@
     const limit = radiusKm * 2.0;
     const targetLat = lat * DEG;
     const targetLon = lon * DEG;
-    if (aspect > 1.0 || irregularity > 0.0) {
+    if (grid.sheet) {
+      const seed = brushDetailSeed(lat, lon, op.detail_seed);
+      const ct = Math.cos(bearing), st = Math.sin(bearing);
+      visitSheet(grid, [lat, lon], [lat, lon], limit * 1.34 * aspect, (i, row, col, east, north) => {
+        const along = (north * ct + east * st) / aspect;
+        const across = -north * st + east * ct;
+        let d = Math.hypot(along, across);
+        if (irregularity) d /= irregularBoundaryFactor(Math.atan2(across, along), irregularity, seed);
+        if (d < limit) { cells.push(i); distances.push(d); }
+      });
+    } else if (aspect > 1.0 || irregularity > 0.0) {
       const seed = brushDetailSeed(lat, lon, op.detail_seed);
       // No cell of the shape lies further over the ground than this, so the
       // cap around the click holds every cell it can reach.

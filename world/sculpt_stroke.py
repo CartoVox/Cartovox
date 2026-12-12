@@ -517,6 +517,9 @@ def stroke_weights(grid, params: Mapping[str, Any]
     if params["tool"] in ("landform", "island_outline"):
         from .landform_stamps import band_weights
         return band_weights(grid, params)
+    if getattr(grid, "plane", False):
+        from .sculpt_sheet import stroke_weights as sheet_weights
+        return sheet_weights(grid, params)
     nodes = params["nodes"]
     radius_km = float(params["radius_km"])
     hardness = float(params["hardness"])
@@ -605,6 +608,10 @@ def stamp_weights(grid, params: Mapping[str, Any]) -> Tuple[np.ndarray, int, int
     :func:`stroke_weights` returns a stroke's (world/sculpt_stamp.py)."""
     from . import sculpt_stamp
     lat, lon, _p = params["nodes"][0]
+    if getattr(grid, "plane", False):
+        from .sculpt_sheet import stamp_frame
+        u, v = stamp_frame(grid, params)
+        return sculpt_stamp.edge_weights(params, u, v) * grid.inside, 0, grid.h - 1
     centre = _unit(lat, lon)
     reach = sculpt_stamp.reach(params, grid.radius_km)
     first, last = _row_band(grid, [centre], reach)
@@ -753,16 +760,24 @@ def apply_stroke(grid, out: np.ndarray, operation: Mapping[str, Any],
     if tool == "crater":
         from .craters import crater_heights
         lat, lon, _p = params["nodes"][0]
-        xyz = grid.xyz[first:last + 1][selected]
-        distance = np.arccos(np.clip(xyz @ _unit(lat, lon), -1.0, 1.0)) * grid.radius_km
+        if getattr(grid, "plane", False):
+            from .sculpt_sheet import offsets
+            distance = np.hypot(*offsets(grid, lat, lon))[selected]
+        else:
+            xyz = grid.xyz[first:last + 1][selected]
+            distance = np.arccos(np.clip(xyz @ _unit(lat, lon), -1.0, 1.0)) * grid.radius_km
         band[selected] = crater_heights({**params, "gravity_ms2": gravity_ms2}, h, distance,
                                         math.pi * grid.radius_km / grid.h)
         out[first:last + 1] = band
         return
     if tool == "stamp":
         from . import sculpt_stamp
-        xyz = grid.xyz[first:last + 1][selected]
-        u, v = sculpt_stamp.frame(params, xyz, grid.radius_km)
+        if getattr(grid, "plane", False):
+            from .sculpt_sheet import stamp_frame
+            u, v = (a[selected] for a in stamp_frame(grid, params))
+        else:
+            xyz = grid.xyz[first:last + 1][selected]
+            u, v = sculpt_stamp.frame(params, xyz, grid.radius_km)
         new = sculpt_stamp.heights(params, h, w, sculpt_stamp.value(params, u, v))
     elif tool == coast_lasso.TOOL:
         new = coast_lasso.heights(params, h, w, grid.xyz[first:last + 1][selected],
