@@ -847,9 +847,14 @@ class _World:
     @cached_property
     def features(self) -> List[dict]:
         from .transport_facts import saved_transport_features, is_transport_feature
+        from .manifest import shared_reads
         report = self._json("world_features.geojson", {}) or {}
+        # A standalone article has no request scope. Let the route
+        # reader use the same frozen summary for its settlement labels.
+        with shared_reads(names=("world_summary.json",)):
+            routes = saved_transport_features(self.dir, _shared=True)
         return [row for row in (report.get("features") or []) if isinstance(row, Mapping)
-                and not is_transport_feature(row)] + saved_transport_features(self.dir, _shared=True)
+                and not is_transport_feature(row)] + routes
 
     @cached_property
     def routes_by_endpoint(self) -> Dict[str, List[dict]]:

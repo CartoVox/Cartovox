@@ -1376,3 +1376,29 @@ def test_missing_geosites_are_read_alongside_the_first_place(world, monkeypatch)
     monkeypatch.setattr(gazetteer, "_geosite_entries", sites)
     monkeypatch.setattr(gazetteer._World, "cell", cell)
     build_gazetteer_entry(str(world), "cities:C1")
+
+
+def test_dossier_routes_and_faith_names_reuse_the_open_documents(tmp_path, monkeypatch):
+    from test_transport_facts import example
+    from world import gazetteer, manifest
+    from world.lore_scope import world_faith_names
+    from world.transport_facts import write_transport_source
+
+    forge, _ = example()
+    write_transport_source(tmp_path, forge.settle, forge.settle.g, forge.names)
+    _write(tmp_path / "world_summary.json", {"names": forge.names})
+    _write(tmp_path / "world_lore.json", {"religions": [{"name": "The Tide"}]})
+    monkeypatch.setattr(manifest, "SHARED_READ_MIN_BYTES", 0)
+    world = gazetteer._World(str(tmp_path))
+    assert world.summary and world.lore
+    original = manifest.read_text
+    reads = []
+
+    def record(path, *args, **kwargs):
+        reads.append(os.path.basename(path))
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(manifest, "read_text", record)
+    assert world.features == []
+    assert world_faith_names(str(tmp_path)) == ["The Tide"]
+    assert "world_summary.json" not in reads and "world_lore.json" not in reads
