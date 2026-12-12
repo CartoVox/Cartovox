@@ -366,7 +366,12 @@ def test_a_district_redrawn_with_less_room_is_offered_a_rebalance_never_made_una
 const open=await city.generateCity(canyon([[-5000,0],[5000,0]]));
 // The canyon's largest floor district drawn again with a seed that builds far fewer houses.
 const big=open.header.plan.districts.filter(d=>d.boundary&&!d.place).sort((a,b)=>b.people_asked-a.people_asked)[0];
-const {doc:lost}=await commands.apply(open,{type:'regenerate-district',district:big.id,seed:13});
+// (The first seed from 13 up that does: which seeds build poorly depends on the footprint.)
+let lost=null;
+for(let seed=13;seed<60&&!lost;seed++){
+ const {doc}=await commands.apply(open,{type:'regenerate-district',district:big.id,seed});
+ if(open.header.population.placed-doc.header.population.placed>=300)lost=doc;
+}
 const offer=commands.townShortfall(lost.header);
 const {doc:fixed,patch}=await commands.apply(lost,{type:'rebalance-town'});
 const shas=d=>Object.fromEntries(d.header.plan.districts.map(x=>[x.id,x.sha256]));

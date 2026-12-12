@@ -17,6 +17,7 @@ import {applyTerrainEdits,cleanTerrainEdit,editBounds} from './cartovox-city-ter
 import {siteRecipe,harbourSites,bridgeSites,shoreSegments,riverWidth} from './cartovox-city-water.js';
 import {siteGrid,growFootprint,joinCentres,resolveEras,traceLoops,loopArea,simplifyRing,cellOf,causewayLinks,bridgeSpan,CAUSEWAY_MAX_M,encodeCells,decodeCells,pinFootprint} from './cartovox-city-footprint.js';
 import {planArterials,MORE_BRIDGES_FROM,BRIDGE_SPACING_M} from './cartovox-city-arterials.js';
+import {chooseNucleus,growEras} from './cartovox-city-growth-sim.js';
 import {offsetOutline} from './cartovox-city-bastions.js';
 import {planDistricts,MEAN_TYPE_PEOPLE} from './cartovox-city-districts.js';
 import {countryWay,siteName} from './cartovox-city-fill.js';
@@ -959,6 +960,13 @@ function satellitesFor(population,seed,radius){
  return out;
 }
 
+/** Whether a town was laid out at its founding (a grid on its main road) rather than grown:
+    the recipe's grid layout, or a founding the world's history makes a planned one
+    (settlement.planned, world/settlement_context.py). */
+export function plannedTown(recipe){
+ return recipe?.layout==='grid'||recipe?.settlement?.planned===true;
+}
+
 /* The footprint a replan keeps (`state.footprint_cells`, the plan's own), when it was
    laid on this grid with these eras; null otherwise. */
 function keptCells(state,grid,eras){
@@ -1073,7 +1081,7 @@ export function planCity(raw){
  const satellites=satellitesFor(population,citySeed,radius);
  const baseCentres=[{point:[0,0],start:0},...satellites.map(p=>({point:p,start:Det.hypot(p[0],p[1])*.55}))];
  let centres=baseCentres;
- let half=reach.half,field,grid,foot,links=[];
+ let half=reach.half,field,grid,foot,links=[],nucleus=null;
  // A city the ground hems in (a spit, a delta) grows further than a round one; a
  // blank city's sheet widens until the footprint fits.
  for(let attempt=0;attempt<4;attempt++){
@@ -1081,9 +1089,12 @@ export function planCity(raw){
   grid=siteGrid(field);
   // Causeways across a lake too wide for a bridge: B's crossings, offered to the growth.
   links=field.water.some(b=>b.kind==='lake')?causewayLinks(grid,bridgeSites(field,{maxSpan:CAUSEWAY_MAX_M,kinds:['lake'],spacing:300}),bridgeSpan(population)):[];
-  const port=harbourCentre(field,recipe,radius);
-  centres=[...baseCentres,...(port?[port]:[]),...bridgeheadCentres(field,recipe,radius,population)];
-  foot=growFootprint(grid,{centres,population,eras,gross:1/MEAN_TYPE_PEOPLE,links,seed:citySeed});
+  const port=harbourCentre(field,recipe,radius),heads=bridgeheadCentres(field,recipe,radius,population);
+  centres=[...baseCentres,...(port?[port]:[]),...heads];
+  // The town grows era by era from where it began (cartovox-city-growth-sim.js).
+  nucleus=chooseNucleus({recipe,field,grid,harbour:port,bridgeheads:heads});
+  foot=growEras(grid,{nucleus,centres,
+   population,eras,gross:1/MEAN_TYPE_PEOPLE,links,seed:citySeed,recipe,planned:plannedTown(recipe)});
   if(foot.reached||given||half>=20000)break;
   half=Math.min(20000,half*1.6);
  }
@@ -1149,7 +1160,9 @@ export function planCity(raw){
   // The people an edit's ground no longer holds (it took homes, or redrew a district as
   // one that houses fewer) move into the districts the edit reached, up to as many
   // again as each holds; any left over are reported. The rest of the city is untouched.
-  let short=input.state.people-parts.districts.reduce((sum,d)=>sum+d.raw*scale+extraOf(d.id),0);
+  // state.people sums the districts' rounded people, so the plan's are rounded too: one
+  // person of rounding is not a home the edit took.
+  let short=input.state.people-parts.districts.reduce((sum,d)=>sum+Math.round(d.raw*scale)+extraOf(d.id),0);
   if(short>=1){
    const inBoxes=i=>{const c=i%grid.cols,r=(i-c)/grid.cols,x=grid.origin[0]+(c+.5)*grid.cell,y=grid.origin[1]+(r+.5)*grid.cell;return reground.some(b=>x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3]);};
    const reached=parts.districts.filter(d=>d.raw>0&&d.cells.some(inBoxes));
@@ -1192,6 +1205,24 @@ export function planCity(raw){
    steep:steepRings(field,[x0-20,y0-20,x1+20,y1+20]),
    plazas:d.plazas,landmarks:d.landmarks,...(d.place?{place:d.place}:{}),...(d.name?{name:d.name}:{})};
  });
+ // The city's wells (waterSystem.wellCount) shared by people, largest remainder first, so
+ // the districts draw as many as the recipe asks (each rounding its own share lost some).
+ // A replan's districts the changed ground does not reach keep the wells they had
+ // (state.wells), so an edit in one place moves no well across the town; the districts it
+ // reaches share the rest.
+ const wellCount=validateWaterSystem(recipe.waterSystem).wellCount;
+ if(wellCount>0){
+  const before=kept&&reground.length&&isObject(input.state?.wells)?input.state.wells:null;
+  const touches=d=>d.cells.some(i=>{const c=i%grid.cols,r=(i-c)/grid.cols,x=grid.origin[0]+(c+.5)*grid.cell,y=grid.origin[1]+(r+.5)*grid.cell;return reground.some(b=>x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3]);});
+  const fixed=specs.map((x,k)=>before&&Number.isInteger(before[x.district])&&!touches(parts.districts[k])?before[x.district]:null);
+  const free=specs.map((x,k)=>k).filter(k=>fixed[k]===null);
+  const share=Math.max(0,wellCount-fixed.reduce((sum,w)=>sum+(w||0),0)),people=free.reduce((sum,k)=>sum+(specs[k].people||0),0);
+  const exact=free.map(k=>people>0?share*(specs[k].people||0)/people:0),given=exact.map(Math.floor);
+  let left=people>0?share-given.reduce((a,b)=>a+b,0):0;
+  for(const j of exact.map((v,j)=>j).sort((a,b)=>(exact[b]-given[b])-(exact[a]-given[a])||a-b)){if(left<=0)break;given[j]++;left--;}
+  specs.forEach((x,k)=>{x.wells=fixed[k]??0;});
+  free.forEach((k,j)=>{specs[k].wells=given[j];});
+ }
  // A road over ground steeper than a street may climb (a wall's ring road down a cliff,
  // say) is stepped there: `steps`, the indices of its stepped segments.
  const steppedSegments=points=>{
@@ -1326,6 +1357,9 @@ export function planCity(raw){
  }
  const layout={
   eras,people_scale:scale,extent:[ex0,ey0,ex1-ex0,ey1-ey0],footprint,
+  // How the town began and grew (cartovox-city-growth-sim.js).
+  ...(nucleus?{growth:{nucleus:{kind:nucleus.kind,point:roundPoints([nucleus.point])[0],why:nucleus.why},planned:plannedTown(recipe),
+   cells:foot.added?[...foot.added]:null}}:{}),
   ...(plazaSquares.length?{squares:plazaSquares}:{}),
   ...(wealth?{wealth}:{}),
   ...(shanties.length?{shanties}:{}),

@@ -11,9 +11,11 @@ from city_node import NODE, ROOT, run
 def test_ordinary_plans_and_encoded_districts_keep_their_pre_area_fingerprints():
     # Captured on f3f3af883, before the area path existed. The parity fixture
     # fingerprints the entire plan (except elapsed time) and every district's CVD1 bytes.
+    # The 60,000 city re-pinned for CB2: its footprint now grows era by era from a nucleus
+    # (cartovox-city-growth-sim.js); the village, planned whole, is untouched.
     old = {
         'village-150': '163c388a184c8709cfc8af42ae7858537b605afe8bae5fc49a76f13d64f8e8af',
-        'city-60000-river': '8f24cf2e60b5b262d7afdf60cb7c62aefbcf9ff3eacec30ff048ef9d5f9dbc0a',
+        'city-60000-river': 'd8e3785d3f786a5d15402f23747881562f5d3c34605039dc66b78d11c22c5a94',
     }
     if not NODE:
         pytest.skip('Node is required for the city engine tests')

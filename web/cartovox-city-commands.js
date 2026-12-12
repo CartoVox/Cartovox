@@ -180,6 +180,9 @@ export function cityInput(doc,intent=doc.header.intent){
   state.reground=editedBoxes(h.intent?.terrainEdits,intent?.terrainEdits).map(b=>[b[0]-margin,b[1]-margin,b[2]+margin,b[3]+margin]);
   state.extent=h.frame.extent;
   state.people=h.plan.districts.reduce((sum,d)=>sum+(Number.isFinite(d.people_asked)?d.people_asked:0),0);
+  // The wells each district drew, kept where the changed ground does not reach.
+  const wells=h.plan.districts.filter(d=>Number.isInteger(d.wells));
+  if(wells.length)state.wells=Object.fromEntries(wells.map(d=>[d.id,d.wells]));
   const lines=(h.plan.arterials?.edges||[]).filter(e=>['radial','bridge','stair'].includes(e.kind));
   if(lines.length)state.roads={lines,nodes:h.plan.arterials.nodes||[]};
  }

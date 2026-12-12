@@ -1960,7 +1960,8 @@ function fillBounded(spec){
  // The district's share of the city's wells (waterSystem.wellCount), by its people, in
  // its open places and yards as a town's are.
  const cityPeople=Number(spec.recipe?.settlement?.population)||0;
- const wellShare=cityPeople>0?Math.round(validateWaterSystem(spec.recipe?.waterSystem).wellCount*(spec.people||0)/cityPeople):0;
+ // The plan apportions them whole (spec.wells); a spec without the count rounds its own.
+ const wellShare=Number.isInteger(spec.wells)?spec.wells:cityPeople>0?Math.round(validateWaterSystem(spec.recipe?.waterSystem).wellCount*(spec.people||0)/cityPeople):0;
  const props=wellShare>0?townWells({blocks,lots,buildings},[],{wet:wetAt,count:wellShare,streets}):[];
  // The springs the plan found this district's ground suits.
  if(spec.springs?.length)props.push(...districtSprings({blocks,buildings},spec.springs,{wet:wetAt,streets,boundary}));

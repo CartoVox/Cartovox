@@ -210,7 +210,7 @@ export function districtEntry(spec,fill,{revision=0,layout=null}={}){
   // townShortfall) without filling every district again to ask.
   const room=fill.report?.people_room;
   Object.assign(entry,{era:extra.era??null,density:spec.density,area_m2:extra.area_m2??null,people_asked:spec.people,
-   ...(spec.people_extra?{people_extra:spec.people_extra}:{}),...(room>=1?{people_room:room}:{}),boundary:spec.boundary,
+   ...(spec.people_extra?{people_extra:spec.people_extra}:{}),...(room>=1?{people_room:room}:{}),...(Number.isInteger(spec.wells)?{wells:spec.wells}:{}),boundary:spec.boundary,
    ...(spec.place?{place:spec.place}:{}),...(spec.name?{name:spec.name}:{}),...(extra.locked?{locked:true}:{})});
  }
  return entry;
