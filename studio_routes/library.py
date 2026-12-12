@@ -369,10 +369,10 @@ def _warm_open(world_id: str, world_dir: str) -> None:
     # finds the source loaded (world/map_tile_pool.py). Without them the
     # server loads it itself once it is quiet.
     from world import map_tile_pool
-    if map_tile_pool.target(world_dir):
-        return
-    kept_answers.keep_tile_source_when_quiet(world_dir, log=print,
-                                             load=map_tile_pool.active() is not None)
+    if not map_tile_pool.target(world_dir):
+        kept_answers.keep_tile_source_when_quiet(world_dir, log=print,
+                                                 load=map_tile_pool.active() is not None)
+    kept_answers.warm_dossiers_when_quiet(world_dir, log=print)
 
 
 def warm_open(world_id: str, world_dir: str) -> threading.Thread:
@@ -427,6 +427,12 @@ def get_world_detail(world_id: str | None, world_dir: str | None,
         warm = context.get("warm_open")
         if warm is not None and not opening:
             warm(world_id, world_dir)
+        elif warm is not None and "region_opening_presentation" not in world:
+            # A saved opening picture bypasses the normal catalogue warm-up.
+            # The article readers still need their first quiet interval.
+            from world.kept_answers import warm_dossiers_when_quiet
+            threading.Thread(target=warm_dossiers_when_quiet, args=(world_dir, print),
+                             name="cartovox-dossier-warm", daemon=True).start()
         return JsonResponse(world)
     from world.ring_system import is_ring_system, ring_dir as resolve_ring_dir
     sheet_dir = (resolve_ring_dir(world_dir, (world.get("ring_system") or {}).get("active_ring_id"))

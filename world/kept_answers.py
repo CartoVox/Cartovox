@@ -491,6 +491,63 @@ OPEN_QUIET_SECONDS = 1.0
 OPEN_QUIET_LIMIT_SECONDS = 30.0
 
 
+def _idle_open(world_dir: str) -> bool:
+    from .low_memory import PROFILE, saved_profile
+    from .server_activity import wait_for_quiet
+    if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
+        return False
+    if saved_profile(world_dir) == PROFILE:
+        return False
+    if not wait_for_quiet(OPEN_QUIET_SECONDS, OPEN_QUIET_LIMIT_SECONDS):
+        return False
+    # Not beside a build, an export or a render: they want the memory.
+    from .jobs import MEMORY_GATE, REGISTRY
+    if MEMORY_GATE.occupant() is not None or REGISTRY.active_snapshot():
+        return False
+    return True
+
+
+def warm_dossiers_when_quiet(world_dir: str, log: Callable[[str], None] | None = None) -> None:
+    """Prime shared readers, never individual pages, after the map settles.
+
+    Reuse the readers' own file stamps and eviction limits. Release the shared
+    lock between readings so an edit can proceed, and yield to new work.
+    """
+    if not _idle_open(world_dir):
+        return
+    from .field_source import WorldFieldSource
+    from . import food_web, foodways, gazetteer, hazard_maps
+    from .document_lock import document_lock
+    from .manifest import shared_reads
+
+    try:
+        # Read just the headers. A large world's global grids belong to an
+        # explicit request, as do the grids on a Low memory build.
+        fields = WorldFieldSource(world_dir).shapes()
+        land = fields.get("land", ())
+        if len(land) != 2 or land[0] * land[1] > 1_000_000:
+            return
+        readers = [lambda folder: food_web.presence(folder, only=foodways.WILD_IDS),
+                   lambda folder: gazetteer._World(folder).chronicle_events,
+                   lambda folder: gazetteer._World(folder).routes_by_endpoint]
+        for view, read in (("storm_climate", hazard_maps.storms),
+                           ("tropical_cyclones", hazard_maps.cyclones),
+                           ("seismic_hazard", hazard_maps.seismic),
+                           ("tsunami_exposure", hazard_maps.tsunami),
+                           ("snow_depth", hazard_maps.snow),
+                           ("monsoon", hazard_maps.monsoon)):
+            if hazard_maps.available(fields, view):
+                readers.append(read)
+        for read in readers:
+            if not _idle_open(world_dir):
+                break
+            with document_lock(world_dir, timeout=0, shared=True), shared_reads():
+                read(world_dir)
+    except Exception as exc:  # noqa: BLE001 - the first page can read on demand
+        if log:
+            log(f"[open] dossier readings were not primed: {exc}")
+
+
 def keep_tile_source_when_quiet(world_dir: str,
                                 log: Callable[[str], None] | None = None,
                                 *, load: bool = False) -> None:
@@ -505,17 +562,7 @@ def keep_tile_source_when_quiet(world_dir: str,
     ``load``: the server draws the tiles itself (no tile workers,
     world/map_tile_pool.py) and loads the source now for the first tile.
     """
-    from .low_memory import PROFILE, saved_profile
-    from .server_activity import wait_for_quiet
-    if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
-        return
-    if saved_profile(world_dir) == PROFILE:
-        return
-    if not wait_for_quiet(OPEN_QUIET_SECONDS, OPEN_QUIET_LIMIT_SECONDS):
-        return
-    # Not beside a build, an export or a render: they want the memory.
-    from .jobs import MEMORY_GATE, REGISTRY
-    if MEMORY_GATE.occupant() is not None or REGISTRY.active_snapshot():
+    if not _idle_open(world_dir):
         return
     from .map_tiles import SOURCE_PARTS, SOURCE_PARTS_VERSION, keep_source, warm_source
     try:

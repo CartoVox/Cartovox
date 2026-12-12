@@ -309,3 +309,17 @@ def test_setting_reach_is_measured_once_when_two_reads_ask_at_once(monkeypatch):
     for thread in threads:
         thread.join()
     assert calls == [1]
+
+
+def test_opening_picture_still_primes_the_dossier_readers(tmp_path, monkeypatch):
+    from studio_routes import library
+    from world import kept_answers
+
+    record = {"id": "w1", "record_part": "head"}
+    monkeypatch.setattr("world.manager.get_world", lambda *a, **kw: dict(record))
+    monkeypatch.setattr("world.build_stamp.world_generator_notice", lambda folder: None)
+    ready = threading.Event()
+    monkeypatch.setattr(kept_answers, "warm_dossiers_when_quiet", lambda *a: ready.set())
+    context = {"reconcile": lambda *_: None, "warm_open": lambda *_: pytest.fail("already has a picture")}
+    library.get_world_detail("w1", str(tmp_path), {"part": ["head"], "maps": ["opening"]}, {}, context)
+    assert ready.wait(timeout=2)

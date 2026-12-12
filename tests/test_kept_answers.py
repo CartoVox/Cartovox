@@ -355,3 +355,22 @@ def test_an_edit_to_the_saved_fields_still_makes_the_tile_parts_again(tmp_path, 
     (world / "plates" / "00-world.webp").unlink()
     _tile_parts(world, build)
     assert len(calls) == 4
+
+
+def test_quiet_open_primes_shared_dossier_readings_without_building_pages(tmp_path, monkeypatch):
+    import numpy as np
+    from world import food_web, gazetteer, hazard_maps, server_activity
+
+    np.savez(tmp_path / "world_data.npz", land=np.ones((4, 8), dtype=bool))
+    calls = []
+    monkeypatch.setattr(server_activity, "wait_for_quiet", lambda *_: True)
+    monkeypatch.setattr(food_web, "presence", lambda *_, **kw: calls.append("food"))
+    monkeypatch.setattr(hazard_maps, "available", lambda fields, view: view == "storm_climate")
+    monkeypatch.setattr(hazard_maps, "storms", lambda *_: calls.append("storms"))
+    monkeypatch.setattr(gazetteer, "build_gazetteer_entry", lambda *_: calls.append("page"))
+    kept_answers.warm_dossiers_when_quiet(str(tmp_path))
+    assert "storms" in calls and "food" in calls and "page" not in calls
+    calls.clear()
+    monkeypatch.setattr("world.low_memory.saved_profile", lambda _: "low_memory")
+    kept_answers.warm_dossiers_when_quiet(str(tmp_path))
+    assert not calls
