@@ -118,8 +118,11 @@
   // terrain between the floor and the keel, which the sea replaces where it
   // lies.
   function rimProfile({width_km: width, radius_km: radius, rim_km, field, holder, edge, sea_share = 0,
-    keel_km = 0, air_km = 0}) {
+    keel_km = 0, air_km = 0, inset_km = 0}) {
     const crest = field ? 0 : Math.min(rim_km, radius);
+    // A field set in from each edge leaves the ground beyond it exposed to
+    // space; at least a fifth of the belt stays in air (world/ringworld.py).
+    const inset = field ? Math.max(0, Math.min(Number(inset_km) || 0, width * .4)) : 0;
     const terraces = crest > 0 && holder === 'terraces';
     const toe = crest > 0 ? width * (terraces ? .08 : .04) : 0;
     const sea = width * sea_share;
@@ -141,7 +144,7 @@
       top: [0, 0], bottom: [-depth, 0]});
     // The foundation begins below the illustrated channel and shoreline.
     return {width, crest, terraces, sea, reach, edge, depth, keel: keel_km, air: Math.max(0, air_km),
-      edgeEnd: toe + sea + reach, strips};
+      edgeEnd: toe + sea + reach, inset, strips};
   }
 
   /* The overview fits the rim and keel at one scale. Break the span to
@@ -170,7 +173,7 @@
   }
 
   function rimInset(profile, overviewScale) {
-    const span = profile.edgeEnd + profile.width * .06;
+    const span = Math.max(profile.edgeEnd, profile.inset) + profile.width * .06;
     // The magnified panel fits the air the section draws as well as the wall,
     // terrain and keel, all at the one scale.
     const above = Math.max(profile.crest, profile.air * 3);
@@ -193,6 +196,8 @@
       ? t('Shelf {width} wide, {depth} deep at its outer edge', {width: distance(profile.reach), depth: distance(profile.depth)})
       : t('Spillway {width} wide, {depth} deep through the chute', {width: distance(profile.reach), depth: distance(profile.depth)})]);
     if (profile.keel > 0) labels.push(['keel', t('Keel {thickness} thick', {thickness: distance(profile.keel)})]);
+    if (profile.inset > 0) labels.push(['exposed', t('Exposed to space: {width} at each edge, airless, frozen and bare', {
+      width: distance(profile.inset)})]);
     return labels;
   }
 
@@ -239,6 +244,14 @@
     };
     draw(at);
     if (right !== null) draw((x, height) => [right - x * scale, floorY - height * scale]);
+    if (profile.inset > 0) {
+      // The bare strip outside the field, a band over the floor at each edge.
+      const reach = Math.min(profile.inset, span) * scale;
+      for (const x of right === null ? [left] : [left, right - reach]) {
+        parent.append(svgNode('rect', {x, y: floorY - 3, width: reach, height: 5,
+          class: 'ring-layer ring-layer-exposed'}));
+      }
+    }
   }
 
   function drawRimInset(svg, profile, g) {
@@ -252,12 +265,19 @@
       rx: 4, class: 'ring-section-inset-frame'}));
     detail.append(svgNode('text', {x: side + 12, y: y + 19, class: 'ring-section-label'},
       t('Magnified rim detail · {factor}×', {factor: figure(inset.magnification, {maximumFractionDigits: 1})})));
-    if (profile.air > 0) {
+    const fieldAt = Math.min(profile.inset, inset.span);
+    if (profile.air > 0 && fieldAt < inset.span) {
       const airTop = floorY - profile.air * 3 * inset.scale;
-      detail.append(svgNode('rect', {x: side + 12, y: airTop, width: inset.span * inset.scale,
+      detail.append(svgNode('rect', {x: side + 12 + fieldAt * inset.scale, y: airTop,
+        width: (inset.span - fieldAt) * inset.scale,
         height: floorY - airTop, fill: `url(#${svg.dataset.gradient})`, class: 'ring-section-air'}));
     }
     drawRim(detail, profile, side + 12, null, floorY, inset.scale, inset.span);
+    if (profile.inset > 0 && profile.inset < inset.span) {
+      const x = side + 12 + profile.inset * inset.scale;
+      detail.append(svgNode('line', {x1: x, y1: floorY, x2: x, y2: floorY - Math.max(profile.air * 3, profile.crest) * inset.scale,
+        class: 'ring-section-field'}));
+    }
     const barStart = side + 12;
     const barEnd = barStart + inset.bar * inset.scale;
     detail.append(svgNode('path', {d: `M ${barStart} ${barY - 3} v 6 M ${barStart} ${barY} H ${barEnd} M ${barEnd} ${barY - 3} v 6`,
@@ -289,8 +309,10 @@
     const text = (x, y, words, anchor = 'middle', extra = '') => svg.append(svgNode('text', {
       x, y, 'text-anchor': anchor, class: ('ring-section-label ' + extra).trim()}, words));
     // Air: three scale heights, fading, so its depth reads against the walls.
+    // A field set in from the edges holds it only between the two fields.
     const airTop = Math.max(g.axisY, g.floorY - g.air * 3);
-    svg.append(svgNode('rect', {x: g.left, y: airTop, width: g.right - g.left, height: g.floorY - airTop,
+    const fieldIn = profile.inset * g.scale;
+    svg.append(svgNode('rect', {x: g.left + fieldIn, y: airTop, width: g.right - g.left - 2 * fieldIn, height: g.floorY - airTop,
       fill: `url(#${id})`, class: 'ring-section-air'}));
     // The spin axis, broken off when it is too far above the floor to draw.
     svg.append(svgNode('line', {x1: g.left, y1: g.axisY, x2: g.right, y2: g.axisY, class: 'ring-section-axis'}));
@@ -313,9 +335,12 @@
     const span = g.right - g.left;
     drawRim(svg, profile, g.left, g.right, g.floorY, g.scale, profile.width);
     if (dims.field) {
-      for (const x of [g.left, g.right]) {
+      for (const x of [g.left + fieldIn, g.right - fieldIn]) {
         svg.append(svgNode('line', {x1: x, y1: g.floorY, x2: x, y2: airTop, class: 'ring-section-field'}));
       }
+    }
+    if (profile.inset > 0) {
+      text(g.left, g.floorY - 8, t('Exposed to space'), 'start', 'ring-section-quiet');
     }
     if (dims.holder === 'dome') {
       const y = g.floorY - g.wall;
@@ -327,13 +352,15 @@
     text(SECTION.side, under, t('South rim'), 'start', 'ring-section-quiet');
     text(SECTION.width - SECTION.side, under, t('North rim'), 'end', 'ring-section-quiet');
     text(g.centre, under, t('Floor {width}', {width: distance(dims.width_km)}));
-    const notes = [dims.field ? t('Transparent field at both rims')
+    const notes = [profile.inset > 0
+      ? t('Field set in {distance} from each edge', {distance: distance(profile.inset)})
+      : dims.field ? t('Transparent field at both rims')
       : dims.holder === 'dome' ? t('Roofed dome')
         : g.closed ? t('End walls {height}, closing the cylinder', {height: distance(dims.rim_km)})
         : t('Rim walls {height}', {height: distance(dims.rim_km)}),
     t('Air thins by half every {height}', {height: distance(dims.air_km * Math.LN2)})];
     text(g.centre, under + 18, notes.join(' · '), 'middle', 'ring-section-quiet');
-    if (profile.strips.length || profile.keel > 0) drawRimInset(svg, profile, g);
+    if (profile.strips.length || profile.keel > 0 || profile.inset > 0) drawRimInset(svg, profile, g);
     svg.setAttribute('viewBox', g.viewBox.join(' '));
     svg.dataset.broken = String(g.broken);
     return g;
@@ -397,6 +424,7 @@ uniform int uLight;
 uniform float uScreens;
 uniform float uDaylight;
 uniform float uLampY;
+uniform float uExposed;
 out vec4 colour;
 void main() {
   vec3 n = normalize(vNormal);
@@ -404,6 +432,10 @@ void main() {
   float lit;
   if (vKind < 0.5) {
     base = uHasPicture ? texture(uPicture, vUv).rgb : vec3(0.55, 0.62, 0.50);
+    // Beyond a field set in from the edges the ground is bare and airless.
+    float across = min(vUv.y, 1.0 - vUv.y);
+    if (across < uExposed) base = vec3(0.50, 0.50, 0.53);
+    else if (uExposed > 0.0 && across < uExposed + 0.006) base = vec3(0.55, 0.82, 1.0);
     if (uLight == 0) {
       lit = max(dot(n, normalize(vec3(0.0, uLampY, 0.0) - vPos)), 0.0);
       if (uDaylight < 0.999) {
@@ -422,7 +454,9 @@ void main() {
     else if (vKind < 3.5) base = vec3(0.21, 0.60, 0.93); // Rim sea
     else if (vKind < 4.5) base = vec3(0.28, 0.78, 0.73); // Shelf or chute
     else if (vKind < 5.5) base = vec3(0.81, 0.56, 0.31); // Keel
-    else base = vec3(0.51, 0.60, 0.47); // Floor
+    else if (vKind < 6.5) base = vec3(0.51, 0.60, 0.47); // Floor
+    else if (vKind < 7.5) base = vec3(0.50, 0.50, 0.53); // Exposed to space
+    else base = vec3(0.55, 0.82, 1.0); // The field's foot
     lit = 0.45 + 0.55 * max(dot(n, normalize(vec3(0.3, 0.8, 0.5))), 0.0);
   }
   colour = vec4(base * (0.22 + 0.78 * lit), 1.0);
@@ -641,7 +675,7 @@ void main() {
   /* Sweep the same section strips through a short arc of the ring. Working
      near the cut keeps sub-kilometre layers precise even at a radius of 1 AU. */
   function cutawayMesh(profile, radius) {
-    const {width, crest, depth, keel, edgeEnd} = profile;
+    const {width, crest, depth, keel, edgeEnd, inset = 0} = profile;
     const below = depth + keel;
     const extent = Math.max(width, crest + below);
     const mid = (crest - below) / 2;
@@ -649,7 +683,7 @@ void main() {
     const segments = 32;
     const angles = Array.from({length: segments + 1}, (_, i) => halfAngle * (2 * i / segments - 1));
     const values = [];
-    const kinds = {wall: 1, sea: 3, shore: 4, keel: 5, floor: 6};
+    const kinds = {wall: 1, sea: 3, shore: 4, keel: 5, floor: 6, exposed: 7, field: 8};
     const vertex = (across, height, angle, normal) => [
       (radius - height) * Math.sin(angle) / extent,
       (height * Math.cos(angle) + 2 * radius * Math.sin(angle / 2) ** 2 - mid) / extent,
@@ -695,7 +729,17 @@ void main() {
           {cover: false, underside: !keel});
       }
     }
-    sweep({kind: 'floor', x0: edgeEnd, x1: width - edgeEnd, top: [0, 0], bottom: [-depth, -depth]},
+    // A field set in from the edges: bare ground out to it, a line at its foot.
+    const foot = width * .006;
+    const bare = inset > edgeEnd + foot ? inset : edgeEnd;
+    if (bare > edgeEnd) {
+      for (const [kind, x0, x1] of [['exposed', edgeEnd, bare - foot], ['field', bare - foot, bare]]) {
+        for (const [a, b] of [[x0, x1], [width - x1, width - x0]]) {
+          sweep({kind, x0: a, x1: b, top: [0, 0], bottom: [-depth, -depth]}, {underside: !keel});
+        }
+      }
+    }
+    sweep({kind: 'floor', x0: bare, x1: width - bare, top: [0, 0], bottom: [-depth, -depth]},
       {underside: !keel});
     const arc = (radius + below) * Math.sin(halfAngle);
     const bend = 2 * (radius + below) * Math.sin(halfAngle / 2) ** 2;
@@ -858,7 +902,7 @@ void main() {
         return fallback('webgl');
       }
       gl = context;
-      for (const name of ['uView', 'uPicture', 'uHasPicture', 'uLight', 'uScreens', 'uDaylight', 'uLampY']) {
+      for (const name of ['uView', 'uPicture', 'uHasPicture', 'uLight', 'uScreens', 'uDaylight', 'uLampY', 'uExposed']) {
         uniforms[name] = gl.getUniformLocation(program, name);
       }
       buffer = gl.createBuffer();
@@ -921,6 +965,7 @@ void main() {
       gl.uniform1f(uniforms.uScreens, state.screens);
       gl.uniform1f(uniforms.uDaylight, state.daylight);
       gl.uniform1f(uniforms.uLampY, Math.tan(state.lamp_deg * RAD));
+      gl.uniform1f(uniforms.uExposed, state.exposed || 0);
       if (texture) {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -1015,6 +1060,7 @@ void main() {
       const ring = {
         across: Math.max(0.02, Math.min(4, next.width_km / next.radius_km)),
         wall: next.field ? 0 : Math.max(0.006, Math.min(1, next.rim_km / next.radius_km)),
+        exposed: next.field ? Math.max(0, Math.min(.4, (Number(next.inset_km) || 0) / next.width_km)) : 0,
         light: next.light, screens: Math.max(1, next.screens || 1),
         daylight: next.light === 'central' ? Math.max(0.05, Math.min(1, next.daylight || 0.5)) : 1,
         lamp_deg: next.light === 'central' ? next.lamp?.offset_deg || 0 : 0,

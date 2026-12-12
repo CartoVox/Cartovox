@@ -7081,6 +7081,8 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   .ring-layer-sea { --layer-color: var(--info); }
   .ring-layer-shore { --layer-color: light-dark(#14716d, #72c9c2); }
   .ring-layer-keel { --layer-color: light-dark(#8c551f, #d7a473); }
+  /* Ground outside a field set in from the edges: airless, frozen and bare. */
+  .ring-layer-exposed { --layer-color: light-dark(#7f7f86, #a9a9b0); }
   .ring-layer-key { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); padding: 0; margin: var(--space-1) 0; }
   .ring-layer-key:empty { display: none; }
   .ring-layer-key li { display: flex; align-items: baseline; gap: var(--space-1); }

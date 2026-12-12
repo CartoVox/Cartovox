@@ -89,7 +89,7 @@
     const signed = value => (value >= 0 ? '+' : '−') + grouped(Math.abs(value) * 100, 2);
     const inset = ring.air_holder === 'field' ? Number(ring.field_inset_km) || 0 : 0;
     const rows = inset > 0
-      ? [[t('Air held by'), t('A transparent field holds the air {distance} in from each edge.', {
+      ? [[t('Air held by'), t('Field set in {distance} from each edge; the ground beyond is exposed to space', {
           distance: Units.format('distance-km', inset, { digits: 0 }) })],
         [t('Exposed to space beyond the field'), ring.exposed_temperature_c == null
           ? t('{distance} at each edge: airless, frozen and bare.', { distance: Units.format('distance-km', inset, { digits: 0 }) })
