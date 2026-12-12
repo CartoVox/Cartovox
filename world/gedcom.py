@@ -88,7 +88,7 @@ def families(g: Mapping[str, Any]) -> List[Dict[str, Any]]:
 
 def export(world_dir: str, world_name: str = "") -> str:
     """Every family the character pages name, as a GEDCOM 5.5.1 file."""
-    from .family import world_graph
+    from .family import edge_key, world_graph
     from .manuscript.characters import list_characters
     characters = list_characters(world_dir)
     fields = {row["id"]: row.get("fields") or {} for row in characters}
@@ -132,12 +132,25 @@ def export(world_dir: str, world_name: str = "") -> str:
                 lines.append(f"1 FAMS {fam_ref[index]}")
             if key in row["children"]:
                 lines.append(f"1 FAMC {fam_ref[index]}")
+                # PEDI describes the child's link to the whole family, not to a single adult.
+                statuses = {(g["relations"].get(edge_key("parent", p, key)) or {}).get("status")
+                            for p in row["partners"]}
+                if len(statuses) == 1:
+                    pedigree = {"birth": "birth", "adopted": "adopted", "fostered": "foster"}.get(statuses.pop())
+                    if pedigree:
+                        lines.append(f"2 PEDI {pedigree}")
     for index, row in enumerate(rows):
         lines.append(f"0 {fam_ref[index]} FAM")
         partners = sorted(row["partners"], key=lambda key: 0 if _sex(fields.get(key, {}).get("pronouns")) == "M"
                           else 2 if _sex(fields.get(key, {}).get("pronouns")) == "F" else 1)
         for role, key in zip(("HUSB", "WIFE"), partners):
             lines.append(f"1 {role} {xref[key]}")
+        if len(partners) == 2 and partners[1] in g["spouses"].get(partners[0], ()):
+            details = g["relations"].get(edge_key("spouse", *partners), {})
+            status = details.get("status", "married")
+            events = {"married": ("MARR",), "betrothed": ("ENGA",), "divorced": ("MARR", "DIV"),
+                      "widowed": ("MARR",)}.get(status, ())
+            lines.extend(f"1 {tag} Y" for tag in events)
         lines += [f"1 CHIL {xref[child]}" for child in row["children"]]
     lines.append("0 TRLR")
     return "\n".join(lines) + "\n"
@@ -184,6 +197,8 @@ def parse(text: str) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, Dict[str, Any
                     record["fams"].append(value.strip())
                 elif tag == "FAMC":
                     record["famc"].append(value.strip())
+            elif level == 2 and tag == "PEDI" and event == "FAMC" and record["famc"]:
+                record.setdefault("pedigrees", {})[record["famc"][-1]] = value.strip().lower()
             elif level == 2 and tag == "DATE" and event in ("BIRT", "DEAT"):
                 record["born" if event == "BIRT" else "died"] = _undate(value)
             elif level == 2 and tag == "PLAC" and event == "BIRT":
@@ -195,6 +210,8 @@ def parse(text: str) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, Dict[str, Any
                 record["partners"].append(value.strip())
             elif tag == "CHIL":
                 record["children"].append(value.strip())
+            elif tag in ("MARR", "DIV", "ENGA") and value.strip().upper() != "N":
+                record.setdefault("events", []).append(tag)
     return people, fams
 
 

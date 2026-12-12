@@ -82,3 +82,23 @@ def test_the_web_exports_as_canvas_graphml_and_svg():
     drawing = ET.fromstring(relations_graph.svg(g))
     assert drawing.tag.endswith("svg")
     assert relations_graph.layout(g) == relations_graph.layout(g)
+
+
+def test_standard_events_and_family_specific_pedigrees_round_trip(tmp_path, monkeypatch):
+    from world import family as model
+    world = family(tmp_path)
+    graph = model.world_graph(world)
+    for parent in ("Aldric Vane", "Mira Vane"):
+        graph["relations"][model.edge_key("parent", parent, "Tamsin Vane")] = {"status": "fostered"}
+    pair = model.edge_key("spouse", "Mira Vane", "Aldric Vane")
+    graph["relations"][pair] = {"status": "divorced"}
+    monkeypatch.setattr(model, "world_graph", lambda *args: graph)
+    people, families = gedcom.parse(gedcom.export(world))
+    child = next(p for p in people.values() if p["given"] == "Tamsin")
+    assert child["pedigrees"] == {child["famc"][0]: "foster"}
+    assert families[child["famc"][0]]["events"] == ["MARR", "DIV"]
+    graph["relations"][pair]["status"] = "betrothed"
+    assert "1 ENGA Y" in gedcom.export(world)
+    # A child's link to its second family does not change its first family's pedigree.
+    adopted, _ = gedcom.parse("0 @I1@ INDI\n1 FAMC @F1@\n2 PEDI birth\n1 FAMC @F2@\n2 PEDI adopted")
+    assert adopted["@I1@"]["pedigrees"] == {"@F1@": "birth", "@F2@": "adopted"}
