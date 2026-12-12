@@ -152,7 +152,7 @@ export function createUnderground(ctx){
   list.replaceChildren();stats.replaceChildren();
   if(!underground)return;
   const hidden=hiddenParts(editor.doc.header),s=underground.stats;
-  const counts={sewers:t('{length} of sewers, {outfalls} outfalls',{length:metres(s.sewer_m),outfalls:number(s.outfalls)}),
+  const counts={sewers:t('{length} of sewers, {outfalls} {outfalls|one:outfall|other:outfalls}',{length:metres(s.sewer_m),outfalls:number(s.outfalls)}),
    cisterns:t('{count} under squares and temples',{count:number(s.cisterns)}),
    catacombs:t('{count}, {length} of galleries',{count:number(s.catacombs),length:metres(s.galleries_m)}),
    tunnels:t('{count}, {length} long',{count:number(s.tunnels),length:metres(s.tunnel_m)})};
@@ -227,7 +227,7 @@ export function createUnderground(ctx){
     open.href='/scene-studio.html?scene='+encodeURIComponent(answer.scene.id);
     open.hidden=false;
     state.lastUnderground={scene:answer.scene.id,street:street.id,walls:answer.walls,links:answer.links};
-    note.textContent=t('Saved {name} under {street}, with {count} ways down. Open it in Scene Studio, or export it from there for Foundry VTT.',
+    note.textContent=t('Saved {name} under {street}, with {count} {count|one:way down|other:ways down}. Open it in Scene Studio, or export it from there for Foundry VTT.',
      {name:answer.scene.name,street:street.name,count:number(answer.links)});
    }catch(error){note.textContent=error.message||String(error);}
   });

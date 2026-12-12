@@ -1252,7 +1252,7 @@
           <details class="cartographer-pack" style="--pack-accent:${escapeHtml(pack.accent)}">
             <summary><strong>${escapeHtml(pack.name)}</strong>
               ${pack.subtitle ? `<small class="pack-subtitle">${escapeHtml(pack.subtitle)}</small>` : ''}
-              <span>${escapeHtml(t('{available}/{count} maps ready', { available: pack.available_count, count: pack.view_count }))}</span></summary>
+              <span>${escapeHtml(t('{available}/{count} {count|one:map ready|other:maps ready}', { available: pack.available_count, count: pack.view_count }))}</span></summary>
             <div class="pack-view-list">${(pack.views || []).filter(
               view => view.available).map(view =>
                 `<button type="button" data-pack-preview="${escapeHtml(pack.id)}" data-pack-view="${escapeHtml(view.id)}">${escapeHtml(t(view.title))}</button>`

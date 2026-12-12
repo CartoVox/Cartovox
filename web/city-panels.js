@@ -294,8 +294,8 @@ export function createPanels(ctx){
    [t('People to feed'),number(land.population)],
    [t('Fields needed'),ha(land.required_hectares)],
    [t('Fields on the map'),ha(land.drawn_hectares)],
-   [t('Fed from the map’s fields'),t('{people} people',{people:number(land.estimated_supported_people)})],
-   [t('Fed from the wider region'),t('{people} people',{people:number(land.regional_supply_people)})],
+   [t('Fed from the map’s fields'),t('{people} {people|one:person|other:people}',{people:number(land.estimated_supported_people)})],
+   [t('Fed from the wider region'),t('{people} {people|one:person|other:people}',{people:number(land.regional_supply_people)})],
    [t('Grain reserve'),t('{tonnes} t, six months',{tonnes:number(Math.round(grain.reserve_tonnes))})],
    [t('Granaries it needs'),number(grain.granaries_needed)],
    [t('Warehouses holding grain'),number(grain.granaries)],
@@ -323,7 +323,7 @@ export function createPanels(ctx){
    [t('People to an outlet'),r.people_per_outlet?number(r.people_per_outlet):'—'],
   ]);
   const notes=[t('Water runs downhill from its source to each fountain; where none stands high enough, the square has a well.')];
-  if(water.warnings.length)notes.push(t('{count} outlets could not be fed or sited.',{count:water.warnings.length}));
+  if(water.warnings.length)notes.push(t('{count} {count|one:outlet|other:outlets} could not be fed or sited.',{count:water.warnings.length}));
   node('city-water-note').textContent=notes.join(' ');
  }
  function drawSupply(){
@@ -362,8 +362,8 @@ export function createPanels(ctx){
   // "About" reads as a round figure: 97,001 people was the sum of every
   // house's share, said to the person.
   const about=Math.abs(s.people)>=1000?Number(Number(s.people).toPrecision(3)):Math.round(s.people);
-  const parts=[t('{standing} of {total} buildings standing, about {people} people.',{standing:number(s.buildings),total:number(growth.total),people:number(about)})];
-  if(s.walls.length)parts.push(s.walls.length===1?t('1 wall circuit stands.'):t('{count} wall circuits stand.',{count:s.walls.length}));
+  const parts=[t('{standing} of {total} buildings standing, about {people} {people|one:person|other:people}.',{standing:number(s.buildings),total:number(growth.total),people:number(about)})];
+  if(s.walls.length)parts.push(s.walls.length===1?t('1 wall circuit stands.'):t('{count} {count|one:wall circuit stands|other:wall circuits stand}.',{count:s.walls.length}));
   if(growth.kind==='stages'&&step===0&&growth.nucleus){
    const began={harbour:t('It began as a hamlet on the shore where boats put in.'),ford:t('It began as a hamlet where its road crossed the river.'),
     castle:t('It began as a hamlet under a castle on the high ground.'),temple:t('It began as a hamlet round a holy place.'),
@@ -431,9 +431,9 @@ export function createPanels(ctx){
  node('city-growth-keep').addEventListener('click',()=>{
   if(!growth||step===null)return;
   const people=Math.max(1,growth.steps[step].people);
-  if(!confirm(t('Plan the city again for {people} people, the city as it stood then? Undo puts it back.',{people:number(people)})))return;
+  if(!confirm(t('Plan the city again for {people} {people|one:person|other:people}, the city as it stood then? Undo puts it back.',{people:number(people)})))return;
   step=null;
-  ctx.run({type:'city.set',changes:{population:people}},t('Plan for {people} people',{people:number(people)}));
+  ctx.run({type:'city.set',changes:{population:people}},t('Plan for {people} {people|one:person|other:people}',{people:number(people)}));
  });
 
  /* ---- the open document ------------------------------------------------------ */

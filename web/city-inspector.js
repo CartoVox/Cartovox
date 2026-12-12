@@ -70,7 +70,7 @@ export function createInspector(container,ctx){
   const out=document.createElement('output');out.textContent=decimalText(density.toFixed(2));
   const estimate=document.createElement('output');estimate.className='city-estimate';
   const showEstimate=value=>{
-   if(authored?.polygon){const s=authoredDistrictStats(header,{...authored,density:value});estimate.textContent=t('About {people} people',{people:people(s.people)});}
+   if(authored?.polygon){const s=authoredDistrictStats(header,{...authored,density:value});estimate.textContent=t('About {people} {people|one:person|other:people}',{people:people(s.people)});}
   };
   showEstimate(density);
   const slider=ui.range({min:0,max:2,step:.05,value:density,label:t('Density'),

@@ -541,7 +541,7 @@ window.AtlasSceneWorkspace = {init() {
       entries.push(entry);
     }
     node('scene-search-status').textContent = !entries.length ? t('No matching tool.')
-      : entries.length > 12 ? t('{count} matches; showing 12.', {count: entries.length}) : t('{count} matches.', {count: entries.length});
+      : entries.length > 12 ? t('{count} matches; showing 12.', {count: entries.length}) : t('{count} {count|one:match|other:matches}.', {count: entries.length});
     for (const {element, name, task, where, kind} of entries.slice(0,12)) {
       const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-ghost'; button.textContent = [task, where && where !== name ? where : '', kind ? `${name} (${kind})` : name].filter(Boolean).join(' → ');
       button.addEventListener('click', () => reveal(element.tagName === 'SUMMARY' ? element.parentElement : element)); results.append(button);

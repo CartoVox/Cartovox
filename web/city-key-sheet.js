@@ -214,7 +214,7 @@ export async function exportCityKey(view,{area,paper='A3',landscape=true}){
   for(const d of key.districts){
    flow.row('',`${d.name}`,d.ref||'');
    // A square, a green or a churchyard between the roads houses no one.
-   flow.para(d.place?typeName(d):t('{type}, about {people} people',{type:typeName(d),people:number(d.people)}),{size:8.5,italic:true,fill:SOFT,indent:8});
+   flow.para(d.place?typeName(d):t('{type}, about {people} {people|one:person|other:people}',{type:typeName(d),people:number(d.people)}),{size:8.5,italic:true,fill:SOFT,indent:8});
    const trades=tradesLine(d.wards);
    if(trades)flow.para(trades,{size:8.5,indent:8});
    flow.gapLine(3);

@@ -61,7 +61,7 @@ export function legendEntries(keys){return keys.filter(k=>LEGEND_LABELS[k]).map(
 export function titleFor(header){
  const era=header.intent?.eras?.at?.(-1)?.name;
  const people=Number(header.population?.placed||0).toLocaleString(globalThis.document?.documentElement?.lang||undefined);
- return {title:header.name||t('City'),subtitle:era?t('{era} · {people} people',{era,people}):t('{people} people',{people})};
+ return {title:header.name||t('City'),subtitle:era?t('{era} · {people} {people|one:person|other:people}',{era,people}):t('{people} {people|one:person|other:people}',{people})};
 }
 
 function ensureStyles(){

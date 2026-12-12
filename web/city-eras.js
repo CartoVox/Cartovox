@@ -62,7 +62,7 @@ export function createEraStrip(container,ctx){
    const s=stats.get(era.id);
    const name=document.createElement('strong');name.textContent=era.name;
    const meta=document.createElement('span');
-   meta.textContent=t('{share}% · {people} people',{share:percent(s.share),people:ctx.number(s.people)})+(era.walled?' · '+t('walled'):'')+span(k);
+   meta.textContent=t('{share}% · {people} {people|one:person|other:people}',{share:percent(s.share),people:ctx.number(s.people)})+(era.walled?' · '+t('walled'):'')+span(k);
    chip.append(name,meta);
    chip.addEventListener('click',()=>{open=open===era.id?null:era.id;render();});
    const show=document.createElement('button');

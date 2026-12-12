@@ -649,8 +649,8 @@ function showStats(){
  node('city-rebalance').hidden=!(shortfall?.short>=10);
  if(shortfall?.short>=10){
   node('city-rebalance-note').textContent=shortfall.moved
-   ?t('{people} people have no home in this town: a district drawn again has less room than before. Rebalancing moves {moved} of them to the districts with room to spare.',{people:number(shortfall.short),moved:number(shortfall.moved)})
-   :t('{people} people have no home in this town: a district drawn again has less room than before, and no other district has room for them. Draw that district again with another seed, or paint more ground.',{people:number(shortfall.short)});
+   ?t('{people} {people|one:person has|other:people have} no home in this town: a district drawn again has less room than before. Rebalancing moves {moved} of them to the districts with room to spare.',{people:number(shortfall.short),moved:number(shortfall.moved)})
+   :t('{people} {people|one:person has|other:people have} no home in this town: a district drawn again has less room than before, and no other district has room for them. Draw that district again with another seed, or paint more ground.',{people:number(shortfall.short)});
   node('city-rebalance-apply').hidden=!shortfall.moved;
  }
  // What the planners could not do, saved in English with the plan and said here in the
@@ -676,7 +676,7 @@ function showStats(){
   if(d.type==='network')continue;
   const a=authored.get(d.id),stats=plannedDistrictStats(header,d),label=a?DISTRICT_TYPE[a.type]?.label:districtTypeLabel(d);
   entry(a?'districts':'planned',d.id,nameOf(d.id)||(label?t(label):t('District {id}',{id:d.id})),
-   t('{people} people · {area} km²',{people:number(stats.people),area:decimalText((stats.area/1e6).toFixed(2))}));
+   t('{people} {people|one:person|other:people} · {area} km²',{people:number(stats.people),area:decimalText((stats.area/1e6).toFixed(2))}));
  }
  for(const d of intent.districts)if(Array.isArray(d.polygon)&&!planned.has(d.id))entry('districts',d.id,nameOf(d.id)||t(DISTRICT_TYPE[d.type]?.label||'District'),t('Painted · {area} km²',{area:decimalText((ringArea(d.polygon)/1e6).toFixed(2))}));
  // The city's own target, when it changes: a number the author is typing stays while
@@ -864,7 +864,7 @@ async function generate(recipe,{site=null,terrain=null,from=null,notice=null}={}
    status(notice||(placed<1?t('There was no room for houses on this ground, so no one was placed. Draw more land or ask for fewer people.')
     :placed<target*.97
     ?t('Planned {people} of the {asked} people asked for in {seconds} s. Save the city to keep it.',{people:number(placed),asked:number(target),seconds})
-    :t('Planned {people} people in {seconds} s. Save the city to keep it.',{people:number(placed),seconds})));
+    :t('Planned {people} {people|one:person|other:people} in {seconds} s. Save the city to keep it.',{people:number(placed),seconds})));
   }finally{clearTimeout(timer);}
  });
  if(state.doc&&!isSketch(state.doc))await refreshNames();
@@ -884,7 +884,7 @@ async function generateCastle(recipe,{site=null,terrain=null,from=null}={}){
   state.timings=null;state.storedBytes=null;
   await show(doc,{keepHistory:true,historyLabel:t('Generate castle')});
   state.saved=false;
-  status(t('Planned {name}, a castle of {people} people. Save the city to keep it.',{name:doc.header.name,people:number(doc.header.population.placed)}));
+  status(t('Planned {name}, a castle of {people} {people|one:person|other:people}. Save the city to keep it.',{name:doc.header.name,people:number(doc.header.population.placed)}));
  });
  if(state.doc)await refreshNames();
 }
@@ -1017,7 +1017,7 @@ async function refreshSaved(select=null){
  for(const city of cities){
   const option=document.createElement('option');
   option.value=city.id;
-  option.textContent=t('{name} · {people} people',{name:city.name,people:number(city.population)});
+  option.textContent=t('{name} · {people} {people|one:person|other:people}',{name:city.name,people:number(city.population)});
   list.append(option);
  }
  if(select)list.value=select;
@@ -1202,10 +1202,10 @@ async function describePlace(){
   if(node('city-place').value!==id)return;
   const place=answer.settlement||{},evidence=answer.context?.evidence||{};
   const people=Number(answer.recipe?.settlement?.population||place.population||0),world=Number(place.population||0);
-  about.textContent=t('{name}: {people} people, {biome}, {height} m above the sea.',{name:place.name||id,
+  about.textContent=t('{name}: {people} {people|one:person|other:people}, {biome}, {height} m above the sea.',{name:place.name||id,
    people:number(world||people),biome:t(String(evidence.biome||'')),height:number(Math.round(Number(evidence.elevation)||0))});
   // A town where the world's highways meet is planned larger than the World map's figure.
-  if(world&&people>world)about.textContent+=' '+t('Planned for {people} people: the world’s roads meet there.',{people:number(people)});
+  if(world&&people>world)about.textContent+=' '+t('Planned for {people} {people|one:person|other:people}: the world’s roads meet there.',{people:number(people)});
   placeForm={name:place.name||'',people,area:answer.recipe?.settlement?.targetAreaKm2};
   followPlace();
  }catch(error){about.textContent=t('This place could not be read: {error}',{error:error.message||String(error)});}
@@ -1242,7 +1242,7 @@ const areaNumber=value=>value.toLocaleString(document.documentElement.lang||'en'
 const areaText=km2=>areaNumber(units.convert('area-km2',km2))+' '+t(units.areaSymbol());
 function densityText(people,km2){
  const count=areaNumber(people/units.convert('area-km2',km2));
- const density=t('{count} people/{unit}',{count,unit:t(units.areaSymbol())});
+ const density=t('{count} {count|one:person|other:people}/{unit}',{count,unit:t(units.areaSymbol())});
  return unusualDensity(people,km2)?density+' · '+t('Unusual population density.'):density;
 }
 function showAreaHint(){
@@ -1291,7 +1291,7 @@ for(const preset of POPULATION_PRESETS){
  button.type='button';button.className='city-choice';
  button.textContent=t(preset.label);
  button.dataset.i18n=preset.label;
- button.title=t('{people} people',{people:number(preset.people)});
+ button.title=t('{people} {people|one:person|other:people}',{people:number(preset.people)});
  button.addEventListener('click',()=>setPopulation(preset.people));
  node('city-population-presets').append(button);
 }
@@ -1301,7 +1301,7 @@ for(const preset of POPULATION_PRESETS.filter(p=>p.people<=60000)){
  button.type='button';button.className='city-choice';
  button.textContent=t(preset.label);
  button.dataset.i18n=preset.label;
- button.title=t('{people} people',{people:number(preset.people)});
+ button.title=t('{people} {people|one:person|other:people}',{people:number(preset.people)});
  button.addEventListener('click',()=>{setPopulation(preset.people);node('city-new').requestSubmit();});
  node('city-welcome-sizes').append(button);
 }
@@ -1326,7 +1326,7 @@ function depthCount(){
  const more=node('city-more');
  more.hidden=!essentials;
  more.setAttribute('aria-pressed',String(moreShown));
- more.textContent=moreShown?t('Fewer tools'):t('{count} more tools',{count:held});
+ more.textContent=moreShown?t('Fewer tools'):t('{count} {count|one:more tool|other:more tools}',{count:held});
 }
 node('city-more').addEventListener('click',()=>{moreShown=!moreShown;depthCount();});
 document.addEventListener('DOMContentLoaded',depthCount);
@@ -1338,7 +1338,7 @@ addEventListener('atlas:interface-language-changed',()=>{
  showScale();
  for(const id of ['city-population-presets','city-welcome-sizes']){
   [...node(id).children].forEach((button,index)=>{
-   button.title=t('{people} people',{people:number(POPULATION_PRESETS[index].people)});
+   button.title=t('{people} {people|one:person|other:people}',{people:number(POPULATION_PRESETS[index].people)});
   });
  }
 });
@@ -1490,7 +1490,7 @@ node('city-regenerate-unlocked').addEventListener('click',()=>work(async()=>{
  // Generated in: this plan's time, not the first one's.
  state.timings={total:performance.now()-started};
  showStats();
- say(t('Planned {count} districts again.',{count:result.patch.replaced?.length||0}));
+ say(t('Planned {count} {count|one:district|other:districts} again.',{count:result.patch.replaced?.length||0}));
 }));
 node('city-target-apply').addEventListener('click',()=>{
  const people=Math.round(Number(node('city-target').value));
@@ -1503,7 +1503,7 @@ node('city-target-apply').addEventListener('click',()=>{
 async function setPeople(people){
  const doc=editor.doc;
  if(!doc||editor.busy||state.busy)return;
- const label=t('Plan for {people} people',{people:number(people)});
+ const label=t('Plan for {people} {people|one:person|other:people}',{people:number(people)});
  const started=performance.now();
  let ground=null;
  if(state.worldId&&state.placeId&&doc.header.frame.site&&!isSketch(doc)&&!isCastleDoc(doc)&&people>doc.header.population.target){
@@ -1511,7 +1511,7 @@ async function setPeople(people){
    state.busy=true;controls();
    ground=await widerGround(doc,people,{runner:poolRunner(engine),
     readSite:async(extentM,cellM)=>{
-     status(t('Reading wider ground at this place for {people} people…',{people:number(people)}));
+     status(t('Reading wider ground at this place for {people} {people|one:person|other:people}…',{people:number(people)}));
      return citySite(state.worldId,state.placeId,{extentM,cellM,region:state.region});
     }});
   }catch(error){status(t('That change could not be made: {error}',{error:error.message||String(error)}));return;}

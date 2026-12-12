@@ -287,7 +287,7 @@ let renderStudioDomain;
       node('scene-link-article').disabled = !(data.articles || []).length && !selection.article_id;
       if (!world) speak('scene-region-help', 'Choose a world to see its saved working maps.');
       else if (data.regions.length === 1) speak('scene-region-help', '1 saved working map available. Refresh choices after creating one in another tab.');
-      else if (data.regions.length) speak('scene-region-help', '{count} saved working maps available. Refresh choices after creating one in another tab.', {count: data.regions.length});
+      else if (data.regions.length) speak('scene-region-help', '{count} {count|one:saved working map|other:saved working maps} available. Refresh choices after creating one in another tab.', {count: data.regions.length});
       else speak('scene-region-help', 'No saved working maps in this world. Use Area preview on the World map, choose a place, then select Open as working map.');
       const create = node('scene-region-create'); create.hidden = !world;
       if (world) create.href = '/?' + new URLSearchParams({scene_world: world, scene_create_region: '1'});
@@ -1205,9 +1205,9 @@ let renderStudioDomain;
         node(id).disabled = empty;
       }
       if (empty) roomKeyStatus('This scene has no rooms yet. Lay rooms with the room tool, or generate a dungeon.');
-      else if (value.tables.length) roomKeyStatus('{count} rooms. Game-master lines are drawn from {tables}.', {count: value.rooms.length, tables: value.tables.join(', ')});
-      else if (value.linked) roomKeyStatus('{count} rooms. Its world has no encounter, loot or hazard roll tables yet: make them under Campaign › Roll tables and press New draws. Until then the lines are dungeon prompts.', {count: value.rooms.length});
-      else roomKeyStatus('{count} rooms. Link the scene to a world with encounter, loot and hazard roll tables to draw from them; until then the lines are dungeon prompts.', {count: value.rooms.length});
+      else if (value.tables.length) roomKeyStatus('{count} {count|one:room|other:rooms}. Game-master lines are drawn from {tables}.', {count: value.rooms.length, tables: value.tables.join(', ')});
+      else if (value.linked) roomKeyStatus('{count} {count|one:room|other:rooms}. Its world has no encounter, loot or hazard roll tables yet: make them under Campaign › Roll tables and press New draws. Until then the lines are dungeon prompts.', {count: value.rooms.length});
+      else roomKeyStatus('{count} {count|one:room|other:rooms}. Link the scene to a world with encounter, loot and hazard roll tables to draw from them; until then the lines are dungeon prompts.', {count: value.rooms.length});
     }
     async function roomKeyCommand(command) {
       const identifier = state.activeWorldId;
