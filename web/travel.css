@@ -131,7 +131,7 @@
 
 /* At the minimum desktop width, Setup and Results take turns beside the
    map. Keep the collapsed Setup rail alongside it, too. */
-@media (min-width: 960px) and (max-width: 1099px) {
+@media (min-width: 900px) and (max-width: 1099px) {
 @layer overrides {
   #app .travel-layout {
     grid-template-columns: 320px minmax(0, 1fr);
@@ -144,7 +144,7 @@
   #app #travel-setup { order: 0; max-height: none; }
 }
 }
-@media (min-width: 960px) {
+@media (min-width: 900px) {
 @layer workspaces {
   /* The desk ends at the window's foot; only the result column scrolls. */
   #app .travel-stage { display: flex; flex-direction: column; overflow: hidden; padding-bottom: var(--space-4); }
@@ -183,7 +183,7 @@
   }
 }
 }
-@media (max-width: 959px) {
+@media (max-width: 899px) {
 @layer workspaces {
   #app .travel-column-close { display: none; }
 }
