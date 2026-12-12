@@ -454,6 +454,20 @@ def warm(world_id: str, world_dir: str, log: Callable[[str], None] | None = None
     # opening view drawn (world/map_tile_pool.py).
     from .map_tile_pool import target
     target(world_dir)
+    # The first Gazetteer index needs named surface and underground places.
+    # Both have fingerprinted on-disk answers. Keep them in the existing
+    # post-build job, after the opening map has been handed to its workers.
+    from .document_lock import document_lock
+    from .manifest import shared_reads
+    from .underworld import world_underworld
+    try:
+        with document_lock(world_dir, timeout=0, shared=True), shared_reads():
+            if os.path.isfile(os.path.join(world_dir, "world_data.npz")):
+                world_underworld(world_dir)
+    except Exception as exc:  # noqa: BLE001 - the Gazetteer can measure these on demand
+        if log:
+            log(f"[open] Gazetteer geography was not kept ahead of the first open: {exc}")
+
 
 
 def warm_in_background(world_id: str, world_dir: str,

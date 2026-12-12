@@ -225,6 +225,22 @@ def test_the_warm_up_tries_again_when_the_jobs_last_writes_land(tmp_path, monkey
     assert kept_answers.held(str(world), "maps", parts="w1")
 
 
+def test_post_build_warm_keeps_the_geography_needed_by_the_first_gazetteer(tmp_path, monkeypatch):
+    from test_geosites import _world as make_geology
+    from world import geosites, map_tile_pool, map_tiles, underworld
+
+    root = make_geology(tmp_path)
+    monkeypatch.setattr(kept_answers, "map_catalog", lambda *_: {})
+    monkeypatch.setattr(kept_answers, "held", lambda *_, **__: True)
+    monkeypatch.setattr(map_tiles, "keep_source", lambda _: True)
+    monkeypatch.setattr(map_tile_pool, "target", lambda _: None)
+    kept_answers.warm(root.name, str(root))
+
+    cache = root / geosites.CACHE_DIR
+    assert (cache / geosites.CACHE_FILE).is_file()
+    assert (cache / underworld.CACHE_FILE).is_file()
+
+
 def test_kept_arrays_come_back_with_their_dtypes_and_values(tmp_path):
     import numpy as np
     world = _world(tmp_path)
