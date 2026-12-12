@@ -699,9 +699,10 @@ def move_time(world_dir: str, token: Mapping[str, Any], before: Sequence[float])
     km = km_between(world_dir, before[1], before[0], token["lat"], token["lon"])
     days = km / float(MODES[pace]["speed_km_day"])
     return {"token_id": token["id"], "pace": pace, "km": round(km, 1), "days": round(days, 1),
-            # The days a game master would put on the clock for it; a move
-            # under half a day takes none.
-            "clock_days": int(math.floor(days + 0.5))}
+            # The days a game master would put on the clock for it, rounded
+            # up so the party arrives (88.1 days is 89); a move under half a
+            # day takes none.
+            "clock_days": 0 if days < 0.5 else int(math.ceil(round(days, 1)))}
 
 
 def _realm_key(value: Any) -> str:

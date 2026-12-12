@@ -223,7 +223,8 @@ def test_a_move_is_timed_at_the_tokens_pace(world):
     move = data["move"]
     # Two degrees of the equator on an Earth-sized world, 27 km a day on foot.
     assert move["token_id"] == party["id"] and move["pace"] == "foot"
-    assert 222 < move["km"] < 223 and move["days"] == 8.2 and move["clock_days"] == 8
+    # QA116S round 7: the clock takes the trip rounded up, so the party arrives (8.2 days is 9).
+    assert 222 < move["km"] < 223 and move["days"] == 8.2 and move["clock_days"] == 9
     mounted = act(world, action="save_token", token={**party, "pace": "horse"})["tokens"][0]
     assert mounted["pace"] == "horse"
     data = campaigns.update_campaigns(world, {"action": "move_token", "token_id": party["id"], "lat": 0, "lon": 2.1})
