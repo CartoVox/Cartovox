@@ -961,6 +961,10 @@
 
       function applyView(next, shouldClamp = false, options = undefined) {
         if (!next) return;
+        // The first ResizeObserver notification can precede image decode.
+        // A zoom needs the current plate as its reference before a dock
+        // changes its width, even if loading never resized the element.
+        if (next.zoom > 1 && state.mapZoom <= 1) laidOut = currentLayout();
         state.mapZoom = next.zoom;
         state.mapPan = next.pan;
         if (shouldClamp) clampPan();

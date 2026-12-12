@@ -595,3 +595,28 @@ def test_app_commands_use_injected_controllers():
         ('currentGeoRect', 'currentGeoRect', ['world-a', {'force': True}, 2]),
         ('mapEventTargetsInterface', 'mapEventTargetsInterface', ['world-a', {'force': True}, 2]),
     ])
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_zoom_before_first_loaded_image_resize_survives_opening_and_closing_dock():
+    result = _run("""
+      let resize;
+      class ResizeObserver {constructor(handler){resize=handler;} observe(){} disconnect(){}}
+      const geometry=require(MAP_GEOMETRY);
+      const workspace=require(MAP_GEOMETRY.replace('map-geometry','map-workspace'));
+      image.offsetParent=stage;
+      Object.assign(image,{offsetLeft:0,offsetTop:0,offsetWidth:800,offsetHeight:400,naturalWidth:0});
+      const controller=mapInteractions.create({document,window:windowTarget,state,elements,
+        mapGeometry:geometry,mapWorkspace:workspace,ResizeObserver});
+      controller.init();
+      resize(); // The element has its final size before the image decodes.
+      image.naturalWidth=100;
+      for (const click of zoomIn.listeners.get('click')) click();
+      stage.clientWidth=image.offsetWidth=500;
+      resize();
+      const docked=state.mapZoom;
+      stage.clientWidth=image.offsetWidth=800;
+      resize();
+      process.stdout.write(JSON.stringify({docked,restored:state.mapZoom}));
+    """)
+    assert result == {"docked": 2, "restored": 1.25}
