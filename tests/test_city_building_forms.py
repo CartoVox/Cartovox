@@ -118,3 +118,17 @@ out({openTriangles:Object.values(open.tris).reduce((s,x)=>s+x.length/3,0),openHo
     assert result['openTriangles'] > 0
     assert result['openHole'] is False
     assert result['solidHole'] is True
+
+
+def test_district_overlap_checks_visit_only_nearby_accepted_footprints():
+    result = run("""
+const {keepSeparateBuildings, ringsOverlap} = await import('./web/cartovox-settlement-buildings.js');
+const house = (x, y = 0) => ({ring: [[x,y],[x+10,y],[x+10,y+10],[x,y+10]]});
+const rows = Array.from({length: 1000}, (_, i) => house(i * 40 - 20000));
+rows.splice(1, 0, house(-19992, 2), house(-19984));
+let checks = 0;
+const kept = keepSeparateBuildings(rows, (a, b) => { checks++; return ringsOverlap(a, b); });
+out({checks, correct: kept.length === 1001 && kept[0] === rows[0] && kept[1] === rows[2]});
+""")
+    assert result['correct']
+    assert result['checks'] < 10

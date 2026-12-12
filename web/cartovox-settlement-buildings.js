@@ -13,7 +13,7 @@
  * one box. That yields L, U and T plans, and it lets the renderer draw a roof from the
  * ranges instead of stretching a 64x64 symbol to fit whatever rectangle it was given.
  */
-import {area, centroid, orientedBox, clipByLine, dist, sub, add, unit, dot, lerp, pointInRing, distToSegment, crossesProperly} from './cartovox-settlement-geom.js';
+import {area, centroid, orientedBox, clipByLine, dist, sub, add, unit, dot, lerp, pointInRing, distToSegment, crossesProperly, bbox, boxesOverlap, UniformGrid} from './cartovox-settlement-geom.js';
 import {vary, gauss, pick} from './cartovox-settlement-rng.js';
 import {WARDS,BURGAGE} from './cartovox-settlement-blocks.js';
 import * as Det from './cartovox-settlement-math.js';
@@ -276,6 +276,33 @@ export function ringsOverlap(a,b){
  return false;
 }
 
+/** In plan order, leave the later plot open when two footprints conflict. */
+export function keepSeparateBuildings(buildings, overlaps){
+ if(buildings.length<2)return buildings;
+ const boxes=buildings.map(building=>bbox(building.ring));
+ const bounds={...boxes[0]};
+ for(const box of boxes){
+  bounds.x0=Math.min(bounds.x0,box.x0);bounds.y0=Math.min(bounds.y0,box.y0);
+  bounds.x1=Math.max(bounds.x1,box.x1);bounds.y1=Math.max(bounds.y1,box.y1);
+ }
+ const grid=new UniformGrid(32,bounds),kept=[];
+ for(const [index,building] of buildings.entries()){
+  const box=boxes[index];
+  let conflict=false;
+  for(const other of grid.query(box)){
+   if(boxesOverlap(box,boxes[other])&&overlaps(building.ring,buildings[other].ring)){
+    conflict=true;
+    break;
+   }
+  }
+  if(!conflict){
+   kept.push(building);
+   grid.insert(index,box);
+  }
+ }
+ return kept;
+}
+
 /* A plot's front edge turned off its street by more than 5 degrees is cut on the slant. */
 const SLANT_COS=Det.cos(5*Math.PI/180);
 
@@ -441,9 +468,7 @@ export function buildingsFor(lots,streams,options={}){
  // An opt-in form can touch a neighbour's party wall, but its interior must not stand
  // on another building. Drop the later of a clashing pair; the lot stays open.
  if(options.forms){
-  const kept=[];
-  for(const b of out)if(!kept.some(k=>ringsOverlap(b.ring,k.ring)))kept.push(b);
-  return kept;
+  return keepSeparateBuildings(out,ringsOverlap);
  }
  return out;
 }

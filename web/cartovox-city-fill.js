@@ -21,7 +21,7 @@ import {fieldFromDocument,townSheet} from './cartovox-city-terrain.js';
 import {buildStreetGraph,pruneToCore,dropEnclosed,keepEdges,CLASS} from './cartovox-settlement-graph.js';
 import {densifyBlocks,buildBlocks,assignWards,tunedWards,tradeQuarters} from './cartovox-settlement-blocks.js';
 import {subdivideBlock} from './cartovox-settlement-lots.js';
-import {buildingsFor,ringsOverlap} from './cartovox-settlement-buildings.js';
+import {buildingsFor,ringsOverlap,keepSeparateBuildings} from './cartovox-settlement-buildings.js';
 import {isWetFace} from './cartovox-settlement-site.js';
 import {emptyChunk,packRings,encodeChunk,sha256Hex,specHash,chunkCounts,NONE,STREET_FLAGS,LOT_FLAGS} from './cartovox-city-doc.js';
 import {blankRoadAngles} from './cartovox-settlement-transport.js';
@@ -1871,9 +1871,7 @@ function fillBounded(spec){
   const inside=(p,r)=>{let odd=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])odd=!odd;}return odd;};
   const cross=(a,b,c,d)=>{const r=[b[0]-a[0],b[1]-a[1]],s=[d[0]-c[0],d[1]-c[1]],den=r[0]*s[1]-r[1]*s[0];if(Math.abs(den)<1e-9)return false;const t=((c[0]-a[0])*s[1]-(c[1]-a[1])*s[0])/den,u=((c[0]-a[0])*r[1]-(c[1]-a[1])*r[0])/den;return t>1e-4&&t<1-1e-4&&u>1e-4&&u<1-1e-4;};
   const clash=(a,b)=>a.some(p=>inside(p,b))||b.some(p=>inside(p,a))||a.some((p,k)=>b.some((q,m)=>cross(p,a[(k+1)%a.length],q,b[(m+1)%b.length])));
-  const kept=[];
-  for(const b of buildings)if(!kept.some(k=>clash(b.ring,k.ring)))kept.push(b);
-  buildings=kept;
+  buildings=keepSeparateBuildings(buildings,clash);
   if(spec.shanty)buildings=buildings.map(b=>{const c=centroid(b.ring),k=.98;return {...b,ring:b.ring.map(p=>[c[0]+(p[0]-c[0])*k,c[1]+(p[1]-c[1])*k])};});
  }
  // A planned square is paved: no ordinary building stands in it. The landmark marker
