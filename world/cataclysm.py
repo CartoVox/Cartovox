@@ -342,7 +342,7 @@ def spill_levels(height: np.ndarray, sea: np.ndarray) -> np.ndarray:
 # Saved fields
 # ---------------------------------------------------------------------------
 
-_INPUTS = ("elevation", "land", "temp_warmest", "farming_potential", "boundary_type", "is_river",
+_INPUTS = ("elevation", "land", "lake", "temp_warmest", "farming_potential", "boundary_type", "is_river",
            *(f"season_{season}_wind_{axis}" for season in SEASONS for axis in "uv"),
            "wind_u", "wind_v")
 
@@ -1277,7 +1277,13 @@ def _scene_meta(result: Mapping[str, Any]) -> Dict[str, Any]:
             "deposit_log": [round(deposit[0], 3), round(deposit[1], 3)],
             "end_h": played["end_h"], "style": played["style"], "magma": played["magma"],
             "near": played["near"].describe(), "duration_h": round(numbers["duration_h"], 2),
-            "plume_km": round(numbers["plume_km"], 1)}
+            "plume_km": round(numbers["plume_km"], 1), "vei": result["facts"].get("vei"),
+            "umbrella_km": round(float(numbers.get("umbrella_km") or 0.0), 1),
+            "caldera_km": round(float(result["facts"].get("caldera_km") or 0.0), 2),
+            # The flows' strip below the frames: the hour each flow reached a
+            # cell, how much of it it covers, and its channel.
+            "flows": {"top": SCENE_TILES * played["local"].n, "cells": played["near"].n},
+            "sea": [list(entry) for entry in played.get("sea_entries") or []]}
 
 
 def _scene_scales(played: Mapping[str, Any]) -> Tuple[Tuple[float, float], Tuple[float, float]]:
@@ -1306,9 +1312,11 @@ def _arrival_bytes(hours: np.ndarray, end_h: float) -> np.ndarray:
 def scene_image(world_dir: str, event: Mapping[str, Any], subject: str = ""):
     """An eruption's scene as one sheet the panel animates: FRAMES tiles of
     the fine square about the vent (red the ash aloft, green the ash on the
-    ground, both log-scaled as the reading's ``scene`` says) and a last
-    tile, on the finer near square, of the hour lava (red), pyroclastic
-    flows (green) and lahars (blue) reached each cell."""
+    ground, both log-scaled as the reading's ``scene`` says), and under
+    them a strip of three tiles on the near square, red for lava, green for
+    pyroclastic flows and blue for lahars: the hour each reached a cell
+    (1..254 over the clock, 0 never), how much of the cell it covers (a
+    half is its edge) and how much of the flow ran there."""
     from PIL import Image
     result = simulate(world_dir, event, subject=clean_subject(subject))
     played = result.get("played")
@@ -1316,17 +1324,22 @@ def scene_image(world_dir: str, event: Mapping[str, Any], subject: str = ""):
         raise ValueError(Text("Only an eruption has a scene to play."))
     air, deposit = _scene_scales(played)
     n = played["local"].n
-    sheet = np.zeros((SCENE_TILES * n, SCENE_TILES * n, 4), dtype=np.uint8)
+    near = played["near"].n
+    width = max(SCENE_TILES * n, 3 * near)
+    sheet = np.zeros((SCENE_TILES * n + near, width, 4), dtype=np.uint8)
     sheet[..., 3] = 255
-    for index in range(FRAMES + 1):
+    for index in range(FRAMES):
         row, col = divmod(index, SCENE_TILES)
         tile = sheet[row * n:(row + 1) * n, col * n:(col + 1) * n]
-        if index < FRAMES:
-            tile[..., 0] = _bytes(played["local_air"][index], air)
-            tile[..., 1] = _bytes(played["local_deposit"][index], deposit)
-        else:
-            for channel, name in enumerate(("lava_h", "pdc_h", "lahar_h")):
-                tile[..., channel] = _arrival_bytes(played[name], played["end_h"])
+        tile[..., 0] = _bytes(played["local_air"][index], air)
+        tile[..., 1] = _bytes(played["local_deposit"][index], deposit)
+    top = SCENE_TILES * n
+    for channel, kind in enumerate(("lava", "pdc", "lahar")):
+        sheet[top:, :near, channel] = _arrival_bytes(played[kind + "_at"], played["end_h"])
+        sheet[top:, near:2 * near, channel] = np.round(
+            255.0 * np.clip(played[kind + "_cover"], 0.0, 1.0)).astype(np.uint8)
+        sheet[top:, 2 * near:3 * near, channel] = np.round(
+            255.0 * np.clip(played[kind + "_channel"], 0.0, 1.0)).astype(np.uint8)
     return Image.fromarray(sheet, mode="RGBA")
 
 

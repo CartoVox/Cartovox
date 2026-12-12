@@ -26,10 +26,10 @@ nothing here writes beside it.
   the vent that the panel animates, and on the world's solve grid for the
   winter and the harvest.
 * **Flows that follow the ground** run on a second, finer square about
-  the vent (see "Flows" below): lava down the steepest ground along many
-  roughened paths, pyroclastic flows as far as an energy line falling
-  from the collapsing column lets them, channelled by the valleys, and
-  lahars down the river channels in the first rains after.
+  the vent, over the relief the map draws there (see "Flows" below): lava
+  in tongues down the steepest ground, pyroclastic flows as far as an
+  energy line falling from the collapsing column lets them, in lobes down
+  the valleys, and lahars down the channels in the first rains after.
 * **Fates.** A town under a metre of ash or reached by lava, a
   pyroclastic flow or a lahar is buried; under 10 cm of ash its roofs fall and its roads close
   (cut off; Blong 1984 for roofs, Wilson et al. 2012 for roads); under a
@@ -285,14 +285,11 @@ def blur(values: np.ndarray, passes: int = 2) -> np.ndarray:
 # Flows
 # ---------------------------------------------------------------------------
 #
-# Lava runs downhill the way DOWNFLOW draws it (Favalli et al. 2005,
-# Geophys. Res. Lett. 32, doi:10.1029/2004GL021718): many steepest-descent
-# walks from the vent over the ground, roughened afresh for each walk by
-# +-dh, so a flow fans over flats, fills small hollows and splits round
-# knolls. How far it runs grows with its volume (Malin 1980, J. Geophys.
-# Res. 85: about 1.3 km for each square root of a million cubic metres of
-# Hawaiian lava), with the slope it runs down, and shrinks with stickier
-# magma.
+# The flows run over the ground the map draws, as crowds of walkers
+# (world/eruption_flows.py). How far lava runs grows with its volume
+# (Malin 1980, J. Geophys. Res. 85: about 1.3 km for each square root of a
+# million cubic metres of Hawaiian lava), with the slope it runs down, and
+# shrinks with stickier magma.
 #
 # A pyroclastic flow reaches as far as an energy line falling from the
 # collapsing column (Sheridan 1979; Malin and Sheridan 1982) still stands
@@ -303,14 +300,11 @@ def blur(values: np.ndarray, passes: int = 2) -> np.ndarray:
 # Lahars are the loose ash washed off the slopes by the first rains: they
 # start in the channels under the ashfall and the flows and run down them.
 
-NEAR_CELLS = 128
-LAVA_PATHS = 96
+NEAR_CELLS = 256
 LAVA_VISCOSITY = {"basalt": 1.0, "andesite": 0.12, "rhyolite": 0.04}
 PDC_KMH = 150.0                   # a pyroclastic flow's front
 PDC_PULSES = 7                    # collapses of the column
 LAHAR_KMH = 25.0                  # a lahar down its channel
-_D8 = ((-1, 0, 1.0), (1, 0, 1.0), (0, -1, 1.0), (0, 1, 1.0),
-       (-1, -1, math.sqrt(2.0)), (-1, 1, math.sqrt(2.0)), (1, -1, math.sqrt(2.0)), (1, 1, math.sqrt(2.0)))
 
 
 def lava_length_km(lava_km3: float, slope: float, magma: str = "basalt") -> float:
@@ -360,278 +354,78 @@ def vent_slope(ground: np.ndarray, cell_km: float) -> float:
     return max(drop, 0.0) / (r * cell_km * 1000.0)
 
 
-def roughen(ground: np.ndarray, seed: int) -> np.ndarray:
-    """The world's cells are kilometres apart, so between them its height
-    is a smooth sheet a flow could not choose a way across. Seeded fractal
-    relief stands in for the gullies and spurs the world does not carry:
-    a tenth of the relief about the vent, between 15 and 300 m, most of it
-    a few kilometres across."""
-    n = ground.shape[0]
-    rng = np.random.default_rng(seed ^ 0x5EED)
-    relief = float(ground.max() - np.percentile(ground, 10))
-    amplitude = float(np.clip(0.1 * relief, 15.0, 300.0))
-    noise = np.zeros(ground.shape)
-    for cells, weight in ((4, 1.0), (8, 0.9), (16, 0.7), (32, 0.45), (64, 0.25)):
-        coarse = rng.uniform(-1.0, 1.0, (cells + 1, cells + 1))
-        pos = np.linspace(0.0, cells, n)
-        i0 = np.minimum(pos.astype(int), cells - 1)
-        f = pos - i0
-        rows = coarse[i0] * (1 - f)[:, None] + coarse[i0 + 1] * f[:, None]
-        noise += weight * (rows[:, i0] * (1 - f)[None, :] + rows[:, i0 + 1] * f[None, :])
-    noise /= max(float(np.abs(noise).max()), 1e-9)
-    out = ground + amplitude * noise * (ground > 0.0)
-    c = n // 2
-    out[c, c] = ground[c, c]
-    return out
-
-
-def lava_walks(ground: np.ndarray, cell_km: float, length_km: float, seed: int,
-               paths: int = LAVA_PATHS) -> List[List[Tuple[int, int, float]]]:
-    """DOWNFLOW: ``paths`` steepest-descent walks from the vent cell, each
-    over the ground roughened afresh. A walk stops at its own reach (between
-    55 and 100 per cent of the flow's), at the sea, or in a hollow deeper
-    than the roughening. Each walk is its cells with the km run to each."""
-    n = ground.shape[0]
-    rng = np.random.default_rng(seed)
-    relief = float(np.percentile(ground, 95) - np.percentile(ground, 5))
-    dh = max(2.0, 0.03 * relief)
-    climb = 3.0 * dh + 10.0
-    walks: List[List[Tuple[int, int, float]]] = []
-    steps = int(length_km / cell_km * 2.0) + 4
-    for _ in range(paths):
-        rough = ground + rng.uniform(-dh, dh, ground.shape)
-        r = c = n // 2
-        run_km = 0.0
-        reach = length_km * float(rng.uniform(0.55, 1.0))
-        walk = [(r, c, 0.0)]
-        seen = {(r, c)}
-        for _ in range(steps):
-            best = None
-            for dr, dc, step in _D8:
-                rr, cc = r + dr, c + dc
-                if not (0 <= rr < n and 0 <= cc < n) or (rr, cc) in seen:
-                    continue
-                drop = (rough[r, c] - rough[rr, cc]) / (step * cell_km * 1000.0)
-                if best is None or drop > best[0]:
-                    best = (drop, rr, cc, step)
-            # Lava ponds in a hollow and spills on once it has filled it
-            # to its own thickness; a deeper one holds it.
-            if best is None or best[0] * best[3] * cell_km * 1000.0 < -climb:
-                break
-            _, r, c, step = best
-            run_km += step * cell_km
-            seen.add((r, c))
-            walk.append((r, c, run_km))
-            if run_km >= reach or ground[r, c] < 0.0:
-                break
-        walks.append(walk)
-    return walks
-
-
-def energy_cone(ground: np.ndarray, cell_km: float, top_m: float, mu: float) -> np.ndarray:
-    """The km a pyroclastic flow ran to each cell along the way that keeps
-    under its energy line (``top_m`` at the vent, falling ``mu`` per metre
-    run), inf where the line passes under the ground first. Climbing costs
-    it run as well as height -- a current pours down valleys and spills
-    over ridges only when it must. The sea is level ground for it."""
-    import heapq
-    n = ground.shape[0]
-    floor = np.maximum(ground, 0.0)
-    run = np.full(ground.shape, np.inf)
-    c = n // 2
-    run[c, c] = 0.0
-    queue = [(0.0, c, c)]
-    while queue:
-        km, r, cc = heapq.heappop(queue)
-        if km > run[r, cc]:
-            continue
-        for dr, dc, step in _D8:
-            rr, c2 = r + dr, cc + dc
-            if not (0 <= rr < n and 0 <= c2 < n):
-                continue
-            rise = max(0.0, floor[rr, c2] - floor[r, cc])
-            far = km + step * cell_km + 0.03 * rise
-            if far >= run[rr, c2] or top_m - mu * far * 1000.0 <= floor[rr, c2]:
-                continue
-            run[rr, c2] = far
-            heapq.heappush(queue, (far, rr, c2))
-    return run
-
-
-def downhill(ground: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-    """Each cell's steepest-descent neighbour (row, col; -1 where none)."""
-    n = ground.shape[0]
-    padded = np.pad(ground, 1, mode="constant", constant_values=np.inf)
-    best = np.zeros(ground.shape)
-    to_r = np.full(ground.shape, -1)
-    to_c = np.full(ground.shape, -1)
-    rows, cols = np.mgrid[0:n, 0:n]
-    for dr, dc, step in _D8:
-        other = padded[1 + dr:1 + dr + n, 1 + dc:1 + dc + n]
-        drop = (ground - other) / step
-        better = drop > best
-        best = np.where(better, drop, best)
-        to_r = np.where(better, rows + dr, to_r)
-        to_c = np.where(better, cols + dc, to_c)
-    return to_r, to_c
-
-
-def lahar_runs(ground: np.ndarray, cell_km: float, loose: np.ndarray, river: Optional[np.ndarray],
-               length_km: float, limit: int = 60) -> np.ndarray:
-    """The km a lahar ran to each cell (inf where none did): from the
-    channels under loose ash -- the world's rivers, and where the ground
-    gathers the water of many cells -- down the steepest way until its
-    reach, the sea or a hollow."""
-    n = ground.shape[0]
-    to_r, to_c = downhill(ground)
-    # How many cells drain through each: the channels.
-    gathered = np.ones(ground.shape)
-    for flat in np.argsort(-ground, axis=None):
-        r, c = divmod(int(flat), n)
-        if to_r[r, c] >= 0:
-            gathered[to_r[r, c], to_c[r, c]] += gathered[r, c]
-    # The channels the loose ash drains into: the world's rivers, and the
-    # cells under it that gather the most water.
-    candidates = loose & (ground > 0.0) & (gathered >= 4.0)
-    if river is not None:
-        candidates |= loose & river & (ground > 0.0)
-    # A hollow holds its mud; only a channel that runs on starts a lahar.
-    candidates &= to_r >= 0
-    sources = np.argwhere(candidates)
-    run = np.full(ground.shape, np.inf)
-    if not len(sources):
-        return run
-    weight = gathered[sources[:, 0], sources[:, 1]]
-    if river is not None:
-        weight = weight * (1.0 + 2.0 * river[sources[:, 0], sources[:, 1]])
-    order = np.argsort(-weight, kind="stable")
-    shortest = max(2.0 * cell_km, 0.15 * length_km)
-    for r, c in sources[order[:limit]]:
-        km = 0.0
-        path = []
-        joined = False
-        while True:
-            if km >= run[r, c]:
-                joined = True            # met a lahar that came earlier
-                break
-            path.append((r, c, km))
-            nr, nc = int(to_r[r, c]), int(to_c[r, c])
-            if nr < 0 or ground[r, c] <= 0.0:
-                break
-            km += cell_km * (math.sqrt(2.0) if nr != r and nc != c else 1.0)
-            if km > length_km:
-                break
-            r, c = nr, nc
-        # A trickle that stops at once is no lahar.
-        if joined or km >= shortest:
-            for r, c, at in path:
-                run[r, c] = min(run[r, c], at)
-    return run
-
-
 def flows(world: Any, lat: float, lon: float, volume: float, style: str, magma: str,
           numbers: Mapping[str, float], seed: int, site: Optional[Mapping[str, Any]],
           local: "Local", local_final_m: np.ndarray, end_h: float) -> Dict[str, Any]:
-    """Lava, pyroclastic flows and lahars on the near square: the hour each
-    reached every cell (inf where none did), how thick they lie and how far
-    they ran."""
+    """Lava, pyroclastic flows and lahars on the near square, over the
+    ground the map draws (world/eruption_flows.py): the hour each reached
+    every cell (inf where none did), how much of each cell it covers, its
+    channel, how thick it lies and how far it ran."""
+    from . import eruption_flows as fl
     duration_h = numbers["duration_h"]
     near_km3 = numbers["near_share"] * volume
     rough = Local(lat, lon, 8.0, 32, world.radius_km)
     slope = vent_slope(local_ground(world, rough), rough.cell_km)
     near = Local(lat, lon, near_half_km(volume, style, magma, slope, numbers["near_share"]),
                  NEAR_CELLS, world.radius_km)
-    ground = local_ground(world, near, smooth=True)
+    ground = fl.drawn_ground(world, near, local_ground(world, near, smooth=True))
+    c = near.n // 2
     if site and site.get("elevation_m") is not None:
-        # The summit the world's cells smooth away.
-        c = near.n // 2
-        ground[c, c] = max(float(ground[c, c]), float(site["elevation_m"]))
-    ground = roughen(ground, seed)
+        # The summit the world's cells smooth away, as a cone.
+        top = float(site["elevation_m"])
+        if top > ground[c, c]:
+            ring = np.hypot(near.east[None, :], near.north[:, None])
+            cone_km = max(2.0 * near.cell_km, min(8.0, 0.08 * near.half_km))
+            rise = (top - ground[c, c]) * np.clip(1.0 - ring / cone_km, 0.0, 1.0)
+            ground = np.where(ground > 0.0, ground + rise, ground)
     shape = (near.n, near.n)
-    lava_h = np.full(shape, np.inf)
-    pdc_h = np.full(shape, np.inf)
-    lahar_h = np.full(shape, np.inf)
+    never = np.full(shape, np.inf)
+    empty = {"cover": np.zeros(shape), "hours": never, "covered": np.zeros(shape, dtype=bool),
+             "channel": np.zeros(shape), "km": 0.0}
+    lava = pdc = mud = empty
     lava_m = np.zeros(shape)
     pdc_m = np.zeros(shape)
-    out: Dict[str, Any] = {"near": near, "ground": ground, "slope": slope}
+    out: Dict[str, Any] = {"near": near, "ground": ground, "slope": slope, "sea_entries": []}
     walks: List[List[Tuple[int, int, float]]] = []
     if style == "effusive":
         length = lava_length_km(near_km3, slope, magma)
-        walks = lava_walks(ground, near.cell_km, length, seed)
-        longest = max((walk[-1][2] for walk in walks), default=0.0)
-        # The front reaches its furthest as the eruption ends.
-        speed = max(longest, near.cell_km) / max(0.85 * duration_h, 0.5)
-        for walk in walks:
-            for r, c, km in walk:
-                lava_h[r, c] = min(lava_h[r, c], km / speed)
-        # A flow is wider than one walk: its edges spill a cell aside.
-        lava = np.isfinite(lava_h)
-        for dr, dc, _ in _D8[:4]:
-            moved = np.roll(np.roll(lava_h, dr, 0), dc, 1)
-            spill = ~lava & np.isfinite(moved) & (ground > 0.0)
-            lava_h = np.where(spill, np.minimum(lava_h, moved), lava_h)
-        lava = np.isfinite(lava_h)
-        area_m2 = float(lava.sum()) * near.area_km2 * 1e6
-        lava_m[lava] = float(np.clip(near_km3 * 1e9 / max(area_m2, 1.0), 1.0, 300.0))
-        out.update(lava_km=round(longest, 2), lava_km2=round(float(lava.sum()) * near.area_km2, 2))
+        lava = fl.lava(ground, near.cell_km, length, near_km3, magma, duration_h, seed)
+        walks = lava["walks"]
+        area = float(lava["covered"].sum()) * near.area_km2
+        lava_m[lava["covered"]] = float(np.clip(near_km3 * 1e9 / max(area * 1e6, 1.0), 1.0, 300.0))
+        out.update(lava_km=round(lava["km"], 2), lava_km2=round(area, 2),
+                   sea_entries=[(round(float(near.east[cc]), 2), round(float(near.north[r]), 2),
+                                 round(h, 2)) for r, cc, h in lava["sea"]])
     else:
         top_m, mu = pdc_line(volume)
-        vent_m = float(ground[near.n // 2, near.n // 2])
-        run_km = energy_cone(ground, near.cell_km, vent_m + top_m, mu)
-        # The column does not fall evenly: it collapses in pulses, each
-        # leaning its own way and from its own height, and each runs out
-        # along the valleys as far as its own energy line allows -- so the
-        # flows reach out in tongues, not a ring.
-        rng = np.random.default_rng(seed ^ 0xF10)
         onset = (0.05 if volume >= 10.0 else 0.3) * duration_h
-        bearing = np.arctan2(near.east[None, :], near.north[:, None])
-        floor = np.maximum(ground, 0.0)
-        pdc_h = np.full(shape, np.inf)
-        for pulse in range(PDC_PULSES):
-            heading = rng.uniform(-math.pi, math.pi)
-            lean = 1.0 + 1.6 * (1.0 - np.cos(bearing - heading)) / 2.0
-            top = vent_m + top_m * rng.uniform(0.45, 1.0)
-            runs = run_km * lean
-            reaches = np.isfinite(runs) & (top - mu * runs * 1000.0 > floor)
-            start = onset + (duration_h - onset) * pulse / PDC_PULSES
-            pdc_h = np.where(reaches, np.minimum(pdc_h, start + run_km / PDC_KMH), pdc_h)
-        # Close the pinholes the roughened ground leaves between tongues.
-        for dr, dc, _ in _D8[:4]:
-            pdc_h = np.minimum(pdc_h, np.where(np.isfinite(run_km), np.roll(np.roll(pdc_h, dr, 0), dc, 1), np.inf))
-        reached = np.isfinite(pdc_h)
-        run_km = np.where(reached, run_km, np.inf)
-        area_m2 = float(reached.sum()) * near.area_km2 * 1e6
-        pdc_m[reached] = float(np.clip(near_km3 * 1e9 / max(area_m2, 1.0), 0.5, 500.0))
-        out.update(pdc_km=round(float(run_km[reached].max()) if reached.any() else 0.0, 2),
-                   pdc_km2=round(float(reached.sum()) * near.area_km2, 2), pdc_top_m=round(top_m))
-    # Lahars: in the rains after, from where loose ash lies thick enough
-    # to be washed off (or the flows left it), down the channels.
-    rows, cols, inside = local.index(near.lat_grid.ravel(), near.lon_grid.ravel())
-    ash = np.where(inside, local_final_m[rows, cols], 0.0).reshape(shape)
-    loose = (ash >= 0.05) | np.isfinite(pdc_h)
-    river = None
-    if "is_river" in world.fields and world.closer is None:
-        flags = np.asarray(world.fields["is_river"], dtype=bool)
-        h, w = flags.shape
-        rr = np.clip(((90.0 - near.lat_grid) / 180.0 * h).astype(int), 0, h - 1)
-        cc = (((near.lon_grid + 180.0) / 360.0 * w).astype(int)) % w
-        river = flags[rr, cc]
-    if loose.any() and style == "explosive":
-        lahar_km = lahar_runs(ground, near.cell_km, loose, river, lahar_length_km(volume))
-        # A lahar spreads over its channel's floor, about a kilometre
-        # across.
-        spread = max(1, int(round(0.5 / near.cell_km)))
-        for _ in range(spread):
-            wider = lahar_km.copy()
-            for dr, dc, step in _D8[:4]:
-                wider = np.minimum(wider, np.roll(np.roll(lahar_km, dr, 0), dc, 1) + step * near.cell_km)
-            lahar_km = np.where(ground > 0.0, wider, lahar_km)
-        ran = np.isfinite(lahar_km)
-        start = duration_h + 0.2 * max(end_h - duration_h, 0.0)
-        lahar_h = np.where(ran, np.minimum(start + lahar_km / LAHAR_KMH, 0.98 * end_h), np.inf)
-        out.update(lahar_km=round(float(lahar_km[ran].max()) if ran.any() else 0.0, 2))
-    out.update(lava_h=lava_h, pdc_h=pdc_h, lahar_h=lahar_h, lava_m=lava_m, pdc_m=pdc_m,
-               walks=walks, near_km3=near_km3)
+        # A flow's run takes minutes, less than a step of the clock: it is
+        # played out over a twenty-fifth of the clock so its front is seen
+        # to run, never faster than it would.
+        shown_kmh = min(PDC_KMH, (top_m / mu / 1000.0) / max(0.04 * end_h, 1e-3))
+        pdc = fl.pyroclastic(ground, near.cell_km, top_m, mu, near_km3, volume, duration_h, onset,
+                             PDC_PULSES, shown_kmh, seed)
+        area = float(pdc["covered"].sum()) * near.area_km2
+        pdc_m[pdc["covered"]] = float(np.clip(near_km3 * 1e9 / max(area * 1e6, 1.0), 0.5, 500.0))
+        out.update(pdc_km=round(pdc["km"], 2), pdc_km2=round(area, 2), pdc_top_m=round(top_m))
+        # Lahars: in the rains after, from where loose ash lies thick
+        # enough to be washed off (or the flows left it), down the channels.
+        rows, cols, inside = local.index(near.lat_grid.ravel(), near.lon_grid.ravel())
+        ash = np.where(inside, local_final_m[rows, cols], 0.0).reshape(shape)
+        loose = (ash >= 0.05) | pdc["covered"]
+        if loose.any():
+            start = duration_h + 0.2 * max(end_h - duration_h, 0.0)
+            reach = lahar_length_km(volume)
+            shown_kmh = min(LAHAR_KMH, reach / max(0.1 * (end_h - start), 1e-3))
+            mud = fl.lahars(ground, near.cell_km, loose, reach, volume, start, shown_kmh, seed)
+            mud["hours"] = np.minimum(mud["hours"], np.where(np.isfinite(mud["hours"]), 0.98 * end_h, np.inf))
+            out.update(lahar_km=round(mud["km"], 2))
+    hours = lambda flow: np.where(flow["covered"], flow["hours"], np.inf)
+    out.update(lava_h=hours(lava), pdc_h=hours(pdc), lahar_h=hours(mud),
+               lava_at=lava["hours"], pdc_at=pdc["hours"], lahar_at=mud["hours"],
+               lava_cover=lava["cover"], pdc_cover=pdc["cover"], lahar_cover=mud["cover"],
+               lava_channel=lava["channel"], pdc_channel=pdc["channel"], lahar_channel=mud["channel"],
+               lava_m=lava_m, pdc_m=pdc_m, walks=walks, near_km3=near_km3)
     return out
 
 

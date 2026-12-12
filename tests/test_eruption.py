@@ -122,15 +122,21 @@ def test_the_scene_sheet_is_a_png_of_frames_and_a_still(world):
     assert response.status == 200 and response.content_type == "image/png"
     sheet = np.asarray(Image.open(io.BytesIO(response.body)))
     n = eruption.LOCAL_CELLS
+    near = eruption.NEAR_CELLS
     tiles = cataclysm.SCENE_TILES
-    assert sheet.shape == (tiles * n, tiles * n, 4)
-    still = sheet[(cataclysm.FRAMES // tiles) * n:(cataclysm.FRAMES // tiles + 1) * n,
-                  (cataclysm.FRAMES % tiles) * n:(cataclysm.FRAMES % tiles + 1) * n]
-    assert still[n // 2, n // 2, 1] > 0        # a pyroclastic flow buried the vent
-    assert still[..., 0].max() == 0            # an explosive eruption has no lava
+    assert sheet.shape == (tiles * n + near, max(tiles * n, 3 * near), 4)
     last = cataclysm.FRAMES - 1
     deposit = sheet[(last // tiles) * n:(last // tiles + 1) * n, (last % tiles) * n:(last % tiles + 1) * n, 1]
     assert deposit.max() > 0
+    # Under the frames, the near square's strip: arrival hours, cover and
+    # channel, red lava, green pyroclastic flows, blue lahars.
+    strip = sheet[tiles * n:]
+    arrival, cover = strip[:, :near], strip[:, near:2 * near]
+    assert arrival[near // 2, near // 2, 1] > 0     # a pyroclastic flow buried the vent
+    assert cover[near // 2, near // 2, 1] > 127
+    assert arrival[..., 0].max() == 0 and cover[..., 0].max() == 0   # no lava from rhyolite
+    covered = cover[..., 1] > 127
+    assert (arrival[..., 1][covered] > 0).all()     # every covered cell has its hour
     refused = get_cataclysm_scene("w", world, {"kind": ["flood"]}, {})
     assert refused.status == 400
     assert {path.name: path.read_bytes() for path in Path(world).iterdir()} == before
@@ -144,40 +150,67 @@ def _slope(rows=128, fall_m_per_cell=20.0):
     return ground
 
 
-def test_lava_runs_downhill_and_further_for_more_of_it():
+def _reach_km(cells, centre, cell_km):
+    rows, cols = np.nonzero(cells)
+    return float(np.hypot(rows - centre[0], cols - centre[1]).max()) * cell_km
+
+
+def test_lava_runs_downhill_as_a_tongue_about_as_far_as_its_reach():
+    from world import eruption_flows as flows
     ground = _slope()
-    walks = eruption.lava_walks(ground, 0.5, 20.0, seed=3)
-    ends = [walk[-1] for walk in walks]
-    assert all(c >= 64 for _, c, _ in ends)          # every walk went down, east
-    assert max(km for *_, km in ends) <= 20.0 + 1.0
+    lava = flows.lava(ground, 0.5, 20.0, 0.5, "basalt", 48.0, seed=3)
+    covered = lava["covered"]
+    rows, cols = np.nonzero(covered)
+    assert covered[64, 64] and cols.min() >= 60          # it ran down, east
+    assert 0.6 * 20.0 <= lava["km"] <= 20.0 + 1.0
+    # A tongue, not a splash: far longer than it is wide.
+    assert (cols.max() - cols.min()) > 3 * (rows.max() - rows.min()) * 0.5
+    # Its hours rise away from the vent, and its channel runs hottest
+    # down the middle.
+    assert lava["hours"][64, 66] < lava["hours"][64, cols.max() - 2]
+    assert lava["channel"].max() > 0.5
     assert eruption.lava_length_km(1.0, 0.04) > eruption.lava_length_km(0.01, 0.04)
     assert eruption.lava_length_km(0.1, 0.1) > eruption.lava_length_km(0.1, 0.01)
     assert eruption.lava_length_km(0.1, 0.04, "basalt") > eruption.lava_length_km(0.1, 0.04, "rhyolite")
 
 
-def test_a_pyroclastic_flow_stops_where_its_energy_line_meets_the_ground():
-    flat = np.zeros((65, 65)) + 100.0
-    flat[32, 32] = 100.0
-    run = eruption.energy_cone(flat, 1.0, 100.0 + 1000.0, 0.1)
-    reached = np.isfinite(run)
-    assert reached[32, 32] and reached[32, 32 + 9] and not reached[32, 32 + 11]
-    # A wall higher than the line holds it back on that side.
+def test_lava_reaching_the_sea_builds_a_delta():
+    from world import eruption_flows as flows
+    ground = _slope()
+    ground[:, 90:] = -40.0                               # the sea to the east
+    lava = flows.lava(ground, 0.5, 30.0, 0.5, "basalt", 48.0, seed=5)
+    assert lava["sea"]                                   # where it met the sea
+    assert lava["covered"][:, 90:].any()                 # and ran on into it
+
+
+def test_a_pyroclastic_flow_stays_under_its_energy_line_and_a_wall_holds_it():
+    from world import eruption_flows as flows
+    flat = np.zeros((129, 129)) + 100.0
+    flat[60:69, 60:69] += 400.0                          # the volcano
+    run = flows.pyroclastic(flat, 1.0, 1000.0, 0.1, 1.0, 1.0, 6.0, 0.5, 4, 100.0, seed=2)
+    reach = _reach_km(run["covered"], (64, 64), 1.0)
+    # The line falls 1000 m (plus the cone's 400) at 0.1: under 14 km.
+    assert 4.0 < reach <= 15.0 + 2.0
     walled = flat.copy()
-    walled[:, 36] = 5000.0
-    run = eruption.energy_cone(walled, 1.0, 1100.0, 0.1)
-    assert not np.isfinite(run[32, 40]) and np.isfinite(run[32, 26])
+    walled[:, 75] = 5000.0
+    held = flows.pyroclastic(walled, 1.0, 1000.0, 0.1, 1.0, 1.0, 6.0, 0.5, 4, 100.0, seed=2)
+    assert not held["covered"][:, 77:].any() and held["covered"][:, :60].any()
 
 
-def test_lahars_run_down_the_channels_from_the_loose_ash():
+def test_lahars_run_down_the_channels_and_widen_with_their_volume():
+    from world import eruption_flows as flows
     ground = _slope()
     loose = np.zeros(ground.shape, dtype=bool)
-    loose[:, 60:70] = True
-    run = eruption.lahar_runs(ground, 0.5, loose, None, 15.0)
-    ran = np.isfinite(run)
-    assert ran.any()
-    cols = np.nonzero(ran)[1]
-    assert cols.max() > 70                           # carried on downhill
-    assert run[ran].max() <= 15.0 + 1.0
+    loose[:, 40:70] = True
+    small = flows.lahars(ground, 0.5, loose, 15.0, 0.1, 10.0, 20.0, seed=4)
+    large = flows.lahars(ground, 0.5, loose, 15.0, 10.0, 10.0, 20.0, seed=4)
+    assert small["covered"].any()
+    cols = np.nonzero(small["covered"])[1]
+    assert cols.max() > 70                               # carried on downhill
+    assert small["km"] <= 15.0 + 1.0
+    assert large["covered"].sum() > small["covered"].sum()
+    assert np.isfinite(small["hours"][small["covered"]]).all()
+    assert small["hours"][small["covered"]].min() >= 10.0
 
 
 def test_a_great_eruption_leaves_nudges_that_hold_its_volume(tmp_path):
