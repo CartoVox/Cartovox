@@ -2,11 +2,12 @@
 from collections import defaultdict
 
 from . import family
+from .map_documents import synchronized
 from .manuscript.characters import list_characters
 
 
 # Dashes distinguish histories even on a monochrome print.
-DASHES = {"birth": (), "married": (10, 2), "adopted": (6, 3), "fostered": (2, 3),
+DASHES = {"sibling": (3, 3), "birth": (), "married": (10, 2), "adopted": (6, 3), "fostered": (2, 3),
           "illegitimate": (6, 2, 2, 2), "betrothed": (6, 4, 2, 4), "lover": (1, 3),
           "consort": (10, 3, 3, 3), "widowed": (10, 5), "divorced": (3, 2, 3, 6)}
 
@@ -75,12 +76,17 @@ def layout(chart):
     return chart
 
 
+@synchronized
 def read(world_dir, person, up=2, down=2, *, player=False):
-    pages = list_characters(world_dir)
+    from .family_edits import revision
+    pages = list_characters(world_dir, snapshot=True)
     g = family.world_graph(world_dir, pages)
     if player:
         g = family.player_graph(g)
     chart = layout(family.tree(g, person, max(0, up), max(0, down), include_siblings=True))
+    if not player:
+        chart["revision"] = revision(world_dir, pages)
+        chart["characters"] = [{key: p[key] for key in ("id", "name", "aliases")} for p in pages]
     paths = {p["id"]: p["path"] for p in pages}
     for node in chart["nodes"]:
         if node["id"] in paths:

@@ -1,0 +1,115 @@
+"""Round trips through Markdown, including stale editors and Dynasty ownership."""
+import json
+
+import pytest
+
+from world import family, family_chart, family_edits
+from world.manuscript.base import ManuscriptConflict
+from world.manuscript.characters import create_character, list_characters
+
+
+def change(root, first, second, kind="parent", operation="add", **values):
+    revision = family_edits.revision(root, list_characters(root, snapshot=True))
+    return family_edits.edit(root, {"revision": revision, "from": first, "to": second, "kind": kind,
+                                    "operation": operation, **values})
+
+
+def undo(root, result):
+    family_edits.edit(root, {**result, "operation": "undo"})
+
+
+def pages(root):
+    return {p["id"]: p["fields"] for p in list_characters(root)}
+
+
+def test_typed_parent_sets_sibling_and_secret(tmp_path):
+    create_character(tmp_path, "Kit")
+    change(tmp_path, None, "Kit", name="Fenn", status="fostered", secret=True)
+    change(tmp_path, None, "Kit", name="Rue")
+    change(tmp_path, None, "Kit", name="Tam")
+    change(tmp_path, "Kit", None, "sibling", name="Bee")
+    g = family.world_graph(tmp_path)
+    assert g["parents"]["Kit"] == ["Rue", "Tam", "Fenn"]
+    assert family.relatives(g, "Bee")["siblings"] == ["Kit"]
+    assert set(pages(tmp_path)["Kit"]["parents"].split(", ")) == {"Fenn", "Rue", "Tam"}
+    safe = family_chart.read(tmp_path, "Kit", player=True)
+    assert "Fenn" not in json.dumps(safe)
+    change(tmp_path, "Rue", "Bee")
+    assert all(e["kind"] != "sibling" for e in family_chart.read(tmp_path, "Kit")["edges"])
+    with pytest.raises(ValueError):
+        change(tmp_path, "Kit", "Rue")
+
+
+def test_partner_edits_and_undo_restore_both_pages_exactly(tmp_path):
+    create_character(tmp_path, "Zed", {"spouses": "R, Other"}, summary="My own text")
+    create_character(tmp_path, "Rue", {"aliases": "R"})
+    folder = tmp_path / "codex" / "characters"
+    before = {p: p.read_bytes() for p in folder.glob("*.md")}
+    edit = change(tmp_path, "Zed", "Rue", "spouse", "change", status="consort")
+    fields = pages(tmp_path)
+    assert fields["Zed"]["spouses"] == "Other, Rue"
+    assert fields["Rue"]["spouses"] == "Zed"
+    assert json.loads(fields["Rue"]["family_links"])["links"][0]["id"] == "Zed"
+    assert not json.loads(fields["Zed"]["family_links"]).get("links")
+    removal = change(tmp_path, "Rue", "Zed", "spouse", "remove")
+    assert pages(tmp_path)["Zed"]["spouses"] == "Other"
+    undo(tmp_path, removal)
+    assert pages(tmp_path) == fields
+    undo(tmp_path, edit)
+    assert {p: p.read_bytes() for p in folder.glob("*.md")} == before
+
+
+def test_deleted_or_renamed_target_never_reappears_from_a_shadow(tmp_path):
+    create_character(tmp_path, "Kit")
+    change(tmp_path, None, "Kit", name="Zed")
+    path = tmp_path / "codex" / "characters" / "Zed.md"
+    path.write_text(path.read_text().replace("name: Zed", "name: Lin"))
+    assert family_chart.read(tmp_path, "Kit")["nodes"][0]["name"] == "Lin"
+    path.unlink()
+    assert len(family_chart.read(tmp_path, "Kit")["nodes"]) == 1
+    change(tmp_path, None, "Kit", name="Other")
+    assert "Zed" not in json.dumps(pages(tmp_path)["Kit"])
+
+
+def test_undo_creation_and_reject_stale_saves(tmp_path):
+    from studio_routes.society import patch_family_chart
+    create_character(tmp_path, "Kit")
+    first = change(tmp_path, "Kit", None, name="Zed")
+    undo(tmp_path, first)
+    assert set(pages(tmp_path)) == {"Kit"}
+    result = change(tmp_path, "Kit", None, name="Bee")
+    path = tmp_path / "codex" / "characters" / "Bee.md"
+    path.write_text(path.read_text() + "new notes")
+    with pytest.raises(ManuscriptConflict):
+        undo(tmp_path, result)
+    assert patch_family_chart("w", str(tmp_path), {**result, "operation": "undo"}, {}).status == 409
+    assert path.read_text().endswith("new notes")
+
+
+def test_dynasty_removal_and_undo(tmp_path):
+    create_character(tmp_path, "Kit")
+    saved = tmp_path / "dynasties.json"
+    saved.write_text(json.dumps({"members": {"Kit": {"parents": ["id-1"]}, "id-1": {"name": "Alda"}}}))
+    raw = saved.read_bytes()
+    adopted = change(tmp_path, "id-1", "Kit", operation="change", status="adopted")
+    assert pages(tmp_path)["Kit"]["parents"] == "Alda"
+    removal = change(tmp_path, "id-1", "Kit", operation="remove")
+    assert not family.world_graph(tmp_path)["parents"].get("Kit")
+    undo(tmp_path, removal)
+    undo(tmp_path, adopted)
+    assert set(pages(tmp_path)) == {"Kit"} and saved.read_bytes() == raw
+
+
+def test_failed_second_write_rolls_back_first(tmp_path, monkeypatch):
+    create_character(tmp_path, "Rue")
+    write = family_edits._atomic_write_text
+
+    def fail_second(path, text):
+        if path.endswith("Kit.md"):
+            raise OSError("disk full")
+        write(path, text)
+
+    monkeypatch.setattr(family_edits, "_atomic_write_text", fail_second)
+    with pytest.raises(OSError):
+        change(tmp_path, "Rue", None, "spouse", name="Kit")
+    assert not pages(tmp_path)["Rue"]["spouses"]

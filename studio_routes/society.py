@@ -225,6 +225,22 @@ def get_family_gedcom(_world_id: str, world_dir: str, _query: Query,
         return _error(exc)
 
 
+def patch_family_chart(_world_id: str, world_dir: str, body: Mapping,
+                       _params: Mapping[str, str]) -> JsonResponse:
+    import os
+    from world.family_edits import edit
+    from world.manager import invalidate_search_index
+    from world.manuscript.base import ManuscriptConflict
+    try:
+        result = edit(world_dir, body)
+    except ManuscriptConflict as exc:
+        return JsonResponse({**error_body(exc), "conflict": exc.current}, 409)
+    except (OSError, ValueError, LookupError) as exc:
+        return _error(exc)
+    invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
+    return JsonResponse(result)
+
+
 def patch_family_gedcom(_world_id: str, world_dir: str, body: Mapping,
                         _params: Mapping[str, str]) -> JsonResponse:
     """Read a GEDCOM file's families: what it would do, or (``apply``) do it."""

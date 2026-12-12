@@ -3,7 +3,7 @@
 ``codex/characters/<Name>.md`` opens with a small front-matter block (name,
 aliases, pronouns, home, realm, culture, faith, tongue, born, birthplace, role)
 and then
-ordinary Markdown; house, parents (two at most), spouses and died make the
+ordinary Markdown; house, parents, typed family_links, spouses and died make the
 character's family tree. The gazetteer indexes these pages as the ``characters``
 kind, so a character is a mention the editor recognises, a dossier the
 World panel opens, and a name the Insights table counts.
@@ -18,7 +18,8 @@ from typing import Any, Dict, List, Mapping, Optional
 
 from ..manifest import read_json
 from .base import MAX_TITLE_CHARS, ManuscriptError
-from .storage import _atomic_write_text, _inside, _read_text, clean_title
+from .storage import _atomic_write_text, _inside, _read_text, _version, clean_title
+from ..map_documents import synchronized
 
 CHARACTERS_DIR = os.path.join("codex", "characters")
 #: house, parents, spouses and died make family trees (world/family.py).
@@ -61,6 +62,9 @@ def character_page(name: str, fields: Mapping[str, Any], summary: str = "") -> s
         value = _clean_field(fields.get(key))
         if value:
             lines.append(f"{key}: {value}")
+    if fields.get("family_links"):
+        from ..family import decode_links, encode_links
+        lines.append("family_links: " + encode_links(decode_links(fields["family_links"], strict=True)))
     lines.extend(["---", "", f"# {name}", ""])
     body = str(summary or "").strip()
     lines.append(body if body else "*Who they are, what they want, what they fear.*")
@@ -68,7 +72,7 @@ def character_page(name: str, fields: Mapping[str, Any], summary: str = "") -> s
     return "\n".join(lines) + "\n"
 
 
-def list_characters(world_dir: str) -> List[Dict[str, Any]]:
+def list_characters(world_dir: str, *, snapshot: bool = False) -> List[Dict[str, Any]]:
     """Every character page, with its front matter."""
     root = characters_root(world_dir)
     rows: List[Dict[str, Any]] = []
@@ -82,18 +86,20 @@ def list_characters(world_dir: str) -> List[Dict[str, Any]]:
             text = _read_text(path)
         except OSError:
             continue
-        fields = parse_front_matter(text)
+        fields = parse_front_matter(text.replace("\r\n", "\n"))
         stem = name[:-3]
         aliases = [alias.strip() for alias in str(fields.get("aliases") or "").split(",") if alias.strip()]
         rows.append({
             "id": stem, "name": fields.get("name") or stem, "aliases": aliases,
-            "fields": {key: fields.get(key, "") for key in FIELDS},
+            "fields": {key: fields.get(key, "") for key in (*FIELDS, "family_links")},
+            **({"text": text, "version": _version(text)} if snapshot else {}),
             "path": f"{CHARACTERS_DIR.replace(os.sep, '/')}/{name}",
             "updated_at": int(os.stat(path).st_mtime),
         })
     return rows
 
 
+@synchronized
 def create_character(world_dir: str, name: Any, fields: Optional[Mapping[str, Any]] = None,
                      summary: Any = "") -> Dict[str, Any]:
     """Write a new character page; an existing page is never overwritten."""

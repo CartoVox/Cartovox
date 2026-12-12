@@ -39868,3 +39868,21 @@ Show more descendants	Weitere Nachkommen zeigen	Afficher plus de descendants	Mos
 Drag the background to pan. Select a person to centre their tree.	Ziehe den Hintergrund, um die Ansicht zu verschieben. Wähle eine Person, um ihren Stammbaum zu zentrieren.	Faites glisser le fond pour déplacer la vue. Sélectionnez une personne pour centrer son arbre.	Arrastra el fondo para mover la vista. Selecciona a una persona para centrar su árbol.	Arraste o fundo para mover a vista. Selecione uma pessoa para centrar a sua árvore.	Przeciągnij tło, aby przesunąć widok. Wybierz osobę, aby wyśrodkować jej drzewo.
 The family tree could not be read.	Der Stammbaum konnte nicht gelesen werden.	Impossible de lire l’arbre généalogique.	No se pudo leer el árbol genealógico.	Não foi possível ler a árvore genealógica.	Nie udało się odczytać drzewa genealogicznego.
 Hide secret relations in the chart and its exports.	Geheime Beziehungen im Stammbaum und in seinen Exporten ausblenden.	Masquer les relations secrètes dans l’arbre et ses exports.	Ocultar las relaciones secretas en el árbol y sus exportaciones.	Ocultar relações secretas na árvore e nas exportações.	Ukryj tajne relacje w drzewie i jego eksportach.
+Check the family_links field on the character page.	Prüfe das Feld family_links auf der Charakterseite.	Vérifiez le champ family_links sur la fiche du personnage.	Revisa el campo family_links en la página del personaje.	Verifique o campo family_links na página da personagem.	Sprawdź pole family_links na stronie postaci.
+The family changed elsewhere. Reload the tree before editing.	Die Familie wurde an anderer Stelle geändert. Lade den Stammbaum vor dem Bearbeiten neu.	La famille a été modifiée ailleurs. Rechargez l’arbre avant de le modifier.	La familia se modificó en otro lugar. Vuelve a cargar el árbol antes de editarlo.	A família foi alterada noutro local. Volte a carregar a árvore antes de editar.	Rodzina została zmieniona w innym miejscu. Przed edycją wczytaj drzewo ponownie.
+Choose a character page.	Wähle eine Charakterseite aus.	Choisissez une fiche de personnage.	Elige una página de personaje.	Escolha uma página de personagem.	Wybierz stronę postaci.
+Choose a relationship.	Wähle eine Beziehung aus.	Choisissez une relation.	Elige una relación.	Escolha uma relação.	Wybierz relację.
+That character already has a page. Choose it in the list.	Diese Figur hat bereits eine Seite. Wähle sie in der Liste aus.	Ce personnage a déjà une fiche. Sélectionnez-la dans la liste.	Este personaje ya tiene página. Elígela en la lista.	Esta personagem já tem uma página. Escolha-a na lista.	Ta postać ma już stronę. Wybierz ją z listy.
+Choose two different people.	Wähle zwei verschiedene Personen aus.	Choisissez deux personnes différentes.	Elige dos personas distintas.	Escolha duas pessoas diferentes.	Wybierz dwie różne osoby.
+Check the existing relationship between these people.	Prüfe die bestehende Beziehung zwischen diesen Personen.	Vérifiez la relation existante entre ces personnes.	Comprueba la relación actual entre estas personas.	Verifique a relação existente entre estas pessoas.	Sprawdź istniejącą relację między tymi osobami.
+A person cannot be their own ancestor.	Niemand kann von sich selbst abstammen.	Une personne ne peut pas être son propre ancêtre.	Nadie puede ser su propio antepasado.	Ninguém pode ser antepassado de si próprio.	Nikt nie może być własnym przodkiem.
+Born to	Leibliches Kind von	Enfant biologique de	Hijo biológico de	Filho biológico de	Dziecko biologiczne
+Adopted	Adoptiert	Adoption	Adopción	Adoção	Adopcja
+Fostered	Pflegekind	Placement familial	Acogimiento	Acolhimento	Rodzina zastępcza
+Married	Verheiratet	Mariage	Matrimonio	Casamento	Małżeństwo
+Betrothed	Verlobt	Fiançailles	Compromiso	Noivado	Zaręczyny
+Lover	Liebesbeziehung	Amant ou amante	Amante	Amante	Relacja miłosna
+Consort	Gemahl oder Gemahlin	Consort	Consorte	Consorte	Małżonek władcy
+Widowed	Verwitwet	Veuvage	Viudez	Viuvez	Wdowieństwo
+Divorced	Geschieden	Divorce	Divorcio	Divórcio	Rozwód
+Sibling	Geschwister	Frère ou sœur	Hermano o hermana	Irmão ou irmã	Rodzeństwo

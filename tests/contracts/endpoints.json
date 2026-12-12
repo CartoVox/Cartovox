@@ -899,6 +899,7 @@
     "PATCH /api/worlds/{world_id}/culture-tree": {"service": "world.culture_tree", "side_effect": "local-project-mutation"},
     "PATCH /api/worlds/{world_id}/drawn-relations": {"service": "world.author_relations", "side_effect": "local-project-mutation"},
     "PATCH /api/worlds/{world_id}/dynasty": {"service": "world.manager", "side_effect": "local-project-mutation"},
+    "PATCH /api/worlds/{world_id}/family-tree": {"service": "world.manager", "side_effect": "local-project-mutation"},
     "PATCH /api/worlds/{world_id}/family-tree/gedcom": {"service": "world.manager", "side_effect": "local-project-mutation"},
     "PATCH /api/worlds/{world_id}/food-web": {"service": "world.food_web", "side_effect": "local-project-mutation"},
     "PATCH /api/worlds/{world_id}/furniture-designs": {"service": "world.manager", "side_effect": "local-project-mutation"},

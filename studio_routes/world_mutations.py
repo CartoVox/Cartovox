@@ -17,7 +17,7 @@ from studio_routes.style_packs import patch_style_pack
 from studio_routes.furniture_designs import patch_furniture_designs
 from studio_routes.observatory import (
     patch_body_maps, patch_constellation_lore, patch_constellations, patch_observatory)
-from studio_routes.society import patch_dynasty, patch_family_gedcom, patch_given_names
+from studio_routes.society import patch_dynasty, patch_family_chart, patch_family_gedcom, patch_given_names
 from studio_routes.calendars import patch_calendars
 from studio_routes.wildlife import patch_food_web, patch_wildlife
 from world.manifest import UnreadableProjectFile
@@ -1129,6 +1129,7 @@ WORLD_MUTATION_ROUTES = (
     _world_route('/api/worlds/{world_id}/roll-tables', 'roll-tables', patch_roll_tables),
     _world_route('/api/worlds/{world_id}/drawn-relations', 'drawn-relations', patch_relations),
     _world_route('/api/worlds/{world_id}/tags', 'tags', patch_tags),
+    _world_route('/api/worlds/{world_id}/family-tree', 'family-tree', patch_family_chart),
     _world_route('/api/worlds/{world_id}/family-tree/gedcom', 'family-tree/gedcom', patch_family_gedcom),
     _world_route('/api/worlds/{world_id}/dynasty', 'dynasty', patch_dynasty),
     _world_route('/api/worlds/{world_id}/tokens', 'tokens', patch_tokens),

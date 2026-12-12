@@ -5,12 +5,75 @@ A character page's front matter (world/manuscript/characters.py) can name its
 ``died`` beside when it was ``born``. A name is matched to a character by
 its page name or one of its aliases; a parent who has no page yet is still a
 person in the tree, marked as such, so an author can sketch a dynasty before
-writing its members. Nothing here is generated: a family is only what the
-author has written.
+writing its members. Typed links name stable page IDs. The plain names beside them are
+readable shadows. Dynasty overlays are merged only by world_graph.
 """
 from __future__ import annotations
 
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Set
+import json
+from collections import defaultdict
+from typing import Any, Dict, Iterable, List, Mapping
+
+from .ui_text import Text
+
+DEFAULT = {"parent": "birth", "spouse": "married", "sibling": "sibling"}
+LABELS = {"birth": "Born to", "adopted": "Adopted", "fostered": "Fostered", "illegitimate": "Illegitimate",
+          "married": "Married", "betrothed": "Betrothed", "lover": "Lover", "consort": "Consort",
+          "widowed": "Widowed", "divorced": "Divorced", "sibling": "Sibling"}
+
+
+def label(status):
+    return Text(LABELS[status]) if status in LABELS else status
+
+
+def decode_links(value, *, strict=False):
+    """An unrecognised hand-edited field remains readable and is never silently rewritten."""
+    if not value:
+        return {}
+    try:
+        data = json.loads(value) if isinstance(value, str) else value
+        if not isinstance(data, dict):
+            raise ValueError
+        for field in ("parents", "spouses", "links"):
+            if not isinstance(data.get(field, []), list):
+                raise ValueError
+        if any(not isinstance(name, str) for field in ("parents", "spouses") for name in data.get(field, [])):
+            raise ValueError
+        for link in data.get("links", []):
+            if (not isinstance(link, dict) or not isinstance(link.get("id"), str)
+                    or link.get("kind") not in DEFAULT or not isinstance(link.get("status", ""), str)):
+                raise ValueError
+        return data
+    except (ValueError, TypeError, RecursionError):
+        if strict:
+            raise ValueError(Text("Check the family_links field on the character page.")) from None
+        return {}
+
+
+def encode_links(data):
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+
+
+def legacy_names(fields, data, field):
+    # Suppress even a renamed or deleted page's last shadow, before resolving names.
+    names = _names(fields.get(field))
+    for old in data.get(field, []):
+        for part in _names(old):
+            if part in names:
+                names.remove(part)
+    return names
+
+
+def _index(g):
+    children = defaultdict(list)
+    for child, parents in g["parents"].items():
+        parents.sort(key=lambda p: g["relations"].get(("parent", p, child), {}).get("status", "birth") != "birth")
+        for parent in parents:
+            children[parent].append(child)
+    g["children"] = dict(children)
+    _inherit_houses(g["people"], g["parents"])
+    return g
+
 
 def _names(value: Any) -> List[str]:
     return [part.strip() for part in str(value or "").replace(";", ",").split(",") if part.strip()]
@@ -38,22 +101,41 @@ def graph(characters: Iterable[Mapping[str, Any]]) -> Dict[str, Any]:
         lookup[name.casefold()] = key
         return key
 
-    parents: Dict[str, List[str]] = {}
-    spouses: Dict[str, Set[str]] = {}
+    parents, spouses, siblings = defaultdict(list), defaultdict(set), defaultdict(set)
+    relations, removed = {}, set()
     for row in rows:
         fields = row.get("fields") or {}
         own = row["id"]
-        for name in _names(fields.get("parents"))[:2]:
+        data = decode_links(fields.get("family_links"))
+        for link in data.get("links", []):
+            kind, other = link["kind"], link["id"]
+            if other == own or other not in people or not people[other]["page"]:
+                continue
+            key = edge_key(kind, other, own)
+            if link.get("removed"):
+                removed.add(key)
+                continue
+            relations[key] = {"status": link.get("status") or DEFAULT[kind], "secret": bool(link.get("secret")),
+                              "source": "page"}
+            if kind == "parent":
+                if other not in parents[own]:
+                    parents[own].append(other)
+            else:
+                pairs = spouses if kind == "spouse" else siblings
+                pairs[own].add(other)
+                pairs[other].add(own)
+        for name in legacy_names(fields, data, "parents")[:2]:
             parent = person(name)
-            if parent != own and parent not in parents.setdefault(own, []):
+            if parent != own and parent not in parents[own]:
                 parents[own].append(parent)
-        for name in _names(fields.get("spouses")):
+        for name in legacy_names(fields, data, "spouses"):
             spouse = person(name)
             if spouse != own:
-                spouses.setdefault(own, set()).add(spouse)
-                spouses.setdefault(spouse, set()).add(own)
-    _inherit_houses(people, parents)
-    return {"people": people, "parents": parents, "spouses": {key: sorted(value) for key, value in spouses.items()}}
+                spouses[own].add(spouse)
+                spouses[spouse].add(own)
+    return _index({"people": people, "parents": dict(parents), "relations": relations, "removed": removed,
+                   "siblings": {k: sorted(v) for k, v in siblings.items()},
+                   "spouses": {k: sorted(v) for k, v in spouses.items()}, "lookup": lookup})
 
 
 def _inherit_houses(people, parents):
@@ -85,7 +167,7 @@ def world_graph(world_dir, characters=None):
     g = graph(list_characters(world_dir) if characters is None else characters)
     records = {key: _clean_member_overlay(key, raw)
                for key, raw in _load_saved(world_dir)["members"].items() if isinstance(raw, Mapping)}
-    g["relations"] = {}
+    g["dynasty_edges"] = set()
     for key, row in records.items():
         if row["deleted"]:
             continue
@@ -105,6 +187,10 @@ def world_graph(world_dir, characters=None):
             for other in row[field]:
                 if other not in g["people"] or records.get(other, {}).get("deleted"):
                     continue
+                pair = edge_key(kind, other, key)
+                g["dynasty_edges"].add(pair)
+                if pair in g["removed"]:
+                    continue
                 adjacent = g[field].setdefault(key, [])
                 if other in adjacent:
                     continue
@@ -114,8 +200,7 @@ def world_graph(world_dir, characters=None):
                 relation = g["relations"][edge_key(kind, other, key)] = {"source": "dynasty"}
                 if kind == "parent" and row["branch"] == "illegitimate":
                     relation["status"] = "illegitimate"
-    _inherit_houses(g["people"], g["parents"])
-    return g
+    return _index(g)
 
 
 def player_graph(g):
@@ -131,13 +216,14 @@ def player_graph(g):
                for child, values in g["parents"].items()}
     spouses = {p: [q for q in values if edge_key("spouse", p, q) not in private]
                for p, values in g["spouses"].items()}
-    _inherit_houses(people, parents)
-    return {**g, "people": people, "parents": parents, "spouses": spouses,
-            "relations": {key: data for key, data in g.get("relations", {}).items() if key not in private}}
+    siblings = {p: [q for q in values if edge_key("sibling", p, q) not in private]
+                for p, values in g.get("siblings", {}).items()}
+    return _index({**g, "people": people, "parents": parents, "spouses": spouses, "siblings": siblings,
+                   "relations": {key: data for key, data in g.get("relations", {}).items() if key not in private}})
 
 
 def children_of(g: Mapping[str, Any], key: str) -> List[str]:
-    return sorted((child for child, parents in g["parents"].items() if key in parents),
+    return sorted(g["children"].get(key, ()),
                   key=lambda child: _order(g, child))
 
 
@@ -150,7 +236,7 @@ def _order(g: Mapping[str, Any], key: str):
 
 def relatives(g: Mapping[str, Any], key: str) -> Dict[str, List[str]]:
     parents = list(g["parents"].get(key) or [])
-    siblings = sorted({child for parent in parents for child in children_of(g, parent)} - {key},
+    siblings = sorted(({child for parent in parents for child in children_of(g, parent)} | set(g["siblings"].get(key, ()))) - {key},
                       key=lambda child: _order(g, child))
     house = (g["people"].get(key) or {}).get("house") or ""
     kin = sorted((other for other, person in g["people"].items()
@@ -165,10 +251,7 @@ def tree(g: Mapping[str, Any], key: str, up: int = 2, down: int = 2, *,
     if key not in g["people"]:
         raise KeyError(key)
     generation = {key: 0}
-    children = {}
-    for child, parents in g["parents"].items():
-        for parent in parents:
-            children.setdefault(parent, []).append(child)
+    children = g["children"]
 
     def expand(links, depth, direction):
         frontier = {key}
@@ -182,6 +265,8 @@ def tree(g: Mapping[str, Any], key: str, up: int = 2, down: int = 2, *,
 
     more_up = expand(g["parents"], up, -1)
     more_down = expand(children, down, 1)
+    for sibling in g["siblings"].get(key, ()):
+        generation.setdefault(sibling, 0)
     if include_siblings:
         for parent in g["parents"].get(key, ()):
             for sibling in children[parent]:
@@ -198,6 +283,8 @@ def tree(g: Mapping[str, Any], key: str, up: int = 2, down: int = 2, *,
              for child in generation for parent in g["parents"].get(child) or [] if parent in generation]
     edges += [{"from": a, "to": b, "kind": "spouse"} for a in generation for b in g["spouses"].get(a) or []
               if b in generation and a < b]
+    edges += [{"from": a, "to": b, "kind": "sibling"} for a in generation for b in g["siblings"].get(a, ())
+              if b in generation and a < b and not set(g["parents"].get(a, ())).intersection(g["parents"].get(b, ()))]
     metadata = g.get("relations", {})
     for edge in edges:
         edge.update(metadata.get(edge_key(edge["kind"], edge["from"], edge["to"]), {}))
