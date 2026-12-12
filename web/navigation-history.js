@@ -37,8 +37,13 @@
     const editedFields = new Set();
 
     function topDialog() {
-      const open = [...doc.querySelectorAll(modalSelector)].filter(node =>
-        node.id && node.id !== 'title-screen' && node.id !== 'back-confirm' && visible(node) && !node.inert);
+      const eligible = node => node?.id && node.id !== 'title-screen' && node.id !== 'back-confirm'
+        && !node.inert && visible(node);
+      // The innermost open dialog holding focus already wins. On a busy SVG
+      // timeline, walking the whole document to rediscover it stalled zoom.
+      const focused = doc.activeElement?.closest(modalSelector);
+      if (eligible(focused)) return focused;
+      const open = [...doc.querySelectorAll(modalSelector)].filter(eligible);
       return open.findLast(node => node.contains(doc.activeElement)) || open.at(-1);
     }
 
