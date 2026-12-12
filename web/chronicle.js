@@ -890,7 +890,7 @@ function chronicleLabels(rows, overlay, numbers = chronicleMarkerNumbers(rows)) 
     points.push(point);
   }
   if (!points.length) return '';
-  const placed = DateViews.labelMetrics(overlay, metrics => DateViews.placeLabels(points, {
+  const placed = DateViews.labelMetrics(overlay, points, metrics => DateViews.placeLabels(points, {
     width: annotations.PLATE_WIDTH, height: annotations.PLATE_HEIGHT, ...metrics,
   }));
   const markup = placed.map((label, at) => DateViews.labelMarkup(label,

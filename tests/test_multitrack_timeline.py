@@ -173,3 +173,14 @@ def test_multitrack_timeline_causal_links_roundtrip_and_routes(tmp_path):
         "action": "add", "source": src_id, "target": src_id,
     }, {})
     assert bad_resp.status == 400
+
+
+def test_history_only_timeline_does_not_build_scene_place_catalogues(tmp_path, monkeypatch):
+    from world import multitrack_timeline as timeline
+
+    def unnecessary(*args, **kwargs):
+        pytest.fail("An empty manuscript has no dated locations to resolve")
+
+    monkeypatch.setattr(timeline.gz, "build_gazetteer_index", unnecessary)
+    monkeypatch.setattr(timeline, "_settlement_foundings", unnecessary)
+    assert timeline.build(str(tmp_path))["items"] == []

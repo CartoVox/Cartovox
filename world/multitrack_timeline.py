@@ -200,18 +200,7 @@ def _realm_lifespans(world_dir: str) -> List[Dict[str, Any]]:
     return out
 
 
-def build(world_dir: str) -> Dict[str, Any]:
-    """Build the unified multi-track timeline, causal links, and impossibility checks."""
-    from .manuscript import books as ms_books, characters as ms_chars, scenes as ms_scenes
-
-    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
-    year_days = float(config.get("year_length_days") or 365.0)
-    if year_days <= 0:
-        year_days = 365.0
-    radius_km = float(config.get("radius_km") or 6371.0)
-    lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
-    chronicle = read_json(os.path.join(world_dir, "historical_map.json"), {}) or {}
-
+def _scene_places(world_dir, lore):
     try:
         entries = gz.build_gazetteer_index(world_dir, write_cache=False).get("entries") or []
     except Exception:  # noqa: BLE001
@@ -229,6 +218,22 @@ def build(world_dir: str) -> Dict[str, Any]:
         fallback = {"id": sid, "name": name, "lat": float(row["lat"]), "lon": float(row["lon"])}
         entry_by_id.setdefault(sid, fallback)
         entry_by_name.setdefault(name.casefold(), fallback)
+    return entry_by_id, entry_by_name
+
+
+def build(world_dir: str) -> Dict[str, Any]:
+    """Build the unified multi-track timeline, causal links, and impossibility checks."""
+    from .manuscript import books as ms_books, characters as ms_chars, scenes as ms_scenes
+
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    year_days = float(config.get("year_length_days") or 365.0)
+    if year_days <= 0:
+        year_days = 365.0
+    radius_km = float(config.get("radius_km") or 6371.0)
+    lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
+    chronicle = read_json(os.path.join(world_dir, "historical_map.json"), {}) or {}
+
+    places = None
 
     items: List[Dict[str, Any]] = []
     links: List[Dict[str, str]] = []
@@ -416,7 +421,12 @@ def build(world_dir: str) -> Dict[str, Any]:
                 frac_year = yr + ((day_num - 1.0) / year_days if day_num is not None else 0.0)
                 pov = _clean_text(scene.get("pov"), 80)
                 loc_id = str(scene.get("location_id") or "").strip()
-                loc_entry = entry_by_id.get(loc_id) or entry_by_name.get(_clean_text(scene.get("location") or scene.get("place"), 100).casefold())
+                place = _clean_text(scene.get("location") or scene.get("place"), 100)
+                loc_entry = None
+                if loc_id or place:
+                    if places is None:
+                        places = _scene_places(world_dir, lore)
+                    loc_entry = places[0].get(loc_id) or places[1].get(place.casefold())
                 loc_name = str(loc_entry["name"]) if loc_entry else _clean_text(scene.get("location") or scene.get("place") or loc_id, 100)
 
                 age_text = ""
@@ -502,7 +512,7 @@ def build(world_dir: str) -> Dict[str, Any]:
                 })
 
     # 4b. Scene dated before a settlement was founded
-    foundings = _settlement_foundings(world_dir, chronicle, lore)
+    foundings = _settlement_foundings(world_dir, chronicle, lore) if any(sc["location"] for sc in dated_scenes) else {}
     for sc in dated_scenes:
         loc = str(sc.get("location") or "").strip()
         if loc and loc.casefold() in foundings:

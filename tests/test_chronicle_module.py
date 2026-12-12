@@ -363,10 +363,13 @@ def test_crowded_chronicle_titles_use_rendered_widths_and_leaders():
                     getComputedTextLength() {return this.textContent.length * 12;},
                     getBBox() {return {width: this.textContent.length * 12 + 2};}};
       const overlay = {appendChild() { appended = true; }, ownerDocument: {
-        createElementNS() { return text; },
+        createElementNS(_, tag) { return tag === 'g' ? {
+          setAttribute() {}, appendChild(probe) { if (appended) throw Error('layout thrash'); this.firstChild ||= probe; },
+          remove() { removed = true; },
+        } : {...text}; },
         defaultView: {getComputedStyle() {return {fontSize: '17px', strokeWidth: '3px'};}},
       }};
-      const placed = views.labelMetrics(overlay, options => views.placeLabels(points, options));
+      const placed = views.labelMetrics(overlay, points, options => views.placeLabels(points, options));
       return {appended, removed, points, placed, markup: placed.map(row => views.labelMarkup(row))};
     """)
     assert result["appended"] and result["removed"]

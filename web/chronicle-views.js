@@ -361,25 +361,39 @@
      and the outline all have room in the sheet's coordinate space. */
   const LABEL = Object.freeze({font: 10.5, lineHeight: 1.3, charWidth: 0.64, gap: 3, pad: 3});
 
-  function labelMetrics(overlay, layout) {
+  function labelMetrics(overlay, points, layout) {
     const doc = overlay?.ownerDocument;
     if (!doc?.createElementNS || !doc.defaultView) return layout({});
-    const probe = doc.createElementNS('http://www.w3.org/2000/svg', 'text');
-    probe.setAttribute('class', 'chronicle-event-label');
-    probe.setAttribute('visibility', 'hidden');
-    overlay.appendChild(probe);
+    const group = doc.createElementNS('http://www.w3.org/2000/svg', 'g');
+    group.setAttribute('visibility', 'hidden');
+    const probes = new Map();
+    for (const point of points) {
+      for (const line of wrapLabel(point.text, point.maxChars, point.maxLines)) {
+        if (probes.has(line)) continue;
+        const probe = doc.createElementNS('http://www.w3.org/2000/svg', 'text');
+        probe.setAttribute('class', 'chronicle-event-label');
+        probe.textContent = line;
+        group.appendChild(probe);
+        probes.set(line, probe);
+      }
+    }
+    if (!probes.size) return layout({});
+    // Attach all lettering before the first geometry read. Interleaving a
+    // text change with each measurement forces a full SVG layout per line.
+    overlay.appendChild(group);
     try {
-      const style = doc.defaultView.getComputedStyle(probe);
+      const style = doc.defaultView.getComputedStyle(group.firstChild);
+      const widths = new Map();
+      for (const [line, probe] of probes) {
+        widths.set(line, Math.max(probe.getComputedTextLength(), probe.getBBox().width));
+      }
       return layout({
         font: parseFloat(style.fontSize) || LABEL.font,
         pad: Math.max(LABEL.pad, (parseFloat(style.strokeWidth) || 0) / 2 + 2),
-        measure(value) {
-          probe.textContent = value;
-          return Math.max(probe.getComputedTextLength(), probe.getBBox().width);
-        },
+        measure: line => widths.get(line),
       });
     } finally {
-      probe.remove();
+      group.remove();
     }
   }
 

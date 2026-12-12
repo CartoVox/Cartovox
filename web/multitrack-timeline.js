@@ -212,13 +212,14 @@
       for (const sel of [linkSource, linkTarget]) {
         if (!sel) continue;
         const prev = sel.value;
-        sel.replaceChildren();
+        const options = doc.createDocumentFragment();
         for (const item of data.items || []) {
           const opt = doc.createElement('option');
           opt.value = item.id;
           opt.textContent = `${laneNames.get(item.lane) || item.lane} · ${item.title}`;
-          sel.append(opt);
+          options.append(opt);
         }
+        sel.replaceChildren(options);
         if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
         sel.disabled = none;
       }
@@ -268,23 +269,28 @@
     /* Text widths in the board's own units: the SVG's viewBox is its
        rendered width, so a measured name is the width it is drawn at. */
     let measureCtx = null, measureFont = '';
+    const widths = new Map();
+    function resetWidths() { measureFont = ''; widths.clear(); }
+    doc.fonts?.addEventListener?.('loadingdone', resetWidths);
+    doc.defaultView?.addEventListener?.('atlas:preferences-changed', resetWidths);
     function measurer() {
-      const probe = doc.createElementNS?.('http://www.w3.org/2000/svg', 'text');
-      if (probe && svg) {
-        probe.setAttribute('class', 'mt-label');
-        svg.append(probe);
-        const style = doc.defaultView?.getComputedStyle?.(probe);
-        measureFont = style ? `${style.fontWeight} ${style.fontSize} ${style.fontFamily}` : '';
-        probe.remove();
+      if (!measureFont && svg) {
+        const probe = doc.createElementNS?.('http://www.w3.org/2000/svg', 'text');
+        if (probe) {
+          probe.setAttribute('class', 'mt-label');
+          svg.append(probe);
+          const style = doc.defaultView?.getComputedStyle?.(probe);
+          measureFont = style ? `${style.fontWeight} ${style.fontSize} ${style.fontFamily}` : '';
+          probe.remove();
+        }
       }
       if (!measureCtx) measureCtx = doc.createElement('canvas')?.getContext?.('2d') || null;
       if (!measureCtx || !measureFont) return approxWidth;
       measureCtx.font = measureFont;
-      const cache = new Map();
       return text => {
         const key = String(text);
-        if (!cache.has(key)) cache.set(key, Math.ceil(measureCtx.measureText(key).width));
-        return cache.get(key);
+        if (!widths.has(key)) widths.set(key, Math.ceil(measureCtx.measureText(key).width));
+        return widths.get(key);
       };
     }
 
@@ -528,6 +534,7 @@
 
     trigger.addEventListener('click', () => {
       if (!activeWorldId()) return;
+      resetWidths();
       if (!dialog.open) dialog.showModal();
       load();
     });
@@ -547,7 +554,7 @@
     });
     fitBtn?.addEventListener('click', fitAll);
     svg?.addEventListener('click', event => { choose(event.target); });
-    doc.defaultView?.addEventListener?.('resize', () => { if (dialog.open) render(); });
+    doc.defaultView?.addEventListener?.('resize', () => { resetWidths(); if (dialog.open) render(); });
     svg?.addEventListener('keydown', event => {
       if (event.key !== 'Enter' && event.key !== ' ') return;
       if (choose(event.target)) event.preventDefault();
