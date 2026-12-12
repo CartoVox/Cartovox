@@ -30,8 +30,8 @@ import tempfile
 import threading
 import weakref
 from typing import Any, Dict, List, Mapping, Optional, Tuple
-from . import arms_images
-from .blazon_languages import blazons
+from . import arms_images, heraldry_workshop as workshop
+from .blazon_languages import blazons as classic_blazons
 from .windows_safe import replace_file
 
 SCHEMA_VERSION = 1
@@ -87,6 +87,8 @@ def clean_spec(value: Any) -> Dict[str, Any]:
     """An arms design, or ValueError naming what is wrong with it."""
     if not isinstance(value, Mapping):
         raise ValueError("Arms are a shield, a field and what lies on it")
+    if workshop.needs_workshop(value):
+        return workshop.clean(value)
     shape = value.get("shape", "heater")
     field = value.get("field") or {}
     division = field.get("division", "plain")
@@ -193,8 +195,10 @@ def _charges_for(context: Mapping[str, Any]) -> List[Tuple[str, float]]:
     return options
 
 
-def design(seed: int, context: Mapping[str, Any]) -> Dict[str, Any]:
+def design(seed: int, context: Mapping[str, Any], *, expanded=False) -> Dict[str, Any]:
     """Generated arms for one realm: the same world always gives the same arms."""
+    if expanded:
+        return workshop.design(seed, context)
     rng = random.Random(f"{int(seed)}:{context.get('id')}:arms")
     principal = _nearest_tincture(str(context.get("colour") or ""))
     other = rng.choice(contrasting(principal))
@@ -248,6 +252,8 @@ def _charge_words(kind: str, count: int, tincture: str) -> str:
 
 def blazon(spec: Mapping[str, Any]) -> str:
     """The arms in heraldry's own words."""
+    if spec.get("version") == 2:
+        return workshop.blazon(spec)
     field = spec["field"]
     division, tinctures = field["division"], field["tinctures"]
     if division == "plain":
@@ -290,7 +296,15 @@ def blazon(spec: Mapping[str, Any]) -> str:
 # Drawing
 # ---------------------------------------------------------------------------
 
+def blazons(spec):
+    if spec.get("version") == 2:
+        return {lang: workshop.blazon(spec,lang) for lang in ("de","fr","es","pt","pl")}
+    return classic_blazons(spec)
+
+
 def _shield_path(shape: str) -> str:
+    if shape in workshop.geo.SHIELDS:
+        return workshop.geo.SHIELDS[shape]
     if shape == "french":
         return "M4,4 H196 V168 Q196,196 168,204 L100,236 L32,204 Q4,196 4,168 Z"
     if shape == "spanish":
@@ -483,6 +497,9 @@ def _placements(spec: Mapping[str, Any]) -> List[Tuple[float, float, float]]:
 def svg(spec: Mapping[str, Any], size: Optional[int] = None, title: str = "") -> str:
     """The arms as a standalone SVG."""
     spec = clean_spec(spec)
+    if spec.get("version") == 2:
+        from .heraldry_render import draw
+        return draw(spec,size,title)
     field = spec["field"]
     first = TINCTURES[field["tinctures"][0]]
     shield = _shield_path(spec["shape"])
@@ -633,9 +650,7 @@ def realm_arms(world_dir: str, lore: Optional[Mapping[str, Any]] = None,
 
 def options() -> Dict[str, Any]:
     """Everything the arms editor may offer, with the metals marked."""
-    return {"shapes": list(SHAPES), "divisions": list(DIVISIONS), "ordinaries": list(ORDINARIES),
-            "lines": list(LINES), "charges": list(CHARGES), "arrangements": list(ARRANGEMENTS),
-            "tinctures": [{"id": key, "colour": value, "metal": key in METALS} for key, value in TINCTURES.items()]}
+    return workshop.options()
 
 
 def path_for(realm_id: str) -> str:

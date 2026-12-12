@@ -212,6 +212,9 @@ def png(spec: Mapping[str, Any], width: int = 400) -> bytes:
     """The arms drawn as a PNG ``width`` pixels wide (transparent round the shield)."""
     from . import heraldry as hd
     spec = hd.clean_spec(spec)
+    if spec.get("version") == 2:
+        from .heraldry_render import draw
+        return draw(spec, width, png=True)
     scale = width * SUPERSAMPLE / hd.W
     canvas = _Canvas(int(round(hd.W * scale)), int(round(hd.H * scale)), scale)
     shield = canvas.mask(hd._shield_path(spec["shape"]))

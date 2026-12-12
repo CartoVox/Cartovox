@@ -1,0 +1,125 @@
+"""The optional armorial vocabulary, from validation through both exporters."""
+import hashlib
+import io
+import json
+import xml.etree.ElementTree as ET
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from world import heraldry as h, heraldry_png, heraldry_workshop as workshop
+
+
+def spec(**changes):
+    return h.clean_spec({"version":2, "field":{"tinctures":["azure"]}, **changes})
+
+
+def valid(s):
+    assert s == h.clean_spec(s)
+    assert h.blazon(s).endswith(".")
+    assert len(h.blazons(s)) == 5
+    svg = ET.fromstring(h.svg(s))
+    assert svg.find(".//{*}clipPath") is not None
+    for element in svg.findall(".//{*}path"):
+        assert heraldry_png.subpaths(element.get("d"))
+    return svg
+
+
+def pixels(s):
+    return np.asarray(Image.open(io.BytesIO(heraldry_png.png(s,100))))
+
+
+def test_every_shield_and_charge_is_clipped_to_the_field_in_both_exports():
+    choices = h.options()
+    assert len(choices["shapes"]) >= 15
+    for shape in choices["shapes"]:
+        bare = pixels(spec(shape=shape))
+        valid(spec(shape=shape))
+        assert bare.shape == (120,100,4)
+        assert bare[60,50,3] == 255 and not bare[0,0,3]
+        decorated = pixels(spec(shape=shape,charge={"kind":"rose","arrangement":"semé","tincture":"argent"}))
+        assert np.array_equal(bare[:,:,3], decorated[:,:,3])
+    bare = pixels(spec())
+    for kind in choices["charges"]:
+        s = spec(charge={"kind":kind,"tincture":"or"})
+        valid(s)
+        drawn = pixels(s)
+        assert np.array_equal(bare[:,:,3], drawn[:,:,3])
+        assert np.count_nonzero(drawn[:,:,0]>150)>20, kind
+        with pytest.raises(ValueError,match="tincture"):
+            spec(charge={"kind":kind,"tincture":"vert"})
+
+
+def test_all_lines_and_ordinaries_and_partitions():
+    choices = h.options()
+    assert len(choices["divisions"]) >= 30
+    for division in choices["divisions"][1:]:
+        inks = ["gules","or"]
+        if division.startswith("tierced") or division == "per pall inverted":
+            inks.append("azure")
+        s = spec(field={"division":division,"line":"urdy","tinctures":inks},charge={"kind":"griffin"})
+        valid(s)
+        assert "urdy" in h.blazon(s) and "counterchanged" in h.blazon(s)
+        drawn = pixels(s)
+        assert np.count_nonzero(drawn[:,:,1]>110)>40, division
+    for kind in choices["ordinaries"]:
+        valid(spec(ordinary={"kind":kind,"line":"nebuly","tincture":"or"}))
+        with pytest.raises(ValueError,match="tincture"):
+            spec(ordinary={"kind":kind,"tincture":"sable"})
+    for line in choices["lines"]:
+        valid(spec(ordinary={"kind":"saltire","line":line,"tincture":"or"}))
+        valid(spec(field={"division":"gyronny","count":12,"tinctures":["or","gules"],"line":line}))
+
+
+def test_furs_and_all_arrangements_with_counterchange_and_proper():
+    images = set()
+    for fur in workshop.FURS:
+        s = spec(field={"tinctures":[fur]})
+        valid(s)
+        images.add(pixels(s).tobytes())
+        with pytest.raises(ValueError,match="tincture"):
+            spec(field=s["field"],charge={"kind":"rose","tincture":fur})
+    assert len(images) == len(workshop.FURS)
+    for arrangement in h.options()["arrangements"]:
+        s = spec(charge={"kind":"lion passant","tincture":"proper","arrangement":arrangement})
+        valid(s)
+        assert "proper" in h.blazon(s)
+    assert h.blazon(spec(field={"division":"gyronny","count":6,"tinctures":["or","vert"]},
+                         charge={"kind":"lion rampant","arrangement":"two in fess"})) == (
+        "Gyronny of 6 or and vert, two lions rampant in fess counterchanged.")
+
+
+def test_external_ornaments_text_is_escaped_and_exported():
+    motto = 'Brüder & <script> "Róża"'
+    for index,rank in enumerate(workshop.CORONETS):
+        frame = {"helm":workshop.RANKS[index%4],"mantling":["azure","argent"],"crest":"eagle displayed",
+                 "coronet":rank,"compartment":workshop.COMPARTMENTS[index%3],"left":"griffin",
+                 "right":"unicorn","motto":motto,"crown":True}
+        s = spec(ornaments=frame)
+        root = valid(s)
+        assert root.find(".//{*}text").text == motto and root.find(".//{*}script") is None
+        assert all(word in h.blazon(s) for word in ("griffin", "unicorn", "eagle displayed", rank, motto))
+        img = pixels(s)
+        assert np.any(img[:20,:,3]) and np.any(img[-20:,:,3])
+    for bad in ({"motto":"x"*81},{"left":"lamp"},{"mantling":["gules"]},{"helm":"random"},{"motto":"\x01"}):
+        with pytest.raises(ValueError):
+            spec(ornaments=bad)
+
+
+def test_opt_in_generation_is_stable_and_variation_preserves_the_authors_words():
+    digest = hashlib.sha256()
+    for i in range(512):
+        context = {"id":i,"colour":"#6465ef","culture_index":i,"geography":{"rivers":["A"]}}
+        classic = h.design(i,context)
+        for item in (classic,h._house_spec(i,str(i),{"spec":classic}),h._difference(classic)):
+            digest.update(json.dumps([item,h.svg(item),h.blazon(item),h.blazons(item)],sort_keys=True).encode())
+        expanded = h.design(i,context,expanded=True)
+        assert h.clean_spec(expanded) == expanded == h.design(i,context,expanded=True)
+        assert expanded["version"] == 2
+        assert h.clean_spec(h._difference(expanded))
+        assert h.blazon(expanded)
+    assert digest.hexdigest() == "72f898c5295fd7deabf0bd9b0060408745008b1cf0e4a7a0b583252b5b31ddfa"
+    original = spec(ornaments={"motto":"Keep me"},charge={"kind":"rose","tincture":"or"})
+    variation = workshop.design(8,{},original)
+    assert original != variation and original["ornaments"] == variation["ornaments"]
