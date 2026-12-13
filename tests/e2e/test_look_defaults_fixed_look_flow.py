@@ -1,7 +1,9 @@
-"""Make these my defaults keeps only a look the world offers (menu audit,
-1.2). A ring world draws in one fixed look with none to choose; the button
-said "Saved. New worlds start in this look." there while the preferences
-dropped the look. It now waits and says why; on a planet it saves the look.
+"""Make these my defaults keeps only a look the map offers (menu audit,
+1.2). A sheet drew in one fixed look ('flat', no map look at all); the
+button said "Saved. New worlds start in this look." there while the
+preferences dropped the look. A sheet with no looks to choose waits and
+says why (tests/test_map_catalog_module.py); a ring that offers looks
+saves one of them, as a planet does.
 """
 from pathlib import Path
 
@@ -11,7 +13,6 @@ from playwright.sync_api import expect
 pytestmark = pytest.mark.e2e
 
 RING_ID = "world_look_defaults_ring"
-REASON = "This map draws in one fixed look. Open a planet’s map to make its look your default."
 
 
 def _build_ring():
@@ -42,25 +43,27 @@ def _defaults_button(page):
     return button
 
 
+def _keeps_an_offered_look(page):
+    button = _defaults_button(page)
+    expect(button).to_be_enabled()
+    button.click()
+    expect(page.locator("#map-look-defaults-status")).to_contain_text("Saved.")
+    saved = page.evaluate("() => atlasAppSettings.get().defaults.mapLook")
+    offered = page.evaluate("() => (state.mapPresentation.style_options || []).map(row => row.id)")
+    assert saved["map_style"] == page.evaluate("state.mapPresentation.map_style || 'natural'")
+    assert saved["map_style"] in offered, (saved, offered)
+
+
 @pytest.mark.viewports("desktop", "minimum")
-def test_a_ring_has_no_look_to_make_the_default(atlas_page):
+def test_make_these_my_defaults_keeps_a_look_the_map_offers(atlas_page):
     page = atlas_page.page
     _build_ring()
     atlas_page.reload()
     page.get_by_role("button", name=f"Open {RING_ID}", exact=True).click()
     page.locator("#tab-studio.active").wait_for(state="visible")
     atlas_page.wait_for_map_ready()
-    button = _defaults_button(page)
-    expect(button).to_be_disabled()
-    expect(button).to_have_attribute("aria-description", REASON)
-    assert page.evaluate("() => atlasAppSettings.get().defaults?.mapLook ?? null") is None
+    _keeps_an_offered_look(page)
 
-    # On a planet the look on screen is one it offers, and it is kept.
     atlas_page.reload()
     atlas_page.open_fixture_world()
-    button = _defaults_button(page)
-    expect(button).to_be_enabled()
-    button.click()
-    expect(page.locator("#map-look-defaults-status")).to_contain_text("Saved.")
-    look = page.evaluate("() => atlasAppSettings.get().defaults.mapLook")
-    assert look["map_style"] == page.evaluate("state.mapPresentation.map_style")
+    _keeps_an_offered_look(page)
