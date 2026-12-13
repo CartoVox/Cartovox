@@ -2469,6 +2469,10 @@ body.cmdk-open > .ui-tip { display: none; }
 #app #map-viewport .true-size-card { left: 50%; right: auto; transform: translateX(-50%); }
 #app #map-viewport > .map-grid-card.true-size-card { top: var(--true-size-top, var(--world-drawer-top, 56px)); }
 #app .map-grid-overlay { position: absolute; z-index: 2; pointer-events: none; overflow: visible; }
+/* A sheet ends at its image. The stage's decorative ruling otherwise
+   looks like a second, unrelated grid continuing into the letterbox. */
+body.flat-world-open #app #map-viewport { --map-stage-art: none; }
+body.flat-world-open #app .map-grid-overlay { overflow: hidden; }
 #app .map-grid-overlay path, #app .map-grid-overlay polygon {
   fill: none; stroke: rgba(244, 236, 216, .42); stroke-width: 1; vector-effect: non-scaling-stroke;
 }

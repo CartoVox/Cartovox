@@ -51,6 +51,92 @@ def _open(atlas_page, world_id):
     atlas_page.wait_for_map_ready()
 
 
+def _check_world_ink(page, card):
+    """Isolate the visible overlay, including the viewport's own ruling.
+    Compare with plain canvas, ignoring only pixels touched by the image."""
+    from io import BytesIO
+    from PIL import Image, ImageChops
+
+    hide = "#map-viewport * { visibility: hidden !important }"
+    ink = "#map-viewport :is(.map-grid-overlay, .map-grid-overlay *, .map-grid-label) { visibility: visible !important }"
+    plain = "#map-viewport { background-image: none !important }"
+
+    def shot(style):
+        return Image.open(BytesIO(page.screenshot(style=hide + style, scale="css"))).convert("RGB")
+
+    for mode in ("square", "hex"):
+        if mode == "hex":
+            card.locator(".map-grid-mode:visible").click()
+        for zoom, pan in [(1, 0), (0.75, -9), (1.6, 47)]:
+            page.evaluate("""([zoom, pan]) => {
+              state.mapZoom = zoom;
+              state.mapPan = {x: -pan, y: pan};
+              updateMapTransform();
+            }""", [zoom, pan])
+            page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+            box, plate = page.evaluate("""() => {
+              const img = document.getElementById('active-map-img');
+              const b = img.getBoundingClientRect();
+              const k = Math.min(b.width / img.naturalWidth, b.height / img.naturalHeight);
+              const x = (b.width - k * img.naturalWidth) / 2, y = (b.height - k * img.naturalHeight) / 2;
+              const v = document.getElementById('map-viewport').getBoundingClientRect();
+              return [[Math.ceil(v.left)+1, Math.ceil(v.top)+1, Math.floor(v.right)-1, Math.floor(v.bottom)-1],
+                      [Math.floor(b.left+x), Math.floor(b.top+y), Math.ceil(b.right-x), Math.ceil(b.bottom-y)]];
+            }""")
+            if mode == "square":
+                labels = page.locator(".map-grid-label:visible").evaluate_all("""nodes => nodes.map(node => {
+                  const r = node.getBoundingClientRect();
+                  return [r.left, r.top, r.right, r.bottom];
+                })""")
+                assert labels and all(x >= plate[0] and y >= plate[1] and r <= plate[2] and b <= plate[3]
+                                      for x, y, r, b in labels), (zoom, plate, labels)
+            pixels = ImageChops.difference(shot(ink), shot(plain))
+            assert pixels.crop(box).getbbox(), (mode, zoom, "empty grid")
+            pixels.paste((0, 0, 0), tuple(plate))
+            assert pixels.crop(box).getbbox() is None, (mode, zoom, plate, pixels.crop(box).getbbox())
+    card.locator(".map-grid-mode:visible").click()
+
+
+def _check_closer_ink(page):
+    """Switch the two grids over the same ground and settled camera."""
+    for zoom in (1, 1.35):
+        result = page.evaluate("""async factor => {
+          const viewer = AtlasContinentMaps.instance;
+          const canvas = document.getElementById('continent-canvas');
+          const stage = document.getElementById('continent-stage');
+          viewer.zoomBy(factor, 12, 12);
+          const pixels = async mode => {
+            viewer.setGridMode(mode);
+            if (mode === 'hex') {
+              const width = document.getElementById('continent-hex-width');
+              width.value = '150';
+              width.dispatchEvent(new Event('change'));
+            }
+            const started = performance.now();
+            do {
+              if (performance.now() - started > 30000) throw Error("Grid did not settle");
+              await new Promise(resolve => requestAnimationFrame(resolve));
+            } while (stage.getAttribute('aria-busy') === 'true' || stage.dataset.gridMode !== mode);
+            if (!Number(stage.dataset.gridLines)) throw Error('Empty ' + mode + ' grid');
+            return new Uint32Array(canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.buffer);
+          };
+          const hex = await pixels('hex'), square = await pixels('square');
+          const {width, height, clientWidth: w, clientHeight: h} = canvas;
+          const {cx, cy, scale, frame} = viewer.camera();
+          const x = (w/2 - cx*scale) * width/w, y = (h/2 - cy*scale) * height/h;
+          const right = x + frame.width*scale*width/w, bottom = y + frame.height*scale*height/h;
+          let inside = 0, outside = 0;
+          for (let i = 0; i < hex.length; i++) {
+            if (hex[i] === square[i]) continue;
+            const a = i % width, b = Math.floor(i / width);
+            if (a + 1 <= x || b + 1 <= y || a >= right || b >= bottom) outside++;
+            else inside++;
+          }
+          return {inside, outside};
+        }""", zoom)
+        assert result["inside"] > 0 and result["outside"] == 0, (zoom, result)
+
+
 def _check_reasons(page, destination="World map"):
     page.locator("#map-tools-menu > summary").click()
     for button, word in [("#btn-director-audit", "plates"), ("#btn-climate-lab", "climate")]:
@@ -137,6 +223,7 @@ def test_sheet_tools(atlas_page, tmp_path, kind):
     select.select_option("200")
     assert overlay.inner_html() != old
     page.screenshot(path=str(tmp_path / "grid.png"))
+    _check_world_ink(page, card)
     page.evaluate("atlasAppSettings.set({appearance: {units: 'imperial'}})")
     expect(labels.first).to_contain_text("mi")
     expect(select.locator("option:checked")).to_contain_text("mi")
@@ -166,6 +253,7 @@ def test_sheet_tools(atlas_page, tmp_path, kind):
     expect(stage).to_have_attribute("data-grid-lines", re.compile("[1-9]"))
     assert "°" not in picked.text_content()
     page.screenshot(path=str(tmp_path / "closer.png"))
+    _check_closer_ink(page)
     # A close sheet keeps its own spacing independently of the world grid.
     step = "200" if picked.input_value() != "200" else "500"
     picked.select_option(step)

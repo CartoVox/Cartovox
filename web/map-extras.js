@@ -2568,7 +2568,15 @@
       // The names already set: a later one stands clear of them as of a panel.
       const taken = [];
       const mercator = ['mercator', 'web-mercator'].includes(projection?.activeId?.());
-      const fits = projection?.isAtlasProjection?.(projection.activeId?.()) ? label => projection.atlasBoxOnSheet(
+      // Keep the full label inside the sheet, not just its anchor. Clip
+      // its shadow too: the label layer spans the viewport, unlike the SVG.
+      const left = plate.left - box.left, top = plate.top - box.top;
+      const right = left + plate.width, bottom = top + plate.height;
+      layer.style.clipPath = sheet()
+        ? `inset(${top}px ${box.width - right}px ${box.height - bottom}px ${left}px)` : '';
+      const fits = sheet() ? label => label.left >= left + 2 && label.top >= top + 2
+        && label.right <= right - 2 && label.bottom <= bottom - 2
+        : projection?.isAtlasProjection?.(projection.activeId?.()) ? label => projection.atlasBoxOnSheet(
         projection.activeId(),
         (label.left + box.left - plate.left) / plate.width, (label.top + box.top - plate.top) / plate.height,
         (label.right + box.left - plate.left) / plate.width, (label.bottom + box.top - plate.top) / plate.height,

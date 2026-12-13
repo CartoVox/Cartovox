@@ -386,7 +386,13 @@
         && box.y < other.y + other.height && other.y < box.y + box.height;
       const toScreen = (lon, lat) => {
         const at = project(lon, lat);
-        if (!at || (frame && !within(frame, at[0], at[1])) || covers.some(box => overlaps(boxAt(at), box))) return [NaN, NaN];
+        if (!at || (frame && !within(frame, at[0], at[1]))) return [NaN, NaN];
+        const labelBox = boxAt(at);
+        // The canvas clips both grids to the frame. Move the whole name
+        // inside that clip, including the halo around the letters.
+        if (plan?.planar && frame && (!within(frame, labelBox.x - 2, labelBox.y - 2)
+            || !within(frame, labelBox.x + labelBox.width + 2, labelBox.y + labelBox.height + 2))) return [NaN, NaN];
+        if (covers.some(box => overlaps(labelBox, box))) return [NaN, NaN];
         return at;
       };
       for (let tries = 0; tries < 6; tries += 1) {
