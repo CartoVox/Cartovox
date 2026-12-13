@@ -1653,6 +1653,23 @@
     return [east * ct - north * st, north * ct + east * st];
   }
 
+  /* landformLocal on a flat sheet's chart (`params.sheet`, [width_km,
+     height_km, wraps, wraps_y], set by sculpt-ground-live.js on a continent
+     or region map): straight km from the stamp, turned by its bearing, as
+     world/landform_stamps.py _cell_km measures them. */
+  function chartLocal(params, lat, lon) {
+    const [width, height, wraps, wrapsY] = params.sheet;
+    const [lat0, lon0] = params.nodes[0];
+    let east = (lon - lon0) * width / 360.0;
+    let north = (lat - lat0) * height / 180.0;
+    if (wraps) east -= width * Math.floor(east / width + 0.5);
+    if (wrapsY) north -= height * Math.floor(north / height + 0.5);
+    const turn = params.stampBearingDeg * DEG;
+    const ct = Math.cos(turn);
+    const st = Math.sin(turn);
+    return [east * ct - north * st, north * ct + east * st];
+  }
+
   function measuredSettings(op) {
     const library = globalThis.AtlasLandformLibrary || null;
     const bearing = Number(op.bearing_deg ?? 0);
@@ -1822,8 +1839,8 @@
     const ss = [];
     for (let i = 0; i < out.length; i += 1) {
       if (reached && !reached[i]) continue;
-      const [x, y, zz] = unit(lat[i], lon[i]);
-      const local = landformLocal(params, x, y, zz, planet);
+      const local = params.sheet ? chartLocal(params, lat[i], lon[i])
+        : landformLocal(params, ...unit(lat[i], lon[i]), planet);
       if (!local) continue;
       if (params.tool === 'island_outline') {
         const next = islandHeight(params, out[i], local[0], local[1]);

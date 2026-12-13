@@ -21,6 +21,30 @@ def _near(d, period, wraps):
     return d - period * np.floor(d / period + .5) if wraps else d
 
 
+def chart_offsets(sheet, lat0, lon0, lat, lon):
+    """(east, north) chart km from the frame point (lat0, lon0) to cells at
+    ``lat``, ``lon``, the nearest way round a join. ``sheet`` is a closer
+    map's stroke sheet, (width_km, height_km, wraps, wraps_y)
+    (:func:`stroke_sheet`)."""
+    width, height, wraps, wraps_y = sheet
+    east = _near((np.asarray(lon, dtype=np.float64) - lon0) * width / 360.0, width, wraps)
+    north = _near((np.asarray(lat, dtype=np.float64) - lat0) * height / 180.0, height, wraps_y)
+    return east, north
+
+
+def stroke_sheet(sheet=None):
+    """The chart a continent or region stroke is measured on: ``sheet`` (a
+    ``planar_grid.Sheet``), else the one being measured on, as
+    (width_km, height_km, wraps, wraps_y); None on a globe or a disc. A
+    doughnut paints on its rectangular chart, as its World map does."""
+    if sheet is None:
+        from .planar_grid import current_sheet
+        sheet = current_sheet()
+    if sheet is None:
+        return None
+    return (float(sheet.width_km), float(sheet.height_km), bool(sheet.wraps), bool(sheet.wraps_y))
+
+
 def offsets(grid, lat, lon):
     """The signed distances east and north from the dab, in chart km."""
     x, y = grid.frame_point(lat, lon)

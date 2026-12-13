@@ -45,6 +45,7 @@ import numpy as np
 from . import continent_sculpt as cs
 from . import region_maps as rm
 from . import sculpt_terrace
+from .sculpt_sheet import stroke_sheet
 
 
 def paint_step(steps: Sequence[rm.StepFrame], requested: Optional[int] = None) -> int:
@@ -134,6 +135,9 @@ def ground_window(world_dir: str, rid: str, level: str, bounds: Sequence[Any],
             "cell_km": float(frame.cell_km),
             "planet_radius_km": float(plan["grid"].radius_km),
             "gravity_ms2": world_gravity_ms2(world_dir),
+            # A flat sheet's chart, so the live brush measures as the fold
+            # will (world/sculpt_sheet.py stroke_sheet).
+            **({"sheet": list(sheet)} if (sheet := stroke_sheet()) else {}),
             **cs.packed_ground(z, lat, lon, reached)}
 
 

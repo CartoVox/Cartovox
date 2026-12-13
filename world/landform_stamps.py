@@ -397,15 +397,27 @@ def apply_band(grid, elevation, params) -> None:
 
 def cell_weight(params, lat, lon) -> np.ndarray:
     """Weight at arbitrary cells, for a continent or region tile."""
-    planet = float(params["planet_radius_km"])
-    xyz = _units(lat, lon)
+    right, up = _cell_km(params, lat, lon)
     if params["tool"] == "landform":
-        u, v = _frame(params, xyz, planet)
-        return edge_weight(u, v)
-    right, up = local_km(params["nodes"][0][0], params["nodes"][0][1], xyz, planet,
-                         params["bearing_deg"])
+        return edge_weight(*_scaled(params, right, up))
     weight, _updated = island_heights(params, np.zeros(np.shape(lat)), right, up)
     return weight
+
+
+def _cell_km(params, lat, lon):
+    """Cells' (right, up) km from a closer map's stamp, turned by its
+    bearing: on the plane touching the planet, or straight chart km on a
+    flat sheet (``params["sheet"]``, world/continent_sculpt.py)."""
+    lat0, lon0 = params["nodes"][0][0], params["nodes"][0][1]
+    if params.get("sheet"):
+        from .sculpt_sheet import chart_offsets
+        return turn_km(*chart_offsets(params["sheet"], lat0, lon0, lat, lon), params["bearing_deg"])
+    return local_km(lat0, lon0, _units(lat, lon), float(params["planet_radius_km"]),
+                    params["bearing_deg"])
+
+
+def _scaled(params, right, up):
+    return right / (params["width_km"] / 2.0), up / (params["height_km"] / 2.0)
 
 
 def _units(lat, lon):
@@ -417,10 +429,9 @@ def _units(lat, lon):
 def paint_cells(params, ground, lat, lon) -> np.ndarray:
     """``ground`` with one stamp applied at the cells ``lat``, ``lon``."""
     out = np.asarray(ground, dtype=np.float64).copy()
-    planet = float(params["planet_radius_km"])
-    xyz = _units(lat, lon)
+    right, up = _cell_km(params, lat, lon)
     if params["tool"] == "landform":
-        u, v = _frame(params, xyz, planet)
+        u, v = _scaled(params, right, up)
         weight = edge_weight(u, v)
         chosen = (weight > 0.0) & _affect(params, out)
         if not chosen.any():
@@ -428,8 +439,6 @@ def paint_cells(params, ground, lat, lon) -> np.ndarray:
         metres = landform_metres(params, u[chosen], v[chosen])
         out[chosen] = blend_heights(params, out[chosen], weight[chosen], metres)
         return out
-    right, up = local_km(params["nodes"][0][0], params["nodes"][0][1], xyz, planet,
-                         params["bearing_deg"])
     weight, updated = island_heights(params, out, right, up)
     chosen = (weight > 0.0) & _affect(params, out)
     out[chosen] = updated[chosen]

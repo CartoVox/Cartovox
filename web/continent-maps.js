@@ -6685,6 +6685,10 @@
       init, load, openContinent, openRegion, openHome, close, setView, zoomBy, fit, finishedInDock,
       openHexWidth, setGridMode: mode => grid()?.setMode(mode),
       isOpen: () => Boolean(open),
+      /* The open map's flat sheet in km (a flat world's, a ring's, a
+         torus's), null on a globe or a disc: what map-geometry.js
+         groundSheet measures every km overlay on. */
+      sheet: () => open?.info?.frame?.sheet || null,
       current: () => (open ? { number: open.number, region: open.region, level: open.level, home: open.home,
         view: open.view, season: open.season, projection: open.projection, disc: open.info.disc || null } : null),
       setProjection,

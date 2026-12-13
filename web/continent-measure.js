@@ -5,7 +5,8 @@
    sheet; with a continent or region map open its button, and the grid's
    "Measure distance" link, measure here instead. Each click on the map
    adds a point; the path is the great circle between them, traced through
-   the map's own frame, and its length is said in the author's units as it
+   the map's own frame (on a flat world's, a ring's or a torus's sheet, a
+   straight line in km, map-geometry.js groundSheet), and its length is said in the author's units as it
    grows. A disc world is flat: on its disc the path runs straight and is
    measured on the disc's own plane, as its scale bar is. Undo takes the
    last point back, Clear starts again and Done (or Esc) stops measuring.
@@ -155,17 +156,28 @@
       return Boolean(viewer.current()?.info?.disc);
     }
 
+    /* A flat world's, a ring's or a torus's sheet (map-geometry.js
+       groundSheet): straight km across it, no sphere. Null on a globe or a
+       disc. */
+    function sheet() {
+      return globalThis.AtlasMapGeometry?.groundSheet?.() || null;
+    }
+
     /* The points as drawn and measured: back to the first with Area on. */
     function route() {
       return measure.area && measure.points.length >= 3 ? [...measure.points, measure.points[0]] : measure.points;
     }
 
     function lengthKm() {
+      const flat = sheet();
+      if (flat) return globalThis.AtlasMapGeometry.groundPathKm(route(), flat);
       return onDisc() ? discPathKm(route(), radiusKm()) : pathKm(route(), radiusKm());
     }
 
     function areaKm2() {
       if (!measure.area || measure.points.length < 3) return 0;
+      const flat = sheet();
+      if (flat) return globalThis.AtlasMapGeometry.groundAreaKm2(measure.points, flat) || 0;
       return onDisc() ? discAreaKm2(measure.points, radiusKm()) : sphereAreaKm2(measure.points, radiusKm());
     }
 
@@ -355,8 +367,9 @@
       ctx.lineCap = 'round';
       const path = [];
       const points = route();
+      const flat = sheet();
       points.forEach((point, i) => {
-        const run = !i ? [point] : onDisc() ? discLine(points[i - 1], point, radiusKm())
+        const run = !i ? [point] : flat ? [point] : onDisc() ? discLine(points[i - 1], point, radiusKm())
           : greatCircle(points[i - 1], point);
         for (const at of run) path.push(project(at.lon, at.lat));
       });

@@ -75,7 +75,7 @@
   /** A continent or region stroke's parameters, as
       world/continent_sculpt.stroke_params reads them; null for a tool this
       does not paint. */
-  function strokeParams(op, planetRadiusKm, minRadiusKm = MIN_RADIUS_KM) {
+  function strokeParams(op, planetRadiusKm, minRadiusKm = MIN_RADIUS_KM, sheet = null) {
     if (!op || !LIVE_TOOLS.includes(op.tool) || op.fill === 'polygon') return null;
     const params = engineOf().strokeParams(op);
     if (!params.nodes.length) return null;
@@ -86,7 +86,27 @@
     }
     params.planetKm = Number(planetRadiusKm);
     params.discFace = op.disc_face;
+    params.sheet = chartOf(sheet, params.discFace);
     return params;
+  }
+
+  /* A flat sheet's chart as the ground window names it ([width_km,
+     height_km, wraps, wraps_y], world/sculpt_sheet.py stroke_sheet); null
+     on a globe or a disc. */
+  function chartOf(sheet, discFace) {
+    return !discFace && Array.isArray(sheet) && sheet.length === 4 && sheet[0] > 0 && sheet[1] > 0
+      ? sheet : null;
+  }
+
+  /* (east, north) chart km from (lat0, lon0) to (lat, lon), the nearest way
+     round a join: world/sculpt_sheet.py chart_offsets, step for step. */
+  function chartOffsets(sheet, lat0, lon0, lat, lon) {
+    const [width, height, wraps, wrapsY] = sheet;
+    let east = (lon - lon0) * width / 360.0;
+    let north = (lat - lat0) * height / 180.0;
+    if (wraps) east -= width * Math.floor(east / width + 0.5);
+    if (wrapsY) north -= height * Math.floor(north / height + 0.5);
+    return [east, north];
   }
 
   function unit(lat, lon) {
@@ -105,6 +125,13 @@
   }
 
   function stampFrame(params, lat, lon) {
+    if (params.sheet) {
+      const [east, north] = chartOffsets(params.sheet, params.nodes[0][0], params.nodes[0][1], lat, lon);
+      const turn = params.stampBearingDeg * Math.PI / 180;
+      const c = Math.cos(turn), s = Math.sin(turn);
+      return [(east * c - north * s) / (params.radiusKm * params.stampExtent[0]),
+        (north * c + east * s) / (params.radiusKm * params.stampExtent[1])];
+    }
     const [x, y, z] = brushPoint(params, lat, lon);
     if (!params.discFace) return engineOf().stampFrame(params, x, y, z, params.planetKm);
     const [cx, cy] = brushPoint(params, ...params.nodes[0]);
@@ -128,6 +155,10 @@
       the cells `cells` (indices into lat/lon), keeping a cliff's plain
       weight and signed distance in `side`. */
   function laySegments(params, lat, lon, cellKm, weights, cells, from, to, side = null) {
+    if (params.sheet) {
+      laySheetSegments(params, lat, lon, cellKm, weights, cells, from, to, side);
+      return;
+    }
     const engine = engineOf();
     const planet = params.planetKm;
     const { vectors, list } = segmentsOf(params);
@@ -176,6 +207,51 @@
         const distance = params.discFace ? Math.hypot(x - nx, y - ny) : Math.atan2(
           Math.sqrt(crossX * crossX + crossY * crossY + crossZ * crossZ), dot) * planet;
         const pressure = pa + (pb - pa) * along;
+        const size = sizeByPressure
+          ? engine.MIN_PRESSURE_SIZE + (1 - engine.MIN_PRESSURE_SIZE) * pressure : 1.0;
+        let weight = engine.falloff(distance / (params.radiusKm * size), params.hardness);
+        if (strengthByPressure) weight *= pressure;
+        if (cliff && side) {
+          if (weight > side.plain[i]) side.plain[i] = weight;
+          if (distance < Math.abs(side.signed[i])) side.signed[i] = sign * distance;
+          weights[i] = side.plain[i] * engine.cliffFace(side.signed[i], faceKm);
+        } else if (weight > weights[i]) {
+          weights[i] = weight;
+        }
+      }
+    }
+  }
+
+  /** laySegments on a flat sheet: each segment's capsule in straight chart
+      km, unwrapped round its middle, as world/continent_sculpt._sheet_weights
+      weighs it. */
+  function laySheetSegments(params, lat, lon, cellKm, weights, cells, from, to, side) {
+    const engine = engineOf();
+    const sheet = params.sheet;
+    const nodes = params.nodes;
+    const pairs = [];
+    if (nodes.length === 1) pairs.push([0, 0]);
+    else for (let k = 0; k + 1 < nodes.length; k += 1) pairs.push([k, k + 1]);
+    const sizeByPressure = params.pressure === 'size' || params.pressure === 'both';
+    const strengthByPressure = params.pressure === 'strength' || params.pressure === 'both';
+    const cliff = params.tool === 'cliff';
+    const flip = params.side === 'right' ? -1 : 1;
+    const faceKm = Math.max(Number(cellKm), params.radiusKm * engine.CLIFF_FACE_SHARE);
+    for (let s = Math.max(0, from); s < Math.min(pairs.length, to); s += 1) {
+      const a = nodes[pairs[s][0]];
+      const b = nodes[pairs[s][1]];
+      const [dx, dy] = chartOffsets(sheet, a[0], a[1], b[0], b[1]);
+      const midLat = a[0] + dy / 2.0 * 180.0 / sheet[1];
+      const midLon = a[1] + dx / 2.0 * 360.0 / sheet[0];
+      const lengthSq = dx * dx + dy * dy;
+      for (const i of cells) {
+        const [east, north] = chartOffsets(sheet, midLat, midLon, lat[i], lon[i]);
+        const u = east + dx / 2.0;
+        const v = north + dy / 2.0;
+        const along = lengthSq > 1e-18 ? clip((u * dx + v * dy) / lengthSq, 0, 1) : 0;
+        const distance = Math.hypot(u - dx * along, v - dy * along);
+        const sign = lengthSq > 1e-18 ? (dx * v - dy * u >= 0 ? flip : -flip) : 1;
+        const pressure = a[2] + (b[2] - a[2]) * along;
         const size = sizeByPressure
           ? engine.MIN_PRESSURE_SIZE + (1 - engine.MIN_PRESSURE_SIZE) * pressure : 1.0;
         let weight = engine.falloff(distance / (params.radiusKm * size), params.hardness);
@@ -356,10 +432,11 @@
       a caldera moved onto the highest ground within its rim as
       continent_sculpt.snap_caldera moves it. Null when it reaches nothing. */
   function craterGround(op, z, lat, lon, w, h, cellKm, planetKm, reached = null,
-    minRadiusKm = MIN_RADIUS_KM) {
+    minRadiusKm = MIN_RADIUS_KM, sheet = null) {
     const engine = engineOf();
     const params = engine.strokeParams(op);
     params.discFace = op.disc_face;
+    const chart = chartOf(sheet, params.discFace);
     params.planetKm = planetKm;
     if (!params.nodes.length) return null;
     const radius = Number(op.radius_km);
@@ -368,6 +445,10 @@
     const n = w * h;
     const distance = new Float64Array(n);
     const measure = (centreLat, centreLon) => {
+      if (chart) {
+        for (let i = 0; i < n; i += 1) distance[i] = Math.hypot(...chartOffsets(chart, centreLat, centreLon, lat[i], lon[i]));
+        return;
+      }
       const [cx, cy, cz] = brushPoint(params, centreLat, centreLon);
       for (let i = 0; i < n; i += 1) {
         const [x, y, zz] = brushPoint(params, lat[i], lon[i]);
@@ -432,6 +513,7 @@
       row0: Number(body.row0), col0: Number(body.col0), rows, cols,
       cells: Math.max(1, Number(body.cells) || 1), step: body.step ?? null,
       cellKm: Number(body.cell_km), planetKm: Number(body.planet_radius_km),
+      sheet: Array.isArray(body.sheet) ? body.sheet : null,
       base, reached, lat: Float64Array.from(lat), lon: Float64Array.from(lon),
     };
   }
@@ -613,7 +695,7 @@
       stroke = null;
       if (!ground || !applied) return false;
       const params = strokeParams({ ...edit, path: [{ lat: point.lat, lon: point.lon }] },
-        ground.planetKm, minRadiusKm);
+        ground.planetKm, minRadiusKm, ground.sheet);
       if (!params) return false;
       // As world/continent_sculpt.box_on reaches: twice the radius, and two.
       const reach = 2 * params.radiusKm / ground.cellKm + 2;
@@ -652,8 +734,8 @@
         const op = { ...edit, path: [{ lat: stroke.point.lat, lon: stroke.point.lon }] };
         const out = op.tool === 'crater'
           ? craterGround(op, next, ground.lat, ground.lon, ground.cols, ground.rows, ground.cellKm,
-            ground.planetKm, ground.reached, stroke.minRadiusKm)
-          : strokeGround(strokeParams(op, ground.planetKm, stroke.minRadiusKm), next,
+            ground.planetKm, ground.reached, stroke.minRadiusKm, ground.sheet)
+          : strokeGround(strokeParams(op, ground.planetKm, stroke.minRadiusKm, ground.sheet), next,
             ground.lat, ground.lon, ground.cols, ground.rows, ground.cellKm, ground.reached);
         if (out) next = out;
       }
@@ -755,7 +837,7 @@
       stroke.points.push(point);
       stroke.params = strokeParams({ ...stroke.edit,
         path: stroke.points.map(p => ({ lat: p.lat, lon: p.lon })) },
-      ground.planetKm, stroke.minRadiusKm) || stroke.params;
+      ground.planetKm, stroke.minRadiusKm, ground.sheet) || stroke.params;
       lastMove = now;
       extendTo(stroke.points.length);
       return true;

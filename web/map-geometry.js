@@ -387,6 +387,88 @@
     return `${figure(at.x)} ${direction(at.x >= 0 ? 'E' : 'W')} · ${figure(at.y)} ${direction(at.y >= 0 ? 'N' : 'S')}`;
   }
 
+  /* The flat sheet the open map measures on, for every overlay drawn in
+     km (True size, Measure, brush footprints): a continent or region map's
+     own frame sheet while one is open (null there on a globe or a disc),
+     else the World map's (flatSheet). A closer map of a ring or a flat
+     world is the same flat sheet in km as its World map, so nothing drawn
+     on it may take a globe's latitude stretch. wraps_y is false on a ring
+     (its rims are walls) and true on a torus or a wrapping sheet. */
+  function groundSheet() {
+    const maps = typeof globalThis !== 'undefined' ? globalThis.AtlasContinentMaps?.instance : null;
+    const sheet = maps?.isOpen?.() && typeof maps.sheet === 'function' ? maps.sheet() : flatSheet();
+    if (!sheet || !(Number(sheet.width_km) > 0) || !(Number(sheet.height_km) > 0)) return null;
+    const wraps = Boolean(sheet.wraps);
+    return {
+      width_km: Number(sheet.width_km), height_km: Number(sheet.height_km), wraps,
+      wraps_y: wraps && sheet.edge !== 'ring' && sheet.wraps_y !== false,
+      ...(sheet.edge ? { edge: sheet.edge } : {}),
+    };
+  }
+
+  /** Straight km east and north from one frame point to another on a
+      sheet, the nearest way round its joins. */
+  function groundOffsetKm(from, to, sheet = groundSheet()) {
+    if (!sheet || !from || !to) return null;
+    let east = (Number(to.lon) - Number(from.lon)) / 360 * sheet.width_km;
+    let north = (Number(to.lat) - Number(from.lat)) / 180 * sheet.height_km;
+    if (!Number.isFinite(east) || !Number.isFinite(north)) return null;
+    if (sheet.wraps) east -= sheet.width_km * Math.round(east / sheet.width_km);
+    if (sheet.wraps_y) north -= sheet.height_km * Math.round(north / sheet.height_km);
+    return { east, north };
+  }
+
+  /** The frame point `east` and `north` km from `from` on a sheet. Not
+      folded back across a join: a shape stays one piece, and the map's
+      own frame (map-projection-laea.js sheetForward) takes the nearest way
+      round when it places it. */
+  function groundPoint(from, east, north, sheet = groundSheet()) {
+    if (!sheet || !from) return null;
+    return { lat: Number(from.lat) + north / sheet.height_km * 180,
+      lon: Number(from.lon) + east / sheet.width_km * 360 };
+  }
+
+  /** A circle of `radiusKm` round `centre` on a sheet, as frame points. */
+  function groundCircle(centre, radiusKm, steps = 64, sheet = groundSheet()) {
+    if (!sheet || !centre || !(Number(radiusKm) > 0)) return null;
+    const out = [];
+    for (let k = 0; k <= steps; k += 1) {
+      const angle = k / steps * 2 * Math.PI;
+      out.push(groundPoint(centre, radiusKm * Math.sin(angle), radiusKm * Math.cos(angle), sheet));
+    }
+    return out;
+  }
+
+  /** A path's straight length in km on a sheet, each step the nearest way round. */
+  function groundPathKm(points, sheet = groundSheet()) {
+    if (!sheet || !Array.isArray(points)) return null;
+    let total = 0;
+    for (let i = 1; i < points.length; i += 1) {
+      const step = groundOffsetKm(points[i - 1], points[i], sheet);
+      if (step) total += Math.hypot(step.east, step.north);
+    }
+    return total;
+  }
+
+  /** A closed outline's area in km² on a sheet: its corners unrolled
+      step by step from the first, then the shoelace. */
+  function groundAreaKm2(points, sheet = groundSheet()) {
+    if (!sheet || !Array.isArray(points) || points.length < 3) return null;
+    const chain = [{ x: 0, y: 0 }];
+    for (let i = 1; i < points.length; i += 1) {
+      const step = groundOffsetKm(points[i - 1], points[i], sheet);
+      if (!step) return null;
+      const last = chain[chain.length - 1];
+      chain.push({ x: last.x + step.east, y: last.y + step.north });
+    }
+    let twice = 0;
+    for (let i = 0; i < chain.length; i += 1) {
+      const a = chain[i], b = chain[(i + 1) % chain.length];
+      twice += a.x * b.y - b.x * a.y;
+    }
+    return Math.abs(twice) / 2;
+  }
+
   /** Great-circle distance on the saved world's sphere, never an Earth
       default; on a flat world's sheet, the straight distance across it. */
   function greatCircleDistanceKm(from, to, radiusKm) {
@@ -731,6 +813,12 @@
     centralAngleRadians,
     greatCircleDistanceKm,
     flatSheet,
+    groundSheet,
+    groundOffsetKm,
+    groundPoint,
+    groundCircle,
+    groundPathKm,
+    groundAreaKm2,
     sheetPointKm,
     sheetDistanceKm,
     sheetPointText,

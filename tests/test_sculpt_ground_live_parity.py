@@ -52,9 +52,9 @@ def _ground(rows=64, cols=72, seed=5):
     return z, lat, lon, reached
 
 
-def _browser(z, lat, lon, reached, operations, min_radius_km):
+def _browser(z, lat, lon, reached, operations, min_radius_km, sheet=None):
     payload = json.dumps({
-        "w": z.shape[1], "h": z.shape[0], "cellKm": CELL_KM, "planet": PLANET_KM,
+        "w": z.shape[1], "h": z.shape[0], "cellKm": CELL_KM, "planet": PLANET_KM, "sheet": sheet,
         "minRadius": min_radius_km, "z": z.ravel().tolist(), "lat": lat.ravel().tolist(),
         "lon": lon.ravel().tolist(), "reached": reached.ravel().astype(int).tolist(),
         "operations": operations,
@@ -70,7 +70,7 @@ def _browser(z, lat, lon, reached, operations, min_radius_km):
           const lon = Float64Array.from(d.lon);
           const reached = Uint8Array.from(d.reached);
           const out = d.operations.map(op => {{
-            const params = live.strokeParams(op, d.planet, d.minRadius);
+            const params = live.strokeParams(op, d.planet, d.minRadius, d.sheet);
             const field = live.strokeGround(params, z, lat, lon, d.w, d.h, d.cellKm, reached);
             return field ? Array.from(field) : null;
           }});
@@ -245,9 +245,9 @@ def test_a_mountains_drag_is_textured_with_the_seed_its_record_keeps():
     assert np.max(np.abs(painted - python)) <= TOLERANCE_M
 
 
-def _crater_browser(z, lat, lon, reached, operation):
+def _crater_browser(z, lat, lon, reached, operation, sheet=None):
     payload = json.dumps({
-        "w": z.shape[1], "h": z.shape[0], "cellKm": CELL_KM, "planet": PLANET_KM,
+        "w": z.shape[1], "h": z.shape[0], "cellKm": CELL_KM, "planet": PLANET_KM, "sheet": sheet,
         "z": z.ravel().tolist(), "lat": lat.ravel().tolist(), "lon": lon.ravel().tolist(),
         "reached": reached.ravel().astype(int).tolist(), "op": operation})
     source = textwrap.dedent(f"""
@@ -257,7 +257,8 @@ def _crater_browser(z, lat, lon, reached, operation):
         process.stdin.on('end', () => {{
           const d = JSON.parse(raw);
           const field = live.craterGround(d.op, Float64Array.from(d.z), Float64Array.from(d.lat),
-            Float64Array.from(d.lon), d.w, d.h, d.cellKm, d.planet, Uint8Array.from(d.reached));
+            Float64Array.from(d.lon), d.w, d.h, d.cellKm, d.planet, Uint8Array.from(d.reached),
+            undefined, d.sheet);
           process.stdout.write(JSON.stringify(field ? Array.from(field) : null));
         }});
     """)
@@ -312,3 +313,51 @@ def test_disc_brush_keeps_the_same_radius_from_hub_to_rim(face):
             if operation["tool"] == "raise":
                 np.testing.assert_array_equal(python > 0, np.hypot(x, y) < 31)
             np.testing.assert_allclose(browser, python, atol=TOLERANCE_M, rtol=0)
+
+
+#: A ringworld's belt: 12,000 km round, 2,000 km from rim to rim.
+RING = (12000.0, 2000.0, True, False)
+
+
+def _ring_ground(rows=60, cols=80):
+    """A continent map's cells on a ring's sheet, square in km and across
+    the belt's seam (east of 180 its longitudes run on from -180)."""
+    r = np.arange(rows)[:, None]
+    c = np.arange(cols)[None, :]
+    lat = 70.0 - r * CELL_KM * 180.0 / RING[1] + 0.0 * c
+    lon = (179.0 + (c - cols / 2) * CELL_KM * 360.0 / RING[0] + 180.0) % 360.0 - 180.0 + 0.0 * r
+    z = -600.0 + 30.0 * c + 500.0 * np.sin(r / 6.0) + 0.0 * lat
+    reached = np.ones((rows, cols), dtype=bool)
+    return z, lat, lon, reached
+
+
+@pytest.mark.parametrize("tool", ["raise", "cliff", "stamp", "crater"])
+def test_on_a_rings_sheet_the_live_brush_is_the_measured_one_and_round(tool):
+    """A ring's continent map is a flat sheet in km: the live brush and the
+    fold weigh the same straight chart km (world/continent_sculpt.py
+    _sheet_weights), round at the belt's seam and near its rim."""
+    from world.planar_grid import Sheet, measuring
+    z, lat, lon, reached = _ring_ground()
+    centre = (float(lat[30, 40]), float(lon[30, 40]))
+    path = _path([centre]) if tool in ("stamp", "crater") else _path(
+        [centre, (centre[0] - 0.9, (centre[1] + 3.0 + 180.0) % 360.0 - 180.0)])
+    # Not a whole number of cells: no cell sits exactly on the rim.
+    operation = {"tool": tool, "path": path, "radius_km": 93, "delta_m": 600, "hardness": 0.4}
+    if tool == "stamp":
+        operation.update(stamp_shape="mesa", bearing_deg=30)
+    if tool == "crater":
+        operation.update(crater_kind="impact", depth_share=0.3)
+    with measuring(Sheet(RING[0], RING[1], True, False)):
+        params = stroke_params({**operation, "mode": "stroke"}, PLANET_KM)
+    assert params["sheet"] == RING
+    python = stroke_ground(params, z, lat, lon, CELL_KM, reached=reached)
+    if tool == "crater":
+        browser = _crater_browser(z, lat, lon, reached, operation, sheet=list(RING))
+    else:
+        [browser] = _browser(z, lat, lon, reached, [operation], 5.0, sheet=list(RING))
+    moved = np.abs(python - z) > 0.01
+    assert moved.any()
+    np.testing.assert_allclose(browser, python, atol=TOLERANCE_M, rtol=0)
+    if tool == "raise" and len(path) == 1 or tool == "crater":
+        rows, cols = np.nonzero(moved)
+        assert np.ptp(rows) == pytest.approx(np.ptp(cols), abs=1)

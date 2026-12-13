@@ -363,10 +363,11 @@
       return found || EARTH_KM;
     }
 
+    /* The flat sheet the shape is laid on, in km, on the World map and on
+       a continent or region map alike (map-geometry.js groundSheet); null
+       on a globe or a disc, where it is laid on the sphere. */
     function flatSheet() {
-      if (closer()) return null;
-      const sheet = win.AtlasFlatSheet;
-      return sheet && Number(sheet.width_km) > 0 && Number(sheet.height_km) > 0 ? sheet : null;
+      return geometry()?.groundSheet?.() || null;
     }
 
     function layout() {
@@ -726,6 +727,8 @@
       init, setOn, isOn: () => state.on,
       /* What the journeys read: the shape, its middle and its turn. */
       current: () => (state.on ? { id: shape()?.id || null, centre: state.centre ? { ...state.centre } : null, bearing: state.bearing } : null),
+      /* The outline as it is laid now, rings of [lon, lat]: what is drawn. */
+      outline: () => (state.on && shape() && state.centre ? place(shape(), layout()) : null),
       moveTo: (lon, lat) => { state.centre = { lon: wrapLon(lon), lat: Math.max(-90, Math.min(90, lat)) }; draw(); },
       choose: id => { state.chosen = String(id); if (state.nodes.pick) state.nodes.pick.value = state.chosen; draw(); },
     });

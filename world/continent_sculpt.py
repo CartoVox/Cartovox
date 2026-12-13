@@ -67,6 +67,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 
 from . import coast_lasso, sculpt_height, sculpt_terrace
+from .sculpt_sheet import stroke_sheet
 from .ui_text import Text
 from .sculpt_stroke import (KEEP_COAST_MARGIN_M, MIN_PRESSURE_SIZE, MIN_RADIUS_KM,
                             SMOOTH_LENGTH_SHARE,
@@ -337,8 +338,15 @@ def _polygon_weights(params, lat, lon) -> np.ndarray:
     planet = float(params["planet_radius_km"])
     rr = np.nonzero(inside)
     clat, clon = lat[rr], lon[rr]
-    scale = np.cos(np.radians(clat))
-    km_per_degree = math.pi * planet / 180.0
+    sheet = params.get("sheet")
+    if sheet:
+        # A flat sheet's degree is its own km across and down, the same
+        # everywhere: no latitude narrows it.
+        km_per_degree = sheet[1] / 180.0
+        scale = np.full(clat.shape, (sheet[0] / 360.0) / km_per_degree)
+    else:
+        scale = np.cos(np.radians(clat))
+        km_per_degree = math.pi * planet / 180.0
     distance = np.full(clat.shape, radius_km, dtype=np.float64)
     for (ay, ax), (by, bx) in zip(corners, corners[1:] + corners[:1]):
         dx, dy = (bx - ax) * scale, by - ay
@@ -364,7 +372,16 @@ def _brush_point(params, lat, lon):
     return np.stack((x, y, np.ones_like(x)), axis=-1)
 
 
+def _sheet_offsets(params, lat, lon):
+    """(east, north) chart km from the stroke's first node on a flat sheet."""
+    from .sculpt_sheet import chart_offsets
+    lat0, lon0 = params["nodes"][0][:2]
+    return chart_offsets(params["sheet"], lat0, lon0, lat, lon)
+
+
 def _radial_distance(params, lat, lon):
+    if params.get("sheet"):
+        return np.hypot(*_sheet_offsets(params, lat, lon))
     point = _brush_point(params, lat, lon)
     centre = _brush_point(params, *params["nodes"][0][:2])
     if params.get("disc_face"):
@@ -374,11 +391,14 @@ def _radial_distance(params, lat, lon):
 
 def _stamp_frame(params, lat, lon):
     from . import sculpt_stamp
-    if not params.get("disc_face"):
-        return sculpt_stamp.frame(params, _unit(lat, lon), params["planet_radius_km"])
     from .landform_stamps import turn_km
-    delta = _brush_point(params, lat, lon) - _brush_point(params, *params["nodes"][0][:2])
-    right, up = turn_km(delta[..., 0], delta[..., 1], params["bearing_deg"])
+    if params.get("sheet"):
+        right, up = turn_km(*_sheet_offsets(params, lat, lon), params["bearing_deg"])
+    elif not params.get("disc_face"):
+        return sculpt_stamp.frame(params, _unit(lat, lon), params["planet_radius_km"])
+    else:
+        delta = _brush_point(params, lat, lon) - _brush_point(params, *params["nodes"][0][:2])
+        right, up = turn_km(delta[..., 0], delta[..., 1], params["bearing_deg"])
     ex, ey = params["stamp_extent"]
     return right / (params["radius_km"] * ex), up / (params["radius_km"] * ey)
 
@@ -400,6 +420,8 @@ def cell_weights(params: Mapping[str, Any], lat: np.ndarray, lon: np.ndarray,
     if params["tool"] in ("landform", "island_outline"):
         from .landform_stamps import cell_weight
         return cell_weight(params, lat, lon)
+    if params.get("sheet"):
+        return _sheet_weights(params, lat, lon, cell_km)
     planet = float(params["planet_radius_km"])
     radius_km = float(params["radius_km"])
     xyz = _brush_point(params, lat, lon)
@@ -440,6 +462,50 @@ def cell_weights(params: Mapping[str, Any], lat: np.ndarray, lon: np.ndarray,
             distance = np.arctan2(np.sqrt(np.einsum("...k,...k->...", cross, cross)),
                                   np.einsum("...k,...k->...", xyz, nearest_point)) * planet
         pressure = pa + (pb - pa) * along
+        size = (MIN_PRESSURE_SIZE + (1.0 - MIN_PRESSURE_SIZE) * pressure
+                if size_by_pressure else 1.0)
+        weight = falloff(distance / (radius_km * size), params["hardness"])
+        if strength_by_pressure:
+            weight = weight * pressure
+        np.maximum(weights, weight, out=weights)
+        if cliff:
+            closer = distance < np.abs(nearest)
+            nearest = np.where(closer, side * distance, nearest)
+    if cliff:
+        weights *= cliff_face(nearest, max(float(cell_km), radius_km * CLIFF_FACE_SHARE))
+    return weights
+
+
+def _sheet_weights(params: Mapping[str, Any], lat: np.ndarray, lon: np.ndarray,
+                   cell_km: float) -> np.ndarray:
+    """:func:`cell_weights` on a flat sheet (a flat world, a ring, a
+    doughnut): each segment's capsule in straight chart km, unwrapped round
+    the segment's middle as world/sculpt_sheet.py ``segments`` does, so a
+    brush is as round on a continent or region map as on the World map."""
+    from .sculpt_sheet import chart_offsets
+    sheet = params["sheet"]
+    radius_km = float(params["radius_km"])
+    nodes = params["nodes"]
+    pairs = list(zip(nodes, nodes[1:])) or [(nodes[0], nodes[0])]
+    size_by_pressure = params["pressure"] in ("size", "both")
+    strength_by_pressure = params["pressure"] in ("strength", "both")
+    cliff = params["tool"] == "cliff"
+    flip = -1.0 if params.get("side") == "right" else 1.0
+    weights = np.zeros(lat.shape, dtype=np.float64)
+    nearest = np.full(lat.shape, np.inf) if cliff else None
+    for a, b in pairs:
+        dx, dy = (float(v) for v in chart_offsets(sheet, a[0], a[1], b[0], b[1]))
+        # The cell's offset from the segment's middle, then from its start.
+        mid_lat = a[0] + dy / 2.0 * 180.0 / sheet[1]
+        mid_lon = a[1] + dx / 2.0 * 360.0 / sheet[0]
+        east, north = chart_offsets(sheet, mid_lat, mid_lon, lat, lon)
+        u, v = east + dx / 2.0, north + dy / 2.0
+        length_sq = dx * dx + dy * dy
+        along = (np.clip((u * dx + v * dy) / length_sq, 0.0, 1.0) if length_sq > 1e-18
+                 else np.zeros(lat.shape, dtype=np.float64))
+        distance = np.hypot(u - dx * along, v - dy * along)
+        side = np.where(dx * v - dy * u >= 0.0, flip, -flip) if length_sq > 1e-18 else 1.0
+        pressure = a[2] + (b[2] - a[2]) * along
         size = (MIN_PRESSURE_SIZE + (1.0 - MIN_PRESSURE_SIZE) * pressure
                 if size_by_pressure else 1.0)
         weight = falloff(distance / (radius_km * size), params["hardness"])
@@ -635,7 +701,11 @@ def stroke_params(operation: Mapping[str, Any], planet_radius_km: float,
                   gravity_ms2: Optional[float] = None) -> Dict[str, Any]:
     """A continent edit's stroke, read as ``validate_stroke`` reads one, with
     the planet's radius its distances are measured on and its surface
-    gravity (an impact crater's shape reads it; Earth's when None)."""
+    gravity (an impact crater's shape reads it; Earth's when None). On a
+    flat world (read inside ``planar_grid.measuring``, as every closer-map
+    route and tile build is) its ``sheet`` is the chart its distances are
+    straight km on, so a brush keeps its shape at any latitude and near
+    the sheet's ends (world/sculpt_sheet.py ``stroke_sheet``)."""
     params = validate_stroke(operation, min_radius_km=_min_radius(operation))
     if params["tool"] not in TOOLS:
         raise ValueError("A continent edit moves the ground: forests are painted on the world")
@@ -643,6 +713,9 @@ def stroke_params(operation: Mapping[str, Any], planet_radius_km: float,
         raise ValueError(Text("A whole-region pass needs its region outline"))
     if operation.get("disc_face") in ("front", "back"):
         params["disc_face"] = operation["disc_face"]
+    sheet = None if params.get("disc_face") else stroke_sheet()
+    if sheet is not None:
+        params["sheet"] = sheet
     params["planet_radius_km"] = float(planet_radius_km)
     params["gravity_ms2"] = gravity_ms2
     return params
@@ -874,6 +947,9 @@ def ground_window(world_dir: str, number: int, bounds: Sequence[Any]) -> Dict[st
             "cell_km": float(frame.cell_km),
             "planet_radius_km": float(analysis["grid"].radius_km),
             "gravity_ms2": world_gravity_ms2(world_dir),
+            # A flat sheet's chart, so the live brush measures as the fold
+            # will (world/sculpt_sheet.py stroke_sheet).
+            **({"sheet": list(sheet)} if (sheet := stroke_sheet()) else {}),
             **packed_ground(z, lat, lon, reached)}
 
 
