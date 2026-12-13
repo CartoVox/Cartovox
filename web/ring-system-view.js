@@ -236,6 +236,9 @@
       const toggleBtn = el('btn-ring-system-view');
       if (toggleBtn) {
         toggleBtn.setAttribute('aria-pressed', String(visible));
+        toggleBtn.dataset.tip = visible
+          ? t("Open a band to use the map tools and change the map’s appearance.")
+          : t('Show all rings turning together in the 3D System view');
       }
       syncDefaultCheckboxes();
       syncDateUI();

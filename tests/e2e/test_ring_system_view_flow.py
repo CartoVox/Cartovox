@@ -446,3 +446,41 @@ def test_system_view_has_no_clipped_text_across_viewports_german_themes_and_redu
             workspace: { surface: 'everything' },
           });
         }""")
+
+
+@pytest.mark.viewports("desktop", "minimum")
+def test_system_view_parks_the_band_toolbar_and_active_grid(atlas_page, atlas_server):
+    page = atlas_page.page
+    key = _build_fast_world(page, SYSTEM_VIEW_WORLD)
+    try:
+        atlas_page.reload()
+        page.locator(f'#archive-grid button.card-media-open[data-world-id="{key}"]').click(timeout=20000)
+        system = page.locator("#ring-system-view")
+        toggle = page.locator("#btn-ring-system-view")
+        expect(system).to_be_visible()
+        page.wait_for_function("Number(document.querySelector('#ring-system-canvas')?.dataset.drawCount) > 0")
+        expect(toggle).to_have_attribute("data-tip", "Open a band to use the map tools and change the map’s appearance.")
+        expect(page.locator("#map-dock")).to_be_hidden()
+        toggle.click()
+        expect(system).to_be_hidden()
+        atlas_page.wait_for_map_ready()
+        if page.locator("#btn-close-flat-world").is_visible():
+            page.locator("#btn-close-flat-world").click()
+        from test_map_tool_audit_flow import _appearance
+        for control, overlay in (("#btn-map-grid", ".map-grid-card"), ("#btn-map-split", ".map-split-labels")):
+            _appearance(page, control)
+            aid = page.locator("#map-viewport > " + overlay)
+            expect(aid).to_be_visible()
+            toggle.click()
+            expect(system).to_be_visible()
+            for selector in ("#map-dock", "#map-dock-corner", "#map-dock-readout",
+                             "#map-tile-progress", ".map-grid-labels", ".map-split-divider"):
+                expect(page.locator(selector)).to_be_hidden()
+            expect(aid).to_be_hidden()
+            toggle.click()
+            expect(aid).to_be_visible()
+            expect(page.locator("#map-dock")).to_be_visible()
+            _appearance(page, control)
+    finally:
+        atlas_page.leave()
+        shutil.rmtree(atlas_server.world_dir.parent / key)

@@ -198,3 +198,14 @@
     }
   }
 }
+
+@layer overrides {
+  /* Hide the whole dock, including its keyboard stops. Overlays attached
+     to the viewport survive the switch and return with the band's map. */
+  body.ring-system-view-open #app #tab-studio #map-viewport:has(> #ring-system-view:not([hidden])) > :is(
+    .map-hud, .map-tile-progress, .map-dock-resolution, .map-dock-switch, .map-grid-labels,
+    .map-grid-card, .map-split-divider, .map-split-labels
+  ) {
+    display: none;
+  }
+}
