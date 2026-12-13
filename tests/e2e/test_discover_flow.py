@@ -237,3 +237,86 @@ def test_open_a_friends_scene_from_library_and_discover(atlas_page, tmp_path):
     expect(dialog.get_by_role("heading", name="The Salt Road")).to_be_visible()
     dialog.get_by_role("button", name="Open locally").click()
     expect(page.locator('iframe[src*="scene-studio.html?scene=scene_"]')).to_be_visible(timeout=15000)
+
+
+@pytest.mark.viewports("desktop", "minimum", reason="The downloaded card and the compact action row")
+def test_discover_remembers_the_download_and_tracks_the_applied_style(atlas_page, tmp_path):
+    page = atlas_page.page
+
+    def styles():
+        atlas_page.open_fixture_world()
+        page.locator("#discover-open").click()
+        page.locator('[data-discover-shelf="style"]').click()
+
+    styles()
+    use = page.locator('[data-discover-use="style-juniper-ledger"]')
+    card = use.locator("xpath=ancestor::li[1]")
+    other = page.locator('[data-discover-use="style-sounding-bell"]').locator("xpath=ancestor::li[1]")
+    link = card.get_by_role("link", name="Download style pack")
+    link.scroll_into_view_if_needed()
+    page.screenshot(path=str(tmp_path / "before.png"))
+    with page.expect_download() as download:
+        link.click()
+    filename = "style-juniper-ledger.cvxstyle"
+    assert download.value.suggested_filename == filename
+    assert download.value.path().read_bytes() == (ROOT / "web/assets/discover/style-juniper-ledger" / filename).read_bytes()
+    expect(card).to_contain_text("Downloaded ·")
+    expect(card.get_by_role("button", name="Show file")).to_have_count(0)
+    expect(card.get_by_role("link", name="Download again")).to_be_visible()
+    expect(other).not_to_contain_text("Downloaded")
+    atlas_page.reload()
+    styles()
+    expect(card).to_contain_text("Downloaded")
+    with page.expect_download() as repeat:
+        card.get_by_role("link", name="Download again").click()
+    assert repeat.value.suggested_filename == filename
+    use.click()
+    expect(page.locator("#style-packs-preview")).to_contain_text("Juniper Ledger")
+    expect(card).not_to_contain_text("In use on this world")
+    page.locator('[data-style-action="apply"]').click()
+    expect(card).to_contain_text("In use on this world")
+    page.keyboard.press("Escape")
+    use.scroll_into_view_if_needed()
+    page.screenshot(path=str(tmp_path / "after.png"))
+
+    # The browser cannot know a path. Exercise the desktop-only control
+    # with the same id-only notification the native file check sends.
+    page.evaluate("""() => {
+      window.pywebview = {api: {reveal_discover_download(id) {
+        window.shownPack = id;
+        return {ok: true};
+      }}};
+      window.dispatchEvent(new CustomEvent('cartovox:discover-downloaded', {
+        detail: {id: 'style-juniper-ledger', at: Date.now() / 1000, saved: true}
+      }));
+    }""")
+    card.get_by_role("button", name="Show file").click()
+    assert page.evaluate("window.shownPack") == "style-juniper-ledger"
+    _check_style_controls(atlas_page)
+    page.screenshot(path=str(tmp_path / "native.png"))
+    for language in ("de", "fr", "es", "pt", "pl", "en"):
+        page.evaluate("language => atlasAppSettings.set({appearance:{language}})", language)
+        translations = json.loads((ROOT / f"web/locales/{language}.json").read_text(encoding="utf-8"))["messages"]
+        expect(card).to_contain_text(translations["Download again"])
+        expect(card).to_contain_text(translations["In use on this world"])
+        if language != "en":
+            _check_style_controls(atlas_page)
+    atlas_page.reload()
+    styles()
+    expect(card).to_contain_text("In use on this world")
+    use.click()
+    page.locator("#style-packs-undo").click()
+    expect(card).not_to_contain_text("In use on this world")
+    expect(card).to_contain_text("Downloaded")
+
+
+def _check_style_controls(atlas_page):
+    from test_every_control_explains_itself import TipSweep
+    from test_no_clipped_text import Sweep
+
+    tips = TipSweep(atlas_page, "discover")
+    tips.scan("discover")
+    assert not (tips.controls or tips.flagged or tips.unreached), (tips.controls, tips.flagged, tips.unreached)
+    words = Sweep(atlas_page, "discover")
+    words.scan("discover", ".discover-style-status span")
+    assert not words.rows, words.rows
