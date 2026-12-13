@@ -168,3 +168,106 @@ def test_timeline_does_not_reappear_over_reopened_main_map(atlas_page):
     expect(page.locator('.map-timeline')).not_to_be_visible()
     expect(page.locator('.map-timeline-frame')).not_to_be_visible()
     expect(page.locator('.map-timeline-overlay')).not_to_be_visible()
+
+
+def _sheet_and_continent(page, server, kind):
+    from test_ring_system_view_flow import _build_fast_world
+    from world import continents, continent_generation
+    from world.flat_closer import sheet_for
+    from world.planar_grid import measuring
+
+    world_id = _build_fast_world(page, dict(kind=kind, name=f"Views {kind}", seed=5, detail="sketch",
+                                           civilisation="none", generated_languages="no",
+                                           settings={"generated_lore": "none"}))
+    folder = server.world_dir.parent / world_id
+    with measuring(sheet_for(str(folder))):
+        number = continents.list_continents(str(folder))["continents"][-1]["number"]
+        assert continent_generation.generate(str(folder), number, workers=1)["status"] == "generated"
+    return folder, number
+
+
+def _check_sheet_exports(page):
+    from tests.e2e.map_shell import EXPORT, open_world_export_formats
+
+    page.locator(EXPORT).click()
+    for trigger, unavailable in (("table", ["fgu-module", "owlbear-pack", "roll20-pack"]),
+                                 ("engine", ["gpkg"])):
+        page.locator(f"#export-intent-{trigger}").click()
+        for key in unavailable:
+            expect(page.locator(f'[data-export-format="btn-dl-{key}"]')).to_be_hidden()
+    page.locator('[data-export-format="btn-dl-layer-zip"]').click()
+    dialog = page.locator("#import-export-page")
+    expect(dialog).to_be_visible()
+    for key in ("gpkg", "fgu", "owlbear", "roll20"):
+        box = dialog.locator(f'[data-kind="{key}"]')
+        expect(box).to_be_disabled()
+        expect(box.locator("..")).to_have_attribute("data-tip", "Not on flat worlds yet")
+    page.keyboard.press("Escape")
+    open_world_export_formats(page)
+    for key in ("gpkg", "fgu-module", "owlbear-pack", "roll20-pack"):
+        expect(page.locator(f"#btn-dl-{key}")).to_be_hidden()
+    expect(page.locator("#btn-dl-foundry-module")).to_be_visible()
+    page.keyboard.press("Escape")
+
+
+@pytest.mark.viewports("desktop", "minimum", reason="sheet and closer-map dock actions at both window sizes")
+@pytest.mark.parametrize("kind", ["ringworld", "flat"])
+def test_sheet_views_restore_both_cameras_and_offer_only_supported_formats(atlas_page, atlas_server, kind):
+    import shutil
+
+    page = atlas_page.page
+    atlas_page.failures.ignore_navigation_aborts = True
+    folder, number = _sheet_and_continent(page, atlas_server, kind)
+
+    def reopen():
+        atlas_page.reload()
+        page.locator(f'#archive-grid button.card-media-open[data-world-id="{folder.name}"]').click(timeout=20000)
+        page.wait_for_function("id => state.activeWorldId === id", arg=folder.name)
+        atlas_page.wait_for_map_ready()
+        if page.locator("#btn-close-flat-world").is_visible():
+            page.locator("#btn-close-flat-world").click()
+        show_tasks(page)
+
+    def save(name):
+        page.locator("#btn-map-views").click()
+        page.locator("#saved-map-name").fill(name)
+        page.locator("#saved-map-save").click()
+        expect(page.locator("#saved-map-status")).to_have_text("View saved with this world.")
+        page.keyboard.press("Escape")
+
+    def restore(name):
+        page.locator("#btn-map-views").click()
+        page.locator('[data-view-action="open"]').filter(has_text=name).click()
+        expect(page.locator("#saved-map-views")).to_be_hidden(timeout=20000)
+
+    closer = "AtlasContinentMaps.instance"
+    try:
+        reopen()
+        _check_sheet_exports(page)
+        page.locator("#btn-zoom-in").click(click_count=3)
+        page.wait_for_function("mapInteractionsDomain.captureCamera().zoom > 1.6")
+        camera = page.evaluate("mapInteractionsDomain.captureCamera()")
+        save("Whole sheet")
+        assert page.evaluate(f"{closer}.openContinent({number})")
+        page.wait_for_function(f"{closer}.captureMap()")
+        expect(page.locator("#continent-stage")).not_to_have_attribute("data-flying", "true")
+        page.evaluate(f"{closer}.zoomBy(2)")
+        detail = page.evaluate(f"{closer}.captureMap()")
+        assert detail["zoom"] > 1
+        save("On the coast")
+        reopen()
+        page.locator("#btn-zoom-reset").click()
+        page.wait_for_function("mapInteractionsDomain.captureCamera().zoom < 1.1")
+        before = page.locator("#active-map-img").bounding_box()
+        restore("Whole sheet")
+        assert page.evaluate("mapInteractionsDomain.captureCamera()") == pytest.approx(camera, abs=.001)
+        assert page.locator("#active-map-img").bounding_box()["width"] > before["width"] * 1.5
+        restore("On the coast")
+        expect(page.locator("#continent-stage")).to_be_visible()
+        expect(page.locator("#continent-stage")).not_to_have_attribute("data-flying", "true")
+        actual = page.evaluate(f"{closer}.captureMap()")
+        assert actual["number"] == number
+        assert actual["zoom"] == pytest.approx(detail["zoom"], abs=.01)
+    finally:
+        atlas_page.leave()
+        shutil.rmtree(folder)

@@ -47,13 +47,10 @@
       detail: 'A large world can take a minute. It saves as soon as it is ready; you can keep working.',
     }, { duration: 0 });
     try {
-      const res = await globalThis.fetch(`/api/worlds/${encodeURIComponent(worldId)}/export/${path}`);
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(globalThis.AtlasInterfaceLanguage?.say?.(err.i18n?.error, err.error)
-          || err.error || t('Could not export VTT package.'));
-      }
-      const blob = await res.blob();
+      const body = globalThis.AtlasImportExport?.selectedBody?.();
+      const query = body ? `?ring=${encodeURIComponent(body)}` : '';
+      const res = await globalThis.fetch(`/api/worlds/${encodeURIComponent(worldId)}/export/${path}${query}`);
+      const blob = await globalThis.AtlasHelpers.binaryExport(res, t('Could not export VTT package.'));
       const url = globalThis.URL.createObjectURL(blob);
       const a = doc.createElement('a');
       a.href = url;

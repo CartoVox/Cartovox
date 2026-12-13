@@ -94,6 +94,28 @@
     }
   }
 
+  function syncFormats() {
+    const host = dialog();
+    const body = pickerBody();
+    for (const box of host.querySelectorAll('input[data-kind]')) {
+      const unavailable = root.AtlasImportExportNeedsGlobe?.(box.dataset.exportButton, body);
+      if (unavailable || box.dataset.sheetDisabled) {
+        box.disabled = Boolean(unavailable);
+        const label = box.closest('label');
+        if (unavailable) {
+          box.checked = false;
+          box.dataset.sheetDisabled = 'true';
+          label.dataset.tip = t('Not on flat worlds yet');
+        } else {
+          delete box.dataset.sheetDisabled;
+          delete label.dataset.tip;
+        }
+      }
+    }
+  }
+
+  doc.getElementById('import-export-ring-select')?.addEventListener('change', syncFormats);
+
   function open(options = {}) {
     const host = dialog();
     if (!host || host.open) return;
@@ -105,11 +127,12 @@
         : "The simulator's own pack. Bring the world back with the project backup.";
       note.textContent = t(note.dataset.i18n);
     }
+    syncFormats();
     const ticks = new Set(options.ticks || []);
     for (const box of host.querySelectorAll('input[data-kind]')) {
       const noGlobe = box.dataset.kind === 'turntable' && Boolean(root.AtlasFlatSheet);
       if (box.dataset.kind === 'turntable') box.closest('label').hidden = noGlobe;
-      box.checked = !noGlobe && ticks.has(box.dataset.kind);
+      box.checked = !noGlobe && !box.dataset.sheetDisabled && ticks.has(box.dataset.kind);
     }
     if (options.returnFocus) host.dataset.returnFocus = options.returnFocus;
     else delete host.dataset.returnFocus;

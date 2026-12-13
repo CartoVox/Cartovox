@@ -663,7 +663,19 @@
       ?? body.reason ?? t('Not on flat worlds yet');
   }
 
+  // Binary export routes can also return a JSON refusal. Older sheet
+  // servers returned available:false with 200, so status alone is unsafe.
+  async function binaryExport(response, fallback) {
+    const type = response.headers?.get?.('Content-Type') || '';
+    if (response.ok && !/[/+]json(?:;|$)/i.test(type)) return response.blob();
+    const body = await response.json().catch(() => ({}));
+    const reason = body?.available === false && (notOnFlatWorld(body) || body.reason);
+    throw new Error(reason || globalThis.AtlasInterfaceLanguage?.say?.(body?.i18n?.error, body?.error)
+      || body?.error || fallback);
+  }
+
   return {
+    binaryExport,
     regionFacts,
     notOnFlatWorld,
     PROVENANCE,

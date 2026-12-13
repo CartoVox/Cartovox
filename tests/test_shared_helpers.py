@@ -310,3 +310,20 @@ def test_the_name_registry_the_record_left_out_is_read_once_and_joined_in():
     """)
     assert result == {"asked": ["/api/worlds/w%201/names"], "same": True, "records": 1,
                       "joined": 1, "left": None, "held": 1}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_binary_export_does_not_download_a_json_refusal_even_when_it_says_ok():
+    assert _run("""
+      const reasons = [];
+      for (const ok of [true, false]) {
+        const res = {ok, headers:{get:() => 'application/json; charset=utf-8'},
+          json:async () => ({available:false, reason:'Not on this map'}),
+          blob:async () => { throw new Error('refusal read as a file'); }};
+        try { await helpers.binaryExport(res, 'failed'); }
+        catch (error) { reasons.push(error.message); }
+      }
+      const bytes = await helpers.binaryExport({ok:true, headers:{get:() => 'application/zip'},
+        blob:async () => 'archive'}, 'failed');
+      return [reasons, bytes];
+    """) == [["Not on this map", "Not on this map"], "archive"]

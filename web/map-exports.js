@@ -16,6 +16,8 @@
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
+    const SHEET_EXCLUSIONS = new Set(['btn-dl-gpkg', 'btn-dl-fgu-module', 'btn-dl-owlbear-pack', 'btn-dl-roll20-pack']);
+
     const LAYER_PRESETS = Object.freeze({
       blender: ['heightmap', 'land', 'sea', 'water', 'biome', 'night-lights', 'hillshade'],
       unreal: ['heightmap', 'land', 'sea', 'water', 'biome', 'rainfall', 'temperature'],
@@ -524,6 +526,11 @@
           });
         });
         globalThis.AtlasImportExportDestination = openTransferDestination;
+        globalThis.AtlasImportExportNeedsGlobe = (id, body) => {
+          if (!SHEET_EXCLUSIONS.has(id)) return false;
+          const system = state.activeWorldData?.ring_system;
+          return body && system ? body !== system.planet?.id : Boolean(state.activeWorldData?.flat_world);
+        };
         globalThis.AtlasImportExportWorld = () => state.activeWorldId || '';
         globalThis.AtlasImportExportRingSystem = () => state.activeWorldData?.ring_system || null;
         listen(node('btn-dl-tectonics'), 'click', downloadTectonics);
@@ -668,6 +675,33 @@
           for (const fold of menu.querySelectorAll?.('details[name="export-intent"][open]') || []) fold.open = false;
           offerViewSvg();
           offerIceBed();
+          const tableNote = node('export-intent-table-note');
+          if (tableNote) {
+            const key = state.activeWorldData?.flat_world ? 'Hex maps and Foundry modules.'
+              : 'Hex maps and modules for Foundry, Fantasy Grounds, Owlbear Rodeo and Roll20.';
+            tableNote.dataset.i18n = key;
+            tableNote.textContent = t(key);
+          }
+          // These shortcuts must follow their All formats controls even
+          // while the enclosing details element is closed.
+          for (const fold of menu.querySelectorAll?.('.export-intent') || []) {
+            const missing = [];
+            for (const shortcut of fold.querySelectorAll('[data-export-format]')) {
+              const id = shortcut.dataset.exportFormat;
+              if (!SHEET_EXCLUSIONS.has(id)) continue;
+              const target = node(id);
+              shortcut.hidden = !target || globalThis.getComputedStyle?.(target)?.display === 'none';
+              if (shortcut.hidden) missing.push(shortcut.querySelector('.export-item-title').textContent.trim());
+            }
+            const summary = fold.querySelector('summary');
+            if (missing.length && state.activeWorldData?.flat_world) {
+              summary.dataset.tip = `${t('Not on flat worlds yet')} · ${missing.join(', ')}`;
+              summary.dataset.sheetTip = 'true';
+            } else if (summary?.dataset.sheetTip) {
+              delete summary.dataset.tip;
+              delete summary.dataset.sheetTip;
+            }
+          }
           markCurrentProjection();
         }
         menu.classList[opening ? 'remove' : 'add']('hidden');
@@ -3138,7 +3172,13 @@
           t('GeoPackage export needs a saved world'),
           t('Open or generate a committed world before exporting it.'));
         if (worldId) {
-          exportWork('the GeoPackage', () => openExternal(`/api/worlds/${worldId}/export/gpkg`, '_blank'));
+          const query = ringQuery();
+          return exportWork('the GeoPackage', async () => {
+            const response = await request(`/api/worlds/${worldId}/export/gpkg${query}`);
+            const blob = await Helpers.binaryExport(response, t('Could not export {name}', { name: t('GeoPackage') }));
+            const served = attachmentName(response, `${exportStem(worldId)}_features.gpkg`);
+            Helpers.saveBlob(blob, served, { document: doc, URL: urlApi });
+          });
         }
       }
 
@@ -3343,12 +3383,7 @@
             return;
           }
           const response = await request(`/api/worlds/${worldId}/export/foundry-module${query}`);
-          if (!response.ok) {
-            let message = 'The Foundry module could not be created';
-            try { message = (await response.json()).error || message; } catch (_) {}
-            throw new Error(message);
-          }
-          const blob = await response.blob();
+          const blob = await Helpers.binaryExport(response, t('The Foundry module could not be created'));
           const href = urlApi.createObjectURL(blob);
           const served = attachmentName(response, `${worldId}_foundry_module.zip`);
           try {

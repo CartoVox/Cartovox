@@ -131,3 +131,21 @@ def test_export_intents_preview_the_world_and_open_the_selected_format(atlas_pag
     menu.locator('[data-export-format="btn-dl-hexcrawl"]').click()
     expect(page.locator('#hexcrawl-modal')).to_be_visible()
     expect(menu).to_be_hidden()
+
+
+@pytest.mark.viewports("desktop", "minimum")
+def test_globe_shortcuts_download_real_geopackage_and_tabletop_files(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    for key, suffix in [("gpkg", ".gpkg"), ("fgu-module", ".mod"),
+                        ("owlbear-pack", ".zip"), ("roll20-pack", ".zip")]:
+        if not page.locator("#export-dropdown-menu").is_visible():
+            page.locator("#btn-export-dropdown").click()
+        shortcut = page.locator(f'[data-export-format="btn-dl-{key}"]')
+        if not shortcut.is_visible():
+            shortcut.locator("xpath=ancestor::details[1]/summary").click()
+        with page.expect_download(timeout=60000) as download:
+            shortcut.click()
+        assert download.value.suggested_filename.endswith(suffix)
+        with download.value.path().open("rb") as saved:
+            assert saved.read(16).startswith(b"SQLite format 3" if key == "gpkg" else b"PK")
