@@ -205,6 +205,23 @@ class InteractionStateModuleTests(unittest.TestCase):
         self.assertEqual(result["tippedReason"], "Stands in from each edge.")
         self.assertEqual(result["tipped"], "Stands in from each edge.")
 
+    def test_name_opacity_says_it_waits_for_a_name_background(self):
+        # Menu check (region maps): the slider said only "becomes available
+        # when its required inputs are ready".
+        result = run_node("""
+          const attrs = new Map();
+          const control = {
+            id: 'map-name-opacity', disabled: false, dataset: {}, textContent: '',
+            setAttribute(name, value) { attrs.set(name, String(value)); },
+            getAttribute(name) { return attrs.has(name) ? attrs.get(name) : null; },
+            removeAttribute(name) { attrs.delete(name); }
+          };
+          states.setDisabled(control, true);
+          return {reason: control.dataset.disabledReason, described: attrs.get('aria-description')};
+        """)
+        self.assertEqual(result["reason"], "Set Name background to On to choose how solid it is.")
+        self.assertEqual(result["described"], result["reason"])
+
     def test_a_book_less_manuscript_says_how_to_start_a_book(self):
         result = run_node("""
           const attrs = new Map();

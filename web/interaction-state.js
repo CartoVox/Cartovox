@@ -33,6 +33,8 @@
 
   const DEFAULT_DISABLED_REASONS = Object.freeze({
     'btn-director-undo': 'Make a Tectonic Director change before undoing it.',
+    // The names' background is only as solid as it is drawn (map-name-style.js).
+    'map-name-opacity': 'Set Name background to On to choose how solid it is.',
     'btn-director-reset': 'Make a Tectonic Director change before resetting the draft.',
     'btn-director-apply': 'Add a valid Tectonic Director instruction before applying it.',
     'history-undo': 'Make a Deep Time edit before undoing it.',
