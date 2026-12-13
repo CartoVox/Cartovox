@@ -285,6 +285,12 @@ def _derive(world_dir: str, number: int, rev: str, name: str) -> np.ndarray:
             precip_annual=fields["precip_annual"], canopy=fields["canopy"],
             seasonal_precip=np.stack([np.asarray(fields[f"season_{s}_precip_mm"], dtype=float)
                                       for s in SEASONS]))
+    if name == "_airless":
+        # A ring's strip beyond its field (world/ringworld.py).
+        from .ringworld import frame_airless
+        frame = _frame(world_dir, number)
+        space = frame_airless(world_dir, frame)
+        return np.zeros((frame.h, frame.w), dtype=bool) if space is None else space
     if name in ("_seismic", "_tsunami"):
         # The world's hazard rules on the continent's own fields
         # (world/hazard_maps.py through its field source).
@@ -1114,6 +1120,9 @@ def finer_ground(world_dir: str, number: int, rev: str, row: Mapping[str, Any],
 
 #: The sea under a non-relief view: quiet, shaded by its floor.
 SEA_RGB = np.array((214, 224, 230), dtype=np.float32)
+#: A ring's strip beyond its field on a stretched view (off its scale).
+STRIP_RGB = np.array((122, 122, 128), dtype=np.float32)
+STRIP_LABEL = "Exposed to space beyond the field"
 
 
 def _hex(colour: str) -> Tuple[int, int, int]:
@@ -1200,12 +1209,30 @@ def colour(view: str, values: Mapping[str, np.ndarray], land: np.ndarray, shade:
         rgb = np.where(land[..., None], land_ramp(z, land_stops), sea)
         relief = sea_relief_shading(shallows)
         sea_lit = 0.85 + 0.25 * (relief * shade + (1.0 - relief) * 0.75)
-        return rgb * np.where(land[..., None], lit, sea_lit[..., None])
+        rgb = rgb * np.where(land[..., None], lit, sea_lit[..., None])
+        space = values.get("_airless")
+        if space is not None and np.any(space):
+            # A ring's strip beyond its field as the World map draws it
+            # (world/flat_world.py ``draw_maps``): bare rock, the sea frozen.
+            from .biomes import BIOME_COLORS, BIOME_INDEX
+            space = np.asarray(space, dtype=bool)
+            bare = np.asarray(BIOME_COLORS[BIOME_INDEX["polar_desert"]], dtype=np.float32)
+            ice = np.asarray(BIOME_COLORS[BIOME_INDEX["ice_cap"]], dtype=np.float32)
+            strip = np.where(land[..., None], bare, ice) * lit
+            rgb = np.where(space[..., None], strip, rgb)
+        return rgb
     sea = SEA_RGB * (0.9 + 0.12 * shade[..., None])
     name = _field_names(view, season)[0]
     if view == "temperature":
         low, high = scale or STRETCHED["temperature"]["range"]
         rgb = _cmap(STRETCHED["temperature"]["ramp"], values[name], low, high)
+        space = values.get("_airless")
+        if space is not None and np.any(space):
+            # The strip beyond a ring's field is off the scale (its range is
+            # the air's): drawn as its own grey, land and frozen sea alike.
+            ground = (0.78 + 0.3 * shade)[..., None]
+            drawn = np.where(land[..., None], rgb * ground, sea)
+            return np.where(np.asarray(space, dtype=bool)[..., None], STRIP_RGB * ground, drawn)
     elif view == "precipitation":
         rgb = _rain_rgb(values[name])
     elif view == "koppen":
@@ -1406,6 +1433,10 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
     land = sampled["_signed"] > 0
     if "elevation" not in sampled:
         sampled["elevation"] = sampled["_signed"]
+    if view in STRIP_VIEWS:
+        space = arrays(world_dir, number, ("_airless",), rev)["_airless"]
+        if space.any():
+            sampled["_airless"] = strip_at(space, rows, cols)
     if satellite:
         rgb = satellite_colour(sampled, land)
     else:
@@ -1427,6 +1458,17 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
     with _LOCK:
         _remember(_TILES, key, body, _TILE_BYTES)
     return body
+
+
+#: The views that draw a ring's strip beyond its field as its own.
+STRIP_VIEWS = ("relief", "temperature")
+
+
+def strip_at(space: np.ndarray, rows: np.ndarray, cols: np.ndarray) -> np.ndarray:
+    """A frame's strip mask (``_airless``) at the pixels' fractional cell
+    rows and columns: every pixel a strip cell reaches, so no pixel blending
+    the vacuum's cold into the air's is drawn on the air's scale."""
+    return sample(np.asarray(space, dtype=np.float32), rows, cols) > 0.0
 
 
 def _catalogue_tile(world_dir: str, number: int, view: str, level: int, x: int, y: int, *,
@@ -1577,12 +1619,18 @@ SCALAR_KEYS = {"soil_fertility": "Soil fertility",
 _RANGES: "OrderedDict[tuple, Tuple[float, float]]" = OrderedDict()
 
 
-def stretched_range(view: str, values: np.ndarray, land: np.ndarray) -> Tuple[float, float]:
+def stretched_range(view: str, values: np.ndarray, land: np.ndarray,
+                    airless: Optional[np.ndarray] = None) -> Tuple[float, float]:
     """A :data:`STRETCHED` view's range on a map: its land's 1st to 99th
-    percentiles, out to whole units, at least the view's narrowest span."""
+    percentiles, out to whole units, at least the view's narrowest span.
+    A ring's strip beyond its field (``airless``) is left out: its vacuum's
+    cold would stretch the scale and flatten the air's own range."""
     row = STRETCHED[view]
     values = np.asarray(values, dtype=float)
-    finite = values[np.asarray(land, dtype=bool) & np.isfinite(values)]
+    measured = np.asarray(land, dtype=bool) & np.isfinite(values)
+    if airless is not None and (measured & ~airless).any():
+        measured &= ~np.asarray(airless, dtype=bool)
+    finite = values[measured]
     if not finite.size:
         return tuple(row["range"])
     low = math.floor(float(np.percentile(finite, 1.0)))
@@ -1613,8 +1661,8 @@ def continent_range(world_dir: str, number: int, view: str, season: Optional[str
     name = _field_names(view, season)[0]
 
     def measure():
-        fields = arrays(world_dir, number, (name, "land"), rev)
-        return stretched_range(view, fields[name], fields["land"])
+        fields = arrays(world_dir, number, (name, "land", "_airless"), rev)
+        return stretched_range(view, fields[name], fields["land"], fields["_airless"])
     return remember_range(("continent", os.path.realpath(world_dir), int(number), rev, view,
                            season), measure)
 
@@ -1697,11 +1745,21 @@ def native_key(view: str, season: Optional[str], values: Mapping[str, np.ndarray
     elif view == "relief":
         from .map_catalog import relief_scale_for
         out["value_scale"] = relief_scale_for(values["elevation"], land, style, shallows)
+        if out["value_scale"] and np.any(values.get("_airless", False)):
+            # The strip beyond a ring's field, as its tiles draw it.
+            from .biomes import BIOME_COLORS, BIOME_INDEX
+            out["value_scale"]["swatches"] = list(out["value_scale"].get("swatches") or []) + [
+                {"label": label, "colour": _hex_of(BIOME_COLORS[BIOME_INDEX[biome]])}
+                for label, biome in (("Bare rock", "polar_desert"), ("Sea ice", "ice_cap"))]
     elif view in STRETCHED:
         row = STRETCHED[view]
         low, high = scale or row["range"]
         out["value_scale"] = {"label": row["label"], "unit": row["unit"], "minimum": low,
                               "maximum": high, "gradient": _stops(row["ramp"]), "log": False}
+        if np.any(values.get("_airless", False)):
+            # The strip beyond a ring's field, drawn off the scale.
+            out["value_scale"]["swatches"] = [{"label": STRIP_LABEL,
+                                               "colour": _hex_of(STRIP_RGB)}]
     elif view == "precipitation":
         out["legend"] = "precipitation"
     elif view in SCALAR_RAMPS:
@@ -1760,7 +1818,8 @@ def continent_key(world_dir: str, number: int, view: str, *, season: Optional[st
                       variant=variant, choices=choices)
     _field_names(view, season)
     style = load_presentation(world_dir).get("map_style") or "natural"
-    values = arrays(world_dir, number, key_fields(view, season), rev)
+    values = arrays(world_dir, number, key_fields(view, season)
+                    + (("_airless",) if view in STRIP_VIEWS else ()), rev)
     scale = continent_range(world_dir, number, view, season, rev) if view in STRETCHED else None
     from .presentation import look
     return native_key(view, season, values, style=style,

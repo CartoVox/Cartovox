@@ -6,6 +6,7 @@ Shadow screens set the illuminated fraction independently of mechanical spin.
 """
 from __future__ import annotations
 
+import functools
 import json
 import math
 from dataclasses import dataclass
@@ -351,6 +352,59 @@ def saved_airless(world_dir, cfg):
     from_edge = float(cfg.flat_height_km) / 2.0 - np.abs(rows)
     space = np.broadcast_to(from_edge < inset, inside.shape) & inside
     return space if space.any() else None
+
+
+def saved_world_airless(world_dir):
+    """:func:`saved_airless` with the world's own saved settings, kept
+    until its saved fields or settings change (the map tiles ask often)."""
+    import os
+    stamps = []
+    for name in ("world_config.json", "world_data.npz"):
+        try:
+            stamps.append(os.stat(os.path.join(world_dir, name)).st_mtime_ns)
+        except OSError:
+            stamps.append(None)
+    return _saved_world_airless(os.path.realpath(world_dir), tuple(stamps))
+
+
+@functools.lru_cache(maxsize=8)
+def _saved_world_airless(world_dir, _stamps):
+    import os
+    from .config import load_saved_config
+    from .manifest import read_json
+    cfg = load_saved_config(read_json(os.path.join(world_dir, "world_config.json"), {}) or {})[0]
+    if field_inset_km(cfg) <= 0.0:
+        return None
+    space = saved_airless(world_dir, cfg)
+    if space is not None:
+        space.setflags(write=False)
+    return space
+
+
+def frame_airless(world_dir, frame, rows=None, cols=None):
+    """Which of a continent's or region's ``frame`` cells lie on a ring's
+    strip beyond its field, as its tiles' climate reads them: whole rows of
+    the world's (world/continent_climate.py ``tile_climate``). ``rows`` and
+    ``cols`` (fractional cell positions, centres at whole numbers) ask for
+    those points only; the whole frame by default. None where the world has
+    no strip, or none of the points lies on it."""
+    space = saved_world_airless(world_dir)
+    if space is None:
+        return None
+    strip_rows = space.any(axis=1)
+    height = strip_rows.size
+    rows = np.arange(frame.h, dtype=float) if rows is None else np.asarray(rows, dtype=float)
+    cols = np.arange(frame.w, dtype=float) if cols is None else np.asarray(cols, dtype=float)
+    x = frame.x_min_km + (cols + 0.5) * frame.cell_km
+    out = np.empty((rows.size, cols.size), dtype=bool)
+    # A few million points at a time: a finest region step is 16,384 across.
+    chunk = max(1, 2_000_000 // max(cols.size, 1))
+    for start in range(0, rows.size, chunk):
+        y = frame.y_max_km - (rows[start:start + chunk] + 0.5) * frame.cell_km
+        lat, _lon = frame.inverse_km(*np.meshgrid(x, y))
+        row = np.floor((90.0 - np.nan_to_num(np.asarray(lat, dtype=float))) / (180.0 / height))
+        out[start:start + chunk] = strip_rows[np.clip(row.astype(np.int64), 0, height - 1)]
+    return out if out.any() else None
 
 
 # Ground with no air over it: bare regolith (the Moon's: Bond albedo ~0.12,

@@ -1152,6 +1152,11 @@ def tile_water(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndar
     row, col = crop.cell_of(window.lat, window.lon)
     cell = row * crop.shape[1] + col
     world_land = np.asarray(fields["land"], dtype=bool)
+    if "_airless" in fields:
+        # A ring's strip beyond its field holds no water: its ice never
+        # melts in the vacuum, and the air's rivers end at the field as the
+        # World map's do (world/flat_climate.py).
+        land = land & ~np.asarray(fields["_airless"], dtype=bool)[row, col]
 
     # -- the world's lakes, held at their level -------------------------------
     footprint = fields.get("sealed_runoff_mask")
