@@ -62,7 +62,7 @@ def test_observed_mediterranean_keeps_the_black_sea_blue(atlas_page, monkeypatch
     assert blue > 0.5
 
 
-@pytest.mark.viewports('desktop', 'compact')
+@pytest.mark.viewports('desktop', 'minimum', 'compact')
 def test_earth_region_opens_on_its_ground_and_reopens_from_library(atlas_page, monkeypatch):
     from tests.e2e.map_shell import FIND, show_tasks
 

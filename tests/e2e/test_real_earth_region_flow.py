@@ -73,7 +73,7 @@ def _wait_for(predicate, page, timeout=30_000):
     return predicate()
 
 
-@pytest.mark.viewports('desktop', 'laptop')
+@pytest.mark.viewports('desktop', 'minimum', 'laptop')
 def test_region_feedback_follows_the_current_box_and_language(atlas_page):
     page = atlas_page.page
     card = _open_create(page, atlas_page)
@@ -106,8 +106,8 @@ def test_region_feedback_follows_the_current_box_and_language(atlas_page):
     expect(reading).to_contain_text('41°N')
 
 
-@pytest.mark.viewports('desktop', 'laptop', 'compact', 'wide')
-def test_real_earth_europe_from_create(atlas_page, monkeypatch):
+@pytest.mark.viewports('desktop', 'minimum', 'laptop', 'compact', 'wide')
+def test_real_earth_europe_from_create(atlas_page, monkeypatch, viewport):
     page = atlas_page.page
     card = _open_create(page, atlas_page)
     started, regions = _stub_server(page, monkeypatch)
@@ -135,9 +135,13 @@ def test_real_earth_europe_from_create(atlas_page, monkeypatch):
         expect(page.locator('html')).to_have_attribute('lang', language)
         europe = select.locator('option[value="europe"]')
         expect(europe).to_have_text(page.evaluate("AtlasInterfaceLanguage.t('Europe')"))
-        assert card.evaluate("""el => [el, ...el.querySelectorAll('label, select, button, strong, span')].every(
+        # At minimum height only the form itself can scroll. Every control
+        # inside it must still fit in full in each language.
+        assert card.evaluate("""(el, minimum) => [el, ...el.querySelectorAll('label, select, button, strong, span')].every(
           node => (!node.clientWidth || node.scrollWidth <= node.clientWidth + 1)
-            && (!node.clientHeight || node.scrollHeight <= node.clientHeight + 1))""")
+            && (!node.clientHeight || node.scrollHeight <= node.clientHeight + 1
+                || (minimum && node === el && getComputedStyle(el).overflowY === 'auto')))""",
+                             viewport['name'] == 'minimum')
 
     card.locator('[data-earth-tier="quick"]').focus()
     expect(card.locator('[data-earth-status]')).to_contain_text('of memory')
@@ -159,7 +163,7 @@ def test_real_earth_europe_from_create(atlas_page, monkeypatch):
     expect(page.locator('#generation-modal')).to_be_visible()
 
 
-@pytest.mark.viewports('desktop', 'compact')
+@pytest.mark.viewports('desktop', 'minimum', 'compact')
 def test_draw_a_box_on_real_earth(atlas_page, monkeypatch):
     page = atlas_page.page
     card = _open_create(page, atlas_page)
