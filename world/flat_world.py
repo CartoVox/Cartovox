@@ -950,7 +950,7 @@ def _realm_colours(count: int) -> np.ndarray:
     return out
 
 
-def _draw_realms(grid, land, shade, clim, peoples):
+def _draw_realms(grid, land, shade, clim, peoples, *, palette=None, author=None):
     """Each realm in its colour over the shaded land, its borders, the roads
     by class, the sea lanes, and the places: capitals as squares, regional
     centres as rings, towns as dots."""
@@ -958,6 +958,9 @@ def _draw_realms(grid, land, shade, clim, peoples):
     held = land & (realm >= 0)
     colours = _realm_colours(int(realm.max()) + 1 if held.any() else 1)
     rgb = np.where(land[..., None], np.array([214.0, 210.0, 200.0]), np.array(SEA_RGB))
+    if palette or author:
+        from .styles import realm_colour
+        colours = np.array([realm_colour(index, author, palette) for index in range(len(colours))])
     rgb[held] = colours[realm[held]]
     rgb = rgb * (0.8 + 0.3 * np.where(land, shade, 0.5)[..., None])
     rgb[clim.lake] = OPEN_LAKE_RGB

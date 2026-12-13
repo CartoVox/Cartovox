@@ -3,6 +3,7 @@ import hashlib
 import json
 
 import numpy as np
+import pytest
 from PIL import Image
 
 from world import map_tiles
@@ -105,3 +106,37 @@ def test_earlier_sheet_traces_its_saved_receivers_without_a_reach_file(tmp_path)
     assert map_tiles.capability('legacy', str(tmp_path), 'flat_relief')['bundle']
     tile = map_tiles.render_tile(str(tmp_path), 'flat_relief', 1, 1, 1, geography=True)
     assert any('Q' in p['d'] for p in json.loads(tile.read_text())['paths'] if p['kind'] == 'rivers')
+
+
+@pytest.mark.parametrize("edge", ["ring", "torus"])
+def test_sheet_tiles_repaint_the_ground_and_water_and_drop_hidden_rivers(tmp_path, edge):
+    from world.presentation import save_presentation
+    _sheet(tmp_path, edge)
+    archive = tmp_path / "world_data.npz"
+    with np.load(archive) as data:
+        fields = dict(data)
+    fields["land"][:6] = False
+    fields["elevation"][:6] *= -1
+    np.savez(archive, **fields)
+
+    def tile(**look):
+        save_presentation(str(tmp_path), look)
+        args = str(tmp_path), "flat_relief", 0, 0, 0
+        img = np.asarray(Image.open(map_tiles.render_tile(*args)))
+        paths = json.loads(map_tiles.render_tile(*args, geography=True).read_text())["paths"]
+        return img, {path["kind"] for path in paths}
+
+    original, paths = tile(rivers=True)
+    assert "rivers" in paths and "ripples" not in paths
+    dusk, _ = tile(map_style="dusk")
+    assert not np.array_equal(original[-80:], dusk[-80:])
+    tinted, _ = tile(planet_palette="red_leaf")
+    assert not np.array_equal(dusk[-80:], tinted[-80:])
+    plain, _ = tile(shallows="flat")
+    assert not np.array_equal(tinted[70:130], plain[70:130])
+    assert np.unique(plain[70:130, 160:380].reshape(-1, 3), axis=0).shape[0] == 1
+    _, paths = tile(shallows="ripples", rivers=False)
+    assert "ripples" in paths and "rivers" not in paths
+    restored, paths = tile(map_style="natural", planet_palette="earth", shallows="glow", rivers=True)
+    np.testing.assert_array_equal(original, restored)
+    assert "rivers" in paths and "ripples" not in paths

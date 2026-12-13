@@ -250,6 +250,10 @@ def map_catalog(world_id: str, world_dir: str, *, ring_id: Optional[str] = None)
     from .dynamic_map_controls import dynamic_map_spec
     from .sharpen_views import VIEWS as LAND_VIEWS
     from .presentation import load_presentation, look_token
+    from . import flat_appearance
+    from .colour_ramps import realm_palettes
+    from .map_appearance import style_options
+    from .planet_palette import options as planet_palette_options
     from .home_fate import stamp as fate_stamp
     fate = fate_stamp(world_dir)
     flat = summary(world_dir)
@@ -260,6 +264,16 @@ def map_catalog(world_id: str, world_dir: str, *, ring_id: Optional[str] = None)
     inset = _field_inset_km(world_dir) if field else 0.0
     spill = not field and bool(config.get("ring_spill_mountains") and config.get("ring_rim_height_m"))
     ring_suffix = f"&ring={quote(ring_id, safe='')}" if ring_id else ""
+    saved = load_presentation(world_dir)
+    token = look_token(saved["map_style"], saved["shallows"], saved["rivers"], saved.get("planet_palette"))
+    realm_stamp = flat_appearance.realm_revision(world_dir, saved)
+    fields = set()
+    archive_path = os.path.join(world_dir, "world_data.npz")
+    if os.path.isfile(archive_path):
+        with np.load(archive_path, allow_pickle=False) as archive:
+            fields = set(archive.files)
+    can_paint = {"elevation", "land", "lake", "flat_inside", "is_river"} <= fields
+    can_colour_realms = can_paint and "realm" in fields and os.path.isfile(os.path.join(world_dir, "atlas_source.json"))
     views: List[Dict[str, Any]] = []
     for view_id, name, group, title, description in VIEWS:
         relative = os.path.join("maps", f"{name}.png")
@@ -271,6 +285,13 @@ def map_catalog(world_id: str, world_dir: str, *, ring_id: Optional[str] = None)
             stamp = f"{os.stat(path).st_mtime_ns:x}"
             url = (f"/api/worlds/{quote(world_id, safe='')}/file/maps/{quote(name)}.png"
                    f"?world_revision={stamp}{ring_suffix}")
+            available_fields = can_paint and (view_id != "flat_biomes" or "biome_id" in fields)
+            if view_id == "flat_realms":
+                available_fields = can_colour_realms
+            if available_fields and flat_appearance.changed(view_id, saved, realm_stamp):
+                revision = realm_stamp if view_id == "flat_realms" else token
+                url = (f"/api/worlds/{quote(world_id, safe='')}/dynamic-map?view={view_id}"
+                       f"&world_revision={stamp}&appearance_revision={revision}{ring_suffix}")
             from PIL import Image
             with Image.open(path) as image:
                 size = {"width": image.width, "height": image.height}
@@ -298,10 +319,8 @@ def map_catalog(world_id: str, world_dir: str, *, ring_id: Optional[str] = None)
                       "description": definition["description"], "available": True,
                       "render_state": "ready", "url": url, "download_name": f"{key}.png",
                       "dynamic": {**spec, "endpoint": url}, "source_size": None})
-    if all(os.path.isfile(os.path.join(world_dir, name)) for name in ("world_data.npz", "atlas_source.json")):
-        with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as archive:
-            settlement = {"land", "suitability", "flat_inside"}.issubset(archive.files)
-        if settlement:
+    if os.path.isfile(os.path.join(world_dir, "atlas_source.json")):
+        if {"land", "suitability", "flat_inside"} <= fields:
             definition = next(row for row in STATIC_MAP_VIEWS if row["id"] == "civilization")
             size = next((row["source_size"] for row in views if row["id"] == HOME_VIEW), None)
             views.append({"id": "civilization", "group": definition["group"],
@@ -327,18 +346,19 @@ def map_catalog(world_id: str, world_dir: str, *, ring_id: Optional[str] = None)
             if tiles:
                 view["resolution"]["tiles"] = tiles
     used = {view["group"] for view in views}
-    # Sheets have their own projection and fixed relief colours, but use the
-    # same saved lettering as globes, including on continent and region maps.
-    presentation = {"home_view": "natural_colour" if fate else HOME_VIEW, "projection": "flat_sheet",
-                    "map_style": "flat", "style_options": []}
-    # Continent and region tiles use the saved look. Their immutable
-    # addresses must change together, both the ground and the coast vectors.
-    saved = load_presentation(world_dir)
-    presentation["shallows"] = saved["shallows"]
-    presentation["appearance_revision"] = look_token(
-        saved["map_style"], saved["shallows"], saved["rivers"], saved.get("planet_palette"))
-    if "map_names" in saved:
-        presentation["map_names"] = saved["map_names"]
+    # Keep the sheet's geometry and home view. The saved colours and lettering
+    # belong to the whole world, including its continents and regions.
+    # Only offer continuous ramps. Stepped bands and Satellite have their own
+    # globe painters and water rules, which the sheet does not use.
+    styles = [row for row in style_options() if not row["tints"] and not row["own_water"]]
+    presentation = {
+        **saved, "home_view": "natural_colour" if fate else HOME_VIEW, "projection": "flat_sheet",
+        "style_options": styles if can_paint else [],
+        "planet_palette_options": planet_palette_options() if can_paint else [],
+        "realm_palette_options": realm_palettes(world_dir) if can_colour_realms else [],
+        "can_colour_realms": can_colour_realms,
+        "appearance_revision": token, "realm_palette_revision": realm_stamp,
+    }
     from .ui_text import sidecars
     return sidecars({
         "schema_version": 1,

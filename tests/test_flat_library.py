@@ -130,8 +130,7 @@ def test_flat_catalog_keeps_saved_name_style_on_its_own_sheet(tmp_path, edge):
 
 @pytest.mark.parametrize("edge", ["sea", "ring"])
 def test_closer_tiles_follow_the_saved_shallows(tmp_path, edge):
-    """The browser keeps both ground and coast by appearance, even when
-    the World map itself uses the sheet's fixed colours."""
+    """The browser keeps both ground and coast by appearance."""
     from world.flat_library import FLAT_FILE, map_catalog
     from world.presentation import appearance_revision, save_presentation
 
@@ -448,3 +447,79 @@ def test_flat_rebuild_draft_keeps_original_and_uses_saved_outline(tmp_path, monk
     assert all(entry["flat_world"] for entry in entries)
     assert not search_cache.exists()
     assert not (default_data / "worlds" / "index.json").exists()
+
+
+def test_sheet_appearance_reloads_and_repaints_saved_fields(flat_world, tmp_path):
+    import io
+    import shutil
+    from PIL import Image
+    from studio_routes.flat_worlds import intercept
+    from studio_routes.world_read import WORLD_READ_ROUTES
+    from world.colour_ramps import save
+    from world.flat_library import map_catalog
+    from world.presentation import save_presentation
+
+    folder = tmp_path / "sheet"
+    shutil.copytree(flat_world, folder)
+    world = str(folder)
+    ramp = {"kind": "realms", "name": "Orchard", "id": "orchard", "colours": ["#e30046", "#1ee995"]}
+    save(world, [ramp])
+
+    def urls(catalog):
+        return {row["id"]: row["url"] for row in catalog["views"] if row["available"]}
+
+    def render(view):
+        response = intercept("world_read", WORLD_READ_ROUTES, "/api/worlds/sheet/dynamic-map",
+                             None, str(tmp_path), query={"view": [view]})
+        assert response.status == 200 and response.content_type == "image/png"
+        return np.asarray(Image.open(io.BytesIO(response.body)))
+
+    original = urls(map_catalog("sheet", world))
+    changes = dict(map_style="dusk", planet_palette="red_leaf", shallows="ripples",
+                   rivers=False, realm_palette="orchard")
+    save_presentation(world, changes)
+    catalog = map_catalog("sheet", world, ring_id="outer")
+    look = catalog["presentation"]
+    assert changes.items() <= look.items()
+    for key, value in (("style", "dusk"), ("planet_palette", "red_leaf"), ("realm_palette", "orchard")):
+        assert value in {row["id"] for row in look[key + "_options"]}
+    selected = urls(catalog)
+    painted = {}
+    for view in ("flat_relief", "flat_biomes", "flat_realms"):
+        assert "dynamic-map?" in selected[view] and "&ring=outer" in selected[view]
+        native = np.asarray(Image.open(folder / "maps" / (view.removeprefix("flat_") + ".png")))
+        painted[view] = render(view)
+        assert painted[view].shape == native.shape and not np.array_equal(painted[view], native)
+    save(world, [{**ramp, "colours": ["#181136", "#92c71b"]}])
+    assert urls(map_catalog("sheet", world, ring_id="outer"))["flat_realms"] != selected["flat_realms"]
+    assert not np.array_equal(render("flat_realms"), painted["flat_realms"])
+    save_presentation(world, dict(map_style="natural", planet_palette="earth", shallows="glow",
+                                  rivers=True, realm_palette=""))
+    assert urls(map_catalog("sheet", world)) == original
+
+
+@pytest.mark.parametrize("mode", ["ring_system", "planet_ring"])
+def test_band_appearance_is_saved_and_drawn_on_the_selected_sheet(flat_world, tmp_path, mode):
+    import shutil
+    from studio_routes.registry import dispatch_world_mutation_route, dispatch_world_read_route
+    from world.ring_system import save_system
+
+    system = tmp_path / "system"
+    system.mkdir()
+    (system / "flat_world.json").write_text("{}")
+    shutil.copytree(flat_world, system / "rings" / "band")
+    save_system(str(system), {
+        "system_mode": mode, "active_ring_id": "band", "rings": [{"id": "band", "role": "habitat"}],
+        "planet": {"id": "planet", "role": "planet"},
+    })
+    saved = dispatch_world_mutation_route("PATCH", "/api/worlds/system/presentation",
+                                          worlds_root=str(tmp_path), body={"map_style": "dusk", "rivers": False})
+    assert saved.status == 200 and not (system / "presentation.json").exists()
+    maps = dispatch_world_read_route("/api/worlds/system/maps", query={}, worlds_root=str(tmp_path))
+    assert maps.body["presentation"]["map_style"] == "dusk"
+    assert maps.body["presentation"]["rivers"] is False
+    relief = next(row for row in maps.body["views"] if row["id"] == "flat_relief")
+    assert "dynamic-map?" in relief["url"] and "&ring=band" in relief["url"]
+    picture = dispatch_world_read_route("/api/worlds/system/dynamic-map", worlds_root=str(tmp_path),
+                                         query={"view": ["flat_relief"], "ring": ["band"]})
+    assert picture.status == 200 and picture.body.startswith(b"\x89PNG")

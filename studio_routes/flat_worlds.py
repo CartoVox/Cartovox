@@ -575,6 +575,14 @@ def _land_map(world_id: str, world_dir: str, query: Mapping, _body: Any):
     from .world_map_reads import get_dynamic_map
 
     view = query_value(query, "view", "")
+    if view in {"flat_relief", "flat_biomes", "flat_realms"}:
+        from world.flat_appearance import picture
+        from world.ui_text import error_body
+        from .parsers import BinaryResponse
+        try:
+            return BinaryResponse(picture(world_dir, view), "image/png", body_etag=True)
+        except (KeyError, OSError, ValueError) as exc:
+            return JsonResponse(error_body(exc), 400)
     if view == "civilization":
         from world import render_cache
         from world.flat_world import png_bytes, saved_settlement_map

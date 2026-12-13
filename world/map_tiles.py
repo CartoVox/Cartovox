@@ -202,7 +202,9 @@ def revision(world_dir: str, view: str | None = None) -> str:
     if view == "flat_relief":
         records = input_stamp(world_dir, ("world_data.npz", "world_config.json", "flat_world.json",
                                           "atlas_source.json", "dams.json"))
-        return hashlib.sha256(json.dumps((VERSION, app_revision(), records)).encode()).hexdigest()[:24]
+        from .presentation import appearance_revision
+        inputs = (VERSION, app_revision(), records, appearance_revision(world_dir))
+        return hashlib.sha256(json.dumps(inputs).encode()).hexdigest()[:24]
     records = input_stamp(world_dir, DEPENDENCIES)
     look = load_presentation(world_dir)
     inputs = (VERSION, app_revision(), records, _drawn_edits_stamp(world_dir),
@@ -1587,6 +1589,11 @@ def ripple_ink(style: str) -> str:
 
 def ripple_lines(shore: np.ndarray, valid: np.ndarray, pad: int, lines: int, colour: str,
                  size: int = TILE_SIZE) -> list:
+    return [{"d": _path(points), "colour": colour, "width": 0.7, "opacity": opacity, "kind": "ripples"}
+            for points, opacity in ripple_contours(shore, valid, pad, lines, size)]
+
+
+def ripple_contours(shore: np.ndarray, valid: np.ndarray, pad: int, lines: int, size: int):
     """Water lines along every coast of a tile, out to sea: each the same
     distance in pixels from the last, each fainter. ``shore`` is the coast's
     sign over the tile and ``pad`` pixels round it (land above zero), so
@@ -1595,7 +1602,7 @@ def ripple_lines(shore: np.ndarray, valid: np.ndarray, pad: int, lines: int, col
     import cv2
     land = shore > 0
     if not land.any() or land.all():
-        return []
+        return
     # Pixels from the coast, read off the sign's crossing to a fraction of a
     # pixel near it and smoothed, so the lines are curves, not staircases.
     distance = cv2.distanceTransform((~land).astype(np.uint8), cv2.DIST_L2,
@@ -1603,7 +1610,6 @@ def ripple_lines(shore: np.ndarray, valid: np.ndarray, pad: int, lines: int, col
     distance = cv2.GaussianBlur(distance, (0, 0), 1.0)
     distance = np.where(land, -1.0, distance)
     field = np.ma.array(distance, mask=~valid)
-    out = []
     for k in range(1, lines + 1):
         level = RIPPLE_SPACING_PX * k
         if not (field.min() < level < field.max()):
@@ -1614,9 +1620,7 @@ def ripple_lines(shore: np.ndarray, valid: np.ndarray, pad: int, lines: int, col
             if (points[:, 0].max() < -8 or points[:, 0].min() > size + 8
                     or points[:, 1].max() < -8 or points[:, 1].min() > size + 8):
                 continue
-            out.append({"d": _path(points), "colour": colour, "width": 0.7,
-                        "opacity": opacity, "kind": "ripples"})
-    return out
+            yield points, opacity
 
 
 def _ripples(source, bounds: dict, halo: int, projection: str, lines: int, colour: str) -> list:

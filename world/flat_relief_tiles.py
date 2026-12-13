@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 from PIL import Image
 
-from . import flat_world, map_tiles, relief_detail, relief_light
+from . import flat_appearance, flat_world, map_appearance, map_tiles, planet_palette, relief_detail, relief_light
 from .dams import saved_reservoir_mask
 from .flat_library import _config, _fields, summary
 from .manifest import read_json
@@ -84,6 +84,9 @@ def drawn_courses(reaches, cols, rows, *, land=None, lake=None, elevation=None,
 
 def source(world_dir):
     """One immutable reading per worker. A rebuild changes the cache key."""
+    from .presentation import load_presentation
+    from .ringworld import saved_airless
+    look = load_presentation(world_dir)
     config = _config(world_dir)
     sheet = sheet_of(config)
     fields = _fields(world_dir, ('elevation', 'land', 'lake', 'flat_inside'))
@@ -118,7 +121,8 @@ def source(world_dir):
                             meander_scale=float(config.get('channel_meander_scale') or 1.0),
                             seed=int(config.get('seed') or 0))
     boxes = np.array([(p.min(axis=0), p.max(axis=0)) for p, _ in courses])
-    return SimpleNamespace(sheet=sheet, rows=rows, cols=cols, edge=config.get('flat_edge'),
+    return SimpleNamespace(sheet=sheet, rows=rows, cols=cols, edge=config.get('flat_edge'), look=look,
+                           space=saved_airless(world_dir, SimpleNamespace(**config)),
                            bed=kept(bed), low=kept(low), high=kept(high),
                            sea=kept(sea), sea_low=kept(sea_low), sea_high=kept(sea_high),
                            coast=kept(map_tiles._sign_field(ground, wrap=sheet.wraps)),
@@ -133,6 +137,7 @@ def _rivers(src, scale, origin):
     lower = (origin - 4) / scale
     upper = (origin + map_tiles.TILE_SIZE + 4) / scale
     paths = []
+    ink = "#%02x%02x%02x" % flat_appearance.water_ink(src.look)
     for dx in ((-src.cols, 0, src.cols) if src.sheet.wraps else (0,)):
         for dy in ((-src.rows, 0, src.rows) if src.sheet.wraps_y else (0,)):
             shift = np.array((dx, dy))
@@ -146,7 +151,7 @@ def _rivers(src, scale, origin):
                     x, y = (bend + following) * .5
                     path.append(f'Q{bend[0]:.2f},{bend[1]:.2f} {x:.2f},{y:.2f}')
                 path.append(f'L{p[-1, 0]:.2f},{p[-1, 1]:.2f}')
-                paths.append(dict(kind='rivers', colour='#%02x%02x%02x' % flat_world.RIVER_RGB,
+                paths.append(dict(kind='rivers', colour=ink,
                                   width=width, d=' '.join(path)))
     return paths
 
@@ -154,7 +159,10 @@ def _rivers(src, scale, origin):
 def draw(src, bounds):
     """Sample only this tile and its shading halo; crop to the shared bleed."""
     side, bleed = map_tiles.TILE_SIZE, map_tiles.BLEED
-    halo = bleed + 8
+    look = src.look
+    shallows = look["shallows"]
+    lines = map_appearance.coast_ripples(shallows)
+    halo = bleed + 8 + (map_tiles.ripple_reach(lines) if lines else 0)
     count = side + 2 * halo
     size = (count, count)
     origin = np.array((bounds['x'], bounds['y']))
@@ -186,6 +194,9 @@ def draw(src, bounds):
     latitude = 90 - (y + .5) * 180 / src.rows
     pixel_km_x, _ = src.sheet.offsets(latitude, 0, latitude, 360 / bounds['width'])
 
+    palette = look.get("planet_palette")
+    elevation = np.zeros(land.shape, dtype=np.float32) if palette else None
+
     def shade(field, lower, upper, ramp, water=False):
         low, high = read(lower), read(upper)
         bed = read(field, Image.Resampling.BICUBIC).clip(low, high)
@@ -197,15 +208,26 @@ def draw(src, bounds):
         light = np.clip((1.4 + east + south) / np.sqrt(3.96 * (1 + east**2 + south**2)), 0, 1)
         if water:
             # Keep the sheet's underwater tint and use a gentler light.
-            light = .36 + .25 * (light - 1.4 / math.sqrt(3.96))
+            light = .36 + .25 * map_appearance.sea_relief_shading(shallows) * (light - 1.4 / math.sqrt(3.96))
+            z = flat_appearance.sea_depth(z, shallows)
+        elif palette:
+            elevation[land] = z[land]
         return flat_world._ramp(z, ramp) * (.55 + .75 * light[..., None])
 
     rgb = np.empty((*land.shape, 3), dtype=np.float32)
+    ground, sea = flat_appearance.ramps(look["map_style"])
     if land.any():
-        rgb[land] = shade(src.bed, src.low, src.high, flat_world.LAND_RAMP)[land]
+        rgb[land] = shade(src.bed, src.low, src.high, ground)[land]
     if not land.all():
-        rgb[~land] = shade(src.sea, src.sea_low, src.sea_high, flat_world.SEA_RAMP, water=True)[~land]
-    rgb[read(src.lake) > 0] = flat_world.RIVER_RGB
+        rgb[~land] = shade(src.sea, src.sea_low, src.sea_high, sea, water=True)[~land]
+    if palette:
+        planet_palette.paint_ground(rgb, palette, elevation, land)
+    if src.space is not None:
+        from .biomes import BIOME_COLORS, BIOME_INDEX
+        space = read(src.space, Image.Resampling.NEAREST) >= .5
+        rgb[space & land] = BIOME_COLORS[BIOME_INDEX["polar_desert"]]
+        rgb[space & ~land] = BIOME_COLORS[BIOME_INDEX["ice_cap"]]
+    rgb[read(src.lake) > 0] = flat_appearance.water_ink(look)
     inside = read(src.inside, Image.Resampling.NEAREST) >= .5
     rgb[~inside] = flat_world.VOID_RGB
     if src.edge == 'walled':
@@ -216,7 +238,9 @@ def draw(src, bounds):
     picture = Image.fromarray(rgb[trim:-trim, trim:-trim].clip(0, 255).astype('uint8'))
     buffer = io.BytesIO()
     picture.save(buffer, format='PNG', compress_level=1)
-    paths = _rivers(src, scale, origin)
+    paths = _rivers(src, scale, origin) if look["rivers"] else []
+    if lines:
+        paths.extend(map_tiles.ripple_lines(shore, inside, halo, lines, map_tiles.ripple_ink(look["map_style"])))
     if land.any() and not land.all():
         for line in map_tiles._contours(np.ma.array(shore, mask=~inside), 0):
             paths.append(dict(kind='coastline', colour='#364a39', width=.7,
