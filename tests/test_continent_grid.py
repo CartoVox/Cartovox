@@ -261,3 +261,25 @@ def test_a_typed_hex_width_in_miles_is_on_the_fields_step():
         assert steps == pytest.approx(round(steps), abs=1e-6)
     # The bounds are themselves widths the map accepts.
     assert got["low"] is not None and got["high"] is not None
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_sheet_spacing_uses_each_axis_and_wraps_across_the_belt_seam():
+    result = _node("""
+      const sheet = {width_km: 12000, height_km: 2000};
+      const plan = extras.sheetPlan(sheet, 500, 1);
+      const edge = extras.sheetPlan(sheet, 500, 1, {west: 160, arc: 40, south: -1, north: 1});
+      const hex = extras.gridPatternMarkup('hex', 500, 6371, sheet);
+      console.log(JSON.stringify({
+        labels: Object.fromEntries(plan.lines.map(line => [line.text, line.value])),
+        wrapped: edge.lines.filter(line => line.axis === 'lon').map(line => line.value),
+        ratio: hex.height / hex.width,
+        thinned: extras.sheetPlan(sheet, 1, 0.05).thinned,
+      }));
+    """)
+    assert result["labels"]["X 500 km"] == pytest.approx(15)
+    assert result["labels"]["Y -500 km"] == pytest.approx(-45)
+    assert all("°" not in label for label in result["labels"])
+    assert result["wrapped"] == pytest.approx([165, 180, -180, -165])
+    assert result["ratio"] == pytest.approx(3 * math.sqrt(3))
+    assert result["thinned"]

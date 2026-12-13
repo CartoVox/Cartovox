@@ -69,7 +69,7 @@
   }
 
   /* The grid's pattern in plate units (1000 x 500 for the whole world). */
-  function gridPatternMarkup(mode, sizeValue, radiusKm) {
+  function gridPatternMarkup(mode, sizeValue, radiusKm, sheet = null) {
     if (mode === 'square') {
       const step = Number(sizeValue) || 10;
       const unit = step / 360 * 1000;
@@ -80,14 +80,15 @@
     }
     const km = Number(sizeValue) || 500;
     const degrees = km / (2 * Math.PI * radiusKm / 360);
-    const w = degrees / 360 * 1000;             // across flats, pointy-top
+    const w = sheet ? km / sheet.width_km * 1000 : degrees / 360 * 1000;             // across flats, pointy-top
     const r = w / Math.sqrt(3);                  // circumradius
-    const h = 3 * r;                             // two rows per tile
+    const vertical = sheet ? sheet.width_km / (2 * sheet.height_km) : 1;
+    const h = 3 * r * vertical;                             // two rows per tile
     const hex = (cx, cy) => {
       const points = [];
       for (let k = 0; k < 6; k += 1) {
         const angle = Math.PI / 6 + k * Math.PI / 3;
-        points.push(`${(cx + r * Math.cos(angle)).toFixed(3)},${(cy + r * Math.sin(angle)).toFixed(3)}`);
+        points.push(`${(cx + r * Math.cos(angle)).toFixed(3)},${((cy + r * Math.sin(angle)) * vertical).toFixed(3)}`);
       }
       return `<polygon points="${points.join(' ')}" />`;
     };
@@ -172,6 +173,53 @@
     const multiple = every => Math.abs(every / step - Math.round(every / step)) < 1e-6;
     const candidates = [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 90].filter(every => every >= step && multiple(every));
     return candidates.find(every => every * gap >= GRID_LABEL_GAP_PX) || candidates[candidates.length - 1] || 0;
+  }
+
+  // Sheet coordinates share the inspector's origin at the centre. Only
+  // the projector uses frame degrees, never the spacing or the labels.
+  const SHEET_STEPS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
+  const Units = typeof module !== 'undefined' && module.exports ? require('./units.js') : globalThis.AtlasUnits;
+  function sheetDistance(km) {
+    return Units.format('distance-km', km, { digits: Units.current() === 'imperial' && Math.abs(km) < 10 ? 1 : 0 });
+  }
+
+  function sheetChoices(extentKm) {
+    return SHEET_STEPS.filter(step => step === 1 || step < extentKm / 2);
+  }
+
+  function sheetPlan(sheet, chosen, pixelsPerKm, span = null, labels = true) {
+    const {width_km: width, height_km: height} = sheet;
+    const fitted = fittedSpacing(chosen, pixelsPerKm, SHEET_STEPS);
+    const step = fitted.step;
+    const stride = Math.max(1, Math.ceil(GRID_LABEL_GAP_PX / (step * pixelsPerKm || 1)));
+    const lines = [];
+    function axisLines(axis, length, degrees, lo, hi) {
+      const scale = length / degrees;
+      const start = Math.ceil(Math.max(lo * scale, -length / 2) / step);
+      const end = Math.floor(Math.min(hi * scale, length / 2) / step);
+      for (let i = start; i <= end && lines.length < 4000; i++) {
+        const km = i * step;
+        lines.push({axis, value: km / scale, major: i % 5 === 0,
+          text: labels && i % stride === 0 ? (axis === 'lat' ? 'Y ' : 'X ') + sheetDistance(km) : ''});
+      }
+    }
+    axisLines('lat', height, 180, span?.south ?? -90, span?.north ?? 90);
+    const west = span?.west ?? -180;
+    const east = west + (span?.arc ?? 360);
+    axisLines('lon', width, 360, west, east);
+    if (west < -180) axisLines('lon', width, 360, west + 360, 180);
+    if (east > 180) axisLines('lon', width, 360, -180, east - 360);
+    return {...fitted, lines, planar: true};
+  }
+
+  function sheetPaths(plan) {
+    const paths = {lines: '', major: '', clip: null};
+    for (const line of plan.lines) {
+      paths[line.major ? 'major' : 'lines'] += line.axis === 'lat'
+        ? `M 0 ${(250 - line.value * 500 / 180).toFixed(4)} H 1000 `
+        : `M ${(500 + line.value * 1000 / 360).toFixed(4)} 0 V 500 `;
+    }
+    return paths;
   }
 
   function formatDegrees(value, digits = 2) {
@@ -426,13 +474,13 @@
      each tile is laid down here: the same squares from the same corner, the
      same three hexes per tile. `clip` is the world's outline the hexes stay
      inside on an oval sheet, as on screen. */
-  function gridLines(mode, sizeValue, radiusKm, projection) {
+  function gridLines(mode, sizeValue, radiusKm, projection, sheet = null) {
     if (mode !== 'square' && mode !== 'hex') return null;
     if (mode === 'square') {
       const graticule = projectedGraticule(sizeValue, projection, majorSpacing(sizeValue));
       if (graticule.lines) return { lines: graticule.lines, major: graticule.major, clip: null };
     }
-    const pattern = gridPatternMarkup(mode, sizeValue, radiusKm);
+    const pattern = gridPatternMarkup(mode, sizeValue, radiusKm, sheet);
     const { width: w, height: h } = pattern;
     const across = Math.ceil(1000 / w) + 1;
     const down = Math.ceil(500 / h) + 1;
@@ -445,11 +493,12 @@
       return { lines: parts.join(' '), major: plainMajor(majorSpacing(sizeValue)), clip: null };
     }
     const r = w / Math.sqrt(3);
+    const ry = sheet ? h / 3 : r;
     const hex = (cx, cy) => {
       const points = [];
       for (let k = 0; k < 6; k += 1) {
         const angle = Math.PI / 6 + k * Math.PI / 3;
-        points.push(`${(cx + r * Math.cos(angle)).toFixed(3)} ${(cy + r * Math.sin(angle)).toFixed(3)}`);
+        points.push(`${(cx + r * Math.cos(angle)).toFixed(3)} ${(cy + ry * Math.sin(angle)).toFixed(3)}`);
       }
       return `M ${points.join(' L ')} Z`;
     };
@@ -457,7 +506,7 @@
       for (let column = 0; column < across; column += 1) {
         const x = column * w;
         const y = row * h;
-        parts.push(hex(x + w / 2, y + r), hex(x, y + r * 2.5), hex(x + w, y + r * 2.5));
+        parts.push(hex(x + w / 2, y + ry), hex(x, y + ry * 2.5), hex(x + w, y + ry * 2.5));
       }
     }
     const outline = projectedOutline(projection);
@@ -2251,6 +2300,23 @@
       return radius || 6371;
     }
 
+    const sheet = () => win.AtlasFlatSheet;
+    const sizeKey = () => sheet() ? (grid.mode === 'square' ? 'sheet' : 'sheetHex') : grid.mode;
+    function sheetSpacing() {
+      const current = sheet();
+      const extent = Math.max(current.width_km, current.height_km);
+      const choices = sheetChoices(extent);
+      const picked = Number(grid.size[sizeKey()]);
+      const size = choices.includes(picked) ? picked : choices.find(n => n >= extent / 16) || choices.at(-1);
+      const rect = plateRectOnScreen();
+      const scale = rect && Math.min(rect.width / current.width_km, rect.height / current.height_km);
+      return {size, choices, scale, ...fittedSpacing(size, scale, SHEET_STEPS)};
+    }
+
+    function squarePaths(spacing) {
+      return sheetPaths(sheetPlan(sheet(), spacing.size, spacing.scale, null, false));
+    }
+
     function ensureGrid() {
       if (grid.card) return grid.card;
       const host = viewport();
@@ -2301,7 +2367,7 @@
         grid.card.addEventListener(type, event => event.stopPropagation());
       });
       grid.nodes.size.addEventListener('change', () => {
-        grid.size[grid.mode] = grid.nodes.size.value;
+        grid.size[sizeKey()] = grid.nodes.size.value;
         renderGrid();
         rememberGrid();
       });
@@ -2354,31 +2420,34 @@
         grid.labels?.setAttribute('hidden', '');
         return;
       }
-      const projection = currentProjection();
-      const spacing = grid.mode === 'square' ? shownSpacing() : { step: 0, thinned: false };
+      const flat = sheet();
+      const projection = flat ? null : currentProjection();
+      const spacing = flat ? sheetSpacing() : grid.mode === 'square' ? shownSpacing() : { step: 0, thinned: false };
       if (grid.nodes.note) {
         grid.nodes.note.textContent = spacing.thinned
-          ? t('Showing every {step}°: zoom in for {chosen}°', { chosen: grid.size.square, step: spacing.step })
+          ? flat ? t('Showing every {step}. Zoom in for {chosen}.', {
+            step: sheetDistance(spacing.step), chosen: sheetDistance(spacing.size) })
+          : t('Showing every {step}°: zoom in for {chosen}°', { chosen: grid.size.square, step: spacing.step })
           : '';
       }
-      const marked = markedLines(appState().mapPresentation, t);
+      const marked = flat ? [] : markedLines(appState().mapPresentation, t);
       // Drawn again only when what it shows has changed: a zoom that keeps
       // the spacing keeps the drawing.
-      const key = [grid.mode, grid.size[grid.mode], spacing.step, projection?.activeId?.() || '',
+      const key = [flat?.width_km, flat?.height_km, grid.mode, grid.size[sizeKey()], spacing.step, projection?.activeId?.() || '',
         projection?.isActive?.() ? Number(projection.centreLongitude?.()) || 0 : 'plain',
         JSON.stringify(marked)].join('|');
       if (key !== grid.drawn) {
         grid.drawn = key;
         const majorEvery = majorSpacing(spacing.step);
         const graticule = grid.mode === 'square'
-          ? projectedGraticule(spacing.step, projection, majorEvery) : { lines: '' };
+          ? flat ? squarePaths(spacing) : projectedGraticule(spacing.step, projection, majorEvery) : { lines: '' };
         let markup;
-        if (graticule.lines) {
+        if (graticule.lines || (flat && grid.mode === 'square')) {
           markup = `<path class="map-grid-lines" d="${graticule.lines}" />`
             + `<path class="map-grid-major" d="${graticule.major}" />`;
         } else {
-          const size = grid.mode === 'square' ? spacing.step : grid.size.hex;
-          const pattern = gridPatternMarkup(grid.mode, size, planetRadiusKm());
+          const size = flat || grid.mode === 'square' ? spacing.step : grid.size.hex;
+          const pattern = gridPatternMarkup(grid.mode, size, planetRadiusKm(), flat);
           const outline = grid.mode === 'hex' ? projectedOutline(projection) : '';
           markup = `<defs><pattern id="map-grid-pattern" patternUnits="userSpaceOnUse" width="${pattern.width.toFixed(3)}" height="${pattern.height.toFixed(3)}">${pattern.shapes}</pattern>`
             + (outline ? `<clipPath id="map-grid-world">${[].concat(outline).map(points => `<polygon points="${points}" />`).join('')}</clipPath>` : '')
@@ -2396,12 +2465,19 @@
       if (hd.img && grid.svg.compareDocumentPosition?.(hd.img) & 4) hd.img.after?.(grid.svg);
       grid.svg.removeAttribute('hidden');
       fitGrid();
-      if (grid.nodes.size.dataset.mode !== grid.mode) {
-        grid.nodes.size.replaceChildren();
-        GRID_SIZES[grid.mode].forEach(([value, label]) => grid.nodes.size.appendChild(make('option', null, { value, text: label })));
-        grid.nodes.size.dataset.mode = grid.mode;
+      const keyForSize = flat ? [sizeKey(), Units.current(), spacing.choices.length].join(':') : grid.mode;
+      if (grid.nodes.size.dataset.mode !== keyForSize) {
+        const choices = flat ? spacing.choices.map(n => [String(n), sheetDistance(n)]) : GRID_SIZES[grid.mode];
+        grid.nodes.size.replaceChildren(...choices.map(([value, text]) => make('option', null, {value, text})));
+        grid.nodes.size.dataset.mode = keyForSize;
+        grid.nodes.size.dataset.tip = flat ? t('Grid spacing on the sheet, measured from its centre.')
+          : t('Squares are degrees of latitude and longitude; hexes are sized in kilometres on this world.');
+        grid.nodes.mode.dataset.tip = flat ? t('Switch between squares and hexes on this sheet.')
+          : t('Switch between a square graticule and a hex grid.');
+        grid.nodes.lines.hidden = Boolean(flat);
+        if (flat) grid.lines.setOpen(false);
       }
-      grid.nodes.size.value = grid.size[grid.mode];
+      grid.nodes.size.value = flat ? String(spacing.size) : grid.size[grid.mode];
       grid.nodes.title.textContent = grid.mode === 'hex' ? t('Hex grid') : t('Square grid');
       grid.nodes.mode.textContent = grid.mode === 'hex' ? t('Squares') : t('Hexes');
       scheduleGridLabels();
@@ -2471,7 +2547,12 @@
         (y + box.top - plate.top) / plate.height);
       const span = visibleSpan(box.width, box.height, fromScreen);
       const rows = [];
-      if (span && grid.mode === 'square') {
+      if (span && sheet() && grid.mode === 'square') {
+        const {size, scale} = sheetSpacing();
+        for (const line of sheetPlan(sheet(), size, scale, span).lines) {
+          if (line.text) rows.push({...line, kind: 'distance'});
+        }
+      } else if (span && grid.mode === 'square') {
         const every = labelSpacing(shownSpacing().step, pixelsPerDegree());
         if (every) {
           for (const lat of multiplesIn(span.south, span.north, every)) {
@@ -2480,7 +2561,7 @@
           for (const lon of span.lons(every)) rows.push({ axis: 'lon', value: lon, text: degreesText('lon', lon), kind: 'degrees' });
         }
       }
-      if (span) {
+      if (span && !sheet()) {
         markedLines(appState().mapPresentation, t).forEach(line => rows.push({ ...line, text: line.name }));
       }
       const placed = [];
@@ -2621,6 +2702,12 @@
     function gridDrawing() {
       if (grid.mode === 'off' || !gridFitsView()) return null;
       const projection = currentProjection();
+      if (sheet()) {
+        const spacing = sheetSpacing();
+        const lines = grid.mode === 'square' ? squarePaths(spacing)
+          : gridLines('hex', spacing.step, planetRadiusKm(), null, sheet());
+        return {...lines, marks: [], mode: grid.mode, sizeKm: spacing.step, label: sheetDistance(spacing.step)};
+      }
       const size = grid.size[grid.mode];
       const lines = gridLines(grid.mode, size, planetRadiusKm(), projection);
       if (!lines) return null;
@@ -2636,7 +2723,14 @@
       if (time.on) setTimeline(false);
       if (hd.on || hd.arming || (hd.card && !hd.card.hidden)) setHd(false);
     }
+    function restoreSheetSizes(size) {
+      for (const key of ['sheet', 'sheetHex']) {
+        if (SHEET_STEPS.includes(Number(size?.[key]))) grid.size[key] = String(size[key]);
+      }
+    }
+
     function applyGrid(value) {
+      restoreSheetSizes(value?.size);
       for (const key of ['square', 'hex']) {
         if (GRID_SIZES[key].some(row => row[0] === value?.size?.[key])) grid.size[key] = value.size[key];
       }
@@ -2648,6 +2742,7 @@
       try { saved = JSON.parse(win.localStorage.getItem('cartovox.mapGrid') || 'null'); } catch (_error) { saved = null; }
       if (!saved || typeof saved !== 'object') return;
       if (saved.size && typeof saved.size === 'object') {
+        restoreSheetSizes(saved.size);
         Object.keys(GRID_SIZES).forEach(mode => {
           const value = String(saved.size[mode] ?? '');
           if (GRID_SIZES[mode].some(([option]) => option === value)) grid.size[mode] = value;
@@ -2723,6 +2818,10 @@
     }
 
     function onImageLoad() {
+      const gridButton = el('btn-map-grid');
+      if (gridButton?.dataset) gridButton.dataset.tip = sheet()
+        ? t('Switch between squares and hexes on this sheet.')
+        : t('Square graticule, hex grid in kilometres, or none');
       if (split.on) {
         fillSplitPicker();
         setSplitView(split.view);
@@ -2780,6 +2879,7 @@
       if (typeof win.MutationObserver === 'function') {
         observer = new win.MutationObserver(onStageChange);
         observer.observe(st, { attributes: true, attributeFilter: ['style'] });
+        if (doc.documentElement) observer.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-unit-system'] });
       }
       if (typeof win.ResizeObserver === 'function') {
         resizer = new win.ResizeObserver(onStageChange);
@@ -2832,7 +2932,7 @@
 
   const api = { create: createApi, plateBox, lonLatToPlate, plateFractionToLonLat, gridPatternMarkup,
     projectedGraticule, projectedOutline, gridLines, fittedSpacing, majorSpacing, labelSpacing, markedLines,
-    sheetLine, plainMajor, degreesText, visibleSpan, lineEntry, coverOver, createLinesPanel, GRID_SPACINGS,
+    sheetLine, plainMajor, degreesText, sheetChoices, sheetPlan, sheetDistance, visibleSpan, lineEntry, coverOver, createLinesPanel, GRID_SPACINGS,
     GRATICULE_INKS };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = createApi(document, window);

@@ -360,7 +360,7 @@
         // A disc's lines carry their own names (km, bearing).
         if (line.text) {
           labels.push({ axis: line.axis, value: line.value, text: line.text, kind: 'degrees', at: line.at });
-        } else if (every && multipleOf(line.value, every)) {
+        } else if (!plan.planar && every && multipleOf(line.value, every)) {
           labels.push({ axis: line.axis, value: line.value, text: Extras().degreesText(line.axis, line.value), kind: 'degrees' });
         }
       }
@@ -442,7 +442,8 @@
           if (SPACINGS.includes(Number(saved[kind]))) grid.size[kind] = String(Number(saved[kind]));
         }
         if (DISC_SPACINGS.includes(Number(saved.disc))) grid.size.disc = String(Number(saved.disc));
-        for (const kind of ['continent', 'region', 'disc']) {
+        if (Extras().sheetChoices(Infinity).includes(Number(saved.sheet))) grid.size.sheet = String(saved.sheet);
+        for (const kind of ['continent', 'region', 'disc', 'sheet']) {
           if (saved.mode?.[kind] === 'hex') grid.mode[kind] = 'hex';
           const km = hexWidthKm(saved.hex?.[kind], 'metric');
           if (km) grid.hex[kind] = km;
@@ -461,7 +462,10 @@
       return viewer.current()?.info?.disc || null;
     }
 
+    const flat = () => viewer.current()?.info?.frame?.sheet;
+
     function kind() {
+      if (flat()) return 'sheet';
       if (disc()) return 'disc';
       return viewer.current()?.region ? 'region' : 'continent';
     }
@@ -488,6 +492,7 @@
     function offered() {
       if (disc()) return discSpacings(disc().rim_km);
       const frame = viewer.current()?.info?.frame;
+      if (frame?.sheet) return Extras().sheetChoices(Math.max(frame.width, frame.height) * frame.cell_km);
       return frame ? offeredSpacings(frameExtentDeg(frame)) : SPACINGS.slice(3);
     }
 
@@ -500,6 +505,7 @@
       // A disc opens with about five rings.
       if (disc()) return choices.find(step => Number(disc().rim_km) / step <= 6) || choices[choices.length - 1];
       const frame = viewer.current()?.info?.frame;
+      if (frame?.sheet) return choices.find(n => n >= Math.max(frame.width, frame.height) * frame.cell_km / 10) || choices.at(-1);
       return frame ? openingSpacing(frameExtentDeg(frame), choices) : choices[0];
     }
 
@@ -619,12 +625,12 @@
       grid.nodes.card.hidden = !grid.on || !viewer.current();
       if (!grid.on) grid.lines.setOpen(false);
       const choices = offered().map(String);
-      const key = choices.join(',');
+      const key = [kind(), Units.current(), ...choices].join(',');
       if (grid.nodes.size.dataset.choices !== key) {
         grid.nodes.size.replaceChildren(...choices.map(value => {
           const option = doc.createElement('option');
           option.value = value;
-          option.textContent = disc() ? `${localeNumber(Number(value))} km` : spacingLabel(value);
+          option.textContent = flat() ? Extras().sheetDistance(Number(value)) : disc() ? `${localeNumber(Number(value))} km` : spacingLabel(value);
           return option;
         }));
         grid.nodes.size.dataset.choices = key;
@@ -634,8 +640,11 @@
       const nodes = grid.nodes;
       nodes.mode.value = hex ? 'hex' : 'square';
       nodes.size.hidden = hex;
-      grid.lines.toggle.hidden = hex;
-      if (hex) grid.lines.setOpen(false);
+      nodes.mode.options[0].textContent = flat() ? t('Squares') : t('Graticule');
+      nodes.size.dataset.tip = flat() ? t('Grid spacing on the sheet, measured from its centre.')
+        : t('Squares are degrees of latitude and longitude, finer than a degree on a small region.');
+      grid.lines.toggle.hidden = hex || Boolean(flat());
+      if (grid.lines.toggle.hidden) grid.lines.setOpen(false);
       nodes.hexControls.hidden = !hex;
       if (hex) {
         const system = Units.current();
@@ -702,11 +711,14 @@
         : Extras().visibleSpan(view.width, view.height, view.unproject);
       const ppd = pixelsPerDegree(current.info.frame, current.camera.scale);
       const plan = shown ? discPlan(shown, current.info.frame.radius_km, chosen())
+        : flat() ? Extras().sheetPlan(flat(), chosen(), current.camera.scale / current.info.frame.cell_km, span)
         : gridPlan(span, chosen(), offered(), ppd);
-      const drawn = paint(ctx, { ...view, span, ppd }, plan, marks(), look);
+      const drawn = paint(ctx, { ...view, span, ppd }, plan, flat() ? [] : marks(), look);
       if (grid.nodes.note) {
         grid.nodes.note.textContent = plan.thinned
-          ? t('Showing every {step}°: zoom in for {chosen}°', { chosen: chosen(), step: plan.step })
+          ? flat() ? t('Showing every {step}. Zoom in for {chosen}.', {
+            step: Extras().sheetDistance(plan.step), chosen: Extras().sheetDistance(chosen()) })
+          : t('Showing every {step}°: zoom in for {chosen}°', { chosen: chosen(), step: plan.step })
           : '';
       }
       stage?.setAttribute('data-grid-step', String(plan.step));
@@ -717,7 +729,7 @@
     /* A reprojected sheet's grid, drawn by the server: its spacing and the
        marked lines' fingerprint, or nothing while the grid is off. */
     function sheetQuery() {
-      if (!grid.on || !viewer.current() || hexMode()) return '';
+      if (!grid.on || !viewer.current() || flat() || hexMode()) return '';
       return `&grid=${encodeURIComponent(chosen())}&marks=${marksKey(marks())}`;
     }
 
@@ -725,7 +737,7 @@
     function exportGrid() {
       if (!grid.on || !viewer.current() || hexMode()) return null;
       // A disc's export draws its own rings (world/large_maps.py disc_graticule).
-      return { step: disc() ? null : chosen() };
+      return { step: disc() || flat() ? null : chosen() };
     }
 
     /* A map opened, or the viewer closed. */
