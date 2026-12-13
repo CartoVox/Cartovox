@@ -682,7 +682,23 @@ def day_at(cfg, v, phase, steps=240):
             "polar": None if 0 < seen.sum() < steps else ("day" if seen.all() else "night")}
 
 
-def lit_cells(grid, cfg, month, hour, angles=360):
+def local_sun(grid, cfg, y_km, phase, hour):
+    """The observatory's star relative to the local tube, with day_at's shadow test."""
+    angle = math.tau * (hour / spin_hours(cfg) - .5)
+    dec = declination(float(cfg.axial_tilt_deg), phase)
+    sun = np.array([math.cos(dec) * math.cos(angle), math.cos(dec) * math.sin(angle), math.sin(dec)])
+    aspect = grid.torus[0] / grid.torus[1]
+    v = math.tau * y_km / grid.height_km
+    normals, points = _ground(aspect, np.array([v]), grid.tube)
+    normal = normals[0]
+    facing = float(sun @ normal)
+    north = sun[2] * normal[0] - sun[0] * normal[2]
+    visible = facing > 0 and not _blocked(aspect, points + 2e-3 * normals, sun[None, :], tube=grid.tube)[0]
+    return dict(altitude_deg=round(math.degrees(math.asin(max(-1., min(1., facing)))), 2),
+                azimuth=round(math.atan2(sun[1], north), 6), visible=visible)
+
+
+def lit_cells(grid, cfg, month, hour, angles=360, *, phase=None):
     """Whether each cell sees the sun at a month (0-11) and an hour of the
     clock of the sheet's west edge (``u = -pi``): the sun's own height
     there, 0 where it is down or behind the ring. Read from each tube
@@ -691,7 +707,8 @@ def lit_cells(grid, cfg, month, hour, angles=360):
     major, minor = grid.torus
     aspect = major / minor
     hours = spin_hours(cfg)
-    phase = month_phases()[int(month) % MONTHS]
+    if phase is None:
+        phase = month_phases()[int(month) % MONTHS]
     dec = declination(float(cfg.axial_tilt_deg), phase)
     v = np.linspace(-math.pi, math.pi, SUN_SAMPLES, endpoint=False) + math.pi / SUN_SAMPLES
     hour_angle = 2.0 * math.pi * (np.arange(angles) + 0.5) / angles

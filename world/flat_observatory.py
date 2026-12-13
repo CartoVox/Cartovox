@@ -30,7 +30,7 @@ def view(world_dir, *, day, hour, lat, lon, layer):
     turn = local_noon + math.tau * (hour / hours - .5)
     phase = math.tau * day / year
     suns = []
-    for sun in flat_almanac.suns(sky, phase) if sky["model"] != "central" else ():
+    for sun in flat_almanac.suns(sky, phase) if sky["model"] not in ("central", "torus") else ():
         angle = turn + sun["offset"]
         sx, sy = sun["radius"] * math.cos(angle), sun["radius"] * math.sin(angle)
         east = grid._nearest(sx - x, grid.width_km)
@@ -47,7 +47,15 @@ def view(world_dir, *, day, hour, lat, lon, layer):
         suns = [dict(altitude_deg=round(math.degrees(math.atan2(grid.width_km / math.tau, abs(y))), 2),
                      azimuth=math.pi if y > 0 else 0.,
                      visible=bool(lit_at(0, hour / hours, sky["cfg"].ring_daylight)))]
-    light = flat_almanac.light_at(sky, 12 * day / year - .5, north_hour)
+    if sky["model"] == "torus":
+        from .torus_world import lit_cells, local_sun
+        # lit_cells takes the west edge's clock. Noon is half a spin
+        # later than midnight at the observer's own longitude.
+        west_hour = hour + hours * x / grid.width_km
+        suns = [local_sun(grid, sky["cfg"], y, phase, hour)]
+        light = (lit_cells(grid, sky["cfg"], 0, west_hour, phase=phase) > 0).astype(float)
+    else:
+        light = flat_almanac.light_at(sky, 12 * day / year - .5, north_hour)
     with Image.open(Path(world_dir) / "maps" / "relief.png") as source:
         ground = np.asarray(source.convert("RGB").resize((grid.w, grid.h), Image.Resampling.BOX))
     rgb = np.asarray(ground * (.22 + .78 * light[..., None]), dtype=np.uint8)
@@ -70,7 +78,9 @@ def view(world_dir, *, day, hour, lat, lon, layer):
                                 inside=bool(grid.inside[r, c]), suns=suns),
                 local_sun_altitude_deg=suns[0]["altitude_deg"], local_sun_azimuth=suns[0]["azimuth"],
                 local_daylight_hours=flat_almanac.sun_day(sky, x, y, phase)["daylight_hours"],
-                limits=("A central lamp lights the inner belt. The lighting cycle is independent of spin."
+                limits=("The opposite side of the doughnut can hide the sun even when it is above the horizon."
+                        if sky["model"] == "torus" else
+                        "A central lamp lights the inner belt. The lighting cycle is independent of spin."
                         if sky["model"] == "central" else
                         "Sunlight follows the saved paths and reach above the sheet. The star catalogue "
                         "forms a fixed backdrop with the same horizon across the whole world."))
