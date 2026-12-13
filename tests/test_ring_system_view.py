@@ -441,3 +441,18 @@ def test_ring_system_still_draws_all_rings_for_library_card_and_title(tmp_path):
         assert opened.format == "WEBP"
         assert opened.size == (1600, 1000)
 
+
+def test_each_ring_carries_its_field_inset_from_the_saved_settings():
+    result = _run_node("""
+      const M = require('./web/ring-system-math.js');
+      const entry = (holder, inset) => M.prepareSystem({rings: [{
+        id: 'r', width_km: 1000, settings: {ring_air_holder: holder, ring_field_inset_km: inset}}]}).rings[0];
+      console.log(JSON.stringify({
+        field: entry('field', 300).exposed, walls: entry('walls', 300).exposed,
+        none: entry('field', 0).exposed, capped: entry('field', 900).exposed,
+        holder: entry('field', 300).air_holder,
+      }));
+    """)
+    assert result == {"field": pytest.approx(0.3), "walls": 0, "none": 0, "capped": pytest.approx(0.4),
+                      "holder": "field"}
+

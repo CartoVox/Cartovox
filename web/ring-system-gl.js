@@ -150,6 +150,7 @@
     uniform vec3 uCasterNormal[4];
     uniform vec4 uCasterGeom[4];
     uniform float uTargetHalfWidth;
+    uniform float uExposed;
 
     in vec3 vWorld;
     in vec3 vNormal;
@@ -256,7 +257,16 @@
           vec3 dusk = mix(lit * vec3(0.18, 0.24, 0.40), vec3(0.03, 0.05, 0.12), 0.35 * eclipse);
           lit = mix(lit, dusk, eclipse);
         }
-        vec3 outCol = mix(lit, uAir * (1.0 - 0.5 * eclipse), graze * 0.30 * (1.0 - uCloseBlend * 0.7));
+        // A field set in from each edge (uExposed, the share of the width
+        // beyond it): the strips past it hold no air to haze, and the field
+        // stands as a pale blue line at its foot.
+        float across = min(vUv.y, 1.0 - vUv.y);
+        float aired = uExposed > 0.0 && across < uExposed ? 0.0 : 1.0;
+        vec3 outCol = mix(lit, uAir * (1.0 - 0.5 * eclipse), aired * graze * 0.30 * (1.0 - uCloseBlend * 0.7));
+        if (uExposed > 0.0) {
+          float line = 1.0 - smoothstep(0.0, max(fwidth(across) * 1.5, 0.002), abs(across - uExposed));
+          outCol = mix(outCol, vec3(0.55, 0.82, 1.0), 0.85 * line);
+        }
         if (uHighlight > 0.01) {
           float rimEdge = smoothstep(0.38, 0.50, abs(vUv.y - 0.5));
           outCol = mix(outCol, uAccent, (0.14 + 0.36 * rimEdge) * uHighlight);
@@ -669,6 +679,7 @@
       uCasterNormal: rLoc('uCasterNormal'),
       uCasterGeom: rLoc('uCasterGeom'),
       uTargetHalfWidth: rLoc('uTargetHalfWidth'),
+      uExposed: rLoc('uExposed'),
     };
     const su = {
       uViewProj: sLoc('uViewProj'),
@@ -801,6 +812,7 @@
         if (!st) continue;
         gl.uniformMatrix4fv(ru.uModel, false, st.modelMat4);
         gl.uniform1f(ru.uTargetHalfWidth, st.ring.unitWidth * 0.5);
+        gl.uniform1f(ru.uExposed, Number(st.ring.exposed) || 0);
         const hi = i === hoveredIndex ? 1.0 : (i === selectedIndex ? 0.45 : 0.0);
         gl.uniform1f(ru.uHighlight, hi);
 

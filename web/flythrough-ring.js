@@ -53,6 +53,10 @@
       width: header.extent_m[1],
       rimHeight: Math.max(0, Number(ring.rim_height_m) || 0),
       airHolder: ring.air_holder || 'walls',
+      /* A field set in from each edge (world/ringworld.py airless): metres
+         in from the belt's edge, 0 where it stands at the edge. */
+      fieldInset: ring.air_holder === 'field'
+        ? Math.max(0, Math.min(Number(ring.field_inset_m) || 0, 0.4 * header.extent_m[1])) : 0,
       worn: Boolean(ring.wall_wear && ring.wall_wear !== 'none'),
       light: ring.light || 'central',
       daylight: Math.max(0, Math.min(1, Number(ring.daylight) || 0.5)),
@@ -60,6 +64,31 @@
       direction: ring.direction < 0 ? -1 : 1,
       cycleHours: Number(ring.cycle_hours) > 0 ? Number(ring.cycle_hours) : 24,
     };
+  }
+
+  /* The field set in from the edge on `side` (-1 north, 1 south): a sheet
+     standing `height` over the floor at z = side (W/2 - inset), all the way
+     round, and the points of its foot for a line. Null where the field
+     stands at the edge (no inset), or the air is held otherwise. */
+  function fieldSheet(ring, side, height, segments = 512, floorAt = null) {
+    if (!(ring.fieldInset > 0)) return null;
+    const z = side * (ring.width / 2 - ring.fieldInset);
+    const count = segments + 1;
+    const positions = new Float32Array(count * 2 * 3), foot = new Float32Array(count * 3);
+    const index = [];
+    for (let k = 0; k < count; k++) {
+      const x = -ring.circumference / 2 + ring.circumference * k / segments;
+      // The foot rides the ground (or the sea) along the field's line.
+      const base = floorAt ? Math.max(0, Number(floorAt(x, z)) || 0) : 0;
+      bend(ring, x, base, z, positions, k * 6);
+      bend(ring, x, base + height, z, positions, k * 6 + 3);
+      bend(ring, x, base, z, foot, k * 3);
+      if (k < segments) {
+        const a = 2 * k, b = a + 1, c = a + 2, d = a + 3;
+        index.push(a, c, b, b, c, d);
+      }
+    }
+    return { z, positions, index: new Uint32Array(index), foot };
   }
 
   /* x east brought into [-C/2, C/2): one place has one position. */
@@ -509,7 +538,7 @@
   return {
     TAU, PIECE, ARCS, SCREEN_RADIUS, PENUMBRA, CEILING, ARCH_EYE,
     ringOf, limits, wrapX, deltaX, angleOf, bend, unbend, frameAt, turn, bendMesh, cellToScene, sceneToCell,
-    chunkLayout, chunkSphere, sphereDistance, shoreDistance, wallStrip, cylinder, outline, ribbon,
+    chunkLayout, chunkSphere, sphereDistance, shoreDistance, wallStrip, fieldSheet, cylinder, outline, ribbon,
     clockOffset, litAt, lightAt, nightBands, starDirection, archElevation, archPose,
   };
 }));

@@ -1183,6 +1183,42 @@
         }
         group.add(roof);
       }
+      if (ring.fieldInset > 0) {
+        // The field set in from each edge: a faint sheet standing over its
+        // foot, a pale blue line along the foot, and beyond it the bare,
+        // airless strip the map picture paints (world/flat_world.py).
+        const field = new T.Group();
+        field.name = 'flythrough-field';
+        const sheetMaterial = new T.MeshBasicMaterial({color: 0x8cd2ff, transparent: true, opacity: 0.12,
+          side: T.DoubleSide, depthWrite: false});
+        const footMaterial = new T.ShaderMaterial({ vertexShader: RIM_VERTEX, fragmentShader: RIM_FRAGMENT,
+          transparent: true, depthWrite: false, uniforms: { uViewport: rimMaterial.uniforms.uViewport,
+            uWidth: { value: 2.0 }, uColour: { value: new T.Color(0.55, 0.82, 1.0) } } });
+        const rise = Math.min(rings.limits(ring).ceiling, Math.max(W * .02, 20000 * exaggeration()));
+        for (const side of [-1, 1]) {
+          const sheet = rings.fieldSheet(ring, side, rise, h.width - 1,
+            (x, z) => core.surfaceAt(ground, x, z, exaggeration()) + 2);
+          const shape = new T.BufferGeometry();
+          shape.setAttribute('position', new T.BufferAttribute(sheet.positions, 3));
+          shape.setIndex(new T.BufferAttribute(sheet.index, 1));
+          const curtain = new T.Mesh(shape, sheetMaterial);
+          curtain.frustumCulled = false;
+          curtain.renderOrder = 2;
+          field.add(curtain);
+          const band = rings.ribbon(sheet.foot);
+          const line = new T.BufferGeometry();
+          line.setAttribute('position', new T.BufferAttribute(band.positions, 3));
+          line.setAttribute('aNext', new T.BufferAttribute(band.next, 3));
+          line.setAttribute('aSide', new T.BufferAttribute(band.side, 1));
+          line.setIndex(new T.BufferAttribute(band.index, 1));
+          const foot = new T.Mesh(line, footMaterial);
+          foot.frustumCulled = false;
+          foot.renderOrder = 3;
+          field.add(foot);
+        }
+        field.userData.insetM = ring.fieldInset;
+        group.add(field);
+      }
       hull.name = 'flythrough-hull';
       group.add(hull);
       screens = [];

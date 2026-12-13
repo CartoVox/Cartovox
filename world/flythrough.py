@@ -481,6 +481,21 @@ def flat_payload(world_dir: str, nodes: Any = None) -> bytes:
         river = np.asarray(archive["is_river"], dtype=bool) if "is_river" in archive.files else None
     ring = str(getattr(cfg, "flat_edge", "")) == "ring"
     torus = str(getattr(cfg, "flat_edge", "")) == "torus"
+    space = None
+    if ring:
+        from .ringworld import saved_airless
+        space = saved_airless(world_dir, cfg)
+        if space is not None:
+            # A ring's sea beyond a field set in from its edges is frozen
+            # through (world/flat_climate.py): ice at the sea's level, worn
+            # with the map picture's ice, not water.
+            frozen = space & ~land
+            elevation = np.where(frozen, np.maximum(elevation, 0.0), elevation).astype(np.float32)
+            land = land | space
+            if lake is not None:
+                lake = lake & ~space
+            if river is not None:
+                river = river & ~space
     # A ring's floor closes east to west; a doughnut's sheet both ways.
     wrap = ring or torus
     rows, cols = elevation.shape
@@ -528,4 +543,7 @@ def flat_payload(world_dir: str, nodes: Any = None) -> bytes:
         }
         if cfg.ring_wall_wear != "none":
             header["ring"]["wall_wear"] = cfg.ring_wall_wear
+        if habitat.get("field_inset_km", 0) > 0:
+            # Where the field stands in from each edge (world/ringworld.py).
+            header["ring"]["field_inset_m"] = round(float(habitat["field_inset_km"]) * 1000.0, 3)
     return _pack(header, heights, classes, lines, river, lake, ~land)

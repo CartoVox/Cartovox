@@ -188,6 +188,15 @@
   }
 
   /* --- System normalization & gimbal ladder ----------------------------- */
+  /* The share of the belt's width beyond a field set in from each edge
+     (world/ringworld.py airless): 0 unless the field holds the air and
+     stands in from the edge; never more than the 0.4 the setting allows. */
+  function exposedShare(airHolder, insetKm, widthKm) {
+    const inset = Number(insetKm) || 0;
+    if (airHolder !== 'field' || !(inset > 0) || !(Number(widthKm) > 0)) return 0;
+    return clamp(inset / Number(widthKm), 0, 0.4);
+  }
+
   function normalizeRingEntry(raw, sourceIndex) {
     const radiusKm = Number(raw?.radius_km) > 0
       ? Number(raw.radius_km)
@@ -209,6 +218,7 @@
     const settings = raw?.settings || {};
     const cycleHours = Number(settings.ring_cycle_hours || spinRaw.cycle_hours || 24) || 24;
     const rimHeightM = Number(settings.ring_rim_height_m ?? 1000);
+    const airHolder = String(settings.ring_air_holder || 'walls');
     return {
       id: String(raw?.id || `ring-${sourceIndex + 1}`),
       name: String(raw?.name || raw?.id || `Ring ${sourceIndex + 1}`),
@@ -218,6 +228,8 @@
       width_km: widthKm,
       mapped_length_km: mappedLengthKm,
       rim_height_m: Number.isFinite(rimHeightM) ? Math.max(0, rimHeightM) : 1000,
+      air_holder: airHolder,
+      exposed: exposedShare(airHolder, settings.ring_field_inset_km, widthKm),
       plane: { tilt_deg: tiltDeg, node_deg: nodeDeg, precession_k: precessionK },
       spin: {
         hours: spinHours,
@@ -735,7 +747,7 @@
     quatIdentity, quatFromAxisAngle, quatMul, quatNorm, quatRotateVec,
     mat4Multiply, mat4Perspective, mat4LookAt, mat4FromAxes,
     zUpToGl, glToZUp, initialPlaneBasis,
-    prepareSystem, spinRateRadPerHour, evaluateSystem, ringSurfacePoint,
+    exposedShare, prepareSystem, spinRateRadPerHour, evaluateSystem, ringSurfacePoint,
     orbitalStarDirection, computeEclipseCasters, eclipseAttenuation,
     cameraRay, pickRing, pickPlanet, formatClockTime, formatSystemDate,
     ringTileForSpot, approachCamera,

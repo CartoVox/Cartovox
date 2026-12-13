@@ -405,3 +405,46 @@ def test_flythrough_terrace_treads_match_the_saved_profile(tmp_path):
     half_cell = width / (2 * header['cells'][1])
     assert result['inset'] == pytest.approx(
         [half_cell + step * .02 * width for step in (4, 4, 3, 3, 2, 2, 1, 1)], abs=.25)
+
+
+def test_a_field_set_in_from_the_edge_freezes_its_strip_and_reaches_the_viewer(tmp_path):
+    world = _ring_world(tmp_path / "inset", ring_air_holder="field")
+    config = json.loads((world / "world_config.json").read_text(encoding="utf-8"))
+    width_km = float(config["flat_height_km"])
+    config["ring_field_inset_km"] = round(width_km * 0.25, 3)
+    (world / "world_config.json").write_text(json.dumps(config), encoding="utf-8")
+    with np.load(world / "world_data.npz") as data:
+        saved = dict(data)
+    rows = saved["elevation"].shape[0]
+    saved["elevation"][0] = -500.0  # a sea out in the strip
+    saved["land"] = saved["elevation"] > 0
+    saved["flat_y_km"] = ((np.arange(rows) + 0.5) / rows - 0.5) * width_km
+    np.savez(world / "world_data.npz", **saved)
+    body = flythrough.flat_payload(str(world))
+    header, start = _header(body)
+    assert header["ring"]["field_inset_m"] == pytest.approx(width_km * 250.0)
+    across, down = header["width"], header["height"]
+    heights = np.frombuffer(body, dtype="<f4", count=across * down, offset=start).reshape(down, across)
+    water = np.frombuffer(body, dtype=np.uint8, count=across * down, offset=start + 4 * across * down).reshape(down, across)
+    # The strip's sea is ice: no water, nothing below sea level.
+    assert not water[0].any() and heights[0].min() >= 0.0
+    result = run_commonjs(RING, f'const header = {json.dumps(header)};' + r'''
+      const ring = api.ringOf(header);
+      const flat = api.fieldSheet({...ring, fieldInset: 0}, 1, 1000);
+      const sheets = [-1, 1].map(side => api.fieldSheet(ring, side, 1000, 8, () => 50));
+      const at = (sheet, k) => api.unbend(ring, ...sheet.positions.slice(3 * k, 3 * k + 3));
+      return {inset: ring.fieldInset, none: flat === null,
+              zs: sheets.map(s => s.z), foot: at(sheets[0], 0), top: at(sheets[0], 1),
+              feet: sheets[1].foot.length / 3, triangles: sheets[1].index.length / 3};
+    ''')
+    width_m = header["extent_m"][1]
+    assert result["inset"] == pytest.approx(width_km * 250.0) and result["none"]
+    assert result["zs"] == pytest.approx([-(width_m / 2 - result["inset"]), width_m / 2 - result["inset"]])
+    assert result["foot"]["y"] == pytest.approx(50, abs=1)  # float32 at ring radius
+    assert result["top"]["y"] == pytest.approx(1050, abs=1)
+    assert result["feet"] == 9 and result["triangles"] == 16
+    # A field without an inset, or walls, carries none.
+    config["ring_air_holder"] = "walls"
+    (world / "world_config.json").write_text(json.dumps(config), encoding="utf-8")
+    header, _start = _header(flythrough.flat_payload(str(world)))
+    assert "field_inset_m" not in header["ring"]
