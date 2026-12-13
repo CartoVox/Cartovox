@@ -480,3 +480,16 @@ def test_project_backup_finishing_during_foundry_capture_is_not_a_world_edit(sav
     built = module.build(saved)
     assert (saved / project_backup.BACKUP_FILENAME).is_file()
     assert content(built)[0].testzip() is None
+
+
+def test_finishing_a_backup_during_foundry_export_keeps_the_snapshot(saved, monkeypatch):
+    from world.project_backup import export_project_backup
+
+    calendars = module._calendars
+
+    def backup_mid_capture(*args):
+        assert Path(export_project_backup(str(saved))).is_file()
+        return calendars(*args)
+
+    monkeypatch.setattr(module, "_calendars", backup_mid_capture)
+    assert module.build(saved)["zip"].startswith(b"PK")
