@@ -115,6 +115,25 @@ def _run_with_laea(script):
                 + script)
 
 
+def test_a_closer_map_of_a_sheet_measures_straight_km_and_names_no_parallel():
+    # A flat world's continent map 60 degrees up its sheet (menu audit, 1.2):
+    # the bar read "at 60 N" and, along the sphere's parallel, a sixth too few km.
+    # On the sheet a cell is cell_km wherever it is, as on the World map.
+    result = _run_with_laea("""
+      const sheet = { width_km: 24000, height_km: 12000, wraps: false };
+      const frame = { lat0: 60, lon0: 20, radius_km: 6371, cell_km: 6, width: 600, height: 600,
+        x_min_km: -1800, y_max_km: 1800, sheet };
+      const camera = { cx: 300, cy: 300, scale: 1.5 };
+      const flat = viewer.frameScale(laea, geometry, frame, camera, 900, 600, 40, sheet);
+      const sphere = viewer.frameScale(laea, geometry, frame, camera, 900, 600);
+      process.stdout.write(JSON.stringify({ flat, sphere, at: scale.formatParallel(flat.lat) }));
+    """)
+    assert result["flat"]["kmPerPixel"] == pytest.approx(6 / 1.5, rel=1e-6)
+    assert result["flat"]["lat"] is None  # NaN: no parallel on a sheet
+    assert result["at"] == ""
+    assert result["sphere"]["kmPerPixel"] < 6 / 1.5 * 0.9
+
+
 def test_a_continent_or_region_map_measures_on_its_own_frame():
     # A 50-mile region's 40 m frame, 2,000 cells across, centred on its
     # projection centre: at 2.5 screen pixels a cell the bar reads 16 m a

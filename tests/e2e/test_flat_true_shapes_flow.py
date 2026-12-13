@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 
 import pytest
+from playwright.sync_api import expect
 
 from e2e.map_shell import SCULPT
 
@@ -288,3 +289,24 @@ def test_an_island_moved_on_a_rings_continent_map_keeps_its_shape(atlas_page):
     assert set_down.sum() == int(island.sum())
     rows, cols = np.nonzero(set_down)
     assert cols.mean() - np.nonzero(island)[1].mean() == pytest.approx(40, abs=1.5)
+
+
+@pytest.mark.viewports("desktop", "minimum")
+def test_a_rings_continent_map_scale_names_no_parallel(atlas_page):
+    # Menu audit (1.2): the bar on a ring's continent map read "at the
+    # equator", a globe's words, while the World map's own sheet names none.
+    # It is measured in straight km on the sheet, as True size is.
+    page = atlas_page.page
+    _world_dir, number = _build(RING_ID)
+    _open(atlas_page, RING_ID, number)
+    scale = page.locator("#map-distance-scale")
+    expect(scale).to_be_visible()
+    expect(scale.locator(".map-distance-at")).to_have_text("")
+    read = page.evaluate("""() => {
+      const maps = AtlasContinentMaps.instance;
+      const canvas = document.getElementById('continent-canvas').getBoundingClientRect();
+      const y = canvas.top + canvas.height / 2, x = canvas.left + canvas.width / 2;
+      const step = AtlasMapGeometry.groundOffsetKm(maps.placeAt(x - 50, y), maps.placeAt(x + 50, y));
+      return { bar: AtlasMapScale.instance.reading().kmPerPixel, ground: Math.hypot(step.east, step.north) / 100 };
+    }""")
+    assert read["bar"] == pytest.approx(read["ground"], rel=0.01), read

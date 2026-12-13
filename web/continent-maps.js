@@ -609,9 +609,13 @@
      side of the middle are read back to degrees on the frame, so its own
      scale there is in it: cell_km / scale at the frame's centre, a little
      more or less away from it. Null when the probe leaves the frame's
-     reach. */
-  function frameScale(laea, geometry, frame, camera, width, height, probe = 40) {
-    if (!laea || !geometry || !frame || !camera || !(camera.scale > 0) || !(frame.radius_km > 0)) return null;
+     reach. On a flat world's, a ring's or a torus's sheet (`sheet`,
+     map-geometry.js groundSheet) the two points are straight km apart and
+     there is no parallel to name, as on the World map's own sheet
+     (flat-world-map.js sheetMeasure). */
+  function frameScale(laea, geometry, frame, camera, width, height, probe = 40, sheet = null) {
+    if (!laea || !geometry || !frame || !camera || !(camera.scale > 0)) return null;
+    if (!sheet && !(frame.radius_km > 0)) return null;
     const at = (x, y) => laea.fromFraction(frame, (camera.cx + (x - width / 2) / camera.scale) / frame.width,
       (camera.cy + (y - height / 2) / camera.scale) / frame.height);
     const centre = at(width / 2, height / 2);
@@ -620,8 +624,10 @@
       const west = at(width / 2 - reach, height / 2);
       const east = at(width / 2 + reach, height / 2);
       if (!west || !east) continue;
-      const km = geometry.greatCircleDistanceKm(west, east, frame.radius_km);
-      if (km > 0) return { kmPerPixel: km / (2 * reach), lat: centre.lat };
+      const step = sheet ? geometry.groundOffsetKm?.(west, east, sheet) : null;
+      const km = sheet ? (step ? Math.hypot(step.east, step.north) : 0)
+        : geometry.greatCircleDistanceKm(west, east, frame.radius_km);
+      if (km > 0) return { kmPerPixel: km / (2 * reach), lat: sheet ? NaN : centre.lat };
     }
     return null;
   }
@@ -3179,8 +3185,9 @@
       // with no parallel to name.
       if (open.info.disc) return { kmPerPixel: open.info.frame.cell_km / open.camera.scale, lat: NaN };
       const { width, height } = size();
+      const sheet = open.info.frame?.sheet ? win.AtlasMapGeometry?.groundSheet?.() || null : null;
       return frameScale(laea(), win.AtlasMapGeometry, open.info.frame, open.camera,
-        width, height, Math.min(40, width / 4));
+        width, height, Math.min(40, width / 4), sheet);
     }
 
     function close() {
