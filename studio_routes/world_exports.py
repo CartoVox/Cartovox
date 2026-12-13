@@ -196,7 +196,11 @@ def get_heightmap(world_id: str, world_dir: str, query: Query,
     try:
         if _query_value(query, "format") == "rebuild":
             from world.terrain_snapshot import export
-            return FileResponse(export(world_dir, preserve_world=_query_value(query, "preserve_world") != "0"), download_name=f"{_stem(world_dir)}_rebuild-map.npz",
+            from world.flat_library import is_flat_world
+            # Sheets keep different simulation records. Their portable
+            # foundation contains the ground, never a globe's replay data.
+            preserve = not is_flat_world(world_dir) and _query_value(query, "preserve_world") != "0"
+            return FileResponse(export(world_dir, preserve_world=preserve), download_name=f"{_stem(world_dir)}_rebuild-map.npz",
                                 content_type="application/octet-stream")
         from world.heightmap import export_heightmap
         ground = _query_value(query, "ground", "surface") or "surface"

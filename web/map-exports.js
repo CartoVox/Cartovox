@@ -634,6 +634,29 @@
         return null;
       }
 
+      function sheetWorld() {
+        return Boolean(state.activeWorldData?.flat_world || globalThis.AtlasFlatSheet);
+      }
+
+      function syncSheetExports(menu) {
+        const flat = sheetWorld();
+        const turn = node('btn-dl-planet-turntable');
+        if (turn) turn.hidden = flat;
+        for (const shortcut of menu.querySelectorAll?.('[data-export-format="btn-dl-planet-turntable"]') || []) {
+          shortcut.hidden = flat;
+        }
+        const tip = flat ? t('Save only the terrain. Importing it simulates a new world. Use Project backup to keep this world.')
+          : t('Download saved terrain, edits, rivers, settlements and lore to recreate this world through Import a map.');
+        for (const item of menu.querySelectorAll?.('#btn-dl-rebuild-map, [data-export-format="btn-dl-rebuild-map"]') || []) {
+          item.dataset.tip = tip;
+          const title = item.querySelector('.export-item-title');
+          if (title) {
+            title.dataset.i18n = flat ? 'Rebuild map (terrain only)' : 'Rebuild map';
+            title.textContent = t(title.dataset.i18n);
+          }
+        }
+      }
+
       function toggleMenu(event) {
         event?.stopPropagation?.();
         const menu = node('export-dropdown-menu');
@@ -641,6 +664,7 @@
         if (!menu?.classList) return;
         const opening = menu.classList.contains('hidden');
         if (opening) {
+          syncSheetExports(menu);
           for (const fold of menu.querySelectorAll?.('details[name="export-intent"][open]') || []) fold.open = false;
           offerViewSvg();
           offerIceBed();
@@ -2094,6 +2118,10 @@
          globe turned once round, its panel over the map as Large map's. */
       function openTurntable(event) {
         event?.preventDefault?.();
+        if (sheetWorld() || globalThis.AtlasContinentMaps?.instance?.disc?.()) {
+          announce('unavailable', t('Spinning globe'), t('Open a globe world to export a spinning globe.'));
+          return null;
+        }
         const worldId = requireWorld(t('A spinning globe needs a saved world'),
           t('Open or generate a committed world before exporting a spinning globe.'));
         const host = node('map-viewport');
@@ -2109,8 +2137,8 @@
             worldId: () => state.activeWorldId, worldName: () => state.activeWorldData?.name, request,
           });
         }
-        const panel = turntable.open();
-        Object.assign(panel.style, { top: '56px', maxHeight: 'calc(100% - 72px)' });
+        // The dock places this panel below the measured task rail.
+        turntable.open();
         return turntable;
       }
 

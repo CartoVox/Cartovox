@@ -98,9 +98,18 @@
     const host = dialog();
     if (!host || host.open) return;
     syncRingSystem();
+    const note = doc.getElementById('import-export-why-rebuild');
+    if (note) {
+      note.dataset.i18n = root.AtlasFlatSheet
+        ? 'Save only the terrain. Importing it simulates a new world. Use Project backup to keep this world.'
+        : "The simulator's own pack. Bring the world back with the project backup.";
+      note.textContent = t(note.dataset.i18n);
+    }
     const ticks = new Set(options.ticks || []);
     for (const box of host.querySelectorAll('input[data-kind]')) {
-      box.checked = ticks.has(box.dataset.kind);
+      const noGlobe = box.dataset.kind === 'turntable' && Boolean(root.AtlasFlatSheet);
+      if (box.dataset.kind === 'turntable') box.closest('label').hidden = noGlobe;
+      box.checked = !noGlobe && ticks.has(box.dataset.kind);
     }
     if (options.returnFocus) host.dataset.returnFocus = options.returnFocus;
     else delete host.dataset.returnFocus;

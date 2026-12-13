@@ -38,3 +38,17 @@ def test_torus_sky_uses_local_hour_and_self_shadow(torus):
     assert not sun(0, 0)["visible"]
     inside = sun(90, 0)
     assert inside["altitude_deg"] > 89 and not inside["visible"]
+
+
+def test_flat_rebuild_is_a_terrain_only_snapshot(torus):
+    import numpy as np
+    from pathlib import Path
+    from studio_routes.world_exports import get_heightmap
+    from world.world_reproduction import MEMBER
+
+    response = get_heightmap("torus", torus, {"format": ["rebuild"]}, {})
+    assert response.status == 200
+    with np.load(response.path) as saved, np.load(Path(torus) / "world_data.npz") as original:
+        assert MEMBER not in saved.files
+        np.testing.assert_array_equal(saved["elevation"], original["elevation"])
+        np.testing.assert_array_equal(saved["authored_land"], original["land"])
