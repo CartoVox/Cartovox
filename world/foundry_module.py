@@ -100,7 +100,10 @@ def _text(value):
     return html.escape(str(value or ''), quote=True)
 
 
-def _world_stamp(root, owner):
+def _world_stamp(root, owner=None):
+    # ``owner`` is the body whose world.json holds the revision (a planet+ring
+    # planet's own folder); the VTT exports stamp the world folder alone.
+    owner = root if owner is None else owner
     from .regional_refinement_settings import CACHE_DIR
     from .storage import BACKUP_FILES, EXPORT_FILES
     # Publishing a sibling download can replace a root file during capture.
