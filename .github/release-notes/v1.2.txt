@@ -69,6 +69,10 @@ CartoVox 1.2 follows CartoVox 1.1.5, released on 7 December 2026.
 - Ring Create's globe picker keeps the A and B labels readable at the globe's edge, shows the belt at its true width so you can see what ends up in the ring, and lets you place the seam with a click.
 - Reopening a saved ring as a variant now keeps every setting you chose.
 - A ring held by a transparent field can set the field in from the belt's edges (Ring Create and Edit world setup, in km or miles). The ground beyond it is exposed to space: airless, frozen and bare, around -40 to -60 °C a year with nights near -165 °C. No rain, rivers, towns, roads or realms reach it, its sea is frozen solid, and the maps, cross-section, 3D views, almanac and World facts all show where the air stops. Because the air can no longer spread heat and draw water from those edges, the belt inside can run warmer and drier. Rings with the field at the edge build exactly as before.
+- Continent and region maps of a ring with its field set in now show the strip beyond the field too: bare rock and sea ice in Relief, and a grey band off the scale in Temperature, so the air's own range is spread across the colours instead of being squashed by the cold of space. No water, rivers or lakes run on the strip at any detail, region close-ups keep the air's rain and the vacuum's cold on their own sides of the field, and the field's line shows in Explore in 3D and the System view.
+- Continent maps of a ring or flat world that were framed past the end of the sheet now read Out of date; Update redraws them cleanly and keeps their names, sculpting and places.
+- A ring continent's roads and sea lanes no longer draw straight lines across the whole map where they cross the far side of the ring.
+- A button that is switched off and back on gets its screen-reader description back.
 
 ## Map looks
 
