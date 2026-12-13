@@ -52,6 +52,12 @@ def test_parchment_repaints_world_continent_and_region(atlas_page):
         if menu.get_attribute("open") is None:
             menu.locator("summary").first.click()
 
+        for selector in ("#map-planet-palette-select", "#map-meridian-control"):
+            if scope == "world":
+                expect(page.locator(selector)).to_be_visible()
+            else:
+                expect(page.locator(selector)).to_be_hidden()
+
         def verify_look():
             source = "#active-map-img" if scope == "world" else "#continent-canvas"
             camera = page.evaluate(capture)
