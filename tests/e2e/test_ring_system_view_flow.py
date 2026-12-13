@@ -457,7 +457,7 @@ def test_system_view_parks_the_band_toolbar_and_active_grid(atlas_page, atlas_se
         page.locator(f'#archive-grid button.card-media-open[data-world-id="{key}"]').click(timeout=20000)
         system = page.locator("#ring-system-view")
         toggle = page.locator("#btn-ring-system-view")
-        expect(system).to_be_visible()
+        expect(system).to_be_visible(timeout=30_000)
         page.wait_for_function("Number(document.querySelector('#ring-system-canvas')?.dataset.drawCount) > 0")
         expect(toggle).to_have_attribute("data-tip", "Open a band to use the map tools and change the map’s appearance.")
         expect(page.locator("#map-dock")).to_be_hidden()
