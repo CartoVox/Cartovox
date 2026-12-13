@@ -1003,6 +1003,9 @@ def paint_stamp(world_dir: str) -> tuple:
 def view_source_stamp(world_dir: str, view: str) -> tuple:
     """Saved inputs to the catalogue painter and its choice of colours."""
     stamp = paint_stamp(world_dir)
+    if view == "realms":
+        from .presentation import load_presentation
+        return stamp + (load_presentation(world_dir).get("realm_palette"),)
     if view == "species_ranges":
         from .freshness import stat_stamp
         return stamp + stat_stamp(os.path.join(world_dir, "world_config.json"))

@@ -2565,7 +2565,7 @@
         info: body, view: catalogue?.view || 'relief', season: catalogue?.season || null,
         // The map's own frame, or a reprojected sheet of it (and that sheet).
         projection: (!body.disc && !body.frame?.sheet && catalogue?.projection) || 'laea', sheet: null,
-        overlays: { labels: true, places: true, borders: true, roads: true, rivers: true },
+        overlays: { labels: true, places: true, borders: true, roads: true },
         tiles: tileStore(), coasts: new Map(), shown: new Map(), places: null, lines: null, cities: null,
         // Each view's key as its tiles draw it, by view, season and choices.
         keys: new Map(),
@@ -3488,7 +3488,9 @@
        Satellite look's ground) is a new picture. */
     function appearanceQuery() {
       const revision = appState().mapPresentation?.appearance_revision;
-      return revision ? `&appearance=${encodeURIComponent(revision)}` : '';
+      const realms = appState().mapPresentation?.realm_palette_revision;
+      return (revision ? `&appearance=${encodeURIComponent(revision)}` : '')
+        + (realms ? `&realm_palette_revision=${encodeURIComponent(realms)}` : '');
     }
 
     /* The open map's tile pictures (`open.tiles`): each asked for by the
@@ -5155,7 +5157,7 @@
       const lines = open.lines;
       if (!lines) return;
       const zoom = Math.max(1, open.camera.scale / open.camera.fit);
-      if (open.overlays.rivers) {
+      if (appState().mapPresentation?.rivers !== false) {
         const framePixels = Math.max(open.info.frame.width, open.info.frame.height) * open.camera.scale;
         const riverZoom = open.region ? framePixels / RIVER_REFERENCE_PX : zoom;
         ctx.strokeStyle = 'rgba(54, 118, 178, 0.9)';
@@ -6407,11 +6409,8 @@
           planetKey = '';
           syncPlanet();
         },
-        rivers: () => {
-          open.overlays.rivers = !open.overlays.rivers;
-          syncShell();
-          draw();
-        },
+        // Rivers belongs to the saved presentation. Let the click reach
+        // map-catalog.js, which also redraws this map on map-look-changed.
         find: () => toggleFind(),
         // Render Studio draws this map's own sheet: its ground, names and
         // lines at its own detail, a look for the picture, a live preview.
@@ -6433,7 +6432,6 @@
       const shell = win.AtlasMapShell?.instance;
       if (!shell || !open) return;
       shell.press('btn-map-split', Boolean(open.compare));
-      shell.press('btn-map-rivers', open.overlays.rivers);
       shell.press('btn-map-minimap', locatorShown());
     }
 

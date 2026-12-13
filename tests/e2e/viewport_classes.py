@@ -175,6 +175,7 @@ LAYOUT = frozenset({
     "test_seasonal_plates_flow.py",
     "test_export_menu_fits_flow.py",
     "test_first_run_why_flow.py",
+    "test_flat_appearance_flow.py",
     "test_foundry_module_flow.py",
     "test_free_reader_flow.py",
     "test_generated_geography_mentions_flow.py",

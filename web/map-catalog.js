@@ -1954,6 +1954,17 @@
         globalThis.AtlasMapNameStyle?.controls(doc, presentation?.map_names, disabled);
         const styleSelect = node('map-style-select');
         const options = presentation?.style_options || [];
+        // A picture-only sheet has lettering, but no fields for the painters.
+        // A sheet with no settlement layer cannot take even a saved realm ramp.
+        const sheet = presentation?.projection === 'flat_sheet';
+        const noGround = sheet && !options.length;
+        for (const id of ['map-style-select', 'map-planet-palette-select', 'map-shallows-select']) {
+          node(id)?.closest?.('label')?.toggleAttribute?.('hidden', noGround);
+        }
+        node('map-realm-palette-select')?.closest?.('label')?.toggleAttribute?.(
+          'hidden', sheet && presentation.can_colour_realms === false);
+        doc.querySelector?.('[data-look-gallery-for="map-style-select"]')?.toggleAttribute?.('hidden', noGround);
+        node('btn-map-rivers')?.toggleAttribute?.('hidden', noGround);
         if (styleSelect) {
           styleSelect.disabled = disabled || !options.length;
           styleSelect.innerHTML = options.map(option =>
@@ -2426,6 +2437,7 @@
               else delete catalog.presentation.graticule;
             }
             const previousLook = state.mapPresentation?.appearance_revision;
+            const previousRealms = state.mapPresentation?.realm_palette_revision;
             state.mapPresentation = catalog.presentation || null;
             syncProjectionControl();
             if (state.mapEvidenceFilter !== 'all'
@@ -2448,7 +2460,8 @@
               ? state.mapCatalog.find(view => view.id === state.activeLayer) : null;
             state.mapCatalog = resolved.views;
             state.mapCatalogGroups = resolved.groups;
-            if (win.CustomEvent && state.mapPresentation?.appearance_revision !== previousLook) {
+            if (win.CustomEvent && (state.mapPresentation?.appearance_revision !== previousLook
+                || state.mapPresentation?.realm_palette_revision !== previousRealms)) {
               doc.dispatchEvent?.(new win.CustomEvent('cartovox:map-look-changed', { detail: { worldId } }));
             }
             const selected = resolved.selected;
