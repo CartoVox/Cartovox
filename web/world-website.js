@@ -109,12 +109,7 @@
       try {
         const res = await globalThis.fetch(
           `/api/worlds/${encodeURIComponent(worldId)}/export/world-website?${params()}`);
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          throw new Error(globalThis.AtlasInterfaceLanguage?.say?.(data.i18n?.error, data.error)
-            || data.error || t('Could not export the world website.'));
-        }
-        const blob = await res.blob();
+        const blob = await globalThis.AtlasHelpers.binaryExport(res, t('Could not export the world website.'));
         const url = globalThis.URL.createObjectURL(blob);
         try {
           const a = doc.createElement('a');

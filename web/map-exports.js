@@ -16,7 +16,10 @@
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
-    const SHEET_EXCLUSIONS = new Set(['btn-dl-gpkg', 'btn-dl-fgu-module', 'btn-dl-owlbear-pack', 'btn-dl-roll20-pack']);
+    const SHEET_EXCLUSIONS = new Set([
+      'btn-dl-gpkg', 'btn-dl-fgu-module', 'btn-dl-owlbear-pack', 'btn-dl-roll20-pack',
+      'btn-dl-world-website', 'btn-dl-world-bible', 'btn-dl-treasure-map', 'btn-dl-engine-pack',
+    ]);
 
     const LAYER_PRESETS = Object.freeze({
       blender: ['heightmap', 'land', 'sea', 'water', 'biome', 'night-lights', 'hillshade'],
@@ -675,12 +678,16 @@
           for (const fold of menu.querySelectorAll?.('details[name="export-intent"][open]') || []) fold.open = false;
           offerViewSvg();
           offerIceBed();
-          const tableNote = node('export-intent-table-note');
-          if (tableNote) {
-            const key = state.activeWorldData?.flat_world ? 'Hex maps and Foundry modules.'
-              : 'Hex maps and modules for Foundry, Fantasy Grounds, Owlbear Rodeo and Roll20.';
-            tableNote.dataset.i18n = key;
-            tableNote.textContent = t(key);
+          for (const [id, sheetNote, worldNote] of [
+            ['export-intent-table-note', 'Hex maps and Foundry modules.',
+              'Hex maps and modules for Foundry, Fantasy Grounds, Owlbear Rodeo and Roll20.'],
+            ['export-intent-share-note', 'Export seasonal plates', 'A website, a book or a turning globe to show others.'],
+          ]) {
+            const note = node(id);
+            if (!note) continue;
+            const key = state.activeWorldData?.flat_world ? sheetNote : worldNote;
+            note.dataset.i18n = key;
+            note.textContent = t(key);
           }
           // These shortcuts must follow their All formats controls even
           // while the enclosing details element is closed.
@@ -3129,11 +3136,8 @@
               announce('failed', 'VTT export paused', 'Save the pending map edits before exporting.'); return false;
             }
             const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/export/vtt-map?${query}`);
-            if (!response.ok) {
-              let reason = ''; try { reason = (await response.json()).error; } catch (_) { /* Transport fallback. */ }
-              throw Error(reason || t('The server answered {status}.', { status: response.status }));
-            }
-            const url = urlApi.createObjectURL(await response.blob());
+            const blob = await Helpers.binaryExport(response, t('The server answered {status}.', { status: response.status }));
+            const url = urlApi.createObjectURL(blob);
             const served = attachmentName(response, format === 'atlas' ? `${worldId}.atlas-collection.zip` : `${worldId}_${format}_map.zip`);
             try { const link = doc.createElement('a'); link.href = url; link.download = served; link.click(); }
             finally { urlApi.revokeObjectURL(url); }
@@ -3353,12 +3357,7 @@
         try {
           await trackWork(async () => {
             const response = await request(`/api/worlds/${worldId}/treasure-map?${query}`);
-            if (!response.ok) {
-              let message = t('The treasure map could not be drawn.');
-              try { message = (await response.json()).error || message; } catch (_) {}
-              throw new Error(message);
-            }
-            const blob = await response.blob();
+            const blob = await Helpers.binaryExport(response, t('The treasure map could not be drawn.'));
             const href = urlApi.createObjectURL(blob);
             try {
               const link = doc.createElement('a');
@@ -3417,12 +3416,7 @@
         try {
           await exportWork('the World Bible', async () => {
             const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/export/world-bible?${query}`);
-            if (!response.ok) {
-              const body = await response.json().catch(() => ({}));
-              throw Error(globalThis.AtlasInterfaceLanguage?.say(body.i18n?.error, body.error)
-                || t('Could not bind the World Bible.'));
-            }
-            const blob = await response.blob();
+            const blob = await Helpers.binaryExport(response, t('Could not bind the World Bible.'));
             const href = urlApi.createObjectURL(blob);
             try {
               const link = doc.createElement('a');
@@ -3469,8 +3463,7 @@
           if (worldId !== state.activeWorldId) return;
           await exportWork('the offline web map', async () => {
             const response = await request(`${base}?${query}`);
-            if (!response.ok) throw Error(await errorMessage(response));
-            const blob = await response.blob();
+            const blob = await Helpers.binaryExport(response, t('Could not export the web map.'));
             const href = urlApi.createObjectURL(blob);
             try {
               const link = doc.createElement('a');
@@ -3817,12 +3810,7 @@
           const response = await request(
             `/api/worlds/${worldId}/export/atlas_pdf?page=${encodeURIComponent(page)}`
               + `&labels=${labels}&edges=${edges}&colour=${colour}${completed ? `&saved=1&source_fingerprint=${encodeURIComponent(completed.source_fingerprint)}` : ''}${options.allowOlder ? '&allow_older=1' : ''}`);
-          if (!response.ok) {
-            let message = 'The PDF could not be created';
-            try { message = (await response.json()).error || message; } catch (_) {}
-            throw new Error(message);
-          }
-          const blob = await response.blob();
+          const blob = await Helpers.binaryExport(response, t('The PDF could not be created.'));
           if (!initialized || version !== pdfExportVersion) return false;
           const href = urlApi.createObjectURL(blob);
           const link = doc.createElement?.('a');

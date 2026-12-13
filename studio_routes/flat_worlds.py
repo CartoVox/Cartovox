@@ -969,7 +969,9 @@ def intercept(family: str, routes: Iterable[Any], path: str, method: str | None,
         if sheet_dir is not None:
             return ScopedSheet(world_id, sheet_dir)
         return None
-    if family in READ_FAMILIES:
+    # The treasure map's location picker and its image share a read URL.
+    download = family == "world_read" and tail == "treasure-map" and not query_flag(query or {}, "spots")
+    if family in READ_FAMILIES and not download:
         return JsonResponse(unavailable(), 200)
     return JsonResponse({
         **error_body(Text("Flat worlds are experimental: this is not on a flat world yet.")),

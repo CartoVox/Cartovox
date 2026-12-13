@@ -536,7 +536,8 @@ def test_saved_views_reach_both_sheet_handlers(flat_world):
     assert intercept("world_actions", WORLD_ACTION_ROUTES, path, None, root, body={}) is None
 
 
-@pytest.mark.parametrize("kind", ["gpkg", "fgu-module", "owlbear-pack", "roll20-pack", "kml"])
+@pytest.mark.parametrize("kind", ["gpkg", "fgu-module", "owlbear-pack", "roll20-pack", "kml",
+                                   "world-website", "world-bible", "engine-pack"])
 def test_unsupported_sheet_downloads_are_never_successful_files(flat_world, kind):
     from studio_routes.flat_worlds import intercept
     from studio_routes.world_exports import WORLD_EXPORT_ROUTES
@@ -545,3 +546,15 @@ def test_unsupported_sheet_downloads_are_never_successful_files(flat_world, kind
     response = intercept("world_exports", WORLD_EXPORT_ROUTES, path, None, os.path.dirname(flat_world))
     assert 400 <= response.status < 500
     assert response.body["available"] is False and response.body["error"]
+
+
+def test_sheet_treasure_map_refuses_only_the_download(flat_world):
+    from studio_routes.flat_worlds import intercept
+    from studio_routes.world_read import WORLD_READ_ROUTES
+
+    path = "/api/worlds/flat-one/treasure-map"
+    root = os.path.dirname(flat_world)
+    places = intercept("world_read", WORLD_READ_ROUTES, path, None, root, query={"spots": ["1"]})
+    assert places.status == 200 and places.body["available"] is False
+    image = intercept("world_read", WORLD_READ_ROUTES, path, None, root, query={"format": ["png"]})
+    assert image.status == 409 and image.body["available"] is False

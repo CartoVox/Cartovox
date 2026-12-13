@@ -190,15 +190,16 @@ def _check_sheet_exports(page):
     from tests.e2e.map_shell import EXPORT, open_world_export_formats
 
     page.locator(EXPORT).click()
-    for trigger, unavailable in (("table", ["fgu-module", "owlbear-pack", "roll20-pack"]),
-                                 ("engine", ["gpkg"])):
+    for trigger, unavailable in (("share", ["world-website", "world-bible"]),
+                                 ("table", ["fgu-module", "owlbear-pack", "roll20-pack"]),
+                                 ("engine", ["gpkg", "engine-pack"])):
         page.locator(f"#export-intent-{trigger}").click()
         for key in unavailable:
             expect(page.locator(f'[data-export-format="btn-dl-{key}"]')).to_be_hidden()
     page.locator('[data-export-format="btn-dl-layer-zip"]').click()
     dialog = page.locator("#import-export-page")
     expect(dialog).to_be_visible()
-    for key in ("gpkg", "fgu", "owlbear", "roll20"):
+    for key in ("gpkg", "fgu", "owlbear", "roll20", "website", "bible", "treasure", "engine"):
         box = dialog.locator(f'[data-kind="{key}"]')
         expect(box).to_be_disabled()
         expect(box.locator("..")).to_have_attribute("data-tip", "Not on flat worlds yet")
