@@ -1,5 +1,6 @@
 """Sheet appearance survives both catalogue refreshes and reopening the world."""
 import hashlib
+import time
 
 import pytest
 from playwright.sync_api import expect
@@ -21,7 +22,7 @@ def _sheet(atlas_page, kind):
     from world.manager import rebuild_index
     from world.manifest import ensure_manifest, read_json, record_revision
     from world.planar_grid import measuring
-    from world.region_generation import generate as generate_region
+    from world.region_generation import generate as generate_region, level_fields
     from world.region_maps import create_region
     from world.ringworld import settings
 
@@ -38,11 +39,16 @@ def _sheet(atlas_page, kind):
     with measuring(sheet_for(str(world))):
         number = list_continents(str(world))["continents"][0]["number"]
         generate(str(world), number, workers=1)
+        # A port, so the region's frame holds a shore for Shallows to show:
+        # the first town can sit far inland (all land on some builds).
         town = next(row for row in catalogue(str(world), number)["places"]
-                    if row["class"] in {"capital", "city", "town"} and abs(row["lat"]) < 60)
+                    if row["class"] in {"capital", "city", "town"} and row["port"]
+                    and abs(row["lat"]) < 60)
         region = create_region(str(world), {"kind": "centre", "lat": town["lat"], "lon": town["lon"],
-                                            "width": 500, "height": 500, "unit": "km"}, "Inland")["id"]
+                                            "width": 500, "height": 500, "unit": "km"}, "Harbour")["id"]
         generate_region(str(world), region, "standard", workers=1)
+        land = level_fields(str(world), region, "standard", ["land"], step=0)["land"] > 0
+        assert 0.05 < land.mean() < 0.95, ("the region must show sea and land", kind, land.mean())
     save(str(world), [{"kind": "realms", "name": "Orchard", "id": "orchard", "colours": ["#e30046", "#1ee995"]}])
     rebuild_index()
     return world, number, region
@@ -102,6 +108,11 @@ def test_sheet_appearance(atlas_page, kind, monkeypatch):
             expect(locator).to_have_attribute("aria-pressed", choice)
         else:
             expect(locator).to_have_value(choice)
+        # A repaint lands after the save answers; give it the time a tile
+        # rebuild takes on a loaded machine before calling it unchanged.
+        deadline = time.monotonic() + 30
+        while before == pixels() and time.monotonic() < deadline:
+            page.wait_for_timeout(500)
         assert before != pixels(), (kind, control, choice)
 
     def check(style, shallows, rivers, palette):
