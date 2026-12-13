@@ -546,3 +546,53 @@ def test_viewer_apply_waits_rejects_duplicates_and_discards_edited_or_reopened_r
     assert 'retry me' in result['failureStatus']
     assert result['regionCurrent'] is False and result['changedRegions'] is False
     assert result['pending'] == 0
+
+
+def test_closing_a_trace_whose_draft_cannot_be_saved_asks_and_still_closes():
+    # A tester's local service stopped answering mid-trace: every draft save
+    # failed with "Failed to fetch", and the window's X waited on that save,
+    # so the trace window would not close and the map could not be built.
+    # Closing now asks once -- save a draft file, close without one, or stay
+    # -- and a draft file already saved for this trace closes straight away.
+    result = _run("""
+      const nodes={};
+      const node=id=>nodes[id]||(nodes[id]={id,textContent:'',innerHTML:'',disabled:false,style:{},
+        hidden:false,listeners:{},classList:{add(){},remove(){},toggle(){},contains(){return false;}},
+        setAttribute(){},getBoundingClientRect(){return {left:0,top:0,width:800,height:500};},
+        addEventListener(type,handler){this.listeners[type]=handler;},removeEventListener(){},
+        getContext(){return new Proxy({},{get:()=>()=>{}});}});
+      const document={getElementById:node,addEventListener(type,handler){node('doc').listeners[type]=handler;},
+        removeEventListener(){}};
+      class Image{set src(value){this.width=400;this.height=200;setTimeout(()=>this.onload?.(),0);}}
+      const asked=[];let answer=false;let kept=false;const downloads=[];
+      const viewer=viewerModule.create({document,Image,requestAnimationFrame:cb=>{cb();return 0;},
+        window:{devicePixelRatio:1},
+        requestConfirmation:async options=>{asked.push(options);return answer;}});
+      viewer.setDraftStore({start(){},changed(){},identity:()=>({id:null,revision:0}),
+        flush:async()=>kept,problem:()=>'CartoVox’s local service did not answer',
+        download:()=>{downloads.push(1);kept=true;return true;}});
+      const open=async()=>{await viewer.open({mode:'trace',sourceDataUrl:'data:image/png;base64,AAA',name:'coast.png'});
+        return node('import-viewer').classList;};
+      await open();
+      const stayed=await viewer.close();const openAfterStay=viewer.state.open;
+      answer='alternative';
+      const closedWithout=await viewer.close();const openAfterAlt=viewer.state.open;
+      await open();answer=true;
+      const closedSaving=await viewer.close();const openAfterSave=viewer.state.open;
+      // The trace is in a draft file now: closing does not ask again.
+      await open();const before=asked.length;
+      const closedKept=await viewer.close();
+      process.stdout.write(JSON.stringify({stayed,openAfterStay,closedWithout,openAfterAlt,
+        closedSaving,openAfterSave,downloads:downloads.length,closedKept,askedAgain:asked.length-before,
+        question:asked[0]}));
+    """)
+    assert result["stayed"] is False and result["openAfterStay"] is True
+    assert result["closedWithout"] is True and result["openAfterAlt"] is False
+    assert result["closedSaving"] is True and result["openAfterSave"] is False
+    assert result["downloads"] == 1
+    assert result["closedKept"] is True and result["askedAgain"] == 0
+    question = result["question"]
+    assert question["confirmLabel"] == "Save draft file and close"
+    assert question["alternativeLabel"] == "Close without a draft"
+    assert "local service did not answer" in question["description"]
+    assert "Load draft file" in question["description"]

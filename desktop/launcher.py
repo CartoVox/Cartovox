@@ -767,8 +767,8 @@ def _close_when_confirmed(window, session: DesktopSession, *, updater=None,
             if plan is None:
                 return
             window._cartovox_update_plan = plan
-        elif not saved and not window.create_confirmation_dialog(
-                'Authoring changes have not been saved',
+        elif not saved and not _confirm_close(
+                window, 'Authoring changes have not been saved',
                 'CartoVox could not confirm that all drawing, writing, tracing, map or tabletop '
                 'edits were saved. Cancel to stay open: save or cancel any open naming form, wait '
                 'for a drawing export to finish, resolve any save errors shown in the app, and '
@@ -786,8 +786,8 @@ def _close_when_confirmed(window, session: DesktopSession, *, updater=None,
             updater.stay_open()
             return
         try:
-            if window.create_confirmation_dialog(
-                    'CartoVox could not check before closing',
+            if _confirm_close(
+                    window, 'CartoVox could not check before closing',
                     'CartoVox could not confirm that your work was saved. Cancel to stay open, '
                     'save your work and try closing again. OK closes CartoVox anyway.'):
                 window._atlas_close_ready = True
@@ -796,6 +796,37 @@ def _close_when_confirmed(window, session: DesktopSession, *, updater=None,
             log.exception('Close fallback failed')
     finally:
         window._atlas_close_pending = False
+
+
+# MessageBoxW: OK and Cancel, a warning, above every other window, and
+# brought forward.
+_MB_CLOSE_QUESTION = 0x00000001 | 0x00000030 | 0x00040000 | 0x00010000
+_IDOK = 1
+
+
+def _confirm_close(window, title: str, message: str) -> bool:
+    """A close question the author can see; OK is True.
+
+    The close questions are asked from the close thread, never the closing
+    handler. On Windows pywebview shows them with a WinForms message box
+    that has no owner, and one raised from a thread that does not own the
+    foreground opens behind CartoVox's window: an author pressing close saw
+    nothing happen, every later press was ignored as a close already under
+    way, and the app had to be ended from Task Manager. Windows gets a
+    topmost box that brings itself forward instead.
+    """
+    if sys.platform == 'win32':
+        try:
+            import ctypes
+            user32 = ctypes.WinDLL('user32', use_last_error=True)
+            user32.MessageBoxW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p,
+                                           ctypes.c_wchar_p, ctypes.c_uint]
+            user32.MessageBoxW.restype = ctypes.c_int
+            return user32.MessageBoxW(None, message, title, _MB_CLOSE_QUESTION) == _IDOK
+        except (OSError, AttributeError):
+            logging.getLogger(LOGGER_NAME).warning(
+                'Could not raise the close question on top; asking through the window', exc_info=True)
+    return bool(window.create_confirmation_dialog(title, message))
 
 
 _running_mutex = None
@@ -1163,7 +1194,7 @@ def _confirm_close_if_busy(window, session: DesktopSession) -> bool:
             "Do you really want to close? Choose Cancel to keep CartoVox open "
             "and let it finish, or OK to close anyway.")
     try:
-        return bool(window.create_confirmation_dialog(title, message))
+        return bool(_confirm_close(window, title, message))
     except BaseException:
         logging.getLogger(LOGGER_NAME).exception("Close confirmation failed")
         return True

@@ -12,10 +12,14 @@ from pathlib import Path
 
 from PIL import Image
 
+from .import_limits import TRACING_DRAFT_BYTES
 from .manifest import atomic_write_json
 from .paths import data_root
 
-MAX_DRAFT_BYTES = 96 * 1024 * 1024
+#: The trace plus the largest picture the importer accepts (import_limits.py):
+#: any map that can be imported can be kept as a draft while it is traced.
+MAX_DRAFT_BYTES = TRACING_DRAFT_BYTES
+_DRAFT_MB = MAX_DRAFT_BYTES // (1024 * 1024)
 MAX_POINTS = 1_000_000
 _LOCK = threading.RLock()
 # The coastline panel's ways of reading a picture (world/outline_detection.py).
@@ -199,7 +203,7 @@ def validate_draft(raw, *, saved_source=None):
             raise ValueError('The draft reference image is damaged or does not match its coordinates') from exc
         result[key] = url
     if len(json.dumps(result, ensure_ascii=False).encode()) > MAX_DRAFT_BYTES:
-        raise ValueError('Tracing drafts must be smaller than 96 MB')
+        raise ValueError(f'Tracing drafts must be smaller than {_DRAFT_MB} MB')
     return result
 
 
@@ -210,7 +214,7 @@ def _folder():
 def _read(identifier):
     path = _folder() / (_id(identifier) + '.json')
     if path.stat().st_size > MAX_DRAFT_BYTES:
-        raise ValueError('Tracing draft exceeds 96 MB')
+        raise ValueError(f'Tracing draft exceeds {_DRAFT_MB} MB')
     raw = json.loads(path.read_text(encoding='utf-8'))
     if (not isinstance(raw, dict) or raw.get('id') != identifier
             or type(raw.get('revision')) is not int or raw['revision'] < 1

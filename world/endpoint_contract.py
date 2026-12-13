@@ -18,6 +18,7 @@ from studio_routes.request import (
     MAX_SETTLEMENT_JSON_BODY_BYTES,
     MAX_CITY_JSON_BODY_BYTES,
     MAX_TRACING_DRAFT_BODY_BYTES,
+    MAX_DRAWING_DRAFT_BODY_BYTES,
     MAX_WRITING_IMPORT_BODY_BYTES,
     MAX_OUTLINE_JSON_BODY_BYTES,
     MAX_STRUCTURE_LIBRARY_BODY_BYTES,
@@ -646,8 +647,10 @@ def endpoint_contracts(studio_path: Path | None = None) -> list[dict[str, Any]]:
             max_body = MAX_SETTLEMENT_JSON_BODY_BYTES
         if method == "POST" and pattern in ("/api/cities", "/api/cities/{city_id}"):
             max_body = MAX_CITY_JSON_BODY_BYTES
-        if pattern in {"/api/tracing-drafts", "/api/drawing-drafts"}:
+        if pattern == "/api/tracing-drafts":
             max_body = MAX_TRACING_DRAFT_BODY_BYTES
+        if pattern == "/api/drawing-drafts":
+            max_body = MAX_DRAWING_DRAFT_BODY_BYTES
         if accepts_body and pattern in {"/api/world-canvas/detect-outline", "/api/world-canvas/export"}:
             max_body = MAX_OUTLINE_JSON_BODY_BYTES
         if accepts_body and pattern.endswith(("/writing/import", "/codex/vault-sync")):

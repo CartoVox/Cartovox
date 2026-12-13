@@ -59,10 +59,17 @@ def test_failed_save_keeps_dirty_work_downloadable_and_warns_before_exit():
       draft.active={kind:'water',points:[[2,3],[4,5]]};failure=true;
       const failed=await store.flush();const dirty=store.dirty();
       const status=node('tracing-draft-status').textContent;
-      store.download();const portable=JSON.parse(await globalThis.downloadBlob.text());
       let prevented=false;handlers.beforeunload({preventDefault(){prevented=true;}});
-      await new Promise(r=>setImmediate(r));failure=false;await store.flush();
-      process.stdout.write(JSON.stringify({failed,dirty,status,portable,downloads,prevented,recovered:!store.dirty()}));
+      await new Promise(r=>setImmediate(r));
+      store.download();const portable=JSON.parse(await globalThis.downloadBlob.text());
+      const saved=node('tracing-draft-status').textContent;
+      // The draft file holds this trace now: leaving loses nothing, and
+      // closing the window or the app may go ahead.
+      let preventedAfter=false;handlers.beforeunload({preventDefault(){preventedAfter=true;}});
+      const kept=store.keptInFile();const secure=await store.flush();
+      failure=false;await store.flush();
+      process.stdout.write(JSON.stringify({failed,dirty,status,portable,downloads,prevented,
+        preventedAfter,kept,secure,saved,recovered:!store.dirty()}));
     ''')
     assert result['failed'] is False and result['dirty'] is True
     assert 'Disk full' in result['status'] and 'not saved' in result['status']
@@ -70,6 +77,8 @@ def test_failed_save_keeps_dirty_work_downloadable_and_warns_before_exit():
     assert result['portable']['source_data_url']
     assert result['downloads'] == ['Coast.cartovox-trace.json']
     assert result['prevented'] and result['recovered']
+    assert result['kept'] and result['secure'] and not result['preventedAfter']
+    assert 'Coast.cartovox-trace.json' in result['saved'] and 'Load draft file' in result['saved']
 
 
 def test_invalid_file_never_replaces_current_editor_or_recovery_copy():
@@ -159,3 +168,57 @@ def test_opening_a_draft_says_what_came_back_even_when_it_is_empty():
     assert result['said'] == 'Opened Coast.png: painted corrections, 1 detection mark.'
     assert 'no outlines or corrections yet' in result['empty']
     assert result['outlines'] == '2 land and 1 water outlines, an unfinished outline'
+
+
+def test_a_save_that_never_reached_the_service_says_so_in_plain_words():
+    # "Draft not saved: Failed to fetch" told a tester nothing: the browser's
+    # words for a request nobody answered. Each way a save can fail now says
+    # what happened, and how to keep the trace.
+    result = run('''
+      const outcomes={};
+      const failures={
+        offline:async()=>{throw new TypeError('Failed to fetch');},
+        timeout:async()=>{const e=new Error('signal is aborted without reason');e.name='AbortError';throw e;},
+        large:async()=>({ok:false,status:413,json:async()=>({error:'Request body is larger than 96 MB'})}),
+        html:async()=>({ok:false,status:502,json:async()=>{throw new SyntaxError('Unexpected token <');}}),
+      };
+      for (const [name,fetch] of Object.entries(failures)) {
+        const store=moduleApi.create({...base,fetch});
+        store.start();const secure=await store.flush();
+        outcomes[name]={secure,status:node('tracing-draft-status').textContent,problem:store.problem()};
+      }
+      process.stdout.write(JSON.stringify(outcomes));
+    ''')
+    assert result['offline']['problem'] == 'CartoVox’s local service did not answer'
+    assert result['timeout']['problem'] == 'saving took longer than a minute and was stopped'
+    assert result['large']['problem'] == 'this trace is too large to keep as a draft on this device'
+    assert result['html']['problem'] == 'Could not read or save tracing drafts'
+    for outcome in result.values():
+        assert outcome['secure'] is False
+        assert 'Failed to fetch' not in outcome['status']
+        assert outcome['status'].startswith('Draft not saved on this device: ')
+        assert 'Save draft file keeps a copy' in outcome['status']
+
+
+def test_the_draft_file_cap_matches_the_server_and_holds_any_importable_picture():
+    from world.import_limits import MAX_SOURCE_BYTES, TRACING_DRAFT_BYTES
+    result = run('process.stdout.write(JSON.stringify({max:moduleApi.MAX_BYTES}));')
+    assert result['max'] == TRACING_DRAFT_BYTES
+    assert result['max'] > 4 * MAX_SOURCE_BYTES / 3 + 96 * 1024 * 1024
+
+
+def test_reopening_a_trace_whose_save_failed_does_not_call_it_saved():
+    # Closing the window keeps the trace in memory and reopening the same
+    # map continues it. The store took the reopened trace as saved, so edits
+    # a failed save never kept read "Tracing draft saved on this device".
+    result = run('''
+      let failure=false;let revision=0;
+      const store=moduleApi.create({...base,fetch:async()=>{
+        if(failure)throw new TypeError('Failed to fetch');return {ok:true,status:200,json:async()=>({revision:++revision})};}});
+      store.start();await store.flush();
+      draft.active={kind:'land',points:[[1,1]]};failure=true;await store.flush();
+      store.start(store.identity());
+      process.stdout.write(JSON.stringify({dirty:store.dirty(),status:node('tracing-draft-status').textContent}));
+    ''')
+    assert result['dirty'] is True
+    assert result['status'] != 'Tracing draft saved on this device'

@@ -21,6 +21,16 @@ GUIDE_LAYERS = 6
 #: The map files a combined picture was made from (world/import_mosaic.py)
 #: travel with it, together no larger than one source.
 MOSAIC_SECTIONS = 1
+#: A tracing draft (world/tracing_drafts.py) keeps the picture being traced
+#: inside it, base64, beside the trace itself: its outlines, undo steps, the
+#: auto-traced mask and painted corrections, which have this much room. The
+#: draft was capped at 96 MB in all while the importer took 256 MB files, so
+#: tracing any map over about 70 MB could never be kept as a draft.
+TRACE_BYTES = 96 * 1024 * 1024
+#: The largest tracing draft: the trace, plus the largest picture the
+#: importer accepts as a data URL. The portable draft file has the same cap.
+TRACING_DRAFT_BYTES = (TRACE_BYTES + 4 * math.ceil(MAX_SOURCE_BYTES / 3)
+                       + JSON_OVERHEAD_BYTES)
 
 
 def import_limit(root: str | Path) -> Dict[str, Any]:

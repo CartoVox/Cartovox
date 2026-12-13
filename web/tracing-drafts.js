@@ -4,7 +4,12 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.AtlasTracingDrafts = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
-  const MAX_BYTES = 96 * 1024 * 1024;
+  /* The trace plus the largest picture the importer accepts, base64: the
+     server's own cap (world/import_limits.py TRACING_DRAFT_BYTES). It was
+     96 MB in all while the importer took 256 MB files, so tracing a large
+     map could never be kept as a draft. */
+  const MAX_BYTES = 96 * 1024 * 1024 + 4 * Math.ceil(256 * 1024 * 1024 / 3) + 2 * 1024 * 1024;
+  const MAX_MB = Math.floor(MAX_BYTES / (1024 * 1024));
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -44,22 +49,51 @@
     const cancel = context.clearTimeout || clearTimeout;
     let id = null, revision = 0, savedText = '', timer = null, task = null, initialized = false;
     let generation = 0;
+    // The trace as last downloaded with Save draft file, and why the last
+    // save on this device failed.
+    let keptText = '', problem = '';
     const node = name => doc.getElementById(name);
     const uuid = () => win.crypto.randomUUID().replaceAll('-', '');
     function status(message, values = {}) {
       const el = node('tracing-draft-status');
       if (el) el.textContent = t(message, values);
     }
+    /* Why a request failed, in words an author can act on. A request the
+       local service never answered rejects with the browser's own "Failed
+       to fetch", which says nothing about what happened or what to do. */
+    function failure(kind) {
+      const error = new Error(kind === 'timeout'
+        ? t('saving took longer than a minute and was stopped')
+        : kind === 'too-large'
+          ? t('this trace is too large to keep as a draft on this device')
+          : t('CartoVox’s local service did not answer'));
+      error.kind = kind;
+      return error;
+    }
     async function api(body) {
       const controller = win.AbortController ? new win.AbortController() : null;
       const timeout = controller ? schedule(() => controller.abort(), 60000) : null;
       try {
-        const response = await context.fetch('/api/tracing-drafts', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-          ...(controller ? { signal: controller.signal } : {}),
-        });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || t('Could not read or save tracing drafts'));
+        let text, response;
+        // A string past the browser's limit is a trace too large, not a
+        // service that did not answer.
+        try { text = JSON.stringify(body); } catch { throw failure('too-large'); }
+        try {
+          response = await context.fetch('/api/tracing-drafts', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: text,
+            ...(controller ? { signal: controller.signal } : {}),
+          });
+        } catch (error) {
+          throw failure(error?.name === 'AbortError' ? 'timeout' : 'offline');
+        }
+        if (response.status === 413) throw failure('too-large');
+        let data = null;
+        try { data = await response.json(); } catch { /* an answer that is not JSON */ }
+        if (!response.ok || !data) {
+          const say = globalThis.AtlasInterfaceLanguage?.say;
+          throw new Error((typeof say === 'function' ? say(data?.i18n?.error, data?.error) : data?.error)
+            || t('Could not read or save tracing drafts'));
+        }
         return data;
       } finally { if (timeout) cancel(timeout); }
     }
@@ -68,13 +102,27 @@
       const draft = current();
       return Boolean(draft && JSON.stringify(draft) !== savedText);
     }
+    /* The open trace is exactly what Save draft file last downloaded, so
+       nothing would be lost if this device never keeps it. */
+    function keptInFile() {
+      const draft = current();
+      return Boolean(draft && keptText && JSON.stringify(draft) === keptText);
+    }
     function start(meta = {}) {
       if (timer) cancel(timer);
       timer = null;
       generation++;
+      // Reopening the trace this store already holds continues it: what was
+      // saved, and what the draft file holds, stay as they were. Taking the
+      // reopened trace as saved claimed edits a failed save never kept.
+      const same = Boolean(meta.id) && meta.id === id && (meta.revision || 0) === revision;
       id = meta.id || uuid(); revision = meta.revision || 0;
-      savedText = revision ? JSON.stringify(current()) : '';
-      status(revision ? 'Tracing draft saved on this device' : 'Saving tracing draft…');
+      if (!same) {
+        savedText = revision ? JSON.stringify(current()) : '';
+        keptText = '';
+        problem = '';
+      }
+      status(revision && !dirty() ? 'Tracing draft saved on this device' : 'Saving tracing draft…');
       changed();
     }
     function changed() {
@@ -102,10 +150,16 @@
           if (session !== generation) return false;
           revision = data.revision;
           savedText = text;
+          problem = '';
           status(dirty() ? 'Saving latest tracing edits…' : 'Tracing draft saved on this device');
           return true;
         } catch (error) {
-          status('Draft not saved: {message}. Use Save draft file to keep a copy.', { message: error.message });
+          if (session !== generation) return false;
+          problem = error.message;
+          status(keptInFile()
+            ? 'Draft not saved on this device: {message}. Your draft file has this trace; keep tracing or use the coastline.'
+            : 'Draft not saved on this device: {message}. Keep tracing or use the coastline; Save draft file keeps a copy.',
+          { message: error.message });
           return false;
         } finally { task = null; }
       })();
@@ -137,7 +191,7 @@
       if (!draft) return false;
       const blob = new win.Blob([JSON.stringify(draft)], { type: 'application/json' });
       if (blob.size > MAX_BYTES) {
-        status('Draft exceeds 96 MB. The open trace is unchanged; reduce undo history or use a smaller reference image.');
+        status('Draft exceeds {limit} MB. The open trace is unchanged; reduce undo history or use a smaller reference image.', { limit: MAX_MB });
         return false;
       }
       const url = win.URL.createObjectURL(blob);
@@ -146,10 +200,15 @@
       link.download = `${String(draft.name || 'map').replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '-')}.cartovox-trace.json`;
       link.click();
       schedule(() => win.URL.revokeObjectURL(url), 1000);
+      keptText = JSON.stringify(current());
+      // Say what the file is for: an author who saved one did not know where
+      // to put it or what it would ever be opened with.
+      status('Saved {file}. To continue this trace later, choose Resume tracing on the map import page, then Load draft file.',
+        { file: link.download });
       return true;
     }
     async function restore(draft) {
-      if (!await settle()) throw new Error(t('The current trace has unsaved edits. Close this list and use Save draft file or retry Save now before switching sessions'));
+      if (!await settle() && !keptInFile()) throw new Error(t('The current trace has unsaved edits. Close this list and use Save draft file or retry Save now before switching sessions'));
       const restored = await context.restoreDraft(draft);
       if (!restored) throw new Error(t('The reference image could not be opened; your current trace was kept'));
       node('tracing-drafts-modal')?.classList.add('hidden');
@@ -166,7 +225,7 @@
       const el = node('tracing-drafts-message');
       if (el) el.textContent = t('Loading {name}…', { name: file.name || t('the draft file') });
       try {
-        if (file.size > MAX_BYTES) throw new Error(t('Tracing draft files must be smaller than 96 MB'));
+        if (file.size > MAX_BYTES) throw new Error(t('Tracing draft files must be smaller than {limit} MB', { limit: MAX_MB }));
         const parsed = JSON.parse(await file.text());
         // Validate the complete portable file before changing any live editor state.
         const { draft } = await api({ action: 'validate', draft: parsed });
@@ -221,11 +280,18 @@
       });
       doc.addEventListener('visibilitychange', () => { if (doc.hidden) flush(); });
       win.addEventListener('beforeunload', event => {
-        if (dirty()) { flush(); event.preventDefault(); event.returnValue = ''; }
+        if (dirty() && !keptInFile()) { flush(); event.preventDefault(); event.returnValue = ''; }
       });
     }
-    return { start, changed, flush: settle, download, loadFile, openLibrary, init,
-      identity: () => ({ id, revision }), dirty };
+    /* What closing the trace window or the app asks: is this trace safe?
+       Saved on this device, or downloaded as a draft file since its last
+       change. A save that failed is reported, never a reason to keep the
+       author in the window (problem() says why). */
+    async function secure() {
+      return (await settle()) || keptInFile();
+    }
+    return { start, changed, flush: secure, settle, download, loadFile, openLibrary, init,
+      identity: () => ({ id, revision }), dirty, keptInFile, problem: () => problem };
   }
   return { create, contents, describe, MAX_BYTES };
 });

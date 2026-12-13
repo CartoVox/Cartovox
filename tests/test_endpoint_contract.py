@@ -130,6 +130,7 @@ def test_request_parsers_authorization_and_body_limits_match_runtime():
             assert request["max_body_bytes"] in {
                 studio.MAX_JSON_BODY_BYTES, studio.MAX_SETTLEMENT_JSON_BODY_BYTES, MAX_PROJECT_BACKUP_BYTES,
                 studio.MAX_TRACING_DRAFT_BODY_BYTES,
+                studio.MAX_DRAWING_DRAFT_BODY_BYTES,
                 studio.MAX_OUTLINE_JSON_BODY_BYTES,
                 studio.MAX_WRITING_IMPORT_BODY_BYTES,
                 studio.MAX_STRUCTURE_LIBRARY_BODY_BYTES,
@@ -155,6 +156,8 @@ def test_request_parsers_authorization_and_body_limits_match_runtime():
     assert outline["owner"]["service"] == "world.outline_detection"
     draft = _by_id()["POST /api/tracing-drafts"]
     assert draft["request"]["max_body_bytes"] == studio.MAX_TRACING_DRAFT_BODY_BYTES
+    assert (_by_id()["POST /api/drawing-drafts"]["request"]["max_body_bytes"]
+            == studio.MAX_DRAWING_DRAFT_BODY_BYTES)
     assert draft["owner"]["service"] == "world.tracing_drafts"
     assert draft["side_effect"] == "local-project-mutation"
 

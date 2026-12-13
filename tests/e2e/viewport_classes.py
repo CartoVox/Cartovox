@@ -85,6 +85,7 @@ LAYOUT = frozenset({
     "test_import_export_page_flow.py",
     "test_title_screen_flow.py",
     "test_tags_flow.py",
+    "test_tracing_draft_unsaved_close_flow.py",
     "test_lexicon_import_flow.py",
     "test_map_location_flow.py",
     "test_edit_world_setup_flow.py",

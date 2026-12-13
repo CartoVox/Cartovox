@@ -823,3 +823,48 @@ def test_restored_splash_reconnects_without_leaving_a_back_entry(playwright_brow
         assert manual_calls == [True]
     finally:
         page.close()
+
+
+def test_windows_close_questions_open_on_top_of_cartovox(monkeypatch):
+    # pywebview's Windows question has no owner and, raised from the close
+    # thread, opened behind CartoVox: the author saw nothing, every later
+    # close was ignored as already under way, and only Task Manager closed
+    # the app. Windows asks with a topmost box that brings itself forward.
+    import ctypes
+    import sys
+    from desktop import launcher
+
+    asked = []
+
+    class MessageBox:
+        argtypes = restype = None
+
+        def __call__(self, owner, message, title, flags):
+            asked.append((owner, message, title, flags))
+            return 1
+
+    class User32:
+        MessageBoxW = MessageBox()
+
+    class Window:
+        def create_confirmation_dialog(self, title, message):
+            raise AssertionError('Windows must not ask through the window')
+
+    monkeypatch.setattr(sys, 'platform', 'win32')
+    monkeypatch.setattr(ctypes, 'WinDLL', lambda name, **_kw: User32(), raising=False)
+    assert launcher._confirm_close(Window(), 'Title', 'Message') is True
+    owner, message, title, flags = asked[0]
+    assert (owner, message, title) == (None, 'Message', 'Title')
+    assert flags & 0x00040000 and flags & 0x00010000 and flags & 0x1  # topmost, forward, OK/Cancel
+
+
+def test_close_questions_elsewhere_still_ask_through_the_window(monkeypatch):
+    import sys
+    from desktop import launcher
+
+    class Window:
+        def create_confirmation_dialog(self, title, message):
+            return title == 'Title'
+
+    monkeypatch.setattr(sys, 'platform', 'darwin')
+    assert launcher._confirm_close(Window(), 'Title', 'Message') is True

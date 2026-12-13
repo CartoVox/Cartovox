@@ -172,3 +172,53 @@ def test_a_combined_pictures_gaps_survive_save_and_read(store):
     saved = save(dict(draft(), gaps=True))
     loaded = td.draft_action({'action': 'read', 'id': saved['id']})['draft']
     assert loaded['gaps'] is True
+
+
+def test_a_picture_over_the_old_96_mb_cap_saves_as_a_draft(store):
+    # The draft was capped at 96 MB in all while the importer took 256 MB
+    # files: tracing any map over about 70 MB could never be kept, and every
+    # autosave was refused. A 75 MB picture (100 MB as base64) now saves.
+    from world.import_limits import MAX_SOURCE_BYTES
+    from studio_routes.request import MAX_DRAWING_DRAFT_BODY_BYTES, MAX_TRACING_DRAFT_BODY_BYTES
+    assert td.MAX_DRAFT_BYTES >= 4 * MAX_SOURCE_BYTES / 3 + 96 * 1024 * 1024
+    assert MAX_TRACING_DRAFT_BODY_BYTES > td.MAX_DRAFT_BYTES
+    assert MAX_DRAWING_DRAFT_BODY_BYTES == 96 * 1024 * 1024
+    stream = io.BytesIO()
+    Image.new('RGB', (64, 32), (70, 110, 150)).save(stream, format='PNG')
+    # A PNG reads to its end chunk; what follows stands in for a big picture.
+    big = stream.getvalue() + bytes(75 * 1024 * 1024)
+    raw = dict(draft(), source_data_url='data:image/png;base64,' + base64.b64encode(big).decode())
+    assert len(raw['source_data_url']) > 96 * 1024 * 1024
+    assert save(raw)['revision'] == 1
+    assert td.draft_action({'action': 'read', 'id': 'a' * 32})['draft']['source_data_url'] == raw['source_data_url']
+
+
+def test_a_body_over_the_limit_is_read_before_its_413_is_sent():
+    # A 413 sent with the body unread, on a connection then closed, is a
+    # reset: WebView2 reported it as "Failed to fetch" with no status at all.
+    import studio
+
+    class Handler(studio.StudioHandler):
+        def __init__(self, body):  # noqa: D401 - no socket
+            self.sent = {}
+            self.rfile = io.BytesIO(body)
+            self.wfile = io.BytesIO()
+            self.headers = {'Content-Length': str(len(body))}
+
+        def send_response(self, code, message=None):
+            self.sent['status'] = code
+
+        def send_header(self, key, value):
+            self.sent[key] = value
+
+        def end_headers(self):
+            pass
+
+    handler = Handler(b'{"x": "' + b'A' * 5_000_000 + b'"}')
+    body, ok = handler._read_json_body(1024 * 1024)
+    assert (body, ok) == (None, False)
+    assert handler.sent['status'] == 413
+    assert handler.sent['Connection'] == 'close' and handler.close_connection
+    assert handler.rfile.read() == b''
+    answer = json.loads(handler.wfile.getvalue())
+    assert answer['reason'] == 'too_large' and answer['limit_bytes'] == 1024 * 1024

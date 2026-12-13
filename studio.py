@@ -52,6 +52,7 @@ from studio_routes.request import (
     MAX_SETTLEMENT_JSON_BODY_BYTES,
     MAX_CITY_JSON_BODY_BYTES,
     MAX_TRACING_DRAFT_BODY_BYTES,
+    MAX_DRAWING_DRAFT_BODY_BYTES,
     MAX_OUTLINE_JSON_BODY_BYTES,
     MAX_WRITING_IMPORT_BODY_BYTES,
     MAX_STRUCTURE_LIBRARY_BODY_BYTES,
@@ -706,6 +707,32 @@ class StudioHandler(BaseHTTPRequestHandler):
             return None
         return length
 
+    #: How much of a refused body is read and dropped so its 413 arrives.
+    REFUSED_BODY_DRAIN_BYTES = 2 * 1024 * 1024 * 1024
+
+    def _refuse_large_body(self, content_len: int, limit: int) -> None:
+        """Answer 413 for a body over ``limit``, read first so the answer lands.
+
+        A 413 sent before the body was read, on a connection then closed with
+        that body unread, is a reset. A browser still sending the body then
+        has nothing to read but the reset, and Windows' WebView2 reported a
+        too-large tracing draft as "Failed to fetch": no status, no reason.
+        """
+        self.close_connection = True
+        remaining = content_len if content_len <= self.REFUSED_BODY_DRAIN_BYTES else 0
+        try:
+            while remaining > 0:
+                chunk = self.rfile.read(min(remaining, 1024 * 1024))
+                if not chunk:
+                    break
+                remaining -= len(chunk)
+        except CLIENT_DISCONNECTS:
+            return
+        self._send_json(
+            {"error": f"Request body is larger than {limit // (1024 * 1024)} MB",
+             "reason": "too_large", "limit_bytes": limit},
+            413, extra_headers={"Connection": "close"})
+
     def _read_json_body(self, limit: int = MAX_JSON_BODY_BYTES):
         """Read and parse a bounded JSON body, or None after sending an error.
 
@@ -716,9 +743,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         if content_len is None:
             return None, False
         if content_len > limit:
-            self._send_json(
-                {"error": f"Request body is larger than {limit // (1024 * 1024)} MB"},
-                413)
+            self._refuse_large_body(content_len, limit)
             return None, False
         if content_len == 0:
             return {}, True
@@ -1151,8 +1176,10 @@ class StudioHandler(BaseHTTPRequestHandler):
         from studio_routes.cities import is_city_save
         if is_city_save(path):
             json_limit = MAX_CITY_JSON_BODY_BYTES
-        if path in {"/api/tracing-drafts", "/api/drawing-drafts"}:
+        if path == "/api/tracing-drafts":
             json_limit = MAX_TRACING_DRAFT_BODY_BYTES
+        if path == "/api/drawing-drafts":
+            json_limit = MAX_DRAWING_DRAFT_BODY_BYTES
         if path in {"/api/world-canvas/detect-outline", "/api/world-canvas/export"}:
             json_limit = MAX_OUTLINE_JSON_BODY_BYTES
         if path.endswith(("/writing/import", "/codex/vault-sync")):

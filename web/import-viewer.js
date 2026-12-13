@@ -2076,11 +2076,47 @@
         return true;
       }
 
+      /* Closing tries to keep the trace as a draft first, but a draft is a
+         convenience: when it cannot be kept the window still closes. It used
+         to stay open on a failed save with no word as to why, so an author
+         whose local service had stopped answering could neither close the
+         trace nor go on to build the map they had just traced. */
+      const CLOSE_SAVE_WAIT_MS = 10000;
+      let closing = null;
       function close() {
-        if (draftStore && state.open && state.mode === 'trace') {
-          return draftStore.flush().then(saved => saved ? finishClose() : false);
-        }
-        return finishClose();
+        if (closing) return closing;
+        if (!(draftStore && state.open && state.mode === 'trace')) return finishClose();
+        let timer = null;
+        const waited = new Promise(resolve => { timer = setTimeout(() => resolve(false), CLOSE_SAVE_WAIT_MS); });
+        closing = Promise.race([draftStore.flush(), waited])
+          .then(saved => (saved ? finishClose() : closeUnsaved()), () => closeUnsaved())
+          .finally(() => { clearTimeout(timer); closing = null; });
+        return closing;
+      }
+
+      /* The trace could not be kept on this device: say why, offer the
+         draft file, and close either way unless the author stays. */
+      async function closeUnsaved() {
+        if (!state.open || state.mode !== 'trace') return finishClose();
+        const ask = context.requestConfirmation;
+        if (typeof ask !== 'function') return finishClose();
+        const reason = draftStore?.problem?.() || '';
+        const choice = await ask({
+          eyebrow: 'Trace the coastline',
+          title: 'This trace is not saved as a draft',
+          description: reason
+            ? uiText('CartoVox could not keep it on this device: {reason}. A coastline you used stays in your import either way. To come back to this trace later, save a draft file and open it from Resume tracing › Load draft file.', { reason })
+            : uiText('CartoVox could not keep it on this device. A coastline you used stays in your import either way. To come back to this trace later, save a draft file and open it from Resume tracing › Load draft file.'),
+          confirmLabel: 'Save draft file and close',
+          alternativeLabel: 'Close without a draft',
+          actionHelp: {
+            confirm: uiText('Download this trace with its picture as a .cartovox-trace.json file, then close the window.'),
+            cancel: uiText('Stay in the trace window.'),
+          },
+        });
+        if (choice === 'alternative') return finishClose();
+        if (choice === true) return draftStore?.download?.() === false ? false : finishClose();
+        return false;
       }
 
       function finishClose() {

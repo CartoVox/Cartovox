@@ -12,6 +12,7 @@ import os
 import urllib.parse
 from typing import Any
 
+from world.import_limits import TRACING_DRAFT_BYTES
 from world.ui_text import Text, error_body
 
 
@@ -23,7 +24,10 @@ MAX_SETTLEMENT_JSON_BODY_BYTES = 64 * 1024 * 1024  # 48 MiB source plus encoded 
 # and base64 (world/city_document.py). A two-million-person city in one
 # district is about 40 MB of it.
 MAX_CITY_JSON_BODY_BYTES = 96 * 1024 * 1024
-MAX_TRACING_DRAFT_BODY_BYTES = 96 * 1024 * 1024
+# A tracing draft carries the picture being traced, as large as the importer
+# accepts (world/import_limits.py); a drawing draft has no such picture.
+MAX_TRACING_DRAFT_BODY_BYTES = TRACING_DRAFT_BYTES + 1024 * 1024
+MAX_DRAWING_DRAFT_BODY_BYTES = 96 * 1024 * 1024
 MAX_OUTLINE_JSON_BODY_BYTES = 44 * 1024 * 1024  # 32 MB image encoded as base64.
 # A manuscript arrives base64-encoded inside its JSON body, which costs a third
 # again on top of the file. The general 36 MB ceiling capped an import at about
