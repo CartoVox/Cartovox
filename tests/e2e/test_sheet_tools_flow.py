@@ -1,0 +1,187 @@
+"""Tools on sheets and their own closer maps."""
+import re
+import shutil
+from pathlib import Path
+
+import pytest
+from map_shell import GRID, open_world_export_formats, press
+from playwright.sync_api import expect
+
+pytestmark = [
+    pytest.mark.e2e,
+    pytest.mark.viewports("desktop", "minimum", reason="Whole and closer map tools at both toolbar widths"),
+]
+
+
+def _sheet(kind):
+    from world import continent_generation, continents, ringworld, torus_world
+    from world.config import PlanetConfig
+    from world.flat_world import build
+    from world.manager import rebuild_index
+    from world.manifest import ensure_manifest, read_json, record_revision
+    from world.paths import worlds_root
+    from world.planar_grid import measuring
+    from world.flat_closer import sheet_for
+
+    world = worlds_root() / f"world_tools_{kind}"
+    options = dict(world_shape="flat", flat_width_km=6000, flat_height_km=3000)
+    if kind == "torus":
+        options = torus_world.settings({})
+    elif kind == "ring":
+        options = ringworld.settings({"flat_width_km": 6000, "flat_height_km": 3000, "ring_rim_height_m": 0})
+    build(PlanetConfig(**options, width=180, height=90, seed=11, out_dir=str(world)))
+    ensure_manifest(str(world), world_id=world.name, name=kind, seed=11, project_status="completed")
+    record_revision(str(world), kind="generate", label=kind,
+                    resolved_config=read_json(str(world / "world_config.json"), {}))
+    number = None
+    if kind != "torus":
+        with measuring(sheet_for(str(world))):
+            rows = continents.list_continents(str(world))["continents"]
+            number = rows[0]["number"]
+            continent_generation.generate(str(world), number, workers=1)
+    rebuild_index()
+    return world.name, number
+
+
+def _open(atlas_page, world_id):
+    atlas_page.reload()
+    page = atlas_page.page
+    page.locator(f'#archive-grid button.card-media-open[data-world-id="{world_id}"]').click()
+    page.wait_for_function("id => state.activeWorldId === id && window.AtlasFlatSheet", arg=world_id)
+    atlas_page.wait_for_map_ready()
+
+
+def _check_reasons(page, destination="World map"):
+    page.locator("#map-tools-menu > summary").click()
+    for button, word in [("#btn-director-audit", "plates"), ("#btn-climate-lab", "climate")]:
+        control = page.locator(button)
+        expect(control).to_be_disabled()
+        for attr in ("data-tip", "data-disabled-reason", "aria-description"):
+            expect(control).to_have_attribute(attr, re.compile(destination + ".*" + word))
+    page.locator("#map-tools-menu > summary").click()
+
+
+@pytest.fixture(scope="module")
+def region_snapshot(tmp_path_factory):
+    # Keep the expensive settled region outside the per-journey library.
+    return tmp_path_factory.mktemp("tool-region") / "home"
+
+
+def test_region_tools_explain_the_host_planet(atlas_page, tmp_path, region_snapshot):
+    from test_region_world_lifecycle_flow import WORLD_ID, _on_its_region, _region_world
+    from world.manager import rebuild_index
+    from world.paths import worlds_root
+
+    if region_snapshot.exists():
+        world = Path(worlds_root()) / WORLD_ID
+        shutil.copytree(region_snapshot, world)
+        rebuild_index()
+    else:
+        world = _region_world()
+        shutil.copytree(world, region_snapshot)
+    page = atlas_page.page
+    atlas_page.reload()
+    page.locator(f'#archive-grid button.card-media-open[data-world-id="{world.name}"]').click()
+    _on_its_region(page, world.name)
+    _check_reasons(page, "Show the planet")
+    page.locator("#map-tools-menu > summary").click()
+    page.screenshot(path=str(tmp_path / "region.png"))
+
+
+def test_torus_sky_reads_its_sun(atlas_page, tmp_path):
+    page = atlas_page.page
+    world_id, _ = _sheet("torus")
+    _open(atlas_page, world_id)
+    with page.expect_response(lambda r: "/observatory?" in r.url) as reading:
+        atlas_page.open_world_tool("#btn-day-night")
+    assert reading.value.ok, reading.value.text()[:200]
+    expect(page.locator("#sky-report")).to_contain_text("Sun altitude")
+    expect(page.locator("#sky-limits")).to_contain_text("doughnut")
+    page.screenshot(path=str(tmp_path / "sky.png"))
+
+
+@pytest.mark.parametrize("kind", ["ring", "flat"])
+def test_sheet_tools(atlas_page, tmp_path, kind):
+    page = atlas_page.page
+    world_id, number = _sheet(kind)
+    _open(atlas_page, world_id)
+    open_world_export_formats(page)
+    for selector in ("#btn-dl-planet-turntable", '[data-export-format="btn-dl-planet-turntable"]'):
+        expect(page.locator(selector)).to_be_hidden()
+    page.locator("#btn-export-dropdown").click()
+    page.locator("#btn-export-dropdown").click()
+    rebuild = page.locator('[data-export-format="btn-dl-rebuild-map"]')
+    rebuild.locator("xpath=ancestor::details[1]/summary").click()
+    expect(rebuild).to_contain_text("terrain only")
+    expect(rebuild).to_have_attribute("data-tip", re.compile("only the terrain"))
+    with page.expect_download() as result:
+        rebuild.click()
+    assert result.value.suggested_filename.endswith(".npz")
+    import numpy as np
+    with np.load(result.value.path()) as data:
+        assert "authored_land" in data and "elevation" in data
+
+    press(page, GRID)
+    card = page.locator("#map-viewport .map-grid-card:not(.continent-grid):visible").first
+    select = card.locator(".map-grid-pick").first
+    expect(select).to_be_visible()
+    labels = page.locator(".map-grid-label:visible")
+    expect(labels.first).to_contain_text("km")
+    texts = labels.all_text_contents()
+    assert any(text.startswith("X ") for text in texts)
+    assert any(text.startswith("Y ") for text in texts)
+    assert "°" not in "".join(texts)
+    assert "°" not in select.text_content()
+    overlay = page.locator(".map-grid-overlay").first
+    old = overlay.inner_html()
+    select.select_option("200")
+    assert overlay.inner_html() != old
+    page.screenshot(path=str(tmp_path / "grid.png"))
+    page.evaluate("atlasAppSettings.set({appearance: {units: 'imperial'}})")
+    expect(labels.first).to_contain_text("mi")
+    expect(select.locator("option:checked")).to_contain_text("mi")
+    _open(atlas_page, world_id)
+    expect(select).to_have_value("200")
+    expect(labels.first).to_contain_text("mi")
+    card.locator(".map-grid-off").click()
+    page.locator("#map-view-menu > summary").click()
+    looks = page.locator('[data-look-gallery-for="map-style-select"]')
+    if looks.is_disabled():
+        expect(looks).to_have_attribute("data-disabled-reason", re.compile("no alternative looks"))
+    if kind == "ring":
+        expect(page.locator("#ringworld-loop-control")).to_be_visible()
+        expect(page.locator("#ringworld-folded-view")).to_be_visible()
+    page.locator("#map-view-menu > summary").click()
+    page.evaluate("n => AtlasContinentMaps.instance.openContinent(n)", number)
+    stage = page.locator("#continent-stage")
+    expect(stage).to_have_attribute("aria-busy", "false", timeout=60000)
+    _check_reasons(page)
+    page.locator("#map-view-menu > summary").click()
+    expect(page.locator("#ringworld-loop-control")).to_be_hidden()
+    expect(page.locator("#ringworld-folded-view")).to_be_hidden()
+    page.locator("#map-view-menu > summary").click()
+    press(page, GRID)
+    picked = page.locator("#continent-grid-size")
+    expect(picked.locator("option:checked")).to_contain_text("mi")
+    expect(stage).to_have_attribute("data-grid-lines", re.compile("[1-9]"))
+    assert "°" not in picked.text_content()
+    page.screenshot(path=str(tmp_path / "closer.png"))
+    page.locator("#map-tools-menu > summary").click()
+    expect(page.locator("#btn-flat-explore3d")).to_be_hidden()
+    page.locator("#continent-explore-3d").click()
+    expect(page.locator("#flythrough-dialog")).to_have_attribute("data-ready", "true", timeout=60000)
+    page.screenshot(path=str(tmp_path / "explore.png"))
+
+
+def test_spinning_globe_header(atlas_page, tmp_path):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    open_world_export_formats(page)
+    page.locator("#btn-dl-planet-turntable").click()
+    title = page.locator("#globe-turntable .continent-panel-head")
+    expect(title).to_be_visible()
+    page.screenshot(path=str(tmp_path / "turntable.png"))
+    rail = page.locator(".world-task-rail").bounding_box()
+    assert title.bounding_box()["y"] >= rail["y"] + rail["height"] - 1
+    page.locator("#globe-turntable [data-turntable-close]").click()
+    expect(title).to_be_hidden()
