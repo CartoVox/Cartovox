@@ -261,7 +261,6 @@ def test_planet_foundry_recovers_from_a_conflict_and_downloads(atlas_page, atlas
     from zipfile import ZipFile
 
     from test_ring_system_view_flow import _build_fast_world
-    from tests.e2e.map_shell import open_world_export_formats
     from tests.test_planet_ring import request
 
     page = atlas_page.page
@@ -275,20 +274,24 @@ def test_planet_foundry_recovers_from_a_conflict_and_downloads(atlas_page, atlas
         picker.click(timeout=30000)
         expect(picker).to_have_attribute("aria-pressed", "true", timeout=60000)
         expect(page.locator("#ring-system-view")).to_be_hidden()
+        expect(picker).to_be_enabled(timeout=60000)
         atlas_page.wait_for_map_ready()
+
+        def export_module():
+            page.locator("#btn-export-dropdown").click()
+            page.locator("#export-intent-table").click()
+            page.locator('[data-export-format="btn-dl-foundry-module"]').click()
 
         message = "The saved world changed during export. Try again."
         page.route("**/export/foundry-module?ring=planet",
                    lambda route: route.fulfill(status=409, json={"error": message}), times=1)
-        open_world_export_formats(page)
-        page.locator("#btn-dl-foundry-module").click()
+        export_module()
         expect(page.get_by_text(message, exact=True).first).to_be_visible(timeout=15000)
         atlas_page.failures.console_errors.remove(
             "Failed to load resource: the server responded with a status of 409 (Conflict)")
 
-        open_world_export_formats(page)
         with page.expect_download(timeout=180000) as download:
-            page.locator("#btn-dl-foundry-module").click()
+            export_module()
         with ZipFile(download.value.path()) as archive:
             content = json.loads(archive.read(next(n for n in archive.namelist() if n.endswith("/content.json"))))
             assert content["name"] == "Meridian" and content["scenes"] and content["journals"]
