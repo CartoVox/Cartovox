@@ -1,6 +1,8 @@
 """Geographic evidence is optional, pin-scoped, fresh and read-only."""
 import copy
 import json
+import re
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -107,3 +109,24 @@ def test_shortlist_corruption_links_and_invalid_ids_never_overwrite(tmp_path):
     path.unlink(); target = tmp_path / 'other'; target.write_text('unchanged'); path.symlink_to(target)
     assert post_place_shortlists('', str(folder), command, {}).status == 400
     assert target.read_text() == 'unchanged'
+
+
+def test_a_closer_maps_find_places_follows_the_panel_dock():
+    """Menu audit (1.2): on a flat world's, a ring's or a torus's continent
+    map, Find places opened over the app's header. placeFind writes a top
+    and left under the rail before the panel dock takes the search on the
+    next frame; the dock places it by its inset, which those outweighed.
+    Beside the flat world's card, already in the right dock, the map does
+    not resize, so nothing cleared them. The viewer re-places the search
+    whenever the dock reports a new placement (map-panel-move.js
+    'atlas:map-panels-placed'), and a docked search drops its own top and
+    left. The browser half is tests/e2e/test_flat_true_shapes_flow.py."""
+    source = (Path(__file__).resolve().parents[1] / "web" / "continent-maps.js").read_text()
+    listener = re.search(r"addEventListener\('atlas:map-panels-placed',\s*\(\)\s*=>\s*\{([^}]*)\}", source)
+    assert listener and "placeFind()" in listener.group(1)
+    place = source[source.index("function placeFind("):]
+    place = place[:place.index("\n    }\n")]
+    assert "if (search.dataset.panelDock)" in place
+    assert "search.style.removeProperty('top')" in place and "search.style.removeProperty('left')" in place
+    panels = (Path(__file__).resolve().parents[1] / "web" / "map-panel-move.js").read_text()
+    assert "'atlas:map-panels-placed'" in panels

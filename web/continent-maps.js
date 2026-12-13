@@ -6676,6 +6676,15 @@
       // The World map zoomed past its deepest over a built continent.
       doc.addEventListener('wheel', onWorldWheel, { passive: true });
       doc.addEventListener('cartovox:map-moved', onWorldMoved);
+      /* Find places opens under the top rail (placeFind) before the panel
+         dock takes it, on the next frame. The dock places it by its own
+         inset, which the search's first top and left would outweigh: on a
+         globe the map then shrinks and placeShell clears them, but beside a
+         flat world's card, already in the right dock, nothing resizes and
+         the search stayed over the app's header. */
+      doc.addEventListener('atlas:map-panels-placed', () => {
+        if (stage && !stage.hidden) placeFind();
+      });
       win.addEventListener('atlas:interface-language-changed', syncMapToolAvailability);
       win.addEventListener('cartovox:world-opened', event => {
         if (homeChip && homeRegion?.worldId !== event.detail?.id) homeChip.hidden = true;

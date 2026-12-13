@@ -332,3 +332,31 @@ def test_a_rings_continent_map_scale_and_readout_name_no_parallel(atlas_page):
             assert text == expected
             said.append(text)
     assert said, seen
+
+
+@pytest.mark.viewports("desktop", "minimum")
+def test_find_places_on_a_rings_continent_map_docks_beside_the_ring_card(atlas_page):
+    # Menu audit (1.2): beside the ring's own card, already in the right
+    # dock, Find places opened over the app's header and logo (top 8 px),
+    # its close button under the Map layers panel, until some later redraw
+    # happened to clear its first top and left.
+    page = atlas_page.page
+    _world_dir, number = _build(RING_ID)
+    _open(atlas_page, RING_ID, number)
+    expect(page.locator("#flat-world-card")).to_have_attribute("data-panel-dock", "right")
+    page.locator("#btn-place-finder").click()
+    search = page.locator("#continent-find")
+    expect(search).to_have_attribute("data-panel-dock", "right")
+    page.wait_for_function("""() => {
+      const box = document.getElementById('continent-find').getBoundingClientRect();
+      const rail = document.getElementById('world-task-rail').getBoundingClientRect();
+      return box.top >= rail.bottom && box.right <= innerWidth;
+    }""", timeout=3_000)  # promptly: a later redraw used to put it right after seconds
+    expect(page.locator("#continent-find-input")).to_be_focused()
+    close = page.locator("#continent-find-close")
+    on_top = close.evaluate("""button => { const r = button.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return hit === button || button.contains(hit); }""")
+    assert on_top
+    close.click()
+    expect(search).to_be_hidden()
