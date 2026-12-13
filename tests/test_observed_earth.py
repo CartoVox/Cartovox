@@ -375,3 +375,48 @@ def test_the_bundled_cover_holds_no_city():
     from world.observed_earth import IGBP_URBAN, Observations
     for shape in ((360, 720), (720, 1440)):
         assert not (Observations.load(shape).cover == IGBP_URBAN).any()
+
+
+@pytest.mark.parametrize("width", [720, 1440], ids=["quick", "full"])
+def test_observed_water_preserves_seas_lakes_and_dry_depressions(tmp_path, width):
+    from dataclasses import replace
+    from world.config import CONFIG
+    from world.import_outcomes import config_fields
+    from world.map_catalog import relief_scale_for
+    from world.real_earth import foundation
+    from world.sphere import Grid
+    from world.terrain_import import import_heightfield
+
+    source = foundation(True, "observed")
+    (tmp_path / source["filename"]).write_bytes(source["bytes"])
+    cfg = replace(CONFIG, width=width, height=width // 2, real_earth="observed",
+                  out_dir=str(tmp_path), terrain_heightmap_path=source["filename"],
+                  **config_fields(source["preparation"]["report"]))
+    grid = Grid(cfg.width, cfg.height, cfg.radius_km)
+    imported = import_heightfield(cfg, grid)
+    survey = observed.Observations.load(imported.land.shape)
+    ground, land, _ = observed.burn_water(grid, imported.elevation, imported.land, survey,
+                                           cfg.lake_min_depth_m + 5)
+
+    def at(lat, lon):
+        return int((90 - lat) * width / 360), int((lon + 180) * width / 360)
+
+    seas = [at(43, 34), at(34, 18)]  # Black Sea and Mediterranean
+    for sea in seas:
+        assert not land[sea] and ground[sea] < -1000
+    caspian = at(42, 51)
+    assert land[caspian] and survey.lakes[caspian] != 0
+    assert ground[caspian] < survey.water_surface(ground, land)[caspian] < 0
+    dry = [at(29.6, 27.4)]  # Qattara
+    if width == 1440:  # The finer grid resolves the dry shore north of the Dead Sea.
+        dry.append(at(31.875, 35.625))
+    for cell in dry:
+        assert land[cell] and ground[cell] < 0 and survey.lakes[cell] == 0
+
+    def key(cells):
+        index = tuple(zip(*cells))
+        scale = relief_scale_for(ground[index], land[index], "natural")
+        return [entry["label"] for entry in scale.get("swatches", [])]
+
+    assert "Land below sea level" not in key(seas)
+    assert "Land below sea level" in key(seas + dry)

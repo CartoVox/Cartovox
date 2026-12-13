@@ -314,16 +314,26 @@ def burn_water(grid, elevation, land, observed, lake_depth):
     """
     import cv2
     lake = observed.lakes != 0
-    # ETOPO records bathymetry in large inland lakes. A part of that bed
-    # outside the sampled shoreline cannot be an ocean outlet for the lake.
-    _, wet_components = cv2.connectedComponents((~land | lake).astype(np.uint8))
-    sea_areas = np.bincount(wet_components[~land], minlength=int(wet_components.max()) + 1)
-    inland = np.zeros_like(sea_areas, dtype=bool)
-    inland[np.unique(wet_components[lake])] = True
-    inland[0] = False
-    if sea_areas.max():
-        inland[sea_areas.argmax()] = False
-    land = land | lake | inland[wet_components]
+    # ETOPO includes the bed of large lakes outside their sampled shore.
+    # Reclaim a basin only when the survey maps most of its wet cells as
+    # lake. A lagoon touching the Black Sea must not claim the whole sea
+    # just because this grid cannot resolve the Bosporus.
+    count, wet_components = cv2.connectedComponents((~land | lake).astype(np.uint8))
+    wet_cells = np.bincount(wet_components[~land], minlength=count)
+    lake_cells = np.bincount(wet_components[~land & lake], minlength=count)
+    lake_bed = (2 * lake_cells > wet_cells)[wet_components]
+    land = land | lake | lake_bed
+    # On a coarse grid a diagonal of negative cells can join a dry
+    # depression (Qattara) to the sea. Trust surveyed ground only where
+    # the detailed coast also finds no water anywhere in the cell.
+    dry = np.zeros_like(land)
+    if getattr(observed, "cover", None) is not None:
+        from .earth_coast import bitmap, cell_land_share
+        coast = bitmap()
+        if coast is not None:
+            dry = (~land & (elevation < 0) & (observed.cover > 0) & (observed.cover < IGBP_CLASSES)
+                   & (cell_land_share(coast, *land.shape) == 1))
+            land |= dry
     if observed.vertices is None:
         observed.downstream, observed.river_ids = raster_channels(observed.river_ids, elevation, land)
     else:
@@ -338,7 +348,8 @@ def burn_water(grid, elevation, land, observed, lake_depth):
         marine = getattr(observed, "marine", None)
         if marine is not None:
             from .observed_distributaries import marine_crossings
-            marine = marine_crossings(marine,observed.downstream) & ~lake & observed.channels
+            marine = marine_crossings(marine, observed.downstream) & ~lake & ~lake_bed & observed.channels
+            dry &= ~marine
             land = land & ~marine
             elevation = np.where(marine, np.minimum(-.05, elevation), elevation)
             observed.downstream[marine] = -1
@@ -397,8 +408,10 @@ def burn_water(grid, elevation, land, observed, lake_depth):
     from .settled_water import _sea_boundary
     # A lagoon may have a bed below sea level and a surface at or above it.
     # Test for seawater crossing the surface, then restore the surveyed bed.
-    routing_land, boundary, _, _ = _sea_boundary(grid, np.where(lake,levels,ground), land)
-    ground = np.where(lake & routing_land,ground,boundary)
+    surface = np.where(lake, levels, ground)
+    surface[dry] = 0.0  # keep the measured divide for routing, not for the saved heights
+    routing_land, boundary, _, _ = _sea_boundary(grid, surface, land)
+    ground = np.where((lake | dry) & routing_land, ground, boundary)
     return ground, routing_land, fills
 
 
