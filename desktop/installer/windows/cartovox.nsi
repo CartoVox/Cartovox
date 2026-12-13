@@ -13,13 +13,13 @@ Var LicenceAccepted
 !define WEBVIEW2_SETUP "MicrosoftEdgeWebview2Setup.exe"
 
 !ifndef APP_VERSION
-  !define APP_VERSION "1.2"
+  !define APP_VERSION "1.2.1"
 !endif
 ; What Windows shows as the version in its installed-apps list: people see
 ; the release name; the number stays in the file-version fields, which
 ; Windows requires to be numeric.
 !ifndef RELEASE_NAME
-  !define RELEASE_NAME "CartoVox 1.2"
+  !define RELEASE_NAME "CartoVox 1.2.1"
 !endif
 !ifndef SOURCE_DIR
   !error "SOURCE_DIR must point to the frozen CartoVox folder"
