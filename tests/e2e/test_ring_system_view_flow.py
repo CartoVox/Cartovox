@@ -484,3 +484,43 @@ def test_system_view_parks_the_band_toolbar_and_active_grid(atlas_page, atlas_se
     finally:
         atlas_page.leave()
         shutil.rmtree(atlas_server.world_dir.parent / key)
+
+
+@pytest.mark.viewports("desktop", "minimum")
+def test_a_bands_continent_map_opened_over_the_system_view_keeps_its_dock(atlas_page, atlas_server):
+    # Menu audit (1.2): a band's continent map opened over the System view
+    # (World overview, Find places) left the System view open beneath it,
+    # whose parked dock took the closer map's Map appearance, Export, Tools,
+    # zoom and scale with it.
+    from world import continent_generation, continents
+    from world.ring_system import ring_dir
+
+    page = atlas_page.page
+    key = _build_fast_world(page, SYSTEM_VIEW_WORLD)
+    try:
+        world_dir = str(atlas_server.world_dir.parent / key)
+        band = ring_dir(world_dir)  # the active band
+        number = continents.list_continents(band)["continents"][0]["number"]
+        continent_generation.generate(band, number, workers=2)
+        atlas_page.reload()
+        page.locator(f'#archive-grid button.card-media-open[data-world-id="{key}"]').click(timeout=20000)
+        system = page.locator("#ring-system-view")
+        expect(system).to_be_visible()
+        expect(page.locator("#map-dock")).to_be_hidden()
+        page.evaluate("n => AtlasContinentMaps.instance.openContinent(n)", number)
+        page.wait_for_function(
+            "() => { const s = document.getElementById('continent-stage');"
+            " return s && !s.hidden && s.getAttribute('aria-busy') === 'false'; }", timeout=120_000)
+        for selector in ("#map-dock", "#map-dock-corner", "#map-dock-readout"):
+            expect(page.locator(selector)).to_be_visible()
+        appearance = page.locator("#map-view-menu > summary")
+        expect(appearance).to_be_visible()
+        appearance.click()
+        expect(page.locator("#map-view-menu")).to_have_attribute("open", "")
+        appearance.click()
+        page.evaluate("() => AtlasContinentMaps.instance.close()")
+        expect(system).to_be_visible()
+        expect(page.locator("#map-dock")).to_be_hidden()
+    finally:
+        atlas_page.leave()
+        shutil.rmtree(atlas_server.world_dir.parent / key)

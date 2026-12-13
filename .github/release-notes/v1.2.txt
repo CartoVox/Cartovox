@@ -292,6 +292,7 @@ CartoVox 1.2 follows CartoVox 1.1.5, released on 7 December 2026.
 - The scale bar on a continent or region map of a flat world, a ringworld or a doughnut world no longer says "at the equator" or "at 6° N": it is measured in the sheet's own straight kilometres, as on that world's own map.
 - The scale bar on a continent or region map of a flat world, a ringworld or a doughnut world no longer says "at the equator" or "at 6° N": it is measured in the sheet's own straight kilometres, as on that world's own map. The pointer's place and a place card's Where are said in km from the sheet's middle there too, as on the World map, not in degrees.
 - Find places on a continent or region map of a flat world, a ringworld or a doughnut world opens in the right-hand dock beside the world's own card, rather than over the app's header and logo with its close button under another panel.
+- Ring systems: a band's continent or region map opened over the System view (from World overview or Find places) keeps its map toolbar, zoom and scale; they were parked with the System view's.
 - Map look: Make these my defaults keeps only a look the map offers. On a map with no looks to choose from it waits and says why, where it used to say Saved while keeping only the shallows.
 - Map names: Background opacity says it waits for Name background to be On, rather than a general "becomes available when its required inputs are ready".
 

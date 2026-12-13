@@ -456,3 +456,18 @@ def test_each_ring_carries_its_field_inset_from_the_saved_settings():
     assert result == {"field": pytest.approx(0.3), "walls": 0, "none": 0, "capped": pytest.approx(0.4),
                       "holder": "field"}
 
+
+
+def test_a_bands_closer_map_keeps_its_dock_over_the_system_view():
+    """Menu audit (1.2): b4802df36 parks the map dock while the System view
+    shows, but a band's continent or region map opened over it (World
+    overview, Find places) left the System view open underneath, so the
+    closer map had no Map appearance, Export, Tools, zoom or scale. The
+    parking rule stands aside while a closer map is open
+    (body.continent-map-open, continent-maps.js); the browser half is
+    tests/e2e/test_ring_system_view_flow.py."""
+    css = (ROOT / "web" / "ring-system-view.css").read_text()
+    rules = [line for line in css.splitlines() if "#ring-system-view:not([hidden])" in line]
+    assert rules and all("body.ring-system-view-open:not(.continent-map-open)" in line for line in rules), rules
+    viewer = (ROOT / "web" / "continent-maps.js").read_text()
+    assert "classList.toggle('continent-map-open'" in viewer or "classList.add('continent-map-open'" in viewer
