@@ -186,6 +186,21 @@ def test_body_picker_localizes_and_exports_the_submitted_ring(atlas_page):
     picker = dialog.get_by_role("combobox", name="Zu exportierender Himmelskörper")
     expect(picker).to_have_value("planet")
     expect(picker).to_have_attribute("data-tip", re.compile("Habitatring"))
+    formats = dialog.locator('input[data-kind]:is([data-kind="gpkg"], [data-kind="fgu"], '
+                             '[data-kind="owlbear"], [data-kind="roll20"])')
+    expect(formats).to_have_count(4)
+    for box in formats.all():
+        expect(box).to_be_enabled()
+    dialog.locator("#import-export-more > summary").click()
+    formats.first.check()
+    picker.select_option("halo")
+    for box in formats.all():
+        expect(box).to_be_disabled()
+        expect(box).not_to_be_checked()
+        expect(box.locator("..")).to_have_attribute("data-tip", re.compile("flachen Welten"))
+    picker.select_option("planet")
+    for box in formats.all():
+        expect(box).to_be_enabled()
     picker.select_option("halo")
     for layer in dialog.locator('input[name="layer"]').all():
         layer.uncheck()
