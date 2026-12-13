@@ -809,7 +809,7 @@ MEASURED: dict[str, frozenset[str]] = {
 #: (:data:`PEOPLE_READS`). Every other route is refused on a flat world.
 PASS_THROUGH: dict[str, frozenset[str]] = {
     "world_read": frozenset({
-        "sculpt-field", "file/{path}", "presentation", "annotations", "lore_overrides", "lore_entry_history",
+        "sculpt-field", "map-views", "file/{path}", "presentation", "annotations", "lore_overrides", "lore_entry_history",
         "observatory", "observatory/constellations", "observatory/constellations/lore",
         "observatory/eclipses", "star-chart", "map-symbols", "bestiary", "bestiary/range", "wildlife",
         # The author's moons and planets, mapped (world/body_maps.py).
@@ -841,7 +841,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
     }) | NATION_MUTATIONS | frozenset({"history/pins"}) | ATLAS_MUTATIONS,
     # P4: the Climate Lab's comparison answers a flat world from its own
     # climate (world/flat_lab.py, through world/climate_lab.py).
-    "world_actions": frozenset({"place-shortlists", "sync-safety", "writing/import", "story-canvases",
+    "world_actions": frozenset({"map-views", "place-shortlists", "sync-safety", "writing/import", "story-canvases",
                                 "arms/preview", "arms/import", "flags/preview", "flags/import",
                                 "home-fate", "climate-compare", "sculpt-levels", "sculpt-preview", "sculpt-review", "biome-names",
                                 "detail-sections", "lore-import"}) | NATION_ACTIONS | TRAVEL_ACTIONS
@@ -1071,9 +1071,9 @@ def _measured_context(context: Mapping[str, Any], sheet: Sheet | None) -> dict[s
 #: The families whose every route only reads (GET). A read a flat world has
 #: no reader for yet is not a failure: it is answered 200 with
 #: :func:`unavailable`, and the panel asking says so quietly
-#: (web/shared-helpers.js ``notOnFlatWorld``). A write is still refused
-#: with 409, so nothing reads as saved.
-READ_FAMILIES = frozenset({"world_read", "world_exports", "world_tools"})
+#: (web/shared-helpers.js ``notOnFlatWorld``). A download or write must fail
+#: with 409, so a refusal never reads as a file or a successful edit.
+READ_FAMILIES = frozenset({"world_read", "world_tools"})
 
 
 def unavailable() -> dict[str, Any]:

@@ -2472,6 +2472,14 @@
       if (open.info.views.some(row => row.id === spec.view)) setView(spec.view, spec.season, spec.projection);
       if (open.camera.pending) fit();
       const frame = open.info.frame;
+      // A sheet may still be waiting for tiles before its opening dive,
+      // or already flying to fit. Neither may replace the saved camera.
+      if (frame.sheet && stage.hasAttribute('data-flying')) {
+        stopFlight();
+        open.skipDive = true;
+        stage.style.opacity = '';
+        stage.removeAttribute('data-flying');
+      }
       const camera = open.camera;
       const deepest = open.info.base_pixels_per_cell * 2 ** open.info.max_level;
       camera.cx = Number(spec.fx) * frame.width;
@@ -2673,6 +2681,7 @@
       stage.style.opacity = '0';
       stage.setAttribute('data-flying', 'true');
       const go = () => {
+        if (opened.skipDive) return;
         if (open !== opened) {
           stage.style.opacity = '';
           stage.removeAttribute('data-flying');

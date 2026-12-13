@@ -523,3 +523,25 @@ def test_band_appearance_is_saved_and_drawn_on_the_selected_sheet(flat_world, tm
     picture = dispatch_world_read_route("/api/worlds/system/dynamic-map", worlds_root=str(tmp_path),
                                          query={"view": ["flat_relief"], "ring": ["band"]})
     assert picture.status == 200 and picture.body.startswith(b"\x89PNG")
+
+
+def test_saved_views_reach_both_sheet_handlers(flat_world):
+    from studio_routes.flat_worlds import intercept
+    from studio_routes.world_actions import WORLD_ACTION_ROUTES
+    from studio_routes.world_read import WORLD_READ_ROUTES
+
+    path = "/api/worlds/flat-one/map-views"
+    root = os.path.dirname(flat_world)
+    assert intercept("world_read", WORLD_READ_ROUTES, path, None, root) is None
+    assert intercept("world_actions", WORLD_ACTION_ROUTES, path, None, root, body={}) is None
+
+
+@pytest.mark.parametrize("kind", ["gpkg", "fgu-module", "owlbear-pack", "roll20-pack", "kml"])
+def test_unsupported_sheet_downloads_are_never_successful_files(flat_world, kind):
+    from studio_routes.flat_worlds import intercept
+    from studio_routes.world_exports import WORLD_EXPORT_ROUTES
+
+    path = f"/api/worlds/flat-one/export/{kind}"
+    response = intercept("world_exports", WORLD_EXPORT_ROUTES, path, None, os.path.dirname(flat_world))
+    assert 400 <= response.status < 500
+    assert response.body["available"] is False and response.body["error"]

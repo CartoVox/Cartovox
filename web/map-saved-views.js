@@ -52,7 +52,10 @@
     }
     async function readResponse(response) {
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || t('Could not reach saved views. Try Reload views.'));
+      if (!response.ok || result?.available === false || !Array.isArray(result?.views)) {
+        throw new Error(globalThis.AtlasHelpers?.notOnFlatWorld?.(result)
+          || result?.error || t('Could not reach saved views. Try Reload views.'));
+      }
       return result;
     }
     async function reload() {

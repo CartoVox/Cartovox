@@ -136,3 +136,15 @@ def test_restore_applies_the_saved_season_before_selecting_and_drawing():
       assert.equal(calls[season][2],'winter');
       assert.ok(season>=0 && season<drawing);
     """)
+
+
+def test_sheet_views_use_the_native_frame_and_do_not_send_absent_appearance_settings():
+    run('''
+      state.mapPresentation = {projection:'flat_sheet', map_style:'flat', style_options:[]};
+      const saved = controller.capture();
+      await controller.restore(saved,()=>true);
+      assert(!calls.some(([name]) => name === 'presentation'));
+      assert.deepEqual(calls.find(([name])=>name==='camera')[1],saved.camera);
+      state.mapPresentation.projection = 'equirectangular';
+      await assert.rejects(controller.restore(saved,()=>true), /no longer available/);
+    ''')

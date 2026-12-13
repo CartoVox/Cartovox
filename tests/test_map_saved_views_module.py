@@ -117,3 +117,13 @@ def test_saved_views_and_camera_state_load_with_the_world():
     assets = {asset.src: asset for asset in source_inventory(MODULE.parent / 'index.html')}
     for name in ('map-saved-state.js', 'map-saved-views.js'):
         assert assets[name].deferred_workspace
+
+
+def test_an_unavailable_saved_view_shelf_disables_saving_without_a_script_error():
+    run('''
+      request=async()=>({ok:true,json:async()=>({available:false,flat_world:true})});
+      await controller.open();
+      assert.equal(node('saved-map-status').textContent,'Could not reach saved views. Try Reload views.');
+      assert.equal(node('saved-map-save').disabled,true);
+      assert.equal(node('saved-map-reload').disabled,false);
+    ''')

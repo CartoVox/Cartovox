@@ -80,7 +80,12 @@
       let layer = state.mapCatalog.find(row => row.id === view.layer && row.available);
       if (!layer) throw new Error(t('{map} is no longer available in this world. The saved view has been kept.', { map: view.layer_title }));
       checkFilters(layer, view.filters);
-      if (!projection.PROJECTIONS[view.presentation.projection]
+      // flat_sheet is the sheet's native frame, never a projection a
+      // globe can switch to. Accept it only on the matching kind of map.
+      const sheet = state.mapPresentation?.projection === 'flat_sheet';
+      const supported = sheet ? view.presentation.projection === 'flat_sheet'
+        : projection.PROJECTIONS[view.presentation.projection];
+      if (!supported
           || (view.presentation.map_style !== state.mapPresentation?.map_style
             && !state.mapPresentation?.style_options?.some(row => row.id === view.presentation.map_style))) {
         throw new Error(t('This saved map appearance is no longer available. The saved view has been kept.'));
@@ -94,6 +99,7 @@
       try {
         extras().showMainMap?.();
         const updates = Object.fromEntries(Object.entries(view.presentation)
+          .filter(([key]) => !sheet || Object.hasOwn(state.mapPresentation, key))
           .filter(([key, value]) => (key === 'central_meridian'
             ? Number(value) !== (Number(state.mapPresentation?.central_meridian) || 0)
             : value !== state.mapPresentation?.[key])));
