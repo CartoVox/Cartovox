@@ -166,6 +166,15 @@ def test_sheet_tools(atlas_page, tmp_path, kind):
     expect(stage).to_have_attribute("data-grid-lines", re.compile("[1-9]"))
     assert "°" not in picked.text_content()
     page.screenshot(path=str(tmp_path / "closer.png"))
+    # A close sheet keeps its own spacing independently of the world grid.
+    step = "200" if picked.input_value() != "200" else "500"
+    picked.select_option(step)
+    expect(stage).to_have_attribute("data-grid-step", step)
+    _open(atlas_page, world_id)
+    page.evaluate("n => AtlasContinentMaps.instance.openContinent(n)", number)
+    expect(stage).to_have_attribute("aria-busy", "false", timeout=60000)
+    expect(picked).to_have_value(step)
+    expect(stage).to_have_attribute("data-grid-step", step)
     page.locator("#map-tools-menu > summary").click()
     expect(page.locator("#btn-flat-explore3d")).to_be_hidden()
     page.locator("#continent-explore-3d").click()
