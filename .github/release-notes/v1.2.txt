@@ -166,6 +166,8 @@ CartoVox 1.2 follows CartoVox 1.1.5, released on 7 December 2026.
 
 ## Exports
 
+- The planet in a Planet + ring world can now export a Foundry module. If a save interrupts a continent map’s place names, the map tries again.
+
 - Export presets for Blender, Unreal, Tabletop and Files tick the right layers for you, and you can still adjust them before downloading one ZIP. Layers include a 16-bit heightmap with a JSON scale file (metres per pixel, lowest and highest point, projection), land, sea, water and biome masks, rainfall, temperature, night lights, and transparent river, contour and hillshade overlays.
 
 ## Heavy jobs

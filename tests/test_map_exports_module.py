@@ -1218,3 +1218,17 @@ def test_world_export_uses_the_active_body_after_cancelling_the_transfer_picker(
       process.stdout.write(JSON.stringify(urls));
     """)
     assert urls == ["/api/worlds/world-a/export/heightmap?bits=16&ring=home"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_foundry_conflict_is_announced_without_a_rejected_click_or_download():
+    result = _run("""
+      const button=control('btn-dl-foundry-module');nodes.set(button.id,button);
+      const controller=exportsModule.create({...base,
+        fetch:async()=>({ok:false,status:409,json:async()=>({error:'Wait for the save.'})})});
+      controller.init();
+      await [...button.listeners.get('click')][0]({preventDefault(){}});
+      process.stdout.write(JSON.stringify({error:calls.find(c=>c[1]==='failed'),downloads:created.length}));
+    """)
+    assert result["error"][2:4] == ["The Foundry module could not be created", "Wait for the save."]
+    assert result["downloads"] == 0

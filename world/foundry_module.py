@@ -100,7 +100,7 @@ def _text(value):
     return html.escape(str(value or ''), quote=True)
 
 
-def _world_stamp(root):
+def _world_stamp(root, owner):
     from .regional_refinement_settings import CACHE_DIR
     from .storage import BACKUP_FILES, EXPORT_FILES
     # Publishing a sibling download can replace a root file during capture.
@@ -111,7 +111,7 @@ def _world_stamp(root):
     names = tuple(sorted(set(SOURCES) | {CACHE_DIR} | files))
     if (root / 'maps/relief.png').is_file():
         names += ('maps',)
-    return _stamp(root, names)
+    return _stamp(root, names), _stamp(owner, ('world.json',)) if owner != root else None
 
 
 #: Foundry's ownership level that lets a player read a journal.
@@ -334,12 +334,17 @@ def build(world_dir):
     from .gazetteer import build_gazetteer_index, build_gazetteer_entry, bulk_world
     from .lore_scope import with_lore, catalog, split_secrets
     from .regional_projects import load_regional_projects
+    from .ring_system import system_for_ring_dir
     from .regional_art import ART_VIEWS
     from .world_hotspots import read_file
 
     root = Path(world_dir).absolute()
-    _world_stamp(root)
-    _ready(root, _json(root, 'world.json', {}))
+    # Planet + ring saves one revision for the whole project. The planet
+    # has its own name and assets, but its body manifest has no revision.
+    member = system_for_ring_dir(str(root))
+    owner = Path(member[0]) if member and member[2].get('role') == 'planet' else root
+    _world_stamp(root, owner)
+    _ready(owner, _json(owner, 'world.json', {}))
     from .planar_grid import sheet_of
     sheet = sheet_of(root)
     world_relief = 'maps/relief.png' if sheet else 'projection_sources/01_relief.png'
@@ -356,9 +361,14 @@ def build(world_dir):
         view = project['view']
         if not project.get('refinement') and view != 'precipitation' and view not in ART_VIEWS and view not in source_files:
             source_files[view] = Path(region_source_path(root, view)).relative_to(root).as_posix()
-    before = _world_stamp(root)
-    manifest = _json(root, 'world.json', {})
-    _ready(root, manifest)
+    before = _world_stamp(root, owner)
+    manifest = _json(owner, 'world.json', {})
+    _ready(owner, manifest)
+    if owner != root:
+        planet = _json(root, 'world.json', {})
+        if planet.get('project_status') != 'completed':
+            raise NotReady('Complete and save the world before exporting to Foundry')
+        manifest['name'] = planet.get('name') or member[2]['name']
     identity = [manifest.get('id') or root.name, manifest.get('created_at')]
     module_id = 'cartovox-world-' + hashlib.sha256(json.dumps(identity).encode()).hexdigest()[:16]
     entries = with_lore(build_gazetteer_index(str(root)), str(root)).get('entries') or []
@@ -610,12 +620,12 @@ def build(world_dir):
     bundled_tokens = export_vtt_tokens(str(root), size_px=140)
     for tok in bundled_tokens:
         assets[tok['filename']] = tok['bytes']
-    after = _world_stamp(root)
+    after = _world_stamp(root, owner)
     current_linked = scene_projects.listing(world_id=identity[0])['scenes']
     if before != after or linked != current_linked or any(
             stamp != _stamp(folder, names) for folder, names, stamp in scene_stamps):
         raise NotReady('The saved world changed during export. Retry with the latest saved revision.')
-    _ready(root, manifest)
+    _ready(owner, manifest)
     content = dict(schema=1, module=module_id, name=name, journals=journals, scenes=scenes, rollTables=roll_tables,
                    warnings=warnings, source_revision=manifest.get('active_revision'))
     content['fingerprint'] = hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()

@@ -3394,6 +3394,8 @@
             announce('completed', 'Foundry module downloaded',
               'Extract the module into Foundry Data/modules, enable it and import as the active GM.');
           } finally { urlApi.revokeObjectURL?.(href); }
+        }).catch(error => {
+          announce('failed', t('The Foundry module could not be created'), error.message);
         });
       }
 

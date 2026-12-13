@@ -493,3 +493,28 @@ def test_finishing_a_backup_during_foundry_export_keeps_the_snapshot(saved, monk
 
     monkeypatch.setattr(module, "_calendars", backup_mid_capture)
     assert module.build(saved)["zip"].startswith(b"PK")
+
+
+def test_planet_uses_the_saved_system_revision_but_its_own_assets(saved, monkeypatch):
+    from tests.test_planet_ring import request
+    from world.ring_system import save_system, validate_system
+    from world.jobs import REGISTRY
+
+    owner = saved.parent / "haven"
+    planet = owner / "rings" / "planet"
+    planet.parent.mkdir(parents=True)
+    saved.rename(planet)
+    save_system(str(owner), validate_system(request()))
+    body = {"id": "planet", "name": "Meridian", "project_status": "completed", "active_revision": None}
+    (planet / "world.json").write_text(json.dumps(body))
+    project = dict(body, id="haven", name="Haven", active_revision="r0004")
+    manifest = owner / "world.json"
+    manifest.write_text(json.dumps(project))
+    jobs = []
+    monkeypatch.setattr(REGISTRY, "status_snapshot", lambda key, *_: jobs.append(key) or {"status": "idle"})
+    _, data = content(module.build(planet))
+    assert data["source_revision"] == "r0004" and data["name"] == "Meridian"
+    assert data["scenes"] and data["journals"] and set(jobs) == {"haven"}
+    manifest.write_text(json.dumps(dict(project, active_revision=None)))
+    with pytest.raises(module.NotReady, match="Complete and save"):
+        module.build(planet)
