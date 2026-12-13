@@ -5,6 +5,7 @@ the same flat sheet in km as its World map (map-geometry.js groundSheet,
 world/continent_sculpt.py ``_sheet_weights``). On a globe nothing changes.
 """
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -292,9 +293,10 @@ def test_an_island_moved_on_a_rings_continent_map_keeps_its_shape(atlas_page):
 
 
 @pytest.mark.viewports("desktop", "minimum")
-def test_a_rings_continent_map_scale_names_no_parallel(atlas_page):
+def test_a_rings_continent_map_scale_and_readout_name_no_parallel(atlas_page):
     # Menu audit (1.2): the bar on a ring's continent map read "at the
-    # equator", a globe's words, while the World map's own sheet names none.
+    # equator" and the readout "5.6°N 149.6°W", a globe's words, while the
+    # World map's own sheet names none.
     # It is measured in straight km on the sheet, as True size is.
     page = atlas_page.page
     _world_dir, number = _build(RING_ID)
@@ -310,3 +312,23 @@ def test_a_rings_continent_map_scale_names_no_parallel(atlas_page):
       return { bar: AtlasMapScale.instance.reading().kmPerPixel, ground: Math.hypot(step.east, step.north) / 100 };
     }""")
     assert read["bar"] == pytest.approx(read["ground"], rel=0.01), read
+
+    # The pointer's place is said as the World map's sheet says it, in km
+    # from the sheet's middle, not in a globe's degrees. A road or a name
+    # under the pointer says itself instead, so a few places are tried.
+    box = page.locator("#continent-canvas").bounding_box()
+    said, seen = [], []
+    for fx, fy in ((0.2, 0.48), (0.35, 0.52), (0.5, 0.47), (0.65, 0.53), (0.8, 0.5), (0.4, 0.5)):
+        x, y = box["x"] + box["width"] * fx, box["y"] + box["height"] * fy
+        page.mouse.move(x, y)
+        page.mouse.move(x + 2, y + 1)
+        page.wait_for_timeout(200)
+        expected = page.evaluate("""([x, y]) => AtlasMapGeometry.sheetPointText(
+          AtlasContinentMaps.instance.placeAt(x, y), AtlasMapGeometry.groundSheet())""", [x + 2, y + 1])
+        text = page.locator("#map-mouse-coords").inner_text()
+        seen.append((text, expected))
+        assert "°" not in text, text
+        if re.search(r"km\s[EW]\b", text):
+            assert text == expected
+            said.append(text)
+    assert said, seen

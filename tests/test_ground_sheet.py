@@ -195,3 +195,19 @@ def test_a_globe_brush_has_no_sheet():
     params = cs.stroke_params({"tool": "raise", "path": [{"lat": 10, "lon": 10}], "radius_km": 300,
                                "strength": 1, "hardness": 0.5}, 6371)
     assert "sheet" not in params
+
+
+@needs_node
+def test_a_closer_maps_place_is_said_in_km_on_its_own_sheet():
+    # Menu audit (1.2): a flat world's continent map said "10.8°N 35.2°W"
+    # in its readout and place card, a globe's words; the World map says km
+    # from the sheet's middle. The closer map passes its own sheet.
+    out = _node(f"""
+      globalThis.AtlasFlatSheet = null;
+      const flat = {json.dumps(SHEETS['flat'])};
+      return {{ closer: geometry.sheetPointText({{ lat: 18, lon: -36 }}, flat),
+        none: geometry.sheetPointText({{ lat: 18, lon: -36 }}) }};
+    """)
+    # 36/360 of 8,000 km west; 18/90 of half of 5,000 km north.
+    assert out["closer"] == "800 km W · 500 km N"
+    assert out["none"] is None

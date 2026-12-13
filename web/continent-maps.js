@@ -5457,7 +5457,7 @@
       const where = cell.hub
         ? t('{distance} from the hub, bearing {bearing}°', {
           distance: measure('distance-km', cell.hub.distance_km), bearing: grouped(cell.hub.bearing_deg) })
-        : `${grouped(Math.abs(cell.latitude), 2)}°${cell.latitude >= 0 ? 'N' : 'S'}, ${grouped(Math.abs(cell.longitude), 2)}°${cell.longitude >= 0 ? 'E' : 'W'}`;
+        : sheetWhere({ lat: cell.latitude, lon: cell.longitude }) || `${grouped(Math.abs(cell.latitude), 2)}°${cell.latitude >= 0 ? 'N' : 'S'}, ${grouped(Math.abs(cell.longitude), 2)}°${cell.longitude >= 0 ? 'E' : 'W'}`;
       const rows = [
         [t('Where'), where],
         // A two-sided disc's cell says which face it is on.
@@ -6194,6 +6194,17 @@
         (y - box.y) / box.height, box.width, box.height);
     }
 
+    /* A place on a flat world's, a ring's or a torus's sheet in km from
+       its middle, as the World map's own readout says it
+       (map-geometry.js sheetPointText); null on a globe or a disc, whose
+       places are in degrees. */
+    function sheetWhere(place) {
+      if (!open?.info?.frame?.sheet || !place) return null;
+      const geometry = win.AtlasMapGeometry;
+      const sheet = geometry?.groundSheet?.();
+      return sheet ? geometry.sheetPointText?.(place, sheet) || null : null;
+    }
+
     function showHoverPlace(event) {
       const readout = el('map-mouse-coords');
       if (!readout || !open?.camera) return;
@@ -6213,6 +6224,8 @@
       if (disc?.globe_radius_km && place && Number.isFinite(place.lat)) {
         text = discPlane.inside(disc, place.lat, place.lon) ? discPlane.where(disc, place.lat, place.lon)
           : t('The Edge');
+      } else if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon) && sheetWhere(place)) {
+        text = sheetWhere(place);
       } else if (place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
         const decimal = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
         const lat = Math.abs(place.lat).toFixed(1);

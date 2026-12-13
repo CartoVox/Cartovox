@@ -378,9 +378,10 @@
   }
 
   /** A pointer's place on a flat sheet in words ("412 km E · 1,050 km S"),
-      or null on a globe. */
-  function sheetPointText(point) {
-    const at = sheetPointKm(point);
+      or null on a globe. `sheet` is the World map's unless given (a closer
+      map's frame sheet, groundSheet: the same sheet, in the same degrees). */
+  function sheetPointText(point, sheet = flatSheet()) {
+    const at = sheetPointKm(point, sheet);
     if (!at) return null;
     const figure = value => Units.format('distance-km', Math.abs(value));
     const direction = word => globalThis.AtlasInterfaceLanguage?.t?.(word) ?? word;
