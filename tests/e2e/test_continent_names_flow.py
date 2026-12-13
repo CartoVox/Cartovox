@@ -610,3 +610,27 @@ def test_roads_and_settlement_symbols_are_readable_from_the_map(atlas_page):
             page.mouse.click(x, y)
             expect(page.locator('#continent-dossier')).to_have_attribute('data-feature', projected['id'])
             page.locator('#continent-dossier [data-continent-close]').click()
+
+
+@pytest.mark.viewports("desktop", "minimum", reason="label tile coverage changes with the map window")
+def test_continent_names_recover_from_a_save_conflict(atlas_page):
+    page = atlas_page.page
+    _world_dir, number = _build_world()
+    atlas_page.reload()
+    page.get_by_role("button", name=f"Open {WORLD_NAME}", exact=True).click()
+    atlas_page.wait_for_map_ready()
+    requests = []
+
+    def conflict(route):
+        requests.append(route.request.url)
+        if len(requests) == 1:
+            route.fulfill(status=409, json={"error": "Saving"})
+        else:
+            route.continue_()
+
+    page.route(f"**/continents/{number}/labels?*", conflict)
+    page.evaluate("n => AtlasContinentMaps.instance.openContinent(n)", number)
+    _names_settled(page)
+    assert requests.count(requests[0]) == 2
+    assert _drawn(page)
+    atlas_page.failures.console_errors.remove("Failed to load resource: the server responded with a status of 409 (Conflict)")

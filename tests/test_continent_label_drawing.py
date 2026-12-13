@@ -201,3 +201,32 @@ def test_a_curved_name_the_projection_shortens_fits_its_line_or_is_left_off():
     assert line[0] - 1e-6 <= placed[0][0] and placed[-1][0] <= line[-1] + 1e-6
     size_at, placed = drawn(0.5)
     assert placed == []
+
+
+def test_conflict_retries_once_and_never_repaints_a_replaced_continent():
+    assert _node("""
+      const delays = [];
+      global.setTimeout = fn => delays.push(fn);
+      const flush = () => new Promise(resolve => setImmediate(resolve));
+      (async () => {
+        let calls = 0, paints = 0;
+        const layer = api.createLayer({onLoad: () => paints++, fetchJson: async () => {
+          calls++;
+          return calls === 2 ? {ok:true, body:{labels:[{id:'town'}]}} : {ok:false, status:409};
+        }});
+        const read = () => layer.gather({width:100,height:80}, 0, {left:0,top:0,right:90,bottom:70});
+        layer.reset('a', 1);
+        read(); await flush();
+        const pending = !read().complete;
+        delays.shift()?.(); await flush();
+        const id = read().labels[0]?.id;
+        layer.reset('a', 2);
+        read(); await flush(); delays.shift()?.(); await flush();
+        read(); await flush();
+        const queued = delays.length;
+        layer.reset('a', 3);
+        read(); await flush(); layer.reset('b', 1);
+        delays.shift()?.(); await flush();
+        console.log(JSON.stringify({pending,id,calls,paints,queued}));
+      })();
+    """) == {"pending": True, "id": "town", "calls": 5, "paints": 2, "queued": 0}

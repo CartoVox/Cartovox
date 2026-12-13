@@ -354,12 +354,19 @@
       tiles.set(key, row);
       const asked = source;
       const url = labelsUrl(asked, zoom, x, y);
-      fetchJson(url).then(({ ok, body }) => {
+      // A save can temporarily refuse a tile. Keep it pending (and its
+      // parent labels visible) until one retry, unless the map has closed.
+      const load = retry => fetchJson(url).then(({ ok, status, body }) => {
         if (source !== asked) return;
+        if (status === 409 && retry) {
+          setTimeout(() => { if (source === asked) load(false); }, 500);
+          return;
+        }
         if (ok && Array.isArray(body.zooms)) zooms = body.zooms;
         row.labels = ok ? (body.labels || []).map(label => ({ ...label, set_zoom: zoom })) : [];
         onLoad?.();
       }).catch(() => { row.labels = []; });
+      load(true);
       return row;
     }
 
