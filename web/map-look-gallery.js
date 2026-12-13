@@ -239,7 +239,15 @@
       button.dataset.tip = t('Compare previews of the available map styles.');
       // Greyed out until its select has looks to offer (interaction-state.js).
       button.dataset.disabledHint = t('The looks can be chosen once this map has loaded.');
-      const sync = () => { button.disabled = select.disabled || !select.options.length; };
+      const sync = () => {
+        const unavailable = select.disabled || !select.options.length;
+        const reason = !select.options.length
+          ? t('This map has no alternative looks to preview.')
+          : button.dataset.disabledHint;
+        if (win.AtlasInteractionState?.setDisabled) win.AtlasInteractionState.setDisabled(button, unavailable, reason);
+        else button.disabled = unavailable;
+        button.dataset.tip = unavailable ? reason : t('Compare previews of the available map styles.');
+      };
       sync();
       new win.MutationObserver(sync).observe(select, { attributes: true, attributeFilter: ['disabled'], childList: true });
       button.addEventListener('click', event => { event.preventDefault(); open(select, button); });

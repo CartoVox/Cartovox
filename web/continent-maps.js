@@ -3118,15 +3118,25 @@
       const closer = Boolean(open) && !open.info?.disc;
       const setDisabled = win.AtlasInteractionState?.setDisabled;
       if (!setDisabled) return;
-      for (const [id, reason] of Object.entries(WORLD_TOOL_REASONS)) {
+      for (const [id, worldReason] of Object.entries(WORLD_TOOL_REASONS)) {
         const control = el(id);
         if (!control) continue;
         if (closer) {
           if (control.disabled && !Object.hasOwn(control.dataset, 'closerDisabled')) continue;
           control.dataset.closerDisabled = '';
+          let reason = worldReason;
+          if (open.home && id === 'btn-director-audit') {
+            reason = 'Choose Show the planet to inspect plates across the whole world.';
+          } else if (open.home && id === 'btn-climate-lab') {
+            reason = 'Choose Show the planet to adjust the climate of the whole world.';
+          }
           setDisabled(control, true, reason);
+          // Task menus and shortcuts read data-tip directly, even while
+          // the disabled tooltip keeps its own description.
+          control.dataset.tip = t(reason);
         } else if (Object.hasOwn(control.dataset, 'closerDisabled')) {
           delete control.dataset.closerDisabled;
+          if (control.dataset.originalDisabledTitle) control.dataset.tip = control.dataset.originalDisabledTitle;
           setDisabled(control, false);
         }
       }
