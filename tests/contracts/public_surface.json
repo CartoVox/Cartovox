@@ -3486,6 +3486,7 @@
     "quit_app",
     "record_webgl",
     "restart_app",
+    "reveal_discover_download",
     "set_download_mode",
     "set_safe_graphics",
     "sync_shell",

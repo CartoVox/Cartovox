@@ -285,6 +285,7 @@
     "POST /api/config",
     "POST /api/creation-checklist",
     "POST /api/discover/build",
+    "POST /api/discover/download",
     "POST /api/discover/share",
     "POST /api/drawing-drafts",
     "POST /api/edit-plan",

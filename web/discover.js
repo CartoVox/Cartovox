@@ -153,6 +153,9 @@
       city: 'Cities', dungeon: 'Dungeons', ship: 'Ships', scene: 'Scenes', tabletop: 'Tabletop',
       style: 'Style packs'};
     let catalogue = null;
+    let activeStyle = null;
+    let styleRequest = 0;
+    const bridge = () => doc.defaultView?.pywebview?.api;
     let loading = null;
     let opened = null;
     let building = false;
@@ -233,10 +236,106 @@
           ${previews ? `<details><summary>${esc(t('Pictures'))}</summary>${previews}</details>` : ''}
           <div class="discover-card-actions">
             ${needsWorld ? `<p>${esc(t('Open a saved world first.'))}</p>` : ''}
-            ${row.style_file ? `<a class="btn" href="${esc(row.style_file)}" download>${esc(t('Download style pack'))}</a>` : ''}
+            ${row.kind === 'style' ? `<div class="discover-style-status" data-style-status="${esc(row.id)}" role="status"></div>` : ''}
+            ${row.style_file ? `<a class="btn" href="${esc(row.style_file)}" data-discover-download="${esc(row.id)}" download></a>
+              <button type="button" hidden class="btn btn-ghost" data-discover-show="${esc(row.id)}"
+                data-tip="${esc(t('Reveal the saved style pack in your file manager.'))}">${esc(t('Show file'))}</button>` : ''}
             <button type="button" class="btn" data-tip="${esc(t(tip))}" data-discover-use="${esc(row.id)}">${esc(t(needsWorld ? 'Open the Library' : 'Use this'))}</button>
           </div>
         </div></li>`;
+    }
+
+    // Update the status in place. Replacing the card would discard focus,
+    // an open picture gallery and the style dialog's original trigger.
+    function syncStyles() {
+      if (!catalogue) return;
+      for (const status of node('discover-grid').querySelectorAll('[data-style-status]')) {
+        const id = status.dataset.styleStatus;
+        const row = catalogue.entries.find(item => item.id === id);
+        const receipt = catalogue.downloads?.[id];
+        const style = activeStyle?.world === context.activeWorld?.() && activeStyle?.value;
+        // Earlier worlds stored the Discover source and manifest name without an id.
+        const current = style && (style.source === 'discover:' + id
+          || (style.source === 'discover' && style.name === row.recipe.manifest?.name)
+          || (row.recipe.preset && style.source === 'preset:' + row.recipe.preset));
+        const marks = [];
+        if (receipt) {
+          const date = globalThis.AtlasFormatting.dateText(receipt.at);
+          marks.push(t('Downloaded · {date}', {date}));
+        }
+        if (current) marks.push(t('In use on this world'));
+        status.replaceChildren(...marks.map(text => {
+          const mark = doc.createElement('span');
+          mark.textContent = text;
+          return mark;
+        }));
+        const link = status.parentElement.querySelector('[data-discover-download]');
+        if (!link) continue;
+        link.textContent = receipt ? t('Download again') : t('Download style pack');
+        link.dataset.tip = receipt ? t('Save another copy of this style pack.') : t('Save this style pack as a .cvxstyle file.');
+        link.classList.toggle('btn-ghost', Boolean(receipt));
+        status.parentElement.querySelector('[data-discover-show]').hidden =
+          !receipt?.saved || !bridge()?.reveal_discover_download;
+      }
+    }
+
+    async function refreshStyle() {
+      const world = context.activeWorld?.();
+      const ticket = ++styleRequest;
+      if (activeStyle?.world !== world) activeStyle = null;
+      if (!world) { syncStyles(); return; }
+      try {
+        const response = await request('/api/worlds/' + encodeURIComponent(world) + '/style-pack');
+        const value = response.ok ? (await response.json()).style : null;
+        if (ticket === styleRequest) activeStyle = {world, value};
+      } catch {
+        if (ticket === styleRequest) activeStyle = null;
+      }
+      if (ticket === styleRequest) syncStyles();
+    }
+
+    function remember(id, receipt) {
+      if (!catalogue || !receipt?.at) return;
+      if (receipt.at < catalogue.downloads[id]?.at) return;
+      catalogue.downloads[id] = receipt;
+      syncStyles();
+    }
+
+    function downloadProblem(action, message) {
+      const status = action.parentElement?.querySelector('[data-style-status]');
+      if (!status?.isConnected) { setStatus(message); return; }
+      let note = status.querySelector('p');
+      if (!note) { note = doc.createElement('p'); status.append(note); }
+      note.textContent = message;
+    }
+
+    async function downloadStyle(link) {
+      // A browser cannot report a destination. Read the whole file before
+      // handing it to the download manager, then remember that transfer.
+      const id = link.dataset.discoverDownload;
+      try {
+        const response = await request(link.href);
+        if (!response.ok) throw new Error();
+        const blob = await response.blob();
+        if (!blob.size) throw new Error();
+        globalThis.AtlasHelpers.saveBlob(blob, id + '.cvxstyle', {document: doc});
+      } catch {
+        downloadProblem(link, t('Could not download this style pack.'));
+        return;
+      }
+      try {
+        const response = await request('/api/discover/download', {method: 'POST', keepalive: true,
+          headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id})});
+        if (!response.ok) throw new Error();
+        remember(id, await response.json());
+      } catch { downloadProblem(link, t('Could not remember this download.')); }
+    }
+
+    async function showFile(button) {
+      try {
+        if ((await bridge().reveal_discover_download(button.dataset.discoverShow))?.ok) return;
+      } catch { /* The file or its folder may no longer be there. */ }
+      downloadProblem(button, t('Could not show the saved file. You can download it again.'));
     }
 
     async function useEntry(row, trigger) {
@@ -361,6 +460,7 @@
         else if (collection) rows = collection.members.map(id => all.find(row => row.id === id)).filter(Boolean);
         else rows = all.filter(row => row.kind === shelf);
         node('discover-grid').innerHTML = rows.map(row => row.kind ? shelfCard(row) : cardHtml(row)).join('');
+        syncStyles();
         node('discover-selection-title').textContent = collection ? t(collection.title) : t('Search results');
         node('discover-empty').hidden = true;
         setStatus(query ? t('Matches ({count})', {count: rows.length}) : '');
@@ -394,6 +494,7 @@
     }
 
     async function show() {
+      refreshStyle();
       if (catalogue) { render(); return; }
       setStatus(t('Opening Discover…'));
       try {
@@ -551,6 +652,17 @@
         else node('discover-search').focus();
         return;
       }
+      const link = event.target.closest?.('[data-discover-download]');
+      if (link) {
+        // Let the native handlers in desktop/downloads.py choose the path.
+        if (!bridge()?.reveal_discover_download) {
+          event.preventDefault();
+          downloadStyle(link);
+        }
+        return;
+      }
+      const show = event.target.closest?.('[data-discover-show]');
+      if (show) { showFile(show); return; }
       const use = event.target.closest?.('[data-discover-use]');
       if (use) { useEntry(catalogue.entries.find(row => row.id === use.dataset.discoverUse), use); return; }
       const tag = event.target.closest?.('[data-discover-tag]');
@@ -577,6 +689,8 @@
       if (initialized) return;
       initialized = true;
       listen(doc.defaultView, 'atlas:interface-language-changed', onLanguageChange);
+      listen(doc.defaultView, 'cartovox:discover-downloaded', event => remember(event.detail.id, event.detail));
+      listen(doc, 'cartovox:style-pack-changed', refreshStyle);
       listen(node('tab-discover'), 'click', onClick);
       listen(node('discover-search'), 'input', () => {
         if (collection) { collection = null; renderPicks(); }
