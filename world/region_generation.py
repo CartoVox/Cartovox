@@ -1936,7 +1936,8 @@ def _generate(world_dir: str, rid: str, level: str, *, progress, stop, log, work
                         tiles_by_id[tile["id"]]["digest"] = tiles_by_id[tile["id"]][
                             "unjoined_digest"]
                 seams = rs.close_river_seams(_step_tiles(world_dir, rid, level, sf),
-                                             (sf.frame.h, sf.frame.w))
+                                             (sf.frame.h, sf.frame.w),
+                                             airless=_airless_over(world_dir, sf.frame))
                 for tile_id, new_digest in sorted(seams.pop("rewritten").items()):
                     tiles_by_id[tile_id]["digest"] = new_digest
                 for tile in joined:
@@ -2262,22 +2263,65 @@ def level_fields(world_dir: str, rid: str, level: str, names: Iterable[str], *,
         lifted = (np.maximum(fine["elevation"].astype(float), sea)
                   - np.maximum(ds._bilinear(above["elevation"].astype(float), ratio), sea)) / 1000.0
     from .regional_refinement_geometry import conserve
+    sides = _strip_sides(world_dir, simulated, (s0, s1, t0, t1), ratio)
+
+    def between(coarse, name):
+        value = ds._bilinear(coarse, ratio)
+        if _lapsed(name):
+            value = value - lapse * lifted
+        return conserve(value, coarse, ratio, iterations=MEAN_PASSES)
+
     for name in rest:
         coarse = above[name]
         if not np.issubdtype(np.asarray(coarse).dtype, np.floating):
             out[name] = ds._expand(coarse, ratio)[cut]
             continue
         coarse = coarse.astype(float)
-        value = ds._bilinear(coarse, ratio)
-        if _lapsed(name):
-            value = value - lapse * lifted
-        value = conserve(value, coarse, ratio, iterations=MEAN_PASSES)
+        if sides is None:
+            value = between(coarse, name)
+        else:
+            # Each side of a ring's field read from its own side's cells, so
+            # neither the vacuum's cold nor the air's rain crosses it (as a
+            # continent tile's climate, world/continent_climate.py).
+            fine_space, air_rows, strip_from = sides
+            value = np.where(fine_space, between(coarse[strip_from], name),
+                             between(coarse[air_rows], name))
         if not _lapsed(name) and bool(np.all(coarse >= 0.0)):
             # A measure never negative (rain, snow, a share) stays so: beside
             # a cell of none, its mean is a little over its cell's.
             value = np.maximum(value, 0.0)
         out[name] = value[cut].astype(np.float32)
     return out
+
+
+def _airless_over(world_dir: str, frame):
+    """A ring's strip beyond its field over a window ``[r0, r1, c0, c1]``
+    of ``frame``'s cells; None where the world has no strip."""
+    from .ringworld import frame_airless, saved_world_airless
+    if saved_world_airless(world_dir) is None:
+        return None
+    return lambda bounds: frame_airless(world_dir, frame, np.arange(bounds[0], bounds[1]),
+                                        np.arange(bounds[2], bounds[3]))
+
+
+def _strip_sides(world_dir: str, simulated, window: Sequence[int], ratio: int):
+    """Where a ring's strip beyond its field crosses a simulated step's
+    ``window`` (whole rows of it): the strip on the finer cells, and for
+    each row the nearest row of the air's side and of the strip's; None
+    where the window lies on one side."""
+    from . import downscale as ds
+    from .continent_climate import _nearest_rows
+    from .ringworld import frame_airless
+    whole = frame_airless(world_dir, simulated.frame)
+    if whole is None:
+        return None
+    s0, s1, t0, t1 = window
+    strip_rows = whole[s0:s1, t0:t1].any(axis=1)
+    if strip_rows.all() or not strip_rows.any():
+        return None
+    space = np.repeat(strip_rows[:, None], t1 - t0, axis=1)
+    return (ds._expand(space, ratio).astype(bool), _nearest_rows(strip_rows),
+            _nearest_rows(~strip_rows))
 
 
 def read_detail(path: str) -> Dict[str, Any]:

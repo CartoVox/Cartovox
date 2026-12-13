@@ -595,6 +595,12 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
                                               hrows, hcols, window["scale"] * first.units)
     land = sampled["_signed"] > 0
     sampled["elevation"] = sampled.get("elevation", sampled["_signed"])
+    if view in cv.STRIP_VIEWS:
+        # A ring's strip beyond its field, drawn as the continent's is.
+        from .ringworld import frame_airless
+        space = frame_airless(world_dir, finest.frame, rows, cols)
+        if space is not None:
+            sampled["_airless"] = space
     if satellite:
         rgb = cv.satellite_colour(sampled, land)
     else:
@@ -919,8 +925,11 @@ def region_range(world_dir: str, rid: str, level: str, view: str, season: Option
     name = cv._field_names(view, season)[0]
 
     def measure():
+        from .ringworld import frame_airless
         fields = _whole_first_step(world_dir, rid, level, (name, "land"))
-        return cv.stretched_range(view, fields[name], fields["land"])
+        plan, _record = _plan(world_dir, rid, level)
+        return cv.stretched_range(view, fields[name], fields["land"],
+                                  frame_airless(world_dir, plan["steps"][0].frame))
     return cv.remember_range(("region", os.path.realpath(world_dir), rid, level, rev, view,
                               season), measure)
 
@@ -944,6 +953,11 @@ def region_key(world_dir: str, rid: str, level: str, view: str, *,
                                if any(name.startswith("_") for name in names) else names)
     style = load_presentation(world_dir).get("map_style") or "natural"
     scale = region_range(world_dir, rid, level, view, season, rev) if view in cv.STRETCHED else None
+    if view in cv.STRIP_VIEWS:
+        from .ringworld import frame_airless
+        space = frame_airless(world_dir, _plan(world_dir, rid, level)[0]["steps"][0].frame)
+        if space is not None:
+            fields = {**fields, "_airless": space}
     return cv.native_key(view, season, fields, style=style,
                          satellite=view == "relief" and style == "satellite", scale=scale,
                          shallows=look(world_dir)[1])

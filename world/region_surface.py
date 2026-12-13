@@ -570,6 +570,14 @@ def procedural_surface(world_dir: str, rid: str, level: str, sf, window: Sequenc
     by_depth = np.where(z > -float(cfg.shelf_sea_depth_m), idx["shelf"], idx["ocean"])
     biome = np.where(land, biome, np.where(sea_parent, biome_c.ravel()[parent], by_depth))
 
+    from .ringworld import frame_airless
+    space = frame_airless(world_dir, frame, np.arange(r0, r1), np.arange(c0, c1))
+    if space is not None:
+        # A ring's strip beyond its field: bare rock, nothing grows (the
+        # world's class for it, world/flat_climate.py), whatever cell above
+        # the fine coast borrowed its ground from.
+        space = space & land
+        biome = np.where(space, idx["polar_desert"], biome)
     out: Dict[str, np.ndarray] = {}
     for name in names:
         dtype = TILE_FIELDS[name]
@@ -585,6 +593,8 @@ def procedural_surface(world_dir: str, rid: str, level: str, sf, window: Sequenc
             bare = ~land | lake | np.isin(biome, [idx["ice_cap"], idx["alpine"]])
             value = np.where(bare, 0.0, np.where(grows, value,
                                                  np.asarray(coarse["canopy"]).ravel()[origin]))
+            if space is not None:
+                value = np.where(space, 0.0, value)
         elif name == "volcanic_ground":
             value = np.asarray(coarse[name]).ravel()[parent]
         else:

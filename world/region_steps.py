@@ -46,7 +46,7 @@ from collections import OrderedDict
 import math
 import os
 import time
-from typing import Any, Dict, Mapping, Optional, Sequence
+from typing import Any, Callable, Dict, Mapping, Optional, Sequence
 
 import numpy as np
 
@@ -133,7 +133,8 @@ def world_names(kind: str) -> tuple:
     from .continent_climate import SEASONS
     from .regional_coasts import COAST_FIELDS
     from .continent_terrain import SEA_FLOOR_BOUND_FIELD
-    names = [*WORLD_NEAREST, *COAST_FIELDS, SEA_FLOOR_BOUND_FIELD]
+    # A ring's strip beyond its field (world/ringworld.py), where it has one.
+    names = [*WORLD_NEAREST, *COAST_FIELDS, SEA_FLOOR_BOUND_FIELD, "_airless"]
     if kind == "simulated":
         names += ["wind_u", "wind_v"]
         names += [f"_season_{s}_{q}" for s in SEASONS for q in ("wind_u", "wind_v")]
@@ -1266,9 +1267,23 @@ def run_nested_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
         arrays.update(owned_fields(merged, nested_types(), owned))
     else:
         clock = time.perf_counter()
-        carried = carry_water(window, above_water, ground, boundary, cfg, task["seed"],
+        water_ground, space = ground, None
+        if "_airless" in world.fields:
+            # A ring's strip beyond its field holds no water: the air's
+            # rivers end at the field (world/continent_hydrology.py).
+            space = np.asarray(world.fields["_airless"], dtype=bool)[
+                world.cell_of(window.lat, window.lon)]
+            water_ground = {**ground, "land": np.asarray(ground["land"], dtype=bool) & ~space}
+        carried = carry_water(window, above_water, water_ground, boundary, cfg, task["seed"],
                               stream_km2=own_stream_km2(cfg, task["parent"].get("factor"),
                                                         window))
+        if space is not None and space.any():
+            # Nor a corridor carried down from a cell above astride the field.
+            for name in ("is_river", "lake", "discharge_mean_m3s", "drainage_km2",
+                         "lake_depth_m"):
+                carried[name] = np.where(space, np.zeros((), np.asarray(carried[name]).dtype),
+                                         carried[name])
+            carried["lake_id"] = np.where(space, -1, carried["lake_id"])
         if task.get("drawing"):
             # A region's drawn rivers run where the author drew them.
             from .region_drawing import tile_rivers
@@ -1480,7 +1495,9 @@ def _write_cells(tiles: Sequence[Mapping[str, Any]], bounds: Sequence[int],
     return out
 
 
-def close_river_seams(tiles: Sequence[Mapping[str, Any]], frame_shape: Sequence[int]) -> dict:
+def close_river_seams(tiles: Sequence[Mapping[str, Any]], frame_shape: Sequence[int],
+                      airless: Optional[Callable[[Sequence[int]], Optional[np.ndarray]]] = None
+                      ) -> dict:
     """Join a procedural step's rivers across its tiles' seams, once every
     tile is built.
 
@@ -1492,7 +1509,10 @@ def close_river_seams(tiles: Sequence[Mapping[str, Any]], frame_shape: Sequence[
     carried on the way water would spill from it, to the sea, a lake or
     another river, and the tiles storing the new river cells are written
     again. ``tiles`` are as ``read_window`` reads them, with each one's
-    ``core``. Returns what was done and the rewritten tiles' digests."""
+    ``core``. ``airless(bounds)`` gives a ring's strip beyond its field
+    over a window (world/ringworld.py ``frame_airless``): a river ends at
+    the field as at the sea. Returns what was done and the rewritten tiles'
+    digests."""
     height, width = (int(v) for v in frame_shape)
     rows, cols = seam_lines(tiles)
     names = ("elevation", "land", "lake", *SEAM_FIELDS)
@@ -1507,6 +1527,9 @@ def close_river_seams(tiles: Sequence[Mapping[str, Any]], frame_shape: Sequence[
         fields, known = read_window(tiles, bounds, names)
         if not known.any() or "is_river" not in fields:
             continue
+        space = airless(bounds) if airless is not None else None
+        if space is not None:
+            fields["land"] = np.asarray(fields["land"], dtype=bool) & ~space
         near = np.zeros(known.shape, dtype=bool)
         band = slice(max(line - SEAM_REACH_CELLS - 1, 0), line + SEAM_REACH_CELLS)
         if axis == 0:
