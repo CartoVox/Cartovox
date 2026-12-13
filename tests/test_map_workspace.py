@@ -335,9 +335,10 @@ def test_tiled_maps_zoom_deeper_than_saved_pictures():
     """)
     assert result == {"tiled": 64, "picture": 6, "none": 6, "deep": 48, "sharpened": 64,
                       "sharpened_none": 6}
-    # Every gesture asks the view for its limit; switching to a picture
-    # brings a deep camera back to the picture's limit about the same centre.
-    assert MAP_INTERACTIONS.count("maxZoom: maxZoom()") == 4
+    # Every gesture asks the view for its limit (wheel, pinch, the two zoom
+    # buttons, and flying to a place such as a waking volcano); switching to a
+    # picture brings a deep camera back to the picture's limit about the same centre.
+    assert MAP_INTERACTIONS.count("maxZoom: maxZoom()") == 5
     # A tiled map with towns to read zooms on to street scale
     # (map-town-plans.js, tests/test_map_town_plans_module.py).
     assert "workspace?.maxZoomFor?.(view, state.mapStreetZoom," in MAP_CATALOG
