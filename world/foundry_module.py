@@ -101,9 +101,12 @@ def _text(value):
 
 
 def _world_stamp(root):
+    from .project_backup import BACKUP_FILENAME
     from .regional_refinement_settings import CACHE_DIR
+    # A backup can finish while a module is being assembled. Its archive
+    # lives alongside the sources but is never input to this export.
     names = tuple(sorted(set(SOURCES) | {CACHE_DIR} | {path.name for path in root.iterdir()
-                  if path.is_file() and not path.name.startswith('.')}))
+                  if path.name != BACKUP_FILENAME and path.is_file() and not path.name.startswith('.')}))
     if (root / 'maps/relief.png').is_file():
         names += ('maps',)
     return _stamp(root, names)

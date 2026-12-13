@@ -465,3 +465,18 @@ def test_pin_notes_wear_the_icon_the_author_chose(saved):
     assert notes[power['id']]['texture']['src'].endswith('/icons/skull-c9a7ff.svg')
     svg = archive.read(built['module'] + '/icons/castle-6cc4ff.svg').decode()
     assert svg.startswith('<svg') and 'fill="#6cc4ff"' in svg
+
+
+def test_project_backup_finishing_during_foundry_capture_is_not_a_world_edit(saved, monkeypatch):
+    from world import gazetteer, project_backup
+
+    original = gazetteer.build_gazetteer_index
+
+    def while_exporting(*args, **kwargs):
+        project_backup.export_project_backup(str(saved))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(gazetteer, "build_gazetteer_index", while_exporting)
+    built = module.build(saved)
+    assert (saved / project_backup.BACKUP_FILENAME).is_file()
+    assert content(built)[0].testzip() is None
