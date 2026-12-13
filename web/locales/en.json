@@ -30072,6 +30072,7 @@
     "This map cannot be exported to Mercator": "This map cannot be exported to Mercator",
     "This map cannot be exported to {label}": "This map cannot be exported to {label}",
     "This map does not yet publish an evidence classification.": "This map does not yet publish an evidence classification.",
+    "This map draws in one fixed look. Open a planet’s map to make its look your default.": "This map draws in one fixed look. Open a planet’s map to make its look your default.",
     "This map draws its own towns, roads and borders: use the switches on the map.": "This map draws its own towns, roads and borders: use the switches on the map.",
     "This map has no alternative looks to preview.": "This map has no alternative looks to preview.",
     "This map has no atlas plates yet.": "This map has no atlas plates yet.",

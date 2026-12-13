@@ -2329,16 +2329,33 @@
          once Create has built a world); the projection goes to Create's own
          projection control, which keeps it with Create's choices. This
          world's presentation.json is not touched. */
+      /* Only a look this world offers can become the default: a flat, ring
+         or torus world (and its continent maps) draws in one fixed look,
+         with no looks to choose from, so pressing the button there said
+         "Saved" while the preferences dropped the look and kept only the
+         shallows. */
+      const FIXED_LOOK_REASON = 'This map draws in one fixed look. Open a planet’s map to make its look your default.';
+
+      function lookIsOffered(presentation) {
+        const look = presentation?.map_style || 'natural';
+        return (presentation?.style_options || []).some(option => option.id === look);
+      }
+
       function syncLookDefaultsControl() {
         const button = node('btn-map-look-defaults');
-        if (button) button.disabled = presentationSaving || !state.mapPresentation || !state.activeWorldId;
+        if (!button) return;
+        const presentation = state.mapPresentation;
+        const waiting = presentationSaving || !presentation || !state.activeWorldId;
+        const fixed = !waiting && !lookIsOffered(presentation);
+        if (interactionState?.setDisabled) interactionState.setDisabled(button, waiting || fixed, fixed ? FIXED_LOOK_REASON : '');
+        else button.disabled = waiting || fixed;
       }
 
       function saveLookDefaults() {
         const presentation = state.mapPresentation;
         const settings = context.preferences || globalThis.atlasAppSettings;
         const status = node('map-look-defaults-status');
-        if (!presentation || !settings?.set) return false;
+        if (!presentation || !settings?.set || !lookIsOffered(presentation)) return false;
         settings.set({ defaults: { mapLook: {
           map_style: presentation.map_style || 'natural', shallows: presentation.shallows || 'glow' } } });
         const create = node('header-map-projection');

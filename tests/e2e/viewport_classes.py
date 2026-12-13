@@ -79,6 +79,7 @@ LAYOUT = frozenset({
     "test_cataclysm_eruption_flow.py",
     "test_flat_true_shapes_flow.py",
     "test_map_name_opacity_reason_flow.py",
+    "test_look_defaults_fixed_look_flow.py",
     "test_region_atlas_writing_flow.py",
     "test_chronicle_event_order_flow.py",
     "test_family_tree_flow.py",

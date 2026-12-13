@@ -600,7 +600,8 @@ def test_the_look_on_screen_becomes_the_new_world_default(projection, expected_s
         'header-map-projection':create});
       const saved=[];const preferences={set:changes=>saved.push(changes)};
       const calls=[];
-      const state={...baseState,mapPresentation:{projection:PROJECTION,map_style:'woodcut',shallows:'ripples'}};
+      const state={...baseState,mapPresentation:{projection:PROJECTION,map_style:'woodcut',shallows:'ripples',
+        style_options:[{id:'natural'},{id:'woodcut'}]}};
       class Event{constructor(type){this.type=type;}}
       const controller=mapCatalog.create({document,elements,state,preferences,Event,
         fetch:async(url,options={})=>{calls.push([url,options.method||'GET']);return {ok:true};}});
@@ -614,6 +615,33 @@ def test_the_look_on_screen_becomes_the_new_world_default(projection, expected_s
     assert result["projection"] == expected_projection
     assert result["changes"] == ([["change", "robinson"]] if projection == "robinson" else [])
     assert result["sent"] == []
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_fixed_look_is_not_offered_as_the_new_world_default():
+    """A flat, ring or torus world draws in one look with none to choose
+    (world/flat_library.py's presentation has no style options). Make these
+    my defaults said "Saved" there while the preferences dropped the look;
+    it now waits, saying why, and saves nothing."""
+    result = _run("""
+      const button=control('btn-map-look-defaults'), status=control('map-look-defaults-status');
+      Object.assign(nodes,{'btn-map-look-defaults':button,'map-look-defaults-status':status});
+      const saved=[];const preferences={set:changes=>saved.push(changes)};
+      const told=[];const interactionState={setDisabled:(node,disabled,reason)=>{
+        node.disabled=disabled;told.push([disabled,reason]);}};
+      const state={...baseState,mapPresentation:{projection:'flat_sheet',map_style:'flat',shallows:'ripples',
+        style_options:[]}};
+      const controller=mapCatalog.create({document,elements,state,preferences,interactionState,
+        fetch:async()=>({ok:true})});
+      controller.init();
+      controller.syncProjectionControl?.();
+      button.listeners.get('click').forEach(handler=>handler({}));
+      process.stdout.write(JSON.stringify({saved,told,disabled:button.disabled,status:status.textContent}));
+    """)
+    assert result["saved"] == []
+    assert result["status"] == ""
+    assert result["disabled"] is True
+    assert result["told"][-1] == [True, "This map draws in one fixed look. Open a planet’s map to make its look your default."]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

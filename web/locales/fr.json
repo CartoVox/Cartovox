@@ -30072,6 +30072,7 @@
     "This map cannot be exported to Mercator": "Cette carte ne peut pas être exportée en Mercator",
     "This map cannot be exported to {label}": "Cette carte ne peut pas être exportée en {label}",
     "This map does not yet publish an evidence classification.": "Cette carte ne publie pas encore de classification des preuves.",
+    "This map draws in one fixed look. Open a planet’s map to make its look your default.": "Cette carte est dessinée dans un style fixe. Ouvrez la carte d’une planète pour faire de son style votre style par défaut.",
     "This map draws its own towns, roads and borders: use the switches on the map.": "Cette carte dessine ses propres villes, routes et frontières : utilisez les interrupteurs de la carte.",
     "This map has no alternative looks to preview.": "Cette carte n’a pas d’autres styles à prévisualiser.",
     "This map has no atlas plates yet.": "Cette carte n’a pas encore de planches d’atlas.",
