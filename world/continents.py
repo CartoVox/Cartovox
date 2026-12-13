@@ -1080,9 +1080,24 @@ def status_of(stored: Optional[Mapping[str, Any]], analysis) -> str:
             or stored.get("algorithm") != ALGORITHM
             or (stored.get("generation") or {}).get("algorithm") != TERRAIN_ALGORITHM):
         return "out_of_date"
-    if _reframed(stored, analysis):
+    if _reframed(stored, analysis) or _round_strokes(stored, analysis):
         return "out_of_date"
     return str(stored["status"])
+
+
+def _round_strokes(stored: Mapping[str, Any], analysis) -> bool:
+    """Whether a flat world's generated continent laid its closer-map
+    strokes on a sphere. Until eca734527 a stroke painted on a flat sheet's
+    continent or region map was weighed in a globe's latitude and
+    longitude, so a round brush lay as an ellipse; its tiles kept it. Only
+    a continent that laid strokes then is marked (a tile's ``edits``); its
+    Update lays the same strokes round (continent_sculpt.SHEET_STROKES)."""
+    if not getattr(analysis.get("grid"), "plane", False):
+        return False
+    from .continent_sculpt import sheet_strokes_held
+    tiles = [tile for level in (stored.get("levels") or {}).values()
+             for tile in (level or {}).get("tiles") or ()]
+    return sheet_strokes_held((stored.get("generation") or {}).get("sheet_strokes"), tiles)
 
 
 #: The frame's place and size: what a continent generated on an older frame

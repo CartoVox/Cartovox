@@ -1611,6 +1611,22 @@
        point it was picked up by. The region is small enough that the plane
        turns and shifts it as the sphere does. */
     function placement(island) {
+      const sheet = sheetMove(island);
+      if (sheet) {
+        // A flat sheet's move is rigid in its km (world/region_island_moves.py
+        // _sheet_carry), and its map's cells are square km: the picture is
+        // carried from the source to the target and turned about it.
+        const from = cellsOf(island.ref);
+        const source = cellsOf(island.source);
+        const target = cellsOf(island.target);
+        if (!from || !source || !target) return null;
+        const angle = island.turn * Math.PI / 180;
+        const dx = from[0] - source[0];
+        const dy = from[1] - source[1];
+        const to = [target[0] + dx * Math.cos(angle) - dy * Math.sin(angle),
+          target[1] + dx * Math.sin(angle) + dy * Math.cos(angle)];
+        return { from, to, angle };
+      }
       const engine = win.AtlasSculptEngine;
       // A world landmass round the world moves by a shift (moveOf).
       const matrix = wraps(island)
@@ -1634,6 +1650,14 @@
        which moves north, south, east or west and is not turned. */
     function wraps(island) {
       return Boolean(island?.kind === 'world' && island.pick?.record?.wraps);
+    }
+
+    /* The flat sheet a held continent or region island moves on
+       (map-geometry.js groundSheet), or null on a globe or a disc, and for
+       a World map landmass, which the World map moves. */
+    function sheetMove(island) {
+      if (!island || island.kind === 'world') return null;
+      return win.AtlasMapGeometry?.groundSheet?.() || null;
     }
 
     function turnHandle(island) {
@@ -1748,6 +1772,19 @@
     function dragTo(at) {
       // The grip carries the island: the rotation taking the point pressed
       // to the point under the pointer takes its middle too.
+      const sheet = sheetMove(held);
+      if (sheet) {
+        // On a flat sheet the grip's step in frame degrees is its step in km.
+        let east = at.lon - gesture.anchor.lon;
+        if (sheet.wraps) east -= 360 * Math.round(east / 360);
+        let lat = gesture.startTarget.lat + at.lat - gesture.anchor.lat;
+        let lon = gesture.startTarget.lon + east;
+        lon = sheet.wraps ? ((lon + 180) % 360 + 360) % 360 - 180 : Math.max(-180, Math.min(180, lon));
+        lat = sheet.wraps_y ? ((lat + 90) % 180 + 180) % 180 - 90 : Math.max(-90, Math.min(90, lat));
+        const round = value => Math.round(value * 100000) / 100000;
+        held.target = { lat: round(lat), lon: round(lon) };
+        return;
+      }
       const engine = win.AtlasSculptEngine;
       const drag = wraps(held)
         ? { shiftDeg: [at.lat - gesture.anchor.lat, at.lon - gesture.anchor.lon] }

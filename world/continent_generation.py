@@ -57,6 +57,7 @@ from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Seque
 import numpy as np
 
 from . import continents as cn
+from .continent_sculpt import SHEET_STROKES
 from .windows_safe import rename_path, replace_file
 from .ui_text import Text
 
@@ -501,6 +502,9 @@ def _tasks(world_dir: str, number: int, cf, inputs, scales, mode: str,
                      else surface_path(world_dir, number, tile["id"]) if mode == "surface"
                      else path_for(tile["id"])),
             "edits": laid,
+            # Laid in a flat sheet's km (continent_sculpt.SHEET_STROKES): a
+            # tile laid on a sphere before is built again.
+            **({"sheet_strokes": SHEET_STROKES} if laid and getattr(grid, "plane", False) else {}),
             "water": dict(inputs.get("water") or {},
                           world_seed=int(inputs["config"].get("seed") or 0),
                           archives=[(tid, path_for(tid)) for tid in adjacent[tile["id"]]]
@@ -993,7 +997,9 @@ def _generate(world_dir: str, number: int, *, progress, stop, log, workers) -> D
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     seed = continent_seed(int(config.get("seed") or 0), number)
     edits = fold_records(world_dir)
-    key = _inputs_key(analysis, fresh, seed, edits_digest(edits))
+    plane = getattr(analysis["grid"], "plane", False)
+    key = _inputs_key(analysis, fresh, seed,
+                      edits_digest(edits) + (f"+{SHEET_STROKES}" if plane and edits else ""))
     frame_key = _frame_key(fresh, seed)
     stored = read_json(cn.record_path(world_dir, number), None)
     candidates: Dict[str, Dict[str, Any]] = {}
@@ -1053,7 +1059,8 @@ def _generate(world_dir: str, number: int, *, progress, stop, log, workers) -> D
     record["generated_levels"] = []
     generation = {"algorithm": TERRAIN_ALGORITHM, "level": LEVEL, "inputs": key,
                   "frame_key": frame_key, "seed": seed, "scales": None,
-                  "edits": len(edits), "timings": {"read_seconds": read_seconds}}
+                  "edits": len(edits), "timings": {"read_seconds": read_seconds},
+                  **({"sheet_strokes": SHEET_STROKES} if plane else {})}
     lasso_scope = []
     lassos = [op for op in edits if is_lasso(op)]
     if lassos:

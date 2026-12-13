@@ -403,6 +403,23 @@ def _stamp_frame(params, lat, lon):
     return right / (params["radius_km"] * ex), up / (params["radius_km"] * ey)
 
 
+#: Strokes laid on a flat sheet's continent or region map in straight chart
+#: km (:func:`_sheet_weights`, since eca734527). A build of a flat world's
+#: map that laid strokes and does not carry this was laid on a sphere, its
+#: brushes stretched into ellipses: it reads Out of date, and its Update
+#: lays them round (world/continents.py ``status_of``,
+#: world/region_generation.py ``level_status``).
+SHEET_STROKES = "sheet-km-1"
+
+
+def sheet_strokes_held(stored_marker, tiles) -> bool:
+    """Whether a flat world's build laid strokes on a sphere: it laid some
+    (a tile's ``edits`` count) and does not carry :data:`SHEET_STROKES`."""
+    if stored_marker == SHEET_STROKES:
+        return False
+    return any(int((tile or {}).get("edits") or 0) > 0 for tile in tiles or ())
+
+
 def cell_weights(params: Mapping[str, Any], lat: np.ndarray, lon: np.ndarray,
                  cell_km: float) -> np.ndarray:
     """A stroke's weight in [0, 1] on cells at ``lat``, ``lon`` (degrees, any

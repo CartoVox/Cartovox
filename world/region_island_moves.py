@@ -797,6 +797,8 @@ def validate_move(operation: Mapping[str, Any]) -> Dict[str, Any]:
     target = island_moves._point(operation.get("target"), "target")
     turn = island_moves.rotation_deg(operation)
     frame = LAEAFrame(lat0, lon0, cell, cols, rows, radius, x_min_km=x_min, y_max_km=y_max)
+    if frame.sheet is not None:
+        target = _on_sheet(frame.sheet, target)
     matrix = island_moves.rotation(source, target, turn)
     corners_x = np.array([x_min, x_min + cols * cell, x_min + cols * cell, x_min])
     corners_y = np.array([y_max, y_max, y_max - rows * cell, y_max - rows * cell])
@@ -804,7 +806,11 @@ def validate_move(operation: Mapping[str, Any]) -> Dict[str, Any]:
     if not (np.all(np.isfinite(lat)) and np.all(np.isfinite(lon))):
         raise ValueError("A moved region island's ground lies off its plane")
     points = [(float(a), float(b)) for a, b in zip(lat, lon)]
-    points += [island_moves.move_point(matrix, a, b) for a, b in points]
+    if frame.sheet is not None:
+        moved = _sheet_carry(frame.sheet, source, target, turn, lat, lon)
+        points += [(float(a), float(b)) for a, b in zip(*moved)]
+    else:
+        points += [island_moves.move_point(matrix, a, b) for a, b in points]
     rocks = None
     if move.get("rocks_i16") is not None:
         rocks = _decode(move.get("rocks_i16"), "<i2", len(ROCK_FIELDS) * count).reshape(
@@ -813,6 +819,51 @@ def validate_move(operation: Mapping[str, Any]) -> Dict[str, Any]:
             "island": share >= 255, "ground": ground, "floor": floor,
             "source": source, "target": target, "rotation_deg": turn,
             "polygon": points, "radius_km": cell, "rocks": rocks}
+
+
+def _on_sheet(sheet, point: Tuple[float, float]) -> Tuple[float, float]:
+    """A move's target held to a flat sheet: round a join it wraps, on its
+    edge where it does not (world/frames.py ``sheet_degrees``)."""
+    from .frames import sheet_degrees
+    lat, lon = sheet_degrees(sheet, point[0], point[1], 0.0, 0.0)
+    return float(lat), float(lon)
+
+
+def _turned(east, north, turn_deg: float, back: bool = False):
+    """(east, north) km turned ``turn_deg`` clockwise, as seen on the map
+    with north up (anticlockwise when ``back``)."""
+    a = math.radians(-turn_deg if back else turn_deg)
+    c, s = math.cos(a), math.sin(a)
+    return east * c + north * s, north * c - east * s
+
+
+def _sheet_carry(sheet, source, target, turn_deg: float, lat, lon):
+    """Frame points carried by a move on a flat sheet: a rigid move in the
+    sheet's own km, from ``source`` to ``target`` and turned about it, so
+    an island keeps its shape and area at any latitude and near the
+    sheet's ends (on a globe it is a rotation of the sphere)."""
+    from .frames import sheet_degrees
+    east, north = sheet.offsets(source[0], source[1], lat, lon)
+    east, north = _turned(east, north, turn_deg)
+    return sheet_degrees(sheet, target[0], target[1], east, north)
+
+
+def _came_from(params, lat: np.ndarray, lon: np.ndarray):
+    """Where on the stamp's plane each cell's ground came from through the
+    move (plane km): read back through the rotation on a globe, back
+    through the rigid move in the sheet's km on a flat sheet."""
+    frame = params["frame"]
+    sheet = frame.sheet
+    if sheet is not None:
+        source, target = params["source"], params["target"]
+        east, north = sheet.offsets(target[0], target[1], lat, lon)
+        east, north = _turned(east, north, params["rotation_deg"], back=True)
+        sx, sy = frame.forward_km(source[0], source[1])
+        return sx + east, sy + north
+    v = cs._unit(lat, lon) @ params["matrix"]
+    back_lat = np.degrees(np.arcsin(np.clip(v[..., 2], -1.0, 1.0)))
+    back_lon = np.degrees(np.arctan2(v[..., 1], v[..., 0]))
+    return frame.forward_km(back_lat, back_lon)
 
 
 def lay_rocks(edits: Sequence[Mapping[str, Any]], lat: np.ndarray, lon: np.ndarray,
@@ -833,10 +884,7 @@ def lay_rocks(edits: Sequence[Mapping[str, Any]], lat: np.ndarray, lon: np.ndarr
             continue
         frame = params["frame"]
         ok = np.isfinite(lat) & np.isfinite(lon) & np.asarray(land, dtype=bool)
-        v = cs._unit(np.nan_to_num(lat), np.nan_to_num(lon)) @ params["matrix"]
-        back_lat = np.degrees(np.arcsin(np.clip(v[..., 2], -1.0, 1.0)))
-        back_lon = np.degrees(np.arctan2(v[..., 1], v[..., 0]))
-        bx, by = frame.forward_km(back_lat, back_lon)
+        bx, by = _came_from(params, np.nan_to_num(lat), np.nan_to_num(lon))
         with np.errstate(invalid="ignore"):
             rows = np.floor((frame.y_max_km - by) / frame.cell_km)
             cols = np.floor((bx - frame.x_min_km) / frame.cell_km)
@@ -964,11 +1012,8 @@ def lay(params: Mapping[str, Any], z: np.ndarray, lat: np.ndarray, lon: np.ndarr
             out[old] = held + floored.mean(axis=1) - grounded.mean(axis=1)
         else:
             out[old] = held + floored.mean(axis=1) - share.mean(axis=1) * held
-    # The new site: each cell reads the old site through the rotation.
-    v = cs._unit(lat, lon) @ params["matrix"]
-    back_lat = np.degrees(np.arcsin(np.clip(v[..., 2], -1.0, 1.0)))
-    back_lon = np.degrees(np.arctan2(v[..., 1], v[..., 0]))
-    bx, by = frame.forward_km(back_lat, back_lon)
+    # The new site: each cell reads the old site through the move.
+    bx, by = _came_from(params, lat, lon)
     new = ok & _near_box(params, bx, by, margin)
     if new.any():
         xs = bx[new][:, None] + dx[None, :]

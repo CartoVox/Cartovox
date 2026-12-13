@@ -68,6 +68,8 @@ from . import region_confine as rcf
 from . import region_maps as rm
 from . import region_steps as rs
 from .continent_hydrology import WATER_ALGORITHM
+from .continent_sculpt import SHEET_STROKES
+from .flat_closer import sheet_for
 from .windows_safe import rename_path
 from .ui_text import Text
 
@@ -347,7 +349,8 @@ def level_status(world_dir: str, spec: Mapping[str, Any], level: str,
     built = [_frame_part(s) for s in stored.get("steps") or []]
     # A stopped build holds the steps it reached; a finished one all of them.
     expected = described if stored.get("status") == "generated" else described[:len(built)]
-    if not record_current(world_dir, stored) or built != expected:
+    if (not record_current(world_dir, stored) or built != expected
+            or _round_strokes(world_dir, stored)):
         return {"status": "out_of_date", "measured": stored.get("measured")}
     status = str(stored["status"])
     if status == "generated" and missing_files(world_dir, stored):
@@ -356,6 +359,17 @@ def level_status(world_dir: str, spec: Mapping[str, Any], level: str,
         status = "partial"
     return {"status": status, "measured": stored.get("measured"),
             "disk_bytes": _disk_bytes(stored.get("steps") or [])}
+
+
+def _round_strokes(world_dir: str, stored: Mapping[str, Any]) -> bool:
+    """Whether a flat world's region build laid closer-map strokes on a
+    sphere, before eca734527 (world/continents.py ``_round_strokes``): only
+    one whose tiles laid strokes; its Update lays them round."""
+    if sheet_for(world_dir) is None:
+        return False
+    from .continent_sculpt import sheet_strokes_held
+    tiles = [tile for step in stored.get("steps") or () for tile in (step or {}).get("tiles") or ()]
+    return sheet_strokes_held(stored.get("sheet_strokes"), tiles)
 
 
 def coverage(stored: Mapping[str, Any]) -> Dict[str, int]:
@@ -520,6 +534,10 @@ def _nested_tasks(world_dir: str, rid: str, level: str, steps: Sequence[rm.StepF
             "path": layout.tile_path(sf, tile["id"]), "detail": detail,
             "edits": reaching(edits, sf.frame, b[0], b[1], b[2], b[3], radius_km)
             if edits and mode in ("build", "survey") else []}
+        if task["edits"] and getattr(inputs["grid"], "plane", False):
+            # Laid in a flat sheet's km: a tile laid on a sphere before is
+            # built again (continent_sculpt.SHEET_STROKES).
+            task["sheet_strokes"] = SHEET_STROKES
         if mode == "water":
             # The ground every tile of this step stored round the window.
             task["path"] = layout.water_path(sf, tile["id"])
@@ -1113,7 +1131,9 @@ def _all_held(world_dir: str, rid: str, level: str, steps: Sequence[rm.StepFrame
 
 def _anchor_key(task, native_basis, current_key):
     """A stroke can blend into a saved tile built on the same native ground."""
-    base = task_reads({**task, "edits": []})["key"] if task.get("edits") else current_key
+    # The tile's ground with no strokes laid (nor the sheet's measure of them).
+    bare = {**{k: v for k, v in task.items() if k != "sheet_strokes"}, "edits": []}
+    base = task_reads(bare)["key"] if task.get("edits") else current_key
     return _key(base, native_basis) if native_basis else base
 
 
@@ -1443,6 +1463,7 @@ def _generate(world_dir: str, rid: str, level: str, *, progress, stop, log, work
             and (stored.get("world") or {}).get("generation_digest") == digest
             and stored.get("edits") == stamp and stored.get("algorithm") == algorithm
             and stored.get("surface") == rsf.ALGORITHM
+            and not _round_strokes(world_dir, stored)
             and _all_held(world_dir, rid, level, steps, stored)):
         # Built from this world and these strokes: nothing to do.
         progress(1.0, Text("The region map is ready"))
@@ -1452,6 +1473,7 @@ def _generate(world_dir: str, rid: str, level: str, *, progress, stop, log, work
         "framing": rm.ALGORITHM, "surface": rsf.ALGORITHM, "region": rid, "level": level,
         "world": {"generation_digest": digest}, "edits": stamp, "seed": seed,
         "status": "partial",
+        **({"sheet_strokes": SHEET_STROKES} if sheet_for(world_dir) is not None else {}),
         "estimate": {k: est[k] for k in ("seconds", "disk_bytes", "peak_bytes_per_worker",
                                             "peak_bytes", "workers")},
         "steps": [], "timings": {}}

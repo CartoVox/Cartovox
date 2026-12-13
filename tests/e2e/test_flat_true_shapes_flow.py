@@ -184,3 +184,107 @@ def test_a_globes_continent_map_lays_true_size_on_the_sphere_as_before(atlas_pag
         radiusKm: Number(world.planet_radius_km || world.summary?.planet?.radius_km) || AtlasTrueSize.EARTH_KM });
     }""", centre)
     assert outline == expected
+
+
+def _ring_islet(world_dir, number):
+    """An island only the ring's continent holds (frame cells: its mask and
+    the cell deepest inside it), with the open sea round it, measured on
+    the belt's sheet as the app measures it."""
+    import cv2
+    import numpy as np
+    from world import continent_generation as gen
+    from world import continent_island_moves as cim
+    from world import continents as cn
+    from world.continent_views import arrays
+    from world.flat_closer import sheet_for
+    from world.planar_grid import measuring
+    with measuring(sheet_for(str(world_dir))):
+        frame = cn.frame_continent(str(world_dir), number).frame
+        z = np.asarray(arrays(str(world_dir), number, ["elevation"])["elevation"], dtype=np.float64)
+        stored = gen.tile_owner(str(world_dir), number) >= 0
+        land = (stored & (z > 0)).astype(np.uint8)
+        _count, labels = cv2.connectedComponents(land, connectivity=4)
+        sizes = np.bincount(labels.ravel())
+        sea = cv2.erode((stored & (z <= 0)).astype(np.uint8), np.ones((41, 41), np.uint8)) > 0
+        for k in np.argsort(sizes):
+            if k == 0 or not 20 <= sizes[k] <= 4000:
+                continue
+            island = labels == k
+            inside = cv2.distanceTransform(island.astype(np.uint8), cv2.DIST_L2, 3)
+            row, col = np.unravel_index(int(np.argmax(inside)), inside.shape)
+            # Open sea 40 cells east of it, where it is set down.
+            if not sea[row, min(col + 40, frame.w - 1)]:
+                continue
+            try:
+                kind = cim.pick(str(world_dir), number, float(frame.lat_deg[row, col]),
+                                float(frame.lon_deg[row, col]))["kind"]
+            except ValueError:
+                continue
+            if kind == "continent":
+                return frame, island, (int(row), int(col))
+    pytest.skip("the ring's continent has no island of its own with open sea beside it")
+
+
+@pytest.mark.viewports("desktop", reason="the move is measured in km; one layout proves it")
+def test_an_island_moved_on_a_rings_continent_map_keeps_its_shape(atlas_page):
+    """Move island on a ring's continent map is a rigid move in the belt's
+    km (world/region_island_moves.py ``_sheet_carry``): the island lands
+    where it was dragged, as many cells as it had, not smeared by a turn of
+    a sphere it does not lie on."""
+    page = atlas_page.page
+    world_dir, number = _build(RING_ID)
+    frame, island, (row, col) = _ring_islet(world_dir, number)
+    _open(atlas_page, RING_ID, number)
+    page.locator(SCULPT).click()
+    page.locator("#continent-sculpt").wait_for(state="visible")
+    page.locator('[data-sculpt-tool="move_island"]').click()
+    page.evaluate("([fx, fy]) => AtlasContinentMaps.instance.flyTo(fx, fy, 3)",
+                  [(col + 20.5) / frame.w, (row + 0.5) / frame.h])
+    page.wait_for_function(
+        "() => !document.getElementById('continent-stage').hasAttribute('data-flying')")
+    page.wait_for_function("() => AtlasContinentMaps.instance.sculpt().live()?.ready === true",
+                           timeout=60_000)
+    camera = page.evaluate("() => AtlasContinentMaps.instance.camera()")
+    box = page.locator("#continent-canvas").bounding_box()
+
+    def screen(r, c):
+        return (box["x"] + (c + 0.5 - camera["cx"]) * camera["scale"] + box["width"] / 2,
+                box["y"] + (r + 0.5 - camera["cy"]) * camera["scale"] + box["height"] / 2)
+
+    x0, y0 = screen(row, col)
+    x1, y1 = screen(row - 6, col + 40)
+    page.mouse.click(x0, y0)
+    page.wait_for_function("() => AtlasContinentMaps.instance.sculpt().held()?.kind === 'continent'",
+                           timeout=60_000)
+    page.mouse.move(x0, y0)
+    page.mouse.down()
+    page.mouse.move(x1, y1, steps=10)
+    page.mouse.up()
+    page.wait_for_function(
+        "() => document.getElementById('continent-sculpt')?.dataset.pending === '1'"
+        " && document.getElementById('continent-sculpt').getAttribute('aria-busy') === 'false'",
+        timeout=60_000)
+    record = page.evaluate("() => AtlasContinentMaps.instance.sculpt().pending()[0]")
+    assert record["tool"] == "move_island"
+    # Carried 40 cells east and 6 north, in the belt's own km.
+    cell_km = frame.cell_km
+    east = ((record["target"]["lon"] - record["source"]["lon"] + 180.0) % 360.0 - 180.0) * RING_KM[0] / 360.0
+    north = (record["target"]["lat"] - record["source"]["lat"]) * RING_KM[1] / 180.0
+    assert east == pytest.approx(40 * cell_km, abs=1.5 * cell_km), record
+    assert north == pytest.approx(6 * cell_km, abs=1.5 * cell_km), record
+    _proof(page, "ring-island-move")
+    # Set down whole: the record laid on the continent's cells as its tiles
+    # will lay it holds as many cells of land at the new site as the island.
+    import numpy as np
+    from world import continent_sculpt as cs
+    from world.continent_views import arrays
+    from world.flat_closer import sheet_for
+    from world.planar_grid import measuring
+    with measuring(sheet_for(str(world_dir))):
+        z = np.asarray(arrays(str(world_dir), number, ["elevation"])["elevation"], dtype=np.float64)
+        params = cs.edit_params(record, 1.0)
+        _after, set_down = cs.lay_record(params, z, np.nan_to_num(frame.lat_deg),
+                                         np.nan_to_num(frame.lon_deg), frame.cell_km)
+    assert set_down.sum() == int(island.sum())
+    rows, cols = np.nonzero(set_down)
+    assert cols.mean() - np.nonzero(island)[1].mean() == pytest.approx(40, abs=1.5)
