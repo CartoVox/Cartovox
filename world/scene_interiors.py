@@ -30,6 +30,7 @@ import collections
 import math
 from typing import Any, Dict, List, Sequence, Tuple
 from uuid import uuid4
+from .map_scene import DRAWN_MIN_COLUMNS, MAX_COLUMNS
 from .scene_library_lock import synchronized as library_transaction
 
 #: Footprints you can step into. Town walls, gates, rock and yard clutter are not.
@@ -45,6 +46,9 @@ WALL_FT = 10
 #: Paper around the building, as a share of its size, and never less than this.
 MARGIN_SHARE, MARGIN_MIN_M = 0.15, 2.0
 FEET = 0.3048
+#: An interior's squares, in feet, and the fewest and most of them across
+#: the sheet: the scene's own limits.
+CELL_FT, MIN_SHEET_SQUARES, MAX_SHEET_SQUARES = 5, DRAWN_MIN_COLUMNS, MAX_COLUMNS
 #: A room's length along the building, roughly, and the most rooms in a row.
 ROOM_M, MAX_ROOMS = 6.0, 4
 #: The depth a building needs for each of its (at most two) rows of rooms.
@@ -138,6 +142,29 @@ def _door_edge(ring: List[List[float]], roads: List[List[List[float]]]) -> int:
         # Every side is short: the longest takes the door.
         choice = max(range(len(ring)), key=lambda i: math.dist(ring[i], ring[(i + 1) % len(ring)]))
     return choice
+
+
+def _squared(ring: List[List[float]], roads: List[List[List[float]]]
+             ) -> Tuple[List[List[float]], List[List[List[float]]]]:
+    """The footprint (and the roads round it) turned about its middle by the
+    least that sets its longest wall along the grid: a quarter turn at most
+    either way, so the building keeps roughly the bearing it has in town."""
+    count = len(ring)
+    longest = max(range(count), key=lambda i: math.dist(ring[i], ring[(i + 1) % count]))
+    a, b = ring[longest], ring[(longest + 1) % count]
+    angle = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
+    turn = -(((angle + 45.0) % 90.0) - 45.0)
+    if abs(turn) < 1e-9:
+        return ring, roads
+    xs, ys = [p[0] for p in ring], [p[1] for p in ring]
+    cx, cy = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
+    cos, sin = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+
+    def turned(p):
+        dx, dy = p[0] - cx, p[1] - cy
+        return [cx + dx * cos - dy * sin, cy + dx * sin + dy * cos]
+
+    return [turned(p) for p in ring], [[turned(p) for p in road] for road in roads]
 
 
 def _canvas(width_m: float, height_m: float) -> Tuple[str, int, int]:
@@ -395,6 +422,9 @@ STAIR_W, STAIR_L, LANDING_M = 1.0, 3.4, 0.9
 #: Clear floor kept round a placed piece, and round a doorway so its door
 #: swings and the way through stays open.
 CLEAR_M, DOORWAY_M = 0.35, 1.1
+#: A piece that may stand anywhere in a room keeps about this far from the
+#: pieces already in it, where the room allows.
+SPREAD_M = 3.0
 #: Raster cells a metre, when finding room for furniture.
 PX = 10
 #: The most cells one floor's raster holds. Finding room for a piece keeps
@@ -406,17 +436,44 @@ MAX_FLOOR_CELLS = 500_000
 #: colour, height in feet. A stair is given no height: the isometric view
 #: climbs it to the floor above, and a flight is not a wall a tabletop or
 #: a line of sight should stop at.
-SIMPLE = {"altar": ("Altar", 1.8, 0.9, "#d5cbb5", 3.5), "bench": ("Bench", 2.0, 0.45, "#ad8555", 1.5),
+SIMPLE = {"altar": ("Altar", 2.4, 1.0, "#efe6d0", 3.5), "bench": ("Bench", 2.0, 0.45, "#ad8555", 1.5),
           "anvil": ("Anvil", 0.8, 0.45, "#5b5148", 2.5), "stairs": ("Stairs", STAIR_W, STAIR_L, "#b9b09c", 0)}
+#: Pieces drawn as one of the scene's own symbols (``map_objects`` kinds):
+#: name, the side of its square in metres, colour, height in feet.
+STAMPS = {"brazier": ("Brazier", 0.8, "#5a5048", 3)}
 #: Pieces that stand with their back to a wall; the rest stand in the room.
 AGAINST_WALL = frozenset({"bed", "hearth", "bookcase", "barrels", "chest", "altar", "stairs"})
+#: The light each fire gives, as the editor's own kinds of light
+#: (``render-objects.js`` LIGHT_KINDS): name, colour, reach in feet,
+#: intensity and softness.
+LIGHTS = {"hearth": ("Hearth", "#ff9a4d", 40, .9, .65), "brazier": ("Brazier", "#ff8a3d", 30, .85, .6),
+          "altar": ("Altar candles", "#ffd08a", 15, .7, .75), "lantern": ("Lantern", "#ffdca8", 60, .8, .5)}
+#: Buildings laid out as a nave: an altar and pews facing it.
+TEMPLES = frozenset({"temple", "chapel", "shrine"})
+#: Buildings whose first room gets a brazier, and those lit by a hanging
+#: lantern because nothing in them burns.
+BRAZIERS = frozenset({"tower", "keep", "castle", "citadel", "gatehouse", "barracks"})
+LANTERNS = frozenset({"market", "barn", "granary", "mill", "windmill", "watermill", "stable", "building"})
+#: The pews: an aisle down the middle, the gap between two pews in a row,
+#: the step from one row to the next, and the first row's distance from
+#: the altar. A temple holds at most ``MAX_PEWS`` of them.
+AISLE_M, PEW_GAP_M, PEW_ROW_M, PEW_FRONT_M, MAX_PEWS = 1.4, 0.4, 1.3, 2.0, 32
+#: The most pews either side of the aisle in one row.
+PEWS_A_SIDE = 4
 
 
-def _furnishings(kind: str, storey: int, storeys: int, first: bool, rooms: int) -> List[str]:
+def _area_m2(plan, room) -> float:
+    return float(room.sum()) / (plan.cells * plan.cells)
+
+
+def _furnishings(kind: str, storey: int, storeys: int, first: bool, rooms: int, area: float = 0.0) -> List[str]:
     """What furnishes a room, in the order it is tried. ``first`` is the room
-    a visitor walks into (or, upstairs, the one the stairs arrive in). A
-    piece that does not fit is left out; nothing is crowded past a wall."""
-    if kind in ("temple", "chapel", "shrine"):
+    a visitor walks into (or, upstairs, the one the stairs arrive in);
+    ``area`` its floor in square metres, so a great room gets more than a
+    small one. A piece that does not fit is left out; nothing is crowded
+    past a wall. A temple's nave and a hall's tables are laid out by
+    purpose first (``_temple``, ``_hall``)."""
+    if kind in TEMPLES:
         return ["altar"] + ["bench"] * 8 if storey == 0 else ["chest", "bookcase"]
     if kind == "market":
         return ["round-table", "barrels", "chest", "barrels", "chest"]
@@ -425,7 +482,13 @@ def _furnishings(kind: str, storey: int, storeys: int, first: bool, rooms: int) 
     if kind == "forge":
         return ["hearth", "anvil", "barrels", "chest"] if storey == 0 else ["bed", "chest"]
     if kind == "hall":
-        return ["hearth", "dining", "dining", "round-table"] if storey == 0 else ["bed", "chest", "bookcase"]
+        if storey == 0:
+            # The tables are the hall's own (``_hall``); a great hall gets
+            # round tables for the rest of the floor and stores by the walls.
+            more = max(0, min(4, int(area // 120)))
+            return ["hearth", "dining", "dining"] + ["round-table"] * (1 + more) + ["barrels", "chest"] * (1 + more // 2)
+        more = max(0, min(4, int(area // 60)))
+        return ["bed", "chest"] * (1 + more) + ["bookcase", "rug"]
     if kind in ("tavern", "inn"):
         if storey == 0:
             return ["hearth", "round-table", "round-table", "round-table", "barrels"] if first \
@@ -449,6 +512,8 @@ def _footprint(piece: str) -> Tuple[float, float]:
     from .interior_kit import reach
     if piece in SIMPLE:
         return SIMPLE[piece][1], SIMPLE[piece][2]
+    if piece in STAMPS:
+        return STAMPS[piece][1], STAMPS[piece][1]
     w, d = reach(piece)
     return w / 100.0, d / 100.0
 
@@ -504,6 +569,9 @@ class _Floorplan:
         for ring in blocked:
             pen.polygon([self.px(p) for p in ring], fill=1)
         self.taken = np.asarray(keep) == 1
+        #: The middle of every piece placed so far, in raster cells: a piece
+        #: that may stand anywhere keeps its distance from them.
+        self.placed: List[Tuple[float, float]] = []
 
     def frame(self, p):
         """A canvas point in metres along and across the building."""
@@ -593,21 +661,223 @@ class _Floorplan:
                     doors = np.asarray(self.doors)
                     score = score - np.minimum(4 * cells, np.min(np.hypot(
                         cx[:, None] - doors[None, :, 0], cy[:, None] - doors[None, :, 1]), axis=1))
+                score = score + self._crowding(cx, cy)
             else:
                 score = np.hypot(cx - middle[0], cy - middle[1])
                 # A long piece lies along the room's length.
                 if (wide >= deep) != long_across:
                     score = score + cells * .5
+                # Spread out: a second table goes to its own part of the room,
+                # not beside the first.
+                score = score + 2 * self._crowding(cx, cy)
             index = int(np.argmin(score))
             if best is None or score[index] < best[0] - 1e-9:
                 best = (float(score[index]), float(cx[index]), float(cy[index]), turn, wp, dp)
         if best is None:
             return None
         _, cx, cy, turn, wp, dp = best
-        clear = round(CLEAR_M * cells)
+        self._take(cx, cy, wp, dp)
+        return cx / cells + self.u0, cy / cells + self.v0, turn
+
+    def _crowding(self, cx, cy):
+        """How far each candidate middle falls inside ``SPREAD_M`` of a piece
+        already placed, in raster cells: nothing past it."""
+        import numpy as np
+        if not self.placed:
+            return 0.0
+        # One placed piece at a time: a vast hall has half a million
+        # candidates, and a table of them by every piece would not fit.
+        nearest = np.full(len(cx), np.inf)
+        for px, py in self.placed:
+            np.minimum(nearest, np.hypot(cx - px, cy - py), out=nearest)
+        return np.maximum(0.0, SPREAD_M * self.cells - nearest)
+
+    def _take(self, cx, cy, wp, dp, clear_m=CLEAR_M):
+        """Mark a placed piece's box (raster cells about ``cx, cy``) and the
+        clear floor round it as taken: nothing placed later overlaps it."""
+        clear = round(clear_m * self.cells)
         x0, y0 = int(round(cx - wp / 2)), int(round(cy - dp / 2))
         self.taken[max(0, y0 - clear):y0 + dp + clear, max(0, x0 - clear):x0 + wp + clear] = True
-        return cx / cells + self.u0, cy / cells + self.v0, turn
+        self.placed.append((float(cx), float(cy)))
+
+    def place_at(self, piece, room, u, v, quarter, clear_m=CLEAR_M):
+        """``piece`` standing exactly at (u, v) metres, turned ``quarter``
+        quarters, if all of it is free floor of ``room``: the spot, or None."""
+        cells = self.cells
+        w, d = _footprint(piece)
+        wide, deep = (w, d) if quarter % 2 == 0 else (d, w)
+        wp, dp = math.ceil(wide * cells), math.ceil(deep * cells)
+        cx, cy = (u - self.u0) * cells, (v - self.v0) * cells
+        x0, y0 = int(round(cx - wp / 2)), int(round(cy - dp / 2))
+        rows, cols = room.shape
+        if x0 < 0 or y0 < 0 or x0 + wp > cols or y0 + dp > rows:
+            return None
+        box = (slice(y0, y0 + dp), slice(x0, x0 + wp))
+        if not room[box].all() or self.taken[box].any():
+            return None
+        self._take(cx, cy, wp, dp, clear_m)
+        return u, v, quarter
+
+    def axis(self, room, door, inward):
+        """The room's long axis from a door: where the door is (u, v metres),
+        the unit step into the room along the grid (du, dv), and how far the
+        room runs that way from the door before its far wall, in metres."""
+        import numpy as np
+        cells = self.cells
+        du, dv = inward
+        if abs(du) >= abs(dv):
+            step = (1.0 if du > 0 else -1.0, 0.0)
+        else:
+            step = (0.0, 1.0 if dv > 0 else -1.0)
+        u, v = door
+        rows, cols = room.shape
+        inside, run, t = False, 0.0, 0.0
+        limit = (rows + cols) / cells
+        while t < limit:
+            x = int((u + step[0] * t - self.u0) * cells)
+            y = int((v + step[1] * t - self.v0) * cells)
+            if not (0 <= x < cols and 0 <= y < rows):
+                break
+            here = bool(room[y, x])
+            if here:
+                inside, run = True, t
+            elif inside:
+                break
+            t += 1.0 / cells
+        return (u, v), step, run if inside else 0.0
+
+
+def _facing(step: Tuple[float, float]) -> int:
+    """The quarter turn that sets a wall piece's back (the top of its
+    drawing) toward ``step``, a unit step along the grid."""
+    return {(0.0, -1.0): 0, (1.0, 0.0): 1, (0.0, 1.0): 2, (-1.0, 0.0): 3}[step]
+
+
+def _across(step: Tuple[float, float]) -> int:
+    """The quarter turn that lays a long piece across ``step``."""
+    return 1 if step[0] else 0
+
+
+def _sideways(plan, room, at, side, limit):
+    """How far the room's floor runs from ``at`` (u, v metres) along
+    ``side``, a unit step, before a wall: at most ``limit`` metres."""
+    rows, cols = room.shape
+    t, step = 0.0, 1.0 / plan.cells
+    while t < limit:
+        x = int((at[0] + side[0] * t - plan.u0) * plan.cells)
+        y = int((at[1] + side[1] * t - plan.v0) * plan.cells)
+        if not (0 <= x < cols and 0 <= y < rows) or not room[y, x]:
+            break
+        t += step
+    return t
+
+
+def _nearest_fit(plan, room, piece, at, side, quarter, reach=3.0, clear_m=CLEAR_M):
+    """``piece`` placed at ``at`` or, failing that, as little to one side of
+    it as fits, out to ``reach`` metres: the spot, or None."""
+    for offset in [0.0] + [sign * k * .25 for k in range(1, int(reach / .25) + 1) for sign in (1, -1)]:
+        spot = plan.place_at(piece, room, at[0] + side[0] * offset, at[1] + side[1] * offset, quarter, clear_m)
+        if spot:
+            return spot
+    return None
+
+
+def _nave(plan, room, door, inward):
+    """The line a temple's nave runs along: in from the door when the door
+    is at an end of the room, else down the room's length, toward the end
+    farther from the door (a side door opens onto the nave). As
+    ``_Floorplan.axis``: where it starts, its unit step and its length."""
+    import numpy as np
+    start, step, run = plan.axis(room, door, inward)
+    ys, xs = np.nonzero(room)
+    if not len(xs):
+        return start, step, run
+    extent_u, extent_v = (xs.max() - xs.min()) / plan.cells, (ys.max() - ys.min()) / plan.cells
+    if run >= .75 * max(extent_u, extent_v):
+        return start, step, run
+    centre = ((xs.max() + xs.min()) / 2 / plan.cells + plan.u0, (ys.max() + ys.min()) / 2 / plan.cells + plan.v0)
+    if extent_u >= extent_v:
+        step = (1.0 if centre[0] >= door[0] else -1.0, 0.0)
+    else:
+        step = (0.0, 1.0 if centre[1] >= door[1] else -1.0)
+    back = _sideways(plan, room, centre, (-step[0], -step[1]), extent_u + extent_v)
+    near = (centre[0] - step[0] * back, centre[1] - step[1] * back)
+    return plan.axis(room, near, step)
+
+
+def _temple(plan, room, door, inward, put) -> bool:
+    """A temple's nave: the altar against the far wall on the line in from
+    the door, a brazier either side of it, and rows of pews facing it either
+    side of an aisle down the middle, from the altar back toward the door.
+    False when the room has no length to lay a nave along."""
+    start, step, run = _nave(plan, room, door, inward)
+    _, altar_d = _footprint("altar")
+    if run < altar_d + PEW_FRONT_M + 2.0:
+        return False
+    side = (-step[1], step[0])
+    at = lambda t, offset=0.0: (start[0] + step[0] * t + side[0] * offset, start[1] + step[1] * t + side[1] * offset)
+    altar_t = run - altar_d / 2 - .3
+    altar = _nearest_fit(plan, room, "altar", at(altar_t), side, _facing(step), reach=4.0)
+    if altar is None:
+        return False
+    put("altar", altar)
+    # The altar may have moved off the line to fit: the nave follows it.
+    along = (altar[0] - start[0]) * step[0] + (altar[1] - start[1]) * step[1]
+    across = (altar[0] - start[0]) * side[0] + (altar[1] - start[1]) * side[1]
+    altar_w, _ = _footprint("altar")
+    for sign in (1, -1):
+        spot = plan.place_at("brazier", room, *at(along, across + sign * (altar_w / 2 + .8)), 0)
+        if spot:
+            put("brazier", spot)
+    bench_w, bench_d = _footprint("bench")
+    pews, row = 0, along - altar_d / 2 - PEW_FRONT_M - bench_d / 2
+    while row > DOORWAY_M + 1.0 and pews < MAX_PEWS:
+        for sign in (1, -1):
+            for k in range(PEWS_A_SIDE):
+                offset = across + sign * (AISLE_M / 2 + bench_w / 2 + k * (bench_w + PEW_GAP_M))
+                spot = pews < MAX_PEWS and plan.place_at("bench", room, *at(row, offset), _across(step), .15)
+                if not spot:
+                    break                             # the row stops at its wall
+                put("bench", spot)
+                pews += 1
+        row -= PEW_ROW_M
+    return True
+
+
+def _hall(plan, room, door, inward, put) -> bool:
+    """A feasting hall: the high table across the far end, long tables down
+    the hall toward the door (two lines in a wide hall); the hearth, round
+    tables and stores follow, each where its purpose puts it. False when
+    the hall is too short for a high table."""
+    start, step, run = plan.axis(room, door, inward)
+    table_w, table_d = _footprint("dining")
+    if run < table_d + 2.0:
+        return False
+    side = (-step[1], step[0])
+    at = lambda t, offset=0.0: (start[0] + step[0] * t + side[0] * offset, start[1] + step[1] * t + side[1] * offset)
+    # The hall's width across the line in, measured halfway down it: the
+    # tables stand on its middle line, wherever along the wall the door is.
+    middle = at(run / 2)
+    left = _sideways(plan, room, middle, side, 200.0)
+    right = _sideways(plan, room, middle, (-side[0], -side[1]), 200.0)
+    centre = (left - right) / 2
+    width = left + right
+    high_t = run - table_d / 2 - 1.0
+    high = _nearest_fit(plan, room, "dining", at(high_t, centre), side, _across(step), reach=width / 2)
+    if high is not None:
+        put("dining", high)
+    lines = [centre - width / 4, centre + width / 4] if width >= 2 * table_d + 6.0 else [centre]
+    along = _across(step) ^ 1
+    for offset in lines:
+        t = high_t - table_d / 2 - 1.6 - table_w / 2
+        for _ in range(4):
+            if t < DOORWAY_M + 1.5 + table_w / 2:
+                break
+            spot = plan.place_at("dining", room, *at(t, offset), along)
+            if spot:
+                put("dining", spot)
+            t -= table_w + .9
+    return True
 
 
 def _drawable(items: List[Dict[str, Any]]) -> bool:
@@ -624,6 +894,12 @@ def _furniture(plan, piece, spot, layer, height_units, identity):
     turn = plan.angle + 90.0 * quarter
     middle = plan.canvas(u, v)
     group = "furniture-" + identity()[:12]
+    if piece in STAMPS:
+        name, side, fill, feet = STAMPS[piece]
+        return [{"id": identity(), "kind": piece, "name": name, "x": round(middle[0] / 10.0, 4),
+                 "y": round(middle[1] / height_units * 100.0, 4), "size": round(side * plan.per_m / 10.0, 4),
+                 "angle": round(((turn + 180.0) % 360.0) - 180.0, 4), "fill": fill, "stroke": INK, "width": 2,
+                 "height": feet, "layer": layer}]
     if piece in SIMPLE:
         name, w, d, fill, feet = SIMPLE[piece]
         size, aspect = d * plan.per_m / 10.0, w / d
@@ -671,22 +947,25 @@ def _interior(ring: List[List[float]], roads: List[List[List[float]]], kind: str
 
     ``named``: the label is a name the author gave (The Crooked Oar), kept
     as written, rather than what the building is (cottage)."""
+    # Square to the grid: the town turns its buildings every which way, but
+    # a battle map's walls run along its squares.
+    ring, roads = _squared(ring, roads)
     # The sheet: the building's box and some paper round it, at tabletop scale.
     xs, ys = [p[0] for p in ring], [p[1] for p in ring]
     width_m, height_m = max(xs) - min(xs), max(ys) - min(ys)
     margin = max(MARGIN_MIN_M, MARGIN_SHARE * max(width_m, height_m))
+    if max(width_m, height_m) + 2 * margin > MAX_SHEET_SQUARES * CELL_FT * FEET:
+        margin = MARGIN_MIN_M                         # a vast hall keeps its squares, not its paper
     canvas, across, down = _canvas(width_m + 2 * margin, height_m + 2 * margin)
     sheet_w_m = max(width_m + 2 * margin, (height_m + 2 * margin) * across / down)
-    sheet_ft = sheet_w_m / FEET
-    # Five-foot squares, unless the sheet would need fewer than 10 or more
-    # than 100 of them (the scene's own limits).
-    if sheet_ft > 500:
-        cell_ft = min(100, math.ceil(sheet_ft / 100))
-    elif sheet_ft < 50:
-        cell_ft = max(1, math.floor(sheet_ft / 10))
-    else:
-        cell_ft = 5
-    columns = int(max(10, min(100, round(sheet_ft / cell_ft))))
+    # Always five-foot squares: a small house gets more paper round it (at
+    # least ``MIN_SHEET_SQUARES`` across), never smaller squares. Only a
+    # building too big for the scene's ``MAX_SHEET_SQUARES`` at five feet
+    # takes coarser ones.
+    cell_ft = CELL_FT
+    if sheet_w_m / FEET > MAX_SHEET_SQUARES * CELL_FT:
+        cell_ft = math.ceil(sheet_w_m / FEET / MAX_SHEET_SQUARES)
+    columns = int(max(MIN_SHEET_SQUARES, min(MAX_SHEET_SQUARES, math.ceil(sheet_w_m / FEET / cell_ft - 1e-9))))
     sheet_w_m = columns * cell_ft * FEET
     sheet_h_m = sheet_w_m * down / across
     centre = ((max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2)
@@ -740,12 +1019,16 @@ def _interior(ring: List[List[float]], roads: List[List[List[float]]], kind: str
     layers = []
     inner_doors = 0
     furnished = 0
+    fires: List[Tuple[str, List[float]]] = []          # what burns on the ground floor, and where
     below = None                                      # the stair up from the floor below
     for storey in range(storeys):
         layer = "base" if storey == 0 else f"floor-{storey}"
         layers.append({"id": layer, "name": FLOOR_NAMES[storey], "visible": True, "locked": False, "level": storey})
         on = {"layer": layer} if storey else {}
-        objects.append(shape(outline, kind="polygon", name="Floor", fill="#c9b99a", stroke="#c9b99a", width=1, **on))
+        # The floor is locked, as a sheet's ground is: a drag across the room
+        # moves what stands on it, not the floor (unlock it in the inspector).
+        objects.append(shape(outline, kind="polygon", name="Floor", fill="#c9b99a", stroke="#c9b99a", width=1,
+                             locked=True, **on))
         if storey == 0:
             # The walls run from the door's far jamb all the way round to its near one.
             walls = [gap_b] + outline[edge + 1:] + outline[:edge + 1] + [gap_a]
@@ -784,15 +1067,50 @@ def _interior(ring: List[List[float]], roads: List[List[List[float]]], kind: str
                 break                                 # no room for a stair: the floors above are left
             objects += stair
             below = (plan, spot)
+
+        def put(piece, spot, plan=plan, layer=layer, storey=storey):
+            nonlocal objects, furnished
+            made = _furniture(plan, piece, spot, layer, height_units, identity)
+            if not _drawable(made):                   # on a vast sheet a stool is too small to draw
+                return False
+            objects += made
+            furnished += 1
+            if storey == 0 and piece in LIGHTS:
+                fires.append((piece, plan.canvas(spot[0], spot[1])))
+            return True
+
+        # The way in, in the floor plan's frame: where a nave or a hall runs from.
+        door_uv = plan.frame(middle)
+        inward_uv = (-(outward[0] * plan.along[0] + outward[1] * plan.along[1]),
+                     -(outward[0] * plan.across[0] + outward[1] * plan.across[1]))
         for index, room in enumerate(rooms):
-            for piece in _furnishings(kind, storey, storeys, index == 0, len(rooms)):
+            pieces = _furnishings(kind, storey, storeys, index == 0, len(rooms), _area_m2(plan, room))
+            if storey == 0 and index == 0 and kind in TEMPLES and _temple(plan, room, door_uv, inward_uv, put):
+                pieces = []
+            elif storey == 0 and index == 0 and kind == "hall" and _hall(plan, room, door_uv, inward_uv, put):
+                pieces = [piece for piece in pieces if piece != "dining"]
+            if storey == 0 and index == 0 and kind in BRAZIERS:
+                pieces = pieces + ["brazier"]
+            for piece in pieces:
                 spot = plan.place(piece, room)
                 if spot is not None:
-                    made = _furniture(plan, piece, spot, layer, height_units, identity)
-                    if _drawable(made):                # on a vast sheet a stool is too small to draw
-                        objects += made
-                        furnished += 1
+                    put(piece, spot)
+        if storey == 0 and not fires and kind in LANTERNS and rooms:
+            # Nothing here burns: a lantern hangs in the middle of the way in.
+            import numpy as np
+            ys, xs = np.nonzero(rooms[0])
+            fires.append(("lantern", plan.canvas(xs.mean() / plan.cells + plan.u0, ys.mean() / plan.cells + plan.v0)))
     storeys = len(layers)
+    sheet_ft = columns * cell_ft
+    lights = []
+    from .map_lighting import MAX_LIGHTS
+    for piece, (x, y) in fires[:MAX_LIGHTS]:
+        name, color, feet, intensity, softness = LIGHTS[piece]
+        lights.append({"id": "interior-" + identity()[:16], "name": name, "color": color,
+                       "x": round(max(0.0, min(100.0, x / 10.0)), 3),
+                       "y": round(max(0.0, min(100.0, y / height_units * 100.0)), 3),
+                       "radius": round(max(.5, min(100.0, feet / sheet_ft * 100.0)), 3),
+                       "intensity": intensity, "softness": softness})
     result = {
         "name": (f"Inside {label}" if named else f"Inside the {label.lower()}")[:80] if label else "Interior",
         "label": f"Step inside: {label}"[:80],
@@ -805,7 +1123,8 @@ def _interior(ring: List[List[float]], roads: List[List[List[float]]], kind: str
                     "y": round(max(0.0, min(100.0, outside[1] / height_units * 100.0)), 3)},
         "building": {"kind": kind, "width_m": round(width_m, 2), "depth_m": round(height_m, 2),
                      "door_edge": edge, "inner_doors": inner_doors, "storeys": storeys, "furniture": furnished,
-                     "sheet_m": [round(sheet_w_m, 2), round(sheet_h_m, 2)]},
+                     "lights": len(lights), "sheet_m": [round(sheet_w_m, 2), round(sheet_h_m, 2)]},
+        "lights": lights,
     }
     if storeys > 1:
         result["object_layers"] = layers
@@ -994,6 +1313,10 @@ def create(parent_id: str, x: Any, y: Any, document: str = "composition", storey
         made["objects"] = built["objects"]
         if "object_layers" in built:
             made["object_layers"] = built["object_layers"]
+        if built["lights"]:
+            # Its fires' own lights. How dark it is stays the parent's
+            # (scene_inherit): lit at evening, there at daylight to turn on.
+            made["lighting"] = {**(made.get("lighting") or {}), "lights": built["lights"]}
         settings["appearance"] = made
         documents.save_document(child_folder, {"id": "composition", "revision": current["revision"],
                                                "name": current["name"], "settings": settings})
