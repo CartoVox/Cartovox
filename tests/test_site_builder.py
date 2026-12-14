@@ -277,3 +277,27 @@ def test_curved_hull_blocks_a_closed_loop_in_both_tabletop_formats(kind):
         assert len(universal['line_of_sight'][0]) == len(coords)
         foundry = foundry_scene(features, extent=extent, grid=grid)
         assert len(foundry['walls']) == len(coords) - 1
+
+
+@pytest.mark.parametrize('kind', ['keep', 'tower', 'prison'])
+def test_planned_sites_use_the_same_geometry_for_review_and_saved_floors(kind, library):
+    from studio_routes.scenes import dispatch_scene_route
+    from world import map_documents, room_key
+    body = {'kind': kind, 'seed': 13}
+    proposal = sites.plan(body)
+    review = dispatch_scene_route('POST', '/api/scenes/site', body={**body, 'action': 'preview'})
+    assert review.status == 200 and review.body['token'] == sites.fingerprint(proposal)
+    assert all('<polygon' in row['svg'] for row in review.body['levels'])
+    result = dispatch_scene_route('POST', '/api/scenes/site',
+                                  body={**body, 'action': 'create', 'token': review.body['token']})
+    assert result.status == 201
+    for index, row in enumerate(result.body['levels']):
+        folder = library.resolve(row['id'])
+        saved = map_documents.read_document(folder, 'composition')['settings']['appearance']
+        grid = saved['scene']
+        assert (grid['grid'], grid['cell_size'], grid['unit']) == ('square', 5, 'ft')
+        assert {r['id'] for r in room_key.read(row['id'])['rooms']} == set(proposal['keys'][index])
+        paths = [o for o in saved['objects'] if o['id'].startswith('roomwall-')]
+        if kind == 'tower':
+            assert max(len(o['points']) for o in paths) > 24
+        assert all(path['height'] == sites.WALL_FT for path in paths)

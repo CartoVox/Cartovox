@@ -14,9 +14,9 @@ works on it unchanged:
   day.
 * **Architectural dungeons**: a keep, a wizard's tower, catacombs, a mine,
   a prison or a sunken temple, floor by floor. Rooms tile a footprint (a
-  keep's square, a tower's circle) or stand apart joined by passages. Doors
-  join every room to the rest and then a few more, so there are loops to
-  run round (Jennell Jaquays' way), with a secret door or two; stairs,
+  keep's cut corners, a tower's circle) or stand apart joined by passages.
+  The floor planner supplies the keep, tower and prison. Open arches,
+  doors and side passages join their rooms and form loops. Stairs,
   ladders and shafts join the floors, more than one way between some, and
   a shaft or a hidden stair that skips a floor.
 
@@ -152,6 +152,8 @@ class Level:
         self.doors: List[Tuple[Tuple[int, int, int, int], str]] = []
         self.pieces: List[Dict[str, Any]] = []
         self.water: Dict[Cell, bool] = {}
+        self.proposal = None
+        self.plan_index = 0
         self.hull: List[Tuple[float, float]] = []
 
     def room_cells(self) -> Dict[str, List[Cell]]:
@@ -161,6 +163,8 @@ class Level:
         return out
 
     def summary(self) -> Dict[str, Any]:
+        if self.proposal:
+            return self.proposal['levels'][self.plan_index]
         rooms = self.room_cells()
         return {'name': self.name, 'cols': self.cols, 'rows': self.rows,
                 'rooms': sorted((room, self.uses.get(room, ''), len(cells)) for room, cells in rooms.items()),
@@ -236,39 +240,6 @@ def _tidy(level: Level, smallest: int = 4) -> None:
             break
     present = set(level.cells.values())
     level.uses = {room: use for room, use in level.uses.items() if room in present}
-
-
-def _bsp(cells: Set[Cell], count: int, rng: random.Random, min_side: int = 3) -> List[Set[Cell]]:
-    """A footprint cut into about ``count`` rooms by straight walls, the
-    biggest piece first, each piece at least ``min_side`` cells across."""
-    pieces = [set(cells)]
-    while len(pieces) < count:
-        pieces.sort(key=lambda piece: (-len(piece), min(piece)))
-        for index, piece in enumerate(pieces):
-            c0, r0, c1, r1 = _bbox(piece)
-            w, h = c1 - c0 + 1, r1 - r0 + 1
-            options = []
-            if w >= 2 * min_side:
-                options.append(('c', c0 + min_side, c1 - min_side + 1, w))
-            if h >= 2 * min_side:
-                options.append(('r', r0 + min_side, r1 - min_side + 1, h))
-            if not options:
-                continue
-            # Cut across the longer side, a little off the middle.
-            axis, low, high, _span = max(options, key=lambda row: (row[3], row[0]))
-            middle = (low + high) / 2
-            spread = max(0, (high - low) // 3)
-            at = int(round(middle + rng.randint(-spread, spread))) if spread else int(round(middle))
-            at = max(low, min(high, at))
-            first = {cell for cell in piece if (cell[0] if axis == 'c' else cell[1]) < at}
-            second = piece - first
-            if len(first) < min_side * 2 or len(second) < min_side * 2:
-                continue
-            pieces[index:index + 1] = [first, second]
-            break
-        else:
-            break
-    return pieces
 
 
 def _doors(level: Level, rng: random.Random, loops: float = .35, secret: float = .35,
@@ -535,101 +506,42 @@ def _vessel(kind: str, rng: random.Random) -> Tuple[List[Level], List[Dict[str, 
 # Built dungeons
 # ---------------------------------------------------------------------------
 
-def _footprint_square(cols: int, margin: int) -> Set[Cell]:
-    return {(c, r) for c in range(margin, cols - margin) for r in range(margin, cols - margin)}
+def _planned(kind, seed, culture):
+    """Project the plan onto the site reader's cell, key and hotspot indices.
 
-
-def _footprint_circle(cols: int, radius: float) -> Set[Cell]:
-    centre = cols / 2
-    return {(c, r) for c in range(cols) for r in range(cols)
-            if math.hypot(c + .5 - centre, r + .5 - centre) <= radius}
-
-
-def _partitioned(name: str, cols: int, footprint: Set[Cell], uses: Sequence[str], rng: random.Random,
-                 min_side: int = 3, fixed: Sequence[Tuple[Set[Cell], str]] = ()) -> Level:
-    """A floor whose rooms tile the footprint: the biggest room takes the
-    first use, and so on. ``fixed`` rooms (turrets) are cut out first."""
-    level = Level(name, cols, cols)
-    rest = set(footprint)
-    counter = 0
-    for cells, use in fixed:
-        counter += 1
-        room = f'r{counter}'
-        level.uses[room] = use
-        for cell in cells & rest:
-            level.cells[cell] = room
-        rest -= cells
-    pieces = sorted(_bsp(rest, len(uses), rng, min_side), key=lambda piece: (-len(piece), min(piece)))
-    for index, piece in enumerate(pieces):
-        counter += 1
-        room = f'r{counter}'
-        level.uses[room] = uses[index] if index < len(uses) else uses[-1]
-        for cell in piece:
-            level.cells[cell] = room
-    _tidy(level)
-    return level
-
-
-def _outer_door(level: Level, footprint: Set[Cell], side: str = 'bottom') -> None:
-    """A door in the outer wall: the way in."""
-    edge_cells = sorted(cell for cell in footprint if (cell[0], cell[1] + 1) not in footprint) if side == 'bottom' \
-        else sorted(cell for cell in footprint if (cell[0], cell[1] - 1) not in footprint)
-    if not edge_cells:
-        return
-    cell = edge_cells[len(edge_cells) // 2]
-    outside = (cell[0], cell[1] + 1) if side == 'bottom' else (cell[0], cell[1] - 1)
-    level.doors.append((_edge(cell, outside), 'closed'))
-
-
-def _keep(rng: random.Random) -> Tuple[List[Level], List[Dict[str, Any]], int]:
-    cols = 22
-    footprint = _footprint_square(cols, 3)
-    lo, hi = 3, cols - 4
-    turrets = [({(c, r) for c in range(x, x + 3) for r in range(y, y + 3)}, 'turret')
-               for x, y in ((lo, lo), (hi - 2, hi - 2))]
-    roof = _partitioned('Battlements', cols, footprint, ['roof'], rng, fixed=turrets)
-    lord = _partitioned("Lord's floor", cols, footprint, ['solar', 'bedchamber', 'chapel', 'study', 'treasury'], rng)
-    hall = _partitioned('Great hall floor', cols, footprint, ['great_hall', 'entrance', 'kitchen', 'guardroom', 'armoury'], rng)
-    cellar = _partitioned('Cellars', cols, footprint, ['storeroom', 'wine_cellar', 'well_room', 'cellar_cells'], rng)
-    levels = [roof, lord, hall, cellar]
-    for level in levels:
-        _doors(level, rng, loops=.45, secret=.4)
-    _outer_door(hall, footprint)
-    links = [
-        # The great stair in one corner runs the height of the keep.
-        # Each flight lands beside the next, so no square holds two stairs.
-        {'id': 'l1', 'a': 0, 'b': 1, 'c': lo + 1, 'r': lo + 1, 'kind': 'stairs', 'name': 'Turret stair'},
-        {'id': 'l2', 'a': 1, 'b': 2, 'c': lo + 2, 'r': lo + 1, 'kind': 'stairs', 'name': 'Great stair'},
-        {'id': 'l3', 'a': 2, 'b': 3, 'c': lo + 1, 'r': lo + 2, 'kind': 'stairs', 'name': 'Cellar stair'},
-        # The servants' stair, the other way between the hall and the lord.
-        {'id': 'l4', 'a': 1, 'b': 2, 'c': hi - 1, 'r': hi - 1, 'kind': 'stairs', 'name': "Servants' stair"},
-        # And a hidden stair from the lord's floor straight to the cellars.
-        {'id': 'l5', 'a': 1, 'b': 3, 'c': hi - 1, 'r': lo + 1, 'kind': 'trapdoor', 'name': 'Hidden stair'},
-    ]
-    return levels, links, 2
-
-
-def _tower(rng: random.Random) -> Tuple[List[Level], List[Dict[str, Any]], int]:
-    cols = 18
-    footprint = _footprint_circle(cols, 7.6)
-    plan = [('Observatory', ['observatory']), ('Sanctum', ['sanctum', 'bedchamber']),
-            ('Laboratory', ['laboratory', 'storeroom']), ('Library', ['library', 'study']),
-            ('Entrance hall', ['entrance', 'guardroom', 'kitchen']), ('Vault', ['vault', 'antechamber'])]
-    levels = [_partitioned(name, cols, footprint, uses, rng, min_side=4) for name, uses in plan]
-    for level in levels:
-        _doors(level, rng, loops=.5, secret=.5)
-    _outer_door(levels[4], footprint)
-    centre = cols // 2
-    # The spiral stair turns as it climbs: each flight lands beside the last.
-    turns = [(0, 0), (1, 0), (1, 1), (0, 1)]
-    links = [{'id': f'l{i + 1}', 'a': i, 'b': i + 1, 'c': centre - 1 + turns[i % 4][0], 'r': centre - 1 + turns[i % 4][1],
-              'kind': 'stairs', 'name': 'Spiral stair'} for i in range(len(levels) - 1)]
-    # A shaft the wizard floats up and down, skipping the floors between.
-    links.append({'id': 'l9', 'a': 2, 'b': 5, 'c': centre - 3, 'r': centre + 2, 'kind': 'trapdoor',
-                  'name': 'Levitation shaft'})
-    links.append({'id': 'l10', 'a': 0, 'b': 2, 'c': centre + 3, 'r': centre - 2, 'kind': 'trapdoor',
-                  'name': 'Star shaft'})
-    return levels, links, 4
+    The reader needs whole cells for connectivity. Geometry stays in the
+    proposal for both the preview and the saved scene.
+    """
+    from . import floorplan
+    from .floorplan import layout, program
+    recipe = program.site(kind)
+    proposal = floorplan.plan(recipe, seed=seed, culture=culture)
+    levels, links = [], []
+    for row in proposal['levels']:
+        level = Level(row['name'], row['columns'], row['columns'])
+        level.proposal, level.plan_index = proposal, row['index']
+        level.cells = layout.cells(row)
+        level.uses = {r['id']: r['purpose'] for r in row['rooms'] if r['id'] != 'hall'}
+        level.pieces = [dict(kind=f['prop'], x=f['x'], y=f['y'], cells=f['size_sq'], angle=f['angle'],
+                             name='') for f in row['furniture']]
+        for edge in row['edges']:
+            x, y = edge['at']
+            width = edge['width_sq']
+            for i in range(width):
+                if abs(edge['angle']) == 90:
+                    c, r = round(x), round(y-width/2)+i
+                    side = (c, r, c, r+1)
+                else:
+                    c, r = round(x-width/2)+i, round(y)
+                    side = (c, r, c+1, r)
+                level.doors.append((side, edge['state']))
+        for stair in row['stairs']:
+            other = next(l for l in proposal['levels'] if l['id'] == stair['to']['level'])
+            if level.plan_index < other['index']:
+                links.append(dict(id=stair['id'], name=stair['name'], kind=stair['kind'],
+                                  c=int(stair['x']), r=int(stair['y']), a=level.plan_index, b=other['index']))
+        levels.append(level)
+    return levels, links, recipe['entry']
 
 
 def _stacked(names_uses: Sequence[Tuple[str, Sequence[str]]], cols: int, rng: random.Random,
@@ -728,58 +640,7 @@ def _surface(level: Level, name: str) -> None:
     level.pieces.append({'kind': 'stairs', 'name': name, 'x': c0 + 1, 'y': r0 + 1, 'cells': 1.8})
 
 
-def _prison(rng):
-    cols = 24
-    footprint = {(c, r) for c in range(3, cols - 3) for r in range(5, cols - 5)}
-    gate = _partitioned('Gatehouse', cols, footprint, ['guardroom', 'warden', 'mess', 'armoury', 'entrance'], rng)
-    _doors(gate, rng, loops=.35, secret=.3)
-    _outer_door(gate, footprint)
-    block = Level('Cell block', cols, cols)
-    mid = cols // 2
-    block.uses['r1'] = 'guardpost'
-    for c in range(2, 7):
-        for r in range(mid - 2, mid + 3):
-            block.cells[(c, r)] = 'r1'
-    for c in range(7, cols - 2):
-        block.cells[(c, mid)] = 'hall'
-    block.doors.append((_edge((6, mid), (7, mid)), 'locked'))
-    counter = 1
-    for x in range(7, cols - 4, 3):
-        for top in (True, False):
-            counter += 1
-            room = f'r{counter}'
-            block.uses[room] = 'cell' if counter != 4 else 'interrogation'
-            rows = range(mid - 3, mid) if top else range(mid + 1, mid + 4)
-            for c in range(x, x + 3):
-                for r in rows:
-                    block.cells[(c, r)] = room
-            door_cell = (x + 1, mid - 1 if top else mid + 1)
-            block.doors.append((_edge(door_cell, (x + 1, mid)), 'locked'))
-    links = [{'id': 'l1', 'a': 0, 'b': 1, 'c': 4, 'r': mid, 'kind': 'stairs', 'name': 'Guard stair'},
-             {'id': 'l2', 'a': 0, 'b': 1, 'c': cols - 4, 'r': mid, 'kind': 'stairs', 'name': 'Back stair'}]
-    # The oubliette: a hatch in the last cell's floor, dropping to the pits.
-    last = max((room for room in block.uses if room != 'r1'), key=lambda room: int(room[1:]))
-    c0, r0, c1, r1 = _bbox(block.room_cells()[last])
-    links.append({'id': 'l3', 'a': 1, 'b': 2, 'c': c0 + 1, 'r': r0 + 1, 'kind': 'trapdoor', 'name': 'Oubliette hatch'})
-    pits = Level('Oubliette pits', cols, cols)
-    _scatter(pits, ['oubliette', 'collapsed', 'vault'], rng, must=[(c0 + 1, r0 + 1)], size=(3, 5))
-    _doors_from_scatter(pits, rng)
-    # A forgotten tunnel stair from the pits back to the gatehouse.
-    rooms = pits.room_cells()
-    for room in sorted(rooms):
-        if room == 'hall' or (c0 + 1, r0 + 1) in rooms[room]:
-            continue
-        b0, b1, b2, b3 = _bbox(rooms[room])
-        cell = ((b0 + b2) // 2, (b1 + b3) // 2)
-        if cell in footprint:
-            links.append({'id': 'l4', 'a': 0, 'b': 2, 'c': cell[0], 'r': cell[1], 'kind': 'trapdoor',
-                          'name': 'Forgotten tunnel'})
-            break
-    return [gate, block, pits], links, 0
-
-
-BUILDERS = {'keep': _keep, 'tower': _tower, 'catacombs': _catacombs, 'mine': _mine, 'prison': _prison,
-            'temple': _temple}
+BUILDERS = {'catacombs': _catacombs, 'mine': _mine, 'temple': _temple}
 
 
 # ---------------------------------------------------------------------------
@@ -1383,10 +1244,13 @@ def plan(body: Mapping[str, Any]) -> Dict[str, Any]:
     rng = random.Random(seed)
     if kind in VESSELS:
         levels, links, entry = _vessel(kind, rng)
-    else:
+    elif kind in BUILDERS:
         levels, links, entry = BUILDERS[kind](rng)
+    else:
+        levels, links, entry = _planned(kind, seed, place.get('culture'))
     for level in levels:
-        _furnish(level, rng)
+        if not level.proposal:
+            _furnish(level, rng)
     namer = _Namer(place['world_id'], place['tongue'], seed)
     keys = _key_entries(levels, kind, place, namer, rng)
     table = wandering(kind, place, namer, rng)
@@ -1570,6 +1434,9 @@ def level_objects(level: Level, look: Mapping[str, str], links: Sequence[Mapping
                   level_index: int = 0, names: Sequence[str] = ()) -> List[Dict[str, Any]]:
     """The level's objects on the sheet: the drawn hull, the room tool's
     floors, water, stamps, the stairs to the other levels, doors and walls."""
+    if level.proposal:
+        from .floorplan import to_scene
+        return to_scene(level.proposal, level.plan_index, look=look)['objects']
     from uuid import uuid4
     from .map_objects import SYMBOLS
     cols = level.cols
@@ -1678,6 +1545,9 @@ def level_lighting(level: Level, kind: str) -> Dict[str, Any]:
     """Portable light sources for a level (deck lanterns on vessels, braziers
     and hearths in keeps and dungeons) so Scene Studio and VTT exports carry
     real lighting without manual placement."""
+    if level.proposal:
+        from .floorplan.to_scene import lighting
+        return lighting(level.proposal['levels'][level.plan_index])
     from .map_lighting import MAX_LIGHTS
     cell, height = sheet_of(level)
     x_of = lambda c: round(max(1.0, min(99.0, float(c) * cell / 10.0)), 2)
@@ -1877,19 +1747,33 @@ def preview_svg(level: Level, look: Mapping[str, str], links: Sequence[Mapping[s
     width, height = level.cols * cell, level.rows * cell
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}">',
              f'<rect width="{width}" height="{height}" fill="{look["background"]}"/>']
-    if level.hull and look.get('hull'):
-        points = ' '.join(f'{x * cell:.1f},{y * cell:.1f}' for x, y in level.hull)
-        parts.append(f'<polygon points="{points}" fill="{look["floor"]}" stroke="{look["wall"]}" stroke-width="3"/>')
-    for c, r in level.cells:
-        if level.hull and (c, r) not in level.water:
-            continue
-        fill = (DEEP_WATER if level.water[(c, r)] else WATER) if (c, r) in level.water else look['floor']
-        parts.append(f'<rect x="{c * cell}" y="{r * cell}" width="{cell}" height="{cell}" fill="{fill}"/>')
-    doors = {edge for edge, _state in level.doors}
-    for a, b in bulkheads(level, doors):
-        parts.append(f'<line x1="{a[0] * cell}" y1="{a[1] * cell}" x2="{b[0] * cell}" y2="{b[1] * cell}" '
-                     f'stroke="{look["wall"]}" stroke-width="3" stroke-linecap="square"/>')
+    if level.proposal:
+        from .floorplan import shapes
+        from .floorplan.openings import runs
+        row = level.proposal['levels'][index]
+        for room in row['rooms']:
+            points = ' '.join(f'{x * cell:.1f},{y * cell:.1f}' for x, y in shapes.points(room['shape']))
+            parts.append(f'<polygon points="{points}" fill="{look["floor"]}"/>')
+        for wall in row['walls']:
+            for run in runs(wall):
+                points = ' '.join(f'{x * cell:.1f},{y * cell:.1f}' for x, y in run)
+                parts.append(f'<polyline points="{points}" stroke="{look["wall"]}" fill="none" stroke-width="4"/>')
+    else:
+        if level.hull and look.get('hull'):
+            points = ' '.join(f'{x * cell:.1f},{y * cell:.1f}' for x, y in level.hull)
+            parts.append(f'<polygon points="{points}" fill="{look["floor"]}" stroke="{look["wall"]}" stroke-width="3"/>')
+        for c, r in level.cells:
+            if level.hull and (c, r) not in level.water:
+                continue
+            fill = (DEEP_WATER if level.water[(c, r)] else WATER) if (c, r) in level.water else look['floor']
+            parts.append(f'<rect x="{c * cell}" y="{r * cell}" width="{cell}" height="{cell}" fill="{fill}"/>')
+        doors = {edge for edge, _state in level.doors}
+        for a, b in bulkheads(level, doors):
+            parts.append(f'<line x1="{a[0] * cell}" y1="{a[1] * cell}" x2="{b[0] * cell}" y2="{b[1] * cell}" '
+                         f'stroke="{look["wall"]}" stroke-width="3" stroke-linecap="square"/>')
     for (x1, y1, x2, y2), state in level.doors:
+        if level.proposal and state == 'open':
+            continue
         colour = '#d9c49a' if state != 'secret' else '#f2efe6'
         parts.append(f'<line x1="{x1 * cell}" y1="{y1 * cell}" x2="{x2 * cell}" y2="{y2 * cell}" '
                      f'stroke="{colour}" stroke-width="4"/>')
