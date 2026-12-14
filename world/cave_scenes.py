@@ -7,7 +7,6 @@ from pathlib import Path
 import re
 import tempfile
 import time
-import cv2
 import numpy as np
 from . import lithology, map_documents, scene_projects
 from .manifest import atomic_write_json, load_manifest
@@ -62,70 +61,8 @@ def _source(world_dir,body):
 
 
 def layout(kind,seed,rooms,ruins):
-    """Connected floor mask and editable boundary/floor shapes on a 512px square."""
-    rng=np.random.default_rng(seed);mask=np.zeros((512,512),np.uint8)
-    if kind=='karst':centres=rng.uniform(55,457,size=(rooms,2))
-    else:
-        u=np.linspace(0,1,rooms)
-        centres=np.column_stack((45+422*u,256+65*np.sin(u*math.tau+rng.uniform(0,math.tau))+rng.normal(0,8,rooms)))
-    radii=rng.integers(16,29,size=rooms) if kind=='karst' else rng.integers(10,19,size=rooms)
-    edges=[]
-    for i in range(1,rooms):
-        parent=int(np.argmin(np.linalg.norm(centres[:i]-centres[i],axis=1))) if kind=='karst' else i-1
-        edges.append((parent,i));start,end=centres[parent],centres[i]
-        offset=np.array([-(end-start)[1],(end-start)[0]])
-        offset=offset/max(1,np.linalg.norm(offset))*rng.uniform(-10,10)
-        points=np.array([start,(start+end)/2+offset,end]).round().astype(np.int32)
-        cv2.polylines(mask,[points],False,255,int(rng.integers(8,13)))
-    for centre,radius in zip(centres,radii):cv2.circle(mask,tuple(centre.round().astype(int)),int(radius),255,-1)
-    entrance=(0,int(round(centres[0,1])))
-    cv2.line(mask,entrance,tuple(centres[0].round().astype(int)),255,10)
-    # Dungeon rooms are fictional masonry additions within existing chambers.
-    for i in range(min(ruins,rooms)):
-        cx,cy=centres[i];half=max(6,int(radii[i])//2)
-        cv2.rectangle(mask,(int(cx-half),int(cy-half)),(int(cx+half),int(cy+half)),255,-1)
-    count,_=cv2.connectedComponents(mask,connectivity=8)
-    if count!=2:raise ValueError('The cave floor must have one connected component')
-    contours,hierarchy=cv2.findContours(mask,cv2.RETR_CCOMP,cv2.CHAIN_APPROX_SIMPLE)
-    objects=[];svg=[];floor=np.zeros_like(mask)
-    # Parent floors precede pillars even if the contour library changes ordering.
-    order=sorted(range(len(contours)),key=lambda i:hierarchy[0,i,3]>=0)
-    for index in order:
-        contour=contours[index]
-        epsilon=.45
-        polygon=cv2.approxPolyDP(contour,epsilon,True).reshape(-1,2)
-        while len(polygon)>240:
-            epsilon*=1.3;polygon=cv2.approxPolyDP(contour,epsilon,True).reshape(-1,2)
-        if len(polygon)<3:continue
-        hole=hierarchy[0,index,3]>=0;color='#242329' if hole else '#c5ae83'
-        candidate=floor.copy();cv2.fillPoly(candidate,[polygon],0 if hole else 255)
-        if cv2.connectedComponents(candidate,connectivity=4)[0]!=2:
-            if hole:continue  # Simplification must not isolate a floor fragment.
-            raise ValueError('Try another seed: the editable floor could not retain a connected outline')
-        floor=candidate
-        points=[[round(float(x)/256-1,6),round(float(y)/256-1,6)] for x,y in polygon]
-        objects.append(dict(id=f'cave-floor-{index}',kind='polygon',name='Rock pillar' if hole else 'Connected cave floor',
-                            x=50,y=50,size=100,points=points,fill=color,stroke=color,width=.25,height=0))
-        svg.append('<polygon points="'+' '.join(f'{x},{y}' for x,y in polygon)+'" fill="'+color+'"/>')
-        # Heights explicitly author boundary walls for native VTT export.
-        # The open left-edge entrance is excluded from those walls.
-        for j in range(len(polygon)):
-            a,b=polygon[j],polygon[(j+1)%len(polygon)]
-            if a[0]==0 and b[0]==0:continue
-            objects.append(dict(id=f'cave-wall-{index}-{j}',kind='path',name='Cave boundary',
-                                x=50,y=50,size=100,points=[points[j],points[(j+1)%len(points)]],
-                                fill='none',stroke='#514636',width=.7,height=3))
-    for i in range(min(ruins,rooms)):
-        cx,cy=centres[i];half=max(6,int(radii[i])//2)
-        # An open doorway keeps the fictional masonry chamber accessible.
-        points=[(cx-half,cy+half),(cx-half,cy-half),(cx+half,cy-half),(cx+half,cy+half)]
-        normal=lambda p:[round(float(p[0])/256-1,6),round(float(p[1])/256-1,6)]
-        objects.append(dict(id=f'cave-ruin-{i}',kind='path',name=f'Ruined chamber {i+1}',x=50,y=50,
-                            size=100,points=[normal(p) for p in points],fill='none',stroke='#796346',width=1.2,height=3))
-        svg.append('<polyline points="'+' '.join(f'{x:.2f},{y:.2f}' for x,y in points)+'" fill="none" stroke="#796346" stroke-width="2"/>')
-    return dict(objects=objects,rooms=[dict(id=i+1,x_m_fraction=round(float(x)/512,6),y_m_fraction=round(float(y)/512,6)) for i,(x,y) in enumerate(centres)],
-                connections=[list(pair) for pair in edges],entrance=[0,entrance[1]/512],
-                svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#242329"/>'+''.join(svg)+'</svg>')
+    from .floorplan.rock import cave
+    return cave(kind, seed, rooms, ruins)
 
 
 def preview(world_dir: str,body: dict) -> dict:

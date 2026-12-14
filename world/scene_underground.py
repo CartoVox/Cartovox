@@ -119,26 +119,11 @@ def layout(plan: Mapping[str, Any]) -> Dict[str, Any]:
     for row in plan['water']:
         cv2.fillPoly(wet, [to_px(row['points'])], 255)
     wet &= mask
-    contours, hierarchy = cv2.findContours(mask, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+    from .floorplan.rock import trace
     local = lambda x, y: [round(float(x) / (n / 2) - 1, 6), round(float(y) / (n / 2) - 1, 6)]
-    shapes = []
-    for index, contour in enumerate(contours):
-        area = abs(float(cv2.contourArea(contour)))
-        if area < 4:
-            continue
-        shapes.append((hierarchy[0, index, 3] >= 0, area, index, contour))
-    # Outlines before their holes, the largest first, so a crowded level keeps its main ways.
-    shapes.sort(key=lambda row: (row[0], -row[1], row[2]))
     objects: List[Dict[str, Any]] = []
     walls = 0
-    for hole, _area, index, contour in shapes[:MAX_OUTLINES]:
-        epsilon = .6
-        polygon = cv2.approxPolyDP(contour, epsilon, True).reshape(-1, 2)
-        while len(polygon) > 240:
-            epsilon *= 1.4
-            polygon = cv2.approxPolyDP(contour, epsilon, True).reshape(-1, 2)
-        if len(polygon) < 3:
-            continue
+    for hole, polygon in trace(mask, limit=MAX_OUTLINES):
         points = [local(x, y) for x, y in polygon]
         colour = ROCK if hole else FLOOR
         objects.append({'id': uuid4().hex, 'kind': 'polygon', 'name': 'Rock pier' if hole else 'Underground floor', 'x': 50, 'y': 50, 'size': 100,
