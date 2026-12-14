@@ -852,9 +852,9 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
   return Math.min(town,water,x-fx[0],fx[0]+fx[2]-x,y-fx[1],fx[1]+fx[3]-y);
  };
  // The smallest piece a cut field keeps, in square metres; how far short of the ground's
- // edge a cut runs, in metres; and how many times a piece the cut does not keep off the
+ // edge a cut runs, in metres, at the first try and the next; and how many times a piece the cut does not keep off the
  // town, the water or the salt is quartered and cut again before it is dropped.
- const CUT_MIN_M2=4,CUT_SHORT_M=1,CUT_SPLITS=2;
+ const CUT_MIN_M2=4,CUT_SHORT_M=[1,4,8],CUT_SPLITS=2;
  // Whether a cut piece lies wholly on that ground, by its corners and along its sides.
  const onLand=ring=>ring.every((a,k)=>{
   const b=ring[(k+1)%ring.length];
@@ -868,8 +868,14 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
  const onGround=(c,depth=0)=>{
   const values=c.map(groundRoom);
   if(values.every(v=>v<0)&&depth)return [];
-  const ring=values.every(v=>v>=CUT_SHORT_M)?c:clipBand(c,values,CUT_SHORT_M,Infinity);
-  if(ring&&onLand(ring))return ringArea(ring)>=CUT_MIN_M2?[ring]:[];
+  // The distances are read from a raster a few metres fine: a cut a metre short of the
+  // edge may still cross it, and is tried a little further short before the piece is
+  // quartered (quarters step along the edge).
+  for(const short of CUT_SHORT_M){
+   const ring=values.every(v=>v>=short)?c:clipBand(c,values,short,Infinity);
+   if(!ring)break;
+   if(onLand(ring))return ringArea(ring)>=CUT_MIN_M2?[ring]:[];
+  }
   if(depth>=CUT_SPLITS)return [];
   const m=(s,t)=>lerp(lerp(c[0],c[1],s),lerp(c[3],c[2],s),t);
   return [[0,0],[1,0],[0,1],[1,1]].flatMap(([a,b])=>onGround([m(a/2,b/2),m((a+1)/2,b/2),m((a+1)/2,(b+1)/2),m(a/2,(b+1)/2)],depth+1));
