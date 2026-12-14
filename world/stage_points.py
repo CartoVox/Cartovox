@@ -19,15 +19,8 @@ import zlib
 from . import stage_checkpoint as cp
 from .windows_safe import atomic_write_bytes
 
-# The first consumer, including changes and deletions (compare the filtered
-# original set, never just the incoming operations). Unrecognised inputs stay
-# in every key. Resources and settlements already have their own checkpoints.
-FEATURE_STAGE = {
-    "hydrology": "hyd", "ecology": "surface", "civilization": "civ",
-    "settlement": "settle", "fantasy": "fant",
-    ("settlement", "realm"): "civ", ("settlement", "dam"): "civ",
-    ("civilization", "settlement"): "settle",
-}
+from .edit_plan import feature_stage
+
 POINTS = ("tec", "clim", "glacial", "hyd", "surface", "civ", "fant")
 SKIP = {"tec": ("tectonics",), "clim": ("tectonics", "sculpt", "climate"),
         "glacial": ("tectonics", "sculpt", "climate", "glaciation"),
@@ -35,11 +28,6 @@ SKIP = {"tec": ("tectonics",), "clim": ("tectonics", "sculpt", "climate"),
         "civ": cp.SKIPPED_PHASES[:9], "fant": cp.SKIPPED_PHASES}
 LIMIT = 768 * 1024 ** 2
 INDEX = "steps-v1"
-
-
-def feature_stage(op):
-    domain, kind = op.get("domain"), op.get("feature_type")
-    return FEATURE_STAGE.get((domain, kind), FEATURE_STAGE.get(domain, "tec"))
 
 
 def _edits(ctx, stage):
@@ -50,12 +38,10 @@ def _edits(ctx, stage):
             return True
         first = feature_stage(op)
         # Imported lines grade the terrain before the first climate solve.
-        if ctx.cfg.terrain_heightmap_path and first == "hyd":
+        if ctx.cfg.terrain_heightmap_path and first == "hydrology":
             return True
-        # Settlement edits are replayed on the towns Civilization placed.
-        # Fantasy reads those sites too, before the road solver does.
-        if op.get("domain") == "civilization" and first == "settle":
-            return stage == "fant"
+        first = {"hydrology": "hyd", "biomes": "surface", "civilization": "civ",
+                 "fantasy": "fant", "settlement": "settle"}.get(first, "tec")
         return cp.STAGES.index(first) <= cp.STAGES.index(stage)
 
     edits = dict(ctx.overrides_data)
@@ -166,6 +152,9 @@ def capture(ctx, stage, point, terrain=None):
                   for obj in _objects(point)}
         writer = _Writer(stream, ctx, stages)
         writer.links = {id(obj): key for key, obj in _links(terrain).items()}
+        if stage == "fant" and point.fant is not None:
+            # The replay of site edits supplies the actual towns, not yesterday's.
+            writer.links[id(point.fant.civ)] = "none"
         writer.dump(point)
         parts = [batch.store(stream.getvalue())]
         parts.extend(batch.store(a.tobytes(order="A")) for a in writer.buffers)
@@ -184,12 +173,18 @@ def publish(ctx):
         if folder.is_symlink() or folder.parent.is_symlink():
             return
         folder.mkdir(parents=True, exist_ok=True)
-        records = _index(ctx)
+        records = getattr(ctx, "step_prefix", {}).copy()
+        outputs = cp._terrain_outputs(ctx.out_dir)
+        # A water edit rewrites coupling and provenance below the ice
+        # boundary. That must not retire the ice for the next water edit.
+        for name in ("tec", "clim", "glacial"):
+            if name in records:
+                records[name]["outputs"] = outputs
         for stage, point in batch.points.items():
             inputs = getattr(ctx, "saved_head" if stage in ("civ", "fant") else "saved_ground", None)
             if inputs:
-                if stage == "fant":
-                    point["order"] = [ctx.next_decisions["continuing"], ctx.next_decisions["settlement_order"]]
+                if stage not in ("civ", "fant"):
+                    point["outputs"] = outputs
                 records[stage] = dict(point, key=_key(ctx, stage, inputs))
         # One generation per boundary, shared arrays counted only once.
         keep, used, total = {}, set(), 0
@@ -245,16 +240,30 @@ def resume(ctx, *, terrain=None, inspect=False):
         return None, None
     people = terrain is not None
     inputs = cp.head_inputs(ctx) if people else cp.terrain_inputs(ctx)
+    outputs = None
     for stage in reversed(POINTS[-2:] if people else POINTS[:-2]):
         record = records.get(stage)
-        if record and record["key"] == _key(ctx, stage, inputs):
+        if not record or record["key"] != _key(ctx, stage, inputs):
+            continue
+        try:
+            if not people:
+                if outputs is None:
+                    outputs = cp._terrain_outputs(ctx.out_dir)
+                if outputs != record["outputs"]:
+                    continue
             if inspect:
                 return stage, None
-            try:
+            if stage == "fant":
+                if records["civ"]["key"] != _key(ctx, "civ", inputs):
+                    continue
+                point = _load(ctx, records["civ"], terrain)
+                point.magic = _load(ctx, record, terrain)
+            else:
                 point = _load(ctx, record, terrain)
-                if stage == "fant":
-                    point.continuing, point.settlement_order = record["order"]
-                return stage, point
-            except (Exception, cp.CheckpointMiss):
-                continue
+            # A full publication discards the old index. Carry forward the
+            # preceding boundaries only, never an unrelated later snapshot.
+            ctx.step_prefix = {k: records[k] for k in POINTS[:POINTS.index(stage) + 1] if k in records}
+            return stage, point
+        except (Exception, cp.CheckpointMiss):
+            continue
     return None, None

@@ -196,6 +196,24 @@ EDIT_INDEX = {row["id"]: row for row in EDIT_KINDS}
 UNIMPLEMENTED_EDITS: Tuple[str, ...] = ()
 
 
+# The planner and the save-point keys share the first consumer of an
+# operation. Realm and dam edits reach the hearths before the road solver.
+FEATURE_STAGES = {
+    "hydrology": "hydrology", "ecology": "biomes", "civilization": "civilization",
+    "fantasy": "fantasy", "settlement": "settlement",
+    ("settlement", "realm"): "civilization", ("settlement", "dam"): "civilization",
+    ("civilization", "settlement", "move"): "settlement",
+}
+
+
+def feature_stage(op):
+    domain, kind, action = (str(op.get(k) or "") for k in ("domain", "feature_type", "action"))
+    for key in ((domain, kind, action), (domain, kind), domain):
+        if key in FEATURE_STAGES:
+            return FEATURE_STAGES[key]
+    return "hydrology"
+
+
 def entry_stage(kind: str, fields: Sequence[str] = ()) -> Optional[str]:
     """The earliest stage this edit could possibly affect, or None."""
     row = EDIT_INDEX.get(kind)
@@ -328,16 +346,8 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
     for kind, count in present:
         stage = entry_stage(kind, settings_fields)
         if kind == "feature_removals":
-            domain_stages = {
-                "hydrology": "hydrology",
-                "ecology": "biomes",
-                "civilization": "civilization",
-                "fantasy": "fantasy",
-                "settlement": "settlement",
-            }
             operation_stages = [
-                domain_stages.get(str(operation.get("domain") or ""),
-                                  "hydrology")
+                feature_stage(operation)
                 for operation in (edits.get(kind) or [])
                 if isinstance(operation, Mapping)
             ]

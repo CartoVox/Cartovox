@@ -239,3 +239,16 @@ def test_a_local_rebuild_review_says_when_a_whole_one_is_as_fast():
     assert sketch.get("whole_as_fast") is True
     assert "A whole rebuild takes about as long at this size" in sketch["text"]
     assert not full.get("whole_as_fast")
+
+
+def test_the_review_uses_the_first_stage_that_consumes_each_edit():
+    for domain, kind, action, expected in (
+        ("hydrology", "river", "draw", "hydrology"),
+        ("hydrology", "river", "remove_branch", "hydrology"),
+        ("hydrology", "lake", "fill", "hydrology"),
+        ("settlement", "realm", "remove", "civilization"),
+        ("settlement", "dam", "draw", "civilization"),
+        ("civilization", "settlement", "move", "settlement"),
+    ):
+        op = {"domain": domain, "feature_type": kind, "action": action}
+        assert ep.plan({"feature_removals": [op]})["needs"]["stage"] == expected

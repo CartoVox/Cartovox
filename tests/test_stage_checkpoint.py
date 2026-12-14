@@ -931,3 +931,93 @@ def test_archive_members_made_when_read_write_the_same_archive(tmp_path, monkeyp
     made_index = checkpoint._npz_index(str(second))
     assert first.read_bytes() == second.read_bytes()
     assert made_index == plain_index == checkpoint._read_npz_index(str(second))
+
+
+def _late_edit(world, kind):
+    """Real targets from the published world, in the same units Sculpt submits."""
+    from world import lake_suggestions
+    from world.sphere import Grid
+
+    if kind == "lake":
+        basin = lake_suggestions.survey(str(world))["basins"][0]["id"]
+        return lake_suggestions.survey(str(world), basin=basin)["operation"]
+    summary = json.loads((world / "world_summary.json").read_text())
+    seat = summary["towns"][0] if kind == "move" else summary["cradles"][1]
+    site = dict(lat=seat["lat"], lon=seat["lon"])
+    if kind == "realm":
+        return dict(site, domain="settlement", feature_type="realm", action="remove",
+                    feature_id="settlement:realm:1:0-0", seat_lat=seat["lat"], seat_lon=seat["lon"], realm_id=1)
+    with np.load(world / "world_data.npz") as data:
+        land, rivers = data["land"], data["is_river"]
+    h, w = land.shape
+    grid = Grid(w, h, 6371, drawing=True)
+    if kind == "move":
+        for group in ("cradles", "secondary_centres", "towns"):
+            for occupied in summary[group]:
+                land[occupied["row"], occupied["col"]] = False
+        y, x = np.where(land)
+        i = np.argmin((y - seat["row"]) ** 2 + (x - seat["col"]) ** 2)
+        return dict(site, domain="civilization", feature_type="settlement", action="move",
+                    feature_id="civilization:settlement:t1", feature_role="t1",
+                    target_lat=float(grid.lat_deg[y[i]]), target_lon=float(grid.lon_deg[x[i]]))
+    cells = np.flatnonzero(rivers & land)
+    if kind == "remove_branch":
+        from world.river_branches import read
+        with np.load(world / "world_data.npz") as data:
+            receiver, flow = data["channel_receiver"], data["discharge_mean_m3s"]
+        cell = next(c for c in cells if "cells" in read(rivers, receiver, flow, c))
+    else:
+        cell = cells[len(cells) // 2]
+    y, x = divmod(cell, w)
+    lat, lon = float(grid.lat_deg[y]), float(grid.lon_deg[x])
+    return dict(domain="hydrology", feature_type="river", action=kind, lat=lat, lon=lon,
+                **({"points": [[lon, lat], [lon + 8, lat + 2]]} if kind == "draw" else {}))
+
+
+@pytest.mark.parametrize("kind,previous", [("draw", "glacial"), ("move", "fant"),
+                                           ("remove_branch", "glacial"), ("lake", "glacial"),
+                                           ("realm", "resources")])
+def test_late_edit_reuses_its_prefix_and_matches_every_field(library, kind, previous):
+    op = _late_edit(library.first, kind)
+    edits = {"feature_removals": [op]}
+    fast, log = library.rebuild(library.first, edits, kind + "-fast")
+    expected = "starts at the peoples" if previous == "resources" else f"rebuild resumes after {previous}"
+    assert expected in log and "did not hold" not in log, log
+    full, _ = library.rebuild(library.first, edits, kind + "-full", keep=False)
+    assert _differences(full, fast) == []
+    report = json.loads((fast / "world_summary.json").read_text())["feature_edits"]
+    assert any(row["status"] == "applied" for row in report[op["domain"]]), report
+
+
+def test_a_missing_ice_attribute_refuses_the_point_and_restarts_from_climate(library, monkeypatch):
+    from world import stage_points
+    from world.generation_policy import story_config
+    from world.override import _merge_overrides, get_world_overrides
+    from world.sphere import Grid
+
+    world = str(library.place(library.first))
+    edits = {"feature_removals": [_late_edit(library.first, "draw")]}
+    ctx = checkpoint._planning_ctx(world, _merge_overrides(get_world_overrides(world), edits))
+    ctx.grid = Grid(ctx.cfg.width, ctx.cfg.height, ctx.cfg.radius_km)
+    ctx.story_cfg = story_config(ctx.cfg)
+    saved = stage_points._index(ctx)
+    assert set(saved) | {"resources", "settle"} == set(checkpoint.STAGES)
+    assert stage_points.resume(ctx)[0] == "glacial"
+    load = stage_points._Reader.load
+
+    def drop_ice(reader):
+        point = load(reader)
+        if hasattr(point, "glacial"):
+            del point.glacial.elevation
+        return point
+
+    monkeypatch.setattr(stage_points._Reader, "load", drop_ice)
+    with pytest.raises(checkpoint.CheckpointMiss):
+        stage_points._load(ctx, saved["glacial"])
+    assert stage_points.resume(ctx)[0] == "clim"
+    # Damage shared by several points can only lead to earlier work.
+    folder = stage_points._folder(ctx)
+    (folder / saved["clim"]["parts"][0][0]).write_bytes(b"broken")
+    assert stage_points.resume(ctx)[0] == "tec"
+    (folder / stage_points.INDEX).write_bytes(b"unsigned\n{}")
+    assert stage_points.resume(ctx) == (None, None)

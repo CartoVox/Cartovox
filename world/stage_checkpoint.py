@@ -1537,7 +1537,6 @@ def save(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture, step=None, *
         return "a field of the simulated world changed after the simulation"
     components, decided, reason = _fixed_point(ctx, sim, held)
     ctx.saved_head = components
-    ctx.next_decisions = decided
     if components is None:
         return reason
     npz_path = os.path.join(out_dir, "world_data.npz")

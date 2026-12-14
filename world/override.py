@@ -1309,15 +1309,14 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         stage, point = ctx.resume_stage, ctx.resume_point
         step(f"  rebuild resumes after {stage}")
         try:
-            if stage == "fant":
-                sim = _settle_people(ctx, terrain, point)
-            elif stage == "civ":
+            if stage in ("civ", "fant"):
                 sim = _simulate_peoples(ctx, terrain)
             else:
                 ground = _resume_ground(ctx, stage, point)
                 sim = _simulate_peoples(ctx, _hold_terrain(ctx, ground))
             return _publish_world(ctx, sim)
-        except (stage_checkpoint.CheckpointMiss, AttributeError) as exc:
+        except stage_checkpoint.CheckpointMiss as exc:
+            ctx.step_prefix = {}
             ctx.resume_stage = ctx.resume_point = None
             ctx.build_kind = "rebuild"
             step(f"  the {stage} checkpoint did not hold {exc}; simulating the whole world")
@@ -1515,7 +1514,16 @@ def steer_climate(clim, grid: Grid, cfg: PlanetConfig, land: np.ndarray, height:
 
 def _resume_ground(ctx, stage, point):
     """Always take operations from the edit being applied, including undo."""
+    from .frame import resolve_seam_shift
     ground = point.ground if stage == "surface" else point
+    # A first generation chooses its seam. A rebuild reuses it and reports
+    # that decision, even when the heights themselves need no work.
+    shift, ground.frame_record = resolve_seam_shift(
+        ctx.grid, ground.land, ctx.cfg, getattr(ground.tec, "intent", None),
+        ctx.previous_summary.get("frame"), terrain_import=ground.terrain_import is not None)
+    if shift != ground.seam_shift:
+        from .stage_checkpoint import CheckpointMiss
+        raise CheckpointMiss("map seam")
     if ground.terrain_import is not None:
         ctx.import_coverage = ground.terrain_import.coverage
     if stage == "tec":
@@ -2864,14 +2872,16 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
                 drawn_cities, ground, primary_capitals=primary_capitals)
 
     # 6. Civilization, then fantasy (so blight can tax travel), then roads
-    step("civilisation: suitability and hearth selection", phase="civilisation")
+    restored = getattr(ctx, "resume_stage", None)
+    if restored not in ("civ", "fant"):
+        step("civilisation: suitability and hearth selection", phase="civilisation")
     # A whole rebuild holds each settlement where it stood unless its ground
     # really changed: the places name continuity keeps the names of.
     standing = (_continuity.previous_cells(names_before, grid)
                 if _continuity.applies(names_before, story_seed) else None)
     # The author's dams and the reservoirs they hold back on this ground
     # (world/dams.py): no town is sited under the water and no road crosses it.
-    from .dams import lay_dams, submerged as _submerged
+    from .dams import lay_dams, report_author_dams, submerged as _submerged
     dam_works = lay_dams(grid, elev, land, hyd, feature_removals, clim)
     if dam_works.dams:
         _submerged(dam_works, out_dir)
@@ -2884,7 +2894,7 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
             else:
                 step(f"  dam {number} holds back no reservoir ({str(dam.get('status')).replace('_', ' ')})")
     from . import stage_points
-    if getattr(ctx, "resume_stage", None) == "civ":
+    if restored in ("civ", "fant"):
         civ = ctx.resume_point.civ
     else:
         civ = Civilization(
@@ -2960,48 +2970,37 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
                 f"ocean apart" if civ.contact.divided else
                 "no ocean here is wide enough to divide the peoples, so all are in contact"))
 
-    fant = None
-    if cfg.fantasy_enabled:
-        step("the impossible layer", phase="fantasy")
-        # A local rebuild places each place of power outside the area again
-        # from its saved draws (world/local_peoples.py).
-        layout = getattr(held, "fantasy_layout", None) if held is not None else None
-        fant = Fantasy(grid, story_cfg, elev, land, clim, hyd, biome_id, canopy,
-                       aridity, civ, np.random.default_rng(story_seed + 4242), tec=tec,
-                       held=(held.region, layout) if layout else None).run()
-        if held is not None:
-            step(f"  places of power outside the area around the edit stand as they were; "
-                 f"{len(fant.resited)} sited again" if layout else
-                 "  places of power are sited again over the whole world: the saved world "
-                 "does not record how they were drawn")
-            held.resited_places = list(fant.resited) if layout else None
-    feature_edit_report["fantasy"] = apply_fantasy_feature_changes(
-        grid, land, fant, feature_removals)
+    # Fantasy reads just the ordered hearth and secondary cells. Moving a
+    # town can keep it, moving a capital must recalculate the affected magic.
+    hearths = tuple(tuple((c["row"], c["col"]) for c in rows)
+                    for rows in (civ.cradles, civ.secondary))
+    magic = ctx.resume_point.magic if restored == "fant" else None
+    if magic is not None and magic.hearths == hearths:
+        fant, feature_edit_report["fantasy"] = magic.fant, magic.report
+        if fant is not None:
+            fant.civ = civ
+    else:
+        fant = None
+        if cfg.fantasy_enabled:
+            step("the impossible layer", phase="fantasy")
+            # A local rebuild places each place of power outside the area again
+            # from its saved draws (world/local_peoples.py).
+            layout = getattr(held, "fantasy_layout", None) if held is not None else None
+            fant = Fantasy(grid, story_cfg, elev, land, clim, hyd, biome_id, canopy,
+                           aridity, civ, np.random.default_rng(story_seed + 4242), tec=tec,
+                           held=(held.region, layout) if layout else None).run()
+            if held is not None:
+                step(f"  places of power outside the area around the edit stand as they were; "
+                     f"{len(fant.resited)} sited again" if layout else
+                     "  places of power are sited again over the whole world: the saved world "
+                     "does not record how they were drawn")
+                held.resited_places = list(fant.resited) if layout else None
+        feature_edit_report["fantasy"] = apply_fantasy_feature_changes(
+            grid, land, fant, feature_removals)
 
-    point = SimpleNamespace(civ=civ, fant=fant, feature_edit_report=feature_edit_report,
-                            nation_brief=nation_brief, drawn_realms=drawn_realms, dam_works=dam_works,
-                            continuing=continuing, placed_order=placed_order, settlement_order=settlement_order,
-                            realm_removals=realm_removals)
-    stage_points.capture(ctx, "fant", point, terrain)
-    return _settle_people(ctx, terrain, point)
+        stage_points.capture(ctx, "fant", SimpleNamespace(
+            hearths=hearths, fant=fant, report=feature_edit_report["fantasy"]), terrain)
 
-
-def _settle_people(ctx, terrain, point):
-    from . import name_continuity as _continuity
-    from .dams import report_author_dams
-    cfg, grid, out_dir, step = ctx.cfg, ctx.grid, ctx.out_dir, ctx.step
-    names_before = ctx.names_before
-    held = getattr(ctx, "held_peoples", None)
-    tec, clim, glacial, hyd = terrain.tec, terrain.clim, terrain.glacial, terrain.hyd
-    elev, land, biome_id = terrain.elev, terrain.land, terrain.biome_id
-    canopy, aridity = terrain.canopy, terrain.aridity
-    surface, resources, domestication = terrain.surface, terrain.resources, terrain.domestication
-    civ, fant, feature_edit_report = point.civ, point.fant, point.feature_edit_report
-    nation_brief, drawn_realms, dam_works = point.nation_brief, point.drawn_realms, point.dam_works
-    continuing, placed_order, settlement_order = point.continuing, point.placed_order, point.settlement_order
-    realm_removals = point.realm_removals
-    feature_removals = ctx.overrides_data.get("feature_removals", [])
-    feature_edit_report["requested"] = len(enabled_operations(feature_removals))
     step("roads, realms", phase="settlement")
     settle = Settlements(grid, cfg, elev, land, hyd, biome_id, civ,
                          fantasy=fant, surface=surface,
