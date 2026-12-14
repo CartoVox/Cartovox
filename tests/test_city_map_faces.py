@@ -37,19 +37,35 @@ out({italic:[old.street.italic,old.water.italic,old.landmark.italic],plan:styles
     for style, first in result['firsts'].items():
         assert all(f.startswith("'CartoVox ") for f in first), (style, first)
     families = result['families']
-    assert families['old-map'] == ['CartoVox Script'], families
-    assert families['engraved'] == ['CartoVox Serif', 'CartoVox Capitals'], families
-    assert families['survey'] == ['CartoVox Sans'] and families['tabletop'] == ['CartoVox Legible'], families
-    assert families['plan'] == ['CartoVox Serif'] and families['night'] == ['CartoVox Serif'], families
+    assert families['old-map'] == ['CartoVox Script', 'CartoVox Fallback Serif'], families
+    assert families['engraved'] == ['CartoVox Serif', 'CartoVox Capitals', 'CartoVox Fallback Serif'], families
+    assert families['survey'] == ['CartoVox Sans', 'CartoVox Fallback Sans'] and families['tabletop'] == ['CartoVox Legible', 'CartoVox Fallback Sans'], families
+    assert families['plan'] == ['CartoVox Serif', 'CartoVox Fallback Serif'] and families['night'] == ['CartoVox Serif', 'CartoVox Fallback Serif'], families
     # The old map's face is the italic: nothing of it is slanted again.
     assert result['italic'] == [False, False, False] and result['plan'] is True, result
     # Nothing loaded where no context draws (Node); a style's own faces where one does,
     # each file once.
     assert result['before'] == 0 and result['ready'] is True, result
-    assert result['oldAdded'] == ['CartoVox Script/normal'], result
-    assert sorted(result['added']) == ['CartoVox Capitals/normal', 'CartoVox Script/normal', 'CartoVox Serif/italic', 'CartoVox Serif/normal'], result
-    assert len(result['fetched']) == 4, result
+    assert result['oldAdded'] == ['CartoVox Script/normal', 'CartoVox Fallback Serif/normal'], result
+    assert sorted(result['added']) == ['CartoVox Capitals/normal', 'CartoVox Fallback Serif/normal', 'CartoVox Script/normal', 'CartoVox Serif/italic', 'CartoVox Serif/normal'], result
+    assert len(result['fetched']) == 5, result
     # An SVG carries the faces its names use, and only those.
     assert result['lettered'] == ['CartoVox Script/normal'], result
     assert sorted(result['engraved']) == ['CartoVox Capitals/normal', 'CartoVox Serif/italic', 'CartoVox Serif/normal'], result
     assert result['plain'] == [], result
+
+
+def test_an_extended_name_carries_the_fallback_face_in_svg():
+    result = run("""
+import {readFileSync} from 'node:fs';
+const styles=await import('./web/cartovox-city-art-styles.js');
+const svg=await import('./web/cartovox-city-art-svg.js');
+globalThis.fonts={add(){}};
+globalThis.FontFace=class{constructor(family,bytes,{style}){this.family=family;this.bytes=bytes;this.style=style;}async load(){return this;}};
+globalThis.fetch=async url=>{const b=readFileSync(new URL(url));return {ok:true,arrayBuffer:async()=>b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength)};};
+await styles.loadMapFaces('plan');
+const item={text:'Poɔm Ṫordum',x:0,y:0,size:11,family:styles.styleFor('plan').type.family,fill:'#000'};
+const text=await svg.opsToSvg([{layer:0,kind:'text',items:[item],source:{rings:[]}}],{box:[-50,-50,50,50],width:100,height:100});
+out({face:text.includes("CartoVox Fallback Serif"),family:(text.match(/font-family="([^"]+)/)||[])[1]||''});
+""")
+    assert result['face'] and 'CartoVox Fallback Serif' in result['family']

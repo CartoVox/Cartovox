@@ -158,7 +158,9 @@ licence files ship unchanged inside their packages and cover, at least:
   the **DejaVu** fonts (Bitstream Vera and Arev font licences; the DejaVu changes are in
   the public domain), whose text is `_internal/matplotlib/mpl-data/fonts/ttf/LICENSE_DEJAVU`,
   and the STIX fonts (SIL OFL 1.1). CartoVox embeds subsets of DejaVu Serif and STIX
-  General in the PDF files it writes; see section 5.2.
+  General in the PDF files it writes, and ships locally generated DejaVu Serif and
+  DejaVu Sans subsets for city SVG/PDF exports and canvas map lettering; see section
+  5.2.
 - **NumPy** — a small number of MIT, Zlib, 0BSD and CC0-1.0 sources, enumerated in
   `_internal/numpy/licenses/`.
 - **Pillow** — its own `LICENSE` file retains the historical PIL notices.
@@ -343,10 +345,13 @@ you create with CartoVox.
 
 PDF files CartoVox writes (the vector map and the bound atlas) embed subsets of fonts
 that ship with Matplotlib: DejaVu Serif (Bitstream Vera and Arev font licences) and
-STIX General (SIL OFL 1.1). Both licences allow the fonts to be embedded in documents
-that are sold or distributed; the fonts remain under their licences and the documents
-do not. SVG files CartoVox writes name the fonts they ask for (for example Georgia, then
-a generic serif) and embed none, so nothing of a system font is copied into them.
+STIX General (SIL OFL 1.1). The browser city SVG and PDF exports carry locally generated
+DejaVu Serif and DejaVu Sans subsets from the same source, with their licence text at
+`web/vendor/fonts/LICENSE_DEJAVU.txt`; the canvas map lettering loads the same subsets
+as a last face. All these licences allow the fonts to be embedded in documents that are
+sold or distributed; the fonts remain under their licences and the documents do not.
+Other SVG files CartoVox writes name the fonts they ask for (for example Georgia, then a
+generic serif) and embed none, so nothing of a system font is copied into them.
 
 ---
 
@@ -465,7 +470,7 @@ is a permissive, non-copyleft licence except where noted in section 3.
 | zlib/libpng | FOGRA39L coated CMYK profile (OpenICC) | `_internal/assets/icc/LICENSE-FOGRA39L.txt` |
 | Qhull | Matplotlib | `_internal/matplotlib/LICENSE/LICENSE_QHULL` |
 | CC0-1.0 | ResizeObserver polyfill | `_internal/matplotlib/LICENSE/` |
-| Bitstream Vera and Arev font licences | DejaVu fonts | `_internal/matplotlib/mpl-data/fonts/ttf/LICENSE_DEJAVU` |
+| Bitstream Vera and Arev font licences | DejaVu fonts; the bundled city fallback subsets | `_internal/matplotlib/mpl-data/fonts/ttf/LICENSE_DEJAVU`, `web/vendor/fonts/LICENSE_DEJAVU.txt` |
 | Apache-2.0 or BSD-2-Clause | packaging | its distribution metadata |
 | GPL-2.0-or-later with the PyInstaller bootloader exception | PyInstaller bootloader | https://github.com/pyinstaller/pyinstaller/blob/develop/COPYING.txt |
 | LGPL-3.0-only and GPL-3.0-only | PySide6 and Qt 6 (Linux builds only) | `_internal/third-party-licenses/qt/` |

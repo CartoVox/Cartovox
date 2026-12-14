@@ -10,6 +10,8 @@ import xml.etree.ElementTree as ET
 import numpy as np
 from PIL import Image, ImageColor, ImageDraw
 
+from .glyph_fallback import needs_fallback, svg_fallback_css
+
 DEFAULT = {'text': 'New caption', 'role': 'caption', 'source': '',
            'x': 50, 'y': 10, 'size': 1, 'angle': 0, 'curve': 0,
            'spacing': 0, 'font': 'layer', 'path': [], 'path_offset': 50,
@@ -259,7 +261,6 @@ def svg_document(appearance, width, height):
     remains the exact rendered appearance.
     """
     from . import author_fonts
-
     root = ET.Element('svg', {'xmlns': 'http://www.w3.org/2000/svg', 'width': str(width), 'height': str(height),
                               'viewBox': f'0 0 {width} {height}'})
     ET.SubElement(root, 'desc').text = ('Atlas captions. Imported fonts are embedded as subsets; built-in faces '
@@ -285,6 +286,7 @@ def svg_document(appearance, width, height):
             font_name = f'"{author_css}"'
         else:
             font_name = ', '.join(item['contextual']['families']) if item['contextual'] else item['font'].getname()[0]
+        fallback_text = needs_fallback(record['text'])
         if item['contextual'] and (record['curve'] or record['path']):
             if item['points'] is not None:
                 positions = []
@@ -303,7 +305,8 @@ def svg_document(appearance, width, height):
         for phase in ('halo', 'ink'):
             if phase == 'halo' and not weight:
                 continue
-            attrs = {'font-family': font_name + ', serif', 'font-size': str(item['size'] * item['fit']),
+            attrs = {'font-family': font_name + (", 'CartoVox Fallback Serif', serif" if fallback_text else ', serif'),
+                     'font-size': str(item['size'] * item['fit']),
                      'font-style': 'italic' if item['face'] == 'italic' else 'normal', 'text-anchor': 'middle',
                      'dominant-baseline': 'central',
                      'fill': spec.get('halo_color', '#ffffff') if phase == 'halo' else spec.get(
@@ -331,13 +334,17 @@ def svg_document(appearance, width, height):
                     span = ET.SubElement(text, 'tspan', {'x': f"{glyph['x']:.6f}", 'y': f"{glyph['y']:.6f}",
                                                          'rotate': f"{glyph['angle']:.6f}"})
                     span.text = glyph['text']
+    css_parts = []
     if used_author_fonts:
-        css = author_fonts.svg_font_face_css({k: ''.join(v) for k, v in used_author_fonts.items()})
-        if css:
-            defs = ET.Element('defs')
-            style_el = ET.SubElement(defs, 'style', {'type': 'text/css'})
-            style_el.text = css
-            root.insert(1, defs)
+        css_parts.append(author_fonts.svg_font_face_css({k: ''.join(v) for k, v in used_author_fonts.items()}))
+    if any(needs_fallback(record['text']) for record in appearance['page_labels']):
+        css_parts.append(svg_fallback_css(False))
+    css = "".join(part for part in css_parts if part)
+    if css:
+        defs = ET.Element('defs')
+        style_el = ET.SubElement(defs, 'style', {'type': 'text/css'})
+        style_el.text = css
+        root.insert(1, defs)
     return ET.tostring(root, encoding='unicode')
 
 

@@ -13,6 +13,7 @@ import numpy as np
 
 from .settlement_site import site_cell, site_lonlat
 from .sphere import Grid
+from .glyph_fallback import needs_fallback, svg_fallback_css
 
 
 def _place_elevation(place):
@@ -684,6 +685,19 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
     named = names or {}
     world_name = named.get("world", "THE REALM")
 
+    def any_extended(value):
+        if isinstance(value, str):
+            return needs_fallback(value)
+        if isinstance(value, dict):
+            return any(any_extended(item) for item in value.values())
+        if isinstance(value, (list, tuple)):
+            return any(any_extended(item) for item in value)
+        return False
+    extended = any_extended(named)
+    serif_stack = "Georgia, serif, 'CartoVox Fallback Serif'" if extended else "Georgia, serif"
+    title_stack = ("Cinzel, Georgia, serif, 'CartoVox Fallback Serif'" if extended
+                   else "Cinzel, Georgia, serif")
+    face_css = svg_fallback_css(False) + svg_fallback_css(True) if extended else ""
     # SVG Header
     svg = [
         # xlink is declared because the name paths carry xlink:href beside
@@ -699,12 +713,13 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
         f'      .river {{ fill: none; stroke: #547e98; stroke-width: 1.5; stroke-linecap: round; }}',
         f'      .road {{ fill: none; stroke: #995533; stroke-width: 1.2; stroke-dasharray: 4,3; }}',
         f'      .city-dot {{ fill: #c9a658; stroke: #2b1f14; stroke-width: 2; }}',
-        f'      .city-label {{ font-family: Georgia, serif; font-size: 14px; fill: #2b1f14; font-weight: bold; }}',
+        *([f'      {face_css}'] if face_css else []),
+        f'      .city-label {{ font-family: {serif_stack}; font-size: 14px; fill: #2b1f14; font-weight: bold; }}',
         f'      .power-star {{ fill: #8b5cf6; stroke: #3b0764; stroke-width: 1.5; }}',
-        f'      .title-text {{ font-family: Cinzel, Georgia, serif; font-size: 28px; fill: #3a2e22; font-weight: bold; letter-spacing: 2px; }}',
+        f'      .title-text {{ font-family: {title_stack}; font-size: 28px; fill: #3a2e22; font-weight: bold; letter-spacing: 2px; }}',
         f'      .name-path {{ fill: none; stroke: none; }}',
-        f'      .range-label {{ font-family: Cinzel, Georgia, serif; font-size: 13px; letter-spacing: 3px; fill: #5a4632; text-transform: uppercase; }}',
-        f'      .river-label {{ font-family: Georgia, serif; font-style: italic; font-size: 8.5px; fill: #3f6a86; }}',
+        f'      .range-label {{ font-family: {title_stack}; font-size: 13px; letter-spacing: 3px; fill: #5a4632; text-transform: uppercase; }}',
+        f'      .river-label {{ font-family: {serif_stack}; font-style: italic; font-size: 8.5px; fill: #3f6a86; }}',
         f'    </style>',
         f'  </defs>',
         f'  <!-- Layer 1: Ocean Background -->',

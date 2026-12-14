@@ -50,6 +50,26 @@ System serif and sans-serif names remain at the end of each stack as a visible
 failure mode for an incomplete development checkout, not as the normal product
 appearance.
 
+
+## City map fallback faces
+
+The city SVG/PDF exports and canvas map lettering use `CartoVoxFallbackSerif.woff2`
+and `CartoVoxFallbackSans.woff2` after the style's own bundled face. They are
+subsets of the DejaVu Serif and DejaVu Sans faces that ship with Matplotlib,
+made locally with fontTools 4.67 from Matplotlib's `DejaVuSerif.ttf` and
+`DejaVuSans.ttf`; they cover ASCII, Latin-1, Latin Extended-A/B, IPA
+Extensions, spacing modifiers, combining marks and Latin Extended Additional.
+The unmodified licence text is `LICENSE_DEJAVU.txt` beside them. The matching
+`.ttf` files are the same subsets, embedded by the browser PDF sink; the
+`.json` files carry their glyph ids and widths for that writer.
+
+| bundled file | bytes | SHA-256 |
+|---|---|---|
+| `CartoVoxFallbackSerif.woff2` | 50,488 | `5c6de096e81673176f720160d9ed7fa5c1e61580afb7de73de413feaa57ec09b` |
+| `CartoVoxFallbackSans.woff2` | 61,988 | `ee600507ba9a6f630668017873a6ea921b34c3eb103fec9a2dfedd1f1fe41ad0` |
+| `CartoVoxFallbackSerif.ttf` | 122,728 | `faf0193d4b16ba83058bd20e8a635135a754fdefa2ae0398092a062cb0796862` |
+| `CartoVoxFallbackSans.ttf` | 149,932 | `9317d0325ad017b079c6f88257df6507e5f0afffd4d4305741b12de742eb6eb4` |
+
 ## Reading faces for the Write tab
 
 Two faces are offered in the manuscript's font choices for readers who find

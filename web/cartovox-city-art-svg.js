@@ -7,7 +7,12 @@
 import {opOrigin,textureVisible,SYMBOL_NAMES} from './cartovox-city-paint.js';
 import {texture} from './cartovox-city-art-textures.js';
 import {encodePng,base64} from './cartovox-city-art-png.js';
-import {mapFaces,LAYERS} from './cartovox-city-art-styles.js';
+import {mapFaces,LAYERS,FALLBACK_SERIF,FALLBACK_SANS} from './cartovox-city-art-styles.js';
+
+/* A style's stack already ends in the bundled fallback. An ASCII-only drawing
+   keeps the exact older stack so its SVG stays byte-for-byte the same. */
+const needsFallback=text=>[...String(text)].some(ch=>ch.codePointAt(0)>0xFF);
+const baseStack=family=>String(family).replace(new RegExp(`,\\s*${FALLBACK_SERIF.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}`),'').replace(new RegExp(`,\\s*${FALLBACK_SANS.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}`),'');
 
 /* The paint layers by name, for the SVG's layer groups. */
 const LAYER_NAMES=Object.fromEntries(Object.entries(LAYERS).map(([name,k])=>[k,name]));
@@ -98,7 +103,8 @@ export async function opsToSvg(ops,{box,width,height,style='plan',paper='#ffffff
     const px=item.size*k;
     if(px<4)continue;
     const x=map.x(item.x),y=map.y(item.y),deg=(item.angle||0)*180/Math.PI;
-    const font=`font-family="${escapeXml(item.family)}" font-size="${n(px)}"${item.italic?' font-style="italic"':''} font-weight="${item.weight||400}"${item.tracking?` letter-spacing="${n(item.tracking*px)}"`:''}`;
+    const family=needsFallback(item.text)?item.family:baseStack(item.family);
+    const font=`font-family="${escapeXml(family)}" font-size="${n(px)}"${item.italic?' font-style="italic"':''} font-weight="${item.weight||400}"${item.tracking?` letter-spacing="${n(item.tracking*px)}"`:''}`;
     const halo=item.halo?` stroke="${item.halo}" stroke-width="${n((item.haloPx||2.5)*Math.min(1.6,Math.max(.8,px/12)))}" stroke-linejoin="round" paint-order="stroke"`:'';
     body.push(`<text x="${n(x)}" y="${n(y)}"${deg?` transform="rotate(${n(deg)} ${n(x)} ${n(y)})"`:''} ${font} text-anchor="${item.align==='left'?'start':'middle'}" dominant-baseline="central" fill="${item.fill}"${halo}${opacity}>${escapeXml(item.text)}</text>`);
    }
@@ -172,7 +178,7 @@ export async function opsToSvg(ops,{box,width,height,style='plan',paper='#ffffff
  // The bundled faces the names are lettered in go with the drawing, only those it uses,
  // so a viewer without them letters the sheet as the map does.
  const stacks=new Set();
- for(const op of [...ops,...pageOps])if(op.kind==='text')for(const item of op.items)stacks.add(String(item.family));
+ for(const op of [...ops,...pageOps])if(op.kind==='text')for(const item of op.items)stacks.add(needsFallback(item.text)?String(item.family):baseStack(item.family));
  const faces=mapFaces([...stacks]);
  if(faces.length)defs.unshift(`<style>${faces.map(face=>`@font-face{font-family:'${face.family}';font-style:${face.style};font-weight:${face.weight};src:url(data:font/woff2;base64,${base64(face.bytes)}) format('woff2');}`).join('')}</style>`);
  // A fragment: the drawing alone, no paper under it, for another SVG to carry.

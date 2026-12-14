@@ -195,3 +195,46 @@ def text_bbox(draw, xy, text: str, font, *, anchor: str = "la",
 def draw_text(draw, xy, text: str, font, fill, *, anchor: str = "la",
               extra: Iterable = (), **kwargs) -> None:
     draw_runs(draw, xy, font_runs(text, font, extra), fill, anchor=anchor, **kwargs)
+
+
+def path_covers(path: str, ch: str) -> bool:
+    """Whether the font file at ``path`` has a glyph for ``ch``."""
+    if not ch or ch.isspace():
+        return True
+    return ord(ch[0]) in _cmap(str(path), 0)
+
+
+def matplotlib_face_for_text(face, text: str, *, italic: bool = False):
+    """Return ``face`` when it carries every glyph of ``text``, else a DejaVu
+    ``FontProperties`` from matplotlib's data directory. Used by PDF writers
+    whose text objects embed one face, so an extended name gets a face that
+    actually draws it without changing ASCII runs."""
+    try:
+        path = face.get_file() if hasattr(face, "get_file") else None
+    except Exception:
+        path = None
+    if path and all(path_covers(path, ch) for ch in str(text)):
+        return face
+    from matplotlib.font_manager import FontProperties
+    mpl = mpl_font_dir()
+    name = ("DejaVuSerif-Italic.ttf" if italic else "DejaVuSerif.ttf") if mpl else ""
+    return FontProperties(fname=os.path.join(mpl, name)) if mpl and os.path.isfile(
+        os.path.join(mpl, name)) else face
+
+
+def svg_fallback_css(sans: bool = False) -> str:
+    """An inline ``@font-face`` rule for the committed DejaVu subset."""
+    import base64
+    name = "CartoVoxFallbackSans" if sans else "CartoVoxFallbackSerif"
+    path = os.path.join(_VENDOR, name + ".woff2")
+    if not os.path.isfile(path):
+        return ""
+    data = base64.b64encode(open(path, "rb").read()).decode("ascii")
+    return (f"@font-face {{ font-family: 'CartoVox Fallback "
+            f"{'Sans' if sans else 'Serif'}'; font-style: normal; font-weight: 100 900; "
+            f"src: url('data:font/woff2;base64,{data}') format('woff2'); }}")
+
+
+def needs_fallback(text: str) -> bool:
+    """A cheap test for names beyond Latin-1, where a plate's face may fail."""
+    return any(ord(ch) > 0xFF for ch in str(text))

@@ -44,6 +44,72 @@ export function winAnsi(text){
  return out;
 }
 
+/* ---- the fallback face ---------------------------------------------------
+ * The standard Times and Helvetica faces are WinAnsi only. A tongue's or an
+ * import's extended-Latin/IPA letter gets a run in DejaVu instead: the subset
+ * beside this file was cut from Matplotlib's DejaVu and is embedded as a
+ * Type0/Identity-H font, so the text stays selectable. ASCII-only drawings
+ * never load or embed it, and keep the exact bytes they had before.
+ */
+const fallbackCache=new Map();
+function standardChar(ch){return ch.codePointAt(0)<256||WIN[ch]!==undefined;}
+async function fallbackAsset(file){
+ const url=new URL('./vendor/fonts/'+file,import.meta.url);
+ if(typeof process!=='undefined'&&process.versions?.node){
+  const {readFileSync}=await import('node:fs');
+  return readFileSync(url);
+ }
+ const response=await fetch(url);
+ if(!response.ok)throw Error('The fallback face could not be read.');
+ return new Uint8Array(await response.arrayBuffer());
+}
+async function loadFallback(sans){
+ const family=sans?'Sans':'Serif';
+ if(fallbackCache.has(family))return fallbackCache.get(family);
+ const issue=(async()=>{
+  const bytes=await fallbackAsset(`CartoVoxFallback${family}.ttf`);
+  const meta=JSON.parse((await fallbackAsset(`CartoVoxFallback${family}.json`)).toString());
+  return {bytes:new Uint8Array(bytes),meta,family:family};
+ })();
+ fallbackCache.set(family,issue);
+ return issue;
+}
+function fallbackRuns(text,meta){
+ const runs=[];
+ for(const ch of [...String(text)]){
+  const cp=ch.codePointAt(0);
+  const isFallback=!standardChar(ch)&&Boolean(meta.chars[String(cp)]);
+  if(!runs.length||runs.at(-1).fallback!==isFallback)runs.push({text:ch,fallback:isFallback});
+  else runs.at(-1).text+=ch;
+ }
+ return runs;
+}
+function fallbackWidth(text,meta,size){
+ let width=0;
+ for(const ch of text)width+=(meta.chars[String(ch.codePointAt(0))]?.[1]??1000)/1000*size;
+ return width;
+}
+async function fallbackFont(doc,asset){
+ const {bytes,meta,family}=asset;
+ const compressed=await deflate(bytes);
+ const fontFile=doc.add(`<< /Length ${compressed.length} /Length1 ${bytes.length} /Filter /FlateDecode >>`,compressed);
+ const descriptor=doc.add(`<< /Type /FontDescriptor /FontName /CartoVoxFallback${family} /Flags 32 /FontBBox [${meta.bbox.join(' ')}] /ItalicAngle 0 /Ascent ${meta.ascent} /Descent ${meta.descent} /CapHeight ${meta.ascent} /StemV 80 /FontFile2 ${fontFile} 0 R >>`);
+ const widths=[];
+ const byGid=new Map();
+ for(const [cp,[gid,width]] of Object.entries(meta.chars)){
+  byGid.set(gid,cp);
+  widths.push(`${gid} [${width}]`);
+ }
+ const cid=doc.add(`<< /Type /Font /Subtype /CIDFontType2 /BaseFont /CartoVoxFallback${family} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ${descriptor} 0 R /DW 1000 /W [${widths.join(' ')}] /CIDToGIDMap /Identity >>`);
+ const chars=[...byGid].map(([gid,cp])=>`<${gid.toString(16).padStart(4,'0')}> <${Number(cp).toString(16).padStart(4,'0')}>`);
+ const blocks=[];
+ for(let i=0;i<chars.length;i+=100)blocks.push(`${chars.slice(i,i+100).length} beginbfchar\n${chars.slice(i,i+100).join('\n')}\nendbfchar`);
+ const cmap=enc.encode(`/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def /CMapName /Adobe-Identity-UCS def /CMapType 2 def 1 begincodespacerange <0000> <FFFF> endcodespacerange\n${blocks.join('\n')}\nendcmap CMapName currentdict /CMap defineresource pop end end`);
+ const cmapId=doc.add(`<< /Length ${cmap.length} >>`,cmap);
+ const type0=doc.add(`<< /Type /Font /Subtype /Type0 /BaseFont /CartoVoxFallback${family} /Encoding /Identity-H /DescendantFonts [${cid} 0 R] /ToUnicode ${cmapId} 0 R >>`);
+ return {id:'F7',fontFile,meta,type0};
+}
+
 const FONTS=[['F1','Times-Roman'],['F2','Times-Italic'],['F3','Times-Bold'],['F4','Helvetica'],['F5','Helvetica-Oblique'],['F6','Helvetica-Bold']];
 function fontId(item,sans){
  const bold=(item.weight||400)>=600;
@@ -144,32 +210,58 @@ class PdfDocument{
 }
 
 /* Text items, centred on their point (or starting at it, `align: 'left'`), in page points
-   through `toPage`. */
-function writeText(w,items,toPage,k,sans,alpha){
+   through `toPage`. With a fallback face, an extended-Latin run is set in DejaVu while
+   the ASCII runs keep the style's standard face; an ASCII-only item takes the old path
+   and writes the same bytes as before. */
+function writeText(w,items,toPage,k,sans,alpha,fallback=null){
  for(const item of items){
   const size=item.size*k;
   if(size<3)continue;
   const [X,Y]=toPage(item.x,item.y),a=-(item.angle||0),c=Math.cos(a),s=Math.sin(a);
-  const width=measureEm(item.text,{caps:false,tracking:item.tracking||0,italic:item.italic})*size;
-  const lead=item.align==='left'?0:-width/2;
-  const bx=X+c*lead-s*(-size*.34),by=Y+s*lead+c*(-size*.34);
-  const font=fontId(item,sans),str=winAnsi(item.text),tc=(item.tracking||0)*size;
-  const tm=`${f(c)} ${f(s)} ${f(-s)} ${f(c)} ${f(bx)} ${f(by)} Tm`;
-  if(item.halo){
-   const [r,g,b]=rgb(item.halo),hw=(item.haloPx||2.5)*PX_PT*Math.min(1.6,Math.max(.8,size/9));
-   w.push(`q ${w.alpha(alpha)}${f(r)} ${f(g)} ${f(b)} RG ${f(hw)} w 1 j BT /${font} ${f(size)} Tf ${f(tc)} Tc 1 Tr ${tm} (${str}) Tj ET Q`);
+  const tracking=item.tracking||0;
+  const runs=fallback?fallbackRuns(item.text,fallback.meta):[{text:item.text,fallback:false}];
+  if(!runs.some(run=>run.fallback)){
+   const width=measureEm(item.text,{caps:false,tracking,italic:item.italic})*size;
+   const lead=item.align==='left'?0:-width/2;
+   const bx=X+c*lead-s*(-size*.34),by=Y+s*lead+c*(-size*.34);
+   const font=fontId(item,sans),str=winAnsi(item.text),tc=tracking*size;
+   const tm=`${f(c)} ${f(s)} ${f(-s)} ${f(c)} ${f(bx)} ${f(by)} Tm`;
+   if(item.halo){
+    const [r,g,b]=rgb(item.halo),hw=(item.haloPx||2.5)*PX_PT*Math.min(1.6,Math.max(.8,size/9));
+    w.push(`q ${w.alpha(alpha)}${f(r)} ${f(g)} ${f(b)} RG ${f(hw)} w 1 j BT /${font} ${f(size)} Tf ${f(tc)} Tc 1 Tr ${tm} (${str}) Tj ET Q`);
+   }
+   const [r,g,b]=rgb(item.fill);
+   w.push(`q ${w.alpha(alpha)}${f(r)} ${f(g)} ${f(b)} rg BT /${font} ${f(size)} Tf ${f(tc)} Tc 0 Tr ${tm} (${str}) Tj ET Q`);
+   continue;
   }
-  const [r,g,b]=rgb(item.fill);
-  w.push(`q ${w.alpha(alpha)}${f(r)} ${f(g)} ${f(b)} rg BT /${font} ${f(size)} Tf ${f(tc)} Tc 0 Tr ${tm} (${str}) Tj ET Q`);
+  const len=run=>[...run.text].length;
+  const runWidth=run=>run.fallback
+   ? fallbackWidth(run.text,fallback.meta,size)+tracking*size*Math.max(0,len(run)-1)
+   : measureEm(run.text,{caps:false,tracking,italic:item.italic})*size;
+  const width=runs.reduce((sum,run)=>sum+runWidth(run),0);
+  let cursor=item.align==='left'?0:-width/2;
+  for(const run of runs){
+   const bx=X+c*cursor-s*(-size*.34),by=Y+s*cursor+c*(-size*.34);
+   const font=run.fallback?fallback.id:fontId(item,sans);
+   const str=run.fallback?`<${[...run.text].map(ch=>fallback.meta.chars[String(ch.codePointAt(0))][0].toString(16).padStart(4,'0')).join('')}>`:`(${winAnsi(run.text)})`;
+   const tc=tracking*size,tm=`${f(c)} ${f(s)} ${f(-s)} ${f(c)} ${f(bx)} ${f(by)} Tm`;
+   if(item.halo){
+    const [r,g,b]=rgb(item.halo),hw=(item.haloPx||2.5)*PX_PT*Math.min(1.6,Math.max(.8,size/9));
+    w.push(`q ${w.alpha(alpha)}${f(r)} ${f(g)} ${f(b)} RG ${f(hw)} w 1 j BT /${font} ${f(size)} Tf ${f(tc)} Tc 1 Tr ${tm} ${str} Tj ET Q`);
+   }
+   const [r,g,b]=rgb(item.fill);
+   w.push(`q ${w.alpha(alpha)}${f(r)} ${f(g)} ${f(b)} rg BT /${font} ${f(size)} Tf ${f(tc)} Tc 0 Tr ${tm} ${str} Tj ET Q`);
+   cursor+=runWidth(run);
+  }
  }
 }
 
-async function writeOps(doc,w,ops,{toPage,k,cm,style,sans,frame}){
+async function writeOps(doc,w,ops,{toPage,k,cm,style,sans,frame,fallback}){
  const sorted=ops.map((op,i)=>[op,i]).sort((p,q)=>p[0].layer-q[0].layer||p[1]-q[1]).map(([op])=>op);
  for(const op of sorted){
   if(op.texture&&op.kind!=='paper'&&!textureVisible(style,op.texture,k/PX_PT))continue;
   const alpha=op.alpha??1;
-  if(op.kind==='text'){writeText(w,op.items,toPage,k,sans,alpha);continue;}
+  if(op.kind==='text'){writeText(w,op.items,toPage,k,sans,alpha,fallback);continue;}
   if(op.kind==='image'){
    const r=op.raster,n=r.width*r.height,colour=new Uint8Array(n*3),mask=new Uint8Array(n);
    for(let i=0;i<n;i++){colour[3*i]=r.data[4*i];colour[3*i+1]=r.data[4*i+1];colour[3*i+2]=r.data[4*i+2];mask[i]=r.data[4*i+3];}
@@ -235,7 +327,11 @@ async function writeOps(doc,w,ops,{toPage,k,cm,style,sans,frame}){
 export async function opsToPdf(pages,{style='plan',title='',sans=false}={}){
  const doc=new PdfDocument();
  const catalog=doc.reserve(),tree=doc.reserve();
+ const needsFallback=pages.some(page=>[...(page.ops||[]),...(page.pageOps||[])]
+  .some(op=>op.kind==='text'&&op.items.some(item=>[...String(item.text)].some(ch=>!standardChar(ch)))));
+ const fallback=needsFallback?await fallbackFont(doc,await loadFallback(sans)):null;
  const fonts=FONTS.map(([id,name])=>[id,doc.add(`<< /Type /Font /Subtype /Type1 /BaseFont /${name} /Encoding /WinAnsiEncoding >>`)]);
+ if(fallback)fonts.push([fallback.id,fallback.type0]);
  const kids=[];
  for(const page of pages){
   const [W,H]=page.size,[mx,my,mw,mh]=page.map,box=page.box,k=mw/(box[2]-box[0]);
@@ -245,12 +341,12 @@ export async function opsToPdf(pages,{style='plan',title='',sans=false}={}){
   const toPage=(x,y)=>[mx+(x-box[0])*k,H-my-(y-box[1])*k];
   w.push(`q ${f(mx)} ${f(H-my-mh)} ${f(mw)} ${f(mh)} re W n`);
   if(page.paper){const [r,g,b]=rgb(page.paper);w.push(`${f(r)} ${f(g)} ${f(b)} rg ${f(mx)} ${f(H-my-mh)} ${f(mw)} ${f(mh)} re f`);}
-  await writeOps(doc,w,page.ops,{toPage,k,cm,style,sans,frame});
+  await writeOps(doc,w,page.ops,{toPage,k,cm,style,sans,frame,fallback});
   w.push('Q');
   if(page.pageOps?.length){
    // Furniture is laid out on the whole poster; a page shows its own part of it.
    const [px,py]=page.pageOffset||[0,0],pm=[1,0,0,-1,-px,H+py];
-   await writeOps(doc,w,page.pageOps,{toPage:(x,y)=>[x-px,H-(y-py)],k:1,cm:pm,style,sans,frame:pm.map(f).join(' ')});
+   await writeOps(doc,w,page.pageOps,{toPage:(x,y)=>[x-px,H-(y-py)],k:1,cm:pm,style,sans,frame:pm.map(f).join(' '),fallback});
   }
   const content=await deflate(enc.encode(w.out.join('\n')));
   const contentId=doc.add(`<< /Length ${content.length} /Filter /FlateDecode >>`,content);

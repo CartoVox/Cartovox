@@ -66,3 +66,41 @@ def test_a_placed_extended_latin_label_has_no_notdef_fallbacks_left():
     assert ImageChops.difference(
         image.crop((0, 0, 1, 1)), Image.new("RGB", (1, 1), (240, 235, 220))
     ).getbbox() is None
+
+
+def test_a_matplotlib_face_without_a_letter_uses_dejavu_for_pdf_text():
+    from matplotlib.font_manager import FontProperties
+    import matplotlib
+    import os
+    root = os.path.join(matplotlib.get_data_path(), "fonts", "ttf")
+    stix = FontProperties(fname=os.path.join(root, "STIXGeneral.ttf"))
+    assert glyph_fallback.matplotlib_face_for_text(stix, "Po m") is stix
+    fallback = glyph_fallback.matplotlib_face_for_text(stix, "Ṫordum")
+    assert fallback.get_file() != stix.get_file()
+    assert all(glyph_fallback.path_covers(fallback.get_file(), ch) for ch in "Ṫordum")
+
+
+def test_a_vector_map_svg_carries_and_uses_the_fallback_face():
+    from world import vector_map as vm
+    def doc(text):
+        return vm.VectorMap("Test", "", 200, 100, 70, 35, "equal-earth", "equal-earth",
+                            0, "flat", "a4", [vm.Layer("labels", "Labels", [
+                                vm.Label("name", text, 50, 50, 12, "#000")])])
+    extended = vm.to_svg(doc("Poɔm Ṫordum"))
+    assert "@font-face" in extended and "CartoVox Fallback Serif" in extended
+    assert "serif, 'CartoVox Fallback Serif'" in extended
+    ascii_only = vm.to_svg(doc("Po m Tordum"))
+    assert "@font-face" not in ascii_only and "Fallback" not in ascii_only
+
+
+def test_the_committed_city_fallback_subsets_cover_the_map_letters_and_ship_their_licence():
+    from fontTools.ttLib import TTFont
+    vendor = ROOT / "web" / "vendor" / "fonts"
+    for family in ("Serif", "Sans"):
+        with TTFont(vendor / f"CartoVoxFallback{family}.ttf") as font:
+            cmap = font.getBestCmap()
+            assert all(ord(ch) in cmap for ch in "ɔɛʃṪŋðþæœ")
+        assert (vendor / f"CartoVoxFallback{family}.woff2").is_file()
+        assert (vendor / f"CartoVoxFallback{family}.json").is_file()
+    licence = (vendor / "LICENSE_DEJAVU.txt").read_text(encoding="utf-8")
+    assert "Bitstream Vera" in licence or "DejaVu" in licence

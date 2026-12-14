@@ -90,6 +90,7 @@ import unicodedata
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from .atlas_legend import numeral_list, record as legend_record, roman
+from .glyph_fallback import matplotlib_face_for_text
 from .sheet_files import is_sheet, sheet_stem
 from .windows_safe import replace_file, replacing
 from .ui_text import Text
@@ -941,15 +942,16 @@ def _title_page(pdf, page, facts, faces, plates, margin,
             top = bottom - gap
         for line in thesis:
             axes.text(0.5, top, line, ha="center", va="top",
-                      fontproperties=faces["italic"], fontsize=COVER_THESIS_PT,
-                      color="#4a3f34")
+                      fontproperties=matplotlib_face_for_text(faces["italic"], line, italic=True),
+                      fontsize=COVER_THESIS_PT, color="#4a3f34")
             top -= step
 
         holds = f"{sheets_bound} plate{'s' if sheets_bound != 1 else ''}"
         if indexed:
             holds += f" · {indexed:,} places in the gazetteer"
         axes.text(0.5, 0.115, holds, ha="center", va="center",
-                  fontproperties=faces["body"], fontsize=9, color=_COVER_QUIET)
+                  fontproperties=matplotlib_face_for_text(faces["body"], holds),
+                  fontsize=9, color=_COVER_QUIET)
         axes.text(0.5, 0.085, "drawn by CartoVox", ha="center", va="center",
                   fontproperties=faces["body"], fontsize=8.5, color=_COVER_QUIET)
 
@@ -993,8 +995,8 @@ def _contents_page(pdf, page, facts, faces, plates, margin,
                           fontproperties=faces["display"], fontsize=9,
                           color="#6d5a45")
             axes.text(0.19, y, label, ha="left", va="center",
-                      fontproperties=faces["body"], fontsize=10.5,
-                      color="#31281f")
+                      fontproperties=matplotlib_face_for_text(faces["body"], label),
+                      fontsize=10.5, color="#31281f")
             axes.text(0.88, y, str(entry["page"]), ha="right", va="center",
                       fontproperties=faces["body"], fontsize=10.5,
                       color="#6d5a45")
@@ -1161,7 +1163,8 @@ def _colophon_page(pdf, page, facts, faces, plan, effective, margin,
                 y -= COLOPHON_GAP * COLOPHON_SIZE / 72.0 / height
                 continue
             axes.text(COLOPHON_SIDE, y, row, ha="left", va="top",
-                      fontproperties=faces["body"], fontsize=COLOPHON_SIZE,
+                      fontproperties=matplotlib_face_for_text(faces["body"], row),
+                      fontsize=COLOPHON_SIZE,
                       color="#31281f")
             y -= COLOPHON_LEADING * COLOPHON_SIZE / 72.0 / height
 
@@ -1703,7 +1706,9 @@ def _gazetteer_pages(pdf, page: str, faces: Mapping[str, Any],
         def draw(_figure, axes, width, height, laid=laid, index=index, number=number):
             def put(x, y, text, face, size, color=_INK, ha="left", va="baseline"):
                 axes.text(x / width, y / height, text, ha=ha, va=va,
-                          fontproperties=faces[face], fontsize=size, color=color)
+                          fontproperties=matplotlib_face_for_text(
+                              faces[face], text, italic=face == "italic"),
+                          fontsize=size, color=color)
 
             def rule(x0, x1, y, weight=0.4):
                 axes.plot([x0 / width, x1 / width], [y / height, y / height],

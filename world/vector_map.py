@@ -46,6 +46,7 @@ from .presentation import (BUTTERFLY_IDS, POLYHEDRAL_IDS, PROJECTIONS, forward_f
                            inverse_fraction, projection_base, load_presentation,
                            normalise_projection, seam_breaks, sheet_aspect)
 from .ui_text import Text, language, say
+from .glyph_fallback import needs_fallback, path_covers, svg_fallback_css
 from .windows_safe import replace_file
 
 FORMATS = ("svg", "pdf")
@@ -3891,7 +3892,8 @@ def _triangle(x: float, y: float, radius: float) -> np.ndarray:
     return np.array([[x, y - r], [x + r * 0.95, y + r * 0.6], [x - r * 0.95, y + r * 0.6]])
 
 
-def _svg_item(item: Any, out: List[str], defs: List[str], indent: str) -> None:
+def _svg_item(item: Any, out: List[str], defs: List[str], indent: str,
+              fallback: bool = False) -> None:
     if isinstance(item, Area):
         if not item.rings:
             return
@@ -3956,7 +3958,10 @@ def _svg_item(item: Any, out: List[str], defs: List[str], indent: str) -> None:
             "preserveAspectRatio": "none", "xlink:href": data}) + "/>")
     elif isinstance(item, Label):
         from .map_name_style import FAMILIES
-        attrs = {"id": item.id, "font-family": FAMILIES.get(item.face, SANS if item.sans else SERIF),
+        family = FAMILIES.get(item.face, SANS if item.sans else SERIF)
+        if fallback and needs_fallback(item.text):
+            family += ", 'CartoVox Fallback Sans'" if item.sans else ", 'CartoVox Fallback Serif'"
+        attrs = {"id": item.id, "font-family": family,
                  "font-size": _number(item.size),
                  "fill": item.fill,
                  "font-style": "italic" if item.italic else None,
@@ -3992,15 +3997,16 @@ def _svg_item(item: Any, out: List[str], defs: List[str], indent: str) -> None:
                                                   "y": _number(item.y)}) + f">{text}</text>")
 
 
-def _svg_layer(layer: Layer, out: List[str], defs: List[str], depth: int) -> None:
+def _svg_layer(layer: Layer, out: List[str], defs: List[str], depth: int,
+               fallback: bool = False) -> None:
     indent = "  " * depth
     out.append(f"{indent}<g" + _attrs(_layer_attrs(layer)) + ">")
     out.append(f"{indent}  <title>{escape(layer.label)}</title>")
     for item in layer.items:
-        _svg_item(item, out, defs, indent + "  ")
+        _svg_item(item, out, defs, indent + "  ", fallback)
     for sub in layer.sublayers:
         if not sub.empty():
-            _svg_layer(sub, out, defs, depth + 1)
+            _svg_layer(sub, out, defs, depth + 1, fallback)
     out.append(f"{indent}</g>")
 
 
@@ -4008,8 +4014,12 @@ def to_svg(document: VectorMap) -> str:
     """SVG 1.1 with Inkscape layers; plain attributes, no stylesheet."""
     body: List[str] = []
     defs: List[str] = []
+    fallback = any(isinstance(item, Label) and needs_fallback(item.text)
+                   for item in walk_items(document.layers))
+    if fallback:
+        defs.append("    <style>" + svg_fallback_css(False) + svg_fallback_css(True) + "</style>")
     for layer in document.layers:
-        _svg_layer(layer, body, defs, 1)
+        _svg_layer(layer, body, defs, 1, fallback)
     head = [
         '<?xml version="1.0" encoding="UTF-8" standalone="no"?>',
         '<svg xmlns="http://www.w3.org/2000/svg"'
@@ -4333,7 +4343,13 @@ def _render(document: VectorMap, fmt: str, dpi: float = 72.0, edges: str = "marg
                     from matplotlib.font_manager import FontProperties
                     from .atlas import _face_path
                     from .map_name_style import FACES
-                    text["fontproperties"] = FontProperties(fname=_face_path(FACES[item.face]))
+                    face = FontProperties(fname=_face_path(FACES[item.face]))
+                    if any(not path_covers(face.get_file(), ch) for ch in item.text):
+                        from .glyph_fallback import mpl_font_dir
+                        import os
+                        fallback_name = "DejaVuSans.ttf" if item.sans else "DejaVuSerif.ttf"
+                        face = FontProperties(fname=os.path.join(mpl_font_dir(), fallback_name))
+                    text["fontproperties"] = face
                 if item.plate_opacity:
                     text["bbox"] = dict(boxstyle="square,pad=0.15", facecolor=item.halo or "#fff",
                                         edgecolor="none", alpha=item.plate_opacity)

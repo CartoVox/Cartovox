@@ -13,6 +13,8 @@ import zlib
 
 import pytest
 
+pypdf = pytest.importorskip("pypdf")
+
 from city_node import run
 
 TOWN = """
@@ -139,3 +141,20 @@ out({small:exp.exportText(800,600,{paper:'A4',landscape:true}),large:exp.exportT
     assert result['small'] == 1 and result['large'] > 5
     # A picture for a screen or a virtual tabletop keeps the map's own lettering.
     assert result['screen'] == 1
+
+
+def test_an_extended_city_name_keeps_its_letters_in_the_pdf(tmp_path):
+    result = run(f"""
+const fs=await import('node:fs');
+const pdf=await import('./web/cartovox-city-art-pdf.js');
+const png=await import('./web/cartovox-city-art-png.js');
+const item={{text:'Poɔm Ṫordum',x:0,y:0,size:12,family:"'CartoVox Serif', Georgia, serif",fill:'#000'}};
+const bytes=Buffer.from(png.joinBytes(await pdf.opsToPdf([{{size:[595.28,841.89],map:[28,28,539,785],box:[-100,-100,100,100],ops:[{{layer:1,kind:'text',items:[item],source:{{rings:[]}}}}],paper:'#ffffff',pageOps:[]}}],{{}})));
+fs.writeFileSync({json.dumps(str(tmp_path / 'glyph.pdf'))},bytes);
+out({{bytes:bytes.length}});
+""")
+    reader = pypdf.PdfReader(str(tmp_path / 'glyph.pdf'), strict=False)
+    fonts = reader.pages[0]['/Resources']['/Font']
+    assert any(fonts[key].get_object().get('/Subtype') == '/Type0' for key in fonts)
+    stream = reader.pages[0].get_contents().get_data()
+    assert b'/F7' in stream and b'<0214>' in stream and b'<0361>' in stream

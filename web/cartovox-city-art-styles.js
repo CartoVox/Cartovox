@@ -68,13 +68,19 @@ const MAP_FACES={
  'CartoVox Legible':[['AtkinsonHyperlegible-Regular.woff2','normal','400'],['AtkinsonHyperlegible-Bold.woff2','normal','700'],
   ['AtkinsonHyperlegible-Italic.woff2','italic','400'],['AtkinsonHyperlegible-BoldItalic.woff2','italic','700']],
  [SCRIPT_FAMILY]:[['Newsreader-Italic-Variable.woff2','normal','200 800']],
+ // A last face for letters the style faces do not carry: DejaVu subsets made
+ // locally from Matplotlib's fonts (see the DejaVu licence beside them).
+ 'CartoVox Fallback Serif':[['CartoVoxFallbackSerif.woff2','normal','100 900']],
+ 'CartoVox Fallback Sans':[['CartoVoxFallbackSans.woff2','normal','100 900']],
 };
-const SERIF="'CartoVox Serif', Georgia, serif";
-const BOOK="'CartoVox Serif', 'Palatino Linotype', Palatino, serif";
-const CAPITALS="'CartoVox Capitals', 'Palatino Linotype', Palatino, serif";
-const SANS="'CartoVox Sans', 'Helvetica Neue', Arial, sans-serif";
-const LEGIBLE="'CartoVox Legible', Verdana, sans-serif";
-const SCRIPT=`'${SCRIPT_FAMILY}', 'Palatino Linotype', Palatino, serif`;
+export const FALLBACK_SERIF="'CartoVox Fallback Serif'";
+export const FALLBACK_SANS="'CartoVox Fallback Sans'";
+const SERIF=`'CartoVox Serif', ${FALLBACK_SERIF}, Georgia, serif`;
+const BOOK=`'CartoVox Serif', ${FALLBACK_SERIF}, 'Palatino Linotype', Palatino, serif`;
+const CAPITALS=`'CartoVox Capitals', ${FALLBACK_SERIF}, 'Palatino Linotype', Palatino, serif`;
+const SANS=`'CartoVox Sans', ${FALLBACK_SANS}, 'Helvetica Neue', Arial, sans-serif`;
+const LEGIBLE=`'CartoVox Legible', ${FALLBACK_SANS}, Verdana, sans-serif`;
+const SCRIPT=`'${SCRIPT_FAMILY}', ${FALLBACK_SERIF}, 'Palatino Linotype', Palatino, serif`;
 
 /** The bundled families a style letters in, by name. */
 export function mapFamilies(styleId){

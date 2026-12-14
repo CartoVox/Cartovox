@@ -20,9 +20,11 @@ import tempfile
 from typing import Any, Dict, Mapping, Optional, Tuple
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from . import atlas_projections
+from .glyph_fallback import draw_text as draw_fallback_text
+from .glyph_fallback import text_length as fallback_text_length
 from .manifest import atomic_write_json, read_json
 from .projection import (PROJECTION_SPECS, SHEET_MERCATOR_MAX_LAT, SHEET_MERCATOR_Y,
                          inverse_mercator_latitude,
@@ -1098,17 +1100,17 @@ def _draw_caption(image: Image.Image, text: str) -> None:
     draw = ImageDraw.Draw(image, "RGBA")
     font = sheet_caption_font()
     try:
-        width = int(draw.textlength(text, font=font)) + 28
+        width = int(fallback_text_length(draw, text, font)) + 28
     except Exception:
         width = image.width // 3
     draw.rectangle([0, 0, min(image.width, width), 40], fill=(0, 0, 0, 110))
-    draw.text((14, 8), text, fill=(240, 238, 230, 255), font=font)
+    draw_fallback_text(draw, (14, 8), text, font, (240, 238, 230, 255))
 
 
 def _draw_net_caption(image: Image.Image, text: str) -> None:
     """Fit the caption in the transparent paper between an authored net's lobes."""
     font = sheet_caption_font()
-    width = int(math.ceil(font.getlength(text))) + 28
+    width = int(math.ceil(fallback_text_length(ImageDraw.Draw(Image.new("L", (1, 1))), text, font))) + 28
     caption = Image.new("RGBA", (width, 40))
     _draw_caption(caption, text)
     alpha = np.asarray(image.getchannel("A"))

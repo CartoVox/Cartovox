@@ -1004,6 +1004,7 @@ def draw_pages(pdf, page: str, faces: Mapping[str, Any], layout: Mapping[str, An
                seed: int = 0, variants: int = 6, palette: str = "atlas") -> None:
     """Draw the set legend, one figure a page, numbered with the book."""
     from .pdf_atlas import _QUIET_INK, _RULE, _INK, MARGIN_MM, _mm_to_inch, _text_page
+    from .glyph_fallback import matplotlib_face_for_text
 
     style = layout["style"]
     cache: Dict[int, Any] = {}
@@ -1023,7 +1024,9 @@ def draw_pages(pdf, page: str, faces: Mapping[str, Any], layout: Mapping[str, An
 
             def put(x, y, text, face, size, color=_INK, ha="left", va="baseline"):
                 axes.text(x / width, y / height, text, ha=ha, va=va,
-                          fontproperties=faces[face], fontsize=size, color=color)
+                          fontproperties=matplotlib_face_for_text(
+                              faces[face], text, italic=face == "italic"),
+                          fontsize=size, color=color)
 
             def rule(x0, x1, y, weight=0.4):
                 axes.plot([x0 / width, x1 / width], [y / height, y / height],
