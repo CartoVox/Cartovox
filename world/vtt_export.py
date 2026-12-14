@@ -628,7 +628,7 @@ def scene_features(appearance: Dict[str, Any]):
             outline = _hull([point for points, _spec in geometry(item, width, height)
                              for point in metres(points)])
             if kind == "fence" and len(outline) > 4:
-                outline = _box(outline)
+                outline = _box(outline, item.get("angle") or 0.0)
             else:
                 outline = _simplify(outline + outline[:1], tolerance)[:-1]
             runs = [outline + outline[:1]] if len(outline) >= 2 else []
@@ -686,23 +686,14 @@ def _hull(points: Sequence[Sequence[float]]) -> List[List[float]]:
     return [list(point) for point in lower[:-1] + upper[:-1]]
 
 
-def _box(hull: Sequence[Sequence[float]]) -> List[List[float]]:
-    """The smallest rectangle round a convex hull, its four corners."""
-    best = None
-    for index, start in enumerate(hull):
-        end = hull[(index + 1) % len(hull)]
-        length = math.hypot(end[0] - start[0], end[1] - start[1])
-        if length <= 1e-9:
-            continue
-        ux, uy = (end[0] - start[0]) / length, (end[1] - start[1]) / length
-        along = [point[0] * ux + point[1] * uy for point in hull]
-        across = [-point[0] * uy + point[1] * ux for point in hull]
-        area = (max(along) - min(along)) * (max(across) - min(across))
-        if best is None or area < best[0]:
-            best = (area, ux, uy, min(along), max(along), min(across), max(across))
-    if best is None:
-        return [list(point) for point in hull]
-    _area, ux, uy, a0, a1, c0, c1 = best
+def _box(points: Sequence[Sequence[float]], angle_deg: float = 0.0) -> List[List[float]]:
+    """The rectangle round some points, square to the stamp's own turn
+    (``angle_deg``, clockwise on the sheet), its four corners."""
+    turn = math.radians(float(angle_deg or 0.0))
+    ux, uy = math.cos(turn), math.sin(turn)
+    along = [point[0] * ux + point[1] * uy for point in points]
+    across = [-point[0] * uy + point[1] * ux for point in points]
+    a0, a1, c0, c1 = min(along), max(along), min(across), max(across)
     return [[a * ux - c * uy, a * uy + c * ux] for a, c in ((a0, c0), (a1, c0), (a1, c1), (a0, c1))]
 
 
