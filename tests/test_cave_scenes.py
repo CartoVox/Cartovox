@@ -125,3 +125,16 @@ def test_routes_reject_rebuilds_and_unknown_actions(saved):
     assert post_cave_scene(identifier,str(saved),{'action':'wat'},{}).status==400
     response=post_cave_scene(identifier,str(saved),{'action':'preview',**command()}, {})
     assert response.status==200
+
+
+def test_first_library_indexing_between_cave_preview_and_create(saved):
+    from world.manifest import atomic_write_json, load_manifest
+
+    body = command()
+    preview = caves.preview(str(saved), body)
+    # The Library attaches its first card while the scene page loads.
+    manifest = load_manifest(str(saved))
+    atomic_write_json(str(saved / 'world.json'), dict(manifest, collection_card_id='card_' + 'a'*32))
+    assert caves.preview(str(saved), body)['token'] == preview['token']
+    result = caves.publish(str(saved), dict(body, token=preview['token'], request_id='c'*32))
+    assert result['scene']['cave_source']

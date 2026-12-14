@@ -401,7 +401,7 @@ CAVE_KINDS = {"karst": "a limestone cave of wide galleries", "lava-tube": "a lav
 
 def cave(rock_key: str, rock: str) -> Dict[str, Any]:
     """What kind of cave the rock makes, for a battle map of its inside
-    (laid out on the scene's grid by web/render-scenes.js caveCells):
+    (laid out on the scene's grid by world.floorplan.rock):
     carbonate rock dissolves into wide karst galleries, basalt leaves a
     long lava tube, and other hard rock opens in narrow fissures, as
     world/cave_scenes.py reads it."""

@@ -35,6 +35,13 @@ def _stamp(root):
     for name in ('world.json','world_config.json','world_data.npz',lithology.OVERRIDE_FILE):
         path=root/name
         if path.is_symlink():raise ValueError('Cave sources must stay inside the saved world')
+        if name == 'world.json':
+            # First-time Library indexing atomically replaces this file while
+            # Scene Studio opens. Only the collection pointer may be ignored.
+            manifest = load_manifest(str(root)) or {}
+            source = {k: v for k, v in manifest.items() if k != 'collection_card_id'}
+            rows.append((name, hashlib.sha256(_encoded(source)).hexdigest()))
+            continue
         info=path.stat() if path.exists() else None
         rows.append((name,info.st_size,info.st_mtime_ns,info.st_ino) if info else (name,None))
     return rows
