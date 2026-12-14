@@ -12,6 +12,7 @@ import pytest
 
 from test_scene_interior_furnishing import check_furnishing, pieces, sheet
 from test_scene_interiors import APPEARANCE, library, outline_source, picture, settlement  # noqa: F401
+from world.floorplan import interiors as kit_plan
 from world import map_documents as docs, map_lighting, scene_interiors as interiors
 from world import scene_projects as scenes
 from world.map_objects import DEFAULT, geometry, transform_points
@@ -118,7 +119,7 @@ def test_a_temple_is_a_nave_of_pews_facing_its_altar(ring, end_door, degrees):
         unit = (-unit[0], -unit[1])
     along = [(p[0] - at[0]) * unit[0] + (p[1] - at[1]) * unit[1] for _, p in benches]
     per_m = 1000 / built['building']['sheet_m'][0]
-    assert min(along) > interiors.PEW_FRONT_M * per_m
+    assert min(along) > kit_plan.PEW_FRONT_M * per_m
     # The altar stands at the end of the temple's length: a door at an end
     # faces it down the nave; a door in a long side opens onto the nave.
     door_along = (door[0] - at[0]) * unit[0] + (door[1] - at[1]) * unit[1]
@@ -129,10 +130,10 @@ def test_a_temple_is_a_nave_of_pews_facing_its_altar(ring, end_door, degrees):
         assert abs(math.sin(math.radians(bench['angle'] - item['angle']))) < .02
     rows = sorted({round(t / per_m, 1) for t in along})
     assert len(rows) >= 3
-    assert all(b - a == pytest.approx(interiors.PEW_ROW_M, abs=.15) for a, b in zip(rows, rows[1:]))
+    assert all(b - a == pytest.approx(kit_plan.PEW_ROW_M, abs=.15) for a, b in zip(rows, rows[1:]))
     # An aisle down the middle: no pew sits on the line from the altar.
     across = [abs((p[0] - at[0]) * side[0] + (p[1] - at[1]) * side[1]) for _, p in benches]
-    assert min(across) > interiors.AISLE_M / 2 * per_m
+    assert min(across) > kit_plan.AISLE_M / 2 * per_m
     # Braziers flank the altar, and the altar and its fires are lit.
     assert sum(raw['kind'] == 'brazier' for raw in built['objects']) == 2
     assert {light['name'] for light in built['lights']} == {'Altar candles', 'Brazier'}

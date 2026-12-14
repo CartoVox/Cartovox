@@ -62,3 +62,27 @@ def test_refuse_broken_references_and_geometry(proposal, path, bad):
     parent[path[-1]] = bad
     with pytest.raises(ValueError):
         floorplan.validate(proposal)
+
+
+def test_interior_placements_round_trip_through_the_plan_in_square_units(proposal):
+    from world.floorplan.interiors import furnish_interior, SQUARE_M
+    from world.interior_kit import reach
+
+    level = proposal['levels'][1]
+    ring = [[x * 100, y * 100] for x, y in level['rooms'][0]['shape']['points']]
+    door = [500, 900]
+    furniture, lights, up = furnish_interior(
+        ring, [ring + ring[:1]], [door], columns=10, start=door, avoid=(),
+        entrance=door, outward=(0, 1), kind='house', storey=0, storeys=1)
+    assert up is None and lights[0][0] == 'hearth'
+    bed = next(prop for prop in furniture if prop['prop'] == 'kit.bed')
+    assert bed['size_sq'] * SQUARE_M == pytest.approx(reach('bed')[1] / 100)
+    assert all(1 < prop[axis] < 9 for prop in furniture for axis in ('x', 'y'))
+    level['furniture'] = furniture
+    proposal = floorplan.plan(proposal, seed=1)
+    decoded = floorplan.validate(json.loads(json.dumps(proposal)))
+    drawing = floorplan.to_scene(decoded, 'L1', look='keep')
+    assert drawing == floorplan.to_scene(proposal, 'L1', look='keep')
+    objects = map_objects.clean_objects(drawing['objects'])
+    bed_parts = [item for item in objects if 'Linen bed' in item['group_names']]
+    assert len(bed_parts) > 1 and len({item['group'] for item in bed_parts}) == 1

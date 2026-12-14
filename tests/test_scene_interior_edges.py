@@ -7,6 +7,7 @@ import pytest
 from studio_routes.scenes import dispatch_scene_route
 from test_scene_interior_furnishing import check_furnishing, shape  # noqa: F401
 from test_scene_interiors import HOUSE, library, picture, settlement, town  # noqa: F401
+from world.floorplan import interiors as kit_plan
 from world import map_documents as docs, scene_hotspots as hotspots, scene_interiors as interiors
 from world import scene_projects as scenes
 from world.map_objects import DEFAULT, clean_objects, transform_points
@@ -116,11 +117,11 @@ def test_a_vast_hall_is_planned_in_bounded_memory():
 
 def test_the_floor_raster_is_full_detail_below_the_cap():
     square = [[0, 0], [20, 0], [20, 10], [0, 10]]
-    plan = interiors._Floorplan(square, 1.0, [square + square[:1]], [])
-    assert plan.cells == interiors.PX
+    plan = kit_plan.InteriorFloor(square, 1.0, [square + square[:1]], [])
+    assert plan.cells == kit_plan.PX
     huge = [[0, 0], [400, 0], [400, 400], [0, 400]]
-    plan = interiors._Floorplan(huge, 1.0, [huge + huge[:1]], [])
-    assert plan.labels.size <= interiors.MAX_FLOOR_CELLS * 1.01
+    plan = kit_plan.InteriorFloor(huge, 1.0, [huge + huge[:1]], [])
+    assert plan.labels.size <= kit_plan.MAX_FLOOR_CELLS * 1.01
 
 
 def test_a_drawn_building_works_when_the_settlement_picture_is_gone(library):

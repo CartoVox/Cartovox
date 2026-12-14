@@ -1,9 +1,58 @@
 """The boundary between plan squares and Scene Studio's normalised drawings."""
 import math
+from itertools import count
 
 from ..map_objects import BATTLE_SYMBOLS
 from . import shapes
 from .openings import runs
+
+
+def kit_objects(prop, columns, rows, layer, index):
+    """Expand a detailed kit placement in squares to an editable scene group."""
+    from ..interior_kit import INK, centre, objects
+    from .interiors import SIMPLE, STAMPS, SQUARE_M
+
+    piece = prop["prop"].removeprefix("kit.")
+    turn = prop["angle"]
+    step = 1000 / columns
+    height_units = rows * step
+    per_m = step / SQUARE_M
+    middle = (prop["x"] * step, prop["y"] * step)
+    group = f"furniture-{layer}-{index}"
+    parts = count()
+
+    def identity():
+        return f"site-prop-{layer}-{index}-{next(parts)}"
+
+    if piece in STAMPS:
+        name, side, fill, feet = STAMPS[piece]
+        return [{"id": identity(), "kind": piece, "name": name, "x": round(middle[0] / 10.0, 4),
+                 "y": round(middle[1] / height_units * 100.0, 4), "size": max(.25, round(side * per_m / 10.0, 4)),
+                 "angle": round(((turn + 180.0) % 360.0) - 180.0, 4), "fill": fill, "stroke": INK, "width": 2,
+                 "height": feet, "layer": layer}]
+    if piece in SIMPLE:
+        name, w, d, fill, feet = SIMPLE[piece]
+        size, aspect = d * per_m / 10.0, w / d
+        item = {"id": identity(), "kind": "rectangle", "name": name, "x": round(middle[0] / 10.0, 4),
+                "y": round(middle[1] / height_units * 100.0, 4), "size": max(.25, round(size, 4)), "aspect": round(aspect, 6),
+                "angle": round(((turn + 180.0) % 360.0) - 180.0, 4), "fill": fill, "stroke": INK, "width": 2,
+                "height": feet, "layer": layer}
+        if piece == "stairs":
+            # The stairs stamp spans ±0.6 across and ±1 along its climb.
+            item.update(kind="stairs", id=f"site-stair-{layer}-{index}", aspect=round(aspect / .6, 6))
+        elif not .25 <= aspect <= 4:
+            # A bench is longer than a shape's stretch allows: draw its outline.
+            extent = max(w, d)
+            item.update(kind="polygon", size=max(.25, round(extent * per_m / 10.0, 4)), aspect=1,
+                        points=[[-w / extent, -d / extent], [w / extent, -d / extent],
+                                [w / extent, d / extent], [-w / extent, d / extent]])
+        return [item]
+    scale = per_m / 100.0
+    cx, cy = centre(piece)
+    cos, sin = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+    origin = (middle[0] - (cx * cos - cy * sin) * scale, middle[1] - (cx * sin + cy * cos) * scale)
+    return objects(piece, lambda x, y: (origin[0] + x * scale, origin[1] + y * scale), scale, turn,
+                   group, layer, height_units, identity)
 
 
 def lighting(level):
@@ -58,6 +107,9 @@ def to_scene(plan, level, *, look):
                     height=0, opacity=.68)
     for i, piece in enumerate(level['furniture'] + level['clutter']):
         kind = piece['prop']
+        if kind.startswith('kit.'):
+            objects.extend(kit_objects(piece, level['columns'], level.get('rows', level['columns']), 'base', i))
+            continue
         stamp = (dict(label='Cannon', look=dict(fill='#2b2b2b', height_ft=3))
                  if kind == 'rectangle' else BATTLE_SYMBOLS[kind])
         style = stamp['look']

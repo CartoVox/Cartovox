@@ -9,6 +9,7 @@ import pytest
 from PIL import Image, ImageDraw
 
 from test_scene_interiors import APPEARANCE, library, outline_source, settlement  # noqa: F401
+from world.floorplan import interiors as kit_plan
 from world import map_documents as docs, scene_hotspots as hotspots, scene_interiors as interiors
 from world import scene_projects as scenes
 from world.map_objects import DEFAULT, geometry
@@ -174,7 +175,7 @@ def test_a_tower_climbs_three_floors_and_every_floor_can_be_walked():
         # And the floor above can be walked from where the stair arrives:
         # just past its top edge, the way it climbs.
         from world.map_objects import transform_points
-        landing = transform_points(stair, [[0, -1 - interiors.LANDING_M / interiors.STAIR_L]], 1000, height)[0]
+        landing = transform_points(stair, [[0, -1 - kit_plan.LANDING_M / kit_plan.STAIR_L]], 1000, height)[0]
         assert reachable(built, well['layer'], landing) > .97
         check_furnishing(built, well['layer'])
 
@@ -280,3 +281,11 @@ def test_furnishing_holds_for_any_footprint_and_stays_quick():
         for storey in range(built['building']['storeys']):
             check_furnishing(built, 'base' if storey == 0 else f'floor-{storey}')
     assert worst < 1.5
+
+
+def test_no_flight_fits_a_small_house_but_the_ground_floor_is_still_furnished():
+    ring = [[0, 0], [4, 0], [4, 4], [0, 4]]
+    built = interiors._interior(ring, [], 'house', 'House', (50, 50), 3)
+    assert built['building']['storeys'] == 1
+    assert built['building']['furniture'] > 0
+    assert all(item['kind'] != 'stairs' and not item.get('stair_to') for item in built['objects'])

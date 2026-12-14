@@ -60,7 +60,10 @@ def test_a_city_saved_as_a_scene_and_a_building_stepped_inside(atlas_page):
     page.get_by_role('button', name='Step inside a building', exact=True).click()
     note(page, 'Made Inside ')
     inside = page.locator('#city-scene-open').get_attribute('href').split('scene=')[1]
-    objects = documents.read_document(atlas_page.server.data_root / 'scenes' / inside, 'composition')['settings']['appearance']['objects']
+    appearance = documents.read_document(atlas_page.server.data_root / 'scenes' / inside, 'composition')['settings']['appearance']
+    grid = appearance['scene']
+    assert (grid['grid'], grid['cell_size'], grid['unit']) == ('square', 5, 'ft')
+    objects = appearance['objects']
     assert {'Floor', 'Walls', 'Door'} <= {item['name'] for item in objects}
     with navigating(atlas_page):
         page.locator('#city-scene-open').click()
