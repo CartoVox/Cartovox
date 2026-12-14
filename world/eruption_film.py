@@ -18,6 +18,8 @@ from typing import Any, Dict, Iterator, List, Mapping, Tuple
 import numpy as np
 
 from .eruption import Local
+from .glyph_fallback import draw_text as draw_fallback_text
+from .glyph_fallback import text_length as fallback_text_length
 
 #: Lava's colour as it cools, by hours since it arrived (as the panel's).
 LAVA_STOPS = ((0.0, (255, 240, 170)), (1.5, (255, 168, 52)), (8.0, (232, 78, 22)),
@@ -796,18 +798,18 @@ def frames(world: Any, result: Mapping[str, Any], count: int, width: int,
             draw.ellipse((x - ring, y - ring, x + ring, y + ring), outline=colour, width=max(1, int(1.8 * px)))
             name = str(row["name"])
             chip = _chip(row) if shown else ""
-            name_w = draw.textlength(name, font=name_font)
-            chip_w = draw.textlength(chip, font=chip_font) + 12 * px if chip else 0.0
+            name_w = fallback_text_length(draw, name, name_font)
+            chip_w = fallback_text_length(draw, chip, chip_font) + 12 * px if chip else 0.0
             box = _place_label(x, y, name_w + (6 * px + chip_w if chip else 0.0), 17 * px, taken, size, 10 * px)
             taken.append(box)
             middle = (box[1] + box[3]) / 2
-            draw.text((box[0], middle), name, font=name_font, fill=(33, 29, 24), anchor="lm",
+            draw_fallback_text(draw, (box[0], middle), name, name_font, (33, 29, 24), anchor="lm",
                       stroke_width=max(1, int(round(1.6 * px))), stroke_fill=(246, 241, 229))
             if chip:
                 left = box[0] + name_w + 6 * px
                 draw.rounded_rectangle((left, box[1] + px, left + chip_w, box[1] + 16 * px),
                                        radius=7.5 * px, fill=(14, 16, 20))
-                draw.text((left + 6 * px, middle), chip, font=chip_font, fill=colour, anchor="lm")
+                draw_fallback_text(draw, (left + 6 * px, middle), chip, chip_font, colour, anchor="lm")
         when = f"day {hours / 24:.1f}" if played["days"] else f"hour {hours:.0f}"
         yield picture, f"The waking of {title} | {when} | {index + 1}/{count}"
 

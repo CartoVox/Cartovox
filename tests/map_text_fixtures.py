@@ -69,9 +69,15 @@ NAME_SETS = {
     "cjk": (("奥德米尔", "卡索斯", "布林德", "维尔斯通", "暮谷镇", "奥蒙德"),
             ("瓦尔王国", "萨雷斯帝国", "灰烬山脉", "低语森林", "伊德里斯河", "特恩湾",
              "迷雾岛", "无日之海")),
+    # Extended Latin and IPA, the letters Azgaar's name bases and our own
+    # tongues can produce. The bundled plate faces do not all carry them.
+    "extended": (("Poɔm", "Hɛkas", "Rigʃoma", "Ṫordum", "Ŋaðþ", "Æœlund"),
+                 ("Ðeɔma", "Þrymʃa", "Royaume ɔ", "Forêt ɛ", "Rivière ʃ",
+                  "Golfe Ṫ", "Île ŋ", "La Mer ðþæœ")),
 }
 #: The reader language each set asks for (world/map_text.py LANGUAGES).
-SET_LANGUAGES = {"accented": "latin", "cyrillic": "cyrillic", "cjk": "zh-hans"}
+SET_LANGUAGES = {"accented": "latin", "cyrillic": "cyrillic", "cjk": "zh-hans",
+                 "extended": "latin"}
 #: Faces with the glyphs a set needs: the bundled ones carry accented Latin;
 #: Cyrillic and Chinese need the Mac's own.
 SCRIPT_FONTS = {
@@ -84,6 +90,17 @@ def script_fonts(names: str) -> Optional[Dict[str, str]]:
     """The faces a name set is drawn in, or None when this machine lacks them."""
     if names in ("english", "accented"):
         return {}
+    if names == "extended":
+        # Matplotlib's DejaVu cuts carry every extended Latin and IPA letter
+        # this set uses and ship with the app on every platform.
+        try:
+            import matplotlib
+            root = Path(matplotlib.get_data_path()) / "fonts" / "ttf"
+        except Exception:
+            return None
+        path = root / "DejaVuSerif.ttf"
+        return {"cinzel": str(path), "serif": str(path), "italic": str(path)} \
+            if path.is_file() else None
     path = SCRIPT_FONTS.get(names)
     if not path or not Path(path).is_file():
         return None

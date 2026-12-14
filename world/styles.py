@@ -43,6 +43,8 @@ from types import SimpleNamespace
 import numpy as np
 from PIL import Image, ImageDraw, PngImagePlugin
 
+from .glyph_fallback import draw_text as draw_fallback_text
+
 from .sphere import Grid
 from .windows_safe import replace_file
 
@@ -942,10 +944,10 @@ def render_nautical_style(grid, elev, land, hydro, names=None, width_px=1440,
         bx, by = pad * 3, sh.H - pad * 3 - bh
         d.rectangle([bx, by, bx + bw, by + bh], fill=(243, 235, 212, 232),
                     outline=(112, 86, 58, 210), width=max(1, pad // 3))
-        d.text((bx + bw * 0.5, by + bh * 0.38), f"TYPVS ORBIS {world.upper()}",
-               font=ft, anchor="mm", fill=(58, 44, 30))
-        d.text((bx + bw * 0.5, by + bh * 0.72), "descripta ex mensuris",
-               font=fsub, anchor="mm", fill=(104, 82, 56))
+        draw_fallback_text(d, (bx + bw * 0.5, by + bh * 0.38),
+                           f"TYPVS ORBIS {world.upper()}", ft, (58, 44, 30), anchor="mm")
+        draw_fallback_text(d, (bx + bw * 0.5, by + bh * 0.72),
+                           "descripta ex mensuris", fsub, (104, 82, 56), anchor="mm")
 
     # Foxing: the age spots a four-hundred-year-old chart carries.
     arr = np.asarray(img.convert("RGB"), np.float32)

@@ -42,6 +42,10 @@ from typing import Any, Callable, Dict, List, Optional
 import numpy as np
 from PIL import Image, ImageDraw
 
+from .glyph_fallback import draw_text as draw_fallback_text
+from .glyph_fallback import text_bbox as fallback_text_bbox
+from .glyph_fallback import text_length as fallback_text_length
+
 from . import city_fabric
 from . import city_illustration
 from .civilization import settlement_too_cold, settlement_too_dry
@@ -1368,7 +1372,7 @@ def draw_city_plan(plan: dict, width_px: int = DEFAULT_WIDTH_PX, seed: int = 0):
         my = cy + math.sin(mark["angle"]) * mark["distance"]
         x, y = P((mx, my))
         text = mark["label"].upper()
-        box = d.textbbox((0, 0), text, font=label_font, stroke_width=2 * SS)
+        box = fallback_text_bbox(d, (0, 0), text, label_font, stroke_width=2 * SS)
         tw, th = box[2] - box[0], box[3] - box[1]
         # Try below the mark first, then above, then further out, and give
         # up rather than set one name over another.
@@ -1378,8 +1382,8 @@ def draw_city_plan(plan: dict, width_px: int = DEFAULT_WIDTH_PX, seed: int = 0):
                 continue
             if any(_boxes_touch(candidate, other, unit(0.006)) for other in placed):
                 continue
-            d.text((x, y + dy), text, font=label_font, fill=INK,
-                   anchor="mm", stroke_width=2 * SS, stroke_fill=PAPER_DARK)
+            draw_fallback_text(d, (x, y + dy), text, label_font, INK,
+                               anchor="mm", stroke_width=2 * SS, stroke_fill=PAPER_DARK)
             placed.append(candidate)
             break
     # North arrow in the field's top-right corner, on a paper roundel.
@@ -1388,8 +1392,8 @@ def draw_city_plan(plan: dict, width_px: int = DEFAULT_WIDTH_PX, seed: int = 0):
     d.ellipse([nx_ - n * 1.5, ny_ - n * 1.5, nx_ + n * 1.5, ny_ + n * 1.5], fill=(*PAPER, 225), outline=INK, width=SS)
     d.polygon([(nx_, ny_ - n), (nx_ - n * 0.35, ny_ + n * 0.5), (nx_, ny_ + n * 0.2), (nx_ + n * 0.35, ny_ + n * 0.5)],
               fill=INK)
-    d.text((nx_, ny_ - n - int(Hp * 0.004)), "N", font=_font(max(11, int(Wp * 0.0135)), "italic"),
-           fill=INK, anchor="mb")
+    draw_fallback_text(d, (nx_, ny_ - n - int(Hp * 0.004)), "N",
+                       _font(max(11, int(Wp * 0.0135)), "italic"), INK, anchor="mb")
     d.rectangle([0, 0, field - 1, field - 1], outline=INK, width=SS)
     sheet.paste(img, (ox, oy))
     d = ImageDraw.Draw(sheet, "RGBA")
@@ -1402,23 +1406,23 @@ def draw_city_plan(plan: dict, width_px: int = DEFAULT_WIDTH_PX, seed: int = 0):
     # past that, wraps onto a second line.
     title_font, title_lines = _fit_title(plan["name"].upper(), max(18, int(Wp * 0.03)), col_w, d)
     for line in title_lines:
-        d.text((col_x, y), line, font=title_font, fill=INK, anchor="la")
+        draw_fallback_text(d, (col_x, y), line, title_font, INK, anchor="la")
         y += int(title_font.size * 1.15)
     y += int(Wp * 0.012)
     role = "capital of " + plan["realm"] if plan.get("realm") and plan.get("role") == "capital" \
         else ("a seat of " + plan["realm"] if plan.get("realm") else "a city")
     for line in _wrap(role, sub_font, col_w, d):
-        d.text((col_x, y), line, font=sub_font, fill=INK_SOFT, anchor="la")
+        draw_fallback_text(d, (col_x, y), line, sub_font, INK_SOFT, anchor="la")
         y += int(Wp * 0.018)
     y += int(Wp * 0.012)
     for fact in sheet_facts(plan):
         for line in _wrap(fact, body_font, col_w, d):
-            d.text((col_x, y), line, font=body_font, fill=INK, anchor="la")
+            draw_fallback_text(d, (col_x, y), line, body_font, INK, anchor="la")
             y += int(Wp * 0.018)
         y += int(Wp * 0.006)
     # Quarter key.
     y += int(Wp * 0.012)
-    d.text((col_x, y), "QUARTERS", font=sub_font, fill=INK_SOFT, anchor="la")
+    draw_fallback_text(d, (col_x, y), "QUARTERS", sub_font, INK_SOFT, anchor="la")
     y += int(Wp * 0.022)
     # The landmarks, then the wards the fabric actually laid out. The key used
     # to list the same five names on every sheet in a realm, because it only
@@ -1429,7 +1433,7 @@ def draw_city_plan(plan: dict, width_px: int = DEFAULT_WIDTH_PX, seed: int = 0):
         if label not in quarters:
             quarters.append(label)
     for label in quarters:
-        d.text((col_x, y), "· " + label, font=body_font, fill=INK, anchor="la")
+        draw_fallback_text(d, (col_x, y), "· " + label, body_font, INK, anchor="la")
         y += int(Wp * 0.018)
     # Scale bar: the walled radius is a known number of kilometres.
     px_per_km = field * radius / plan["radius_km"]
@@ -1443,10 +1447,10 @@ def draw_city_plan(plan: dict, width_px: int = DEFAULT_WIDTH_PX, seed: int = 0):
     by0 = Hp - int(Hp * 0.07)
     d.rectangle([bx0, by0, bx0 + bar_px, by0 + int(Hp * 0.008)], fill=INK)
     d.rectangle([bx0 + bar_px / 2, by0, bx0 + bar_px, by0 + int(Hp * 0.008)], fill=PAPER, outline=INK, width=SS)
-    d.text((bx0, by0 - int(Hp * 0.006)), "0", font=body_font, fill=INK, anchor="lb")
-    d.text((bx0 + bar_px, by0 - int(Hp * 0.006)), bar_label, font=body_font, fill=INK, anchor="rb")
-    d.text((col_x, by0 + int(Hp * 0.025)), "Local detail is schematic",
-           font=body_font, fill=INK_SOFT, anchor="lt")
+    draw_fallback_text(d, (bx0, by0 - int(Hp * 0.006)), "0", body_font, INK, anchor="lb")
+    draw_fallback_text(d, (bx0 + bar_px, by0 - int(Hp * 0.006)), bar_label, body_font, INK, anchor="rb")
+    draw_fallback_text(d, (col_x, by0 + int(Hp * 0.025)), "Local detail is schematic",
+                       body_font, INK_SOFT, anchor="lt")
     # Frame.
     pad = max(4, int(Wp * 0.008))
     d.rectangle([0, 0, Wp - 1, Hp - 1], outline=(96, 78, 54), width=pad)
@@ -1461,7 +1465,7 @@ def _fit_title(text: str, size: int, width: float, d: ImageDraw.ImageDraw):
     floor = max(12, int(size * 0.66))
     for candidate in range(int(size), floor - 1, -1):
         font = _font(candidate, "display")
-        if d.textlength(text, font=font) <= width:
+        if fallback_text_length(d, text, font) <= width:
             return font, [text]
     font = _font(floor, "display")
     lines = _wrap(text, font, width, d)
@@ -1475,7 +1479,7 @@ def _wrap(text: str, font, width: float, d: ImageDraw.ImageDraw) -> List[str]:
     for word in words:
         trial = (current + " " + word).strip()
         try:
-            fits = d.textlength(trial, font=font) <= width
+            fits = fallback_text_length(d, trial, font) <= width
         except Exception:  # pragma: no cover
             fits = len(trial) * 7 <= width
         if fits or not current:

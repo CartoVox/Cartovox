@@ -57,6 +57,9 @@ import numpy as np
 from . import planet_palette
 from PIL import Image, ImageDraw
 
+from .glyph_fallback import draw_text as draw_fallback_text
+from .glyph_fallback import text_bbox as fallback_text_bbox
+
 from .paths import data_root
 from .sea_basins import land_heights, land_signed_elevation
 from .settlement_site import site_cell
@@ -3131,7 +3134,7 @@ def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
         manual = "x" in edit
         if not wraps and not manual and not (0 <= x <= sheet_width and 0 <= y <= sheet_height):
             continue
-        bounds = measure.textbbox((0, 0), str(record["name"]), font=font, anchor="mm")
+        bounds = fallback_text_bbox(measure, (0, 0), str(record["name"]), font, anchor="mm")
         text_width, text_height = bounds[2] - bounds[0], bounds[3] - bounds[1]
         turn = (turns or {}).get(record.get("id")) if "x" not in edit and "angle" not in edit else None
         angle = float(edit.get("angle", 0.0))
@@ -3177,7 +3180,9 @@ def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
                 half_h = (s_ * text_width + c * text_height) / 2
                 left, top, right, bottom = tx - half_w, ty - half_h, tx + half_w, ty + half_h
             else:
-                left, top, right, bottom = measure.textbbox((tx, ty), str(record["name"]), font=font, anchor="mm")
+                left, top, right, bottom = fallback_text_bbox(measure, (tx, ty),
+                                                               str(record["name"]), font,
+                                                               anchor="mm")
             pad = max(size * .18, round(max(1, size / 9) * halo_width) + 1) * padding_scale
             box = (left - pad, top - pad, right + pad, bottom + pad)
             clash = overlaps(box)
@@ -3304,10 +3309,10 @@ def _layer_labels(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
                 text_top = int(round(record["text_y"] - turned.height / 2)) - oy
                 _composite_clipped(image, turned, text_left, text_top)
                 continue
-            draw.text((record["text_x"] + shift - ox, record["text_y"] - oy),
-                      record["name"], font=font, fill=colour, anchor=record["anchor"],
-                      stroke_width=stroke,
-                      stroke_fill=halo)
+            draw_fallback_text(draw,
+                               (record["text_x"] + shift - ox, record["text_y"] - oy),
+                               record["name"], font, colour, anchor=record["anchor"],
+                               stroke_width=stroke, stroke_fill=halo)
         if not record.get("water") and "settlements" not in window.plan["layer_ids"]:
             radius = max(1.5, base_size * .14)
             for shift in (-sheet_width, 0, sheet_width):
@@ -3327,7 +3332,8 @@ def _turned_text(text: str, font: Any, colour: Tuple[int, ...], stroke: int,
     pad = 2
     width, height = int(math.ceil(right - left)) + 2 * pad, int(math.ceil(bottom - top)) + 2 * pad
     sheet = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    ImageDraw.Draw(sheet, "RGBA").text((width / 2, height / 2), str(text), font=font, fill=colour,
+    draw_fallback_text(ImageDraw.Draw(sheet, "RGBA"), (width / 2, height / 2),
+                       str(text), font, colour,
                                        anchor="mm", stroke_width=stroke, stroke_fill=halo)
     return sheet.rotate(angle, resample=Image.Resampling.BICUBIC, expand=True)
 
@@ -4421,8 +4427,8 @@ def _stand_labels_upright(view: Dict[str, Any], document: Mapping[str, Any],
         tick = 0.0 if water else max(2.0, size * 0.35)
         anchor = "mm" if water else "md"
         text_at = (px, py - tick)
-        left, top, right, bottom = draw.textbbox(
-            text_at, str(record["name"]), font=font, anchor=anchor,
+        left, top, right, bottom = fallback_text_bbox(
+            draw, text_at, str(record["name"]), font, anchor=anchor,
             stroke_width=halo_width)
         if left < 0 or right > columns or top < 0 or bottom > out_rows:
             counts["off_frame"] += 1
@@ -4454,8 +4460,8 @@ def _stand_labels_upright(view: Dict[str, Any], document: Mapping[str, Any],
             draw.ellipse([px - radius, py - radius, px + radius, py + radius],
                          fill=INK + (255,), outline=(255, 255, 255, 210),
                          width=1)
-        draw.text(text_at, str(record["name"]), font=font, fill=ink,
-                  anchor=anchor, stroke_width=halo_width, stroke_fill=halo)
+        draw_fallback_text(draw, text_at, str(record["name"]), font, ink,
+                           anchor=anchor, stroke_width=halo_width, stroke_fill=halo)
 
     lettering = np.array(layer)
     opacity = float(document.get("opacity", 1))

@@ -45,6 +45,9 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+
+from .glyph_fallback import draw_text as draw_fallback_text
+from .glyph_fallback import text_bbox as fallback_text_bbox
 from PIL.PngImagePlugin import PngInfo
 
 from . import hexcrawl
@@ -2124,8 +2127,9 @@ def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int
             big = place["kind"] in ("capital", "city")
             font = _font(hex_w * (0.2 if place["kind"] == "capital" else 0.17 if big else 0.14),
                          bold=place["kind"] == "capital")
-            draw.text((x, y + 1), place["name"], font=font, fill=(34, 30, 24), anchor="ma",
-                      stroke_width=max(1, int(hex_w * 0.02)), stroke_fill=(246, 240, 224))
+            draw_fallback_text(draw, (x, y + 1), place["name"], font, (34, 30, 24),
+                               anchor="ma", stroke_width=max(1, int(hex_w * 0.02)),
+                               stroke_fill=(246, 240, 224))
     if pin_rows and radius >= 10:
         # Above the pin's head, or under its point at the top of the sheet,
         # and moved in from the frame so no name is cut off.
@@ -2134,12 +2138,12 @@ def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int
         inner = margin * 0.45 + max(1, int(margin * 0.08)) + stroke + 2
         for name, x, y in pin_rows:
             above = y - pin_size - 2
-            box = draw.textbbox((0, 0), name, font=font, anchor="ls", stroke_width=stroke)
+            box = fallback_text_bbox(draw, (0, 0), name, font, anchor="ls", stroke_width=stroke)
             text_w, text_h = box[2] - box[0], box[3] - box[1]
             ty = above if above - text_h >= inner else y + text_h + 3
             tx = min(max(x, inner + text_w / 2.0), image.width - inner - text_w / 2.0)
-            draw.text((tx, ty), name, font=font, fill=PIN_INK, anchor="ms",
-                      stroke_width=stroke, stroke_fill=(246, 240, 224))
+            draw_fallback_text(draw, (tx, ty), name, font, PIN_INK, anchor="ms",
+                               stroke_width=stroke, stroke_fill=(246, 240, 224))
     if numbers and hex_w >= 44:
         font = _font(hex_w * 0.13)
         # Under a pointy-top hex's top corner, or a flat top edge.

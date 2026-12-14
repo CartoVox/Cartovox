@@ -30,6 +30,8 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from PIL import Image, ImageDraw
 
+from .glyph_fallback import draw_text as draw_fallback_text
+from .glyph_fallback import text_length as fallback_text_length
 from .player_handout import _campaign
 from .windows_safe import replace_file
 
@@ -76,7 +78,7 @@ def _fit(draw: ImageDraw.ImageDraw, text: str, width: float, size: float, style:
     """The largest face up to ``size`` that sets ``text`` within ``width``."""
     while size > 7:
         font = _font(size, style)
-        if draw.textlength(text, font=font) <= width:
+        if fallback_text_length(draw, text, font) <= width:
             return font
         size *= 0.9
     return _font(7, style)
@@ -148,8 +150,8 @@ class _Sheet:
         self.draw = ImageDraw.Draw(self.image)
         self.pages.append(self.image)
         margin = MARGIN_MM * MM
-        self.draw.text((margin, margin * 0.55), self.text(self.title), font=_font(9 * MM / 2.2, "italic"),
-                       fill=(109, 90, 69))
+        draw_fallback_text(self.draw, (margin, margin * 0.55), self.text(self.title),
+                           _font(9 * MM / 2.2, "italic"), (109, 90, 69))
         self.x, self.y, self.row = margin, margin * 1.4, 0.0
 
     def text(self, value: str) -> str:
@@ -162,7 +164,8 @@ class _Sheet:
         self.newline()
         if self.y + 30 * MM > self.size[1] - margin:
             self._new_page()
-        self.draw.text((margin, self.y), self.text(words), font=_font(6 * MM, "display"), fill=INK)
+        draw_fallback_text(self.draw, (margin, self.y), self.text(words),
+                           _font(6 * MM, "display"), INK)
         self.y += 9 * MM
         self.x, self.row = margin, 0.0
 
@@ -218,10 +221,12 @@ def _disc(sheet: _Sheet, name: str, colour, diameter_mm: float, big: str,
         sheet.image.paste(shield, (round(centre[0] - shield.width / 2), round(centre[1] - shield.height / 2)),
                           shield)
     else:
-        draw.text(centre, sheet.text(big), font=_font(size * 0.34, "display"), fill=INK, anchor="mm")
+        draw_fallback_text(draw, centre, sheet.text(big), _font(size * 0.34, "display"),
+                           INK, anchor="mm")
     # The name sits below the middle, where the disc is narrower.
     font = _fit(draw, name, size * 0.62, size * 0.13)
-    draw.text((x + size / 2, y + size * 0.74), sheet.text(name), font=font, fill=INK, anchor="mm")
+    draw_fallback_text(draw, (x + size / 2, y + size * 0.74), sheet.text(name), font,
+                       INK, anchor="mm")
 
 
 def _banner(sheet: _Sheet, name: str, row: Mapping[str, Any], world_dir: str = ""):
@@ -234,7 +239,8 @@ def _banner(sheet: _Sheet, name: str, row: Mapping[str, Any], world_dir: str = "
         arms = arms.resize((round(arms.width * height * 0.72 / arms.height), round(height * 0.72)))
     sheet.image.paste(arms, (round(x + (width - arms.width) / 2), round(y + height * 0.05)), arms)
     font = _fit(draw, name, width * 0.9, height * 0.09)
-    draw.text((x + width / 2, y + height * 0.88), sheet.text(name), font=font, fill=INK, anchor="mm")
+    draw_fallback_text(draw, (x + width / 2, y + height * 0.88), sheet.text(name), font,
+                       INK, anchor="mm")
 
 
 def build(world_dir: str, campaign_id: Optional[str] = None, *, page: str = "a4",

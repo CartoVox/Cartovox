@@ -19,6 +19,9 @@ from typing import Any, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from PIL import Image, ImageDraw, ImageFont
 
+from .glyph_fallback import draw_text as draw_fallback_text
+from .glyph_fallback import text_length as fallback_text_length
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FONT_PATH = os.path.join(ROOT, "web", "vendor", "fonts", "Archivo-Variable.ttf")
 PAPER = (244, 239, 228)
@@ -64,7 +67,7 @@ def _number(value: Any) -> str:
 
 
 def draw_width(draw: ImageDraw.ImageDraw, text: str, font) -> float:
-    return float(draw.textlength(str(text or ""), font=font))
+    return fallback_text_length(draw, str(text or ""), font)
 
 
 def _wrap(draw: ImageDraw.ImageDraw, text: str, font, width: int) -> List[str]:
@@ -74,14 +77,14 @@ def _wrap(draw: ImageDraw.ImageDraw, text: str, font, width: int) -> List[str]:
     lines, line = [], ""
     for word in words:
         trial = (line + " " + word).strip()
-        if draw.textlength(trial, font=font) <= width:
+        if fallback_text_length(draw, trial, font) <= width:
             line = trial
             continue
         if line:
             lines.append(line)
             line = ""
         for char in word:
-            if line and draw.textlength(line + char, font=font) > width:
+            if line and fallback_text_length(draw, line + char, font) > width:
                 lines.append(line)
                 line = ""
             line += char
@@ -319,7 +322,7 @@ def _render(draw: ImageDraw.ImageDraw, ops: list, left: int, top: int) -> None:
     for op in ops:
         if op[0] == "text":
             _, x, middle, words, font, fill = op
-            draw.text((left + x, top + middle), words, font=font, fill=fill, anchor="lm")
+            draw_fallback_text(draw, (left + x, top + middle), words, font, fill, anchor="lm")
         elif op[0] == "swatch":
             _, x, y, side, colour = op
             draw.rectangle([left + x, top + y, left + x + side, top + y + side],

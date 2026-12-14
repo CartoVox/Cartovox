@@ -19,6 +19,8 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 from . import underworld
+from .glyph_fallback import draw_text as draw_fallback_text
+from .glyph_fallback import text_bbox as fallback_text_bbox
 
 ROCK = np.array((26, 23, 29), dtype=float)
 ABYSS = np.array((8, 10, 15), dtype=float)
@@ -208,13 +210,14 @@ def _labels(draw, records: Mapping[str, Any], at, unit: float, width: int) -> No
         x, y = at(row["lat"], row["lon"])
         use = font if rank < 2 else small
         x, y = x + 4 * unit + 2, y - 6 * unit
-        box = draw.textbbox((x, y), text, font=use)
+        box = fallback_text_bbox(draw, (x, y), text, use)
         if box[2] > width:
             x -= (box[2] - box[0]) + 8 * unit + 4
-            box = draw.textbbox((x, y), text, font=use)
+            box = fallback_text_bbox(draw, (x, y), text, use)
         if box[0] < 0 or any(box[0] < b[2] + 2 and box[2] > b[0] - 2 and box[1] < b[3] + 1
                                  and box[3] > b[1] - 1 for b in boxes):
             continue
         boxes.append(box)
         fill = {0: (150, 200, 240), 1: CAVERN, 2: RIVER, 3: PALE}[rank]
-        draw.text((x, y), text, font=use, fill=fill, stroke_width=max(1, int(round(unit))), stroke_fill=INK)
+        draw_fallback_text(draw, (x, y), text, use, fill,
+                           stroke_width=max(1, int(round(unit))), stroke_fill=INK)

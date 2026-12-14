@@ -28,6 +28,10 @@ from xml.sax.saxutils import escape
 import numpy as np
 from PIL import Image, ImageChops, ImageColor, ImageDraw
 
+from .glyph_fallback import draw_text as draw_fallback_text
+from .glyph_fallback import text_bbox as fallback_text_bbox
+from .glyph_fallback import text_length as fallback_text_length
+
 from .ui_text import Figure, Text, say
 
 #: The designs each piece of furniture offers, the first being the default.
@@ -218,7 +222,8 @@ def _font(cache: Dict[str, Any], size: float, face: str):
 def text_width(cache: Dict[str, Any], words: str, size: float, face: str) -> float:
     """How wide ``words`` letter at ``size`` sheet pixels, as the raster draws them."""
     font = _font(cache, size * SUPERSAMPLE, face)
-    return font.getlength(words) / SUPERSAMPLE
+    draw = ImageDraw.Draw(Image.new("L", (1, 1)))
+    return fallback_text_length(draw, words, font) / SUPERSAMPLE
 
 
 def _bounds(op: Mapping[str, Any], cache: Dict[str, Any]) -> Tuple[float, float, float, float]:
@@ -226,8 +231,10 @@ def _bounds(op: Mapping[str, Any], cache: Dict[str, Any]) -> Tuple[float, float,
     if kind == "text":
         font = _font(cache, op["size"] * SUPERSAMPLE, op["face"])
         reach = op["halo_width"] * SUPERSAMPLE if op["halo"] else 0
-        left, top, right, bottom = font.getbbox(op["text"], anchor=op["anchor"],
-                                                stroke_width=int(round(reach)))
+        draw = ImageDraw.Draw(Image.new("L", (1, 1)))
+        left, top, right, bottom = fallback_text_bbox(
+            draw, (0, 0), op["text"], font, anchor=op["anchor"],
+            stroke_width=int(round(reach)))
         x, y = op["xy"]
         return (x + left / SUPERSAMPLE, y + top / SUPERSAMPLE,
                 x + right / SUPERSAMPLE, y + bottom / SUPERSAMPLE)
@@ -275,8 +282,8 @@ def _draw_mask(mask: Image.Image, op: Mapping[str, Any], part: str, left: int, t
     if kind == "text":
         font = _font(cache, op["size"] * s, op["face"])
         reach = int(round(op["halo_width"] * s)) if part == "halo" else 0
-        draw.text(at(op["xy"]), op["text"], font=font, anchor=op["anchor"], fill=255,
-                  stroke_width=reach, stroke_fill=255)
+        draw_fallback_text(draw, at(op["xy"]), op["text"], font, 255,
+                           anchor=op["anchor"], stroke_width=reach, stroke_fill=255)
         return
     weight = max(1, int(round(op["width"] * s)))
     if kind == "circle":

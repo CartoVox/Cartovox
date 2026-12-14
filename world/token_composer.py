@@ -29,6 +29,8 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
+from .glyph_fallback import draw_text as draw_fallback_text
+
 from .manifest import atomic_write_json, read_json
 from .map_documents import synchronized
 from .paths import resource_path
@@ -476,8 +478,8 @@ def render_token_image(world_dir: str, spec_or_id: Mapping[str, Any] | str, *,
                       outline=(188, 72, 68, 255), width=max(2, int(size * 0.015)))
         mono_font = _load_font(int(round(inner_r * 0.82)), spec.get("font") or "", world_dir)
         mono = spec["monogram"] or "CV"
-        idraw.text((cx + 2, cy + 2), mono, fill=(76, 14, 16, 220), font=mono_font, anchor="mm")
-        idraw.text((cx, cy), mono, fill=(246, 214, 164, 255), font=mono_font, anchor="mm")
+        draw_fallback_text(idraw, (cx + 2, cy + 2), mono, mono_font, (76, 14, 16, 220), anchor="mm")
+        draw_fallback_text(idraw, (cx, cy), mono, mono_font, (246, 214, 164, 255), anchor="mm")
 
     # Apply circular interior mask
     yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
@@ -541,7 +543,7 @@ def render_token_image(world_dir: str, spec_or_id: Mapping[str, Any] | str, *,
         draw.rounded_rectangle([bx0, by0, bx0 + bw, by0 + bh], radius=max(3, bh // 4),
                                fill=(22, 20, 18, 225), outline=(*hi, 240), width=max(1, size // 128))
         bfont = _load_font(max(10, int(round(bh * 0.62))), spec.get("font") or "", world_dir)
-        draw.text((cx, by0 + bh / 2), banner[:32], fill=(248, 240, 222, 255), font=bfont, anchor="mm")
+        draw_fallback_text(draw, (cx, by0 + bh / 2), banner[:32], bfont, (248, 240, 222, 255), anchor="mm")
 
     return canvas
 

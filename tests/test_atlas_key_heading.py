@@ -12,6 +12,9 @@ class _Draw:
     def text(self, _xy, text, **_kwargs):
         self.texts.append(text)
 
+    def textlength(self, text, **_kwargs):
+        return float(len(str(text)) * 7)
+
 
 def test_the_world_plate_key_heads_its_places_of_power_rows():
     draw = _Draw()

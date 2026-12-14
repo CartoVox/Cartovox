@@ -26,6 +26,9 @@ from PIL import Image, ImageDraw
 
 from .biomes import BIOME_NAMES
 from .brushes import BrushLibrary
+from .glyph_fallback import draw_text as draw_fallback_text
+from .glyph_fallback import font_covers
+from .glyph_fallback import text_bbox as fallback_text_bbox
 from .plates import WORLD_PLATE_FILENAME, WORLD_UNLABELLED_FILENAME
 from .settlement_site import site_cell
 from .sheet_files import save_sheet
@@ -2258,10 +2261,10 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                 paint_cartouche(img, cx, cy, cw, ch, plate_cartouche,
                                 title=head.upper(), subtitle=sub)
             else:
-                d.text((tx, ty), head.upper(), font=ft, anchor="lm", fill=INK)
+                draw_fallback_text(d, (tx, ty), head.upper(), ft, INK, anchor="lm")
                 if sub:
-                    d.text((tx, ty + int(cap * 0.26)), sub, font=fs,
-                           anchor="lm", fill=LETTERING["subtitle"])
+                    draw_fallback_text(d, (tx, ty + int(cap * 0.26)), sub, fs,
+                                       LETTERING["subtitle"], anchor="lm")
 
         save_sheet(img, target_path)
         return img
@@ -3611,7 +3614,10 @@ def _legend_layout(entries, W, font, reserve=0):
     for row in entries:
         label = _key_text(row)
         try:
-            box = font.getbbox(label)
+            box = (fallback_text_bbox(ImageDraw.Draw(Image.new("L", (1, 1))), (0, 0),
+                                      label, font)
+                   if any(not font_covers(font, ch) for ch in label)
+                   else font.getbbox(label))
             widest = max(widest, box[2] - box[0])
         except Exception:
             widest = max(widest, int(len(label) * fh * 0.55))
@@ -3636,13 +3642,13 @@ def _legend(d, W, H, pad, font, entries, band=0, reserve=0):
         cols, _rows, pitch, fh = _legend_layout(entries, W, font, reserve)
         x0 = int(W * 0.40)
         y0 = H - band + int(band * 0.17) + int(fh * 1.25)
-        d.text((x0, y0 - fh * 1.25), "Places of Power", fill=INK, font=font)
+        draw_fallback_text(d, (x0, y0 - fh * 1.25), "Places of Power", font, INK)
         for k, row in enumerate(entries):
             cx = x0 + (k % cols) * pitch
             cy = y0 + (k // cols) * int(fh * 1.50)
             d.rectangle([cx, cy, cx + fh * 0.7, cy + fh * 0.7],
                         fill=FANTASY_COLOR[row["fid"]], outline=_shade(INK, 1.3))
-            d.text((cx + fh, cy + fh * 0.1), _key_text(row), fill=INK, font=font)
+            draw_fallback_text(d, (cx + fh, cy + fh * 0.1), _key_text(row), font, INK)
         return
     bw = int(W * 0.20)
     bh = int(rows * W * 0.017 + W * 0.030)
@@ -3651,9 +3657,9 @@ def _legend(d, W, H, pad, font, entries, band=0, reserve=0):
     d.rectangle([x0, y0, x0 + bw, y0 + bh], fill=(*LETTERING["margin"], 232),
                 outline=_shade(INK, 1.4), width=max(1, pad // 6))
     fh = int(W * 0.017)
-    d.text((x0 + fh * 0.5, y0 + fh * 0.4), "Places of Power", fill=INK, font=font)
+    draw_fallback_text(d, (x0 + fh * 0.5, y0 + fh * 0.4), "Places of Power", font, INK)
     for k, row in enumerate(entries):
         yy = y0 + fh * (1.5 + k)
         d.rectangle([x0 + fh * 0.5, yy, x0 + fh * 1.2, yy + fh * 0.7],
                     fill=FANTASY_COLOR[row["fid"]], outline=_shade(INK, 1.3))
-        d.text((x0 + fh * 1.6, yy - fh * 0.05), _key_text(row), fill=INK, font=font)
+        draw_fallback_text(d, (x0 + fh * 1.6, yy - fh * 0.05), _key_text(row), font, INK)

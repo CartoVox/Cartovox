@@ -50,6 +50,8 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
+from .glyph_fallback import draw_text as draw_fallback_text
+from .glyph_fallback import text_length as fallback_text_length
 from .print_text import PAPERS
 from .ui_text import Text, and_list, language, say
 
@@ -707,7 +709,7 @@ class _Sheet:
         return _font(points * self.dpi / 72.0, style)
 
     def measure(self, words: str, face) -> float:
-        return self.draw.textlength(words, font=face)
+        return fallback_text_length(self.draw, words, face)
 
     def fit(self, words: str, width_in: float, points: float, style: str = "body", least: float = 6.0):
         """The largest face up to ``points`` that sets ``words`` in ``width_in``."""
@@ -724,8 +726,8 @@ class _Sheet:
         if not words or self.dry:
             return
         self.labels.append(words)
-        self.draw.text((self.px(x), self.px(y)), words, font=face or self.face(points, style),
-                       fill=fill or self.ink, anchor=anchor)
+        draw_fallback_text(self.draw, (self.px(x), self.px(y)), words,
+                           face or self.face(points, style), fill or self.ink, anchor=anchor)
 
     def wrap(self, words: str, width_in: float, face) -> List[str]:
         from .print_text import _wrap
@@ -2103,16 +2105,16 @@ def _figure(sheet: _Sheet, piece: Mapping[str, Any], x: float, y: float, w: floa
     name = piece["name"]
     size = fh * 0.085
     font = _font(size, sheet.heading)
-    while pen.textlength(name, font=font) > fw * 0.9 and size > 8:
+    while fallback_text_length(pen, name, font) > fw * 0.9 and size > 8:
         size *= 0.9
         font = _font(size, sheet.heading)
-    pen.text((fw / 2, fh * 0.8), name, font=font, fill=ink, anchor="mm")
+    draw_fallback_text(pen, (fw / 2, fh * 0.8), name, font, ink, anchor="mm")
     if piece.get("line"):
         small = _font(max(7, fh * 0.055), "italic")
         line = piece["line"]
-        while pen.textlength(line, font=small) > fw * 0.9 and len(line) > 4:
+        while fallback_text_length(pen, line, small) > fw * 0.9 and len(line) > 4:
             line = line[:-2]
-        pen.text((fw / 2, fh * 0.9), line, font=small, fill=ink, anchor="mm")
+        draw_fallback_text(pen, (fw / 2, fh * 0.9), line, small, ink, anchor="mm")
     sheet.labels.append(name)
     if rotate:
         face = face.rotate(180)

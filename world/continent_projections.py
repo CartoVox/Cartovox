@@ -30,6 +30,9 @@ from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
 
+from .glyph_fallback import draw_text as draw_fallback_text
+from .glyph_fallback import text_bbox as fallback_text_bbox
+
 PROJECTIONS = ("albers", "equirectangular", "orthographic")
 #: The sheet's long side, in pixels: the default and the most asked for.
 DEFAULT_PX = 1600
@@ -364,8 +367,9 @@ def _draw_marked_lines(image, subject, proj: Projection, to_px) -> None:
         first = next((k for k in range(len(x)) if near[k] and 0 <= x[k] < image.width - 40
                       and 14 <= y[k] < image.height), None)
         if row["name"] and first is not None:
-            draw.text((float(x[first]) + 3 * unit, float(y[first]) - 3 * unit), row["name"],
-                      font=_font(11 * unit), fill=ink, anchor="ls", stroke_width=2, stroke_fill=HALO)
+            draw_fallback_text(draw, (float(x[first]) + 3 * unit, float(y[first]) - 3 * unit),
+                               row["name"], _font(11 * unit), ink, anchor="ls",
+                               stroke_width=2, stroke_fill=HALO)
         run = []
         for k in range(len(x)):
             jump = run and abs(x[k] - run[-1][0]) > image.width / 2
@@ -419,7 +423,7 @@ def _name_layout(draw, subject, to_px, width, height):
             continue
         text = label["text"].upper() if label.get("upper") else label["text"]
         font = _font(min(float(label.get("size") or 12), 26.0) * unit * 1.3)
-        left, top, right, bottom = draw.textbbox((0, 0), text, font=font, stroke_width=2)
+        left, top, right, bottom = fallback_text_bbox(draw, (0, 0), text, font, stroke_width=2)
         w, h = right - left, bottom - top
         mark = bool(label.get("mark"))
         tx, ty = (x + 5 * unit, y - h / 2) if mark else (x - w / 2, y - h / 2)
@@ -441,7 +445,7 @@ def _draw_names(image, subject, to_px) -> None:
         if label.get("mark"):
             r = 2.6 * unit
             draw.ellipse((x - r, y - r, x + r, y + r), fill=NAME_INK, outline=HALO, width=1)
-        draw.text(at, text, font=font, fill=NAME_INK, stroke_width=2, stroke_fill=HALO)
+        draw_fallback_text(draw, at, text, font, NAME_INK, stroke_width=2, stroke_fill=HALO)
 
 
 TITLES = {"albers": "Albers equal-area conic", "equirectangular": "Equirectangular",
@@ -468,11 +472,11 @@ def _draw_caption(image, subject, proj: Projection, view: str, code: str) -> Non
     unit = max(image.width, image.height) / 1600.0
     font = _font(13 * unit)
     text = caption(subject, proj, view, code)
-    left, top, right, bottom = draw.textbbox((0, 0), text, font=font)
+    left, top, right, bottom = fallback_text_bbox(draw, (0, 0), text, font)
     pad = 6 * unit
     x, y = 10 * unit, image.height - 10 * unit - (bottom - top) - 2 * pad
     draw.rectangle((x, y, x + right - left + 2 * pad, y + bottom - top + 2 * pad), fill=HALO)
-    draw.text((x + pad - left, y + pad - top), text, font=font, fill=NAME_INK)
+    draw_fallback_text(draw, (x + pad - left, y + pad - top), text, font, NAME_INK)
 
 
 def describe() -> Dict[str, Any]:

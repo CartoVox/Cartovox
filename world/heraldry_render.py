@@ -10,6 +10,7 @@ from functools import lru_cache
 from html import escape
 
 from . import heraldry_charges as art, heraldry_geometry as geo, heraldry_workshop as workshop
+from .glyph_fallback import draw_text as draw_fallback_text
 
 INK = "#231c1b"
 GOLD = "#e8b849"
@@ -201,7 +202,7 @@ class Raster:
         font = _font(48, "body@700")
         w = math.ceil(font.getlength(words))+8
         strip = Image.new("RGBA", (w,72))
-        ImageDraw.Draw(strip).text((w/2,52),words,INK,font=font,anchor="ms")
+        draw_fallback_text(ImageDraw.Draw(strip), (w/2,52), words, font, INK, anchor="ms")
         strip = strip.resize((max(1,round(min(236,w/4)*self.scale)),max(1,round(18*self.scale))),Image.LANCZOS)
         self.image.alpha_composite(strip, ((self.image.width-strip.width)//2, round((y-13-self.y)*self.scale)))
 

@@ -32,6 +32,10 @@ import math
 import numpy as np
 from PIL import Image, ImageDraw
 
+from .glyph_fallback import draw_text as draw_fallback_text
+from .glyph_fallback import fallback_fonts, font_covers
+from .glyph_fallback import text_bbox as fallback_text_bbox
+
 
 LABEL_AUDIT_SCHEMA_VERSION = 1
 LABEL_PROFILES = ("quiet", "balanced", "reference")
@@ -765,7 +769,8 @@ class LabelPlacer:
 
     def _runs(self, s, font, small=None):
         """
-        Split a string into (glyph, font) pairs, synthesising small caps.
+        Split a string into (glyph, font) pairs, synthesising small caps and
+        giving each glyph the first face in its chain that carries it.
 
         Pillow has no small-caps feature and the faces we can rely on have no SC
         cut, so it is built by hand: initials at full size, the rest uppercase
@@ -774,16 +779,35 @@ class LabelPlacer:
         quieter than a political one set at the same measure.
         """
         if small is None:
-            return [(ch, font) for ch in s]
+            runs = [(ch, font) for ch in s]
+        else:
+            runs = []
+            at_word_start = True
+            for ch in s:
+                if ch.isspace():
+                    runs.append((ch, font))
+                    at_word_start = True
+                    continue
+                runs.append((ch.upper(), font if at_word_start else small))
+                at_word_start = False
+        return self._fallback_runs(runs)
+
+    def _fallback_runs(self, runs):
+        """Pick the first face in each primary face's chain that has the glyph."""
+        faces = {}
         out = []
-        at_word_start = True
-        for ch in s:
-            if ch.isspace():
-                out.append((ch, font))
-                at_word_start = True
-                continue
-            out.append((ch.upper(), font if at_word_start else small))
-            at_word_start = False
+        for ch, face in runs:
+            key = (getattr(face, "path", None), getattr(face, "size", None),
+                   getattr(face, "index", 0))
+            chain = faces.get(key)
+            if chain is None:
+                chain = fallback_fonts(face)
+                faces[key] = chain
+            chosen = face
+            if not font_covers(face, ch):
+                chosen = next((candidate for candidate in chain
+                               if font_covers(candidate, ch)), face)
+            out.append((ch, chosen))
         return out
 
     def _run_width(self, runs):
@@ -962,6 +986,7 @@ class LabelPlacer:
         """
         if not s:
             return False
+        fallback = any(not font_covers(font, ch) for ch in s)
         x, y = xy
         for ring, mul in enumerate((1.0, 1.85, 2.9)):
             if ring and leader is None:
@@ -970,7 +995,8 @@ class LabelPlacer:
                 px = x + ox * radius * mul
                 py = y + oy * radius * mul
                 try:
-                    box = self.d.textbbox((px, py), s, font=font, anchor=anchor)
+                    box = (fallback_text_bbox(self.d, (px, py), s, font, anchor=anchor)
+                           if fallback else self.d.textbbox((px, py), s, font=font, anchor=anchor))
                 except Exception:
                     return False
                 box = (box[0] - halo_w, box[1] - halo_w,
@@ -983,10 +1009,16 @@ class LabelPlacer:
                     self.d.line((x + ox * radius * 0.45, y + oy * radius * 0.45,
                                  px - ox * radius * 0.2, py - oy * radius * 0.2),
                                 fill=leader, width=1)
-                if halo is not None:
-                    self.d.text((px, py), s, font=font, anchor=anchor, fill=halo,
-                                stroke_width=halo_w, stroke_fill=halo)
-                self.d.text((px, py), s, font=font, anchor=anchor, fill=fill)
+                if fallback:
+                    if halo is not None:
+                        draw_fallback_text(self.d, (px, py), s, font, halo, anchor=anchor,
+                                           stroke_width=halo_w, stroke_fill=halo)
+                    draw_fallback_text(self.d, (px, py), s, font, fill, anchor=anchor)
+                else:
+                    if halo is not None:
+                        self.d.text((px, py), s, font=font, anchor=anchor, fill=halo,
+                                    stroke_width=halo_w, stroke_fill=halo)
+                    self.d.text((px, py), s, font=font, anchor=anchor, fill=fill)
                 self._keep([box], key or s, (want, wet_max, None, 0.0))
                 return box
         # A long town name is broken before it is given up, as an area's is:
@@ -1013,6 +1045,7 @@ class LabelPlacer:
         lines = self._two_lines(s)
         if lines is None:
             return None
+        fallback = any(not font_covers(font, ch) for line in lines for ch in line)
         x, y = xy
         step = float(getattr(font, "size", 12)) * 1.1
         for ring, mul in enumerate((1.0, 1.85, 2.9)):
@@ -1024,7 +1057,10 @@ class LabelPlacer:
                 py = y + oy * radius * mul
                 spots = [(px, py + first * step), (px, py + (first + 1.0) * step)]
                 try:
-                    boxes = [self.d.textbbox(at, line, font=font, anchor=line_anchor)
+                    boxes = [(fallback_text_bbox(self.d, at, line, font,
+                                                 anchor=line_anchor)
+                              if fallback else self.d.textbbox(at, line, font=font,
+                                                               anchor=line_anchor))
                              for at, line in zip(spots, lines)]
                 except Exception:
                     return None
@@ -1039,10 +1075,18 @@ class LabelPlacer:
                                  px - ox * radius * 0.2, py - oy * radius * 0.2),
                                 fill=leader, width=1)
                 for at, line in zip(spots, lines):
-                    if halo is not None:
-                        self.d.text(at, line, font=font, anchor=line_anchor, fill=halo,
-                                    stroke_width=halo_w, stroke_fill=halo)
-                    self.d.text(at, line, font=font, anchor=line_anchor, fill=fill)
+                    if fallback:
+                        if halo is not None:
+                            draw_fallback_text(self.d, at, line, font, halo,
+                                               anchor=line_anchor, stroke_width=halo_w,
+                                               stroke_fill=halo)
+                        draw_fallback_text(self.d, at, line, font, fill,
+                                           anchor=line_anchor)
+                    else:
+                        if halo is not None:
+                            self.d.text(at, line, font=font, anchor=line_anchor, fill=halo,
+                                        stroke_width=halo_w, stroke_fill=halo)
+                        self.d.text(at, line, font=font, anchor=line_anchor, fill=fill)
                 return boxes
         return None
 

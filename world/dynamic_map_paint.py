@@ -8,6 +8,9 @@ from PIL import Image, ImageDraw, ImageFont
 import numpy as np
 
 from .frames import GlobalFrame, shift_x as _shift_x
+from .glyph_fallback import draw_text as draw_fallback_text
+from .glyph_fallback import text_bbox as fallback_text_bbox
+from .glyph_fallback import text_length as fallback_text_length
 from .paths import resource_path
 from .render import PRECIPITATION_BOUNDS_MM, PRECIPITATION_OCEAN_COLOR, hillshade
 from .sphere import Grid
@@ -359,11 +362,12 @@ def _draw_domestication_cradles(image: Image.Image, world_dir: str,
                 fill=fill, outline=(249, 235, 185), width=max(2, scale),
             )
             label = str(index + 1)
-            box = draw.textbbox((0, 0), label, font=font)
-            draw.text(
+            box = fallback_text_bbox(draw, (0, 0), label, font)
+            draw_fallback_text(
+                draw,
                 (cx - (box[2] - box[0]) / 2,
                  y - (box[3] - box[1]) / 2 - box[1]),
-                label, font=font, fill=(30, 28, 24),
+                label, font, (30, 28, 24),
             )
 
 
@@ -539,7 +543,7 @@ def _draw_natural_region_labels(image: Image.Image,
             continue
         font_size = max(8, int(round((10 if rank < 16 else 9) * scale)))
         font = _region_label_font(font_size)
-        text_box = draw.textbbox((0, 0), label, font=font, stroke_width=1)
+        text_box = fallback_text_bbox(draw, (0, 0), label, font, stroke_width=1)
         text_width = text_box[2] - text_box[0]
         text_height = text_box[3] - text_box[1]
         left = anchor[0] - text_width / 2
@@ -552,10 +556,9 @@ def _draw_natural_region_labels(image: Image.Image,
             shifted_left = left + shift
             if shifted_left >= width or shifted_left + text_width < 0:
                 continue
-            draw.text(
-                (shifted_left, top), label, font=font,
-                fill=(43, 39, 32), stroke_width=max(1, scale),
-                stroke_fill=(239, 232, 210),
+            draw_fallback_text(
+                draw, (shifted_left, top), label, font, (43, 39, 32),
+                stroke_width=max(1, scale), stroke_fill=(239, 232, 210),
             )
 
 
@@ -615,7 +618,7 @@ def _draw_groundwater_labels(image: Image.Image, aquifer_ids: np.ndarray,
             continue
         label = str(body.get("id") or f"aq_{aquifer_index:04d}") \
             .upper().replace("_", "-")
-        text_box = draw.textbbox((0, 0), label, font=font, stroke_width=1)
+        text_box = fallback_text_bbox(draw, (0, 0), label, font, stroke_width=1)
         text_width = text_box[2] - text_box[0]
         text_height = text_box[3] - text_box[1]
         left = anchor[0] - text_width / 2
@@ -629,10 +632,9 @@ def _draw_groundwater_labels(image: Image.Image, aquifer_ids: np.ndarray,
             shifted_left = left + shift
             if shifted_left >= width or shifted_left + text_width < 0:
                 continue
-            draw.text(
-                (shifted_left, top), label, font=font,
-                fill=(28, 42, 48), stroke_width=max(1, scale),
-                stroke_fill=(229, 244, 242),
+            draw_fallback_text(
+                draw, (shifted_left, top), label, font, (28, 42, 48),
+                stroke_width=max(1, scale), stroke_fill=(229, 244, 242),
             )
 
 
@@ -665,10 +667,9 @@ def _draw_maritime_ports(image: Image.Image, world_dir: str,
             fill=fill, outline=outline, width=max(1, scale))
         if selected:
             label = str(port.get("name") or port.get("id") or "Port")
-            draw.text(
-                (x + 7 * scale, y - 7 * scale), label, font=font,
-                fill=(248, 246, 235), stroke_width=max(1, scale),
-                stroke_fill=(22, 30, 42))
+            draw_fallback_text(
+                draw, (x + 7 * scale, y - 7 * scale), label, font, (248, 246, 235),
+                stroke_width=max(1, scale), stroke_fill=(22, 30, 42))
 
 
 def _paint_scalar(rgb: np.ndarray, data: _FieldBundle, view_id: str,

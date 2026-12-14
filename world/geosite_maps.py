@@ -39,6 +39,9 @@ import threading
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from PIL import Image, ImageDraw
+
+from .glyph_fallback import draw_text as draw_fallback_text
+from .glyph_fallback import text_bbox as fallback_text_bbox
 import numpy as np
 
 from . import geosites
@@ -539,13 +542,13 @@ def draw_sites(image: Image.Image, world_dir: str, view_id: str, selected: Itera
         x, y = where(row)
         x = x + r + 2 * unit
         y = y - 6 * unit
-        box = draw.textbbox((x, y), text, font=font)
+        box = fallback_text_bbox(draw, (x, y), text, font)
         if box[2] > width:   # no room to the right of the symbol: set it left
             x -= (box[2] - box[0]) + 2 * r + 4 * unit
-            box = draw.textbbox((x, y), text, font=font)
+            box = fallback_text_bbox(draw, (x, y), text, font)
         if box[0] < 0 or any(box[0] < b[2] + 2 and box[2] > b[0] - 2 and box[1] < b[3] + 1
                                  and box[3] > b[1] - 1 for b in boxes):
             continue
         boxes.append(box)
-        draw.text((x, y), text, font=font, fill=_INK, stroke_width=max(1, int(round(unit))),
-                  stroke_fill=_PAPER)
+        draw_fallback_text(draw, (x, y), text, font, _INK,
+                           stroke_width=max(1, int(round(unit))), stroke_fill=_PAPER)
