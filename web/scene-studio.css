@@ -331,6 +331,8 @@ html.embedded-page .scene-page main { box-shadow: none; }
   min-height: calc(var(--control-h) + var(--control-h-sm) + var(--space-2)); align-content: start;
 }
 .scene-starter-actions > .btn-ghost { min-height: var(--control-h-sm); font-size: var(--text-sm); }
+.scene-cave-kind { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3); font-size: var(--text-sm); color: var(--ink-2); }
+.scene-cave-kind select { min-width: 0; }
 .scene-import-actions { display: grid; gap: var(--space-2); }
 .scene-page .scene-import-popup { width: min(420px, calc(100vw - 2 * var(--space-4))); }
 .scene-import-popup h2 { margin-bottom: var(--space-4); }
@@ -508,17 +510,22 @@ html.embedded-page .scene-page main { box-shadow: none; }
 }
 }
 
-/* Three ways in on one row once there is room: two columns left Ship or
-   dungeon alone beside an empty half (UI follow-up 3.5). Each stands its
-   picture over its words. */
+/* Four ways in (Caves joined in CS-3): two by two once each stands its
+   picture over its words, all four on one row once there is room; three
+   columns left Caves alone under an empty two-thirds. */
 @media (min-width: 1100px) {
 @layer workspaces {
-  .scene-starters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .scene-starters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .scene-starter, .scene-starter:last-child:nth-child(odd) { display: flex; flex-direction: column; grid-column: auto; }
   .scene-starter > .scene-starter-picture {
     height: auto; aspect-ratio: 420 / 180;
     border-inline-end: 0; border-bottom: 1px solid var(--rule);
   }
+}
+}
+@media (min-width: 1401px) {
+@layer workspaces {
+  .scene-starters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 }
 

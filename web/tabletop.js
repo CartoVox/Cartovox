@@ -175,11 +175,24 @@
   function fogSteps() {
     return data.state.visibility === 'party' ? data.vision.filter(p => p.length >= 3).map(points => ({op: 'reveal', points})) : data.state.fog;
   }
+  /* The players' window is all fog until the game master reveals some of
+     it: it says so, rather than showing a black screen. Read from a small
+     copy of the fog, so it costs nothing on a large map. */
+  let fogProbe = null;
+  function nothingRevealed(steps) {
+    fogProbe ??= document.createElement('canvas');
+    fogProbe.width = fogProbe.height = 100;
+    const context = fogProbe.getContext('2d', {willReadFrequently: true});
+    paint.paint(context, 100, 100, steps);
+    return paint.revealed(context, 100, 100) < 0.001;
+  }
   function drawFog() {
     if (!data || !image.naturalWidth) return;
     const canvas = node('tabletop-fog'); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
     canvas.hidden = !player && !node('tabletop-show-fog').checked;
-    paint.paint(canvas.getContext('2d'), canvas.width, canvas.height, fogSteps());
+    const steps = fogSteps();
+    paint.paint(canvas.getContext('2d'), canvas.width, canvas.height, steps);
+    if (player) node('tabletop-player-empty').hidden = !nothingRevealed(steps);
   }
   /* An area's outline in sheet pixels (world/tabletop.py template): a
      circle round its origin, a cone as wide at its end as it is long, a line

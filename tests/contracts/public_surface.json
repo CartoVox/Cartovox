@@ -2598,6 +2598,7 @@
     "id:render-object-join": "select",
     "id:render-object-kind": "select",
     "id:render-object-kind-search": "input",
+    "id:render-object-lights": "select",
     "id:render-object-list": "select",
     "id:render-object-lock": "input",
     "id:render-object-mode": "select",

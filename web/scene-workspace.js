@@ -246,7 +246,7 @@ window.AtlasSceneWorkspace = {init() {
   named(quickStart, 'aria-label', 'Start with');
   const quickTitle = marked(document.createElement('strong'), 'Start with');
   const quickRow = document.createElement('div'); quickRow.className = 'btn-row';
-  for (const [value, label] of [['tavern', 'Tavern'], ['market', 'Market'], ['gate', 'Castle'], ['harbour', 'Harbour'], ['battlefield', 'Battlefield']]) {
+  for (const [value, label] of [['tavern', 'Tavern street'], ['market', 'Market'], ['gate', 'Castle'], ['harbour', 'Harbour'], ['battlefield', 'Battlefield']]) {
     const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-ghost scene-quick-start-choice';
     button.dataset.sceneQuick = value; button.textContent = label; button.dataset.i18n = label;
     button.addEventListener('click', () => quickChoice(value));

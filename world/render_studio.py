@@ -916,6 +916,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         have = {entry['id']: dict(available=entry['id'] in chosen, reason='', source='author scene') for entry in LAYERS}
         shown = [map_objects.effective(item, appearance) for item in appearance['objects']]
         have['objects']['available'] = any(item['visible'] for item in shown) or map_reference.exported(appearance) or map_painting.has_paint(appearance)
+        have['objects']['reason'] = '' if have['objects']['available'] else 'no objects are shown on the sheet'
         standing = scene_height.raised(shown)
         sun = appearance['scene_sun']
         have['scene_relief']['available'] = bool(sun['enabled'] and standing)
@@ -929,6 +930,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         have['lighting']['reason'] = '' if appearance['lighting']['enabled'] else 'lighting is off'
         have['lighting']['source'] = f"{len(appearance['lighting']['lights'])} authored light sources"
         have['captions']['available'] = bool(appearance['page_labels'])
+        have['captions']['reason'] = '' if appearance['page_labels'] else 'no titles or captions are on the sheet yet'
         label_editor = dict(world='', places=[], placements=[], total=0, ignored=0, hidden=0, placed=0,
                             omitted_spacing=0, omitted_density=0, overlaps=0,
                             density='balanced', note='Local scenes have no geographic place labels.')

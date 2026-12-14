@@ -114,3 +114,32 @@ def test_saved_site_context_yields_repeatable_rooms_and_a_vector_grid():
     assert result["cave"]
     assert 4 <= result["rooms"] <= 6 and result["flooded"]
     assert "<polyline " in result["svg"] and 'fill="url(#grid)"' in result["svg"]
+
+
+def test_a_listed_room_is_laid_and_what_is_not_used_is_said():
+    # The audit's sentence laid two rooms and said nothing of the rest.
+    brief = _run('s.readDungeon("a ruined dwarven mine with a forge, barracks and a throne room")')
+    assert brief["rooms"] == 4 and brief["theme"] == "mine"
+    assert brief["uses"] == ["mine", "forge", "guardroom", "throne"]
+    assert brief["unread"] == ["dwarven"] and brief["left"] == [] and brief["ruined"]
+    # A sentence it reads whole has nothing to report.
+    assert _run('s.readDungeon("a flooded crypt of six rooms")')["unread"] == []
+    assert _run('s.readDungeon("a small smugglers\' cellar")')["unread"] == []
+    assert _run('s.readDungeon("the king\'s keep with 10 chambers")')["unread"] == []
+    # More rooms than a dungeon holds: the ones left over are named.
+    brief = _run('s.readDungeon("eight bedrooms, three kitchens and two crypts")')
+    assert brief["rooms"] == 12 and brief["left"] == ["crypt"]
+    # And rooms the grid has no space for are said too.
+    plan = _plan("eight bedrooms, three kitchens and a crypt", columns=10)
+    assert len(plan["rooms"]) < 12
+    unlaid = _run("""(()=>{const p=s.dungeon("eight bedrooms, three kitchens and a crypt",
+      {columns:10,canvas:'wide',unit:'ft',cell_size:5},500,7);return p.unlaid;})()""")
+    assert len(unlaid) == 12 - len(plan["rooms"])
+
+
+@pytest.mark.parametrize("use, kinds", [("forge", {"fireplace", "brazier", "table_long", "barrel"}),
+                                        ("mine", {"pillar", "wagon", "rubble", "crate"})])
+def test_a_forge_and_a_mine_are_furnished_for_what_they_are(use, kinds):
+    pieces = _run(f"s.furnish({json.dumps(use)},{{left:100,top:100,right:300,bottom:250}},25,3)")
+    assert kinds <= {piece["kind"] for piece in pieces}
+    assert all(100 < p["x"] < 300 and 100 < p["y"] < 250 for p in pieces)

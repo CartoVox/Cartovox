@@ -769,6 +769,7 @@
     "render-object-join": "MODE:render",
     "render-object-kind": "MODE:render",
     "render-object-kind-search": "MODE:render",
+    "render-object-lights": "MODE:render",
     "render-object-list": "MODE:render",
     "render-object-lock": "MODE:render",
     "render-object-mode": "MODE:render",

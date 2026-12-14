@@ -664,8 +664,11 @@
             }
             plan.layers.forEach((layer) => {
               if (!layer.available) {
-                warnings.appendChild(note(
-                  t('{layer} will be blank — {reason}.', { layer: layer.label, reason: layer.reason }), 'warn'));
+                // A layer with no reason given is still said to be blank,
+                // without a dash leading nowhere.
+                warnings.appendChild(note(layer.reason
+                  ? t('{layer} will be blank — {reason}.', { layer: layer.label, reason: t(layer.reason) })
+                  : t('{layer} will be blank.', { layer: layer.label }), 'warn'));
               } else if (layer.source) {
                 warnings.appendChild(note(
                   `${layer.label}: ${layer.source}.`, 'info'));
@@ -1648,6 +1651,7 @@
         timeOfDayNow: () => recipes?.timeOfDayNow?.() || 'custom',
         lightFires: () => recipes?.lightFires?.() || false,
         generateSite: site => recipes?.generateSite(site),
+        generateCave: kind => recipes?.generateCave?.(kind) || false,
         selectObject: id => recipes?.selectObject?.(id) || false,
         moveObject: (id, dx, dy) => recipes?.moveObject?.(id, dx, dy) || false,
         isInitialized: () => initialized,

@@ -177,11 +177,9 @@ let renderStudioDomain;
     return `<rect class="scene-art-ground" width="320" height="200"/>${parts.join('')}`;
   }
 
-  /* A map of the author's own, laid on the scene's grid: a hand-drawn
-     cave on its sheet, turned a little as a scan comes, the frame that
-     fits it and the grid it is fitted to over it, with a saved scene's
-     sheet under it. */
-  function importPicture() {
+  /* A hand-drawn cave on its sheet of squares, 196 by 136 (``maskId``
+     names the mask that keeps its grid on the floor). */
+  function caveDrawing(maskId) {
     const random = seededRandom(2207);
     const chambers = [[52, 46, 24], [104, 70, 30], [156, 44, 20], [150, 100, 19], [60, 100, 17]];
     const passages = [[0, 1], [1, 2], [1, 3], [1, 4], [2, 3]];
@@ -210,14 +208,21 @@ let renderStudioDomain;
     const pillars = [[94, 62], [114, 62], [94, 80], [114, 80]]
       .map(([x, y]) => `<circle class="scene-art-pillar" cx="${x}" cy="${y}" r="2.4"/>`).join('');
     const stairs = [0, 1, 2, 3, 4].map(step => `M${146 + step * 3} 94v12`).join('');
-    const cave = `<g transform="translate(62 32) rotate(-3 98 68)">`
-      + `<rect class="scene-art-sheet" width="196" height="136" rx="1.5"/>`
+    return `<rect class="scene-art-sheet" width="196" height="136" rx="1.5"/>`
       + `<path class="scene-art-hatch" d="${hatches.join('')}"/>`
       + `<g class="scene-art-cave-wall">${floor}</g><g class="scene-art-cave-floor">${floor}</g>`
-      + `<path class="scene-art-cave-grid" d="${squares.join('')}" mask="url(#scene-art-floor)"/>`
-      + `<mask id="scene-art-floor" maskUnits="userSpaceOnUse" x="0" y="0" width="196" height="136"><g fill="#fff" stroke="#fff">${floor}</g></mask>`
+      + `<path class="scene-art-cave-grid" d="${squares.join('')}" mask="url(#${maskId})"/>`
+      + `<mask id="${maskId}" maskUnits="userSpaceOnUse" x="0" y="0" width="196" height="136"><g fill="#fff" stroke="#fff">${floor}</g></mask>`
       + `<ellipse class="scene-art-pool" cx="52" cy="48" rx="10" ry="6.5"/>`
-      + pillars + `<path class="scene-art-stairs" d="${stairs}"/></g>`;
+      + pillars + `<path class="scene-art-stairs" d="${stairs}"/>`;
+  }
+
+  /* A map of the author's own, laid on the scene's grid: a hand-drawn
+     cave on its sheet, turned a little as a scan comes, the frame that
+     fits it and the grid it is fitted to over it, with a saved scene's
+     sheet under it. */
+  function importPicture() {
+    const cave = `<g transform="translate(62 32) rotate(-3 98 68)">${caveDrawing('scene-art-floor')}</g>`;
     // The scene grid the map is fitted to, and the frame that fits it.
     const grid = [];
     for (let x = 58; x <= 262; x += 12) grid.push(`M${x} 22V178`);
@@ -231,8 +236,14 @@ let renderStudioDomain;
       + `<rect class="scene-art-fit" x="58" y="22" width="204" height="156"/>${handles}`;
   }
 
+  /* The Caves starter: a cave on its squares, filling the picture. */
+  function cavesPicture() {
+    return `<rect class="scene-art-desk" width="320" height="200"/>`
+      + `<g transform="translate(0 -11) scale(1.633)">${caveDrawing('scene-art-floor-caves')}</g>`;
+  }
+
   function drawStarterPictures() {
-    const drawings = {settlement: settlementPicture, import: importPicture};
+    const drawings = {settlement: settlementPicture, import: importPicture, caves: cavesPicture};
     for (const picture of document.querySelectorAll('[data-starter-picture]')) {
       picture.innerHTML = drawings[picture.dataset.starterPicture]?.() || '';
     }
@@ -944,6 +955,31 @@ let renderStudioDomain;
             isometric?.refresh();
           }
         }, {control: button, working: 'Creating…'});
+      } catch (e) { status(e.message); }
+    });
+    /* The Caves starter: a new square scene on five-foot squares with a
+       cave of the chosen kind laid on its grid (render-scenes.js
+       caveCells). No world is needed; every part is the room tool's own. */
+    node('scene-cave-create').addEventListener('click', async event => {
+      if (transferBusy) return;
+      const kind = node('scene-cave-kind').value;
+      const names = {karst: 'Karst cave', 'lava-tube': 'Lava tube', fissure: 'Fissure'};
+      try {
+        await trackWork(async () => {
+          const result = await json('/api/scenes', {name: t(names[kind] || 'Caves'), canvas: 'square',
+            grid: {columns: 40, cell_size: 5, unit: 'ft'}});
+          await openScene(result.scene);
+          // The scene's map is still being read when openScene returns: laid
+          // before it is in, the cave was replaced by the empty saved map.
+          if (!await renderStudioDomain.flush()) throw Error(t('The scene has unsaved edits. Retry saving or export a recipe.'));
+          if (!await renderStudioDomain.generateCave(kind)) {
+            status('The cave could not be laid out. The scene is ready to edit.');
+            return;
+          }
+          if (!await renderStudioDomain.flush()) throw Error(t('The scene has unsaved edits. Retry saving or export a recipe.'));
+          workspace.refresh();
+          isometric?.refresh();
+        }, {control: event.currentTarget, working: 'Creating…'});
       } catch (e) { status(e.message); }
     });
     node('scene-discover-share').addEventListener('click', async event => {

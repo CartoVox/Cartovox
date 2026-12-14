@@ -2148,6 +2148,7 @@
         + ' ' + (item ? (reach ? uiText('Selected: {name}, reaching {reach}.', {name: item.name, reach}) : uiText('Selected: {name}.', {name: item.name})) : uiText('Add a light, or choose a mood that starts one for you.'))
         + ' ' + uiText('Choose Place or move a light under All canvas tools to work directly on the map.');
       if (node('render-light-kind-row')) node('render-light-kind-row').hidden = geographic();
+      renderObjectLights();
     }
 
     function editLighting(fn, label) {
@@ -2189,17 +2190,45 @@
         return;
       }
       const id = crypto.randomUUID(), kind = lightOfKind();
-      editLighting(spec => {
+      let name = '';
+      const placed = editLighting(spec => {
         spec.enabled = true;
         const count = spec.lights.length + 1;
+        name = kind ? `${kind.name} ${count}` : `Light ${count}`;
         spec.lights.push({...lightingTools.lightDefaults, id, name: `Light ${count}`, ...kind,
-          ...(kind ? {name: `${kind.name} ${count}`} : {}), x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10});
+          ...(kind ? {name} : {}), x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10});
         activeLight = id;
       }, label);
+      // A light is not an object, so the object count does not move: say
+      // where it went and where it is listed.
+      if (placed) message(say('{name} placed. It is listed under Lights in Objects; drag it on the map to move it.', {name}));
+    }
+    /* The scene's lights, listed in the Objects panel beside its objects:
+       choosing one picks the light tool with that light selected. */
+    function renderObjectLights() {
+      const list = node('render-object-lights');
+      if (!list) return;
+      const lights = geographic() ? [] : lighting().lights || [];
+      node('render-object-lights-row').hidden = !lights.length;
+      while (list.options.length > lights.length) list.lastChild.remove();
+      lights.forEach((item, index) => {
+        const option = list.options[index] || list.appendChild(doc.createElement('option'));
+        const reach = radiusInScene(item.radius), text = reach ? `${item.name} · ${reach}` : item.name;
+        if (option.value !== item.id) option.value = item.id;
+        if (option.textContent !== text) option.textContent = text;
+      });
+      list.value = mode() === 'light' ? activeLight : '';
     }
 
     function initLighting() {
       listen('render-light-list', 'change', event => { activeLight = event.target.value; renderLightingControls(); draw(); });
+      listen('render-object-lights', 'change', event => {
+        if (!event.target.value) return;
+        activeLight = event.target.value;
+        const tool = node('render-object-mode');
+        if (tool.value !== 'light') { tool.value = 'light'; tool.dispatchEvent(new Event('change', {bubbles: true})); }
+        renderLightingControls(); draw();
+      });
       listen('render-lighting-enabled', 'change', event => editLighting(spec => { spec.enabled = event.target.checked; },
         event.target.checked ? 'turn on scene lighting' : 'turn off scene lighting'));
       for (const key of ['darkness', 'shade']) listen(`render-lighting-${key}`, 'change', event => editLighting(
@@ -2399,7 +2428,10 @@
         : uiText('No matching objects');
       if (node('btn-object-prev')) node('btn-object-prev').disabled = listPage === 0;
       if (node('btn-object-next')) node('btn-object-next').disabled = start + PAGE_SIZE >= matches.length;
-      node('render-object-count').textContent = uiText('{count} / {max} objects · {selected} selected', {count: objects().length, max: MAX_OBJECTS, selected: selection.size});
+      const lightCount = geographic() ? 0 : (lighting().lights || []).length;
+      node('render-object-count').textContent = lightCount
+        ? uiText('{count} / {max} objects · {lights} lights · {selected} selected', {count: objects().length, max: MAX_OBJECTS, lights: lightCount, selected: selection.size})
+        : uiText('{count} / {max} objects · {selected} selected', {count: objects().length, max: MAX_OBJECTS, selected: selection.size});
       // Scene Studio's inspector reads the number, not the words (scene-workspace.js).
       node('render-object-count').dataset.selected = String(selection.size);
       if (node('btn-structure-export')) node('btn-structure-export').disabled = !selection.size;
@@ -3012,7 +3044,7 @@
     const roomTools = sceneTools.rooms;
     /* The room uses as the Room is list names them. */
     const ROOM_USE_NAMES = {tavern: 'Tavern hall', bedroom: 'Bedroom', library: 'Library', storeroom: 'Storeroom', shrine: 'Shrine',
-      guardroom: 'Guard room', kitchen: 'Kitchen', throne: 'Throne room', crypt: 'Crypt'};
+      guardroom: 'Guard room', kitchen: 'Kitchen', throne: 'Throne room', crypt: 'Crypt', forge: 'Forge', mine: 'Mine gallery'};
     const onActiveLayer = item => item.layer === activeLayer;
     function roomBox(value) {
       const cell = 1000 / sceneSpec().columns, height = canvasHeight();
@@ -3111,7 +3143,11 @@
           const w = box.right - box.left - 2 * inset, h = box.bottom - box.top - 2 * inset, scale = Math.max(w, h) / 2;
           const water = newObject('polygon', {name: say('Shallow water'), x: (box.left + box.right) / 20, y: (box.top + box.bottom) / 2 / yScale(),
             size: scale / 5, points: [[-w / 2 / scale, -h / 2 / scale], [w / 2 / scale, -h / 2 / scale], [w / 2 / scale, h / 2 / scale], [-w / 2 / scale, h / 2 / scale]]});
-          const texture = applyKind(water, AREA_KINDS.shallows);
+          // Square water, its edge drawn hairline: a shallows area is
+          // smoothed into curves, which bulge past a room's corners and
+          // walls, and a wide stroke would reach past the inset.
+          const texture = applyKind(water, {...AREA_KINDS.shallows, smooth: false});
+          water.width = Math.min(water.width, inset / 2);
           if (texture && !needed.some(asset => asset.id === texture.id)) needed.push(texture);
           objects().push(water);
         }
@@ -3134,8 +3170,13 @@
       if (!applied) return;
       lastDungeon = {before: start, after: objects()};
       const uses = plan.rooms.map(room => say(ROOM_USE_NAMES[room.use] || 'Empty').toLowerCase());
-      message(say('Laid {rooms} rooms: {uses}. Generate again for another plan; Undo takes it away.',
-        {rooms: plan.rooms.length, uses: uses.join(', ')}));
+      // What the sentence asked for and did not get is said, not dropped:
+      // rooms there was no space for, and words the reading made nothing of.
+      const unlaid = [...new Set(plan.unlaid)].map(use => say(ROOM_USE_NAMES[use] || 'Empty').toLowerCase());
+      message([say('Laid {rooms} rooms: {uses}. Generate again for another plan; Undo takes it away.',
+        {rooms: plan.rooms.length, uses: uses.join(', ')}),
+      ...(unlaid.length ? [say('No room left for: {uses}.', {uses: unlaid.join(', ')})] : []),
+      ...(plan.brief.unread.length ? [say('Not acted on: {words}.', {words: plan.brief.unread.join(', ')})] : [])].join(' '));
       return true;
     }
     function finishRoom(cancel) {
@@ -4558,10 +4599,14 @@
        cave (world/battle_ground.py cave), and render-scenes.js caveCells
        lays a new one of that kind on the grid each time, with the old
        dungeon's two rooms opening off it. */
-    async function caveLayout(seed = Math.floor(Math.random() * 2147483647)) {
+    async function caveLayout(seed = Math.floor(Math.random() * 2147483647), own = null) {
       const sceneId = state.activeWorldId;
       let place;
-      try { place = await placeLayout(1); } catch (error) { message(error.message); return; }
+      // A cave of a kind the author chose (the library's Caves starter)
+      // needs no world: it is laid on bare rock.
+      if (own) place = {ground: {kind: own, background: '#2b2824'},
+        said: say('Cave laid: its chambers, passages and two vaults are rooms; redraw any of them with the Room tool.')};
+      else try { place = await placeLayout(1); } catch (error) { message(error.message); return; }
       if (state.activeWorldId !== sceneId) return false;
       const spec = sceneSpec(), height = canvasHeight(), kind = place.ground.kind;
       const made = sceneTools.caveCells(spec, height, kind, seed);
@@ -5138,6 +5183,7 @@
     return {init, objectCopies, keeper, timeOfDay: applyTimeOfDay, timeOfDayNow, lightFires: lightTheFires,
       dragging: () => Boolean(drag || transformDrag || boxSelect || roomDrag || lightDrag || maskDrag || layerMaskDrag),
       siteSvg: () => sceneTools.siteSvg(objects().filter(item => layerOf(item).visible), sceneSpec(), canvasHeight()),
+      generateCave: kind => sceneTools.CAVE_FLOOR[kind] ? caveLayout(undefined, kind) : false,
       async generateSite({worldId, articleId, kind}) {
         if (kind === 'cave') return caveLayout(sceneTools.sitePlan(worldId, articleId, kind).seed);
         const sceneId = state.activeWorldId;

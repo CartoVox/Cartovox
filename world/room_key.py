@@ -40,10 +40,11 @@ ROOM_ID = re.compile(r'[A-Za-z0-9-]{1,40}')
 #: A caption the key put on the map, by its source: removed with the numbers.
 CAPTION_SOURCE = 'room-key:'
 
-#: What a room is for, from the first of these that stands in it.
+#: What a room is for, from the first of these that stands in it (all of a
+#: pair: a fire with braziers by it is a forge, a fire alone a kitchen).
 USES = (('sarcophagus', 'Crypt'), ('altar', 'Shrine'), ('throne', 'Throne room'),
         ('bookshelf', 'Library'), ('bed', 'Sleeping quarters'), ('table_round', 'Hall'),
-        ('fireplace', 'Kitchen'), ('crate', 'Storeroom'), ('barrel', 'Storeroom'),
+        (('fireplace', 'brazier'), 'Forge'), ('fireplace', 'Kitchen'), ('wagon', 'Mine gallery'), ('crate', 'Storeroom'), ('barrel', 'Storeroom'),
         ('chest', 'Storeroom'), ('pillar', 'Pillared hall'), ('web', 'Abandoned chamber'),
         ('rubble', 'Collapsed chamber'))
 #: The share of rooms given each draw, and the uses that always get one.
@@ -156,7 +157,8 @@ def rooms(appearance: Mapping[str, Any]) -> List[Dict[str, Any]]:
             elif item['kind'] in SYMBOLS and SYMBOLS[item['kind']].get('group') and item['kind'] != 'door':
                 kinds.append(item['kind'])
                 contents.append(SYMBOLS[item['kind']]['label'])
-        use = next((name for kind, name in USES if kind in kinds), 'Empty chamber')
+        use = next((name for kind, name in USES
+                    if (set(kind) <= set(kinds) if isinstance(kind, tuple) else kind in kinds)), 'Empty chamber')
         span = [round((right - left) / cell * float(scene['cell_size'])),
                 round((bottom - top) / cell * float(scene['cell_size']))]
         found.append({'id': room[:40], 'use': use, 'contents': contents, 'water': water, 'size': span,

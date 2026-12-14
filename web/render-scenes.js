@@ -40,7 +40,7 @@
     return `${count} ${spec.unit} per cell`;
   }
   const templates={blank:'Scene paper',hall:'Keep interior',camp:'Woodland encounter',village:'Village square',
- tavern:'Tavern',market:'Market',gate:'Castle',harbour:'Harbour',battlefield:'Battlefield'};
+ tavern:'Tavern street',market:'Market',gate:'Castle',harbour:'Harbour',battlefield:'Battlefield'};
   /* The layouts are drawn on a wide 2:1 sheet (1000 x 500 units). On other
      proportions the drawing keeps its own shape: it is scaled to fill as
      much of the canvas as it can and, on an upright canvas, turned a quarter
@@ -68,7 +68,9 @@
     const surface=(kind,x,y,size,aspect,color,angle=0,name='Ground')=>
       add('polygon',x,y,size,{aspect,angle,points:[[-1,-1],[1,-1],[1,1],[-1,1]],fill:color,stroke:'#5a503f',width:.8,
         texture:kind?`scene-texture-${kind}`:'',texture_tile:kind?tile(kind):0,name});
-    const ground=(kind,color,name='Ground')=>surface(kind,50,50,100,2,color,0,name);
+    // The ground under the whole sheet is locked: a drag across the scene
+    // moves what stands on it, never the ground (unlock it to edit it).
+    const ground=(kind,color,name='Ground')=>{surface(kind,50,50,100,2,color,0,name);objects.at(-1).locked=true;};
     const road=(kind,color,x=50,y=50,size=90,aspect=.26,angle=90,name='Road')=>
       surface(kind,x,y,size,aspect,color,angle,name);
     /* A thin walk of a material, for a quay or a road whose depth should read
@@ -136,7 +138,7 @@
       // The floor lies flat; the walls stand ten units tall and block sight
       // (render-sight.js, and the tabletop export), with a door in the
       // dividing wall's gap.
-      add('rectangle',50,50,36,{aspect:2,fill:'#c0b5a0',stroke:'#c0b5a0',width:1,name:'Keep floor'});
+      add('rectangle',50,50,36,{aspect:2,fill:'#c0b5a0',stroke:'#c0b5a0',width:1,name:'Keep floor',locked:true});
       add('rectangle',50,50,36,{aspect:2,fill:'none',width:12,height:10,name:'Outer walls'});
       add('line',50,30.5,16.5,{angle:90,width:10,height:10,name:'Dividing wall, north'});
       add('line',50,70.5,15.5,{angle:90,width:10,height:10,name:'Dividing wall, south'});
@@ -897,7 +899,7 @@
      the pieces stand along the walls and down the middle of the box the
      room tool drew (whole cells, sheet units). Each piece is {kind, x, y,
      cells, angle}; a room too small for a piece goes without it. ---- */
-  const ROOM_USES=['tavern','bedroom','library','storeroom','shrine','guardroom','kitchen','throne','crypt'];
+  const ROOM_USES=['tavern','bedroom','library','storeroom','shrine','guardroom','kitchen','throne','crypt','forge','mine'];
   function furnish(use,box,cell,seed=1){
     const rand=seeded(seed),out=[];
     const cols=Math.round((box.right-box.left)/cell),rows=Math.round((box.bottom-box.top)/cell);
@@ -952,6 +954,22 @@
     }else if(use==='crypt'){
       for(let r=1.5;r<rows-.5;r+=3)for(let c=1.5;c<cols-.5;c+=2.5)put('sarcophagus',c,r,2);
       put('web',.75,.75,1.5);if(cols>=4)put('web',cols-.75,.75,1.5,90);
+    }else if(use==='forge'){
+      // The forge's fire on the far wall, braziers by it, a workbench in
+      // the middle, a quench barrel and stock in the corners.
+      put('fireplace',midC,.8,2);
+      if(cols>=4){put('brazier',Math.max(.6,midC-1.8),.7,.9);put('brazier',Math.min(cols-.6,midC+1.8),.7,.9);}
+      if(rows>=4)put('table_long',midC,midR+.5,Math.min(3,cols-2));
+      put('barrel',.6,rows-.6,.9);put('crate',cols-.6,rows-.6,1);
+      if(rows>=3)put('chest',cols-.6,midR,1,90);
+    }else if(use==='mine'){
+      // A worked gallery: timber props down both sides, an ore cart, spoil
+      // heaps, fallen rock and stacked crates.
+      for(let r=1;r<rows-.5;r+=2.5){if(cols>=4){put('pillar',.6,r,.7);put('pillar',cols-.6,r,.7);}}
+      if(cols>=3&&rows>=3)put('wagon',midC,midR,Math.min(2,cols-2),rand()<.5?0:90);
+      put('rubble',Math.max(1,cols*.25),Math.max(1,rows*.75),1.2,Math.round(rand()*360)-180);
+      put('boulder',Math.min(cols-1,cols*.75),Math.max(.8,rows*.25),1);
+      put('crate',cols-1.2,rows-.6,1);put('barrel',1.2,.6,.9);
     }
     // Nothing stands out past the room's walls.
     return out.filter(p=>p.x>box.left&&p.x<box.right&&p.y>box.top&&p.y<box.bottom);
@@ -975,6 +993,8 @@
     [/\b(store ?rooms?|stores|cellars?|vaults?|warehouses?|smugglers?'?|treasur(y|ies)|hoards?)\b/,'storeroom'],
     [/\b(taverns?|inns?|halls?|mead ?halls?)\b/,'tavern'],
     [/\b(bed ?rooms?|dormitor(y|ies)|quarters|cells?|prisons?|dungeon cells?)\b/,'bedroom'],
+    [/\b(forges?|smith(y|ies)|smithing|foundr(y|ies)|anvils?|workshops?)\b/,'forge'],
+    [/\b(mines?|mine ?shafts?|quarr(y|ies)|delvings?|diggings?|lodes?)\b/,'mine'],
   ];
   /* What else stands in a dungeon of each theme, in the order rooms take
      them after the ones the sentence names. A crypt is mostly crypts. */
@@ -988,6 +1008,8 @@
     storeroom:['guardroom','storeroom','crypt','kitchen'],
     tavern:['kitchen','bedroom','bedroom','storeroom'],
     bedroom:['bedroom','guardroom','storeroom','kitchen'],
+    forge:['storeroom','guardroom','bedroom','kitchen','mine'],
+    mine:['mine','storeroom','guardroom','mine','bedroom','forge','kitchen'],
     dungeon:['guardroom','storeroom','crypt','shrine','library','throne','bedroom','kitchen'],
   };
   /* A room the sentence counts ("three bedrooms", "two cells", "a kitchen
@@ -1004,18 +1026,23 @@
     [/^(guard ?rooms?|barracks|armou?r(y|ies)|garrisons?)$/,'guardroom'],
     [/^(throne ?rooms?|audience chambers?)$/,'throne'],
     [/^(halls?|great halls?|mead ?halls?|dining halls?|taverns?|taprooms?|common rooms?)$/,'tavern'],
+    [/^(forges?|smith(y|ies)|foundr(y|ies)|workshops?)$/,'forge'],
+    [/^(mines?|mine ?shafts?|shafts?|galler(y|ies)|quarr(y|ies)|tunnels?)$/,'mine'],
   ];
   /* Words that end a count's reach: "two cells and a kitchen" counts the
      cells, then starts again at "a". */
-  const COUNT_STOPS=new Set(['and','or','of','with','the','in','on','at','to','but','where','under','beneath','below','above']);
+  const COUNT_STOPS=new Set([',','and','or','of','with','the','in','on','at','to','but','where','under','beneath','below','above']);
   /* Every counted room in the sentence, in the order it names them. A
      count may stand a few words before its noun ("two damp cells", "a
      ruined wizard library"), and a two-word noun ("throne room") is read
      before the one word in it. */
   function countedRooms(words){
-    const tokens=words.match(/[a-z0-9'-]+/g)||[],out=[];
+    const tokens=words.match(/[a-z0-9'-]+|,/g)||[],out=[];
     const countAt=i=>{
       const word=tokens[i];
+      // A list counts its bare nouns once each: "a forge, barracks and a
+      // throne room" is three rooms.
+      if((word===','||word==='and')&&nounAt(i+1))return [1,i+1];
       if(word==='a'&&['couple','pair'].includes(tokens[i+1])&&tokens[i+2]==='of')return [2,i+3];
       if(/^\d{1,2}$/.test(word))return [Number(word),i+1];
       if(word==='a'||word==='an')return [1,i+1];
@@ -1041,6 +1068,35 @@
     }
     return out;
   }
+  const FLOODED=/\b(flooded|sunken|drowned|wet|waterlogged|submerged|underwater|sewers?|cistern)\b/;
+  const RUINED=/\b(ruined|ruins?|collapsed|crumbling|abandoned|derelict|ancient|old|broken)\b/;
+  const SMALL=/\b(small|little|tiny)\b/,LARGE=/\b(large|big|huge|vast|sprawling|great)\b/;
+  /* Words that carry no room of their own: the sentence's grammar, and
+     the words for rooms and dungeons in general. */
+  const PLAIN_WORDS=new Set(['a','an','the','some','its','their','his','her','my','our','your','is','are','has','have','that',
+    'this','there','which','who','full','filled','half','partly','pair','room','rooms','chamber','chambers','dungeon',
+    'dungeons','level','levels','floor','floors','place','one','for','by','from','into','through','beside','near','behind']);
+  /* The words of the sentence the reading made nothing of, in order: not a
+     count, a room, a theme, flooded, ruined or a size, nor plain grammar. */
+  function unreadWords(words){
+    const tokens=[...words.matchAll(/[a-z0-9'-]+/g)],known=new Array(words.length).fill(false);
+    const mark=(start,length)=>{for(let k=start;k<start+length;k++)known[k]=true;};
+    for(const re of [...DUNGEON_WORDS.map(([re])=>re),FLOODED,RUINED,SMALL,LARGE])
+      for(const found of words.matchAll(new RegExp(re.source,'g')))mark(found.index,found[0].length);
+    tokens.forEach((token,i)=>{
+      const pair=tokens[i+1]?token[0]+' '+tokens[i+1][0]:null;
+      if(pair&&ROOM_NOUNS.some(([re])=>re.test(pair))){mark(token.index,token[0].length);mark(tokens[i+1].index,tokens[i+1][0].length);}
+      else if(ROOM_NOUNS.some(([re])=>re.test(token[0])))mark(token.index,token[0].length);
+    });
+    const plain=part=>!part||PLAIN_WORDS.has(part)||COUNT_STOPS.has(part)||/^\d+$/.test(part)||Object.hasOwn(NUMBERS,part);
+    const out=[];
+    for(const token of tokens){
+      const word=token[0].replace(/^'+|'+$/g,'');
+      if(known[token.index]||word.split('-').every(plain)||out.includes(word))continue;
+      out.push(word);
+    }
+    return out;
+  }
   function readDungeon(text){
     const words=String(text||'').toLowerCase();
     // A total the sentence states ("of six rooms", "ten chambers", "a
@@ -1050,25 +1106,30 @@
       ||/\b(?:of|with)\s+(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|several|many|a few)\b(?![\s-]+[a-z]+)/.exec(words);
     if(stated){const word=stated[1].replace('a few','few');total=/^\d+$/.test(word)?Number(word):NUMBERS[word];}
     const counted=countedRooms(words),sum=counted.reduce((n,row)=>n+row.count,0);
-    // One room named with "a" is usually the place itself ("a crypt", "a
-    // smugglers' cellar"), not its only room; two or more counted rooms
-    // are the plan ("three bedrooms, two cells, a kitchen and a pantry").
-    const plan=counted.length>1||counted.some(row=>row.count>1);
-    let rooms=Math.max(total,plan?sum:0);
-    if(!rooms)rooms=/\b(small|little|tiny)\b/.test(words)?3:/\b(large|big|huge|vast|sprawling|great)\b/.test(words)?9:5;
-    rooms=Math.max(1,Math.min(12,rooms));
-    // Each room the sentence counts comes first, as many as it says; then
-    // each room or theme it only names; the theme's mix fills the rest.
+    // Each room or theme the sentence names, in the order it names them.
     const named=[];
     for(const [pattern,use] of DUNGEON_WORDS){const at=words.search(pattern);if(at>=0)named.push([at,use]);}
     named.sort((a,b)=>a[0]-b[0]);
+    // One room named with "a" is usually the place itself ("a crypt", "a
+    // smugglers' cellar"), not its only room; two or more counted rooms
+    // are the plan ("three bedrooms, two cells, a kitchen and a pantry"),
+    // and then a room it only names ("a dwarven mine with a forge and
+    // barracks") is one of its rooms too.
+    const plan=counted.length>1||counted.some(row=>row.count>1);
+    const alsoNamed=plan?named.filter(([,use])=>!counted.some(row=>row.use===use)).length:0;
+    let rooms=Math.max(total,plan?sum+alsoNamed:0);
+    if(!rooms)rooms=SMALL.test(words)?3:LARGE.test(words)?9:5;
+    rooms=Math.max(1,Math.min(12,rooms));
+    // Each room the sentence counts comes first, as many as it says; then
+    // each room or theme it only names; the theme's mix fills the rest.
     const theme=named[0]?.[1]||'dungeon',mix=DUNGEON_MIX[theme],uses=[];
     if(plan)for(const row of counted)for(let i=0;i<row.count;i++)uses.push(row.use);
     for(const [,use] of named)if(!uses.includes(use))uses.push(use);
     for(let i=0;uses.length<rooms;i++)uses.push(mix[i%mix.length]);
-    return {rooms,theme,uses:uses.slice(0,rooms),
-      flooded:/\b(flooded|sunken|drowned|wet|waterlogged|submerged|underwater|sewers?|cistern)\b/.test(words),
-      ruined:/\b(ruined|ruins?|collapsed|crumbling|abandoned|derelict|ancient|old|broken)\b/.test(words)};
+    // What it understood but has no room for (more than twelve rooms, or
+    // more than its stated total), and the words it made nothing of.
+    return {rooms,theme,uses:uses.slice(0,rooms),left:uses.slice(rooms),unread:unreadWords(words),
+      flooded:FLOODED.test(words),ruined:RUINED.test(words)};
   }
   /* The plan for that sentence on this scene's grid. Rooms are boxes of
      whole cells with at least a cell between them, joined nearest-first
@@ -1173,7 +1234,10 @@
     const rooms=boxes.map((b,i)=>({id:'d'+i,use:brief.uses[i]||'',box:{left:b.c0*cell,top:b.r0*cell,right:(b.c1+1)*cell,bottom:(b.r1+1)*cell}}));
     // A flooded dungeon has water standing in about half its rooms.
     const flooded=brief.flooded?rooms.filter((_,i)=>i%2===0).map(r=>r.box):[];
-    return {brief,cells,doors:[...doors.values()],rooms,flooded};
+    // The rooms the grid had no space for, with the ones the reading had
+    // no room for: said, not dropped in silence.
+    const unlaid=[...brief.uses.slice(boxes.length),...brief.left];
+    return {brief,cells,doors:[...doors.values()],rooms,flooded,unlaid};
   }
 
   return {validate,templates,layout,fit,fromGround,scaleLabel,aspect,ratio,named:Object.keys(canvases),snapToGrid,caveCells,CAVE_FLOOR,furnish,ROOM_USES,readDungeon,dungeon,sitePlan,siteSvg,

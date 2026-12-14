@@ -1404,6 +1404,7 @@
       dragging: () => objectEditor.dragging?.(),
       siteSvg: () => objectEditor.siteSvg(),
       generateSite: site => objectEditor.generateSite(site),
+      generateCave: kind => objectEditor.generateCave(kind),
       selectObject: id => objectEditor.selectObject?.(id),
       moveObject: (id, dx, dy) => objectEditor.moveObject?.(id, dx, dy) || false,
       setLabelCatalog: placeEditor.setCatalog,
