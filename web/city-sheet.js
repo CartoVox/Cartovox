@@ -21,7 +21,8 @@
  * they are asked for.
  */
 import {decodeChunk} from './cartovox-city-doc.js';
-import {countryside,fieldRoads,farmingFor} from './cartovox-city-art-vegetation.js';
+import {fieldFromDocument} from './cartovox-city-terrain.js';
+import {countryside,fieldRoads,farmingFor,fieldsShortOf} from './cartovox-city-art-vegetation.js';
 import {mineWorkings,worksFeatures} from './cartovox-city-upland.js';
 import {renderScene,paintFor,VERSION as SETTLEMENT_VERSION,PALETTES} from './cartovox-settlement.js';
 import {styleFor,mix,LAYERS} from './cartovox-city-art-styles.js';
@@ -100,8 +101,26 @@ function chunkReader(doc,cache){
  };
 }
 
+/* The ground each document's terrain files were read into, so a reading never reads them twice. */
+const grounds=new WeakMap();
+/**
+ * A city's ground (cartovox-city-terrain.js TerrainField): the one an edited document
+ * carries (`doc.terrain`), else its terrain files read, as the map's tiles read them. A
+ * city opened from disk carries only its files: its sheet once read no water and no
+ * fields from them, so a coast town's illustrated sheet had no sea, and its quay street
+ * ran out into grass.
+ */
+export function docField(doc){
+ if(doc?.terrain)return doc.terrain;
+ const files=doc?.terrainFiles,meta=doc?.header?.terrain;
+ if(!files?.height||!meta)return null;
+ let field=grounds.get(files);
+ if(!field){field=fieldFromDocument(meta,files.height,files.water);grounds.set(files,field);}
+ return field;
+}
+
 /** The countryside's fields round the city: the parcels its map draws. */
-export function cityFields(doc,field=doc.terrain){
+export function cityFields(doc,field=docField(doc)){
  if(!field)return {parcels:[],plots:[],trees:[]};
  return countryside(field,doc.header.plan.footprint||[],doc.header.frame.extent,doc.header.seed||0,fieldRoads(doc.header,id=>{
   const bytes=doc.chunks?.get?.(id);
@@ -142,7 +161,7 @@ export function cityFeatures(doc,box,{names={},fields=false,extras=[],castle=nul
   out.push({type:'Feature',id,geometry,properties});
  };
  // Water first: rivers, lakes and the sea the city stands by.
- const field=doc.terrain;
+ const field=docField(doc);
  for(const body of field?.water||[]){
   if(castle&&body.source==='castle')continue;
   let ring=waterRing(body);
@@ -168,8 +187,10 @@ export function cityFeatures(doc,box,{names={},fields=false,extras=[],castle=nul
   }
  }
  if(fields){
+  // The sheet has no washes to fade the last fields into the country: they end where the
+  // map's are half faded, along the farmland's own edge.
   const land=cityFields(doc,field);
-  land.plots.forEach((plot,i)=>{
+  fieldsShortOf(land).forEach((plot,i)=>{
    if(!meets(plot.box,box))return;
    const kind=plot.kind==='wood'?'woodland':plot.kind==='pasture'?'meadow':'field';
    add(`countryside:field:${i}`,{type:'Polygon',coordinates:[closed(plot.ring)]},{kind,role:plot.kind,...(kind==='field'?{asset:plot.kind==='orchard'||plot.kind==='olive'||plot.kind==='palm'?'orchard':plot.kind==='allotments'?'vegetables':plot.kind==='vineyard'?'vineyard':'grain'}:{})});

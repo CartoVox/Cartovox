@@ -7,8 +7,8 @@
  * and contours meet across tile edges. A flat field (Phase 0's constant ground) draws no
  * relief at all.
  */
-import {LAYERS,styleFor,rgba,mix,lightOf} from './cartovox-city-art-styles.js';
-import {countryside,fieldRoads,farmingFor,forestFor,villageFor,FADED,fadeEase} from './cartovox-city-art-vegetation.js';
+import {LAYERS,styleFor,rgba,mix,lightOf,hash32} from './cartovox-city-art-styles.js';
+import {countryside,fieldRoads,farmingFor,forestFor,villageFor,FADED,fadeEase,washOps} from './cartovox-city-art-vegetation.js';
 import {mineWorkings,mineOps,fairField,fairOps} from './cartovox-city-upland.js';
 import {openKeyholes} from './cartovox-city-terrain-edit.js';
 
@@ -228,7 +228,7 @@ const DRY_TOWN={desert:['#dcc28c',.8],steppe:['#d3c48f',.35]};
 const WATERED={garden:.35,park:.5};
 export function climateStyle(style,farming){
  const tint=CLIMATE_TINT[farming];
- if(!tint||style.family==='survey')return style;
+ if(!tint||style.family==='survey'||style.family==='flat')return style;
  const [colour,ground,fields]=tint;
  // The grazing (the fifth colour, pasture's) is the open country's, not a watered field's.
  const out={...style,countryside:mix(style.countryside,colour,ground),fields:style.fields.map((f,i)=>mix(f,colour,i===4?ground:fields))};
@@ -287,17 +287,15 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
   const land=cache.countryside,byColour=new Map(),furrows=new Map(),vines=new Map(),gardens=[],pasture=[],terraces=[];
   for(const plot of land.plots){
    if(!meets(plot.box,box))continue;
-   // The last fields before open country fade into it, easing out and gone by three
-   // quarters of the way, so the farmland's edge draws no line and its unhedged fields
-   // no pale blocks: in eighths, so a tile has a few dozen fills, not one a field.
+   // Each field in its own colour: the last fields before open country fade into it under
+   // the farmland's washes, laid over them all below (washOps).
    // Vines are a dark green in rows; paddies hold water under the young rice.
-   const own=plot.kind==='wood'?style.green:plot.kind==='vineyard'?mix(style.green,style.fields[plot.colour%style.fields.length],.45)
+   const colour=plot.kind==='wood'?style.green:plot.kind==='vineyard'?mix(style.green,style.fields[plot.colour%style.fields.length],.45)
     :plot.kind==='paddy'?mix(style.fields[plot.colour%style.fields.length],style.waterDeep,.32):style.fields[plot.colour%style.fields.length];
-   const ease=fadeEase(plot.fade);
-   const colour=ease?mix(own,style.countryside,ease):own;
    (byColour.get(colour)||byColour.set(colour,[]).get(colour)).push(plot.ring);
    if(plot.kind==='terrace'&&!overview&&!plot.frayed&&plot.fade<.2)terraces.push(plot.ring);
-   if(!close||!style.textures.ground||plot.fade>=FADED||plot.frayed)continue;
+   // A field wholly under the washes shows none of its pattern.
+   if(!close||!style.textures.ground||fadeEase(plot.fade)>=1||plot.frayed)continue;
    if(plot.kind==='allotments')gardens.push(plot.ring);
    else if(plot.kind==='pasture'||plot.kind==='orchard'||plot.kind==='olive'||plot.kind==='palm')pasture.push(plot.ring);
    else if(plot.kind!=='wood'&&plot.kind!=='paddy'){
@@ -326,9 +324,12 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
     const own=trees.filter(t=>(tints[t.kind]?t.kind:null)===kind);
     if(!own.length)continue;
     const points=Float32Array.from(own.flatMap(t=>Array.from(t.points)));
-    ops.push(...treeOps(kind?{...style,tree:tints[kind]}:style,points,null,lod,extra.light,mpp));
+    ops.push(...treeOps(kind?{...style,tree:tints[kind],...(kind==='orchard'?{}:{treeTints:null})}:style,points,null,lod,extra.light,mpp));
    }
   }
+  // The farmland fades into the open country under washes of the country's colour, over
+  // its fields, their patterns and its hedges alike, along its own wandering edge.
+  ops.push(...washOps(land.wash,ground,style.countryside,LAYERS.fields));
   // A mining town's workings on the slopes round it (cartovox-city-upland.js).
   if(cache.mines===undefined)cache.mines=mineWorkings(extra.header,field,footprint,cache.fieldRoads);
   if(cache.mines)ops.push(...mineOps(cache.mines,style,lod,box));
@@ -501,19 +502,39 @@ export function treeOps(style,points,origin,lod,light=null,mpp=null){
  if(!points.length)return [];
  const src=pts=>origin?{points:pts,origin}:{points:pts};
  const ops=[];
+ // A season's own colours for a share of the trees (style.treeTints: [[colour, share]]),
+ // spring's blossom and autumn's gold and russet, chosen tree by tree from where each
+ // stands, so a tree keeps its colour from tile to tile and in an export.
+ const groups=treeGroups(style,points,origin);
  if(lod==='blocks'){
-  ops.push({layer:LAYERS.trees,kind:'circles',fill:style.tree,minPx:.8,legend:'trees',source:src(points)});
+  groups.forEach(([tree,pts],k)=>ops.push({layer:LAYERS.trees,kind:'circles',fill:tree,minPx:.8,...(k?{}:{legend:'trees'}),source:src(pts)}));
   return ops;
  }
  const sun=lightOf(light),[castX,castY]=sun.cast;
  const fall=Number.isFinite(mpp)?Math.min(1.2,3*mpp):1.2,fade=Number.isFinite(mpp)?Math.max(.55,Math.min(1,.55+.45*mpp)):1;
  if(sun.shadows)ops.push({layer:LAYERS.shadows,kind:'circles',fill:style.shadow,offset:[fall*castX,fall*castY],...(fade<1?{alpha:fade}:{}),source:src(points)});
- ops.push({layer:LAYERS.trees,kind:'circles',fill:style.tree,stroke:style.family==='engraved'||style.family==='wash'||style.family==='survey'?style.treeDark:null,width:.25,minPx:.4,legend:'trees',source:src(points)});
- if(lod==='full'&&style.family!=='survey'){
-  const lit=new Float32Array(points.length);
-  for(let k=0;k<points.length;k+=3){lit[k]=points[k]-points[k+2]*.28*castX;lit[k+1]=points[k+1]-points[k+2]*.28*castY;lit[k+2]=points[k+2]*.5;}
-  ops.push({layer:LAYERS.trees,kind:'circles',fill:mix(style.tree,'#fffbe0',.25),alpha:.7,source:src(lit)});
- }
+ groups.forEach(([tree,pts],k)=>{
+  ops.push({layer:LAYERS.trees,kind:'circles',fill:tree,stroke:style.family==='engraved'||style.family==='wash'||style.family==='survey'?style.treeDark:null,width:.25,minPx:.4,...(k?{}:{legend:'trees'}),source:src(pts)});
+  if(lod==='full'&&style.family!=='survey'){
+   const lit=new Float32Array(pts.length);
+   for(let i=0;i<pts.length;i+=3){lit[i]=pts[i]-pts[i+2]*.28*castX;lit[i+1]=pts[i+1]-pts[i+2]*.28*castY;lit[i+2]=pts[i+2]*.5;}
+   ops.push({layer:LAYERS.trees,kind:'circles',fill:mix(tree,'#fffbe0',.25),alpha:.7,source:src(lit)});
+  }
+ });
  return ops;
+}
+
+/* Trees [x, y, r, ...] by the colour each is drawn in: the style's own tree colour first,
+   then each of its season's tints (style.treeTints) for its share of them. */
+function treeGroups(style,points,origin){
+ const tints=style.treeTints||[];
+ if(!tints.length)return [[style.tree,points]];
+ const [ox,oy]=origin||[0,0],lists=tints.map(()=>[]),own=[];
+ for(let i=0;i+2<points.length;i+=3){
+  let u=(hash32(Math.round((points[i]+ox)*2),Math.round((points[i+1]+oy)*2),0x5ea5)&0xffff)/65536,k=0;
+  for(;k<tints.length;k++){if(u<tints[k][1])break;u-=tints[k][1];}
+  (k<tints.length?lists[k]:own).push(points[i],points[i+1],points[i+2]);
+ }
+ return [[style.tree,Float32Array.from(own)],...tints.map(([colour],k)=>[colour,Float32Array.from(lists[k])])].filter(([,pts])=>pts.length);
 }
 

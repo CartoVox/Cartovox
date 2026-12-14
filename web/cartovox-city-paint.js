@@ -48,6 +48,33 @@ const PAVED=new Set(['royal','main','town']);
 
 function enumCode(chunk,key,value){return chunk.enums[key].indexOf(value);}
 
+/* Circles [x, y, r, ...] widened by `by` metres. */
+function grow(points,by){const out=Float32Array.from(points);for(let k=2;k<out.length;k+=3)out[k]+=by;return out;}
+
+/**
+ * The corners where two or more of a chunk's streets (`items`) end together: a disc at
+ * each, as wide as the second widest street ending there (chunk-relative [x, y, r, ...]).
+ */
+function streetJoints(chunk,items){
+ const t=chunk.streets,ends=new Map();
+ const add=(v,i)=>{
+  const key=`${Math.round(t.coords[2*v]*10)},${Math.round(t.coords[2*v+1]*10)}`;
+  let end=ends.get(key);
+  if(!end)ends.set(key,end={x:t.coords[2*v],y:t.coords[2*v+1],widths:[]});
+  end.widths.push(t.width[i]);
+ };
+ for(const i of items){
+  if(t.offsets[i+1]-t.offsets[i]<2)continue;
+  add(t.offsets[i],i);add(t.offsets[i+1]-1,i);
+ }
+ const points=[];
+ for(const end of ends.values()){
+  if(end.widths.length<2)continue;
+  points.push(end.x,end.y,Math.max(1,Math.round(end.widths.sort((a,b)=>b-a)[1]*2)/2)/2);
+ }
+ return Float32Array.from(points);
+}
+
 /** The lamps along a chunk's high and main streets, 24 m apart: [x, y, r, ...] with r
     the pool of light's radius. Chunk-relative. */
 function streetLamps(chunk,visible){
@@ -107,7 +134,8 @@ function squareMonuments(chunk){
 }
 
 /* Date palms' dark crowns, as the desert's fields draw them (paintGround). */
-const palmStyle=style=>({...style,tree:mix(style.tree,style.treeDark,.45)});
+// Date palms keep their crowns the year round: no season's blossom or turning leaves.
+const palmStyle=style=>({...style,tree:mix(style.tree,style.treeDark,.45),treeTints:null});
 
 /* A desert town's yard trees: those near water, and one in four of the rest, chosen by
    where the tree stands so a tile and an export keep the same ones. */
@@ -255,18 +283,36 @@ export function paint(view,styleId,lod,box,extra={}){
    ops.push({layer:LAYERS.streetCasing,kind:'lines',stroke:style.ink,width:w+5,minPx:2,cap:'butt',source});
    ops.push({layer:LAYERS.streetCasing,kind:'lines',stroke:style.stone,width:w+4,minPx:1.4,cap:'butt',legend:'quays',source});
   }
+  // A street ends square: where it meets another its end lies on that street's middle,
+  // under its paving, and a lane that stops at a square stops at its edge. A round end
+  // stood out past a narrower street it met, or into the square, as a blob. Where
+  // street ends share a corner, a disc as wide as the second widest of them closes the
+  // wedge two square ends would leave, and no wider than the streets it joins.
+  const joints=streetJoints(chunk,[...groups.values()].flatMap(g=>g.list));
   for(const {width,isMajor,paved,list} of groups.values()){
    const source={chunk,cls:'streets',items:Uint32Array.from(list)};
    if(overview){
     // Drawn boldly: a dark casing and a light road at least three and two pixels wide.
     const high=width>=12;
-    ops.push({layer:LAYERS.streetCasing,kind:'lines',stroke:style.ink,width:width+4,minPx:isMajor?(high?4:3.2):1.8,cap:'round',alpha:isMajor?.9:.55,source});
-    ops.push({layer:LAYERS.streets,kind:'lines',stroke:style.road,width,minPx:isMajor?(high?2.4:1.8):.9,cap:'round',legend:'arterials',source});
+    ops.push({layer:LAYERS.streetCasing,kind:'lines',stroke:style.ink,width:width+4,minPx:isMajor?(high?4:3.2):1.8,cap:'butt',alpha:isMajor?.9:.55,source});
+    ops.push({layer:LAYERS.streets,kind:'lines',stroke:style.road,width,minPx:isMajor?(high?2.4:1.8):.9,cap:'butt',legend:'arterials',source});
     continue;
    }
-   if(close)ops.push({layer:LAYERS.streetCasing,kind:'lines',stroke:style.roadEdge,width:width+.8,minPx:1.5,cap:'round',alpha:.7,source});
-   ops.push({layer:LAYERS.streets,kind:'lines',stroke:style.road,width,minPx:isMajor?1.1:.75,cap:'round',legend:isMajor?'arterials':'streets',source});
-   if(full&&style.textures.ground)ops.push({layer:LAYERS.streetDetail,kind:'lines',texture:paved?'cobbles':'dirt',width,cap:'round',alpha:paved?1:.7,source});
+   if(close)ops.push({layer:LAYERS.streetCasing,kind:'lines',stroke:style.roadEdge,width:width+.8,minPx:1.5,cap:'butt',alpha:.7,source});
+   ops.push({layer:LAYERS.streets,kind:'lines',stroke:style.road,width,minPx:isMajor?1.1:.75,cap:'butt',legend:isMajor?'arterials':'streets',source});
+   if(full&&style.textures.ground)ops.push({layer:LAYERS.streetDetail,kind:'lines',texture:paved?'cobbles':'dirt',width,cap:'butt',alpha:paved?1:.7,source});
+  }
+  if(joints.length){
+   const origin=chunk.origin,at=pts=>({points:pts,origin});
+   // As wide on screen as the narrowest street drawn (their least widths in pixels).
+   if(overview){
+    ops.push({layer:LAYERS.streetCasing,kind:'circles',fill:style.ink,alpha:.55,minPx:1.8,source:at(grow(joints,2))});
+    ops.push({layer:LAYERS.streets,kind:'circles',fill:style.road,minPx:.9,source:at(joints)});
+   }else{
+    if(close)ops.push({layer:LAYERS.streetCasing,kind:'circles',fill:style.roadEdge,alpha:.7,minPx:1.5,source:at(grow(joints,.4))});
+    // No paving of their own: drawn over the streets' it doubled it in a ring.
+    ops.push({layer:LAYERS.streets,kind:'circles',fill:style.road,minPx:.75,source:at(joints)});
+   }
   }
   if(tracks.length){
    // The roads in, out over the fields: country roads of beaten earth, narrower than

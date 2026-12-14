@@ -122,7 +122,7 @@ export function mapFaces(stacks){
  return out;
 }
 
-function typography(family,ink,halo,{caps=true,italicWater=true,sans=false,script=false,display=null}={}){
+function typography(family,ink,halo,{caps=true,italicWater=true,sans=false,script=false,display=null,hue=c=>c}={}){
  // A script face is italic already: nothing of it is slanted again.
  const italic=value=>script?false:value;
  // A display face letters the quarters and the title only (`display`).
@@ -132,8 +132,9 @@ function typography(family,ink,halo,{caps=true,italicWater=true,sans=false,scrip
   street:{size:11,weight:400,italic:false,fill:ink,halo,haloPx:2.6,tracking:0},
   arterial:{size:12.5,weight:600,italic:false,fill:ink,halo,haloPx:3,tracking:.02},
   district:{size:15,weight:600,italic:false,fill:mix(ink,halo,.15),halo,haloPx:3,tracking:caps?.22:.04,caps,...shown},
-  water:{size:13,weight:400,italic:italic(italicWater),fill:mix(ink,'#1f5a78',.55),halo,haloPx:2.4,tracking:.12},
-  landmark:{size:10.5,weight:400,italic:italic(true),fill:ink,halo,haloPx:2.4,tracking:0},
+  water:{size:13,weight:400,italic:italic(italicWater),fill:mix(ink,hue('#1f5a78'),.55),halo,haloPx:2.4,tracking:.12},
+  // A church's or a mill's name: once 10.5 px, as small as a street's lettering in italic.
+  landmark:{size:12,weight:500,italic:italic(true),fill:ink,halo,haloPx:2.6,tracking:.01},
   title:{size:30,weight:700,italic:false,fill:ink,tracking:.14,caps,...shown},
   small:{size:11,weight:400,italic:false,fill:ink,tracking:.02},
  };
@@ -142,22 +143,29 @@ function typography(family,ink,halo,{caps=true,italicWater=true,sans=false,scrip
 /* ---- the hand-drawn styles ------------------------------------------------ */
 
 function base(id,label,c){
- // The colours every style has, derived where a style does not set them itself.
+ // The colours every style has, derived where a style does not set them itself: the
+ // greens, sands and browns below are the painted styles' own, and a palette that
+ // gives its own hue (`c.hue`, derive's) takes them in its colours.
+ const h=c.hue||(x=>x);
  const s={id,label,family:c.family||'painted',
   paper:c.paper,land:c.land,countryside:c.countryside||mix(c.land,c.paper,.25),water:c.water,
   waterDeep:c.waterDeep||darker(c.water,.18),waterLight:c.waterLight||lighter(c.water,.35),waterEdge:c.waterEdge||darker(c.water,.38),
-  bank:c.bank||mix(c.land,'#d9c48e',.55),road:c.road,roof:c.roof,roadEdge:c.roadEdge||darker(c.road,.35),ink:c.ink,
+  bank:c.bank||mix(c.land,h('#d9c48e'),.55),road:c.road,roof:c.roof,roadEdge:c.roadEdge||darker(c.road,.35),ink:c.ink,
   mass:c.mass||mix(c.roof,c.land,.42),lot:c.lot||mix(c.land,c.paper,.3),block:c.block||mix(c.land,c.road,.35),
-  green:c.green||mix(c.land,'#7f9e55',.4),tree:c.tree||mix(c.land,'#4f7a3a',.62),treeDark:c.treeDark||mix(c.land,'#2d4a26',.7),
-  shadow:c.shadow||rgba(darker(c.ink,.3),.28),hedge:c.hedge||mix(c.land,'#47693a',.55),
-  fields:c.fields||[mix(c.land,'#d8c37a',.45),mix(c.land,'#b9b46c',.35),mix(c.land,'#9db16a',.4),mix(c.land,'#c9b58c',.4),mix(c.land,'#8aa860',.3)],
-  wall:c.wall||mix(c.road,'#b8ad96',.5),wallInk:c.wallInk||c.ink,stone:c.stone||mix(c.road,'#a89f8c',.45),
-  timber:c.timber||'#8a6a48',boat:c.boat||'#7b5a3c',
+  green:c.green||mix(c.land,h('#7f9e55'),.4),tree:c.tree||mix(c.land,h('#4f7a3a'),.62),treeDark:c.treeDark||mix(c.land,h('#2d4a26'),.7),
+  shadow:c.shadow||rgba(darker(c.ink,.3),.28),hedge:c.hedge||mix(c.land,h('#47693a'),.55),
+  fields:c.fields||[mix(c.land,h('#d8c37a'),.45),mix(c.land,h('#b9b46c'),.35),mix(c.land,h('#9db16a'),.4),mix(c.land,h('#c9b58c'),.4),mix(c.land,h('#8aa860'),.3)],
+  wall:c.wall||mix(c.road,h('#b8ad96'),.5),wallInk:c.wallInk||c.ink,stone:c.stone||mix(c.road,h('#a89f8c'),.45),
+  // Jetties and boats: brown timber in a painted style; in an outline style (survey,
+  // black and white, blueprint) drawn as its buildings are, in its paper and ink, and in
+  // a tinted atlas pale, as its roofs are.
+  timber:c.timber||(c.buildings==='outline'?mix(c.paper,c.ink,.14):c.buildings==='tint'?mix(c.land,h('#8a6a48'),.4):h('#8a6a48')),
+  boat:c.boat||(c.buildings==='outline'?mix(c.paper,c.ink,.26):c.buildings==='tint'?mix(c.land,h('#7b5a3c'),.5):h('#7b5a3c')),
   // Country roads: beaten earth on the land's own colour (ink on a flat style's).
-  track:c.track||mix(c.land,c.family==='flat'?c.ink:'#8c6c46',.5),
+  track:c.track||mix(c.land,c.family==='flat'?c.ink:h('#8c6c46'),.5),
   wards:c.wards,
   materials:materialSet(c.materials),
-  relief:{shadow:c.reliefShadow||darker(c.ink,.2),light:c.reliefLight||'#fffaf0',strength:c.reliefStrength??1,contour:c.contour||mix(c.ink,'#8a6a3a',.4),contourAlpha:c.contourAlpha??.45,contours:c.contours||'detail'},
+  relief:{shadow:c.reliefShadow||darker(c.ink,.2),light:c.reliefLight||h('#fffaf0'),strength:c.reliefStrength??1,contour:c.contour||mix(c.ink,h('#8a6a3a'),.4),contourAlpha:c.contourAlpha??.45,contours:c.contours||'detail'},
   textures:{ground:true,roofs:true,water:'ripples',paper:'grain',hatch:false,...c.textures},
   buildings:c.buildings||'roofs',
   // A frame drawn round the sheet with the furniture (cartovox-city-furniture.js mapBorder).
@@ -169,15 +177,15 @@ function base(id,label,c){
  return s;
 }
 
-const WARDS=(land,road,roof,paper,ink,water)=>({
- residential:mix(land,roof,.1),market:mix(road,paper,.35),green:mix(land,'#7f9e55',.4),garden:mix(land,'#93a45c',.3),
+const WARDS=(land,road,roof,paper,ink,water,h=c=>c)=>({
+ residential:mix(land,roof,.1),market:mix(road,paper,.35),green:mix(land,h('#7f9e55'),.4),garden:mix(land,h('#93a45c'),.3),
  craft:mix(land,roof,.18),townhouse:mix(land,roof,.24),gentry:mix(land,paper,.22),manor:mix(land,paper,.3),
- temple:mix(paper,roof,.14),docks:mix(road,water,.22),slum:mix(land,ink,.12),toft:mix(land,'#a7b07a',.3),
- industry:mix(land,ink,.2),university:mix(paper,'#8c7a5a',.2),park:mix(land,'#7f9e55',.45),cemetery:mix(land,'#6f8a5a',.35),
- farm:mix(land,'#b9b46c',.3),suburb:mix(land,paper,.15),civic:mix(paper,roof,.2),barracks:mix(land,ink,.16),warehouse:mix(road,roof,.2),
+ temple:mix(paper,roof,.14),docks:mix(road,water,.22),slum:mix(land,ink,.12),toft:mix(land,h('#a7b07a'),.3),
+ industry:mix(land,ink,.2),university:mix(paper,h('#8c7a5a'),.2),park:mix(land,h('#7f9e55'),.45),cemetery:mix(land,h('#6f8a5a'),.35),
+ farm:mix(land,h('#b9b46c'),.3),suburb:mix(land,paper,.15),civic:mix(paper,roof,.2),barracks:mix(land,ink,.16),warehouse:mix(road,roof,.2),
  // The trades' quarters: tanyards brown, smithies sooty, the shambles a little red, the
  // guild halls a warm gilt among the market's paving.
- tannery:mix(land,'#7a5434',.24),smithy:mix(land,ink,.24),shambles:mix(land,'#a3473a',.2),guild:mix(paper,'#b48a3c',.24),
+ tannery:mix(land,h('#7a5434'),.24),smithy:mix(land,ink,.24),shambles:mix(land,h('#a3473a'),.2),guild:mix(paper,h('#b48a3c'),.24),
 });
 
 const HAND={
@@ -193,7 +201,8 @@ const HAND={
  engraved:base('engraved','Engraved',{family:'engraved',paper:'#e8d9b6',land:'#d3c9a3',countryside:'#d9cfac',water:'#9fb2b6',waterDeep:'#8ea4aa',road:'#e4d6b2',roof:'#a2765a',ink:'#4b3927',
   block:'#cdbf98',mass:'#a98d70',shadow:'rgba(60,44,28,.3)',
   wards:WARDS('#cfc49d','#e4d6b2','#a2765a','#e8d9b6','#4b3927','#9fb2b6'),
-  materials:{tile:'#a87757',slate:'#7b7a78',thatch:'#bca274',shingle:'#8b7358',lead:'#8d8f8e',copper:'#86a594',plaster:'#d9cba8',canvas:'#b89c74'},
+  // Its slate, lead and copper in the engraving's sepia: a cool blue-grey stood out of it.
+  materials:{tile:'#a87757',slate:'#83796b',thatch:'#bca274',shingle:'#8b7358',lead:'#8f8a80',copper:'#9a9f86',plaster:'#d9cba8',canvas:'#b89c74'},
   fields:['#d6c99a','#cdc08d','#c4c08f','#d9c8a2','#bdbf8c'],textures:{hatch:false,paper:'fibre'},
   type:typography(BOOK,'#3b2c1e','#ecdfc0',{display:CAPITALS})}),
  tabletop:base('tabletop','Tabletop',{paper:'#f6f1e4',land:'#c6d8b2',countryside:'#cfdfbc',water:'#8fc2da',waterDeep:'#74b0cf',road:'#ebe2cb',roof:'#c07a55',ink:'#3f3a33',
@@ -224,7 +233,7 @@ const HAND={
   road:'#ecdbb0',roadEdge:'#6a5437',roof:'#a77d55',ink:'#46311c',block:'#d4bd87',mass:'#b38c62',lot:'#dac38f',shadow:'rgba(70,49,28,.24)',
   bank:'#d8c38d',green:'#cbc38c',tree:'#9e9b63',treeDark:'#4d4728',hedge:'#7c7347',wall:'#a8936a',wallInk:'#3b2915',stone:'#c6ae80',track:'#b39668',boat:'#6e4f31',
   wards:{...WARDS('#d9c38c','#ecdbb0','#a77d55','#e9d6a7','#46311c','#bcc4ab'),market:'#e6d2a0',green:'#cdc58e',garden:'#cfc68f',temple:'#e2cf9e'},
-  materials:{tile:'#a67a53',slate:'#7d7563',thatch:'#bb9c62',shingle:'#8d6e4c',lead:'#8d8a7b',copper:'#839a7f',plaster:'#d8c293',canvas:'#b79a6c'},
+  materials:{tile:'#a67a53',slate:'#85775e',thatch:'#bb9c62',shingle:'#8d6e4c',lead:'#918a76',copper:'#9a9c7a',plaster:'#d8c293',canvas:'#b79a6c'},
   fields:['#dccb8f','#d3c588','#c9c288','#dac69a','#c4c085'],reliefShadow:'#46311c',reliefLight:'#f6ead0',reliefStrength:1.1,contour:'#7a5934',contourAlpha:.32,
   textures:{hatch:true,water:'lines',paper:'fibre'},border:'corners',
   type:typography(SCRIPT,'#3d2914','#ecdcb2',{caps:false,script:true})}),
@@ -265,20 +274,41 @@ const PALETTES={
 };
 const PALETTE_LABELS={default:'Default',classic:'Classic',parchment:'Parchment',blueprint:'Blueprint',bw:'Black and white',ink:'Ink',ancient:'Ancient',colour:'Colour',simple:'Simple'};
 
+const luma=colour=>{const p=parseColour(colour);return .299*p[0]+.587*p[1]+.114*p[2];};
+
+/**
+ * The hue a palette draws the painted styles' own greens, sands and browns in (fields,
+ * trees, hedges, gardens, banks, timber): each colour moved onto the palette's own ramp
+ * from its ink to its paper, by its lightness, as far as the palette is grey. A palette
+ * whose land is green keeps them as they are; black and white draws them in greys,
+ * blueprint in its blues, parchment and ancient half-way to their sepia. Before, every
+ * palette took them as they are: black and white and blueprint drew yellow and green
+ * fields and trees.
+ */
+export function paletteHue(paper,land,ink){
+ const green=paletteGreen(land);
+ if(green>=1)return c=>c;
+ const [dark,light]=luma(paper)<luma(ink)?[paper,ink]:[ink,paper],lo=luma(dark),hi=luma(light);
+ return c=>mix(mix(dark,light,Math.min(1,Math.max(0,(luma(c)-lo)/(hi-lo||1)))),c,green);
+}
+/* How much greener than its red and blue a palette's land must be to keep the painted
+   hues a little (GREEN_FROM), and wholly (GREEN_FROM + GREEN_SPAN), in 0-255 steps. */
+const GREEN_FROM=8,GREEN_SPAN=20;
+
 /** A whole style from a palette's six colours. Dark palettes (blueprint, night) keep
     their light ink and draw their relief light-on-dark. */
 export function derive(id,label,[paper,land,water,road,roof,ink]){
  const dark=parseColour(paper).slice(0,3).reduce((a,b)=>a+b,0)<300;
- const flat=id==='bw'||id==='blueprint';
- return base(id,label,{family:flat?'flat':'painted',paper,land,water,road,roof,ink,
-  wards:WARDS(land,road,roof,paper,ink,water),
+ const flat=id==='bw'||id==='blueprint',hue=paletteHue(paper,land,ink);
+ return base(id,label,{family:flat?'flat':'painted',paper,land,water,road,roof,ink,hue,
+  wards:WARDS(land,road,roof,paper,ink,water,hue),
   materials:flat
    ?{tile:roof,slate:mix(roof,ink,.15),thatch:mix(roof,paper,.25),shingle:mix(roof,ink,.08),lead:mix(roof,ink,.2),copper:mix(roof,water,.3),plaster:mix(roof,paper,.4),canvas:mix(roof,road,.3)}
-   :{tile:roof,slate:mix(roof,'#6d7480',.6),thatch:mix(roof,'#c9a862',.6),shingle:mix(roof,'#8a6a4a',.5),lead:mix(roof,'#8a929a',.75),copper:mix(roof,'#6fa596',.75),plaster:mix(paper,'#d8c7a5',.5),canvas:mix(roof,road,.4)},
+   :{tile:roof,slate:mix(roof,hue('#6d7480'),.6),thatch:mix(roof,hue('#c9a862'),.6),shingle:mix(roof,hue('#8a6a4a'),.5),lead:mix(roof,hue('#8a929a'),.75),copper:mix(roof,hue('#6fa596'),.75),plaster:mix(paper,hue('#d8c7a5'),.5),canvas:mix(roof,road,.4)},
   shadow:dark?'rgba(0,0,0,.35)':undefined,reliefLight:dark?lighter(land,.4):undefined,reliefShadow:dark?'#000000':undefined,
   textures:{paper:dark||flat?'none':'grain',roofs:!flat,ground:!flat,water:flat?'none':'ripples'},
   buildings:flat?'outline':'roofs',
-  type:typography(SERIF,ink,paper)});
+  type:typography(SERIF,ink,paper,{hue})});
 }
 
 export const STYLES={...HAND};
@@ -301,33 +331,53 @@ export function seasonOf(id){
 export function withSeason(base,season){return season&&season!=='summer'&&STYLES[`${base}@${season}`]?`${base}@${season}`:base;}
 
 /* A style in a season other than summer. Spring greens the fields and trees and brings
-   blossom; autumn turns the woods russet and the fields to stubble; winter lays snow on
-   the ground, the yards and the roofs, strips the trees bare and freezes the ponds and
-   lakes (style.ice). A dark style's snow is moonlit. */
+   blossom, to the orchards, to some of the trees in the yards and the woods and to the
+   gardens; autumn turns the woods and the town's trees russet and gold and the fields to
+   stubble; winter lays snow on the ground, the yards, the streets and the roofs, strips
+   the trees bare and freezes the ponds and lakes (style.ice). A dark style's snow is
+   moonlit; a style drawn in sepia (its land no green, its paper warm) has its snow in
+   its own paper's white, so an old map in winter stays an old map. Before, winter left
+   every street its summer sand, an old map's snow was a cold blue-white, and spring and
+   autumn showed in the fields only. */
 function seasonal(style,season){
  const dark=parseColour(style.paper).slice(0,3).reduce((a,b)=>a+b,0)<300;
  const out={...style,id:`${style.id}@${season}`,season};
- const wards=(colour,t)=>Object.fromEntries(Object.entries(style.wards).map(([ward,c])=>[ward,['green','garden','park','cemetery','farm','toft'].includes(ward)?mix(c,colour,t):c]));
+ const wards=(colour,t,only=GREEN_WARDS)=>Object.fromEntries(Object.entries(style.wards).map(([ward,c])=>[ward,only.includes(ward)?mix(c,colour,t):c]));
  if(season==='spring'){
-  const leaf='#9cc46a';
+  const leaf='#9cc46a',blossom=dark?'#b49aa8':'#f3d6df';
   return {...out,countryside:mix(style.countryside,'#c9dca0',.18),fields:style.fields.map((f,i)=>mix(f,i%2?leaf:'#c7d98c',.3)),
    green:mix(style.green,leaf,.3),tree:mix(style.tree,'#8fc05e',.35),treeDark:mix(style.treeDark,'#4f7a32',.2),hedge:mix(style.hedge,leaf,.25),
-   wards:wards(leaf,.22),blossom:dark?'#b49aa8':'#f3d6df'};
+   wards:{...wards(leaf,.22),garden:mix(mix(style.wards.garden,leaf,.22),blossom,.25)},lot:mix(style.lot,leaf,.1),blossom,
+   // A share of every stand of trees in flower, the yards' fruit trees among them.
+   treeTints:[[mix(blossom,style.tree,.15),.22]]};
  }
  if(season==='autumn'){
+  const gold=mix(style.tree,'#d2a23c',.6),russet=mix(style.tree,'#a8502a',.6);
   return {...out,countryside:mix(style.countryside,'#d2b57c',.22),fields:style.fields.map((f,i)=>mix(f,i%2?'#c79a52':'#d8b36a',.4)),
    green:mix(style.green,'#b39a55',.35),tree:mix(style.tree,'#b8742e',.55),treeDark:mix(style.treeDark,'#6b3d1c',.45),hedge:mix(style.hedge,'#8a6a3a',.4),
-   wards:wards('#c29a5c',.3)};
+   wards:wards('#c29a5c',.3),lot:mix(style.lot,'#c9a66a',.12),
+   // The leaves turn at their own pace: some trees gold, some russet, the rest still turning.
+   treeTints:[[gold,.32],[russet,.28]]};
  }
- const snow=dark?'#8a96a8':'#f1f4f7',k=dark?.45:.72;
+ const sepia=!dark&&paletteGreen(style.land)<.5&&warmth(style.paper)>=SEPIA_WARMTH;
+ const snow=dark?'#8a96a8':sepia?mix(style.paper,'#ffffff',.45):'#f1f4f7',k=dark?.45:.72;
  const roofs=Object.fromEntries(Object.entries(style.materials).map(([name,m])=>{const base=mix(m.base,snow,.6);return [name,{...m,base,shade:mix(m.shade,snow,.35),line:mix(m.line,snow,.15)}];}));
  return {...out,land:mix(style.land,snow,k),countryside:mix(style.countryside,snow,k),lot:mix(style.lot,snow,k*.85),block:mix(style.block,snow,k*.7),
+  // The streets are trodden snow, a little greyer than the yards; their kerbs still show.
+  road:mix(style.road,snow,k*.8),track:mix(style.track,snow,k*.55),bank:mix(style.bank,snow,k*.7),
   fields:style.fields.map(f=>mix(f,snow,k*1.05>1?1:k*1.05)),green:mix(style.green,snow,k),
   tree:mix(style.tree,dark?'#3a3430':'#7a6b5c',.65),treeDark:mix(style.treeDark,dark?'#1c1815':'#4a3e33',.5),hedge:mix(style.hedge,'#7a6e64',.5),
   wards:Object.fromEntries(Object.entries(style.wards).map(([ward,c])=>[ward,mix(c,snow,k*.75)])),
   roof:mix(style.roof,snow,.6),mass:mix(style.mass,snow,.45),materials:roofs,
   ice:mix(style.water,snow,.55),iceEdge:mix(style.waterEdge,snow,.3)};
 }
+/* The wards whose ground is grown: the season shows in them. */
+const GREEN_WARDS=['green','garden','park','cemetery','farm','toft'];
+/* How green a land colour is, 0 to 1 (paletteHue's reading). */
+function paletteGreen(land){const [r,g,b]=parseColour(land);return Math.min(1,Math.max(0,(g-(r+b)/2-GREEN_FROM)/GREEN_SPAN));}
+/* How much redder than blue a colour is, in 0-255 steps: a paper this warm is sepia's. */
+const warmth=colour=>{const [r,,b]=parseColour(colour);return r-b;};
+const SEPIA_WARMTH=20;
 // The hand-drawn and palette styles in spring, autumn and winter. A survey sheet and
 // the flat palettes (black and white, blueprint) draw no season.
 for(const id of STYLE_IDS){

@@ -194,6 +194,11 @@ function rangePlanes(cx,cy,w,d,u,v,form){
  ],ridge:[[r0,r1]],corners,along,L,S};
 }
 
+/* Where along its ridge a chimney stands, from the middle (0) to the gable (1): from
+   CHIMNEY_AT to CHIMNEY_AT + CHIMNEY_SPREAD; and the half-length past which a house may
+   have a stack at each end. */
+const CHIMNEY_AT=.62,CHIMNEY_SPREAD=.2,CHIMNEY_PAIR_L=5;
+
 /**
  * The operations for buildings `items` of an indexed chunk view at `lod`
  * ('buildings' or 'full'). ctx: {climate, core, reach, light}. `mpp`, the scale drawn at,
@@ -300,10 +305,18 @@ export function paintBuildings(view,items,style,lod,ctx,mpp=null){
    battlements(ring,merlons,walks);
   }
   if(full&&kind==='house'&&form!=='flat'&&h%3===0&&best.L>2.5){
-   const side=(h>>4)%2?1:-1,c=[best.cx+best.along[0]*best.L*.55*side,best.cy+best.along[1]*best.L*.55*side],s=.45;
-   const sq=(dx,dy)=>[[c[0]-s+dx,c[1]-s+dy],[c[0]+s+dx,c[1]-s+dy],[c[0]+s+dx,c[1]+s+dy],[c[0]-s+dx,c[1]+s+dy]];
-   if(light.shadows)chimneyShadows.push(sq(.7*castX,.7*castY));
-   chimneys.push(sq(0,0));
+   // A chimney stack stands towards a gable end, on the ridge or a little down one slope,
+   // turned with the house; a long house has one at each end. One square at the
+   // middle of every roof read as a map's pin.
+   const side=(h>>4)%2?1:-1,across=[-best.along[1],best.along[0]],s=.45;
+   const ends=best.L>CHIMNEY_PAIR_L&&(h>>6)%2?[side,-side]:[side];
+   for(const end of ends){
+    const k=end*best.L*(CHIMNEY_AT+((h>>8)&7)/7*CHIMNEY_SPREAD),off=((h>>12)%3-1)*best.S*.28;
+    const c=[best.cx+best.along[0]*k+across[0]*off,best.cy+best.along[1]*k+across[1]*off];
+    const sq=(dx,dy)=>[[-s,-s],[s,-s],[s,s],[-s,s]].map(([a,b])=>[c[0]+best.along[0]*a+across[0]*b+dx,c[1]+best.along[1]*a+across[1]*b+dy]);
+    if(light.shadows)chimneyShadows.push(sq(.7*castX,.7*castY));
+    chimneys.push(sq(0,0));
+   }
   }
  }
  const rings=list=>({rings:list,origin});

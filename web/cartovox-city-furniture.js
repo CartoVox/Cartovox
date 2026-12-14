@@ -53,23 +53,75 @@ export function scaleBar({x,y,mpp,unit=1,units='metric',style,family}){
  return {ops,width:px+measureEm(label)*11*unit,height:h+22*unit};
 }
 
-/** An eight-pointed compass rose; north_rad turns it (0 is north up the sheet). */
+/** The compass a style draws, by its family: an engraver's sixteen-pointed rose with a
+    ring of degrees (engraved, old map), a surveyor's plain north arrow (survey, blueprint,
+    black and white, plan), an atlas's four-pointed star (atlas, ink and wash, night), and
+    the painted eight-pointed rose (the rest). One rose in every style read as a stamp. */
+export function compassKind(style){
+ const family=style?.family;
+ return family==='engraved'?'engraved':family==='survey'||family==='flat'||family==='plan'?'arrow':family==='atlas'||family==='wash'||family==='night'?'star':'rose';
+}
+
+/** A compass rose in `style`'s kind (compassKind); north_rad turns it (0 is north up the sheet). */
 export function compassRose({cx,cy,size,northRad=0,style,family,north='N'}){
- const ops=[],dark=[],light=[],ring=[];
+ const ops=[],dark=[],light=[],kind=compassKind(style);
  const rot=(r,a)=>{const b=a+northRad;return [cx+Math.sin(b)*r,cy-Math.cos(b)*r];};
- for(let k=0;k<8;k++){
-  const a=k*Math.PI/4,long=k%2===0,r=long?size:size*.55,w=long?size*.16:size*.12;
+ const circle=(r,n=64)=>Array.from({length:n},(_,k)=>rot(r,k/n*2*Math.PI));
+ // A point of the rose: its left half dark and its right light, or the other way about.
+ const point=(a,r,w,flip)=>{
   const tip=rot(r,a),left=rot(w,a-Math.PI/2),right=rot(w,a+Math.PI/2),centre=[cx,cy];
-  (long?dark:light).push([centre,left,tip]);
-  (long?light:dark).push([centre,tip,right]);
+  (flip?light:dark).push([centre,left,tip]);
+  (flip?dark:light).push([centre,tip,right]);
+ };
+ const spec={...style.type.small,weight:700,fill:style.ink};
+ const letter=(r,px)=>{const n=rot(r,0);return {layer:LAYERS.labels,kind:'text',items:[{...text(north,n[0],n[1],px,spec,family),angle:northRad}],source:{rings:[]}};};
+ const points=()=>{
+  ops.push({layer:LAYERS.labels,kind:'polygons',fill:style.ink,source:{rings:dark}});
+  ops.push({layer:LAYERS.labels,kind:'polygons',fill:style.paper,stroke:style.ink,width:size*.025,source:{rings:light}});
+ };
+ if(kind==='arrow'){
+  // A needle: north half dark, south half open, through a small ring.
+  const tip=rot(size*.95,0),tail=rot(size*.7,Math.PI),l=rot(size*.2,-Math.PI/2),r=rot(size*.2,Math.PI/2),centre=[cx,cy];
+  ops.push({layer:LAYERS.labels,kind:'circles',fill:style.paper,alpha:.7,source:{points:Float32Array.of(cx,cy,size*.42)}});
+  ops.push({layer:LAYERS.labels,kind:'polygons',stroke:style.ink,width:size*.03,source:{rings:[circle(size*.32)]}});
+  ops.push({layer:LAYERS.labels,kind:'polygons',fill:style.paper,stroke:style.ink,width:size*.03,source:{rings:[[centre,l,tail,r]]}});
+  ops.push({layer:LAYERS.labels,kind:'polygons',fill:style.ink,stroke:style.ink,width:size*.03,source:{rings:[[centre,l,tip,r]]}});
+  ops.push(letter(size*1.2,size*.34));
+  return ops;
  }
- for(let k=0;k<48;k++)ring.push(rot(size*.62,k/48*2*Math.PI));
+ if(kind==='star'){
+  // Four long points and four short between, in one ring, on a pale disc.
+  for(let k=0;k<4;k++)point(k*Math.PI/2,size,size*.2,false);
+  for(let k=0;k<4;k++)point(Math.PI/4+k*Math.PI/2,size*.42,size*.12,true);
+  ops.push({layer:LAYERS.labels,kind:'circles',fill:style.paper,alpha:.7,source:{points:Float32Array.of(cx,cy,size*1.08)}});
+  ops.push({layer:LAYERS.labels,kind:'polygons',stroke:style.ink,width:size*.025,alpha:.8,source:{rings:[circle(size*.72)]}});
+  points();
+  ops.push(letter(size*1.22,size*.3));
+  return ops;
+ }
+ if(kind==='engraved'){
+  // Sixteen points in three lengths inside a double ring ticked every ten degrees.
+  for(let k=0;k<16;k++){
+   const a=k*Math.PI/8,len=k%4===0?size:k%2===0?size*.66:size*.44,w=k%4===0?size*.15:size*.09;
+   point(a,len,w,k%4!==0&&k%2===0);
+  }
+  const ticks=[];
+  for(let k=0;k<36;k++){const a=k/36*2*Math.PI;ticks.push([rot(size*.78,a),rot(size*(k%9===0?.9:.84),a)]);}
+  ops.push({layer:LAYERS.labels,kind:'circles',fill:style.paper,alpha:.82,source:{points:Float32Array.of(cx,cy,size*1.12)}});
+  ops.push({layer:LAYERS.labels,kind:'polygons',stroke:style.ink,width:size*.03,source:{rings:[circle(size*.78),circle(size*.9)]}});
+  ops.push({layer:LAYERS.labels,kind:'lines',stroke:style.ink,width:size*.02,source:{rings:ticks}});
+  points();
+  ops.push(letter(size*1.22,size*.32));
+  return ops;
+ }
+ for(let k=0;k<8;k++){
+  const long=k%2===0;
+  point(k*Math.PI/4,long?size:size*.55,long?size*.16:size*.12,!long);
+ }
  ops.push({layer:LAYERS.labels,kind:'circles',fill:style.paper,alpha:.82,source:{points:Float32Array.of(cx,cy,size*1.12)}});
- ops.push({layer:LAYERS.labels,kind:'polygons',stroke:style.ink,width:size*.03,source:{rings:[ring]}});
- ops.push({layer:LAYERS.labels,kind:'polygons',fill:style.ink,source:{rings:dark}});
- ops.push({layer:LAYERS.labels,kind:'polygons',fill:style.paper,stroke:style.ink,width:size*.025,source:{rings:light}});
- const n=rot(size*1.0+size*.22,0),spec={...style.type.small,weight:700,fill:style.ink};
- ops.push({layer:LAYERS.labels,kind:'text',items:[{...text(north,n[0],n[1],size*.3,spec,family),angle:northRad}],source:{rings:[]}});
+ ops.push({layer:LAYERS.labels,kind:'polygons',stroke:style.ink,width:size*.03,source:{rings:[circle(size*.62,48)]}});
+ points();
+ ops.push(letter(size*1.22,size*.3));
  return ops;
 }
 

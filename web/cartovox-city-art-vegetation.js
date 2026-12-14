@@ -246,6 +246,14 @@ function smoothNoise(salt,u,v){
  return top+(bottom-top)*sv;
 }
 
+/* A smooth step from 0 at s = -1 to 1 at s = 1. */
+const ramp=s=>{const f=Math.min(1,Math.max(0,(s+1)/2));return f*f*(3-2*f);};
+/* Where a city that fills its sheet has its farmland give out towards the sheet's edge,
+   in metres from the town, and how far either side of that it comes in. */
+const SHEET_FROM_M=300,SHEET_RAMP_M=100;
+/* How far inside its sheet a town with room round it has its farmland end, and how far
+   either side of that the fields give out. */
+const SHORT_M=80,SHORT_RAMP_M=40;
 /* A parcel's side round a city; a village's are smaller, in step with its own size. */
 const CELL_MAX=220,CELL_MIN=120;
 /** The most parcels a sheet with no town on it yet (a sketch drawn before the first plan)
@@ -270,13 +278,6 @@ function fadeFor(s){
  for(let k=0;k<50;k++){const m=(lo+hi)/2;if(m*m*(3-2*m)<s)lo=m;else hi=m;}
  return .75*(lo+hi)/2;
 }
-/* The farmland's fraying edge in bands of one eighth of the country's colour each:
-   countryside()'s t where each band ends (the last at the farmland's edge, t 1), and the
-   fade each band is drawn at. */
-const FRAY_BANDS=Array.from({length:9},(_,k)=>({
- end:k<8?.5+.5*fadeFor((k+.5)/8):1,fade:fadeFor(k/8),
-}));
-
 /* The part of a convex polygon whose values (one a corner, linear along its sides) lie in
    [lo, hi): clipped at each level where a side crosses it. */
 function clipBand(points,values,lo,hi){
@@ -298,63 +299,210 @@ function clipBand(points,values,lo,hi){
  return ring.map(p=>[p[0],p[1]]);
 }
 
-/* The side of the cells a fraying parcel is read in: about the smallest piece the
-   farmland's edge split parcels down to before. */
-const FRAY_CELL=30;
+/* ---- the farmland's fade into open country ----------------------------------------- */
 
-/* A parcel at the farmland's fraying edge, cut into the bands of FRAY_BANDS along the
-   lines where its reach (`ts`: its four corners', then its centre's; `reachOf(point)`
-   anywhere else) crosses each band's end, so the fields fade out along the farmland's
-   own wandering edge rather than in a staircase of small squares. The parcel is read in
-   cells about FRAY_CELL across, and each cell's band pieces lie between the lines where
-   the reach crosses their two ends, so no two pieces share ground; a cell whose corners
-   cross one of those levels more than once round it (a saddle, where the lines would
-   cross) is cut as four triangles about its centre instead, in each of which the reach
-   runs flat. A run of cells along a row wholly in one band is one piece. [{ring, fade}] */
-function frayPieces(c,ts,reachOf){
- const bandOf=t=>FRAY_BANDS.findIndex(b=>t<b.end);
- const bands=ts.map(bandOf);
- if(bands.every(b=>b===bands[0])){
-  return bands[0]<0?[]:[{ring:c,fade:FRAY_BANDS[bands[0]].fade}];
- }
- const pieces=[];
- const cut=(points,values)=>FRAY_BANDS.forEach((band,k)=>{
-  const ring=clipBand(points,values,k?FRAY_BANDS[k-1].end:-Infinity,band.end);
-  if(ring&&ringArea(ring)>.5)pieces.push({ring,fade:band.fade});
- });
- const side=Math.max(...c.map((p,i)=>Math.hypot(c[(i+1)%4][0]-p[0],c[(i+1)%4][1]-p[1])));
- const n=Math.max(1,Math.min(8,Math.ceil(side/FRAY_CELL)));
- const lerp=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
- const at=(a,b)=>lerp(lerp(c[0],c[1],a/n),lerp(c[3],c[2],a/n),b/n);
- // The reach at every cell corner, the parcel's own corners as they were read.
- const v=[];
- for(let b=0;b<=n;b++)for(let a=0;a<=n;a++){
-  const corner=a%n===0&&b%n===0?(a?b?2:1:b?3:0):-1;
-  v.push(corner>=0?ts[corner]:reachOf(at(a,b)));
- }
- const value=(a,b)=>v[b*(n+1)+a];
- for(let b=0;b<n;b++){
-  let run=-1,from=0;
-  const flush=a=>{
-   if(run>=0)pieces.push({ring:[at(from,b),at(a,b),at(a,b+1),at(from,b+1)],fade:FRAY_BANDS[run].fade});
-   run=-1;
-  };
-  for(let a=0;a<n;a++){
-   const corners=[value(a,b),value(a+1,b),value(a+1,b+1),value(a,b+1)],own=corners.map(bandOf);
-   if(own.every(k=>k===own[0])){
-    if(own[0]!==run){flush(a);if(own[0]>=0){run=own[0];from=a;}}
-    continue;
+/** How far the farmland's colour has given way to the country's at reach `t`
+    (countryside()'s t: 0.5 where the fade starts, 1 at the farmland's edge), 0 to 1:
+    a smooth step, gone by three quarters of the way. */
+export function washEase(t){
+ const f=Math.min(1,Math.max(0,(t-.5)/.5)/.75);
+ return f*f*(3-2*f);
+}
+/** The washes of the country's colour the farmland fades out under, laid one over the
+    other: after the k-th of them the country's colour stands at k / WASH_STEPS. */
+export const WASH_STEPS=8;
+/* The reach at which each wash begins: where washEase reaches the middle of its step. */
+const WASH_LEVELS=Array.from({length:WASH_STEPS},(_,k)=>.5+.5*fadeFor((k+.5)/WASH_STEPS));
+/* How much further out (in reach) an orchard's or a wood's trees are thinned than its
+   field is washed. */
+const TREES_AHEAD=.08;
+/* The most lattice points a side the washes are read on: a metropolis's sheet is read
+   coarser, a village's at a sixth of a parcel. */
+const WASH_NODES=360;
+/* A value past every level, for the ring of points round the read: the washes' outlines
+   close on the edge of the ground, not past it. */
+const WASH_PAST=1e6;
+
+/**
+ * The closed outlines where `values` (a (cols x rows) lattice at xs[i], ys[j]) crosses
+ * `level`, by marching squares, each crossing placed on its lattice side by linear
+ * interpolation: the lattice is ringed with values past `level`, so every outline closes.
+ * A saddle is read from its cell's mean. Smoothed once (Chaikin), so the outline is a
+ * hand's curve rather than a lattice's kinks. [[x, y], ...] rings.
+ */
+function isoRings(values,xs,ys,level){
+ const cols=xs.length,rows=ys.length,high=(i,j)=>values[j*cols+i]>=level;
+ // Crossings on the lattice's sides: horizontal side (i, j) between (i, j) and (i+1, j)
+ // is H = j*cols+i, vertical side (i, j) between (i, j) and (i, j+1) is V = N+j*cols+i.
+ const N=cols*rows,link=new Int32Array(4*N).fill(-1);
+ const join=(a,b)=>{link[2*a+(link[2*a]<0?0:1)]=b;link[2*b+(link[2*b]<0?0:1)]=a;};
+ for(let j=0;j+1<rows;j++)for(let i=0;i+1<cols;i++){
+  const a=high(i,j),b=high(i+1,j),c=high(i+1,j+1),d=high(i,j+1);
+  const code=(a?1:0)|(b?2:0)|(c?4:0)|(d?8:0);
+  if(code===0||code===15)continue;
+  const top=j*cols+i,bottom=(j+1)*cols+i,left=N+j*cols+i,right=N+j*cols+i+1;
+  switch(code){
+   case 1:case 14:join(left,top);break;
+   case 2:case 13:join(top,right);break;
+   case 4:case 11:join(right,bottom);break;
+   case 8:case 7:join(bottom,left);break;
+   case 3:case 12:join(left,right);break;
+   case 6:case 9:join(top,bottom);break;
+   default:{
+    // A saddle: two outlines through the cell, parted as its middle falls.
+    const mid=(values[j*cols+i]+values[j*cols+i+1]+values[(j+1)*cols+i+1]+values[(j+1)*cols+i])/4>=level;
+    if((code===5)===mid){join(top,right);join(bottom,left);}
+    else{join(left,top);join(right,bottom);}
    }
-   flush(a);
-   const cell=[at(a,b),at(a+1,b),at(a+1,b+1),at(a,b+1)];
-   const saddle=FRAY_BANDS.some(({end})=>corners.filter((t,i)=>(t<end)!==(corners[(i+1)%4]<end)).length>2);
-   if(!saddle){cut(cell,corners);continue;}
-   const centre=lerp(lerp(cell[0],cell[1],.5),lerp(cell[3],cell[2],.5),.5),middle=reachOf(centre);
-   for(let i=0;i<4;i++)cut([centre,cell[i],cell[(i+1)%4]],[middle,corners[i],corners[(i+1)%4]]);
   }
-  flush(n);
  }
- return pieces;
+ const at=e=>{
+  if(e<N){
+   const j=Math.floor(e/cols),i=e-j*cols,va=values[e],vb=values[e+1],s=(level-va)/(vb-va);
+   return [xs[i]+(xs[i+1]-xs[i])*s,ys[j]];
+  }
+  const k=e-N,j=Math.floor(k/cols),i=k-j*cols,va=values[k],vb=values[k+cols],s=(level-va)/(vb-va);
+  return [xs[i],ys[j]+(ys[j+1]-ys[j])*s];
+ };
+ const seen=new Uint8Array(2*N),rings=[];
+ for(let e=0;e<2*N;e++){
+  if(seen[e]||link[2*e]<0)continue;
+  const ring=[];
+  let prev=-1,cur=e;
+  while(cur>=0&&!seen[cur]){
+   seen[cur]=1;ring.push(at(cur));
+   const next=link[2*cur]!==prev?link[2*cur]:link[2*cur+1];
+   prev=cur;cur=next;
+  }
+  if(ring.length<3)continue;
+  const smooth=[];
+  for(let k=0;k<ring.length;k++){
+   const p=ring[k],q=ring[(k+1)%ring.length];
+   smooth.push([.75*p[0]+.25*q[0],.75*p[1]+.25*q[1]],[.25*p[0]+.75*q[0],.25*p[1]+.75*q[1]]);
+  }
+  rings.push(smooth);
+ }
+ return rings;
+}
+
+/**
+ * The washes the farmland fades out under, over `domain` ([x0, y0, x1, y1], the ground
+ * it is drawn on), from `reach(x, y)` (countryside()'s t), read on a lattice about
+ * `step` metres apart: {domain, steps: [{alpha, rings: [{ring, box}]}]}. Wash k fills
+ * the domain where the reach is past WASH_LEVELS[k] (the domain, less the rings, by the
+ * even-odd rule), at the alpha that brings the country's colour to (k + 1) / WASH_STEPS.
+ * Before, the fade was cut into the fields themselves, in pieces read on a 30 m grid:
+ * its tints stepped in squares at every zoom.
+ */
+function farmlandWash(domain,reach,step){
+ const [x0,y0,x1,y1]=domain,w=x1-x0,h=y1-y0;
+ if(!(w>0&&h>0))return null;
+ const g=Math.max(step,Math.max(w,h)/WASH_NODES),nx=Math.max(1,Math.ceil(w/g)),ny=Math.max(1,Math.ceil(h/g));
+ // The lattice fits the domain exactly, ringed by one point past it each way.
+ const xs=[x0-w/nx,...Array.from({length:nx+1},(_,i)=>x0+w*i/nx),x1+w/nx];
+ const ys=[y0-h/ny,...Array.from({length:ny+1},(_,j)=>y0+h*j/ny),y1+h/ny];
+ const cols=xs.length,rows=ys.length,values=new Float64Array(cols*rows);
+ let lo=Infinity;
+ for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+  const ring=i===0||j===0||i===cols-1||j===rows-1,v=ring?WASH_PAST:reach(xs[i],ys[j]);
+  values[j*cols+i]=v;
+  if(v<lo)lo=v;
+ }
+ // No farmland at all: nothing fades.
+ if(!(lo<WASH_LEVELS[WASH_STEPS-1]))return null;
+ const steps=WASH_LEVELS.map((level,k)=>({alpha:1/(WASH_STEPS-k),rings:isoRings(values,xs,ys,level).map(ring=>({ring,box:ringBox(ring)}))}));
+ return {domain,steps};
+}
+
+/* A polygon cut to a box (Sutherland-Hodgman): good for a fill, even of a concave one. */
+function clipToBox(ring,box){
+ let out=ring;
+ for(const [axis,limit,keepAbove] of [[0,box[0],true],[0,box[2],false],[1,box[1],true],[1,box[3],false]]){
+  if(out.length<3)return null;
+  const next=[],inside=p=>keepAbove?p[axis]>=limit:p[axis]<=limit;
+  for(let i=0;i<out.length;i++){
+   const a=out[i],b=out[(i+1)%out.length],ia=inside(a),ib=inside(b);
+   if(ia)next.push(a);
+   if(ia!==ib){
+    const s=(limit-a[axis])/(b[axis]-a[axis]),p=[a[0]+(b[0]-a[0])*s,a[1]+(b[1]-a[1])*s];
+    p[axis]=limit;next.push(p);
+   }
+  }
+  out=next;
+ }
+ return out.length>=3?out:null;
+}
+
+/**
+ * The farmland's washes inside `box` as fills of `colour` (paint operations, frame
+ * metres, on `layer`): one a step, the ground inside the box less its outlines, cut to
+ * the box so a tile traces only its own part of them.
+ */
+export function washOps(wash,box,colour,layer){
+ if(!wash)return [];
+ const [dx0,dy0,dx1,dy1]=wash.domain,pad=2;
+ const cut=[Math.max(box[0]-pad,dx0),Math.max(box[1]-pad,dy0),Math.min(box[2]+pad,dx1),Math.min(box[3]+pad,dy1)];
+ if(!(cut[2]>cut[0]&&cut[3]>cut[1]))return [];
+ const meetsCut=b=>b[0]<=cut[2]&&b[2]>=cut[0]&&b[1]<=cut[3]&&b[3]>=cut[1];
+ const rect=[[cut[0],cut[1]],[cut[2],cut[1]],[cut[2],cut[3]],[cut[0],cut[3]]];
+ const ops=[];
+ for(const {alpha,rings} of wash.steps){
+  const holes=[];
+  for(const {ring,box:b} of rings){
+   if(!meetsCut(b))continue;
+   const inside=b[0]>=cut[0]&&b[2]<=cut[2]&&b[1]>=cut[1]&&b[3]<=cut[3];
+   const part=inside?ring:clipToBox(ring,cut);
+   if(part)holes.push(part);
+  }
+  ops.push({layer,kind:'polygons',fill:colour,...(alpha<1?{alpha}:{}),source:{rings:[rect]},...(holes.length?{holes}:{})});
+ }
+ return ops;
+}
+
+/**
+ * The fields of a countryside (`land`, countryside()'s) as a drawing with no washes
+ * shows them: each cut where the farmland's fade passes `ease` (0 to 1), so they end
+ * along the farmland's own wandering edge, and those wholly past it dropped. A field's
+ * ring is cut on the straight line its corners' reach crosses that level along, as
+ * fields are convex. [{...plot, ring, box}]
+ */
+export function fieldsShortOf(land,ease=.5){
+ if(!land?.wash||typeof land.reachAt!=='function')return land?.plots||[];
+ const level=.5+.5*fadeFor(ease),out=[];
+ for(const plot of land.plots){
+  const values=plot.ring.map(p=>land.reachAt(p[0],p[1]));
+  if(values.every(v=>v<level)){out.push(plot);continue;}
+  const ring=clipBand(plot.ring,values,-Infinity,level);
+  if(ring&&ringArea(ring)>=1)out.push({...plot,ring,box:ringBox(ring)});
+ }
+ return out;
+}
+
+/** The share of the country's colour the washes lay at (x, y), 0 to 1, from the washes
+    themselves (`wash`, countryside()'s), as the even-odd fill reads them. */
+export function washAt(wash,x,y){
+ if(!wash)return 0;
+ const [x0,y0,x1,y1]=wash.domain;
+ if(x<x0||x>x1||y<y0||y>y1)return 0;
+ let shown=0;
+ for(const {alpha,rings} of wash.steps){
+  let inside=true;
+  for(const {ring,box} of rings)if(x>=box[0]&&x<=box[2]&&y>=box[1]&&y<=box[3]&&pointInRing(x,y,ring))inside=!inside;
+  if(inside)shown+=(1-shown)*alpha;
+ }
+ return shown;
+}
+
+/* A river drawn as a line, as the ground it covers: its centreline widened to its width. */
+function riverRibbon(body){
+ const c=body.centreline;
+ if(!Array.isArray(c)||c.length<2)return null;
+ const half=Math.max(1,(Number(body.width_m)||10)/2),left=[],right=[];
+ for(let i=0;i<c.length;i++){
+  const a=c[Math.max(0,i-1)],b=c[Math.min(c.length-1,i+1)],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;
+  left.push([c[i][0]-dy/l*half,c[i][1]+dx/l*half]);right.push([c[i][0]+dy/l*half,c[i][1]-dx/l*half]);
+ }
+ return [...left,...right.reverse()];
 }
 
 /** The city's high roads as polylines, for the farmland to follow out along them. A
@@ -662,24 +810,30 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
   const k=`${Math.round(x)},${Math.round(y)}`;
   let found=memo.get(k);
   if(found)return found;
+  found=reachOf(x,y);
+  memo.set(k,found);
+  return found;
+ };
+ function reachOf(x,y){
   const d=rings.length||keepOff.length?gap(x,y):reach*.5;
   const road=roadGap?Math.min(band,roadGap(x,y)):band;
   const along=1+.6*Math.max(0,1-road/band)**(1+roomy);
   const steep=field.slopeAt&&onGrid(x,y)?Math.max(0,field.slopeAt([x,y])-.1)*2.5:0;
   // A city that fills its sheet: towards the sheet's edge its farmland gives out too, by
   // how far a point is from the town against how far from the sheet's edge.
-  const sheet=roomy<1&&d>=300?(1-roomy)*d/(d+edgeOf(x,y)+1)/(.82*fray(y,x)):0;
+  // It comes in by degrees from about 300 m out: begun at once there, it stepped the
+  // reach from the farmland's middle to past its edge, and the fields ended in a hard
+  // line the washes could not soften.
+  const sheet=roomy<1&&d>=SHEET_FROM_M-SHEET_RAMP_M?ramp((d-SHEET_FROM_M)/SHEET_RAMP_M)*(1-roomy)*d/(d+edgeOf(x,y)+1)/(.82*fray(y,x)):0;
   // A town with room round it has its farmland end short of the sheet, even out along a
   // high road: a street village lies along its road, and its fields strung out along it
-  // ran off both ends of the sheet.
-  const short=roomy>=1&&edgeOf(x,y)<80&&!clearing?1:0;
+  // ran off both ends of the sheet. It ends about 80 m in, by degrees.
+  const short=roomy>=1&&!clearing?ramp((SHORT_M-edgeOf(x,y))/SHORT_RAMP_M):0;
   let t=open?steep:Math.max(d/(reach*along*fray(x,y)),sheet,short)+steep;
   // An assart's fields are farmed ground out in the woods.
   for(const a of assarts){const g=Math.hypot(x-a.at[0],y-a.at[1])/(a.r*fray(y,x));if(g<1)t=Math.min(t,.55+.4*g+steep);}
-  found={d,t};
-  memo.set(k,found);
-  return found;
- };
+  return {d,t};
+ }
  const parcels=[],plots=[],trees=[];
  const lerp=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
  const fits=c=>{
@@ -687,9 +841,31 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
   return [...c,centre,lerp(c[0],c[1],.5),lerp(c[1],c[2],.5),lerp(c[2],c[3],.5),lerp(c[3],c[0],.5)].every(p=>onGrid(p[0],p[1])&&outside(p[0],p[1])&&!field.isWet(p)&&!field.isSalt?.(p));
  };
  const quads=[],woods=[];
+ // How far a point stands inside the ground a field may take, in metres (under 0: in the
+ // town, on the glacis, in the water or on a salt flat, or off the grid): signed
+ // distances to the town's edge, the water's and the grid's.
+ const wetRings=[...field.water.map(body=>body.polygon||riverRibbon(body)),...(field.salt||[]).map(body=>body.polygon)].filter(r=>Array.isArray(r)&&r.length>=3);
+ const wetGap=wetRings.length?distanceField(wetRings,true,pad,CELL/5):null;
+ const groundRoom=p=>{
+  const [x,y]=p,town=rings.length||keepOff.length?(outside(x,y)?1:-1)*gap(x,y):Infinity;
+  const water=wetGap?(field.isWet(p)||field.isSalt?.(p)?-1:1)*wetGap(x,y):Infinity;
+  return Math.min(town,water,x-fx[0],fx[0]+fx[2]-x,y-fx[1],fx[1]+fx[3]-y);
+ };
+ // The smallest piece a cut field keeps, in square metres.
+ const CUT_MIN_M2=4;
+ // The part of a small parcel on that ground: cut along the straight line its corners'
+ // distances cross 0 at. Before, a small parcel the town or the shore touched was
+ // dropped whole, and the fields stopped short of them in a staircase of squares.
+ const onGround=c=>{
+  const values=c.map(groundRoom);
+  if(values.every(v=>v>=0))return c;
+  const ring=clipBand(c,values,0,Infinity);
+  return ring&&ringArea(ring)>=CUT_MIN_M2?ring:null;
+ };
  // A parcel the town's edge or the farmland's edge cuts is split in four, and a quarter
- // still cut in four again, down to a parcel about 30 m across: the fields run up to the
- // houses, and fray out at their far edge, rather than stopping a whole parcel short.
+ // still cut in four again, down to a parcel about 30 m across, the last of them cut to
+ // the ground: the fields run up to the houses and the shore, and fray out at their far
+ // edge, rather than stopping a whole parcel short.
  const split=(c,key,depth)=>{
   const centre=[(c[0][0]+c[2][0])/2,(c[0][1]+c[2][1])/2];
   const ts=[...c,centre].map(p=>reachAt(p[0],p[1]).t);
@@ -706,10 +882,14 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
   const crosses=level=>Math.min(...ts)<level&&Math.max(...ts)>=level;
   const fraying=depth<2&&!clearing&&(crosses(HEDGED_T)||crosses(TINTED_T))||clearing&&depth<2&&crosses(1);
   if(fits(c)&&(farmed&&!fraying||depth>=2)){
-   if(farmed||ts[4]<1||clearing)quads.push({c,key,small:depth>=2,ts});
+   if(farmed||ts[4]<1||clearing)quads.push({c,ring:c,key,small:depth>=2,ts});
    return;
   }
-  if(depth>=3)return;
+  if(depth>=3){
+   const ring=(farmed||ts[4]<1||clearing)&&onGround(c);
+   if(ring)quads.push({c,ring,key,small:true,ts,cut:ring!==c});
+   return;
+  }
   const m=(s,t)=>lerp(lerp(c[0],c[1],s),lerp(c[3],c[2],s),t);
   for(const [a,b] of [[0,0],[1,0],[0,1],[1,1]]){
    const q=[m(a/2,b/2),m((a+1)/2,b/2),m((a+1)/2,(b+1)/2),m(a/2,(b+1)/2)];
@@ -723,16 +903,25 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
   if(b[2]<ex||b[0]>ex+ew||b[3]<ey||b[1]>ey+eh)continue;
   split(c,[i,j,77],0);
  }
- for(const {c,key,small,ts} of quads){
+ // The middle of the quarter of a lattice parcel a small piece was split from (its key's
+ // first three: the parcel's lattice place and the quarter).
+ const quarterMiddle=key=>{
+  const [i,j,q]=key,p=[node(i,j),node(i+1,j),node(i+1,j+1),node(i,j+1)],a=(q-78)%2,b=(q-78)>>1;
+  return lerp(lerp(p[0],p[1],(a+.5)/2),lerp(p[3],p[2],(a+.5)/2),(b+.5)/2);
+ };
+ for(const {c,ring,key,small,ts,cut} of quads){
+  let own=ring;
   const centre=[(c[0][0]+c[2][0])/2,(c[0][1]+c[2][1])/2];
-  const {d,t}=reachAt(centre[0],centre[1]);
-  if(d<4)continue;
-  // A small piece takes the use and colour of the quarter it was split from, so a field
-  // frayed at the farmland's edge reads as one field worn away, not a mosaic of squares.
+  if(reachAt(centre[0],centre[1]).d<4)continue;
+  // A small piece takes the use and colour of the quarter it was split from, read at that
+  // quarter's middle, so a field split at the town's edge or the farmland's reads as one
+  // field cut, not a mosaic of squares: its pieces' own reach once made some of them
+  // pasture and some strips, a checkerboard 30 m a square.
   const h=hash32(salt,...(small?key.slice(0,3):key)),u=(h&0xffff)/65536,rnd=seeded(h);
+  const middle=small?quarterMiddle(key):centre,{d,t}=reachAt(middle[0],middle[1]);
   // A village's closes are a field or two deep behind its crofts; its open fields lie beyond.
   const near=d<(village?120:Math.min(420,reach*.3)),far=t>.65;
-  const slope=field.slopeAt?field.slopeAt(centre):0;
+  const slope=field.slopeAt?field.slopeAt(middle):0;
   // A village farms its open fields in strips, furlong after furlong, up to the backs of
   // its crofts, with a few closes and paddocks among them; a town has market gardens and
   // orchards at its edge.
@@ -761,7 +950,8 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
    if(t>.8&&kind!=='wood'&&u>.72)kind='wood';
    if(ts.some(x=>x>=1)&&kind==='wood'){woods.push({ring:c,t:1});continue;}
    if(ts.some(x=>x>=1)){
-    const wood=clipBand(c,ts.slice(0,4),1,Infinity),field=clipBand(c,ts.slice(0,4),-Infinity,1);
+    let wood=clipBand(c,ts.slice(0,4),1,Infinity),field=clipBand(c,ts.slice(0,4),-Infinity,1);
+    if(cut){wood=wood&&onGround(wood);field=field&&onGround(field);}
     if(wood&&ringArea(wood)>4)woods.push({ring:wood,t:1});
     if(!field||ringArea(field)<40)continue;
     const fb=ringBox(field);
@@ -771,14 +961,18 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
    }
   }
   if(farming!=='temperate')kind=farmedAs(kind,((h>>>24)&0xff)/256,farming,slope);
-  const box=ringBox(c);
+  // Past the farmland's edge nothing is farmed: a small piece that edge crosses ends on
+  // it (out under the washes, where the map shows only the country's colour).
+  if(!clearing&&small&&Math.max(...ts)>=1){
+   own=clipBand(own,own.map(p=>reachAt(p[0],p[1]).t),-Infinity,1);
+   if(!own||ringArea(own)<CUT_MIN_M2)continue;
+  }
+  const box=ringBox(own);
   // A small corner by the town has no hedge of its own: hedged, the corners read as a
   // staircase of little squares along the town's edge.
   if(!small)parcels.push({ring:c,box,kind,fade});
-  // A faded field, a small piece split where the hedges give out, or one the farmland's
-  // edge cuts, fades out in bands along that edge: one colour, no furrows or strips of
-  // its own (`frayed`), and nothing past it.
-  const frayed=!clearing&&(fade>=FADED||small&&Math.max(...ts)>=HEDGED_T||ts.some(t=>t>=1))?frayPieces(c,ts,p=>reachAt(p[0],p[1]).t):null;
+  // The last fields fade into the open country under the farmland's washes (`wash`,
+  // below), which lie over them whole: each field keeps its own colour and pattern.
   const axis=(h>>17)&1,[a0,a1,a2,a3]=axis?[c[1],c[2],c[3],c[0]]:c;
   let furrow=Math.atan2(a3[1]-a0[1],a3[0]-a0[0]);
   // On a slope the plough runs along the hill, not up and down it.
@@ -786,10 +980,11 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
    const e=12,gx=field.heightAt([centre[0]+e,centre[1]])-field.heightAt([centre[0]-e,centre[1]]),gy=field.heightAt([centre[0],centre[1]+e])-field.heightAt([centre[0],centre[1]-e]);
    furrow=Math.atan2(gx,-gy);
   }
-  if(frayed){
+  if(small){
+   // A small piece is one strip, one garden plot or one terrace, not a dozen slivers.
    const colour=kind==='strips'||kind==='enclosure'||kind==='allotments'||kind==='paddy'||kind==='terrace'?Math.floor(rnd()*4)
     :kind==='pasture'||kind==='orchard'||kind==='olive'||kind==='palm'?4:2;
-   for(const piece of frayed)plots.push({ring:piece.ring,box:ringBox(piece.ring),colour,angle:furrow,kind,fade:piece.fade,frayed:true});
+   plots.push({ring:own,box,colour,angle:kind==='allotments'?furrow+Math.PI/2:furrow,kind,fade});
   }else if(kind==='terrace'){
    // Terraces run along the hill, each a step below the last: the parcel cut across its
    // side that lies nearer the fall line, so its pieces run along the contours.
@@ -803,24 +998,30 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
     plots.push({ring,box:ringBox(ring),colour:Math.floor(rnd()*4),angle:furrow,kind,fade});
    }
   }else if(kind==='strips'||kind==='enclosure'||kind==='allotments'||kind==='paddy'){
-   // A small corner by the town is one strip or one garden plot, not a dozen slivers.
-   // Paddies are a grid of level basins, each in its bund.
-   const n=small?1:kind==='strips'?(village?10:5)+Math.floor(rnd()*5):kind==='enclosure'?2:kind==='paddy'?4:6,m=small?1:kind==='allotments'?4:kind==='paddy'?3:1;
+   // Paddies are a grid of level basins, each in its bund. Market gardens are long
+   // narrow beds, two near colours turn about: a grid of 25 m plots in four colours read
+   // as a checkerboard.
+   const garden=kind==='allotments',n=kind==='strips'?(village?10:5)+Math.floor(rnd()*5):kind==='enclosure'?2:kind==='paddy'?4:garden?10+Math.floor(rnd()*5):6,m=kind==='paddy'?3:1;
+   const bed=garden?Math.floor(rnd()*4):0;
    for(let k=0;k<n;k++)for(let q=0;q<m;q++){
     const s0=k/n,s1=(k+1)/n,t0=q/m,t1=(q+1)/m;
     const P=(s,t)=>lerp(lerp(a0,a1,s),lerp(a3,a2,s),t);
     const ring=[P(s0,t0),P(s1,t0),P(s1,t1),P(s0,t1)];
-    plots.push({ring,box:ringBox(ring),colour:Math.floor(rnd()*4),angle:kind==='allotments'?furrow+Math.PI/2:furrow,kind,fade});
+    plots.push({ring,box:ringBox(ring),colour:garden?(bed+k%2)%4:Math.floor(rnd()*4),angle:garden?furrow+Math.PI/2:furrow,kind,fade});
     if(kind==='paddy'&&!small)parcels.push({ring,box:ringBox(ring),kind,fade});
    }
   }else plots.push({ring:c,box,colour:kind==='pasture'||kind==='orchard'||kind==='olive'||kind==='palm'?4:2,angle:furrow,kind,fade});
   if(kind==='wood'||kind==='orchard'||kind==='olive'||kind==='palm'){
    // Olive trees stand wide apart in rows; an orchard's closer; date palms in staggered
    // rows, each crown small and dark over the watered ground.
-   const points=[],step=kind==='wood'?7:kind==='olive'?11:kind==='palm'?9:8;
+   const points=[],step=kind==='wood'?7:kind==='olive'?11:kind==='palm'?9:8,fadeZone=Math.max(...ts)>WASH_LEVELS[0]-TREES_AHEAD-.02;
    for(let y=box[1],row=0;y<box[3];y+=step,row++)for(let x=box[0]+(kind==='palm'&&row%2?step/2:0);x<box[2];x+=step){
     const px=kind==='wood'?x+(rnd()-.5)*step:x,py=kind==='wood'?y+(rnd()-.5)*step:y;
-    if(pointInRing(px,py,c)&&distanceToRing(px,py,c)>3&&(kind!=='wood'||rnd()<.85))points.push(px,py,kind==='wood'?3+rnd()*2.4:kind==='olive'?2.6:kind==='palm'?2.3:2);
+    if(!pointInRing(px,py,own)||distanceToRing(px,py,own)<=3||kind==='wood'&&rnd()>=.85)continue;
+    // Out under the washes an orchard thins as its field fades, tree by tree, a little
+    // ahead of the field's colour: its dark crowns would show the edge of its parcel.
+    if(!clearing&&fadeZone&&(hash32(Math.round(px*4),Math.round(py*4),0x7a5e)&0xffff)/65536<washEase(reachAt(px,py).t+TREES_AHEAD))continue;
+    points.push(px,py,kind==='wood'?3+rnd()*2.4:kind==='olive'?2.6:kind==='palm'?2.3:2);
    }
    if(points.length)trees.push({box,points:Float32Array.from(points),...(kind==='wood'?{}:{kind})});
   }
@@ -837,6 +1038,12 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
   }
   if(points.length)trees.push({box,points:Float32Array.from(points)});
  }
+ // The answer, with how far out into the farmland any point is (its t), for a reading of
+ // the fields with no washes to fade them (fieldsShortOf): not copied with it.
+ const withReach=land=>Object.defineProperty(land,'reachAt',{value:(x,y)=>reachAt(x,y).t});
+ // The washes the farmland fades out under, over the ground the fields are drawn on,
+ // read about a sixth of a parcel apart.
+ const washFor=()=>farmlandWash([Math.max(ex,fx[0]),Math.max(ey,fx[1]),Math.min(ex+ew,fx[0]+fx[2]),Math.min(ey+eh,fx[1]+fx[3])],(x,y)=>reachOf(x,y).t,CELL/6);
  // Nothing is farmed on the glacis: a parcel whose middle lies inside the band is
  // dropped, so no field runs under the pale walk even at its ragged edge.
  if(keepOff.length){
@@ -874,7 +1081,7 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
   const plotsOut=[],parcelsOut=[];
   for(const p of plots){const ring=keep(p.ring);if(ring)plotsOut.push({...p,ring,box:boxOf(ring)});}
   for(const p of parcels){const ring=keep(p.ring);if(ring)parcelsOut.push({...p,ring,box:boxOf(ring)});}
-  return {parcels:parcelsOut,plots:plotsOut,trees,assarts};
+  return withReach({parcels:parcelsOut,plots:plotsOut,trees,assarts,wash:clearing?null:washFor()});
  }
- return {parcels,plots,trees,assarts};
+ return withReach({parcels,plots,trees,assarts,wash:clearing?null:washFor()});
 }
