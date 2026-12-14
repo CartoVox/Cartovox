@@ -238,6 +238,31 @@
     };
   }
 
+  // Cards and saved searches already carry the source fields. Project them
+  // on demand so progressive polls and local history need no second copy.
+  const candidateKey = card => Number(card?.choice_id ?? card?.seed);
+
+  function candidateSource(card) {
+    if (!card) return null;
+    // An import's inputs_hash also covers its prepared foundation.
+    return {
+      seed: Number(card.seed),
+      choice_id: candidateKey(card),
+      preset: card.preset || 'balanced',
+      search_seed: card.search_seed ?? null,
+      parent_seed: card.parent_seed ?? null,
+      inputs_hash: card.inputs_hash || null,
+      ...(card.variation_kind ? { variation_kind: card.variation_kind } : {}),
+      ...(card.variation_overrides ? { variation_overrides: { ...card.variation_overrides } } : {}),
+      ...(card.variation_sampling ? { variation_sampling: { ...card.variation_sampling } } : {}),
+    };
+  }
+
+  function candidatePromise(card) {
+    return { ...candidateSource(card), resolution: card.preview?.resolution || null,
+      contract: card.contract || null };
+  }
+
   /* What a world is built from, structurally. The candidate search, its
      progressive job, the 24 variations, every preview and the build all
      send exactly these four fields, made here, so a card is drawn from the
@@ -291,6 +316,9 @@
     seedValue,
     defaultsForPurpose,
     resolvedControls,
+    candidateKey,
+    candidateSource,
+    candidatePromise,
     generationInputs,
     inputsSignature,
   };

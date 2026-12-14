@@ -196,7 +196,8 @@
          draws the preset's side without them). */
       function generationInputs(options = {}) {
         const candidate = options.candidate === null || options.candidate === undefined
-          ? null : services.candidateResultsDomain?.findCandidate?.(options.candidate);
+          ? null : window.AtlasCreateWorkflow.candidateSource(
+            services.candidateResultsDomain?.findCandidate?.(options.candidate));
         const settings = 'settingsOverrides' in options
           ? options.settingsOverrides : actions.collectSettingsOverrides();
         return window.AtlasCreateWorkflow.generationInputs({
@@ -218,15 +219,7 @@
         if (chosen === null || Number(chosen) !== Number(seed)) return null;
         const world = services.candidateResultsDomain.findCandidate(state.candidateSelected);
         if (!world) return null;
-        return {
-          seed: Number(world.seed),
-          search_seed: world.search_seed ?? null,
-          ...(world.variation_sampling ? {variation_sampling:world.variation_sampling} : {}),
-          parent_seed: world.parent_seed ?? null,
-          inputs_hash: world.inputs_hash || null,
-          resolution: world.preview?.resolution || null,
-          contract: world.contract || null,
-        };
+        return window.AtlasCreateWorkflow.candidatePromise(world);
       }
 
       function renderCreateContractInputs() {

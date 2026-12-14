@@ -109,3 +109,20 @@ def test_inspecting_another_same_seed_choice_selects_its_recipe_and_shortcut_cle
     assert result['saved'] == [3000000002]
     assert [request['seed'] for request in result['requests']] == [7, 7]
     assert [request['overrides']['coast_raggedness'] for request in result['requests']] == [1.05, 1]
+
+
+def test_variations_of_a_variation_keep_unvaried_axes_without_mutating_the_parent():
+    result = _run("""
+      const parent={seed:7,choice_id:3000000001,variation_overrides:{n_plates:13, coast_raggedness:.9}};
+      const state={candidateWorlds:[{seed:7}],candidateVariations:[parent],candidateSelected:parent.choice_id,
+        candidateCuration:{},compareSeeds:new Set(),candidateFilter:'all',candidateSort:'score'};
+      const controller=candidateResults.create({document,state,elements,escapeHtml,
+        generationSeedValue:()=>7,briefSignature:()=>'',generationInputs:()=>({overrides:{width:720}}),
+        fetch:async(url,opts)=>({ok:true,json:async()=>({status:'completed',results:[
+          {seed:7,choice_id:3000000002,variation_overrides:{coast_raggedness:1.2}}]})})});
+      controller.init();
+      controller.search(6,parent.choice_id).then(()=>process.stdout.write(JSON.stringify({
+        parent:parent.variation_overrides, child:state.candidateVariations[0].variation_overrides})));
+    """)
+    assert result['parent'] == {'n_plates': 13, 'coast_raggedness': .9}
+    assert result['child'] == {'n_plates': 13, 'coast_raggedness': 1.2}

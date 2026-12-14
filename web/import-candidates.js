@@ -30,7 +30,8 @@
       ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
     const ENDPOINT = '/api/import-workshop/candidates';
     const COUNTS = Object.freeze([6, 9, 12]);
-    const KIND = 'import';
+    const { candidatePromise } = typeof module !== 'undefined' && module.exports
+      ? require('./create-workflow.js') : globalThis.AtlasCreateWorkflow;
     const COMPARE_MAX = 6;
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) =>
@@ -148,15 +149,7 @@
         const card = selectedCard();
         if (!card || Number(card.seed) !== Number(seed) || !state.terrainImportUpload) return null;
         if (current.signature !== signatureOf(payload())) return null;
-        return {
-          seed: Number(card.seed),
-          search_seed: card.search_seed ?? null,
-          parent_seed: null,
-          inputs_hash: card.inputs_hash || null,
-          resolution: card.preview?.resolution || null,
-          variation_kind: KIND,
-          contract: card.contract || null,
-        };
+        return candidatePromise(card);
       }
 
       function chosenName(seed) {

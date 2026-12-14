@@ -182,3 +182,34 @@ def test_dimension_names_from_the_server_are_translated(atlas_page):
         assert page.locator(f'[data-dimension="{key}"] .candidate-dimension-pick').inner_text().strip() == messages[label]
     assert page.locator('#candidate-dimension-rift_relief-direction').input_value() == 'decrease'
     assert page.locator('#candidate-variation-sampling > summary').inner_text() == messages['Variation sampling']
+
+
+def test_same_seed_choice_keeps_its_recipe_through_detail_reload_and_build(atlas_page):
+    page = _describe(atlas_page)
+    _shortlist(page, [])
+    _open_panel(page)
+    page.locator("#candidate-variation-count").select_option("6")
+    page.locator('#btn-roll-similar').click()
+    page.wait_for_function('state.candidateVariations.length >= 2 && !state.isScanning')
+    first, second = page.evaluate('state.candidateVariations.slice(0, 2)')
+    assert first['seed'] == second['seed'] and first['inputs_hash'] != second['inputs_hash']
+    for card in (first, second):
+        page.locator(f'#seed-grid .candidate-pick[data-seed="{card["choice_id"]}"]').click()
+    atlas_page.reload()
+    atlas_page.open_workspace('create', 'explorer')
+    assert page.evaluate('state.candidateSelected') == second['choice_id']
+    with page.expect_request('**/api/preview') as detail:
+        atlas_page.open_create_step('build')
+    # Exercise the real request builder without launching a second simulation.
+    page.route('**/api/generate', lambda route: route.fulfill(json={'world_id': 'variation'}))
+    page.route('**/api/generate/status?*', lambda route: route.fulfill(json={
+        'kind': 'generation', 'world_id': 'variation', 'status': 'queued',
+        'progress': 0, 'logs': [], 'log_from': 0, 'log_total': 0}))
+    with page.expect_request('**/api/generate') as started:
+        page.locator('#btn-generate-full').click()
+    build = started.value.post_data_json
+    for request in (detail.value.post_data_json, build):
+        assert request['seed'] == second['seed']
+        assert second['variation_overrides'].items() <= request['overrides'].items()
+    for key in ('choice_id', 'seed', 'parent_seed', 'preset', 'inputs_hash', 'variation_overrides'):
+        assert build['candidate'][key] == second[key]

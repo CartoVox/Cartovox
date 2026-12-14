@@ -17,7 +17,8 @@
     const TASTE_INFLUENCES = new Set(['off', 'gentle', 'balanced', 'strong']);
     const SEARCH_HISTORY_LIMIT = 10;
 
-    const candidateKey = world => Number(world?.choice_id ?? world?.seed);
+    const { candidateKey } = typeof module !== 'undefined' && module.exports
+      ? require('./create-workflow.js') : globalThis.AtlasCreateWorkflow;
     const copy = value => JSON.parse(JSON.stringify(value));
     function searchRecord(result) {
       if (!result) return null;

@@ -8,7 +8,8 @@
   function candidateResultsModule() {
     'use strict';
 
-    const candidateKey = world => Number(world?.choice_id ?? world?.seed);
+    const { candidateKey, candidateSource } = typeof module !== 'undefined' && module.exports
+      ? require('./create-workflow.js') : globalThis.AtlasCreateWorkflow;
     const SeedControls=typeof module!=='undefined' && module.exports?require('./candidate-seeds.js'):globalThis.AtlasCandidateSeeds;
     const Variations = typeof module !== 'undefined' && module.exports
       ? require('./candidate-variations.js') : globalThis.AtlasCandidateVariations;
@@ -485,9 +486,10 @@
         }
         const inputs = generationInputs();
         const parent = baseSeed === null ? null : findCandidate(baseSeed);
-        const parentSeed = Number(parent?.seed ?? baseSeed);
-        if (parent?.variation_overrides) inputs.overrides = {
-          ...inputs.overrides, ...parent.variation_overrides };
+        const source = candidateSource(parent);
+        const parentSeed = Number(source?.seed ?? baseSeed);
+        if (source?.variation_overrides) inputs.overrides = {
+          ...inputs.overrides, ...source.variation_overrides };
         if (elements.scanStatusText) {
           elements.scanStatusText.textContent = baseSeed === null
             ? t('Trying {budget} seeds to find {count} good, different matches…', { budget, count })
@@ -513,6 +515,12 @@
           }
           state.createCandidateBrief = submittedBrief;
           let rows = data.results || [];
+          // The server returns the changed axes only. A child must remain
+          // reproducible after this search replaces its parent's set.
+          if (source?.variation_overrides) {
+            rows = rows.map(row => ({ ...row, variation_overrides: {
+              ...source.variation_overrides, ...row.variation_overrides } }));
+          }
           if (progressing || receivedProgress) {
             const seeds = new Set(rows.map(row => candidateKey(row)));
             // The final ranking may replace an early match. Preserve any world

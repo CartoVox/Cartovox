@@ -40,7 +40,8 @@
       Object.freeze({ width: 720, height: 360 }),
     ]);
 
-    const candidateKey = world => Number(world?.choice_id ?? world?.seed);
+    const { candidateKey, candidateSource } = typeof module !== 'undefined' && module.exports
+      ? require('./create-workflow.js') : globalThis.AtlasCreateWorkflow;
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -510,7 +511,7 @@
       }
 
       function sharpKeyFor(subject) {
-        return subject ? `${subject.choice_id ?? subject.seed}|${subject.preset}|${briefSignature()}|${subject.tier || ""}` : '';
+        return subject ? `${candidateKey(subject)}|${subject.inputs_hash || ''}|${subject.preset}|${briefSignature()}|${subject.tier || ""}` : '';
       }
 
       /* Cache each tier separately. Draft images can appear early; measured
@@ -548,7 +549,7 @@
          Null before it lands. */
       function detailFor(world) {
         if (!world) return null;
-        const key = sharpKeyFor({ seed: Number(world.seed), choice_id: world.choice_id,
+        const key = sharpKeyFor({ ...candidateSource(world),
           preset: world.preset || state.activePreset || 'balanced', tier: selectedTier() });
         return sharpCache.get(key)?.[targetWidth(selectedTier())] || null;
       }
@@ -1029,7 +1030,7 @@
       function syncChoose(kind, world) {
         let subject = null;
         if (kind === 'candidate' && world) {
-          subject = { seed: Number(world.seed), choice_id: world.choice_id, preset: world.preset || state.activePreset || 'balanced',
+          subject = { ...candidateSource(world), preset: world.preset || state.activePreset || 'balanced',
             candidate: true };
         } else if (kind === 'seed') {
           const seed = seedValue();
