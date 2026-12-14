@@ -41,8 +41,13 @@ def to_scene(plan, level, *, look):
                             size=round(half * 2 * pct, 6),
                             points=[[round((u-x)/half, 7), round((v-y)/half, 7)] for u, v in points], **style))
 
+    passage = 0
     for room in level['rooms']:
-        drawing(f"roomfloor-{room['id']}_0", 'Room floor', shapes.points(room['shape']),
+        identifier = f"roomfloor-{room['id']}_0"
+        if room['purpose'] == 'passage':
+            identifier = f'roomfloor-hall_{passage}'
+            passage += 1
+        drawing(identifier, 'Room floor', shapes.points(room['shape']),
                 kind='polygon', fill=look['floor'], stroke=look['floor'], width=.25, height=0)
     for room in level['rooms']:
         if 'deep' in room['tags'] or 'shallow' in room['tags']:

@@ -2,7 +2,7 @@
 import math
 import random
 
-from . import brief, openings, shapes, plan, to_scene
+from . import brief, openings, plan, to_scene
 from .corridors import Graph
 from .furnish import furnish
 from .layout import cells, thresholds
@@ -14,6 +14,29 @@ def _room(key, purpose, left, top, right, bottom, ruin=0, tags=None):
     points = [[left, top], [right, top], [right, bottom], [left, bottom]]
     return dict(id=key, purpose=purpose, shape=dict(type='poly', points=points), focal='',
                 area_sq=(right-left)*(bottom-top), ruin=ruin, tags=tags or [])
+
+
+def _cross_passage(level, graph, architecture, pairs, rng):
+    """Connect neighbouring rooms a second way, away from the main gallery."""
+    possible = [(a, b) for a, b in pairs if min(a['depth'], b['depth']) >= 3]
+    if not possible:
+        return
+    a, b = rng.choice(possible)
+    x, end = a['right'], b['left']
+    distance = rng.randint(2, min(a['depth'], b['depth'])-1)
+    y = a['near'] - distance if a['above'] else a['near'] + distance - 1
+    graph.purposes['return'] = 'passage'
+    level['rooms'].append(_room('return', 'passage', x, y, end, y+1))
+    for height in (y, y+1):
+        level['walls'].append(openings.wall(dict(line=[[x, height], [end, height]])))
+    for room, side, angle in ((a, a['east'], -90), (b, b['west'], 90)):
+        level['walls'].remove(side)
+        graph.links.add((room['id'], 'return'))
+        openings.connect(level, graph, architecture, room['id'], 'return', side['line'], angle)
+        wall = level['walls'][-1]
+        (u, v), (_, w) = wall['line']
+        wall['openings'][0].update(t=(y+.5-v)/(w-v), width_ft=5)
+        level['edges'][-1].update(at=[u, y+.5], width_sq=1)
 
 
 def dungeon(text, seed, columns, rows):
@@ -41,7 +64,9 @@ def dungeon(text, seed, columns, rows):
                  elevation_ft=0, rooms=[gallery], edges=[], walls=[], stairs=[], lights=[], furniture=[], clutter=[])
     graph = Graph('', [], {'hall': 'passage'}, set(), width)
     architecture = dict(mine='mine', shrine='temple').get(request['theme'], 'dungeon')
+    pairs = []
     for bank in range(2):
+        previous = None
         y = cut if not bank else cut+width
         cursor = first
         for slot in range(slots):
@@ -66,14 +91,20 @@ def dungeon(text, seed, columns, rows):
                 level['walls'].append(openings.wall(dict(line=[[cursor, y], [a, y]])))
             path = [[a, y], [a, far], [b, far], [b, y]]
             level['walls'].extend(openings.wall(dict(line=[p, q])) for p, q in zip(path, path[1:]))
+            current = dict(id=key, left=a, right=b, near=y, depth=length, above=not bank,
+                           west=level['walls'][-3], east=level['walls'][-1])
+            if previous:
+                pairs.append((previous, current))
+            previous = current
             openings.connect(level, graph, architecture, key, 'hall', [[a, y], [b, y]], 180 if bank else 0)
             cursor = b
         if cursor < last:
             level['walls'].append(openings.wall(dict(line=[[cursor, y], [last, y]])))
     for x in (first, last):
         level['walls'].append(openings.wall(dict(line=[[x, cut], [x, cut+width]])))
-    level['outline'] = [dict(line=w['line']) for w in level['walls'] if not w['openings']]
     level['rooms'][1:] = sorted(level['rooms'][1:], key=lambda r: int(r['id'][1:]))
+    _cross_passage(level, graph, architecture, pairs, rng)
+    level['outline'] = [dict(line=w['line']) for w in level['walls'] if not w['openings']]
     furnish(level, cells(level), thresholds(level), rng)
     return plan(dict(kind=architecture, levels=[level]), seed=seed), request
 
@@ -123,6 +154,6 @@ def propose(body):
     if proposal is None:
         return dict(rooms=[], objects=[])
     layer = proposal['levels'][0]
-    rooms = [dict(id=r['id'], use=r['purpose']) for r in layer['rooms'] if r['id'] != 'hall']
+    rooms = [dict(id=r['id'], use=r['purpose']) for r in layer['rooms'] if r['purpose'] != 'passage']
     return dict(brief=request, rooms=rooms, unlaid=request['uses'][len(rooms):]+request['left'],
                 objects=to_scene(proposal, 0, look=LOOK)['objects'])

@@ -381,7 +381,7 @@
   const DOOR_SPAN=[[-1,.89],[1,.89]];
   const round6=v=>Math.round(v*1e6)/1e6;
   function onSheet(item,[x,y],height){
-    const scale=5*item.size,a=item.angle*Math.PI/180,px=x*scale*item.aspect*(item.flip?-1:1),py=y*scale;
+    const scale=5*item.size,a=(item.angle || 0)*Math.PI/180,px=x*scale*(item.aspect || 1)*(item.flip?-1:1),py=y*scale;
     return [item.x*10+px*Math.cos(a)-py*Math.sin(a),item.y*height/100+px*Math.sin(a)+py*Math.cos(a)];
   }
   function inside(item,[x,y],height){
@@ -755,7 +755,7 @@
         return [`<rect x="${x-w/2}" y="${y-size/2}" width="${w}" height="${size}" fill="${colour(item.fill, '#cbbfa8')}"/>`];
       }
       if (isWall(item) && Array.isArray(item.points)) {
-        const points = item.points.map(([px,py]) => `${x+px*size/2},${y+py*size/2}`).join(' ');
+        const points = item.points.map(point => onSheet(item, point, height).join(',')).join(' ');
         return [`<polyline points="${points}" fill="none" stroke="${colour(item.stroke, '#3b3128')}" stroke-width="${Number(item.width) || 1}"/>`];
       }
       if (item.kind === 'door') {

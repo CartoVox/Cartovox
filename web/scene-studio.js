@@ -960,8 +960,7 @@ let renderStudioDomain;
       } catch (e) { status(e.message); }
     });
     /* The Caves starter: a new square scene on five-foot squares with a
-       cave of the chosen kind laid on its grid (render-scenes.js
-       caveCells). No world is needed; every part is the room tool's own. */
+       cave of the chosen kind from the server floor planner. No world is needed; every part is the room tool's own. */
     node('scene-cave-create').addEventListener('click', async event => {
       if (transferBusy) return;
       const kind = node('scene-cave-kind').value;

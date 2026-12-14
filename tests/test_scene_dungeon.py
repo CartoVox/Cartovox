@@ -28,7 +28,9 @@ def _plan(text, seed=7, columns=30):
     result, brief = dungeon(text, seed, columns, columns/2)
     level = result['levels'][0]
     rooms, flooded, doors = [], [], []
-    for room in level['rooms'][1:]:
+    for room in level['rooms']:
+        if room['purpose'] == 'passage':
+            continue
         xs, ys = zip(*room['shape']['points'])
         box = dict(left=min(xs), right=max(xs), top=min(ys), bottom=max(ys))
         rooms.append(dict(id=room['id'], box=box))
@@ -37,7 +39,10 @@ def _plan(text, seed=7, columns=30):
     for edge in level['edges']:
         x, y = edge['at']
         half = edge['width_sq']/2
-        doors.append((x-half, y, x+half, y))
+        if abs(edge['angle']) == 90:
+            doors.append((x, y-half, x, y+half))
+        else:
+            doors.append((x-half, y, x+half, y))
     return dict(brief=brief, cells=cells(level), doors=doors, rooms=rooms, flooded=flooded)
 
 
@@ -133,6 +138,7 @@ def test_saved_site_context_yields_repeatable_rooms_and_a_vector_grid():
     assert result["site"]["seed"] != result["next"]["seed"]
     assert result["cave"]
     assert 4 <= result["rooms"] <= 6 and result["flooded"]
+    assert "NaN" not in result["svg"]
     assert "<polyline " in result["svg"] and 'fill="url(#grid)"' in result["svg"]
 
 
@@ -163,3 +169,14 @@ def test_a_forge_and_a_mine_are_furnished_for_what_they_are(use, kinds):
     pieces = room_objects(use, [(x,y) for x in range(4,12) for y in range(4,10)], 40, 20, 3)
     assert kinds <= {piece["kind"] for piece in pieces}
     assert all(100 < p["x"]*10 < 300 and 100 < p["y"]*5 < 250 for p in pieces)
+
+
+def test_the_second_route_between_rooms_is_a_passage_not_a_numbered_room():
+    plan, _ = dungeon("a flooded crypt of six rooms", seed=4, columns=40, rows=40)
+    level = plan['levels'][0]
+    assert len(level['edges']) == len(level['rooms'])  # connected graph plus one loop
+    assert sum(room['purpose'] == 'passage' for room in level['rooms']) == 2
+    scene = propose(dict(action='dungeon', text='a flooded crypt of six rooms',
+                         columns=40, canvas='square', seed=4))
+    assert len(scene['rooms']) == 6
+    assert sum(item['id'].startswith('roomfloor-hall_') for item in scene['objects']) == 2

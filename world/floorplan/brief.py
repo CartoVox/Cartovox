@@ -43,7 +43,7 @@ MIX = {
     'mine': 'mine storeroom guardroom mine bedroom forge kitchen'.split(),
     'dungeon': 'guardroom storeroom crypt shrine library throne bedroom kitchen'.split(),
 }
-COUNT_STOPS = set('and or of with the in on at to but where under beneath below above'.split())
+COUNT_STOPS = set(', and or of with the in on at to but where under beneath below above'.split())
 PLAIN_WORDS = set('a an the some its their his her my our your is are has have that this there which who full filled half partly pair room rooms chamber chambers dungeon dungeons level levels floor floors place one for by from into through beside near behind'.split())
 NUMBERS = {word: i+1 for i, word in enumerate(
     'one two three four five six seven eight nine ten eleven twelve'.split())}

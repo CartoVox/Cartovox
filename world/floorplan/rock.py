@@ -19,7 +19,7 @@ def trace(mask, *, limit, connected=False):
         epsilon = 1.35 if connected else .6
         polygon = cv2.approxPolyDP(contours[i], epsilon, True).reshape(-1, 2)
         while len(polygon) > 240:
-            epsilon *= 1.3
+            epsilon *= 1.3 if connected else 1.4
             polygon = cv2.approxPolyDP(contours[i], epsilon, True).reshape(-1, 2)
         if len(polygon) < 3:
             continue

@@ -4609,7 +4609,7 @@
     }
 
     /* Inside the linked cave: the rock under the place says which kind of
-       cave (world/battle_ground.py cave), and render-scenes.js caveCells
+       cave (world/battle_ground.py cave), and the server floor planner
        lays a new one of that kind on the grid each time, with the old
        dungeon's two rooms opening off it. */
     async function caveLayout(seed = Math.floor(Math.random() * 2147483647), own = null) {
