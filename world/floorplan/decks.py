@@ -107,9 +107,15 @@ def levels(kind, seed):
     grids = [cells(level) for level in decks]
     busy = [thresholds(level) for level in decks]
     for t, name in recipe['masts']:
-        x = int(x0+t*length)
+        # A mast runs through every deck. A clear spot on the upper
+        # deck alone can block the door to a cabin on the deck below.
+        span = range(math.floor(mid-.45), math.ceil(mid+.45))
+        x = min((x for x in range(x0+1, x0+length-1)
+                 if all((x, y) in grid and (x, y) not in reserved
+                        for grid, reserved in zip(grids, busy) for y in span)),
+                key=lambda x: abs(x+.5-(x0+t*length)))
         for level, grid, reserved in zip(decks, grids, busy):
-            reserved.update([(x,int(mid-.5)), (x,int(mid))])
+            reserved.update((x, y) for y in span)
             level['furniture'].append(dict(prop='pillar', name=name if not level['index'] else name+' (foot)',
                                            room=grid[x,int(mid)], x=x+.5, y=mid, angle=0, size_sq=.9, variant=0))
     for i, (a, b, t, side, stamp, name) in enumerate(recipe['links']):

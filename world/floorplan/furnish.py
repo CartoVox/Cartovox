@@ -13,7 +13,7 @@ PALETTES = {
     'brig': 'stool rubble', 'sail_locker': 'chest crate', 'stores': 'crate barrel',
     'steering': 'stool barrel', 'rowing': 'stool stool', 'prow': 'barrel crate',
     'bargee': 'bed chest', 'cargo_deck': 'crate barrel', 'bridge': 'table_long chair chest',
-    'promenade': 'stool barrel', 'cargo_bay': 'crate barrel', 'crew': 'bed bed chest',
+    'promenade': 'table_round stool chair', 'cargo_bay': 'crate barrel', 'crew': 'bed bed chest',
     'engine': 'fireplace barrel crate', 'workshop': 'table_long crate barrel',
     'turret': 'brazier chest barrel', 'nave': 'altar statue brazier',
     'shrine': 'altar statue brazier', 'sunken_sanctum': 'altar rug statue',
@@ -42,7 +42,7 @@ PALETTES = {
     'oubliette': 'web rubble', 'interrogation': 'chair table_long brazier',
     'collapsed': 'rubble rubble web', 'store': 'crate barrel',
 }
-TARGETS = {'deck': .06, 'hold': .35, 'cargo_bay': .35, 'gundeck': .08, 'rowing': .08, 'tavern': .30, 'nave': .26, 'shrine': .25, 'mine': .24, 'forge': .28, 'roof': .06, 'store': .40, 'storeroom': .40, 'wine_cellar': .40, 'cell': .15,
+TARGETS = {'deck': .06, 'promenade': .09, 'hold': .35, 'cargo_bay': .35, 'gundeck': .08, 'rowing': .08, 'tavern': .30, 'nave': .26, 'shrine': .25, 'mine': .24, 'forge': .28, 'roof': .06, 'store': .40, 'storeroom': .40, 'wine_cellar': .40, 'cell': .15,
            'cellar_cells': .15, 'great_hall': .29, 'mess': .29, 'taproom': .29, 'observatory': .12}
 LARGE = {'table_long', 'table_round', 'rug', 'well', 'statue', 'bed', 'fireplace', 'bookshelf', 'altar', 'sarcophagus', 'wagon'}
 
@@ -89,15 +89,18 @@ def furnish(level, grid, reserved, rng):
         # of the central aisle, with chairs facing the tables in pairs.
         focus = palette[0]
         if purpose in ('rowing', 'gundeck'):
+            gun = purpose == 'gundeck'
             for x in range(left+1, right, 2):
                 column = sorted(y for c, y in free if c == x)
                 if len(column) >= 3:
                     for y in (column[0], column[-1]):
                         free.remove((x, y))
-                        gun = purpose == 'gundeck'
                         level['furniture'].append(dict(prop='rectangle' if gun else 'stool',
                             name='Cannon' if gun else 'Rowing bench', room=room['id'],
                             size_sq=.86, aspect=.5 if gun else 1, x=x+.5, y=y+.5, angle=0, variant=0))
+                    # Paired fittings replace the normal scatter budget.
+                    focus = 'rectangle' if gun else 'stool'
+                    budget = 0
         if purpose in ('nave', 'shrine', 'chapel', 'sunken_sanctum') and right-left >= 6 and bottom-top >= 5:
             # A double bank of pews facing the altar. Use the plank stamp
             # stretched across two squares until the kit supplies a bench.
@@ -114,7 +117,13 @@ def furnish(level, grid, reserved, rng):
                                                        angle=0, size_sq=.94, aspect=2, variant=0, room=room['id']))
                         budget -= 2*.94**2
             free = {p for p in free if abs(p[0]-cx) > 1}
-            palette = ['brazier', 'statue', 'brazier', 'pillar']
+            # Two flanking colonnades, leaving the way to the altar clear.
+            for y in range(top+1, bottom, 3):
+                for x in (left+1, right-1):
+                    put('pillar', x, y)
+            for x in (int(cx)-3, int(cx)+2):
+                put('statue', x, top)
+            palette = ['brazier', 'pillar', 'brazier']
         if 'pillared' in room['tags'] or purpose == 'mess':
             put(focus, int(cx), top)
             for x in (int(cx)-2, int(cx)+2):
@@ -137,6 +146,10 @@ def furnish(level, grid, reserved, rng):
         order = sorted(free)
         rng.shuffle(order)
         order.sort(key=lambda p: sum((p[0]+a, p[1]+b) in own for a, b in ((0, 1), (0, -1), (1, 0), (-1, 0))))
+        # Keep stock in stacks with aisles between them instead of a
+        # one-square perimeter of crates blocking access to the walls.
+        if purpose in ('storeroom', 'store', 'wine_cellar', 'hold', 'cargo_bay', 'cargo_deck'):
+            order.sort(key=lambda p: ((p[0]-left) % 3 == 2, (p[1]-top) % 3 == 2, p[0], p[1]))
         n = 0
         while budget > .28 and free:
             prop = palette[0] if n == 0 else palette[1 + (n-1) % (len(palette)-1)]

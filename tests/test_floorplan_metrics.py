@@ -148,3 +148,20 @@ def test_sites_keep_their_architecture_and_fittings():
                 assert row['rows']*2 == row['columns']
                 assert len(row['hull']) == 98
                 assert any(item['id'] == 'ship-hull' for item in objects)
+
+
+@pytest.mark.parametrize('kind', ['galleon', 'airship', 'barge', 'caravel', 'longship'])
+def test_deck_fittings_leave_doorways_clear_and_rows_are_paired(kind):
+    proposal = floorplan.plan(program.site(kind), seed=5)
+    for level in proposal['levels']:
+        reserved = thresholds(level)
+        for fitting in level['furniture']:
+            x, y = fitting['x'], fitting['y']
+            assert (int(x), int(y)) not in reserved, fitting
+        for room in level['rooms']:
+            pieces = [f for f in level['furniture'] if f['room'] == room['id']]
+            assert any(f['prop'] == room['focal'] for f in pieces)
+            if room['purpose'] in ('rowing', 'gundeck'):
+                row = [f for f in pieces if f['prop'] != 'pillar']
+                assert len(row) >= 4
+                assert all(sum(other['x'] == f['x'] for other in row) == 2 for f in row)
