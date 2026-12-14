@@ -20,6 +20,31 @@ ROOTS = {
         "world.stage_checkpoint": ("head_inputs", "capture", "_resume"),
     },
 }
+# Only solvers first run at a known boundary can be left out of a prefix.
+# A helper shared across stages, or any newly reached module, stays in every
+# key. Keep scanning imports even from later solvers: a helper can be shared.
+FIRST_USE = {
+    "world.climate": "clim", "world.glaciation": "glacial",
+    "world.hydrology": "hyd", "world.tides": "hyd", "world.surface": "surface",
+    "world.resources": "resources", "world.civilization": "civ",
+    "world.fantasy": "fant", "world.settlement": "settle",
+}
+BOUNDARIES = {"terrain": ("tec", "clim", "glacial", "hyd", "surface", "resources"),
+              "simulation": ("civ", "fant", "settle")}
+
+
+def prefix(code, stage):
+    """Select the prefix without losing the processor and runtime qualification."""
+    if not code.startswith("stage-source-v1:"):
+        return code  # full-source fallback, installed build or unqualified GPU
+    marker, family, version, bundle, runtime = code.split(":", 4)
+    stages = BOUNDARIES[family]
+    if len(bundle) != len(stages) * 64:
+        return code
+    offset = stages.index(stage) * 64
+    return ":".join((marker, family, version, bundle[offset:offset + 64], runtime))
+
+
 DECLARATIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 IMPORTS = (ast.Import, ast.ImportFrom)
 
@@ -201,12 +226,26 @@ class _Closure:
             label = "imports:" + hashlib.sha256(encoded).hexdigest()
             self.pieces[(module, label)] = encoded
 
-    def digest(self):
-        digest = hashlib.sha256()
+    def digest(self, family):
+        # One walk and one hash per reached source fragment. Each checkpoint
+        # gets the accumulated digest through its own solver, including all
+        # previous solvers. No second AST traversal on the review path.
+        stages = BOUNDARIES[family]
+        groups = {stage: hashlib.sha256() for stage in stages}
         for (module, symbol), content in sorted(self.pieces.items()):
-            digest.update(f"{module}:{symbol}:".encode())
-            digest.update(hashlib.sha256(content).digest())
-        return digest.hexdigest()
+            first = FIRST_USE.get(module, stages[0])
+            if first not in groups:
+                if family == "terrain":
+                    continue  # a peoples solver reached through a shared import
+                first = stages[0]
+            groups[first].update(f"{module}:{symbol}:".encode())
+            groups[first].update(hashlib.sha256(content).digest())
+        digest = hashlib.sha256()
+        result = []
+        for group in groups.values():
+            digest.update(group.digest())
+            result.append(digest.hexdigest())
+        return "".join(result)
 
 
 def identity(root, stage):
@@ -216,4 +255,4 @@ def identity(root, stage):
             raise UnknownSource(module)
         for symbol in symbols:
             closure.include(module, symbol)
-    return closure.digest()
+    return closure.digest(stage)

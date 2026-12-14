@@ -55,8 +55,27 @@ def _edits(ctx, stage):
     return cp._key(edits)
 
 
+# Installed builds qualify saved ground by model epoch. Register only
+# epochs whose first affected solver is known. Unlisted ground changes
+# conservatively retire every point, as in ground_epoch().
+FIRST_CHANGED_STAGE = {}
+
+
+def _prefix_code(code, stage):
+    from .build_stamp import ground_epoch
+    from .checkpoint_sources import prefix
+
+    if not code.startswith("ground-epoch-v1:"):
+        return prefix(code, stage)
+    marker, epoch, runtime = code.split(":", 2)
+    since = int(epoch)
+    while since in FIRST_CHANGED_STAGE and cp.STAGES.index(stage) < cp.STAGES.index(FIRST_CHANGED_STAGE[since]):
+        since = ground_epoch(since - 1)
+    return f"{marker}:{since}:{runtime}"
+
+
 def _key(ctx, stage, inputs):
-    values = dict(inputs, edits=_edits(ctx, stage))
+    values = dict(inputs, edits=_edits(ctx, stage), code=_prefix_code(inputs["code"], stage))
     if stage == "tec":
         values.pop("climate", None)
     return cp._key([INDEX, stage, values])

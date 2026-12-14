@@ -159,3 +159,20 @@ def test_only_ground_from_another_build_turns_a_missing_attribute_into_a_whole_r
     assert not _ground_fell_short(AttributeError("x"), SimpleNamespace(other_build=False))
     assert not _ground_fell_short(AttributeError("x"), None)
     assert _ground_fell_short(checkpoint.CheckpointMiss("Climate.x"), None)
+
+
+def test_installed_river_epoch_keeps_the_ice_but_retires_water(installed, monkeypatch):
+    from world import stage_points
+
+    def keys():
+        code = fresh_ground_identity()
+        return {s: stage_points._prefix_code(code, s) for s in ("tec", "clim", "glacial", "hyd", "surface")}
+
+    old = keys()
+    river = build_stamp.GENERATOR_EPOCH + 1
+    monkeypatch.setitem(stage_points.FIRST_CHANGED_STAGE, river, "hyd")
+    monkeypatch.setattr(build_stamp, "GENERATOR_EPOCH", river)
+    new = keys()
+    assert [s for s in new if new[s] == old[s]] == ["tec", "clim", "glacial"]
+    monkeypatch.setattr(build_stamp, "GENERATOR_EPOCH", river + 1)
+    assert all(value != new[s] for s, value in keys().items())

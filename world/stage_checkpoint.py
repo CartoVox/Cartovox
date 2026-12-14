@@ -532,7 +532,7 @@ def _cached_stage_digest(path, secret: bytes, source: str) -> Optional[str]:
         if not hmac.compare_digest(signature, _sign(secret, payload).encode()):
             return None
         prior_source, digest = payload.decode("ascii").split(":")
-        if prior_source == source and re.fullmatch(r"[0-9a-f]{64}", digest):
+        if prior_source == source and re.fullmatch(r"(?:[0-9a-f]{64}){1,6}", digest):
             return digest
     except (OSError, ValueError, UnicodeError):
         pass
@@ -555,7 +555,7 @@ def _process_stage_identity(stage: str) -> str:
     cache = _secret_path() + f".source-v1-{stage}"
     # Include the format and Python parser version, as language revisions
     # may expose additional declarations for exactly the same source bytes.
-    cache_key = _digest_bytes(_canonical((stage, snapshot, sys.implementation.cache_tag,
+    cache_key = _digest_bytes(_canonical(("prefix-v1", stage, snapshot, sys.implementation.cache_tag,
                                           tuple(sys.version_info[:3]))).encode())
     try:
         secret = _secret(create=False)

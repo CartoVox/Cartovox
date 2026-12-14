@@ -151,3 +151,54 @@ def test_build_venv_links_do_not_disable_importable_stage_sources(tmp_path, monk
         assert stage_checkpoint._process_stage_identity("terrain") == "unavailable-bytes-v2"
     finally:
         checkpoint.cache_clear()
+
+
+def test_solver_changes_retire_only_their_suffix(tmp_path, monkeypatch):
+    """Edit actual reached source bytes, keeping the path, mtime and size."""
+    from types import SimpleNamespace
+    from world import stage_points as points
+
+    world = _tree(tmp_path)
+    (world / "override.py").write_text("""from .tectonics import make
+from .hydrology import route
+from .settlement import roads
+from .fantasy import magic
+
+def _simulate_terrain():
+    return route(make())
+
+def _simulate_world():
+    return roads(magic(_simulate_terrain()))
+""")
+    for module, fn in [("tectonics", "make"), ("hydrology", "route"),
+                       ("settlement", "roads"), ("fantasy", "magic")]:
+        (world / (module + ".py")).write_text(f"def {fn}(x=0):\n    return x + 1\n")
+    monkeypatch.setattr(paths, "project_root", lambda: tmp_path)
+    monkeypatch.setattr(gpu_acceleration, "choice", lambda: "cpu")
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path / "data"))
+    ctx = SimpleNamespace(cfg=SimpleNamespace(terrain_heightmap_path=""), overrides_data={})
+
+    def keys():
+        stage_checkpoint._clear_code_identity()
+        ground = stage_checkpoint._ground_code_fingerprint()
+        simulation = stage_checkpoint._grid_code_fingerprint(None, "simulation")
+        keys = {"resources": ground, "settle": simulation}
+        for stage in points.POINTS:
+            code = simulation if stage in ("civ", "fant") else ground
+            keys[stage] = points._key(ctx, stage, {"code": code})
+        return keys
+
+    try:
+        before = keys()
+        for module, first in (("settlement", "settle"), ("fantasy", "fant"),
+                              ("hydrology", "hyd"), ("tectonics", "tec")):
+            path = world / (module + ".py")
+            stamp = path.stat()
+            path.write_bytes(path.read_bytes().replace(b"+ 1", b"+ 2"))
+            os.utime(path, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+            after = keys()
+            stages = stage_checkpoint.STAGES
+            assert [s for s in stages if after[s] != before[s]] == list(stages[stages.index(first):])
+            before = after
+    finally:
+        stage_checkpoint._clear_code_identity()
