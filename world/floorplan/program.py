@@ -23,7 +23,7 @@ SITES = {
         floor('Vault', '', ['vault'], ['antechamber'])],
         flights=[(i, i+1, 'Spiral stair') for i in range(5)] +
                 [(2, 5, 'Levitation shaft'), (0, 2, 'Star shaft')]),
-    'prison': dict(entry=0, columns=20, floors=[
+    'prison': dict(entry=0, columns=20, hatch_from='cell', floors=[
         floor('Gatehouse', 'mess', ['warden', 'entrance'], ['armoury', 'guardroom']),
         floor('Cell block', 'guardpost', ['cell'] * 4, ['interrogation', 'cell', 'cell', 'cell']),
         floor('Oubliette pits', 'oubliette', ['vault'], ['collapsed'])],

@@ -116,21 +116,28 @@ def _stairs(program, levels, grids, reserved):
     flights = program.get('flights', [(i, i+1, 'Stair') for i in range(len(levels)-1)])
     mid = program['columns']//2
     for i, (a, b, name) in enumerate(flights):
-        candidates = grids[a].keys() & grids[b].keys() - reserved[a] - reserved[b]
-        # Alternate adjacent flights and put service stairs across the building.
-        target = (mid if i < len(levels)-1 else mid+4, mid+2 if i%2 else mid-2)
+        candidates = (grids[a].keys() & grids[b].keys()) - reserved[a] - reserved[b]
+        if not candidates:
+            raise ValueError('Leave a shared landing for the stair.')
+        # Adjacent flights prefer the circulation spine. Service routes
+        # approach from a separate wing. A prison hatch starts in a cell.
+        source = program.get('hatch_from')
+        rooms = {room['id'] for room in levels[a]['rooms'] if room['purpose'] == source}
+        hatch = any(grids[a][p] in rooms for p in candidates)
+        secondary = i >= len(levels)-1
+        target = (mid+4 if secondary else mid, mid+2 if i % 2 else mid-2)
+
         def score(point):
             x, y = point
-            if name == 'Oubliette hatch':
-                penalty = grids[a][point] == 'hall'
-            else:
-                penalty = grids[a][point] != 'hall' or grids[b][point] != 'hall'
-            return (penalty, (x-target[0])**2 + (y-target[1])**2, x, y)
+            on_spine = grids[a][point] == 'hall' and grids[b][point] == 'hall'
+            penalty = grids[a][point] not in rooms if hatch else on_spine == secondary
+            return penalty, (x-target[0])**2 + (y-target[1])**2, x, y
+
         x, y = min(candidates, key=score)
         for here, other in ((a, b), (b, a)):
             reserved[here].add((x, y))
             levels[here]['stairs'].append(dict(id=f's{i}-{here}', x=x+.5, y=y+.5, name=name,
-                                               kind='trapdoor' if b-a > 1 or name == 'Oubliette hatch' else 'stairs',
+                                               kind='trapdoor' if b-a > 1 or hatch else 'stairs',
                                                to=dict(level=f'L{other}', stair=f's{i}-{other}')))
 
 

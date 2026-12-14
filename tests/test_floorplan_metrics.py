@@ -36,6 +36,14 @@ def test_site_plans_fill_the_sheet_without_blocking_openings(kind, seed):
         else:
             outline = [s['line'][0] for s in level['outline']]
             assert room_area == shapes.area(dict(type='poly', points=outline))
+        for room in level['rooms']:
+            if room['purpose'] == 'passage':
+                continue
+            focal = [item for item in level['furniture']
+                     if item['room'] == room['id'] and item['prop'] == room['focal']]
+            assert focal
+            if room['focal'] in ('throne', 'fireplace', 'altar'):
+                assert len(focal) == 1
         grid = cells(level)
         busy = thresholds(level)
         for end in level['stairs']:

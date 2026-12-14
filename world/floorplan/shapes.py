@@ -1,6 +1,8 @@
 """Geometry in five-foot squares. Positive angles run clockwise on the sheet."""
 import math
 
+from ..city_fabric import clip_to_convex, point_in_polygon, polygon_area
+
 
 def sample(arc):
     """Chord approximation used only by readers without circular walls."""
@@ -23,13 +25,12 @@ def sides(vertices):
 def area(shape):
     if shape['type'] == 'circle':
         return math.pi * shape['r'] ** 2
-    return abs(sum(x * v - u * y for (x, y), (u, v) in sides(points(shape)))) / 2
+    return polygon_area(points(shape))
 
 
 def contains(vertices, x, y):
     """Even-odd test, including for concave room floors."""
-    return sum((b > y) != (d > y) and x < a + (y - b) * (c - a) / (d - b)
-               for (a, b), (c, d) in sides(vertices)) % 2 == 1
+    return point_in_polygon(x, y, vertices)
 
 
 def plate(kind, columns, outline):
@@ -67,7 +68,6 @@ def plate(kind, columns, outline):
 
 
 def clipped(points, ring):
-    from ..city_fabric import clip_to_convex
     clipped = clip_to_convex(points, ring)
     result = []
     for x, y in clipped:

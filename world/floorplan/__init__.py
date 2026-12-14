@@ -1,8 +1,7 @@
 """Editable, deterministic floor plans. No scene or world writes."""
 from .layout import build
-from .program import resolve
-
 from .metrics import measure
+from .program import resolve
 from .to_scene import to_scene
 from .validation import validate
 
