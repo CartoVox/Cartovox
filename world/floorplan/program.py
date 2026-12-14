@@ -8,14 +8,14 @@ def floor(name, head='', west=(), east=()):
 
 SITES = {
     'keep': dict(entry=2, columns=22, floors=[
-        floor('Battlements', 'roof'),
+        floor('Battlements', 'roof', ['turret'], ['turret']),
         floor("Lord's floor", 'solar', ['bedchamber', 'study'], ['treasury', 'chapel']),
         floor('Great hall floor', 'great_hall', ['kitchen', 'entrance'], ['armoury', 'guardroom']),
         floor('Cellars', '', ['wine_cellar', 'storeroom'], ['cellar_cells', 'well_room'])],
         flights=[(0, 1, 'Turret stair'), (1, 2, 'Great stair'), (2, 3, 'Cellar stair'),
                  (1, 2, "Servants' stair"), (1, 3, 'Hidden stair')]),
     'tower': dict(entry=4, columns=18, floors=[
-        floor('Observatory', 'observatory'),
+        floor('Observatory', 'observatory', ['study'], ['library']),
         floor('Sanctum', '', ['sanctum'], ['bedchamber']),
         floor('Laboratory', '', ['laboratory'], ['storeroom']),
         floor('Library', '', ['library'], ['study']),

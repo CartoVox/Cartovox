@@ -24,12 +24,18 @@ def _divide(level, graph, ring, kind, rng):
     left, right, top, bottom = min(xs), max(xs), min(ys), max(ys)
     width = graph.width
     start = math.floor((left+right-width)/2)
+    # Move the spine as well as changing its width. Keep enough space
+    # for the smaller wing and its doorway, even under a curved perimeter.
+    margin = 5 if kind == 'tower' else 4
+    slack = min(2, int((right-left-width)/2) - margin)
+    if slack > 0:
+        start += rng.randint(-slack, slack)
     end = start + width
     cut = top
     rooms = {}
     if graph.head:
         tallest = max(map(len, graph.wings))
-        fraction = .44 if graph.purposes[graph.head] == 'great_hall' else .34
+        fraction = {'great_hall': .44, 'roof': .72, 'observatory': .62}.get(graph.purposes[graph.head], .34)
         cut = min(bottom-3*tallest, round(top + fraction*(bottom-top)) + rng.randrange(-1, 2))
         if cut-top < 3:
             raise ValueError('Leave three squares for the end room.')
@@ -82,6 +88,26 @@ def _floor(program, spec, index, outline, brief, ruin, rng):
         tags = ['pillared'] if purpose in ('great_hall', 'taproom') else []
         level['rooms'].append(dict(id=key, purpose=purpose, shape=shape, area_sq=shapes.area(shape),
                                    focal='', ruin=ruin, tags=tags))
+    # In a round tower a cross-wall can meet the spiral stair from any
+    # quarter. Turn the partitions around the unchanged circular curtain.
+    if circle and graph.wings and index != program['entry'] and not outline:
+        turns = rng.randrange(4)
+
+        def turn(point):
+            x, y = point
+            for _ in range(turns):
+                x, y = columns-y, x
+            return [x, y]
+
+        for room in level['rooms']:
+            shape = room['shape']
+            shape['points'] = [turn(p) for p in shape['points']]
+        for wall in level['walls']:
+            if wall.get('line'):
+                wall['line'] = [turn(p) for p in wall['line']]
+        for edge in level['edges']:
+            edge['at'] = turn(edge['at'])
+            edge['angle'] = (edge['angle'] + 90*turns + 180) % 360 - 180
     return level
 
 

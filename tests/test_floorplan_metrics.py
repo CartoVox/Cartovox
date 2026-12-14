@@ -92,3 +92,15 @@ def test_profiles_and_architecture():
         proposal = floorplan.plan(layout, seed=4)
         assert .25 <= proposal['metrics']['coverage']['taproom'] <= .35
         assert all(e['kind'] == opening for e in proposal['levels'][0]['edges'] if e['b'] != 'outside')
+
+
+@pytest.mark.parametrize('kind', ['keep', 'tower', 'prison'])
+def test_seeds_change_the_room_splits_on_every_storey(kind):
+    proposals = [floorplan.plan(program.site(kind), seed=seed) for seed in range(1, 9)]
+    counts = []
+    for layers in zip(*(p['levels'] for p in proposals)):
+        # Ignore furniture, purpose, vertex order, door positions and wall ids.
+        layouts = {frozenset(frozenset(map(tuple, shapes.points(r['shape']))) for r in layer['rooms'])
+                   for layer in layers}
+        counts.append(len(layouts))
+    assert min(counts) >= 6, counts
