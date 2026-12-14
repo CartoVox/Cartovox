@@ -17,6 +17,7 @@ def test_an_unsaved_author_note_survives_closing_the_app(atlas_page):
     words = f"Half a thought about the salt road ({atlas_page.viewport['name']})."
     page.locator("#le-note-text").fill(words)
 
+    assert page.evaluate("CartoVoxClose.check()") == []
     atlas_page.reload()
     atlas_page.open_workspace("world", "studio")
     atlas_page.open_workspace("write", "dossier")

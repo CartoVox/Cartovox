@@ -185,6 +185,14 @@ const BRUSH_PRESET_LIMIT = 12;
 
 class MapEditor {
   constructor() {
+    this._unsavedSculpt = new Map();
+    globalThis.CartoVoxClose?.watch('sculpt', () =>
+      this._unsavedSculpt.size && 'Terrain edits in Sculpt', () => {
+      for (const [key, text] of this._unsavedSculpt) {
+        localStorage.setItem(key, text);
+        this._unsavedSculpt.delete(key);
+      }
+    });
     this._initialized = false;
     this._disposed = false;
     this._lifecycleEpoch = 0;
@@ -8502,7 +8510,7 @@ class MapEditor {
       ? this.appliedRevision : this._savedAppliedRevision;
     if (!count && !appliedDraft
         && !this.history.length && !this.redoStack.length) {
-      localStorage.removeItem(key);
+      this.clearPersisted();
       return;
     }
     const saved = {
@@ -8542,14 +8550,22 @@ class MapEditor {
     } catch (_) {
       // Full: the pending edits matter more than their undo steps.
       try {
-        localStorage.setItem(key, JSON.stringify({
-          ...saved, history: [], redoStack: [] }));
-      } catch (_error) { /* the session still holds everything */ }
+        text = JSON.stringify({ ...saved, history: [], redoStack: [] });
+        localStorage.setItem(key, text);
+      } catch (_error) {
+        // A pending resimulation is safe once its draft is stored. Do not
+        // resimulate on quit, or mistake lost undo history for lost work.
+        if (count || appliedDraft) this._unsavedSculpt.set(key, text);
+        else this._unsavedSculpt.delete(key);
+        return;
+      }
     }
+    this._unsavedSculpt.delete(key);
   }
 
   clearPersisted() {
     const key = this.storageKey();
+    this._unsavedSculpt.delete(key);
     if (key) localStorage.removeItem(key);
   }
 

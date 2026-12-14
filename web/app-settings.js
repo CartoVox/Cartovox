@@ -340,21 +340,23 @@
     }
   }
 
-  function write(storage, preferences) {
+  function write(storage, preferences, failed) {
     const normalized = normalize(preferences);
     try {
       if (storage) storage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+      else failed?.();
     } catch (_error) {
+      failed?.();
       /* Private browsing or a full quota. The choice still applies to this
          session; it simply will not outlive it. */
     }
     return normalized;
   }
 
-  function clear(storage) {
+  function clear(storage, failed) {
     try {
       if (storage) storage.removeItem(STORAGE_KEY);
-    } catch (_error) { /* as above */ }
+    } catch (_error) { failed?.(); }
     return defaults();
   }
 
@@ -753,6 +755,14 @@
     })();
 
     let current = read(storage);
+    let retry = null;
+    function store(next) {
+      retry = null;
+      const failed = () => { retry = () => store(next); };
+      return next ? write(storage, next, failed) : clear(storage, failed);
+    }
+    win.CartoVoxClose?.watch('settings', () => retry && 'Changes in Settings', () => retry?.());
+
     const queries = {};
     const query = name => {
       if (!(name in queries)) {
@@ -933,12 +943,12 @@
             next[section] = Object.assign({}, next[section], changes[section]);
           });
         }
-        current = write(storage, next);
+        current = store(next);
         announce(apply());
         return controller.get();
       },
       reset() {
-        current = clear(storage);
+        current = store(null);
         announce(apply());
         return controller.get();
       },
@@ -967,7 +977,7 @@
             else next[section][field] = DEFAULTS[section][field];
           });
         });
-        current = write(storage, next);
+        current = store(next);
         announce(apply());
         return controller.get();
       },
@@ -976,6 +986,7 @@
           try { if (storage) storage.removeItem(key); }
           catch (_error) { /* a reset that cannot persist still applies now */ }
         });
+        retry = null;
         current = defaults();
         announce(apply(), true);
         return controller.get();

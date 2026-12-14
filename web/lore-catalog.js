@@ -316,6 +316,25 @@
     // An entry's infobox as the author is typing it, until it is saved or
     // cancelled (filingForm).
     const filingHeld = new Map();
+    const originals = new WeakMap();
+    const snapshot = draft => {
+      const {title, text, tagsText, category, parent, scope, fields, data} = draft;
+      return JSON.stringify({title, text, tagsText, category, parent, scope, fields, data});
+    };
+    function rememberDraft(draft) {
+      if (!originals.has(draft)) originals.set(draft, snapshot(draft));
+    }
+    const changedDraft = draft => draft && originals.has(draft) && originals.get(draft) !== snapshot(draft);
+    globalThis.CartoVoxClose?.watch('lore-entry', () => {
+      const draft = structuredDraft || composing;
+      if (busy || changedDraft(draft)) return 'Entry in Compendium';
+    }, async manual => {
+      if (busy) return globalThis.CartoVoxClose.idle(() => busy);
+      if (!manual || draftSheet !== sheetKey()) return;
+      if (changedDraft(structuredDraft)) return saveStructured(structuredDraft);
+      if (changedDraft(composing)) return saveNew(composing);
+    });
+
     // The tag the page is narrowed to, or '' for every page.
     let tagFilter = '';
     // Start from a template and Add several (web/lore-starters.js).
@@ -1074,6 +1093,7 @@
       const tagsLabel = element('label', null, { class: 'lore-catalog-field' });
       tagsLabel.append(element('span', t('Tags')), tags);
       const parent = parentSelect(row.parent, row.title, 'lore-filing-parent', row.id);
+      const initialTags = tags.value;
       const initialParent = parent.value;
       const parentLabel = element('label', null, { class: 'lore-catalog-field' });
       parentLabel.append(element('span', t('Under')), parent);
@@ -1093,6 +1113,13 @@
         box.append(element('p', row.pins === 1 ? t('Its 1 pin on the map stays as well.') : t('Its {count} pins on the map stay as well.', { count: row.pins }),
                            { class: 'side-note' }));
       }
+      globalThis.CartoVoxClose?.watch('filing', () => editing === row.id && box.isConnected
+        && (category.value !== row.category || tags.value !== initialTags || parent.value !== initialParent
+          || scope !== (row.saved_scope || null) || filingHeld.has(row.id))
+        && 'Entry details in Compendium', manual => {
+        if (manual && !busy) save.click();
+        return globalThis.CartoVoxClose.idle(() => busy);
+      });
       box.append(label, tagsLabel, parentLabel, ...(infobox ? [infobox.box] : []), control, save, cancel);
       return box;
     }
@@ -1218,6 +1245,7 @@
             (back || doc.getElementById('lore-chart-types'))?.focus();
           },
         }));
+        rememberDraft(structuredDraft);
         if (openedEntry) doc.getElementById('ls-title')?.focus();
         return;
       }
@@ -1266,7 +1294,7 @@
         bar.append(template, several);
       }
       page.append(bar);
-      if (composing) page.append(composer());
+      if (composing) { page.append(composer()); rememberDraft(composing); }
       // A Compendium with only generated pages is offered the lore sets.
       const panel = starters?.element({ offer: Boolean(data) && !(data.entries || []).length && !needleOf() });
       if (panel) page.append(panel);

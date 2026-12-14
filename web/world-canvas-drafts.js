@@ -14,7 +14,7 @@
     const uuid = () => win.crypto.randomUUID().replaceAll('-', '');
     let id = uuid(), revision = 0, name = 'Untitled drawing';
     let desired = null, savedText = null, task = null, ready = null, recovering = false;
-    let initialized = false, conflict = false;
+    let initialized = false, conflict = false, snapshotStrokes = 0;
     try {
       const held = JSON.parse(storage?.getItem?.(IDENTITY_KEY) || 'null');
       if (/^[a-f0-9]{32}$/.test(held?.id) && Number.isInteger(held?.revision)) {
@@ -110,6 +110,7 @@
     function durableChanged(text) {
       if (!text) return;
       desired = text;
+      snapshotStrokes = state.strokes;
       // Autosaves serialize at the canvas's existing debounce; flush errors
       // are visible and never become an unhandled promise rejection.
       if (!recovering) void flush();
@@ -118,7 +119,8 @@
       if (actions.hasPendingLabelEdits()) return 'An unfinished name in Draw';
       if (actions.exportPending()) return 'A drawing export in Draw';
       if (actions.tracePending()) return 'A trace in Draw';
-      return (state.draftTimer || task || dirty()) && 'A drawing in Draw';
+      const changed = state.field && state.strokes !== snapshotStrokes;
+      return (changed || state.draftTimer || task || dirty()) && 'A drawing in Draw';
     }, async manual => {
       if (manual && actions.hasPendingLabelEdits()) actions.saveLabel();
       await actions.flushBeforeClose();
@@ -145,6 +147,7 @@
       const currentRestore = () => loadId === environment.session.traceLoadId
         && draftLoadId === environment.session.draftLoadId;
       const restored = actions.draftText();
+      snapshotStrokes = state.strokes;
       // Copies stay as they were saved; editing one starts its own draft.
       id = row.kind === 'draft' ? row.id : uuid();
       revision = row.kind === 'draft' ? row.revision : 0;
@@ -370,7 +373,7 @@
     async function resetDrawingDraft(beforeClear) {
       if (!await flushDraft()) return false;
       if (typeof beforeClear === 'function') beforeClear();
-      id = uuid(); revision = 0; name = 'Untitled drawing'; desired = savedText = null; remember();
+      id = uuid(); revision = 0; name = 'Untitled drawing'; desired = savedText = null; snapshotStrokes = 0; remember();
       node('drawing-draft-name').value = name;
       return actions.clearDraft();
     }

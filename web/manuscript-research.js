@@ -34,6 +34,13 @@
     // The item open beside the chapter, and a clipping's words being typed.
     view.research = null;
     let clippingTimer = null;
+    const edits = new Map();
+    globalThis.CartoVoxClose?.watch('clippings', () => edits.size && 'Research clippings in Write',
+      () => {
+        if (clippingTimer) deps.cancel(clippingTimer);
+        clippingTimer = null;
+        return Promise.all([...edits.values()].map(saveClipping));
+      });
 
     const fileUrl = row => `/api/worlds/${encodeURIComponent(view.worldId)}/file/${row.path.split('/').map(encodeURIComponent).join('/')}`;
 
@@ -331,8 +338,12 @@
     // A clipping saves a moment after the author stops typing, and on close.
     function onClippingInput(event) {
       if (!event?.target?.dataset?.researchText) return;
+      const field = event.target;
+      const edit = {field, file: field.dataset.researchText, text: field.value,
+        world: view.worldId, book: currentBook()?.id};
       if (clippingTimer) deps.cancel(clippingTimer);
-      clippingTimer = deps.schedule(() => { clippingTimer = null; saveClipping(event.target); }, 800);
+      edits.set(field, edit);
+      clippingTimer = deps.schedule(() => { clippingTimer = null; saveClipping(edit); }, 800);
     }
 
     function flushClipping() {
@@ -340,13 +351,16 @@
       deps.cancel(clippingTimer);
       clippingTimer = null;
       const field = el('manuscript-research-viewer')?.querySelector('[data-research-text]');
-      if (field) saveClipping(field);
+      if (edits.has(field)) saveClipping(edits.get(field));
     }
 
-    async function saveClipping(field) {
-      const book = currentBook();
-      if (!book || !String(field.value || '').trim()) return null;
-      return runCommand({ action: 'set_clipping', book: book.id, file: field.dataset.researchText, text: field.value });
+    async function saveClipping(edit) {
+      if (edit.task) return edit.task;
+      if (edit.world !== view.worldId || !edit.book || !edit.text.trim()) return;
+      edit.task = runCommand({ action: 'set_clipping', book: edit.book, file: edit.file, text: edit.text });
+      try {
+        if (await edit.task && edits.get(edit.field) === edit) edits.delete(edit.field);
+      } finally { edit.task = null; }
     }
 
     function onShelfClick(event) {

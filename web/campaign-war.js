@@ -173,6 +173,15 @@
 
     // ------------------------------------------------------------ saving and reading
 
+    const writes = new Set();
+    let failedDraft = null;
+    win.CartoVoxClose?.watch('war', () => (saveTimer || writes.size || (draft && failedDraft === draft))
+      && 'War plan in Campaign', async () => {
+      if (saveTimer) flushSave();
+      else if (draft && failedDraft === draft && !writes.size) await save();
+      await Promise.all([...writes]);
+    });
+
     function scheduleSave() {
       if (!draft) return;
       win.clearTimeout(saveTimer);
@@ -188,15 +197,19 @@
       saveTimer = null;
       const current = active();
       if (!draft || !current || playerMode()) return;
-      const sent = clone(draft);
+      const source = draft, sent = clone(source);
       delete sent.day;
+      const task = campaign.command({campaign_id: current.id, action: 'save_war', war: sent}, {render: false});
+      writes.add(task);
       try {
-        const result = await campaign.command({campaign_id: current.id, action: 'save_war', war: sent}, {render: false});
-        if (result?.war_id && !draft.id) draft.id = result.war_id;
+        const result = await task;
+        if (result?.war_id && !source.id) source.id = result.war_id;
+        if (failedDraft === source) failedDraft = null;
         renderWarPicker();
       } catch (error) {
+        failedDraft = source;
         status(error.message, true);
-      }
+      } finally { writes.delete(task); }
     }
 
     function schedulePlan() {

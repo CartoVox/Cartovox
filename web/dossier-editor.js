@@ -206,9 +206,7 @@
           rosterDirty = true;
         }
       };
-      form.onsubmit = async event => {
-        event.preventDefault();
-        if (save.disabled) return;
+      function changes() {
         const edits = [];
         for (const input of body.querySelectorAll('[data-field]')) {
           const field = fields[Number(input.dataset.field)];
@@ -236,6 +234,18 @@
           edits.push([['dossier_pages', id, 'connections', link.id], null]);
         if (roster && sheet && (roster.querySelector('[data-keep-roster]')?.checked || rosterDirty))
           edits.push([['settlements', place, 'town_roster'], collectRoster(roster, sheet)]);
+        return edits;
+      }
+      const stop = root.CartoVoxClose?.watch(dialog, () => dialog.open && (save.disabled || changes().length)
+        && ['Dossier of {name} in Gazetteer', {name: page.name}], manual => {
+        if (manual && !save.disabled) form.requestSubmit();
+        return root.CartoVoxClose.idle(() => save.disabled);
+      });
+      if (stop) dialog.addEventListener('close', stop, {once: true});
+      form.onsubmit = async event => {
+        event.preventDefault();
+        if (save.disabled) return;
+        const edits = changes();
         if (!edits.length) {dialog.close(); return;}
         save.disabled = close.disabled = true;
         const preventClose = e => e.preventDefault();

@@ -100,6 +100,9 @@ window.AtlasSceneFog = {create({json, sceneId, changed = () => {}}) {
   }
   // ``control`` is the button that asked, or the armed tool for a click on
   // the map; sight is worked out on the server, so it shows the wait.
+  globalThis.CartoVoxClose?.watch('fog', () => busy && 'Fog in Scene Studio',
+    () => globalThis.CartoVoxClose.idle(() => busy));
+
   async function change(command, success, remember = true, control = null) {
     if (busy || !data) return false;
     busy = true; controls();

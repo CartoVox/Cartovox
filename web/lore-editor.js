@@ -41,6 +41,17 @@
     let pendingNoteSave = null;
     /* Counts saves, so a save's "saved" line is put back to the resting
        line by its own timer only, not by an earlier save's. */
+    const unwritten = new Map();
+    const oversized = new Set();
+    let writingCanon = 0;
+    globalThis.CartoVoxClose?.watch('lore-drafts', () =>
+      (unwritten.size || oversized.size) && 'Drafts in the lore editor', () => {
+      for (const [world, drafts] of [...unwritten]) writeLoreDrafts(drafts, world);
+    });
+    globalThis.CartoVoxClose?.watch('lore-note', () => pendingNoteSave && 'A note in Compendium',
+      () => pendingNoteSave);
+    globalThis.CartoVoxClose?.watch('canon', () => writingCanon && 'Lore edits in Compendium',
+      () => globalThis.CartoVoxClose.idle(() => writingCanon));
     let saveCount = 0;
     const ownedListeners = [];
     /* Every canon edit is a whole-document save, so undo is the document the
@@ -265,6 +276,7 @@ function loreDraftKey(world = state.activeWorldId) {
 }
 
 function readLoreDrafts(world = state.activeWorldId) {
+  if (unwritten.has(world)) return unwritten.get(world);
   const key = loreDraftKey(world);
   if (!key) return {};
   try {
@@ -281,7 +293,8 @@ function writeLoreDrafts(drafts, world = state.activeWorldId) {
   try {
     if (Object.keys(drafts).length) globalThis.localStorage?.setItem(key, JSON.stringify(drafts));
     else globalThis.localStorage?.removeItem(key);
-  } catch (error) { /* private mode or full: the field still holds the words */ }
+    unwritten.delete(world);
+  } catch (error) { unwritten.set(world, drafts); }
 }
 
 /* What a field holds when nothing is typed in it: the saved world's value
@@ -296,6 +309,8 @@ function keepLoreDraft(field) {
   const drafts = readLoreDrafts();
   const value = String(field.value ?? '');
   const limit = field.id === 'le-json' ? LORE_JSON_DRAFT_LIMIT : LORE_DRAFT_LIMIT;
+  if (value !== loreFieldBaseline(field) && value.length > limit) oversized.add(field.id);
+  else oversized.delete(field.id);
   if (value === loreFieldBaseline(field) || value.length > limit) delete drafts[field.id];
   else {
     const where = {};
@@ -312,7 +327,7 @@ function keepLoreDraft(field) {
 function forgetLoreDrafts(ids) {
   const drafts = readLoreDrafts();
   const before = Object.keys(drafts).length;
-  for (const id of ids) delete drafts[id];
+  for (const id of ids) { oversized.delete(id); delete drafts[id]; }
   if (Object.keys(drafts).length !== before) writeLoreDrafts(drafts);
 }
 
@@ -832,6 +847,7 @@ async function persist(control, saved = () => {}) {
   const status = document.getElementById('lore-editor-status');
   if (status) { status.textContent = t('Saving…'); status.style.color = ''; }
   const ticket = ++saveCount;
+  writingCanon++;
   const resumeDrawing = context.pauseMapDrawing?.();
   const held = state.loreSaved?.world === worldId ? state.loreSaved : null;
   const mine = clone(state.loreOverrides || emptyOverrides());
@@ -892,6 +908,7 @@ async function persist(control, saved = () => {}) {
     }
     return null;
   } finally {
+    writingCanon--;
     resumeDrawing?.();
   }
 }

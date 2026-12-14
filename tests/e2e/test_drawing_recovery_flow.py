@@ -130,7 +130,7 @@ def test_close_check_keeps_failed_saves_and_unsubmitted_names_open(atlas_page):
     assert page.evaluate(_AUTHOR_DOCUMENT_FLUSH) == []
     page.route('**/api/drawing-drafts', lambda route: route.fulfill(
         content_type='application/json', body=json.dumps(dict(error='disk full'))))
-    page.locator('#world-canvas-stage').click(position={'x': 175, 'y': 180})
+    page.evaluate('worldCanvasDomain.state.field[7] = 0.612345; worldCanvasDomain.state.strokes += 1')
     expected = page.evaluate('worldCanvasDomain.state.field[7]')
     assert page.evaluate(_AUTHOR_DOCUMENT_FLUSH) == ['A drawing in Draw']
     assert 'Draft not saved' in page.locator('#world-canvas-save-status').inner_text()

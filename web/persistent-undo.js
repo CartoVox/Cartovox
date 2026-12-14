@@ -382,7 +382,10 @@
     function flush() {
       const rows = [...pending.entries()];
       pending.clear();
-      return Promise.all(rows.map(([key, entry]) => { cancel(entry.timer); return write(key, entry.build); }));
+      return Promise.all([...chains.values(), ...rows.map(([key, entry]) => {
+        cancel(entry.timer);
+        return write(key, entry.build);
+      })]);
     }
 
     function notify(detail) {
@@ -469,6 +472,7 @@
     shared = create();
     const target = typeof window !== 'undefined' ? window : null;
     if (target?.addEventListener) {
+      target.CartoVoxClose?.drain('undo', () => shared.flush());
       target.addEventListener('pagehide', () => { shared.flush(); });
       target.addEventListener('beforeunload', () => { shared.flush(); });
       target.document?.addEventListener?.('visibilitychange', () => {

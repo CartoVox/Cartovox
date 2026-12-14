@@ -124,6 +124,7 @@
       // ``send`` answers null rather than failing, so the queue never stalls.
       const sent = queue.then(send);
       queue = sent;
+      globalThis.CartoVoxClose?.follow('campaign-table', 'Table in Campaign', queue);
       return sent;
     }
 

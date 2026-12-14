@@ -246,6 +246,7 @@
     view.todayWritten = 0;
 
     let noteTimers = new Map();
+    const noteEdits = new Map();
     let goalTimer = null;
     let sprintTimer = null;
     let lastCount = new Map();
@@ -545,8 +546,26 @@
 
     function scheduleNoteSave(id, text) {
       if (noteTimers.has(id)) cancel(noteTimers.get(id));
-      noteTimers.set(id, schedule(() => { noteTimers.delete(id); saveNote(id, text); }, NOTE_DEBOUNCE_MS));
+      const edit = {text, chapter: view.chapter?.chapter, book: view.bookId, world: view.worldId};
+      noteEdits.set(id, edit);
+      noteTimers.set(id, schedule(() => sendComment(id, edit), NOTE_DEBOUNCE_MS));
     }
+
+    async function sendComment(id, edit) {
+      if (edit.task) return edit.task;
+      if (noteEdits.get(id) !== edit || edit.chapter !== view.chapter?.chapter
+          || edit.book !== view.bookId || edit.world !== view.worldId) return;
+      if (noteTimers.has(id)) cancel(noteTimers.get(id));
+      noteTimers.delete(id);
+      edit.task = saveNote(id, edit.text);
+      try {
+        if (await edit.task && noteEdits.get(id) === edit) noteEdits.delete(id);
+      } finally { edit.task = null; }
+    }
+
+    globalThis.CartoVoxClose?.watch('comments', () => noteEdits.size && 'Comments in Write',
+      () => Promise.all([...noteEdits].map(([id, edit]) => sendComment(id, edit))));
+
 
     /* A comment change sent to the server; what comes back is the
        chapter's comments, kept on the chapter and in the book's chapter
@@ -576,6 +595,7 @@
     async function resolveNote(id, resolved = true) {
       const body = noteBodies().find(row => row.id === id);
       if (!body || !String(body.text || '').trim()) return null;
+      noteEdits.delete(id);
       if (noteTimers.has(id)) { cancel(noteTimers.get(id)); noteTimers.delete(id); }
       const box = el(ids.notesList)?.querySelector?.(`[data-note-text="${id}"]`);
       const result = await noteCommand({ action: 'set_note', note: id, text: box ? box.value : body.text, resolved: Boolean(resolved) });
@@ -673,6 +693,7 @@
       if (role && !name) { field?.focus?.(); return null; }
       const box = list?.querySelector?.(`[data-note-text="${id}"]`);
       const body = noteBodies().find(row => row.id === id);
+      noteEdits.delete(id);
       if (noteTimers.has(id)) { cancel(noteTimers.get(id)); noteTimers.delete(id); }
       // The comments are drawn afresh: a select or name of theirs (a thread
       // mark's, or the next one Tab reached) keeps the focus.
@@ -1166,6 +1187,13 @@
       if (view.chapter) lastCount.set(`${view.bookId}/${view.chapter.chapter}`, wordCount(view.text));
     }
 
+    globalThis.CartoVoxClose?.drain('writing-stats', () => {
+      if (!goalTimer) return;
+      cancel(goalTimer);
+      goalTimer = null;
+      return logToday();
+    });
+
     async function logToday() {
       const book = currentBook();
       if (!book || !view.todayWritten) return null;
@@ -1551,6 +1579,7 @@
     function dispose() {
       for (const timer of noteTimers.values()) cancel(timer);
       noteTimers = new Map();
+      noteEdits.clear();
       if (goalTimer) { cancel(goalTimer); goalTimer = null; }
       if (sprintTimer) { cancel(sprintTimer); sprintTimer = null; }
       if (view.fullScreen) setFullScreen(false);

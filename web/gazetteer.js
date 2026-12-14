@@ -1765,6 +1765,16 @@
         <span class="ms-note" role="status">${escapeHtml(hint)}</span></div>`;
     }
 
+    const areaField = () => doc.querySelector?.('[data-city-area]');
+    globalThis.CartoVoxClose?.watch('city-area', () => {
+      const input = areaField();
+      return input && input.value !== input.defaultValue && 'City area in Gazetteer';
+    }, manual => {
+      const button = areaField()?.parentElement.querySelector('[data-gazetteer-action="city-area"]');
+      if (button?.disabled) return globalThis.CartoVoxClose.idle(() => button.isConnected && button.disabled);
+      if (manual && button) return saveCityArea(button);
+    });
+
     async function saveCityArea(button) {
       const {worldId, dossier} = view;
       const input = button.parentElement.querySelector('[data-city-area]');
@@ -1784,6 +1794,7 @@
           else fields.target_area_km2 = area;
           if (!Object.keys(fields).length) delete edits.settlements[place];
         });
+        input.defaultValue = input.value;
         Helpers.adoptLoreOverrides(state, worldId, result);
         globalThis.AtlasTownPlans?.instance?.refresh();
         if (view.dossier === dossier) await open(dossier.id);

@@ -76,9 +76,13 @@ window.AtlasSceneViews = {create({json, sceneId, isometric, track, show}) {
       draw();
     } catch (error) { if (version === epoch) message(error.message); }
   }
+  let queued = 0;
+  globalThis.CartoVoxClose?.watch('views', () => queued && 'Viewpoints in Scene Studio', () => queue);
+
   /* One write at a time, each against the revision the last one left. */
   function save(command, success, control = null) {
     const identifier = sceneId(), version = epoch;
+    queued++;
     queue = queue.then(async () => {
       busy = true; draw();
       try {
@@ -87,9 +91,11 @@ window.AtlasSceneViews = {create({json, sceneId, isometric, track, show}) {
         if (version !== epoch) return;
         data = result;
         if (success) message(success);
+        return true;
       } catch (error) {
         if (version === epoch) message(error.message);
-      } finally { busy = false; if (version === epoch) draw(); }
+        return false;
+      } finally { queued--; busy = false; if (version === epoch) draw(); }
     });
     return queue;
   }

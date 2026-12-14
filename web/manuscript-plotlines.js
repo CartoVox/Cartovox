@@ -327,6 +327,7 @@
       corkSave = corkSave.then(() => hub.runCommand({
         action: 'set_planning', book: bookId, planning: { corkboard: next },
       })).catch(() => null);
+      globalThis.CartoVoxClose?.follow('corkboard', 'Corkboard in Write', corkSave);
       return corkSave;
     }
 
@@ -364,7 +365,18 @@
        arrow keys (Shift for a card's width at a time), saved once the keys
        stop. */
     const CORK_KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-    let corkKeyTimer = null;
+    let corkKeyTimer = null, moved = null;
+    function saveMovedCard() {
+      if (!moved) return;
+      clearTimeout(corkKeyTimer);
+      corkKeyTimer = null;
+      drag = { card: moved };
+      moved = null;
+      onCorkUp();
+      return corkSave;
+    }
+    globalThis.CartoVoxClose?.watch('cork-move', () => moved && 'Corkboard in Write', saveMovedCard);
+
 
     function onCorkKey(event) {
       const grip = event.target?.closest?.('.ms-cork-grip');
@@ -378,10 +390,8 @@
       // A card moved from its chapter's column keeps its own place now.
       delete card.dataset.corkColumn;
       clearTimeout(corkKeyTimer);
-      corkKeyTimer = setTimeout(() => {
-        drag = { card };
-        onCorkUp();
-      }, 400);
+      moved = card;
+      corkKeyTimer = setTimeout(saveMovedCard, 400);
     }
 
     function bindCorkboard() {

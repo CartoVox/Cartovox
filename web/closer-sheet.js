@@ -150,16 +150,29 @@
       redraw();
     }
 
+    let changes = 0, stored = 0, saving = null;
+    const stopWatching = view.CartoVoxClose?.watch('closer-sheet',
+      () => changes !== stored && 'Painting on a closer map', flushPainting);
+
     function save() {
+      changes++;
       view.clearTimeout(saveTimer);
-      saveTimer = view.setTimeout(async () => {
-        const { ok, body } = await getJson(`${base()}/sheet`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ subject, sheet }),
-        });
+      saveTimer = view.setTimeout(flushPainting, 400);
+    }
+    async function flushPainting() {
+      view.clearTimeout(saveTimer);
+      if (saving) await saving;
+      if (!alive || stored === changes) return;
+      const sent = changes;
+      saving = getJson(`${base()}/sheet`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subject, sheet }),
+      }).then(({ ok, body }) => {
         if (!alive) return;
+        if (ok) stored = sent;
         say(ok ? t('Kept with this map.') : (body?.error || t('The painting could not be kept.')));
-      }, 400);
+      }).finally(() => { saving = null; });
+      await saving;
     }
 
     /* ----- the overlay ------------------------------------------------ */
@@ -511,6 +524,7 @@
     }
 
     function dispose() {
+      stopWatching?.();
       alive = false;
       view.clearTimeout(saveTimer);
       if (frame !== null) view.cancelAnimationFrame(frame);

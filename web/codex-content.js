@@ -433,6 +433,23 @@ function syncAnswerActions(host = doc.getElementById?.('dossier-content')) {
   }
 }
 
+function pendingAnswers() {
+  return [...openAnswerForms.values()].filter(form => {
+    const input = form.querySelector('[data-author-answer-text]');
+    return form.dataset.saving || (input && input.value !== input.defaultValue);
+  });
+}
+
+globalThis.CartoVoxClose?.watch('answers', () => pendingAnswers().length && 'Answers in Compendium',
+  async manual => {
+    for (const form of pendingAnswers()) {
+      if (form.dataset.saving) await globalThis.CartoVoxClose.idle(() => form.dataset.saving);
+      else if (manual && form.dataset.worldId === state.activeWorldId) {
+        await handleInlineAnswer('save', form.dataset.questionId);
+      }
+    }
+  });
+
 function openInlineAnswer(question, slug) {
   const { actions, card } = inlineAnswerHost(question);
   if (!card || !saveNote) return false;
@@ -459,6 +476,7 @@ function openInlineAnswer(question, slug) {
     </div>`;
   const text = form.querySelector('[data-author-answer-text]');
   text.value = existing || `## ${question.question || uiText('Author decision')}\n\n`;
+  text.defaultValue = text.value;
   actions.insertAdjacentElement('afterend', form);
   openAnswerForms.set(String(question.id), form);
   scheduleFrame(() => {
@@ -514,6 +532,7 @@ async function handleInlineAnswer(action, questionId) {
   if (result.ok) {
     // The next save from this form replaces what this one saved.
     form.dataset.answerBase = input.value;
+    input.defaultValue = input.value;
     card.classList.add('is-answered');
     syncAnswerActions();
   }

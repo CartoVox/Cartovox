@@ -58,3 +58,17 @@ def test_delayed_write_does_not_hold_other_frames_or_duplicate_on_retry():
         finish();
         assert.deepEqual(await check(true), []);
     """)
+
+
+def test_replaced_queue_and_auxiliary_writes_do_not_lose_or_invent_edits():
+    run("""
+        let done, flushed = false;
+        CartoVoxClose.follow('actions', 'first', Promise.resolve());
+        CartoVoxClose.follow('actions', 'second', new Promise(resolve => {done=resolve;}));
+        CartoVoxClose.drain('undo', async () => {flushed=true; return false;});
+        await Promise.resolve();
+        assert.deepEqual(await check(false, 20), ['second']);
+        assert.ok(flushed);
+        done();
+        assert.deepEqual(await check(), []);
+    """)

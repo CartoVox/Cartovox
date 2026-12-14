@@ -391,7 +391,7 @@
   }
 
   globalThis.CartoVoxClose?.watch('story', () => s?.work && s.boardId && !s.forced
-    && (s.conflict || !same(stored(s.work), stored(s.base))) && 'Board in Story', flush);
+    && (s.saving || s.conflict || !same(stored(s.work), stored(s.base))) && 'Board in Story', flush);
 
   /* Save now if anything changed; resolves once the board is saved. */
   function flush() {
@@ -404,7 +404,10 @@
         return true;
       }
       const boardId = s.boardId;
-      const {status: code, body} = await post({action: 'save', board_id: boardId, revision: s.revision, board: sent});
+      const session = s;
+      session.saving = true;
+      const {status: code, body} = await post({action: 'save', board_id: boardId, revision: s.revision, board: sent})
+        .finally(() => { session.saving = false; });
       if (s.boardId !== boardId) return false;
       if (code === 409) return conflict(body, sent);
       adopt(body, false);

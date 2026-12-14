@@ -181,6 +181,7 @@
         return false;
       };
       queue = queue.then(run, run);
+      globalThis.CartoVoxClose?.follow('campaign-board', 'Board in Campaign', queue);
       return queue;
     }
 

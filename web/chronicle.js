@@ -1196,6 +1196,7 @@ function saveRealmGrowth() {
     } catch (error) { setChronicleStatus(error.message, true); }
     finally { growthPending -= 1; }
   });
+  globalThis.CartoVoxClose?.follow('growth', 'Realm growth in Chronicle', growthSaves);
   return growthSaves;
 }
 

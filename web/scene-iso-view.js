@@ -239,8 +239,21 @@
     function persist() {
       if (!views) return;
       root.clearTimeout(saving);
-      const map = documentId();
-      saving = root.setTimeout(() => views.save(map, settings()), 400);
+      pendingView = {map: documentId(), settings: settings()};
+      saving = root.setTimeout(saveView, 400);
+    }
+    let pendingView = null;
+    const stopWatching = root.CartoVoxClose?.watch('scene-look', () =>
+      pendingView && 'View settings in Scene Studio', saveView);
+    async function saveView() {
+      root.clearTimeout(saving);
+      const view = pendingView;
+      if (!view) return;
+      if (view.task) return view.task;
+      view.task = views.save(view.map, view.settings);
+      try {
+        if (await view.task !== false && view === pendingView) pendingView = null;
+      } finally { view.task = null; }
     }
     /* Put a map's saved picture back, or the defaults for a map never set. */
     function restore(saved) {
@@ -412,7 +425,7 @@
       look({mode: value, view}) { turn = view ?? 'auto'; setMode(value); schedule(true); },
       /* The fog changed or was shown or hidden (scene-fog.js). */
       fogChanged() { schedule(); },
-      dispose() { observer.disconnect(); unsubscribe?.(); root.clearInterval(poll); root.clearTimeout(saving); root.clearTimeout(delay); root.cancelAnimationFrame(frame); },
+      dispose() { stopWatching?.(); observer.disconnect(); unsubscribe?.(); root.clearInterval(poll); root.clearTimeout(saving); root.clearTimeout(delay); root.cancelAnimationFrame(frame); },
     };
   }
 

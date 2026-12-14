@@ -1035,6 +1035,9 @@
     function saveDescription(id, text, { read = false } = {}) {
       const job = describeChain.then(() => applyDescription(id, text, read));
       describeChain = job.then(() => {}, () => {});
+      if ((region(id)?.description || '') !== String(text ?? '').trim()) {
+        globalThis.CartoVoxClose?.follow('region', 'Region description on the world map', describeChain);
+      }
       return job;
     }
 

@@ -182,6 +182,7 @@ def test_failed_split_save_blocks_handoff_then_retry_keeps_both_drafts(atlas_pag
         for editor, draft in ((main,' First retained.'), (beside,' Second retained.')):
             editor.locator('p').first.click()
             page.keyboard.press('End'); page.keyboard.type(draft)
+        assert page.evaluate('CartoVoxClose.check()') == ['2 chapters in Write']
         # Opening the review does not switch worlds or chapters, so the
         # failed saves stay in their original panes until confirmation.
         page.evaluate("manuscriptHandoffDomain.open({id:'C1',gazetteerId:'cities:C1',name:'Westhaven'})")

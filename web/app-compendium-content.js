@@ -150,7 +150,7 @@
           focusWorldMapCoordinate: actions.focusWorldMapCoordinate,
           openLoreFeature: actions.openLoreFeature,
           refreshWorldData: actions.refreshWorldData,
-          saveNote: (slug, text) => services.loreEditorDomain.saveNote(slug, text),
+          saveNote: (slug, text, options) => services.loreEditorDomain.saveNote(slug, text, options),
           authoredLore: () => services.loreCatalogDomain.current(),
           renderActiveCodexView,
           renderWorldDashboard: actions.renderWorldDashboard,

@@ -40589,23 +40589,46 @@ Close anyway	Trotzdem schließen	Fermer quand même	Cerrar de todos modos	Fechar
 Close without waiting for these changes to be saved.	Schließen, ohne auf das Speichern dieser Änderungen zu warten.	Fermer sans attendre l’enregistrement de ces modifications.	Cerrar sin esperar a que se guarden estos cambios.	Fechar sem esperar que estas alterações sejam guardadas.	Zamknij bez czekania na zapis tych zmian.
 Keep editing without closing CartoVox.	Weiterarbeiten, ohne CartoVox zu schließen.	Continuer à travailler sans fermer CartoVox.	Seguir editando sin cerrar CartoVox.	Continuar a editar sem fechar o CartoVox.	Kontynuuj edycję bez zamykania CartoVox.
 CartoVox saves as you write. If a save fails, keep this window open and try again.	CartoVox speichert beim Schreiben. Falls das Speichern fehlschlägt, lass das Fenster offen und versuche es erneut.	CartoVox enregistre au fil de la rédaction. En cas d’échec, laissez cette fenêtre ouverte et réessayez.	CartoVox guarda mientras escribes. Si falla el guardado, deja esta ventana abierta y vuelve a intentarlo.	O CartoVox guarda enquanto escreve. Se falhar, mantenha esta janela aberta e tente novamente.	CartoVox zapisuje tekst podczas pisania. Jeśli zapis się nie powiedzie, pozostaw to okno otwarte i spróbuj ponownie.
-1 chapter in Write	1 Kapitel im Schreibbereich	1 chapitre dans Écrire	1 capítulo en Escribir	1 capítulo em Escrever	1 rozdział w sekcji Pisanie
-{count} chapters in Write	{count} Kapitel im Schreibbereich	{count} chapitres dans Écrire	{count} capítulos en Escribir	{count} capítulos em Escrever	{count} rozdziały w sekcji Pisanie
-Manuscript details in Write	Manuskriptdetails im Schreibbereich	Détails du manuscrit dans Écrire	Detalles del manuscrito en Escribir	Detalhes do manuscrito em Escrever	Szczegóły rękopisu w sekcji Pisanie
+1 chapter in Write	1 Kapitel im Schreibbereich	1 chapitre dans Écrire	1 capítulo en Escribir	1 capítulo em Escrever	1 rozdział w sekcji Pisz
+{count} chapters in Write	{count} Kapitel im Schreibbereich	{count} chapitres dans Écrire	{count} capítulos en Escribir	{count} capítulos em Escrever	{count} rozdziały w sekcji Pisz
+Manuscript details in Write	Manuskriptdetails im Schreibbereich	Détails du manuscrit dans Écrire	Detalles del manuscrito en Escribir	Detalhes do manuscrito em Escrever	Szczegóły rękopisu w sekcji Pisz
 A traced coastline in Import	Eine nachgezeichnete Küste im Import	Un littoral décalqué dans Importer	Una costa calcada en Importar	Uma costa traçada em Importar	Odrysowana linia brzegowa w sekcji Import
-An unfinished name in Draw	Ein unfertiger Name im Zeichenbereich	Un nom inachevé dans Dessiner	Un nombre sin terminar en Dibujar	Um nome por concluir em Desenhar	Niedokończona nazwa w sekcji Rysowanie
-A drawing export in Draw	Ein laufender Export im Zeichenbereich	Une exportation de dessin dans Dessiner	Una exportación de dibujo en Dibujar	Uma exportação de desenho em Desenhar	Eksport rysunku w sekcji Rysowanie
-A trace in Draw	Eine Durchzeichnung im Zeichenbereich	Un décalque dans Dessiner	Un calco en Dibujar	Um traçado em Desenhar	Odrys w sekcji Rysowanie
-A drawing in Draw	Eine Zeichnung im Zeichenbereich	Un dessin dans Dessiner	Un dibujo en Dibujar	Um desenho em Desenhar	Rysunek w sekcji Rysowanie
+An unfinished name in Draw	Ein unfertiger Name im Zeichenbereich	Un nom inachevé dans Dessiner	Un nombre sin terminar en Dibujar	Um nome por concluir em Desenhar	Niedokończona nazwa w sekcji Rysuj
+A drawing export in Draw	Ein laufender Export im Zeichenbereich	Une exportation de dessin dans Dessiner	Una exportación de dibujo en Dibujar	Uma exportação de desenho em Desenhar	Eksport rysunku w sekcji Rysuj
+A trace in Draw	Eine Durchzeichnung im Zeichenbereich	Un décalque dans Dessiner	Un calco en Dibujar	Um traçado em Desenhar	Odrys w sekcji Rysuj
+A drawing in Draw	Eine Zeichnung im Zeichenbereich	Un dessin dans Dessiner	Un dibujo en Dibujar	Um desenho em Desenhar	Rysunek w sekcji Rysuj
 World brief in Create	Weltentwurf unter Erstellen	Cahier des charges du monde dans Créer	Descripción del mundo en Crear	Descrição do mundo em Criar	Opis świata w sekcji Tworzenie
 Map “{name}” in Scene Studio	Karte „{name}“ im Szenenstudio	Carte « {name} » dans le studio de scènes	Mapa «{name}» en el estudio de escenas	Mapa «{name}» no estúdio de cenas	Mapa „{name}” w studiu scen
-Map “{name}” in Render Studio	Karte „{name}“ im Renderstudio	Carte « {name} » dans le studio de rendu	Mapa «{name}» en el estudio de renderizado	Mapa «{name}» no estúdio de renderização	Mapa „{name}” w studiu renderowania
+Map “{name}” in Render Studio	Karte „{name}“ in Render Studio	Carte « {name} » dans Render Studio	Mapa «{name}» en Render Studio	Mapa «{name}» em Render Studio	Mapa „{name}” w Render Studio
 World link in Scene Studio	Weltverknüpfung im Szenenstudio	Lien vers le monde dans le studio de scènes	Enlace al mundo en el estudio de escenas	Ligação ao mundo no estúdio de cenas	Odnośnik do świata w studiu scen
 Hotspot in Scene Studio	Interaktiver Punkt im Szenenstudio	Zone interactive dans le studio de scènes	Punto interactivo en el estudio de escenas	Ponto interativo no estúdio de cenas	Punkt interaktywny w studiu scen
 Token in Tabletop	Spielfigur auf dem Spieltisch	Pion sur la table de jeu	Ficha en la mesa de juego	Peça na mesa de jogo	Żeton na stole do gry
 Session notes in Tabletop	Sitzungsnotizen am Spieltisch	Notes de séance sur la table de jeu	Notas de sesión en la mesa de juego	Notas da sessão na mesa de jogo	Notatki z sesji na stole do gry
 Tabletop edits	Änderungen am Spieltisch	Modifications de la table de jeu	Cambios en la mesa de juego	Alterações na mesa de jogo	Zmiany na stole do gry
 Edits to the city {name}	Änderungen an der Stadt {name}	Modifications de la ville de {name}	Cambios en la ciudad de {name}	Alterações na cidade de {name}	Zmiany w mieście {name}
-Descriptions in Compendium	Beschreibungen im Kompendium	Descriptions dans le recueil	Descripciones en el compendio	Descrições no compêndio	Opisy w kompendium
-Names in Compendium	Namen im Kompendium	Noms dans le recueil	Nombres en el compendio	Nomes no compêndio	Nazwy w kompendium
-Board in Story	Pinnwand unter Geschichte	Tableau dans Récit	Tablero en Historia	Quadro em História	Tablica w sekcji Historia
+Descriptions in Compendium	Beschreibungen im Kompendium	Descriptions dans le Compendium	Descripciones en el compendio	Descrições no compêndio	Opisy w kompendium
+Names in Compendium	Namen im Kompendium	Noms dans le Compendium	Nombres en el compendio	Nomes no compêndio	Nazwy w kompendium
+Board in Story	Pinnwand unter Geschichte	Tableau dans Histoire	Tablero en Historia	Quadro em História	Tablica w sekcji Opowieść
+Terrain edits in Sculpt	Geländeänderungen unter „Formen“	Modifications du terrain dans Sculpter	Cambios del terreno en Esculpir	Alterações do terreno em Esculpir	Zmiany terenu w sekcji Rzeźbij
+Changes in Settings	Änderungen in den Einstellungen	Modifications dans les paramètres	Cambios en Ajustes	Alterações nas definições	Zmiany w ustawieniach
+Comments in Write	Kommentare unter „Schreiben“	Commentaires dans Écrire	Comentarios en Escribir	Comentários em Escrever	Komentarze w sekcji Pisz
+Drafts in the lore editor	Entwürfe im Lore-Editor	Brouillons dans l’éditeur de lore	Borradores en el editor de trasfondo	Rascunhos no editor de história	Szkice w edytorze wiedzy
+A note in Compendium	Eine Notiz im Kompendium	Une note dans le Compendium	Una nota en el compendio	Uma nota no compêndio	Notatka w kompendium
+Lore edits in Compendium	Geänderter Hintergrund im Kompendium	Modifications des récits dans le Compendium	Cambios de trasfondo en el compendio	Alterações da história no compêndio	Zmiany wiedzy w kompendium
+Answers in Compendium	Antworten im Kompendium	Réponses dans le Compendium	Respuestas en el compendio	Respostas no compêndio	Odpowiedzi w kompendium
+Entry in Compendium	Eintrag im Kompendium	Entrée dans le Compendium	Entrada del compendio	Entrada no compêndio	Wpis w kompendium
+Entry details in Compendium	Eintragsdetails im Kompendium	Détails de la fiche dans le Compendium	Detalles de la entrada del compendio	Detalhes da entrada no compêndio	Szczegóły wpisu w kompendium
+Dossier of {name} in Gazetteer	Dossier zu {name} im Ortsverzeichnis	Fiche de {name} dans l’Index géographique	Ficha de {name} en el nomenclátor	Ficha de {name} no índice geográfico	Karta {name} w skorowidzu miejsc
+City area in Gazetteer	Stadtfläche im Ortsverzeichnis	Superficie de la ville dans l’Index géographique	Superficie de la ciudad en el nomenclátor	Área da cidade no índice geográfico	Powierzchnia miasta w skorowidzu miejsc
+Fog in Scene Studio	Nebel im Szenenstudio	Brouillard dans le studio de scènes	Niebla en el estudio de escenas	Nevoeiro no estúdio de cenas	Mgła w studiu scen
+Viewpoints in Scene Studio	Blickpunkte im Szenenstudio	Points de vue dans le studio de scènes	Puntos de vista en el estudio de escenas	Pontos de vista no estúdio de cenas	Punkty widzenia w studiu scen
+View settings in Scene Studio	Ansichtseinstellungen im Szenenstudio	Réglages de la vue dans le studio de scènes	Ajustes de vista en el estudio de escenas	Definições da vista no estúdio de cenas	Ustawienia widoku w studiu scen
+Painting on a closer map	Bemalung einer Detailkarte	Peinture sur une carte détaillée	Pintura en un mapa detallado	Pintura num mapa detalhado	Malowanie na mapie szczegółowej
+War plan in Campaign	Kriegsplan in der Kampagne	Plan de guerre dans Campagne	Plan de guerra en Campaña	Plano de guerra em Campanha	Plan wojenny w kampanii
+Board in Campaign	Pinnwand in der Kampagne	Tableau dans Campagne	Tablero en Campaña	Quadro em Campanha	Tablica w kampanii
+Table in Campaign	Spieltisch in der Kampagne	Table de jeu dans Campagne	Mesa de juego en Campaña	Mesa de jogo em Campanha	Stół gry w kampanii
+Realm growth in Chronicle	Reichswachstum in der Chronik	Expansion des royaumes dans la chronique	Expansión de los reinos en la crónica	Expansão dos reinos na crónica	Rozwój królestw w kronice
+Corkboard in Write	Pinnwand unter „Schreiben“	Tableau de liège dans Écrire	Tablón en Escribir	Quadro de cortiça em Escrever	Tablica korkowa w sekcji Pisz
+Region description on the world map	Regionsbeschreibung auf der Weltkarte	Description de la région sur la carte du monde	Descripción de la región en el mapa del mundo	Descrição da região no mapa do mundo	Opis regionu na mapie świata
+Advanced settings in Create	Erweiterte Einstellungen unter „Erstellen“	Réglages avancés dans Créer	Ajustes avanzados en Crear	Definições avançadas em Criar	Ustawienia zaawansowane w sekcji Tworzenie
+Research clippings in Write	Rechercheauszüge unter „Schreiben“	Extraits de recherche dans Écrire	Recortes de investigación en Escribir	Recortes de pesquisa em Escrever	Wycinki z badań w sekcji Pisz

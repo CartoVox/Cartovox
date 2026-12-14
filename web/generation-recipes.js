@@ -62,7 +62,9 @@
       const applyWorldRecipe = context.applyWorldRecipe || null;
       const importWorldRecipe = context.importWorldRecipe || null;
       let settingsDraftReady = false;
-      let settingsDraftTimer = null;
+      let settingsDraftTimer = null, draftFailed = false;
+      globalThis.CartoVoxClose?.watch('settings-draft', () => settingsDraftReady
+        && (settingsDraftTimer || draftFailed) && 'Advanced settings in Create', flushSettingsDraft);
       const lifecycleListeners = [];
 
       function setDraftStatus(message, stateName = '') {
@@ -617,6 +619,7 @@
 
       function writeSettingsDraft() {
         if (!settingsDraftReady) return;
+        draftFailed = false;
         const overrides = {};
         Object.entries(collectSettingsOverrides())
           .forEach(([key, value]) => {
@@ -640,12 +643,12 @@
           setDraftStatus(Object.keys(overrides).length === 1
             ? t('Draft saved locally · 1 change')
             : t('Draft saved locally · {count} changes', { count: Object.keys(overrides).length }), 'saved');
-        } catch (_error) { /* The sheet works even without persistent storage. */ }
+        } catch (_error) { draftFailed = true; }
       }
 
       function queueSettingsDraft() {
         if (settingsDraftTimer) cancel(settingsDraftTimer);
-        settingsDraftTimer = schedule(writeSettingsDraft, 400);
+        settingsDraftTimer = schedule(() => { settingsDraftTimer = null; writeSettingsDraft(); }, 400);
       }
 
       function flushSettingsDraft() {
@@ -681,6 +684,7 @@
       }
 
       function forgetSettingsDraft() {
+        draftFailed = false;
         try { storage.removeItem?.(SETTINGS_DRAFT_KEY); }
         catch (_error) { /* Nothing to clear is the same outcome. */ }
         setDraftStatus('No unsaved Advanced changes.', 'empty');

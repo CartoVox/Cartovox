@@ -10,6 +10,17 @@
     return () => { if (editors.get(key) === entry) editors.delete(key); };
   }
 
+  // Track the tail of a serial command queue. A previous completion
+  // cannot remove a newer tail registered under the same key.
+  function follow(key, label, tail) {
+    const release = watch(key, () => label, () => tail);
+    tail.then(release, release);
+  }
+
+  function drain(key, flush) {
+    editors.set(key, { flush, pending: () => '', auxiliary: true });
+  }
+
   function entries() {
     const result = [...editors.values()];
     for (const id of ['settlement-frame', 'scenes-frame', 'tabletop-frame']) {
@@ -46,7 +57,7 @@
   async function check(manual = false, milliseconds = 1800) {
     // Each editor owns its debounce, conflicts and retry policy. A retry
     // joins a slow write rather than racing another copy against it.
-    const checks = entries().filter(entry => entry.pending()).map(entry => {
+    const checks = entries().filter(entry => entry.auxiliary || entry.pending()).map(entry => {
       if (!entry.task) {
         entry.task = Promise.resolve().then(() => entry.flush(manual))
           .finally(() => { entry.task = null; });
@@ -113,5 +124,5 @@
     return answer;
   }
 
-  root.CartoVoxClose = Object.freeze({ watch, idle, entries, check, remaining, ask });
+  root.CartoVoxClose = Object.freeze({ watch, follow, drain, idle, entries, check, remaining, ask });
 })(globalThis);
