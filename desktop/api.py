@@ -436,6 +436,9 @@ class DesktopApi:
         reads; the rest rebuilds the menu bar. Only short text crosses.
         """
         state = state if isinstance(state, dict) else {}
+        # A renderer which stops answering cannot translate its own native
+        # recovery question. Remember its language, never caller-supplied prose.
+        self._session.interface_language = state.get("language")
         world = state.get("world") if isinstance(state.get("world"), dict) else None
         record = getattr(self._session, "run_record", None)
         if record is not None:

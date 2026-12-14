@@ -893,3 +893,15 @@ def test_save_and_close_rechecks_dirty_state_on_all_desktops(monkeypatch):
         assert not editor.close(launcher._close_with_saved_tracing, FakeSession([]))
         _settle(editor)
         assert editor.flushes == 2 and not editor.destroyed.is_set()
+
+
+def test_close_recovery_needs_no_live_page_to_speak_the_selected_language():
+    from desktop.launcher import _close_recovery_words
+    session = FakeSession([])
+    english = _close_recovery_words(session)
+    for lang in ('de', 'fr', 'es', 'pt', 'pl'):
+        session.interface_language = lang
+        title, message = _close_recovery_words(session)
+        assert title != english[0] and message != english[1]
+    session.interface_language = '../other'
+    assert _close_recovery_words(session) == english

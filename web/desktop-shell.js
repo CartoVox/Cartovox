@@ -157,6 +157,7 @@
         work: currentWork(),
         recent: recentWorlds(state.savedWorlds),
         labels: menuWords(),
+        language: doc.documentElement?.lang,
       };
       const signature = JSON.stringify(payload);
       if (signature === lastSent) return;

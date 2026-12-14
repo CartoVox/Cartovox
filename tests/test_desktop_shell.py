@@ -156,10 +156,11 @@ def test_the_page_tells_the_shell_its_world_and_the_menu_its_words(tmp_path):
     noted, updates = [], []
     api._session.run_record = SimpleNamespace(note=lambda world, work: noted.append((world, work)))
     api._shell_update = updates.append
-    api.sync_shell({"world": {"id": "w1", "name": "Aldermere"}, "work": "Building",
+    api.sync_shell({"world": {"id": "w1", "name": "Aldermere"}, "work": "Building", "language": "de",
                     "recent": [{"id": "w1", "name": "Aldermere"}, {"name": "no id"}],
                     "labels": {"File": "Datei", "Not a label": "x"}})
     assert noted == [({"id": "w1", "name": "Aldermere"}, "Building")]
+    assert api._session.interface_language == "de"
     assert updates == [{"labels": {"File": "Datei"}, "recent": [{"id": "w1", "name": "Aldermere"}]}]
 
 

@@ -37,6 +37,7 @@ def test_the_desktop_shell_menu_recovery_and_drop(atlas_page):
     }""")
     page.wait_for_function("window.shellCalls.some(row => row.labels)")
     sent = page.evaluate("window.shellCalls.find(row => row.labels)")
+    assert sent["language"] == "en"
     assert sent["labels"] == {"File": "File", "View": "View", "New World": "New World"}
     assert sent["world"] is None and isinstance(sent["recent"], list)
 

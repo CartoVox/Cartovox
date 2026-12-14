@@ -104,3 +104,31 @@ def test_close_retries_storage_failure_without_applying_sculpt(atlas_page):
     assert page.evaluate("""() => JSON.parse(localStorage.getItem(mapEditor.storageKey()))
         .pendingEdits.elevation_nudges.at(-1).delta""") == 0.3
     assert page.evaluate("mapEditor.pendingEdits.elevation_nudges.at(-1).delta") == 0.3
+
+
+@pytest.mark.viewports('minimum', reason='the translated close question must fit over an open form')
+def test_translated_close_question_keeps_the_underlying_form_on_escape(atlas_page):
+    page = atlas_page.page
+    page.evaluate("atlasAppSettings.set({appearance:{language:'de'}})")
+    page.wait_for_function("document.documentElement.lang === 'de'")
+    page.evaluate("""() => {
+        const form = document.createElement('dialog');
+        form.id = 'unfinished-form';
+        document.body.append(form);
+        form.showModal();
+        CartoVoxClose.watch('form', () => ['Edits to the city {name}', {name:'<b>Saltmere</b>'}], () => {});
+        window.choice = (async () => {
+            let result = 'waiting';
+            while (result === 'waiting') result = await CartoVoxClose.ask(CartoVoxClose.remaining(), false);
+            return result;
+        })();
+    }""")
+    dialog = page.get_by_role("dialog", name="Vor dem Schließen speichern?")
+    expect(dialog).to_contain_text("Änderungen an der Stadt <b>Saltmere</b>")
+    for word in ["Speichern und schließen", "Trotzdem schließen", "Abbrechen"]:
+        button = dialog.get_by_role("button", name=word)
+        expect(button).to_be_in_viewport(ratio=1)
+        assert button.get_attribute("data-tip")
+    page.keyboard.press("Escape")
+    assert page.evaluate("window.choice") == "cancel"
+    expect(page.locator("#unfinished-form")).to_be_visible()

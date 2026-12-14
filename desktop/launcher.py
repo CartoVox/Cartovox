@@ -762,16 +762,30 @@ def _close_when_confirmed(window, session: DesktopSession, *, updater=None,
             updater.stay_open()
             return
         try:
-            if _confirm_close(
-                    window, 'CartoVox could not check before closing',
-                    'The editor did not respond. Cancel to stay open, '
-                    'save your work and try closing again. OK closes CartoVox anyway.'):
+            if _confirm_close(window, *_close_recovery_words(session)):
                 window._atlas_close_ready = True
                 window.destroy()
         except Exception:
             log.exception('Close fallback failed')
     finally:
         window._atlas_close_pending = False
+
+
+def _close_recovery_words(session):
+    """Use the bundled catalogue when we cannot ask a live page."""
+    title = 'CartoVox could not check before closing'
+    message = ('The editor did not respond. Cancel to stay open, '
+               'save your work and try closing again. OK closes CartoVox anyway.')
+    language = getattr(session, 'interface_language', None)
+    if language in ('de', 'es', 'fr', 'pl', 'pt'):
+        from world.paths import resource_root
+        try:
+            path = resource_root() / 'web' / 'locales' / f'{language}.json'
+            words = json.loads(path.read_text(encoding='utf-8'))['messages']
+            return words[title], words[message]
+        except (OSError, ValueError, KeyError, TypeError):
+            logging.getLogger(LOGGER_NAME).warning('Could not read the close recovery translation')
+    return title, message
 
 
 # MessageBoxW: OK and Cancel, a warning, above every other window, and
