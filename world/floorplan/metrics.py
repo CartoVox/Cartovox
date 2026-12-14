@@ -7,7 +7,7 @@ def measure(levels):
     furniture = Counter()
     sheet = 0
     for level in levels:
-        sheet += level['columns'] ** 2
+        sheet += level['columns'] * level.get('rows', level['columns'])
         purposes = {room['id']: room['purpose'] for room in level['rooms']}
         for room in level['rooms']:
             floor[room['purpose']] += room['area_sq']

@@ -35,7 +35,7 @@ def _divide(level, graph, ring, kind, rng):
     rooms = {}
     if graph.head:
         tallest = max(map(len, graph.wings))
-        fraction = {'great_hall': .44, 'roof': .72, 'observatory': .62}.get(graph.purposes[graph.head], .34)
+        fraction = {'nave': .52, 'great_hall': .44, 'roof': .72, 'observatory': .62}.get(graph.purposes[graph.head], .34)
         cut = min(bottom-3*tallest, round(top + fraction*(bottom-top)) + rng.randrange(-1, 2))
         if cut-top < 3:
             raise ValueError('Leave three squares for the end room.')
@@ -81,11 +81,13 @@ def _floor(program, spec, index, outline, brief, ruin, rng):
     else:
         rooms = {graph.head: circle or dict(type='poly', points=ring)}
         x = math.floor(sum(p[0] for p in ring)/len(ring)) + .5
-    if index == program['entry']:
+    if index == program['entry'] and kind != 'mine':
         openings.entrance(level, 'hall' if graph.wings else graph.head, x)
     for key, purpose in graph.purposes.items():
         shape = rooms[key]
         tags = ['pillared'] if purpose in ('great_hall', 'taproom') else []
+        if purpose in ('nave', 'baptistry', 'drowned_crypt', 'sunken_sanctum', 'flooded_drift'):
+            tags.append('deep' if index >= 2 else 'shallow')
         level['rooms'].append(dict(id=key, purpose=purpose, shape=shape, area_sq=shapes.area(shape),
                                    focal='', ruin=ruin, tags=tags))
     # In a round tower a cross-wall can meet the spiral stair from any
@@ -163,17 +165,28 @@ def _stairs(program, levels, grids, reserved):
         for here, other in ((a, b), (b, a)):
             reserved[here].add((x, y))
             levels[here]['stairs'].append(dict(id=f's{i}-{here}', x=x+.5, y=y+.5, name=name,
-                                               kind='trapdoor' if b-a > 1 or hatch else 'stairs',
+                                               kind='trapdoor' if b-a > 1 or hatch or i in program.get('hatches', ()) else 'stairs',
                                                to=dict(level=f'L{other}', stair=f's{i}-{other}')))
 
 
 def build(program, seed, outline, brief, ruin):
+    if program.get('vessel'):
+        from . import decks
+        return decks.levels(program['kind'], seed)
     from .furnish import furnish
     rng = random.Random(seed)
     levels = [_floor(program, spec, i, outline, brief, ruin, rng) for i, spec in enumerate(program['floors'])]
     grids = [cells(level) for level in levels]
     reserved = [thresholds(level) for level in levels]
     _stairs(program, levels, grids, reserved)
+    if program.get('surface'):
+        layer = program['entry']
+        grid = grids[layer]
+        landing = min((p for p in grid.keys()-reserved[layer] if grid[p] == 'r1'),
+                      key=lambda p: (abs(p[0]-program['columns']//2), -p[1], p[0]))
+        reserved[layer].add(landing)
+        levels[layer]['furniture'].append(dict(prop='stairs', name=program['surface'], x=landing[0]+.5,
+                                               y=landing[1]+.5, room='r1', size_sq=1, angle=0, variant=0))
     for level, grid, clear in zip(levels, grids, reserved):
         furnish(level, grid, clear, rng)
     return levels

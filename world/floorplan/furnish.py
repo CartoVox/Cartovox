@@ -6,6 +6,15 @@ from .shapes import contains, points
 
 # The first stamp anchors the room. Later stamps repeat to suit the floor area.
 PALETTES = {
+    'captain': 'bed table_long chest', 'chartroom': 'table_long chair bookshelf',
+    'deck': 'barrel crate', 'forecastle': 'crate barrel', 'wardroom': 'table_long stool',
+    'gundeck': 'barrel crate', 'galley': 'fireplace table_long barrel',
+    'hold': 'crate barrel crate', 'magazine': 'barrel barrel crate', 'berth': 'bed bed chest',
+    'brig': 'stool rubble', 'sail_locker': 'chest crate', 'stores': 'crate barrel',
+    'steering': 'stool barrel', 'rowing': 'stool stool', 'prow': 'barrel crate',
+    'bargee': 'bed chest', 'cargo_deck': 'crate barrel', 'bridge': 'table_long chair chest',
+    'promenade': 'stool barrel', 'cargo_bay': 'crate barrel', 'crew': 'bed bed chest',
+    'engine': 'fireplace barrel crate', 'workshop': 'table_long crate barrel',
     'turret': 'brazier chest barrel', 'nave': 'altar statue brazier',
     'shrine': 'altar statue brazier', 'sunken_sanctum': 'altar rug statue',
     'cloister': 'pillar statue web', 'reliquary': 'chest statue brazier',
@@ -33,7 +42,7 @@ PALETTES = {
     'oubliette': 'web rubble', 'interrogation': 'chair table_long brazier',
     'collapsed': 'rubble rubble web', 'store': 'crate barrel',
 }
-TARGETS = {'tavern': .30, 'nave': .26, 'shrine': .25, 'mine': .24, 'forge': .28, 'roof': .06, 'store': .40, 'storeroom': .40, 'wine_cellar': .40, 'cell': .15,
+TARGETS = {'deck': .06, 'hold': .35, 'cargo_bay': .35, 'gundeck': .08, 'rowing': .08, 'tavern': .30, 'nave': .26, 'shrine': .25, 'mine': .24, 'forge': .28, 'roof': .06, 'store': .40, 'storeroom': .40, 'wine_cellar': .40, 'cell': .15,
            'cellar_cells': .15, 'great_hall': .29, 'mess': .29, 'taproom': .29, 'observatory': .12}
 LARGE = {'table_long', 'table_round', 'rug', 'well', 'statue', 'bed', 'fireplace', 'bookshelf', 'altar', 'sarcophagus', 'wagon'}
 
@@ -79,6 +88,16 @@ def furnish(level, grid, reserved, rng):
         # Reserve one focal object. Set out banquet tables on either side
         # of the central aisle, with chairs facing the tables in pairs.
         focus = palette[0]
+        if purpose in ('rowing', 'gundeck'):
+            for x in range(left+1, right, 2):
+                column = sorted(y for c, y in free if c == x)
+                if len(column) >= 3:
+                    for y in (column[0], column[-1]):
+                        free.remove((x, y))
+                        gun = purpose == 'gundeck'
+                        level['furniture'].append(dict(prop='rectangle' if gun else 'stool',
+                            name='Cannon' if gun else 'Rowing bench', room=room['id'],
+                            size_sq=.86, aspect=.5 if gun else 1, x=x+.5, y=y+.5, angle=0, variant=0))
         if purpose in ('nave', 'shrine', 'chapel', 'sunken_sanctum') and right-left >= 6 and bottom-top >= 5:
             # A double bank of pews facing the altar. Use the plank stamp
             # stretched across two squares until the kit supplies a bench.

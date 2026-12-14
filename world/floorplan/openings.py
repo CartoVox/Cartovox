@@ -30,7 +30,7 @@ def runs(wall):
         yield segment(cursor, 1)
 
 
-LOCKED = {'armoury', 'treasury', 'cell', 'cellar_cells', 'interrogation', 'vault', 'sanctum', 'warden'}
+LOCKED = {'tomb', 'reliquary', 'strongroom', 'captain', 'brig', 'magazine', 'engine','armoury', 'treasury', 'cell', 'cellar_cells', 'interrogation', 'vault', 'sanctum', 'warden'}
 PRIVATE = {'bedchamber', 'kitchen', 'laboratory', 'study', 'wine_cellar', 'storeroom', 'store'}
 
 
@@ -39,20 +39,25 @@ def wall(segment):
 
 
 def _type(a, b, architecture):
+    if architecture == 'mine':
+        return 'timbered', 'open'
+    if architecture == 'vessel' and not LOCKED.intersection((a, b)):
+        return 'door', 'closed'
     if 'cell' in (a, b):
         return 'portcullis', 'locked'
     if LOCKED.intersection((a, b)):
         return 'door', 'locked'
     if PRIVATE.intersection((a, b)) or b == 'outside':
         return 'door', 'closed'
-    if architecture == 'mine':
-        return 'timbered', 'open'
     return ('arch' if architecture == 'temple' or 'passage' in (a, b) else 'open'), 'open'
 
 
 def connect(level, graph, architecture, a, b, path, angle):
     """Cut one opening on the longest usable run of a shared boundary."""
     walls = [wall(dict(line=[p, q])) for p, q in zip(path, path[1:]) if p != q]
+    if architecture == 'mine':
+        for part in walls:
+            part.update(material='wall.timber', rim={'noise': .3})
     level['walls'].extend(walls)
     if (a, b) not in graph.links:
         return

@@ -128,3 +128,23 @@ def test_bed_has_its_back_against_a_wall():
         bed = level['furniture'][0]
         assert bed['prop'] == 'bed'
         assert {0: bed['y'], 90: 14-bed['x'], 180: 14-bed['y'], -90: bed['x']}[bed['angle']] == 3
+
+
+def test_sites_keep_their_architecture_and_fittings():
+    from world import site_builder
+    for kind in site_builder.KINDS:
+        site = site_builder.plan(dict(kind=kind, seed=5))
+        for level in site['levels']:
+            row = level.proposal['levels'][level.plan_index]
+            objects = site_builder.level_objects(level, site_builder.look_of(kind))
+            if kind == 'mine':
+                assert all(edge['kind'] == 'timbered' for edge in row['edges'])
+                assert not any(o['kind'] == 'door' for o in objects)
+            if row['name'] == 'Flooded nave':
+                benches = [o for o in objects if o['name'] == 'Bench']
+                assert len({o['y'] for o in benches}) >= 2
+                assert any(o['name'] == 'Shallow water' for o in objects)
+            if kind in site_builder.VESSELS:
+                assert row['rows']*2 == row['columns']
+                assert len(row['hull']) == 98
+                assert any(item['id'] == 'ship-hull' for item in objects)
