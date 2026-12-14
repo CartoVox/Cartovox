@@ -22,6 +22,9 @@ outputs/
 !/LICENSE
 !/EULA.md
 !/THIRD-PARTY-NOTICES.md
+# Release boards: planning only, never shipped (the installers do not collect this folder).
+!/boards/
+!/boards/*.md
 # User-facing reference, moved out of a README that had grown past 2,000
 # lines. Repository documentation the README links to has to ship.
 !/docs/reference/*.md
