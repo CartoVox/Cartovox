@@ -372,6 +372,7 @@ def post_edit_plan(body: Body, _params: Mapping[str, str],
     # they were starts at the names (world/stage_checkpoint.py).
     resumes, resume_reason = False, "no world was named"
     at_peoples = False
+    saved_stage = None
     priced_world = None
     local_share = None
     local_ground = None
@@ -405,6 +406,9 @@ def post_edit_plan(body: Body, _params: Mapping[str, str],
                 merged = _merge_overrides(stored, edits or {})
                 resumes, resume_reason = would_resume(world_dir, merged)
                 at_peoples = (not resumes) and would_resume_terrain(world_dir, merged)[0]
+                if not resumes:
+                    from world.stage_points import planned_after
+                    saved_stage = planned_after(world_dir, merged, at_peoples=at_peoples)
             except (OSError, ValueError, TypeError, KeyError) as exc:
                 resumes, resume_reason = False, f"the world could not be read ({type(exc).__name__})"
             else:
@@ -443,7 +447,7 @@ def post_edit_plan(body: Body, _params: Mapping[str, str],
             history=load_build_history(),
             width=grid[0], height=grid[1],
             tier=tier, atlas=atlas, resumes=resumes,
-            resumes_at_peoples=at_peoples, local_share=local_share,
+            resumes_at_peoples=at_peoples, saved_stage=saved_stage, local_share=local_share,
             plates=plates, whole_plates=whole_plates, atlas_finish=atlas_finish)
     except (KeyError, TypeError, ValueError) as exc:
         return JsonResponse(error_body(exc), 400)
@@ -456,7 +460,7 @@ def post_edit_plan(body: Body, _params: Mapping[str, str],
     # different ground; say so while the edits are still pending.
     if priced_world is not None:
         from world.build_stamp import world_generator_notice
-        result["generator"] = (None if resumes or at_peoples
+        result["generator"] = (None if resumes or at_peoples or result.get("restart")
                                else world_generator_notice(priced_world))
     return JsonResponse(result)
 

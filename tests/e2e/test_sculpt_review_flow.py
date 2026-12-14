@@ -286,3 +286,77 @@ def test_a_world_another_generator_made_is_said_before_the_rebuild(atlas_page):
             'button', name='Cancel', exact=True).click()
     finally:
         config.write_bytes(original)
+
+
+@pytest.mark.viewports("desktop", "laptop", "minimum", reason="The restart stage and duration must fit the review.")
+def test_saved_stages_and_estimates_in_the_review(atlas_page, tmp_path):
+    """Exercise signed checkpoints in the studio. The drawn fixture has none."""
+    from dataclasses import replace
+    from e2e.prebuilt import build_world
+    from test_stage_checkpoint import _late_edit, PIN_B
+    from test_sculpt_protection_flow import raise_sculptor
+    from world.config import CONFIG
+    from world.manager import rebuild_index
+    from world.manifest import ensure_manifest, record_revision
+    from world.paths import worlds_root
+
+    world_id = 'world_review_points'
+    world = Path(worlds_root()) / world_id
+    # A new isolated installation has its own signing key. A prebuilt copy
+    # from the last layout is correctly refused. Check this build's receipt.
+    logs = []
+    build_world(replace(CONFIG, seed=7, width=180, height=90, out_dir=str(world),
+                        moisture_iterations=20, current_iterations=40, erosion_passes=1,
+                        n_cradles=4, n_secondary=6, n_towns=40),
+                atlas_enabled=False, log_callback=logs.append)
+    assert any("kept the simulated world" in line for line in logs), logs[-10:]
+    ensure_manifest(str(world), world_id=world_id, name='River Isles', seed=7, project_status='completed')
+    record_revision(str(world), kind='generate', label='Review',
+                    resolved_config=json.loads((world / 'world_config.json').read_text()))
+    rebuild_index()
+    page = atlas_page.page
+    atlas_page.reload()
+    page.get_by_role('button', name='Open River Isles', exact=True).click()
+    atlas_page.wait_for_map_ready()
+    raise_sculptor(page)
+    # Opening the project updates its last-opened timestamp.
+    before = authored_bytes(world)
+    modal = page.locator('#text-input-modal')
+    cases = [
+        ('draw', 'feature_removals', _late_edit(world, 'draw'), 'hydrology', 'from rivers', 'den Flüssen'),
+        ('move', 'feature_removals', _late_edit(world, 'move'), 'settlement', 'from settlements', 'den Siedlungen'),
+        ('story', 'custom_pois', PIN_B['custom_pois'][0], 'names', 'Starts at the names', 'Beginnt bei den Namen'),
+    ]
+    for language, theme in [('en', 'dark'), ('de', 'light')]:
+        atlas_page.set_theme(theme)
+        page.evaluate('language => atlasAppSettings.set({appearance:{language}})', language)
+        page.wait_for_function('lang => document.documentElement.lang === lang', arg=language)
+        for kind, bucket, op, stage, english, german in cases:
+            page.evaluate('args => window.mapEditor.recordOperation(...args)',
+                          [bucket, dict(op, id='edit_review_' + kind)])
+            with page.expect_response(lambda r: r.url.endswith('/sculpt-review'), timeout=60000) as response:
+                page.locator('#btn-apply-resimulate').click()
+            assert response.value.ok
+            plan = response.value.json()['plan']
+            if kind == 'story':
+                assert plan['applied_via'] == 'resume'
+                band = plan['estimate']['band']
+            else:
+                assert plan['restart']['stage'] == stage
+                band = plan['restart']['band']
+            low, high = band['range_seconds']
+            assert 0 < low <= high < 900
+            modal.wait_for(state='visible')
+            lead = modal.locator('#text-input-description')
+            text = lead.inner_text()
+            assert (english if language == 'en' else german) in text, text
+            assert ('About ' if language == 'en' else 'Etwa ') in text and str(low) in text, text
+            assert ".." not in text, text
+            assert lead.evaluate('el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1')
+            assert modal.locator('.text-input-body').evaluate('el => el.scrollWidth <= el.clientWidth + 1')
+            modal.locator('#text-input-submit').click(trial=True)
+            page.screenshot(path=str(tmp_path / f'{language}-{kind}.png'))
+            page.keyboard.press('Escape')
+            modal.wait_for(state='hidden')
+            page.locator('#btn-undo-edit').click()
+    assert authored_bytes(world) == before

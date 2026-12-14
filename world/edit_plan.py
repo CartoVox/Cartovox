@@ -301,6 +301,7 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
          width: int = 0, height: int = 0,
          tier: str = "full", atlas: bool = False,
          resumes: bool = False, resumes_at_peoples: bool = False,
+         saved_stage: Optional[str] = None,
          local_share: Optional[float] = None,
          plates: Optional[Tuple[int, int]] = None,
          whole_plates: Optional[Tuple[int, int]] = None,
@@ -315,6 +316,7 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
     ``resumes_at_peoples`` says the saved ground answers it
     (:func:`world.stage_checkpoint.would_resume_terrain`): a batch of
     settlement, road and realm edits starts at the peoples.
+    ``saved_stage`` names the latest matching intermediate save point.
     ``local_share`` is the share of the world a local rebuild would solve
     again (:mod:`world.edit_influence`), when the edits reach only that much.
     ``plates`` is how many atlas plates the world has and how many this
@@ -376,9 +378,7 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
     needed = [row["needs"] for row in entries if row["needs"]]
     shallowest = min(needed, key=lambda stage: order[stage]) if needed else None
 
-    # …and what applying it costs today, which is a different question. Any
-    # edit that goes through the re-simulation costs a full rebuild, whatever
-    # it needed, because that is the only path there is.
+    # The actual cost also depends on which signed save points still match.
     resimulated = [row for row in entries
                    if row["applied_via"] == "resimulation"]
     resuming = bool(resimulated) and bool(resumes) and not settings_fields
@@ -386,6 +386,9 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
                   and not settings_fields)
     local = (bool(resimulated) and not resuming and not at_peoples
              and local_share is not None and not settings_fields)
+    restart = None
+    if saved_stage and resimulated and not resuming and not settings_fields:
+        restart = _restart(saved_stage, width, height, atlas, history, whole_plates, atlas_finish)
     if resuming:
         cost = dict(COSTS["late"])
         rebuilds = downstream_of(RESUME_STAGE)
@@ -410,7 +413,7 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
         cost = dict(COSTS["none"])
         rebuilds, untouched = [], []
 
-    return {
+    result = {
         "schema_version": SCHEMA_VERSION,
         "edits": entries,
         "total": sum(row["count"] for row in entries),
@@ -440,13 +443,45 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
             ("names_rebuild" if resuming else "peoples_rebuild" if at_peoples
              else "local_rebuild" if local else "rebuild" if resimulated else None),
             history, width=width, height=height, atlas=atlas,
-            plates=plates, whole_plates=whole_plates, finish=atlas_finish),
+            plates=plates, whole_plates=whole_plates, finish=atlas_finish, restart=restart),
         "waste": (None if resuming or at_peoples or local else
                   _waste_note(entries, bool(resimulated), shallowest)),
         "browsing": "The map, the Compendium and every export stay usable while "
                     "edits are pending. Nothing is applied until you say so.",
         "unimplemented": list(UNIMPLEMENTED_EDITS),
     }
+
+    if restart:
+        result["restart"] = restart
+        if not local:
+            first = restart["stage"]
+            result.update(applied_via="resume_stage", cost=dict(COSTS["late"]), waste=None,
+                          rebuilds=downstream_of(first), untouched=upstream_of(first))
+    if restart or resuming or at_peoples:
+        from .ui_text import sidecars
+        return sidecars(result)
+    return result
+
+
+def _restart(after, width, height, atlas, history, plates, finish):
+    """Price the same phases that execution skips at this boundary."""
+    from .build_estimate import quote
+    from .stage_points import SKIP
+    from .ui_text import Text
+
+    first, lead = {
+        "tec": ("climate", Text("Rebuilds from terrain edits onward. The plates stay as they are.")),
+        "clim": ("glaciation", Text("Rebuilds from glaciers onward.")),
+        "glacial": ("hydrology", Text("Rebuilds from rivers onward.")),
+        "hyd": ("biomes", Text("Rebuilds from biomes onward.")),
+        "surface": ("resources", Text("Rebuilds from resources onward.")),
+        "civ": ("fantasy", Text("Rebuilds from places of power onward.")),
+        "fant": ("settlement", Text("Rebuilds from settlements onward.")),
+    }[after]
+    band = quote("peoples_rebuild" if after in ("civ", "fant") else "rebuild",
+                 width=width, height=height, atlas=atlas, history=history, plates=plates,
+                 finish=finish, skip=SKIP[after])
+    return {"after": after, "stage": first, "text": lead, "band": band}
 
 
 def _checkpoint_note(resimulated: bool) -> Dict[str, Any]:
@@ -499,9 +534,17 @@ def _with_band(record: Dict[str, Any], kind: Optional[str],
                width: int, height: int, atlas: bool,
                plates: Optional[Tuple[int, int]] = None,
                whole_plates: Optional[Tuple[int, int]] = None,
-               finish: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+               finish: Optional[Mapping[str, Any]] = None,
+               restart: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """The band the rebuild's window will open with (world/build_estimate.py),
     said before it starts, so the review and the build quote the same figure."""
+    if restart and kind != "local_rebuild":
+        from .ui_text import Joined
+        lead, band = restart["text"], restart["band"]
+        if not band:
+            return {"known": False, "text": lead}
+        return {"band": band, "known": band["basis"] == "history",
+                "range_seconds": band["range_seconds"], "text": Joined([lead, band["text"]])}
     if kind is None or not width or not height:
         return record
     from world.build_estimate import quote
@@ -520,8 +563,9 @@ def _with_band(record: Dict[str, Any], kind: Optional[str],
         # names and lore it makes again everywhere are most of either. The
         # review says so, and the editor offers the whole rebuild as the
         # choice that costs nothing more.
-        whole = quote("rebuild", width=width, height=height, atlas=atlas, history=history,
-                      plates=whole_plates, finish=finish)
+        whole = restart["band"] if restart else quote(
+            "rebuild", width=width, height=height, atlas=atlas, history=history,
+            plates=whole_plates, finish=finish)
         if whole is not None and sum(whole["range_seconds"]) <= sum(band["range_seconds"]):
             from world.ui_text import Text
             said = Text("A whole rebuild takes about as long at this size ({time}).",

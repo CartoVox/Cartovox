@@ -515,6 +515,11 @@ def review_boundary(world_dir: str, world_id: str, grid,
             "statement": Text("Apply starts at the names. Terrain, climate, water, biomes, settlements, routes and borders are kept from the last rebuild, which read exactly what this one would; names, lore and maps are drawn again."),
         } if applied_via == "resume" else {
             "selective_available": True,
+            "current_mode": "resume_at_stage",
+            "blockers": [],
+            "statement": dependency_plan["restart"]["text"],
+        } if applied_via == "resume_stage" else {
+            "selective_available": True,
             "current_mode": "resume_at_peoples",
             "blockers": [],
             "statement": Text("Apply starts at the peoples. Terrain, climate and water are kept from the last rebuild; settlements, roads, realms, names, lore and maps are made again."),

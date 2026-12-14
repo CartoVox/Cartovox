@@ -332,11 +332,18 @@ def resume(ctx, *, terrain=None, inspect=False):
                     outputs = cp._terrain_outputs(ctx.out_dir)
                 if outputs != record["outputs"]:
                     continue
+            if stage == "fant" and records["civ"]["key"] != _key(ctx, "civ", inputs):
+                continue
             if inspect:
+                # Do not decompress the world to quote a rebuild. Missing or
+                # truncated buffers can already be ruled out at review time.
+                needed = (record, records["civ"]) if stage == "fant" else (record,)
+                folder = _folder(ctx)
+                if any((folder / name).stat().st_size != size for r in needed
+                       for name, size, *_ in r["parts"]):
+                    continue
                 return stage, None
             if stage == "fant":
-                if records["civ"]["key"] != _key(ctx, "civ", inputs):
-                    continue
                 point = _load(ctx, records["civ"], terrain)
                 point.magic = _load(ctx, record, terrain)
             else:
@@ -348,3 +355,20 @@ def resume(ctx, *, terrain=None, inspect=False):
         except (Exception, cp.CheckpointMiss):
             continue
     return None, None
+
+
+def planned_after(world_dir, effective, *, at_peoples):
+    """The same authenticated search as execution, without unpickling."""
+    try:
+        ctx = cp._planning_ctx(world_dir, effective)
+        if ctx is None:
+            return None
+        from .coast_lasso import changed_loops
+        from .override import get_world_overrides
+        from .sphere import Grid
+        ctx.grid = Grid(ctx.cfg.width, ctx.cfg.height, ctx.cfg.radius_km, drawing=True)
+        ctx.coast_lasso_scope = changed_loops(ctx.grid, get_world_overrides(world_dir), effective)
+        stage, _ = resume(ctx, terrain=True if at_peoples else None, inspect=True)
+        return stage
+    except (Exception, cp.CheckpointMiss):
+        return None

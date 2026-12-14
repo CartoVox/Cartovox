@@ -12348,7 +12348,7 @@ class MapEditor {
       <div class="edit-plan-card cost-${esc(plan.cost.id)}">
         <div class="edit-plan-head">
           <strong>${esc(editorText('Applying this rebuilds: {cost}', { cost: plan.cost.label }))}</strong>
-          <span>${esc(plan.estimate?.text || '')}</span>
+          <span>${esc(editorSaid(plan.estimate, 'text'))}</span>
         </div>
         ${plan.whole_reason ? `<p class="edit-plan-why">${esc(editorText(
           'Not only the area around it, because {reason}.',
@@ -12435,6 +12435,8 @@ class MapEditor {
       lead = localRebuildText('Rebuilds the area around your edit: {share} of the world.', {
         share: localRebuildShare(review.local_rebuild.share_of_world),
       });
+    } else if (via === 'resume_stage') {
+      lead = editorSaid(review.plan.restart, 'text');
     } else if (via === 'resume') {
       lead = editorText('Starts at the names: the ground, climate and peoples are kept, and the names, lore and maps are made again.');
     } else if (via === 'resume_peoples') {
@@ -12465,6 +12467,13 @@ class MapEditor {
     const time = rebuildTimeText(review.plan?.estimate?.band);
     if (time) lead += ` ${editorText('About {time}.', { time })}`;
     lines.push(lead);
+    const alternative = via === 'local' && review.plan?.restart;
+    if (alternative) {
+      const duration = rebuildTimeText(alternative.band);
+      const scope = editorText('Whole world.');
+      lines.push([scope, editorSaid(alternative, 'text'),
+        duration && editorText('About {time}.', { time: duration })].filter(Boolean).join(' '));
+    }
     return lines.join('\n\n');
   }
 
@@ -12561,6 +12570,7 @@ class MapEditor {
       const dependency = local.dependency_boundary || {};
       const execution = local.execution?.current_mode === 'local_rebuild'
         ? editorText('the rebuild solves the area around the edit again')
+        : local.execution?.current_mode === 'resume_at_stage' ? editorText('the rebuild uses a save point')
         : local.execution?.current_mode === 'resume_at_peoples' ? editorText('the rebuild starts at the peoples')
         : local.execution?.selective_available ? editorText('the rebuild starts at the names') : editorText('full-world rebuild required');
       const systems = (dependency.systems || []).length;
@@ -12570,7 +12580,12 @@ class MapEditor {
         edge: systems ? editorText('{stage} through {count} dependent systems', edge) : edge.stage,
         execution, review: local.review_id }));
     }
-    lines.push(review.scope, review.plan.estimate.text, review.recovery,
+    if (review.plan.applied_via === 'resume_stage') {
+      lines.push(editorSaid(review.plan.estimate, 'text'));
+    } else {
+      lines.push(review.scope, review.plan.estimate.text);
+    }
+    lines.push(review.recovery,
       editorText('A new restore point will be recorded before downstream outputs are replaced, so the current committed world remains recoverable.'));
     return lines.filter(Boolean);
   }
@@ -12641,6 +12656,8 @@ class MapEditor {
     const summary = document.createElement('summary');
     summary.textContent = local.execution?.current_mode === 'local_rebuild'
       ? editorText('Local rebuild boundary · solves the area around the edit')
+      : local.execution?.current_mode === 'resume_at_stage'
+        ? editorSaid(local.execution, 'statement')
       : local.execution?.current_mode === 'resume_at_peoples'
         ? editorText('Local rebuild boundary · starts at the peoples')
         : local.execution?.selective_available
@@ -12844,6 +12861,7 @@ class MapEditor {
       });
       if (!answer) return;
       rebuildScope = canRebuildLocally && answer !== 'alternative' ? 'local' : 'whole';
+      this._lastEditPlan = review.plan;
       if (!this.isCurrent(lifecycle)) return;
       if (!stillCurrent()) throw new Error(editorText('The world or edits changed after review. Review again.'));
     } catch (error) {
@@ -12880,7 +12898,9 @@ class MapEditor {
       progressBar.classList.remove('failed');
     }
     if (stepText) {
-      stepText.textContent = this._lastEditPlan?.applied_via === 'resume'
+      stepText.textContent = rebuildScope === 'whole' && this._lastEditPlan?.restart
+        ? editorSaid(this._lastEditPlan.restart, 'text')
+        : this._lastEditPlan?.applied_via === 'resume'
         ? editorText('Drawing names, lore and maps again from the kept simulation…')
         : this._lastEditPlan?.applied_via === 'resume_peoples'
           ? editorText('Rebuilding the peoples on the kept ground…')
@@ -13121,9 +13141,10 @@ function localRebuildText(key, values = {}) {
 // The band the rebuild's window will open with (world/build_estimate.quote),
 // "2–5 min" rather than "2 min–5 min" when both ends share a unit.
 function rebuildTimeText(band) {
-  const text = String(band?.range_text || '');
+  const text = String(editorSaid(band, 'range_text'));
   const shared = text.match(/^(\S+) (\S+)–(\S+) \2$/);
-  return shared ? `${shared[1]}–${shared[3]} ${shared[2]}` : text;
+  // The surrounding sentence supplies the final stop, even after “Sek.”
+  return (shared ? `${shared[1]}–${shared[3]} ${shared[2]}` : text).replace(/\.$/, '');
 }
 
 // "about 3%" of the world, never "about 0%" (world/edit_plan.local_share_text).

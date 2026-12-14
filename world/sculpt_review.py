@@ -156,6 +156,8 @@ def review_world(world_dir, world_id, overrides, strategy, expected_revision):
     resumes, resume_reason = would_resume(world_dir, effective)
     # One that changes only the peoples starts at the civilisation phase.
     at_peoples = (not resumes) and would_resume_terrain(world_dir, effective)[0]
+    from .stage_points import planned_after
+    saved_stage = None if resumes else planned_after(world_dir, effective, at_peoples=at_peoples)
     # A terrain, river or built-ground batch that reaches a small part of the
     # world rebuilds only that part (world/edit_influence.py).
     local_rebuild = None
@@ -185,7 +187,7 @@ def review_world(world_dir, world_id, overrides, strategy, expected_revision):
                          atlas=os.path.isdir(os.path.join(world_dir, "plates"))
                          or os.path.isfile(os.path.join(world_dir, "16_atlas_world.png")),
                          resumes=resumes, resumes_at_peoples=at_peoples,
-                         local_share=local_share, plates=plates, whole_plates=whole_plates,
+                         saved_stage=saved_stage, local_share=local_share, plates=plates, whole_plates=whole_plates,
                          atlas_finish=summary.get("atlas_render"))
     local_regeneration = review_boundary(
         world_dir, world_id, grid, changed_records, estimate_plan, effective,
@@ -217,7 +219,8 @@ def review_world(world_dir, world_id, overrides, strategy, expected_revision):
             "local_regeneration": local_regeneration,
             "local_rebuild": local_rebuild,
             "plan": estimate_plan,
-            "scope": ("Apply starts at the names: terrain, climate, water, biomes, settlements, routes and borders are kept from the last rebuild, and names, lore and maps are drawn again."
+            "scope": (estimate_plan["restart"]["text"] if estimate_plan["applied_via"] == "resume_stage" else
+                      "Apply starts at the names: terrain, climate, water, biomes, settlements, routes and borders are kept from the last rebuild, and names, lore and maps are drawn again."
                       if estimate_plan["applied_via"] == "resume" else
                       f"Apply rebuilds the area around your edit: {local_share_text(local_share)} of the world. Its climate, water and ground are solved again there with the rest of the world held as it is; away from it, settlements, routes, borders, places of power, natural regions, names and lore stay as they were, and the maps are drawn again."
                       if estimate_plan["applied_via"] == "local" else
@@ -225,6 +228,6 @@ def review_world(world_dir, world_id, overrides, strategy, expected_revision):
             # Only a full re-simulation reaches the ground: made by another
             # generator, the same seed gives different continents
             # (world/build_stamp.py). The editor puts this first.
-            "generator": (None if resumes or at_peoples or local_share is not None
+            "generator": (None if resumes or at_peoples or saved_stage or local_share is not None
                           else world_generator_notice(world_dir)),
             "recovery": "The current revision keeps its recorded inputs. A new revision is saved after a successful rebuild; restoring an earlier revision also rebuilds the world."}

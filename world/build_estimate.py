@@ -323,7 +323,8 @@ def plates_to_draw(summary: Optional[Mapping[str, Any]], ground: Any = None
 def quote(kind: str, *, width: int, height: int, atlas: bool = False,
           history: Optional[Sequence[Mapping[str, Any]]] = None,
           plates: Optional[Tuple[int, int]] = None,
-          finish: Optional[Mapping[str, Any]] = None) -> Optional[Dict[str, Any]]:
+          finish: Optional[Mapping[str, Any]] = None,
+          skip: Optional[Sequence[str]] = None) -> Optional[Dict[str, Any]]:
     """The band a rebuild's window will open with, for the review before it:
     ``{"range_seconds", "range_text", "basis", "text"}``, or None. The texts
     are ``Text`` (world/ui_text.py); a route sends them with ``sidecars()``.
@@ -334,7 +335,7 @@ def quote(kind: str, *, width: int, height: int, atlas: bool = False,
     from dataclasses import replace
     from .config import CONFIG
     from .generation_preflight import _duration, _range_text
-    skip = _rebuild_skips(kind) + (() if atlas else ("plates",))
+    skip = (_rebuild_skips(kind) if skip is None else tuple(skip)) + (() if atlas else ("plates",))
     from .generation_quality import apply_atlas_finish
     finish = finish if isinstance(finish, Mapping) else {}
     quality = str(finish.get("quality") or "publication")

@@ -253,3 +253,24 @@ def test_the_review_uses_the_first_stage_that_consumes_each_edit():
     ):
         op = {"domain": domain, "feature_type": kind, "action": action}
         assert ep.plan({"feature_removals": [op]})["needs"]["stage"] == expected
+
+
+def test_restart_price_excludes_exactly_the_skipped_phases_and_respects_local_choice():
+    from world.build_estimate import quote
+    from world.stage_points import SKIP
+
+    size = dict(width=1440, height=720)
+    river = {"feature_removals": [{"domain": "hydrology", "feature_type": "river", "action": "draw"}]}
+    full = quote("rebuild", **size)
+    expected = quote("rebuild", skip=SKIP["glacial"], **size)
+    assert sum(expected["range_seconds"]) < sum(full["range_seconds"])
+    whole = ep.plan(river, saved_stage="glacial", **size)
+    assert whole["rebuilds"][0]["id"] == "hydrology"
+    assert whole["applied_via"] == "resume_stage"
+    assert whole["estimate"]["range_seconds"] == expected["range_seconds"]
+    assert whole["restart"]["i18n"]["text"]
+    local = ep.plan(river, saved_stage="glacial", local_share=.05, **size)
+    assert local["applied_via"] == "local"
+    assert local["restart"] == whole["restart"]
+    assert local["estimate"]["band"]["range_seconds"] == quote("local_rebuild", **size)["range_seconds"]
+    assert "restart" not in ep.plan(river, saved_stage="glacial", settings_fields=["seed"], **size)

@@ -65,13 +65,19 @@
   function localRegenerationReview(card, boundary, draftId) {
     if(!boundary)return;
     const details=document.createElement('details');details.className='local-regeneration-review';
-    const summary=document.createElement('summary');summary.textContent=boundary.execution?.current_mode==='local_rebuild'?uiText('Local rebuild boundary · solves the area around the edit'):boundary.execution?.current_mode==='resume_at_peoples'?uiText('Local rebuild boundary · starts at the peoples'):boundary.execution?.selective_available?uiText('Local rebuild boundary · starts at the names'):uiText('Local rebuild boundary · full-world rebuild required');details.append(summary);
+    const execution=boundary.execution||{},reasons=execution.blockers||[];
+    const summary=document.createElement('summary');
+    summary.textContent=execution.current_mode==='resume_at_stage' ? said(execution,'statement')
+      : execution.current_mode==='local_rebuild' ? uiText('Local rebuild boundary · solves the area around the edit')
+      : execution.current_mode==='resume_at_peoples' ? uiText('Local rebuild boundary · starts at the peoples')
+      : execution.selective_available ? uiText('Local rebuild boundary · starts at the names')
+      : uiText('Local rebuild boundary · full-world rebuild required');
+    details.append(summary);
     const footprint=boundary.requested_footprint||{},bounds=footprint.bounds;
     paragraph(details,bounds?uiText(bounds.crosses_antimeridian?'Authored footprint: {area} km² across {cells} saved cells. Latitude {south}° to {north}°; longitude {west}° to {east}° across the date line.':'Authored footprint: {area} km² across {cells} saved cells. Latitude {south}° to {north}°; longitude {west}° to {east}°.',{area:deviceNumber(Math.round(footprint.area_km2||0)),cells:deviceNumber((footprint.cells||0)),south:decimalText(unsignedZero(bounds.south.toFixed(1))),north:decimalText(unsignedZero(bounds.north.toFixed(1))),west:decimalText(unsignedZero(bounds.west.toFixed(1))),east:decimalText(unsignedZero(bounds.east.toFixed(1)))}):uiText('The changed batch has no complete saved-grid footprint. Review its missing geometry before a partial solve.'));
     paragraph(details,said(boundary.dependency_boundary,'statement'));
     // How Apply carries the batch, from the local rebuild's own decision.
-    const execution=boundary.execution||{},reasons=execution.blockers||[];
-    paragraph(details,said(execution,'statement'));
+    if(execution.current_mode!=='resume_at_stage')paragraph(details,said(execution,'statement'));
     if(reasons.length){
       const blockerDetails=document.createElement('details'),blockerSummary=document.createElement('summary'),blockers=document.createElement('ul');
       blockers.className='local-regeneration-blockers';
