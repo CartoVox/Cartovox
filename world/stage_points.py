@@ -15,6 +15,8 @@ from pathlib import Path
 import tempfile
 import zlib
 
+import numpy as np
+
 from . import stage_checkpoint as cp
 from .edit_plan import feature_stage
 from .windows_safe import atomic_write_bytes
@@ -29,7 +31,7 @@ SKIP = {"tec": ("tectonics",), "clim": ("tectonics", "sculpt", "climate"),
         "hyd": cp.SKIPPED_PHASES[:6], "surface": cp.SKIPPED_PHASES[:7],
         "civ": cp.SKIPPED_PHASES[:9], "fant": cp.SKIPPED_PHASES}
 LIMIT = 768 * 1024 ** 2
-INDEX = "steps-v1"
+INDEX = "steps-v2"
 
 
 def _edits(ctx, stage):
@@ -141,19 +143,52 @@ class _Batch:
         self.size = 0
         self.points = {}
 
-    def store(self, raw):
+    def store(self, raw, width=1):
+        # Put mantissa bytes beside other mantissa bytes, exponent bytes
+        # beside other exponents. Reversible, including NaNs and signed zeros.
+        if width > 1:
+            raw = np.frombuffer(raw, np.uint8).reshape(-1, width).T.tobytes()
         digest = hashlib.sha256(raw).hexdigest()
         if digest not in self.parts:
             if self.size >= LIMIT:
                 raise OverflowError("stage storage limit")
             packed = zlib.compress(raw, 1)
             if self.size + len(packed) > LIMIT:
-                self.size = LIMIT
                 raise OverflowError("stage storage limit")
             (self.folder / digest).write_bytes(packed)
             self.parts[digest] = [digest, len(packed), hashlib.sha256(packed).hexdigest()]
             self.size += len(packed)
-        return self.parts[digest]
+        return [*self.parts[digest], width]
+
+
+# Keep the fields the terrain checkpoint already proves are needed by
+# publication, plus the inputs to the intervening solves. The first climate
+# also seeds the final moisture solve. Its solver workspaces are disposable.
+_WATER = {
+    **cp.TERRAIN_READ,
+    "Glaciation": cp.TERRAIN_READ["Glaciation"] | {"elevation"},
+    "Climate": cp.TERRAIN_READ["Climate"] | {"elev", "land", "ocean"},
+}
+_COVER = {
+    **cp.TERRAIN_READ,
+    "Hydrology": cp.TERRAIN_READ["Hydrology"] | {"soil_water", "observations"},
+}
+
+
+def _fields(ctx, stage, point):
+    objects = _objects(point)
+    whole = {id(obj) for obj in (*objects, ctx.cfg, ctx.grid, ctx.story_cfg)}
+    water = stage in ("tec", "clim", "glacial")
+    reads = _WATER if water else _COVER if stage in ("hyd", "surface") else None
+    stages = {}
+    for obj in objects:
+        state, dropped = cp._cut(obj, whole, reads=reads, keys_only=())
+        seasons = state.get("seasons")
+        if type(obj).__name__ == "Climate" and isinstance(seasons, dict):
+            keys = cp.SEASON_READ | {"moisture_state"} if water else cp.SEASON_READ
+            state["seasons"] = {k: cp._PartMapping.of(v, keys) for k, v in seasons.items()}
+        stages[id(obj)] = (obj, state, dropped)
+    return stages
 
 
 def capture(ctx, stage, point, terrain=None):
@@ -169,19 +204,27 @@ def capture(ctx, stage, point, terrain=None):
         if batch.size >= LIMIT:
             return
         stream = io.BytesIO()
-        stages = {id(obj): (obj, *cp._cut(obj, set(), reads=None, keys_only=()))
-                  for obj in _objects(point)}
+        stages = _fields(ctx, stage, point)
         writer = _Writer(stream, ctx, stages)
         writer.links = {id(obj): key for key, obj in _links(terrain).items()}
         if stage == "fant" and point.fant is not None:
             # The replay of site edits supplies the actual towns, not yesterday's.
             writer.links[id(point.fant.civ)] = "none"
         writer.dump(point)
-        parts = [batch.store(stream.getvalue())]
-        parts.extend(batch.store(a.tobytes(order="A")) for a in writer.buffers)
+        # A partial snapshot must not crowd smaller later stages off disk.
+        start = len(batch.parts)
+        try:
+            parts = [batch.store(stream.getvalue())]
+            parts.extend(batch.store(a.tobytes(order="A"), a.itemsize) for a in writer.buffers)
+        except OverflowError:
+            while len(batch.parts) > start:
+                name, (_, size, _) = batch.parts.popitem()
+                batch.size -= size
+                (batch.folder / name).unlink()
+            return
         batch.points[stage] = {"parts": parts, "fields": sorted(vars(point)),
-                               "attributes": [sorted(vars(obj)) for obj in _objects(point)]}
-    except Exception as exc:
+                               "attributes": [sorted(state) for _, state, _ in stages.values()]}
+    except (Exception, cp.CheckpointMiss) as exc:
         ctx.step(f"  {stage} checkpoint not kept: {type(exc).__name__}: {exc}")
 
 
@@ -218,10 +261,13 @@ def publish(ctx):
         # One generation per boundary, shared arrays counted only once.
         keep, used, total = {}, set(), 0
         for stage in ("glacial", "civ", "fant", "hyd", "surface", "clim", "tec"):
-            if stage not in records:
+            if stage not in records or (stage == "fant" and "civ" not in keep):
                 continue
-            files = {name: size for name, size, _ in records[stage]["parts"] if name not in used}
-            if total + sum(files.values()) <= LIMIT:
+            files = {name: size for name, size, _, _ in records[stage]["parts"] if name not in used}
+            # The signed index is bounded separately on read. Include it
+            # in the on-disk cap, including shared-part references.
+            index_size = len(cp._canonical({**keep, stage: records[stage]}).encode()) + 65
+            if index_size <= 4 * 1024 ** 2 and total + sum(files.values()) + index_size <= LIMIT:
                 keep[stage] = records[stage]
                 total += sum(files.values())
                 used.update(files)
@@ -232,7 +278,7 @@ def publish(ctx):
         signature = cp._sign(cp._secret(create=True), data).encode()
         atomic_write_bytes(str(folder / INDEX), signature + b"\n" + data)
         for path in folder.iterdir():
-            if path.name not in used and len(path.name) == 64:
+            if path.name == "steps-v1" or (len(path.name) == 64 and path.name not in used):
                 path.unlink()
     except Exception as exc:
         ctx.step(f"  stage checkpoints not saved: {exc}")
@@ -242,17 +288,20 @@ def publish(ctx):
 
 def _load(ctx, record, terrain=None):
     def read(part):
-        name, size, digest = part
+        name, size, digest, width = part
         path = _folder(ctx) / name
         if path.is_symlink() or path.stat().st_size != size:
             raise cp.CheckpointMiss("saved field")
         data = path.read_bytes()
         if hashlib.sha256(data).hexdigest() != digest:
             raise cp.CheckpointMiss("saved field")
-        return zlib.decompress(data)
+        raw = zlib.decompress(data)
+        if width > 1:
+            return np.frombuffer(raw, np.uint8).reshape(width, -1).T.copy(order="C")
+        return raw
 
     state, *arrays = record["parts"]
-    buffers = (bytearray(read(part)) for part in arrays)
+    buffers = (bytearray(read(part)) if part[-1] == 1 else read(part) for part in arrays)
     reader = _Reader(io.BytesIO(read(state)), ctx, buffers)
     reader.links = _links(terrain)
     value = reader.load()
