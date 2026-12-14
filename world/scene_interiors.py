@@ -30,6 +30,7 @@ import collections
 import math
 from typing import Any, Dict, List, Sequence, Tuple
 from uuid import uuid4
+from .floorplan.stairs import pair_adjacent_stairs
 from .map_scene import DRAWN_MIN_COLUMNS, MAX_COLUMNS
 from .scene_library_lock import synchronized as library_transaction
 
@@ -907,7 +908,10 @@ def _furniture(plan, piece, spot, layer, height_units, identity):
                 "y": round(middle[1] / height_units * 100.0, 4), "size": round(size, 4), "aspect": round(aspect, 6),
                 "angle": round(((turn + 180.0) % 360.0) - 180.0, 4), "fill": fill, "stroke": INK, "width": 2,
                 "height": feet, "layer": layer}
-        if not .25 <= aspect <= 4:
+        if piece == "stairs":
+            # The stairs stamp spans ±0.6 across and ±1 along its climb.
+            item.update(kind="stairs", id="site-stair-" + item["id"], aspect=round(aspect / .6, 6))
+        elif not .25 <= aspect <= 4:
             # A bench is longer than a shape's stretch allows: draw its outline.
             extent = max(w, d)
             item.update(kind="polygon", size=round(extent * plan.per_m / 10.0, 4), aspect=1,
@@ -1039,10 +1043,11 @@ def _interior(ring: List[List[float]], roads: List[List[List[float]]], kind: str
         else:
             objects.append(shape(outline + outline[:1], kind="path", name="Walls", fill="none", stroke="#4a3f33",
                                  width=8, height=WALL_FT, join="miter", cap="square", **on))
-            well = _stair_ring(*below)
-            objects.append(shape(well, kind="polygon", name="Stairwell", fill="#5b5148", stroke="#4a3f33",
-                                 width=2, **on))
-            start, avoid = _landing(*below), well
+            lower, spot, flight = below
+            # Same footprint upstairs, with the arrow pointing back down.
+            objects.append({**flight, "id": "site-stair-" + identity(), "name": "Stairwell",
+                            "angle": (flight["angle"] % 360) - 180, "fill": "#887b68", **on})
+            start, avoid = _landing(lower, spot), _stair_ring(lower, spot)
         cuts = [] if kind in OPEN_PLAN else _rooms(outline, per_m, start, avoid)
         barriers = [outline + outline[:1]]
         doorways = [middle] if storey == 0 else [start]
@@ -1066,7 +1071,7 @@ def _interior(ring: List[List[float]], roads: List[List[List[float]]], kind: str
             if not stair or not _drawable(stair):
                 break                                 # no room for a stair: the floors above are left
             objects += stair
-            below = (plan, spot)
+            below = (plan, spot, stair[0])
 
         def put(piece, spot, plan=plan, layer=layer, storey=storey):
             nonlocal objects, furnished
@@ -1127,6 +1132,7 @@ def _interior(ring: List[List[float]], roads: List[List[List[float]]], kind: str
         "lights": lights,
     }
     if storeys > 1:
+        pair_adjacent_stairs(objects, layers, columns=columns, rows=columns * down / across)
         result["object_layers"] = layers
     return result
 
