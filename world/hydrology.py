@@ -1721,6 +1721,11 @@ class Hydrology:
         braid_concentration = braiding_concentration(cfg.channel_braiding_threshold)
         owned = own_paths(reaches)
         land_flat = self.land.reshape(-1)
+        from .channel_wander import valley_width_field
+        from .river_course import meander_sinuosity_target
+        valley_w_cells = valley_width_field(
+            self.elev, self.land, float(g.dlat_km), wraps_x=True, wraps_y=False
+        ).reshape(-1)
 
         for reach in reaches:
             path = full_path = np.asarray(reach["path"], dtype=np.int64)
@@ -1740,9 +1745,19 @@ class Hydrology:
             slope = float(np.nanmedian(np.maximum(slope_field[sample], 0.0)))
             variability = peak_q / max(mean_q, 1e-6)
             permanence = minimum_q / max(mean_q, 1e-6)
-            confinement = float(np.clip(
+            valley_cells = float(np.nanmedian(valley_w_cells[sample]))
+            valley_km = valley_cells * float(g.dlat_km)
+            base_conf = float(np.clip(
                 0.18 + 18.0 * slope + 0.28 * np.nanmedian(
                     glacial[sample] / max_glacial), 0.0, 1.0))
+            if slope > 0.010 or base_conf > 0.78:
+                # Steep or glacially confined valleys stay strictly neutral.
+                confinement = base_conf
+            else:
+                # Narrow valleys confine low-gradient reaches; wide flat
+                # valleys open up room for floodplains and sweeping meanders.
+                valley_conf = float(np.clip(1.0 - (valley_cells - 1.5) / 5.5, 0.0, 1.0))
+                confinement = float(np.clip(0.55 * base_conf + 0.45 * valley_conf, 0.0, 1.0))
             sediment = float(np.clip(
                 float(cfg.sediment_supply_scale)
                 * (0.18 + 12.0 * slope
@@ -1791,7 +1806,9 @@ class Hydrology:
                 sinuosity = 1.28
             elif slope < MEANDER_MAX_SLOPE and confinement < 0.62:
                 morphology = "meandering"
-                sinuosity = meandering_sinuosity(slope, mean_q, confinement, maturity)
+                sinuosity = meander_sinuosity_target(
+                    slope, mean_q, valley_km, confinement=confinement,
+                    maturity=maturity)
             else:
                 morphology = "wandering"
                 sinuosity = 1.10 + 0.16 * maturity
@@ -1832,6 +1849,7 @@ class Hydrology:
                 "bankfull_width_m": width_m,
                 "bankfull_depth_m": depth_m,
                 "floodplain_width_km": floodplain_km,
+                "valley_width_km": round(valley_km, 3),
                 "length_km": length_km,
             })
 

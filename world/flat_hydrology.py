@@ -54,7 +54,7 @@ from __future__ import annotations
 
 import heapq
 from dataclasses import dataclass, field
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 import numpy as np
 
@@ -94,6 +94,7 @@ class Hollows:
     filled_ground: np.ndarray       # the ground with the overfilled hollows filled, m
     kept: np.ndarray                # cells of the hollows that survive (underfilled)
     measures: Dict[str, Any] = field(default_factory=dict)
+    fill_depth: Optional[np.ndarray] = None  # depth of alluvial fill on filled hollows, m
 
 
 @dataclass
@@ -115,6 +116,10 @@ class FlatWater:
     snowmelt_fraction: np.ndarray   # of the year's runoff
     snowpack_mm: np.ndarray         # the year's deepest snow, water equivalent
     measures: Dict[str, Any] = field(default_factory=dict)
+    channel_morphology_id: Optional[np.ndarray] = None  # 1 confined..5 anastomosing
+    channel_width_m: Optional[np.ndarray] = None
+    floodplain_width_km: Optional[np.ndarray] = None
+    valley_width_km: Optional[np.ndarray] = None
 
     def seasonal(self) -> Dict[str, np.ndarray]:
         """``discharge_<season>_m3s`` and ``runoff_<season>_mm`` under the
@@ -146,6 +151,29 @@ def neighbour_table(grid):
         ok = (r >= 0) & (r < h) & (c >= 0) & (c < w)
         table.append(np.where(ok, r * w + c, -1))
     return np.stack(table, axis=1)
+
+
+def compass_neighbours(grid):
+    """(8, h*w) compass neighbour indices (clockwise from north, self where off
+    sheet) and step lengths in metres for ``channel_wander`` routines."""
+    import math
+    h, w = int(grid.h), int(grid.w)
+    rows, cols = np.indices((h, w))
+    index = (rows * w + cols).astype(np.int64)
+    cell_m = max(float(grid.cell_km) * 1000.0, 1.0)
+    compass = ((-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1))
+    adjacent = np.empty((8, h * w), dtype=np.int64)
+    distance = np.empty((8, h * w), dtype=float)
+    for k, (dr, dc) in enumerate(compass):
+        r, c = rows + dr, cols + dc
+        if getattr(grid, "wraps", False):
+            c = c % w
+        if getattr(grid, "wraps_y", False):
+            r = r % h
+        ok = (r >= 0) & (r < h) & (c >= 0) & (c < w)
+        adjacent[k] = np.where(ok, r * w + c, index).ravel()
+        distance[k] = math.hypot(dr, dc) * cell_m
+    return adjacent, distance
 
 
 def flood(grid, elevation, land):
@@ -322,12 +350,16 @@ def settle_hollows(grid, elevation, land, *, preserve_ground=False) -> Hollows:
             filled_cells += cells.size
             filled_count += 1
     count = max(int(land.sum()), 1)
+    filled_ground = ground.reshape(z.shape)
+    kept_2d = kept.reshape(z.shape)
+    fill_depth = np.where(land & ~kept_2d, np.maximum(filled_ground - z, 0.0), 0.0).astype(np.float32)
     return Hollows(
-        filled_ground=ground.reshape(z.shape), kept=kept.reshape(z.shape),
+        filled_ground=filled_ground, kept=kept_2d,
         measures={"hollow_share": round(hollow_cells / count, 4),
                   "filled_share": round(filled_cells / count, 4),
                   "kept_share": round(float(kept.sum()) / count, 4),
-                  "hollows_kept": kept_count, "hollows_filled": filled_count})
+                  "hollows_kept": kept_count, "hollows_filled": filled_count},
+        fill_depth=fill_depth)
 
 
 # ---------------------------------------------------------------------------
@@ -415,8 +447,12 @@ def _lakes(grid, kept, ground, brim, inflow_m3s, loss_m3s):
 
 
 def water(grid, cfg, ground, land, kept, monthly_c, rain_monthly_mm, pet_monthly_mm,
-          month_seconds) -> FlatWater:
+          month_seconds, *, fill_depth=None) -> FlatWater:
     """The flat world's rivers and lakes from its months (steps 2 and 3)."""
+    from .channel_wander import swing_channels_planar, valley_width_field, wander_flats
+    from .hydrology import CHANNEL_MORPHOLOGY_IDS
+    from .river_course import classify_reach_morphology
+
     land = np.asarray(land, dtype=bool)
     shape = land.shape
     months = monthly_c.shape[0]
@@ -429,6 +465,41 @@ def water(grid, cfg, ground, land, kept, monthly_c, rain_monthly_mm, pet_monthly
     recharge = BASEFLOW_SHARE * runoff
     runoff = runoff - recharge + _baseflow(recharge)
     downstream, brim = flood(grid, ground, land)
+    # Priority-flood crosses flat valley floors and filled hollows in fixed
+    # compass order, producing ruled parallel lines. Route flat ground and
+    # gentle unconfined plains so channels wander naturally while keeping steep
+    # slopes, narrow gorges and kept lake hollows untouched.
+    seed = int(getattr(cfg, "seed", 0))
+    ground_f = np.asarray(ground, dtype=float)
+    z_flat = ground_f.reshape(-1)
+    land_flat = land.reshape(-1)
+    kept_flat = np.asarray(kept, dtype=bool).reshape(-1)
+    down_flat = downstream.reshape(-1).astype(np.int64, copy=True)
+    adjacent, distance = compass_neighbours(grid)
+    valley_w = valley_width_field(
+        ground_f, land, float(grid.cell_km),
+        wraps_x=bool(getattr(grid, "wraps", False)),
+        wraps_y=bool(getattr(grid, "wraps_y", False)),
+    )
+    valid = land_flat & (down_flat >= 0)
+    # Exclude kept lake hollows so lake catchments and water balance stay exact.
+    # flood() lifts flat cells by +1e-3 m per step, so <= 2e-3 m catches both
+    # exact flats and priority-flood flat plains.
+    level_step = valid & ~kept_flat & (z_flat[np.maximum(down_flat, 0)] >= z_flat - 2e-3)
+    filled_mask = (np.asarray(fill_depth, dtype=float).reshape(-1) > 1e-6
+                   if fill_depth is not None else np.zeros(z_flat.size, dtype=bool))
+    flat_mask = valid & ~kept_flat & (level_step | filled_mask)
+    if flat_mask.any():
+        down_flat = wander_flats(
+            grid, ground_f, land, adjacent, distance, seed, down_flat, flat_mask,
+            depth=fill_depth, waters=np.where(~land_flat, 0, -1),
+            fixed=kept_flat, valley_width=valley_w,
+        )
+    down_flat = swing_channels_planar(
+        grid, ground_f, land, adjacent, seed, down_flat,
+        fixed=kept_flat | flat_mask, valley_width=valley_w,
+    )
+    downstream = down_flat.reshape(shape)
     cell_m2 = grid.cell_km ** 2 * 1.0e6
     to_m3s = cell_m2 / 1000.0 / month_seconds
     # Each kept hollow's lake: what flows in over a year against what its
@@ -478,13 +549,52 @@ def water(grid, cfg, ground, land, kept, monthly_c, rain_monthly_mm, pet_monthly
     total = runoff.sum(axis=0)
     snowmelt = np.divide(melt.sum(axis=0), np.maximum(total, 1e-9), out=np.zeros(shape),
                          where=land & (total > 0.0))
+    # Classify channel morphology, bankfull width and floodplain width on river
+    # cells so flat/ring sheets share the globe's hydraulic geometry and
+    # meandering/braided rendering rules.
+    morph_id = np.zeros(shape, dtype=np.int8)
+    width_m = np.zeros(shape, dtype=np.float32)
+    fp_km = np.zeros(shape, dtype=np.float32)
+    vw_km = (valley_w * float(grid.cell_km)).astype(np.float32)
+    if river.any():
+        cell_m = max(float(grid.cell_km) * 1000.0, 1.0)
+        d_idx = down_flat
+        valid_r = (d_idx >= 0) & (d_idx < z_flat.size)
+        drop = np.zeros(z_flat.size, dtype=float)
+        drop[valid_r] = np.maximum(z_flat[valid_r] - z_flat[d_idx[valid_r]], 0.0)
+        slope_flat = drop / cell_m
+        sed_scale = float(getattr(cfg, "sediment_supply_scale", 1.0))
+        braid_thr = float(getattr(cfg, "channel_braiding_threshold", 0.62))
+        fp_scale = float(getattr(cfg, "floodplain_development", 1.0))
+        maturity = float(np.clip(
+            np.log1p(float(getattr(cfg, "landscape_erosional_age_myr", 15.0))) / np.log(81.0),
+            0.0, 1.0))
+        mean_f = mean.reshape(-1)
+        peak_f = peak.reshape(-1)
+        low_f = low.reshape(-1)
+        vw_f = vw_km.reshape(-1)
+        m_flat = morph_id.reshape(-1)
+        w_flat = width_m.reshape(-1)
+        fp_flat = fp_km.reshape(-1)
+        for idx in np.flatnonzero(river.reshape(-1)):
+            info = classify_reach_morphology(
+                float(slope_flat[idx]), float(mean_f[idx]), float(peak_f[idx]),
+                float(low_f[idx]), float(vw_f[idx]),
+                sediment_scale=sed_scale, braid_threshold=braid_thr,
+                maturity=maturity, floodplain_scale=fp_scale,
+            )
+            m_flat[idx] = int(CHANNEL_MORPHOLOGY_IDS.get(info["morphology"], 0))
+            w_flat[idx] = float(info["bankfull_width_m"])
+            fp_flat[idx] = float(info["floodplain_width_km"])
     out = FlatWater(
         downstream=downstream, drainage_km2=drainage, discharge_monthly_m3s=discharge,
         discharge_mean_m3s=mean, discharge_min_m3s=low, discharge_peak_m3s=peak,
         permanence_index=permanence, channel_regime_id=regime, river=river, lake=lake,
         lake_regime_id=lake_regime, lake_depth_m=lake_depth, runoff_annual_mm=total,
         runoff_monthly_mm=runoff, snowmelt_fraction=np.clip(snowmelt, 0.0, 1.0),
-        snowpack_mm=np.where(land, deepest, 0.0))
+        snowpack_mm=np.where(land, deepest, 0.0),
+        channel_morphology_id=morph_id, channel_width_m=width_m,
+        floodplain_width_km=fp_km, valley_width_km=vw_km)
     out.measures = _measures(out, land, lake_counts, threshold)
     return out
 

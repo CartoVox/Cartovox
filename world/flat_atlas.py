@@ -140,16 +140,26 @@ def world_window(grid) -> tuple:
 # Rivers
 # ---------------------------------------------------------------------------
 
-def river_reaches(river, downstream, drainage_km2, discharge_m3s) -> List[Dict[str, Any]]:
+def river_reaches(river, downstream, drainage_km2, discharge_m3s, *,
+                  elevation=None, land=None, discharge_min_m3s=None,
+                  discharge_peak_m3s=None, cell_km: float = 10.0,
+                  wraps=(False, False), cfg=None) -> List[Dict[str, Any]]:
     """The rivers as reaches, the records a globe's hydrology saves for the
     plates (world/hydrology.py ``river_reaches``): each runs from a source
     or a junction to the next junction or its mouth, the cell it flows into
-    last so the lines join, with its catchment, its flow and its Strahler
-    order."""
-    river = np.asarray(river, dtype=bool).reshape(-1)
+    last so the lines join, with its catchment, its flow, Strahler order,
+    junction links and hydraulic morphology (slope, valley width, confinement,
+    sinuosity target, bankfull width, braided/meandering/confined class)."""
+    river_2d = np.asarray(river, dtype=bool)
+    shape = river_2d.shape
+    river = river_2d.reshape(-1)
     down = np.asarray(downstream, dtype=np.int64).reshape(-1)
     drainage = np.asarray(drainage_km2, dtype=float).reshape(-1)
     flow = np.asarray(discharge_m3s, dtype=float).reshape(-1)
+    flow_min = (flow if discharge_min_m3s is None
+                else np.asarray(discharge_min_m3s, dtype=float).reshape(-1))
+    flow_peak = (flow if discharge_peak_m3s is None
+                 else np.asarray(discharge_peak_m3s, dtype=float).reshape(-1))
     n = river.size
     target = np.where(river & (down >= 0), down, -1)
     feeds = np.zeros(n, dtype=np.int32)
@@ -171,7 +181,27 @@ def river_reaches(river, downstream, drainage_km2, discharge_m3s) -> List[Dict[s
                 top[nxt], count[nxt] = own, 1
             elif own == top[nxt]:
                 count[nxt] += 1
+    z_flat = None
+    valley_w_flat = None
+    if elevation is not None and len(shape) == 2:
+        from .channel_wander import valley_width_field
+        z_2d = np.asarray(elevation, dtype=float)
+        land_2d = (np.asarray(land, dtype=bool) if land is not None else z_2d > 0.0)
+        z_flat = z_2d.reshape(-1)
+        valley_w_flat = (valley_width_field(
+            z_2d, land_2d, float(cell_km),
+            wraps_x=bool(wraps[0]), wraps_y=bool(wraps[1]),
+        ).reshape(-1) * float(cell_km))
+    from .river_course import classify_reach_morphology
+    sed_scale = float(getattr(cfg, "sediment_supply_scale", 1.0)) if cfg is not None else 1.0
+    braid_thr = float(getattr(cfg, "channel_braiding_threshold", 0.62)) if cfg is not None else 0.62
+    fp_scale = float(getattr(cfg, "floodplain_development", 1.0)) if cfg is not None else 1.0
+    age_myr = float(getattr(cfg, "landscape_erosional_age_myr", 15.0)) if cfg is not None else 15.0
+    maturity = float(np.clip(np.log1p(age_myr) / np.log(81.0), 0.0, 1.0))
+    cell_m = max(float(cell_km) * 1000.0, 1.0)
+
     reaches: List[Dict[str, Any]] = []
+    start_reach: Dict[int, int] = {}
     starts = cells[(feeds[cells] != 1)]
     for start in starts:
         path = [int(start)]
@@ -189,14 +219,44 @@ def river_reaches(river, downstream, drainage_km2, discharge_m3s) -> List[Dict[s
         # The reach's own last cell: the one it flows out of, not the
         # junction or the sea it joins.
         last = cell
-        reaches.append({
+        own_cells = np.asarray(path[:-1], dtype=np.int64)
+        mean_q = float(flow[last])
+        peak_q = float(np.max(flow_peak[own_cells]))
+        min_q = float(np.min(flow_min[own_cells]))
+        record: Dict[str, Any] = {
             "id": len(reaches),
             "path": path,
             "drainage_km2": float(drainage[last]),
-            "mean_discharge_m3s": float(flow[last]),
+            "mean_discharge_m3s": mean_q,
+            "peak_discharge_m3s": peak_q,
+            "minimum_discharge_m3s": min_q,
             "stream_order": int(order[last]),
             "mouth": bool(not river[path[-1]]),
-        })
+            "upstream_reaches": [],
+            "downstream_reach": -1,
+        }
+        if z_flat is not None:
+            p_arr = np.asarray(path, dtype=np.int64)
+            drops = np.maximum(z_flat[p_arr[:-1]] - z_flat[p_arr[1:]], 0.0)
+            slope = float(np.median(drops / cell_m))
+            vw_km = float(np.median(valley_w_flat[own_cells]))
+            info = classify_reach_morphology(
+                slope, mean_q, peak_q, min_q, vw_km,
+                sediment_scale=sed_scale, braid_threshold=braid_thr,
+                maturity=maturity, floodplain_scale=fp_scale,
+            )
+            record["slope"] = round(slope, 8)
+            record.update(info)
+        start_reach[int(start)] = record["id"]
+        reaches.append(record)
+    # Wire upstream/downstream reach links so river_course chains whole rivers
+    # across confluences (valley-scale swings and tangential tributary joins).
+    for reach in reaches:
+        end_cell = int(reach["path"][-1])
+        down_id = start_reach.get(end_cell)
+        if down_id is not None and down_id != reach["id"]:
+            reach["downstream_reach"] = int(down_id)
+            reaches[down_id]["upstream_reaches"].append(int(reach["id"]))
     return reaches
 
 
@@ -204,17 +264,24 @@ def river_reaches(river, downstream, drainage_km2, discharge_m3s) -> List[Dict[s
 # The plan
 # ---------------------------------------------------------------------------
 
-def write_source(out_dir: str, fields: Mapping[str, np.ndarray], peoples) -> str:
+def write_source(out_dir: str, fields: Mapping[str, np.ndarray], peoples,
+                 *, grid=None, cfg=None) -> str:
     """``atlas_source.json`` for a flat world: its traced reaches and the
     peoples' places, routes and places of power, as a globe's build saves
     them (world/deferred_atlas.py ``write_atlas_source``)."""
     from types import SimpleNamespace
     from .deferred_atlas import write_atlas_source
     land = np.asarray(fields["land"], dtype=bool)
+    cell_km = float(getattr(grid, "cell_km", 10.0)) if grid is not None else 10.0
+    wraps = (bool(getattr(grid, "wraps", False)), bool(getattr(grid, "wraps_y", False))) if grid is not None else (False, False)
     hydrology = SimpleNamespace(
         river_reaches=river_reaches(
             np.asarray(fields["is_river"], dtype=bool) & land, fields["channel_receiver"],
-            fields["drainage_km2"], fields["discharge_mean_m3s"]),
+            fields["drainage_km2"], fields["discharge_mean_m3s"],
+            elevation=fields.get("elevation"), land=land,
+            discharge_min_m3s=fields.get("discharge_min_m3s"),
+            discharge_peak_m3s=fields.get("discharge_peak_m3s"),
+            cell_km=cell_km, wraps=wraps, cfg=cfg),
         deltas=[], lake_nodes=[])
     return write_atlas_source(out_dir, hydrology, peoples.civ, peoples.settle, peoples.fant)
 

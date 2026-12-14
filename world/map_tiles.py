@@ -543,6 +543,18 @@ def _drawn_parts(world_dir: str, source, need_river_courses: bool = True) -> dic
     for site in drawing_sites(grid, hydro):
         for points in distributaries(grid, land, site, blocked=blocked):
             extra_runs.append((np.asarray(points, dtype=float), 0.8))
+    for reach in hydro.river_reaches:
+        order = max(int(reach.get("stream_order", 1)), 1)
+        q = max(float(reach.get("mean_discharge_m3s", 0)), 0.01)
+        base_w = float(np.clip(0.48 + 0.18 * order + 0.16 * np.log10(q + 1), 0.62, 2.8))
+        for thread in reach.get("braid_xy") or ():
+            for part in _split_wrapped_geometry(np.asarray(thread, dtype=float), grid.w,
+                                                excluded=shown_water):
+                extra_runs.append((np.asarray(part, dtype=float), max(0.45, base_w * 0.58)))
+        for oxbow in reach.get("oxbow_xy") or ():
+            for part in _split_wrapped_geometry(np.asarray(oxbow, dtype=float), grid.w,
+                                                excluded=shown_water):
+                extra_runs.append((np.asarray(part, dtype=float), max(0.5, base_w * 0.62)))
     parts["extra_runs"] = extra_runs
     parts["runs"] = runs + extra_runs
     return parts

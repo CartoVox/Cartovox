@@ -338,7 +338,7 @@ def _build(cfg, log_callback, progress_callback, preview_callback, globe_source)
     _save_world_data(out_dir, fields)
     # The rivers, places and routes the atlas plates draw (world/flat_atlas.py).
     from . import flat_atlas
-    flat_atlas.write_source(out_dir, fields, peoples)
+    flat_atlas.write_source(out_dir, fields, peoples, grid=grid, cfg=cfg)
     t = lap("peoples", t)
     flat_regions.write(out_dir, physiography)
     atomic_write_json(os.path.join(out_dir, "aquifers.json"), ground_reports["aquifers"])
@@ -878,6 +878,12 @@ def river_fields(water) -> Dict[str, np.ndarray]:
         # The twelve months' flow beside the globe's four seasons.
         "flat_discharge_monthly_m3s": water.discharge_monthly_m3s.astype(np.float32),
     }
+    if getattr(water, "channel_morphology_id", None) is not None:
+        out["channel_morphology_id"] = water.channel_morphology_id.astype(np.int8)
+    if getattr(water, "channel_width_m", None) is not None:
+        out["channel_width_m"] = water.channel_width_m.astype(np.float32)
+    if getattr(water, "floodplain_width_km", None) is not None:
+        out["floodplain_width_km"] = water.floodplain_width_km.astype(np.float32)
     out.update({name: values.astype(np.float32) for name, values in water.seasonal().items()})
     return out
 

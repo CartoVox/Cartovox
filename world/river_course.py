@@ -63,7 +63,11 @@ SAMPLES_PER_CELL = 6
 # 14: a lake draining straight into a junction other rivers feed is drawn on
 # to it ahead of the reach leaving the junction (``_meet_lake_shores``
 # ``keep_start``); every other course is unchanged.
-GEOMETRY_MODEL_VERSION = 14
+# 15: unconfined lowland reaches expand their meander belt across wide flat
+# floodplains, planar/ring sheets sample planar wander fields without spherical
+# distortion, and braided/mature meandering reaches carry deterministic
+# terrain-checked braid threads and oxbow cutoff arcs (RV1).
+GEOMETRY_MODEL_VERSION = 15
 
 #: A tributary's course coming within this many cells of the river it joins
 #: (the reach it flows into, or another feeding it) joins it there.
@@ -137,12 +141,11 @@ EASED_BEND_SHARES = (0.6, 0.35, 0.15)
 
 #: How far a meander may swing either side of the river's drawn line, in
 #: cells, for the shortest bends; broad loops may swing a share of their
-#: length (``MEANDER_BELT``) up to ``MEANDER_ROOM_MAX_CELLS``. With the
-#: river's wander (``ANCHOR_SHIFT_CELLS``) the bends stay about inside the
-#: cells hydrology routed the river through, the valley its erosion cut;
-#: where a bend would climb out of them it is eased.
+#: length (``MEANDER_BELT``) up to ``MEANDER_ROOM_MAX_CELLS`` (and up to
+#: ``MEANDER_FLOODPLAIN_MAX_CELLS`` across wide, unconfined flat floodplains).
 MEANDER_ROOM_CELLS = 0.25
 MEANDER_ROOM_MAX_CELLS = 0.55
+MEANDER_FLOODPLAIN_MAX_CELLS = 0.92
 MEANDER_BELT = 0.12
 #: A meander is about twelve channel widths long (10-14, Leopold and
 #: Wolman 1960): a great river's loops are many times a brook's.
@@ -392,6 +395,106 @@ def _wander(distance: np.ndarray, amplitude: float, confinement: float,
     return offset
 
 
+def meander_sinuosity_target(slope: float, mean_m3s: float,
+                             valley_width_km: Optional[float] = None, *,
+                             confinement: Optional[float] = None,
+                             maturity: float = 0.5,
+                             bankfull_width_m: Optional[float] = None) -> float:
+    """Target sinuosity from channel gradient, discharge and valley width.
+
+    Steep or tightly confined channels stay nearly straight (~1.05). On gentle,
+    wide, unconfined floodplains sinuosity rises smoothly with flattening
+    gradient, growing discharge and wider valley room (Schumm 1963; Leopold &
+    Wolman 1957). Shared by globe, disc, flat/ring hydrology and spline tools.
+    """
+    s = max(float(slope), 0.0)
+    q = max(float(mean_m3s), 0.0)
+    conf = 0.5 if confinement is None else float(_clip(float(confinement), 0.0, 1.0))
+    if s > 0.010 or conf > 0.78:
+        return 1.05
+    max_slope, level_slope = 0.0035, 0.00005
+    small_q, large_q = 30.0, 3000.0
+    low = float(_clip(math.log(max_slope / max(s, 1e-9)) / math.log(max_slope / level_slope), 0.0, 1.0))
+    size = float(_clip(math.log(max(q, 1e-9) / small_q) / math.log(large_q / small_q), 0.0, 1.0))
+    room = float(_clip(1.0 - conf, 0.0, 1.0))
+    if valley_width_km is not None:
+        bw_km = (max(float(bankfull_width_m), 10.0) / 1000.0 if bankfull_width_m is not None
+                 else max(4.8 * max(q, 0.01) ** 0.50, 10.0) / 1000.0)
+        wide = float(_clip((float(valley_width_km) - max(2.0 * bw_km, 2.0))
+                           / max(12.0 * bw_km, 45.0), 0.0, 1.0))
+        room = float(_clip(room * (0.45 + 0.55 * wide), 0.0, 1.0))
+    return float(1.15 + 0.90 * low * (0.28 + 0.72 * size) * room * (0.6 + 0.4 * float(_clip(maturity, 0.0, 1.0))))
+
+
+def classify_reach_morphology(slope: float, mean_m3s: float, peak_m3s: float,
+                              min_m3s: float, valley_width_km: float, *,
+                              confinement: Optional[float] = None,
+                              sediment_scale: float = 1.0,
+                              braid_threshold: float = 0.62,
+                              maturity: float = 0.5,
+                              floodplain_scale: float = 1.0) -> Dict[str, Any]:
+    """Classify a river reach's morphology and hydraulic geometry from slope,
+    discharge envelope and valley width. Used by flat/ring hydrology and future
+    spline/source tools."""
+    s = max(float(slope), 0.0)
+    mean_q = max(float(mean_m3s), 0.01)
+    peak_q = max(float(peak_m3s), mean_q)
+    min_q = max(min(float(min_m3s), mean_q), 0.0)
+    variability = peak_q / max(mean_q, 1e-6)
+    permanence = min_q / max(mean_q, 1e-6)
+    bankfull = max(peak_q, mean_q, 0.01)
+    width_m = float(_clip(4.8 * bankfull ** 0.50, 1.2, 2600.0))
+    depth_m = float(_clip(0.42 * bankfull ** 0.30, 0.18, 45.0))
+    if confinement is None:
+        valley_conf = float(_clip(1.0 - (float(valley_width_km) - 12.0) / 55.0, 0.0, 1.0))
+        confinement = float(_clip(0.14 + 28.0 * s + 0.42 * valley_conf, 0.0, 1.0))
+    else:
+        confinement = float(_clip(float(confinement), 0.0, 1.0))
+
+    # van den Berg (1995) style braiding criterion for wide, high-power,
+    # sediment-loaded channels crossing broad alluvial plains/fans. Steady,
+    # near-level lowland rivers (s < 0.00045) stay meandering/anastomosing.
+    braid_s_min = max(0.00045, 0.0009 / math.sqrt(max(bankfull / 100.0, 0.1)))
+    load_proxy = float(sediment_scale) * (0.24 + 10.0 * s + 0.18 * math.log10(max(bankfull, 1.0)))
+    braid_load = load_proxy * math.sqrt(max(variability, 1.0))
+    if s > 0.006 or confinement > 0.68:
+        morphology = "confined"
+        sinuosity = 1.05
+    elif (bankfull >= 120.0 and float(valley_width_km) >= 16.0
+          and s >= braid_s_min
+          and ((variability >= 1.50 and braid_load >= max(0.45, float(braid_threshold) * 1.05))
+               or (bankfull >= 1200.0 and s >= 0.0008
+                   and braid_load >= max(0.65, float(braid_threshold) * 1.25)))):
+        morphology = "braided"
+        sinuosity = 1.12
+    elif (s < 0.00035 and confinement < 0.38 and mean_q > 220.0 and permanence > 0.52):
+        morphology = "anastomosing"
+        sinuosity = 1.34
+    elif s < 0.0025 and confinement < 0.58:
+        morphology = "meandering"
+        sinuosity = meander_sinuosity_target(
+            s, mean_q, valley_width_km, confinement=confinement,
+            maturity=maturity, bankfull_width_m=width_m)
+    else:
+        morphology = "wandering"
+        sinuosity = 1.08 + 0.12 * float(_clip(maturity, 0.0, 1.0))
+
+    floodplain_km = float(_clip(
+        width_m / 1000.0 * (8.0 + 34.0 * (1.0 - confinement)) * float(floodplain_scale),
+        0.0, 95.0))
+    return {
+        "morphology": morphology,
+        "sinuosity_target": round(float(sinuosity), 6),
+        "confinement": round(float(confinement), 6),
+        "bankfull_width_m": round(width_m, 4),
+        "bankfull_depth_m": round(depth_m, 4),
+        "floodplain_width_km": round(floodplain_km, 4),
+        "valley_width_km": round(float(valley_width_km), 3),
+        "variability": round(float(variability), 4),
+        "permanence": round(float(permanence), 4),
+    }
+
+
 def meander_form(attributes: Mapping[str, Any], *, meander_scale: float = 1.0,
                  cell_km: float = 0.0) -> Tuple[float, float]:
     """The bend angle (radians) and valley wavelength (cells) a reach's
@@ -403,7 +506,8 @@ def meander_form(attributes: Mapping[str, Any], *, meander_scale: float = 1.0,
     on the ground), else the generalised bend its width sets
     (``MEANDER_SMALL_CELLS`` to ``MEANDER_WIDEST_CELLS``). A bend wider than
     its room (``MEANDER_BELT`` of its length, ``MEANDER_ROOM_CELLS`` to
-    ``MEANDER_ROOM_MAX_CELLS``) is drawn flatter.
+    ``MEANDER_ROOM_MAX_CELLS``, expanding up to ``MEANDER_FLOODPLAIN_MAX_CELLS``
+    on unconfined flat floodplains) is drawn flatter.
     """
     sinuosity = 1.0 + (float(attributes.get("sinuosity_target", 1.0) or 1.0) - 1.0) * max(
         float(meander_scale), 0.0)
@@ -411,11 +515,18 @@ def meander_form(attributes: Mapping[str, Any], *, meander_scale: float = 1.0,
         return 0.0, 0.0
     theta = meander_angle(sinuosity)
     width_m = max(float(attributes.get("bankfull_width_m", 0.0) or 0.0), 0.0)
+    confinement = float(_clip(float(attributes.get("confinement", 0.5) or 0.0), 0.0, 1.0))
+    freedom = _clip((0.55 - confinement) / 0.55, 0.0, 1.0)
+    excess = _clip((sinuosity - 1.20) / 0.55, 0.0, 1.0)
     natural = MEANDER_WIDTHS * width_m / 1000.0 / cell_km if cell_km > 0.0 else 0.0
-    shown = float(_clip(MEANDER_SMALL_CELLS * (width_m / MEANDER_SMALL_WIDTH_M) ** MEANDER_GROWTH,
-                          MEANDER_SMALL_CELLS, MEANDER_WIDEST_CELLS))
+    small_cells = MEANDER_SMALL_CELLS + 0.8 * freedom * excess
+    shown = float(_clip(small_cells * (width_m / MEANDER_SMALL_WIDTH_M) ** MEANDER_GROWTH,
+                          small_cells, MEANDER_WIDEST_CELLS))
     wavelength = max(natural, shown)
-    room = float(_clip(MEANDER_BELT * wavelength, MEANDER_ROOM_CELLS, MEANDER_ROOM_MAX_CELLS))
+    belt = MEANDER_BELT + 0.10 * freedom * excess
+    max_room = (MEANDER_ROOM_MAX_CELLS
+                + (MEANDER_FLOODPLAIN_MAX_CELLS - MEANDER_ROOM_MAX_CELLS) * freedom * excess)
+    room = float(_clip(belt * wavelength, MEANDER_ROOM_CELLS, max_room))
     if meander_half_width(theta) * wavelength > room:
         theta = float(np.interp(room / wavelength, _HALF_WIDTH, _THETA))
     return theta, wavelength
@@ -722,8 +833,17 @@ def _meandered(points, drawn, samples, theta, wavelength, seed, terrain, blocked
         routed = np.asarray(cells, dtype=np.int64)
         cells = np.union1d(routed, rows * int(width) + cols)
         if terrain is not None:
-            cells = np.union1d(cells, _floodplain(routed, terrain, blocked, width, height))
-        room = _room_within(base, normal, np.sign(offset), cells, width, height)
+            ring1 = _floodplain(routed, terrain, blocked, width, height)
+            cells = np.union1d(cells, ring1)
+            max_off = float(np.max(np.abs(offset))) if offset.size else 0.0
+            if max_off > MEANDER_ROOM_MAX_CELLS + 1e-6 and ring1.size:
+                # Wide unconfined floodplains: let loops sweep a second ring of
+                # strictly non-higher flat dry cells (still terrain-checked below).
+                cells = np.union1d(cells, _floodplain(ring1, terrain, blocked, width, height))
+        reach_dist = max(0.6, (float(np.max(np.abs(offset))) if offset.size else 0.0)
+                         + MEANDER_MARGIN_CELLS + 0.08)
+        room = _room_within(base, normal, np.sign(offset), cells, width, height,
+                            reach=reach_dist)
         fit = np.where(np.abs(offset) > 1e-9,
                        np.clip((room - MEANDER_MARGIN_CELLS) / np.maximum(np.abs(offset), 1e-9),
                                0.0, 1.0), 1.0)
@@ -1609,6 +1729,7 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
                         seed: int = 0,
                         memo: Optional[CourseMemo] = None,
                         receiver: Optional[np.ndarray] = None,
+                        planar: Optional[Tuple[bool, bool]] = None,
                         _shores=None) -> int:
     """Set ``geometry_xy`` on every reach that carries a ``path``.
 
@@ -1654,11 +1775,14 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
             "dlon_km": None if dlon_km is None else np.asarray(dlon_km, dtype=np.float64)},
             {"dlat_km": float(dlat_km), "meander_scale": float(meander_scale),
              "samples_per_cell": int(samples_per_cell),
+             "planar": list(planar) if planar is not None else None,
              "given": [name for name, value in (("land", land), ("water", water), ("lake", lake),
                                                 ("elevation", elevation), ("flow_angle", flow_angle),
                                                 ("dlon_km", dlon_km)) if value is not None]})
+    cell_x_km = (float(np.mean(dlon_km)) if dlon_km is not None else float(dlat_km))
     shifts = _river_lines(rows, main_feeder, width, height, meander_scale,
-                          terrain=terrain, blocked=blocked, dlat_km=dlat_km, seed=seed, memo=memo)
+                          terrain=terrain, blocked=blocked, dlat_km=dlat_km,
+                          cell_x_km=cell_x_km, planar=planar, seed=seed, memo=memo)
     # Standing water (lakes and salt pans) a river runs into or out of.
     standing = water if water is not None else lake
     if standing is not None:
@@ -1736,6 +1860,19 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
         reach["geometry_xy"] = course
         reach["geometry_terrain_fallback"] = diagnostics["terrain_fallback"]
         reach["geometry_terrain_fallback_legs"] = diagnostics["terrain_fallback_legs"]
+        # Secondary channel features: braided multi-thread channels on wide
+        # sediment-loaded braided reaches, and abandoned oxbow cutoff loops on
+        # mature unconfined meandering floodplains.
+        native_course = course / float(scale) if scale != 1.0 else course
+        r_seed = course_seed(path) ^ (int(seed) * 1009)
+        braids = braid_threads(native_course, reach, width=width, height=height,
+                               terrain=terrain, blocked=blocked, seed=r_seed)
+        if braids:
+            reach["braid_xy"] = [b * float(scale) if scale != 1.0 else b for b in braids]
+        oxbows = oxbow_arcs(native_course, reach, width=width, height=height,
+                            terrain=terrain, blocked=blocked, seed=r_seed)
+        if oxbows:
+            reach["oxbow_xy"] = [o * float(scale) if scale != 1.0 else o for o in oxbows]
         count += 1
     def accepts_join(tail):
         native = tail / float(scale)
@@ -2541,7 +2678,7 @@ def _crossing_course(cells: Sequence[int], own: np.ndarray, onward: np.ndarray,
 
 
 def _river_lines(rows, main_feeder, width, height, meander_scale, *, terrain=None,
-                 blocked=None, dlat_km=1.0, seed=0, memo=None):
+                 blocked=None, dlat_km=1.0, cell_x_km=1.0, planar=None, seed=0, memo=None):
     """Where each routed cell is drawn, and where each reach's meanders start.
 
     A river is a run of reaches each the largest feeder of the next, from a
@@ -2602,7 +2739,8 @@ def _river_lines(rows, main_feeder, width, height, meander_scale, *, terrain=Non
             held = memo.recall_line(key, cells, width, height)
         shift = held if held is not None else _river_line(
             cells, attributes, shifts.get(cells[-1], (0.0, 0.0)), width, height, meander_scale,
-            terrain=terrain, blocked=blocked, dlat_km=dlat_km, seed=seed)
+            terrain=terrain, blocked=blocked, dlat_km=dlat_km, cell_x_km=cell_x_km,
+            planar=planar, seed=seed)
         if memo is not None and held is None:
             memo.remember_line(key, shift)
         for index, cell in enumerate(cells):
@@ -2612,7 +2750,7 @@ def _river_lines(rows, main_feeder, width, height, meander_scale, *, terrain=Non
 
 
 def _river_line(cells, attributes, end_shift, width, height, meander_scale, *, terrain,
-                blocked, dlat_km, seed):
+                blocked, dlat_km, cell_x_km=1.0, planar=None, seed):
     """Where each of one river's ``cells`` is drawn off its centre
     (``_river_lines``); ``end_shift`` is where the river it joins draws
     their junction, ``attributes`` each cell's reach values."""
@@ -2634,7 +2772,8 @@ def _river_line(cells, attributes, end_shift, width, height, meander_scale, *, t
         # far it has come, so a change at its head moves no bend below.
         amplitude = np.convolve(_edge_pad(reach_amplitude, 1),
                                 np.ones(3) / 3.0, mode="valid")
-        offset = amplitude * _swing_field(eased, width, height, dlat_km, seed)
+        offset = amplitude * _swing_field(eased, width, height, dlat_km, seed,
+                                          cell_x_km=cell_x_km, planar=planar)
         # Coming to its ends: a river's head, its mouth, the junction
         # with the river it joins.
         ease = min(2.0, total / 3.0)
@@ -2659,14 +2798,22 @@ def _river_line(cells, attributes, end_shift, width, height, meander_scale, *, t
     return shift
 
 
-def _swing_field(points, width, height, dlat_km, seed):
-    """The world's swing at ``points`` (cell units of a whole-sphere sheet
-    ``width`` by ``height``, its cells ``dlat_km`` tall), in (-1, 1).
+def _swing_field(points, width, height, dlat_km, seed, *, cell_x_km=1.0, planar=None):
+    """The world's swing at ``points`` (cell units of a sheet ``width`` by
+    ``height``, its cells ``dlat_km`` tall), in (-1, 1).
 
-    The relief a smooth terrain does not carry (world/channel_wander.py),
-    drawn twice as long: bends of a river's whole valley, 110 to 400 km
-    across, too long for a world sheet's cells to carry them. Zero where the
-    sheet is too coarse for them."""
+    On spheres (``planar is None``), samples 3D waves on the globe surface.
+    On planar/ring/torus sheets (``planar=(wraps_x, wraps_y)``), samples
+    seamless planar/cylindrical/toroidal waves in physical sheet km so narrow
+    ring belts are never distorted by a spherical projection."""
+    if planar is not None:
+        from .channel_wander import planar_wander_at
+        wraps_x, wraps_y = bool(planar[0]), bool(planar[1])
+        x_km = np.asarray(points[:, 0], dtype=float) * float(cell_x_km)
+        y_km = np.asarray(points[:, 1], dtype=float) * float(dlat_km)
+        return planar_wander_at(
+            x_km, y_km, float(width) * float(cell_x_km), float(height) * float(dlat_km),
+            float(dlat_km), int(seed), SWING_STREAM, wraps_x=wraps_x, wraps_y=wraps_y)
     from .channel_wander import wander_at
     radius_km = float(dlat_km) * float(height) / math.pi
     lon = np.deg2rad(np.asarray(points[:, 0], dtype=float) / float(width) * 360.0 - 180.0)
@@ -2675,6 +2822,164 @@ def _swing_field(points, width, height, dlat_km, seed):
     field = wander_at(xyz * radius_km / SWING_STRETCH, float(dlat_km) / SWING_STRETCH, int(seed),
                       SWING_STREAM)
     return np.zeros(len(points)) if field is None else np.asarray(field, dtype=float)
+
+
+def braid_threads(course_xy: np.ndarray, attributes: Mapping[str, Any], *,
+                  width: int, height: int, terrain=None, blocked=None,
+                  seed: int = 0) -> List[np.ndarray]:
+    """Deterministic secondary channels for a braided reach.
+
+    Generates 1-2 channels that peel off the main course around mid-channel
+    gravel/sand bars and rejoin downstream. Only produced for ``braided``
+    reaches long enough to hold bars, and every thread is checked to stay off
+    sea/lakes and never climb saved terrain. Reusable by spline/source tools.
+    """
+    if str(attributes.get("morphology") or "") != "braided":
+        return []
+    pts = np.asarray(course_xy, dtype=float)
+    if len(pts) < 12:
+        return []
+    unwrapped = pts.copy()
+    for i in range(1, len(unwrapped)):
+        dx = unwrapped[i, 0] - unwrapped[i - 1, 0]
+        if dx > width * 0.5:
+            unwrapped[i:, 0] -= width
+        elif dx < -width * 0.5:
+            unwrapped[i:, 0] += width
+    segs = np.linalg.norm(np.diff(unwrapped, axis=0), axis=1)
+    dist = np.concatenate(([0.0], np.cumsum(segs)))
+    total = float(dist[-1])
+    if total < 2.5:
+        return []
+    tangent = _gradient(unwrapped)
+    norms = np.maximum(np.linalg.norm(tangent, axis=1), 1e-9)
+    normal = np.column_stack((-tangent[:, 1] / norms, tangent[:, 0] / norms))
+    rng = np.random.default_rng(int(seed) * 3571 + 19)
+    width_m = float(attributes.get("bankfull_width_m", 120.0) or 120.0)
+    bar_amp = float(_clip(0.14 + 0.08 * math.log10(max(width_m / 40.0, 1.0)), 0.14, 0.34))
+    bar_len = float(_clip(2.0 + 0.25 * total, 2.2, 5.5))
+    n_bars = min(4, max(1, int(total / max(bar_len, 1.8))))
+    threads: List[np.ndarray] = []
+    for k in range(n_bars):
+        s0 = (k + 0.15) * (total / n_bars)
+        s1 = min(total - 0.15, s0 + bar_len * float(rng.uniform(0.7, 1.05)))
+        if s1 - s0 < 1.2:
+            continue
+        i0 = int(np.searchsorted(dist, s0, side="left"))
+        i1 = int(np.searchsorted(dist, s1, side="right"))
+        if i1 - i0 < 5:
+            continue
+        sub = unwrapped[i0:i1 + 1]
+        sub_n = normal[i0:i1 + 1]
+        u = np.linspace(0.0, 1.0, len(sub))
+        side = 1.0 if ((k + int(rng.integers(0, 2))) % 2 == 0) else -1.0
+        amp = bar_amp * float(rng.uniform(0.75, 1.15))
+        envelope = np.sin(math.pi * u) ** 1.3
+        for scale_try in (1.0, 0.6):
+            trial = sub + sub_n * (side * amp * scale_try * envelope)[:, None]
+            trial[:, 0] = np.mod(trial[:, 0], width)
+            trial[:, 1] = np.clip(trial[:, 1], 0.0, float(height))
+            if blocked is not None:
+                rr, cc = _cells_under(trial[1:-1], width, height)
+                if blocked[rr, cc].any():
+                    continue
+            if terrain is not None and _course_climbs_prepared(trial, *terrain):
+                continue
+            threads.append(trial)
+            break
+    return threads
+
+
+def oxbow_arcs(course_xy: np.ndarray, attributes: Mapping[str, Any], *,
+               width: int, height: int, terrain=None, blocked=None,
+               seed: int = 0) -> List[np.ndarray]:
+    """Deterministic abandoned meander loops (oxbows) beside sharp bends of
+    mature, unconfined meandering reaches on flat floodplains.
+
+    Placed on the outer side of high-curvature bends on flat dry ground (never
+    climbing higher elevation or entering sea/lakes). Reusable by spline/source
+    tools.
+    """
+    morph = str(attributes.get("morphology") or "")
+    sinuosity = float(attributes.get("sinuosity_target", 1.0) or 1.0)
+    confinement = float(_clip(float(attributes.get("confinement", 0.5) or 0.0), 0.0, 1.0))
+    if morph not in ("meandering", "anastomosing") or sinuosity < 1.32 or confinement > 0.42:
+        return []
+    pts = np.asarray(course_xy, dtype=float)
+    if len(pts) < 24:
+        return []
+    unwrapped = pts.copy()
+    for i in range(1, len(unwrapped)):
+        dx = unwrapped[i, 0] - unwrapped[i - 1, 0]
+        if dx > width * 0.5:
+            unwrapped[i:, 0] -= width
+        elif dx < -width * 0.5:
+            unwrapped[i:, 0] += width
+    segs = np.linalg.norm(np.diff(unwrapped, axis=0), axis=1)
+    dist = np.concatenate(([0.0], np.cumsum(segs)))
+    total = float(dist[-1])
+    if total < 4.5:
+        return []
+    tangent = _gradient(unwrapped)
+    norms = np.maximum(np.linalg.norm(tangent, axis=1), 1e-9)
+    unit_t = tangent / norms[:, None]
+    normal = np.column_stack((-unit_t[:, 1], unit_t[:, 0]))
+    heading = np.unwrap(np.arctan2(unit_t[:, 1], unit_t[:, 0]))
+    curvature = _gradient(heading) / np.maximum(_gradient(dist), 1e-6)
+
+    # Smooth curvature slightly and find local outer-bend peaks away from ends.
+    margin = max(4, len(pts) // 8)
+    abs_k = np.abs(curvature)
+    rng = np.random.default_rng(int(seed) * 4993 + 37)
+    candidates = []
+    step = max(6, len(pts) // 10)
+    for idx in range(margin, len(pts) - margin, step):
+        lo = max(margin, idx - step // 2)
+        hi = min(len(pts) - margin, idx + step // 2)
+        peak = lo + int(np.argmax(abs_k[lo:hi]))
+        if abs_k[peak] >= 0.42:
+            candidates.append(peak)
+    if not candidates:
+        return []
+    z_grid = None if terrain is None else terrain[0]
+    ground_grid = None if terrain is None else terrain[1]
+    wet_grid = None if terrain is None else terrain[2]
+    oxbows: List[np.ndarray] = []
+    max_oxbows = 2 if total < 12.0 else 3
+    last_s = -1e9
+    for peak in candidates:
+        if len(oxbows) >= max_oxbows:
+            break
+        if dist[peak] - last_s < 3.2:
+            continue
+        if float(rng.random()) > _clip((sinuosity - 1.25) / 0.55, 0.25, 0.85):
+            continue
+        # Outer side of the bend points opposite the turn centre.
+        outer = -1.0 if curvature[peak] > 0.0 else 1.0
+        n_vec = normal[peak] * outer
+        t_vec = unit_t[peak]
+        radius = float(_clip(0.28 + 0.16 * (sinuosity - 1.3), 0.28, 0.52))
+        offset_out = radius * 0.72
+        centre = unwrapped[peak] + n_vec * offset_out
+        ang = np.linspace(-0.78 * math.pi, 0.78 * math.pi, 11)
+        arc = (centre[None, :]
+               + t_vec[None, :] * (radius * np.sin(ang))[:, None]
+               + n_vec[None, :] * (radius * 0.65 * np.cos(ang))[:, None])
+        arc[:, 0] = np.mod(arc[:, 0], width)
+        arc[:, 1] = np.clip(arc[:, 1], 0.0, float(height))
+        rr, cc = _cells_under(arc, width, height)
+        if blocked is not None and blocked[rr, cc].any():
+            continue
+        if z_grid is not None:
+            pr, pc = _cells_under(unwrapped[peak:peak + 1], width, height)
+            bend_z = float(z_grid[pr[0], pc[0]])
+            if not ground_grid[rr, cc].all() or wet_grid[rr, cc].any():
+                continue
+            if (z_grid[rr, cc] > bend_z + 1e-6).any():
+                continue
+        oxbows.append(arc)
+        last_s = float(dist[peak])
+    return oxbows
 
 
 def _let_out(anchors, beyond, terrain, blocked, width, height):

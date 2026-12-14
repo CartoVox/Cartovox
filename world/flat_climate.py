@@ -1224,7 +1224,8 @@ def simulate(grid, cfg, sun, elevation, land, timings=None, *, globe_biomes=None
     pet_month = PET_MM_PER_C * np.maximum(monthly, 0.0) / MONTHS
     # Rivers end where the air does: the strip is no water's way to the sea.
     flow = flat_hydrology.water(grid, cfg, elevation, land & ~space if space.any() else land,
-                                hollows.kept, monthly, rain_monthly, pet_month, month_s)
+                                hollows.kept, monthly, rain_monthly, pet_month, month_s,
+                                fill_depth=hollows.fill_depth)
     flow.measures["hollows"] = hollows.measures
     lake = flow.lake
     biome = classify(cfg, annual, monthly, rain, koppen_class, elevation, land, lake, inside)

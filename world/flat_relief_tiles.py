@@ -37,17 +37,26 @@ def drawable(world_dir):
         return {'elevation', 'land', 'lake', 'flat_inside', 'is_river', 'channel_receiver'} <= set(data.files)
 
 
-def _reaches(world_dir, land, lake):
+def _reaches(world_dir, land, lake, *, elevation=None, sheet=None):
     hydrology = read_json(str(Path(world_dir) / 'atlas_source.json'), {}).get('hydrology', {})
     if 'river_reaches' in hydrology:
         return hydrology['river_reaches']
     from .flat_atlas import river_reaches
-    fields = _fields(world_dir, ('is_river', 'channel_receiver', 'drainage_km2', 'discharge_mean_m3s'))
+    fields = _fields(world_dir, ('is_river', 'channel_receiver', 'drainage_km2',
+                                 'discharge_mean_m3s', 'discharge_min_m3s', 'discharge_peak_m3s'))
     if 'channel_receiver' not in fields or 'is_river' not in fields:
         return []
     zero = np.zeros(land.shape, dtype=np.float32)
-    return river_reaches(fields['is_river'] & land & ~lake, fields['channel_receiver'],
-                         fields.get('drainage_km2', zero), fields.get('discharge_mean_m3s', zero))
+    rows, cols = land.shape
+    cell_km = (float(sheet.width_km) / max(cols, 1)) if sheet is not None else 10.0
+    wraps = (bool(sheet.wraps), bool(sheet.wraps_y)) if sheet is not None else (False, False)
+    return river_reaches(
+        fields['is_river'] & land & ~lake, fields['channel_receiver'],
+        fields.get('drainage_km2', zero), fields.get('discharge_mean_m3s', zero),
+        elevation=elevation, land=land,
+        discharge_min_m3s=fields.get('discharge_min_m3s'),
+        discharge_peak_m3s=fields.get('discharge_peak_m3s'),
+        cell_km=cell_km, wraps=wraps)
 
 
 def drawn_courses(reaches, cols, rows, *, land=None, lake=None, elevation=None,
@@ -68,7 +77,7 @@ def drawn_courses(reaches, cols, rows, *, land=None, lake=None, elevation=None,
         courses_for_reaches(reaches, cols, rows, land=land, lake=lake, elevation=elevation,
                             receiver=receiver, dlon_km=np.full((rows, cols), float(cell_km[0])),
                             dlat_km=float(cell_km[1]), meander_scale=float(meander_scale),
-                            seed=int(seed))
+                            seed=int(seed), planar=(bool(wraps[0]), bool(wraps[1])))
     courses = []
     for reach in reaches:
         cells = np.asarray(reach['path'], dtype=np.int64)
@@ -78,7 +87,22 @@ def drawn_courses(reaches, cols, rows, *, land=None, lake=None, elevation=None,
         for axis, period, wrapped in ((0, cols, wraps[0]), (1, rows, wraps[1])):
             if wrapped:
                 points[:, axis] = np.unwrap(points[:, axis], period=period)
-        courses.append((points, 0.7 + 0.25 * min(5, reach.get('stream_order', 1))))
+        base_width = 0.7 + 0.25 * min(5, reach.get('stream_order', 1))
+        courses.append((points, base_width))
+        # Braided secondary threads and abandoned oxbow bends share the same
+        # polyline list with finer stroke widths so tile renderers draw them.
+        for thread in reach.get('braid_xy') or ():
+            tpts = np.asarray(thread, dtype=float).copy()
+            for axis, period, wrapped in ((0, cols, wraps[0]), (1, rows, wraps[1])):
+                if wrapped:
+                    tpts[:, axis] = np.unwrap(tpts[:, axis], period=period)
+            courses.append((tpts, max(0.45, base_width * 0.58)))
+        for oxbow in reach.get('oxbow_xy') or ():
+            opts = np.asarray(oxbow, dtype=float).copy()
+            for axis, period, wrapped in ((0, cols, wraps[0]), (1, rows, wraps[1])):
+                if wrapped:
+                    opts[:, axis] = np.unwrap(opts[:, axis], period=period)
+            courses.append((opts, max(0.50, base_width * 0.62)))
     return courses
 
 
@@ -114,7 +138,8 @@ def source(world_dir):
     low, high = relief_detail.envelope(bed, wrap=sheet.wraps)
     sea_low, sea_high = relief_detail.envelope(sea, wrap=sheet.wraps)
     receiver = _fields(world_dir, ('channel_receiver',)).get('channel_receiver')
-    courses = drawn_courses(_reaches(world_dir, land, lake), cols, rows, land=land, lake=lake,
+    courses = drawn_courses(_reaches(world_dir, land, lake, elevation=fields['elevation'], sheet=sheet),
+                            cols, rows, land=land, lake=lake,
                             elevation=fields['elevation'], receiver=receiver,
                             wraps=(sheet.wraps, sheet.wraps_y),
                             cell_km=(sheet.width_km / cols, sheet.height_km / rows),

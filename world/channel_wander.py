@@ -139,7 +139,7 @@ def _erf(x: np.ndarray) -> np.ndarray:
 
 
 def swing_channels(grid, heads, land, adjacent, seed: int, down, fixed=None,
-                   flat_distance=None) -> np.ndarray:
+                   flat_distance=None, *, lowland_wander: bool = False) -> np.ndarray:
     """``down`` (one receiver per cell, -1 for none) with channels swung.
 
     ``heads`` are the ground and sea-surface heights the split drainage
@@ -176,7 +176,25 @@ def swing_channels(grid, heads, land, adjacent, seed: int, down, fixed=None,
     # headings toward north and south: channels there stopped swinging.
     from .surface_topology import heading_sectors
     sector = heading_sectors(grid, de, dn).ravel()
-    heading = sector + SWING_SECTORS * swing_field
+    extra_sectors = 0.0
+    extra_rise = 0.0
+    if lowland_wander:
+        # On wide, very-low-gradient floodplains (slope < 0.0015, valley >= 3.5
+        # cells), allow channels to swing wider across the plain while keeping
+        # steep slopes and narrow valleys 100% identical to baseline.
+        cell_km = float(getattr(grid, "dlat_km", math.pi * float(grid.radius_km) / float(grid.h)))
+        h, w = int(grid.h), int(grid.w)
+        vw = valley_width_field(heads, land.reshape(h, w), cell_km,
+                                wraps_x=True, wraps_y=False).ravel()
+        grad_m_m = np.hypot(de.ravel(), dn.ravel()) / 1000.0
+        low_boost = np.where(
+            land & (grad_m_m < 0.0015) & (vw >= 3.5),
+            meander_intensity(grad_m_m, vw),
+            0.0,
+        )
+        extra_sectors = 0.70 * low_boost
+        extra_rise = 0.40 * low_boost
+    heading = sector + (SWING_SECTORS + extra_sectors) * swing_field
     base = np.floor(heading)
     share = heading - base
     cells = np.arange(height.size)
@@ -202,7 +220,7 @@ def swing_channels(grid, heads, land, adjacent, seed: int, down, fixed=None,
             + dn.ravel() * np.sum(step * north, axis=1))
     fall = height - height[np.maximum(down, 0)]
     swing = (land & (down >= 0) & (turned != down) & (height[turned] < height)
-             & (height[turned] - even <= SWING_RISE * fall))
+             & (height[turned] - even <= (SWING_RISE + extra_rise) * fall))
     if flat_distance is not None:
         steps = np.asarray(flat_distance, dtype=np.int64).ravel()
         cells = np.flatnonzero(land & (down >= 0) & (steps > 0))
@@ -336,7 +354,8 @@ def cell_dither(rows, cols, seed: int) -> np.ndarray:
 
 
 def flat_courses(down, hollow, depth, grain, dither, adjacent, distance,
-                 swing=None, waters=None) -> np.ndarray:
+                 swing=None, waters=None, *, elevation=None, meander_strength=None,
+                 fixed=None) -> np.ndarray:
     """``down`` (one receiver per cell, -1 for none) with the courses across
     filled flats drawn down their own ground.
 
@@ -383,6 +402,8 @@ def flat_courses(down, hollow, depth, grain, dither, adjacent, distance,
 
     down = np.asarray(down, dtype=np.int64).ravel().copy()
     hollow = np.asarray(hollow, dtype=bool).ravel()
+    if fixed is not None:
+        hollow = hollow & ~np.asarray(fixed, dtype=bool).ravel()
     if not hollow.any():
         return down
     n = down.size
@@ -409,12 +430,24 @@ def flat_courses(down, hollow, depth, grain, dither, adjacent, distance,
     np.maximum.at(deepest, exit_of[members], depth[members])
     share = np.clip(depth / np.maximum(deepest[exit_of], 1e-9), 0.0, 1.0)
     grain = np.asarray(grain, dtype=float).ravel()
-    weight = np.exp(FLAT_GRAIN_COST * grain - FLAT_DEPTH_COST * share)
+    if meander_strength is not None:
+        strength_all = np.clip(np.asarray(meander_strength, dtype=float).ravel(), 0.0, 1.0)
+        grain_scale = FLAT_GRAIN_COST * (0.35 + 1.05 * strength_all)
+    else:
+        strength_all = None
+        grain_scale = FLAT_GRAIN_COST
+    weight = np.exp(grain_scale * grain - FLAT_DEPTH_COST * share)
     # A step is open between two cells of one hollow that leave it at the
     # same place, and costs the mean of their weights over its length.
     near = adjacent[:8, members]
     open_step = (hollow[near] & (exit_of[near] == exit_of[members][None, :])
                  & (near != members[None, :]))
+    z_all = None
+    if elevation is not None:
+        z_all = np.asarray(elevation, dtype=float).ravel()
+        # Backward Dijkstra from exits upstream: stepping from `index` to
+        # `other` means water flows `other -> index`, which must never climb.
+        open_step &= z_all[near] >= z_all[members][None, :] - 1e-6
     cost = 0.5 * (weight[members][None, :] + weight[near]) * distance[:8, members]
     local = np.full(n, -1, dtype=np.int64)
     local[members] = np.arange(members.size)
@@ -454,16 +487,26 @@ def flat_courses(down, hollow, depth, grain, dither, adjacent, distance,
     # One of the neighbours with less left to cross, by the dither.
     ahead = np.where(near_local >= 0, left[np.maximum(near_local, 0)], math.inf)
     lower = reached_all[None, :] & (ahead < left[None, :])
+    if z_all is not None:
+        # Forward water edge `members -> near`: never climb saved elevation.
+        lower &= z_all[near] <= z_all[members][None, :] + 1e-6
     fall = np.where(lower, (np.where(reached_all, left, 0.0)[None, :]
                             - np.where(lower, ahead, 0.0)) / distance[:8, members], 0.0)
-    chance = fall ** FLAT_CHOICE_POWER
+    choice_power = 4.0 if strength_all is not None else FLAT_CHOICE_POWER
+    chance = fall ** choice_power
     if swing is not None:
         # The heading the falls point along, turned by the field.
         bearing = np.arange(8)[:, None] * (np.pi / 4.0)
-        turn = SWING_SECTORS * (np.pi / 4.0) * np.asarray(swing, dtype=float).ravel()[members]
+        if strength_all is not None:
+            s_mem = strength_all[members]
+            turn = SWING_SECTORS * (0.35 + 0.80 * s_mem) * (np.pi / 4.0) * np.asarray(swing, dtype=float).ravel()[members]
+            pull = FLAT_SWING_PULL * (0.50 + 0.90 * s_mem)
+        else:
+            turn = SWING_SECTORS * (np.pi / 4.0) * np.asarray(swing, dtype=float).ravel()[members]
+            pull = FLAT_SWING_PULL
         heading = (np.arctan2((fall * np.sin(bearing)).sum(axis=0),
                               (fall * np.cos(bearing)).sum(axis=0)) + turn)
-        chance = chance * np.exp(FLAT_SWING_PULL * np.cos(bearing - heading[None, :]))
+        chance = chance * np.exp(pull * np.cos(bearing - heading[None, :]))
     total = chance.sum(axis=0)
     # A way out keeps its own; a shore cell cheaper to leave along the
     # shore than by itself drains along it to the outlet.
@@ -524,3 +567,327 @@ def open_loops(down) -> np.ndarray:
         seen.update(loop)
         down[min(loop)] = -1
     return down
+
+
+# ---------------------------------------------------------------------------
+# Valley width, meander intensity, planar fields and unified flat wandering
+# ---------------------------------------------------------------------------
+
+#: Slope bounds (m/m) for the dimensionless meander-intensity rule: steep
+#: channels above ``MEANDER_SLOPE_MAX`` do not gain extra flat-ground wander,
+#: while near-level channels below ``MEANDER_SLOPE_FLAT`` reach full strength.
+MEANDER_SLOPE_MAX = 0.004
+MEANDER_SLOPE_FLAT = 0.0001
+#: Relief threshold (m) that defines a local flat/floodplain valley floor when
+#: measuring cross-valley width in cells.
+VALLEY_BANK_M = 20.0
+VALLEY_MAX_RADIUS = 8
+
+
+def valley_width_field(elevation, land, cell_km: float = 1.0, *,
+                       bank_m: float = VALLEY_BANK_M,
+                       max_radius: int = VALLEY_MAX_RADIUS,
+                       wraps_x: bool = True, wraps_y: bool = False) -> np.ndarray:
+    """Estimate unconfined valley-floor width (in cells, 1 .. 2*max_radius+1) at
+    each land cell.
+
+    Walks outward along four axes (N-S, E-W, NE-SW, NW-SE) up to ``max_radius``
+    cells while neighbouring land stays within ``bank_m`` above the cell's own
+    elevation. The minimum span across the four axes measures the valley's true
+    cross-sectional width (narrow in a gorge even when the thalweg is gentle,
+    wide on a broad alluvial plain).
+    """
+    z = np.asarray(elevation, dtype=float)
+    mask = np.asarray(land, dtype=bool)
+    h, w = z.shape
+    radius = max(1, int(max_radius))
+    # Pad once so shifted lookups are simple slices with zero wrap artefacts.
+    pad_y = radius
+    pad_x = radius
+    mode_y = "wrap" if wraps_y else "edge"
+    mode_x = "wrap" if wraps_x else "edge"
+    if mode_y == mode_x:
+        zp = np.pad(z, ((pad_y, pad_y), (pad_x, pad_x)), mode=mode_x)
+        mp = np.pad(mask, ((pad_y, pad_y), (pad_x, pad_x)),
+                    mode="wrap" if wraps_x else "constant",
+                    **({} if wraps_x else {"constant_values": False}))
+    else:
+        zp = np.pad(np.pad(z, ((pad_y, pad_y), (0, 0)), mode=mode_y),
+                    ((0, 0), (pad_x, pad_x)), mode=mode_x)
+        mp_y = (np.pad(mask, ((pad_y, pad_y), (0, 0)), mode="wrap") if wraps_y
+                else np.pad(mask, ((pad_y, pad_y), (0, 0)), mode="constant", constant_values=False))
+        mp = (np.pad(mp_y, ((0, 0), (pad_x, pad_x)), mode="wrap") if wraps_x
+              else np.pad(mp_y, ((0, 0), (pad_x, pad_x)), mode="constant", constant_values=False))
+
+    def _reach(dy: int, dx: int) -> np.ndarray:
+        dist = np.zeros((h, w), dtype=np.float32)
+        alive = mask.copy()
+        for step in range(1, radius + 1):
+            r0 = pad_y + dy * step
+            c0 = pad_x + dx * step
+            near_m = mp[r0:r0 + h, c0:c0 + w]
+            near_z = zp[r0:r0 + h, c0:c0 + w]
+            ok = alive & near_m & (near_z <= z + bank_m) & (near_z >= z - 2.0 * bank_m)
+            dist += ok.astype(np.float32)
+            alive = ok
+            if not alive.any():
+                break
+        return dist
+
+    axes = ((1, 0), (0, 1), (1, 1), (1, -1))
+    spans = [1.0 + _reach(dy, dx) + _reach(-dy, -dx) for dy, dx in axes]
+    # Second smallest of the four axes: rejects a single diagonal spur while
+    # still capturing narrow canyons regardless of orientation.
+    stacked = np.sort(np.stack(spans, axis=0), axis=0)
+    width_cells = np.where(mask, stacked[1], 0.0)
+    return width_cells.astype(np.float32)
+
+
+def meander_intensity(slope, valley_width_cells, discharge_m3s=None, *,
+                      flat_mask=None) -> np.ndarray:
+    """Dimensionless [0, 1] meandering propensity from gradient, valley width
+    and (optionally) discharge.
+
+    Zero on steep slopes (>= ``MEANDER_SLOPE_MAX``) or narrow confined valleys
+    (<= 1.5 cells wide) unless explicitly marked in ``flat_mask``; rises
+    smoothly toward 1.0 on wide, low-gradient floodplains and large rivers.
+    Reusable across routing, continuous courses, and future spline/source tools.
+    """
+    s = np.asarray(slope, dtype=float)
+    w = np.asarray(valley_width_cells, dtype=float)
+    log_span = math.log(MEANDER_SLOPE_MAX / MEANDER_SLOPE_FLAT)
+    grad_term = np.clip(np.log(MEANDER_SLOPE_MAX / np.maximum(s, 1e-9)) / log_span, 0.0, 1.0)
+    width_term = np.clip((w - 1.5) / 5.5, 0.0, 1.0)
+    if discharge_m3s is not None:
+        q = np.maximum(np.asarray(discharge_m3s, dtype=float), 0.0)
+        q_term = 0.45 + 0.55 * np.clip(np.log10(np.maximum(q, 1.0)) / 3.5, 0.0, 1.0)
+    else:
+        q_term = 1.0
+    out = grad_term * width_term * q_term
+    if flat_mask is not None:
+        fm = np.asarray(flat_mask, dtype=bool)
+        # Even a modest flat plain should wander rather than run as ruled rays.
+        flat_floor = np.clip(0.35 + 0.65 * width_term, 0.35, 1.0) * q_term
+        out = np.where(fm, np.maximum(out, flat_floor), out)
+    return np.clip(out, 0.0, 1.0)
+
+
+def planar_points_km(grid) -> np.ndarray:
+    """(h * w, 3) physical coordinates in km for a ``PlanarGrid``, seamless
+    across ring-world east-west wrapping."""
+    x = np.asarray(grid.x2d_km, dtype=float).ravel()
+    y = np.asarray(grid.y2d_km, dtype=float).ravel()
+    if getattr(grid, "wraps", False) and not getattr(grid, "wraps_y", False):
+        # Embed onto a cylinder of circumference width_km so every 3D plane
+        # wave is automatically periodic along the ring with zero seam.
+        circ = max(float(grid.width_km), 1.0)
+        radius = circ / (2.0 * math.pi)
+        theta = (2.0 * math.pi / circ) * x
+        return np.column_stack((radius * np.cos(theta), radius * np.sin(theta), y))
+    return np.column_stack((x, y, np.zeros_like(x)))
+
+
+def planar_wander_at(x_km, y_km, width_km: float, height_km: float, cell_km: float,
+                     seed: int, stream: int = 0, *, wraps_x: bool = False,
+                     wraps_y: bool = False) -> np.ndarray:
+    """Seeded, smooth valley-scale wander field in (-1, 1) at arbitrary planar
+    coordinates ``(x_km, y_km)``, periodic on ring/torus axes."""
+    x = np.asarray(x_km, dtype=float).ravel()
+    y = np.asarray(y_km, dtype=float).ravel()
+    if not x.size:
+        return np.zeros(0, dtype=float)
+    if wraps_x and wraps_y:
+        # Doubly periodic plane waves with integer harmonics on both axes.
+        rng = np.random.default_rng([int(seed) & 0xFFFFFFFF, 7121, int(stream), 2])
+        min_wave = max(MIN_CELLS_PER_WAVE * float(cell_km), 1e-3)
+        max_wave = max(min(float(width_km), float(height_km)) * 0.5, min_wave * 2.0)
+        lo = min(WAVELENGTH_KM[0], max_wave * 0.4)
+        hi = min(WAVELENGTH_KM[1], max_wave)
+        if hi < min_wave:
+            lo, hi = min_wave, min_wave * 3.0
+        total = np.zeros(x.size, dtype=float)
+        used = 0
+        for _ in range(WAVES):
+            wave = math.exp(float(rng.uniform(math.log(max(lo, min_wave)), math.log(max(hi, min_wave * 1.1)))))
+            angle = float(rng.uniform(0.0, 2.0 * math.pi))
+            phase = float(rng.uniform(0.0, 2.0 * math.pi))
+            kx = round(width_km * math.cos(angle) / wave) * (2.0 * math.pi / max(width_km, 1.0))
+            ky = round(height_km * math.sin(angle) / wave) * (2.0 * math.pi / max(height_km, 1.0))
+            if kx == 0.0 and ky == 0.0:
+                kx = 2.0 * math.pi / max(width_km, 1.0)
+            total += np.cos(kx * x + ky * y + phase)
+            used += 1
+        normal = total / math.sqrt(max(used, 1) / 2.0)
+        return _erf(normal / math.sqrt(2.0))
+    if wraps_x:
+        circ = max(float(width_km), 1.0)
+        radius = circ / (2.0 * math.pi)
+        theta = (2.0 * math.pi / circ) * x
+        pts = np.column_stack((radius * np.cos(theta), radius * np.sin(theta), y))
+    else:
+        pts = np.column_stack((x, y, np.zeros_like(x)))
+    # Scale wavelengths to the sheet's own cell size when finer than a globe's
+    # 27-55 km cells (e.g. ringworld 5-10 km cells), keeping valley bends ~6-24 cells.
+    target_lo = min(WAVELENGTH_KM[0], max(6.0 * float(cell_km), 20.0))
+    shrink = WAVELENGTH_KM[0] / max(target_lo, 1e-6)
+    field = wander_at(pts * shrink, float(cell_km) * shrink, int(seed), int(stream))
+    return np.zeros(x.size, dtype=float) if field is None else np.asarray(field, dtype=float)
+
+
+def planar_wander_field(grid, seed: int, stream: int = 0) -> np.ndarray:
+    """Smooth valley-scale wander field on a ``PlanarGrid``, shape ``(h, w)``."""
+    field = planar_wander_at(
+        grid.x2d_km, grid.y2d_km, float(grid.width_km), float(grid.height_km),
+        float(grid.cell_km), int(seed), int(stream),
+        wraps_x=bool(getattr(grid, "wraps", False)),
+        wraps_y=bool(getattr(grid, "wraps_y", False)),
+    )
+    return field.reshape(grid.h, grid.w)
+
+
+def planar_flat_grain(grid, seed: int) -> np.ndarray:
+    """Multi-octave meandering grain in (-1, 1) on a ``PlanarGrid``, flattened."""
+    if getattr(grid, "wraps", False) and getattr(grid, "wraps_y", False):
+        # Doubly periodic grain from two octave streams.
+        a = planar_wander_at(grid.x2d_km, grid.y2d_km, float(grid.width_km), float(grid.height_km),
+                             float(grid.cell_km) * 0.5, int(seed), 2, wraps_x=True, wraps_y=True)
+        b = planar_wander_at(grid.x2d_km, grid.y2d_km, float(grid.width_km), float(grid.height_km),
+                             float(grid.cell_km) * 2.0, int(seed), 3, wraps_x=True, wraps_y=True)
+        return (0.45 * a + 0.55 * b)
+    points = planar_points_km(grid)
+    return flat_grain(points, float(grid.cell_km), int(seed))
+
+
+def wander_flats(grid, heads, land, adjacent, distance, seed: int, down, flat_mask,
+                 *, depth=None, waters=None, fixed=None, swing=None,
+                 valley_width=None) -> np.ndarray:
+    """Route flat-ground cells in ``flat_mask`` so rivers wander naturally across
+    alluvial plains and filled basins instead of running as ruled parallel lines.
+
+    Cells outside ``flat_mask`` (including all steep terrain) keep their exact
+    receivers. Every re-routed edge strictly decreases cost-to-go (guaranteed
+    acyclic) and never climbs ``heads``. Works identically on spherical ``Grid``
+    and planar/ring/torus ``PlanarGrid`` instances.
+    """
+    down_in = np.asarray(down, dtype=np.int64).ravel()
+    land_flat = np.asarray(land, dtype=bool).ravel()
+    hollow = np.asarray(flat_mask, dtype=bool).ravel() & land_flat & (down_in >= 0)
+    if fixed is not None:
+        hollow &= ~np.asarray(fixed, dtype=bool).ravel()
+    if not hollow.any():
+        return down_in.copy()
+
+    h, w = int(grid.h), int(grid.w)
+    is_planar = not hasattr(grid, "xyz")
+    cell_km = (float(grid.cell_km) if is_planar
+               else float(getattr(grid, "dlat_km", math.pi * float(grid.radius_km) / h)))
+    rows, cols = np.indices((h, w))
+    dither = cell_dither(rows, cols, int(seed)).ravel()
+    if is_planar:
+        grain = planar_flat_grain(grid, int(seed))
+        if swing is None:
+            swing = planar_wander_field(grid, int(seed), 0).ravel()
+    else:
+        points = np.asarray(grid.xyz, dtype=float).reshape(-1, 3) * float(grid.radius_km)
+        grain = flat_grain(points, cell_km, int(seed))
+        if swing is None:
+            wf = wander_field(grid, int(seed), 0)
+            swing = None if wf is None else wf.ravel()
+
+    heads_2d = np.asarray(heads, dtype=float).reshape(h, w)
+    if valley_width is None:
+        wraps_x = bool(getattr(grid, "wraps", True)) if is_planar else True
+        wraps_y = bool(getattr(grid, "wraps_y", False)) if is_planar else False
+        valley_width = valley_width_field(heads_2d, land_flat.reshape(h, w), cell_km,
+                                          wraps_x=wraps_x, wraps_y=wraps_y)
+    strength = meander_intensity(np.zeros((h, w), dtype=float), valley_width,
+                                 flat_mask=hollow.reshape(h, w)).ravel()
+    depth_arr = (np.zeros(down_in.size, dtype=float) if depth is None
+                 else np.asarray(depth, dtype=float).ravel())
+    out = flat_courses(
+        down_in, hollow, depth_arr, grain, dither, adjacent, distance,
+        swing=swing, waters=waters, elevation=heads_2d.ravel(),
+        meander_strength=strength, fixed=fixed,
+    )
+    return open_loops(out)
+
+
+def swing_channels_planar(grid, elevation, land, adjacent, seed: int, down,
+                          *, fixed=None, valley_width=None) -> np.ndarray:
+    """Planar counterpart of :func:`swing_channels` for gentle, unconfined
+    lowland slopes on flat, ring and torus sheets.
+
+    Only acts where local slope is gentle (below ``MEANDER_SLOPE_MAX``) and the
+    valley is wide enough to wander; steep slopes and narrow valleys keep their
+    exact receivers. Every turned edge strictly descends ``elevation``.
+    """
+    down = np.asarray(down, dtype=np.int64).ravel()
+    z2d = np.asarray(elevation, dtype=float)
+    z = z2d.ravel()
+    land_flat = np.asarray(land, dtype=bool).ravel()
+    h, w = int(grid.h), int(grid.w)
+    cell_km = float(grid.cell_km)
+    cell_m = max(cell_km * 1000.0, 1.0)
+
+    if valley_width is None:
+        valley_width = valley_width_field(
+            z2d, land_flat.reshape(h, w), cell_km,
+            wraps_x=bool(getattr(grid, "wraps", False)),
+            wraps_y=bool(getattr(grid, "wraps_y", False)),
+        )
+    valid = land_flat & (down >= 0)
+    fall = np.where(valid, z - z[np.maximum(down, 0)], 0.0)
+    # Approximate step length along current receiver.
+    r0, c0 = np.divmod(np.arange(z.size), w)
+    r1, c1 = np.divmod(np.maximum(down, 0), w)
+    dr = np.abs(r1 - r0)
+    dc = np.abs(c1 - c0)
+    if getattr(grid, "wraps", False):
+        dc = np.minimum(dc, w - dc)
+    if getattr(grid, "wraps_y", False):
+        dr = np.minimum(dr, h - dr)
+    step_m = np.where((dr > 0) & (dc > 0), math.sqrt(2.0) * cell_m, cell_m)
+    slope = np.where(valid, np.maximum(fall, 0.0) / step_m, 1.0)
+    strength = meander_intensity(slope.reshape(h, w), valley_width).ravel()
+    active = valid & (fall > 1e-6) & (strength > 0.05)
+    if fixed is not None:
+        active &= ~np.asarray(fixed, dtype=bool).ravel()
+    if not active.any():
+        return down.copy()
+
+    swing_f = planar_wander_field(grid, int(seed), 0).ravel()
+    choice_f = planar_wander_field(grid, int(seed), 1).ravel()
+    de, dn = grid.gradient(z2d)
+    de = de.ravel()
+    dn = dn.ravel()
+    # Downhill compass sector clockwise from north: north is -dn (y increases south
+    # in row order, while grid.gradient gives d/dx east and d/dy north).
+    # Compass order in adjacent: 0:N(-1,0), 1:NE(-1,1), 2:E(0,1), 3:SE(1,1),
+    # 4:S(1,0), 5:SW(1,-1), 6:W(0,-1), 7:NW(-1,-1).
+    bearing = np.arctan2(-de, -dn)
+    sector = np.mod(bearing, 2.0 * math.pi) / (math.pi / 4.0)
+    heading = sector + (SWING_SECTORS * (0.5 + 0.75 * strength)) * swing_f
+    base = np.floor(heading)
+    share = heading - base
+    cells = np.arange(z.size)
+    first = adjacent[base.astype(np.int64) % 8, cells]
+    second = adjacent[(base.astype(np.int64) + 1) % 8, cells]
+    take_second = (2.0 * share - 1.0) + choice_f > 0.0
+    turned = np.where(take_second, second, first)
+    other = np.where(take_second, first, second)
+    turned = np.where(z[turned] < z, turned, other)
+
+    # Check the neighbour sits near or below the local even slope plane.
+    tr, tc = np.divmod(turned, w)
+    dy_c = tr - r0
+    dx_c = tc - c0
+    if getattr(grid, "wraps", False):
+        dx_c = np.where(dx_c > w // 2, dx_c - w, np.where(dx_c < -w // 2, dx_c + w, dx_c))
+    if getattr(grid, "wraps_y", False):
+        dy_c = np.where(dy_c > h // 2, dy_c - h, np.where(dy_c < -h // 2, dy_c + h, dy_c))
+    # East step is +dx_c * cell_km, north step is -dy_c * cell_km.
+    even = z + de * (dx_c * cell_km) + dn * (-dy_c * cell_km)
+    rise_limit = SWING_RISE * (0.7 + 0.5 * strength)
+    swing_ok = (active & (turned != down) & (turned != cells)
+                & (z[turned] < z) & (z[turned] - even <= rise_limit * fall))
+    return np.where(swing_ok, turned, down)

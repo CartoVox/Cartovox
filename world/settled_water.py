@@ -963,15 +963,26 @@ def _settle(hydrology, paved, *, footprint=None):
     # On even ground the relief a smooth terrain does not carry swings the
     # channels off the grid's lines (world/channel_wander.py); a line the
     # author says carries a river keeps its course.
-    from .channel_wander import swing_channels
+    from .channel_wander import swing_channels, wander_flats
     redirect = getattr(geometry.channel_inclusion, "redirect", None)
     on_lines = np.zeros(n, dtype=bool)
     if redirect is not None:
         on_lines[np.asarray(redirect[0], dtype=np.int64)] = True
+    seed = int(getattr(cfg, "seed", 0))
     dry = swing_channels(g, geometry.surface_heads, land, adjacent,
-                         int(getattr(cfg, "seed", 0)), dry, on_lines)
+                         seed, dry, on_lines, lowland_wander=True)
+    steps_m = step_lengths_m(g, adjacent)
+    flat_steps = np.asarray(geometry.flow.flat_distance, dtype=np.int64).ravel()
+    if (flat_steps > 0).any():
+        # Exact flats (filled valleys, level plains) have zero slope so
+        # swing_channels leaves them on native BFS rays; route them through
+        # flat_courses so channels wander across wide flats while steep ground
+        # and flat-free worlds stay untouched.
+        dry = wander_flats(g, geometry.surface_heads, land, adjacent, steps_m,
+                           seed, dry, flat_steps > 0,
+                           waters=np.where(~land, 0, -1), fixed=on_lines)
     dry = _shore_mouths(dry, land, geometry.surface_heads, adjacent,
-                        step_lengths_m(g, adjacent), on_lines)
+                        steps_m, on_lines)
     # A built delta's channels are routing (world/delta_building.py): the
     # forest follows each of its channels and, at a branch, the trunk; the
     # branch also sends its arm an exact share, the one place water splits.
