@@ -26,7 +26,9 @@ DRAFTS = '/api/tracing-drafts'
 def _large_map(path):
     """A noisy hypsometric map: about 80 MB as PNG, 107 MB as base64,
     over the old 96 MB draft cap however its outlines are counted."""
-    height, width = 4200, 6000
+    # 27 million RGB pixels, uncompressed. At 4200 x 6000 even raw
+    # RGB was below 75 MiB and the compressed size depended on zlib.
+    height, width = 4500, 6000
     y, x = np.mgrid[0:height, 0:width].astype(np.float32)
     relief = 1 - np.hypot((x - width / 2) / (width * .33), (y - height / 2) / (height * .3))
     relief += .12 * np.sin(x / 290) * np.cos(y / 260)
@@ -35,7 +37,7 @@ def _large_map(path):
     pixels = np.where(land[..., None], (1 - shade) * (70, 150, 70) + shade * (200, 180, 120),
                       np.array((50, 110, 180), np.float32))
     pixels += np.random.default_rng(7).normal(0, 10, pixels.shape)
-    Image.fromarray(np.clip(pixels, 0, 255).astype(np.uint8)).save(path, compress_level=1)
+    Image.fromarray(np.clip(pixels, 0, 255).astype(np.uint8)).save(path, compress_level=0)
     assert path.stat().st_size > 75 * 1024 * 1024
     return path
 
@@ -83,6 +85,7 @@ def test_a_large_trace_saves_and_a_failing_save_never_traps_the_author(atlas_pag
     page.locator('#tracing-draft-retry').click()
     page.wait_for_function(
         "document.getElementById('tracing-draft-status').textContent.startsWith('Draft not saved on this device')")
+    assert page.evaluate('CartoVoxClose.check()') == ['A traced coastline in Import']
     said = _status(page)
     assert 'CartoVox’s local service did not answer' in said and 'Failed to fetch' not in said
     assert 'Save draft file keeps a copy' in said
@@ -114,6 +117,7 @@ def test_a_large_trace_saves_and_a_failing_save_never_traps_the_author(atlas_pag
     page.locator('#import-viewer').wait_for(state='hidden')
     # What the app asks before it closes: nothing is left to keep.
     assert page.evaluate("tracingDraftsDomain.flush()") is True
+    assert page.evaluate("CartoVoxClose.check()") == []
 
     # And the map goes on to be built: the coastline is confirmed and the
     # next page of the import opens.
