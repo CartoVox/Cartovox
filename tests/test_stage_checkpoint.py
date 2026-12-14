@@ -1051,3 +1051,23 @@ def test_first_move_after_generation_reports_reusing_the_seam(library):
     full, _ = library.rebuild(world, edits, "fresh-full", keep=False)
     assert json.loads((fast / "world_summary.json").read_text())["frame"]["reused"]
     assert _differences(full, fast) == []
+
+
+@pytest.mark.parametrize("stage", ["tec", "clim", "hyd", "surface"])
+def test_reduced_intermediate_fields_can_finish_the_world(library, stage):
+    """Even the less common fallback points must carry the next solver's inputs."""
+    from world import stage_points
+
+    edits = {"feature_removals": [_late_edit(library.first, "draw" if stage in ("tec", "clim") else "realm")]}
+    source = library.root / ("through-" + stage)
+    shutil.copytree(library.first, source)
+    ctx = SimpleNamespace(out_dir=str(source))
+    records = stage_points._index(ctx)
+    # Remove the publication point and the later intermediate states.
+    (source / checkpoint.CACHE_DIR / checkpoint.TERRAIN_DATA_NAME).unlink()
+    for later in stage_points.POINTS[stage_points.POINTS.index(stage) + 1:]:
+        (stage_points._folder(ctx) / records[later]["parts"][0][0]).unlink(missing_ok=True)
+    fast, log = library.rebuild(source, edits, stage + "-fast")
+    assert f"rebuild resumes after {stage_points.STAGE_NAMES[stage]}" in log and "did not hold" not in log, log
+    full, _ = library.rebuild(source, edits, stage + "-full", keep=False)
+    assert _differences(full, fast) == []
