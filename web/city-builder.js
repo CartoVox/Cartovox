@@ -429,9 +429,10 @@ function renderOptions(){
 /* Edits are made one after another: one asked for while the engine still plans the last
    (a road finished as a painted district is planned) waits its turn rather than being
    lost. */
-let commands=Promise.resolve();
+let commands=Promise.resolve(), queued=0;
 function runCommand(command,label){
- const turn=commands.then(()=>runNow(command,label));
+ queued++;
+ const turn=commands.then(()=>runNow(command,label)).finally(()=>{queued--;});
  commands=turn.catch(()=>{});
  return turn;
 }
@@ -1708,6 +1709,14 @@ node('city-shortcuts').querySelector('[data-panel-close]').addEventListener('cli
 node('city-view').addEventListener('keydown',event=>{if(!typing(event.target)&&view.handleKey(event))event.preventDefault();});
 addEventListener('beforeunload',event=>{if(state.doc&&!state.saved){event.preventDefault();event.returnValue='';}});
 // Inside the app this page is a workspace: it may be unloaded only when nothing is unsaved.
+// Building a new city is a preview until the author chooses to keep it.
+globalThis.CartoVoxClose?.watch('city',()=>{
+ if(state.doc&&(!state.saved||queued||editor.busy))return ['Edits to the city {name}',{name:state.doc.header.name}];
+},async manual=>{
+ await commands;
+ if(!await globalThis.CartoVoxClose.idle(()=>editor.busy||state.busy||queued))return;
+ if(manual&&state.doc&&!state.saved)await save();
+});
 globalThis.CartoVoxPage?.onFlush(()=>!state.busy&&!editor.busy&&(state.saved||!state.doc));
 
 // For journeys and the frame-time probe: the view, the editor and the open document.

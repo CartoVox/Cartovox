@@ -127,23 +127,23 @@ def test_mesh_download_and_triangle_failure_offer_png_recovery(atlas_page, tmp_p
 def test_close_check_keeps_failed_saves_and_unsubmitted_names_open(atlas_page):
     page = open_canvas(atlas_page)
     page.locator('#world-canvas-stage').click(position={'x': 110, 'y': 120})
-    assert page.evaluate(_AUTHOR_DOCUMENT_FLUSH)
+    assert page.evaluate(_AUTHOR_DOCUMENT_FLUSH) == []
     page.route('**/api/drawing-drafts', lambda route: route.fulfill(
         content_type='application/json', body=json.dumps(dict(error='disk full'))))
-    page.evaluate('worldCanvasDomain.state.field[7] = 0.612345; worldCanvasDomain.state.strokes += 1')
+    page.locator('#world-canvas-stage').click(position={'x': 175, 'y': 180})
     expected = page.evaluate('worldCanvasDomain.state.field[7]')
-    assert page.evaluate(_AUTHOR_DOCUMENT_FLUSH) is False
+    assert page.evaluate(_AUTHOR_DOCUMENT_FLUSH) == ['A drawing in Draw']
     assert 'Draft not saved' in page.locator('#world-canvas-save-status').inner_text()
     assert page.locator('#world-canvas').is_visible()
     assert page.evaluate('worldCanvasDomain.state.field[7]') == expected
     page.unroute('**/api/drawing-drafts')
-    assert page.evaluate(_AUTHOR_DOCUMENT_FLUSH)
+    assert page.evaluate(_AUTHOR_DOCUMENT_FLUSH) == []
     page.evaluate('worldCanvasDomain.openLabelEditor({x: 20, y: 20})')
     page.locator('#world-canvas-label-text').fill('Unfinished town')
-    assert page.evaluate(_AUTHOR_DOCUMENT_FLUSH) is False
+    assert page.evaluate(_AUTHOR_DOCUMENT_FLUSH) == ['An unfinished name in Draw']
     assert page.locator('#world-canvas-label-text').input_value() == 'Unfinished town'
     page.locator('#world-canvas-label-save').click()
-    assert page.evaluate(_AUTHOR_DOCUMENT_FLUSH)
+    assert page.evaluate(_AUTHOR_DOCUMENT_FLUSH) == []
     assert page.evaluate('worldCanvasDomain.state.labels[0].text') == 'Unfinished town'
 
 

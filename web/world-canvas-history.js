@@ -310,6 +310,8 @@
 
       function saveDraft() {
         if (!state.field) return false;
+        if (state.draftTimer) cancel(state.draftTimer);
+        state.draftTimer = null;
         // The disk save is independent of the small browser cache. A full
         // drawing can exceed localStorage's quota and still be kept on disk.
         actions.durableChanged?.(draftText(true));

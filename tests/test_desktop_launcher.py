@@ -129,16 +129,19 @@ class CocoaLikeWindow:
         return self.answers.pop(0) if self.answers else False
 
     def evaluate_js(self, script, callback):
-        assert 'tracingDraftsDomain.flush()' in script
-        assert 'renderStudioDomain.flush()' in script
-        assert 'embeddedPagesDomain.flush()' in script
-        assert 'manuscriptDomain.flush()' in script
-        assert 'codexBulkDescribeDomain.flush()' in script
-        assert 'worldBriefDomain.save()' in script
-        assert 'worldCanvasDomain.flushBeforeClose()' in script
-        self.flushes += 1
-        if self.saved is not None:
-            self._tasks.put(lambda: callback(self.saved))
+        import threading
+        assert threading.current_thread() is not self.ui
+        if 'CartoVoxClose.ask(' in script:
+            self.dialogs.append(('Save before closing?', script))
+            choice = self.answers.pop(0) if self.answers else False
+            answer = choice if isinstance(choice, str) else ('discard' if choice else 'cancel')
+        else:
+            assert 'CartoVoxClose.check(' in script
+            self.flushes += 1
+            if self.saved is None:
+                return
+            answer = [] if self.saved else ['tabletop edits']
+        self._tasks.put(lambda: callback(answer))
 
     def destroy(self):
         self.destroyed.set()
@@ -195,7 +198,7 @@ def test_native_close_waits_for_tracing_save_and_keeps_window_on_failure():
     window = CocoaLikeWindow(saved=False, answers=[False])
     assert window.close(_close_with_saved_tracing, session) is False
     _settle(window)
-    assert window.dialogs[0][0] == 'Authoring changes have not been saved'
+    assert window.dialogs[0][0] == 'Save before closing?'
     assert not window.destroyed.is_set() and not window.deadlocked
 
 
@@ -209,8 +212,8 @@ def test_a_page_that_never_answers_the_save_can_stay_open_or_close_without_its_e
     _settle(window)
     assert not window.destroyed.is_set() and not window.deadlocked
     title, message = window.dialogs[0]
-    assert title == 'Authoring changes have not been saved'
-    assert 'Cancel to stay open' in message and 'OK closes CartoVox without these edits' in message
+    assert title == 'CartoVox could not check before closing'
+    assert 'Cancel to stay open' in message and 'OK closes CartoVox anyway' in message
     assert not getattr(window, '_atlas_close_ready', False)
     # OK closes without the unconfirmed edits: a hung page never needs a force quit.
     assert window.close(launcher._close_with_saved_tracing, FakeSession([])) is False
@@ -243,7 +246,7 @@ def test_a_page_that_holds_the_save_question_forever_never_holds_the_close(monke
     window = QtLikeWindow(answers=[False, True])
     assert window.close(launcher._close_with_saved_tracing, FakeSession([])) is False
     _settle(window)
-    assert window.dialogs[0][0] == 'Authoring changes have not been saved'
+    assert window.dialogs[0][0] == 'CartoVox could not check before closing'
     assert not window.destroyed.is_set()
     # The next press is a fresh close, not one still waiting on the page.
     assert window.close(launcher._close_with_saved_tracing, FakeSession([])) is False
@@ -300,7 +303,7 @@ def test_a_failed_save_closes_only_when_the_author_chooses_to_discard_it():
     assert not window.destroyed.is_set() and not window.deadlocked
     assert window.close(_close_with_saved_tracing, session) is False
     assert window.destroyed.wait(3.0) and not window.deadlocked
-    assert [title for title, _ in window.dialogs] == ['Authoring changes have not been saved'] * 2
+    assert [title for title, _ in window.dialogs] == ['Save before closing?'] * 2
 
 
 def test_an_exception_checking_close_still_asks_before_closing(monkeypatch):
@@ -308,7 +311,7 @@ def test_an_exception_checking_close_still_asks_before_closing(monkeypatch):
     window = CocoaLikeWindow(answers=[False, True])
     def unavailable(*args):
         raise RuntimeError('save check unavailable')
-    monkeypatch.setattr(launcher, '_open_tables_saved', unavailable)
+    monkeypatch.setattr(launcher, '_editors', unavailable)
     assert window.close(launcher._close_with_saved_tracing, FakeSession([])) is False
     _settle(window)
     assert not window.destroyed.is_set() and not window.deadlocked
@@ -868,3 +871,25 @@ def test_close_questions_elsewhere_still_ask_through_the_window(monkeypatch):
 
     monkeypatch.setattr(sys, 'platform', 'darwin')
     assert launcher._confirm_close(Window(), 'Title', 'Message') is True
+
+
+def test_save_and_close_rechecks_dirty_state_on_all_desktops(monkeypatch):
+    import sys
+    from desktop import launcher
+    for platform in ('darwin', 'win32', 'linux'):
+        monkeypatch.setattr(sys, 'platform', platform)
+        class Editor(CocoaLikeWindow):
+            def evaluate_js(self, script, callback):
+                if 'check(true)' in script:
+                    self.saved = True
+                super().evaluate_js(script, callback)
+
+        editor = Editor(saved=False, answers=['waiting', 'save'])
+        assert not editor.close(launcher._close_with_saved_tracing, FakeSession([]))
+        assert editor.destroyed.wait(3.0)
+        assert editor.flushes == 2 and not editor.deadlocked
+
+        editor = CocoaLikeWindow(saved=False, answers=['save', 'cancel'])
+        assert not editor.close(launcher._close_with_saved_tracing, FakeSession([]))
+        _settle(editor)
+        assert editor.flushes == 2 and not editor.destroyed.is_set()

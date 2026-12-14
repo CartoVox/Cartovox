@@ -206,6 +206,10 @@ window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview, openView
     if (!dirty && !editing) draftDocument = currentDocument();
     dirty = true; controls(); draw();
   });
+  globalThis.CartoVoxClose?.watch('hotspot', () => (dirty || busy) && 'Hotspot in Scene Studio', manual => {
+    if (manual && dirty && !busy) node('hotspot-form').requestSubmit();
+    return globalThis.CartoVoxClose.idle(() => busy);
+  });
   node('hotspot-form').addEventListener('submit', event => {
     event.preventDefault();
     const old = data.pins.find(pin => pin.id === editing);

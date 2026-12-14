@@ -37,6 +37,8 @@ def run(script):
         stored.set(key+'/'+body.id,value);
         return {ok:true,json:async()=>({document:copy(value)})};
       }};
+    require(require("path").join(require("path").dirname(process.argv[1]), "close-saves.js"));
+    context.window.CartoVoxClose=CartoVoxClose;
     const editor=api.create(context);
     (async()=>{SCRIPT})().catch(error=>{console.error(error);process.exitCode=1;});
     '''.replace('SCRIPT', script)
@@ -106,6 +108,7 @@ def test_world_switch_never_sends_queued_edits_to_wrong_world():
 def test_failed_open_never_overwrites_project_and_blocks_close_flush():
     run('''
       fail=true;await editor.open();assert.equal(await editor.flush(),false);
+      assert.deepEqual(await CartoVoxClose.check(),[]);
       assert.equal(calls.length,0);assert.equal(applied.length,0);
     ''')
 
@@ -207,4 +210,17 @@ def test_opening_and_failed_document_controls_explain_their_state():
         assert.equal(row.dataset.disabledReason, undefined);
         assert.equal(row.getAttribute('aria-description'), undefined);
       }
+    """)
+
+
+def test_close_reports_the_dirty_map_and_retries_without_changing_its_revision():
+    run("""
+      await editor.open();
+      fail=true;settings.detail=.2;editor.changed();
+      const issues=await CartoVoxClose.check();
+      assert.equal(issues.length,1);
+      assert.ok(issues[0].includes(calls[0].name));
+      assert.ok(issues[0].includes('Render Studio'));
+      fail=false;assert.deepEqual(await CartoVoxClose.check(true),[]);
+      assert.equal(stored.get('first/composition').settings.detail,.2);
     """)

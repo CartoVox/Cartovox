@@ -168,6 +168,7 @@ LAYOUT = frozenset({
     "test_dialog_accessibility_flow.py",
     "test_discover_flow.py",
     "test_dossier_edit_flow.py",
+    "test_close_saves_flow.py",
     "test_drawing_recovery_flow.py",
     "test_dymaxion_flow.py",
     "test_dynasty_studio_journey.py",

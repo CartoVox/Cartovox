@@ -693,22 +693,14 @@ def _show_error(message: str, log_path: Optional[Path] = None) -> int:
     return RELAUNCH_EXIT_CODE if api.relaunch else 1
 
 
-# How long a close waits for author documents and drawing exports. An unconfirmed
-# save asks first: Cancel keeps the window open so the author can recover their
-# work and retry, OK closes without those edits (a hung page must not need a
-# force quit).
-CLOSE_SAVE_WAIT_SECONDS = 10.0
+# The page gives saves 1.8 seconds. Allow a little more for the native
+# bridge, sharing one deadline across all of the app's windows.
+CLOSE_SAVE_WAIT_SECONDS = 2.4
+# The licence, splash and startup-error HTML have no editors. A missing
+# script on an actual editor page, however, must not silently discard work.
 _AUTHOR_DOCUMENT_FLUSH = (
-    "(async () => (await Promise.all(["
-    "typeof tracingDraftsDomain === 'undefined' ? true : tracingDraftsDomain.flush(),"
-    "typeof worldCanvasDomain === 'undefined' ? true : worldCanvasDomain.flushBeforeClose(),"
-    "typeof manuscriptDomain === 'undefined' ? true : manuscriptDomain.flush(),"
-    "typeof codexBulkDescribeDomain === 'undefined' ? true : codexBulkDescribeDomain.flush(),"
-    "typeof worldBriefDomain === 'undefined' ? true : worldBriefDomain.save(),"
-    "typeof renderStudioDomain === 'undefined' ? true : renderStudioDomain.flush(),"
-    "typeof CartoVoxTabletopSession === 'undefined' ? true : CartoVoxTabletopSession.flush(),"
-    "typeof embeddedPagesDomain === 'undefined' ? true : embeddedPagesDomain.flush()"
-    "])).every(Boolean))()"
+    "(async () => !window.CartoVoxClose && !document.querySelector('script[src*=close-saves]')"
+    " ? [] : CartoVoxClose.check(false))()"
 )
 
 
@@ -728,8 +720,6 @@ def _close_with_saved_tracing(window, session: DesktopSession, *, updater=None,
         return True
     if getattr(window, '_atlas_close_pending', False):
         return False
-    if updater is not None and not updater.request_restart():
-        return False
     window._atlas_close_pending = True
     kwargs = {"updater": updater} if updater is not None else {"relaunch": relaunch}
     threading.Thread(target=_close_when_confirmed, args=(window, session),
@@ -746,34 +736,20 @@ def _close_when_confirmed(window, session: DesktopSession, *, updater=None,
     author cancelled leaves nothing behind for the next one."""
     log = logging.getLogger(LOGGER_NAME)
     try:
+        if updater is not None and not updater.request_restart():
+            return
         table_window = getattr(window, '_cartovox_tabletop', False)
         if updater is None and not table_window and not _confirm_close_if_busy(window, session):
             return
-        loaded = getattr(getattr(window, 'events', None), 'loaded', None)
-        if _page_is_dead(window):
-            # Its render process stopped (Linux): nothing in it can be asked
-            # or saved any more, and what the server holds is saved already.
-            log.warning('Closing while the window page is not running; not asking it to save')
-            saved = True
-        else:
-            saved = loaded is None or not loaded.is_set() or _author_documents_saved(window)
-        if not table_window:
-            saved = _open_tables_saved(window) and saved
-        if updater is not None:
-            if not saved:
+        if not _finish_edits(window, updating=updater is not None):
+            if updater is not None:
                 updater.stay_open()
-                return
+            return
+        if updater is not None:
             plan = updater.install_plan()
             if plan is None:
                 return
             window._cartovox_update_plan = plan
-        elif not saved and not _confirm_close(
-                window, 'Authoring changes have not been saved',
-                'CartoVox could not confirm that all drawing, writing, tracing, map or tabletop '
-                'edits were saved. Cancel to stay open: save or cancel any open naming form, wait '
-                'for a drawing export to finish, resolve any save errors shown in the app, and '
-                'try closing again. OK closes CartoVox without these edits.'):
-            return
         if relaunch:
             window._cartovox_relaunch = True
         window._atlas_close_ready = True
@@ -788,7 +764,7 @@ def _close_when_confirmed(window, session: DesktopSession, *, updater=None,
         try:
             if _confirm_close(
                     window, 'CartoVox could not check before closing',
-                    'CartoVox could not confirm that your work was saved. Cancel to stay open, '
+                    'The editor did not respond. Cancel to stay open, '
                     'save your work and try closing again. OK closes CartoVox anyway.'):
                 window._atlas_close_ready = True
                 window.destroy()
@@ -856,55 +832,81 @@ def _page_is_dead(window) -> bool:
     return bool(getattr(watch, 'dead', False))
 
 
-def _author_documents_saved(window, timeout: Optional[float] = None) -> bool:
-    """Ask the page to save pending author documents; False if it cannot say.
-
-    The question goes from a thread of its own, so the close waits at most
-    ``timeout`` however the window toolkit answers: pywebview's Qt backend
-    holds the caller of ``evaluate_js`` until the page replies, and a page
-    whose render process died never does. That held the close thread
-    forever, and every later press of the close button was ignored as a
-    close already under way.
-    """
-    timeout = CLOSE_SAVE_WAIT_SECONDS if timeout is None else timeout
+def _ask_page(window, script):
+    """Dispatch without holding the close worker. Qt can block evaluate_js
+    indefinitely when a renderer dies. Cocoa calls back on its UI thread."""
     done = threading.Event()
-    outcome = {'saved': False}
+    result = None
 
-    def finished(saved):
-        # Runs on the UI thread on Cocoa: record the answer and return at once.
-        outcome['saved'] = saved is True
+    def finished(answer):
+        nonlocal result
+        result = answer
         done.set()
 
     def ask():
         try:
-            window.evaluate_js(_AUTHOR_DOCUMENT_FLUSH, callback=finished)
+            window.evaluate_js(script, callback=finished)
         except Exception:
-            logging.getLogger(LOGGER_NAME).exception('Could not flush author documents before close')
+            logging.getLogger(LOGGER_NAME).exception('Close check did not reach the editor')
             done.set()
 
     threading.Thread(target=ask, name='cartovox-close-save', daemon=True).start()
-    if not done.wait(timeout):
-        logging.getLogger(LOGGER_NAME).warning(
-            'Author documents did not confirm their save within %.0f s of close', timeout)
-        return False
-    return outcome['saved']
+
+    def wait(deadline):
+        return result if done.wait(max(0, deadline - time.monotonic())) else None
+
+    return wait
 
 
-def _open_tables_saved(main_window) -> bool:
-    """Before quitting the app, flush complete forms in its separate GM desks."""
+def _editors(main):
+    yield main
+    if getattr(main, '_cartovox_tabletop', False):
+        return
     try:
         import webview
     except ImportError:
-        return True
-    saved = True
+        return
     for window in list(getattr(webview, 'windows', ())):
-        if window is main_window or not getattr(window, '_cartovox_tabletop', False) \
-                or getattr(window, '_cartovox_player', False):
-            continue
-        loaded = getattr(getattr(window, 'events', None), 'loaded', None)
-        if loaded is not None and loaded.is_set():
-            saved = _author_documents_saved(window) and saved
-    return saved
+        if (window is not main and getattr(window, '_cartovox_tabletop', False)
+                and not getattr(window, '_cartovox_player', False)):
+            yield window
+
+
+def _finish_edits(window, *, updating=False):
+    """Only the final list of unsaved edits warrants a save question.
+    Use the same translated, three-way page dialog on Cocoa, Windows and
+    Linux. A hung renderer gets the separate native recovery path."""
+    manual = False
+    while True:
+        deadline = time.monotonic() + CLOSE_SAVE_WAIT_SECONDS
+        checks = []
+        for editor in _editors(window):
+            loaded = getattr(getattr(editor, 'events', None), 'loaded', None)
+            if _page_is_dead(editor) or (loaded is not None and not loaded.is_set()):
+                continue
+            script = "(async () => CartoVoxClose.check(true))()" if manual else _AUTHOR_DOCUMENT_FLUSH
+            checks.append(_ask_page(editor, script))
+        items = []
+        for wait in checks:
+            answer = wait(deadline)
+            if not isinstance(answer, list) or not all(isinstance(name, str) for name in answer):
+                raise RuntimeError('The editor did not answer the close check')
+            items.extend(answer)
+        if not items:
+            return True
+        if updating:
+            return False  # never discard for an unattended update
+        script = f"(async () => CartoVoxClose.ask({json.dumps(items)}, {json.dumps(manual)}))()"
+        while True:
+            choice = _ask_page(window, script)(time.monotonic() + CLOSE_SAVE_WAIT_SECONDS)
+            if choice != 'waiting':
+                break
+        if choice == 'save':
+            manual = True
+        elif choice in ('cancel', 'discard'):
+            return choice == 'discard'
+        else:
+            raise RuntimeError('The editor stopped answering during close')
 
 
 def _close_tabletop_displays() -> None:

@@ -1205,6 +1205,7 @@
     const scenesApi = {
       scenes, selectedScene, sceneLabelFor, nextSceneId: nextId,
       onSelectionChange, selectScene, jumpToScene, newScene, moveScene,
+      sceneDetailsPending: () => Boolean(dirtyScene || detailsPromise),
       saveSceneDetails, flushSceneDetails, cancelSceneDetails,
       renderScenes, renderPosition, chapterScenesHtml,
       renderOutline, renderOutlineState, setOutlineOpen, setOutlineMode, openOutlineTarget, saveOutlineNote, addStructure, placeScene,

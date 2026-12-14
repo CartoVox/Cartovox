@@ -1565,6 +1565,15 @@
          is no read first, and `keepalive` lets it outlive the page. The
          desktop close waits for the answer (desktop/launcher.py). True when
          nothing is left unsaved. */
+      globalThis.CartoVoxClose?.watch('descriptions', () => edits.size && 'Descriptions in Compendium',
+        async () => { if (await globalThis.CartoVoxClose.idle(() => busy)) await flush(); });
+      globalThis.CartoVoxClose?.watch('names', () =>
+        [...drafts.values()].some(draft => draft.edits.size || draft.meanings.size) && 'Names in Compendium',
+        async manual => {
+          if (nameBusy) await globalThis.CartoVoxClose.idle(() => nameBusy);
+          else if (manual) await applyNames();
+        });
+
       async function flush() {
         if (!edits.size) return true;
         const worldId = editsWorld || state.activeWorldId;

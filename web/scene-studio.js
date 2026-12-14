@@ -347,6 +347,8 @@ let renderStudioDomain;
       }
     } catch (error) { if (epoch === linkEpoch) linkStatus(t('{error}. Reload saved link to retry.', {error: error.message})); }
   }
+  globalThis.CartoVoxClose?.watch('scene-link', () =>
+    (linkDirty || linkSaving) && 'World link in Scene Studio', saveLink);
   async function saveLink() {
     if (linkSaving) return linkSaving;
     if (!linkDirty) return true;

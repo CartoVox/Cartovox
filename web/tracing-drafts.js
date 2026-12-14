@@ -290,6 +290,8 @@
     async function secure() {
       return (await settle()) || keptInFile();
     }
+    globalThis.CartoVoxClose?.watch('tracing', () =>
+      (task || (dirty() && !keptInFile())) && 'A traced coastline in Import', secure);
     return { start, changed, flush: secure, settle, download, loadFile, openLibrary, init,
       identity: () => ({ id, revision }), dirty, keptInFile, problem: () => problem };
   }

@@ -390,6 +390,9 @@
     s.saveTimer = globalThis.setTimeout(() => { flush().catch(() => {}); }, 500);
   }
 
+  globalThis.CartoVoxClose?.watch('story', () => s?.work && s.boardId && !s.forced
+    && (s.conflict || !same(stored(s.work), stored(s.base))) && 'Board in Story', flush);
+
   /* Save now if anything changed; resolves once the board is saved. */
   function flush() {
     globalThis.clearTimeout(s?.saveTimer);

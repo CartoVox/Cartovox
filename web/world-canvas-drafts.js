@@ -114,6 +114,16 @@
       // are visible and never become an unhandled promise rejection.
       if (!recovering) void flush();
     }
+    win.CartoVoxClose?.watch('canvas', () => {
+      if (actions.hasPendingLabelEdits()) return 'An unfinished name in Draw';
+      if (actions.exportPending()) return 'A drawing export in Draw';
+      if (actions.tracePending()) return 'A trace in Draw';
+      return (state.draftTimer || task || dirty()) && 'A drawing in Draw';
+    }, async manual => {
+      if (manual && actions.hasPendingLabelEdits()) actions.saveLabel();
+      await actions.flushBeforeClose();
+    });
+
     async function flushDraft() {
       if (ready) await ready;
       if (state.field && (actions.hasDraft() || state.strokes || state.trace

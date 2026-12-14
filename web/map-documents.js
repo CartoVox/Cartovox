@@ -199,6 +199,13 @@
       if (!await session.task) return false;
       return dirty(session) ? flushSession(session) : true;
     }
+    // A failed open blocks navigation, but has no unsaved document.
+    win.CartoVoxClose?.watch('maps', () => {
+      const pending = [...sessions.values()].find(session => session.task || dirty(session));
+      if (pending) return [scene() ? 'Map “{name}” in Scene Studio' : 'Map “{name}” in Render Studio',
+        { name: pending.name }];
+    }, () => Promise.all([...sessions.values()].map(flushSession)));
+
     async function flush() {
       if (opening) await opening;
       if (active && !active.ready) return false;

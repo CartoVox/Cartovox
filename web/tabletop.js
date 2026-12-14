@@ -1132,6 +1132,11 @@
       pollTimer = setTimeout(poll, pollAgain ? 0 : 1500); pollAgain = false;
     }
   }
+  if (!player) window.CartoVoxClose?.watch('table', () => {
+    if (tokenDirty) return 'Token in Tabletop';
+    if (notesDirty) return 'Session notes in Tabletop';
+    return busy && 'Tabletop edits';
+  }, () => window.CartoVoxTabletopSession.flush());
   window.CartoVoxTabletopSession = Object.freeze({
     // The sound graph this window plays the ambience on, or null before any.
     ambience: () => ambienceEngine?.graph() || null,

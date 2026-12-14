@@ -50,6 +50,7 @@
 
     let loadSequence = 0;
     let gazetteerPromise = null;
+    let mutations = 0;
     let mutationQueue = Promise.resolve();
 
     /* Each pane saves on its own clock: its idle timer and the one save in
@@ -280,7 +281,8 @@
       const pending = mutationQueue.then(
         () => api(url, options), () => api(url, options));
       mutationQueue = pending.then(() => undefined, () => undefined);
-      return pending;
+      mutations++;
+      return pending.finally(() => { mutations--; });
     }
 
     /* The world's names as of one revision: a rebuild adds and renames
@@ -763,6 +765,12 @@
       }
       return clean;
     }
+
+    globalThis.CartoVoxClose?.watch('manuscript', () => {
+      const count = slots().filter(slot => isDirty(slot) || slot.conflict || loopFor(slot).savePromise).length;
+      if (count) return count === 1 ? '1 chapter in Write' : ['{count} chapters in Write', { count }];
+      return (mutations || detailsPending() || hub.sceneDetailsPending?.()) && 'Manuscript details in Write';
+    }, () => flush());
 
     /* The active pane alone: what changing its chapter needs. */
     async function flushActive(options = {}) {

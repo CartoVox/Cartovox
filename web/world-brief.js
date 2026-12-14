@@ -534,6 +534,8 @@
         return true;
       }
 
+      globalThis.CartoVoxClose?.watch('brief', () => state.briefSaveFailed && 'World brief in Create', save);
+
       function save() {
         if (!state.activeBrief) return true;
         try {

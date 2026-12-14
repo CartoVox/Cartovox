@@ -40581,3 +40581,31 @@ Fantasy Grounds export	Fantasy-Grounds-Export	Export Fantasy Grounds	Exportació
 Owlbear Rodeo export	Owlbear-Rodeo-Export	Export Owlbear Rodeo	Exportación para Owlbear Rodeo	Exportação para Owlbear Rodeo	Eksport do Owlbear Rodeo
 Roll20 export	Roll20-Export	Export Roll20	Exportación para Roll20	Exportação para Roll20	Eksport do Roll20
 Treasure map export	Schatzkarten-Export	Export de carte au trésor	Exportación de mapa del tesoro	Exportação de mapa do tesouro	Eksport mapy skarbów
+Save before closing?	Vor dem Schließen speichern?	Enregistrer avant de fermer ?	¿Guardar antes de cerrar?	Guardar antes de fechar?	Zapisać przed zamknięciem?
+These changes are still unsaved	Diese Änderungen sind noch nicht gespeichert	Ces modifications ne sont toujours pas enregistrées	Estos cambios siguen sin guardarse	Estas alterações continuam por guardar	Tych zmian nadal nie zapisano
+Save and close	Speichern und schließen	Enregistrer et fermer	Guardar y cerrar	Guardar e fechar	Zapisz i zamknij
+Try saving these changes. Close only if they are saved.	Erneut speichern. Das Fenster schließt sich nur bei Erfolg.	Réessayer d’enregistrer ces modifications. Fermer uniquement en cas de réussite.	Intentar guardar estos cambios. Cerrar solo si se guardan.	Tentar guardar estas alterações. Fechar apenas se forem guardadas.	Spróbuj zapisać zmiany. Zamknij tylko po udanym zapisie.
+Close anyway	Trotzdem schließen	Fermer quand même	Cerrar de todos modos	Fechar mesmo assim	Zamknij mimo to
+Close without waiting for these changes to be saved.	Schließen, ohne auf das Speichern dieser Änderungen zu warten.	Fermer sans attendre l’enregistrement de ces modifications.	Cerrar sin esperar a que se guarden estos cambios.	Fechar sem esperar que estas alterações sejam guardadas.	Zamknij bez czekania na zapis tych zmian.
+Keep editing without closing CartoVox.	Weiterarbeiten, ohne CartoVox zu schließen.	Continuer à travailler sans fermer CartoVox.	Seguir editando sin cerrar CartoVox.	Continuar a editar sem fechar o CartoVox.	Kontynuuj edycję bez zamykania CartoVox.
+CartoVox saves as you write. If a save fails, keep this window open and try again.	CartoVox speichert beim Schreiben. Falls das Speichern fehlschlägt, lass das Fenster offen und versuche es erneut.	CartoVox enregistre au fil de la rédaction. En cas d’échec, laissez cette fenêtre ouverte et réessayez.	CartoVox guarda mientras escribes. Si falla el guardado, deja esta ventana abierta y vuelve a intentarlo.	O CartoVox guarda enquanto escreve. Se falhar, mantenha esta janela aberta e tente novamente.	CartoVox zapisuje tekst podczas pisania. Jeśli zapis się nie powiedzie, pozostaw to okno otwarte i spróbuj ponownie.
+1 chapter in Write	1 Kapitel im Schreibbereich	1 chapitre dans Écrire	1 capítulo en Escribir	1 capítulo em Escrever	1 rozdział w sekcji Pisanie
+{count} chapters in Write	{count} Kapitel im Schreibbereich	{count} chapitres dans Écrire	{count} capítulos en Escribir	{count} capítulos em Escrever	{count} rozdziały w sekcji Pisanie
+Manuscript details in Write	Manuskriptdetails im Schreibbereich	Détails du manuscrit dans Écrire	Detalles del manuscrito en Escribir	Detalhes do manuscrito em Escrever	Szczegóły rękopisu w sekcji Pisanie
+A traced coastline in Import	Eine nachgezeichnete Küste im Import	Un littoral décalqué dans Importer	Una costa calcada en Importar	Uma costa traçada em Importar	Odrysowana linia brzegowa w sekcji Import
+An unfinished name in Draw	Ein unfertiger Name im Zeichenbereich	Un nom inachevé dans Dessiner	Un nombre sin terminar en Dibujar	Um nome por concluir em Desenhar	Niedokończona nazwa w sekcji Rysowanie
+A drawing export in Draw	Ein laufender Export im Zeichenbereich	Une exportation de dessin dans Dessiner	Una exportación de dibujo en Dibujar	Uma exportação de desenho em Desenhar	Eksport rysunku w sekcji Rysowanie
+A trace in Draw	Eine Durchzeichnung im Zeichenbereich	Un décalque dans Dessiner	Un calco en Dibujar	Um traçado em Desenhar	Odrys w sekcji Rysowanie
+A drawing in Draw	Eine Zeichnung im Zeichenbereich	Un dessin dans Dessiner	Un dibujo en Dibujar	Um desenho em Desenhar	Rysunek w sekcji Rysowanie
+World brief in Create	Weltentwurf unter Erstellen	Cahier des charges du monde dans Créer	Descripción del mundo en Crear	Descrição do mundo em Criar	Opis świata w sekcji Tworzenie
+Map “{name}” in Scene Studio	Karte „{name}“ im Szenenstudio	Carte « {name} » dans le studio de scènes	Mapa «{name}» en el estudio de escenas	Mapa «{name}» no estúdio de cenas	Mapa „{name}” w studiu scen
+Map “{name}” in Render Studio	Karte „{name}“ im Renderstudio	Carte « {name} » dans le studio de rendu	Mapa «{name}» en el estudio de renderizado	Mapa «{name}» no estúdio de renderização	Mapa „{name}” w studiu renderowania
+World link in Scene Studio	Weltverknüpfung im Szenenstudio	Lien vers le monde dans le studio de scènes	Enlace al mundo en el estudio de escenas	Ligação ao mundo no estúdio de cenas	Odnośnik do świata w studiu scen
+Hotspot in Scene Studio	Interaktiver Punkt im Szenenstudio	Zone interactive dans le studio de scènes	Punto interactivo en el estudio de escenas	Ponto interativo no estúdio de cenas	Punkt interaktywny w studiu scen
+Token in Tabletop	Spielfigur auf dem Spieltisch	Pion sur la table de jeu	Ficha en la mesa de juego	Peça na mesa de jogo	Żeton na stole do gry
+Session notes in Tabletop	Sitzungsnotizen am Spieltisch	Notes de séance sur la table de jeu	Notas de sesión en la mesa de juego	Notas da sessão na mesa de jogo	Notatki z sesji na stole do gry
+Tabletop edits	Änderungen am Spieltisch	Modifications de la table de jeu	Cambios en la mesa de juego	Alterações na mesa de jogo	Zmiany na stole do gry
+Edits to the city {name}	Änderungen an der Stadt {name}	Modifications de la ville de {name}	Cambios en la ciudad de {name}	Alterações na cidade de {name}	Zmiany w mieście {name}
+Descriptions in Compendium	Beschreibungen im Kompendium	Descriptions dans le recueil	Descripciones en el compendio	Descrições no compêndio	Opisy w kompendium
+Names in Compendium	Namen im Kompendium	Noms dans le recueil	Nombres en el compendio	Nomes no compêndio	Nazwy w kompendium
+Board in Story	Pinnwand unter Geschichte	Tableau dans Récit	Tablero en Historia	Quadro em História	Tablica w sekcji Historia
