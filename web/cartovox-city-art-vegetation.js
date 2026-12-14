@@ -535,6 +535,59 @@ export function fieldRoads(header,chunkOf=()=>null){
  * Within a cell or two of a line the answer is exact; further off it is within a few
  * per cent. Returns (x, y) → metres, or null with no segments.
  */
+/**
+ * Whether points of `extent` lie inside any of `rings`, read from a raster of `cell`
+ * metres filled row by row: (x, y) → true or false where the raster's node and its eight
+ * neighbours agree, and near an edge from the edges spanning the point's row of the
+ * raster (exactly as pointInRing); null off the raster's rows. The fields
+ * ask it of hundreds of thousands of points; a metropolis's footprint has thousands of
+ * vertices.
+ */
+function insideRaster(rings,extent,cell){
+ const [ex,ey,ew,eh]=extent,cols=Math.ceil(ew/cell)+1,rows=Math.ceil(eh/cell)+1,grid=new Uint8Array(cols*rows);
+ for(const ring of rings){
+  const cross=Array.from({length:rows},()=>[]);
+  for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+   const a=ring[i],b=ring[j];
+   if(a[1]===b[1])continue;
+   const lo=Math.min(a[1],b[1]),hi=Math.max(a[1],b[1]);
+   for(let r=Math.max(0,Math.ceil((lo-ey)/cell-.5));r<rows;r++){
+    const y=ey+(r+.5)*cell;
+    if(y>=hi)break;
+    if((a[1]>y)!==(b[1]>y))cross[r].push((b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0]);
+   }
+  }
+  for(let r=0;r<rows;r++){
+   const xs=cross[r].sort((p,q)=>p-q);
+   for(let k=0;k+1<xs.length;k+=2){
+    for(let c=Math.max(0,Math.ceil((xs[k]-ex)/cell-.5));c<cols&&ex+(c+.5)*cell<xs[k+1];c++)grid[r*cols+c]=1;
+   }
+  }
+ }
+ // Near an edge, the exact test, against only the edges that span the point's row.
+ const bands=rings.map(ring=>{
+  const rowsOf=Array.from({length:rows},()=>[]);
+  for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+   const a=ring[i],b=ring[j],lo=Math.min(a[1],b[1]),hi=Math.max(a[1],b[1]);
+   for(let r=Math.max(0,Math.floor((lo-ey)/cell));r<rows&&ey+r*cell<=hi;r++)rowsOf[r].push(a,b);
+  }
+  return rowsOf;
+ });
+ const exact=(x,y,r)=>bands.some(rowsOf=>{
+  const edges=rowsOf[r];let odd=false;
+  for(let k=0;k<edges.length;k+=2){const a=edges[k],b=edges[k+1];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])odd=!odd;}
+  return odd;
+ });
+ return (x,y)=>{
+  const c=Math.floor((x-ex)/cell),r=Math.floor((y-ey)/cell);
+  if(r<0||r>=rows)return null;
+  if(c<1||r<1||c>=cols-1||r>=rows-1)return exact(x,y,r);
+  const v=grid[r*cols+c];
+  for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++)if(grid[(r+dr)*cols+c+dc]!==v)return exact(x,y,r);
+  return v===1;
+ };
+}
+
 function distanceField(lines,closed,extent,cell){
  const segs=[];
  for(const pts of lines){
@@ -779,7 +832,8 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
  i0=Math.floor(i0)-2;i1=Math.ceil(i1)+2;j0=Math.floor(j0)-2;j1=Math.ceil(j1)+2;
  const rings=footprint.filter(r=>r.length>=3);
  const keepOff=avoid.filter(r=>Array.isArray(r)&&r.length>=3);
- const outside=(x,y)=>!rings.some(r=>pointInRing(x,y,r))&&!keepOff.some(r=>pointInRing(x,y,r));
+ const inTown=rings.length||keepOff.length?insideRaster([...rings,...keepOff],[ex-CELL*2,ey-CELL*2,ew+CELL*4,eh+CELL*4],CELL/5):()=>false;
+ const outside=(x,y)=>{const known=inTown(x,y);return known!==null?!known:!rings.some(r=>pointInRing(x,y,r))&&!keepOff.some(r=>pointInRing(x,y,r));};
  // Distances to the town's edge and to the high roads, from rasters a fifth of a parcel
  // fine: the farmland's edge is judged at thousands of points.
  const pad=[ex-CELL*2,ey-CELL*2,ew+CELL*4,eh+CELL*4];
@@ -845,10 +899,19 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
  // town, on the glacis, in the water or on a salt flat, or off the grid): signed
  // distances to the town's edge, the water's and the grid's.
  const wetRings=[...field.water.map(body=>body.polygon||riverRibbon(body)),...(field.salt||[]).map(body=>body.polygon)].filter(r=>Array.isArray(r)&&r.length>=3);
- const wetGap=wetRings.length?distanceField(wetRings,true,pad,CELL/5):null;
+ // Built the first time a piece is cut, and half a parcel fine: it is exact within a
+ // cell or two of the shore, where the cuts are made.
+ let wetGap,wetInside;
+ // Water or salt at p: from a raster away from the shore, the water's own test beside it.
+ const wet=p=>{
+  if(wetInside===undefined)wetInside=wetRings.length?insideRaster(wetRings,pad,CELL/5):null;
+  const known=wetInside?wetInside(p[0],p[1]):false;
+  return known!==null?known:field.isWet(p)||!!field.isSalt?.(p);
+ };
  const groundRoom=p=>{
   const [x,y]=p,town=rings.length||keepOff.length?(outside(x,y)?1:-1)*gap(x,y):Infinity;
-  const water=wetGap?(field.isWet(p)||field.isSalt?.(p)?-1:1)*wetGap(x,y):Infinity;
+  if(wetGap===undefined)wetGap=wetRings.length?distanceField(wetRings,true,pad,CELL/2):null;
+  const water=wetGap?(wet(p)?-1:1)*wetGap(x,y):Infinity;
   return Math.min(town,water,x-fx[0],fx[0]+fx[2]-x,y-fx[1],fx[1]+fx[3]-y);
  };
  // The smallest piece a cut field keeps, in square metres; how far short of the ground's
@@ -858,7 +921,7 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
  // Whether a cut piece lies wholly on that ground, by its corners and along its sides.
  const onLand=ring=>ring.every((a,k)=>{
   const b=ring[(k+1)%ring.length];
-  return [0,.25,.5,.75].every(f=>{const p=[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f];return onGrid(p[0],p[1])&&outside(p[0],p[1])&&!field.isWet(p)&&!field.isSalt?.(p);});
+  return [0,.25,.5,.75].every(f=>{const p=[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f];return onGrid(p[0],p[1])&&outside(p[0],p[1])&&!wet(p);});
  });
  // The parts of a small parcel `c` (a quad) on that ground: cut along the straight line
  // its corners' distances cross at. A town's edge, a glacis's point or a curve of the
