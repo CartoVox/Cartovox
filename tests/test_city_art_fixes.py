@@ -194,3 +194,22 @@ out({shades:[...shades].sort((a,b)=>a-b)});
     # Turned 45 degrees the camera sees two fronts; one turned to the sun, one away.
     s = result['shades']
     assert len(s) >= 2 and (s[-1] - s[0]) * 8 >= 24, s
+
+
+def test_a_pdf_keeps_a_holes_first_figure():
+    """A hole's path ran on after the outline's closing 'h': 'h-103.8 -838 m' is one
+    unknown operator to a PDF reader, so the wash's hole was lost and its fields covered
+    over in the PDF (the SVG and the screen were right)."""
+    result = run("""
+const pdf=await import('./web/cartovox-city-art-pdf.js');
+const png=await import('./web/cartovox-city-art-png.js');
+const zlib=await import('node:zlib');
+const op={layer:1,kind:'polygons',fill:'#c3d29f',alpha:.5,source:{rings:[[[-100,-100],[100,-100],[100,100],[-100,100]]]},holes:[[[-50,-50],[50,-50],[50,50],[-50,50]]]};
+const bytes=Buffer.from(png.joinBytes(await pdf.opsToPdf([{size:[595.28,841.89],map:[28,28,539,785],box:[-100,-100,100,100],ops:[op],paper:'#ffffff',pageOps:[]}],{})));
+const text=[];let at=0;
+for(;;){const s=bytes.indexOf('stream',at);if(s<0)break;const start=bytes.indexOf('\\n',s)+1,end=bytes.indexOf('endstream',start);
+ try{text.push(zlib.inflateSync(bytes.subarray(start,end)).toString('latin1'));}catch{}at=end+9;}
+const all=text.join('\\n');
+out({fill:all.includes('f*'),runOn:/h-?\\d/.test(all),holeStart:/-50 -50 m|-50 50 m/.test(all.replace(/\\.0+\\b/g,''))});
+""")
+    assert result['fill'] and not result['runOn'], result

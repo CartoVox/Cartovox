@@ -196,7 +196,9 @@ async function writeOps(doc,w,ops,{toPage,k,cm,style,sans,frame}){
   if(op.kind==='paper')continue;
   const closed=op.kind==='polygons'||op.kind==='circles';
   let path=tracePath(w,op,closed,(op.minPx||0)*PX_PT/2/k);
-  if(op.holes?.length)path+=tracePath(w,{kind:'polygons',source:{rings:op.holes}},true,0);
+  // On a line of its own: run on after the outline's closing 'h', a hole's first figure
+  // read as part of that operator ('h-103.8') and the hole was lost.
+  if(op.holes?.length){const holes=tracePath(w,{kind:'polygons',source:{rings:op.holes}},true,0);if(holes)path=path?path+'\n'+holes:holes;}
   if(!path)continue;
   const lw=Math.max(op.width||0,(op.minPx||0)*PX_PT/k),cap=op.cap==='round'?1:0,join=op.cap==='round'||op.kind==='circles'?1:0;
   let paint='';
