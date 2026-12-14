@@ -99,6 +99,11 @@ def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
     from contextlib import nullcontext
     from dataclasses import replace
     from . import live_preview as lp
+    from . import world_reproduction
+    if world_reproduction.enabled(cfg.out_dir):
+        from .override import get_world_overrides
+        world_reproduction.check_edits(cfg.out_dir, cfg, get_world_overrides(cfg.out_dir))
+        return redraw_preserved(cfg, log_callback=log_callback, progress_callback=progress_callback)
     scope = nullcontext()
     globe_source = None
     if cfg.flat_edge == "ring" and cfg.ring_globe and cfg.ring_globe_land_mode.endswith("_biomes"):
@@ -214,26 +219,38 @@ def _build(cfg, log_callback, progress_callback, preview_callback, globe_source)
                 f"{read['scale']}x its saved {read['source_cell_deg']} ({read['kind']}), "
                 f"in {time.time() - t:.1f} s")
     tec = flat_tectonics.build(grid, cfg, rng, destination=out_dir, globe_source=globe_source)
+    from .terrain_import import ground_as_supplied
+    from .terrain_snapshot import baked
+    as_supplied = bool(cfg.terrain_heightmap_path) and ground_as_supplied(cfg)
     if cfg.terrain_heightmap_path:
         from .terrain_import import import_heightfield
+        from .tectonic_guide import load_sidecar as load_plates
         terrain = import_heightfield(cfg, grid, reference_elevation=tec.elevation)
-        tec.elevation = np.where(grid.inside, terrain.elevation, 0)
-        tec.land = terrain.land & grid.inside
+        tec.elevation = np.where(grid.inside, terrain.elevation, np.float32(0.0)).astype(np.float32)
+        tec.land = np.asarray(terrain.land, dtype=bool) & grid.inside
+        plate_source = (terrain.local_source if os.path.isabs(terrain.local_source)
+                        else os.path.join(out_dir, terrain.local_source))
+        plate_guide = load_plates(plate_source, grid.w, grid.h)
+        if plate_guide is not None and "plate_id" in plate_guide:
+            tec.plate_id = np.asarray(plate_guide["plate_id"], dtype=tec.plate_id.dtype)
     marks = sculpt_marks(out_dir)
-    if marks:
-        tec.elevation = apply_sculpt(grid, tec.elevation, marks)
+    unbaked_marks = [mark for mark in marks if not baked(mark)]
+    if unbaked_marks:
+        tec.elevation = apply_sculpt(grid, tec.elevation, unbaked_marks)
         tec.land = (tec.elevation > 0.0) & grid.inside
-        say(f"  {len(marks)} sculpt mark{'' if len(marks) == 1 else 's'} pressed into the ground")
+        say(f"  {len(unbaked_marks)} sculpt mark{'' if len(unbaked_marks) == 1 else 's'} pressed into the ground")
     # Replay the World Sculptor after card marks, on the same grid as the
     # saved elevation. A rebuild always starts with fresh, unedited relief.
     nudges = (read_json(os.path.join(out_dir, "overrides.json"), {}) or {}).get("elevation_nudges")
-    if nudges:
+    active_nudges = [op for op in (nudges or [])
+                     if isinstance(op, dict) and op.get("enabled", True) and not baked(op)]
+    if active_nudges:
         from .override import apply_elevation_nudges
         from .flat_hydrology import settle_hollows
         # The field sent to the brush already includes sediment. Settle
         # once before replay, so a fresh basin is not filled straight up.
         base = settle_hollows(grid, tec.elevation, tec.land).filled_ground
-        edited = apply_elevation_nudges(grid, base, nudges, gravity_ms2=cfg.gravity)
+        edited = apply_elevation_nudges(grid, base, active_nudges, gravity_ms2=cfg.gravity)
         tec.elevation = np.where(grid.inside, edited, tec.elevation)
         tec.land = (tec.elevation > 0.0) & grid.inside
     t = lap("tectonics", t)
@@ -251,7 +268,7 @@ def _build(cfg, log_callback, progress_callback, preview_callback, globe_source)
     climate_timings: Dict[str, float] = {}
     clim = flat_climate.simulate(grid, cfg, sun, tec.elevation, tec.land,
                                  timings=climate_timings, globe_biomes=tec.globe_biomes,
-                                 authored_ground=bool(nudges))
+                                 authored_ground=bool(active_nudges) or as_supplied)
     # The hollows the rivers fill are plains in the saved ground too.
     tec.elevation = clim.ground_m.astype(tec.elevation.dtype)
     t = lap("climate", t)
@@ -420,6 +437,125 @@ def _build(cfg, log_callback, progress_callback, preview_callback, globe_source)
     return world_summary
 
 
+def redraw_preserved(cfg, log_callback: Optional[Callable[[str], None]] = None,
+                     progress_callback: Optional[Callable[[float, str], None]] = None) -> Dict[str, Any]:
+    """Redraw a flat/ring/torus world's maps, codex and handbooks from its
+    exact saved fields, rivers, settlements, names and lore without rerolling
+    simulation."""
+    from types import SimpleNamespace
+    from .build_stamp import current_stamp
+    from .codex import build_codex_vault
+    from .dams import saved_reservoir_mask
+    from .handbook import build_handbooks
+    from .manifest import atomic_write_json, read_json
+    from .planar_grid import saved_planar_grid
+    from .ui_text import Text
+    from .upsample import invalidate_scaled_cache
+    from . import world_reproduction
+
+    out_dir = cfg.out_dir
+    log = log_callback or (lambda *_: None)
+    progress = progress_callback or (lambda *_: None)
+
+    summary = read_json(os.path.join(out_dir, "world_summary.json"), None)
+    lore = read_json(os.path.join(out_dir, "world_lore.json"), None)
+    if not isinstance(summary, dict) or not isinstance(lore, dict):
+        raise ValueError("This world has no saved lore to preserve")
+    flat_archive = os.path.join(out_dir, "flat_world.npz")
+    world_archive = os.path.join(out_dir, "world_data.npz")
+    if not os.path.isfile(flat_archive) or not os.path.isfile(world_archive):
+        raise ValueError("This world lacks saved numerical fields to preserve")
+
+    log("[rebuild] preserving saved rivers, settlements, names and lore; redrawing maps and books")
+    progress(0.15, Text("Recreating the saved world…"))
+
+    with np.load(flat_archive, allow_pickle=False) as fw, np.load(world_archive, allow_pickle=False) as wd:
+        elevation = np.asarray(fw["elevation"], dtype=np.float32)
+        land = np.asarray(fw["land"], dtype=bool)
+        inside = np.asarray(fw["inside"], dtype=bool)
+        config_dict = read_json(os.path.join(out_dir, "world_config.json"), {}) or {}
+        grid = saved_planar_grid(config_dict, land.shape[1], land.shape[0], inside=inside)
+        tec = SimpleNamespace(
+            elevation=elevation,
+            land=land,
+            plate_id=np.asarray(fw["plate_id"]),
+            btype=np.asarray(fw["boundary"]),
+        )
+        sun = SimpleNamespace(
+            annual=np.asarray(fw["insolation_monthly"], dtype=np.float32).mean(axis=0),
+        )
+        airless = None
+        if grid.edge == "ring":
+            from .ringworld import airless as ring_airless
+            space = ring_airless(grid, cfg)
+            airless = space if space.any() else None
+        water = None
+        if {"channel_regime_id", "discharge_mean_m3s", "lake_regime_id"} <= set(wd.files):
+            water = SimpleNamespace(
+                channel_regime_id=np.asarray(wd["channel_regime_id"]),
+                discharge_mean_m3s=np.asarray(wd["discharge_mean_m3s"]),
+                lake_regime_id=np.asarray(wd["lake_regime_id"]),
+            )
+        clim = SimpleNamespace(
+            temperature_c=np.asarray(fw["temperature_c"]),
+            wind_e=np.asarray(fw["wind_e"]),
+            wind_n=np.asarray(fw["wind_n"]),
+            precipitation_mm=np.asarray(fw["precipitation_mm"]),
+            current_e=np.asarray(fw["current_e"]) if "current_e" in fw.files else None,
+            current_n=np.asarray(fw["current_n"]) if "current_n" in fw.files else None,
+            koppen=np.asarray(fw["koppen"]) if "koppen" in fw.files else None,
+            river=np.asarray(fw["river"], dtype=bool),
+            lake=np.asarray(fw["lake"], dtype=bool),
+            biome=np.asarray(fw["biome"]),
+            airless=airless,
+            water=water,
+        )
+        peoples = None
+        source = read_json(os.path.join(out_dir, "atlas_source.json"), None)
+        if isinstance(source, dict) and "realm_id" in wd.files:
+            reservoir = saved_reservoir_mask(out_dir, land.shape)
+            settle_data = dict(source.get("settlement") or {})
+            civ_data = dict(source.get("civilization") or {})
+            civ_data.setdefault("cradles", [])
+            civ_data.setdefault("secondary", [])
+            civ_data.setdefault("towns", [])
+            peoples = SimpleNamespace(
+                settle=SimpleNamespace(realm=np.asarray(wd["realm_id"]),
+                                       reservoir_mask=reservoir, **settle_data),
+                civ=SimpleNamespace(**civ_data),
+                names=summary.get("names"),
+                dam_works=SimpleNamespace(mask=reservoir) if reservoir is not None else None,
+            )
+
+    progress(0.45, Text("Redrawing saved rivers and settlements…"))
+    os.makedirs(os.path.join(out_dir, "maps"), exist_ok=True)
+    os.makedirs(os.path.join(out_dir, "projection_sources"), exist_ok=True)
+    for name, image in draw_maps(grid, tec, sun, clim, peoples=peoples).items():
+        image.save(os.path.join(out_dir, "maps", f"{name}.png"), optimize=True)
+        if name == "relief" and grid.edge == "ring":
+            from .ringworld import portrait
+            portrait(image, cfg).save(os.path.join(out_dir, "maps", "ringworld.png"))
+        if name == "relief" and grid.edge == "torus":
+            from .torus_world import portrait as torus_portrait
+            torus_portrait(image, cfg).save(os.path.join(out_dir, "maps", "torus.png"))
+        if name in CARD_SHEETS:
+            image.save(os.path.join(out_dir, CARD_SHEETS[name]), optimize=True)
+            image.save(os.path.join(out_dir, "projection_sources", CARD_SHEETS[name]),
+                       optimize=True)
+
+    progress(0.75, Text("Rebuilding the saved lore and handbooks…"))
+    build_codex_vault(out_dir, lore, summary)
+    build_handbooks(out_dir, lore, summary)
+    invalidate_scaled_cache(out_dir)
+
+    marker_path = os.path.join(out_dir, world_reproduction.MARKER)
+    marker = read_json(marker_path, {}) or {}
+    marker["redrawn_with"] = current_stamp()
+    atomic_write_json(marker_path, marker)
+    progress(1.0, Text("Saved world recreated"))
+    return summary
+
+
 def _summary(cfg, grid, tec, sun, clim) -> Dict[str, Any]:
     from .biomes import GENERATED_BIOMES
     inside = grid.inside
@@ -503,7 +639,10 @@ def clean_mark(raw) -> Dict[str, Any]:
         raise ValueError(Text("A sculpt mark raises, lowers, paints land or paints sea"))
     if mode in ("landform", "island_outline"):
         from .landform_stamps import clean_flat_mark
-        return clean_flat_mark(raw)
+        cleaned = clean_flat_mark(raw)
+        if isinstance(raw.get("baked_terrain"), str) and raw["baked_terrain"]:
+            cleaned["baked_terrain"] = raw["baked_terrain"]
+        return cleaned
     try:
         x_km = float(raw["x_km"])
         y_km = float(raw["y_km"])
@@ -514,10 +653,13 @@ def clean_mark(raw) -> Dict[str, Any]:
     if not all(math.isfinite(value) for value in (x_km, y_km, radius_km, amount_m)):
         raise ValueError(Text("A sculpt mark needs a place and a size"))
     from .sculpt_height import target_fields
-    return {"mode": mode, "x_km": round(x_km, 3), "y_km": round(y_km, 3),
-            "radius_km": round(float(np.clip(radius_km, *SCULPT_RADIUS_KM)), 3),
-            "amount_m": round(float(np.clip(amount_m, *SCULPT_AMOUNT_M)), 1),
-            **target_fields(raw, mode)}
+    cleaned = {"mode": mode, "x_km": round(x_km, 3), "y_km": round(y_km, 3),
+               "radius_km": round(float(np.clip(radius_km, *SCULPT_RADIUS_KM)), 3),
+               "amount_m": round(float(np.clip(amount_m, *SCULPT_AMOUNT_M)), 1),
+               **target_fields(raw, mode)}
+    if isinstance(raw.get("baked_terrain"), str) and raw["baked_terrain"]:
+        cleaned["baked_terrain"] = raw["baked_terrain"]
+    return cleaned
 
 
 def sculpt_marks(world_dir: str) -> list:

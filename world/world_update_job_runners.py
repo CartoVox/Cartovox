@@ -56,6 +56,7 @@ class RestoreSpec:
     preset: str
     revision_id: str
     expected_revision: str | None = None
+    system_root: str | None = None
 
 
 def _revision_name(world_dir: str, revision_id: str) -> str:
@@ -108,13 +109,21 @@ def run_restore(handle: JobHandle, spec: RestoreSpec) -> None:
         resimulate_with_overrides(
             spec.world_id, spec.seed, spec.preset, {},
             log_callback=handle.log, progress_callback=handle.progress,
-            cancel_callback=handle.cancel)
+            cancel_callback=handle.cancel,
+            output_dir=world_dir, register=not spec.system_root)
         record_revision(
             world_dir, kind="restore", label=Text("Restored {revision}", revision=name),
             resolved_config=_saved_config(world_dir),
             extra={"restored_from": revision_id},
         )
         _set_project_status(world_dir, "completed")
+        if spec.system_root:
+            record_revision(
+                spec.system_root, kind="restore", label=Text("Restored {revision}", revision=name),
+                resolved_config=_saved_config(world_dir),
+                extra={"restored_from": revision_id, "sheet_dir": os.path.relpath(world_dir, spec.system_root)},
+            )
+            _set_project_status(spec.system_root, "completed")
         handle.complete(Text("Restored {revision_id}", revision_id=name), eta=None,
                         clear_atlas_phase=False)
     except GenerationCancelled as exc:
@@ -289,6 +298,7 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
                 log_callback=handle.log, progress_callback=handle.progress,
                 cancel_callback=handle.cancel, commit_callback=_commit,
                 name_continuity=True,
+                output_dir=world_dir,
                 repair_attempts=[spec.repair] if spec.repair else ())
         if spec.setup:
             _save_setup(world_dir, spec.setup, handle, rebuilt=bool(spec.settings))
@@ -490,6 +500,7 @@ class ResimulateSpec:
     terrain_foundation: Mapping[str, Any] | None = None
     require_whole_ground: bool = False
     basin_repair: Mapping[str, Any] | None = None
+    system_root: str | None = None
 
 
 def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
@@ -525,11 +536,17 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
         if spec.terrain_foundation is not None:
             from . import terrain_snapshot
             expected = spec.terrain_foundation['active_revision']
-            if str((load_manifest(world_dir) or {}).get('active_revision') or 'legacy') != expected:
+            revision_root = spec.system_root or world_dir
+            if str((load_manifest(revision_root) or {}).get('active_revision') or 'legacy') != expected:
                 raise ValueError('The world changed while this request waited. Reload and try again.')
             data = terrain_snapshot.capture(world_dir, spec.terrain_foundation.get('guide'))
-            record_revision(world_dir, kind='pre_terrain_foundation', label='Before keeping current terrain',
-                            resolved_config=_saved_config(world_dir))
+            sheet_rev = record_revision(world_dir, kind='pre_terrain_foundation', label='Before keeping current terrain',
+                                        resolved_config=_saved_config(world_dir))
+            if spec.system_root:
+                record_revision(spec.system_root, kind='pre_terrain_foundation', label='Before keeping current terrain',
+                                resolved_config=_saved_config(world_dir),
+                                extra={'sheet_id': spec.terrain_foundation.get('ring_id') or 'planet',
+                                       'sheet_revision': sheet_rev['id']})
             previous_foundation = terrain_snapshot.remember_files(world_dir)
             # Holding in place needs no copy of the world's own records.
             terrain_snapshot.install(world_dir, data,
@@ -548,6 +565,8 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
                 cancel_callback=handle.cancel,
                 commit_callback=_commit,
                 merge_existing=(spec.override_strategy == "append"),
+                output_dir=world_dir,
+                register=not spec.system_root,
                 name_continuity=True, local=local,
                 require_whole_ground=spec.require_whole_ground,
                 basin_repair=spec.basin_repair,
@@ -578,7 +597,7 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
         if spec.basin_repair is not None:
             revision_kind = "basin_repair"
             revision_label = Text("Repaired a basin outlet")
-        record_revision(
+        sheet_after = record_revision(
             world_dir, kind=revision_kind, label=revision_label,
             resolved_config=_saved_config(world_dir),
             extra={
@@ -590,6 +609,18 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
                    if spec.basin_repair is not None else {}),
             },
         )
+        if spec.system_root:
+            record_revision(
+                spec.system_root, kind=revision_kind, label=revision_label,
+                resolved_config=_saved_config(world_dir),
+                extra={
+                    "sheet_id": (spec.terrain_foundation or {}).get("ring_id") or "planet",
+                    "sheet_revision": sheet_after["id"],
+                },
+            )
+            _set_project_status(spec.system_root, "completed")
+            from .manager import rebuild_index
+            rebuild_index()
         from .diff import diff_world
         try:
             report = diff_world(world_dir)
@@ -599,6 +630,16 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
             handle.append_logs(["", "— continuity diff —",
                                 *report.splitlines()])
         _set_project_status(world_dir, "completed")
+        if spec.terrain_foundation is not None and spec.terrain_foundation.get("preserve_world") is not True:
+            # A disc or region world's home map stays current with its kept-terrain rebuild.
+            from .region_worlds import rebuild_home
+            try:
+                rebuild_home(
+                    world_dir, log=handle.log,
+                    progress=lambda fraction, label: handle.progress(0.95 + 0.045 * fraction, label))
+            except Exception as exc:  # noqa: BLE001 - the host world itself rebuilt cleanly
+                handle.log(f"[region] the region map could not be rebuilt ({exc}); "
+                           "it is built again when the world opens")
         # Whether the area around the edit was rebuilt, or the whole world
         # (a local rebuild that was not possible runs in full), and how much
         # of the world a local one solved again.

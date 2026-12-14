@@ -247,12 +247,17 @@
         node('terrain-foundation-status').textContent = t('Choose a PNG or JPEG and review its plate regions.');
       }
 
+      const say = (sidecar, english) => globalThis.AtlasInterfaceLanguage?.say?.(sidecar, english) ?? english;
+
       async function foundationRequest(worldId, body) {
-        const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/terrain-foundation`, {
-          method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
+        const ringId = state.activeWorldData?.ring_system?.active_ring_id || '';
+        const query = ringId ? `?ring=${encodeURIComponent(ringId)}` : '';
+        const payload = ringId ? { ...body, ring: ringId } : body;
+        const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/terrain-foundation${query}`, {
+          method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload),
         });
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || t('Could not update the terrain foundation.'));
+        if (!response.ok) throw new Error(say(data.i18n?.error, data.error) || t('Could not update the terrain foundation.'));
         return data;
       }
 

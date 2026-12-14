@@ -844,7 +844,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
     "world_actions": frozenset({"map-views", "place-shortlists", "sync-safety", "writing/import", "story-canvases",
                                 "arms/preview", "arms/import", "flags/preview", "flags/import",
                                 "home-fate", "climate-compare", "sculpt-levels", "sculpt-preview", "sculpt-review", "biome-names",
-                                "detail-sections", "lore-import"}) | NATION_ACTIONS | TRAVEL_ACTIONS
+                                "detail-sections", "lore-import", "checkpoint"}) | NATION_ACTIONS | TRAVEL_ACTIONS
     | RENDER_ACTIONS,
     "world_tools": RENDER_TOOLS,
     "jobs": frozenset({"world-setup", "flat-sculpt", "duplicate", "history/run", "render-studio/render"})
@@ -866,11 +866,43 @@ def _tail(pattern: str) -> str:
 #: an individual ring's sheet subfolder.
 SYSTEM_LEVEL_ROUTES: dict[str, frozenset[str]] = {
     "world_read": frozenset({"ring-system", "tags"}),
-    "world_actions": frozenset({"home-fate"}),
+    "world_actions": frozenset({"home-fate", "checkpoint"}),
     "world_exports": frozenset({"export/project_backup", "recipe", "export/ring-system-sheet"}),
     "world_mutations": frozenset({"", "ring-system", "tags"}),
-    "jobs": frozenset({"duplicate", "world-setup", "flat-sculpt"}),
+    "jobs": frozenset({"duplicate", "world-setup", "flat-sculpt", "terrain-foundation",
+                       "revisions/{path}/restore", "reseed", "version-update"}),
 }
+
+#: Plain-word names for routes that are not available on flat/ring/torus
+#: worlds yet, so a 409 names the action instead of showing generic copy.
+UNSUPPORTED_ACTION_NAMES: dict[str, str] = {
+    "upgrade-resolution": "Full-resolution rebuild",
+    "erosion-accept": "Erosion Lab rebuild",
+    "coast-apply": "Coast Lab rebuild",
+    "health-repair": "Health repair",
+    "reseed": "Reseeding",
+    "version-update": "Version update",
+    "revisions/{path}/restore": "Restoring earlier revisions",
+    "geologic-history": "Deep Time",
+    "export/world-bible": "World Bible export",
+    "export/world-website": "World website export",
+    "export/engine-pack": "Engine pack export",
+    "export/gpkg": "GeoPackage export",
+    "export/fgu-module": "Fantasy Grounds export",
+    "export/owlbear-pack": "Owlbear Rodeo export",
+    "export/roll20-pack": "Roll20 export",
+    "treasure-map": "Treasure map export",
+}
+
+
+def unsupported_action_message(tail: str):
+    """A plain-word, translated explanation when a route is not supported on
+    this kind of world yet."""
+    from world.ui_text import Text
+    label = UNSUPPORTED_ACTION_NAMES.get(tail)
+    if label:
+        return Text("{action} is not available on this kind of world yet.", action=Text(label))
+    return Text("This action is not available on this kind of world yet.")
 
 #: Read routes that span every ring of a ring system when no explicit ``?ring=``
 #: query parameter narrows them to one ring.
@@ -900,12 +932,20 @@ def intercept(family: str, routes: Iterable[Any], path: str, method: str | None,
     from world.flat_library import FLAT_FILE
     if not os.path.isfile(os.path.join(world_dir, FLAT_FILE)):
         return None
-    route = next((row for row in routes
-                  if (method is None or getattr(row, "method", method) == method)
-                  and row.expression.fullmatch(path)), None)
+    route = None
+    route_match = None
+    for row in routes:
+        if method is not None and getattr(row, "method", method) != method:
+            continue
+        matched = row.expression.fullmatch(path)
+        if matched is not None:
+            route = row
+            route_match = matched
+            break
     if route is None:
         return None
     tail = _tail(route.pattern)
+    route_params = route_match.groupdict() if route_match is not None else {}
 
     from world.ring_system import is_ring_system, load_system, resolve_ring, ring_dir as resolve_ring_dir
     from world.ui_text import Text, error_body
@@ -939,7 +979,8 @@ def intercept(family: str, routes: Iterable[Any], path: str, method: str | None,
         resolved, error = resolve_world_directory(worlds_root, world_id)
         if error:
             return JsonResponse(error.body, error.status)
-        return job(world_id, resolved, body or {}, context or {})
+        job_context = {**(context or {}), "route_params": route_params, "query": query or {}}
+        return job(world_id, resolved, body or {}, job_context)
     answer = FLAT_ANSWERS.get((family, tail))
     if answer is not None:
         from .request import resolve_world_directory
@@ -973,9 +1014,12 @@ def intercept(family: str, routes: Iterable[Any], path: str, method: str | None,
     download = family == "world_read" and tail == "treasure-map" and not query_flag(query or {}, "spots")
     if family in READ_FAMILIES and not download:
         return JsonResponse(unavailable(), 200)
+    err = error_body(unsupported_action_message(tail))
+    unavail = unavailable()
     return JsonResponse({
-        **error_body(Text("Flat worlds are experimental: this is not on a flat world yet.")),
-        **unavailable(),
+        **err,
+        **unavail,
+        "i18n": {**(unavail.get("i18n") or {}), **(err.get("i18n") or {})},
     }, 409)
 
 
@@ -1116,6 +1160,10 @@ def post_flat_sculpt(world_id: str, world_dir: str, body: Mapping[str, Any],
             "active_revision": manifest.get("active_revision")}, 409)
     from world.ring_system import ring_dir as resolve_ring_dir
     sheet_dir = resolve_ring_dir(world_dir)
+    from .flat_world_edits import _held_flat_refusal
+    refused = _held_flat_refusal(sheet_dir)
+    if refused is not None:
+        return refused
     try:
         marks = submitted_marks(sheet_dir, body.get("marks"), append=body.get("append"))
     except (TypeError, ValueError, KeyError) as exc:
@@ -1201,6 +1249,10 @@ def post_flat_climate_apply(world_id: str, world_dir: str, body: Mapping[str, An
                  "flat_world": True}
     if body.get("preview"):
         return JsonResponse(described)
+    from .flat_world_edits import _held_flat_refusal
+    refused = _held_flat_refusal(sheet_dir)
+    if refused is not None:
+        return refused
     manifest = load_manifest(world_dir) or {}
     launch = context.get("launch")
     if launch is None:
@@ -1284,3 +1336,8 @@ FLAT_JOBS[("jobs", "generated-lore")] = _flat_edits("post_flat_generated_lore")
 FLAT_JOBS[("jobs", "civilisation")] = _flat_edits("post_flat_civilisation")
 # Section 15: the nations' chosen languages renamed by a flat rebuild.
 FLAT_JOBS[("jobs", "nation-tongues")] = _flat_edits("post_flat_nation_tongues")
+# Rebuild settings & recovery on flat, torus, ring, multi-ring and planet+ring worlds.
+FLAT_JOBS[("jobs", "terrain-foundation")] = _flat_edits("post_flat_terrain_foundation")
+FLAT_JOBS[("jobs", "revisions/{path}/restore")] = _flat_edits("post_flat_revision_restore")
+FLAT_JOBS[("jobs", "reseed")] = _flat_edits("post_flat_reseed")
+FLAT_JOBS[("jobs", "version-update")] = _flat_edits("post_flat_version_update")

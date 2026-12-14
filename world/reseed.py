@@ -71,6 +71,10 @@ def _terrain_from_world(world_dir: str, saved: Mapping[str, Any],
         return None
     prepared = _find_file(world_dir, "source_heightfield")
     if prepared is None:
+        candidate = os.path.join(world_dir, "source_terrain_snapshot.npz")
+        if os.path.isfile(candidate):
+            prepared = candidate
+    if prepared is None:
         raise ValueError(
             "This world was built on an imported map, but the prepared "
             "foundation is no longer in its folder. Replicate it instead "
@@ -234,7 +238,7 @@ def plan_reseed(world_dir: str, *, seed: Optional[int] = None,
                                  if not (is_recipe_road(operation) or is_recipe_river(operation))]
     edits["elevation_nudges"] = [operation for operation in edits.get("elevation_nudges") or []
                                  if not is_recipe_coast(operation)]
-    if any(edits.get(key) for key in ("elevation_nudges", "feature_removals", "custom_pois")):
+    if any(edits.get(key) for key in ("elevation_nudges", "feature_removals", "custom_pois", "flat_sculpt")):
         raise ValueError(
             "This world has sculpt or feature edits that reseeding cannot replay. "
             "Reseed an unedited revision or use Replicate to choose a new foundation. "

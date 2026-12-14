@@ -851,7 +851,11 @@ def _flat_world_record(world_id: str, world_dir: str,
     except (KeyError, TypeError, ValueError):
         pass
     world["has_numerical_archive"] = os.path.isfile(os.path.join(sheet_dir, "world_data.npz"))
-    world["rebuild_preservation"] = {"mode": "recipe"}
+    from .world_reproduction import enabled as preserves_world
+    world["rebuild_preservation"] = {"mode": (
+        "world" if preserves_world(sheet_dir) else
+        "terrain" if saved_config.get("terrain_ground") == "as_supplied"
+                     and saved_config.get("terrain_heightmap_path") else "recipe")}
     world["files"] = [filename for filename in sorted(os.listdir(sheet_dir))
                       if filename.endswith((".png", ".jpg", ".md", ".json", ".npz"))]
     world["plates"] = []

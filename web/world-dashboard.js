@@ -798,7 +798,7 @@
               body: JSON.stringify({ preview: true }),
             });
             const result = await response.json();
-            if (!response.ok) throw new Error(result.error || t('The update could not be planned'));
+            if (!response.ok) throw new Error(say(result.i18n?.error, result.error) || t('The update could not be planned'));
             return result;
           }, { control: actionControl('update-world-version'), working: 'Checking…', notice: false });
         } catch (error) {
@@ -831,7 +831,7 @@
           });
           const result = await response.json();
           if (!initialized || version !== commandVersion) return;
-          if (!response.ok) throw new Error(result.error || t('The update did not start'));
+          if (!response.ok) throw new Error(say(result.i18n?.error, result.error) || t('The update did not start'));
           state.activeJobId = worldId;
           context.pollGenerationLogs?.(worldId, {
             kind: 'version_update',
@@ -1229,6 +1229,9 @@
          straight from the world folder, so the coastline is not confirmed
          again. Three scopes say which seed moves. */
       function renderReseedPanel(data) {
+        if (state.activeWorldData?.ring_system) {
+          return `<p class="side-note" data-i18n="Reseeding is not available on multi-ring or planet-and-ring worlds yet.">Reseeding is not available on multi-ring or planet-and-ring worlds yet.</p>`;
+        }
         const imported = Boolean(data.sources?.terrain_import);
         const storySeed = Number.isInteger(data.story_seed) && data.story_seed >= 0
           ? data.story_seed : data.seed;
@@ -1297,7 +1300,7 @@
             working: 'Preparing…', notice: false,
           });
           if (state.activeWorldId !== worldId) return null;
-          if (!response.ok) throw new Error(result.error || t('This world cannot be reseeded.'));
+          if (!response.ok) throw new Error(say(result.i18n?.error, result.error) || t('This world cannot be reseeded.'));
           plan = result.plan;
         } catch (error) {
           if (state.activeWorldId !== worldId) return null;
@@ -1332,7 +1335,7 @@
           const result = await response.json();
           if (!initialized || version !== commandVersion
               || state.activeWorldId !== worldId) return null;
-          if (!response.ok) throw new Error(result.error || t('reseed failed'));
+          if (!response.ok) throw new Error(say(result.i18n?.error, result.error) || t('reseed failed'));
           state.activeJobId = result.world_id || null;
           context.pollGenerationLogs?.(result.world_id, {
             doneText: t('Reseeded world ready beside {name}.', { name }),
@@ -1885,11 +1888,13 @@
         const version = ++commandVersion;
         try {
           const { response, result } = await trackWork(async () => {
+            const ringId = state.activeWorldData?.ring_system?.active_ring_id || '';
+            const payload = ringId ? { label, ring: ringId } : { label };
             const answer = await request(
               `/api/worlds/${encodeURIComponent(worldId)}/checkpoint`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ label }),
+                body: JSON.stringify(payload),
               });
             return { response: answer, result: await answer.json() };
           }, {
@@ -1898,7 +1903,7 @@
           });
           if (!initialized || version !== commandVersion
               || state.activeWorldId !== worldId) return;
-          if (!response.ok) throw new Error(result.error || t('checkpoint failed'));
+          if (!response.ok) throw new Error(say(result.i18n?.error, result.error) || t('checkpoint failed'));
           state.activeWorldData = result.world;
           context.updateActiveWorldBadge?.(result.world);
           render(result.world);
@@ -1944,7 +1949,7 @@
           const result = await response.json();
           if (!initialized || version !== commandVersion
               || state.activeWorldId !== worldId) return;
-          if (!response.ok) throw new Error(result.error || t('restore failed'));
+          if (!response.ok) throw new Error(say(result.i18n?.error, result.error) || t('restore failed'));
           // A restore rebuilds the whole world, so it gets a build's reveal,
           // opening on the world as it stands until the restored one forms.
           context.pollGenerationLogs?.(worldId, {

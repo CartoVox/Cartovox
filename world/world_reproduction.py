@@ -35,7 +35,8 @@ DATA_FILES = {name for name in RECORD_FILES | set(AUTHORITATIVE_FILES)
     'name_registry.json', 'name_choices.json', 'lexicon.json', 'nation_brief.json',
     'tectonic_intent.json', 'presentation.json', 'map_presentation.json',
     'world_roster.json', 'biogeographic_realms.json', 'rock_overrides.json', 'deposit_edits.json',
-    'species_overrides.json', 'divisions_overrides.json', 'world_myths.json'}
+    'species_overrides.json', 'divisions_overrides.json', 'world_myths.json',
+    'flat_world.json', 'flat_world.npz'}
 DATA_FILES -= {'source_terrain_snapshot.npz', 'source_terrain_snapshot.npz.tectonics.npz',
                'source_terrain_snapshot.npz.mountains.npz', MARKER,
                'campaigns.json', 'regional_projects.json'}
@@ -83,9 +84,16 @@ def atlas_source_fallback(world_dir):
         'fantasy': {'regions': summary.get('places_of_power') or [], 'leylines': []}}).encode()
 
 
+def _required_files(is_flat_sheet: bool) -> set[str]:
+    if is_flat_sheet:
+        return (REQUIRED - {'hydrology_graph.json'}) | {'flat_world.json', 'flat_world.npz'}
+    return set(REQUIRED)
+
+
 def pack(world_dir):
     root = Path(world_dir)
-    if not all((root / name).is_file() for name in REQUIRED):
+    required = _required_files((root / 'flat_world.json').is_file())
+    if not all((root / name).is_file() for name in required):
         raise ValueError('This world lacks saved river, settlement or lore records. Rebuild it once, or export a terrain-only rebuild map.')
     names = set(name for name in DATA_FILES if (root / name).is_file())
     names.update(p.name for p in root.iterdir() if p.is_file() and MAP_NAME.fullmatch(p.name))
@@ -122,8 +130,9 @@ def unpack(payload, *, elevation=None, land=None):
         with zipfile.ZipFile(io.BytesIO(payload)) as archive:
             entries = archive.infolist()
             names = [row.filename for row in entries]
+            required = _required_files('flat_world.json' in names)
             if (len(entries) > MAX_FILES or len(names) != len(set(names))
-                    or not REQUIRED | {'atlas_source.json'} <= set(names) or any(not allowed(n) for n in names)
+                    or not required | {'atlas_source.json'} <= set(names) or any(not allowed(n) for n in names)
                     or sum(row.file_size for row in entries) > MAX_EXPANDED
                     or any(row.flag_bits & 1 or row.external_attr >> 28 == 0xA for row in entries)):
                 raise ValueError('Invalid saved-world rebuild inventory')
@@ -138,10 +147,15 @@ def unpack(payload, *, elevation=None, land=None):
                     if sum(row.file_size for row in numerical.infolist()) > MAX_EXPANDED:
                         raise ValueError('Saved-world numerical fields exceed the expanded limit')
         config = json.loads(files['world_config.json'])
+        expected_shape = (config['height'], config['width'])
+        if 'flat_world.json' in files:
+            flat_grid = (json.loads(files['flat_world.json']) or {}).get('grid') or {}
+            if flat_grid.get('height') and flat_grid.get('width'):
+                expected_shape = (int(flat_grid['height']), int(flat_grid['width']))
         with np.load(io.BytesIO(files['world_data.npz']), allow_pickle=False) as arrays:
             heights, coast = arrays['elevation'], arrays['land']
             if (heights.ndim != 2 or heights.size > 16_777_216 or coast.shape != heights.shape
-                    or not np.isfinite(heights).all() or heights.shape != (config['height'], config['width'])):
+                    or not np.isfinite(heights).all() or heights.shape != expected_shape):
                 raise ValueError('Invalid saved-world terrain grid')
             if elevation is not None and (not np.array_equal(heights, elevation)
                                           or not np.array_equal(coast, land)):

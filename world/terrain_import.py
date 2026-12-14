@@ -1177,8 +1177,9 @@ def import_heightfield(cfg, grid, reference_elevation=None,
             mapping["measured_straits"] = {
                 "reopened_cells": int(reopened.sum()),
                 "source": "Natural Earth 1:10m coast (world/earth_coast.py)"}
-    from .sea_basins import lakes_are_land
-    land = lakes_are_land(grid, land)
+    if not snapshot:
+        from .sea_basins import lakes_are_land
+        land = lakes_are_land(grid, land)
     land_share = float(grid.cell_area_km2[land].sum() / grid.total_area_km2)
     if not land.any() or land.all():
         raise ValueError(

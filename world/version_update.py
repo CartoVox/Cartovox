@@ -170,9 +170,13 @@ def offer(world_dir: str, *, saved: Any = None,
         saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     if not isinstance(saved, dict) or not saved or not needs_update(saved):
         return None
+    from .ring_system import is_ring_system
     from .ui_text import Text, messages
     reason = ""
-    if saved.get("seed") is None and manifest.get("seed") is None:
+    if is_ring_system(world_dir):
+        reason = Text("{action} is not available on this kind of world yet.",
+                      action=Text("Version update"))
+    elif saved.get("seed") is None and manifest.get("seed") is None:
         reason = Text("This world does not record its seed.")
     elif manifest.get("project_status") not in (None, "completed"):
         reason = Text("Finish or recover this world first.")

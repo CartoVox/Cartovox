@@ -1088,15 +1088,29 @@ def post_checkpoint(world_id: str, world_dir: str, body: Body,
                     _context: Context) -> JsonResponse:
     from world.manager import get_world, rebuild_index
     from world.manifest import record_revision
+    from world.ring_system import is_ring_system, load_system, resolve_ring, ring_dir as resolve_ring_dir
 
     world = get_world(world_id)
     if not world or not world.get("manifest"):
         return JsonResponse(error_body(Text("World not found")), 404)
     label = str(body.get("label") or "Author checkpoint").strip()[:120]
+    extra: dict[str, Any] | None = None
+    if is_ring_system(world_dir):
+        system = load_system(world_dir)
+        if system is not None:
+            chosen = resolve_ring(system, str(body.get("ring") or "").strip() or None)
+            sheet_id = str(chosen["id"])
+            sheet_dir = resolve_ring_dir(world_dir, sheet_id)
+            sheet_rev = record_revision(
+                sheet_dir, kind="checkpoint", label=label,
+                resolved_config=read_json(os.path.join(sheet_dir, "world_config.json"), {}),
+            )
+            extra = {"sheet_id": sheet_id, "sheet_revision": sheet_rev["id"]}
     revision = record_revision(
         world_dir, kind="checkpoint", label=label,
         resolved_config=read_json(
             os.path.join(world_dir, "world_config.json"), {}),
+        extra=extra,
     )
     rebuild_index()
     return JsonResponse({"revision": revision, "world": get_world(world_id)})

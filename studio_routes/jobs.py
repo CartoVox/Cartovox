@@ -3084,22 +3084,23 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
                           "rebuild_scope": rebuild_scope}))
 
 
-def post_terrain_foundation(world_id: str, world_dir: str, body: Body,
-                            context: Context) -> JsonResponse:
-    """Apply reviewed plates on the current saved terrain, or keep it alone."""
+def _prepare_terrain_foundation(world_dir: str, body: Body,
+                                *, revision_dir: str | None = None
+                                ) -> tuple[dict[str, Any] | None, JsonResponse | None]:
+    """Validate a terrain-foundation request and optionally read/preview plates."""
     from world.tectonic_guide import read as read_plates, preview
-    manifest = load_manifest(world_dir) or {}
+    manifest = load_manifest(revision_dir or world_dir) or {}
     revision = str(manifest.get('active_revision') or 'legacy')
     if str(body.get('active_revision') or '') != revision:
-        return JsonResponse(error_body(Text("This world changed. Reload it before keeping terrain or "
-                                            "applying plates.")), 409)
+        return None, JsonResponse(error_body(Text("This world changed. Reload it before keeping terrain or "
+                                                  "applying plates.")), 409)
     if body.get('action') not in {'inspect', 'apply', 'keep'}:
-        return JsonResponse(error_body(Text("Choose inspect, apply or keep.")), 400)
+        return None, JsonResponse(error_body(Text("Choose inspect, apply or keep.")), 400)
     from world.world_reproduction import enabled as preserved_world
     if body.get('action') != 'keep' and preserved_world(world_dir):
-        return JsonResponse(error_body(Text("This world is keeping its rivers, settlements and lore. Choose "
-                                            "World overview → Rebuild settings → Keep terrain only before "
-                                            "changing its plates.")), 409)
+        return None, JsonResponse(error_body(Text("This world is keeping its rivers, settlements and lore. Choose "
+                                                  "World overview → Rebuild settings → Keep terrain only before "
+                                                  "changing its plates.")), 409)
     guide = None
     try:
         if body.get('action') != 'keep':
@@ -3116,24 +3117,52 @@ def post_terrain_foundation(world_id: str, world_dir: str, body: Body,
             guide['authored_land'] = land
             guide['report'].update(schema_version=1, supplied_height_priority=True, regional=False)
             if body['action'] == 'inspect':
-                return JsonResponse({'report': guide['report'], 'preview_data_url': preview(guide['plate_id'], land),
-                                     'active_revision': revision})
+                return None, JsonResponse({'report': guide['report'], 'preview_data_url': preview(guide['plate_id'], land),
+                                           'active_revision': revision})
         seed = saved_world_seed(world_dir)
         if seed is None:
             raise ValueError('This world does not record its seed.')
     except (ValueError, TypeError, OSError, KeyError, binascii.Error) as exc:
-        return JsonResponse({'error': str(exc)}, 400)
-    preset = str(manifest.get('preset') or 'balanced')
+        return None, JsonResponse({'error': str(exc)}, 400)
+    return {
+        'manifest': manifest,
+        'revision': revision,
+        'guide': guide,
+        'seed': seed,
+        'preset': str(manifest.get('preset') or 'balanced'),
+        'preserve_world': body.get('preserve_world') is True,
+    }, None
+
+
+def post_terrain_foundation(world_id: str, world_dir: str, body: Body,
+                            context: Context, *,
+                            system_root: str | None = None,
+                            ring_id: str | None = None) -> JsonResponse:
+    """Apply reviewed plates on the current saved terrain, or keep it alone."""
+    prepared, early = _prepare_terrain_foundation(world_dir, body, revision_dir=system_root)
+    if early is not None:
+        return early
+    assert prepared is not None
+    revision = prepared['revision']
+    guide = prepared['guide']
+    seed = prepared['seed']
+    preset = prepared['preset']
+    foundation = {
+        'active_revision': revision,
+        'guide': guide,
+        'preserve_world': prepared['preserve_world'],
+        **({'ring_id': ring_id} if ring_id else {}),
+    }
     spec = world_update_job_runners.ResimulateSpec(
         world_id, world_dir, seed, preset, {}, 'append',
-        terrain_foundation={'active_revision': revision, 'guide': guide,
-                            'preserve_world': body.get('preserve_world') is True})
+        terrain_foundation=foundation,
+        system_root=system_root)
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset,
         first_line=f'[   0.0s] keeping current terrain for {world_id}',
         first_step=Text("Keeping saved heights and coastline…"),
         runner=lambda handle: world_update_job_runners.run_resimulate(handle, spec),
-        kind='resimulate', cancellable=True, world_dir=world_dir,
+        kind='resimulate', cancellable=True, world_dir=system_root or world_dir,
         world_conflict=_project_conflict(world_id),
         memory_estimate_bytes=saved_world_estimate_bytes(world_dir)))
 

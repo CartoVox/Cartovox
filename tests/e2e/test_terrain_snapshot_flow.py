@@ -262,3 +262,80 @@ def test_saved_plates_export_import_and_rebuild(atlas_page, tmp_path):
     assert page.request.get(atlas_page.server.url.rstrip('/')+'/api/collection').json()['damaged'] == []
     rebuild_settings(atlas_page)
     expect(page.locator('#world-rebuild-mode')).to_have_text('Saved world')
+
+
+def _built_ringworld(label: str):
+    """One small ringworld (air field) cached per viewport for the UI journey."""
+    import dataclasses
+    from world import flat_world
+    from world.config import CONFIG
+    from world.manager import rebuild_index, worlds_dir
+    from world.manifest import ensure_manifest, record_revision
+
+    world_id = f'e2e-ring-kt1-{label}'
+    directory = Path(worlds_dir()) / world_id
+    if not (directory / 'world_data.npz').is_file():
+        cfg = dataclasses.replace(
+            CONFIG,
+            seed=4242,
+            world_shape='flat',
+            flat_edge='ring',
+            flat_outline='rectangle',
+            flat_width_km=12000.0,
+            flat_height_km=3000.0,
+            ring_air_holder='field',
+            width=180,
+            height=90,
+            out_dir=str(directory),
+        )
+        flat_world.build(cfg)
+        ensure_manifest(str(directory), world_id=world_id, seed=4242, name='Sahra-Akhet',
+                        preset='balanced', project_status='completed')
+        record_revision(str(directory), kind='generation', label='Initial generation',
+                        resolved_config=dataclasses.asdict(cfg))
+        rebuild_index()
+    return world_id, directory
+
+
+def test_ringworld_keep_terrain_and_world_in_ui(atlas_page):
+    """KT-1 journey: World overview -> Rebuild settings -> Keep terrain only & Keep world features on a ringworld."""
+    page = atlas_page.page
+    page.add_init_script("window.addEventListener('atlas:ready', () => { window.__kt1Ready = true; });")
+    world_id, directory = _built_ringworld(atlas_page.viewport['name'])
+    with np.load(directory / 'world_data.npz', allow_pickle=False) as saved:
+        heights, coast = saved['elevation'].copy(), saved['land'].copy()
+
+    atlas_page.reload()
+    page.wait_for_function('window.__kt1Ready === true')
+    page.locator(f'#archive-grid [data-world-id="{world_id}"].card-media-open').click()
+    page.locator('#tab-studio.active').wait_for()
+    atlas_page.wait_for_map_ready()
+
+    panel = rebuild_settings(atlas_page)
+    expect(page.locator('#world-rebuild-mode')).to_have_text('Original recipe')
+    # Verify Rebuild settings panel fits cleanly without horizontal overflow at desktop and 960x640
+    assert panel.evaluate('el => el.scrollWidth <= el.clientWidth + 1')
+
+    # Keep terrain only
+    page.locator('#btn-keep-current-terrain').click()
+    page.locator('#text-input-modal:not(.hidden)').wait_for()
+    page.locator('#text-input-submit').click()
+    completed(page)
+    with np.load(directory / 'world_data.npz', allow_pickle=False) as saved:
+        np.testing.assert_array_equal(saved['elevation'], heights)
+        np.testing.assert_array_equal(saved['land'], coast)
+    rebuild_settings(atlas_page)
+    expect(page.locator('#world-rebuild-mode')).to_have_text('Saved terrain')
+
+    # Keep world features
+    lore_before = (directory / 'world_lore.json').read_bytes()
+    page.locator('#btn-keep-current-world').click()
+    page.locator('#text-input-modal:not(.hidden)').wait_for()
+    page.locator('#text-input-submit').click()
+    completed(page)
+    assert (directory / 'world_lore.json').read_bytes() == lore_before
+    with np.load(directory / 'world_data.npz', allow_pickle=False) as saved:
+        np.testing.assert_array_equal(saved['elevation'], heights)
+        np.testing.assert_array_equal(saved['land'], coast)
+    rebuild_settings(atlas_page)
+    expect(page.locator('#world-rebuild-mode')).to_have_text('Saved world')

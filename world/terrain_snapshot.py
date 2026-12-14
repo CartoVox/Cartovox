@@ -50,6 +50,14 @@ def bake_edits(edits):
                 # A kept area still protects against later Sculpt work;
                 # mineral, story and climate-only regions bake no heights.
                 row.pop('baked_terrain', None)
+    if isinstance(edits.get('flat_sculpt'), list):
+        baked_marks = []
+        for row in edits['flat_sculpt']:
+            if isinstance(row, dict):
+                mark = dict(row)
+                mark['baked_terrain'] = signature(mark)
+                baked_marks.append(mark)
+        edits['flat_sculpt'] = baked_marks
     return edits
 
 
@@ -92,6 +100,8 @@ def read_metadata(archive):
     if not isinstance(edits, dict):
         raise ValueError('Invalid rebuild map author edits')
     raw['author_edits'] = normalise_overrides({k: edits[k] for k in EDIT_BUCKETS if k in edits})
+    if isinstance(edits.get('flat_sculpt'), list):
+        raw['author_edits']['flat_sculpt'] = [dict(row) for row in edits['flat_sculpt'] if isinstance(row, dict)]
     # No arbitrary file writes, paths or application settings from the map.
     return {'kind': KIND, 'schema_version': 1, 'author_edits': raw['author_edits'],
             'source_world': str(raw.get('source_world') or '')[:160],
