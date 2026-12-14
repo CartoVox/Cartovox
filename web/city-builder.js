@@ -58,7 +58,7 @@ const CASTLE_STYLE_NAMES={motte:'Motte and bailey',keep:'Stone keep castle',conc
 const node=id=>document.getElementById(id);
 const t=(key,values={})=>{
  const live=globalThis.__atlasInterfaceLanguage;
- // A key's |context is never shown: a context of any words ("Lane|street rank" read as
+ // A key's |context is never shown: a context of any words ("Lane|street-rank" read as
  // that whole text before the page's language had loaded).
  return live?live.t(key,values):key.replace(/\|[^|{}]*$/,'').replace(/\{(\w+)\}/g,(whole,name)=>name in values?String(values[name]):whole);
 };
@@ -256,6 +256,8 @@ function districtTitle(id){
  }
  const entry=doc.header.plan.districts.find(d=>d.id===id);
  if(entry?.type==='castle')return doc.header.name;
+ // The city's own main roads are drawn as one network of their own.
+ if(entry?.type==='network')return t('Arterial roads');
  return districtTitles.titles[id]||t(districtTypeLabel(entry)||'District');
 }
 function featureDetails(id){
@@ -294,7 +296,7 @@ function featureDetails(id){
   // A castle's ways run from its gate through its baileys: no alley of a town.
   const rank=castle&&role!=='approach'?(role==='bridge'?'Bridge':'Way through the castle'):STREET_RANK[cls];
   const roleLabel=labelled(STREET_ROLE,role);
-  out.rows=[[t('Class'),rank?t(rank):readable(cls)],[t('Role'),roleLabel&&roleLabel!==(rank?t(rank):'')?roleLabel:null],
+  out.rows=[[t('Class'),rank?t(rank):readable(cls)],[t('Role'),!castle&&role!=='street'&&roleLabel&&roleLabel!==(rank?t(rank):'')?roleLabel:null],
    [t('Width'),t('{m} m',{m:decimalText(table.width[i].toFixed(1))})],[t('Length'),t('{m} m',{m:number(Math.round(lineLength(ring)))})],
    [t('Stepped'),table.flags[i]&1?t('Yes'):null]];
  }else if(parsed.cls==='lots'){

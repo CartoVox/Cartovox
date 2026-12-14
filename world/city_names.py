@@ -338,7 +338,8 @@ class _Namer:
             return {'name': name, 'stem': toward, 'gloss': None, 'say': None, 'ipa': None}
         if kind == 'bridge' and row.get('river') and roll < 0.25:
             return {'name': f"{row['river']} Bridge", 'stem': row['river'], 'gloss': None, 'say': None, 'ipa': None}
-        if kind == 'street' and roll < 0.16:
+        # A hamlet has no market or castle to name a street for, nor a castle's own ways.
+        if kind == 'street' and roll < 0.16 and row.get('class') not in ('village', 'castle', 'drawbridge', 'road'):
             place = TRADE_PLACES[int(rng.integers(0, len(TRADE_PLACES)))]
             return {'name': f'{place} {word}', 'stem': place, 'gloss': None, 'say': None, 'ipa': None}
         if kind in ('street', 'bridge', 'square', 'landmark') and roll < 0.34:

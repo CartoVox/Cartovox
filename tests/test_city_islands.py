@@ -68,12 +68,13 @@ out({middle:geom.pointInRing([0,0],grown),inland:geom.pointInRing([280,0],grown)
 
 
 # Mainland towns are planned exactly as before the fix: the plan and every chunk, hashed.
-# (Measured at 53659b72b with and without it; refresh only for a deliberate engine change.)
+# (Measured at 53659b72b with and without it; refresh only for a deliberate engine change.
+# drawn-coast re-pinned for CS-2 (1.2.1): a town on drawn ground now has its roads out.)
 MAINLAND = {
     'plain': (3000, 42, '{}', 'null', 'f357b2ecdcf3dcaa'),
     'coast': (8000, 3, "{waterSystem:{version:1,basis:'authored',surface:'coast',bearingDeg:90}}", 'null', 'a9e225be617a6ab5'),
     'drawn-coast': (3000, 42, '{}', "[{id:'t1',op:'water',kind:'sea',polygon:[[300,-3000],[3000,-3000],[3000,3000],[300,3000]]}]",
-                    '406aae2c91ba5bd2'),
+                    'ea67082e69d81c3f'),
 }
 
 

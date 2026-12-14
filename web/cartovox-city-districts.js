@@ -271,7 +271,8 @@ export function autoType(d,{eras,lastWalled,population,industryAllowed,faith='au
  }
  if(era.industry&&industryAllowed&&d.downwind>.35&&h%3===0)return 'industry';
  if(outside&&d.edge>.15&&population>=60000&&h%6===1)return 'slums';
- if((d.upwind>.3||d.upslope>.35)&&d.era<=2&&h%2===0)return 'wealthy';
+ // A planned town of one era keeps its gentry to a quarter or so, not half its wards.
+ if((d.upwind>.3||d.upslope>.35)&&d.era<=2&&h%(single?4:2)===0)return 'wealthy';
  if(inner&&h%9===0)return 'civic';
  // A city asked for few or no temples has no temple quarter: its precinct is the city's
  // offices, or houses.

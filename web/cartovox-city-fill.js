@@ -379,7 +379,15 @@ function mainStreetAxis(streets){
 /* `ground`, when given, is the field the town stands on (drawn or a world's): the roads
    run over it to its edge, round its water and up its gentler grades. */
 function blankRoads(town,streets,core,recipe,castle=null,angles=null,ground=null){
- const sheet=ground?ground.extent:townSheet(core),[sx,sy,sw,sh]=sheet,step=8;
+ // The sheet the town is drawn on (cartovox-city.js assembleCity): its fabric's, kept
+ // on the ground's own extent.
+ let sheet=townSheet(core);
+ if(ground){
+  const [gx,gy,gw,gh]=ground.extent,x0=Math.max(sheet[0],gx),y0=Math.max(sheet[1],gy);
+  const x1=Math.min(sheet[0]+sheet[2],gx+gw),y1=Math.min(sheet[1]+sheet[3],gy+gh);
+  if(x1>x0&&y1>y0)sheet=[x0,y0,x1-x0,y1-y0];
+ }
+ const [sx,sy,sw,sh]=sheet,step=8;
  const bodies=(town.site?.bodies||[]).map(b=>b.ring).filter(r=>r&&r.length>=3);
  // A town's castle stands in a road's way as its water does.
  if(castle)bodies.push(castle);
