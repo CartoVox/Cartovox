@@ -70,8 +70,10 @@ def levels(kind, seed):
     for side in (-1, 1):
         for i in (range(49) if side < 0 else reversed(range(49))):
             t = i/48
-            radius = _half_beam(recipe['shape'], t)*recipe['beam']/2 + .35
-            ring.append([x0 + length*t, mid + side*radius])
+            # Offset the rail after sampling the beam. Keep the original
+            # order of operations so even unrounded hull vertices match.
+            radius = _half_beam(recipe['shape'], t)*recipe['beam']/2
+            ring.append([x0 + length*t, mid + side*radius + side*.35])
     decks = []
     for index, (name, bands) in enumerate(recipe['decks']):
         level = dict(index=index, id=f'L{index}', elevation_ft=-10*index, name=name, footprint='shared',
