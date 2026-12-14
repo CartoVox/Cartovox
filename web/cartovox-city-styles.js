@@ -18,6 +18,9 @@ import * as Det from './cartovox-settlement-math.js';
 
 const freeze = value => Object.freeze(value);
 
+/* The landmark kinds a style lays that are houses of prayer. */
+const WORSHIP_KINDS = new Set(['cathedral', 'temple', 'church', 'abbey', 'chapel', 'shrine', 'mosque']);
+
 const GRID_ROADS = freeze([0, 90, 180, 270]);
 
 const COMMON_TOWN = Object.freeze({
@@ -314,7 +317,7 @@ function hasStyleEntries(intent, prefix) {
     (intent[key] || []).some(row => String(row?.id || '').startsWith(prefix)));
 }
 
-function styleEntries(chosen, population) {
+function styleEntries(chosen, population, faith = 'auto') {
   const prefix = stylePrefix(chosen);
   const eraId = `${prefix}e1`;
   const eras = (chosen.eras || []).map((era, i) => ({
@@ -332,9 +335,11 @@ function styleEntries(chosen, population) {
   const plazas = (chosen.plazas || []).map((plaza, i) => ({
     ...plaza, ...styleSquare(sizing, population), id: `${prefix}plaza${i ? i + 1 : ''}`,
   }));
+  // A town asked for no temples is laid without the style's mosque or temple
+  // (recipe.settlement.faith, Temples and churches); the ids stay the style's own.
   const landmarks = (chosen.landmarks || []).map((mark, i) => ({
     ...mark, id: `${prefix}landmark${i ? i + 1 : ''}`,
-  }));
+  })).filter(mark => faith !== 'none' || !WORSHIP_KINDS.has(mark.kind));
   const arterials = (chosen.arterials || []).map((line, i) => ({
     ...line, id: `${prefix}arterial${i ? i + 1 : ''}`,
   }));
@@ -352,12 +357,18 @@ export function applyCityStyle(input, intent) {
   if (!chosen) return { input, intent };
   const styled = { ...input, recipe: styledRecipe(input.recipe) };
   const prefix = stylePrefix(chosen);
-  if (hasStyleEntries(intent, prefix)) return { input: styled, intent };
+  const faith = styled.recipe?.settlement?.faith === 'none' ? 'none' : 'auto';
+  if (hasStyleEntries(intent, prefix)) {
+    if (faith !== 'none') return { input: styled, intent };
+    const landmarks = (intent.landmarks || []).filter(mark =>
+      !(String(mark?.id || '').startsWith(prefix) && WORSHIP_KINDS.has(mark.kind)));
+    return { input: styled, intent: landmarks.length === (intent.landmarks || []).length ? intent : { ...intent, landmarks } };
+  }
   const next = { ...intent };
   for (const key of ['eras', 'walls', 'plazas', 'landmarks', 'arterials']) {
     next[key] = [...(intent[key] || [])].filter(row => !String(row?.id || '').startsWith(STYLE_PREFIX));
   }
-  const entries = styleEntries(chosen, styled.recipe.settlement?.population);
+  const entries = styleEntries(chosen, styled.recipe.settlement?.population, faith);
   for (const key of Object.keys(entries)) next[key] = [...next[key], ...entries[key]];
   return { input: styled, intent: next };
 }

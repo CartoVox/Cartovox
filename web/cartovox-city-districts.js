@@ -227,11 +227,22 @@ function enclosed(grid,cells,barrier,foot){
  */
 /** The district type each open place is: a paved square, a green, a churchyard's cemetery. */
 export const PLACE_TYPE={square:'square',garden:'green',churchyard:'cemetery'};
-export function sliverPlace(d,{lastWalled}){
+export function sliverPlace(d,{lastWalled,faith='auto'}){
  const h=hash32(d.id+':place'),inner=d.era===0||d.era<=lastWalled;
- if(inner)return d.area_m2<1500||h%3===0?'square':h%3===1?'churchyard':'garden';
- return d.area_m2>=1500&&h%4===0?'churchyard':'garden';
+ // A city asked for few or no temples keeps no churchyard between its roads: a green.
+ const yard=faith==='auto'?'churchyard':'garden';
+ if(inner)return d.area_m2<1500||h%3===0?'square':h%3===1?yard:'garden';
+ return d.area_m2>=1500&&h%4===0?yard:'garden';
 }
+
+/** How many temples a recipe asks for (Temples and churches, recipe.settlement.faith):
+    'auto' as the city would have them, 'few' (its principal temple alone) or 'none'. */
+export function faithOf(recipe){
+ const faith=recipe?.settlement?.faith;
+ return faith==='few'||faith==='none'?faith:'auto';
+}
+/** Landmark kinds that are houses of prayer, which a city with no temples does not raise. */
+export const WORSHIP_LANDMARKS=new Set(['cathedral','temple','church','abbey','chapel','shrine','mosque','monastery']);
 
 /* Fraction along a direction of a point from the centre, -1 to 1 across the city. */
 const along=(p,centre,u,reach)=>((p[0]-centre[0])*u[0]+(p[1]-centre[1])*u[1])/(reach||1);
@@ -241,14 +252,19 @@ const along=(p,centre,u,reach)=>((p[0]-centre[0])*u[0]+(p[1]-centre[1])*u[1])/(r
  * district's own place (its era, its shore, its side of the city), never a ranking among
  * its neighbours, so redrawing one district never retypes another.
  */
-export function autoType(d,{eras,lastWalled,population,industryAllowed}){
+export function autoType(d,{eras,lastWalled,population,industryAllowed,faith='auto'}){
  const h=hash32(d.id);
- if(d.hasCentre||d.era===0)return 'old-town';
+ if(d.hasCentre)return 'old-town';
+ // A city of one era (a style's planned town) is old town throughout, but its quarters
+ // still have their characters: before, every one of a star fort's or a medina's
+ // districts was an old town, and each was named "Old" something.
+ const single=d.era===0&&eras.length===1;
+ if(d.era===0&&!single)return 'old-town';
  if(d.hasSatellite)return 'market';
- const era=eras[d.era]||eras.at(-1),outside=d.era>lastWalled;
+ const era=eras[d.era]||eras.at(-1),outside=d.era>lastWalled,inner=d.era===1||single;
  // A small town has its centre, its waterside and its houses; no quarters of gentry,
  // temples, works or slums of its own.
- if(population<SMALL_TOWN)return d.shoreShare>=.1&&d.navigable&&h%3===0?'docks':'residential';
+ if(population<SMALL_TOWN)return d.shoreShare>=.1&&d.navigable&&h%3===0?'docks':single?'old-town':'residential';
  if(d.shoreShare>=.1&&d.navigable){
   if(era.industry&&industryAllowed&&(d.downstream>.15||d.downwind>.3)&&h%3===0)return 'industry';
   return h%4===3?'warehouse':'docks';
@@ -256,9 +272,12 @@ export function autoType(d,{eras,lastWalled,population,industryAllowed}){
  if(era.industry&&industryAllowed&&d.downwind>.35&&h%3===0)return 'industry';
  if(outside&&d.edge>.15&&population>=60000&&h%6===1)return 'slums';
  if((d.upwind>.3||d.upslope>.35)&&d.era<=2&&h%2===0)return 'wealthy';
- if(d.era===1&&h%9===0)return 'civic';
- if(d.era===1&&h%9===1)return 'temple';
- if(population>=200000&&d.era===1&&h%13===2)return 'university';
+ if(inner&&h%9===0)return 'civic';
+ // A city asked for few or no temples has no temple quarter: its precinct is the city's
+ // offices, or houses.
+ if(inner&&h%9===1)return faith==='auto'?'temple':h%2?'civic':single?'old-town':'residential';
+ if(population>=200000&&inner&&h%13===2)return 'university';
+ if(single)return 'old-town';
  // A park is a few hectares of a city's newer ground: a coastal capital of 80,000 had
  // a whole outer district of 80 hectares as a wood with paths, more than its old town.
  if(d.era>=2&&h%19===3&&d.area_m2<=PARK_MAX_M2)return 'park';
@@ -307,7 +326,7 @@ export function autoPattern(type,d,eras,recipe){
  *  ports: [{id, point, dir}], plazas, landmarks, locked, seed?}.
  */
 export function planDistricts(grid,foot,net,{eras,population,intent,centre,satellites=[],field,recipe,quay=null,relief=null,groundPerLot=1}){
- const {cols}=grid,cellM2=grid.cell*grid.cell;
+ const {cols}=grid,cellM2=grid.cell*grid.cell,faith=faithOf(recipe);
  const crossroads=Math.max(0,Math.min(.3,Number(recipe?.worldContext?.crossroads?.growth)||0));
  const landings=crossroads?(net.bridges||[]).flatMap(b=>[b.a,b.b]):[];
  const barrier=new Uint8Array(grid.n);
@@ -433,9 +452,9 @@ export function planDistricts(grid,foot,net,{eras,population,intent,centre,satel
   const over=byId.get(id)||paint||{};
   // A sliver's open place: a paved square, a churchyard or a garden (sliverPlace), of
   // its own type (PLACE_TYPE); a churchyard is a cemetery that keeps its own name.
-  const place=r.sliver&&!DISTRICT_TYPES.includes(over.type)?sliverPlace(d,{lastWalled}):null;
+  const place=r.sliver&&!DISTRICT_TYPES.includes(over.type)?sliverPlace(d,{lastWalled,faith}):null;
   if(place)d.place=place;
-  d.type=DISTRICT_TYPES.includes(over.type)?over.type:place?PLACE_TYPE[place]:autoType(d,{eras,lastWalled,population,industryAllowed:true});
+  d.type=DISTRICT_TYPES.includes(over.type)?over.type:place?PLACE_TYPE[place]:autoType(d,{eras,lastWalled,population,industryAllowed:true,faith});
   d.pattern=PATTERNS.includes(over.pattern)?over.pattern:autoPattern(d.type,d,eras,recipe);
   d.density=Number.isFinite(over.density)?Math.max(.2,Math.min(3,over.density)):1;
   // A city where the world's highways meet or cross its river (world/settlement_context.py
@@ -492,6 +511,9 @@ export function planDistricts(grid,foot,net,{eras,population,intent,centre,satel
  }
  for(const mark of intent.landmarks||[]){
   if(!Array.isArray(mark.point))continue;
+  // A city with no temples raises none of the houses of prayer a style lays; one the
+  // author placed by hand is theirs, and is built.
+  if(faith==='none'&&WORSHIP_LANDMARKS.has(String(mark.kind||'cathedral'))&&String(mark.id).startsWith('style-'))continue;
   const k=ownerNear(mark.point);
   if(k>=0)districts[k].landmarks.push({id:String(mark.id),point:[mark.point[0],mark.point[1]],kind:String(mark.kind||'cathedral'),size:Number(mark.size)||null});
  }

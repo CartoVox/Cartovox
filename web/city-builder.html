@@ -105,7 +105,7 @@
 <label data-i18n="Settlement">Settlement<select id="city-place"></select></label>
 <small id="city-place-about" class="city-note" aria-live="polite"></small>
 </div>
-<label data-i18n="Name">Name<input id="city-name" value="Westmarch" maxlength="80" required></label>
+<label data-i18n="Name">Name<span class="city-inline"><input id="city-name" value="Westmarch" maxlength="80" required><button id="city-name-new" class="btn btn-ghost" type="button" title="Make up a new name for the city in its own tongue: a world’s place in its people’s, never one the world already has" data-i18n="New name" data-i18n-attrs="title">New name</button></span></label>
 <div class="city-size-fields">
 <label data-i18n="Population">Population<input id="city-population" type="number" min="1" max="2000000" step="1" value="3000" required></label>
 <label id="city-area-row"><span id="city-area-label" data-i18n="Area">Area</span><input id="city-area" type="number" step="any" min="0" placeholder="Optional" data-i18n-attrs="placeholder" aria-describedby="city-area-density"></label>
@@ -119,6 +119,7 @@
 <label data-i18n="Plan">Plan<select id="city-kind"><option value="city" data-i18n="A town or city">A town or city</option><option value="castle" data-i18n="Fort or castle">Fort or castle</option></select></label>
 <label id="city-plan-style-row" data-i18n="City style" data-i18n-attrs="title" title="The whole plan: streets, walls, moat, castle and the mix of quarters. As grown keeps today’s plan.">City style<select id="city-plan-style" aria-describedby="city-plan-style-note"></select></label>
 <small id="city-plan-style-note" class="city-note" aria-live="polite"></small>
+<label id="city-faith-row" data-depth="advanced" title="How many temples, churches and churchyards the plan lays. None lays no temple, church, churchyard or abbey; a landmark you place yourself is still built." data-i18n="Temples and churches" data-i18n-attrs="title">Temples and churches<select id="city-faith"><option value="auto" data-i18n="As the city would have them">As the city would have them</option><option value="few" data-i18n="Few: its principal temple">Few: its principal temple</option><option value="none" data-i18n="None">None</option></select></label>
 <div id="city-castle-options" class="city-castle-options" hidden>
 <label data-i18n="Castle style">Castle style<select id="city-castle-style"><option value="auto" data-i18n="Chosen from the ground">Chosen from the ground</option><option value="motte" data-i18n="Motte and bailey">Motte and bailey</option><option value="keep" data-i18n="Stone keep castle">Stone keep castle</option><option value="concentric" data-i18n="Concentric castle">Concentric castle</option><option value="spur" data-i18n="Hill or spur castle">Hill or spur castle</option></select></label>
 <label data-i18n="Moat">Moat<select id="city-castle-moat"><option value="auto" data-i18n="Chosen from the site">Chosen from the site</option><option value="none" data-i18n="No moat">No moat</option><option value="dry" data-i18n="Dry ditch">Dry ditch</option><option value="wet" data-i18n="Wet moat">Wet moat</option></select></label>

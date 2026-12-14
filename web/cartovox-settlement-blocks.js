@@ -449,7 +449,8 @@ export function assignWards(blocks,context={}){
  // The principal church by the market; a large town's parish churches out among its
  // quarters, spread apart. Before, a capital's three temple blocks were the three blocks
  // next to the market, and its core was half churchyards.
- const templeTarget=context.temple===false?0:Math.max(1,Math.round(1+population/8000));
+ // `templeMax` caps them (a city asked for few temples keeps its principal church alone).
+ const templeTarget=context.temple===false?0:Math.min(Number.isFinite(context.templeMax)?Math.max(0,context.templeMax):Infinity,Math.max(1,Math.round(1+population/8000)));
  const temples=[];
  for(const b of byCore){
   if(!templeTarget)break;

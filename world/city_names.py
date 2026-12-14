@@ -31,7 +31,9 @@ VERSION = 1
 #: The most features one request names.
 MAX_FEATURES = 20_000
 MAX_FEATURE_ID = 120
-KINDS = ('street', 'district', 'gate', 'landmark', 'bridge', 'square', 'quay', 'water', 'inn', 'keeper')
+KINDS = ('street', 'district', 'gate', 'landmark', 'bridge', 'square', 'quay', 'water', 'inn', 'keeper',
+         # The town's own name, for the city builder's New name button on a blank city.
+         'town')
 
 # What the map prints round a name, by what the feature is. A street's
 # class picks its words; a stepped street is Steps whatever its class.
@@ -45,6 +47,13 @@ STREET_WORDS = {
     'lane': ('Lane', 'Close', 'Wynd'),
     'alley': ('Alley', 'Passage', 'Wynd', 'Close'),
     'stepped': ('Steps', 'Stair'),
+    # A village's or a hamlet's one street: it holds no market.
+    'village': ('Street', 'Row', 'Lane'),
+    # A castle's ways from its gate through its baileys, its drawbridge, and its road in:
+    # a castle's gate passage was named an Alley.
+    'castle': ('Way', 'Ride'),
+    'drawbridge': ('Bridge', 'Drawbridge'),
+    'road': ('Road', 'Way'),
 }
 DISTRICT_WORDS = {
     'docks': ('Docks', 'Wharf', 'Quays'), 'market': ('Market Quarter', 'Cheaping'),
@@ -60,8 +69,13 @@ DISTRICT_WORDS = {
     'old-town': ('Old Town',), 'old town': ('Old Town',), 'oldtown': ('Old Town',),
 }
 DISTRICT_DEFAULT = ('Quarter', 'Ward', 'Side', 'End')
+#: District types named as the city's old town ("Old X"): one district a city at most.
+OLD_TOWN_TYPES = ('old-town', 'old town', 'oldtown')
 LANDMARK_WORDS = {
     'temple': ('Temple', 'Shrine'), 'cathedral': ('Cathedral', 'Minster'),
+    # A medina's: its Friday mosque at the souk, and the mosques of its quarters. Its
+    # central mosque was labelled a Shrine.
+    'great mosque': ('Great Mosque', 'Friday Mosque'), 'mosque': ('Mosque',),
     'palace': ('Palace', 'Hall'), 'castle': ('Castle', 'Keep'), 'citadel': ('Citadel', 'Keep'),
     'keep': ('Keep',), 'market': ('Market', 'Market Cross'), 'university': ('College', 'Academy'),
     'arena': ('Arena', 'Circus'), 'harbour fort': ('Fort', 'Battery'), 'fort': ('Fort',),
@@ -293,6 +307,12 @@ class _Namer:
         words = _words(row)
         word = words[int(rng.integers(0, len(words)))]
         kind, roll = row['kind'], float(rng.random())
+        if kind == 'town':
+            # A town's own name, as the world names its towns (world/name_forge.py kind town).
+            record = self.lang.compose(rng, 'city')
+            name = str(record.get('name') or record.get('stem') or '')
+            return {'name': name, 'stem': record.get('stem') or name, 'gloss': record.get('gloss') or None,
+                    'say': record.get('say') or None, 'ipa': record.get('ipa') or None}
         if kind == 'keeper':
             # A shopkeeper or an innkeeper: a given name and a family name of the tongue.
             given = self.lang.mark(self.lang.stem(rng, 'person')[0])
@@ -330,7 +350,7 @@ class _Namer:
             return {'name': name, 'stem': person, 'gloss': None, 'say': readable, 'ipa': ipa}
         marked, stem, gloss = self._stem(rng, 'city')
         readable, ipa = self.lang.say(stem)
-        if kind == 'landmark' and word in ('Temple', 'Shrine', 'Citadel', 'Cathedral') and float(rng.random()) < 0.5:
+        if kind == 'landmark' and word in ('Temple', 'Shrine', 'Citadel', 'Cathedral', 'Great Mosque', 'Mosque') and float(rng.random()) < 0.5:
             name = f'{word} of {marked}'
         elif kind == 'district' and word in ('Old Town',):
             name = f'Old {marked}'
@@ -364,7 +384,14 @@ def _name_all(namer: _Namer, rows: Iterable[Mapping[str, str]], taken: set) -> D
     names: Dict[str, str] = {}
     records: Dict[str, Dict[str, Any]] = {}
     used = set(taken)
+    old_town = False
     for row in rows:
+        # One "Old" district a city: a second old-town quarter is named as a quarter
+        # (a star fort's every district was "Old" something).
+        if row['kind'] == 'district' and str(row.get('type') or '').lower() in OLD_TOWN_TYPES:
+            if old_town:
+                row = {**row, 'type': 'quarter'}
+            old_town = True
         record = None
         for attempt in range(8):
             record = namer.draw(row, attempt)
@@ -405,19 +432,51 @@ def city_names(world_dir: str, place_id: str, features: Any, *, tongue_id: Optio
             'culture': culture, **named}
 
 
-def blank_city_names(features: Any, *, seed: Any = 0, tongue_id: Optional[str] = None) -> Dict[str, Any]:
-    """Names for a blank city's features, in a chosen built-in family or the default one."""
-    from .names import default_family_order, family_catalog, family_label, family_specs
+# The family a blank city speaks when its author chose none, by the tradition of its
+# plan (web/cartovox-city-styles.js) and then by its climate (the city builder's
+# Farming): before, a walled medina in the desert was "Bjornabrenn" like any northern
+# market town.
+STYLE_TONGUES = {'walled-medina': 'qadir', 'castle-town': 'shen', 'grid-capital': 'shen',
+                 'roman-castrum': 'aeloria'}
+BIOME_TONGUES = {'desert': 'qadir', 'tropical': 'motu', 'steppe': 'khorash', 'tundra': 'vahlen',
+                 'forest': 'vahlen'}
+#: A temperate place this warm (degrees C) farms vines and olives, and speaks the south's tongue.
+WARM_TEMPERATE_C = 15
+
+
+def default_tongue(style: Optional[str] = None, biome: Optional[str] = None,
+                   temperature: Any = None) -> tuple:
+    """The family a blank city's names are in, and why: ``(id, source)``."""
+    from .names import default_family_order, family_specs
+    known = family_specs()
+    chosen = STYLE_TONGUES.get(str(style or ''))
+    if chosen in known:
+        return chosen, 'fitting its city style'
+    biome = str(biome or '').lower()
+    chosen = BIOME_TONGUES.get(biome)
+    warm = isinstance(temperature, (int, float)) and not isinstance(temperature, bool) and temperature >= WARM_TEMPERATE_C
+    if chosen is None and biome in ('temperate', '') and warm:
+        chosen = 'aeloria'
+    if chosen in known:
+        return chosen, 'fitting its climate'
+    return default_family_order()[0], 'the default family'
+
+
+def blank_city_names(features: Any, *, seed: Any = 0, tongue_id: Optional[str] = None,
+                     style: Optional[str] = None, biome: Optional[str] = None,
+                     temperature: Any = None) -> Dict[str, Any]:
+    """Names for a blank city's features, in a chosen built-in family, else the one its
+    style and climate fit (``default_tongue``)."""
+    from .names import family_catalog, family_label, family_specs
     if not isinstance(seed, int) or isinstance(seed, bool) or not 0 <= seed < 2**53:
         raise ValueError('The city seed must be a whole number')
     if tongue_id is not None and tongue_id not in family_specs():
         raise ValueError(f'No language family called {tongue_id!r}')
     rows = _clean_features(features)
-    tongue = tongue_id or default_family_order()[0]
+    tongue, source = (tongue_id, 'chosen') if tongue_id else default_tongue(style, biome, temperature)
     named = _name_all(_Namer(tongue, f'blank:{seed}'), rows, set())
     # The families a blank city's author may choose from, for the city builder's menu.
     families = [{'id': row['id'], 'label': row['label']} for row in family_catalog() if not row.get('custom')]
     return {'format': FORMAT, 'version': VERSION, 'place_id': None,
-            'tongue': {'id': tongue, 'label': family_label(tongue),
-                       'source': 'chosen' if tongue_id else 'the default family'},
+            'tongue': {'id': tongue, 'label': family_label(tongue), 'source': source},
             'culture': None, 'families': families, **named}

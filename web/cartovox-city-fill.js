@@ -364,24 +364,46 @@ export {townSheet};
    roads leave a village, three a town and four a larger one, on bearings fixed by the
    seed: each from the street end that stands furthest out that way, on over the fields
    to the sheet's edge (countryWay), never over the site's water. */
-function blankRoads(town,streets,core,recipe,castle=null,angles=null){
- const sheet=townSheet(core),[sx,sy,sw,sh]=sheet,step=8;
+/* The line a village's or a hamlet's street runs on, frame radians, or null: from one
+   end of its main street to the other. Its roads in and out run on along it. */
+function mainStreetAxis(streets){
+ const ends=streets.filter(s=>s.role==='main'&&s.points.length>=2).flatMap(s=>[s.points[0],s.points.at(-1)]);
+ let best=null,far=30;
+ for(let i=0;i<ends.length;i++)for(let j=i+1;j<ends.length;j++){
+  const d=Det.hypot(ends[j][0]-ends[i][0],ends[j][1]-ends[i][1]);
+  if(d>far){far=d;best=[ends[i],ends[j]];}
+ }
+ return best?Det.atan2(best[1][1]-best[0][1],best[1][0]-best[0][0]):null;
+}
+
+/* `ground`, when given, is the field the town stands on (drawn or a world's): the roads
+   run over it to its edge, round its water and up its gentler grades. */
+function blankRoads(town,streets,core,recipe,castle=null,angles=null,ground=null){
+ const sheet=ground?ground.extent:townSheet(core),[sx,sy,sw,sh]=sheet,step=8;
  const bodies=(town.site?.bodies||[]).map(b=>b.ring).filter(r=>r&&r.length>=3);
  // A town's castle stands in a road's way as its water does.
  if(castle)bodies.push(castle);
- const field={extent:sheet,heightAt:()=>0,isWet:p=>bodies.some(ring=>pointInRing(p,ring))};
+ const field=ground?{extent:sheet,heightAt:p=>ground.heightAt(p),isWet:p=>ground.isWet(p)||bodies.some(ring=>pointInRing(p,ring))}
+  :{extent:sheet,heightAt:()=>0,isWet:p=>bodies.some(ring=>pointInRing(p,ring))};
  const onSheet=p=>p[0]>sx+step&&p[1]>sy+step&&p[0]<sx+sw-step&&p[1]<sy+sh-step;
  const ends=streets.filter(s=>s.role!=='bridge'&&s.role!=='quay').flatMap(s=>[s.points[0],s.points.at(-1)]);
  const [cx,cy]=[(core[0]+core[2])/2,(core[1]+core[3])/2],out=[];
- for(const bearing of angles||blankRoadAngles(recipe.seed,recipe.settlement.population)){
+ // A village's two roads are its street's way on, each end: on seeded bearings a
+ // hamlet's one street missed both and stood in its fields with no road to it.
+ const count=blankRoadAngles(recipe.seed,recipe.settlement.population).length,axis=!angles&&count===2?mainStreetAxis(streets):null;
+ for(const bearing of angles||(axis!==null?[axis,axis+Math.PI]:blankRoadAngles(recipe.seed,recipe.settlement.population))){
   const u=[Det.cos(bearing),Det.sin(bearing)];
-  // The street end furthest out along the bearing, within 30 degrees of it.
+  // The street end furthest out along the bearing, within 30 degrees of it, else within
+  // 60: a ring town's spokes can all stand between the seeded bearings.
   let best=null,far=-Infinity;
-  for(const p of ends){
-   const dx=p[0]-cx,dy=p[1]-cy,r=Det.hypot(dx,dy);
-   if(r<1||(dx*u[0]+dy*u[1])/r<.866)continue;
-   const along=dx*u[0]+dy*u[1];
-   if(along>far){far=along;best=p;}
+  for(const reach of [.866,.5]){
+   for(const p of ends){
+    const dx=p[0]-cx,dy=p[1]-cy,r=Det.hypot(dx,dy);
+    if(r<1||(dx*u[0]+dy*u[1])/r<reach)continue;
+    const along=dx*u[0]+dy*u[1];
+    if(along>far){far=along;best=p;}
+   }
+   if(best)break;
   }
   if(!best||field.isWet(best))continue;
   const way=countryWay(best,bearing,field,onSheet,step);
@@ -1189,8 +1211,10 @@ export function fillDistrict(spec){
  if(town.hamlet)streets=hamletLanes(streets);
  if(options.field)streets=extendApproaches(streets,options.field,town.builtRadius);
  keepLocked({streets,buildings:town.buildings},spec.locked);
- // The roads out of a town on open ground, first as the town alone would lay them.
- const roadsOut=!options.field&&!streets.some(s=>s.role==='approach');
+ // The roads out of a town with none of its own, first as the town alone would lay them:
+ // on open ground, and on ground drawn or given with no road to it (a hill town drawn on
+ // blank ground had its streets stop at its edge).
+ const roadsOut=!streets.some(s=>s.role==='approach');
  // The town itself, before any road out over the fields: the sheet is laid round it. On
  // open ground that is without the planner's roads in, which start half as far again out
  // as its plan's radius: a port of 6,000 drawn out along its shore had a sheet 1.8 km
@@ -1206,7 +1230,7 @@ export function fillDistrict(spec){
  // bearings where it has some (a river town of 3,000 with roads from the north, east and
  // south had two roads on seeded bearings instead), else on bearings fixed by its seed.
  const asked=lostRoads(recipe,[],core);
- let out=roadsOut?blankRoads(town,streets,core,recipe,null,asked.length?asked:null):[];
+ let out=roadsOut?blankRoads(town,streets,core,recipe,null,asked.length?asked:null,options.field||null):[];
  // The roads in run on over the fields to the sheet's edge: the planner stops them a
  // short way out, and on open ground they ended in a field two hundred metres short.
  if(!options.field&&!roadsOut){
@@ -1229,7 +1253,7 @@ export function fillDistrict(spec){
    citadel={plan:{...plan,district:spec.district},walls};
    fabric=[...town.blocks.map(b=>b.ring),...town.buildings.map(b=>b.ring),...castle.map(b=>b.ring),...streets.filter(own).map(s=>s.points)];
    core=boxOf(fabric);
-   if(roadsOut)out=blankRoads(town,streets.filter(s=>!s.castle),core,recipe,plan.footprint,asked.length?asked:null);
+   if(roadsOut)out=blankRoads(town,streets.filter(s=>!s.castle),core,recipe,plan.footprint,asked.length?asked:null,options.field||null);
   }
  }
  const homes=town.buildings.length;
@@ -1247,7 +1271,7 @@ export function fillDistrict(spec){
  // from the abbey's gate to the village.
  let abbey=null;
  if(village&&!town.hamlet&&recipe.worldContext?.faith_seat){
-  abbey=siteAbbey(town,{streets:[...streets,...out],wet,seed:rngHash(recipe.seed^0xabbe7)});
+  abbey=faithOf(recipe)!=='auto'?null:siteAbbey(town,{streets:[...streets,...out],wet,seed:rngHash(recipe.seed^0xabbe7)});
   if(abbey){
    town.blocks.push(abbey.block);town.lots.push(abbey.lot);town.buildings.push(...abbey.buildings);
    if(abbey.lane)streets.push(abbey.lane);
@@ -1274,7 +1298,7 @@ export function fillDistrict(spec){
  const origin=[Math.round((bbox[0]+bbox[2])/2),Math.round((bbox[1]+bbox[3])/2)];
  if(recipe.settlement?.buildingForms)for(const [i,b] of town.buildings.entries())b.material=roofMaterialFor(b,recipe,i,recipe.seed>>>0);
  const chunk=chunkFrom(spec.district,origin,{streets,blocks:town.blocks,lots:town.lots,buildings:town.buildings,props:heart},
-  {kind:b=>b.kind||(b.church?'church':BUILDING_KIND[b.ward]||'house'),storeys:b=>b.castle||b.abbey?b.storeys:b.church||b.kind==='barn'?1:STOREYS[b.ward]||1,roof:roofFor(recipe),
+  {kind:b=>worldly(b.kind,recipe)||(b.church?'church':BUILDING_KIND[b.ward]||'house'),storeys:b=>b.castle||b.abbey?b.storeys:b.church||b.kind==='barn'?1:STOREYS[b.ward]||1,roof:roofFor(recipe),
    forms:!!recipe.settlement?.buildingForms,
    core:[0,0],reach:Math.max(300,town.builtRadius||1000)});
 
@@ -1432,6 +1456,12 @@ const STREET_CLASS=['trail','trail','alley','local','town','main','royal'];
 const LANDMARK_WARD={cathedral:'temple',temple:'temple',church:'temple',palace:'manor',castle:'manor',university:'university',arena:'civic',
  'harbour-fort':'barracks',fort:'barracks',barracks:'barracks',aqueduct:'civic',cemetery:'cemetery',park:'park',market:'market',hall:'civic'};
 
+/* Temples and churches (recipe.settlement.faith): 'auto', 'few' or 'none'
+   (cartovox-city-districts.js faithOf). */
+const faithOf=recipe=>{const faith=recipe?.settlement?.faith;return faith==='few'||faith==='none'?faith:'auto';};
+/* A castle's chapel is its hall in a city with no temples at all. */
+const worldly=(kind,recipe)=>kind==='chapel'&&faithOf(recipe)==='none'?'hall':kind;
+
 const unit01=(seed,id)=>rngHash((seed^Math.imul(id>>>0,0x9e3779b1))>>>0)/4294967296;
 
 function ringBox(ring){
@@ -1564,11 +1594,16 @@ function harbourWarehouses(blocks,harbour){
 /* Wards for a district's blocks: the town planner's own mix for the town-like types,
    a fixed mix for the rest; then the author's plazas and landmarks. */
 function districtWards(blocks,spec,centre,water){
- const type=spec.type;
- const mix=WARD_MIX[type];
+ const type=spec.type,faith=faithOf(spec.recipe);
+ // Temples and churches (recipe.settlement.faith): as the city would have them; few, the
+ // principal church of each old-town quarter alone; none, no temple, church or
+ // churchyard anywhere. A temple ward in a civic quarter's mix is a town house then.
+ const mix=faith==='auto'?WARD_MIX[type]:WARD_MIX[type]?.map(([ward,share])=>[ward==='temple'?'townhouse':ward,share]);
  if(!mix){
   const slum={'old-town':.05,residential:.08,market:.03,town:.12}[type]??0;
-  assignWards(blocks,{population:Math.max(1500,spec.people||0),anchors:[{kind:'market',pt:centre,importance:1,label:spec.district}],water,slumShare:slum,temple:true,trades:false,burgage:false});
+  const temple=faith==='auto'||faith==='few'&&(type==='old-town'||type==='temple');
+  assignWards(blocks,{population:Math.max(1500,spec.people||0),anchors:[{kind:'market',pt:centre,importance:1,label:spec.district}],water,slumShare:slum,temple,
+   ...(faith==='few'?{templeMax:1}:{}),trades:false,burgage:false});
   // A city's old town is built wall to wall: its houses are town houses in rows, roofed
   // over most of their plots, all but at its outer edge. Planned as a town's ordinary
   // houses, with side yards, a metropolis's old town was roofed over a third of its ground.
@@ -1576,7 +1611,7 @@ function districtWards(blocks,spec,centre,water){
   if(type==='temple'||type==='civic'){
    const near=[...blocks].sort((p,q)=>Det.hypot(p.centroid[0]-centre[0],p.centroid[1]-centre[1])-Det.hypot(q.centroid[0]-centre[0],q.centroid[1]-centre[1])||p.id-q.id);
    const pick=near.find(b=>b.ward!=='market'&&b.area>=600);
-   if(pick){pick.ward=type==='temple'?'temple':'civic';pick.principal=true;}
+   if(pick){pick.ward=type==='temple'&&faith!=='none'?'temple':'civic';pick.principal=true;}
   }
  }else{
   for(const b of blocks){
@@ -1619,12 +1654,16 @@ function districtWards(blocks,spec,centre,water){
   for(const b of blocks){const d=pointInRing(mark.point,b.ring)?0:Det.hypot(b.centroid[0]-mark.point[0],b.centroid[1]-mark.point[1]);if(d<bestD){bestD=d;best=b;}}
   if(best){best.ward=LANDMARK_WARD[mark.kind]||'civic';best.principal=true;best.landmark=mark.id;}
  }
+ // No temple at all, whatever laid one: only a landmark the author placed keeps its own.
+ if(faith==='none')for(const b of blocks)if(b.ward==='temple'&&!b.landmark)b.ward=b.principal?'civic':'townhouse';
 }
 
 /* An open place's ground (planDistricts' slivers between the roads): a square paved
    over, a churchyard round its church (its largest block; the rest graves), a green. */
-function placeWards(blocks,place){
+function placeWards(blocks,place,faith='auto'){
  const largest=blocks.reduce((best,b)=>!best||b.area>best.area?b:best,null);
+ // A city with few or no temples keeps its churchyards as greens.
+ if(place==='churchyard'&&faith!=='auto')place='garden';
  for(const b of blocks){
   b.ward=place==='square'?'market':place==='churchyard'?(b===largest?'temple':'cemetery'):'green';
   b.principal=false;
@@ -1848,7 +1887,7 @@ function fillBounded(spec){
  const blocks=buildBlocks(graph,faces,{skip}).blocks;
  const shore=wet.flatMap(ring=>ring);
  districtWards(blocks,{...spec,plazas:squares},centre,shore);
- if(place)placeWards(blocks,place);
+ if(place)placeWards(blocks,place,faithOf(spec.recipe));
  if(!open)fringeGardens(blocks,boundary,edges,wet,spec);
  const wards=tunedWards(spec.recipe?.townPlan||{});
  if(spec.groundPerLot){
@@ -1966,7 +2005,7 @@ function fillBounded(spec){
  // The springs the plan found this district's ground suits.
  if(spec.springs?.length)props.push(...districtSprings({blocks,buildings},spec.springs,{wet:wetAt,streets,boundary}));
  const chunk=chunkFrom(spec.district,origin,{streets,blocks,lots,buildings,props},
-  {kind:b=>b.castle?b.kind:b.church?'church':BUILDING_KIND[b.ward]||'house',storeys:b=>b.storeys,roof:roofFor(spec.recipe),
+  {kind:b=>b.castle?worldly(b.kind,spec.recipe):b.church?'church':BUILDING_KIND[b.ward]||'house',storeys:b=>b.storeys,roof:roofFor(spec.recipe),
    forms:!spec.shanty&&!!spec.recipe?.settlement?.buildingForms,
    core:[0,0],reach:Math.max(300,...boundary.map(p=>Det.hypot(p[0],p[1])))});
  chunk.extra.push(['buildings.people','u16',people]);

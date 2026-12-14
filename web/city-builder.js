@@ -25,7 +25,8 @@ import {WorkerPool,poolRunner,defaultPoolSize} from './cartovox-city-pool.js';
 import {generateCity,DEADLINE_MS} from './cartovox-city.js';
 import {fieldToDocument,fieldFromSite,fieldFromDocument,SALT_REGIME} from './cartovox-city-terrain.js';
 import {listCities,loadCity,createCity,saveCity,citySite} from './cartovox-city-store.js';
-import {namedFeatures,toName,mergeNames,requestNames,rosterNames} from './city-names.js';
+import {namedFeatures,toName,mergeNames,requestNames,rosterNames,tongueFits,headlineFeatures,oldTownCore} from './city-names.js';
+import {districtNames} from './cartovox-city-labels.js';
 import {decodeChunk,parseFeatureId,ringOf} from './cartovox-city-doc.js';
 import {CityView} from './city-view.js';
 import {CityHistory} from './city-history.js';
@@ -57,7 +58,9 @@ const CASTLE_STYLE_NAMES={motte:'Motte and bailey',keep:'Stone keep castle',conc
 const node=id=>document.getElementById(id);
 const t=(key,values={})=>{
  const live=globalThis.__atlasInterfaceLanguage;
- return live?live.t(key,values):key.replace(/\|[a-z][a-z0-9-]*$/,'').replace(/\{(\w+)\}/g,(whole,name)=>name in values?String(values[name]):whole);
+ // A key's |context is never shown: a context of any words ("Lane|street rank" read as
+ // that whole text before the page's language had loaded).
+ return live?live.t(key,values):key.replace(/\|[^|{}]*$/,'').replace(/\{(\w+)\}/g,(whole,name)=>name in values?String(values[name]):whole);
 };
 const number=value=>Number(value).toLocaleString(document.documentElement.lang||undefined);
 const status=text=>{
@@ -221,7 +224,40 @@ function featureShape(id){
 }
 /* A street's class in the words its rank goes by: high road, main street, street, lane,
    alley, and the country track the roads in run on as. */
-const STREET_RANK={royal:'High road',main:'Main street|street rank',town:'Street',local:'Lane|street rank',alley:'Alley|street rank',trail:'Track'};
+const STREET_RANK={royal:'High road',main:'Main street|street-rank',town:'Street',local:'Lane|street-rank',alley:'Alley|street-rank',trail:'Track'};
+/* What a piece of street does, in the Inspector's words: the engine's own roles (a lane,
+   a bridge, a road in) were shown as they are stored ("lane", "approach"). */
+const STREET_ROLE={street:'Street',lane:'Lane',quay:'Quay',bridge:'Bridge',approach:'Road into the town',main:'Main street|street-rank',
+ loop:'Loop',back:'Back lane','outer-ring':'Ring road'};
+/* A building's kind, a block's ward, a roof's form and its material, in words. */
+const BUILDING_KIND_LABEL={house:'House',church:'Church',stall:'Market stall',barn:'Barn',mill:'Mill',inn:'Inn',hall:'Hall',warehouse:'Warehouse',
+ works:'Works',tower:'Tower',gatehouse:'Gatehouse',keep:'Keep',kitchen:'Kitchen',chapel:'Chapel',stable:'Stable',forge:'Forge',granary:'Granary',abbey:'Abbey'};
+const WARD_LABEL={residential:'Houses',market:'Market',green:'Green',garden:'Garden',craft:'Craftsmen',townhouse:'Town houses',gentry:'Gentry',manor:'Manor',
+ temple:'Temple',docks:'Docks',slum:'Slum',toft:'Crofts',smithy:'Forge',shambles:'Shambles',guild:'Guild hall',warehouse:'Warehouse',industry:'Industry',
+ farm:'Farm',tannery:'Tannery',suburb:'Suburb',cemetery:'Cemetery',estate:'Estate',barracks:'Barracks',civic:'Civic buildings',university:'University',park:'Park'};
+const ROOF_FORM_LABEL={gable:'Gabled',rect:'Gabled',hip:'Hipped',flat:'Flat',courtyard:'Round a courtyard'};
+const MATERIAL_LABEL={thatch:'Thatch',tile:'Clay tile',shingle:'Wooden shingle',slate:'Slate',plaster:'Plaster',lead:'Lead',copper:'Copper',canvas:'Canvas|roof-material'};
+/* A stored word the Inspector has no label for, readable: "salt-house" as "Salt house". */
+const readable=word=>{const text=String(word??'').replace(/[-_]+/g,' ').trim();return text?text[0].toUpperCase()+text.slice(1):'';};
+const labelled=(table,word)=>table[word]?t(table[word]):readable(word);
+/* A house of prayer in the words of the city's tradition: a medina's is a mosque. */
+const worshipWord=()=>editor.doc?.header?.recipe?.cityStyle==='walled-medina'?'Mosque':'Church';
+let districtTitles=null;
+/** A district as the map names it: its name, else the name its label shows, never its id. */
+function districtTitle(id){
+ const doc=editor.doc;
+ if(!doc)return '';
+ const own=nameOf(id);
+ if(own)return own;
+ if(districtTitles?.header!==doc.header||districtTitles.names!==doc.names){
+  let titles={};
+  try{titles=districtNames(doc.header,doc.names?.names||{},groundField());}catch{titles={};}
+  districtTitles={header:doc.header,names:doc.names,titles};
+ }
+ const entry=doc.header.plan.districts.find(d=>d.id===id);
+ if(entry?.type==='castle')return doc.header.name;
+ return districtTitles.titles[id]||t(districtTypeLabel(entry)||'District');
+}
 function featureDetails(id){
  const parsed=parseFeatureId(id);
  const chunk=parsed&&chunkOf(parsed.district);
@@ -232,25 +268,34 @@ function featureDetails(id){
  const ring=parsed.cls==='props'?null:ringOf(chunk,parsed.cls,i);
  const out={cls:parsed.cls,district:parsed.district,lockable:parsed.cls==='streets'||parsed.cls==='buildings',rows:[]};
  const people=chunk.extra.find(([name])=>name==='buildings.people')?.[2]||null;
+ const castle=editor.doc?.header.plan.districts.find(d=>d.id===parsed.district)?.type==='castle';
  if(parsed.cls==='buildings'){
-  out.title=t('Building');
+  const kind=en('buildings.kind',table.kind[i]),worship=kind==='church'||kind==='abbey'||kind==='chapel';
+  const kindLabel=kind==='church'?t(worshipWord()):labelled(BUILDING_KIND_LABEL,kind);
+  out.title=kindLabel||t('Building');
   const address=gazetteer.result?gazetteerAddress(id):null;
   const holes=chunk.extra.find(([name])=>name==='buildings.hole_offsets');
   const courtyard=!!holes&&holes[2][i+1]>holes[2][i];
   const forms=chunk.extra.find(([name])=>name==='buildings.form');
   const form=forms?chunk.enums['buildings.form']?.[forms[2][i]]:null;
   const material=en('buildings.material',table.material[i]);
-  out.rows=[[t('Kind'),en('buildings.kind',table.kind[i])],[t('Storeys'),table.storeys[i]],
-   [t('Plan form'),form||(courtyard?t('Courtyard'):en('buildings.roof',table.roof[i]))],
-   [t('Roof material'),material==='default'?t('By climate'):material],
+  // A church's roof is its nave's: what the planner calls its house forms says nothing of it.
+  const roof=worship?null:courtyard?'courtyard':form||en('buildings.roof',table.roof[i]);
+  out.rows=[[t('Kind'),kindLabel],[t('Storeys'),table.storeys[i]],
+   [t('Roof'),roof?labelled(ROOF_FORM_LABEL,roof):null],
+   [t('Roof material'),material==='default'?t('By climate'):labelled(MATERIAL_LABEL,material)],
    [t('Footprint'),t('{m} m²',{m:number(Math.round(ringArea(ring)))})],
    [t('People'),people?number(people[i]):null],[t('Address'),address?addressText(address,t):null]];
   const lot=table.lot[i];
   if(lot<chunk.lots.count)out.lot=`${parsed.district}:lot:${chunk.lots.serial[lot]}`;
  }else if(parsed.cls==='streets'){
-  out.title=t('Street');
-  const cls=en('streets.class',table.class[i]),rank=STREET_RANK[cls];
-  out.rows=[[t('Class'),rank?t(rank):cls],[t('Role'),en('streets.role',table.role[i])],[t('Width'),t('{m} m',{m:decimalText(table.width[i].toFixed(1))})],[t('Length'),t('{m} m',{m:number(Math.round(lineLength(ring)))})],
+  out.title=nameOf(id)||t('Street');
+  const cls=en('streets.class',table.class[i]),role=en('streets.role',table.role[i]);
+  // A castle's ways run from its gate through its baileys: no alley of a town.
+  const rank=castle&&role!=='approach'?(role==='bridge'?'Bridge':'Way through the castle'):STREET_RANK[cls];
+  const roleLabel=labelled(STREET_ROLE,role);
+  out.rows=[[t('Class'),rank?t(rank):readable(cls)],[t('Role'),roleLabel&&roleLabel!==(rank?t(rank):'')?roleLabel:null],
+   [t('Width'),t('{m} m',{m:decimalText(table.width[i].toFixed(1))})],[t('Length'),t('{m} m',{m:number(Math.round(lineLength(ring)))})],
    [t('Stepped'),table.flags[i]&1?t('Yes'):null]];
  }else if(parsed.cls==='lots'){
   out.title=t('Plot');
@@ -259,11 +304,12 @@ function featureDetails(id){
   if(people){let n=0;for(let b=0;b<chunk.buildings.count;b++)if(chunk.buildings.lot[b]===i)n+=people[b];out.people=n;}
  }else if(parsed.cls==='blocks'){
   out.title=t('Block');
-  out.rows=[[t('Ward'),en('blocks.ward',table.ward[i])],[t('Area'),t('{m} m²',{m:number(Math.round(ringArea(ring)))})]];
+  out.rows=[[t('Ward'),labelled(WARD_LABEL,en('blocks.ward',table.ward[i]))],[t('Area'),t('{m} m²',{m:number(Math.round(ringArea(ring)))})]];
  }else{
   out.title=t('Feature');
  }
- out.rows.push([t('District'),parsed.district]);
+ out.districtName=districtTitle(parsed.district);
+ out.rows.push([t('District'),out.districtName]);
  return out;
 }
 let groundCache=null;
@@ -331,6 +377,7 @@ const toolContext={t,editor,overlay,view,settings,number,
  ground:groundField,
  showEra:k=>panels.showEra(k),
  lockedName:id=>(editor.doc?.names?.locked||[]).includes(id),
+ newName:row=>newFeatureName(row),
 };
 const tools={
  district:createDistrictTool(toolContext),
@@ -556,7 +603,7 @@ function controls(){
  const busy=state.busy||editor.busy,open=!!state.doc,sketch=isSketch(state.doc),planned=open&&!sketch;
  const active=document.activeElement;
  if(busy&&!busyFocus&&active&&active!==document.body&&active!==node('city-cancel'))busyFocus=active;
- for(const id of ['city-generate','city-name','city-population','city-population-scale','city-seed','city-water','city-farming'])node(id).disabled=busy;
+ for(const id of ['city-generate','city-name','city-name-new','city-population','city-population-scale','city-seed','city-water','city-farming','city-faith'])node(id).disabled=busy||(id==='city-name-new'&&!!state.nameBusy);
  node('city-area-row').hidden=node('city-kind').value==='castle';
  node('city-area').disabled=busy||node('city-area-row').hidden;
  showAreaHint();
@@ -707,6 +754,9 @@ async function show(doc,{keepHistory=false,historyLabel=null}={}){
  const chosenStyle=doc.header.recipe?.cityStyle;
  node('city-plan-style').value=CITY_STYLE_IDS.includes(chosenStyle)?chosenStyle:'as-grown';
  syncCityStyle();
+ // The open city's Temples and churches, so its next Generate plans with the same.
+ const faith=doc.header.recipe?.settlement?.faith;
+ node('city-faith').value=faith==='few'||faith==='none'?faith:'auto';
  state.dirty.clear();state.wholeDirty=false;state.shownTarget=null;
  decoded.clear();groundCache=null;
  await view.loadTiles(doc);
@@ -776,12 +826,21 @@ function syncCityStyle(){
  note.textContent=[t(style.description),style.note?t(style.note):''].filter(Boolean).join(' ');
 }
 
+/* Temples and churches: 'auto' (as the city would have them), 'few' or 'none'
+   (recipe.settlement.faith; cartovox-city-districts.js faithOf). */
+function faithChoice(){
+ const value=node('city-faith')?.value;
+ return value==='few'||value==='none'?value:'auto';
+}
+
 function recipeFromForm(){
  const water=node('city-water').value;
  const population=Math.round(Number(node('city-population').value));
  const seed=Math.round(Number(node('city-seed').value));
  const name=node('city-name').value.trim()||'City';
- const recipe={version:1,engine:'auto',seed,settlement:{name,population,temple:true,plaza:true,...FARMING_CLIMATE[node('city-farming').value]}};
+ const faith=faithChoice();
+ const recipe={version:1,engine:'auto',seed,settlement:{name,population,temple:faith!=='none',plaza:true,...FARMING_CLIMATE[node('city-farming').value],
+  ...(faith!=='auto'?{faith}:{})}};
  const cityStyle=node('city-plan-style')?.value||'as-grown';
  if(node('city-kind').value!=='castle'&&cityStyle!=='as-grown')recipe.cityStyle=cityStyle;
  if(formArea!==null&&node('city-kind').value!=='castle')recipe.settlement.targetAreaKm2=formArea;
@@ -932,6 +991,25 @@ async function refreshNames({districts=null,everything=false,after=null}={}){
  const features=toName(namedFeatures(doc,{districts}),doc.names,{everything});
  if(!features.length&&state.tongue)return true;
  const tongue=doc.names?.tongue||null;
+ // A blank city's first names are in the tongue its style and climate fit, which is then
+ // kept as its own; a city named before keeps the family it was named in.
+ const fresh=!state.worldId&&!tongue&&!Object.keys(doc.names?.names||{}).length;
+ const where=state.worldId&&state.placeId
+  ?{worldId:state.worldId,placeId:state.placeId,region:state.region}
+  :{seed:doc.header.seed,tongue,...(fresh?{fits:tongueFits(doc.header.recipe)}:{})};
+ // A great city's quarters, squares and landmarks are named before its streets.
+ const first=features.length>=1000&&!everything?headlineFeatures(features):[];
+ if(first.length&&first.length<features.length){
+  try{
+   const early=await requestNames(first,where);
+   if(Object.keys(early.names).length&&editor.doc){
+    const names=mergeNames(editor.doc.names,early.names,fresh&&early.tongue?.id?{tongue:early.tongue.id}:{});
+    editor.doc={...editor.doc,names};state.doc=editor.doc;
+    await view.setNames(names);overlay.draw();
+   }
+   if(fresh&&early.tongue?.id){where.tongue=early.tongue.id;delete where.fits;}
+  }catch{/* asked again with the rest below */}
+ }
  // A grown city's thousands of new streets take the world some seconds to name: the
  // status line says so, and says what the page said before (or since, say()) once they
  // are in.
@@ -942,9 +1020,8 @@ async function refreshNames({districts=null,everything=false,after=null}={}){
  }
  let answer;
  try{
-  answer=await requestNames(features,state.worldId&&state.placeId
-   ?{worldId:state.worldId,placeId:state.placeId,region:state.region}
-   :{seed:doc.header.seed,tongue});
+  const named=new Set(Object.keys(editor.doc?.names?.names||{}));
+  answer=await requestNames(first.length?features.filter(row=>!named.has(row.id)):features,where);
  }catch(error){
   if(state.naming===naming)state.naming=null;
   status(t('The city’s names could not be read: {error}',{error:error.message||String(error)}));
@@ -960,13 +1037,99 @@ async function refreshNames({districts=null,everything=false,after=null}={}){
  showTongue();
  // The document may have moved on while the names were asked for: merge into the latest.
  if(!Object.keys(answer.names).length)return true;
- const names=mergeNames(editor.doc.names,answer.names,everything&&!state.worldId?{tongue}:{});
+ const names=mergeNames(editor.doc.names,answer.names,everything&&!state.worldId?{tongue}:fresh&&answer.tongue?.id?{tongue:answer.tongue.id}:{});
  editor.doc={...editor.doc,names};
  state.doc=editor.doc;state.saved=false;
  await view.setNames(names);
  overlay.draw();showStats();inspector.render();
  gazetteer.refresh();
  return true;
+}
+
+/* ---- a new name (New name, beside the city's Name and a district's) ------- */
+
+let nameDraws=0,forged={key:'',batch:0,names:[],at:0};
+const SYLLABLES=['al','bar','cor','dun','el','fen','gar','hal','is','kel','lor','mar','nor','or','pen','ros','sel','tor','ul','ver','wen','yr'];
+/* A name of a few syllables when no tongue can be asked: never an empty one. */
+function localName(draw){
+ let h=(Math.imul((Number(node('city-seed').value)>>>0)^0x9e3779b1,draw+1)>>>0)||1,name='';
+ for(let k=0,n=2+(h%2);k<n;k++){h=Math.imul(h^(h>>>15),2246822507)>>>0;name+=SYLLABLES[h%SYLLABLES.length];}
+ return name[0].toUpperCase()+name.slice(1);
+}
+/* The tongue a world's place speaks, as far as the page knows it yet. */
+function worldTongue(){
+ return state.tongue?.id||editor.doc?.header?.culture?.tongue_id||state.site?.recipe?.worldContext?.culture?.tongue_id||'';
+}
+/* A world's town name from its name forge (world/name_forge.py), in the place's tongue
+   and never one the world already has: a batch at a time, each click the next. */
+async function forgeTownName(current){
+ const tongue=worldTongue(),key=`${state.worldId}|${tongue}`;
+ if(forged.key!==key)forged={key,batch:0,names:[],at:0};
+ for(let tries=0;tries<4;tries++){
+  if(forged.at>=forged.names.length){
+   const query=new URLSearchParams({kind:'town',count:'12',batch:String(forged.batch++)});
+   if(tongue)query.set('tongue',tongue);
+   if(current)query.append('exclude',current);
+   const response=await fetch(`/api/worlds/${encodeURIComponent(state.worldId)}/name-forge?${query}`,{cache:'no-store'});
+   const body=await response.json().catch(()=>({}));
+   if(!response.ok)throw Error(body.error||t('The server answered {status}.',{status:response.status}));
+   forged.names=(body.names||[]).map(row=>String(row.name||'').trim()).filter(Boolean);forged.at=0;
+   if(!forged.names.length)return '';
+  }
+  const name=forged.names[forged.at++];
+  if(name.toLowerCase()!==current.toLowerCase())return name;
+ }
+ return '';
+}
+/* A blank city's name in its tongue: the open city's, else the one the form's style and
+   climate fit (world/city_names.py default_tongue). */
+async function blankTownName(current){
+ const doc=editor.doc&&!isSketch(editor.doc)?editor.doc:null;
+ const tongue=doc?.names?.tongue||(doc?state.tongue?.id:null)||editor.doc?.names?.tongue||null;
+ const seed=Math.max(0,Math.round(Number(node('city-seed').value))||0);
+ for(let tries=0;tries<4;tries++){
+  const id=`city-name:${++nameDraws}`;
+  const answer=await requestNames([{id,kind:'town'}],{seed,tongue,...(tongue?{}:{fits:tongueFits(recipeFromForm())})});
+  const name=String(answer.names[id]||'').trim();
+  if(name&&name.toLowerCase()!==current.toLowerCase())return name;
+ }
+ return '';
+}
+/* New name: one click, a fresh name in the Name box; a name typed there is only ever
+   replaced by this click. */
+async function newCityName(){
+ if(state.busy||editor.busy||state.nameBusy)return;
+ const current=node('city-name').value.trim();
+ state.nameBusy=true;controls();
+ let name='';
+ try{name=state.worldId?await forgeTownName(current):await blankTownName(current);}
+ catch(error){if(state.worldId)status(t('A new name could not be made: {error}',{error:error.message||String(error)}));}
+ // A blank city always gets one: a few syllables when its tongue could not be asked.
+ if(!name&&!state.worldId)name=localName(++nameDraws);
+ state.nameBusy=false;controls();
+ node('city-name-new').focus();
+ if(!name)return;
+ node('city-name').value=name;
+ node('city-name').dispatchEvent(new Event('input',{bubbles:true}));
+ status(state.doc&&!isSketch(state.doc)?t('Named it {name}. Generate city plans it under this name.',{name}):t('Named it {name}.',{name}));
+}
+/* A fresh name for one of the open city's features (a district's New name), in the
+   city's tongue, unlike any name the city already has. */
+async function newFeatureName({id,kind,type=null}){
+ const doc=editor.doc;
+ if(!doc)return '';
+ const taken=new Set(Object.values(doc.names?.names||{}).map(name=>String(name).toLowerCase()));
+ const where=state.worldId&&state.placeId?{worldId:state.worldId,placeId:state.placeId,region:state.region}
+  :{seed:doc.header.seed,tongue:doc.names?.tongue||state.tongue?.id||null};
+ // One "Old" district a city (city-names.js oldTownCore).
+ const asked=type==='old-town'&&id!==oldTownCore(doc.header)?'quarter':type;
+ for(let tries=0;tries<6;tries++){
+  const row={id:`${id}~new-${++nameDraws}`,kind,...(asked?{type:String(asked).replace(/[-_]/g,' ')}:{})};
+  const answer=await requestNames([row],where);
+  const name=String(answer.names[row.id]||'').trim();
+  if(name&&!taken.has(name.toLowerCase()))return name;
+ }
+ return '';
 }
 
 /* Say `text` on the status line, or, while a great many names are on their way, once
@@ -1122,6 +1285,11 @@ async function planFromWorld({keepForm=false}={}){
   recipe.settlement.temple=services.some(row=>row.kind==='temples'&&row.count>0);
   recipe.settlement.trade=services.some(row=>row.kind==='market'&&row.count>0);
  }
+ // Temples and churches, when the author chose few or none, has the last word over the
+ // town roster's temples.
+ const faith=faithChoice();
+ if(faith==='auto')delete recipe.settlement.faith;
+ else{recipe.settlement.faith=faith;recipe.settlement.temple=faith!=='none';}
  if(overrideArea||(customArea&&recipe.settlement.targetAreaKm2===from.header.recipe.worldContext?.design?.target_area_km2)){
   if(area===null)delete recipe.settlement.targetAreaKm2;
   else recipe.settlement.targetAreaKm2=area;
@@ -1439,6 +1607,7 @@ node('city-world').addEventListener('change',()=>{
 function placeAboutShown(){node('city-place-about').hidden=!node('city-start-world').checked;}
 for(const radio of document.querySelectorAll('input[name="city-start"]'))radio.addEventListener('change',()=>{placeAboutShown();controls();});
 node('city-place').addEventListener('change',placeAboutShown);
+node('city-name-new').addEventListener('click',newCityName);
 node('city-cancel').addEventListener('click',()=>cancel());
 node('city-save').addEventListener('click',save);
 node('city-discover-share').addEventListener('click',async event=>{

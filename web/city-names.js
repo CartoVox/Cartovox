@@ -35,11 +35,31 @@ const words=type=>String(type||'').replace(/_/g,' ');
  * [{id, kind, class?, type?, stepped?}]. Ids are the ones the labels look names up by.
  * `districts` limits the chunks read to those (the ones an edit replaced).
  */
+/**
+ * The one district a city's names call its old town ("Old X"): of its old-town districts,
+ * the one nearest the city's middle. The rest of a city's old town is named as quarters:
+ * a star fort had every district "Old" something.
+ */
+export function oldTownCore(header){
+ let best=null,far=Infinity;
+ for(const d of header.plan.districts){
+  if(d.type!=='old-town'||!Array.isArray(d.bbox))continue;
+  const x=(d.bbox[0]+d.bbox[2])/2,y=(d.bbox[1]+d.bbox[3])/2,r=Math.hypot(x,y);
+  if(r<far||r===far&&best&&d.id<best.id){far=r;best=d;}
+ }
+ return best?.id??null;
+}
+
 export function namedFeatures(doc,{districts=null}={}){
  const header=doc.header,out=[],views=[],only=districts?new Set(districts):null;
  // A town planned whole is labelled by its quarters (cartovox-city-labels.js), which are
  // named in its tongue like districts.
  const byQuarter=!header.plan.districts.some(d=>d.type&&d.type!=='town'&&d.type!=='network');
+ const core=oldTownCore(header);
+ // A village's one street holds no market (a hamlet of sixty had its Market Street).
+ const village=Number(header.population?.target)<=1000;
+ // A medina's houses of prayer are mosques, its Friday mosque the one at its souk.
+ const medina=header.recipe?.cityStyle==='walled-medina';
  let trades=0;
  for(const d of header.plan.districts){
   if(only&&!only.has(d.id))continue;
@@ -49,17 +69,23 @@ export function namedFeatures(doc,{districts=null}={}){
   views.push({chunk});
   // A castle on its own goes by the castle's name (cartovox-city-labels.js).
   // A churchyard is named as one, not as a city's burial ground.
-  if(d.type!=='network'&&d.type!=='castle')out.push({id:d.id,kind:'district',type:words(d.place==='churchyard'?'churchyard':d.type)});
+  const type=d.place==='churchyard'?'churchyard':d.type==='old-town'&&d.id!==core?'quarter':d.type;
+  if(d.type!=='network'&&d.type!=='castle')out.push({id:d.id,kind:'district',type:words(type)});
   if(byQuarter)for(const q of quarters({chunk}))out.push({id:q.id,kind:'district',type:words(q.ward)});
-  const streets=chunk.streets,classes=chunk.enums['streets.class']||[],ranks=d.type==='network'?NETWORK_CLASS:STREET_CLASS;
+  const streets=chunk.streets,classes=chunk.enums['streets.class']||[],roles=chunk.enums['streets.role']||[],ranks=d.type==='network'?NETWORK_CLASS:STREET_CLASS;
   for(let i=0;i<streets.count;i++){
-   const row={id:featureId(d.id,'streets',streets.serial[i]),kind:'street',class:ranks[classes[streets.class[i]]]||'street'};
+   const role=roles[streets.role[i]];
+   // A castle's ways run from its gate through its baileys (its gate passage was named
+   // an Alley); its bridge is its drawbridge, and its road in a road.
+   let cls=d.type==='castle'?(role==='approach'?'road':role==='bridge'?'drawbridge':'castle'):ranks[classes[streets.class[i]]]||'street';
+   if(village&&cls==='main'&&d.type!=='network')cls='village';
+   const row={id:featureId(d.id,'streets',streets.serial[i]),kind:'street',class:cls};
    if(streets.flags[i]&1)row.stepped=true;
    out.push(row);
   }
   // Churches are the landmarks a district's own fabric holds.
   const kinds=chunk.enums['buildings.kind']||[],church=kinds.indexOf('church'),abbey=kinds.indexOf('abbey'),b=chunk.buildings;
-  if(church>=0||abbey>=0)for(let i=0;i<b.count;i++)if(b.kind[i]===church||b.kind[i]===abbey)out.push({id:featureId(d.id,'buildings',b.serial[i]),kind:'landmark',type:'temple'});
+  if(church>=0||abbey>=0)for(let i=0;i<b.count;i++)if(b.kind[i]===church||b.kind[i]===abbey)out.push({id:featureId(d.id,'buildings',b.serial[i]),kind:'landmark',type:medina&&b.kind[i]===church?'mosque':'temple'});
   // The gazetteer's inns and shops: an inn's sign, and every keeper's name.
   if(d.type!=='network'&&d.type!=='castle'&&trades<TRADES_MAX){
    const rows=tradeNameRows(chunk).slice(0,2*(TRADES_MAX-trades));
@@ -74,7 +100,11 @@ export function namedFeatures(doc,{districts=null}={}){
  for(const harbour of header.plan.harbours||[])out.push({id:String(harbour.id),kind:'quay'});
  const intent=fullIntent(header.intent);
  for(const plaza of intent.plazas)out.push({id:String(plaza.id),kind:'square'});
- for(const mark of intent.landmarks)out.push({id:String(mark.id),kind:'landmark',type:words(mark.kind)});
+ for(const mark of intent.landmarks){
+  // The medina style's central temple is its Friday mosque.
+  const type=medina&&mark.kind==='temple'&&String(mark.id).startsWith('style-walled-medina-')?'great mosque':words(mark.kind);
+  out.push({id:String(mark.id),kind:'landmark',type});
+ }
  // A painted district the engine split keeps its painted id for its name as well.
  const planned=new Set(header.plan.districts.map(d=>d.id));
  for(const d of intent.districts)if(Array.isArray(d.polygon)&&!planned.has(d.id))out.push({id:String(d.id),kind:'district',type:words(d.type)});
@@ -146,7 +176,7 @@ function token(){return document.querySelector('meta[name="atlas-session-token"]
 
 /**
  * Ask for names, in batches the endpoint takes. `where` is {worldId, placeId, region} for
- * a world's city, or {seed, tongue} for a blank one. Resolves to {names: {id: name},
+ * a world's city, or {seed, tongue, fits} for a blank one. Resolves to {names: {id: name},
  * tongue: {id, label, source}, families?}.
  */
 export async function requestNames(features,where,{signal}={}){
@@ -156,8 +186,10 @@ export async function requestNames(features,where,{signal}={}){
   const batch=features.slice(at,at+NAMES_PER_REQUEST);
   const world=!!where.worldId;
   const url=world?`/api/worlds/${encodeURIComponent(where.worldId)}/city-names`:'/api/city-names';
+  // A blank city with no tongue yet is named in the one its style and climate fit
+  // (world/city_names.py default_tongue): `fits` is {style, biome, temperature}.
   const body=world?{place_id:where.placeId,features:batch,...(where.region?{region:where.region}:{})}
-   :{features:batch,seed:where.seed>>>0,...(where.tongue?{tongue_id:where.tongue}:{})};
+   :{features:batch,seed:where.seed>>>0,...(where.tongue?{tongue_id:where.tongue}:{...(where.fits||{})})};
   const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-Atlas-Session':token()},body:JSON.stringify(body),signal});
   const answer=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(answer.error||t('The server answered {status}.',{status:response.status}));
@@ -166,4 +198,21 @@ export async function requestNames(features,where,{signal}={}){
   families=answer.families||families;
  }
  return {names,tongue,families};
+}
+
+/** What a blank city's recipe says of the tongue that fits it, for the names endpoint:
+    its style, and the climate it is farmed in (city-builder.js FARMING_CLIMATE). */
+export function tongueFits(recipe){
+ const settlement=recipe?.settlement||{},out={};
+ if(recipe?.cityStyle&&recipe.cityStyle!=='as-grown')out.style=String(recipe.cityStyle);
+ if(typeof settlement.biome==='string'&&settlement.biome)out.biome=settlement.biome;
+ if(Number.isFinite(settlement.temperature))out.temperature=settlement.temperature;
+ return out;
+}
+
+/** The features named first, so a great city's map shows its quarters, squares and
+    landmarks in its tongue while its thousands of streets are still being named: they
+    stood in English placeholders ("Fox Village") beside the streets named before them. */
+export function headlineFeatures(features){
+ return features.filter(row=>row.kind!=='street'&&row.kind!=='keeper'&&row.kind!=='inn');
 }

@@ -28135,9 +28135,9 @@ cheap|price	billig	bon marché	barato	barato	tanio
 fair|price	angemessen	correct	justo	justo	umiarkowanie
 dear|price	teuer	cher	caro	caro	drogo
 rare|price	selten	rare	escaso	escasso	rzadko
-Main street|street rank	Hauptstraße	Grand-rue	Calle mayor	Rua principal	Główna ulica
-Lane|street rank	Gasse	Ruelle	Callejuela	Travessa	Uliczka
-Alley|street rank	Durchgang	Venelle	Callejón	Beco	Zaułek
+Main street|street-rank	Hauptstraße	Grand-rue	Calle mayor	Rua principal	Główna ulica
+Lane|street-rank	Gasse	Ruelle	Callejuela	Travessa	Uliczka
+Alley|street-rank	Durchgang	Venelle	Callejón	Beco	Zaułek
 Planned for {people} {people|one:person|other:people}: the world’s roads meet there.	Geplant für {people} Menschen: Hier treffen sich die Straßen der Welt.	Prévue pour {people} {people|one:habitant|other:habitants} : les routes du monde s’y croisent.	Planificada para {people} {people|one:habitante|other:habitantes}: allí se cruzan los caminos del mundo.	Planeada para {people} {people|one:habitante|other:habitantes}: ali cruzam-se as estradas do mundo.	Zaplanowane dla {people} {people|one:mieszkańca|other:mieszkańców}: tu zbiegają się drogi świata.
 Across a line through the hub	Über eine Linie durch die Nabe	Par rapport à une ligne passant par le moyeu	Respecto a una línea que pasa por el centro	Em relação a uma linha que passa pelo centro	Względem linii przez środek
 Apply 1 edit to the disc?	1 Bearbeitung auf die Scheibe anwenden?	Appliquer 1 modification au disque ?	¿Aplicar 1 edición al disco?	Aplicar 1 edição ao disco?	Zastosować 1 zmianę na dysku?
@@ -40490,3 +40490,46 @@ Open a band to use the map tools and change the map’s appearance.	Öffne ein B
 Hex maps and Foundry modules.	Hexkarten und Foundry-Module.	Cartes hexagonales et modules Foundry.	Mapas hexagonales y módulos de Foundry.	Mapas hexagonais e módulos do Foundry.	Mapy heksagonalne i moduły Foundry.
 Set Name background to On to choose how solid it is.	Stelle Namenshintergrund auf An, um festzulegen, wie deckend er ist.	Réglez Fond des noms sur Activé pour choisir son opacité.	Pon Fondo de los nombres en Activado para elegir su opacidad.	Defina Fundo dos nomes como Ativado para escolher a sua opacidade.	Ustaw Tło nazw na Włączone, aby wybrać jego krycie.
 This map draws in one fixed look. Open a planet’s map to make its look your default.	Diese Karte wird in einem festen Stil gezeichnet. Öffne die Karte eines Planeten, um ihren Stil zu deinem Standard zu machen.	Cette carte est dessinée dans un style fixe. Ouvrez la carte d’une planète pour faire de son style votre style par défaut.	Este mapa se dibuja con un estilo fijo. Abre el mapa de un planeta para convertir su estilo en tu predeterminado.	Este mapa é desenhado num estilo fixo. Abra o mapa de um planeta para tornar o seu estilo a sua predefinição.	Ta mapa jest rysowana w jednym stałym stylu. Otwórz mapę planety, aby ustawić jej styl jako domyślny.
+Make up a new name for the city in its own tongue: a world’s place in its people’s, never one the world already has	Einen neuen Namen für die Stadt in ihrer eigenen Sprache erfinden: für einen Ort einer Welt in der Sprache seines Volkes, nie einen, den die Welt schon hat	Inventer un nouveau nom pour la ville dans sa propre langue : pour un lieu d’un monde, dans celle de son peuple, jamais un nom que le monde a déjà	Inventar un nombre nuevo para la ciudad en su propia lengua: para un lugar de un mundo, en la de su pueblo, nunca uno que el mundo ya tenga	Inventar um novo nome para a cidade na sua própria língua: para um lugar de um mundo, na do seu povo, nunca um que o mundo já tenha	Wymyśl nową nazwę miasta w jego własnym języku: dla miejsca ze świata w języku jego ludu, nigdy taką, którą świat już ma
+Temples and churches	Tempel und Kirchen	Temples et églises	Templos e iglesias	Templos e igrejas	Świątynie i kościoły
+How many temples, churches and churchyards the plan lays. None lays no temple, church, churchyard or abbey; a landmark you place yourself is still built.	Wie viele Tempel, Kirchen und Kirchhöfe der Plan anlegt. Keine legt weder Tempel, Kirche, Kirchhof noch Abtei an; ein Wahrzeichen, das du selbst setzt, wird trotzdem gebaut.	Combien de temples, d’églises et de cimetières paroissiaux le plan dispose. Aucun ne dispose ni temple, ni église, ni cimetière paroissial, ni abbaye ; un monument que vous placez vous-même est tout de même bâti.	Cuántos templos, iglesias y camposantos traza el plan. Ninguno no traza templo, iglesia, camposanto ni abadía; un monumento que coloques tú mismo se construye igualmente.	Quantos templos, igrejas e adros o plano traça. Nenhum não traça templo, igreja, adro nem abadia; um marco que coloque você mesmo é construído na mesma.	Ile świątyń, kościołów i przykościelnych cmentarzy wyznacza plan. Żadne nie wyznacza świątyni, kościoła, cmentarza przykościelnego ani opactwa; punkt orientacyjny postawiony przez ciebie i tak zostanie zbudowany.
+As the city would have them	So, wie die Stadt sie hätte	Comme la ville les aurait	Como la ciudad los tendría	Como a cidade os teria	Tak, jak miałoby je miasto
+Few: its principal temple	Wenige: nur der Haupttempel	Peu : son temple principal	Pocos: su templo principal	Poucos: o seu templo principal	Niewiele: tylko główna świątynia
+Road into the town	Straße in die Stadt	Route vers la ville	Camino a la ciudad	Estrada para a cidade	Droga do miasta
+Back lane	Hintergasse	Ruelle de derrière	Callejón trasero	Viela das traseiras	Tylna uliczka
+Ring road	Ringstraße	Boulevard circulaire	Ronda	Circular	Obwodnica
+Church	Kirche	Église	Iglesia	Igreja	Kościół
+Barn	Scheune	Grange	Granero	Celeiro	Stodoła
+Mill	Mühle	Moulin	Molino	Moinho	Młyn
+Hall	Halle	Salle	Salón	Salão	Hala
+Works	Werkstätten	Ateliers	Talleres	Oficinas	Warsztaty
+Chapel	Kapelle	Chapelle	Capilla	Capela	Kaplica
+Stable	Stall	Écurie	Establo	Estábulo	Stajnia
+Abbey	Abtei	Abbaye	Abadía	Abadia	Opactwo
+Mosque	Moschee	Mosquée	Mezquita	Mesquita	Meczet
+Houses	Häuser	Maisons	Casas	Casas	Domy
+Garden	Garten	Jardin	Jardín	Jardim	Ogród
+Craftsmen	Handwerker	Artisans	Artesanos	Artesãos	Rzemieślnicy
+Gentry	Landadel	Notables	Hidalguía	Fidalguia	Szlachta
+Manor	Herrenhaus	Manoir	Casa señorial	Solar	Dwór
+Slum	Elendsviertel	Taudis	Barrio pobre	Bairro pobre	Slumsy
+Crofts	Kleinbauernstellen	Clos	Huertos	Courelas	Zagrody
+Shambles	Fleischbänke	Boucheries	Mataderos	Talhos	Jatki
+Tannery	Gerberei	Tannerie	Curtiduría	Curtume	Garbarnia
+Suburb	Vorstadt	Faubourg	Arrabal	Arrabalde	Przedmieście
+Estate	Landgut	Domaine	Finca	Quinta	Posiadłość
+Civic buildings	Öffentliche Gebäude	Bâtiments publics	Edificios públicos	Edifícios públicos	Budynki publiczne
+Gabled	Satteldach	À pignon	A dos aguas	De duas águas	Dwuspadowy
+Hipped	Walmdach	En croupe	A cuatro aguas	De quatro águas	Czterospadowy
+Round a courtyard	Um einen Hof	Autour d’une cour	Alrededor de un patio	Em volta de um pátio	Wokół dziedzińca
+Thatch	Stroh	Chaume	Paja	Colmo	Strzecha
+Clay tile	Ziegel	Tuile	Teja	Telha	Dachówka
+Wooden shingle	Holzschindeln	Bardeaux de bois	Tejamanil	Telhas de madeira	Gont
+Canvas|roof-material	Segeltuch	Toile	Lona	Lona	Płótno
+Way through the castle	Weg durch die Burg	Chemin à travers le château	Camino a través del castillo	Caminho através do castelo	Droga przez zamek
+A new name could not be made: {error}	Es konnte kein neuer Name gebildet werden: {error}	Aucun nouveau nom n’a pu être créé : {error}	No se pudo crear un nombre nuevo: {error}	Não foi possível criar um novo nome: {error}	Nie udało się utworzyć nowej nazwy: {error}
+Named it {name}. Generate city plans it under this name.	Sie heißt jetzt {name}. Stadt erzeugen plant sie unter diesem Namen.	Elle s’appelle désormais {name}. Générer la ville la planifie sous ce nom.	Ahora se llama {name}. Generar ciudad la planifica con este nombre.	Chama-se agora {name}. Gerar cidade planeia-a com este nome.	Nazywa się teraz {name}. Wygeneruj miasto zaplanuje je pod tą nazwą.
+Named it {name}.	Sie heißt jetzt {name}.	Elle s’appelle désormais {name}.	Ahora se llama {name}.	Chama-se agora {name}.	Nazywa się teraz {name}.
+In {district}	In {district}	Dans {district}	En {district}	Em {district}	W: {district}
+Make up a new name for it in the city’s own tongue	Einen neuen Namen in der eigenen Sprache der Stadt erfinden	Inventer un nouveau nom dans la propre langue de la ville	Inventar un nombre nuevo en la propia lengua de la ciudad	Inventar um novo nome na própria língua da cidade	Wymyśl nową nazwę w języku miasta
+Choose temples and churches as the city would have them, few or none.	Wähle Tempel und Kirchen so, wie die Stadt sie hätte, wenige oder keine.	Choisissez des temples et églises comme la ville les aurait, peu ou aucun.	Elige templos e iglesias como la ciudad los tendría, pocos o ninguno.	Escolha templos e igrejas como a cidade os teria, poucos ou nenhum.	Wybierz świątynie i kościoły tak, jak miałoby je miasto, niewiele albo wcale.

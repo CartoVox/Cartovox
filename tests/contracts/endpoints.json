@@ -185,6 +185,7 @@
     "GET /api/worlds/{world_id}/meaning",
     "GET /api/worlds/{world_id}/mountain-guide",
     "GET /api/worlds/{world_id}/multitrack-timeline",
+    "GET /api/worlds/{world_id}/name-forge",
     "GET /api/worlds/{world_id}/names",
     "GET /api/worlds/{world_id}/names/by-meaning",
     "GET /api/worlds/{world_id}/nation-brief",

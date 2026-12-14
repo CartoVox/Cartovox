@@ -210,7 +210,7 @@ function attempt(archetype,radius,seed,context){
  // A castle's ground on a hill town's top is open, kept for it; the market goes below.
  const onCastle=b=>{let ring=0,all=0;b.ring.forEach((p,k)=>{const l=dist(p,b.ring[(k+1)%b.ring.length]);all+=l;if(b.streets?.[k]?.role==='castle-ring')ring+=l;});return all>0&&ring>=all*.6;};
  const castleGround=keep?blocks.filter(onCastle):[];
- assignWards(castleGround.length?blocks.filter(b=>!castleGround.includes(b)):blocks,{population:context.population,anchors,water:shorePoints,slumShare:context.slumShare,districts:context.districts,temple:context.temple,goods:context.goods,hamlet:context.hamlet,
+ assignWards(castleGround.length?blocks.filter(b=>!castleGround.includes(b)):blocks,{population:context.population,anchors,water:shorePoints,slumShare:context.slumShare,districts:context.districts,temple:context.temple,templeMax:context.templeMax,goods:context.goods,hamlet:context.hamlet,
   flow:runLength>1?[run[0]/runLength,run[1]/runLength]:null});
  for(const b of castleGround){b.ward='green';b.dCore=0;b.castleGround=true;}
  const wards=context.wards;
@@ -338,8 +338,10 @@ export function planTown(recipe,options={}){
   stretch:options.stretch||null,
   keep:options.keep||null,
   // A town asked for no temple has no churchyard block for one (a village always has its
-  // church; a hamlet goes to the next village's).
-  temple:!hamlet&&(village||b.temple!==false),
+  // church; a hamlet goes to the next village's). Temples and churches (b.faith) has the
+  // last word: none raises no church even in a village, few the principal one alone.
+  temple:b.faith!=='none'&&!hamlet&&(village||b.temple!==false),
+  ...(b.faith==='few'?{templeMax:1}:{}),
   // A village's houses are cottages, each detached in its garden (tunedWards).
   wards:tunedWards(plan,{village}),
   buildingForms:!!options.buildingForms,

@@ -124,7 +124,8 @@ export async function castleCity({recipe,name=null,site=null,terrain=null,style=
    blocks.push({id:i,ring:part.polygon,ward:BLOCK_WARD[part.kind]});
   }else if(BUILDING_KINDS.has(part.kind)&&part.polygon){
    const angle=Number(props.angle)||0;
-   buildings.push({ring:part.polygon,ranges:[roofRange(part.polygon,angle)],angle,kind:part.kind,
+   // A castle in a city with no temples (Temples and churches: none) keeps no chapel: a hall.
+   buildings.push({ring:part.polygon,ranges:[roofRange(part.polygon,angle)],angle,kind:part.kind==='chapel'&&recipe.settlement?.faith==='none'?'hall':part.kind,
     storeys:Math.max(1,Math.min(8,Math.round((Number(props.height_m)||STOREY_M*2)/STOREY_M))),roof:part.kind==='tower'||part.kind==='keep'?'flat':'gable'});
   }
  });

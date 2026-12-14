@@ -40,7 +40,10 @@ def post_blank_city_names(body: Body) -> JsonResponse:
     from world.city_names import blank_city_names
     try:
         return JsonResponse(blank_city_names(body.get('features'), seed=body.get('seed', 0),
-                                             tongue_id=body.get('tongue_id') or None))
+                                             tongue_id=body.get('tongue_id') or None,
+                                             style=body.get('style') or None,
+                                             biome=body.get('biome') or None,
+                                             temperature=body.get('temperature')))
     except (ValueError, TypeError, KeyError) as error:
         return _failure(error)
 

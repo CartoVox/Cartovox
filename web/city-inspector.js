@@ -45,8 +45,25 @@ export function createInspector(container,ctx){
  /* A name is the city's (names.json, keyed by id), whatever is named: the labels on the
     map and the world's gazetteer read it there. Renaming never plans anything again. */
  const nameOf=id=>ctx.names()?.[id]||'';
- function nameField(id,label){
-  container.append(ui.field(t('Name'),ui.text({value:nameOf(id),label,onChange:v=>editor.run({type:'feature.name',id,name:v},t('Rename'))})));
+ function nameField(id,label,fresh=null){
+  const input=ui.text({value:nameOf(id),label,onChange:v=>editor.run({type:'feature.name',id,name:v},t('Rename'))});
+  if(fresh&&ctx.newName){
+   // New name: a fresh name in the city's tongue, one click; a typed name is never
+   // replaced without it.
+   const row=document.createElement('span');row.className='city-inline';
+   const button=ui.button(t('New name'),async()=>{
+    if(editor.busy)return;
+    button.disabled=true;
+    let name='';
+    try{name=await ctx.newName({id,...fresh});}
+    catch(error){ctx.say?.(t('A new name could not be made: {error}',{error:error.message||String(error)}));}
+    button.disabled=false;
+    if(name)await editor.run({type:'feature.name',id,name},t('Rename'));
+   },{title:t('Make up a new name for it in the city’s own tongue')});
+   button.disabled=!!editor.busy;
+   row.append(input,button);
+   container.append(ui.field(t('Name'),row));
+  }else container.append(ui.field(t('Name'),input));
   if(nameOf(id))container.append(ui.check(t('Keep this name when the city’s names are drawn again'),ctx.lockedName(id),
    v=>editor.run({type:'feature.name',id,locked:v},v?t('Keep a name'):t('Free a name'))));
  }
@@ -61,7 +78,7 @@ export function createInspector(container,ctx){
   const change=(changes,label)=>authored
    ?set('districts',sel.id,changes,label)
    :editor.run({type:'intent.add',collection:'districts',item:{id:sel.id,type:planned?.type&&planned.type!=='town'?planned.type:'residential',pattern:'auto',density:1,locked:false,...changes}},label);
-  nameField(sel.id,t('District name'));
+  nameField(sel.id,t('District name'),{kind:'district',type:authored?.type||planned?.type||null});
   container.append(ui.field(t('Type'),ui.select([...(!authored?[{id:'',label:t('As planned')}]:[]),...DISTRICT_TYPES.map(x=>({id:x.id,label:t(x.label)}))],authored?.type||'',v=>{
    if(v)change({type:v,pattern:authored?.pattern||DISTRICT_TYPE[v].pattern},t('Make it {type}',{type:t(DISTRICT_TYPE[v].label)}));
   })));
@@ -214,7 +231,7 @@ export function createInspector(container,ctx){
  function feature(sel,intent){
   const info=ctx.featureDetails(sel.id);
   if(!info){heading(t('Nothing here'));return;}
-  heading(info.title,sel.id);
+  heading(info.title,info.districtName?t('In {district}',{district:info.districtName}):null);
   figures(info.rows);
   nameField(sel.id,t('Name'));
   if(info.lockable){
