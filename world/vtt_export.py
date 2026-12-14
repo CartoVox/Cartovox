@@ -48,6 +48,19 @@ DEFAULT_GRID = "5ft"
 #: what Dungeondraft writes.
 DEFAULT_PIXELS_PER_GRID = 100
 
+#: The pixels a square a saved scene's picture can be drawn at (the Export
+#: panel's "Pixels per square"), and the one it starts on: 140 is sharp on a
+#: tabletop zoomed in on a fight without making a 40-square scene a 30 MB
+#: file.
+SCENE_PIXELS_CHOICES = (70, 100, 140, 200, 256)
+DEFAULT_SCENE_PIXELS = 140
+
+#: The longest side of a scene's tabletop picture. Past it the picture is
+#: drawn at fewer pixels a square (an even number, never under 20), and the
+#: export says so: a 16K picture is already a gigabyte to hold while drawn,
+#: and more than any tabletop will load.
+MAX_PICTURE_SIDE = 16384
+
 #: Footprints that stop an arrow and a line of sight.
 BLOCKING_KINDS = frozenset({
     "house", "temple", "citadel", "hall", "market", "shanty", "windmill",
@@ -80,9 +93,29 @@ FORGE_LIGHT_COLOR = "ffb06a40"
 MAX_FEATURES = 50_000
 
 #: A scene shape at least this tall, in metres, blocks sight: eye height. A
-#: lower one (a table, a low wall, a hedge) blocks a body and not a view, so it
-#: goes with the tabletop's objects, like a settlement's fences.
+#: lower one (a low wall, a hedge, a barrel) blocks a body and not a view, so
+#: it goes with the tabletop's objects, like a settlement's fences.
 EYE_LEVEL_M = 1.5
+
+#: Furniture from the stamp library lower than this, in metres (a chair, a
+#: stool, a table, a bed, a chest), is not an obstacle a tabletop wall should
+#: stand for: a fighter steps round a chair or vaults a table, and fenced
+#: with walls a tavern became a thousand of them in Foundry, most shorter
+#: than a finger. It stays in the picture. Three feet is a table's height.
+LOOSE_FURNITURE_M = 0.95
+
+#: The stamp-library shelf whose low pieces are loose furniture
+#: (world/map_objects.py BATTLE_SYMBOLS ``group``). A low altar, well or
+#: sarcophagus on the dungeon and outdoor shelves still blocks movement.
+LOOSE_GROUPS = frozenset({"furniture"})
+
+#: A low obstacle's outline is simplified to within this fraction of a
+#: square: a round table drawn with 32 sides is a movement wall of eight.
+OBSTACLE_TOLERANCE_SQUARES = 0.12
+
+#: Foundry's wall restrictions (CONST.WALL_SENSE_TYPES and
+#: WALL_MOVEMENT_TYPES): none, or normal.
+FOUNDRY_NONE, FOUNDRY_NORMAL = 0, 20
 
 #: Ground that slows a walker, as Foundry V13's difficult terrain: a Region
 #: with the ``modifyMovementCost`` behaviour, costing this many times as
@@ -259,6 +292,43 @@ def _shift(features, metres, min_x, min_y):
     return convert
 
 
+def whole_squares(span: float) -> int:
+    """The whole squares a span of so many squares takes up: a 40-square
+    sheet is 40, not the 41 its last rounding error would round up to."""
+    return max(1, math.ceil(round(float(span), 6)))
+
+
+def fit_picture(image_png: bytes, span: Tuple[float, float], squares: Tuple[int, int],
+                density: int) -> bytes:
+    """A map picture exactly ``squares`` x ``density`` pixels, as the tabletop
+    will lay its walls.
+
+    The picture covers the map's own extent, ``span`` squares across and
+    down; a picture already the exact size is kept byte for byte. Otherwise
+    it is scaled, the same in both directions, until the extent is ``span``
+    x ``density`` pixels, and the part of the last row and column of squares
+    past the extent is left clear.
+    """
+    import io
+
+    from PIL import Image
+
+    target = (int(squares[0]) * density, int(squares[1]) * density)
+    with Image.open(io.BytesIO(image_png)) as handle:
+        if handle.size == target:
+            return image_png
+        drawn = (max(1, min(target[0], round(span[0] * density))),
+                 max(1, min(target[1], round(span[1] * density))))
+        picture = handle.convert("RGBA")
+    if picture.size != drawn:
+        picture = picture.resize(drawn, Image.LANCZOS)
+    sheet = Image.new("RGBA", target, (0, 0, 0, 0))
+    sheet.paste(picture, (0, 0))
+    out = io.BytesIO()
+    sheet.save(out, format="PNG")
+    return out.getvalue()
+
+
 def _image_width(image_png: bytes) -> int:
     """The width of a PNG, without decoding the whole thing."""
     from PIL import Image
@@ -341,17 +411,21 @@ def universal_vtt(geojson: Dict[str, Any], *, grid: Any = DEFAULT_GRID,
             "shadows": True,
         })
 
-    squares_x = math.ceil((max_x - min_x) / metres)
-    squares_y = math.ceil((max_y - min_y) / metres)
+    span_x, span_y = (max_x - min_x) / metres, (max_y - min_y) / metres
+    squares_x, squares_y = whole_squares(span_x), whole_squares(span_y)
 
     # When an image comes with the map, its own width decides the density.
     # Declaring 100 pixels a square over a 2,048-pixel render of a 436-square
     # village would not misplace a single wall -- both are in grid units -- but
     # it would describe a sharpness the file does not contain, and every
-    # importer would upscale to match the claim.
+    # importer would upscale to match the claim. The picture is then made
+    # exactly the squares times that density (fit_picture): an importer lays
+    # the walls at square x density, so a picture a few pixels off that
+    # carries every wall up to half a square off what it draws.
     density = int(pixels_per_grid)
     if image_png:
-        density = max(1, round(_image_width(image_png) / max(squares_x, 1)))
+        density = max(1, round(_image_width(image_png) / max(span_x, 1e-9)))
+        image_png = fit_picture(image_png, (span_x, span_y), (squares_x, squares_y), density)
 
     document: Dict[str, Any] = {
         "format": 0.3,
@@ -410,25 +484,31 @@ def foundry_scene(geojson: Dict[str, Any], *, name: str = "",
     feet = metres / 0.3048
     metric = abs(metres - round(metres)) < 1e-6 and metres in (1.0, 2.0)
 
+    # A wall blocks movement, sight, light and sound; a low obstacle (a
+    # fence, a barrel, a low wall) only movement, so a token sees and is lit
+    # over it. Foundry V11 and later name the sight restriction ``sight``
+    # (it was ``sense``); the module's V12 copy reads the same keys.
+    blocking = {"move": FOUNDRY_NORMAL, "sight": FOUNDRY_NORMAL,
+                "sound": FOUNDRY_NORMAL, "light": FOUNDRY_NORMAL}
+    low = {"move": FOUNDRY_NORMAL, "sight": FOUNDRY_NONE,
+           "sound": FOUNDRY_NONE, "light": FOUNDRY_NONE}
     walls = []
-    for line, door in ((document["line_of_sight"], 0),
-                       (document["objects_line_of_sight"], 0)):
+    for line, restricts in ((document["line_of_sight"], blocking),
+                            (document["objects_line_of_sight"], low)):
         for ring in line:
             for start, end in zip(ring, ring[1:]):
-                walls.append({
-                    "c": [round(start["x"] * scale, 2), round(start["y"] * scale, 2),
-                          round(end["x"] * scale, 2), round(end["y"] * scale, 2)],
-                    "move": 20, "sense": 20, "sound": 20, "light": 20,
-                    "door": door, "ds": 0,
-                })
+                segment = [round(start["x"] * scale, 2), round(start["y"] * scale, 2),
+                           round(end["x"] * scale, 2), round(end["y"] * scale, 2)]
+                if segment[:2] == segment[2:]:
+                    continue
+                walls.append({"c": segment, **restricts, "door": 0, "ds": 0})
     for portal in document["portals"]:
         first, second = portal["bounds"]
         door, state = FOUNDRY_DOORS[portal.get("state", "closed")]
         walls.append({
             "c": [round(first["x"] * scale, 2), round(first["y"] * scale, 2),
                   round(second["x"] * scale, 2), round(second["y"] * scale, 2)],
-            "move": 20, "sense": 20, "sound": 20, "light": 20,
-            "door": door, "ds": state,
+            **blocking, "door": door, "ds": state,
         })
 
     lights = []
@@ -446,19 +526,23 @@ def foundry_scene(geojson: Dict[str, Any], *, name: str = "",
             },
         })
 
-    pieces = table(squares["x"] * scale, squares["y"] * scale, scale,
-                   round(metres if metric else feet, 3)) if table else {}
     width, height = squares["x"] * scale, squares["y"] * scale
+    # What the scene places in percent of its sheet (tokens, drawings, notes,
+    # hotspots) is placed on the sheet, which can stop short of the last
+    # whole square: a 3:2 sheet of 40 squares is 26 2/3 squares down.
+    origin = extent if extent is not None else _extent(_features(geojson))
+    sheet_w = (origin[2] - origin[0]) / metres * scale
+    sheet_h = (origin[3] - origin[1]) / metres * scale
+    pieces = table(sheet_w, sheet_h, scale, round(metres if metric else feet, 3)) if table else {}
     notes = [{
-        "x": round(min(width - 1, pin["x"] / 100 * width), 2),
-        "y": round(min(height - 1, pin["y"] / 100 * height), 2),
+        "x": round(min(width - 1, pin["x"] / 100 * sheet_w), 2),
+        "y": round(min(height - 1, pin["y"] / 100 * sheet_h), 2),
         "text": str(pin["label"])[:80], "entryId": None,
         "texture": {"src": "icons/svg/book.svg"}, "iconSize": 32, "fontSize": 24,
         "flags": {"cartovox": {"hotspot": pin.get("id", ""), "leads_to": str(pin.get("text") or ""),
                                **({"body": str(pin["body"])} if pin.get("body") else {}),
                                **({"shown": True} if pin.get("shown") else {})}},
     } for pin in [*pins, *pieces.get("notes", [])]]
-    origin = extent if extent is not None else _extent(_features(geojson))
     regions = foundry_regions(regions_m, _shift(None, metres, origin[0], origin[1]), scale, width, height)
     regions += pieces.get("regions", [])
     return {
@@ -494,7 +578,7 @@ def scene_features(appearance: Dict[str, Any]):
     lamps, when its lighting is on. Returns the features, the sheet's extent,
     one grid square in metres, and the lights.
     """
-    from .map_objects import effective, geometry, transform_points
+    from .map_objects import SYMBOLS, effective, geometry, transform_points
     from .map_scene import ratio
     from .scene_height import metres_per_unit
 
@@ -527,20 +611,37 @@ def scene_features(appearance: Dict[str, Any]):
         tall_m = float(item.get("height") or 0.0) * unit_m
         if not item["visible"] or tall_m <= 0:
             continue
+        symbol = SYMBOLS.get(item["kind"]) or {}
+        if symbol.get("group") in LOOSE_GROUPS and tall_m < LOOSE_FURNITURE_M:
+            # A chair, a stool, a table: in the picture, not a wall.
+            continue
         kind = "wall" if tall_m >= EYE_LEVEL_M else "fence"
+        tolerance = OBSTACLE_TOLERANCE_SQUARES * square_m
         if item["kind"] == "art":
             # Artwork has no outline of its own; its footprint stands for it.
             corners = metres(transform_points(item, [[-1, -1], [1, -1], [1, 1], [-1, 1]], width, height))
             runs = [corners + [corners[0]]]
+        elif item["kind"] not in DRAWN_KINDS:
+            # A stamp stands along its outline, not along every line drawn
+            # inside it (a bookshelf's shelves, a barrel's hoops). A low one
+            # is the box it stands in, which is all a body bumps into.
+            outline = _hull([point for points, _spec in geometry(item, width, height)
+                             for point in metres(points)])
+            if kind == "fence" and len(outline) > 4:
+                outline = _box(outline)
+            else:
+                outline = _simplify(outline + outline[:1], tolerance)[:-1]
+            runs = [outline + outline[:1]] if len(outline) >= 2 else []
         else:
-            # Every drawn line of the shape, a symbol's included: a straight
-            # line stands along itself, not as the square it would fill.
+            # Every drawn line of the shape: a straight line stands along
+            # itself, not as the square it would fill. Curves keep their
+            # shape to within a few centimetres, not their 64 sides.
             runs = []
             for points, spec in geometry(item, width, height):
                 ring = metres(points)
                 if spec.get("closed") and ring:
                     ring.append(ring[0])
-                runs.append(ring)
+                runs.append(_simplify(ring, tolerance))
         for ring in runs:
             if len(ring) >= 2:
                 features.append({"type": "Feature",
@@ -558,6 +659,90 @@ def scene_features(appearance: Dict[str, Any]):
             (0.0, 0.0, width_m, height_m), square_m, lights)
 
 
+#: The scene shapes drawn by hand rather than stamped from the library: each
+#: of their lines is the author's (world/map_objects.py SYMBOLS).
+DRAWN_KINDS = frozenset({"rectangle", "ellipse", "path", "polygon", "line", "art"})
+
+
+def _hull(points: Sequence[Sequence[float]]) -> List[List[float]]:
+    """The convex hull of some points, anticlockwise, not closed."""
+    unique = sorted({(float(x), float(y)) for x, y in points})
+    if len(unique) <= 2:
+        return [list(point) for point in unique]
+
+    def turn(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    lower: List[Tuple[float, float]] = []
+    for point in unique:
+        while len(lower) >= 2 and turn(lower[-2], lower[-1], point) <= 0:
+            lower.pop()
+        lower.append(point)
+    upper: List[Tuple[float, float]] = []
+    for point in reversed(unique):
+        while len(upper) >= 2 and turn(upper[-2], upper[-1], point) <= 0:
+            upper.pop()
+        upper.append(point)
+    return [list(point) for point in lower[:-1] + upper[:-1]]
+
+
+def _box(hull: Sequence[Sequence[float]]) -> List[List[float]]:
+    """The smallest rectangle round a convex hull, its four corners."""
+    best = None
+    for index, start in enumerate(hull):
+        end = hull[(index + 1) % len(hull)]
+        length = math.hypot(end[0] - start[0], end[1] - start[1])
+        if length <= 1e-9:
+            continue
+        ux, uy = (end[0] - start[0]) / length, (end[1] - start[1]) / length
+        along = [point[0] * ux + point[1] * uy for point in hull]
+        across = [-point[0] * uy + point[1] * ux for point in hull]
+        area = (max(along) - min(along)) * (max(across) - min(across))
+        if best is None or area < best[0]:
+            best = (area, ux, uy, min(along), max(along), min(across), max(across))
+    if best is None:
+        return [list(point) for point in hull]
+    _area, ux, uy, a0, a1, c0, c1 = best
+    return [[a * ux - c * uy, a * uy + c * ux] for a, c in ((a0, c0), (a1, c0), (a1, c1), (a0, c1))]
+
+
+def _simplify(run: Sequence[Sequence[float]], tolerance: float) -> List[List[float]]:
+    """A run of points with every point dropped that lies within
+    ``tolerance`` of the line its neighbours keep (Douglas-Peucker). A
+    closed run (last point the first) stays closed."""
+    points = [list(point) for point in run]
+    if len(points) <= 2 or tolerance <= 0:
+        return points
+    if points[0] == points[-1]:
+        # A ring: split it at the point farthest from its start, so each
+        # half has two fixed ends.
+        far = max(range(1, len(points) - 1),
+                  key=lambda i: math.hypot(points[i][0] - points[0][0], points[i][1] - points[0][1]))
+        first = _simplify(points[:far + 1], tolerance)
+        second = _simplify(points[far:], tolerance)
+        return first[:-1] + second
+    keep = [False] * len(points)
+    keep[0] = keep[-1] = True
+    stack = [(0, len(points) - 1)]
+    while stack:
+        lo, hi = stack.pop()
+        (ax, ay), (bx, by) = points[lo], points[hi]
+        length = math.hypot(bx - ax, by - ay)
+        worst, at = -1.0, -1
+        for index in range(lo + 1, hi):
+            px, py = points[index]
+            if length > 1e-12:
+                gap = abs((bx - ax) * (ay - py) - (ax - px) * (by - ay)) / length
+            else:
+                gap = math.hypot(px - ax, py - ay)
+            if gap > worst:
+                worst, at = gap, index
+        if worst > tolerance:
+            keep[at] = True
+            stack += [(lo, at), (at, hi)]
+    return [point for point, kept in zip(points, keep) if kept]
+
+
 def _sheet(appearance: Dict[str, Any]):
     """A scene's sheet: its editor units across and down, and its metres."""
     from .map_scene import ratio
@@ -568,6 +753,104 @@ def _sheet(appearance: Dict[str, Any]):
     square_m = float(scene["cell_size"]) * metres_per_unit(scene)
     width_m = float(scene["columns"]) * square_m
     return 1000.0, 1000.0 * down / across, width_m, width_m * down / across
+
+
+def scene_squares(appearance: Dict[str, Any]) -> Tuple[Tuple[float, float], Tuple[int, int]]:
+    """A scene sheet's size in its own squares, ``(across, down)``, and the
+    whole squares a tabletop map of it takes up."""
+    from .scene_height import metres_per_unit
+
+    scene = appearance["scene"]
+    _width, _height, width_m, height_m = _sheet(appearance)
+    square_m = float(scene["cell_size"]) * metres_per_unit(scene)
+    span = (width_m / square_m, height_m / square_m)
+    return span, (whole_squares(span[0]), whole_squares(span[1]))
+
+
+def scene_pixels(appearance: Dict[str, Any], wanted: Any = DEFAULT_SCENE_PIXELS, *,
+                 side: int = MAX_PICTURE_SIDE, area: int | None = None) -> int:
+    """The pixels a square a scene's tabletop picture is drawn at: the
+    ``wanted`` ones, or as many as keep the picture within ``side`` pixels a
+    side (and ``area`` pixels in all, where a tabletop limits that too). An
+    even number, so the scene's renderer draws its width exactly."""
+    try:
+        wanted = int(wanted)
+    except (TypeError, ValueError):
+        raise ValueError("Choose the pixels a square as a whole number") from None
+    if not 20 <= wanted <= 512:
+        raise ValueError("Pixels per grid square must be between 20 and 512")
+    _span, (across, down) = scene_squares(appearance)
+    fits = min(wanted, int(side) // max(across, down))
+    if area:
+        fits = min(fits, int(math.sqrt(area / (across * down))))
+    fits -= fits % 2
+    return max(20, fits)
+
+
+def _flat_sheet(folder: Any, plan_data: Dict[str, Any]):
+    """A scene drawn by Render Studio and flattened, whatever its size: a
+    sheet too wide for one image per layer is flattened a tile at a time."""
+    import tempfile
+
+    from PIL import Image
+
+    from . import render_studio
+
+    with tempfile.TemporaryDirectory(prefix="cartovox-vtt-picture-") as scratch:
+        manifest = render_studio.render(str(folder), scratch, plan=plan_data)
+        if not manifest.get("tiled"):
+            return render_studio.flatten(manifest, scratch)
+        size = (manifest["resolution"]["width"], manifest["resolution"]["height"])
+        sheet = Image.new("RGBA", size, (0, 0, 0, 0))
+        for index, tile in enumerate(manifest["tiles"]):
+            layers = [{**layer, "file": layer["tiles"][index]} for layer in manifest["layers"]]
+            part = render_studio.flatten({**manifest, "tiled": False, "layers": layers}, scratch)
+            sheet.paste(part, (tile["x"], tile["y"]))
+            part.close()
+        return sheet
+
+
+def scene_picture(folder: Any, settings: Dict[str, Any], appearance: Dict[str, Any],
+                  pixels_per_grid: int, *, marks=None, whole: bool = True) -> bytes:
+    """A saved scene's tabletop picture: exactly its whole squares times
+    ``pixels_per_grid`` pixels, drawn from the saved composition on the
+    server (not the editor's 1K preview), so every wall, door and light an
+    exporter places at square x pixels lands on what the picture draws.
+
+    ``settings`` is the composition's saved settings and ``appearance`` the
+    one to draw (a floor, or the doors as drawn). ``marks(png)``, when
+    given, draws the table's pen strokes and marked areas on the sheet
+    before the last part-square is added (they are placed in percent of the
+    sheet). A sheet that stops short of a whole square (a 3:2 sheet of 40
+    squares is 26 2/3 down) is padded clear to the square's edge, unless
+    ``whole`` is false (Atlas calibrates its grid on the sheet itself).
+    """
+    import io
+
+    from PIL import Image
+
+    from . import render_studio
+
+    density = int(pixels_per_grid)
+    span, squares = scene_squares(appearance)
+    drawn = (max(1, round(span[0] * density)), max(1, round(span[1] * density)))
+    # Render Studio sizes a scene by its long edge, an even number of pixels
+    # from 256 up; the sheet comes back within a pixel of ``drawn``.
+    long_edge = max(256, max(drawn))
+    long_edge += long_edge % 2
+    options = {key: value for key, value in settings.items() if key not in ("resolution", "plan")}
+    options["appearance"] = appearance
+    plan_data = render_studio.plan(str(folder), resolution=long_edge, **options)
+    sheet = _flat_sheet(folder, plan_data)
+    if sheet.size != drawn:
+        sheet = sheet.resize(drawn, Image.LANCZOS)
+    out = io.BytesIO()
+    sheet.save(out, format="PNG")
+    sheet.close()
+    png = out.getvalue()
+    if marks is not None:
+        png = marks(png)
+    return fit_picture(png, span, squares, density) if whole else png
 
 
 def scene_regions(appearance: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -700,12 +983,17 @@ def scene_motion(appearance: Dict[str, Any], regions=None) -> Dict[str, Any]:
     return {"flames": flames[:200], "water": water[:200]}
 
 
-def scene_plan(appearance: Dict[str, Any]) -> Dict[str, Any]:
-    """What a tabletop would receive from a scene, counted before it is written."""
+def scene_plan(appearance: Dict[str, Any], pixels_per_grid: Any = DEFAULT_SCENE_PIXELS) -> Dict[str, Any]:
+    """What a tabletop would receive from a scene, counted before it is
+    written, and the picture it would get at ``pixels_per_grid``."""
     geojson, extent, square_m, lights = scene_features(appearance)
     kinds = [feature["properties"]["kind"] for feature in geojson["features"]]
     regions = scene_regions(appearance)
+    _span, squares = scene_squares(appearance)
+    pixels = scene_pixels(appearance, pixels_per_grid)
     return {
+        "picture": {"pixels_per_grid": pixels, "asked": int(pixels_per_grid),
+                    "width": squares[0] * pixels, "height": squares[1] * pixels},
         "grid_metres": round(square_m, 4),
         # A square grid's columns × rows name a tabletop picture
         # (scene-studio.js); a hex or gridless scene's squares only count.
@@ -717,7 +1005,9 @@ def scene_plan(appearance: Dict[str, Any]) -> Dict[str, Any]:
                    "areas": sum(row["cost"] == 1 for row in regions)},
         "animate": scene_motion(appearance, regions),
         "note": ("Shapes with a height of at least 1.5 m block sight; lower ones block movement "
-                 "only; flat shapes are floor. Give a shape a height in the scene editor to make "
+                 "only; flat shapes are floor. Tables, chairs, stools, beds and other furniture "
+                 "under 1 m stay in the picture and are not walls. Give a shape a height in the "
+                 "scene editor to make "
                  "it a wall. Place a Door across each opening you leave in a wall; it is "
                  "exported closed, open, locked or secret, as you set it. In Foundry, water, mud, "
                  "rubble, webs, bushes and areas named for undergrowth, snow or the like are difficult "
@@ -732,7 +1022,7 @@ def _slug(name: str) -> str:
 
 def filename(name: str, kind: str) -> str:
     """A download name a file system and a tabletop will both accept."""
-    ending = {"atlas": "atlas-collection.zip", "dd2vtt": "dd2vtt", "foundry_zip": "foundry.zip",
+    ending = {"atlas": "atlas-collection.zip", "dd2vtt": "dd2vtt", "foundry_zip": "foundry.zip", "picture": "png",
               "floors_zip": "floors.zip", "fgu": "fgu.mod", "owlbear": "owlbear.zip",
               "roll20": "roll20.zip"}.get(kind, "json")
     return f"{_slug(name)}.{ending}"

@@ -106,6 +106,11 @@ def _norm_wall_segments(walls: Sequence[Mapping[str, Any]]) -> List[Dict[str, An
         elif isinstance(row.get("c"), (list, tuple)) and len(row["c"]) == 4:
             x1, y1, x2, y2 = [round(float(v), 2) for v in row["c"]]
             door_code = int(row.get("door") or 0)
+            if not door_code and not row.get("sight", row.get("sense", 20)) and not row.get("light", 20):
+                # A Foundry wall that blocks movement only (a barrel, a low
+                # wall): these tabletops' walls all block sight, so a token
+                # would be blind behind a barrel. It stays in the picture.
+                continue
             ds_code = int(row.get("ds") or 0)
             kind = "door" if door_code == 1 else ("secret" if door_code == 2 else "wall")
             out.append({

@@ -265,7 +265,12 @@ def test_a_scenes_hotspots_become_foundry_map_notes():
     scene = foundry_scene(_hamlet(), pins=[dict(id="h1", label="Old well", x=50, y=100, text="The cellar")])
     note, = scene["notes"]
     assert note["text"] == "Old well" and note["entryId"] is None
-    assert note["x"] == scene["width"] / 2 and note["y"] == scene["height"] - 1
+    # Placed on the sheet (the map's extent), which can stop short of the
+    # last whole square; never off the scene.
+    from world.vtt_export import _extent
+    x0, _y0, x1, _y1 = _extent(_hamlet()["features"])
+    assert note["x"] == pytest.approx((x1 - x0) / 1.524 * 100 / 2, abs=.01)
+    assert note["y"] <= scene["height"] - 1
     assert note["flags"]["cartovox"] == {"hotspot": "h1", "leads_to": "The cellar"}
     assert foundry_scene(_hamlet())["notes"] == []
 
@@ -303,7 +308,18 @@ def test_the_route_offers_all_tabletop_formats_and_a_plan():
               / "actions.py").read_text(encoding="utf-8")
     assert '"/api/vtt-export", post_vtt_export' in source
     # 1.0.2 adds Fantasy Grounds Unity, Owlbear Rodeo and Roll20 (e9934035a).
-    assert '{"dd2vtt", "foundry", "atlas", "plan", "fgu", "owlbear", "roll20"}' in source
+    assert '{"dd2vtt", "foundry", "atlas", "plan", "fgu", "owlbear", "roll20", "picture"}' in source
+
+
+def _foundry_json(result):
+    """The scene.json of a Foundry module the route answered."""
+    import base64
+    import io
+    import json as jsonlib
+    import zipfile
+    assert result.status == 200, result.body
+    archive = zipfile.ZipFile(io.BytesIO(base64.b64decode(result.body["data_url"].split(",", 1)[1])))
+    return jsonlib.loads(archive.read(next(n for n in archive.namelist() if n.endswith("/scene.json"))))
 
 
 def _scene_appearance(objects, lights=(), lighting=False, **scene):
@@ -397,9 +413,9 @@ def test_a_foundry_scene_carries_the_tables_tokens_and_areas(tmp_path, monkeypat
     act(identifier, "token", token=dict(name="Aldra", label="Aldra", kind="party", x=25, y=25, visible=True))
     act(identifier, "template", template=dict(shape="circle", x=50, y=50, to_x=60, to_y=50))
     act(identifier, "template", template=dict(shape="cone", x=25, y=25, to_x=25, to_y=45))
-    result = post_vtt_export({"format": "foundry", "scene_id": identifier, "table_drawings": True, "table_notes": True}, {}, {})
-    assert result.status == 200
-    scene = jsonlib.loads(base64.b64decode(result.body["data_url"].split(",", 1)[1]))
+    result = post_vtt_export({"format": "foundry", "scene_id": identifier, "table_drawings": True, "table_notes": True,
+                              "pixels_per_grid": 20}, {}, {})
+    scene = _foundry_json(result)
     ogre, aldra = scene["tokens"]
     size = scene["grid"]["size"]
     assert ogre["hidden"] is True and ogre["disposition"] == -1 and aldra["disposition"] == 1
@@ -430,8 +446,9 @@ def test_a_foundry_scene_carries_the_tables_drawings_notes_and_marked_areas(tmp_
     act(identifier, "template", template=dict(shape="circle", x=50, y=50, to_x=60, to_y=50, label="Difficult terrain"))
     act(identifier, "template", template=dict(shape="line", x=20, y=80, to_x=40, to_y=80, label="Fire"))
     act(identifier, "template", template=dict(shape="cone", x=20, y=20, to_x=30, to_y=20))
-    result = post_vtt_export({"format": "foundry", "scene_id": identifier, "table_drawings": True, "table_notes": True}, {}, {})
-    scene = jsonlib.loads(base64.b64decode(result.body["data_url"].split(",", 1)[1]))
+    result = post_vtt_export({"format": "foundry", "scene_id": identifier, "table_drawings": True, "table_notes": True,
+                              "pixels_per_grid": 20}, {}, {})
+    scene = _foundry_json(result)
     width, height = scene["width"], scene["height"]
     (stroke,) = scene["drawings"]
     assert stroke["shape"]["type"] == "p" and stroke["strokeColor"] == "#ff0000"
@@ -448,11 +465,6 @@ def test_a_foundry_scene_carries_the_tables_drawings_notes_and_marked_areas(tmp_
     assert fire["name"] == "Fire" and fire["behaviors"] == [] and fire["shapes"][0]["type"] == "polygon"
     assert all(row["behaviors"] == [] for row in for_foundry_v12(scene)["regions"])
     # In the module, a note shown to the players opens a journal they may read.
-    picture = io.BytesIO()
-    Image.new("RGB", (64, 32), "#806040").save(picture, "PNG")
-    image_url = "data:image/png;base64," + base64.b64encode(picture.getvalue()).decode()
-    result = post_vtt_export({"format": "foundry", "scene_id": identifier, "image_data_url": image_url,
-                              "table_drawings": True, "table_notes": True}, {}, {})
     archive = zipfile.ZipFile(io.BytesIO(base64.b64decode(result.body["data_url"].split(",", 1)[1])))
     content = jsonlib.loads(archive.read(next(n for n in archive.namelist() if n.endswith("/content.json"))))
     journals = {row["name"]: row for row in content["journals"]}
@@ -568,11 +580,13 @@ def test_a_foundry_scene_with_its_picture_sets_its_own_background(tmp_path, monk
     from world import scene_projects as scenes
     monkeypatch.setattr(scenes, "data_root", lambda: tmp_path)
     identifier = scenes.create("Crypt of Ash")["id"]
+    # The editor's preview, if a page still sends one, is not the picture:
+    # the scene is drawn on the server at its squares times the pixels asked.
     picture = io.BytesIO()
     Image.new("RGB", (64, 32), "#806040").save(picture, "PNG")
     image_url = "data:image/png;base64," + base64.b64encode(picture.getvalue()).decode()
     result = post_vtt_export({"format": "foundry", "scene_id": identifier, "name": "Crypt of Ash",
-                              "image_data_url": image_url}, {}, {})
+                              "image_data_url": image_url, "pixels_per_grid": 20}, {}, {})
     assert result.status == 200
     assert result.body["name"] == "crypt-of-ash.foundry.zip"
     archive = zipfile.ZipFile(io.BytesIO(base64.b64decode(result.body["data_url"].split(",", 1)[1])))
@@ -595,20 +609,20 @@ def test_a_foundry_scene_with_its_picture_sets_its_own_background(tmp_path, monk
     scene = content["scenes"][0]["document"]
     source = scene["background"]["src"]
     assert source.startswith(f"modules/{module_id}/maps/crypt-of-ash-") and source.endswith(".png")
-    # The picture is in the module at exactly the path the scene names.
-    assert archive.read(source.removeprefix("modules/")) == picture.getvalue()
+    # The picture is in the module at exactly the path the scene names, and
+    # is exactly the scene's size: its squares times its grid.
+    with Image.open(io.BytesIO(archive.read(source.removeprefix("modules/")))) as drawn:
+        assert drawn.size == (scene["width"], scene["height"]) != (64, 32)
+    assert scene["width"] % scene["grid"]["size"] == 0 and scene["grid"]["size"] == 20
+    assert result.body["pixels_per_grid"] == 20
     assert scene["_id"].isalnum() and len(scene["_id"]) == 16
     assert jsonlib.loads(archive.read(f"{module_id}/scene.json"))["background"]["src"] == source
     assert "Data/modules" in archive.read(f"{module_id}/README.txt").decode()
     # The same scene exported again is the same module, so it updates in place.
     again = post_vtt_export({"format": "foundry", "scene_id": identifier, "name": "Crypt of Ash",
-                             "image_data_url": image_url}, {}, {})
+                             "pixels_per_grid": 20}, {}, {})
     archive = zipfile.ZipFile(io.BytesIO(base64.b64decode(again.body["data_url"].split(",", 1)[1])))
     assert {name.split("/", 1)[0] for name in archive.namelist()} == {module_id}
-    # Without a picture the scene is the plain JSON it always was.
-    plain = post_vtt_export({"format": "foundry", "scene_id": identifier}, {}, {})
-    assert plain.body["name"].endswith(".json")
-    assert jsonlib.loads(base64.b64decode(plain.body["data_url"].split(",", 1)[1]))["background"] == {}
 
 
 def test_a_foundry_scene_modules_notes_open_their_own_journals():
@@ -704,8 +718,8 @@ def test_the_foundry_module_keeps_its_compatibility_and_ships_a_v12_scene():
                                                 ("roll20", "roll20-dynamic-lighting.js", '"walls": [\n')])
 def test_a_saved_scene_exports_for_fantasy_grounds_owlbear_and_roll20(tmp_path, monkeypatch, kind, member, wall):
     # Scene Studio's own walls, doors and pins reach the three newer tabletops
-    # (UI audit 2.7), drawn to the scale of the picture it sends, whatever
-    # its width: the picture is fitted to whole squares.
+    # (UI audit 2.7), on the scene's picture drawn on the server at its
+    # squares times the pixels asked (CS-1): whatever picture a page sends.
     import base64
     import io
     import zipfile
@@ -723,7 +737,7 @@ def test_a_saved_scene_exports_for_fantasy_grounds_owlbear_and_roll20(tmp_path, 
     act(scene["id"], "pin", pin=dict(title="Trapdoor", text="Under the rug", x=70, y=20))
     picture = io.BytesIO()
     Image.new("RGB", (1003, 1003), (40, 40, 40)).save(picture, format="PNG")
-    body = {"format": kind, "scene_id": scene["id"], "table_notes": True,
+    body = {"format": kind, "scene_id": scene["id"], "table_notes": True, "pixels_per_grid": 20,
             "image_data_url": "data:image/png;base64," + base64.b64encode(picture.getvalue()).decode("ascii")}
     result = post_vtt_export(body, {}, {})
     assert result.status == 200, result.body
@@ -733,8 +747,6 @@ def test_a_saved_scene_exports_for_fantasy_grounds_owlbear_and_roll20(tmp_path, 
         pictures = [Image.open(io.BytesIO(archive.read(name))).size for name in archive.namelist()
                     if name.endswith((".png", ".webp"))]
     # The wall and the table's pinned note went with the picture, and the
-    # picture was fitted to the scene's 40 squares.
+    # picture is the scene's 40 squares at 20 pixels (Roll20's at its 70).
     assert "Trapdoor" in text and wall in text
-    assert len(pictures) == 1 and pictures[0][0] % 40 == 0 and pictures[0][0] == pictures[0][1]
-    # A scene without its picture says so rather than exporting a blank map.
-    assert post_vtt_export({"format": kind, "scene_id": scene["id"]}, {}, {}).status == 400
+    assert pictures == [(2800, 2800) if kind == "roll20" else (800, 800)]

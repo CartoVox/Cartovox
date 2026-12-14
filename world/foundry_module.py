@@ -509,9 +509,9 @@ def build(world_dir):
     # Saved linked encounter maps retain their own grid, authored geometry
     # and pins. Render only the saved composition; never run terrain or
     # refinement simulation as a side effect of an export.
-    from . import map_documents, render_studio, scene_projects
+    from . import map_documents, scene_projects
     from .scene_hotspots import read_folder
-    from .vtt_export import foundry_scene, scene_features, scene_regions
+    from .vtt_export import foundry_scene, scene_features, scene_picture, scene_regions
     scene_stamps = []
     linked = scene_projects.listing(world_id=identity[0])['scenes']
     for item in linked:
@@ -541,13 +541,9 @@ def build(world_dir):
             document['grid']['type'] = 0
             if appearance['scene']['grid'] == 'hex':
                 warnings.append(f"{item['name']}: the drawn hex grid is retained; Foundry's interactive grid is disabled")
-        with tempfile.TemporaryDirectory(prefix='cartovox-foundry-scene-') as scratch:
-            target = Path(scratch) / 'scene.png'
-            options = {key: value for key, value in settings.items() if key != 'resolution'}
-            render_studio.preview(str(folder), str(target), width=document['width'], **options)
-            data = target.read_bytes()
-        with Image.open(io.BytesIO(data)) as image:
-            document['width'], document['height'] = image.size
+        # Exactly the scene's whole squares at its pixels a square, as its
+        # walls are laid (world/vtt_export.py scene_picture).
+        data = scene_picture(folder, settings, settings['appearance'], pixels)
         key = 'scene:' + item['id']
         exported = add_map(key, item['name'], data, scene=document)
         journals.append(_journal(key, item['name'], '<p>Saved encounter map from CartoVox.</p>'))

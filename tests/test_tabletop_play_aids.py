@@ -261,12 +261,10 @@ def test_table_drawings_and_notes_reach_universal_vtt_and_atlas(library):
     act(identifier, 'draw', drawing=dict(points=[[10, 50], [90, 50]], color='#ff0000', width=6))
     act(identifier, 'pin', pin=dict(title='Carved warning', text='Turn back', x=25, y=75, shown=True))
     act(identifier, 'pin', pin=dict(title='Trap', text='Pit under the rug', x=50, y=50))
-    picture = io.BytesIO()
-    Image.new('RGB', (200, 200), '#808080').save(picture, 'PNG')
-    image = 'data:image/png;base64,' + base64.b64encode(picture.getvalue()).decode()
 
+    # The picture is the scene drawn on the server (CS-1), here at 20 pixels a square.
     def export(kind, **extra):
-        result = post_vtt_export(dict(format=kind, scene_id=identifier, image_data_url=image, **extra), {}, {})
+        result = post_vtt_export(dict(format=kind, scene_id=identifier, pixels_per_grid=20, **extra), {}, {})
         assert result.status == 200, result.body
         return result.body
 
@@ -276,12 +274,14 @@ def test_table_drawings_and_notes_reach_universal_vtt_and_atlas(library):
     plain = export('dd2vtt')
     assert 'extra' not in plain
     with Image.open(io.BytesIO(base64.b64decode(json.loads(decoded(plain['data_url']))['image']))) as untouched:
-        assert untouched.getpixel((100, 100)) == (128, 128, 128)
+        middle = (untouched.width // 2, untouched.height // 2)
+        red, green, blue = untouched.convert('RGB').getpixel(middle)
+        assert not (red > 200 and green < 60 and blue < 60)
     marked = export('dd2vtt', table_drawings=True, table_notes=True)
     uvtt = json.loads(decoded(marked['data_url']))
     # The stroke is in the picture, red across the middle, as the players saw it.
     with Image.open(io.BytesIO(base64.b64decode(uvtt['image']))) as drawn:
-        red, green, blue = drawn.getpixel((100, 100))
+        red, green, blue = drawn.convert('RGB').getpixel(middle)
         assert red > 200 and green < 60 and blue < 60
     [beside] = marked['extra']
     assert beside['name'] == marked['name'].removesuffix('.dd2vtt') + '.notes.json'
@@ -297,9 +297,13 @@ def test_table_drawings_and_notes_reach_universal_vtt_and_atlas(library):
         names = archive.namelist()
         scene = json.loads(next(archive.read(name) for name in names if name.endswith('.atlasmap')))['state']
         texts = [archive.read(name).decode() for name in names if '/notes/note-' in name]
+        [picture] = [name for name in names if name.endswith('.png')]
+        with Image.open(io.BytesIO(archive.read(picture))) as sheet:
+            width, height = sheet.size
     [stroke] = [row for row in scene['objects']['drawings'].values() if row['id'].startswith('table-drawing-')]
-    assert stroke['kind'] == 'drawing' and stroke['color'] == '#ff0000' and stroke['width'] == 3
-    assert stroke['points'] == [dict(x=20, y=100), dict(x=180, y=100)]
+    assert stroke['kind'] == 'drawing' and stroke['color'] == '#ff0000' and stroke['width'] == round(6 * width / 400)
+    assert stroke['points'] == [dict(x=pytest.approx(width / 10), y=pytest.approx(height / 2)),
+                                dict(x=pytest.approx(width * .9), y=pytest.approx(height / 2))]
     pins = {row['label']: row for row in scene['objects']['pins'].values()}
     assert pins['Carved warning']['gmOnly'] is False and pins['Trap']['gmOnly'] is True
     assert any('Pit under the rug' in text for text in texts)

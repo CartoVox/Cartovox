@@ -505,39 +505,20 @@ def post_world_canvas_export(body: Body, _params: Mapping[str, str],
                          "data_url": f"data:{mime};base64," + base64.b64encode(data).decode("ascii")})
 
 
-def scene_vtt_pack(kind: str, folder: Any, geojson: Any, image: bytes | None, *, name: str, grid: Any,
-                   extent: Any, lights: Any, table_drawings: bool, table_notes: bool) -> bytes:
+def scene_vtt_pack(kind: str, folder: Any, geojson: Any, image: bytes, *, name: str, grid: Any,
+                   extent: Any, lights: Any, pixels: int, table_notes: bool) -> bytes:
     """A saved scene as a Fantasy Grounds Unity module, an Owlbear Rodeo pack
     or a Roll20 pack.
 
-    The picture sets the scale: each grid square is as many of its pixels as
-    fit across the scene, and the picture is fitted to whole squares, so the
-    walls, doors, lights and pins land where the picture draws them.
+    ``image`` is the scene's picture at exactly its whole squares times
+    ``pixels`` (world/vtt_export.py scene_picture), so the walls, doors,
+    lights and pins land where the picture draws them.
     """
-    import io
-
-    from PIL import Image
-
     from world import tabletop
     from world.room_key import foundry_pins
     from world.scene_hotspots import read_folder as read_hotspots
     from world.vtt_export import foundry_scene
     from world.vtt_exporters import fgu_module, owlbear_pack, roll20_pack
-    if not image:
-        raise ValueError(Text("Supply the map image as a PNG data URL"))
-    if table_drawings:
-        from world.tabletop_invite import with_marks
-        image = with_marks(image, tabletop.read(folder.name))
-    # The scene's size in squares, read at the smallest square the exporters take.
-    smallest = 20
-    squares = foundry_scene(geojson, name=name, grid=grid, pixels_per_grid=smallest, extent=extent)
-    across, down = max(1, int(squares["width"]) // smallest), max(1, int(squares["height"]) // smallest)
-    with Image.open(io.BytesIO(image)) as picture:
-        pixels = min(512, max(smallest, round(picture.width / across)))
-        if picture.size != (across * pixels, down * pixels):
-            fitted = io.BytesIO()
-            picture.convert("RGBA").resize((across * pixels, down * pixels), Image.LANCZOS).save(fitted, format="PNG")
-            image = fitted.getvalue()
     pins = [dict(id=pin["id"], label=pin["label"], x=pin["x"], y=pin["y"],
                  text=(pin.get("destination") or pin.get("target") or pin.get("source_target") or {}).get("name") or "")
             for pin in read_hotspots(folder)["pins"] if pin["document"] == "composition"]
@@ -568,7 +549,7 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
                                   filename, foundry_bundle, foundry_scene, plan, universal_vtt)
 
     kind = str(body.get("format") or "dd2vtt")
-    if kind not in {"dd2vtt", "foundry", "atlas", "plan", "fgu", "owlbear", "roll20"}:
+    if kind not in {"dd2vtt", "foundry", "atlas", "plan", "fgu", "owlbear", "roll20", "picture"}:
         return JsonResponse(
             error_body(Text("Choose Universal VTT, Foundry, Atlas VTT, Fantasy Grounds Unity, Owlbear Rodeo or Roll20")), 400)
     geojson = body.get("geojson")
@@ -595,16 +576,26 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
         if body.get("scene_id") is not None:
             # A saved scene: its own grid square is the tabletop's, its whole
             # canvas is the map, and its walls are the shapes tall enough.
+            # Its picture is drawn here from the saved composition at the
+            # pixels a square asked for (70 to 256, 140 unless chosen), so
+            # the picture is exactly its squares x pixels and every wall an
+            # exporter lays at square x pixels lands on the wall it draws.
+            # A picture the editor sends is not used: it was its 1K preview.
             from world import map_documents, scene_projects
             from world.cartography import DEFAULTS
             from world.map_scene import clean as clean_scene
-            from world.vtt_export import scene_features, scene_plan
+            from world.vtt_export import (DEFAULT_SCENE_PIXELS, scene_features, scene_picture,
+                                          scene_pixels, scene_plan)
             folder = scene_projects.resolve(str(body.get("scene_id")))
             settings = map_documents.read_document(folder, "composition")["settings"]
             appearance = {**DEFAULTS, **(settings.get("appearance") or {})}
             appearance["scene"] = clean_scene(appearance["scene"])
+            wanted = body.get("pixels_per_grid") or DEFAULT_SCENE_PIXELS
             if kind == "plan":
-                return JsonResponse(scene_plan(appearance))
+                return JsonResponse(scene_plan(appearance, wanted))
+            # Atlas reads pictures up to 8K and 32 million pixels.
+            pixels = (scene_pixels(appearance, wanted, side=8192, area=32_000_000) if kind == "atlas"
+                      else scene_pixels(appearance, wanted))
             # Doors stand as the table left them (open, closed, locked or
             # found secret) unless the author asks for them as drawn.
             doors = str(body.get("doors") or "played")
@@ -622,8 +613,27 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
             # natively. Each goes only when its box is ticked.
             table_drawings, table_notes = bool(body.get("table_drawings")), bool(body.get("table_notes"))
             from world import tabletop
-            if kind == "atlas":
+
+            def picture(shown: dict[str, Any], level: int | None = None, marked: bool = False,
+                        whole: bool = True) -> bytes:
+                """The scene as ``shown``, at the export's pixels a square."""
+                marks = None
+                if marked and table_drawings:
+                    from functools import partial
+
+                    from world.tabletop_invite import with_marks
+                    state = tabletop.read(folder.name) if level is None else tabletop.read(folder.name, floor=level)
+                    marks = partial(lambda table, png: with_marks(png, table), state)
+                return scene_picture(folder, settings, shown, pixels, marks=marks, whole=whole)
+            if kind == "picture":
+                # The battle map picture alone (Owlbear Rodeo, Roll20): whole
+                # squares, named for them by the page.
+                document = picture(drawn)
+            elif kind == "atlas":
                 from world import atlas_vtt, atlas_vtt_import
+                # Atlas calibrates its grid to the picture's own width, so
+                # the picture is the sheet itself, not padded to whole squares.
+                image = picture(drawn, whole=False)
                 rig = appearance.get('lighting') or {}
                 lights = [dict(x=item['x'] / 100 * extent[2], y=item['y'] / 100 * extent[3],
                                radius_m=item['radius'] / 100 * extent[2], color=item['color'],
@@ -651,22 +661,10 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
                     note='Square grids are calibrated. Hex grids remain gridless; configure against the background.'))
             elif kind == "dd2vtt" and body.get("every_floor"):
                 # One map per floor, each drawn here with the scene showing it.
-                import tempfile
-                from world import render_studio
                 from world.vtt_export import every_floor
 
-                def picture(level: int) -> bytes:
-                    options = {key: value for key, value in settings.items() if key != "resolution"}
-                    options["appearance"] = {**drawn, "scene": {**drawn["scene"], "level": level}}
-                    with tempfile.TemporaryDirectory(prefix="cartovox-floor-") as scratch:
-                        target = os.path.join(scratch, "floor.png")
-                        render_studio.preview(str(folder), target, width=1600, **options)
-                        with open(target, "rb") as handle:
-                            drawing = handle.read()
-                    if table_drawings:
-                        from world.tabletop_invite import with_marks
-                        drawing = with_marks(drawing, tabletop.read(folder.name, floor=level))
-                    return drawing
+                def floor_picture(level: int) -> bytes:
+                    return picture({**drawn, "scene": {**drawn["scene"], "level": level}}, level, marked=True)
                 played = None
                 if doors == "played":
                     def played(level: int, shown: dict[str, Any]) -> dict[str, Any]:
@@ -674,15 +672,12 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
 
                 def pinned(level: int, size: Any) -> dict[str, Any] | None:
                     return tabletop.uvtt_notes(folder.name, size, floor=level)
-                document = every_floor(drawn, picture, name, int(pixels), doors=played,
+                document = every_floor(drawn, floor_picture, name, pixels, doors=played,
                                        notes=pinned if table_notes else None)
                 kind = "floors_zip"
             elif kind == "dd2vtt":
-                if table_drawings and image:
-                    from world.tabletop_invite import with_marks
-                    image = with_marks(image, tabletop.read(folder.name))
-                document = universal_vtt(geojson, grid=grid, pixels_per_grid=int(pixels),
-                                         image_png=image, extent=extent, lights_m=lights)
+                document = universal_vtt(geojson, grid=grid, pixels_per_grid=pixels,
+                                         image_png=picture(drawn, marked=True), extent=extent, lights_m=lights)
                 pinned = tabletop.uvtt_notes(folder.name, document["resolution"]["map_size"]) if table_notes else None
                 if pinned:
                     beside = json.dumps(pinned, ensure_ascii=False, indent=1).encode()
@@ -693,8 +688,9 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
                 # scene as Foundry reads it: its walls and doors (as left in
                 # play or as drawn), its lamps, and its hotspots and numbered
                 # rooms (with the table's notes, when ticked) as pins.
-                document = scene_vtt_pack(kind, folder, geojson, image, name=name, grid=grid, extent=extent,
-                                          lights=lights, table_drawings=table_drawings, table_notes=table_notes)
+                document = scene_vtt_pack(kind, folder, geojson, picture(drawn, marked=True), name=name,
+                                          grid=grid, extent=extent, lights=lights, pixels=pixels,
+                                          table_notes=table_notes)
             else:
                 # The scene's tabletop goes with it: tokens and placed areas,
                 # and its hotspots as map notes.
@@ -706,28 +702,29 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
                 from world.room_key import foundry_pins
                 pins += foundry_pins(folder.name)
                 from world.vtt_export import scene_regions
-                document = foundry_scene(geojson, name=name, grid=grid, pixels_per_grid=int(pixels),
+                document = foundry_scene(geojson, name=name, grid=grid, pixels_per_grid=pixels,
                                          extent=extent, lights_m=lights, pins=pins,
                                          regions_m=scene_regions(appearance),
                                          table=lambda *size: tabletop.foundry_pieces(
                                              folder.name, *size, drawings=table_drawings, notes=table_notes))
-                if image:
-                    # The scene's picture goes with it, as its background,
-                    # in a one-scene module the game master unzips into modules;
-                    # an animated battle map, when one is sent, plays instead.
-                    video = None
-                    moving = str(body.get("video_data_url") or "")
-                    if moving:
-                        header, _, encoded = moving.partition(",")
-                        if header not in ("data:video/webm;base64",):
-                            return JsonResponse(error_body(Text("Supply the animated map as a WebM data URL")), 400)
-                        try:
-                            video = base64.b64decode(encoded, validate=True)
-                        except binascii.Error:
-                            return JsonResponse(error_body(Text("The animated map is not valid base64")), 400)
-                    document = foundry_bundle(document, image, name, folder.name, video=video)
-                    kind = "foundry_zip"
+                # The scene's picture goes with it, as its background, in a
+                # one-scene module the game master unzips into modules; an
+                # animated battle map, when one is sent, plays instead.
+                video = None
+                moving = str(body.get("video_data_url") or "")
+                if moving:
+                    header, _, encoded = moving.partition(",")
+                    if header not in ("data:video/webm;base64",):
+                        return JsonResponse(error_body(Text("Supply the animated map as a WebM data URL")), 400)
+                    try:
+                        video = base64.b64decode(encoded, validate=True)
+                    except binascii.Error:
+                        return JsonResponse(error_body(Text("The animated map is not valid base64")), 400)
+                document = foundry_bundle(document, picture(drawn), name, folder.name, video=video)
+                kind = "foundry_zip"
             mime = "application/json"
+        elif kind == "picture":
+            raise ValueError(Text("Only a saved scene is drawn as a battle map picture here"))
         elif kind == "plan":
             return JsonResponse(plan(geojson, grid=grid))
         elif kind == 'atlas':
@@ -774,14 +771,19 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
     except (TypeError, ValueError, KeyError) as exc:
         return JsonResponse(error_body(exc), 400)
 
-    data = document if kind in ('atlas', 'foundry_zip', 'floors_zip', 'fgu', 'owlbear', 'roll20') else json.dumps(document, ensure_ascii=False, allow_nan=False).encode()
+    data = document if kind in ('atlas', 'foundry_zip', 'floors_zip', 'fgu', 'owlbear', 'roll20', 'picture') else json.dumps(document, ensure_ascii=False, allow_nan=False).encode()
     if kind in ('atlas', 'foundry_zip', 'floors_zip', 'fgu', 'owlbear', 'roll20'):
         mime = 'application/zip'
+    if kind == 'picture':
+        mime = 'image/png'
     return JsonResponse({
         "name": filename(name, kind),
         "format": kind,
         "bytes": len(data),
         "data_url": f"data:{mime};base64," + base64.b64encode(data).decode("ascii"),
+        # A scene's picture is drawn at these pixels a square: the ones asked
+        # for, or fewer where the picture would pass its size limit.
+        **({"pixels_per_grid": pixels} if body.get("scene_id") is not None else {}),
         **({"extra": extra} if extra else {}),
     })
 
