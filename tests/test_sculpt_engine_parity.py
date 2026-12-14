@@ -871,3 +871,16 @@ def test_sheet_brush_stops_at_a_cut_out_disc_rim():
     expected = _python(grid, elevation, [op])
     assert expected[inside].any() and not expected[~inside].any()
     np.testing.assert_allclose(_browser(grid, elevation, [op]), expected, atol=TOLERANCE_M, rtol=0)
+
+
+@pytest.mark.parametrize("look", ["volcanic", "skerries", "atolls", "fragments"])
+@pytest.mark.parametrize("follow", ["arc", "line", "cluster"])
+def test_every_archipelago_look_and_follow_is_the_same_family_in_both_engines(look, follow):
+    _assert_same([{
+        "mode": "archipelago",
+        "path": [{"lat": 10, "lon": -30}, {"lat": 16, "lon": -5},
+                 {"lat": 12, "lon": 25}],
+        "count": 6, "min_size_km": 80, "max_size_km": 180,
+        "spacing": 1.1, "follow": follow, "look": look,
+        "shelf_amount": 0.7, "seed": 41,
+    }])

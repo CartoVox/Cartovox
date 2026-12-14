@@ -3755,6 +3755,182 @@
   }
 
   /* ---------------------------------------------------------------------
+     The Archipelago brush (world/archipelago.py): one record produces a
+     seeded family of ordinary Island outlines, then joins their shelves. */
+  const ARCH_FOLLOWS = ['arc', 'line', 'cluster'];
+  const ARCH_LOOKS = ['volcanic', 'skerries', 'atolls', 'fragments'];
+  const ARCH_ALIASES = {
+    volcanic_arc: 'volcanic', 'volcanic-arc': 'volcanic',
+    drowned: 'skerries', drowned_coast: 'skerries', skerry: 'skerries',
+    atoll: 'atolls', coral: 'atolls',
+    fragment: 'fragments', continental: 'fragments',
+  };
+  const ARCH_DEFAULTS = {
+    volcanic: { count: 7, min: 60, max: 180, shelf: 0.55 },
+    skerries: { count: 20, min: 24, max: 60, shelf: 0.7 },
+    atolls: { count: 10, min: 32, max: 80, shelf: 0.7 },
+    fragments: { count: 6, min: 70, max: 200, shelf: 0.45 },
+  };
+  const archHash = (seed, i, k) => stampHash(i, k, seed);
+  function archKm(lat1, lon1, lat2, lon2, radiusKm) {
+    const p1 = lat1 * DEG, p2 = lat2 * DEG;
+    const dp = p2 - p1, dl = (lon2 - lon1) * DEG;
+    const a = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+    return 2 * radiusKm * Math.asin(Math.sqrt(Math.min(1, Math.max(0, a))));
+  }
+  function archDestination(lat, lon, east, north, radiusKm) {
+    const phi = lat * DEG, distance = Math.hypot(east, north) / radiusKm;
+    const azimuth = Math.atan2(east, north);
+    const sinLat = clip(Math.sin(phi) * Math.cos(distance)
+      + Math.cos(phi) * Math.sin(distance) * Math.cos(azimuth), -1, 1);
+    const outLat = Math.asin(sinLat);
+    const outLon = lon * DEG + Math.atan2(Math.sin(azimuth) * Math.sin(distance) * Math.cos(phi),
+      Math.cos(distance) - Math.sin(phi) * sinLat);
+    return [outLat / DEG, (((outLon / DEG + 180) % 360) + 360) % 360 - 180];
+  }
+  function archAlong(a, b, t) {
+    const lat1 = a[0], lon1 = a[1], lat2 = b[0], lon2 = b[1];
+    let step = lon2 - lon1;
+    while (step > 180) step -= 360;
+    while (step < -180) step += 360;
+    const lon = lon1 + step * t;
+    return [lat1 + (lat2 - lat1) * t, (((lon + 180) % 360) + 360) % 360 - 180];
+  }
+  function archPathSample(points, t, radiusKm) {
+    if (points.length === 1) return points[0];
+    const lengths = [];
+    let total = 0;
+    for (let i = 0; i + 1 < points.length; i += 1) {
+      const d = archKm(points[i][0], points[i][1], points[i + 1][0], points[i + 1][1], radiusKm);
+      lengths.push(d); total += d;
+    }
+    if (total <= 1e-9) return archAlong(points[0], points[points.length - 1], t);
+    let aim = Math.max(0, Math.min(1, t)) * total;
+    for (let i = 0; i < lengths.length; i += 1) {
+      if (aim <= lengths[i] || i === lengths.length - 1) {
+        return archAlong(points[i], points[i + 1], lengths[i] > 1e-9 ? aim / lengths[i] : 0);
+      }
+      aim -= lengths[i];
+    }
+    return points[points.length - 1];
+  }
+  function archCentroid(points) {
+    const lat = points.reduce((sum, p) => sum + p[0], 0) / points.length;
+    const first = points[0][1], lons = [];
+    for (const p of points) {
+      let step = p[1] - first;
+      while (step > 180) step -= 360;
+      while (step < -180) step += 360;
+      lons.push(first + step);
+    }
+    let lon = lons.reduce((sum, value) => sum + value, 0) / lons.length;
+    lon = ((((lon + 180) % 360) + 360) % 360) - 180;
+    return [lat, lon];
+  }
+  function archipelagoParams(op) {
+    const raw = op && op.polygon != null ? op.polygon : (op && (op.path ?? op.points));
+    if (!Array.isArray(raw) || !raw.length) throw new Error(t('An archipelago needs a stroke path or painted area'));
+    const points = raw.map(point => {
+      const lat = Number(point?.lat), lon = Number(point?.lon);
+      if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
+        throw new Error(t('An archipelago point must lie at latitude -90 to 90 and longitude -180 to 180'));
+      }
+      return [lat, lon];
+    });
+    let look = String(op.look ?? op.origin_look ?? op.origin ?? 'volcanic').trim().toLowerCase().replace(/ /g, '_');
+    look = ARCH_ALIASES[look] || look;
+    if (!ARCH_LOOKS.includes(look)) throw new Error(t('An archipelago origin look is volcanic, skerries, atolls or fragments'));
+    const defaults = ARCH_DEFAULTS[look];
+    const follow = String(op.follow ?? 'arc').trim().toLowerCase();
+    if (!ARCH_FOLLOWS.includes(follow)) throw new Error(t('An archipelago follows the stroke as an arc, line or cluster'));
+    const density = numberIn(op.density, 0.5, 0, 1);
+    const count = op.count == null ? Math.max(1, Math.round(4 + 12 * density))
+      : Math.round(Number(op.count));
+    if (!(count >= 1 && count <= 80)) throw new Error(t('An archipelago has 1 to 80 islands'));
+    const low = numberIn(op.min_size_km ?? op.size_min_km, defaults.min, 4, 800);
+    const high = numberIn(op.max_size_km ?? op.size_max_km, defaults.max, 4, 800);
+    if (high < low) throw new Error(t('An archipelago largest island cannot be smaller than its smallest'));
+    const spacing = numberIn(op.spacing, 1, 0.1, 4);
+    const shelfAmount = numberIn(op.shelf_amount ?? op.shelf, defaults.shelf, 0, 1);
+    const shelfM = op.shelf_m == null
+      ? -(80 + 300 * (1 - shelfAmount)) * (shelfAmount > 0 ? 1 : 0)
+      : -numberIn(op.shelf_m, 240, 20, 1200);
+    const seed = (Math.trunc(Number(op.seed ?? 1)) >>> 0);
+    return { points, look, follow, count, minSize: low, maxSize: high, spacing,
+      shelfAmount, shelfM, seed };
+  }
+  function archGenerate(op, radiusKm) {
+    const params = archipelagoParams(op);
+    const { points, look, follow, count, spacing, minSize, maxSize, seed } = params;
+    const [latC, lonC] = archCentroid(points);
+    let clusterReach = 0;
+    for (const p of points) clusterReach = Math.max(clusterReach, archKm(p[0], p[1], latC, lonC, radiusKm));
+    if (points.length === 1) clusterReach = Math.max(minSize, maxSize) * 2;
+    const islands = [];
+    for (let index = 0; index < count; index += 1) {
+      const r = [1, 2, 3, 4, 5].map(k => archHash(seed, index, k));
+      const [r1, r2, r3, r4, r5] = r;
+      const size = minSize + (maxSize - minSize) * r1;
+      const radius = Math.max(4, size / 2);
+      let lat, lon;
+      if (follow === 'cluster') {
+        const angle = 2 * Math.PI * (index + r2) / count;
+        const reach = Math.min(1, 0.35 + 0.65 * r3) * clusterReach * spacing;
+        [lat, lon] = archDestination(latC, lonC, Math.cos(angle) * reach, Math.sin(angle) * reach, radiusKm);
+      } else {
+        const f = (index + 0.5 + (r2 - 0.5) * Math.min(0.35, 0.18 * spacing)) / count;
+        [lat, lon] = follow === 'line' && points.length > 1
+          ? archAlong(points[0], points[points.length - 1], f)
+          : archPathSample(points, f, radiusKm);
+      }
+      const record = { mode: 'island', crisp: true, lat, lon, radius_km: radius,
+        detail_seed: (seed + index * 17) >>> 0 };
+      if (look === 'volcanic') Object.assign(record, { shape: 'round', delta_m: 1200 + 1800 * r3,
+        aspect: 1.15 + 0.9 * r4, bearing_deg: 360 * r5, irregularity: 0.35 + 0.35 * r4 });
+      else if (look === 'skerries') Object.assign(record, { shape: 'round', delta_m: 80 + 200 * r3,
+        aspect: 1 + 0.8 * r4, bearing_deg: 360 * r5, irregularity: 0.5 + 0.35 * r4 });
+      else if (look === 'atolls') Object.assign(record, { shape: 'ring', delta_m: 40 + 80 * r3,
+        aspect: 1 + 0.5 * r4, bearing_deg: 360 * r5, irregularity: 0.2 + 0.25 * r4,
+        inner_share: 0.45 + 0.2 * r5 });
+      else {
+        const corners = [], sides = 6 + (index % 3);
+        for (let side = 0; side < sides; side += 1) {
+          const angle = 2 * Math.PI * (side + 0.15 * (r2 - 0.5)) / sides;
+          const reach = radius * (0.72 + 0.48 * archHash(seed, index * 13 + side, 9));
+          const [a, b] = archDestination(lat, lon, Math.cos(angle) * reach, Math.sin(angle) * reach, radiusKm);
+          corners.push({ lat: a, lon: b });
+        }
+        Object.assign(record, { shape: 'polygon', delta_m: 280 + 420 * r3, polygon: corners });
+      }
+      islands.push(record);
+    }
+    return { params, islands };
+  }
+  function applyArchipelago(grid, out, op) {
+    const { params, islands } = archGenerate(op, grid.radiusKm);
+    let first = Infinity, last = -Infinity;
+    for (const island of islands) {
+      const span = applyOutlinedIsland(grid, out, island);
+      if (span) { first = Math.min(first, span[0]); last = Math.max(last, span[1]); }
+    }
+    if (params.shelfM < 0) {
+      for (let i = 0; i < grid.size; i += 1) {
+        if (out[i] > 0) continue;
+        const row = Math.floor(i / grid.w), lat = grid.latDeg[row] * DEG, lon = grid.lonDeg[i - row * grid.w] * DEG;
+        for (const island of islands) {
+          const reach = island.radius_km * (1.25 + params.shelfAmount) * (1 + 0.18 * params.spacing);
+          const clat = island.lat * DEG, clon = island.lon * DEG;
+          const dp = clat - lat, dl = lon - clon;
+          const a = Math.sin(dp / 2) ** 2 + Math.cos(lat) * Math.cos(clat) * Math.sin(dl / 2) ** 2;
+          const distance = 2 * grid.radiusKm * Math.asin(Math.sqrt(Math.min(1, Math.max(0, a))));
+          if (distance <= reach) { out[i] = Math.max(out[i], params.shelfM); break; }
+        }
+      }
+    }
+    return Number.isFinite(first) ? [first, last] : null;
+  }
+
+  /* ---------------------------------------------------------------------
      A sequence of operations, as apply_elevation_nudges runs it. */
   function createSequence(grid, elevation, operations) {
     // Preserved terrain is captured from the elevation the sequence starts
@@ -3827,6 +4003,8 @@
       span = applyFold(grid, out, op);
     } else if (mode === 'built_island') {
       span = applyStroke(grid, out, builtIslandStroke(op));
+    } else if (mode === 'archipelago') {
+      span = applyArchipelago(grid, out, op);
     } else if (isOutlinedIsland(op)) {
       // Overwriting islands placed together from one drawing spare each
       // other (crisp_coasts.overwrite_group).
@@ -4053,6 +4231,9 @@
     islandOutlines,
     isOutlinedIsland,
     isIslandMove,
+    archipelagoParams,
+    archGenerate,
+    applyArchipelago,
     moveRotation,
     moveOf,
     movePoint,

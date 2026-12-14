@@ -103,6 +103,12 @@ def _validated_operations(raw: Any) -> List[Dict[str, Any]]:
                 validate_built_island(operation)
             except ValueError as exc:
                 raise ValueError(f"Terrain edit {index + 1}: {exc}") from exc
+        elif operation.get("mode") == "archipelago":
+            from .archipelago import validate as validate_archipelago
+            try:
+                validate_archipelago(operation)
+            except ValueError as exc:
+                raise ValueError(f"Terrain edit {index + 1}: {exc}") from exc
         elif operation.get("mode") == "island":
             from .crisp_coasts import validate as validate_island
             try:

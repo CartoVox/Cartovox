@@ -523,6 +523,18 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
                 terrain_protection.restore(out)
             continue
 
+        if mode == "archipelago":
+            # A seeded family of islands along a stroke (world/archipelago):
+            # one record, applied through the same outlined Island path, so
+            # the history and undo see one edit.
+            from .archipelago import apply as apply_archipelago
+            apply_archipelago(grid, out, nudge)
+            if protected is not None:
+                out[protected] = protected_values[protected]
+            if terrain_protection is not None:
+                terrain_protection.restore(out)
+            continue
+
         if mode in ("island", "cut_water") and is_outlined_island(nudge):
             # A crisp island, a ring or a drawn polygon: raised inside the
             # outline the author drew, with no apron beyond it
