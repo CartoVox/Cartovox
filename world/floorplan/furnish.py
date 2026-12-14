@@ -6,7 +6,19 @@ from .shapes import contains, points
 
 # The first stamp anchors the room. Later stamps repeat to suit the floor area.
 PALETTES = {
-    'roof': 'brazier barrel crate', 'solar': 'rug table_round chair bookshelf brazier',
+    'turret': 'brazier chest barrel', 'nave': 'altar statue brazier',
+    'shrine': 'altar statue brazier', 'sunken_sanctum': 'altar rug statue',
+    'cloister': 'pillar statue web', 'reliquary': 'chest statue brazier',
+    'baptistry': 'well pillar brazier', 'crypt': 'sarcophagus sarcophagus web brazier',
+    'ossuary': 'sarcophagus chest web', 'tomb': 'sarcophagus statue chest',
+    'drowned_crypt': 'sarcophagus web rubble', 'embalming': 'table_long bookshelf chest',
+    'mine': 'wagon pillar rubble crate', 'adit': 'wagon pillar barrel crate',
+    'ore_face': 'wagon rubble pillar', 'winch': 'table_long crate barrel',
+    'foreman': 'table_long chair chest', 'miners': 'bed chest bed',
+    'deep_vein': 'wagon rubble boulder', 'strongroom': 'chest crate barrel',
+    'flooded_drift': 'rubble pillar boulder', 'forge': 'fireplace brazier table_long barrel',
+    'throne': 'throne pillar rug brazier', 'tavern': 'table_round chair barrel stool',
+    'bedroom': 'bed chest rug', 'roof': 'brazier barrel crate', 'solar': 'rug table_round chair bookshelf brazier',
     'great_hall': 'throne table_long chair brazier', 'taproom': 'fireplace table_round stool barrel',
     'kitchen': 'fireplace table_long barrel crate', 'entrance': 'statue rug brazier',
     'guardroom': 'table_round chair chest barrel', 'armoury': 'chest crate barrel',
@@ -21,9 +33,18 @@ PALETTES = {
     'oubliette': 'web rubble', 'interrogation': 'chair table_long brazier',
     'collapsed': 'rubble rubble web', 'store': 'crate barrel',
 }
-TARGETS = {'roof': .06, 'store': .40, 'storeroom': .40, 'wine_cellar': .40, 'cell': .15,
+TARGETS = {'tavern': .30, 'nave': .26, 'shrine': .25, 'mine': .24, 'forge': .28, 'roof': .06, 'store': .40, 'storeroom': .40, 'wine_cellar': .40, 'cell': .15,
            'cellar_cells': .15, 'great_hall': .29, 'mess': .29, 'taproom': .29, 'observatory': .12}
-LARGE = {'table_long', 'table_round', 'rug', 'well', 'statue', 'bed', 'fireplace', 'bookshelf', 'altar'}
+LARGE = {'table_long', 'table_round', 'rug', 'well', 'statue', 'bed', 'fireplace', 'bookshelf', 'altar', 'sarcophagus', 'wagon'}
+
+
+def _back(own, x, y, side):
+    """Stamp angle with its back along a whole wall, or None inside a room."""
+    for angle, dx, dy in ((0, 0, -1), (90, 1, 0), (180, 0, 1), (-90, -1, 0)):
+        if all((x + (i if not dx else side if dx > 0 else -1),
+                y + (i if not dy else side if dy > 0 else -1)) not in own for i in range(side)):
+            return angle
+    return None
 
 
 def furnish(level, grid, reserved, rng):
@@ -58,6 +79,23 @@ def furnish(level, grid, reserved, rng):
         # Reserve one focal object. Set out banquet tables on either side
         # of the central aisle, with chairs facing the tables in pairs.
         focus = palette[0]
+        if purpose in ('nave', 'shrine', 'chapel', 'sunken_sanctum') and right-left >= 6 and bottom-top >= 5:
+            # A double bank of pews facing the altar. Use the plank stamp
+            # stretched across two squares until the kit supplies a bench.
+            for x in sorted(range(left, right), key=lambda x: abs(x+.5-cx)):
+                if put('altar', x, top, 2):
+                    break
+            else:
+                put('altar', *min(free, key=lambda p: (p[1], abs(p[0]-cx), p[0])))
+            for y in range(top+3, bottom, 2):
+                for x in (int(cx)-3, int(cx)+2):
+                    if {(x, y), (x+1, y)} <= free and budget >= 1.76:
+                        free.difference_update(((x, y), (x+1, y)))
+                        level['furniture'].append(dict(prop='table_long', name='Bench', x=x+1, y=y+.5,
+                                                       angle=0, size_sq=.94, aspect=2, variant=0, room=room['id']))
+                        budget -= 2*.94**2
+            free = {p for p in free if abs(p[0]-cx) > 1}
+            palette = ['brazier', 'statue', 'brazier', 'pillar']
         if 'pillared' in room['tags'] or purpose == 'mess':
             put(focus, int(cx), top)
             for x in (int(cx)-2, int(cx)+2):
@@ -84,15 +122,27 @@ def furnish(level, grid, reserved, rng):
         while budget > .28 and free:
             prop = palette[0] if n == 0 else palette[1 + (n-1) % (len(palette)-1)]
             side = 2 if prop in LARGE and budget > 2.3 else 1
-            if prop in ('table_round', 'table_long', 'well', 'rug', 'altar', 'statue', 'fireplace'):
+            against = prop in ('bookshelf', 'bed', 'fireplace', 'chest', 'altar', 'throne')
+            if against:
+                choices = sorted(order, key=lambda p: (_back(own, *p, side) is None, p[1] if prop == 'altar' else 0))
+            elif prop in ('table_round', 'table_long', 'well', 'rug', 'altar', 'statue', 'fireplace'):
                 target = (cx, top if prop in ('altar', 'fireplace', 'statue') else cy)
                 choices = sorted(free, key=lambda p: ((p[0]-target[0])**2 + (p[1]-target[1])**2, p))
             else:
                 choices = order
-            if not any(put(prop, x, y, side) for x, y in choices):
-                put(prop, *min(free))
+            if not any(put(prop, x, y, side, (_back(own, x, y, side) or 0) if against else 0)
+                       for x, y in choices if (x, y) in free):
+                x, y = next(pos for pos in order if pos in free)
+                put(prop, x, y, angle=_back(own, x, y, 1) or 0)
             n += 1
         room['focal'] = focus
+        # Ruin adds debris on unoccupied squares, without moving the anchor
+        # or consuming the furniture budget. More decay keeps earlier marks.
+        decay = min(1, max(0, room['ruin']))
+        debris = [p for p in order if p in free]
+        for i, (x, y) in enumerate(debris[:math.ceil(len(debris)*decay*.16)]):
+            level['clutter'].append(dict(room=room['id'], prop='web' if i % 3 == 1 else 'rubble',
+                                         x=x+.5, y=y+.5, size_sq=.85, angle=i*90 % 360-180, variant=0))
         lamps = [o for o in level['furniture'] if o['room'] == room['id'] and o['prop'] in ('brazier', 'fireplace')]
         if not lamps:
             x, y = min(own, key=lambda p: ((p[0]-cx)**2+(p[1]-cy)**2, p))
@@ -100,6 +150,6 @@ def furnish(level, grid, reserved, rng):
         # Broad halls need light beyond the high seat.
         if purpose in ('great_hall', 'mess', 'taproom'):
             lamps = lamps[:2] + [dict(x=x+.5, y=cy+1, prop='lantern') for x in (left+3, right-3)]
-        for lamp in lamps[:4]:
+        for lamp in lamps[:min(4, 32-len(level['lights']))]:
             level['lights'].append(dict(x=lamp['x'], y=lamp['y'], prop=lamp['prop'],
                                         bright_ft=10, dim_ft=25, color='#ffb85c'))

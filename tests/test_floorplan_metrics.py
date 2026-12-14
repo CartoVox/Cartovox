@@ -104,3 +104,27 @@ def test_seeds_change_the_room_splits_on_every_storey(kind):
                    for layer in layers}
         counts.append(len(layouts))
     assert min(counts) >= 6, counts
+
+
+def test_nave_has_an_aisle_and_rows_and_ruin_dresses_only_free_floor():
+    spec = dict(kind='temple', columns=18, entry=0, floors=[program.floor('Nave', 'nave')])
+    clean, worn, fallen = [floorplan.plan(spec, seed=42, ruin=r)['levels'][0] for r in (0, .3, 1)]
+    assert clean['furniture'] == fallen['furniture']
+    assert not clean['clutter'] and 0 < len(worn['clutter']) < len(fallen['clutter'])
+    benches = [p for p in clean['furniture'] if p.get('name') == 'Bench']
+    assert len({p['y'] for p in benches}) >= 4
+    assert all(abs(p['x']-9) >= 2 for p in benches)
+    assert all(sum(other['y'] == p['y'] for other in benches) == 2 for p in benches)
+    for debris in fallen['clutter']:
+        for item in fallen['furniture']:
+            assert (abs(debris['x']-item['x']) >= (.85+item['size_sq']*item.get('aspect', 1))/2
+                    or abs(debris['y']-item['y']) >= (.85+item['size_sq'])/2)
+
+
+def test_bed_has_its_back_against_a_wall():
+    spec = dict(kind='house', columns=14, entry=0, floors=[program.floor('Bed', 'bedroom')])
+    for seed in range(8):
+        level = floorplan.plan(spec, seed=seed)['levels'][0]
+        bed = level['furniture'][0]
+        assert bed['prop'] == 'bed'
+        assert {0: bed['y'], 90: 14-bed['x'], 180: 14-bed['y'], -90: bed['x']}[bed['angle']] == 3

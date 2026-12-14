@@ -45,7 +45,7 @@ def to_scene(plan, level, *, look):
         kind = piece['prop']
         stamp = BATTLE_SYMBOLS[kind]
         style = stamp['look']
-        objects.append(dict(id=f'site-prop-{i}', name=stamp['label'], kind=kind,
+        objects.append(dict(id=f'site-prop-{i}', name=piece.get('name', stamp['label']), kind=kind,
                             x=round(piece['x'] * pct, 6), y=round(piece['y'] * pct, 6),
                             size=round(piece.get('size_sq', 1) * pct, 6), aspect=piece.get('aspect', 1),
                             angle=piece['angle'], fill=style['fill'], stroke='#2e2822', width=1,
