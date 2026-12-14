@@ -28,3 +28,71 @@ def runs(wall):
         cursor = hole['t'] + half
     if cursor < 1 - 1e-7:
         yield segment(cursor, 1)
+
+
+LOCKED = {'armoury', 'treasury', 'cell', 'cellar_cells', 'interrogation', 'vault', 'sanctum', 'warden'}
+PRIVATE = {'bedchamber', 'kitchen', 'laboratory', 'study', 'wine_cellar', 'storeroom', 'store'}
+
+
+def wall(segment):
+    return dict(**segment, thickness_ft=1, material='wall.ashlar', openings=[], rim=None)
+
+
+def _type(a, b, architecture):
+    if 'cell' in (a, b):
+        return 'portcullis', 'locked'
+    if LOCKED.intersection((a, b)):
+        return 'door', 'locked'
+    if PRIVATE.intersection((a, b)) or b == 'outside':
+        return 'door', 'closed'
+    if architecture == 'mine':
+        return 'timbered', 'open'
+    return ('arch' if architecture == 'temple' or 'passage' in (a, b) else 'open'), 'open'
+
+
+def connect(level, graph, architecture, a, b, path, angle):
+    """Cut one opening on the longest usable run of a shared boundary."""
+    walls = [wall(dict(line=[p, q])) for p, q in zip(path, path[1:]) if p != q]
+    level['walls'].extend(walls)
+    if (a, b) not in graph.links:
+        return
+    kind, state = _type(graph.purposes[a], graph.purposes[b], architecture)
+    axis = int(abs(angle) == 90)
+    part = max(walls, key=lambda w: abs(w['line'][1][axis] - w['line'][0][axis]))
+    p, q = part['line']
+    lo, hi = sorted([p[axis], q[axis]])
+    start, stop = math.ceil(lo-1e-6), math.floor(hi+1e-6)
+    if stop <= start:
+        raise ValueError('Leave a full square for the doorway.')
+    width = min(graph.width, max(1, stop-start-2)) if state == 'open' else 1
+    if a == graph.head and state == 'open' and b == 'hall':
+        width = graph.width
+    at = list(p)
+    at[axis] = (start + stop - width)//2 + width/2
+    t = (at[axis] - p[axis]) / (q[axis] - p[axis])
+    part['openings'].append(dict(t=t, width_ft=5*width, kind='door'))
+    level['edges'].append(dict(a=a, b=b, at=at, width_sq=width, state=state, kind=kind, angle=angle))
+
+
+def entrance(level, room, x):
+    """Put the entrance across the far end of the passage, tangent to the rim."""
+    hits = []
+    for part in level['walls'][:len(level['outline'])]:
+        if part.get('arc'):
+            cx, cy, r, start, end = part['arc']
+            angle = math.acos((x-cx)/r)
+            t = ((angle-start) % math.tau) / (end-start)
+            y = cy + r * math.sin(angle)
+            turn = math.degrees(angle) - 90
+        else:
+            (a, b), (u, v) = part['line']
+            if a == u or not min(a, u) <= x <= max(a, u):
+                continue
+            t = (x-a)/(u-a)
+            y = b + t*(v-b)
+            turn = math.degrees(math.atan((v-b)/(u-a)))
+        hits.append((y, t, turn, part))
+    y, t, angle, part = max(hits, key=lambda hit: hit[0])
+    part['openings'].append(dict(t=t, width_ft=5, kind='door'))
+    level['edges'].append(dict(a=room, b='outside', at=[x, y], width_sq=1, state='closed',
+                               kind='door', angle=angle))

@@ -1,0 +1,86 @@
+"""The occupied sheet, stamp footprints, routes and rendering across site variants."""
+import math
+
+import pytest
+
+from world import floorplan, map_lighting, map_objects
+from world.floorplan import program, shapes
+from world.floorplan.layout import cells, thresholds
+
+
+@pytest.mark.parametrize('kind', ['keep', 'tower', 'prison'])
+@pytest.mark.parametrize('seed', range(20))
+def test_site_plans_fill_the_sheet_without_blocking_openings(kind, seed):
+    proposal = floorplan.plan(program.site(kind), seed=seed)
+    assert proposal['metrics']['empty_share'] < .55
+    for purpose, fraction in proposal['metrics']['coverage'].items():
+        low, high = {
+            'cell': (.12, .18), 'cellar_cells': (.12, .18),
+            'storeroom': (.35, .45), 'wine_cellar': (.35, .45),
+            'great_hall': (.25, .35), 'mess': (.25, .35),
+            'passage': (0, 0), 'roof': (.04, .08), 'observatory': (.10, .14),
+        }.get(purpose, (.17, .25))
+        assert low <= fraction <= high, (purpose, fraction)
+    for level in proposal['levels']:
+        scene = floorplan.to_scene(proposal, level, look=kind)
+        objects = map_objects.clean_objects(scene['objects'])
+        map_lighting.clean(scene['lighting'])
+        assert len([o for o in objects if o['kind'] == 'door']) == sum(
+            edge['state'] != 'open' for edge in level['edges'])
+        # Compare what was actually drawn with the analytic envelope.
+        room_area = sum(r['area_sq'] for r in level['rooms'])
+        if kind == 'tower':
+            assert 'arc' in level['outline'][0]
+            assert math.isclose(room_area, math.pi * 8**2, rel_tol=.002)
+            assert any(len(o['points']) > 24 for o in objects if o['id'].startswith('roomwall-'))
+        else:
+            outline = [s['line'][0] for s in level['outline']]
+            assert room_area == shapes.area(dict(type='poly', points=outline))
+        grid = cells(level)
+        busy = thresholds(level)
+        for end in level['stairs']:
+            key = (int(end['x']), int(end['y']))
+            assert key in grid and key not in busy
+            busy.add(key)
+        for prop in level['furniture']:
+            x, y, r = prop['x'], prop['y'], prop['size_sq']/2
+            for i in range(math.floor(x-r), math.ceil(x+r)):
+                for j in range(math.floor(y-r), math.ceil(y+r)):
+                    assert grid[i, j] == prop['room'] and (i, j) not in busy
+                    busy.add((i, j))
+
+
+def test_footprint_heights_and_circulation_choices():
+    outline = [[1, 1], [21, 1], [21, 21], [1, 21]]
+    for width in (1, 2, 3):
+        plan = floorplan.plan('keep', seed=2, storeys=3, cellar=True, outline=outline,
+                              brief={'corridor_width': width, 'loops': False, 'dead_ends': True})
+        assert [l['elevation_ft'] for l in plan['levels']] == [20, 10, 0, -10]
+        hall = plan['levels'][2]
+        rooms = hall['rooms']
+        xs = [x for x, _ in rooms[-1]['shape']['points']]
+        assert max(xs)-min(xs) == width
+        assert all(r['area_sq'] > 0 for r in rooms)
+        assert any('pillared' in r['tags'] for r in rooms)
+        assert any(p['prop'] == 'pillar' for p in hall['furniture'])
+        inside = [e for e in hall['edges'] if e['b'] != 'outside']
+        assert len(inside) == len(rooms)-1
+        assert any('hall' not in (e['a'], e['b']) for e in inside)
+        loopy = floorplan.plan('keep', seed=2, outline=outline, brief={'corridor_width': width, 'loops': True})
+        assert len(loopy['levels'][0]['edges']) > len(hall['edges'])
+        assert loopy == floorplan.plan('keep', seed=2, outline=outline, brief={'corridor_width': width, 'loops': True})
+
+
+def test_profiles_and_architecture():
+    shapes_seen = set()
+    for seed in range(8):
+        for level in floorplan.plan(program.site('keep'), seed=seed)['levels']:
+            for room in level['rooms']:
+                poly = room['shape']['points']
+                shapes_seen.add(len(poly))
+    assert {4, 6, 8} <= shapes_seen
+    for kind, opening in [('mine', 'timbered'), ('temple', 'arch')]:
+        layout = dict(kind=kind, entry=0, columns=20, floors=[program.floor('Hall', 'taproom', ['east'], ['west'])])
+        proposal = floorplan.plan(layout, seed=4)
+        assert .25 <= proposal['metrics']['coverage']['taproom'] <= .35
+        assert all(e['kind'] == opening for e in proposal['levels'][0]['edges'] if e['b'] != 'outside')
