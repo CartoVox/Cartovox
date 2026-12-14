@@ -571,3 +571,21 @@
 #detail-section-overlay[hidden] { display: none; }
 
 }
+
+/* Archipelago: the controls are a compact vertical stack, matching the other
+   terrain tools, with a seed row that keeps its Reroll button beside the
+   number at every width. */
+#sculpt-control-grid .sculpt-archipelago-controls {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+#sculpt-control-grid .sculpt-archipelago-controls .slider { min-width: 0; }
+#sculpt-control-grid .sculpt-archipelago-seed {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+#sculpt-control-grid .sculpt-archipelago-seed input { min-width: 0; width: 100%; }
+#sculpt-control-grid .sculpt-archipelago-seed button { flex: 0 0 auto; white-space: nowrap; }

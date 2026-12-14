@@ -242,6 +242,8 @@ class MapEditor {
     this.strokeShape = 'freehand';
     this.toolMemory = {};
     this.gesture = null;
+    this.archipelagoLastId = null;
+    this._archipelagoFrame = 0;
     this.live = null;
     // What the pending edits change, drawn crisp over the map (sculpt-changes.js).
     this.changes = null;
@@ -633,6 +635,29 @@ class MapEditor {
       this.islandCrispChosen = true;
       this.updateToolControls();
       this.refreshImmediatePreview();
+    });
+    // Archipelago controls: the next stroke (or the last archipelago still
+    // waiting in the pending list) changes with them, as the phase-1 record
+    // is the same one the rebuild replays.
+    this.listen(document.getElementById('editor-archipelago-look'), 'change', () => {
+      this.applyArchipelagoLookDefaults();
+      this.archipelagoControlsChanged();
+    });
+    for (const id of ['editor-archipelago-count', 'editor-archipelago-density',
+      'editor-archipelago-min', 'editor-archipelago-max',
+      'editor-archipelago-spacing', 'editor-archipelago-shelf',
+      'editor-archipelago-seed']) {
+      this.listen(document.getElementById(id), 'input', () => {
+        this.archipelagoControlsChanged(id);
+      });
+    }
+    for (const id of ['editor-archipelago-follow', 'editor-archipelago-seed']) {
+      this.listen(document.getElementById(id), 'change', () => this.archipelagoControlsChanged());
+    }
+    this.listen(document.getElementById('editor-archipelago-reroll'), 'click', () => {
+      const input = document.getElementById('editor-archipelago-seed');
+      if (input) input.value = String(1 + Math.floor(Math.random() * 2147483646));
+      this.archipelagoControlsChanged();
     });
     // Islands from an SVG drawing: the file is read once, here.
     this.listen(document.getElementById('editor-island-svg-file'), 'change', event => {
@@ -1337,6 +1362,7 @@ class MapEditor {
     if (grain) grain.textContent = this.brushScaleKm
       ? editorDisplayUnit('distance-km', this.brushScaleKm) : editorText('Follows brush');
     if (this.activeTool === 'mountain-guide') this.renderMountainGuidePanel();
+    if (this.activeTool === 'archipelago') this.renderArchipelagoControls();
     this.renderTerraceSettings();
     this.renderBrushTarget();
     const svgSize = document.getElementById('editor-island-svg-size');
@@ -1356,7 +1382,8 @@ class MapEditor {
   isTerrainTool(tool = this.activeTool) {
     const kind = window.AtlasSculptPreview?.toolKind?.(tool);
     return kind === 'paint' || kind === 'shape' || kind === 'path'
-      || kind === 'region' || kind === 'world' || kind === 'move' || kind === 'lasso';
+      || kind === 'region' || kind === 'world' || kind === 'move' || kind === 'lasso'
+      || kind === 'archipelago';
   }
 
   coastLassoSettings() {
@@ -1408,6 +1435,7 @@ class MapEditor {
       button.setAttribute('aria-pressed', String(on));
     });
     this.activeTool = tool;
+    if (tool !== 'archipelago') this.archipelagoLastId = null;
     if (tool !== 'move-island' && this.islandMove) {
       this.islandMove = null;
       this.syncLive();
@@ -3224,6 +3252,234 @@ class MapEditor {
     this.scheduleBrushCursor();
   }
 
+  /* ----- archipelago (world/archipelago.py) -----------------------------
+
+     One press-drag over the sea samples a line or arc (or a painted cluster)
+     and stages one mode-'archipelago' record. The live terrain draws the
+     same geometric islands the JS engine (web/sculpt-engine.js) will send to
+     the rebuild, and the controls update that staged record and its preview
+     in place so changing the look or seed never adds another edit. */
+
+  archipelagoLookLabel(look) {
+    return editorText(({ volcanic: 'Volcanic', skerries: 'Skerries',
+      atolls: 'Atolls', fragments: 'Fragments' })[look] || 'Volcanic');
+  }
+
+  archipelagoDefaults() {
+    return ({
+      volcanic: { count: 7, min: 60, max: 180, shelf: 55 },
+      skerries: { count: 20, min: 24, max: 60, shelf: 70 },
+      atolls: { count: 10, min: 32, max: 80, shelf: 70 },
+      fragments: { count: 6, min: 70, max: 200, shelf: 45 },
+    });
+  }
+
+  archipelagoSettings() {
+    const value = id => Number(document.getElementById(id)?.value);
+    const integer = (number, low, high, fallback) => Number.isFinite(number)
+      ? Math.max(low, Math.min(high, Math.round(number))) : fallback;
+    const look = document.getElementById('editor-archipelago-look')?.value || 'volcanic';
+    const follow = document.getElementById('editor-archipelago-follow')?.value || 'arc';
+    const count = integer(value('editor-archipelago-count'), 1, 80, 7);
+    let min = Number.isFinite(value('editor-archipelago-min'))
+      ? Math.round(value('editor-archipelago-min')) : 60;
+    let max = Number.isFinite(value('editor-archipelago-max'))
+      ? Math.round(value('editor-archipelago-max')) : 180;
+    min = Math.max(4, Math.min(800, min));
+    max = Math.max(min, Math.min(800, max));
+    const spacing = Number.isFinite(value('editor-archipelago-spacing'))
+      ? Math.max(0.3, Math.min(2.5, Math.round(value('editor-archipelago-spacing') * 10) / 10)) : 1;
+    const shelfPct = Number.isFinite(value('editor-archipelago-shelf'))
+      ? Math.max(0, Math.min(100, Math.round(value('editor-archipelago-shelf')))) : 55;
+    const seedRaw = value('editor-archipelago-seed');
+    const seed = Number.isFinite(seedRaw)
+      ? Math.max(0, Math.min(4294967295, Math.trunc(seedRaw))) : 1;
+    return { look: ['volcanic', 'skerries', 'atolls', 'fragments'].includes(look) ? look : 'volcanic',
+      follow: ['arc', 'line', 'cluster'].includes(follow) ? follow : 'arc',
+      count, min_size_km: min, max_size_km: max, spacing,
+      shelf_amount: shelfPct / 100, seed };
+  }
+
+  renderArchipelagoControls() {
+    const settings = this.archipelagoSettings();
+    const set = (id, text) => {
+      const node = document.getElementById(id);
+      if (node) node.textContent = text;
+    };
+    const count = document.getElementById('editor-archipelago-count');
+    if (count && document.activeElement !== count) count.value = String(settings.count);
+    set('editor-archipelago-count-val', String(settings.count));
+    set('editor-archipelago-density-val', `${Math.max(0, Math.min(100,
+      Math.round((settings.count - 4) / 12 * 100)))}%`);
+    const min = document.getElementById('editor-archipelago-min');
+    if (min && document.activeElement !== min) min.value = String(settings.min_size_km);
+    const max = document.getElementById('editor-archipelago-max');
+    if (max && document.activeElement !== max) max.value = String(settings.max_size_km);
+    set('editor-archipelago-min-val', editorDisplayUnit('distance-km', settings.min_size_km, 0));
+    set('editor-archipelago-max-val', editorDisplayUnit('distance-km', settings.max_size_km, 0));
+    set('editor-archipelago-spacing-val', `${settings.spacing.toFixed(1)}×`);
+    set('editor-archipelago-shelf-val', `${Math.round(settings.shelf_amount * 100)}%`);
+    const density = document.getElementById('editor-archipelago-density');
+    if (density && document.activeElement !== density) {
+      density.value = String(Math.max(0, Math.min(100,
+        Math.round((settings.count - 4) / 12 * 100))));
+    }
+  }
+
+  applyArchipelagoLookDefaults() {
+    const look = document.getElementById('editor-archipelago-look')?.value || 'volcanic';
+    const d = this.archipelagoDefaults()[look] || this.archipelagoDefaults().volcanic;
+    const put = (id, value) => {
+      const node = document.getElementById(id);
+      if (node && document.activeElement !== node) node.value = String(value);
+    };
+    put('editor-archipelago-count', d.count);
+    put('editor-archipelago-min', d.min);
+    put('editor-archipelago-max', d.max);
+    put('editor-archipelago-shelf', d.shelf);
+    const density = document.getElementById('editor-archipelago-density');
+    if (density) density.value = String(Math.max(0, Math.min(100, Math.round((d.count - 4) / 12 * 100))));
+  }
+
+  archipelagoOperation(points) {
+    const settings = this.archipelagoSettings();
+    const path = (points || []).map(point => ({
+      lat: Math.round(Number(point.lat) * 10000) / 10000,
+      lon: Math.round(Number(point.lon) * 10000) / 10000,
+    })).filter(point => Number.isFinite(point.lat) && Number.isFinite(point.lon));
+    if (!path.length) return null;
+    // A single click grows a cluster; a dragged stroke follows the chosen
+    // arc, straight line or cluster around its middle.
+    const follow = path.length < 2 ? 'cluster' : settings.follow;
+    return { mode: 'archipelago', path, look: settings.look, follow,
+      count: settings.count, min_size_km: settings.min_size_km,
+      max_size_km: settings.max_size_km, spacing: settings.spacing,
+      shelf_amount: settings.shelf_amount, seed: settings.seed,
+      label: 'archipelago' };
+  }
+
+  archipelagoControlsChanged(changed = '') {
+    const density = document.getElementById('editor-archipelago-density');
+    const count = document.getElementById('editor-archipelago-count');
+    if (changed === 'editor-archipelago-density' && density) {
+      const value = Math.max(0, Math.min(100, Number(density.value) || 0));
+      const next = Math.max(1, Math.min(80, Math.round(4 + 12 * value / 100)));
+      if (count) count.value = String(next);
+    } else if (changed === 'editor-archipelago-count' && count && density) {
+      const value = Math.max(1, Math.min(80, Number(count.value) || 1));
+      density.value = String(Math.max(0, Math.min(100, Math.round((value - 4) / 12 * 100))));
+    }
+    const min = document.getElementById('editor-archipelago-min');
+    const max = document.getElementById('editor-archipelago-max');
+    if (min && max) {
+      let low = Number(min.value), high = Number(max.value);
+      if (changed === 'editor-archipelago-min' && low > high) { high = low; max.value = String(high); }
+      if (changed === 'editor-archipelago-max' && high < low) { low = high; min.value = String(low); }
+    }
+    this.renderArchipelagoControls();
+    if (this.gesture?.tool === 'archipelago') {
+      this.refreshArchipelagoDraft();
+      return;
+    }
+    if (this.activeTool === 'archipelago' && this.archipelagoLastId) {
+      const row = (this.pendingEdits.elevation_nudges || []).find(operation =>
+        operation.id === this.archipelagoLastId && operation.mode === 'archipelago');
+      if (row) {
+        const settings = this.archipelagoSettings();
+        const follow = (row.path?.length || 0) < 2 ? 'cluster' : settings.follow;
+        Object.assign(row, { look: settings.look, follow, count: settings.count,
+          min_size_km: settings.min_size_km, max_size_km: settings.max_size_km,
+          spacing: settings.spacing, shelf_amount: settings.shelf_amount, seed: settings.seed });
+        // Keep Undo/Redo's saved copy in step with the record changed in
+        // place, so Redo restores the look and seed the author last saw.
+        for (const step of this.history) {
+          if (step.type === 'pending-add' && step.value?.id === row.id) {
+            step.value = structuredClone(row);
+          }
+        }
+        this.syncLive();
+        this.renderPendingList();
+        this.refreshImmediatePreview();
+      } else {
+        this.archipelagoLastId = null;
+      }
+    }
+  }
+
+  beginArchipelagoDrag(event, point) {
+    if (!this.liveReadyForBrush()) return;
+    const first = { lat: Math.round(Number(point.lat) * 10000) / 10000,
+      lon: Math.round(Number(point.lon) * 10000) / 10000 };
+    this.gesture = { tool: 'archipelago', phase: 'archipelago',
+      points: [first], anchor: first, current: first,
+      anchorClient: { x: event.clientX, y: event.clientY },
+      lastClient: { x: event.clientX, y: event.clientY } };
+    this.archipelagoLastId = null;
+    this.pointerCoordinate = point;
+    this.suppressNextMapClick();
+    this.updateToolControls();
+    this.refreshArchipelagoDraft();
+  }
+
+  dragArchipelagoStroke(event) {
+    const gesture = this.gesture;
+    if (!gesture || gesture.tool !== 'archipelago') return;
+    const point = this.mapCoordinate(event, true);
+    if (!point) return;
+    this.pointerCoordinate = point;
+    const lastClient = gesture.lastClient;
+    if (!lastClient || Math.hypot(event.clientX - lastClient.x, event.clientY - lastClient.y) >= 4) {
+      const last = gesture.points[gesture.points.length - 1];
+      const next = { lat: Math.round(Number(point.lat) * 10000) / 10000,
+        lon: Math.round(Number(point.lon) * 10000) / 10000 };
+      if (!last || Math.abs(last.lat - next.lat) > 1e-7 || Math.abs(last.lon - next.lon) > 1e-7) {
+        if (gesture.points.length < 240) gesture.points.push(next);
+      }
+      gesture.lastClient = { x: event.clientX, y: event.clientY };
+    }
+    gesture.current = { lat: point.lat, lon: point.lon };
+    this.refreshArchipelagoDraft();
+  }
+
+  refreshArchipelagoDraft() {
+    if (this._archipelagoFrame) return;
+    this._archipelagoFrame = requestAnimationFrame(() => {
+      this._archipelagoFrame = 0;
+      if (!this.live?.ready || this.gesture?.tool !== 'archipelago') return;
+      const operation = this.archipelagoOperation(this.gesture.points);
+      if (!operation) return;
+      this.live.showDraft(operation);
+      this.renderPreviewSummary();
+      this.updateWorkflow();
+    });
+  }
+
+  finishArchipelagoStroke() {
+    const gesture = this.gesture;
+    this.gesture = null;
+    this.suppressNextMapClick();
+    this.live?.dropDraft?.();
+    if (!gesture?.points?.length) { this.updateToolControls(); return; }
+    const operation = this.archipelagoOperation(gesture.points);
+    if (!operation) { this.updateToolControls(); return; }
+    const prepared = this.recordOperation('elevation_nudges', operation);
+    this.archipelagoLastId = prepared.id;
+    this.syncLive();
+    const settings = this.archipelagoSettings();
+    this.flashFeedback(editorText('{look} archipelago · {count} islands · change the look, controls or Reroll to redraw it',
+      { look: this.archipelagoLookLabel(settings.look), count: settings.count }));
+    this.updateToolControls();
+    this.refreshImmediatePreview();
+  }
+
+  cancelArchipelagoStroke() {
+    this.gesture = null;
+    this.suppressNextMapClick();
+    this.live?.dropDraft?.();
+    this.updateToolControls();
+    this.refreshImmediatePreview();
+  }
+
   /* ----- islands from an SVG drawing (web/svg-islands.js) -------------- */
 
   /** Read the drawing the author chose; its islands wait to be placed. */
@@ -4689,6 +4945,15 @@ class MapEditor {
       this.beginOutline(event, point);
       return;
     }
+    if (this.activeTool === 'archipelago') {
+      const point = this.mapCoordinate(event, true);
+      if (!point) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.capturePointer(event);
+      this.beginArchipelagoDrag(event, point);
+      return;
+    }
     if (this.isBrushTool()) {
       const point = this.mapCoordinate(event, true);
       if (!point) return;
@@ -4946,6 +5211,10 @@ class MapEditor {
       this.dragMountainGuideStroke(event);
       return;
     }
+    if (gesture.tool === 'archipelago') {
+      this.dragArchipelagoStroke(event);
+      return;
+    }
     if (gesture.phase === 'paint') {
       // Every sample the pointer reported since the last frame, so a quick
       // flick is a curve and not a straight line between two frames.
@@ -5133,6 +5402,11 @@ class MapEditor {
       this.finishMountainGuideStroke(event?.type === 'pointercancel', event);
       return;
     }
+    if (gesture.tool === 'archipelago') {
+      if (event?.type === 'pointercancel') this.cancelArchipelagoStroke();
+      else this.finishArchipelagoStroke();
+      return;
+    }
     if (gesture.phase === 'paint') {
       if (event?.type === 'pointercancel') this.cancelPaintStroke();
       else this.finishPaintStroke();
@@ -5297,6 +5571,11 @@ class MapEditor {
       if (this.gesture.phase === 'paint') {
         this.cancelPaintStroke();
         this.flashFeedback(editorText('Cancelled the stroke'));
+        return;
+      }
+      if (this.gesture.tool === 'archipelago') {
+        this.cancelArchipelagoStroke();
+        this.flashFeedback(editorText('Cancelled the archipelago'));
         return;
       }
       if (this.gesture.phase === 'road') {
@@ -5482,6 +5761,7 @@ class MapEditor {
       this._gestureHoldTimer = null;
     }
     if (this.gesture?.phase === 'paint') this.live?.cancelStroke();
+    if (this.gesture?.tool === 'archipelago') this.live?.dropDraft?.();
     const river = this.gesture?.tool === 'river-line';
     this.gesture = null;
     if (river) {
@@ -8275,6 +8555,8 @@ class MapEditor {
             : operation.mode === 'island' ? (operation.ground_drawn === true
               // An Exact shape fill from the Draw canvas (world/recipe_coasts.py).
               ? editorText('Exact coast from your drawing') : editorText('Island'))
+              : operation.mode === 'archipelago'
+                ? editorText('Archipelago')
               : operation.mode === 'built_island'
                 ? [editorText('Built island'), operation.name].filter(Boolean).join(' · ')
               : operation.mode === 'island_move'
@@ -8626,6 +8908,7 @@ class MapEditor {
     else if (value?.action === 'make_capital') name = capitalEditLabel(value);
     else if (value?.feature_action_label) name = value.feature_action_label;
     else if (value?.mode === 'island_move') name = editorText('Moved island');
+    else if (value?.mode === 'archipelago') name = editorText('Archipelago');
     else if (value?.mode === 'protect') name = editorText(value.protection_scope === 'terrain' ? 'Preserve' : 'Protect');
     else if (operation?.bucket === 'region_briefs') name = editorText('Described region');
     const what = kind === 'pending-toggle'
@@ -8937,6 +9220,11 @@ class MapEditor {
           + ` · ${editorDisplayUnit('length-m', Number(operation.delta_m || 0), 0,
             { sign: true })}`;
         button.title = editorText('Highlight drawn range {number}', { number: index + 1 });
+      } else if (operation.mode === 'archipelago') {
+        button.textContent = `${index + 1} · ${editorText('Archipelago')} · `
+          + editorText('{count} islands', { count: Number(operation.count || 0) })
+          + ` · ${this.archipelagoLookLabel(operation.look)}`;
+        button.title = editorText('Show the archipelago on the map');
       } else {
         const kind = operation.protection_scope === 'terrain' ? editorText('preserve saved terrain')
           : editorText(preview.operationKind(operation));

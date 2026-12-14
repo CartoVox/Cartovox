@@ -196,8 +196,11 @@ def _centroid(points: Sequence[Tuple[float, float]]) -> Tuple[float, float, floa
     return lat, lon, reach
 
 
-def generate(operation: Mapping[str, Any], radius_km: float = 6371.0) -> List[Dict[str, Any]]:
-    """The deterministic island records an archipelago record produces."""
+def generate(operation: Mapping[str, Any], radius_km: float = 6371.0,
+             cell_km: float = 0.0) -> List[Dict[str, Any]]:
+    """The deterministic island records an archipelago record produces.
+    ``cell_km`` keeps an atoll's lagoon at least one world cell across on a
+    coarse grid, so its ring is visible instead of vanishing between cells."""
     params = validate(operation)
     points = params["points"]
     look, follow = params["look"], params["follow"]
@@ -215,6 +218,11 @@ def generate(operation: Mapping[str, Any], radius_km: float = 6371.0) -> List[Di
         r1, r2, r3, r4, r5 = (_hash(seed, index, k) for k in range(1, 6))
         size = low + (high - low) * r1
         radius = max(4.0, size / 2.0)
+        if cell_km > 0.0:
+            # Keep even the small islands wide enough to meet a coarse world's
+            # cells; otherwise a family could vanish between them. Atolls use
+            # a wider ring below so their lagoon stays visible too.
+            radius = max(radius, 0.8 * min(cell_km, radius_km / 8.0))
         if follow == "cluster":
             angle = 2.0 * math.pi * (index + r2) / count
             reach = min(1.0, 0.35 + 0.65 * r3) * cluster_reach * spacing
@@ -238,6 +246,12 @@ def generate(operation: Mapping[str, Any], radius_km: float = 6371.0) -> List[Di
                           aspect=1.0 + 0.8 * r4, bearing_deg=360.0 * r5,
                           irregularity=0.5 + 0.35 * r4)
         elif look == "atolls":
+            # On a coarse world, scale the ring up until its lagoon spans at
+            # least a cell and the ring itself is a visible band of land.
+            ring_radius = radius
+            if cell_km > 0.0:
+                ring_radius = max(ring_radius, 2.5 * min(cell_km, radius_km / 8.0))
+            record["radius_km"] = ring_radius
             record.update(shape="ring", delta_m=40.0 + 80.0 * r3,
                           aspect=1.0 + 0.5 * r4, bearing_deg=360.0 * r5,
                           irregularity=0.2 + 0.25 * r4,
@@ -256,11 +270,46 @@ def generate(operation: Mapping[str, Any], radius_km: float = 6371.0) -> List[Di
     return islands
 
 
+def footprint(grid, operation: Mapping[str, Any], elevation: Optional[np.ndarray] = None) -> np.ndarray:
+    """Exactly the cells ``apply`` touches: island interiors plus the sea
+    floor its shelf pass raises. ``elevation`` is the saved ground, when
+    known; without it every shelf-reachable cell is included."""
+    from .crisp_coasts import island_mask
+    params = validate(operation)
+    cell_km = math.pi * grid.radius_km / grid.h
+    islands = generate(operation, grid.radius_km, cell_km=cell_km)
+    mask = np.zeros((grid.h, grid.w), dtype=bool)
+    for island in islands:
+        mask |= island_mask(grid, island)
+    # The outlined Island path shelves every sea cell touching an island
+    # (crisp_coasts._grown); include those before the geometric shelf pass.
+    from .crisp_coasts import _grown
+    mask |= _grown(mask)
+    if params["shelf_m"] < 0.0:
+        lat = np.asarray(grid.lat_deg, dtype=np.float64)[:, None]
+        lon = np.asarray(grid.lon_deg, dtype=np.float64)[None, :]
+        for island in islands:
+            reach = (float(island["radius_km"]) * (1.25 + params["shelf_amount"])
+                     * (1.0 + 0.18 * params["spacing"]))
+            clat, clon = float(island["lat"]), float(island["lon"])
+            p1, p2 = np.radians(lat), math.radians(clat)
+            dp = p2 - p1
+            dl = np.radians(lon - clon)
+            a = np.sin(dp / 2.0) ** 2 + np.cos(p1) * math.cos(p2) * np.sin(dl / 2.0) ** 2
+            distance = 2.0 * grid.radius_km * np.arcsin(np.sqrt(np.minimum(1.0, np.maximum(0.0, a))))
+            touches = distance <= reach
+            if elevation is not None:
+                touches &= np.asarray(elevation) <= 0.0
+            mask |= touches
+    return mask
+
+
 def apply(grid, out: np.ndarray, operation: Mapping[str, Any]) -> None:
     """Apply one archipelago record in place through the ordinary Island path."""
     from .crisp_coasts import apply as apply_island
     params = validate(operation)
-    islands = generate(operation, grid.radius_km)
+    cell_km = math.pi * grid.radius_km / grid.h
+    islands = generate(operation, grid.radius_km, cell_km=cell_km)
     for island in islands:
         apply_island(grid, out, island)
     shelf_m = params["shelf_m"]

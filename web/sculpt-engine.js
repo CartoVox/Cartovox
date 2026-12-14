@@ -3859,7 +3859,7 @@
     return { points, look, follow, count, minSize: low, maxSize: high, spacing,
       shelfAmount, shelfM, seed };
   }
-  function archGenerate(op, radiusKm) {
+  function archGenerate(op, radiusKm, cellKm = 0) {
     const params = archipelagoParams(op);
     const { points, look, follow, count, spacing, minSize, maxSize, seed } = params;
     const [latC, lonC] = archCentroid(points);
@@ -3871,7 +3871,8 @@
       const r = [1, 2, 3, 4, 5].map(k => archHash(seed, index, k));
       const [r1, r2, r3, r4, r5] = r;
       const size = minSize + (maxSize - minSize) * r1;
-      const radius = Math.max(4, size / 2);
+      let radius = Math.max(4, size / 2);
+      if (cellKm > 0) radius = Math.max(radius, 0.8 * Math.min(cellKm, radiusKm / 8));
       let lat, lon;
       if (follow === 'cluster') {
         const angle = 2 * Math.PI * (index + r2) / count;
@@ -3889,9 +3890,13 @@
         aspect: 1.15 + 0.9 * r4, bearing_deg: 360 * r5, irregularity: 0.35 + 0.35 * r4 });
       else if (look === 'skerries') Object.assign(record, { shape: 'round', delta_m: 80 + 200 * r3,
         aspect: 1 + 0.8 * r4, bearing_deg: 360 * r5, irregularity: 0.5 + 0.35 * r4 });
-      else if (look === 'atolls') Object.assign(record, { shape: 'ring', delta_m: 40 + 80 * r3,
-        aspect: 1 + 0.5 * r4, bearing_deg: 360 * r5, irregularity: 0.2 + 0.25 * r4,
-        inner_share: 0.45 + 0.2 * r5 });
+      else if (look === 'atolls') {
+        const ringRadius = cellKm > 0 ? Math.max(radius, 2.5 * Math.min(cellKm, radiusKm / 8)) : radius;
+        record.radius_km = ringRadius;
+        Object.assign(record, { shape: 'ring', delta_m: 40 + 80 * r3,
+          aspect: 1 + 0.5 * r4, bearing_deg: 360 * r5, irregularity: 0.2 + 0.25 * r4,
+          inner_share: 0.45 + 0.2 * r5 });
+      }
       else {
         const corners = [], sides = 6 + (index % 3);
         for (let side = 0; side < sides; side += 1) {
@@ -3907,7 +3912,7 @@
     return { params, islands };
   }
   function applyArchipelago(grid, out, op) {
-    const { params, islands } = archGenerate(op, grid.radiusKm);
+    const { params, islands } = archGenerate(op, grid.radiusKm, Math.PI * grid.radiusKm / grid.h);
     let first = Infinity, last = -Infinity;
     for (const island of islands) {
       const span = applyOutlinedIsland(grid, out, island);

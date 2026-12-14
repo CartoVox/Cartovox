@@ -3976,6 +3976,7 @@
                         <button class="editor-tool-btn" data-tool="island-outline" title="Drop a real island outline and scale it" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-island"/></svg><span data-i18n="Island outline">Island outline</span></button>
                         <button class="editor-tool-btn" data-tool="land" title="A shaped island, even over deep sea (I)" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-island"/></svg><span data-i18n="Island">Island</span></button>
                         <button class="editor-tool-btn" data-tool="built-island" title="Manmade stone ground in the shape you draw: paved, walled against the sea, never worn by it" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-built-island"/></svg><span data-i18n="Built island">Built island</span></button>
+                        <button class="editor-tool-btn" data-tool="archipelago" title="Grow a seeded family of islands along a dragged line or arc: volcanic, skerries, atolls or fragments, with shallow shelves between them" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-island"/></svg><span data-i18n="Archipelago">Archipelago</span></button>
                         <button class="editor-tool-btn" data-tool="move-island" title="Pick up any island or continent and set it down elsewhere on the globe, turned if you like; it keeps its shape and true size" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-move-island"/></svg><span data-i18n="Move island">Move island</span></button>
                         <button class="editor-tool-btn" data-tool="plate-motion" title="Turn a tectonic plate: drag its arrow to set where it drifts and how fast. Its mountains, rifts and volcanoes follow on the next rebuild." data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-plate-motion"/></svg><span data-i18n="Plate motion">Plate motion</span></button>
                         <button class="editor-tool-btn" data-tool="mountain-guide" title="Mark where mountains go and let the plates build them: parallel ridges, foothills, valleys and rain shadows, with their other ranges kept low." data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-mountain-guide"/></svg><span data-i18n="Mountain guide">Mountain guide</span></button>
@@ -4517,6 +4518,63 @@
                       <div class="road-authoring-control move-island-authoring-control"
                            data-sculpt-control="move-island" hidden>
                         <p class="side-note" id="editor-move-island-note" data-i18n="Its old place becomes sea, and land it is set down on merges with it. A moved island reaches the whole planet's air and sea, so Apply rebuilds the whole world.">Its old place becomes sea, and land it is set down on merges with it. A moved island reaches the whole planet's air and sea, so Apply rebuilds the whole world.</p>
+                      </div>
+                      <div class="sculpt-archipelago-controls" data-sculpt-control="archipelago" hidden>
+                        <label class="slider" for="editor-archipelago-look">
+                          <span title="What kind of islands the stroke grows: high volcanic peaks, low rocky skerries, coral atoll rings or blocky continental fragments" data-i18n="Origin look" data-i18n-attrs="title">Origin look</span>
+                          <select id="editor-archipelago-look">
+                            <option value="volcanic" data-i18n="Volcanic">Volcanic</option>
+                            <option value="skerries" data-i18n="Skerries">Skerries</option>
+                            <option value="atolls" data-i18n="Atolls">Atolls</option>
+                            <option value="fragments" data-i18n="Fragments">Fragments</option>
+                          </select>
+                        </label>
+                        <label class="slider" for="editor-archipelago-follow">
+                          <span title="How the islands follow your stroke: along a curved island arc, in a straight line between its ends, or in a cluster around its middle" data-i18n="Follow" data-i18n-attrs="title">Follow</span>
+                          <select id="editor-archipelago-follow">
+                            <option value="arc" data-i18n="Along an arc">Along an arc</option>
+                            <option value="line" data-i18n="In a line">In a line</option>
+                            <option value="cluster" data-i18n="In a cluster">In a cluster</option>
+                          </select>
+                        </label>
+                        <label class="slider" for="editor-archipelago-count">
+                          <span title="How many islands the stroke grows, 1 to 80" data-i18n="Islands" data-i18n-attrs="title">Islands</span>
+                          <input type="range" id="editor-archipelago-count" min="1" max="80" step="1" value="7">
+                          <output id="editor-archipelago-count-val" for="editor-archipelago-count">7</output>
+                        </label>
+                        <label class="slider" for="editor-archipelago-density">
+                          <span title="A quick way to set the island count: 0% grows 4 islands, 100% grows 16; changing it also sets Islands" data-i18n="Density" data-i18n-attrs="title">Density</span>
+                          <input type="range" id="editor-archipelago-density" min="0" max="100" step="5" value="25">
+                          <output id="editor-archipelago-density-val" for="editor-archipelago-density">25%</output>
+                        </label>
+                        <label class="slider" for="editor-archipelago-min">
+                          <span title="The smallest island's width in kilometres" data-i18n="Smallest island" data-i18n-attrs="title">Smallest island</span>
+                          <input type="range" id="editor-archipelago-min" min="4" max="800" step="4" value="60">
+                          <output id="editor-archipelago-min-val" for="editor-archipelago-min">60 km</output>
+                        </label>
+                        <label class="slider" for="editor-archipelago-max">
+                          <span title="The largest island's width in kilometres; it can never be smaller than the smallest" data-i18n="Largest island" data-i18n-attrs="title">Largest island</span>
+                          <input type="range" id="editor-archipelago-max" min="4" max="800" step="4" value="180">
+                          <output id="editor-archipelago-max-val" for="editor-archipelago-max">180 km</output>
+                        </label>
+                        <label class="slider" for="editor-archipelago-spacing">
+                          <span title="How far apart the islands sit: close-packed at the low end, spread out at the high end" data-i18n="Spacing" data-i18n-attrs="title">Spacing</span>
+                          <input type="range" id="editor-archipelago-spacing" min="0.3" max="2.5" step="0.1" value="1">
+                          <output id="editor-archipelago-spacing-val" for="editor-archipelago-spacing">1.0×</output>
+                        </label>
+                        <label class="slider" for="editor-archipelago-shelf">
+                          <span title="How much shallow sea floor the islands share; 0% leaves the sea floor as it was, 100% makes a wide shallow shelf" data-i18n="Shelves" data-i18n-attrs="title">Shelves</span>
+                          <input type="range" id="editor-archipelago-shelf" min="0" max="100" step="5" value="55">
+                          <output id="editor-archipelago-shelf-val" for="editor-archipelago-shelf">55%</output>
+                        </label>
+                        <div class="slider sculpt-archipelago-seed-row">
+                          <span title="The number that chooses this family's shapes and places; change it or press Reroll for a different family from the same stroke" data-i18n="Seed" data-i18n-attrs="title">Seed</span>
+                          <span class="sculpt-archipelago-seed">
+                            <input type="number" id="editor-archipelago-seed" min="0" max="4294967295" step="1" value="1" aria-label="Seed" data-i18n-attrs="aria-label">
+                            <button type="button" id="editor-archipelago-reroll" class="btn btn-ghost btn-sm" title="Pick a new seed and grow a different family from the same stroke" data-i18n="Reroll" data-i18n-attrs="title">Reroll</button>
+                          </span>
+                        </div>
+                        <p class="side-note" data-i18n="Drag a line or arc over the sea to grow the islands. Apply adds the whole family as one edit.">Drag a line or arc over the sea to grow the islands. Apply adds the whole family as one edit.</p>
                       </div>
                       <div class="road-authoring-control mountain-guide-authoring-control"
                            data-sculpt-control="mountain-guide" hidden>

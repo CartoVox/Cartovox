@@ -184,6 +184,20 @@ def _mask_for_operation(world_dir: str, grid, operation: Mapping[str, Any]
         from .built_islands import island_mask
         return (island_mask(grid, operation), "built island", True)
 
+    if str(operation.get("mode") or "") == "archipelago":
+        # Every island and every sea cell its shelf pass raises; the
+        # generator is the same one the rebuild applies.
+        from .archipelago import footprint as archipelago_footprint
+        elevation = None
+        try:
+            with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as saved:
+                if "elevation" in saved.files:
+                    elevation = np.asarray(saved["elevation"], dtype=np.float64)
+        except (OSError, ValueError):
+            elevation = None
+        return (archipelago_footprint(grid, operation, elevation),
+                "archipelago islands and shelves", True)
+
     if str(operation.get("mode") or "") == "island_move":
         # A moved island reaches its old site and its new one.
         from .island_moves import masks as island_masks
@@ -297,6 +311,7 @@ FULL_REBUILD_TITLES = {
     "described_sand": "A described region names a desert's sand",
     "delta": "A described region asks for a delta",
     "island_move": "An island moves",
+    "archipelago": "An archipelago rises",
     "plate_motion": "A plate's motion changes",
     "mountain_guide": "The mountain guide changes",
     "ice": "The edit reaches ice or lasting snow",

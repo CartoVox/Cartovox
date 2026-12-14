@@ -320,7 +320,12 @@
       // A measured stroke (an Erode, sculpt-engine applyMeasured) is a new
       // edit to the field each time the server measures it again.
       const measured = op?.measured?.pending_digest ? `:${op.measured.pending_digest}` : '';
-      return op?.id ? `${op.id}:${op.enabled === false ? 0 : 1}${measured}` : JSON.stringify(op);
+      // An Archipelago can be redrawn in place by its controls (look, seed,
+      // count, sizes...), so its content is part of its key even when it has
+      // a durable id.
+      const archipelago = op?.mode === 'archipelago' ? `:${JSON.stringify(op)}` : '';
+      return op?.id ? `${op.id}:${op.enabled === false ? 0 : 1}${measured}${archipelago}`
+        : JSON.stringify(op);
     }
 
     /** Make the live field describe exactly this list of pending edits.
@@ -604,7 +609,14 @@
       let span = null;
       if (op) {
         if (!field) field = Float64Array.from(this.committed);
-        span = this.engine.applyStroke(grid, field, op);
+        if (op.mode === 'archipelago') {
+          // Archipelago's shelf pass can colour rows beyond its islands;
+          // repaint the whole field for this one draft.
+          span = this.engine.applyOperation(this.sequence, field, op) || [0, grid.h - 1];
+          span = [0, grid.h - 1];
+        } else {
+          span = this.engine.applyStroke(grid, field, op);
+        }
         this.engine.restoreProtection(this.sequence, field);
         this.draft = { display: field, span };
       } else {

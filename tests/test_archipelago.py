@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -151,3 +152,50 @@ def test_one_record_is_one_edit_and_no_operation_leaves_the_ground_alone():
     edits = [_op()]
     assert len(edits) == 1
     assert archipelago.is_archipelago(edits[0])
+
+
+def test_an_atolls_ring_and_lagoon_scale_with_the_world_cell():
+    op = _op(look="atolls", path=[{"lat": 0.0, "lon": 0.0}], count=1,
+             min_size_km=40.0, max_size_km=40.0)
+    coarse = 111.0
+    record = archipelago.generate(op, GRID.radius_km, cell_km=coarse)[0]
+    assert record["shape"] == "ring"
+    assert record["radius_km"] >= 2.5 * coarse
+    out = np.full((GRID.h, GRID.w), -2000.0)
+    archipelago.apply(GRID, out, op)
+    assert np.count_nonzero(out > 0) > 0
+
+
+def test_the_local_rebuild_footprint_is_the_exact_islands_and_shelves(tmp_path):
+    from world.local_regeneration import _mask_for_operation
+    op = _op()
+    np.savez_compressed(tmp_path / "world_data.npz", elevation=SEA.astype(np.float32),
+                        land=np.zeros((GRID.h, GRID.w), dtype=bool))
+    mask, label, exact = _mask_for_operation(str(tmp_path), GRID, op)
+    expected = archipelago.footprint(GRID, op, SEA)
+    assert exact is True and label == "archipelago islands and shelves"
+    assert np.array_equal(mask, expected)
+    out = SEA.copy()
+    archipelago.apply(GRID, out, op)
+    assert np.array_equal(out != SEA, mask)
+
+
+def test_coarse_worlds_keep_a_small_island_visible():
+    op = _op(look="skerries", count=1, min_size_km=4.0, max_size_km=4.0,
+             path=[{"lat": 0.0, "lon": 0.0}], follow="cluster")
+    record = archipelago.generate(op, GRID.radius_km, cell_km=500.0)[0]
+    assert record["radius_km"] >= 0.8 * 500.0
+
+
+def test_the_review_names_what_an_archipelago_changes():
+    from world.local_regeneration import FULL_REBUILD_TITLES
+    from world.edit_influence import analyse
+    from tests.test_edit_influence import world as influence_world
+    import tempfile
+    assert FULL_REBUILD_TITLES["archipelago"] == "An archipelago rises"
+    with tempfile.TemporaryDirectory() as folder:
+        world = influence_world.__wrapped__(Path(folder))
+        report = analyse(str(world), {}, {"elevation_nudges": [_op(count=3)]},
+                         check_saved_ground=False).report
+        codes = [row["code"] for row in report["blockers"]]
+        assert "archipelago" in codes

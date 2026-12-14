@@ -383,6 +383,12 @@
     },
     // A landmass picked up and set down elsewhere (world/island_moves.py):
     // one rotation of the sphere, so it keeps its shape and true size.
+    archipelago: {
+      name: 'Archipelago', kind: 'archipelago', controls: ['archipelago'],
+      description: 'Grows a seeded family of islands along a line, arc or cluster: high volcanic islands, low rocky skerries, ringed atolls or blocky continental fragments, with shallow shelves between them.',
+      instruction: 'Press and drag a line or arc over the sea; release to grow the family. Change the look or seed to redraw it before applying.',
+      defaults: {},
+    },
     'move-island': {
       name: 'Move island', kind: 'move', controls: ['move-island'],
       description: 'Picks up any island, or a whole continent, and sets it down somewhere else on the globe, turned if you like. It keeps its shape and its true size at any latitude. Its old place becomes sea, and the rebuild gives it the climate, rivers, plants and towns of its new place; its names, towns and story pins go with it.',
@@ -773,6 +779,9 @@
     if (toolProfile(tool).kind === 'guide') {
       return t('Drag over the land to mark mountains · each stroke joins the guide · Undo takes the last one back');
     }
+    if (toolProfile(tool).kind === 'archipelago') {
+      return t('Press and drag a line or arc over the sea · release to grow the islands · Esc cancels');
+    }
     const gesture = toolGesture(tool);
     if (tool === 'measured' || tool === 'island-outline') {
       return t('Click to set it down at its true size · hold and drag to turn it · Esc cancels');
@@ -1133,6 +1142,7 @@
     if (mode === 'island_move') return 'move';
     if (mode === 'plate_motion') return 'plates';
     if (mode === 'mountain_guide') return 'guide';
+    if (mode === 'archipelago') return 'archipelago';
     if (isCrater(operation)) return 'lower';
     if (isStamp(operation)) return Number(operation?.delta_m || 0) >= 0 ? 'raise' : 'lower';
     if (isMeasured(operation)) return ['lower', 'min'].includes(operation.stamp_blend) ? 'lower' : 'raise';
@@ -1164,6 +1174,7 @@
     if (operation?.mode === 'island_move') return 'M';
     if (operation?.mode === 'plate_motion') return 'T';
     if (operation?.mode === 'mountain_guide') return 'G';
+    if (operation?.mode === 'archipelago') return 'A';
     return ({ raise: '+', lower: '−', coast: 'C', flatten: 'F',
       smooth: 'S', roughen: 'R', protect: 'P', level: 'L' })[operationKind(operation)];
   }
