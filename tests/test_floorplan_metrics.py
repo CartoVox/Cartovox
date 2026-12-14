@@ -169,3 +169,38 @@ def test_deck_fittings_leave_doorways_clear_and_rows_are_paired(kind):
                 row = [f for f in pieces if f['prop'] != 'pillar']
                 assert len(row) >= 4
                 assert all(sum(other['x'] == f['x'] for other in row) == 2 for f in row)
+
+
+@pytest.mark.parametrize('kind', ['galleon', 'airship', 'barge', 'caravel', 'longship'])
+def test_deck_fittings_and_wall_ends_stay_on_the_drawn_floor(kind):
+    import cv2
+    from world import site_builder
+
+    for seed in range(1, 9):
+        for level in site_builder.plan(dict(kind=kind, seed=seed))['levels']:
+            objects = map_objects.clean_objects(site_builder.level_objects(level, site_builder.look_of(kind)))
+            # Origins are percentages of each axis. A stamp's size and both
+            # path offsets are relative to sheet width, even on a 2:1 deck.
+            _, height = site_builder.sheet_of(level)
+            assert height == 500
+
+            def project(item, vertices):
+                return map_objects.transform_points(item, vertices, 1000, height).astype('float32')
+
+            rail = next(o for o in objects if o['id'] == 'ship-hull')
+            hull = project(rail, rail['points'])
+            floors = [project(o, o['points']) for o in objects if o['id'].startswith('roomfloor-')]
+            for item in objects:
+                if item['id'].startswith('site-prop-'):
+                    clearance = rail['width'] / 2
+                    points = project(item, [[0, 0], [-1, -1], [-1, 1], [1, 1], [1, -1]])
+                elif item['id'].startswith('roomwall-'):
+                    clearance = 0
+                    points = project(item, [item['points'][0], item['points'][-1]])
+                else:
+                    continue
+                for x, y in points:
+                    point = float(x), float(y)
+                    where = kind, seed, level.name, item['id'], point
+                    assert cv2.pointPolygonTest(hull, point, True) >= clearance, where
+                    assert any(cv2.pointPolygonTest(f, point, False) >= 0 for f in floors), where

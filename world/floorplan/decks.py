@@ -2,6 +2,7 @@
 import math
 import random
 
+from ..city_fabric import shrink_polygon
 from . import shapes, openings
 from .corridors import Graph
 from .layout import cells, thresholds
@@ -74,6 +75,10 @@ def levels(kind, seed):
             # order of operations so even unrounded hull vertices match.
             radius = _half_beam(recipe['shape'], t)*recipe['beam']/2
             ring.append([x0 + length*t, mid + side*radius + side*.35])
+    # Bulkheads meet the rail. Leave only the normalisation roundoff
+    # inside it (under .001 sheet units) so separately rounded wall and
+    # floor paths cannot put a wall tip through the rail.
+    wall_limit = shrink_polygon(ring, .00001)
     decks = []
     for index, (name, bands) in enumerate(recipe['decks']):
         level = dict(index=index, id=f'L{index}', elevation_ft=-10*index, name=name, footprint='shared',
@@ -95,19 +100,24 @@ def levels(kind, seed):
                 level['rooms'].append(dict(id=key, purpose=purpose, shape=shape, area_sq=shapes.area(shape),
                                            focal='', ruin=0, tags=[]))
                 for last, a, b in previous:
-                    top, bottom = shapes.span(ring, start, 0)
+                    top, bottom = shapes.span(wall_limit, start, 0)
                     graph.links.add((last, key))
                     openings.connect(level, graph, 'vessel', last, key,
                                      [[start, max(a, lo, top)], [start, min(b, hi, bottom)]], 90)
                 if side:
-                    left, right = shapes.span(ring, cut, 1)
+                    left, right = shapes.span(wall_limit, cut, 1)
                     openings.connect(level, graph, 'vessel', current[0][0], key,
                                      [[max(start,left),cut], [min(end,right),cut]], 0)
                 current.append((key, lo, hi))
             previous, start = current, end
         decks.append(level)
     grids = [cells(level) for level in decks]
-    busy = [thresholds(level) for level in decks]
+    # The rail stroke is .3 squares wide. Test whole fittings against
+    # the inner edge, including the shoulders where the bow narrows.
+    inside = shrink_polygon(ring, .15)
+    rim = {(x, y) for x, y in grids[0] if not all(
+        shapes.contains(inside, x+a, y+b) for a in (.03, .97) for b in (.03, .97))}
+    busy = [thresholds(level) | rim for level in decks]
     for t, name in recipe['masts']:
         # A mast runs through every deck. A clear spot on the upper
         # deck alone can block the door to a cabin on the deck below.
