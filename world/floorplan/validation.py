@@ -37,6 +37,12 @@ def _level(level):
         _require(0 <= _number(x) <= cols and 0 <= _number(y) <= rows, 'Point outside the sheet.')
 
     _require(level['outline'] and level['rooms'], 'A floor needs an outline and rooms.')
+    if 'hull' in level:
+        hull = level['hull']
+        # A ship-hull path also needs its closing vertex.
+        _require(isinstance(hull, list) and 3 <= len(hull) <= 255, 'Invalid hull boundary.')
+        for point in hull:
+            position(point)
     rooms = _ids(level['rooms'])
     for room in level['rooms']:
         shape = room['shape']

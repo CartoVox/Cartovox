@@ -8,13 +8,14 @@ from world.floorplan import program, shapes
 from world.floorplan.layout import cells, thresholds
 
 
-@pytest.mark.parametrize('kind', ['keep', 'tower', 'prison'])
+@pytest.mark.parametrize('kind', ['keep', 'tower', 'prison', 'catacombs', 'temple', 'mine'])
 @pytest.mark.parametrize('seed', range(20))
 def test_site_plans_fill_the_sheet_without_blocking_openings(kind, seed):
     proposal = floorplan.plan(program.site(kind), seed=seed)
     assert proposal['metrics']['empty_share'] < .55
     for purpose, fraction in proposal['metrics']['coverage'].items():
         low, high = {
+            'nave': (.23, .30), 'shrine': (.22, .27),
             'cell': (.12, .18), 'cellar_cells': (.12, .18),
             'storeroom': (.35, .45), 'wine_cellar': (.35, .45),
             'great_hall': (.25, .35), 'mess': (.25, .35),
@@ -52,7 +53,8 @@ def test_site_plans_fill_the_sheet_without_blocking_openings(kind, seed):
             busy.add(key)
         for prop in level['furniture']:
             x, y, r = prop['x'], prop['y'], prop['size_sq']/2
-            for i in range(math.floor(x-r), math.ceil(x+r)):
+            width = r * prop.get('aspect', 1)
+            for i in range(math.floor(x-width), math.ceil(x+width)):
                 for j in range(math.floor(y-r), math.ceil(y+r)):
                     assert grid[i, j] == prop['room'] and (i, j) not in busy
                     busy.add((i, j))
@@ -154,6 +156,8 @@ def test_sites_keep_their_architecture_and_fittings():
 def test_deck_fittings_leave_doorways_clear_and_rows_are_paired(kind):
     proposal = floorplan.plan(program.site(kind), seed=5)
     for level in proposal['levels']:
+        hull = shapes.area(dict(type='poly', points=level['hull']))
+        assert sum(r['area_sq'] for r in level['rooms']) == pytest.approx(hull)
         reserved = thresholds(level)
         for fitting in level['furniture']:
             x, y = fitting['x'], fitting['y']

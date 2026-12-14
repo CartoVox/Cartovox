@@ -47,6 +47,7 @@ def test_exchange_and_reader_ids(proposal):
 
 
 @pytest.mark.parametrize('path,bad', [
+    (['levels', 0, 'rows'], 21), (['levels', 0, 'hull'], [[0, 0], [4, 5], [14, 0]]),
     (['version'], 2), (['square_ft'], 10), (['levels', 1, 'id'], 'L0'),
     (['levels', 0, 'stairs', 0, 'to', 'stair'], 'lost'),
     (['levels', 1, 'edges', 0, 'b'], 'r99'), (['levels', 1, 'edges', 0, 'state'], 'none'),

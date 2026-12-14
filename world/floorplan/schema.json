@@ -112,6 +112,8 @@
         "elevation_ft": {"type": "number"},
         "footprint": {"enum": ["shared", "own"]},
         "columns": {"type": "integer", "minimum": 2, "maximum": 100},
+        "rows": {"type": "number", "exclusiveMinimum": 0, "maximum": 200},
+        "hull": {"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "minItems": 3, "maxItems": 255},
         "outline": {"type": "array", "items": {"$ref": "#/$defs/segment"}, "minItems": 1},
         "rooms": {"type": "array", "items": {"$ref": "#/$defs/room"}, "minItems": 1},
         "edges": {"type": "array", "items": {"$ref": "#/$defs/edge"}, "minItems": 0},
