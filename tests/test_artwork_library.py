@@ -179,3 +179,37 @@ def test_a_late_read_never_lands_in_a_map_that_was_left(leave):
     else:
         assert out['used']==['add'] and out['status']=='Added artwork to this map.'
         assert len(adopted)==1
+
+
+@pytest.mark.skipif(not NODE,reason='node is required to exercise browser modules')
+def test_symbol_packs_handles_empty_library_and_never_leaks_typeerror():
+    """SL-1: createSymbolPacks.init() on an empty Scene Studio library must work
+    with a null current pack and never surface raw JS TypeError text to users."""
+    module=(Path(__file__).resolve().parents[1]/'web'/'render-artwork-library.js').as_posix()
+    script=f"""
+      const api=require({json.dumps(module)});
+      const makeDoc=()=>{{
+        const nodes=new Map();
+        const el=id=>{{if(!nodes.has(id)){{nodes.set(id,{{id,value:'',hidden:false,disabled:false,textContent:'',
+          open:false,src:'',alt:'',options:[{{value:'',textContent:'None',remove(){{}}}}],dataset:{{}},
+          selectedOptions:[],addEventListener(){{}},removeEventListener(){{}},removeAttribute(){{}},
+          replaceChildren(){{}},append(o){{this.options.push(o);}}}});}}return nodes.get(id);}};
+        return {{doc:{{getElementById:el,createElement:()=>({{value:'',textContent:'',dataset:{{}},remove(){{}}}})}},el}};
+      }};
+      const okReq=async()=>({{ok:true,async json(){{return {{packs:[],symbols:0,limits:{{batch:400,file_bytes:8388608,symbols:5000}}}};}}}});
+      const a=makeDoc();
+      const spA=api.createSymbolPacks({{document:a.doc,request:okReq,onUse:()=>'',current:()=>null}});
+      spA.init();
+      const b=makeDoc();
+      const origErr=console.error;console.error=()=>{{}};
+      const spB=api.createSymbolPacks({{document:b.doc,request:okReq,onUse:()=>'',current:()=>{{throw new TypeError("Cannot read properties of null (reading 'symbol_pack')");}}}});
+      spB.init();
+      setTimeout(()=>{{
+        console.error=origErr;
+        process.stdout.write(JSON.stringify({{ok:a.el('symbol-pack-status').textContent,err:b.el('symbol-pack-status').textContent}}));
+      }},30);
+    """
+    out=json.loads(subprocess.run([NODE,'-e',script],capture_output=True,text=True,timeout=60,check=True).stdout)
+    assert out['ok']=='0 packs · 0 of 5000 pictures on this device.'
+    assert out['err']=='Could not update symbol packs.'
+    assert 'Cannot read properties' not in out['err'] and 'TypeError' not in out['err']

@@ -235,7 +235,7 @@
     function fillChoices(){
       // Render Studio's own choice of pack for the mountains and forests.
       const select=node('render-symbol-pack');if(!select)return;
-      const keep=current()||'';
+      const keep=current?.()||'';
       [...select.options].slice(1).forEach(option=>option.remove());
       for(const entry of packs){const option=doc.createElement('option');option.value=entry.id;option.textContent=entry.name;option.dataset.i18nIgnore='';select.append(option);}
       select.value=packs.some(entry=>entry.id===keep)?keep:'';
@@ -274,7 +274,11 @@
       if(busy||!alive)return;busy=true;
       const held=doc.activeElement?.closest?.('#symbol-packs-panel')?doc.activeElement:null;
       sync();
-      try{await action();}catch(error){status(error.message);}
+      try{await action();}catch(error){
+        const internal=error instanceof TypeError||error instanceof ReferenceError||error instanceof RangeError||error instanceof SyntaxError;
+        if(internal){console.error(error);status(t('Could not update symbol packs.'));}
+        else status(error?.message||t('Symbol pack request failed.'));
+      }
       finally{busy=false;if(alive){sync();if(held?.isConnected&&!held.disabled&&(!doc.activeElement||doc.activeElement===doc.body))held.focus();}}
     }
     const base64=buffer=>{let text='';const bytes=new Uint8Array(buffer);for(let i=0;i<bytes.length;i+=32768)text+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(text);};

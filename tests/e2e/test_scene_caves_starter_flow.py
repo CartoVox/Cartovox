@@ -14,14 +14,19 @@ def test_the_caves_starter_lays_a_cave_of_the_chosen_kind(atlas_page, tmp_path):
     with navigating(atlas_page):
         page.goto(atlas_page.server.url.rstrip('/') + '/scene-studio.html')
     page.get_by_text('No scenes yet. Create a canvas above.', exact=True).wait_for()
+    # The library must load cleanly on an empty profile with no raw JS errors
+    # in any status element (SL-1: symbol_pack was read off null appearance).
+    page.wait_for_function("document.querySelector('#symbol-pack-status')?.textContent?.includes('packs')")
+    bad_statuses = page.evaluate("""() => [...document.querySelectorAll('[role=status], [id$=status]')]
+      .map(el => [el.id, (el.textContent || '').trim()])
+      .filter(([, text]) => /Cannot read|TypeError|ReferenceError|RangeError|SyntaxError|undefined/i.test(text))""")
+    assert bad_statuses == [], bad_statuses
     card = page.locator('.scene-starter').filter(has=page.get_by_role('heading', name='Caves', exact=True))
-    for width, height in ((1440, 900), (960, 640)):
+    for width, height in ((1440, 1000), (1280, 800), (960, 640)):
         page.set_viewport_size({'width': width, 'height': height})
         page.wait_for_timeout(300)
         assert card.is_visible() and card.locator('svg.scene-starter-picture *').count() > 10
-        # The canvas-shape picker above is measured as clipped on main too
-        # (a 62px tile in a 32px row); this checks the starters.
-        rows = [row for row in scan(page) if row['selector'] != '#scene-canvas']
+        rows = scan(page)
         assert rows == [], format_rows(rows)
     card.scroll_into_view_if_needed()
     page.screenshot(path=str(tmp_path / 'caves-starter-960.png'))

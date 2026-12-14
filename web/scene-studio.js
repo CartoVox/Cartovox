@@ -1489,5 +1489,9 @@ let renderStudioDomain;
     if(scope.get('scene')){const data=await json('/api/scenes');const scene=data.scenes.find(row=>row.id===scope.get('scene'));if(!scene)throw Error(t('This scene is missing or in trash.'));await openScene(scene);
       // A World map hotspot may open one of its viewpoints.
       if(scope.get('view'))await sceneViews.open(scope.get('view'));}
-  } catch (error) { status('{error}. Reload to retry.', {error: error.message}); }
+  } catch (error) {
+    const internal = error instanceof TypeError || error instanceof ReferenceError || error instanceof RangeError || error instanceof SyntaxError;
+    if (internal) { console.error(error); status('Could not open Scene Studio. Reload to retry.'); }
+    else status('{error}. Reload to retry.', {error: error?.message || t('Could not open Scene Studio')});
+  }
 }());

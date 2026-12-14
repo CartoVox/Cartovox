@@ -376,14 +376,14 @@
       }
       return [...chosenMemo.result];
     };
-    const drawingLayers = () => studio.appearance.object_layers || DEFAULT_LAYERS;
+    const drawingLayers = () => studio.appearance?.object_layers || DEFAULT_LAYERS;
     // The floor the scene shows; every layer says which floor it is on.
-    const shownFloor = () => Number(studio.appearance.scene?.level || 0);
+    const shownFloor = () => Number(studio.appearance?.scene?.level || 0);
     const onShownFloor = layer => Number(layer?.level || 0) === shownFloor();
     const floors = () => [...new Set([0, shownFloor(), ...drawingLayers().map(layer => Number(layer.level || 0))])].sort((a, b) => b - a);
     const layerOf = item => drawingLayers().find(layer => layer.id === (item?.layer ?? 'base'));
-    const groupFlags = () => studio.appearance.object_groups || {};
-    const clipMasks = () => studio.appearance.clip_masks || [];
+    const groupFlags = () => studio.appearance?.object_groups || {};
+    const clipMasks = () => studio.appearance?.clip_masks || [];
     const groupHidden = item => groupState(item, groupFlags()).hidden;
     const locked = item => item?.locked || layerOf(item)?.locked || (item ? groupState(item, groupFlags()).locked : false);
     const visible = item => item.visible && layerOf(item)?.visible && !groupHidden(item);
@@ -4705,7 +4705,7 @@
         onUse: useLibraryArtwork, confirm: requestConfirmation, ownerId: () => state.activeWorldId || ''});
       artworkLibrary.init();
       symbolPacks = artworkTools.createSymbolPacks?.({document: doc, request, onUse: useLibraryArtwork,
-        confirm: requestConfirmation, current: () => studio.appearance.symbol_pack}) || null;
+        confirm: requestConfirmation, current: () => studio.appearance?.symbol_pack ?? null}) || null;
       symbolPacks?.init();
       const fontTools = isNode ? require('./author-fonts.js') : globalThis.AtlasAuthorFonts;
       // The page's one font manager: the same panel also opens as a dialog elsewhere.

@@ -504,7 +504,7 @@
         ['render-grid-step', 'graticule_step'], ['render-scale-unit', 'scale_unit'],
         ['render-settlement-density', 'settlement_density']]) node(id).value = studio.appearance[key];
       // The packs are listed by the symbol pack panel (render-artwork-library.js).
-      if (node('render-symbol-pack')) node('render-symbol-pack').value = studio.appearance.symbol_pack || '';
+      if (node('render-symbol-pack')) node('render-symbol-pack').value = studio.appearance?.symbol_pack || '';
       refreshRealmPalettes();
       node('render-base').value = studio.base;
       node('render-base-note').textContent = t(catalog.bases.find(x => x.id === studio.base)?.note || '');
@@ -1203,6 +1203,7 @@
         } catch (error) { message(error.message); }
       });
       listen(node('render-symbol-pack'), 'change', e => {
+        if (!studio.appearance) return;
         const before = settings();
         studio.appearance.symbol_pack = e.target.value || null; update();
         history.record('change map appearance', before, settings());
