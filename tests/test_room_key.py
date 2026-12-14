@@ -161,3 +161,17 @@ def test_the_scene_sheet_prints_the_battle_map_with_its_grid_then_the_key(dungeo
     from studio_routes.scenes import dispatch_scene_route
     download = dispatch_scene_route("GET", f"/api/scenes/{dungeon}/room-key/export", query={"format": ["sheet"]})
     assert download.content_type == "application/pdf" and download.body.startswith(b"%PDF")
+
+
+def test_polygon_key_excludes_missing_corner_and_wide_passage():
+    from world import room_key
+    # A narrow L. Its centroid and box centre fall outside the actual floor.
+    room = {**_floor('r1', 0, 1, 1, 8, 8), 'kind': 'polygon',
+            'points': [[-1, -1], [1, -1], [1, -.5], [-.5, -.5], [-.5, 1], [-1, 1]]}
+    appearance = dict(scene=dict(columns=20, cell_size=5, canvas='wide'),
+                      objects=[room, _floor('hall', 0, 10, 1, 3, 8),
+                               _stamp('yes', 'bed', 2, 7), _stamp('no', 'crate', 7, 7)])
+    entry, = room_key.rooms(appearance)
+    assert entry['contents'] == ['Bed']
+    x, y = entry['centre']
+    assert x < 15 or y < 30

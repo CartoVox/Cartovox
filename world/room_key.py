@@ -4,7 +4,7 @@ A dungeon is played from its key, as watabou's One Page Dungeon prints it:
 each numbered room with what it is for, what stands in it, and what the
 game master knows that the players do not. The rooms are the room tool's
 own (``roomfloor-<room>_<n>`` floors, web/render-scenes.js), read from the
-saved map; a corridor (no part of it two cells wide) is not numbered. Rooms
+saved map; a passage (hall or a narrow strip) is not numbered. Rooms
 are numbered from the top left, row by row, so a key reads the way the map
 does.
 
@@ -79,20 +79,49 @@ def _sheet(appearance):
     return 1000.0, 1000.0 * down / across, 1000.0 / float(scene['columns'])
 
 
-def _floor_rect(item, height):
-    """A room floor's box in sheet units: left, top, right, bottom."""
+def _floor(item, height):
+    """Keep actual vertices alongside the box used to order the key."""
     if item.get('kind') == 'polygon' and item.get('points'):
         from .map_objects import transform_points
         points = transform_points(item, item['points'], 1000, height)
-        return (*points.min(axis=0), *points.max(axis=0))
+        return (*points.min(axis=0), *points.max(axis=0)), points.tolist()
     cx, cy = float(item['x']) * 10, float(item['y']) * height / 100
     half_h = float(item['size']) * 5
     half_w = half_h * float(item.get('aspect') or 1)
-    return cx - half_w, cy - half_h, cx + half_w, cy + half_h
+    return (cx - half_w, cy - half_h, cx + half_w, cy + half_h), None
 
 
-def _inside(rects, x, y):
-    return any(left <= x <= right and top <= y <= bottom for left, top, right, bottom in rects)
+def _inside(parts, x, y):
+    from .city_fabric import point_in_polygon
+    return any(left <= x <= right and top <= y <= bottom and
+               (not polygon or point_in_polygon(x, y, polygon))
+               for (left, top, right, bottom), polygon in parts)
+
+
+def _label_point(parts):
+    """Use the largest actual floor. A concave room may exclude its centroid."""
+    from .city_fabric import point_in_polygon, polygon_area, polygon_centroid
+
+    def area(part):
+        (x, y, u, v), polygon = part
+        return polygon_area(polygon) if polygon else (u-x)*(v-y)
+
+    (left, top, right, bottom), polygon = max(parts, key=area)
+    if not polygon:
+        return (left+right)/2, (top+bottom)/2
+    centre = polygon_centroid(polygon)
+    if point_in_polygon(*centre, polygon):
+        return centre
+    # Label the widest interior span between consecutive vertex heights.
+    heights = sorted({p[1] for p in polygon})
+    best = (0, centre)
+    for lo, hi in zip(heights, heights[1:]):
+        y = (lo+hi)/2
+        cuts = sorted(x + (u-x)*(y-b)/(v-b) for (x, b), (u, v) in zip(polygon, polygon[1:]+polygon[:1])
+                      if (b > y) != (v > y))
+        for a, b in zip(cuts[::2], cuts[1::2]):
+            best = max(best, (b-a, ((a+b)/2, y)))
+    return best[1]
 
 
 #: Plurals that do not take an s.
@@ -133,23 +162,25 @@ def rooms(appearance: Mapping[str, Any]) -> List[Dict[str, Any]]:
         identifier = str(item.get('id') or '')
         if identifier.startswith(ROOM_FLOOR) and item['visible']:
             room = identifier[len(ROOM_FLOOR):].split('_')[0] or 'a'
-            floors.setdefault(room, []).append(_floor_rect(item, height))
+            if room != 'hall':
+                floors.setdefault(room, []).append(_floor(item, height))
     found = []
-    for room, rects in floors.items():
-        # A corridor is never two cells wide anywhere.
+    for room, parts in floors.items():
+        rects = [box for box, polygon in parts]
+        # Older plans also use arbitrary ids for single-file passages.
         if max(min(right - left, bottom - top) for left, top, right, bottom in rects) < cell * 1.5:
             continue
         left = min(r[0] for r in rects)
         top = min(r[1] for r in rects)
         right = max(r[2] for r in rects)
         bottom = max(r[3] for r in rects)
-        biggest = max(rects, key=lambda r: (r[2] - r[0]) * (r[3] - r[1]))
+        cx, cy = _label_point(parts)
         contents, kinds, water = [], [], False
         for item in items:
             if not item['visible'] or str(item.get('id') or '').startswith(('roomfloor-', 'roomwall-')):
                 continue
             x, y = float(item['x']) * 10, float(item['y']) * height / 100
-            if not _inside(rects, x, y):
+            if not _inside(parts, x, y):
                 continue
             if item['kind'] == 'polygon' and (item.get('texture') or '').startswith('scene-texture-') \
                     and 'water' in item['texture']:
@@ -164,8 +195,7 @@ def rooms(appearance: Mapping[str, Any]) -> List[Dict[str, Any]]:
         found.append({'id': room[:40], 'use': use, 'contents': contents, 'water': water, 'size': span,
                       'box': [round(left / 10, 3), round(top / height * 100, 3),
                               round(right / 10, 3), round(bottom / height * 100, 3)],
-                      'centre': [round((biggest[0] + biggest[2]) / 20, 3),
-                                 round((biggest[1] + biggest[3]) / 2 / height * 100, 3)],
+                      'centre': [round(cx / 10, 3), round(cy / height * 100, 3)],
                       '_order': (round(top / cell), round(left / cell))})
     found.sort(key=lambda row: row.pop('_order'))
     for number, row in enumerate(found[:MAX_ROOMS], 1):
