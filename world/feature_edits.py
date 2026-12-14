@@ -711,7 +711,13 @@ def report_author_roads(settlement, operations: Iterable[Mapping[str, Any]]) -> 
             continue
         row = results.get(str(operation.get("id"))) or {"status": "invalid"}
         status = row.get("status", "invalid")
-        extra = {key: row[key] for key in ("ends", "land_share") if key in row}
+        extra = {key: row[key] for key in ("ends", "land_share", "mended", "reason")
+                 if key in row}
+        if "mended" in extra or "reason" in extra:
+            # Mended onto the grid or left out (world/route_repair.py): named,
+            # so the build log and the import report can say which.
+            extra["feature_name"] = str(operation.get("feature_name")
+                                        or operation.get("name") or operation.get("id") or "")
         reports.append(_result(operation, status, int(row.get("cells", 0)),
                                action="draw", **extra))
     return reports

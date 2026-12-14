@@ -2912,6 +2912,9 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
     drawn_count = sum(1 for key in getattr(settle, "road_drawn", []) or [] if key)
     step(f"  {len(settle.roads)} roads"
          + (f", {drawn_count} of them yours" if drawn_count else ""))
+    from .route_repair import log_lines as _route_mends
+    for line in _route_mends(feature_edit_report["settlement"]):
+        step(line)
     drawn_lanes = sum(1 for key in getattr(settle, "sea_lane_drawn", []) or [] if key)
     if drawn_lanes:
         step(f"  {len(settle.sea_lanes)} sea lanes, {drawn_lanes} of them yours")
@@ -3622,6 +3625,14 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     from .publication import retire_disabled_outputs
     retire_disabled_outputs(out_dir, numerical=bool(cfg.save_npz), summary=bool(cfg.save_json))
     _write_author_edits()
+    if "settlement" in feature_edit_report:
+        # The routes an imported map brought that this build mended or left
+        # out, in the import report kept beside the world (world/route_repair.py).
+        from .route_repair import write_import_report as _route_report
+        try:
+            _route_report(out_dir, feature_edit_report["settlement"])
+        except OSError as exc:
+            step(f"  the import report was not updated: {exc}")
     if author_carry is not None:
         _continuity.write_released(out_dir, author_carry, named)
         _continuity.remap_scene_links(author_carry["scenes"])

@@ -135,11 +135,19 @@ def normalise_labels(raw: Any) -> List[Dict[str, Any]]:
 
 
 def river_cells(points: Sequence[Sequence[float]], width: int,
-                height: int, *, wrap_x: bool = True, wrap_y: bool = False) -> List[tuple[int, int]]:
+                height: int, *, wrap_x: bool = True, wrap_y: bool = False,
+                walk: bool = False) -> List[tuple[int, int]]:
     """Grid cells under a longitude/latitude polyline, in drawing order.
 
     Segments take the shorter way round the longitude seam, and each is
     sampled at least twice per cell so a steep diagonal cannot skip one.
+
+    Each cell is listed once, where the line first reaches it. A line that
+    comes back to a cell (a loop, a crossing, a doubled-back trail) then
+    jumps from the cell before the return to the cell after it, so the list
+    is a set of cells in order, not a path. ``walk`` lists the cells as the
+    line walks them instead: every step to a touching cell, a cell met again
+    listed again (world/route_repair.py mends such a walk into a route).
     """
     def to_cell(lon: float, lat: float) -> tuple[float, float]:
         return ((lon + 180.0) / 360.0 * width,
@@ -166,7 +174,10 @@ def river_cells(points: Sequence[Sequence[float]], width: int,
             column = column % width if wrap_x else max(0, min(width - 1, column))
             row = row % height if wrap_y else max(0, min(height - 1, row))
             cell = (row, column)
-            if cell not in seen:
+            if walk:
+                if not cells or cells[-1] != cell:
+                    cells.append(cell)
+            elif cell not in seen:
                 seen.add(cell)
                 cells.append(cell)
     return cells

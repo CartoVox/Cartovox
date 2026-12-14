@@ -889,7 +889,10 @@ class Settlements:
         town or open country).
         """
         from .drawn_rivers import river_cells
+        from .route_repair import mend, wraps
         height, width = self.land.shape
+        wrap_x, wrap_y = wraps(self.g)
+        sea = ~np.asarray(self.land, dtype=bool)
         radius_km = float(getattr(self.g, "radius_km", 6371.0))
         cell_km = np.pi * radius_km / height
         places = self._author_road_places()
@@ -921,10 +924,21 @@ class Settlements:
                 ends.append(places[best][0])
                 records.append(places[best][3])
                 points[which] = [float(place_lon[best]), float(place_lat[best])]
-            cells = river_cells(points, width, height)
-            if len(cells) < 2:
-                self.author_road_results[key] = {"status": "invalid"}
+            # The line as it walks the grid, mended into a path of touching
+            # cells (world/route_repair.py): a loop opened, a doubled-back
+            # stretch folded away. One that cannot be is left out and
+            # reported; a route never stops the build.
+            cells = river_cells(points, width, height, wrap_x=wrap_x, wrap_y=wrap_y, walk=True)
+            cells, mends = mend(cells, width, height, wrap_x=wrap_x, wrap_y=wrap_y,
+                                passable=sea if kind == "sea_lane" else self.land)
+            if cells is None:
+                self.author_road_results[key] = {"status": "invalid", "kind": kind,
+                                                 "reason": "no_path",
+                                                 "mended": {k: n for k, n in mends.items() if n}}
                 continue
+            if mends["loops"] and ends[0] and ends[0] == ends[1]:
+                # Opened, its last step is beside its town, not on it.
+                ends[1], records[1] = "", None
             # Retain every bend in the authored line; decimation can shortcut
             # an isthmus or a deliberate shore-following route.
             kept = cells
@@ -933,6 +947,9 @@ class Settlements:
             self.author_road_results[key] = {
                 "status": "applied", "kind": kind, "ends": ends, "cells": len(cells),
                 "land_share": round(on_land, 3)}
+            if any(mends.values()):
+                self.author_road_results[key]["mended"] = {
+                    name: count for name, count in mends.items() if count}
             span = float(_grid_ground_km(self.g, points[0][0], points[0][1],
                                          points[-1][0], points[-1][1]))
             laid.append((key, np.asarray(kept, dtype=int), ends, records, span, route))
