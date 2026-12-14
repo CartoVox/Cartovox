@@ -100,13 +100,13 @@ def test_settlement_feature_change_enters_after_physical_world_systems():
     assert {"tectonics", "climate", "hydrology", "biomes"} <= untouched
 
 
-def test_route_and_realm_changes_enter_at_settlement_pathfinding():
+def test_a_realm_edit_in_a_batch_with_roads_goes_back_to_the_hearths():
     plan = ep.plan({"feature_removals": [{
         "domain": "settlement", "feature_type": "road",
     }, {
-        "domain": "settlement", "feature_type": "realm",
+        "domain": "settlement", "feature_type": "realm", "action": "remove",
     }]})
-    assert plan["needs"]["stage"] == "settlement"
+    assert plan["needs"]["stage"] == "civilization"
 
 
 def test_a_settings_edit_is_only_as_deep_as_its_deepest_field():
@@ -247,6 +247,7 @@ def test_the_review_uses_the_first_stage_that_consumes_each_edit():
         ("hydrology", "river", "remove_branch", "hydrology"),
         ("hydrology", "lake", "fill", "hydrology"),
         ("settlement", "realm", "remove", "civilization"),
+        ("settlement", "road", "draw", "settlement"),
         ("settlement", "dam", "draw", "civilization"),
         ("civilization", "settlement", "move", "settlement"),
     ):

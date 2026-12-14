@@ -527,8 +527,8 @@ def test_a_terrain_edit_still_sends_the_rebuild_to_tectonics(library):
 # Roads on a saved world: switched on, and drawn by the author
 # ---------------------------------------------------------------------------
 
-def _roads_pair(library, source, name, **change):
-    """A rebuild that starts at the peoples, and a full one, from one world."""
+def _roads_pair(library, source, name, *, start="starts at the peoples", **change):
+    """A rebuild that keeps at least the ground, and a full one, from one world."""
     import time
     started = time.perf_counter()
     resumed, resumed_log = library.rebuild(source, f"{name}-resumed", **change)
@@ -536,7 +536,7 @@ def _roads_pair(library, source, name, **change):
     started = time.perf_counter()
     full, full_log = library.rebuild(source, f"{name}-full", keep=False, **change)
     full_seconds = time.perf_counter() - started
-    assert "starts at the peoples" in resumed_log, resumed_log
+    assert start in resumed_log, resumed_log
     assert "did not hold" not in resumed_log
     assert "simulating the whole world" in full_log
     assert _differences(full, resumed) == []
@@ -591,7 +591,7 @@ def _drawn_road(library, ends=("C1", "C2")):
 def test_a_drawn_road_with_generated_roads_off_matches_a_full_rebuild(library, roadless):
     from world.feature_routes import saved_routes
     road = _drawn_road(library)
-    resumed, log = _roads_pair(library, roadless, "drawn",
+    resumed, log = _roads_pair(library, roadless, "drawn", start="rebuild resumes after fantasy",
                                edits={"feature_removals": [road]})
     assert "1 of them yours" in log
     source = json.loads((resumed / "atlas_source.json").read_text())["settlement"]

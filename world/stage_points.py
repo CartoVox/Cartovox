@@ -11,17 +11,19 @@ import hashlib
 import hmac
 import io
 import json
-import os
 from pathlib import Path
 import tempfile
 import zlib
 
 from . import stage_checkpoint as cp
+from .edit_plan import feature_stage
 from .windows_safe import atomic_write_bytes
 
-from .edit_plan import feature_stage
-
-POINTS = ("tec", "clim", "glacial", "hyd", "surface", "civ", "fant")
+# Resources and settlements already have publication checkpoints.
+POINTS = tuple(name for name in cp.STAGES if name not in ("resources", "settle"))
+STAGE_NAMES = {"tec": "tectonics", "clim": "climate", "glacial": "glaciation",
+               "hyd": "hydrology", "surface": "surface geology", "civ": "civilisation",
+               "fant": "fantasy"}
 SKIP = {"tec": ("tectonics",), "clim": ("tectonics", "sculpt", "climate"),
         "glacial": ("tectonics", "sculpt", "climate", "glaciation"),
         "hyd": cp.SKIPPED_PHASES[:6], "surface": cp.SKIPPED_PHASES[:7],
@@ -66,7 +68,7 @@ def _folder(ctx):
 
 def _index(ctx):
     secret = cp._secret(create=False)
-    if not secret:
+    if not secret or _folder(ctx).is_symlink() or _folder(ctx).parent.is_symlink():
         return {}
     try:
         path = _folder(ctx) / INDEX
@@ -110,7 +112,6 @@ class _Reader(cp._Unpickler):
         return self.links[pid] if pid in self.links else super().persistent_load(pid)
 
 
-
 class _Batch:
     """Transient buffers live outside the project, even for a cancelled build."""
 
@@ -138,7 +139,8 @@ class _Batch:
 
 def capture(ctx, stage, point, terrain=None):
     """Record live inputs at their original precision. Never round a working field."""
-    if (getattr(ctx, "local_influence", None) is not None or getattr(ctx, "held_peoples", None)
+    if (getattr(ctx, "planned_influence", None) is not None
+            or getattr(ctx, "local_influence", None) is not None or getattr(ctx, "held_peoples", None)
             or getattr(ctx, "coast_lasso_scope", None) is not None):
         return
     try:
@@ -162,6 +164,14 @@ def capture(ctx, stage, point, terrain=None):
                                "attributes": [sorted(vars(obj)) for obj in _objects(point)]}
     except Exception as exc:
         ctx.step(f"  {stage} checkpoint not kept: {type(exc).__name__}: {exc}")
+
+
+def abandon(ctx):
+    ctx.step_prefix = {}
+    batch = getattr(ctx, "step_batch", None)
+    if batch is not None:
+        batch.temp.cleanup()
+        ctx.step_batch = None
 
 
 def publish(ctx):
@@ -208,7 +218,7 @@ def publish(ctx):
     except Exception as exc:
         ctx.step(f"  stage checkpoints not saved: {exc}")
     finally:
-        batch.temp.cleanup()
+        abandon(ctx)
 
 
 def _load(ctx, record, terrain=None):
@@ -239,13 +249,16 @@ def resume(ctx, *, terrain=None, inspect=False):
     if not records or getattr(ctx, "coast_lasso_scope", None) is not None:
         return None, None
     people = terrain is not None
-    inputs = cp.head_inputs(ctx) if people else cp.terrain_inputs(ctx)
+    try:
+        inputs = cp.head_inputs(ctx) if people else cp.terrain_inputs(ctx)
+    except Exception:
+        return None, None
     outputs = None
     for stage in reversed(POINTS[-2:] if people else POINTS[:-2]):
         record = records.get(stage)
-        if not record or record["key"] != _key(ctx, stage, inputs):
-            continue
         try:
+            if not record or record["key"] != _key(ctx, stage, inputs):
+                continue
             if not people:
                 if outputs is None:
                     outputs = cp._terrain_outputs(ctx.out_dir)

@@ -1306,20 +1306,21 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         step(generator_line)
 
     if ctx.resume_stage:
-        stage, point = ctx.resume_stage, ctx.resume_point
-        step(f"  rebuild resumes after {stage}")
+        stage = ctx.resume_stage
+        step(f"  rebuild resumes after {stage_points.STAGE_NAMES[stage]}")
         try:
             if stage in ("civ", "fant"):
                 sim = _simulate_peoples(ctx, terrain)
             else:
-                ground = _resume_ground(ctx, stage, point)
+                ground = _resume_ground(ctx, stage, ctx.resume_point)
+                ctx.resume_point = None
                 sim = _simulate_peoples(ctx, _hold_terrain(ctx, ground))
             return _publish_world(ctx, sim)
         except stage_checkpoint.CheckpointMiss as exc:
-            ctx.step_prefix = {}
+            stage_points.abandon(ctx)
             ctx.resume_stage = ctx.resume_point = None
             ctx.build_kind = "rebuild"
-            step(f"  the {stage} checkpoint did not hold {exc}; simulating the whole world")
+            step(f"  the {stage_points.STAGE_NAMES[stage]} checkpoint did not hold {exc}; simulating the whole world")
     elif resumed is not None:
         step("  nothing the simulation reads has changed since the last rebuild, "
              "so this one starts at the names")
@@ -2460,7 +2461,6 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
     cfg, grid, out_dir = ctx.cfg, ctx.grid, ctx.out_dir
     step = ctx.step
     emit_preview = getattr(ctx, "emit_preview", None) or (lambda *_a, **_k: None)
-    terrain_protection = ctx.terrain_protection
     tec, clim, glacial, hyd = ground.tec, ground.clim, ground.glacial, ground.hyd
     elev, land = ground.elev, ground.land
     region_briefs, nudges = ground.region_briefs, ground.nudges
@@ -2571,12 +2571,11 @@ def _finish_resources(ctx, cover):
     ground_surface, signature_ground = cover.ground_surface, cover.signature_ground
     cfg, grid, out_dir = ctx.cfg, ctx.grid, ctx.out_dir
     step = ctx.step
-    emit_preview = getattr(ctx, "emit_preview", None) or (lambda *_a, **_k: None)
     terrain_protection = ctx.terrain_protection
     tec, clim, glacial, hyd = ground.tec, ground.clim, ground.glacial, ground.hyd
     elev, land = ground.elev, ground.land
-    region_briefs, nudges = ground.region_briefs, ground.nudges
-    terrain_import, feature_removals = ground.terrain_import, ground.feature_removals
+    region_briefs = ground.region_briefs
+    terrain_import = ground.terrain_import
     feature_edit_report = ground.feature_edit_report
     climate_zone_report, sand_air_report = ground.climate_zone_report, ground.sand_air_report
     climate_coupling = ground.climate_coupling

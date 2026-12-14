@@ -1933,11 +1933,6 @@ CIVILISATION_FIELDS = frozenset({
     "continent_contact",
 })
 
-#: Feature edits the peoples replay: settlements, roads, sea lanes and realms,
-#: and places of power (the impossible layer runs after the hearths). Rivers,
-#: lakes and biomes are the ground's and stay in its key.
-CIVILISATION_EDIT_DOMAINS = frozenset({"civilization", "settlement", "fantasy"})
-
 #: Parts of the import recipe only the peoples read: the towns and borders
 #: drawn on the canvas, and the town names read off an imported map.
 CIVILISATION_RECIPE_PARTS = (("drawn_canvas", "cities"), ("drawn_canvas", "realms"),
@@ -2011,12 +2006,13 @@ def _climate_config(cfg: Any) -> Dict[str, Any]:
 
 def terrain_edits(overrides: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
     """The author edits the ground reads: every one but story pins and the peoples' own."""
+    from .edit_plan import feature_stage
     edits = {key: value for key, value in (overrides or {}).items() if key != "custom_pois"}
     removals = edits.get("feature_removals")
     if isinstance(removals, list):
         edits["feature_removals"] = [
             op for op in removals
-            if not (isinstance(op, Mapping) and op.get("domain") in CIVILISATION_EDIT_DOMAINS)]
+            if not (isinstance(op, Mapping) and feature_stage(op) in ("civilization", "settlement", "fantasy"))]
     return edits
 
 

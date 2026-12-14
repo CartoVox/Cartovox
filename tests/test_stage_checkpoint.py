@@ -220,7 +220,7 @@ def library(tmp_path_factory):
                             n_cradles=4, n_secondary=6, n_towns=40), atlas_enabled=False)
         library = SimpleNamespace(root=root, built=built, live=root / "live")
 
-        def rebuild(source: Path, edits, name: str, *, keep: bool = True):
+        def rebuild(source: Path, edits, name: str, *, keep: bool = True, merge: bool = True):
             from world.override import resimulate_with_overrides
             shutil.rmtree(library.live, ignore_errors=True)
             shutil.copytree(source, library.live)
@@ -230,7 +230,7 @@ def library(tmp_path_factory):
             log = []
             resimulate_with_overrides("probe", int(seed), "balanced", edits,
                                       output_dir=str(library.live), register=False,
-                                      name_continuity=True, log_callback=log.append)
+                                      name_continuity=True, log_callback=log.append, merge_existing=merge)
             from world.publication import verify
             assert verify(library.live)["verified"], verify(library.live)
             target = root / name
@@ -974,8 +974,8 @@ def _late_edit(world, kind):
                 **({"points": [[lon, lat], [lon + 8, lat + 2]]} if kind == "draw" else {}))
 
 
-@pytest.mark.parametrize("kind,previous", [("draw", "glacial"), ("move", "fant"),
-                                           ("remove_branch", "glacial"), ("lake", "glacial"),
+@pytest.mark.parametrize("kind,previous", [("draw", "glaciation"), ("move", "fantasy"),
+                                           ("remove_branch", "glaciation"), ("lake", "glaciation"),
                                            ("realm", "resources")])
 def test_late_edit_reuses_its_prefix_and_matches_every_field(library, kind, previous):
     op = _late_edit(library.first, kind)
@@ -1021,3 +1021,16 @@ def test_a_missing_ice_attribute_refuses_the_point_and_restarts_from_climate(lib
     assert stage_points.resume(ctx)[0] == "tec"
     (folder / stage_points.INDEX).write_bytes(b"unsigned\n{}")
     assert stage_points.resume(ctx) == (None, None)
+
+
+def test_undoing_a_river_reuses_the_same_ice_but_not_the_edited_water(library):
+    from world.override import get_world_overrides
+
+    original = get_world_overrides(str(library.first))
+    edited, _ = library.rebuild(library.first, {"feature_removals": [_late_edit(library.first, "draw")]},
+                                "before-undo")
+    fast, log = library.rebuild(edited, original, "undo-fast", merge=False)
+    assert "rebuild resumes after glaciation" in log and "did not hold" not in log
+    full, _ = library.rebuild(edited, original, "undo-full", merge=False, keep=False)
+    assert _differences(full, fast) == []
+    assert not json.loads((fast / "world_summary.json").read_text())["feature_edits"]["hydrology"]
