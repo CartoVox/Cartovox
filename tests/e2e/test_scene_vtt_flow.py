@@ -42,6 +42,21 @@ def test_scene_exports_walls_objects_and_a_picture_for_a_tabletop(atlas_page, tm
     scene = json.loads(archive.read(next(name for name in archive.namelist() if name.endswith('/scene.json'))))
     assert archive.read(scene['background']['src'].removeprefix('modules/'))[:8] == b'\x89PNG\r\n\x1a\n'
     assert scene['grid']['units'] == 'ft' and len(scene['walls']) >= 2
+    # The picture is drawn at the pixels a square chosen (CS-1): 140 unless
+    # changed, exactly the squares times that, Foundry's background too.
+    from PIL import Image
+    import io
+    assert scene['grid']['size'] == 140 and (scene['width'], scene['height']) == (40 * 140, 20 * 140)
+    assert document['resolution']['pixels_per_grid'] == 140
+    with Image.open(io.BytesIO(picture)) as drawn:
+        assert drawn.size == (40 * 140, 20 * 140)
+    page.locator('#scene-vtt-pixels').select_option('70')
+    plan.get_by_text('picture 2,800 × 1,400 pixels', exact=False).wait_for(timeout=30_000)
+    with page.expect_download(timeout=60_000) as battle:
+        page.locator('#scene-vtt-png').click()
+    assert battle.value.suggested_filename.endswith('_40x20.png')
+    with Image.open(battle.value.path()) as drawn:
+        assert drawn.size == (40 * 70, 20 * 70)
 
 
 def test_table_drawings_notes_and_played_doors_go_with_the_universal_vtt(atlas_page, tmp_path):

@@ -1038,19 +1038,27 @@ let renderStudioDomain;
       } catch (e) { status(e.message); }
     });
     /* A virtual-tabletop copy of the saved scene. The walls come from the
-       server's reading of the saved shapes; the picture is the scene preview. */
+       server's reading of the saved shapes; the picture is drawn on the
+       server from the saved scene at exactly its squares times the pixels a
+       square chosen here, so the walls land on what it draws (CS-1). */
     const vttStatus = (text, values) => speak('scene-vtt-status', text, values);
+    const vttPixels = () => Number(node('scene-vtt-pixels').value) || 140;
+    const grouped = value => Number(value).toLocaleString(document.documentElement.lang || undefined);
     async function vttPlan() {
       const identifier = state.activeWorldId;
       speak('scene-vtt-plan', 'Counting what a tabletop would receive…');
       try {
         if (!await renderStudioDomain.flush()) throw Error(t('Save the scene to count what a tabletop would receive.'));
-        const plan = await json('/api/vtt-export', {format: 'plan', scene_id: identifier});
+        const plan = await json('/api/vtt-export', {format: 'plan', scene_id: identifier, pixels_per_grid: vttPixels()});
         if (identifier !== state.activeWorldId) return;
-        const c = plan.counts;
-        speak('scene-vtt-plan', '{columns} × {rows} squares · walls: {walls} · low obstacles: {objects} · lights: {lights} · difficult terrain: {difficult} · named areas: {areas}.',
-          {columns: plan.squares[0], rows: plan.squares[1], walls: c.walls, objects: c.objects, lights: c.lights,
-            difficult: c.difficult, areas: c.areas});
+        const c = plan.counts, picture = plan.picture;
+        const values = {columns: plan.squares[0], rows: plan.squares[1], walls: c.walls, objects: c.objects, lights: c.lights,
+          difficult: c.difficult, areas: c.areas, width: grouped(picture.width), height: grouped(picture.height),
+          pixels: picture.pixels_per_grid};
+        // A picture past 16,384 pixels a side is drawn at fewer pixels a square, and says so.
+        speak('scene-vtt-plan', picture.pixels_per_grid < picture.asked
+          ? '{columns} × {rows} squares · picture {width} × {height} pixels, {pixels} a square to stay within 16,384 · walls: {walls} · low obstacles: {objects} · lights: {lights} · difficult terrain: {difficult} · named areas: {areas}.'
+          : '{columns} × {rows} squares · picture {width} × {height} pixels · walls: {walls} · low obstacles: {objects} · lights: {lights} · difficult terrain: {difficult} · named areas: {areas}.', values);
       } catch (e) { speak('scene-vtt-plan', e.message); }
     }
     async function previewDataUrl() {
@@ -1109,14 +1117,13 @@ let renderStudioDomain;
         const data = await trackWork(async () => {
           if (!await renderStudioDomain.flush()) throw Error(t('Save the scene before exporting it for a tabletop.'));
           const body = {format: format === 'floors' ? 'dd2vtt' : format, scene_id: identifier, name: node('scene-title').textContent || '',
-            doors: node('scene-vtt-doors').value === 'drawn' ? 'drawn' : 'played',
+            doors: node('scene-vtt-doors').value === 'drawn' ? 'drawn' : 'played', pixels_per_grid: vttPixels(),
             table_drawings: node('scene-vtt-table-drawings').checked, table_notes: node('scene-vtt-table-notes').checked};
-          // Each floor's picture is drawn on the server, with the scene showing that floor.
+          // Each floor's picture is drawn on the server, with the scene showing that floor;
+          // every format's picture is drawn there, at the pixels a square chosen.
           if (format === 'floors') body.every_floor = true;
-          // Every other format carries the scene's picture; Foundry's becomes its background.
-          else { const image = await previewDataUrl(); if (image) body.image_data_url = image; }
           // An animated battle map filmed of this scene plays as its Foundry background.
-          if (format === 'foundry' && body.image_data_url && lastAnimation?.scene === identifier && lastAnimation.type === 'video/webm') {
+          if (format === 'foundry' && lastAnimation?.scene === identifier && lastAnimation.type === 'video/webm') {
             body.video_data_url = await blobDataUrl(lastAnimation.blob);
           }
           return json('/api/vtt-export', body);
@@ -1282,6 +1289,7 @@ let renderStudioDomain;
       });
     }
     node('scene-vtt').addEventListener('toggle', () => { if (node('scene-vtt').open) vttPlan(); });
+    node('scene-vtt-pixels').addEventListener('change', () => { if (node('scene-vtt').open) vttPlan(); });
     node('scene-vtt-dd2vtt').addEventListener('click', () => exportTabletop('dd2vtt'));
     node('scene-vtt-foundry').addEventListener('click', () => exportTabletop('foundry'));
     node('scene-vtt-floors').addEventListener('click', () => exportTabletop('floors'));
@@ -1303,13 +1311,15 @@ let renderStudioDomain;
       try {
         const {plan, image} = await trackWork(async () => {
           if (!await renderStudioDomain.flush()) throw Error(t('Save the scene before exporting it for a tabletop.'));
-          const plan = await json('/api/vtt-export', {format: 'plan', scene_id: identifier});
-          return {plan, image: await previewDataUrl()};
-        }, {control, working: 'Preparing…'});
-        if (!image) throw Error(t('The scene has no picture yet. Open its preview, then try again.'));
+          const plan = await json('/api/vtt-export', {format: 'plan', scene_id: identifier, pixels_per_grid: vttPixels()});
+          // Drawn on the server at exactly the squares × pixels a square its name declares.
+          const image = await json('/api/vtt-export', {format: 'picture', scene_id: identifier, pixels_per_grid: vttPixels(),
+            name: node('scene-title').textContent || ''});
+          return {plan, image};
+        }, {control, working: t('Preparing…')});
         const title = (node('scene-title').textContent || t('scene')).replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || t('scene');
         const name = plan.grid === 'square' ? `${title}_${plan.squares[0]}x${plan.squares[1]}.png` : `${title}.png`;
-        download(await (await fetch(image)).blob(), name);
+        download(new Blob([Uint8Array.from(atob(image.data_url.split(',')[1]), c => c.charCodeAt(0))], {type: 'image/png'}), name);
         vttStatus(plan.grid === 'square'
           ? 'Picture downloaded as {name}. Owlbear Rodeo and Roll20 read its {columns} × {rows} squares from the name.'
           : 'Picture downloaded as {name}. This scene has no square grid, so set the grid by hand on the tabletop.',
