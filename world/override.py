@@ -2111,6 +2111,7 @@ def _simulate_water(ctx, point):
         # valley deeper: the author's lakes are held at their drawn extent
         # again, and their rivers falling to their mouths (cuts only), before
         # the drainage repair reads the ground.
+        from . import river_guide
         held, author_ground.report["after_erosion"] = river_guide.shape_ground(
             grid, hyd.elev, land, author_ground.lines, author_ground.guide, basins=False,
             lake_depth_m=float(cfg.lake_min_depth_m) + 5.0,
