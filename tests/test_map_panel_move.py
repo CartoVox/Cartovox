@@ -103,3 +103,39 @@ def test_phone_height_and_desktop_dock_are_remembered_independently():
     assert result == [{"sculpt": {"dock": "right", "sheet": "peek", "folded": True},
                        "legacy": {"x": 30, "y": 0}},
                       {"peek": 64, "half": 200, "full": 360}, {"peek": 40, "half": 40, "full": 40}]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_top_and_bottom_slots_and_panel_options_are_remembered_per_workspace():
+    result = _run("""
+      const box = {left:100, top:100, right:1000, bottom:600, width:900, height:500};
+      move.writePlaces(storage, {
+        'cell-inspector': {dock:'top', slot:'right', size:{w:420,h:440},
+          padding:'compact', text:'scroll', locked:true, opacity:0.6, keepOpen:true},
+      }, 'world');
+      move.writePlaces(storage, {'cell-inspector': {dock:'left'}}, 'create');
+      const world = move.readPlaces(storage, 'world');
+      const create = move.readPlaces(storage, 'create');
+      const other = move.readPlaces(storage, 'home');
+      console.log(JSON.stringify({
+        targets: [move.dropTarget(110, 102, box, 3), move.dropTarget(930, 102, box, 3),
+          move.dropTarget(110, 598, box, 3), move.dropTarget(930, 598, box, 2),
+          move.dropTarget(550, 350, box, 3)],
+        world, create, other,
+        sizes: move.SIZE_PRESETS,
+      }));
+    """)
+    assert result["targets"] == [
+        {"dock": "top", "slot": "left"},
+        {"dock": "top", "slot": "right"},
+        {"dock": "bottom", "slot": "left"},
+        {"dock": "bottom", "slot": "right"},
+        {"dock": "floating", "slot": None},
+    ]
+    assert result["world"] == {"cell-inspector": {
+        "dock": "top", "slot": "right", "size": {"w": 420, "h": 440},
+        "padding": "compact", "text": "scroll", "locked": True,
+        "opacity": 0.6, "keepOpen": True}}
+    assert result["create"] == {"cell-inspector": {"dock": "left"}}
+    assert result["other"] == {}
+    assert result["sizes"]["small"]["w"] < result["sizes"]["large"]["w"]

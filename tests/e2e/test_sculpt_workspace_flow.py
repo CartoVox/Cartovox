@@ -384,6 +384,7 @@ def test_side_docked_sculpt_tools_fit_two_per_row(atlas_page):
         page.wait_for_function('lang => document.documentElement.lang === lang', arg=language)
         if dock == 'right':
             grip.press('Enter')
+            page.locator('.map-panel-menu:visible [data-panel-menu-action="dock:right"]').click()
         assert page.locator('#editor-toolbar').get_attribute('data-panel-dock') == dock
         for width, height, scale in ((1440, 900, 1), (1280, 800, 1), (960, 640, 1), (960, 640, 1.25)):
             page.set_viewport_size({'width': width, 'height': height})

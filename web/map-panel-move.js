@@ -9,11 +9,22 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function mapPanelMoveModule() {
   'use strict';
   const STORE = 'cartovox.mapPanels';
-  const ZONES = ['left', 'right', 'bottom', 'floating'];
+  const STORE_VERSION = 2;
+  const ZONES = ['left', 'right', 'top', 'bottom', 'floating'];
+  const SLOTS = ['left', 'center', 'right'];
   const HEIGHTS = ['peek', 'half', 'full'];
-  const LABEL = {left: 'Left', right: 'Right', bottom: 'Bottom', floating: 'Floating panel',
-    peek: 'Peek', half: 'Half height', full: 'Full height'};
-  const HELP = 'Drag to dock or float. Click or press Enter to cycle positions, use arrows to move, or press Home to reset.';
+  const PADDINGS = ['compact', 'comfortable'];
+  const TEXT_MODES = ['wrap', 'scroll'];
+  const SIZE_PRESETS = Object.freeze({
+    small: {w: 320, h: 280},
+    medium: {w: 420, h: 440},
+    large: {w: 560, h: 640},
+  });
+  const LABEL = {left: 'Left', right: 'Right', top: 'Top', bottom: 'Bottom', floating: 'Floating panel',
+    peek: 'Peek', half: 'Half height', full: 'Full height',
+    'top-left': 'Top left', 'top-center': 'Top center', 'top-right': 'Top right',
+    'bottom-left': 'Bottom left', 'bottom-center': 'Bottom center', 'bottom-right': 'Bottom right'};
+  const HELP = 'Drag to dock or float. Click or press Enter to open panel options, use arrows to move, or press Home to reset.';
   const GAP = 8;
   const t = (key, args) => globalThis.AtlasInterfaceLanguage?.t(key, args) ?? key;
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi));
@@ -27,28 +38,79 @@
     };
   }
 
-  function readPlaces(storage) {
+  function parsePlace(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const place = {};
+    if (ZONES.includes(value.dock)) place.dock = value.dock;
+    if (SLOTS.includes(value.slot) && ['top', 'bottom'].includes(place.dock)) place.slot = value.slot;
+    if (HEIGHTS.includes(value.sheet)) place.sheet = value.sheet;
+    if (Number.isFinite(value.x) && Number.isFinite(value.y)
+        && (value.x || value.y || place.dock === 'floating' || value.dock === 'floating')) {
+      place.x = Math.round(value.x); place.y = Math.round(value.y);
+    }
+    if (value.folded === true) place.folded = true;
+    if (value.size && typeof value.size === 'object' && !Array.isArray(value.size)
+        && Number.isFinite(value.size.w) && Number.isFinite(value.size.h)) {
+      place.size = {
+        w: Math.round(Math.max(180, Math.min(1600, value.size.w))),
+        h: Math.round(Math.max(120, Math.min(1200, value.size.h))),
+      };
+    }
+    if (PADDINGS.includes(value.padding)) place.padding = value.padding;
+    if (TEXT_MODES.includes(value.text)) place.text = value.text;
+    if (value.locked === true) place.locked = true;
+    if (Number.isFinite(value.opacity)) {
+      place.opacity = Math.round(Math.max(0.2, Math.min(1, value.opacity)) * 100) / 100;
+    }
+    if (value.keepOpen === true) place.keepOpen = true;
+    return place;
+  }
+  function readPlaces(storage, workspace) {
     let saved;
     try { saved = JSON.parse(storage?.getItem(STORE)); } catch (_) { return {}; }
     if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {};
+    let source = saved;
+    if (saved.version === STORE_VERSION && saved.workspaces && typeof saved.workspaces === 'object') {
+      if (workspace === undefined) return {};
+      source = saved.workspaces[workspace];
+      if (!source || typeof source !== 'object' || Array.isArray(source)) return {};
+    } else if (workspace !== undefined && workspace !== 'world') {
+      return {};
+    }
     const places = {};
-    for (const [key, value] of Object.entries(saved)) {
-      if (!value || typeof value !== 'object' || Array.isArray(value) || key === '__proto__') continue;
-      const place = {};
-      if (ZONES.includes(value.dock)) place.dock = value.dock;
-      if (HEIGHTS.includes(value.sheet)) place.sheet = value.sheet;
-      if (Number.isFinite(value.x) && Number.isFinite(value.y) && (value.x || value.y || place.dock === 'floating')) {
-        place.x = Math.round(value.x); place.y = Math.round(value.y);
-      }
-      if (value.folded === true) place.folded = true;
-      if (Object.keys(place).length) places[key] = place;
+    for (const [key, value] of Object.entries(source)) {
+      if (key === '__proto__') continue;
+      const place = parsePlace(value);
+      if (place && Object.keys(place).length) places[key] = place;
     }
     return places;
   }
-  function writePlaces(storage, places) {
+  function writePlaces(storage, places, workspace) {
     try {
-      const kept = Object.fromEntries(Object.entries(places).filter(([, p]) => p.dock || p.sheet || p.folded || p.x || p.y));
-      if (Object.keys(kept).length) storage.setItem(STORE, JSON.stringify(kept));
+      const kept = Object.fromEntries(Object.entries(places).filter(([, p]) => {
+        if (!p) return false;
+        return p.dock || p.sheet || p.folded || p.size || p.padding || p.text
+          || p.locked || Number.isFinite(p.opacity) || p.keepOpen || p.x || p.y;
+      }));
+      if (workspace === undefined) {
+        if (Object.keys(kept).length) storage.setItem(STORE, JSON.stringify(kept));
+        else storage.removeItem(STORE);
+        return;
+      }
+      let root = {version: STORE_VERSION, workspaces: {}};
+      try {
+        const old = JSON.parse(storage.getItem(STORE) || 'null');
+        if (old && typeof old === 'object' && !Array.isArray(old)) {
+          if (old.version === STORE_VERSION && old.workspaces && typeof old.workspaces === 'object') {
+            root = {version: STORE_VERSION, workspaces: {...old.workspaces}};
+          } else if (Object.keys(old).filter(key => key !== 'version' && key !== 'workspaces').length) {
+            root.workspaces.world = old;
+          }
+        }
+      } catch (_) { /* start clean */ }
+      if (Object.keys(kept).length) root.workspaces[workspace] = kept;
+      else delete root.workspaces[workspace];
+      if (Object.keys(root.workspaces).length) storage.setItem(STORE, JSON.stringify(root));
       else storage.removeItem(STORE);
     } catch (_) { /* Placement remains available with storage disabled. */ }
   }
@@ -57,9 +119,18 @@
     const across = x >= box.left - edge && x <= box.right + edge;
     const beside = y >= box.top - edge && y <= box.bottom + edge;
     const distances = [[across ? Math.abs(box.bottom - y) : Infinity, 'bottom'],
+      [across ? Math.abs(y - box.top) : Infinity, 'top'],
       [beside ? Math.abs(x - box.left) : Infinity, 'left'],
       [beside ? Math.abs(box.right - x) : Infinity, 'right']].sort((a, b) => a[0] - b[0]);
     return distances[0][0] <= edge ? distances[0][1] : 'floating';
+  }
+  function dropTarget(x, y, box, count = 3) {
+    const dock = dropZone(x, y, box);
+    if (!['top', 'bottom'].includes(dock)) return {dock, slot: null};
+    const slots = Math.max(1, Math.min(3, Math.round(count)));
+    const index = Math.max(0, Math.min(slots - 1, Math.floor((x - box.left) / Math.max(1, box.width) * slots)));
+    const names = slots === 3 ? SLOTS : ['left', 'right'];
+    return {dock, slot: names[index] || 'left'};
   }
   function sheetHeights(height, header = 60, workspaceHeight = height) {
     // Even a full sheet leaves a strip of the drawing: a half sheet occupies
@@ -85,7 +156,10 @@
     const panels = new Map(), tabs = new Map(), selected = new Map();
     let storage;
     try { storage = win.localStorage; } catch (_) { /* Movement also works without persistence. */ }
-    let places = readPlaces(storage), frame = 0, drag = null, guides = null, area = null;
+    const currentWorkspace = () => doc.body?.dataset?.activeWorkspace || 'world';
+    let workspaceId = currentWorkspace();
+    let places = readPlaces(storage, workspaceId), frame = 0, drag = null, guides = null, area = null;
+    let openMenu = null, openMenuEntry = null, resizeDrag = null;
     const status = doc.createElement('span');
     status.className = 'sr-only';
     status.setAttribute('role', 'status');
@@ -93,14 +167,28 @@
     let lastLayout = '';
     const phone = () => win.matchMedia('(max-width: 620px)').matches;
     const visible = node => node && node.getClientRects().length && !node.hidden;
-    const store = () => writePlaces(storage, places);
+    const store = () => writePlaces(storage, places, workspaceId);
     const placeOf = e => places[e.key] || {};
-    const floatWidth = e => e.key === 'editor-toolbar' ? 480 : e.instrument ? 320 : 380;
+    const floatWidth = e => Number.isFinite(placeOf(e).size?.w)
+      ? placeOf(e).size.w : e.key === 'editor-toolbar' ? 480 : e.instrument ? 320 : 380;
+    const slotsCount = () => phone() ? 1 : (win.innerWidth >= 1100 ? 3 : 2);
+    const normalizeSlot = slot => {
+      const count = slotsCount();
+      if (count === 1) return 'left';
+      if (count === 2) return slot === 'right' ? 'right' : 'left';
+      return SLOTS.includes(slot) ? slot : 'center';
+    };
+    const defaultSlot = () => slotsCount() >= 3 ? 'center' : 'left';
+    const placementKey = (side, slot) => ['top', 'bottom'].includes(side) ? `${side}:${slot}` : side;
+    const slotOf = e => ['top', 'bottom'].includes(zone(e))
+      ? normalizeSlot(placeOf(e).slot || defaultSlot()) : null;
+    const zoneLabel = (side, slot) => t(side + '-' + slot);
     function zone(e) {
       const p = placeOf(e);
       if (e.panel.classList.contains('is-enlarged')) return 'bottom';
       if (phone() && (e.sheetOnPhone || !e.ambient || p.sheet || p.dock)) return 'bottom';
       if (p.dock) return p.dock;
+      if (p.dock === 'top' || p.dock === 'bottom') return p.dock;
       if (p.x || p.y) return 'floating';
       if (e.panel.classList.contains('preview-needs-dock')) return 'right';
       if (e.key === 'world-planet' && !e.panel.classList.contains('is-folded')) return phone() ? 'bottom' : 'right';
@@ -115,13 +203,16 @@
       const named = doc.getElementById(e.panel.getAttribute('aria-labelledby'));
       return e.panel.getAttribute('aria-label') || named?.textContent.trim() || title?.textContent.trim() || e.head.getAttribute('aria-label') || t('Move this panel');
     }
-    function tabRow(side, members, box) {
-      let row = tabs.get(side);
+    function tabRow(sideKey, members, box) {
+      let row = tabs.get(sideKey);
       if (!row && members.length < 2) return;
       if (!row) {
         row = doc.createElement('div'); row.className = 'panel-dock-tabs';
-        row.setAttribute('role', 'group'); row.setAttribute('aria-label', t(LABEL[side]));
-        tabs.set(side, row); layout.append(row);
+        row.dataset.dockKey = sideKey;
+        row.setAttribute('role', 'group');
+        const [side, slot] = sideKey.split(':');
+        row.setAttribute('aria-label', slot ? zoneLabel(side, slot) : t(LABEL[side]));
+        tabs.set(sideKey, row); layout.append(row);
       }
       row.hidden = members.length < 2;
       if (row.hidden) return;
@@ -131,9 +222,10 @@
         let b = [...row.children].find(el => el.dataset.panel === e.key);
         if (!b) {
           b = doc.createElement('button'); b.type = 'button'; b.dataset.panel = e.key;
+          b.dataset.panelKey = e.key;
           if (e.panel.id) b.setAttribute('aria-controls', e.panel.id);
           b.addEventListener('click', event => {
-            selected.set(side, e.key);
+            selected.set(sideKey, e.key);
             sync();
             if (!event.detail) e.grip.focus({preventScroll:true});
           });
@@ -141,8 +233,46 @@
         }
         const name = label(e);
         if (b.textContent !== name) b.textContent = name;
-        b.setAttribute('aria-pressed', String(e.key === selected.get(side)));
+        b.setAttribute('aria-pressed', String(e.key === selected.get(sideKey)));
         b.dataset.tip = t('Show this docked panel.');
+      }
+    }
+    function naturalHeight(e, width) {
+      const p = placeOf(e);
+      if (p.folded) return Math.max(44, e.head.offsetHeight + 2);
+      if (p.size && Number.isFinite(p.size.h)) return Math.max(120, p.size.h);
+      const panel = e.panel;
+      let minTop = Infinity, maxBottom = -Infinity;
+      for (const child of panel.children) {
+        if (child.classList.contains('map-panel-resize') || child.classList.contains('map-panel-control')
+            || child.classList.contains('panel-dock-tabs')) continue;
+        if (!visible(child)) continue;
+        const style = win.getComputedStyle(child);
+        if (style.display === 'none' || style.position === 'fixed') continue;
+        const r = child.getBoundingClientRect();
+        if (!(r.width > 0 && r.height > 0)) continue;
+        minTop = Math.min(minTop, r.top); maxBottom = Math.max(maxBottom, r.bottom);
+      }
+      if (!Number.isFinite(minTop)) return Math.max(44, e.head.offsetHeight + 2);
+      const style = win.getComputedStyle(panel);
+      const extra = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0)
+        + (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.borderBottomWidth) || 0);
+      return Math.max(44, Math.ceil(maxBottom - minTop + extra));
+    }
+    function applyPanelAppearance(e) {
+      const p = placeOf(e), panel = e.panel;
+      panel.dataset.panelPadding = PADDINGS.includes(p.padding) ? p.padding : 'comfortable';
+      panel.dataset.panelText = TEXT_MODES.includes(p.text) ? p.text : 'wrap';
+      panel.classList.toggle('is-panel-locked', Boolean(p.locked));
+      panel.dataset.panelLocked = p.locked ? 'true' : 'false';
+      if (panel.dataset.panelDock === 'floating' && Number.isFinite(p.opacity)) panel.style.opacity = String(p.opacity);
+      else panel.style.opacity = '';
+      if (e.resize) {
+        e.resize.classList.toggle('is-disabled', Boolean(p.locked));
+        e.resize.setAttribute('aria-disabled', String(Boolean(p.locked)));
+        e.resize.dataset.tip = t(p.locked ? 'Unlock the panel to resize it'
+          : 'Drag to resize this panel');
+        e.resize.setAttribute('aria-label', t('Resize this panel'));
       }
     }
     function sync() {
@@ -150,6 +280,7 @@
       if (!visible(layout)) {
         for (const e of panels.values()) if (e.external) {
           delete e.panel.dataset.panelDock;
+          delete e.panel.dataset.panelSlot;
           e.panel.classList.toggle('panel-dock-inactive', false);
           e.shown = false;
         }
@@ -162,7 +293,11 @@
       const top = Math.max(desk.top, visual?.offsetTop || 0);
       const bottom = Math.min(desk.bottom, visual ? visual.offsetTop + visual.height : win.innerHeight);
       if (right <= left || bottom <= top) return;
-      const groups = {left: [], right: [], bottom: [], floating: []};
+      const groups = {left: [], right: [], top: [], bottom: [], floating: []};
+      const byKey = new Map();
+      const tabHeight = 32;
+      const count = slotsCount();
+      const slotNames = count === 3 ? SLOTS : count === 2 ? ['left', 'right'] : ['left'];
       // Keep a pinned tool in its dock. Give the comparison tool the
       // opposite edge for this pairing only, preserving saved positions.
       const pinned = panels.get(layout.dataset?.worldPinned);
@@ -175,20 +310,36 @@
           if (side === 'left') side = 'right';
           else if (side === 'right') side = 'left';
         }
+        const p = placeOf(e);
+        let slot = null;
         if (shown && side !== 'home') {
+          if (['top', 'bottom'].includes(side)) {
+            slot = normalizeSlot(p.slot || defaultSlot());
+            e.slot = slot;
+          } else e.slot = null;
           // Old versions stored displacement from the panel's original CSS
           // position. Capture that origin before applying the new fixed box.
-          const p = placeOf(e);
           if (side === 'floating' && !p.dock && !e.legacyHome) e.legacyHome = e.panel.getBoundingClientRect();
           groups[side].push(e);
-          if (!e.shown || e.side !== side) selected.set(side, e.key);
+          const key = placementKey(side, slot);
+          if (!byKey.has(key)) byKey.set(key, []);
+          byKey.get(key).push(e);
+          if (!e.shown || e.side !== side || e.slotKey !== key) selected.set(key, e.key);
+          e.slotKey = key;
         } else {
           delete e.panel.dataset.panelDock;
+          delete e.panel.dataset.panelSlot;
           e.panel.classList.toggle('panel-dock-inactive', false);
+          e.slot = null; e.slotKey = null;
         }
         e.panel.classList.toggle('is-panel-moved', shown && Boolean(placeOf(e).dock || placeOf(e).x || placeOf(e).y));
         e.shown = shown;
         e.side = side;
+        applyPanelAppearance(e);
+        if (shown && placeOf(e).keepOpen && !e.keepTried && win.pinWorldPanel) {
+          e.keepTried = true;
+          if (win.pinnedWorldPanel?.() !== e.key) win.pinWorldPanel(e.key);
+        }
       }
       const active = Object.values(groups).some(items => items.length);
       layout.classList.toggle('has-panel-docks', active);
@@ -211,85 +362,141 @@
       }
       area = rect(left + GAP, y, Math.max(1, right - left - 2 * GAP), Math.max(1, end - y));
       area.workspaceHeight = bottom - top;
+      function current(key) {
+        const members = byKey.get(key) || [];
+        const e = members.find(i => i.key === selected.get(key)) || members.at(-1);
+        if (e) selected.set(key, e.key);
+        return e;
+      }
       const both = groups.left.length && groups.right.length;
-      function sideWidth(items) {
+      function edgeWidth(side, items) {
         if (!items.length) return 0;
         const sculpt = items.some(e => e.key === 'editor-toolbar');
         if (items.length === 1 && sculpt && items[0].panel.classList.contains('is-minimized')) return 64;
         const preferred = sculpt ? 480 : items.every(e => e.instrument) ? 300 : 400;
-        return Math.round(Math.min(preferred, area.width * (both ? .34 : .49)));
+        const chosen = items.find(i => i.key === selected.get(side)) || items.at(-1) || items[0];
+        const wanted = chosen && Number.isFinite(placeOf(chosen).size?.w) ? placeOf(chosen).size.w : preferred;
+        return Math.round(Math.min(wanted, area.width * (both ? .34 : .49)));
       }
-      const lw = sideWidth(groups.left), rw = sideWidth(groups.right);
+      const lw = edgeWidth('left', groups.left), rw = edgeWidth('right', groups.right);
       // A lone panel folded to a strip over the map (is-dock-overlay, as
       // the Cataclysm Lab's scrubber while it plays) keeps its place in
       // the dock but leaves the map its room.
       const overlay = side => groups[side].length === 1 && groups[side][0].panel.classList.contains('is-dock-overlay');
       const keepLeft = overlay('left') ? 0 : lw, keepRight = overlay('right') ? 0 : rw;
-      const bottomItems = groups.bottom;
-      function current(side) {
+      const slotWidth = Math.max(1, (area.width - GAP * (count - 1)) / count);
+      const slotBox = (side, slot) => {
+        const index = Math.max(0, slotNames.indexOf(slot));
+        return rect(area.left + index * (slotWidth + GAP), side === 'top' ? area.top : area.bottom, slotWidth, 1);
+      };
+      function bandHeight(side) {
+        const items = groups[side];
+        if (!items.length) return 0;
+        const sizes = sheetHeights(area.height, 44, area.workspaceHeight);
+        if (phone()) {
+          const sheet = current(placementKey('bottom', 'left'));
+          let bh = sheet ? Math.round(area.height * .55) : 0;
+          if (sheet?.panel.classList.contains('is-enlarged')) bh = sizes.full;
+          else if (sheet) bh = sizes[placeOf(sheet).folded ? 'peek' : placeOf(sheet).sheet || 'half'];
+          return Math.max(0, Math.min(sizes.full, bh));
+        }
+        if (side === 'bottom' && items.some(e => e.panel.classList.contains('is-enlarged'))) return sizes.full;
+        let best = 0;
+        for (const slot of slotNames) {
+          const members = items.filter(e => e.slot === slot);
+          if (!members.length) continue;
+          const key = placementKey(side, slot);
+          const chosen = current(key);
+          const strip = members.length > 1 ? tabHeight : 0;
+          best = Math.max(best, naturalHeight(chosen, slotWidth) + strip);
+        }
+        const cap = Math.round(area.height * (side === 'bottom' ? .55 : .45));
+        return Math.max(44, Math.min(cap, Math.round(best || 44)));
+      }
+      const topH = phone() ? 0 : bandHeight('top');
+      const bottomH = phone() ? bandHeight('bottom') : bandHeight('bottom');
+      const topBand = topH ? rect(area.left, y, area.width, topH) : null;
+      const bottomBand = bottomH ? rect(area.left, area.bottom - bottomH, area.width, bottomH) : null;
+      const sideTop = area.top + (topH ? topH + GAP : 0);
+      const sideHeight = Math.max(1, area.height - (topH ? topH + GAP : 0) - (bottomH ? bottomH + GAP : 0));
+      const boxes = {left: rect(area.left, sideTop, lw, sideHeight),
+        right: rect(area.right - rw, sideTop, rw, sideHeight)};
+      // Side docks: one panel (or tab row) per edge.
+      for (const side of ['left', 'right']) {
         const members = groups[side];
-        const e = members.find(i => i.key === selected.get(side)) || members.at(-1);
-        if (e) selected.set(side, e.key);
-        return e;
-      }
-      const sheet = current('bottom');
-      const tabHeight = 32;
-      const sizes = sheetHeights(area.height, sheet ? sheet.head.offsetHeight + (bottomItems.length > 1 ? tabHeight : 0) : 0, area.workspaceHeight);
-      let bh = sheet ? Math.round(area.height * .55) : 0;
-      if (sheet?.panel.classList.contains('is-enlarged')) bh = sizes.full;
-      else if (sheet && (phone() || placeOf(sheet).folded)) bh = sizes[placeOf(sheet).folded ? 'peek' : placeOf(sheet).sheet || 'half'];
-      else if (sheet) {
-        if (sheet.instrument) bh = Math.min(bh, 180);
-        bh = Math.min(sizes.full, Math.max(bh, sizes.peek + 28));
-      }
-      const sideHeight = Math.max(1, area.height - (bh ? bh + GAP : 0));
-      const boxes = {left: rect(area.left, y, lw, sideHeight), right: rect(area.right - rw, y, rw, sideHeight),
-        bottom: rect(area.left, area.bottom - bh, area.width, bh)};
-      for (const side of ['left','right','bottom']) {
-        const members = groups[side], box = boxes[side], chosen = current(side);
+        if (!members.length) continue;
+        const box = boxes[side], chosen = current(side);
         const strip = members.length > 1 ? tabHeight : 0;
         tabRow(side, members, rect(box.left, box.top, box.width, strip));
         for (const e of members) {
           e.panel.classList.toggle('panel-dock-inactive', e !== chosen);
           e.panel.dataset.panelDock = side;
+          delete e.panel.dataset.panelSlot;
           position(e.panel, rect(box.left, box.top + strip, box.width, Math.max(1, box.height - strip)));
+        }
+      }
+      // Top and bottom bands: each slot is a column of the band; panels in
+      // one slot share tabs, panels in neighbouring slots stand side by side.
+      for (const side of ['top', 'bottom']) {
+        const band = side === 'top' ? topBand : bottomBand;
+        if (!band) continue;
+        for (const slot of slotNames) {
+          const key = placementKey(side, slot), members = byKey.get(key) || [];
+          if (!members.length) continue;
+          const raw = slotBox(side, slot);
+          const box = rect(raw.left, band.top, raw.width, band.height);
+          const chosen = current(key);
+          const strip = members.length > 1 ? tabHeight : 0;
+          tabRow(key, members, rect(box.left, box.top, box.width, strip));
+          for (const e of members) {
+            e.panel.classList.toggle('panel-dock-inactive', e !== chosen);
+            e.panel.dataset.panelDock = side;
+            e.panel.dataset.panelSlot = slot;
+            position(e.panel, rect(box.left, box.top + strip, box.width, Math.max(1, box.height - strip)));
+          }
         }
       }
       // Shrink the actual viewport, so picking, zoom, canvas rendering and
       // the keyboard camera all receive the same dimensions as the author.
       pixels(layout, '--dock-left', keepLeft ? boxes.left.right - desk.left + GAP : 0);
       pixels(layout, '--dock-right', keepRight ? desk.right - boxes.right.left + GAP : 0);
-      pixels(layout, '--dock-top', active ? y - desk.top : 0);
-      pixels(layout, '--dock-bottom', active ? desk.bottom - (bh ? boxes.bottom.top : area.bottom) : 0);
+      pixels(layout, '--dock-top', active ? (topBand ? topBand.bottom + GAP : y) - desk.top : 0);
+      pixels(layout, '--dock-bottom', active ? desk.bottom - (bottomBand ? bottomBand.top : area.bottom) : 0);
       const freeLeft = keepLeft ? boxes.left.right + GAP : area.left;
       const freeRight = keepRight ? boxes.right.left - GAP : area.right;
-      const free = rect(freeLeft, y, Math.max(1, freeRight - freeLeft), sideHeight);
+      const free = rect(freeLeft, sideTop, Math.max(1, freeRight - freeLeft), sideHeight);
       const floats = groups.floating;
       // Multiple floating panels share lanes along the longer axis so each
       // header and scroll area remains reachable beside the occupied docks.
       for (const [index, e] of floats.entries()) {
         const across = free.width >= free.height;
-        const count = floats.length;
-        const width = across ? Math.max(1, (free.width + GAP) / count - GAP) : free.width;
-        const height = across ? free.height : Math.max(1, (free.height + GAP) / count - GAP);
+        const laneCount = floats.length;
+        const width = across ? Math.max(1, (free.width + GAP) / laneCount - GAP) : free.width;
+        const height = across ? free.height : Math.max(1, (free.height + GAP) / laneCount - GAP);
         const lane = rect(free.left + (across ? index * (width + GAP) : 0),
           free.top + (across ? 0 : index * (height + GAP)), width, height);
         const p = placeOf(e);
         const w = Math.min(lane.width, floatWidth(e));
-        let h = Math.min(lane.height, e.instrument || e.ambient ? 180 : 450);
+        let h = Math.min(lane.height, p.size?.h || (e.instrument || e.ambient ? 180 : 450));
         if (p.folded) h = Math.min(h, Math.max(44, e.head.offsetHeight));
         const legacy = !p.dock && e.legacyHome;
         const wantedX = Number.isFinite(p.x) ? p.x + (legacy ? legacy.left : area.left) : lane.left + (lane.width - w) / 2;
         const wantedY = Number.isFinite(p.y) ? p.y + (legacy ? legacy.top : area.top) : lane.top + (lane.height - h) / 2;
         const x = clamp(wantedX, lane.left, lane.right - w);
         const dy = clamp(wantedY, lane.top, lane.bottom - h);
-        e.panel.dataset.panelDock = 'floating'; e.panel.classList.toggle('panel-dock-inactive', false);
+        e.panel.dataset.panelDock = 'floating'; delete e.panel.dataset.panelSlot;
+        e.panel.classList.toggle('panel-dock-inactive', false);
+        applyPanelAppearance(e);
         position(e.panel, rect(x, dy, w, h));
       }
       // A dock may switch edges without changing either element's width.
       // Composers positioning a sheet on the real stage also need that move.
-      const signature = [keepLeft, keepRight, lw, rw, bh, area.top, area.bottom, area.width,
-        ...[...panels.values()].filter(e => e.shown).map(e => e.key + ':' + e.side + ':' + (placeOf(e).x || 0) + ':' + (placeOf(e).y || 0))].join('|');
+      const signature = [keepLeft, keepRight, lw, rw, topH, bottomH, area.top, area.bottom, area.width,
+        ...[...panels.values()].filter(e => e.shown).map(e => e.key + ':' + e.side + ':' + (e.slot || '') + ':'
+          + (placeOf(e).x || 0) + ':' + (placeOf(e).y || 0) + ':' + (placeOf(e).locked ? 1 : 0)
+          + ':' + (placeOf(e).size ? `${placeOf(e).size.w}x${placeOf(e).size.h}` : '')
+          + ':' + (placeOf(e).padding || '') + ':' + (placeOf(e).text || '')
+          + ':' + (placeOf(e).opacity ?? '') + ':' + (placeOf(e).keepOpen ? 1 : 0))].join('|');
       if (signature !== lastLayout) {
         lastLayout = signature;
         layout.dispatchEvent(new win.CustomEvent('atlas:map-panels-placed', {bubbles:true}));
@@ -304,22 +511,43 @@
     }
     function save(e, change) {
       if (change.dock || change.sheet) leaveEnlargedWeather(e);
-      places[e.key] = {...placeOf(e), ...change};
+      const next = {...placeOf(e), ...change};
+      if (next.dock && !['top', 'bottom'].includes(next.dock)) delete next.slot;
+      if (['top', 'bottom'].includes(next.dock)) next.slot = normalizeSlot(next.slot || defaultSlot());
+      places[e.key] = next;
       store();
       sync();
       e.onChange?.();
       announcePosition(e);
     }
     function announcePosition(e) {
-      const position = phone() ? placeOf(e).sheet || 'half' : zone(e);
-      status.textContent = label(e) + ' · ' + t(LABEL[position] || 'Default');
+      const side = phone() ? placeOf(e).sheet || 'half' : zone(e);
+      const slot = ['top', 'bottom'].includes(side) ? (e.slot || slotOf(e)) : null;
+      const name = slot ? t(LABEL[side + '-' + slot] || side) : t(LABEL[side] || 'Default');
+      status.textContent = label(e) + ' · ' + name;
     }
     function home(e) {
       if (!e) return;
       leaveEnlargedWeather(e);
       const p = placeOf(e);
-      places[e.key] = p.folded ? {folded: true} : {};
+      const kept = {};
+      for (const key of ['size', 'padding', 'text', 'locked', 'opacity', 'keepOpen', 'folded']) {
+        if (p[key] !== undefined) kept[key] = p[key];
+      }
+      places[e.key] = kept;
+      closePanelMenu();
       store(); sync(); e.onChange?.(); announcePosition(e);
+    }
+    function resetAll() {
+      closePanelMenu();
+      places = {};
+      try { storage?.removeItem(STORE); } catch (_) { /* storage disabled */ }
+      if (win.pinWorldPanel && win.pinnedWorldPanel?.()) win.pinWorldPanel(null);
+      for (const e of panels.values()) { e.keepTried = false; }
+      sync();
+      for (const e of panels.values()) e.onChange?.();
+      layout.dispatchEvent(new win.CustomEvent('atlas:map-panels-reset', {bubbles:true}));
+      status.textContent = t('All panels reset');
     }
     function cycle(e) {
       const options = phone() ? HEIGHTS : ZONES;
@@ -330,8 +558,15 @@
     function showTargets() {
       guides = doc.createElement('div'); guides.className = 'panel-dock-guides'; guides.setAttribute('aria-hidden','true');
       position(guides, area);
-      for (const id of phone() ? HEIGHTS : ZONES) {
-        const tag = doc.createElement('span'); tag.dataset.zone = id; tag.textContent = t(LABEL[id]); guides.append(tag);
+      const list = phone() ? HEIGHTS
+        : ['left', 'right',
+          ...(slotsCount() === 3 ? SLOTS : ['left', 'right']).map(slot => `top-${slot}`),
+          ...(slotsCount() === 3 ? SLOTS : ['left', 'right']).map(slot => `bottom-${slot}`),
+          'floating'];
+      for (const id of list) {
+        const tag = doc.createElement('span'); tag.dataset.zone = id;
+        tag.textContent = t(LABEL[id] || id);
+        guides.append(tag);
       }
       // Modal editors live in the browser's top layer. Their guides belong
       // inside the same dialog, while its normal focus trap remains active.
@@ -343,7 +578,10 @@
         return ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
       });
       if (marked) return marked.dataset.zone;
-      if (!phone()) return dropZone(ev.clientX, ev.clientY, area);
+      if (!phone()) {
+        const t = dropTarget(ev.clientX, ev.clientY, area, slotsCount());
+        return ['top', 'bottom'].includes(t.dock) ? `${t.dock}-${t.slot}` : t.dock;
+      }
       const h = area.bottom - (drag.box.top + ev.clientY - drag.y);
       const sizes = sheetHeights(area.height, drag.entry.head.offsetHeight, area.workspaceHeight);
       return HEIGHTS.reduce((a,b) => Math.abs(sizes[a]-h) < Math.abs(sizes[b]-h) ? a : b);
@@ -369,13 +607,268 @@
       const swallow = event => { event.preventDefault(); event.stopImmediatePropagation(); };
       d.head.addEventListener('click', swallow, {capture:true, once:true});
       win.setTimeout(() => d.head.removeEventListener('click', swallow, true), 0);
-      const change = phone() ? {sheet: d.target} : {dock: d.target};
+      let change;
+      if (phone()) change = {sheet: d.target};
+      else if (String(d.target).includes('-')) {
+        const [dock, slot] = String(d.target).split('-');
+        change = {dock, slot};
+      } else change = {dock: d.target};
       if (d.target === 'floating') {
         const grab = clamp((d.x - d.box.left) / d.box.width, 0, 1);
         change.x = Math.round(ev.clientX - area.left - grab * Math.min(area.width, floatWidth(d.entry)));
         change.y = Math.round(ev.clientY - area.top - (d.y - d.box.top));
       }
       save(d.entry, change);
+    }
+    function resizeMove(ev) {
+      if (!resizeDrag || ev.pointerId !== resizeDrag.id) return;
+      const d = resizeDrag;
+      const dx = ev.clientX - d.x, dy = ev.clientY - d.y;
+      if (!d.moving && Math.hypot(dx, dy) < 3) return;
+      d.moving = true;
+      const side = zone(d.entry);
+      const p = placeOf(d.entry);
+      const minW = 220, minH = 120;
+      let w = d.w, h = d.h;
+      if (side === 'left' || side === 'right') w = clamp(d.w + (side === 'right' ? -dx : dx), minW, Math.max(minW, area.width - 16));
+      else if (side === 'top' || side === 'bottom') h = clamp(d.h + dy, minH, Math.max(minH, area.height - 16));
+      else { w = clamp(d.w + dx, minW, Math.max(minW, area.width - 16)); h = clamp(d.h + dy, minH, Math.max(minH, area.height - 16)); }
+      places[d.entry.key] = {...p, size: {w: Math.round(w), h: Math.round(h)}};
+      d.entry.panel.dataset.resizing = 'true';
+      sync();
+      if (openMenuEntry === d.entry) renderPanelMenu(d.entry);
+    }
+    function resizeFinish(ev, cancel = false) {
+      if (!resizeDrag || (ev && ev.pointerId !== resizeDrag.id)) return;
+      const d = resizeDrag; resizeDrag = null;
+      if (d.capture.hasPointerCapture?.(d.id)) d.capture.releasePointerCapture(d.id);
+      d.entry.panel.dataset.resizing = '';
+      if (d.moving && !cancel) {
+        store(); d.entry.onChange?.(); announcePosition(d.entry);
+      }
+    }
+    function panelMenuItems(menu) {
+      return [...menu.querySelectorAll('[role^="menuitem"]:not([disabled]), input:not([disabled])')];
+    }
+    function closePanelMenu(restoreFocus = false) {
+      if (!openMenu) return;
+      const entry = openMenuEntry;
+      if (openMenu._outside) doc.removeEventListener('pointerdown', openMenu._outside, true);
+      try { if (openMenu.matches(':popover-open')) openMenu.hidePopover?.(); } catch (_) { /* older engines */ }
+      openMenu.hidden = true;
+      if (entry) entry.grip.setAttribute('aria-expanded', 'false');
+      openMenu = null; openMenuEntry = null;
+      if (restoreFocus && entry) entry.grip.focus({preventScroll:true});
+    }
+    function menuItem(labelText, action, options = {}) {
+      const item = doc.createElement('button');
+      item.type = 'button';
+      item.className = 'map-panel-menu-item';
+      item.setAttribute('role', options.radio ? 'menuitemradio'
+        : options.check ? 'menuitemcheckbox' : 'menuitem');
+      item.tabIndex = -1;
+      const labelSpan = doc.createElement('span');
+      labelSpan.className = 'map-panel-menu-label';
+      labelSpan.textContent = labelText;
+      item.append(labelSpan);
+      if (options.checked) {
+        const check = doc.createElement('span');
+        check.className = 'map-panel-menu-check';
+        check.setAttribute('aria-hidden', 'true');
+        check.textContent = '✓';
+        item.append(check);
+      }
+      item.dataset.panelMenuAction = action;
+      if (options.checked !== undefined) item.setAttribute('aria-checked', String(Boolean(options.checked)));
+      return item;
+    }
+    function buildPanelMenu(e) {
+      const menu = doc.createElement('div');
+      menu.className = 'map-panel-menu';
+      menu.id = 'map-panel-menu-' + e.key.replace(/[^a-z0-9_-]/gi, '-');
+      menu.setAttribute('role', 'menu');
+      menu.setAttribute('aria-label', t('Panel options'));
+      menu.setAttribute('popover', 'manual');
+      menu.hidden = true;
+      menu.addEventListener('click', event => {
+        const item = event.target.closest('[data-panel-menu-action]');
+        if (!item) return;
+        event.preventDefault();
+        const action = item.dataset.panelMenuAction;
+        runPanelMenuAction(e, action);
+      });
+      menu.addEventListener('keydown', event => {
+        if (event.target.matches?.('input')) return;
+        const items = panelMenuItems(menu);
+        const at = items.indexOf(doc.activeElement);
+        let next = null;
+        if (event.key === 'ArrowDown') next = items[(at + 1 + items.length) % items.length];
+        else if (event.key === 'ArrowUp') next = items[(at - 1 + items.length) % items.length];
+        else if (event.key === 'Home') next = items[0];
+        else if (event.key === 'End') next = items[items.length - 1];
+        else if (event.key === 'Escape') {
+          event.preventDefault(); event.stopPropagation(); closePanelMenu(true); return;
+        } else if (event.key === 'Tab') {
+          closePanelMenu(true); return;
+        }
+        if (next) { event.preventDefault(); next.focus({preventScroll:true}); }
+      });
+      menu.addEventListener('input', event => {
+        if (event.target.matches?.('input[data-panel-opacity]')) {
+          const value = Math.max(0.2, Math.min(1, Number(event.target.value) / 100));
+          const output = menu.querySelector('[data-panel-opacity-value]');
+          if (output) output.textContent = `${Math.round(value * 100)}%`;
+          const p = placeOf(e);
+          places[e.key] = {...p, opacity: value};
+          store();
+          sync();
+        }
+      });
+      const host = e.panel.closest('dialog:modal,[aria-modal="true"]') || doc.body;
+      host.append(menu);
+      return menu;
+    }
+    function renderPanelMenu(e) {
+      if (!e.menu) return;
+      const menu = e.menu, p = placeOf(e), side = zone(e), slot = e.slot || slotOf(e) || defaultSlot();
+      const currentSize = Object.entries(SIZE_PRESETS).find(([, size]) =>
+        p.size && p.size.w === size.w && p.size.h === size.h)?.[0] || null;
+      menu.replaceChildren();
+      const addSection = title => {
+        const section = doc.createElement('div'); section.className = 'map-panel-menu-section';
+        const heading = doc.createElement('div'); heading.className = 'map-panel-menu-heading';
+        heading.textContent = t(title); heading.setAttribute('role', 'presentation');
+        section.append(heading); menu.append(section); return section;
+      };
+      const dockSection = addSection('Dock to');
+      const slotLabel = (band, slotName) => slotName === 'left' ? `${band} left`
+        : slotName === 'center' ? `${band} center` : `${band} right`;
+      const dockChoices = [
+        ['Left', 'dock:left', side === 'left'],
+        ['Right', 'dock:right', side === 'right'],
+        ...(phone() ? [] : (slotsCount() === 3 ? SLOTS : ['left', 'right']).map(slotName =>
+          [slotLabel('Top', slotName), `dock:top:${slotName}`, side === 'top' && slot === slotName])),
+        ...(phone() ? [] : (slotsCount() === 3 ? SLOTS : ['left', 'right']).map(slotName =>
+          [slotLabel('Bottom', slotName), `dock:bottom:${slotName}`, side === 'bottom' && slot === slotName])),
+        ...(phone() ? [
+          ['Peek', 'sheet:peek', (p.sheet || 'half') === 'peek'],
+          ['Half height', 'sheet:half', (p.sheet || 'half') === 'half'],
+          ['Full height', 'sheet:full', p.sheet === 'full'],
+        ] : [
+          ['Float', 'dock:floating', side === 'floating'],
+        ]),
+        ['Reset position', 'reset', false],
+      ];
+      for (const [labelText, action, active] of dockChoices) {
+        dockSection.append(menuItem(t(labelText), action,
+          {radio: !['reset'].includes(action), checked: active}));
+      }
+      const windowSection = addSection('Window');
+      for (const [preset, labelText] of [['small', 'Small window'], ['medium', 'Medium window'], ['large', 'Large window']]) {
+        windowSection.append(menuItem(t(labelText), `size:${preset}`, {radio:true, checked: currentSize === preset}));
+      }
+      windowSection.append(menuItem(t('Compact padding'), 'padding:compact',
+        {radio:true, checked: p.padding === 'compact'}));
+      windowSection.append(menuItem(t('Comfortable padding'), 'padding:comfortable',
+        {radio:true, checked: p.padding === 'comfortable'}));
+      windowSection.append(menuItem(t('Wrap text'), 'text:wrap',
+        {radio:true, checked: (p.text || 'wrap') === 'wrap'}));
+      windowSection.append(menuItem(t('Scroll text'), 'text:scroll',
+        {radio:true, checked: p.text === 'scroll'}));
+      const panelSection = addSection('Panel');
+      panelSection.append(menuItem(t(p.locked ? 'Unlock panel' : 'Lock panel'), 'toggle:locked',
+        {check:true, checked: Boolean(p.locked)}));
+      panelSection.append(menuItem(t('Keep open'), 'toggle:keepOpen',
+        {check:true, checked: Boolean(p.keepOpen)}));
+      if (side === 'floating') {
+        const row = doc.createElement('label'); row.className = 'map-panel-menu-range';
+        const name = doc.createElement('span'); name.textContent = t('Opacity');
+        const input = doc.createElement('input'); input.type = 'range'; input.min = '20'; input.max = '100'; input.step = '5';
+        input.value = String(Math.round((Number.isFinite(p.opacity) ? p.opacity : 1) * 100));
+        input.dataset.panelOpacity = 'true'; input.setAttribute('aria-label', t('Panel opacity'));
+        const output = doc.createElement('output'); output.dataset.panelOpacityValue = 'true';
+        output.textContent = `${input.value}%`;
+        row.append(name, input, output); panelSection.append(row);
+      }
+    }
+    function runPanelMenuAction(e, action) {
+      if (action === 'reset') { closePanelMenu(true); home(e); return; }
+      if (action.startsWith('dock:')) {
+        const [, dock, slot] = action.split(':');
+        closePanelMenu(true);
+        save(e, {dock, ...(slot ? {slot} : {})});
+        return;
+      }
+      if (action.startsWith('sheet:')) {
+        closePanelMenu(true);
+        save(e, {sheet: action.split(':')[1]});
+        return;
+      }
+      if (action.startsWith('size:')) {
+        const size = SIZE_PRESETS[action.slice(5)];
+        closePanelMenu(true);
+        if (size) save(e, {size: {...size}});
+        return;
+      }
+      if (action.startsWith('padding:')) {
+        closePanelMenu(true);
+        save(e, {padding: action.split(':')[1]});
+        return;
+      }
+      if (action.startsWith('text:')) {
+        closePanelMenu(true);
+        save(e, {text: action.split(':')[1]});
+        return;
+      }
+      if (action === 'toggle:locked') {
+        closePanelMenu(true);
+        save(e, {locked: !placeOf(e).locked});
+        return;
+      }
+      if (action === 'toggle:keepOpen') {
+        const on = !placeOf(e).keepOpen;
+        closePanelMenu(true);
+        if (on) {
+          for (const key of Object.keys(places)) if (key !== e.key) {
+            const {keepOpen, ...rest} = places[key];
+            places[key] = rest;
+          }
+        }
+        save(e, {keepOpen: on});
+        if (win.pinWorldPanel) win.pinWorldPanel(on ? e.key : null);
+      }
+    }
+    function openPanelMenu(e, focusMenu = true) {
+      if (!e.menu) e.menu = buildPanelMenu(e);
+      if (openMenu && openMenuEntry !== e) closePanelMenu();
+      const menu = e.menu;
+      renderPanelMenu(e);
+      openMenu = menu; openMenuEntry = e;
+      e.grip.setAttribute('aria-expanded', 'true');
+      menu.hidden = false;
+      try { if (menu.showPopover && !menu.matches(':popover-open')) menu.showPopover(); } catch (_) { /* older engines */ }
+      menu.style.visibility = 'hidden';
+      const grip = e.grip.getBoundingClientRect();
+      const width = menu.offsetWidth || 320, height = menu.offsetHeight || 320;
+      const left = clamp(grip.left, 8, Math.max(8, win.innerWidth - width - 8));
+      const top = grip.bottom + 6 + height <= win.innerHeight - 8
+        ? grip.bottom + 6 : Math.max(8, grip.top - height - 6);
+      menu.style.left = `${Math.round(left)}px`;
+      menu.style.top = `${Math.round(top)}px`;
+      menu.style.visibility = '';
+      if (focusMenu) menu.querySelector('[role^="menuitem"]')?.focus({preventScroll:true});
+      const outside = ev => {
+        if (!menu.contains(ev.target) && !e.grip.contains(ev.target)) {
+          doc.removeEventListener('pointerdown', outside, true);
+          if (openMenu === menu) closePanelMenu();
+        }
+      };
+      doc.addEventListener('pointerdown', outside, true);
+      menu._outside = outside;
+    }
+    function togglePanelMenu(e, focusMenu = true) {
+      if (openMenu && openMenuEntry === e) closePanelMenu(true);
+      else openPanelMenu(e, focusMenu);
     }
     function button(cls, name, tip) {
       const b = doc.createElement('button'); b.type = 'button'; b.className = 'icon-btn map-panel-control ' + cls;
@@ -384,6 +877,9 @@
       b.dataset.i18nAttrs = 'aria-label data-tip';
       return b;
     }
+    function capturePointer(target, id) {
+      try { target.setPointerCapture(id); } catch (_) { /* synthetic pointer */ }
+    }
     function attach(panel, options = {}) {
       const key = options.key || panel?.id, head = options.head;
       if (!key || !head) return null;
@@ -391,14 +887,40 @@
       if (old?.head === head && old.grip.isConnected) return old;
       if (old && old.panel !== panel) observer.unobserve(old.panel);
       const grip = button('map-panel-grip', 'Move this panel', HELP);
-      grip.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight ArrowUp ArrowDown Enter Space Home');
+      grip.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight ArrowUp ArrowDown Enter Space Shift+F10 Home');
+      grip.setAttribute('aria-haspopup', 'menu');
+      grip.setAttribute('aria-expanded', 'false');
       const before = options.before || head.querySelector('[data-panel-close]');
       if (before) before.before(grip);
       else head.append(grip);
       head.classList.add('map-panel-handle');
-      const e = {key, panel, head, grip, home: options.home || 'left', external: !studio.contains(panel), ambient: options.ambient, instrument: options.instrument, sheetOnPhone: options.sheetOnPhone, onChange: options.onChange, enabled: options.enabled};
+      const e = {key, panel, head, grip, home: options.home || 'left', external: !studio.contains(panel), ambient: options.ambient, instrument: options.instrument, sheetOnPhone: options.sheetOnPhone, onChange: options.onChange, enabled: options.enabled, menu: null};
       if (e.external) panel.classList.add('world-panel-external');
       panels.set(key, e);
+      const resize = doc.createElement('button');
+      resize.type = 'button';
+      resize.className = 'icon-btn map-panel-resize';
+      resize.tabIndex = -1;
+      resize.setAttribute('aria-label', t('Resize this panel'));
+      resize.dataset.tip = t('Drag to resize this panel');
+      resize.dataset.i18nAttrs = 'aria-label data-tip';
+      resize.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight ArrowUp ArrowDown');
+      panel.append(resize);
+      e.resize = resize;
+      resize.addEventListener('pointerdown', ev => {
+        if (ev.button !== 0 || placeOf(e).locked || !visible(layout) || phone()) return;
+        ev.preventDefault(); ev.stopPropagation();
+        closePanelMenu();
+        sync(); if (!area) return;
+        const box = panel.getBoundingClientRect();
+        resizeDrag = {entry:e, capture:resize, id:ev.pointerId, x:ev.clientX, y:ev.clientY,
+          w:box.width, h:box.height, moving:false};
+        capturePointer(resize, ev.pointerId);
+      });
+      resize.addEventListener('pointermove', ev => resizeMove(ev));
+      resize.addEventListener('pointerup', ev => resizeFinish(ev));
+      resize.addEventListener('pointercancel', ev => resizeFinish(ev, true));
+      resize.addEventListener('lostpointercapture', ev => resizeFinish(ev, true));
       if (!options.nativeFold) {
         e.fold = button('map-panel-fold', 'Fold this panel', 'Switch between the panel heading and the full panel.');
         e.fold.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg>';
@@ -421,12 +943,27 @@
       // Render Studio's close, fold and move buttons are siblings of its
       // interactive summary. Its grip still owns a complete drag gesture.
       const handles = head.contains(grip) ? [head] : [head, grip];
+      let lockedPress = null;
       for (const target of handles) target.addEventListener('pointerdown', ev => {
-        if (ev.button !== 0 || drag || !visible(layout) || !handle(ev)) return;
+        if (ev.button !== 0 || drag || resizeDrag || !visible(layout) || !handle(ev)) return;
+        if (placeOf(e).locked) {
+          lockedPress = {x:ev.clientX, y:ev.clientY, target:ev.target};
+          return;
+        }
+        closePanelMenu();
         sync(); if (!area) return;
         const capture = ev.target.closest('.map-panel-grip') || head;
         drag = {entry:e, head, capture, id:ev.pointerId, box:panel.getBoundingClientRect(), x:ev.clientX, y:ev.clientY};
-        capture.setPointerCapture(ev.pointerId);
+        capturePointer(capture, ev.pointerId);
+      });
+      win.addEventListener('pointerup', ev => {
+        if (!lockedPress) return;
+        const press = lockedPress; lockedPress = null;
+        if (Math.hypot(ev.clientX - press.x, ev.clientY - press.y) > 4) {
+          const swallow = event => { event.preventDefault(); event.stopImmediatePropagation(); };
+          head.addEventListener('click', swallow, {capture:true, once:true});
+          win.setTimeout(() => head.removeEventListener('click', swallow, true), 0);
+        }
       });
       for (const target of handles) {
         target.addEventListener('pointermove', move);
@@ -435,8 +972,8 @@
         target.addEventListener('lostpointercapture', ev => finish(ev, true));
       }
       // A pointer double-click needs its original heading under both clicks.
-      // Keyboard activation is immediate. Let existing workbench summary
-      // handlers keep their own close/minimise semantics.
+      // Click, Enter and Space open the panel menu; double-click still sends
+      // the panel home as before, and workbench summaries keep their toggle.
       let clickTimer = 0;
       function onSingleClick(ev, action) {
         win.clearTimeout(clickTimer);
@@ -451,27 +988,63 @@
       });
       grip.addEventListener('click', ev => {
         ev.preventDefault(); ev.stopPropagation();
-        onSingleClick(ev, () => cycle(e));
+        if (ev.detail > 1) return;
+        togglePanelMenu(e, true);
+      });
+      grip.addEventListener('contextmenu', ev => {
+        ev.preventDefault(); ev.stopPropagation();
+        openPanelMenu(e, true);
+      });
+      head.addEventListener('contextmenu', ev => {
+        if (ev.defaultPrevented) return;
+        const control = ev.target.closest('button,a,input,select,textarea,label,summary,[contenteditable="true"],[role="tab"]');
+        if (control && !ev.target.closest('.map-panel-grip') && control !== head) return;
+        if (e.enabled && !e.enabled()) return;
+        ev.preventDefault(); ev.stopPropagation();
+        openPanelMenu(e, true);
       });
       if (head.tagName === 'SUMMARY') head.addEventListener('click', ev => {
         if (!panel.open || !ev.detail || ev.defaultPrevented || !handle(ev)) return;
+        if (ev.target.closest('.map-panel-grip')) return;
         ev.preventDefault();
         onSingleClick(ev, () => { panel.open = false; });
       });
-      grip.addEventListener('keydown', ev => {
-        if (ev.key === 'Home') {ev.preventDefault(); ev.stopPropagation(); home(e); return;}
-        if (!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(ev.key)) return;
+      const moveWithArrows = ev => {
+        if (ev.key === 'Home') {ev.preventDefault(); ev.stopPropagation(); home(e); return true;}
+        if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Spacebar'
+            || (ev.key === 'F10' && ev.shiftKey) || ev.key === 'ContextMenu') {
+          ev.preventDefault(); ev.stopPropagation();
+          openPanelMenu(e, true);
+          return true;
+        }
+        if (!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(ev.key)) return false;
         ev.preventDefault(); ev.stopPropagation();
+        if (placeOf(e).locked) return true;
         const sign = ['ArrowLeft','ArrowUp'].includes(ev.key) ? -1 : 1;
         if (phone()) {
           const step = ev.key === 'ArrowUp' ? 1 : ev.key === 'ArrowDown' ? -1 : sign;
           const index = HEIGHTS.indexOf(placeOf(e).sheet || 'half');
           save(e, {sheet:HEIGHTS[clamp(index + step, 0, HEIGHTS.length - 1)]});
-          return;
+          return true;
         }
         sync(); const box = panel.getBoundingClientRect(), step = ev.shiftKey ? 64 : 16;
         save(e, {dock:'floating', x: Math.round(box.left - area.left + (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight' ? sign * step : 0)),
           y: Math.round(box.top - area.top + (ev.key === 'ArrowUp' || ev.key === 'ArrowDown' ? sign * step : 0))});
+        return true;
+      };
+      grip.addEventListener('keydown', moveWithArrows);
+      resize.addEventListener('keydown', ev => {
+        if (placeOf(e).locked || !['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(ev.key)) return;
+        ev.preventDefault(); ev.stopPropagation();
+        const side = zone(e), box = panel.getBoundingClientRect(), step = ev.shiftKey ? 64 : 16;
+        let w = box.width, h = box.height;
+        if (side === 'left' || side === 'right') w = Math.max(220, box.width + (ev.key === 'ArrowRight' ? -step : ev.key === 'ArrowLeft' ? step : 0));
+        else if (side === 'top' || side === 'bottom') h = Math.max(120, box.height + (ev.key === 'ArrowDown' ? step : ev.key === 'ArrowUp' ? -step : 0));
+        else {
+          w = Math.max(220, box.width + (ev.key === 'ArrowRight' ? step : ev.key === 'ArrowLeft' ? -step : 0));
+          h = Math.max(120, box.height + (ev.key === 'ArrowDown' ? step : ev.key === 'ArrowUp' ? -step : 0));
+        }
+        save(e, {size: {w: Math.round(w), h: Math.round(h)}});
       });
       observer?.observe(panel); watch?.observe(panel, {attributes:true, attributeFilter:['hidden','class','open']});
       queue(); return e;
@@ -492,8 +1065,34 @@
     win.visualViewport?.addEventListener('resize', queue);
     win.visualViewport?.addEventListener('scroll', queue);
     win.addEventListener('atlas:preferences-changed', () => {
-      places = readPlaces(storage);
+      places = readPlaces(storage, workspaceId);
       for (const e of panels.values()) foldState(e);
+      queue();
+    });
+    if (doc.body) {
+      const workspaceWatch = new win.MutationObserver(() => {
+        const next = currentWorkspace();
+        if (next === workspaceId) return;
+        workspaceId = next;
+        closePanelMenu();
+        places = readPlaces(storage, workspaceId);
+        for (const e of panels.values()) { e.keepTried = false; foldState(e); }
+        queue();
+      });
+      workspaceWatch.observe(doc.body, {attributes:true, attributeFilter:['data-active-workspace']});
+    }
+    doc.addEventListener('atlas:world-panel-pinned', event => {
+      const id = event.detail?.panelId || null;
+      for (const e of panels.values()) {
+        const p = placeOf(e);
+        if (e.key === id) {
+          if (!p.keepOpen) { places[e.key] = {...p, keepOpen: true}; store(); }
+        } else if (p.keepOpen) {
+          const {keepOpen, ...rest} = p;
+          places[e.key] = rest; store();
+        }
+      }
+      if (openMenuEntry) renderPanelMenu(openMenuEntry);
       queue();
     });
     function watchChrome() {
@@ -503,7 +1102,9 @@
         if (n) observer.observe(n);
       }
     }
-    return {attach, sync, panels, watchChrome, goHome: key => home(panels.get(key))};
+    return {attach, sync, panels, watchChrome, goHome: key => home(panels.get(key)),
+      resetAll, closePanelMenu, openPanelMenu: key => openPanelMenu(panels.get(key), true),
+      resetPosition: key => home(panels.get(key)), places: () => places};
   }
 
   let shared;
@@ -658,5 +1259,5 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => install(), {once:true});
     else install();
   }
-  return {STORE, clampAxis, clampOffset, readPlaces, writePlaces, dropZone, sheetHeights, create, install, controller: () => shared};
+  return {STORE, STORE_VERSION, SIZE_PRESETS, clampAxis, clampOffset, readPlaces, writePlaces, dropZone, dropTarget, sheetHeights, create, install, controller: () => shared};
 }));

@@ -5,6 +5,22 @@ from playwright.sync_api import expect
 pytestmark = pytest.mark.e2e
 
 
+def choose_panel_menu(page, panel, name, role='menuitemradio', key='click'):
+    grip = panel.locator('.map-panel-grip').first
+    if key == 'enter':
+        grip.focus()
+        grip.press('Enter')
+    elif key == 'space':
+        grip.focus()
+        grip.press('Space')
+    else:
+        grip.click()
+    menu = page.locator('.map-panel-menu:visible')
+    menu.wait_for(state='visible')
+    menu.get_by_role(role, name=name, exact=True).click()
+    return menu
+
+
 def overlaps(a, b):
     return (min(a['x'] + a['width'], b['x'] + b['width']) > max(a['x'], b['x']) + 1
             and min(a['y'] + a['height'], b['y'] + b['height']) > max(a['y'], b['y']) + 1)
@@ -61,24 +77,25 @@ def test_dock_world_workbenches(atlas_page, width, height):
         expect(grip).to_be_visible()
         if width == 390:
             heights = []
-            for _ in range(3):
+            for option in ('Peek', 'Half height', 'Full height'):
                 heights.append(round(check_panel(page, panel, 'bottom')['height']))
-                grip.press('Enter')
+                choose_panel_menu(page, panel, option, key='enter')
             assert len(set(heights)) == 3, (panel_id, heights)
         else:
             visited = set()
-            for _ in range(4):
-                dock = panel.get_attribute('data-panel-dock')
-                check_panel(page, panel, dock)
-                visited.add(dock)
-                grip.press('Enter')
+            bottom_option = 'Bottom left' if width < 1100 else 'Bottom center'
+            for option, dock in (('Right', 'right'), (bottom_option, 'bottom'),
+                                 ('Float', 'floating'), ('Left', 'left')):
+                check_panel(page, panel, panel.get_attribute('data-panel-dock'))
+                visited.add(panel.get_attribute('data-panel-dock'))
+                choose_panel_menu(page, panel, option, key='enter')
             assert visited == {'left', 'right', 'bottom', 'floating'}
         grip.press('Home')
         if panel_id == 'weather-year-panel' and width == 900:
             enlarge = panel.locator('#btn-weather-year-enlarge')
             enlarge.click()
             expect(enlarge).to_have_attribute('aria-pressed', 'true')
-            grip.press('Enter')
+            choose_panel_menu(page, panel, 'Float', key='enter')
             expect(enlarge).to_have_attribute('aria-pressed', 'false')
             check_panel(page, panel, 'floating')
             grip.press('Home')
@@ -111,7 +128,7 @@ def test_drag_reopen_reset_and_stack_panels(atlas_page, tmp_path):
     check_panel(page, panel, 'right')
     panel.locator(':scope > summary').dblclick(position={'x': 26, 'y': 18})
     check_panel(page, panel, 'left')
-    grip.press('Enter')
+    choose_panel_menu(page, panel, 'Right', key='enter')
     check_panel(page, panel, 'right')
     atlas_page.reload()
     atlas_page.open_fixture_world()
@@ -199,8 +216,12 @@ def test_saved_views_can_move_without_losing_dialog_focus(atlas_page):
     grip = panel.locator('.map-panel-grip')
     expect(grip).to_be_visible()
     grip.press('Enter')
+    page.locator('.map-panel-menu:visible').get_by_role(
+        'menuitemradio', name='Left', exact=True).click()
     check_panel(page, panel, 'left')
     grip.press('Enter')
+    page.locator('.map-panel-menu:visible').get_by_role(
+        'menuitemradio', name='Right', exact=True).click()
     check_panel(page, panel, 'right')
     assert panel.evaluate("e => e.matches(':modal') && e.contains(document.activeElement)")
     page.keyboard.press('Escape')
@@ -224,10 +245,11 @@ def test_tools_share_docks_and_keep_their_close_controls(atlas_page):
         close = panel.locator('[data-panel-close]').first
         grip = panel.locator('.map-panel-grip').first
         expect(grip).to_be_visible()
-        for _ in range(4):
+        for option in ('Right', 'Bottom center', 'Float', 'Left'):
             check_panel(page, panel, panel.get_attribute('data-panel-dock'))
             close.click(trial=True, timeout=5000)
-            grip.press('Space')
+            choose_panel_menu(page, panel, option, key='space')
+        check_panel(page, panel, panel.get_attribute('data-panel-dock'))
         close.click()
         expect(panel).to_be_hidden()
 
@@ -255,7 +277,7 @@ def test_a_local_build_picture_and_its_progress_card_can_move(atlas_page):
       kind:'resimulate', status:'running', progress:30, live_preview:{
         stage:'climate', file:'01_relief.png', label:'Rain and warmth', index:2, count:4}})""")
     picture = page.locator('#map-build-preview')
-    picture.locator('.map-panel-grip').press('Enter')
+    choose_panel_menu(page, picture, 'Left', key='enter')
     check_panel(page, picture, 'left')
     picture.locator('#btn-map-build-preview-close').click()
     expect(picture).to_be_hidden()
@@ -266,7 +288,7 @@ def test_a_local_build_picture_and_its_progress_card_can_move(atlas_page):
     }""")
     progress = page.locator('#generation-modal .modal-content')
     check_panel(page, progress, 'right')
-    progress.locator('.map-panel-grip').press('Enter')
+    choose_panel_menu(page, progress, 'Bottom center', key='enter')
     check_panel(page, progress, 'bottom')
     page.evaluate("setBesideMap(document.getElementById('generation-modal'), false)")
     expect(progress.locator('.map-panel-grip')).to_be_hidden()

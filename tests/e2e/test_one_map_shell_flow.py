@@ -111,6 +111,8 @@ def _acts_on_the_map(atlas_page, kind):
     finder = page.locator("#continent-find")
     grip = finder.locator(".map-panel-grip")
     grip.press("Enter")
+    page.locator('.map-panel-menu:visible').get_by_role(
+        'menuitemradio', name='Bottom center', exact=True).click()
     assert finder.get_attribute("data-panel-dock") == "bottom", kind
     grip.press("Home")
     page.locator("#continent-find-input").press("Escape")
@@ -315,6 +317,8 @@ def _journey(atlas_page):
     panel.wait_for(state="visible")
     grip = panel.locator(".map-panel-grip")
     grip.press("Enter")
+    page.locator('.map-panel-menu:visible').get_by_role(
+        'menuitemradio', name='Right', exact=True).click()
     assert panel.get_attribute("data-panel-dock") == "right"
     grip.press("Home")
     assert page.locator("#continent-sculpt-title").inner_text() == "Sculpt the disc"

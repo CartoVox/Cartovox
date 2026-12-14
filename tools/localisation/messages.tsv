@@ -40687,3 +40687,31 @@ Room floor	Raumboden	Sol de la pièce	Suelo de la sala	Piso da sala	Podłoga pom
 Room wall	Raumwand	Mur de la pièce	Pared de la sala	Parede da sala	Ściana pomieszczenia
 Could not lay out the rooms. Try again.	Die Räume konnten nicht angeordnet werden. Versuche es erneut.	Impossible de disposer les pièces. Réessayez.	No se pudieron distribuir las salas. Inténtalo de nuevo.	Não foi possível distribuir as salas. Tente novamente.	Nie udało się rozmieścić pomieszczeń. Spróbuj ponownie.
 This building needs more than {limit} five-foot squares across. Choose a smaller building.	Dieses Gebäude braucht mehr als {limit} fünf Fuß breite Kästchen nebeneinander. Wähle ein kleineres Gebäude.	Ce bâtiment nécessite plus de {limit} cases de cinq pieds en largeur. Choisissez un bâtiment plus petit.	Este edificio necesita más de {limit} casillas de cinco pies de ancho. Elige un edificio más pequeño.	Este edifício precisa de mais de {limit} quadrados de cinco pés de largura. Escolha um edifício menor.	Ten budynek wymaga ponad {limit} pól o boku pięciu stóp na szerokość. Wybierz mniejszy budynek.
+Reset all panels	Alle Bereiche zurücksetzen	Réinitialiser tous les panneaux	Restablecer todos los paneles	Repor todos os painéis	Przywróć wszystkie panele
+Put every world map panel back in its home dock and clear its saved size, padding and options.	Setzt alle Kartenbereiche an ihren Ausgangsplatz zurück und löscht gespeicherte Größe, Innenabstand und Optionen.	Remet chaque panneau de carte à sa place d’origine et efface sa taille, sa marge et ses options enregistrées.	Devuelve cada panel del mapa a su lugar inicial y borra su tamaño, relleno y opciones guardados.	Devolve cada painel do mapa ao lugar inicial e limpa o tamanho, as margens e as opções guardadas.	Przywraca każdemu panelowi mapy miejsce domyślne i usuwa zapisany rozmiar, odstępy i opcje.
+All map panels are back in their home places.	Alle Kartenbereiche sind wieder an ihrem Ausgangsplatz.	Tous les panneaux de carte sont revenus à leur place d’origine.	Todos los paneles del mapa han vuelto a su lugar inicial.	Todos os painéis do mapa voltaram ao lugar inicial.	Wszystkie panele mapy wróciły na swoje miejsca.
+All panels reset	Alle Bereiche zurückgesetzt	Tous les panneaux réinitialisés	Todos los paneles restablecidos	Todos os painéis repostos	Przywrócono wszystkie panele
+Comfortable padding	Bequemer Innenabstand	Marge confortable	Relleno cómodo	Margem confortável	Wygodny odstęp
+Compact padding	Kompakter Innenabstand	Marge compacte	Relleno compacto	Margem compacta	Kompaktowy odstęp
+Panel opacity	Deckkraft des Bereichs	Opacité du panneau	Opacidad del panel	Opacidade do painel	Krycie panelu
+Panel options	Bereichsoptionen	Options du panneau	Opciones del panel	Opções do painel	Opcje panelu
+Resize this panel	Bereich skalieren	Redimensionner ce panneau	Cambiar tamaño del panel	Redimensionar este painel	Zmień rozmiar panelu
+Scroll text	Text scrollen	Faire défiler le texte	Desplazar texto	Deslocar texto	Przewijaj tekst
+Wrap text	Text umbrechen	Renvoi à la ligne	Ajustar texto	Quebrar texto	Zawijaj tekst
+Top left	Oben links	En haut à gauche	Arriba a la izquierda	Em cima à esquerda	Góra po lewej
+Top center	Oben Mitte	En haut au centre	Arriba al centro	Em cima ao centro	Góra na środku
+Top right	Oben rechts	En haut à droite	Arriba a la derecha	Em cima à direita	Góra po prawej
+Bottom left	Unten links	En bas à gauche	Abajo a la izquierda	Em baixo à esquerda	Dół po lewej
+Bottom center	Unten Mitte	En bas au centre	Abajo al centro	Em baixo ao centro	Dół na środku
+Bottom right	Unten rechts	En bas à droite	Abajo a la derecha	Em baixo à direita	Dół po prawej
+Dock to	Andocken an	Ancrer à	Acoplar a	Encaixar em	Zadokuj
+Float	Schweben	Flottant	Flotante	Flutuante	Swobodny
+Reset position	Position zurücksetzen	Réinitialiser la position	Restablecer posición	Repor posição	Przywróć pozycję
+Small window	Kleines Fenster	Petite fenêtre	Ventana pequeña	Janela pequena	Małe okno
+Medium window	Mittleres Fenster	Fenêtre moyenne	Ventana mediana	Janela média	Średnie okno
+Large window	Großes Fenster	Grande fenêtre	Ventana grande	Janela grande	Duże okno
+Lock panel	Bereich sperren	Verrouiller le panneau	Bloquear panel	Bloquear painel	Zablokuj panel
+Unlock panel	Bereich entsperren	Déverrouiller le panneau	Desbloquear panel	Desbloquear painel	Odblokuj panel
+Drag to resize this panel	Zum Skalieren ziehen	Faire glisser pour redimensionner	Arrastra para cambiar el tamaño	Arraste para redimensionar	Przeciągnij, aby zmienić rozmiar
+Unlock the panel to resize it	Bereich zum Skalieren entsperren	Déverrouillez le panneau pour le redimensionner	Desbloquea el panel para cambiar su tamaño	Desbloqueie o painel para redimensioná-lo	Odblokuj panel, aby zmienić rozmiar
+Drag to dock or float. Click or press Enter to open panel options, use arrows to move, or press Home to reset.	Zum Andocken oder freien Platzieren ziehen. Klick oder Eingabetaste öffnet die Bereichsoptionen, Pfeiltasten verschieben, Pos1 setzt zurück.	Faites glisser pour ancrer ou détacher. Cliquez ou appuyez sur Entrée pour ouvrir les options du panneau, utilisez les flèches pour déplacer ou appuyez sur Début pour réinitialiser.	Arrastra para acoplar o dejar flotante. Haz clic o pulsa Intro para abrir las opciones del panel, usa las flechas para mover o pulsa Inicio para restablecer.	Arraste para encaixar ou deixar flutuante. Clique ou prima Enter para abrir as opções do painel, use as setas para mover ou prima Home para repor.	Przeciągnij, aby zadokować lub odłączyć. Kliknij lub naciśnij Enter, aby otworzyć opcje panelu, użyj strzałek, aby przesunąć, lub naciśnij Home, aby przywrócić.
