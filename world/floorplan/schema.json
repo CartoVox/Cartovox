@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["format", "version", "kind", "seed", "square_ft", "culture", "look", "source", "levels", "metrics"],
+  "properties": {
+    "format": {"const": "cartovox-floorplan"},
+    "version": {"const": 1},
+    "kind": {"type": "string"},
+    "seed": {"type": "integer"},
+    "square_ft": {"const": 5},
+    "culture": {"type": "string"},
+    "look": {"type": "string"},
+    "source": {"type": "object"},
+    "levels": {"type": "array", "items": {"$ref": "#/$defs/level"}, "minItems": 1},
+    "metrics": {
+      "type": "object",
+      "required": ["empty_share", "coverage"],
+      "properties": {
+        "empty_share": {"type": "number"},
+        "coverage": {"type": "object", "additionalProperties": {"type": "number"}}
+      }
+    }
+  },
+  "$defs": {
+    "segment": {
+      "oneOf": [{"type": "object", "required": ["line"], "properties": {"line": {"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "minItems": 2, "maxItems": 2}, "arc": {"type": "null"}}}, {"type": "object", "required": ["arc"], "properties": {"arc": {"type": "array", "items": {"type": "number"}, "minItems": 5, "maxItems": 5}, "line": {"type": "null"}}}]
+    },
+    "shape": {
+      "oneOf": [{"type": "object", "required": ["type", "c", "r"], "properties": {"type": {"enum": ["circle"]}, "c": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "r": {"type": "number", "exclusiveMinimum": 0}}}, {"type": "object", "required": ["type", "points"], "properties": {"type": {"enum": ["poly", "cave"]}, "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "minItems": 3, "maxItems": 256}}}]
+    },
+    "room": {
+      "type": "object",
+      "required": ["id", "purpose", "shape", "area_sq", "focal", "ruin", "tags"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-zA-Z0-9-]{1,40}$"},
+        "purpose": {"type": "string"},
+        "shape": {"$ref": "#/$defs/shape"},
+        "area_sq": {"type": "number", "exclusiveMinimum": 0},
+        "focal": {"type": "string"},
+        "ruin": {"type": "number"},
+        "tags": {"type": "array", "items": {"type": "string"}, "minItems": 0}
+      }
+    },
+    "edge": {
+      "type": "object",
+      "required": ["a", "b", "kind", "at", "width_sq", "state"],
+      "properties": {
+        "a": {"type": "string", "pattern": "^[a-zA-Z0-9-]{1,40}$"},
+        "b": {"type": "string", "pattern": "^[a-zA-Z0-9-]{1,40}$"},
+        "kind": {"enum": ["door", "arch", "open", "secret", "portcullis", "timbered", "hatch"]},
+        "at": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+        "width_sq": {"type": "number", "exclusiveMinimum": 0},
+        "state": {"enum": ["closed", "open", "locked"]},
+        "angle": {"type": "number"}
+      }
+    },
+    "wall": {
+      "allOf": [{"$ref": "#/$defs/segment"}, {"type": "object", "required": ["thickness_ft", "material", "openings", "rim"], "properties": {"thickness_ft": {"type": "number", "exclusiveMinimum": 0}, "material": {"type": "string"}, "openings": {"type": "array", "items": {"type": "object", "required": ["t", "width_ft", "kind"], "properties": {"t": {"type": "number", "minimum": 0, "maximum": 1}, "width_ft": {"type": "number", "exclusiveMinimum": 0}, "kind": {"enum": ["door", "window"]}}}, "minItems": 0}, "rim": {"anyOf": [{"type": "null"}, {"type": "object", "required": ["noise"], "properties": {"noise": {"type": "number"}}}]}}}]
+    },
+    "prop": {
+      "type": "object",
+      "required": ["prop", "x", "y", "angle", "variant", "room"],
+      "properties": {
+        "prop": {"type": "string"},
+        "x": {"type": "number"},
+        "y": {"type": "number"},
+        "angle": {"type": "number"},
+        "variant": {"type": "integer"},
+        "room": {"type": "string", "pattern": "^[a-zA-Z0-9-]{1,40}$"},
+        "size_sq": {"type": "number", "exclusiveMinimum": 0},
+        "aspect": {"type": "number", "exclusiveMinimum": 0}
+      }
+    },
+    "light": {
+      "type": "object",
+      "required": ["x", "y", "bright_ft", "dim_ft", "color", "prop"],
+      "properties": {
+        "x": {"type": "number"},
+        "y": {"type": "number"},
+        "bright_ft": {"type": "number"},
+        "dim_ft": {"type": "number", "exclusiveMinimum": 0},
+        "color": {"type": "string"},
+        "prop": {"type": "string"}
+      }
+    },
+    "stair": {
+      "type": "object",
+      "required": ["id", "x", "y", "to"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-zA-Z0-9-]{1,40}$"},
+        "x": {"type": "number"},
+        "y": {"type": "number"},
+        "to": {
+          "type": "object",
+          "required": ["level", "stair"],
+          "properties": {
+            "level": {"type": "string", "pattern": "^[a-zA-Z0-9-]{1,40}$"},
+            "stair": {"type": "string", "pattern": "^[a-zA-Z0-9-]{1,40}$"}
+          }
+        },
+        "kind": {"enum": ["stairs", "trapdoor"]},
+        "name": {"type": "string"}
+      }
+    },
+    "level": {
+      "type": "object",
+      "required": ["id", "index", "name", "elevation_ft", "footprint", "columns", "outline", "rooms", "edges", "walls", "furniture", "clutter", "lights", "stairs"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-zA-Z0-9-]{1,40}$"},
+        "index": {"type": "integer"},
+        "name": {"type": "string"},
+        "elevation_ft": {"type": "number"},
+        "footprint": {"enum": ["shared", "own"]},
+        "columns": {"type": "integer", "minimum": 2, "maximum": 100},
+        "outline": {"type": "array", "items": {"$ref": "#/$defs/segment"}, "minItems": 1},
+        "rooms": {"type": "array", "items": {"$ref": "#/$defs/room"}, "minItems": 1},
+        "edges": {"type": "array", "items": {"$ref": "#/$defs/edge"}, "minItems": 0},
+        "walls": {"type": "array", "items": {"$ref": "#/$defs/wall"}, "minItems": 0},
+        "furniture": {"type": "array", "items": {"$ref": "#/$defs/prop"}, "minItems": 0},
+        "clutter": {"type": "array", "items": {"$ref": "#/$defs/prop"}, "minItems": 0},
+        "lights": {"type": "array", "items": {"$ref": "#/$defs/light"}, "minItems": 0, "maxItems": 32},
+        "stairs": {"type": "array", "items": {"$ref": "#/$defs/stair"}, "minItems": 0}
+      }
+    }
+  }
+}
