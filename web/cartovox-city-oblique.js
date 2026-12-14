@@ -29,10 +29,11 @@
  * runs in city-oblique-worker.js. Neither touches the page.
  */
 import {opsForBox,tileDistricts} from './cartovox-city-tiles.js';
-import {drawOps} from './cartovox-city-paint.js';
+import {drawOps,lodFor,LAYERS} from './cartovox-city-paint.js';
 import {query} from './cartovox-city-index.js';
 import {styleFor,parseColour,mix} from './cartovox-city-art-styles.js';
-import {buildingHole} from './cartovox-city-art-roofs.js';
+import {buildingHole,paintBuildings} from './cartovox-city-art-roofs.js';
+import {climateStyle} from './cartovox-city-art-ground.js';
 
 /** Straight down to a low, panoramic angle, as Render Studio's camera allows. */
 export const MAX_PITCH=75;
@@ -43,6 +44,10 @@ export const SUPERSAMPLE=3;
 export const FACE_SHADE=.62;
 /** A building's front: lit a little less than its roof, darker at its foot. */
 const FACADE_SHADE=.86,FACADE_FOOT=.72;
+/** How much lighter a front turned full to the light is than one turned square to it, and
+    one turned away darker (FACING); under an overcast sky, FACING_OVERCAST. With no sun
+    set the light comes from the north-west, as a map's hill shading does (LIGHT_FROM). */
+const FACING=.3,FACING_OVERCAST=.1,LIGHT_FROM=315;
 /** Heights are carried in half metres in one byte: up to 127.5 m. */
 const LIFT_UNIT=.5;
 const STOREY_M=3.2,ROOF_M=1.8;
@@ -214,11 +219,17 @@ function groundPart(view,box,mpp,pw,ph){
 export function sheetPart(view,{area,width,style='plan',part,labels=false}){
  const [px,py,pw,ph]=part,mpp=(area[2]-area[0])/width;
  const box=[area[0]+px*mpp,area[1]+py*mpp,area[0]+(px+pw)*mpp,area[1]+(py+ph)*mpp];
- const {ops}=opsForBox(view,box,mpp,style,{labels,labelMpp:mpp});
+ const {ops,lod}=opsForBox(view,box,mpp,style,{labels,labelMpp:mpp});
+ // From afar the plan draws a city as its blocks, and the tilted city stood as boxes
+ // all of one beige. Its roofs are drawn as a closer look draws them, by material, on the
+ // ground drawn for the sheet's own scale.
+ const afar=lod==='overview'||lod==='blocks';
+ if(afar)ops.push(...roofsAt(view,box,style));
+ const drawn=afar?ops.filter(op=>!(op.layer===LAYERS.buildings&&op.source?.cls==='buildings'&&!op.detail)):ops;
  const canvas=new OffscreenCanvas(pw,ph),ctx=canvas.getContext('2d',{willReadFrequently:true});
  ctx.fillStyle=styleFor(style).paper;
  ctx.fillRect(0,0,pw,ph);
- drawOps(ctx,ops,{box,scale:1/mpp,style});
+ drawOps(ctx,drawn,{box,scale:1/mpp,style});
  const pixels=ctx.getImageData(0,0,pw,ph).data;
 
  const ground=groundPart(view,box,mpp,pw,ph);
@@ -321,6 +332,20 @@ export function sheetPart(view,{area,width,style='plan',part,labels=false}){
  return {pixels,ground,lift,kind};
 }
 
+/* Every building's roof in `box` as the plan draws it close up ('buildings'), marked
+   `detail` so the plan's own masses of churches and huts can be told from them. */
+function roofsAt(view,box,styleId){
+ const ops=[],lod=lodFor(.5),ctx=view.light?{...view.ctx,light:view.light}:view.ctx;
+ const style=climateStyle(styleFor(styleId),ctx?.farming||'temperate');
+ for(const d of tileDistricts(view.header,box)){
+  const indexed=view.chunks.get(d.id);
+  if(!indexed)continue;
+  const items=query(indexed,'buildings',box[0],box[1],box[2],box[3]);
+  if(items.length)for(const op of paintBuildings(indexed,items,style,lod,ctx||{climate:'temperate'},null))ops.push({...op,detail:true});
+ }
+ return ops;
+}
+
 /** The colours the sides of buildings and walls, and the cut ground under the picture,
     take in a style: [r, g, b] each. */
 export function faceColours(style){
@@ -359,7 +384,21 @@ export function projectCity(sheet,{pitch=DEFAULT_PITCH,turn=0,relief=1,raise=1,o
  const column=new Uint8ClampedArray(tallRows*4),written=new Uint8Array(tallRows);
  const facade=faces?.facade||[200,190,170],wallFace=faces?.wall||[170,160,140],earth=faces?.earth||[110,90,66];
  // The fronts turned to the sun lit more, those turned away less (an overcast sky alike).
- const lit=frontLight(((turn%360)+360)%360,Number.isFinite(sun)?sun:NaN,(SKIES[skyId]||SKIES.none).sun??NaN);
+ const sunHeight=(SKIES[skyId]||SKIES.none).sun;
+ const lit=frontLight(((turn%360)+360)%360,Number.isFinite(sun)?sun:NaN,sunHeight??NaN);
+ // A building's or a wall's front is lit by the way it faces, each front its own: the
+ // way down its height read across the sheet round the pixel at its eaves. One shade
+ // for every front made a city of uniform boxes.
+ const bearing=(Number.isFinite(sun)?sun:LIGHT_FROM)*Math.PI/180,towardX=Math.sin(bearing),towardY=-Math.cos(bearing);
+ const facingK=sunHeight==null?FACING_OVERCAST:FACING*Math.cos(sunHeight*Math.PI/180)/Math.cos(50*Math.PI/180)*.75;
+ const facing=i=>{
+  const x=i%w,y=(i-x)/w,at=(c,r)=>lift[Math.min(h-1,Math.max(0,r))*w+Math.min(w-1,Math.max(0,c))];
+  const gx=at(x+1,y-1)+2*at(x+1,y)+at(x+1,y+1)-at(x-1,y-1)-2*at(x-1,y)-at(x-1,y+1);
+  const gy=at(x-1,y+1)+2*at(x,y+1)+at(x+1,y+1)-at(x-1,y-1)-2*at(x,y-1)-at(x+1,y-1);
+  const n=Math.hypot(gx,gy);
+  // The front faces down its height: against the gradient.
+  return n?1+facingK*(-(gx*towardX+gy*towardY)/n):lit;
+ };
  const cx=w/2,cy=h/2,ux=W/2,uy=H/2;
  for(let u=0;u<W;u++){
   column.fill(0);written.fill(0);
@@ -387,13 +426,14 @@ export function projectCity(sheet,{pitch=DEFAULT_PITCH,turn=0,relief=1,raise=1,o
     // Down this column: the front of what stands here to the ground under it, the side
     // of the ground (a hill's face) to the lowest ground in the picture, then the plinth.
     const what=kind[i],standing=Math.round(floor),lowest=Math.round(base),run=Math.max(1,standing-y);
+    const front=what?facing(i):lit;
     for(let q=y+1;q<foot;q++){
      let cr,cg,cb;
      if(what===1&&q<=standing){
       // A front lit from above: lighter at the eaves than at the foot.
-      const s=(FACADE_SHADE-(FACADE_SHADE-FACADE_FOOT)*Math.min(1,(q-y)/run))*lit;
+      const s=(FACADE_SHADE-(FACADE_SHADE-FACADE_FOOT)*Math.min(1,(q-y)/run))*front;
       cr=facade[0]*s;cg=facade[1]*s;cb=facade[2]*s;
-     }else if(what===2&&q<=standing){const s=FACE_SHADE*lit;cr=wallFace[0]*s;cg=wallFace[1]*s;cb=wallFace[2]*s;}
+     }else if(what===2&&q<=standing){const s=FACE_SHADE*front;cr=wallFace[0]*s;cg=wallFace[1]*s;cb=wallFace[2]*s;}
      else if(what===0&&q<=lowest){const s=FACE_SHADE*lit;cr=pixels[p]*s;cg=pixels[p+1]*s;cb=pixels[p+2]*s;}
      else{
       // The cut ground, darker with depth.

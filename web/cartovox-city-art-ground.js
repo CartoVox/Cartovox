@@ -264,6 +264,26 @@ function shortOfMouths(body,field){
 
 /* The largest lake winter freezes over on the sheet, in square metres. */
 const FROZEN_MAX_M2=1.5e6;
+
+/* The shallows: the water's light share at `d` metres from the shore, SHALLOW_LIGHT at
+   the shore falling smoothly to none at SHALLOW_M, drawn as SHALLOW_BANDS strokes inside
+   the water (half as wide as each reaches, closer together near the shore where the
+   light changes fastest), each alpha chosen so the stack composes to that share. Four
+   strokes (150/70/28/9 m) drew four hard steps. A foam line FOAM_M wide along the shore. */
+const SHALLOW_M=90,SHALLOW_LIGHT=.9,SHALLOW_POWER=1.6,SHALLOW_BANDS=14,FOAM_M=1.6;
+export const shallowLight=d=>d>=SHALLOW_M?0:SHALLOW_LIGHT*(1-Math.max(0,d)/SHALLOW_M)**SHALLOW_POWER;
+export const SHALLOWS=(()=>{
+ const reach=k=>SHALLOW_M*(k/SHALLOW_BANDS)**1.35,bands=[];
+ let under=0;
+ for(let k=SHALLOW_BANDS;k>=1;k--){
+  // Band k reaches reach(k); between reach(k-1) and reach(k) it and the wider ones lie.
+  const share=shallowLight((reach(k-1)+reach(k))/2);
+  const alpha=1-(1-share)/(1-under);
+  bands.push({width:2*reach(k),alpha:Math.max(0,Math.min(1,alpha))});
+  under=share;
+ }
+ return bands;
+})();
 const ringArea=ring=>{let s=0;for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];s+=a[0]*b[1]-b[0]*a[1];}return Math.abs(s)/2;};
 
 export function paintGround(field,footprint,styleId,lod,box,extra={}){
@@ -427,9 +447,11 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
   const source={rings:polygons};
   ops.push({layer:LAYERS.banks,kind:'polygons',stroke:style.bank,width:7,minPx:1.2,source});
   ops.push({layer:LAYERS.water,kind:'polygons',fill:style.waterDeep,legend:'water',source});
-  // Lighter towards the shore: strokes inside the water, widest first.
-  for(const [width,alpha] of [[150,.3],[70,.35],[28,.45],[9,.55]])ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:style.waterLight,width,alpha,clip:true,source});
+  // Lighter towards the shore: strokes inside the water, widest first, as many as make
+  // the shallows one gradient (SHALLOWS), then a line of foam along the shore.
+  for(const {width,alpha} of SHALLOWS)ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:style.waterLight,width,alpha,clip:true,source});
   if(!overview&&style.textures.water!=='none')ops.push({layer:LAYERS.waterDetail,kind:'polygons',texture:style.textures.water==='lines'?'waterlines':'ripples',alpha:close?1:.6,source});
+  ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:mix(style.waterLight,style.night?style.waterLight:'#ffffff',.55),width:FOAM_M*2,minPx:.75,alpha:.5,clip:true,source});
   ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:style.waterEdge,width:1,minPx:.75,source});
   // A braided river's threads part round its bars, bare gravel, and its islands, grown over.
   const bars=field.water.flatMap(body=>body.polygon&&body.bars&&meets(boxOf(body.polygon),box)?body.bars:[]);
