@@ -1515,16 +1515,9 @@ def steer_climate(clim, grid: Grid, cfg: PlanetConfig, land: np.ndarray, height:
 
 def _resume_ground(ctx, stage, point):
     """Always take operations from the edit being applied, including undo."""
-    from .frame import resolve_seam_shift
+    from .stage_checkpoint import reuse_frame
     ground = point.ground if stage == "surface" else point
-    # A first generation chooses its seam. A rebuild reuses it and reports
-    # that decision, even when the heights themselves need no work.
-    shift, ground.frame_record = resolve_seam_shift(
-        ctx.grid, ground.land, ctx.cfg, getattr(ground.tec, "intent", None),
-        ctx.previous_summary.get("frame"), terrain_import=ground.terrain_import is not None)
-    if shift != ground.seam_shift:
-        from .stage_checkpoint import CheckpointMiss
-        raise CheckpointMiss("map seam")
+    reuse_frame(ctx, ground)
     if ground.terrain_import is not None:
         ctx.import_coverage = ground.terrain_import.coverage
     if stage == "tec":

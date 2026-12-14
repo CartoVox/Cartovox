@@ -1034,3 +1034,20 @@ def test_undoing_a_river_reuses_the_same_ice_but_not_the_edited_water(library):
     full, _ = library.rebuild(edited, original, "undo-full", merge=False, keep=False)
     assert _differences(full, fast) == []
     assert not json.loads((fast / "world_summary.json").read_text())["feature_edits"]["hydrology"]
+
+
+def test_first_move_after_generation_reports_reusing_the_seam(library):
+    """The first generation chose the seam. Even the very first edit reuses it."""
+    from generate import build_world
+    from world.config import CONFIG
+
+    world = library.root / "fresh"
+    build_world(replace(CONFIG, seed=7, width=180, height=90, out_dir=str(world),
+                        moisture_iterations=20, current_iterations=40, erosion_passes=1,
+                        n_cradles=4, n_secondary=6, n_towns=40), atlas_enabled=False)
+    edits = {"feature_removals": [_late_edit(world, "move")]}
+    fast, log = library.rebuild(world, edits, "fresh-fast")
+    assert "rebuild resumes after fantasy" in log and "did not hold" not in log
+    full, _ = library.rebuild(world, edits, "fresh-full", keep=False)
+    assert json.loads((fast / "world_summary.json").read_text())["frame"]["reused"]
+    assert _differences(full, fast) == []

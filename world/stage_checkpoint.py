@@ -2497,6 +2497,16 @@ def _terrain_buffers(archive: zipfile.ZipFile, specs: List[Mapping[str, Any]],
     return buffers
 
 
+def reuse_frame(ctx, ground):
+    """Reproduce this rebuild's seam decision, even on first use after generation."""
+    from .frame import resolve_seam_shift
+    shift, ground.frame_record = resolve_seam_shift(
+        ctx.grid, ground.land, ctx.cfg, getattr(ground.tec, "intent", None),
+        ctx.previous_summary.get("frame"), terrain_import=bool(ctx.cfg.terrain_heightmap_path))
+    if shift != ground.seam_shift:
+        raise CheckpointMiss("map seam")
+
+
 def _resume_terrain(ctx: SimpleNamespace, *, allowed: Tuple[str, ...] = ()
                     ) -> Tuple[Optional[SimpleNamespace], str]:
     archive, meta, reason = _open_terrain(ctx, allowed=allowed)
@@ -2512,6 +2522,10 @@ def _resume_terrain(ctx: SimpleNamespace, *, allowed: Tuple[str, ...] = ()
         except Exception as exc:  # noqa: BLE001 - a cache must never fail a rebuild
             return None, f"the saved ground could not be read ({type(exc).__name__})"
     terrain = SimpleNamespace(**state)
+    try:
+        reuse_frame(ctx, terrain)
+    except CheckpointMiss as exc:
+        return None, f"the saved ground did not hold {exc}"
     terrain.resumed = True
     terrain.kept = None
     # Saved by another build on the same ground epoch: its stage objects may
