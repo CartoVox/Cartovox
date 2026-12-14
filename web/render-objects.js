@@ -3114,55 +3114,65 @@
         items.find(item => item.id === 'ship-hull' && onActiveLayer(item)));
       return roomTools.replaceRooms(items, made, onActiveLayer);
     }
-    /* A dungeon from the sentence in the room tool's row (render-scenes.js
-       dungeon): its rooms, corridors and doors as the room tool's own, each
-       room furnished for its use, water standing in a flooded one and rubble
-       in a ruined one. Pressed again straight away, it lays another plan in
-       place of the last rather than on top of it. */
+    // The server returns a proposal only. A delayed response must never
+    // replace a different scene, layer or more recent drawing.
+    let planRequest = 0;
+    async function floorPlan(action, options) {
+      const ticket = ++planRequest, scene = state.activeWorldId, layer = activeLayer, prior = objects();
+      const {columns, canvas} = sceneSpec();
+      try {
+        const response = await request('/api/scenes/floorplan', {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({action, columns, canvas, ...options})
+        });
+        const data = await response.json();
+        if (ticket !== planRequest || scene !== state.activeWorldId || layer !== activeLayer
+          || prior !== objects() || columns !== sceneSpec().columns || canvas !== sceneSpec().canvas) return null;
+        if (!response.ok) throw Error(say('Could not lay out the rooms. Try again.'));
+        return data;
+      } catch (error) {
+        if (scene === state.activeWorldId && ticket === planRequest) message(error.message);
+        return null;
+      }
+    }
+    function plannedObject(item, prefix) {
+      const ruin = /^Ruined chamber (\d+)$/.exec(item.name);
+      const name = ruin ? say('Ruined chamber {number}', {number: ruin[1]}) : say(item.name);
+      const value = newObject(item.kind, {...item, name});
+      // Each layer gets independent ids. Preserve the prefixes the key and
+      // room editor read, including the unnumbered gallery.
+      if (roomTools.isFloor(value)) {
+        value.id = value.id.replace(/^roomfloor-(?!hall_)/, 'roomfloor-' + prefix + '-');
+        if (value.id.startsWith('roomfloor-hall_')) value.id += '-' + prefix;
+      } else if (roomTools.isWall(value)) value.id = 'roomwall-' + prefix + '-' + item.id.slice(9);
+      else value.id = crypto.randomUUID();
+      return value;
+    }
     let lastDungeon = null;
-    function generateDungeon(site = null) {
+    async function generateDungeon(site = null) {
       const text = site?.brief || node('render-dungeon-brief')?.value || '';
-      const spec = sceneSpec(), height = canvasHeight(), cell = 1000 / spec.columns;
       const seed = site?.seed ?? Math.floor(Math.random() * 2147483647);
-      let jitter = seed;
-      const random = () => ((jitter = (Math.imul(1664525, jitter) + 1013904223) >>> 0) / 4294967296);
-      const plan = sceneTools.dungeon(text, spec, height, seed);
+      const plan = await floorPlan('dungeon', {text, seed});
+      if (!plan) return false;
       if (!plan.rooms.length) { message(say('The grid is too small for a dungeon; give the scene more grid columns.')); return; }
       const again = lastDungeon && lastDungeon.after === objects();
       const start = again ? lastDungeon.before : objects();
       const kept = start.filter(item => !(onActiveLayer(item) && (roomTools.isFloor(item) || roomTools.isWall(item) || item.kind === 'door')));
       const needed = [];
       const applied = change(() => {
-        const doors = plan.doors.map(edge => ({...roomTools.doorOn(edge, spec, height, plan.cells, studio.catalog.object_defaults),
-          id: crypto.randomUUID(), layer: activeLayer}));
-        const fills = new Map();
-        if (site?.floor) for (const room of plan.rooms) fills.set(room.id, site.floor);
-        studio.appearance.objects = rebuildRooms(plan.cells, [...kept, ...doors], fills);
-        const inset = cell * .2;
-        for (const box of plan.flooded) {
-          const w = box.right - box.left - 2 * inset, h = box.bottom - box.top - 2 * inset, scale = Math.max(w, h) / 2;
-          const water = newObject('polygon', {name: say('Shallow water'), x: (box.left + box.right) / 20, y: (box.top + box.bottom) / 2 / yScale(),
-            size: scale / 5, points: [[-w / 2 / scale, -h / 2 / scale], [w / 2 / scale, -h / 2 / scale], [w / 2 / scale, h / 2 / scale], [-w / 2 / scale, h / 2 / scale]]});
-          // Square water, its edge drawn hairline: a shallows area is
-          // smoothed into curves, which bulge past a room's corners and
-          // walls, and a wide stroke would reach past the inset.
-          const texture = applyKind(water, {...AREA_KINDS.shallows, smooth: false});
-          water.width = Math.min(water.width, inset / 2);
-          if (texture && !needed.some(asset => asset.id === texture.id)) needed.push(texture);
-          objects().push(water);
-        }
-        plan.rooms.forEach((room, index) => {
-          const pieces = room.use ? sceneTools.furnish(room.use, room.box, cell, seed + index) : [];
-          if (plan.brief.ruined) {
-            pieces.push({kind: 'rubble', x: room.box.left + (room.box.right - room.box.left) * (.2 + random() * .6),
-              y: room.box.top + (room.box.bottom - room.box.top) * (.2 + random() * .6), cells: 1.2, angle: Math.round(random() * 360) - 180});
+        const prefix = crypto.randomUUID().slice(0, 8);
+        roomsRedrawn = true;
+        const made = plan.objects.map(item => {
+          const value = plannedObject(item, prefix);
+          if (site?.floor && roomTools.isFloor(value)) value.fill = site.floor;
+          if (item.id.startsWith('water-')) {
+            const texture = applyKind(value, {...AREA_KINDS.shallows, smooth: false});
+            value.width = .25;
+            if (texture && !needed.some(asset => asset.id === texture.id)) needed.push(texture);
           }
-          for (const piece of pieces) {
-            objects().push(newObject(piece.kind, {...stampLook(piece.kind), name: say(studio.catalog.object_symbols[piece.kind].label),
-              x: Math.round(piece.x / 10 * 1e4) / 1e4, y: Math.round(piece.y / yScale() * 1e4) / 1e4, angle: piece.angle,
-              size: Math.round(clamp(piece.cells * 100 / spec.columns, .25, 100) * 1e4) / 1e4}));
-          }
+          return value;
         });
+        studio.appearance.objects = [...kept, ...made];
         if (needed.length) studio.appearance.assets = artTools.validate([...assets(), ...needed]);
         selection.clear();
         selected = '';
@@ -3179,7 +3189,7 @@
       ...(plan.brief.unread.length ? [say('Not acted on: {words}.', {words: plan.brief.unread.join(', ')})] : [])].join(' '));
       return true;
     }
-    function finishRoom(cancel) {
+    async function finishRoom(cancel) {
       const value = roomDrag;
       roomDrag = null;
       drawRoomBox(canvas());
@@ -3240,20 +3250,13 @@
       let laid = cells;
       if (value.erase) for (const key of keys) laid.delete(key);
       else laid = roomTools.layRoom(cells, keys, crypto.randomUUID().replaceAll('-', '').slice(0, 6));
-      // A room laid for a use comes furnished (render-scenes.js furnish).
       const use = value.erase ? '' : node('render-room-use')?.value || '';
+      const pieces = use ? await floorPlan('furnish', {use, cells: keys.map(key => key.split(',').map(Number)),
+        seed: Math.floor(Math.random() * 2147483647)}) : {objects: []};
+      if (!pieces) return;
       if (change(() => {
         studio.appearance.objects = rebuildRooms(laid, objects());
-        if (use) {
-          const cell = 1000 / spec.columns, floor = new Set(keys);
-          for (const piece of sceneTools.furnish(use, roomBox(value), cell, Math.floor(Math.random() * 2147483647))) {
-            // A round room keeps only what stands on its own floor.
-            if (!floor.has(`${Math.floor(piece.x / cell)},${Math.floor(piece.y / cell)}`)) continue;
-            objects().push(newObject(piece.kind, {...stampLook(piece.kind), name: say(studio.catalog.object_symbols[piece.kind].label),
-              x: Math.round(piece.x / 10 * 1e4) / 1e4, y: Math.round(piece.y / yScale() * 1e4) / 1e4, angle: piece.angle,
-              size: Math.round(clamp(piece.cells * 100 / spec.columns, .25, 100) * 1e4) / 1e4}));
-          }
-        }
+        for (const piece of pieces.objects) objects().push(plannedObject(piece));
         selection.clear();
         selected = '';
       }, value.erase ? 'clear room floor' : use ? 'draw furnished room' : 'draw room')) {
@@ -4608,25 +4611,19 @@
         said: say('Cave laid: its chambers, passages and two vaults are rooms; redraw any of them with the Room tool.')};
       else try { place = await placeLayout(1); } catch (error) { message(error.message); return; }
       if (state.activeWorldId !== sceneId) return false;
-      const spec = sceneSpec(), height = canvasHeight(), kind = place.ground.kind;
-      const made = sceneTools.caveCells(spec, height, kind, seed);
-      const fills = new Map([['cave', sceneTools.CAVE_FLOOR[kind] || '#968e80'], ['vault1', '#c9c0ae'], ['vault2', '#c9c0ae']]);
+      const made = await floorPlan('cave', {kind: place.ground.kind, seed});
+      if (!made) return false;
       const sceneLayers = ['scene', 'objects', ...(lighting().enabled ? ['lighting'] : []), 'scene_grid', 'captions'];
       const applied = change(() => {
         studio.appearance.scene.space = 'local';
         studio.appearance.scene.background = place.ground.background;
         studio.layers = [...sceneLayers];
         studio.layerOrder = [...sceneLayers, ...studio.catalog.layers.map(x => x.id).filter(id => !sceneLayers.includes(id))];
-        const doors = made.doors.map(edge => ({...roomTools.doorOn(edge, spec, height, made.cells, studio.catalog.object_defaults),
-          id: crypto.randomUUID(), layer: activeLayer}));
-        studio.appearance.objects = rebuildRooms(made.cells, [...objects(), ...doors], fills);
-        for (const piece of made.dressing) {
-          const look = stampLook(piece.kind);
-          objects().push(newObject(piece.kind, {...look, name: say(piece.name || studio.catalog.object_symbols[piece.kind].label),
-            x: Math.round(piece.x / 10 * 1e4) / 1e4, y: Math.round(piece.y / yScale() * 1e4) / 1e4,
-            size: Math.round(clamp(piece.cells * 1000 / spec.columns / 10, .25, 100) * 1e4) / 1e4,
-            ...(piece.fill ? {fill: piece.fill} : {})}));
-        }
+        const prefix = crypto.randomUUID().slice(0, 8);
+        roomsRedrawn = true;
+        const kept = objects().filter(item => !onActiveLayer(item) ||
+          !(roomTools.isFloor(item) || roomTools.isWall(item) || item.kind === 'door'));
+        studio.appearance.objects = [...kept, ...made.objects.map(item => plannedObject(item, prefix))];
         selection.clear();
         selected = '';
       }, 'lay out a cave');

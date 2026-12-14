@@ -140,7 +140,9 @@ def furnish(level, grid, reserved, rng):
         n = 0
         while budget > .28 and free:
             prop = palette[0] if n == 0 else palette[1 + (n-1) % (len(palette)-1)]
-            side = 2 if prop in LARGE and budget > 2.3 else 1
+            # Leave space for the rest of the recipe on small floors.
+            remaining = max(0, len(palette)-n-1)
+            side = 2 if prop in LARGE and budget > max(2.3, 3.5 + .7*remaining) else 1
             against = prop in ('bookshelf', 'bed', 'fireplace', 'chest', 'altar', 'throne')
             if against:
                 choices = sorted(order, key=lambda p: (_back(own, *p, side) is None, p[1] if prop == 'altar' else 0))

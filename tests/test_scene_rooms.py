@@ -136,45 +136,43 @@ def test_room_objects_pass_the_saved_object_rules():
     assert sum(item['id'].startswith('roomwall-') for item in items) >= 2
 
 
-def test_a_cave_on_the_grid_is_one_connected_floor_with_its_dungeon():
-    run('''
-      for(const kind of ['karst','lava-tube','fissure']){
-        for(const seed of [1,2,3]){
-          const made=scenes.caveCells(spec,height,kind,seed);
-          const cave=[...made.cells].filter(([,room])=>room==='cave').map(([key])=>key);
-          assert.ok(cave.length>20,kind+' has a floor');
-          // One piece: every cave cell is reached from the first.
-          const seen=new Set([cave[0]]),todo=[cave[0]];
-          while(todo.length){const [c,r]=todo.pop().split(',').map(Number);
-            for(const k of [(c+1)+','+r,(c-1)+','+r,c+','+(r+1),c+','+(r-1)])if(made.cells.get(k)==='cave'&&!seen.has(k)){seen.add(k);todo.push(k);}}
-          assert.equal(seen.size,cave.length,kind+' is connected');
-          assert.equal(made.doors.length,made.vaults.length);
-          // Each door opens a wall between a vault and the cave.
-          const walls=rooms.wallEdges(made.cells,spec,height).length;
-          const doors=made.doors.map(edge=>rooms.doorOn(edge,spec,height,made.cells,defaults));
-          assert.equal(rooms.wallEdges(made.cells,spec,height,doors).length,walls-made.doors.length);
-          assert.deepEqual(scenes.caveCells(spec,height,kind,seed).dressing,made.dressing);
-        }
-      }
-      const karst=scenes.caveCells(spec,height,'karst',5).cells,fissure=scenes.caveCells(spec,height,'fissure',5).cells;
-      const share=cells=>[...cells.values()].filter(v=>v==='cave').length;
-      assert.ok(share(karst)>share(fissure),'karst opens wider than a fissure');
-    ''')
+@pytest.mark.parametrize('canvas', map_scene.CANVASES)
+def test_a_cave_on_the_grid_is_one_connected_floor_with_its_dungeon(canvas):
+    import cv2
+    import numpy as np
+    from world.floorplan.rock import FLOORS, _rock
+    from world.floorplan.workshop import propose
+
+    for kind in FLOORS:
+        for seed in (1, 2, 3):
+            body = dict(action='cave', seed=seed, kind=kind, columns=40, canvas=canvas)
+            result = propose(body)
+            assert result == propose(body)
+            objects = map_objects.clean_objects(result['objects'])
+            assert sum(o['kind'] == 'door' for o in objects) == 2
+            assert len([o for o in objects if o['id'].startswith('roomfloor-vault')]) == 2
+            assert any(o['id'] == 'roomfloor-cave_0' for o in objects)
+            assert all(o['height'] > 0 for o in objects if o['id'].startswith('roomwall-'))
+            mask = _rock(kind, seed, 12)[0]
+            assert cv2.connectedComponents(mask, connectivity=4)[0] == 2 and np.count_nonzero(mask) > 20
+    assert _rock('karst', 5, 12)[0].sum() > _rock('fissure', 5, 12)[0].sum()
 
 
 def test_a_room_drawn_for_a_use_is_furnished_inside_its_walls():
-    run('''
-      const room={left:100,top:100,right:400,bottom:300};
-      for(const use of scenes.ROOM_USES){
-        const pieces=scenes.furnish(use,room,cell,7);
-        assert.ok(pieces.length>=3,use+' has furniture');
-        assert.ok(pieces.every(p=>p.x>room.left&&p.x<room.right&&p.y>room.top&&p.y<room.bottom),use+' stays inside');
-        assert.ok(pieces.every(p=>Object.hasOwn(JSON.parse(process.argv[4]),p.kind)),use+' uses known pieces');
-      }
-      assert.ok(scenes.furnish('library',room,cell,1).some(p=>p.kind==='bookshelf'));
-      assert.ok(scenes.furnish('shrine',room,cell,1).some(p=>p.kind==='altar'));
-      assert.deepEqual(scenes.furnish('tavern',{left:0,top:0,right:50,bottom:25},cell,1),[]);
-    ''')
+    from world.floorplan.workshop import propose
+    from world.floorplan.brief import MIX
+
+    for use in MIX.keys()-{'dungeon'}:
+        body = dict(action='furnish', seed=7, use=use, cells=[[x,y] for x in range(2,8) for y in range(2,6)],
+                    columns=20, canvas='square')
+        result = propose(body)
+        assert result == propose(body)
+        pieces = map_objects.clean_objects(result['objects'])
+        assert len(pieces) >= 3, use
+        assert all(10 < p['x'] < 40 and 10 < p['y'] < 30 for p in pieces)
+        assert all(p['kind'] in map_objects.BATTLE_SYMBOLS for p in pieces)
+        if use in ('library', 'shrine'):
+            assert ('bookshelf' if use == 'library' else 'altar') in {p['kind'] for p in pieces}
 
 
 def test_rebuilding_ship_rooms_keeps_the_rail_and_the_same_playable_grid():

@@ -29,9 +29,12 @@ def _level(level):
              and isinstance(level['name'], str), 'Invalid floor dimensions or identity.')
     _number(level['elevation_ft'])
 
+    rows = _number(level.get('rows', cols))
+    _require(0 < rows <= 2*cols, 'Invalid sheet height.')
+
     def position(pair):
         x, y = pair
-        _require(0 <= _number(x) <= cols and 0 <= _number(y) <= cols, 'Point outside the sheet.')
+        _require(0 <= _number(x) <= cols and 0 <= _number(y) <= rows, 'Point outside the sheet.')
 
     _require(level['outline'] and level['rooms'], 'A floor needs an outline and rooms.')
     rooms = _ids(level['rooms'])

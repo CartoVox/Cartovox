@@ -133,6 +133,12 @@ def cave(kind, seed, rooms, ruins, *, columns=40, rows=40, starter=False):
             style = BATTLE_SYMBOLS[prop]
             objects.append(dict(id=f'cave-prop-{i}', kind=prop, name=style['label'], x=cx/5.12, y=cy/5.12,
                                 size=min(4, 100/columns), fill=style['look']['fill'], height=style['look']['height_ft']))
+    # Normalised drawing points are limited to [-1,1]. On portrait
+    # sheets the long local axis runs down the page.
+    if down > 1:
+        for item in objects:
+            if 'points' in item:
+                item.update(angle=90, aspect=down, points=[[y/down, -x] for x, y in item['points']])
     return dict(objects=objects, rooms=[dict(id=i+1, x_m_fraction=x/512, y_m_fraction=y/512)
                                        for i, (x, y) in enumerate(centres)],
                 connections=edges, entrance=[0, centres[0][1]/512],

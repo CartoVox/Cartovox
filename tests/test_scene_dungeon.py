@@ -8,9 +8,14 @@ from pathlib import Path
 
 import pytest
 
+from world.floorplan.brief import read
+from world.floorplan.workshop import dungeon, propose, room_objects
+from world.floorplan.layout import cells
+from world.map_objects import clean_objects
+
 SCENES = Path(__file__).resolve().parents[1] / "web" / "render-scenes.js"
 NODE = shutil.which("node")
-pytestmark = pytest.mark.skipif(not NODE, reason="node is required")
+
 
 
 def _run(expression):
@@ -20,8 +25,20 @@ def _run(expression):
 
 
 def _plan(text, seed=7, columns=30):
-    return _run(f"""(()=>{{const p=s.dungeon({json.dumps(text)},{{columns:{columns},canvas:'wide',unit:'ft',cell_size:5}},500,{seed});
-      return {{brief:p.brief,cells:[...p.cells],doors:p.doors,rooms:p.rooms,flooded:p.flooded}};}})()""")
+    result, brief = dungeon(text, seed, columns, columns/2)
+    level = result['levels'][0]
+    rooms, flooded, doors = [], [], []
+    for room in level['rooms'][1:]:
+        xs, ys = zip(*room['shape']['points'])
+        box = dict(left=min(xs), right=max(xs), top=min(ys), bottom=max(ys))
+        rooms.append(dict(id=room['id'], box=box))
+        if 'shallow' in room['tags']:
+            flooded.append(box)
+    for edge in level['edges']:
+        x, y = edge['at']
+        half = edge['width_sq']/2
+        doors.append((x-half, y, x+half, y))
+    return dict(brief=brief, cells=cells(level), doors=doors, rooms=rooms, flooded=flooded)
 
 
 @pytest.mark.parametrize("text, rooms, theme", [
@@ -32,13 +49,13 @@ def _plan(text, seed=7, columns=30):
     ("", 5, "dungeon"),
 ])
 def test_the_sentence_says_how_many_rooms_and_what_they_are(text, rooms, theme):
-    brief = _run(f"s.readDungeon({json.dumps(text)})")
+    brief = read(text)
     assert brief["rooms"] == rooms and brief["theme"] == theme
     assert len(brief["uses"]) == rooms and brief["uses"][0] == (theme if theme != "dungeon" else "guardroom")
 
 
 def test_named_rooms_come_first_and_flooded_and_ruined_are_heard():
-    brief = _run('s.readDungeon("a ruined wizard library of five rooms with a kitchen and a crypt, half flooded")')
+    brief = read("a ruined wizard library of five rooms with a kitchen and a crypt, half flooded")
     assert brief["uses"][:3] == ["library", "kitchen", "crypt"]
     assert brief["flooded"] and brief["ruined"]
 
@@ -47,10 +64,10 @@ def test_rooms_stand_apart_on_the_grid_and_every_one_has_a_door_to_the_halls():
     plan = _plan("a flooded crypt of six rooms")
     assert len(plan["rooms"]) == 6 and len(plan["flooded"]) == 3
     cells = dict(plan["cells"])
-    cell = 1000 / 30
+    cell = 1
     for room in plan["rooms"]:
         box = room["box"]
-        assert 0 < box["left"] < box["right"] <= 1000 and 0 < box["top"] < box["bottom"] <= 500
+        assert 0 < box["left"] < box["right"] <= 30 and 0 < box["top"] < box["bottom"] <= 15
         mine = {key for key, owner in cells.items() if owner == room["id"]}
         assert len(mine) == round((box["right"] - box["left"]) / cell) * round((box["bottom"] - box["top"]) / cell)
         # A door on one of the room's own sides.
@@ -84,30 +101,33 @@ def test_a_tiny_grid_lays_what_fits():
     ("a keep with a throne room and two damp cells", 3, ["throne", "bedroom", "bedroom"]),
 ])
 def test_rooms_the_sentence_counts_are_its_rooms(text, rooms, uses):
-    brief = _run(f"s.readDungeon({json.dumps(text)})")
+    brief = read(text)
     assert brief["rooms"] == rooms and brief["uses"] == uses
 
 
 def test_one_place_named_with_a_is_the_dungeon_not_its_only_room():
     # "a crypt" names the place; a stated total still wins over a short count.
-    assert _run('s.readDungeon("a crypt")')["rooms"] == 5
-    brief = _run('s.readDungeon("a crypt of six rooms with two tombs and a shrine")')
+    assert read("a crypt")["rooms"] == 5
+    brief = read("a crypt of six rooms with two tombs and a shrine")
     assert brief["rooms"] == 6 and brief["uses"][:4] == ["crypt", "crypt", "crypt", "shrine"]
 
 
+@pytest.mark.skipif(not NODE, reason="node is required")
 def test_saved_site_context_yields_repeatable_rooms_and_a_vector_grid():
     result = _run("""(() => {
       const ground = {realm_id: 3, wetland: true, culture_environment: "highland basin"};
       const site = s.sitePlan('world-1', 'powers:P1', 'ruin', ground);
-      const spec = {columns: 30, canvas: 'square', unit: 'ft', cell_size: 5};
-      const plan = s.dungeon(site.brief, spec, 1000, site.seed);
-      const rooms = s.rooms.roomObjects(plan.cells, spec, 1000, {});
       return {site, repeated: s.sitePlan('world-1', 'powers:P1', 'ruin', ground),
         next: s.sitePlan('world-1', 'powers:P2', 'ruin', ground),
         cave: s.sitePlan('world-1', 'caves:karst1', 'cave').cave,
-        rooms: plan.rooms.length, flooded: plan.flooded.length,
-        svg: s.siteSvg([...rooms.floors, ...rooms.walls], spec, 1000)};
+      };
     })()""")
+    data = propose(dict(action='dungeon', text=result['site']['brief'], seed=result['site']['seed'],
+                        columns=30, canvas='square'))
+    result['rooms'] = len(data['rooms'])
+    result['flooded'] = [o for o in data['objects'] if o['id'].startswith('water-')]
+    clean_objects(data["objects"])
+    result['svg'] = _run(f"s.siteSvg({json.dumps(data['objects'])},{{columns:30}},1000)")
     assert result["site"] == result["repeated"]
     assert result["site"]["floor"] == "#a9a59b"
     assert result["site"]["seed"] != result["next"]["seed"]
@@ -118,28 +138,28 @@ def test_saved_site_context_yields_repeatable_rooms_and_a_vector_grid():
 
 def test_a_listed_room_is_laid_and_what_is_not_used_is_said():
     # The audit's sentence laid two rooms and said nothing of the rest.
-    brief = _run('s.readDungeon("a ruined dwarven mine with a forge, barracks and a throne room")')
+    brief = read("a ruined dwarven mine with a forge, barracks and a throne room")
     assert brief["rooms"] == 4 and brief["theme"] == "mine"
     assert brief["uses"] == ["mine", "forge", "guardroom", "throne"]
     assert brief["unread"] == ["dwarven"] and brief["left"] == [] and brief["ruined"]
     # A sentence it reads whole has nothing to report.
-    assert _run('s.readDungeon("a flooded crypt of six rooms")')["unread"] == []
-    assert _run('s.readDungeon("a small smugglers\' cellar")')["unread"] == []
-    assert _run('s.readDungeon("the king\'s keep with 10 chambers")')["unread"] == []
+    assert read("a flooded crypt of six rooms")["unread"] == []
+    assert read("a small smugglers' cellar")["unread"] == []
+    assert read("the king's keep with 10 chambers")["unread"] == []
     # More rooms than a dungeon holds: the ones left over are named.
-    brief = _run('s.readDungeon("eight bedrooms, three kitchens and two crypts")')
+    brief = read("eight bedrooms, three kitchens and two crypts")
     assert brief["rooms"] == 12 and brief["left"] == ["crypt"]
     # And rooms the grid has no space for are said too.
     plan = _plan("eight bedrooms, three kitchens and a crypt", columns=10)
     assert len(plan["rooms"]) < 12
-    unlaid = _run("""(()=>{const p=s.dungeon("eight bedrooms, three kitchens and a crypt",
-      {columns:10,canvas:'wide',unit:'ft',cell_size:5},500,7);return p.unlaid;})()""")
+    unlaid = propose(dict(action='dungeon', text='eight bedrooms, three kitchens and a crypt',
+                          columns=10, canvas='wide', seed=7))['unlaid']
     assert len(unlaid) == 12 - len(plan["rooms"])
 
 
 @pytest.mark.parametrize("use, kinds", [("forge", {"fireplace", "brazier", "table_long", "barrel"}),
                                         ("mine", {"pillar", "wagon", "rubble", "crate"})])
 def test_a_forge_and_a_mine_are_furnished_for_what_they_are(use, kinds):
-    pieces = _run(f"s.furnish({json.dumps(use)},{{left:100,top:100,right:300,bottom:250}},25,3)")
+    pieces = room_objects(use, [(x,y) for x in range(4,12) for y in range(4,10)], 40, 20, 3)
     assert kinds <= {piece["kind"] for piece in pieces}
-    assert all(100 < p["x"] < 300 and 100 < p["y"] < 250 for p in pieces)
+    assert all(100 < p["x"]*10 < 300 and 100 < p["y"]*5 < 250 for p in pieces)

@@ -220,6 +220,7 @@ SERVICE_OWNER_RULES = (
     ("/api/style-library", "world.style_library"),
     ("/style-pack", "world.style_packs"),
     ("/api/stamp-sketches", "world.stamp_sketches"),
+    ("/api/scenes/floorplan", "world.floorplan.workshop"),
     ("/api/scenes", "world.scene_projects"),
     ("/map-documents", "world.map_documents"),
     ("/render-studio", "world.render_studio"),
@@ -476,7 +477,7 @@ def _response_contract(method: str, pattern: str) -> dict[str, Any]:
 
 
 READ_COMPUTE_POSTS = frozenset({
-    "/api/celestial-summary", "/api/creation-checklist", "/api/edit-plan", "/api/scan",
+    "/api/scenes/floorplan", "/api/celestial-summary", "/api/creation-checklist", "/api/edit-plan", "/api/scan",
     "/api/geologic-history/initial-plates", "/api/ringworld/candidate", "/api/torus/candidate", "/api/flat-world/candidate",
     "/api/search", "/api/search/pace", "/api/settings-help", "/api/config", "/api/tectonic-intent/check",
     "/api/tectonic-director/preflight", "/api/planet-classes/resolve",

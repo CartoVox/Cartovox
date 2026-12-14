@@ -1004,6 +1004,7 @@
     "POST /api/ringworld/candidate": {"service": "studio.application", "side_effect": "read-only-computation"},
     "POST /api/scan": {"service": "world.preview", "side_effect": "read-only-computation"},
     "POST /api/scenes": {"service": "world.scene_projects", "side_effect": "local-project-mutation"},
+    "POST /api/scenes/floorplan": {"service": "world.floorplan.workshop", "side_effect": "read-only-computation"},
     "POST /api/scenes/import": {"service": "world.scene_projects", "side_effect": "local-project-mutation"},
     "POST /api/scenes/import-atlas": {"service": "world.scene_projects", "side_effect": "local-project-mutation"},
     "POST /api/scenes/import-tree": {"service": "world.scene_projects", "side_effect": "local-project-mutation"},
