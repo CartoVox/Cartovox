@@ -34,6 +34,11 @@ def test_scene_lighting_presets_direct_placement_history_and_reopen(atlas_page, 
     page.mouse.click(box["x"] + box["width"] * .72, box["y"] + box["height"] * .30)
     assert page.locator("#render-light-list option").count() == 2
     assert canvas.locator("[data-light-id]").count() == 2
+    # A placed light says where it went and is listed in Objects, and the
+    # object count line counts it (CS-3: placing one changed nothing visible).
+    assert "placed. It is listed under Lights in Objects" in page.locator("#render-recipe-status").text_content()
+    assert page.locator("#render-object-lights option").count() == 2
+    assert "2 lights" in page.locator("#render-object-count").text_content()
     created_x = float(page.locator("#render-light-x").input_value())
     handle = canvas.locator("[data-light-id]").last
     grip = handle.locator("circle").last.bounding_box(); assert grip

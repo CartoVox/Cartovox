@@ -15,9 +15,21 @@ def test_a_ready_made_tavern_and_its_time_of_day_are_one_click(atlas_page, tmp_p
     assert quick.is_visible()
     assert page.locator('[data-scene-quick]').count() == 5
 
+    assert page.locator('[data-scene-quick="tavern"]').text_content() == 'Tavern street'
     page.locator('[data-scene-quick="tavern"]').click()
     page.wait_for_function("!document.querySelector('#render-object-count').textContent.startsWith('0 /')")
     assert not quick.is_visible()
+    # The full-sheet ground is locked: a Space-drag or a drag in Select
+    # picked it up with the whole street (CS-3).
+    ground = "window.CartoVoxSceneStudio.payload().appearance.objects.find(o => o.name === 'Ground')"
+    assert page.evaluate(f"{ground}.locked") is True
+    canvas = page.locator('#render-object-canvas'); canvas.focus(); page.keyboard.press('v')
+    box = canvas.bounding_box(); x, y = box['x'] + box['width'] * .04, box['y'] + box['height'] * .96
+    page.mouse.click(x, y)
+    page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x + 120, y - 90, steps=6); page.mouse.up()
+    page.keyboard.down(' '); page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x + 120, y - 90, steps=6)
+    page.mouse.up(); page.keyboard.up(' ')
+    assert page.evaluate(f"[{ground}.x, {ground}.y]") == [50, 50]
     assert page.locator('#scene-time-of-day').input_value() == 'evening'
     state = page.evaluate("""() => {
       const p=window.CartoVoxSceneStudio.payload();

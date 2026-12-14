@@ -111,9 +111,13 @@ def test_tabletop_launch_tokens_turns_dice_and_recovery(atlas_page, tmp_path):
     expect(gm.locator('#tabletop-status')).to_have_text('Token saved.')
     players, player_errors = player_window(gm)
     assert players.locator('[data-token]').count() == 0
+    # All fog: the players' window says so rather than showing black (CS-3).
+    expect(players.locator('#tabletop-player-empty')).to_have_text('Nothing revealed yet')
+    expect(players.locator('#tabletop-player-empty')).to_be_visible()
     gm.get_by_role('button', name='Vision', exact=True).click()
     gm.locator('#tabletop-reveal-all').click()
     expect(players.locator('[data-token]')).to_have_count(1, timeout=10000)
+    expect(players.locator('#tabletop-player-empty')).to_be_hidden()
     assert 'secret queen' not in players.locator('body').inner_text()
     assert 'Secret royal identity' not in players.locator('body').inner_text()
     # Dragging and keyboard movement save positions; reload resumes the table.

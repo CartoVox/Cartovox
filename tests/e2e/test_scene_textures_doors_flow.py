@@ -105,6 +105,17 @@ def test_textured_area_walled_light_and_a_deleted_door(atlas_page):
     first = page.evaluate(names)
     assert sum('Shallow water' in name for name in first) == 2
     assert any('Sarcophagus' in name for name in first)
+    # The water stays square inside its room: a shallows area is smoothed
+    # into curves, which bulged past the walls (CS-3).
+    water = page.evaluate("""() => window.CartoVoxSceneStudio.payload().appearance.objects
+      .filter(o => o.name === 'Shallow water').map(o => ({curved: (o.handles || []).some(Boolean), width: o.width}))""")
+    assert water and not any(item['curved'] for item in water), water
+    # A list of rooms is laid whole, and what is not acted on is said.
+    page.locator('#render-dungeon-brief').fill('a ruined dwarven mine with a forge, barracks and a throne room')
+    page.locator('#btn-dungeon-generate').click()
+    page.wait_for_function("document.getElementById('render-recipe-status').textContent.startsWith('Laid 4 rooms: mine gallery, forge, guard room, throne room.')")
+    assert page.locator('#render-recipe-status').text_content().endswith('Not acted on: dwarven.')
+    page.locator('#render-dungeon-brief').fill('a flooded crypt of four rooms')
     page.locator('#btn-dungeon-generate').click()
     page.wait_for_function(f"{names}.length !== {len(first)} || {names}.join() !== {first!r}.join()")
     assert sum('Shallow water' in name for name in page.evaluate(names)) == 2
