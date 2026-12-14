@@ -230,7 +230,8 @@ def test_typing_mirrors_a_draft_then_idle_autosave_clears_it():
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_stale_save_shows_conflict_and_keep_mine_forces_with_current_version():
-    result = _run(HARNESS.replace("const controller", "let confirmAnswer = false; const announcements = []; const state = { activeWorldId: 'w1' }; const controller") + """
+    close_check = f"require({json.dumps((WEB / 'close-saves.js').as_posix())});"
+    result = _run(close_check + HARNESS.replace("const controller", "let confirmAnswer = false; const announcements = []; const state = { activeWorldId: 'w1' }; const controller") + """
         server.books = [{ id: 'Book', title: 'Book', words: 0, target_words: 0,
           chapters: [{ file: 'One', title: 'One', status: 'draft', words: 0, target_words: 0 }] }];
         controller.init();
@@ -238,6 +239,8 @@ def test_stale_save_shows_conflict_and_keep_mine_forces_with_current_version():
         controller.onInput({ target: { value: 'Mine' } });
         server.saveStatus = 409;
         await controller.flush();
+        const unsaved = await CartoVoxClose.check(true);
+        const attempts = calls.filter(row => row.body?.action === 'save_chapter').length;
         const conflict = {
           status: controller.view.status, readOnly: control('manuscript-editor').readOnly,
           hidden: control('manuscript-conflict').classList.has('hidden'),
@@ -247,8 +250,12 @@ def test_stale_save_shows_conflict_and_keep_mine_forces_with_current_version():
         server.saveStatus = 200;
         await controller.keepMine();
         const forced = calls.filter(row => row.body && row.body.action === 'save_chapter').pop().body;
-        return { conflict, forced, after: controller.view.status, text: controller.view.text };
+        return { conflict, forced, after: controller.view.status, text: controller.view.text,
+          unsaved, attempts, clean: await CartoVoxClose.check() };
     """)
+    assert result["unsaved"] == ["1 chapter in Write"]
+    assert result["attempts"] == 1  # Save and close cannot choose Keep mine
+    assert result["clean"] == []
     assert result["conflict"] == {
         "status": "conflict", "readOnly": True, "hidden": False,
         "announced": ["Chapter changed elsewhere"], "draftKept": True,
