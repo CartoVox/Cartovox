@@ -133,6 +133,9 @@ out(out_);
 def test_a_small_picture_keeps_the_screens_lettering():
     result = run("""
 const exp=await import('./web/city-export.js');
-out({small:exp.exportText(800,600,{paper:'A4',landscape:true}),large:exp.exportText(12000,8000,{paper:'A4',landscape:true})});
+out({small:exp.exportText(800,600,{paper:'A4',landscape:true}),large:exp.exportText(12000,8000,{paper:'A4',landscape:true}),
+ screen:exp.exportText(12000,8000,{paper:'screen'})});
 """)
     assert result['small'] == 1 and result['large'] > 5
+    # A picture for a screen or a virtual tabletop keeps the map's own lettering.
+    assert result['screen'] == 1

@@ -81,9 +81,11 @@ export function printPointsPerPixel(width,height,{paper='A3',landscape=true}={})
  * the screen's: its names grow until a screen pixel of type is PX_PT (three quarters of a
  * point) on the sheet, the size the PDF letters at, so a street name's capitals stand about
  * 2 mm tall on any paper. The screen's lettering is what a 6,172 pixel city printed on A1
- * had, 1.3 mm; a picture small for its paper keeps the screen's (never smaller).
+ * had, 1.3 mm; a picture small for its paper keeps the screen's (never smaller). Paper
+ * 'screen' (a picture for a screen or a virtual tabletop) keeps the screen's.
  */
 export function exportText(width,height,print={}){
+ if(print.paper==='screen')return 1;
  return Math.max(1,PX_PT/printPointsPerPixel(width,height,print));
 }
 
@@ -335,6 +337,9 @@ export function openExportDialog(view,{opener=null}={}){
  detail.value=String(defaultDetail(exportArea(view,'city')));
  const paper=el('select',{id:'city-export-paper'});
  for(const name of Object.keys(PAGE_SIZES))paper.append(option(name,name,{}));
+ // A picture for a screen keeps the screen's lettering; a PDF is always on paper.
+ const onScreen=option('screen','As on screen');
+ paper.append(onScreen);
  paper.value='A3';
  const orientation=el('select',{id:'city-export-orientation'},option('landscape','Landscape'),option('portrait','Portrait'));
  const sheets=el('select',{id:'city-export-sheets'},option('1','One sheet'),option('2','A poster of 2 × 2 sheets'),option('3','A poster of 3 × 3 sheets'),option('4','A poster of 4 × 4 sheets'));
@@ -347,9 +352,11 @@ export function openExportDialog(view,{opener=null}={}){
  const stop=el('button',{type:'button',class:'btn btn-ghost',id:'city-export-stop',text:'Stop',disabled:true});
  const close=el('button',{type:'button',class:'btn btn-ghost','data-panel-close':true,'aria-label':t('Close export'),'data-i18n-attrs':'aria-label',html:'&times;'});
  const sheetsRow=el('label',{},el('span',{text:'Sheets'}),sheets);
+ const orientationRow=el('label',{},el('span',{text:'Orientation'}),orientation);
  const rows={
   detail:el('label',{},el('span',{text:'Detail'}),detail),
-  paper:el('div',{class:'city-export-row'},el('label',{},el('span',{text:'Paper'}),paper),el('label',{},el('span',{text:'Orientation'}),orientation),sheetsRow),
+  paper:el('div',{class:'city-export-row'},el('label',{},el('span',{text:'Paper'}),paper),orientationRow,sheetsRow),
+  orientation:orientationRow,
   sheets:sheetsRow,
   grid:el('label',{},el('span',{text:'Grid'}),grid),
   choice:el('label',{},choiceName,choice),
@@ -376,6 +383,9 @@ export function openExportDialog(view,{opener=null}={}){
   const picture=kind==='png'||kind==='svg';
   rows.paper.hidden=kind!=='pdf'&&!sheetsOf&&!picture;
   rows.sheets.hidden=sheetsOf||picture;
+  onScreen.hidden=onScreen.disabled=!picture;
+  if(!picture&&paper.value==='screen')paper.value='A3';
+  rows.orientation.hidden=paper.value==='screen';
   const battle=kind==='dd2vtt'||kind==='battle-png';
   rows.grid.hidden=!battle;
   rows.choice.hidden=!added?.choices;
@@ -398,8 +408,9 @@ export function openExportDialog(view,{opener=null}={}){
    note.textContent=added.note();
   }else if(kind==='png'||kind==='svg'){
    const size=pngSize(box,mpp),print={paper:paper.value,landscape:orientation.value==='landscape'};
-   const lettering=t('Names sized to print on {paper}: street names {mm} mm tall.',{paper:paper.value,
-    mm:decimalText(streetCapMm(view.style,exportText(size.width,size.height,print),printPointsPerPixel(size.width,size.height,print)).toFixed(1))});
+   const lettering=paper.value==='screen'?t('Names at the size the map shows them.')
+    :t('Names sized to print on {paper}: street names {mm} mm tall.',{paper:paper.value,
+     mm:decimalText(streetCapMm(view.style,exportText(size.width,size.height,print),printPointsPerPixel(size.width,size.height,print)).toFixed(1))});
    note.textContent=(size.tiled?t('{width} × {height} pixels: too large for one image, so it comes as a zip of tiles of 8,192 pixels.',{width:number(size.width),height:number(size.height)})
     :t('{width} × {height} pixels.',{width:number(size.width),height:number(size.height)}))+' '+lettering;
   }else if(kind==='pdf'){

@@ -158,6 +158,13 @@ def test_city_styles_furniture_and_exports(atlas_page):
     note = page.locator('#city-export-note').inner_text()
     printed = float(re.search(r'street names ([\d.]+) mm tall', note).group(1))
     assert printed >= 1.6, note
+    # A picture for a screen keeps the map's lettering; a PDF is always on paper.
+    page.locator('#city-export-paper').select_option('screen')
+    assert page.locator('#city-export-orientation').is_hidden()
+    assert 'at the size the map shows them' in page.locator('#city-export-note').inner_text()
+    page.locator('#city-export-format').select_option('pdf')
+    assert page.locator('#city-export-paper').input_value() == 'A3'
+    assert page.locator('#city-export-paper option[value="screen"]').evaluate('o=>o.hidden&&o.disabled')
     page.locator('#city-export [data-panel-close]').click()
 
     # SVG of what is on screen: well-formed, with text and patterns.
