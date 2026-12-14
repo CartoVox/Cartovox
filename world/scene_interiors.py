@@ -31,7 +31,8 @@ import math
 from typing import Any, Dict, List, Sequence, Tuple
 from uuid import uuid4
 from .floorplan.stairs import pair_adjacent_stairs
-from .map_scene import DRAWN_MIN_COLUMNS, MAX_COLUMNS
+from .map_scene import DRAWN_MIN_COLUMNS, MAX_COLUMNS, MAX_LOCAL_COLUMNS
+from .ui_text import Text
 from .scene_library_lock import synchronized as library_transaction
 
 #: Footprints you can step into. Town walls, gates, rock and yard clutter are not.
@@ -49,7 +50,7 @@ MARGIN_SHARE, MARGIN_MIN_M = 0.15, 2.0
 FEET = 0.3048
 #: An interior's squares, in feet, and the fewest and most of them across
 #: the sheet: the scene's own limits.
-CELL_FT, MIN_SHEET_SQUARES, MAX_SHEET_SQUARES = 5, DRAWN_MIN_COLUMNS, MAX_COLUMNS
+CELL_FT, MIN_SHEET_SQUARES, MAX_SHEET_SQUARES = 5, DRAWN_MIN_COLUMNS, MAX_LOCAL_COLUMNS
 #: A room's length along the building, roughly, and the most rooms in a row.
 ROOM_M, MAX_ROOMS = 6.0, 4
 #: The depth a building needs for each of its (at most two) rows of rooms.
@@ -958,19 +959,16 @@ def _interior(ring: List[List[float]], roads: List[List[List[float]]], kind: str
     xs, ys = [p[0] for p in ring], [p[1] for p in ring]
     width_m, height_m = max(xs) - min(xs), max(ys) - min(ys)
     margin = max(MARGIN_MIN_M, MARGIN_SHARE * max(width_m, height_m))
-    if max(width_m, height_m) + 2 * margin > MAX_SHEET_SQUARES * CELL_FT * FEET:
+    if max(width_m, height_m) + 2 * margin > MAX_COLUMNS * CELL_FT * FEET:
         margin = MARGIN_MIN_M                         # a vast hall keeps its squares, not its paper
     canvas, across, down = _canvas(width_m + 2 * margin, height_m + 2 * margin)
     sheet_w_m = max(width_m + 2 * margin, (height_m + 2 * margin) * across / down)
-    # Always five-foot squares: a small house gets more paper round it (at
-    # least ``MIN_SHEET_SQUARES`` across), never smaller squares. Only a
-    # building too big for the scene's ``MAX_SHEET_SQUARES`` at five feet
-    # takes coarser ones.
-    cell_ft = CELL_FT
-    if sheet_w_m / FEET > MAX_SHEET_SQUARES * CELL_FT:
-        cell_ft = math.ceil(sheet_w_m / FEET / MAX_SHEET_SQUARES)
-    columns = int(max(MIN_SHEET_SQUARES, min(MAX_SHEET_SQUARES, math.ceil(sheet_w_m / FEET / cell_ft - 1e-9))))
-    sheet_w_m = columns * cell_ft * FEET
+    # Grow the paper, never the square. Even a cottage gets ten columns.
+    columns = max(MIN_SHEET_SQUARES, math.ceil(sheet_w_m / (CELL_FT * FEET) - 1e-9))
+    if columns > MAX_SHEET_SQUARES:
+        raise ValueError(Text("This building needs more than {limit} five-foot squares across. Choose a smaller building.",
+                              limit=MAX_SHEET_SQUARES))
+    sheet_w_m = columns * CELL_FT * FEET
     sheet_h_m = sheet_w_m * down / across
     centre = ((max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2)
     height_units = 1000.0 * down / across
@@ -1106,7 +1104,7 @@ def _interior(ring: List[List[float]], roads: List[List[List[float]]], kind: str
             ys, xs = np.nonzero(rooms[0])
             fires.append(("lantern", plan.canvas(xs.mean() / plan.cells + plan.u0, ys.mean() / plan.cells + plan.v0)))
     storeys = len(layers)
-    sheet_ft = columns * cell_ft
+    sheet_ft = columns * CELL_FT
     lights = []
     from .map_lighting import MAX_LIGHTS
     for piece, (x, y) in fires[:MAX_LIGHTS]:
@@ -1121,7 +1119,7 @@ def _interior(ring: List[List[float]], roads: List[List[List[float]]], kind: str
         "label": f"Step inside: {label}"[:80],
         "canvas": canvas,
         "scene": {"canvas": canvas, "space": "local", "grid": "square", "columns": columns,
-                  "cell_size": cell_ft, "unit": "ft"},
+                  "cell_size": CELL_FT, "unit": "ft"},
         "objects": objects,
         "hotspot": {"x": round(max(0.0, min(100.0, hotspot[0])), 3), "y": round(max(0.0, min(100.0, hotspot[1])), 3)},
         "way_out": {"x": round(max(0.0, min(100.0, outside[0] / 10.0)), 3),

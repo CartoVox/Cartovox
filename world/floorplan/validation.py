@@ -2,6 +2,7 @@
 import math
 import re
 
+from ..map_scene import MAX_LOCAL_COLUMNS
 from . import shapes
 from .metrics import measure
 
@@ -25,7 +26,7 @@ def _ids(rows):
 
 def _level(level):
     cols = level['columns']
-    _require(type(cols) is int and 2 <= cols <= 100 and level['footprint'] in ('shared', 'own')
+    _require(type(cols) is int and 2 <= cols <= MAX_LOCAL_COLUMNS and level['footprint'] in ('shared', 'own')
              and isinstance(level['name'], str), 'Invalid floor dimensions or identity.')
     _number(level['elevation_ft'])
 

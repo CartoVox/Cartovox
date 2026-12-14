@@ -123,9 +123,10 @@ def room_objects(use, grid, columns, rows, seed):
 
 
 def propose(body):
-    from ..map_scene import ratio
+    from ..map_scene import MAX_LOCAL_COLUMNS, ratio
     seed, columns = body.get('seed'), body.get('columns')
-    if type(seed) is not int or not 0 <= seed < 2**32 or type(columns) is not int or not 2 <= columns <= 100:
+    if type(seed) is not int or not 0 <= seed < 2**32 \
+            or type(columns) is not int or not 2 <= columns <= MAX_LOCAL_COLUMNS:
         raise ValueError('Invalid grid or seed.')
     across, down = ratio(body.get('canvas', 'square'))
     rows = columns * down / across

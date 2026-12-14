@@ -14,6 +14,9 @@ DEFAULT = {'background':'#ddd3bd', 'grid':'square', 'columns':40, 'color':'#6f66
 #: a forty-column sheet spans the largest town the settlement planner draws.
 MAX_CELL_SIZE = 1000
 MAX_COLUMNS = 100
+#: A square can be as small as one minimum-sized stamp (0.25% of the
+#: sheet). Keep the ordinary limit for geographic maps and costly hex grids.
+MAX_LOCAL_COLUMNS = 400
 #: A region's campaign table (world/region_table.py) may be a few cells of
 #: twelve miles across; a drawn scene is offered from ten.
 MIN_COLUMNS = 2
@@ -70,7 +73,8 @@ def clean(value):
         result[key]=result[key].lower()
     if result['grid'] not in ('none','square','hex') or result['unit'] not in UNITS:
         raise ValueError('invalid scene grid or unit')
-    for key,lo,hi in (('columns',MIN_COLUMNS,MAX_COLUMNS),('opacity',0,1),('cell_size',1,MAX_CELL_SIZE)):
+    limit = MAX_LOCAL_COLUMNS if result['space'] == 'local' and result['grid'] != 'hex' else MAX_COLUMNS
+    for key,lo,hi in (('columns',MIN_COLUMNS,limit),('opacity',0,1),('cell_size',1,MAX_CELL_SIZE)):
         if isinstance(result[key],bool): raise ValueError('scene settings must be numbers')
         result[key]=_number(result[key],lo,hi,'scene '+key)
     if result['columns']!=int(result['columns']):raise ValueError('scene columns must be a whole number')

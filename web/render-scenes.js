@@ -16,6 +16,8 @@
     return [x,y];
   }
   function aspect(spec){const [x,y]=ratio(spec.canvas||'wide');return x/y;}
+  // Local square sheets can grow to fit a building at five feet per cell.
+  const maxColumns=spec=>spec.space==='local'&&spec.grid!=='hex'?400:100;
   function validate(value,defaults){
     if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!Object.hasOwn(defaults,k)))throw Error(t('Invalid scene settings.'));
     const item={...defaults,...value};
@@ -26,7 +28,7 @@
     if(!['auto','local'].includes(item.space))throw Error(t('Invalid scene coordinate space.'));
     for(const key of ['background','color']){if(typeof item[key]!=='string'||!/^#[a-f0-9]{6}$/i.test(item[key]))throw Error(t('Invalid scene colour.'));item[key]=item[key].toLowerCase();}
     if(!['none','square','hex'].includes(item.grid)||!['ft','m','mi','km','squares'].includes(item.unit))throw Error(t('Invalid scene grid or unit.'));
-    for(const [key,lo,hi]of [['columns',2,100],['opacity',0,1],['cell_size',1,1000]]){const v=item[key];if(!['string','number'].includes(typeof v)||String(v).trim()===''||!Number.isFinite(Number(v))||Number(v)<lo||Number(v)>hi)throw Error({columns:t('Invalid scene columns.'),opacity:t('Invalid scene opacity.'),cell_size:t('Invalid scene cell_size.')}[key]);item[key]=Number(v);}
+    for(const [key,lo,hi]of [['columns',2,maxColumns(item)],['opacity',0,1],['cell_size',1,1000]]){const v=item[key];if(!['string','number'].includes(typeof v)||String(v).trim()===''||!Number.isFinite(Number(v))||Number(v)<lo||Number(v)>hi)throw Error({columns:t('Invalid scene columns.'),opacity:t('Invalid scene opacity.'),cell_size:t('Invalid scene cell_size.')}[key]);item[key]=Number(v);}
     if(!Number.isInteger(item.columns))throw Error(t('Scene columns must be a whole number.'));
     // The floor shown (world/map_scene.py level; layers carry theirs).
     if(!Object.hasOwn(item,'level'))item.level=0;
@@ -791,7 +793,7 @@
       cave: kind === 'cave' };
   }
 
-  return {validate,templates,layout,fit,fromGround,scaleLabel,aspect,ratio,named:Object.keys(canvases),snapToGrid,CAVE_FLOOR,ROOM_USES,sitePlan,siteSvg,
+  return {validate,maxColumns,templates,layout,fit,fromGround,scaleLabel,aspect,ratio,named:Object.keys(canvases),snapToGrid,CAVE_FLOOR,ROOM_USES,sitePlan,siteSvg,
     rooms:{ROOM_FLOOR,ROOM_WALL,isFloor,isWall,inside,roomCells,layRoom,boxCells,floorRects,wallEdges,wallLines,roomObjects,
       replaceRooms,nearestEdge,edgesAlong,doorAcross,doorOn,roomStyle,roomFills}};
 }));

@@ -94,6 +94,10 @@ def test_browser_canvas_and_mask_geometry_match_output_contract():
         const [point]=paint.geometry(item,{points:[local]},height);
         assert.ok(Math.abs(point[0]-350)<1e-8);assert.ok(Math.abs(point[1]-height*.75)<1e-8);
       }
+      assert.equal(scenes.validate({space:'local',columns:400},defaults).columns,400);
+      assert.throws(()=>scenes.validate({space:'local',columns:401},defaults));
+      assert.throws(()=>scenes.validate({space:'local',grid:'hex',columns:101},defaults));
+      assert.throws(()=>scenes.validate({columns:101},defaults));
       assert.throws(()=>scenes.validate({canvas:'unknown'},defaults));
       assert.equal(scenes.validate({},defaults).canvas,'wide');
     '''

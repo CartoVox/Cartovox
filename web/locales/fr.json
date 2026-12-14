@@ -30039,6 +30039,7 @@
     "This build bundles no release notes.": "Cette version ne contient aucune note de version.",
     "This build stopped before it got there.": "Cette construction s’est arrêtée avant d’en arriver là.",
     "This building is locked. Unlock it to pull it down.": "Ce bâtiment est verrouillé. Déverrouillez-le pour le démolir.",
+    "This building needs more than {limit} five-foot squares across. Choose a smaller building.": "Ce bâtiment nécessite plus de {limit} cases de cinq pieds en largeur. Choisissez un bâtiment plus petit.",
     "This built island is already marked for removal": "Cette île bâtie est déjà marquée pour suppression",
     "This calendar places event starts; durations are in Gantt.": "Ce calendrier place les débuts des événements ; les durées sont dans le Gantt.",
     "This campaign has no player-visible map layer to show.": "Cette campagne n’a aucun calque visible des joueurs à montrer.",

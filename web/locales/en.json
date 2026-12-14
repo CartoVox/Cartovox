@@ -30039,6 +30039,7 @@
     "This build bundles no release notes.": "This build bundles no release notes.",
     "This build stopped before it got there.": "This build stopped before it got there.",
     "This building is locked. Unlock it to pull it down.": "This building is locked. Unlock it to pull it down.",
+    "This building needs more than {limit} five-foot squares across. Choose a smaller building.": "This building needs more than {limit} five-foot squares across. Choose a smaller building.",
     "This built island is already marked for removal": "This built island is already marked for removal",
     "This calendar places event starts; durations are in Gantt.": "This calendar places event starts; durations are in Gantt.",
     "This campaign has no player-visible map layer to show.": "This campaign has no player-visible map layer to show.",

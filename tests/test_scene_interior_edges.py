@@ -109,6 +109,7 @@ def test_a_vast_hall_is_planned_in_bounded_memory():
     finally:
         tracemalloc.stop()
     assert peak < 200 * 1024 * 1024
+    assert built['scene']['cell_size'] == 5 and built['scene']['columns'] == 266
     assert built['building']['furniture'] > 0
     clean_objects(built['objects'], [])
 
@@ -159,3 +160,24 @@ def test_the_settlement_viewbox_is_read_in_either_quote_style(library, monkeypat
         assert response.body['building']['kind'] == 'house'
     else:
         assert 'viewBox' in response.body['error']
+
+
+@pytest.mark.parametrize('side', [4, 180])
+def test_small_and_large_interiors_reopen_at_five_feet_per_square(library, side):
+    a, b = 50 - side / 2, 50 + side / 2
+    result = step_inside(town_with([[a, a], [b, a], [b, b], [a, b]], kind='hall'), storeys=1)
+    assert result.status == 201, result.body
+    child = scenes.resolve(result.body['scene']['id'])
+    saved = docs.read_document(child, 'composition')['settings']['appearance']['scene']
+    assert (saved['grid'], saved['cell_size'], saved['unit']) == ('square', 5, 'ft')
+    assert saved['columns'] >= 10
+    assert saved['columns'] * 5 * interiors.FEET == pytest.approx(result.body['building']['sheet_m'][0], abs=.01)
+
+
+def test_a_building_beyond_the_sheet_limit_never_silently_changes_scale(library):
+    parent = town_with([[-300, -300], [400, -300], [400, 400], [-300, 400]], kind='hall')
+    before = names()
+    result = step_inside(parent)
+    assert result.status == 400
+    assert result.body['i18n']['error']['values']['limit'] == interiors.MAX_SHEET_SQUARES
+    assert names() == before

@@ -2518,6 +2518,7 @@
           return option;
         }));
       }
+      node('render-scene-columns').max = sceneTools.maxColumns(scene);
       for (const key of Object.keys(scene)) if (key !== 'canvas') node(`render-scene-${key}`).value = scene[key];
       // A named canvas shows in the list; any other ratio as Other proportions.
       const named = sceneTools.named.includes(scene.canvas);
