@@ -71,6 +71,8 @@ def test_events_are_checked_clamped_and_rounded():
     assert cataclysm.clean_event({"kind": "flood"}) == {"kind": "flood", "rise_m": 60.0}
     eruption = cataclysm.clean_event({"kind": "eruption", "lat": 0, "lon": 0, "collapse": False})
     assert eruption["season"] == "midsummer" and eruption["collapse"] is False
+    measured = cataclysm.clean_event({"kind": "eruption", "lat": 0, "lon": 0, "volume_km3": 1.23456})
+    assert measured["volume_km3"] == 1.23
     for bad in ({"kind": "plague"}, {"kind": "impact"}, {"kind": "impact", "lat": "x", "lon": 0},
                 {"kind": "megathrust", "lat": float("nan"), "lon": 0}, None):
         with pytest.raises(ValueError):

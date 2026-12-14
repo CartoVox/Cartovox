@@ -127,10 +127,10 @@ def clean_event(raw: Mapping[str, Any]) -> Dict[str, Any]:
         event[name] = _number(raw, name, low, high, default, digits)
     if kind == "eruption":
         from .eruption import MAGMAS, STYLES
-        # Two significant figures, as an author would say it: 0.012 km^3,
-        # 1,200 km^3.
+        # Three significant figures, as the Lab's finer slider reads it:
+        # 0.0123 km^3, 1,190 km^3.
         volume = event["volume_km3"]
-        event["volume_km3"] = float(f"{volume:.2g}")
+        event["volume_km3"] = float(f"{volume:.3g}")
         season = str(raw.get("season") or "midsummer")
         event["season"] = season if season in SEASONS else "midsummer"
         event["collapse"] = raw.get("collapse", True) is not False

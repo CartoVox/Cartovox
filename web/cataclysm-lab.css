@@ -38,12 +38,27 @@
 
 #app .cataclysm-controls { display: grid; gap: var(--space-2); }
 #app .cataclysm-control {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-2);
-  align-items: center;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1) var(--space-2);
+  align-items: center; min-width: 0;
 }
-#app .cataclysm-control > span { grid-column: 1 / -1; }
+#app .cataclysm-control > span, #app .cataclysm-control-label { grid-column: 1 / -1; }
 #app .cataclysm-control input[type="range"], #app .cataclysm-control select { width: 100%; min-width: 0; }
-#app .cataclysm-control output { font-variant-numeric: tabular-nums; text-align: end; max-width: 13rem; }
+#app .cataclysm-control-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2);
+  align-items: center; min-width: 0;
+}
+#app .cataclysm-value-box { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; }
+#app .cataclysm-value-box input {
+  width: 6.5rem; min-width: 0; padding: var(--space-1);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--bg-panel); color: var(--ink); font: var(--text-sm)/1.4 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+#app .cataclysm-value-unit { color: var(--ink-3); font-size: var(--text-xs); white-space: nowrap; }
+#app .cataclysm-control output {
+  grid-column: 1 / -1; font-variant-numeric: tabular-nums; text-align: end; max-width: 100%;
+  overflow-wrap: anywhere;
+}
 #app .cataclysm-check { display: flex; gap: var(--space-2); align-items: flex-start; }
 
 #app .cataclysm-scrubber { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }

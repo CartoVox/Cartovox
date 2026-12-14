@@ -30,18 +30,20 @@
       const text = Number(value).toFixed(digits);
       return globalThis.AtlasFormatting?.localDecimal?.(text) ?? text;
     };
+    const Units = typeof module !== 'undefined' && module.exports
+      ? require('./units.js') : globalThis.AtlasUnits;
 
     /* The four events and their controls; ranges match world/cataclysm.py
        CONTROLS (the server clamps whatever it is sent). A log slider moves
        through orders of magnitude. */
     const KINDS = Object.freeze([
       Object.freeze({ id: 'eruption', label: 'Eruption', place: true, controls: Object.freeze([
-        Object.freeze({ id: 'volume_km3', label: 'Erupted volume', min: 0.001, max: 5000, value: 1, log: true, unit: 'volume-km3', significant: 2 }),
+        Object.freeze({ id: 'volume_km3', label: 'Erupted volume', min: 0.001, max: 5000, value: 1, log: true, unit: 'volume-km3', significant: 3 }),
       ]) }),
       Object.freeze({ id: 'impact', label: 'Asteroid', place: true, controls: Object.freeze([
         Object.freeze({ id: 'diameter_m', label: 'Asteroid diameter', min: 10, max: 20000, value: 1000, log: true, unit: 'length-m', digits: 0 }),
-        Object.freeze({ id: 'velocity_kms', label: 'Speed (km/s)', min: 11, max: 72, value: 20, step: 1 }),
-        Object.freeze({ id: 'angle_deg', label: 'Angle from the ground (°)', min: 15, max: 90, value: 45, step: 1 }),
+        Object.freeze({ id: 'velocity_kms', label: 'Speed', min: 11, max: 72, value: 20, step: 1, unit: 'speed-kms', digits: 1 }),
+        Object.freeze({ id: 'angle_deg', label: 'Angle from the ground (°)', min: 15, max: 90, value: 45, step: 1, digits: 0 }),
       ]) }),
       Object.freeze({ id: 'megathrust', label: 'Great quake', place: true, controls: Object.freeze([
         Object.freeze({ id: 'magnitude', label: 'Magnitude', min: 7.5, max: 9.6, value: 9, step: 0.1, digits: 1 }),
@@ -81,26 +83,47 @@
       return Math.min(8, Math.max(0, 5 + Math.floor(Math.log10(volume) + 1e-9)));
     }
 
-    /* A log slider's 0..1000 position and the value it stands for. */
+    /* A log slider's fine position and the value it stands for. Four
+       thousand steps give a typed value room to land, and the arrow keys
+       nudge one of those steps rather than one of a thousand. */
+    const SLIDER_STEPS = 4000;
+    const COARSE_STEPS = 40;
     function fromSlider(control, position) {
       if (!control.log) return Number(position);
       const low = Math.log10(control.min);
       const high = Math.log10(control.max);
-      return 10 ** (low + (high - low) * Number(position) / 1000);
+      return 10 ** (low + (high - low) * Number(position) / SLIDER_STEPS);
     }
     function toSlider(control, value) {
       if (!control.log) return Number(value);
       const low = Math.log10(control.min);
       const high = Math.log10(control.max);
-      return Math.round((Math.log10(value) - low) / (high - low) * 1000);
+      return Math.round((Math.log10(value) - low) / (high - low) * SLIDER_STEPS);
     }
-    /* A log slider's value rounded to two significant figures, as an author
-       would say it ("1,200 km³", not "1,187.4"). */
+    /* A log slider's value rounded to significant figures, as an author
+       would say it ("1,190 km³", not "1,187.4"). */
     function roundValue(control, value) {
       if (!control.log) return Number(value);
       if (control.significant) return Number(Number(value).toPrecision(control.significant));
       const scale = 10 ** Math.max(0, Math.floor(Math.log10(value)) - 1);
       return Math.round(value / scale) * scale;
+    }
+    /* A typed value is in the unit the panel shows. Turn it back into the
+       canonical value the server and a saved cataclysm keep. */
+    function valueFromShown(control, shown, system = 'metric') {
+      const amount = Number(String(shown ?? '').replace(',', '.'));
+      if (!Number.isFinite(amount)) return null;
+      const factor = control.unit ? Number(Units?.convert?.(control.unit, 1, system)) : 1;
+      return amount / (Number.isFinite(factor) && factor ? factor : 1);
+    }
+    /* Clamp a canonical value to the control's range and the precision the
+       slider and the server both use. Returns null for a non-number. */
+    function clampControlValue(control, value) {
+      const amount = Number(value);
+      if (!Number.isFinite(amount)) return null;
+      const clamped = Math.min(control.max, Math.max(control.min, amount));
+      return control.log ? roundValue(control, clamped)
+        : Number(clamped.toFixed(control.digits ?? 0));
     }
 
     /* The time a frame shows, in words. Exported for tests. */
@@ -126,6 +149,7 @@
       const request = context.fetch;
       const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
       const displayUnit = context.displayUnit || ((_kind, value) => String(value ?? ''));
+      const unitSystem = () => Units?.current?.() || 'metric';
       const setTimer = context.setInterval || win.setInterval?.bind(win) || setInterval;
       const clearTimer = context.clearInterval || win.clearInterval?.bind(win) || clearInterval;
       const lab = {
@@ -160,6 +184,7 @@
       let initialized = false;
       let runVersion = 0;
       let resizeObserver = null;
+      let unitObserver = null;
       const Animations = typeof module !== 'undefined' && module.exports
         ? require('./animation-exports.js') : globalThis.AtlasAnimationExports;
       const SceneModule = typeof module !== 'undefined' && module.exports
@@ -232,11 +257,36 @@
           aria-pressed="${kind.id === lab.kind}">${escapeHtml(t(kind.label))}</button>`).join('');
       }
 
-      function controlValueText(control, value) {
-        const digits = control.significant
-          ? Math.max(0, control.significant - 1 - Math.floor(Math.log10(Math.max(value, 1e-9))))
+      function controlShownValue(control, value, system = unitSystem()) {
+        return control.unit ? (Units?.convert?.(control.unit, value, system) ?? value) : value;
+      }
+
+      function controlDigits(control, value, system = unitSystem()) {
+        const shown = controlShownValue(control, value, system);
+        return control.significant
+          ? Math.max(0, control.significant - 1 - Math.floor(Math.log10(Math.max(shown, 1e-9))))
           : control.digits ?? 0;
-        const text = control.unit ? displayUnit(control.unit, value, digits) : decimal(value, digits);
+      }
+
+      function controlUnitText(control) {
+        return control.unit ? (Units?.unit?.(control.unit, unitSystem()) || '') : '';
+      }
+
+      /* A number input needs a plain dot decimal, whatever the reader's
+         locale writes in the readout beside it. */
+      function plainNumber(value, digits) {
+        const text = Number(value).toFixed(Math.max(0, Number(digits) || 0));
+        return text.includes('.') ? text.replace(/0+$/, '').replace(/\.$/, '') : text;
+      }
+
+      function valueBoxText(control, value) {
+        return plainNumber(controlShownValue(control, value),
+          controlDigits(control, value));
+      }
+
+      function controlValueText(control, value) {
+        const digits = controlDigits(control, value);
+        const text = control.unit ? displayUnit(control.unit, value, digits, { fixed: true }) : decimal(value, digits);
         if (control.id !== 'volume_km3') return text;
         const index = veiFor(value);
         return `${text} · ${t('VEI {vei}', { vei: index })} ${t(VEI_WORDS[index])}`;
@@ -305,11 +355,31 @@
         const rows = spec.controls.map((control) => {
           const value = lab.values[control.id];
           const position = toSlider(control, value);
-          const range = control.log ? 'min="0" max="1000" step="1"'
+          const range = control.log ? `min="0" max="${SLIDER_STEPS}" step="1"`
             : `min="${control.min}" max="${control.max}" step="${control.step || 1}"`;
-          return `<label class="cataclysm-control"><span>${escapeHtml(t(control.label))}</span>
-            <input type="range" ${range} value="${position}" data-cataclysm-control="${control.id}">
-            <output data-cataclysm-value="${control.id}">${escapeHtml(controlValueText(control, value))}</output></label>`;
+          const unit = controlUnitText(control);
+          const controlId = `cataclysm-control-${control.id}`;
+          const boxId = `${controlId}-value`;
+          const readoutId = `${controlId}-readout`;
+          const tip = t('Type an exact value. Enter or leaving the box applies it; Escape restores it.');
+          const boxLabel = unit ? `${t(control.label)} (${unit})` : t(control.label);
+          return `<div class="cataclysm-control">
+            <label class="cataclysm-control-label" for="${controlId}">${escapeHtml(t(control.label))}</label>
+            <div class="cataclysm-control-row">
+              <input id="${controlId}" type="range" ${range} value="${position}"
+                     data-cataclysm-control="${control.id}" aria-describedby="${readoutId}">
+              <span class="cataclysm-value-box">
+                <input id="${boxId}" type="number" inputmode="decimal" step="any"
+                       value="${escapeHtml(valueBoxText(control, value))}"
+                       data-cataclysm-value-box="${control.id}"
+                       aria-label="${escapeHtml(boxLabel)}"
+                       data-tip="${escapeHtml(tip)}" title="${escapeHtml(tip)}">
+                <span class="cataclysm-value-unit" aria-hidden="true">${escapeHtml(unit)}</span>
+              </span>
+            </div>
+            <output id="${readoutId}" for="${controlId} ${boxId}"
+                    data-cataclysm-value="${control.id}">${escapeHtml(controlValueText(control, value))}</output>
+          </div>`;
         });
         if (spec.id === 'eruption') {
           rows.unshift(`<label class="cataclysm-control cataclysm-volcano"><span>${escapeHtml(t('Volcano'))}</span>
@@ -346,18 +416,122 @@
         if (run) run.disabled = kindSpec().place && !lab.place;
       }
 
+      function controlHost() {
+        return node('cataclysm-controls');
+      }
+
+      function controlNode(control, kind = 'control') {
+        const selector = kind === 'box'
+          ? `[data-cataclysm-value-box="${control.id}"]`
+          : kind === 'output' ? `[data-cataclysm-value="${control.id}"]`
+            : `[data-cataclysm-control="${control.id}"]`;
+        return controlHost()?.querySelector?.(selector) || null;
+      }
+
+      function setControlValue(control, value, { slider = true, forceBox = false } = {}) {
+        const next = clampControlValue(control, value);
+        if (next === null) return false;
+        lab.values[control.id] = next;
+        const range = controlNode(control);
+        if (range && slider) range.value = String(control.log ? toSlider(control, next) : next);
+        const box = controlNode(control, 'box');
+        if (box && (forceBox || doc.activeElement !== box)) box.value = valueBoxText(control, next);
+        const output = controlNode(control, 'output');
+        if (output) output.textContent = controlValueText(control, next);
+        const collapse = controlHost()?.querySelector?.('[data-cataclysm-collapse]');
+        if (collapse && control.id === 'volume_km3') collapse.hidden = next < 10;
+        return true;
+      }
+
+      let clampTimer = null;
+      function flashClamped(control, value) {
+        const said = t('Value clamped to {value}.', { value: controlValueText(control, value) });
+        status(said);
+        const later = win.setTimeout?.bind(win);
+        if (!later) return;
+        if (clampTimer !== null) win.clearTimeout?.(clampTimer);
+        clampTimer = later(() => {
+          clampTimer = null;
+          if (node('cataclysm-status')?.textContent === said) status('');
+        }, 3500);
+      }
+
+      function commitControlBox(control, box) {
+        const raw = String(box.value ?? '').trim();
+        if (!raw) {
+          setControlValue(control, lab.values[control.id], { forceBox: true });
+          return;
+        }
+        const canonical = valueFromShown(control, raw, unitSystem());
+        const next = clampControlValue(control, canonical);
+        if (next === null) {
+          setControlValue(control, lab.values[control.id], { forceBox: true });
+          return;
+        }
+        setControlValue(control, next, { forceBox: true });
+        if (canonical < control.min || canonical > control.max) flashClamped(control, next);
+      }
+
+      function restoreControlBox(control, box) {
+        setControlValue(control, lab.values[control.id], { forceBox: true });
+        box.select?.();
+      }
+
+      function nudgeControl(control, range, step) {
+        if (!range) return;
+        let next;
+        if (control.log) {
+          const position = Math.min(SLIDER_STEPS, Math.max(0, Number(range.value) + step));
+          range.value = String(position);
+          next = clampControlValue(control, fromSlider(control, position));
+        } else {
+          next = clampControlValue(control, Number(range.value) + step);
+          range.value = String(next);
+        }
+        if (next !== null) setControlValue(control, next, { slider: false });
+      }
+
+      function handleControlKey(event) {
+        const box = event.target?.closest?.('[data-cataclysm-value-box]');
+        if (box) {
+          const control = kindSpec().controls.find(row => row.id === box.dataset.cataclysmValueBox);
+          if (!control) return;
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            commitControlBox(control, box);
+          } else if (event.key === 'Escape') {
+            event.preventDefault();
+            restoreControlBox(control, box);
+          }
+          return;
+        }
+        const id = event.target?.dataset?.cataclysmControl;
+        if (!id || event.target?.type !== 'range' || !event.key.startsWith('Arrow')) return;
+        if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+        const control = kindSpec().controls.find(row => row.id === id);
+        if (!control) return;
+        event.preventDefault();
+        const direction = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1;
+        const coarse = event.shiftKey;
+        nudgeControl(control, event.target,
+          direction * (control.log ? (coarse ? COARSE_STEPS : 1)
+            : (control.step || 1) * (coarse ? 10 : 1)));
+      }
+
       function handleControl(event) {
         const target = event.target;
+        const boxId = target?.dataset?.cataclysmValueBox;
+        if (boxId) {
+          if (event.type !== 'change') return;
+          const control = kindSpec().controls.find(row => row.id === boxId);
+          if (control) commitControlBox(control, target);
+          return;
+        }
         const id = target?.dataset?.cataclysmControl;
         if (id) {
           const control = kindSpec().controls.find(row => row.id === id);
           if (!control) return;
-          const value = roundValue(control, fromSlider(control, target.value));
-          lab.values[id] = value;
-          const output = node('cataclysm-controls')?.querySelector?.(`[data-cataclysm-value="${id}"]`);
-          if (output) output.textContent = controlValueText(control, value);
-          const collapse = node('cataclysm-controls')?.querySelector?.('[data-cataclysm-collapse]');
-          if (collapse && id === 'volume_km3') collapse.hidden = value < 10;
+          setControlValue(control, fromSlider(control, target.value), { slider: false });
           return;
         }
         const choice = target?.dataset?.cataclysmChoice;
@@ -1034,8 +1208,8 @@
               ? t('Lava poured out: {magma}', { magma: t(MAGMA_WORDS[facts.magma] || facts.magma) })
               : t('It blew apart: {magma}', { magma: t(MAGMA_WORDS[facts.magma] || facts.magma) }));
           }
-          const volumeDigits = Math.max(0, 1 - Math.floor(Math.log10(Math.max(facts.volume_km3, 1e-9))));
-          add(t('Erupted volume'), displayUnit('volume-km3', facts.volume_km3, volumeDigits));
+          const volumeDigits = Math.max(0, 2 - Math.floor(Math.log10(Math.max(facts.volume_km3, 1e-9))));
+          add(t('Erupted volume'), displayUnit('volume-km3', facts.volume_km3, volumeDigits, { fixed: true }));
           if (facts.plume_km != null) add(t('Column of ash and gas'), displayUnit('distance-km', facts.plume_km, 0));
           if (facts.duration_h != null) add(t('It erupted for'), durationText(facts.duration_h));
           if (facts.style !== 'effusive') add(t('Ash cloud across'), displayUnit('distance-km', facts.umbrella_km * 2, 0));
@@ -1384,6 +1558,7 @@
         listen(node('cataclysm-kinds'), 'click', chooseKind);
         listen(node('cataclysm-controls'), 'input', handleControl);
         listen(node('cataclysm-controls'), 'change', handleControl);
+        listen(node('cataclysm-controls'), 'keydown', handleControlKey);
         listen(node('btn-cataclysm-pick'), 'click', togglePicking);
         listen(node('cataclysm-lat'), 'change', typedPlace);
         listen(node('cataclysm-lon'), 'change', typedPlace);
@@ -1431,6 +1606,11 @@
           const image = node('active-map-img');
           if (image) resizeObserver.observe(image);
         }
+        if (win.MutationObserver && doc.documentElement) {
+          unitObserver = new win.MutationObserver(() => { if (isOpen()) renderControls(); });
+          unitObserver.observe(doc.documentElement, {
+            attributes: true, attributeFilter: ['data-unit-system'] });
+        }
         return controller;
       }
 
@@ -1442,6 +1622,7 @@
         animation?.dispose?.();
         scene?.dispose();
         resizeObserver?.disconnect();
+        unitObserver?.disconnect();
         while (ownedListeners.length) {
           const listener = ownedListeners.pop();
           listener.target.removeEventListener?.(listener.type, listener.handler, listener.options);
@@ -1476,5 +1657,6 @@
       return controller;
     }
 
-    return { create, timeLabel, fromSlider, toSlider, roundValue, veiFor, KINDS, WAKE_VOLUME };
+    return { create, timeLabel, fromSlider, toSlider, roundValue, valueFromShown,
+      clampControlValue, veiFor, KINDS, WAKE_VOLUME, SLIDER_STEPS, COARSE_STEPS };
   }));

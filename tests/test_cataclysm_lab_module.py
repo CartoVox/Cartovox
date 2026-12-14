@@ -98,16 +98,43 @@ def test_the_time_a_frame_shows_is_said_in_its_own_unit():
 def test_log_sliders_span_orders_of_magnitude_and_round_like_an_author():
     result = _run("""
       const volume = cataclysm.KINDS[0].controls[0];
-      return [cataclysm.fromSlider(volume, 0), Math.round(cataclysm.fromSlider(volume, 1000)),
-              cataclysm.toSlider(volume, 1000), cataclysm.roundValue(volume, 1187.4),
-              cataclysm.roundValue(volume, 3.14), cataclysm.roundValue(volume, 0.01234)];
+      return [cataclysm.fromSlider(volume, 0),
+              Math.round(cataclysm.fromSlider(volume, cataclysm.SLIDER_STEPS)),
+              cataclysm.toSlider(volume, 1000), cataclysm.toSlider(volume, 5000),
+              cataclysm.roundValue(volume, 1187.4), cataclysm.roundValue(volume, 3.14),
+              cataclysm.roundValue(volume, 0.01234)];
     """)
     # From a lava fountain's thousandth of a cubic kilometre to a
-    # supervolcano's five thousand, rounded to two figures.
+    # supervolcano's five thousand, with four thousand slider steps and
+    # three significant figures.
     assert result[0] == pytest.approx(0.001)
     assert result[1] == 5000
-    assert 0 < result[2] < 1000
-    assert result[3:] == [1200, 3.1, 0.012]
+    assert 0 < result[2] < 4000 and result[3] == 4000
+    assert result[4:] == [1190, 3.14, 0.0123]
+
+
+def test_a_typed_value_is_read_in_the_shown_unit_and_clamped():
+    result = _run("""
+      const volume = cataclysm.KINDS[0].controls[0];
+      const speed = cataclysm.KINDS[1].controls[1];
+      const angle = cataclysm.KINDS[1].controls[2];
+      return {
+        metric: cataclysm.clampControlValue(volume, cataclysm.valueFromShown(volume, '2500', 'metric')),
+        imperial: cataclysm.clampControlValue(volume, cataclysm.valueFromShown(volume, '100', 'imperial')),
+        high: cataclysm.clampControlValue(volume, cataclysm.valueFromShown(volume, '99999', 'metric')),
+        low: cataclysm.clampControlValue(volume, cataclysm.valueFromShown(volume, '0', 'metric')),
+        speed: cataclysm.clampControlValue(speed, cataclysm.valueFromShown(speed, '12.4', 'imperial')),
+        angleHigh: cataclysm.clampControlValue(angle, cataclysm.valueFromShown(angle, '100', 'metric')),
+        angleLow: cataclysm.clampControlValue(angle, cataclysm.valueFromShown(angle, '5', 'metric')),
+        bad: cataclysm.valueFromShown(volume, 'not a number', 'metric'),
+      };
+    """)
+    assert result["metric"] == 2500
+    assert result["imperial"] == 417                 # 100 mi³ in canonical km³, three figures
+    assert result["high"] == 5000 and result["low"] == pytest.approx(0.001)
+    assert result["speed"] == 20.0                   # 12.4 mi/s, one decimal
+    assert result["angleHigh"] == 90 and result["angleLow"] == 15
+    assert result["bad"] is None
 
 
 def test_the_ranges_match_what_the_server_accepts():
