@@ -12,6 +12,8 @@ import {texture} from './cartovox-city-art-textures.js';
 import {parseColour} from './cartovox-city-art-styles.js';
 import {measureEm} from './cartovox-city-labels.js';
 
+const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>name in values?String(values[name]):match);
+
 /** A-series sheets in points, portrait. */
 export const PAGE_SIZES={A4:[595.28,841.89],A3:[841.89,1190.55],A2:[1190.55,1683.78],A1:[1683.78,2383.94],A0:[2383.94,3370.39],Letter:[612,792],Tabloid:[792,1224]};
 /** A screen pixel on paper: 1/96 inch. */
@@ -60,7 +62,7 @@ async function fallbackAsset(file){
   return readFileSync(url);
  }
  const response=await fetch(url);
- if(!response.ok)throw Error('The fallback face could not be read.');
+ if(!response.ok)throw Error(t('The fallback face could not be read.'));
  return new Uint8Array(await response.arrayBuffer());
 }
 async function loadFallback(sans){
