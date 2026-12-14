@@ -1,0 +1,260 @@
+"""Intermediate rebuild boundaries, between the two publication checkpoints.
+
+Snapshots are taken *before* later stages mutate their inputs. Only a completed
+publication can install them. An authenticated index names immutable, compressed
+buffers shared by all the boundaries of one world. No pickle or buffer is read
+before its identity has been checked against that index.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import io
+import json
+import os
+from pathlib import Path
+import tempfile
+import zlib
+
+from . import stage_checkpoint as cp
+from .windows_safe import atomic_write_bytes
+
+# The first consumer, including changes and deletions (compare the filtered
+# original set, never just the incoming operations). Unrecognised inputs stay
+# in every key. Resources and settlements already have their own checkpoints.
+FEATURE_STAGE = {
+    "hydrology": "hyd", "ecology": "surface", "civilization": "civ",
+    "settlement": "settle", "fantasy": "fant",
+    ("settlement", "realm"): "civ", ("settlement", "dam"): "civ",
+    ("civilization", "settlement"): "settle",
+}
+POINTS = ("tec", "clim", "glacial", "hyd", "surface", "civ", "fant")
+SKIP = {"tec": ("tectonics",), "clim": ("tectonics", "sculpt", "climate"),
+        "glacial": ("tectonics", "sculpt", "climate", "glaciation"),
+        "hyd": cp.SKIPPED_PHASES[:6], "surface": cp.SKIPPED_PHASES[:7],
+        "civ": cp.SKIPPED_PHASES[:9], "fant": cp.SKIPPED_PHASES}
+LIMIT = 768 * 1024 ** 2
+INDEX = "steps-v1"
+
+
+def feature_stage(op):
+    domain, kind = op.get("domain"), op.get("feature_type")
+    return FEATURE_STAGE.get((domain, kind), FEATURE_STAGE.get(domain, "tec"))
+
+
+def _edits(ctx, stage):
+    from .mountain_guide import is_guide
+
+    def read(op):
+        if not isinstance(op, dict):
+            return True
+        first = feature_stage(op)
+        # Imported lines grade the terrain before the first climate solve.
+        if ctx.cfg.terrain_heightmap_path and first == "hyd":
+            return True
+        # Settlement edits are replayed on the towns Civilization placed.
+        # Fantasy reads those sites too, before the road solver does.
+        if op.get("domain") == "civilization" and first == "settle":
+            return stage == "fant"
+        return cp.STAGES.index(first) <= cp.STAGES.index(stage)
+
+    edits = dict(ctx.overrides_data)
+    edits.pop("custom_pois", None)
+    edits["feature_removals"] = [op for op in edits.get("feature_removals", ()) if read(op)]
+    if stage == "tec":
+        edits["elevation_nudges"] = [op for op in edits.get("elevation_nudges", ())
+                                     if is_guide(op) or op.get("mode") == "plate_motion"]
+    return cp._key(edits)
+
+
+def _key(ctx, stage, inputs):
+    values = dict(inputs, edits=_edits(ctx, stage))
+    if stage == "tec":
+        values.pop("climate", None)
+    return cp._key([INDEX, stage, values])
+
+
+def _folder(ctx):
+    return Path(cp.cache_dir(ctx.out_dir)) / "steps"
+
+
+def _index(ctx):
+    secret = cp._secret(create=False)
+    if not secret:
+        return {}
+    try:
+        path = _folder(ctx) / INDEX
+        if path.stat().st_size > 4 * 1024 ** 2:
+            return {}
+        signature, data = path.read_bytes().split(b"\n", 1)
+        if hmac.compare_digest(signature, cp._sign(secret, data).encode()):
+            return json.loads(data)
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def invalidate(world_dir):
+    folder = Path(cp.cache_dir(world_dir)) / "steps"
+    if not folder.is_symlink() and not folder.parent.is_symlink():
+        (folder / INDEX).unlink(missing_ok=True)
+
+
+def _objects(point):
+    return cp._stage_objects(point) + (cp._stage_objects(point.ground) if hasattr(point, "ground") else [])
+
+
+def _links(terrain):
+    # Peoples resume against terrain.ckpt. Keep shared references shared,
+    # including a ground read back through a checkpoint's guarded shells.
+    if terrain is None:
+        return {}
+    return {"terrain." + name: obj for name, obj in vars(terrain).items()
+            if name in cp.TERRAIN_STAGES + cp.TERRAIN_WORLD and obj is not None
+            and not isinstance(obj, (int, float, str))}
+
+
+class _Writer(cp._Pickler):
+    def persistent_id(self, obj):
+        return self.links.get(id(obj)) or super().persistent_id(obj)
+
+
+class _Reader(cp._Unpickler):
+    def persistent_load(self, pid):
+        return self.links[pid] if pid in self.links else super().persistent_load(pid)
+
+
+
+class _Batch:
+    """Transient buffers live outside the project, even for a cancelled build."""
+
+    def __init__(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="cartovox-steps-")
+        self.folder = Path(self.temp.name)
+        self.parts = {}
+        self.size = 0
+        self.points = {}
+
+    def store(self, raw):
+        digest = hashlib.sha256(raw).hexdigest()
+        if digest not in self.parts:
+            if self.size >= LIMIT:
+                raise OverflowError("stage storage limit")
+            packed = zlib.compress(raw, 1)
+            if self.size + len(packed) > LIMIT:
+                self.size = LIMIT
+                raise OverflowError("stage storage limit")
+            (self.folder / digest).write_bytes(packed)
+            self.parts[digest] = [digest, len(packed), hashlib.sha256(packed).hexdigest()]
+            self.size += len(packed)
+        return self.parts[digest]
+
+
+def capture(ctx, stage, point, terrain=None):
+    """Record live inputs at their original precision. Never round a working field."""
+    if (getattr(ctx, "local_influence", None) is not None or getattr(ctx, "held_peoples", None)
+            or getattr(ctx, "coast_lasso_scope", None) is not None):
+        return
+    try:
+        batch = getattr(ctx, "step_batch", None)
+        if batch is None:
+            ctx.step_batch = batch = _Batch()
+        if batch.size >= LIMIT:
+            return
+        stream = io.BytesIO()
+        stages = {id(obj): (obj, *cp._cut(obj, set(), reads=None, keys_only=()))
+                  for obj in _objects(point)}
+        writer = _Writer(stream, ctx, stages)
+        writer.links = {id(obj): key for key, obj in _links(terrain).items()}
+        writer.dump(point)
+        parts = [batch.store(stream.getvalue())]
+        parts.extend(batch.store(a.tobytes(order="A")) for a in writer.buffers)
+        batch.points[stage] = {"parts": parts, "fields": sorted(vars(point)),
+                               "attributes": [sorted(vars(obj)) for obj in _objects(point)]}
+    except Exception as exc:
+        ctx.step(f"  {stage} checkpoint not kept: {type(exc).__name__}: {exc}")
+
+
+def publish(ctx):
+    batch = getattr(ctx, "step_batch", None)
+    if batch is None:
+        return
+    try:
+        folder = _folder(ctx)
+        if folder.is_symlink() or folder.parent.is_symlink():
+            return
+        folder.mkdir(parents=True, exist_ok=True)
+        records = _index(ctx)
+        for stage, point in batch.points.items():
+            inputs = getattr(ctx, "saved_head" if stage in ("civ", "fant") else "saved_ground", None)
+            if inputs:
+                if stage == "fant":
+                    point["order"] = [ctx.next_decisions["continuing"], ctx.next_decisions["settlement_order"]]
+                records[stage] = dict(point, key=_key(ctx, stage, inputs))
+        # One generation per boundary, shared arrays counted only once.
+        keep, used, total = {}, set(), 0
+        for stage in ("glacial", "civ", "fant", "hyd", "surface", "clim", "tec"):
+            if stage not in records:
+                continue
+            files = {name: size for name, size, _ in records[stage]["parts"] if name not in used}
+            if total + sum(files.values()) <= LIMIT:
+                keep[stage] = records[stage]
+                total += sum(files.values())
+                used.update(files)
+        for name in used:
+            if name in batch.parts:
+                atomic_write_bytes(str(folder / name), (batch.folder / name).read_bytes())
+        data = cp._canonical(keep).encode()
+        signature = cp._sign(cp._secret(create=True), data).encode()
+        atomic_write_bytes(str(folder / INDEX), signature + b"\n" + data)
+        for path in folder.iterdir():
+            if path.name not in used and len(path.name) == 64:
+                path.unlink()
+    except Exception as exc:
+        ctx.step(f"  stage checkpoints not saved: {exc}")
+    finally:
+        batch.temp.cleanup()
+
+
+def _load(ctx, record, terrain=None):
+    def read(part):
+        name, size, digest = part
+        path = _folder(ctx) / name
+        if path.is_symlink() or path.stat().st_size != size:
+            raise cp.CheckpointMiss("saved field")
+        data = path.read_bytes()
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise cp.CheckpointMiss("saved field")
+        return zlib.decompress(data)
+
+    state, *arrays = record["parts"]
+    buffers = (bytearray(read(part)) for part in arrays)
+    reader = _Reader(io.BytesIO(read(state)), ctx, buffers)
+    reader.links = _links(terrain)
+    value = reader.load()
+    if (sorted(vars(value)) != record["fields"]
+            or [sorted(vars(obj)) for obj in _objects(value)] != record["attributes"]):
+        raise cp.CheckpointMiss("stage attributes")
+    return value
+
+
+def resume(ctx, *, terrain=None, inspect=False):
+    """Find the last matching prefix. Missing/corrupt entries fall back in order."""
+    records = _index(ctx)
+    if not records or getattr(ctx, "coast_lasso_scope", None) is not None:
+        return None, None
+    people = terrain is not None
+    inputs = cp.head_inputs(ctx) if people else cp.terrain_inputs(ctx)
+    for stage in reversed(POINTS[-2:] if people else POINTS[:-2]):
+        record = records.get(stage)
+        if record and record["key"] == _key(ctx, stage, inputs):
+            if inspect:
+                return stage, None
+            try:
+                point = _load(ctx, record, terrain)
+                if stage == "fant":
+                    point.continuing, point.settlement_order = record["order"]
+                return stage, point
+            except (Exception, cp.CheckpointMiss):
+                continue
+    return None, None

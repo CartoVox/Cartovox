@@ -340,6 +340,8 @@ def discard(world_dir: str, *, keep_terrain: bool = False) -> None:
     """
     names = [SIGNATURE_NAME, DATA_NAME, PLATES_NAME]
     if not keep_terrain:
+        from .stage_points import invalidate
+        invalidate(world_dir)
         names += [TERRAIN_SIGNATURE_NAME, TERRAIN_DATA_NAME]
     for name in names:
         try:
@@ -1534,6 +1536,8 @@ def save(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture, step=None, *
     if _digests(held.buffers) != list(held.digests):
         return "a field of the simulated world changed after the simulation"
     components, decided, reason = _fixed_point(ctx, sim, held)
+    ctx.saved_head = components
+    ctx.next_decisions = decided
     if components is None:
         return reason
     npz_path = os.path.join(out_dir, "world_data.npz")
@@ -1588,6 +1592,7 @@ def save(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture, step=None, *
 
 _ALLOWED_BUILTINS = frozenset({"set", "frozenset", "slice", "range", "complex", "bytearray", "object"})
 _ALLOWED_GLOBALS = frozenset({
+    ("types", "SimpleNamespace"),
     ("copyreg", "_reconstructor"), ("copyreg", "__newobj__"),
     ("collections", "OrderedDict"), ("collections", "defaultdict"),
     ("collections", "deque"), ("collections", "Counter"),
@@ -2197,6 +2202,7 @@ def save_terrain(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture, *,
     if _digests(held.buffers) != list(held.digests):
         return "a field of the ground changed after the ground was simulated"
     components, reason = _terrain_fixed_point(ctx, sim)
+    ctx.saved_ground = components
     if components is None:
         return reason
     npz_path = os.path.join(out_dir, "world_data.npz")

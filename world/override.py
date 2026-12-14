@@ -1264,7 +1264,13 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
             if not influence.local:
                 influence_note = "; ".join(row["reason"] for row in influence.report["blockers"])
                 influence = None
-    skip = (stage_checkpoint.SKIPPED_PHASES if resumed is not None
+    from . import stage_points
+    ctx.resume_stage, ctx.resume_point = None, None
+    if (reuse_checkpoint and resumed is None and climate_ground is None and datum_migration is None
+            and influence is None and not (terrain and terrain.published.get("local_rebuild"))):
+        ctx.resume_stage, ctx.resume_point = stage_points.resume(ctx, terrain=terrain)
+    skip = (stage_points.SKIP[ctx.resume_stage] if ctx.resume_stage else
+            stage_checkpoint.SKIPPED_PHASES if resumed is not None
             else stage_checkpoint.TERRAIN_SKIPPED_PHASES if terrain is not None
             else stage_checkpoint.CLIMATE_SKIPPED_PHASES if climate_ground is not None
             else LOCAL_SKIPPED_PHASES if influence is not None else ())
@@ -1299,7 +1305,23 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
             and influence is None):
         step(generator_line)
 
-    if resumed is not None:
+    if ctx.resume_stage:
+        stage, point = ctx.resume_stage, ctx.resume_point
+        step(f"  rebuild resumes after {stage}")
+        try:
+            if stage == "fant":
+                sim = _settle_people(ctx, terrain, point)
+            elif stage == "civ":
+                sim = _simulate_peoples(ctx, terrain)
+            else:
+                ground = _resume_ground(ctx, stage, point)
+                sim = _simulate_peoples(ctx, _hold_terrain(ctx, ground))
+            return _publish_world(ctx, sim)
+        except (stage_checkpoint.CheckpointMiss, AttributeError) as exc:
+            ctx.resume_stage = ctx.resume_point = None
+            ctx.build_kind = "rebuild"
+            step(f"  the {stage} checkpoint did not hold {exc}; simulating the whole world")
+    elif resumed is not None:
         step("  nothing the simulation reads has changed since the last rebuild, "
              "so this one starts at the names")
         try:
@@ -1491,6 +1513,23 @@ def steer_climate(clim, grid: Grid, cfg: PlanetConfig, land: np.ndarray, height:
     return zone_report, sand_report
 
 
+def _resume_ground(ctx, stage, point):
+    """Always take operations from the edit being applied, including undo."""
+    ground = point.ground if stage == "surface" else point
+    if ground.terrain_import is not None:
+        ctx.import_coverage = ground.terrain_import.coverage
+    if stage == "tec":
+        return _sculpt_ground(ctx, point)
+    if stage in ("clim", "glacial"):
+        return _simulate_water(ctx, point)
+    ground.feature_removals = ctx.overrides_data.get("feature_removals", [])
+    if stage == "hyd":
+        if ctx.cfg.real_earth == "observed":
+            ctx.observations = ground.hyd.observations
+        return _finish_ground(ctx, ground)
+    return _finish_resources(ctx, point)
+
+
 def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
     """Tectonics through settlements, natural regions and aquifers.
 
@@ -1654,6 +1693,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
 
     terrain_import = None
     observations = None
+    observed_levels = None
     if cfg.terrain_heightmap_path:
         if tec.foundation is not None:
             raise ValueError(
@@ -1795,6 +1835,21 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     # The first moment there is a world to look at, rather than a bar.
     emit_preview("relief", grid=grid, elevation=elev, land=land)
 
+    from . import stage_points
+    point = SimpleNamespace(
+        tec=tec, elev=elev, land=land, terrain_import=terrain_import, author_ground=author_ground,
+        observations=observations, observed_levels=observed_levels, frame_record=frame_record,
+        seam_shift=seam_shift, coastal_erosion_report=coastal_erosion_report)
+    stage_points.capture(ctx, "tec", point)
+    return _sculpt_ground(ctx, point)
+
+
+def _sculpt_ground(ctx, point):
+    from .region_briefs import terrain_operations as _region_terrain
+    cfg, grid, out_dir, step = ctx.cfg, ctx.grid, ctx.out_dir, ctx.step
+    overrides_data, terrain_protection = ctx.overrides_data, ctx.terrain_protection
+    tec, elev, land = point.tec, point.elev, point.land
+    terrain_import = point.terrain_import
     # 2. Apply Elevation Sculpt Nudges
     # A drawn region that says "volcanic" or "drowned" moves the ground under
     # it. It does that by writing the same sculpt records a brush writes --
@@ -1881,9 +1936,28 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
                 if sculpt_layer is not None:
                     sculpt_layer = np.where(lasso_scope, sculpt_layer, 0.0)
 
+    point.elev, point.land = elev, land
+    point.region_briefs, point.nudges = region_briefs, nudges
+    point.sculpt_layer, point.wear_protection, point.kept_ground = sculpt_layer, wear_protection, kept_ground
+    return _simulate_water(ctx, point)
+
+
+def _simulate_water(ctx, point):
+    """First climate and ice, then erosion and the coupled final water solve."""
+    from . import stage_points
+    cfg, grid, out_dir = ctx.cfg, ctx.grid, ctx.out_dir
+    step, prog = ctx.step, ctx.prog
+    emit_preview = getattr(ctx, "emit_preview", None) or (lambda *_a, **_k: None)
+    overrides_data = ctx.overrides_data
+    tec, elev, land = point.tec, point.elev, point.land
+    frame_record, seam_shift = point.frame_record, point.seam_shift
+    observations, observed_levels = point.observations, point.observed_levels
+    terrain_import, author_ground = point.terrain_import, point.author_ground
+    coastal_erosion_report = point.coastal_erosion_report
+    region_briefs, nudges = point.region_briefs, point.nudges
+    sculpt_layer, wear_protection, kept_ground = point.sculpt_layer, point.wear_protection, point.kept_ground
+
     # 3. Climate Cascade
-    step("climate: insolation, pressure, winds, currents, moisture transport",
-         phase="climate")
     selected_orbit = None
     if tec.foundation is not None:
         selected_orbit = (tec.foundation.manifest.get("metrics") or {}).get(
@@ -1928,32 +2002,49 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     # The dunes' drift table depends on nothing in the world, and the climate
     # solve keeps this thread waiting on its seasons: it is worked out beside
     # them (Low memory works it out when the dunes ask, as it always did).
-    from .generation_performance import current_limit
-    if current_limit() > 1:
-        from .dune_fields import work_out_ahead
-        work_out_ahead()
-    clim, climate_zone_report, sand_air_report = solve_climate(elev)
-    emit_preview("climate", grid=grid, elevation=elev, land=land,
-                 temperature=clim.temp_annual, precipitation=clim.precip_annual)
+    if hasattr(point, "clim"):
+        clim = point.clim
+        climate_zone_report, sand_air_report = point.climate_zone_report, point.sand_air_report
+        if observations is not None:
+            ctx.observations = observations
+    else:
+        step("climate: insolation, pressure, winds, currents, moisture transport",
+             phase="climate")
+        from .generation_performance import current_limit
+        if current_limit() > 1:
+            from .dune_fields import work_out_ahead
+            work_out_ahead()
+        clim, climate_zone_report, sand_air_report = solve_climate(elev)
+        emit_preview("climate", grid=grid, elevation=elev, land=land,
+                     temperature=clim.temp_annual, precipitation=clim.precip_annual)
+        point.clim = clim
+        point.climate_zone_report, point.sand_air_report = climate_zone_report, sand_air_report
+        stage_points.capture(ctx, "clim", point)
 
-    step("glacial history: ice extent, flow, erosion and retreat deposits",
-         phase="glaciation")
-    # An imported or drawn map keeps the coast it was drawn with, and built
-    # ground stays land: the ice may wear them, but cuts no fjord into them.
-    fjord_held = (np.ones(land.shape, dtype=bool) if terrain_import is not None
-                  else None if sealed_ground is None
-                  else np.asarray(sealed_ground, dtype=bool))
-    glacial = Glaciation(
-        grid, cfg, elev, land, clim, tectonics=tec,
-        terrain_protection=wear_protection, held=fjord_held).run()
-    elev = glacial.elevation
-    if glacial.fjord_sea.any():
-        # The troughs the outlet glaciers cut below the sea are sea now.
-        land = land & ~glacial.fjord_sea
-        summary = glacial.summary
-        step(f"  fjords: {summary['fjord_cells']} cells of glacial trough flooded by "
-             f"the sea ({summary['fjord_area_km2']:,.0f} km², deepest "
-             f"{summary['deepest_fjord_m']:,.0f} m)")
+    if hasattr(point, "glacial"):
+        glacial = point.glacial
+    else:
+        step("glacial history: ice extent, flow, erosion and retreat deposits",
+             phase="glaciation")
+        # An imported or drawn map keeps the coast it was drawn with, and built
+        # ground stays land: the ice may wear them, but cuts no fjord into them.
+        fjord_held = (np.ones(land.shape, dtype=bool) if terrain_import is not None
+                      else None if sealed_ground is None
+                      else np.asarray(sealed_ground, dtype=bool))
+        glacial = Glaciation(
+            grid, cfg, elev, land, clim, tectonics=tec,
+            terrain_protection=wear_protection, held=fjord_held).run()
+        elev = glacial.elevation
+        if glacial.fjord_sea.any():
+            # The troughs the outlet glaciers cut below the sea are sea now.
+            land = land & ~glacial.fjord_sea
+            summary = glacial.summary
+            step(f"  fjords: {summary['fjord_cells']} cells of glacial trough flooded by "
+                 f"the sea ({summary['fjord_area_km2']:,.0f} km², deepest "
+                 f"{summary['deepest_fjord_m']:,.0f} m)")
+        point.glacial, point.elev, point.land = glacial, elev, land
+        stage_points.capture(ctx, "glacial", point)
+    del point
 
     # 4. Hydrology Cascade
     step("hydrology: depression filling, flow routing, rivers, erosion",
@@ -2356,6 +2447,8 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
     ground with a window of it solved again, so both read the ground the same
     way.
     """
+    from . import stage_points
+    stage_points.capture(ctx, "hyd", ground)
     cfg, grid, out_dir = ctx.cfg, ctx.grid, ctx.out_dir
     step = ctx.step
     emit_preview = getattr(ctx, "emit_preview", None) or (lambda *_a, **_k: None)
@@ -2365,11 +2458,6 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
     region_briefs, nudges = ground.region_briefs, ground.nudges
     terrain_import, feature_removals = ground.terrain_import, ground.feature_removals
     feature_edit_report = ground.feature_edit_report
-    climate_zone_report, sand_air_report = ground.climate_zone_report, ground.sand_air_report
-    climate_coupling = ground.climate_coupling
-    coastal_erosion_report, delta_report = ground.coastal_erosion_report, ground.delta_report
-    frame_record, seam_shift = ground.frame_record, ground.seam_shift
-
     step(f"  {len(hyd.rivers)} river systems, longest "
          f"{max((r['length_km'] for r in hyd.rivers), default=0):.0f} km")
     step("mountain structure: deriving ridge evidence and centerlines")
@@ -2424,7 +2512,7 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
     # The climate rides along so an author working while the world builds
     # can read it cell by cell. References only: nothing is computed for it.
     # Which described sand shows where: open, dry ground inside the shape.
-    from .desert_ground import ground_surface_map, dune_biomes, region_report as _sand_report
+    from .desert_ground import ground_surface_map, dune_biomes
     ground_surface = ground_surface_map(grid, land, biome_id, region_briefs)
     if cfg.biome_vocabulary == "terran":
         from .biomes import BIOME_INDEX
@@ -2457,6 +2545,35 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
     # Paving has no soil (world/built_islands.py), before anything reads it.
     from .built_islands import seal_soil as _seal_soil
     _seal_soil(surface, _built_mask(grid, nudges), land)
+
+    cover = SimpleNamespace(
+        ground=ground, surface=surface, ridge_analysis=ridge_analysis, canopy=canopy, biome_id=biome_id,
+        biome_author=biome_author, aridity=aridity, soil_water=soil_water, ground_surface=ground_surface,
+        signature_ground=signature_ground)
+    stage_points.capture(ctx, "surface", cover)
+    return _finish_resources(ctx, cover)
+
+
+def _finish_resources(ctx, cover):
+    from .desert_ground import region_report as _sand_report
+    ground = cover.ground
+    surface, ridge_analysis = cover.surface, cover.ridge_analysis
+    biome_id, canopy, biome_author = cover.biome_id, cover.canopy, cover.biome_author
+    aridity, soil_water = cover.aridity, cover.soil_water
+    ground_surface, signature_ground = cover.ground_surface, cover.signature_ground
+    cfg, grid, out_dir = ctx.cfg, ctx.grid, ctx.out_dir
+    step = ctx.step
+    emit_preview = getattr(ctx, "emit_preview", None) or (lambda *_a, **_k: None)
+    terrain_protection = ctx.terrain_protection
+    tec, clim, glacial, hyd = ground.tec, ground.clim, ground.glacial, ground.hyd
+    elev, land = ground.elev, ground.land
+    region_briefs, nudges = ground.region_briefs, ground.nudges
+    terrain_import, feature_removals = ground.terrain_import, ground.feature_removals
+    feature_edit_report = ground.feature_edit_report
+    climate_zone_report, sand_air_report = ground.climate_zone_report, ground.sand_air_report
+    climate_coupling = ground.climate_coupling
+    coastal_erosion_report, delta_report = ground.coastal_erosion_report, ground.delta_report
+    frame_record, seam_shift = ground.frame_record, ground.seam_shift
 
     step("geological resources: basin, shield and hydrothermal prospectivity",
          phase="resources")
@@ -2754,7 +2871,7 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
                 if _continuity.applies(names_before, story_seed) else None)
     # The author's dams and the reservoirs they hold back on this ground
     # (world/dams.py): no town is sited under the water and no road crosses it.
-    from .dams import lay_dams, report_author_dams, submerged as _submerged
+    from .dams import lay_dams, submerged as _submerged
     dam_works = lay_dams(grid, elev, land, hyd, feature_removals, clim)
     if dam_works.dams:
         _submerged(dam_works, out_dir)
@@ -2766,17 +2883,22 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
                                                    f"under the water move away" if drowned else ""))
             else:
                 step(f"  dam {number} holds back no reservoir ({str(dam.get('status')).replace('_', ' ')})")
-    civ = Civilization(
-        grid, cfg, elev, land, clim, hyd, biome_id, canopy, aridity,
-        flooded=dam_works.mask,
-        surface=surface, resources=resources, groundwater=terrain.aquifers,
-        # Passed unconditionally, exactly as the build does. Civilization
-        # itself checks `use_domestication_hearths` before letting it decide
-        # anything, and duplicating that gate here is how the two paths drift.
-        farming=domestication["farming_potential"],
-        anchors=brief_anchors,
-        adopt=_unhomed_realms(nation_brief, brief_anchors), held=held,
-        previous=standing).run()
+    from . import stage_points
+    if getattr(ctx, "resume_stage", None) == "civ":
+        civ = ctx.resume_point.civ
+    else:
+        civ = Civilization(
+            grid, cfg, elev, land, clim, hyd, biome_id, canopy, aridity,
+            flooded=dam_works.mask,
+            surface=surface, resources=resources, groundwater=terrain.aquifers,
+            # Passed unconditionally, exactly as the build does. Civilization
+            # itself checks `use_domestication_hearths` before letting it decide
+            # anything, and duplicating that gate here is how the two paths drift.
+            farming=domestication["farming_potential"],
+            anchors=brief_anchors,
+            adopt=_unhomed_realms(nation_brief, brief_anchors), held=held,
+            previous=standing).run()
+        stage_points.capture(ctx, "civ", SimpleNamespace(civ=civ), terrain)
     from .runaway_greenhouse import peoples_mode as _peoples_mode
     if _peoples_mode(cfg) != str(getattr(cfg, "civilisation", "full") or "full"):
         # Past the runaway-greenhouse edge (world/runaway_greenhouse.py).
@@ -2856,6 +2978,30 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
     feature_edit_report["fantasy"] = apply_fantasy_feature_changes(
         grid, land, fant, feature_removals)
 
+    point = SimpleNamespace(civ=civ, fant=fant, feature_edit_report=feature_edit_report,
+                            nation_brief=nation_brief, drawn_realms=drawn_realms, dam_works=dam_works,
+                            continuing=continuing, placed_order=placed_order, settlement_order=settlement_order,
+                            realm_removals=realm_removals)
+    stage_points.capture(ctx, "fant", point, terrain)
+    return _settle_people(ctx, terrain, point)
+
+
+def _settle_people(ctx, terrain, point):
+    from . import name_continuity as _continuity
+    from .dams import report_author_dams
+    cfg, grid, out_dir, step = ctx.cfg, ctx.grid, ctx.out_dir, ctx.step
+    names_before = ctx.names_before
+    held = getattr(ctx, "held_peoples", None)
+    tec, clim, glacial, hyd = terrain.tec, terrain.clim, terrain.glacial, terrain.hyd
+    elev, land, biome_id = terrain.elev, terrain.land, terrain.biome_id
+    canopy, aridity = terrain.canopy, terrain.aridity
+    surface, resources, domestication = terrain.surface, terrain.resources, terrain.domestication
+    civ, fant, feature_edit_report = point.civ, point.fant, point.feature_edit_report
+    nation_brief, drawn_realms, dam_works = point.nation_brief, point.drawn_realms, point.dam_works
+    continuing, placed_order, settlement_order = point.continuing, point.placed_order, point.settlement_order
+    realm_removals = point.realm_removals
+    feature_removals = ctx.overrides_data.get("feature_removals", [])
+    feature_edit_report["requested"] = len(enabled_operations(feature_removals))
     step("roads, realms", phase="settlement")
     settle = Settlements(grid, cfg, elev, land, hyd, biome_id, civ,
                          fantasy=fant, surface=surface,
@@ -4175,6 +4321,8 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
                                room=int(cfg.width) * int(cfg.height) * 1600)
     # The two checkpoints are written side by side (world/stage_checkpoint.py).
     why_not, ground_not = stage_checkpoint.save_both(ctx, sim, simulation_kept, terrain_kept)
+    from . import stage_points
+    stage_points.publish(ctx)
     if simulation_kept is not None:
         step("  kept the simulated world: a rebuild that changes only story pins, "
              "names or lore will start at the names" if not why_not else
