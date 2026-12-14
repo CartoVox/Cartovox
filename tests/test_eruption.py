@@ -32,11 +32,11 @@ def test_vei_runs_from_a_lava_fountain_to_a_supervolcano():
     assert low <= 0.001 and high >= 1000
 
 
-def test_events_keep_two_figures_and_only_known_styles_and_ids():
+def test_events_keep_three_figures_and_only_known_styles_and_ids():
     event = cataclysm.clean_event({"kind": "eruption", "lat": 0, "lon": 0, "volume_km3": 0.01234,
                                    "style": "boiling", "magma": "rhyolite",
                                    "volcano": "V12; drop"})
-    assert event["volume_km3"] == 0.012
+    assert event["volume_km3"] == 0.0123
     assert event["style"] == "auto" and event["magma"] == "rhyolite"
     assert "volcano" not in event
     kept = cataclysm.clean_event({"kind": "eruption", "lat": 0, "lon": 0, "volcano": "V116",
