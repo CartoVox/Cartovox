@@ -283,6 +283,16 @@ export function paint(view,styleId,lod,box,extra={}){
    ops.push({layer:LAYERS.streetCasing,kind:'lines',stroke:style.ink,width:w+5,minPx:2,cap:'butt',source});
    ops.push({layer:LAYERS.streetCasing,kind:'lines',stroke:style.stone,width:w+4,minPx:1.4,cap:'butt',legend:'quays',source});
   }
+  if(tracks.length){
+   // The roads in, out over the fields: country roads of beaten earth, narrower than
+   // the town's streets and with no kerb, not pale paved lines across the farmland.
+   // Drawn before the streets, which cover their square ends where they meet them.
+   const source={chunk,cls:'streets',items:Uint32Array.from(tracks)};
+   // A soft edge under the earth, so the road reads across pale fields at any scale.
+   ops.push({layer:LAYERS.streetCasing,kind:'lines',stroke:mix(style.track,style.ink,.45),width:5,minPx:close?1.6:3.6,cap:'butt',alpha:.5,source});
+   ops.push({layer:LAYERS.streets,kind:'lines',stroke:style.track,width:3.5,minPx:close?1.1:2.4,cap:'butt',alpha:.95,legend:'roads',source});
+   if(full&&style.textures.ground)ops.push({layer:LAYERS.streetDetail,kind:'lines',texture:'dirt',width:3.5,cap:'butt',alpha:.6,source});
+  }
   // A street ends square: where it meets another its end lies on that street's middle,
   // under its paving, and a lane that stops at a square stops at its edge. A round end
   // stood out past a narrower street it met, or into the square, as a blob. Where
@@ -313,15 +323,6 @@ export function paint(view,styleId,lod,box,extra={}){
     // No paving of their own: drawn over the streets' it doubled it in a ring.
     ops.push({layer:LAYERS.streets,kind:'circles',fill:style.road,minPx:.75,source:at(joints)});
    }
-  }
-  if(tracks.length){
-   // The roads in, out over the fields: country roads of beaten earth, narrower than
-   // the town's streets and with no kerb, not pale paved lines across the farmland.
-   const source={chunk,cls:'streets',items:Uint32Array.from(tracks)};
-   // A soft edge under the earth, so the road reads across pale fields at any scale.
-   ops.push({layer:LAYERS.streetCasing,kind:'lines',stroke:mix(style.track,style.ink,.45),width:5,minPx:close?1.6:3.6,cap:'round',alpha:.5,source});
-   ops.push({layer:LAYERS.streets,kind:'lines',stroke:style.track,width:3.5,minPx:close?1.1:2.4,cap:'round',alpha:.95,legend:'roads',source});
-   if(full&&style.textures.ground)ops.push({layer:LAYERS.streetDetail,kind:'lines',texture:'dirt',width:3.5,cap:'round',alpha:.6,source});
   }
   // By night the lamps of the town's main streets, a pool of light every 24 m.
   if(style.night&&!overview){

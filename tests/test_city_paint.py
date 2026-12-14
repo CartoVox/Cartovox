@@ -522,7 +522,9 @@ out({median:gaps[Math.floor(gaps.length/2)],p90:gaps[Math.floor(gaps.length*.9)]
 def test_a_villages_fields_fade_into_the_country_with_no_tinted_square_round_them():
     """The faint square round a world village's fields: the last fields before open
     country were drawn a fifth of the way from their own colour at most, so the farmland's
-    outer edge (a square on a small sheet) stood as a tone step on the countryside."""
+    outer edge (a square on a small sheet) stood as a tone step on the countryside. The
+    fields keep their colour and the farmland's wash of the country's colour lies over
+    them (veg.washOps): what shows is the two composed (veg.washAt)."""
     result = run("""
 const terr=await import('./web/cartovox-city-terrain.js');
 const tiles=await import('./web/cartovox-city-tiles.js');
@@ -541,8 +543,10 @@ const [ex,ey,ew,eh]=made.header.frame.extent,town=made.header.plan.footprint.fil
 const result={};
 for(const id of ['plan','ink-and-wash','atlas-colour','adventure']){
  const {ops}=tiles.opsForBox(view,[ex,ey,ex+ew,ey+eh],2.9,id,{labels:false});
- const country=styles.parseColour(styles.styleFor(id).countryside);
- const fills=ops.filter(o=>o.layer===styles.LAYERS.fields&&o.fill&&!o.texture&&!o.stroke)
+ const country=styles.parseColour(styles.styleFor(id).countryside),wash=view.cache.countryside.wash;
+ // The wash's own fills are the country's colour, over the fields: not fields.
+ const washes=new Set(veg.washOps(wash,[ex,ey,ex+ew,ey+eh],styles.styleFor(id).countryside,styles.LAYERS.fields).map(o=>o.alpha));
+ const fills=ops.filter(o=>o.layer===styles.LAYERS.fields&&o.fill&&!o.texture&&!o.stroke&&!(o.fill===styles.styleFor(id).countryside&&washes.has(o.alpha)))
   .flatMap(o=>o.source.rings.map(ring=>({ring,rgb:styles.parseColour(o.fill),box:[Math.min(...ring.map(p=>p[0])),Math.min(...ring.map(p=>p[1])),Math.max(...ring.map(p=>p[0])),Math.max(...ring.map(p=>p[1]))]})));
  // The fields' colour every 20 m: how far it stands from the open country's (null: no field).
  const S=20,n=Math.floor(ew/S),m=Math.floor(eh/S),tint=new Array(n*m).fill(null),inTown=new Array(n*m).fill(false);
@@ -550,7 +554,7 @@ for(const id of ['plan','ink-and-wash','atlas-colour','adventure']){
   const x=ex+(i+.5)*S,y=ey+(j+.5)*S;
   inTown[j*n+i]=town.some(r=>veg.pointInRing(x,y,r)||veg.distanceToRing(x,y,r)<60);
   const hit=fills.find(p=>x>=p.box[0]&&x<=p.box[2]&&y>=p.box[1]&&y<=p.box[3]&&veg.pointInRing(x,y,p.ring));
-  if(hit)tint[j*n+i]=Math.hypot(hit.rgb[0]-country[0],hit.rgb[1]-country[1],hit.rgb[2]-country[2]);
+  if(hit)tint[j*n+i]=(1-veg.washAt(wash,x,y))*Math.hypot(hit.rgb[0]-country[0],hit.rgb[1]-country[1],hit.rgb[2]-country[2]);
  }
  // The step at the farmland's outer edge: fields beside open country (not the town or
  // the narrow gap the fields leave round it),
@@ -597,14 +601,16 @@ const view=tiles.loadDocView(made.header,{terrain:{height:made.terrainFiles.heig
 const roads=veg.fieldRoads(made.header,id=>view.chunks.get(id).chunk);
 const land=veg.countryside(view.field,made.header.plan.footprint,made.header.frame.extent,made.header.seed,roads);
 const town=made.header.plan.footprint.filter(r=>r.length>=3);
-// The farmland as it reads: the town and its fields still in their own colour, every 10 m.
-const shown=land.plots.filter(p=>p.fade<veg.FADED),S=10,n=200,grid=[];
+// The farmland as it reads: the town and its fields still more their own colour than
+// the country's wash over them, every 10 m.
+const own=(x,y)=>veg.washAt(land.wash,x,y)<.5;
+const shown=land.plots.filter(p=>own((p.box[0]+p.box[2])/2,(p.box[1]+p.box[3])/2)),S=10,n=200,grid=[];
 let overlaps=0;
 for(let j=0;j<n;j++)for(let i=0;i<n;i++){
  const x=-1000+(i+.5)*S,y=-1000+(j+.5)*S;
  const hits=land.plots.filter(p=>x>=p.box[0]&&x<=p.box[2]&&y>=p.box[1]&&y<=p.box[3]&&veg.pointInRing(x,y,p.ring)).length;
  if(hits>1)overlaps++;
- grid.push(town.some(r=>veg.pointInRing(x,y,r))||shown.some(p=>x>=p.box[0]&&x<=p.box[2]&&y>=p.box[1]&&y<=p.box[3]&&veg.pointInRing(x,y,p.ring))?1:0);
+ grid.push(town.some(r=>veg.pointInRing(x,y,r))||own(x,y)&&land.plots.some(p=>x>=p.box[0]&&x<=p.box[2]&&y>=p.box[1]&&y<=p.box[3]&&veg.pointInRing(x,y,p.ring))?1:0);
 }
 // How far the farmland reaches beside the roads in and away from them.
 const near=[],off=[];
@@ -640,7 +646,8 @@ out({n,grid,overlaps,alongRoads:top(near),offRoads:top(off)});
 
 def test_the_faded_fields_at_the_farmlands_edge_fade_along_it_not_in_squares():
     """At the farmland's edge the faded fields were small squares, each one tint, so the
-    edge of each tint was a staircase. They fade in bands along the farmland's edge now."""
+    edge of each tint was a staircase (and then 30 m fray squares, CS-2). The country's
+    wash over them follows smooth lines along the farmland's edge now."""
     import math
 
     import cv2
@@ -665,7 +672,7 @@ for(let j=0;j<n;j++)for(let i=0;i<n;i++){
  const x=-1000+(i+.5)*S,y=-1000+(j+.5)*S;
  const hits=land.plots.filter(p=>x>=p.box[0]&&x<=p.box[2]&&y>=p.box[1]&&y<=p.box[3]&&veg.pointInRing(x,y,p.ring));
  if(hits.length>1)overlaps++;
- ease.push(hits.length?veg.fadeEase(hits[0].fade):-1);
+ ease.push(hits.length?veg.washAt(land.wash,x,y):-1);
 }
 out({n,ease,overlaps});
 """, timeout=300)

@@ -82,7 +82,7 @@ export function compassRose({cx,cy,size,northRad=0,style,family,north='N'}){
  if(kind==='arrow'){
   // A needle: north half dark, south half open, through a small ring.
   const tip=rot(size*.95,0),tail=rot(size*.7,Math.PI),l=rot(size*.2,-Math.PI/2),r=rot(size*.2,Math.PI/2),centre=[cx,cy];
-  ops.push({layer:LAYERS.labels,kind:'circles',fill:style.paper,alpha:.7,source:{points:Float32Array.of(cx,cy,size*.42)}});
+  ops.push({layer:LAYERS.labels,kind:'circles',fill:style.paper,alpha:.82,source:{points:Float32Array.of(cx,cy,size*.42)}});
   ops.push({layer:LAYERS.labels,kind:'polygons',stroke:style.ink,width:size*.03,source:{rings:[circle(size*.32)]}});
   ops.push({layer:LAYERS.labels,kind:'polygons',fill:style.paper,stroke:style.ink,width:size*.03,source:{rings:[[centre,l,tail,r]]}});
   ops.push({layer:LAYERS.labels,kind:'polygons',fill:style.ink,stroke:style.ink,width:size*.03,source:{rings:[[centre,l,tip,r]]}});
@@ -93,7 +93,7 @@ export function compassRose({cx,cy,size,northRad=0,style,family,north='N'}){
   // Four long points and four short between, in one ring, on a pale disc.
   for(let k=0;k<4;k++)point(k*Math.PI/2,size,size*.2,false);
   for(let k=0;k<4;k++)point(Math.PI/4+k*Math.PI/2,size*.42,size*.12,true);
-  ops.push({layer:LAYERS.labels,kind:'circles',fill:style.paper,alpha:.7,source:{points:Float32Array.of(cx,cy,size*1.08)}});
+  ops.push({layer:LAYERS.labels,kind:'circles',fill:style.paper,alpha:.82,source:{points:Float32Array.of(cx,cy,size*1.08)}});
   ops.push({layer:LAYERS.labels,kind:'polygons',stroke:style.ink,width:size*.025,alpha:.8,source:{rings:[circle(size*.72)]}});
   points();
   ops.push(letter(size*1.22,size*.3));

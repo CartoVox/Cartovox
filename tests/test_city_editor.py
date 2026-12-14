@@ -386,12 +386,14 @@ const open=veg.countryside(field,[],field.extent,42,[],'temperate',0,false);
 const small=flatField({extent:[-1500,-1500,3000,3000],cellM:5,heightM:0,water:[]});
 const town=veg.countryside(small,[],small.extent,42,[],'temperate',0,false);
 out({cols:m.cols,rows:m.rows,cell:m.cell_m,shared,parcels:open.parcels.length,plots:open.plots.length,
- townParcels:town.parcels.length,townFrayed:town.plots.filter(p=>p.frayed).length});
+ townParcels:town.parcels.length,townWash:(town.wash?.steps||[]).filter(step=>step.rings.length).length,washSteps:veg.WASH_STEPS});
 """)
     assert (result['cols'], result['rows'], result['cell']) == (2160, 2160, 10)
     assert result['shared'] is True
     assert result['parcels'] <= 1700 and result['plots'] < 20000, result
-    assert result['townParcels'] == 255 and result['townFrayed'] > 1000, result
+    # Its faded edge is the country's wash over the fields, every step of it (CS-2: the
+    # 30 m fray squares it was before stepped along the edge).
+    assert result['townParcels'] == 262 and result['townWash'] == result['washSteps'], result
 
 
 def test_a_metropolis_on_a_small_machine_is_asked_about_first():

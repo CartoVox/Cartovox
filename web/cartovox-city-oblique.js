@@ -44,10 +44,11 @@ export const SUPERSAMPLE=3;
 export const FACE_SHADE=.62;
 /** A building's front: lit a little less than its roof, darker at its foot. */
 const FACADE_SHADE=.86,FACADE_FOOT=.72;
-/** How much lighter a front turned full to the light is than one turned square to it, and
-    one turned away darker (FACING); under an overcast sky, FACING_OVERCAST. With no sun
-    set the light comes from the north-west, as a map's hill shading does (LIGHT_FROM). */
-const FACING=.3,FACING_OVERCAST=.1,LIGHT_FROM=315;
+/** How much lighter a front turned full to the sun is than one turned square to it, and
+    one turned away darker, times the cosine of the sun's height (FACING). With no sun or
+    under an overcast sky the fronts differ a little (FACING_OVERCAST), lit from the
+    north-west as a map's hill shading is (LIGHT_FROM). */
+const FACING=.35,FACING_OVERCAST=.1,LIGHT_FROM=315;
 /** Heights are carried in half metres in one byte: up to 127.5 m. */
 const LIFT_UNIT=.5;
 const STOREY_M=3.2,ROOF_M=1.8;
@@ -390,7 +391,7 @@ export function projectCity(sheet,{pitch=DEFAULT_PITCH,turn=0,relief=1,raise=1,o
  // way down its height read across the sheet round the pixel at its eaves. One shade
  // for every front made a city of uniform boxes.
  const bearing=(Number.isFinite(sun)?sun:LIGHT_FROM)*Math.PI/180,towardX=Math.sin(bearing),towardY=-Math.cos(bearing);
- const facingK=sunHeight==null?FACING_OVERCAST:FACING*Math.cos(sunHeight*Math.PI/180)/Math.cos(50*Math.PI/180)*.75;
+ const facingK=Number.isFinite(sun)&&sunHeight!=null?FACING*Math.cos(sunHeight*Math.PI/180):FACING_OVERCAST;
  const facing=i=>{
   const x=i%w,y=(i-x)/w,at=(c,r)=>lift[Math.min(h-1,Math.max(0,r))*w+Math.min(w-1,Math.max(0,c))];
   const gx=at(x+1,y-1)+2*at(x+1,y)+at(x+1,y+1)-at(x-1,y-1)-2*at(x-1,y)-at(x-1,y+1);

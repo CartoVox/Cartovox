@@ -851,16 +851,28 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
   const water=wetGap?(field.isWet(p)||field.isSalt?.(p)?-1:1)*wetGap(x,y):Infinity;
   return Math.min(town,water,x-fx[0],fx[0]+fx[2]-x,y-fx[1],fx[1]+fx[3]-y);
  };
- // The smallest piece a cut field keeps, in square metres.
- const CUT_MIN_M2=4;
- // The part of a small parcel on that ground: cut along the straight line its corners'
- // distances cross 0 at. Before, a small parcel the town or the shore touched was
- // dropped whole, and the fields stopped short of them in a staircase of squares.
- const onGround=c=>{
+ // The smallest piece a cut field keeps, in square metres; how far short of the ground's
+ // edge a cut runs, in metres; and how many times a piece the cut does not keep off the
+ // town, the water or the salt is quartered and cut again before it is dropped.
+ const CUT_MIN_M2=4,CUT_SHORT_M=1,CUT_SPLITS=2;
+ // Whether a cut piece lies wholly on that ground, by its corners and along its sides.
+ const onLand=ring=>ring.every((a,k)=>{
+  const b=ring[(k+1)%ring.length];
+  return [0,.25,.5,.75].every(f=>{const p=[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f];return onGrid(p[0],p[1])&&outside(p[0],p[1])&&!field.isWet(p)&&!field.isSalt?.(p);});
+ });
+ // The parts of a small parcel `c` (a quad) on that ground: cut along the straight line
+ // its corners' distances cross at. A town's edge, a glacis's point or a curve of the
+ // shore between two corners leaves the cut off the ground: such a piece is quartered and
+ // cut again. Before, a small parcel the town or the shore touched was dropped whole, and
+ // the fields stopped short of them in a staircase of squares.
+ const onGround=(c,depth=0)=>{
   const values=c.map(groundRoom);
-  if(values.every(v=>v>=0))return c;
-  const ring=clipBand(c,values,0,Infinity);
-  return ring&&ringArea(ring)>=CUT_MIN_M2?ring:null;
+  if(values.every(v=>v<0)&&depth)return [];
+  const ring=values.every(v=>v>=CUT_SHORT_M)?c:clipBand(c,values,CUT_SHORT_M,Infinity);
+  if(ring&&onLand(ring))return ringArea(ring)>=CUT_MIN_M2?[ring]:[];
+  if(depth>=CUT_SPLITS)return [];
+  const m=(s,t)=>lerp(lerp(c[0],c[1],s),lerp(c[3],c[2],s),t);
+  return [[0,0],[1,0],[0,1],[1,1]].flatMap(([a,b])=>onGround([m(a/2,b/2),m((a+1)/2,b/2),m((a+1)/2,(b+1)/2),m(a/2,(b+1)/2)],depth+1));
  };
  // A parcel the town's edge or the farmland's edge cuts is split in four, and a quarter
  // still cut in four again, down to a parcel about 30 m across, the last of them cut to
@@ -886,8 +898,7 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
    return;
   }
   if(depth>=3){
-   const ring=(farmed||ts[4]<1||clearing)&&onGround(c);
-   if(ring)quads.push({c,ring,key,small:true,ts,cut:ring!==c});
+   if(farmed||ts[4]<1||clearing)for(const ring of onGround(c))quads.push({c,ring,key,small:true,ts,cut:ring!==c});
    return;
   }
   const m=(s,t)=>lerp(lerp(c[0],c[1],s),lerp(c[3],c[2],s),t);
@@ -950,8 +961,9 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
    if(t>.8&&kind!=='wood'&&u>.72)kind='wood';
    if(ts.some(x=>x>=1)&&kind==='wood'){woods.push({ring:c,t:1});continue;}
    if(ts.some(x=>x>=1)){
-    let wood=clipBand(c,ts.slice(0,4),1,Infinity),field=clipBand(c,ts.slice(0,4),-Infinity,1);
-    if(cut){wood=wood&&onGround(wood);field=field&&onGround(field);}
+    // A piece cut to the ground is parted along the reach at its own corners.
+    const reached=cut?own.map(p=>reachAt(p[0],p[1]).t):ts.slice(0,4);
+    const wood=clipBand(own,reached,1,Infinity),field=clipBand(own,reached,-Infinity,1);
     if(wood&&ringArea(wood)>4)woods.push({ring:wood,t:1});
     if(!field||ringArea(field)<40)continue;
     const fb=ringBox(field);
