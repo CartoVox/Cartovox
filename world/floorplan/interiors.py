@@ -12,7 +12,14 @@ from typing import List, Tuple
 from ..scene_height import UNIT_METRES
 
 CELL_FT = 5
-SQUARE_M = CELL_FT * UNIT_METRES["ft"]
+
+
+def sheet_width_m(columns):
+    """Use one scale for the walls and collision raster, including half-cell ties."""
+    return columns * CELL_FT * UNIT_METRES["ft"]
+
+
+SQUARE_M = sheet_width_m(1)
 
 #: A flight of stairs in metres, across and along its climb, and the landing
 #: kept clear at each end of it.
@@ -505,7 +512,7 @@ def furnish_interior(outline, barriers, doorways, *, columns, start, avoid, entr
     returned in drawing units, for the next storey's partition cuts.
     """
     step = 1000 / columns
-    plan = InteriorFloor(outline, step / SQUARE_M, barriers, doorways, [avoid] if avoid else ())
+    plan = InteriorFloor(outline, 1000 / sheet_width_m(columns), barriers, doorways, [avoid] if avoid else ())
     rooms = plan.rooms(start)
     furniture, lights = [], []
 

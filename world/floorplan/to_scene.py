@@ -10,13 +10,13 @@ from .openings import runs
 def kit_objects(prop, columns, rows, layer, index):
     """Expand a detailed kit placement in squares to an editable scene group."""
     from ..interior_kit import INK, centre, objects
-    from .interiors import SIMPLE, STAMPS, SQUARE_M
+    from .interiors import SIMPLE, STAMPS, sheet_width_m
 
     piece = prop["prop"].removeprefix("kit.")
     turn = prop["angle"]
     step = 1000 / columns
     height_units = rows * step
-    per_m = step / SQUARE_M
+    per_m = 1000 / sheet_width_m(columns)
     middle = (prop["x"] * step, prop["y"] * step)
     group = f"furniture-{layer}-{index}"
     parts = count()

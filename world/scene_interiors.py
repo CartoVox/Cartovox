@@ -30,7 +30,7 @@ import collections
 import math
 from typing import Any, Dict, List, Sequence, Tuple
 from uuid import uuid4
-from .floorplan.interiors import CELL_FT, LIGHTS, furnish_interior
+from .floorplan.interiors import CELL_FT, LIGHTS, furnish_interior, sheet_width_m
 from .floorplan.to_scene import kit_objects
 from .floorplan.stairs import pair_adjacent_stairs
 from .map_scene import DRAWN_MIN_COLUMNS, MAX_COLUMNS, MAX_LOCAL_COLUMNS
@@ -442,7 +442,7 @@ def _interior(ring: List[List[float]], roads: List[List[List[float]]], kind: str
     if columns > MAX_SHEET_SQUARES:
         raise ValueError(Text("This building needs more than {limit} five-foot squares across. Choose a smaller building.",
                               limit=MAX_SHEET_SQUARES))
-    sheet_w_m = columns * CELL_FT * FEET
+    sheet_w_m = sheet_width_m(columns)
     sheet_h_m = sheet_w_m * down / across
     centre = ((max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2)
     rows = columns * down / across
