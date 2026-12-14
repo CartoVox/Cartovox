@@ -153,6 +153,8 @@ def test_city_styles_furniture_and_exports(atlas_page):
     page.locator('#city-export-format').select_option('png')
     page.locator('#city-export-area').select_option('city')
     page.locator('#city-export-detail').select_option('0.25')
+    # Until a paper is picked, a picture keeps the screen's lettering (for screens and VTTs).
+    assert page.locator('#city-export-paper').input_value() == 'screen'
     page.locator('#city-export-paper').select_option('A1')
     assert page.locator('#city-export-paper').is_visible() and page.locator('#city-export-sheets').is_hidden()
     note = page.locator('#city-export-note').inner_text()

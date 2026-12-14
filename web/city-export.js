@@ -341,6 +341,9 @@ export function openExportDialog(view,{opener=null}={}){
  const onScreen=option('screen','As on screen');
  paper.append(onScreen);
  paper.value='A3';
+ // A picture keeps the screen's lettering until the author picks a paper to print it on.
+ let paperChosen=false;
+ paper.addEventListener('change',()=>{paperChosen=true;});
  const orientation=el('select',{id:'city-export-orientation'},option('landscape','Landscape'),option('portrait','Portrait'));
  const sheets=el('select',{id:'city-export-sheets'},option('1','One sheet'),option('2','A poster of 2 × 2 sheets'),option('3','A poster of 3 × 3 sheets'),option('4','A poster of 4 × 4 sheets'));
  const grid=el('select',{id:'city-export-grid'},option('5ft','5 ft squares'),option('10ft','10 ft squares'),option('1m','1 m squares'),option('2m','2 m squares'));
@@ -384,6 +387,7 @@ export function openExportDialog(view,{opener=null}={}){
   rows.paper.hidden=kind!=='pdf'&&!sheetsOf&&!picture;
   rows.sheets.hidden=sheetsOf||picture;
   onScreen.hidden=onScreen.disabled=!picture;
+  if(picture&&!paperChosen)paper.value='screen';
   if(!picture&&paper.value==='screen')paper.value='A3';
   rows.orientation.hidden=paper.value==='screen';
   const battle=kind==='dd2vtt'||kind==='battle-png';
