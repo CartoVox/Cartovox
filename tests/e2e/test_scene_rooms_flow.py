@@ -40,7 +40,19 @@ def test_rooms_doors_and_furniture_reach_the_universal_vtt_export(atlas_page, tm
         page.mouse.up()
 
     objects = "parseInt(document.getElementById('render-object-count').textContent)"
-    lay(2, 2, 9, 7)
+    # A second drag can finish before the first furnishing request returns.
+    # Hold the library reply while the author draws a bedroom next door.
+    held = []
+    page.route('**/api/scenes/floorplan', lambda route: held.append(route), times=1)
+    with page.expect_request('**/api/scenes/floorplan'):
+        lay(2, 2, 9, 7)
+    page.locator('#render-room-use').select_option('bedroom')
+    lay(12, 2, 16, 5)
+    held[0].continue_()
+    kinds = "CartoVoxSceneStudio.payload().appearance.objects.map(o => o.kind)"
+    page.wait_for_function(f"{kinds}.includes('bed') && {kinds}.includes('bookshelf')", timeout=5000)
+    page.locator('#btn-object-undo').click()
+    page.wait_for_function(f"!{kinds}.includes('bed') && {kinds}.includes('bookshelf')")
     # A floor, its walls and the library's shelves.
     page.wait_for_function(f"{objects} > 3")
     furnished = page.evaluate(objects)

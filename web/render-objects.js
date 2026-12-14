@@ -3126,7 +3126,7 @@
           body: JSON.stringify({action, columns, canvas, ...options})
         });
         const data = await response.json();
-        if (ticket !== planRequest || scene !== state.activeWorldId || layer !== activeLayer
+        if (!alive || ticket !== planRequest || scene !== state.activeWorldId || layer !== activeLayer
           || prior !== objects() || columns !== sceneSpec().columns || canvas !== sceneSpec().canvas) return null;
         if (!response.ok) throw Error(say('Could not lay out the rooms. Try again.'));
         return data;
@@ -3189,11 +3189,22 @@
       ...(plan.brief.unread.length ? [say('Not acted on: {words}.', {words: plan.brief.unread.join(', ')})] : [])].join(' '));
       return true;
     }
-    async function finishRoom(cancel) {
+    // A stroke depends on the walls left by the preceding one. Capture the
+    // user's tool choice now, but read the floor after that stroke commits.
+    let roomQueue = Promise.resolve();
+    function finishRoom(cancel) {
       const value = roomDrag;
       roomDrag = null;
       drawRoomBox(canvas());
       if (cancel || !value) { draw(); return; }
+      const use = value.erase ? '' : node('render-room-use')?.value || '';
+      const scene = state.activeWorldId, layer = activeLayer, {columns, canvas: sheet} = sceneSpec();
+      roomQueue = roomQueue.then(() => {
+        if (alive && scene === state.activeWorldId && layer === activeLayer
+          && columns === sceneSpec().columns && sheet === sceneSpec().canvas) return commitRoom(value, use);
+      }).catch(error => message(error.message));
+    }
+    async function commitRoom(value, use) {
       const spec = sceneSpec(), height = canvasHeight(), scale = (canvas().getBoundingClientRect().width || 1000) / 1000;
       const layerItems = objects().filter(onActiveLayer);
       const hull = layerItems.find(item => item.id === 'ship-hull');
@@ -3250,7 +3261,6 @@
       let laid = cells;
       if (value.erase) for (const key of keys) laid.delete(key);
       else laid = roomTools.layRoom(cells, keys, crypto.randomUUID().replaceAll('-', '').slice(0, 6));
-      const use = value.erase ? '' : node('render-room-use')?.value || '';
       const pieces = use ? await floorPlan('furnish', {use, cells: keys.map(key => key.split(',').map(Number)),
         seed: Math.floor(Math.random() * 2147483647)}) : {objects: []};
       if (!pieces) return;
@@ -5153,7 +5163,7 @@
       layerTree?.dispose(); layerTree = null;
       paintingPanel?.dispose(); paintingPanel = null;
       copiedStyle=null;stylePreview=null;
-      alive = false; referenceLoad++; terrainRequest++; placingReference=false; referenceAlignment=null;
+      alive = false; planRequest++; referenceLoad++; terrainRequest++; placingReference=false; referenceAlignment=null;
       structure = null; structureSource = null; structureLoad++;
       cancelFrame();
       drawn.clear();
