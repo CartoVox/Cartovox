@@ -530,10 +530,14 @@ export function quarters(view){
  * options: avoid (furniture, [x0, y0, x1, y1] in frame metres, that no name sits under);
  * fixed (labels already standing, which nothing placed now may overlap) and only (a set of
  * labelKey()s: just these names are placed) re-place a few names around the others;
- * offWalls keeps every name but a gate's off the town walls, not only the streets'.
+ * offWalls keeps every name but a gate's off the town walls, not only the streets';
+ * textScale letters an export larger than the screen, every kind of name alike, so it
+ * prints at a size in millimetres (city-export.js exportText).
  */
-export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWalls=false}={}){
- const style=styleFor(styleId),type=style.type,names=doc.names||{},header=doc.header;
+export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWalls=false,textScale=1}={}){
+ const style=styleFor(styleId),names=doc.names||{},header=doc.header;
+ const type=textScale===1?style.type:Object.fromEntries(Object.entries(style.type).map(([kind,spec])=>
+  [kind,spec&&typeof spec==='object'&&Number.isFinite(spec.size)?{...spec,size:spec.size*textScale,...(Number.isFinite(spec.haloPx)?{haloPx:spec.haloPx*textScale}:{})}:spec]));
  const lod=mpp>=3?'overview':mpp>=1?'blocks':mpp>=.3?'buildings':'full';
  const collider=new Collider(Math.max(40,260*mpp)),placed=[];
  // An export's furniture (its key, cartouche, scale bar, compass and numbered places, in

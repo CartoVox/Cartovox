@@ -133,13 +133,14 @@ export function updateDistrict(view,{districtId,bytes,sha256=null,header=null}){
  view.labelCache={};
 }
 
-/* Labels at a scale, placed once per style, scale and furniture for the whole city. */
-function labelsAt(view,mpp,style,avoid=[]){
+/* Labels at a scale, placed once per style, scale, lettering size and furniture for the
+   whole city. `textScale` grows an export's lettering to its size on paper (exportText). */
+function labelsAt(view,mpp,style,avoid=[],textScale=1){
  const cache=view.cache.labels||(view.cache.labels=new Map());
- const key=`${style}|${mpp.toPrecision(6)}${avoid.length?'|'+JSON.stringify(avoid):''}`;
+ const key=`${style}|${mpp.toPrecision(6)}${textScale!==1?'|x'+textScale.toPrecision(4):''}${avoid.length?'|'+JSON.stringify(avoid):''}`;
  let found=cache.get(key);
  if(!found){
-  found=placeLabels(view,mpp,style,{avoid});
+  found=placeLabels(view,mpp,style,{avoid,textScale});
   cache.set(key,found);
   if(cache.size>48)cache.delete(cache.keys().next().value);
  }
@@ -149,10 +150,12 @@ function labelsAt(view,mpp,style,avoid=[]){
 /**
  * Every operation that draws `box` at `mpp`, ground first. options: {labels (default
  * true), labelMpp (the scale labels are placed at; a tile's own), relief, avoid (an
- * export's furniture, [x0, y0, x1, y1] in frame metres, that no label sits under)}.
+ * export's furniture, [x0, y0, x1, y1] in frame metres, that no label sits under),
+ * lodMpp (the scale that picks the level of detail, where it is not the drawing's own: a
+ * print's dots), textScale (an export's lettering, times the screen's)}.
  */
-export function opsForBox(view,box,mpp,style,{labels=true,labelMpp=mpp,relief=true,avoid=[]}={}){
- const lod=lodFor(mpp);
+export function opsForBox(view,box,mpp,style,{labels=true,labelMpp=mpp,relief=true,avoid=[],lodMpp=mpp,textScale=1}={}){
+ const lod=lodFor(lodMpp);
  // Lines reach past a box's edge by their own width; look a little beyond it.
  const pad=Math.max(12,4*mpp),query=[box[0]-pad,box[1]-pad,box[2]+pad,box[3]+pad];
  const ops=paintGround(view.field,view.header.plan.footprint||[],style,lod,query,{mpp,header:view.header,cache:view.cache,chunks:view.chunks,relief,light:view.light});
@@ -170,7 +173,7 @@ export function opsForBox(view,box,mpp,style,{labels=true,labelMpp=mpp,relief=tr
  const paper=styleFor(style).textures.paper;
  if(paper==='grain'||paper==='fibre')ops.push({layer:LAYERS.paper,kind:'paper',texture:paper,source:{rings:[]}});
  if(labels){
-  const op=labelOp(labelsAt(view,labelMpp,style,avoid),box,LAYERS.labels);
+  const op=labelOp(labelsAt(view,labelMpp,style,avoid,textScale),box,LAYERS.labels);
   if(op)ops.push(op);
  }
  return {ops,lod};
@@ -221,10 +224,10 @@ export function liveLabels(view,{z,style='plan',box,avoid=[]}){
  * `width` × `height` pixels; this draws the pixels [px, py, pw, ph] of it, with the
  * page's furniture operations (page pixels) on top. Returns RGBA bytes.
  */
-export function renderPagePart(view,{area,width,height,style='plan',part,furniture=[],avoid=[]}){
+export function renderPagePart(view,{area,width,height,style='plan',part,furniture=[],avoid=[],textScale=1}){
  const [px,py,pw,ph]=part,mpp=(area[2]-area[0])/width;
  const box=[area[0]+px*mpp,area[1]+py*mpp,area[0]+(px+pw)*mpp,area[1]+(py+ph)*mpp];
- const {ops}=opsForBox(view,box,mpp,style,{labelMpp:mpp,avoid});
+ const {ops}=opsForBox(view,box,mpp,style,{labelMpp:mpp,avoid,textScale});
  const canvas=new OffscreenCanvas(pw,ph),ctx=canvas.getContext('2d',{willReadFrequently:true});
  ctx.fillStyle=styleFor(style).paper;
  ctx.fillRect(0,0,pw,ph);
@@ -242,9 +245,9 @@ export function legendFor(view,area,mpp,style){
 }
 
 /** An area as an SVG document of `width` × `height` pixels, furniture on top. */
-export async function areaSvg(view,{area,width,height,style='plan',furniture=[],avoid=[],title=''}){
+export async function areaSvg(view,{area,width,height,style='plan',furniture=[],avoid=[],title='',textScale=1}){
  const mpp=(area[2]-area[0])/width;
- const {ops}=opsForBox(view,area,mpp,style,{labelMpp:mpp,avoid});
+ const {ops}=opsForBox(view,area,mpp,style,{labelMpp:mpp,avoid,textScale});
  return opsToSvg(ops,{box:area,width,height,style,paper:styleFor(style).paper,pageOps:furniture,title});
 }
 
@@ -255,19 +258,49 @@ export function posterLayout(area,{sheet,margin=28,cols=1,rows=1}){
  return {inner,total,k,map:[(total[0]-aw*k)/2,(total[1]-ah*k)/2,aw*k,ah*k]};
 }
 
+/** The dots an inch a print's detail is chosen for. */
+export const PRINT_DPI=300;
+/** A print of more buildings than this is drawn at the blocks' detail, so a PDF of a city
+    of a million on a 4 × 4 poster stays a file a printer takes: about 100 bytes each. */
+export const PRINT_MAX_BUILDINGS=400000;
+
+/**
+ * The scale that picks a print's level of detail: metres a dot at PRINT_DPI on paper at
+ * `k` points a metre. Picking by the page's points (1/72 inch) drew a whole town on A3 at
+ * 2.25 m a point, the blocks' detail, so the sheet had no buildings although 300 dpi
+ * shows a house as a dozen dots. Past PRINT_MAX_BUILDINGS the blocks' detail stands.
+ */
+export function printDetailMpp(view,area,k){
+ const dot=72/PRINT_DPI/k;
+ if(lodFor(dot)!=='buildings'&&lodFor(dot)!=='full')return dot;
+ let count=0;
+ for(const d of tileDistricts(view.header,area)){
+  const chunk=view.chunks.get(d.id);
+  if(chunk)count+=query(chunk,'buildings',...area).length;
+  if(count>PRINT_MAX_BUILDINGS)return Math.max(dot,1);
+ }
+ return dot;
+}
+
 /**
  * An area as a PDF: one sheet, or a poster of cols × rows sheets. sheet: [w, h] points;
  * margin in points; the map keeps its proportions inside the sheets. furniture is laid
- * out on the whole poster, in points from the top left of its printed area.
+ * out on the whole poster, in points from the top left of its printed area. Lettering is
+ * the screen's in points (a 11 px street name is 8.25 pt); the detail is chosen for a
+ * 300 dpi print (printDetailMpp).
  */
 export async function areaPdf(view,{area,sheet,margin=28,cols=1,rows=1,style='plan',furniture=[],avoid=[],title='',extraPages=[]}){
  const {inner,k,map}=posterLayout(area,{sheet,margin,cols,rows}),[left,top]=map;
- const mpp=PX_PT/k,{ops}=opsForBox(view,area,mpp,style,{labelMpp:mpp,avoid});
+ const mpp=PX_PT/k,lodMpp=printDetailMpp(view,area,k);
  const pages=[];
  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
-  // This sheet's slice of the poster, in frame metres.
+  // This sheet's slice of the poster, in frame metres, and what draws it: a poster's sheet
+  // carries its own part of the city, not the whole of it clipped (names are placed for the
+  // whole city, so a name across two sheets is the same name on both).
   const sx=c*inner[0],sy=r*inner[1];
   const box=[area[0]+(sx-left)/k,area[1]+(sy-top)/k,area[0]+(sx-left+inner[0])/k,area[1]+(sy-top+inner[1])/k];
+  const shown=[Math.max(box[0],area[0]),Math.max(box[1],area[1]),Math.min(box[2],area[2]),Math.min(box[3],area[3])];
+  const {ops}=opsForBox(view,cols*rows>1?shown:area,mpp,style,{labelMpp:mpp,avoid,lodMpp});
   pages.push({size:sheet,map:[margin,margin,inner[0],inner[1]],box,ops,paper:styleFor(style).paper,pageOps:furniture,pageOffset:[sx-margin,sy-margin]});
  }
  // Pages of text after the map (a city key, a street directory): furniture only, in points.

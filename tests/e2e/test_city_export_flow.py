@@ -147,6 +147,19 @@ def test_city_styles_furniture_and_exports(atlas_page):
         image.load()
         assert image.size == (width, height)
 
+    # A picture's names are sized for the paper it will print on (CS-1): the dialog says how
+    # tall a street name prints, at least 1.6 mm, and the export letters it so.
+    page.locator('#city-export-open').click()
+    page.locator('#city-export-format').select_option('png')
+    page.locator('#city-export-area').select_option('city')
+    page.locator('#city-export-detail').select_option('0.25')
+    page.locator('#city-export-paper').select_option('A1')
+    assert page.locator('#city-export-paper').is_visible() and page.locator('#city-export-sheets').is_hidden()
+    note = page.locator('#city-export-note').inner_text()
+    printed = float(re.search(r'street names ([\d.]+) mm tall', note).group(1))
+    assert printed >= 1.6, note
+    page.locator('#city-export [data-panel-close]').click()
+
     # SVG of what is on screen: well-formed, with text and patterns.
     data, info = export(page, 'svg', area='view', detail='1')
     root = ET.fromstring(data)

@@ -29,6 +29,10 @@ const number=v=>Math.round(v).toLocaleString(document.documentElement.lang||unde
 export const PNG_MAX_SIDE=32768;
 /** A PNG part drawn by one worker job. */
 const PART=2048;
+/** The white edge, in points, a printed picture is fitted inside (the PDF's own margin). */
+const PRINT_MARGIN=28;
+/** A capital letter's height, in ems, in the map faces (about 0.7 in the serif and sans). */
+export const CAP_EM=.7;
 /** The tabletop map's own limits: squares a side, and its picture's pixels a side. */
 const VTT_MAX_SQUARES=200,VTT_MAX_PX=4096;
 const GRIDS={'5ft':1.524,'10ft':3.048,'1m':1,'2m':2};
@@ -58,6 +62,34 @@ export const DEFAULT_PNG_SIDE=8192;
 export function defaultDetail(area){
  const fits=mpp=>{const {width,height}=pngSize(area,mpp);return Math.max(width,height)<=DEFAULT_PNG_SIDE;};
  return [...DETAIL_MPP].reverse().find(fits)??DETAIL_MPP[0];
+}
+
+/** A sheet of `paper` turned `landscape` or not: [width, height] in points. */
+function sheetOf(paper,landscape){
+ const [a,b]=PAGE_SIZES[paper]||PAGE_SIZES.A3;
+ return landscape?[Math.max(a,b),Math.min(a,b)]:[Math.min(a,b),Math.max(a,b)];
+}
+
+/** Points a pixel of a `width` × `height` picture printed as large as `paper` holds it. */
+export function printPointsPerPixel(width,height,{paper='A3',landscape=true}={}){
+ const [W,H]=sheetOf(paper,landscape);
+ return Math.min((W-2*PRINT_MARGIN)/width,(H-2*PRINT_MARGIN)/height);
+}
+
+/**
+ * The lettering of a `width` × `height` picture that will be printed on `paper`, as times
+ * the screen's: its names grow until a screen pixel of type is PX_PT (three quarters of a
+ * point) on the sheet, the size the PDF letters at, so a street name's capitals stand about
+ * 2 mm tall on any paper. The screen's lettering is what a 6,172 pixel city printed on A1
+ * had, 1.3 mm; a picture small for its paper keeps the screen's (never smaller).
+ */
+export function exportText(width,height,print={}){
+ return Math.max(1,PX_PT/printPointsPerPixel(width,height,print));
+}
+
+/** How tall a street name's capitals print, in millimetres. */
+export function streetCapMm(style,textScale,pointsPerPixel){
+ return styleFor(style).type.street.size*textScale*CAP_EM*pointsPerPixel*25.4/72;
 }
 
 /** Pixel size of a PNG of `area` at `mpp`, and whether it must be cut into tiles. */
@@ -100,10 +132,10 @@ function renderPart(view,job,part,signal){
  * A PNG of `area` at `mpp`, written a band of rows at a time. Resolves to Blob parts.
  * onProgress(done, total) counts drawn parts.
  */
-export async function exportPng(view,{area,mpp,show={},onProgress=()=>{},signal={cancels:new Set()}}){
+export async function exportPng(view,{area,mpp,show={},print={},onProgress=()=>{},signal={cancels:new Set()}}){
  const {width,height,tiled}=pngSize(area,mpp);
  const furniture=await furnitureFor(view,area,width,height,mpp,show,Math.max(1,Math.min(width,height)/1100));
- const job={area,width,height,style:view.style,furniture,avoid:furnitureAvoid(furniture,area,mpp)};
+ const job={area,width,height,style:view.style,furniture,avoid:furnitureAvoid(furniture,area,mpp),textScale:exportText(width,height,print)};
  const cols=Math.ceil(width/PART);
  if(!tiled){
   const writer=pngWriter(width,height);
@@ -155,19 +187,19 @@ export async function exportPng(view,{area,mpp,show={},onProgress=()=>{},signal=
  return {parts:zipStored(files),width,height,type:'application/zip',ext:'zip',tiles:files.length};
 }
 
-/** An SVG drawing of `area` at `mpp` metres a pixel. */
-export async function exportSvg(view,{area,mpp,show={}}){
+/** An SVG drawing of `area` at `mpp` metres a pixel, lettered to print on `print.paper`. */
+export async function exportSvg(view,{area,mpp,show={},print={}}){
  const {width,height}=pngSize(area,mpp);
  const furniture=await furnitureFor(view,area,width,height,mpp,show,Math.max(1,Math.min(width,height)/1100));
  const {svg}=await view.pool.run('svg',{area,width,height,style:view.style,furniture,avoid:furnitureAvoid(furniture,area,mpp),
-  title:view.header.name||''},{priority:5});
+  title:view.header.name||'',textScale:exportText(width,height,print)},{priority:5});
  return {parts:[svg],type:'image/svg+xml',ext:'svg',width,height};
 }
 
 /** A PDF of `area`: one sheet or a poster of cols × rows sheets of `paper`. */
 export async function exportPdf(view,{area,paper='A3',landscape=true,cols=1,rows=1,show={}}){
- const [a,b]=PAGE_SIZES[paper]||PAGE_SIZES.A3,sheet=landscape?[Math.max(a,b),Math.min(a,b)]:[Math.min(a,b),Math.max(a,b)];
- const margin=28,{map}=posterLayout(area,{sheet,margin,cols,rows});
+ const sheet=sheetOf(paper,landscape);
+ const margin=PRINT_MARGIN,{map}=posterLayout(area,{sheet,margin,cols,rows});
  const [left,top,mw,mh]=map,mppPt=(area[2]-area[0])/mw;
  // Furniture over the map itself, in points from the poster's printed corner.
  const ops=await furnitureFor(view,area,mw,mh,mppPt,show,Math.max(PX_PT,Math.min(mw,mh)/1100));
@@ -340,8 +372,10 @@ export function openExportDialog(view,{opener=null}={}){
   const kind=format.value,box=exportArea(view,area.value),mpp=Number(detail.value),added=ADDED.get(kind);
   rows.detail.hidden=!(kind==='png'||kind==='svg');
   const sheetsOf=kind==='city-key'||kind==='street-directory';
-  rows.paper.hidden=kind!=='pdf'&&!sheetsOf;
-  rows.sheets.hidden=sheetsOf;
+  // A picture's paper is the one its lettering is sized to print on.
+  const picture=kind==='png'||kind==='svg';
+  rows.paper.hidden=kind!=='pdf'&&!sheetsOf&&!picture;
+  rows.sheets.hidden=sheetsOf||picture;
   const battle=kind==='dd2vtt'||kind==='battle-png';
   rows.grid.hidden=!battle;
   rows.choice.hidden=!added?.choices;
@@ -363,9 +397,11 @@ export function openExportDialog(view,{opener=null}={}){
   if(added){
    note.textContent=added.note();
   }else if(kind==='png'||kind==='svg'){
-   const size=pngSize(box,mpp);
-   note.textContent=size.tiled?t('{width} × {height} pixels: too large for one image, so it comes as a zip of tiles of 8,192 pixels.',{width:number(size.width),height:number(size.height)})
-    :t('{width} × {height} pixels.',{width:number(size.width),height:number(size.height)});
+   const size=pngSize(box,mpp),print={paper:paper.value,landscape:orientation.value==='landscape'};
+   const lettering=t('Names sized to print on {paper}: street names {mm} mm tall.',{paper:paper.value,
+    mm:decimalText(streetCapMm(view.style,exportText(size.width,size.height,print),printPointsPerPixel(size.width,size.height,print)).toFixed(1))});
+   note.textContent=(size.tiled?t('{width} × {height} pixels: too large for one image, so it comes as a zip of tiles of 8,192 pixels.',{width:number(size.width),height:number(size.height)})
+    :t('{width} × {height} pixels.',{width:number(size.width),height:number(size.height)}))+' '+lettering;
   }else if(kind==='pdf'){
    note.textContent=t('Vector pages: every street and roof stays sharp at any print size.');
   }else if(kind==='city-key'){
@@ -413,8 +449,9 @@ export function openExportDialog(view,{opener=null}={}){
   try{
    note.textContent=t('Drawing the export…');
    let out;
-   if(kind==='png')out=await exportPng(view,{area:box,mpp,show,signal,onProgress:(d,n)=>{progress.value=d/n;}});
-   else if(kind==='svg')out=await exportSvg(view,{area:box,mpp,show});
+   const print={paper:paper.value,landscape:orientation.value==='landscape'};
+   if(kind==='png')out=await exportPng(view,{area:box,mpp,show,print,signal,onProgress:(d,n)=>{progress.value=d/n;}});
+   else if(kind==='svg')out=await exportSvg(view,{area:box,mpp,show,print});
    else if(kind==='pdf'){const n=Number(sheets.value);out=await exportPdf(view,{area:box,paper:paper.value,landscape:orientation.value==='landscape',cols:n,rows:n,show});}
    else if(kind==='city-key'||kind==='street-directory'){
     const sheets=await import('./city-key-sheet.js');
