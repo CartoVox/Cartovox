@@ -9,6 +9,7 @@
 import {decodeChunk,featureId} from './cartovox-city-doc.js';
 import {fieldFromDocument} from './cartovox-city-terrain.js';
 import {applyTerrainEdits} from './cartovox-city-terrain-edit.js';
+import {inkFor,penOps} from './cartovox-city-pen.js';
 import {indexChunk,query} from './cartovox-city-index.js';
 import {paint,paintGround,drawOps,lodFor,detailFor,STYLES,LAYERS} from './cartovox-city-paint.js';
 import {styleFor} from './cartovox-city-art-styles.js';
@@ -190,7 +191,8 @@ export function opsForBox(view,box,mpp,style,{labels=true,labelMpp=mpp,relief=tr
   const op=labelOp(labelsAt(view,labelMpp,style,avoid,textScale),box,LAYERS.labels);
   if(op)ops.push(op);
  }
- return {ops,lod};
+ // A CSS pixel is 1/96 inch. PDF mpp already includes PX_PT (72/96).
+ return {ops:penOps(ops,inkFor(style),{mmPerM:25.4/(96*mpp)}),lod};
 }
 
 /** Every operation a tile draws, ground first; with labels false, no names. */

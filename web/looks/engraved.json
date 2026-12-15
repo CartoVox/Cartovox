@@ -6,6 +6,7 @@
   "order": 2,
   "family": "engraved",
   "extends": null,
+  "ink": {"line": "double", "wobble_mm": 0.065, "double_mm": 0.54, "nib_mm": 0.21},
   "palette": {
     "paper": "#e8d9b6",
     "land": "#d3c9a3",
