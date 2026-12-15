@@ -39,16 +39,16 @@
     catalogue = next;
   }
   async function load() {
-    async function read(path) {
+    async function readJSON(path) {
       const res = await fetch('/looks/'+path+'.json');
       if (!res.ok) throw Error(path);
       return res.json();
     }
-    const index = await read('index'), data = {formulas:await read('_formulas')};
+    const index = await readJSON('index'), data = {formulas:await readJSON('_formulas')};
     await Promise.all(Object.keys(groups).map(async group => {
       data[group] = await Promise.all(index[group].map(id => {
         if (!valid(id)) throw TypeError(group);
-        return read((group === 'looks' ? '' : group+'/')+id);
+        return readJSON((group === 'looks' ? '' : group+'/')+id);
       }));
     }));
     register(data);

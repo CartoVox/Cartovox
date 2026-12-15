@@ -161,6 +161,12 @@ STAYS_ENGLISH = {
 # message in their place (or reads them as a signal), or they are checks
 # on the app's own code that no file or click can reach.
 QUIET_ERRORS = {
+    # Machine-readable validation field ids from the internal CS contracts.
+    ('web/cartovox-city-uses.js', 'at'),
+    ('web/cartovox-city-uses.js', 'buildings'),
+    ('web/cartovox-city-uses.js', 'trade'),
+    ('web/cartovox-look.js', 'look'),
+    ('web/cartovox-look.js', 'ops'),
     ('web/app-settings.js', 'Settings fragment unavailable'),
     ('web/app-settings.js', 'Settings fragment incomplete'),
     ('web/app-settings.js', 'Settings could not initialize'),

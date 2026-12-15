@@ -24,7 +24,7 @@
       if (!commands.includes(key) || typeof fn !== 'function') throw TypeError(key);
     }
     const config = {...defaults, ...options, snap: {...defaults.snap, ...options.snap}};
-    if (!['auto', 'pan', 'zoom'].includes(config.wheel)) throw TypeError('wheel');
+    if (!['auto', 'pan', 'zoom'].includes(config.wheel)) throw TypeError(config.wheel);
     if (!Number.isFinite(config.snap.angleDeg) || config.snap.angleDeg <= 0) throw TypeError('angleDeg');
     return config;
   }
