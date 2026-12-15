@@ -291,3 +291,45 @@ def test_pointer_keyboard_and_python_agree_on_cell_centres(tmp_path, kind):
         assert valid and int(pos) == (b.cells[i, j] if kind == 'disc' else i*b.cols+j)
         step = 1/frame['scale'][i] if 'scale' in frame else 1
         assert east[0] == pytest.approx(hit[0]/1000+step, abs=.00051)
+
+
+@pytest.mark.parametrize('kind', ['ringworld', 'floor'])
+def test_floor_move_through_the_seam_carries_the_plate_and_stops_at_wall(tmp_path, monkeypatch, kind):
+    from world.workshop_replay import Replay
+    monkeypatch.setattr(paths, 'worlds_root', lambda: tmp_path)
+    b = sheet(tmp_path, kind)
+    y = b.grid.h//2
+    b.land[y, -1], b.z[y, -1] = True, 839.
+    plate = b.tec.plate_id[y, -1]
+    op = dict(kind='move', id='across', targets=[ws.select(b, b.land).parts[0]['id']],
+              pivot=metres(b, y, -1), destination=metres(b, y, 1))
+    with pytest.raises(Conflict, match='held'):
+        Replay(b, [dict(op, destination=metres(b, 0, 1))])
+    moved = Replay(b, [op])
+    moved.publish()
+    assert moved.land.sum() == 1 and moved.z[y, 1] == 839.
+    assert b.tec.plate_id[y, 1] == plate
+
+
+def test_sheet_group_can_be_rerolled_lifted_and_restored(tmp_path):
+    from world import archipelago
+    from world.workshop_replay import Replay
+    b = sheet(tmp_path, 'wrap')
+    for look in archipelago.LOOKS:
+        op = dict(kind='archipelago', id='arc', points=[[-2200000, 0], [2200000, 0]],
+                  look=look, follow='line', count=3, seed=39)
+        redo = dict(kind='reroll', id='again', group_id='arc', seed=40)
+        history = dict(version=1, frame=b.frame, source=b.spec.source, operations=[op, redo])
+        accepted = ws.accept(history, b.spec.source, 2)
+        chain = Replay(b, ws.validate(accepted))
+        expected = Replay(b, [dict(op, seed=40)])
+        np.testing.assert_array_equal(chain.z, expected.z)
+        group, = chain.family.groups(chain.index)
+        assert group['parts'] and not group['joined']
+        move = dict(kind='move', id='north', pivot=[0, 0], destination=[0, 1600000],
+                    targets=[row['id'] for row in group['parts']])
+        history['operations'] = [op, redo, move]
+        restored = Replay(b, ws.validate(ws.accept(history, b.spec.source, 3)))
+        assert restored.family.names == chain.family.names
+        assert not (restored.land & chain.land).any()
+        np.testing.assert_array_equal(Replay(b, ws.validate(accepted)).land, chain.land)
