@@ -13,6 +13,7 @@ import statistics
 
 import pytest
 
+from scene_ink import ink_point
 from test_art_capacity_flow import open_scene
 from test_scene_capacity import capacity_appearance
 from conftest import reveal
@@ -64,7 +65,7 @@ MEASURE = r"""async ({kind, rounds}) => {
   async function onPaper() {
     for (let i = 0; i < 400; i++) {
       const at = spot(), hit = document.elementFromPoint(at.x, at.y);
-      if (canvas.contains(hit) && !hit.closest('[data-object-id],[data-transform-handle],[data-transform-pivot]') && !occupied(at)) return at;
+      if (canvas.contains(hit) && !hit.closest('[data-transform-handle],[data-transform-pivot]') && !occupied(at)) return at;
     }
     throw Error('No empty paper under any sampled point.');
   }
@@ -308,24 +309,23 @@ def test_hover_click_and_drag_the_ink_of_a_tiled_triangle(atlas_page, tmp_path):
     canvas = page.locator('#render-object-canvas')
     canvas.scroll_into_view_if_needed()
     page.wait_for_selector('#render-object-canvas[data-tile-state=ready]')
+    # This assertion specifically guards rasterisation. A passing hit test
+    # alone would also pass if we fell back to an SVG node for every stamp.
     assert canvas.locator('[data-object-id="Peak"]').count() == 0
-
-    def point(x, y):
-        return canvas.evaluate("""(el, [x,y]) => {
-          const p = new DOMPoint(x,y).matrixTransform(el.getScreenCTM());
-          return [p.x,p.y];
-        }""", [x, y])
-
-    page.mouse.move(*point(425, 445))
+    assert page.evaluate('AtlasRenderObjects.debug.objectsAt(500,500).slice(0,2)') == ['Peak', 'Floor']
+    corner = ink_point(page, 'Floor', (-.75, -.55))
+    page.mouse.move(*corner)
     page.locator('.canvas-hover span').filter(has_text='Floor').first.wait_for()
-    page.mouse.click(*point(425, 445))
-    canvas.locator('[data-object-id="Floor"]').wait_for()
+    page.mouse.click(*corner)
+    assert page.evaluate('AtlasRenderObjects.debug.selectedIds()') == ['Floor']
     canvas.press('Escape')
-    page.mouse.move(*point(500, 500))
+    cx, cy = ink_point(page, 'Peak')
+    dx = canvas.evaluate('el => 125 * el.getScreenCTM().a')
+    page.mouse.move(cx, cy)
     page.mouse.down()
-    page.mouse.move(*point(625, 500), steps=8)
+    page.mouse.move(cx + dx, cy, steps=8)
     page.mouse.up()
-    canvas.locator('[data-object-id="Peak"]').wait_for()
+    assert page.evaluate('AtlasRenderObjects.debug.selectedIds()') == ['Peak']
     # A move on a crowded sheet shares the static layer, including through
     # history. Both the hit grid and property editor follow the active stamp.
     x = page.locator('#render-object-x')
