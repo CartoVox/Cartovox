@@ -52,11 +52,11 @@ def paint(page, opener):
     return redo.value.json()['candidate_shape']
 
 
-@pytest.mark.parametrize('kind', ['flat'])
+@pytest.mark.parametrize('kind', ['flat', 'torus'])
 def test_shape_sheet_build_and_reopen(atlas_page, atlas_server, workshop_grid, kind):
     page = atlas_page.page
     open_library_shape(page, kind)
-    dialog = page.locator('#flat-world-dialog')
+    dialog = page.locator('#torus-dialog' if kind == 'torus' else '#flat-world-dialog')
     ring_step(dialog, 'candidates')
     dialog.locator('[name=seed]').fill('611')
     dialog.get_by_role('button', name='Find candidates', exact=True).click()
@@ -67,7 +67,7 @@ def test_shape_sheet_build_and_reopen(atlas_page, atlas_server, workshop_grid, k
     expect(dialog.locator('.ringworld-inspect')).to_contain_text('Edited')
     ring_step(dialog, 'build')
     with page.expect_response('**/api/flat-world/build') as started:
-        dialog.get_by_role('button', name='Build the flat world').click()
+        dialog.locator('[type=submit]').click()
     assert started.value.ok, started.value.text()
     page.locator('#generation-modal.is-revealed #btn-view-generated-world').wait_for(timeout=180000)
     folder, = [p.parent for p in atlas_server.world_dir.parent.glob('*/workshop_shape.json')

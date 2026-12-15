@@ -207,7 +207,7 @@
       if (plane) {
         const [dx,dy]=plane.delta(destination(),pivot());
         const area=[...selected.values()].reduce((a,p)=>a+p.area_km2,0);
-        el('selection').textContent=selected.size+' · '+Math.round(area)+' km² · '+Math.round(Math.hypot(dx,dy))+' km';
+        el('selection').textContent=selected.size+' · '+Math.round(area)+' km² · '+Math.round(Math.hypot(dx*plane.stretch(pivot()[1],dy),dy))+' km';
         return;
       }
       const dot = unit(pivot()).reduce((a,n,i)=>a+n*unit(destination())[i],0);
@@ -382,7 +382,7 @@
     });
     function place(stroke) {
       const a = anchor(first());
-      if (plane) setDest(a.map((x,i)=>x+plane.delta(stroke.end,stroke.p)[i]));
+      if (plane) setDest(a.map((x,i)=>plane.near(x+plane.delta(stroke.end,stroke.p)[i],i)));
       else setDest([a[0]+wrap(stroke.end[0]-stroke.p[0]),a[1]+stroke.end[1]-stroke.p[1]]);
       request();
       if (stroke.done) apply('move');

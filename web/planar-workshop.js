@@ -205,9 +205,9 @@
     const shape = window.AtlasWorkshopShape;
     function shapeCard() {
       const {settings,detail}=payload();
-      return {workshop:'flat',seed:selected.seed,settings,detail};
+      return {workshop:torus ? 'torus' : 'flat',seed:selected.seed,settings,detail};
     }
-    const editable = () => selected && !edit && !ring && !torus;
+    const editable = () => selected && !edit && !ring;
     const applied = () => editable() && shape.accepted(shapeCard());
     let nextSeed;
     let searchLand;

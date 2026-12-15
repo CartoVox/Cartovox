@@ -223,7 +223,9 @@
           } catch { /* Retry remains available even if the cache was evicted. */ }
           if (session !== s) return;
         }
-        el('status').textContent = error.message === 'join'
+        el('status').textContent = error.message === 'winding'
+          ? t('This piece wraps around the map. Move it without turning or scaling it.')
+          : error.message === 'join'
           ? t('Land touches another piece. Allow joins or move it away.')
           : error.message === 'held' ? t('This change crosses a protected guide. Move it clear of the guide.')
           : error.message === 'source' ? t('Return to your map and confirm the source again.')

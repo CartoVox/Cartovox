@@ -199,6 +199,9 @@ class Frame:
         else:
             self.x, self.y = grid.x2d_km, grid.y2d_km
             self.width, self.height = grid.width_km, grid.height_km
+            if grid.torus:
+                self.height = grid.dy_km*grid.h
+                self.y = grid.y2d_km * grid.dy_km/grid.cell_km
             self.cols, self.rows = grid.w, grid.h
             self.wrap_x, self.wrap_y = grid.wraps, grid.wraps_y
             self.inside = grid.inside
@@ -214,6 +217,8 @@ class Frame:
                           width=self.cols, height=self.rows, span=[self.width, self.height],
                           wrap=[self.wrap_x, self.wrap_y], native=[grid.w, grid.h],
                           epoch=GENERATOR_EPOCH, ground_hash=stamp.hexdigest())
+        if not spec.disc and grid.torus:
+            self.frame['scale'] = grid.row_scale.tolist()
 
     def sample(self, x, y):
         """Nearest native cell and in-chart flag. Clipped indices are safe for masked reads."""

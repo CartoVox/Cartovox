@@ -157,3 +157,31 @@ def test_disc_hub_seam_plate_motion_and_rim(tmp_path, face):
     tec, _ = candidate_plates.transport(b.tec, b.land, result)
     assert np.isfinite(tec.vel_vec).all()
     assert result.land[b.inside & (b.y < -900)].any()
+
+
+@pytest.mark.parametrize('tube', [0., 1.])
+def test_torus_corner_bridge_winding_and_turn(tmp_path, tube):
+    from world.workshop_replay import Replay, winds
+    cfg = replace(config(tmp_path, 'torus'), torus_tube_scale=tube)
+    b = ws.prepare(ws.Workshop('torus', cfg, 'fixture'))
+    b.land[:] = False
+    b.z[:] = -3000.
+    path = paint([metres(b, -2, -2), metres(b, 1, 1)])
+    path.update(radius_m=int(b.cell*1200), hardness_ppm=1000000)
+    first = Replay(b, [path])
+    assert len(first.index.parts) == 1 and first.land[0, 0] and first.land[-1, -1]
+    op = dict(id='move', kind='move', targets=[first.index.parts[0]['id']],
+              pivot=path['points'][0], destination=path['points'][1], turn_udeg=90000000)
+    moved = Replay(b, [path, op])
+    assert moved.land[1, 1] and not moved.land[-2, -2]
+    assert moved.index.parts[0]['area_km2'] == pytest.approx(b.area[moved.land].sum())
+    assert np.isfinite(ws.sunlight(b, moved)['bands']).all()
+    b.land[2] = True
+    b.z[2] = 1000.
+    assert winds(b.land, b.width, b.height)
+    op.update(targets=[ws.select(b, b.land).parts[0]['id']])
+    with pytest.raises(Conflict, match='winding'):
+        Replay(b, [op])
+    assert Replay(b, [dict(op, turn_udeg=0)]).land.sum() == b.grid.w
+    cut = Replay(b, [paint([metres(b, 0, 4), metres(b, 4, 4)], -300)])
+    assert not winds(cut.land, b.width, b.height)

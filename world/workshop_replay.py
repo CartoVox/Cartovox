@@ -25,6 +25,40 @@ def neighbours(base, mask):
     return result
 
 
+def winds(mask, wx, wy):
+    """Can the component be lifted to a single copy of the plane?
+
+    Contract connected patches in a cut-open chart. Seam links carry
+    integer sheet offsets. A non-zero cycle winds around the tube.
+    """
+    import cv2
+    if not ((wx and mask.any(0).all()) or (wy and mask.any(1).all())):
+        return False
+    _, part = cv2.connectedComponents(mask.astype('uint8'), connectivity=4)
+    joins = {}
+    for rows, dx, dy in ((part.T, int(bool(wx)), 0), (part, 0, int(bool(wy)))):
+        if not (dx or dy):
+            continue
+        for a, b in zip(rows[-1], rows[0]):
+            if a and b:
+                joins.setdefault(a, set()).add((b, dx, dy))
+                joins.setdefault(b, set()).add((a, -dx, -dy))
+    visited = {}
+    for root in joins:
+        if root in visited:
+            continue
+        todo = [(root, 0, 0)]
+        while todo:
+            node, x, y = todo.pop()
+            if node in visited:
+                if visited[node] != (x, y):
+                    return True
+                continue
+            visited[node] = (x, y)
+            todo.extend((j, x+dx, y+dy) for j, dx, dy in joins[node])
+    return False
+
+
 class Replay:
     def __init__(self, base, history):
         self.base = base
@@ -67,6 +101,14 @@ class Replay:
             raise Conflict('held')
         return x, y
 
+    def metric(self, y, dy):
+        """Mean east-west stretch along a meridian on the actual tube."""
+        b = self.base
+        if 'scale' not in b.frame:
+            return 1.
+        v = math.tau/b.height
+        return b.grid.mean_radius_km(y*v, (y+dy)*v)/b.grid.major_km
+
     def move(self, op):
         b = self.base
         ids = {part['id']: part['label'] for part in self.index.parts}
@@ -84,12 +126,32 @@ class Replay:
             scale = op.get('scale_ppm', 1000000)/1e6
             co, si = math.cos(angle), math.sin(angle)
             dx, dy = near(b.x[mask]-a, self.wx), near(b.y[mask]-c, self.wy)
-            x, y = u+scale*(co*dx+si*dy), v+scale*(co*dy-si*dx)
+            winding = winds(mask, self.wx, self.wy)
+            if winding and (angle or scale != 1):
+                raise Conflict('winding')
+            # A winding strip translates in phase. A compact island keeps
+            # its true width when going from the outer to the inner wall.
+            if not winding:
+                dx = dx*self.metric(c, dy)
+            north = scale*(co*dy-si*dx)
+            east = scale*(co*dx+si*dy)/(1. if winding else self.metric(v, north))
+            if not winding and ((self.wx and np.any(np.abs(east) >= self.wx/2))
+                                or (self.wy and np.any(np.abs(north) >= self.wy/2))):
+                raise Conflict('winding')
+            x, y = u+east, v+north
             dest, valid = b.sample(x, y)
             if not (valid & b.mutable.ravel()[dest]).all():
                 raise Conflict('held')
-            dx, dy = near(b.x-u, self.wx)/scale, near(b.y-v, self.wy)/scale
-            src, valid = b.sample(a+co*dx-si*dy, c+co*dy+si*dx)
+            dx, dy = near(b.x-u, self.wx), near(b.y-v, self.wy)
+            if not winding:
+                dx *= self.metric(v, dy)
+            north = (co*dy+si*dx)/scale
+            east = (co*dx-si*dy)/scale/(1. if winding else self.metric(c, north))
+            src, valid = b.sample(a+east, c+north)
+            if self.wx:
+                valid &= np.abs(east) <= self.wx/2
+            if self.wy:
+                valid &= np.abs(north) <= self.wy/2
             valid &= b.inside
             arrive = valid & mask.ravel()[src]
             # A sub-cell island must survive a turn, even if a cell centre
@@ -169,6 +231,9 @@ class Replay:
             # which ends halfway round a periodic chart has two round caps.
             east = near(b.x-x-dx/2, self.wx)+dx/2
             north = near(b.y-y-dy/2, self.wy)+dy/2
+            if 'scale' in b.frame:
+                east *= self.metric(y, north)
+                dx *= self.metric(y, dy)
             t = np.clip((east*dx+north*dy)/max(dx*dx+dy*dy, 1e-12), 0, 1)
             np.minimum(dist, np.hypot(east-dx*t, north-dy*t), out=dist)
         hard = r*op.get('hardness_ppm', 500000)/1e6
@@ -207,6 +272,7 @@ class Replay:
             x, y = island['lon']*unit, island['lat']*unit
             r = island['radius_km']
             east, north = near(b.x-x, self.wx), near(b.y-y, self.wy)
+            east *= self.metric(y, north)
             angle = math.radians(island.get('bearing_deg', 0))
             co, si = math.cos(angle), math.sin(angle)
             dist = np.hypot(east*co-north*si, (north*co+east*si)/island.get('aspect', 1))

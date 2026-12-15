@@ -28,9 +28,21 @@
       return frame().wrap[i] ? value-Math.floor(value/size+.5)*size : value;
     }
     const fit = (v,i) => Math.max(-frame().span[i]/2, Math.min(frame().span[i]/2,near(v,i)));
+    function stretch(y,dy=0) {
+      const {scale,span}=frame();
+      if (!scale) return 1;
+      const h=scale.length, n=Math.max(1,Math.ceil(Math.abs(dy)*h/span[1]));
+      let sum=0;
+      for (let j=0;j<n;j++) {
+        const row=(.5-(y+dy*(j+.5)/n)/span[1])*h-.5;
+        const i=Math.floor(row), k=((i%h)+h)%h;
+        sum+=scale[k]+(scale[(k+1)%h]-scale[k])*(row-i);
+      }
+      return sum/n;
+    }
     function nudge([x,y],bearing,step) {
       const angle=bearing*Math.PI/180;
-      return [x+step*Math.sin(angle),y+step*Math.cos(angle)].map(near);
+      return [x+step*Math.sin(angle)/stretch(y),y+step*Math.cos(angle)].map(near);
     }
     function delta(a,b) { return a.map((x,i)=>near(x-b[i],i)); }
     const map = {
@@ -132,8 +144,9 @@
         ctx.fillStyle=getComputedStyle(canvas).getPropertyValue('--accent');
         let light=0, count=0;
         for (const p of sample) {
-          const [a,b]=delta(p,[u,v]);
-          const q=[x+co*a+si*b,y+co*b-si*a].map(near);
+          const [dx,b]=delta(p,[u,v]);
+          const a=dx*stretch(v,b), north=co*b-si*a;
+          const q=[x+(co*a+si*b)/stretch(y,north),y+north].map(near);
           const [i,j]=map.project(q);
           ctx.fillRect(i-1,j-1,3,3);
           if (view.light) {
@@ -141,7 +154,9 @@
             light+=view.light[index]||0; count++;
           }
         }
-        el('picked-area').textContent=format(Math.abs(Math.hypot(x,y)-view.reading.path))+' km · '+names[Math.min(2,Math.floor(light/Math.max(1,count)/85))];
+        const band=frame().scale ? (Math.abs(y)<h/4?t('Outer wall'):t('Inner wall'))
+          : format(Math.abs(Math.hypot(x,y)-view.reading.path))+' km';
+        el('picked-area').textContent=band+' · '+names[Math.min(2,Math.floor(light/Math.max(1,count)/85))];
       },
       dispose() {
         saved.forEach(restore=>restore());
@@ -149,7 +164,7 @@
         el('globe').hidden=false;
       },
     };
-    return {map,reading,delta,nudge,metres,km,
+    return {map,reading,delta,nudge,metres,km,near,stretch,
       anchor:(x,y,w,h)=>[((x+.5)/w-.5)*frame().span[0],(.5-(y+.5)/h)*frame().span[1]],
       cell:(x,y,w,h)=>[Math.floor((x/frame().span[0]+.5)*w),Math.floor((.5-y/frame().span[1])*h)]};
   }
