@@ -100,6 +100,11 @@
       s.tools?.destroy();
       s.client.close().catch(() => {});
       if (dialog.open) dialog.close();
+      if (s.workshop) {
+        s.workshop.done(direction);
+        s.opener.focus();
+        return;
+      }
       sync();
       if (direction === 'build' && s.fromGrid && s.card.own_map) node('create-step-own-build').click();
       else if (direction === 'back' && !s.fromGrid && s.card.own_map) node('create-step-choices').click();
@@ -112,6 +117,7 @@
       return {version: 1, source: s.base.source, frame: s.base.frame, operations: ops};
     }
     function persist(s) {
+      if (s.workshop) return s.workshop.save();
       if (!rows().includes(s.row)) rows().push(s.row);
       if (!save()) el('status').textContent = t('Storage is full. Keep this window open.');
     }
@@ -233,15 +239,15 @@
       }
     }
 
-    function open(event) {
-      resync();
-      const card = recipe();
+    function open(event, workshop) {
+      if (!workshop) resync();
+      const card = workshop?.card || recipe();
       if (!card || session) return;
       const upload = card.own_map ? own(seed).upload : undefined;
       el('copy-note').hidden = !upload;
       el('copy-note').textContent = '';
-      const row = entry(card) || {key: keyOf(card)};
-      const s = session = {card, row, client: root.AtlasCandidateShape.create(root.fetch.bind(root), undefined, upload),
+      const row = workshop?.row || entry(card) || {key: keyOf(card)};
+      const s = session = {card, row, workshop, client: root.AtlasCandidateShape.create(root.fetch.bind(root), undefined, upload),
         picture: upload?.interpretation?.outcome === 'picture',
         opener: event.currentTarget, fromGrid: event.currentTarget.id !== 'btn-build-shape',
         ops: row.draft?.operations || [], redo: row.redo || [], original: false};
@@ -258,6 +264,7 @@
     }
 
     function init() {
+      root.AtlasShapeEditor.workshop = open;
       // A tier change needs review before any accepted selection can be
       // carried to different cells. Continue still works on untouched cards.
       node('btn-generate-full').addEventListener('click', event => {
@@ -315,7 +322,7 @@
         }
         if (s.ops.length || s.row.accepted) persist(s);
         close('build');
-        refresh();
+        if (!s.workshop) refresh();
       };
     }
     return {init, sync, accepted};

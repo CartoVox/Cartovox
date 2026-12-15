@@ -313,7 +313,8 @@ _revisions = OrderedDict()
 _active = None
 
 
-def _request(body, terrain=None):
+def _request(body, terrain=None, root=None):
+    from . import workshop_shape
     global _active
     if not isinstance(body, dict) or len(json.dumps(body, allow_nan=False)) > MAX_BYTES:
         raise ValueError("bytes")
@@ -336,6 +337,8 @@ def _request(body, terrain=None):
                     current = _views.get(token)
                     if current is None or current.source != body["source"]:
                         return {**tag, "cancelled": True}
+                if not hasattr(current.reading, "climate"):
+                    raise ValueError("climate")
                 heat = current.reading.climate(current.base)
                 with _lock:
                     if _views.get(token) is not current:
@@ -356,20 +359,30 @@ def _request(body, terrain=None):
                 if last is None or _active[0] != session or last.base.terrain is None:
                     raise Unavailable("source")
                 terrain = last.base.terrain
-        source, spec = recipe(raw, terrain=terrain)
-        history = body.get("history")
-        parsed = _history(history, source)
-        if body.get("rivers") is not None and history is None:
-            raise ValueError("history")
-        accepted = accept(history, revision, body.get("rivers"))
-        previous_spec = None
-        if "previous_grid" in body:
-            size = body["previous_grid"]
-            sizes = {"tier", "fit", "fit_budget_bytes", "memory_profile", "atlas"}
-            if not history or body.get("rivers") or not isinstance(size, dict) or size.keys() - sizes:
-                raise ValueError("previous_grid")
-            old = {k: v for k, v in body["recipe"].items() if k not in sizes}
-            _, previous_spec = recipe({**old, **size}, terrain=terrain)
+        workshop = isinstance(raw, dict) and "workshop" in raw
+        if workshop:
+            if terrain or "rivers" in body or "previous_grid" in body:
+                raise ValueError("source")
+            spec = workshop_shape.recipe(raw, root)
+            source, previous_spec = spec.source, None
+            history = body.get("history")
+            parsed = workshop_shape.parse(history, source)
+            accepted = workshop_shape.accept(history, source, revision)
+        else:
+            source, spec = recipe(raw, terrain=terrain)
+            history = body.get("history")
+            parsed = _history(history, source)
+            if body.get("rivers") is not None and history is None:
+                raise ValueError("history")
+            accepted = accept(history, revision, body.get("rivers"))
+            previous_spec = None
+            if "previous_grid" in body:
+                size = body["previous_grid"]
+                sizes = {"tier", "fit", "fit_budget_bytes", "memory_profile", "atlas"}
+                if not history or body.get("rivers") or not isinstance(size, dict) or size.keys() - sizes:
+                    raise ValueError("previous_grid")
+                old = {k: v for k, v in body["recipe"].items() if k not in sizes}
+                _, previous_spec = recipe({**old, **size}, terrain=terrain)
     with _lock:
         prior = _revisions.get(session, -1)
         if revision < prior or (revision == prior and action == "open"):
@@ -384,7 +397,8 @@ def _request(body, terrain=None):
                 _views.clear()
             return tag
         previous = _views.get(_active)
-        base = previous.base if previous and previous.base.key == _key(source, spec) else None
+        key = spec.key if workshop else _key(source, spec)
+        base = previous.base if previous and previous.base.key == key else None
         del previous
         _active = token
         _views.clear()
@@ -412,7 +426,10 @@ def _prepare_view(session, token, tag, source, spec, base, history, parsed, acce
                 raise Unavailable("busy")
             MEMORY_GATE.acquire("candidate_shape", session, "candidate_search")
         try:
-            base = base or _prepare(source, spec)
+            from . import workshop_shape
+            workshop = isinstance(spec, workshop_shape.Workshop)
+            if base is None:
+                base = workshop_shape.prepare(spec) if workshop else _prepare(source, spec)
             base.terrain = terrain
             if previous_spec:
                 previous = _prepare(source, previous_spec)
@@ -420,10 +437,11 @@ def _prepare_view(session, token, tag, source, spec, base, history, parsed, acce
                 del previous
                 parsed = _history(history, source)
                 accepted = accept(history, token[1])
-            current = _render(base, history, parsed)
+            current = (workshop_shape.render if workshop else _render)(base, history, parsed)
             result = current.read({}, opening=True)
             if accepted:
-                compile_lines(accepted.get("rivers"), current.base.grid, current.index)
+                if not workshop:
+                    compile_lines(accepted.get("rivers"), current.base.grid, current.index)
                 result["candidate_shape"] = accepted
             with _lock:
                 check()
@@ -433,9 +451,9 @@ def _prepare_view(session, token, tag, source, spec, base, history, parsed, acce
             MEMORY_GATE.release("candidate_shape", session)
 
 
-def request(body, *, terrain=None):
+def request(body, *, terrain=None, root=None):
     try:
-        return _request(body, terrain), 200
+        return _request(body, terrain, root), 200
     except (Unavailable, Conflict) as exc:
         return {"error": str(exc)}, 409
     except (KeyError, TypeError, ValueError, OverflowError, RecursionError):

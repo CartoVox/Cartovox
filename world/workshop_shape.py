@@ -1,0 +1,317 @@
+"""Native workshop frames shared by selection, preview and generation.
+
+Unlike a globe candidate a workshop owns a physical chart. Coordinates on
+the wire are signed metres from its centre. A disc chart is only a view of
+native host samples, never an intermediate terrain raster.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+
+import numpy as np
+
+from .candidate_build import digest
+from .candidate_transforms import Conflict
+from .progress import checkpoint
+
+FILE = "workshop_shape.json"
+
+
+@dataclass
+class Workshop:
+    kind: str
+    cfg: object
+    source: str
+    disc: dict | None = None
+    face: str | None = None
+    host: str | None = None
+    band: str | None = None
+    lighting: dict | None = None
+
+    @property
+    def key(self):
+        return self.source, self.kind, self.face, self.band
+
+
+def planar(request):
+    from .flat_workshop import candidate_config
+    cfg = candidate_config(request)
+    kind = {"ring": "ringworld", "torus": "torus"}.get(cfg.flat_edge, "flat")
+    source = digest([kind, request['seed'], request['tier'], request['preset'], request['overrides']])
+    return Workshop(kind, cfg, source)
+
+
+def disc_spec(folder, world_id, face):
+    from .config import load_saved_config
+    from .disc_worlds import two_sided
+    from .manifest import load_manifest, read_json
+    from .region_worlds import MANIFEST_KEY
+    manifest = load_manifest(folder) or {}
+    record = manifest.get(MANIFEST_KEY) or {}
+    disc = record.get('disc')
+    if (not disc or record.get('region_id') or face not in ('front', 'back')
+            or (face == 'back' and not two_sided(disc))):
+        raise Conflict('source')
+    cfg, _ = load_saved_config(read_json(str(Path(folder)/'world_config.json'), {}))
+    if cfg.world_shape != 'disc' or cfg.terrain_heightmap_path or cfg.real_earth or cfg.geologic_foundation_path:
+        raise Conflict('source')
+    return Workshop('disc', cfg, digest([world_id, manifest.get('active_revision'), face, disc]),
+                    disc=disc, face=face, host=folder)
+
+
+def recipe(card, root):
+    from studio_routes.flat_worlds import generate_body
+    kind = card['workshop']
+    if kind == 'disc':
+        from studio_routes.request import resolve_world_directory
+        folder, problem = resolve_world_directory(root, str(card['host']))
+        if problem:
+            raise Conflict('source')
+        return disc_spec(folder, card['host'], card['face'])
+    if kind not in ('flat', 'ringworld', 'torus') or type(card['seed']) is not int:
+        raise ValueError('source')
+    return planar(generate_body(dict(card, kind=kind)))
+
+
+def parse(history, source):
+    """Use the common action validator with physical positions, not degrees."""
+    from .candidate_shape import _history
+    if history is None:
+        return []
+    raw = history['operations']
+    if not isinstance(raw, list):
+        raise ValueError('operations')
+    normal = []
+    for item in raw:
+        if not isinstance(item, dict):
+            raise ValueError('operation')
+        row = dict(item)
+        for field in ('points', 'pivot', 'destination'):
+            if field not in row:
+                continue
+            pairs = row[field] if field == 'points' else [row[field]]
+            if not isinstance(pairs, list):
+                raise ValueError('coordinate')
+            for pair in pairs:
+                if (not isinstance(pair, list) or len(pair) != 2
+                        or any(type(v) is not int or abs(v) > 10**13 for v in pair)):
+                    raise ValueError('coordinate')
+            row[field] = [[0, 0] for _ in pairs] if field == 'points' else [0, 0]
+        normal.append(row)
+    checked = _history(dict(history, operations=normal), source)
+    items = {item['id']: item for item in raw}
+    return [dict(items[op.id], seed=op.islands['seed']) if op.islands else items[op.id] for op in checked]
+
+
+def accept(history, source, revision):
+    if not history or not history['operations']:
+        return None
+    payload = dict(history, revision=revision)
+    if history['source'] != source:
+        raise Conflict('source')
+    return dict(payload, digest=digest(payload))
+
+
+def validate(record, source=None):
+    from .candidate_shape import MAX_BYTES, _integer
+    if not isinstance(record, dict) or len(json.dumps(record, allow_nan=False)) > MAX_BYTES:
+        raise ValueError('history')
+    history = dict(record)
+    signature = history.pop('digest')
+    revision = _integer(history.pop('revision'))
+    source = source or history['source']
+    parsed = parse(history, source)
+    if not parsed or signature != accept(history, source, revision)['digest']:
+        raise ValueError('digest')
+    return parsed
+
+
+def install(folder, records):
+    from .manifest import atomic_write_json
+    for record in records.values():
+        validate(record)
+    atomic_write_json(str(Path(folder)/FILE), dict(version=1, edits=records))
+
+
+def read(folder):
+    file = Path(folder)/FILE
+    if not file.is_file():
+        return {}
+    data = json.loads(file.read_bytes())
+    if data['version'] != 1 or not data['edits']:
+        raise ValueError('history')
+    for record in data['edits'].values():
+        validate(record)
+    return data['edits']
+
+
+def disc_ground(spec):
+    from .override import prepare_terrain, get_world_overrides
+    from .progress import FULL_PIPELINE, Progress, active_check
+    from .sphere import Grid
+    with tempfile.TemporaryDirectory(prefix='cvx-disc-shape-') as folder:
+        cfg = replace(spec.cfg, out_dir=folder)
+        ctx = SimpleNamespace(cfg=cfg, seed=cfg.seed, grid=Grid(cfg.width, cfg.height, cfg.radius_km),
+                              out_dir=folder, previous_summary={}, generation=True,
+                              terrain_protection=None, overrides_data=get_world_overrides(spec.host),
+                              prog=Progress(FULL_PIPELINE, cancel_check=active_check()),
+                              step=lambda *_args, **_kwargs: checkpoint())
+        return prepare_terrain(ctx)
+
+
+class Frame:
+    """Physical coordinates and inverse hit testing. Rows run down the view."""
+    def __init__(self, spec, point, grid):
+        from .build_stamp import GENERATOR_EPOCH
+        from .candidate_shape import MAX_CELLS
+        self.spec, self.grid, self.tec = spec, grid, point.tec
+        cfg = spec.cfg
+        self.z = point.elev if spec.disc else point.tec.elevation
+        self.land = point.land if spec.disc else point.tec.land
+        self.area = grid.cell_area_km2
+        self.guide = getattr(point, 'plate_guide', None) is not None
+        self.terrain = self.sheet = None
+        self.key = spec.key
+        self.metric = None
+        if self.z.size > MAX_CELLS:
+            raise Conflict('memory')
+        if spec.disc:
+            from .disc_worlds import plane_km
+            self.x, self.y = plane_km(spec.disc, grid.lat2d_deg, grid.lon2d_deg)
+            self.width = self.height = float(spec.disc['diameter_km'])
+            self.inside = grid.lat2d_deg * (-1 if spec.face == 'back' else 1) >= 90-spec.disc['rim_deg']
+            if spec.face == 'back':
+                self.inside &= grid.lat2d_deg < 0
+            self.cols = self.rows = max(3, 2*int(self.inside[:,0].sum())+1)
+            self.wrap_x = self.wrap_y = False
+            self.mutable = self.inside
+        else:
+            self.x, self.y = grid.x2d_km, grid.y2d_km
+            self.width, self.height = grid.width_km, grid.height_km
+            self.cols, self.rows = grid.w, grid.h
+            self.wrap_x, self.wrap_y = grid.wraps, grid.wraps_y
+            self.inside = grid.inside
+            self.mutable = self.inside.copy()
+            if not self.wrap_x:
+                from .flat_tectonics import edge_distance_km
+                self.mutable &= edge_distance_km(grid) >= 1.5 * grid.cell_km
+        self.cell = self.height/self.rows
+        stamp = hashlib.sha256()
+        for a in (self.z, self.land, self.mutable, self.tec.plate_id):
+            stamp.update(np.ascontiguousarray(a).tobytes())
+        self.frame = dict(geometry=spec.kind, face=spec.face, band=spec.band, seed=cfg.seed,
+                          width=self.cols, height=self.rows, span=[self.width, self.height],
+                          wrap=[self.wrap_x, self.wrap_y], native=[grid.w, grid.h],
+                          epoch=GENERATOR_EPOCH, ground_hash=stamp.hexdigest())
+
+    def sample(self, x, y):
+        """Nearest native cell and in-chart flag. Clipped indices are safe for masked reads."""
+        w, h = self.grid.w, self.grid.h
+        if self.spec.disc:
+            d = np.hypot(x, y)
+            arc = 2*np.arcsin(np.minimum(1, d/(2*self.grid.radius_km)))
+            col = np.floor((np.arctan2(x, -y)/(2*np.pi)+.5)*w).astype(int) % w
+            row = np.minimum(h-1, (arc*h/np.pi).astype(int))
+            if self.spec.face == 'back':
+                row, col = h-1-row, (-col-1) % w
+            valid = d <= self.width/2
+        else:
+            col = np.floor((x/self.width+.5)*w).astype(int)
+            row = np.floor((.5-y/self.height)*h).astype(int)
+            valid = ((self.wrap_x | ((col >= 0) & (col < w)))
+                     & (self.wrap_y | ((row >= 0) & (row < h))))
+            col, row = col % w, row % h
+        return row*w+col, valid & self.inside[row, col]
+
+    def display(self, a):
+        if not self.spec.disc:
+            return a
+        if not hasattr(self, 'cells'):
+            v = (np.arange(self.cols)+.5)*self.cell-self.width/2
+            self.cells, self.visible = self.sample(v[None,:], -v[:,None])
+        return np.where(self.visible, a.ravel()[self.cells], 0)
+
+
+def prepare(spec):
+    from .candidate_shape import _admit
+    from .flat_workshop import prepare_ground
+    _admit(spec.cfg)
+    if spec.disc:
+        point = disc_ground(spec)
+        return Frame(spec, point, point.tec.grid)
+    point = prepare_ground(spec.cfg)
+    return Frame(spec, point, point.grid)
+
+
+def select(base, land):
+    """Four neighbours in native space, with only the actual joins of the frame."""
+    import cv2
+    from .candidate_selection import Selection
+
+    count, labels = cv2.connectedComponents((base.inside & land).astype('uint8'), connectivity=4)
+    parent = np.arange(count)
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def join(a, b):
+        for i, j in zip(a, b):
+            if i and j:
+                parent[root(i)] = root(j)
+
+    if base.wrap_x or base.spec.disc:
+        join(labels[:, 0], labels[:, -1])
+    if base.wrap_y:
+        join(labels[0], labels[-1])
+    if base.spec.disc:
+        pole = labels[-1 if base.spec.face == 'back' else 0]
+        join(pole, np.roll(pole, len(pole)//2))
+    labels = np.array([root(i) for i in range(count)])[labels]
+    sizes = np.bincount(labels.ravel(), minlength=count)
+    order = np.argsort(-sizes[1:], kind='stable') + 1
+    order = order[sizes[order] > 0]
+    remap = np.zeros(count, dtype=np.int32)
+    remap[order] = np.arange(1, len(order)+1)
+    labels = remap[labels]
+    parts = []
+    cells = np.flatnonzero(labels)
+    cells = cells[np.argsort(labels.ravel()[cells], kind='stable')]
+    start = 0
+    for number, n in enumerate(sizes[order], 1):
+        if number % 256 == 0:
+            checkpoint()
+        group = cells[start:start+n]
+        start += n
+        anchor = group[n//2]
+        x = (base.x.flat[anchor]/base.width+.5)*base.cols
+        y = (.5-base.y.flat[anchor]/base.height)*base.rows
+        key = hashlib.sha256(base.spec.source.encode()+group.astype('<u4').tobytes()).hexdigest()[:32]
+        parts.append(dict(label=number, id=key, anchor=[int(x), int(y)], cells=int(n),
+                          area_km2=float(base.area.ravel()[group].sum())))
+    return Selection(labels, parts)
+
+
+def render(base, history, parsed):
+    from PIL import Image
+    from .candidate_selection import Selection
+    from .candidate_shape import NativeView
+
+    if history and history['frame'] != base.frame:
+        raise Conflict('frame')
+    if parsed:
+        raise Conflict('target')
+    index = select(base, base.land)
+    view = Selection(base.display(index.labels), index.parts)
+    height = base.display(base.z)
+    rgb = np.stack([np.interp(height, [-4500, -1, 0, 1100, 4600], channel)
+                    for channel in ((21, 86, 116, 189, 250), (65, 164, 156, 163, 242),
+                                    (104, 187, 94, 109, 230))], axis=-1).astype('uint8')
+    rgb[~base.display(base.inside)] = 0
+    return NativeView(base.spec.source, base.frame, view, Image.fromarray(rgb), base)

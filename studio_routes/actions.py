@@ -348,6 +348,8 @@ def post_shape_preview(body: Body, _params: Mapping[str, str],
             terrain = _terrain_upload(body.pop("terrain_import"), str(_context(context, "worlds_root")()))
         except (ValueError, TypeError, binascii.Error, OSError, Image.DecompressionBombError):
             return JsonResponse({"error": "source"}, 400)
+    if isinstance(body.get("recipe"), dict) and body["recipe"].get("workshop") == "disc":
+        return JsonResponse(*request(body, root=str(_context(context, "worlds_root")()), terrain=terrain))
     return JsonResponse(*request(body, terrain=terrain))
 
 
