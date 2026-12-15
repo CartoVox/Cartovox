@@ -283,3 +283,47 @@ def test_a_round_wall_with_a_door_and_rock_rim_exports_its_spine(library):
     assert _on_walls(document) >= .9
     # No segment bridges the doorway at the bottom of the tower.
     assert all(abs(p['x']-12) > .8 or p['y'] < 18 for line in document['line_of_sight'] for p in line)
+
+
+def test_city_street_keeps_the_front_door_and_clips_without_a_false_edge_wall(library):
+    from world import scene_street
+
+    def feature(kind, points, **properties):
+        polygon = kind != 'road'
+        return {'type': 'Feature', 'properties': {'kind': kind, **properties},
+                'geometry': {'type': 'Polygon' if polygon else 'LineString',
+                             'coordinates': [points + points[:1]] if polygon else points}}
+
+    geo = {'type': 'FeatureCollection', 'features': [
+        feature('lot', [[-20, -18], [20, -18], [20, 12], [-20, 12]]),
+        feature('building', [[-10, -6], [10, -6], [10, 6], [-10, 6]], use='inn'),
+        feature('building', [[21, -6], [42, -6], [42, 6], [21, 6]], use='workshop'),
+        feature('road', [[-100, 10], [100, 10]], width=4),
+        feature('well', [[4, 15], [6, 15], [6, 17], [4, 17]]),
+        feature('tree', [[12, 14], [16, 14], [16, 18], [12, 18]])]}
+    plan = scene_street.layout(geo, [0, 0], 'old-map')
+    objects = plan['objects']
+    assert {'Plot', 'Street', 'inn', 'workshop', 'Wall', 'Door'} <= {o['name'] for o in objects}
+    assert {'tree_canopy', 'well'} <= {o['kind'] for o in objects}
+    assert all(0 <= o['x'] <= 100 and 0 <= o['y'] <= 100 for o in objects)
+    doors = [o for o in objects if o['kind'] == 'door']
+    assert len(doors) == 1 and doors[0]['y'] > 50 and doors[0]['door_state'] == 'closed'
+    assert sum(o['name'] == 'Wall' for o in objects) == 8
+    made = scene_street.create({'city': {'city_id': 'city_' + '0'*32, 'viewport': {'centre': [0, 0], 'mpp': .1}},
+                                'name': 'The inn', 'geojson': geo, 'look': 'old-map'})
+    _, data = _export(made['id'], pixels_per_grid=50)
+    document = json.loads(data)
+    assert document['resolution']['map_size'] == {'x': 40, 'y': 40}
+    assert len(document['portals']) == 1
+    assert _on_walls(document) >= .9
+
+
+def test_street_refuses_a_missing_view_or_non_finite_geometry(library):
+    from world import scene_street
+    with pytest.raises(ValueError):
+        scene_street.create({'city': {'city_id': 'city_' + '0'*32}})
+    bad = {'type': 'FeatureCollection', 'features': [
+        {'geometry': {'type': 'LineString', 'coordinates': [[1, 1], [float('nan'), 1]]},
+         'properties': {'kind': 'road'}}]}
+    with pytest.raises(ValueError):
+        scene_street.layout(bad, [0, 0], 'old-map')

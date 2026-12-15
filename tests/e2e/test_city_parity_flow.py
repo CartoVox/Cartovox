@@ -296,3 +296,68 @@ def test_a_world_place_planned_as_its_castle_and_saved_as_a_linked_scene(atlas_p
     assert meta['link']['world_id'] == world and meta['link']['feature_id'] == 'C1', meta.get('link')
     assert 'city_id' not in meta['city'] and meta['city']['viewport']['mpp'] > 0
 
+
+
+@pytest.mark.viewports('desktop', 'minimum', reason='building actions in both arrangements of the Inspector')
+def test_a_tavern_has_a_cellar_and_an_editable_street_after_replanning(atlas_page):
+    page = open_builder(atlas_page)
+    generate(page, 8000)
+    # Pick a real two-storey footprint large enough for separate stairwells.
+    place = page.evaluate("""async () => {
+      const {decodeChunk,buildingPlace,featureId,ringOf}=await import('/cartovox-city-doc.js');
+      const {useColumns}=await import('/cartovox-city-premises.js');
+      const {editor}=window.CartoVoxCityBuilder,doc=editor.doc;
+      const candidates=[];
+      for(const ward of doc.header.plan.districts){
+        if(!doc.chunks.has(ward.id))continue;
+        const c=decodeChunk(doc.chunks.get(ward.id)),u=useColumns(c),b=c.buildings;
+        if(!u)continue;
+        for(let i=0;i<b.count;i++){
+          if(b.storeys[i]!==2||!(u.flags[i]&2))continue;
+          const r=ringOf(c,'buildings',i);
+          if(r.length!==4)continue;
+          const size=Math.min(...r.map(([x,y],j)=>Math.hypot(x-r[(j+1)%4][0],y-r[(j+1)%4][1])));
+          candidates.push({...buildingPlace(c,i),size,ward:ward.id,seed:ward.seed,
+            id:featureId(ward.id,'buildings',b.serial[i])});
+        }
+      }
+      const place=candidates.sort((a,b)=>b.size-a.size)[0];
+      editor.select({kind:'feature',id:place.id});
+      return place;
+    }""")
+    if page.locator('#city-inspection-panel').is_hidden():
+        page.locator('#city-inspection-toggle').click()
+    page.locator('#city-tab-inspect').click()
+    page.locator('[name=building-use]').select_option('tavern')
+    page.wait_for_function(f"()=>!{BUILDER}.editor.busy")
+    page.get_by_role('button', name='Step inside a building', exact=True).click()
+    plans = page.get_by_role('button', name='Open floor plans', exact=True)
+    expect(plans).to_be_visible(timeout=60000)
+    page.wait_for_function(f"()=>{BUILDER}.state.saved && !{BUILDER}.state.busy")
+    page.get_by_role('button', name='Street battle map here', exact=True).click()
+    expect(page.get_by_role('button', name='Open street map', exact=True)).to_be_visible(timeout=60000)
+    page.wait_for_function(f"()=>{BUILDER}.state.saved && !{BUILDER}.state.busy")
+    links = page.evaluate(f"{BUILDER}.editor.doc.header.author.buildings['{place['anchor']}'].scenes")
+    folder = atlas_page.server.data_root / 'scenes'
+    plans_doc = documents.read_document(folder / links['plans'], 'composition')['settings']['appearance']
+    assert sorted(layer['level'] for layer in plans_doc['object_layers']) == [-1, 0, 1]
+    assert sum(bool(o.get('stair_to')) for o in plans_doc['objects']) == 4
+    street = documents.read_document(folder / links['street'], 'composition')['settings']['appearance']
+    assert not street.get('reference', {}).get('data')
+    assert street['scene']['columns'] == 40 and street['scene']['cell_size'] == 5
+    assert {'Wall', 'Door', 'Street', 'Plot'} <= {o['name'] for o in street['objects']}
+    await_rebuild = """async place=>{
+      const {editor}=window.CartoVoxCityBuilder;
+      await editor.run({type:'district.regenerate',id:place.ward,seed:place.seed},'Rebuild');
+      const {decodeChunk,buildingPlace,featureId}=await import('/cartovox-city-doc.js');
+      const c=decodeChunk(editor.doc.chunks.get(place.ward));
+      for(let i=0;i<c.buildings.count;i++){
+        const row=editor.doc.header.author.buildings[buildingPlace(c,i).anchor];
+        if(row?.scenes?.plans){
+          editor.select({kind:'feature',id:featureId(place.ward,'buildings',c.buildings.serial[i])});
+          return row.scenes;
+        }
+      }
+    }"""
+    assert page.evaluate(await_rebuild, place) == links
+    expect(plans).to_be_visible()

@@ -251,7 +251,13 @@ export function createInspector(container,ctx){
    {kind:'btn-secondary',title:t('Open this building’s saved rooms and floors in Scene Studio.')}):
    info.cls==='buildings'&&ctx.stepInside?ui.button(t('Step inside a building'),()=>ctx.stepInside(sel.id),
    {kind:'btn-secondary',title:t('Make a Scene Studio scene of this building’s street, and of its rooms inside, furnished')}):null);
-  if(info.cls==='buildings')buildingEdits(sel,info);
+  if(info.cls==='buildings'){
+   if(ctx.streetMap)actions(ui.button(info.scenes?.street?t('Open street map'):t('Street battle map here'),
+    ()=>ctx.streetMap(sel.id),{kind:'btn-secondary',title:info.scenes?.street?
+     t('Open this building’s saved street battle map in Scene Studio.'):
+     t('Make an editable map of the surrounding 200 feet in Scene Studio, with walls and doors.')}));
+   buildingEdits(sel,info);
+  }
   if(info.cls==='lots')plotEdits(sel,info);
  }
 

@@ -18,7 +18,7 @@
  * a million-person city's map keeps moving; nothing here is saved in the city.
  */
 import {EXPORT_LIMITS,illustratedScene,sceneSvg,sheetPixels,sheetStyle,sheetLegendKeys,sheetLabels,sheetOverlay,
- settlementSource,squareBox,buildingScenePoint,scenePercent,sceneSheetMetres} from './city-sheet.js';
+ cityFeatures,settlementSource,squareBox,buildingScenePoint,scenePercent,sceneSheetMetres} from './city-sheet.js';
 import {furnitureOps,MARKER_PX} from './cartovox-city-furniture.js';
 import {legendEntries} from './city-view.js';
 import {growthSteps,GrowthMask} from './city-growth.js';
@@ -247,6 +247,33 @@ export function createPanels(ctx){
   await editor.run({type:'building.scene',place,slot,scene:id},label);
   await ctx.save();
   if(!state.saved)throw Error(t('The scene is saved. Save the city to keep the link to this building.'));
+ }
+ async function streetMap(id){
+  const shape=ctx.featureShape(id);
+  if(!shape?.place||await openLinked(shape.place,'street'))return;
+  if(!state.saved)await ctx.save();
+  if(!state.saved)return;
+  const open=node('city-scene-open'),note=node('city-sheet-note');
+  open.hidden=true;
+  await ctx.work(async()=>{
+   const [x,y]=shape.place.at,half=100*.3048;
+   const box=[x-half,y-half,x+half,y+half];
+   const {city,link}=cityReference(box);
+   const features=cityFeatures(editor.doc,box,{names:names(),cache,battle:true});
+   const name=`${editor.doc.header.name} · ${t('Street battle map')}`.slice(0,80);
+   status(t('Saving the scene…'));
+   const response=await fetch('/api/scenes/street',{method:'POST',headers:{'Content-Type':'application/json','X-Atlas-Session':token()},
+    body:JSON.stringify({city,link,look:view.style,name,geojson:{type:'FeatureCollection',features}})});
+   const answer=await response.json().catch(()=>({}));
+   if(!response.ok)throw Error(answer.error||t('The scene could not be saved.'));
+   const scene=answer.scene;
+   open.href='/scene-studio.html?scene='+encodeURIComponent(scene.id);
+   open.hidden=false;
+   state.lastScene=scene.id;
+   await linkScene(shape.place,'street',scene.id,t('Street battle map here'));
+   note.textContent=t('Made {inside}.',{inside:scene.name});
+   status(note.textContent);
+  });
  }
  /** A building's street as a scene, and its rooms as the scene inside it. */
  async function stepInside(id){
@@ -487,5 +514,5 @@ export function createPanels(ctx){
   showStep(at,{fromStrip:true});
   return true;
  }
- return {refresh,stepInside,showEra,makeScene,area,get growth(){return growth;},get step(){return step;},get food(){return food;},get water(){return water;}};
+ return {refresh,stepInside,streetMap,showEra,makeScene,area,get growth(){return growth;},get step(){return step;},get food(){return food;},get water(){return water;}};
 }

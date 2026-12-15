@@ -154,7 +154,7 @@ function wallLines(header){
  *  - limit: the most features, past which it throws (SHEET_MAX_FEATURES).
  * Ids are the city's own feature ids, so a scene's building is the city's building.
  */
-export function cityFeatures(doc,box,{names={},fields=false,trades=false,extras=[],castle=null,cache=new Map(),limit=SHEET_MAX_FEATURES}={}){
+export function cityFeatures(doc,box,{names={},fields=false,trades=false,battle=false,extras=[],castle=null,cache=new Map(),limit=SHEET_MAX_FEATURES}={}){
  const header=doc.header,out=[],read=chunkReader(doc,cache);
  const add=(id,geometry,properties)=>{
   if(out.length>=limit)throw Object.assign(Error(t('Too much of the city for one sheet: zoom in, or choose a smaller area.')),{tooMuch:true});
@@ -223,6 +223,11 @@ export function cityFeatures(doc,box,{names={},fields=false,trades=false,extras=
     ...(role&&role!=='street'?{role}:{}),...(s.flags[i]&1?{stepped:true}:{})};
    add(`${d.id}:street:${s.serial[i]}`,{type:'LineString',coordinates:line(pts)},props);
   }
+  if(battle)for(let i=0;i<chunk.lots.count;i++){
+   const lot=ringAt(chunk.lots,i);
+   if(lot.length>=3&&meets(boxOf(lot),box))add(`${d.id}:lot:${chunk.lots.serial[i]}`,
+    {type:'Polygon',coordinates:[closed(lot)]},{kind:'lot'});
+  }
   const lotBlock=chunk.lots.block,u=chunk.buildings,cols=useColumns(chunk);
   // A house used as an inn in the gazetteer should open as that inn.
   const inns=trades?new Set(tradeBuildings(chunk).filter(t=>t.kind==='inn').map(t=>t.index)):null;
@@ -235,7 +240,7 @@ export function cityFeatures(doc,box,{names={},fields=false,trades=false,extras=
    const ranges=[];
    for(let r=u.range_offsets[i];r<u.range_offsets[i+1];r++)ranges.push({cx:round(u.ranges[4*r]+ox),cy:round(u.ranges[4*r+1]+oy),w:round(u.ranges[4*r+2]),d:round(u.ranges[4*r+3])});
    const id=`${d.id}:building:${u.serial[i]}`;
-   add(id,{type:'Polygon',coordinates:[closed(ring)]},{kind,ward:ward||'residential',storeys:u.storeys[i],
+   add(id,{type:'Polygon',coordinates:[closed(ring)]},{kind:battle?'building':kind,ward:ward||'residential',storeys:u.storeys[i],
     ...(cols?{use,trade,people:cols.people?.[i]??null,cellar:!!(cols.flags?.[i]&2),
      anchor:buildingPlace(chunk,i).anchor}:{}),
     ...(kind==='inn'&&names[id+':sign']?{name:names[id+':sign']}:{}),

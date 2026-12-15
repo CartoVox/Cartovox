@@ -591,7 +591,7 @@ editor.addEventListener('select',()=>overlay.draw());
 editor.addEventListener('preview',()=>overlay.draw());
 
 const inspector=createInspector(node('city-inspector'),{...toolContext,regenerate:regenerateDistrict,featureDetails,groundAt,names:()=>editor.doc?.names?.names,
- stepInside:id=>panels.stepInside(id),featureShape,plotMode});
+ stepInside:id=>panels.stepInside(id),streetMap:id=>panels.streetMap(id),featureShape,plotMode});
 const eras=createEraStrip(node('city-eras'),toolContext);
 const panels=createPanels({...toolContext,state,status,work,save,featureShape,renderEras:()=>eras.render()});
 const underground=createUnderground({...toolContext,state,status,work,chunkOf,panels,run:(command,label)=>runCommand(command,label)});
