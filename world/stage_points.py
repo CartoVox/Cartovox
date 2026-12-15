@@ -67,6 +67,7 @@ FIRST_CHANGED_STAGE = {
     246: "clim",  # RD54: subpolar overturning current, freezing-clamped SST advection & maritime coasts.
     247: "clim",  # RD58/59: subtropical subsidence, continental storm occlusion & summer continentality.
     248: "clim",  # Coupled continent-ocean summer monsoon inflow & moist-inflow shallow-low gate.
+    249: "clim",  # Keep monsoon deep-convection inside Hadley edge & storm occlusion deeper inland (Great Lakes/Michigan).
 }
 
 

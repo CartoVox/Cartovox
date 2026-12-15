@@ -233,9 +233,23 @@ class SummerMonsoonInflowTests(unittest.TestCase):
 
     def test_epoch_248_registered_as_climate_ground_change(self):
         from world import build_stamp, stage_points
-        self.assertGreaterEqual(build_stamp.GENERATOR_EPOCH, 248)
-        self.assertNotIn(248, build_stamp.GROUND_KEEPING_EPOCHS)
-        self.assertEqual(stage_points.FIRST_CHANGED_STAGE.get(248), "clim")
+        self.assertGreaterEqual(build_stamp.GENERATOR_EPOCH, 249)
+        for ep in (248, 249):
+            self.assertNotIn(ep, build_stamp.GROUND_KEEPING_EPOCHS)
+            self.assertEqual(stage_points.FIRST_CHANGED_STAGE.get(ep), "clim")
+
+    def test_monsoon_deep_window_stays_inside_hadley_edge(self):
+        from world.config import CONFIG
+        grid = Grid(144, 72, CONFIG.radius_km)
+        cfg = dataclasses.replace(CONFIG, width=grid.w, height=grid.h)
+        land = grid.lat2d_deg > 10.0
+        cl = Climate(grid, cfg, np.where(land, 100.0, -3000.0), land)
+        win = cl._monsoon_deep_window()
+        alat = np.abs(cl.belt_lat_deg)
+        tropical_monsoon = (alat >= 21.0) & (alat <= 25.0)
+        temperate_subtrop = (alat >= 31.0) & (alat <= 38.0)
+        self.assertGreater(float(win[tropical_monsoon].mean()), 0.9)
+        self.assertLess(float(win[temperate_subtrop].mean()), 0.05)
 
 
 if __name__ == "__main__":

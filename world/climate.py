@@ -710,8 +710,8 @@ OPEN_OCEAN_SHARE_MIN = 0.55
 #: deep continental interiors with e-folding ``STORM_OCCLUSION_DECAY_KM``;
 #: extratropical subpolar-trough convergence decays toward
 #: ``CONTINENTAL_CONV_FLOOR`` on the same scale.
-STORM_OCCLUSION_KNEE_KM = 1050.0
-STORM_OCCLUSION_DECAY_KM = 420.0
+STORM_OCCLUSION_KNEE_KM = 1300.0
+STORM_OCCLUSION_DECAY_KM = 360.0
 CONTINENTAL_CONV_FLOOR = 0.08
 #: Short-fetch enclosed seas surrounded by continent evaporate less than open
 #: ocean: ``sea_uptake`` tapers to ``ENCLOSED_SEA_UPTAKE_FLOOR`` below the
@@ -743,7 +743,7 @@ SUBTROP_FREE_DIV_BELOW_EDGE_DEG = (19.0, 13.0)
 #: Summer elevated plateaus (e.g. subtropical highlands up to hadley_edge + 12°)
 #: act as elevated heat sources in summer rather than cold anticyclones; zero at
 #: equinox and in winter so mid-latitude cool-season plateaus keep their cold.
-SUMMER_PLATEAU_EXTEND_DEG = 12.0
+SUMMER_PLATEAU_EXTEND_DEG = 0.0
 #: Coupled continent-ocean summer monsoon inflow (Findlater/Somali cross-
 #: equatorial jet reversal and warm-bay summer inflow). Strongly heated warm
 #: landmasses in the outer-tropical / subtropical belt backed equatorward by
@@ -758,14 +758,15 @@ MONSOON_INFLOW_SMOOTHING_KM = 1050.0
 MONSOON_INFLOW_LAT_LO_DEG = (20.5, 27.5)
 MONSOON_INFLOW_LAT_HI_OFF_DEG = (7.0, 0.0)
 MONSOON_ITCZ_JUMP_SHARE = 0.62
-MONSOON_AUTUMN_TAIL = 0.50
+MONSOON_AUTUMN_TAIL = 0.48
 MONSOON_AUTUMN_GATE_TAIL = 0.55
 MONSOON_MARINE_TRACER_STEPS = 40
 MONSOON_MARINE_TRACER_DECAY = 0.978
 MONSOON_MARINE_TRACER_EDDY = 0.12
 MONSOON_MARINE_TRACER_EDDY_KM = 260.0
 MONSOON_MARINE_INFLOW_GATE = (0.16, 0.33)
-MONSOON_CONVERGENCE_GAIN = 4.2
+MONSOON_DEEP_LAT_BELOW_EDGE_DEG = (6.0, 1.0)
+MONSOON_CONVERGENCE_GAIN = 3.8
 #: Cool-season storms off the east coasts. A seasonal-mean wind blows off a
 #: subtropical east coast in winter and at the equinoxes, so its storm
 #: lift, read from the mean westerlies, was weak there, and its offshore
@@ -3464,8 +3465,7 @@ class Climate:
                 warm = np.maximum(sol_sum, MONSOON_AUTUMN_GATE_TAIL * self._warm_season(temp))
                 moist_gate = warm * smoothstep(*MONSOON_MARINE_INFLOW_GATE, marine)
                 shallow = shallow * (1.0 - moist_gate)
-                monsoon_deep = (moist_gate * self._monsoon_edge()
-                                * smoothstep(14.0, 21.0, np.abs(self.belt_lat_deg)))
+                monsoon_deep = moist_gate * self._monsoon_deep_window()
             dry = pressure - heat_low
             dry_u, dry_v = self.winds(dry, carrier=True, _barrier=barrier)
             dry_div = g.smooth_km(g.divergence(dry_u * MOISTURE_CARRIER_GAIN,
@@ -4356,6 +4356,18 @@ class Climate:
         reach = float(self.cfg.hadley_edge_deg) - TROPICAL_CONVERGENCE_EDGE_DEG[0]
         return smoothstep(min(2.0 * length, reach), min(length, reach),
                           np.abs(self.belt_lat_deg))
+
+    def _monsoon_deep_window(self):
+        """Tropical-margin band (0-1) where warm-marine summer monsoon
+        convergence gets deep tropical convective gain: starts outside the
+        inner equatorial core (14-21°) and fades before the Hadley edge
+        (``MONSOON_DEEP_LAT_BELOW_EDGE_DEG``) so temperate mid-latitude
+        subtropics (e.g. >30°) do not rain out moisture headed poleward."""
+        edge = float(self.cfg.hadley_edge_deg)
+        inner, outer = MONSOON_DEEP_LAT_BELOW_EDGE_DEG
+        alat = np.abs(self.belt_lat_deg)
+        return (smoothstep(14.0, 21.0, alat)
+                * smoothstep(edge - outer, edge - inner, alat))
 
     def _monsoon_edge(self):
         """1 inside the Hadley cells, fading out across their edge
