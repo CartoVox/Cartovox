@@ -537,8 +537,13 @@ class RegionFieldSource(FieldSource):
 
     @property
     def world_detail_fields(self) -> frozenset:
+        """The world's saved arrays a step does not keep, and its political
+        divisions (``province``, ``county``): a region settles none of its
+        own, so its States and Counties are the world's, as its realms are."""
         from .region_generation import available_fields
-        return frozenset(self.world.grid_fields() - set(available_fields(self._step_frame().kind)))
+        divisions = self.world.available() & set(WorldFieldSource.SIDE_FIELDS)
+        return frozenset((self.world.grid_fields() | divisions)
+                         - set(available_fields(self._step_frame().kind)))
 
     def _load(self, names: Iterable[str], bounds=None) -> Dict[str, np.ndarray]:
         from .region_generation import available_fields, level_fields
@@ -554,6 +559,11 @@ class RegionFieldSource(FieldSource):
             if bounds is not None:
                 frame = frame.window(slice(bounds[0], bounds[1]), slice(bounds[2], bounds[3]))
             out.update(world_detail(self.world, frame, rest))
+            # The divisions are side rasters on the world's grid, not in its
+            # archive: each cell takes the division of the world cell it is in.
+            side = [name for name in rest if name in WorldFieldSource.SIDE_FIELDS]
+            if side:
+                out.update(resample_global(self.world._load(side), frame))
         return out
 
     def fields(self, names: Optional[Iterable[str]] = None, window=None) -> Fields:

@@ -67,7 +67,9 @@ from . import region_maps as rm
 #: cells as well as their weights (region_surface._climate_cost).
 #: 9: finer-level edges blend continuously between cells.
 #: 10: planar traced shores, independent of the height used for shading.
-VERSION = 10
+#: 11: States and Counties filled from the world's divisions (they read all
+#: undivided before: world/field_source.py RegionFieldSource).
+VERSION = 11
 TILE_SIZE = cv.TILE_SIZE
 #: The deepest level shows a finest cell this many pixels across; below the
 #: finest cell, the coast's vectors keep the edge crisp.

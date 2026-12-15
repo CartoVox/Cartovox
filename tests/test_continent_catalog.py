@@ -156,6 +156,59 @@ def test_every_view_and_style_draws_on_the_region(built):
     assert blank == []
 
 
+@pytest.fixture(scope="module")
+def divided(built):
+    """A small region on the world's divided land: the probe region lies in
+    a realm too small to be divided into states."""
+    from world import divisions, provinces
+    from world import region_generation as rg
+    from world import region_maps as rm
+    from test_region_maps import _room
+    world = built["world"]
+    states = provinces.read_raster(world)
+    counties = divisions.read_rasters(world).get("level2")
+    height, width = states.shape
+    # The divided cell with the most divided cells around it.
+    inside = ((states >= 0) & (counties >= 0)).astype(float)
+    around = sum(np.roll(np.roll(inside, dy, 0), dx, 1)
+                 for dy in range(-2, 3) for dx in range(-2, 3)) * inside
+    row, col = np.unravel_index(int(np.argmax(around)), around.shape)
+    lat = 90.0 - (row + 0.5) * 180.0 / height
+    lon = -180.0 + (col + 0.5) * 360.0 / width
+    rid = rm.create_region(world, {"kind": "centre", "lat": round(lat, 6), "lon": round(lon, 6),
+                                   "width": 300, "height": 240}, "Divided")["id"]
+    rg.generate(world, rid, "standard", workers=1, room=_room())
+    return {"world": world, "rid": rid, "states": states, "counties": counties}
+
+
+@pytest.mark.parametrize("view", ["states", "counties"])
+def test_a_region_s_states_and_counties_are_the_world_s_divisions(divided, view):
+    """A region's States and Counties fill each cell with the world's own
+    division there, keyed as the World map keys it; a tester's region drew
+    every cell as undivided land (the divisions were never read into it)."""
+    from world import region_views as rv
+    world, rid = divided["world"], divided["rid"]
+    raster = divided[view]
+    target = rv.catalogue_target(world, rid, "standard")
+    made = cc.bundle(target, view)
+    grid = np.asarray(made["fields"]["political_division"])
+    land = np.asarray(made["fields"]["land"], dtype=bool)
+    # The world cell under each region cell's centre.
+    frame = target.compute
+    lat = np.asarray(frame.lat_deg, dtype=float)
+    lon = np.asarray(frame.lon_deg, dtype=float)
+    height, width = raster.shape
+    rows = np.clip(((90.0 - lat) / 180.0 * height).astype(int), 0, height - 1)
+    cols = (((lon + 180.0) / 360.0 * width).astype(int)) % width
+    expected = np.where(land, raster[rows, cols], -1)
+    divided_land = land & (expected >= 0)
+    assert divided_land.mean() > 0.3
+    # Centres on a world cell's edge may round either way.
+    assert np.mean(grid[divided_land] == expected[divided_land]) > 0.98
+    keyed = {row["value"] for row in made["spec"]["categories"]}
+    assert set(np.unique(grid[divided_land]).tolist()) <= keyed
+
+
 def test_projections_and_large_maps_draw_any_view(built):
     from world.large_maps import ContinentSubject, Layout, raster_block
     world, number = built["world"], built["number"]
