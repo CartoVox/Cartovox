@@ -174,9 +174,13 @@ def services(world_dir: str, place_id: str) -> Dict[str, Any]:
     return _services(world_dir, place_id)[0]
 
 
-def _services(world_dir: str, place_id: str):
+def _services(world_dir: str, place_id: str, plan_population: int | None = None):
     from .markets import label
     summary, lore, row, people, source, seats = _settlement(world_dir, place_id)
+    # Planning the same site must not feed the previous plan's placed
+    # population back into its next service quotas.
+    if plan_population is not None:
+        people = plan_population
     realm = _realm_of(lore, place_id)
     capital = place_id in seats
     market, goods = market_of(lore, place_id)
@@ -341,11 +345,11 @@ def clean_roster(raw: Any) -> dict:
     return result
 
 
-def sheet(world_dir: str, place_id: str, roll: Optional[int] = None) -> Dict[str, Any]:
+def sheet(world_dir: str, place_id: str, roll: Optional[int] = None, *, plan_population: int | None = None) -> Dict[str, Any]:
     """The services sheet with its inns and smithies named and its notable
     people, plus a roll of ordinary townsfolk (``roll`` 0 is the first)."""
     from .name_forge import taken_names
-    out, summary, lore, realm = _services(world_dir, place_id)
+    out, summary, lore, realm = _services(world_dir, place_id, plan_population)
     roster = saved_roster(lore, place_id)
     saved_roll = (roster or {}).get("roll", 0)
     roll = saved_roll if roll is None else roll
@@ -584,11 +588,11 @@ def _keeper(world_dir, out, inn, summary, lore, taken, salt):
     return keeper
 
 
-def city_roster(world_dir: str, place_id: str) -> dict:
+def city_roster(world_dir: str, place_id: str, population: int | None = None) -> dict:
     """Project the existing sheet and its named innkeepers onto a city recipe."""
     from .name_forge import taken_names
 
-    out = sheet(world_dir, place_id)
+    out = sheet(world_dir, place_id, plan_population=population)
     roster = clean_roster(out)
     if not roster["inns"]:
         return roster
