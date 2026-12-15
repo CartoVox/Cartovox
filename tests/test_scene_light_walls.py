@@ -109,14 +109,28 @@ def test_the_editor_and_the_picture_cut_the_same_shadow():
     assert np.allclose(browser, server, atol=1e-6)
 
 
+def test_clipped_lamp_footprints_match_full_window_compositing(monkeypatch):
+    # Offset crop, overlapping colours, soft and hard shadows, an empty
+    # intersection, and a lamp smaller than one pixel.
+    lights = [dict(x=x, y=y, radius=r, color=c, softness=s)
+              for x, y, r, c, s in [(34, 51, 12, "#713cff", .73), (48, 44, 8, "#efd95a", 0),
+                                     (40.25, 46.5, .02, "#00ffff", 1), (90, 75, 9, "#f66144", .5)]]
+    plan = {"appearance": _appearance([LEFT, RIGHT, _door("closed")], lights),
+            "resolution": {"width": 1000, "height": 500}}
+    window = SimpleNamespace(plan=plan, origin=(287, 149), size=(218, 165))
+    clipped = map_lighting.render(window)
+    monkeypatch.setattr(map_lighting, "_footprint", lambda *_: (slice(0, 165), slice(0, 218)))
+    np.testing.assert_array_equal(clipped, map_lighting.render(window))
+
+
 def test_a_big_dungeon_lights_quickly():
-    # A 40 x 20 grid of wall stubs: 800 walls, 32 lights.
+    # A 40 x 20 grid of wall stubs: 800 walls, 256 overlapping lights.
     walls = [_item(kind="path", points=[[-1, 0], [1, 0]], x=1 + col * 2.5, y=2 + row * 5, size=1.5, height=10)
              for row in range(20) for col in range(40)]
-    lights = [{"x": 5 + (index % 8) * 12, "y": 10 + (index // 8) * 22, "radius": 8} for index in range(32)]
+    lights = [{"x": 3 + (i % 16) * 6, "y": 3 + (i // 16) * 6, "radius": 8} for i in range(256)]
     started = time.perf_counter()
     _render(_appearance(walls, lights), width=1000, height=500)
-    assert time.perf_counter() - started < 5
+    assert time.perf_counter() - started < 2
 
 
 @pytest.mark.skipif(not NODE, reason="node is required")

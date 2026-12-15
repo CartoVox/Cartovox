@@ -1,6 +1,7 @@
 """Authored sheet-space lighting for local scenes and illustrated maps."""
 from __future__ import annotations
 
+import math
 import re
 import xml.etree.ElementTree as ET
 
@@ -226,12 +227,15 @@ def reach(x, y, radius, segments, width, height):
     return polygon + [left, top]
 
 
-def _reach_mask(polygon, window):
+def _reach_mask(polygon, window, rows, cols):
     from PIL import Image, ImageDraw
+    # Keep the original raster origin. Translating the vertices before
+    # drawing changes ImageDraw's scan-line rounding on diagonal edges.
     image = Image.new("L", window.size, 0)
     ox, oy = window.origin
     ImageDraw.Draw(image).polygon([(float(px) - ox, float(py) - oy) for px, py in polygon], fill=255)
-    return np.asarray(image, dtype=np.float32) / 255
+    crop = image.crop((cols.start, rows.start, cols.stop, rows.stop))
+    return np.asarray(crop, dtype=np.float32) / 255
 
 
 def _coverage(item, segments, width, height):
@@ -250,6 +254,17 @@ def _coverage(item, segments, width, height):
     return centre, samples
 
 
+def _footprint(item, window, width, height):
+    # Outside the falloff circle both source-over operations are the
+    # identity. Leave one pixel for float32 rounding at the rim.
+    x = item["x"] * width / 100 - window.origin[0]
+    y = item["y"] * height / 100 - window.origin[1]
+    radius = max(.5, item["radius"] * width / 100) + 1
+    cols = slice(max(0, math.floor(x - radius)), min(window.size[0], math.ceil(x + radius)))
+    rows = slice(max(0, math.floor(y - radius)), min(window.size[1], math.ceil(y + radius)))
+    return rows, cols
+
+
 def render(window):
     """Render darkness and warm light as one source-over RGBA layer."""
     spec = emitters(window.plan["appearance"]["lighting"], window.plan["appearance"])
@@ -264,23 +279,28 @@ def render(window):
     glow_rgb = np.zeros(window.size[::-1] + (3,), dtype=np.float32)
     segments = sight_segments(window.plan["appearance"], width, height) if spec["lights"] else None
     for item in spec["lights"]:
-        influence = _influence(item, xs, ys, width, height)
+        rows, cols = _footprint(item, window, width, height)
+        if cols.stop <= cols.start or rows.stop <= rows.start:
+            continue
+        influence = _influence(item, xs[:, cols], ys[rows], width, height)
         polygon, samples = _coverage(item, segments, width, height)
         if polygon is not None:
-            influence *= _reach_mask(polygon, window)
+            influence *= _reach_mask(polygon, window, rows, cols)
             if samples:
                 weight = np.ones_like(influence)
                 for sample in samples:
-                    weight += _reach_mask(sample, window) if sample is not None and len(sample) >= 3 else 1
+                    weight += _reach_mask(sample, window, rows, cols) if sample is not None and len(sample) >= 3 else 1
                 influence *= weight / (len(samples)+1)
-        remaining *= 1 - influence
+        remaining[rows, cols] *= 1 - influence
         # The SVG stacks translucent lamps in drawing order. Match
         # source-over at overlaps, including pools of different colours.
         amount = influence * .24
-        glow_alpha *= 1 - amount
-        glow_alpha += amount
-        glow_rgb *= 1 - amount[..., None]
-        glow_rgb += amount[..., None] * np.asarray(ImageColor.getrgb(light_color(item)), dtype=np.float32)
+        alpha = glow_alpha[rows, cols]
+        rgb = glow_rgb[rows, cols]
+        alpha *= 1 - amount
+        alpha += amount
+        rgb *= 1 - amount[..., None]
+        rgb += amount[..., None] * np.asarray(ImageColor.getrgb(light_color(item)), dtype=np.float32)
     shade_alpha = spec["darkness"] * remaining
     total_alpha = glow_alpha + shade_alpha * (1 - glow_alpha)
     shade_rgb = np.asarray(ImageColor.getrgb(spec["shade"]), dtype=np.float32)
