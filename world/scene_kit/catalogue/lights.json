@@ -1,0 +1,11 @@
+[
+  {
+    "id": "kit.light.brazier", "family": "lights", "label": "Brazier",
+    "tags": ["fire"], "purposes": ["nave", "shrine"], "culture": ["*"],
+    "footprint": {"w_ft": 3, "d_ft": 3, "shape": "round", "points": null},
+    "height_ft": 3, "blocks_sight": false, "blocks_move": true, "against_wall": false,
+    "light": {"bright_ft": 10, "dim_ft": 25, "color": "#ffb86b", "kelvin": 2200, "flicker": 0.3},
+    "variants": 1, "materials": ["wall.ashlar"], "painter": "brazier",
+    "legacy": ["brazier"], "iso_role": "brazier"
+  }
+]

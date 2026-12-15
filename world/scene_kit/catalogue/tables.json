@@ -1,0 +1,10 @@
+[
+  {
+    "id": "kit.table.trestle", "family": "tables", "label": "Trestle table",
+    "tags": ["tavern", "hall", "house"], "purposes": ["taproom", "hall", "kitchen"], "culture": ["*"],
+    "footprint": {"w_ft": 8, "d_ft": 3, "shape": "rect", "points": null},
+    "height_ft": 2.5, "blocks_sight": false, "blocks_move": true, "against_wall": false,
+    "light": null, "variants": 4, "materials": ["floor.planks"], "painter": "table",
+    "legacy": ["table_long", "dining"], "iso_role": "table"
+  }
+]
