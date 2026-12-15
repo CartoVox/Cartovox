@@ -3157,6 +3157,9 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
     rails = len(getattr(settle, "railways", []) or [])
     if rails:
         step(f"  {rails} railway{'s' if rails != 1 else ''} you drew")
+    river_svcs = len(getattr(settle, "river_services", []) or [])
+    if river_svcs:
+        step(f"  {river_svcs} river service{'s' if river_svcs != 1 else ''}")
     walls = len(getattr(settle, "walls", []) or [])
     if walls:
         step(f"  {walls} wall{'s' if walls != 1 else ''} you drew")

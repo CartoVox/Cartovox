@@ -1672,6 +1672,21 @@ def stage_roads(img: Image.Image, geometry: PlateGeometry,
                 continue
             pil_rail(d, _chaikin(pts, 2), kind, sym * SS)
 
+    # Recorded navigable river services: teal dashed navigation line with
+    # directional chevrons (world/route_kinds.py); skipped when empty.
+    service_dirs = list(getattr(settle, "river_service_direction", None) or [])
+    services = list(getattr(settle, "river_services", None) or [])
+    if services:
+        from .route_kinds import pil_river_service
+        for ri, svc in enumerate(services):
+            direction = service_dirs[ri] if ri < len(service_dirs) else "both"
+            for pts in runs_of(svc):
+                if len(pts) < 2:
+                    continue
+                drawn_pts = _chaikin(pts, 2) if len(pts) > 2 else pts
+                pil_river_service(d, drawn_pts, sym * SS, direction=direction,
+                                  ink=tuple(road_ink) if road_ink is not None else None)
+
     # Sea lanes: dashed ochre, the maritime counterpart of the road, and
     # subject to the same seam.
     for lane in getattr(settle, "sea_lanes", []) or []:

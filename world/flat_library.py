@@ -1005,7 +1005,8 @@ def _people_features(world_dir, grid, fields, names) -> List[Dict[str, Any]]:
         settlement = SimpleNamespace(**source["settlement"])
         paths = {"road": getattr(settlement, "roads", []) or [],
                  "sea_lane": getattr(settlement, "sea_lanes", []) or [],
-                 "railway": getattr(settlement, "railways", []) or []}
+                 "railway": getattr(settlement, "railways", []) or [],
+                 "river_service": getattr(settlement, "river_services", []) or []}
         classes = list(getattr(settlement, "road_class", []) or [])
         for row in transport_records(settlement, names, grid=transport_grid(source)):
             cells = np.asarray(paths[row["kind"]][row["index"]], dtype=int)
@@ -1018,6 +1019,9 @@ def _people_features(world_dir, grid, fields, names) -> List[Dict[str, Any]]:
                           "length_km": row["length_km"], "endpoints": row["endpoints"]}
             if row["kind"] == "road" and row["index"] < len(classes):
                 properties["road_class"] = classes[row["index"]]
+            if row["kind"] == "river_service":
+                properties["direction"] = row.get("direction", "both")
+                properties["reaches"] = list(row.get("reaches") or [])
             out.append({"type": "Feature",
                         "geometry": {"type": "MultiLineString", "coordinates": coordinates},
                         "properties": properties})

@@ -42,9 +42,10 @@ from .windows_safe import replace_file
 
 FORMATS = ("svg", "pdf")
 #: Which network the sheet draws.
-NETWORKS = ("all", "roads", "railways", "sea_lanes", "trade", "ley", "city_streets")
+NETWORKS = ("all", "roads", "railways", "sea_lanes", "river_services", "trade", "ley", "city_streets")
 NETWORK_LABELS = {"all": "Roads, railways and sea lanes", "roads": "Roads",
                   "railways": "Railways", "sea_lanes": "Sea lanes",
+                  "river_services": "River services",
                   "trade": "Trade routes", "ley": "Ley lines",
                   "city_streets": "City arterial streets"}
 #: Every station, or only the interchanges and the ends of lines (a run of
@@ -61,14 +62,16 @@ ROAD_COLOURS = {"trunk": "#00782a", "royal": "#00782a", "spur": "#e1a100", "cart
                 "footpath": "#9b8f7f", "old": "#9b8f7f"}
 RAIL_COLOURS = {"mainline": "#dc241f", "branch": "#9b0056"}
 SEA_COLOUR = "#0098d4"
+RIVER_SERVICE_COLOUR = "#135d6e"
 LEY_COLOUR = "#7c3aed"
-TRADE_COLOURS = {"road": "#b36305", "railway": "#dc241f", "sea_lane": "#0098d4"}
+TRADE_COLOURS = {"road": "#b36305", "railway": "#dc241f", "sea_lane": "#0098d4",
+                 "river_service": "#135d6e"}
 CITY_STREET_COLOURS = {"city_high": "#dc241f", "city_avenue": "#00782a",
                        "city_bridge": "#0098d4", "city_street": "#e1a100"}
 CITY_STREET_LABELS = {"city_high": "High street", "city_avenue": "Avenue / ring road",
                       "city_bridge": "Bridge", "city_street": "Connector street"}
 #: Drawing order and key order of the kinds of line.
-KIND_ORDER = {"street": 0, "railway": 0, "road": 1, "sea_lane": 2, "ley": 3}
+KIND_ORDER = {"street": 0, "railway": 0, "road": 1, "river_service": 2, "sea_lane": 3, "ley": 4}
 
 #: The lattice: the median line is this many lattice steps long before
 #: straightening, and no line is shorter than MIN_STEPS.
@@ -214,6 +217,8 @@ def _route_rows(world: _World) -> List[Dict[str, Any]]:
                 line = road_kinds[index] if index < len(road_kinds) else "spur"
             elif kind == "railway":
                 line = rail_kinds[index] if index < len(rail_kinds) else "mainline"
+            elif kind == "river_service":
+                line = "river_service"
             else:
                 line = "sea_lane"
             rows.append({"id": f"{kind}_{index + 1}", "kind": kind, "class": line, "pace_class": line,
@@ -227,6 +232,9 @@ def _travel_days(kind: str, line: str, km: float, pace: str) -> float:
     from .travel_settings import MODES
     if kind == "railway":
         return km / RAIL_SPEED_KM_DAY.get(line, RAIL_SPEED_KM_DAY["mainline"])
+    if kind == "river_service":
+        from .river_service import RIVER_SERVICE_SPEED_KM_DAY
+        return km / RIVER_SERVICE_SPEED_KM_DAY["still"]
     if kind == "sea_lane":
         return km / MODES["ship"]["speed_km_day"]
     mode = MODES[pace]
@@ -533,9 +541,10 @@ def build_network(world_dir: str, *, network: str = "all", scope: str = "world",
         places, lines = _ley_network(world)
     else:
         rows = _route_rows(world)
-        wanted = {"all": ("road", "railway", "sea_lane"), "roads": ("road",),
+        wanted = {"all": ("road", "railway", "sea_lane", "river_service"), "roads": ("road",),
                   "railways": ("railway",), "sea_lanes": ("sea_lane",),
-                  "trade": ("road", "railway", "sea_lane")}[network]
+                  "river_services": ("river_service",),
+                  "trade": ("road", "railway", "sea_lane", "river_service")}[network]
         rows = [row for row in rows if row["kind"] in wanted]
         if network == "trade":
             counts = _trade_counts(world)
@@ -952,6 +961,8 @@ def line_colour(line: Mapping[str, Any]) -> str:
         return TRADE_COLOURS.get(kind, "#b36305")
     if kind == "railway":
         return RAIL_COLOURS.get(cls, RAIL_COLOURS["mainline"])
+    if kind == "river_service":
+        return RIVER_SERVICE_COLOUR
     if kind == "sea_lane":
         return SEA_COLOUR
     if kind == "ley":
@@ -966,9 +977,12 @@ def line_key_label(line: Mapping[str, Any]) -> str:
         return CITY_STREET_LABELS.get(cls, "Street")
     if cls.startswith("trade_"):
         return {"road": "Trade by road", "railway": "Trade by rail",
+                "river_service": "Trade by river",
                 "sea_lane": "Trade by sea"}.get(kind, "Trade")
     if kind == "railway":
         return RAIL_KIND_LABELS.get(cls, "Railway")
+    if kind == "river_service":
+        return "River service"
     if kind == "sea_lane":
         return "Sea lane"
     if kind == "ley":

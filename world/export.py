@@ -782,6 +782,27 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                 svg.append(f'    <path d="{d_str}" fill="none" stroke="#24201c" stroke-width="3.4" '
                            f'stroke-dasharray="0.7,4.2"/>')
         svg.append('  </g>')
+    if settle and getattr(settle, "river_services", None):
+        # Recorded navigable river services: haloed teal dashed line with directional chevrons.
+        from .route_kinds import RIVER_SERVICE_HALO, RIVER_SERVICE_INK, river_service_chevrons
+        svg.append('  <g id="layer-river-services">')
+        service_dirs = list(getattr(settle, "river_service_direction", []) or [])
+        for idx, svc in enumerate(settle.river_services):
+            pts = np.asarray(svc)
+            if len(pts) >= 2:
+                xy = [(float(pt[1]) * sx, float(pt[0]) * sy) for pt in pts]
+                d_str = " ".join(f'{"M" if k == 0 else "L"} {x:.1f} {y:.1f}' for k, (x, y) in enumerate(xy))
+                direction = service_dirs[idx] if idx < len(service_dirs) else "both"
+                svg.append(f'    <path d="{d_str}" fill="none" stroke="{RIVER_SERVICE_HALO}" '
+                           f'stroke-width="2.8" stroke-opacity="0.75" stroke-linecap="round"/>')
+                svg.append(f'    <path d="{d_str}" fill="none" stroke="{RIVER_SERVICE_INK}" '
+                           f'stroke-width="1.35" stroke-dasharray="5.2,2.6" stroke-linecap="round"/>')
+                chevrons = river_service_chevrons(xy, 24.0, 4.5, direction)
+                if chevrons:
+                    cd = " ".join(f'M {a[0]:.1f} {a[1]:.1f} L {b[0]:.1f} {b[1]:.1f}' for a, b in chevrons)
+                    svg.append(f'    <path d="{cd}" fill="none" stroke="{RIVER_SERVICE_INK}" '
+                               f'stroke-width="1.15" stroke-linecap="round"/>')
+        svg.append('  </g>')
     if settle and getattr(settle, "wall_points", None):
         svg.extend(_wall_layer(settle, width, height))
 

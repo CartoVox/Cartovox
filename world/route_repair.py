@@ -199,7 +199,8 @@ MEND_WORDS = {"repeats": ("step that stayed in its cell", "steps that stayed in 
               "loops": ("closed loop opened", "closed loops opened"),
               "gaps": ("gap bridged", "gaps bridged")}
 NOUNS = {"road": ("road", "roads"), "sea_lane": ("sea lane", "sea lanes"),
-         "railway": ("railway", "railways")}
+         "railway": ("railway", "railways"),
+         "river_service": ("river service", "river services")}
 #: The section this adds to an imported world's import_report.md.
 REPORT_HEADING = "## Routes laid on the world's grid"
 

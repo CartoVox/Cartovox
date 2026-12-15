@@ -572,7 +572,7 @@ def _keep_settlement(grid, civilization, groups, rows, primary,
 
 def _route_parts(operation: Mapping[str, Any]) -> tuple[str, str, str] | None:
     kind = str(operation.get("feature_type") or "")
-    if kind not in {"road", "sea_lane"}:
+    if kind not in {"road", "sea_lane", "river_service"}:
         return None
     roles = operation.get("feature_roles")
     if isinstance(roles, (list, tuple)) and len(roles) == 2:
@@ -651,9 +651,9 @@ def report_route_feature_changes(
     return reports
 
 
-#: The routes an author draws: a road, a sea lane between harbours, or a
-#: railway. One record (``domain: settlement, action: draw``) and one builder.
-AUTHOR_ROUTE_TYPES = ("road", "sea_lane", "railway")
+#: The routes an author draws: a road, a sea lane between harbours, a
+#: railway, or a navigable river service. One record (``domain: settlement, action: draw``).
+AUTHOR_ROUTE_TYPES = ("road", "sea_lane", "railway", "river_service")
 
 
 def is_author_route(operation: Any) -> bool:
@@ -680,14 +680,44 @@ def author_road(operation: Mapping[str, Any]) -> dict | None:
     that town a little further on a rebuild (world/settlement.AUTHOR_ROUTE_FOLLOW).
     """
     from .drawn_rivers import normalise_roads
-    from .route_kinds import rail_kind, road_kind
+    from .river_service import RIVER_SERVICE_DIRECTIONS
+    from .route_kinds import rail_kind, river_service_kind, road_kind
+    ftype = operation.get("feature_type")
+    if ftype == "river_service":
+        raw_ends = operation.get("ends")
+        ends = [str(item).strip() if item else "" for item in (raw_ends if isinstance(raw_ends, (list, tuple)) else [])]
+        raw_reaches = operation.get("reaches")
+        reaches = []
+        if isinstance(raw_reaches, (list, tuple)):
+            for item in raw_reaches:
+                try:
+                    reaches.append(int(item))
+                except (TypeError, ValueError):
+                    return None
+        direction = str(operation.get("direction") or "both").strip().lower()
+        if direction not in RIVER_SERVICE_DIRECTIONS:
+            return None
+        rows = normalise_roads([{"points": operation.get("points")}]) if operation.get("points") else []
+        points = rows[0]["points"] if rows else []
+        if not points and len([e for e in ends if e]) != 2:
+            return None
+        return {
+            "id": str(operation.get("id") or ""),
+            "points": points,
+            "name": str(operation.get("name") or "").strip()[:120],
+            "road_class": river_service_kind(operation.get("road_class")),
+            "direction": direction,
+            "reaches": reaches,
+            "ends": ends[:2],
+            "joined": [bool(ends[index]) if index < len(ends) else False for index in (0, 1)],
+        }
     rows = normalise_roads([{"points": operation.get("points")}])
     if not rows:
         return None
     # A road's kind (world/route_kinds.py: the three ranks and the kinds
     # beyond them), or a railway's.
     road_class = (rail_kind(operation.get("road_class"))
-                  if operation.get("feature_type") == "railway"
+                  if ftype == "railway"
                   else road_kind(operation.get("road_class")))
     ends = operation.get("ends")
     ends = list(ends) if isinstance(ends, (list, tuple)) else []
@@ -698,9 +728,9 @@ def author_road(operation: Mapping[str, Any]) -> dict | None:
 
 
 def configure_author_roads(settlement, operations: Iterable[Mapping[str, Any]]) -> None:
-    """Hand the settlements every enabled road, sea lane and railway the
-    author drew, in drawing order."""
-    roads, lanes, rails, invalid = [], [], [], []
+    """Hand the settlements every enabled road, sea lane, railway and river
+    service the author drew, in drawing order."""
+    roads, lanes, rails, river_services, invalid = [], [], [], [], []
     for operation in enabled_operations(operations):
         if not is_author_route(operation):
             continue
@@ -708,11 +738,12 @@ def configure_author_roads(settlement, operations: Iterable[Mapping[str, Any]]) 
         if road is None:
             invalid.append(str(operation.get("id")))
             continue
-        {"sea_lane": lanes, "railway": rails}.get(
+        {"sea_lane": lanes, "railway": rails, "river_service": river_services}.get(
             operation.get("feature_type"), roads).append(road)
     settlement.author_roads = roads
     settlement.author_sea_lanes = lanes
     settlement.author_railways = rails
+    settlement.author_river_services = river_services
     settlement.author_road_invalid = invalid
 
 

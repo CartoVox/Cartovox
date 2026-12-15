@@ -213,6 +213,8 @@ def legend_inputs(world_dir: str) -> Optional[Dict[str, Any]]:
             road_kind=list(settle.get("road_kind") or []),
             railways=[np.asarray(row) for row in settle.get("railways") or []],
             railway_class=list(settle.get("railway_class") or []),
+            river_services=[np.asarray(row) for row in settle.get("river_services") or []],
+            river_service_direction=list(settle.get("river_service_direction") or []),
             sea_lanes=[np.asarray(row) for row in settle.get("sea_lanes") or []],
             sea_lane_drawn=list(settle.get("sea_lane_drawn") or []),
             sea_lane_names=list(settle.get("sea_lane_names") or []),
@@ -493,6 +495,8 @@ def _measure_marks(inputs, plates, windows, mark, ground_cells, *, projection) -
                      [{"type": "railway", "class": kind}])
         if any(_path_in(lane, window) for lane in getattr(settle, "sea_lanes", []) or []):
             mark("lines", "sea_lane", "Sea lane", plate, [{"type": "sea_lane"}])
+        if any(_path_in(svc, window) for svc in getattr(settle, "river_services", []) or []):
+            mark("lines", "river_service", "River service", plate, [{"type": "river_service"}])
         # The author's walls, each kind under its own symbol (world/walls.py).
         wall_kinds = list(getattr(settle, "wall_class", None) or [])
         for index, cells in enumerate(getattr(settle, "walls", None) or []):
@@ -860,6 +864,9 @@ def _draw_chip(image, draw, chip, width, height, seed, variants, palette):
     elif kind == "railway":
         from .route_kinds import pil_rail
         pil_rail(draw, span, chip.get("class") or "mainline", unit * 6.0)
+    elif kind == "river_service":
+        from .route_kinds import pil_river_service
+        pil_river_service(draw, span, unit * 6.0, direction="both")
     elif kind == "wall":
         from .route_kinds import pil_wall
         pil_wall(draw, span, chip.get("class") or "great_wall", unit * 6.0)

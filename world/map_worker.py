@@ -109,7 +109,9 @@ SHEET_FIELDS = {
               "lake_outlet", "lake_regime_id", "land", "names", "river_courses",
               "river_reaches", "rivers", "salt_pan"),
     "civ": ("cradles", "secondary", "suitability", "towns"),
-    "settlement": ("forts", "railway_class", "railways", "road_class", "road_kind", "roads",
+    "settlement": ("forts", "railway_class", "railways", "river_service_class",
+                   "river_service_direction", "river_service_reaches", "river_services",
+                   "road_class", "road_kind", "roads",
                    "sea_lanes", "wall_class", "wall_names", "wall_points",
                    # The author's canals and dams (world/canals.py, world/dams.py).
                    "canal_points", "dam_points", "reservoir_masks"),

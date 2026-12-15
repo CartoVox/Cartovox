@@ -81,6 +81,11 @@ def _route_extras(settlement: Any) -> dict:
         for key in ("railways", "railway_class", "railway_ends", "railway_drawn",
                     "railway_names"):
             out[key] = _plain(getattr(settlement, key, []) or [])
+    if getattr(settlement, "river_services", None):
+        for key in ("river_services", "river_service_class", "river_service_ends",
+                    "river_service_drawn", "river_service_names",
+                    "river_service_reaches", "river_service_direction"):
+            out[key] = _plain(getattr(settlement, key, []) or [])
     return out
 
 
@@ -253,6 +258,13 @@ def _saved_atlas_inputs(world_dir: str, quality: str = "") -> dict:
             railway_ends=list(settlement_source.get("railway_ends") or []),
             railway_drawn=list(settlement_source.get("railway_drawn") or []),
             railway_names=list(settlement_source.get("railway_names") or []),
+            river_services=[np.asarray(row) for row in settlement_source.get("river_services") or []],
+            river_service_class=list(settlement_source.get("river_service_class") or []),
+            river_service_ends=list(settlement_source.get("river_service_ends") or []),
+            river_service_drawn=list(settlement_source.get("river_service_drawn") or []),
+            river_service_names=list(settlement_source.get("river_service_names") or []),
+            river_service_reaches=list(settlement_source.get("river_service_reaches") or []),
+            river_service_direction=list(settlement_source.get("river_service_direction") or []),
             sea_lanes=[np.asarray(row) for row in settlement_source.get("sea_lanes") or []],
             sea_lane_drawn=list(settlement_source.get("sea_lane_drawn") or []),
             sea_lane_names=list(settlement_source.get("sea_lane_names") or []),

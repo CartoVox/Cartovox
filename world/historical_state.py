@@ -117,8 +117,10 @@ def _saved_route(raw):
     if not isinstance(properties, Mapping):
         raise ValueError('A route must contain properties')
     saved = {key: str(properties.get(key) or '')[:180] for key in
-             ('type', 'road_kind', 'route_class', 'name', 'source', 'origin', 'edit_id', 'source_fingerprint')
+             ('type', 'road_kind', 'route_class', 'name', 'source', 'origin', 'edit_id', 'source_fingerprint', 'direction')
              if key in properties}
+    if 'reaches' in properties and isinstance(properties['reaches'], list):
+        saved['reaches'] = [int(r) for r in properties['reaches'] if isinstance(r, (int, float)) and not isinstance(r, bool)]
     if 'endpoints' in properties:
         ends = properties['endpoints']
         if (not isinstance(ends, list) or len(ends) > 2
@@ -138,13 +140,14 @@ def _saved_route(raw):
 
 def _dated_route(target, name, kind, coordinates):
     from .line_geometry import line_geometry
-    from .route_kinds import RAIL_KINDS
+    from .route_kinds import RAIL_KINDS, RIVER_SERVICE_KINDS
     railway = kind in (*RAIL_KINDS, 'railway', 'steam', 'electric', 'maglev')
     sea = kind == 'sea_lane'
+    river_service = kind in (*RIVER_SERVICE_KINDS, 'river_service')
     return {'id': target, 'geometry': line_geometry(coordinates),
-            'properties': {'type': 'railway' if railway else 'Sea Lane' if sea else 'road',
-                           'name': name, 'road_kind': '' if railway or sea else kind or 'track',
-                           'route_class': 'mainline' if kind == 'railway' else kind or 'track'}}
+            'properties': {'type': 'railway' if railway else 'Sea Lane' if sea else 'River Service' if river_service else 'road',
+                           'name': name, 'road_kind': '' if railway or sea or river_service else kind or 'track',
+                           'route_class': 'mainline' if kind == 'railway' else 'river_service' if river_service else kind or 'track'}}
 
 
 def freeze_routes(world_dir, event):

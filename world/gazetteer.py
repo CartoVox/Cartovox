@@ -544,13 +544,19 @@ def _endpoint_index(world_dir, stamp):
         ends = props.get("endpoints") or []
         if len(ends) != 2:
             continue
-        for here, there in ((ends[0], ends[1]), (ends[1], ends[0])):
-            out.setdefault(str(here), []).append({
+        for index, (here, there) in enumerate(((ends[0], ends[1]), (ends[1], ends[0]))):
+            row = {
                 "to": str(there), "name": props.get("name"),
                 "kind": kind.replace('_', ' '),
                 "route_class": props.get("route_class"),
                 "length_km": _num(props.get("length_km")),
-            })
+            }
+            if kind == "river_service":
+                row["direction"] = str(props.get("direction") or "both")
+                row["reverse"] = bool(index == 1)
+                if isinstance(props.get("reaches"), list):
+                    row["reaches"] = list(props["reaches"])
+            out.setdefault(str(here), []).append(row)
     return out
 
 
@@ -2865,6 +2871,20 @@ def _travel_estimates(distance_km: float, routes: Iterable[dict], *,
         rows.insert(0, {"mode": "rail", "label": Text("by rail"),
                         "days": round(days, 1) if days < 10 else round(days),
                         "distance_km": round(railway["length_km"])})
+    river_service = next((row for row in routes if row.get("kind") == "river service"
+                          and row.get("length_km")), None)
+    if river_service is not None:
+        direction = str(river_service.get("direction") or "both")
+        reverse = bool(river_service.get("reverse"))
+        if direction == "both" or not reverse:
+            from .river_service import RIVER_SERVICE_SPEED_KM_DAY
+            pace = (RIVER_SERVICE_SPEED_KM_DAY["downstream"] if direction == "downstream"
+                    else RIVER_SERVICE_SPEED_KM_DAY["upstream"] if direction == "upstream"
+                    else RIVER_SERVICE_SPEED_KM_DAY["still"])
+            days = river_service["length_km"] / pace
+            rows.append({"mode": "riverboat", "label": Text("by river service"),
+                         "days": round(days, 1) if days < 10 else round(days),
+                         "distance_km": round(river_service["length_km"])})
     return rows
 
 
@@ -2875,8 +2895,8 @@ def _neighbours_for_settlement(world: _World, settlement: dict) -> List[dict]:
     every: Dict[str, List[dict]] = {}
     for row in world.routes_by_endpoint.get(settlement["id"], []):
         every.setdefault(row["to"], []).append(row)
-    # The row's headline route: the road or railway first, else the lane.
-    routes = {other: next((row for row in found if row["kind"] in ("road", "railway")), found[0])
+    # The row's headline route: the road, railway or river service first, else the lane.
+    routes = {other: next((row for row in found if row["kind"] in ("road", "railway", "river service")), found[0])
               for other, found in every.items()}
     ids = {row["id"].split(":", 1)[1] for row in rows}
     # Roads reach further than the nearest handful; a road's far end belongs here.
@@ -2900,9 +2920,13 @@ def _neighbours_for_settlement(world: _World, settlement: dict) -> List[dict]:
     for row in rows:
         other_id = row["id"].split(":", 1)[1]
         route = routes.get(other_id)
-        row["route"] = ({"kind": route["kind"], "name": route.get("name"),
-                         "route_class": route.get("route_class"), "length_km": route.get("length_km")}
-                        if route else None)
+        route_info = None
+        if route:
+            route_info = {"kind": route["kind"], "name": route.get("name"),
+                          "route_class": route.get("route_class"), "length_km": route.get("length_km")}
+            if route.get("kind") == "river service":
+                route_info["direction"] = route.get("direction") or "both"
+        row["route"] = route_info
         there = landmass.get(other_id)
         row["travel"] = _travel_estimates(
             row["distance_km"], every.get(other_id, []),

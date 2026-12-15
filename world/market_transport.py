@@ -5,13 +5,22 @@ import heapq
 from types import SimpleNamespace
 
 from .freshness import digest
+from .river_service import RIVER_SERVICE_COST_FACTOR
 from .transport_facts import read_transport_source, saved_grid, transport_records
 
 VERSION = 1
 # Cost is an index expressed in road-equivalent kilometres, not physical km.
 # Sea shipping retains the old 0.5 assumption. No uncalibrated rail discount
 # is introduced: an authored railway establishes access at the road cost rate.
+# River services enter at RIVER_SERVICE_COST_FACTOR (0.65) only when present,
+# preserving exact fingerprints on worlds without river services.
 COST_FACTORS = {"road": 1.0, "sea_lane": .5, "railway": 1.0}
+
+
+def _cost_factors_for(records):
+    if any(row.get("kind") == "river_service" for row in (records or ())):
+        return {**COST_FACTORS, "river_service": RIVER_SERVICE_COST_FACTOR}
+    return COST_FACTORS
 
 
 def saved_records(world_dir, names):
@@ -22,7 +31,8 @@ def saved_records(world_dir, names):
 
 
 def _network(records):
-    """Bidirectional edges by settlement, and the paths they were read from."""
+    """Edges by settlement (directed for one-way river services), and source records."""
+    factors = _cost_factors_for(records)
     network = {}
     source = []
     for row in records:
@@ -30,12 +40,14 @@ def _network(records):
             continue
         left, right = row["endpoints"]
         distance = float(row["length_km"])
-        cost = distance * COST_FACTORS[row["kind"]]
+        cost = distance * factors[row["kind"]]
         edge = (cost, distance, row["id"])
+        direction = row.get("direction", "both") if row["kind"] == "river_service" else "both"
         network.setdefault(left, []).append((right, *edge))
-        network.setdefault(right, []).append((left, *edge))
+        if direction == "both":
+            network.setdefault(right, []).append((left, *edge))
         source.append([row["id"], row["source_fingerprint"]])
-    return network, source
+    return network, source, factors
 
 
 def _cheapest(network, start, max_cost_km):
@@ -74,8 +86,8 @@ def connections(records, market_ids, max_cost_km):
     """
     if records is None:
         return None
-    network, source = _network(records)
-    fingerprint = digest({"version": VERSION, "paths": sorted(source), "cost_factors": COST_FACTORS})
+    network, source, factors = _network(records)
+    fingerprint = digest({"version": VERSION, "paths": sorted(source), "cost_factors": factors})
     market_ids = set(market_ids)
     out = {}
     for start in sorted(market_ids):
@@ -83,7 +95,7 @@ def connections(records, market_ids, max_cost_km):
         out[start] = {other: _path(*best[other]) for other in sorted(best) if other in market_ids}
     return {"version": VERSION, "fingerprint": fingerprint, "connections": out,
             "cost_units": "road-equivalent km", "distance_units": "km",
-            "cost_factors": COST_FACTORS,
+            "cost_factors": factors,
             "limits": "Bidirectional mapped paths; capacity, tariffs, border restrictions and off-road access are not modelled."}
 
 
@@ -96,7 +108,7 @@ def reach(records, starts, max_cost_km, targets=None):
     """
     if records is None:
         return None
-    network, _source = _network(records)
+    network, _source, _factors = _network(records)
     targets = None if targets is None else set(targets)
     out = {}
     for start in sorted(set(starts)):

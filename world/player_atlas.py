@@ -203,6 +203,10 @@ def player_inputs(inputs: Mapping[str, Any], campaign: Mapping[str, Any],
     if "railways" not in categories:
         changes.update(railways=[], railway_class=[], railway_ends=[], railway_drawn=[],
                        railway_names=[])
+    if "river_services" not in categories:
+        changes.update(river_services=[], river_service_class=[], river_service_ends=[],
+                       river_service_drawn=[], river_service_names=[],
+                       river_service_reaches=[], river_service_direction=[])
     if "sea_lanes" not in categories:
         changes.update(sea_lanes=[], sea_lane_ends=[], sea_lane_roles=[], sea_lane_drawn=[],
                        sea_lane_names=[])

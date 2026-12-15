@@ -171,7 +171,10 @@ READ: Dict[str, frozenset] = {
                                "land", "biome"}),
     "Fantasy": frozenset({"id_map", "intensity", "leylines", "regions"}),
     "Settlements": frozenset({"land", "realm", "realm_seats", "roads", "road_ends",
-                              "road_class", "road_kind", "railways", "walls", "canals",
+                              "road_class", "road_kind", "railways", "river_services",
+                              "river_service_ends", "river_service_reaches",
+                              "river_service_direction", "river_service_class",
+                              "walls", "canals",
                               "canal_mask", "sea_lanes",
                               "sea_lane_ends", "sea_lane_roles", "sea_lane_access", "forts", "realm_reach"}),
 }
@@ -2833,6 +2836,17 @@ def plate_reach_record(plate: Mapping[str, Any], grid: Any, cfg: Any, sim: Any,
         lines[kind] = sorted(
             ([cells, [row[index] if index < len(row) else None for row in rows_of]]
              for index, path in enumerate(getattr(settle, kind, None) or [])
+             for cells in [_cells_in(path, reach)] if cells is not None),
+            key=lambda line: (line[0].shape, line[0].tobytes(), repr(line[1])))
+    if getattr(settle, "river_services", None):
+        # Recorded river services, counted only when present so plates without
+        # river services keep the exact digest they had.
+        rs_extras = [list(getattr(settle, extra, None) or [])
+                     for extra in ("river_service_class", "river_service_names",
+                                   "river_service_reaches", "river_service_direction")]
+        lines["river_services"] = sorted(
+            ([cells, [row[index] if index < len(row) else None for row in rs_extras]]
+             for index, path in enumerate(settle.river_services)
              for cells in [_cells_in(path, reach)] if cells is not None),
             key=lambda line: (line[0].shape, line[0].tobytes(), repr(line[1])))
     if getattr(settle, "walls", None):

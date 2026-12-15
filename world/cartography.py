@@ -1032,7 +1032,7 @@ def authored_region_routes(source):
 
 def lore_records(source, layer):
     data = lore_overlay(source)
-    if layer in ("roads", "sea_lanes", "railways", "walls", "divisions"):
+    if layer in ("roads", "sea_lanes", "railways", "river_services", "walls", "divisions"):
         categories = (layer,)
         records = []
         for record in data["routes"]:
@@ -1099,6 +1099,7 @@ def routes(window, cache, layer):
                 window, cache[rails], (36, 32, 28, 235),
                 stroke_weight(window.plan["resolution"]["width"])
                 * style(window.plan, layer).get("width", 1) * 0.8, centres=False))
+        image = _river_services(window, cache, image, layer)
         image = _walls(window, cache, image, layer)
     return np.asarray(image)
 
@@ -1123,6 +1124,36 @@ def _ranked_roads(window, cache, weight):
         if cache[key].get(rank):
             image = Image.alpha_composite(image, _draw_polylines(
                 window, cache[key][rank], (142, 92, 52, 220), weight * scale, centres=False))
+    return image
+
+
+def _river_services(window, cache, image, layer):
+    """Recorded navigable river services ride with the routes layer, each a
+    dashed teal navigation line with directional chevrons; a sheet with none
+    is left untouched."""
+    from .render_studio import _draw_polylines, sheet_factors, stroke_weight
+    from .route_kinds import PIL_RIVER_SERVICE_HALO, PIL_RIVER_SERVICE_INK, river_service_chevrons
+    key = ("saved_routes", "river_services")
+    if key not in cache:
+        cache[key] = [(str(record.get("direction") or "both"),
+                       _cell_lines(window.source, record["segments"]))
+                      for record in lore_records(window.source, "river_services")]
+    if not cache[key]:
+        return image
+    fx = sheet_factors(window.plan)[0]
+    unit_px = (stroke_weight(window.plan["resolution"]["width"])
+               * style(window.plan, layer).get("width", 1) * 1.1)
+    unit = unit_px / max(fx, 1e-9)
+    for direction, lines in cache[key]:
+        image = Image.alpha_composite(image, _draw_polylines(
+            window, lines, PIL_RIVER_SERVICE_HALO, max(2, int(round(unit_px * 1.8))), centres=False))
+        image = Image.alpha_composite(image, _draw_polylines(
+            window, lines, PIL_RIVER_SERVICE_INK, max(1, int(round(unit_px * 1.0))), centres=False))
+        chevrons = [np.array([a, b]) for cells in lines
+                    for a, b in river_service_chevrons(cells, unit * 8.0, unit * 2.2, direction)]
+        if chevrons:
+            image = Image.alpha_composite(image, _draw_polylines(
+                window, chevrons, PIL_RIVER_SERVICE_INK, max(1, int(round(unit_px * 0.85))), centres=False))
     return image
 
 

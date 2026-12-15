@@ -638,6 +638,17 @@ class Settlements:
         self.railway_ends = []
         self.railway_drawn = []
         self.railway_names = []
+        # Navigable river services (ES-1 Part R, world/river_service.py):
+        # never generated, never modify the physical river; keyed by ordered
+        # connected navigable reaches, direction and two recorded landings.
+        self.author_river_services = []
+        self.river_services = []
+        self.river_service_class = []
+        self.river_service_ends = []
+        self.river_service_drawn = []
+        self.river_service_names = []
+        self.river_service_reaches = []
+        self.river_service_direction = []
         # Walls the author drew (the Sculptor's Wall tool, world/walls.py):
         # not routes, laid exactly as drawn over sea and land. Parallel
         # lists: the cells under each, the line as drawn, its kind, the edit
@@ -998,6 +1009,135 @@ class Settlements:
             self.railway_ends.append(ends)
             self.railway_drawn.append(key)
             self.railway_names.append(str(rail.get("name") or "").strip() or None)
+            built.append(path)
+        return built
+
+    def build_author_river_services(self):
+        """Navigable river services drawn by the author or accepted from ES-1.
+
+        Keyed by ordered, connected navigable reaches, direction and two
+        recorded landings. The physical river is never modified.
+        """
+        from .river_service import (
+            DEFAULT_LANDING_CELLS,
+            RIVER_SERVICE_DIRECTIONS,
+            build_river_network,
+            find_river_service_path,
+            validate_river_service_record,
+        )
+        from .route_kinds import river_service_kind
+
+        self.river_services = []
+        self.river_service_class = []
+        self.river_service_ends = []
+        self.river_service_drawn = []
+        self.river_service_names = []
+        self.river_service_reaches = []
+        self.river_service_direction = []
+        services = list(getattr(self, "author_river_services", None) or [])
+        if not services:
+            return []
+
+        places = {role: (int(row), int(col)) for role, row, col, _rec in self._author_road_places()}
+        network = build_river_network(
+            self.hyd, self.g,
+            places=places,
+            land=self.land,
+            lake=getattr(self.hyd, "lake", None),
+            elevation=getattr(self.hyd, "elevation", None),
+            discharge_mean=getattr(self.hyd, "discharge_mean_m3s", None),
+            discharge_min=getattr(self.hyd, "discharge_min_m3s", None),
+            channel_receiver=getattr(self.hyd, "channel_receiver", None),
+        )
+        results = getattr(self, "author_road_results", None)
+        if results is None:
+            results = {}
+            self.author_road_results = results
+
+        def _snap_lonlat_to_place(lon, lat):
+            row = int(np.clip(round((90.0 - float(lat)) * self.g.h / 180.0 - 0.5), 0, self.g.h - 1))
+            col = int(round((float(lon) + 180.0) * self.g.w / 360.0 - 0.5)) % self.g.w
+            best = None
+            for role, (pr, pc) in places.items():
+                dr = abs(pr - row)
+                dc = abs(pc - col)
+                if not getattr(self.g, "plane", False) or getattr(self.g, "wraps", False):
+                    dc = min(dc, self.g.w - dc)
+                d = max(dr, dc)
+                if d <= DEFAULT_LANDING_CELLS + 2 and (best is None or d < best[0]):
+                    best = (d, role)
+            return best[1] if best is not None else None
+
+        built = []
+        for svc in services:
+            key = str(svc.get("id") or "")
+            direction = str(svc.get("direction") or "both").strip().lower()
+            if direction not in RIVER_SERVICE_DIRECTIONS:
+                results[key] = {"status": "rejected", "kind": "river_service",
+                                "reason": f"invalid direction {direction!r}"}
+                continue
+            ends = [str(e).strip() if e else "" for e in (svc.get("ends") or [])][:2]
+            pts = list(svc.get("points") or [])
+            if len(ends) < 2 or not ends[0] or not ends[1]:
+                if len(pts) >= 2:
+                    ends = [_snap_lonlat_to_place(pts[0][0], pts[0][1]) or "",
+                            _snap_lonlat_to_place(pts[-1][0], pts[-1][1]) or ""]
+            if len(ends) != 2 or not ends[0] or not ends[1] or ends[0] == ends[1]:
+                results[key] = {"status": "rejected", "kind": "river_service",
+                                "reason": "river service requires two distinct recorded landings"}
+                continue
+            if ends[0] not in places or ends[1] not in places:
+                results[key] = {"status": "rejected", "kind": "river_service",
+                                "reason": "unknown settlement landing"}
+                continue
+
+            explicit_reaches = [int(r) for r in (svc.get("reaches") or [])]
+            if explicit_reaches:
+                issues = validate_river_service_record(
+                    {"endpoints": ends, "reaches": explicit_reaches, "direction": direction},
+                    network, places=places,
+                )
+                if issues:
+                    results[key] = {"status": "rejected", "kind": "river_service",
+                                    "reason": "; ".join(issues)}
+                    continue
+                # Assemble contiguous cell path along the validated explicit reaches.
+                ok, _err, rdirs = network.are_reaches_connected(
+                    explicit_reaches, direction=direction, navigable_only=True)
+                if not ok:
+                    results[key] = {"status": "rejected", "kind": "river_service",
+                                    "reason": "reaches are not connected in requested direction"}
+                    continue
+                from .river_service import _append_cells
+                cells_acc = [places[ends[0]]]
+                for rid, rdir in zip(explicit_reaches, rdirs):
+                    reach = network.reaches[rid]
+                    seq = reach.cells if rdir == "downstream" else reach.cells[::-1]
+                    _append_cells(cells_acc, seq, network, is_lake_bridge=True)
+                _append_cells(cells_acc, [places[ends[1]]], network)
+                path = np.asarray(cells_acc, dtype=int)
+                reaches_used = explicit_reaches
+            else:
+                solved = find_river_service_path(network, ends[0], ends[1], direction=direction)
+                if not solved.ok:
+                    results[key] = {"status": "rejected", "kind": "river_service",
+                                    "reason": solved.detail or solved.reason}
+                    continue
+                path = np.asarray(solved.cells, dtype=int)
+                reaches_used = list(solved.reaches)
+
+            self.river_services.append(path)
+            self.river_service_class.append(river_service_kind(svc.get("road_class")))
+            self.river_service_ends.append(list(ends))
+            self.river_service_drawn.append(key or None)
+            self.river_service_names.append(str(svc.get("name") or "").strip() or None)
+            self.river_service_reaches.append(reaches_used)
+            self.river_service_direction.append(direction)
+            results[key] = {
+                "status": "applied", "kind": "river_service",
+                "ends": list(ends), "reaches": reaches_used,
+                "direction": direction, "cells": len(path),
+            }
             built.append(path)
         return built
 
@@ -2622,6 +2762,7 @@ class Settlements:
     def run(self):
         self.build_routes()
         self.build_author_railways()
+        self.build_author_river_services()
         from .walls import lay_walls
         lay_walls(self)
         from .canals import lay_canals

@@ -19,7 +19,12 @@ from .feature_routes import ROUTE_LISTS
 from .line_geometry import cell_centres
 from .transport_facts import read_transport_source, transport_records
 
-KINDS = {"roads": "road", "sea_lanes": "sea_lane", "railways": "railway"}
+KINDS = {
+    "roads": "road",
+    "sea_lanes": "sea_lane",
+    "railways": "railway",
+    "river_services": "river_service",
+}
 
 
 def read_routes(world_dir, *, summary=None, shape=None, radius_km=None):
@@ -75,9 +80,13 @@ def routes_from_settlement(settlement, names, grid):
     for row in records:
         points = np.asarray(getattr(settlement, paths[row["kind"]])[row["index"]], float)
         line = cell_centres(grid, points)
+        extra = {}
+        if row["kind"] == "river_service":
+            extra["reaches"] = list(row.get("reaches") or [])
+            extra["direction"] = str(row.get("direction") or "both")
         out.append({key: row[key] for key in ("id", "name", "endpoints", "source")}
                    | {"category": categories[row["kind"]], "segments": [line.tolist()],
-                      "evidence_source": "transport_source.json"})
+                      "evidence_source": "transport_source.json", **extra})
     return out
 
 
@@ -170,6 +179,44 @@ def project_routes(ground, routes):
                         costs = {'edge_km': [length]}
                     out.append({"id": route.get("id"), "name": route.get("name") or "a recorded sea lane",
                                 "parcels": chain, "line": lines[0], "kind": kind, **costs})
+                    record["pieces"] = 1
+        elif kind == "river_service":
+            ends = record["endpoints"]
+            if len(ends) != 2 or any(role not in parcel_of for role in ends):
+                record["omitted_reason"] = "Both river landings must have recorded settlement IDs and history parcels."
+            elif len(lines) != 1:
+                record["omitted_reason"] = "Disconnected river-service geometry cannot prove an end-to-end river corridor."
+            else:
+                chain, lengths = (_land_chain(ground, lines[0], costs=True) if measure
+                                  else (_land_chain(ground, lines[0]), None))
+                start_p, end_p = parcel_of[ends[0]], parcel_of[ends[1]]
+                if not chain or chain[0] != start_p:
+                    chain = [start_p, *chain]
+                    if lengths is not None and len(chain) >= 2:
+                        from .history_ground import gc_km
+                        d0 = float(gc_km(ground.lat[start_p], ground.lon[start_p],
+                                         ground.lat[chain[1]], ground.lon[chain[1]], ground.radius_km))
+                        lengths = [d0, *lengths]
+                if chain[-1] != end_p:
+                    chain = [*chain, end_p]
+                    if lengths is not None and len(chain) >= 2:
+                        from .history_ground import gc_km
+                        d1 = float(gc_km(ground.lat[chain[-2]], ground.lon[chain[-2]],
+                                         ground.lat[end_p], ground.lon[end_p], ground.radius_km))
+                        lengths = [*lengths, d1]
+                if len(chain) < 2 or (len(chain) == 2 and chain[0] == chain[1]):
+                    record["omitted_reason"] = "Both river landings fall in the same history parcel."
+                else:
+                    out.append({
+                        "id": route.get("id"),
+                        "name": route.get("name") or "a recorded river service",
+                        "parcels": chain,
+                        "line": lines[0],
+                        "kind": kind,
+                        "direction": str(route.get("direction") or "both"),
+                        "reaches": [int(r) for r in (route.get("reaches") or [])],
+                        **({"edge_km": lengths} if lengths is not None else {}),
+                    })
                     record["pieces"] = 1
         else:
             for i, line in enumerate(lines):

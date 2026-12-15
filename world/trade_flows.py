@@ -20,7 +20,8 @@ import os
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 #: route-id prefix -> the transport source's list of courses
-ROUTE_LISTS = (("road_", "roads"), ("sea_lane_", "sea_lanes"), ("railway_", "railways"))
+ROUTE_LISTS = (("road_", "roads"), ("sea_lane_", "sea_lanes"), ("railway_", "railways"),
+               ("river_service_", "river_services"))
 MAX_POINTS = 160
 WORD_ORDER = {"cheap": 0, "fair": 1, "dear": 2, "rare": 3}
 

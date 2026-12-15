@@ -112,9 +112,28 @@ def validate_transport_source(source):
             for role in pair:
                 if role is not None and role != "" and (not isinstance(role, str) or role not in cities):
                     raise MissingSettlementLabel(f"Saved {kind} endpoint names an unsaved settlement: {role!r}")
-    for key in ("road_class", "road_kind", "railway_class"):
+    for key in ("road_class", "road_kind", "railway_class",
+                "river_service_class", "river_service_reaches", "river_service_direction"):
         if key in settlement and not isinstance(settlement[key], list):
             raise ValueError(f"Saved transport {key} must be a list")
+    if "river_services" in settlement:
+        from .river_service import RIVER_SERVICE_DIRECTIONS
+        r_paths = settlement.get("river_services") or []
+        r_ends = settlement.get("river_service_ends") or []
+        r_reaches = settlement.get("river_service_reaches") or []
+        r_dirs = settlement.get("river_service_direction") or []
+        for idx in range(len(r_paths)):
+            pair = r_ends[idx] if idx < len(r_ends) else None
+            if (not isinstance(pair, list) or len(pair) != 2
+                    or not pair[0] or not pair[1] or pair[0] == pair[1]):
+                raise ValueError(f"Saved river_service {idx + 1} must record two distinct landings")
+            reaches = r_reaches[idx] if idx < len(r_reaches) else None
+            if (not isinstance(reaches, list) or not reaches
+                    or any(type(item) is not int or item < 0 for item in reaches)):
+                raise ValueError(f"Saved river_service {idx + 1} must record ordered navigable reach ids")
+            direction = r_dirs[idx] if idx < len(r_dirs) else "both"
+            if direction not in RIVER_SERVICE_DIRECTIONS:
+                raise ValueError(f"Saved river_service {idx + 1} has invalid direction: {direction!r}")
     from .transport_integrity import native_route_issues
     issues, _counts = native_route_issues(source)
     if issues:
@@ -127,12 +146,23 @@ def write_transport_source(world_dir, settlement, grid, names):
     from pathlib import Path
     from .manifest import atomic_write_json
     payload = {}
-    for _kind, path_key, role_key, drawn_key, name_key in ROUTE_LISTS:
+    has_river_services = bool(getattr(settlement, "river_services", None))
+    for kind, path_key, role_key, drawn_key, name_key in ROUTE_LISTS:
+        if kind == "river_service" and not has_river_services:
+            continue
         payload[path_key] = [np.asarray(path).tolist() for path in getattr(settlement, path_key, []) or []]
         for key in (role_key, drawn_key, name_key):
             payload[key] = list(getattr(settlement, key, []) or [])
     for key in ("road_class", "road_kind", "railway_class"):
         payload[key] = list(getattr(settlement, key, []) or [])
+    if has_river_services:
+        payload["river_service_class"] = list(getattr(settlement, "river_service_class", []) or [])
+        payload["river_service_reaches"] = [
+            [int(r) for r in row] for row in (getattr(settlement, "river_service_reaches", []) or [])
+        ]
+        payload["river_service_direction"] = [
+            str(d or "both") for d in (getattr(settlement, "river_service_direction", []) or [])
+        ]
     if getattr(settlement, "routing_model", None) is not None:
         payload["routing_model"] = settlement.routing_model
         if getattr(settlement, "road_network_model", None) is not None:
@@ -168,7 +198,7 @@ def write_transport_source(world_dir, settlement, grid, names):
     atomic_write_json(str(Path(world_dir) / "transport_source.json"), source)
 
 
-_NOUN = {"road": "road", "sea_lane": "passage", "railway": "railway"}
+_NOUN = {"road": "road", "sea_lane": "passage", "railway": "railway", "river_service": "river service"}
 _NAME_KEY = {kind: key for kind, *_, key in ROUTE_LISTS}
 
 
@@ -194,6 +224,8 @@ def transport_records(settlement, names, *, grid=None) -> list[dict]:
         paths = list(getattr(settlement, path_key, []) or [])
         ends = list(getattr(settlement, role_key, []) or [])
         drawn = list(getattr(settlement, drawn_key, []) or [])
+        svc_reaches = list(getattr(settlement, "river_service_reaches", []) or []) if kind == "river_service" else []
+        svc_dirs = list(getattr(settlement, "river_service_direction", []) or []) if kind == "river_service" else []
         drawn_number = 0
         for index, path in enumerate(paths):
             edit = drawn[index] if index < len(drawn) else None
@@ -220,19 +252,29 @@ def transport_records(settlement, names, *, grid=None) -> list[dict]:
                 name = drawn_road_name(label, pair, cities, drawn_number, kind)
             else:
                 name = f"{_NOUN[kind].capitalize()} {index + 1}"
+            fp_meta: dict = {"kind": kind, "ends": pair,
+                             "radius_km": float(grid.radius_km), "grid": [int(grid.h), int(grid.w)]}
+            extra_row: dict = {}
+            if kind == "river_service":
+                reaches = [int(r) for r in (svc_reaches[index] if index < len(svc_reaches) else [])]
+                direction = str(svc_dirs[index] if index < len(svc_dirs) else "both")
+                fp_meta["reaches"] = reaches
+                fp_meta["direction"] = direction
+                extra_row["reaches"] = reaches
+                extra_row["direction"] = direction
             fingerprint = hashlib.sha256()
             fingerprint.update(np.asarray(points, dtype="<f8").tobytes())
-            fingerprint.update(json.dumps({"kind": kind, "ends": pair,
-                "radius_km": float(grid.radius_km), "grid": [int(grid.h), int(grid.w)]},
-                sort_keys=True).encode())
+            fingerprint.update(json.dumps(fp_meta, sort_keys=True).encode())
             rows.append({
                 "id": f"{kind}_{index + 1}", "kind": kind, "index": index,
                 "name": name, "endpoints": pair, "connection_known": known,
                 "origin": cities.get(pair[0]) if len(pair) == 2 else None,
                 "destination": cities.get(pair[1]) if len(pair) == 2 else None,
                 "length_km": round(route_length_km(grid, points), 1),
-                "source": "author" if edit or kind == "railway" else "simulation", "edit_id": str(edit) if edit else None,
+                "source": "author" if edit or kind in ("railway", "river_service") else "simulation",
+                "edit_id": str(edit) if edit else None,
                 "source_fingerprint": fingerprint.hexdigest(),
+                **extra_row,
             })
     return rows
 
@@ -261,6 +303,15 @@ def transport_features(settlement, names, *, grid) -> list[dict]:
         elif kind == "railway":
             properties.update(type="Railway", route_class=rails[index] if index < len(rails) else "mainline",
                               source="author")
+        elif kind == "river_service":
+            svc_classes = list(getattr(settlement, "river_service_class", []) or [])
+            properties.update(
+                type="River Service",
+                route_class=svc_classes[index] if index < len(svc_classes) else "river_service",
+                direction=row.get("direction") or "both",
+                reaches=list(row.get("reaches") or []),
+                source="author",
+            )
         else:
             properties.update(type="Sea Lane", route_class="sea_lane")
         if row["edit_id"]:
@@ -286,6 +337,8 @@ def transport_kind(row):
         return "sea_lane"
     if kind == "railway":
         return "railway"
+    if kind == "riverservice":
+        return "river_service"
     if "road" in kind or "highway" in kind:
         return "road"
     return None

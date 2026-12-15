@@ -1933,6 +1933,11 @@ class _SheetInk:
         for segment in _civilization_route_segments(grid, path):
             pil_rail(self.draw, self._points(segment), kind, 9.0 * self.unit * self.ss)
 
+    def river_service(self, grid, path, direction="both"):
+        from .route_kinds import pil_river_service
+        for segment in _civilization_route_segments(grid, path):
+            pil_river_service(self.draw, self._points(segment), 9.0 * self.unit * self.ss, direction=direction)
+
     def wall(self, run, kind):
         from .route_kinds import pil_wall
         pil_wall(self.draw, self._points(run), kind, 9.0 * self.unit * self.ss)
@@ -2022,6 +2027,10 @@ def _sheet_routes(ink, grid, settlement, road_styles, lane_style):
     lines = list(getattr(settlement, "railway_class", []) or [])
     for index, route in enumerate(getattr(settlement, "railways", []) or []):
         ink.railway(grid, route, rail_kind(lines[index] if index < len(lines) else None))
+    service_dirs = list(getattr(settlement, "river_service_direction", []) or [])
+    for index, route in enumerate(getattr(settlement, "river_services", []) or []):
+        direction = service_dirs[index] if index < len(service_dirs) else "both"
+        ink.river_service(grid, route, direction)
     walls = list(getattr(settlement, "wall_class", []) or [])
     for index, points in enumerate(getattr(settlement, "wall_points", []) or []):
         kind = wall_kind(walls[index] if index < len(walls) else None)

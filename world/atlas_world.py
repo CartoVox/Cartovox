@@ -163,7 +163,8 @@ def routes(root, metadata, sheet):
     width, height = grid.get('width', 0), grid.get('height', 0)
     strokes = []
     paths = []
-    for kind, color in (('roads', '#bb8855'), ('sea_lanes', '#569db7'), ('railways', '#777777')):
+    for kind, color in (('roads', '#bb8855'), ('sea_lanes', '#569db7'), ('railways', '#777777'),
+                        ('river_services', '#1f8ea3')):
         for index, path in enumerate(values.get(kind) or []):
             if width and height:
                 paths.append((kind, color, [(90-(row+.5)*180/height, -180+(col+.5)*360/width) for row,col in path]))
@@ -171,12 +172,12 @@ def routes(root, metadata, sheet):
         features = read_json(str(root/'world_features.geojson'), {}) or {}
         for feature in features.get('features', []):
             kind = str((feature.get('properties') or {}).get('type') or '').lower()
-            if not any(value in kind for value in ('road', 'sea lane', 'railway')):
+            if not any(value in kind for value in ('road', 'sea lane', 'railway', 'river service')):
                 continue
             geometry = feature.get('geometry') or {}
             lines = [geometry.get('coordinates') or []] if geometry.get('type') == 'LineString' else geometry.get('coordinates') or []
             for line in lines:
-                paths.append((kind, '#569db7' if 'sea' in kind else '#bb8855', [(lat,lon) for lon,lat in line]))
+                paths.append((kind, '#1f8ea3' if 'river service' in kind else '#569db7' if 'sea' in kind else '#bb8855', [(lat,lon) for lon,lat in line]))
     for index,(kind,color,path) in enumerate(paths):
         segment = []
         def flush():

@@ -68,22 +68,30 @@ def _endpoint_roles(paths, saved_roles, roles, places, width, *, infer=True):
 DRAWN_ROAD_PREFIX = "settlement:road:drawn:"
 DRAWN_SEA_LANE_PREFIX = "settlement:sea_lane:drawn:"
 DRAWN_RAILWAY_PREFIX = "settlement:railway:drawn:"
+DRAWN_RIVER_SERVICE_PREFIX = "settlement:river_service:drawn:"
 #: The saved settlement's per-route lists for each kind: paths, ends, the
 #: author edit each came from, and the author's names.
 ROUTE_LISTS = (("road", "roads", "road_ends", "road_drawn", "road_names"),
                ("sea_lane", "sea_lanes", "sea_lane_roles", "sea_lane_drawn", "sea_lane_names"),
-               ("railway", "railways", "railway_ends", "railway_drawn", "railway_names"))
+               ("railway", "railways", "railway_ends", "railway_drawn", "railway_names"),
+               ("river_service", "river_services", "river_service_ends",
+                "river_service_drawn", "river_service_names"))
 
 
 def route_classes(settlement: Mapping[str, Any], kind: str) -> list:
     """Each saved route's kind on the ground: a road's kind (its rank where
-    the world saved no kinds), a railway's line, ``sea_lane`` for a lane."""
-    from .route_kinds import kinds_of, rail_kind
+    the world saved no kinds), a railway's line, ``sea_lane`` for a lane,
+    or ``river_service`` for a navigable river service."""
+    from .route_kinds import kinds_of, rail_kind, river_service_kind
     if kind == "road":
         return kinds_of(list(settlement.get("road_class") or []),
                         settlement.get("road_kind"))
     if kind == "railway":
         return [rail_kind(value) for value in settlement.get("railway_class") or []]
+    if kind == "river_service":
+        saved = list(settlement.get("river_service_class") or [])
+        count = len(settlement.get("river_services") or [])
+        return [river_service_kind(saved[i] if i < len(saved) else None) for i in range(count)]
     return ["sea_lane"] * len(settlement.get("sea_lanes") or [])
 
 
@@ -164,6 +172,8 @@ def _transport_routes(world_dir: str, shape: tuple[int, int] | None) -> list[dic
         drawn = list(settlement.get(drawn_key) or [])
         given = list(settlement.get(name_key) or [])
         classes = route_classes(settlement, kind)
+        svc_reaches = list(settlement.get("river_service_reaches") or []) if kind == "river_service" else []
+        svc_dirs = list(settlement.get("river_service_direction") or []) if kind == "river_service" else []
         for index, path in enumerate(paths):
             if compact is not None and (kind, index) not in fact_names:
                 continue  # Empty/one-point records do not establish a line.
@@ -171,6 +181,10 @@ def _transport_routes(world_dir: str, shape: tuple[int, int] | None) -> list[dic
             if not edit_id:
                 continue
             ends = saved_roles[index] if index < len(saved_roles) else []
+            extra = {}
+            if kind == "river_service":
+                extra["reaches"] = [int(r) for r in (svc_reaches[index] if index < len(svc_reaches) else [])]
+                extra["direction"] = str(svc_dirs[index] if index < len(svc_dirs) else "both")
             result.append({
                 "id": f"settlement:{kind}:drawn:{edit_id}",
                 "kind": kind,
@@ -182,6 +196,7 @@ def _transport_routes(world_dir: str, shape: tuple[int, int] | None) -> list[dic
                 "number": sum(1 for key in drawn[:index + 1] if key),
                 "endpoint_basis": "recorded",
                 "source_name": fact_names.get((kind, index)),
+                **extra,
             })
         keep = [index for index in range(len(paths))
                 if not (index < len(drawn) and drawn[index])
@@ -196,6 +211,10 @@ def _transport_routes(world_dir: str, shape: tuple[int, int] | None) -> list[dic
             if not pair[0] or not pair[1] or pair[0] == pair[1]:
                 continue
             canonical = tuple(sorted(pair))
+            extra = {}
+            if kind == "river_service":
+                extra["reaches"] = [int(r) for r in (svc_reaches[index] if index < len(svc_reaches) else [])]
+                extra["direction"] = str(svc_dirs[index] if index < len(svc_dirs) else "both")
             result.append({
                 "id": f"settlement:{kind}:{canonical[0]}~{canonical[1]}",
                 "kind": kind,
@@ -204,6 +223,7 @@ def _transport_routes(world_dir: str, shape: tuple[int, int] | None) -> list[dic
                 "path": np.asarray(path, dtype=int),
                 "endpoint_basis": "recorded" if isinstance(explicit, (list, tuple)) and len(explicit) == 2 else "legacy_inferred",
                 "source_name": fact_names.get((kind, index)),
+                **extra,
             })
     return result
 

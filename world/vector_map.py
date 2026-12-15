@@ -135,6 +135,7 @@ LAYERS: Tuple[Tuple[str, str, bool], ...] = (
     ("winds", "Prevailing winds", False),
     ("routes", "Roads and sea lanes", True),
     ("railways", "Railways", True),
+    ("river_services", "River services", True),
     ("walls", "Walls", True),
     ("graticule", "Graticule", True),
     ("settlements", "Settlements", True),
@@ -1874,6 +1875,24 @@ class _Builder:
                 out.append(Lines(self.ids(f"{name} teeth"), f"{name} teeth", teeth, ink,
                                  round(unit * tooth, 3), opacity=0.95, cap="butt"))
             return out
+        if feature == "river_service":
+            from .route_kinds import RIVER_SERVICE_HALO, RIVER_SERVICE_INK, river_service_chevrons
+            direction = kind if kind in ("both", "downstream", "upstream") else "both"
+            unit = self.width_of(0.8)
+            dash = (round(3.6 * self.scale ** 0.6, 3), round(1.8 * self.scale ** 0.6, 3))
+            out = [
+                Lines(self.ids(f"{name} halo"), f"{name} halo", sheet, RIVER_SERVICE_HALO,
+                      round(unit * 1.9, 3), opacity=0.75, cap="round"),
+                Lines(self.ids(name), name, sheet, RIVER_SERVICE_INK, round(unit * 0.95, 3),
+                      opacity=0.95, dash=dash, cap="round", exact_dash=True),
+            ]
+            chevrons = [np.array([start, end]) for piece in sheet
+                        for start, end in river_service_chevrons(piece, max(6.0, unit * 12.0),
+                                                                 max(1.8, unit * 2.8), direction)]
+            if chevrons:
+                out.append(Lines(self.ids(f"{name} chevrons"), f"{name} chevrons", chevrons,
+                                 RIVER_SERVICE_INK, round(unit * 0.8, 3), opacity=0.92, cap="round"))
+            return out
         if feature == "railway":
             line, tie, length, gap = RAIL_SYMBOL.get(kind, RAIL_SYMBOL["mainline"])
             return [Lines(self.ids(name), name, sheet, RAIL_INK, self.width_of(line * 0.5),
@@ -1917,6 +1936,39 @@ class _Builder:
         if keyed:
             self.legend(layer, [(f"route:railway:{kind}", "", RAIL_KIND_LABELS[kind])
                                 for kind in RAIL_KINDS if kind in keyed])
+        return layer
+
+    def river_services(self) -> Layer:
+        """Recorded navigable river services: haloed teal dashed line with chevrons."""
+        from .feature_routes import drawn_road_name, saved_routes
+        from .render import _chaikin
+        layer = Layer(self.ids("River services"), "River services")
+        try:
+            routes = [route for route in saved_routes(self.world_dir, self.shape)
+                      if route["kind"] == "river_service"]
+        except (OSError, ValueError, KeyError):
+            routes = []
+        if not routes:
+            return layer
+        cities = self.names.get("cities") if isinstance(self.names.get("cities"), dict) else {}
+        drawn_any = False
+        for route in routes:
+            cells = np.asarray(route["path"], dtype=np.float64).reshape(-1, 2)
+            if len(cells) < 2:
+                continue
+            degrees = _chaikin(unwrap_longitudes(cell_degrees(cells[:, 1], cells[:, 0], self.shape)),
+                               rounds=2) if len(cells) > 2 else unwrap_longitudes(
+                                   cell_degrees(cells[:, 1], cells[:, 0], self.shape))
+            sheet = self.lens.lines([degrees])
+            if not sheet:
+                continue
+            direction = str(route.get("direction") or "both")
+            name = "River service: " + drawn_road_name(route.get("name"), route.get("roles"), cities,
+                                                       int(route.get("number") or 1), "river_service")
+            layer.items.extend(self.route_lines(name, sheet, "river_service", direction))
+            drawn_any = True
+        if drawn_any:
+            self.legend(layer, [("route:river_service:both", "", "River service")])
         return layer
 
     def walls(self) -> Layer:
@@ -3785,7 +3837,7 @@ class _Builder:
             "lakes": self.lakes, "realm-fills": self.realm_fills,
             "realm-borders": self.realm_borders, "contours": self.contours,
             "coastline": self.coastline, "rivers": self.rivers, "routes": self.routes,
-            "railways": self.railways, "walls": self.walls,
+            "railways": self.railways, "river_services": self.river_services, "walls": self.walls,
             "graticule": self.graticule, "settlements": self.settlements,
             "places-of-power": self.places_of_power, "pins": self.pins,
             "harbours": self.harbours,

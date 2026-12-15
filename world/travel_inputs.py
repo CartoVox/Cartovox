@@ -111,10 +111,19 @@ def _dated_places(history) -> Tuple[list, bool]:
     supports and the realm it stood in, and whether the year has a railway."""
     places = [dict(row) for row in history.places.values() if row.get("presence") != "absent"]
     railed = any(str((row.get("properties") or {}).get("type") or '').lower() == "railway" for row in history.routes)
+    service_ends = set()
+    for row in history.routes:
+        props = row.get("properties") or {}
+        if str(props.get("type") or "").casefold() == "river service":
+            for end in props.get("endpoints") or ():
+                if end:
+                    service_ends.add(str(end))
     for row in places:
         row["modes"] = [mode for mode in row.get("modes", LAND_COSTS) if mode != "rail"]
         if railed:
             row["modes"].append("rail")
+        if row.get("id") in service_ends and "riverboat" not in row["modes"]:
+            row["modes"].append("riverboat")
         row["realm"] = history.place_facts(row["id"]).get("realm")
     return places, railed
 
@@ -174,6 +183,7 @@ def _current_places(world_dir: str, town_limit, wanted) -> Tuple[list, bool]:
     realm_names = names.get("realms") or {}
 
     railed = _has_railways(world_dir)
+    service_ends = _river_service_endpoints(world_dir)
     ringed = _rim_transit(world_dir)
     # The summary's settlement rows carry no realm; the saved territory does.
     realm_map = None
@@ -226,7 +236,7 @@ def _current_places(world_dir: str, town_limit, wanted) -> Tuple[list, bool]:
             modes.append("ship")
         if railed:
             modes.append("rail")
-        if boat_water is not None and _cell_flag(boat_water, row):
+        if (boat_water is not None and _cell_flag(boat_water, row)) or place_id in service_ends:
             modes.append("riverboat")
         # Any town may walk to a portal; whether one is in reach is the
         # journey's to say (world/travel.py).
@@ -264,3 +274,16 @@ def _has_railways(world_dir: str) -> bool:
     from .transport_facts import saved_transport_features
     return any(str((feature.get("properties") or {}).get("type") or "").casefold() == "railway"
                for feature in saved_transport_features(world_dir))
+
+
+def _river_service_endpoints(world_dir: str) -> set:
+    """Settlement roles served by a recorded river service."""
+    from .transport_facts import saved_transport_features
+    ends = set()
+    for feature in saved_transport_features(world_dir):
+        props = feature.get("properties") or {}
+        if str(props.get("type") or "").casefold() == "river service":
+            for end in props.get("endpoints") or ():
+                if end:
+                    ends.add(str(end))
+    return ends

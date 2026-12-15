@@ -434,7 +434,8 @@ def border_lines(labels: np.ndarray, ground: np.ndarray) -> List[List[List[float
 # ---------------------------------------------------------------------------
 
 #: The world's route categories laid again, and the kind of route each is.
-ROUTE_CATEGORIES = {"roads": "road", "railways": "railway", "sea_lanes": "sea_lane"}
+ROUTE_CATEGORIES = {"roads": "road", "railways": "railway", "sea_lanes": "sea_lane",
+                    "river_services": "river_service"}
 
 
 def _fine_point(frame, lat: float, lon: float) -> Tuple[float, float]:
@@ -485,7 +486,7 @@ def crossings(path: Sequence[Tuple[float, float]], river: np.ndarray, water: np.
     cell along it: a river by its width (a region map's rule), water by
     ferry. A railway bridges every river and a sea lane crosses none."""
     from .region_peoples import crossing_kind
-    if kind == "sea_lane" or len(path) < 2:
+    if kind in ("sea_lane", "river_service") or len(path) < 2:
         return []
     height, width = river.shape
     cells: List[int] = []
@@ -564,11 +565,12 @@ def lay_routes(routes: Sequence[Mapping[str, Any]], frame, fields: Mapping[str, 
         lines = rp._joined_at_seam(route.get("segments") or route.get("lines") or [])
         road_kind = str(route.get("kind") or "spur")
         rank = ("railway" if kind == "railway" else "sea_lane" if kind == "sea_lane"
+                else "river_service" if kind == "river_service"
                 else ROAD_KIND_RANK.get(road_kind, "spur"))
         for line_index, line in enumerate(lines):
             points = _unwrapped([_fine_point(frame, lat, lon) for lon, lat in line], frame)
             for piece, start_rim, end_rim in rp._clip_pieces(points, height, width):
-                if kind == "railway":
+                if kind in ("railway", "river_service"):
                     # Alignment is evidence: the author's line, as drawn.
                     _cost, length = rp._line_cost(road_cost, piece, km, dx_km)
                     path, ends = piece, ("rim" if start_rim else "line",
@@ -613,7 +615,7 @@ def connections(laid: Sequence[Mapping[str, Any]], routes: Sequence[Mapping[str,
     for row in laid:
         reached.setdefault(row["id"], set()).update({row["from"], row["to"]})
     for route in routes:
-        if route.get("category") not in ROUTE_CATEGORIES or route.get("category") == "railways":
+        if route.get("category") not in ROUTE_CATEGORIES or route.get("category") in ("railways", "river_services"):
             continue
         route_id = str(route.get("id"))
         for end in route.get("endpoints") or []:

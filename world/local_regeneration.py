@@ -96,7 +96,7 @@ def _mask_for_operation(world_dir: str, grid, operation: Mapping[str, Any]
         return footprint(world_dir, grid, operation), "dam and its reservoir", False
     if (str(operation.get("action") or "") == "draw"
             and str(operation.get("feature_type") or "") in ("road", "sea_lane", "railway",
-                                                             "river", "wall", "canal")):
+                                                             "river_service", "river", "wall", "canal")):
         # A drawn road, sea lane, railway, wall or river line is the cells
         # under its line (a route's ends may be taken to a town a cell away,
         # and a river line's water may leave it where the ground rises, so

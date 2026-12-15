@@ -66,12 +66,21 @@ WALL_KIND_ROWS: Tuple[Tuple[str, str], ...] = (
 WALL_KINDS = tuple(row[0] for row in WALL_KIND_ROWS)
 WALL_KIND_LABELS = {row[0]: row[1] for row in WALL_KIND_ROWS}
 
+#: River services: (id, label, nominal downstream km/day, nominal upstream km/day).
+RIVER_SERVICE_KIND_ROWS: Tuple[Tuple[str, str, float, float], ...] = (
+    ("river_service", "River service", 72.0, 28.0),
+)
+RIVER_SERVICE_KINDS = tuple(row[0] for row in RIVER_SERVICE_KIND_ROWS)
+RIVER_SERVICE_LABELS = {row[0]: row[1] for row in RIVER_SERVICE_KIND_ROWS}
+
 #: Every value a drawn route's ``road_class`` may hold.
-ROUTE_CLASSES = ROAD_KINDS + RAIL_KINDS + ("sea_lane",)
+ROUTE_CLASSES = ROAD_KINDS + RAIL_KINDS + ("sea_lane", "river_service")
 
 #: The nouns a route goes by, by feature type.
 ROUTE_NOUNS = {"road": ("road", "roads"), "sea_lane": ("sea lane", "sea lanes"),
-               "railway": ("railway", "railways"), "wall": ("wall", "walls")}
+               "railway": ("railway", "railways"),
+               "river_service": ("river service", "river services"),
+               "wall": ("wall", "walls")}
 
 
 def road_kind(value: Any, default: Optional[str] = "spur") -> Optional[str]:
@@ -92,6 +101,12 @@ def wall_kind(value: Any, default: Optional[str] = "great_wall") -> Optional[str
     return text if text in WALL_KINDS else default
 
 
+def river_service_kind(value: Any, default: Optional[str] = "river_service") -> Optional[str]:
+    """A river service's kind from a record's ``road_class``; ``default`` if none."""
+    text = str(value or "").strip().lower()
+    return text if text in RIVER_SERVICE_KINDS else default
+
+
 def rank_of(kind: Any) -> str:
     """The rank a road kind is drawn and filtered at."""
     return ROAD_KIND_RANK.get(str(kind or ""), "spur")
@@ -108,6 +123,8 @@ def route_label(feature_type: Any, kind: Any) -> str:
         return RAIL_KIND_LABELS.get(str(kind or ""), "Railway")
     if feature_type == "sea_lane":
         return "Sea lane"
+    if feature_type == "river_service":
+        return RIVER_SERVICE_LABELS.get(str(kind or ""), "River service")
     if feature_type == "wall":
         return WALL_KIND_LABELS.get(str(kind or ""), "Wall")
     return ROAD_KIND_LABELS.get(str(kind or ""), "Road")
@@ -193,6 +210,110 @@ def mpl_rail(ax, xs, ys, kind: str, zorder: int = 2) -> None:
     ax.plot(xs, ys, color=RAIL_INK, linewidth=length, alpha=0.92, zorder=zorder,
             linestyle=(0, (tie / length, gap / length)), solid_capstyle="butt",
             dash_capstyle="butt")
+
+
+#: River service symbol: dashed teal-navy navigation line with subtle chevrons
+#: along its course so it reads unmistakably over rivers without blending into
+#: roads, railways (perpendicular sleepers) or sea lanes (open-ocean dashes).
+RIVER_SERVICE_INK = "#135d6e"
+RIVER_SERVICE_HALO = "#eef6f7"
+PIL_RIVER_SERVICE_INK = (19, 93, 110, 235)
+PIL_RIVER_SERVICE_HALO = (238, 246, 247, 195)
+
+
+def river_service_ink(palette: Optional[dict] = None) -> Tuple[str, str]:
+    """(stroke_hex, halo_hex) for a river service adapted to a look/art direction."""
+    if not isinstance(palette, dict):
+        return RIVER_SERVICE_INK, RIVER_SERVICE_HALO
+    ink = str(palette.get("river_service") or palette.get("water_deep") or palette.get("water_ink") or "").strip()
+    halo = str(palette.get("river_service_halo") or palette.get("paper") or palette.get("land") or "").strip()
+    if ink.startswith("#") and len(ink) in (4, 7):
+        return ink, (halo if halo.startswith("#") and len(halo) in (4, 7) else RIVER_SERVICE_HALO)
+    return RIVER_SERVICE_INK, RIVER_SERVICE_HALO
+
+
+def river_service_chevrons(pts: Sequence[Tuple[float, float]], spacing: float,
+                           arm: float, direction: str = "both") -> list:
+    """Chevron segments along a river-service polyline (y-down or y-up coordinates)."""
+    if spacing <= 0 or arm <= 0 or len(pts) < 2:
+        return []
+    out = []
+    # 35 deg chevron wings swept back against travel direction (or diamond ticks for 'both').
+    c, s = math.cos(math.radians(145.0)), math.sin(math.radians(145.0))
+    for x, y, ux, uy in _walk(pts, spacing):
+        if direction == "upstream":
+            ux, uy = -ux, -uy
+        wx1, wy1 = ux * c - uy * s, ux * s + uy * c
+        wx2, wy2 = ux * c + uy * s, -ux * s + uy * c
+        tip = (x, y)
+        out.append(((x + wx1 * arm, y + wy1 * arm), tip))
+        out.append(((x + wx2 * arm, y + wy2 * arm), tip))
+    return out
+
+
+def mpl_river_service(ax, xs, ys, direction: str = "both", zorder: int = 2.6,
+                      ink: Optional[str] = None, halo: Optional[str] = None) -> None:
+    """Draw a river service on a matplotlib map: haloed teal dashed line + chevrons."""
+    stroke = ink or RIVER_SERVICE_INK
+    back = halo or RIVER_SERVICE_HALO
+    ax.plot(xs, ys, color=back, linewidth=2.4, alpha=0.72, zorder=zorder - 0.05,
+            solid_capstyle="round")
+    ax.plot(xs, ys, color=stroke, linewidth=1.25, alpha=0.92, zorder=zorder,
+            linestyle=(0, (4.2, 2.2)), solid_capstyle="round", dash_capstyle="round")
+    pts = list(zip(xs, ys))
+    if len(pts) >= 2:
+        total = sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(pts, pts[1:]))
+        step = max(total / 12.0, 2.5)
+        arm = min(step * 0.28, max(0.8, total * 0.018))
+        for p0, p1 in river_service_chevrons(pts, step, arm, direction):
+            ax.plot([p0[0], p1[0]], [p0[1], p1[1]], color=stroke, linewidth=1.05,
+                    alpha=0.9, zorder=zorder + 0.05, solid_capstyle="round")
+
+
+def _pil_dashed(draw, pts, fill, width: int, dash: float, gap: float) -> None:
+    """Draw a dashed polyline directly on a PIL ImageDraw."""
+    if len(pts) < 2 or dash <= 0:
+        return
+    period = dash + max(0.0, gap)
+    dist = 0.0
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        seg = math.hypot(x1 - x0, y1 - y0)
+        if seg <= 1e-9:
+            continue
+        ux, uy = (x1 - x0) / seg, (y1 - y0) / seg
+        pos = 0.0
+        while pos < seg - 1e-9:
+            phase = (dist + pos) % period
+            if phase < dash:
+                run = min(dash - phase, seg - pos)
+                p0 = (x0 + ux * pos, y0 + uy * pos)
+                p1 = (x0 + ux * (pos + run), y0 + uy * (pos + run))
+                draw.line([p0, p1], fill=fill, width=width)
+                pos += run
+            else:
+                pos += min(period - phase, seg - pos)
+        dist += seg
+
+
+def pil_river_service(draw, pts, scale: float, dashed=None, direction: str = "both",
+                      ink=None, halo=None) -> None:
+    """Draw a river service on a PIL plate or legend swatch."""
+    if len(pts) < 2:
+        return
+    stroke = ink or PIL_RIVER_SERVICE_INK
+    back = halo or PIL_RIVER_SERVICE_HALO
+    w = max(2, int(round(scale * 0.08)))
+    draw.line(pts, fill=back, width=w + 2)
+    dash_px = max(4, int(round(scale * 0.28)))
+    gap_px = max(2, int(round(scale * 0.14)))
+    if dashed is not None:
+        dashed(draw, pts, stroke, w, dash=dash_px, gap=gap_px)
+    else:
+        _pil_dashed(draw, pts, stroke, w, dash_px, gap_px)
+    spacing = max(8.0, scale * 0.85)
+    arm = max(2.5, scale * 0.18)
+    for p0, p1 in river_service_chevrons(pts, spacing, arm, direction):
+        draw.line([p0, p1], fill=stroke, width=max(1, w - 1))
 
 
 #: Vector-map lines for the kinds that are not ranks: (width pt, dash, ink,

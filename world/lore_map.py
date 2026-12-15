@@ -32,6 +32,9 @@ CATEGORIES = (
     # The author's railways (world/route_kinds.py); never generated.
     {"id": "railways", "label": "Railways", "colour": "#ece4d2",
      "default": True, "geometry": "line"},
+    # Navigable river services (world/river_service.py); never generated.
+    {"id": "river_services", "label": "River services", "colour": "#1f8ea3",
+     "default": True, "geometry": "line"},
     # The author's walls (world/walls.py): not routes, over sea and land.
     {"id": "walls", "label": "Walls", "colour": "#d8c7ad",
      "default": True, "geometry": "line"},
@@ -428,9 +431,10 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
         route_kind = transport_kind(item)
         segments = _route_segments(geometry)
         if segments and route_kind:
-            category = {"sea_lane": "sea_lanes", "railway": "railways", "road": "roads"}[route_kind]
+            category = {"sea_lane": "sea_lanes", "railway": "railways",
+                        "river_service": "river_services", "road": "roads"}[route_kind]
             route_id = str(properties.get("id") or f"route_{index}")
-            routes.append({
+            entry = {
                 "id": route_id,
                 "name": str(properties.get("name") or route_id),
                 "category": category,
@@ -442,7 +446,12 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
                 # A road the author drew or imported says so.
                 "source": ("author" if properties.get("source") == "author"
                            else "world_features"),
-            })
+            }
+            if route_kind == "river_service":
+                entry["direction"] = str(properties.get("direction") or "both")
+                if isinstance(properties.get("reaches"), list):
+                    entry["reaches"] = list(properties["reaches"])
+            routes.append(entry)
             continue
         if geometry.get("type") != "Point" or len(coordinates) < 2:
             continue
@@ -1078,9 +1087,9 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
         # so are a realm's and a division's.
         if row["category"] != "provinces" and row["source"] not in ("realms", "divisions"):
             counts[row["category"]] = counts.get(row["category"], 0) + 1
-    # Railways, built islands, walls and scripts are offered only by a world that has one.
+    # Railways, river services, built islands, walls and scripts are offered only by a world that has one.
     categories = [{**row, "count": counts.get(row["id"], 0)} for row in CATEGORIES
-                  if row["id"] not in ("railways", "built_islands", "walls", "canals", "dams",
+                  if row["id"] not in ("railways", "river_services", "built_islands", "walls", "canals", "dams",
                                        "script_names", "drawn_trade") or counts.get(row["id"])]
     from .provinces import hierarchy_names
     from .divisions import level_label, said_label

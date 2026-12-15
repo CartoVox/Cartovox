@@ -1220,6 +1220,14 @@ def _draw_transport(grid, image, settle, civ, names=None):
         width = {"trunk": 0.5, "spur": 0.35}.get(rank, 0.25)
         for run in lines(path):
             draw.line(run, fill=ROAD_RGB.get(rank, ROAD_RGB["spur"]), width=max(1, int(scale * width)))
+    service_dirs = list(getattr(settle, "river_service_direction", []) or [])
+    services = list(getattr(settle, "river_services", []) or [])
+    if services:
+        from .route_kinds import pil_river_service
+        for index, path in enumerate(services):
+            direction = service_dirs[index] if index < len(service_dirs) else "both"
+            for run in lines(path):
+                pil_river_service(draw, run, max(4.0, scale * 2.2), direction=direction)
     from .nations import settlement_roles
     roles = settlement_roles(names or {})
     for default, prefix, rows in (("town", "t", getattr(civ, "towns", []) or []),

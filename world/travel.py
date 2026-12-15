@@ -185,6 +185,7 @@ def _saved_ground(world_dir: str, data_path: str) -> SimpleNamespace:
     # A flat world's journeys are costed on its sheet (travel_geometry.py).
     grid = ground.grid = travel_grid_for(config, w, h, radius)
     ground.road_code, ground.rail_code = _route_layers(world_dir, h, w)
+    ground.river_services = _saved_river_services(world_dir)
     # The Underworld's passages are read from the world when a journey
     # goes through them (mode_surface).
     ground.world_dir = world_dir
@@ -248,6 +249,7 @@ def load_ground(world_dir: str, season: str = "annual", *, temporal=None) -> Sim
         h, w = land.shape
         ground.realm, _known_realms = temporal.realm_grid(h, w)
         ground.road_code, ground.rail_code = _route_layers(world_dir, h, w, features=temporal.routes)
+        ground.river_services = _temporal_river_services(temporal.routes, ground.grid, h, w)
     ground.roads, ground.rails = ground.road_code >= 0, ground.rail_code >= 0
     # The author's canals are sea to a ship, and the reservoirs behind the
     # author's dams are lakes to everyone else (world/canals.py, world/dams.py).
@@ -281,6 +283,221 @@ def _overland_cost(ground: SimpleNamespace, gait: str) -> np.ndarray:
     if ground.season in {"spring", "autumn"}:
         going += wet_scale * costs["mud"]
     return _road_going(going, ground.road_code, gait, climb=climb, wet=wet)
+
+
+def _saved_river_services(world_dir: str) -> tuple:
+    """Recorded navigable river services from transport_source.json, or () when absent."""
+    from .transport_facts import read_transport_source
+    source = read_transport_source(world_dir)
+    if not isinstance(source, Mapping):
+        return ()
+    settlement = source.get("settlement") or {}
+    paths = settlement.get("river_services") or ()
+    if not paths:
+        return ()
+    ends_list = settlement.get("river_service_ends") or ()
+    names_list = settlement.get("river_service_names") or ()
+    reaches_list = settlement.get("river_service_reaches") or ()
+    dirs_list = settlement.get("river_service_direction") or ()
+    records = []
+    for index, raw_path in enumerate(paths):
+        cells = tuple((int(cell[0]), int(cell[1])) for cell in (raw_path or ())
+                      if isinstance(cell, (list, tuple)) and len(cell) >= 2)
+        ends = ends_list[index] if index < len(ends_list) else ()
+        if len(cells) < 2 or not isinstance(ends, (list, tuple)) or len(ends) < 2:
+            continue
+        direction = str(dirs_list[index] if index < len(dirs_list) else "both").strip().lower()
+        if direction not in ("both", "downstream", "upstream"):
+            direction = "both"
+        reaches = tuple(int(r) for r in (reaches_list[index] if index < len(reaches_list) else ())
+                        if isinstance(r, (int, float)) and not isinstance(r, bool))
+        name = names_list[index] if index < len(names_list) else None
+        records.append({
+            "index": index,
+            "name": str(name).strip() if name else None,
+            "ends": (str(ends[0]), str(ends[1])),
+            "direction": direction,
+            "reaches": reaches,
+            "cells": cells,
+        })
+    return tuple(records)
+
+
+def _temporal_river_services(routes, grid, h: int, w: int) -> tuple:
+    """Recorded river services standing in a historical year, or ()."""
+    records = []
+    for index, feature in enumerate(routes or ()):
+        props = feature.get("properties") or {}
+        if str(props.get("type") or "").casefold() != "river service":
+            continue
+        ends = props.get("endpoints") or ()
+        coords = (feature.get("geometry") or {}).get("coordinates") or ()
+        if len(ends) < 2 or len(coords) < 2:
+            continue
+        cells = []
+        for pt in coords:
+            if not isinstance(pt, (list, tuple)) or len(pt) < 2:
+                continue
+            lon, lat = float(pt[0]), float(pt[1])
+            row = int(min(max((90.0 - lat) / 180.0 * h, 0), h - 1))
+            col = int(((lon + 180.0) / 360.0 * w) % w)
+            cell = (row, col)
+            if not cells or cells[-1] != cell:
+                cells.append(cell)
+        if len(cells) < 2:
+            continue
+        direction = str(props.get("direction") or "both").strip().lower()
+        if direction not in ("both", "downstream", "upstream"):
+            direction = "both"
+        reaches = tuple(int(r) for r in (props.get("reaches") or ())
+                        if isinstance(r, (int, float)) and not isinstance(r, bool))
+        records.append({
+            "index": index,
+            "name": str(props.get("name") or "").strip() or None,
+            "ends": (str(ends[0]), str(ends[1])),
+            "direction": direction,
+            "reaches": reaches,
+            "cells": tuple(cells),
+        })
+    return tuple(records)
+
+
+def _river_service_segment_edges(grid, cells, reaches, network, ground) -> np.ndarray:
+    """Per-edge travel days along a recorded river service's cell sequence.
+
+    Uses each reach's Manning downstream/upstream speed from world.river_service,
+    falling back to channel_receiver flow direction and RIVER_SERVICE_SPEED_KM_DAY
+    when a reach is absent from the saved graph, plus the seasonal cold-water
+    ice factor below -2 C.
+    """
+    from .river_service import RIVER_SERVICE_SPEED_KM_DAY
+    edge_km = _edge_distances(grid, cells)
+    if len(edge_km) == 0:
+        return np.zeros(0, dtype=np.float64)
+    # Build lookup of directed reach edges -> speed_km_day from the network.
+    edge_speed: Dict[tuple, float] = {}
+    if network is not None:
+        for rid in reaches:
+            info = network.reaches.get(int(rid))
+            if info is None:
+                continue
+            rcells = info.cells
+            for a, b in zip(rcells, rcells[1:]):
+                edge_speed[(a, b)] = float(info.downstream_km_day)
+                edge_speed[(b, a)] = float(info.upstream_km_day)
+    h, w = ground.land.shape
+    receiver = ground.channel_receiver
+    lakes = ground.lakes
+    temp = ground.temperature
+    down_default = float(RIVER_SERVICE_SPEED_KM_DAY["downstream"])
+    up_default = float(RIVER_SERVICE_SPEED_KM_DAY["upstream"])
+    still_default = float(RIVER_SERVICE_SPEED_KM_DAY["still"])
+    days = np.empty(len(edge_km), dtype=np.float64)
+    for i, ((a, b), km) in enumerate(zip(zip(cells, cells[1:]), edge_km)):
+        spd = edge_speed.get((a, b))
+        if spd is None:
+            if lakes[a] and lakes[b]:
+                spd = still_default
+            else:
+                rec_a = int(receiver[a])
+                rec_b = int(receiver[b])
+                target_a = divmod(rec_a, w) if rec_a >= 0 else None
+                target_b = divmod(rec_b, w) if rec_b >= 0 else None
+                if target_a == b:
+                    spd = down_default
+                elif target_b == a:
+                    spd = up_default
+                else:
+                    spd = still_default
+        t_mid = 0.5 * (float(temp[a]) + float(temp[b]))
+        ice = 1.0 + float(np.clip((-t_mid - 2.0) / 25.0, 0.0, 1.5))
+        days[i] = (float(km) / max(spd, 1.0)) * ice
+    return days
+
+
+def _solve_river_service_chain(world_dir: str, ground: SimpleNamespace,
+                               start_id: str, end_id: str,
+                               start_cell: tuple, end_cell: tuple):
+    """Find the fastest chain of recorded river services from start_id to end_id.
+
+    Respects one-way direction ('downstream'/'upstream' run ends[0] -> ends[1]
+    only; 'both' runs either way). Returns None if no service chain connects them.
+    """
+    services = getattr(ground, "river_services", ()) or ()
+    if not services:
+        return None
+    import heapq
+    from .river_service import load_river_network
+    try:
+        network = load_river_network(world_dir)
+    except Exception:
+        network = None
+    adj: Dict[str, list] = {}
+    for svc in services:
+        a, b = svc["ends"]
+        direction = svc["direction"]
+        # Forward traversal (ends[0] -> ends[1]) is permitted for all directions.
+        fwd_cells = list(svc["cells"])
+        fwd_edges = _river_service_segment_edges(ground.grid, fwd_cells, svc["reaches"], network, ground)
+        fwd_days = float(fwd_edges.sum())
+        fwd_km = _route_distance(ground.grid, fwd_cells)
+        adj.setdefault(a, []).append((b, svc, False, fwd_cells, fwd_edges, fwd_days, fwd_km))
+        # Reverse traversal (ends[1] -> ends[0]) is permitted only for "both".
+        if direction == "both":
+            rev_cells = list(reversed(svc["cells"]))
+            rev_edges = _river_service_segment_edges(ground.grid, rev_cells, svc["reaches"], network, ground)
+            rev_days = float(rev_edges.sum())
+            rev_km = _route_distance(ground.grid, rev_cells)
+            adj.setdefault(b, []).append((a, svc, True, rev_cells, rev_edges, rev_days, rev_km))
+    if start_id not in adj:
+        return None
+    pq = [(0.0, start_id, [])]
+    best = {start_id: 0.0}
+    chosen = None
+    while pq:
+        cost, node, chain = heapq.heappop(pq)
+        if cost > best.get(node, float("inf")) + 1e-9:
+            continue
+        if node == end_id:
+            chosen = chain
+            break
+        for nxt, svc, rev, cells, edges, days, km in adj.get(node, ()):
+            nc = cost + days
+            if nc + 1e-9 < best.get(nxt, float("inf")):
+                best[nxt] = nc
+                heapq.heappush(pq, (nc, nxt, chain + [(svc, rev, cells, edges, days, km)]))
+    if not chosen:
+        return None
+    full_path: List[tuple] = []
+    edge_parts: List[np.ndarray] = []
+    used: List[Dict[str, Any]] = []
+    for svc, rev, cells, edges, seg_days, seg_km in chosen:
+        if not full_path:
+            full_path.extend(cells)
+            edge_parts.append(edges)
+        elif full_path[-1] == cells[0]:
+            full_path.extend(cells[1:])
+            edge_parts.append(edges)
+        else:
+            # Join adjacent landings cleanly across the landing cell.
+            bridge_km = _route_distance(ground.grid, [full_path[-1], cells[0]])
+            bridge_day = np.array([bridge_km / float(MODES["riverboat"]["speed_km_day"])], dtype=np.float64)
+            full_path.extend(cells)
+            edge_parts.append(bridge_day)
+            edge_parts.append(edges)
+        used.append({
+            "name": svc["name"] or f"{svc['ends'][0]} – {svc['ends'][1]}",
+            "ends": list(svc["ends"]),
+            "direction": svc["direction"],
+            "reaches": list(svc["reaches"]),
+            "travel_direction": "reverse" if rev else "forward",
+            "distance_km": round(float(seg_km), 1),
+            "travel_days": round(float(seg_days), 1),
+        })
+    all_edges = np.concatenate(edge_parts) if edge_parts else np.zeros(0, dtype=np.float64)
+    total_km = _route_distance(ground.grid, full_path)
+    total_days = float(all_edges.sum())
+    return full_path, all_edges, total_km, total_days, used
 
 
 def navigable_water(ground: SimpleNamespace) -> np.ndarray:
@@ -766,21 +983,29 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         fantasy=fantasy,
         temperature=temperature, boundary=boundary,
         suitability=suitability, resources=resources, slope=slope))
-    path, routing_score = _astar(
-        passable, selected_cost, grid, start, goal,
-        current_u=current_u if mode == "ship" else None,
-        current_v=current_v if mode == "ship" else None, router=router,
-        edge_factor=edge_factor, min_factor=min_factor)
-    distance_km = _route_distance(grid, path)
-    effective_distance_km = _path_effective_distance(
-        grid, path, cell_cost,
-        current_u=current_u if mode == "ship" else None,
-        current_v=current_v if mode == "ship" else None, edge_factor=edge_factor)
     speed = float(MODES[mode]["speed_km_day"])
-    edge_days = _physical_edge_costs(grid, path, cell_cost,
-        current_u if mode == "ship" else None, current_v if mode == "ship" else None,
-        edge_factor=edge_factor) / speed
-    days = float(edge_days.sum())
+    river_services_used = None
+    service_chain = (_solve_river_service_chain(world_dir, ground, start_id, end_id, start, goal)
+                     if mode == "riverboat" and getattr(ground, "river_services", ()) else None)
+    if service_chain is not None:
+        path, edge_days, distance_km, days, river_services_used = service_chain
+        effective_distance_km = days * speed
+        routing_score = effective_distance_km
+    else:
+        path, routing_score = _astar(
+            passable, selected_cost, grid, start, goal,
+            current_u=current_u if mode == "ship" else None,
+            current_v=current_v if mode == "ship" else None, router=router,
+            edge_factor=edge_factor, min_factor=min_factor)
+        distance_km = _route_distance(grid, path)
+        effective_distance_km = _path_effective_distance(
+            grid, path, cell_cost,
+            current_u=current_u if mode == "ship" else None,
+            current_v=current_v if mode == "ship" else None, edge_factor=edge_factor)
+        edge_days = _physical_edge_costs(grid, path, cell_cost,
+            current_u if mode == "ship" else None, current_v if mode == "ship" else None,
+            edge_factor=edge_factor) / speed
+        days = float(edge_days.sum())
     year_names = None
     # A journey that runs on into later years (``year_turns``) travels
     # each year's leg on that year's roads and borders: where the party
@@ -939,6 +1164,8 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     hazards = []
     water_way = (_river_boat_reading(grid, path, edge_days, surface["navigable"], surface["planes"])
                  if mode == "riverboat" else None)
+    if water_way and river_services_used:
+        water_way["river_services_used"] = river_services_used
     if water_way and water_way["portage_km"] > 0:
         hazards.append({"label": "portages, the boat carried", "share": water_way["portage_share"]})
     if flying:
@@ -1115,7 +1342,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         })
     grid_note = Text("Solved on the saved {width}×{height} terrain cells, preserving narrow land and water passages. "
                      "Journey times remain estimates based on the selected travel assumptions.", width=w, height=h)
-    return {
+    result = {
         "start": start_place,
         "end": end_place,
         "mode": mode,
@@ -1173,6 +1400,9 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         "grid_note": grid_note,
         "i18n": {"grid_note": grid_note.message()},
     }
+    if river_services_used:
+        result["river_services_used"] = river_services_used
+    return result
 
 
 #: Stops an itinerary takes at most, its start and end among them, and the

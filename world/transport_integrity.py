@@ -46,7 +46,7 @@ def native_route_issues(source, land=None, lake=None):
         drawn = settlement.get(drawn_key) or []
         for i, value in enumerate(paths):
             identity = f"{kind}_{i + 1}"
-            author = kind == "railway" or (i < len(drawn) and drawn[i])
+            author = kind in ("railway", "river_service") or (i < len(drawn) and drawn[i])
             counts["authored" if author else "generated"] += 1
             path = np.asarray(value)
             if (path.ndim != 2 or path.shape[1:] != (2,) or len(path) < 2
@@ -63,6 +63,12 @@ def native_route_issues(source, land=None, lake=None):
                 delta[:, 0] = np.minimum(delta[:, 0], height - delta[:, 0])
             if np.any(delta > 1) or np.any(np.max(delta, axis=1) == 0):
                 issues.append(f"{identity}: missing, repeated or nonadjacent path cells")
+            if kind == "river_service":
+                pair = ends[i] if i < len(ends) else []
+                if (len(pair) != 2 or pair[0] == pair[1]
+                        or (places and any(role not in places for role in pair))):
+                    issues.append(f"{identity}: river service must link two recorded settlements")
+                continue
             if author:
                 continue
             pair = ends[i] if i < len(ends) else []
