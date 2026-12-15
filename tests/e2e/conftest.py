@@ -953,7 +953,8 @@ def atlas_page(
 
     def on_request_failed(request_: Any) -> None:
         detail = str(request_.failure)
-        if "/map-tile?" in request_.url and "ERR_ABORTED" in detail:
+        if ("/map-tile?" in request_.url
+                and ("ERR_ABORTED" in detail or detail == "Load request cancelled")):
             # Zoom, turn and layer changes cancel superseded viewport reads.
             return
         if "/downscale/sharpen?" in request_.url and "ERR_ABORTED" in detail:
