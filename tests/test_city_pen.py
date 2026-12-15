@@ -33,3 +33,29 @@ assert.equal(tapered.fill,line.stroke);
 out({untouched:!line.pen&&line.source.chunk===chunk});
 """)
     assert result == {'untouched': True}
+
+
+def test_pen_clips_hatches_to_their_planes_and_grades_the_fall_lines():
+    run(PEN + """
+const face={kind:'polygons',fill:'#ede8d1',layer:LAYERS.roofs,
+ source:{rings:[[[0,0],[10,0],[10,5],[0,5]]],origin:[-1,30]}};
+const draw=(op,field)=>penOps([op],inkFor('engraved'),{mmPerM:2,field}).at(-1);
+const roof=draw({...face,pen:{hatch:{by:'roof',directions:[[0,1]],spacingMm:1}}});
+assert.equal(roof.kind,'lines');
+const a=roof.source.segments;
+assert.equal(a.length,20*4);
+for(let i=0;i<a.length;i+=4){
+ assert.ok(a[i]>-1&&a[i]<9&&a[i]===a[i+2]);
+ assert.ok(a[i+1]>=30&&a[i+3]<=35&&a[i+3]>a[i+1]);
+}
+const across=draw({...face,pen:{hatch:{by:'angle',angle:0,spacingMm:1}}});
+assert.equal(across.source.segments.length,10*4);
+const dotted=draw({...face,pen:{stipple:{densityMm:1}}});
+assert.equal(dotted.kind,'circles');
+assert.ok(dotted.source.points.length>=300);
+const field={cols:2,rows:1,origin:[0,0],cellM:10,slopeGrid:()=>[.12,.45]};
+const marks=x=>draw({kind:'lines',pen:{hatch:{by:'slope'}},
+ source:{segments:[x,2,x,7]}},field).source.segments;
+assert.ok(marks(15).length>marks(5).length);
+out({});
+""")

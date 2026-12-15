@@ -393,8 +393,9 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
   // The pen-drawn styles hachure their slopes down the fall line, outside the town.
   if(hilly&&HACHURED.has(style.family)||hilly&&HACHURED.has(style.id)){
    const marks=slopeHachures(field,ground,mpp,footprint);
-   if(marks.gentle.length)ops.push({layer:LAYERS.fields,kind:'lines',stroke:style.ink,width:.5,minPx:.55,alpha:.28,source:{segments:marks.gentle}});
-   if(marks.steep.length)ops.push({layer:LAYERS.fields,kind:'lines',stroke:style.ink,width:.8,minPx:.8,alpha:.45,source:{segments:marks.steep}});
+   const hint=extra.ink?{pen:{hatch:{by:'slope'}}}:{};
+   if(marks.gentle.length)ops.push({layer:LAYERS.fields,kind:'lines',stroke:style.ink,width:.5,minPx:.55,alpha:.28,...hint,source:{segments:marks.gentle}});
+   if(marks.steep.length)ops.push({layer:LAYERS.fields,kind:'lines',stroke:style.ink,width:.8,minPx:.8,alpha:.45,...hint,source:{segments:marks.steep}});
   }
  }
  for(const line of field.cliffs){

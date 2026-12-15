@@ -6,7 +6,7 @@
   "order": 4,
   "family": "wash",
   "extends": null,
-  "ink": {"line": "wobble", "wobble_mm": 0.17, "double_mm": 0.55, "nib_mm": 0.21},
+  "ink": {"line": "wobble", "wobble_mm": 0.17, "double_mm": 0.55, "nib_mm": 0.21, "spacing_mm": 1.6},
   "palette": {
     "paper": "#f1ead8",
     "land": "#ebe3cf",

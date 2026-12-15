@@ -266,6 +266,7 @@ export function paintBuildings(view,items,style,lod,ctx,mpp=null){
  }
 
  // Planes, ridges, domes and chimneys, from each building's roof ranges.
+ const directions=full&&ctx.ink?[]:null;
  const dark=[],mid=[],lit=[],ridges=[],domes=[],ribs=[],chimneys=[],chimneyShadows=[],merlons=[],walks=[];
  const textures=new Map();
  for(const i of items){
@@ -278,7 +279,7 @@ export function paintBuildings(view,items,style,lod,ctx,mpp=null){
    if(!best||w*d>best.area)best={...planes,cx,cy,area:w*d};
    for(const plane of planes.planes){
     const k=plane.dir[0]*SUN[0]+plane.dir[1]*SUN[1];
-    if(k<-.3)dark.push(plane.ring);
+    if(k<-.3){dark.push(plane.ring);directions?.push(plane.dir);}
     else if(k<.3){if(full)mid.push(plane.ring);}
     else if(full)lit.push(plane.ring);
    }
@@ -329,7 +330,8 @@ export function paintBuildings(view,items,style,lod,ctx,mpp=null){
  }
  if(full){
   for(const {texture,angle,list} of textures.values())ops.push({layer:LAYERS.roofDetail,kind:'polygons',texture,textureAngle:angle,source:source(list)});
-  if(mode==='wash')ops.push({layer:LAYERS.roofDetail,kind:'polygons',texture:'hatch',textureAngle:0,source:source(items)});
+  if(directions?.length)ops.push({layer:LAYERS.roofDetail,kind:'polygons',source:rings(dark),pen:{hatch:{by:'roof',directions}}});
+  if(mode==='wash'&&!directions)ops.push({layer:LAYERS.roofDetail,kind:'polygons',texture:'hatch',textureAngle:0,source:source(items)});
   if(ridges.length)ops.push({layer:LAYERS.roofDetail,kind:'lines',stroke:style.ink,width:.2,minPx:.4,alpha:mode==='outline'?.35:.5,cap:'round',source:rings(ridges)});
   if(chimneys.length){
    if(chimneyShadows.length)ops.push({layer:LAYERS.roofDetail,kind:'polygons',fill:style.shadow,source:rings(chimneyShadows)});
