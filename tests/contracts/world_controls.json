@@ -535,6 +535,7 @@
     "editor-river-line-mode": "MODE:sculpt",
     "editor-river-line-name": "MODE:sculpt",
     "editor-river-line-replace": "MODE:sculpt",
+    "editor-river-service-direction": "MODE:sculpt",
     "editor-road-class": "MODE:sculpt",
     "editor-road-name": "MODE:sculpt",
     "editor-roughness-slider": "MODE:sculpt",

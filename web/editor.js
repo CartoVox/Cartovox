@@ -136,25 +136,37 @@ const ROAD_MAX_POINTS = 500;
 // A canal (world/canals.py) and a dam (world/dams.py) are drawn with the Road
 // tool's Waterworks kinds and kept as a drawn road is: a canal is sea to the
 // lanes, a dam holds back a reservoir behind it.
-const ROUTE_TYPES = Object.freeze(['road', 'sea_lane', 'railway', 'wall', 'canal', 'dam']);
+const ROUTE_TYPES = Object.freeze(['road', 'sea_lane', 'railway', 'river_service', 'wall', 'canal', 'dam']);
 const WATERWORKS = Object.freeze(['canal', 'dam']);
 const ROUTE_KIND_LABELS = Object.freeze({
   royal: 'Royal road', trunk: 'Trunk road', spur: 'Road', cart: 'Cart road',
   pass: 'Pass road', causeway: 'Causeway', track: 'Track', footpath: 'Footpath',
   old: 'Old road', mainline: 'Main line', branch: 'Branch line', sea_lane: 'Sea lane',
+  river_service: 'River service',
   great_wall: 'Great wall', sea_wall: 'Sea wall', earthwork: 'Earthwork',
   canal: 'Canal', dam: 'Dam',
+});
+const RIVER_SERVICE_REASONS = Object.freeze({
+  same_landing: 'Choose two different towns.',
+  unknown_landing: 'Click a town that stands on a navigable river.',
+  origin_not_on_navigable_river: 'That town is not on a navigable river.',
+  destination_not_on_navigable_river: 'That town is not on a navigable river.',
+  no_connected_navigable_path: 'No navigable river joins those towns.',
+  wrong_flow_direction: 'Boats on this service do not run that way.',
+  invalid_direction: 'Choose both ways, downstream only, or upstream only.',
 });
 const RAIL_KINDS = Object.freeze(['mainline', 'branch']);
 const WALL_KINDS = Object.freeze(['great_wall', 'sea_wall', 'earthwork']);
 /** The feature type a Kind select value draws. */
 function routeTypeOf(kind) {
-  return kind === 'sea_lane' ? 'sea_lane' : RAIL_KINDS.includes(kind) ? 'railway'
+  return kind === 'sea_lane' ? 'sea_lane' : kind === 'river_service' ? 'river_service'
+    : RAIL_KINDS.includes(kind) ? 'railway'
     : WALL_KINDS.includes(kind) ? 'wall' : WATERWORKS.includes(kind) ? kind : 'road';
 }
 /** What a route is called in the editor's words: "sea lane", "railway", "road", "wall". */
 function routeNoun(type) {
-  return type === 'sea_lane' ? 'sea lane' : type === 'railway' ? 'railway'
+  return type === 'sea_lane' ? 'sea lane' : type === 'river_service' ? 'river service'
+    : type === 'railway' ? 'railway'
     : type === 'wall' ? 'wall' : WATERWORKS.includes(type) ? type : 'road';
 }
 const ROAD_SNAP_CATEGORIES = Object.freeze(['capitals', 'settlements', 'ports', 'drawn_cities']);
@@ -563,6 +575,13 @@ class MapEditor {
     });
     this.listen(document.getElementById('editor-show-landmarks'),
       'change', event => this.setLandmarksShown(event.target.checked));
+    this.listen(document.getElementById('editor-road-class'), 'change', () => {
+      const river = document.getElementById('editor-road-class')?.value === 'river_service';
+      if (!river) this._riverLanding = null;
+      else if (this.gesture?.phase === 'road' && this.gesture.tool === 'road') this.gesture = null;
+      this.syncRiverServiceControls();
+      this.refreshImmediatePreview();
+    });
     this.listen(document.getElementById('sculpt-landmark-categories'),
       'change', event => {
         const input = event.target.closest?.('[data-sculpt-landmark-category]');
@@ -1842,6 +1861,7 @@ class MapEditor {
     if (!this.settlementFitShown()) {
       document.getElementById('settlement-fit-overlay')?.classList.add('hidden');
     }
+    this.syncRiverServiceControls();
     this.updateWorkflow();
   }
 
@@ -6850,6 +6870,9 @@ class MapEditor {
     this.regionTerrain.clear();
     this.strokeMeasures.clear();
     this.currentWorldId = worldId || null;
+    this._riverLanding = null;
+    this._navigable = null;
+    this._navigableWorld = null;
     this.lakeSurvey = null;
     this.drawnRealms = [];
     this.realmAwaitingCapital = null;
@@ -10911,8 +10934,16 @@ class MapEditor {
     // Enter and Backspace belong to the road now, not the control last used.
     const focused = document.activeElement;
     if (focused?.closest?.('input, textarea, select')) focused.blur();
+    const riverService = document.getElementById('editor-road-class')?.value === 'river_service';
     if (!this.currentWorldId) {
-      this.flashFeedback(editorText('Open a saved world to draw its roads.'));
+      this.flashFeedback(editorText(riverService
+        ? 'Open a saved world to draw a river service.'
+        : 'Open a saved world to draw its roads.'));
+      return;
+    }
+    // A river service is two landings on navigable water, not a freehand line.
+    if (riverService) {
+      void this.addRiverServiceLanding(event, point);
       return;
     }
     // A canal or a dam is drawn where it is clicked: its ends are the water
@@ -10944,6 +10975,169 @@ class MapEditor {
       : this.gestureNarration());
     this.updateToolControls();
     this.refreshImmediatePreview();
+  }
+
+  /** Show the direction control and the navigable-reach hint only for a river service. */
+  syncRiverServiceControls() {
+    const river = this.activeTool === 'road'
+      && document.getElementById('editor-road-class')?.value === 'river_service';
+    const row = document.getElementById('editor-river-service-direction-row');
+    if (row) row.hidden = !river;
+    const hint = document.getElementById('editor-road-hint');
+    if (hint) {
+      hint.textContent = river
+        ? editorText('Click two towns on a navigable river. Only reaches a boat can use are shown.')
+        : '';
+    }
+    if (river && this.currentWorldId) void this.ensureNavigableReaches();
+  }
+
+  /** Navigable reaches and landings for the open world (GET river-services/navigable). */
+  async ensureNavigableReaches() {
+    const worldId = this.currentWorldId;
+    if (!worldId) return null;
+    if (this._navigableWorld === worldId && this._navigable) return this._navigable;
+    try {
+      const response = await this.request(
+        `/api/worlds/${encodeURIComponent(worldId)}/river-services/navigable`);
+      const body = response.ok ? await response.json() : { features: [], landings: [] };
+      if (this.currentWorldId !== worldId) return null;
+      this._navigable = body && Array.isArray(body.features) ? body : { features: [], landings: [] };
+      this._navigableWorld = worldId;
+      this.refreshImmediatePreview();
+      return this._navigable;
+    } catch (error) {
+      if (error?.name === 'AbortError') throw error;
+      if (this.currentWorldId !== worldId) return null;
+      this._navigable = { features: [], landings: [] };
+      this._navigableWorld = worldId;
+      return this._navigable;
+    }
+  }
+
+  /** The landing under the pointer, if the click is on a town beside navigable water. */
+  nearestRiverLanding(event, landings) {
+    const geometry = window.AtlasMapGeometry;
+    const rect = this.sheetRect();
+    if (!geometry || !rect) return null;
+    let best = null;
+    let bestPx = 18;
+    for (const landing of landings || []) {
+      const at = geometry.latLonToPoint(rect, Number(landing.lat), Number(landing.lon));
+      if (!at) continue;
+      const px = Math.hypot(at.x - event.clientX, at.y - event.clientY);
+      if (px < bestPx) {
+        bestPx = px;
+        best = landing;
+      }
+    }
+    return best;
+  }
+
+  /** Two clicks: landings only, then the preview path, staged as a river service. */
+  async addRiverServiceLanding(event, point) {
+    let data;
+    try {
+      data = await this.ensureNavigableReaches();
+    } catch (error) {
+      if (error?.name === 'AbortError') return;
+      data = null;
+    }
+    if (!data) {
+      this.flashFeedback(editorText('The river service could not be drawn.'));
+      return;
+    }
+    const landing = this.nearestRiverLanding(event, data.landings);
+    if (!landing?.role) {
+      this.flashFeedback(editorText('Click a town that stands on a navigable river.'));
+      return;
+    }
+    const first = this._riverLanding;
+    if (!first) {
+      this._riverLanding = landing;
+      this.flashFeedback(editorText('Click the other town on that river.'));
+      this.refreshImmediatePreview();
+      return;
+    }
+    if (first.role === landing.role) {
+      this.flashFeedback(editorText('Choose two different towns.'));
+      return;
+    }
+    const direction = document.getElementById('editor-river-service-direction')?.value || 'both';
+    let preview;
+    try {
+      const response = await this.request(
+        `/api/worlds/${encodeURIComponent(this.currentWorldId)}/river-services/preview`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ origin: first.role, destination: landing.role, direction }),
+        });
+      preview = await response.json();
+    } catch (error) {
+      if (error?.name === 'AbortError') return;
+      this.flashFeedback(editorText('The river service could not be drawn.'));
+      return;
+    }
+    if (!preview?.ok || !Array.isArray(preview.coordinates) || preview.coordinates.length < 2) {
+      this.flashFeedback(editorText(
+        RIVER_SERVICE_REASONS[preview?.reason] || 'No navigable river joins those towns.'));
+      return;
+    }
+    const nameInput = document.getElementById('editor-road-name');
+    const name = String(nameInput?.value || '').trim();
+    const label = this.roadLabel(name, [
+      { town: preview.landing_names?.[0] || first.name },
+      { town: preview.landing_names?.[1] || landing.name },
+    ], 'river_service');
+    const middle = preview.coordinates[Math.floor((preview.coordinates.length - 1) / 2)];
+    const ends = Array.isArray(preview.landings) && preview.landings[0] && preview.landings[1]
+      ? preview.landings : [first.role, landing.role];
+    this.recordOperation('feature_removals', {
+      domain: 'settlement', action: 'draw', feature_type: 'river_service',
+      feature_name: label, feature_action_label: `Draw ${label}`,
+      ...(name ? { name } : {}),
+      road_class: 'river_service',
+      direction: preview.direction || direction,
+      reaches: preview.reaches || [],
+      points: preview.coordinates,
+      ends,
+      lat: middle[1], lon: middle[0],
+    });
+    this._riverLanding = null;
+    if (nameInput) nameInput.value = '';
+    this.updateCursor();
+    this.updateToolControls();
+    this.refreshImmediatePreview();
+    this.renderPendingList?.();
+    this.flashFeedback(editorText(
+      'Staged {label}. Apply rebuilds only the peoples; the river itself stays as it is.',
+      { label }));
+  }
+
+  /** Navigable reaches only, while the Road tool is drawing a river service. */
+  navigableGuideMarkup(plate) {
+    const data = this._navigableWorld === this.currentWorldId ? this._navigable : null;
+    if (!data || !plate) return '';
+    const geometry = window.AtlasMapGeometry;
+    const lines = (data.features || []).flatMap(feature => {
+      const geom = feature.geometry || {};
+      if (geom.type === 'LineString') return [geom.coordinates];
+      if (geom.type === 'MultiLineString') return geom.coordinates || [];
+      return [];
+    });
+    const drawn = lines.map(coords => this.roadMarkup(coords, plate, {
+      kind: 'river_service', guide: true, nodes: false,
+    })).join('');
+    if (!geometry) return drawn;
+    const local = { left: 0, top: 0, width: plate.width, height: plate.height };
+    const chosen = this._riverLanding?.role;
+    const dots = (data.landings || []).map(landing => {
+      const at = geometry.latLonToPoint(local, Number(landing.lat), Number(landing.lon));
+      if (!at) return '';
+      const chosenClass = landing.role === chosen ? ' is-chosen' : '';
+      return `<circle class="sculpt-river-landing${chosenClass}" cx="${at.x.toFixed(2)}" cy="${at.y.toFixed(2)}" r="4"></circle>`;
+    }).join('');
+    return drawn + dots;
   }
 
   /** What a drawn road or sea lane is called until the rebuild names its
@@ -11131,7 +11325,7 @@ class MapEditor {
     if (!path.length || !geometry) return '';
     const segments = this.routeSegments(path);
     const local = { left: 0, top: 0, width: plate.width, height: plate.height };
-    const nodes = path.map(point => {
+    const nodes = options.nodes === false ? '' : path.map(point => {
       const at = geometry.latLonToPoint(local, point.lat, point.lon);
       return at ? `<circle class="sculpt-road-node" cx="${at.x.toFixed(2)}" cy="${at.y.toFixed(2)}" r="3.5"></circle>` : '';
     }).join('');
@@ -11150,6 +11344,8 @@ class MapEditor {
     // A canal is drawn in the sea lanes' blue, as a solid waterway.
     if (WATERWORKS.includes(options.kind)) classes.push(`is-${options.kind}`);
     if (options.kind === 'canal') classes.push('is-sea-lane');
+    if (options.kind === 'river_service') classes.push('is-river-service');
+    if (options.guide) classes.push('is-navigable');
     if (options.kind && ROUTE_KIND_LABELS[options.kind]) classes.push(`is-kind-${options.kind}`);
     return `<g class="${classes.join(' ')}">`
       + this.pathMarkup(segments, plate, 'sculpt-road-casing')
@@ -11227,12 +11423,15 @@ class MapEditor {
         plate, { prospective: true, sea: drawingKind === 'sea_lane', kind: drawingKind })
         + this.gestureReadoutMarkup(plate)
       : '';
-    return pending + applied + drawing + this.riverLinesMarkup(plate);
+    const guide = this.activeTool === 'road' && drawingKind === 'river_service'
+      ? this.navigableGuideMarkup(plate) : '';
+    return guide + pending + applied + drawing + this.riverLinesMarkup(plate);
   }
 
   /** The kind a drawn route is drawn by on the sheet: a canal or a dam is
       its own; a road's or a railway's is its class. */
   drawnRouteKind(operation) {
+    if (operation?.feature_type === 'river_service') return 'river_service';
     return WATERWORKS.includes(operation?.feature_type) ? operation.feature_type : operation?.road_class;
   }
 
@@ -11267,8 +11466,21 @@ class MapEditor {
     if (nameInput) nameInput.value = applied.name || '';
     const rank = document.getElementById('editor-road-class');
     if (rank) {
-      rank.value = ['sea_lane', ...WATERWORKS].includes(applied.feature_type) ? applied.feature_type
+      rank.value = applied.feature_type === 'river_service' ? 'river_service'
+        : ['sea_lane', ...WATERWORKS].includes(applied.feature_type) ? applied.feature_type
         : (applied.road_class || (applied.feature_type === 'railway' ? 'mainline' : 'spur'));
+    }
+    if (applied.feature_type === 'river_service') {
+      const direction = document.getElementById('editor-river-service-direction');
+      if (direction && ['both', 'downstream', 'upstream'].includes(applied.direction)) {
+        direction.value = applied.direction;
+      }
+      this.syncRiverServiceControls();
+      const title = applied.name || feature.name;
+      this.flashFeedback(title
+        ? editorText('Draw {name} again: click two towns on a navigable river. The old line goes when you apply.', { name: title })
+        : editorText('Click two towns on a navigable river. Only reaches a boat can use are shown.'));
+      return;
     }
     const roadName = applied.name || feature.name;
     this.flashFeedback(roadName

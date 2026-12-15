@@ -3515,6 +3515,18 @@ input[type=range]::-moz-range-thumb {
 .sculpt-road.is-disabled { opacity: .4; }
 /* A sea lane: the maps' sea-lane blue, dashed wider. */
 .sculpt-road.is-sea-lane .sculpt-road-line { stroke: #7fc4dc; stroke-dasharray: 3 4; }
+.sculpt-road.is-river-service .sculpt-road-line { stroke: #135d6e; stroke-dasharray: 9 5; stroke-width: 2.2; }
+.sculpt-road.is-river-service.is-prospective .sculpt-road-line { stroke: #1a7a8e; }
+.sculpt-road.is-river-service .sculpt-road-node { stroke: #135d6e; }
+.sculpt-road.is-navigable .sculpt-road-casing { stroke: transparent; }
+.sculpt-road.is-navigable .sculpt-road-line {
+  stroke: #7eb8c4; stroke-dasharray: 2 7; stroke-width: 1.3; opacity: .9;
+}
+.sculpt-river-landing {
+  fill: #eef6f7; stroke: #135d6e; stroke-width: 1.6;
+  vector-effect: non-scaling-stroke;
+}
+.sculpt-river-landing.is-chosen { fill: #135d6e; }
 .sculpt-road.is-sea-lane.is-prospective .sculpt-road-line { stroke: #a9dcec; stroke-dasharray: none; }
 .sculpt-road.is-sea-lane .sculpt-road-node { stroke: #7fc4dc; }
 .sculpt-road.is-canal .sculpt-road-line { stroke-dasharray: none; }
@@ -3807,6 +3819,10 @@ g.plate-mark * { vector-effect: none; }
   opacity: .82;
 }
 .lore-route.is-sea_lanes { stroke-width: calc(1.45px * var(--lore-route-scale)); stroke-dasharray: 7 5; }
+.lore-route.is-river_services { stroke-width: calc(1.6px * var(--lore-route-scale)); stroke-dasharray: 8 5; }
+.lore-route.is-river_services.is-chevrons {
+  stroke-width: calc(4.2px * var(--lore-route-scale)); stroke-linecap: butt; stroke-dasharray: 1.4 9;
+}
 .lore-route.is-railways { stroke-width: calc(1.2px * var(--lore-route-scale)); opacity: .95; }
 .lore-route.is-railways.is-ties { stroke-width: calc(5px * var(--lore-route-scale)); stroke-linecap: butt; stroke-dasharray: 1.2 5; }
 .lore-route.is-kind-royal { stroke-width: calc(2.6px * var(--lore-route-scale)); }

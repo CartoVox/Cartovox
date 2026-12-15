@@ -198,7 +198,7 @@
     const isPoliticalMap = () => Boolean(politicalKey());
     const politicalDefaults = view => new Set(['realm_borders', 'provinces',
       ...(view === 'states' ? [] : ['divisions_2']),
-      'capitals', 'settlements', 'ports', 'roads', 'sea_lanes', 'railways', 'walls', 'canals', 'dams', 'reservoirs',
+      'capitals', 'settlements', 'ports', 'roads', 'sea_lanes', 'railways', 'river_services', 'walls', 'canals', 'dams', 'reservoirs',
       'drawn_realms', 'drawn_cities']);
     const overlayEnabled = () => isPoliticalMap()
       ? state[`${politicalKey()}OverlayEnabled`] !== false : state.loreOverlayEnabled;
@@ -219,6 +219,7 @@
         capitals: ['Capital', 'capital-star'], settlements: ['Settlement', 'dot'],
         ports: ['Port', 'port-anchor'], roads: ['Road', 'line'],
         sea_lanes: ['Sea lane', 'dashed'], railways: ['Railway', 'dashed'],
+        river_services: ['River service', 'dashed'],
       };
       return (state.loreMapData?.categories || []).flatMap(category => {
         const entry = legend[category.id];
@@ -871,6 +872,7 @@
       // a wall a dark casing, its stone line and the teeth on one side.
       const routeParts = route => (route.category === 'railways' ? ['', ' is-ties']
         : route.category === 'walls' ? [' is-casing', '', ' is-teeth']
+          : route.category === 'river_services' ? ['', ' is-chevrons']
           // A canal or a dam the author built: a dark casing under its line.
           : ['canals', 'dams'].includes(route.category) ? [' is-casing', ''] : ['']);
       const routeMarkup = visibleRoutes.flatMap(route =>

@@ -345,7 +345,9 @@ COLOUR_LITERAL_BUDGET = {
     # 309 (1.0 polish 3A): the lore overlay's names and symbols take the
     # map's ink and paper from tokens (--name-ink, --glyph-paper); only an
     # author-coloured pin keeps its literal ring and white drawing.
-    "scene-studio.css": 6, "styles.css": 308,
+    # 315: a river service on the sheet uses the maps' teal ink, halo and
+    # landing dots (#135d6e, #eef6f7), which are the symbol, not chrome.
+    "scene-studio.css": 6, "styles.css": 315,
     "survey-sheet.css": 36, "voxels.css": 13, "world-workspace.css": 9,
 }
 

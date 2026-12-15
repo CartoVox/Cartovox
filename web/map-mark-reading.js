@@ -15,11 +15,12 @@
     pass: 'Pass road', causeway: 'Causeway', track: 'Track',
     footpath: 'Footpath', old: 'Old road', main_road: 'Main road',
     roads: 'Road', railways: 'Railway', sea_lanes: 'Sea lane',
+    river_services: 'River service',
     capital: 'Capital', centre: 'Regional centre', city: 'City', town: 'Town',
     port: 'Port', village: 'Village', hamlet: 'Hamlet', castle: 'Castle', fort: 'Fort',
     settlement: 'Settlement',
   };
-  const roadCategories = new Set(['roads', 'railways', 'sea_lanes']);
+  const roadCategories = new Set(['roads', 'railways', 'sea_lanes', 'river_services']);
   function text(row) {
     if (!row) return '';
     const kind = t(KINDS[row.kind] || KINDS[row.category] || 'Road');

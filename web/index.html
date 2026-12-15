@@ -4530,11 +4530,24 @@
                           <optgroup label="Sea">
                             <option value="sea_lane" data-i18n="Sea lane">Sea lane</option>
                           </optgroup>
+                          <optgroup label="Rivers">
+                            <option value="river_service" data-i18n="River service">River service</option>
+                          </optgroup>
                           <optgroup label="Waterworks">
                             <option value="canal" data-i18n="Canal" title="A ship canal across the land: draw it from sea to sea, and the sea lanes and their trade sail through" data-i18n-attrs="title">Canal</option>
                             <option value="dam" data-i18n="Dam" title="A dam across a valley: draw it from one side to the other, and the valley behind it floods to the dam's crest" data-i18n-attrs="title">Dam</option>
                           </optgroup>
                         </select>
+                        <div id="editor-river-service-direction-row" hidden>
+                          <label for="editor-river-service-direction" data-i18n="Direction">Direction</label>
+                          <select id="editor-river-service-direction"
+                                  title="Whether boats run both ways, only downstream, or only upstream"
+                                  data-i18n-attrs="title">
+                            <option value="both" selected data-i18n="Both ways">Both ways</option>
+                            <option value="downstream" data-i18n="Downstream only">Downstream only</option>
+                            <option value="upstream" data-i18n="Upstream only">Upstream only</option>
+                          </select>
+                        </div>
                         <small id="editor-road-hint" role="status" aria-live="polite"></small>
                       </div>
                       <div class="road-authoring-control wall-authoring-control" id="editor-wall-control"
@@ -11306,6 +11319,7 @@
               <label data-i18n="Rivers"><input type="checkbox" name="vector-map-layer" value="rivers" checked> Rivers</label>
               <label><input type="checkbox" name="vector-map-layer" value="routes" checked> <span id="vector-map-routes-label" data-i18n="Roads and sea lanes">Roads and sea lanes</span></label>
               <label data-i18n="Railways"><input type="checkbox" name="vector-map-layer" value="railways" checked> Railways</label>
+              <label data-i18n="River services"><input type="checkbox" name="vector-map-layer" value="river_services" checked> River services</label>
               <label data-i18n="Walls"><input type="checkbox" name="vector-map-layer" value="walls" checked> Walls</label>
               <label data-i18n="Graticule"><input type="checkbox" name="vector-map-layer" value="graticule" checked> Graticule</label>
               <label data-i18n="Settlements"><input type="checkbox" name="vector-map-layer" value="settlements" checked> Settlements</label>
@@ -11556,6 +11570,7 @@
                 <option value="roads" data-i18n="Roads">Roads</option>
                 <option value="railways" data-i18n="Railways">Railways</option>
                 <option value="sea_lanes" data-i18n="Sea lanes">Sea lanes</option>
+                <option value="river_services" data-i18n="River services">River services</option>
                 <option value="trade" data-i18n="Trade routes">Trade routes</option>
                 <option value="ley" data-i18n="Ley lines">Ley lines</option>
               </select>
