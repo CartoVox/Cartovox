@@ -364,3 +364,57 @@ def test_a_narrow_sea_and_a_calm_planet_carry_no_overturning(monkeypatch):
     narrow = solve()
     monkeypatch.setattr(climate_module, "OVERTURNING_SV", 0.0)
     np.testing.assert_array_equal(narrow, solve())
+
+
+def test_poleward_open_deep_basin_carries_eastern_subpolar_current_and_warmth():
+    """RD54: a broad mid-latitude basin opening poleward through a deep wide
+    corridor drives a poleward eastern-margin current into 62-74 deg and warms
+    that high-latitude coast, whereas a basin closed at 60 deg does not."""
+    grid = Grid(144, 72, CONFIG.radius_km)
+    lat, lon = grid.lat2d_deg, grid.lon2d_deg
+    u = 8.0 * np.sin((lat - 30.0) * np.pi / 40.0)
+    v = np.zeros_like(u)
+    ref_sst = 28.0 - 0.5 * np.abs(lat)
+
+    # Open basin: 10..76 N, -45..15 E (deep ocean)
+    open_land = ~((lon > -45) & (lon < 15) & (lat > 10) & (lat < 76))
+    c_open = Climate(grid, replace(CONFIG, width=144, height=72),
+                     np.where(open_land, 500.0, -3000.0), open_land)
+    cu_o, cv_o = c_open.ocean_currents(u, v)
+    ssta_o = c_open.current_sst_anomaly(cu_o, cv_o, ref_sst)
+
+    # Blocked basin: shallow shelf (depth 40 m) pinches off at 60-64 N
+    shallow_elev = np.where(open_land, 500.0, -3000.0)
+    shallow_elev[(~open_land) & (lat >= 58) & (lat <= 65)] = -40.0
+    c_blocked = Climate(grid, replace(CONFIG, width=144, height=72),
+                        shallow_elev, open_land)
+    cu_b, cv_b = c_blocked.ocean_currents(u, v)
+    ssta_b = c_blocked.current_sst_anomaly(cu_b, cv_b, ref_sst)
+
+    east_subpolar = (~open_land) & (lat >= 64) & (lat <= 72) & (lon >= 5) & (lon < 15)
+    assert cv_o[east_subpolar].mean() > 0.05
+    assert ssta_o[east_subpolar].mean() > ssta_b[east_subpolar].mean() + 0.4
+    assert ssta_o[east_subpolar].mean() > 5.0 * max(ssta_b[east_subpolar].mean(), 0.01)
+    # Subtropical western boundary current stays intact in both.
+    west_subtrop = (~open_land) & (lat >= 25) & (lat <= 38) & (lon > -45) & (lon < -35)
+    assert cv_o[west_subtrop].max() > 0.3
+    assert ssta_o[west_subtrop].mean() > 0.5
+
+
+def test_seawater_freezing_clamp_prevents_polar_ice_air_from_crushing_warm_currents():
+    """RD54: current_sst_anomaly clamps advected ocean reference temperature to
+    the liquid freezing floor so -20 C sea-ice air cannot create artificial
+    cold spikes that halve warm currents on the same latitude."""
+    c = make_climate(144, 72, terrain="ocean")
+    lat, lon = c.g.lat2d_deg, c.g.lon2d_deg
+    # Artificial polar air reference dropping to -25 C above 70 N
+    t_ref = np.where(np.abs(lat) > 70, -25.0, 28.0 - 0.4 * np.abs(lat))
+    u = np.zeros_like(lat)
+    # Strong southward jet on west (-65..-55) and warm northward jet on east (55..65)
+    v = np.where((lon > -65) & (lon < -55), -0.6,
+                 np.where((lon > 55) & (lon < 65), 0.3, 0.0))
+    anom = c.current_sst_anomaly(u, v, t_ref)
+    row60 = (lat > 58) & (lat < 62) & (lon > 55) & (lon < 65)
+    assert anom[row60].mean() > 1.5
+    # Zero current still yields exact zero anomaly even where t_ref is below freezing.
+    np.testing.assert_allclose(c.current_sst_anomaly(u, u, t_ref), 0.0, atol=1e-12)

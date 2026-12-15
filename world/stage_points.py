@@ -64,6 +64,7 @@ FIRST_CHANGED_STAGE = {
     243: "hyd",  # RV1 changes river routing on the post-glacial ground.
     244: "hyd",  # Globe/disc lowland valley-width scaling & erosion wander.
     245: "hyd",  # LK-B1: lake spill paths descend into the hollow actually reached.
+    246: "clim",  # RD54: subpolar overturning current, freezing-clamped SST advection & maritime coasts.
 }
 
 

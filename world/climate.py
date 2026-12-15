@@ -100,6 +100,26 @@ OVERTURNING_RISE_DEG = 15.0
 OVERTURNING_SINK_DEG = (60.0, 40.0)
 OVERTURNING_EASTERN_KM = 400.0
 OVERTURNING_BASIN_KM = (1500.0, 3000.0)
+#: Subpolar overturning branch (RD54): where a broad mid-latitude basin opens
+#: poleward through a deep corridor into the subpolar/polar sea (like the
+#: North Atlantic into the Norwegian and Barents Seas, unlike the shallow/
+#: pinched Bering Strait or an unbroken circumpolar band), the warm upper
+#: limb continues poleward as a cyclonic slope current along the eastern shore
+#: (the Norwegian Atlantic Current) before sinking at 71-79 deg and returning
+#: broadly on the western side.
+SUBPOLAR_OVERTURNING_SHARE = 1.6
+SUBPOLAR_OVERTURNING_RISE_DEG = (38.0, 52.0)
+SUBPOLAR_OVERTURNING_SINK_DEG = (79.0, 71.0)
+SUBPOLAR_EASTERN_KM = 150.0
+SUBPOLAR_WESTERN_KM = 600.0
+SUBPOLAR_CORRIDOR_DEPTH_M = 150.0
+SUBPOLAR_CORRIDOR_WIDTH_KM = (700.0, 1500.0)
+COASTAL_SST_CARRY_SHARE = 0.85
+MARITIME_AIR_STEP_HOURS = 6.0
+MARITIME_AIR_STEPS = 4
+MARITIME_AIR_DECAY = 0.78
+MARITIME_AIR_CAP = 0.88
+MARITIME_AIR_BARRIER_KM = (1.5, 0.2)
 #: The sea's warmth carried by its currents travels at their own speed and
 #: is given back to the air over the time a 75 m mixed layer takes to lose
 #: it at 20 W m-2 K-1 (Frankignoul, Czaja & L'Heveder 1998, J. Climate
@@ -1230,10 +1250,11 @@ class Climate:
         # this one (a candidate card's small solve, world/card_climate.py).
         from .sphere import jump_flood_distance
         if sea_distance_km is None:
-            self.dist_to_sea, _ = jump_flood_distance(grid, self.ocean)
+            self.dist_to_sea, self._nearest_sea = jump_flood_distance(grid, self.ocean)
         else:
             self.dist_to_sea = np.where(self.ocean, 0.0, np.asarray(
                 sea_distance_km, dtype=np.float64))
+            self._nearest_sea = None
         self.continentality = smoothstep(0.0, 1100.0, self.dist_to_sea)
 
         # The moon of a giant: the host eclipses the near side's noon and
@@ -2397,6 +2418,103 @@ class Climate:
         return (np.sign(np.asarray(g.lat_deg, dtype=float)) * shape
                 * self.overturning_sv * 1.0e6 / GYRE_DEPTH_M)[:, None]
 
+    def _poleward_open_basins(self, basin, broad, deep, dx):
+        """Basin cells belonging to a broad mid-latitude ocean that stays open
+        poleward through a deep corridor into the subpolar sea (0-1).
+
+        Marches poleward from 40-52 deg across contiguous basin segments,
+        throttled by each segment's deep-water width (``SUBPOLAR_CORRIDOR_WIDTH_KM``),
+        then propagates connectivity back to 35-65 deg so the feeding basin
+        knows whether its overturning limb continues poleward or sinks in
+        mid-latitudes. Unbroken circumpolar rows have ``basin == False`` and
+        naturally cut off the corridor.
+        """
+        h, w = basin.shape
+        lat_deg = np.asarray(self.g.lat_deg, dtype=float)
+        supply = np.zeros((h, w), dtype=float)
+        for hemi in (1, -1):
+            rlist = np.where(lat_deg * hemi > 0)[0]
+            if hemi > 0:
+                rlist = rlist[::-1]  # equator -> pole
+            prev = np.zeros(w, dtype=float)
+            for r in rlist:
+                alat = abs(lat_deg[r])
+                if alat < 40.0:
+                    continue
+                if alat <= 52.0:
+                    cur = np.where(basin[r], broad[r], 0.0)
+                    prev = np.maximum(prev, cur)
+                    supply[r] = cur
+                    continue
+                if alat > 82.0 or not basin[r].any():
+                    prev[:] = 0.0
+                    continue
+                nbr = np.maximum(prev, np.maximum(np.roll(prev, 1), np.roll(prev, -1)))
+                b = basin[r]
+                if b.all():
+                    prev[:] = 0.0
+                    continue
+                w0 = int(np.flatnonzero(~b)[0])
+                rb = np.roll(b, -w0)
+                rs = np.roll(np.where(b, nbr, 0.0), -w0)
+                rd = np.roll(deep[r], -w0)
+                cell_km = float(dx[r, 0]) / 1000.0
+                i = 0
+                while i < w:
+                    if not rb[i]:
+                        i += 1
+                        continue
+                    j = i
+                    while j < w and rb[j]:
+                        j += 1
+                    deep_w = float(rd[i:j].sum()) * cell_km
+                    seg_open = float(smoothstep(*SUBPOLAR_CORRIDOR_WIDTH_KM, deep_w))
+                    rs[i:j] = min(float(rs[i:j].max()), seg_open)
+                    i = j
+                seg_sup = np.roll(rs, w0)
+                supply[r] = seg_sup
+                prev = seg_sup
+
+        connected = np.zeros((h, w), dtype=float)
+        for hemi in (1, -1):
+            rlist = np.where(lat_deg * hemi > 0)[0]
+            if hemi < 0:
+                rlist = rlist[::-1]  # pole -> equator
+            above = np.zeros(w, dtype=float)
+            for r in rlist:
+                alat = abs(lat_deg[r])
+                if alat > 76.0:
+                    continue
+                if alat >= 65.0:
+                    above = np.maximum(above, supply[r])
+                    connected[r] = supply[r]
+                    continue
+                if alat < 35.0 or not basin[r].any():
+                    above[:] = 0.0
+                    continue
+                nbr = np.maximum(above, np.maximum(np.roll(above, 1), np.roll(above, -1)))
+                b = basin[r]
+                if b.all():
+                    above[:] = 0.0
+                    continue
+                w0 = int(np.flatnonzero(~b)[0])
+                rb = np.roll(b, -w0)
+                rs = np.roll(np.where(b, nbr, 0.0), -w0)
+                i = 0
+                while i < w:
+                    if not rb[i]:
+                        i += 1
+                        continue
+                    j = i
+                    while j < w and rb[j]:
+                        j += 1
+                    rs[i:j] = float(rs[i:j].max())
+                    i = j
+                seg = np.roll(rs, w0)
+                connected[r] = seg
+                above = seg
+        return connected
+
     def _sverdrup_stommel(self, forcing, beta, dx, width, bound, overturning=None):
         """Stommel's (1948) gyre on each row: the Sverdrup streamfunction
         integrated from the basin's downstream shore (east on a prograde
@@ -2409,10 +2527,11 @@ class Climate:
         by the same western layer and by an eastern one
         ``OVERTURNING_EASTERN_KM`` wide."""
         h, w = forcing.shape
+        deep = self.ocean & (np.asarray(self.elev, dtype=float) < -SUBPOLAR_CORRIDOR_DEPTH_M)
         if self.spin <= 0:
-            forcing, beta, dx, width, bound = (
+            forcing, beta, dx, width, bound, deep = (
                 np.asarray(x)[:, ::-1] for x in np.broadcast_arrays(
-                    forcing, beta, dx, width, bound))
+                    forcing, beta, dx, width, bound, deep))
         dx = np.broadcast_to(dx, forcing.shape)
         width = np.broadcast_to(width, forcing.shape)
         # Beta vanishes at the poles; there the gyre is held to 80°'s.
@@ -2454,6 +2573,9 @@ class Climate:
         from_west = (np.arange(w)[None, :] - previous) * dx / 1000.0
         from_east = (following - np.arange(w)[None, :]) * dx / 1000.0
         offset = self._boundary_separation(psi, basin, from_west, from_east)
+        lat_deg = np.asarray(self.g.lat_deg, dtype=float)
+        alat_row = np.abs(lat_deg)
+        sub_cell = None
         if overturning is not None:
             # Mirrored, the cell's narrow boundary is the upstream shore, as
             # the gyre's is. A narrow sea carries none. Softened north to
@@ -2461,19 +2583,34 @@ class Climate:
             # does not step the cell.
             broad = smoothstep(*OVERTURNING_BASIN_KM, from_west + from_east)
             eastern = 1.0 - np.exp(-np.maximum(from_east, 0.0) / OVERTURNING_EASTERN_KM)
-            cell = np.broadcast_to(overturning, psi.shape) * broad * eastern
+            open_corridor = self._poleward_open_basins(basin, broad, deep, dx)
+            open_midlat = open_corridor * smoothstep(35.0, 45.0, alat_row)[:, None]
+            cell = np.broadcast_to(overturning, psi.shape) * broad * eastern * (1.0 - open_midlat)
             psi = psi + smoothed(np.where(basin, cell, 0.0))
+            if open_corridor.any() and getattr(self, "overturning_sv", 0.0) != 0.0:
+                sub_shape = (smoothstep(*SUBPOLAR_OVERTURNING_RISE_DEG, alat_row)
+                             * smoothstep(*SUBPOLAR_OVERTURNING_SINK_DEG, alat_row))
+                sub_amp = (-np.sign(lat_deg) * sub_shape
+                           * (self.overturning_sv * SUBPOLAR_OVERTURNING_SHARE)
+                           * 1.0e6 / GYRE_DEPTH_M)[:, None]
+                sub_west = 1.0 - np.exp(-np.maximum(from_west, 0.0) / SUBPOLAR_WESTERN_KM)
+                sub_cell = smoothed(np.where(basin, sub_amp * open_corridor * sub_west, 0.0))
+                sub_cell *= 1.0 - np.exp(-np.maximum(distance_km, 0.0) / SUBPOLAR_EASTERN_KM)
         psi *= 1.0 - np.exp(-np.maximum(distance_km - offset, 0.0)
                             * 1000.0 / np.maximum(width, 1.0))
         # Near a latitude that runs round the planet unbroken the water goes
         # round the shore's tip with the circumpolar current instead of
         # closing a gyre (the Southern Ocean's Drake Passage band): the gyre
         # fades over ``GYRE_CLOSURE_KM`` from the nearest such latitude.
-        unbroken = ~np.asarray(bound).any(axis=1)
+        # Exclude the high polar cap (|lat| >= 78 deg) so open polar sea over
+        # the pole does not extinguish subpolar seas at 70-75 deg.
+        unbroken = (~np.asarray(bound).any(axis=1)) & (alat_row < 78.0)
         if unbroken.any():
             row_km = np.arange(h) * self.g.dlat_km
             gap = np.min(np.abs(row_km[:, None] - row_km[unbroken][None, :]), axis=1)
             psi = psi * smoothstep(0.0, GYRE_CLOSURE_KM, gap)[:, None]
+        if sub_cell is not None:
+            psi = psi + sub_cell
         return psi if self.spin > 0 else psi[:, ::-1]
 
     def _boundary_separation(self, interior, basin, from_west, from_east):
@@ -2539,7 +2676,13 @@ class Climate:
         """
         g, cfg = self.g, self.cfg
         wet = self.ocean
-        t = t_ref.copy()
+        # Liquid seawater cannot cool below its freezing point; clamping the
+        # advected sea reference keeps polar western-boundary currents from
+        # advecting -20 C sea-ice air temperatures and scaling down the whole
+        # latitude's warm currents.
+        sea_floor = ocean_freezing_onset_c(cfg.ocean_salinity_ppt) - 1.8
+        t_sea = np.where(wet, np.maximum(t_ref, sea_floor), t_ref)
+        t = t_sea.copy()
         # The normalised currents back in m/s, each pass ``SST_STEP_DAYS``
         # of travel, restored toward the reference over ``SST_RESTORE_DAYS``.
         if reference_ms is None:
@@ -2571,25 +2714,25 @@ class Climate:
             # land imports a land temperature into the sea and pins a spurious
             # hot or cold pixel against every shoreline.
             t = np.where(from_sea, adv, t)
-            t = np.where(wet, t, t_ref)
+            t = np.where(wet, t, t_sea)
             # Relax back toward the local radiative balance. Too weak a
             # restoring term lets a fast zonal jet smear one latitude's water
             # right around the planet and leaves hard banded streaks.
-            t += (t_ref - t) * restore
+            t += (t_sea - t) * restore
             # Mix the transported departure, not the reference climate. With
             # no current there must be no current-induced warming or cooling.
-            departure = np.where(wet, t - t_ref, 0.0)
+            departure = np.where(wet, t - t_sea, 0.0)
             for _mix in range(2):
                 # Reapply the wet boundary on each pass, so heat cannot pass
                 # through a one-cell land barrier during the second sweep.
                 mixed = g.smooth(departure, passes=1, weight=0.30, isotropic=False)
                 departure = np.where(wet, mixed / mix_weight, 0.0)
-            t = t_ref + departure
+            t = t_sea + departure
 
         # Isolate the current's contribution, then remove its ocean-only zonal
         # mean AFTER all mixing. Land/ice structure in the reference is not an
         # advective signal, and smoothing after centring reintroduces row bias.
-        t = np.where(wet, t - t_ref, 0.0)
+        t = np.where(wet, t - t_sea, 0.0)
         wsum = wet_f.sum(axis=1, keepdims=True)
         zonal = t.sum(axis=1, keepdims=True) / np.maximum(wsum, 1.0)
         anom = np.where(wet, t - zonal, 0.0)
@@ -2601,6 +2744,99 @@ class Climate:
         scale = np.minimum(1.0, max(cfg.current_sst_gain, 0.0)
                            / np.maximum(peak, 1e-12))
         return anom * scale
+
+    def _circulation_sst(self, ssta):
+        """Carry warm ocean-current SST anomalies onto coastal land without
+        altering the ocean-only ``self.sst_anomaly`` field.
+
+        Warm currents destabilize the marine boundary layer and carry oceanic
+        heat inland along coastal winds; cold upwelling pools under a shallow
+        stable inversion and stays near the shore rather than chilling deep
+        continental interiors.
+        """
+        ssta = np.asarray(ssta, dtype=float)
+        if not np.any(self.ocean):
+            return np.zeros_like(ssta)
+        if not np.any(self.land):
+            return ssta
+        nearest = getattr(self, "_nearest_sea", None)
+        if nearest is None:
+            from .sphere import jump_flood_distance
+            _, nearest = jump_flood_distance(self.g, self.ocean)
+            self._nearest_sea = nearest
+        coastal_reach = smoothstep(900.0, 0.0, self.dist_to_sea)
+        land_ssta = np.maximum(
+            self.g.smooth(ssta.ravel()[nearest], passes=3, weight=0.45), 0.0)
+        return np.where(self.ocean, ssta, land_ssta * coastal_reach * COASTAL_SST_CARRY_SHARE)
+
+    def _update_ocean_ice_for_currents(self):
+        """Shift annual ocean sea-ice cover with ``self.sst_anomaly`` so warm
+        subpolar currents keep their coasts ice-free while land ice sheets stay
+        untouched."""
+        if not np.any(self.ocean) or self.locked is not None:
+            return
+        cfg = self.cfg
+        onset = ocean_freezing_onset_c(cfg.ocean_salinity_ppt)
+        fixed = (self.pressure_temperature_offset_c
+                 + self.greenhouse_temperature_offset_c
+                 + self.ice_target_temperature_offset_c)
+        ocean_ice = smoothstep(
+            onset, onset - SEA_ICE_RAMP_C,
+            self._annual_base + fixed + self.sst_anomaly)
+        self.ice_fraction = np.where(self.ocean, ocean_ice, self.ice_fraction)
+        self.realized_ice_fraction = float(np.average(
+            self.ice_fraction, weights=self.g.cell_area_km2))
+        self._annual_mean_raw = self.g.smooth(
+            self._annual_base - cfg.ice_albedo_cooling_c * self.ice_fraction + fixed,
+            passes=4, weight=0.4)
+        self._winter_damp = None
+
+    def _warm_maritime_air(self, temp, u, v):
+        """Carry warmer air off ice-free seas onshore onto windward lowlands
+        (unstable marine boundary layer warming coastal winters without chilling
+        land summers)."""
+        if (self.locked is not None or not np.any(self.ocean)
+                or not np.any(self.land) or u is None or v is None):
+            return temp
+        cfg = self.cfg
+        onset = ocean_freezing_onset_c(cfg.ocean_salinity_ppt)
+        t_sl = temp + self.surface_km * cfg.lapse_rate_c_per_km
+        ice_now = np.where(self.ocean, smoothstep(onset, onset - SEA_ICE_RAMP_C, temp), 0.0)
+        sea_open = np.where(self.ocean, 1.0 - ice_now, 0.0)
+        adv = self._advection_sampler(u, v, MARITIME_AIR_STEP_HOURS * 3600.0)
+        air_t = t_sl.copy()
+        mar = sea_open.copy()
+        barrier_fade = smoothstep(*MARITIME_AIR_BARRIER_KM, self.surface_km)
+        for _ in range(MARITIME_AIR_STEPS):
+            mar_in = adv(mar) * MARITIME_AIR_DECAY * barrier_fade
+            t_in = adv(air_t)
+            warm_diff = np.maximum(t_in - air_t, 0.0)
+            air_t = np.where(
+                self.ocean, t_sl,
+                air_t + np.clip(mar_in, 0.0, MARITIME_AIR_CAP) * warm_diff)
+            mar = np.where(self.ocean, sea_open, np.clip(mar_in, 0.0, 1.0))
+        return np.where(self.ocean, temp, air_t - self.surface_km * cfg.lapse_rate_c_per_km)
+
+    def _smooth_air_temperature(self, temp):
+        """Smooth air temperature within land and sea separately so cold summer
+        seas do not chill coastal lowlands."""
+        g = self.g
+        if not np.any(self.land) or not np.any(self.ocean):
+            return g.smooth(temp, passes=2, weight=0.4)
+        weights = getattr(self, "_land_sea_smooth_weights", None)
+        if weights is None:
+            lf = self.land.astype(float)
+            of = self.ocean.astype(float)
+            weights = self._land_sea_smooth_weights = (
+                np.maximum(g.smooth(lf, passes=2, weight=0.4), 1e-12),
+                np.maximum(g.smooth(of, passes=2, weight=0.4), 1e-12),
+            )
+        lw, ow = weights
+        return np.where(
+            self.land,
+            g.smooth(np.where(self.land, temp, 0.0), passes=2, weight=0.4) / lw,
+            g.smooth(np.where(self.ocean, temp, 0.0), passes=2, weight=0.4) / ow,
+        )
 
     def upwelling_sst_cooling(self, u_annual, v_annual, t_ref):
         """
@@ -4215,11 +4451,38 @@ class Climate:
             self.sst_anomaly = self.sst_anomaly + self.upwelling_cooling
             beat(5)
 
-        # Carry the SST signal inland on the wind, so maritime climates are
-        # mild well past the shoreline and continental interiors are not.
-        coastal_reach = smoothstep(900.0, 0.0, self.dist_to_sea)
-        sst_reach = np.where(self.ocean, 1.0, coastal_reach * 0.75)
-        circulation_sst = self.sst_anomaly * sst_reach
+        # Shift annual ocean ice cover with the solved SST anomalies, then carry
+        # the SST signal onto coastal land (keeping self.sst_anomaly ocean-only).
+        self._update_ocean_ice_for_currents()
+        damping = self._thermal_damping()
+        circulation_sst = self._circulation_sst(self.sst_anomaly)
+
+        # Seasonal reference surface winds for onshore warm maritime advection.
+        maritime_u = prelim_u if prelim_u else None
+        maritime_v = prelim_v if prelim_v else None
+        if maritime_u is None and saved_ocean:
+            from .climate_window import boundary_planes
+            bu, bv = [], []
+            for si in range(len(cfg.seasons)):
+                held = boundary_season(si)
+                su_b = boundary_planes(held, "wind_u", self.elev.shape)
+                sv_b = boundary_planes(held, "wind_v", self.elev.shape)
+                if su_b is not None and sv_b is not None:
+                    bu.append(su_b)
+                    bv.append(sv_b)
+            if len(bu) == len(cfg.seasons):
+                maritime_u, maritime_v = bu, bv
+
+        def wind_at_phase(phase_value, u_list, v_list):
+            if not u_list or not v_list:
+                return None, None
+            n = len(u_list)
+            q = (float(phase_value) * n) % n
+            i0 = int(q)
+            i1 = (i0 + 1) % n
+            frac = q - i0
+            return (u_list[i0] * (1.0 - frac) + u_list[i1] * frac,
+                    v_list[i0] * (1.0 - frac) + v_list[i1] * frac)
 
         # Pass 2: the real seasons.
         #
@@ -4377,8 +4640,9 @@ class Climate:
                 ph = float(sample_phases[index])
                 decl = worker.declination(ph)
                 t = worker.base_temperature(decl, ph, _damping=damping)
-                t = t + self.sst_anomaly * sst_reach
-                t = g.smooth(t, passes=2, weight=0.4)
+                t = physical_temperature_c(t + circulation_sst)
+                mu, mv = wind_at_phase(ph, maritime_u, maritime_v)
+                t = worker._smooth_air_temperature(worker._warm_maritime_air(t, mu, mv))
                 parts = {}
                 p = worker.pressure_field(
                     t, decl, _land_pull=land_pull, _thermal_weight=thermal_weight,
@@ -4677,11 +4941,14 @@ class Climate:
         # cheap to evaluate, so there is no reason to accept the bias.
         stack = []
         temp_phases = np.linspace(0.0, 1.0, 12, endpoint=False)
+        phase_sst = self._circulation_sst(self.sst_anomaly)
+        solved_u = [self.seasons[name]["wind_u"] for name in cfg.seasons]
+        solved_v = [self.seasons[name]["wind_v"] for name in cfg.seasons]
         for ph in temp_phases:
             t = self.base_temperature(self.declination(ph), ph)
-            t = physical_temperature_c(
-                t + self.sst_anomaly * np.where(self.ocean, 1.0, coastal_reach * 0.75))
-            stack.append(g.smooth(t, passes=2, weight=0.4))
+            t = physical_temperature_c(t + phase_sst)
+            mu, mv = wind_at_phase(ph, solved_u, solved_v)
+            stack.append(self._smooth_air_temperature(self._warm_maritime_air(t, mu, mv)))
         temps = np.stack(stack)
         temp_weights = orbital_time_weights(self.orbit, temp_phases)
         self.temp_annual = np.tensordot(temp_weights, temps, axes=(0, 0))
