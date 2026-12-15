@@ -455,3 +455,17 @@ out({edits:rebuilt.header.intent.terrainEdits.map(e=>e.id),lake:rebuilt.terrain.
     assert result['siteEdits'] == 1 and result['siteGround']
     assert result['plain'] and result['sketchInput']
     assert result['castleLake'] and result['replannedLake'] and result['noDrawing']
+
+
+def test_vertex_snaps_to_edges_before_angles_and_adopts_a_wall_circuit():
+    result = run("""
+const {snapVertex,vertexEdit}=await import('./web/city-tools-overlay.js');
+const ring=[[0,0],[50,0],[50,50],[0,50]];
+const header={intent:{walls:[{id:'w',circuit:'auto'}]},plan:{walls:[{id:'w',ring}]}};
+const move=vertexEdit(header,'walls','w',1,[40,3]);
+const kinds=['street','wall','shore'].map(kind=>snapVertex([40,1],[0,0],3,[{kind,points:ring}]));
+console.log(JSON.stringify([move.changes.circuit,kinds.map(k=>k.kind),kinds[0].point,
+ snapVertex([100,27],[0,0],3,[]).kind,snapVertex([100,10],[0,0],3,[]).kind]));
+""")
+    assert result == [[[0, 0], [40, 3], [50, 50], [0, 50]],
+                      ['street', 'wall', 'shore'], [40, 0], 'angle', None]

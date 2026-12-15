@@ -18,6 +18,10 @@ import {DISTRICT_TYPE,ROAD_CLASS,LANDMARK_KIND,TERRAIN_OP,fullIntent,featureLock
 import {wallOverWater} from './cartovox-city-art-works.js';
 import {openKeyholes} from './cartovox-city-terrain-edit.js';
 
+import {intentSquareRing} from './cartovox-city-squares.js';
+import {indexChunk,query} from './cartovox-city-index.js';
+import {ringOf} from './cartovox-city-doc.js';
+
 const SVG='http://www.w3.org/2000/svg';
 const TAP_PX=4;
 
@@ -33,6 +37,84 @@ const pathOf=(points,closed)=>points.length?'M'+points.map(p=>`${+p[0].toFixed(2
 /* Map colours for what is not a district type (content, not chrome). */
 const INK={wall:'#3b2f2a',gate:'#f3e7c9',arterial:'#f3e7c9',arterialCase:'#3b2f2a',plaza:'#e8d8a8',lock:'#e0a530',select:'#4fb3d9',land:'#7fa860',water:'#4a8fc0',hill:'#b0884f',cliff:'#5a4636',draft:'#4fb3d9'};
 
+// Read the actual plan until the first edit. The existing intent commands
+// then own the outline and its inverse, just as for a hand-drawn shape.
+export function editRing(header,kind,id){
+ const item=header.intent?.[kind]?.find(x=>x.id===id);
+ if(kind==='planned'||kind==='districts'){
+  const d=header.plan.districts.find(x=>x.id===id);
+  return item?.polygon||(d&&hasOutline(d)?districtRing(d):null);
+ }
+ if(kind==='walls')return Array.isArray(item?.circuit)?item.circuit:header.plan.walls?.find(w=>w.id===id)?.ring;
+ if(kind==='plazas'&&item)return intentSquareRing(item);
+ return item?.polygon||item?.points||item?.line;
+}
+
+export function vertexEdit(header,kind,id,index,to){
+ const ring=editRing(header,kind,id);
+ if(!ring?.[index])return null;
+ const collection=kind==='planned'?'districts':kind;
+ const item=header.intent?.[collection]?.find(x=>x.id===id);
+ const rounded=p=>p.map(v=>Math.round(v*10)/10);
+ let changes;
+ if(kind==='plazas'){
+  // Hold the opposite corner still. Keep rectangular plazas rectangular
+  // in their own frame, and circular ones circular.
+  const other=ring[(index+ring.length/2)%ring.length];
+  const point=rounded(other.map((v,i)=>(v+to[i])/2));
+  const dx=to[0]-other[0],dy=to[1]-other[1];
+  const a=item.angle||0,c=Math.cos(a),s=Math.sin(a);
+  if(item.shape==='round')changes={point,size:Math.max(10,Math.round(Math.hypot(dx,dy)))};
+  else{
+   const length=Math.max(10,Math.round(Math.abs(dx*c+dy*s)));
+   const width=Math.max(10,Math.round(Math.abs(dy*c-dx*s)));
+   changes={point,size:Math.max(length,width),length:Math.max(length,width),width:Math.min(length,width),
+    angle:length>=width?a:a+Math.PI/2};
+  }
+ }else{
+  const key=collection==='districts'?'polygon':kind==='walls'?'circuit':item?.points?'points':item?.line?'line':'polygon';
+  changes={[key]:ring.map((p,i)=>i===index?rounded(to):p)};
+ }
+ if(item)return {type:'intent.set',collection,id,changes};
+ const d=header.plan.districts.find(x=>x.id===id);
+ if(!d||kind!=='planned')return null;
+ const type=DISTRICT_TYPE[d.type]||DISTRICT_TYPE.residential;
+ return {type:'intent.add',collection,item:{id,type:type.id,pattern:type.pattern,density:type.density,locked:false,...changes}};
+}
+
+export function snapVertex(p,previous,reach,targets){
+ let best={point:p,kind:null,distance:reach};
+ for(const {points,kind,closed} of targets){
+  if(!points?.length)continue;
+  const hit=nearestOnLine(p,points,closed);
+  if(hit.distance<=best.distance)best={...hit,kind};
+ }
+ if(best.kind||!previous)return best;
+ const dx=p[0]-previous[0],dy=p[1]-previous[1],step=Math.PI/12;
+ const a=Math.round(Math.atan2(dy,dx)/step)*step,c=Math.cos(a),s=Math.sin(a),r=c*dx+s*dy;
+ const distance=Math.abs(dx*s-dy*c);
+ return distance<=Math.min(reach,.08*r)?{point:[previous[0]+c*r,previous[1]+s*r],kind:'angle'}:best;
+}
+
+const indexed=new WeakMap(),freePoints=new WeakSet();
+function* snapTargets(overlay,p,r,skip){
+ const {header}=overlay.editor.doc;
+ for(const wall of header.plan.walls||[])if(wall.id!==skip)yield {kind:'wall',points:wall.ring,closed:true};
+ for(const wall of header.intent?.walls||[])if(wall.id!==skip&&Array.isArray(wall.circuit))yield {kind:'wall',points:wall.circuit,closed:true};
+ const field=overlay.ground();
+ for(const water of [...(field?.water||[]),...(field?.salt||[])])yield {kind:'shore',points:water.polygon,closed:true};
+ for(const road of header.intent?.arterials||[])if(road.id!==skip)yield {kind:'street',points:road.points};
+ for(const d of header.plan.districts){
+  const [x,y]=p,[l,t,h,b]=d.bbox;
+  if(x+r<l||x-r>h||y+r<t||y-r>b)continue;
+  const chunk=overlay.chunkOf(d.id);
+  if(!chunk?.streets.count)continue;
+  if(!indexed.has(chunk))indexed.set(chunk,indexChunk(chunk));
+  for(const i of query(indexed.get(chunk),'streets',x-r,y-r,x+r,y+r))
+   yield {kind:'street',points:ringOf(chunk,'streets',i)};
+ }
+}
+
 export class CityOverlay extends EventTarget{
  /**
   * host: the view's element; view: a CityView; editor: a CityEditor;
@@ -40,9 +122,9 @@ export class CityOverlay extends EventTarget{
   * nameOf(id) → the city's name for a thing (names.json), or '';
   * ground() → the city's terrain field, or null (a drawn wall stops at its water).
   */
- constructor(host,{view,editor,featureShape,nameOf=()=>'',ground=()=>null}){
+ constructor(host,{view,editor,featureShape,chunkOf=()=>null,outline=()=>true,nameOf=()=>'',ground=()=>null}){
   super();
-  this.host=host;this.view=view;this.editor=editor;this.featureShape=featureShape;this.nameOf=nameOf;this.ground=ground;
+  this.outline=outline;this.chunkOf=chunkOf;this.host=host;this.view=view;this.editor=editor;this.featureShape=featureShape;this.nameOf=nameOf;this.ground=ground;
   this.wallSplits=new Map();// a circuit's dry runs and water gates, by its points and its ground
   this.svg=el('svg',{class:'city-overlay','aria-hidden':'true'});
   host.appendChild(this.svg);
@@ -57,7 +139,7 @@ export class CityOverlay extends EventTarget{
 
  /** The tool that owns the pointer, or null for selecting. */
  setTool(tool){
-  this.tool=tool;
+  this.snapped=null;this.tool=tool;
   this.svg.classList.toggle('is-drawing',!!tool);
   this.draw();
  }
@@ -235,9 +317,16 @@ export class CityOverlay extends EventTarget{
    });
    return;
   }
-  if(sel.kind==='planned'){
-   const d=header.plan.districts.find(x=>x.id===sel.id);
-   if(d)outline(districtRing(d),true);
+  if(['planned','districts','walls','plazas'].includes(sel.kind)){
+   const ring=editRing(header,sel.kind,sel.id);
+   if(!ring)return;
+   outline(ring,true);
+   ring.forEach((p,i)=>{
+    if(sel.kind==='plazas'&&ring.length===40&&i%10)return;
+    const g=this._marker(p,'city-ov-handle',layer);
+    g.setAttribute('data-handle',sel.kind+':'+sel.id+':'+i);
+    el('circle',{r:5},g);
+   });
    return;
   }
   const item=(intent[sel.kind]||[]).find(x=>x.id===sel.id);
@@ -249,11 +338,6 @@ export class CityOverlay extends EventTarget{
    return;
   }
   const ring=item.polygon||item.points||item.line||(Array.isArray(item.circuit)?item.circuit:null);
-  if(sel.kind==='districts'&&!item.polygon){
-   const d=header.plan.districts.find(x=>x.id===item.id);
-   if(d)outline(districtRing(d),true);
-   return;
-  }
   if(ring){
    const closed=sel.kind!=='arterials'&&!(sel.kind==='terrainEdits'&&item.line);
    outline(ring,closed);
@@ -319,9 +403,10 @@ export class CityOverlay extends EventTarget{
    el('circle',{r:4},g);
   }
   if(draft.radius&&draft.hover)el('circle',{cx:draft.hover[0],cy:draft.hover[1],r:draft.radius,class:'city-ov-draft',stroke:INK.draft,fill:'none'},layer);
-  if(draft.snapped){
+  const snap=draft.snapped||this.snapped;
+  if(snap){
    const g=el('g',{class:'city-ov-snap'},layer);
-   g.setAttribute('transform',`translate(${draft.snapped[0]} ${draft.snapped[1]}) scale(${this.view.mpp})`);
+   g.setAttribute('transform',`translate(${snap[0]} ${snap[1]}) scale(${this.view.mpp})`);
    el('circle',{r:9},g);
   }
  }
@@ -331,6 +416,19 @@ export class CityOverlay extends EventTarget{
 
  /* ---- pointer ---------------------------------------------------------- */
 
+ _snap(p,event,handle){
+  this.snapped=null;
+  if(event.altKey){freePoints.add(p);return p;}
+  const [kind,id,index]=handle?.split(':')||[];
+  if(handle&&!['planned','districts','walls','plazas','arterials'].includes(kind))return p;
+  if(!handle&&!(this.tool?.id==='walls'||this.tool?.id==='district'&&this.outline()))return p;
+  const ring=handle?editRing(this.editor.doc.header,kind,id):this.tool.draft()?.points;
+  const previous=handle?ring?.[Number(index)-1]||ring?.at(-1):ring?.at(-1);
+  const reach=6*this.view.mpp;
+  const hit=snapVertex(p,previous,reach,snapTargets(this,p,reach,id));
+  if(hit.kind)this.snapped=hit.point;
+  return hit.point;
+ }
  _point(event){
   const r=this.host.getBoundingClientRect();
   return {sx:event.clientX-r.left,sy:event.clientY-r.top};
@@ -351,7 +449,7 @@ export class CityOverlay extends EventTarget{
   svg.addEventListener('pointermove',event=>{
    const {sx,sy}=this._point(event),p=this.view.toFrame(sx,sy),drag=this.drag;
    if(!drag||drag.id!==event.pointerId){
-    if(this.tool?.hover){this.tool.hover(p);this.drawDraft();}
+    if(this.tool?.hover){this.tool.hover(this._snap(p,event));this.drawDraft();}
     return;
    }
    drag.moved+=Math.abs(sx-drag.lastX)+Math.abs(sy-drag.lastY);
@@ -361,7 +459,7 @@ export class CityOverlay extends EventTarget{
    if(drag.moved<=TAP_PX)return;
    if(drag.handle||(!drag.tool&&drag.pick&&this._movable(drag.pick))){
     drag.moving=true;
-    this.dispatchEvent(new CustomEvent('moving',{detail:{target:drag.handle?{handle:drag.handle}:{pick:drag.pick},from:drag.start,to:p}}));
+    this.dispatchEvent(new CustomEvent('moving',{detail:{target:drag.handle?{handle:drag.handle}:{pick:drag.pick},from:drag.start,to:drag.handle?this._snap(p,event,drag.handle):p}}));
     return;
    }
    this.view.panBy(dx,dy);
@@ -374,11 +472,11 @@ export class CityOverlay extends EventTarget{
    if(event.type==='pointercancel'){if(drag.drawing)this.tool.dragCancel?.();this.draw();return;}
    if(drag.drawing){this.tool.dragEnd(p);this.drawDraft();return;}
    if(drag.moving){
-    this.dispatchEvent(new CustomEvent('moved',{detail:{target:drag.handle?{handle:drag.handle}:{pick:drag.pick},from:drag.start,to:p}}));
+    this.dispatchEvent(new CustomEvent('moved',{detail:{target:drag.handle?{handle:drag.handle}:{pick:drag.pick},from:drag.start,to:drag.handle?this._snap(p,event,drag.handle):p}}));
     return;
    }
    if(drag.moved>TAP_PX)return;
-   if(this.tool){this.tool.tap(p,event);this.drawDraft();return;}
+   if(this.tool){this.tool.tap(this._snap(p,event),event);this.drawDraft();return;}
    if(drag.pick)this.dispatchEvent(new CustomEvent('choose',{detail:{pick:drag.pick,point:p}}));
   };
   svg.addEventListener('pointerup',end);
@@ -400,6 +498,13 @@ export class CityOverlay extends EventTarget{
    return;
   }
   if(target.handle){
+   const [kind,id,index]=target.handle.split(':');
+   const ring=editRing(this.editor.doc.header,kind,id);
+   if(ring){
+    const points=kind==='plazas'?intentSquareRing({...this.editor.selected(),...vertexEdit(this.editor.doc.header,kind,id,+index,to).changes})
+     :ring.map((p,i)=>i===+index?to:p);
+    this.layers.selection.querySelector('path')?.setAttribute('d',pathOf(points,kind!=='arterials'&&kind!=='terrainEdits'));
+   }
    const node=this.svg.querySelector(`[data-handle="${CSS.escape(target.handle)}"]`);
    if(node)node.setAttribute('transform',`translate(${to[0]} ${to[1]}) scale(${this.view.mpp})`);
    return;
@@ -473,14 +578,14 @@ export class Pen{
   this.points=[];this.hover=null;this.snapped=null;
  }
  _snap(p){
-  if(!this.snap){this.snapped=null;return p;}
+  if(!this.snap||freePoints.has(p)){this.snapped=null;return p;}
   const hit=this.snap(p);
   this.snapped=hit.kind?hit.point:null;
   return hit.point;
  }
  /** Returns true when the tap closed the shape. */
  tap(p,closeReach){
-  if(this.closed&&this.points.length>=this.min&&Math.hypot(p[0]-this.points[0][0],p[1]-this.points[0][1])<=closeReach)return true;
+  if(!freePoints.has(p)&&this.closed&&this.points.length>=this.min&&Math.hypot(p[0]-this.points[0][0],p[1]-this.points[0][1])<=closeReach)return true;
   this.points.push(this._snap(p));
   return false;
  }

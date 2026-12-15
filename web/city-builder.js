@@ -34,7 +34,7 @@ import {CityEditor,DISTRICT_TYPE,POPULATION_PRESETS,POPULATION_MAX,populationFro
  districtRing,fullIntent,cityStats,unusualDensity,siteExtentFor,plannedDistrictStats,districtTypeLabel,shortcutFor,ringArea,lineLength,isSketch,isCastleDoc,sketchCity,planInput,castleGround,drawnOnBlank,namesTable,widerGround,askBeforePlanning,pageMemoryGB,ASK_FROM_PEOPLE,
  terrainEditAt,movedTerrainEdit,WATER_OPS} from './city-editor.js';
 import {CITY_STYLES,CITY_STYLE_IDS} from './cartovox-city-styles.js';
-import {CityOverlay} from './city-tools-overlay.js';
+import {CityOverlay,vertexEdit} from './city-tools-overlay.js';
 import {createDistrictTool} from './city-tools-district.js';
 import {createArterialTool} from './city-tools-arterial.js';
 import {createWallsTool} from './city-tools-walls.js';
@@ -372,7 +372,7 @@ function gazetteerAddress(id){
 /* ---- tools ------------------------------------------------------------ */
 
 const nameOf=id=>editor.doc?.names?.names?.[id]||'';
-const overlay=new CityOverlay(node('city-view'),{view,editor,featureShape,nameOf,ground:groundField});
+const overlay=new CityOverlay(node('city-view'),{view,editor,featureShape,chunkOf,nameOf,ground:groundField,outline:()=>settings.districtMode==='outline'});
 const settings={districtType:'docks',pattern:null,density:null,era:'',districtMode:'lasso',roadClass:'high',crossing:'none',roadLocked:true,
  towers:60,plazaSize:'medium',plazaShape:'square',landmarkKind:'cathedral',terrainOp:'raise',waterKind:'sea',terrainWidth:{river:40,canal:14},terrainRadius:400,terrainHeight:40,
  contourLevel:20,heightmapLow:0,heightmapHigh:200,fillMode:'sea',fillLevel:null,fillKind:{sea:'sea',flood:'lake'}};
@@ -632,11 +632,11 @@ overlay.addEventListener('moved',({detail:{target,from,to}})=>{
   return;
  }
  const [collection,id,index]=target.handle.split(':');
- const item=fullIntent(editor.doc.header.intent)[collection]?.find(x=>x.id===id);
- if(!item)return;
- const key=item.polygon?'polygon':item.points?'points':item.line?'line':'circuit';
- const points=item[key].map((p,i)=>i===Number(index)?rounded:p);
- runCommand({type:'intent.set',collection,id,changes:{[key]:points}},t('Move a point'));
+ const command=vertexEdit(editor.doc.header,collection,id,+index,to);
+ if(command)runCommand(command,t('Move a point')).then(result=>{
+  if(result&&collection==='planned')editor.select({kind:'districts',id});
+  else if(!result)overlay.draw();
+ });
 });
 
 /* ---- page ------------------------------------------------------------- */

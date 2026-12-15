@@ -1,0 +1,51 @@
+"""Shared city and scene editing, using both sizes of drawing desk."""
+import pytest
+from test_city_builder_tools import BUILDER, INTENT, generate, open_builder, view_box, idle
+from test_scene_editor_desk_flow import _open_scene
+
+pytestmark = [pytest.mark.e2e, pytest.mark.viewports('desktop', 'minimum')]
+
+
+def city(atlas_page, people=3000):
+    page = open_builder(atlas_page)
+    generate(page, people)
+    return page
+
+
+def drag(page, element, dx, dy):
+    box = element.bounding_box()
+    x, y = box['x'] + box['width']/2, box['y'] + box['height']/2
+    page.mouse.move(x, y)
+    page.keyboard.down('Alt')
+    page.mouse.down()
+    page.mouse.move(x + dx, y + dy, steps=4)
+    page.mouse.up()
+    page.keyboard.up('Alt')
+
+
+def test_city_handles_adopt_a_plan_and_resize_a_square(atlas_page):
+    page = city(atlas_page, 60000)
+    page.evaluate(f"""() => {{
+      const b = {BUILDER}, d = b.state.doc.header.plan.districts.find(d => d.boundary?.length);
+      b.editor.select({{kind:'planned', id:d.id}});
+    }}""")
+    handles = page.locator('[data-handle^="planned:"]')
+    assert handles.count() >= 3
+    drag(page, handles.first, 10, 8)
+    page.wait_for_function(f"{INTENT}.districts.some(d=>d.polygon?.length)")
+    idle(page)
+    page.locator('#city-undo').click()
+    page.wait_for_function(f"!{INTENT}.districts.length")
+    idle(page)
+    page.locator('body').press('p')
+    _, x, y = view_box(page)
+    page.mouse.click(x, y)
+    page.wait_for_function(f"{INTENT}.plazas.length === 1")
+    idle(page)
+    page.locator('body').press('v')
+    before = page.evaluate(f'{INTENT}.plazas[0].size')
+    drag(page, page.locator('[data-handle^="plazas:"]').first, -22, -18)
+    page.wait_for_function(f"{INTENT}.plazas[0].size !== {before}")
+    idle(page)
+    page.locator('body').press('?')
+    assert 'Alt' in page.locator('#city-shortcuts').inner_text()
