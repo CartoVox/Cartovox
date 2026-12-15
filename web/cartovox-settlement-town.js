@@ -385,7 +385,11 @@ export function planTown(recipe,options={}){
   if(!best||error(n)<error(best.buildings.length)){best=result;best.radius=radius;}
   return n;
  };
- const inBand=n=>n>=target*.85&&n<=target*1.2;
+ // At a trading junction the usual 20% overshoot can swallow the entire
+ // density bonus. Refine the radius until the miss is smaller than half
+ // the expected gain, within the same bounded number of attempts.
+ const tolerance=crossroads&&!village&&!b.urbanDensity?crossroads/4:null;
+ const inBand=n=>tolerance===null?n>=target*.85&&n<=target*1.2:Math.abs(n-target)<=target*tolerance;
  // A pass or a valley leads out in both directions along the floor.
  if(Number.isFinite(context.valleyAxis)&&!context.bearings.length)
   context.bearings=[90,270].map(a=>({bearing_deg:a+context.valleyAxis*180/Math.PI,valley:true}));
