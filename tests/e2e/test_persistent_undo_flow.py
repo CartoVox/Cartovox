@@ -411,6 +411,9 @@ def test_measure_a_crowded_scene_history(atlas_page, tmp_path):
     page.wait_for_function("document.querySelector('#render-object-count').textContent.startsWith('5000 / 50000')")
     _saved(page)
     before = page.evaluate("async () => (await navigator.storage.estimate()).usage")
+    # Scenes open with nothing selected. Edit an actual stamp each time.
+    reveal(page, '#render-object-list')
+    page.locator('#render-object-list').select_option(index=0)
     reveal(page, '#render-object-x')
     for index in range(40):
         page.evaluate("""index => {
