@@ -168,7 +168,7 @@ def test_five_thousand_objects_and_a_thousand_artworks_save_small_and_read_back_
     assert len(saved['settings']['appearance']['assets']) == map_art.MAX_ASSETS == 1000
     assert docs.read_document(folder, 'composition')['settings']['appearance']['objects'] == expected['objects']
     # Objects are kept as what differs from a new one: the composition data
-    # of 5,000 objects is about 1 MB, well inside the 4 MiB a version may be.
+    # of 5,000 objects is about 1 MB, still inside even the old 4 MiB cap.
     snapshot = max((folder / 'map_documents').glob('snapshot-*.json'), key=lambda path: path.stat().st_size)
     assert snapshot.stat().st_size < 1.5 * 1024 * 1024 < docs.MAX_SNAPSHOT_BYTES
     stored = json.loads(snapshot.read_text())['appearance']['objects']

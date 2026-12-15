@@ -48,6 +48,7 @@
   // paint order for drawnIds and front to back for objectsAt.
   const debug = Object.freeze({
     drawnIds: () => currentSheet()?.ids() || [],
+    selectedIds: () => currentSheet()?.selectedIds() || [],
     objectsAt: (x,y) => currentSheet()?.at(x,y).map(item => item.id) || [],
     layerOf: id => currentSheet()?.layer(id) ?? null
   });
@@ -342,7 +343,7 @@
       delete(value) { if (this.has(value)) this.version = (this.version || 0) + 1; return super.delete(value); }
       clear() { if (this.size) this.version = (this.version || 0) + 1; return super.clear(); }
     })();
-    let chosenMemo = null;
+    let chosenMemo = null, liftedSelection = -1;
     let artId = '', draft = [], draftKind = 'path', drawing = false, draftBrush = false, draftErase = false;
     let transformDrag = null, copiedStyle = null, stylePreview = null;
     let referenceLoad = 0, placingReference = false, referenceAlignment = null, activeReference = 0;
@@ -505,7 +506,10 @@
     }
     function documentNow() {
       const value = settings();
-      if (value?.appearance && value.appearance.objects !== undefined) value.appearance.objects = objectCopies();
+      // Render Studio already takes the shared copies in appearanceCopy.
+      // Other settings providers may still hold the live editor rows.
+      if (value?.appearance?.objects !== undefined &&
+          !value.appearance.objects?.[0]?.[historyTools()?.SHARED]) value.appearance.objects = objectCopies();
       return value;
     }
     /* What each object looks like, as text, remembered per object: edits
@@ -572,7 +576,7 @@
       if (undo.length > (globalThis.AtlasUndoDepth?.steps?.(40) ?? 40)) undo.shift();
       redo.length = 0;
     }
-    function commit(includeObjects = true) {
+    function commit(includeObjects = true, moved = false) {
       stylePreview=null;
       referenceAlignment=null;
       if (node('render-arrange-status')) node('render-arrange-status').textContent='';
@@ -584,8 +588,14 @@
       // it has just been drawn, so that request is already met.
       committing = true;
       try {
-        render(signature, false);
-        revealSelected();
+        if (moved && previousLayers === signature.visibleLayers) {
+          // Position alone cannot change the catalogue, sidebar or selection.
+          fields();
+          draw();
+        } else {
+          render(signature, false);
+          revealSelected();
+        }
         // Adding artwork can enable layers, but moving it leaves the stack alone.
         if (previousLayers !== signature.visibleLayers) renderLayers();
         changed();
@@ -733,7 +743,11 @@
       return `matrix(${ia} ${ib} ${ic} ${id} ${-(ia * tx + ic * ty)} ${-(ib * tx + id * ty)})`;
     }
 
-    function drawObject(item, group, defs, spec, pixelScale, staticInk = false) {
+    function artImage(asset) {
+      return asset && svg('image', {id:'editor-art-' + asset.id, href:asset.data,
+        x:-1, y:-1, width:2, height:2, preserveAspectRatio:'none'});
+    }
+    function drawObject(item, group, defs, spec, pixelScale, staticInk = false, library = null) {
       const scale = 5 * item.size;
       const outer = svg('g', {'data-object-id': item.id}, group);
       if (!staticInk) drawn.set(item.id, {element: outer, x: item.x, y: item.y});
@@ -763,8 +777,8 @@
         const halo = svg('circle', {cx: 0, cy: 0, r: 3.4, fill: `url(#${id})`, 'pointer-events': 'none'});
         g.insertBefore(halo, g.firstChild);
       }
-      const asset = item.asset && assets().find(a => a.id === item.asset);
-      const texture = item.texture && assets().find(a => a.id === item.texture);
+      const lookup = id => id && (library ? library.get(id) : assets().find(a => a.id === id));
+      const asset = lookup(item.asset), texture = lookup(item.texture);
       if (texture && item.kind !== 'art' && item.texture_tile > 0) {
         // Tiled on the sheet's own grid (world/map_objects.py tiled_art): the
         // pattern's space is the sheet, carried into the object's frame.
@@ -1043,12 +1057,6 @@
       const composites = Object.values(flags).some(value => (value.opacity ?? 1) !== 1 || (value.blend ?? 'normal') !== 'normal' || value.clip);
       // Artwork images, clipping outlines and the layer tint: shared by every
       // object, made again only when what they show changes.
-      const used = artTools.usedIds(objects().filter(shownItem));
-      const artDefs = sheet.container('art-defs', '', () => svg('g', {}));
-      if (artDefs.parentNode !== defs) defs.prepend(artDefs);
-      sheet.reconcile(artDefs, assets().filter(asset => used.has(asset.id)).map(asset =>
-        sheet.container('art:' + asset.id, String(artTools.fingerprint(asset).at(-1)), () => svg('image', {id: 'editor-art-' + asset.id,
-          href: asset.data, x: -1, y: -1, width: 2, height: 2, preserveAspectRatio: 'none'}))));
       const clipUses = clipTools.uses(objects(), groupFlags());
       sheet.container('shared-defs', JSON.stringify([clipMasks(), [...clipUses], height, spec.color || '']), own => {
         clipTools.defs(svg, own, clipMasks(), clipUses, height);
@@ -1095,8 +1103,7 @@
       if (view && view.right > view.left && view.bottom > view.top) {
         const pad = {x: view.right - view.left, y: view.bottom - view.top};
         const window = {left: view.left - pad.x, right: view.right + pad.x, top: view.top - pad.y, bottom: view.bottom + pad.y};
-        const index = spatial.sync([...ghostItems, ...[...byLayer.values()].flat()], height, fresh);
-        near = index.search(window);
+        spatial.sync(ghostItems.concat(...byLayer.values()), height, fresh);
         culled = {window, pad};
       }
       const drawable = item => !near || near.has(item.id) || selection.has(item.id) || fresh.has(item.id);
@@ -1281,6 +1288,13 @@
       };
       // A single transparent composite per tile. Blending the layers once
       // here saves blending the entire viewport again on every scroll.
+      // A box or group can select hundreds of stamps. Keep the inactive
+      // members in paint order on their tiles until a real move starts.
+      // A single path draws their frames without hundreds of masks and
+      // images in the live DOM. The active item's handles stay editable.
+      const grouped = selection.size > 16 && liftedSelection !== selection.version;
+      const liveStamp = id => fresh.has(id) || (grouped ? id === selected : selection.has(id));
+      const outlines = [];
       function rasterLayer() {
         if (!view || !culled || !tiles || tiles.failed || paintingPanel?.isPainting() || layerMaskDrag) return null;
         // A live eraser cuts the previous ink in its own group. Keep
@@ -1305,12 +1319,15 @@
           return plane;
         });
         if (surface.nextSibling !== stage) stage.before(surface);
-        surface.style.cssText = `position:absolute;pointer-events:none;overflow:hidden;left:${left}px;` +
+        const geometry = `position:absolute;pointer-events:none;overflow:hidden;left:${left}px;` +
           `top:${top}px;width:${matrix.a * 1000}px;height:${matrix.d * height}px`;
+        if (surface.tileGeometry !== geometry) surface.style.cssText = surface.tileGeometry = geometry;
         const holder = surface.lastChild;
-        holder.style.cssText = `position:absolute;left:0;top:0;transform-origin:0 0;transform:scale(${1/ratio});opacity:${spec.opacity ?? 1}`;
-        if (spec.color) holder.style.filter = 'url(#object-layer-tint)';
-        surface.firstChild.setAttribute('viewBox', `0 0 1000 ${height}`);
+        const presentation = `position:absolute;left:0;top:0;transform-origin:0 0;transform:scale(${1/ratio});opacity:${spec.opacity ?? 1}`
+          + (spec.color ? ';filter:url(#object-layer-tint)' : '');
+        if (holder.tileStyle !== presentation) holder.style.cssText = holder.tileStyle = presentation;
+        const viewBox = `0 0 1000 ${height}`;
+        if (surface.firstChild.getAttribute('viewBox') !== viewBox) surface.firstChild.setAttribute('viewBox', viewBox);
         sheet.backdrop(surface.firstChild);
         const fixed = new Map(), rank = new Map(), paint = new Map(), live = [];
         picks = new Map();
@@ -1321,24 +1338,29 @@
           const moving = [];
           for (const item of byLayer.get(layer.id)) {
             picks.set(item.id, {item, order:picks.size});
-            if (selection.has(item.id) || fresh.has(item.id)) moving.push(item);
-            else { fixed.set(item.id,item); rank.set(item.id, rank.size); }
+            if (liveStamp(item.id)) moving.push(item);
+            else {
+              if (selection.has(item.id)) outlines.push('M' + spatialTools.corners(item, height).join('L') + 'Z');
+              fixed.set(item.id,item);
+              rank.set(item.id, rank.size);
+            }
           }
           if (!moving.length) continue;
           const group = sheet.container('active:' + layer.id, textOf(layer) + height, own => layerInk(layer, own));
           keep('layer', group, runsOf(layer.id, moving));
           live.push(group);
         }
+        const library = new Map(assets().map(asset => [asset.id, asset]));
         tiles.start({
           stage, height, scale, moving: Boolean(drag?.before || transformDrag),
           grid: spatial.index, reach: spatialTools.reach, rank, fixed, paint, holder,
           context: JSON.stringify([pixelScale, flags, shownLayers, clipMasks(), spec.color, windowsGlow(), assets().map(artTools.fingerprint)]),
-          assets: new Map([...artDefs.children].map(node => [node.id.slice('editor-art-'.length), node])),
+          artImage: id => artImage(library.get(id)),
           build(root, defs, items, paintImage) {
             clipTools.defs(svg, defs, clipMasks(), clipUses, height);
             const ink = (parent, rows) => {
               for (const row of rows) {
-                if (row.item) drawObject(row.item, parent, defs, spec, pixelScale * ratio, true);
+                if (row.item) drawObject(row.item, parent, defs, spec, pixelScale * ratio, true, library);
                 else ink(svg('g', row.run.attrs, parent), row.run.children);
               }
             };
@@ -1351,7 +1373,7 @@
             if (below.length) {
               const ghost = svg('g', {opacity:.22}, root);
               for (const layer of below) for (const item of rows.get(layer.id) || []) {
-                drawObject(item, ghost, defs, spec, pixelScale * ratio, true);
+                drawObject(item, ghost, defs, spec, pixelScale * ratio, true, library);
               }
             }
             for (const layer of shownLayers) {
@@ -1366,6 +1388,23 @@
         return live;
       }
       const raster = rasterLayer();
+      // Only live ink needs SVG definitions on the page. A thousand noisy
+      // PNGs under <defs> made WebKit re-check them even on a box drag.
+      // Static stamps get their resources directly in the tile serializer.
+      const used = new Set();
+      for (const item of objects()) {
+        if (raster && !liveStamp(item.id)) continue;
+        if (!(item.asset || item.texture) || !shownItem(item)) continue;
+        if (item.asset) used.add(item.asset);
+        if (item.texture) used.add(item.texture);
+      }
+      const artDefs = sheet.container('art-defs', '', () => svg('g', {}));
+      if (artDefs.parentNode !== defs) defs.prepend(artDefs);
+      sheet.reconcile(artDefs, assets().filter(asset => used.has(asset.id)).map(asset =>
+        sheet.container('art:' + asset.id, String(artTools.fingerprint(asset).at(-1)), () => artImage(asset))));
+      // Tiles already query their own bounds. Only the all-SVG path
+      // needs a second set of every object within the padded viewport.
+      if (!raster && culled) near = spatial.index.search(culled.window);
       if (!raster && tiles) {
         sheet.backdrop(null);
         if (tiles.active) tiles.clear();
@@ -1459,6 +1498,9 @@
             fill: draftKind === 'polygon' ? '#2879cd33' : 'none', stroke: '#2879cd', 'stroke-width': 2, 'stroke-dasharray': '4 3'}, stage);
         }
         clipPanel?.overlay(svg, stage, height);
+        if (outlines.length) svg('path', {'data-selection-frames':'', d:outlines.join(''), fill:'none',
+          stroke:'#2879cd', 'stroke-width':1.5, 'stroke-dasharray':'4 3', 'vector-effect':'non-scaling-stroke',
+          'pointer-events':'none'}, stage);
         drawTransformHandles(stage, pixelScale);
         drawReferenceAlignment(stage,pixelScale);
         drawSelectionBox(stage);
@@ -1472,6 +1514,7 @@
           const onPaper = tiles.drawnIds();
           return [...picks.keys()].filter(id => onPaper.has(id) || drawn.has(id));
         },
+        selectedIds: () => [...selection],
         at: objectsAt,
         layer: id => objects().find(item => item.id === id)?.layer,
         pick(x,y) {
@@ -2387,6 +2430,9 @@
       lights.forEach((item, index) => {
         const option = list.options[index] || list.appendChild(doc.createElement('option'));
         const reach = radiusInScene(item.radius), text = reach ? `${item.name} · ${reach}` : item.name;
+        const state = optionState.get(option), tick = selection.has(item.id);
+        if (state?.item === item && state.tick === tick && state.context === context) return;
+        optionState.set(option, {item, tick, context});
         if (option.value !== item.id) option.value = item.id;
         if (option.textContent !== text) option.textContent = text;
       });
@@ -2539,7 +2585,8 @@
       if (listMemo?.items === items && listMemo.layers === layers && listMemo.length === items.length) return listMemo.order;
       // An edit replaces the list but seldom moves anything in it: the same
       // ids on the same layers keep the order, read afresh by position.
-      const same = listMemo && listMemo.layers === layers && listMemo.length === items.length
+      const same = listMemo && listMemo.length === items.length
+        && layers.length === listMemo.layers.length && layers.every((layer,i) => layer.id === listMemo.layers[i].id)
         && items.every((item, i) => item.id === listMemo.ids[i] && (item.layer ?? 'base') === listMemo.on[i]);
       let positions = listMemo?.positions;
       if (!same) {
@@ -2575,6 +2622,7 @@
       renderObjectList();
     }
 
+    const optionState = new WeakMap();
     function renderObjectList() {
       syncGroups();
       const list = node('render-object-list'), matches = filteredObjects();
@@ -2585,8 +2633,13 @@
       // selecting an object ticks one line instead of rebuilding two hundred.
       const page = matches.slice(start, start + span);
       while (list.options.length > page.length) list.lastChild.remove();
+      const context = JSON.stringify([doc.documentElement?.lang, drawingLayers(), groupFlags()]);
+      const options = Array.from(list.options);
       page.forEach((item, index) => {
-        const option = list.options[index] || list.appendChild(doc.createElement('option'));
+        const option = options[index] || list.appendChild(doc.createElement('option'));
+        const state = optionState.get(option), tick = selection.has(item.id);
+        if (state?.item === item && state.tick === tick && state.context === context) return;
+        optionState.set(option, {item, tick, context});
         if (option.value !== item.id) option.value = item.id;
         const groupNames = item.group ? groupTools.names(item).filter(Boolean).join(' / ') || uiText('group') : '';
         const depth = item.group ? groupTools.path(item).length : 0;
@@ -2596,18 +2649,21 @@
         const text = `${selection.has(item.id) ? '✓ ' : ''}${item.name}${grouped} [${layerOf(item)?.name || uiText('Base')}]${flags}`;
         if (option.textContent !== text) option.textContent = text;
       });
-      list.value = selected;
-      if (node('render-object-page')) node('render-object-page').textContent = matches.length
+      if (list.value !== selected) list.value = selected;
+      const range = matches.length
         ? uiText('{first}–{last} of {count} matches · top object first', {first: start + 1, last: Math.min(start + span, matches.length), count: matches.length})
         : uiText('No matching objects');
+      const pageLabel = node('render-object-page');
+      if (pageLabel && pageLabel.textContent !== range) pageLabel.textContent = range;
       if (node('btn-object-prev')) node('btn-object-prev').disabled = listPage === 0;
       if (node('btn-object-next')) node('btn-object-next').disabled = start + span >= matches.length;
       const lightCount = geographic() ? 0 : (lighting().lights || []).length;
-      node('render-object-count').textContent = lightCount
+      const counter = node('render-object-count'), summary = lightCount
         ? uiText('{count} / {max} objects · {lights} lights · {selected} selected', {count: objects().length, max: MAX_OBJECTS, lights: lightCount, selected: selection.size})
         : uiText('{count} / {max} objects · {selected} selected', {count: objects().length, max: MAX_OBJECTS, selected: selection.size});
       // Scene Studio's inspector reads the number, not the words (scene-workspace.js).
-      node('render-object-count').dataset.selected = String(selection.size);
+      if (counter.textContent !== summary) counter.textContent = summary;
+      if (counter.dataset.selected !== String(selection.size)) counter.dataset.selected = String(selection.size);
       if (node('btn-structure-export')) node('btn-structure-export').disabled = !selection.size;
       structureLibrary?.sync(); artworkLibrary?.sync(); clipPanel?.sync(); layerTree?.sync(); paintingPanel?.sync(); structureLinks?.sync(); syncArrangement();
     }
@@ -2839,12 +2895,50 @@
       }, 'delete artwork');
     }
 
+    // Large sheets: a translation preserves every cross-object constraint
+    // except the wall openings that follow moving doors. Replace the moved
+    // rows, so retained tiles and undo can share the untouched rows.
+    const canTranslate = () => history && objects().length >= CULL_FROM && !drag && !transformDrag
+      && !stylePreview && !referenceAlignment && !chosen().some(item => item.kind === 'door');
+    // Undo/redo can use this path only if the *entire* document and
+    // editor context match apart from valid coordinates on selected rows.
+    // Imports, reorders and structural edits go through the full reader.
+    function restorePositions(value, context) {
+      const same = historyTools()?.same, incoming = value?.appearance?.objects;
+      if (!context || !same || !Array.isArray(incoming) || incoming.length !== objects().length
+          || !canTranslate() || !same(context, editorContext({activeLayer, activeLight, selected, selection, groupScope}))) return false;
+      const now = documentNow(), rows = now.appearance.objects;
+      if (!same({...now, appearance:{...now.appearance, objects:incoming}}, value)) return false;
+      const moved = objects().slice();
+      for (let i=0; i<rows.length; ++i) {
+        const row = incoming[i];
+        if (rows[i] === row) continue;
+        if (!selection.has(rows[i].id) || !row || ![row.x,row.y].every(n => Number.isFinite(n) && n>=0 && n<=100)
+            || !same({...rows[i], x:row.x, y:row.y}, row)) return false;
+        moved[i] = {...moved[i], x:row.x, y:row.y};
+      }
+      studio.appearance.objects = moved;
+      commit(false, true);
+      return true;
+    }
+    function translateRows(move, label) {
+      const before = {document: documentNow(), activeLayer, activeLight, selected, selection, groupScope};
+      studio.appearance.objects = objects().map(item => selection.has(item.id) ? move(item) : item);
+      remember(before, label);
+      commit(true, true);
+    }
     function nudge(dx, dy) {
       if (!selection.size || blocked()) return;
+      if (selection.size > 16) liftedSelection = selection.version;
+      const offset = (value, step) => Math.round(clamp(value + step, 0, 100) * 1e4) / 1e4;
+      if (canTranslate()) {
+        translateRows(o => ({...o, x:offset(o.x, dx), y:offset(o.y, dy)}), 'move selection');
+        return;
+      }
       change(() => {
         for (const item of chosen()) {
-          item.x = Math.round(clamp(item.x + dx, 0, 100) * 1e4) / 1e4;
-          item.y = Math.round(clamp(item.y + dy, 0, 100) * 1e4) / 1e4;
+          item.x = offset(item.x, dx);
+          item.y = offset(item.y, dy);
         }
       }, 'move selection', true, new Set(selection));
     }
@@ -4222,8 +4316,12 @@
       }
       if (!drag || drag.id !== event.pointerId) return;
       if (!drag.before) {
-        tiles?.flush();
         drag.before = snapshot();
+        if (picks && selection.size > 16 && liftedSelection !== selection.version && drag.vertex === null) {
+          liftedSelection = selection.version;
+          draw();
+        }
+        tiles?.flush();
       }
       if (drag.vertex !== null) {
         const item = current();
@@ -4582,6 +4680,11 @@
       if (STAIR_KINDS.includes(item.kind) && node('render-object-stair_to')) value.stair_to = node('render-object-stair_to').value;
       try {
         const clean = validate([value], studio.catalog, assets())[0];
+        if (canTranslate() && selection.size === 1 && selection.has(item.id)
+            && historyTools().same({...item, x:clean.x, y:clean.y}, clean)) {
+          translateRows(() => clean, 'edit artwork properties');
+          return;
+        }
         const previous = item.stair_to;
         change(() => {
           Object.assign(item, clean);
@@ -5354,7 +5457,8 @@
       listen('btn-object-add', 'click', () => add());
       listen('render-object-list', 'change', event => {
         select(event.target.value, node('render-object-multi').checked);
-        render(null, false);
+        fields();
+        draw();
       });
       listen('render-object-lock', 'change', event => {
         if (current() && !chosen().some(o => layerOf(o)?.locked)) change(() => { chosen().forEach(o => { o.locked = event.target.checked; }); }, event.target.checked ? 'lock artwork' : 'unlock artwork');
@@ -5450,7 +5554,7 @@
         catch (error) { message(error.message); return false; }
         if (state.activeWorldId !== sceneId) return false;
         return generateDungeon(sceneTools.sitePlan(worldId, articleId, kind, ground));
-      }, render: () => render(), refresh: () => { if (!committing) render(); }, retainHistoryContext, frameOf,
+      }, render: () => render(), refresh: () => { if (!committing) render(); }, retainHistoryContext, restorePositions, frameOf,
       // Captions copy one explicitly selected ring, never a compound walk.
       captionRing(id) {
         const item=current();

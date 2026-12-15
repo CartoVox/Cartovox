@@ -87,7 +87,7 @@
     // Copy just the bitmap definitions referred to by this tile. They carry
     // data URLs, so the SVG image never fetches outside resources.
     function raster(tile) {
-      const {scale, height, build, assets} = model;
+      const {scale, height, build, artImage} = model;
       const {x, y} = tile, patch = dirty(tile);
       const {left,top,width,rows} = patch || {left:x*SIZE,top:y*SIZE,
         width:Math.min(SIZE, Math.ceil(1000*scale)-x*SIZE),
@@ -107,8 +107,8 @@
         if (item.texture) used.add(item.texture);
       }
       for (const id of used) {
-        const resource = assets.get(id);
-        if (resource) defs.append(resource.cloneNode(true));
+        const image = artImage(id);
+        if (image) defs.append(image);
       }
       build(svg, defs, items, (group, paint) => {
         // Embed just the corresponding piece of the committed brush canvas.
@@ -210,7 +210,12 @@
             // decoded. A one-stamp edit must not blink a whole tile blank.
             drop(tile, true);
             const was = tile.painted ? {context:tile.context, items:tile.items, paint:tile.paint} : tile.was;
-            tile = {key, x, y, context, items, paint:model.brush, canvas:tile.canvas, was};
+            // A cancelled edit or rapid re-selection can return exactly
+            // to the pixels still on screen. Do not decode the whole tile.
+            const painted = was && was.context === context && was.items.length === items.length
+              && items.every((item,i) => item === was.items[i])
+              && was.paint.length === model.brush.length && was.paint.every((v,i) => v === model.brush[i]);
+            tile = {key, x, y, context, items, paint:model.brush, canvas:tile.canvas, painted, was:painted ? null : was};
           }
           tile ||= {key, x, y, context, items, paint:model.brush};
           tile.request = generation;
@@ -243,10 +248,29 @@
     }
 
     function start(input) {
-      range = null;
+      input.brush = [...input.paint.values()].map(canvas => canvas.paintRevision);
+      // Moving the live SVG selection leaves the ordered static artwork
+      // alone. Retain both the visible range and any pending decodes.
+      const unchanged = model && model.holder === input.holder && model.scale === input.scale
+        && model.height === input.height && model.context === input.context
+        && model.paint.size === input.paint.size && model.brush.every((v,i) => v === input.brush[i])
+        && model.fixed.size === input.fixed.size && sameInk(model, input);
+      input.bounds = unchanged ? model.bounds : Array.from(input.fixed.keys(), id => input.grid.box(id));
       model = input;
+      if (unchanged) {
+        if (queue.length && !scheduled && !settle) flush(); // end of a selection box
+        return;
+      }
+      range = null;
       generation++;
-      model.brush = [...model.paint.values()].map(canvas => canvas.paintRevision);
+    }
+    function sameInk(previous, next) {
+      const ordered = previous.fixed.values();
+      let i = 0;
+      for (const item of next.fixed.values()) {
+        if (item !== ordered.next().value || previous.bounds[i++] !== next.grid.box(item.id)) return false;
+      }
+      return true;
     }
     function drawnIds() {
       const ids = new Set();

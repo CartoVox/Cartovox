@@ -64,7 +64,10 @@
         || Array.isArray(previous) !== Array.isArray(next)) return next;
     if (Array.isArray(next)) {
       const keyed = next.length > 0 && next.every(row => row && typeof row === 'object' && typeof row.id === 'string');
-      const byId = keyed ? new Map(previous.filter(row => row && typeof row === 'object').map(row => [row.id, row])) : null;
+      // In-place ordering is by far the common case (moving a stamp).
+      // It needs no auxiliary index for the other 49,999 objects.
+      const reordered = keyed && next.some((row, i) => row.id !== previous[i]?.id);
+      const byId = reordered ? new Map(previous.filter(row => row && typeof row === 'object').map(row => [row.id, row])) : null;
       let all = previous.length === next.length;
       const result = next.map((row, i) => {
         const shared = share(byId ? byId.get(row.id) : previous[i], row);

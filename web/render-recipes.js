@@ -305,6 +305,7 @@
     const layerSettings = () => JSON.stringify([studio.layerOrder, studio.layers,
       studio.appearance?.layer_styles, studio.appearance?.landmark_styles, studio.appearance?.division_styles]);
     function restoreHistory(value, editorContext) {
+      if (objectEditor?.restorePositions?.(value, editorContext)) return;
       const previousLayers = layerSettings();
       const safe = checked({format: FORMAT, version: 1, settings: value}, studio.catalog, objectEditor?.keeper?.()).settings;
       Object.assign(studio, {base: safe.base, layers: safe.layers, appearance: safe.appearance,
@@ -798,7 +799,11 @@
       const host=node('render-captions');if(!host)return;
       const paths=pathChoices(),aligned=alignChoices();
       host.querySelectorAll('[data-caption-path]').forEach(select=>{
+        // Empty pickers have no ring or path state to refresh on a move.
+        const pending=choiceLists.get(select);
+        if(pending?.rows===paths && pending.empty && !select.value) return;
         offerChoices(select,paths,t('Choose a drawing'));
+        choiceLists.get(select).empty=!select.value;
         const index=select.dataset.captionPath,object=select.value?studio.appearance.objects?.find(item=>item.id===select.value):null;
         const compound=!!object?.rings?.length,ring=compound?objectEditor.captionRing(object.id):null;
         const button=host.querySelector(`[data-caption-path-index="${index}"][data-caption-path-action="attach"]`);
@@ -815,6 +820,7 @@
         if(note){note.hidden=!compound&&!refusal;note.textContent=refusal||(!compound?'':ring?t('Copy Ring {ring} of {count} from {name}: {anchors} anchors and its closing segment. Change Active ring under Draw and arrange to choose another boundary.',{ring:ring.index+1,count:ring.count,name:object.name,anchors:ring.anchors}):t('Select {name} under Draw and arrange, then choose its Active ring. Only that boundary will be copied.',{name:object.name}));}
       });
       host.querySelectorAll('[data-caption-align-object]').forEach(select=>{
+        if(choiceLists.get(select)?.rows===aligned) return;
         offerChoices(select,aligned,t('Choose artwork'));
         const button=host.querySelector(`[data-caption-align="${select.dataset.captionAlignObject}"]`);if(button)button.disabled=!aligned.length;
       });

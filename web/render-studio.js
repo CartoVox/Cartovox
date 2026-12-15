@@ -273,18 +273,26 @@
         // of them starts each with a capital.
         const named = label => { const said = t(label); return said.charAt(0).toUpperCase() + said.slice(1); };
         const rows = [t('Where this session began'), ...done.map(named), ...waiting.map(named)];
-        list.replaceChildren(...rows.map((label, index) => {
-          const item = doc.createElement('li');
-          const button = doc.createElement('button');
-          button.type = 'button';
-          button.className = 'btn btn-ghost btn-sm';
-          button.dataset.historyStep = String(index);
-          button.textContent = label;
+        // A nudge often changes just the current step. Keep the buttons
+        // (and keyboard focus) in place instead of remounting the history.
+        while (list.childElementCount > rows.length) list.lastElementChild.remove();
+        rows.forEach((label, index) => {
+          let item = list.children[index];
+          if (!item) {
+            item = doc.createElement('li');
+            const button = doc.createElement('button');
+            button.type = 'button';
+            button.className = 'btn btn-ghost btn-sm';
+            button.dataset.historyStep = String(index);
+            item.append(button);
+            list.append(item);
+          }
+          const button = item.firstElementChild;
+          if (button.textContent !== label) button.textContent = label;
           if (index === done.length) button.setAttribute('aria-current', 'step');
-          if (index > done.length) item.classList.add('render-history-undone');
-          item.append(button);
-          return item;
-        }));
+          else button.removeAttribute('aria-current');
+          item.classList.toggle('render-history-undone', index > done.length);
+        });
       }
 
       /* A copy of the appearance that shares its strings (artwork is

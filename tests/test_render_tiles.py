@@ -57,9 +57,13 @@ assert.equal(draws.at(-1),'ab');
 update([b,a]);finish();
 assert.equal(draws.at(-1),'ba');
 const count = draws.length;
+update([b,{id:'a'}]); // new ink requested but not decoded
+update([b,a]);finish(); // undo reuses the bitmap still on screen
+assert.equal(draws.length,count+1);
+assert.equal(mounted.size,1);
 update([b,a],2);finish();
 update([b,a]);finish();
-assert.equal(draws.length,count+1); // zoom back reuses a clean tile
+assert.equal(draws.length,count+2); // zoom back reuses a clean tile
 update([b,{id:'a'}]);
 decoded.pop().onerror({type:'error'});
 assert.equal(fallback,1);

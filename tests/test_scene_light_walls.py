@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -40,6 +41,19 @@ def _appearance(objects, lights):
 def _render(appearance, width=1000, height=500):
     plan = {"appearance": appearance, "resolution": {"width": width, "height": height}}
     return map_lighting.render(SimpleNamespace(plan=plan, origin=(0, 0), size=(width, height)))
+
+
+def test_all_256_lights_render_in_one_tile_under_two_seconds():
+    lights = [{"x": (i % 16 + .5) * 6.25, "y": (i // 16 + .5) * 6.25,
+               "radius": 3, "intensity": 1} for i in range(256)]
+    appearance = _appearance([LEFT, RIGHT, _door("closed")], lights)
+    start = time.perf_counter()
+    pixels = _render(appearance, width=512, height=512)
+    elapsed = time.perf_counter() - start
+    # Sample every lamp including the last one, plus an unlit corner.
+    assert pixels[16::32, 16::32, 3].max() < 100
+    assert pixels[0, 0, 3] == round(.8 * 255)
+    assert elapsed < 2, elapsed
 
 
 def test_a_light_does_not_reach_past_a_wall():
@@ -96,7 +110,6 @@ def test_the_editor_and_the_picture_cut_the_same_shadow():
 
 
 def test_a_big_dungeon_lights_quickly():
-    import time
     # A 40 x 20 grid of wall stubs: 800 walls, 32 lights.
     walls = [_item(kind="path", points=[[-1, 0], [1, 0]], x=1 + col * 2.5, y=2 + row * 5, size=1.5, height=10)
              for row in range(20) for col in range(40)]

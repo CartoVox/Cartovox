@@ -72,6 +72,13 @@ MEASURE = r"""async ({kind, rounds}) => {
   // edit scheduled have run.
   const status = () => document.querySelector('#map-document-status').textContent;
   for (let i = 0; i < 200 && !status().startsWith('Saved with'); i++) await new Promise(done => setTimeout(done, 50));
+  // The save line is acknowledged before IndexedDB gets the previous
+  // revision's undo chain. Finish that separate job between workloads.
+  await AtlasPersistentUndo.store().flush();
+  // The previous gesture can leave an asynchronous tile decode behind.
+  // Settle between series, never between the measured inputs of a series.
+  for (let i = 0; i < 200 && canvas.dataset.tileState === 'drawing'; i++) await new Promise(done => setTimeout(done, 50));
+  if (canvas.dataset.tileState === 'drawing') throw Error('Tiles did not settle before ' + kind);
   await frame();
   for (let round = 0; round < rounds; round++) {
     if (kind === 'hover') {
@@ -172,6 +179,7 @@ def test_five_thousand_objects_stay_under_fifty_milliseconds(atlas_page, tmp_pat
     drawn = page.evaluate("() => AtlasRenderObjects.debug.drawnIds()")
     assert page.evaluate("AtlasRenderObjects.debug.layerOf('o-2')") == 'buildings'
     assert len(drawn) == len(set(drawn)) == 5000
+    assert page.locator('#render-object-canvas defs image[id^=editor-art-]').count() == 0
     # Open the layer tree: 5,000 rows, drawn only where it is scrolled.
     page.evaluate("""() => { const tree = document.querySelector('#render-layer-tree-controls');
       tree.open = true; tree.dispatchEvent(new Event('toggle')); }""")
@@ -233,8 +241,10 @@ def test_box_selection_selects_what_it_meets_and_escape_cancels(atlas_page, tmp_
     # second, which adds only group mates.
     result = page.evaluate("""([x0, y0, x1, y1]) => {
       const canvas = document.querySelector('#render-object-canvas');
-      const met = [], chosen = [...canvas.querySelectorAll('[data-object-id] > g:last-child > rect[stroke="#2879cd"]')]
-        .map(rect => rect.closest('[data-object-id]').dataset.objectId);
+      const met = [], chosen = AtlasRenderObjects.debug.selectedIds();
+      const frames = canvas.querySelector('[data-selection-frames]')?.getAttribute('d') || '';
+      if (chosen.length > 16 && frames.split('M').length !== chosen.length)
+        throw Error('Expected one active stamp and an outline around every other selected stamp');
       const screen = canvas.getScreenCTM();
       for (const {id,x,y,size,aspect,angle} of CartoVoxSceneStudio.payload().appearance.objects) {
         const m = screen.translate(x*10,y*10).rotate(angle).scale(size*5*aspect,size*5);
@@ -303,6 +313,18 @@ def test_hover_click_and_drag_the_ink_of_a_tiled_triangle(atlas_page, tmp_path):
     page.mouse.move(*point(625, 500), steps=8)
     page.mouse.up()
     canvas.locator('[data-object-id="Peak"]').wait_for()
+    # A move on a crowded sheet shares the static layer, including through
+    # history. Both the hit grid and property editor follow the active stamp.
+    x = page.locator('#render-object-x')
+    before = float(x.input_value())
+    canvas.press('ArrowRight')
+    after = float(x.input_value())
+    assert after > before
+    page.locator('#btn-object-undo').evaluate('button => button.click()')
+    assert float(x.input_value()) == before
+    page.locator('#btn-object-redo').evaluate('button => button.click()')
+    assert float(x.input_value()) == after
+    page.locator('#btn-object-undo').evaluate('button => button.click()')
     canvas.press('Escape')
     page.wait_for_selector('#render-object-canvas[data-tile-state=ready]')
     assert page.evaluate('AtlasRenderObjects.debug.objectsAt(500,500)[0]') == 'Floor'
