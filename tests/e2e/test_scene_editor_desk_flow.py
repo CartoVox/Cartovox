@@ -8,6 +8,7 @@ the canvas and its tools, Esc leaves, and the tools still fold beside it.
 import shutil
 
 import pytest
+from canvas_gestures import check_panning, pinch
 
 pytestmark = pytest.mark.e2e
 
@@ -37,7 +38,15 @@ def _open_scene(atlas_page):
 
 def test_the_wheel_zooms_the_canvas_about_the_pointer_and_never_scrolls_the_page(atlas_page, tmp_path):
     page = _open_scene(atlas_page)
-    # On a phone the canvas is one stop of a scrolling page: bring it in.
+    page.locator('[data-scene-quick="tavern"]').click()
+    page.locator('#render-object-canvas [data-object-id]').first.wait_for()
+    objects = "window.CartoVoxSceneStudio.payload().appearance.objects"
+    original = page.evaluate(objects)
+    assert any(o['name'] == 'Ground' for o in original)
+    wheel = page.get_by_role('combobox', name='Scroll wheel')
+    assert wheel.get_attribute('title')
+    wheel.select_option('pan')
+    page.locator('#render-object-canvas').focus()
     page.locator('#render-object-viewport').scroll_into_view_if_needed()
     page.screenshot(path=str(tmp_path / 'scene-desk.png'))
     port = page.locator('#render-object-viewport').bounding_box()
@@ -45,24 +54,30 @@ def test_the_wheel_zooms_the_canvas_about_the_pointer_and_never_scrolls_the_page
     before = page.evaluate(POINT_UNDER, [x, y])
     scrolls = page.evaluate(SCROLLS)
     page.mouse.move(x, y)
-    page.mouse.wheel(0, -300)
+    pinch(page, -30)
     page.wait_for_function("Number(document.getElementById('render-object-zoom').value) > 1.3")
     page.wait_for_function("w => document.getElementById('render-object-canvas').getBoundingClientRect().width > w * 1.3", arg=before['width'])
     after = page.evaluate(POINT_UNDER, [x, y])
     zoom = float(page.locator('#render-object-zoom').input_value())
-    # One proportional step for 300 px of scroll: 2 ** 0.6.
+    # One proportional step for 30 px of pinch: 2 ** 0.6.
     assert zoom == pytest.approx(1.52, abs=0.02)
     assert after['width'] == pytest.approx(before['width'] * zoom, rel=0.02)
     # The point under the pointer stays under it (within two pixels).
     assert abs(after['fx'] - before['fx']) * after['width'] < 2.5
     assert abs(after['fy'] - before['fy']) * after['width'] < 2.5
     assert page.evaluate(SCROLLS) == scrolls
+    wheel.select_option('auto')
+    page.locator('#render-object-canvas').focus()
+    check_panning(page, x, y, "document.getElementById('render-object-viewport').scrollLeft")
+    assert page.evaluate(objects) == original
+    assert float(page.locator('#render-object-zoom').input_value()) == zoom
+    assert page.evaluate(SCROLLS) == scrolls
     # Zooming out with the wheel goes back to the whole canvas, not past it.
-    page.mouse.wheel(0, 2000)
+    pinch(page, 200)
     page.wait_for_function("document.getElementById('render-object-zoom').value === '1'")
     assert page.evaluate(SCROLLS) == scrolls
     # The stock steps still step from a wheel zoom between them.
-    page.mouse.wheel(0, -150)
+    pinch(page, -15)
     page.wait_for_function("Number(document.getElementById('render-object-zoom').value) > 1.1")
     view = page.get_by_role('group', name='Canvas view', exact=True)
     view.get_by_role('button', name='Zoom in', exact=True).click()

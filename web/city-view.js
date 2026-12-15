@@ -20,6 +20,8 @@
  * Events (EventTarget): 'viewport' {centre, mpp, box, z, lod}; 'pick' {point, feature};
  * 'hover' {point}; 'tile' {key, ms}; 'style' {style}.
  */
+import './cartovox-canvas.js';
+import './city-canvas-adapter.js';
 import {tileSquare,maxZoom,tileBox,tileKey,TILE_PX} from './cartovox-city-tiles.js';
 import {STYLES,lodFor,drawOps} from './cartovox-city-paint.js';
 import {FEATURED_STYLES,SUN_BEARINGS,DEFAULT_LIGHT,SEASONS,seasonOf,withSeason,loadMapFaces} from './cartovox-city-art-styles.js';
@@ -107,7 +109,7 @@ export class CityView extends EventTarget{
   // The numbered places on screen, in frame metres (cartovox-city-places.js).
   this.places=[];
   this.metrics={frameMs:[],tileMs:[],tilesDrawn:0,fallbackDraws:0};
-  this._listen();
+  this.input=globalThis.CartoVoxCityCanvas.attach(this);
   this._resize=new ResizeObserver(()=>{
    if(this.fitted)this.fit();
    else this.requestFrame();
@@ -458,7 +460,7 @@ export class CityView extends EventTarget{
  /* ---- map tools ---- */
  _tools(){
   const bar=document.createElement('div');
-  bar.className='city-view-tools';bar.hidden=true;
+  bar.dataset.canvasTools='';bar.className='city-view-tools';bar.hidden=true;
   bar.setAttribute('role','group');bar.setAttribute('aria-label',t('Map style and export'));bar.dataset.i18nAttrs='aria-label';
   const label=document.createElement('label');
   label.className='city-view-style';
@@ -564,7 +566,9 @@ export class CityView extends EventTarget{
   const items=document.createElement('div');
   items.id='city-view-more-items';items.className='city-view-more-items';items.hidden=true;
   items.setAttribute('role','group');items.setAttribute('aria-label',t('More map choices'));items.dataset.i18nAttrs='aria-label';
-  items.append(season,sun,tilt,explore);
+  const wheel=globalThis.CartoVoxCanvas.wheelControl(this.input);
+  wheel.classList.add('city-view-style');
+  items.append(season,sun,tilt,explore,wheel);
   const openMore=open=>{items.hidden=!open;moreButton.setAttribute('aria-expanded',String(open));};
   moreButton.addEventListener('click',()=>openMore(items.hidden));
   // Closed by a click anywhere else, by Escape, and once the tilted view opens.
@@ -588,55 +592,6 @@ export class CityView extends EventTarget{
   this._showStyle();
  }
 
- /* ---- input ---- */
- _listen(){
-  const c=this.canvas;
-  c.addEventListener('pointerdown',event=>{
-   c.setPointerCapture(event.pointerId);
-   this.pointers.set(event.pointerId,[event.offsetX,event.offsetY]);
-   if(this.pointers.size===1)this.dragging={x:event.offsetX,y:event.offsetY,moved:0};
-   else{this.dragging=null;this._pinch=this._spread();}
-  });
-  c.addEventListener('pointermove',event=>{
-   if(this.pointers.has(event.pointerId))this.pointers.set(event.pointerId,[event.offsetX,event.offsetY]);
-   if(this.pointers.size>1&&this._pinch){
-    const now=this._spread();
-    this.zoomAt(now.distance/this._pinch.distance,now.mid[0],now.mid[1]);
-    this._pinch=now;
-    return;
-   }
-   if(this.dragging){
-    const dx=event.offsetX-this.dragging.x,dy=event.offsetY-this.dragging.y;
-    this.dragging.moved+=Math.abs(dx)+Math.abs(dy);
-    this.dragging.x=event.offsetX;this.dragging.y=event.offsetY;
-    this.panBy(dx,dy);
-    return;
-   }
-   this.dispatchEvent(new CustomEvent('hover',{detail:{point:this.toFrame(event.offsetX,event.offsetY)}}));
-  });
-  const end=event=>{
-   const drag=this.dragging;
-   this.pointers.delete(event.pointerId);
-   if(this.pointers.size<2)this._pinch=null;
-   if(this.pointers.size===0){
-    this.dragging=null;
-    if(drag&&drag.moved<4&&event.type==='pointerup')this._pick(event.offsetX,event.offsetY);
-    this._settle();
-   }
-  };
-  c.addEventListener('pointerup',end);
-  c.addEventListener('pointercancel',end);
-  c.addEventListener('wheel',event=>{
-   event.preventDefault();
-   // A trackpad pinch arrives as a wheel with ctrlKey and small deltas.
-   const k=event.ctrlKey?.01:.0015,unit=event.deltaMode===1?16:1;
-   this.zoomAt(Math.exp(-event.deltaY*unit*k),event.offsetX,event.offsetY);
-  },{passive:false});
- }
- _spread(){
-  const [a,b]=[...this.pointers.values()];
-  return {distance:Math.max(1,Math.hypot(b[0]-a[0],b[1]-a[1])),mid:[(a[0]+b[0])/2,(a[1]+b[1])/2]};
- }
  async _pick(sx,sy){
   if(!this.header||!this.pool)return;
   const point=this.toFrame(sx,sy);
@@ -646,16 +601,9 @@ export class CityView extends EventTarget{
   }catch(error){if(!error.cancelled)this.dispatchEvent(new CustomEvent('error',{detail:error}));}
  }
  /** Arrow keys pan, + and − zoom, 0 fits. Returns true when the key was the view's. */
- handleKey(event){
-  const step=80;
-  const moves={ArrowLeft:[step,0],ArrowRight:[-step,0],ArrowUp:[0,step],ArrowDown:[0,-step]};
-  if(moves[event.key]){this.panBy(...moves[event.key]);return true;}
-  if(event.key==='+'||event.key==='='){this.zoomBy(1.5);return true;}
-  if(event.key==='-'||event.key==='−'||event.key==='_'){this.zoomBy(1/1.5);return true;}
-  if(event.key==='0'){this.fit();return true;}
-  return false;
- }
+ handleKey(event){return this.input.handleKey(event);}
  destroy(){
+  this.input.destroy();
   clearTimeout(this._settleTimer);
   clearTimeout(this._legendTimer);
   clearTimeout(this._namesTimer);

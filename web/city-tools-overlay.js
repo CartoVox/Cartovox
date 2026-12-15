@@ -384,13 +384,6 @@ export class CityOverlay extends EventTarget{
   svg.addEventListener('pointerup',end);
   svg.addEventListener('pointercancel',end);
   svg.addEventListener('dblclick',event=>{if(this.tool?.finish){event.preventDefault();this.tool.finish();this.drawDraft();}});
-  svg.addEventListener('wheel',event=>{
-   if(!this.tool)return;
-   event.preventDefault();
-   const {sx,sy}=this._point(event);
-   const k=event.ctrlKey?.01:.0015,unit=event.deltaMode===1?16:1;
-   this.view.zoomAt(Math.exp(-event.deltaY*unit*k),sx,sy);
-  },{passive:false});
  }
  _movable(pick){
   if(/^(plazas|landmarks):/.test(pick))return true;

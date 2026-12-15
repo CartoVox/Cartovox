@@ -140,6 +140,11 @@ html:has(body.scene-desk-open), .scene-desk-open { overflow: clip; }
   overflow: auto; min-height: 0; min-width: 0; background: var(--bg-raised);
   scrollbar-gutter: stable;
 }
+.scene-task-sidebar .canvas-wheel-control {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: var(--space-2); padding: var(--space-3); font-size: var(--text-sm);
+}
+.scene-task-sidebar .canvas-wheel-control select { width: auto; max-width: 100%; }
 .scene-desk-open .scene-task-sidebar[hidden] { display: none; }
 .scene-desk-open .scene-inspector-toggle { flex: none; font-size: var(--text-sm); }
 .scene-desk-open .scene-inspector-toggle[aria-expanded="true"] { color: var(--accent-hi); border-color: var(--accent-line); }

@@ -1,6 +1,7 @@
 """The city builder (Delta V15, Phase 0): generate a city, save it, reopen it, and pan and
 zoom it through tiles, with a frame-time probe on the compositor."""
 import pytest
+from canvas_gestures import check_panning, pinch
 
 from clipped_text import format_rows, scan
 from test_standalone_scene_flow import navigating
@@ -94,6 +95,13 @@ def test_city_builder_generates_saves_reopens_and_draws_through_tiles(atlas_page
     city_id = page.evaluate(f'{BUILDER}.state.doc.header.id')
     assert city_id.startswith('city_')
     assert page.locator('#city-saved').input_value() == city_id
+    more = page.locator('#city-view-more')
+    more.click()
+    wheel = page.get_by_role('combobox', name='Scroll wheel')
+    assert wheel.input_value() == 'auto'
+    assert wheel.get_attribute('title')
+    wheel.select_option('pan')
+    more.click()
     saved_sha = page.evaluate(f'{BUILDER}.state.doc.header.plan.districts[0].sha256')
 
     with navigating(atlas_page):
@@ -107,6 +115,10 @@ def test_city_builder_generates_saves_reopens_and_draws_through_tiles(atlas_page
     assert reopened_sha == saved_sha
     assert 'Stored size' in page.locator('#city-stats').inner_text()
     tiles_settled(page)
+
+    more.click()
+    assert wheel.input_value() == 'pan'
+    more.click()
 
     # Keyboard: plus zooms in, 0 fits again.
     fitted = page.evaluate(f'{BUILDER}.view.mpp')
@@ -122,7 +134,19 @@ def test_city_builder_generates_saves_reopens_and_draws_through_tiles(atlas_page
     cx, cy = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
     page.mouse.move(cx, cy)
     for _ in range(30):
-        page.mouse.wheel(0, -80)
+        pinch(page, -12)
+    page.wait_for_function(f"{BUILDER}.view.mpp < {fitted} / 10")
+    # Even with the drawing overlay up, Space and middle button pan without
+    # adding a district. Automatic scrolling pans on both trackpad axes.
+    page.locator('[data-tool="district"]').click()
+    more.click()
+    wheel.select_option('auto')
+    more.click()
+    page.locator('#city-view').focus()
+    check_panning(page, cx, cy, f'{BUILDER}.view.centre[0] / {BUILDER}.view.mpp')
+    assert page.evaluate(f'{BUILDER}.state.saved')
+    page.locator('[data-tool="select"]').click()
+    page.mouse.move(cx, cy)
     before = page.evaluate(f'{BUILDER}.view.centre')
     page.mouse.down()
     page.mouse.move(cx + 120, cy + 60, steps=12)

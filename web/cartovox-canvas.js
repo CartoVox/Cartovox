@@ -58,7 +58,8 @@
     text.dataset.i18n = 'Scroll wheel';
     text.textContent = t('Scroll wheel');
     select.dataset.i18nAttrs = 'title';
-    select.title = t('Automatic pans with a trackpad and zooms with a wheel. Pinch always zooms. Hold Space and drag to pan.');
+    select.dataset.i18nTitle = 'Automatic pans with a trackpad and zooms with a wheel. Pinch always zooms. Hold Space and drag to pan.';
+    select.title = t(select.dataset.i18nTitle);
     for (const [value, key] of [['auto', 'Automatic'], ['zoom', 'Zoom'], ['pan', 'Pan']]) {
       const option = document.createElement('option');
       option.dataset.i18n = key;
@@ -127,7 +128,8 @@
       const box = host.getBoundingClientRect();
       const factor = adapter.wheelFactor?.(event) ?? Math.exp(-deltaY * (ctrlKey ? 0.01 : 0.0015));
       wheel = {factor: (wheel?.factor ?? 1) * factor, x: event.clientX - box.left,
-        y: event.clientY - box.top, animate: !ctrlKey && !win.matchMedia?.('(prefers-reduced-motion: reduce)').matches};
+        y: event.clientY - box.top, animate: !ctrlKey && host.ownerDocument?.documentElement.dataset.motion !== 'reduced' &&
+          !win.matchMedia?.('(prefers-reduced-motion: reduce)').matches};
       if (!frame) frame = win.requestAnimationFrame(flush);
     }
     on(host, 'wheel', handleWheel, {...capture, passive: false});

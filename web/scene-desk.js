@@ -11,7 +11,7 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
   // The scene's words in the reader's language (web/interface-language.js).
   const t = key => globalThis.AtlasInterfaceLanguage?.t(key) ?? key;
 
-  /* The canvas as the desk's main piece: the wheel and a pinch zoom about the
+  /* The canvas as the desk's main piece: the shared shell pans or zooms about the
      pointer with the World map's proportional step and never scroll the page, and
      Fullscreen fills the screen with the canvas and its tools (F, or the
      button; Esc leaves). Zoom goes through the editor's own Canvas zoom
@@ -47,20 +47,8 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
     }
     // A stock step chosen from the list or by − / + drops the in-between one.
     select.addEventListener('change', () => { if (stock.has(select.value)) choose(Number(select.value)); });
-    let wheel = null;
-    port.addEventListener('wheel', event => {
-      event.preventDefault();
-      if (port.hidden) return;
-      const box = port.getBoundingClientRect();
-      const factor = globalThis.AtlasMapInteractions?.wheelZoomFactor(event) ?? (event.deltaY < 0 ? 1.15 : 1 / 1.15);
-      const pending = !!wheel;
-      wheel = {factor: (wheel?.factor || 1) * factor, at: {x: event.clientX - box.left, y: event.clientY - box.top}};
-      if (pending) return;
-      requestAnimationFrame(() => {
-        const step = wheel; wheel = null;
-        zoomTo((Number(select.value) || 1) * step.factor, step.at);
-      });
-    }, {passive: false});
+    const input = globalThis.CartoVoxSceneCanvas.attach(port, {select, zoomTo});
+    sidebar.append(globalThis.CartoVoxCanvas.wheelControl(input));
 
     // Fullscreen, as the World map does it (dashboard-shell.js): the page
     // fills at once, and a native request upgrades it when granted.
