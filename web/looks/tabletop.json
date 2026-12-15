@@ -72,5 +72,191 @@
       "title": {"size":30,"weight":700,"italic":false,"fill":"#2f2b25","tracking":0.14,"caps":true},
       "small": {"size":11,"weight":400,"italic":false,"fill":"#2f2b25","tracking":0.02}
     }
+  },
+  "direction": {
+    "order": 2,
+    "label": "Clear tabletop plan",
+    "note": "Bright neutral ground, strong silhouettes, restrained colour and an unmistakable grid.",
+    "best_for": "Port districts, villages, taverns, camps, ruins and encounter play",
+    "swatches": [
+      "#f3f1e8",
+      "#4f6070",
+      "#277fa3",
+      "#9b693f",
+      "#27343a"
+    ],
+    "settlement": {
+      "colors": {
+        "paper": "#f3f1e8",
+        "land": "#e4e4d5",
+        "water": "#277fa3",
+        "road": "#9b693f",
+        "roof": "#89939b",
+        "ink": "#27343a"
+      }
+    }
+  },
+  "scene": {
+    "local": {
+      "detail": 0,
+      "appearance": {
+        "map_style": "natural",
+        "filter": "none",
+        "scene": {
+          "background": "#f3f1e8",
+          "color": "#4f6070",
+          "opacity": 0.36,
+          "grid": "square"
+        },
+        "layer_styles": {
+          "captions": {
+            "color": "#17222b",
+            "halo_color": "#f7f4ea",
+            "halo_width": 1.25,
+            "font": "display",
+            "size": 1.05
+          }
+        },
+        "lighting": {
+          "darkness": 0.28,
+          "shade": "#1b2734"
+        }
+      }
+    },
+    "object_style": {
+      "stroke": "#27343a",
+      "fill": "#d4c4a4",
+      "width_scale": 1.15,
+      "shadow": 0.08,
+      "shadow_blur": 1,
+      "shadow_x": 1,
+      "shadow_y": 1,
+      "shadow_color": "#1b2734"
+    }
+  },
+  "world": {
+    "map_style": "natural",
+    "detail": 0,
+    "appearance": {
+      "map_style": "natural",
+      "filter": "none",
+      "ocean_bands": 0,
+      "stamp_style": "drawn",
+      "label_layout": {
+        "density": "balanced"
+      },
+      "layer_styles": {
+        "relief": {
+          "opacity": 0.22
+        },
+        "coastline": {
+          "color": "#213441",
+          "opacity": 1,
+          "width": 1.1
+        },
+        "rivers": {
+          "color": "#277fa3",
+          "width": 1
+        },
+        "roads": {
+          "color": "#9b693f",
+          "width": 1.2
+        },
+        "sea_lanes": {
+          "color": "#277fa3",
+          "width": 0.8
+        },
+        "borders": {
+          "color": "#994c4c",
+          "width": 1
+        },
+        "contours": {
+          "color": "#53616a",
+          "opacity": 0.25,
+          "width": 0.65
+        },
+        "graticule": {
+          "color": "#53616a",
+          "opacity": 0.32,
+          "width": 0.7
+        },
+        "labels": {
+          "color": "#17222b",
+          "halo_color": "#f7f4ea",
+          "halo_width": 1.35,
+          "font": "serif",
+          "size": 1,
+          "water_color": "#1f5f7f"
+        },
+        "captions": {
+          "color": "#17222b",
+          "halo_color": "#f7f4ea",
+          "halo_width": 1.25,
+          "font": "display",
+          "size": 1.05
+        },
+        "settlements": {
+          "color": "#7a3f32",
+          "size": 1,
+          "symbol": "circle"
+        },
+        "landmarks": {
+          "color": "#663f78",
+          "size": 1,
+          "symbol": "star"
+        },
+        "mountains": {
+          "size": 0.85,
+          "density": 0.75
+        },
+        "forests": {
+          "size": 0.8,
+          "density": 0.75
+        },
+        "compass": {
+          "color": "#17222b",
+          "halo_color": "#f7f4ea",
+          "halo_width": 1.2,
+          "font": "display",
+          "design": "simple"
+        },
+        "scale_bar": {
+          "color": "#17222b",
+          "halo_color": "#f7f4ea",
+          "halo_width": 1.2,
+          "font": "serif",
+          "design": "dual"
+        },
+        "cartouche": {
+          "color": "#17222b",
+          "halo_color": "#f7f4ea",
+          "design": "atlas"
+        },
+        "legend": {
+          "color": "#17222b",
+          "halo_color": "#f7f4ea",
+          "font": "serif",
+          "design": "box"
+        },
+        "border": {
+          "color": "#17222b",
+          "halo_color": "#f7f4ea",
+          "design": "single"
+        },
+        "inset": {
+          "color": "#17222b",
+          "halo_color": "#f7f4ea",
+          "design": "world"
+        },
+        "paper": {
+          "design": "grain",
+          "opacity": 0.2,
+          "color": "#53616a"
+        },
+        "vignette": {
+          "opacity": 0
+        }
+      }
+    }
   }
 }

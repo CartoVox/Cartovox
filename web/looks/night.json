@@ -100,5 +100,205 @@
       "title": {"size":30,"weight":700,"italic":false,"fill":"#f0e4c6","tracking":0.14,"caps":true},
       "small": {"size":11,"weight":400,"italic":false,"fill":"#f0e4c6","tracking":0.02}
     }
+  },
+  "direction": {
+    "order": 7,
+    "label": "Night atlas",
+    "note": "Slate land on near-black water, glowing coasts and rivers, towns as points of gold light and pale names on dark halos.",
+    "best_for": "Screens, streams, dark rooms, the underworld and night scenes",
+    "swatches": [
+      "#0d1117",
+      "#6fd6e6",
+      "#43474f",
+      "#ffd36b",
+      "#eae6da"
+    ],
+    "settlement": {
+      "colors": {
+        "paper": "#141a22",
+        "land": "#3b3f47",
+        "water": "#1d2631",
+        "road": "#d9a548",
+        "roof": "#565a62",
+        "ink": "#eae6da"
+      }
+    }
+  },
+  "scene": {
+    "local": {
+      "detail": 0,
+      "appearance": {
+        "map_style": "night",
+        "filter": "none",
+        "scene": {
+          "background": "#141a22",
+          "color": "#5d6b7a",
+          "opacity": 0.38,
+          "grid": "square"
+        },
+        "layer_styles": {
+          "captions": {
+            "color": "#eae6da",
+            "halo_color": "#0d1117",
+            "halo_width": 1.1,
+            "font": "display",
+            "size": 1.05
+          }
+        },
+        "lighting": {
+          "darkness": 0.5,
+          "shade": "#05070a"
+        }
+      }
+    },
+    "object_style": {
+      "stroke": "#d8d4c8",
+      "fill": "#2e3238",
+      "width_scale": 1,
+      "shadow": 0.3,
+      "shadow_blur": 4,
+      "shadow_x": 0,
+      "shadow_y": 0,
+      "shadow_color": "#000000"
+    }
+  },
+  "world": {
+    "map_style": "night",
+    "detail": 0.2,
+    "appearance": {
+      "map_style": "night",
+      "filter": "none",
+      "ocean_bands": 0,
+      "stamp_style": "drawn",
+      "label_layout": {
+        "density": "balanced"
+      },
+      "layer_styles": {
+        "relief": {
+          "opacity": 0.32
+        },
+        "biomes": {
+          "opacity": 0.5
+        },
+        "coastline": {
+          "color": "#6fd6e6",
+          "opacity": 0.85,
+          "width": 0.9,
+          "coast_style": "water_lines",
+          "lines": 3,
+          "spacing": 1.2,
+          "fade": 0.55
+        },
+        "rivers": {
+          "color": "#4fb3d9",
+          "width": 0.95
+        },
+        "roads": {
+          "color": "#d9a548",
+          "width": 0.85
+        },
+        "sea_lanes": {
+          "color": "#5d7f9a",
+          "width": 0.7
+        },
+        "borders": {
+          "color": "#c77dba",
+          "width": 0.85,
+          "dash": "dashed"
+        },
+        "contours": {
+          "color": "#7a8290",
+          "opacity": 0.25,
+          "width": 0.6
+        },
+        "graticule": {
+          "color": "#5d6b7a",
+          "opacity": 0.35,
+          "width": 0.6
+        },
+        "labels": {
+          "color": "#eae6da",
+          "halo_color": "#0d1117",
+          "halo_width": 1.1,
+          "font": "serif",
+          "size": 1,
+          "water_color": "#8ccbe0"
+        },
+        "captions": {
+          "color": "#f3efe2",
+          "halo_color": "#0d1117",
+          "halo_width": 1.1,
+          "font": "display",
+          "size": 1.1
+        },
+        "settlements": {
+          "color": "#ffd36b",
+          "size": 1.05,
+          "symbol": "circle"
+        },
+        "landmarks": {
+          "color": "#ff9f6b",
+          "size": 1.05,
+          "symbol": "star"
+        },
+        "mountains": {
+          "size": 1,
+          "density": 0.9
+        },
+        "forests": {
+          "size": 0.95,
+          "density": 0.85
+        },
+        "compass": {
+          "color": "#d8d4c8",
+          "halo_color": "#0d1117",
+          "design": "star",
+          "font": "display",
+          "halo_width": 1
+        },
+        "scale_bar": {
+          "color": "#d8d4c8",
+          "halo_color": "#0d1117",
+          "design": "line",
+          "font": "display",
+          "halo_width": 1
+        },
+        "cartouche": {
+          "color": "#d8d4c8",
+          "halo_color": "#0d1117",
+          "design": "atlas"
+        },
+        "legend": {
+          "color": "#d8d4c8",
+          "halo_color": "#0d1117",
+          "design": "box",
+          "font": "display"
+        },
+        "border": {
+          "color": "#d8d4c8",
+          "halo_color": "#0d1117",
+          "design": "single"
+        },
+        "inset": {
+          "color": "#d8d4c8",
+          "halo_color": "#0d1117",
+          "design": "globe"
+        },
+        "paper": {
+          "design": "grain",
+          "opacity": 0.2,
+          "color": "#000000"
+        },
+        "vignette": {
+          "opacity": 0.6
+        }
+      }
+    },
+    "city_for": [
+      "night",
+      "dusk",
+      "ember",
+      "aurora"
+    ]
   }
 }

@@ -60,16 +60,6 @@
   const INDEX_STALE_MS = 30 * 1000;
   // The map's own deep zoom (map-workspace.js), below which nothing changes.
   const DEEP_ZOOM = 16;
-  // An author's city is drawn in the city builder's style that suits the
-  // World map's look (web/cartovox-city-art-styles.js FEATURED_STYLES).
-  const CITY_STYLE_BY_LOOK = Object.freeze({
-    parchment: 'engraved', vintage: 'engraved', classic: 'engraved', fantasy: 'adventure',
-    illustrated: 'adventure', paper: 'ink-and-wash', ink_wash: 'ink-and-wash',
-    tints: 'atlas-colour', tints_fine: 'atlas-colour', graphical: 'atlas-colour', minimal: 'atlas-colour',
-    night: 'night', dusk: 'night', ember: 'night', aurora: 'night', blueprint: 'survey',
-    woodcut: 'ink-and-wash', watercolour: 'adventure', portolan: 'engraved', admiralty: 'atlas-colour',
-  });
-
   // The city plan sheets' palette (world/city_plans.py), so a town on the
   // map is the town on its sheet.
   const PALETTE = {
@@ -640,29 +630,22 @@
       return Boolean(overlay.querySelector(`[data-lore-feature="${CSS.escape(id)}"] .lore-place-name`));
     }
 
-    /* The city builder's style that suits the World map's look
-       (world/map_appearance.py MAP_STYLES): engraved ink on the paper looks,
-       the city by lamplight on the dark ones, the atlas's flat colours on
-       the tinted ones, the plan elsewhere (the Satellite look too). */
-    function cityStyle() {
-      return CITY_STYLE_BY_LOOK[appState().mapPresentation?.map_style] || 'plan';
-    }
-
     /* An author's city: its districts drawn by its own paint layer, off the
        page's thread, then laid on the map like any plan. */
     async function renderCity(plan, scale) {
-      const style = cityStyle(), stage = plan.drawing.growth?.stage;
-      if (plan.cityScale === scale && plan.cityStyle === style && plan.cityStage === stage) return;
+      const worldStyle = appState().mapPresentation?.map_style, stage = plan.drawing.growth?.stage;
+      if (plan.cityScale === scale && plan.worldStyle === worldStyle && plan.cityStage === stage) return;
       plan.cityStage = stage;
       plan.cityScale = scale;
-      plan.cityStyle = style;
+      plan.worldStyle = worldStyle;
       const id = worldId;
       try {
-        const cities = await import('./city-map-tiles.js');
+        const [cities, looks] = await Promise.all([import('./city-map-tiles.js'), import('./cartovox-city-art-styles.js')]);
+        const style = looks.cityForWorld(worldStyle);
         const side = Math.ceil(Math.max(plan.drawing.extent.width, plan.drawing.extent.height) * scale);
         const { bitmap, extent } = await cities.drawCity({ worldId: id, placeId: plan.row.id,
           revision: plan.row.revision, side, style, stage });
-        if (worldId !== id || plans.get(plan.row.id) !== plan || plan.cityScale !== scale || plan.cityStyle !== style || plan.cityStage !== stage) {
+        if (worldId !== id || plans.get(plan.row.id) !== plan || plan.cityScale !== scale || plan.worldStyle !== worldStyle || plan.cityStage !== stage) {
           bitmap.close?.();
           return;
         }
@@ -671,7 +654,7 @@
         // Drawn after the map settled: show it now, as settle() shows a plan it draws.
         sync();
       } catch (_error) {
-        if (plan.cityStage !== stage || plan.cityScale !== scale || plan.cityStyle !== style) return;
+        if (plan.cityStage !== stage || plan.cityScale !== scale || plan.worldStyle !== worldStyle) return;
         // Keep the control in step with the last successful painting.
         if (plan.canvas && plan.drawing.growth) {
           plan.drawing.growth.stage = Number(plan.canvas.dataset.growthStage);

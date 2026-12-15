@@ -1,0 +1,213 @@
+{
+  "schema": "cartovox-look/1",
+  "id": "watercolour",
+  "label": "Watercolour wash",
+  "order": 19,
+  "family": "painted",
+  "featured": false,
+  "extends": "@palette",
+  "palette": {
+    "paper": "#fbf7ee",
+    "land": "#e3dca2",
+    "water": "#8fbad5",
+    "road": "#a06a45",
+    "roof": "#c98b6c",
+    "ink": "#5b4636"
+  },
+  "textures": {
+    "paper": "fibre",
+    "hatch": false
+  },
+  "direction": {
+    "order": 4,
+    "label": "Watercolour wash",
+    "note": "Soft washes that pale towards the shore, wet-edged coasts, pigment granulating in the paper and light hand lettering.",
+    "best_for": "Travel journals, storybook maps, gifts and illustrated novels",
+    "swatches": [
+      "#5d91bd",
+      "#a9cddf",
+      "#b9d69c",
+      "#e9c995",
+      "#5b4636"
+    ],
+    "settlement": {
+      "colors": {
+        "paper": "#fbf7ee",
+        "land": "#e3dca2",
+        "water": "#8fbad5",
+        "road": "#a06a45",
+        "roof": "#c98b6c",
+        "ink": "#5b4636"
+      }
+    }
+  },
+  "scene": {
+    "local": {
+      "detail": 0,
+      "appearance": {
+        "map_style": "watercolour",
+        "filter": "none",
+        "scene": {
+          "background": "#fbf7ee",
+          "color": "#8a7a68",
+          "opacity": 0.22,
+          "grid": "square"
+        },
+        "layer_styles": {
+          "captions": {
+            "color": "#4a3a2c",
+            "halo_color": "#fbf7ee",
+            "halo_width": 1.1,
+            "font": "display",
+            "size": 1.05
+          }
+        },
+        "lighting": {
+          "darkness": 0.26,
+          "shade": "#2f3f55"
+        }
+      }
+    },
+    "object_style": {
+      "stroke": "#5b4636",
+      "fill": "#e9d8b8",
+      "width_scale": 0.8,
+      "shadow": 0.12,
+      "shadow_blur": 4,
+      "shadow_x": 1,
+      "shadow_y": 2,
+      "shadow_color": "#5b4636"
+    }
+  },
+  "world": {
+    "map_style": "watercolour",
+    "detail": 0.3,
+    "appearance": {
+      "map_style": "watercolour",
+      "filter": "none",
+      "ocean_bands": 0,
+      "stamp_style": "painted",
+      "label_layout": {
+        "density": "balanced"
+      },
+      "layer_styles": {
+        "relief": {
+          "opacity": 0.12
+        },
+        "biomes": {
+          "opacity": 1
+        },
+        "coastline": {
+          "color": "#4f7fa8",
+          "opacity": 0,
+          "width": 0.6
+        },
+        "rivers": {
+          "color": "#56699a",
+          "width": 0.6
+        },
+        "roads": {
+          "color": "#8a5f43",
+          "width": 0.6
+        },
+        "sea_lanes": {
+          "color": "#7a9bb5",
+          "width": 0.55
+        },
+        "borders": {
+          "color": "#b0607a",
+          "width": 0.5,
+          "dash": "dotted",
+          "tint": 3,
+          "tint_opacity": 0.26
+        },
+        "contours": {
+          "color": "#a58a6a",
+          "opacity": 0.25,
+          "width": 0.6
+        },
+        "graticule": {
+          "color": "#8aa4b8",
+          "opacity": 0.3,
+          "width": 0.6
+        },
+        "labels": {
+          "color": "#4a3a2c",
+          "halo_color": "#fbf7ee",
+          "halo_width": 0.9,
+          "font": "italic",
+          "size": 1.05,
+          "water_color": "#2f5f88"
+        },
+        "captions": {
+          "color": "#4a3a2c",
+          "halo_color": "#fbf7ee",
+          "halo_width": 0.9,
+          "font": "italic",
+          "size": 1.2
+        },
+        "settlements": {
+          "color": "#7a4a35",
+          "size": 0.75,
+          "symbol": "circle"
+        },
+        "landmarks": {
+          "color": "#a0506a",
+          "size": 0.9,
+          "symbol": "star"
+        },
+        "mountains": {
+          "size": 1.05,
+          "density": 0.7
+        },
+        "forests": {
+          "size": 1.05,
+          "density": 0.55
+        },
+        "compass": {
+          "color": "#5b4636",
+          "halo_color": "#fbf7ee",
+          "design": "sixteen",
+          "font": "italic",
+          "halo_width": 1
+        },
+        "scale_bar": {
+          "color": "#5b4636",
+          "halo_color": "#fbf7ee",
+          "design": "line",
+          "font": "italic",
+          "halo_width": 1
+        },
+        "cartouche": {
+          "color": "#5b4636",
+          "halo_color": "#fbf7ee",
+          "design": "scroll"
+        },
+        "legend": {
+          "color": "#5b4636",
+          "halo_color": "#fbf7ee",
+          "design": "plain",
+          "font": "italic"
+        },
+        "border": {
+          "color": "#5b4636",
+          "halo_color": "#fbf7ee",
+          "design": "corners"
+        },
+        "inset": {
+          "color": "#5b4636",
+          "halo_color": "#fbf7ee",
+          "design": "globe"
+        },
+        "paper": {
+          "design": "cold_press",
+          "opacity": 0.7,
+          "color": "#7a6a58"
+        },
+        "vignette": {
+          "opacity": 0.15
+        }
+      }
+    }
+  }
+}

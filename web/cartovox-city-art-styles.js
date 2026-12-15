@@ -11,6 +11,11 @@ import catalogue from './looks/catalogue.js';
 const looks=globalThis.CartoVoxLook;
 looks.register(catalogue);
 
+// Explicit reverse links preserve the World map's town drawing choices even
+// when several print looks share a colour ramp.
+const townStyles=new Map(catalogue.looks.flatMap(r=>(r.world?.city_for||[]).map(id=>[id,r.id])));
+export const cityForWorld=mapStyle=>townStyles.get(mapStyle)||'plan';
+
 /* ---- colour arithmetic ---------------------------------------------------- */
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 

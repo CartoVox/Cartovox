@@ -100,5 +100,8 @@
       "title": {"size":30,"weight":700,"italic":false,"fill":"#3d2914","tracking":0.14,"caps":false},
       "small": {"size":11,"weight":400,"italic":false,"fill":"#3d2914","tracking":0.02}
     }
+  },
+  "world": {
+    "map_style": "vintage"
   }
 }

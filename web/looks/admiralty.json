@@ -1,0 +1,352 @@
+{
+  "schema": "cartovox-look/1",
+  "id": "admiralty",
+  "label": "Admiralty chart",
+  "order": 21,
+  "family": "painted",
+  "featured": false,
+  "extends": "@palette",
+  "palette": {
+    "paper": "#f6f1e3",
+    "land": "#e6d49f",
+    "water": "#acd4e7",
+    "road": "#8a6a45",
+    "roof": "#9a8f80",
+    "ink": "#1c2328"
+  },
+  "textures": {
+    "paper": "grid",
+    "hatch": false
+  },
+  "direction": {
+    "order": 6,
+    "label": "Admiralty chart",
+    "note": "Buff land, white deep water over stepped blue shallows, a ruled graticule and magenta for the compass rose and sea lanes.",
+    "best_for": "Coasts, harbours, naval campaigns and voyages",
+    "swatches": [
+      "#fbfcfb",
+      "#94c7e0",
+      "#e6d49f",
+      "#a3307a",
+      "#1c2328"
+    ],
+    "settlement": {
+      "colors": {
+        "paper": "#f6f1e3",
+        "land": "#e6d49f",
+        "water": "#acd4e7",
+        "road": "#8a6a45",
+        "roof": "#9a8f80",
+        "ink": "#1c2328"
+      }
+    },
+    "variants": {
+      "navy": {
+        "label": "Cyan on navy",
+        "swatches": [
+          "#0b2038",
+          "#24507a",
+          "#2f4250",
+          "#e070c0",
+          "#7fe3f0"
+        ],
+        "world": {
+          "appearance": {
+            "custom_ramp": {
+              "land": [
+                [
+                  0.0,
+                  "#2c3c48"
+                ],
+                [
+                  600.0,
+                  "#324452"
+                ],
+                [
+                  2000.0,
+                  "#3b4e5c"
+                ],
+                [
+                  5000.0,
+                  "#4a5d6b"
+                ],
+                [
+                  9000.0,
+                  "#5a6c78"
+                ]
+              ],
+              "sea": [
+                [
+                  -11000.0,
+                  "#071729"
+                ],
+                [
+                  -3000.0,
+                  "#0a1d33"
+                ],
+                [
+                  -500.0,
+                  "#10294a"
+                ],
+                [
+                  -120.0,
+                  "#173a5e"
+                ],
+                [
+                  -30.0,
+                  "#1f4a72"
+                ],
+                [
+                  0.0,
+                  "#285a84"
+                ]
+              ]
+            },
+            "layer_styles": {
+              "relief": {
+                "color": "#7fd0e0"
+              },
+              "coastline": {
+                "color": "#7fe3f0"
+              },
+              "rivers": {
+                "color": "#5cc8e6"
+              },
+              "lakes": {
+                "color": "#2a5f8a"
+              },
+              "roads": {
+                "color": "#8aa4b4"
+              },
+              "sea_lanes": {
+                "color": "#e070c0"
+              },
+              "borders": {
+                "color": "#e070c0"
+              },
+              "contours": {
+                "color": "#4f8fa0"
+              },
+              "graticule": {
+                "color": "#5fb8c8"
+              },
+              "labels": {
+                "color": "#bfeaf2",
+                "halo_color": "#0b1a2c",
+                "water_color": "#7fe3f0"
+              },
+              "captions": {
+                "color": "#bfeaf2",
+                "halo_color": "#0b1a2c"
+              },
+              "settlements": {
+                "color": "#bfeaf2"
+              },
+              "landmarks": {
+                "color": "#e070c0"
+              },
+              "scale_bar": {
+                "color": "#7fe3f0",
+                "halo_color": "#0b1a2c"
+              },
+              "cartouche": {
+                "color": "#7fe3f0",
+                "halo_color": "#0b1a2c"
+              },
+              "legend": {
+                "color": "#7fe3f0",
+                "halo_color": "#0b1a2c"
+              },
+              "inset": {
+                "color": "#7fe3f0",
+                "halo_color": "#0b1a2c"
+              },
+              "border": {
+                "color": "#4f9fb0",
+                "halo_color": "#0b1a2c"
+              },
+              "compass": {
+                "color": "#e070c0",
+                "halo_color": "#0b1a2c"
+              },
+              "paper": {
+                "design": "grain",
+                "opacity": 0.12,
+                "color": "#000000"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "scene": {
+    "local": {
+      "detail": 0,
+      "appearance": {
+        "map_style": "admiralty",
+        "filter": "none",
+        "scene": {
+          "background": "#f6f1e3",
+          "color": "#3c6f93",
+          "opacity": 0.32,
+          "grid": "square"
+        },
+        "layer_styles": {
+          "captions": {
+            "color": "#1c2328",
+            "halo_color": "#f6f1e3",
+            "halo_width": 1.1,
+            "font": "display",
+            "size": 1.05
+          }
+        },
+        "lighting": {
+          "darkness": 0.24,
+          "shade": "#1c2836"
+        }
+      }
+    },
+    "object_style": {
+      "stroke": "#1c2328",
+      "fill": "#e6d49f",
+      "width_scale": 0.9,
+      "shadow": 0,
+      "shadow_blur": 0,
+      "shadow_x": 0,
+      "shadow_y": 0,
+      "shadow_color": "#1c2328"
+    }
+  },
+  "world": {
+    "map_style": "admiralty",
+    "detail": 0,
+    "appearance": {
+      "map_style": "admiralty",
+      "filter": "none",
+      "ocean_bands": 6,
+      "stamp_style": "drawn",
+      "label_layout": {
+        "density": "balanced"
+      },
+      "layer_styles": {
+        "relief": {
+          "opacity": 1
+        },
+        "biomes": {
+          "opacity": 0
+        },
+        "coastline": {
+          "color": "#1c2328",
+          "opacity": 1,
+          "width": 1.05
+        },
+        "rivers": {
+          "color": "#3c6f93",
+          "width": 0.9
+        },
+        "roads": {
+          "color": "#8a6a45",
+          "width": 0.8
+        },
+        "sea_lanes": {
+          "color": "#a3307a",
+          "width": 0.9
+        },
+        "borders": {
+          "color": "#a3307a",
+          "width": 0.85,
+          "dash": "dashed"
+        },
+        "contours": {
+          "color": "#8a7550",
+          "opacity": 0.35,
+          "width": 0.6
+        },
+        "graticule": {
+          "color": "#1c2328",
+          "opacity": 0.38,
+          "width": 0.6
+        },
+        "labels": {
+          "color": "#1c2328",
+          "halo_color": "#f6f1e3",
+          "halo_width": 1,
+          "font": "serif",
+          "size": 1,
+          "water_color": "#24435a"
+        },
+        "captions": {
+          "color": "#1c2328",
+          "halo_color": "#f6f1e3",
+          "halo_width": 1,
+          "font": "serif",
+          "size": 1.1
+        },
+        "settlements": {
+          "color": "#1c2328",
+          "size": 0.85,
+          "symbol": "circle"
+        },
+        "landmarks": {
+          "color": "#a3307a",
+          "size": 0.95,
+          "symbol": "star"
+        },
+        "mountains": {
+          "size": 0.85,
+          "density": 0.5,
+          "opacity": 0
+        },
+        "forests": {
+          "size": 0.8,
+          "density": 0.5,
+          "opacity": 0
+        },
+        "compass": {
+          "color": "#a3307a",
+          "halo_color": "#f6f1e3",
+          "halo_width": 1,
+          "font": "serif",
+          "design": "chart"
+        },
+        "scale_bar": {
+          "color": "#1c2328",
+          "halo_color": "#f6f1e3",
+          "design": "ticks",
+          "font": "serif",
+          "halo_width": 1
+        },
+        "cartouche": {
+          "color": "#1c2328",
+          "halo_color": "#f6f1e3",
+          "design": "atlas"
+        },
+        "legend": {
+          "color": "#1c2328",
+          "halo_color": "#f6f1e3",
+          "design": "plain",
+          "font": "serif"
+        },
+        "border": {
+          "color": "#1c2328",
+          "halo_color": "#f6f1e3",
+          "design": "atlas"
+        },
+        "inset": {
+          "color": "#1c2328",
+          "halo_color": "#f6f1e3",
+          "design": "world"
+        },
+        "paper": {
+          "design": "grain",
+          "opacity": 0.15,
+          "color": "#5a6a72"
+        },
+        "vignette": {
+          "opacity": 0
+        }
+      }
+    }
+  }
+}

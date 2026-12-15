@@ -14,19 +14,23 @@ def test_catalogue_matches_city_art_and_python():
     subprocess.run(['python', 'tools/update_looks_index.py', '--check'], cwd=ROOT, check=True)
     output = subprocess.check_output(['node', '-e', """
       const assert = require('node:assert/strict'), fs=require('node:fs');
-      const api=require('./web/cartovox-look.js'), old=require('./tests/fixtures/looks/legacy-styles.mjs');
+      const api=require('./web/cartovox-look.js');
       let calls=0;
       globalThis.fetch=async path=>({ok:true,json:()=>{calls++;return JSON.parse(fs.readFileSync('web'+path))}});
       (async()=>{
         await Promise.all([api.ready(),api.ready()]);
-        assert.equal(calls,22);
-        assert.deepEqual(api.ids(),old.STYLE_IDS);
-        assert.deepEqual(api.ids({featured:true}).sort(),[...old.FEATURED_STYLES].sort());
+        const counts=Object.values(require('./web/looks/index.json')).map(list=>list.length);
+        assert.equal(calls,2+counts.reduce((a,b)=>a+b,0));
+        const fetched = api.ids().map(id=>api.resolve(id));
+        const art=await import('./web/cartovox-city-art-styles.js');
+        assert.deepEqual(fetched,art.STYLE_IDS.map(art.styleFor));
+        assert.deepEqual(api.ids(),art.STYLE_IDS);
+        assert.deepEqual(api.ids({featured:true}).sort(),[...art.FEATURED_STYLES].sort());
         const styles = {};
-        for(const look of api.ids())for(const season of old.SEASONS){
+        for(const look of api.ids())for(const season of art.SEASONS){
           const name=api.key({look,season});
           const style=styles[name]=api.resolve(name);
-          assert.deepEqual(style,old.styleFor(old.withSeason(look,season)));
+          assert.deepEqual(style,art.styleFor(art.withSeason(look,season)));
         }
         for(const name of ['adventure@winter~norse~ruin:0.5','plan~~ruin:1','survey~norse']){
           assert.equal(api.key(api.parseKey(name)),name);

@@ -55,5 +55,191 @@
     "#a9c46e",
     "#d7b780",
     "#93bb68"
-  ]
+  ],
+  "direction": {
+    "order": 0,
+    "label": "Illustrated adventure atlas",
+    "note": "Luminous water, storybook terrain, warm ink and confident display lettering.",
+    "best_for": "Continents, coastal regions, ports and wilderness journeys",
+    "swatches": [
+      "#173f72",
+      "#36bec5",
+      "#6b9f4d",
+      "#d8bd7d",
+      "#4a3025"
+    ],
+    "settlement": {
+      "colors": {
+        "paper": "#eadcb9",
+        "land": "#d8bd7d",
+        "water": "#36bec5",
+        "road": "#8b6241",
+        "roof": "#b45f42",
+        "ink": "#4a3025"
+      }
+    }
+  },
+  "scene": {
+    "local": {
+      "detail": 0.1,
+      "appearance": {
+        "map_style": "illustrated",
+        "filter": "none",
+        "scene": {
+          "background": "#d8c9a7",
+          "color": "#756849",
+          "opacity": 0.24,
+          "grid": "square"
+        },
+        "layer_styles": {
+          "captions": {
+            "color": "#2b261f",
+            "halo_color": "#f3ead4",
+            "halo_width": 1.1,
+            "font": "display",
+            "size": 1.1
+          }
+        },
+        "lighting": {
+          "darkness": 0.34,
+          "shade": "#26334a"
+        }
+      }
+    },
+    "object_style": {
+      "stroke": "#49372b",
+      "fill": "#d7bc83",
+      "width_scale": 0.95,
+      "shadow": 0.24,
+      "shadow_blur": 3,
+      "shadow_x": 2,
+      "shadow_y": 3,
+      "shadow_color": "#34261d"
+    }
+  },
+  "world": {
+    "map_style": "illustrated",
+    "detail": 0.35,
+    "appearance": {
+      "map_style": "illustrated",
+      "filter": "none",
+      "ocean_bands": 3,
+      "stamp_style": "drawn",
+      "label_layout": {
+        "density": "balanced"
+      },
+      "layer_styles": {
+        "relief": {
+          "opacity": 0.3
+        },
+        "coastline": {
+          "color": "#246b70",
+          "opacity": 0.55,
+          "width": 0.8
+        },
+        "rivers": {
+          "color": "#2b9fae",
+          "width": 1.05
+        },
+        "roads": {
+          "color": "#8b6241",
+          "width": 1.05
+        },
+        "sea_lanes": {
+          "color": "#ead8aa",
+          "width": 0.8
+        },
+        "borders": {
+          "color": "#825548",
+          "width": 0.8
+        },
+        "contours": {
+          "color": "#846c4e",
+          "opacity": 0.3,
+          "width": 0.65
+        },
+        "labels": {
+          "color": "#2b261f",
+          "halo_color": "#f3ead4",
+          "halo_width": 1.15,
+          "font": "serif",
+          "size": 1.05,
+          "water_color": "#1d5670"
+        },
+        "captions": {
+          "color": "#2b261f",
+          "halo_color": "#f3ead4",
+          "halo_width": 1.1,
+          "font": "display",
+          "size": 1.15
+        },
+        "settlements": {
+          "color": "#5a3025",
+          "size": 0.85,
+          "symbol": "diamond"
+        },
+        "landmarks": {
+          "color": "#6b3a2a",
+          "size": 1.05,
+          "symbol": "star"
+        },
+        "mountains": {
+          "size": 1.1,
+          "density": 1.05
+        },
+        "forests": {
+          "size": 1,
+          "density": 1
+        },
+        "compass": {
+          "color": "#4a3025",
+          "halo_color": "#f3ead4",
+          "halo_width": 1.1,
+          "font": "display",
+          "design": "fleur"
+        },
+        "scale_bar": {
+          "color": "#4a3025",
+          "halo_color": "#f3ead4",
+          "halo_width": 1.1,
+          "font": "serif",
+          "design": "blocks"
+        },
+        "cartouche": {
+          "color": "#4a3025",
+          "halo_color": "#f3ead4",
+          "design": "ribbon"
+        },
+        "legend": {
+          "color": "#4a3025",
+          "halo_color": "#f3ead4",
+          "font": "serif",
+          "design": "box"
+        },
+        "border": {
+          "color": "#4a3025",
+          "halo_color": "#f3ead4",
+          "design": "rope"
+        },
+        "inset": {
+          "color": "#4a3025",
+          "halo_color": "#f3ead4",
+          "design": "globe"
+        },
+        "paper": {
+          "design": "grain",
+          "opacity": 0.4,
+          "color": "#7a5c38"
+        },
+        "vignette": {
+          "opacity": 0.65
+        }
+      }
+    },
+    "city_for": [
+      "fantasy",
+      "illustrated",
+      "watercolour"
+    ]
+  }
 }

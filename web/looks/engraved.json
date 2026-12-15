@@ -73,5 +73,197 @@
       "title": {"size":30,"weight":700,"italic":false,"fill":"#3b2c1e","tracking":0.14,"caps":true,"family":"'CartoVox Capitals', 'CartoVox Fallback Serif', 'Palatino Linotype', Palatino, serif"},
       "small": {"size":11,"weight":400,"italic":false,"fill":"#3b2c1e","tracking":0.02}
     }
+  },
+  "direction": {
+    "order": 1,
+    "label": "Engraved parchment chronicle",
+    "note": "Restrained sepia paper, fine contour engraving and quiet blue-grey water.",
+    "best_for": "Political regions, historical maps, ruins and handout-style lore",
+    "swatches": [
+      "#4c6470",
+      "#e8d9b6",
+      "#b99768",
+      "#6f5638",
+      "#4b3927"
+    ],
+    "settlement": {
+      "colors": {
+        "paper": "#eadfca",
+        "land": "#e8d9b6",
+        "water": "#82979b",
+        "road": "#b99768",
+        "roof": "#b7a080",
+        "ink": "#4b3927"
+      }
+    }
+  },
+  "scene": {
+    "local": {
+      "detail": 0.1,
+      "appearance": {
+        "map_style": "paper",
+        "filter": "none",
+        "scene": {
+          "background": "#eadfca",
+          "color": "#7e684a",
+          "opacity": 0.28,
+          "grid": "square"
+        },
+        "layer_styles": {
+          "captions": {
+            "color": "#3f3020",
+            "halo_color": "#eee0bb",
+            "halo_width": 0.75,
+            "font": "display",
+            "size": 1.05
+          }
+        },
+        "lighting": {
+          "darkness": 0.22,
+          "shade": "#493b31"
+        }
+      }
+    },
+    "object_style": {
+      "stroke": "#4b3927",
+      "fill": "#d8c5a2",
+      "width_scale": 0.72,
+      "shadow": 0.08,
+      "shadow_blur": 1.5,
+      "shadow_x": 1,
+      "shadow_y": 1.5,
+      "shadow_color": "#4b3927"
+    }
+  },
+  "world": {
+    "map_style": "paper",
+    "detail": 0.2,
+    "appearance": {
+      "map_style": "paper",
+      "filter": "none",
+      "ocean_bands": 7,
+      "stamp_style": "drawn",
+      "label_layout": {
+        "density": "spacious"
+      },
+      "layer_styles": {
+        "relief": {
+          "opacity": 0.18
+        },
+        "coastline": {
+          "color": "#4e3c29",
+          "opacity": 0.9,
+          "width": 1.1
+        },
+        "rivers": {
+          "color": "#5b6c6b",
+          "width": 0.9
+        },
+        "roads": {
+          "color": "#7a5a35",
+          "width": 0.8
+        },
+        "sea_lanes": {
+          "color": "#7c6a54",
+          "width": 0.7
+        },
+        "borders": {
+          "color": "#62472f",
+          "width": 0.95
+        },
+        "contours": {
+          "color": "#6f5638",
+          "opacity": 0.55,
+          "width": 0.7
+        },
+        "graticule": {
+          "color": "#8f795c",
+          "opacity": 0.45,
+          "width": 0.65
+        },
+        "labels": {
+          "color": "#463923",
+          "halo_color": "#eee0bb",
+          "halo_width": 0.8,
+          "font": "serif",
+          "size": 0.95,
+          "water_color": "#45605f"
+        },
+        "captions": {
+          "color": "#3f3020",
+          "halo_color": "#eee0bb",
+          "halo_width": 0.75,
+          "font": "display",
+          "size": 1.05
+        },
+        "settlements": {
+          "color": "#4b3927",
+          "size": 0.75,
+          "symbol": "square"
+        },
+        "landmarks": {
+          "color": "#4b3927",
+          "size": 0.9,
+          "symbol": "triangle"
+        },
+        "mountains": {
+          "size": 0.9,
+          "density": 0.8
+        },
+        "forests": {
+          "size": 0.8,
+          "density": 0.7
+        },
+        "compass": {
+          "color": "#4b3927",
+          "halo_color": "#eee0bb",
+          "halo_width": 0.8,
+          "font": "display",
+          "design": "engraved"
+        },
+        "scale_bar": {
+          "color": "#4b3927",
+          "halo_color": "#eee0bb",
+          "halo_width": 0.8,
+          "font": "serif",
+          "design": "ticks"
+        },
+        "cartouche": {
+          "color": "#4b3927",
+          "halo_color": "#eee0bb",
+          "design": "engraved"
+        },
+        "legend": {
+          "color": "#4b3927",
+          "halo_color": "#eee0bb",
+          "font": "serif",
+          "design": "engraved"
+        },
+        "border": {
+          "color": "#4b3927",
+          "halo_color": "#eee0bb",
+          "design": "atlas"
+        },
+        "inset": {
+          "color": "#4b3927",
+          "halo_color": "#eee0bb",
+          "design": "world"
+        },
+        "paper": {
+          "design": "parchment",
+          "opacity": 0.55,
+          "color": "#6f5638"
+        },
+        "vignette": {
+          "opacity": 0.8
+        }
+      }
+    },
+    "city_for": [
+      "parchment",
+      "vintage",
+      "classic",
+      "portolan"
+    ]
   }
 }

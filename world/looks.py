@@ -280,3 +280,14 @@ def _paint_style(parts, row):
     if parts['culture'] or parts['mood']:
         style['id'] = key(parts)
     return style
+
+
+def art_directions():
+    """Project the shared look documents into the established Render Studio catalogue."""
+    rows = [r for r in ready()['looks'].values() if 'direction' in r]
+    result = []
+    for row in sorted(rows, key=lambda r: r['direction']['order']):
+        direction = {k: v for k, v in row['direction'].items() if k != 'order'}
+        world = {k: row['world'][k] for k in ('detail', 'appearance')}
+        result.append(dict(id=row['id'], **direction, world=world, **row['scene']))
+    return tuple(copy.deepcopy(result))
