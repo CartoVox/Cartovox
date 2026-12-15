@@ -126,3 +126,34 @@ def test_chain_registers_members_and_undo_is_pristine(tmp_path):
     group = Replay(b, [op])
     assert len(group.family.groups(group.index)[0]['parts']) == 3
     assert not Replay(b, []).land.any()
+
+
+@pytest.mark.parametrize("face", ["front", "back"])
+def test_disc_hub_seam_plate_motion_and_rim(tmp_path, face):
+    from world import disc_worlds as dw, candidate_plates
+    from world.config import CONFIG
+    from world.workshop_replay import Replay
+    disc = dw.clean_disc(dict(diameter_km=6000, faces='two'))
+    cfg = replace(CONFIG, seed=611, width=120, height=60, **dw.host_overrides(disc))
+    b = ws.prepare(ws.Workshop('disc', cfg, 'fixture', disc, face, str(tmp_path)))
+    opposite = ~b.inside
+    before = b.land[opposite].copy()
+    b.land[b.inside] = False
+    b.z[b.inside] = -500
+    path = paint([[-280000, 1200000], [280000, 1200000]])
+    path.update(radius_m=300000, hardness_ppm=1000000)
+    stamp = Replay(b, [path])
+    assert len(stamp.index.parts) == 1
+    assert stamp.index.labels[:, 0].any() and stamp.index.labels[:, -1].any()
+    op = dict(kind='move', id='move', targets=[stamp.index.parts[0]['id']],
+              pivot=[0, 1200000], destination=[0, -1200000])
+    with pytest.raises(Conflict, match='held'):
+        Replay(b, [path, dict(op, destination=[0, 2900000])])
+    result = Replay(b, [path, op, paint([[0, 0]])])
+    assert result.land[b.inside & (np.hypot(b.x, b.y) < 70)].all()
+    assert not result.changed[opposite].any()
+    np.testing.assert_array_equal(result.land[opposite], before)
+    result.elevation = result.z
+    tec, _ = candidate_plates.transport(b.tec, b.land, result)
+    assert np.isfinite(tec.vel_vec).all()
+    assert result.land[b.inside & (b.y < -900)].any()

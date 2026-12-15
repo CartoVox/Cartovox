@@ -264,7 +264,7 @@ def _build(cfg, log_callback, progress_callback, preview_callback, globe_source)
     ground = prepare_ground(cfg, grid, globe_source=globe_source, say=say, progress=progress)
     tec, marks, as_supplied = ground.tec, ground.marks, ground.as_supplied
     from .workshop_shape import read, apply_sheet
-    edits = read(out_dir)
+    edits = read(out_dir, required=bool(previous_summary.get("workshop_shape")))
     if edits:
         apply_sheet(cfg, ground, edits['sheet'])
         as_supplied = True
@@ -442,6 +442,8 @@ def _build(cfg, log_callback, progress_callback, preview_callback, globe_source)
     summary["ground"] = flat_ground.measures(ground)
     summary["peoples"] = {"counts": peoples.summary["counts"], "named": peoples.summary["named"]}
     world_summary = library_summary(summary, grid, tec, landmasses)
+    if edits:
+        world_summary["workshop_shape"] = summary["workshop_shape"]
     if getattr(ground, "biogeography", None) is not None:
         from .biogeography import published as published_realms
         world_summary["biogeographic_realms"] = published_realms(ground.biogeography)

@@ -1128,11 +1128,43 @@
       remember();
     }
 
+    function discCard(face) {
+      return {workshop:'disc',host:host.worldId,face};
+    }
+    function faceList() {
+      return chosen?.back ? ['front','back'] : ['front'];
+    }
+    function renderDiscActions() {
+      const actions=el('disc-shape-actions');
+      if (!actions) return;
+      actions.hidden=shape()!=='disc';
+      if (actions.hidden) return;
+      const editor=win.AtlasWorkshopShape;
+      actions.replaceChildren(...faceList().map(face=>{
+        const button=document.createElement('button');
+        button.type='button';
+        button.className='btn btn-ghost btn-sm';
+        button.dataset.shapeFace=face;
+        const card=discCard(face);
+        const current=editor.accepted(card);
+        button.title=t('Shape');
+        button.textContent=[t('Shape'),chosen.back && (face==='back'?t('The back'):t('The front')),
+          current && t('Edited')].filter(Boolean).join(' · ');
+        if (current) el('region-build-preview').src=current.picture;
+        button.onclick=()=>editor.open(button,card,()=>{
+          renderBuildFacts();
+          actions.querySelector('[data-shape-face="'+face+'"]')?.focus();
+        });
+        return button;
+      }));
+    }
+
     function renderBuildFacts() {
       const row = chosen;
       const values = inputs();
       const levelPlan = plan?.levels?.[values.level];
       el('region-build-preview').src = row.preview;
+      renderDiscActions();
       const facts = shape() === 'disc' ? [
         [t('Size'), t('A disc {size} km across', { size: discSize() })],
         [t('Detail'), `${t(LEVEL_NAMES[values.level])} · ${levelPlan ? cellText(levelPlan.cell_m) : ''}`],
@@ -1158,7 +1190,31 @@
       try {
         const values = inputs();
         const name = String(el('region-name')?.value || '').trim();
-        const { ok, body } = await postCosted(`/api/worlds/${encodeURIComponent(host.worldId)}/region-world`, {
+        let worldId=host.worldId;
+        if (values.shape==='disc') {
+          const edits={};
+          for (const face of faceList()) {
+            const saved=win.AtlasWorkshopShape.accepted(discCard(face));
+            if (saved) edits[face]=saved.accepted;
+          }
+          if (Object.keys(edits).length) {
+            const copy=await postCosted('/api/region-world/host', {
+              ...values,name,shape_host:worldId,workshop_shapes:edits,
+            }, 'region-build-cost');
+            el('region-build-progress').hidden=false;
+            if (!copy.ok) {
+              status('region-build-step', t('The planet could not be started.'), 'error');
+              return;
+            }
+            const finished=await follow(copy.body.world_id,'generation','region-build-bar','region-build-step',{dock:false});
+            if (finished.status!=='completed') {
+              status('region-build-step', finished.error || t('The planet could not be built.'), 'error');
+              return;
+            }
+            worldId=finished.world_id;
+          }
+        }
+        const { ok, body } = await postCosted(`/api/worlds/${encodeURIComponent(worldId)}/region-world`, {
           ...values, lat: chosen.lat, lon: chosen.lon, ...(name ? { name } : {}),
         }, 'region-build-cost');
         if (!ok) {
@@ -1169,7 +1225,7 @@
         if (body.status !== 'ready') {
           status('region-build-step', t('Building the region…'));
           // The reveal opens on the chosen card until the first tiles land.
-          const ended = await follow(host.worldId, 'region_map', 'region-build-bar', 'region-build-step',
+          const ended = await follow(worldId, 'region_map', 'region-build-bar', 'region-build-step',
             { picture: chosen.preview });
           if (ended.status !== 'completed') {
             status('region-build-step', ended.status === 'cancelled' ? t('The region was stopped; its finished tiles are kept.')
@@ -1178,7 +1234,7 @@
           }
         }
         status('region-build-step', t('The region is ready. Opening it…'));
-        const worldId = host.worldId;
+
         // A finished region world starts this sheet afresh next time.
         host = null;
         candidates = null;

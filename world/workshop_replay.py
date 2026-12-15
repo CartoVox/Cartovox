@@ -34,6 +34,9 @@ class Replay:
         self.land = base.land.copy()
         self.family = Family.empty(self.z.shape)
         self.origin = np.arange(self.z.size, dtype=np.int32).reshape(self.z.shape)
+        if base.spec.disc:
+            self.motion = np.zeros_like(self.origin)
+            self.poses = [None]
         self.turn = np.zeros_like(self.z, dtype=float)
         self.changed = np.zeros_like(self.land)
         self.index = select(base, self.land)
@@ -42,12 +45,15 @@ class Replay:
         for op in history:
             checkpoint()
             self.report = dict(id=op['id'])
+            old = self.land.copy()
             if op['kind'] == 'archipelago':
                 self.chain(op)
             elif 'points' in op:
                 self.stroke(op)
             else:
                 self.move(op)
+            if 'points' in op:
+                self.origin[old != self.land] = -1
             self.index = select(base, self.land)
             if 'targets' in op and op['kind'] != 'delete':
                 labels = np.unique(self.index.labels[self.arrived])
@@ -84,6 +90,7 @@ class Replay:
                 raise Conflict('held')
             dx, dy = near(b.x-u, self.wx)/scale, near(b.y-v, self.wy)/scale
             src, valid = b.sample(a+co*dx-si*dy, c+co*dy+si*dx)
+            valid &= b.inside
             arrive = valid & mask.ravel()[src]
             # A sub-cell island must survive a turn, even if a cell centre
             # misses its inverse footprint.
@@ -114,6 +121,22 @@ class Replay:
             shelf = neighbours(b, mask) & ~self.land & b.mutable & ~neighbours(b, self.land & ~mask)
             carried = arrive | (valid & shelf.ravel()[src] & b.mutable & ~remaining)
             take = src[carried]
+            if b.spec.disc:
+                from types import SimpleNamespace
+                from .island_moves import rotation
+                def point(x, y):
+                    address = b.sample(x, y)[0]
+                    return b.grid.lat2d_deg.flat[address], b.grid.lon2d_deg.flat[address]
+                matrix = rotation(point(a, c), point(u, v), math.degrees(angle))
+                prior = self.motion.ravel()[take]
+                if not copying:
+                    self.motion[mask] = 0
+                for tag in np.unique(prior):
+                    old = self.poses[tag]
+                    transform = matrix @ old.rotation if old else matrix
+                    copy_id = op['id'] if copying else (old.copy_id if old else None)
+                    self.motion.flat[np.flatnonzero(carried)[prior == tag]] = len(self.poses)
+                    self.poses.append(SimpleNamespace(rotation=transform, copy_id=copy_id))
             z, origin, turns, tags = [f.ravel()[take] for f in
                                       (self.z, self.origin, self.turn, self.family.tags)]
         if not copying:
@@ -160,7 +183,7 @@ class Replay:
         self.land[picked] = z[picked] > 0
         self.family.tags[~self.land] = 0
         self.changed |= picked
-        self.report.update(clipped=int(((mix > 0) & ~b.mutable).sum()), changed_cells=int(picked.sum()))
+        self.report.update(clipped=int(((mix > 0) & ~b.mutable & b.inside).sum()), changed_cells=int(picked.sum()))
 
     def chain(self, op):
         """Use SC-AR1's seeded layout on an unwrapped local tangent chart."""

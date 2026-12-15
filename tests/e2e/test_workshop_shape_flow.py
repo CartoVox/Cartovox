@@ -76,9 +76,48 @@ def test_shape_sheet_build_and_reopen(atlas_page, atlas_server, workshop_grid, k
     with np.load(folder/'flat_world.npz') as data:
         land = data['land']
         assert land[land.shape[0]//2, land.shape[1]//2]
-    page.wait_for_load_state("networkidle")
+    page.locator('#btn-view-generated-world').click()
+    show_flat_world_card(page)
+    page.wait_for_function("() => state.activeWorldData && state.activeWorldData.record_part !== 'head'")
     atlas_page.reload()
     page.locator(f'#archive-grid button.card-media-open[data-world-id="{folder.name}"]').click()
     show_flat_world_card(page)
     page.locator('#tab-studio.active').wait_for(state='visible', timeout=90000)
-    page.wait_for_load_state("networkidle")
+    page.wait_for_function("() => state.activeWorldData && state.activeWorldData.record_part !== 'head'")
+
+
+def test_shape_back_of_disc_keeps_original_host(atlas_page, atlas_server, workshop_grid, monkeypatch):
+    from world import region_maps, job_costs
+    monkeypatch.setitem(region_maps.DETAIL_LEVELS, 'standard', 200)
+    monkeypatch.setattr(job_costs, 'machine_room', lambda: (24 << 30, 32 << 30))
+    page = atlas_page.page
+    atlas_page.open_workspace('create', 'explorer')
+    page.get_by_role('button', name='A disc world').first.click()
+    page.locator('#disc-size-options input[value="2000km"]').check(force=True)
+    page.locator('#region-level-options input[value="standard"]').check(force=True)
+    page.locator('#disc-face-count').select_option('two')
+    page.route('**/api/region-world/host', lambda route: route.continue_(
+        post_data=json.dumps({**route.request.post_data_json, 'seed': 760038990})), times=1)
+    page.locator('#btn-region-find').click()
+    page.locator('#region-candidates .region-candidate').first.click(timeout=180000)
+    from world.manifest import load_manifest
+    from world.region_worlds import unchosen_host
+    host, = [p for p in atlas_server.world_dir.parent.glob('*/world_data.npz')
+             if unchosen_host(load_manifest(str(p.parent)))]
+    original = host.read_bytes()
+    record = paint(page, page.locator('[data-shape-face="back"]'))
+    assert record['frame']['face'] == 'back'
+    with page.expect_response('**/api/region-world/host') as copy:
+        page.locator('#btn-region-build').click()
+    assert copy.value.ok, copy.value.text()
+    ready = "() => globalThis.AtlasContinentMaps?.instance?.current()?.home === true"
+    page.wait_for_function(ready, timeout=240000)
+    assert host.read_bytes() == original
+    saved, = [p for p in atlas_server.world_dir.parent.glob('*/workshop_shape.json')
+              if record['digest'] in p.read_text()]
+    assert json.loads(saved.read_text())['edits'] == {'back': record}
+    report = json.loads((saved.parent/'world_summary.json').read_text())['workshop_shape']
+    assert report['protected_cells'] > 0 and report['lost_cells'] == 0
+    atlas_page.reload()
+    page.locator(f'#archive-grid button.card-media-open[data-world-id="{saved.parent.name}"]').click()
+    page.wait_for_function(ready, timeout=90000)

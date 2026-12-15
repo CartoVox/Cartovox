@@ -185,7 +185,9 @@ def checkpoint_inputs(folder):
     """Nothing is added to an old world's keys, even a null value."""
     data = read(folder)
     if data is None:
-        return {}
+        from .workshop_shape import read as workshop
+        records = workshop(folder)
+        return {"workshop_shape": digest(records)} if records else {}
     return {"candidate_shape": data["shape"]["digest"], "candidate_base": data["base_digest"]}
 
 

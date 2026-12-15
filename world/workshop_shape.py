@@ -54,7 +54,7 @@ def disc_spec(folder, world_id, face):
     manifest = load_manifest(folder) or {}
     record = manifest.get(MANIFEST_KEY) or {}
     disc = record.get('disc')
-    if (not disc or record.get('region_id') or face not in ('front', 'back')
+    if (not disc or record.get('region') or face not in ('front', 'back')
             or (face == 'back' and not two_sided(disc))):
         raise Conflict('source')
     cfg, _ = load_saved_config(read_json(str(Path(folder)/'world_config.json'), {}))
@@ -140,9 +140,11 @@ def install(folder, records):
     atomic_write_json(str(Path(folder)/FILE), dict(version=1, edits=records))
 
 
-def read(folder):
+def read(folder, *, required=False):
     file = Path(folder)/FILE
     if not file.is_file():
+        if required:
+            raise Conflict("source")
         return {}
     data = json.loads(file.read_bytes())
     if data['version'] != 1 or not data['edits']:
@@ -163,7 +165,8 @@ def disc_ground(spec):
                               terrain_protection=None, overrides_data=get_world_overrides(spec.host),
                               prog=Progress(FULL_PIPELINE, cancel_check=active_check()),
                               step=lambda *_args, **_kwargs: checkpoint())
-        return prepare_terrain(ctx)
+        from .override import apply_ground_edits
+        return apply_ground_edits(ctx, prepare_terrain(ctx))
 
 
 class Frame:
@@ -191,7 +194,8 @@ class Frame:
                 self.inside &= grid.lat2d_deg < 0
             self.cols = self.rows = max(3, 2*int(self.inside[:,0].sum())+1)
             self.wrap_x = self.wrap_y = False
-            self.mutable = self.inside
+            from .disc_shape import hub_arc_deg, RIM_SEA_SHARE
+            self.mutable = self.inside & (hub_arc_deg(grid.lat2d, cfg) < spec.disc['rim_deg']*RIM_SEA_SHARE)
         else:
             self.x, self.y = grid.x2d_km, grid.y2d_km
             self.width, self.height = grid.width_km, grid.height_km
@@ -340,10 +344,15 @@ def sunlight(base, result):
     from PIL import Image
     if base.metric is None:
         if base.spec.disc:
-            raise Conflict('source')
-        sun = annual(base.grid, base.spec.cfg, ring_system_lighting=base.spec.lighting)
-        base.metric = sun.annual
-        base.path = float(np.mean(sun.path_km)) if len(sun.path_km) else 0.
+            from .disc_shape import climate_lat_deg
+            lat = climate_lat_deg(base.grid.lat2d_deg, base.spec.cfg)
+            from .disc_faces import globe_mean_insolation
+            base.metric = 550*np.interp(np.abs(lat), *globe_mean_insolation())
+            base.path = 0.
+        else:
+            sun = annual(base.grid, base.spec.cfg, ring_system_lighting=base.spec.lighting)
+            base.metric = sun.annual
+            base.path = float(np.mean(sun.path_km)) if len(sun.path_km) else 0.
     warm = np.clip(base.metric/700 - np.maximum(0, result.z)/8000, 0, 1)
     mask = result.land & base.inside
     bands = np.minimum(2, (warm*3).astype(int))
@@ -354,3 +363,60 @@ def sunlight(base, result):
     texture = Image.fromarray((values*255).astype('uint8'))
     texture.thumbnail((720, 360), Image.Resampling.NEAREST)
     return dict(bands=area.tolist(), path=base.path, texture=image_to_base64(texture, 'PNG'))
+
+
+def validate_hosts(shapes, root, host, disc):
+    if not disc or not isinstance(shapes, dict) or not shapes or set(shapes) - {'front', 'back'}:
+        raise Conflict('source')
+    for face, record in shapes.items():
+        spec = recipe(dict(workshop='disc', host=host, face=face), root)
+        if spec.disc != disc or record['frame']['face'] != face:
+            raise Conflict('source')
+        validate(record, spec.source)
+    return spec.cfg.seed
+
+
+def apply_disc(ctx, point, records):
+    """Prepare both faces against the original, then carry crust onto the cap."""
+    from copy import copy
+    from . import candidate_plates
+    from .disc_worlds import disc_of
+    from .island_families import Family
+    from .override import apply_ground_edits
+    from .workshop_replay import Replay
+
+    initial = copy(ctx)
+    initial.overrides_data = dict(region_briefs=ctx.overrides_data.get('region_briefs', []))
+    initial.terrain_protection = initial.coast_lasso_scope = None
+    apply_ground_edits(initial, point)
+    disc = disc_of(ctx.out_dir)
+    if not disc or set(records) - {'front', 'back'}:
+        raise Conflict('source')
+    changed = np.zeros_like(point.land)
+    family = Family.empty(point.land.shape)
+    reports = {}
+    # Frame hashes include both hemispheres. Verify both before changing either.
+    frames = {}
+    for face, record in records.items():
+        spec = Workshop('disc', ctx.cfg, record['source'], disc, face)
+        base = Frame(spec, point, ctx.grid)
+        if base.frame != record['frame']:
+            raise Conflict('frame')
+        frames[face] = base
+    for face in sorted(records):
+        base = frames[face]
+        base.z, base.land, base.tec = point.elev, point.land, point.tec
+        replay = Replay(base, validate(records[face]))
+        replay.elevation = replay.z
+        point.tec, decisions = candidate_plates.transport(point.tec, point.land, replay)
+        point.elev, point.land = replay.z, replay.land
+        changed |= replay.changed
+        members = replay.family.tags > 0
+        family.tags[members] = replay.family.tags[members]+len(family.names)-1
+        family.names.extend(replay.family.names[1:])
+        reports[face] = dict(operations=replay.reports, plate_transport=decisions)
+    if len(family.names) > 1:
+        point.family = SimpleNamespace(tags=family.tags, names=family.names)
+    point.shape = SimpleNamespace(mask=changed, land=point.land, lines=[],
+                                  report=dict(digest=digest(records), faces=reports),
+                                  consumed={digest(n) for n in point.nudges})

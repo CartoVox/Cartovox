@@ -1130,6 +1130,9 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         os.path.join(out_dir, "world_summary.json"), {}) or {}
     from .candidate_build import read as read_shape
     shape_data = read_shape(out_dir, required=bool(previous_summary.get("candidate_shape")))
+    if cfg.world_shape == "disc":
+        from .workshop_shape import read as read_workshop
+        shape_data = read_workshop(out_dir, required=bool(previous_summary.get("workshop_shape"))) or None
     if name_continuity:
         from .project_name import preserve_manifest_name
         preserve_manifest_name(out_dir, hold=precommit_hold)
@@ -1829,6 +1832,11 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     accepted = candidate_build.read(ctx.out_dir)
     if accepted is not None:
         candidate_build.apply(ctx, point, accepted)
+    elif ctx.cfg.world_shape == 'disc':
+        from .workshop_shape import apply_disc, read
+        records = read(ctx.out_dir)
+        if records:
+            apply_disc(ctx, point, records)
     cfg, grid, step, out_dir = ctx.cfg, ctx.grid, ctx.step, ctx.out_dir
     elev, land, terrain_import = point.elev, point.land, point.terrain_import
     emit_preview = getattr(ctx, "emit_preview", None) or (lambda *_a, **_k: None)
@@ -2782,7 +2790,8 @@ def _finish_resources(ctx, cover):
     if getattr(ground, "island_families", None):
         published["island_families"] = ground.island_families
     if getattr(ground, "candidate_report", None):
-        published["candidate_shape"] = ground.candidate_report
+        key = "workshop_shape" if "faces" in ground.candidate_report else "candidate_shape"
+        published[key] = ground.candidate_report
     if coastal_erosion_report:
         published["coastal_erosion"] = coastal_erosion_report
     if delta_report:
@@ -3681,6 +3690,8 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     sim.landmass_id = landmass_labels(grid, land)
     stats["continent_bounds"] = continent_bounds(grid, sim.landmass_id, stats["landmasses"])
     stats["region_briefs"] = region_report
+    if published.get("workshop_shape"):
+        stats["workshop_shape"] = published["workshop_shape"]
     if published.get("candidate_shape"):
         stats["candidate_shape"] = published["candidate_shape"]
     if built_places:

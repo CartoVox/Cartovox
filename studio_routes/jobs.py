@@ -719,7 +719,15 @@ def post_region_world_host(body: Body, context: Context) -> JsonResponse:
     # go: a host planet is never a world of its own.
     from world.manager import rebuild_index
     replaces = body.get("replaces")
-    if rw.discard_hosts(str(_context(context, "worlds_root")()),
+    shapes = body.get("workshop_shapes")
+    if shapes is not None:
+        from world.workshop_shape import validate_hosts
+        try:
+            host_seed = validate_hosts(shapes, str(_context(context, "worlds_root")()),
+                                       body.get("shape_host"), disc)
+        except (ValueError, KeyError, TypeError, OverflowError, RecursionError):
+            return JsonResponse({"error": "source"}, 400)
+    elif rw.discard_hosts(str(_context(context, "worlds_root")()),
                         replaces=replaces if isinstance(replaces, str) else None):
         rebuild_index()
     seed = body.get("seed")
@@ -740,6 +748,9 @@ def post_region_world_host(body: Body, context: Context) -> JsonResponse:
     name = body.get("name")
     if isinstance(name, str) and name.strip():
         request["name"] = name
+    if shapes:
+        request["seed"] = host_seed
+        return post_generate(request, context, manifest_extras={rw.MANIFEST_KEY: record}, workshop_shapes=shapes)
     return post_generate(request, context, manifest_extras={rw.MANIFEST_KEY: record})
 
 
