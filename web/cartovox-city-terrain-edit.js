@@ -480,9 +480,19 @@ export function applyTerrainEdits(field,edits){
     break;
    }
    case 'flatten':{
+    if(edit.polygon){
+     // A plain may cover the entire sheet. Keep just the scan mask,
+     // without allocating a pair of JS values per terrain cell.
+     const mask=scanRing(edit.polygon,ctx.cols,ctx.rows,ctx.origin[0],ctx.origin[1],ctx.cellM);
+     let sum=0,count=0;
+     for(let i=0;i<mask.length;i++)if(mask[i]){sum+=h[i];count++;}
+     if(!count)break;
+     const level=edit.level_m??sum/count;
+     for(let i=0;i<mask.length;i++)if(mask[i])h[i]+=(level-h[i])*edit.strength;
+     break;
+    }
     const cells=[];
-    if(edit.polygon){const inside=scanRing(edit.polygon,ctx.cols,ctx.rows,ctx.origin[0],ctx.origin[1],ctx.cellM);for(let i=0;i<inside.length;i++)if(inside[i])cells.push([i,1]);}
-    else eachCell(field,editBounds(edit,field.cellM),(i,x,y)=>{const w=falloff('smooth',Math.max(0,Det.hypot(x-edit.centre[0],y-edit.centre[1])/edit.radius*1.25-.25));if(w>0)cells.push([i,w]);});
+    eachCell(field,editBounds(edit,field.cellM),(i,x,y)=>{const w=falloff('smooth',Math.max(0,Det.hypot(x-edit.centre[0],y-edit.centre[1])/edit.radius*1.25-.25));if(w>0)cells.push([i,w]);});
     if(!cells.length)break;
     const level=edit.level_m??cells.reduce((s,[i])=>s+h[i],0)/cells.length;
     for(const [i,w] of cells)h[i]+=(level-h[i])*w*edit.strength;

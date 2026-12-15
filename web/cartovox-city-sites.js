@@ -53,7 +53,7 @@ export function site(id,{seed=1,extentM=3000,cellM=5,seaSide='south',roughness=.
  };
  switch(id){
   case 'coast':shore(x=>.062+.13*x+.06*Det.sin(10*x));break;
-  case 'bay':shore(x=>.06+.58*Math.min(1,x*x*5));break;
+  case 'bay':shore(x=>.06+.43*Math.min(1,x*x*18));break;
   case 'peninsula':{
    shore(x=>-.28+.08*x);
    const spit=peninsulaRing({base:xy(0,-.5),tip:xy(.05,.36),width:.44*radius});
@@ -61,15 +61,21 @@ export function site(id,{seed=1,extentM=3000,cellM=5,seaSide='south',roughness=.
    break;
   }
   case 'island':case 'archipelago':{
-   // Return along the same slit. The ordinary water editor and art
-   // open these keyholes into oppositely wound rings (openKeyholes).
-   const box=line([[-1.05,-1.05],[1.05,-1.05],[1.05,1.05],[-1.05,1.05]]);
-   const islands=id==='island'?[[0,0,.31]]:[[0,0,.245],[-.41,.19,.103],[.38,-.18,.095],[.06,.44,.12],[-.12,-.46,.08]];
-   for(const args of islands){
-    const hole=rock(...args).reverse().map(point);
-    box.push(box[0],...hole,hole[0]);
+   // Separate land edits let the author move an island without also
+   // dragging the sea, or exposing a polygon slit through the town.
+   seaRing(line([[-1.05,-1.05],[1.05,-1.05],[1.05,1.05],[-1.05,1.05]]));
+   const islands=id==='island'?[[.035,-.33,.46]]:[[0,0,.147],[-.26,.13,.082],[.26,-.13,.09],[.06,.307,.097],[-.12,-.29,.08]];
+   for(const [x,y,r] of islands){
+    const [cx,cy]=xy(x,y);
+    const polygon=rock(x,y,r).map(([a,b])=>{
+     // Leave the founding point on land even at full roughness,
+     // and a channel between neighbouring islands.
+     const dx=a-cx,dy=b-cy,d=Det.hypot(dx,dy);
+     const k=Math.max(.8,Math.min(1.16,d/(r*radius)))*r*radius/d;
+     return point([cx+dx*k,cy+dy*k]);
+    });
+    add({op:'land',polygon});
    }
-   seaRing(box);
    break;
   }
   case 'lake':case 'oasis':{

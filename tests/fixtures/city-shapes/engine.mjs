@@ -326,11 +326,16 @@ export async function runSite(id,population,seed=42){
  const {site}=await import('../../../web/cartovox-city-sites.js');
  const {blankGround}=await import('../../../web/city-editor.js');
  const {generateCity}=await import('../../../web/cartovox-city.js');
+ const {fieldFromDocument}=await import('../../../web/cartovox-city-terrain.js');
+ const {applyTerrainEdits}=await import('../../../web/cartovox-city-terrain-edit.js');
  const terrain=blankGround(population);
+ const sheet=fieldFromDocument(terrain.meta,terrain.height,terrain.water);
  const cellM=terrain.meta.cell_m,extentM=terrain.meta.cols*cellM;
  const recipe={version:1,engine:'auto',seed,settlement:{name:id,population,temple:true,plaza:true}};
  const start=performance.now();
  const {terrainEdits}=site(id,{seed,extentM,cellM});
+ const recipeMs=performance.now()-start;
+ applyTerrainEdits(sheet,terrainEdits);
  const ms=performance.now()-start;
  const doc=await generateCity({version:1,recipe,intent:{terrainEdits},terrain});
  const {buildings,segments}=readCity({centre:[0,0]},doc),field=doc.terrain;
@@ -343,6 +348,6 @@ export async function runSite(id,population,seed=42){
  const dry=buildings.filter(b=>!field.isWet(b.centre)).length;
  const patterns={};
  for(const d of doc.header.plan.districts)patterns[d.pattern]=(patterns[d.pattern]||0)+1;
- return {id,population,ms:+ms.toFixed(3),patterns,...contourAlignment(field,segments),
+ return {id,population,ms:+ms.toFixed(3),recipe_ms:+recipeMs.toFixed(3),patterns,...contourAlignment(field,segments),
   shore_m:shore*cellM,buildings:buildings.length,on_land:dry,placed:doc.header.population.placed};
 }

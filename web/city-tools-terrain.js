@@ -9,6 +9,7 @@
  */
 import {TERRAIN_OPS,TERRAIN_OP,WATER_KINDS,nextId} from './city-editor.js';
 import {Pen,ui} from './city-tools-overlay.js';
+import {siteTools} from './city-tools-sites.js';
 import {fillPreview,FILL_MIN_AREA_M2} from './cartovox-city-terrain-edit.js';
 
 /* A heightmap is kept small in the plan: the engine resamples it to the city grid. */
@@ -229,6 +230,7 @@ export function createTerrainTool(ctx){
   },
   options(){
    const box=document.createDocumentFragment(),o=op();
+   box.append(siteTools(ctx));
    box.append(ui.choices(TERRAIN_OPS.map(x=>({id:x.id,label:t(x.label),advanced:x.advanced})),o.id,value=>{settings.terrainOp=value;pen=null;ctx.refreshOptions();ctx.overlay.drawDraft();},{label:t('Terrain tool'),cls:'city-choices city-palette'}));
    fillNote=null;fillButton=null;
    if(o.id==='fill'){fillOptions(box);return box;}

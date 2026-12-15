@@ -146,3 +146,23 @@ assert.deepEqual(coast({seaSide:'east'}),coast({}).map(([x,y])=>[y,-x]));
 assert.notDeepEqual(coast({roughness:0}),coast({roughness:1}));
 out({});
 """)
+
+
+def test_world_site_reshape_keeps_the_original_ground_and_world_reference():
+    run("""
+const editor=await import('./web/city-editor.js');
+const {siteCommand}=await import('./web/city-tools-sites.js');
+const recipe=recipeFor(3000);
+const base=editor.blankGround(3000,13);
+const reference={world_id:'w1',place_id:'town1'};
+const initial=await city.generateCity({version:1,recipe,site:reference,terrain:base});
+const original=initial.terrainFiles.height.slice();
+const {doc:changed,inverse}=await editor.applyCommand(initial,siteCommand(initial.header,'hill',{}));
+assert.deepEqual(changed.header.frame.site,reference);
+assert.notDeepEqual(changed.terrainFiles.height,original);
+assert.deepEqual(initial.terrainFiles.height,original);
+const undone=await editor.applyCommand(changed,inverse);
+assert.deepEqual(undone.doc.header.frame.site,reference);
+assert.deepEqual(undone.doc.terrainFiles.height,original);
+out({});
+""")

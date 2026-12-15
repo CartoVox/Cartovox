@@ -309,3 +309,42 @@ def test_town_valley_and_ridge_follow_the_drawn_lines(atlas_page):
     status(page, 'Planned ')
     tiles_settled(page)
     assert page.evaluate(f'{BUILDER}.state.doc.header.plan.districts[0].pattern') == 'linear'
+
+
+@pytest.mark.viewports('desktop', 'minimum', reason='the site controls share the terrain tool column')
+def test_town_site_replaces_only_the_site_in_one_undo_step(atlas_page):
+    page = open_builder(atlas_page)
+    page.locator('#city-population').fill('3000')
+    page.get_by_role('button', name='Draw the ground first', exact=True).click()
+    page.wait_for_function(f"{BUILDER}.editor.tool==='terrain'")
+    page.locator('#city-tool-options').get_by_role('button', name='Hill', exact=True).click()
+    _, x, y = view_box(page)
+    page.mouse.click(x - 112, y - 88)
+    page.wait_for_function(f'{INTENT}.terrainEdits.length===1')
+    idle(page)
+    hill = page.evaluate(f'{INTENT}.terrainEdits[0]')
+    group = page.locator('[data-town-site]')
+
+    def choose(name):
+        if not group.evaluate('e => e.open'):
+            group.locator('summary').click()
+        group.locator('[name=site]').select_option(name)
+        assert group.locator('select[name=site] option').count() == 21
+        group.get_by_role('button', name='Apply site').click()
+        page.wait_for_function(f"{INTENT}.terrainEdits[0]?.id==='site.{name}.0'")
+        idle(page)
+
+    choose('island')
+    first = page.evaluate(f'{INTENT}.terrainEdits')
+    assert [e['op'] for e in first] == ['water', 'land', 'raise']
+    choose('delta')
+    assert page.evaluate(f'{INTENT}.terrainEdits.at(-1)') == hill
+    assert page.evaluate(f'{INTENT}.terrainEdits.length') == 5
+    page.keyboard.press('Control+z')
+    page.wait_for_function(f'{INTENT}.terrainEdits.length===3')
+    assert page.evaluate(f'{INTENT}.terrainEdits') == first
+    page.get_by_role('button', name='Generate city', exact=True).click()
+    status(page, 'Planned ')
+    tiles_settled(page)
+    assert page.evaluate(f"{BUILDER}.state.doc.terrainFiles.water.bodies[0].kind") == 'sea'
+    assert page.evaluate(f"{BUILDER}.state.doc.header.stats.buildings") > 250
