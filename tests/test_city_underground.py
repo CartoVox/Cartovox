@@ -55,3 +55,24 @@ out({sewers:shown.sewers.length,outfalls:shown.outfalls.length,catacombs:shown.c
 """)
     assert result['sewers'] == 0 and result['outfalls'] == 0 and result['catacombs'] == 0
     assert result['cisterns'] >= 1 and 'sewers' not in result['links'] and 'catacombs' not in result['links']
+
+
+def test_opposite_banks_can_drain_within_the_usual_outlet_spacing():
+    run(UNDERGROUND + """
+for(const riverWidthM of [22,60]){
+ const input=inputFor(3000,{waterSystem:{...river.waterSystem,riverWidthM}});
+ const town=await city.generateCity(input),split=ug.planUnderground(town);
+ const whole=ug.planUnderground(await wholeTown(input));
+ assert.deepEqual(split.outfalls,whole.outfalls);
+ assert.ok(ug.sewersFall(split));
+ for(const outlet of split.outfalls){
+  assert.equal(outlet.into,'river');
+  assert.ok(outlet.body);
+ }
+ const mouths=new Set(split.outfalls.map(o=>o.id));
+ assert.ok(split.sewers.every(s=>mouths.has(s.outfall)));
+ assert.ok(split.outfalls.some(({point:[x,y]},i)=>split.outfalls.slice(i+1)
+  .some(({point:[u,v]})=>Math.hypot(x-u,y-v)<160)));
+}
+out({});
+""")

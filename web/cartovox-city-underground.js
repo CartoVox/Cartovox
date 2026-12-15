@@ -160,7 +160,7 @@ function streetGraph(views,field,population){
 }
 
 /* Where a sewered street comes down to open water: [{node, into, body}], spread apart. */
-function waterOutfalls(graph,field){
+function waterOutfalls(graph,field,reserve){
  if(!field?.water?.length)return [];
  const found=[];
  const reach=[0,8,16,28];
@@ -177,11 +177,12 @@ function waterOutfalls(graph,field){
   }
  });
  // The lowest first, then the nearest the water; each at least 160 m from the last.
- found.sort((p,q)=>graph.nodes[p.node].z-graph.nodes[q.node].z||p.dist-q.dist||p.node-q.node);
+ found.sort((p,q)=>graph.nodes[p.node].z-graph.nodes[q.node].z||p.dist-q.dist
+  ||graph.nodes[p.node].x-graph.nodes[q.node].x||graph.nodes[p.node].y-graph.nodes[q.node].y);
  const kept=[];
  for(const f of found){
   const n=graph.nodes[f.node];
-  if(kept.some(k=>Det.hypot(graph.nodes[k.node].x-n.x,graph.nodes[k.node].y-n.y)<160))continue;
+  if(kept.some(k=>Det.hypot(graph.nodes[k.node].x-n.x,graph.nodes[k.node].y-n.y)<160)){reserve.push(f);continue;}
   kept.push(f);
   if(kept.length>=24)break;
  }
@@ -266,13 +267,22 @@ function sewerRuns(graph,f){
 function laySewers(views,field,header){
  const graph=streetGraph(views,field,header.population?.placed||0);
  if(!graph.edges.length)return {sewers:[],outfalls:[],manholes:[],graph,flow:null};
- const outfalls=waterOutfalls(graph,field);
+ const reserve=[],outfalls=waterOutfalls(graph,field,reserve);
  let f=flow(graph,outfalls);
  // What water no outfall reaches drains to a ditch at its lowest edge, a few at most.
  for(let k=0;k<12;k++){
   const reached=f.dist.map(Number.isFinite);
   const unreached=graph.edges.filter(e=>!reached[e.a]&&!reached[e.b]).reduce((s,e)=>s+e.len,0);
   if(unreached<150)break;
+  // Two banks can be less than 160 m apart but disconnected underground.
+  // Before digging a ditch, relax the spacing for a real outlet on the
+  // unserved bank. Keep the same cap on outlets and the same fall limits.
+  const wet=outfalls.length<24&&reserve.find(o=>!reached[o.node]);
+  if(wet){
+   outfalls.push(wet);
+   f=flow(graph,outfalls);
+   continue;
+  }
   const ditch=ditchFor(graph,reached);
   if(ditch<0)break;
   outfalls.push({node:ditch,into:'ditch',body:null,dist:0});
