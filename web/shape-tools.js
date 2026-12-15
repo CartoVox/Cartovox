@@ -48,6 +48,7 @@
     };
     on(root,'resize',request);
     click('inspect',request);
+    const reading = root.AtlasShapeReading.create({s,el,t,on,request,map});
     const key = () => root.crypto.randomUUID();
     const brush = root.AtlasShapeBrush.create({s, el, t, map, edit, on, click,
       micro, degrees, read, write, number, request, key, arrows, nudge});
@@ -109,9 +110,17 @@
       const stride = Math.max(1,Math.ceil(cells.length/7000));
       for (let j=0;j<cells.length;j+=stride) {
         const i = cells[j];
-        sample.push(unit([((i%w)+.5)*360/w-180,90-(Math.floor(i/w)+.5)*180/h]));
+        const lat=90-(Math.floor(i/w)+.5)*180/h;
+        sample.push({v:unit([((i%w)+.5)*360/w-180,lat]),weight:Math.cos(lat*rad)*stride,index:i});
       }
-      for (const part of selected.values()) sample.push(unit(anchor(part)));
+      // Keep an anchor even for a piece lost by thumbnail sampling.
+      for (const part of selected.values()) {
+        const [x,y]=anchor(part);
+        const index=Math.floor((90-y)*h/180)*w+Math.floor((x+180)*w/360);
+        if ((data[index]&0xffffff)!==part.label || !sample.length) {
+          sample.push({v:unit([x,y]),weight:Math.cos(y*rad),index});
+        }
+      }
     }
 
     // At deep zoom reveal native cell colours. Keep only tiles in view
@@ -159,8 +168,14 @@
 
     function draw() {
       if (!s.image?.naturalWidth || disposed) return;
-      map.draw(s.image);
-      if (!s.original && s.view) detail();
+      const view = s.original ? s.base : s.view;
+      const editing = !s.original && !brush.active && selected.size;
+      const op = editing ? transaction() : null;
+      if (!view) return;
+      map.draw(reading.picture(s.image, view, view.labelPixels));
+      if (!s.original && !el('tint').checked) detail();
+      reading.report(view, editing ? selected.values() : [], op, op && compile(op),
+        editing ? sample : [], copying);
       if (s.original) {
         el('selection').textContent = '';
         return;
@@ -170,16 +185,6 @@
         return;
       }
       if (!selected.size) return;
-      const move = compile(transaction());
-      ctx.fillStyle = colour('accent');
-      ctx.globalAlpha = .72;
-      for (const v of sample) {
-        const q = move(v);
-        if (!q) continue;
-        const pos = map.project([Math.atan2(q[1],q[0])/rad,Math.asin(Math.min(1,Math.max(-1,q[2])))/rad]);
-        if (pos) ctx.fillRect(pos[0]-1,pos[1]-1,3,3);
-      }
-      ctx.globalAlpha = 1;
       for (const p of [pivot(),destination()]) {
         const pos = map.project(p);
         if (!pos) continue;
@@ -228,6 +233,7 @@
       }
     }
     function changed(view) {
+      reading.changed(view);
       ++ticket;
       copying = false;
       el('copy').setAttribute('aria-pressed','false');
@@ -243,15 +249,19 @@
       el('selection').textContent='';
       reset();
       showPage(view);
+      loadLabels(view);
+      if (s.base !== view && !s.base.labelPixels) loadLabels(s.base);
+    }
+    function loadLabels(view) {
       const img = new Image();
       img.onload = () => {
-        if (s.view !== view || disposed) return;
+        if (disposed || (s.base !== view && s.view !== view)) return;
         const c = document.createElement('canvas');
         c.width=img.width; c.height=img.height;
         const g=c.getContext('2d');
         g.drawImage(img,0,0);
-        labels={width:c.width,height:c.height,data:new Uint32Array(g.getImageData(0,0,c.width,c.height).data.buffer)};
-        highlight();
+        view.labelPixels={width:c.width,height:c.height,data:new Uint32Array(g.getImageData(0,0,c.width,c.height).data.buffer)};
+        if (s.view === view) { labels=view.labelPixels; highlight(); }
         request();
       };
       img.src = view.labels;
@@ -406,6 +416,7 @@
       request();
     });
     return {sync, changed, draw:request, cancel, destroy(){
+      reading.dispose();
       disposed=true;
       events.abort();
       cancelAnimationFrame(raf);

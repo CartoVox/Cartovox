@@ -902,6 +902,16 @@
         <aside id="shape-panel">
           <strong id="shape-label"></strong>
           <div id="shape-size"></div>
+          <label><input type="checkbox" id="shape-tint" checked data-i18n-attrs="title" title="Estimate warmth at the new latitude and elevation. Blue is colder and red is warmer."><span data-i18n="Climate tint">Climate tint</span></label>
+          <div id="shape-heat-note"></div>
+          <details id="shape-reading" open>
+            <summary data-i18n="North / south · land then selection" data-i18n-attrs="title" title="Share of land in each latitude band, followed by the selected share. Centres use latitude then longitude.">North / south · land then selection</summary>
+            <div id="shape-band-0"></div>
+            <div id="shape-band-1"></div>
+            <div id="shape-band-2"></div>
+            <div id="shape-world-area"></div>
+            <div id="shape-picked-area" hidden></div>
+          </details>
           <section id="shape-draw" hidden>
             <p data-i18n="Drag to paint. Use arrows and Space to place points, then Enter to finish.">Drag to paint. Use arrows and Space to place points, then Enter to finish.</p>
             <fieldset id="shape-brush-fields">
@@ -14430,6 +14440,7 @@
   <script src="candidate-transforms.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="shape-map.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="shape-brush.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
+  <script src="shape-reading.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="shape-tools.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="shape-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="candidate-choice.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>

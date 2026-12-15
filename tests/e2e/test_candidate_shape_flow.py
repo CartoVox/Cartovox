@@ -351,3 +351,43 @@ def test_keyboard_island_grows_and_is_reviewed_on_a_new_grid(candidate_grid, sma
     expect(page.locator('#shape-status')).to_contain_text('Review the matched pieces')
     page.locator('#shape-accept').click()
     assert page.evaluate('state.candidateShapes.at(-1).accepted.frame.width') == 200
+
+
+def test_poleward_drag_changes_bands_and_climate_before_release(candidate_grid, small_grid):
+    page, _ = candidate_grid
+    choose_fourth(page)
+    with page.expect_response('**/api/preview/shape') as opened:
+        page.locator('#btn-candidate-shape').click()
+    _ready(page)
+    view = opened.value.json()
+    note = page.locator('#shape-heat-note')
+    expect(note).to_have_attribute('data-refined', 'true', timeout=30000)
+    canvas = page.locator('#shape-map')
+    bounds = canvas.bounding_box()
+    scale = min(bounds['width']/2, bounds['height'])
+    cx, cy = bounds['x']+bounds['width']/2, bounds['y']+bounds['height']/2
+    piece = next(p for p in view['parts'] if abs(p['anchor'][1]-45)<10 and p['cells']>2)
+    x, y = piece['anchor']
+    start = (cx+scale*((x+.5)/90-1), cy+scale*((y+.5)/90-.5))
+    page.mouse.move(*start)
+    page.mouse.down()
+    picked = page.locator('#shape-picked-area')
+    expect(picked).to_be_visible()
+    polar = page.locator('#shape-band-2')
+    before = polar.inner_text()
+    def colour_at(x, y):
+        return canvas.evaluate("""(c,p) => {
+          const b=c.getBoundingClientRect();
+          return Array.from(c.getContext('2d').getImageData(p[0]-b.left,p[1]-b.top,1,1).data);
+        }""", [x,y])
+    warm = colour_at(*start)
+    target = (start[0], cy-scale*.42)
+    page.mouse.move(*target, steps=8)
+    expect(note).to_contain_text('Approximate area')
+    expect(polar).not_to_have_text(before)
+    assert colour_at(*target) != warm
+    assert not _draft(page)
+    page.keyboard.press('Escape')
+    page.mouse.up()
+    expect(polar).to_have_text(before)
+    assert not _draft(page)

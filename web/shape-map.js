@@ -33,7 +33,7 @@
       return [wrap(x + Math.atan2(a, z*c - b*s)/rad), Math.asin(Math.min(1,Math.max(-1,z*s+b*c)))/rad];
     }
     function draw(img) {
-      if (!img?.naturalWidth) return;
+      if (!(img?.naturalWidth ?? img?.width)) return;
       const w = canvas.clientWidth, h = canvas.clientHeight;
       if (!w || !h) return;
       canvas.width = w;

@@ -123,6 +123,8 @@ class Base:
     elevation: np.ndarray
     dry: bool = False
     tectonics: object = None
+    brief: dict | None = None
+    intent: dict | None = None
 
 
 @dataclass
@@ -135,6 +137,7 @@ class NativeView:
     reports: list | None = None
     plates: np.ndarray | None = None
     transport: dict | None = None
+    reading: object = None
 
     def read(self, query, opening=False):
         from .preview import image_to_base64
@@ -146,6 +149,8 @@ class NativeView:
         reply = dict(source=self.source, frame=self.frame, total=total, offset=start,
                      parts=self.index.parts[start:start + limit])
         if opening:
+            if self.reading:
+                reply["reading"] = self.reading.summary
             reply["reports"] = self.reports or []
             if self.transport is not None:
                 reply["plate_transport"] = self.transport
@@ -188,7 +193,7 @@ def _prepare(source, spec):
         grid = point.tec.grid
         index = selection(grid, point.land, source)
         return Base(_key(source, spec), candidate_ground.ground_frame(point), grid, index,
-                    point.elev, has_no_sea(point.tec.cfg), point.tec)
+                    point.elev, has_no_sea(point.tec.cfg), point.tec, spec.world_brief, spec.tectonic_intent)
 
 
 def _key(source, spec):
@@ -267,9 +272,12 @@ def _render(base, history, parsed):
     checkpoint()
     tec, report = transport(base.tectonics, base.index.labels > 0, result)
     checkpoint()
-    return NativeView(source, base.frame, result.index,
+    from .candidate_reading import Reading
+    view = NativeView(source, base.frame, result.index,
                       render_fast_relief(base.grid, result.elevation, result.land), base, result.reports,
                       tec.plate_id, report)
+    view.reading = Reading(view, result.elevation)
+    return view
 
 
 _lock = threading.RLock()
@@ -294,6 +302,19 @@ def _request(body):
     token = session, revision
     tag = dict(session=session, revision=revision, view=view)
     if action == "read":
+        if body.get("query") == {"climate": True}:
+            # Only a settled revision pays for a card solve. Do not hold
+            # the admission lock while computing it or let a late reply win.
+            with _serial:
+                with _lock:
+                    current = _views.get(token)
+                    if current is None or current.source != body["source"]:
+                        return {**tag, "cancelled": True}
+                heat = current.reading.climate(current.base)
+                with _lock:
+                    if _views.get(token) is not current:
+                        return {**tag, "cancelled": True}
+                    return {**tag, "source": current.source, "heat": heat}
         with _lock:
             current = _views.get(token)
             if current is None or current.source != body["source"]:
