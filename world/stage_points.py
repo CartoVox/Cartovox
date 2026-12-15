@@ -171,7 +171,9 @@ _WATER = {
 }
 _COVER = {
     **cp.TERRAIN_READ,
-    "Hydrology": cp.TERRAIN_READ["Hydrology"] | {"soil_water", "observations"},
+    "Hydrology": cp.TERRAIN_READ["Hydrology"] | {
+        "soil_water", "observations", "shoreline_wet_fraction"},
+    "SurfaceGeology": cp.TERRAIN_READ["SurfaceGeology"] | {"aridity"},
 }
 
 
