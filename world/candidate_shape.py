@@ -1,0 +1,236 @@
+"""Private, read-only Shape requests. A revision owns one native view.
+
+The browser supplies the generation inputs, never a grid or file. An open
+can run on one HTTP thread while a close or a newer request cancels it.
+Only a fully prepared, current view can populate the single cache slot.
+"""
+from __future__ import annotations
+
+from collections import OrderedDict
+from dataclasses import dataclass
+import hashlib
+import json
+import re
+import threading
+
+from PIL import Image
+
+from . import candidate_ground
+from .candidate_selection import Selection, selection
+from .generation_inputs import inputs_hash, structural_inputs, tectonic_intent
+from .job_runners import GenerationSpec
+from .jobs import MEMORY_GATE
+from .progress import cancel_scope, checkpoint
+
+PAGE = 64
+TILE = 256
+MAX_BYTES = 512 * 1024
+MAX_CELLS = 2880 * 1440  # Largest measured Fit grid.
+_FIELDS = {"seed", "choice_id", "inputs_hash", "preset", "brief", "overrides",
+           "planet_profile", "tectonic_intent", "tier", "memory_profile",
+           "atlas", "fit", "fit_budget_bytes"}
+
+
+class Unavailable(Exception):
+    """Machine-readable reason. The editor owns its localised recovery choices."""
+
+
+def _integer(n, low=0, high=2**31 - 1):
+    if type(n) is not int or not low <= n <= high:
+        raise ValueError("range")
+    return n
+
+
+def recipe(raw):
+    from .config import CONFIG
+    from .generation_preflight import fit_budget_default_bytes, fit_grid
+    from .generation_quality import normalise_tier
+    from .low_memory import normalize, validate_run
+    from .presets import PRESETS
+
+    if not isinstance(raw, dict) or raw.keys() - _FIELDS:
+        raise ValueError("recipe")
+    seed = _integer(raw["seed"])
+    choice = _integer(raw.get("choice_id", seed), high=2**53 - 1)
+    preset = raw.get("preset", "balanced")
+    tier = normalise_tier(raw["tier"])
+    profile = normalize(raw.get("memory_profile"))
+    atlas = raw.get("atlas", False)
+    if (preset not in PRESETS or type(atlas) is not bool
+            or type(raw.get("fit", False)) is not bool
+            or any(raw.get(k) is not None and not isinstance(raw[k], dict)
+                   for k in ("brief", "overrides", "tectonic_intent"))
+            or (raw.get("planet_profile") is not None and not isinstance(raw["planet_profile"], str))):
+        raise ValueError("recipe")
+    validate_run(profile, tier=tier, atlas=atlas)
+    inputs = structural_inputs(raw)
+    overrides = inputs["overrides"]
+    if any(k.endswith(("_path", "_dir", "_file")) or k in ("seed", "real_earth", "world_shape")
+           for k in overrides):
+        raise ValueError("source")
+    if inputs["brief"]:
+        from .brief import build_refusal
+        if build_refusal(inputs["brief"]):
+            raise ValueError("brief")
+    for field, maximum in (("width", 2880), ("height", 1440)):
+        if field in overrides:
+            _integer(overrides[field], 1, maximum)
+    stamp = inputs_hash(inputs)
+    if raw["inputs_hash"] != stamp:
+        raise Unavailable("source")
+    fitted = None
+    if raw.get("fit") or "fit_budget_bytes" in raw:
+        if atlas or profile != "standard":
+            raise ValueError("fit")
+        budget = (_integer(raw["fit_budget_bytes"], high=2**53 - 1)
+                  if "fit_budget_bytes" in raw else fit_budget_default_bytes())
+        fit = fit_grid(CONFIG, budget_bytes=budget)
+        if fit["too_small"]:
+            raise Unavailable("memory")
+        tier = fit["base_tier"]
+        fitted = (fit["width"], fit["height"])
+    # Tier and memory affect the frame. They do not change which card this is.
+    source = hashlib.sha256(json.dumps([seed, choice, preset, stamp]).encode()).hexdigest()
+    return source, GenerationSpec(
+        world_id="", out_dir="", seed=seed, preset=preset, atlas=atlas, atlas_options={},
+        tier=tier, memory_profile=profile, fit_grid=fitted, world_name="",
+        user_overrides=overrides, world_brief=inputs["brief"],
+        planet_profile=inputs["planet_profile"], tectonic_intent=tectonic_intent(inputs["tectonic_intent"]),
+        foundation_history_id="", foundation_path="", terrain_bytes=None, terrain_filename="",
+        terrain_source_bytes=None, terrain_source_filename="", terrain_preparation=None, nation_brief=None)
+
+
+def _admit(cfg):
+    from .generation_preflight import memory_estimate
+    if cfg.width * cfg.height > MAX_CELLS:
+        raise ValueError("grid")
+    if memory_estimate(cfg, workers=1)["fits"] is False:
+        raise Unavailable("memory")
+    checkpoint()
+
+
+@dataclass
+class NativeView:
+    source: str
+    frame: dict
+    index: Selection
+    picture: Image.Image
+
+    def read(self, query, opening=False):
+        from .preview import image_to_base64
+        if not isinstance(query, dict) or query.keys() - {"offset", "limit", "tile", "hit"}:
+            raise ValueError("query")
+        total = len(self.index.parts)
+        start = _integer(query.get("offset", 0), high=total)
+        limit = _integer(query.get("limit", PAGE), 1, PAGE)
+        reply = dict(source=self.source, frame=self.frame, total=total, offset=start,
+                     parts=self.index.parts[start:start + limit])
+        if opening:
+            overview = self.picture.copy()
+            overview.thumbnail((720, 360))
+            reply["overview"] = image_to_base64(overview, "PNG")
+        for key, count in (("hit", 2), ("tile", 4)):
+            if key not in query:
+                continue
+            box = query[key]
+            if not isinstance(box, list) or len(box) != count:
+                raise ValueError(key)
+            x = _integer(box[0], high=self.picture.width - 1)
+            y = _integer(box[1], high=self.picture.height - 1)
+            if key == "hit":
+                reply[key] = self.index.hit(x, y)
+            else:
+                w = _integer(box[2], 1, min(TILE, self.picture.width - x))
+                h = _integer(box[3], 1, min(TILE, self.picture.height - y))
+                reply[key] = dict(box=box, labels_u32le=self.index.tile(x, y, w, h),
+                                  picture=image_to_base64(self.picture.crop((x, y, x + w, y + h)), "PNG"))
+        return reply
+
+
+def _prepare(source, spec):
+    from .low_memory import worker_policy
+    from .preview import render_fast_relief
+    with worker_policy(spec.memory_profile):
+        point = candidate_ground.prepare_ground(spec, preflight=_admit)
+        checkpoint()
+        grid = point.tec.grid
+        index = selection(grid, point.land, source)
+        checkpoint()
+        return NativeView(source, candidate_ground.ground_frame(point), index,
+                          render_fast_relief(grid, point.elev, point.land))
+
+
+_lock = threading.RLock()
+_serial = threading.Lock()
+_views = {}  # Also evicted by read_caches on idle or under memory pressure.
+_revisions = OrderedDict()
+_active = None
+
+
+def _request(body):
+    global _active
+    if not isinstance(body, dict) or len(json.dumps(body, allow_nan=False)) > MAX_BYTES:
+        raise ValueError("bytes")
+    action, session = body["action"], body["session"]
+    revision = _integer(body["revision"])
+    view = _integer(body.get("view", 0))
+    if not isinstance(session, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{8,64}", session):
+        raise ValueError("session")
+    fields = {"open": {"recipe"}, "read": {"source", "query"}, "close": set()}[action]
+    if body.keys() - (fields | {"session", "revision", "action", "view"}):
+        raise ValueError("fields")
+    token = session, revision
+    tag = dict(session=session, revision=revision, view=view)
+    if action == "read":
+        with _lock:
+            current = _views.get(token)
+            if current is None or current.source != body["source"]:
+                raise Unavailable("stale")
+        return {**tag, **current.read(body["query"])}
+    if action == "open":
+        source, spec = recipe(body["recipe"])
+    with _lock:
+        prior = _revisions.get(session, -1)
+        if revision < prior or (revision == prior and action == "open"):
+            raise Unavailable("stale")
+        _revisions[session] = revision
+        _revisions.move_to_end(session)
+        if len(_revisions) > 64:
+            _revisions.popitem(last=False)
+        if action == "close":
+            if _active and _active[0] == session:
+                _active = None
+                _views.clear()
+            return tag
+        _active = token
+        _views.clear()
+
+    def check():
+        with _lock:
+            if _active != token:
+                raise Unavailable("stale")
+
+    with _serial, cancel_scope(check):
+        check()
+        with MEMORY_GATE.lock:
+            if MEMORY_GATE.blocker("candidate_search") is not None:
+                raise Unavailable("busy")
+            MEMORY_GATE.acquire("candidate_shape", session, "candidate_search")
+        try:
+            current = _prepare(source, spec)
+            result = current.read({}, opening=True)
+            with _lock:
+                check()
+                _views[token] = current
+            return {**tag, **result}
+        finally:
+            MEMORY_GATE.release("candidate_shape", session)
+
+
+def request(body):
+    try:
+        return _request(body), 200
+    except Unavailable as exc:
+        return {"error": str(exc)}, 409
+    except (KeyError, TypeError, ValueError, OverflowError, RecursionError):
+        return {"error": "invalid"}, 400

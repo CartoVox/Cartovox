@@ -47,6 +47,7 @@ READ_MODULES = (
 #: Saved-world read caches kept as dictionaries: (module, cache, the lock the
 #: module takes around it, or None).
 DICT_CACHES = (
+    ("world.candidate_shape", "_views", "_lock"),
     ("world.climate_explain", "_MODEL_CACHE", None),
     ("world.gazetteer", "_INDEX_CACHE", "_INDEX_LOCK"),
     ("world.continent_views", "_ARRAYS", "_LOCK"),

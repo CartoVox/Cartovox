@@ -1,5 +1,10 @@
 """Box a real candidate passage and compare the registered native grids and the shoreline trace."""
+import base64
 import hashlib
+import math
+from pathlib import Path
+
+import numpy as np
 
 import pytest
 from playwright.sync_api import expect
@@ -71,6 +76,25 @@ def test_strait_selection_uses_real_sketch_and_shortlist_masks(atlas_page, tmp_p
     assert payload["box"][2] == pytest.approx(.08 + 2 / 360, abs=.004)
     assert payload["shortlist"]["picture"].startswith("data:image/png;")
     assert payload["build"]["picture"] != payload["shortlist"]["picture"]
+    # Inspect the same box on the actual ground. The editor stays private
+    # until Build accepts edits, so load its transport only in this test.
+    page.evaluate("() => { " + (Path(__file__).parents[2] / "web/candidate-shape.js").read_text() + " }")
+    recipe = {k: v for k, v in response.request.post_data_json.items() if k not in ("box", "shortlist")}
+    x, y, width, height = payload["box"]
+    left, top = math.floor(x * 360), math.floor(y * 180)
+    box = [left, top, math.ceil((x + width) * 360) - left, math.ceil((y + height) * 180) - top]
+    native = page.evaluate("""async ({recipe, box}) => {
+        const client = AtlasCandidateShape.create(window.fetch.bind(window));
+        try {
+            const opened = await client.open(recipe);
+            const read = await client.read({tile: box});
+            return {frame: opened.frame, total: opened.total, ...read.tile};
+        } finally { await client.close(); }
+    }""", {"recipe": recipe, "box": box})
+    assert [native["frame"]["width"], native["frame"]["height"]] == payload["build"]["resolution"]
+    assert native["picture"].startswith("data:image/png;")
+    mask = np.frombuffer(base64.b64decode(native["labels_u32le"]), dtype="<u4").reshape(box[3], box[2])
+    assert mask.max() <= native["total"] and mask.any() and not mask.all()
     expect(page.locator("#candidate-strait-results")).to_be_visible()
     expect(page.locator("#candidate-strait-uncertainty")).to_be_in_viewport()
     expect(page.locator("#candidate-strait-uncertainty")).to_contain_text("Erosion and coastal processes")

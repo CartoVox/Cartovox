@@ -334,6 +334,12 @@ def post_preview(body: Body, _params: Mapping[str, str],
     return JsonResponse(preview)
 
 
+def post_shape_preview(body: Body, _params: Mapping[str, str],
+                       _context: Context) -> JsonResponse:
+    from world.candidate_shape import request
+    return JsonResponse(*request(body))
+
+
 def post_strait_preview(body: Body, _params: Mapping[str, str],
                         _context: Context) -> JsonResponse:
     from world.candidate_strait import inspect
@@ -1259,6 +1265,7 @@ ACTION_ROUTES = (
     _exact("/api/search/pace", post_search_pace),
     _exact("/api/variations", post_variations),
     _exact("/api/preview", post_preview),
+    _exact("/api/preview/shape", post_shape_preview),
     _exact("/api/preview/strait", post_strait_preview),
     _exact("/api/edit-plan", post_edit_plan),
     _exact("/api/import-workshop/inspect", post_import_workshop_inspect),

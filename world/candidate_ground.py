@@ -34,10 +34,10 @@ def ground_frame(point: SimpleNamespace) -> dict:
     }
 
 
-def prepare_ground(spec: GenerationSpec) -> SimpleNamespace:
+def prepare_ground(spec: GenerationSpec, *, preflight=None) -> SimpleNamespace:
     """Return the editable ground with plates. Never write to the job's directory."""
     from .override import apply_ground_edits, get_world_overrides, prepare_terrain
-    from .progress import FULL_PIPELINE, Progress
+    from .progress import FULL_PIPELINE, Progress, active_check, checkpoint
     from .sphere import Grid
 
     if (spec.terrain_preparation is not None or spec.terrain_bytes is not None
@@ -50,10 +50,13 @@ def prepare_ground(spec: GenerationSpec) -> SimpleNamespace:
         cfg, _ = effective_grid(spec, cfg)
         if cfg.world_shape != "globe" or cfg.real_earth:
             raise ValueError("Expected a procedural globe")
+        if preflight is not None:
+            preflight(cfg)
         materialise_brief_ground(spec, brief, folder)
         ctx = SimpleNamespace(
             cfg=cfg, seed=spec.seed, grid=Grid(cfg.width, cfg.height, cfg.radius_km),
             out_dir=folder, previous_summary={}, terrain_protection=None,
-            overrides_data=get_world_overrides(folder), prog=Progress(FULL_PIPELINE),
-            step=lambda *_args, **_kwargs: None)
+            overrides_data=get_world_overrides(folder),
+            prog=Progress(FULL_PIPELINE, cancel_check=active_check()),
+            step=lambda *_args, **_kwargs: checkpoint())
         return apply_ground_edits(ctx, prepare_terrain(ctx))
