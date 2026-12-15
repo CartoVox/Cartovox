@@ -444,12 +444,10 @@ function localForm(weights,rng,fallback){
 }
 
 // Keep the usual plot, purpose, street bearing and front line. Cut the
-// tradition's outline and matching roof planes inside that plot. The choice
-// belongs to the lot, so a change on another street cannot reroll it.
-function traditionalHouse(lot,streams,culture,fit,origin,u,v,coverage){
+// tradition's outline and matching roof planes inside that plot. The choices
+// stay local, so work in another ward cannot reroll them.
+function traditionalHouse(lot,streams,culture,fit,origin,u,v,coverage,form,roof){
  const draw=(key)=>streams.streamFor(key,lot.id);
- const form=localForm(culture.forms.footprints,draw('form.local'),'rect');
- const roof=localForm(culture.forms.roofs,draw('roof.local'),'gable');
  const materials=Object.keys(culture.materials).map(k=>k.slice(5)).filter(k=>k!=='turf');
  const material=roof==='turf'?'turf':materials[Math.floor(draw('roof.material')()*materials.length)];
  let width=fit.hi-fit.lo,depth=fit.depth;
@@ -503,6 +501,16 @@ export function buildingsFor(lots,streams,options={}){
    seen.add(lot.id);
   }
  }
+ // Stratify the draws in each ward. Independent coin flips leave some
+ // small quarters without the rarer forms. Ranking the lot's own draw
+ // keeps the distribution even without depending on traversal order.
+ const choices=(key,weights,fallback)=>{
+  const draws=lots.filter(lot=>!lot.church).map(lot=>[lot,streams.streamFor(key,lot.id)()]);
+  draws.sort(([a,x],[b,y])=>x-y||a.id-b.id);
+  return new Map(draws.map(([lot],i)=>[lot,localForm(weights,()=>(i+.5)/draws.length,fallback)]));
+ };
+ const forms=options.culture&&choices('form.local',options.culture.forms.footprints,'rect');
+ const roofs=options.culture&&choices('roof.local',options.culture.forms.roofs,'gable');
  const frontLines=new Map();
  for(const lot of lots){
   if(lot.church){
@@ -559,7 +567,7 @@ export function buildingsFor(lots,streams,options={}){
   if(w<2.5||d<2.5)continue;
   if(options.culture){
    const coverage=lot.builtShare||Math.min(.95,ward.coverage*(1+.5*(lot.core||0)));
-   const house=traditionalHouse(lot,streams,options.culture,fit,origin,u,v,coverage);
+   const house=traditionalHouse(lot,streams,options.culture,fit,origin,u,v,coverage,forms.get(lot),roofs.get(lot));
    if(house){out.push(house);continue;}
   }
   // shrink to the ward's coverage, pinning the front edge so the yard goes behind

@@ -214,10 +214,9 @@ def test_a_town_keeps_its_culture_and_names_until_cleared(atlas_page):
     picker.select_option('south-asian')
     expect(picker.locator('option:checked')).to_have_text('Südasiatische Festungsstadt')
     assert scan(page) == [], format_rows(scan(page))
-    picker.select_option('norse')
-    _generate(page, 'as-grown', 'Fjord')
-    page.wait_for_function(f"{BUILDER}.state.doc.names?.tongue === 'vahlen'")
-    assert page.evaluate(f"{BUILDER}.state.doc.header.style.palette").endswith('~norse')
+    _generate(page, 'as-grown', 'Suryapur')
+    page.wait_for_function(f"{BUILDER}.state.doc.names?.tongue === 'khorash'")
+    assert page.evaluate(f"{BUILDER}.state.doc.header.style.palette").endswith('~south-asian')
     page.locator('#city-save').click()
     page.wait_for_function(f'{BUILDER}.state.doc.header.id.startsWith("city_") && !{BUILDER}.state.busy')
     saved = page.evaluate(f'{BUILDER}.state.doc.header.id')
@@ -225,8 +224,8 @@ def test_a_town_keeps_its_culture_and_names_until_cleared(atlas_page):
         page.goto(atlas_page.server.url.rstrip('/') + f'/city-builder.html?city={saved}')
     page.wait_for_function(f'!!{BUILDER}')
     _read_plan(page, 'as-grown')
-    expect(picker).to_have_value('norse')
-    assert page.evaluate(f'{BUILDER}.state.doc.names.tongue') == 'vahlen'
+    expect(picker).to_have_value('south-asian')
+    assert page.evaluate(f'{BUILDER}.state.doc.names.tongue') == 'khorash'
     city_settings(page)
     if not picker.is_visible():
         page.locator('#city-expert summary').click()
@@ -235,4 +234,4 @@ def test_a_town_keeps_its_culture_and_names_until_cleared(atlas_page):
     page.wait_for_function(f"{BUILDER}.state.doc.header.name === 'Vale'")
     header = page.evaluate(f'{BUILDER}.state.doc.header')
     assert 'culture' not in header['recipe']['settlement']
-    assert '~norse' not in header['style']['palette'] and 'forms' not in header['style']
+    assert '~south-asian' not in header['style']['palette'] and 'forms' not in header['style']

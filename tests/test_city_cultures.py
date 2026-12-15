@@ -32,7 +32,10 @@ for(const {id} of CITY_CULTURES){
   const target=cult.forms[family];
   for(const key of new Set([...Object.keys(counts[family]),...Object.keys(target)])){
    const actual=(counts[family][key]||0)/count;
-   assert.ok(Math.abs(actual-(target[key]||0))<.1,[id,family,key,actual,target[key]]);
+   // Relative error, including rare 10% families. Specialist buildings
+   // such as the castle keep can contribute other shapes.
+   const tolerance=target[key] ? target[key]*.1 : .05;
+   assert.ok(Math.abs(actual-(target[key]||0))<tolerance,[id,family,key,actual,target[key]]);
   }
  }
  for(const key of Object.keys(cult.materials))assert.ok(counts.materials[key.slice(5)]>0,[id,key]);
