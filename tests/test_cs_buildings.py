@@ -30,6 +30,8 @@ def test_optional_columns_and_anchor_agree_in_city_v1():
       const n=row.buildings.count;
       row.enums['buildings.use']=['inn','house'];
       row.enums['buildings.trade']=['','smith'];
+      // This fixture deliberately substitutes a two-entry dictionary.
+      for(const [key,,a] of row.extra)if(['buildings.use','buildings.trade'].includes(key))a.fill(0);
       for(const [field,type] of Object.entries(api.columns)){
         const key='buildings.'+field;
         if(!row.extra.some(([k])=>k===key))row.extra.push([key,type,new ({u8:Uint8Array,u16:Uint16Array,u32:Uint32Array}[type])(n)]);

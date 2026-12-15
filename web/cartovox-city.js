@@ -7,6 +7,7 @@
  * parallel across the pool and come back as transferable chunk bytes. This module
  * imports no planner code itself, so a page can orchestrate without loading the engine.
  */
+import {chunkPeople} from './cartovox-city-plots.js';
 import {CITY_FORMAT,CITY_VERSION,ENGINE,validateHeader,tileIndex,canonicalJSON,CLASS_ORDER,parseFeatureId,ringOf,chunkCounts,selectChunk,decodeChunk,encodeChunk,sha256Hex} from './cartovox-city-doc.js';
 import {area,bbox,centroid,clipByLine,convexHull,dist,lerp,normal,pointInRing,sub,unit} from './cartovox-settlement-geom.js';
 import {flatField,fieldToDocument,fieldFromDocument,townSheet} from './cartovox-city-terrain.js';
@@ -278,7 +279,9 @@ export async function divideTown(doc){
   const bytes=encodeChunk(w.chunk),counts=chunkCounts(w.chunk);
   chunks.set(w.id,bytes);
   count+=counts.buildings;
-  const total=Math.round(h.population.placed*count/Math.max(1,h.stats.buildings)),people=total-assigned;
+  const total=Math.round(h.population.placed*count/Math.max(1,h.stats.buildings));
+  // Old saves only have a town total. CB1 carries an exact count for every ward.
+  const people=chunkPeople(w.chunk)??(total-assigned);
   assigned=total;
   return {...prior,id:w.id,chunk:'districts/'+w.id+'.cvd.gz',counts,people,people_asked:people,
    boundary:w.boundary,bbox:boundsOf(w.chunk,w.boundary),area_m2:Math.round(area(w.boundary)),

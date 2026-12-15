@@ -23,7 +23,7 @@
  * edit is refused, and says so. Everything is in frame metres; the chunk stores metres
  * from its own origin, and rows an edit does not touch keep their exact bytes.
  */
-import {CLASSES,NONE,featureId,parseFeatureId} from './cartovox-city-doc.js';
+import {CLASSES,NONE,featureId,parseFeatureId,buildingPlace} from './cartovox-city-doc.js';
 import {clipByLine} from './cartovox-settlement-geom.js';
 import * as Det from './cartovox-settlement-math.js';
 const uiText=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
@@ -300,6 +300,13 @@ export function editPlot(chunk,command,{locks=new Set()}={}){
    const extra=newBuilding(h,second[0]);
    h.ring=first[0];h.ranges=[rangeFor(first[0],h.cols.angle)];h.cols.lot=first[1];
    extra.cols.lot=second[1];
+   // The new half has a separate address. Do not duplicate a named
+   // business, guild or author override onto it.
+   if('buildings.use' in extra.extra){
+    extra.extra['buildings.use']=codeOf(chunk,'buildings.use','house');
+    extra.extra['buildings.trade']=codeOf(chunk,'buildings.trade','');
+    extra.extra['buildings.use_flags']=0;
+   }
    if(PEOPLE in h.extra){h.extra[PEOPLE]=Math.round(total*share);extra.extra[PEOPLE]=total-h.extra[PEOPLE];}
    buildings.push(extra);
   }
@@ -347,12 +354,19 @@ export function editPlot(chunk,command,{locks=new Set()}={}){
   const row={ring:oriented,ranges:[rangeFor(oriented,angle)],cols:{serial:newSerial('buildings'),lot:k>=0?k:NONE,kind:codeOf(chunk,'buildings.kind',kind),
    storeys,roof:codeOf(chunk,'buildings.roof',command.shape==='rectangle'?'gable':'hip'),material:0,angle},extra:{}};
   for(const [name] of chunk.extra)if(name.startsWith('buildings.'))row.extra[name]=0;
+  if(chunk.enums['buildings.use']){
+   row.extra['buildings.use']=codeOf(chunk,'buildings.use',kind==='hall'?'town_hall':kind);
+   row.extra['buildings.trade']=codeOf(chunk,'buildings.trade','');
+   row.extra['buildings.use_flags']=1;
+  }
   buildings.push(row);
   const id=featureId(district,'buildings',row.cols.serial);
   created.push(id);locked.push(id);
  }else throw Error(uiText('Unknown city command: {command}',{command:command.type}));
  writeRows(chunk,'lots',lots);
  writeRows(chunk,'buildings',buildings.filter(h=>!h.gone));
+ const anchors=chunk.extra.find(([name])=>name==='buildings.anchor')?.[2];
+ if(anchors)for(let i=0;i<anchors.length;i++)anchors[i]=Number.parseInt(buildingPlace(chunk,i).anchor,16);
  return {created,removed,locks:locked};
 }
 

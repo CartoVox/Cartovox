@@ -7,6 +7,7 @@
  * the metropolis engine adds to them (layout, terrain, a spec's outline and people) is
  * additive.
  */
+import {apportionServices} from './cartovox-city-purpose.js';
 import {validateRecipe} from './cartovox-settlement.js';
 import {validateWaterSystem} from './cartovox-settlement-water.js';
 import {planSite,firstRadius} from './cartovox-settlement-site.js';
@@ -1331,6 +1332,8 @@ export function planCity(raw){
    ||bounded.reduce((best,spec)=>!best||Det.hypot(spec.centre[0]-t.point[0],spec.centre[1]-t.point[1])<Det.hypot(best.centre[0]-t.point[0],best.centre[1]-t.point[1])?spec:best,null);
   if(owner)(owner.trades||(owner.trades=[])).push(t);
  }
+ apportionServices(bounded,{recipe,market,gates,flow});
+ if(input.style?.forms)for(const d of bounded)d.forms=input.style.forms;
  // The recipe's springs, each in the district whose ground suits one best; the district
  // sets it by the nearest open ground (cartovox-city-fill.js). Before, a city drew none.
  // Not on a working waterfront, whose quays and stores leave no open ground for one.

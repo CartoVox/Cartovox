@@ -137,7 +137,10 @@ const rectRing=(cx,cy,w,d,u,v)=>{
  * U keeps a gateway gap rather than closing into a courtyard, because the scene schema
  * allows one ring with no holes, and a gated yard is the historically correct form too.
  */
-function compose(form,cx,cy,w,d,u,v,rng){
+function compose(form,cx,cy,w,d,u,v,rng,family){
+ // Use the specialist range if the plot can carry it. Never discard an
+ // established enclosed court to force a different footprint onto it.
+ if(family&&form!=='courtyard')form=family[0];
  const ranges=[{cx,cy,w,d}];
  if(form==='courtyard'&&w>=6&&d>=6){
   const wall=Math.max(1.6,Math.min(w,d)*.16),iw=w-wall*2,id=d-wall*2;
@@ -432,6 +435,14 @@ function rowHouse(lot,rng,options){
   lot:lot.id,area:area(ring)-(hole?area(hole):0),frontage:!!front};
 }
 
+// Optional lane F distributions are independent of the plot RNG.
+function localForm(weights,rng,fallback){
+ if(!weights)return fallback;
+ let pick=rng();
+ for(const [name,weight] of Object.entries(weights))if((pick-=weight)<0)return name;
+ return fallback;
+}
+
 export function buildingsFor(lots,streams,options={}){
  const out=[];
  const table=options.wards||WARDS;
@@ -552,7 +563,11 @@ export function buildingsFor(lots,streams,options={}){
    else if(['slum','toft','farm','suburb'].includes(lot.ward))form='rect';
   }
   if(form==='stall')continue;
-  let built=compose(form,cx,cy,w,d,u,v,rng);
+  if(options.look?.footprints&&!ward.family){
+   const local=localForm(options.look.footprints,streams.streamFor('form.local',lot.id),form);
+   if(['rect','L','T','U','long'].includes(local))form=local;
+  }
+  let built=compose(form,cx,cy,w,d,u,v,rng,ward.family);
   // A footprint the lot cannot hold stands on the neighbour's plot, so it is narrowed
   // to the room the lot actually has. One that already fits is left exactly as it was.
   if(!fitsWithin(built.ring,lot.ring)){
@@ -562,7 +577,7 @@ export function buildingsFor(lots,streams,options={}){
    if(w<2.5)continue;
    d=Math.min(d,w*CAP);
    [cx,cy]=centreOf();
-   built=compose(form,cx,cy,w,d,u,v,rng);
+   built=compose(form,cx,cy,w,d,u,v,rng,ward.family);
   }
   if(!built.ring||built.ring.length<3)continue;
   if(forward>0){
@@ -600,7 +615,8 @@ export function buildingsFor(lots,streams,options={}){
   const ringArea=area(built.ring)-(built.hole?area(built.hole):0);
   out.push({
    ring:built.ring,...(built.hole?{hole:built.hole}:{}),ranges:built.ranges,
-   roof:built.form==='courtyard'&&options.flatCourtyard?'flat':built.form,
+   roof:built.form==='courtyard'&&options.flatCourtyard?'flat':ward.family?.[1]||
+    (options.look?.roofs?localForm(options.look.roofs,streams.streamFor('roof.local',lot.id),built.form):built.form),
    form:built.form,ward:lot.ward,lot:lot.id,
    angle:Det.atan2(u[1],u[0]),area:ringArea,
    frontage:!!front,

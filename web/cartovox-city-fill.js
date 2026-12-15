@@ -9,6 +9,7 @@
  * fields, woods, landmarks, water sources) belongs to the city engine's Dress stage and
  * is not in a v1 chunk.
  */
+import {assignUses,programWards} from './cartovox-city-purpose.js';
 import {planTown} from './cartovox-settlement-town.js';
 import {townBasin,bankAxis,riverTownLayout,planSite,firstRadius,drawnShoreSite} from './cartovox-settlement-site.js';
 import {validateWaterSystem} from './cartovox-settlement-water.js';
@@ -1491,10 +1492,12 @@ export function fillDistrict(spec){
  // town's people out (a market town of 3,000 placed 2,744). A plan the ground held well
  // short still says so.
  const fuller=Number.isFinite(town.target)&&homes>0?Math.max(1,Math.min(7/6,town.target/homes)):1;
+ const placed=Math.min(population,Math.round(homes*density*fuller));
+ assignUses(chunk,{spec,town,streets,water,people:placed});
  return {
   ...(basin?{harbours:[basin]}:{}),
   chunk,water,bridges,footprint,outline,bbox,core,...(citadel?{citadel}:{}),...(walls.length?{walls}:{}),
-  people:Math.min(population,Math.round(homes*density*fuller)),
+  people:placed,
   report:{archetype:town.archetype,detail_band:town.band,plan_radius_m:town.radius,built_radius_m:Math.round(town.builtRadius),
    calibration:town.calibration,notes:town.notes||[],gardened_blocks:town.gardened||0},
  };
@@ -1569,7 +1572,7 @@ const WARD_MIX={
 };
 /* A graph edge's rank (cartovox-settlement-graph.js CLASS) as the chunk's street class. */
 const STREET_CLASS=['trail','trail','alley','local','town','main','royal'];
-const LANDMARK_WARD={cathedral:'temple',temple:'temple',church:'temple',palace:'manor',castle:'manor',university:'university',arena:'civic',
+const LANDMARK_WARD={cathedral:'temple',temple:'temple',church:'temple',mosque:'temple',chapel:'temple',abbey:'temple',monastery:'temple',shrine:'temple',palace:'manor',castle:'manor',university:'university',arena:'civic',
  'harbour-fort':'barracks',fort:'barracks',barracks:'barracks',aqueduct:'civic',cemetery:'cemetery',park:'park',market:'market',hall:'civic'};
 
 /* Temples and churches (recipe.settlement.faith): 'auto', 'few' or 'none'
@@ -2006,6 +2009,7 @@ function fillBounded(spec){
  if(place)placeWards(blocks,place,faithOf(spec.recipe));
  if(!open)fringeGardens(blocks,boundary,edges,wet,spec);
  const wards=tunedWards(spec.recipe?.townPlan||{});
+ programWards(wards);
  if(spec.groundPerLot){
   // A sprawling quarter has wider plots with more open ground around each home.
   for(const ward of Object.values(wards)){
@@ -2017,7 +2021,7 @@ function fillBounded(spec){
  blockTargets(blocks,wards,spec,dense);
  const lots=blocks.flatMap(b=>b.fringe?[]:subdivideBlock(b,s,{wards,dense,bounded:true}));
  const population=spec.recipe?.settlement?.population||spec.people||1000;
- let buildings=buildingsFor(lots,s,{wards,backhouses:true,churchLength:Math.max(18,Math.min(105,12+.85*Math.sqrt(Math.min(population,200000)))),
+ let buildings=buildingsFor(lots,s,{wards,backhouses:true,look:spec.forms,churchLength:Math.max(18,Math.min(105,12+.85*Math.sqrt(Math.min(population,200000)))),
   forms:!spec.shanty&&!!spec.recipe?.settlement?.buildingForms,medina:spec.recipe?.cityStyle==='walled-medina',flatCourtyard:!!spec.recipe?.settlement?.flatRoofs});
  // A changed form can leave a sliver across a neighbour's party wall: keep the first
  // footprint and leave the later plot's ground open rather than overlap it.
@@ -2126,6 +2130,7 @@ function fillBounded(spec){
    forms:!spec.shanty&&!!spec.recipe?.settlement?.buildingForms,
    core:[0,0],reach:Math.max(300,...boundary.map(p=>Det.hypot(p[0],p[1])))});
  chunk.extra.push(['buildings.people','u16',people]);
+ assignUses(chunk,{spec,town:{blocks,lots},streets,people:placed});
  return {
   chunk,water:[],bridges:[],footprint:boundary,bbox:fabricBox,people:placed,
   report:{archetype:spec.pattern,type:spec.type,detail_band:'district',people_asked:spec.people||0,people_placed:placed,people_room:room,
