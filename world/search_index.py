@@ -202,6 +202,27 @@ def build_world_records(world_dir: str, world_id: str,
             lat=feature.get("lat"), lon=feature.get("lon"),
             reference=f"lore-map:{category}")
 
+    # Author Underworld places the overlay does not carry (and the author's
+    # own names for those it does; add() drops the duplicate): a world with
+    # no edits file contributes none, so its records stay byte-identical.
+    try:
+        from . import underworld_edits
+        if underworld_edits.active(world_dir):
+            from .underworld import KIND_LABELS, TIERS, named_places, world_underworld
+            under_records, _grids = world_underworld(world_dir, write_cache=False)
+            tiers = {key: label for _value, key, label, _note in TIERS}
+            for row in named_places(under_records):
+                if not row.get("name") or row.get("lat") is None or row.get("lon") is None:
+                    continue
+                add("place", row["name"],
+                    " ".join(filter(None, [
+                        KIND_LABELS.get(str(row.get("kind") or ""), ""),
+                        tiers.get(str(row.get("tier") or ""), ""),
+                        "underworld", _text(row.get("reason"), 300)])),
+                    lat=row["lat"], lon=row["lon"], reference=f"underworld:{row['id']}")
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+
     # Anything written about a settlement the overlay does not carry still
     # belongs in the index: the author wrote it, so they will look for it.
     for entry in _rows(lore.get("settlements")):

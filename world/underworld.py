@@ -861,9 +861,15 @@ def cached_underworld(world_dir: str) -> Optional[Dict[str, Any]]:
 
 
 def named_places(records: Mapping[str, Any]) -> Iterable[Dict[str, Any]]:
-    """Every named cavern, sea, river and portal, each with its ``group``."""
-    for group in ("caverns", "seas", "rivers", "portals"):
+    """Every named cavern, sea, river and portal, each with its ``group``.
+
+    An author's named tunnel joins them; rule-made tunnels carry no names,
+    so a world without edits yields exactly the places it always did.
+    """
+    for group in ("caverns", "seas", "rivers", "portals", "tunnels"):
         for row in records.get(group) or []:
+            if group == "tunnels" and row.get("source") != "author":
+                continue
             if row.get("name"):
                 yield {**row, "group": group}
 

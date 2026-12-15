@@ -111,6 +111,53 @@ def story_pin_features(world_dir: str) -> List[Dict[str, Any]]:
     return out
 
 
+def underworld_features(world_dir: str) -> List[Dict[str, Any]]:
+    """The author-edited Underworld's named places for GeoJSON/GeoPackage.
+
+    A world with no edits file adds none; an edited cavern or portal carries
+    its author name, and an erased one is absent from the reading.
+    """
+    try:
+        from . import underworld_edits
+        if not underworld_edits.active(world_dir):
+            return []
+        from .underworld import named_places, world_underworld
+        records, _grids = world_underworld(world_dir, write_cache=False)
+    except (ImportError, OSError, ValueError, KeyError, TypeError):
+        return []
+    out: List[Dict[str, Any]] = []
+    for row in named_places(records):
+        name = str(row.get("name") or "").strip()
+        if not name:
+            continue
+        group = str(row.get("group") or "underworld")
+        properties = {
+            "id": f"underworld:{row['id']}", "name": name, "type": "Underworld place",
+            "kind": str(row.get("kind") or group), "group": group,
+            "tier": str(row.get("tier") or ""), "source": str(row.get("source") or "derived"),
+        }
+        if row.get("kind_label"):
+            properties["kind_label"] = str(row["kind_label"])
+        if row.get("reason"):
+            properties["description"] = str(row["reason"])
+        if group in ("tunnels", "rivers") and row.get("points"):
+            coords = [[float(point[0]), float(point[1])] for point in row["points"]]
+            if len(coords) >= 2:
+                out.append({"type": "Feature", "properties": properties,
+                            "geometry": {"type": "LineString", "coordinates": coords}})
+                continue
+        if row.get("polygon") and len(row["polygon"]) >= 3:
+            ring = [[float(p["lon"]), float(p["lat"])] for p in row["polygon"]]
+            ring.append(ring[0])
+            out.append({"type": "Feature", "properties": properties,
+                        "geometry": {"type": "Polygon", "coordinates": [ring]}})
+            continue
+        if row.get("lat") is None or row.get("lon") is None:
+            continue
+        out.append(_point(float(row["lon"]), float(row["lat"]), properties))
+    return out
+
+
 def geojson_features(world_dir: str, saved: Any, existing: List[Mapping[str, Any]]
                      ) -> List[Dict[str, Any]]:
     """Realms, the remaining settlements and story pins, from an open archive."""

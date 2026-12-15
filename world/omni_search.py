@@ -311,7 +311,9 @@ def _gazetteer_records(world_dir: str) -> List[Optional[Dict[str, Any]]]:
     try:
         from .underworld import cached_underworld
         for row in (cached_underworld(world_dir) or {}).get("portals") or []:
-            if row.get("source") == "geosite" and row.get("source_id") is not None:
+            if row.get("source_id") is not None and (
+                    row.get("source") == "geosite"
+                    or (row.get("source") == "author" and row.get("kind") != "mine")):
                 portals[str(row["source_id"])] = row
     except (OSError, ValueError, KeyError, TypeError):
         portals = {}

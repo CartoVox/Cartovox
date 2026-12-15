@@ -38,6 +38,7 @@ CATEGORY_CLASSES = {
     "passes": "pass", "drawn_cities": "town", "author_labels": "label",
     "active_volcanoes": "landmark", "volcanoes": "landmark", "hot_springs": "landmark",
     "caves": "landmark", "coastal_landforms": "landmark",
+    "underworld_portals": "landmark",
 }
 ICON_CLASSES = {"fortress": "fort", "ruins": "ruin"}
 SETTLEMENT_GROUPS = (("cradles", "C", "city"), ("secondary_centres", "s", "city"),
@@ -241,9 +242,18 @@ def places(world_dir: str, sheet: Mapping[str, Any], *, summary: Optional[Mappin
                 **({"city": {"people": mark["people"], "size": mark["size"]}} if mark else {}),
             })
     settled = {p["id"] for p in out}
+    try:
+        from . import underworld_edits
+        underworld_edited = underworld_edits.active(world_dir)
+    except (ImportError, OSError, ValueError):
+        underworld_edited = False
     for feature in overlay.get("features") or []:
         category = feature.get("category")
         if category not in CATEGORY_CLASSES or str(feature.get("id")) in settled:
+            continue
+        # The Underworld's ways down reach a map only once the author has
+        # edited the Underworld; a no-edit world keeps the map it had.
+        if category == "underworld_portals" and not underworld_edited:
             continue
         cell = _point_cell(frame, float(feature["lat"]), float(feature["lon"]))
         if cell is None or not inside[cell]:

@@ -317,6 +317,11 @@ def write(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
     if os.path.islink(path(world_dir)):
         raise ValueError(Text("Underworld edits must be stored inside the world folder"))
     atomic_write_json(path(world_dir), result, compact=True)
+    try:
+        from .manager import invalidate_search_index
+        invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
+    except (ImportError, OSError, ValueError):
+        pass
     return result
 
 
@@ -326,6 +331,21 @@ replace = write
 
 def has_edits(world_dir: str) -> bool:
     return os.path.exists(path(world_dir))
+
+
+def active(world_dir: str) -> bool:
+    """Whether the world has an edits file that changes its reading.
+
+    Callers that add places of their own to a no-edit world's output use
+    this: a world without an edits file, or with an empty edit list, keeps
+    the bytes it had.
+    """
+    if not has_edits(world_dir):
+        return False
+    try:
+        return bool(read(world_dir).get("edits"))
+    except (OSError, ValueError, TypeError, RuntimeError):
+        return True
 
 
 # ---------------------------------------------------------------------------
@@ -545,12 +565,21 @@ def apply(records: Dict[str, Any], grids: Dict[str, np.ndarray],
     portals = records.setdefault("portals", [])
     applied: List[Dict[str, Any]] = []
     unplaced: List[Dict[str, Any]] = []
+    removed_portals: List[Dict[str, Any]] = []
     reverse_cavern = {value: key for key, value in CAVERN_KINDS.items()}
+
+    passage_priority = {PASSAGE_TUNNEL: 1, PASSAGE_RIVER: 2, PASSAGE_SEA: 3,
+                        PASSAGE_CAVERN: 4, PASSAGE_PORTAL: 5}
 
     def mark(cells: Iterable[Tuple[int, int]], code: int, biome_value: int, tier_value: int) -> None:
         for row, col in cells:
             if 0 <= row < rows and 0 <= col < cols:
-                passage[row, col] = code
+                occurred = int(passage[row, col])
+                # A tunnel drawn between two portals or through a hall must
+                # not wipe out the portals and halls it joins: the travel
+                # surface needs every portal marker to survive the crossing.
+                if occurred == 0 or passage_priority.get(code, 0) >= passage_priority.get(occurred, 0):
+                    passage[row, col] = code
                 if biome[row, col] == 0:
                     biome[row, col] = biome_value
                 if tier_grid[row, col] == 0:
@@ -731,6 +760,8 @@ def apply(records: Dict[str, Any], grids: Dict[str, np.ndarray],
                 gone(edit, Text("the portal no longer exists"))
                 continue
             if op == "remove_portal":
+                removed_portals.append({key: target.get(key) for key in
+                                        ("id", "kind", "source", "source_id", "name", "lat", "lon")})
                 portals.remove(target)
                 _clear_grids(grids, [(int(target.get("row", -1)), int(target.get("col", -1)))],
                              PASSAGE_PORTAL)
@@ -763,6 +794,8 @@ def apply(records: Dict[str, Any], grids: Dict[str, np.ndarray],
             target["renamed_by_author"] = True
             applied.append({"id": edit["id"], "kind": op, "feature_id": target.get("id")})
     report = {"count": len(edits), "applied": applied, "unplaced": unplaced}
+    if removed_portals:
+        report["removed_portals"] = removed_portals
     records["underworld_edits"] = report
     records["unplaced_edits"] = unplaced
     records["unplaced"] = unplaced

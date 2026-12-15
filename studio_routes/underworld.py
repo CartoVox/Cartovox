@@ -1,6 +1,7 @@
 """The author's Underworld edits (world/underworld_edits.py): read and replace."""
 from __future__ import annotations
 
+import os
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -47,7 +48,10 @@ def get_underworld_edits(_world_id: str, world_dir: str, query: Query,
 def put_underworld_edits(_world_id: str, world_dir: str, body: Mapping[str, Any],
                          _params: Mapping[str, str]) -> JsonResponse:
     try:
-        return JsonResponse(underworld_edits.write(world_dir, body))
+        saved = underworld_edits.write(world_dir, body)
+        from world.manager import invalidate_search_index
+        invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
+        return JsonResponse(saved)
     except DocumentConflict as exc:
         try:
             current = underworld_edits.read(world_dir)

@@ -120,6 +120,17 @@ def _draw_marks(image, record: Mapping[str, Any]) -> None:
         else:
             draw.ellipse([x - r, y - r, x + r, y + r], fill=ink if p["class"] == "village" else (70, 55, 45, 220),
                          outline=paper if p["class"] == "village" else None)
+    # The author's Underworld places inside the region, named with the map.
+    for feature in record.get("underworld_features") or []:
+        x, y = xy(feature["at"])
+        r = 4.0 * unit
+        draw.polygon([(x, y - r), (x + r, y), (x, y + r), (x - r, y)],
+                     fill=(116, 86, 168, 245), outline=(252, 248, 236, 255))
+        if feature.get("name"):
+            font = _font_for({}, max(9, round(14 * unit)))
+            draw.text((x + r + 2 * unit, y), feature["name"], font=font, anchor="lm",
+                      fill=(34, 24, 18, 255), stroke_width=max(1, round(2 * unit)),
+                      stroke_fill=(252, 248, 236, 230))
     # Names, largest places first, none over another.
     for p in order:
         size = NAMED.get(p["class"])
@@ -155,8 +166,10 @@ def render(world_dir: str, view: str = "natural_colour", size: int = 2048, *, ma
     if size not in SIZES:
         raise ValueError("A region sheet is 1,024, 2,048 or 4,096 pixels across")
     peoples = read(world_dir, rid, level) if marks else None
+    from .freshness import stat_stamp
+    edits_stamp = stat_stamp(os.path.join(world_dir, "underworld_edits.json"))
     key = (os.path.realpath(world_dir), rid, level, revision(world_dir, rid, level), view, size,
-           (peoples or {}).get("inputs"))
+           edits_stamp, (peoples or {}).get("inputs"))
     with _LOCK:
         if key in _KEPT:
             _KEPT.move_to_end(key)

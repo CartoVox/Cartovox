@@ -2447,7 +2447,7 @@ def build(world_dir: str, rid: str, level: str, *,
         f"{len(divisions)} {term}s in {timings['total_seconds']} s")
     _keep_card(world_dir, rid, level, log)
     progress(1.0, Text("The region's peoples are settled"))
-    return record
+    return _with_underworld(world_dir, record)
 
 
 def _keep_card(world_dir: str, rid: str, level: str, log: Callable[[str], None], *,
@@ -2592,6 +2592,9 @@ def _labels(record: Mapping[str, Any]) -> Dict[str, Any]:
     if record.get("earth_features"):
         from .earth_region_names import label_candidates as earth_labels
         out.extend(earth_labels(record["earth_features"], shape))
+    if record.get("underworld_features"):
+        from .earth_region_names import label_candidates as underworld_labels
+        out.extend(underworld_labels(record["underworld_features"], shape))
     world_places = {p["id"] for p in record["places"] if p.get("from_world")}
     for candidate in out:
         # A region's towns are its major places: named from the first zooms.
@@ -2657,7 +2660,8 @@ def read(world_dir: str, rid: str, level: str, *, build_missing: bool = True) ->
         held = _CACHE.get(cache_key)
         if held is not None and held[0] == stamp:
             _CACHE.move_to_end(cache_key)
-            return _with_own_regions(world_dir, _with_cities(world_dir, held[1]))
+            return _with_underworld(world_dir, _with_own_regions(
+                world_dir, _with_cities(world_dir, held[1])))
         building = _BUILDING.setdefault(path, threading.Lock())
     with building:
         from .manifest import read_json
@@ -2671,7 +2675,8 @@ def read(world_dir: str, rid: str, level: str, *, build_missing: bool = True) ->
             _CACHE[cache_key] = (stamp, record)
             while len(_CACHE) > _KEPT:
                 _CACHE.popitem(last=False)
-    return _with_own_regions(world_dir, _with_cities(world_dir, record))
+    return _with_underworld(world_dir, _with_own_regions(
+        world_dir, _with_cities(world_dir, record)))
 
 
 def _with_own_regions(world_dir: str, record: Dict[str, Any]) -> Dict[str, Any]:
@@ -2680,6 +2685,75 @@ def _with_own_regions(world_dir: str, record: Dict[str, Any]) -> Dict[str, Any]:
     out among its names (world/own_region_maps.region_view)."""
     from .own_region_maps import region_view
     return region_view(world_dir, record)
+
+
+_UNDERWORLD_VIEWS: "OrderedDict[tuple, tuple]" = OrderedDict()
+_UNDERWORLD_HOLD = 4
+_UNDERWORLD_LOCK = threading.Lock()
+
+
+def _with_underworld(world_dir: str, record: Dict[str, Any]) -> Dict[str, Any]:
+    """The region map's record with the author-edited Underworld places that
+    fall inside its frame, and their names among its labels. A world with no
+    edits file (or an empty edit list) returns the record untouched and its
+    stored bytes unchanged."""
+    try:
+        from . import underworld_edits
+        active = underworld_edits.active(world_dir)
+    except (ImportError, OSError, ValueError):
+        active = False
+    if not active:
+        return record
+    from .freshness import stat_stamp
+    edits_stamp = stat_stamp(os.path.join(world_dir, "underworld_edits.json"))
+    key = (id(record), edits_stamp)
+    with _UNDERWORLD_LOCK:
+        held = _UNDERWORLD_VIEWS.get(key)
+        if held is not None and held[0] is record:
+            _UNDERWORLD_VIEWS.move_to_end(key)
+            return held[1]
+    try:
+        from .underworld import named_places, world_underworld
+        records, _grids = world_underworld(world_dir)
+        rid, level = str(record.get("region")), str(record.get("level") or "standard")
+        plan = rm.plan_level(world_dir, rm.read_spec(world_dir, rid), level)
+        frame = plan["steps"][-1].frame
+    except (OSError, ValueError, KeyError, TypeError):
+        return record
+    features = []
+    for row in named_places(records):
+        if not row.get("name") or row.get("lat") is None or row.get("lon") is None:
+            continue
+        try:
+            x, y = frame.forward_km(np.array([float(row["lat"])]), np.array([float(row["lon"])]))
+            fx = (float(x[0]) - frame.x_min_km) / (frame.cell_km * frame.w)
+            fy = (frame.y_max_km - float(y[0])) / (frame.cell_km * frame.h)
+        except (TypeError, ValueError, ZeroDivisionError):
+            continue
+        if not (math.isfinite(fx) and math.isfinite(fy) and 0.0 <= fx <= 1.0 and 0.0 <= fy <= 1.0):
+            continue
+        cell = [min(frame.h - 1, max(0, int(fy * frame.h))),
+                min(frame.w - 1, max(0, int(fx * frame.w)))]
+        group = str(row.get("group") or "underworld")
+        feature = {
+            "id": f"underworld_{row['id']}", "gazetteer_id": f"underworld:{row['id']}",
+            "name": str(row["name"]), "kind": "underworld", "group": "underworld",
+            "feature_kind": row.get("kind"), "kind_label": row.get("kind_label") or "Underworld place",
+            "source": row.get("source") or "derived",
+            "lat": round(float(row["lat"]), 5), "lon": round(float(row["lon"]), 5),
+            "at": [round(float(fx), 6), round(float(fy), 6)], "cell": cell, "rank": 1,
+            "summary": (f"An Underworld {str(row.get('kind_label') or group).lower()} "
+                        "in the world beneath this region."),
+        }
+        features.append(feature)
+    view = {**record, "underworld_features": features}
+    if features:
+        view["labels"] = _labels(view)
+    with _UNDERWORLD_LOCK:
+        _UNDERWORLD_VIEWS[key] = (record, view)
+        while len(_UNDERWORLD_VIEWS) > _UNDERWORLD_HOLD:
+            _UNDERWORLD_VIEWS.popitem(last=False)
+    return view
 
 
 #: The class a world's town takes on a region map from the size of the city the

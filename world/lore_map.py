@@ -917,8 +917,28 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
         geosite_rows = []
     overlay_category = {"volcano": "volcanoes", "cave": "caves", "coast": "coastal_landforms",
                         "spring": "hot_springs", "vent": "sea_vents"}
+    removed_underworld_sources = set()
+    underworld_portals_by_source = {}
+    try:
+        from world import underworld_edits
+        if underworld_edits.active(world_dir):
+            from world.underworld import world_underworld
+            _under, _grids = world_underworld(world_dir)
+            removed_underworld_sources = {
+                str(row["source_id"]) for row in
+                (_under.get("underworld_edits") or {}).get("removed_portals") or []
+                if row.get("source_id") is not None and row.get("kind") != "mine"}
+            underworld_portals_by_source = {
+                str(row["source_id"]): row for row in _under.get("portals") or []
+                if row.get("source_id") is not None and row.get("kind") != "mine"
+                and row.get("source") in ("geosite", "author")}
+    except (ImportError, OSError, ValueError, KeyError, TypeError):
+        removed_underworld_sources = set()
+        underworld_portals_by_source = {}
     for site in geosite_rows:
         if not site.get("name") or site.get("family") not in overlay_category:
+            continue
+        if str(site.get("id")) in removed_underworld_sources:
             continue
         category = overlay_category[site["family"]]
         if site["kind"] == "geyser":
@@ -928,9 +948,13 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
         state = site.get("status") or (site.get("vent_type") if site["kind"] == "vent_field"
                                         else site.get("temperature_class"))
         state = f", {state}" if state else ""
+        edited_portal = underworld_portals_by_source.get(str(site.get("id")))
+        site_name = str(edited_portal["name"]) if edited_portal and edited_portal.get("name") else str(site["name"])
+        site_lat = float(edited_portal["lat"]) if edited_portal and edited_portal.get("lat") is not None else float(site["lat"])
+        site_lon = float(edited_portal["lon"]) if edited_portal and edited_portal.get("lon") is not None else float(site["lon"])
         row = _feature(
-            f"geosite_{site['id']}", str(site["name"]), category,
-            float(site["lat"]), float(site["lon"]), source="geosites",
+            f"geosite_{site['id']}", site_name, category,
+            site_lat, site_lon, source="geosites",
             properties={"kind": f"{site.get('kind_label')}{state}"},
             lore={"summary": site.get("reason"), "canon_status": "generated"})
         row["gazetteer_id"] = f"{GAZETTEER_KIND[site['family']]}:{site['id']}"
@@ -958,8 +982,35 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
                               else "A way down into the Underworld."),
                   "canon_status": "generated"})
         row["gazetteer_id"] = (f"{portal_family[portal['kind']]}:{portal['source_id']}"
-                               if portal.get("source") == "geosite" else f"underworld:{portal['id']}")
+                               if portal.get("source") == "geosite"
+                               and not portal.get("renamed_by_author")
+                               and portal.get("kind") in portal_family
+                               else f"underworld:{portal['id']}")
         features.append(row)
+
+    # A cavern the author made or renamed is a named place on the map; a
+    # world with no edits file adds none, so its overlay bytes stay as they were.
+    try:
+        from world import underworld_edits
+        active_underworld = underworld_edits.active(world_dir)
+    except (ImportError, OSError, ValueError):
+        active_underworld = False
+    if active_underworld:
+        for cavern in underworld_records.get("caverns") or []:
+            if not cavern.get("name") or cavern.get("lat") is None or cavern.get("lon") is None:
+                continue
+            if cavern.get("source") != "author" and not cavern.get("renamed_by_author"):
+                continue
+            row = _feature(
+                f"underworld_{cavern['id']}", str(cavern["name"]), "caves",
+                float(cavern["lat"]), float(cavern["lon"]), source="underworld",
+                properties={"kind": cavern.get("kind_label")},
+                lore={"summary": (
+                    "A cavern made beneath the world by the author." if cavern.get("source") == "author"
+                    else "A cavern renamed beneath the world by the author."),
+                    "canon_status": "author_canon" if cavern.get("source") == "author" else "generated"})
+            row["gazetteer_id"] = f"underworld:{cavern['id']}"
+            features.append(row)
 
     from .lore_import import mapped_pages
     imported, import_warnings = mapped_pages(world_dir)

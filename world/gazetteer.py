@@ -1367,12 +1367,20 @@ def _water_entries(world: _World) -> List[Dict[str, Any]]:
     return entries
 
 
-def _geosite_entries(world_dir: str, *, write_cache: bool = True) -> List[Dict[str, Any]]:
+def _geosite_entries(world_dir: str, *, write_cache: bool = True,
+                     portals: Optional[Mapping[str, Mapping[str, Any]]] = None,
+                     removed: Optional[set] = None) -> List[Dict[str, Any]]:
     entries = []
     for kind, site in _geosite_rows(world_dir, write_cache=write_cache):
-        entry = _entry(kind, str(site["id"]), str(site["name"]), _geosite_subtitle(site),
-                       site.get("lat"), site.get("lon"),
-                       aliases=_GEOSITE_SEARCH_WORDS.get(site["kind"], ()))
+        if removed and str(site["id"]) in removed:
+            continue
+        portal = (portals or {}).get(str(site["id"]))
+        name = str(portal.get("name") or site["name"]) if portal else str(site["name"])
+        lat, lon = site.get("lat"), site.get("lon")
+        if portal and portal.get("lat") is not None and portal.get("lon") is not None:
+            lat, lon = portal["lat"], portal["lon"]
+        entry = _entry(kind, str(site["id"]), name, _geosite_subtitle(site),
+                       lat, lon, aliases=_GEOSITE_SEARCH_WORDS.get(site["kind"], ()))
         entry["feature_kind"] = site["kind"]
         entry["feature_terms"] = [site["kind"].replace("_", " "),
                                   *_GEOSITE_SEARCH_WORDS.get(site["kind"], ())]
@@ -1407,6 +1415,7 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
                                "world_config.json", "world_features.geojson", "transport_source.json",
                                "walls.json", "canals.json", "dams.json", "own_regions.json", "sky_constellations.json",
                                "sky_scenario.json", "world_brief.json", "historical_map.json",
+                               "underworld_edits.json",
                                *([_region_peoples_file(*home)] if home else [])))
     from .city_world import index_stamp as _city_stamp
     stamp = (stamp, _city_stamp(root))
@@ -1556,12 +1565,27 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
 
     entries.extend(_water_entries(world))
 
-    entries.extend(_geosite_entries(world_dir, write_cache=write_cache))
+    try:
+        from .underworld import world_underworld
+        underworld_records = world_underworld(world_dir, write_cache=write_cache)[0]
+    except (OSError, ValueError, KeyError, TypeError):
+        underworld_records = {}
+    portals = {str(row["source_id"]): row
+               for row in underworld_records.get("portals") or []
+               if row.get("source_id") is not None
+               and (row.get("source") == "geosite"
+                    or (row.get("source") == "author" and row.get("kind") != "mine"))}
+    removed_portals = (underworld_records.get("underworld_edits") or {}).get("removed_portals") or []
+    removed_sources = {str(row["source_id"]) for row in removed_portals
+                       if row.get("source_id") is not None and row.get("kind") != "mine"}
+    entries.extend(_geosite_entries(world_dir, write_cache=write_cache, portals=portals,
+                                    removed=removed_sources))
 
     # What lies under the world (world/underworld.py): its caverns, seas,
     # rivers and mine shafts. The portals that are surface geosites keep
-    # their own entries above, whose pages say where they lead down.
-    for row in _underworld_rows(world_dir, write_cache=write_cache):
+    # their own entries above, whose pages say where they lead down; the
+    # author's own portals add an entry of their own.
+    for row in _underworld_rows(world_dir, write_cache=write_cache, records=underworld_records):
         entry = _entry("underworld", str(row["id"]), str(row["name"]), _underworld_subtitle(row),
                        row.get("lat"), row.get("lon"),
                        aliases=("underworld", "underground", *_UNDERWORLD_WORDS.get(row["kind"], ())))
@@ -5608,16 +5632,21 @@ _UNDERWORLD_WORDS = {
 }
 
 
-def _underworld_rows(world_dir: str, *, write_cache: bool = True) -> List[Dict[str, Any]]:
+def _underworld_rows(world_dir: str, *, write_cache: bool = True,
+                     records: Optional[Mapping[str, Any]] = None) -> List[Dict[str, Any]]:
     """The named places of the underworld a dossier opens: caverns, seas,
-    rivers and the mine shafts (the geosite portals have their own pages)."""
-    try:
-        from world.underworld import named_places, world_underworld
-        records, _grids = world_underworld(world_dir, write_cache=write_cache)
-    except (OSError, ValueError, KeyError, TypeError):
-        return []
+    rivers, the mine shafts and the author's own portals (the geosite
+    portals have their own pages)."""
+    if records is None:
+        try:
+            from world.underworld import world_underworld
+            records, _grids = world_underworld(world_dir, write_cache=write_cache)
+        except (OSError, ValueError, KeyError, TypeError):
+            return []
+    from world.underworld import named_places
     return [row for row in named_places(records)
-            if row["group"] != "portals" or row.get("kind") == "mine"]
+            if row["group"] != "portals" or row.get("kind") == "mine"
+            or (row.get("source") == "author" and not row.get("source_id"))]
 
 
 def _underworld_portal(world_dir: str, site: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
@@ -5659,7 +5688,7 @@ def _underworld_dossier(world: _World, fid: str) -> Dict[str, Any]:
     from world.underworld import BIOME_LABELS, KIND_LABELS as UNDER_LABELS, TIERS, find, world_underworld
     records, _grids = world_underworld(world.dir)
     row = find(records, fid)
-    if row is None or (row["group"] == "portals" and row.get("kind") != "mine"):
+    if row is None:
         raise KeyError(f"No underworld place {fid!r} in this world")
     tiers = {key: (label, note) for _value, key, label, note in TIERS}
     name = str(row["name"])
@@ -5789,6 +5818,14 @@ _STATE_WORDS = {
 }
 
 
+def underworld_edits_active(world_dir: str) -> bool:
+    try:
+        from . import underworld_edits
+        return underworld_edits.active(world_dir)
+    except (ImportError, OSError, ValueError):
+        return False
+
+
 def _geosite_dossier(world: _World, kind: str, fid: str) -> Dict[str, Any]:
     from world.geosite_specs import KIND_NOTES
     site = next((row for gk, row in _geosite_rows(world.dir)
@@ -5797,6 +5834,30 @@ def _geosite_dossier(world: _World, kind: str, fid: str) -> Dict[str, Any]:
         raise KeyError(f"No {KIND_LABELS[kind].lower()} {fid!r} in this world")
     name = str(site["name"])
     lat, lon = site.get("lat"), site.get("lon")
+    portal_for_site = None
+    removed_site = False
+    if underworld_edits_active(world.dir):
+        try:
+            from .underworld import world_underworld
+            under_records, _under_grids = world_underworld(world.dir)
+            removed_sites = {str(row["source_id"]) for row in
+                             (under_records.get("underworld_edits") or {}).get("removed_portals") or []
+                             if row.get("source_id") is not None and row.get("kind") != "mine"}
+            removed_site = str(site["id"]) in removed_sites
+            if not removed_site:
+                portal_for_site = next(
+                    (row for row in under_records.get("portals") or []
+                     if str(row.get("source_id")) == str(site["id"])
+                     and row.get("source") in ("geosite", "author")
+                     and row.get("kind") != "mine"), None)
+                if portal_for_site and portal_for_site.get("name"):
+                    name = str(portal_for_site["name"])
+                if portal_for_site and portal_for_site.get("lat") is not None:
+                    lat, lon = portal_for_site["lat"], portal_for_site["lon"]
+        except (OSError, ValueError, TypeError):
+            portal_for_site = None
+    if removed_site:
+        raise KeyError(f"No {KIND_LABELS[kind].lower()} {fid!r} in this world")
     dossier = _base(kind, fid, name, _geosite_subtitle(site), lat, lon)
     if kind == "caves":
         dossier["site_map"] = "cave"
@@ -5904,6 +5965,8 @@ def _geosite_dossier(world: _World, kind: str, fid: str) -> Dict[str, Any]:
     if town.get("name"):
         facts.append(_fact(Text("Nearest settlement"), f"{town['name']}, {_km(town.get('distance_km'))}", DERIVED))
     below = _underworld_portal(world.dir, site)
+    if below is None and portal_for_site is not None:
+        below = {"portal": portal_for_site, "records": under_records}
     if below:
         portal, records = below["portal"], below["records"]
         facts.append(_fact(Text("Way down"), Text("A portal to the Underworld ({kind})",

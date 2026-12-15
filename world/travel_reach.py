@@ -118,7 +118,8 @@ _LOCK = threading.Lock()
 
 def _stamp(world_dir: str) -> tuple:
     stamps = []
-    for name in ("world_data.npz", "transport_source.json", "world_summary.json", "world_features.geojson"):
+    for name in ("world_data.npz", "transport_source.json", "world_summary.json",
+                 "world_features.geojson", "underworld_edits.json"):
         try:
             stamps.append(os.stat(os.path.join(world_dir, name)).st_mtime_ns)
         except OSError:

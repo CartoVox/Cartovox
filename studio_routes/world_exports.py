@@ -564,6 +564,10 @@ def _features_document(world_dir: str) -> dict:
     # The author's own regions (world/own_regions.py): one more layer.
     from world.own_regions import geojson_features as region_features
     document["features"].extend(region_features(world_dir))
+    # The author's Underworld edits (world/underworld_edits.py), when there
+    # are any; a world with no edits file keeps the document it had.
+    from world.gis_places import underworld_features
+    document["features"].extend(underworld_features(world_dir))
     return document
 
 

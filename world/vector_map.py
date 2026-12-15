@@ -2477,6 +2477,33 @@ class _Builder:
         layer.sublayers.extend(tiers[key] for key in ("capital", "city", "town"))
         return layer
 
+    def underworld_rows(self) -> List[Dict[str, Any]]:
+        """Author-edited Underworld places on the sheet, so the vector export
+        follows the Underworld editor. A world without an edits file draws
+        none and its sheet stays as it was."""
+        if hasattr(self, "_underworld"):
+            return self._underworld
+        rows: List[Dict[str, Any]] = []
+        try:
+            from . import underworld_edits
+            if underworld_edits.active(self.world_dir):
+                from .underworld import named_places, world_underworld
+                records, _grids = world_underworld(self.world_dir, write_cache=False)
+                for row in named_places(records):
+                    if not row.get("name") or row.get("lat") is None or row.get("lon") is None:
+                        continue
+                    lat, lon = float(row["lat"]), float(row["lon"])
+                    if not (math.isfinite(lat) and math.isfinite(lon)) or not self.lens.visible(lat, lon):
+                        continue
+                    x, y = self.lens.point(lon, lat)
+                    rows.append({"id": f"underworld_{row['id']}", "name": str(row["name"]),
+                                 "kind": row.get("kind"), "group": row.get("group"),
+                                 "source": row.get("source"), "x": x, "y": y})
+        except (OSError, ValueError, KeyError, TypeError):
+            rows = []
+        self._underworld = rows
+        return rows
+
     def power_rows(self) -> List[Dict[str, Any]]:
         powers = self.names.get("powers") if isinstance(self.names.get("powers"), dict) else {}
         rows = []
@@ -2497,6 +2524,10 @@ class _Builder:
             layer.items.append(Mark(self.ids(f"power {row['name']}"), row["name"], "star",
                                     row["x"], row["y"], round(3.2 * self.scale ** 0.8, 2),
                                     "#8b5cf6", "#3b0764", self.width_of(0.35)))
+        for row in self.underworld_rows():
+            layer.items.append(Mark(self.ids(f"underworld {row['name']}"), row["name"], "diamond",
+                                    row["x"], row["y"], round(2.8 * self.scale ** 0.8, 2),
+                                    "#7b61a8", "#2e1b4d", self.width_of(0.35)))
         return layer
 
     def pin_rows(self) -> List[Dict[str, Any]]:
@@ -2642,6 +2673,9 @@ class _Builder:
             for row in self.power_rows():
                 r = 3.2 * self.scale
                 self.occupied.append((row["x"] - r, row["y"] - r, row["x"] + r, row["y"] + r))
+        for row in self.underworld_rows():
+            r = 3.2 * self.scale
+            self.occupied.append((row["x"] - r, row["y"] - r, row["x"] + r, row["y"] + r))
         if "key" in self.layers_on:
             # The scale bar's corner (scale_bar), so no name runs under it,
             # and the north arrow's (north_arrow).
@@ -2768,6 +2802,16 @@ class _Builder:
                     powers.items.append(Label(self.ids(f"name {row['name']}"), row["name"], spot[0],
                                               spot[1], size, POWER_INK if self.sea_text() == WATER_TEXT else "#a98bff",
                                               anchor=spot[2], italic=True))
+        underworld = None
+        if self.underworld_rows():
+            underworld = Layer(self.ids("Underworld-names"), "Underworld names")
+            for row in self.underworld_rows():
+                size = self.name_size(5.5)
+                spot = self._place(row["name"], row["x"], row["y"], size, 3.2 * self.scale)
+                if spot:
+                    underworld.items.append(Label(self.ids(f"underworld name {row['name']}"), row["name"],
+                                                  spot[0], spot[1], size, "#7457a4" if self.sea_text() != WATER_TEXT else INK,
+                                                  anchor=spot[2], italic=True))
 
         self._range_labels(ranges)
         self._river_labels(rivers)
@@ -2782,6 +2826,8 @@ class _Builder:
                                           spot[1], size, INK, anchor=spot[2]))
         self._water_labels(waters, ("lake_sites",))
         layer.sublayers.extend([title, realms, waters, ranges, rivers, places, powers])
+        if underworld is not None and underworld.items:
+            layer.sublayers.append(underworld)
         # Built islands are named like other places (world/built_islands.py);
         # the layer is there only when the world has one.
         built_rows = [row for row in self.source.summary.get("built_islands") or []
@@ -2858,6 +2904,15 @@ class _Builder:
                 if spot:
                     powers.items.append(Label(self.ids(f"name {row['name']}"), row["name"], spot[0],
                                               spot[1], size, POWER_INK, anchor=spot[2], italic=True))
+        underworld = None
+        if self.underworld_rows():
+            underworld = Layer(self.ids("Underworld-names"), "Underworld names")
+            for row in self.underworld_rows():
+                size = self.name_size(5.6)
+                spot = self._place(row["name"], row["x"], row["y"], size, 3.2 * self.type)
+                if spot:
+                    underworld.items.append(Label(self.ids(f"underworld name {row['name']}"), row["name"],
+                                                  spot[0], spot[1], size, "#7457a4", anchor=spot[2], italic=True))
         self._river_labels(rivers)
         name_places(("town",))
         self._water_labels(waters, ("lake_sites",))
@@ -2865,6 +2920,8 @@ class _Builder:
             if isinstance(item, Label):
                 item.halo = WALL_TEXT_HALO
         layer.sublayers.extend([title, realms, waters, summits, ranges, rivers, places, powers])
+        if underworld is not None and underworld.items:
+            layer.sublayers.append(underworld)
         return layer
 
     def summit_rows(self) -> List[Dict[str, Any]]:
@@ -3255,6 +3312,8 @@ class _Builder:
             entries.append(("swatch", self.inks["lake"], "Lake"))
         if "places-of-power" in on and self.power_rows():
             entries.append(("mark:star", "#8b5cf6", "Place of power"))
+        if self.underworld_rows():
+            entries.append(("mark:diamond", "#7b61a8", "Underworld place"))
         if "rivers" in on:
             entries.append(("line", self.inks["river"], "River"))
         if "realm-borders" in on and self.realm_rows():

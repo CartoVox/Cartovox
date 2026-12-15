@@ -143,6 +143,12 @@ def feature_list(world_dir: str, rid: str, *, kind: Optional[str] = None,
         counts[feature_kind] = counts.get(feature_kind, 0) + 1
         if (not kind or kind == feature_kind) and needle in feature["name"].casefold():
             rows.append(feature)
+    for feature in record.get("underworld_features", ()):
+        counts["underworld"] = counts.get("underworld", 0) + 1
+        matches_kind = (not kind or kind in ("underworld", feature.get("feature_kind"),
+                                              feature.get("group")))
+        if matches_kind and needle in feature["name"].casefold():
+            rows.append(feature)
     if natural:
         counts["region"] = counts.get("region", 0) + len(natural)
     if own:
@@ -264,6 +270,13 @@ def dossier(world_dir: str, rid: str, feature_id: str, level: str = "standard") 
             return {**feature, "region": rid, "type": "feature",
                     "naming": {"name": feature["name"], "named_by": feature["source"]},
                     "data": {k: feature[k] for k in ("height_m",) if k in feature},
+                    "holds": [], "nearest_places": []}
+    for feature in record.get("underworld_features", ()):
+        if feature["id"] == str(feature_id) or feature.get("gazetteer_id") == str(feature_id):
+            return {**feature, "region": rid, "type": "feature",
+                    "naming": {"name": feature["name"],
+                               "named_by": "author" if feature.get("source") == "author" else "underworld"},
+                    "data": {"kind": feature.get("kind_label")},
                     "holds": [], "nearest_places": []}
     place = rp.place_of(record, feature_id)
     if place is not None:

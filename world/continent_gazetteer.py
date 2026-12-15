@@ -39,7 +39,8 @@ from . import continent_features as cf
 ALGORITHM = "continent-labels-1"
 #: The world's files the names and places read; a change to any rebuilds.
 DEPENDENCIES = ("world_summary.json", "world_lore.json", "overrides.json", "physiography.json",
-                "world_brief.json", "world_features.geojson", "terrain_import_recipe.json")
+                "world_brief.json", "world_features.geojson", "terrain_import_recipe.json",
+                "underworld_edits.json")
 #: Continents kept built: one, as a Full world's continent holds a few
 #: hundred megabytes of fine fields.
 _KEPT = 1

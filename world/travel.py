@@ -146,7 +146,7 @@ _GROUND: "OrderedDict[tuple, SimpleNamespace]" = OrderedDict()
 _GROUND_KEEP = 1
 _GROUND_LOCK = threading.Lock()
 GROUND_INPUTS = ("world_data.npz", "world_config.json", "transport_source.json",
-                 "world_summary.json", "world_features.geojson")
+                 "world_summary.json", "world_features.geojson", "underworld_edits.json")
 
 
 def _saved_ground(world_dir: str, data_path: str) -> SimpleNamespace:
@@ -533,12 +533,22 @@ class RoutingContext:
         return self._keep(("ground", season, when), lambda: load_ground(
             self.world_dir, season, temporal=self.state(*when) if when else None))
 
+    def _underworld_stamp(self, mode: str):
+        # A journey through the Underworld re-reads its passages and portals
+        # when the author's edits change, even on a kept RoutingContext.
+        if mode != "underworld":
+            return ()
+        return stat_stamp(os.path.join(self.world_dir, "underworld_edits.json"))
+
     def surface(self, season: str, mode: str, when=None) -> Dict[str, Any]:
-        return self._keep(("surface", season, mode, when), lambda: mode_surface(self.ground(season, when), mode))
+        edits = self._underworld_stamp(mode)
+        return self._keep(("surface", season, mode, when, edits),
+                          lambda: mode_surface(self.ground(season, when), mode))
 
     def router(self, season: str, mode: str, when=None):
         ground = self.ground(season, when)
-        return self._keep(("router", season, mode, when), lambda: travel_router(
+        edits = self._underworld_stamp(mode)
+        return self._keep(("router", season, mode, when, edits), lambda: travel_router(
             ground.grid, self.surface(season, mode, when)["passable"], ground.radius,
             diagonal_links=ground.rails if mode == "rail" else None))
 
@@ -549,7 +559,8 @@ class RoutingContext:
 
     def cost(self, season: str, mode: str, profile: str, when=None) -> np.ndarray:
         ground = self.ground(season, when)
-        return self._keep(("cost", season, mode, profile, when), lambda: _profile_cost(
+        edits = self._underworld_stamp(mode)
+        return self._keep(("cost", season, mode, profile, when, edits), lambda: _profile_cost(
             self.surface(season, mode, when)["cost"], profile, mode=mode,
             roads=ground.roads if mode != "underworld" else np.zeros_like(ground.roads),
             fantasy=ground.fantasy, temperature=ground.temperature, boundary=self.boundary(season, when),
