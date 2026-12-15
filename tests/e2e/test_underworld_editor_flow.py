@@ -187,7 +187,9 @@ def test_underworld_editor_draws_saves_reloads_and_handles_conflicts(atlas_page)
     _tool(panel, "erase-area")
     saved = _expect_put(page, lambda: _select_tool_and_draw(
         context, "erase-area", [(8, 6), (8, 29), (29, 29), (29, 6)], finish="enter"))
-    assert saved["edits"][-1]["kind"] == "erase_cavern"
+    # An automatic erase removes every feature kind the area touches (cavern first, then any sea),
+    # and WebKit's pointer rounding can clip a sea too, so look at both edits one stroke can add.
+    assert "erase_cavern" in [edit["kind"] for edit in saved["edits"][-2:]]
     _wait(lambda: not any(row.get("name") == "Glow Hall" for row in _places(atlas_page)["places"]),
                "the erased cavern leaves the Underworld map")
     saved = _expect_put(page, lambda: _select_tool_and_draw(
