@@ -21,7 +21,7 @@
  * they are asked for.
  */
 import {useColumns} from './cartovox-city-premises.js';
-import {decodeChunk} from './cartovox-city-doc.js';
+import {buildingPlace,decodeChunk} from './cartovox-city-doc.js';
 import {pointInRing,distToSegment} from './cartovox-settlement-geom.js';
 import {fieldFromDocument} from './cartovox-city-terrain.js';
 import {countryside,fieldRoads,farmingFor,fieldsShortOf} from './cartovox-city-art-vegetation.js';
@@ -236,7 +236,8 @@ export function cityFeatures(doc,box,{names={},fields=false,trades=false,extras=
    for(let r=u.range_offsets[i];r<u.range_offsets[i+1];r++)ranges.push({cx:round(u.ranges[4*r]+ox),cy:round(u.ranges[4*r+1]+oy),w:round(u.ranges[4*r+2]),d:round(u.ranges[4*r+3])});
    const id=`${d.id}:building:${u.serial[i]}`;
    add(id,{type:'Polygon',coordinates:[closed(ring)]},{kind,ward:ward||'residential',storeys:u.storeys[i],
-    ...(cols?{use,trade,people:cols.people?.[i]??null}:{}),
+    ...(cols?{use,trade,people:cols.people?.[i]??null,cellar:!!(cols.flags?.[i]&2),
+     anchor:buildingPlace(chunk,i).anchor}:{}),
     ...(kind==='inn'&&names[id+':sign']?{name:names[id+':sign']}:{}),
     angle:round(u.angle[i]),variant:u.serial[i]%6,...(ranges.length?{roof:{form:e['buildings.roof'][u.roof[i]]||'gable',ranges}}:{}),
     ...(raw==='church'||raw==='abbey'?{landmark:true}:{})});
@@ -375,7 +376,7 @@ export async function sheetOverlay({square,size,labels=[],furniture=[]}){
 export function settlementSource(doc,box,{palette=doc.header.style?.palette||'adventure',city=null,...options}={}){
  const {svg,scene}=illustratedSvg(doc,box,{palette,trades:true,...options});
  const metadata={schema_version:1,generator:{id:'cartovox-native',version:SETTLEMENT_VERSION},coordinate_system:'local_metres_y_down',
-  coordinate_units:'metres',look:styleFor(palette).id,cartovox_generator:{recipe:scene.recipe},bounds:scene.bounds,...(city?{city}:{})};
+  coordinate_units:'metres',culture:doc.header.culture??null,look:styleFor(palette).id,cartovox_generator:{recipe:scene.recipe},bounds:scene.bounds,...(city?{city}:{})};
  return {format:'cartovox-settlement-source',version:1,svg,geojson:{type:'FeatureCollection',features:scene.features,metadata}};
 }
 

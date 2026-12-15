@@ -137,3 +137,29 @@ for(const d of next){
 assert.equal((await upgradeUses(input)).length,0);
 out(true);
 """)
+
+
+def test_floor_plan_and_street_links_follow_the_building_without_freezing_its_use():
+    assert run("""
+const {applyCommand}=await import('./web/city-editor.js');
+const {settlementSource}=await import('./web/city-sheet.js');
+const town=await city.generateCity(inputFor(60000));
+const ward=town.header.plan.districts.find(d=>d.counts.buildings>100);
+const chunk=doc.decodeChunk(town.chunks.get(ward.id)), i=3;
+const place=doc.buildingPlace(chunk,i), id=doc.featureId(ward.id,'buildings',chunk.buildings.serial[i]);
+const [x,y]=place.at, plans='scene_'+'1'.repeat(32),street='scene_'+'2'.repeat(32);
+const link=(slot,scene)=>({type:'building.scene',place,slot,scene});
+const edit=await applyCommand(town,link('plans',plans));
+assert.deepEqual((await applyCommand(edit.doc,edit.inverse)).doc.header,town.header);
+assert.strictEqual(edit.doc.chunks,town.chunks);
+const both=await applyCommand(edit.doc,link('street',street));
+const again=await commands.apply(both.doc,{type:'regenerate-district',district:ward.id,seed:ward.seed});
+const row=again.doc.header.author.buildings[place.anchor];
+assert.deepEqual(row,{at:place.at,scenes:{plans,street}});
+const src=settlementSource(again.doc,[x-15,y-15,x+15,y+15]);
+const props=src.geojson.features.find(f=>f.properties.anchor===place.anchor).properties;
+assert.equal(props.anchor,place.anchor);
+assert.equal(props.cellar,!!(chunk.extra.find(([k])=>k==='buildings.use_flags')[2][i]&2));
+await assert.rejects(applyCommand(town,link('plans','bad-id')));
+out(true);
+""")

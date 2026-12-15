@@ -182,6 +182,8 @@ def test_open_buildings_stay_one_room_and_overlaps_mean_the_smaller():
     both['geojson']['features'].insert(0, {'type': 'Feature', 'properties': {'kind': 'temple'},
         'geometry': {'type': 'Polygon', 'coordinates': [[[20, 20], [80, 20], [80, 80], [20, 80], [20, 20]]]}})
     assert interiors.plan(APPEARANCE, both, 50, 50)['building']['kind'] == 'house'
+    both['geojson']['features'][0]['id'] = 'shrine'
+    assert interiors.plan(APPEARANCE, both, 50, 50, building_id='shrine')['building']['kind'] == 'temple'
 
 
 def test_step_inside_keeps_one_grid_scaled_plank_asset_for_every_floor(library):

@@ -583,15 +583,17 @@ def _interior(ring: List[List[float]], roads: List[List[List[float]]], kind: str
 
 
 def plan(appearance: Dict[str, Any], source: Dict[str, Any], x: float, y: float,
-         storeys: Any = "auto") -> Dict[str, Any]:
+         storeys: Any = "auto", *, building_id=None) -> Dict[str, Any]:
     """The interior for the settlement building at (x, y) %, before anything is written."""
     point = _source_point(appearance, source, x, y)
     features = source["geojson"]["features"]
-    # Where footprints overlap, the click means the smallest one it is in.
+    # A city selection identifies the exact footprint, even when several
+    # overlap. A plain scene click still means the smallest one it is in.
     under = [feature for feature in features
              if str((feature.get("properties") or {}).get("kind")) in BUILDINGS
              and (feature.get("geometry") or {}).get("type") == "Polygon"
-             and _inside(point, _ring(feature))]
+             and (feature.get("id") == building_id if building_id is not None
+                  else _inside(point, _ring(feature)))]
     building = min(under, key=lambda feature: _area(_ring(feature)), default=None)
     if building is None:
         raise ValueError("Click inside a building on the settlement picture to step into it")
@@ -734,7 +736,7 @@ def plan_shape(appearance: Dict[str, Any], x: float, y: float, storeys: Any = "a
 
 @library_transaction
 def create(parent_id: str, x: Any, y: Any, document: str = "composition", storeys: Any = "auto",
-           *, floor_asset=None) -> Dict[str, Any]:
+           *, floor_asset=None, building_id=None) -> Dict[str, Any]:
     """Make the interior scene, a hotspot to it on the building, and one back out."""
     from . import map_documents as documents
     from . import scene_hierarchy as hierarchy
@@ -754,7 +756,7 @@ def create(parent_id: str, x: Any, y: Any, document: str = "composition", storey
     settlement_error = None
     if source is not None:
         try:
-            built = plan(appearance, source, float(x), float(y), storeys)
+            built = plan(appearance, source, float(x), float(y), storeys, building_id=building_id)
         except ValueError as error:
             # Not on a settlement building, or the settlement picture is
             # gone: perhaps on a building the author drew, which needs

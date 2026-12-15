@@ -796,6 +796,20 @@ export function drawnOnBlank(doc){
  */
 export async function applyCommand(doc,command,{runner=null,generate=generateCity,onProgress=null}={}){
  const type=command?.type,options={runner,generate,onProgress};
+ if(type==='building.scene'){
+  // Link only the scene. A generated occupation may still change on a replan.
+  const {slot,scene,place:{anchor,at}}=command;
+  if(!['plans','street'].includes(slot))throw TypeError(slot);
+  const header={...doc.header},author={...header.author},buildings={...author.buildings};
+  const row={at,...buildings[anchor]},scenes={...row.scenes},prev=scenes[slot]??null;
+  if(scene==null)delete scenes[slot];else scenes[slot]=scene;
+  if(Object.keys(scenes).length)row.scenes=scenes;else delete row.scenes;
+  globalThis.CartoVoxCityUses.validateBuildings({[anchor]:row});
+  if(Object.keys(row).length>1)buildings[anchor]=row;else delete buildings[anchor];
+  if(Object.keys(buildings).length)author.buildings=buildings;else delete author.buildings;
+  if(Object.keys(author).length)header.author=author;else delete header.author;
+  return {doc:{...doc,header},patch:unchanged(false),inverse:{...command,scene:prev}};
+ }
  if(type==='city.look'){
   const header={...doc.header,style:{...doc.header.style,palette:command.palette}};
   return {doc:{...doc,header},patch:unchanged(false),inverse:{type, palette:doc.header.style?.palette||'plan'}};

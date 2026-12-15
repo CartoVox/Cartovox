@@ -227,10 +227,32 @@ export function createPanels(ctx){
    }catch(error){fail('city-sheet-note',error);}
   });
  }
+ // A scene may have been removed independently in the library. In that
+ // case make its replacement and remember the new id on the same premises.
+ async function openLinked(place,slot){
+  const id=editor.doc.header.author?.buildings?.[place.anchor]?.scenes?.[slot];
+  if(!id)return false;
+  if(!state.saved)await ctx.save();
+  if(!state.saved)return true;
+  try{
+   const response=await fetch('/api/scenes',{headers:{'X-Atlas-Session':token()}});
+   if(!response.ok)throw Error(response.statusText);
+   if(!(await response.json()).scenes.some(row=>row.id===id))return false;
+  }catch(error){status(t('Something went wrong: {error}',{error:error.message||String(error)}));return true;}
+  const href='/scene-studio.html?scene='+encodeURIComponent(id);
+  if(globalThis.CartoVoxPage)CartoVoxPage.go(href);else location.href=href;
+  return true;
+ }
+ async function linkScene(place,slot,id,label){
+  await editor.run({type:'building.scene',place,slot,scene:id},label);
+  await ctx.save();
+  if(!state.saved)throw Error(t('The scene is saved. Save the city to keep the link to this building.'));
+ }
  /** A building's street as a scene, and its rooms as the scene inside it. */
  async function stepInside(id){
   const shape=ctx.featureShape(id),doc=editor.doc,note=node('city-sheet-note'),open=node('city-scene-open');
-  if(!shape||!doc)return;
+  if(!shape?.place||!doc)return;
+  if(await openLinked(shape.place,'plans'))return;
   open.hidden=true;
   await ctx.work(async()=>{
    try{
@@ -248,12 +270,13 @@ export function createPanels(ctx){
     const scene=await makeScene(box,`${doc.header.name} · ${label}`);
     const [x,y]=scenePercent(buildingScenePoint(shape.ring,centre),box,sceneSheetMetres(2*half));
     const response=await fetch(`/api/scenes/${encodeURIComponent(scene.id)}/interior`,{method:'POST',headers:{'Content-Type':'application/json','X-Atlas-Session':token()},
-     body:JSON.stringify({x,y,document:'composition',storeys:'auto',floor_asset})});
+     body:JSON.stringify({x,y,document:'composition',storeys:'auto',floor_asset,building_id:id})});
     const answer=await response.json().catch(()=>({}));
     if(!response.ok)throw Error(answer.error||t('The building’s rooms could not be made.'));
     open.href='/scene-studio.html?scene='+encodeURIComponent(answer.scene.id);
     open.hidden=false;
     state.lastScene=answer.scene.id;
+    await linkScene(shape.place,'plans',answer.scene.id,t('Step inside a building'));
     note.textContent=t('Made {inside}, inside {name}: open it, or its street, from Scene Studio.',{inside:answer.scene.name,name:scene.name});
     status(t('Made {inside}.',{inside:answer.scene.name}));
    }catch(error){fail('city-sheet-note',error);status(error.message||String(error));}

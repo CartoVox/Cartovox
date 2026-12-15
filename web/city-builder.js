@@ -28,7 +28,7 @@ import {looksLikeTownsmith,importTownsmith} from './cartovox-city-townsmith.js';
 import {listCities,loadCity,createCity,saveCity,citySite} from './cartovox-city-store.js';
 import {namedFeatures,toName,mergeNames,requestNames,rosterNames,tongueFits,headlineFeatures,oldTownCore} from './city-names.js';
 import {districtNames} from './cartovox-city-labels.js';
-import {decodeChunk,parseFeatureId,ringOf} from './cartovox-city-doc.js';
+import {buildingPlace,decodeChunk,parseFeatureId,ringOf} from './cartovox-city-doc.js';
 import {CityView} from './city-view.js';
 import {CityHistory} from './city-history.js';
 import {CityEditor,nextId,DISTRICT_TYPE,POPULATION_PRESETS,POPULATION_MAX,populationFromSlider,sliderFromPopulation,
@@ -258,7 +258,8 @@ function featureShape(id){
  if(!chunk)return null;
  const i=featureIndex(chunk,parsed.cls,parsed.serial);
  if(i<0||parsed.cls==='props')return null;
- return {cls:parsed.cls,ring:ringOf(chunk,parsed.cls,i)};
+ return {cls:parsed.cls,ring:ringOf(chunk,parsed.cls,i),
+  ...(parsed.cls==='buildings'?{place:buildingPlace(chunk,i)}:{})};
 }
 /* A street's class in the words its rank goes by: high road, main street, street, lane,
    alley, and the country track the roads in run on as. */
@@ -313,6 +314,7 @@ function featureDetails(id){
   const kind=en('buildings.kind',table.kind[i]),worship=kind==='church'||kind==='abbey'||kind==='chapel';
   const kindLabel=kind==='church'?t(worshipWord()):labelled(BUILDING_KIND_LABEL,kind);
   out.purpose=purposeOf(chunk,i,t);
+  out.scenes=editor.doc.header.author?.buildings?.[buildingPlace(chunk,i).anchor]?.scenes;
   out.title=out.purpose?.label||kindLabel||t('Building');
   const address=gazetteer.result?gazetteerAddress(id):null;
   const holes=chunk.extra.find(([name])=>name==='buildings.hole_offsets');

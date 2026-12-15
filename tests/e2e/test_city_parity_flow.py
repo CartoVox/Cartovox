@@ -81,8 +81,11 @@ def test_a_city_saved_as_a_scene_and_a_building_stepped_inside(atlas_page):
     assert all(o['texture'] == planks['id'] and o['texture_tile'] == pytest.approx(
         min(100, 800/grid['columns']), abs=.0001) for o in floors)
     assert {'Floor', 'Walls', 'Door'} <= {item['name'] for item in objects}
+    page.wait_for_function(f"()=>{BUILDER}.state.saved")
+    linked = page.evaluate(f"Object.values({BUILDER}.editor.doc.header.author.buildings).map(b=>b.scenes?.plans)")
+    assert inside in linked
     with navigating(atlas_page):
-        page.locator('#city-scene-open').click()
+        page.get_by_role('button', name='Open floor plans', exact=True).click()
     page.locator('#scene-title').get_by_text('Inside ', exact=False).wait_for(timeout=60000)
     expect(page.locator('#scene-ancestors')).to_contain_text('Saltmere', timeout=30000)
 
