@@ -84,8 +84,10 @@ def test_a_line_across_the_slope_becomes_one_continuous_river_carrying_its_water
     assert not base.is_river.reshape(-1)[cells].all()
     assert hyd.is_river.reshape(-1)[cells].all()
     assert row["status"] == "applied" and row["routed_cells"] == row["affected_cells"] == cells.size
-    # Its watershed follows the receiving sea cell at (14, 0), not area rank.
-    assert row["basins"] == [15 * W + 1] and row["mouth"]["ends_in"] == "the sea"
+    # Its watershed follows the receiving shore cell (not area rank); epoch
+    # 244's scaled lowland meander swings the gentle 0.00043 slope outlet one
+    # cell south to (16, 1) before entering the sea.
+    assert row["basins"] == [16 * W + 1] and row["mouth"]["ends_in"] == "the sea"
     # Water is routed, not painted: each cell hands all of it to the next.
     down = hyd.channel_downstream
     assert all(int(down[a]) == int(b) for a, b in zip(cells, cells[1:]))

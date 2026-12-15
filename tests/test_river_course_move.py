@@ -298,5 +298,24 @@ def test_a_course_a_sculpt_moved_is_read_again_not_reused():
     moved = [cell for cell in course.tolist() if cell not in set(OLD)]
     assert moved and not _river(hyd, moved).any()
     assert old["dry_cells"] >= len(moved)
+
+
+def test_carving_the_new_line_does_not_leave_the_old_course_unmatched():
+    """When valley erosion lowers the drawn line below the old bed right at
+    the departure cell, ground routing along the line follows the carved line;
+    the old valley beside it must still be traced and retired, never unmatched."""
+    z = _terrain()
+    # Carve a deep valley along the drawn line so every departure candidate on
+    # the line drains straight down the line on the rebuilt ground.
+    for cell in line_cells(LINE, W, H):
+        r, c = divmod(int(cell), W)
+        z[r, c] -= 120.0
+    hyd, (row,) = _run(z, [REPLACING])
+    old = row["replaced"]
+    assert old["status"] in {"dry", "partial", "kept"}
+    assert old["cells"] > 0
+    assert not _river(hyd, course_cells(old["points"], W, H)).any()
+    assert not _dangling(hyd).size
+
     assert not _dangling(hyd).size
     assert _audit(hyd).status == "pass"

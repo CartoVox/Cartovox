@@ -554,15 +554,18 @@ def current_course(hydrology, operation: Mapping[str, Any]) -> np.ndarray:
     cells = line_cells(operation, g.w, g.h)
     on_line = np.zeros(g.w * g.h, dtype=bool)
     on_line[cells] = True
-    ground = np.asarray(routing.ground, dtype=np.int64).ravel()
+    ground_field = getattr(hydrology, "channel_inclusion_ground", None)
+    ground = np.asarray(routing.ground if ground_field is None else ground_field,
+                        dtype=np.int64).ravel()
     land = np.asarray(getattr(hydrology, "routing_land", hydrology.land), dtype=bool).ravel()
     down = np.asarray(hydrology.channel_downstream, dtype=np.int64).ravel()
+    stored_course = course_cells(replaces.get("points"), g.w, g.h)
     stored = _cell_at(replaces.get("leaves"), g.w, g.h)
     order = [int(cell) for cell in cells]
     if stored not in order:
         # No departure stored on the line: the line cell beside the stored
         # course's first cell.
-        first = course_cells(replaces.get("points"), g.w, g.h)[:1]
+        first = stored_course[:1]
         if not first.size or not order:
             return np.empty(0, dtype=np.int64)
         row, column = divmod(int(first[0]), g.w)
@@ -580,11 +583,19 @@ def current_course(hydrology, operation: Mapping[str, Any]) -> np.ndarray:
                         key=lambda index: (abs(index - start), index))
     leaves = next((order[index] for index in candidates
                    if ground[order[index]] >= 0 and not on_line[ground[order[index]]]), None)
-    if leaves is None:
-        return np.empty(0, dtype=np.int64)
     from .drawn_rivers import MAX_RIVER_POINTS as MAX_POINTS
+    if leaves is not None:
+        cell, seen = int(ground[leaves]), {leaves}
+    else:
+        # When the line's own valley erosion lowers the carved channel below
+        # the old bed at the departure cell, every candidate cell on the line
+        # now drains along the line. Follow the old valley from the stored
+        # course's first off-line land cell on the rebuilt ground instead.
+        first_off = next((int(c) for c in stored_course if land[c] and not on_line[c]), None)
+        if first_off is None:
+            return np.empty(0, dtype=np.int64)
+        cell, seen = first_off, set()
     path: List[int] = []
-    cell, seen = int(ground[leaves]), {leaves}
     while cell >= 0 and land[cell] and not on_line[cell] and cell not in seen:
         if len(path) >= MAX_POINTS:
             break

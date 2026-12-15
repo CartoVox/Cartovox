@@ -969,8 +969,9 @@ def _settle(hydrology, paved, *, footprint=None):
     if redirect is not None:
         on_lines[np.asarray(redirect[0], dtype=np.int64)] = True
     seed = int(getattr(cfg, "seed", 0))
+    dry_raw = dry
     dry = swing_channels(g, geometry.surface_heads, land, adjacent,
-                         seed, dry, on_lines, lowland_wander=True)
+                         seed, dry_raw, on_lines, lowland_wander=True)
     steps_m = step_lengths_m(g, adjacent)
     flat_steps = np.asarray(geometry.flow.flat_distance, dtype=np.int64).ravel()
     if (flat_steps > 0).any():
@@ -983,6 +984,22 @@ def _settle(hydrology, paved, *, footprint=None):
                            waters=np.where(~land, 0, -1), fixed=on_lines)
     dry = _shore_mouths(dry, land, geometry.surface_heads, adjacent,
                         steps_m, on_lines)
+    channel_ground = None
+    if geometry.channel_inclusion is not None and on_lines.any():
+        # Un-redirected channel receiver using the same lowland_wander and flat
+        # wander rules that formed the river before the line redirected it, so
+        # current_course() finds where the river leaves a lowland floodplain.
+        ground_dry = dry_raw.copy()
+        ground_dry[on_lines] = np.asarray(
+            geometry.channel_inclusion.ground, dtype=np.int64).ravel()[on_lines]
+        ground_dry = swing_channels(g, geometry.surface_heads, land, adjacent,
+                                    seed, ground_dry, None, lowland_wander=True)
+        if (flat_steps > 0).any():
+            ground_dry = wander_flats(g, geometry.surface_heads, land, adjacent, steps_m,
+                                      seed, ground_dry, flat_steps > 0,
+                                      waters=np.where(~land, 0, -1), fixed=None)
+        channel_ground = _shore_mouths(ground_dry, land, geometry.surface_heads, adjacent,
+                                       steps_m, np.zeros(n, dtype=bool))
     # A built delta's channels are routing (world/delta_building.py): the
     # forest follows each of its channels and, at a branch, the trunk; the
     # branch also sends its arm an exact share, the one place water splits.
@@ -1444,6 +1461,8 @@ def _settle(hydrology, paved, *, footprint=None):
         # (across a brim). Standing water takes a line under it.
         along = (lines.toward >= 0) & (down == lines.toward)
         hydrology.channel_inclusion = lines
+        if channel_ground is not None:
+            hydrology.channel_inclusion_ground = channel_ground
         hydrology.channel_inclusion_routed = (
             (along | lines.outlet) & lines.line & ~painted).reshape(shape)
     hydrology.flow_dir = direction.reshape(shape).astype(np.int8)

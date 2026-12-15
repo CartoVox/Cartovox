@@ -147,8 +147,11 @@ def test_draw_canvas_source_tool_traces_live_over_canvas_heights(atlas_page):
     }""")
     assert tip, "Draw canvas Source tool needs a hover tip"
 
-    # Generate a seeded starter terrain so the canvas has real hills & ocean, then switch to Source.
+    # Generate a deterministic seeded Pangaea terrain so the canvas always has
+    # hills and ocean around the centre, then switch to Source.
     page.locator("#world-canvas-rail-world").click()
+    page.locator("#world-canvas-template").select_option("pangaea")
+    page.locator("#world-canvas-seed").fill("42")
     page.locator("#world-canvas-starter").click()
     page.locator("#world-canvas-rail-water").click()
     source_btn.click()
