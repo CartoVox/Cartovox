@@ -12,6 +12,41 @@ _ID = re.compile('[a-z][a-z0-9_-]*')
 _COLOUR = re.compile(r'#(?:[0-9a-f]{3}|[0-9a-f]{6})|rgba?\([0-9., ]+\)', re.I)
 
 
+def _finite(n):
+    return type(n) in (int, float) and math.isfinite(n)
+
+
+def _validate_groups(row):
+    for k in ('forms', 'trees', 'ink', 'paper', 'light', 'type', 'scene', 'world'):
+        if not isinstance(row.get(k, {}), dict):
+            raise ValueError(k)
+    forms = row.get('forms', {})
+    for k in ('roofs', 'footprints'):
+        dist = forms.get(k, {})
+        if (not isinstance(dist, dict) or any(not _finite(n) or n < 0 for n in dist.values())
+                or dist and abs(sum(dist.values()) - 1) > 1e-6):
+            raise ValueError(k)
+    sizes = row.get('type', {}).get('sizes_mm', {})
+    if not isinstance(sizes, dict) or any(not _finite(v) or v <= 0 for v in sizes.values()):
+        raise ValueError('sizes_mm')
+    for k, v in row.get('ink', {}).items():
+        if k.endswith('_mm') and (not _finite(v) or v < 0):
+            raise ValueError(k)
+    light = row.get('light', {})
+    sun = light.get('sun', 315)
+    if not _finite(sun) or not 0 <= sun < 360 or not isinstance(light.get('shadows', True), bool):
+        raise ValueError('light')
+    for group, keys in [('trees', row.get('trees', {})), ('paper', ['texture']), ('ink', ['line']),
+                        ('world', ['map_style']), ('forms', ['walls', 'towers', 'gates'])]:
+        for k in keys:
+            name = row.get(group, {}).get(k, 'default')
+            if not isinstance(name, str) or not _ID.fullmatch(name):
+                raise ValueError(k)
+    for k in ('object_style', 'local'):
+        if not isinstance(row.get('scene', {}).get(k, {}), dict):
+            raise ValueError(k)
+
+
 def validate(row, group='looks'):
     if not _ID.fullmatch(row.get('id', '')) or row.get('schema') != f'cartovox-{_GROUPS[group]}/1':
         raise ValueError(group)
@@ -25,6 +60,7 @@ def validate(row, group='looks'):
             elif op['op'] != 'set' or not re.fullmatch(r'render\.[a-zA-Z_]+', op['path']):
                 raise ValueError('set')
         return row
+    _validate_groups(row)
     colours = row.get('palette', {})
     if group == 'looks' and not {'paper', 'land', 'water', 'road', 'roof', 'ink'} <= colours.keys():
         raise ValueError('palette')
@@ -167,14 +203,37 @@ def _season(s, season):
     return out
 
 
-def resolve(spec):
+def _source(spec):
     parts = parse_key(spec if isinstance(spec, str) else key(spec))
     data = ready()
-    f = data['formulas']
     row = data['looks'][parts['look']]
     if parts['culture']:
         culture = data['cultures'][parts['culture']]
         row = _merge(row, {k: v for k, v in culture.items() if k not in ('id', 'label', 'schema', 'plan', 'tongue_hint')})
+    return parts, row
+
+
+def groups(spec):
+    """Effective settings, including source groups whose names overlap flat city colours."""
+    parts, row = _source(spec)
+    f = ready()['formulas']
+    style = _paint_style(parts, row)
+    result = {k: _merge(base, row.get(k, {})) for k, base in f['groups'].items()}
+    result['paper'].setdefault('texture', style['textures']['paper'])
+    sizes = {k: style['type'][k]['size'] * 25.4 / 96 for k in f['type']['roles']}
+    result['type']['sizes_mm'] = {**sizes, **result['type']['sizes_mm']}
+    result['materials'] = {**row.get('materials', {}),
+                           **{'roof.' + k: v['base'] for k, v in style['materials'].items() if '.' not in k}}
+    return copy.deepcopy(result)
+
+
+def resolve(spec):
+    return copy.deepcopy(_paint_style(*_source(spec)))
+
+
+def _paint_style(parts, row):
+    data = ready()
+    f = data['formulas']
     p = dict(row['palette'])
 
     def evaluate(expr):
@@ -220,4 +279,4 @@ def resolve(spec):
         style = _season(style, parts['season'])
     if parts['culture'] or parts['mood']:
         style['id'] = key(parts)
-    return copy.deepcopy(style)
+    return style

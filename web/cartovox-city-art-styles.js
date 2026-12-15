@@ -258,7 +258,7 @@ export function styleFor(id){return STYLES[id]||STYLES.plan;}
 /* ---- the light ---------------------------------------------------------------- */
 
 /** The sun a city is drawn under by default: from the north-west, as maps are shaded. */
-export const DEFAULT_LIGHT=Object.freeze({sun:315,shadows:true});
+export const DEFAULT_LIGHT=Object.freeze({...catalogue.formulas.groups.light});
 /** The compass bearings the city view offers for the sun, north first. */
 export const SUN_BEARINGS=[0,45,90,135,180,225,270,315];
 

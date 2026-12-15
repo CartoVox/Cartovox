@@ -5,20 +5,51 @@
   root.CartoVoxLook = api;
 })(globalThis, function() {
   'use strict';
-  const groups = {looks:'look', cultures:'culture', moods:'mood'};
+  const schemas = {looks:'look', cultures:'culture', moods:'mood'};
   const valid = id => typeof id === 'string' && /^[a-z][a-z0-9_-]*$/.test(id);
   const colour = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$|^rgba?\([0-9., ]+\)$/i;
   const core = ['paper','land','water','road','roof','ink'];
   const entries = (obj, fn) => Object.fromEntries(Object.entries(obj).map(([k,v]) => [k,fn(v,k)]));
   let catalogue, loading;
+  const record = v => v != null && typeof v === 'object' && !Array.isArray(v);
+  function validateGroups(r) {
+    for (const k of ['forms','trees','ink','paper','light','type','scene','world']) {
+      if (k in r && !record(r[k])) throw TypeError(k);
+    }
+    for (const key of ['roofs','footprints']) {
+      const dist = r.forms?.[key];
+      if (dist === undefined) continue;
+      if (!record(dist)) throw TypeError(key);
+      const values = Object.values(dist);
+      if (values.some(n => !Number.isFinite(n) || n < 0) ||
+          (values.length && Math.abs(values.reduce((a,b)=>a+b,0)-1) > 1e-6)) throw TypeError(key);
+    }
+    const sizes = r.type?.sizes_mm;
+    if (sizes !== undefined && (!record(sizes) || Object.values(sizes).some(n => !Number.isFinite(n) || n <= 0)))
+      throw TypeError('sizes_mm');
+    for (const [key,n] of Object.entries(r.ink || {})) {
+      if (key.endsWith('_mm') && (!Number.isFinite(n) || n < 0)) throw TypeError(key);
+    }
+    const {sun, shadows} = r.light || {};
+    if ((sun !== undefined && (!Number.isFinite(sun) || sun < 0 || sun >= 360)) ||
+        (shadows !== undefined && typeof shadows !== 'boolean')) throw TypeError('light');
+    for (const name of [...Object.values(r.trees || {}), r.paper?.texture, r.ink?.line, r.world?.map_style,
+                        r.forms?.walls, r.forms?.towers, r.forms?.gates]) {
+      if (name !== undefined && !valid(name)) throw TypeError('group id');
+    }
+    for (const k of ['object_style','local']) {
+      if (r.scene?.[k] !== undefined && !record(r.scene[k])) throw TypeError(k);
+    }
+  }
   function validate(row, group = 'looks') {
-    if (!valid(row?.id) || row.schema !== 'cartovox-'+groups[group]+'/1') throw TypeError(group);
+    if (!valid(row?.id) || row.schema !== 'cartovox-'+schemas[group]+'/1') throw TypeError(group);
     if (group === 'moods') {
       if (!Array.isArray(row.ops) || row.ops.some(o => o.op === 'mix' ? !colour.test(o.toward) ||
         !Array.isArray(o.keys) || !Number.isFinite(o.t) : o.op !== 'set' || !/^render\.[a-zA-Z_]+$/.test(o.path)))
         throw TypeError('ops');
       return row;
     }
+    validateGroups(row);
     if (typeof row.label !== 'string' || !row.label.trim() ||
         (group === 'looks' && core.some(k => !row.palette?.[k])) ||
         !Object.values({...row.palette, ...row.wards, ...row.materials}).every(c => colour.test(c)) ||
@@ -27,7 +58,7 @@
   }
   function register(data) {
     const next = {formulas:data.formulas, aliases:new Map()};
-    for (const group of Object.keys(groups)) {
+    for (const group of Object.keys(schemas)) {
       const rows = data[group] ?? [];
       next[group] = new Map(rows.map(r => [validate(r,group).id, structuredClone(r)]));
       if (rows.length !== next[group].size) throw TypeError(group);
@@ -45,7 +76,7 @@
       return res.json();
     }
     const index = await readJSON('index.json'), data = {formulas:await readJSON('_formulas.json')};
-    await Promise.all(Object.keys(groups).map(async group => {
+    await Promise.all(Object.keys(schemas).map(async group => {
       data[group] = await Promise.all(index[group].map(id => {
         if (!valid(id)) throw TypeError(group);
         return readJSON((group === 'looks' ? '' : group+'/')+id+'.json');
@@ -137,12 +168,30 @@
     }
     return result;
   }
-  function resolve(spec) {
+  function sourceFor(spec) {
     const {look,season,culture,mood,amount} = parseKey(typeof spec==='string'?spec:key(spec));
-    const f = catalogue.formulas, source = catalogue.looks.get(look);
+    const source = catalogue.looks.get(look);
     if (!source || (culture && !catalogue.cultures.has(culture)) || (mood && !catalogue.moods.has(mood))) throw TypeError(look);
     const {id,label,schema,plan,tongue_hint,...overlay} = catalogue.cultures.get(culture) || {};
-    const row = merge(source,overlay), p = {...row.palette}, evaluate = expr => formula(expr,p);
+    return {row:merge(source,overlay),look,season,culture,mood,amount};
+  }
+  // Group settings never replace flat ink/paper colours used by legacy painters.
+  function groups(spec) {
+    const source = sourceFor(spec), {row} = source;
+    const style = paintStyle(source);
+    const result = entries(catalogue.formulas.groups, (defaults,k) => merge(defaults,row[k] || {}));
+    result.paper.texture ??= style.textures.paper;
+    result.type.sizes_mm = {...entries(catalogue.formulas.type.roles, (_,role) => style.type[role].size * 25.4 / 96),
+                            ...result.type.sizes_mm};
+    result.materials = {...row.materials};
+    for (const [k,v] of Object.entries(style.materials)) if (!k.includes('.')) result.materials['roof.'+k] = v.base;
+    return structuredClone(result);
+  }
+  function resolve(spec) {
+    return structuredClone(paintStyle(sourceFor(spec)));
+  }
+  function paintStyle({row,look,season,culture,mood,amount}) {
+    const f = catalogue.formulas, p = {...row.palette}, evaluate = expr => formula(expr,p);
     for (const [k,v] of Object.entries(f.palette)) p[k] ??= evaluate(v);
     const flat = row.family==='flat', roofs = entries(f['@palette'][flat?'flat':'materials'],evaluate), flags = {};
     for (const [k,v] of Object.entries(row.materials || {})) roofs[k.replace(/^roof\./,'')] = v;
@@ -166,7 +215,7 @@
     if (Object.keys(flags).length) style.render=flags;
     const out = season!=='summer' && row.seasons!==false && !['flat','survey'].includes(style.family) ? seasonal(style,season) : style;
     if (culture || mood) out.id=key({look,season,culture,mood,amount});
-    return structuredClone(out);
+    return out;
   }
-  return {ready,register,validate,ids,alias,key,parseKey,resolve};
+  return {ready,register,validate,ids,alias,key,parseKey,resolve,groups};
 });
