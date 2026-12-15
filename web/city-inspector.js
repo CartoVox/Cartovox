@@ -321,7 +321,25 @@ export function createInspector(container,ctx){
    if(!next.face)delete next.face;
    editor.run({type:'label.edit',id:sel.id,edit:next},t('Edit this name'));
   };
-  box.append(ui.field(t('Name'),ui.text({value:saved.text||sel.text||'',label:t('Name'),onChange:value=>commit({text:value})})));
+  // A name the map draws for a place (a sea, a gate, a church) is that place's name: the
+  // key, the gazetteer and the world read it from names.json. The text is renamed there,
+  // and a lettering-only text an earlier edit kept is let go in the same undo step.
+  const feature=sel.feature||null;
+  if(feature){
+   const rename=value=>{
+    const commands=[{type:'feature.name',id:feature,name:value}];
+    if(saved.text!==undefined){
+     const {text,...rest}=saved;
+     const lettering=['face','sizeMm','along','hide'].some(key=>key in rest);
+     commands.push({type:'label.edit',id:sel.id,edit:lettering?rest:null});
+    }
+    editor.run(commands.length>1?{type:'batch',commands}:commands[0],t('Rename'));
+   };
+   box.append(ui.field(t('Name'),ui.text({value:nameOf(feature)||saved.text||sel.text||'',label:t('Name'),onChange:rename}),
+    {hint:t('Renames the place itself: on the map, in the key and in the gazetteer')}));
+   if(nameOf(feature))box.append(ui.check(t('Keep this name when the city’s names are drawn again'),ctx.lockedName(feature),
+    v=>editor.run({type:'feature.name',id:feature,locked:v},v?t('Keep a name'):t('Free a name'))));
+  }else box.append(ui.field(t('Name'),ui.text({value:saved.text||sel.text||'',label:t('Name'),onChange:value=>commit({text:value})})));
   box.append(ui.field(t('Typeface'),ui.select([{id:'',label:t('The style\'s own face')},...LABEL_FACES.map(face=>({id:face.id,label:t(face.name)}))],saved.face||'',face=>commit({face}),{name:'label-face'}),{hint:t('The town\'s lettering: its face, halo, shadow and letter spacing')}));
   box.append(ui.field(t('Cap height'),ui.number({min:.5,max:40,step:.1,value:saved.sizeMm||Number(cap.toFixed(1)),label:t('Cap height'),onChange:sizeMm=>commit({...saved,sizeMm})}),{hint:t('How tall a capital prints, in millimetres')}));
   if(sel.curved||Number.isFinite(sel.along)||Number.isFinite(saved.along)){
@@ -332,6 +350,30 @@ export function createInspector(container,ctx){
   container.append(box);
  }
  function docAuthor(id){return editor.doc?.header?.author?.labels?.[id]||{};}
+ /* Whether the Places key lists this place: left out, added, or as the key's own choice
+    has it (cartovox-city-places.js keyChoice). Shown for places the key may list. */
+ function keyRow(id){
+  if(!id||!ctx.placeCandidates)return;
+  const row=document.createElement('div');row.className='city-actions city-key-choice';
+  row.setAttribute('role','group');row.setAttribute('aria-label',t('Places key'));
+  container.append(row);
+  const header=editor.doc.header;
+  ctx.placeCandidates().then(list=>{
+   const place=list?.find(p=>p.id===id);
+   if(!place||!row.isConnected||editor.doc?.header!==header)return;
+   const saved=header.author?.keyPlaces||{},has=name=>(saved[name]||[]).some(e=>e.id===id);
+   const choose=name=>{
+    const next={...saved};
+    for(const list of ['omit','add'])next[list]=(saved[list]||[]).filter(e=>e.id!==id);
+    if(name&&!has(name))next[name]=[...next[name],{id,kind:place.kind,at:place.at}];
+    editor.run({type:'key.places',keyPlaces:next},name==='omit'?t('Leave out of the key'):t('Add to the key'));
+   };
+   const out=ui.button(t('Leave out of the key'),()=>choose('omit'),{title:t('The Places key and its numbers on the map leave this place out. Press again to let the key choose.')});
+   const add=ui.button(t('Add to the key'),()=>choose('add'),{title:t('The Places key always lists this place, even when it keys only your landmarks. Press again to let the key choose.')});
+   out.setAttribute('aria-pressed',String(has('omit')));add.setAttribute('aria-pressed',String(has('add')));
+   row.append(out,add);
+  }).catch(()=>row.remove());
+ }
  function render(){
   container.replaceChildren();
   const doc=editor.doc,sel=editor.selection;
@@ -352,6 +394,8 @@ export function createInspector(container,ctx){
   else if(sel.kind==='terrainEdits')terrain(item);
   else if(sel.kind==='feature')feature(sel,intent);
   else if(sel.kind==='label')labelEdit(sel);
+  if(['landmarks','plazas','feature'].includes(sel.kind))keyRow(String(sel.id));
+  else if(sel.kind==='label'&&sel.feature)keyRow(sel.feature);
   if(sel.point){
    const ground=ctx.groundAt(sel.point);
    if(ground)figures([[t('Ground'),t('{height} m above the sea',{height:Math.round(ground.height)})],[t('Slope'),t('{grade}%',{grade:decimalText((ground.slope*100).toFixed(1))})],[t('Buildable'),ground.buildable?t('Yes'):t('No')]]);

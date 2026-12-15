@@ -25,6 +25,50 @@ const KIND_MAX={gate:6,church:8,bridge:3,market:2,harbour:2};
 /* A landmark kind as the key words it ("harbour-fort" → "Harbour fort"). */
 const kindWord=kind=>{const w=String(kind||'landmark').replace(/[-_]/g,' ');return w.charAt(0).toUpperCase()+w.slice(1);};
 
+/**
+ * The author's choice of what the key lists (header.author.keyPlaces), or null for the
+ * town's sights as they are chosen: {only: 'mine'|'all', omit: [{id, kind, at}],
+ * add: [{id, kind, at}]}. 'mine' keys the landmarks the author placed or stamped and the
+ * places added; omit leaves a place out whatever the setting. `at` lets a place whose id
+ * moves in a replan be found again (rebindKeyPlaces).
+ */
+export function keyChoice(header){
+ const raw=header?.author?.keyPlaces;
+ if(!raw||typeof raw!=='object')return null;
+ const ids=list=>new Set((Array.isArray(list)?list:[]).map(e=>String(e?.id??e)));
+ return {only:raw.only==='mine'?'mine':'all',omit:ids(raw.omit),add:ids(raw.add)};
+}
+
+/* The buildings the author stamped on a plot (cartovox-city-plots.js stamp-building):
+   locked when made, their use the author's own. Keyed only when the key lists the
+   author's places, so a town with no choice saved keys exactly what it did. */
+function stampedPlaces(view,names){
+ const locks=new Set(view.header.author?.locks||[]),out=[];
+ if(!locks.size)return out;
+ for(const v of view.chunks.values()){
+  const chunk=v.chunk,b=chunk.buildings,[ox,oy]=chunk.origin;
+  const flags=chunk.extra?.find(([k])=>k==='buildings.use_flags')?.[2];
+  if(!flags)continue;
+  const kinds=chunk.enums['buildings.kind']||[];
+  for(let i=0;i<b.count;i++){
+   if(!(flags[i]&1))continue;
+   const id=featureId(chunk.district,'buildings',b.serial[i]);
+   if(!locks.has(id))continue;
+   const c=centre(b,i),name=typeof names[id]==='string'&&names[id].trim()?names[id].trim().slice(0,80):kindWord(kinds[b.kind[i]]);
+   out.push({id,kind:'landmark',x:c.x+ox,y:c.y+oy,weight:900,name});
+  }
+ }
+ return out;
+}
+
+/** Every place the key may list, as the key's own choice would (for the Inspector). */
+export function placeCandidates(view){
+ const list=candidates(view);
+ if(keyChoice(view.header)?.only!=='mine')return list;
+ const known=new Set(list.map(p=>p.id));
+ return [...list,...stampedPlaces(view,view.names||{}).filter(p=>!known.has(p.id))];
+}
+
 /* Every candidate place in the document: {id, kind, x, y, weight, name}. */
 function candidates(view){
  const header=view.header,names=view.names||{},out=[];
@@ -168,14 +212,22 @@ export function cityPlaces(view,{area=null,limit=PLACES_MAX,gap=null,marker=0}={
  const [ex,ey,ew,eh]=view.header.frame.extent,box=area||[ex,ey,ex+ew,ey+eh];
  const spacing=gap??Math.min(box[2]-box[0],box[3]-box[1])/20;
  const inside=p=>p.x>=box[0]&&p.x<=box[2]&&p.y>=box[1]&&p.y<=box[3];
- const list=candidates(view).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&inside(p));
+ const choice=keyChoice(view.header);
+ let list=(choice?placeCandidates(view):candidates(view)).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&inside(p));
+ if(choice){
+  // The author's choice (keyChoice): a place left out never shows; with 'mine' only
+  // their own landmarks and the places they added; an added place goes first and is
+  // kept even past its kind's share or beside another figure.
+  list=list.filter(p=>!choice.omit.has(p.id)&&(choice.only!=='mine'||p.kind==='landmark'||choice.add.has(p.id)));
+  for(const p of list)if(choice.add.has(p.id)){p.weight+=10000;p.chosen=true;}
+ }
  list.sort((p,q)=>q.weight-p.weight||(p.id<q.id?-1:p.id>q.id?1:0));
  const kept=[],names=new Set(),byKind=new Map();
  for(const p of list){
   if(kept.length>=limit)break;
   // No one kind fills the key: a walled city's gates leave room for its churches.
-  if((byKind.get(p.kind)||0)>=(KIND_MAX[p.kind]??limit))continue;
-  if(kept.some(k=>Math.hypot(k.x-p.x,k.y-p.y)<spacing))continue;
+  if(!p.chosen&&(byKind.get(p.kind)||0)>=(KIND_MAX[p.kind]??limit))continue;
+  if(!p.chosen&&kept.some(k=>Math.hypot(k.x-p.x,k.y-p.y)<spacing))continue;
   // A name keyed once: a city's second "Market place" is left to the map.
   const key=p.name.toLowerCase();
   if(names.has(key))continue;
@@ -201,3 +253,31 @@ export function placesWithInset(view,options={}){
  const inset=best?{n:best.n,name:best.name,ring:best.ring().map(q=>[Math.round(q[0]*100)/100,Math.round(q[1]*100)/100]),area_m2:Math.round(best.area)}:null;
  return {places:list.map(({ring,area,...rest})=>rest),inset};
 }
+
+/**
+ * After a replan, keep the key's choices on their places: an omitted or added place
+ * whose id is gone is found again as the nearest place of its kind within 40 m of where
+ * it stood. A choice whose place is nowhere near stays as it is (it may come back).
+ * `view` is an indexed document view ({header, chunks, names}).
+ */
+export function rebindKeyPlaces(view){
+ const raw=view?.header?.author?.keyPlaces;
+ if(!raw||typeof raw!=='object')return null;
+ const places=placeCandidates(view),byId=new Map(places.map(p=>[p.id,p]));
+ let moved=false;
+ const follow=list=>(Array.isArray(list)?list:[]).map(entry=>{
+  if(byId.has(entry.id)||!Array.isArray(entry.at))return entry;
+  let best=null,bestD=40;
+  for(const p of places){
+   if(p.kind!==entry.kind)continue;
+   const d=Math.hypot(p.x-entry.at[0],p.y-entry.at[1]);
+   if(d<bestD){bestD=d;best=p;}
+  }
+  if(!best)return entry;
+  moved=true;
+  return {id:best.id,kind:best.kind,at:[Math.round(best.x*10)/10,Math.round(best.y*10)/10]};
+ });
+ const next={...raw,...(raw.omit?{omit:follow(raw.omit)}:{}),...(raw.add?{add:follow(raw.add)}:{})};
+ return moved?next:null;
+}
+

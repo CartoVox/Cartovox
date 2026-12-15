@@ -17,6 +17,7 @@
  * {action: 'legend', payload: {area, mpp, style}} → [legend key]
  * {action: 'places', payload: {area, marker}}   → {places: [{n, id, kind, x, y, name, mx?, my?, leader?}], inset}: the numbered places,
  *   each figure (`marker` metres in radius) moved off the walls and streets
+ * {action: 'place-candidates', payload: {}} → [{id, kind, at, name}]: every place the key may list
  * {action: 'key', payload: {area}}              → {grid, places, districts, streets}: the printed key's lists
  * {action: 'gazetteer', payload: {}}            → {entries, grid, counts, addresses}: every named street and
  *   place with its address (cartovox-city-gazetteer.js cityGazetteer)
@@ -32,7 +33,7 @@
  * {action: 'ground3d', payload: {box}} → {width, height, spacing, heights, water, rivers}: the
  *   area's ground and water for Explore in 3D (cartovox-city-glb.js cityGround), transferred
  */
-import {placesWithInset} from './cartovox-city-places.js';
+import {placesWithInset,placeCandidates} from './cartovox-city-places.js';
 import {cityKey} from './cartovox-city-key.js';
 import {cityGazetteer} from './cartovox-city-gazetteer.js';
 import {loadDocView,renderTile,liveLabels,setNames,setLight,updateDistrict,renderPagePart,legendFor,areaSvg,areaPdf,areaFeatures} from './cartovox-city-tiles.js';
@@ -121,6 +122,11 @@ self.onmessage=async event=>{
     if(hit){found={id:featureId(district,hit.cls,hit.serial),district,cls:hit.cls,serial:hit.serial};break;}
    }
    self.postMessage({id,result:found});
+   return;
+  }
+  if(action==='place-candidates'){
+   // Every place the key may list, for the Inspector's "Leave out of the key".
+   self.postMessage({id,result:placeCandidates(view).map(p=>({id:p.id,kind:p.kind,at:[Math.round(p.x*10)/10,Math.round(p.y*10)/10],name:p.name}))});
    return;
   }
   if(action==='places'){

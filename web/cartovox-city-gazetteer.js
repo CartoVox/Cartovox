@@ -20,7 +20,7 @@
  * (city-gazetteer.js).
  */
 import {featureId} from './cartovox-city-doc.js';
-import {streetChains,streetPlaceholders,placeholderName} from './cartovox-city-labels.js';
+import {streetChains,streetPlaceholders,placeholderName,waterClass} from './cartovox-city-labels.js';
 import {wallLines,inferGates,landmarkList,bridgeList} from './cartovox-city-art-works.js';
 import {referenceGrid,gridRef} from './cartovox-city-key.js';
 import {hashString} from './cartovox-city-art-styles.js';
@@ -252,6 +252,14 @@ export function cityGazetteer(view){
   const at=h.point||h.at;
   if(Array.isArray(at))add({id:String(h.id),kind:'harbour',name:nameOf(String(h.id),'Harbour'),x:at[0],y:at[1]});
  }
+ // The seas, lakes and rivers the map names, by the same names (names.json first), at
+ // the middle of their water within the sheet.
+ const frame=[ex,ey,ex+ew,ey+eh];
+ for(const body of view.field?.water||[]){
+  const at=waterMiddle(body,frame);
+  if(!at)continue;
+  add({id:String(body.id),kind:'water',name:nameOf(String(body.id),body.name||placeholderName('water',body.id,waterClass(body))),x:at[0],y:at[1]});
+ }
  const views=[...view.chunks.values()];
  for(const wall of wallLines(header))inferGates(wall,views).forEach((g,k)=>{
   const id=`${wall.id}:gate:${k}`;
@@ -312,13 +320,23 @@ export function cityGazetteer(view){
    add({id,kind:kind==='church'?'temple':'landmark',name:names[id].trim().slice(0,80),x:at[0],y:at[1],...(address?{address}:{})});
   }
  }
- const ORDER=['street','square','market','bridge','gate','harbour','landmark','temple','inn','guild','shop'];
+ const ORDER=['street','square','market','bridge','gate','harbour','water','landmark','temple','inn','guild','shop'];
  entries.sort((p,q)=>ORDER.indexOf(p.kind)-ORDER.indexOf(q.kind)||p.name.localeCompare(q.name,'en',{sensitivity:'base'})||(p.id<q.id?-1:p.id>q.id?1:0));
  const counts={};
  for(const e of entries)counts[e.kind]=(counts[e.kind]||0)+1;
  // Every building's address, for the inspector, while the city is small enough to send them all.
  const book=addresses.size<=BOOK_MAX?Object.fromEntries([...addresses].map(([id,a])=>[id,a])):null;
  return {entries,grid,counts,addresses:addresses.size,...(book?{book}:{})};
+}
+
+/* A water body's middle within `frame`: its points' mean, or its centreline's middle. */
+function waterMiddle(body,frame){
+ const pts=(Array.isArray(body.polygon)?body.polygon:Array.isArray(body.centreline)?body.centreline:[])
+  .filter(p=>p[0]>=frame[0]&&p[0]<=frame[2]&&p[1]>=frame[1]&&p[1]<=frame[3]);
+ if(!pts.length)return null;
+ if(!body.polygon)return pts[Math.floor(pts.length/2)];
+ let x=0,y=0;for(const p of pts){x+=p[0];y+=p[1];}
+ return [x/pts.length,y/pts.length];
 }
 
 function boxOfLines(lines){

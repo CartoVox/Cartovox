@@ -459,6 +459,21 @@ function validateTownLettering(author){
   if(edit.face!==undefined&&!LABEL_FACE_IDS.has(edit.face))throw Error(uiText('Choose one of the bundled faces.'));
  }
 }
+/* The key's choice of places (cartovox-city-places.js keyChoice). Python's
+   world/city_document.py checks the same. */
+function validateKeyPlaces(author){
+ const key=author?.keyPlaces;
+ if(key===undefined)return;
+ const bad=()=>{throw Error(uiText('The places in the key are a choice and two lists of at most 200 places.'));};
+ if(!isObject(key)||Array.isArray(key)||(key.only!==undefined&&key.only!=='all'&&key.only!=='mine'))bad();
+ for(const name of ['omit','add']){
+  const list=key[name];
+  if(list===undefined)continue;
+  if(!Array.isArray(list)||list.length>200)bad();
+  for(const e of list)if(!isObject(e)||typeof e.id!=='string'||!e.id||e.id.length>120||typeof e.kind!=='string'||!e.kind||e.kind.length>40
+   ||!Array.isArray(e.at)||e.at.length!==2||!e.at.every(Number.isFinite))bad();
+ }
+}
 export function validateHeader(header){
  if(!isObject(header))throw Error(uiText('A city document is an object.'));
  if(header.format!==CITY_FORMAT||header.version!==CITY_VERSION)throw Error(uiText('Use a CartoVox city document v1.'));
@@ -484,7 +499,7 @@ export function validateHeader(header){
  if(terrain.base!==undefined&&terrain.base!=='terrain/base.i16.gz')throw Error(uiText('The terrain files have fixed names.'));
  if(header.author!==undefined&&!isObject(header.author))throw Error(uiText('A city\'s author settings are an object.'));
  if(header.author?.locks!==undefined&&!Array.isArray(header.author.locks))throw Error(uiText('Locked features are a list of ids.'));
- validateTownLettering(header.author);
+ validateTownLettering(header.author);validateKeyPlaces(header.author);
  if(!isObject(header.intent))throw Error(uiText('A city carries its intent.'));
  const plan=header.plan;
  // A sketch (drawn ground and intent, not yet planned) has no districts.

@@ -592,8 +592,16 @@ editor.addEventListener('change',async({detail:{patch}})=>{
 editor.addEventListener('select',()=>overlay.draw());
 editor.addEventListener('preview',()=>overlay.draw());
 
+/* Every place the Places key may list, asked of the tile workers once per header. */
+let candidateCache=null;
+function placeCandidates(){
+ const header=editor.doc?.header;
+ if(!header||!view.pool)return Promise.resolve([]);
+ if(candidateCache?.header!==header)candidateCache={header,list:view.pool.run('place-candidates',{},{priority:4})};
+ return candidateCache.list;
+}
 const inspector=createInspector(node('city-inspector'),{...toolContext,state,save,regenerate:regenerateDistrict,featureDetails,groundAt,names:()=>editor.doc?.names?.names,
- stepInside:id=>panels.stepInside(id),streetMap:id=>panels.streetMap(id),featureShape,plotMode});
+ stepInside:id=>panels.stepInside(id),streetMap:id=>panels.streetMap(id),featureShape,plotMode,placeCandidates});
 const eras=createEraStrip(node('city-eras'),toolContext);
 const panels=createPanels({...toolContext,state,status,work,save,featureShape,renderEras:()=>eras.render()});
 const underground=createUnderground({...toolContext,state,status,work,chunkOf,panels,run:(command,label)=>runCommand(command,label)});
@@ -669,7 +677,7 @@ view.addEventListener('pick',({detail:{point,feature}})=>{
  if(editor.tool!=='select'||!editor.doc)return;
  const label=view.labelAt(point);
  if(label?.anchor){
-  editor.select({kind:'label',id:label.anchor,point:[label.x,label.y],text:label.text,labelKind:label.kind,role:label.role||label.kind,along:label.along??null,curved:!!label.path});
+  editor.select({kind:'label',id:label.anchor,point:[label.x,label.y],text:label.text,labelKind:label.kind,role:label.role||label.kind,along:label.along??null,curved:!!label.path,...(label.feature?{feature:label.feature}:{})});
   return;
  }
  // A street or a building first; then water the author drew (a lake under a block or a
@@ -756,6 +764,7 @@ function controls(){
  node('city-busy').hidden=!busy;
  // While the first city is planned its progress stands on the sheet alone.
  quick.update(state,busy);
+ showKeyPlaces();
  // The button says what it makes: a castle on its own is no city.
  const label=planned?'Regenerate':node('city-kind').value==='castle'?'Generate castle':'Generate city';
  if(node('city-generate').dataset.i18n!==label){node('city-generate').dataset.i18n=label;node('city-generate').textContent=t(label);}
@@ -1947,6 +1956,18 @@ node('city-townsmith-file').addEventListener('change',async()=>{
  if(!file)return;
  await openTownsmithText(await file.text(),file.name);
 });
+// What the Places key lists: the town's sights, or only the author's landmarks.
+node('city-key-places').addEventListener('change',event=>{
+ if(!editor.doc)return;
+ const saved=editor.doc.header.author?.keyPlaces||{};
+ editor.run({type:'key.places',keyPlaces:{...saved,only:event.target.value}},t('Places in the key'));
+});
+function showKeyPlaces(){
+ const select=node('city-key-places');
+ select.value=editor.doc?.header?.author?.keyPlaces?.only==='mine'?'mine':'all';
+ select.disabled=!editor.doc||isSketch(editor.doc)||!!state.busy;
+}
+editor.addEventListener('change',showKeyPlaces);
 node('city-another').addEventListener('click',()=>{
  if(!state.doc||state.busy||editor.busy)return;
  const {recipe,style}=state.doc.header;

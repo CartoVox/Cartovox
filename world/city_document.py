@@ -136,6 +136,28 @@ def _validate_town_lettering(author: dict) -> None:
             raise ValueError('Choose one of the bundled faces')
 
 
+def _validate_key_places(author: dict) -> None:
+    """The key's choice of places, as validateKeyPlaces in web/cartovox-city-doc.js."""
+    key = author.get('keyPlaces')
+    if key is None:
+        return
+    message = 'The places in the key are a choice and two lists of at most 200 places'
+    if not isinstance(key, dict) or ('only' in key and key['only'] not in ('all', 'mine')):
+        raise ValueError(message)
+    for name in ('omit', 'add'):
+        if name not in key:
+            continue
+        rows = key[name]
+        if not isinstance(rows, list) or len(rows) > 200:
+            raise ValueError(message)
+        for row in rows:
+            at = row.get('at') if isinstance(row, dict) else None
+            if not (isinstance(row, dict) and isinstance(row.get('id'), str) and 0 < len(row['id']) <= 120
+                    and isinstance(row.get('kind'), str) and 0 < len(row['kind']) <= 40
+                    and isinstance(at, list) and len(at) == 2 and all(_finite(v) for v in at)):
+                raise ValueError(message)
+
+
 def validate_header(header: Any) -> dict:
     """The rules validateHeader in web/cartovox-city-doc.js checks."""
     if not isinstance(header, dict):
@@ -185,6 +207,7 @@ def validate_header(header: Any) -> dict:
         raise ValueError("A city's author settings are an object, its locks a list")
     if isinstance(author, dict):
         _validate_town_lettering(author)
+        _validate_key_places(author)
     if author and 'buildings' in author:
         from .city_uses import validate_buildings
         validate_buildings(author['buildings'])

@@ -15,7 +15,7 @@
  * This module draws nothing and touches no page, so Node tests drive it.
  */
 import {distToSegment,segmentIntersect} from './cartovox-settlement-geom.js';
-import {validateHeader} from './cartovox-city-doc.js';
+import {validateHeader,decodeChunk} from './cartovox-city-doc.js';
 import {emptyIntent,cityReach} from './cartovox-city-plan.js';
 import {apply as cityApply} from './cartovox-city-commands.js';
 import {generateCity} from './cartovox-city.js';
@@ -467,6 +467,8 @@ function mergePatches(patches){
  *  intent.set    {collection, id, changes, unset?: [key]} → inverse intent.set
  *  feature.lock  {ids: [featureId], locked}   → header.author.locks
  *  feature.name  {id, name}                    (names.json, carried on the header pass)
+ *  label.edit    {id: anchor, edit|null}       header.author.labels
+ *  key.places    {keyPlaces: {only?, omit?, add?}|null}  header.author.keyPlaces
  *  city.set      {changes: {name?, population?}}
  *  underground.show {parts: {sewers?, cisterns?, catacombs?, tunnels?: boolean}}
  *                                              header.author.underground.hidden
@@ -526,6 +528,34 @@ export function applyIntent(header,command,names=null){
   if(!Object.keys(author).length)delete next.author;
   return {header:next,patch:{districts:[],terrain:false,arterials:false},inverse:{type:'feature.lock',ids:changed,locked:!locked}};
  }
+ if(type==='label.edit'){
+  // One name's lettering on the map (cartovox-city-labels.js), by its anchor. Here, not
+  // only in applyCommand, so a rename and its lettering are one batch and one undo.
+  const id=String(command.id||'');
+  if(!/^[0-9a-f]{8}$/.test(id))throw Error(t('A label edit needs its anchor.'));
+  const author={...(header.author||{})},labels={...(author.labels||{})};
+  const prev=labels[id]?clone(labels[id]):null;
+  if(command.edit)labels[id]=command.edit;
+  else delete labels[id];
+  if(Object.keys(labels).length>200)throw Error(t('A city keeps at most 200 label edits.'));
+  if(Object.keys(labels).length)author.labels=labels;else delete author.labels;
+  const next={...header,...(Object.keys(author).length?{author}:{})};
+  if(!Object.keys(author).length)delete next.author;
+  return {header:next,patch:{districts:[],terrain:false,arterials:false},inverse:{type,id,edit:prev}};
+ }
+ if(type==='key.places'){
+  // What the Places key lists (cartovox-city-places.js keyChoice). The town's sights
+  // with nothing left out or added is no setting at all, so the key is as it was.
+  const prev=header.author?.keyPlaces?clone(header.author.keyPlaces):null;
+  const raw=command.keyPlaces||{},next={};
+  if(raw.only==='mine')next.only='mine';
+  for(const name of ['omit','add'])if(Array.isArray(raw[name])&&raw[name].length)next[name]=clone(raw[name]);
+  const author={...(header.author||{})};
+  if(Object.keys(next).length)author.keyPlaces=next;else delete author.keyPlaces;
+  const out={...header,...(Object.keys(author).length?{author}:{})};
+  if(!Object.keys(author).length)delete out.author;
+  return {header:out,patch:{districts:[],terrain:false,arterials:false},inverse:{type,keyPlaces:prev}};
+ }
  if(type==='feature.name'){
   // A name the author writes is kept: a refresh of the city's names never replaces it.
   // `locked` alone keeps (or frees) the name a feature already has.
@@ -582,10 +612,20 @@ export function setEngineApply(apply){engineApply=typeof apply==='function'?appl
 /* After a replan, keep each label edit on its anchor. The editor does this, not the
    planner, so planning never imports the label drawing. */
 async function applyEngine(doc,command,options){
- const result=await engineApply(doc,command,options);
+ let result=await engineApply(doc,command,options);
  if(command?.type!=='restore'&&result?.patch?.districts?.length&&result.doc?.header?.author?.labels){
   const {rebindLabelEdits}=await import('./cartovox-city-labels.js');
-  return {...result,doc:rebindLabelEdits(result.doc)};
+  result={...result,doc:rebindLabelEdits(result.doc)};
+ }
+ // The key's chosen places follow theirs when a replan gives them new ids.
+ if(command?.type!=='restore'&&result?.patch?.districts?.length&&result.doc?.header?.author?.keyPlaces){
+  const {rebindKeyPlaces}=await import('./cartovox-city-places.js');
+  const header=result.doc.header,chunks=new Map();
+  try{
+   for(const [id,value] of result.doc.chunks||[])chunks.set(id,value?.chunk?value:{chunk:decodeChunk(value)});
+   const next=rebindKeyPlaces({header,chunks,names:result.doc.names?.names||{}});
+   if(next)result={...result,doc:{...result.doc,header:{...header,author:{...header.author,keyPlaces:next}}}};
+  }catch{/* the choices stand as they were */}
  }
  return result;
 }
@@ -868,17 +908,8 @@ export async function applyCommand(doc,command,{runner=null,generate=generateCit
    if(!Object.keys(author).length)delete header.author;
    return {doc:{...doc,header},patch:unchanged(false),inverse:{type,lettering:prev}};
   }
-  const id=String(command.id||'');
-  if(!/^[0-9a-f]{8}$/.test(id))throw Error(t('A label edit needs its anchor.'));
-  const labels={...(author.labels||{})};
-  const prev=labels[id]?structuredClone(labels[id]):null;
-  if(command.edit)labels[id]=command.edit;
-  else delete labels[id];
-  if(Object.keys(labels).length>200)throw Error(t('A city keeps at most 200 label edits.'));
-  if(Object.keys(labels).length)author.labels=labels;else delete author.labels;
-  const header={...doc.header,...(Object.keys(author).length?{author}:{})};
-  if(!Object.keys(author).length)delete header.author;
-  return {doc:{...doc,header},patch:unchanged(false),inverse:{type,id,edit:prev}};
+  const done=applyIntent(doc.header,command);
+  return {doc:{...doc,header:done.header},patch:unchanged(false),inverse:done.inverse};
  }
  if(type==='engine.restore')return restoreVia(doc,command,options);
  if(type==='city.restore'){
