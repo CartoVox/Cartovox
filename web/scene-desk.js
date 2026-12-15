@@ -17,6 +17,29 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
      button; Esc leaves). Zoom goes through the editor's own Canvas zoom
      control, so the drawing, its saved viewpoints and the − / + buttons
      read the same value. */
+  function sceneOverview(svg) {
+    return {
+      listen(refresh) {
+        new MutationObserver(refresh).observe(svg, {childList: true, subtree: true});
+      },
+      async render() {
+        const {width, height} = svg.viewBox.baseVal;
+        if (!width || !height) return null;
+        const copy = svg.cloneNode(true);
+        copy.removeAttribute('style');
+        const scale = 256 / Math.max(width, height);
+        copy.setAttribute('width', Math.round(width * scale));
+        copy.setAttribute('height', Math.round(height * scale));
+        const file = new Blob([new XMLSerializer().serializeToString(copy)], {type: 'image/svg+xml'});
+        const image = new Image();
+        image.src = URL.createObjectURL(file);
+        try {
+          await image.decode();
+          return {box: [0, 0, width, height], image};
+        } finally { URL.revokeObjectURL(image.src); }
+      }
+    };
+  }
   function mountCanvasView({authoring, canvasActions, zoomGroup}) {
     const port = node('render-object-viewport'), select = node('render-object-zoom');
     const MIN = 1, MAX = 8;
@@ -51,7 +74,7 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
     // A stock step chosen from the list or by − / + drops the in-between one.
     select.addEventListener('change', () => { if (stock.has(select.value)) choose(Number(select.value)); });
     const input = globalThis.CartoVoxSceneCanvas.attach(port, {select, zoomTo});
-    globalThis.CartoVoxCanvasDesk.editing(input, {rail: toolRail, layers() {
+    globalThis.CartoVoxCanvasDesk.editing(input, {rail: toolRail, overview: sceneOverview(node('render-object-canvas')), layers() {
       const list = node('render-drawing-layer');
       const layers = globalThis.CartoVoxSceneStudio.payload().appearance?.object_layers || [];
       return [...list.options].map(option => {

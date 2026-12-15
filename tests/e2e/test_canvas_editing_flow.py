@@ -75,3 +75,29 @@ def test_layer_visibility_edits_scene_layers(atlas_page):
     assert not page.locator('[data-canvas-layer="base"]').is_checked()
     page.locator('.canvas-options-panel button').first.click()
     assert 'Shift + L' in page.locator('.canvas-shortcuts').inner_text()
+
+
+@pytest.mark.parametrize("studio", ["city", "scene"])
+def test_minimap_redraws_and_recentres(atlas_page, studio):
+    page = city(atlas_page) if studio == 'city' else _open_scene(atlas_page)
+    if studio == 'scene':
+        page.locator('[data-scene-quick="tavern"]').click()
+    page.keyboard.press('Shift+m')
+    page.wait_for_function("""() => {
+        const c = document.querySelector('.canvas-minimap canvas');
+        return c.width !== 300 && c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(n=>n);
+    }""", timeout=8000)
+    if studio == 'city':
+        page.locator('#city-zoom-in').click()
+        before = page.evaluate(f"{BUILDER}.view.centre")
+    else:
+        page.locator('#render-object-zoom').select_option('2')
+    mini = page.locator('.canvas-minimap')
+    box = mini.bounding_box()
+    mini.click(position={'x': box['width']*.8, 'y': box['height']*.7})
+    if studio == 'city':
+        assert page.evaluate(f"{BUILDER}.view.centre") != before
+    else:
+        assert page.locator('#render-object-viewport').evaluate('p=>p.scrollLeft') > 0
+    page.keyboard.press('Shift+m')
+    assert mini.is_hidden()

@@ -30,7 +30,75 @@
   }
   // Editing controls shared by the two standalone pages.
   const t = key => root.AtlasInterfaceLanguage?.t(key) ?? key;
-  function editing(shell, {rail, layers}) {
+  function minimap({host, adapter}, overview) {
+    const map = document.createElement('button'), canvas = document.createElement('canvas');
+    const frame = document.createElement('span');
+    map.type = 'button';
+    map.className = 'canvas-minimap';
+    map.title = t('Click to centre the view here');
+    map.setAttribute('aria-label', map.title);
+    map.hidden = true;
+    map.append(canvas, frame);
+    const place = overlay(host, map);
+    let bounds, revision = 0, timer;
+    function move() {
+      if (!bounds || map.hidden) return;
+      const [l, top, r, b] = bounds;
+      const [x, y, x2, y2] = adapter.view().box;
+      const ratio = value => Math.max(0, Math.min(1, value));
+      const left = ratio((x-l)/(r-l)), upper = ratio((y-top)/(b-top));
+      Object.assign(frame.style, {left: left*100+'%', top: upper*100+'%',
+        width: (ratio((x2-l)/(r-l))-left)*100+'%', height: (ratio((y2-top)/(b-top))-upper)*100+'%'});
+    }
+    function refresh() {
+      clearTimeout(timer);
+      const ticket = ++revision;
+      if (map.hidden) return;
+      timer = setTimeout(async () => {
+        const shot = await overview.render().catch(() => null);
+        if (ticket === revision) map.style.visibility = shot ? '' : 'hidden';
+        if (ticket === revision && shot) {
+          bounds = shot.box;
+          canvas.width = shot.image.width;
+          canvas.height = shot.image.height;
+          canvas.getContext('2d').drawImage(shot.image, 0, 0);
+          move();
+        }
+        shot?.image.close?.();
+      }, 120);
+    }
+    overview.listen(refresh, move);
+    place(move);
+    map.addEventListener('click', event => {
+      if (!bounds) return;
+      const rect = canvas.getBoundingClientRect();
+      const u = event.detail ? (event.clientX - rect.left) / rect.width : .5;
+      const v = event.detail ? (event.clientY - rect.top) / rect.height : .5;
+      const [l, top, r, b] = bounds;
+      const [x, y] = adapter.toScreen([l + (r-l)*u, top + (b-top)*v]);
+      adapter.panBy(host.clientWidth/2 - x, host.clientHeight/2 - y);
+    });
+    return active => { map.hidden = !active; refresh(); };
+  }
+  // A viewport-sized plane follows native sheet scrolling without adding
+  // scrollable area or participating in object picks.
+  function overlay(host, item) {
+    const plane = document.createElement('div');
+    plane.className = 'canvas-plane';
+    plane.dataset.canvasTools = '';
+    plane.append(item);
+    host.append(plane);
+    return update => {
+      function sync() {
+        plane.style.left = host.scrollLeft + 'px';
+        plane.style.top = host.scrollTop + 'px';
+        update();
+      }
+      host.addEventListener('scroll', sync);
+      new ResizeObserver(sync).observe(host);
+    };
+  }
+  function editing(shell, {rail, layers, overview}) {
     const launcher = document.createElement('button');
     launcher.type = 'button';
     launcher.className = 'canvas-options';
@@ -99,6 +167,10 @@
       shortcut('?', 'Keyboard shortcuts');
     }
     shortcut('Shift + L', 'Show layers and canvas tools');
+    const controls = document.createElement("div");
+    title.before(controls);
+    const mini = toggle(controls, t("Minimap"), "Minimap", false, minimap(shell, overview));
+    shortcut("Shift + M", "Minimap");
     const showHelp = () => { panel.hidePopover(); help.showModal(); };
     panel.prepend(button('Keyboard shortcuts', showHelp));
     launcher.setAttribute('aria-keyshortcuts', 'Shift+L');
@@ -108,6 +180,7 @@
       const key = event.key.toLowerCase();
       if (event.ctrlKey || event.metaKey) return;
       if (event.shiftKey && key === 'l') panel.togglePopover();
+      else if (event.shiftKey && key === "m") mini.click();
       else if (!cityHelp && key === '?') showHelp();
       else return;
       event.preventDefault();

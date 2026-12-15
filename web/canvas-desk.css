@@ -89,3 +89,20 @@
 .canvas-shortcuts dl { display: grid; grid-template-columns: auto 1fr; gap: var(--space-2); }
 .canvas-shortcuts dd { margin: 0; }
 }
+
+@layer workspaces {
+.canvas-plane {
+ position: absolute; width: 100%; height: 100%; overflow: clip;
+ pointer-events: none; z-index: 3; top: 0; left: 0;
+}
+.canvas-plane .canvas-minimap {
+ position: absolute; right: var(--space-4); top: var(--space-4); padding: 0;
+ background: var(--bg-panel); border: 1px solid var(--line);
+ box-shadow: var(--shadow-1); cursor: crosshair; pointer-events: auto;
+}
+.canvas-minimap canvas { display: block; max-width: min(14vw, 160px); max-height: min(18vh, 132px); }
+.canvas-minimap span {
+ position: absolute; box-sizing: border-box; min-width: 3px; min-height: 3px;
+ border: 2px solid var(--accent-hi); box-shadow: inset 0 0 0 1px var(--bg-panel);
+}
+}

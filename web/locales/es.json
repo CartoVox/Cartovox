@@ -6164,6 +6164,7 @@
     "Click the scene to see what can be seen from there: shapes at least {height} m tall and doors that are not open block sight, as a virtual tabletop reads this scene.": "Haz clic en la escena para ver qué se ve desde allí: las formas de al menos {height} m de alto y las puertas que no están abiertas bloquean la vista, tal como una mesa virtual lee esta escena.",
     "Click the sky to add a star with the brightness below.": "Haz clic en el cielo para añadir una estrella con el brillo de abajo.",
     "Click the terrain to pick a place first.": "Haz clic primero en el terreno para elegir un lugar.",
+    "Click to centre the view here": "Haz clic para centrar la vista aquí",
     "Click to choose the {token} colour": "Haz clic para elegir el color {token}",
     "Click to open map": "Clic para abrir el mapa",
     "Click to place a plate; drag from it to set its heading.": "Haz clic para colocar una placa; arrastra desde ella para fijar su rumbo.",

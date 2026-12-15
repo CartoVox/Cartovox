@@ -35,6 +35,7 @@ import {CityEditor,DISTRICT_TYPE,POPULATION_PRESETS,POPULATION_MAX,populationFro
  terrainEditAt,movedTerrainEdit,WATER_OPS} from './city-editor.js';
 import {CITY_STYLES,CITY_STYLE_IDS} from './cartovox-city-styles.js';
 import {cityLayers} from './city-layers-panel.js';
+import {cityOverview} from './city-minimap.js';
 import {CityOverlay,vertexEdit} from './city-tools-overlay.js';
 import {createDistrictTool} from './city-tools-district.js';
 import {createArterialTool} from './city-tools-arterial.js';
@@ -167,7 +168,6 @@ let engine=newEngine();
 const tiles=new WorkerPool(new URL('./city-tile-worker.js',import.meta.url),{name:'city-tiles',size:Math.max(1,Math.min(defaultPoolSize(),4))});
 const layerPool=cityLayers(tiles,t);
 const view=new CityView(node('city-view'),{pool:layerPool,toolsHost:node('city-map-bar')});
-globalThis.CartoVoxCanvasDesk.editing(view.input,{rail:node('city-tools'),layers:()=>layerPool.layers(view)});
 for(const field of document.querySelectorAll('[data-city-furniture]')){
  field.addEventListener('change',()=>view.setFurniture({[field.dataset.cityFurniture]:field.checked}));
 }
@@ -198,6 +198,7 @@ if(typeof ResizeObserver==='function'){
 syncViewClearance();
 const history=new CityHistory({onChange:()=>{renderHistory();controls();}});
 const editor=new CityEditor({history,runner:poolRunner(engine),generate:generateCity});
+globalThis.CartoVoxCanvasDesk.editing(view.input,{rail:node('city-tools'),layers:()=>layerPool.layers(view),overview:cityOverview(view,editor)});
 editor.onProgress=({stage,done,total})=>{if(stage==='fill')status(t('Filling districts: {done} of {total}',{done,total}));};
 
 const LOD_NAMES={overview:()=>t('Overview'),blocks:()=>t('Blocks'),buildings:()=>t('Buildings'),full:()=>t('Full detail')};

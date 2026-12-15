@@ -39,6 +39,7 @@ export function cityLayers(pool, t) {
           view.clearCache();
           if (!off.size) { filtered?.terminate(); filtered = null; }
           view.requestFrame();
+          view.host.dispatchEvent(new Event('canvas-filter'));
         }
       }));
     }

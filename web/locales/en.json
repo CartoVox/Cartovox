@@ -6164,6 +6164,7 @@
     "Click the scene to see what can be seen from there: shapes at least {height} m tall and doors that are not open block sight, as a virtual tabletop reads this scene.": "Click the scene to see what can be seen from there: shapes at least {height} m tall and doors that are not open block sight, as a virtual tabletop reads this scene.",
     "Click the sky to add a star with the brightness below.": "Click the sky to add a star with the brightness below.",
     "Click the terrain to pick a place first.": "Click the terrain to pick a place first.",
+    "Click to centre the view here": "Click to centre the view here",
     "Click to choose the {token} colour": "Click to choose the {token} colour",
     "Click to open map": "Click to open map",
     "Click to place a plate; drag from it to set its heading.": "Click to place a plate; drag from it to set its heading.",
