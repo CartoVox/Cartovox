@@ -56,8 +56,9 @@ def test_a_city_saved_as_a_scene_and_a_building_stepped_inside(atlas_page):
     assert {'house', 'road', 'water'} <= kinds
 
     # A building chosen on the map: the scene of its street, and of its rooms inside.
-    building = page.evaluate(f"""()=>{{const d={BUILDER}.state.doc.header.plan.districts[0];
-      return `${{d.id}}:building:${{Math.floor(d.counts.buildings/2)}}`;}}""")
+    # Use a house in the saved scene. Ward serials retain the original town numbers.
+    houses = [f['id'] for f in source['geojson']['features'] if f['properties']['kind'] == 'house']
+    building = houses[len(houses) // 2]
     page.evaluate(f"(id)=>{BUILDER}.editor.select({{kind:'feature',id}})", building)
     page.get_by_role('button', name='Step inside a building', exact=True).click()
     note(page, 'Made Inside ')
