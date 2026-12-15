@@ -106,7 +106,15 @@
 
   // A material is a collection of paths in metres. A scene bakes several
   // repeats at once, so adjacent stones and boards have independent wear.
-  function vector(id,{look,seed=0,span=1}={}){
+  // The city library supplies its sparse line-work when loaded. A scene
+  // does not need the city painter (and its workers never need the studio).
+  let cityMarks;
+  function registerCityVectors(build){cityMarks=build;}
+  function vector(id,{look,seed=0,span=1,detail,key}={}){
+    if(cityMarks&&(detail==='screen'||detail==='print')){
+      const alias=({'water.shallow#lines':'waterlines','water.shallow#ripples':'ripples'})[id]||records.get(id)?.legacy.city;
+      if(alias)return cityMarks(look,alias,key||`${look.id}/${alias}`,seed);
+    }
     const {family,period_m:unit}=records.get(id.split('#')[0]);
     const size=unit*span,c=colours(id,look),marks=[];
     const kind=id.split('.')[1],rng=()=>hash(++n,23,seed);
@@ -395,6 +403,6 @@
   }
   install({raster,vector,variation,iso,bake});
   if (typeof module !== 'undefined' && module.exports) register(require('./materials/catalogue.json'));
-  return {validate, register, ready, resolve, list, install, valueNoise, fbm, colours, paint, raster:draw('raster'), vector:draw('vector'),
+  return {validate, register, registerCityVectors, ready, resolve, list, install, valueNoise, fbm, colours, paint, raster:draw('raster'), vector:draw('vector'),
     variation:draw('variation'), iso:draw('iso'), bake:draw('bake')};
 });

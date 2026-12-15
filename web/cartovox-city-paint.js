@@ -532,6 +532,12 @@ const patterns=new Map();
 function patternFor(ctx,styleId,id,pxPerMetre){
  const tex=texture(styleId,id);
  const R=tex.screen?tex.size:Math.max(8,Math.min(512,2**Math.round(Math.log2(tex.size*pxPerMetre))));
+ // The large patterns share the bounded material LRU. Rasterise the
+ // print sink's exact marks. The transform below still uses frame metres.
+ if(!tex.screen&&tex.size*pxPerMetre>=24){
+  const tile=globalThis.CartoVoxMaterials.raster(id,{look:styleFor(styleId),texture:tex,pxPerM:R/tex.size});
+  return {pattern:ctx.createPattern(tile.canvas,'repeat'),unit:tile.periodM/tile.sizePx,screen:false};
+ }
  const key=`${tex.key}|${R}`;
  let hit=patterns.get(key);
  if(!hit){

@@ -1082,3 +1082,58 @@ out({by,kept:Object.keys(names).filter(id=>names[id]===plain[id]).length,count:O
     assert any(word(n) in {'Strand', 'Quay', 'Wharf', 'Docks'} for n in by['shore']), by
     # A name that suits its ground is the one it had.
     assert result['kept'] >= result['count'] // 3, result
+
+
+def test_material_tiles_match_the_print_marks_and_meet_across_the_frame_origin(playwright_browser):
+    from pathlib import Path
+
+    web = Path(__file__).resolve().parents[1] / 'web'
+    page = playwright_browser.new_page()
+    try:
+        def scripts(route):
+            path = route.request.url.split('city.test/')[1]
+            if not path:
+                return route.fulfill(body='<title>City tile</title>', content_type='text/html')
+            assert path.endswith('.js') and '..' not in path
+            route.fulfill(path=web / path, content_type='text/javascript')
+
+        page.route('https://city.test/**', scripts)
+        page.goto('https://city.test/')
+        result = page.evaluate("""async()=>{
+          const {drawOps}=await import('/cartovox-city-paint.js');
+          const {styleFor}=await import('/cartovox-city-art-styles.js');
+          const {texture}=await import('/cartovox-city-art-textures.js');
+          const m=CartoVoxMaterials, look=styleFor('adventure');
+          const ids=[],raster=m.raster;
+          m.raster=(id,options)=>{ids.push(id);return raster(id,options)};
+          const out={};
+          for(const id of ['tile','slate','thatch','shingle','plaster','dirt','ripples']){
+            const tex=texture('adventure',id),marks=m.vector(id,{look,detail:'print'}).marks;
+            if(JSON.stringify(tex.marks)!==JSON.stringify(marks))throw Error(id);
+            if(m.resolve(id).startsWith('roof.')&&
+              (marks[0].stroke||marks[0].fill)!==look.materials[id].line)throw Error(id);
+            const scale=id==='ripples'?8:32;
+            const op={layer:1,kind:'polygons',texture:id,textureAngle:.48,
+              source:{rings:[[[-20,-20],[20,-20],[20,20],[-20,20]]]}};
+            function read(x,w){
+              const c=new OffscreenCanvas(w,96).getContext('2d');
+              c.fillStyle='#fff';c.fillRect(0,0,w,96);
+              drawOps(c,[op],{scale,box:[x,-1,x+w/scale,96/scale-1],style:'adventure',tile:true});
+              return c.getImageData(0,0,w,96).data;
+            }
+            const whole=read(-128/scale,256),sides=[read(-128/scale,128),read(0,128)];
+            if(!whole.some(v=>v<255))throw Error(id);
+            let diff=0;
+            for(let j=0;j<whole.length;j++){
+              const half=(j>>9)&1, i=(j>>10)*512+(j&511);
+              diff=Math.max(diff,Math.abs(whole[j]-sides[half][i]));
+            }
+            out[id]=diff;
+          }
+          return [ids.length,out];
+        }""")
+        calls, differences = result
+        assert calls == 3 * len(differences)
+        assert max(differences.values()) <= 1, differences
+    finally:
+        page.close()

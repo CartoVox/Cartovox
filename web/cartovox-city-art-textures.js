@@ -11,15 +11,23 @@
  * without a seam. A texture's x axis runs along a roof's ridge or a field's furrows,
  * and an operation turns it with `textureAngle`.
  */
-import {styleFor,seeded,hashString,rgba,darker,lighter,mix} from './cartovox-city-art-styles.js';
+import {styleFor,seeded,hashString,rgba,darker,lighter} from './cartovox-city-art-styles.js';
 
+import './materials/register.js';
+
+const materials=globalThis.CartoVoxMaterials;
+materials.registerCityVectors(build);
 const cache=new Map();
 
 /** The texture `id` in style `styleId`, built once. */
 export function texture(styleId,id){
  const key=`${styleId}/${id}`;
  let found=cache.get(key);
- if(!found){found=build(styleFor(styleId),id,key);cache.set(key,found);}
+ if(!found){
+  found=materials.vector(id,{look:styleFor(styleId),detail:'print',key});
+  if(cache.size>=512)cache.delete(cache.keys().next().value);
+  cache.set(key,found);
+ }
  return found;
 }
 export function textureByKey(key){
@@ -29,9 +37,10 @@ export function textureByKey(key){
 
 const circle=(x,y,r)=>[x,y,r];
 
-function build(style,id,key){
- const rnd=seeded(hashString(key)),ink=style.ink;
+function build(style,id,key,seed){
+ const rnd=seeded(hashString(key)^seed),ink=style.ink;
  const marks=[];
+ const roofLine=()=>materials.colours('roof.'+id,style).line;
  const lines=(rings,stroke,width,alpha)=>marks.push({kind:'lines',stroke,width,alpha,rings});
  const dots=(points,fill,alpha)=>marks.push({kind:'circles',fill,alpha,points});
  let size=4,screen=false;
@@ -148,7 +157,7 @@ function build(style,id,key){
     rings.push([[0,y],[size,y]]);
     for(let x=(y/.3)%2*.12;x<size;x+=.24)rings.push([[x,y],[x,y+.3]]);
    }
-   lines(rings,mix(ink,'#5a2a14',.5),.035,.32);
+   lines(rings,roofLine(),.035,.32);
    break;
   }
   case 'slate':{
@@ -157,7 +166,7 @@ function build(style,id,key){
     rings.push([[0,y],[size,y]]);
     for(let x=(y/.24)%2*.15;x<size;x+=.3)rings.push([[x,y],[x,y+.24]]);
    }
-   lines(rings,darker(ink,.2),.03,.3);
+   lines(rings,roofLine(),.03,.3);
    break;
   }
   case 'shingle':{
@@ -167,7 +176,7 @@ function build(style,id,key){
     let x=rnd()*.2;
     while(x<size){rings.push([[x,y],[x,y+.3]]);x+=.18+rnd()*.2;}
    }
-   lines(rings,darker(ink,.1),.035,.3);
+   lines(rings,roofLine(),.035,.3);
    break;
   }
   case 'thatch':{
@@ -176,7 +185,7 @@ function build(style,id,key){
     const x=rnd()*size,y=rnd()*size,l=.25+rnd()*.35;
     rings.push([[x,y],[x+(rnd()-.5)*.06,y+l]]);
    }
-   lines(rings,mix(ink,'#6b5124',.5),.04,.34);
+   lines(rings,roofLine(),.04,.34);
    break;
   }
   case 'seams':{
@@ -188,17 +197,17 @@ function build(style,id,key){
   case 'plaster':{
    size=4;const pts=[];
    for(let i=0;i<40;i++)pts.push(circle(rnd()*size,rnd()*size,.03+rnd()*.05));
-   dots(pts,ink,.12);
+   dots(pts,roofLine(),.12);
    break;
   }
   case 'stripes':{
    size=2;
-   marks.push({kind:'polygons',fill:'#ffffff',alpha:.5,rings:[[[0,0],[.5,0],[.5,size],[0,size]],[[1,0],[1.5,0],[1.5,size],[1,size]]]});
+   marks.push({kind:'polygons',fill:style.paper,alpha:.5,rings:[[[0,0],[.5,0],[.5,size],[0,size]],[[1,0],[1.5,0],[1.5,size],[1,size]]]});
    break;
   }
   default:throw Error('Unknown texture: '+id);
  }
- return {key,size,screen,marks};
+ return {key,size,periodM:size,screen,marks};
 }
 
 /** A texture's marks with `rgba` colours resolved, for a sink that wants one string. */
