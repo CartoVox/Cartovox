@@ -49,18 +49,22 @@ MEASURE = r"""async ({kind, rounds}) => {
     times.push(performance.now() - start);
     performance.measure(label, label + '-start');
   }
-  const pickable = hit => hit?.closest('[data-object-id]') && !hit.closest('[data-transform-handle],[data-transform-pivot]');
+  const occupied = at => {
+    const p = new DOMPoint(at.x, at.y).matrixTransform(canvas.getScreenCTM().inverse());
+    return AtlasRenderObjects.debug.objectsAt(p.x, p.y).length > 0;
+  };
   async function onObject() {
     for (let i = 0; i < 400; i++) {
       const at = spot();
-      if (pickable(document.elementFromPoint(at.x, at.y))) return at;
+      const hit = document.elementFromPoint(at.x, at.y);
+      if (canvas.contains(hit) && !hit.closest('[data-transform-handle],[data-transform-pivot]') && occupied(at)) return at;
     }
     throw Error('No object under any sampled point.');
   }
   async function onPaper() {
     for (let i = 0; i < 400; i++) {
       const at = spot(), hit = document.elementFromPoint(at.x, at.y);
-      if (hit && !hit.closest('[data-object-id],[data-transform-handle],[data-transform-pivot]')) return at;
+      if (canvas.contains(hit) && !hit.closest('[data-object-id],[data-transform-handle],[data-transform-pivot]') && !occupied(at)) return at;
     }
     throw Error('No empty paper under any sampled point.');
   }
@@ -125,6 +129,19 @@ def percentile(values, share):
     return ordered[min(len(ordered) - 1, max(0, round(share * (len(ordered) - 1))))]
 
 
+def open_capacity_scene(atlas_page):
+    page = atlas_page.page
+    # WebKit reports leaving during the Library's warm fetch as a page
+    # error. Let it finish before navigating. Polling can keep the tab busy.
+    from playwright.sync_api import TimeoutError
+    if page.context.browser.browser_type.name == 'webkit':
+        try:
+            page.wait_for_load_state('networkidle', timeout=2500)
+        except TimeoutError:
+            pass
+    return open_scene(atlas_page)
+
+
 def load_recipe(page, tmp_path, appearance):
     recipe = tmp_path / 'capacity.json'
     recipe.write_text(json.dumps({'format': 'atlas-cartography-recipe', 'version': 1, 'name': 'Capacity scene',
@@ -143,7 +160,7 @@ def measure(page, kind):
 @pytest.mark.viewports('desktop', reason='one crowded sheet on the gated machine is the point; layouts are covered elsewhere')
 @pytest.mark.solo
 def test_five_thousand_objects_stay_under_fifty_milliseconds(atlas_page, tmp_path):
-    page = open_scene(atlas_page)
+    page = open_capacity_scene(atlas_page)
     size = load_recipe(page, tmp_path, capacity_appearance(5000))
     page.wait_for_function("document.querySelector('#render-object-count').textContent.startsWith('5000 / 5000')")
     reveal(page, '#render-object-mode')
@@ -151,7 +168,9 @@ def test_five_thousand_objects_stay_under_fifty_milliseconds(atlas_page, tmp_pat
     page.locator('#render-object-canvas').scroll_into_view_if_needed()
     # The whole sheet is in and around the view at this zoom, so every
     # visible object on the shown floor is drawn, each exactly once.
-    drawn = page.evaluate("() => [...document.querySelectorAll('#render-object-canvas [data-object-id]')].map(el => el.dataset.objectId)")
+    page.wait_for_selector('#render-object-canvas[data-tile-state=ready]')
+    drawn = page.evaluate("() => AtlasRenderObjects.debug.drawnIds()")
+    assert page.evaluate("AtlasRenderObjects.debug.layerOf('o-2')") == 'buildings'
     assert len(drawn) == len(set(drawn)) == 5000
     # Open the layer tree: 5,000 rows, drawn only where it is scrolled.
     page.evaluate("""() => { const tree = document.querySelector('#render-layer-tree-controls');
@@ -190,16 +209,23 @@ def test_five_thousand_objects_stay_under_fifty_milliseconds(atlas_page, tmp_pat
 
 @pytest.mark.viewports('desktop', reason='pointer geometry is the same at every layout')
 def test_box_selection_selects_what_it_meets_and_escape_cancels(atlas_page, tmp_path):
-    page = open_scene(atlas_page)
+    page = open_capacity_scene(atlas_page)
     load_recipe(page, tmp_path, capacity_appearance(1200, 40))
     reveal(page, '#render-object-mode')
     page.locator('#render-object-mode').select_option('select')
     canvas = page.locator('#render-object-canvas')
     canvas.scroll_into_view_if_needed()
     box = canvas.bounding_box()
-    corner = page.evaluate("""([x, y]) => { for (let dx = 0; dx < 80; dx += 2) for (let dy = 0; dy < 80; dy += 2) {
+    page.wait_for_selector('#render-object-canvas[data-tile-state=ready]')
+    corner = page.evaluate("""([x, y]) => {
+      const canvas = document.querySelector('#render-object-canvas'), m = canvas.getScreenCTM().inverse();
+      // WebKit rounds pointer positions to whole pixels. Probe the
+      // position it will receive, including at fractional sheet origins.
+      x = Math.round(x); y = Math.round(y);
+      for (let dx = 0; dx < 80; dx += 2) for (let dy = 0; dy < 80; dy += 2) {
         const hit = document.elementFromPoint(x + dx, y + dy);
-        if (hit && !hit.closest('[data-object-id]')) return [x + dx, y + dy]; } return null; }""",
+        const p = new DOMPoint(x+dx, y+dy).matrixTransform(m);
+        if (canvas.contains(hit) && !AtlasRenderObjects.debug.objectsAt(p.x,p.y).length) return [x + dx, y + dy]; } return null; }""",
         [box['x'] + box['width'] * .3, box['y'] + box['height'] * .1])
     assert corner, 'no empty paper near the corner'
     end = [corner[0] + box['width'] * .15, corner[1] + box['height'] * .12]
@@ -210,17 +236,18 @@ def test_box_selection_selects_what_it_meets_and_escape_cancels(atlas_page, tmp_
     page.mouse.up()
     assert canvas.locator('[data-selection-box]').count() == 0
     # What the box clearly met (by more than half a pixel), worked out from
-    # the drawn pick targets themselves (their turned corners on screen
+    # the recipe, independently of the index (turned corners on screen
     # against the box), and what is shown selected: the first is inside the
     # second, which adds only group mates.
     result = page.evaluate("""([x0, y0, x1, y1]) => {
-      const met = [], chosen = [];
-      for (const rect of document.querySelectorAll('#render-object-canvas [data-object-id] > g:last-child > rect')) {
-        // The pick target's own frame on the sheet, then the sheet on screen.
-        const id = rect.closest('[data-object-id]').dataset.objectId;
-        const m = document.querySelector('#render-object-canvas').getScreenCTM().multiply(rect.parentElement.transform.baseVal.consolidate().matrix);
-        const w = +rect.getAttribute('width'), h = +rect.getAttribute('height'), x = +rect.getAttribute('x'), y = +rect.getAttribute('y');
-        const quad = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map(([u, v]) => [m.a * u + m.c * v + m.e, m.b * u + m.d * v + m.f]);
+      const canvas = document.querySelector('#render-object-canvas');
+      const met = [], chosen = [...canvas.querySelectorAll('[data-object-id] > g:last-child > rect[stroke="#2879cd"]')]
+        .map(rect => rect.closest('[data-object-id]').dataset.objectId);
+      const screen = canvas.getScreenCTM();
+      for (const {id,x,y,size,aspect,angle} of CartoVoxSceneStudio.payload().appearance.objects) {
+        const m = screen.translate(x*10,y*10).rotate(angle).scale(size*5*aspect,size*5);
+        const quad = [[-1.1,-1.1],[1.1,-1.1],[1.1,1.1],[-1.1,1.1]].map(([u,v]) =>
+          [m.a * u + m.c * v + m.e, m.b * u + m.d * v + m.f]);
         const box = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
         const apart = (a, b) => [a, b].some(shape => shape.some((p, i) => {
           const q = shape[(i + 1) % 4], nx = p[1] - q[1], ny = q[0] - p[0];
@@ -229,7 +256,6 @@ def test_box_selection_selects_what_it_meets_and_escape_cancels(atlas_page, tmp_
           return Math.max(...sa) < Math.min(...sb) + .5 || Math.max(...sb) < Math.min(...sa) + .5;
         }));
         if (!apart(quad, box)) met.push(id);
-        if (rect.getAttribute('stroke') === '#2879cd') chosen.push(id);
       }
       return {met, chosen};
     }""", [corner[0], corner[1], end[0], end[1]])
@@ -247,3 +273,45 @@ def test_box_selection_selects_what_it_meets_and_escape_cancels(atlas_page, tmp_
     # A click on empty paper changes nothing.
     page.mouse.click(*corner)
     assert page.locator('#render-object-count').inner_text() == count
+
+
+@pytest.mark.viewports('desktop', 'minimum', reason='static stamps and their live handles share the sheet at both sizes')
+def test_hover_click_and_drag_the_ink_of_a_tiled_triangle(atlas_page, tmp_path):
+    from world import map_objects
+
+    page = open_capacity_scene(atlas_page)
+    scene = capacity_appearance(1100, 40)
+    # Two stamps in one frame. The upper one's empty corners must let
+    # a click through to the one below, even before either has SVG nodes.
+    for name, points in [('Floor', [[-1,-1],[1,-1],[1,1],[-1,1]]),
+                         ('Peak', [[-1,1],[0,-1],[1,1]])]:
+        scene['objects'].append(dict(map_objects.DEFAULT, id=name, name=name, kind='polygon',
+                                     x=50, y=50, size=20, layer='detail', points=points))
+    load_recipe(page, tmp_path, scene)
+    reveal(page, '#render-object-mode')
+    page.locator('#render-object-mode').select_option('select')
+    canvas = page.locator('#render-object-canvas')
+    canvas.scroll_into_view_if_needed()
+    page.wait_for_selector('#render-object-canvas[data-tile-state=ready]')
+    assert canvas.locator('[data-object-id="Peak"]').count() == 0
+
+    def point(x, y):
+        return canvas.evaluate("""(el, [x,y]) => {
+          const p = new DOMPoint(x,y).matrixTransform(el.getScreenCTM());
+          return [p.x,p.y];
+        }""", [x, y])
+
+    page.mouse.move(*point(425, 445))
+    page.locator('.canvas-hover span').filter(has_text='Floor').first.wait_for()
+    page.mouse.click(*point(425, 445))
+    canvas.locator('[data-object-id="Floor"]').wait_for()
+    canvas.press('Escape')
+    page.mouse.move(*point(500, 500))
+    page.mouse.down()
+    page.mouse.move(*point(625, 500), steps=8)
+    page.mouse.up()
+    canvas.locator('[data-object-id="Peak"]').wait_for()
+    canvas.press('Escape')
+    page.wait_for_selector('#render-object-canvas[data-tile-state=ready]')
+    assert page.evaluate('AtlasRenderObjects.debug.objectsAt(500,500)[0]') == 'Floor'
+    assert page.evaluate('AtlasRenderObjects.debug.objectsAt(625,500)[0]') == 'Peak'

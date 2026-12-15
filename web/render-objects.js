@@ -22,6 +22,18 @@
   /* Above this many drawable objects the canvas draws only around the view;
      at or below it, the whole sheet, as it always has. */
   const CULL_FROM = 1000;
+  const drawings = new WeakMap();
+  const currentSheet = () => drawings.get(globalThis.document?.getElementById('render-object-canvas'));
+  // Read-only probes for journeys. Coordinates are SVG sheet units, in
+  // paint order for drawnIds and front to back for objectsAt.
+  const debug = Object.freeze({
+    drawnIds: () => currentSheet()?.ids() || [],
+    objectsAt: (x,y) => currentSheet()?.at(x,y).map(item => item.id) || [],
+    layerOf: id => currentSheet()?.layer(id) ?? null
+  });
+  function pick(stage, x, y) {
+    return drawings.get(stage)?.pick(x,y);
+  }
   const NS = 'http://www.w3.org/2000/svg';
   const isNode = typeof module !== 'undefined' && module.exports;
   const sceneTools = isNode ? require('./render-scenes.js') : globalThis.AtlasRenderScenes;
@@ -330,7 +342,14 @@
     // like when drawn, where objects lie, and the part of the sheet drawn.
     const sheet = retainedTools.create(doc), spatial = spatialTools.tracker({cell: 50}), boxIndex = spatialTools.tracker({cell: 50});
     const tiles = globalThis.AtlasRenderTiles?.create(doc, scheduleDraw);
-    let picks = null;
+    let picks = null, pickScale = 1;
+    function objectsAt(x,y) {
+      const ink = item => paths(item, studio.catalog);
+      if (picks) return spatialTools.inkAt(spatial.index, picks, x, y, 3 / pickScale, ink);
+      const lookup = new Map(objects().map(item => [item.id,item]));
+      return [...drawn.keys()].reverse().map(id => lookup.get(id)).filter(item =>
+        item && spatialTools.hitInk(item,x,y,canvasHeight(),3 / pickScale,ink));
+    }
     const searchText = new WeakMap();
     let artListKey = '', listMemo = null;
     const layerMemos = new Map(), texts = new WeakMap();
@@ -724,7 +743,8 @@
         const halo = svg('circle', {cx: 0, cy: 0, r: 3.4, fill: `url(#${id})`, 'pointer-events': 'none'});
         g.insertBefore(halo, g.firstChild);
       }
-      const asset = assets().find(a => a.id === item.asset), texture = assets().find(a => a.id === item.texture);
+      const asset = item.asset && assets().find(a => a.id === item.asset);
+      const texture = item.texture && assets().find(a => a.id === item.texture);
       if (texture && item.kind !== 'art' && item.texture_tile > 0) {
         // Tiled on the sheet's own grid (world/map_objects.py tiled_art): the
         // pattern's space is the sheet, carried into the object's frame.
@@ -1048,6 +1068,7 @@
       // view's width and height beyond it on every side.
       const count = ghostItems.length + [...byLayer.values()].reduce((sum, list) => sum + list.length, 0);
       picks = null;
+      pickScale = pixelScale;
       const view = count > CULL_FROM ? viewWindow(stage, rect, height) : null;
       culled = null;
       let near = null;
@@ -1251,6 +1272,7 @@
         const port = stage.parentElement, portBox = port.getBoundingClientRect();
         const matrix = stage.getScreenCTM();
         if (!matrix || !matrix.a) return null;
+        pickScale = matrix.a;
         const scale = matrix.a * ratio;
         const left = matrix.e - portBox.left - port.clientLeft + port.scrollLeft;
         const top = matrix.f - portBox.top - port.clientTop + port.scrollTop;
@@ -1288,7 +1310,8 @@
           live.push(group);
         }
         tiles.start({
-          stage, height, scale, grid: spatial.index, rank, fixed, paint, holder,
+          stage, height, scale, moving: Boolean(drag?.before || transformDrag),
+          grid: spatial.index, reach: spatialTools.reach, rank, fixed, paint, holder,
           context: JSON.stringify([pixelScale, flags, shownLayers, clipMasks(), spec.color, windowsGlow(), assets().map(artTools.fingerprint)]),
           assets: new Map([...artDefs.children].map(node => [node.id.slice('editor-art-'.length), node])),
           build(root, defs, items, paintImage) {
@@ -1423,6 +1446,19 @@
         drawSnapGuides(stage);
       });
       sheet.end();
+      drawings.set(stage, {
+        ids() {
+          if (!picks) return [...drawn.keys()];
+          const onPaper = tiles.drawnIds();
+          return [...picks.keys()].filter(id => onPaper.has(id) || drawn.has(id));
+        },
+        at: objectsAt,
+        layer: id => objects().find(item => item.id === id)?.layer,
+        pick(x,y) {
+          const item = picks && objectsAt(x,y)[0];
+          if (item) return {id:item.id, name:item.name, outline:spatialTools.corners(item,height)};
+        }
+      });
       if(drag?.vertex===null)drag.overlayOrigin={...drag.items.values().next().value};
       if (background && backgroundSettings !== JSON.stringify(backdropOptions())) {
         node('render-object-bg-status').textContent = uiText('Map settings changed. Reload the background to update it.');
@@ -4076,19 +4112,15 @@
       let id = event.target.closest('[data-object-id]')?.dataset.objectId;
       if (!id && picks) {
         const {x,y} = transformPoint(event);
-        let front = -1;
-        for (const key of spatial.index.point(x,y)) {
-          const pick = picks.get(key);
-          if (pick && pick.order > front && spatialTools.hits(pick.item,x,y,canvasHeight())) {
-            id = key;
-            front = pick.order;
-          }
-        }
+        id = objectsAt(x,y)[0]?.id;
       }
       if (!id) {
         // A drag across empty paper draws a box; what it meets is selected.
         if (tool === 'select') {
           const at = {x: p.x * 10, y: p.y * yScale()};
+          // The box moves over the previous selection. Its release or
+          // cancellation always draws and queues the final set of tiles.
+          tiles?.pause();
           boxSelect = {id: event.pointerId, start: at, end: at, extend: event.shiftKey || node('render-object-multi').checked};
           canvas().setPointerCapture(event.pointerId);
         }
@@ -4169,6 +4201,7 @@
       }
       if (!drag || drag.id !== event.pointerId) return;
       if (!drag.before) {
+        tiles?.flush();
         drag.before = snapshot();
       }
       if (drag.vertex !== null) {
@@ -5343,6 +5376,7 @@
     }
 
     function dispose() {
+      drawings.delete(canvas());
       transformDrag = null;
       maskDrag = null; layerMaskDrag = null; lightDrag = null;
       artworkLibrary?.dispose(); artworkLibrary = null;
@@ -5421,5 +5455,5 @@
       resetHistory() { undo.length = redo.length = 0; signature = null; }, dispose};
   }
 
-  return {validate, validateLayers, validateGroups, compositeChain, groupState, layeredObjects, fieldRefusal, DEFAULT_LAYERS, MAX_LAYERS, create, CAPTION_PATH_KINDS, MAX_OBJECTS, PAGE_SIZE};
+  return {validate, validateLayers, validateGroups, debug, pick, compositeChain, groupState, layeredObjects, fieldRefusal, DEFAULT_LAYERS, MAX_LAYERS, create, CAPTION_PATH_KINDS, MAX_OBJECTS, PAGE_SIZE};
 }));

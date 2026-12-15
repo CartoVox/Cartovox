@@ -10,7 +10,9 @@
     const node = id => port.ownerDocument.getElementById(id);
     const canvas = node('render-object-canvas');
     function geometry() {
-      const sheet = canvas.getBoundingClientRect(), frame = port.getBoundingClientRect();
+      const frame = port.getBoundingClientRect(), m = canvas.getScreenCTM?.();
+      if (m?.a) return {x:m.e - frame.left, y:m.f - frame.top, scale:m.a};
+      const sheet = canvas.getBoundingClientRect();
       return {x: sheet.left - frame.left, y: sheet.top - frame.top, scale: sheet.width / 1000};
     }
     // Chromium rounds scroll positions to physical pixels. Carry fractions
@@ -46,8 +48,12 @@
         const [sx, sy] = camera.toScreen([x, y]), rect = port.getBoundingClientRect();
         const element = port.ownerDocument.elementFromPoint(rect.left + sx, rect.top + sy);
         const object = element?.closest('[data-object-id]');
-        if (!object || !canvas.contains(object)) return null;
         const api = globalThis.CartoVoxCanvas;
+        if (!object || !canvas.contains(object)) {
+          if (!canvas.contains(element)) return null;
+          const item = globalThis.AtlasRenderObjects?.pick(canvas,x,y);
+          return item ? api.hitShape(item.id, 'object', item.name, item.outline) : null;
+        }
         const outline = api.svgOutline(object.querySelector(':scope > g') || object, camera, rect);
         return api.hitShape(object.dataset.objectId, 'object', object.querySelector('title')?.textContent, outline);
       },

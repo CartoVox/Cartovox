@@ -4,24 +4,12 @@ import os
 
 import pytest
 
-from test_art_capacity_flow import open_scene
 from test_scene_capacity import capacity_appearance
-from test_scene_capacity_flow import load_recipe, percentile
+from test_scene_capacity_flow import load_recipe, percentile, open_capacity_scene
 
 pytestmark = pytest.mark.e2e
 FRAME_MS = 16.7
 SLACK = float(os.environ.get('CARTOVOX_PERF_SLACK', '2'))
-
-
-def settle_library(page):
-    # WebKit reports leaving during the Library's warm fetch as a page
-    # error. Let it finish before navigating. Polling can keep the tab busy.
-    from playwright.sync_api import TimeoutError
-    if page.context.browser.browser_type.name == 'webkit':
-        try:
-            page.wait_for_load_state('networkidle', timeout=2500)
-        except TimeoutError:
-            pass
 
 
 # The audit's four-second circuit. At 100% the square sheet fits in
@@ -57,8 +45,7 @@ SCROLL = r"""async () => {
 @pytest.mark.solo
 @pytest.mark.parametrize('count', [2500, 4500])
 def test_crowded_scene_scroll_frames(atlas_page, tmp_path, count):
-    settle_library(atlas_page.page)
-    page = open_scene(atlas_page)
+    page = open_capacity_scene(atlas_page)
     load_recipe(page, tmp_path, capacity_appearance(count, assets=40))
     page.wait_for_function("n => parseInt(document.querySelector('#render-object-count').textContent) === n", arg=count)
     atlas_page.context.tracing.stop()
@@ -112,12 +99,11 @@ def test_tiles_match_the_vector_drawing(atlas_page, tmp_path, kind):
                   'objects': [dict(item, id=f'copy{n}-{i}', stair_to='')
                               for n in range(1 + 1000 // len(objects)) for i, item in enumerate(objects)]}
     page = atlas_page.page
-    settle_library(page)
     shots = {}
     for renderer in ('tiles', 'svg'):
         if renderer == 'svg':
             page.route('**/render-tiles.js*', lambda route: route.fulfill(content_type='application/javascript', body=''))
-        open_scene(atlas_page)
+        open_capacity_scene(atlas_page)
         load_recipe(page, tmp_path, recipe)
         for zoom in (1, 4):
             page.locator('#render-object-zoom').select_option(str(zoom))

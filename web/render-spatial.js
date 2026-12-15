@@ -35,8 +35,49 @@
   function reach(item,height){
     const pad=2*Number(item.width||0)+Math.max(Math.abs(item.shadow_x||0),Math.abs(item.shadow_y||0))
       +4*Number(item.shadow_blur||0)+4*Number(item.blur||0)+2;
-    return boxOf(corners(item,height,REACH),pad);
+    return boxOf(corners(item,height,item.kind==='window'?3.4:REACH),pad);
   }
+  // Static artwork has no DOM hit rectangle. Work in the object's frame
+  // for containment, but measure stroke distance in sheet units: a local
+  // tolerance would stretch with the aspect ratio and shear.
+  function hitInk(item,x,y,height,tolerance,paths){
+    const point=transforms.toLocal(item,{x,y},height);
+    if(item.kind==='art')return Math.abs(point[0])<=1&&Math.abs(point[1])<=1;
+    const limit=Math.max(tolerance,(item.width||0)/2)**2;
+    function near(a,b){
+      const dx=b.x-a.x,dy=b.y-a.y;
+      const u=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy||1)));
+      return (x-a.x-u*dx)**2+(y-a.y-u*dy)**2<=limit;
+    }
+    if(item.rings?.length){
+      return curves.ringSamples(item).reduce((inside,ring)=>inside!==curves.insideRing(point,ring),false);
+    }
+    for(const path of paths(item)){
+      const points=item.handles?.length?curves.sample(item,Math.min(item.points.length*32+1,2049)):path.points;
+      if(!points.length)continue;
+      if(path.closed&&curves.insideRing(point,points))return true;
+      if(path.closed&&path.fill&&item.fill!=='none'&&!item.width)continue;
+      let previous=transforms.toSheet(item,points[path.closed?points.length-1:0],height);
+      for(let i=path.closed?0:1;i<points.length;i++){
+        const next=transforms.toSheet(item,points[i],height);
+        if(near(previous,next))return true;
+        previous=next;
+      }
+    }
+    return false;
+  }
+
+  // A point can meet several layers. Keep the frontmost item first even
+  // after a drag has removed and reinserted it in the grid.
+  function inkAt(index,picks,x,y,tolerance,paths){
+    const found=[];
+    for(const id of index.search({left:x-tolerance,right:x+tolerance,top:y-tolerance,bottom:y+tolerance})){
+      const pick=picks.get(id);
+      if(pick&&hitInk(pick.item,x,y,index.height,tolerance,paths))found.push(pick);
+    }
+    return found.sort((a,b)=>b.order-a.order).map(pick=>pick.item);
+  }
+
   /* Whether a sheet point falls on the object's pick target. */
   function hits(item,x,y,height){
     const [u,v]=transforms.toLocal(item,{x,y},height);
@@ -123,5 +164,5 @@
     }
     return {sync,get index(){return index;}};
   }
-  return {HIT,REACH,corners,boxOf,reach,hits,meets,overlaps,grid,tracker};
+  return {HIT,REACH,corners,boxOf,reach,hits,hitInk,inkAt,meets,overlaps,grid,tracker};
 }));
