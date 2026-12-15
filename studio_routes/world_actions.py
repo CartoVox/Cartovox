@@ -1966,6 +1966,25 @@ def post_region_world_candidates(_world_id: str, world_dir: str, body: Body,
 
 from studio_routes.city_world import post_city_ground, post_city_names  # noqa: E402
 
+def post_river_service_preview(_world_id: str, world_dir: str, body: Body,
+                               _context: Context) -> JsonResponse:
+    """Preview an ordered navigable river-service path between two landings."""
+    from world.river_service import preview_river_service
+
+    try:
+        payload = preview_river_service(
+            world_dir,
+            body.get("origin"),
+            body.get("destination"),
+            direction=str(body.get("direction") or "both"),
+        )
+        return JsonResponse(payload)
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 WORLD_ACTION_ROUTES = (
     # A city's names in its place's tongue, and its ground read again (world/city_world.py).
     _world_route("/api/worlds/{world_id}/city-names", "city-names", post_city_names),
@@ -2079,6 +2098,8 @@ WORLD_ACTION_ROUTES = (
                  "river-pick", post_river_pick),
     _world_route("/api/worlds/{world_id}/river-source-trace",
                  "river-source-trace", post_river_source_trace),
+    _world_route("/api/worlds/{world_id}/river-services/preview",
+                 "river-services/preview", post_river_service_preview),
     _world_route("/api/worlds/{world_id}/lake-suggestions",
                  "lake-suggestions", post_lake_suggestions),
     _world_route("/api/worlds/{world_id}/sculpt-levels", "sculpt-levels",

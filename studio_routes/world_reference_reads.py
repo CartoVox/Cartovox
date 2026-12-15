@@ -775,6 +775,19 @@ def get_river_source_field(_world_id: str, world_dir: str, _query: Query,
         return JsonResponse(error_body(exc), 400)
 
 
+def get_river_services_navigable(_world_id: str, world_dir: str, _query: Query,
+                                 _params: Mapping[str, str]) -> JsonResponse:
+    """Only navigable river reaches and eligible settlement landings for river services."""
+    from world.river_service import navigable_reaches_geojson
+
+    try:
+        return JsonResponse(navigable_reaches_geojson(world_dir))
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 def get_waterworks(_world_id: str, world_dir: str, _query: Query,
                    _params: Mapping[str, str]) -> JsonResponse:
     """What the last build made of each canal and dam the author drew: the

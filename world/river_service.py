@@ -1233,3 +1233,103 @@ def navigable_reaches_geojson(world_dir: str) -> dict[str, Any]:
             "max_gradient": network.thresholds.max_gradient,
         },
     }
+
+
+def _resolve_preview_endpoint(network: RiverNetwork, raw: Any,
+                              max_landing_cells: int = DEFAULT_LANDING_CELLS) -> Any:
+    """Resolve a preview endpoint given as a settlement role, [lon, lat], or {lon, lat, role}."""
+    if isinstance(raw, str):
+        return raw.strip()
+    if isinstance(raw, Mapping):
+        if raw.get("role"):
+            return str(raw["role"]).strip()
+        if "row" in raw and "col" in raw:
+            return (int(raw["row"]), int(raw["col"]))
+        if "lon" in raw and "lat" in raw:
+            lon, lat = float(raw["lon"]), float(raw["lat"])
+        else:
+            return None
+    elif isinstance(raw, (list, tuple)) and len(raw) >= 2:
+        lon, lat = float(raw[0]), float(raw[1])
+    else:
+        return None
+    if not (math.isfinite(lon) and math.isfinite(lat)):
+        return None
+    h, w = network.h, network.w
+    row = int(min(max((90.0 - lat) / 180.0 * h, 0), h - 1))
+    col = int(((lon + 180.0) / 360.0 * w) % w)
+    # Snap to nearest settlement landing within reach if one exists.
+    best_role = None
+    best_dist = max_landing_cells + 1
+    for role, pcell in sorted(network.places.items()):
+        dist = _chebyshev_distance((row, col), (int(pcell[0]), int(pcell[1])),
+                                   h, w, network.wraps_x, network.wraps_y)
+        if dist < best_dist:
+            best_dist = dist
+            best_role = role
+    if best_role is not None:
+        return best_role
+    return (row, col)
+
+
+def preview_river_service(
+    world_dir: str,
+    origin: Any,
+    destination: Any,
+    *,
+    direction: str = "both",
+    max_landing_cells: int = DEFAULT_LANDING_CELLS,
+) -> dict[str, Any]:
+    """Preview a river service between two landings (roles or [lon, lat]) for the Route tool."""
+    from .line_geometry import cell_centres
+
+    network = load_river_network(world_dir)
+    root = Path(world_dir)
+    summary = read_shared_json(str(root / "world_summary.json"), {}) or {}
+    city_names = (summary.get("names") or {}).get("cities") or {}
+
+    orig = _resolve_preview_endpoint(network, origin, max_landing_cells=max_landing_cells)
+    dest = _resolve_preview_endpoint(network, destination, max_landing_cells=max_landing_cells)
+    if orig is None or dest is None:
+        return {
+            "ok": False,
+            "reason": "unknown_landing",
+            "detail": "Choose two landings on a navigable river.",
+            "reaches": [],
+            "reach_directions": [],
+            "direction": str(direction or "both"),
+            "landings": [None, None],
+            "landing_names": ["", ""],
+            "coordinates": [],
+            "length_km": 0.0,
+            "forward_days": 0.0,
+            "reverse_days": 0.0,
+        }
+    res = find_river_service_path(network, orig, dest,
+                                  max_landing_cells=max_landing_cells,
+                                  direction=str(direction or "both"))
+    coords: list[list[float]] = []
+    if res.ok and res.cells:
+        pts = cell_centres(network.grid, np.asarray(res.cells, dtype=float))
+        coords = [[round(float(p[0]), 5), round(float(p[1]), 5)] for p in pts]
+    landings = [res.landings[0], res.landings[1]]
+    landing_names = [city_names.get(r) or r or "" for r in landings]
+    return {
+        "ok": res.ok,
+        "reason": res.reason,
+        "detail": res.detail,
+        "reaches": list(res.reaches),
+        "reach_directions": list(res.reach_directions),
+        "direction": res.direction,
+        "landings": landings,
+        "landing_names": landing_names,
+        "coordinates": coords,
+        "length_km": round(float(res.length_km), 1),
+        "forward_days": round(float(res.forward_days), 1),
+        "reverse_days": round(float(res.reverse_days), 1),
+        "downstream_days": round(float(res.downstream_days), 1),
+        "upstream_days": round(float(res.upstream_days), 1),
+        "min_width_m": round(float(res.min_width_m), 1),
+        "max_gradient": round(float(res.max_gradient), 6),
+        "min_discharge_m3s": round(float(res.min_discharge_m3s), 1),
+    }
