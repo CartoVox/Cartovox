@@ -97,6 +97,9 @@ def small_grid(monkeypatch):
 @pytest.mark.viewports('desktop', reason='One complete build and reopen on the diagnostic grid')
 def test_moving_a_single_cell_survives_build_and_reopen(atlas_page, atlas_server, candidate_grid, small_grid):
     import json
+    import numpy as np
+    from world.candidate_strait import _registered_view
+
     page, _ = candidate_grid
     choose_fourth(page)
     page.locator('#btn-create-to-choose').click()
@@ -121,7 +124,23 @@ def test_moving_a_single_cell_survives_build_and_reopen(atlas_page, atlas_server
     page.wait_for_function("state.candidateShapes?.[0]?.draft.operations.length === 1")
     edit, = _draft(page)
     assert edit['kind'] == 'move' and edit['destination'][0] % 5000000 == 0
+    # Paint a broad land bridge across the centre, then cut through it.
+    # The entire comparison box lies inside the painted area, so no
+    # unprotected coast has to survive natural erosion pixel for pixel.
+    for tool, radius, path in [('add', 2200, [(-20, 0), (20, 0)]),
+                               ('erase', 350, [(0, -35), (0, 35)])]:
+        page.locator('#shape-tool').select_option(tool)
+        page.locator('#shape-radius').fill(str(radius))
+        page.locator('#shape-hard').fill('100')
+        for lon, lat in path:
+            page.locator('#shape-x').fill(str(lon))
+            page.locator('#shape-y').fill(str(lat))
+            page.locator('#shape-point').click()
+        page.locator('#shape-finish').click()
+        _ready(page)
     page.locator('#shape-accept').click()
+    inspection = _inspect_crossing(page)
+    assert not inspection['build']['water']['west_east']
     with page.expect_response('**/api/generate', timeout=60000) as result:
         page.locator('#btn-generate-full').click()
     body = result.value.request.post_data_json
@@ -137,6 +156,10 @@ def test_moving_a_single_cell_survives_build_and_reopen(atlas_page, atlas_server
     folder = atlas_server.data_root / 'worlds' / world
     saved = json.loads((folder / 'candidate_shape.json').read_text())
     assert saved['shape'] == shape
+    with np.load(folder / 'world_data.npz', allow_pickle=False) as data:
+        reopened = _registered_view(data['land'].astype(bool), inspection['box'], 0)
+    assert reopened['water'] == inspection['build']['water']
+    assert reopened['picture'] == inspection['build']['picture']
     assert saved['result']['protected_cells'] and not saved['result']['lost_cells']
 
 
@@ -179,6 +202,10 @@ def test_single_stroke_wraps_and_the_passage_uses_edited_water(atlas_page, candi
     assert len(_draft(page)) == 3
     page.locator('#shape-accept').click()
     expect(page.locator('#shape-build-image')).to_be_visible()
+    _inspect_crossing(page)
+
+
+def _inspect_crossing(page):
     page.locator('#btn-inspect-candidate-strait').click(timeout=60000)
     bounds = page.locator('#candidate-strait-map').bounding_box()
     page.mouse.move(bounds['x']+.47*bounds['width'], bounds['y']+.43*bounds['height'])
@@ -189,9 +216,12 @@ def test_single_stroke_wraps_and_the_passage_uses_edited_water(atlas_page, candi
         page.locator('#candidate-strait-compare').click()
     assert answer.value.ok
     assert len(answer.value.request.post_data_json['candidate_shape']['operations']) == 3
-    native = answer.value.json()['build']
+    reply = answer.value.json()
+    native = reply['build']
     assert native['resolution'] == [180, 90]
     assert native['water']['north_south']
+    page.locator('#candidate-strait-close').click()
+    return reply
 
 
 @pytest.mark.viewports('minimum', reason='Fit both tool sets in translated desktop controls')
@@ -259,3 +289,58 @@ def test_numeric_copy_and_delete_are_separate_reversible_changes(candidate_grid,
     page.locator('#shape-inspect').click()
     expect(page.locator('#shape-panel')).to_be_hidden()
     page.locator('#shape-close').click()
+
+
+@pytest.mark.viewports('minimum', reason='Review a coast at a different build size in the smallest window')
+def test_keyboard_island_grows_and_is_reviewed_on_a_new_grid(candidate_grid, small_grid, monkeypatch):
+    from dataclasses import replace
+    from world import candidate_ground
+
+    effective = candidate_ground.effective_grid
+
+    def resize(spec, *args, **kwargs):
+        cfg, adjustments = effective(spec, *args, **kwargs)
+        if spec.tier == 'quick':
+            cfg = replace(cfg, width=200, height=100)
+        return cfg, adjustments
+
+    monkeypatch.setattr(candidate_ground, 'effective_grid', resize)
+    page, _ = candidate_grid
+    choose_fourth(page)
+    page.locator('#btn-create-to-choose').click()
+    page.locator('.create-make-option:has(#create-make-sketch)').click()
+    page.locator('#btn-build-shape').click()
+    _ready(page)
+    canvas = page.locator('#shape-map')
+
+    def paint(tool, radius, steps):
+        page.locator('#shape-tool').select_option(tool)
+        page.locator('#shape-radius').fill(str(radius))
+        page.locator('#shape-hard').fill('100')
+        page.locator('#shape-x').fill('0')
+        page.locator('#shape-y').fill('0')
+        canvas.press('Space')
+        for _ in range(steps):
+            canvas.press('ArrowRight')
+        if steps:
+            canvas.press('Space')
+        with page.expect_response(lambda response: response.url.endswith('/api/preview/shape')
+                                  and response.request.post_data_json['action'] == 'open') as reply:
+            canvas.press('Enter')
+        _ready(page)
+        return reply.value.json()['total']
+
+    sea = paint('erase', 2500, 0)
+    assert paint('add', 400, 0) == sea + 1
+    assert paint('add', 240, 5) == sea + 1
+    assert paint('erase', 500, 5) == sea
+    assert len(_draft(page)) == 4
+    page.locator('#shape-accept').click()
+    page.locator('.create-make-option:has(#create-make-quick)').click()
+    expect(page.locator('#btn-build-shape')).to_have_text('Review changes')
+    page.locator('#btn-build-shape').click()
+    _ready(page)
+    expect(page.locator('#shape-size')).to_have_text('200 × 100')
+    expect(page.locator('#shape-status')).to_contain_text('Review the matched pieces')
+    page.locator('#shape-accept').click()
+    assert page.evaluate('state.candidateShapes.at(-1).accepted.frame.width') == 200
