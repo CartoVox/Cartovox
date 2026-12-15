@@ -17,6 +17,7 @@ import numpy as np
 from PIL import Image
 
 from . import candidate_ground
+from .candidate_build import accept, compile_lines
 from .candidate_selection import Selection, selection
 from .candidate_transforms import Conflict, operations
 from .sphere import Grid
@@ -302,7 +303,6 @@ def _request(body):
         source, spec = recipe(body["recipe"])
         history = body.get("history")
         parsed = _history(history, source)
-        from .candidate_build import accept
         if body.get("rivers") is not None and history is None:
             raise ValueError("history")
         accepted = accept(history, revision, body.get("rivers"))
@@ -366,7 +366,6 @@ def _prepare_view(session, token, tag, source, spec, base, history, parsed, acce
             current = _render(base, history, parsed)
             result = current.read({}, opening=True)
             if accepted:
-                from .candidate_build import compile_lines
                 compile_lines(accepted.get("rivers"), current.base.grid, current.index)
                 result["candidate_shape"] = accepted
             with _lock:

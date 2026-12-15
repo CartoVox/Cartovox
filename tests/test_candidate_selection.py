@@ -247,9 +247,18 @@ def test_plate_overlay_and_brush_report_undo_on_native_candidate():
     assert changed.status == 200
     assert changed.body["reports"][0]["core_cells"] > 10
     assert changed.body["plate_transport"]["flooded"] > 0
-    restored = _call(dict(first, history=dict(history, operations=[]), revision=3)).body
-    assert "plate_transport" not in restored and _call(dict(read, revision=3)).body["tile"] == tile
-    assert _call(dict(action="close", session=first["session"], revision=4)).status == 200
+    # Exercise the route's re-acceptance after rematching, even when both
+    # size settings resolve to identical cells. Bind the new revision.
+    base = shape._views[(first["session"], 2)].base
+    with patch.object(shape, "_prepare", return_value=base):
+        reviewed = _call(dict(first, history=history, revision=3, previous_grid={"tier": "sketch"}))
+    assert reviewed.status == 200
+    assert reviewed.body["candidate_shape"]["revision"] == 3
+    from world.candidate_build import accept
+    assert reviewed.body["candidate_shape"] == accept(history, 3)
+    restored = _call(dict(first, history=dict(history, operations=[]), revision=4)).body
+    assert "plate_transport" not in restored and _call(dict(read, revision=4)).body["tile"] == tile
+    assert _call(dict(action="close", session=first["session"], revision=5)).status == 200
 
 
 def test_tier_review_matches_ids_and_registered_longitudes_without_mutating_the_draft():
