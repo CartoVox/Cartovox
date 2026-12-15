@@ -185,8 +185,17 @@ def test_one_undo_takes_a_starter_back_and_a_town_scene_offers_none(atlas_page):
     page.locator('#city-scene-save').click()
     page.locator('#city-scene-open').wait_for(state='visible', timeout=60_000)
     href = page.locator('#city-scene-open').get_attribute('href')
-    with navigating(atlas_page):
+    held = []
+    composition = '**/api/scenes/*/map-documents?id=composition'
+    page.route(composition, lambda route: held.append(route), times=1)
+    with navigating(atlas_page), page.expect_request(composition):
         page.goto(atlas_page.server.url.rstrip('/') + href)
+    try:
+        page.evaluate('() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
+        assert page.locator('#scene-editor').get_attribute('aria-busy') == 'true'
+        assert page.locator('#scene-loading').is_visible()
+    finally:
+        held[0].continue_()
     page.locator('#scene-status').get_by_text('Fortstad is ready to edit.', exact=False).wait_for(timeout=60_000)
     assert page.evaluate("() => Boolean(CartoVoxSceneStudio.payload().appearance.reference?.data)")
     assert page.locator('#scene-quick-start').is_hidden()

@@ -1514,7 +1514,10 @@
         obliqueCamera?.init();
         setupTasks(panel);
         listen(doc.defaultView, 'atlas:interface-language-changed', sayAgain, { capture: true });
-        listen(panel, 'toggle', () => {
+        // Scene Studio already awaits open() for each document. A second
+        // open from the details toggle would supersede that promise and
+        // mark the desk ready before the saved composition had arrived.
+        if (!context.sceneOnly) listen(panel, 'toggle', () => {
           if (panel.open) open();
           // Render Studio closing takes its stage with it.
           else { closePreviewStage(false); stageDismissed = false; }
