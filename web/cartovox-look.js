@@ -40,15 +40,15 @@
   }
   async function load() {
     async function readJSON(path) {
-      const res = await fetch('/looks/'+path+'.json');
+      const res = await fetch('/looks/'+path);
       if (!res.ok) throw Error(path);
       return res.json();
     }
-    const index = await readJSON('index'), data = {formulas:await readJSON('_formulas')};
+    const index = await readJSON('index.json'), data = {formulas:await readJSON('_formulas.json')};
     await Promise.all(Object.keys(groups).map(async group => {
       data[group] = await Promise.all(index[group].map(id => {
         if (!valid(id)) throw TypeError(group);
-        return readJSON((group === 'looks' ? '' : group+'/')+id);
+        return readJSON((group === 'looks' ? '' : group+'/')+id+'.json');
       }));
     }));
     register(data);
