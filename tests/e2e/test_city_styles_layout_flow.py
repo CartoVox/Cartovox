@@ -251,3 +251,50 @@ def test_a_town_keeps_its_culture_and_names_until_cleared(atlas_page):
     header = page.evaluate(f'{BUILDER}.state.doc.header')
     assert 'culture' not in header['recipe']['settlement']
     assert '~south-asian' not in header['style']['palette'] and 'forms' not in header['style']
+
+
+@pytest.mark.viewports('desktop', 'laptop', 'minimum', reason='the layout defaults and placement palette must fit the settings column')
+def test_town_layout_and_placements_survive_reopening(atlas_page):
+    from test_city_builder_flow import tiles_settled
+    from test_city_builder_tools import idle, view_box
+
+    page = _open(atlas_page)
+    page.locator('#city-population-presets').get_by_text('Weiler', exact=True).click()
+    expect(page.locator('#city-population')).to_have_value('150')
+    page.locator('#city-layout summary').click()
+    choices = dict(inside='avenues', outside='mixed', square='octagon', roads='6',
+                   blocks='small', density='loose', buildings='round-hut', gardens='more',
+                   greenery='more', paving='cobbles', steps='off', scenery='few')
+    assert page.locator('#city-layout select').evaluate_all("els => els.every(e => !e.value)")
+    for key, value in choices.items():
+        page.locator('#city-layout-' + key).select_option(value)
+    if page.viewport_size['width'] == 960:
+        for lang in ['en', 'es', 'fr', 'pt', 'pl', 'de']:
+            page.evaluate('lang => window.__atlasInterfaceLanguage.set(lang)', lang)
+            assert not scan(page), format_rows(scan(page))
+    page.locator('#city-layout summary').scroll_into_view_if_needed()
+    assert not scan(page), format_rows(scan(page))
+    _generate(page, 'castle-town', 'Lindenfels')
+    tiles_settled(page)
+    city_settings(page, False)
+    page.locator('body').press('l')
+    palette = page.locator('#city-tool-options')
+    palette.locator('[data-value=stadium]').click()
+    assert not scan(page), format_rows(scan(page))
+    _, x, y = view_box(page)
+    page.mouse.click(x + 65, y - 60)
+    header = f'{BUILDER}.state.doc.header'
+    page.wait_for_function(f"{header}.plan.squares.some(s=>s.kind==='stadium')")
+    idle(page)
+    city_settings(page)
+    page.locator('#city-save').click()
+    page.wait_for_function(f'{header}.id.startsWith("city_") && !{BUILDER}.state.busy')
+    saved = page.evaluate(f'{header}.id')
+    with navigating(atlas_page):
+        page.goto(atlas_page.server.url.rstrip('/') + f'/city-builder.html?city={saved}')
+    _read_plan(page, 'castle-town')
+    assert page.evaluate(f'{header}.recipe.settlement.layoutOptions') == choices
+    assert page.evaluate(f"{header}.plan.squares.some(s=>s.kind==='stadium')")
+    city_settings(page)
+    for key, value in choices.items():
+        expect(page.locator('#city-layout-' + key)).to_have_value(value)

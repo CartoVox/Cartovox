@@ -8,7 +8,9 @@ export function layoutControls(box,t){
   text.dataset.i18n=label;text.textContent=t(label);
   const select=document.createElement('select');
   select.id='city-layout-'+key;
-  for(const [value,name] of Object.entries({'':'Automatic',...choices})){
+  // Integer keys enumerate first in an object. Always put Automatic
+  // before the explicit road count, including zero.
+  for(const [value,name] of [['','Automatic'],...Object.entries(choices)]){
    const numeric=key==='roads'&&value!=='';
    const option=new Option(numeric?name:t(name),value);
    if(!numeric)option.dataset.i18n=name;

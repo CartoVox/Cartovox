@@ -71,7 +71,8 @@ export function createLandmarkTool(ctx){
   cancel(){return false;},
   options(){
    const box=document.createDocumentFragment();
-   box.append(ui.choices(PLACES.map(k=>({id:k.id,label:`${k.glyph} ${t(k.label)}`})),settings.landmarkKind,value=>{settings.landmarkKind=value;},{label:t('Landmark'),cls:'city-choices city-palette'}));
+   box.append(ui.choices(PLACES.map(k=>({id:k.id,label:`${k.glyph} ${t(k.label)}`,
+    title:t('Place {landmark}',{landmark:t(k.label)})})),settings.landmarkKind,value=>{settings.landmarkKind=value;},{label:t('Landmark'),cls:'city-choices city-palette'}));
    return box;
   },
  };
