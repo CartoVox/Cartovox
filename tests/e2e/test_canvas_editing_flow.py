@@ -1,6 +1,7 @@
 """Shared city and scene editing, using both sizes of drawing desk."""
 import pytest
-from test_city_builder_tools import BUILDER, INTENT, generate, open_builder, view_box, idle
+from test_city_builder_flow import tiles_settled
+from test_city_builder_tools import BUILDER, INTENT, generate, idle, open_builder, view_box
 from test_scene_editor_desk_flow import _open_scene
 
 pytestmark = [pytest.mark.e2e, pytest.mark.viewports('desktop', 'minimum')]
@@ -13,7 +14,9 @@ def city(atlas_page, people=3000):
 
 
 def drag(page, element, dx, dy):
-    box = element.bounding_box()
+    # Naming can replace the overlay between resolving a handle and asking
+    # Playwright for its box. Measure the current SVG grip in one page call.
+    box = element.evaluate('el => el.getBoundingClientRect().toJSON()')
     x, y = box['x'] + box['width']/2, box['y'] + box['height']/2
     page.mouse.move(x, y)
     page.keyboard.down('Alt')
@@ -43,6 +46,7 @@ def test_city_handles_adopt_a_plan_and_resize_a_square(atlas_page):
     page.wait_for_function(f"{INTENT}.plazas.length === 1")
     idle(page)
     page.locator('body').press('v')
+    tiles_settled(page)
     before = page.evaluate(f'{INTENT}.plazas[0].size')
     drag(page, page.locator('[data-handle^="plazas:"]').first, -22, -18)
     page.wait_for_function(f"{INTENT}.plazas[0].size !== {before}")
@@ -52,7 +56,6 @@ def test_city_handles_adopt_a_plan_and_resize_a_square(atlas_page):
 
 
 def test_layer_visibility_filters_city_tiles(atlas_page):
-    from test_city_builder_flow import tiles_settled
     page = city(atlas_page)
     tiles_settled(page)
     canvas = page.locator('#city-view canvas').first
@@ -208,10 +211,11 @@ def test_canvas_tools_and_shortcuts_fit_in_german(atlas_page, studio):
     assert controls.is_visible()
     assert all(word in controls.inner_text() for word in ('Minikarte', 'Kartenlineale', 'Zeichenebenen'))
     page.wait_for_function("document.querySelector('.canvas-minimap canvas').width !== 300", timeout=5000)
-    for panel in (controls, page.locator('#city-shortcuts' if studio == 'city' else '.canvas-shortcuts')):
-        assert panel.evaluate("p=>p.clientWidth > 0 && p.scrollWidth <= p.clientWidth + 1")
-        if panel is controls:
-            controls.locator('button').first.click()
+    fits = "p=>p.clientWidth > 0 && p.scrollWidth <= p.clientWidth + 1"
+    assert controls.evaluate(fits)
+    controls.locator('button').first.click()
+    panel = page.locator('#city-shortcuts' if studio == 'city' else '.canvas-shortcuts')
+    assert panel.evaluate(fits)
     assert 'Shift + F10' in panel.inner_text()
     page.keyboard.press('Escape')
     assert panel.is_hidden()
@@ -225,7 +229,6 @@ def test_dragging_a_planned_wall_keeps_its_circuit_undoable(atlas_page):
     idle(page)
     page.locator('body').press('v')
     page.evaluate(f"{BUILDER}.editor.select({{kind:'walls',id:{INTENT}.walls[0].id}})")
-    from test_city_builder_flow import tiles_settled
     tiles_settled(page)
     handles = page.locator('[data-handle^="walls:"]')
     assert 3 <= handles.count() < 100

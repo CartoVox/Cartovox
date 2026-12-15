@@ -479,3 +479,17 @@ const wall=move({circuit:p,gates:[[5,0]]},0,0,90);
 console.log(JSON.stringify([wall.gates,wall.circuit[0],move({point:[0,1]},2,3).point,
  move({polygon:p},4,5).polygon[2],move({points:p},0,0,90).points[1]]));
 """) == [[[10, 5]], [10, 0], [2, 4], [14, 15], [10, 10]]
+
+
+def test_gripping_one_dense_generated_wall_carries_samples_and_keeps_the_other_wall():
+    assert run("""
+const {vertexEdit}=await import('./web/city-tools-overlay.js');
+const ring=Array.from({length:100},(_,i)=>[100*Math.cos(i*Math.PI/50),100*Math.sin(i*Math.PI/50)]);
+const walls=['w-e1','w-e2'].map((id,i)=>({id,era:'e'+(i+1),ring}));
+const header={intent:{walls:[]},plan:{walls}};
+const command=vertexEdit(header,'walls','w-e1',0,[120,0],1);
+const [first,second]=command.commands.map(c=>c.item);
+console.log(JSON.stringify([command.type,first.id,first.circuit.length,first.circuit[0],
+ first.circuit[1][0]>ring[1][0],first.circuit.at(-1)[0]>ring.at(-1)[0],
+ first.circuit[50]===ring[50],second.id,second.circuit===ring,ring[0]]));
+""") == ['batch', 'w-e1', 100, [120, 0], True, True, True, 'w-e2', True, [100, 0]]
