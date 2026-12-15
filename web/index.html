@@ -871,33 +871,33 @@
          Resume the tutorial. -->
     <dialog id="candidate-shape" aria-labelledby="shape-title">
       <header>
-        <button type="button" id="shape-back" class="btn btn-ghost btn-sm" data-i18n="← Back" title="← Back" data-i18n-attrs="title" >← Back</button>
+        <button type="button" id="shape-back" class="btn btn-ghost btn-sm" data-i18n="← Back" title="Return to Candidates and keep this draft." data-i18n-attrs="title" >← Back</button>
         <h2 id="shape-title" data-i18n="Shape the starting world">Shape the starting world</h2>
-        <button type="button" id="shape-skip" class="btn btn-ghost btn-sm" data-i18n="Skip step" title="Skip step" data-i18n-attrs="title" hidden>Skip step</button>
-        <button type="button" id="shape-independent" class="btn btn-ghost btn-sm" data-i18n="Close guide" title="Close guide" data-i18n-attrs="title" hidden>Close guide</button>
-        <button type="button" id="shape-close" class="btn btn-ghost btn-sm" data-i18n="Close" title="Close" data-i18n-attrs="title" autofocus>Close</button>
+        <button type="button" id="shape-skip" class="btn btn-ghost btn-sm" data-i18n="Skip step" title="Advance the guide without leaving the editor." data-i18n-attrs="title" hidden>Skip step</button>
+        <button type="button" id="shape-independent" class="btn btn-ghost btn-sm" data-i18n="Close guide" title="Continue editing on your own." data-i18n-attrs="title" hidden>Close guide</button>
+        <button type="button" id="shape-close" class="btn btn-ghost btn-sm" data-i18n="Close" title="Keep this draft without changing which version will be built." data-i18n-attrs="title" autofocus>Close</button>
       </header>
       <div class="shape-tools">
-        <button type="button" id="shape-original" class="btn btn-ghost btn-sm" data-i18n="Original" title="Original" data-i18n-attrs="title" >Original</button>
-        <button type="button" id="shape-edited" class="btn btn-ghost btn-sm" data-i18n="Edited" title="Edited" data-i18n-attrs="title" >Edited</button>
-        <button type="button" id="shape-undo" class="btn btn-ghost btn-sm" data-i18n="Undo" title="Undo" data-i18n-attrs="title" >Undo</button>
-        <button type="button" id="shape-redo" class="btn btn-ghost btn-sm" data-i18n="Redo" title="Redo" data-i18n-attrs="title" >Redo</button>
-        <button type="button" id="shape-discard" class="btn btn-ghost btn-sm" data-i18n="Discard draft" title="Discard draft" data-i18n-attrs="title" >Discard draft</button>
-        <button type="button" id="shape-inspect" class="btn btn-ghost btn-sm" data-i18n="Details" title="Details" data-i18n-attrs="title" aria-controls="shape-panel" aria-expanded="true">Details</button>
+        <button type="button" id="shape-original" class="btn btn-ghost btn-sm" data-i18n="Original" title="View the starting ground without losing your edits." data-i18n-attrs="title" >Original</button>
+        <button type="button" id="shape-edited" class="btn btn-ghost btn-sm" data-i18n="Edited" title="Return to your working copy and resume editing." data-i18n-attrs="title" >Edited</button>
+        <button type="button" id="shape-undo" class="btn btn-ghost btn-sm" data-i18n="Undo" title="Reverse the last change to the ground." data-i18n-attrs="title" >Undo</button>
+        <button type="button" id="shape-redo" class="btn btn-ghost btn-sm" data-i18n="Redo" title="Restore the last change you undid." data-i18n-attrs="title" >Redo</button>
+        <button type="button" id="shape-discard" class="btn btn-ghost btn-sm" data-i18n="Discard draft" title="Drop changes since the last version accepted at this size." data-i18n-attrs="title" >Discard draft</button>
+        <button type="button" id="shape-inspect" class="btn btn-ghost btn-sm" data-i18n="Details" title="Show or hide the controls beside the map." data-i18n-attrs="title" aria-controls="shape-panel" aria-expanded="true">Details</button>
       </div>
       <div class="shape-navigation">
-        <select id="shape-tool" data-i18n-attrs="aria-label title" title="Shape the ground" aria-label="Shape the ground">
+        <select id="shape-tool" data-i18n-attrs="aria-label title" title="Move whole pieces or paint land and water." aria-label="Shape the ground">
           <option value="move" data-i18n="Move land">Move land</option>
           <option value="add" data-i18n="Add land">Add land</option>
           <option value="erase" data-i18n="Erase land">Erase land</option>
         </select>
-        <button type="button" id="shape-zoom-out" class="btn btn-ghost btn-sm" data-i18n="−" title="Zoom out" data-i18n-attrs="title" >−</button><button type="button" id="shape-zoom-in" class="btn btn-ghost btn-sm" data-i18n="+" title="Zoom in" data-i18n-attrs="title" >+</button><button type="button" id="shape-home" class="btn btn-ghost btn-sm" data-i18n="Reset view" title="Reset view" data-i18n-attrs="title" >Reset view</button>
-        <button type="button" id="shape-pan" class="btn btn-ghost btn-sm" data-i18n="Pan" title="Pan" data-i18n-attrs="title" >Pan</button><button type="button" id="shape-globe" class="btn btn-ghost btn-sm" data-i18n="Globe" title="Globe" data-i18n-attrs="title" >Globe</button><button type="button" id="shape-centre" class="btn btn-ghost btn-sm" data-i18n="Centre selection" title="Centre selection" data-i18n-attrs="title" >Centre selection</button>
+        <button type="button" id="shape-zoom-out" class="btn btn-ghost btn-sm" data-i18n="−" title="See more of the surrounding coast." data-i18n-attrs="title" >−</button><button type="button" id="shape-zoom-in" class="btn btn-ghost btn-sm" data-i18n="+" title="Look more closely at small islands and channels." data-i18n-attrs="title" >+</button><button type="button" id="shape-home" class="btn btn-ghost btn-sm" data-i18n="Reset view" title="Restore the starting view without changing the ground." data-i18n-attrs="title" >Reset view</button>
+        <button type="button" id="shape-pan" class="btn btn-ghost btn-sm" data-i18n="Pan" title="Drag or use the arrows to move the view without editing." data-i18n-attrs="title" >Pan</button><button type="button" id="shape-globe" class="btn btn-ghost btn-sm" data-i18n="Globe" title="Switch between the whole map and a view from space." data-i18n-attrs="title" >Globe</button><button type="button" id="shape-centre" class="btn btn-ghost btn-sm" data-i18n="Centre selection" title="Bring the first selected landmass into view." data-i18n-attrs="title" >Centre selection</button>
       </div>
       <div class="shape-stage">
         <div class="shape-viewport">
           <canvas id="shape-map" tabindex="0" role="application" data-i18n-attrs="aria-label title"
-                  aria-label="Shape the ground" title="Shape the ground"></canvas>
+                  aria-label="Shape the ground" title="Move with the arrows, mark brush points with Space and apply with Enter."></canvas>
         </div>
         <aside id="shape-panel">
           <strong id="shape-label"></strong>
@@ -905,35 +905,35 @@
           <section id="shape-draw" hidden>
             <p data-i18n="Drag to paint. Use arrows and Space to place points, then Enter to finish.">Drag to paint. Use arrows and Space to place points, then Enter to finish.</p>
             <fieldset id="shape-brush-fields">
-              <label><span data-i18n="Brush radius (km)">Brush radius (km)</span><input type="number" id="shape-radius" min="0.001" max="5000" value="150" step="any" title="Brush radius (km)" data-i18n-attrs="title"></label>
-              <label><span data-i18n="Height (m)">Height (m)</span><input type="number" id="shape-height" min="1" max="20000" value="500" step="1" title="Height (m)" data-i18n-attrs="title"></label>
-              <label><span data-i18n="Depth (m)">Depth (m)</span><input type="number" id="shape-depth" min="1" max="20000" value="300" step="1" title="Depth (m)" data-i18n-attrs="title"></label>
-              <label><span data-i18n="Hardness (%)">Hardness (%)</span><input type="number" id="shape-hard" min="0" max="100" value="50" step="any" title="Hardness (%)" data-i18n-attrs="title"></label>
+              <label><span data-i18n="Brush radius (km)">Brush radius (km)</span><input type="number" id="shape-radius" min="0.001" max="5000" value="150" step="any" title="Set the distance from the stroke centre to its edge." data-i18n-attrs="title"></label>
+              <label><span data-i18n="Height (m)">Height (m)</span><input type="number" id="shape-height" min="1" max="20000" value="500" step="1" title="Set how far new land rises above the sea." data-i18n-attrs="title"></label>
+              <label><span data-i18n="Depth (m)">Depth (m)</span><input type="number" id="shape-depth" min="1" max="20000" value="300" step="1" title="Set how far to cut below sea level." data-i18n-attrs="title"></label>
+              <label><span data-i18n="Hardness (%)">Hardness (%)</span><input type="number" id="shape-hard" min="0" max="100" value="50" step="any" title="Use a higher value for steeper edges." data-i18n-attrs="title"></label>
               <output id="shape-width"></output>
-              <label><span data-i18n="Longitude">Longitude</span><input type="number" id="shape-x" min="-180" max="180" value="0" step="any" title="Longitude" data-i18n-attrs="title"></label>
-              <label><span data-i18n="Latitude">Latitude</span><input type="number" id="shape-y" min="-90" max="90" value="0" step="any" title="Latitude" data-i18n-attrs="title"></label>
+              <label><span data-i18n="Longitude">Longitude</span><input type="number" id="shape-x" min="-180" max="180" value="0" step="any" title="Place the next point east or west of zero." data-i18n-attrs="title"></label>
+              <label><span data-i18n="Latitude">Latitude</span><input type="number" id="shape-y" min="-90" max="90" value="0" step="any" title="Place the next point north or south of the equator." data-i18n-attrs="title"></label>
               <div class="shape-row">
-                <button type="button" id="shape-point" class="btn btn-ghost btn-sm" data-i18n="Add point" title="Add point" data-i18n-attrs="title" >Add point</button><button type="button" id="shape-unpoint" class="btn btn-ghost btn-sm" data-i18n="Undo point" title="Undo point" data-i18n-attrs="title" >Undo point</button><button type="button" id="shape-finish" class="btn btn-ghost btn-sm" data-i18n="Apply stroke" title="Apply stroke" data-i18n-attrs="title" >Apply stroke</button>
+                <button type="button" id="shape-point" class="btn btn-ghost btn-sm" data-i18n="Add point" title="Extend the unfinished stroke to these coordinates." data-i18n-attrs="title" >Add point</button><button type="button" id="shape-unpoint" class="btn btn-ghost btn-sm" data-i18n="Undo point" title="Remove the last point from the unfinished stroke." data-i18n-attrs="title" >Undo point</button><button type="button" id="shape-finish" class="btn btn-ghost btn-sm" data-i18n="Apply stroke" title="Paint the entire path as one reversible change." data-i18n-attrs="title" >Apply stroke</button>
               </div>
             </fieldset>
           </section>
           <section id="shape-transform">
             <p data-i18n="Select land, then drag it. Shift adds pieces. Arrows move, [ ] turn, − + resize. Enter applies.">Select land, then drag it. Shift adds pieces. Arrows move, [ ] turn, − + resize. Enter applies.</p>
-            <select id="shape-list" size="4" aria-label="Landmasses" title="Landmasses" data-i18n-attrs="aria-label title"></select>
-            <div class="shape-row"><button type="button" id="shape-prev" class="btn btn-ghost btn-sm" data-i18n="Previous" title="Previous" data-i18n-attrs="title" >Previous</button><button type="button" id="shape-next" class="btn btn-ghost btn-sm" data-i18n="Next" title="Next" data-i18n-attrs="title" >Next</button><label><input id="shape-multi" type="checkbox" title="Multi-select" data-i18n-attrs="title"><span data-i18n="Multi-select">Multi-select</span></label></div>
+            <select id="shape-list" size="4" aria-label="Landmasses" title="Pick a numbered piece, including the smallest islands." data-i18n-attrs="aria-label title"></select>
+            <div class="shape-row"><button type="button" id="shape-prev" class="btn btn-ghost btn-sm" data-i18n="Previous" title="Browse earlier entries in the landmass list." data-i18n-attrs="title" >Previous</button><button type="button" id="shape-next" class="btn btn-ghost btn-sm" data-i18n="Next" title="Browse later entries in the landmass list." data-i18n-attrs="title" >Next</button><label><input id="shape-multi" type="checkbox" title="Keep earlier picks to move several pieces together." data-i18n-attrs="title"><span data-i18n="Multi-select">Multi-select</span></label></div>
             <div id="shape-selection" role="status"></div>
             <fieldset id="shape-fields">
-              <label><span data-i18n="Longitude">Longitude</span><input type="number" id="shape-lon" min="-180" max="180" value="0" step="any" title="Longitude" data-i18n-attrs="title"></label>
-              <label><span data-i18n="Latitude">Latitude</span><input type="number" id="shape-lat" min="-90" max="90" value="0" step="any" title="Latitude" data-i18n-attrs="title"></label>
-              <label><span data-i18n="Rotation (°)">Rotation (°)</span><input type="number" id="shape-turn" min="-360" max="360" value="0" step="any" title="Rotation (°)" data-i18n-attrs="title"></label>
-              <label><span data-i18n="Scale (%)">Scale (%)</span><input type="number" id="shape-scale" min="0.01" max="10000" value="100" step="any" title="Scale (%)" data-i18n-attrs="title"></label>
-              <div class="shape-row"><button type="button" id="shape-apply" class="btn btn-ghost btn-sm" data-i18n="Apply" title="Apply" data-i18n-attrs="title" >Apply</button><button type="button" id="shape-copy" class="btn btn-ghost btn-sm" data-i18n="Duplicate" title="Duplicate" data-i18n-attrs="title" >Duplicate</button><button type="button" id="shape-remove" class="btn btn-ghost btn-sm" data-i18n="Delete" title="Delete" data-i18n-attrs="title" >Delete</button></div>
-              <label><input id="shape-join" type="checkbox" title="Allow joins" data-i18n-attrs="title"><span data-i18n="Allow joins">Allow joins</span></label>
-              <label><span data-i18n="Nudge (°)">Nudge (°)</span><input type="number" id="shape-step" min="1e-06" max="180" value="1" step="any" title="Nudge (°)" data-i18n-attrs="title"></label>
-              <label><input id="shape-snap" type="checkbox" title="Snap" data-i18n-attrs="title"><span data-i18n="Snap">Snap</span></label><label><span data-i18n="Grid (°)">Grid (°)</span><input type="number" id="shape-grid" min="1e-06" max="180" value="5" step="any" title="Grid (°)" data-i18n-attrs="title"></label>
-              <label><span data-i18n="Angle (°)">Angle (°)</span><input type="number" id="shape-angle" min="1e-06" max="180" value="15" step="any" title="Angle (°)" data-i18n-attrs="title"></label>
-              <label><span data-i18n="Pivot longitude">Pivot longitude</span><input type="number" id="shape-px" min="-180" max="180" value="0" step="any" title="Pivot longitude" data-i18n-attrs="title"></label><label><span data-i18n="Pivot latitude">Pivot latitude</span><input type="number" id="shape-py" min="-90" max="90" value="0" step="any" title="Pivot latitude" data-i18n-attrs="title"></label>
-              <button type="button" id="shape-pivot" class="btn btn-ghost btn-sm" data-i18n="Reset pivot" title="Reset pivot" data-i18n-attrs="title" >Reset pivot</button>
+              <label><span data-i18n="Longitude">Longitude</span><input type="number" id="shape-lon" min="-180" max="180" value="0" step="any" title="Move the pivot east or west to this longitude." data-i18n-attrs="title"></label>
+              <label><span data-i18n="Latitude">Latitude</span><input type="number" id="shape-lat" min="-90" max="90" value="0" step="any" title="Move the pivot north or south to this latitude." data-i18n-attrs="title"></label>
+              <label><span data-i18n="Rotation (°)">Rotation (°)</span><input type="number" id="shape-turn" min="-360" max="360" value="0" step="any" title="Turn the selected land around the pivot." data-i18n-attrs="title"></label>
+              <label><span data-i18n="Scale (%)">Scale (%)</span><input type="number" id="shape-scale" min="0.01" max="10000" value="100" step="any" title="Use 100% to keep the original size." data-i18n-attrs="title"></label>
+              <div class="shape-row"><button type="button" id="shape-apply" class="btn btn-ghost btn-sm" data-i18n="Apply" title="Commit the position, rotation and size as one change." data-i18n-attrs="title" >Apply</button><button type="button" id="shape-copy" class="btn btn-ghost btn-sm" data-i18n="Duplicate" title="Place a copy at the destination or drag it away from the original." data-i18n-attrs="title" >Duplicate</button><button type="button" id="shape-remove" class="btn btn-ghost btn-sm" data-i18n="Delete" title="Replace all selected land with water." data-i18n-attrs="title" >Delete</button></div>
+              <label><input id="shape-join" type="checkbox" title="Let pieces merge when their shores touch." data-i18n-attrs="title"><span data-i18n="Allow joins">Allow joins</span></label>
+              <label><span data-i18n="Nudge (°)">Nudge (°)</span><input type="number" id="shape-step" min="1e-06" max="180" value="1" step="any" title="Set how far each arrow key moves the selection." data-i18n-attrs="title"></label>
+              <label><input id="shape-snap" type="checkbox" title="Round the destination and rotation to the chosen steps." data-i18n-attrs="title"><span data-i18n="Snap">Snap</span></label><label><span data-i18n="Grid (°)">Grid (°)</span><input type="number" id="shape-grid" min="1e-06" max="180" value="5" step="any" title="Choose the spacing between snapped positions." data-i18n-attrs="title"></label>
+              <label><span data-i18n="Angle (°)">Angle (°)</span><input type="number" id="shape-angle" min="1e-06" max="180" value="15" step="any" title="Choose the turn made by the bracket keys." data-i18n-attrs="title"></label>
+              <label><span data-i18n="Pivot longitude">Pivot longitude</span><input type="number" id="shape-px" min="-180" max="180" value="0" step="any" title="Set the east–west position of the rotation centre." data-i18n-attrs="title"></label><label><span data-i18n="Pivot latitude">Pivot latitude</span><input type="number" id="shape-py" min="-90" max="90" value="0" step="any" title="Set the north–south position of the rotation centre." data-i18n-attrs="title"></label>
+              <button type="button" id="shape-pivot" class="btn btn-ghost btn-sm" data-i18n="Reset pivot" title="Reset the pending transform around the selected land." data-i18n-attrs="title" >Reset pivot</button>
             </fieldset>
           </section>
           <p data-i18n="Close keeps your draft. Only your chosen version goes to Build.">Close keeps your draft. Only your chosen version goes to Build.</p>
@@ -941,8 +941,8 @@
       </div>
       <footer>
         <span id="shape-status" role="status" aria-live="polite"></span>
-        <button type="button" id="shape-retry" class="btn btn-ghost btn-sm" data-i18n="Retry" title="Retry" data-i18n-attrs="title" hidden>Retry</button>
-        <button type="button" id="shape-accept" class="btn btn-ghost btn-sm" data-i18n="Use changes" title="Use changes" data-i18n-attrs="title" disabled>Use changes</button>
+        <button type="button" id="shape-retry" class="btn btn-ghost btn-sm" data-i18n="Retry" title="Ask for the native preview again." data-i18n-attrs="title" hidden>Retry</button>
+        <button type="button" id="shape-accept" class="btn btn-ghost btn-sm" data-i18n="Use changes" title="Choose the visible version for Build without starting generation." data-i18n-attrs="title" disabled>Use changes</button>
       </footer>
     </dialog>
     <aside id="guided-tutorial" class="guided-tutorial hidden"
@@ -2669,7 +2669,7 @@
             <div class="create-stage-foot">
               <button type="button" id="btn-create-back-candidates" class="text-btn create-stage-back"
                       data-create-back data-i18n="← Back">← Back</button>
-              <button type="button" id="btn-candidate-shape" class="btn btn-ghost btn-sm" data-i18n="Shape" title="Shape the starting world" data-i18n-attrs="title" hidden>Shape</button>
+              <button type="button" id="btn-candidate-shape" class="btn btn-ghost btn-sm" data-i18n="Shape" title="Move landmasses or paint coasts before building." data-i18n-attrs="title" hidden>Shape</button>
               <button type="button" id="btn-create-to-choose" class="btn btn-primary candidate-continue"
                       data-create-go="build" data-i18n="Next: Build →">Next: Build →</button>
             </div>
@@ -3100,7 +3100,7 @@
             <div class="create-stage-foot create-build-foot">
               <button type="button" id="btn-create-back-build" class="text-btn create-stage-back"
                       data-create-back data-i18n="← Back">← Back</button>
-              <button type="button" id="btn-build-shape" class="btn btn-ghost btn-sm" data-i18n="Shape" title="Shape the starting world" data-i18n-attrs="title" hidden>Shape</button>
+              <button type="button" id="btn-build-shape" class="btn btn-ghost btn-sm" data-i18n="Shape" title="Move landmasses or paint coasts before building." data-i18n-attrs="title" hidden>Shape</button>
               <p id="create-build-status" class="create-actionbar-status" data-create-status="build"
                  role="status" aria-live="polite"></p>
               <button type="button" id="btn-create-build-generation" class="btn btn-ghost btn-sm"
