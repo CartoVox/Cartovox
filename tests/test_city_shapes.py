@@ -129,6 +129,7 @@ const {site,SITES}=await import('./web/cartovox-city-sites.js');
 const {applyTerrainEdits}=await import('./web/cartovox-city-terrain-edit.js');
 const base=terrain.flatField({extent:[-1500,-1500,3000,3000],cellM:15});
 assert.equal(new Set(SITES).size,21);
+assert.throws(()=>site("island",{extentM:0}),RangeError);
 for(const id of SITES){
  const options={seed:42,extentM:3000,cellM:15,sea:'lava'};
  const edits=site(id,options).terrainEdits;

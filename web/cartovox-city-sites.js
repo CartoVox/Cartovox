@@ -11,6 +11,7 @@ export const SITES=Object.freeze(['coast','bay','peninsula','island','archipelag
  'river-crossing','river-island','confluence','valley','hill','spur','pass','fjord',
  'delta','oasis','cliff-top','plains','highlands','mesas','volcano']);
 
+const t=key=>globalThis.AtlasInterfaceLanguage?.t?.(key)??key;
 const rotate={
  south:([x,y])=>[x,y],west:([x,y])=>[-y,x],north:([x,y])=>[-x,-y],east:([x,y])=>[y,-x],
 };
@@ -29,9 +30,9 @@ function coastline(random,roughness){
 }
 
 export function site(id,{seed=1,extentM=3000,cellM=5,seaSide='south',roughness=.45,river=false,sea='water'}={}){
- if(!SITES.includes(id)||!Object.hasOwn(rotate,seaSide)||!['water','lava','ice'].includes(sea)
+ if(!Number.isFinite(seed)||!SITES.includes(id)||!Object.hasOwn(rotate,seaSide)||!['water','lava','ice'].includes(sea)
     ||!Number.isFinite(extentM)||extentM<=0||!Number.isFinite(cellM)||cellM<=0||!Number.isFinite(roughness))
-  throw new RangeError('Invalid site options');
+  throw new RangeError(t('Check the town site and its settings.'));
  const radius=extentM/2,scale=Math.min(2,radius/1500),terrainEdits=[];
  const random=streams(seed>>>0).stream('site.'+id),amplitude=Math.min(1,Math.max(0,roughness));
  const point=p=>rotate[seaSide](p.map(round));
