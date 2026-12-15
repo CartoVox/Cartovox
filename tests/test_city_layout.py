@@ -166,3 +166,14 @@ assert.deepEqual(command.commands.map(c=>c.id).sort(),['a1','s1','t1']);
 const {header,inverse}=applyIntent({intent,plan:{districts:[]}},command);
 assert.deepEqual(applyIntent(header,inverse).header.intent,intent);
 """)
+
+
+def test_draw_and_remove_a_bridge_on_an_already_grown_town():
+    run("""
+const made=await city.generateCity(inputFor(8000));
+const road={id:'a1',points:[[-50,0],[50,5]],crossing:'bridge'};
+const after=await commands.apply(made,{type:'set-intent',intent:{...made.header.intent,arterials:[road]}});
+assert.ok(after.doc.header.plan.bridges.some(b=>b.arterial==='a1'));
+const removed=await commands.apply(after.doc,{type:'delete',id:'a1'});
+assert.ok(!removed.doc.header.plan.bridges.some(b=>b.arterial==='a1'));
+""")

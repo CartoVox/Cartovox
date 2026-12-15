@@ -613,15 +613,14 @@ async function localPlan(doc,intent,delta,force,runner,onProgress){
 }
 
 async function townRoads(doc,runner){
- const {ARTERIAL_CLASS}=await import('./cartovox-city-arterials.js');
+ const {authorRoad}=await import('./cartovox-city-arterials.js');
  const {header:{plan,intent},chunks}=doc;
  const {clipPolylineOutside}=await import('./cartovox-city-plan.js');
  const squares=(plan.squares||[]).map(s=>s.ring);
- const lines=intent.arterials.flatMap(r=>{
-  const style=ARTERIAL_CLASS[r.class]||ARTERIAL_CLASS.avenue;
-  return clipPolylineOutside(r.points,squares).map((points,i)=>({
-   id:i?r.id+'-'+i:r.id,points,class:style.cls,width:r.width||style.width,kind:'author',locked:true}));
- });
+ const spans=(plan.bridges||[]).filter(b=>!b.id?.startsWith('span:'));
+ const lines=intent.arterials.flatMap(r=>clipPolylineOutside(r.points,squares).map((points,i)=>
+  authorRoad({...r,id:i?r.id+'-'+i:r.id,points},spans)));
+ if(spans.length||plan.bridges)plan.bridges=spans;
  for(const p of plan.squares||[])lines.push({id:'square-'+p.id,points:[...p.ring,p.ring[0]],class:'town',width:5,kind:'outline'});
  const prior=plan.districts.find(d=>d.id==='arterials');
  plan.districts=plan.districts.filter(d=>d.id!=='arterials');
