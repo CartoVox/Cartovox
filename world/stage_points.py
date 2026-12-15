@@ -62,6 +62,7 @@ def _edits(ctx, stage):
 # conservatively retire every point, as in ground_epoch().
 FIRST_CHANGED_STAGE = {
     243: "hyd",  # RV1 changes river routing on the post-glacial ground.
+    244: "hyd",  # Globe/disc lowland valley-width scaling & erosion wander.
 }
 
 

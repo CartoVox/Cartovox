@@ -328,11 +328,40 @@ def test_neutrality_outside_flats_on_steep_terrain():
 # 4. Epoch 243 metadata & ground-epoch honesty
 # ---------------------------------------------------------------------------
 
-def test_epoch_243_records_meandering_rivers_and_is_not_ground_keeping():
-    assert build_stamp.GENERATOR_EPOCH >= 243
+def test_valley_width_scales_bank_relief_with_cell_size():
+    # A gentle 0.0005 lowland slope on a 55 km Quick globe rises ~27 m/cell:
+    # cell-scaled bank_m recognises it as a wide valley rather than a 1-cell gorge.
+    rows, cols = np.indices((40, 60))
+    z = 200.0 + 25.0 * np.abs(rows - 20)
+    land = np.ones((40, 60), dtype=bool)
+    vw_globe = cw.valley_width_field(z, land, cell_km=55.6, wraps_x=True, wraps_y=False)
+    vw_steep = cw.valley_width_field(200.0 + 400.0 * np.abs(rows - 20), land,
+                                     cell_km=55.6, wraps_x=True, wraps_y=False)
+    assert float(vw_globe[20, 30]) >= 5.0
+    assert float(vw_steep[20, 30]) <= 2.0
+
+
+def test_erosion_routing_is_byte_identical_on_steep_terrain():
+    from world import erosion_flow
+    from world.surface_flow import split_drainage
+    sg = Grid(360, 180, 6371.0)
+    r, c = np.indices((180, 360))
+    sz = np.where((r >= 40) & (r < 140) & (c >= 80) & (c < 280),
+                  4000.0 - 400.0 * np.abs(c - 180) - 120.0 * np.abs(r - 90), -100.0)
+    sl = sz > 0
+    area_rv, _recv = erosion_flow.erosion_routing(sg, sz, sl, seed=23)
+    base_flow = split_drainage(sg, sz, sl, turn=cw.SWING_SECTORS * cw.wander_field(sg, 23, 0))
+    area_base = base_flow.accumulate(np.where(sl, sg.cell_area_km2, 0.0))
+    assert np.array_equal(area_rv, area_base)
+
+
+def test_epoch_243_and_244_record_meandering_rivers_and_are_not_ground_keeping():
+    assert build_stamp.GENERATOR_EPOCH >= 244
     assert 243 not in build_stamp.GROUND_KEEPING_EPOCHS
+    assert 244 not in build_stamp.GROUND_KEEPING_EPOCHS
     notes = {epoch: (release, text) for epoch, release, text in build_stamp.GENERATOR_CHANGES}
-    assert 243 in notes
-    release, text = notes[243]
-    assert release == "CartoVox 1.2.1"
-    assert "flat" in text.lower() and "meander" in text.lower()
+    for ep in (243, 244):
+        assert ep in notes
+        release, text = notes[ep]
+        assert release == "CartoVox 1.2.1"
+        assert "meander" in text.lower()

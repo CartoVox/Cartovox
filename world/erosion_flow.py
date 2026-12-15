@@ -34,10 +34,26 @@ def erosion_routing(grid, elevation, land, *, source_mask=None, seed=None):
         raise ValueError('Erosion area sources must be boolean native land cells')
     turn = None
     if seed is not None:
-        from .channel_wander import SWING_SECTORS, wander_field
+        import math
+        from .channel_wander import (SWING_SECTORS, meander_intensity,
+                                     valley_width_field, wander_field)
         field = wander_field(grid, int(seed), 0)
         if field is not None:
-            turn = SWING_SECTORS * field
+            # On wide, low-gradient plains (slope < 0.0015, valley >= 3.5 cells),
+            # carve slightly wider meandering lowland valleys so final channels
+            # are not locked into straight incised trenches; steep terrain and
+            # narrow valleys keep the exact baseline turn.
+            cell_km = float(getattr(grid, "dlat_km", math.pi * float(grid.radius_km) / float(grid.h)))
+            heads = np.where(mask, np.asarray(elevation, dtype=float), 0.0)
+            de, dn = grid.gradient(heads)
+            grad_m_m = np.hypot(de, dn) / 1000.0
+            vw = valley_width_field(heads, mask, cell_km, wraps_x=True, wraps_y=False)
+            low_boost = np.where(
+                mask & (grad_m_m < 0.0015) & (vw >= 3.5),
+                meander_intensity(grad_m_m, vw),
+                0.0,
+            )
+            turn = (SWING_SECTORS + 0.75 * low_boost) * field
     flow = split_drainage(grid, elevation, mask, turn=turn)
     area = flow.accumulate(np.where(sources, grid.cell_area_km2, 0.))
     if turn is None:

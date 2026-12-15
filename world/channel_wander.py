@@ -192,8 +192,8 @@ def swing_channels(grid, heads, land, adjacent, seed: int, down, fixed=None,
             meander_intensity(grad_m_m, vw),
             0.0,
         )
-        extra_sectors = 0.70 * low_boost
-        extra_rise = 0.40 * low_boost
+        extra_sectors = 0.85 * low_boost
+        extra_rise = 0.55 * low_boost
     heading = sector + (SWING_SECTORS + extra_sectors) * swing_field
     base = np.floor(heading)
     share = heading - base
@@ -579,13 +579,16 @@ def open_loops(down) -> np.ndarray:
 MEANDER_SLOPE_MAX = 0.004
 MEANDER_SLOPE_FLAT = 0.0001
 #: Relief threshold (m) that defines a local flat/floodplain valley floor when
-#: measuring cross-valley width in cells.
+#: measuring cross-valley width in cells, scaling with cell spacing at
+#: ``VALLEY_BANK_SLOPE`` (2 m/km) so coarse globe grids (55-111 km cells)
+#: recognise gentle lowland floodplains rather than treating them as canyons.
 VALLEY_BANK_M = 20.0
+VALLEY_BANK_SLOPE = 0.002
 VALLEY_MAX_RADIUS = 8
 
 
 def valley_width_field(elevation, land, cell_km: float = 1.0, *,
-                       bank_m: float = VALLEY_BANK_M,
+                       bank_m: float | None = None,
                        max_radius: int = VALLEY_MAX_RADIUS,
                        wraps_x: bool = True, wraps_y: bool = False) -> np.ndarray:
     """Estimate unconfined valley-floor width (in cells, 1 .. 2*max_radius+1) at
@@ -593,14 +596,21 @@ def valley_width_field(elevation, land, cell_km: float = 1.0, *,
 
     Walks outward along four axes (N-S, E-W, NE-SW, NW-SE) up to ``max_radius``
     cells while neighbouring land stays within ``bank_m`` above the cell's own
-    elevation. The minimum span across the four axes measures the valley's true
-    cross-sectional width (narrow in a gorge even when the thalweg is gentle,
-    wide on a broad alluvial plain).
+    elevation. When ``bank_m`` is omitted it scales with ``cell_km``
+    (``max(VALLEY_BANK_M, VALLEY_BANK_SLOPE * cell_km * 1000)``), so a 10 km
+    ring cell uses 20 m while a 55 km Quick globe cell uses ~111 m (both a
+    0.002 lowland valley-wall slope). The second-smallest span across the four
+    axes measures the valley's true cross-sectional width (narrow in a gorge
+    even when the thalweg is gentle, wide on a broad alluvial plain).
     """
     z = np.asarray(elevation, dtype=float)
     mask = np.asarray(land, dtype=bool)
     h, w = z.shape
     radius = max(1, int(max_radius))
+    if bank_m is None:
+        bank_m = max(VALLEY_BANK_M, VALLEY_BANK_SLOPE * max(float(cell_km), 0.0) * 1000.0)
+    else:
+        bank_m = float(bank_m)
     # Pad once so shifted lookups are simple slices with zero wrap artefacts.
     pad_y = radius
     pad_x = radius
