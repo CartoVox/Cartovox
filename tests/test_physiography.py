@@ -273,6 +273,23 @@ class SeamTests(unittest.TestCase):
 
 
 class MergeTests(unittest.TestCase):
+    def test_only_changed_heights_extend_the_region_footprint_by_a_relief_window(self):
+        grid = Grid(12, 6, 6371.)
+        land = np.ones((grid.h, grid.w), dtype=bool)
+        saved = np.zeros(land.shape, dtype=np.int32)
+        saved[3:, :6] = 1
+        saved[3:, 6:] = 2
+        footprint = np.zeros_like(land)
+        footprint[2, 1:11] = True
+        # A changed height in the west and a downstream course in the east.
+        # Only the west changes the relief on the far side of the boundary.
+        moved = np.zeros_like(land)
+        moved[2, 1] = True
+        held = {"region_map": saved, "footprint": footprint, "moved": moved}
+        _, _, fixed, redraw, _, _ = phys._held_labels(grid, held, land, grid.cell_area_km2, 1)
+        self.assertEqual(fixed, {2})
+        np.testing.assert_array_equal(redraw, saved != 2)
+
     def test_a_retreating_spit_does_not_merge_into_a_held_region(self):
         grid = Grid(192, 96, 6371.0)
         saved = np.full((grid.h, grid.w), -1, dtype=np.int32)

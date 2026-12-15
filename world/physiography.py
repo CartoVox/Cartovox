@@ -448,18 +448,19 @@ def _held_labels(grid, held: Mapping[str, Any], land: np.ndarray,
                  area: np.ndarray, reach: int):
     """The saved regions a local rebuild keeps, and the ground it divides again.
 
-    A saved region is divided again when any of its cells lies within the
-    relief window (``reach`` cells, the square :func:`local_relief` reads) of
-    the edit's footprint: outside that, every input of the classification is
-    the saved world's. The rest keep their saved labels and are ``fixed``.
+    Divide regions reached by the climate and water solves, plus those
+    whose relief window reads a changed height. Extending the window around
+    every downstream or downwind cell would redraw untouched neighbours.
+    The rest keep their saved labels and are ``fixed``.
     The ground divided again is merged down to as many regions as it held
     (those with a land neighbour; an island is never merged), so the count
     the world was divided to stands.
     """
     saved = np.asarray(held["region_map"], dtype=np.int64)
-    footprint = np.asarray(held["footprint"], dtype=float)
-    near = _sweep(footprint, reach, 0, "wrap" if _seam_rows(grid) else "edge", np.maximum)
-    near = _sweep(near, reach, 1, "wrap", np.maximum) > 0.0
+    footprint = np.asarray(held["footprint"], dtype=bool)
+    moved = np.asarray(held.get("moved", footprint), dtype=bool)
+    near = _sweep(moved, reach, 0, "wrap" if _seam_rows(grid) else "edge", np.maximum)
+    near = footprint | _sweep(near, reach, 1, "wrap" if _seam(grid) else "edge", np.maximum)
     touched = np.unique(saved[near & land & (saved >= 0)])
     redivide = land & (np.isin(saved, touched) | (saved < 0))
     labels = np.where(land & ~redivide, saved, -1).astype(np.int32)

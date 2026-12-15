@@ -208,7 +208,7 @@ def on_first_climate(clim, first: Optional[Mapping[str, Any]]):
 
 
 def held_ground(world_dir: str, published: Mapping[str, Any],
-                footprint: np.ndarray) -> Dict[str, Any]:
+                footprint: np.ndarray, moved: np.ndarray) -> Dict[str, Any]:
     """What the ground's readings hold from the saved world, outside the edit.
 
     Natural regions, ridge systems, the first farmers' centres and aquifer
@@ -240,7 +240,8 @@ def held_ground(world_dir: str, published: Mapping[str, Any],
     thresholds = (published.get("physiography") or {}).get("landform_thresholds")
     if "physiographic_region" in saved and thresholds:
         held["held_regions"] = {"region_map": saved["physiographic_region"],
-                                "thresholds": thresholds, "footprint": footprint}
+                                "thresholds": thresholds, "footprint": footprint,
+                                "moved": moved}
     ridges = {"scales": (published.get("ridge_skeleton") or {}).get("scales"),
               "skeleton_id": saved.get("ridge_skeleton_id")}
     if any(value is not None for value in ridges.values()):
@@ -1931,7 +1932,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # permeability and the runoff off the cell: beside ground the edit moved,
     # a cell outside the basins reads a new slope, and its runoff runs on
     # down its channel. Those courses join the footprint too.
-    beside = _dilate(elev != old_elev, 1) & ~influence.masks["ground"]
+    moved = elev != old_elev
+    beside = _dilate(moved, 1) & ~influence.masks["ground"]
     sloped = np.zeros(land.shape, dtype=bool)
     if beside.any():
         sloped = influence.widen(
@@ -1997,7 +1999,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         coastal_deposits_report=deposits_published,
         aquifer_storage_scale_mm=(published.get("aquifers") or {}).get("storage_scale_mm"),
         frame_record=saved.frame_record, seam_shift=saved.seam_shift,
-        **held_ground(ctx.out_dir, published, masks["ground"])))
+        **held_ground(ctx.out_dir, published, masks["ground"], moved)))
     record["seconds"] = round(time.perf_counter() - started, 2)
     history = list((published.get("local_rebuild") or {}).get("solves") or [])
     history.append(record)
