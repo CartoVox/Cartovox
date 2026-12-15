@@ -547,7 +547,9 @@ function renderHistory(){
 /* ---- the map's own events ---------------------------------------------- */
 
 editor.addEventListener('select',({detail})=>{
- if(editor.tool==='select'&&detail.selection)activateTab(node('city-tab-inspect'));
+ // Planned districts are picked explicitly. Painting an author feature also
+ // selects it, but must leave the active brush settings in reach.
+ if(detail.selection&&(editor.tool==='select'||detail.selection.kind==='planned'))activateTab(node('city-tab-inspect'));
 });
 view.addEventListener('pick',({detail:{point,feature}})=>{
  if(editor.tool!=='select'||!editor.doc)return;
