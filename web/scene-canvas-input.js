@@ -25,6 +25,8 @@
       scroll[axis] = {at, rest: Math.abs(rest) < 1 ? rest : 0};
     }
     const camera = {
+      commands: Object.fromEntries(["copy", "paste", "duplicate", "cut", "remove", "rotate"].map(command =>
+        [command, (...args) => canvas.dispatchEvent(new CustomEvent("canvas-command", {detail: {command, args}}))])),
       view() {
         const {x, y, scale} = geometry();
         const w = port.clientWidth, h = port.clientHeight;

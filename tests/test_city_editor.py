@@ -469,3 +469,13 @@ console.log(JSON.stringify([move.changes.circuit,kinds.map(k=>k.kind),kinds[0].p
 """)
     assert result == [[[0, 0], [40, 3], [50, 50], [0, 50]],
                       ['street', 'wall', 'shore'], [40, 0], 'angle', None]
+
+
+def test_author_transforms_keep_gates_on_walls_and_use_native_geometry():
+    assert run("""
+const {transformIntent:move}=await import('./web/city-tools-overlay.js');
+const p=[[0,0],[10,0],[10,10],[0,10]];
+const wall=move({circuit:p,gates:[[5,0]]},0,0,90);
+console.log(JSON.stringify([wall.gates,wall.circuit[0],move({point:[0,1]},2,3).point,
+ move({polygon:p},4,5).polygon[2],move({points:p},0,0,90).points[1]]));
+""") == [[[10, 5]], [10, 0], [2, 4], [14, 15], [10, 10]]

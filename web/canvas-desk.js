@@ -243,6 +243,33 @@
     controls.append(button('Fit view', () => { panel.hidePopover(); adapter.fit(); }), zoom);
     shortcut('Shift + 1', 'Fit view');
     shortcut('Shift + 2', 'Zoom to selection');
+    const clipboardKeys = {c: 'copy', x: 'cut', v: 'paste', d: 'duplicate'};
+    for (const [letter, action] of Object.entries(clipboardKeys)) {
+      shortcut('Ctrl/⌘ + ' + letter.toUpperCase(), action[0].toUpperCase() + action.slice(1));
+    }
+    shortcut('[ / ]', 'Rotate 15° or hold Shift for 1°');
+    shortcut('← ↑ ↓ →', 'Move');
+    shortcut('Delete / ⌫', 'Delete');
+    function editKey(event, key) {
+      const actions = adapter.commands;
+      if (event.ctrlKey || event.metaKey) {
+        const action = !event.shiftKey && clipboardKeys[key];
+        if (!action || (key === 'c' && !document.getSelection().isCollapsed)) return false;
+        actions[action]();
+        return true;
+      }
+      if (['[', ']', '{', '}'].includes(key)) {
+        actions.rotate((key === '[' || key === '{' ? -1 : 1) * (event.shiftKey ? 1 : 15));
+        return true;
+      }
+      const step = event.shiftKey ? 5 : 1;
+      const delta = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step]}[event.key];
+      if (delta && actions.nudge && adapter.selectionBox() && (event.target === shell.host || event.target === document.body)) {
+        actions.nudge(...delta);
+        return true;
+      }
+      return false;
+    }
     const showHelp = () => { panel.hidePopover(); help.showModal(); };
     panel.prepend(button('Keyboard shortcuts', showHelp));
     launcher.setAttribute('aria-keyshortcuts', 'Shift+L');
@@ -250,6 +277,7 @@
       if (event.defaultPrevented || event.altKey || !shell.host.clientWidth ||
           event.target.closest('input,textarea,select,[contenteditable="true"]') || document.querySelector('dialog[open]')) return;
       const key = event.key.toLowerCase();
+      if (editKey(event, key)) { event.preventDefault(); event.stopImmediatePropagation(); return; }
       if (event.ctrlKey || event.metaKey) return;
       if (event.shiftKey && key === 'l') panel.togglePopover();
       else if (event.shiftKey && key === "m") mini.click();

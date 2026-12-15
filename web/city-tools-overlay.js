@@ -689,3 +689,59 @@ export const ui={
   const p=document.createElement('p');p.className=cls;p.textContent=text;return p;
  },
 };
+
+// Transform the native intent geometry, including hand-placed wall gates.
+// A point landmark has no orientation, and a round square has no corners.
+export function transformIntent(item, dx, dy, degrees=0){
+ const rad=degrees*Math.PI/180,c=Math.cos(rad),s=Math.sin(rad);
+ const key=item.polygon?'polygon':item.points?'points':'circuit';
+ const points=item[key];
+ const [cx,cy]=item.point||centroid(points);
+ const round=n=>Math.round(n*100)/100;
+ const move=([x,y])=>[round(cx+dx+(x-cx)*c-(y-cy)*s),round(cy+dy+(x-cx)*s+(y-cy)*c)];
+ if(item.point)return {point:move(item.point),...(degrees?{angle:(item.angle||0)+rad}:{})};
+ return {[key]:points.map(move),...(Array.isArray(item.gates)?{gates:item.gates.map(move)}:{})};
+}
+
+export function authorCommands({editor,view,run,nextId,t}){
+ let clipboard=null,pastes=0;
+ function authored(){
+  const kind=editor.selection?.kind,item=editor.selected();
+  if(!item||!['districts','plazas','arterials','walls','landmarks'].includes(kind))return null;
+  if(kind==='districts'&&!item.polygon)return null;
+  if(kind==='walls'&&!Array.isArray(item.circuit)){
+   const circuit=editRing(editor.doc.header,kind,item.id);
+   return circuit?{kind,item:{...item,circuit}}:null;
+  }
+  return {kind,item};
+ }
+ function copy(){
+  const source=authored();
+  if(!source)return false;
+  clipboard=structuredClone(source);
+  pastes=0;
+  return true;
+ }
+ async function insert(source,count){
+  if(!source||!editor.doc)return;
+  const {kind,item}=source,id=nextId(editor.doc.header,kind);
+  const offset=Math.max(12*view.mpp,item.size||0)*count;
+  const moved=transformIntent(item,offset,offset);
+  const result=await run({type:'intent.add',collection:kind,item:{...item,...moved,id}},t('Paste'));
+  if(result)editor.select({kind,id});
+ }
+ function remove(){
+  const source=authored();
+  if(source)return run({type:'intent.remove',collection:source.kind,id:source.item.id},t('Delete'));
+ }
+ function change(dx,dy,degrees){
+  const source=authored();
+  if(!source)return;
+  const {kind,item}=source;
+  if(degrees&&(kind==='landmarks'||item.shape==='round'))return;
+  return run({type:'intent.set',collection:kind,id:item.id,changes:transformIntent(item,dx,dy,degrees)},
+   t(degrees?'Rotate selection':'Move'));
+ }
+ return {copy,remove,cut:()=>{if(copy())return remove();},paste:()=>insert(clipboard,++pastes),
+  duplicate:()=>insert(authored(),1),rotate:degrees=>change(0,0,degrees),nudge:(dx,dy)=>change(dx,dy,0)};
+}

@@ -30,13 +30,13 @@ import {districtNames} from './cartovox-city-labels.js';
 import {decodeChunk,parseFeatureId,ringOf} from './cartovox-city-doc.js';
 import {CityView} from './city-view.js';
 import {CityHistory} from './city-history.js';
-import {CityEditor,DISTRICT_TYPE,POPULATION_PRESETS,POPULATION_MAX,populationFromSlider,sliderFromPopulation,
+import {CityEditor,nextId,DISTRICT_TYPE,POPULATION_PRESETS,POPULATION_MAX,populationFromSlider,sliderFromPopulation,
  districtRing,fullIntent,cityStats,unusualDensity,siteExtentFor,plannedDistrictStats,districtTypeLabel,shortcutFor,ringArea,lineLength,isSketch,isCastleDoc,sketchCity,planInput,castleGround,drawnOnBlank,namesTable,widerGround,askBeforePlanning,pageMemoryGB,ASK_FROM_PEOPLE,
  terrainEditAt,movedTerrainEdit,WATER_OPS} from './city-editor.js';
 import {CITY_STYLES,CITY_STYLE_IDS} from './cartovox-city-styles.js';
 import {cityLayers} from './city-layers-panel.js';
 import {cityOverview} from './city-minimap.js';
-import {CityOverlay,vertexEdit} from './city-tools-overlay.js';
+import {CityOverlay,vertexEdit,authorCommands} from './city-tools-overlay.js';
 import {createDistrictTool} from './city-tools-district.js';
 import {createArterialTool} from './city-tools-arterial.js';
 import {createWallsTool} from './city-tools-walls.js';
@@ -377,6 +377,7 @@ function gazetteerAddress(id){
 
 const nameOf=id=>editor.doc?.names?.names?.[id]||'';
 const overlay=new CityOverlay(node('city-view'),{view,editor,featureShape,chunkOf,nameOf,ground:groundField,outline:()=>settings.districtMode==='outline'});
+Object.assign(view.input.adapter.commands,authorCommands({editor,view,run:runCommand,nextId,t}));
 view.input.adapter.selectionBox=()=>{
  const layer=overlay.layers.selection;
  if(!layer.childElementCount)return null;

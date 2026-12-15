@@ -148,3 +148,28 @@ def test_zoom_to_selection_and_fit(atlas_page, studio):
     assert page.evaluate(zoom) > before
     page.keyboard.press('Shift+1')
     assert page.evaluate(zoom) <= before + .01
+
+
+@pytest.mark.parametrize("studio", ["city", "scene"])
+def test_copy_paste_duplicate_rotate_cut(atlas_page, studio):
+    page = selected_item(atlas_page, studio)
+    items = f"{INTENT}.plazas" if studio == 'city' else 'CartoVoxSceneStudio.payload().appearance.objects'
+
+    def press(key, count):
+        page.keyboard.press(key)
+        page.wait_for_function(f'{items}.length==={count}', timeout=4500)
+        if studio == 'city':
+            idle(page)
+
+    press('ControlOrMeta+c', 1)
+    press('ControlOrMeta+v', 2)
+    press('ControlOrMeta+d', 3)
+    press(']', 3)
+    angle = f"{items}[2].angle"
+    page.wait_for_function(f'{angle}>0', timeout=4000)
+    previous = page.evaluate(angle)
+    press('Shift+[', 3)
+    page.wait_for_function(f'{angle} < {previous} && {angle} > 0', timeout=4000)
+    press('ControlOrMeta+x', 2)
+    press('ControlOrMeta+v', 3)
+    assert len({item['id'] for item in page.evaluate(items)}) == 3

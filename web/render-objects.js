@@ -3831,6 +3831,53 @@
       }
     }
 
+    // The desk owns its clipboard, so no OS clipboard permission is needed.
+    // Keep a snapshot, not a reference to the live selection or the undo list.
+    let clipboard = [], pasteCount = 0;
+    function deskCommand({detail: {command, args}}) {
+      if (!studio.appearance || drag || transformDrag || stylePreview || drawing || roomDrag || referenceAlignment) return;
+      if (command === 'paste') {
+        if (!clipboard.length) return;
+        if (objects().length + clipboard.length > MAX_OBJECTS) {
+          message(uiText('Copying this selection would exceed {count} objects.', {count: MAX_OBJECTS}));
+          return;
+        }
+        if (clipboard.some(item => !visible(item) || locked(item))) {
+          message(uiText('Select unlocked objects to transform.'));
+          return;
+        }
+        const offset = 2 * ++pasteCount;
+        change(() => {
+          const copies = groupTools.remap(clone(clipboard), () => crypto.randomUUID(), 0);
+          selection.clear();
+          for (const item of copies) {
+            item.id = crypto.randomUUID();
+            item.x = Math.min(100, item.x + offset);
+            item.y = Math.min(100, item.y + offset);
+            objects().push(item);
+            selection.add(item.id);
+            selected = item.id;
+          }
+        }, 'duplicate artwork');
+        return;
+      }
+      if (!transformable()) return;
+      if (command === 'duplicate') copySelection();
+      if (command === 'copy' || command === 'cut') {
+        clipboard = clone(chosen());
+        pasteCount = 0;
+      }
+      if (command === 'cut' || command === 'remove') deleteSelection();
+      if (command === 'rotate') {
+        const angle = node('render-selection-angle'), scale = node('render-selection-scale');
+        const prior = [angle.value, scale.value];
+        angle.value = args[0];
+        scale.value = 1;
+        try { transformSelection(); }
+        finally { [angle.value, scale.value] = prior; }
+      }
+    }
+
     function onPointerDown(event) {
       event.preventDefault();
       event.stopPropagation();
@@ -5142,6 +5189,7 @@
           });
         }
       for (const type of ['mousedown', 'click', 'dblclick']) listen('render-object-canvas', type, event => event.stopPropagation());
+      listen("render-object-canvas", "canvas-command", deskCommand);
       listen('render-object-canvas', 'pointerdown', onPointerDown);
       listen('render-object-canvas', 'pointermove', onPointerMove);
       listen('render-object-canvas', 'pointerup', event => endDrag(event));
