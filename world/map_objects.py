@@ -223,6 +223,8 @@ DEFAULT = {"kind": "mountain", "name": "Mountain", "x": 50, "y": 50, "size": 2,
            # side by side meet without a seam. Zero stretches it once across
            # the object's own box, as a texture always did.
            "texture_tile": 0,
+           # A physical strip along a path. Export its sight line separately.
+           "wall": None,
            # The saved clipping mask (`appearance.clip_masks`) the object is
            # cut to, by id; empty draws the whole object.
            "clip": "",
@@ -355,6 +357,12 @@ def clean_object(entry, seen, assets):
     if item["kind"] in ("path", "polygon") and item["points"] and len(item["points"]) < minimum:
         raise ValueError("a drawing needs at least two points (three for polygons)")
     item["handles"] = clean_handles(item["handles"], item["kind"], item["points"])
+    if item["wall"] is not None:
+        from .scene_walls import clean_wall
+        if (item["kind"] != "path" or item["handles"] or item["dash"] != "solid" or
+                len({tuple(p) for p in item["points"]}) < 2):
+            raise ValueError("a wall needs a solid path with two distinct points")
+        item["wall"] = clean_wall(item["wall"])
     if 'rings' in item:
         from .map_compound import clean_rings
         if isinstance(item['rings'], list) and not item['rings']:
@@ -753,7 +761,11 @@ def transform_points(item, points, width, height):
 
 
 def geometry(item, width, height):
-    """Absolute sheet polylines with their path specs, curves already flattened."""
+    """Absolute sheet polylines for sight and VTT, curves already flattened."""
+    if item.get("wall"):
+        from .scene_walls import centreline
+        line = transform_points(item, item["points"], width, height)
+        return [(np.asarray(run), path([])) for run in centreline(line, item["wall"]["openings"])]
     if item.get('ring_handles'):
         from .map_curves import flatten
         return [(flatten(transform_points(item, ring, width, height), transform_points(item, handles, width, height), True)
@@ -766,6 +778,20 @@ def geometry(item, width, height):
         closed = item["kind"] == "polygon"
         return [(flatten(points, handles, closed), path([], closed, closed))]
     return [(transform_points(item, p["points"], width, height), p) for p in object_paths(item)]
+
+
+def painted_paths(item, appearance, width, height):
+    """The screen and print face has thickness. Sight still follows the path."""
+    if not item.get("wall"):
+        return geometry(item, width, height)
+    from .map_scene import DEFAULT as grid
+    from .scene_height import UNIT_METRES
+    from .scene_walls import wall_geometry
+    scene = {**grid, **appearance.get("scene", {})}
+    feet = scene["columns"] * scene["cell_size"] * UNIT_METRES[scene["unit"]] / .3048
+    line = transform_points(item, item["points"], width, height)
+    wall = wall_geometry(dict(item["wall"], line=line), units_per_ft=width / feet)
+    return [(np.asarray(ring), path([], True, True)) for ring in wall["polygons"]]
 
 
 def line_cap(item):
@@ -838,6 +864,8 @@ def _draw_vectors(sprite, item, paths, offset, weight):
     draw = ImageDraw.Draw(sprite)
     stroke = ImageColor.getrgb(item["stroke"]) + (255,)
     fill = None if item["fill"] == "none" else ImageColor.getrgb(item["fill"]) + (255,)
+    if item.get("wall") and not fill:
+        fill = stroke
     cap, join = line_cap(item), item.get("join", "round")
     # Round corners with round or flat ends are how every object drew before
     # ends and corners were a choice; they keep drawing exactly that way.
@@ -893,7 +921,7 @@ def render_objects(window, cache):
     key = "map_object_geometry"
     if key not in cache:
         appearance = window.plan["appearance"]
-        cache[key] = [(item, geometry(item, width, height))
+        cache[key] = [(item, painted_paths(item, appearance, width, height))
                       for item in (effective(raw, appearance) for raw in appearance["objects"])
                       if item["visible"]]
     image = Image.new("RGBA", window.size)
@@ -1193,13 +1221,15 @@ def svg_document(appearance, width, height, folder=None, layer_ids=()):
                 ET.SubElement(drawing, 'use', {'href': '#asset-' + item['asset'], 'transform': transform})
             else:
                 weight = max(1, round(width / 1000 * item["width"]))
-                vector_paths = geometry(item, width, height)
+                vector_paths = painted_paths(item, appearance, width, height)
                 for index, (points, spec) in enumerate(vector_paths):
                     filled = spec["fill"] and item["fill"] != "none"
                     path_attrs = {"points": " ".join(f"{x:.4f},{y:.4f}" for x, y in points), "stroke": ink,
                              "fill": (ink if texture else style.get("color", item["fill"])) if filled else "none",
                              "stroke-width": str(weight), "stroke-linejoin": item.get("join", "round"),
                              "stroke-linecap": line_cap(item)}
+                    if item.get("wall") and not filled:
+                        path_attrs["fill"] = ink
                     if item.get("join") == "miter":
                         path_attrs["stroke-miterlimit"] = f"{MITER_LIMIT:g}"
                     if item["dash"] != "solid":

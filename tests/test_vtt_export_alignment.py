@@ -261,3 +261,25 @@ def test_movement_only_walls_do_not_blind_the_other_tabletops():
         {"c": [0, 9, 10, 9], "move": 20, "sight": 20, "light": 20, "sound": 20, "door": 1, "ds": 0},
     ])
     assert [row["kind"] for row in rows] == ["wall", "door"]
+
+
+def test_a_round_wall_with_a_door_and_rock_rim_exports_its_spine(library):
+    from world import map_documents
+    from world.map_objects import DEFAULT
+    from world.scene_walls import arc_points
+
+    folder = library.create("Round tower")
+    root = library.resolve(folder["id"])
+    doc = map_documents.read_document(root, "composition")
+    face = doc["settings"]["appearance"]
+    face["scene"].update(unit="ft", columns=24, cell_size=5, canvas="square", background="#ffffff")
+    points = arc_points(dict(centre=[0, 0], radius=1, sweep_deg=360))
+    face["objects"] = [dict(DEFAULT, kind="path", name="Tower", id="tower", points=points, size=72, height=10,
+                            stroke="#211c17", fill="#362c21", wall=dict(thickness_ft=2, material="wall.cave-rock",
+                            rim=191, openings=[dict(kind="door", start=.22, end=.28)]))]
+    map_documents.save_document(root, doc)
+    _, data = _export(folder["id"], pixels_per_grid=50)
+    document = json.loads(data)
+    assert _on_walls(document) >= .9
+    # No segment bridges the doorway at the bottom of the tower.
+    assert all(abs(p['x']-12) > .8 or p['y'] < 18 for line in document['line_of_sight'] for p in line)
