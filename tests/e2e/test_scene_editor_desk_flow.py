@@ -134,3 +134,42 @@ def test_fullscreen_fills_the_screen_with_the_canvas_and_its_tools(atlas_page, t
     page.locator('#scene-back').evaluate('el => el.click()')
     page.locator('#scene-library').wait_for(state='visible')
     assert not page.evaluate("document.body.classList.contains('scene-canvas-fullscreen')")
+
+
+def test_scroll_wheel_choice_follows_the_author_between_editors(atlas_page, tmp_path):
+    from test_city_builder_tools import BUILDER, generate, open_builder, view_box
+
+    atlas_page.page.evaluate("atlasAppSettings.set({appearance:{theme:'cartovox-dark'}})")
+    page = _open_scene(atlas_page)
+    page.emulate_media(reduced_motion='reduce')
+    wheel = page.locator('.canvas-wheel-control select')
+    wheel.select_option('zoom')
+
+    def german_control(editor):
+        page.evaluate("""() => __atlasInterfaceLanguage.set('de')""")
+        page.wait_for_function("document.documentElement.lang==='de'")
+        page.get_by_role('combobox', name='Mausrad').wait_for()
+        page.wait_for_function("document.querySelector('.canvas-wheel-control select').title.includes('Leertaste')")
+        wheel.scroll_into_view_if_needed()
+        assert wheel.evaluate("""s => {
+          const r=s.getBoundingClientRect();
+          return r.top>=0 && r.bottom<=innerHeight && r.left>=0 && r.right<=innerWidth &&
+                 document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===s;
+        }""")
+        page.screenshot(path=tmp_path / f'{editor}-wheel-de.png')
+
+    german_control('scene')
+    page.evaluate("""() => __atlasInterfaceLanguage.set('en')""")
+    page.wait_for_function("document.documentElement.lang==='en'")
+    open_builder(atlas_page)
+    generate(page, 800)
+    page.locator('#city-view-more').click()
+    assert wheel.input_value() == 'zoom'
+    german_control('city')
+    page.locator('#city-view-more').click()
+    _, x, y = view_box(page)
+    before = page.evaluate(f'{BUILDER}.view.mpp')
+    page.mouse.move(x, y)
+    # A small smooth scroll normally pans. The author's setting wins.
+    page.mouse.wheel(0, -12)
+    page.wait_for_function(f'{BUILDER}.view.mpp < {before}')
