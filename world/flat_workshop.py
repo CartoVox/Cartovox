@@ -45,17 +45,42 @@ def _coast_km(grid, land):
     return float((across * side).sum() + along.sum() * grid.dy_km)
 
 
-def candidate(request):
-    import numpy as np
-    from PIL import Image
+def candidate_config(request):
+    """Use the same normalised settings and seed for the card and its native ground."""
     from .composition import compose
-    from .flat_tectonics import build, globe_terrain
-    from .flat_world import live_picture
     from .generation_quality import enforce_studio_quality
-    from .planar_grid import planar_grid_for
 
     cfg = compose(None, None, request["overrides"], preset=request["preset"])["config"]
     cfg, _ = enforce_studio_quality(dataclasses.replace(cfg, seed=request["seed"]), tier=request["tier"])
+    return cfg
+
+
+def prepare_ground(cfg, *, marks=()):
+    """Resolve a selected card on a private copy, including the full ring floor.
+
+    Inputs are already resolved by the studio. Never accept a client-supplied
+    file path here or write into the author's source folder.
+    """
+    import tempfile
+    from .flat_world import prepare_ground as prepare
+    from .planar_grid import planar_grid_for
+
+    if cfg.terrain_heightmap_path:
+        from .terrain_import import _resolve_source
+        cfg = dataclasses.replace(cfg, terrain_heightmap_path=_resolve_source(cfg))
+    with tempfile.TemporaryDirectory(prefix="cartovox-workshop-") as folder:
+        native = dataclasses.replace(cfg, out_dir=folder)
+        return prepare(native, planar_grid_for(native), marks=marks)
+
+
+def candidate(request):
+    import numpy as np
+    from PIL import Image
+    from .flat_tectonics import build, globe_terrain
+    from .flat_world import live_picture
+    from .planar_grid import planar_grid_for
+
+    cfg = candidate_config(request)
     grid = planar_grid_for(cfg)
     if grid.edge == "ring" and cfg.ring_globe:
         elevation, _, _ = globe_terrain(grid, cfg)

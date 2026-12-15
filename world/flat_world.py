@@ -160,8 +160,65 @@ def live_picture(grid, stage: str, values: Dict[str, Any]):
     return image
 
 
+def prepare_ground(cfg, grid, *, marks=None, globe_source=None, say=lambda _: None,
+                   progress=lambda fraction, phase: None):
+    """Native workshop handoff, before world edits, sunlight and water.
+
+    The caller owns cfg.out_dir. Imported maps and detailed globe floors
+    archive their sources there, so a preview must supply a private folder.
+    """
+    from types import SimpleNamespace
+    from . import flat_tectonics
+
+    out_dir = cfg.out_dir
+    rng = np.random.default_rng(int(cfg.seed))
+    t = time.time()
+    if grid.edge == "ring" and cfg.ring_globe:
+        # The globe read at the ring's own detail along its belt (RD49).
+        from .ring_globe_detail import detailed, report
+        from .ringworld import read_globe_source
+        if globe_source is None:
+            globe_source = read_globe_source(cfg, out_dir)
+        globe_source = detailed(globe_source, grid, cfg, out_dir,
+                                progress=lambda share: progress(0.05 + 0.04 * share, "plates"))
+        read = report(globe_source, grid, cfg)
+        if read["scale"] > 1:
+            say(f"  globe read along the belt at {read['read_cell_deg']} degree cells, "
+                f"{read['scale']}x its saved {read['source_cell_deg']} ({read['kind']}), "
+                f"in {time.time() - t:.1f} s")
+    tec = flat_tectonics.build(grid, cfg, rng, destination=out_dir, globe_source=globe_source)
+    from .terrain_import import ground_as_supplied
+    from .terrain_snapshot import baked
+    as_supplied = bool(cfg.terrain_heightmap_path) and ground_as_supplied(cfg)
+    terrain = plate_guide = None
+    if cfg.terrain_heightmap_path:
+        from .terrain_import import import_heightfield
+        from .tectonic_guide import load_sidecar as load_plates
+        terrain = import_heightfield(cfg, grid, reference_elevation=tec.elevation)
+        tec.elevation = np.where(grid.inside, terrain.elevation, np.float32(0.0)).astype(np.float32)
+        tec.land = np.asarray(terrain.land, dtype=bool) & grid.inside
+        plate_source = (terrain.local_source if os.path.isabs(terrain.local_source)
+                        else os.path.join(out_dir, terrain.local_source))
+        plate_guide = load_plates(plate_source, grid.w, grid.h)
+        if plate_guide is not None and "plate_id" in plate_guide:
+            tec.plate_id = np.asarray(plate_guide["plate_id"], dtype=tec.plate_id.dtype)
+    if marks is None:
+        marks = sculpt_marks(out_dir)
+    else:
+        marks = [clean_mark(mark) for mark in marks[:SCULPT_LIMIT]]
+    unbaked_marks = [mark for mark in marks if not baked(mark)]
+    if unbaked_marks:
+        tec.elevation = apply_sculpt(grid, tec.elevation, unbaked_marks)
+        tec.land = (tec.elevation > 0.0) & grid.inside
+        say(f"  {len(unbaked_marks)} sculpt mark{'' if len(unbaked_marks) == 1 else 's'} pressed into the ground")
+    return SimpleNamespace(grid=grid, tec=tec, marks=marks, as_supplied=as_supplied,
+                           coverage=terrain.coverage if terrain is not None else None,
+                           plate_guide=plate_guide)
+
+
 def _build(cfg, log_callback, progress_callback, preview_callback, globe_source) -> Dict[str, Any]:
-    from . import flat_climate, flat_sun, flat_tectonics
+    from . import flat_climate, flat_sun
+    from .terrain_snapshot import baked
     from . import live_preview as lp
     from .config import write_world_config
     from .manifest import atomic_write_json
@@ -203,42 +260,10 @@ def _build(cfg, log_callback, progress_callback, preview_callback, globe_source)
     say(f"{kind}: {grid.w}x{grid.h} cells of {grid.cell_km:.1f} km, "
         f"{grid.edge} edge, {sun_model} sun")
     progress(0.05, "plates")
-    rng = np.random.default_rng(int(cfg.seed))
     t = time.time()
-    if grid.edge == "ring" and cfg.ring_globe:
-        # The globe read at the ring's own detail along its belt (RD49).
-        from .ring_globe_detail import detailed, report
-        from .ringworld import read_globe_source
-        if globe_source is None:
-            globe_source = read_globe_source(cfg, out_dir)
-        globe_source = detailed(globe_source, grid, cfg, out_dir,
-                                progress=lambda share: progress(0.05 + 0.04 * share, "plates"))
-        read = report(globe_source, grid, cfg)
-        if read["scale"] > 1:
-            say(f"  globe read along the belt at {read['read_cell_deg']} degree cells, "
-                f"{read['scale']}x its saved {read['source_cell_deg']} ({read['kind']}), "
-                f"in {time.time() - t:.1f} s")
-    tec = flat_tectonics.build(grid, cfg, rng, destination=out_dir, globe_source=globe_source)
-    from .terrain_import import ground_as_supplied
-    from .terrain_snapshot import baked
-    as_supplied = bool(cfg.terrain_heightmap_path) and ground_as_supplied(cfg)
-    if cfg.terrain_heightmap_path:
-        from .terrain_import import import_heightfield
-        from .tectonic_guide import load_sidecar as load_plates
-        terrain = import_heightfield(cfg, grid, reference_elevation=tec.elevation)
-        tec.elevation = np.where(grid.inside, terrain.elevation, np.float32(0.0)).astype(np.float32)
-        tec.land = np.asarray(terrain.land, dtype=bool) & grid.inside
-        plate_source = (terrain.local_source if os.path.isabs(terrain.local_source)
-                        else os.path.join(out_dir, terrain.local_source))
-        plate_guide = load_plates(plate_source, grid.w, grid.h)
-        if plate_guide is not None and "plate_id" in plate_guide:
-            tec.plate_id = np.asarray(plate_guide["plate_id"], dtype=tec.plate_id.dtype)
-    marks = sculpt_marks(out_dir)
-    unbaked_marks = [mark for mark in marks if not baked(mark)]
-    if unbaked_marks:
-        tec.elevation = apply_sculpt(grid, tec.elevation, unbaked_marks)
-        tec.land = (tec.elevation > 0.0) & grid.inside
-        say(f"  {len(unbaked_marks)} sculpt mark{'' if len(unbaked_marks) == 1 else 's'} pressed into the ground")
+    ground = prepare_ground(cfg, grid, globe_source=globe_source, say=say, progress=progress)
+    tec, marks, as_supplied = ground.tec, ground.marks, ground.as_supplied
+    del ground
     # Replay the World Sculptor after card marks, on the same grid as the
     # saved elevation. A rebuild always starts with fresh, unedited relief.
     nudges = (read_json(os.path.join(out_dir, "overrides.json"), {}) or {}).get("elevation_nudges")
