@@ -195,3 +195,22 @@ const {doc:removed}=await commands.apply(changed,{type:'delete',id:'spire'});
 assert.ok(!check(removed));
 out({});
 """)
+
+
+def test_rehousing_and_a_square_stay_local_to_an_existing_town():
+    run("""
+const base=await city.generateCity(inputFor(8000));
+const runner={...city.inlineRunner,plan:()=>assert.fail('cannot replace the town plan')};
+const road=await commands.apply(base,{type:'draw-arterial',points:[[-120,0],[120,0]]},{runner});
+const square=await commands.apply(road.doc,{type:'add-plaza',point:[0,0],size:40},{runner});
+const streets=square.doc.header.plan.arterials.edges.filter(e=>e.kind==='author');
+assert.equal(streets.length,2);
+assert.ok(streets[0].points.at(-1)[0]<0&&streets[1].points[0][0]>0);
+const [a,b]=base.header.plan.districts;
+a.people_asked+=15;b.people_room=40;
+base.header.population.placed-=15;
+const housed=await commands.apply(base,{type:'rebalance-town'},{runner});
+assert.deepEqual(housed.patch.districts,[b.id]);
+assert.equal(housed.doc.header.plan.districts.find(d=>d.id===b.id).people_extra,15);
+out({});
+""")

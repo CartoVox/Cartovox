@@ -167,7 +167,7 @@ export function cityInput(doc,intent=doc.header.intent){
  const same=!h.plan.planned_from||h.plan.planned_from===recipeKey(h.recipe);
  const terrain={meta:h.terrain,height:files.height,water:files.water};
  if(files.base)terrain.base={height:files.base.height,water:files.base.water};
- const state=same&&!h.plan.town_wards?{districts:h.plan.districts.length}:{};
+ const state=same?{districts:h.plan.districts.length}:{};
  if(same&&Number.isFinite(h.plan.people_scale))state.people_scale=h.plan.people_scale;
  // The people the first plan moved out of districts with no room for them stay moved.
  if(same&&h.plan.districts.some(d=>Number.isFinite(d.people_asked)))
@@ -549,14 +549,23 @@ async function localPlan(doc,intent,delta,force,runner,onProgress){
   delete d.locked;
   const b=chunks.get(d.id);
   let c=decodeChunk(b);
-  if(force.has(d.id)||delta.districts.some(q=>q.id===d.id&&
-    ['type','pattern','density','seed'].some(k=>q.now?.[k]!==q.old?.[k]))){
+  if(delta.moves?.[d.id]){
+   d.people_extra=(d.people_extra||0)+delta.moves[d.id];
+   d.people_asked+=delta.moves[d.id];
+  }
+  const redraw=force.has(d.id)||delta.districts.some(q=>q.id===d.id&&
+    ['type','pattern','density','seed'].some(k=>q.now?.[k]!==q.old?.[k]));
+  if(redraw){
    c=await fillWard(next,d,c,settings,runner);
   }
+  // When a whole ward changes, keep all prior rights of way and
+  // painted sites open. A small edit need only clear its own site.
+  const roads=redraw?intent.arterials:streets;
+  const outlines=redraw?intent.districts.filter(p=>p.polygon&&p.id!==d.id):patches;
   c=clearSite(c,locks,d.people,(i,ring)=>sites.some(m=>m.gone?.district===d.id&&m.gone.serial===c.buildings.serial[i]||
-    m.ring&&intersected(ring,m.ring))||changedSquares.some(s=>intersected(ring,s.ring))||
-   patches.some(p=>intersected(ring,p.polygon))||
-   streets.some(r=>streetClearance(ring,{properties:{width:r.width||12},geometry:{coordinates:r.points}})<0)||
+    m.ring&&intersected(ring,m.ring))||(redraw?squares:changedSquares).some(s=>intersected(ring,s.ring))||
+   outlines.some(p=>intersected(ring,p.polygon))||
+   roads.some(r=>streetClearance(ring,{properties:{width:r.width||12},geometry:{coordinates:r.points}})<0)||
    delta.ground.length&&next.terrain.isWet(centroid(ring)));
   for(const m of sites)if(m.owner===d.id){
    ensurePeople(c,d.people);
@@ -605,9 +614,12 @@ async function localPlan(doc,intent,delta,force,runner,onProgress){
 async function townRoads(doc,runner){
  const {ARTERIAL_CLASS}=await import('./cartovox-city-arterials.js');
  const {header:{plan,intent},chunks}=doc;
- const lines=intent.arterials.map(r=>{
+ const {clipPolylineOutside}=await import('./cartovox-city-plan.js');
+ const squares=(plan.squares||[]).map(s=>s.ring);
+ const lines=intent.arterials.flatMap(r=>{
   const style=ARTERIAL_CLASS[r.class]||ARTERIAL_CLASS.avenue;
-  return {id:r.id,points:r.points,class:style.cls,width:r.width||style.width,kind:'author',locked:true};
+  return clipPolylineOutside(r.points,squares).map((points,i)=>({
+   id:i?r.id+'-'+i:r.id,points,class:style.cls,width:r.width||style.width,kind:'author',locked:true}));
  });
  for(const p of plan.squares||[])lines.push({id:'square-'+p.id,points:[...p.ring,p.ring[0]],class:'town',width:5,kind:'outline'});
  const prior=plan.districts.find(d=>d.id==='arterials');
@@ -635,6 +647,11 @@ async function replan(doc,command,{runner,onProgress}){
   // so it alone is filled again; the short districts keep their chunks.
   const {moves}=townShortfall(doc.header);
   if(!Object.keys(moves).length)throw Error(uiText('No district has room for the people this town is short.'));
+  if(h.plan.town_wards){
+   const delta=changes(h.intent,intent);
+   delta.moves=moves;
+   return localPlan(doc,intent,delta,new Set(Object.keys(moves)),runner,onProgress);
+  }
   const extra={...(input.state?.people_extra||{})};
   for(const [id,n] of Object.entries(moves))extra[id]=(extra[id]||0)+n;
   input.state={...(input.state||{}),people_extra:extra};

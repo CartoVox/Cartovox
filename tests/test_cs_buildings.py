@@ -21,7 +21,9 @@ def test_optional_columns_and_anchor_agree_in_city_v1():
       assert.throws(()=>api.validateBuildings({'0123abcd':{at:[1,1],use:'missing'}}));
       const points=[[0,0],[-15,27],[2046.3,-999.5]];
       for (const p of points) assert.equal(api.anchor(p),hash32(...p.map(v=>Math.round(v/2))));
-      const raw=(await city.generateCity(inputFor(400))).chunks.get('d1');
+      const made=await city.generateCity(inputFor(400));
+      const ward=made.header.plan.districts.find(d=>d.counts.buildings);
+      const raw=made.chunks.get(ward.id);
       const row=doc.decodeChunk(raw);
       api.validateChunk(row);
       assert.deepEqual(doc.encodeChunk(row),raw);
