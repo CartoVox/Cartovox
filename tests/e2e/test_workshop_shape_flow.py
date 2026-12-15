@@ -36,13 +36,23 @@ def paint(page, opener):
     expect(modal).to_be_hidden()
     opener.click()
     expect(accept).to_be_enabled(timeout=90000)
-    modal.locator('#shape-tool').select_option('add')
+    before = opening.value.json()['reading']
     canvas = modal.locator('#shape-map')
-    canvas.focus()
-    with page.expect_response('**/api/preview/shape', timeout=90000) as change:
-        canvas.press('Enter')
-    assert change.value.ok, change.value.text()
-    expect(accept).to_have_text('Use changes', timeout=90000)
+    # A selected seed can already be land at the centre. In that case
+    # undo the raise and cut water so the receipt proves a topology change.
+    for tool in ('add', 'erase'):
+        modal.locator('#shape-tool').select_option(tool)
+        with page.expect_response('**/api/preview/shape', timeout=90000) as change:
+            canvas.press('Enter')
+        assert change.value.ok, change.value.text()
+        expect(accept).to_have_text('Use changes', timeout=90000)
+        after = change.value.json()['reading']
+        if after['land_hash'] != before['land_hash']:
+            break
+        modal.locator('#shape-undo').click()
+        expect(accept).to_have_text('Use original', timeout=90000)
+    assert after['land_hash'] != before['land_hash']
+    assert after['bands'] != before['bands']
     modal.locator('#shape-undo').click()
     expect(accept).to_have_text('Use original', timeout=90000)
     with page.expect_response("**/api/preview/shape", timeout=90000) as redo:
@@ -57,6 +67,8 @@ def paint(page, opener):
 @pytest.mark.parametrize('kind', ['flat', 'torus', 'ringworld'])
 def test_shape_sheet_build_and_reopen(atlas_page, atlas_server, workshop_grid, kind):
     page = atlas_page.page
+    if kind == 'torus' and page.viewport_size['width'] == 960:
+        page.evaluate("atlasAppSettings.set({workspace:{surface:'essentials'}})")
     open_library_shape(page, kind)
     dialog = page.locator('#flat-world-dialog' if kind == 'flat' else f'#{kind}-dialog')
     ring_step(dialog, 'candidates')
@@ -78,7 +90,7 @@ def test_shape_sheet_build_and_reopen(atlas_page, atlas_server, workshop_grid, k
     with np.load(folder/'flat_world.npz') as data:
         land = data['land']
         assert hashlib.sha256(land.astype('u1').tobytes()).hexdigest() == expected
-        assert land[land.shape[0]//2, land.shape[1]//2]
+        assert bool(land[land.shape[0]//2, land.shape[1]//2]) == (record['operations'][0]['kind'] == 'add')
     page.locator('#btn-view-generated-world').click()
     show_flat_world_card(page)
     page.wait_for_function("() => state.activeWorldData && state.activeWorldData.record_part !== 'head'")
@@ -172,6 +184,7 @@ def test_workshop_shape_keyboard_and_language_fit(atlas_page, workshop_grid):
         page.locator('#interface-language').select_option(lang)
         page.wait_for_function('lang => document.documentElement.lang === lang', arg=lang)
         page.locator('[data-app-settings-close]').click()
+        atlas_page.open_workspace('home', 'archive')
         open_library_shape(page, 'flat')
         dialog = page.locator('#flat-world-dialog')
         ring_step(dialog, 'candidates')
