@@ -14,6 +14,7 @@
  * before the first Generate. Its edits change the plan and the ground's preview only.
  * This module draws nothing and touches no page, so Node tests drive it.
  */
+import {distToSegment,segmentIntersect} from './cartovox-settlement-geom.js';
 import {validateHeader} from './cartovox-city-doc.js';
 import {emptyIntent,cityReach} from './cartovox-city-plan.js';
 import {apply as cityApply} from './cartovox-city-commands.js';
@@ -319,6 +320,7 @@ export function movedTerrainEdit(item,dx,dy){
 /* ---- the intent and its commands ---------------------------------------- */
 
 export const COLLECTIONS=['districts','arterials','walls','plazas','landmarks','eras','terrainEdits'];
+
 const PREFIX={districts:'p',arterials:'a',walls:'w',plazas:'s',landmarks:'l',eras:'e',terrainEdits:'t'};
 
 export function fullIntent(intent){
@@ -377,6 +379,37 @@ export function itemBox(collection,item){
   if(item.extent){const [x,y,w,h]=item.extent;return [x,y,x+w,y+h];}
  }
  return null;
+}
+
+/** Collect whole brush strokes, outlines and point placements in one undo.
+ * Only the editor's numbered IDs qualify. Never erase a generated ward,
+ * site, heightmap or a hidden locked road when painting across it. */
+export function eraseDrawings(intent,line,radius){
+ const commands=[];
+ function hit(item){
+  const ring=item.polygon||(Array.isArray(item.circuit)?item.circuit:null);
+  const path=ring?[...ring,ring[0]]:item.line||item.points||[item.point||item.centre];
+  if(!path[0])return false;
+  const reach=radius+(item.radius||0);
+  for(let i=0;i<line.length;i++){
+   const a=line[i-1]||line[i],b=line[i];
+   for(let j=0;j<path.length;j++){
+    const c=path[j-1]||path[j],d=path[j];
+    if(Math.max(a[0],b[0])+reach<Math.min(c[0],d[0])||Math.max(c[0],d[0])+reach<Math.min(a[0],b[0])
+     ||Math.max(a[1],b[1])+reach<Math.min(c[1],d[1])||Math.max(c[1],d[1])+reach<Math.min(a[1],b[1]))continue;
+    if(distToSegment(c,a,b)<=reach||distToSegment(d,a,b)<=reach||distToSegment(a,c,d)<=reach
+     ||distToSegment(b,c,d)<=reach||segmentIntersect(a,b,c,d).kind!=='none')return true;
+   }
+  }
+  return false;
+ }
+ for(const collection of ['terrainEdits','landmarks','plazas','districts','arterials','walls']){
+  for(const item of intent?.[collection]||[]){
+   if(item.locked||!item.id?.startsWith(PREFIX[collection])||!/^\d+$/.test(item.id.slice(1)))continue;
+   if(hit(item))commands.push({type:'intent.remove',collection,id:item.id});
+  }
+ }
+ return {type:'batch',commands};
 }
 
 /** A planned district's outline: the engine's boundary, else its box. */

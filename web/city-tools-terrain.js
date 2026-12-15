@@ -7,7 +7,7 @@
  * the engine plans again the districts it reaches. On a blank sheet before the first
  * plan, the ground shows each edit as it is drawn.
  */
-import {TERRAIN_OPS,TERRAIN_OP,WATER_KINDS,nextId} from './city-editor.js';
+import {TERRAIN_OPS,TERRAIN_OP,WATER_KINDS,nextId,eraseDrawings} from './city-editor.js';
 import {Pen,ui} from './city-tools-overlay.js';
 import {siteTools} from './city-tools-sites.js';
 import {BRUSHES,groundStroke,fillPreview,FILL_MIN_AREA_M2} from './cartovox-city-terrain-edit.js';
@@ -49,7 +49,7 @@ function heightRange(field){
 // Preview the sampled ground path, without queuing a city plan or a
 // separate vertex handle for every dab. Only release commits a reground.
 const brushNames={raise:'Raise',lower:'Lower',smooth:'Smooth',roughen:'Roughen',flatten:'Flatten',
- land:'Land',water:'Water',forest:'Forest',river:'River',marsh:'Marsh',farm:'Farms'};
+ land:'Land',water:'Water',forest:'Forest',river:'River',marsh:'Marsh',farm:'Farms',erase:'Erase drawings'};
 function brushTool(ctx){
  const {t,settings}=ctx;
  const config=settings.groundBrush??={brush:'raise',radius:50,strength:.6,hardness:.5,coastLock:true};
@@ -73,13 +73,14 @@ function brushTool(ctx){
  }
  const clear=()=>{pen=null;hover=null;};
  function options(box){
-  box.append(ui.choices(BRUSHES.map(id=>({id,label:t(brushNames[id]),title:t('Drag on the map to paint. Undo removes the whole stroke.')})),
-   config.brush,v=>{config.brush=v;ctx.overlay.drawDraft();},{label:t('Brush'),cls:'city-choices city-palette'}));
+  box.append(ui.choices([...BRUSHES,'erase'].map(id=>({id,label:t(brushNames[id]),title:t(id==='erase'?'Erase drawings':'Drag on the map to paint. Undo removes the whole stroke.')})),
+   config.brush,v=>{config.brush=v;ctx.refreshOptions();ctx.overlay.drawDraft();},{label:t('Brush'),cls:'city-choices city-palette'}));
   for(const [key,label,min,max,step,hint] of [
    ['radius',t('Radius'),10,500,5,t('Set the reach of each dab in metres.')],
    ['strength',t('Strength'),.05,1,.05,t('Set how much the brush changes the ground.')],
    ['hardness',t('Hardness'),0,1,.05,t('Move right for a firmer edge.')],
   ]){
+   if(config.brush==='erase'&&key!=='radius')continue;
    const track=document.createElement('span'),value=document.createElement('output');
    track.className='city-fill-height';
    const change=v=>{
@@ -89,6 +90,10 @@ function brushTool(ctx){
    change(config[key]);
    const range=ui.range({min,max,step,value:config[key],label,onInput:v=>{change(v);ctx.overlay.drawDraft();}});
    range.title=hint;track.append(range,value);box.append(ui.field(label,track));
+  }
+  if(config.brush==='erase'){
+   box.append(ui.note(t('Drag across strokes, outlines or markers to erase them. Locked items stay. Undo restores the whole pass.')));
+   return;
   }
   const lock=ui.check(t('Lock coast'),config.coastLock,v=>{config.coastLock=v;});
   lock.title=t('Protect the sea while painting near the shore.');
@@ -102,6 +107,12 @@ function brushTool(ctx){
    if(!pen)return;
    const line=pen.finish(p);clear();
    const header=ctx.editor.doc.header,id=nextId(header,'terrainEdits');
+   if(config.brush==='erase'){
+    const command=eraseDrawings(header.intent,line,config.radius);
+    if(command.commands.length)await ctx.run(command,t('Erase drawings'));
+    else ctx.say(t('No unlocked drawings here.'));
+    return;
+   }
    const item={id,op:'stroke',...config,line,seed:header.seed>>>0};
    await ctx.run({type:'intent.add',collection:'terrainEdits',item},t(brushNames[config.brush]));
   },

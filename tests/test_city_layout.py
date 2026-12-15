@@ -150,3 +150,19 @@ for(const crossing of ['bridge','causeway','none']){
  assert.equal(edge.crossing||'none',crossing);
 }
 """)
+
+
+def test_erase_crosses_drawn_lines_and_restores_every_placement_in_one_undo():
+    run("""
+const {applyIntent,eraseDrawings,fullIntent}=await import('./web/city-editor.js');
+const points=[[0,-80],[0,80]];
+const intent=fullIntent({
+ arterials:[{id:'a1',points},{id:'a2',points,locked:true},{id:'style-road-1',points}],
+ plazas:[{id:'layout-square',point:[0,0]},{id:'s1',point:[3,4]}],
+ terrainEdits:[{id:'t1',op:'stroke',line:[[35,16]],radius:12},{id:'t2',op:'stroke',line:[[0,50]],radius:12}]
+});
+const command=eraseDrawings(intent,[[-50,0],[50,0]],5);
+assert.deepEqual(command.commands.map(c=>c.id).sort(),['a1','s1','t1']);
+const {header,inverse}=applyIntent({intent,plan:{districts:[]}},command);
+assert.deepEqual(applyIntent(header,inverse).header.intent,intent);
+""")
