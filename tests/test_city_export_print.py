@@ -158,3 +158,12 @@ out({{bytes:bytes.length}});
     assert any(fonts[key].get_object().get('/Subtype') == '/Type0' for key in fonts)
     stream = reader.pages[0].get_contents().get_data()
     assert b'/F7' in stream and b'<0214>' in stream and b'<0361>' in stream
+
+
+def test_a3_adventure_with_buildings_stays_within_the_audit_budget():
+    result = run(TOWN + """
+const sheet=[PAGE_SIZES.A3[1],PAGE_SIZES.A3[0]];
+const parts=await tiles.areaPdf(view,{area,sheet,style:'adventure',furniture:[],title:'Saltmere'});
+out({bytes:png.joinBytes(parts).length});
+""")
+    assert result['bytes'] <= 194_215 * 1.30

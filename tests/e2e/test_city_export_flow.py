@@ -284,3 +284,55 @@ def test_a_walled_city_exports_as_a_3d_model(atlas_page):
     assert 'Ground' in names and 'Districts' in names
     assert any(': lot ' in name for name in names)
     assert info['download_name'].endswith('(3D model).glb') and info['buildings'] > 50, info
+
+
+@pytest.mark.viewports('desktop', reason='The two 128 px tiles and the SVG have a fixed 1:1 scale.')
+def test_pen_strokes_cross_a_tile_edge_and_match_the_svg(atlas_page):
+    page = atlas_page.page
+    with navigating(atlas_page):
+        page.goto(atlas_page.server.url.rstrip('/') + '/city-builder.html')
+    metrics = page.evaluate("""async () => {
+      const {drawOps}=await import('./cartovox-city-paint.js');
+      const {penOps,inkFor}=await import('./cartovox-city-pen.js');
+      const {opsToSvg}=await import('./cartovox-city-art-svg.js');
+      const style='engraved', scale=8, height=96, width=256;
+      const chunk={origin:[-16,0],streets:{serial:[2,15],
+        coords:[0,1,8,1,-1,5,16,7,33,5],offsets:[0,2,5]}};
+      const draw=items=>penOps([{kind:'lines',layer:1,stroke:'#000000',width:.36,
+        source:{chunk,cls:'streets',items}}],inkFor(style),{mmPerM:25.4*scale/96});
+      const context=w=>{
+        const c=new OffscreenCanvas(w,height).getContext('2d');
+        c.fillStyle='#fff'; c.fillRect(0,0,w,height);
+        return c;
+      };
+      // Independently query adjacent tiles with a one-pixel gutter. Only
+      // the left tile sees feature 2. Compare both at the shared column.
+      const tile=(x,items)=>{
+        const c=context(129);
+        drawOps(c,draw(items),{box:[x,0,x+129/scale,12],scale,style,tile:true});
+        return c;
+      };
+      const left=tile(-16,[0,1]),right=tile(0,[1]);
+      const svg=await opsToSvg(draw([0,1]),{box:[-16,0,16,12],width,height,style});
+      const img=new Image(),vector=context(width);
+      img.src=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
+      await img.decode(); vector.drawImage(img,0,0); URL.revokeObjectURL(img.src);
+      function centre(c,x) {
+        const pixels=c.getImageData(x,24,1,64).data;
+        let mass=0,moment=0;
+        for(let y=0;y<64;y++){
+          const weight=255-pixels[y*4];
+          mass+=weight; moment+=weight*y;
+        }
+        if(mass<400) throw Error('missing stroke at '+x);
+        return moment/mass;
+      }
+      let error=0;
+      for(let x=0;x<width;x++){
+        const y=x<128?centre(left,x):centre(right,x-128);
+        error=Math.max(error,Math.abs(y-centre(vector,x)));
+      }
+      return {edge:Math.abs(centre(left,128)-centre(right,0)),error};
+    }""")
+    assert metrics['edge'] <= .1, metrics
+    assert metrics['error'] <= .5, metrics

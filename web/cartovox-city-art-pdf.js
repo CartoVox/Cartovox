@@ -119,7 +119,7 @@ function fontId(item,sans){
  return bold?'F3':item.italic?'F2':'F1';
 }
 
-/* One page's content: paths in frame metres under one transform, then page furniture. */
+/* One page's content: transformed paths, then page furniture. */
 class PageWriter{
  constructor(doc,page){
   this.doc=doc;this.page=page;this.out=[];this.alphas=new Map();this.patterns=new Map();this.images=[];
@@ -133,13 +133,29 @@ class PageWriter{
  push(s){this.out.push(s);}
 }
 
-function tracePath(w,op,closed,minR){
- const s=op.source,[ox,oy]=opOrigin(op),[dx,dy]=op.offset||[0,0],X=x=>f(x+ox+dx),Y=y=>f(y+oy+dy),parts=[];
+// A round-capped zero-length segment is a disc (PDF 1.4, line cap style).
+// Group by diameter instead of writing four cubic curves per tree crown.
+function discs(w,op,frame,unit,minR){
+ const p=op.source.points,[ox,oy]=opOrigin(op),[dx,dy]=op.offset||[0,0],groups=new Map();
+ for(let i=0;i<p.length;i+=3){
+  const d=Math.max(1,Math.round(8*Math.max(minR,p[i+2])*unit))/4;
+  const xy=Math.round((p[i]+ox+dx)*unit)+' '+Math.round((p[i+1]+oy+dy)*unit);
+  if(!groups.has(d))groups.set(d,[]);
+  groups.get(d).push(xy+' m '+xy+' l');
+ }
+ const [r,g,b,a]=rgb(op.fill);
+ w.push(`q ${frame} cm ${w.alpha((op.alpha??1)*a)}${f(r)} ${f(g)} ${f(b)} RG 1 J`);
+ for(const [width,paths] of groups)w.push(width+' w\n'+paths.join('\n')+'\nS');
+ w.push('Q');
+}
+
+function tracePath(unit,op,closed,minR){
+ const s=op.source,[ox,oy]=opOrigin(op),[dx,dy]=op.offset||[0,0],X=x=>Math.round((x+ox+dx)*unit),Y=y=>Math.round((y+oy+dy)*unit),parts=[];
  if(s.segments){for(let k=0;k+3<s.segments.length;k+=4)parts.push(`${X(s.segments[k])} ${Y(s.segments[k+1])} m ${X(s.segments[k+2])} ${Y(s.segments[k+3])} l`);}
  else if(s.points){
   const K=.5523;
   for(let k=0;k+2<s.points.length;k+=3){
-   const x=s.points[k]+ox+dx,y=s.points[k+1]+oy+dy,r=Math.max(s.points[k+2],minR),c=r*K;
+   const x=(s.points[k]+ox+dx)*unit,y=(s.points[k+1]+oy+dy)*unit,r=Math.max(s.points[k+2],minR)*unit,c=r*K;
    parts.push(`${f(x+r)} ${f(y)} m ${f(x+r)} ${f(y+c)} ${f(x+c)} ${f(y+r)} ${f(x)} ${f(y+r)} c ${f(x-c)} ${f(y+r)} ${f(x-r)} ${f(y+c)} ${f(x-r)} ${f(y)} c ${f(x-r)} ${f(y-c)} ${f(x-c)} ${f(y-r)} ${f(x)} ${f(y-r)} c ${f(x+c)} ${f(y-r)} ${f(x+r)} ${f(y-c)} ${f(x+r)} ${f(y)} c h`);
   }
  }else if(s.rings){
@@ -258,7 +274,10 @@ function writeText(w,items,toPage,k,sans,alpha,fallback=null){
  }
 }
 
-async function writeOps(doc,w,ops,{toPage,k,cm,style,sans,frame,fallback}){
+async function writeOps(doc,w,ops,{toPage,k,cm,style,sans,fallback}){
+ // Quarter-point integer coordinates keep whole towns compact. At close
+ // scales keep fine nib detail. Round in frame space across poster seams.
+ const grid=k<1?.25:1/32,unit=k/grid,frame=[grid,0,0,-grid,f(cm[4]),f(cm[5])].join(' ');
  const sorted=ops.map((op,i)=>[op,i]).sort((p,q)=>p[0].layer-q[0].layer||p[1]-q[1]).map(([op])=>op);
  for(const op of sorted){
   if(op.texture&&op.kind!=='paper'&&!textureVisible(style,op.texture,k/PX_PT))continue;
@@ -288,13 +307,17 @@ async function writeOps(doc,w,ops,{toPage,k,cm,style,sans,frame,fallback}){
    continue;
   }
   if(op.kind==='paper')continue;
+  if(op.kind==='circles'&&op.fill&&!op.stroke&&!op.texture&&!op.mask&&!op.clip){
+   discs(w,op,frame,unit,(op.minPx||0)*PX_PT/2/k);
+   continue;
+  }
   const closed=op.kind==='polygons'||op.kind==='circles';
-  let path=tracePath(w,op,closed,(op.minPx||0)*PX_PT/2/k);
+  let path=tracePath(unit,op,closed,(op.minPx||0)*PX_PT/2/k);
   // On a line of its own: run on after the outline's closing 'h', a hole's first figure
   // read as part of that operator ('h-103.8') and the hole was lost.
-  if(op.holes?.length){const holes=tracePath(w,{kind:'polygons',source:{rings:op.holes}},true,0);if(holes)path=path?path+'\n'+holes:holes;}
+  if(op.holes?.length){const holes=tracePath(unit,{kind:'polygons',source:{rings:op.holes}},true,0);if(holes)path=path?path+'\n'+holes:holes;}
   if(!path)continue;
-  const lw=Math.max(op.width||0,(op.minPx||0)*PX_PT/k),cap=op.cap==='round'?1:0,join=op.cap==='round'||op.kind==='circles'?1:0;
+  const lw=unit*Math.max(op.width||0,(op.minPx||0)*PX_PT/k),cap=op.cap==='round'?1:0,join=op.cap==='round'||op.kind==='circles'?1:0;
   let paint='';
   if(op.texture){
    const tex=texture(style,op.texture),a=op.textureAngle||0,c=Math.cos(a),s=Math.sin(a);
@@ -316,7 +339,7 @@ async function writeOps(doc,w,ops,{toPage,k,cm,style,sans,frame,fallback}){
    paint=`${w.alpha(alpha*own)}${set}\n${path}\n${verb}`;
   }
   const prefix=op.texture?w.alpha(alpha):'';
-  const mask=op.mask?tracePath(w,{kind:'polygons',source:{rings:op.mask.rings}},true,(op.minPx||0)*PX_PT/2/k):'';
+  const mask=op.mask?tracePath(unit,{kind:'polygons',source:{rings:op.mask.rings}},true,(op.minPx||0)*PX_PT/2/k):'';
   w.push(`q ${frame} cm ${prefix}\n${mask?`${mask}\nW* n\n`:''}${op.clip?`${path}\nW n\n`:''}${paint}\nQ`);
  }
 }
@@ -339,16 +362,16 @@ export async function opsToPdf(pages,{style='plan',title='',sans=false}={}){
   const [W,H]=page.size,[mx,my,mw,mh]=page.map,box=page.box,k=mw/(box[2]-box[0]);
   const w=new PageWriter(doc,page);
   // Frame metres → page points (y up): x' = mx + (x - x0)k, y' = H - my - (y - y0)k.
-  const cm=[k,0,0,-k,mx-box[0]*k,H-my+box[1]*k],frame=cm.map(f).join(' ');
+  const cm=[k,0,0,-k,mx-box[0]*k,H-my+box[1]*k];
   const toPage=(x,y)=>[mx+(x-box[0])*k,H-my-(y-box[1])*k];
   w.push(`q ${f(mx)} ${f(H-my-mh)} ${f(mw)} ${f(mh)} re W n`);
   if(page.paper){const [r,g,b]=rgb(page.paper);w.push(`${f(r)} ${f(g)} ${f(b)} rg ${f(mx)} ${f(H-my-mh)} ${f(mw)} ${f(mh)} re f`);}
-  await writeOps(doc,w,page.ops,{toPage,k,cm,style,sans,frame,fallback});
+  await writeOps(doc,w,page.ops,{toPage,k,cm,style,sans,fallback});
   w.push('Q');
   if(page.pageOps?.length){
    // Furniture is laid out on the whole poster; a page shows its own part of it.
    const [px,py]=page.pageOffset||[0,0],pm=[1,0,0,-1,-px,H+py];
-   await writeOps(doc,w,page.pageOps,{toPage:(x,y)=>[x-px,H-(y-py)],k:1,cm:pm,style,sans,frame:pm.map(f).join(' '),fallback});
+   await writeOps(doc,w,page.pageOps,{toPage:(x,y)=>[x-px,H-(y-py)],k:1,cm:pm,style,sans,fallback});
   }
   const content=await deflate(enc.encode(w.out.join('\n')));
   const contentId=doc.add(`<< /Length ${content.length} /Filter /FlateDecode >>`,content);
