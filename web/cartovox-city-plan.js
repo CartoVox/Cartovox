@@ -30,7 +30,7 @@ const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??Str
    in a worker without the formatter, as toLocaleString('en') wrote it. */
 const shownNumber=n=>globalThis.AtlasFormatting?.localeString?.(n,{},'en')??n.toLocaleString('en');
 import {siteCitadel,citadelPlan} from './cartovox-city-citadel.js';
-import {initialLayout} from './cartovox-city-layout.js';
+import {initialLayout,layoutOf} from './cartovox-city-layout.js';
 import {applyCityStyle,cityStyleOf} from './cartovox-city-styles.js';
 import {intentSquareRing,squareFurniture} from './cartovox-city-squares.js';
 import * as Det from './cartovox-settlement-math.js';
@@ -81,7 +81,8 @@ const COUNTRY_ROAD_M=5;
  * or the edge of the footprint runs on as a country road, bending with the land (countryWay) and
  * stopping at water. Network lines of kind 'country'.
  */
-function countryRoads(network,nodes,field,sheet,footprint=[],cell=0,wallGates=[]){
+function countryRoads(network,nodes,field,sheet,footprint=[],cell=0,wallGates=[],limit=Infinity){
+ let exits=0;
  const step=8,gateNodes=nodes.filter(n=>n.kind==='gate'),gates=[...gateNodes.map(n=>n.point),...wallGates.map(g=>g.point)];
  const wallGate=end=>wallGates.find(g=>Det.hypot(g.point[0]-end[0],g.point[1]-end[1])<1)||null;
  // A high road may end at the edge of the built ground without a gate node there.
@@ -89,6 +90,7 @@ function countryRoads(network,nodes,field,sheet,footprint=[],cell=0,wallGates=[]
  const onSheet=p=>p[0]>sheet[0]+step&&p[1]>sheet[1]+step&&p[0]<sheet[2]-step&&p[1]<sheet[3]-step;
  const key=p=>`${Math.round(p[0])},${Math.round(p[1])}`,used=new Set(),out=[];
  for(const line of network){
+  if(exits>=limit&&line.kind!=='author')continue;
   if(!['radial','avenue','author'].includes(line.kind)||line.points.length<2)continue;
   for(const last of [true,false]){
    const pts=line.points,end=last?pts.at(-1):pts[0],start=last?pts[0]:pts.at(-1);
@@ -96,6 +98,7 @@ function countryRoads(network,nodes,field,sheet,footprint=[],cell=0,wallGates=[]
    if(Det.hypot(end[0],end[1])<=Det.hypot(start[0],start[1])||used.has(key(end)))continue;
    if(!gates.some(g=>Det.hypot(g[0]-end[0],g[1]-end[1])<1)&&!atEdge(end))continue;
    used.add(key(end));
+   if(line.kind!=='author')exits++;
    // The road's way out: from a point a little back along it, so a last kink does not aim it.
    let back=null;
    for(let k=last?pts.length-2:1;last?k>=0:k<pts.length;k+=last?-1:1){back=pts[k];if(Det.hypot(end[0]-back[0],end[1]-back[1])>=60)break;}
@@ -1279,14 +1282,14 @@ export function planCity(raw){
  // A replan never shrinks the sheet, so the tiles of the city round an edit stay put.
  const was=kept&&Array.isArray(input.state?.extent)?input.state.extent:null;
  if(was){ex0=Math.min(ex0,was[0]);ey0=Math.min(ey0,was[1]);ex1=Math.max(ex1,was[0]+was[2]);ey1=Math.max(ey1,was[1]+was[3]);}
- let country=countryRoads(network,net.nodes,field,[ex0,ey0,ex1,ey1],footprint,grid.cell,starGates);
+ let country=countryRoads(network,net.nodes,field,[ex0,ey0,ex1,ey1],footprint,grid.cell,starGates,layoutOf(recipe).roads);
  // A world road's bridge that lands at the sheet's edge: the sheet takes in its far bank
  // and a field's width beyond, so the road is seen to go on (as far as the ground does).
  {
   const lands=country.filter(l=>l.kind==='bridge').map(l=>l.points.at(-1)),near=200;
   if(lands.some(p=>p[0]<ex0+near||p[1]<ey0+near||p[0]>ex1-near||p[1]>ey1-near)){
    for(const p of lands){ex0=Math.max(fx,Math.min(ex0,Math.floor(p[0]-near)));ey0=Math.max(fy,Math.min(ey0,Math.floor(p[1]-near)));ex1=Math.min(fx+fw,Math.max(ex1,Math.ceil(p[0]+near)));ey1=Math.min(fy+fh,Math.max(ey1,Math.ceil(p[1]+near)));}
-   country=countryRoads(network,net.nodes,field,[ex0,ey0,ex1,ey1],footprint,grid.cell,starGates);
+   country=countryRoads(network,net.nodes,field,[ex0,ey0,ex1,ey1],footprint,grid.cell,starGates,layoutOf(recipe).roads);
   }
  }
  network.push(...country);

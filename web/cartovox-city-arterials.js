@@ -8,6 +8,7 @@
  * water only at a bridge. Where an earlier era was walled, its wall line carries a ring
  * road. The author's own arterials are kept exactly where they were drawn.
  */
+import {layoutOf} from './cartovox-city-layout.js';
 import {architecture,styleRoads} from './cartovox-city-styles.js';
 import {travel,cellCentre,cellOf,nearestBuildable,traceLoops,loopArea,simplifyLine,smoothLoop,chaikin,lineLength} from './cartovox-city-footprint.js';
 import * as Det from './cartovox-settlement-math.js';
@@ -152,9 +153,11 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
   if(asked.some(o=>Math.abs(((o-b)%360+540)%360-180)<8))continue;
   asked.push(b);
  }
+ const count=layoutOf(recipe).roads;
+ if(count!==undefined)asked.splice(Number(count));
  const bearings=[...asked];
  const askedCount=Number(recipe.settlement.roadCount);
- const want=Math.max(Number.isInteger(askedCount)&&askedCount>0?Math.min(24,askedCount):roadCount(population),asked.length);
+ const want=count!==undefined?Number(count):Math.max(Number.isInteger(askedCount)&&askedCount>0?Math.min(24,askedCount):roadCount(population),asked.length);
  const phase=(hash32(`${recipe.seed>>>0}:roads`)%360);
  for(let k=0;bearings.length<want&&k<want*4;k++){
   const b=(phase+k*360/want+(k>=want?180/want:0))%360;

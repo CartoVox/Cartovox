@@ -10,6 +10,7 @@ export const STREET_PATTERNS={
  contour:'Along the contours',linear:'Along a high street',insulae:'Courtyard blocks',suburb:'Frontage plots',
 };
 export const LAYOUT_FIELDS={
+ roads:['Roads to edge','Number of main roads leaving town where terrain permits. Drawn roads stay.',Object.fromEntries(Array.from({length:13},(_,i)=>[i,String(i)]))],
  inside:['Inside streets','Street pattern inside the walls or in the original town.',STREET_PATTERNS],
  outside:['Outside streets','Street pattern beyond the walls or in later districts of an open town.',STREET_PATTERNS],
  blocks:['Block size','Small blocks have more streets between them.',{small:'Small',large:'Large'}],

@@ -41309,3 +41309,5 @@ Avenues	Alleen	Avenues	Avenidas	Avenidas	Aleje
 Patchwork	Mischmuster	Mosaïque	Mosaico	Mosaico	Mozaika
 Sparse	Locker	Clairsemé	Dispersa	Esparsa	Rzadka
 Dense	Dicht	Dense	Densa	Densa	Gęsta
+Roads to edge	Straßen zum Rand	Routes vers le bord	Vías al borde	Vias até a borda	Drogi na skraj
+Number of main roads leaving town where terrain permits. Drawn roads stay.	Zahl der Ausfallstraßen, soweit das Gelände es zulässt. Gezeichnete Straßen bleiben.	Nombre de sorties si le terrain le permet. Les routes dessinées restent.	Salidas si el terreno lo permite. Se conservan las vías dibujadas.	Saídas se o terreno permitir. As vias desenhadas permanecem.	Liczba dróg wylotowych, jeśli pozwala teren. Narysowane drogi pozostają.

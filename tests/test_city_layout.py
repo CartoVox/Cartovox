@@ -59,3 +59,20 @@ const dense=await stats({density:'tight'}),loose=await stats({density:'loose'});
 assert.equal(dense.blocks,loose.blocks);
 assert.ok(dense.coverage>loose.coverage+.06,[dense.coverage,loose.coverage]);
 """)
+
+
+def test_requested_edge_roads_include_zero_and_leave_the_drawn_road():
+    run("""
+for(let n=0;n<=12;n++){
+ const input=inputFor(8000);
+ input.recipe.settlement.layoutOptions={roads:String(n)};
+ const p=plan.planCity(input);
+ assert.equal(p.districts.find(d=>d.network).network.filter(l=>l.kind==='country').length,n);
+}
+const drawn=inputFor(8000);
+drawn.recipe.settlement.layoutOptions={roads:'0'};
+drawn.intent={arterials:[{id:'own',points:[[-40,0],[40,0]],class:'street'}]};
+assert.ok(plan.planCity(drawn).layout.arterials.edges.some(e=>e.id==='own'));
+drawn.recipe.settlement.layoutOptions.roads='13';
+assert.throws(()=>plan.planCity(drawn));
+""")

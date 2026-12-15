@@ -9,8 +9,9 @@ export function layoutControls(box,t){
   const select=document.createElement('select');
   select.id='city-layout-'+key;
   for(const [value,name] of Object.entries({'':'Automatic',...choices})){
-   const option=new Option(t(name),value);
-   option.dataset.i18n=name;
+   const numeric=key==='roads'&&value!=='';
+   const option=new Option(numeric?name:t(name),value);
+   if(!numeric)option.dataset.i18n=name;
    select.append(option);
   }
   row.dataset.i18nAttrs='title';row.title=t(hint);
