@@ -26,6 +26,14 @@ STYLES = [
 
 def _open(atlas_page):
     page = atlas_page.page
+    # Start the builder in German. Switching the live Library first
+    # starts a second preview and workspace downloads during navigation.
+    page.evaluate("""() => {
+      const prefs = atlasAppSettings.get();
+      AtlasAppSettings.write(localStorage, {...prefs, appearance: {
+        ...prefs.appearance, language: 'de', theme: 'parchment-light'
+      }});
+    }""")
     with navigating(atlas_page):
         page.goto(atlas_page.server.url.rstrip('/') + '/city-builder.html')
     page.wait_for_function(f'!!{BUILDER}')
@@ -88,7 +96,6 @@ def _generate(page, style_id, name, population='8000', seed='42'):
 @pytest.mark.viewports('desktop', 'laptop', 'minimum')
 def test_city_styles_choose_each_plan_and_show_its_signature(atlas_page):
     page = atlas_page.page
-    page.evaluate("""() => atlasAppSettings.set({appearance:{language:'de',theme:'parchment-light'}})""")
     _open(atlas_page)
 
     select = page.locator('#city-plan-style')
@@ -207,7 +214,6 @@ def test_city_styles_choose_each_plan_and_show_its_signature(atlas_page):
 @pytest.mark.viewports('desktop', 'laptop', 'minimum')
 def test_a_town_keeps_its_culture_and_names_until_cleared(atlas_page):
     page = atlas_page.page
-    page.evaluate("atlasAppSettings.set({appearance:{language:'de',theme:'parchment-light'}})")
     _open(atlas_page)
     picker = page.locator('#city-culture')
     expect(picker.locator('option')).to_have_count(16)
