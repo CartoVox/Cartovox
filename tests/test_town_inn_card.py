@@ -53,3 +53,11 @@ def test_the_card_downloads_as_markdown_and_is_said_in_the_readers_language(worl
         assert heading in text
     assert f"**{card['innkeeper']['name']}**, innkeeper" in text
     assert keys(sidecars(card)) <= catalog()
+
+
+def test_city_signs_and_keepers_come_from_the_same_cards(world):  # noqa: F811
+    signs = town_services.city_roster(world, 'C1')['inns']
+    assert signs
+    for i, sign in enumerate(signs):
+        card = town_services.inn_card(world, 'C1', i)
+        assert (sign['name'], sign['keeper']) == (card['name'], card['innkeeper']['name'])

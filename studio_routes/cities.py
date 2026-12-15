@@ -21,6 +21,7 @@ CITY_ROUTES = [
     ('GET', '/api/cities'), ('POST', '/api/cities'),
     ('GET', '/api/cities/{city_id}'), ('POST', '/api/cities/{city_id}'),
     ('GET', '/api/cities/{city_id}/terrain'),
+    ('GET', '/api/cities/{city_id}/services'),
     ('GET', '/api/cities/{city_id}/chunks/{district_id}'),
     ('POST', '/api/cities/{city_id}/trash'),
 ]
@@ -32,7 +33,7 @@ def is_city_save(path: str) -> bool:
     return bool(_SAVE.fullmatch(path))
 
 
-_CITY = re.compile(r'/api/cities/(?P<city>[^/]+)(?:/(?P<rest>terrain|trash|chunks/(?P<district>[^/]+)))?')
+_CITY = re.compile(r'/api/cities/(?P<city>[^/]+)(?:/(?P<rest>terrain|services|trash|chunks/(?P<district>[^/]+)))?')
 
 
 def _world(worlds_root: str, world_id: Any) -> tuple[str | None, JsonResponse | None]:
@@ -75,6 +76,9 @@ def dispatch_city_route(method: str, path: str, *, body: Mapping[str, Any] | Non
                 if world_dir is not None and query_value(query, 'missing') == 'empty':
                     return JsonResponse({'document': None})
                 raise
+        if method == 'GET' and rest == 'services':
+            from world.city_services import services
+            return JsonResponse(services(cities.folder_for(city_id, world_dir)))
         if method == 'GET' and rest == 'terrain':
             return BinaryResponse(cities.read_terrain(cities.folder_for(city_id, world_dir), query_value(query, 'layer')),
                                   content_type='application/gzip')

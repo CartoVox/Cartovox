@@ -133,6 +133,7 @@ LAYOUT = frozenset({
     "test_chronicle_causes_flow.py",
     "test_city_builder_flow.py",
     "test_city_builder_integration_flow.py",
+    "test_city_services_flow.py",
     "test_city_builder_tools.py",
     "test_city_builder_water_fill.py",
     "test_city_builder_water_select.py",

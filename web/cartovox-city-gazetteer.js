@@ -9,9 +9,8 @@
  * doors come. A building fronts the nearest street within ADDRESS_REACH_M of its middle.
  *
  * Names are the map's (names.json, else the labels' own placeholders), so the list and
- * the plan agree. Inns, shops and guild halls are read from the plan: its coaching inns,
- * the halls of its guild quarter, and the street-front houses of its market, craft and
- * trade quarters, a share of them kept as shops (tradeBuildings). Their signs and their
+ * the plan agree. Read CB1 premises directly. Older saves without a use
+ * column retain their original frontage-based directory. Their signs and their
  * keepers are named by the world in the city's tongue, as everything else is: the names
  * endpoint's `inn` and `keeper` kinds (city-names.js), keyed `<building id>:sign` and
  * `<building id>:keeper`.
@@ -63,7 +62,9 @@ export const TRADE_LABELS={inn:'Inn',guild:'Guild hall',grocer:'Grocer',draper:'
  apothecary:'Apothecary',fishmonger:'Fishmonger',spicer:'Spicer',cooper:'Cooper',weaver:'Weaver',cobbler:'Cobbler',potter:'Potter',
  carpenter:'Carpenter',tailor:'Tailor',candlemaker:'Candlemaker',glover:'Glover',saddler:'Saddler',smith:'Smith',farrier:'Farrier',
  cutler:'Cutler',butcher:'Butcher',tanner:'Tanner',goldsmith:'Goldsmith',scrivener:'Scrivener',barber:'Barber',bookseller:'Bookseller',
- ropemaker:'Ropemaker',sailmaker:'Sailmaker'};
+ ropemaker:'Ropemaker',sailmaker:'Sailmaker',mason:'Mason',brewer:'Brewer',dyer:'Dyer',fuller:'Fuller',
+ jeweller:'Jeweller',glazier:'Glazier',wheelwright:'Wheelwright',shipwright:'Shipwright',money_changer:'Money changer',
+ scribe:'Scribe',bookbinder:'Bookbinder'};
 
 const unit=(id,salt)=>(hashString(`${salt}|${id}`)>>>0)/4294967296;
 const round=v=>Math.round(v*10)/10;
@@ -86,6 +87,16 @@ function middle(ring){
 export function tradeBuildings(chunk){
  const b=chunk.buildings,kinds=chunk.enums['buildings.kind']||[],wards=chunk.enums['blocks.ward']||[];
  const lots=chunk.lots,out=[];
+ const use=chunk.extra.find(([k])=>k==='buildings.use')?.[2];
+ if(use){
+  const jobs=chunk.extra.find(([k])=>k==='buildings.trade')?.[2];
+  for(let i=0;i<b.count;i++){
+   const role=chunk.enums['buildings.use'][use[i]],job=jobs&&chunk.enums['buildings.trade'][jobs[i]];
+   const kind=role==='inn'?'inn':role==='guildhall'?'guild':job||role==='shop'||role==='workshop'?'shop':null;
+   if(kind)out.push({index:i,id:featureId(chunk.district,'buildings',b.serial[i]),kind,trade:job||kind});
+  }
+  return out;
+ }
  let shops=0;
  for(let i=0;i<b.count;i++){
   const kind=kinds[b.kind[i]],id=featureId(chunk.district,'buildings',b.serial[i]);
@@ -260,14 +271,15 @@ export function cityGazetteer(view){
    const ring=ringAt(chunk.blocks,i,ox,oy),at=middle(ring),id=featureId(chunk.district,'blocks',chunk.blocks.serial[i]);
    add({id,kind:'market',name:nameOf(id,'Market place'),x:at[0],y:at[1]});
   }
+  const use=chunk.extra.find(([k])=>k==='buildings.use')?.[2];
   for(let i=0;i<b.count;i++){
-   const kind=kinds[b.kind[i]];
-   if(kind!=='church'&&kind!=='abbey')continue;
+   const kind=kinds[b.kind[i]],role=use?chunk.enums['buildings.use'][use[i]]:kind;
+   if(role!=='temple'&&role!=='church'&&role!=='abbey')continue;
    const id=featureId(chunk.district,'buildings',b.serial[i]),at=middle(ringAt(b,i,ox,oy)),address=addresses.get(id);
    add({id,kind:'temple',name:nameOf(id,placeholderName(kind,id)),x:at[0],y:at[1],...(address?{address}:{})});
   }
   for(const t of tradeBuildings(chunk)){
-   if(trades>=TRADES_MAX)break;
+   if(trades>=TRADES_MAX&&!names[t.id]&&!names[t.id+':sign']&&!names[t.id+':keeper'])continue;
    trades++;
    const at=middle(ringAt(b,t.index,ox,oy)),address=addresses.get(t.id),keeper=nameOf(`${t.id}:keeper`,'');
    const sign=t.kind==='inn'?nameOf(`${t.id}:sign`,nameOf(t.id,`The ${placeholderName('inn',t.id)}`)):nameOf(t.id,'');

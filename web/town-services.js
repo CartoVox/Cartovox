@@ -179,10 +179,15 @@
     if (!view) return;
     const left = view.inn;
     view.inn = card;
-    node('town-services-back').hidden = !card;
+    node('town-services-back').hidden = view.direct || !card;
     node('town-services-roll').hidden = Boolean(card);
     node('town-services-save').hidden = Boolean(card);
-    if (card) renderInn();
+    if (card) {
+      renderInn();
+      // The city window has no Compendium editor. Keep the same card and
+      // prices, with only the actions the window can handle.
+      if (view.direct) host.querySelectorAll('[data-town-person]').forEach(button => button.remove());
+    }
     else render();
     // Back to the town returns to the inn's own button on the sheet.
     const opener = !card && left ? host.querySelector(`[data-town-inn="${Number(left.inn)}"]`) : null;
@@ -290,10 +295,11 @@
     node('town-services-title').textContent = place.name || place.id;
     node('town-services-body').innerHTML = '';
     node('town-services-back').hidden = true;
-    node('town-services-roll').hidden = false;
+    view.direct = Number.isInteger(options.inn);
+    for (const action of ['roll', 'save', 'edit', 'file']) node('town-services-' + action).hidden = view.direct;
     if (!host.open) host.showModal?.();
-    node('town-services-save').hidden = false;
-    load();
+    if (view.direct) loadInn(options.inn);
+    else load();
     return host;
   }
 

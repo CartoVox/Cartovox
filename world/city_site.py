@@ -1538,6 +1538,11 @@ def city_site(folder: str, world_id: str, place_id: str, *, extent_m: float | No
     # castle alone that Settlement Studio draws.
     context = settlement_context(folder, world_id, place_id, season, region=region, for_city=True)
     recipe = context['recipe']
+    # The town sheet can have named inns before an author saves its roster.
+    # Take the same reading here, without writing a roster by opening a city.
+    if not region:
+        from .town_services import city_roster
+        recipe['worldContext']['town_roster'] = city_roster(str(folder), place_id)
     population = int(recipe['settlement']['population'])
     cell = default_cell_m(population) if cell_m is None else float(cell_m)
     extent = default_extent_m(population) if extent_m is None else float(extent_m)

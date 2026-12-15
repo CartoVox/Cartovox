@@ -44,6 +44,7 @@ import {createArterialTool} from './city-tools-arterial.js';
 import {createWallsTool} from './city-tools-walls.js';
 import {createPlazaTool,createLandmarkTool} from './city-tools-place.js';
 import {createTerrainTool} from './city-tools-terrain.js';
+import {boundServices} from './city-services.js';
 import {createInspector} from './city-inspector.js';
 import {createEraStrip} from './city-eras.js';
 import {createPanels} from './city-panels.js';
@@ -316,6 +317,19 @@ function featureDetails(id){
    [t('Roof material'),material==='default'?t('By climate'):labelled(MATERIAL_LABEL,material)],
    [t('Footprint'),t('{m} m²',{m:number(Math.round(ringArea(ring)))})],
    [t('People'),people?number(people[i]):null],[t('Address'),address?addressText(address,t):null]];
+  const service=boundServices(editor.doc).byFeature.get(id);
+  if(service){
+   const inn=service.kind==='inn';
+   out.nameId=inn?id+':sign':id;
+   out.title=nameOf(out.nameId)||service.name||out.title;
+   out.rows.unshift([t('Keeper'),nameOf(id+':keeper')||service.keeper]);
+   if(inn&&service.name&&state.worldId&&state.placeId&&!state.region){
+    out.openInn=async ()=>{
+     await import('./town-services.js');
+     globalThis.AtlasTownServices.open({worldId:state.worldId,place:{id:state.placeId,name:editor.doc.header.name},inn:service.index});
+    };
+   }
+  }
   const lot=table.lot[i];
   if(lot<chunk.lots.count)out.lot=`${parsed.district}:lot:${chunk.lots.serial[lot]}`;
  }else if(parsed.cls==='streets'){
@@ -1048,7 +1062,13 @@ async function generate(recipe,{site=null,terrain=null,from=null,notice=null,pal
    if(sketch?.header.author)doc.header.author=structuredClone(sketch.header.author);
    if(sketch)doc.names=sketch.names;
    if(recipe.worldContext?.town_roster){
-    doc.names=mergeNames(doc.names,rosterNames(namedFeatures(doc),recipe.worldContext.town_roster));
+    const bindings=boundServices(doc),roster=recipe.worldContext.town_roster;
+    // A shop may still have a named resident even if it has no sign.
+    // Reserve the roster addresses before placing other townsfolk.
+    const open=namedFeatures(doc).filter(row=>row.kind==='keeper'&&!bindings.byFeature.has(row.id.slice(0,-7))&&row.type!=='inn');
+    const others=rosterNames(open,{townsfolk:roster.townsfolk,
+     notables:roster.notables?.filter(p=>!['innkeeper','smith','priest'].includes(p.trade))});
+    doc.names=mergeNames(doc.names,{...others,...bindings.names});
    }
    state.timings=doc.report.timings_ms;state.storedBytes=null;
    status(t('Drawing the city…'));

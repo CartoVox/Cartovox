@@ -574,6 +574,37 @@ def _rumours(world_dir: str, out: Mapping[str, Any], rng: random.Random, count: 
     return said[:count]
 
 
+def _keeper(world_dir, out, inn, summary, lore, taken, salt):
+    tongue = out.get("tongue") or ""
+    keeper = next((row for row in out["notables"] if row["role"] == "innkeeper"), None) if inn == 0 else None
+    keepers = [] if keeper else _people(world_dir, summary, lore, taken, tongue, out, f"{salt}:keeper",
+                                        notable=False, roll=0)[:1]
+    if keepers:
+        keeper = {**keepers[0], "role": "innkeeper", "trade": "innkeeper"}
+    return keeper
+
+
+def city_roster(world_dir: str, place_id: str) -> dict:
+    """Project the existing sheet and its named innkeepers onto a city recipe."""
+    from .name_forge import taken_names
+
+    out = sheet(world_dir, place_id)
+    roster = clean_roster(out)
+    if not roster["inns"]:
+        return roster
+    summary = _read(world_dir, "world_summary.json")
+    lore = _read(world_dir, "world_lore.json")
+    taken = taken_names(world_dir, summary)
+    taken.update(str(row["given"]).casefold() for row in out["notables"] + out["townsfolk"])
+    for i, sign in enumerate(roster["inns"]):
+        # Each inn card starts from the same set of names, including
+        # those of the notable people already on the sheet.
+        keeper = _keeper(world_dir, out, i, summary, lore, taken.copy(), f"town:{place_id}:inn{i}")
+        if keeper:
+            sign["keeper"] = keeper["name"]
+    return roster
+
+
 def inn_card(world_dir: str, place_id: str, inn: int = 0) -> Dict[str, Any]:
     """One inn of the services sheet: its bill of fare from the town's own
     goods and country, its prices and rooms in the realm's coins, its
@@ -621,11 +652,7 @@ def inn_card(world_dir: str, place_id: str, inn: int = 0) -> Dict[str, Any]:
              priced(Text("a private room for the night"), costs.get("room")),
              priced(Text("stabling and feed for a horse"), costs.get("stabling"))]
     rooms = [row for row in rooms if row["price"]] or rooms[:2]
-    keeper = next((row for row in out["notables"] if row["role"] == "innkeeper"), None) if inn == 0 else None
-    keepers = [] if keeper else _people(world_dir, summary, lore, taken, tongue, out, f"{salt}:keeper",
-                                        notable=False, roll=0)[:1]
-    if keepers:
-        keeper = {**keepers[0], "role": "innkeeper", "trade": "innkeeper"}
+    keeper = _keeper(world_dir, out, inn, summary, lore, taken, salt)
     regulars = _people(world_dir, summary, lore, taken, tongue, out, f"{salt}:regulars",
                        notable=False, roll=0)[:REGULARS]
     people = max(1, out["people"])

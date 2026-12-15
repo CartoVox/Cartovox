@@ -435,6 +435,7 @@
     "GET /api/cities": {"service": "world.city_document", "side_effect": "read-only"},
     "GET /api/cities/{city_id}": {"service": "world.city_document", "side_effect": "read-only"},
     "GET /api/cities/{city_id}/chunks/{district_id}": {"service": "world.city_document", "side_effect": "read-only"},
+    "GET /api/cities/{city_id}/services": {"service": "world.city_document", "side_effect": "read-only"},
     "GET /api/cities/{city_id}/terrain": {"service": "world.city_document", "side_effect": "read-only"},
     "GET /api/collection": {"service": "studio.application", "side_effect": "read-only"},
     "GET /api/collection/{card_id}/backup": {"service": "studio.application", "side_effect": "read-only"},

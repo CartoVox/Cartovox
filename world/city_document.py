@@ -182,7 +182,7 @@ def _align8(n: int) -> int:
     return (n + 7) & ~7
 
 
-def check_chunk(raw: bytes, district: dict | None = None) -> dict:
+def check_chunk(raw: bytes, district: dict | None = None, *, read_columns: dict | None = None) -> dict:
     """Read a raw chunk's header and check every column against its counts.
 
     With ``district`` (the header's entry), the chunk must also be that
@@ -246,6 +246,8 @@ def check_chunk(raw: bytes, district: dict | None = None) -> dict:
             raise ValueError(f"The chunk for {district['id']} does not hold the features its district counts")
         if hashlib.sha256(raw).hexdigest() != district['sha256']:
             raise ValueError(f"The chunk for {district['id']} is not the one its district records")
+    if read_columns is not None:
+        read_columns.update(columns)
     return head
 
 

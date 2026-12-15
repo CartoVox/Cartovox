@@ -233,7 +233,9 @@ export function createInspector(container,ctx){
   if(!info){heading(t('Nothing here'));return;}
   heading(info.title,info.districtName?t('In {district}',{district:info.districtName}):null);
   figures(info.rows);
-  nameField(sel.id,t('Name'));
+  nameField(info.nameId||sel.id,t('Name'));
+  if(info.openInn)actions(ui.button(t('Open the inn’s card'),info.openInn,
+   {kind:'btn-secondary',title:t('Its bill of fare, rooms, prices, people and rumours')}));
   if(info.lockable){
    const locked=featureLocks(editor.doc.header).includes(sel.id);
    container.append(ui.check(info.cls==='streets'?t('Locked: keep this street when its district is planned again'):t('Locked: keep this building when its district is planned again'),locked,
