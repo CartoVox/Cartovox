@@ -10,6 +10,7 @@
  * it. Quays, jetties and boats come from a chunk's quay streets and the water beside
  * them, so the docks are furnished before the harbour planner lands.
  */
+import {isObjectMark} from './cartovox-city-layout.js';
 import {LAYERS,hash32,darker,mix,lightOf} from './cartovox-city-art-styles.js';
 import {treeOps} from './cartovox-city-art-ground.js';
 import {avenueTrees} from './cartovox-city-art-vegetation.js';
@@ -288,7 +289,7 @@ export function landmarkPoints(doc,mpp,cache){
   return false;
  };
  const take=(x,y,keep)=>{const k=`${Math.floor(x/gap)}|${Math.floor(y/gap)}`;(cells.get(k)||cells.set(k,[]).get(k)).push([x,y]);if(keep)kept.push([x,y]);};
- for(const l of landmarkList(doc.header))take(l.at[0],l.at[1],false);
+ for(const l of landmarkList(doc.header))if(!isObjectMark(l))take(l.at[0],l.at[1],false);
  for(const c of cache.churches)if(!near(c.x,c.y))take(c.x,c.y,true);
  memo.set(key,kept);
  if(memo.size>24)memo.delete(memo.keys().next().value);
@@ -664,7 +665,14 @@ export function paintWorks(doc,style,lod,box,cache={}){
  }
 
  // Landmarks the author placed, as symbols.
- const marks=landmarkList(header).filter(l=>l.at[0]>=box[0]&&l.at[0]<=box[2]&&l.at[1]>=box[1]&&l.at[1]<=box[3]);
+ for(const l of header.intent?.landmarks||[]){
+  if(!isObjectMark(l)||!l.point||!meets(boxOf([l.point],14),box))continue;
+  const [x,y]=l.point;
+  if(l.kind==='tree')ops.push(...treeOps(style,Float32Array.of(x,y,4),null,lod,doc.light,doc.mpp));
+  else ops.push({layer:LAYERS.symbols,kind:'circles',role:l.kind,fill:style.water,stroke:l.kind==='pond'?style.waterEdge:style.stone,
+   width:.6,minPx:1,source:{points:Float32Array.of(x,y,l.kind==='pond'?8:1.5)}});
+ }
+ const marks=landmarkList(header).filter(l=>!isObjectMark(l)).filter(l=>l.at[0]>=box[0]&&l.at[0]<=box[2]&&l.at[1]>=box[1]&&l.at[1]<=box[3]);
  if(marks.length)ops.push({layer:LAYERS.symbols,kind:'symbols',symbol:'landmark',sizePx:11,fill:style.ink,stroke:style.paper,legend:'landmark',source:{points:Float32Array.from(marks.flatMap(l=>l.at))}});
 
  // The survey style's grid, at a round number of metres.

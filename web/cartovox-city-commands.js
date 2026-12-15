@@ -38,6 +38,7 @@ import {editUse,followPremises} from './cartovox-city-premises.js';
 import {buildingPlace,selectChunk,featureId,ringOf,decodeChunk,encodeChunk,sha256Hex,specHash,chunkCounts,parseFeatureId,tileIndex,validateHeader,canonicalJSON,CLASS_ORDER,CLASSES,NONE} from './cartovox-city-doc.js';
 import {convexHull,segmentIntersect,area,bbox,pointInRing,centroid,ringsOverlap,dist} from './cartovox-settlement-geom.js';
 import {streetClearance} from './cartovox-settlement-locked-streets.js';
+import {isObjectMark} from './cartovox-city-layout.js';
 import {intentSquareRing,squareFurniture} from './cartovox-city-squares.js';
 import {fieldToDocument,fieldFromDocument} from './cartovox-city-terrain.js';
 import {cleanTerrainEdit,editBounds} from './cartovox-city-terrain-edit.js';
@@ -438,7 +439,7 @@ async function fillWard(doc,d,chunk,settings,runner){
   edges:boundary.map(()=>1),ports:[],centre:centroid(boundary),density:settings.density??d.density??1,
   type:settings.type||d.type,pattern:settings.pattern||d.pattern,people:d.people_asked??d.people,
   water:doc.terrain.water.map(b=>b.polygon).filter(Boolean),plazas:doc.header.intent.plazas.filter(p=>pointInRing(p.point,boundary)),
-  landmarks:doc.header.intent.landmarks.filter(m=>pointInRing(m.point,boundary))};
+  landmarks:doc.header.intent.landmarks.filter(m=>!isObjectMark(m)&&pointInRing(m.point,boundary))};
  const held=heldPlan(doc,d,chunk);
  const fill=await refill(runner,spec,doc,held);
  Object.assign(d,{seed:spec.seed,type:spec.type,density:spec.density,pattern:spec.pattern,input_hash:fill.input_hash,
@@ -528,7 +529,7 @@ async function localPlan(doc,intent,delta,force,runner,onProgress){
  const sites=delta.landmarks.map(({id,now})=>{
   const gone=parseFeatureId(placements[id]);
   delete placements[id];
-  return {id,gone,...(now?{...markShape(now),owner:owner(now.point).id}:{})};
+  return {id,gone,...(now&&!isObjectMark(now)?{...markShape(now),owner:owner(now.point).id}:{})};
  });
  for(const id of Object.values(placements))locks.add(id);
  const squares=intent.plazas.map(p=>({...p,ring:intentSquareRing(p)}));

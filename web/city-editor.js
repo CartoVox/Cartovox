@@ -106,6 +106,9 @@ export const LANDMARK_KINDS=[
  {id:'monument',label:'Monument',glyph:'▲'},
  {id:'cemetery',label:'Cemetery',glyph:'✚'},
  {id:'park',label:'Park',glyph:'♣'},
+ {id:'tree',label:'Tree',glyph:'♠'},
+ {id:'pond',label:'Pond',glyph:'≈'},
+ {id:'well',label:'Well',glyph:'◉'},
 ];
 export const LANDMARK_KIND=Object.fromEntries(LANDMARK_KINDS.map(k=>[k.id,k]));
 

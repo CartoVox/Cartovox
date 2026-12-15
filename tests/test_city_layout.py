@@ -177,3 +177,17 @@ assert.ok(after.doc.header.plan.bridges.some(b=>b.arterial==='a1'));
 const removed=await commands.apply(after.doc,{type:'delete',id:'a1'});
 assert.ok(!removed.doc.header.plan.bridges.some(b=>b.arterial==='a1'));
 """)
+
+
+def test_placing_small_objects_adds_no_buildings_and_does_not_rezone_a_ward():
+    run("""
+const {paintWorks}=await import('./web/cartovox-city-art-works.js');
+const {styleFor}=await import('./web/cartovox-city-art-styles.js');
+const made=await city.generateCity(inputFor(8000));
+const landmarks=['tree','well','pond'].map((kind,i)=>({id:'l'+i,kind,point:[40*i,0]}));
+const {doc:after}=await commands.apply(made,{type:'set-intent',intent:{...made.header.intent,landmarks}});
+assert.deepEqual(after.chunks,made.chunks);
+const ops=paintWorks({header:after.header,chunks:new Map()},styleFor('plan'),'full',[-100,-100,100,100]);
+for(const role of ['well','pond'])assert.ok(ops.some(o=>o.role===role));
+assert.ok(!ops.some(o=>o.symbol==='landmark'));
+""")

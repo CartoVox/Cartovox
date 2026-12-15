@@ -53,3 +53,6 @@ export function houseTradition(recipe,culture){
  const footprints=buildings==='varied'?{rect:.4,long:.2,wing:.2,court:.2}:{[buildings]:1};
  return {materials:{},...culture,forms:{...culture?.forms,footprints}};
 }
+
+// Objects move and undo like other placed points, with no building or ward.
+export const isObjectMark=mark=>['tree','pond','well'].includes(mark?.kind);

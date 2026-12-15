@@ -20,7 +20,7 @@ import {plannedTown} from './cartovox-city-growth-sim.js';
 /** District types: today's quarters and the city's own. */
 export const DISTRICT_TYPES=['old-town','market','residential','craft','docks','industry','slums','wealthy','temple','civic','university','park','square','green','cemetery','farm','suburb','barracks','warehouse','town'];
 /** Street patterns a district can be filled with. */
-import {layoutOf} from './cartovox-city-layout.js';
+import {layoutOf,isObjectMark} from './cartovox-city-layout.js';
 import {streetGrammar} from './cartovox-city-styles.js';
 export const PATTERNS=['grid','organic','radial','mixed','insulae','suburb','contour','linear','avenues'];
 /** People a district of each type holds, against a residential one on the same ground. */
@@ -575,7 +575,7 @@ export function planDistricts(grid,foot,net,{eras,population,intent,centre,satel
   districts[k].plazas.push(kept);
  }
  for(const mark of intent.landmarks||[]){
-  if(!Array.isArray(mark.point))continue;
+  if(!Array.isArray(mark.point)||isObjectMark(mark))continue;
   // A city with no temples raises none of the houses of prayer a style lays; one the
   // author placed by hand is theirs, and is built.
   if(faith==='none'&&WORSHIP_LANDMARKS.has(String(mark.kind||'cathedral'))&&String(mark.id).startsWith('style-'))continue;
