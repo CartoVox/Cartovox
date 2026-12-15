@@ -14,7 +14,7 @@ import statistics
 import pytest
 
 from scene_ink import ink_point
-from test_art_capacity_flow import open_scene
+from test_art_capacity_flow import open_scene as open_capacity_scene
 from test_scene_capacity import capacity_appearance
 from conftest import reveal
 
@@ -135,19 +135,6 @@ ROUNDS = {'hover': 40, 'click': 40, 'drag': 3, 'box': 3, 'redraw': 20, 'list': 4
 def percentile(values, share):
     ordered = sorted(values)
     return ordered[min(len(ordered) - 1, max(0, round(share * (len(ordered) - 1))))]
-
-
-def open_capacity_scene(atlas_page):
-    page = atlas_page.page
-    # WebKit reports leaving during the Library's warm fetch as a page
-    # error. Let it finish before navigating. Polling can keep the tab busy.
-    from playwright.sync_api import TimeoutError
-    if page.context.browser.browser_type.name == 'webkit':
-        try:
-            page.wait_for_load_state('networkidle', timeout=2500)
-        except TimeoutError:
-            pass
-    return open_scene(atlas_page)
 
 
 def load_recipe(page, tmp_path, appearance):

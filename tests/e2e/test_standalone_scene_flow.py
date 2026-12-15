@@ -46,12 +46,27 @@ def open_scene_sections(page):
         page.get_by_role('tab', name='Look', exact=True).click()
 
 
-def test_standalone_scene_library_and_backup(atlas_page,tmp_path):
-    shutil.rmtree(atlas_page.server.data_root/'scenes', ignore_errors=True)
-    page=atlas_page.page
+def open_empty_scene_library(atlas_page):
+    """Leave the world Library for a fresh standalone Scene Studio."""
+    page = atlas_page.page
+    shutil.rmtree(atlas_page.server.data_root / 'scenes', ignore_errors=True)
+    # WebKit reports navigating during the Library's warm fetch as an
+    # access-control page error. Give it time to finish, as in the capacity
+    # journeys. Polling can keep the tab busy, so bound this wait.
+    if page.context.browser.browser_type.name == 'webkit':
+        from playwright.sync_api import TimeoutError
+        try:
+            page.wait_for_load_state('networkidle', timeout=2500)
+        except TimeoutError:
+            pass
     with navigating(atlas_page):
         page.goto(atlas_page.server.url.rstrip('/') + '/scene-studio.html')
-    page.get_by_text('No scenes yet. Create a canvas above.',exact=True).wait_for()
+    page.get_by_text('No scenes yet. Create a canvas above.', exact=True).wait_for()
+    return page
+
+
+def test_standalone_scene_library_and_backup(atlas_page,tmp_path):
+    page = open_empty_scene_library(atlas_page)
     assert page.locator('#scene-library-count').inner_text() == '0'
     page.locator('#scene-templates [data-canvas="tall"]').click()
     expect(page.locator('#scene-templates [data-canvas="tall"]')).to_have_attribute('aria-checked', 'true')

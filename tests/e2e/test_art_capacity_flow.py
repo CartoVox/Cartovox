@@ -1,23 +1,18 @@
 """Expanded art library controls, atomic batches and shared SVG image resources."""
 import json
-import shutil
 
 from PIL import Image
 import pytest
 
 from test_art_capacity import art_assets
-from test_standalone_scene_flow import navigating, open_scene_sections
+from test_standalone_scene_flow import navigating, open_empty_scene_library, open_scene_sections
 from test_map_objects import item
 
 pytestmark = pytest.mark.e2e
 
 
 def open_scene(atlas_page):
-    page = atlas_page.page
-    shutil.rmtree(atlas_page.server.data_root/'scenes', ignore_errors=True)
-    with navigating(atlas_page):
-        page.goto(atlas_page.server.url.rstrip('/') + '/scene-studio.html')
-    page.get_by_text('No scenes yet. Create a canvas above.', exact=True).wait_for()
+    page = open_empty_scene_library(atlas_page)
     page.get_by_role('button', name='Create scene', exact=True).click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     open_scene_sections(page)

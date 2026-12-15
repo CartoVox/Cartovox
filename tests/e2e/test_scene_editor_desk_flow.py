@@ -5,11 +5,10 @@ or a pinch zooms the canvas about the pointer with the World map's step and
 never scrolls the page, Fullscreen (the button, or F) fills the screen with
 the canvas and its tools, Esc leaves, and the tools still fold beside it.
 """
-import shutil
-
 import pytest
 from canvas_desk import scene_inspector
 from canvas_gestures import check_panning, pinch
+from test_standalone_scene_flow import open_empty_scene_library
 
 pytestmark = pytest.mark.e2e
 
@@ -25,11 +24,7 @@ SCROLLS = """() => ({page: scrollY, root: document.scrollingElement.scrollTop,
 
 
 def _open_scene(atlas_page):
-    shutil.rmtree(atlas_page.server.data_root / "scenes", ignore_errors=True)
-    page = atlas_page.page
-    atlas_page.failures.ignore_navigation_aborts = True
-    page.goto(atlas_page.server.url.rstrip('/') + '/scene-studio.html')
-    page.get_by_text('No scenes yet. Create a canvas above.', exact=True).wait_for()
+    page = open_empty_scene_library(atlas_page)
     page.locator('#scene-name').fill('Desk check')
     page.get_by_role('button', name='Create scene', exact=True).click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
