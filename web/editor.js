@@ -641,6 +641,7 @@ class MapEditor {
       this.updateToolControls();
       this.refreshImmediatePreview();
     });
+    this.listen(document.getElementById('editor-chain-scope'), 'change', () => this.releaseIslandMove());
     // Archipelago controls: the next stroke (or the last archipelago still
     // waiting in the pending list) changes with them, as the phase-1 record
     // is the same one the rebuild replays.
@@ -1420,6 +1421,7 @@ class MapEditor {
     if (grain) grain.textContent = this.brushScaleKm
       ? editorDisplayUnit('distance-km', this.brushScaleKm) : editorText('Follows brush');
     if (this.activeTool === 'mountain-guide') this.renderMountainGuidePanel();
+    if (this.activeTool === 'move-island') this.renderChainOptions();
     if (this.activeTool === 'archipelago') this.renderArchipelagoControls();
     this.renderTerraceSettings();
     this.renderBrushTarget();
@@ -3898,6 +3900,40 @@ class MapEditor {
     }) || null;
   }
 
+  renderChainOptions() {
+    const options = document.getElementById('editor-chain-options');
+    if (options) options.hidden = !this.live?.families?.some(member => member.runs.length);
+  }
+
+  /** The polygon is the grip. Only the saved member cells travel. */
+  pickChain(record, point) {
+    const members = this.live.families || [];
+    const grid = this.live.grid;
+    const cell = window.AtlasSculptEngine.cellIndexAt(grid, point.lat, point.lon);
+    const picked = members.find(member => member.runs.some(([a, n]) => a <= cell && cell < a + n));
+    const scope = document.getElementById('editor-chain-scope')?.value || 'one';
+    if (!picked) {
+      if (scope === 'one' || !members.some(m => m.runs.length)) return true;
+      this.flashProblem(editorText('Pick an island in a chain.'));
+      return false;
+    }
+    const chain = scope === 'group';
+    const selected = chain ? members.filter(m => m.group === picked.group) : [picked];
+    if (selected.some(m => m.status === 'joined')) {
+      this.flashProblem(editorText('This chain touches other land. Separate it with Paint sea and rebuild first.'));
+      return false;
+    }
+    const runs = selected.flatMap(m => m.runs).sort((a, b) => a[0] - b[0]);
+    record.family_selection = { id: chain ? picked.group : picked.id, detach: scope === 'detach',
+      width: grid.w, height: grid.h, runs };
+    let area = 0;
+    for (const [start, count] of runs) {
+      for (let i = start; i < start + count; ++i) area += grid.cellAreaKm2[Math.floor(i / grid.w)];
+    }
+    record.area_km2 = Math.round(area);
+    return true;
+  }
+
   /** Pick up the landmass under a point from the saved ground. */
   pickIslandAt(point) {
     if (!this.liveReadyForBrush()) return false;
@@ -3912,7 +3948,7 @@ class MapEditor {
       return false;
     }
     const record = window.AtlasSculptPreview.islandMoveRecord(trace);
-    if (!record) return false;
+    if (!record || !this.pickChain(record, point)) return false;
     this.islandMove = { record, target: null };
     const area = editorDisplayUnit('area-km2', record.area_km2, 0);
     // Round the world it has no middle to turn about: say so, not just hide the handle.
@@ -6363,6 +6399,7 @@ class MapEditor {
 
   liveChanged(state) {
     if (state === 'loaded') {
+      this.renderChainOptions();
       // A restored draft can be waiting for the field with no further
       // interaction to update its preview status or measured area.
       this.scheduleCumulativePreview(0);

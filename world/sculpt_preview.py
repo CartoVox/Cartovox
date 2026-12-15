@@ -439,6 +439,7 @@ def field_payload(world_dir: str) -> bytes:
     with np.load(data_path, allow_pickle=False) as saved:
         if "elevation" not in saved.files:
             raise KeyError("The saved numerical archive has no elevation field")
+        families = (json.loads(saved["island_families"].tobytes()) if "island_families" in saved.files else [])
         elevation = np.asarray(saved["elevation"], dtype=np.float32)
         land = (np.asarray(saved["land"], dtype=bool) if "land" in saved.files
                 else None)
@@ -457,6 +458,7 @@ def field_payload(world_dir: str) -> bytes:
                               outside=_runs(~grid.inside))
     header = json.dumps({
         **sheet,
+        **({"island_families": families} if families else {}),
         "schema_version": 1,
         "width": int(elevation.shape[1]),
         "height": int(elevation.shape[0]),

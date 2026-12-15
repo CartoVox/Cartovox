@@ -259,6 +259,8 @@ def apply(ctx, point, data):
     if foundation:
         candidate_import.carry(ctx, point, result)
         report["sheet"] = sheet
+    if result.family:
+        point.family = SimpleNamespace(tags=result.family.tags, names=result.family.names)
     point.shape = SimpleNamespace(mask=changed, land=result.land, lines=lines, report=report,
                                   consumed={digest(n) for n in point.nudges})
 

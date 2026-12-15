@@ -365,7 +365,7 @@ def _irregular_boundary_factor(angle: np.ndarray, amount: float,
 def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, Any]],
                            terrain_protection=None,
                            gravity_ms2: Optional[float] = None,
-                           island_landings: Optional[list] = None) -> np.ndarray:
+                           island_landings: Optional[list] = None, *, family=None) -> np.ndarray:
     """Apply non-destructive spherical terrain operations.
 
     ``gravity_ms2`` is the planet's surface gravity, which an impact
@@ -408,6 +408,8 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
     island_groups: Dict[str, np.ndarray] = {}
     from .terrain_snapshot import baked
     for nudge in enabled_operations(nudges):
+        if family:
+            family.tags[out <= 0] = 0
         if baked(nudge) or nudge.get("mode") in ("plate_motion", "mountain_guide"):
             # A plate's motion and a mountain guide are read by the
             # tectonics, before any ground exists to move
@@ -514,7 +516,7 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
             if terrain_protection is not None:
                 kept = terrain_protection.whole(out.shape)
                 holds.append(kept)
-            move_island(grid, out, nudge, holds=holds, landings=island_landings)
+            move_island(grid, out, nudge, holds=holds, landings=island_landings, family=family)
             if kept is not None:
                 terrain_protection.carried(*kept)
             if protected is not None:
@@ -528,7 +530,7 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
             # one record, applied through the same outlined Island path, so
             # the history and undo see one edit.
             from .archipelago import apply as apply_archipelago
-            apply_archipelago(grid, out, nudge)
+            apply_archipelago(grid, out, nudge, family=family if nudge.get("group_id") else None)
             if protected is not None:
                 out[protected] = protected_values[protected]
             if terrain_protection is not None:
@@ -1904,9 +1906,21 @@ def apply_ground_edits(ctx, point):
     if nudges:
         step(f"applying {len(nudges)} terrain sculpt edits...", phase="sculpt")
         before_sculpt = elev
+        from .island_families import Family
+        family = getattr(point, "family", None)
+        if family:
+            family = Family(family.tags.copy(), family.names.copy())
+        elif any((n.get("mode") == "archipelago" and n.get("group_id"))
+                 or (n.get("mode") == "island_move" and n.get("family_selection"))
+                 for n in enabled_operations(nudges)):
+            # If the placement was disabled, no unrelated ground at the old
+            # coordinates may be carried away by a later move.
+            family = Family.empty(elev.shape)
         island_landings = []
         elev = apply_elevation_nudges(grid, elev, nudges, terrain_protection=terrain_protection,
-                                      gravity_ms2=cfg.gravity, island_landings=island_landings)
+                                      gravity_ms2=cfg.gravity, island_landings=island_landings, family=family)
+        if family:
+            point.family = SimpleNamespace(tags=family.tags, names=family.names)
         if island_landings:
             # A moved island's crust goes with it, so its rocks and mineral
             # deposits are its own, not those of the sea floor it landed on.
@@ -1989,6 +2003,7 @@ def _simulate_water(ctx, point):
     terrain_import, author_ground = point.terrain_import, point.author_ground
     coastal_erosion_report = point.coastal_erosion_report
     region_briefs, nudges = point.region_briefs, point.nudges
+    family_data = getattr(point, "family", None)
     shape = getattr(point, "shape", None)
     sculpt_layer, wear_protection, kept_ground = point.sculpt_layer, point.wear_protection, point.kept_ground
 
@@ -2479,8 +2494,13 @@ def _simulate_water(ctx, point):
     from .built_islands import built_mask, clear_tidal_shore
     clear_tidal_shore(hyd.tides, built_mask(grid, nudges))
     from .candidate_build import verify
+    families = {}
+    if family_data:
+        from .island_families import Family
+        family = Family(family_data.tags, family_data.names)
+        families["island_families"] = family.built(land, enabled_operations(nudges))
     return _finish_ground(ctx, SimpleNamespace(
-        candidate_report=verify(shape, land), candidate_lines=shape.lines if shape else None,
+        **families, candidate_report=verify(shape, land), candidate_lines=shape.lines if shape else None,
         tec=tec, clim=clim, glacial=glacial, hyd=hyd, elev=elev, land=land,
         region_briefs=region_briefs, nudges=nudges, terrain_import=terrain_import,
         feature_removals=feature_removals, feature_edit_report=feature_edit_report,
@@ -2757,6 +2777,8 @@ def _finish_resources(ctx, cover):
                                if terrain_protection is not None else None),
         "geological_resources": resources.summary,
     }
+    if getattr(ground, "island_families", None):
+        published["island_families"] = ground.island_families
     if getattr(ground, "candidate_report", None):
         published["candidate_shape"] = ground.candidate_report
     if coastal_erosion_report:
@@ -5146,6 +5168,9 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
         # copies are not all held at once (manifest._MadeWhenRead).
         atomic_savez_compressed(
             f"{o}/world_data.npz", wait_for_readers=True,
+            **({"island_families": np.frombuffer(json.dumps(sim.published["island_families"],
+                                                            separators=(",", ":")).encode(), dtype=np.uint8)}
+               if sim.published.get("island_families") else {}),
             archive_schema_version=np.array(ARCHIVE_SCHEMA_VERSION, dtype=np.int16),
             seasonal_frame_version=np.array(SEASONAL_FRAME_VERSION, dtype=np.int16),
             climate_coupling_schema=np.array(sim.published["climate_coupling"]["schema_version"], dtype=np.int16),

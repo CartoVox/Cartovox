@@ -3179,12 +3179,18 @@
   /** island_moves.footprint: the island's weight (1 on it, fading over its
       shelf), whether each cell has any of it, those cells ascending, and the
       land it was read on (``land``: landOf ``field``, worked out if not given). */
-  function islandFootprint(grid, field, polygon, land = null) {
+  function islandFootprint(grid, field, polygon, land = null, selection = null) {
     land = land || landOf(grid, field);
     const region = new Uint8Array(grid.size);
-    let frontier = polygonCells(grid, polygon, MOVE_MAX_CORNERS);
+    let frontier = selection ? [] : polygonCells(grid, polygon, MOVE_MAX_CORNERS);
+    if (selection && selection.width === grid.w && selection.height === grid.h) {
+      for (const [start, count] of selection.runs) {
+        if (start < 0 || start + count > grid.size) continue;
+        for (let i = start; i < start + count; ++i) region[i] = land[i];
+      }
+    }
     for (const i of frontier) region[i] = 1;
-    for (let step = 0; step < MOVE_FRINGE; step += 1) {
+    for (let step = 0; !selection && step < MOVE_FRINGE; step += 1) {
       const added = growCells(grid, frontier, j => land[j] === 1, region);
       if (!added.length) break;
       frontier = added;
@@ -3229,7 +3235,7 @@
     const params = islandMoveParams(op);
     if (!params) return null;
     const before = Float64Array.from(out);
-    const { weight, reached, cells, land } = islandFootprint(grid, before, op.polygon);
+    const { weight, reached, cells, land } = islandFootprint(grid, before, op.polygon, null, op.family_selection);
     if (!cells.length) return null;
     // The old site: the floor round it, interpolated from the sea outside.
     const ring = growCells(grid, cells, j => land[j] === 0, Uint8Array.from(reached))
@@ -3348,7 +3354,9 @@
         const ground = onLand ? landSum / landWeight : restSum / (1.0 - landWeight);
         const rise = onLand ? 1.0 : share;
         const i = row * w + col;
-        out[i] += rise * Math.max(0.0, ground - out[i]);
+        if (op.family_selection && land[i] && !reached[i]) continue;
+        const sample = op.family_selection && !onLand ? Math.min(0, ground) : ground;
+        out[i] += rise * Math.max(0.0, sample - out[i]);
         if (row < r0) r0 = row;
         if (row > r1) r1 = row;
         if (ride && onLand) {

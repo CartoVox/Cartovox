@@ -274,6 +274,7 @@
       this.grid = this.engine.createGrid(header.width, header.height, header.radius_km,
         header.gravity_ms2, header.sheet);
       this.saved = elevation;
+      this.families = header.island_families || [];
       this.hollow = hollowMask(header);
       this.water = null;
       this.protections = Array.isArray(header.protections) ? header.protections : [];
@@ -293,6 +294,7 @@
     }
 
     unload() {
+      this.families = [];
       this.worldId = null;
       this.revision = null;
       this.grid = null;

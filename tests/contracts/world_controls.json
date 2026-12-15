@@ -488,6 +488,7 @@
     "editor-built-height": "MODE:sculpt",
     "editor-built-name": "MODE:sculpt",
     "editor-built-straight": "MODE:sculpt",
+    "editor-chain-scope": "MODE:sculpt",
     "editor-cliff-flip": "MODE:sculpt",
     "editor-coast-bays": "MODE:sculpt",
     "editor-coast-islands": "MODE:sculpt",

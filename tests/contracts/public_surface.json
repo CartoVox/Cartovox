@@ -1694,6 +1694,7 @@
     "id:editor-built-height": "input",
     "id:editor-built-name": "input",
     "id:editor-built-straight": "input",
+    "id:editor-chain-scope": "select",
     "id:editor-cliff-flip": "input",
     "id:editor-coast-bays": "input",
     "id:editor-coast-islands": "input",

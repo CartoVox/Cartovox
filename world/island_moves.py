@@ -141,6 +141,10 @@ def validate(operation: Mapping[str, Any]) -> Dict[str, Any]:
               "target": _point(operation.get("target"), "target"),
               "rotation_deg": rotation_deg(operation),
               "wraps": bool(operation.get("wraps"))}
+    if "family_selection" in operation:
+        from .island_families import validate as validate_selection
+        validate_selection(operation["family_selection"])
+        params["family_selection"] = operation["family_selection"]
     if params["wraps"] and params["rotation_deg"]:
         raise ValueError("A landmass that reaches all the way round the world moves north, "
                          "south, east or west; it cannot be turned")
@@ -271,15 +275,19 @@ def _land(grid, elevation: np.ndarray) -> np.ndarray:
 
 
 def footprint(grid, elevation: np.ndarray, corners: List[Tuple[float, float]],
-              land: Optional[np.ndarray] = None) -> Tuple[np.ndarray, np.ndarray]:
+              land: Optional[np.ndarray] = None, *, selection=None, family=None) -> Tuple[np.ndarray, np.ndarray]:
     """(weight, reached): how much of each cell is the island, 1 on the island
     and fading to 0 across its shelf, and every cell with any of it.
     ``land``: :func:`_land` of ``elevation``, worked out if not given."""
     from .terrain_protection import polygon_mask
     land = _land(grid, elevation) if land is None else land
-    region = polygon_mask(grid, corners)
+    if selection:
+        from .island_families import selected
+        region = selected(grid, selection, family) & land
+    else:
+        region = polygon_mask(grid, corners)
     frontier = region
-    for _ in range(FRINGE_STEPS):
+    for _ in range(0 if selection else FRINGE_STEPS):
         added = _grow(frontier) & land & ~region
         if not added.any():
             break
@@ -374,7 +382,7 @@ def _ground(field: np.ndarray, island: np.ndarray, rows: np.ndarray, cols: np.nd
 
 
 def apply(grid, out: np.ndarray, operation: Mapping[str, Any], holds=None,
-          landings: Optional[list] = None) -> np.ndarray:
+          landings: Optional[list] = None, *, family=None) -> np.ndarray:
     """Move the island in ``out`` (in place); returns the cells changed.
 
     ``holds`` are (mask, values) pairs of whole-grid arrays, the ground kept
@@ -387,7 +395,8 @@ def apply(grid, out: np.ndarray, operation: Mapping[str, Any], holds=None,
     params = validate(operation)
     before = out.copy()
     land = _land(grid, before)
-    weight, reached = footprint(grid, before, params["corners"], land)
+    selection = params.get("family_selection")
+    weight, reached = footprint(grid, before, params["corners"], land, selection=selection, family=family)
     changed = np.zeros(out.shape, dtype=bool)
     if not reached.any():
         return changed
@@ -428,13 +437,17 @@ def apply(grid, out: np.ndarray, operation: Mapping[str, Any], holds=None,
     share = _bilinear(weight, rows, cols)
     ground, on_land = _ground(before, land & reached, rows, cols)
     keep = share > 0.0
+    if selection:
+        # The sea between members can contain someone else's island.
+        keep &= ~(land & ~reached).ravel()[near]
+        ground = np.where(on_land, ground, np.minimum(ground, 0.0))
     near, share, ground, on_land = near[keep], share[keep], ground[keep], on_land[keep]
     # The island's land stands whole; its shelf fades into the sea floor.
     share = np.where(on_land, 1.0, share)
     current = flat[near]
     flat[near] = current + share * np.maximum(0.0, ground - current)
     changed.reshape(-1)[near] = True
-    if holds or landings is not None:
+    if holds or landings is not None or family:
         # The cell each landed point came from: of the island's land among
         # its four nearest at the source, the one weighing most (the first
         # of equals).
@@ -446,6 +459,12 @@ def apply(grid, out: np.ndarray, operation: Mapping[str, Any], holds=None,
         source = flat_corners[best, np.arange(len(best))]
         island = (weight >= 1.0).reshape(-1)
         landed = on_land & island[source]
+        if family:
+            tags = family.tags.ravel()
+            carried = tags[source[landed]]
+            tags[island] = 0
+            if not (selection and selection.get("detach")):
+                tags[near[landed]] = carried
         if landings is not None:
             landings.append((near[landed], source[landed]))
         for mask, values in holds or ():
@@ -500,7 +519,8 @@ def masks(grid, operation: Mapping[str, Any], elevation: np.ndarray
           ) -> Tuple[np.ndarray, np.ndarray]:
     """(old site, new site) on ``grid``, for the edit's reach."""
     work = np.asarray(elevation, dtype=np.float64).copy()
-    _weight, reached = footprint(grid, work, validate(operation)["corners"])
+    _weight, reached = footprint(grid, work, validate(operation)["corners"],
+                                 selection=operation.get("family_selection"))
     changed = apply(grid, work, operation)
     return reached, changed & ~reached
 
@@ -513,6 +533,7 @@ def _compact(operation: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     except ValueError:
         return None
     return {"id": str(operation.get("id") or ""),
+            **({"family_selection": params["family_selection"]} if "family_selection" in params else {}),
             "polygon": [{"lat": float(lat), "lon": float(lon)} for lat, lon in params["corners"]],
             "source": {"lat": params["source"][0], "lon": params["source"][1]},
             "target": {"lat": params["target"][0], "lon": params["target"][1]},
@@ -534,10 +555,18 @@ def moves(operations: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:
 class _Move:
     def __init__(self, row: Mapping[str, Any]):
         params = validate({**row, "mode": MODE})
+        self.selection = params.get("family_selection")
         self.corners = params["corners"]
         self.placement = Placement(params)
 
     def on_source(self, lat: float, lon: float) -> bool:
+        if self.selection:
+            from bisect import bisect_right
+            w, h = self.selection["width"], self.selection["height"]
+            cell = min(h-1, int((90-lat)*h/180))*w + math.floor((lon+180)*w/360) % w
+            runs = self.selection["runs"]
+            at = bisect_right(runs, [cell, w*h+1]) - 1
+            return at >= 0 and cell < sum(runs[at])
         return inside(self.corners, lat, lon)
 
     def forward(self, lat: float, lon: float) -> Tuple[float, float]:

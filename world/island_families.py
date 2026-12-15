@@ -61,3 +61,64 @@ class Family:
                 else:
                     row['parts'].append(index.parts[label-1])
         return list(groups.values())
+
+    def built(self, land, nudges):
+        """One row per ordinal, including members with no surviving ground."""
+        tags = np.where(land, self.tags, 0)
+        groups = [''] + [name.split(':')[0] for name in self.names[1:]]
+        joined, touching = set(), set()
+        # Detect contacts in either direction, including across the date line.
+        for dy, dx in ((0, 1), (1, -1), (1, 0), (1, 1)):
+            other = np.roll(tags, (dy, dx), (0, 1))
+            contact = land & np.roll(land, (dy, dx), (0, 1)) & (tags != other)
+            if dy:
+                contact[0] = False
+            for a, b in set(zip(tags[contact].tolist(), other[contact].tolist())):
+                touching.update((a, b))
+                if groups[a] != groups[b]:
+                    joined.update((a, b))
+        detached = {s['id'] for op in nudges if op.get('mode') == 'island_move'
+                    and (s := op.get('family_selection')) and s.get('detach')}
+        runs = [[] for _ in self.names]
+        flat = tags.ravel()
+        cuts = np.r_[0, np.flatnonzero(flat[1:] != flat[:-1]) + 1, flat.size]
+        for start, stop in zip(cuts, cuts[1:]):
+            if flat[start]:
+                runs[flat[start]].append([int(start), int(stop-start)])
+        totals = np.bincount(self.tags.ravel(), minlength=len(self.names))
+        return [dict(id=name, group=groups[i], runs=runs[i], touching=i in touching,
+                     status=('joined' if i in joined else 'present') if runs[i] else
+                     'detached' if name in detached else 'submerged' if totals[i] else 'removed')
+                for i, name in enumerate(self.names[1:], 1)]
+
+
+def validate(selection):
+    """Check a compact footprint without allocating a caller-sized grid."""
+    if not isinstance(selection, dict):
+        raise ValueError('Invalid island selection')
+    w, h, name, runs = (selection.get(k) for k in ('width', 'height', 'id', 'runs'))
+    if (any(type(n) is not int or not 0 < n <= 65536 for n in (w, h))
+            or not isinstance(name, str) or not re.fullmatch(r'[a-zA-Z0-9_-]{1,88}(:[1-9][0-9]{0,5})?', name)
+            or type(selection.get('detach', False)) is not bool or (selection.get('detach') and ':' not in name)
+            or not isinstance(runs, list) or not 0 < len(runs) <= 65536):
+        raise ValueError('Invalid island selection')
+    end = 0
+    for run in runs:
+        if (not isinstance(run, list) or len(run) != 2 or any(type(n) is not int for n in run)
+                or run[0] < end or run[1] < 1 or sum(run) > w*h):
+            raise ValueError('Invalid island selection')
+        end = sum(run)
+
+
+def selected(grid, selection, family=None):
+    validate(selection)
+    if (grid.w, grid.h) != (selection['width'], selection['height']):
+        raise ValueError('Island selection belongs to a different grid')
+    mask = np.zeros((grid.h, grid.w), bool)
+    for start, count in selection['runs']:
+        mask.flat[start:start+count] = True
+    if family:
+        key = selection['id']
+        owned = np.array([s == key or s.startswith(key + ':') for s in family.names])
+        mask &= owned[family.tags]
+    return mask

@@ -202,6 +202,8 @@ def test_archipelago_rebuilds_as_one_edit_and_move_island_can_pick_it_up(atlas_p
     with np.load(world_dir / "world_data.npz") as saved:
         elevation = np.asarray(saved["elevation"])
         land = np.asarray(saved["land"], dtype=bool)
+        members = json.loads(saved['island_families'].tobytes())
+    assert [m['id'] for m in members] == [f"{record['id']}:{i}" for i in range(1, 5)]
     assert land.any()
     from world.archipelago import generate
     from world.sphere import Grid
@@ -220,9 +222,13 @@ def test_archipelago_rebuilds_as_one_edit_and_move_island_can_pick_it_up(atlas_p
             break
     assert grip is not None, "the rebuilt world has none of the archipelago islands"
 
+    atlas_page.reload()
+    page.get_by_role("button", name=f"Open {WORLD_NAME}", exact=True).click()
+    atlas_page.wait_for_map_ready()
     raise_sculptor(page)
     page.get_by_label("Sculpt tool", exact=True).select_option("move-island")
     page.wait_for_function("window.mapEditor.live?.ready === true", timeout=120_000)
+    page.locator("#editor-chain-scope").select_option("group")
     sea = _open_sea(world_dir)
     _hide_controls(page)
     start = _screen(page, grip["lat"], grip["lon"])
@@ -241,6 +247,8 @@ def test_archipelago_rebuilds_as_one_edit_and_move_island_can_pick_it_up(atlas_p
     moved = page.evaluate("""() => window.mapEditor.pendingEdits.elevation_nudges
       .find(row => row.mode === 'island_move')""")
     assert len(moved["polygon"]) >= 4
+    assert moved["family_selection"]["id"] == record["id"]
+    assert moved["family_selection"]["runs"] == sorted(run for m in members for run in m["runs"])
     _show_controls(page)
     page.locator("#sculpt-open-edits").click()
     assert page.locator("#sculpt-pending-list li", has_text="Moved island").count() == 1
