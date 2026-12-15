@@ -112,7 +112,11 @@ def paint(world_dir: str, render_data, selected: Iterable[str], scale: int, *, f
         """Pixel runs of a [lon, lat] line, broken where it crosses the seam."""
         runs: List[List[Tuple[float, float]]] = [[]]
         last = None
-        for lon, lat in points:
+        for point in points:
+            if isinstance(point, Mapping):
+                lon, lat = float(point["lon"]), float(point["lat"])
+            else:
+                lon, lat = point
             x, y = at(lat, lon)
             if not (math.isfinite(x) and math.isfinite(y)):
                 continue
@@ -121,6 +125,34 @@ def paint(world_dir: str, render_data, selected: Iterable[str], scale: int, *, f
             runs[-1].append((x, y))
             last = (x, y)
         return [run for run in runs if len(run) >= 2]
+
+    def polygon(points: Sequence[Sequence[float]]) -> List[List[Tuple[float, float]]]:
+        """Pixel copies of an author polygon, unwrapped across the seam."""
+        ring: List[Tuple[float, float]] = []
+        for point in points or []:
+            if isinstance(point, Mapping):
+                lon, lat = float(point["lon"]), float(point["lat"])
+            else:
+                lon, lat = point
+            x, y = at(lat, lon)
+            if not (math.isfinite(x) and math.isfinite(y)):
+                continue
+            if ring:
+                previous = ring[-1][0]
+                while x - previous > width / 2:
+                    x -= width
+                while x - previous < -width / 2:
+                    x += width
+            ring.append((x, y))
+        if len(ring) < 3:
+            return []
+        left = min(x for x, _y in ring)
+        right = max(x for x, _y in ring)
+        copies = []
+        for shift in (-width, 0.0, width):
+            if right + shift >= 0 and left + shift <= width:
+                copies.append([(x + shift, y) for x, y in ring])
+        return copies
 
     glow = Image.new("RGB", image.size, (0, 0, 0))
     glow_draw = ImageDraw.Draw(glow)
@@ -152,10 +184,20 @@ def paint(world_dir: str, render_data, selected: Iterable[str], scale: int, *, f
     # A sea's mark grows with it: a tenth of the width its area would span.
     px_per_km = height / (math.pi * float(records.get("radius_km") or 6100.0))
     for row in records.get("seas") or []:
+        rings = polygon(row["polygon"]) if row.get("polygon") else []
+        if rings:
+            for ring in rings:
+                draw.polygon(ring, fill=(47, 111, 168), outline=PALE)
+            continue
         x, y = at(row["lat"], row["lon"])
         s = max(2.4 * unit + 1.5, 0.1 * math.sqrt(float(row.get("area_km2") or 0.0)) * px_per_km)
         draw.ellipse((x - s, y - s, x + s, y + s), fill=(47, 111, 168), outline=PALE, width=1)
     for row in records.get("caverns") or []:
+        rings = polygon(row["polygon"]) if row.get("polygon") else []
+        if rings:
+            for ring in rings:
+                draw.polygon(ring, fill=CAVERN, outline=INK)
+            continue
         x, y = at(row["lat"], row["lon"])
         r = max(2.5, 1.6 * unit + float(row.get("span_km") or 10.0) / 18.0 * unit)
         draw.ellipse((x - r, y - r, x + r, y + r), fill=CAVERN, outline=INK, width=1)

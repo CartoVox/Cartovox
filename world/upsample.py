@@ -141,7 +141,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "output": "__scaled_underworld.png", "renderer": "dynamic",
         "required_fields": ("elevation", "land"), "primary_field": "underworld_biome",
         "dynamic_filter": True, "computed": "underworld", "recipe_version": 1,
-        "cache_dependencies": GEOSITE_DEPENDENCIES + ("aquifers.json", "transport_source.json"),
+        "cache_dependencies": GEOSITE_DEPENDENCIES + ("aquifers.json", "transport_source.json",
+                                                       "underworld_edits.json"),
     },
     "relief": {
         "output": "01_relief.png", "renderer": "relief",

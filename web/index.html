@@ -325,6 +325,7 @@
   <link rel="stylesheet" href="/world-workspace.css">
   <link rel="stylesheet" href="/nations.css">
   <link rel="stylesheet" href="/regions-panel.css">
+  <link rel="stylesheet" href="/underworld-editor.css">
   <link rel="stylesheet" href="/world-facts.css">
   <link rel="stylesheet" href="/continent-maps.css">
   <link rel="stylesheet" href="/region-worlds.css">
@@ -6417,6 +6418,8 @@
                 <svg id="map-point-overlay" class="map-point-overlay hidden"
                      viewBox="0 0 1000 500" preserveAspectRatio="none"
                      role="group" aria-label="Inspectable numbered map markers" data-i18n-attrs="aria-label"></svg>
+                <svg id="underworld-draw-overlay" class="underworld-draw-overlay hidden"
+                     viewBox="0 0 1000 500" preserveAspectRatio="none" aria-hidden="true"></svg>
               </div>
               <div id="map-loading-state"
                    class="map-loading-state interaction-state is-loading hidden"
@@ -6426,6 +6429,85 @@
                 <strong data-i18n="Building candidate preview">Building candidate preview</strong>
                 <small data-i18n="Measuring the low-resolution world structure. This preview is disposable.">Measuring the low-resolution world structure. This preview is disposable.</small>
               </div>
+              <p id="underworld-sculpt-hint" class="underworld-sculpt-hint" role="note" hidden>
+                <span data-i18n="Sculpt changes the surface map, not the Underworld. Use Edit the Underworld for caverns, tunnels, rivers, seas and portals.">Sculpt changes the surface map, not the Underworld. Use Edit the Underworld for caverns, tunnels, rivers, seas and portals.</span>
+                <button type="button" class="text-btn" id="underworld-hint-open" data-i18n="Edit the Underworld">Edit the Underworld</button>
+              </p>
+              <section id="underworld-editor" class="world-tool-drawer underworld-editor hidden"
+                       aria-label="Edit the Underworld" data-i18n-attrs="aria-label">
+                <div class="explorer-panel-head">
+                  <div><span class="eyebrow" data-i18n="Underworld">Underworld</span>
+                    <strong data-i18n="Edit the Underworld">Edit the Underworld</strong></div>
+                  <button type="button" id="underworld-editor-close" class="icon-btn" data-panel-close
+                          aria-label="Hide the Underworld editor" data-i18n-attrs="aria-label">×</button>
+                </div>
+                <div class="world-drawer-body underworld-editor-body">
+                  <p class="side-note" data-i18n="Draw caverns, tunnels, rivers and seas, place or move portals, erase what is in the way, or click a place to rename it. Every finished action saves at once.">Draw caverns, tunnels, rivers and seas, place or move portals, erase what is in the way, or click a place to rename it. Every finished action saves at once.</p>
+                  <label class="underworld-field" for="underworld-depth">
+                    <span title="The depth tier for the caverns, seas, tunnels, rivers and portals you add." data-i18n="Depth" data-i18n-attrs="title">Depth</span>
+                    <select id="underworld-depth">
+                      <option value="1" data-i18n="Upper realm">Upper realm</option>
+                      <option value="2" data-i18n="Middle realm">Middle realm</option>
+                      <option value="3" data-i18n="Deep realm">Deep realm</option>
+                    </select>
+                  </label>
+                  <label class="underworld-field" for="underworld-tool">
+                    <span title="What clicking or dragging on the map will do." data-i18n="Tool" data-i18n-attrs="title">Tool</span>
+                    <select id="underworld-tool">
+                      <option value="cavern" data-i18n="Draw a cavern">Draw a cavern</option>
+                      <option value="sea" data-i18n="Draw a sea">Draw a sea</option>
+                      <option value="tunnel" data-i18n="Draw a tunnel">Draw a tunnel</option>
+                      <option value="river" data-i18n="Draw an underground river">Draw an underground river</option>
+                      <option value="erase-area" data-i18n="Erase an area">Erase an area</option>
+                      <option value="erase-line" data-i18n="Erase a line">Erase a line</option>
+                      <option value="portal-place" data-i18n="Place a portal">Place a portal</option>
+                      <option value="portal-move" data-i18n="Move a portal">Move a portal</option>
+                      <option value="portal-remove" data-i18n="Remove a portal">Remove a portal</option>
+                      <option value="rename" data-i18n="Rename a place">Rename a place</option>
+                    </select>
+                  </label>
+                  <label class="underworld-field" id="underworld-cavern-row" for="underworld-cavern-kind">
+                    <span title="What kind of cavern to add; erasing uses this kind only when one is chosen." data-i18n="Cavern kind" data-i18n-attrs="title">Cavern kind</span>
+                    <select id="underworld-cavern-kind">
+                      <option value="mega_cavern" data-i18n="Mega-cavern">Mega-cavern</option>
+                      <option value="rift_chasm" data-i18n="Rift chasm">Rift chasm</option>
+                      <option value="magma_hall" data-i18n="Magma hall">Magma hall</option>
+                      <option value="aquifer_vault" data-i18n="Aquifer vault">Aquifer vault</option>
+                    </select>
+                  </label>
+                  <label class="underworld-field" id="underworld-erase-row" for="underworld-erase-target" hidden>
+                    <span title="Which kind of feature an erase action removes; Automatic finds the feature under the shape." data-i18n="Erase what" data-i18n-attrs="title">Erase what</span>
+                    <select id="underworld-erase-target"></select>
+                  </label>
+                  <label class="underworld-field" id="underworld-portal-row" for="underworld-portal-kind">
+                    <span title="What kind of way down the portal is." data-i18n="Portal kind" data-i18n-attrs="title">Portal kind</span>
+                    <select id="underworld-portal-kind">
+                      <option value="cenote" data-i18n="Cenote">Cenote</option>
+                      <option value="sinkhole" data-i18n="Sinkhole">Sinkhole</option>
+                      <option value="cave_mouth" data-i18n="Cave mouth">Cave mouth</option>
+                      <option value="lava_tube" data-i18n="Lava tube mouth">Lava tube mouth</option>
+                      <option value="caldera_vent" data-i18n="Caldera vent">Caldera vent</option>
+                      <option value="mine" data-i18n="Mine shaft">Mine shaft</option>
+                    </select>
+                  </label>
+                  <label class="underworld-field" for="underworld-name">
+                    <span title="An optional name for what you add; for a rename, the new name of the clicked place." data-i18n="Name" data-i18n-attrs="title">Name</span>
+                    <input id="underworld-name" type="text" maxlength="120" autocomplete="off"
+                           placeholder="Optional name" data-i18n-attrs="placeholder">
+                  </label>
+                  <div class="underworld-actions">
+                    <button type="button" id="underworld-undo" class="btn btn-ghost btn-sm" disabled title="Undo the last Underworld edit; Ctrl+Z" data-i18n="Undo" data-i18n-attrs="title">Undo</button>
+                    <button type="button" id="underworld-redo" class="btn btn-ghost btn-sm" disabled title="Redo the last Undone Underworld edit; Ctrl+Shift+Z" data-i18n="Redo" data-i18n-attrs="title">Redo</button>
+                    <button type="button" id="underworld-cancel" class="btn btn-ghost btn-sm" hidden title="Stop the shape being drawn; Esc" data-i18n="Cancel" data-i18n-attrs="title">Cancel</button>
+                  </div>
+                  <p id="underworld-status" class="underworld-status" role="status" aria-live="polite"></p>
+                  <p id="underworld-selected" class="side-note" hidden></p>
+                  <section id="underworld-unplaced" class="underworld-unplaced" hidden aria-live="polite">
+                    <p id="underworld-unplaced-summary"></p>
+                    <ul id="underworld-unplaced-list"></ul>
+                  </section>
+                </div>
+              </section>
               <aside id="cell-inspector" data-panel="floating" class="cell-inspector hidden world-tool-drawer" aria-live="polite">
                 <div class="cell-inspector-head">
                   <div>
@@ -14922,6 +15004,7 @@
        readings bind to the World map's static markup, so they load with the
        World workspace; the HD region card is attached when it is built. -->
   <script src="map-panel-move.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="underworld-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-extras.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <!-- Sharpen as I zoom reads the map through map-extras.js when it loads. -->
   <script src="map-sharpen.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

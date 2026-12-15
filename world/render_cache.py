@@ -54,7 +54,7 @@ SCHEMA_VERSION = 1
 AUTHOR_EDITED_FILES = frozenset({
     "world_lore.json", "weather_sheet.json", "overrides.json",
     "world_features.geojson", "rock_overrides.json", "lore_overrides.json",
-    "colour_ramps.json",
+    "colour_ramps.json", "underworld_edits.json",
 })
 
 IMMUTABLE = "private, max-age=31536000, immutable"

@@ -1114,7 +1114,7 @@
     const host = doc.getElementById('map-viewport');
     for (const panel of host.querySelectorAll(':scope > .world-tool-drawer')) {
       const head = panel.querySelector(':scope > .cell-inspector-head, :scope > .explorer-panel-head');
-      if (head) shared.attach(panel, {head});
+      if (head) shared.attach(panel, {head, home: panel.id === 'underworld-editor' ? 'right' : 'left'});
     }
     const extra = [
       ['editor-toolbar','summary','left',true], ['render-studio','summary','left'],

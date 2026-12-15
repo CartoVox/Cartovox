@@ -601,11 +601,18 @@
           return;
         }
         tiles?.clear();
-        const drawingTarget = target(view);
+        let drawingTarget = target(view);
         if (!drawingTarget?.url) return;
+        if (options.refresh) {
+          const base = drawingTarget.url;
+          drawingTarget = {
+            ...drawingTarget,
+            url: `${base}${base.includes('?') ? '&' : '?'}_refresh=${Date.now()}`,
+          };
+        }
         if (!options.force && drawingTarget.url === state.mapDetailFailedUrl) return;
         if (!options.force && state.mapDetailPendingUrl === drawingTarget.url) return;
-        if (drawingTarget.url === state.mapDetailActiveUrl
+        if (!options.refresh && drawingTarget.url === state.mapDetailActiveUrl
             && elements.activeMapImg?.getAttribute?.('src')
               === drawingTarget.url) return;
 

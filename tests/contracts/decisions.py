@@ -354,6 +354,10 @@ WORLD = {
         "#weather-year-panel": "NESTED:btn-weather-year",
         # Clicking the map opens the inspector; the preview flow from Create
         # lands on the map too.
+        # The Underworld editor (underworld-editor.js): shown on the Underworld
+        # map view; the Sculptor hint points back to it while it is hidden.
+        "#underworld-editor": "NESTED:map-viewport",
+        "#underworld-sculpt-hint": "NESTED:map-viewport",
         "#cell-inspector": "NESTED:map-viewport",
         "#keyboard-map-control": "NESTED:map-viewport",
         "#candidate-preview-context": "NESTED:map-viewport",

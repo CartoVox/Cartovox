@@ -78,6 +78,7 @@ LAYOUT = frozenset({
     "test_canvas_editing_flow.py",
     "test_scene_editor_desk_flow.py",
     "test_archipelago_flow.py",
+    "test_underworld_editor_flow.py",
     "test_scene_caves_starter_flow.py",
     "test_candidate_choice_flow.py",
     "test_candidate_shape_flow.py",

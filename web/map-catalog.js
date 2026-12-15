@@ -413,6 +413,10 @@
         else image.removeAttribute('aria-busy');
       }
 
+      function handleRefreshActiveMap(event) {
+        refreshActiveDynamicMap(event.detail || {});
+      }
+
       async function handleHomeFateChanged(event) {
         const id = event.detail?.worldId;
         if (!id || id !== state.activeWorldId) return;
@@ -444,6 +448,7 @@
         doc.addEventListener?.('cartovox:own-map', refreshFocusOrder);
         doc.addEventListener?.('cartovox:home-fate', handleHomeFateChanged);
         doc.addEventListener?.('cartovox:colour-ramps-changed', handleColourRampsChanged);
+        doc.addEventListener?.('atlas:refresh-active-map', handleRefreshActiveMap);
         for (const id of ['map-dymaxion-edit', 'planet-dymaxion-edit']) node(id)?.addEventListener?.('click', openDymaxion);
         node('map-polyhedral-turn-select')?.addEventListener?.('change', handlePolyhedralTurnChange);
         node('map-meridian-range')?.addEventListener?.('input', handleMeridianInput);
@@ -498,6 +503,7 @@
         doc.removeEventListener?.('cartovox:own-map', refreshFocusOrder);
         doc.removeEventListener?.('cartovox:home-fate', handleHomeFateChanged);
         doc.removeEventListener?.('cartovox:colour-ramps-changed', handleColourRampsChanged);
+        doc.removeEventListener?.('atlas:refresh-active-map', handleRefreshActiveMap);
         for (const id of ['map-dymaxion-edit', 'planet-dymaxion-edit']) node(id)?.removeEventListener?.('click', openDymaxion);
         node('map-polyhedral-turn-select')?.removeEventListener?.('change', handlePolyhedralTurnChange);
         node('map-meridian-range')?.removeEventListener?.('input', handleMeridianInput);
@@ -1770,14 +1776,17 @@
         syncProjectionControl();
       }
 
-      function refreshActiveDynamicMap() {
+      function refreshActiveDynamicMap(options = {}) {
         displayVersion += 1;
         const view = KeyView.display(state, state.mapCatalog.find(
           item => item.id === state.activeLayer));
         if (!view?.dynamic) return;
         context.cancelMapDetailRequest?.();
         const worldId = state.activeWorldId;
-        const activeUrl = mapViewUrl(view);
+        const baseUrl = mapViewUrl(view);
+        const activeUrl = options.refresh
+          ? `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}_refresh=${Date.now()}`
+          : baseUrl;
         state.mapDetailFailedUrl = null;
         updateMapViewDetails(view, activeUrl);
         context.renderMapLayerLegend?.(view);
@@ -1787,7 +1796,7 @@
         if (!image) return;
         const detailTarget = context.mapDetailTarget?.(view);
         if (detailTarget && !detailTarget.original) {
-          context.requestMapDetail?.(view, { force: true });
+          context.requestMapDetail?.(view, { force: true, refresh: Boolean(options.refresh) });
           if (view.layout === 'world-map') {
             context.updateGlobeTextureFrom?.(
               null, context.mapGlobeTextureUrl?.(view), view.geo_frame || null);
@@ -1850,6 +1859,11 @@
         const viewName = node('map-view-name');
         if (viewName) viewName.textContent = view.title ? t(view.title) : view.id;
         displayMapView(view, previous, camera);
+        if (doc.getElementById?.('underworld-editor') && win.CustomEvent && doc.dispatchEvent) {
+          doc.dispatchEvent(new win.CustomEvent('atlas:map-view-changed', {
+            detail: { view: view.id, worldId: state.activeWorldId },
+          }));
+        }
         return true;
       }
 
