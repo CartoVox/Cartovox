@@ -1228,6 +1228,9 @@ function innOn(house,lot,seed){
  return width>=9?{kind:'inn'}:null;
 }
 
+import {valleyAxis} from './cartovox-city-terrain.js';
+import {fieldTerrain} from './cartovox-settlement-terrain.js';
+
 export function fillDistrict(spec){
  if(spec.network)return fillNetwork(spec);
  if(spec.boundary)return fillBounded(spec);
@@ -1244,8 +1247,16 @@ export function fillDistrict(spec){
   // plan exactly when the field puts a summit under the town (§6B.3).
   options.field=fieldFromDocument(spec.ground.meta,spec.ground.height,spec.ground.water);
   const chosen=options.archetype||chooseArchetype(recipe,streams(recipe.seed>>>0).stream('plan.archetype'));
+  if(chosen==='hilltop'&&spec.site_form!=='summit')options.archetype='organic';
+  if(!recipe.layout&&!options.site){
+   const relief=fieldTerrain(options.field,{radius:200});
+   if(relief.prominence>=8&&relief.hill_m<=relief.prominence)options.archetype='hilltop';
+   else if(spec.site_form==='valley'){
+    const axis=valleyAxis(options.field);
+    if(axis!==null){options.archetype='linear';options.valleyAxis=axis;}
+   }
+  }
   if(spec.site_form==='summit'&&!recipe.layout)options.archetype='hilltop';
-  else if(chosen==='hilltop'&&spec.site_form!=='summit')options.archetype='organic';
  }
  const town=planTown(recipe,options);
  const village=town.village;

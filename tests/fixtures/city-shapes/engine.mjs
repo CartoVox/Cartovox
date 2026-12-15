@@ -105,6 +105,23 @@ function segmentsCross(p,q,a,b){
  return (d1>0)!==(d2>0)&&(d3>0)!==(d4>0);
 }
 
+// Mean absolute cosine to the contour. Each eligible segment contributes
+// once. A flat street has no preferred direction and is excluded.
+export function contourAlignment(field,segments){
+ const r=field.cellM;
+ let sum=0,n=0;
+ for(const {a,b} of segments){
+  const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2,dx=b[0]-a[0],dy=b[1]-a[1];
+  const gx=field.heightAt([x+r,y])-field.heightAt([x-r,y]);
+  const gy=field.heightAt([x,y+r])-field.heightAt([x,y-r]);
+  const length=Math.hypot(dx,dy),rise=Math.hypot(gx,gy);
+  if(length===0||rise<=.05*2*r)continue;
+  sum+=Math.abs(dx*gy-dy*gx)/(length*rise);
+  n++;
+ }
+ return {contour_alignment:n?sum/n:null,sloping_segments:n};
+}
+
 /** A generated city read back in the fixture's frame. */
 export function readCity(fixture,doc){
  const shift=fixture.centre,buildings=[],blocks=[],segments=[];
@@ -160,7 +177,7 @@ function landmassAt(f,labels,p){
  * `checks.engine` rules. Returns {metrics, failures}.
  */
 export function checkCity(fixture,f,doc,{population}){
- const city=readCity(fixture,doc),metrics={},failures=[];
+ const city=readCity(fixture,doc),metrics=contourAlignment(f,city.segments),failures=[];
  const build=f.buildableGrid(),water=f.waterGrid();
  const n=city.buildings.length;
  metrics.buildings=n;

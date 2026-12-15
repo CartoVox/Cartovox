@@ -190,7 +190,10 @@ export function planSeed(archetype,radius,rng,context={}){
    let inner=spine,reach=spine.map(()=>0);
    for(let tier=1;tier<=tiers;tier++){
     reach=reach.map((r,i)=>r+depth*(1+.12*Det.sin(i+tier)));
-    const lane=spine.map(([x,y],i)=>[x*(.92-rng()*.04-tier*.03),y+side*reach[i]]);
+    // On a valley side stagger successive terraces so the connecting
+    // lanes climb obliquely. Reverse the climb at each turn.
+    const offset=context.valley&&tier%2?side*depth*.68:0;
+    const lane=spine.map(([x,y],i)=>[x*(.92-rng()*.04-tier*.03)+offset,y+side*reach[i]]);
     add2(lane,3,5,'back');
     // A village's cross lanes are fewer, a croft's run apart or more.
     const steps=Math.max(2,Math.round(spine.length/(context.depth?3:2)));
@@ -390,13 +393,14 @@ export function planSeed(archetype,radius,rng,context={}){
 const PAST_M=8;
 /* The steepest a hill's winding street climbs, where the hill allows its turns. */
 const HILL_STREET_GRADE=.04;
-export function hillStreetPlan(radius,rng,{bearing=null,depth=92,people=null,height=null,keep=0}={}){
+export function hillStreetPlan(radius,rng,{bearing=null,depth=92,people=null,height=null,keep=0,summit=null}={}){
  const lines=[],anchors=[],town=Number.isFinite(people);
  const start=Number.isFinite(bearing)?(bearing-90)*Math.PI/180:rng()*TAU;
  const sign=rng()<.5?1:-1;
  // Stepped lanes up the fall line round the foot, about a hundred metres apart in a
  // village and eighty-five in a town.
- const count=Math.max(town?6:4,Math.round(radius*TAU/(town?85:110))),step=TAU/count;
+ const count=Math.max(town?6:4,Math.round(radius*TAU/(town&&!summit?85:110))),step=TAU/count;
+ summit??=[0,0];
  // The green or the market place on the top, and the turns from the foot up to it: a
  // whole number of steps between the lanes, so the street ends across one of them, half
  // a turn's depth below the top. A town's market place is a market town's (as the ring
@@ -407,7 +411,8 @@ export function hillStreetPlan(radius,rng,{bearing=null,depth=92,people=null,hei
  const top=castle?keep:town?Math.min(radius*.3,Math.sqrt(Math.max(1500,Math.min(6000,1200+.4*people))/Math.PI)+5):Math.max(26,radius*.2);
  const spacing=town?Math.min(100,Math.max(56,(radius-top)/1.5)):Math.min(depth*.9,Math.max(36,(radius-top)/1.5));
  const lead=Math.min(.25,24/radius),angleAt=t=>start+sign*(t-lead);
- const at=(t,r)=>[Det.cos(angleAt(t))*r,Det.sin(angleAt(t))*r];
+ const atAngle=(a,r)=>[summit[0]+Det.cos(a)*r,summit[1]+Det.sin(a)*r];
+ const at=(t,r)=>atAngle(angleAt(t),r);
  // The street with its turns `k` lane steps round in all: how far it stands from the top
  // at `t`, and a spiral `offset` inside it from `from` to `to`, its corners between the
  // lanes. A town's stand 4 m from where each lane crosses it and no more than 12 m apart:
@@ -478,22 +483,50 @@ export function hillStreetPlan(radius,rng,{bearing=null,depth=92,people=null,hei
   const short=i%2===1&&!last&&turnsLeft>=1-1e-9,inner=short?radiusAt(t+TAU)-(town?PAST_M:gap*.4):top-PAST_M;
   const a=angleAt(t),outer=radiusAt(t)+PAST_M;
   if(!short)reach.push(a);
-  lines.push({pts:[[Det.cos(a)*inner,Det.sin(a)*inner],[Det.cos(a)*outer,Det.sin(a)*outer]],cls:3,width:4,role:'steps'});
+  lines.push({pts:[atAngle(a,inner),atAngle(a,outer)],cls:3,width:4,role:'steps'});
  }
  // The top's edge, its corners halfway between the lanes that reach it.
  const corners=reach.map(a=>(a%TAU+TAU)%TAU).sort((p,q)=>p-q),edge=[];
  corners.forEach((a,k)=>{
   const next=k+1<corners.length?corners[k+1]:corners[0]+TAU,mid=(a+next)/2,r=top*(.96+rng()*.08);
-  edge.push([Det.cos(mid)*r,Det.sin(mid)*r]);
+  edge.push(atAngle(mid,r));
  });
  edge.push(edge[0]);
  if(castle)lines.push({pts:edge,cls:5,width:7,role:'castle-ring'});
  else if(town)lines.push({pts:edge,cls:5,width:7,role:'market-ring'});
  else lines.push({pts:edge,cls:4,width:6,role:'green-ring'});
- if(castle)anchors.push({kind:'citadel',pt:[0,0],importance:1,keep});
- else anchors.push({kind:town?'market':'green',pt:[0,0],importance:1});
+ if(castle)anchors.push({kind:'citadel',pt:summit.slice(),importance:1,keep});
+ else anchors.push({kind:town?'market':'green',pt:summit.slice(),importance:1});
  anchors.push({kind:'church',pt:at(sweep-step*.5,radiusAt(sweep)),importance:.85});
  return {archetype:'hilltop',lines,anchors,axis:start};
+}
+
+// From a shelf above the floodplain, follow the valley out of the
+// settlement. Where the floor rises to a pass, start the climb early:
+// a diagonal traverse of the flank avoids the steep head of the valley.
+// Only probe the line of the road, even on a multi-kilometre sheet.
+function valleyRoad(field,a,radius,reach){
+ const x=Det.cos(a),y=Det.sin(a),offset=Math.min(90,.42*radius);
+ const at=(r,h)=>[x*r-y*h,y*r+x*h];
+ const [x0,y0,w,h]=field.extent;
+ const inside=([u,v])=>u>x0+8&&u<x0+w-8&&v>y0+8&&v<y0+h-8;
+ const start=radius*.8,base=field.heightAt(at(0,0)),step=Math.max(25,field.cellM*3);
+ let riseAt=Infinity;
+ for(let r=start;r<reach*10&&inside(at(r,0));r+=step){
+  if(field.heightAt(at(r,0))>base+6){riseAt=r;break;}
+ }
+ const turn=Math.max(start,riseAt-900),pts=[at(0,offset)];
+ let side=offset,level=false;
+ for(let r=start;r<reach*10;r+=step){
+  if(r>=turn&&!level){
+   side+=step*.34;
+   level=field.slopeAt(at(r,side))<.025&&field.heightAt(at(r,side))>base+6;
+  }
+  const p=at(r,side);
+  if(!inside(p)||field.isWet(p))break;
+  pts.push(p);
+ }
+ return pts.reverse();
 }
 
 /**
@@ -502,7 +535,7 @@ export function hillStreetPlan(radius,rng,{bearing=null,depth=92,people=null,hei
  * T-junction at an arbitrary place with no node there; the planariser now makes the
  * junction real because the approach is inserted before the graph is built.
  */
-export function approachLines(bearings,radius,reach,anchors,rng){
+export function approachLines(bearings,radius,reach,anchors,rng,field=null){
  const lines=[];
  const merged=[];
  for(const entry of bearings){
@@ -516,10 +549,17 @@ export function approachLines(bearings,radius,reach,anchors,rng){
   // east and the west kept only one, and kept two down the same corridor.)
   if(merged.some(m=>Math.abs(((m.bearing-bearing)%360+540)%360-180)<6))continue;
   const identity=typeof entry==='object'?Object.fromEntries(['route_id','route_type','name','endpoints'].filter(key=>entry[key]!==undefined).map(key=>[key,entry[key]])):{};
-  merged.push({bearing,kind,...identity});
+  merged.push({bearing,kind,valley:entry?.valley,...identity});
  }
- for(const {bearing,kind,...identity} of merged){
+ for(const {bearing,kind,valley,...identity} of merged){
   const a=(bearing-90)*Math.PI/180;
+  if(valley&&field){
+   // Continue each shelf out along the valley, above the floodplain.
+   // The two roads enter on opposite banks, tangent to the contours.
+   const pts=valleyRoad(field,a,radius,reach);
+   if(pts.length<2)continue;
+   lines.push({pts,cls:5,width:roadWidth(kind),role:'approach',kind});continue;
+  }
   const entry=[Det.cos(a)*reach,Det.sin(a)*reach];
   let target=[Det.cos(a)*radius*.35,Det.sin(a)*radius*.35];
   let best=-Infinity;

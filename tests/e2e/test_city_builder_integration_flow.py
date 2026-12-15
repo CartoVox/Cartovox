@@ -283,3 +283,29 @@ def test_a_cathedral_keeps_the_existing_town_and_undo_restores_it(atlas_page):
     page.wait_for_function(f'{INTENT}.landmarks.length===0')
     idle(page)
     assert page.evaluate(SHAS) == before
+
+
+@pytest.mark.viewports('desktop', 'minimum', reason='line tools in both widths of the terrain palette')
+def test_town_valley_and_ridge_follow_the_drawn_lines(atlas_page):
+    page = open_builder(atlas_page)
+    page.locator('#city-population').fill('3000')
+    page.get_by_role('button', name='Draw the ground first', exact=True).click()
+    page.wait_for_function(f"{BUILDER}.editor.tool==='terrain'")
+    for name, dy in [('Ridge', 90), ('Valley', 0)]:
+        page.locator('#city-tool-options').get_by_role('button', name=name, exact=True).click()
+        _, x, y = view_box(page)
+        page.mouse.click(x - 140, y + dy)
+        page.mouse.click(x + 140, y + dy)
+        page.keyboard.press('Enter')
+        page.wait_for_function(f'{INTENT}.terrainEdits.length===1')
+        idle(page)
+        edit = page.evaluate(f'{INTENT}.terrainEdits[0]')
+        assert edit['op'] == name.lower() and len(edit['line']) == 2
+        assert edit['radius'] > 0 and edit['amount_m'] > 0
+        if name == 'Ridge':
+            page.keyboard.press('Control+z')
+            page.wait_for_function(f'{INTENT}.terrainEdits.length===0')
+    page.get_by_role('button', name='Generate city', exact=True).click()
+    status(page, 'Planned ')
+    tiles_settled(page)
+    assert page.evaluate(f'{BUILDER}.state.doc.header.plan.districts[0].pattern') == 'linear'

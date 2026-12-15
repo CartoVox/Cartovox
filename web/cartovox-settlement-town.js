@@ -121,19 +121,20 @@ function attempt(archetype,radius,seed,context){
  // back lane. A village by water keeps the water's line.
  const through=archetype==='linear'&&!context.site?throughAxis(context.bearings):null;
  const laid=through??context.axis;
- const axisFor=ground?.uphill&&ground.tilt>=STEEP_GROUND&&AXIAL.has(archetype)&&Number.isFinite(laid)?contourAxis(laid,ground.uphill):laid;
+ const axisFor=context.valleyAxis??(ground?.uphill&&ground.tilt>=STEEP_GROUND&&AXIAL.has(archetype)&&Number.isFinite(laid)?contourAxis(laid,ground.uphill):laid);
  // A village or a town of up to about 5,000 on its hill winds up it in one street
  // (hillStreetPlan); a larger town on one has its rings, each on its contour.
- const hillStreet=archetype==='hilltop'&&ground?.hill_m>0&&(context.village||context.population<=HILL_STREET_MAX);
+ const hasHill=ground?.summit?ground.prominence>=5:ground?.hill_m>0;
+ const hillStreet=archetype==='hilltop'&&hasHill&&(context.village||context.population<=HILL_STREET_MAX);
  // A larger town on a hill too steep to drive straight up has its main streets wind up
  // it, crossing the contours at the angle that keeps them to a cart's grade on its
  // steepest flank (never at less than HILL_CLIMB_DEG to the ring streets they cross).
- const climb=archetype==='hilltop'&&!hillStreet&&ground?.hill_m>0&&ground.maxSlope>MAX_ROAD_GRADE*1.05
+ const climb=archetype==='hilltop'&&!hillStreet&&hasHill&&ground.maxSlope>MAX_ROAD_GRADE*1.05
   ?Math.max(HILL_CLIMB_DEG*Math.PI/180,Det.asin(Math.min(1,MAX_ROAD_GRADE*.9/ground.maxSlope))):null;
  // A hill town that raises a castle keeps its top for it (context.keep, cartovox-city-citadel.js).
  const keep=archetype==='hilltop'&&!context.village&&context.keep?context.keep(radius):0;
- const {lines,anchors,axis}=hillStreet?hillStreetPlan(radius,s.stream('plan.seed'),{bearing:firstBearing(context.bearings),depth:context.blockDepth,people:context.village?null:context.population,height:ground.height,keep})
-  :planSeed(archetype,radius,s.stream('plan.seed'),{block,depth:context.blockDepth,axis:axisFor,lots:context.lots,stretch:context.stretch?context.stretch(archetype):null,climb,roads:context.bearings,keep});
+ const {lines,anchors,axis}=hillStreet?hillStreetPlan(radius,s.stream('plan.seed'),{bearing:firstBearing(context.bearings),depth:context.blockDepth,people:context.village?null:context.population,height:ground.height,summit:ground.summit,keep})
+  :planSeed(archetype,radius,s.stream('plan.seed'),{block,depth:context.blockDepth,axis:axisFor,valley:Number.isFinite(context.valleyAxis),lots:context.lots,stretch:context.stretch?context.stretch(archetype):null,climb,roads:context.bearings,keep});
  // An approach road comes in as far as the first street of the plan it meets, and the
  // plan's streets carry it on. Run on to the market it lay alongside a main street for
  // much of its length (a valley road beside a river town's main street); the two met at
@@ -141,7 +142,7 @@ function attempt(archetype,radius,seed,context){
  // streets wind up its hill (climb) is entered the same way; one without them keeps the
  // whole line, re-laid in ramps all the way to the top.
  // (Its rings are laid on their contours first, so its roads in end on them as they run.)
- const approaches=clipApproaches(approachLines(context.bearings||[],radius,radius*1.55,anchors,s.stream('plan.approach')),archetype==='hilltop'&&!hillStreet&&!climb?[]:climb?conformStreets(lines,ground):lines);
+ const approaches=clipApproaches(approachLines(context.bearings||[],radius,radius*1.55,anchors,s.stream('plan.approach'),context.field),archetype==='hilltop'&&!hillStreet&&!climb?[]:climb?conformStreets(lines,ground):lines);
  // The site's water is laid down first (cartovox-settlement-site.js): streets stop at its
  // quays and cross only at the bridges the plan builds.
  // A village's water is brought in to the streets it keeps on dry ground: the plan's
@@ -330,12 +331,12 @@ export function planTown(recipe,options={}){
   blockSize:(village?40:46)*Math.sqrt(density),
   blockDepth:village?92*Math.sqrt(density):undefined,
   targetBlockArea:baseBlock*density,
-  axis:options.axis,
+  axis:options.axis,valleyAxis:options.valleyAxis,
   site:options.site||null,
   obstacles:options.obstacles||[],
   lockedStreets:options.lockedStreets||[],
   lots:target,
-  stretch:options.stretch||null,
+  stretch:Number.isFinite(options.valleyAxis)?()=>[1.35,.88]:options.stretch||null,
   keep:options.keep||null,
   // A town asked for no temple has no churchyard block for one (a village always has its
   // church; a hamlet goes to the next village's). Temples and churches (b.faith) has the
@@ -384,6 +385,9 @@ export function planTown(recipe,options={}){
   return n;
  };
  const inBand=n=>n>=target*.85&&n<=target*1.2;
+ // A pass or a valley leads out in both directions along the floor.
+ if(Number.isFinite(context.valleyAxis)&&!context.bearings.length)
+  context.bearings=[90,270].map(a=>({bearing_deg:a+context.valleyAxis*180/Math.PI,valley:true}));
  // A locked street fixes part of the town's footprint. The calibration may grow
  // around it, but cannot start or shrink to a town that excludes that footprint.
  const minimumRadius=Math.max(context.site?.ringRadius||0,context.lockedStreets.length?context.lockedStreets.reduce((reach,f)=>f.geometry.coordinates.reduce((r,p)=>Math.max(r,Det.hypot(...p)+streetWidth(f)/2),reach),50):0);

@@ -59,7 +59,7 @@ export function createTerrainTool(ctx){
   const o=op(),out={};
   if(o.id==='water')out.kind=settings.waterKind;
   if(o.id==='river'||o.id==='canal')out.width_m=settings.terrainWidth[o.id];
-  if(o.shape==='point'){out.radius=settings.terrainRadius;out.amount_m=Math.abs(settings.terrainHeight);}
+  if(o.radius){out.radius=settings.terrainRadius;out.amount_m=Math.abs(settings.terrainHeight);}
   if(o.id==='cliff'){
    // The high side is on the author's left as they draw, so the ground drops to the right.
    out.drop_m=Math.max(.5,Math.abs(settings.terrainHeight));
@@ -234,9 +234,10 @@ export function createTerrainTool(ctx){
    if(o.id==='fill'){fillOptions(box);return box;}
    if(o.id==='water')box.append(ui.choices(WATER_KINDS.map(k=>({id:k.id,label:t(k.label)})),settings.waterKind,value=>{settings.waterKind=value;},{label:t('Water')}));
    if(o.id==='river'||o.id==='canal')box.append(ui.field(t('Width'),ui.number({min:2,max:600,step:1,value:settings.terrainWidth[o.id],label:t('Width'),onChange:v=>{settings.terrainWidth[o.id]=v;}}),{hint:t('metres')}));
-   if(o.shape==='point'){
+   if(o.radius){
     box.append(ui.field(t('Radius'),ui.number({min:20,max:5000,step:10,value:settings.terrainRadius,label:t('Radius'),onChange:v=>{settings.terrainRadius=v;}}),{hint:t('metres')}));
-    box.append(ui.field(o.id==='lower'?t('Depth'):t('Height'),ui.number({min:1,max:1500,step:1,value:Math.abs(settings.terrainHeight),label:t('Height'),onChange:v=>{settings.terrainHeight=v;}}),{hint:t('metres')}));
+    const label=o.id==='lower'||o.id==='valley'?t('Depth'):t('Height');
+    box.append(ui.field(label,ui.number({min:1,max:1500,step:1,value:Math.abs(settings.terrainHeight),label,onChange:v=>{settings.terrainHeight=v;}}),{hint:t('metres')}));
    }
    if(o.id==='cliff')box.append(ui.field(t('Height'),ui.number({min:-500,max:500,step:1,value:settings.terrainHeight,label:t('Height'),onChange:v=>{settings.terrainHeight=v;}}),{hint:t('metres; the high side is on your left as you draw')}));
    if(o.id==='contour')box.append(ui.field(t('Level'),ui.number({min:-500,max:5000,step:1,value:settings.contourLevel,label:t('Level'),onChange:v=>{settings.contourLevel=v;}}),{hint:t('metres above the sea')}));

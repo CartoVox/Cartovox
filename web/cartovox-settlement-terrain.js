@@ -124,17 +124,37 @@ export function siteTerrain(recipe,{radius=200,archetype=null,waters=[],hillRadi
  * level site still takes the level-ground shortcuts. Same shape as siteTerrain's answer.
  */
 export function fieldTerrain(field,{radius=200,hillRadius=null}={}){
- const centre=field.heightAt([0,0]),reach=Math.max(300,radius*3);
+ const centre=field.heightAt([0,0]),reach=Math.max(300,radius*3,hillRadius??0);
  const slope=field.slopeGrid(),{cols,rows,cellM}=field,[ox,oy]=field.origin;
+ hillRadius??=Math.max(60,radius*1.5);
+ let peak=centre,summit=[0,0],peakDistance=0;
  let maxSlope=0;
  const c0=Math.max(0,Math.floor((-reach-ox)/cellM)),c1=Math.min(cols-1,Math.floor((reach-ox)/cellM));
  const r0=Math.max(0,Math.floor((-reach-oy)/cellM)),r1=Math.min(rows-1,Math.floor((reach-oy)/cellM));
- for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)if(slope[r*cols+c]>maxSlope)maxSlope=slope[r*cols+c];
+ for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++){
+  const i=r*cols+c;
+  if(slope[i]>maxSlope)maxSlope=slope[i];
+  const h=field.height[i]/10;
+  if(h<peak||h===peak&&!peakDistance)continue;
+  const x=ox+(c+.5)*cellM,y=oy+(r+.5)*cellM,d=x*x+y*y;
+  if(d>hillRadius*hillRadius||h===peak&&d>=peakDistance)continue;
+  peak=h;peakDistance=d;summit=[x,y];
+ }
+ // A crest has a fall on all sides. A planar slope's highest cell is
+ // at the search edge. A summit directly under the market has zero
+ // rise above the centre, but still has prominence above its flanks.
+ const span=Math.max(150,Math.min(hillRadius,400));
+ let saddle=-Infinity;
+ for(let k=0;k<16;k++){
+  const a=k*Math.PI/8;
+  saddle=Math.max(saddle,field.heightAt([summit[0]+span*Det.cos(a),summit[1]+span*Det.sin(a)]));
+ }
+ const prominence=peak-saddle;
  // The mean tilt across the plan: a plane fitted through four points a radius out.
  const e=field.heightAt([radius,0])-field.heightAt([-radius,0]),s=field.heightAt([0,radius])-field.heightAt([0,-radius]);
  const tilt=Det.hypot(e,s)/(2*radius),uphill=tilt>1e-6?[e/(2*radius)/tilt,s/(2*radius)/tilt]:null;
  const rivers=field.water.filter(b=>b.kind==='river'||b.kind==='canal').length;
- return {height:p=>field.heightAt(p)-centre,tilt,uphill,hill_m:0,hillRadius:hillRadius??Math.max(60,radius*1.5),flow:null,
+ return {height:p=>field.heightAt(p)-centre,tilt,uphill,hill_m:peak-centre,summit,prominence,hillRadius,flow:null,
   rivers,basis:[note("the ground of the city's site, read from its terrain field")],maxSlope};
 }
 
@@ -455,7 +475,8 @@ function overGround(height,pts,bound){
  * same array when nothing on this ground is steeper than a cart road.
  */
 export function conformStreets(lines,ground){
- if(!ground?.hill_m||!(ground.maxSlope>MAX_ROAD_GRADE*1.05))return lines;
+ if(ground?.summit&&ground.prominence<5)return lines;
+ if(!(ground?.hill_m||ground?.prominence>5)||!(ground.maxSlope>MAX_ROAD_GRADE*1.05))return lines;
  const height=ground.height,reach=ground.hillRadius*1.5;
  let changed=false;
  const steep=pts=>pts.some((q,i)=>i&&stretchGrade(height,pts[i-1],q)>MAX_ROAD_GRADE*1.05);

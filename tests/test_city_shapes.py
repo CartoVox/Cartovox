@@ -61,3 +61,45 @@ def test_the_shapes_use_the_ground_as_drawn(results):
     assert results[('island', 50000)]['metrics']['quay_m'] > 0
     assert results[('peninsula', 50000)]['metrics']['on_spit_share'] >= .9
     assert 'hilltop' not in results[('valley', 300000)]['metrics']['patterns']
+
+
+@pytest.mark.parametrize('seed,hill_before,valley_before', [(42, .617, .723), (27, .622, .693), (71, .634, .723)])
+def test_drawn_hill_and_valley_streets_follow_the_contours(seed, hill_before, valley_before):
+    # Same line and hill on 67075d46a, before the town read the field's summit and valley axis.
+    rows = run(f"const seed={seed};" + """
+const {readCity,contourAlignment}=await import('./tests/fixtures/city-shapes/engine.mjs');
+const result=[];
+for(const edit of [{op:'raise',centre:[0,0]},{op:'valley',line:[[-950,-490],[950,490]]}]){
+ const made=await city.generateCity({...inputFor(3000,{seed}),intent:{terrainEdits:[{...edit,radius:400,amount_m:40}]}});
+ const cityView=readCity({centre:[0,0]},made);
+ const span=(x,y)=>{
+  const points=cityView.buildings.map(b=>b.centre[0]*x+b.centre[1]*y);
+  return Math.max(...points)-Math.min(...points);
+ };
+ result.push({...contourAlignment(made.terrain,cityView.segments),count:cityView.buildings.length,
+  pattern:made.header.plan.districts[0].pattern,aspect:span(950,490)/span(-490,950)});
+}
+out(result);
+""")
+    hill, valley = rows
+    assert all(r['count'] > 300 and r['sloping_segments'] > 40 for r in rows), rows
+    assert hill['pattern'] == 'hilltop' and hill['contour_alignment'] >= hill_before + .15, hill
+    assert valley['pattern'] == 'linear' and valley['aspect'] > 2, valley
+    assert valley['contour_alignment'] >= valley_before + .15, valley
+
+
+def test_the_market_stands_on_the_drawn_summit_off_centre():
+    run("""
+const {fieldTerrain}=await import('./web/cartovox-settlement-terrain.js');
+const {applyTerrainEdits}=await import('./web/cartovox-city-terrain-edit.js');
+const {hillStreetPlan}=await import('./web/cartovox-settlement-plan.js');
+const centre=[72,45];
+const ground=applyTerrainEdits(terrain.flatField({extent:[-500,-500,1000,1000],cellM:5}),
+ [{op:'raise',centre,radius:400,amount_m:40}]);
+const {hill_m,summit,prominence}=fieldTerrain(ground);
+assert.ok(hill_m>0&&prominence>8);
+assert.ok(Math.hypot(summit[0]-72,summit[1]-45)<12);
+const layout=hillStreetPlan(200,()=>.4,{people:3000,summit});
+assert.deepEqual(layout.anchors.find(a=>a.kind==='market').pt,summit);
+out({});
+""")
