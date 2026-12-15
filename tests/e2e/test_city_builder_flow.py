@@ -174,7 +174,8 @@ def test_city_builder_generates_saves_reopens_and_draws_through_tiles(atlas_page
     with navigating(atlas_page):
         page.goto(base + '/city-builder.html')
     page.wait_for_function(f'!!{BUILDER}')
-    page.get_by_text('Generate a city or open a saved one to see it here.', exact=True).wait_for()
+    # A blank page offers the quick town (E5) in place of the empty note.
+    page.locator('#city-quick').wait_for()
     page.locator('#city-name').fill('Harrowgate')
     page.locator('#city-population').fill('30000')
     page.locator('#city-water').select_option('river')
