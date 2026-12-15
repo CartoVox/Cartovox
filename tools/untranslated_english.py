@@ -172,6 +172,9 @@ QUIET_ERRORS = {
     ('web/app-settings.js', 'Settings could not initialize'),
     ('web/candidate-choice.js', 'no clipboard'),
     ('web/cartovox-city-art-png.js', 'A PNG is 1 to 2,147,483,647 pixels a side.'),
+    # The animated town's pictures are drawn at the frame's own size by its caller.
+    ('web/cartovox-city-animate.js', 'The day picture is not the frame’s size.'),
+    ('web/cartovox-city-animate.js', 'The night picture is not the frame’s size.'),
     ('web/cartovox-city-art-png.js', 'The image has of rows.'),
     ('web/cartovox-city-art-svg.js', 'Every symbol needs an SVG path.'),
     ('web/cartovox-city-art-textures.js', 'Unknown texture:'),
