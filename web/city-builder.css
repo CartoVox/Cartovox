@@ -329,6 +329,8 @@
  .city-key-places select { width: 100%; min-width: 0; }
  .city-key-choice { flex-wrap: wrap; }
  .city-key-choice button { white-space: normal; }
+ .city-key-choice button[aria-pressed="true"] { border-color: var(--accent); background: var(--bg-active); color: var(--accent-hi); }
+ .city-key-choice > :first-child { flex-basis: 100%; }
  /* The quick town's three steps, numbered. */
  .city-step {
   display: inline-grid; place-items: center; min-width: 1.5em; height: 1.5em; border-radius: var(--r-pill);

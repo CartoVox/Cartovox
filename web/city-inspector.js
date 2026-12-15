@@ -371,7 +371,8 @@ export function createInspector(container,ctx){
    const out=ui.button(t('Leave out of the key'),()=>choose('omit'),{title:t('The Places key and its numbers on the map leave this place out. Press again to let the key choose.')});
    const add=ui.button(t('Add to the key'),()=>choose('add'),{title:t('The Places key always lists this place, even when it keys only your landmarks. Press again to let the key choose.')});
    out.setAttribute('aria-pressed',String(has('omit')));add.setAttribute('aria-pressed',String(has('add')));
-   row.append(out,add);
+   const state=has('omit')?t('Left out of the Places key'):has('add')?t('Always listed in the Places key'):t('The Places key chooses whether to list it');
+   row.append(ui.note(state),out,add);
   }).catch(()=>row.remove());
  }
  function render(){

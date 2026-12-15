@@ -562,8 +562,11 @@ editor.addEventListener('change',async({detail:{patch}})=>{
  const doc=editor.doc;
  state.doc=doc;state.saved=false;
  for(const id of patch.replaced){state.dirty.add(id);decoded.delete(id);}
+ // A plan that changed with no district redrawn (a wall that crosses no street) still
+ // reaches the tile workers: its walls and gates are drawn and keyed from the plan.
+ const planOnly=!patch.whole&&!patch.replaced.length&&!!view.header&&doc.header.plan!==view.header.plan;
  const shown=(async()=>{
-  if(patch.whole){
+  if(patch.whole||planOnly){
    // New ground, a new sheet or a district gone: the tile workers take the city again.
    groundCache=null;
    await view.loadTiles(doc);
