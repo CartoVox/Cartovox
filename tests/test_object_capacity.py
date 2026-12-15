@@ -14,7 +14,7 @@ from test_map_objects import item
 
 
 def objects_at_cap():
-    """As many objects as a composition holds (5,000 since C-14)."""
+    """As many objects as a composition holds (50,000 since CS-14)."""
     return [item(id=f'many-{i}', name=f'Tree {i}', kind='tree', x=i % 100, y=i // 100 % 100, size=.5)
             for i in range(map_objects.MAX_OBJECTS)]
 
@@ -57,17 +57,23 @@ def test_browser_server_capacity_and_aggregate_mask_caps_agree(tmp_path):
       const clean=api.validate(objects,catalog,[]);
       function rejects(rows){try{api.validate(rows,catalog,[]);}catch(_){return;}throw Error('Expected rejection');}
       const full=JSON.parse(fs.readFileSync(process.argv[4]));
-      api.validate(full,catalog,[]);
+      const crowded=api.validate(full,catalog,[]);
+      const settings={appearance:{objects:crowded}};
+      const packed=api.packSettings(settings,catalog.object_defaults);
+      if(packed===settings || packed.appearance.objects.some(item=>'opacity' in item)) throw Error('Defaults retained');
+      const read=api.validate(packed.appearance.objects,catalog,[]);
+      if(JSON.stringify(read)!==JSON.stringify(crowded))throw Error('The wire format lost a field');
+      if(api.PAGE_SIZE>=1000)throw Error('Unbounded object picker');
       rejects([...full,{...full[0],id:'overflow'}]);
       const stroke={mode:'erase',points:[[0,0]],width:.2,feather:0,opacity:1};
       rejects(objects.map((o,i)=>({...o,masks:i<513?[stroke]:[]})));
       process.stdout.write(JSON.stringify({limit:api.MAX_OBJECTS,clean}));
     """,str(module),str(value),str(catalog),str(full)],text=True,capture_output=True,check=True)
     result=json.loads(result.stdout)
-    assert result['limit'] == map_objects.MAX_OBJECTS == 5000
+    assert result['limit'] == map_objects.MAX_OBJECTS == 50000
     assert result['clean'] == map_objects.clean_objects(thousand_objects(),[])
-    assert len(map_objects.clean_objects(objects_at_cap(),[])) == 5000
-    with pytest.raises(ValueError,match='5000'):
+    assert len(map_objects.clean_objects(objects_at_cap(),[])) == 50000
+    with pytest.raises(ValueError,match='50000'):
         map_objects.clean_objects([*objects_at_cap(),item(id='overflow')])
     stroke=dict(mode='erase',points=[[0,0]],width=.2,feather=0,opacity=1)
     with pytest.raises(ValueError,match='512 strokes'):

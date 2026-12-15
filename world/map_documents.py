@@ -26,7 +26,7 @@ from .windows_safe import atomic_write_bytes
 FORMAT = "atlas-map-document"
 MAX_DOCUMENTS = 50
 MAX_HISTORY = 20
-MAX_SNAPSHOT_BYTES = 4 * 1024 * 1024
+MAX_SNAPSHOT_BYTES = 32 * 1024 * 1024
 MAX_STORE_BYTES = 256 * 1024 * 1024
 MAX_TEXTURE_BYTES = 16 * 1024 * 1024
 from .document_lock import TRANSACTIONS as LOCK
@@ -190,13 +190,17 @@ def _references(appearance):
 def _pack(world_dir, settings):
     from . import render_studio as rs
     from .map_objects import DEFAULT
-    packed, pending = copy.deepcopy(settings), {}
+    # Never deep-copy the full stamp library just to discard each
+    # default field. The sparse rows below are only read by json.dumps.
+    appearance = settings["appearance"]
+    packed = copy.deepcopy({**settings, "appearance": {**appearance, "objects": []}})
+    pending = {}
     # An object is stored as what differs from a new one: reading it back
     # fills in the rest (clean_objects), so the document is unchanged, and a
     # five-thousand-object map is a quarter of the size in every saved version.
     packed["appearance"]["objects"] = [{key: value for key, value in item.items()
                                         if key == "id" or key not in DEFAULT or DEFAULT[key] != value}
-                                       for item in packed["appearance"]["objects"]]
+                                       for item in appearance["objects"]]
     for art in packed["appearance"]["assets"]:
         art["data"] = _blob(base64.b64decode(art["data"].split(",", 1)[1]), "art", "png", pending)
     for reference in _references(packed["appearance"]):
@@ -219,7 +223,7 @@ def _pack(world_dir, settings):
         spec["name"] = _blob(data, "document", "png", pending)
     data = json.dumps(packed, ensure_ascii=False, sort_keys=True, allow_nan=False).encode("utf-8")
     if len(data) > MAX_SNAPSHOT_BYTES:
-        raise ValueError("The map document exceeds 4 MiB of composition data")
+        raise ValueError("The map document exceeds 32 MiB of composition data")
     snapshot = _blob(data, "snapshot", "json", pending)
     return snapshot, pending
 

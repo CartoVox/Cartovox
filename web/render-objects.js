@@ -18,7 +18,27 @@
   // because the history module may load after this one.
   const historyTools = () => (typeof module !== 'undefined' && module.exports ? require('./render-command-history.js') : globalThis.AtlasRenderCommandHistory);
   const clone = value => historyTools()?.copy ? historyTools().copy(value) : JSON.parse(JSON.stringify(value));
-  const MAX_OBJECTS = 5000, PAGE_SIZE = 200;
+  const MAX_OBJECTS = 50000, PAGE_SIZE = 200;
+  // Keep ordinary pickers small. At the ceiling a page of 500 caps
+  // travel at 100 pages while the filter still searches the whole map.
+  const pageSize = length => length > 5000 ? 500 : PAGE_SIZE;
+
+  // Use the same sparse representation as map_documents._pack for large
+  // requests. Leave live objects and shared undo snapshots untouched.
+  function packSettings(settings, defaults) {
+    const rows = settings?.appearance?.objects;
+    if (!defaults || !rows || rows.length <= 5000) return settings;
+    const objects = rows.map(row => {
+      const packed = {id:row.id};
+      for (const key of Object.keys(row)) {
+        const value = row[key], base = defaults[key];
+        if (value === base || (Array.isArray(value) && !value.length && Array.isArray(base) && !base.length)) continue;
+        packed[key] = value;
+      }
+      return packed;
+    });
+    return {...settings, appearance:{...settings.appearance, objects}};
+  }
   /* Above this many drawable objects the canvas draws only around the view;
      at or below it, the whole sheet, as it always has. */
   const CULL_FROM = 1000;
@@ -2551,18 +2571,19 @@
         if (node('render-object-filter')) node('render-object-filter').value = 'all';
         matches = filteredObjects();
       }
-      listPage = Math.floor(Math.max(0, matches.findIndex(item => item.id === selected)) / PAGE_SIZE);
+      listPage = Math.floor(Math.max(0, matches.findIndex(item => item.id === selected)) / pageSize(matches.length));
       renderObjectList();
     }
 
     function renderObjectList() {
       syncGroups();
       const list = node('render-object-list'), matches = filteredObjects();
-      listPage = clamp(listPage, 0, Math.max(0, Math.ceil(matches.length / PAGE_SIZE) - 1));
-      const start = listPage * PAGE_SIZE;
+      const span = pageSize(matches.length);
+      listPage = clamp(listPage, 0, Math.max(0, Math.ceil(matches.length / span) - 1));
+      const start = listPage * span;
       // The page's options are reused and only changed where their text is:
       // selecting an object ticks one line instead of rebuilding two hundred.
-      const page = matches.slice(start, start + PAGE_SIZE);
+      const page = matches.slice(start, start + span);
       while (list.options.length > page.length) list.lastChild.remove();
       page.forEach((item, index) => {
         const option = list.options[index] || list.appendChild(doc.createElement('option'));
@@ -2577,10 +2598,10 @@
       });
       list.value = selected;
       if (node('render-object-page')) node('render-object-page').textContent = matches.length
-        ? uiText('{first}–{last} of {count} matches · top object first', {first: start + 1, last: Math.min(start + PAGE_SIZE, matches.length), count: matches.length})
+        ? uiText('{first}–{last} of {count} matches · top object first', {first: start + 1, last: Math.min(start + span, matches.length), count: matches.length})
         : uiText('No matching objects');
       if (node('btn-object-prev')) node('btn-object-prev').disabled = listPage === 0;
-      if (node('btn-object-next')) node('btn-object-next').disabled = start + PAGE_SIZE >= matches.length;
+      if (node('btn-object-next')) node('btn-object-next').disabled = start + span >= matches.length;
       const lightCount = geographic() ? 0 : (lighting().lights || []).length;
       node('render-object-count').textContent = lightCount
         ? uiText('{count} / {max} objects · {lights} lights · {selected} selected', {count: objects().length, max: MAX_OBJECTS, lights: lightCount, selected: selection.size})
@@ -5455,5 +5476,5 @@
       resetHistory() { undo.length = redo.length = 0; signature = null; }, dispose};
   }
 
-  return {validate, validateLayers, validateGroups, debug, pick, compositeChain, groupState, layeredObjects, fieldRefusal, DEFAULT_LAYERS, MAX_LAYERS, create, CAPTION_PATH_KINDS, MAX_OBJECTS, PAGE_SIZE};
+  return {validate, validateLayers, validateGroups, debug, pick, compositeChain, groupState, layeredObjects, fieldRefusal, DEFAULT_LAYERS, MAX_LAYERS, create, CAPTION_PATH_KINDS, MAX_OBJECTS, PAGE_SIZE, packSettings};
 }));

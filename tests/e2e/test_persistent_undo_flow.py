@@ -408,7 +408,7 @@ def test_measure_a_crowded_scene_history(atlas_page, tmp_path):
     from conftest import reveal
     page = open_scene(atlas_page)
     load_recipe(page, tmp_path, capacity_appearance(5000))
-    page.wait_for_function("document.querySelector('#render-object-count').textContent.startsWith('5000 / 5000')")
+    page.wait_for_function("document.querySelector('#render-object-count').textContent.startsWith('5000 / 50000')")
     _saved(page)
     before = page.evaluate("async () => (await navigator.storage.estimate()).usage")
     reveal(page, '#render-object-x')

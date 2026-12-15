@@ -260,7 +260,7 @@ ORIGIN = re.compile(r"[A-Za-z0-9_.-]{1,40}/[a-z]{1,16}/[a-z]{1,16}/[a-f0-9]{16}"
 HEX_COLOR = re.compile(r"#[a-fA-F0-9]{6}")
 #: A composition's objects. Raised from 1,000 when the editor learned to keep
 #: its canvas between redraws and to draw only around the view (C-14).
-MAX_OBJECTS = 5000
+MAX_OBJECTS = 50_000
 #: How a line ends: "auto" is round for a solid freeform path, flat otherwise.
 CAPS = ("auto", "round", "butt", "square")
 #: How a line turns a corner. A wall or a road drawn with sharp corners meets
@@ -921,9 +921,21 @@ def render_objects(window, cache):
     key = "map_object_geometry"
     if key not in cache:
         appearance = window.plan["appearance"]
-        cache[key] = [(item, painted_paths(item, appearance, width, height))
-                      for item in (effective(raw, appearance) for raw in appearance["objects"])
-                      if item["visible"]]
+        # Index once by layer, preserving each layer's paint order.
+        # Keep the bounds with the paths so subsequent export tiles
+        # can reject a stamp without concatenating its points again.
+        by_layer = {}
+        for raw in appearance["objects"]:
+            item = effective(raw, appearance)
+            if not item["visible"]:
+                continue
+            paths = painted_paths(item, appearance, width, height)
+            if not paths:
+                continue
+            points = np.concatenate([line for line, _ in paths])
+            bounds = (*points.min(axis=0), *points.max(axis=0))
+            by_layer.setdefault(item.get("layer", "base"), []).append((item, paths, bounds))
+        cache[key] = by_layer
     image = Image.new("RGBA", window.size)
     ox, oy = window.origin
     def drawn(item, slot="asset"):
@@ -936,7 +948,7 @@ def render_objects(window, cache):
     if "map_art_reader" not in cache:
         from .map_art import ArtReader
         folder = window.plan.get("world_dir")
-        demands = [(item[slot], drawn(item, slot)) for item, _ in cache[key]
+        demands = [(item[slot], drawn(item, slot)) for rows in cache[key].values() for item, _, _ in rows
                    for slot in ("asset", "texture") if item.get(slot)]
         cache["map_art_reader"] = ArtReader(window.plan["appearance"].get("assets", []),
                                             os.path.join(folder, "map_documents") if folder else None,
@@ -974,9 +986,7 @@ def render_objects(window, cache):
                 map_paint.composite(stack[-1][1] if stack else layer_image, picture, (0, 0),
                                     flags.get("blend", "normal"))
 
-        for item, paths in cache[key]:
-            if item.get("layer", "base") != layer["id"]:
-                continue
+        for item, paths, bounds in cache[key].get(layer["id"], ()):
             chain = composite_chain(item, groups)
             depth = 0
             while depth < min(len(stack), len(chain)) and stack[depth][0] == chain[depth]:
@@ -985,17 +995,17 @@ def render_objects(window, cache):
             stack.extend((identifier, Image.new("RGBA", window.size)) for identifier in chain[depth:])
             target = stack[-1][1] if stack else layer_image
             weight = max(1, round(width / 1000 * item["width"]))
-            points = np.concatenate([points for points, _ in paths])
+            xmin, ymin, xmax, ymax = bounds
             blur = width / 1000 * item["shadow_blur"]
             dx, dy = (round(width / 1000 * item[k]) for k in ("shadow_x", "shadow_y"))
             # The sprite extends past the tile by the reach of its shadow and blur,
             # so effects that spill in from a neighbouring tile are included.
             halo = math.ceil(blur * 4 + max(abs(dx), abs(dy))) + 3 if item["shadow"] and item["blend"] != "erase" else 0
             halo += math.ceil(width / 1000 * item["blur"] * 4) + 3 if item["blur"] else 0
-            left = max(ox - halo, math.floor(points[:, 0].min()) - weight - halo - 2)
-            top = max(oy - halo, math.floor(points[:, 1].min()) - weight - halo - 2)
-            right = min(ox + window.size[0] + halo, math.ceil(points[:, 0].max()) + weight + halo + 3)
-            bottom = min(oy + window.size[1] + halo, math.ceil(points[:, 1].max()) + weight + halo + 3)
+            left = max(ox - halo, math.floor(xmin) - weight - halo - 2)
+            top = max(oy - halo, math.floor(ymin) - weight - halo - 2)
+            right = min(ox + window.size[0] + halo, math.ceil(xmax) + weight + halo + 3)
+            bottom = min(oy + window.size[1] + halo, math.ceil(ymax) + weight + halo + 3)
             if right <= left or bottom <= top:
                 continue
             sprite = Image.new("RGBA", (right - left, bottom - top))

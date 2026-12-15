@@ -122,7 +122,7 @@
         saved: keepHistory,
         opened: where => { restoreKeptHistory(where); },
         document: doc, window: context.window || globalThis, fetch: request,
-        worldId: () => state.activeWorldId, snapshot: payload,
+        worldId: () => state.activeWorldId, snapshot: payload, packSettings,
         confirm: context.requestConfirmation || (async () => false),
         apply(settings) {
           recipes?.loadDocument(settings);
@@ -301,13 +301,17 @@
         return result;
       }
 
+      function packSettings(settings) {
+        return globalThis.AtlasRenderObjects?.packSettings?.(settings, studio.catalog?.object_defaults) ?? settings;
+      }
+
       /* A request letters the sheet's own words (Legend, Scale true at...)
          in the reader's interface language. It is not a setting of the
          composition, so it stays out of payload(), which recipes and the
          undo history keep. */
       function lettered(settings) {
         const language = globalThis.AtlasInterfaceLanguage?.language?.() || 'en';
-        return {...settings, language};
+        return {...packSettings(settings), language};
       }
 
       function previewSettings(settings) {

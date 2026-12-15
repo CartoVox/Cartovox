@@ -1,4 +1,4 @@
-"""A 5,000-object scene with 1,000 artworks stays bounded and editable."""
+"""A 50,000-object scene with 1,000 artworks stays bounded and editable."""
 import base64
 import io
 import json
@@ -174,6 +174,30 @@ def test_five_thousand_objects_and_a_thousand_artworks_save_small_and_read_back_
     stored = json.loads(snapshot.read_text())['appearance']['objects']
     assert not any(row.get('stroke') == map_objects.DEFAULT['stroke'] for row in stored)
     assert sum(len(row) for row in stored) < 10 * len(stored) < sum(len(row) for row in expected['objects'])
+
+
+def test_fifty_thousand_stamps_save_reload_and_render_on_both_sides_of_a_join(tmp_path, monkeypatch):
+    from world import map_documents as docs, scene_projects as scenes, render_studio as rs
+    monkeypatch.setattr(scenes, 'data_root', lambda: tmp_path)
+    folder = scenes.resolve(scenes.create('City watch')['id'])
+    doc = docs.read_document(folder, 'composition')
+    appearance = doc['settings']['appearance']
+    appearance.update(scene={'space':'local','canvas':'square'}, objects=[
+        {'id':f'tree-{i}', 'name':f'Tree {i}', 'kind':'tree', 'size':.25, 'x':.2+(i%250)*.4,
+         'y':.25+(i//250)*.5, 'angle':i%180, 'stroke':'#45331a'} for i in range(50000)])
+    doc['settings']['layers'] = ['scene','objects']
+    saved = docs.save_document(folder, doc)
+    read = docs.read_document(folder,'composition')['settings']['appearance']
+    assert len(read['objects']) == 50000
+    assert read['objects'] == saved['settings']['appearance']['objects']
+    assert max(f.stat().st_size for f in (folder/'map_documents').glob('snapshot-*.json')) > 4*1024**2
+    # The densest sheet has a row on each side of this tile boundary.
+    plan = rs.plan(folder, resolution=512, layers=['objects'], appearance=read)
+    cache = {}
+    for x in (0, 256):
+        tile = dict(x=x,y=0,width=256,height=256)
+        rgba = rs.render_tile(None, plan, 'objects', tile, cache=cache)
+        assert rgba[:,:,3].any()
 
 
 def test_group_clip_coverage_is_computed_once_per_window_and_draws_the_same(monkeypatch):

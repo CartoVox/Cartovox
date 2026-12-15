@@ -1354,11 +1354,14 @@
       listen(node('btn-render-export-recipe'), 'click', async () => {
         try {
           const recipe = checked(record(node('render-recipe-name').value.trim() || 'My map style'));
-          if(new TextEncoder().encode(JSON.stringify(recipe,null,2)).length>32*1048576)throw Error(t('This recipe exceeds 32 MiB. Export a scene or project backup instead.'));
+          const original = recipe.settings;
+          recipe.settings = objectTools.packSettings(original, studio.catalog.object_defaults);
+          const indent = recipe.settings === original ? 2 : 0;
+          if(new TextEncoder().encode(JSON.stringify(recipe,null,indent)).length>32*1048576)throw Error(t('This recipe exceeds 32 MiB. Export a scene or project backup instead.'));
           // Imported artwork's originals travel beside the recipe.
           const originals = await artTools.readOriginals(request, state.activeWorldId, recipe.settings.appearance.assets);
           if (Object.keys(originals).length) recipe.originals = originals;
-          const text=JSON.stringify(recipe,null,2);
+          const text=JSON.stringify(recipe,null,indent);
           const url = urls.createObjectURL(new BlobType([text], {type: 'application/json'}));
           const link = doc.createElement('a'); link.href = url; link.download = 'atlas-map-style.json';
           doc.body.append(link); link.click(); link.remove(); setTimeout(() => urls.revokeObjectURL(url), 1000);

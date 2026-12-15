@@ -22,7 +22,7 @@ def test_thousand_object_navigation_edit_undo_and_recovery(atlas_page,tmp_path):
     page=open_capacity_scene(atlas_page)
     load_objects(page,tmp_path,thousand_objects())
     assert page.locator('#render-object-list option').count()==200
-    assert '1000 / 5000' in page.locator('#render-object-count').inner_text()
+    assert '1000 / 50000' in page.locator('#render-object-count').inner_text()
     assert len(page.evaluate('AtlasRenderObjects.debug.drawnIds()'))==999
     reveal(page,'#btn-object-next')
     page.locator('#btn-object-next').click()
@@ -59,9 +59,9 @@ def test_thousand_object_navigation_edit_undo_and_recovery(atlas_page,tmp_path):
     # A thousand objects are well inside the cap: the grove copies, and Undo
     # takes the copy back. The cap itself is met in test_scene_capacity_flow.
     reveal(page,'#btn-object-copy');page.locator('#btn-object-copy').click()
-    page.wait_for_function("document.querySelector('#render-object-count').textContent.includes('1002 / 5000')")
+    page.wait_for_function("document.querySelector('#render-object-count').textContent.includes('1002 / 50000')")
     page.locator('#btn-object-undo').click()
-    assert '1000 / 5000' in page.locator('#render-object-count').inner_text()
+    assert '1000 / 50000' in page.locator('#render-object-count').inner_text()
     reveal(page,'#btn-object-reveal');page.locator('#btn-object-reveal').click()
     assert page.locator('#render-object-list').input_value()!=''
     page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) { b.click(); return; } const s = document.getElementById('map-document-status')?.dataset.saveState; if (s !== 'saved') throw new Error('Save now is off but the document is ' + s); })()")
@@ -69,7 +69,7 @@ def test_thousand_object_navigation_edit_undo_and_recovery(atlas_page,tmp_path):
     with navigating(atlas_page): page.reload(wait_until='domcontentloaded')
     page.get_by_role('button',name='Open My scene',exact=True).click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
-    page.wait_for_function("document.querySelector('#render-object-count').textContent.includes('1000 / 5000')")
+    page.wait_for_function("document.querySelector('#render-object-count').textContent.includes('1000 / 50000')")
     assert page.locator('#render-object-list option').count()==200
 
 

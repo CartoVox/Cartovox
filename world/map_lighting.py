@@ -8,7 +8,7 @@ import numpy as np
 from PIL import ImageColor
 
 
-MAX_LIGHTS = 32
+MAX_LIGHTS = 256
 DEFAULT = {
     "enabled": False,
     "darkness": .45,
@@ -47,7 +47,7 @@ def clean(value):
     result["darkness"] = _number(result["darkness"], 0, .95, "lighting darkness")
     result["shade"] = _color(result["shade"], "lighting shade")
     if not isinstance(result["lights"], list) or len(result["lights"]) > MAX_LIGHTS:
-        raise ValueError("use at most 32 light sources")
+        raise ValueError(f"use at most {MAX_LIGHTS} light sources")
     seen, lights = set(), []
     for raw in result["lights"]:
         if not isinstance(raw, dict) or set(raw) - set(LIGHT_DEFAULT) - {"kelvin", "flicker"} or "id" not in raw:

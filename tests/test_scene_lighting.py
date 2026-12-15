@@ -34,7 +34,7 @@ def test_old_appearance_gains_lighting_defaults_without_aliasing():
     {"lights": [light("same"), light("same")]},
     {"lights": [light(name="\n")]}, {"lights": [light(radius=0)]},
     {"lights": [light(intensity=True)]}, {"lights": [light(kelvin=500)]}, {"lights": [light(flicker=1.1)]},
-    {"lights": [light(str(index)) for index in range(33)]},
+    {"lights": [light(str(index)) for index in range(257)]},
 ])
 def test_invalid_lighting_is_rejected_by_server_and_browser(value):
     with pytest.raises(ValueError):
@@ -48,7 +48,9 @@ def test_invalid_lighting_is_rejected_by_server_and_browser(value):
 
 def test_browser_and_server_normalize_the_same_lighting_rig():
     value = rig(darkness="0.6", lights=[light(x="25", softness="0.5", kelvin="2200", flicker=.27)])
+    value['lights'].extend(light(f'l{i}') for i in range(255))
     expected = map_lighting.clean(value)
+    assert len(expected['lights']) == map_lighting.MAX_LIGHTS == 256
     script = "const api=require(process.argv[1]);process.stdout.write(JSON.stringify(api.validate(JSON.parse(process.argv[2]))))"
     result = subprocess.run([shutil.which("node"), "-e", script,
         str(Path(__file__).parents[1] / "web/render-lighting.js"), json.dumps(value)],

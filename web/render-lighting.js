@@ -6,7 +6,7 @@
     ??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
   const defaults={enabled:false,darkness:.45,shade:'#172033',lights:[]};
   const lightDefaults={id:'',name:'Light',x:50,y:50,radius:14,intensity:.8,softness:.7,color:'#ffd58a'};
-  const maxLights=32;
+  const maxLights=256;
   function number(value,lo,hi){if(value===null||typeof value==='boolean'||!['number','string'].includes(typeof value)||String(value).trim()===''||!Number.isFinite(Number(value))||Number(value)<lo||Number(value)>hi)throw Error(t('Invalid light source value.'));return Number(value);}
   function color(value){if(typeof value!=='string'||!/^#[0-9a-f]{6}$/i.test(value))throw Error(t('Lighting colours need six hex digits.'));return value.toLowerCase();}
   function validate(value){
@@ -15,7 +15,7 @@
     const result={...defaults,...value};
     if(typeof result.enabled!=='boolean')throw Error(t('Lighting enabled must be true or false.'));
     result.darkness=number(result.darkness,0,.95);result.shade=color(result.shade);
-    if(!Array.isArray(result.lights)||result.lights.length>maxLights)throw Error(t('Use at most 32 light sources.'));
+    if(!Array.isArray(result.lights)||result.lights.length>maxLights)throw Error(t('Use at most {count} light sources.', {count:maxLights}));
     const ids=new Set();
     result.lights=result.lights.map(raw=>{
       if(!raw||typeof raw!=='object'||Array.isArray(raw)||!Object.hasOwn(raw,'id')||Object.keys(raw).some(key=>!Object.hasOwn(lightDefaults,key)&&key!=='kelvin'&&key!=='flicker'))throw Error(t('Invalid light source.'));

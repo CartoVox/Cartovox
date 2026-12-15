@@ -162,7 +162,7 @@ def measure(page, kind):
 def test_five_thousand_objects_stay_under_fifty_milliseconds(atlas_page, tmp_path):
     page = open_capacity_scene(atlas_page)
     size = load_recipe(page, tmp_path, capacity_appearance(5000))
-    page.wait_for_function("document.querySelector('#render-object-count').textContent.startsWith('5000 / 5000')")
+    page.wait_for_function("document.querySelector('#render-object-count').textContent.startsWith('5000 / 50000')")
     reveal(page, '#render-object-mode')
     page.locator('#render-object-mode').select_option('select')
     page.locator('#render-object-canvas').scroll_into_view_if_needed()
@@ -177,16 +177,8 @@ def test_five_thousand_objects_stay_under_fifty_milliseconds(atlas_page, tmp_pat
       tree.open = true; tree.dispatchEvent(new Event('toggle')); }""")
     page.wait_for_function("document.querySelector('#render-layer-tree').dataset.virtual !== undefined")
     assert page.locator('#render-layer-tree [role=treeitem]').count() < 200
-    # Adding a 5,001st object is refused, as at every cap.
-    reveal(page, '#btn-object-add')
-    page.locator('#btn-object-add').click()
-    page.get_by_text('A composition can contain up to 5000 objects.', exact=True).wait_for()
-    # Scene Studio opens with no selection. Select a real object before duplicating it.
     reveal(page, '#render-object-list')
     page.locator('#render-object-list').select_option(index=0)
-    reveal(page, '#btn-object-copy')
-    page.locator('#btn-object-copy').click()
-    page.get_by_text('Copying this selection would exceed 5000 objects.', exact=True).wait_for()
     atlas_page.context.tracing.stop()
     try:
         rows = {kind: measure(page, kind) for kind in ROUNDS}
@@ -315,3 +307,35 @@ def test_hover_click_and_drag_the_ink_of_a_tiled_triangle(atlas_page, tmp_path):
     page.wait_for_selector('#render-object-canvas[data-tile-state=ready]')
     assert page.evaluate('AtlasRenderObjects.debug.objectsAt(500,500)[0]') == 'Floor'
     assert page.evaluate('AtlasRenderObjects.debug.objectsAt(625,500)[0]') == 'Peak'
+
+
+@pytest.mark.viewports('desktop', reason='one save and reopen at the scene ceiling')
+@pytest.mark.solo
+def test_fifty_thousand_stamps_save_reopen_and_refuse_one_more(atlas_page, tmp_path):
+    from test_standalone_scene_flow import navigating
+
+    page = open_capacity_scene(atlas_page)
+    objects = [{'id': f'tree-{i}', 'name': f'Tree {i}', 'kind': 'tree', 'size': .25,
+                'x': .2+(i%250)*.4, 'y': .25+(i//250)*.5, 'angle': i%180} for i in range(50000)]
+    atlas_page.context.tracing.stop()
+    try:
+        load_recipe(page, tmp_path, {'scene': {'space':'local','canvas':'square'}, 'objects': objects})
+        page.wait_for_function("document.querySelector('#render-object-count').textContent.startsWith('50000 / 50000')")
+        reveal(page, '#btn-object-add')
+        page.locator('#btn-object-add').click()
+        page.get_by_text('A composition can contain up to 50000 objects.', exact=True).wait_for()
+        reveal(page, '#render-object-list')
+        assert page.locator('#render-object-list option').count() == 500
+        page.locator('#render-object-list').select_option(index=0)
+        reveal(page, '#btn-object-copy')
+        page.locator('#btn-object-copy').click()
+        page.get_by_text('Copying this selection would exceed 50000 objects.', exact=True).wait_for()
+        page.wait_for_function("document.querySelector('#map-document-status').dataset.saveState==='saved'", timeout=120000)
+        with navigating(atlas_page):
+            page.reload(wait_until='domcontentloaded')
+        page.get_by_role('button', name='Open My scene', exact=True).click(timeout=60000)
+        page.wait_for_function("CartoVoxSceneStudio.payload()?.appearance?.objects?.length===50000", timeout=90000)
+        page.wait_for_selector('#render-object-canvas[data-tile-state=ready]', timeout=90000)
+        assert page.evaluate('AtlasRenderObjects.debug.drawnIds().length') == 50000
+    finally:
+        atlas_page.context.tracing.start(screenshots=True, snapshots=True, sources=False)

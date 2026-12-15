@@ -96,7 +96,8 @@
         const options = controller ? {signal: controller.signal} : {};
         const response = body
           ? await context.fetch(`/api/worlds/${encodeURIComponent(world)}/map-documents`, {
-            ...options, method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
+            ...options, method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body.settings && context.packSettings
+              ? {...body, settings:context.packSettings(body.settings)} : body),
           })
           : await context.fetch(`/api/worlds/${encodeURIComponent(world)}/map-documents${query}`, {...options, method: 'GET'});
         const result = await response.json();
