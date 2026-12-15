@@ -1575,7 +1575,7 @@ const WARD_MIX={
 };
 /* A graph edge's rank (cartovox-settlement-graph.js CLASS) as the chunk's street class. */
 const STREET_CLASS=['trail','trail','alley','local','town','main','royal'];
-const LANDMARK_WARD={cathedral:'temple',temple:'temple',church:'temple',mosque:'temple',chapel:'temple',abbey:'temple',monastery:'temple',shrine:'temple',palace:'manor',castle:'manor',university:'university',arena:'civic',
+const LANDMARK_WARD={cathedral:'temple',temple:'temple',church:'temple',mosque:'temple',chapel:'temple',abbey:'temple',monastery:'temple',shrine:'temple',mansion:'manor',palace:'manor',castle:'manor',university:'university',arena:'civic',
  'harbour-fort':'barracks',fort:'barracks',barracks:'barracks',aqueduct:'civic',cemetery:'cemetery',park:'park',market:'market',hall:'civic'};
 
 /* Temples and churches (recipe.settlement.faith): 'auto', 'few' or 'none'

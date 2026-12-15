@@ -640,6 +640,15 @@ export function paintWorks(doc,style,lod,box,cache={}){
   if(squares.length){
    const stalls=[],basins=[],spouts=[],trees=[];
    for(const square of squares){
+    if(square.kind==='stadium'){
+     // The running track and pitch follow the edited outline and rotation.
+     const [x,y]=square.point;
+     for(const [scale,fill] of [[1,style.track],[.8,style.wards.park||style.tree]]){
+      const ring=square.ring.map(([u,v])=>[x+(u-x)*scale,y+(v-y)*scale]);
+      ops.push({layer:LAYERS.blockDetail,kind:'polygons',role:'stadium',fill,stroke:style.paper,width:.6,minPx:.6,source:{rings:[ring]}});
+     }
+     continue;
+    }
     const f=square.furniture;
     if(f.paving){
      ops.push({layer:LAYERS.blockDetail,kind:'polygons',role:'square-paving',fill:style.wards.market,texture:f.paving,

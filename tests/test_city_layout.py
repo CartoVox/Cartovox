@@ -191,3 +191,22 @@ const ops=paintWorks({header:after.header,chunks:new Map()},styleFor('plan'),'fu
 for(const role of ['well','pond'])assert.ok(ops.some(o=>o.role===role));
 assert.ok(!ops.some(o=>o.symbol==='landmark'));
 """)
+
+
+def test_quick_placement_builds_two_quarters_and_reserves_a_market_and_track():
+    run("""
+const {placeChoice}=await import('./web/city-tools-place.js');
+const {paintWorks}=await import('./web/cartovox-city-art-works.js');
+const {styleFor}=await import('./web/cartovox-city-art-styles.js');
+const made=await city.generateCity(inputFor(8000));
+const intent=structuredClone(made.header.intent);
+for(const [kind,x,y] of [['village',-200,0],['town',200,0],['stadium',0,100],['market',0,-100]]){
+ const {collection,item}=placeChoice(kind,[x,y]);
+ intent[collection].push({...item,id:kind});
+}
+const {doc:after}=await commands.apply(made,{type:'set-intent',intent});
+for(const id of ['village','town'])assert.ok(doc.decodeChunk(after.chunks.get(id)).buildings.count>0,id);
+const ops=paintWorks({header:after.header,chunks:new Map()},styleFor('plan'),'full',[-300,-300,300,300]);
+assert.equal(ops.filter(o=>o.role==='stadium').length,2);
+assert.ok(ops.some(o=>o.role==='square-stalls'));
+""")

@@ -108,6 +108,7 @@ export function squareFurniture(square, {landmarks = [], population = 0} = {}) {
   const frame = squareFrame(square);
   const {ring, centre, width, length, u, v} = frame;
   if (ring.length < 3) return {paving: 'flags', trees: [], stalls: [], marketDay: false};
+  if (square.kind === 'stadium') return {paving: null, trees: [], stalls: [], marketDay: false};
   const marks = landmarks
     .filter(mark => Array.isArray(mark?.point) && pointInRing(mark.point, ring))
     .map(mark => mark.point);

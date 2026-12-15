@@ -403,9 +403,9 @@ function changes(before,after){
 
 function markShape(mark){
  const church=['church','cathedral','temple','chapel','abbey','monastery','mosque','shrine'].includes(mark.kind);
- const shape=church?'cross':'rectangle';
+ const shape=church?'cross':mark.kind==='mansion'?'ell':'rectangle';
  return {shape,kind:church?'church':mark.kind==='market'?'inn':'hall',
-  ring:stampFootprint(shape,mark.point,mark.size||24,mark.angle||0)};
+  ring:stampFootprint(shape,mark.point,mark.size||({mansion:36,barracks:44}[mark.kind]||24),mark.angle||0)};
 }
 function touches(box,ring,pad=0){
  const {x0,y0,x1,y1}=bbox(ring);

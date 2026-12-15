@@ -93,6 +93,9 @@ export const CROSSINGS=[
 
 export const LANDMARK_KINDS=[
  {id:'cathedral',label:'Cathedral',glyph:'✝'},
+ {id:'church',label:'Church',glyph:'✝'},
+ {id:'mansion',label:'Mansion',glyph:'⌂'},
+ {id:'barracks',label:'Barracks',glyph:'⚑'},
  {id:'temple',label:'Temple',glyph:'⛩'},
  {id:'palace',label:'Palace',glyph:'♛'},
  {id:'castle',label:'Castle',glyph:'♜'},
@@ -162,6 +165,7 @@ export function defaultEras(){
 
 /** Population presets for the new-city form; the cap is the document's (decision D2). */
 export const POPULATION_PRESETS=[
+ {label:'Hamlet',people:150},
  {label:'Village',people:800},
  // A fresh blank city's own size (city-builder.html): quick to plan, and showing a
  // market town's burgage plots, inns and market place.
