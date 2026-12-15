@@ -88,3 +88,47 @@ def selection(grid, land, source: str) -> Selection:
         parts.append(_part(grid, row, depth, prefix, label))
     labels[land] = by_id[raw[land]]
     return Selection(labels, parts)
+
+
+def _overlap(grid, source, part, other, shift):
+    """Registered cells and interior witnesses must agree on a single piece."""
+    h, w = other.labels.shape
+    y, x = np.nonzero(source.labels == part["label"])
+    row = ((y + .5) * h / grid.h).astype(int)
+    col = np.floor(((x + .5) / grid.w + shift) * w).astype(int) % w
+    labels = other.labels[row, col]
+    occupied = labels > 0
+    area = grid.cell_area_km2[y, x]
+    if area[occupied].sum() <= area.sum() / 2:
+        return None
+    label = labels[occupied][0]
+    if np.any(labels[occupied] != label):
+        return None
+    for lon, lat in part["witnesses"]:
+        cx = int(np.floor(((lon + 180) / 360 + shift) * w)) % w
+        cy = int((90 - lat) * h / 180)
+        if other.labels[cy, cx] != label:
+            return None
+    # A split can be narrower than the old grid spacing. Also test
+    # other occupied centres against this footprint, in reverse.
+    yy, xx = np.nonzero((other.labels != 0) & (other.labels != label))
+    rows = ((yy + .5) * grid.h / h).astype(int)
+    cols = np.floor(((xx + .5) / w - shift) * grid.w).astype(int) % grid.w
+    if np.any(source.labels[rows, cols] == part["label"]):
+        return None
+    return other.parts[label - 1]
+
+
+def rematch(grid, index, part_id, new_grid, new_index, *, shift_turns):
+    """Propose a reciprocal match for a tier change, never silently retarget.
+
+    shift_turns is new seam roll minus old roll. Check both rasters since
+    a small new island can fall entirely between the old cell centres.
+    """
+    from .candidate_transforms import Conflict
+    part = next((part for part in index.parts if part["id"] == part_id), None)
+    if part is not None:
+        match = _overlap(grid, index, part, new_index, shift_turns)
+        if match is not None and _overlap(new_grid, new_index, match, index, -shift_turns) is part:
+            return match
+    raise Conflict("target")

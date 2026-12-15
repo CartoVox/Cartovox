@@ -119,6 +119,7 @@ class Base:
     grid: Grid
     index: Selection
     elevation: np.ndarray
+    dry: bool = False
 
 
 @dataclass
@@ -169,7 +170,9 @@ def _prepare(source, spec):
         checkpoint()
         grid = point.tec.grid
         index = selection(grid, point.land, source)
-        return Base(_key(source, spec), candidate_ground.ground_frame(point), grid, index, point.elev)
+        from .tectonics import has_no_sea
+        return Base(_key(source, spec), candidate_ground.ground_frame(point), grid, index,
+                    point.elev, has_no_sea(point.tec.cfg))
 
 
 def _key(source, spec):
@@ -191,6 +194,8 @@ def _history(history, source):
     depths = {}
     work = 0
     for op in parsed:
+        if op.brush:
+            work += len(op.brush.points)
         for target in op.targets:
             depths[target] = depths.get(target, 0) + 1
             work += depths[target]
@@ -206,7 +211,7 @@ def _render(base, history, parsed):
     if history is not None and base.frame != history["frame"]:
         raise Unavailable("frame")
     source = base.key[0]
-    result = replay_parsed(base.grid, base.elevation, base.index, source, parsed)
+    result = replay_parsed(base.grid, base.elevation, base.index, source, parsed, dry=base.dry)
     checkpoint()
     return NativeView(source, base.frame, result.index,
                       render_fast_relief(base.grid, result.elevation, result.land), base, result.reports)

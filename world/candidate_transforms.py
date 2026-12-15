@@ -70,18 +70,49 @@ class Transform:
 
 
 @dataclass(frozen=True)
+class Brush:
+    points: tuple[tuple[float, float], ...]
+    radius_km: float
+    height_m: int
+    hardness: float
+    detail_seed: int | None
+
+    @classmethod
+    def read(cls, raw):
+        keys = {"id", "kind", "points", "radius_m", "height_m", "hardness_ppm", "detail_seed"}
+        points = raw.get("points")
+        if raw.keys() - keys or not isinstance(points, list) or not 1 <= len(points) <= 256:
+            raise ValueError("brush")
+        path = tuple(map(_point, points))
+        vectors = np.array([unit(*point) for point in path])
+        angles = np.arccos(np.clip((vectors[1:] * vectors[:-1]).sum(axis=1), -1, 1))
+        if (angles >= math.pi - 1e-7).any() or angles.sum() > 2 * math.tau:
+            raise ValueError("arc")
+        limits = (1, 20000) if raw["kind"] == "add" else (-20000, -1)
+        return cls(path, _int(raw.get("radius_m"), 1, 5000000) / 1000,
+                   _int(raw.get("height_m"), *limits),
+                   _int(raw.get("hardness_ppm", 500000), 0, MICRO) / MICRO,
+                   _int(raw["detail_seed"], 0, 2**31 - 1) if "detail_seed" in raw else None)
+
+
+@dataclass(frozen=True)
 class Operation:
     id: str
     kind: str
     targets: tuple[str, ...]
     transform: Transform | None
     join: bool
+    brush: Brush | None = None
 
     @classmethod
     def read(cls, raw):
         if not isinstance(raw, dict):
             raise ValueError("operation")
+        if not isinstance(raw.get("id"), str) or not re.fullmatch("[a-zA-Z0-9_-]{1,64}", raw["id"]):
+            raise ValueError("operation")
         kind = raw.get("kind")
+        if kind in ("add", "erase"):
+            return cls(raw["id"], kind, (), None, True, Brush.read(raw))
         keys = {"id", "kind", "targets"}
         if kind in ("move", "duplicate"):
             keys.update(("pivot", "destination", "turn_udeg", "scale_ppm", "join"))
@@ -91,7 +122,6 @@ class Operation:
         if (raw.keys() - keys or not isinstance(targets, list) or not 1 <= len(targets) <= MAX_TARGETS
                 or any(not isinstance(t, str) or not re.fullmatch("[0-9a-f]{32}", t) for t in targets)
                 or len(set(targets)) != len(targets) or type(raw.get("join", False)) is not bool
-                or not isinstance(raw.get("id"), str) or not re.fullmatch("[a-zA-Z0-9_-]{1,64}", raw["id"])
                 or (kind != "delete" and "pivot" not in raw)):
             raise ValueError("operation")
         return cls(raw["id"], kind, tuple(sorted(targets)),

@@ -15,6 +15,7 @@ import math
 import numpy as np
 
 from . import island_moves as islands
+from .candidate_coast import paint
 from .candidate_selection import Selection, selection
 from .candidate_transforms import Conflict, Transform, operations
 from .progress import checkpoint
@@ -189,9 +190,9 @@ def _deposit(grid, stamp, label, owners, field, origin, held, report):
     return placed, int(placed[np.argmax(np.round(xyz[placed] @ centre, 14))])
 
 
-def _identify(grid, source, owners, names, anchors, footprints, op, report):
+def _identify(grid, source, owners, names, anchors, footprints, op, report, *, land=None):
     """Reconcile connectivity with logical owners, including full overlap."""
-    index = selection(grid, owners > 0, source)
+    index = selection(grid, owners > 0 if land is None else land, source)
     parents = defaultdict(set)
     stride = len(index.parts) + 1
     for code in np.unique(owners.astype(np.int64) * stride + index.labels):
@@ -205,7 +206,10 @@ def _identify(grid, source, owners, names, anchors, footprints, op, report):
     joins = defaultdict(int)
     for part in index.parts:
         ids = sorted(parents[part["label"]])
-        if len(ids) > 1:
+        if not ids:
+            part["id"] = _id(op.id, "island", part["id"])
+            report["parents"][part["id"]] = []
+        elif len(ids) > 1:
             if not op.join:
                 raise Conflict("join")
             rank = joins[tuple(ids)]
@@ -247,17 +251,17 @@ def _identity(chain):
     return abs(scale - 1) < 1e-12 and np.allclose(matrix, np.eye(3), atol=1e-12, rtol=0)
 
 
-def replay(grid, elevation, initial, source, records, *, held=None):
+def replay(grid, elevation, initial, source, records, *, held=None, dry=False):
     """Return a new result or reject the transaction without writing inputs.
 
     Stable IDs address components. A label and an array index are valid only
     for the current operation. Consecutive moves re-use the original lift,
     so intermediate locations leave no trace on the seabed.
     """
-    return replay_parsed(grid, elevation, initial, source, operations(records), held=held)
+    return replay_parsed(grid, elevation, initial, source, operations(records), held=held, dry=dry)
 
 
-def replay_parsed(grid, elevation, initial, source, parsed, *, held=None):
+def replay_parsed(grid, elevation, initial, source, parsed, *, held=None, dry=False):
     if not parsed:
         return Result(elevation, initial, None, [])
     shape = (grid.h, grid.w)
@@ -276,10 +280,26 @@ def replay_parsed(grid, elevation, initial, source, parsed, *, held=None):
         by_id = {part["id"]: part for part in state.index.parts}
         if any(name not in by_id for name in op.targets):
             raise Conflict("target")
+        report = {"id": op.id, "parents": {}, "split": [], "subcell": [], "clipped_shelf": 0}
+        if op.brush:
+            field, land, origin = paint(grid, state, op.brush, held, dry, report)
+            names = [""] + list(by_id)
+            anchors = {name: p["anchor"][1] * grid.w + p["anchor"][0] for name, p in by_id.items()}
+            owners = np.where(land, state.index.labels, 0)
+            index = _identify(grid, source, owners, names, anchors, {}, op, report, land=land)
+            survivors = set(np.unique(owners))
+            report.update(before=len(by_id), after=len(index.parts),
+                          removed=[names[i] for i in range(1, len(names))
+                                   if i not in survivors])
+            state = Result(field, index, origin, [*state.reports, report])
+            # A stroke can touch shelves and open a distant basin. Start
+            # a new sampling boundary even if component count is unchanged.
+            stamps.clear()
+            previous = background = None
+            continue
         selected = np.isin(state.index.labels, [by_id[name]["label"] for name in op.targets])
         if op.kind != "duplicate" and np.any(selected & held):
             raise Conflict("held")
-        report = {"id": op.id, "parents": {}, "split": [], "subcell": [], "clipped_shelf": 0}
         # Take every source from the same revision, before changing any cell.
         moving = {}
         for name in op.targets if op.transform else ():
