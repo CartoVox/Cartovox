@@ -14,6 +14,9 @@
  * and says so in the plan's notes.
  */
 
+import catalogue from './looks/catalogue.js';
+import {qid} from './cartovox-settlement-rng.js';
+import {area,centroid,orientedBox,clipByLine,distToSegment,pointInRing} from './cartovox-settlement-geom.js';
 import * as Det from './cartovox-settlement-math.js';
 
 const freeze = value => Object.freeze(value);
@@ -149,7 +152,7 @@ export const CITY_STYLES = freeze([
     [Object.freeze({ point: freeze([0, 0]), size: 110 })],
     [Object.freeze({ point: freeze([0, 0]), kind: 'temple' }),
      Object.freeze({ point: freeze([-74, -126]), kind: 'castle' })],
-    [Object.freeze({ points: freeze([freeze([-100, 0]), freeze([100, 0])]), class: 'avenue', width: 14 })],
+    [Object.freeze({ points: freeze([freeze([-100, -21]), freeze([-60, -9]), freeze([-37, 16]), freeze([0, 0]), freeze([48, -14]), freeze([76, 9]), freeze([101, 12])]), class: 'street', width: 7 })],
     [Object.freeze({ id: 'kasbah-wall', circuit: 'kasbah', gates: 'auto' })],
   ),
   style(
@@ -376,4 +379,143 @@ export function applyCityStyle(input, intent) {
 /** The style's note for the plan's notes, or ''. */
 export function cityStyleNote(recipe) {
   return cityStyleOf(recipe)?.note || '';
+}
+
+/** City-wide axes and the local weave between them. Explicit plans win
+ * over the architectural tradition. A route must fit on the actual site. */
+const GRAMMARS = freeze({
+  'walled-medina': {streets:'medina', pattern:'organic'},
+  'roman-castrum': {streets:'castrum', pattern:'insulae'},
+  'castle-town': {streets:'retainers', pattern:'grid'},
+  'star-fort': {streets:'baroque', pattern:'grid'},
+  'grid-capital': {streets:'avenues', pattern:'grid'},
+});
+const cultures = new Map(catalogue.cultures.map(c=>[c.id,c]));
+export function architecture(recipe) {
+  return cultures.get(recipe?.settlement?.culture);
+}
+export function streetGrammar(recipe) {
+  const streets=architecture(recipe)?.plan?.streets;
+  return GRAMMARS[recipe?.cityStyle] || Object.values(GRAMMARS).find(g=>g.streets===streets)
+    || (streets ? {streets,pattern:streets} : null);
+}
+
+const along = (a,b,t,offset=0) => {
+  const dx=b[0]-a[0], dy=b[1]-a[1], l=Det.hypot(dx,dy)||1;
+  return [a[0]+dx*t-dy/l*offset,a[1]+dy*t+dx/l*offset];
+};
+
+export function styleRoads(lines, recipe, centre, reach, fits) {
+  const grammar = streetGrammar(recipe)?.streets;
+  if (!grammar) return;
+  const radial=lines.filter(l=>l.kind==='radial');
+  const add=(id,points,width,kind='avenue')=>{
+    if(fits(points)) lines.push({id:'style-road-'+id,kind,points,class:'main',width});
+  };
+  const loop=(id,at,r,n,width)=>{
+    const points=Array.from({length:n},(_,i)=>{
+      const angle=i*2*Math.PI/n;
+      return [at[0]+r*Det.cos(angle),at[1]+r*Det.sin(angle)];
+    });
+    add(id,[...points,points[0]],width,'ring');
+  };
+  // The short turns of the souk keep the gates and bridge landings fixed.
+  if(grammar==='medina'){
+    for(const road of radial){
+      const a=road.points[0], b=road.points.at(-1);
+      const length=Det.hypot(a[0]-b[0],a[1]-b[1]);
+      if(length<45) continue;
+      const n=Math.max(3,Math.ceil(length/64)), d=Math.min(22,length/n*.32);
+      const turns=[a,...Array.from({length:n-1},(_,k)=>along(a,b,(k+1)/n,k%2?-d:d)),b];
+      if(fits(turns)) road.points=turns;
+      road.width=6;
+    }
+  } else if(grammar==='castrum'){
+    for(const road of radial) road.width=14;
+  } else if(grammar==='retainers'){
+    // Two circuits around the inner town, inside the high-road approaches.
+    // Below the room needed for a keep and two circuits, put the
+    // retainer quarter to one side of the market, leaving the keep a site.
+    const small=reach<280;
+    const keep=small?centre.map(v=>v-reach*.27):centre;
+    let radius=reach*(small?.45:.92);
+    while(radius>60){
+      const before=lines.length;
+      loop('retainer-outer',keep,radius,16,8);
+      if(lines.length>before){loop('retainer-inner',keep,radius-Math.max(28,radius*.17),16,8);break;}
+      radius*=.95;
+    }
+  } else if(grammar==='baroque'){
+    // The diagonal streets run from the parade ground to a diamond
+    // connecting the four main approaches, short of the glacis.
+    let diamond;
+    for(let r=reach*.8;r>=60;r*=.91){
+      diamond=Array.from({length:4},(_,i)=>[centre[0]+r*Det.cos(i*Math.PI/2),centre[1]+r*Det.sin(i*Math.PI/2)]);
+      if(fits([...diamond,diamond[0]]))break;
+    }
+    if(!diamond)return;
+    for(let i=0;i<4;i++){
+      // Leave the north-west quadrant intact for the citadel.
+      if(i===2||recipe.settlement.population<5000&&i===1)continue;
+      const a=diamond[i], b=diamond[(i+1)%4];
+      add('parade-'+i,[centre,along(a,b,.5)],11);
+      add('diagonal-'+i,[a,b],9);
+    }
+  } else if(grammar==='avenues'){
+    for(const road of radial)road.width=18;
+    const x=Math.max(110,reach*.43),y=70,r=Math.min(29,x*.17);
+    for(const sign of [-1,1]){
+      const at=[sign*x,y];
+      const before=lines.length;
+      loop('round-'+sign,at,r,24,10);
+      if(lines.length>before)add('boulevard-'+sign,[[0,y],[sign*(x-r),y]],18);
+    }
+  }
+}
+
+// A cul-de-sac starts on a public frontage, then forks inside the block.
+// Cut three buildable plots around it before subdivision, so the lanes
+// have real front doors and no house is erased to make room for them.
+export function medinaCourts(blocks,graph) {
+  const alleys=[], mouths=new Map();
+  const parts=blocks.flatMap(block=>{
+    const {ring,streets,centroid:c}=block;
+    if(block.area<250 || !pointInRing(c,ring))return [block];
+    let k=-1,span=0;
+    for(const [i,a] of ring.entries()){
+      if(!['lane','street',''].includes(streets[i].role)) continue;
+      const b=ring[(i+1)%ring.length],l=Det.hypot(b[0]-a[0],b[1]-a[1]);
+      if(l>span){span=l;k=i;}
+    }
+    if(span<13)return [block];
+    const a=ring[k], b=ring[(k+1)%ring.length], edge=streets[k].edge;
+    const u=[(b[0]-a[0])/span,(b[1]-a[1])/span],v=[-u[1],u[0]];
+    const project=(p,d)=>d[0]*(p[0]-c[0])+d[1]*(p[1]-c[1]);
+    if(project(a,v)>0){v[0]*=-1;v[1]*=-1;}
+    const at=(d,s)=>[c[0]+d[0]*s,c[1]+d[1]*s];
+    const front=at(v,project(a,v)-streets[k].width/2-1.5);
+    if(project(a,v)>-5 || distToSegment(front,graph.point(graph.ea[edge]),graph.point(graph.eb[edge]))>.1)return [block];
+    const clear=Math.min(...ring.map((p,i)=>distToSegment(c,p,ring[(i+1)%ring.length])));
+    if(clear<4)return [block];
+    const rear=clipByLine(ring,{p:at(v,1.4),n:v})[0];
+    const fore=clipByLine(ring,{p:at(v,-1.4),n:v})[1];
+    if(!fore||!rear)return [block];
+    let plots=[rear,clipByLine(fore,{p:at(u,-1.4),n:u})[1],clipByLine(fore,{p:at(u,1.4),n:u})[0]];
+    if(plots.some(p=>!p||area(p)<38||!pointInRing(centroid(p),ring)))return [block];
+    const back=at(v,clear*.78);
+    const split=[clipByLine(rear,{p:at(u,-1.4),n:u})[1],clipByLine(rear,{p:at(u,1.4),n:u})[0]];
+    const fourth=clear>7&&split.every(p=>p&&area(p)>40&&pointInRing(centroid(p),ring));
+    if(fourth)plots=[...plots.slice(1),...split];
+    const lane={role:'lane',cls:2,width:2.8};
+    if(!mouths.has(edge))mouths.set(edge,[]);
+    mouths.get(edge).push(front);
+    for(const end of [front,at(u,clear*.8),at(u,-clear*.8),...(fourth?[back]:[])])alleys.push({points:[c,end],cls:'alley',role:'lane',width:2.8,flags:0});
+    return plots.map(points=>({...block,id:qid(...centroid(points)),ring:points,
+      centroid:centroid(points),area:area(points),box:orientedBox(points),
+      streets:points.map((p,i)=>{
+        const m=along(p,points[(i+1)%points.length],.5);
+        return streets[ring.findIndex((q,t)=>distToSegment(m,q,ring[(t+1)%ring.length])<.01)]||lane;
+      })}));
+  });
+  return {parts,alleys,mouths};
 }

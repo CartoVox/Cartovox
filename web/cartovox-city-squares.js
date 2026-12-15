@@ -7,7 +7,7 @@
  * oblique view and the 3D model all read the same ring and the same furniture. The
  * furniture is a pure function of the square's ring, kind and the plan's landmarks.
  */
-import {pointInRing} from './cartovox-settlement-geom.js';
+import {pointInRing,distToSegment} from './cartovox-settlement-geom.js';
 import * as Det from './cartovox-settlement-math.js';
 
 const round = value => Math.round(value * 100) / 100;
@@ -175,4 +175,17 @@ export function squareFurniture(square, {landmarks = [], population = 0} = {}) {
 /** The square's area, for the plan's own tests and notes. */
 export function squareArea(square) {
   return areaOf(square.ring || []);
+}
+
+/** Each ward crossed by a paved square needs its boundary in the face
+ * graph, even if the centre (and the furniture) belongs to a neighbour. */
+export function squareFrontages(local, shared) {
+  if (!shared?.length) return local;
+  return [...local.filter(p => !shared.some(q => q.id === p.id)),
+          ...shared.map(q => ({...q, planned:true}))];
+}
+
+export function pavedFace(face, squares) {
+  return squares.some(q => q.planned && face.ring.every(p =>
+    pointInRing(p,q.ring) || q.ring.some((a,i)=>distToSegment(p,a,q.ring[(i+1)%q.ring.length])<2)));
 }

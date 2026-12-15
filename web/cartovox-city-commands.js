@@ -184,7 +184,7 @@ export function cityInput(doc,intent=doc.header.intent){
   // The wells each district drew, kept where the changed ground does not reach.
   const wells=h.plan.districts.filter(d=>Number.isInteger(d.wells));
   if(wells.length)state.wells=Object.fromEntries(wells.map(d=>[d.id,d.wells]));
-  const lines=(h.plan.arterials?.edges||[]).filter(e=>['radial','bridge','stair'].includes(e.kind));
+  const lines=(h.plan.arterials?.edges||[]).filter(e=>['radial','bridge','stair'].includes(e.kind)||e.id?.startsWith('style-road-'));
   if(lines.length)state.roads={lines,nodes:h.plan.arterials.nodes||[]};
  }
  return {version:1,recipe:h.recipe,id:h.id,name:h.name,site:h.frame.site??null,terrain,intent,style:h.style||{palette:'plan'},

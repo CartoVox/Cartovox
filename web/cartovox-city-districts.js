@@ -20,6 +20,7 @@ import {plannedTown} from './cartovox-city-growth-sim.js';
 /** District types: today's quarters and the city's own. */
 export const DISTRICT_TYPES=['old-town','market','residential','craft','docks','industry','slums','wealthy','temple','civic','university','park','square','green','cemetery','farm','suburb','barracks','warehouse','town'];
 /** Street patterns a district can be filled with. */
+import {streetGrammar} from './cartovox-city-styles.js';
 export const PATTERNS=['grid','organic','radial','mixed','insulae','suburb','contour','linear'];
 /** People a district of each type holds, against a residential one on the same ground. */
 export const TYPE_PEOPLE={'old-town':1,market:.9,residential:1,craft:.85,docks:.45,industry:.25,slums:1.5,wealthy:.55,temple:.7,civic:.4,university:.5,
@@ -362,6 +363,8 @@ export function scorePattern(ward,{slope=0,valleyAxis=null,water=0,bearings=[],s
 }
 
 export function autoPattern(type,d,eras,recipe,grid,field){
+ const preferred=streetGrammar(recipe)?.pattern;
+ if(PATTERNS.includes(preferred))return preferred;
  const planned=plannedTown(recipe),flat=flatWard(d,grid);
  // A requested rectangular style is surveyed even on rising ground.
  // An ordinary grid layout still terraces steep residential streets.

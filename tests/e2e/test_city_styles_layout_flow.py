@@ -161,7 +161,7 @@ def test_city_styles_choose_each_plan_and_show_its_signature(atlas_page):
         elif style_id == 'walled-medina':
             assert (plan['townWalls'], plan['gates'], plan['moat']) == (2, 3, 'none')
             assert 'temple' in plan['landmarks']
-            assert 'avenue' in plan['arterialClasses']
+            assert plan['arterialClasses'] == ['street']
             assert page.evaluate("() => !!document.querySelector('.city-ov-wall[data-wall=\"style-walled-medina-kasbah-wall\"]')")
         elif style_id == 'castle-town':
             assert plan['townWalls'] == 0 and plan['gates'] == 0

@@ -104,7 +104,7 @@ out(rows);
     assert (medina['townWalls'], medina['gates'], medina['moat']) == (2, 3, 'none')
     assert medina['citadel'] is None and medina['kasbah'] is True
     assert 'temple' in medina['landmarks']
-    assert any(line['class'] == 'avenue' for line in medina['arterials'])
+    assert all(line['width'] <= 7 for line in medina['arterials'])
 
     castle = by['castle-town']
     assert castle['style'] == 'castle-town'

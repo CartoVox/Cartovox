@@ -33,7 +33,8 @@ import {wealthAt} from './cartovox-city-wealth.js';
 import {townWallClearance,wallCircuit} from './cartovox-settlement-outline.js';
 import {siteAbbey} from './cartovox-city-abbey.js';
 import * as Det from './cartovox-settlement-math.js';
-import {intentSquareRing} from './cartovox-city-squares.js';
+import {streetGrammar,medinaCourts} from './cartovox-city-styles.js';
+import {intentSquareRing,squareFrontages,pavedFace} from './cartovox-city-squares.js';
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 /* generate()'s seeded draw (cartovox-settlement.js), so the plan axis it takes from the
@@ -1921,14 +1922,16 @@ function fillBounded(spec){
  const boundary=spec.boundary.map(p=>[p[0],p[1]]),edges=spec.edges||boundary.map(()=>0);
  const density=Math.max(.2,Math.min(3,spec.density||1));
  // A small district has small blocks: at least eight to its ground, as a village has.
- const blockM2=Math.max(500,Math.min((BLOCK_M2[spec.type]||2600)*(spec.groundPerLot??1)/Math.sqrt(density),area(boundary)/8));
+ const grammar=streetGrammar(spec.recipe);
+ const blockM2=(grammar?.streets==='medina'?1.6:1)*Math.max(500,Math.min((BLOCK_M2[spec.type]||2600)*(spec.groundPerLot??1)/Math.sqrt(density),area(boundary)/8));
  const box=ringBox(boundary);
  const plaza=(spec.plazas||[])[0];
  const centre=plaza?plaza.point:spec.centre||centroid(boundary);
  let R=0;for(const p of boundary)R=Math.max(R,Det.hypot(p[0]-centre[0],p[1]-centre[1]));
  R*=1.05;
  const angle=Number.isFinite(spec.angle)?spec.angle:frontAngle(boundary,edges);
- const squares=districtSquares(spec,boundary,centre,angle,s);
+ const pattern=spec.pattern;
+ const squares=squareFrontages(districtSquares(spec,boundary,centre,angle,s),spec.squares);
  const wet=(spec.water||[]).filter(ring=>{const b=ringBox(ring);return b.x0<=box.x1&&b.x1>=box.x0&&b.y0<=box.y1&&b.y1>=box.y0;});
  const front=frontIndex(boundary,edges);
  const margin=Math.max(14,Math.min(45,.55*Math.sqrt(blockM2)));
@@ -1966,7 +1969,7 @@ function fillBounded(spec){
   }
   // The district's streets stop at the edge of its squares, which they open on to.
   const openOn=line=>squares.length?partitionPathByPolygons(line.pts,squares.map(q=>q.ring)).dry.filter(pts=>pathLength(pts)>=4).map(pts=>({...line,pts:overhang(pts)})):[line];
-  for(const line of patternLines(spec.pattern,{centre,angle,R,blockM2,rng:s.stream('district.pattern'),uphill:spec.uphill}))lines.push(...trimLine(line,inset?front:null,margin*(inset?.6:0),[],boundary).flatMap(openOn));
+  for(const line of patternLines(pattern,{centre,angle:pattern==='insulae'?0:angle,R,blockM2,rng:s.stream('district.pattern'),uphill:spec.uphill}))lines.push(...trimLine(line,inset?front:null,margin*(inset?.6:0),[],boundary).flatMap(openOn));
   // Ports: where the local streets meet the roads.
   const depth=margin+.8*Math.sqrt(blockM2);
   for(const port of spec.ports||[]){
@@ -2001,9 +2004,11 @@ function fillBounded(spec){
  if(joins.length)graph=build([...lines,...joins]);
  const core=pruneToCore(graph);
  graph=dropEnclosed(core.graph,core.spurs).graph;
- const skip=wet.length?face=>isWetFace(face.ring,wet):null;
- const {faces,diagnostics}=densifyBlocks(graph,blockM2,s.stream('street.densify'),open?2:9,{skip,cut:BLOCK_CUT[spec.pattern]||BLOCK_CUT.grid});
- const blocks=buildBlocks(graph,faces,{skip}).blocks;
+ const skip=wet.length||squares.length?face=>isWetFace(face.ring,wet)||pavedFace(face,squares):null;
+ const {faces,diagnostics}=densifyBlocks(graph,blockM2,s.stream('street.densify'),open?2:9,{skip,cut:BLOCK_CUT[pattern]||BLOCK_CUT.grid});
+ let blocks=buildBlocks(graph,faces,{skip}).blocks;
+ const courts=!open&&pattern==='organic'&&grammar?.streets==='medina'?medinaCourts(blocks,graph):null;
+ if(courts)blocks=courts.parts;
  const shore=wet.flatMap(ring=>ring);
  districtWards(blocks,{...spec,plazas:squares},centre,shore);
  if(place)placeWards(blocks,place,faithOf(spec.recipe));
@@ -2033,12 +2038,6 @@ function fillBounded(spec){
   buildings=keepSeparateBuildings(buildings,clash);
   if(spec.shanty)buildings=buildings.map(b=>{const c=centroid(b.ring),k=.98;return {...b,ring:b.ring.map(p=>[c[0]+(p[0]-c[0])*k,c[1]+(p[1]-c[1])*k])};});
  }
- // A planned square is paved: no ordinary building stands in it. The landmark marker
- // remains at its edge; the church/hall block is placed outside it.
- {
-  const planned=spec.squares?.length?spec.squares:squares.filter(q=>q.planned);
-  if(planned.length)buildings=buildings.filter(b=>!planned.some(q=>pointInRing(centroid(b.ring),q.ring)));
- }
  // No house stands in the water, nor unterraced on ground past the slope limit (the
  // field's steep cells, spec.steep).
  const steep=(spec.steep||[]).map(ring=>({ring,box:ringBox(ring)}));
@@ -2047,7 +2046,7 @@ function fillBounded(spec){
  buildings=buildings.filter(b=>{const c=centroid(b.ring);return pointInRing(c,boundary)&&!(wet.length&&wet.some(r=>pointInRing(c,r)))&&!(steep.length&&onSteep(c));});
  const keptLots=new Set(buildings.map(b=>b.lot));
  // Streets: every edge of the graph but the road's edge along the outline.
- let streets=[];
+ let streets=courts?.alleys||[];
  for(let e=0;e<graph.edgeCount;e++){
   const meta=graph.emeta[e]||{};
   if(meta.role==='frontage'||meta.intentPlaza)continue;
@@ -2058,7 +2057,10 @@ function fillBounded(spec){
    const n=Math.max(1,Math.ceil(Det.hypot(b[0]-a[0],b[1]-a[1])/4));
    for(let k=0;k<=n&&!stepped;k++)stepped=onSteep([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n]);
   }
-  streets.push({points:[a,b],cls:STREET_CLASS[Math.max(0,Math.min(6,graph.eclass[e]))],
+  const mouths=courts?.mouths.get(e)||[];
+  const distance=p=>Det.hypot(p[0]-a[0],p[1]-a[1]);
+  const path=[a,...mouths.sort((p,q)=>distance(p)-distance(q)),b];
+  for(let j=1;j<path.length;j++)streets.push({points:[path[j-1],path[j]],cls:STREET_CLASS[Math.max(0,Math.min(6,graph.eclass[e]))],
    role:['lane','street','quay'].includes(meta.role)?meta.role:'street',width:graph.ewidth[e],flags:stepped?STREET_FLAGS.stepped:0});
  }
  // A planned square has frontage, not streets running through it. The high roads were

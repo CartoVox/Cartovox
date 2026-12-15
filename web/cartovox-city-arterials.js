@@ -8,6 +8,7 @@
  * water only at a bridge. Where an earlier era was walled, its wall line carries a ring
  * road. The author's own arterials are kept exactly where they were drawn.
  */
+import {styleRoads} from './cartovox-city-styles.js';
 import {travel,cellCentre,cellOf,nearestBuildable,traceLoops,loopArea,simplifyLine,smoothLoop,chaikin,lineLength} from './cartovox-city-footprint.js';
 import * as Det from './cartovox-settlement-math.js';
 import {bastionedTrace,frontsForCircuit,nearestCurtain,ravelinForGate} from './cartovox-city-bastions.js';
@@ -359,6 +360,15 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
    if(landing)line.points[end]=landing;
   }
  }
+ styleRoads(lines,recipe,centrePoint,reach,points=>points.every((b,k)=>{
+  if(!k)return true;
+  const a=points[k-1],n=Math.ceil(Det.hypot(b[0]-a[0],b[1]-a[1])/grid.cell*2);
+  for(let j=1;j<n;j++){
+   const i=cellOf(grid,[a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n]);
+   if(i<0||!foot.inside[i]||grid.water[i])return false;
+  }
+  return true;
+ }));
  // To the centimetre, as the plan stores them, so a replan that keeps them (below) lays
  // exactly the roads the first plan laid.
  for(const line of lines)line.points=line.points.map(p=>[Math.round(p[0]*100)/100,Math.round(p[1]*100)/100]);
@@ -640,7 +650,7 @@ function keepRoads(grid,foot,keep,lines,bridges,nodes,links){
    points=[...points.slice(0,i0),...smoothLoop(route,grid.cell,{closed:false}).map(round),...points.slice(i1+1)];
   }
   const line={...old,points};
-  if(width&&line.kind!=='stair')line.width=width;
+  if(width&&line.kind!=='stair'&&!line.id.startsWith('style-road-'))line.width=width;
   lines.push(line);
   if(line.kind==='bridge')bridges.push({id:`arterials:bridge:${bridges.length}`,a:line.points[0],b:line.points.at(-1),width:line.width,arterial:line.id});
  }
