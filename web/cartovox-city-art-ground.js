@@ -95,7 +95,7 @@ export function shadeRaster(field,box,mpp,style,lighting=null){
  // Exaggerate the relief when zoomed out, so a city-wide view still reads its hills,
  // but never past a slope of about one in two on the ground's steep parts: a steep
  // valley side exaggerated further goes flat dark as a slab across the sheet.
- const zoomed=Math.min(4,1+mpp/4),zf=(relief.steep>0?Math.max(1,Math.min(zoomed,.5/relief.steep)):zoomed)*(style.relief.strength||1);
+ const zoomed=Math.min(4,1+mpp/4),zf=(relief.steep>0?Math.max(1,Math.min(zoomed,.5/relief.steep)):zoomed)*(style.relief.strength||1)*((style.render?.slope??.5)*2);
  const shadow=rgba(style.relief.shadow,1).match(/\d+/g).map(Number),light=rgba(style.relief.light,1).match(/\d+/g).map(Number);
  const sun=lightOf(lighting),L=[sun.hill[0],sun.hill[1],Math.SQRT1_2],flat=L[2];
  let any=false;
@@ -116,7 +116,7 @@ export function shadeRaster(field,box,mpp,style,lighting=null){
 }
 
 /* Marching squares over a lattice fixed in the frame: segments [x0, y0, x1, y1, ...]. */
-export function contourSegments(field,box,mpp,interval){
+export function contourSegments(field,box,mpp,interval,onSegment=null){
  const step=Math.max(field.cellM,mpp*6);
  const gx0=Math.floor(box[0]/step)*step,gy0=Math.floor(box[1]/step)*step;
  const n=Math.ceil((box[2]-gx0)/step)+1,m=Math.ceil((box[3]-gy0)/step)+1;
@@ -136,7 +136,7 @@ export function contourSegments(field,box,mpp,interval){
     ()=>[x+step*(level-a)/(b-a),y],()=>[x+step,y+step*(level-b)/(c-b)],
     ()=>[x+step*(level-d)/(c-d),y+step],()=>[x,y+step*(level-a)/(d-a)],
    ];
-   const seg=(p,q)=>{const P=e[p](),Q=e[q]();out.push(P[0],P[1],Q[0],Q[1]);};
+   const seg=(p,q)=>{const P=e[p](),Q=e[q]();out.push(P[0],P[1],Q[0],Q[1]);onSegment?.(level,P,Q);};
    switch(code){
     case 1:case 14:seg(3,0);break;case 2:case 13:seg(0,1);break;case 3:case 12:seg(3,1);break;
     case 4:case 11:seg(1,2);break;case 6:case 9:seg(0,2);break;case 7:case 8:seg(3,2);break;
@@ -145,6 +145,26 @@ export function contourSegments(field,box,mpp,interval){
   }
  }
  return {minor:Float32Array.from(minor),index:Float32Array.from(index)};
+}
+
+// One height per world-aligned cell. Look beyond the tile for competitors
+// so both halves of a number straddling a seam choose the same segment.
+function contourLabels(field,box,mpp,interval,style,footprint){
+ const pitch=mpp*(240-120*style.render.contours),size=mpp*11;
+ const [l,t,r,b]=box.map((v,i)=>v+(i<2?-1:1)*pitch);
+ const labels=new Map();
+ contourSegments(field,[l,t,r,b],mpp,interval,(level,p,q)=>{
+  const x=(p[0]+q[0])/2,y=(p[1]+q[1])/2,i=Math.floor(x/pitch),j=Math.floor(y/pitch);
+  const d=Math.hypot(x/pitch-i-.5,y/pitch-j-.5);
+  if(d>.25||field.isWet([x,y])||footprint.some(ring=>pointIn(x,y,ring)))return;
+  const key=i+','+j,score=d+(level%(5*interval)?.3:0);
+  if(labels.has(key)&&labels.get(key).score<=score)return;
+  const text=String(level)+' m';
+  labels.set(key,{x,y,score,text,angle:Math.atan((q[1]-p[1])/(q[0]-p[0]))||0,
+   size,width:text.length*size*.62,family:style.type.family,weight:500,tracking:0,
+   fill:style.ink,halo:style.paper,haloPx:1.6,kind:'contour'});
+ });
+ return [...labels.values()].filter(a=>a.x>=box[0]-a.width&&a.x<=box[2]+a.width&&a.y>=box[1]-a.width&&a.y<=box[3]+a.width);
 }
 
 /* Contours stop at the shore: segments whose middle is in water are dropped. */
@@ -371,11 +391,11 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
  // would repeat the edge's row and draw streaks.
  const relief=fieldRelief(field);
  if(!relief.flat&&onGround){
-  if(extra.relief!==false){
+  if(extra.relief!==false&&style.render?.slope!==0){
    const raster=shadeRaster(field,ground,mpp,style,extra.light);
    if(raster)ops.push({layer:LAYERS.relief,kind:'image',alpha:overview?.9:.75,raster,source:{rings:[]}});
   }
-  const contours=style.relief.contours;
+  const contours=style.render?.contours?'always':style.relief.contours;
   // Real hills read at every scale: from afar a style that keeps contours for close up
   // still draws its index contours over ground with a few tens of metres of relief. A
   // long even slope is not a hill, and contours too far apart for the ground's own
@@ -384,6 +404,10 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
   const interval=contourInterval(relief,mpp),indexOnly=overview&&contours!=='always';
   const minor=!indexOnly&&contoursSay(relief,interval),index=contoursSay(relief,5*interval);
   if((contours==='always'||!overview||hilly)&&(minor||index)){
+   if(style.render?.contours){
+    const items=contourLabels(field,ground,mpp,interval,style,footprint);
+    if(items.length)ops.push({kind:'text',layer:LAYERS.contours,items,source:{rings:[]}});
+   }
    const segs=dryOnly(field,contourSegments(field,ground,mpp,interval));
    // Without index lines of their own, the index levels are drawn as the rest.
    const fine=minor?(index?segs.minor:Float32Array.from([...segs.minor,...segs.index])):null;
@@ -391,17 +415,19 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
    if(index&&segs.index.length)ops.push({layer:LAYERS.contours,kind:'lines',stroke:style.relief.contour,width:.9,minPx:1.1,alpha:style.relief.contourAlpha*(indexOnly?.8:1),legend:'contours',source:{segments:segs.index}});
   }
   // The pen-drawn styles hachure their slopes down the fall line, outside the town.
-  if(hilly&&HACHURED.has(style.family)||hilly&&HACHURED.has(style.id)){
+  const strength=(style.render?.slope??.5)*2;
+  if(hilly&&strength&&(HACHURED.has(style.family)||HACHURED.has(style.id.split('~')[0]))){
    const marks=slopeHachures(field,ground,mpp,footprint);
    const hint=extra.ink?{pen:{hatch:{by:'slope'}}}:{};
-   if(marks.gentle.length)ops.push({layer:LAYERS.fields,kind:'lines',stroke:style.ink,width:.5,minPx:.55,alpha:.28,...hint,source:{segments:marks.gentle}});
-   if(marks.steep.length)ops.push({layer:LAYERS.fields,kind:'lines',stroke:style.ink,width:.8,minPx:.8,alpha:.45,...hint,source:{segments:marks.steep}});
+   if(marks.gentle.length)ops.push({layer:LAYERS.fields,kind:'lines',stroke:style.ink,width:.5,minPx:.55,alpha:.28*strength,...hint,source:{segments:marks.gentle}});
+   if(marks.steep.length)ops.push({layer:LAYERS.fields,kind:'lines',stroke:style.ink,width:.8,minPx:.8,alpha:.45*strength,...hint,source:{segments:marks.steep}});
   }
  }
  for(const line of field.cliffs){
   if(line.length<2||!meets(boxOf(line),box))continue;
   ops.push({layer:LAYERS.contours,kind:'lines',stroke:style.ink,width:.8,minPx:1,source:{rings:[line]},legend:'cliffs'});
-  ops.push({layer:LAYERS.contours,kind:'lines',stroke:style.ink,width:.35,minPx:.6,alpha:.8,source:{segments:Float32Array.from(cliffHachures(field,line,mpp))}});
+  const strength=(style.render?.cliffs??.5)*2;
+  if(strength)ops.push({layer:LAYERS.contours,kind:'lines',stroke:style.ink,width:.35*strength,minPx:.6*strength,alpha:Math.min(1,.8*strength),source:{segments:Float32Array.from(cliffHachures(field,line,mpp))}});
  }
 
  // Salt flats: white crust with a faint shoreline, a damp margin inside it and, close up,

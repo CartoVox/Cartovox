@@ -199,6 +199,34 @@ function rangePlanes(cx,cy,w,d,u,v,form){
    have a stack at each end. */
 const CHIMNEY_AT=.62,CHIMNEY_SPREAD=.2,CHIMNEY_PAIR_L=5;
 
+// The ordering belongs to the house, never to the tile, zoom or camera.
+// Turning up ruin keeps the same shells and exposes additional ones.
+export const isRuin=(serial,amount)=>amount>0&&(hash32(serial,0xd3ca)>>>0)<amount*4294967296;
+
+function ruins(chunk,fallen,style,full,ops){
+ const walls=[],rubble=[],moss=[];
+ for(const i of fallen){
+  const ring=buildingRing(chunk,i);
+  const seed=chunk.buildings.serial[i];
+  for(let j=0;j<ring.length;j++){
+   const [x,y]=ring[j],[u,v]=ring[(j+1)%ring.length],h=hash32(seed,j,741);
+   const dx=u-x,dy=v-y,f=.35+(h&255)/640;
+   walls.push(x,y,x+dx*f,y+dy*f);
+   if(!full&&j%2)continue;
+   const a=x+dx*f,b=y+dy*f;
+   const size=.36+(h>>>8&255)/500;
+   rubble.push([[a-size,b],[a,b-size],[a+size,b+size*.5],[a,b+size]]);
+   if(full)rubble.push([[a+size,b-size],[a+size*2,b-size*.45],[a+size*1.4,b]]);
+   if(h&0x10000)moss.push(x,y,.55+size*style.render.ruin);
+  }
+ }
+ const layer=LAYERS.buildings;
+ ops.push({layer,kind:'polygons',fill:mix(style.land,style.tree,.22),source:{chunk,cls:'buildings',items:Uint32Array.from(fallen)}},
+  {layer,kind:'lines',stroke:mix(style.ink,style.land,.26),width:.7,minPx:.8,source:{segments:Float32Array.from(walls)}},
+  {layer,kind:'polygons',fill:mix(style.ink,style.paper,.55),stroke:style.ink,width:.11,source:{rings:rubble}});
+ if(moss.length)ops.push({layer,kind:'circles',fill:style.tree,alpha:.8,source:{points:Float32Array.from(moss)}});
+}
+
 /**
  * The operations for buildings `items` of an indexed chunk view at `lod`
  * ('buildings' or 'full'). ctx: {climate, core, reach, light}. `mpp`, the scale drawn at,
@@ -207,6 +235,13 @@ const CHIMNEY_AT=.62,CHIMNEY_SPREAD=.2,CHIMNEY_PAIR_L=5;
 export function paintBuildings(view,items,style,lod,ctx,mpp=null){
  const chunk=view.chunk,t=chunk.buildings,ops=[];
  if(!items.length)return ops;
+ if(style.render?.ruin){
+  const fallen=[],standing=[];
+  for(const i of items)(isRuin(t.serial[i],style.render.ruin)?fallen:standing).push(i);
+  if(fallen.length)ruins(chunk,fallen,style,lod==='full',ops);
+  if(!standing.length)return ops;
+  items=standing;
+ }
  const art=view.art||(view.art={});
  if(!art.materials)art.materials=chunkMaterials(chunk,ctx);
  const mats=art.materials,full=lod==='full',mode=style.buildings,origin=chunk.origin;

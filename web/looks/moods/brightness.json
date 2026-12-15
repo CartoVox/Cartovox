@@ -1,0 +1,15 @@
+{
+  "schema": "cartovox-mood/1",
+  "id": "brightness",
+  "amount": [
+    0,
+    1
+  ],
+  "ops": [
+    {
+      "op": "set",
+      "path": "render.brightness",
+      "value": "$amount"
+    }
+  ]
+}

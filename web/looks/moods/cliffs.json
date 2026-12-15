@@ -1,0 +1,15 @@
+{
+  "schema": "cartovox-mood/1",
+  "id": "cliffs",
+  "amount": [
+    0,
+    1
+  ],
+  "ops": [
+    {
+      "op": "set",
+      "path": "render.cliffs",
+      "value": "$amount"
+    }
+  ]
+}

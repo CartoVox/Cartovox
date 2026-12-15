@@ -1,7 +1,8 @@
 /* Same indexed document and paint operations as the full map, before
  * compositing into an opaque bitmap. No decoding on the input thread. */
 import {loadDocView, setLight, updateDistrict, tileOps, TILE_PX} from './cartovox-city-tiles.js';
-import {STYLES, drawOps, LAYERS} from './cartovox-city-paint.js';
+import {styleFor} from './cartovox-city-art-styles.js';
+import {drawOps, LAYERS} from './cartovox-city-paint.js';
 
 let view;
 self.onmessage = ({data: {id, action, payload}}) => {
@@ -17,7 +18,7 @@ self.onmessage = ({data: {id, action, payload}}) => {
       const skip = new Set(omit.map(key => LAYERS[key]));
       const {box, ops} = tileOps(view, z, x, y, style, payload);
       const canvas = new OffscreenCanvas(TILE_PX, TILE_PX), ctx = canvas.getContext('2d');
-      ctx.fillStyle = STYLES[style].paper;
+      ctx.fillStyle = styleFor(style).paper;
       ctx.fillRect(0, 0, TILE_PX, TILE_PX);
       drawOps(ctx, ops.filter(op => !skip.has(op.layer)), {box, scale: TILE_PX / (box[2] - box[0]), style, tile: true});
       const bitmap = canvas.transferToImageBitmap();

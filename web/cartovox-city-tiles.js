@@ -11,7 +11,7 @@ import {fieldFromDocument} from './cartovox-city-terrain.js';
 import {applyTerrainEdits} from './cartovox-city-terrain-edit.js';
 import {inkFor,penOps} from './cartovox-city-pen.js';
 import {indexChunk,query} from './cartovox-city-index.js';
-import {paint,paintGround,drawOps,lodFor,detailFor,STYLES,LAYERS} from './cartovox-city-paint.js';
+import {paint,paintGround,drawOps,lodFor,detailFor,LAYERS} from './cartovox-city-paint.js';
 import {styleFor} from './cartovox-city-art-styles.js';
 import {climateOf} from './cartovox-city-art-roofs.js';
 import {farmingFor,fieldRoads} from './cartovox-city-art-vegetation.js';
@@ -215,7 +215,7 @@ export function tileOps(view,z,x,y,style,{labels=true,lod}={}){
 export function renderTile(view,z,x,y,style='plan',{size=TILE_PX,labels=true,lod}={}){
  const {ops,box}=tileOps(view,z,x,y,style,{labels,lod});
  const canvas=new OffscreenCanvas(size,size),ctx=canvas.getContext('2d');
- ctx.fillStyle=(STYLES[style]||STYLES.plan).paper;
+ ctx.fillStyle=styleFor(style).paper;
  ctx.fillRect(0,0,size,size);
  drawOps(ctx,ops,{box,scale:size/(box[2]-box[0]),style,tile:true});
  return canvas.transferToImageBitmap();

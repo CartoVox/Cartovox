@@ -196,7 +196,7 @@
     for (const [k,v] of Object.entries(f.palette)) p[k] ??= evaluate(v);
     const flat = row.family==='flat', roofs = entries(f['@palette'][flat?'flat':'materials'],evaluate), flags = {};
     for (const [k,v] of Object.entries(row.materials || {})) roofs[k.replace(/^roof\./,'')] = v;
-    if (mood && amount) for (const op of catalogue.moods.get(mood).ops) {
+    if (mood && (amount || !['ruin','contours'].includes(mood))) for (const op of catalogue.moods.get(mood).ops) {
       if (op.op==='set') flags[op.path.slice(7)] = op.value==='$amount'?amount:op.value;
       else for (const path of op.keys) {
         const [group,k] = path.split('.'), target = group==='materials'?roofs:p;
@@ -216,7 +216,30 @@
     if (Object.keys(flags).length) style.render=flags;
     const out = season!=='summer' && row.seasons!==false && !['flat','survey'].includes(style.family) ? seasonal(style,season) : style;
     if (culture || mood) out.id=key({look,season,culture,mood,amount});
-    return out;
+    return ['hue','brightness','saturation','contrast'].includes(mood) ? filterColours(out,mood,amount) : out;
+  }
+
+  // Filter the final inks (including seasonal colours), never source data.
+  // Hue turns around the RGB hexagon in six equal sectors. Match world/looks.py.
+  function filterColours(value,mode,t) {
+    if (Array.isArray(value)) return value.map(v=>filterColours(v,mode,t));
+    if (record(value)) return entries(value,v=>filterColours(v,mode,t));
+    if (typeof value!=='string' || !colour.test(value)) return value;
+    const hex=value.startsWith('#'), channels=hex?parseColour(value):value.match(/[0-9.]+/g);
+    const [r,g,b]=channels.map(Number), rgb=[r,g,b], middle=(30*r+59*g+11*b)/100;
+    const lo=Math.min(...rgb), hi=Math.max(...rgb), span=hi-lo;
+    let hue=0;
+    if (mode==='hue' && span) {
+      hue=(6+6*t+(hi===r?(g-b)/span:hi===g?2+(b-r)/span:4+(r-g)/span))%6;
+    }
+    const result=rgb.map((v,i)=>{
+      const d=Math.abs((hue+6-i*2)%6-3);
+      const next=mode==='brightness'?v+(t-.5)*160:mode==='contrast'?128+(v-128)*2*t:
+        mode==='saturation'?middle+(v-middle)*2*t:lo+span*Math.min(1,Math.max(0,d-1));
+      return Math.min(255,Math.max(0,Math.round(next+1e-9)));
+    });
+    if (hex) return '#'+result.map(v=>v.toString(16).padStart(2,'0')).join('');
+    return channels.length===4?'rgba('+result+','+channels[3]+')':'rgb('+result+')';
   }
   return {ready,register,validate,ids,alias,key,parseKey,resolve,groups};
 });

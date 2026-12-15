@@ -25,7 +25,7 @@ import './city-canvas-adapter.js';
 import {tileSquare,maxZoom,tileBox,tileDistricts,buildingDensity,tileKey,TILE_PX} from './cartovox-city-tiles.js';
 import {STYLES,detailFor,drawOps} from './cartovox-city-paint.js';
 import {openLookPicker} from './look-picker.js';
-import {SUN_BEARINGS,DEFAULT_LIGHT,SEASONS,seasonOf,withSeason,loadMapFaces} from './cartovox-city-art-styles.js';
+import {SUN_BEARINGS,DEFAULT_LIGHT,SEASONS,styleFor,seasonOf,withSeason,loadMapFaces} from './cartovox-city-art-styles.js';
 import {furnitureOps,furnitureBoxes,MARKER_PX} from './cartovox-city-furniture.js';
 import {labelCovered} from './cartovox-city-labels.js';
 
@@ -80,7 +80,7 @@ export class CityView extends EventTarget{
   this.host=host;
   // Where the strip of map tools goes: over the map (its top right) unless a page gives
   // it a place of its own beside the map, where it covers none of the city.
-  this.toolsHost=toolsHost;this.pool=pool;this.style=STYLES[style]?style:'plan';this.maxTiles=Math.max(1,Math.min(maxTiles,MAX_TILES));
+  this.toolsHost=toolsHost;this.pool=pool;this.style=styleFor(style).id;this.maxTiles=Math.max(1,Math.min(maxTiles,MAX_TILES));
   this.generation=0;
   this.canvas=document.createElement('canvas');
   this.canvas.className='city-view-canvas';
@@ -154,11 +154,11 @@ export class CityView extends EventTarget{
   this.names=null;
  }
  _readStyle(id){
-  const style=Object.hasOwn(STYLES,id)?id:'plan';
+  const style=styleFor(id).id;
   if(style!==this.style)this._setStyle(style);
  }
  setStyle(style){
-  if(!Object.hasOwn(STYLES,style)||style===this.style)return;
+  if(styleFor(style).id!==style||style===this.style)return;
   this._setStyle(style);
   this.dispatchEvent(new CustomEvent('choose-style',{detail:style}));
   this.requestFrame();
@@ -493,7 +493,7 @@ export class CityView extends EventTarget{
   const W=Math.round(cw*ratio),H=Math.round(ch*ratio);
   if(this.canvas.width!==W||this.canvas.height!==H){this.canvas.width=W;this.canvas.height=H;}
   ctx.setTransform(1,0,0,1,0,0);
-  ctx.fillStyle=(STYLES[this.style]||STYLES.plan).paper;
+  ctx.fillStyle=styleFor(this.style).paper;
   ctx.fillRect(0,0,W,H);
   // No city yet: the stage is the theme's own ground, not a sheet of paper
   // (a cream field under dark panels at night); the paper comes with the city.
@@ -654,7 +654,7 @@ export class CityView extends EventTarget{
    o.value=id;o.textContent=t(SEASON_NAMES[id]);o.dataset.i18n=SEASON_NAMES[id];
    seasonSelect.append(o);
   }
-  seasonSelect.addEventListener('change',()=>this.setStyle(withSeason(seasonOf(this.style)[0],seasonSelect.value)));
+  seasonSelect.addEventListener('change',()=>this.setStyle(withSeason(this.style,seasonSelect.value)));
   this.seasonSelect=seasonSelect;
   season.append(seasonCaption,seasonSelect);
   // The sun: the side the light comes from, and the shadows it casts (or none).

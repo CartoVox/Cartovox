@@ -247,7 +247,7 @@ def _paint_style(parts, row):
     flags = {}
     amount = parts['amount']
     if parts['mood']:
-        for op in data['moods'][parts['mood']]['ops'] if amount else []:
+        for op in data['moods'][parts['mood']]['ops'] if amount or parts['mood'] not in ('ruin', 'contours') else []:
             if op['op'] == 'set':
                 flags[op['path'][7:]] = amount if op['value'] == '$amount' else op['value']
             else:
@@ -279,7 +279,45 @@ def _paint_style(parts, row):
         style = _season(style, parts['season'])
     if parts['culture'] or parts['mood']:
         style['id'] = key(parts)
+    if parts['mood'] in ('hue', 'brightness', 'saturation', 'contrast'):
+        return _filter_colours(style, parts['mood'], amount)
     return style
+
+
+def _filter_colours(value, mode, t):
+    """Filter the resolved inks. Mirror cartovox-look.js including alpha and rounding."""
+    if isinstance(value, list):
+        return [_filter_colours(v, mode, t) for v in value]
+    if isinstance(value, dict):
+        return {k: _filter_colours(v, mode, t) for k, v in value.items()}
+    if not isinstance(value, str) or not _COLOUR.fullmatch(value):
+        return value
+    hex_code = value.startswith('#')
+    channels = _rgb(value) if hex_code else re.findall(r'[0-9.]+', value)
+    r, g, b = rgb = list(map(float, channels[:3]))
+    middle = (30*r + 59*g + 11*b) / 100
+    lo, hi = min(rgb), max(rgb)
+    span = hi - lo
+    hue = 0
+    if mode == 'hue' and span:
+        sector = (g-b)/span if hi == r else 2+(b-r)/span if hi == g else 4+(r-g)/span
+        hue = (6 + 6*t + sector) % 6
+    result = []
+    for i, v in enumerate(rgb):
+        if mode == 'brightness':
+            next_value = v + (t-.5)*160
+        elif mode == 'contrast':
+            next_value = 128 + (v-128)*2*t
+        elif mode == 'saturation':
+            next_value = middle + (v-middle)*2*t
+        else:
+            d = abs((hue+6-i*2) % 6 - 3)
+            next_value = lo + span * min(1, max(0, d-1))
+        result.append(min(255, max(0, math.floor(next_value+1e-9+.5))))
+    if hex_code:
+        return '#' + ''.join(f'{v:02x}' for v in result)
+    text = ','.join(map(str, result))
+    return f'rgba({text},{channels[3]})' if len(channels) == 4 else f'rgb({text})'
 
 
 def art_directions():

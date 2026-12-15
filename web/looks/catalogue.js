@@ -37,6 +37,13 @@ export default {
     {"schema":"cartovox-culture/1","id":"norse","label":"Norse","forms":{"roofs":{"gable":0.7,"hip":0.1,"turf":0.2},"footprints":{"long":0.5,"rect":0.4,"round-hut":0.1},"walls":"palisade","towers":"timber","gates":"timber"},"materials":{"roof.turf":"#6f7d4a"},"palette":{"roof":"#7a5a3c"},"trees":{"temperate":"conifer"},"plan":{"streets":"linear","squares":"green"},"tongue_hint":"north"},
   ],
   moods: [
+    {"schema":"cartovox-mood/1","id":"brightness","amount":[0,1],"ops":[{"op":"set","path":"render.brightness","value":"$amount"}]},
+    {"schema":"cartovox-mood/1","id":"cliffs","amount":[0,1],"ops":[{"op":"set","path":"render.cliffs","value":"$amount"}]},
+    {"schema":"cartovox-mood/1","id":"contours","amount":[0,1],"ops":[{"op":"set","path":"render.contours","value":"$amount"}]},
+    {"schema":"cartovox-mood/1","id":"contrast","amount":[0,1],"ops":[{"op":"set","path":"render.contrast","value":"$amount"}]},
+    {"schema":"cartovox-mood/1","id":"hue","amount":[0,1],"ops":[{"op":"set","path":"render.hue","value":"$amount"}]},
     {"schema":"cartovox-mood/1","id":"ruin","amount":[0,1],"ops":[{"op":"mix","keys":["palette.roof","materials.*"],"toward":"#7d7466","t":0.35},{"op":"set","path":"render.ruin","value":"$amount"}]},
+    {"schema":"cartovox-mood/1","id":"saturation","amount":[0,1],"ops":[{"op":"set","path":"render.saturation","value":"$amount"}]},
+    {"schema":"cartovox-mood/1","id":"slope","amount":[0,1],"ops":[{"op":"set","path":"render.slope","value":"$amount"}]},
   ],
 };

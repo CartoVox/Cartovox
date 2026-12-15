@@ -1,0 +1,15 @@
+{
+  "schema": "cartovox-mood/1",
+  "id": "saturation",
+  "amount": [
+    0,
+    1
+  ],
+  "ops": [
+    {
+      "op": "set",
+      "path": "render.saturation",
+      "value": "$amount"
+    }
+  ]
+}

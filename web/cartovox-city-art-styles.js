@@ -242,11 +242,16 @@ export const STYLES=Object.fromEntries(STYLE_IDS.map(id=>[id,looks.resolve(id)])
 export const SEASONS=['spring','summer','autumn','winter'];
 /** A style id's own style and season: 'plan@winter' is ['plan', 'winter']. */
 export function seasonOf(id){
- const [base,season]=String(id||'').split('@');
+ const [base,season]=String(id||'').split('~')[0].split('@');
  return [base,SEASONS.includes(season)?season:'summer'];
 }
 /** The style id of `base` in `season` (summer is the base itself). */
-export function withSeason(base,season){return season&&season!=='summer'&&STYLES[`${base}@${season}`]?`${base}@${season}`:base;}
+export function withSeason(id,season){
+ const base=seasonOf(id)[0];
+ const available=season&&Object.hasOwn(STYLES,base+'@'+season);
+ if(id.includes('~'))return looks.key({...looks.parseKey(id),season:available?season:'summer'});
+ return available?base+'@'+season:base;
+}
 
 function paletteGreen(land){const [r,g,b]=parseColour(land);return Math.min(1,Math.max(0,(g-(r+b)/2-GREEN_FROM)/GREEN_SPAN));}
 
@@ -258,7 +263,19 @@ for(const id of STYLE_IDS){
  }
 }
 
-export function styleFor(id){return STYLES[id]||STYLES.plan;}
+// Composite styles are continuous. Keep only a small working set per worker.
+const variants=new Map();
+export function styleFor(id){
+ if(Object.hasOwn(STYLES,id))return STYLES[id];
+ if(typeof id!=='string'||!id.includes('~'))return STYLES.plan;
+ if(variants.has(id))return variants.get(id);
+ try{
+  const value=looks.resolve(id);
+  if(variants.size>=40)variants.delete(variants.keys().next().value);
+  variants.set(id,value);
+  return value;
+ }catch{return STYLES.plan;}
+}
 
 /* ---- the light ---------------------------------------------------------------- */
 

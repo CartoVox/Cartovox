@@ -1,9 +1,11 @@
 /* The same worker snapshot as the map. No second city or thumbnail generator. */
-import {FEATURED_STYLES,STYLE_IDS,SEASONS,styleFor,withSeason} from './cartovox-city-art-styles.js';
+import {seasonOf,FEATURED_STYLES,STYLE_IDS,SEASONS,styleFor,withSeason} from './cartovox-city-art-styles.js';
 import catalogue from './looks/catalogue.js';
 
 const width=160,height=100, cache=new WeakMap();
 const tints=new Map(catalogue.looks.filter(r=>r.tintOf).map(r=>[r.id,r.tintOf]));
+const effects={ruin:'Ruin',contours:'Contour labels',cliffs:'Cliff shading',slope:'Slope shading',
+  hue:'Hue',brightness:'Brightness',saturation:'Saturation',contrast:'Contrast'};
 const seasons={spring:'Spring',summer:'Summer',autumn:'Autumn',winter:'Winter'};
 
 function element(tag,parent,cls,text){
@@ -36,7 +38,7 @@ function thumbnail(view,key){
  if(images.has(id))return images.get(id);
  const [x,y,w,h]=header.frame.extent;
  const cx=x+w/2,cy=y+h/2;
- const half=Math.min(400,Math.max(w,h)*.24);
+ const half=Math.min(key.includes('~ruin:')?85:400,Math.max(w,h)*.24);
  const dy=half*height/width;
  const job=view.pool.run('render',{area:[cx-half,cy-dy,cx+half,cy+dy],width,height,
   style:key,part:[0,0,width,height],labels:false},{priority:-50})
@@ -59,6 +61,14 @@ export function openLookPicker(view,t){
  const more=field(choices,'city-style',t('More looks'),t('Choose another look, including earlier city palettes.'));
  const tint=field(choices,'city-tint',t('Tint'),t('Try a related colour palette.'));
  const season=field(choices,'look-season',t('Season'),t('The season the city is drawn in: snow and bare trees in winter, blossom in spring, russet woods in autumn'));
+ const mood=field(choices,'look-mood',t('Mood'),t('Change the colours, expose ruins or show relief on this map.'));
+ mood.add(new Option(t('None'),''));
+ for(const id of Object.keys(effects))mood.add(new Option(t(effects[id]),id));
+ const adjustment=element('label',choices,'look-adjust');
+ const caption=element('span',adjustment);
+ const slider=element('input',adjustment);
+ slider.type='range';slider.id='look-strength';slider.min=0;slider.max=100;
+ slider.title=t('Adjust the selected effect and preview it before applying.');
  const actions=element('div',dialog,'city-export-actions');
  const cancel=element('button',actions,'btn btn-ghost',t('Cancel'));
  cancel.title=t('Keep the current city look.');
@@ -66,6 +76,28 @@ export function openLookPicker(view,t){
  apply.id='city-look-apply';apply.title=t('Apply this look to the city and its illustrated sheets.');
  const cards=new Map();
  const spec=globalThis.CartoVoxLook.parseKey(view.style);
+ const key=look=>globalThis.CartoVoxLook.key({...spec,look,season:seasonOf(withSeason(look,spec.season))[1]});
+ mood.value=spec.mood||'';
+ function describe(){
+  slider.disabled=!spec.mood;
+  adjustment.title=slider.disabled?t('Choose a mood to adjust its strength.'):slider.title;
+  slider.value=String(Math.round(spec.amount*100));
+  const value=spec.mood==='hue'?Math.round(spec.amount*360)+'°':
+   Math.round(spec.amount*(['ruin','contours'].includes(spec.mood)?100:200))+'%';
+  slider.setAttribute('aria-valuetext',value);
+  caption.textContent=t('Strength')+(spec.mood?' · '+value:'');
+ }
+ let timer;
+ mood.onchange=()=>{
+  spec.mood=mood.value||null;
+  spec.amount=!spec.mood?0:spec.mood==='ruin'?.5:spec.mood==='hue'?.25:.75;
+  refresh();
+ };
+ slider.oninput=()=>{
+  spec.amount=Number(slider.value)/100;describe();
+  clearTimeout(timer);
+  timer=setTimeout(()=>draw(sample,key(spec.look)),65);
+ };
  function choose(look){
   spec.look=look;refresh();
  }
@@ -99,6 +131,7 @@ export function openLookPicker(view,t){
   }
  }
  function refresh(){
+  describe();
   const base=tints.get(spec.look)||spec.look;
   more.value=spec.look;
   tint.replaceChildren(new Option(t('Original'),base));
@@ -112,15 +145,15 @@ export function openLookPicker(view,t){
    button.setAttribute('aria-pressed',String(base===id));
    draw(canvas,withSeason(id,spec.season));
   }
-  draw(sample,withSeason(spec.look,spec.season));
+  draw(sample,key(spec.look));
  }
  more.onchange=()=>choose(more.value);
  tint.onchange=()=>choose(tint.value);
  season.onchange=()=>{spec.season=season.value;refresh();};
  cancel.onclick=()=>dialog.close();
- apply.onclick=()=>{view.setStyle(withSeason(spec.look,spec.season));dialog.close();};
+ apply.onclick=()=>{view.setStyle(key(spec.look));dialog.close();};
  dialog.onkeydown=e=>e.stopPropagation();
- dialog.onclose=()=>dialog.remove();
+ dialog.onclose=()=>{clearTimeout(timer);dialog.remove();};
  dialog.showModal();refresh();
  (grid.querySelector('[aria-pressed=true]')||more).focus();
 }

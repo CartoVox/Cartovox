@@ -23,7 +23,7 @@
 import {query} from './cartovox-city-index.js';
 import {STYLES as ART_STYLES,STYLE_IDS as ART_STYLE_IDS,LAYERS as ART_LAYERS,styleFor,darker,mix,hash32} from './cartovox-city-art-styles.js';
 import {texture} from './cartovox-city-art-textures.js';
-import {paintBuildings} from './cartovox-city-art-roofs.js';
+import {paintBuildings,isRuin} from './cartovox-city-art-roofs.js';
 import {blockGreenery,yardTrees} from './cartovox-city-art-vegetation.js';
 import {treeOps,climateStyle} from './cartovox-city-art-ground.js';
 import {chunkHarbour,harbourOps} from './cartovox-city-art-works.js';
@@ -375,14 +375,22 @@ export function paint(view,styleId,lod,box,extra={}){
  // as that revision of the district, including through undo and redraws.
  if(extra.roofMass&&!close&&chunk.buildings.count){
   art.roofMass??={chunk,cls:'buildings',items:Uint32Array.from({length:chunk.buildings.count},(_,i)=>i)};
-  ops.push({layer:LAYERS.buildings,kind:'polygons',fill:style.roof,source:art.roofMass,roofMass:extra.roofMass});
+  const amount=style.render?.ruin;
+  let source=art.roofMass;
+  if(amount){
+   if(art.survivors?.amount!==amount){
+    art.survivors={...source,amount,items:source.items.filter(i=>!isRuin(chunk.buildings.serial[i],amount))};
+   }
+   source=art.survivors;
+  }
+  if(source.items.length)ops.push({layer:LAYERS.buildings,kind:'polygons',fill:style.roof,source,roofMass:extra.roofMass});
  }
  if(style.night&&(lod==='blocks'||overview)){
   // From afar by night the town is its lights: a point of lamplight at about one house in
   // three (in four from further off), a pixel or so at any scale.
   const t=chunk.buildings,lights=[];
   for(const i of items('buildings')){
-   if(hash32(t.serial[i],0x1a7)%(overview?4:3))continue;
+   if(isRuin(t.serial[i],style.render?.ruin)||hash32(t.serial[i],0x1a7)%(overview?4:3))continue;
    const a=t.offsets[i];
    lights.push(t.coords[2*a],t.coords[2*a+1],1.6);
   }

@@ -63,5 +63,7 @@
 .look-settings { display: grid; align-items: center; grid-template-columns: 160px minmax(0,1fr); gap: var(--space-3); margin: var(--space-3) 0; }
 .look-choices { display: grid; grid-template-columns: 1.4fr 1.2fr 1fr; gap: var(--space-2); }
 .look-choices label { display: grid; min-width: 0; gap: var(--space-1); font-size: var(--text-sm); }
+.look-adjust { grid-column: span 2; }
+.look-adjust input { width: 100%; min-width: 0; }
 .look-choices select { min-width: 0; width: 100%; }
 }

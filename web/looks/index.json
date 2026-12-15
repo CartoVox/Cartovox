@@ -35,6 +35,13 @@
     "norse"
   ],
   "moods": [
-    "ruin"
+    "brightness",
+    "cliffs",
+    "contours",
+    "contrast",
+    "hue",
+    "ruin",
+    "saturation",
+    "slope"
   ]
 }
