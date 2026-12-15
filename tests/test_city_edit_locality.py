@@ -77,3 +77,13 @@ for(let i=0;i<old.streets.count;i++){
 assert.ok(held>0);
 out({});
 """)
+
+
+def test_a_painted_park_only_clears_its_own_outline():
+    rows = run("""
+const {measure}=await import('./tools/city_edit_locality.mjs');
+out(await Promise.all(['none','river','coast'].map(async w=>(await measure(8000,w,{only:'paint-district'}))[0])));
+""")
+    for row in rows:
+        assert row['same'] > .9 and row['after'] >= row['before'], row
+        assert row['restored']

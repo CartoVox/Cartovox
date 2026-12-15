@@ -670,6 +670,8 @@ export function chunkFrom(district,origin,{streets,blocks,lots,buildings,props=[
  return chunk;
 }
 
+import {constrainStreetPlan} from './cartovox-settlement-locked-streets.js';
+
 /* Does a building's ring stand on another ring, or within `reach` metres of a line? */
 function ringsMeet(a,b){
  for(const p of a)if(pointInRing(p,b))return true;
@@ -699,12 +701,17 @@ export function keepLocked({streets,buildings},locked){
  const keepStreets=locked?.streets||[],keepBuildings=locked?.buildings||[];
  if(locked?.registration)buildings.registration=locked.registration;
  if(locked?.skeleton){
-  // The shared street already lives in its owning ward. Keep new lanes
-  // clear of the fixed centreline and leave the original street intact.
-  const fixed=locked.skeleton;
-  const lanes=streets.filter(s=>!fixed.some(f=>nearLine(s.points,f.points,f.width/2)));
+  // Crossing a through street is fine. Discard only a duplicate lane
+  // running along it, then join the nearby dead ends to the new fabric.
+  const fixed=locked.skeleton.map(f=>({id:f.serial,geometry:{coordinates:f.points},properties:{class:f.cls,width:f.width}}));
+  const lanes=streets.filter(s=>!fixed.some(f=>s.points.every(p=>nearLine([p],f.geometry.coordinates,f.properties.width/2))));
+  const lines=constrainStreetPlan(lanes.map(s=>({pts:s.points})),fixed,[],10,{seam:true});
   streets.length=0;
   for(const lane of lanes)streets.push(lane);
+  for(const line of lines.slice(fixed.length+lanes.length)){
+   const link={points:line.pts,width:line.width,role:line.role,cls:'local'};
+   streets.push(link);
+  }
  }
  if(!keepStreets.length&&!keepBuildings.length)return;
  const boxes=keepBuildings.map(b=>ringBox(b.ring)),lines=keepStreets.map(s=>({s,box:ringBox(s.points)}));

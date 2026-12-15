@@ -37,7 +37,7 @@ export const streetWidth=f=>f.properties.width??6;
 export function avoidsLockedStreets(ring,streets){return streets.every(f=>streetClearance(ring,f)>=-.01);}
 
 /** Add the fixed centreline before planarisation, with access from each end if needed. */
-export function constrainStreetPlan(lines,streets,wetRings,radius){
+export function constrainStreetPlan(lines,streets,wetRings,radius,{seam=false}={}){
  if(!streets.length)return lines;
  for(const f of streets)if(!avoidsLockedStreetsInWater(f,wetRings))fail(t('{street} meets water in this plan.',{street:f.properties.name||f.id}));
  const fixed=streets.map(f=>({pts:f.geometry.coordinates,cls:({royal:6,main:5,town:4,local:3,trail:1}[f.properties.class]??3),width:streetWidth(f),role:'locked-street',locked_id:f.id}));
@@ -50,6 +50,9 @@ export function constrainStreetPlan(lines,streets,wetRings,radius){
     const q=project(p,line.pts[i-1],line.pts[i]),d=dist(p,q);
     if(!best||d<best.d)best={q,d};
    }
+   // A ward's through street may end in the next ward. Only attach
+   // nearby lanes here, leaving cross-ward endpoints where they were.
+   if(seam&&(!best||best.d>radius))continue;
    if(!best||best.d>radius)fail(t('{street} is outside the new town\'s street network.',{street:f.properties.name||f.id}));
    if(best.d<1e-6)continue;
    const connector={type:'Feature',properties:{width:4},geometry:{coordinates:[p,best.q]}};

@@ -35,7 +35,7 @@
  */
 import {divideTown,inlineRunner,moveShortfall,finishHeader,districtEntry,assembleCity,recipeKey} from './cartovox-city.js';
 import {buildingPlace,selectChunk,featureId,ringOf,decodeChunk,encodeChunk,sha256Hex,specHash,chunkCounts,parseFeatureId,tileIndex,validateHeader,canonicalJSON,CLASS_ORDER,CLASSES,NONE} from './cartovox-city-doc.js';
-import {bbox,pointInRing,centroid,ringsOverlap,dist} from './cartovox-settlement-geom.js';
+import {area,bbox,pointInRing,centroid,ringsOverlap,dist} from './cartovox-settlement-geom.js';
 import {streetClearance} from './cartovox-settlement-locked-streets.js';
 import {intentSquareRing,squareFurniture} from './cartovox-city-squares.js';
 import {fieldToDocument,fieldFromDocument} from './cartovox-city-terrain.js';
@@ -225,7 +225,8 @@ function refreshTotals(header){
  * serials, or null when the district has none.
  */
 export function lockedFeatures(doc,district){
- const locks=(doc.header.author?.locks||[]).map(parseFeatureId).filter(ref=>ref&&ref.district===district&&(ref.cls==='streets'||ref.cls==='buildings'));
+ const pinned=new Set([...(doc.header.author?.locks||[]),...Object.values(doc.header.plan.placements||{})]);
+ const locks=[...pinned].map(parseFeatureId).filter(ref=>ref&&ref.district===district&&(ref.cls==='streets'||ref.cls==='buildings'));
  const bytes=doc.chunks.get(district);
  if(!locks.length||!bytes)return null;
  const chunk=decodeChunk(bytes),[ox,oy]=chunk.origin,out={streets:[],buildings:[]};
@@ -237,7 +238,9 @@ export function lockedFeatures(doc,district){
   else{
    const ranges=[];
    for(let r=t.range_offsets[k];r<t.range_offsets[k+1];r++)ranges.push({cx:t.ranges[4*r]+ox,cy:t.ranges[4*r+1]+oy,w:t.ranges[4*r+2],d:t.ranges[4*r+3]});
-   out.buildings.push({serial,ring:ring(t,k),ranges,kind:chunk.enums['buildings.kind'][t.kind[k]],storeys:t.storeys[k],roof:chunk.enums['buildings.roof'][t.roof[k]],
+   const extra=chunk.extra.filter(([key,,a])=>key.startsWith('buildings.')&&!key.startsWith('buildings.hole_')&&a.length===t.count)
+    .map(([key,type,a])=>[key,type,a.slice(k,k+1),chunk.enums[key]]);
+   out.buildings.push({serial,ring:ring(t,k),ranges,extra,kind:chunk.enums['buildings.kind'][t.kind[k]],storeys:t.storeys[k],roof:chunk.enums['buildings.roof'][t.roof[k]],
     material:chunk.enums['buildings.material'][t.material[k]],angle:t.angle[k]});
   }
  }
@@ -251,6 +254,25 @@ export function lockedFeatures(doc,district){
 async function refill(runner,spec,doc,locked=lockedFeatures(doc,spec.district)){
  const fill=await runner.fill(locked?{...spec,locked}:spec);
  if(locked)fill.input_hash=await specHash(spec);
+ if(locked?.buildings.some(b=>b.extra?.length)){
+  const c=decodeChunk(fill.bytes),t=c.buildings;
+  for(const b of locked.buildings){
+   const i=t.serial.indexOf(b.serial);
+   if(i<0)continue;
+   for(const [key,type,a,labels] of b.extra||[]){
+    let row=c.extra.find(([name])=>name===key);
+    if(!row){row=[key,type,new a.constructor(t.count)];c.extra.push(row);}
+    let value=a[0];
+    if(labels){
+     const dest=c.enums[key]??=labels.slice(),name=labels[value];
+     value=dest.includes(name)?dest.indexOf(name):dest.push(name)-1;
+    }
+    row[2][i]=value;
+   }
+  }
+  fill.bytes=encodeChunk(c);
+  fill.sha256=await sha256Hex(fill.bytes);
+ }
  return fill;
 }
 
@@ -302,8 +324,8 @@ function relocateLocks(doc,specs,refilled,fixed=()=>false){
    const to=home(mid,old);
    if(!to)continue;
    const into=out.get(to)||out.set(to,{streets:[],buildings:[]}).get(to);
-   // Two locked features with one serial cannot share a district: the first keeps it.
-   if(into[cls].some(other=>other.serial===f.serial))continue;
+   // Wards have independent serials. Keep both locks when two wards merge.
+   while(into[cls].some(other=>other.serial===f.serial))f.serial++;
    into[cls].push(f);
    ids.push(`${to}:${word}:${f.serial}`);
    if(!refilled(to))receive.add(to);
@@ -410,7 +432,7 @@ async function fillWard(doc,d,chunk,settings,runner){
  const spec={district:d.id,boundary,seed:settings.seed??d.seed,recipe:doc.header.recipe,
   edges:boundary.map(()=>1),ports:[],centre:centroid(boundary),density:settings.density??d.density??1,
   type:settings.type||d.type,pattern:settings.pattern||d.pattern,people:d.people_asked??d.people,
-  water:doc.terrain.water.map(b=>b.polygon).filter(Boolean),plazas:doc.header.intent.plazas,
+  water:doc.terrain.water.map(b=>b.polygon).filter(Boolean),plazas:doc.header.intent.plazas.filter(p=>pointInRing(p.point,boundary)),
   landmarks:doc.header.intent.landmarks.filter(m=>pointInRing(m.point,boundary))};
  const held=heldPlan(doc,d,chunk);
  const fill=await refill(runner,spec,doc,held);
@@ -454,6 +476,14 @@ async function localPlan(doc,intent,delta,force,runner,onProgress){
    next.terrainFiles.base={height:original.height,water:original.water};
   }
  }
+ // A painted outline is its own bounded fill. Extending its zoning to
+ // every ward it touches would empty entire streets for a pocket park.
+ const plots=delta.districts.filter(({old,now})=>(old?.polygon||now?.polygon)&&
+  ['polygon','type','pattern','density','seed'].some(k=>canonicalJSON(old?.[k])!==canonicalJSON(now?.[k])));
+ for(const {id,old} of plots)if(old?.polygon){
+  plan.districts=plan.districts.filter(d=>d.id!==id);
+  chunks.delete(id);
+ }
  const wards=plan.districts.filter(d=>d.type!=='network');
  const locks=new Set(header.author?.locks||[]);
  const owner=point=>wards.find(d=>d.boundary&&pointInRing(point,d.boundary))||
@@ -467,13 +497,14 @@ async function localPlan(doc,intent,delta,force,runner,onProgress){
  const squares=intent.plazas.map(p=>({...p,ring:intentSquareRing(p)}));
  if(delta.plazas.length||squares.length&&sites.length)plan.squares=squares.map(p=>({...p,
   furniture:squareFurniture(p,{landmarks:intent.landmarks,population:header.population.target})}));
- const patches=delta.districts.flatMap(({old,now})=>[old,now].filter(p=>p?.polygon));
+ const patches=plots.map(p=>p.now).filter(p=>p?.polygon);
+ const changedSquares=squares.filter(s=>delta.plazas.some(p=>p.id===s.id));
  const streets=delta.arterials.flatMap(({now})=>now?[now]:[]);
  if(delta.arterials.length||delta.plazas.length)await townRoads(next,runner);
  const changed=wards.filter(d=>force.has(d.id)||delta.districts.some(q=>q.id===d.id)||
   delta.ground.some(box=>meets(box,d.bbox))||patches.some(p=>touches(d.bbox,p.polygon))||
   sites.some(m=>m.owner===d.id||m.gone?.district===d.id||m.ring&&touches(d.bbox,m.ring))||
-  squares.some(s=>delta.plazas.some(p=>p.id===s.id)&&touches(d.bbox,s.ring))||
+  changedSquares.some(s=>touches(d.bbox,s.ring))||
   streets.some(r=>touches(d.bbox,r.points,8)));
  let done=0;
  for(const d of changed){
@@ -482,13 +513,13 @@ async function localPlan(doc,intent,delta,force,runner,onProgress){
   delete d.locked;
   const b=chunks.get(d.id);
   let c=decodeChunk(b);
-  const paint=intent.districts.find(p=>p.polygon&&patches.includes(p)&&intersected(d.boundary,p.polygon));
-  if(force.has(d.id)||paint||delta.districts.some(q=>q.id===d.id&&
+  if(force.has(d.id)||delta.districts.some(q=>q.id===d.id&&
     ['type','pattern','density','seed'].some(k=>q.now?.[k]!==q.old?.[k]))){
-   c=await fillWard(next,d,c,paint||settings,runner);
+   c=await fillWard(next,d,c,settings,runner);
   }
   c=clearSite(c,locks,d.people,(i,ring)=>sites.some(m=>m.gone?.district===d.id&&m.gone.serial===c.buildings.serial[i]||
-    m.ring&&intersected(ring,m.ring))||squares.some(s=>intersected(ring,s.ring))||
+    m.ring&&intersected(ring,m.ring))||changedSquares.some(s=>intersected(ring,s.ring))||
+   patches.some(p=>intersected(ring,p.polygon))||
    streets.some(r=>streetClearance(ring,{properties:{width:r.width||12},geometry:{coordinates:r.points}})<0)||
    delta.ground.length&&next.terrain.isWet(centroid(ring)));
   for(const m of sites)if(m.owner===d.id){
@@ -512,6 +543,18 @@ async function localPlan(doc,intent,delta,force,runner,onProgress){
    chunks.set(d.id,bytes);
   }
   onProgress?.({stage:'fill',done:++done,total:changed.length});
+ }
+ for(const p of patches){
+  const boundary=p.polygon,centre=centroid(boundary);
+  const spec={district:p.id,boundary,centre,edges:boundary.map(()=>1),ports:[],
+   seed:p.seed??header.seed,recipe:header.recipe,type:p.type||'residential',density:p.density??1,
+   pattern:p.pattern||'grid',people:Math.round(area(boundary)*header.population.target/
+    Math.max(1,wards.reduce((n,d)=>n+area(d.boundary),0))),
+   water:next.terrain.water.map(b=>b.polygon).filter(Boolean)};
+  const fill=await runner.fill(spec);
+  const prior=doc.header.plan.districts.find(d=>d.id===p.id);
+  plan.districts.push(districtEntry(spec,fill,{revision:(prior?.revision??-1)+1}));
+  chunks.set(p.id,fill.bytes);
  }
  if(sites.length)plan.placements=placements;
  header.stats.districts=plan.districts.length;
