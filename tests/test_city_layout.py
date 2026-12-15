@@ -240,3 +240,20 @@ out(namedFeatures(made).filter(r=>['s1','s2','l1'].includes(r.id)));
     names = blank_city_names(features, seed=4)['names']
     for key, label in [('s1', 'Stadium'), ('s2', 'Market'), ('l1', 'Barracks')]:
         assert label in names[key]
+
+
+def test_steep_street_can_use_a_ramp_without_changing_its_route():
+    run("""
+const recipe=recipeFor(8000);
+const points=[[0,0],[25,0],[50,10],[75,10]];
+const network=[{points,kind:'radial',width:7,class:'town',steps:[1]}];
+const render=()=>fill.fillDistrict({district:'arterials',recipe,network}).chunk.streets;
+const stepped=render();
+assert.equal(stepped.count,3);
+assert.ok(stepped.flags[1]&doc.STREET_FLAGS.stepped);
+recipe.settlement.layoutOptions={steps:'off'};
+const ramp=render();
+assert.equal(ramp.count,1);
+assert.equal(ramp.flags[0],0);
+assert.equal(ramp.coords.length,points.length*2);
+""")

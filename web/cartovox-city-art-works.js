@@ -645,7 +645,7 @@ export function paintWorks(doc,style,lod,box,cache={}){
      const [x,y]=square.point;
      for(const [scale,fill] of [[1,style.track],[.8,style.wards.park||style.tree]]){
       const ring=square.ring.map(([u,v])=>[x+(u-x)*scale,y+(v-y)*scale]);
-      ops.push({layer:LAYERS.blockDetail,kind:'polygons',role:'stadium',fill,stroke:style.paper,width:.6,minPx:.6,source:{rings:[ring]}});
+      ops.push({layer:LAYERS.streetDetail,kind:'polygons',role:'stadium',fill,stroke:style.paper,width:.6,minPx:.6,source:{rings:[ring]}});
      }
      continue;
     }
