@@ -40,6 +40,11 @@ def filed(key):
     return key.replace('<','{lt}').replace('>','{gt}')
 
 
+# The browser loader's bound on one catalogue (web/interface-language.js). The six catalogues
+# reached the old 4Mi units on 16 Dec 2026 (French at 4,194,467); keep the two in step.
+CATALOG_MAX_UNITS=8*1024*1024
+
+
 def utf16_units(text):
     return len(text.encode('utf-16-le',errors='surrogatepass'))//2
 
@@ -48,7 +53,7 @@ def catalog_body(language,messages):
     body=json.dumps(dict(locale=language,messages=messages),ensure_ascii=False,sort_keys=True,indent=2)+'\n'
     # The loader bounds response.text().length before parsing, not just each
     # individual message. Large individually valid entries can exceed it.
-    if utf16_units(body)>4*1024*1024:
+    if utf16_units(body)>CATALOG_MAX_UNITS:
         raise ValueError(f'Interface language catalog is too large: {language}')
     return body
 

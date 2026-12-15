@@ -107,17 +107,18 @@ def test_catalogue_build_rejects_aggregate_utf16_limit_before_writing_any_locale
     tool=language_tool();monkeypatch.setattr(tool,'ROOT',tmp_path)
     source=tmp_path/'tools/localisation/messages.tsv';source.parent.mkdir(parents=True)
     # Each final-locale entry passes the 4000-unit limit, yet its complete
-    # serialized response exceeds the browser loader's 4Mi-unit limit.
+    # serialized response exceeds the browser loader's limit (CATALOG_MAX_UNITS).
     row=['Key','Save','Save','Save','Save','🌍'*2000];tool.validate_row(row)
+    rows=tool.CATALOG_MAX_UNITS//4000+60
     with source.open('w',encoding='utf-8',newline='') as out:
         writer=csv.writer(out,delimiter='\t');writer.writerow(['English',*tool.LANGUAGES[1:]])
-        writer.writerows([[f'Key {index}',*row[1:]] for index in range(1060)])
+        writer.writerows([[f'Key {index}',*row[1:]] for index in range(rows)])
     web=tmp_path/'web/locales';web.mkdir(parents=True)
     previous=web/'en.json';previous.write_text('existing catalogue')
     monkeypatch.setattr('sys.argv',['update_interface_languages.py'])
     with pytest.raises(ValueError,match='too large: pl'):tool.main()
     assert previous.read_text()=='existing catalogue' and list(web.iterdir())==[previous]
-    assert tool.catalog_body('pl',{f'Key {i}':'🌍'*2000 for i in range(1000)})
+    assert tool.catalog_body('pl',{f'Key {i}':'🌍'*2000 for i in range(tool.CATALOG_MAX_UNITS//4000-100)})
 
 
 def node(source):

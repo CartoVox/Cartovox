@@ -210,7 +210,7 @@
       if(!cache.has(chosen)) cache.set(chosen,(async()=>{
         const response=await win.fetch('/locales/'+chosen+'.json');
         if(!response.ok) throw Error('Interface language could not load');
-        const source=await response.text();if(source.length>4*1024*1024) throw Error('Interface catalog is too large');
+        const source=await response.text();if(source.length>8*1024*1024) throw Error('Interface catalog is too large');
         return catalog(JSON.parse(source),chosen);
       })());
       return cache.get(chosen);
