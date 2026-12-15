@@ -77,7 +77,7 @@ from .ui_text import Text
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 246
+GENERATOR_EPOCH = 247
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -686,6 +686,8 @@ GENERATOR_CHANGES = (
      "Lake overflow across a flat saddle drops into the hollow it actually reaches and descends into rather than jumping to a farther contact of the same merged basin."),
     (246, "CartoVox 1.2.1",
      "Warm ocean overturning continues poleward into open deep subpolar seas (like the Norwegian and Barents Seas) and warms their windward coasts, keeping Norway's coast ice-free to ~70°N and Bergen oceanic."),
+    (247, "CartoVox 1.2.1",
+     "Storm tracks occlude over deep continental interiors, subtropical plateaus and dry heat lows keep their subsidence, and summer continentality is moderated inland (Thar, Arabia, Kazakh steppe and West Siberia read truer while Mediterranean climates hold)."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its

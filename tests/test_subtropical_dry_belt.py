@@ -82,5 +82,79 @@ class AreaQuantileTests(unittest.TestCase):
         self.assertEqual(_area_quantile(field, area, 1.0), 4.0)
 
 
+class SubtropicalAndContinentalRainPhysicsTests(unittest.TestCase):
+    def test_subtropical_plateau_does_not_build_a_winter_altitude_anticyclone(self):
+        from world.config import CONFIG
+        grid = Grid(96, 48, CONFIG.radius_km)
+        lat = grid.lat2d_deg
+        xx = np.indices((grid.h, grid.w))[1]
+        land = (xx >= 30) & (xx < 54) & (np.abs(lat - 30.0) < 5.0)
+        cfg = dataclasses.replace(CONFIG, width=grid.w, height=grid.h,
+                                  current_iterations=3, heat_transport_passes=2)
+        low = Climate(grid, cfg, np.where(land, 50.0, -3200.0), land)
+        high = Climate(grid, cfg, np.where(land, 4000.0, -3200.0), land)
+        low._precompute_annual()
+        high._precompute_annual()
+        lapse = cfg.lapse_rate_c_per_km
+        base_t = 24.0 - 0.5 * np.abs(lat)
+        winter = low.declination(0.0)
+        p_low = low.pressure_field(base_t - low.surface_km * lapse, winter, _sea_decl=winter)
+        p_high = high.pressure_field(base_t - high.surface_km * lapse, winter, _sea_decl=winter)
+        self.assertLess(abs(float(p_high[land].mean()) - float(p_low[land].mean())), 1.0)
+
+    def test_continental_occlusion_decays_deep_inland_and_spares_coasts(self):
+        from world.config import CONFIG
+        grid = Grid(180, 90, CONFIG.radius_km)
+        lat, lon = grid.lat2d_deg, grid.lon2d_deg
+        # Eurasia-scale mid-latitude continent (>2,500 km to every open coast)
+        land = (lat >= 25.0) & (lat <= 75.0) & (lon >= -45.0) & (lon <= 45.0)
+        # Small enclosed sea inside the continent
+        inland_sea = (lat >= 46.0) & (lat <= 52.0) & (lon >= -4.0) & (lon <= 4.0)
+        land = land & ~inland_sea
+        cfg = dataclasses.replace(CONFIG, width=grid.w, height=grid.h)
+        climate = Climate(grid, cfg, np.where(land, 200.0, -1000.0), land)
+        occl = climate._continental_occlusion()
+        coast = land & (np.abs(lon) >= 40.0) & (lat >= 45.0) & (lat <= 55.0)
+        interior = land & (np.abs(lon) <= 10.0) & (lat >= 45.0) & (lat <= 55.0)
+        self.assertGreater(float(occl[coast].mean()), 0.95)
+        self.assertLess(float(occl[interior].mean()), 0.25)
+        fetch = climate._open_ocean_fetch_share()
+        open_sea = (~land) & (np.abs(lon) > 100.0)
+        self.assertGreater(float(fetch[open_sea].mean()), 0.98)
+        self.assertLess(float(fetch[inland_sea].mean()), 0.75)
+
+    def test_high_latitude_summer_continentality_is_moderated_while_winter_holds(self):
+        from world.config import CONFIG
+        grid = Grid(120, 60, CONFIG.radius_km)
+        lat, lon = grid.lat2d_deg, grid.lon2d_deg
+        land = (lat >= 10.0) & (lat <= 70.0) & (lon >= -40.0) & (lon <= 40.0)
+        cfg = dataclasses.replace(CONFIG, width=grid.w, height=grid.h)
+        climate = Climate(grid, cfg, np.where(land, 150.0, -3200.0), land)
+        climate._precompute_annual()
+        summer_d = climate._thermal_damping()
+        winter_d = climate._winter_damping()
+        high_inland = land & (lat >= 55.0) & (lat <= 65.0) & (np.abs(lon) <= 10.0)
+        subtrop_inland = land & (lat >= 18.0) & (lat <= 26.0) & (np.abs(lon) <= 10.0)
+        self.assertLess(float(summer_d[high_inland].mean()),
+                        0.92 * float(winter_d[high_inland].mean()))
+        self.assertAlmostEqual(float(summer_d[subtrop_inland].mean()),
+                               float(winter_d[subtrop_inland].mean()), delta=0.02)
+
+    def test_free_divergence_keeps_subtropical_east_coast_under_subsidence(self):
+        from world.config import CONFIG
+        grid = Grid(144, 72, CONFIG.radius_km)
+        lat, lon = grid.lat2d_deg, grid.lon2d_deg
+        land = (lat >= 10.0) & (lat <= 35.0) & (lon >= -30.0) & (lon <= 10.0)
+        cfg = dataclasses.replace(CONFIG, width=grid.w, height=grid.h)
+        climate = Climate(grid, cfg, np.where(land, 50.0, -3200.0), land)
+        climate._precompute_annual()
+        # Smooth subtropical high ridge centered near 28N
+        p = 6.0 * np.exp(-(((np.abs(lat) - 28.0) / 10.0) ** 2))
+        barrier = climate._blocking_barrier()
+        div_free = climate._free_divergence(p, barrier)
+        east_coast = land & (lat >= 18.0) & (lat <= 26.0) & (lon >= 2.0) & (lon <= 10.0)
+        self.assertGreater(float(div_free[east_coast].mean()), 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()

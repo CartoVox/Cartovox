@@ -693,6 +693,49 @@ STORM_TRACK_TILT_MAX_KM = 900.0
 #: (``FRONT_TRAIL_KM``) shortens to ``FRONT_TRAIL_EAST_KM`` from the first
 #: third of a broad basin (``OVERTURNING_BASIN_KM``) to its eastern wall.
 FRONT_TRAIL_EAST_KM = 150.0
+#: Extratropical frontal cyclogenesis requires baroclinic rotation outside the
+#: inner tropics: fades in from ``hadley_edge - STORM_EXTRATROP_EDGE_DEG[0]``
+#: to ``hadley_edge - STORM_EXTRATROP_EDGE_DEG[1]`` so tropical monsoon
+#: westerlies do not spawn mid-latitude fronts.
+STORM_EXTRATROP_EDGE_DEG = (15.0, 9.0)
+#: Open-sea criterion for synoptic storm tracks and wind-fetch evaporation:
+#: ocean cells whose ocean fraction within ``OPEN_OCEAN_SMOOTH_KM`` reaches
+#: ``OPEN_OCEAN_SHARE_MIN`` belong to broad oceans or wide seas (Atlantic,
+#: Pacific, Mediterranean, North Sea, Gulf of Mexico) rather than narrow
+#: enclosed inland seas (Caspian, Red Sea, Persian Gulf).
+OPEN_OCEAN_SMOOTH_KM = 450.0
+OPEN_OCEAN_SHARE_MIN = 0.55
+#: Synoptic cyclones cross roughly one deformation diameter
+#: (``STORM_OCCLUSION_KNEE_KM``) of coastal land intact and then occlude over
+#: deep continental interiors with e-folding ``STORM_OCCLUSION_DECAY_KM``;
+#: extratropical subpolar-trough convergence decays toward
+#: ``CONTINENTAL_CONV_FLOOR`` on the same scale.
+STORM_OCCLUSION_KNEE_KM = 1050.0
+STORM_OCCLUSION_DECAY_KM = 420.0
+CONTINENTAL_CONV_FLOOR = 0.08
+#: Short-fetch enclosed seas surrounded by continent evaporate less than open
+#: ocean: ``sea_uptake`` tapers to ``ENCLOSED_SEA_UPTAKE_FLOOR`` below the
+#: ``ENCLOSED_SEA_UPTAKE_SHARE`` ocean-fraction ramp.
+ENCLOSED_SEA_UPTAKE_FLOOR = 0.55
+ENCLOSED_SEA_UPTAKE_SHARE = (0.25, 0.55)
+#: Subtropical dry heat lows stay shallow from ``hadley_edge - 19°`` to
+#: ``hadley_edge - 11°`` (12-20° on Earth) out to the Hadley edge.
+SHALLOW_HEAT_LOW_LAT_BELOW_EDGE_DEG = (17.0, 9.0)
+#: Subtropical plateaus read sea-level-equivalent warmth in all seasons out to
+#: ``hadley_edge + SUBTROPICAL_SEA_LEVEL_EXTEND_DEG``, fading over
+#: ``SUBTROPICAL_SEA_LEVEL_FADE_DEG`` so winter/spring uplands do not form
+#: artificial altitude-lapse anticyclones while mid-latitude plateaus (>=45°)
+#: keep their own cold.
+SUBTROPICAL_SEA_LEVEL_EXTEND_DEG = 4.0
+SUBTROPICAL_SEA_LEVEL_FADE_DEG = 8.0
+#: Summer snowmelt, thawed-soil evapotranspiration and boreal vegetation
+#: moderate midsummer continental warming in mid-to-high latitudes compared
+#: with snow-covered frozen winters, while dry subtropical desert interiors
+#: keep full sensible heating: poleward of ``SUMMER_CONTINENTALITY_LAT_DEG``
+#: above the Hadley edge, summer uses ``SUMMER_CONTINENTALITY_SHARE`` of
+#: ``cfg.continentality_gain`` while winter keeps 1.
+SUMMER_CONTINENTALITY_SHARE = 0.58
+SUMMER_CONTINENTALITY_LAT_DEG = (5.0, 20.0)
 #: Cool-season storms off the east coasts. A seasonal-mean wind blows off a
 #: subtropical east coast in winter and at the equinoxes, so its storm
 #: lift, read from the mean westerlies, was weak there, and its offshore
@@ -1774,10 +1817,17 @@ class Climate:
 
     def _thermal_damping(self):
         cfg = self.cfg
+        edge = float(cfg.hadley_edge_deg)
+        high_lat = smoothstep(
+            edge + SUMMER_CONTINENTALITY_LAT_DEG[0],
+            edge + SUMMER_CONTINENTALITY_LAT_DEG[1],
+            np.abs(self.belt_lat_deg))
+        summer_share = 1.0 - (1.0 - SUMMER_CONTINENTALITY_SHARE) * high_lat
         return self._kept_swing(np.where(
             self.ocean,
             self._sea_kept_share(),
-            cfg.land_thermal_damping * (1.0 + cfg.continentality_gain * self.continentality),
+            cfg.land_thermal_damping * (
+                1.0 + cfg.continentality_gain * summer_share * self.continentality),
         )) * (1.0 - 0.45 * self.ice_fraction)
 
     def _winter_damping(self):
@@ -1809,6 +1859,16 @@ class Climate:
     # Winds
     # ------------------------------------------------------------------
 
+    def _belt_land_share(self):
+        """Planetary-scale land share at ``pressure_smoothing_km`` so seasonal
+        belt lags do not create sharp coastline pressure steps."""
+        share = getattr(self, "_belt_land_cached", None)
+        if share is None:
+            share = self._belt_land_cached = np.clip(
+                self.g.smooth_km(self.land.astype(float), self.cfg.pressure_smoothing_km),
+                0.0, 1.0)
+        return share
+
     def pressure_field(self, temp, decl, *, _land_pull=None, _thermal_weight=None,
                        _sea_decl=None, _sea_level_lift=None, _latent=None,
                        _monsoon=None, _ridge_weakening=None, _parts=None):
@@ -1823,8 +1883,9 @@ class Climate:
         earlier solve's season of rain (``_monsoon_latent``), or without one
         the surface's heating above its annual level (``_monsoon_trough``).
         ``_parts``, a dict, is given the dry heat lows' part of the field
-        under ``"heat_low"``: the land's warm thermal lows and a first
-        solve's monsoon trough (``_shallow_heat_low``).
+        under ``"heat_low"``: the land's warm thermal lows, a first solve's
+        monsoon trough, and the land-heated ITCZ trough excursion
+        (``_shallow_heat_low``).
         """
         cfg, g = self.cfg, self.g
         lat = self.belt_lat_deg
@@ -1837,11 +1898,15 @@ class Climate:
                / max(effective_obliquity(self.orbit.obliquity_deg), 1e-6))
         land_pull = (_land_pull if _land_pull is not None else
                      g.smooth(self.land.astype(float), passes=10, weight=0.6))
+        belt_land = self._belt_land_share()
+        sea_sun = sun
         if _sea_decl is not None:
-            # Over the sea the belts run behind the sun (ITCZ_SEA_LAG_YEARS).
+            # Over the sea the belts run behind the sun (ITCZ_SEA_LAG_YEARS),
+            # blended at planetary pressure scale so peninsulas do not get a
+            # sharp coastline pressure cliff at the equinoxes.
             sea_sun = (np.rad2deg(_sea_decl)
                        / max(effective_obliquity(self.orbit.obliquity_deg), 1e-6))
-            sun = sea_sun + (sun - sea_sun) * land_pull
+            sun = sea_sun + (sun - sea_sun) * belt_land
         itcz = sun * cfg.itcz_shift_deg
         itcz_line = itcz * (1.0 + cfg.itcz_land_boost * land_pull)
         y = lat - itcz_line
@@ -1863,8 +1928,14 @@ class Climate:
         # The trough runs wider over land (``LAND_RAIN_BELT_WIDENING``).
         trough_width = EQUATORIAL_TROUGH_WIDTH_DEG * (
             1.0 + LAND_RAIN_BELT_WIDENING * land_pull)
+        p_eq = -EQUATORIAL_TROUGH_HPA * np.exp(-((y / trough_width) ** 2))
+        y_plain = lat - itcz
+        p_eq_plain = -EQUATORIAL_TROUGH_HPA * np.exp(
+            -((y_plain / EQUATORIAL_TROUGH_WIDTH_DEG) ** 2))
+        belt_scale = float(getattr(cfg, "wind_belt_strength", 1.0))
+        land_itcz_low = np.maximum(p_eq_plain - p_eq, 0.0) * belt_scale * land_pull
         p = (
-            -EQUATORIAL_TROUGH_HPA * np.exp(-((y / trough_width) ** 2))
+            p_eq
             + SUBTROPICAL_RIDGE_HPA * np.exp(-(((np.abs(y_ridge) - he) / 13.0) ** 2))
             * (1.0 - (self._ridge_summer_weakening() if _ridge_weakening is None
                       else _ridge_weakening)
@@ -1878,7 +1949,7 @@ class Climate:
         # How deep the belts run (``wind_belt_strength``): the trades and the
         # westerlies blow down the gaps between them, so deeper belts drive
         # them harder. Exactly 1.0 by default.
-        p = p * float(getattr(cfg, "wind_belt_strength", 1.0))
+        p = p * belt_scale
 
         # Thermal anomaly: warm surface -> low pressure. Strongest over land.
         # Smooth to a physical scale before differentiating. Sea-level pressure
@@ -1886,13 +1957,23 @@ class Climate:
         # temperature (from advected SST anomalies, say) has no business
         # steering the wind, and the divergence of the wind it produces would
         # swamp the real circulation.
-        # Inside the tropics the surface reads at its sea-level equivalent
-        # (the heat-low notes at ``LATENT_LOW_HPA_PER_MM_DAY``).
+        # Inside the tropics and subtropics the surface reads at its sea-level
+        # equivalent in all seasons so tall subtropical plateaus do not create
+        # artificial winter/spring altitude-lapse anticyclones.
         warmth = temp + (_sea_level_lift if _sea_level_lift is not None
                          else self._sea_level_lift())
-        # Beyond the tropics a heated upland is a heat low in summer only.
-        warmth = warmth + self._summer_sea_level_lift() * np.clip(
+        # In summer subtropical uplands read full sea-level warmth (heat lows);
+        # in the cool seasons their altitude lapse rate does not build fake
+        # cold anticyclones, without inventing winter/equinox upland heat lows.
+        summer_lift = self._summer_sea_level_lift() * np.clip(
             sun * np.sign(lat), 0.0, 1.0)
+        warmth = warmth + summer_lift
+        zonal_mean = warmth.mean(axis=1, keepdims=True)
+        extra_lift = np.maximum(self._subtropical_sea_level_lift() - summer_lift, 0.0)
+        warmth = np.where(
+            extra_lift > 0.0,
+            np.minimum(warmth + extra_lift, np.maximum(warmth, zonal_mean)),
+            warmth)
         zonal_mean = warmth.mean(axis=1, keepdims=True)
         anom = g.smooth_km(warmth - zonal_mean, cfg.pressure_smoothing_km)
         weight = (_thermal_weight if _thermal_weight is not None else
@@ -1905,10 +1986,10 @@ class Climate:
             p = p + INVERSION_HPA_PER_K * self._inversion_strength(temp)
         if _latent is not None:
             p = p - _latent
-        # The heated ground's lows, dry: the warm side of the thermal term
-        # and, without an earlier solve's rain, the monsoon trough read from
-        # the heating (``_shallow_heat_low``).
-        heat_low = np.maximum(thermal, 0.0) * land_pull
+        # The heated ground's lows, dry: the warm side of the thermal term,
+        # the land-heated ITCZ excursion, and without an earlier solve's rain,
+        # the monsoon trough read from the heating (``_shallow_heat_low``).
+        heat_low = np.maximum(thermal, 0.0) * land_pull + land_itcz_low
         if _monsoon is None:
             _monsoon = self._monsoon_trough(temp - self._annual_level())
             heat_low = heat_low + _monsoon
@@ -3300,7 +3381,24 @@ class Climate:
         # ripple is baked into the rainfall forcing on every one of the hundreds
         # of transport steps -- which is what banded the whole planet. Smooth it
         # to the scale the circulation is actually resolved at.
+        # When pressure is available on a planet with coastlines, evaluate the
+        # large-scale divergence with uniform free-tropospheric friction so the
+        # discontinuous sea-to-land roughness step does not create spurious
+        # convergence along onshore subtropical desert coasts.
         div = g.smooth_km(g.divergence(u, v), cfg.divergence_smoothing_km)
+        use_free_div = (pressure is not None and self.locked is None
+                        and np.any(self.land) and np.any(self.ocean))
+        subtrop_free = None
+        if use_free_div:
+            edge = float(cfg.hadley_edge_deg)
+            subtrop_free = (
+                smoothstep(max(0.0, edge - 15.0), max(1.0, edge - 9.0),
+                           np.abs(self.belt_lat_deg))
+                * self._monsoon_edge()
+                * self.land.astype(float))
+            div_free = self._free_divergence(pressure, _barrier)
+            div = div + subtrop_free * (div_free - div)
+            div_free = None
         conv = np.maximum(-div, 0.0)
         conv_n = conv / max(np.percentile(conv, 99), 1e-12)
         # Under the Hadley cells' descent, beyond their convecting core, a
@@ -3318,9 +3416,21 @@ class Climate:
             dry_div = g.smooth_km(g.divergence(dry_u * MOISTURE_CARRIER_GAIN,
                                                dry_v * MOISTURE_CARRIER_GAIN),
                                   cfg.divergence_smoothing_km)
+            dry_u = dry_v = None
+            if use_free_div:
+                dry_free = self._free_divergence(dry, _barrier)
+                dry_div = dry_div + subtrop_free * (dry_free - dry_div)
+                dry_free = None
             deep_div = div + shallow * (dry_div - div)
             conv_n = np.maximum(-deep_div, 0.0) / max(np.percentile(conv, 99), 1e-12)
-            dry_u = dry_v = dry_div = None
+            dry_div = None
+        subtrop_free = None
+        occlusion = self._continental_occlusion()
+        if self.locked is None:
+            extratrop_conv = 1.0 - self._inner_tropics()
+            conv_keep = 1.0 - extratrop_conv * (
+                1.0 - (CONTINENTAL_CONV_FLOOR + (1.0 - CONTINENTAL_CONV_FLOOR) * occlusion))
+            conv_n = conv_n * conv_keep
 
         # Descending air does not rain, full stop. This -- not heavy rainout --
         # is what makes the subtropical deserts: the Hadley cell's sinking limb
@@ -3368,11 +3478,24 @@ class Climate:
             westerly_u = surface_u - self._locked_jet_share(True)
         westerly = g.smooth_km(westerly_u * self.spin, STORM_TRACK_SMOOTHING_KM)
         storm = np.clip(westerly / STORM_TRACK_WESTERLY_MS, 0.0, 1.0)
+        if self.locked is None:
+            # Mid-latitude frontal cyclones require baroclinic rotation outside
+            # the inner tropics so tropical monsoon westerlies do not spawn
+            # frontal storm lift; trailing cold fronts may still reach
+            # equatorward from real mid-latitude cyclones below.
+            edge = float(cfg.hadley_edge_deg)
+            baroclinic = smoothstep(
+                edge - STORM_EXTRATROP_EDGE_DEG[0],
+                edge - STORM_EXTRATROP_EDGE_DEG[1],
+                np.abs(self.belt_lat_deg))
+            storm = storm * baroclinic
         trail = self._storm_drift(storm, FRONT_TRAIL_KM, equatorward=True)
         eastern = self._basin_tilt()["eastern"]
         trail = trail + eastern * (self._storm_drift(
             storm, FRONT_TRAIL_EAST_KM, equatorward=True) - trail)
         storm = self._tilted(np.maximum(self._storm_drift(storm), trail), "track")
+        if self.locked is None:
+            storm = storm * occlusion
         trail = eastern = None
         # Cool-season storms off the east coasts (``EAST_COAST_STORM_WARMTH_C``),
         # over the sea climbing the track's slope from where they form.
@@ -3412,6 +3535,7 @@ class Climate:
         sea_uptake = ((exchange * mixing / (exchange + mixing))
                       / (trade_exchange * trade_mixing
                          / (trade_exchange + trade_mixing)))
+        sea_uptake = sea_uptake * self._open_ocean_fetch_share()
 
         qsat_sea = magnus_qsat(np.clip(sst, -2.0, 34.0))
         qsat_air = magnus_qsat(np.clip(column, -30.0, 45.0))
@@ -3927,27 +4051,105 @@ class Climate:
         (``TROPICAL_CONVERGENCE_GAIN``): the gain inside, 1 beyond."""
         return 1.0 + (TROPICAL_CONVERGENCE_GAIN - 1.0) * self._inner_tropics()
 
+    def _free_divergence(self, pressure, barrier):
+        """Large-scale carrier divergence evaluated without differentiating the
+        sea-to-land roughness step across coastlines: land reads divergence at
+        ``WIND_FRICTION_LAND`` and sea at ``WIND_FRICTION_SEA``, then smoothed
+        at ``divergence_smoothing_km``."""
+        f_eff, _ = self._wind_constants()
+        lat = self.g.lat2d_deg
+        trop = (smoothstep(TROPICAL_FRICTION_EDGE_DEG, 4.0, np.abs(lat))
+                * WIND_FRICTION_TROPICS)
+        slow = smoothstep(48.0, 480.0, float(self.cfg.day_length_hours)) * 0.62
+        k_sea = np.clip(np.clip(WIND_FRICTION_SEA + trop, 0.0, 0.95) + slow, 0.0, 0.97)
+        k_land = np.clip(np.clip(WIND_FRICTION_LAND + trop, 0.0, 0.95) + slow, 0.0, 0.97)
+        us, vs = self.winds(pressure, carrier=True, _constants=(f_eff, k_sea), _barrier=barrier)
+        ul, vl = self.winds(pressure, carrier=True, _constants=(f_eff, k_land), _barrier=barrier)
+        raw = np.where(
+            self.land,
+            self.g.divergence(ul * MOISTURE_CARRIER_GAIN, vl * MOISTURE_CARRIER_GAIN),
+            self.g.divergence(us * MOISTURE_CARRIER_GAIN, vs * MOISTURE_CARRIER_GAIN),
+        )
+        return self.g.smooth_km(raw, self.cfg.divergence_smoothing_km)
+
+    def _open_ocean_geometry(self):
+        """Ocean fraction within ``OPEN_OCEAN_SMOOTH_KM`` and distance (km) to
+        broad open ocean (excluding narrow enclosed inland seas)."""
+        cached = getattr(self, "_open_ocean_geom_cached", None)
+        if cached is not None:
+            return cached
+        if not np.any(self.ocean):
+            share = np.zeros(self.elev.shape, dtype=float)
+            dist = np.zeros(self.elev.shape, dtype=float)
+            self._open_ocean_geom_cached = (share, dist, False)
+            return self._open_ocean_geom_cached
+        if not np.any(self.land):
+            share = np.ones(self.elev.shape, dtype=float)
+            dist = np.zeros(self.elev.shape, dtype=float)
+            self._open_ocean_geom_cached = (share, dist, True)
+            return self._open_ocean_geom_cached
+        from .sphere import jump_flood_distance
+        share = np.clip(self.g.smooth_km(self.ocean.astype(float), OPEN_OCEAN_SMOOTH_KM),
+                        0.0, 1.0)
+        broad = self.ocean & (share >= OPEN_OCEAN_SHARE_MIN)
+        if np.any(broad):
+            dist, _ = jump_flood_distance(self.g, broad)
+            has_broad = True
+        else:
+            dist = np.zeros(self.elev.shape, dtype=float)
+            has_broad = False
+        self._open_ocean_geom_cached = (share, dist, has_broad)
+        return self._open_ocean_geom_cached
+
+    def _continental_occlusion(self):
+        """Storm-track occlusion factor over deep continental interiors, 0-1:
+        1 over open ocean and within ``STORM_OCCLUSION_KNEE_KM`` of broad sea,
+        decaying exponentially deeper inland."""
+        _, open_dist, has_broad = self._open_ocean_geometry()
+        if not has_broad:
+            return np.ones(self.elev.shape, dtype=float)
+        return np.exp(-np.maximum(open_dist - STORM_OCCLUSION_KNEE_KM, 0.0)
+                      / STORM_OCCLUSION_DECAY_KM)
+
+    def _open_ocean_fetch_share(self):
+        """Evaporation fetch factor over seas, 1 on broad oceans and tapering
+        to ``ENCLOSED_SEA_UPTAKE_FLOOR`` on narrow enclosed inland seas."""
+        share, _, has_broad = self._open_ocean_geometry()
+        if not has_broad or not np.any(self.land):
+            return 1.0
+        lo, hi = ENCLOSED_SEA_UPTAKE_SHARE
+        ramp = smoothstep(lo, hi, share)
+        return np.where(
+            self.ocean,
+            ENCLOSED_SEA_UPTAKE_FLOOR + (1.0 - ENCLOSED_SEA_UPTAKE_FLOOR) * ramp,
+            1.0)
+
     def _shallow_heat_low(self):
         """The share of a dry heat low that is shallow: 1 under the Hadley
-        cells' descent beyond their convecting core, between the inner
-        tropics (``_inner_tropics``) and the cells' edge
-        (``_monsoon_edge``), 0 inside the core and beyond the edge.
+        cells' descent beyond their convecting core. Over open ocean it stays
+        beyond the inner tropics; over land the dry heat-low belt reaches
+        across ``SHALLOW_HEAT_LOW_LAT_BELOW_EDGE_DEG`` short of the Hadley
+        edge, ending at ``_monsoon_edge``."""
+        base = (1.0 - self._inner_tropics()) * self._monsoon_edge()
+        if self.locked is not None:
+            return base
+        edge = float(self.cfg.hadley_edge_deg)
+        lo = max(0.0, edge - SHALLOW_HEAT_LOW_LAT_BELOW_EDGE_DEG[0])
+        hi = max(lo + 1.0, edge - SHALLOW_HEAT_LOW_LAT_BELOW_EDGE_DEG[1])
+        land_shallow = smoothstep(lo, hi, np.abs(self.belt_lat_deg)) * self._monsoon_edge()
+        land_mask = self.g.smooth(self.land.astype(float), passes=4, weight=0.5)
+        return base + (land_shallow - base) * land_mask
 
-        The heated ground of the subtropical continents in summer is a heat
-        low, a dry one: its air converges in the lowest two or three
-        kilometres, flows out above them and is capped by the subsiding air
-        of the Hadley cells and the monsoons around it, which still sinks
-        above the low (Racz & Smith 1999, QJRMS 125:225-252, for Australia;
-        Lavaysse et al. 2009, Clim. Dyn. 33:313-330, for the Sahara;
-        Rodwell & Hoskins 1996, QJRMS 122:1385-1404, for the descent). Read
-        as deep ascent, its convergence lifted the column and cancelled the
-        descent, and the Sahara and central Australia rained in summer: a
-        band at 24-30° N of 140-195 mm against 2-3 observed, and Lake
-        Eyre's basin 508 mm in its summer against 133. Inside the core the
-        heat drives deep convection and the low is the monsoon's; beyond
-        the cells' edge a summer low belongs to the westerlies' storms and
-        the moist convection they bring (the Great Lakes' summer rain)."""
-        return (1.0 - self._inner_tropics()) * self._monsoon_edge()
+    def _subtropical_sea_level_lift(self):
+        """Sea-level-equivalent warmth for subtropical uplands outside the
+        inner tropics in all seasons, fading out past the Hadley edge so
+        mid-latitude plateaus (>=45°) still read their own cold."""
+        edge = float(self.cfg.hadley_edge_deg)
+        inner = edge + SUBTROPICAL_SEA_LEVEL_EXTEND_DEG
+        outer = inner + SUBTROPICAL_SEA_LEVEL_FADE_DEG
+        reach = smoothstep(outer, inner, np.abs(self.belt_lat_deg))
+        return self.surface_km * self.cfg.lapse_rate_c_per_km * np.maximum(
+            reach - self._inner_tropics(), 0.0)
 
     def _vapour_above_ground(self):
         """The share of the column's vapour above the ground that tropical
