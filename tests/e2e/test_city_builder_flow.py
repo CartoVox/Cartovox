@@ -509,3 +509,39 @@ def test_city_desk_reserves_the_sheet_and_replans_this_city(atlas_page):
         city_tab(page, tab)
         assert page.locator(f'#city-pane-{tab}').is_visible()
         assert scan(page) == [], format_rows(scan(page))
+
+
+@pytest.mark.viewports('desktop', reason='The order of the naming and save responses is independent of layout.')
+def test_saving_while_names_are_in_flight_keeps_them_in_the_saved_city(atlas_page):
+    page = atlas_page.page
+    with navigating(atlas_page):
+        page.goto(atlas_page.server.url.rstrip('/') + '/city-builder.html')
+    page.wait_for_function(f'!!{BUILDER}')
+    page.evaluate("""() => {
+      const fetch = window.fetch;
+      const held = new Promise(resolve => window.finishNaming = resolve);
+      window.fetch = async (...args) => {
+        const response = await fetch(...args);
+        if (String(args[0]).endsWith('/api/city-names')) {
+          window.namesReady = true;
+          await held;
+        }
+        return response;
+      };
+    }""")
+    page.locator('#city-population').fill('3000')
+    page.locator('#city-generate').click()
+    page.wait_for_function('window.namesReady')
+    page.locator('#city-save').click()
+    page.evaluate('finishNaming()')
+    status(page, 'Saved ')
+    page.wait_for_function(f'!!{BUILDER}.state.tongue')
+    result = page.evaluate("""async () => {
+      const {loadCity}=await import('./cartovox-city-store.js');
+      const {state}=window.CartoVoxCityBuilder;
+      const file=await loadCity(state.doc.header.id);
+      return {saved:state.saved,shown:state.doc.names.names,stored:file.names?.names};
+    }""")
+    assert result['saved']
+    assert result['shown']
+    assert result.get('stored') == result['shown']

@@ -804,6 +804,9 @@ view.addEventListener('viewport',showScale);
 /** Hand a document to the tile workers and show it. `keepHistory` makes a Generate
     one undoable step: the previous document is kept as the inverse. */
 async function show(doc,{keepHistory=false,historyLabel=null}={}){
+ // Outstanding name requests belong to the city they were made for.
+ pendingNames=new Set();
+ state.naming=null;
  doc={...doc,names:namesTable(doc.names)};
  const previous=editor.doc;
  showSettings(false);
@@ -1076,6 +1079,8 @@ async function startSketch(){
 
 /* ---- names ----------------------------------------------------------------- */
 
+let pendingNames=new Set();
+
 /**
  * Name what the city has no names for yet (or, with `everything`, all but the names the
  * author keeps), from the world's names in the place's tongue, or a blank city's chosen
@@ -1083,7 +1088,14 @@ async function startSketch(){
  * promise) holds the names back until the tiles show the plan they name. Resolves to
  * false when the names could not be read.
  */
-async function refreshNames({districts=null,everything=false,after=null}={}){
+async function refreshNames(options){
+ const pending=pendingNames,task=nameFeatures(pending,options);
+ pending.add(task);
+ try{return await task;}
+ finally{pending.delete(task);}
+}
+
+async function nameFeatures(pending,{districts=null,everything=false,after=null}={}){
  const doc=editor.doc;
  if(!doc||isSketch(doc))return true;
  const features=toName(namedFeatures(doc,{districts}),doc.names,{everything});
@@ -1108,6 +1120,7 @@ async function refreshNames({districts=null,everything=false,after=null}={}){
  if(first.length&&first.length<features.length){
   try{
    const early=await requestNames(first,where);
+   if(pending!==pendingNames)return false;
    if(Object.keys(early.names).length&&editor.doc){
     const names=mergeNames(editor.doc.names,early.names,fresh&&early.tongue?.id?{tongue:early.tongue.id}:{});
     editor.doc={...editor.doc,names};state.doc=editor.doc;
@@ -1116,17 +1129,20 @@ async function refreshNames({districts=null,everything=false,after=null}={}){
    if(fresh&&early.tongue?.id){where.tongue=early.tongue.id;delete where.fits;}
   }catch{/* asked again with the rest below */}
  }
+ if(pending!==pendingNames)return false;
  let answer;
  try{
   const named=new Set(Object.keys(editor.doc?.names?.names||{}));
   answer=await requestNames(first.length?features.filter(row=>!named.has(row.id)):features,where);
  }catch(error){
+  if(pending!==pendingNames)return false;
   if(state.naming===naming)state.naming=null;
   status(t('The city’s names could not be read: {error}',{error:error.message||String(error)}));
   return false;
  }
  try{
   if(after)await after;
+  if(pending!==pendingNames)return false;
   state.tongue=answer.tongue;
   if(answer.families)state.families=answer.families;
   showTongue();
@@ -1140,7 +1156,7 @@ async function refreshNames({districts=null,everything=false,after=null}={}){
   gazetteer.refresh();
   return true;
  }finally{
-  if(state.naming===naming){
+  if(pending===pendingNames&&state.naming===naming){
    state.naming=null;
    if(node('city-status').textContent===naming)status(state.afterNaming);
   }
@@ -1308,8 +1324,11 @@ async function open(id,{missingOk=false}={}){
 
 async function save(){
  await work(async()=>{
-  const doc=editor.doc;
   status(t('Saving the city…'));
+  // Generated names belong in the same revision as the streets and their
+  // directory. Finish all district batches before taking either snapshot.
+  await Promise.all(pendingNames);
+  const doc=editor.doc;
   let header;
   try{
    // A city of a world's place is kept in that world; any other is a blank city.
