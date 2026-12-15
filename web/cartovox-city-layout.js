@@ -17,6 +17,11 @@ export const LAYOUT_FIELDS={
  outside:['Outside streets','Street pattern beyond the walls or in later districts of an open town.',STREET_PATTERNS],
  blocks:['Block size','Small blocks have more streets between them.',{small:'Small',large:'Large'}],
  density:['Building density','Change how much of each plot is built on.',{loose:'Sparse',tight:'Dense'}],
+ gardens:['Edge gardens','Reserve more or less land for gardens at the edge.',{off:'None',more:'More'}],
+ greenery:['Yard trees','Change the number of trees in private yards.',{off:'None',few:'Few',more:'More'}],
+ paving:['Street surface','Choose a surface for streets in town.',{dirt:'Earth',cobbles:'Cobbles'}],
+ steps:['Steps on slopes','Use ramps instead of steps on steep streets.',{off:'Ramps only'}],
+ scenery:['Street furniture','Space the street lamps along main roads.',{off:'None',few:'Few',more:'More'}],
  square:['Town square','Choose the shape of the main square.',SQUARE_SHAPES],
 };
 

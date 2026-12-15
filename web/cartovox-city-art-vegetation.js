@@ -60,7 +60,7 @@ const centroid=ring=>{let x=0,y=0;for(const p of ring){x+=p[0];y+=p[1];}return [
  * Which plots have one, and how big it is, is a hash of the plot's serial, so the same
  * trees stand on every tile and in every export. Chunk-relative [x, y, r, ...].
  */
-export function yardTrees(chunk){
+export function yardTrees(chunk,scale=1){
  const lots=chunk.lots,b=chunk.buildings,wards=chunk.enums['blocks.ward'],NONE=0xffffffff,out=[];
  if(!lots.count)return new Float32Array(0);
  const houses=new Map();
@@ -68,7 +68,7 @@ export function yardTrees(chunk){
  for(let l=0;l<lots.count;l++){
   const block=lots.block[l];
   if(block===NONE)continue;
-  const share=YARD_TREES[wards[chunk.blocks.ward[block]]];
+  const share=YARD_TREES[wards[chunk.blocks.ward[block]]]*scale;
   const h=hash32(lots.serial[l],0x7a2d);
   if(!share||(h&0xffff)/65536>=share)continue;
   const ring=ringOfClass(chunk,'lots',l);

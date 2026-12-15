@@ -1266,7 +1266,7 @@ export function planCity(raw){
   return curtain?{point:g.point,outward:curtain.outward,span:w.ditch?.width_m||16}:null;
  }).filter(Boolean));
  const network=net.lines.map(line=>{
-  const points=roundPoints(line.points),steps=line.kind==='stair'||line.kind==='bridge'?[]:steppedSegments(points);
+  const points=roundPoints(line.points),steps=layoutOf(recipe).steps==='off'||line.kind==='stair'||line.kind==='bridge'?[]:steppedSegments(points);
   return {id:line.id,points,class:line.class,width:line.width,kind:line.kind,...(line.locked?{locked:true}:{}),...(steps.length?{steps}:{})};
  });
  specs.unshift({district:'arterials',type:'network',seed:districtSeed(citySeed,'arterials'),recipe,boundary:null,pattern:'network',density:1,ports:[],people:0,network});

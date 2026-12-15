@@ -108,3 +108,28 @@ for(const [buildings,n] of Object.entries({long:4,rect:4,'round-hut':16,warped:8
  if(n)assert.ok(match>total*.88,[buildings,match,total]);else assert.ok(kinds.size>=4);
 }
 """)
+
+
+def test_street_details_survive_the_binary_city_and_reach_the_print_ops():
+    run("""
+const tiles=await import('./web/cartovox-city-tiles.js'),paint=await import('./web/cartovox-city-paint.js');
+const {yardTrees}=await import('./web/cartovox-city-art-vegetation.js');
+const counts=async (level,paving)=>{
+ const input=inputFor(8000);
+ input.recipe.settlement.layoutOptions={gardens:level,greenery:level,paving,steps:'off',scenery:level};
+ const made=await city.generateCity(input);
+ const view=tiles.loadDocView(made.header,{terrain:made.terrainFiles,chunks:Object.fromEntries(made.chunks)});
+ const ops=paint.paint(view.chunks.get('arterials'),'plan','full',[-4000,-4000,4000,4000],{});
+ assert.ok(ops.some(o=>o.texture===paving));
+ let trees=0,gardens=0;
+ for(const {chunk:c} of view.chunks.values()){
+  const share=c.extra.find(([key])=>key==='yardPlanting')[2][0]/100;
+  trees+=yardTrees(c,share).length;
+  for(const w of c.blocks.ward)if(['garden','farm'].includes(c.enums['blocks.ward'][w]))gardens++;
+ }
+ return {trees,gardens,lamps:ops.filter(o=>o.width===.18&&o.source.points).length};
+};
+const many=await counts('more','cobbles'),none=await counts('off','dirt');
+assert.ok(many.trees>0&&many.lamps>0&&many.gardens>none.gardens,JSON.stringify([many,none]));
+assert.equal(none.trees+none.lamps,0);
+""")

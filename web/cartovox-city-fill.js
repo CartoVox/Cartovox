@@ -2026,7 +2026,7 @@ function fillBounded(spec){
  districtWards(blocks,{...spec,plazas:squares},centre,shore);
  if(place)placeWards(blocks,place,faithOf(spec.recipe));
  // The lanes run up to the medina wall. Its gardens are inside the houses.
- if(!open&&spec.recipe?.cityStyle!=='walled-medina')fringeGardens(blocks,boundary,edges,wet,spec);
+ if(!open&&layout.gardens!=='off'&&(layout.gardens||spec.recipe?.cityStyle!=='walled-medina'))fringeGardens(blocks,boundary,edges,wet,spec);
  const wards=tunedWards(spec.recipe?.townPlan||{});
  programWards(wards);
  if(spec.groundPerLot){
@@ -2073,7 +2073,7 @@ function fillBounded(spec){
   const a=graph.point(graph.ea[e]),b=graph.point(graph.eb[e]);
   // A street over ground too steep to build on is a stair or a ramp in turns.
   let stepped=false;
-  if(steep.length){
+  if(layout.steps!=='off'&&steep.length){
    const n=Math.max(1,Math.ceil(Det.hypot(b[0]-a[0],b[1]-a[1])/4));
    for(let k=0;k<=n&&!stepped;k++)stepped=onSteep([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n]);
   }
@@ -2151,6 +2151,7 @@ function fillBounded(spec){
   {kind:b=>b.castle?worldly(b.kind,spec.recipe):b.church?'church':BUILDING_KIND[b.ward]||'house',storeys:b=>b.storeys,roof:roofFor(spec.recipe),
    forms:!spec.shanty&&!!spec.recipe?.settlement?.buildingForms,
    core:[0,0],reach:Math.max(300,...boundary.map(p=>Det.hypot(p[0],p[1])))});
+ streetDetails(chunk,spec.recipe);
  chunk.extra.push(['buildings.people','u16',people]);
  assignUses(chunk,{spec,town:{blocks,lots},streets,people:placed});
  return {
@@ -2181,7 +2182,7 @@ function fringeGardens(blocks,boundary,edges,wet,spec){
  // A village is all edge: its gardens are fewer, or it would have no houses left.
  // How deep the fraying runs grows with the city: about 90 m at a market town, 200 m at
  // a million people, half as deep again in the suburbs.
- const people=spec.recipe?.settlement?.population??0,most=people<3000?0:people<8000?.3:.75;
+ const people=spec.recipe?.settlement?.population??0,most=layoutOf(spec.recipe).gardens==='more'?(people<3000?.45:.98):people<3000?0:people<8000?.3:.75;
  const W=Math.max(90,Math.min(260,40+.2*Math.sqrt(people)))*(spec.type==='suburb'||spec.type==='farm'?1.5:1);
  for(const b of blocks){
   if(KEEP_WARD.has(b.ward)||b.principal||b.landmark)continue;
@@ -2233,14 +2234,25 @@ function connectors(graph){
  return out;
 }
 
+// Each chunk can be painted on its own, including in a print worker.
+// Lengths are metres, planting is a percentage of the usual share.
+function streetDetails(chunk,recipe){
+ const {greenery,paving,scenery}=layoutOf(recipe);
+ const scalar=(key,value)=>chunk.extra.push([key,'u8',Uint8Array.of(value)]);
+ if(greenery)scalar('yardPlanting',{off:0,few:40,more:200}[greenery]);
+ if(scenery)scalar('lampSpacing',{off:0,few:48,more:15}[scenery]);
+ if(paving)scalar('cobbles',Number(paving==='cobbles'));
+}
+
 /** The network chunk: the arterials, ring roads and bridges every district is cut from. */
 function fillNetwork(spec){
+ const ramps=layoutOf(spec.recipe).steps==='off';
  const streets=[];
  for(const line of spec.network){
   // A country road out over the fields is drawn as one, of beaten earth (paint 'tracks').
   if(line.kind==='country'){streets.push({points:line.points,cls:line.class,role:'approach',width:line.width,flags:STREET_FLAGS.approachSpur});continue;}
   const street=(points,stepped)=>streets.push({points,cls:line.class,role:line.kind==='bridge'?'bridge':'street',width:line.width,flags:stepped?STREET_FLAGS.stepped:0});
-  if(!line.steps?.length){street(line.points,line.kind==='stair');continue;}
+  if(ramps||!line.steps?.length){street(line.points,!ramps&&line.kind==='stair');continue;}
   // A road stepped where it climbs too steeply: one piece per run of stepped or level segments.
   const steps=new Set(line.steps);
   let from=0;
@@ -2255,6 +2267,7 @@ function fillNetwork(spec){
  const bbox=boxOf([pts]);
  const origin=[Math.round((bbox[0]+bbox[2])/2),Math.round((bbox[1]+bbox[3])/2)];
  const chunk=chunkFrom(spec.district,origin,{streets,blocks:[],lots:[],buildings:[]},{kind:()=>'house',storeys:()=>1});
+ streetDetails(chunk,spec.recipe);
  return {chunk,water:[],bridges:[],footprint:[],bbox,people:0,report:{archetype:'network',type:'network',notes:[]}};
 }
 

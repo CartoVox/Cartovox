@@ -87,16 +87,17 @@ function streetJoints(chunk,items){
 
 /** The lamps along a chunk's high and main streets, 24 m apart: [x, y, r, ...] with r
     the pool of light's radius. Chunk-relative. */
-function streetLamps(chunk,visible){
+function streetLamps(chunk,visible,spacing=24){
+ if(!spacing)return new Float32Array();
  const t=chunk.streets,classes=chunk.enums['streets.class'],roles=chunk.enums['streets.role'],out=[];
  for(let i=0;i<t.count;i++){
   if(visible&&!visible('streets',i))continue;
   const cls=classes[t.class[i]],role=roles[t.role[i]];
   if(!['royal','main','town'].includes(cls)||role==='approach')continue;
-  let carry=12;
+  let carry=spacing/2;
   for(let v=t.offsets[i];v+1<t.offsets[i+1];v++){
    const ax=t.coords[2*v],ay=t.coords[2*v+1],bx=t.coords[2*v+2],by=t.coords[2*v+3],L=Math.hypot(bx-ax,by-ay);
-   for(;carry<=L;carry+=24){const f=carry/L;out.push(ax+(bx-ax)*f,ay+(by-ay)*f,cls==='town'?4.5:6);}
+   for(;carry<=L;carry+=spacing){const f=carry/L;out.push(ax+(bx-ax)*f,ay+(by-ay)*f,cls==='town'?4.5:6);}
    carry-=L;
   }
  }
@@ -184,7 +185,11 @@ const OASIS_M=60,DRY_YARD_SHARE=.25;
 
 export function paint(view,styleId,lod,box,extra={}){
  const farming=extra.ctx?.farming||'temperate',desert=farming==='desert';
- const style=climateStyle(styleFor(styleId),farming),chunk=view.chunk,ops=[],art=view.art||(view.art={});
+ const chunk=view.chunk,ops=[],art=view.art||(view.art={});
+ const setting=key=>chunk.extra?.find(([name])=>name===key)?.[2][0];
+ const surface=setting('cobbles'),spacing=setting('lampSpacing'),planting=(setting('yardPlanting')??100)/100;
+ const base=climateStyle(styleFor(styleId),farming);
+ const style=surface==null?base:{...base,road:mix(base.road,surface?base.stone:base.track,.55)};
  const [x0,y0,x1,y1]=box,origin=chunk.origin;
  const items=cls=>{
   const list=query(view,cls,x0,y0,x1,y1);
@@ -283,7 +288,7 @@ export function paint(view,styleId,lod,box,extra={}){
    if(chunk.streets.role[i]===quay)quays.push(i);
    // Widths to the half metre, so a tile strokes a handful of groups.
    const width=Math.max(1,Math.round(chunk.streets.width[i]*2)/2);
-   const paved=PAVED.has(classes[chunk.streets.class[i]])||roles[chunk.streets.role[i]]==='quay'||roles[chunk.streets.role[i]]==='bridge';
+   const paved=surface??(PAVED.has(classes[chunk.streets.class[i]])||roles[chunk.streets.role[i]]==='quay'||roles[chunk.streets.role[i]]==='bridge');
    const key=`${width}|${isMajor?1:0}|${paved?1:0}`;
    (groups.get(key)||groups.set(key,{width,isMajor,paved,list:[]}).get(key)).list.push(i);
   }
@@ -335,8 +340,13 @@ export function paint(view,styleId,lod,box,extra={}){
    }
   }
   // By night the lamps of the town's main streets, a pool of light every 24 m.
+  if(spacing&&close&&!style.night){
+   if(!art.lamps)art.lamps=streetLamps(chunk,extra.visible,spacing);
+   if(art.lamps.length)ops.push({layer:LAYERS.symbols,kind:'circles',fill:style.stone,stroke:style.ink,width:.18,minPx:.6,
+    source:{points:art.lamps.map((v,k)=>k%3===2?.45:v),origin}});
+  }
   if(style.night&&!overview){
-   if(!art.lamps)art.lamps=streetLamps(chunk,extra.visible);
+   if(!art.lamps)art.lamps=streetLamps(chunk,extra.visible,spacing);
    if(art.lamps.length){
     // Sample the same smooth radial gradient for canvas, SVG and PDF.
     // Place the boundaries halfway between samples. Account for the
@@ -357,7 +367,7 @@ export function paint(view,styleId,lod,box,extra={}){
   }
   // From afar the high roads are strings of their lamps.
   else if(style.night&&network){
-   if(!art.lamps)art.lamps=streetLamps(chunk,extra.visible);
+   if(!art.lamps)art.lamps=streetLamps(chunk,extra.visible,spacing);
    if(art.lamps.length)ops.push({layer:LAYERS.symbols,kind:'circles',fill:style.night.lamp,alpha:1,minPx:2.4,source:{points:art.lamps.map((v,k)=>k%3===2?.5:v),origin}});
   }
   if(full){
@@ -375,7 +385,7 @@ export function paint(view,styleId,lod,box,extra={}){
  if(close&&buildings.length)ops.push(...paintBuildings(view,buildings,style,lod,extra.ctx||{climate:'temperate'},extra.mpp));
  if(close){
   // A tree in the yard behind some of the houses: most of the gentry's, few of the rows'.
-  if(!art.yards)art.yards=desert?oasisYards(yardTrees(chunk),origin,extra.field):yardTrees(chunk);
+  if(!art.yards)art.yards=desert?oasisYards(yardTrees(chunk,planting),origin,extra.field):yardTrees(chunk,planting);
   const y=art.yards,inBox=[];
   for(let k=0;k<y.length;k+=3){
    const x=y[k]+origin[0],yy=y[k+1]+origin[1];
