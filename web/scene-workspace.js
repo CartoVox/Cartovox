@@ -500,8 +500,12 @@ window.AtlasSceneWorkspace = {init() {
       return clone.textContent.trim().replace(/\s+/g,' ');
     };
     for (const element of editor.querySelectorAll('summary,label,button')) {
-      if (finder.contains(element) || element.closest('[hidden],.hidden') || (element.closest('summary') !== null && element.tagName !== 'SUMMARY')) continue;
-      const name = text(element);
+      // A folded dock is opened by a result. A conditional field inside it
+      // still has to be available for the current tool and selection.
+      const hidden = element.closest('[hidden],.hidden');
+      if (hidden && hidden !== inspector && hidden.id !== 'scene-task-sidebar') continue;
+      if (finder.contains(element) || (element.closest('summary') && element.tagName !== 'SUMMARY')) continue;
+      const name = element.matches('[data-scene-mode]') ? element.title : text(element);
       // A control in the inspector is under its tab there, not under a task.
       const panel = element.closest('[data-scene-inspector-panel]')?.dataset.sceneInspectorPanel;
       const task = panel ? `${t('Inspector')} · ${t(panelSpecs.find(row => row[0] === panel)?.[1] || panel)}`
