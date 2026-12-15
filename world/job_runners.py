@@ -185,6 +185,51 @@ def compose_config(spec: GenerationSpec, out_dir: str,
     return cfg, resolved_brief, brief_messages, preset_name
 
 
+def effective_grid(spec: GenerationSpec, cfg: PlanetConfig,
+                   log: Callable[[str], None] = lambda _line: None) -> tuple[PlanetConfig, dict]:
+    """Resolve the simulation grid once, in build order, including an admitted Fit."""
+    from .generation_quality import enforce_studio_quality
+    from .low_memory import resolve as resolve_memory, validate_run
+
+    # Reseeds already carry the effective grid and solver budgets. Applying
+    # Quick again would shrink the saved grid a second time.
+    quality_adjustments = {}
+    if not spec.resolved_config:
+        cfg, quality_adjustments = enforce_studio_quality(
+            cfg, tier=spec.tier)
+    validate_run(spec.memory_profile, tier=spec.tier, atlas=spec.atlas)
+    cfg, memory_adjustments = resolve_memory(cfg, spec.memory_profile)
+    quality_adjustments.update(memory_adjustments)
+    if (spec.terrain_preparation or {}).get("rebuild_grid"):
+        rows, columns = spec.terrain_preparation["rebuild_grid"]
+        cfg = dataclasses.replace(cfg, width=columns, height=rows)
+        for name in ("width", "height"):
+            quality_adjustments.pop(name, None)
+        log(f"[import] keeping the rebuild map's native {columns}×{rows} simulation grid")
+    if spec.fit_grid:
+        columns, rows = (int(value) for value in spec.fit_grid)
+        cfg = dataclasses.replace(cfg, width=columns, height=rows)
+        for name in ("width", "height"):
+            quality_adjustments.pop(name, None)
+        log(f"[fit] fit-to-memory grid {columns}×{rows}")
+    return cfg, quality_adjustments
+
+
+def materialise_brief_ground(spec: GenerationSpec, resolved_brief: Mapping[str, Any] | None,
+                             out_dir: str, log: Callable[[str], None] = lambda _line: None) -> None:
+    """Install the same initial area and mountain edits for the candidate and build."""
+    if resolved_brief:
+        from .thesis_places import materialise_places
+        materialise_places(out_dir, resolved_brief)
+        if spec.terrain_preparation is None:
+            # Mountains marked in Create become the new world's guide record
+            # (world/mountain_guide.py); an import marks its own on its guide
+            # page.
+            from .mountain_guide import materialise as materialise_mountains
+            if materialise_mountains(out_dir, resolved_brief):
+                log("[brief] the mountains marked on the sheet are the world's mountain guide")
+
+
 def write_terrain_files(out_dir: str, spec: GenerationSpec) -> None:
     """An imported map's files beside the world, as its build reads them.
 
@@ -281,7 +326,6 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
 
 def _build_generation(handle: JobHandle, spec: GenerationSpec) -> None:
     from generate import build_world
-    from .generation_quality import enforce_studio_quality
     from .manager import delete_world, rebuild_index, register_world
     from .manifest import ensure_manifest
 
@@ -302,28 +346,7 @@ def _build_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         os.makedirs(out_dir, exist_ok=True)
         atomic_write_json(os.path.join(out_dir, ROSTER_FILE),
                           dict(spec.nation_brief))
-    # Reseeds already carry the effective grid and solver budgets. Applying
-    # Quick again would shrink the saved grid a second time.
-    quality_adjustments = {}
-    if not spec.resolved_config:
-        cfg, quality_adjustments = enforce_studio_quality(
-            cfg, tier=spec.tier)
-    from .low_memory import resolve as resolve_memory, validate_run
-    validate_run(spec.memory_profile, tier=spec.tier, atlas=atlas)
-    cfg, memory_adjustments = resolve_memory(cfg, spec.memory_profile)
-    quality_adjustments.update(memory_adjustments)
-    if (terrain_preparation or {}).get("rebuild_grid"):
-        rows, columns = terrain_preparation["rebuild_grid"]
-        cfg = dataclasses.replace(cfg, width=columns, height=rows)
-        for name in ("width", "height"):
-            quality_adjustments.pop(name, None)
-        handle.log(f"[import] keeping the rebuild map's native {columns}×{rows} simulation grid")
-    if spec.fit_grid:
-        columns, rows = (int(value) for value in spec.fit_grid)
-        cfg = dataclasses.replace(cfg, width=columns, height=rows)
-        for name in ("width", "height"):
-            quality_adjustments.pop(name, None)
-        handle.log(f"[fit] fit-to-memory grid {columns}×{rows}")
+    cfg, quality_adjustments = effective_grid(spec, cfg, handle.log)
     # This is a renderer policy shared by relief and illustrated sheets, so it
     # remains meaningful when the atlas itself is disabled.
     cfg = dataclasses.replace(
@@ -369,16 +392,7 @@ def _build_generation(handle: JobHandle, spec: GenerationSpec) -> None:
     save_presentation(out_dir, presentation)
     if resolved_brief:
         save_world_brief(out_dir, resolved_brief)
-        from .thesis_places import materialise_places
-        materialise_places(out_dir, resolved_brief)
-        if terrain_preparation is None:
-            # Mountains marked in Create become the new world's guide record
-            # (world/mountain_guide.py); an import marks its own on its guide
-            # page.
-            from .mountain_guide import materialise as materialise_mountains
-            if materialise_mountains(out_dir, resolved_brief):
-                handle.log("[brief] the mountains marked on the sheet are the world's "
-                           "mountain guide")
+        materialise_brief_ground(spec, resolved_brief, out_dir, handle.log)
     ensure_manifest(out_dir, world_id=world_id, seed=seed,
                     preset=preset_name,
                     name=spec.world_name or f"World {seed}",

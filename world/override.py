@@ -1620,14 +1620,8 @@ def name_drafts(ctx: SimpleNamespace):
     return ctx.draft_memo
 
 
-def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
-    """The ground: tectonics through resources, crops, natural regions and aquifers.
-
-    Nothing here reads what a world's peoples are made of -- the Peoples
-    settings, the realm roster, the towns and borders an author drew, the
-    settlement, road and realm edits -- so a rebuild that changes only those
-    can start after it (:data:`world.stage_checkpoint.CIVILISATION_FIELDS`).
-    """
+def prepare_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
+    """Run through coastal erosion in the build's frame, before river grading."""
     from .region_briefs import terrain_operations as _region_terrain
     cfg, grid, out_dir, seed = ctx.cfg, ctx.grid, ctx.out_dir, ctx.seed
     step, prog = ctx.step, ctx.prog
@@ -1637,7 +1631,6 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
 
     rng = np.random.default_rng(seed)
     generation = bool(getattr(ctx, "generation", False))
-    emit_preview = getattr(ctx, "emit_preview", None) or (lambda *_a, **_k: None)
 
     # 1. Tectonics Base
     step("tectonics: plates, cratons, boundaries, orogeny", phase="tectonics")
@@ -1807,23 +1800,40 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         step(f"  coastal erosion: {coastal_erosion_report['cells_eroded']} shore "
              f"cells cut back ({coastal_erosion_report['km2_lost']:,.0f} km²), "
              f"{coastal_erosion_report['cliff_cells']} cliffs", phase="tectonics")
+    return SimpleNamespace(
+        tec=tec, elev=elev, land=land, terrain_import=terrain_import, author_ground=None,
+        observations=observations, observed_levels=observed_levels, frame_record=frame_record,
+        seam_shift=seam_shift, coastal_erosion_report=coastal_erosion_report)
+
+
+def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
+    """The ground: tectonics through resources, crops, natural regions and aquifers.
+
+    Nothing here reads what a world's peoples are made of -- the Peoples
+    settings, the realm roster, the towns and borders an author drew, the
+    settlement, road and realm edits -- so a rebuild that changes only those
+    can start after it (:data:`world.stage_checkpoint.CIVILISATION_FIELDS`).
+    """
+    point = prepare_terrain(ctx)
+    cfg, grid, step, out_dir = ctx.cfg, ctx.grid, ctx.step, ctx.out_dir
+    elev, land, terrain_import = point.elev, point.land, point.terrain_import
+    emit_preview = getattr(ctx, "emit_preview", None) or (lambda *_a, **_k: None)
     # Rivers an import brought (a drawing, a map, a river guide) carry their
     # water: the ground under each is graded toward the coast it reaches, and
     # a river guide's lakes are cut to their drawn extent (world/river_guide.py).
     # Ground the author asked for as supplied is not touched.
-    author_ground = None
     if terrain_import is not None:
         from . import river_guide
         from .terrain_import import ground_as_supplied
-        author_lines = river_guide.author_lines(overrides_data.get("feature_removals", []))
+        author_lines = river_guide.author_lines(ctx.overrides_data.get("feature_removals", []))
         author_guide = river_guide.guide_from_recipe(out_dir)
         if (author_lines or author_guide) and not ground_as_supplied(cfg):
             graded, shaped = river_guide.shape_ground(
                 grid, elev, land, author_lines, author_guide,
                 lake_depth_m=float(cfg.lake_min_depth_m) + 5.0)
             elev = np.asarray(graded, dtype=np.asarray(elev).dtype)
-            tec.elevation = elev
-            author_ground = SimpleNamespace(
+            point.tec.elevation = point.elev = elev
+            point.author_ground = SimpleNamespace(
                 lines=author_lines, guide=author_guide, report=shaped,
                 lakes=river_guide.lake_mask(author_guide, grid.w, grid.h) & np.asarray(land, dtype=bool))
             step(f"  author rivers: {shaped['networks']} network"
@@ -1838,15 +1848,16 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     emit_preview("relief", grid=grid, elevation=elev, land=land)
 
     from . import stage_points
-    point = SimpleNamespace(
-        tec=tec, elev=elev, land=land, terrain_import=terrain_import, author_ground=author_ground,
-        observations=observations, observed_levels=observed_levels, frame_record=frame_record,
-        seam_shift=seam_shift, coastal_erosion_report=coastal_erosion_report)
     stage_points.capture(ctx, "tec", point)
     return _sculpt_ground(ctx, point)
 
 
 def _sculpt_ground(ctx, point):
+    return _simulate_water(ctx, apply_ground_edits(ctx, point))
+
+
+def apply_ground_edits(ctx, point):
+    """Apply the initial brief or saved edits once, stopping before climate."""
     from .region_briefs import terrain_operations as _region_terrain
     cfg, grid, out_dir, step = ctx.cfg, ctx.grid, ctx.out_dir, ctx.step
     overrides_data, terrain_protection = ctx.overrides_data, ctx.terrain_protection
@@ -1941,7 +1952,7 @@ def _sculpt_ground(ctx, point):
     point.elev, point.land = elev, land
     point.region_briefs, point.nudges = region_briefs, nudges
     point.sculpt_layer, point.wear_protection, point.kept_ground = sculpt_layer, wear_protection, kept_ground
-    return _simulate_water(ctx, point)
+    return point
 
 
 def _simulate_water(ctx, point):
