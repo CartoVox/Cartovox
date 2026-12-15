@@ -42,3 +42,17 @@ def test_invalid_catalogue_entries():
         materials.validate(dict(materials.catalogue()['wall.ashlar'], period_m=0))
     with pytest.raises(ValueError):
         scene_kit.validate(dict(scene_kit.prop('brazier'), light=dict(scene_kit.prop('brazier')['light'], dim_ft=1)))
+
+
+def test_worker_materials_match_the_frozen_catalogue_and_look_keys():
+    result = subprocess.run(['node', '--input-type=module', '-e', """
+      import './web/materials/register.js';
+      import {styleFor} from './web/cartovox-city-art-styles.js';
+      const rows=globalThis.CartoVoxMaterials.list();
+      for(const row of rows){
+        const key=row.colours.base.split('.')[1];
+        if(!styleFor('plan')[key])throw Error(row.id+': '+key);
+      }
+      console.log(JSON.stringify(rows));
+    """], capture_output=True, check=True, text=True)
+    assert json.loads(result.stdout) == list(materials.catalogue().values())
