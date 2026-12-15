@@ -44,7 +44,8 @@ def status(page, prefix, timeout=120000):
 
 
 def tiles_settled(page):
-    page.wait_for_function(f'{BUILDER}.view.cache.size>0 && {BUILDER}.view.pending.size===0'
+    # Street names update the overlay without invalidating tile bitmaps.
+    page.wait_for_function(f'!{BUILDER}.state.naming && {BUILDER}.view.cache.size>0 && {BUILDER}.view.pending.size===0'
                            f' && !{BUILDER}.view.frameQueued && !{BUILDER}.view.gesturing', timeout=60000)
 
 

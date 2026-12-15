@@ -224,9 +224,11 @@ def test_a_world_city_grown_to_more_people_is_named_wholly_in_its_tongue(atlas_p
     page.locator('#city-target-apply').click()
     page.wait_for_function(f'!{BUILDER}.editor.busy && !{BUILDER}.state.busy && !/…$/.test(document.getElementById("city-status").textContent)',
                            timeout=240000)
+    # The first pass names landmarks. Street names can still be arriving
+    # on the overlay after the last district bitmap has been painted.
+    tiles_settled(page)
     said = page.locator('#city-status').inner_text()
     assert said == 'Plan for 150,000 people.', said
-    tiles_settled(page)
     # The grown city is shown as it stands now: the growth view stays on its last era
     # (no district masked as built later), and the form's Population says its people.
     page.wait_for_function(f'{BUILDER}.panels.growth && {BUILDER}.panels.step === {BUILDER}.panels.growth.steps.length - 1')
