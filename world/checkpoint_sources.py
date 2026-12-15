@@ -27,8 +27,16 @@ FIRST_USE = {
     "world.climate": "clim", "world.glaciation": "glacial",
     "world.hydrology": "hyd", "world.tides": "hyd", "world.settled_water": "hyd",
     "world.channel_wander": "hyd", "world.river_course": "hyd", "world.surface": "surface",
+    # A flat river overlay cannot affect the globe's pre-water solvers.
+    "world.flat_atlas": "hyd", "world.flat_relief_tiles": "hyd",
     "world.resources": "resources", "world.civilization": "civ",
     "world.fantasy": "fant", "world.settlement": "settle",
+}
+FIRST_SYMBOL_USE = {
+    ("world.map_tiles", "_drawn_parts"): "hyd",
+    # Release notes and epoch declarations are publication metadata. Stage
+    # keys bind the effective ground epoch separately in _prefix_code.
+    ("world.build_stamp", "<init>"): "resources",
 }
 BOUNDARIES = {"terrain": ("tec", "clim", "glacial", "hyd", "surface", "resources"),
               "simulation": ("civ", "fant", "settle")}
@@ -234,7 +242,7 @@ class _Closure:
         stages = BOUNDARIES[family]
         groups = {stage: hashlib.sha256() for stage in stages}
         for (module, symbol), content in sorted(self.pieces.items()):
-            first = FIRST_USE.get(module, stages[0])
+            first = FIRST_SYMBOL_USE.get((module, symbol), FIRST_USE.get(module, stages[0]))
             if first not in groups:
                 if family == "terrain":
                     continue  # a peoples solver reached through a shared import

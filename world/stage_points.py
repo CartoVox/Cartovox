@@ -69,13 +69,16 @@ def _prefix_code(code, stage):
     from .build_stamp import ground_epoch
     from .checkpoint_sources import prefix
 
-    if not code.startswith("ground-epoch-v1:"):
+    if code.startswith("stage-source-v1:terrain:"):
+        since, runtime = ground_epoch(), prefix(code, stage)
+    elif code.startswith("ground-epoch-v1:"):
+        _, epoch, runtime = code.split(":", 2)
+        since = int(epoch)
+    else:
         return prefix(code, stage)
-    marker, epoch, runtime = code.split(":", 2)
-    since = int(epoch)
     while since in FIRST_CHANGED_STAGE and cp.STAGES.index(stage) < cp.STAGES.index(FIRST_CHANGED_STAGE[since]):
         since = ground_epoch(since - 1)
-    return f"{marker}:{since}:{runtime}"
+    return f"ground-epoch-v1:{since}:{runtime}"
 
 
 def _key(ctx, stage, inputs):

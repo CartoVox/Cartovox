@@ -161,11 +161,13 @@ def test_only_ground_from_another_build_turns_a_missing_attribute_into_a_whole_r
     assert _ground_fell_short(checkpoint.CheckpointMiss("Climate.x"), None)
 
 
-def test_installed_river_epoch_keeps_the_ice_but_retires_water(installed, monkeypatch):
+@pytest.mark.parametrize("source", [False, True])
+def test_river_epoch_keeps_the_ice_but_retires_water(installed, monkeypatch, source):
     from world import stage_points
 
     def keys():
-        code = fresh_ground_identity()
+        code = ("stage-source-v1:terrain:1.2.1:" + "a" * (6 * 64) + ":runtime-v1:cpu"
+                if source else fresh_ground_identity())
         return {s: stage_points._prefix_code(code, s) for s in ("tec", "clim", "glacial", "hyd", "surface")}
 
     river = 243
