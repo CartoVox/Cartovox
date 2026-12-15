@@ -52,11 +52,11 @@ def paint(page, opener):
     return redo.value.json()['candidate_shape']
 
 
-@pytest.mark.parametrize('kind', ['flat', 'torus'])
+@pytest.mark.parametrize('kind', ['flat', 'torus', 'ringworld'])
 def test_shape_sheet_build_and_reopen(atlas_page, atlas_server, workshop_grid, kind):
     page = atlas_page.page
     open_library_shape(page, kind)
-    dialog = page.locator('#torus-dialog' if kind == 'torus' else '#flat-world-dialog')
+    dialog = page.locator('#flat-world-dialog' if kind == 'flat' else f'#{kind}-dialog')
     ring_step(dialog, 'candidates')
     dialog.locator('[name=seed]').fill('611')
     dialog.get_by_role('button', name='Find candidates', exact=True).click()
@@ -121,3 +121,34 @@ def test_shape_back_of_disc_keeps_original_host(atlas_page, atlas_server, worksh
     atlas_page.reload()
     page.locator(f'#archive-grid button.card-media-open[data-world-id="{saved.parent.name}"]').click()
     page.wait_for_function(ready, timeout=90000)
+
+
+@pytest.mark.viewports('desktop', reason='Serial two-floor build. Belt interactions run at every desktop size.')
+def test_shape_one_system_band(atlas_page, atlas_server, workshop_grid):
+    page = atlas_page.page
+    open_library_shape(page, 'ringworld')
+    dialog = page.locator('#ringworld-dialog')
+    dialog.locator('[name=ring_arrangement]').select_option('system')
+    dialog.locator('[name=system_ring_count]').select_option('2')
+    dialog.locator('.ring-system-tab').first.click()
+    ring_step(dialog, 'candidates')
+    dialog.locator('[name=seed]').fill('611')
+    dialog.get_by_role('button', name='Find candidates', exact=True).click()
+    cards = dialog.locator('.ringworld-cards article')
+    cards.nth(2).wait_for(timeout=120000)
+    cards.first.get_by_role('button', name='Select', exact=True).click()
+    record = paint(page, dialog.locator('.workshop-shape'))
+    dialog.locator('.ring-system-tab').nth(1).click()
+    dialog.locator('[name=seed]').fill('202')
+    dialog.locator('.ring-system-tab').first.click()
+    expect(dialog.locator('.ringworld-inspect')).to_contain_text('Edited')
+    ring_step(dialog, 'build')
+    with page.expect_response(lambda r: r.url.endswith('/api/flat-world/build')
+                              and not r.request.post_data_json.get('estimate_only')) as started:
+        dialog.get_by_role('button', name='Build ring system').click()
+    assert started.value.ok, started.value.text()
+    assert started.value.request.post_data_json['workshop_shapes'] == {record['frame']['band']: record}
+    page.locator('#generation-modal.is-revealed #btn-view-generated-world').wait_for(timeout=240000)
+    floor, = list(atlas_server.world_dir.parent.glob('*/rings/*/workshop_shape.json'))
+    assert floor.parent.name == record['frame']['band']
+    assert len(list(floor.parent.parent.glob('*/flat_world.npz'))) == 2

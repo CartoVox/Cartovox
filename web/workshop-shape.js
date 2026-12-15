@@ -2,7 +2,15 @@
    keyboard and the pointer commit signed integer metres. */
 (function (root) {
   'use strict';
-  const key = card => JSON.stringify(['workshop',card]);
+  function key(card) {
+    if (!card.system) return JSON.stringify(['workshop',card]);
+    const {rings,clock,star,habitat_mode,planet}=card.system;
+    const floor=rings.find(row=>row.id===card.band);
+    const orbits=rings.map(row=>[row.id,row.plane,row.radius_km,row.width_km,row.tilt_deg,
+      row.settings.ring_radius_km,row.settings.flat_height_km]);
+    return JSON.stringify([card.workshop,card.band,floor.seed,floor.detail,floor.settings,star,clock,
+      habitat_mode,orbits,planet?.radius_km,planet?.day_length_hours]);
+  }
   const saved = card => root.AtlasWorkshopRows?.()?.find(row => row.key === key(card));
   function accepted(card) {
     const row = saved(card);
@@ -155,6 +163,7 @@
           }
         }
         const band=frame().scale ? (Math.abs(y)<h/4?t('Outer wall'):t('Inner wall'))
+          : frame().geometry==='ringworld' ? format(h/2-Math.abs(y))+' km'
           : format(Math.abs(Math.hypot(x,y)-view.reading.path))+' km';
         el('picked-area').textContent=band+' · '+names[Math.min(2,Math.floor(light/Math.max(1,count)/85))];
       },

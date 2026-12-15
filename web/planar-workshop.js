@@ -168,7 +168,7 @@
 
   /* ``onRender`` hears the candidates and the selected one each time the
      list is drawn (the ringworld's stage wears the chosen one's relief). */
-  function attach({edit, ring, torus, form, dialog, results, brief, footer, close, submit, batch, status, payload, candidatePayload, onRender, onSelect, varyLand}) {
+  function attach({edit, ring, torus, form, dialog, results, brief, footer, close, submit, batch, status, payload, shapeBand, candidatePayload, onRender, onSelect, varyLand}) {
     const kind = KINDS[torus ? 'torus' : ring ? 'ring' : 'flat'];
     const readCandidatePayload = candidatePayload || payload;
     // A ringworld or a doughnut is built once and its workshop closed.
@@ -204,10 +204,17 @@
     let selected = null;
     const shape = window.AtlasWorkshopShape;
     function shapeCard() {
-      const {settings,detail}=payload();
-      return {workshop:torus ? 'torus' : 'flat',seed:selected.seed,settings,detail};
+      const body=payload();
+      if (body.kind==='ring_system') {
+        const band=shapeBand();
+        const floor=body.rings.find(row=>row.id===band);
+        floor.seed=selected.seed;
+        return {workshop:'ring_system',band,system:body};
+      }
+      const {settings,detail}=body;
+      return {workshop:body.kind || 'flat',seed:selected.seed,settings,detail};
     }
-    const editable = () => selected && !edit && !ring;
+    const editable = () => selected && !edit && shape;
     const applied = () => editable() && shape.accepted(shapeCard());
     let nextSeed;
     let searchLand;
@@ -292,12 +299,12 @@
       chosen.textContent = edit ? '' : selected ? t('Selected seed {seed}', {seed: selected.seed}) + (applied() ? ' · '+t('Edited') : '') : t('Build directly or choose a candidate.');
     }
 
-    function openMap(row, opener) {
+    function openMap(row, opener, edited) {
       const viewer = element('dialog');
       viewer.className = 'planar-map-viewer';
       const heading = element('h2');
       heading.id = dialog.id + '-candidate-heading';
-      heading.textContent = t('Seed {seed}', {seed: row.seed}) + ' · ' + view.selectedOptions[0].textContent;
+      heading.textContent = t('Seed {seed}', {seed: row.seed}) + ' · ' + (edited ? t('Edited') : view.selectedOptions[0].textContent);
       viewer.setAttribute('aria-labelledby', heading.id);
       const header = element('header');
       header.className = 'panel-title-row';
@@ -334,7 +341,7 @@
         stage.scrollTop = cy * stage.scrollHeight - stage.clientHeight / 2;
       }
       image.addEventListener('load', resize);
-      image.src = row[view.value];
+      image.src = edited?.picture || row[view.value];
       viewer.append(header, tools, stage);
       document.body.append(viewer);
       viewer.showModal();
@@ -351,7 +358,7 @@
     }
 
     function mapButton(row, origin) {
-      const opener = button('', () => openMap(row, opener));
+      const opener = button('', () => openMap(row, opener, origin==='inspect' && applied()));
       opener.className = 'planar-preview-button';
       opener.title = t('Open the map to inspect its terrain at a larger scale.');
       opener.dataset.control = origin + row.seed;
@@ -528,7 +535,14 @@
       const body = payload();
       const isSystem = body.kind === 'ring_system';
       if (selected && !isSystem) body.seed = selected.seed;
-      if (applied()) body.workshop_shape=applied().accepted;
+      if (isSystem && !edit) {
+        const edits={};
+        for (const {id:band} of body.rings) {
+          const row=shape.accepted({workshop:'ring_system',band,system:body});
+          if (row) edits[band]=row.accepted;
+        }
+        if (Object.keys(edits).length) body.workshop_shapes=edits;
+      } else if (applied()) body.workshop_shape=applied().accepted;
       building = true;
       brief.inert = true;
       results.inert = true;

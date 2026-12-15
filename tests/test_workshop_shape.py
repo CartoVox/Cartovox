@@ -185,3 +185,44 @@ def test_torus_corner_bridge_winding_and_turn(tmp_path, tube):
     assert Replay(b, [dict(op, turn_udeg=0)]).land.sum() == b.grid.w
     cut = Replay(b, [paint([metres(b, 0, 4), metres(b, 4, 4)], -300)])
     assert not winds(cut.land, b.width, b.height)
+
+
+@pytest.mark.parametrize('kind', ['ringworld','floor'])
+def test_floor_and_strip_keep_both_rims(tmp_path, monkeypatch, kind):
+    from world.workshop_replay import Replay
+    monkeypatch.setattr(paths, 'worlds_root', lambda: tmp_path)
+    cfg = replace(config(tmp_path, kind), ring_edge_treatment='spillways')
+    b = ws.prepare(ws.Workshop('ringworld', cfg, 'fixture'))
+    assert b.wrap_x and not b.wrap_y and not b.mutable[[0,-1]].any()
+    y = b.grid.h//2
+    with pytest.raises(Conflict, match='held'):
+        Replay(b, [paint([metres(b, 0, 2)])])
+    path = [metres(b, y, -2), metres(b, y, 1)]
+    changed = Replay(b, [paint(path), paint(path, -500)])
+    assert not changed.land[y, [0,-1]].any()
+    np.testing.assert_array_equal(changed.z[~b.mutable], b.z[~b.mutable])
+
+
+@pytest.mark.parametrize('paired', [True, False])
+def test_system_band_identity_and_lighting(monkeypatch, paired):
+    from world import ring_system
+    from tests.test_planet_ring import request
+    from tests.test_ring_system import _small_ring_cfg
+    monkeypatch.setattr(ring_system, 'build_ring_config', _small_ring_cfg)
+    system = ring_system.validate_system(request() if paired else ring_system.preset_spec('coplanar', 2))
+    band = system['rings'][0]['id']
+    spec = ws.system_band(system, band)
+    assert spec.band == band
+    assert spec.lighting or not paired
+    b = ws.prepare(spec)
+    view = ws.render(b, None, [])
+    assert view.frame['band'] == band and view.reading.summary['texture']
+    draft = dict(version=1, source=spec.source, frame=b.frame, operations=[paint([[0, 0]])])
+    record = ws.accept(draft, spec.source, 2)
+    ws.validate_bands(system, {band:record})
+    other = 'planet' if paired else system['rings'][1]['id']
+    with pytest.raises(Conflict, match='source'):
+        ws.validate_bands(system, {other:record})
+    system['rings'][0]['seed'] += 1
+    with pytest.raises(Conflict, match='source'):
+        ws.validate_bands(system, {band:record})

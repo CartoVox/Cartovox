@@ -484,6 +484,20 @@ def rim_height(cfg):
     return cfg.ring_rim_height_m
 
 
+def editable_floor(grid, cfg):
+    """Keep wall, reserved channel, spillways and sediment fans in their rim."""
+    height = rim_height(cfg)
+    wall = wall_width_share(cfg.ring_air_holder)*grid.height_km if height else 0.
+    inset = (grid.height_km-grid.cell_km)/2 - np.abs(grid.y2d_km) - wall
+    sea = max(grid.cell_km, grid.height_km*cfg.ring_rim_sea_percent/100) if cfg.ring_rim_sea_percent else 0.
+    protected = sea
+    if cfg.ring_edge_treatment != 'natural':
+        protected += math.ceil(wall/grid.cell_km)*grid.cell_km-wall + max(3*grid.cell_km, .08*grid.height_km)
+    if cfg.ring_spill_mountains and height:
+        protected = max(protected, 2*max(2*grid.cell_km, .05*grid.height_km))
+    return inset > protected
+
+
 def finish_rims(grid, cfg, elevation, coast_noise):
     """Shape the two physical ends while keeping the longitudinal seam open."""
     wall = wall_profile(grid, cfg.ring_air_holder)

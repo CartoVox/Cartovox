@@ -1522,6 +1522,7 @@ def _stamp_ring_name_in_summary(ring_out_dir: str, ring_name: str) -> None:
 
 
 def build_system(system: Mapping[str, Any], out_dir: str, *,
+                 workshop_shapes: Mapping[str, Any] | None = None,
                  memory_profile: str = "standard",
                  log_callback: Callable[[str], None] | None = None,
                  progress_callback: Callable[[float, Any], None] | None = None,
@@ -1539,6 +1540,9 @@ def build_system(system: Mapping[str, Any], out_dir: str, *,
         if log_callback is not None:
             log_callback(line)
 
+    if workshop_shapes:
+        from .workshop_shape import validate_bands
+        validate_bands(system, workshop_shapes)
     persisted = copy.deepcopy(dict(system))
     os.makedirs(os.path.join(out_dir, RINGS_DIR), exist_ok=True)
     save_system(out_dir, persisted)
@@ -1575,6 +1579,9 @@ def build_system(system: Mapping[str, Any], out_dir: str, *,
         say(f"[ring {index + 1}/{total}] {ring['name']} ({rid}, {ring['detail']}, seed {ring['seed']})")
 
         ring_cfg, _adjustments = build_ring_config(ring, ring_out, memory_profile=memory_profile)
+        if workshop_shapes and rid in workshop_shapes:
+            from .workshop_shape import install
+            install(ring_out, {'sheet': workshop_shapes[rid]})
         _seed_ring_name(ring_out, ring["name"])
         if planet and persisted["habitat_mode"] == "outside":
             place_elevators(ring_out, persisted)

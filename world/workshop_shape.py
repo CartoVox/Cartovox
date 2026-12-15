@@ -67,6 +67,11 @@ def disc_spec(folder, world_id, face):
 def recipe(card, root):
     from studio_routes.flat_worlds import generate_body
     kind = card['workshop']
+    if kind == 'ring_system':
+        from .ring_system import validate_system
+        from .low_memory import normalize
+        return system_band(validate_system(card['system']), card['band'],
+                           normalize(card['system'].get('memory_profile')))
     if kind == 'disc':
         from studio_routes.request import resolve_world_directory
         folder, problem = resolve_world_directory(root, str(card['host']))
@@ -206,7 +211,10 @@ class Frame:
             self.wrap_x, self.wrap_y = grid.wraps, grid.wraps_y
             self.inside = grid.inside
             self.mutable = self.inside.copy()
-            if not self.wrap_x:
+            if grid.edge == 'ring':
+                from .ringworld import editable_floor
+                self.mutable &= editable_floor(grid, cfg)
+            elif not self.wrap_x:
                 from .flat_tectonics import edge_distance_km
                 self.mutable &= edge_distance_km(grid) >= 1.5 * grid.cell_km
         self.cell = self.height/self.rows
@@ -334,7 +342,13 @@ def render(base, history, parsed):
 def apply_sheet(cfg, ground, record):
     from .workshop_replay import Replay
     kind = {"ring": "ringworld", "torus": "torus"}.get(cfg.flat_edge, "flat")
-    spec = Workshop(kind, cfg, record['source'])
+    band = None
+    if kind == 'ringworld':
+        from .ring_system import system_for_ring_dir
+        parent = system_for_ring_dir(cfg.out_dir)
+        if parent:
+            band = parent[2]['id']
+    spec = Workshop(kind, cfg, record['source'], band=band)
     base = Frame(spec, ground, ground.grid)
     if record['frame'] != base.frame:
         raise Conflict('frame')
@@ -425,3 +439,38 @@ def apply_disc(ctx, point, records):
     point.shape = SimpleNamespace(mask=changed, land=point.land, lines=[],
                                   report=dict(digest=digest(records), faces=reports),
                                   consumed={digest(n) for n in point.nudges})
+
+
+def band_identity(system, band):
+    """Sibling orbits affect this floor's light. Their terrain seeds do not."""
+    ring = next((row for row in system['rings'] if row['id'] == band), None)
+    if not ring:
+        raise Conflict('source')
+    orbits = [[r[k] for k in ('id', 'plane', 'radius_km', 'width_km')] for r in system['rings']]
+    planet = system.get('planet', {})
+    return digest([band, ring['seed'], ring['detail'], ring['settings'], orbits,
+                   system['star'], system['clock'], system.get('habitat_mode'),
+                   [planet.get(k) for k in ('radius_km', 'day_length_hours', 'year_length_days')]])
+
+
+def system_band(system, band, profile='standard'):
+    from . import ring_system as rings
+    source = band_identity(system, band)
+    ring = rings.resolve_ring(system, band)
+    # Use the same on-disk parent context as build_system. In particular a
+    # planet + ring shares an orbital year and has its own irradiance model.
+    with tempfile.TemporaryDirectory(prefix='cvx-shape-band-') as root:
+        rings.save_system(root, system)
+        folder = str(Path(root)/rings.RINGS_DIR/ring['id'])
+        cfg, _ = rings.build_ring_config(ring, folder, memory_profile=profile)
+        lighting = rings.lighting_context_for_ring_dir(folder)
+    return Workshop('ringworld', cfg, source, band=band, lighting=lighting)
+
+
+def validate_bands(system, records):
+    if not isinstance(records, dict) or not records or len(records) > len(system['rings']):
+        raise Conflict('source')
+    for band, record in records.items():
+        validate(record, band_identity(system, band))
+        if record['frame']['band'] != band:
+            raise Conflict('source')

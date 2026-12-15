@@ -1722,7 +1722,9 @@
     const status = element('p');
     status.className = 'ring-steps-status';
     const workshop = window.AtlasPlanarWorkshop.attach({edit: source?.edit, ring: true, dialog, form, results, brief, footer,
-      close, submit, batch, status, payload, candidatePayload: singleRingPayload, varyLand, onSelect: applyCandidateLand, onRender: ({selected, candidates}) => {
+      close, submit, batch, status, payload,
+      shapeBand: () => paired() ? 'ring-1' : systemRings[activeRingIndex]?.id,
+      candidatePayload: singleRingPayload, varyLand, onSelect: applyCandidateLand, onRender: ({selected, candidates}) => {
         // The band wears the chosen candidate, or the first one found.
         chosen = selected;
         if (isSystem() && systemRings[activeRingIndex]) systemRings[activeRingIndex].chosen = selected;

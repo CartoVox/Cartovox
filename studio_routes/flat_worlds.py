@@ -212,6 +212,13 @@ def post_ring_system_build(body: Mapping[str, Any], context: Mapping[str, Callab
         memory_profile = normalize_memory(body.get("memory_profile"))
     except ValueError as exc:
         return JsonResponse(error_body(exc.args[0] if exc.args else exc), 400)
+    shapes = body.get("workshop_shapes")
+    if shapes is not None:
+        from world.workshop_shape import validate_bands
+        try:
+            validate_bands(system, shapes)
+        except (ValueError, KeyError, TypeError, RecursionError, OverflowError):
+            return JsonResponse({"error": "source"}, 400)
     from world.ring_system import system_members
     forecast = ring_system_cost(system_members(system), room=machine_room())
     if body.get("estimate_only") is True:
@@ -234,7 +241,7 @@ def post_ring_system_build(body: Mapping[str, Any], context: Mapping[str, Callab
         preset="balanced",
         first_line=opening,
         first_step=Text("Building ring system…"),
-        runner=lambda handle: run_ring_system_generation(handle, world_id, out_dir, system, memory_profile),
+        runner=lambda handle: run_ring_system_generation(handle, world_id, out_dir, system, memory_profile, shapes),
         kind="generation",
         cancellable=True,
         world_dir=out_dir,
@@ -248,7 +255,8 @@ def post_ring_system_build(body: Mapping[str, Any], context: Mapping[str, Callab
 
 
 def run_ring_system_generation(handle: JobHandle, world_id: str, out_dir: str,
-                               system: Mapping[str, Any], memory_profile: str = "standard") -> None:
+                               system: Mapping[str, Any], memory_profile: str = "standard",
+                               shapes: Mapping[str, Any] | None = None) -> None:
     """Build every ring in ``system`` sequentially into one world folder."""
     from world.analysis import CONTINENT_MIN_AREA_KM2, landmass_counts, landmasses_by_area
     from world.job_runner_common import _discard_live_fields, _pct
@@ -280,6 +288,7 @@ def run_ring_system_generation(handle: JobHandle, world_id: str, out_dir: str,
             root_summary, primary_cfg, persisted = build_system(
                 system,
                 out_dir,
+                **({"workshop_shapes": shapes} if shapes else {}),
                 memory_profile=memory_profile,
                 log_callback=handle.log,
                 progress_callback=handle.progress,
