@@ -3,6 +3,7 @@
  * Strategy: connected street lattice, reserved civic sites, road-frontage parcels,
  * occupancy rejection, and procedural vector roofs. No external engine or assets.
  */
+import {validLayout} from './cartovox-city-layout.js';
 import {lockedStreetsFor,avoidsLockedStreets,verifyLockedConnections} from './cartovox-settlement-locked-streets.js';
 import {ASSETS, ART_STYLES, CASTLE_ASSETS, artworkDefinitions, artworkUse, fieldArtwork, mix} from './cartovox-settlement-art.js';
 import {landPlan, agricultureReport, polygonArea, woodlandDefinitions} from './cartovox-settlement-land.js';
@@ -143,7 +144,7 @@ export function validateRecipe(input){
  if(r.worldContext){const context=dict(r.worldContext,'World context');bounded(context,256*1024,'World context');if(context.version!==1)throw Error(t('Use world context version 1.'));const design=dict(context.design,'World design inputs');for(const key of ['forest_fraction','farm_fraction'])number(design[key],0,1,key);number(design.orientation_rad??0,-100,100,'World orientation');if(design.season_temperature_c!==null&&design.season_temperature_c!==undefined)number(design.season_temperature_c,-200,200,'Season temperature');if(design.illustrate_river!==undefined&&typeof design.illustrate_river!=='boolean')throw Error(t('River illustration must be a checkbox.'));}
  if(r.agriculture){dict(r.agriculture,'Agriculture');for(const key of Object.keys(r.agriculture))if(!['hectaresPerPerson','localShare','countrysideDepth'].includes(key))throw Error(t('Unknown agriculture option: {key}',{key}));number(r.agriculture.hectaresPerPerson??.6,.1,5,'Hectares per person');number(r.agriculture.localShare??1,0,1,'Local food share');number(r.agriculture.countrysideDepth??1,0,4,'Countryside depth');}
  const b=dict(r.settlement,'Settlement');
- for(const key of Object.keys(b))if(!['name','population','targetAreaKm2','biome','port','citadel','castle','walls','plaza','temple','shanty','capital','trade','urbanDensity','coreCapacity','roadBearings','roadCount','wallMoat','wallTrace','citadelMoat','districtPattern','wealthField','shantyClusters','buildingForms','flatRoofs','faith','oceanBearing','harbourSize','coastlineGeometry','rivers','waterContext','culture','elevation','temperature','goods'].includes(key))throw Error(t('Unknown settlement option: {key}',{key}));
+ for(const key of Object.keys(b))if(!['name','population','targetAreaKm2','biome','port','citadel','castle','walls','plaza','temple','shanty','capital','trade','urbanDensity','coreCapacity','roadBearings','roadCount','wallMoat','wallTrace','citadelMoat','districtPattern','wealthField','shantyClusters','buildingForms','flatRoofs','faith','oceanBearing','harbourSize','coastlineGeometry','rivers','waterContext','layoutOptions','culture','elevation','temperature','goods'].includes(key))throw Error(t('Unknown settlement option: {key}',{key}));
  if(b.targetAreaKm2==null||b.targetAreaKm2==='')delete b.targetAreaKm2;
  else if(!Number.isFinite(b.targetAreaKm2)||b.targetAreaKm2<=0)throw Error(t('Enter an area greater than zero.'));
  if(b.goods!==undefined&&(!Array.isArray(b.goods)||b.goods.length>64||b.goods.some(g=>typeof g!=='string'||!/^[a-z0-9_]{1,40}$/.test(g))))throw Error(t('A settlement\'s goods are a list of good ids.'));if(typeof b.name!=='string'||!b.name.trim()||b.name.length>80)throw Error(t('Choose a settlement name of 1–80 characters.'));
@@ -152,6 +153,7 @@ export function validateRecipe(input){
  if(r.cityStyle!==undefined&&!isCityStyle(r.cityStyle))throw Error(t('Choose a supported city style.'));
  if(b.wallMoat!==undefined&&!['none','dry','wet'].includes(b.wallMoat))throw Error(t('Choose no moat, a dry ditch or a wet moat.'));
  if(b.citadelMoat!==undefined&&!['auto','none','dry','wet'].includes(b.citadelMoat))throw Error(t('Choose no moat, a dry ditch or a wet moat.'));
+ if(b.layoutOptions!==undefined&&!validLayout(b.layoutOptions))throw Error(t('Choose a supported city layout.'));
  if(b.roadCount!==undefined){number(b.roadCount,1,24,'Roads into the city');if(!Number.isInteger(b.roadCount))throw Error(t('Roads into the city must be a whole number.'));}
  if(b.districtPattern!==undefined&&!['auto','grid','organic'].includes(b.districtPattern))throw Error(t('Choose a supported district pattern.'));
  if(b.wallTrace!==undefined&&!['plain','bastioned'].includes(b.wallTrace))throw Error(t('Choose a plain or a bastioned wall.'));

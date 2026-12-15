@@ -41292,3 +41292,8 @@ goat stew and flatbread	Ziegeneintopf mit Fladenbrot	ragoût de chèvre et pain 
 venison and mushroom pie	Wildpastete mit Pilzen	tourte au gibier et aux champignons	pastel de venado y setas	empada de veado e cogumelos	pasztet z dziczyzny i grzybów
 eel pie	Aalpastete	tourte à l’anguille	pastel de anguila	empada de enguia	pasztet z węgorza
 mutton stew and bread	Hammeleintopf mit Brot	ragoût de mouton et pain	estofado de carnero con pan	ensopado de carneiro e pão	gulasz z baraniny i chleb
+Town layout	Stadtgrundriss	Plan de ville	Trazado urbano	Traçado urbano	Układ miasta
+Set layout defaults for the next plan. Automatic follows the site and style.	Vorgaben für den nächsten Plan. Automatisch folgt Gelände und Stil.	Réglages du prochain plan. Le mode automatique suit le terrain et le style.	Ajustes del próximo plano. El modo automático sigue el terreno y el estilo.	Ajustes da próxima planta. O modo automático segue o terreno e o estilo.	Ustawienia kolejnego planu. Tryb automatyczny uwzględnia teren i styl.
+Choose the shape of the main square.	Form des Hauptplatzes wählen.	Choisir la forme de la place principale.	Elige la forma de la plaza mayor.	Escolha a forma da praça principal.	Wybierz kształt głównego placu.
+Choose a supported city layout.	Wähle einen unterstützten Stadtgrundriss.	Choisissez un plan de ville pris en charge.	Elige un trazado urbano compatible.	Escolha um traçado urbano compatível.	Wybierz obsługiwany układ miasta.
+Reshape square	Platz umformen	Modifier la forme de la place	Cambiar forma de la plaza	Mudar forma da praça	Zmień kształt placu

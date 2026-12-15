@@ -4,6 +4,7 @@
  * around it, as civic reservations already are. Items: plazas {id, point, size, shape};
  * landmarks {id, kind, point}. Their names are the city's names (names.json).
  */
+import {SQUARE_SHAPES} from './cartovox-city-layout.js';
 import {PLAZA_SIZES,LANDMARK_KINDS,LANDMARK_KIND,nextId} from './city-editor.js';
 import {ui} from './city-tools-overlay.js';
 
@@ -24,7 +25,7 @@ export function createPlazaTool(ctx){
   options(){
    const box=document.createDocumentFragment();
    box.append(ui.choices(PLAZA_SIZES.map(s=>({id:s.id,label:t(s.label),title:t('{side} m across',{side:s.size})})),settings.plazaSize,value=>{settings.plazaSize=value;},{label:t('Size')}));
-   box.append(ui.choices([{id:'square',label:t('Square')},{id:'round',label:t('Round')}],settings.plazaShape,value=>{settings.plazaShape=value;},{label:t('Shape')}));
+   box.append(ui.field(t('Shape'),ui.select(Object.entries(SQUARE_SHAPES).map(([id,name])=>({id,label:t(name)})),settings.plazaShape,value=>{settings.plazaShape=value;},{label:t('Shape')})));
    box.append(ui.note(t('Click where the square goes. Drag it with the select tool to move it.')));
    return box;
   },

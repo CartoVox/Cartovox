@@ -93,7 +93,10 @@ export function vertexEdit(header,kind,id,index,to,mpp=0){
   const point=rounded(other.map((v,i)=>(v+to[i])/2));
   const dx=to[0]-other[0],dy=to[1]-other[1];
   const a=item.angle||0,c=Math.cos(a),s=Math.sin(a);
-  if(item.shape==='round')changes={point,size:Math.max(10,Math.round(Math.hypot(dx,dy)))};
+  if(['diamond','oval','octagon','rectangle'].includes(item.shape)){
+   const span=Math.hypot(ring[index][0]-other[0],ring[index][1]-other[1]);
+   changes={point,size:Math.max(20,Math.round((item.size||70)*Math.hypot(dx,dy)/span))};
+  }else if(item.shape==='round')changes={point,size:Math.max(10,Math.round(Math.hypot(dx,dy)))};
   else{
    const length=Math.max(10,Math.round(Math.abs(dx*c+dy*s)));
    const width=Math.max(10,Math.round(Math.abs(dy*c-dx*s)));
@@ -289,6 +292,8 @@ export class CityOverlay extends EventTarget{
    const made=(header.plan?.squares||[]).find(q=>String(q.id)===String(plaza.id));
    const shape=made&&Array.isArray(made.ring)&&made.ring.length>=3
     ?el('path',{d:pathOf(made.ring,true)},this.layers.plazas)
+    :plaza.shape&&plaza.shape!=='round'&&plaza.shape!=='square'
+     ?el('path',{d:pathOf(intentSquareRing(plaza),true)},this.layers.plazas)
     :plaza.shape==='round'
      ?el('circle',{cx:x,cy:y,r:half},this.layers.plazas)
      :el('rect',{x:x-half,y:y-half,width:2*half,height:2*half},this.layers.plazas);

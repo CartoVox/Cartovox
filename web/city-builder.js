@@ -36,6 +36,7 @@ import {CityEditor,nextId,DISTRICT_TYPE,POPULATION_PRESETS,POPULATION_MAX,popula
  terrainEditAt,movedTerrainEdit,WATER_OPS} from './city-editor.js';
 import {quickTown} from './city-quick.js';
 import {siteEditsFor,sitePort,siteOf} from './city-tools-sites.js';
+import {layoutControls} from './city-layout.js';
 import {CITY_STYLES,CITY_STYLE_IDS,CITY_CULTURES,architecture} from './cartovox-city-styles.js';
 import {cityLayers} from './city-layers-panel.js';
 import {resolveEras} from './cartovox-city-footprint.js';
@@ -84,6 +85,7 @@ function viewParam(text){
  const parts=String(text||'').split(',').map(Number);
  return parts.length===3&&parts.every(Number.isFinite)&&parts[2]>0?{centre:[parts[0],parts[1]],mpp:parts[2]}:null;
 }
+const layoutForm=layoutControls(node('city-layout'),t);
 const state={doc:null,worldId:params.get('world_id')||null,placeId:params.get('site')||params.get('place')||null,
  region:params.get('region')||null,openAt:viewParam(params.get('view')),site:null,busy:false,saved:true,timings:null,storedBytes:null,
  // While a great many names are on their way: what the status line says meanwhile, and
@@ -769,6 +771,7 @@ function controls(){
  const styleSelect=node('city-plan-style');
  if(styleSelect)styleSelect.disabled=busy;
  node('city-culture').disabled=busy;
+ layoutForm.sync(node('city-kind').value==='castle',busy);
  syncCityStyle();
  // The note says Generate city plans what was drawn, so it shows only while it will.
  node('city-sketch-note').hidden=!sketch||startsFromWorld();
@@ -917,6 +920,7 @@ async function show(doc,{keepHistory=false,historyLabel=null}={}){
  tabs.hidden=false;
  activateTab(node('city-tab-inspect'),false);
  setArea(doc.header.recipe.settlement.targetAreaKm2);
+ layoutForm.restore(doc.header.recipe);
  node('city-culture').value=architecture(doc.header.recipe)?.id||'';
  const chosenStyle=doc.header.recipe?.cityStyle;
  node('city-plan-style').value=CITY_STYLE_IDS.includes(chosenStyle)?chosenStyle:'as-grown';
@@ -996,6 +1000,7 @@ function syncCityStyle(){
  const castle=node('city-kind')?.value==='castle';
  row.hidden=castle;
  node('city-culture-row').hidden=castle||!!state.worldId;
+ node('city-layout').hidden=castle;
  note.hidden=castle;
  if(castle)return;
  const style=cityStyleChoice();
@@ -1035,6 +1040,7 @@ function recipeFromForm(){
  const recipe={version:1,engine:'auto',seed,settlement:{name,population,temple:faith!=='none',plaza:true,...FARMING_CLIMATE[node('city-farming').value],
   ...(faith!=='auto'?{faith}:{})}};
  const cityStyle=node('city-plan-style')?.value||'as-grown';
+ if(node('city-kind').value!=='castle')layoutForm.apply(recipe);
  const culture=node('city-culture').value;
  if(!state.worldId&&node('city-kind').value!=='castle'&&culture)recipe.settlement.culture=culture;
  if(node('city-kind').value!=='castle'&&cityStyle!=='as-grown')recipe.cityStyle=cityStyle;
@@ -1568,6 +1574,7 @@ async function planFromWorld({keepForm=false}={}){
  });
  if(!state.site)return;
  const recipe=structuredClone(state.site.recipe);
+ if(node('city-kind').value!=='castle')layoutForm.apply(recipe);
  const cityStyle=node('city-plan-style')?.value||'as-grown';
  if(node('city-kind').value==='castle'||cityStyle==='as-grown')delete recipe.cityStyle;
  else recipe.cityStyle=cityStyle;
@@ -1617,6 +1624,7 @@ async function planOldScene(sceneId){
    ...(saved.waterSystem?{waterSystem:saved.waterSystem}:{}),...(saved.worldContext?{worldContext:saved.worldContext}:{})};
  });
  if(!recipe)return;
+ layoutForm.restore(recipe);
  node('city-culture').value=architecture(recipe)?.id||'';
  node('city-plan-style').value=CITY_STYLE_IDS.includes(recipe.cityStyle)?recipe.cityStyle:'as-grown';
  syncCityStyle();

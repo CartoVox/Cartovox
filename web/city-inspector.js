@@ -4,6 +4,8 @@
  * city), its figures, and the controls that change it. Every change is a command, so
  * it can be undone.
  */
+import {SQUARE_SHAPES} from './cartovox-city-layout.js';
+import {intentSquareRing} from './cartovox-city-squares.js';
 import {DISTRICT_TYPES,DISTRICT_TYPE,districtTypeLabel,PATTERNS,ROAD_CLASSES,CROSSINGS,LANDMARK_KINDS,PLAZA_SIZES,TERRAIN_OP,WATER_KINDS,
  fullIntent,featureLocks,authoredDistrictStats,plannedDistrictStats,wallStats,lineLength,ringArea,movedTerrainEdit} from './city-editor.js';
 import {occupantsButton} from './city-occupants.js';
@@ -155,8 +157,10 @@ export function createInspector(container,ctx){
   const size=item.size||70;
   heading(nameOf(item.id)||t('Town square'),t('{side} m across',{side:size}));
   nameField(item.id,t('Square name'));
-  container.append(ui.field(t('Size'),ui.select(PLAZA_SIZES.map(s=>({id:String(s.size),label:t(s.label)})),String(size),v=>set('plazas',item.id,{size:Number(v)},t('Resize a square')))));
-  figures([[t('Area'),t('{m} m²',{m:people(item.shape==='round'?Math.PI*(size/2)**2:size**2)})]]);
+  container.append(ui.field(t('Shape'),ui.select(Object.entries(SQUARE_SHAPES).map(([id,label])=>({id,label:t(label)})),item.shape||'square',
+   shape=>set('plazas',item.id,{shape,width:size,length:size},t('Reshape square')))));
+  container.append(ui.field(t('Size'),ui.select(PLAZA_SIZES.map(s=>({id:String(s.size),label:t(s.label)})),String(size),v=>set('plazas',item.id,{size:Number(v),width:Number(v),length:Number(v)},t('Resize a square')))));
+  figures([[t('Area'),t('{m} m²',{m:people(ringArea(intentSquareRing(item)))})]]);
   actions(ui.button(t('Delete'),()=>remove('plazas',item.id,t('Delete a square')),{kind:'btn-ghost city-danger'}));
  }
 

@@ -45,6 +45,15 @@ export function squareFrame(square) {
 export function intentSquareRing(square) {
   const at = square.point || square.centre || [0, 0];
   const size = Math.max(10, Number(square.size) || 70);
+  if (['oval','octagon','diamond'].includes(square.shape)) {
+    const count=square.shape==='oval'?40:square.shape==='diamond'?4:8;
+    const angle=Number(square.angle)||0;
+    const u=[Det.cos(angle),Det.sin(angle)],v=[-u[1],u[0]];
+    return Array.from({length:count},(_,k)=>{
+      const a=k*2*Math.PI/count;
+      return point(add(add(at,u,Det.cos(a)*size/2),v,Det.sin(a)*size*(square.shape==='oval'?.30:.5)));
+    });
+  }
   if (square.shape === 'round') {
     const out = [], radius = size / 2;
     for (let k = 0; k < 40; k++) {
@@ -53,8 +62,8 @@ export function intentSquareRing(square) {
     }
     return out;
   }
-  const width = Math.max(5, Number(square.width) || size);
-  const length = Math.max(width, Number(square.length) || size);
+  const width = square.shape==='rectangle'?size*.6:Math.max(5, Number(square.width) || size);
+  const length = square.shape==='rectangle'?size:Math.max(width, Number(square.length) || size);
   const angle = Number(square.angle) || 0;
   const u = [Det.cos(angle), Det.sin(angle)], v = [-u[1], u[0]];
   return [

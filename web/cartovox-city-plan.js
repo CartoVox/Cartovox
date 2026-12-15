@@ -30,6 +30,7 @@ const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??Str
    in a worker without the formatter, as toLocaleString('en') wrote it. */
 const shownNumber=n=>globalThis.AtlasFormatting?.localeString?.(n,{},'en')??n.toLocaleString('en');
 import {siteCitadel,citadelPlan} from './cartovox-city-citadel.js';
+import {initialLayout} from './cartovox-city-layout.js';
 import {applyCityStyle,cityStyleOf} from './cartovox-city-styles.js';
 import {intentSquareRing,squareFurniture} from './cartovox-city-squares.js';
 import * as Det from './cartovox-settlement-math.js';
@@ -1026,7 +1027,7 @@ export function cityReach(population,intent=null,targetAreaKm2=null){
 export function planCity(raw){
  const validated=validateCityInput(raw);
  const drawnIntent=validated.intent?{...emptyIntent(),...validated.intent}:emptyIntent();
- const styled=applyCityStyle(validated,drawnIntent);
+ const styled=initialLayout(applyCityStyle(validated,drawnIntent));
  const input=styled.input,intent=styled.intent;
  const chosenStyle=cityStyleOf(input.recipe);
  const edits=intent.terrainEdits||[];
@@ -1035,7 +1036,7 @@ export function planCity(raw){
  // Blank ground stands a few metres above the sea: level with it, every shore of a blank
  // coastal city read as marsh, so a port had no quay, no harbour and no docks.
  const blankCell=population<50000?5:10,blankHeight=input.recipe.settlement.elevation??BLANK_GROUND_M;
- const blueprint=!input.state?.districts&&(input.recipe.settlement.targetAreaKm2>0||
+ const blueprint=!input.state?.districts&&(input.recipe.settlement.layoutOptions||input.recipe.settlement.targetAreaKm2>0||
   intent.eras.length||intent.plazas.length||intent.landmarks.length||intent.arterials.length||
   intent.walls.length||intent.districts.some(d=>d.polygon));
  let whole=!usesDistricts(input)&&!blueprint;
