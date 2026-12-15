@@ -34,7 +34,8 @@
  * records its new `sha256`, `bytes` and `counts`: the tile cache keys on the revision.
  */
 import {divideTown,inlineRunner,moveShortfall,finishHeader,districtEntry,assembleCity,recipeKey} from './cartovox-city.js';
-import {followPlaces,buildingPlace,selectChunk,featureId,ringOf,decodeChunk,encodeChunk,sha256Hex,specHash,chunkCounts,parseFeatureId,tileIndex,validateHeader,canonicalJSON,CLASS_ORDER,CLASSES,NONE} from './cartovox-city-doc.js';
+import {editUse,followPremises} from './cartovox-city-premises.js';
+import {buildingPlace,selectChunk,featureId,ringOf,decodeChunk,encodeChunk,sha256Hex,specHash,chunkCounts,parseFeatureId,tileIndex,validateHeader,canonicalJSON,CLASS_ORDER,CLASSES,NONE} from './cartovox-city-doc.js';
 import {convexHull,segmentIntersect,area,bbox,pointInRing,centroid,ringsOverlap,dist} from './cartovox-settlement-geom.js';
 import {streetClearance} from './cartovox-settlement-locked-streets.js';
 import {intentSquareRing,squareFurniture} from './cartovox-city-squares.js';
@@ -46,7 +47,7 @@ const uiText=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)
 /** The commands apply() takes, by `type`. */
 export const STRUCTURAL=['paint-district','set-district','set-pattern','lock-district','regenerate-district','regenerate-all','rebalance-town',
  'draw-arterial','add-wall','add-plaza','add-landmark','set-eras','set-intent','delete'];
-export const FEATURE=['delete-feature','move-feature',...PLOT_COMMANDS];
+export const FEATURE=['building-use','delete-feature','move-feature',...PLOT_COMMANDS];
 export const COMMANDS=[...STRUCTURAL,...FEATURE,'restore'];
 /** Undo keeps this many steps (Settlement Studio's own history length). */
 export const HISTORY_LIMIT=60;
@@ -792,7 +793,11 @@ async function featureEdit(doc,command){
  const k=t.serial.indexOf(ref.serial);
  if(k<0)throw Error(uiText('That feature is no longer in the city.'));
  let plot=null;
- if(PLOT_COMMANDS.includes(command.type)){
+ const header=clone(doc.header);
+ if(command.type==='building-use'){
+  if(ref.cls!=='buildings')throw Error(uiText('That is not a city feature.'));
+  await editUse(header,chunk,k,command);
+ }else if(PLOT_COMMANDS.includes(command.type)){
   // A town planned whole counts its people for the whole town: they are shared among its
   // homes first, so what an edit pulls down takes its own people with it.
   const entry=doc.header.plan.districts.find(d=>d.id===ref.district);
@@ -807,7 +812,6 @@ async function featureEdit(doc,command){
   if(t.range_offsets)for(let r=t.range_offsets[k];r<t.range_offsets[k+1];r++){t.ranges[4*r]+=dx;t.ranges[4*r+1]+=dy;}
  }
  const raw=encodeChunk(chunk);
- const header=clone(doc.header);
  const entry=header.plan.districts.find(d=>d.id===ref.district);
  entry.sha256=await sha256Hex(raw);entry.bytes=raw.byteLength;entry.counts=chunkCounts(chunk);entry.revision+=1;
  const people=chunkPeople(chunk);
@@ -868,7 +872,7 @@ export async function apply(doc,command,{runner=inlineRunner,onProgress=null}={}
  }else next=await replan(doc,command,{runner,onProgress});
  const patch=diff(original,next);
  if(command.type!=='restore'&&patch.districts.length&&(original!==doc||STRUCTURAL.includes(command.type)||command.type==='delete'))
-  followPlaces(original,next,patch.districts);
+  await followPremises(original,next,patch.districts);
  // Every district the command reached, plus any that came or went.
  const inverse=restoreOf(original,patch.districts,{terrain:patch.terrain});
  if(next.names!==original.names)inverse.names=original.names;

@@ -112,7 +112,10 @@ export class CityView extends EventTarget{
   this.metrics={frameMs:[],tileMs:[],tilesDrawn:0,fallbackDraws:0,cacheHits:0,cacheMisses:0,cachePeak:0,blankFrames:0};
   this.input=globalThis.CartoVoxCityCanvas.attach(this);
   this._resize=new ResizeObserver(()=>{
-   if(this.fitted)this.fit();
+   if(this.fitted&&this.header)this.fit();
+   // Opening the inspector moves the screen origin even at a fixed
+   // scale. The selection and lettering also need the new viewport.
+   else if(this.header)this._changed();
    else this.requestFrame();
   });
   this._resize.observe(host);

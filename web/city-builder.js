@@ -44,6 +44,8 @@ import {createArterialTool} from './city-tools-arterial.js';
 import {createWallsTool} from './city-tools-walls.js';
 import {createPlazaTool,createLandmarkTool} from './city-tools-place.js';
 import {createTerrainTool} from './city-tools-terrain.js';
+import {purposeOf} from './city-purposes.js';
+import {followPremises} from './cartovox-city-premises.js';
 import {boundServices} from './city-services.js';
 import {createInspector} from './city-inspector.js';
 import {createEraStrip} from './city-eras.js';
@@ -303,7 +305,8 @@ function featureDetails(id){
  if(parsed.cls==='buildings'){
   const kind=en('buildings.kind',table.kind[i]),worship=kind==='church'||kind==='abbey'||kind==='chapel';
   const kindLabel=kind==='church'?t(worshipWord()):labelled(BUILDING_KIND_LABEL,kind);
-  out.title=kindLabel||t('Building');
+  out.purpose=purposeOf(chunk,i,t);
+  out.title=out.purpose?.label||kindLabel||t('Building');
   const address=gazetteer.result?gazetteerAddress(id):null;
   const holes=chunk.extra.find(([name])=>name==='buildings.hole_offsets');
   const courtyard=!!holes&&holes[2][i+1]>holes[2][i];
@@ -318,6 +321,10 @@ function featureDetails(id){
    [t('Footprint'),t('{m} m²',{m:number(Math.round(ringArea(ring)))})],
    [t('People'),people?number(people[i]):null],[t('Address'),address?addressText(address,t):null]];
   const service=boundServices(editor.doc).byFeature.get(id);
+  if(out.purpose?.use==='inn'){
+   out.nameId=id+':sign';
+   out.title=nameOf(out.nameId)||out.title;
+  }
   if(service){
    const inn=service.kind==='inn';
    out.nameId=inn?id+':sign':id;
@@ -856,6 +863,10 @@ view.addEventListener('viewport',showScale);
 /** Hand a document to the tile workers and show it. `keepHistory` makes a Generate
     one undoable step: the previous document is kept as the inverse. */
 async function show(doc,{keepHistory=false,historyLabel=null}={}){
+ const typed=doc.header.plan.districts.some(d=>d.counts.buildings&&doc.chunks.has(d.id)&&
+  decodeChunk(doc.chunks.get(d.id)).enums['buildings.use']);
+ if(typed)await globalThis.CartoVoxCityUses.ready();
+ layerPool.purposes.reset(typed);
  // Outstanding name requests belong to the city they were made for.
  pendingNames=new Set();
  state.naming=null;
@@ -1061,6 +1072,10 @@ async function generate(recipe,{site=null,terrain=null,from=null,notice=null,pal
    engine.trim();
    if(sketch?.header.author)doc.header.author=structuredClone(sketch.header.author);
    if(sketch)doc.names=sketch.names;
+   if(from?.header.author?.buildings){
+    doc.header.author={...doc.header.author,buildings:structuredClone(from.header.author.buildings)};
+    await followPremises(from,doc,doc.header.plan.districts.map(d=>d.id));
+   }
    if(recipe.worldContext?.town_roster){
     const bindings=boundServices(doc),roster=recipe.worldContext.town_roster;
     // A shop may still have a named resident even if it has no sign.
@@ -1374,7 +1389,21 @@ async function open(id,{missingOk=false}={}){
   // A world's city is its place's: its names and its saves follow that place.
   if(state.worldId)state.placeId=id;
   state.timings=null;state.storedBytes=loaded.storedBytes;
+  const chunks=new Map();
+  for(const d of loaded.header.plan.districts){
+   if(!d.counts.buildings||d.type==='castle')continue;
+   const bytes=loaded.chunks.get(d.id);
+   const n=new DataView(bytes.buffer,bytes.byteOffset).getUint32(4,true);
+   if(!new TextDecoder().decode(bytes.subarray(8,8+n)).includes('"buildings.use"'))chunks.set(d.id,bytes);
+  }
+  const upgraded=chunks.size?await tiles.run('upgrade-uses',{header:loaded.header,chunks,
+   names:loaded.names?.names||{},water:loaded.terrainFiles.water?.bodies||[]}):[];
+  for(const {id,bytes,sha256} of upgraded){
+   loaded.chunks.set(id,bytes);
+   Object.assign(loaded.header.plan.districts.find(d=>d.id===id),{sha256,bytes:bytes.length});
+  }
   await show(loaded);
+  for(const d of upgraded)state.dirty.add(d.id);
   state.saved=true;
   status(t('Opened {name}.',{name:loaded.header.name}));
  });

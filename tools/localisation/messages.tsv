@@ -41003,3 +41003,36 @@ Shipwright	Schiffbauer	Charpentier de marine	Carpintero de ribera	Carpinteiro na
 Money changer	Geldwechsler	Changeur	Cambista	Cambista	Wekslarz
 Scribe	Schreiber	Scribe	Escribano	Escriba	Skryba
 Bookbinder	Buchbinder	Relieur	Encuadernador	Encadernador	Introligator
+Tenement	Mietshaus	Immeuble de rapport	Casa de vecindad	Prédio de habitação	Kamienica czynszowa
+Cottage	Landhaus	Maisonnette	Casita de campo	Casa de campo	Chata
+Townhouse	Stadthaus	Maison de ville	Casa urbana	Casa urbana	Kamienica
+Hovel	Hütte	Masure	Choza	Casebre	Rudera
+Bathhouse	Badehaus	Bains publics	Casa de baños	Casa de banhos	Łaźnia
+Stall	Marktstand	Étal	Puesto de mercado	Banca de mercado	Stragan
+Town hall	Rathaus	Hôtel de ville	Ayuntamiento	Câmara municipal	Ratusz
+Watch house	Wachhaus	Corps de garde	Cuerpo de guardia	Casa da guarda	Strażnica
+Customs house	Zollhaus	Douane	Aduana	Alfândega	Komora celna
+School	Schule	École	Escuela	Escola	Szkoła
+Hospital	Hospital	Hôpital	Hospital	Hospital	Szpital
+Courthouse	Gerichtsgebäude	Palais de justice	Tribunal	Tribunal	Sąd
+Armoury	Zeughaus	Arsenal	Armería	Arsenal	Zbrojownia
+Dyeworks	Färberei	Teinturerie	Tintorería	Tinturaria	Farbiarnia
+Ropewalk	Reeperbahn	Corderie	Cordelería	Cordoaria	Powroźnia
+Shipyard	Werft	Chantier naval	Astillero	Estaleiro	Stocznia
+Farmhouse	Bauernhaus	Ferme	Casa de labranza	Casa da quinta	Dom wiejski
+Keep|building	Bergfried	Donjon	Torre del homenaje	Torre de menagem	Stołp
+Mint|building	Münzstätte	Hôtel des monnaies	Casa de la moneda	Casa da moeda	Mennica
+House|building	Haus	Maison	Casa	Casa	Dom
+Trade|craft	Handwerk	Métier	Oficio	Ofício	Rzemiosło
+Building purposes	Gebäudenutzung	Usage des bâtiments	Uso de edificios	Uso dos edifícios	Funkcje budynków
+Change building purpose	Gebäudenutzung ändern	Changer l’usage du bâtiment	Cambiar el uso del edificio	Alterar o uso do edifício	Zmień funkcję budynku
+All purposes	Alle Nutzungen	Tous les usages	Todos los usos	Todos os usos	Wszystkie funkcje
+Highlight	Hervorheben	Mettre en évidence	Resaltar	Realçar	Wyróżnij
+No trade	Kein Handwerk	Aucun métier	Sin oficio	Sem ofício	Bez rzemiosła
+Homes	Wohnhäuser	Habitations	Viviendas	Moradias	Domy
+Storehouses	Lagerhäuser	Entrepôts	Almacenes	Armazéns	Magazyny
+Civic	Öffentlich	Services publics	Servicios públicos	Serviços públicos	Publiczne
+Smithy	Schmiede	Forge	Herrería	Ferraria	Kuźnia
+Choose what this building is used for. The choice stays with this place.	Lege die Nutzung des Gebäudes fest. Sie bleibt an diesem Ort erhalten.	Choisissez l’usage du bâtiment. Il restera associé à ce lieu.	Elige el uso del edificio. Se conservará en este lugar.	Escolhe o uso do edifício. Ficará associado a este local.	Wybierz funkcję budynku. Zostanie przypisana do tego miejsca.
+Choose the craft or business at this address.	Wähle das Handwerk oder Gewerbe an dieser Adresse.	Choisissez le métier ou le commerce à cette adresse.	Elige el oficio o negocio de esta dirección.	Escolhe o ofício ou negócio deste endereço.	Wybierz rzemiosło lub działalność pod tym adresem.
+Highlight all buildings with this purpose or trade, including on exports.	Hebe alle Gebäude mit dieser Nutzung oder diesem Handwerk hervor, auch im Export.	Mettez en évidence les bâtiments de cet usage ou métier, y compris à l’export.	Resalta los edificios con este uso u oficio, también al exportar.	Realça os edifícios com este uso ou ofício, também na exportação.	Wyróżnij budynki o tej funkcji lub rzemiośle, także na eksportowanej mapie.

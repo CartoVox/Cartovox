@@ -20,6 +20,7 @@
  * Nothing here changes the city: the features are a reading of it, made again whenever
  * they are asked for.
  */
+import {useColumns} from './cartovox-city-premises.js';
 import {decodeChunk} from './cartovox-city-doc.js';
 import {pointInRing,distToSegment} from './cartovox-settlement-geom.js';
 import {fieldFromDocument} from './cartovox-city-terrain.js';
@@ -222,18 +223,20 @@ export function cityFeatures(doc,box,{names={},fields=false,trades=false,extras=
     ...(role&&role!=='street'?{role}:{}),...(s.flags[i]&1?{stepped:true}:{})};
    add(`${d.id}:street:${s.serial[i]}`,{type:'LineString',coordinates:line(pts)},props);
   }
-  const lotBlock=chunk.lots.block,u=chunk.buildings;
+  const lotBlock=chunk.lots.block,u=chunk.buildings,cols=useColumns(chunk);
   // A house used as an inn in the gazetteer should open as that inn.
   const inns=trades?new Set(tradeBuildings(chunk).filter(t=>t.kind==='inn').map(t=>t.index)):null;
   for(let i=0;i<u.count;i++){
    const ring=ringAt(u,i);
    if(ring.length<3||!meets(boxOf(ring),box))continue;
-   const raw=e['buildings.kind'][u.kind[i]],kind=inns?.has(i)?'inn':BUILDING_KIND[raw]||'house';
+   const raw=e['buildings.kind'][u.kind[i]],use=cols?.roles[cols.use[i]],trade=cols?.jobs?.[cols.trade?.[i]]||null;
+   const kind=inns?.has(i)?'inn':trades&&trade==='smith'?'forge':BUILDING_KIND[raw]||'house';
    const lot=u.lot[i],block=lot<lotBlock.length?lotBlock[lot]:0xffffffff,ward=block<wardOf.length?wardOf[block]:null;
    const ranges=[];
    for(let r=u.range_offsets[i];r<u.range_offsets[i+1];r++)ranges.push({cx:round(u.ranges[4*r]+ox),cy:round(u.ranges[4*r+1]+oy),w:round(u.ranges[4*r+2]),d:round(u.ranges[4*r+3])});
    const id=`${d.id}:building:${u.serial[i]}`;
    add(id,{type:'Polygon',coordinates:[closed(ring)]},{kind,ward:ward||'residential',storeys:u.storeys[i],
+    ...(cols?{use,trade,people:cols.people?.[i]??null}:{}),
     ...(kind==='inn'&&names[id+':sign']?{name:names[id+':sign']}:{}),
     angle:round(u.angle[i]),variant:u.serial[i]%6,...(ranges.length?{roof:{form:e['buildings.roof'][u.roof[i]]||'gable',ranges}}:{}),
     ...(raw==='church'||raw==='abbey'?{landmark:true}:{})});

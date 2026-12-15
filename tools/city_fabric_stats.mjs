@@ -23,12 +23,13 @@ function bucket(){
 }
 
 export function fabricStats(doc){
- const all=bucket(),wards={},eras={},districts={},rows={},kinds={};
+ const all=bucket(),wards={},eras={},districts={},rows={},kinds={},uses={},trades={};
  let unplotted=0;
  for(const district of doc.header.plan.districts){
   const c=decodeChunk(doc.chunks.get(district.id));
   const {blocks,lots,buildings:b}=c,era=district.era??'unphased';
   const extras=new Map(c.extra.map(([name,,column])=>[name,column]));
+  const use=extras.get('buildings.use'),trade=extras.get('buildings.trade');
   const holes={offsets:extras.get('buildings.hole_offsets'),coords:extras.get('buildings.hole_coords')};
   const groups=[];
   for(let i=0;i<blocks.count;i++){
@@ -43,6 +44,9 @@ export function fabricStats(doc){
   for(let i=0;i<b.count;i++){
    const kind=c.enums['buildings.kind'][b.kind[i]],lot=b.lot[i],group=groups[lots.block[lot]];
    kinds[kind]=(kinds[kind]||0)+1;
+   const role=use&&c.enums['buildings.use'][use[i]],job=trade&&c.enums['buildings.trade'][trade[i]];
+   if(role)uses[role]=(uses[role]||0)+1;
+   if(job)trades[job]=(trades[job]||0)+1;
    // Detached landmarks, walls and stalls have no block to charge.
    if(!group){unplotted++;continue;}
    used[lot]=1;
@@ -59,7 +63,7 @@ export function fabricStats(doc){
   g.coverage=g.area?g.built/g.area:null;
   g.lotFill=g.lots?g.filled/g.lots:null;
  }
- return {all,wards,eras,districts,rows,kinds,unplotted};
+ return {all,wards,eras,districts,rows,kinds,uses,trades,unplotted};
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){

@@ -84,3 +84,56 @@ out(rows);
     assert wool['trades']['weaver'] > timber['trades']['weaver']
     assert timber['trades']['carpenter'] > wool['trades']['carpenter']
     assert timber['trades']['smith'] == wool['trades']['smith'] + 1
+
+
+def test_author_use_replans_with_the_place_and_exports_from_its_chunk():
+    assert run("""
+const tiles=await import('./web/cartovox-city-tiles.js');
+const city0=await city.generateCity(inputFor(60000));
+const d=city0.header.plan.districts.find(d=>d.counts.buildings>100);
+const b=doc.decodeChunk(city0.chunks.get(d.id)),i=3;
+const key=doc.buildingPlace(b,i).anchor,id=doc.featureId(d.id,'buildings',b.buildings.serial[i]);
+const edit=await commands.apply(city0,{type:'building-use',id,use:'workshop',trade:'smith'});
+const undo=await commands.apply(edit.doc,edit.inverse);
+assert.deepEqual(undo.doc.chunks.get(d.id),city0.chunks.get(d.id));
+const again=await commands.apply(edit.doc,{type:'regenerate-district',district:d.id,seed:d.seed});
+for(const made of [edit.doc,again.doc]){
+ const row=made.header.author.buildings[key];
+ assert.equal(row.trade,'smith');
+ const view=tiles.loadDocView(made.header,{terrain:made.terrainFiles,chunks:Object.fromEntries(made.chunks)});
+ const [x,y]=row.at,box=[x-15,y-15,x+15,y+15];
+ const props=tiles.areaFeatures(view,box).features.find(f=>f.properties.id===id).properties;
+ assert.equal(props.use,'workshop');assert.equal(props.trade,'smith');assert.ok(Number.isInteger(props.people));
+ const style={filter:'trade:smith',colours:{workshop:'#b78239'}};
+ const {ops}=tiles.opsForBox({...view,purpose:style},box,.25,'plan');
+ assert.ok(ops.some(op=>op.purpose&&op.fill==='#b78239'));
+ const svg=await tiles.areaSvg({...view,purpose:style},{area:box,width:512,height:512,style:'plan'});
+ assert.match(svg,/#b78239/);
+}
+out(true);
+""")
+
+
+def test_earlier_wards_gain_uses_once_on_their_original_footprints():
+    assert run("""
+const {upgradeUses}=await import('./web/cartovox-city-legacy-uses.js');
+const {header,chunks,terrainFiles}=await city.generateCity(inputFor(8000));
+for(const [id,raw] of chunks){
+ const c=doc.decodeChunk(raw);
+ c.extra=c.extra.filter(([k])=>!['buildings.use','buildings.trade','buildings.people','buildings.anchor','buildings.use_flags'].includes(k));
+ delete c.enums['buildings.use'];delete c.enums['buildings.trade'];
+ chunks.set(id,doc.encodeChunk(c));
+}
+const input={header,chunks,names:{},water:terrainFiles.water.bodies};
+const next=await upgradeUses(input);
+assert.ok(next.length);
+for(const d of next){
+ const old=doc.decodeChunk(chunks.get(d.id)),fresh=doc.decodeChunk(d.bytes);
+ assert.deepEqual(fresh.buildings,old.buildings);
+ assert.equal(await doc.sha256Hex(d.bytes),d.sha256);
+ globalThis.CartoVoxCityUses.validateChunk(fresh);
+ chunks.set(d.id,d.bytes);
+}
+assert.equal((await upgradeUses(input)).length,0);
+out(true);
+""")

@@ -16,7 +16,7 @@ self.onmessage = ({data: {id, action, payload}}) => {
       const start = performance.now();
       const {z, x, y, style, omit} = payload;
       const skip = new Set(omit.map(key => LAYERS[key]));
-      const {box, ops} = tileOps(view, z, x, y, style, payload);
+      const {box, ops} = tileOps({...view, purpose: payload.purpose}, z, x, y, style, payload);
       const canvas = new OffscreenCanvas(TILE_PX, TILE_PX), ctx = canvas.getContext('2d');
       ctx.fillStyle = styleFor(style).paper;
       ctx.fillRect(0, 0, TILE_PX, TILE_PX);

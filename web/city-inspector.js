@@ -6,6 +6,7 @@
  */
 import {DISTRICT_TYPES,DISTRICT_TYPE,districtTypeLabel,PATTERNS,ROAD_CLASSES,CROSSINGS,LANDMARK_KINDS,PLAZA_SIZES,TERRAIN_OP,WATER_KINDS,
  fullIntent,featureLocks,authoredDistrictStats,plannedDistrictStats,wallStats,lineLength,ringArea,movedTerrainEdit} from './city-editor.js';
+import {purposeFields} from './city-purposes.js';
 import {ui} from './city-tools-overlay.js';
 import {STAMP_KINDS,STAMP_SHAPES,stampFootprint} from './cartovox-city-plots.js';
 import {STAMP_KIND_LABELS,STAMP_SHAPE_LABELS} from './city-tools-plot.js';
@@ -232,6 +233,7 @@ export function createInspector(container,ctx){
   const info=ctx.featureDetails(sel.id);
   if(!info){heading(t('Nothing here'));return;}
   heading(info.title,info.districtName?t('In {district}',{district:info.districtName}):null);
+  if(info.purpose)purposeFields(container,sel.id,info.purpose,ctx);
   figures(info.rows);
   nameField(info.nameId||sel.id,t('Name'));
   if(info.openInn)actions(ui.button(t('Open the inn’s card'),info.openInn,

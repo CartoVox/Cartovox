@@ -6,6 +6,7 @@
  * each zoom halves the tile's side. Tiles are TILE_PX square. The same operations a
  * tile draws are what an export draws (opsForBox), so a print matches the screen.
  */
+import {useColumns} from './cartovox-city-premises.js';
 import {decodeChunk,featureId} from './cartovox-city-doc.js';
 import {fieldFromDocument} from './cartovox-city-terrain.js';
 import {applyTerrainEdits} from './cartovox-city-terrain-edit.js';
@@ -163,6 +164,27 @@ function labelsAt(view,mpp,style,avoid=[],textScale=1){
  return found;
 }
 
+// The same class inks and optional highlight go to the canvas, SVG
+// and PDF sinks. Batch footprints by colour within a tile, in frame metres.
+function purposeOps(index,box,{filter,colours}){
+ const c=index.chunk,cols=useColumns(c);
+ if(!cols)return [];
+ const groups=new Map();
+ const role=filter?.startsWith('use:')?filter.slice(4):null;
+ const job=filter?.startsWith('trade:')?filter.slice(6):null;
+ for(const i of query(index,'buildings',...box)){
+  const use=cols.roles[cols.use[i]],trade=cols.jobs?.[cols.trade?.[i]];
+  if((role&&role!==use)||(job&&job!==trade))continue;
+  const fill=colours[use];
+  if(!fill)continue;
+  if(!groups.has(fill))groups.set(fill,[]);
+  groups.get(fill).push(i);
+ }
+ return [...groups].map(([fill,items])=>({layer:LAYERS.symbols,kind:'polygons',purpose:true,
+  fill,alpha:filter?1:.88,...(filter?{stroke:fill,width:1,minPx:2}:{}),
+  source:{chunk:c,cls:'buildings',items:Uint32Array.from(items)}}));
+}
+
 /**
  * Every operation that draws `box` at `mpp`, ground first. options: {labels (default
  * true), labelMpp (the scale labels are placed at; a tile's own), relief, avoid (an
@@ -181,6 +203,7 @@ export function opsForBox(view,box,mpp,style,{labels=true,labelMpp=mpp,relief=tr
  ops.push(...paintWorks(doc,styleFor(style),lod,query,view.cache));
  for(const d of tileDistricts(view.header,query)){
   const chunk=view.chunks.get(d.id);
+  if(chunk&&view.purpose)ops.push(...purposeOps(chunk,query,view.purpose));
   if(chunk)ops.push(...paint(chunk,style,lod,query,{roofMass:roofMass?d.bbox:null,field:view.field,ctx,mpp,planned:view.chunks.has('arterials')}));
  }
  if(lod==='overview'||lod==='blocks'){
@@ -387,11 +410,17 @@ export function areaFeatures(view,box,{doors=false,classes=['buildings','streets
   }
   if(!classes.includes('buildings'))continue;
   const lines=Array.from(streets,i=>ringOf(c.streets,i,ox,oy));
-  const kindName={church:'temple',stall:'market'};
+  const cols=useColumns(c);
   for(const i of query(chunk,'buildings',...box)){
    const ring=ringOf(c.buildings,i,ox,oy),id=featureId(district,'buildings',c.buildings.serial[i]);
-   const kind=kindName[e['buildings.kind'][c.buildings.kind[i]]]||'house';
+   const kind=e['buildings.kind'][c.buildings.kind[i]];
    const props={kind,id,storeys:c.buildings.storeys[i],roof:e['buildings.roof'][c.buildings.roof[i]],...(names[id]?{name:names[id]}:{})};
+   if(cols){
+    props.use=cols.roles[cols.use[i]];
+    props.trade=cols.jobs?.[cols.trade?.[i]]||null;
+    props.people=cols.people?.[i]??null;
+    if(props.use==='inn'&&names[id+':sign'])props.name=names[id+':sign'];
+   }
    if(!doors||ring.length<3){add({type:'Polygon',coordinates:[[...ring,ring[0]]]},props);continue;}
    // The door: the middle of the side nearest a street, if a street is near.
    let best=-1,dist=25;

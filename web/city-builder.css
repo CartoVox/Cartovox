@@ -306,3 +306,14 @@
 .city-tool, #city-more { min-width: 0; height: auto; white-space: normal; }
 .city-tool > span { overflow-wrap: anywhere; }
 }
+
+@layer workspaces {
+ .city-purpose-key:not([hidden]) {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  font-size: var(--text-sm); gap: var(--space-1); padding: var(--space-2);
+ }
+ .city-purpose-key > span { display: flex; align-items: center; gap: var(--space-1); }
+ .city-purpose-key > span i { flex: none; width: .8em; height: .8em; }
+ .city-purpose-key .city-field { grid-column: 1 / -1; display: grid; }
+ .city-purpose-key select { width: 100%; min-width: 0; }
+}

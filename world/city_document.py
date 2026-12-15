@@ -144,6 +144,9 @@ def validate_header(header: Any) -> dict:
     author = header.get('author')
     if author is not None and not (isinstance(author, dict) and isinstance(author.get('locks', []), list)):
         raise ValueError("A city's author settings are an object, its locks a list")
+    if author and 'buildings' in author:
+        from .city_uses import validate_buildings
+        validate_buildings(author['buildings'])
     if not isinstance(header.get('intent'), dict):
         raise ValueError('A city carries its intent')
     plan = header.get('plan')

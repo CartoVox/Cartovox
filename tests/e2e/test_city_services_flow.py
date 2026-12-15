@@ -48,3 +48,60 @@ def test_a_world_inn_opens_its_own_town_card(atlas_page):
     expect(page.locator('#town-services [data-panel-close]')).to_be_in_viewport(ratio=1)
     assert page.locator('#town-services-body').evaluate('body => body.clientHeight > 120')
     assert scan(page) == [], format_rows(scan(page))
+
+
+@pytest.mark.viewports('desktop', 'minimum', reason='purpose key, trade and inspector at both desk sizes')
+def test_select_filter_and_repurpose_a_smithy(atlas_page):
+    from test_city_builder_flow import tiles_settled
+    from test_city_builder_tools import generate, open_builder
+
+    page = open_builder(atlas_page)
+    generate(page, 8000)
+    if page.viewport_size['width'] == 960:
+        page.evaluate("window.__atlasInterfaceLanguage.set('de')")
+    x, y = page.evaluate(f"""async () => {{
+      const B={BUILDER},v=B.view;
+      const [x,y,w,h]=v.header.frame.extent;
+      const features=await v.pool.run('features',{{box:[x,y,x+w,y+h],classes:['buildings']}});
+      const smith=features.features.find(f=>f.properties.trade==='smith'&&f.geometry.coordinates[0].length===5);
+      const ring=smith.geometry.coordinates[0];
+      const at=[0,1].map(i=>(ring[0][i]+ring[2][i])/2);
+      await v.animateTo(at,.15,0);
+      const box=v.host.getBoundingClientRect();
+      return v.toScreen(at).map((n,i)=>n+[box.x,box.y][i]);
+    }}""")
+    tiles_settled(page)
+    page.mouse.click(x, y)
+    if page.locator('#city-inspection-panel').is_hidden():
+        page.locator('#city-inspection-toggle').click()
+    page.locator('#city-tab-inspect').click()
+    job = page.locator('select[name="building-trade"]')
+    expect(job).to_have_value('smith')
+    # Opening the dock shrinks a zoomed map. Its roof and selection must
+    # still have the same centre after the resize observer has fired.
+    page.wait_for_function("""() => {
+      const rect = sel => document.querySelector(sel)?.getBoundingClientRect();
+      const a=rect('#city-view'), b=rect('.city-ov-selected');
+      return b && Math.abs(a.x+a.width/2-b.x-b.width/2)<1 && Math.abs(a.y+a.height/2-b.y-b.height/2)<1;
+    }""", timeout=5000)
+    assert scan(page) == [], format_rows(scan(page))
+    page.locator('.canvas-options').click()
+    page.locator('[data-canvas-layer="purposes"]').check()
+    page.locator('select[name="purpose-filter"]').select_option('trade:smith')
+    expect(page.locator('.city-purpose-key > span')).to_have_count(9)
+    assert scan(page) == [], format_rows(scan(page))
+    page.keyboard.press('Escape')
+    tiles_settled(page)
+    assert page.evaluate(f"""() => {BUILDER}.view.pool.purposes.style().filter""") == 'trade:smith'
+    # The selected workshop is at the centre. Read the actual tile under
+    # the SVG selection, not the state of the checkbox.
+    page.wait_for_function(f"""() => {{
+      const c={BUILDER}.view.canvas;
+      const [r,g,b]=c.getContext('2d').getImageData(c.width/2,c.height/2,1,1).data;
+      return Math.abs(r-183)+Math.abs(g-130)+Math.abs(b-57)<8;
+    }}""", timeout=10000)
+    job.select_option('baker')
+    page.wait_for_function(f"() => Object.values({BUILDER}.editor.doc.header.author.buildings||{{}}).some(x=>x.trade==='baker')")
+    expect(job).to_have_value('baker')
+    page.evaluate(f'{BUILDER}.editor.undo()')
+    expect(job).to_have_value('smith')

@@ -76,7 +76,7 @@ export function namesForSave(doc){
 
 // Resolve at in the new fabric. Sort the few named points by x, then
 // visit each replacement footprint once, even when a whole city changes.
-export function followPlaces(before,after,districts){
+export function followPlaces(before,after,districts,onMatch){
  const changed=new Set(districts),table=before.names;
  const rows=namedPlaces(before,changed);
  const author=after.header.author?.buildings;
@@ -105,7 +105,7 @@ export function followPlaces(before,after,districts){
     const rank=inside?d/(1+d):1+d;
     if(row.rank===undefined||rank<row.rank){
      row.rank=rank;
-     row.match={...place,id:featureId(district,'buildings',c.buildings.serial[i])};
+     row.match={...place,district,index:i,id:featureId(district,'buildings',c.buildings.serial[i])};
     }
    }
   }
@@ -115,6 +115,7 @@ export function followPlaces(before,after,districts){
  for(const row of rows.sort((a,b)=>(a.rank??Infinity)-(b.rank??Infinity))){
   const match=row.match;
   if(row.value){
+   if(match)onMatch?.(match.district,match.index,row.value);
    if(match&&match.anchor!==row.anchor&&!overrides[match.anchor]){
     delete overrides[row.anchor];
     overrides[match.anchor]=row.value;

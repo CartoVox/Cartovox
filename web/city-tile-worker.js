@@ -55,6 +55,12 @@ self.onmessage=async event=>{
   // The bundled faces the job's style letters in: a worker has no stylesheet to find
   // them in. Each is fetched once, the first time a style needs it.
   if(typeof payload?.style==='string')await loadMapFaces(payload.style);
+  if(action==='upgrade-uses'){
+   const {upgradeUses}=await import('./cartovox-city-legacy-uses.js');
+   const result=await upgradeUses(payload);
+   self.postMessage({id,result},result.map(d=>d.bytes.buffer));
+   return;
+  }
   if(action==='light'){
    light=payload.light||null;
    if(view)setLight(view,light);
@@ -82,9 +88,10 @@ self.onmessage=async event=>{
    self.postMessage({id,result:{names:Object.keys(view.names).length}});
    return;
   }
+  const drawing=payload?.purpose?{...view,purpose:payload.purpose}:view;
   if(action==='tile'){
    const started=performance.now();
-   const bitmap=renderTile(view,payload.z,payload.x,payload.y,payload.style,{labels:payload.labels!==false,lod:payload.lod});
+   const bitmap=renderTile(drawing,payload.z,payload.x,payload.y,payload.style,{labels:payload.labels!==false,lod:payload.lod});
    self.postMessage({id,result:{bitmap,ms:performance.now()-started}},[bitmap]);
    return;
   }
@@ -123,16 +130,16 @@ self.onmessage=async event=>{
   }
   if(action==='render'){
    const started=performance.now();
-   const pixels=renderPagePart(view,payload);
+   const pixels=renderPagePart(drawing,payload);
    self.postMessage({id,result:{pixels,ms:performance.now()-started}},[pixels.buffer]);
    return;
   }
   if(action==='svg'){
-   self.postMessage({id,result:{svg:await areaSvg(view,payload)}});
+   self.postMessage({id,result:{svg:await areaSvg(drawing,payload)}});
    return;
   }
   if(action==='pdf'){
-   const bytes=joinBytes(await areaPdf(view,payload));
+   const bytes=joinBytes(await areaPdf(drawing,payload));
    self.postMessage({id,result:{bytes}},[bytes.buffer]);
    return;
   }

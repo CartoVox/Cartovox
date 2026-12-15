@@ -196,6 +196,7 @@
       for (const layer of layers()) {
         const box = toggle(list, layer.name, 'Show or hide this layer', layer.visible, layer.toggle);
         box.dataset.canvasLayer = layer.id;
+        if (layer.controls) list.append(layer.controls());
       }
     });
     rail.append(launcher);
