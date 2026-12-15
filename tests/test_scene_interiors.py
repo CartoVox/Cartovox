@@ -182,3 +182,26 @@ def test_open_buildings_stay_one_room_and_overlaps_mean_the_smaller():
     both['geojson']['features'].insert(0, {'type': 'Feature', 'properties': {'kind': 'temple'},
         'geometry': {'type': 'Polygon', 'coordinates': [[[20, 20], [80, 20], [80, 80], [20, 80], [20, 20]]]}})
     assert interiors.plan(APPEARANCE, both, 50, 50)['building']['kind'] == 'house'
+
+
+def test_step_inside_keeps_one_grid_scaled_plank_asset_for_every_floor(library):
+    from studio_routes.scenes import dispatch_scene_route
+    from test_map_objects import png_asset
+
+    parent = town()
+    route = f"/api/scenes/{parent['id']}/interior"
+    planks = png_asset('scene-texture-planks-plan', size=(64, 64))
+    response = dispatch_scene_route('POST', route, body={'x':50, 'y':50, 'storeys':3, 'floor_asset':planks})
+    assert response.status == 201
+    folder = scenes.resolve(response.body['scene']['id'])
+    appearance = docs.read_document(folder, 'composition')['settings']['appearance']
+    assert appearance['assets'] == [planks]
+    floors = [o for o in appearance['objects'] if o['texture']]
+    assert len(floors) == 3
+    assert all(o['locked'] and o['name'] == 'Floor' and o['texture'] == planks['id'] for o in floors)
+    assert all(o['texture_tile'] == pytest.approx(min(100,800/appearance['scene']['columns']),abs=.0001)
+               for o in floors)
+    before = hotspots.read_folder(scenes.resolve(parent['id']))
+    with pytest.raises(ValueError):
+        interiors.create(parent['id'], 50, 50, floor_asset={**planks, 'data':'bad image'})
+    assert hotspots.read_folder(scenes.resolve(parent['id'])) == before

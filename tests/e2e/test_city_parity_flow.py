@@ -74,7 +74,12 @@ def test_a_city_saved_as_a_scene_and_a_building_stepped_inside(atlas_page):
     assert appearance['map_style'] == 'vintage'
     objects = appearance['objects']
     assert next(o for o in objects if o['name'] == 'Walls')['stroke'] == style['ink']
-    assert sum(o['name'] == 'Floor' for o in objects) >= 2  # an inn has guest rooms upstairs
+    floors = [o for o in objects if o['name'] == 'Floor']
+    assert len(floors) >= 2  # an inn has guest rooms upstairs
+    planks, = appearance['assets']
+    assert planks['id'] == 'scene-texture-planks-old-map'
+    assert all(o['texture'] == planks['id'] and o['texture_tile'] == pytest.approx(
+        min(100, 800/grid['columns']), abs=.0001) for o in floors)
     assert {'Floor', 'Walls', 'Door'} <= {item['name'] for item in objects}
     with navigating(atlas_page):
         page.locator('#city-scene-open').click()

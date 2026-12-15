@@ -241,10 +241,14 @@ export function createPanels(ctx){
     const half=Math.max(BUILDING_SCENE_M,4*Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys)))/2;
     const box=[centre[0]-half,centre[1]-half,centre[0]+half,centre[1]+half];
     const label=names()[id]||t('Building');
+    // Load the shared material catalogue only when stepping inside.
+    await import('./scene-textures.js');
+    await globalThis.AtlasSceneTextures.ready();
+    const floor_asset=globalThis.AtlasSceneTextures.asset('planks',undefined,{art_direction:view.style});
     const scene=await makeScene(box,`${doc.header.name} · ${label}`);
     const [x,y]=scenePercent(buildingScenePoint(shape.ring,centre),box,sceneSheetMetres(2*half));
     const response=await fetch(`/api/scenes/${encodeURIComponent(scene.id)}/interior`,{method:'POST',headers:{'Content-Type':'application/json','X-Atlas-Session':token()},
-     body:JSON.stringify({x,y,document:'composition',storeys:'auto'})});
+     body:JSON.stringify({x,y,document:'composition',storeys:'auto',floor_asset})});
     const answer=await response.json().catch(()=>({}));
     if(!response.ok)throw Error(answer.error||t('The building’s rooms could not be made.'));
     open.href='/scene-studio.html?scene='+encodeURIComponent(answer.scene.id);

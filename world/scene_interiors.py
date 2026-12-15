@@ -715,7 +715,8 @@ def plan_shape(appearance: Dict[str, Any], x: float, y: float, storeys: Any = "a
 
 
 @library_transaction
-def create(parent_id: str, x: Any, y: Any, document: str = "composition", storeys: Any = "auto") -> Dict[str, Any]:
+def create(parent_id: str, x: Any, y: Any, document: str = "composition", storeys: Any = "auto",
+           *, floor_asset=None) -> Dict[str, Any]:
     """Make the interior scene, a hotspot to it on the building, and one back out."""
     from . import map_documents as documents
     from . import scene_hierarchy as hierarchy
@@ -748,6 +749,12 @@ def create(parent_id: str, x: Any, y: Any, document: str = "composition", storey
             if settlement_error is not None and str(error).startswith("Click inside"):
                 raise settlement_error from None
             raise
+    if floor_asset is not None:
+        from .map_art import clean_assets
+        floor_asset, = clean_assets([floor_asset])
+        # The procedural tile is self-contained. Never trust an original
+        # referring to a file in another document's artwork library.
+        floor_asset.pop("original", None)
     child = scenes.create(built["name"], built["canvas"], parent_id)
     child_folder = scenes.resolve(child["id"])
     try:
@@ -765,6 +772,14 @@ def create(parent_id: str, x: Any, y: Any, document: str = "composition", storey
         if source:
             from .looks import apply_scene_look
             apply_scene_look(made, source, interior=True)
+        if floor_asset is not None:
+            # scene-textures.js tile('planks', columns): four courses of
+            # two squares. A single embedded image serves every storey.
+            made['assets'] = [*made.get('assets', []), floor_asset]
+            repeat = round(min(100, max(.5, 800 / made['scene']['columns'])), 4)
+            for item in made['objects']:
+                if item.get('locked') and item['kind'] == 'polygon' and item['name'] == 'Floor':
+                    item.update(texture=floor_asset['id'], texture_tile=repeat)
         settings["appearance"] = made
         documents.save_document(child_folder, {"id": "composition", "revision": current["revision"],
                                                "name": current["name"], "settings": settings})

@@ -243,8 +243,14 @@ window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview, openView
     message(t('Making a scene of that building’s inside…'));
     try {
       const floors = node('hotspot-interior-storeys').value;
-      const made = await trackWork(() => json(`/api/scenes/${sceneId()}/interior`,
-        {x, y, document: currentDocument(), storeys: floors === 'auto' ? 'auto' : Number(floors)}),
+      const parent = sceneId(), documentId = currentDocument();
+      const appearance = window.CartoVoxSceneStudio.payload().appearance;
+      const made = await trackWork(async () => {
+        await window.AtlasSceneTextures.ready();
+        const floor_asset = window.AtlasSceneTextures.asset('planks', undefined, appearance);
+        return json(`/api/scenes/${parent}/interior`, {x, y, document: documentId, floor_asset,
+          storeys: floors === 'auto' ? 'auto' : Number(floors)});
+      },
         {control: node('hotspot-interior'), working: t('Making…'),
           notice: {title: t('Still making the interior scene'), detail: t('The building’s walls and doors are read from the saved map, its rooms furnished and a new scene written. It is still working.')}});
       if (version !== epoch) return;
