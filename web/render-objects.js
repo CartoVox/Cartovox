@@ -52,6 +52,8 @@
     drawnIds: () => currentSheet()?.ids() || [],
     selectedIds: () => currentSheet()?.selectedIds() || [],
     objectsAt: (x,y) => currentSheet()?.at(x,y).map(item => item.id) || [],
+    inkBoxes: () => currentSheet()?.inkBoxes() || [],
+    inkOf: id => currentSheet()?.ink(id) ?? null,
     sheetPoint: (id,x=0,y=0) => currentSheet()?.point(id,[x,y]) ?? null,
     layerOf: id => currentSheet()?.layer(id) ?? null
   });
@@ -1519,6 +1521,46 @@
         },
         selectedIds: () => [...selection],
         at: objectsAt,
+        // Extents in sheet units of the paths used by both renderers,
+        // excluding the enlarged pick rectangle, stroke and shadow.
+        inkBoxes() {
+          const byId = new Map(objects().map(item => [item.id,item]));
+          return this.ids().map(id => {
+            const item = shownOf(byId.get(id));
+            const points = item.kind === 'art' ? spatialTools.corners(item,height,1)
+              : paths(item,studio.catalog).flatMap(path => {
+                const line = item.handles?.length ? curves.sample(item,2049) : path.points;
+                return line.map(point => {
+                  const {x,y} = sheetVertex(item,point);
+                  return [x,y];
+                });
+              });
+            return {id, name:item.name, ...spatialTools.boxOf(points)};
+          });
+        },
+        // Read the actual live preview. Static stamps have no live nodes:
+        // replay just that stamp through the tile painter at sheet scale.
+        // Neither case exposes mutable artwork to callers.
+        ink(id) {
+          let root = drawn.get(id)?.element;
+          if (!root) {
+            const pick = picks?.get(id);
+            if (!pick || !tiles.drawnIds().has(id)) return null;
+            const holder = svg('g', {});
+            drawObject(pick.item, holder, svg('defs', {}), spec, pixelScale, true);
+            root = holder.firstElementChild;
+          }
+          const art = root?.firstElementChild;
+          const part = art?.querySelector('[data-object-ink],use');
+          if (!part) return null;
+          return {
+            name: art.querySelector('title')?.textContent,
+            transform: part.closest('[transform]')?.getAttribute('transform'),
+            opacity: Number(art.getAttribute('opacity')), clip: art.getAttribute('clip-path'),
+            path: part.getAttribute('d'), rule: part.getAttribute('fill-rule'),
+            fill: part.getAttribute('fill'), strokeWidth: Number(part.getAttribute('stroke-width'))
+          };
+        },
         point(id,local) {
           const item = objects().find(item => item.id === id);
           return item && sheetVertex(item,local);

@@ -1,5 +1,6 @@
 """Preview, selective application and recovery through real editor workflows."""
 import pytest
+from scene_ink import ink
 from playwright.sync_api import expect
 from test_transform_handles_flow import setup,pending_preview_save
 from test_map_objects import item
@@ -30,8 +31,8 @@ def test_preview_apply_undo_save_backup_reload(atlas_page,tmp_path):
     preview(page)
     expect(page.locator('#render-style-preview-status')).to_contain_text('2 of 2')
     assert page.locator('[data-transform-handle]').count()==0
-    expect(page.locator('[data-object-id=a] > g').first).to_have_attribute('opacity','0.4')
-    expect(page.locator('[data-object-id=a] polygon').first).to_have_attribute('fill','url(#object-texture-a)')
+    assert ink(page, 'a')['opacity'] == .4
+    assert ink(page, 'a')['fill'] == 'url(#object-texture-a)'
     assert read_recipe(page,tmp_path,'preview.json')['objects']==original
     apply(page);status(page,'Style applied to 2 objects')
     applied=read_recipe(page,tmp_path,'applied.json')
@@ -77,7 +78,7 @@ def test_property_scope_cancel_and_preview_stays_unsaved(atlas_page,tmp_path):
         finish()
         assert docs.read_document(folder,'composition')==before
     page.keyboard.press('Escape');status(page,'preview cancelled')
-    expect(page.locator('[data-object-id=a] > g').first).to_have_attribute('opacity','1')
+    assert ink(page, 'a')['opacity'] == 1
     assert read_recipe(page,tmp_path,'cancel.json')['objects']==original
     preview(page);page.locator('#render-style-blend').check()
     expect(page.locator('#render-style-preview-controls')).to_be_hidden()

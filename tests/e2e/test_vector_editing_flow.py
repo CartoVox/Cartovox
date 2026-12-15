@@ -5,6 +5,7 @@ import math
 
 import numpy as np
 import pytest
+from scene_ink import ink, ink_point
 from PIL import Image, ImageDraw
 from playwright.sync_api import expect
 
@@ -49,8 +50,7 @@ def test_a_sheared_drawing_keeps_its_vertices_under_the_pointer(atlas_page, tmp_
     reveal(page, '#btn-object-apply')
     page.locator('#btn-object-apply').click()
     stage = page.locator('#render-object-canvas')
-    drawn = stage.locator('[data-object-id=field] g[transform]').first
-    expect(drawn).to_have_attribute('transform', 'translate(450 500) rotate(15) skewX(30) skewY(-10) scale(70 70)')
+    assert ink(page, 'field')['transform'] == 'translate(450 500) rotate(15) skewX(30) skewY(-10) scale(70 70)'
     # A slanted object keeps its corner and rotation handles; its sides are not the frame's.
     expect(page.locator('[data-transform-handle]')).to_have_count(5)
     expect(page.locator('#render-side-handle-help')).to_contain_text('sheared object')
@@ -60,8 +60,8 @@ def test_a_sheared_drawing_keeps_its_vertices_under_the_pointer(atlas_page, tmp_
     # inverse is the inverse of what it draws.
     page.locator('#render-object-mode').select_option('vertices')
     stage.evaluate("el=>el.scrollIntoView({block:'center',behavior:'instant'})")
+    cx, cy = ink_point(page, 'field')
     x, y = centre(stage.locator('[data-vertex="2"]').bounding_box())
-    cx, cy = centre(stage.locator('[data-object-id=field] rect').bounding_box())
     tx, ty = x + (cx - x) * .4, y + (cy - y) * .4
     page.mouse.move(x, y)
     page.mouse.down()
@@ -166,7 +166,7 @@ def test_saved_masks_clip_objects_and_groups_and_are_reused(atlas_page, tmp_path
     page.locator('#btn-clip-objects').click()
     expect(page.locator('#render-clip-status')).to_contain_text('1 object cut to Lens window')
     expect(stage.locator(f'clipPath#editor-clip-{mask["id"]}')).to_have_count(1)
-    expect(stage.locator(f'[data-object-id=floor] g[clip-path="url(#editor-clip-{mask["id"]})"]')).to_have_count(1)
+    assert ink(page, 'floor')['clip'] == f'url(#editor-clip-{mask["id"]})'
     # One mask, reused: the table group is cut to it as one picture.
     choose(page, 'a')
     reveal(page, '#btn-clip-group')

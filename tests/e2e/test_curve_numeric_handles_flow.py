@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 
 import pytest
+from scene_ink import ink
 from playwright.sync_api import expect
 from conftest import open_object_panel, reveal
 from test_transform_handles_flow import setup
@@ -20,7 +21,6 @@ def test_numeric_handles_link_break_undo_and_saved_reload(atlas_page,tmp_path):
     original=drawing(id='numeric_curve',size=30,angle=31,aspect=1.5,flip=True,shear_x=12)
     page,_=setup(atlas_page,tmp_path,[original],'square')
     canvas=page.locator('#render-object-canvas')
-    path=canvas.locator('[data-object-id="numeric_curve"] path')
     def controls():
         page.locator('#render-object-mode').select_option('vertices')
         reveal(page,'#render-curve-anchor')
@@ -43,9 +43,9 @@ def test_numeric_handles_link_break_undo_and_saved_reload(atlas_page,tmp_path):
     independent=read('independent.json')
     assert independent['handles'][1][1]==precise
     assert independent['handles'][1][0]==original['handles'][1][0]
-    before_link=path.get_attribute('d')
+    before_link=ink(page, 'numeric_curve')['path']
     page.locator('#render-handle-link').check()
-    assert path.get_attribute('d')==before_link
+    assert ink(page, 'numeric_curve')['path']==before_link
     set_out(.3,.4)
     linked=read('linked.json')
     assert linked['linked_handles']==[False,True,False]

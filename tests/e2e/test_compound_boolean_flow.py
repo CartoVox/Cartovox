@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 
 import pytest
 from PIL import Image
+from scene_ink import ink, ink_point
 from test_cartography_flow import _open_render, reach
 from test_map_objects import item
 from conftest import open_object_panel, open_section
@@ -45,19 +46,23 @@ def test_compound_hole_transform_cancel_reload_and_exports(atlas_page,tmp_path):
 
     open_object_panel(page)
     canvas=reach(page,'#render-object-canvas');canvas.scroll_into_view_if_needed()
-    assert page.locator('[data-object-id] path[fill-rule="evenodd"]').count()==2
-    # Actual browser SVG hit testing must pass through the hole, not merely
-    # the separate point-query helper used by box selection.
-    points=page.evaluate("""() => {
-      const p=document.querySelector('[data-object-id] path[fill-rule="evenodd"]');
-      const at=(x,y)=>{const q=new DOMPoint(x,y).matrixTransform(p.getScreenCTM());
-        return {x:q.x,y:q.y,hit:!!document.elementFromPoint(q.x,q.y)?.closest('[data-object-id]')};};
-      return {hole:at(0,0),body:at(.7,0)};
-    }""")
-    assert points['hole']['hit'] is False and points['body']['hit'] is True
+    identifier = compound['id']
+    assert ink(page, identifier)['rule'] == 'evenodd'
+    # Independently check the hit index and real browser pointer dispatch:
+    # a transparent hole lets a click reach the empty paper behind it.
     page.locator('#render-object-mode').select_option('select')
-    page.mouse.move(points['body']['x'],points['body']['y']);page.mouse.down()
-    page.mouse.move(points['body']['x']+12,points['body']['y']+8)
+    x, y = ink_point(page, identifier, (.7, 0))
+    hole = canvas.evaluate("""(el, id) => {
+      const d = AtlasRenderObjects.debug, p = d.sheetPoint(id);
+      const q = new DOMPoint(p.x,p.y).matrixTransform(el.getScreenCTM());
+      return {x:q.x, y:q.y, hits:d.objectsAt(p.x,p.y)};
+    }""", identifier)
+    assert hole['hits'] == []
+    page.mouse.click(hole['x'], hole['y'])
+    assert page.evaluate('AtlasRenderObjects.debug.selectedIds()') == []
+    page.mouse.move(x,y);page.mouse.down()
+    assert page.evaluate('AtlasRenderObjects.debug.selectedIds()') == [identifier]
+    page.mouse.move(x+12,y+8)
     page.keyboard.press('Escape');page.mouse.up()
     assert export('cancelled.json')[1]['settings']['appearance']['objects']==[compound]
 

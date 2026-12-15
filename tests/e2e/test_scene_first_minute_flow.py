@@ -69,33 +69,14 @@ def test_every_ready_made_scene_renders_at_desk_and_laptop_sizes(atlas_page, tmp
         page.wait_for_function("!document.querySelector('#render-object-count').textContent.startsWith('0 /')")
         assert page.evaluate("() => CartoVoxSceneStudio.payload().appearance.scene.canvas") == '3:2'
         assert 'scene_grid' not in page.evaluate("() => CartoVoxSceneStudio.payload().layers")
-        # Every roof, door and prop is on the sheet; only the painted ground
-        # and water may run past its edges. Plain artwork and its -1.1..1.1
-        # pick rectangle share one transformed <g> (084a24df6), so measure
-        # each object's drawn ink ([data-object-ink], use) projected into
-        # the SVG viewBox rather than :scope > g's local bbox.
+        # Measure the ink of every roof, door and prop, excluding the wider
+        # pick target. Only the painted ground and water may run off the sheet.
         outside = page.evaluate("""() => {
-          const s=document.querySelector('#render-object-canvas'),v=s.viewBox.baseVal,bad=[];
-          const inv=s.getScreenCTM()?.inverse();
-          if(!inv)return [['no-screen-ctm']];
-          for(const g of s.querySelectorAll('[data-object-id]')){
-            const name=g.querySelector('title')?.textContent||'';
-            if(/^(Ground|Harbour water|Low rise|Churned ground)/.test(name))continue;
-            const parts=[...g.querySelectorAll('[data-object-ink], use')];
-            if(!parts.length)continue;
-            let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
-            for(const el of parts){
-              const r=el.getBoundingClientRect();
-              for(const [cx,cy] of [[r.left,r.top],[r.right,r.top],[r.left,r.bottom],[r.right,r.bottom]]){
-                const pt=new DOMPoint(cx,cy).matrixTransform(inv);
-                if(pt.x<minX)minX=pt.x;if(pt.y<minY)minY=pt.y;
-                if(pt.x>maxX)maxX=pt.x;if(pt.y>maxY)maxY=pt.y;
-              }
-            }
-            if(minX<-1||minY<-1||maxX>v.width+1||maxY>v.height+1)
-              bad.push([name,+minX.toFixed(1),+minY.toFixed(1),+(maxX-minX).toFixed(1),+(maxY-minY).toFixed(1)]);
-          }
-          return bad;
+          const v=document.querySelector('#render-object-canvas').viewBox.baseVal;
+          const boxes=AtlasRenderObjects.debug.inkBoxes();
+          if (!boxes.length) throw Error('Empty starter drawing');
+          return boxes.filter(b=>!/^(Ground|Harbour water|Low rise|Churned ground)/.test(b.name)
+            && (b.left < -1 || b.top < -1 || b.right > v.width+1 || b.bottom > v.height+1));
         }""")
         assert outside == [], (value, outside)
         # The starter is 3:2: at both widths the view is filled by the
@@ -131,21 +112,17 @@ def test_harbour_ships_lie_in_the_water_at_the_quay(atlas_page):
     page = open_scene(atlas_page)
     page.locator('[data-scene-quick="harbour"]').click()
     page.wait_for_function("!document.querySelector('#render-object-count').textContent.startsWith('0 /')")
-    # Plain artwork shares its <g> with the square -1.1..1.1 pick rect
-    # (084a24df6), so measure the drawn ink ([data-object-ink], use) rather
-    # than :scope > g, which would read the pick square on wide strips like Quay.
+    # Retain the pixel tolerances at the quay face, including on a
+    # letterboxed sheet. These are the hulls and strips, not pick targets.
     boxes = page.evaluate("""() => {
-      const s=document.querySelector('#render-object-canvas');
-      const find=name=>[...s.querySelectorAll('[data-object-id]')]
-        .find(g=>g.querySelector('title')?.textContent===name);
-      const box=g=>{
-        const rects=[...g.querySelectorAll('[data-object-ink], use')].map(el=>el.getBoundingClientRect());
-        return {left:Math.min(...rects.map(r=>r.left)),top:Math.min(...rects.map(r=>r.top)),
-          right:Math.max(...rects.map(r=>r.right)),bottom:Math.max(...rects.map(r=>r.bottom))};
-      };
-      return {canvas:s.getBoundingClientRect().toJSON(),water:box(find('Harbour water')),quay:box(find('Quay')),
-        ships:[...s.querySelectorAll('[data-object-id]')]
-          .filter(g=>g.querySelector('title')?.textContent==='Sailing ship').map(box)};
+      const s=document.querySelector('#render-object-canvas'), m=s.getScreenCTM();
+      const all=AtlasRenderObjects.debug.inkBoxes().map(b=>({
+        name:b.name, left:m.e+b.left*m.a, right:m.e+b.right*m.a,
+        top:m.f+b.top*m.d, bottom:m.f+b.bottom*m.d
+      }));
+      return {canvas:s.getBoundingClientRect().toJSON(),
+        water:all.find(b=>b.name==='Harbour water'),quay:all.find(b=>b.name==='Quay'),
+        ships:all.filter(b=>b.name==='Sailing ship'),names:all.map(b=>b.name)};
     }""")
     assert len(boxes['ships']) == 2, boxes
     canvas, water, quay = boxes['canvas'], boxes['water'], boxes['quay']
@@ -156,8 +133,8 @@ def test_harbour_ships_lie_in_the_water_at_the_quay(atlas_page):
         assert left - 1 <= ship['left'] < ship['right'] <= right + 1, boxes
         assert top - 1 <= ship['top'] < ship['bottom'] <= bottom + 1.5, boxes
         assert quay['top'] - ship['bottom'] <= 2, boxes
-    assert page.locator('[data-object-id]').filter(has_text='Mooring line').count() >= 2
-    assert page.locator('[data-object-id]').filter(has_text='Gangplank').count() >= 1
+    assert boxes['names'].count('Mooring line') >= 2
+    assert boxes['names'].count('Gangplank') >= 1
 
 
 def test_one_undo_takes_a_starter_back_and_a_town_scene_offers_none(atlas_page):
@@ -221,7 +198,7 @@ def test_the_time_of_day_picker_follows_undo_and_redo(atlas_page):
 def test_starter_zoom_reuses_ink_and_two_quick_turns_reach_the_opposite_corner(atlas_page):
     page = open_scene(atlas_page)
     page.locator('[data-scene-quick="market"]').click()
-    page.locator('#render-object-canvas [data-object-id]').first.wait_for()
+    page.wait_for_function('AtlasRenderObjects.debug.drawnIds().length > 0')
     # A camera change must not construct a detached copy of every roof and
     # shop sign just to update the width of its stroke.
     created, sync_reads = page.evaluate("""async () => {

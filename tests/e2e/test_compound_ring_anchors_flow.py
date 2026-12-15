@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 
 import pytest
 from playwright.sync_api import expect
+from scene_ink import ink, ink_point
 from conftest import open_object_panel, reveal
 from test_transform_handles_flow import setup
 from test_map_structures_flow import read_recipe
@@ -44,7 +45,7 @@ def test_ring_numeric_drag_atomic_refusal_cancel_document_and_recipe(atlas_page,
         page.locator('#render-anchor-y').fill(str(at['y']/10))
         page.locator('#btn-anchor-move').click()
     def start_drag(target):
-        circle=canvas.locator('[data-object-id="ring_edit"] [data-ring="1"][data-vertex="0"]')
+        circle=canvas.locator('[data-ring="1"][data-vertex="0"]')
         circle.scroll_into_view_if_needed()
         coords=circle.evaluate('(el,p)=>{const m=el.getScreenCTM(),a=new DOMPoint(+el.getAttribute("cx"),+el.getAttribute("cy")).matrixTransform(m),b=new DOMPoint(...p).matrixTransform(m);return {a:[a.x,a.y],b:[b.x,b.y]};}',target)
         page.mouse.move(*coords['a']);page.mouse.down();page.mouse.move(*coords['b'],steps=4)
@@ -87,9 +88,9 @@ def test_ring_numeric_drag_atomic_refusal_cancel_document_and_recipe(atlas_page,
     page.locator('#btn-object-undo').click();assert read('undo-numeric.json')==[original,ordinary]
     page.locator('#btn-object-redo').click();assert read('redo-numeric.json')==edited
     await_saved(edited);controls()
-    before_preview=canvas.locator('[data-object-id="ring_edit"] path[fill-rule="evenodd"]').first.get_attribute('d')
+    before_preview = ink(page, 'ring_edit')['path']
     start_drag([-.70,-.70])
-    expect(canvas.locator('[data-object-id="ring_edit"] path[fill-rule="evenodd"]').first).not_to_have_attribute('d',before_preview)
+    page.wait_for_function("before => AtlasRenderObjects.debug.inkOf('ring_edit')?.path !== before", arg=before_preview)
     expect(page.locator('#map-document-status')).to_contain_text('Saved with')
     assert stored()==edited  # valid preview stays outside debounced autosave
     page.keyboard.press('Escape');page.mouse.up()
@@ -122,8 +123,17 @@ def test_ring_numeric_drag_atomic_refusal_cancel_document_and_recipe(atlas_page,
     expect(page.locator('#btn-curve-split')).to_be_enabled()
     reveal(page,'#render-object-list');page.locator('#render-object-list').select_option('ring_edit');controls()
     page.locator('#render-object-mode').select_option('select');canvas.scroll_into_view_if_needed()
-    page.locator('#render-object-viewport').evaluate("""el=>{const shape=el.querySelector('[data-object-id="ring_edit"] path[fill-rule="evenodd"]').getBoundingClientRect(),v=el.getBoundingClientRect();el.scrollTop+=(shape.top+shape.bottom-v.top-v.bottom)/2;}""")
-    hits=canvas.locator('[data-object-id="ring_edit"] path[fill-rule="evenodd"]').first.evaluate('el=>{const m=el.getScreenCTM();return [[-.9,0],[-.7,0],[-.45,0],[.85,0]].map(p=>{const q=new DOMPoint(...p).matrixTransform(m);return document.elementFromPoint(q.x,q.y)?.closest("[data-object-id]")?.dataset.objectId==="ring_edit";});}')
+    ink_point(page, 'ring_edit', (-.9, 0))
+    points = canvas.evaluate("""el => [-.9,-.7,-.45,.85].map(x => {
+      const d = AtlasRenderObjects.debug, p = d.sheetPoint('ring_edit', x, 0);
+      const q = new DOMPoint(p.x,p.y).matrixTransform(el.getScreenCTM());
+      return {x:q.x, y:q.y, hit:d.objectsAt(p.x,p.y).includes('ring_edit')};
+    })""")
+    hits=[]
+    for point in points:
+        page.mouse.click(point['x'], point['y'])
+        hits.append('ring_edit' in page.evaluate('AtlasRenderObjects.debug.selectedIds()'))
+    assert hits == [point['hit'] for point in points]
     assert hits==[True,False,True,True]
     assert canvas.locator('script').count()==0
     controls()

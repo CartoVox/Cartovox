@@ -20,3 +20,10 @@ def ink_point(page, identifier, local=(0, 0)):
     }""", [identifier, local])
     assert identifier in point['hits'], (identifier, point)
     return point['x'], point['y']
+
+
+def ink(page, identifier):
+    """The current paint, including a transient preview, never the saved recipe."""
+    result = page.evaluate('id => AtlasRenderObjects.debug.inkOf(id)', identifier)
+    assert result is not None, f'{identifier!r} has no painted ink'
+    return result

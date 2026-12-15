@@ -81,9 +81,11 @@ def test_boolean_mask_object_group_undo_document_recipe_exports(atlas_page,tmp_p
     reach(page,'#render-object-canvas').scroll_into_view_if_needed()
     assert page.locator('clipPath path[clip-rule="evenodd"]').count()==1
     assert page.locator('g[data-composite-group="g"][clip-path]').count()>=1
+    assert page.evaluate('AtlasRenderObjects.debug.drawnIds()') == ['artwork']
+    # The group clip, unlike the source shape, must suppress browser hits in the hole.
     hits=page.evaluate("""() => {
       const svg=document.querySelector('#render-object-canvas'),clip=svg.querySelector('clipPath path');
-      const at=(x,y)=>{const q=new DOMPoint(x,y).matrixTransform(clip.getScreenCTM());return !!document.elementFromPoint(q.x,q.y)?.closest('[data-object-id]');};
+      const at=(x,y)=>{const q=new DOMPoint(x,y).matrixTransform(clip.getScreenCTM());return !!document.elementFromPoint(q.x,q.y)?.closest('[data-composite-group="g"]');};
       return {island:at(500,250),hole:at(600,250),shell:at(750,250)};
     }""")
     assert hits=={'island':True,'hole':False,'shell':True}

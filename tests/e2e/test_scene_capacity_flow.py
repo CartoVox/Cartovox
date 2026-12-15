@@ -299,6 +299,9 @@ def test_hover_click_and_drag_the_ink_of_a_tiled_triangle(atlas_page, tmp_path):
     # This assertion specifically guards rasterisation. A passing hit test
     # alone would also pass if we fell back to an SVG node for every stamp.
     assert canvas.locator('[data-object-id="Peak"]').count() == 0
+    assert page.evaluate("AtlasRenderObjects.debug.inkOf('Peak').name") == 'Peak'
+    assert page.evaluate("AtlasRenderObjects.debug.inkBoxes().find(b => b.id === 'Peak')") == {
+        'id':'Peak', 'name':'Peak', 'left':400, 'right':600, 'top':400, 'bottom':600}
     assert page.evaluate('AtlasRenderObjects.debug.objectsAt(500,500).slice(0,2)') == ['Peak', 'Floor']
     corner = ink_point(page, 'Floor', (-.75, -.55))
     page.mouse.move(*corner)

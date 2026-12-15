@@ -5,6 +5,7 @@ from test_scene_capacity_flow import open_capacity_scene
 from test_standalone_scene_flow import navigating
 from test_object_capacity import thousand_objects
 from conftest import reveal
+from scene_ink import ink_point
 
 pytestmark=pytest.mark.e2e
 
@@ -92,9 +93,11 @@ def test_drag_retains_nodes_and_cancel_and_effects_redraw(atlas_page,tmp_path):
     reveal(page,'#render-object-search')
     page.locator('#render-object-search').fill('no matching object')
     assert page.locator('#render-object-list option').count()==0
-    canvas=page.locator('#render-object-canvas');canvas.locator('[data-object-id="object-999"] rect').scroll_into_view_if_needed()
-    # Actual browser pointer capture, then inspect identity after multiple frames.
-    box=drawing_box(canvas);x=box['x']+box['width']*.5;y=box['y']+box['height']*.5
+    canvas=page.locator('#render-object-canvas')
+    # At exactly 1,000 stamps the editor retains SVG. Node identity and
+    # MutationObserver below deliberately check this specific implementation.
+    x,y=ink_point(page,'object-999')
+    box=drawing_box(canvas)
     page.mouse.move(x,y);page.mouse.down()
     assert page.locator('#render-object-list').input_value()=='object-999'
     page.evaluate("""() => {
@@ -121,8 +124,8 @@ def test_drag_retains_nodes_and_cancel_and_effects_redraw(atlas_page,tmp_path):
     page.locator('#btn-object-undo').click()
     assert float(page.locator('#render-object-x').input_value())==50
     # Cancel a queued translation before the next frame; it must never return later.
-    canvas.locator('[data-object-id="object-999"] rect').scroll_into_view_if_needed();box=drawing_box(canvas)
-    x=box['x']+box['width']*.5;y=box['y']+box['height']*.5
+    x,y=ink_point(page,'object-999')
+    box=drawing_box(canvas)
     page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+box['width']*.1,y)
     page.evaluate("""() => document.querySelector('#render-object-canvas').dispatchEvent(
       new PointerEvent('pointercancel',{pointerId:1,bubbles:true}))""")
@@ -131,8 +134,8 @@ def test_drag_retains_nodes_and_cancel_and_effects_redraw(atlas_page,tmp_path):
     # A masked object takes the full redraw path so absolute mask geometry travels too.
     objects[-1]['masks']=[dict(mode='erase',points=[[0,0]],width=.2,feather=0,opacity=1)]
     load_objects(page,tmp_path,objects)
-    canvas.locator('[data-object-id="object-999"] rect').scroll_into_view_if_needed();box=drawing_box(canvas)
-    x=box['x']+box['width']*.5;y=box['y']+box['height']*.5
+    x,y=ink_point(page,'object-999')
+    box=drawing_box(canvas)
     page.mouse.move(x,y);page.mouse.down()
     before=float(canvas.locator('#paint-mask-object-999 circle').get_attribute('cx'))
     travel = round(box['width']*.05)

@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import xml.etree.ElementTree as ET
 import pytest
+from scene_ink import ink
 from test_cartography_flow import _open_render, reach
 
 from conftest import open_object_panel, open_section, reveal
@@ -21,36 +22,37 @@ def test_bezier_editing_recipes_and_exports(atlas_page,tmp_path):
         box=canvas.bounding_box();canvas.click(position={'x':box['width']*x,'y':box['height']*y})
     page.locator('#btn-object-finish').click()
     identifier=page.locator('#render-object-list').input_value()
-    artwork=canvas.locator(f'[data-object-id="{identifier}"] path')
-    assert artwork.get_attribute('d').count('C')==2
+    def curve():
+        return ink(page, identifier)['path']
+    assert curve().count('C')==2
     page.locator('summary').filter(has_text='Curve and point editing').click()
     page.locator('#render-object-mode').select_option('vertices')
     assert canvas.locator('[data-curve-handle]').count()==4
     canvas.evaluate("el=>el.scrollIntoView({block:'center',behavior:'instant'})")
     handle=canvas.locator('[data-curve-anchor="1"][data-curve-handle="1"]');box=handle.bounding_box()
-    before=artwork.get_attribute('d')
+    before=curve()
     page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2);page.mouse.down()
     page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2+25,steps=4);page.mouse.up()
-    assert artwork.get_attribute('d')!=before
+    assert curve()!=before
     reach(page,'#btn-object-undo').click()
-    assert artwork.get_attribute('d')==before
+    assert curve()==before
     page.locator('#btn-object-redo').click()
     page.locator('#render-curve-anchor').select_option('0')
     page.locator('#btn-curve-split').click()
     assert page.locator('#render-curve-anchor option').count()==4
-    assert artwork.get_attribute('d').count('C')==3
+    assert curve().count('C')==3
     page.locator('#render-curve-anchor').select_option('1')
     page.locator('#btn-curve-remove').click()
     assert page.locator('#render-curve-anchor option').count()==3
     page.locator('#btn-object-undo').click()
     page.locator('#btn-curve-straight').click()
-    assert artwork.count()==0
+    assert curve() is None
     page.locator('#btn-curve-smooth').click()
-    assert artwork.count()==1
+    assert curve() is not None
     page.locator('#btn-object-undo').click()
-    assert artwork.count()==0
+    assert curve() is None
     page.locator('#btn-object-undo').click()
-    assert artwork.count()==1
+    assert curve() is not None
     reveal(page,'#render-object-lock');page.locator('#render-object-lock').check()
     assert page.locator('#btn-curve-smooth').is_disabled()
     assert page.locator('#btn-curve-split').is_disabled()
@@ -74,7 +76,7 @@ def test_bezier_editing_recipes_and_exports(atlas_page,tmp_path):
     bad_file=tmp_path/'invalid.json';bad_file.write_text(json.dumps(bad))
     page.locator('#render-import-recipe').set_input_files(bad_file)
     page.locator('#render-recipe-status').get_by_text('Recipe was not loaded:',exact=False).wait_for()
-    assert artwork.count()==1
+    assert curve() is not None
     page.locator('#render-recipe').select_option('physical')
     page.locator('#render-import-recipe').set_input_files(recipe_file)
     page.get_by_text('Recipe loaded. Save it to keep a named copy on this device.',exact=True).wait_for()
@@ -90,7 +92,7 @@ def test_bezier_editing_recipes_and_exports(atlas_page,tmp_path):
         atlas_page.open_world_tool('#btn-open-render')
     if not canvas.is_visible():
         open_object_panel(page)
-    assert artwork.is_visible()
+    assert canvas.is_visible() and curve() is not None
     captures = Path(os.environ.get('ATLAS_E2E_ARTIFACTS', 'out/test-artifacts'))
     artifact = captures / 'map-curves' / atlas_page.viewport['name']
     artifact.mkdir(parents=True, exist_ok=True)

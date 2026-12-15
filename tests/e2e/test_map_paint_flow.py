@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import pytest
+from scene_ink import ink
 from test_cartography_flow import _open_render
 
 from conftest import open_object_panel, reveal
@@ -62,7 +63,7 @@ def test_soft_paint_masks_and_erasers_roundtrip(atlas_page,tmp_path):
     assert page.locator('#render-object-list option').count()==2
     assert page.locator('#render-object-blur').input_value()=='4'
     brush=page.locator('#render-object-list').input_value()
-    def displayed_stroke():return float(canvas.locator(f'[data-object-id="{brush}"] polyline').get_attribute('stroke-width'))
+    def displayed_stroke():return ink(page, brush)['strokeWidth']
     initial=displayed_stroke()
     assert abs(initial-20*canvas.bounding_box()['width']/1000)<.01
     page.locator('#render-object-zoom').select_option('2')
