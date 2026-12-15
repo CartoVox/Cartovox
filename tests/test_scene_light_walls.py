@@ -104,3 +104,81 @@ def test_a_big_dungeon_lights_quickly():
     started = time.perf_counter()
     _render(_appearance(walls, lights), width=1000, height=500)
     assert time.perf_counter() - started < 5
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_soft_light_and_glow_share_the_five_ray_fans_even_on_a_smart_wall():
+    wall = _item(id="house", kind="path", points=[[-1, 0], [1, 0]], size=90, height=10,
+                 wall={"thickness_ft": 2, "openings": [{"kind": "door", "start": .45, "end": .55}]})
+    appearance = _appearance([wall], [{"x": 50, "y": 40, "radius": 20, "softness": .8}])
+    script = """
+      const light=require(process.argv[1]+'/render-lighting.js'), sight=require(process.argv[1]+'/render-sight.js');
+      const a=JSON.parse(process.argv[2]), segments=sight.blockers(a.objects,{height:500});
+      const reach=(x,y,r)=>sight.lit(x,y,r,segments,1000,500);
+      const rows=[],svg=(name,attrs)=>{rows.push({name,...attrs});return attrs;};
+      light.render(svg,{}, {},a.lighting,500,{reach});
+      const discs=rows.filter(r=>r.name==='circle');
+      const result=light.coverage(a.lighting.lights[0],reach,500);
+      console.log(JSON.stringify({discs,...result}));
+    """
+    editor = json.loads(subprocess.check_output([NODE, "-e", script, str(WEB), json.dumps(appearance)]))
+    assert len(editor["discs"]) == 2
+    for disc in editor["discs"]:
+        assert disc["clip-path"] == "url(#preview-lighting-reach-0)"
+        assert disc["mask"] == "url(#preview-lighting-penumbra-0)"
+    segments = map_lighting.sight_segments(appearance, 1000, 500)
+    centre, samples = map_lighting._coverage(appearance["lighting"]["lights"][0], segments, 1000, 500)
+    assert len(samples) == 4
+    np.testing.assert_allclose(editor["polygon"], centre, atol=1e-6)
+    for actual, expected in zip(editor["samples"], samples, strict=True):
+        np.testing.assert_allclose(actual, expected, atol=1e-6)
+    overlay = map_lighting.svg_document(appearance["lighting"], 1000, 500, appearance)
+    assert overlay.count('clip-path="url(#lighting-reach-0)"') == 2
+    assert overlay.count('mask="url(#lighting-penumbra-0)"') == 2
+    pixels = _render(appearance)
+    assert pixels[315, 500, 3] < pixels[315, 630, 3] == round(.8 * 255)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_the_kit_brazier_has_one_light_and_static_exports_keep_its_temperature():
+    appearance = _appearance([_item(kind="brazier", id="fire")], [])
+    appearance["scene"].update(columns=20, cell_size=5)
+    script = """
+      const light=require(process.argv[1]+'/render-lighting.js'),a=JSON.parse(process.argv[2]);
+      const spec=light.emitters(a.lighting,a);
+      function animated(reduce){
+        global.matchMedia=()=>({matches:reduce});
+        const rows=[],svg=(name,attrs)=>{rows.push(name);return attrs;};
+        light.render(svg,{}, {},a.lighting,500,{appearance:a});
+        return rows.filter(k=>k==='animate').length;
+      }
+      console.log(JSON.stringify([spec,light.lightColor(spec.lights[0]),animated(false),animated(true)]));
+    """
+    browser, color, moving, reduced = json.loads(subprocess.check_output(
+        [NODE, "-e", script, str(WEB), json.dumps(appearance)]))
+    rig = appearance["lighting"]
+    spec = map_lighting.emitters(rig, appearance)
+    assert rig["lights"] == [] and spec == browser
+    assert len(spec["lights"]) == 1 and spec["lights"][0]["radius"] == 25
+    assert color == map_lighting.light_color(spec["lights"][0])
+    assert moving == 2 and reduced == 0
+    svg = map_lighting.svg_document(rig, 1000, 500, appearance)
+    assert color in svg and 'animate' not in svg
+    assert _render(appearance)[250, 500, 3] < 120
+    appearance["objects"][0]["visible"] = False
+    assert map_lighting.emitters(rig, appearance)["lights"] == []
+    appearance["objects"][0]["visible"] = True
+    assert map_lighting.emitters(spec, appearance) == spec
+
+
+def test_overlapping_lamps_follow_svg_order_and_their_soft_edges_cross_tiles():
+    # Two opaque cores in drawing order. Each warm wash is 24%, even where
+    # two lamps coincide. The second lamp covers 24% of the first.
+    lights = [dict(x=47.1, y=43, radius=21, softness=.65, intensity=1, color=c)
+              for c in ("#ff0000", "#0000ff")]
+    appearance = _appearance([LEFT, RIGHT], lights)
+    sheet = _render(appearance)
+    np.testing.assert_array_equal(sheet[215, 471], [110, 0, 145, 108])
+    plan = {"appearance": appearance, "resolution": {"width": 1000, "height": 500}}
+    tiles = [map_lighting.render(SimpleNamespace(plan=plan, origin=(x, 0), size=(500, 500))) for x in (0, 500)]
+    np.testing.assert_array_equal(sheet, np.hstack(tiles))

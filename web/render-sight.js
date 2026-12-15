@@ -33,6 +33,10 @@
       if(Number(item.height||0)*metres<EYE_LEVEL_M)continue;
       if((item.kind==='path'||item.kind==='polygon')&&item.points?.length){
         const points=place(item,sample?sample(item):item.points,height);
+        if(item.wall?.openings?.length){
+          const walls=globalThis.CartoVoxWalls||(typeof require==='function'&&require('./cartovox-walls.js'));
+          if(walls){walls.centreline(points,item.wall.openings).forEach(add);continue;}
+        }
         if(item.kind==='polygon')points.push(points[0]);
         add(points);
       }else if(item.kind!=='art'&&paths){

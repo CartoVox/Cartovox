@@ -27,7 +27,7 @@
   // catalogue as city workers, without a JSON module or top-level await.
   let materials,styles;
   const node=typeof module!=='undefined'&&module.exports;
-  const loaded=node?null:Promise.all([import('./materials/register.js'),import('./cartovox-city-art-styles.js')])
+  const loaded=node?null:Promise.all([import('./materials/register.js'),import('./cartovox-city-art-styles.js'),import('./cartovox-walls.js')])
     .then(([,art])=>{materials=globalThis.CartoVoxMaterials;styles=art;});
   if(node)materials=require('./cartovox-materials.js');
   function lookFor(appearance){

@@ -50,7 +50,7 @@ def clean(value):
         raise ValueError("use at most 32 light sources")
     seen, lights = set(), []
     for raw in result["lights"]:
-        if not isinstance(raw, dict) or set(raw) - set(LIGHT_DEFAULT) or "id" not in raw:
+        if not isinstance(raw, dict) or set(raw) - set(LIGHT_DEFAULT) - {"kelvin", "flicker"} or "id" not in raw:
             raise ValueError("invalid light source")
         item = {**LIGHT_DEFAULT, **raw}
         if not isinstance(item["id"], str) or not IDENTIFIER.fullmatch(item["id"]) or item["id"] in seen:
@@ -64,11 +64,65 @@ def clean(value):
                 raise ValueError("light source values must be numbers")
             item[key] = _number(item[key], low, high, f"light source {key}")
         item["color"] = _color(item["color"], "light source color")
+        for key, low, high in (("kelvin", 1000, 40000), ("flicker", 0, 1)):
+            if key in item:
+                if isinstance(item[key], bool):
+                    raise ValueError("light source values must be numbers")
+                item[key] = _number(item[key], low, high, f"light source {key}")
         item["name"] = item["name"].strip()
         seen.add(item["id"])
         lights.append(item)
     result["lights"] = lights
     return result
+
+
+# Warm fire through daylight to blue sky. Use the same piecewise sRGB
+# interpolation in the editor, so exports never depend on a display profile.
+_TINTS = ((1000, 255, 68, 0), (1800, 255, 127, 26), (2700, 255, 169, 87),
+          (4000, 255, 206, 157), (6500, 255, 255, 255), (10000, 202, 218, 255),
+          (40000, 151, 184, 255))
+
+
+def light_color(item):
+    if "kelvin" not in item:
+        return item["color"]
+    k = item["kelvin"]
+    for a, b in zip(_TINTS, _TINTS[1:]):
+        if k <= b[0]:
+            t = (k - a[0]) / (b[0] - a[0])
+            return "#" + "".join(f"{int(v+(w-v)*t+.5):02x}" for v, w in zip(a[1:], b[1:]))
+    return item["color"]
+
+
+def emitters(spec, appearance):
+    """The shown floor's kit lights, subordinate to the author's placed lamps."""
+    if not appearance or not appearance.get("objects") or not spec["enabled"]:
+        return spec
+    from .map_objects import effective
+    from .scene_height import UNIT_METRES
+    from .scene_kit import aliases, load
+    scene = appearance.get("scene") or {}
+    columns = scene.get("columns", 40)
+    feet = columns * scene.get("cell_size", 5) * UNIT_METRES[scene.get("unit", "ft")] / .3048
+    hidden = {o["id"] for o in appearance.get("object_layers", []) if not o.get("visible", True)}
+    lights = list(spec["lights"])
+    catalogue, legacy = load(), aliases()
+    for obj in appearance["objects"]:
+        if len(lights) >= MAX_LIGHTS:
+            break
+        kind = obj["kind"]
+        source = catalogue.get(legacy.get(kind, kind), {}).get("light")
+        if not source or obj.get("layer") in hidden or not effective(obj, appearance)["visible"]:
+            continue
+        x, y = obj["x"], obj["y"]
+        if any(abs(l["x"]-x) < 100/columns and abs(l["y"]-y) < 100/columns for l in spec["lights"]):
+            continue
+        radius = source["dim_ft"]
+        if radius > 0:
+            lights.append(dict(LIGHT_DEFAULT, id=obj["id"], x=x, y=y, radius=min(100, 100*radius/feet),
+                               softness=1-source["bright_ft"]/radius, color=source["color"],
+                               kelvin=source["kelvin"], flicker=source["flicker"]))
+    return {**spec, "lights": lights}
 
 
 def _influence(item, xs, ys, width, height):
@@ -153,7 +207,7 @@ def _visible(x, y, segments, width, height):
 def reach(x, y, radius, segments, width, height):
     """web/render-sight.js lit: where a light falls, its walls' shadows cut
     away, or None when no blocker is within its reach (its whole circle)."""
-    if not len(segments):
+    if segments is None or not len(segments):
         return None
     start, end = segments[:, 0], segments[:, 1]
     along = end - start
@@ -180,9 +234,25 @@ def _reach_mask(polygon, window):
     return np.asarray(image, dtype=np.float32) / 255
 
 
+def _coverage(item, segments, width, height):
+    x, y = item["x"]*width/100, item["y"]*height/100
+    radius = max(.5, item["radius"]*width/100)
+    centre = reach(x, y, radius, segments, width, height)
+    if centre is None or len(centre) < 3:
+        return None, []
+    # A small area source. Intersect the samples with the central reach
+    # so a penumbra never shines through a closed door or a thin wall.
+    spread = radius * .045 * item["softness"]
+    samples = []
+    if spread:
+        for dx, dy in ((-.93, -.31), (.28, -.87), (.85, .39), (-.34, .98)):
+            samples.append(reach(x+spread*dx, y+spread*dy, radius+spread*1.1, segments, width, height))
+    return centre, samples
+
+
 def render(window):
     """Render darkness and warm light as one source-over RGBA layer."""
-    spec = window.plan["appearance"]["lighting"]
+    spec = emitters(window.plan["appearance"]["lighting"], window.plan["appearance"])
     if not spec["enabled"]:
         return np.zeros(window.size[::-1] + (4,), dtype=np.uint8)
     width, height = (window.plan["resolution"][key] for key in ("width", "height"))
@@ -190,26 +260,31 @@ def render(window):
     xs = np.arange(window.size[0], dtype=np.float32)[None, :] + ox + .5
     ys = np.arange(window.size[1], dtype=np.float32)[:, None] + oy + .5
     remaining = np.ones(window.size[::-1], dtype=np.float32)
-    glow_weight = np.zeros_like(remaining)
+    glow_alpha = np.zeros_like(remaining)
     glow_rgb = np.zeros(window.size[::-1] + (3,), dtype=np.float32)
     segments = sight_segments(window.plan["appearance"], width, height) if spec["lights"] else None
     for item in spec["lights"]:
         influence = _influence(item, xs, ys, width, height)
-        polygon = reach(item["x"] * width / 100, item["y"] * height / 100,
-                        max(.5, item["radius"] * width / 100), segments, width, height)
-        if polygon is not None and len(polygon) >= 3:
+        polygon, samples = _coverage(item, segments, width, height)
+        if polygon is not None:
             influence *= _reach_mask(polygon, window)
+            if samples:
+                weight = np.ones_like(influence)
+                for sample in samples:
+                    weight += _reach_mask(sample, window) if sample is not None and len(sample) >= 3 else 1
+                influence *= weight / (len(samples)+1)
         remaining *= 1 - influence
-        glow_weight += influence
-        glow_rgb += influence[..., None] * np.asarray(ImageColor.getrgb(item["color"]), dtype=np.float32)
+        # The SVG stacks translucent lamps in drawing order. Match
+        # source-over at overlaps, including pools of different colours.
+        amount = influence * .24
+        glow_alpha *= 1 - amount
+        glow_alpha += amount
+        glow_rgb *= 1 - amount[..., None]
+        glow_rgb += amount[..., None] * np.asarray(ImageColor.getrgb(light_color(item)), dtype=np.float32)
     shade_alpha = spec["darkness"] * remaining
-    glow_alpha = np.minimum(.32, glow_weight * .24)
-    if spec["lights"]:
-        glow_rgb = np.divide(glow_rgb, glow_weight[..., None], out=np.zeros_like(glow_rgb),
-                             where=glow_weight[..., None] > 0)
     total_alpha = glow_alpha + shade_alpha * (1 - glow_alpha)
     shade_rgb = np.asarray(ImageColor.getrgb(spec["shade"]), dtype=np.float32)
-    premultiplied = glow_rgb * glow_alpha[..., None] + shade_rgb * shade_alpha[..., None] * (1 - glow_alpha[..., None])
+    premultiplied = glow_rgb + shade_rgb * shade_alpha[..., None] * (1 - glow_alpha[..., None])
     rgb = np.divide(premultiplied, total_alpha[..., None], out=np.zeros_like(premultiplied),
                     where=total_alpha[..., None] > 0)
     return np.concatenate((np.rint(np.clip(rgb, 0, 255)).astype(np.uint8),
@@ -221,54 +296,64 @@ def _svg_contents(root, spec, width, height, appearance=None):
     # Each light is clipped to where it falls, its walls' shadows cut away.
     segments = sight_segments(appearance, width, height) if appearance and spec["lights"] else None
     clips = []
+    sheet = {"width": str(width), "height": str(height)}
     for index, item in enumerate(spec["lights"]):
-        polygon = reach(item["x"] * width / 100, item["y"] * height / 100,
-                        item["radius"] * width / 100, segments, width, height)
-        if polygon is None or len(polygon) < 3:
-            clips.append(None)
+        clip_attrs = {}
+        clips.append(clip_attrs)
+        polygon, samples = _coverage(item, segments, width, height)
+        if polygon is None:
             continue
         clip = ET.SubElement(defs, "clipPath", {"id": f"lighting-reach-{index}",
-                                                "clipPathUnits": "userSpaceOnUse"})
-        ET.SubElement(clip, "polygon", {"points": " ".join(f"{px:.2f},{py:.2f}" for px, py in polygon)})
-        clips.append(f"url(#lighting-reach-{index})")
+                                               "clipPathUnits": "userSpaceOnUse"})
+        def points(ring):
+            return " ".join(f"{px:.2f},{py:.2f}" for px, py in ring)
+        ET.SubElement(clip, "polygon", {"points": points(polygon)})
+        clip_attrs["clip-path"] = f"url(#lighting-reach-{index})"
+        if samples:
+            soft = ET.SubElement(defs, "mask", {"id": f"lighting-penumbra-{index}", "maskUnits": "userSpaceOnUse"})
+            ET.SubElement(soft, "rect", {**sheet, "fill": "white"})
+            for count, sample in enumerate(samples, 2):
+                group = ET.SubElement(soft, "g", {"opacity": str(1/count)})
+                if sample is None or len(sample) < 3:
+                    ET.SubElement(group, "rect", {**sheet, "fill": "white"})
+                else:
+                    ET.SubElement(group, "rect", {**sheet, "fill": "black"})
+                    ET.SubElement(group, "polygon", {"points": points(sample), "fill": "white"})
+            clip_attrs["mask"] = f"url(#lighting-penumbra-{index})"
+
+    def falloff(gradient, item, color, peak):
+        for step in range(9):
+            t = step/8
+            ET.SubElement(gradient, "stop", {"offset": str(1-item["softness"]*(1-t)),
+                                             "stop-color": color, "stop-opacity": str(peak*(1-t*t*(3-2*t)))})
+
     mask = ET.SubElement(defs, "mask", {"id": "lighting-darkness-mask", "maskUnits": "userSpaceOnUse"})
     ET.SubElement(mask, "rect", {"width": str(width), "height": str(height), "fill": "white"})
     for index, item in enumerate(spec["lights"]):
         radius = item["radius"] * width / 100
-        inner = max(0, 1 - item["softness"])
         hole_id = f"lighting-hole-{index}"
         gradient = ET.SubElement(defs, "radialGradient", {"id": hole_id})
-        ET.SubElement(gradient, "stop", {"offset": "0", "stop-color": "black", "stop-opacity": "1"})
-        if inner:
-            ET.SubElement(gradient, "stop", {"offset": str(inner), "stop-color": "black", "stop-opacity": "1"})
-        ET.SubElement(gradient, "stop", {"offset": "1", "stop-color": "black", "stop-opacity": "0"})
+        falloff(gradient, item, "black", 1)
         attrs = {"cx": str(item["x"] * width / 100), "cy": str(item["y"] * height / 100),
                  "r": str(radius), "fill": f"url(#{hole_id})", "opacity": str(item["intensity"])}
-        if clips[index]:
-            attrs["clip-path"] = clips[index]
+        attrs.update(clips[index])
         ET.SubElement(mask, "circle", attrs)
     ET.SubElement(root, "rect", {"width": str(width), "height": str(height), "fill": spec["shade"],
                                   "opacity": str(spec["darkness"]), "mask": "url(#lighting-darkness-mask)"})
     for index, item in enumerate(spec["lights"]):
         glow_id = f"lighting-glow-{index}"
         gradient = ET.SubElement(defs, "radialGradient", {"id": glow_id})
-        ET.SubElement(gradient, "stop", {"offset": "0", "stop-color": item["color"],
-                                          "stop-opacity": str(min(.32, item["intensity"] * .24))})
-        if item["softness"] < 1:
-            ET.SubElement(gradient, "stop", {"offset": str(1 - item["softness"]),
-                                              "stop-color": item["color"],
-                                              "stop-opacity": str(min(.32, item["intensity"] * .24))})
-        ET.SubElement(gradient, "stop", {"offset": "1", "stop-color": item["color"], "stop-opacity": "0"})
+        falloff(gradient, item, light_color(item), item["intensity"]*.24)
         attrs = {"cx": str(item["x"] * width / 100), "cy": str(item["y"] * height / 100),
                  "r": str(item["radius"] * width / 100), "fill": f"url(#{glow_id})"}
-        if clips[index]:
-            attrs["clip-path"] = clips[index]
+        attrs.update(clips[index])
         ET.SubElement(root, "circle", attrs)
 
 
 def svg_document(spec, width, height, appearance=None):
     """The lighting overlay as editable SVG; given the scene's ``appearance``
     each light stops at its walls and closed doors."""
+    spec = emitters(spec, appearance)
     root = ET.Element("svg", {"xmlns": "http://www.w3.org/2000/svg", "width": str(width),
                               "height": str(height), "viewBox": f"0 0 {width} {height}",
                               "data-light-count": str(len(spec["lights"]))})
