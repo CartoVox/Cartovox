@@ -804,8 +804,12 @@ class Engine:
         out.append(np.minimum((hands + idle) * FORAGE_YIELD, self.forage[parcels] * years[2]))
         return tuple(out)
 
+    def _balance_food(self, need, production, opening, groups, storage):
+        from .history_food import balance
+        return balance(need, production, opening, groups, storage)
+
     def _food(self, year: int, harvest: np.ndarray) -> None:
-        from .history_food import balance, regions, summary
+        from .history_food import regions, summary
         cap = self.g.capacity
         rain = getattr(self, "rain", np.ones(self.P))
         years = (self.fish_year,
@@ -838,7 +842,8 @@ class Engine:
         edges, self.food_links = self._food_edges()
         groups = regions(self.owner, edges)
         opening = self.food_store
-        ledger = balance(need, production, opening, groups, GRANARY_YEARS * cap)
+        ledger = self._balance_food(need, production, opening, groups, GRANARY_YEARS * cap)
+        groups = ledger["groups"]
         self.food_store = ledger['closing'].copy()
         self.last_food = ledger
         budget = summary(ledger, year=year)
@@ -1002,7 +1007,7 @@ class Engine:
         or with ``hard_year`` what they gave beyond a normal year, if anything."""
         table = self.last_extra if hard_year else self.last_sources[1:]
         fish, herds, forage = (float(v) for v in table[:, parcels].sum(axis=1))
-        if fish + herds + forage < 0.5:
+        if max(fish, herds, forage) < 0.5:
             return None
         parts = [f"{label} {value:,.0f}" for label, value in
                  (("fisheries", fish), ("herds", herds), ("wild food", forage)) if value >= 0.5]
@@ -1740,6 +1745,9 @@ class Engine:
 
     # 6c. Secession -----------------------------------------------------
 
+    def _allow_secession(self, r, seat, group, year):
+        return True
+
     def _secession(self, year: int, rng: np.random.Generator, sums: Mapping[str, np.ndarray]) -> None:
         for r in range(len(self.realms)):
             realm = self.realms[r]
@@ -1766,6 +1774,8 @@ class Engine:
             group = parcels[assignment == 1]
             if group.size < 1 or group.size > 0.5 * parcels.size:
                 group = np.asarray([seat])
+            if not self._allow_secession(r, seat, group, year):
+                continue
             rebels = float(self.pop[group].sum()) ** 0.85 * 0.9
             if rebels <= 0:
                 continue
