@@ -17,13 +17,14 @@ pypdf = pytest.importorskip("pypdf")
 
 from city_node import run
 
-TOWN = """
+def _town(**recipe):
+    return f"const site = {json.dumps(recipe)};" + """
 const tiles=await import('./web/cartovox-city-tiles.js');
 const paint=await import('./web/cartovox-city-paint.js');
 const png=await import('./web/cartovox-city-art-png.js');
 const exp=await import('./web/city-export.js');
 const {PX_PT,PAGE_SIZES}=await import('./web/cartovox-city-art-pdf.js');
-const generated=await city.generateCity(inputFor(15000,{seed:7}));
+const generated=await city.generateCity(inputFor(15000,{seed:7,...site}));
 const view=tiles.loadDocView(generated.header,{terrain:{height:generated.terrainFiles.height,water:generated.terrainFiles.water},chunks:Object.fromEntries(generated.chunks)});
 const [x,y,w,h]=generated.header.frame.extent,area=[x,y,x+w,y+h];
 const f=v=>{const r=Math.round(v*1000)/1000;return Object.is(r,-0)?'0':String(r);};
@@ -49,7 +50,7 @@ def _filled_paths(stream, colours):
 
 
 def test_a_whole_town_on_a3_prints_its_buildings(tmp_path):
-    result = run(TOWN + f"""
+    result = run(_town() + f"""
 const fs=await import('node:fs');
 const sheet=[PAGE_SIZES.A3[1],PAGE_SIZES.A3[0]],{{k}}=tiles.posterLayout(area,{{sheet,margin:28}});
 const pdf=png.joinBytes(await tiles.areaPdf(view,{{area,sheet,style:'plan',furniture:[],title:'Saltmere'}}));
@@ -72,7 +73,7 @@ out({{pointMpp:PX_PT/k,oldLod:paint.lodFor(PX_PT/k),lod:paint.lodFor(detail),dot
 
 
 def test_a_poster_sheet_carries_its_own_part_of_the_town_not_all_of_it(tmp_path):
-    result = run(TOWN + f"""
+    result = run(_town() + f"""
 const fs=await import('node:fs');
 const sheet=[...PAGE_SIZES.A4];
 for(const [name,n] of [['one',1],['poster',2]]){{
@@ -93,7 +94,7 @@ out({{}});
 
 
 def test_a_picture_letters_its_street_names_for_its_paper(tmp_path):
-    result = run(TOWN + f"""
+    result = run(_town() + f"""
 const fs=await import('node:fs');
 const mpp=.25,{{width,height}}=exp.pngSize(area,mpp);
 const out_={{width,height,rows:[]}};
@@ -160,10 +161,14 @@ out({{bytes:bytes.length}});
     assert b'/F7' in stream and b'<0214>' in stream and b'<0361>' in stream
 
 
-def test_a3_adventure_with_buildings_stays_within_the_audit_budget():
-    result = run(TOWN + """
-const sheet=[PAGE_SIZES.A3[1],PAGE_SIZES.A3[0]];
-const parts=await tiles.areaPdf(view,{area,sheet,style:'adventure',furniture:[],title:'Saltmere'});
-out({bytes:png.joinBytes(parts).length});
+def test_a3_coastal_town_with_buildings_stays_within_the_adventure_audit_budget():
+    town = _town(waterSystem=dict(version=1, basis='authored', surface='coast', bearingDeg=30))
+    sizes = run(town + """
+const sheet=[PAGE_SIZES.A3[1],PAGE_SIZES.A3[0]],sizes={};
+for(const style of ['adventure','engraved','old-map','ink-and-wash']){
+ const parts=await tiles.areaPdf(view,{area,sheet,style,furniture:[],title:'Saltmere'});
+ sizes[style]=png.joinBytes(parts).length;
+}
+out(sizes);
 """)
-    assert result['bytes'] <= 194_215 * 1.30
+    assert max(sizes.values()) <= 194_215 * 1.30, sizes

@@ -122,7 +122,7 @@ function fontId(item,sans){
 /* One page's content: transformed paths, then page furniture. */
 class PageWriter{
  constructor(doc,page){
-  this.doc=doc;this.page=page;this.out=[];this.alphas=new Map();this.patterns=new Map();this.images=[];
+  this.doc=doc;this.page=page;this.out=[];this.alphas=new Map();this.patterns=new Map();this.xObjects=[];
  }
  alpha(a){
   if(a>=1)return '';
@@ -133,19 +133,27 @@ class PageWriter{
  push(s){this.out.push(s);}
 }
 
-// A round-capped zero-length segment is a disc (PDF 1.4, line cap style).
-// Group by diameter instead of writing four cubic curves per tree crown.
-function discs(w,op,frame,unit,minR){
- const p=op.source.points,[ox,oy]=opOrigin(op),[dx,dy]=op.offset||[0,0],groups=new Map();
- for(let i=0;i<p.length;i+=3){
-  const d=Math.max(1,Math.round(8*Math.max(minR,p[i+2])*unit))/4;
-  const xy=Math.round((p[i]+ox+dx)*unit)+' '+Math.round((p[i+1]+oy+dy)*unit);
-  if(!groups.has(d))groups.set(d,[]);
-  groups.get(d).push(xy+' m '+xy+' l');
+// Share the four cubic arcs of a unit disc, including outlined crowns.
+// The form inherits the current colours. Compensate for its radius so
+// differently sized trees share one pen width.
+function discs(w,op,frame,unit,minR,width){
+ const id=op.stroke?'Crown':'Dot';
+ if(!w.xObjects.some(([name])=>name===id)){
+  const path=tracePath(1,{source:{points:[0,0,1]}},true,0);
+  const data=enc.encode(path+(op.stroke?' B':' f'));
+  const form=w.doc.add('<< /Type /XObject /Subtype /Form /BBox [-2 -2 2 2] /Resources << >> /Length __ >>',data);
+  w.xObjects.push([id,form]);
  }
+ const p=op.source.points,[ox,oy]=opOrigin(op),[dx,dy]=op.offset||[0,0];
  const [r,g,b,a]=rgb(op.fill);
- w.push(`q ${frame} cm ${w.alpha((op.alpha??1)*a)}${f(r)} ${f(g)} ${f(b)} RG 1 J`);
- for(const [width,paths] of groups)w.push(width+' w\n'+paths.join('\n')+'\nS');
+ w.push(`q ${frame} cm ${w.alpha((op.alpha??1)*a)}${f(r)} ${f(g)} ${f(b)} rg`);
+ if(op.stroke)w.push(rgb(op.stroke).slice(0,3).map(f).join(' ')+' RG');
+ for(let i=0;i<p.length;i+=3){
+  const radius=Math.max(1,Math.round(8*Math.max(minR,p[i+2])*unit))/8;
+  const x=Math.round((p[i]+ox+dx)*unit),y=Math.round((p[i+1]+oy+dy)*unit);
+  const pen=op.stroke?f(width/radius)+' w ':'';
+  w.push(`q ${radius} 0 0 ${radius} ${x} ${y} cm ${pen}/${id} Do Q`);
+ }
  w.push('Q');
 }
 
@@ -288,7 +296,7 @@ async function writeOps(doc,w,ops,{toPage,k,cm,style,sans,fallback}){
    for(let i=0;i<n;i++){colour[3*i]=r.data[4*i];colour[3*i+1]=r.data[4*i+1];colour[3*i+2]=r.data[4*i+2];mask[i]=r.data[4*i+3];}
    const smask=doc.add(`<< /Type /XObject /Subtype /Image /Width ${r.width} /Height ${r.height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length __ >>`,await deflate(mask));
    const img=doc.add(`<< /Type /XObject /Subtype /Image /Width ${r.width} /Height ${r.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /SMask ${smask} 0 R /Filter /FlateDecode /Length __ >>`,await deflate(colour));
-   const id=`Im${w.images.length}`;w.images.push([id,img]);
+   const id=`Im${w.xObjects.length}`;w.xObjects.push([id,img]);
    const [x0,y1]=toPage(r.box[0],r.box[3]),[x1,y0]=toPage(r.box[2],r.box[1]);
    w.push(`q ${w.alpha(alpha)}${f(x1-x0)} 0 0 ${f(y0-y1)} ${f(x0)} ${f(y1)} cm /${id} Do Q`);
    continue;
@@ -307,17 +315,18 @@ async function writeOps(doc,w,ops,{toPage,k,cm,style,sans,fallback}){
    continue;
   }
   if(op.kind==='paper')continue;
-  if(op.kind==='circles'&&op.fill&&!op.stroke&&!op.texture&&!op.mask&&!op.clip){
-   discs(w,op,frame,unit,(op.minPx||0)*PX_PT/2/k);
+  const minR=(op.minPx||0)*PX_PT/2/k,lw=unit*Math.max(op.width||0,2*minR);
+  if(op.kind==='circles'&&op.fill&&!op.texture&&!op.mask&&!op.clip&&op.source.points.length>=24){
+   discs(w,op,frame,unit,minR,lw);
    continue;
   }
   const closed=op.kind==='polygons'||op.kind==='circles';
-  let path=tracePath(unit,op,closed,(op.minPx||0)*PX_PT/2/k);
+  let path=tracePath(unit,op,closed,minR);
   // On a line of its own: run on after the outline's closing 'h', a hole's first figure
   // read as part of that operator ('h-103.8') and the hole was lost.
   if(op.holes?.length){const holes=tracePath(unit,{kind:'polygons',source:{rings:op.holes}},true,0);if(holes)path=path?path+'\n'+holes:holes;}
   if(!path)continue;
-  const lw=unit*Math.max(op.width||0,(op.minPx||0)*PX_PT/k),cap=op.cap==='round'?1:0,join=op.cap==='round'||op.kind==='circles'?1:0;
+  const cap=op.cap==='round'?1:0,join=op.cap==='round'||op.kind==='circles'?1:0;
   let paint='';
   if(op.texture){
    const tex=texture(style,op.texture),a=op.textureAngle||0,c=Math.cos(a),s=Math.sin(a);
@@ -377,7 +386,7 @@ export async function opsToPdf(pages,{style='plan',title='',sans=false}={}){
   const contentId=doc.add(`<< /Length ${content.length} /Filter /FlateDecode >>`,content);
   const states=[...w.alphas].map(([a,id])=>`/${id} << /ca ${a} /CA ${a} >>`).join(' ');
   const patterns=(w.patternObjects||[]).map(([id,obj])=>`/${id} ${obj} 0 R`).join(' ');
-  const images=w.images.map(([id,obj])=>`/${id} ${obj} 0 R`).join(' ');
+  const images=w.xObjects.map(([id,obj])=>`/${id} ${obj} 0 R`).join(' ');
   const resources=`<< /Font << ${fonts.map(([id,obj])=>`/${id} ${obj} 0 R`).join(' ')} >> /ExtGState << ${states} >> /Pattern << ${patterns} >> /XObject << ${images} >> /ProcSet [/PDF /Text /ImageB /ImageC] >>`;
   kids.push(doc.add(`<< /Type /Page /Parent ${tree} 0 R /MediaBox [0 0 ${f(W)} ${f(H)}] /Resources ${resources} /Contents ${contentId} 0 R >>`));
  }
