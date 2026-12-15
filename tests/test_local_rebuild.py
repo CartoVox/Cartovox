@@ -135,7 +135,10 @@ def test_a_small_ridge_rebuilds_only_the_area_around_it(worlds):
     assert "climate solved again in a window" in worlds.local_log
     assert "not possible" not in worlds.local_log
     assert "tectonics" not in worlds.local_log
-    assert "simulating the whole world" in worlds.full_log
+    # RB1 can reuse the tectonic stage for this ridge. The whole-world
+    # choice still solves climate globally, even when that stage was kept.
+    assert "climate: insolation" in worlds.full_log
+    assert "climate solved again in a window" not in worlds.full_log
     summary = json.loads((worlds.local / "world_summary.json").read_text())
     solve = summary["local_rebuild"]["solves"][-1]
     assert solve["decision"] == "local"
