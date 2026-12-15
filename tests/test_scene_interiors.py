@@ -205,3 +205,26 @@ def test_step_inside_keeps_one_grid_scaled_plank_asset_for_every_floor(library):
     with pytest.raises(ValueError):
         interiors.create(parent['id'], 50, 50, floor_asset={**planks, 'data':'bad image'})
     assert hotspots.read_folder(scenes.resolve(parent['id'])) == before
+
+
+def test_city_tavern_uses_its_own_storeys_and_a_separate_cellar_flight():
+    src = settlement()
+    building = src['geojson']['features'][0]
+    building['properties'].update(use='tavern', storeys=2, cellar=True, anchor='abcdef01')
+    built = interiors.plan(APPEARANCE, src, 50, 50)
+    assert built['building']['kind'] == 'tavern'
+    assert built['building']['storeys'] == 2
+    layers = {layer['id']: layer['level'] for layer in built['object_layers']}
+    assert sorted(layers.values()) == [-1, 0, 1]
+    flights = {o['id']: o for o in built['objects'] if o['kind'] == 'stairs'}
+    assert len(flights) == 4
+    for ident, stair in flights.items():
+        target = flights[stair['stair_to']]
+        assert target['stair_to'] == ident
+        assert abs(layers[stair['layer']] - layers[target['layer']]) == 1
+    assert len({(s['x'], s['y']) for s in flights.values()}) == 2
+    assert any('Barrel' in o['name'] and layers[o['layer']] == -1 for o in built['objects'] if 'layer' in o)
+    building['properties'].update(use='workshop', trade='smith', storeys=1, cellar=False)
+    forge = interiors.plan(APPEARANCE, src, 50, 50)
+    assert forge['building']['kind'] == 'forge'
+    assert forge['building']['storeys'] == 1 and 'object_layers' not in forge

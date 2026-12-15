@@ -78,6 +78,8 @@ def _furnishings(kind: str, storey: int, storeys: int, first: bool, rooms: int, 
     small one. A piece that does not fit is left out; nothing is crowded
     past a wall. A temple's nave and a hall's tables are laid out by
     purpose first (``_temple``, ``_hall``)."""
+    if storey < 0:
+        return ["barrels", "barrels", "chest", "barrels", "chest"]
     if kind in TEMPLES:
         return ["altar"] + ["bench"] * 8 if storey == 0 else ["chest", "bookcase"]
     if kind == "market":
@@ -504,11 +506,11 @@ def _landing(plan, spot):
 
 
 def furnish_interior(outline, barriers, doorways, *, columns, start, avoid, entrance, outward,
-                     kind, storey, storeys):
+                     kind, storey, storeys, cellar=False):
     """Plan one storey on a 1000-unit-wide drawing. Keep the raster private.
 
     The return value holds ordinary prop placements, light anchors and an
-    optional outgoing flight. Only the landing and stairwell polygon are
+    optional flights up and down. Only the landing and stairwell polygon are
     returned in drawing units, for the next storey's partition cuts.
     """
     step = 1000 / columns
@@ -523,16 +525,19 @@ def furnish_interior(outline, barriers, doorways, *, columns, start, avoid, entr
                     x=x / step, y=y / step, angle=plan.angle + 90 * spot[2],
                     size_sq=d / SQUARE_M, aspect=w / d)
 
-    flight = None
-    if storey + 1 < storeys:
-        # Both landings must fit. If they don't, still furnish this last floor.
+    def reserve_flight():
         for index, room in enumerate(rooms):
             spot = plan.place("stairs", room)
             if spot is not None:
-                flight = (placement("stairs", spot, index), _landing(plan, spot), _stair_ring(plan, spot))
-                break
-        if flight is None:
-            storeys = storey + 1
+                return placement("stairs", spot, index), _landing(plan, spot), _stair_ring(plan, spot)
+        return None
+
+    # Reserve both footprints and their landings before dressing the room.
+    # A narrow cottage can run out of space. Never draw an orphan level.
+    up = reserve_flight() if 0 <= storey < storeys - 1 else None
+    down = reserve_flight() if cellar and storey == 0 else None
+    if storey >= 0 and up is None:
+        storeys = storey + 1
 
     def put(piece, spot):
         prop = placement(piece, spot, index)
@@ -562,4 +567,4 @@ def furnish_interior(outline, barriers, doorways, *, columns, start, avoid, entr
         ys, xs = np.nonzero(rooms[0])
         x, y = plan.canvas(xs.mean() / plan.cells + plan.u0, ys.mean() / plan.cells + plan.v0)
         lights.append(("lantern", (x / step, y / step)))
-    return furniture, lights, flight
+    return furniture, lights, up, down

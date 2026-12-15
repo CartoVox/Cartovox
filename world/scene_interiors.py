@@ -421,7 +421,7 @@ def storeys_of(kind: str, ring: List[List[float]], asked: Any = "auto", height_m
 
 # ---------------------------------------------------------------- the plan
 def _interior(ring: List[List[float]], roads: List[List[List[float]]], kind: str, label: str,
-              hotspot: Tuple[float, float], storeys: int, named: bool = False) -> Dict[str, Any]:
+              hotspot: Tuple[float, float], storeys: int, named: bool = False, *, cellar=False) -> Dict[str, Any]:
     """The interior of a footprint in metres (y down), before anything is written.
 
     ``named``: the label is a name the author gave (The Crooked Oar), kept
@@ -494,10 +494,14 @@ def _interior(ring: List[List[float]], roads: List[List[List[float]]], kind: str
     inner_doors = 0
     furnished = 0
     fires: List[Tuple[str, Tuple[float, float]]] = []          # what burns on the ground floor, and where
-    below = None                                      # the stair up from the floor below
-    for storey in range(storeys):
-        layer = "base" if storey == 0 else f"floor-{storey}"
-        layers.append({"id": layer, "name": FLOOR_NAMES[storey], "visible": True, "locked": False, "level": storey})
+    # Begin at the entrance. Each new landing is fixed by the stair
+    # reserved on its parent level, including the cellar under the entrance.
+    pending = [(0, None)]
+    while pending:
+        storey, incoming = pending.pop()
+        layer = "base" if storey == 0 else "cellar" if storey < 0 else f"floor-{storey}"
+        name = "Cellar" if storey < 0 else FLOOR_NAMES[storey]
+        layers.append({"id": layer, "name": name, "visible": True, "locked": False, "level": storey})
         on = {"layer": layer} if storey else {}
         # The floor is locked, as a sheet's ground is: a drag across the room
         # moves what stands on it, not the floor (unlock it in the inspector).
@@ -513,8 +517,8 @@ def _interior(ring: List[List[float]], roads: List[List[List[float]]], kind: str
         else:
             objects.append(shape(outline + outline[:1], kind="path", name="Walls", fill="none", stroke="#4a3f33",
                                  width=8, height=WALL_FT, join="miter", cap="square", **on))
-            flight, start, avoid = below
-            # Same footprint upstairs, with the arrow pointing back down.
+            flight, start, avoid = incoming
+            # Matching footprint, with the arrow pointing back.
             objects.append({**flight, "id": "site-stair-down-" + layer, "name": "Stairwell",
                             "angle": (flight["angle"] % 360) - 180, "fill": "#887b68", **on})
         cuts = [] if kind in OPEN_PLAN else _rooms(outline, per_m, start, avoid)
@@ -531,20 +535,22 @@ def _interior(ring: List[List[float]], roads: List[List[List[float]]], kind: str
                 objects.append({**_door("Inner door", *cut["gap"], cut["beyond"], height_units), **on})
                 doorways.append([(cut["gap"][0][0] + cut["gap"][1][0]) / 2, (cut["gap"][0][1] + cut["gap"][1][1]) / 2])
                 inner_doors += 1
-        furniture, lights, up = furnish_interior(
+        furniture, lights, up, down_flight = furnish_interior(
             outline, barriers, doorways, columns=columns, start=start, avoid=avoid,
-            entrance=middle, outward=outward, kind=kind, storey=storey, storeys=storeys)
+            entrance=middle, outward=outward, kind=kind, storey=storey, storeys=storeys, cellar=cellar)
         for index, prop in enumerate(furniture):
             objects.extend(kit_objects(prop, columns, rows, layer, index))
         fires.extend(lights)
         furnished += len(furniture)
-        if up is None:
-            break
-        prop, landing, well = up
-        stair, = kit_objects(prop, columns, rows, layer, len(furniture))
-        objects.append(stair)
-        below = (stair, landing, well)
-    storeys = len(layers)
+        for offset, outgoing in ((-1, down_flight), (1, up)):
+            if outgoing is None:
+                continue
+            prop, landing, well = outgoing
+            index = len(furniture) + int(offset < 0)
+            stair, = kit_objects(prop, columns, rows, layer, index)
+            objects.append(stair)
+            pending.append((storey + offset, (stair, landing, well)))
+    storeys = sum(layer["level"] >= 0 for layer in layers)
     sheet_ft = columns * CELL_FT
     lights = []
     from .map_lighting import MAX_LIGHTS
@@ -570,7 +576,7 @@ def _interior(ring: List[List[float]], roads: List[List[List[float]]], kind: str
                      "lights": len(lights), "sheet_m": [round(sheet_w_m, 2), round(sheet_h_m, 2)]},
         "lights": lights,
     }
-    if storeys > 1:
+    if len(layers) > 1:
         pair_adjacent_stairs(objects, layers, columns=columns, rows=rows)
         result["object_layers"] = layers
     return result
@@ -597,10 +603,22 @@ def plan(appearance: Dict[str, Any], source: Dict[str, Any], x: float, y: float,
              and (f.get("geometry") or {}).get("type") == "LineString"]
     properties = building.get("properties") or {}
     kind = str(properties.get("kind"))
+    # Native city plans carry the premises record. Older sheets have only
+    # the silhouette (kind) and must retain their previous guesses.
+    cellar = False
+    if isinstance(properties.get("use"), str):
+        from .city_uses import BUILDING_USES
+        purpose = BUILDING_USES.get(properties["use"])
+        if purpose:
+            kind = "forge" if properties.get("trade") == "smith" else purpose["floorplan"]
+            count = properties.get("storeys")
+            if storeys == "auto" and type(count) is int and count > 0:
+                storeys = min(count, MAX_STOREYS)
+            cellar = properties.get("cellar") is True
     label = str(properties.get("name") or properties.get("asset") or kind).replace("_", " ").strip()
     label = label[:1].upper() + label[1:]
     return _interior(ring, roads, kind, label, (x, y), storeys_of(kind, ring, storeys),
-                     bool(properties.get("name")))
+                     bool(properties.get("name")), cellar=cellar)
 
 
 # ------------------------------------------------------- a drawn building
