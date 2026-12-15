@@ -103,3 +103,21 @@ const layout=hillStreetPlan(200,()=>.4,{people:3000,summit});
 assert.deepEqual(layout.anchors.find(a=>a.kind==='market').pt,summit);
 out({});
 """)
+
+
+def test_unplanned_towns_have_no_lottery_grid_and_flat_outskirts_can_be_planned():
+    run("""
+const {chooseArchetype}=await import('./web/cartovox-settlement-plan.js');
+const {streams}=await import('./web/cartovox-settlement-rng.js');
+const {autoPattern}=await import('./web/cartovox-city-districts.js');
+const d={cells:[0,1,2,3],era:2,id:'outer',slope:.031};
+const ward=(recipe,slope)=>autoPattern('residential',d,[0,1,2],recipe,{slope});
+for(const population of [50,400,1500,3000])for(let seed=0;seed<200;seed++){
+ const recipe={seed,settlement:{population}};
+ assert.notEqual(chooseArchetype(recipe,streams(seed).stream('plan.archetype')),'grid');
+ assert.notEqual(ward(recipe,[0,.01,.03,.04]),'grid');
+ assert.equal(ward(recipe,[0,.01,.02,.094])==='grid',population>=3000);
+ assert.equal(ward({...recipe,layout:'grid'},[0,.03,.04,.05]),'grid');
+}
+out({});
+""")

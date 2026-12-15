@@ -7,6 +7,7 @@
  * rebuilt at a corrected radius until it carries the housing its population needs.
  */
 import {constrainStreetPlan,avoidsLockedStreets,verifyLockedGraph,streetWidth} from './cartovox-settlement-locked-streets.js';
+import {plannedTown} from './cartovox-city-growth-sim.js';
 import {streams} from './cartovox-settlement-rng.js';
 import {roadWidth} from './cartovox-settlement-transport.js';
 import {area, centroid, dist, bbox, pointInRing, crossesProperly} from './cartovox-settlement-geom.js';
@@ -412,8 +413,9 @@ export function planTown(recipe,options={}){
   for(const factor of [1.6,.6,2.4]){n=measure(Math.max(minimumRadius,radius*factor));if(n>0){radius=Math.max(minimumRadius,radius*factor);break;}}
  }
  if(n===0){
+  const grid=plannedTown(recipe)||recipe.settlement?.districtPattern==='grid'||options.archetype==='grid';
   for(const alt of ARCHETYPES){
-   if(alt===archetype)continue;
+   if(alt===archetype||alt==='grid'&&!grid)continue;
    const trial=attempt(alt,radius,seed,context);
    trace.push({radius:Math.round(radius),buildings:trial.buildings.length,archetype:alt});
    if(trial.buildings.length){best=trial;best.radius=radius;archetype=alt;n=trial.buildings.length;break;}

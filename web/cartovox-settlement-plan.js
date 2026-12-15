@@ -81,7 +81,9 @@ export function chooseArchetype(recipe,rng){
   return delta>145?'linear':'crossroads';
  }
  if(b.population<=400)return pick(rng,['linear','green','organic']);
- return pick(rng,['green','crossroads','organic','radial','grid']);
+ // Keep the other four seed bands stable. Favour a crossing on a river,
+ // and an unplanned weave of lanes on open ground.
+ return pick(rng,['green','crossroads','organic','radial',water==='river'?'crossroads':'organic']);
 }
 
 /**
