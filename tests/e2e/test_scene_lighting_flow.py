@@ -29,7 +29,14 @@ def test_scene_lighting_presets_direct_placement_history_and_reopen(atlas_page, 
     assert page.locator("#scene-inspector-title").inner_text() == "Layers"
     assert "Click empty map space" in page.locator("#scene-tool-help").inner_text()
     canvas = page.locator("#render-object-canvas")
-    canvas.evaluate("el=>el.scrollIntoView({block:'center',behavior:'instant'})")
+    assert page.locator('#scene-quick-start').is_hidden()
+    # Aim at the sheet's 30% line. Centring the entire sheet puts this
+    # point above the viewport when a short desk has a wide canvas.
+    canvas.evaluate("""el => {
+      const port = document.querySelector('#render-object-viewport');
+      port.scrollIntoView({block:'center',behavior:'instant'});
+      port.scrollTop = el.clientHeight * .30 - port.clientHeight / 2;
+    }""")
     box = canvas.bounding_box(); assert box
     page.mouse.click(box["x"] + box["width"] * .72, box["y"] + box["height"] * .30)
     assert page.locator("#render-light-list option").count() == 2

@@ -18,7 +18,7 @@ html:has(body.scene-desk-open), .scene-desk-open { overflow: clip; }
 .scene-desk-open #render-studio > .render-studio-body {
   position: absolute; inset: 0; display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
-  gap: var(--space-2); min-height: 0;
+  gap: var(--space-1); min-height: 0;
   padding: 0; overflow: visible;
 }
 .scene-desk-open #render-studio { position: relative; overflow: clip; }
@@ -83,11 +83,11 @@ html:has(body.scene-desk-open), .scene-desk-open { overflow: clip; }
 }
 /* On a short desk the starter choices and their heading can share a
    line. Long translations wrap before they take space from the drawing. */
-.scene-desk-open .scene-quick-start:not([hidden]) {
-  display: flex; flex-wrap: wrap; align-items: center;
+.scene-desk-open #scene-quick-start {
+  grid-template-columns: auto minmax(0, 1fr); align-items: center;
   gap: var(--space-1) var(--space-2); padding: var(--space-1) var(--space-2);
 }
-.scene-desk-open .scene-quick-start .btn-row { display: contents; }
+.scene-desk-open .scene-quick-start-wait { grid-column: 1 / -1; }
 .scene-desk-open .scene-canvas-column > .render-row {
   display: flex; flex-wrap: wrap; align-items: center;
   gap: var(--space-1) var(--space-2); padding: var(--space-1) var(--space-2);

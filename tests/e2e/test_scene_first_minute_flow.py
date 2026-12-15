@@ -165,6 +165,7 @@ def test_one_undo_takes_a_starter_back_and_a_town_scene_offers_none(atlas_page):
     saved as a scene offered the starters over its streets, where one click
     laid a tavern over the town."""
     from test_city_styles_layout_flow import _generate, _open
+    from canvas_desk import city_settings
     from test_standalone_scene_flow import navigating
     errors = []
     atlas_page.page.on('pageerror', lambda error: errors.append(str(error)))
@@ -179,6 +180,7 @@ def test_one_undo_takes_a_starter_back_and_a_town_scene_offers_none(atlas_page):
     page = _open(atlas_page)
     _generate(page, 'star-fort', 'Fortstad', population='3000', seed='42')
     page.wait_for_function('!window.CartoVoxCityBuilder.editor.busy && !window.CartoVoxCityBuilder.state.busy')
+    city_settings(page)
     page.locator('#city-scene-save').scroll_into_view_if_needed()
     page.locator('#city-scene-save').click()
     page.locator('#city-scene-open').wait_for(state='visible', timeout=60_000)

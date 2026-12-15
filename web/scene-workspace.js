@@ -283,6 +283,24 @@ window.AtlasSceneWorkspace = {init() {
     // A scene that failed to open said why; nothing is laid behind it.
     if (!editor.hidden && !quickStart.hidden) layQuick(value);
   }).observe(editor, {attributes: true, attributeFilter: ['data-opening']});
+  // A starter is a complete scene. Keep it in view as the dock changes,
+  // until the author chooses a zoom. The drawing sets the Whole sheet step
+  // after measuring its new aspect ratio and the space left by the desk.
+  const zoom = node('render-object-zoom');
+  let fitStarter = false;
+  function showStarter() {
+    if (!fitStarter || zoom.value !== '1') return;
+    const whole = zoom.querySelector('[data-whole-sheet]');
+    if (whole) {
+      whole.selected = true;
+      zoom.dispatchEvent(new Event('change', {bubbles: true}));
+    }
+  }
+  new MutationObserver(showStarter).observe(zoom, {childList: true});
+  zoom.addEventListener('change', () => {
+    if (zoom.value !== '1' && !zoom.selectedOptions[0]?.hasAttribute('data-whole-sheet')) fitStarter = false;
+  });
+  node('btn-object-zoom-fit').addEventListener('click', () => { fitStarter = false; });
   function layQuick(value) {
     const template = node('render-scene-template');
     if (!template) return;
@@ -296,6 +314,8 @@ window.AtlasSceneWorkspace = {init() {
     if (time && globalThis.CartoVoxSceneStudio?.timeOfDay(time)) timeSelect.value = time;
     globalThis.CartoVoxSceneStudio?.lightFires();
     history?.fold(history.state().undoCount - mark);
+    fitStarter = true;
+    showStarter();
   }
   quickStart.append(quickTitle, quickRow, quickWait);
   /* A scene saved from a town (or one an author brought a map into) has its
@@ -303,8 +323,9 @@ window.AtlasSceneWorkspace = {init() {
      starter would lay a tavern over the town. */
   const syncQuickStart = () => {
     const count = Number((node('render-object-count')?.textContent || '0').match(/\d+/)?.[0] || 0);
-    const ground = Boolean(globalThis.CartoVoxSceneStudio?.payload?.()?.appearance?.reference?.data);
-    quickStart.hidden = count > 0 || ground;
+    const appearance = globalThis.CartoVoxSceneStudio?.payload?.()?.appearance;
+    quickStart.hidden = Boolean(count || appearance?.reference?.data || appearance?.lighting?.lights?.length);
+    if (!quickStart.hidden) fitStarter = false;
   };
   canvasColumn.append(toolRail, modeRow, modeHelp, quickStart, node('render-object-viewport'), canvasActions, canvasStatus);
 
@@ -552,6 +573,7 @@ window.AtlasSceneWorkspace = {init() {
   const desk = window.AtlasSceneDesk.mount({editor, authoring, canvasColumn,
     toolRail, inspector, finder, composition, modeRow, previewButton, backToTools, reveal});
   return {closePreview: () => desk.closePreview(), refresh() {
+    fitStarter = false;
     desk.refresh();
     previewRequested = false;
     // Keep any task the author deliberately opened visible while moving among

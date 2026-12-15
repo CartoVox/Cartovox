@@ -25,7 +25,7 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
     // − and + step from it to the stock steps either side.
     function choose(value) {
       const key = String(Math.round(value * 100) / 100);
-      for (const option of [...select.options]) if (!stock.has(option.value) && option.value !== key) option.remove();
+      for (const option of [...select.options]) if (!option.hasAttribute('data-whole-sheet') && !stock.has(option.value) && option.value !== key) option.remove();
       if (![...select.options].some(option => option.value === key)) {
         const option = document.createElement('option');
         option.value = key; option.textContent = `${Math.round(value * 100)}%`;
@@ -36,7 +36,10 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
     }
     function zoomTo(value, at) {
       const before = Number(select.value) || 1;
-      const next = Math.max(MIN, Math.min(MAX, value));
+      // A starter may already fit below 100%. Zooming out there must
+      // never move in. At fit width keep the usual 100% wheel stop.
+      const minimum = before < MIN ? Number(select.querySelector('[data-whole-sheet]')?.value) || before : MIN;
+      const next = Math.max(minimum, Math.min(MAX, value));
       if (Math.abs(next - before) < 0.005) return;
       const ax = at ? at.x : port.clientWidth / 2, ay = at ? at.y : port.clientHeight / 2;
       const x = port.scrollLeft + ax, y = port.scrollTop + ay;

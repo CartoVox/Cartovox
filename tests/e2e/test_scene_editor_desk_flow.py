@@ -47,6 +47,7 @@ def test_the_wheel_zooms_the_canvas_about_the_pointer_and_never_scrolls_the_page
     scene_inspector(page)
     wheel = page.get_by_role('combobox', name='Scroll wheel')
     assert wheel.get_attribute('title')
+    page.locator('#btn-object-zoom-fit').click()
     wheel.select_option('pan')
     page.locator('#render-object-canvas').focus()
     page.locator('#render-object-viewport').scroll_into_view_if_needed()
@@ -184,6 +185,8 @@ def test_scene_desk_reserves_the_drawing_width(atlas_page):
     width = page.viewport_size['width']
     page.set_viewport_size({'width': width, 'height': {960: 640, 1280: 800, 1440: 900}[width]})
     canvas = page.locator('#render-object-canvas').bounding_box()
+    port = page.locator('#render-object-viewport').bounding_box()
+    assert port['y'] + 260 <= page.viewport_size['height'], port
     if width <= 1280:
         assert canvas['width'] >= .70 * width, canvas
     assert page.locator('#scene-task-sidebar').is_hidden() == (width <= 1280)
