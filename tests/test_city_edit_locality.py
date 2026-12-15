@@ -166,3 +166,15 @@ assert.equal(fresh.enums['buildings.use'][fresh.extra.find(([key])=>key==='build
 assert.deepEqual(next.header.author.buildings[anchor],details);
 out({});
 """)
+
+
+def test_ward_traversal_keeps_the_river_outfalls_at_equal_elevations():
+    run("""
+const ug=await import('./web/cartovox-city-underground.js');
+const input=inputFor(3000,{waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:30,riverWidthM:22}});
+const source=ug.planUnderground(await wholeTown(input));
+const split=ug.planUnderground(await city.generateCity(input));
+assert.deepEqual(split.outfalls.map(o=>o.into),source.outfalls.map(o=>o.into));
+assert.ok(ug.sewersFall(split));
+out({});
+""")

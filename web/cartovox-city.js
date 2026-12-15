@@ -231,7 +231,10 @@ export function wardsFromTown(chunk,outline){
   }
   w.id='w'+recipeKey([serials,...at.map(x=>Math.round(x/10))]);
  }
- wards.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+ // List wards in map order (north to south, then west to east). A
+ // hash is an identity, not a spatial tie-break for downstream plans
+ // such as drainage. Shared streets still belong to the lower id.
+ wards.sort((a,b)=>a.at[1]-b.at[1]||a.at[0]-b.at[0]);
  const at=p=>wards.find(w=>pointInRing(p,w.boundary))||wards.reduce((a,b)=>dist(p,a.at)<dist(p,b.at)?a:b);
  for(let i=0;i<roads.length;i++){
   const owner=owners[i].length?owners[i].reduce((a,b)=>a.id<b.id?a:b):at(roads[i].mid);
@@ -256,11 +259,19 @@ export function wardsFromTown(chunk,outline){
  return wards;
 }
 
+const eraName=name=>globalThis.AtlasInterfaceLanguage?.t?.(name)??name;
+
 export async function divideTown(doc){
  const {header:h}=doc,prior=h.plan.districts[0];
- if(prior?.id!=='d1'||prior.type!=='town'||h.plan.districts.length!==1)return doc;
- const wards=wardsFromTown(decodeChunk(doc.chunks.get('d1')),h.plan.footprint);
- if(!wards.length)return doc;
+ if(h.plan.town_wards||prior?.id!=='d1'||prior.type!=='town'||h.plan.districts.length!==1)return doc;
+ const chunk=decodeChunk(doc.chunks.get('d1'));
+ const wards=wardsFromTown(chunk,h.plan.footprint);
+ // A hamlet with too few blocks to split still edits its own plots.
+ if(!wards.length){
+  const boundary=convexHull(h.plan.footprint.flat());
+  if(boundary.length<3)return doc;
+  wards.push({id:'d1',boundary,chunk});
+ }
  const chunks=new Map();
  let count=0,assigned=0;
  const districts=await Promise.all(wards.map(async w=>{
@@ -274,7 +285,7 @@ export async function divideTown(doc){
    bytes:bytes.length,sha256:await sha256Hex(bytes)};
  }));
  const circuits=h.plan.walls.filter(w=>w.ring&&!w.citadel);
- const eras=defaultEras(h.population.target).map((e,i)=>({...e,walled:i===0&&circuits.length>0}));
+ const eras=defaultEras(h.population.target).map((e,i)=>({...e,name:eraName(e.name),walled:i===0&&circuits.length>0}));
  const intent={...h.intent,eras,walls:circuits.map((w,i)=>({id:'circuit-'+i,source:w.id,
   era:eras[0].id,circuit:w.ring,gates:'auto'}))};
  const plan={...h.plan,districts,eras,town_wards:true};
@@ -437,9 +448,9 @@ export function finishHeader({input,intent,layout,districts,people,population,te
   terrain:terrainMeta,
   recipe,
   intent:{...intent,eras:intent.eras.length?intent.eras:layout.eras.map(e=>{
-   if(!e.walled||layout.walls.some(w=>w.era===e.id))return e;
+   if(!e.walled||layout.walls.some(w=>w.era===e.id))return {...e,name:eraName(e.name)};
    const road=layout.arterials.edges.some(r=>r.kind==='ring'&&r.id==='ring-w-'+e.id);
-   return {...e,walled:false,...(road?{ringRoad:true}:{})};
+   return {...e,name:eraName(e.name),walled:false,...(road?{ringRoad:true}:{})};
   }),
    // Several runs may belong to one circuit. Record its source just once.
    walls:intent.walls.length?intent.walls:layout.eras.filter(e=>layout.walls.some(w=>
