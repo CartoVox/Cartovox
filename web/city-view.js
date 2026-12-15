@@ -108,7 +108,7 @@ export class CityView extends EventTarget{
   this.rightClearance=0;
   // The numbered places on screen, in frame metres (cartovox-city-places.js).
   this.places=[];
-  this.metrics={frameMs:[],tileMs:[],tilesDrawn:0,fallbackDraws:0};
+  this.metrics={frameMs:[],tileMs:[],tilesDrawn:0,fallbackDraws:0,cacheHits:0,cacheMisses:0,cachePeak:0,blankFrames:0};
   this.input=globalThis.CartoVoxCityCanvas.attach(this);
   this._resize=new ResizeObserver(()=>{
    if(this.fitted)this.fit();
@@ -190,7 +190,10 @@ export class CityView extends EventTarget{
  async setNames(names){
   if(!this.pool)return;
   await this.pool.broadcast('names',{names});
-  this.clearCache();
+  // Tile bitmaps never contain labels. A late batch of street names must
+  // not empty the cache (or interrupt a gesture) while the city is in use.
+  this.namesAsked++;
+  this.names=null;
   this.requestFrame();
   this._legendSoon();
   this._namesSoon();
@@ -379,6 +382,7 @@ export class CityView extends EventTarget{
    const place=`${style}|${z}/${x}/${y}`;
    this.cache.set(key,{bitmap,z,x,y,place});
    this.byPlace.set(place,key);
+   this.metrics.cachePeak=Math.max(this.metrics.cachePeak,this.cache.size);
    if(job.prefetch)return;
    this.metrics.tileMs.push(ms);
    if(this.metrics.tileMs.length>METRIC_KEEP)this.metrics.tileMs.shift();
@@ -498,11 +502,14 @@ export class CityView extends EventTarget{
    const tile=this._tile(z,x,y,this.tileScale*2**(this.settledZ-z));
    wanted.add(tile.key);
    tiles.push(tile);
-   if(this._cached(tile.key))continue;
+   if(this._cached(tile.key)){this.metrics.cacheHits++;continue;}
+   this.metrics.cacheMisses++;
    complete=false;
    this._request(tile,-Math.hypot(x+.5-cx,y+.5-cy));
   }
+  const before=this.metrics.tilesDrawn+this.metrics.fallbackDraws;
   this._composite(tiles,z,complete,started);
+  if(this.metrics.tilesDrawn+this.metrics.fallbackDraws===before)this.metrics.blankFrames++;
   if(complete&&!this.gesturing&&!this.fade)this._prefetch(z,wanted);
   for(const [key,job] of this.pending)if(!wanted.has(key)){job.cancel();this.pending.delete(key);}
   this._drawFurniture(Math.round(cw*dpr),Math.round(ch*dpr));

@@ -149,3 +149,49 @@ const next=await pool.run('echo',3);
 out({busy,idle,next:next.payload,started});
 """)
     assert result == {'busy': 2, 'idle': 0, 'next': 3, 'started': 3}
+
+
+def test_city_tile_cache_bounds_prefetch_and_discards_replaced_jobs():
+    result = run("""
+const {CityView}=await import('./web/city-view.js');
+globalThis.document={createElement:()=>({getContext:()=>({}),addEventListener(){},setAttribute(){}})};
+globalThis.ResizeObserver=class{observe(){}};
+const jobs=[];
+let closed=0;
+const pool={submit(action,args,{priority}){
+ const {promise,resolve}=Promise.withResolvers();
+ jobs.push({priority,finish:()=>resolve({bitmap:{close(){closed++;}},ms:1})});
+ return {promise,cancel(){}};
+}};
+const v=new CityView({appendChild(){},addEventListener(){}},{pool,tools:false,maxTiles:999});
+v.requestFrame=()=>{};
+v.tileScale=2;
+v.header={plan:{districts:[]},frame:{extent:[-200,-200,400,400]}};
+const centre=v._tile(1,1,1,2);
+v._request(centre,0);
+v.clearCache();
+v._request(centre,0);
+jobs[0].finish();
+await Promise.resolve();
+assert.equal(v.pending.size,1);
+assert.equal(v.cache.size,0);
+jobs[1].finish();
+await Promise.resolve();
+v._prefetch(1,new Set([centre.key]));
+assert.equal(jobs.length,4);
+for(const job of jobs.slice(2)){assert.ok(job.priority<jobs[1].priority);job.finish();}
+await Promise.resolve();
+assert.equal(v.metrics.tileMs.length,1);
+v._namesSoon=v._legendSoon=()=>{};
+pool.broadcast=async()=>[];
+const asked=v.namesAsked;
+await v.setNames({});
+assert.ok(v.cache.has(centre.key)&&v.namesAsked>asked);
+for(let x=0;x<260;x++){
+ v._request(v._tile(9,x,0,1),0,true);
+ jobs.at(-1).finish();
+ await Promise.resolve();
+}
+out({peak:v.metrics.cachePeak,size:v.cache.size,index:v.byPlace.size,closed});
+""")
+    assert result == {'peak': 256, 'size': 256, 'index': 256, 'closed': 8}

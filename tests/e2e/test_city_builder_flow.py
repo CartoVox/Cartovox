@@ -14,7 +14,10 @@ BUILDER = 'window.CartoVoxCityBuilder'
 # compositor's own time per frame, and the tiles drawn meanwhile.
 PROBE = """async (seconds) => {
   const view = window.CartoVoxCityBuilder.view, [cw, ch] = view.size;
-  view.metrics.frameMs = []; view.metrics.tileMs = [];
+  // Include visible tile timings since open. A warm pan can be entirely
+  // cache hits. Speculative neighbours are outside both measurements.
+  const {cacheHits, cacheMisses, blankFrames} = view.metrics;
+  view.metrics.frameMs = [];
   const gaps = []; let last = performance.now(); const start = last;
   await new Promise(resolve => {
     function step(now) {
@@ -28,7 +31,10 @@ PROBE = """async (seconds) => {
   });
   const sorted = list => [...list].sort((a, b) => a - b);
   const p95 = list => list.length ? sorted(list)[Math.floor(.95 * (list.length - 1))] : 0;
-  return {frames: gaps.length, gapP95: p95(gaps.slice(2)), drawP95: p95(view.metrics.frameMs)};
+  const hits = view.metrics.cacheHits - cacheHits, misses = view.metrics.cacheMisses - cacheMisses;
+  return {frames: gaps.length, gapP95: p95(gaps.slice(2)), drawP95: p95(view.metrics.frameMs),
+          tileP95: p95(view.metrics.tileMs), cacheHitRate: hits / (hits + misses || 1),
+          cachePeak: view.metrics.cachePeak, blankFrames: view.metrics.blankFrames - blankFrames};
 }"""
 
 
@@ -38,7 +44,8 @@ def status(page, prefix, timeout=120000):
 
 
 def tiles_settled(page):
-    page.wait_for_function(f'{BUILDER}.view.cache.size>0 && {BUILDER}.view.pending.size===0', timeout=60000)
+    page.wait_for_function(f'{BUILDER}.view.cache.size>0 && {BUILDER}.view.pending.size===0'
+                           f' && !{BUILDER}.view.frameQueued && !{BUILDER}.view.gesturing', timeout=60000)
 
 
 @pytest.mark.viewports("desktop", "laptop", "minimum", reason="Fit depends on the space beside the city controls.")
@@ -108,6 +115,53 @@ def test_city_camera_eases_crossfades_and_honours_reduced_motion(atlas_page):
       v.animateTo(v.centre, m, 500);
       return !v.animation && v.mpp === m;
     }""")
+
+
+@pytest.mark.solo
+@pytest.mark.viewports('desktop', reason='One million people at the two pixel ratios of the audit.')
+@pytest.mark.parametrize('dpr', [1, 2])
+def test_metropolis_compositor_has_no_blank_wheel_frames(atlas_page, dpr):
+    page = atlas_page.page.context.browser.new_page(
+        viewport={'width': 1440, 'height': 900}, device_scale_factor=dpr)
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.on('dialog', lambda dialog: dialog.accept())
+    try:
+        page.goto(atlas_page.server.url.rstrip('/') + '/city-builder.html')
+        page.wait_for_function(f'!!{BUILDER}')
+        page.locator('#city-population').fill('1000000')
+        page.locator('#city-water').select_option('coast')
+        page.locator('#city-seed').fill('42')
+        page.locator('#city-generate').click()
+        status(page, 'Planned ')
+        tiles_settled(page)
+        page.evaluate(f'window.cityView = {BUILDER}.view')
+        # Chromium delivers wheel deltas in CSS pixels at the page's scale.
+        start, blanks, levels = page.evaluate("""() => {
+          const v = cityView;
+          return [v.mpp, v.metrics.blankFrames,
+                  [...new Set([...v.cache.values()].map(t => t.z - v.viewport.z))]];
+        }""")
+        assert set(levels) == {-1, 0, 1}
+        box = page.locator('#city-view').bounding_box()
+        page.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+        for _ in range(30):
+            page.mouse.wheel(0, -100 * dpr)
+        page.wait_for_function('(start) => cityView.mpp < start / 10', arg=start)
+        tiles_settled(page)
+        assert page.evaluate('cityView.metrics.blankFrames') == blanks
+        for _ in range(30):
+            page.mouse.wheel(0, 100 * dpr)
+        page.wait_for_function('(start) => cityView.mpp > start / 4', arg=start)
+        tiles_settled(page)
+        assert page.evaluate('cityView.metrics.blankFrames') == blanks
+        probe = page.evaluate(PROBE, 2)
+        assert probe['drawP95'] <= 16 and probe['blankFrames'] == 0, probe
+        assert probe['tileP95'] > 0 and 0 < probe['cacheHitRate'] <= 1, probe
+        assert 0 < probe['cachePeak'] <= 256, probe
+        assert not errors, errors
+    finally:
+        page.close()
 
 
 @pytest.mark.solo
