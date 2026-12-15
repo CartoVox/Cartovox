@@ -1087,6 +1087,8 @@ out({by,kept:Object.keys(names).filter(id=>names[id]===plain[id]).length,count:O
 def test_material_tiles_match_the_print_marks_and_meet_across_the_frame_origin(playwright_browser):
     from pathlib import Path
 
+    import numpy as np
+
     web = Path(__file__).resolve().parents[1] / 'web'
     page = playwright_browser.new_page()
     try:
@@ -1104,8 +1106,12 @@ def test_material_tiles_match_the_print_marks_and_meet_across_the_frame_origin(p
           const {styleFor}=await import('/cartovox-city-art-styles.js');
           const {texture}=await import('/cartovox-city-art-textures.js');
           const m=CartoVoxMaterials, look=styleFor('adventure');
-          const ids=[],raster=m.raster;
-          m.raster=(id,options)=>{ids.push(id);return raster(id,options)};
+          const sources=[],raster=m.raster;
+          m.raster=(id,options)=>{
+            const tile=raster(id,options);
+            sources.push(tile.canvas);
+            return tile;
+          };
           const out={};
           for(const id of ['tile','slate','thatch','shingle','plaster','dirt','ripples']){
             const tex=texture('adventure',id),marks=m.vector(id,{look,detail:'print'}).marks;
@@ -1115,25 +1121,45 @@ def test_material_tiles_match_the_print_marks_and_meet_across_the_frame_origin(p
             const scale=id==='ripples'?8:32;
             const op={layer:1,kind:'polygons',texture:id,textureAngle:.48,
               source:{rings:[[[-20,-20],[20,-20],[20,20],[-20,20]]]}};
+            const frames=[];
             function read(x,w){
               const c=new OffscreenCanvas(w,96).getContext('2d');
+              // Undo just this viewport's displacement. All three fills
+              // must sample exactly the same bitmap at the same phase.
+              const fill=c.fill.bind(c);
+              c.fill=(...args)=>{
+                const {a,b,c:skew,d,e,f}=c.getTransform();
+                frames.push([a,b,skew,d,e+x*scale,f]);
+                fill(...args);
+              };
               c.fillStyle='#fff';c.fillRect(0,0,w,96);
               drawOps(c,[op],{scale,box:[x,-1,x+w/scale,96/scale-1],style:'adventure',tile:true});
               return c.getImageData(0,0,w,96).data;
             }
             const whole=read(-128/scale,256),sides=[read(-128/scale,128),read(0,128)];
             if(!whole.some(v=>v<255))throw Error(id);
-            let diff=0;
+            if(new Set(sources.slice(-3)).size!==1||frames.length!==3||
+               frames.some(frame=>frame.some((v,k)=>v!==frames[0][k])))throw Error(id+' phase');
+            const errors=new Uint8Array(256*96);
             for(let j=0;j<whole.length;j++){
               const half=(j>>9)&1, i=(j>>10)*512+(j&511);
-              diff=Math.max(diff,Math.abs(whole[j]-sides[half][i]));
+              errors[j>>2]=Math.max(errors[j>>2],Math.abs(whole[j]-sides[half][i]));
             }
-            out[id]=diff;
+            out[id]=Array.from(errors);
           }
-          return [ids.length,out];
+          return [sources.length,out];
         }""")
         calls, differences = result
         assert calls == 3 * len(differences)
-        assert max(differences.values()) <= 1, differences
+        # Skia's filtered samples can round differently at a new raster
+        # origin. Allow under 2% of full contrast at an isolated pixel
+        # only. Even the worst 3x3 neighbourhood and the two columns
+        # touching the join must average at most one 8-bit code value.
+        for name, errors in differences.items():
+            diff = np.reshape(errors, (96, 256))
+            patches = np.lib.stride_tricks.sliding_window_view(diff, (3, 3))
+            assert diff.max() / 255 < .02, name
+            assert patches.mean(axis=(-1, -2)).max() <= 1, name
+            assert diff[:, 127:129].mean() <= 1, name
     finally:
         page.close()
