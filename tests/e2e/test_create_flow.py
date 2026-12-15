@@ -96,6 +96,10 @@ def test_forward_actions_take_both_create_routes_to_build(atlas_page):
     forward("#btn-import-choices-skip", "Skip to Build →").click()
     expect(page.locator("#create-stage-build")).to_be_visible()
     forward("#btn-generate-full", re.compile(r"(Build|Create|Generate) .+"))
+    # Picking from a partial spread must not delay switching to Own. Let
+    # that progressive search finish before closing its only polling page,
+    # or it still occupies the shared search slot on the next viewport.
+    page.wait_for_function("!state.isScanning", timeout=240_000)
 
 
 @pytest.mark.viewports("wide", "compact")
