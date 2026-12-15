@@ -796,19 +796,21 @@ export function drawnOnBlank(doc){
  */
 export async function applyCommand(doc,command,{runner=null,generate=generateCity,onProgress=null}={}){
  const type=command?.type,options={runner,generate,onProgress};
- if(type==='building.scene'){
-  // Link only the scene. A generated occupation may still change on a replan.
-  const {slot,scene,place:{anchor,at}}=command;
-  if(!['plans','street'].includes(slot))throw TypeError(slot);
+ if(type==='building.scene'||type==='building.person'){
+  // Store only the author's links and kept people. The premises can still
+  // change on a replan without freezing a generated purpose or trade.
+  const {slot,place:{anchor,at}}=command;
+  const scene=type==='building.scene',field=scene?'scenes':'occupants',key=scene?'scene':'person';
+  if(scene?!['plans','street'].includes(slot):!/^[a-z]+(?:-[0-9]+)?$/.test(slot))throw TypeError(slot);
   const header={...doc.header},author={...header.author},buildings={...author.buildings};
-  const row={at,...buildings[anchor]},scenes={...row.scenes},prev=scenes[slot]??null;
-  if(scene==null)delete scenes[slot];else scenes[slot]=scene;
-  if(Object.keys(scenes).length)row.scenes=scenes;else delete row.scenes;
+  const row={at,...buildings[anchor]},entries={...row[field]},prev=entries[slot]??null;
+  if(command[key]==null)delete entries[slot];else entries[slot]=command[key];
+  if(Object.keys(entries).length)row[field]=entries;else delete row[field];
   globalThis.CartoVoxCityUses.validateBuildings({[anchor]:row});
   if(Object.keys(row).length>1)buildings[anchor]=row;else delete buildings[anchor];
   if(Object.keys(buildings).length)author.buildings=buildings;else delete author.buildings;
   if(Object.keys(author).length)header.author=author;else delete header.author;
-  return {doc:{...doc,header},patch:unchanged(false),inverse:{...command,scene:prev}};
+  return {doc:{...doc,header},patch:unchanged(false),inverse:{...command,[key]:prev}};
  }
  if(type==='city.look'){
   const header={...doc.header,style:{...doc.header.style,palette:command.palette}};

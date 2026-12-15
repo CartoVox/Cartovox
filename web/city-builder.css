@@ -242,6 +242,13 @@
 .city-district-pick[aria-pressed="true"] { border-color: var(--line); background: var(--bg-hover); }
 .city-district-pick small { color: var(--ink-3); font-family: var(--mono); }
 
+.city-people-sheet { width: min(100%, 560px); max-height: 86dvh; overflow-y: auto; }
+.city-people-sheet header { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.city-people-sheet header h2 { flex: 1 1 12em; margin: 0; }
+.city-people-sheet article { border-top: 1px solid var(--line); padding: var(--space-3) 0; }
+.city-people-sheet article p { margin: 0 0 var(--space-2); }
+.city-people-sheet .btn { white-space: normal; height: auto; }
+.city-people-sheet input { max-width: 100%; }
 .city-dialog { max-width: min(560px, calc(100vw - 32px)); border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-panel); color: var(--ink); padding: var(--space-4); }
 .city-dialog::backdrop { background: var(--map-scrim); }
 .city-dialog-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }

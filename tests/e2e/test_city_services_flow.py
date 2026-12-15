@@ -40,9 +40,25 @@ def test_a_world_inn_opens_its_own_town_card(atlas_page):
     inspector = page.locator('#city-inspector')
     expect(inspector).to_contain_text(keeper)
     assert scan(page) == [], format_rows(scan(page))
+    with page.expect_response(lambda r: '/occupants?' in r.url) as roster:
+        inspector.get_by_role('button', name='Menschen hier' if german else 'People here').click()
+    assert roster.value.ok, roster.value.text()
+    residents = page.locator('.city-people-sheet')
+    entry = residents.locator('[data-person=innkeeper]')
+    expect(entry).to_contain_text(keeper)
+    assert not scan(page), format_rows(scan(page))
+    with page.expect_response(lambda r: r.url.endswith('/manuscript') and r.request.method == 'PATCH') as created:
+        entry.get_by_role('button', name='Figurenseite anlegen' if german else 'Make a character page').click()
+    assert created.value.ok, created.value.text()
+    assert created.value.json()['character']['name'] == keeper
+    residents.get_by_role('button', name='Schließen' if german else 'Close', exact=True).click()
     with page.expect_response(lambda r: '/town-services/inn?' in r.url) as request:
         inspector.get_by_role('button', name='Karte des Gasthauses öffnen' if german else 'Open the inn’s card').click()
     card = request.value.json()
+    def prices(rows):
+        return [(r['what'], r['price']) for r in rows]
+    assert prices(roster.value.json()['rooms']) == prices(card['rooms'])
+    assert prices(roster.value.json()['menu']) == prices(card['fare'] + card['drinks'])
     assert card['name'] == sign and card['innkeeper']['name'] == keeper
     expect(page.locator('#town-services-body')).to_contain_text(keeper)
     expect(page.locator('#town-services [data-panel-close]')).to_be_in_viewport(ratio=1)

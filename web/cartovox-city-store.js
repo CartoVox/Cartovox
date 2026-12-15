@@ -15,10 +15,19 @@ async function answer(response){
 }
 const where=worldId=>worldId?`?world_id=${encodeURIComponent(worldId)}`:'';
 
-export async function buildingOccupants(id,anchor,{district,worldId}={}){
+export async function buildingOccupants(id,anchor,{district,worldId,format='card'}={}){
  const query=new URLSearchParams(where(worldId));
  if(district)query.set('district',district);
- return answer(await fetch(`/api/cities/${encodeURIComponent(id)}/buildings/${encodeURIComponent(anchor)}/occupants?${query}`));
+ query.set('lang',document.documentElement.lang||'en');
+ query.set('format',format);
+ const response=await fetch(`/api/cities/${encodeURIComponent(id)}/buildings/${encodeURIComponent(anchor)}/occupants?${query}`);
+ const card=await answer(response);
+ if(format==='card'){
+  const url=new URL(response.url);
+  url.searchParams.set('format','pdf');
+  card.pdf=url.href;
+ }
+ return card;
 }
 
 /** Saved cities: a world's when worldId is given, otherwise the blank cities. */

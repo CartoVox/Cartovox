@@ -590,7 +590,7 @@ editor.addEventListener('change',async({detail:{patch}})=>{
 editor.addEventListener('select',()=>overlay.draw());
 editor.addEventListener('preview',()=>overlay.draw());
 
-const inspector=createInspector(node('city-inspector'),{...toolContext,regenerate:regenerateDistrict,featureDetails,groundAt,names:()=>editor.doc?.names?.names,
+const inspector=createInspector(node('city-inspector'),{...toolContext,state,save,regenerate:regenerateDistrict,featureDetails,groundAt,names:()=>editor.doc?.names?.names,
  stepInside:id=>panels.stepInside(id),streetMap:id=>panels.streetMap(id),featureShape,plotMode});
 const eras=createEraStrip(node('city-eras'),toolContext);
 const panels=createPanels({...toolContext,state,status,work,save,featureShape,renderEras:()=>eras.render()});
@@ -1789,6 +1789,7 @@ addEventListener('storage',depthCount);
 addEventListener('atlas:preferences-changed',depthCount);
 addEventListener('atlas:interface-language-changed',()=>{
  syncCityStyle();
+ if(editor.selection?.kind==='feature')inspector.render();
  showAreaField();showStats();
  depthCount();
  showScale();
@@ -1803,7 +1804,7 @@ addEventListener('atlas:interface-language-changed',()=>{
 
 const typing=target=>target instanceof Element&&!!target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])');
 document.addEventListener('keydown',event=>{
- if(typing(event.target)||node('city-shortcuts').open||event.key==='Escape'&&document.querySelector('dialog:modal'))return;
+ if(typing(event.target)||document.querySelector('dialog:modal'))return;
  const shortcut=shortcutFor(event);
  if(!shortcut)return;
  const tool=tools[editor.tool];

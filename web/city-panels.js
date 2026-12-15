@@ -297,7 +297,7 @@ export function createPanels(ctx){
     const floor_asset=globalThis.AtlasSceneTextures.asset('planks',undefined,{art_direction:view.style});
     const scene=await makeScene(box,`${doc.header.name} · ${label}`);
     const card=shape.typed?await buildingOccupants(editor.doc.header.id,shape.place.anchor,
-     {district:shape.district,worldId:state.placeId?state.worldId:null}):{};
+     {district:shape.district,format:'names',worldId:state.placeId?state.worldId:null}):{};
     const residents=(card.household||card.staff||card.members||card.garrison||[]).slice(0,120)
      .map(p=>String(p.name||'').trim().slice(0,80)).filter(Boolean);
     const [x,y]=scenePercent(buildingScenePoint(shape.ring,centre),box,sceneSheetMetres(2*half));

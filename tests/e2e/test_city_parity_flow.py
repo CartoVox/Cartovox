@@ -330,6 +330,23 @@ def test_a_tavern_has_a_cellar_and_an_editable_street_after_replanning(atlas_pag
     page.locator('#city-tab-inspect').click()
     page.locator('[name=building-use]').select_option('tavern')
     page.wait_for_function(f"()=>!{BUILDER}.editor.busy")
+    page.get_by_role('button', name='People here', exact=True).click()
+    card = page.locator('.city-people-sheet')
+    expect(card).to_be_visible(timeout=30000)
+    expect(card).to_contain_text('Food and drink')
+    expect(card).to_contain_text('a private room for the night')
+    keeper = card.locator('[data-person=innkeeper]')
+    keeper.get_by_role('button', name='Edit', exact=True).click()
+    keeper.get_by_label('Name', exact=True).fill('Ivy Turnstone')
+    keeper.get_by_label('Age', exact=True).fill('42')
+    keeper.get_by_role('button', name='Save person', exact=True).click()
+    expect(keeper).to_contain_text('Ivy Turnstone', timeout=30000)
+    with page.expect_download(timeout=30000) as pending:
+        card.get_by_role('link', name='Handout (PDF)').click()
+    assert pending.value.suggested_filename == f"people-{place['anchor']}.pdf"
+    assert pending.value.path().read_bytes().startswith(b'%PDF')
+    page.keyboard.press('Escape')
+    expect(card).to_have_count(0)
     page.get_by_role('button', name='Step inside a building', exact=True).click()
     plans = page.get_by_role('button', name='Open floor plans', exact=True)
     expect(plans).to_be_visible(timeout=60000)
@@ -344,6 +361,7 @@ def test_a_tavern_has_a_cellar_and_an_editable_street_after_replanning(atlas_pag
     assert sum(bool(o.get('stair_to')) for o in plans_doc['objects']) == 4
     table = json.loads((folder / links['plans'] / 'tabletop.json').read_text(encoding='utf-8'))
     tokens = table['maps']['composition@0']['tokens']
+    assert tokens[0]['name'] == 'Ivy Turnstone'
     assert tokens and all(token['kind'] == 'npc' and not token['visible'] for token in tokens)
     street = documents.read_document(folder / links['street'], 'composition')['settings']['appearance']
     assert not street.get('reference')
@@ -364,3 +382,11 @@ def test_a_tavern_has_a_cellar_and_an_editable_street_after_replanning(atlas_pag
     }"""
     assert page.evaluate(await_rebuild, place) == links
     expect(plans).to_be_visible()
+    page.evaluate("window.__atlasInterfaceLanguage.set('de')")
+    page.get_by_role('button', name='Menschen hier', exact=True).click()
+    expect(keeper).to_contain_text('Ivy Turnstone', timeout=30000)
+    expect(keeper).to_contain_text('42')
+    expect(card).to_contain_text('Speisen und Getränke')
+    assert card.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    assert not scan(page), format_rows(scan(page))
+    card.get_by_role('button', name='Schließen', exact=True).click()

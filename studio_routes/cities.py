@@ -78,9 +78,15 @@ def dispatch_city_route(method: str, path: str, *, body: Mapping[str, Any] | Non
                     return JsonResponse({'document': None})
                 raise
         if method == 'GET' and match['anchor']:
-            from world.city_occupants import read
-            return JsonResponse(read(cities.folder_for(city_id, world_dir), match['anchor'],
-                                     district=query_value(query, 'district'), world_dir=world_dir))
+            from world.city_occupants import handout, read
+            language = query_value(query, 'lang') or 'en'
+            mode = query_value(query, 'format')
+            card = read(cities.folder_for(city_id, world_dir), match['anchor'],
+                        district=query_value(query, 'district'), world_dir=world_dir,
+                        names_only=mode == 'names', language=language)
+            if mode == 'pdf':
+                return BinaryResponse(handout(card, language), 'application/pdf', cache_control='no-store')
+            return JsonResponse(card)
         if method == 'GET' and rest == 'services':
             from world.city_services import services
             return JsonResponse(services(cities.folder_for(city_id, world_dir)))

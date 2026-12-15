@@ -6,6 +6,7 @@
  */
 import {DISTRICT_TYPES,DISTRICT_TYPE,districtTypeLabel,PATTERNS,ROAD_CLASSES,CROSSINGS,LANDMARK_KINDS,PLAZA_SIZES,TERRAIN_OP,WATER_KINDS,
  fullIntent,featureLocks,authoredDistrictStats,plannedDistrictStats,wallStats,lineLength,ringArea,movedTerrainEdit} from './city-editor.js';
+import {occupantsButton} from './city-occupants.js';
 import {purposeFields} from './city-purposes.js';
 import {ui} from './city-tools-overlay.js';
 import {STAMP_KINDS,STAMP_SHAPES,stampFootprint} from './cartovox-city-plots.js';
@@ -237,6 +238,7 @@ export function createInspector(container,ctx){
   if(info.purpose)purposeFields(container,sel.id,info.purpose,ctx);
   figures(info.rows);
   nameField(info.nameId||sel.id,t('Name'));
+  if(info.purpose)actions(occupantsButton(ctx,sel.id,info.title));
   if(info.openInn)actions(ui.button(t('Open the inn’s card'),info.openInn,
    {kind:'btn-secondary',title:t('Its bill of fare, rooms, prices, people and rumours')}));
   if(info.lockable){

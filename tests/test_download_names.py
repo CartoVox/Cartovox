@@ -397,6 +397,7 @@ COMPUTED_PAGE_NAMES = {
         "the war animator's video, `<title>.${format}`, format gif, mp4 or webm",
     ("tongue-studio.js", "fontFile()"):
         "the conlang studio's script font, `<tongue>-script[-<weight>].ttf`",
+    ("city-occupants.js", "filename"): "people-<building anchor>.pdf, the printable occupant card",
     ("city-gazetteer.js", "filename"):
         "saveBlob()'s name: the city gazetteer's `${name}.csv` or `${name}.md`",
     ("sky-dates.js", "`natal-sky-${String(session.character || 'character').replace(/[^A-Za-z0-9_-]+/g, '-')}.${format}`"):
