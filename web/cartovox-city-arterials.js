@@ -492,7 +492,16 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
  for(const a of intent.arterials||[]){
   if(!Array.isArray(a.points)||a.points.length<2)continue;
   const spec=ARTERIAL_CLASS[a.class]||ARTERIAL_CLASS.avenue;
-  lines.push({id:String(a.id),points:a.points.map(p=>[p[0],p[1]]),class:spec.cls,width:Number(a.width)||spec.width,kind:'author',locked:a.locked!==false});
+  const id=String(a.id),points=a.points.map(p=>[p[0],p[1]]);
+  const crossing=['bridge','causeway'].includes(a.crossing)?a.crossing:null;
+  const width=Number(a.width)||(crossing==='causeway'?spec.width+4:spec.width);
+  // Keep the author identity so a later replan never copies a deleted span
+  // into the fixed skeleton. Each leg of a bent crossing has its own deck.
+  lines.push({id,points,class:spec.cls,width,kind:'author',locked:a.locked!==false,...(crossing?{crossing}:{})});
+  if(crossing==='bridge')for(let k=1;k<points.length;k++){
+   const a=points[k-1],b=points[k];
+   if(a[0]!==b[0]||a[1]!==b[1])bridges.push({id:'span:'+id+':'+k,a,b,width,arterial:id});
+  }
  }
  // A district the author painted is set apart by a street along its outline.
  for(const d of intent.districts||[]){

@@ -2251,7 +2251,7 @@ function fillNetwork(spec){
  for(const line of spec.network){
   // A country road out over the fields is drawn as one, of beaten earth (paint 'tracks').
   if(line.kind==='country'){streets.push({points:line.points,cls:line.class,role:'approach',width:line.width,flags:STREET_FLAGS.approachSpur});continue;}
-  const street=(points,stepped)=>streets.push({points,cls:line.class,role:line.kind==='bridge'?'bridge':'street',width:line.width,flags:stepped?STREET_FLAGS.stepped:0});
+  const street=(points,stepped)=>streets.push({points,cls:line.class,role:line.kind==='bridge'||line.crossing==='bridge'?'bridge':'street',width:line.width,flags:stepped?STREET_FLAGS.stepped:0});
   if(ramps||!line.steps?.length){street(line.points,!ramps&&line.kind==='stair');continue;}
   // A road stepped where it climbs too steeply: one piece per run of stepped or level segments.
   const steps=new Set(line.steps);

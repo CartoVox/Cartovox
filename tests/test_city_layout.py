@@ -133,3 +133,20 @@ const many=await counts('more','cobbles'),none=await counts('off','dirt');
 assert.ok(many.trees>0&&many.lamps>0&&many.gardens>none.gardens,JSON.stringify([many,none]));
 assert.equal(none.trees+none.lamps,0);
 """)
+
+
+def test_a_drawn_crossing_has_one_deck_per_leg_and_a_causeway_has_none():
+    run("""
+const {bridgeList}=await import('./web/cartovox-city-art-works.js');
+const points=[[-100,5],[5,10],[100,20]];
+for(const crossing of ['bridge','causeway','none']){
+ const input=inputFor(8000);
+ input.intent={arterials:[{id:'mine',points,class:'avenue',crossing}]};
+ const made=await city.generateCity(input);
+ const spans=bridgeList(made.header).filter(b=>b.id.startsWith('span:mine:'));
+ assert.deepEqual(spans.map(b=>[b.a,b.b]),crossing==='bridge'?[[points[0],points[1]],[points[1],points[2]]]:[]);
+ const edge=made.header.plan.arterials.edges.find(a=>a.id==='mine');
+ assert.equal(edge.kind,'author');
+ assert.equal(edge.crossing||'none',crossing);
+}
+""")

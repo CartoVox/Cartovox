@@ -32,7 +32,8 @@ export function createArterialTool(ctx){
   options(){
    const box=document.createDocumentFragment();
    box.append(ui.choices(ROAD_CLASSES.map(c=>({id:c.id,label:t(c.label)})),settings.roadClass,value=>{settings.roadClass=value;},{label:t('Road class')}));
-   box.append(ui.field(t('Crossing'),ui.select(CROSSINGS.map(c=>({...c,label:t(c.label)})),settings.crossing,value=>{settings.crossing=value;})));
+   box.append(ui.choices(CROSSINGS.map(c=>({...c,label:t(c.label)})),settings.crossing,value=>{settings.crossing=value;},{label:t('Crossing')}));
+   box.append(ui.note(t('For a bridge, draw from bank to bank.')));
    box.append(ui.check(t('Lock it as drawn'),settings.roadLocked,value=>{settings.roadLocked=value;}));
    box.append(ui.note(t('Click points along the road; double-click or press Enter to finish. Points snap to gates, bridges and other roads.')));
    return box;
