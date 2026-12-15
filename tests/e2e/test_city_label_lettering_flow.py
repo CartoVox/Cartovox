@@ -15,7 +15,7 @@ THEMES = ('parchment-light', 'cartovox-dark')
 @pytest.mark.viewports('desktop')
 def test_lettering_choices_fit_the_window(atlas_page):
     page = open_builder(atlas_page)
-    page.locator('#city-quick [data-site=river]').click()
+    page.locator('#city-quick [data-site=river-crossing]').click()
     page.locator('#city-quick [data-people="8000"]').click()
     page.locator('#city-quick [data-palette=verdigris]').click()
     tiles_settled(page)
