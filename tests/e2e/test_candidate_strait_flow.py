@@ -2,7 +2,6 @@
 import base64
 import hashlib
 import math
-from pathlib import Path
 
 import numpy as np
 
@@ -76,9 +75,7 @@ def test_strait_selection_uses_real_sketch_and_shortlist_masks(atlas_page, tmp_p
     assert payload["box"][2] == pytest.approx(.08 + 2 / 360, abs=.004)
     assert payload["shortlist"]["picture"].startswith("data:image/png;")
     assert payload["build"]["picture"] != payload["shortlist"]["picture"]
-    # Inspect the same box on the actual ground. The editor stays private
-    # until Build accepts edits, so load its transport only in this test.
-    page.evaluate("() => { " + (Path(__file__).parents[2] / "web/candidate-shape.js").read_text() + " }")
+    # Inspect the same box using the native transport loaded by Create.
     recipe = {k: v for k, v in response.request.post_data_json.items() if k not in ("box", "shortlist")}
     x, y, width, height = payload["box"]
     left, top = math.floor(x * 360), math.floor(y * 180)

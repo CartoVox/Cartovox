@@ -7466,7 +7466,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 
 @layer workspaces {
   #candidate-shape { border:1px solid var(--ink-3); }
-  #candidate-shape::backdrop { background:rgb(0 0 0 / 45%); }
+  #candidate-shape::backdrop { background:var(--overlay-scrim); }
   #candidate-shape .shape-tools > #shape-inspect { margin-left:auto; }
   #candidate-shape #shape-accept { background:var(--accent); color:var(--bg); }
 }

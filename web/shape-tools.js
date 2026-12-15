@@ -33,6 +33,13 @@
     const first = () => selected.values().next().value;
     const colour = name => getComputedStyle(canvas).getPropertyValue('--'+name);
     let page, labels, sample = [], pan = false, drag, raf, disposed = false, ticket = 0;
+    let copying = false;
+    function setCopy(active) {
+      copying = active;
+      el('copy').setAttribute('aria-pressed',String(active));
+      if (s.view) status(active ? t('Drag the copy or move it with the arrows, then press Enter.')
+        : t('Landmasses: {count}', {count:s.view.total}));
+    }
     const events = new AbortController();
     const on = (target, type, callback) => target.addEventListener(type,callback,{signal: events.signal});
     const click = (name, fn) => on(el(name),'click',fn);
@@ -199,6 +206,7 @@
       sync();
     }
     function select(part, multiple=false) {
+      if (copying) setCopy(false);
       if (!multiple) selected.clear();
       if (part) {
         if (multiple && selected.has(part.id)) selected.delete(part.id);
@@ -220,6 +228,8 @@
     }
     function changed(view) {
       ++ticket;
+      copying = false;
+      el('copy').setAttribute('aria-pressed','false');
       tiles.clear();
       drag = labels = null;
       brush.reset();
@@ -251,9 +261,15 @@
       for (const input of el('fields').querySelectorAll('input[type=number]')) {
         if (!input.value || !input.reportValidity()) return;
       }
+      // Duplicate at the original coordinates would overlap the entire
+      // source. Let the next drag or keyboard move place it instead.
+      if (kind === 'duplicate' && destination().every((n,i)=>n===pivot()[i])) {
+        setCopy(!copying);
+        canvas.focus();
+        return;
+      }
       setDest(destination());
-      const op = transaction(kind);
-      edit(op);
+      edit(transaction(copying && kind === 'move' ? 'duplicate' : kind));
     }
     on(list,'change',() => select(page.parts[list.selectedIndex], el('multi').checked));
     on(list,'keydown',e => {
@@ -290,6 +306,10 @@
       canvas.setPointerCapture(e.pointerId);
       const stroke = drag = {id:e.pointerId,p,centre:map.centre,x:e.clientX,y:e.clientY,pan:pan||s.original};
       if (stroke.pan) return;
+      if (copying && selected.size && !brush.active) {
+        stroke.selected = true;
+        return;
+      }
       if (brush.active) {
         stroke.paint = true;
         brush.start(p);
@@ -338,6 +358,12 @@
     function cancel() {
       if (brush.cancel()) {
         drag = null;
+        return true;
+      }
+      if (!drag && copying) {
+        setCopy(false);
+        reset();
+        request();
         return true;
       }
       if (!drag) return false;

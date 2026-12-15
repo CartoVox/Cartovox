@@ -125,15 +125,12 @@ def test_a_recipe_without_a_brief_loads_an_empty_brief(atlas_page, tmp_path):
 
 
 def test_accepted_candidate_recipe_survives_the_browser_round_trip(atlas_page, tmp_path):
-    from pathlib import Path
     from world.generation_inputs import inputs_hash, structural_inputs
     from world.recipe_code import encode
     from tests.test_studio_job_routes import _dispatch
 
     page = _open_advanced(atlas_page)
-    # The editor stays private until the next phase. Use its real transport
-    # and a native cut, then import the resulting recipe as a sharing code.
-    page.evaluate("() => { " + (Path(__file__).parents[2] / "web/candidate-shape.js").read_text() + " }")
+    # Use Create’s native transport and import the accepted cut as a sharing code.
     card = dict(seed=636, choice_id=999, tier="sketch", preset="balanced", atlas=False,
                 inputs_hash=inputs_hash(structural_inputs({})))
     shape = page.evaluate("""async card => {
