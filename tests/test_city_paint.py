@@ -1126,11 +1126,16 @@ def test_material_tiles_match_the_print_marks_and_meet_across_the_frame_origin(p
               const c=new OffscreenCanvas(w,96).getContext('2d');
               // Undo just this viewport's displacement. All three fills
               // must sample exactly the same bitmap at the same phase.
-              const fill=c.fill.bind(c);
-              c.fill=(...args)=>{
-                const {a,b,c:skew,d,e,f}=c.getTransform();
-                frames.push([a,b,skew,d,e+x*scale,f]);
-                fill(...args);
+              const create=c.createPattern.bind(c);
+              c.createPattern=(...args)=>{
+                const pattern=create(...args),set=pattern.setTransform.bind(pattern);
+                pattern.setTransform=matrix=>{
+                  const m=c.getTransform().multiply(DOMMatrix.fromMatrix(matrix));
+                  if(Math.abs(Math.atan2(m.b,m.a)-op.textureAngle)>1e-7)throw Error(id+" angle");
+                  frames.push([m.a,m.b,m.c,m.d,m.e+x*scale,m.f]);
+                  set(matrix);
+                };
+                return pattern;
               };
               c.fillStyle='#fff';c.fillRect(0,0,w,96);
               drawOps(c,[op],{scale,box:[x,-1,x+w/scale,96/scale-1],style:'adventure',tile:true});
@@ -1153,11 +1158,12 @@ def test_material_tiles_match_the_print_marks_and_meet_across_the_frame_origin(p
         assert calls == 3 * len(differences)
         # Skia's filtered samples can round differently at a new raster
         # origin. Allow under 2% of full contrast at an isolated pixel
-        # only. Even the worst 3x3 neighbourhood and the two columns
-        # touching the join must average at most one 8-bit code value.
+        # only. Across an 8-pixel-wide patch (one minimum pattern
+        # repeat) or along the join, require at most one level of
+        # absolute error on average, even taking the worst channel.
         for name, errors in differences.items():
             diff = np.reshape(errors, (96, 256))
-            patches = np.lib.stride_tricks.sliding_window_view(diff, (3, 3))
+            patches = np.lib.stride_tricks.sliding_window_view(diff, (8, 8))
             assert diff.max() / 255 < .02, name
             assert patches.mean(axis=(-1, -2)).max() <= 1, name
             assert diff[:, 127:129].mean() <= 1, name

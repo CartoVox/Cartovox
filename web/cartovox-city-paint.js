@@ -637,12 +637,15 @@ export function drawOps(ctx,ops,{box,scale,style='plan',tile=false}){
   if(op.holes?.length)traceSource(ctx,{source:{rings:op.holes}},true);
   if(op.clip){ctx.save();ctx.clip();}
   if(op.texture){
-   const {pattern,unit}=patternFor(ctx,style,op.texture,scale),a=op.textureAngle||0,c=Math.cos(a),s=Math.sin(a),k=scale*unit;
-   // The path is already traced; fill it in pattern space, anchored to the frame.
-   ctx.setTransform(k*c,k*s,-k*s,k*c,-box[0]*scale,-box[1]*scale);
+   const {pattern,unit}=patternFor(ctx,style,op.texture,scale),a=op.textureAngle||0;
+   // Rotate the sampler alone. WebKit can clip part of a
+   // rotated fill differently on two canvas sizes. Keep the frame origin.
+   const c=unit*Math.cos(a),s=unit*Math.sin(a);
+   ctx.setTransform(scale,0,0,scale,-box[0]*scale,-box[1]*scale);
+   pattern.setTransform({a:c,b:s,c:-s,d:c});
    if(op.kind==='lines'){
     ctx.strokeStyle=pattern;
-    ctx.lineWidth=Math.max(op.width||0,(op.minPx||0)/scale)/unit;
+    ctx.lineWidth=Math.max(op.width||0,(op.minPx||0)/scale);
     ctx.lineCap=op.cap||'butt';ctx.lineJoin='round';
     ctx.stroke();
    }else{ctx.fillStyle=pattern;ctx.fill();}
