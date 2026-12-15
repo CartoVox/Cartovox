@@ -106,3 +106,18 @@
  border: 2px solid var(--accent-hi); box-shadow: inset 0 0 0 1px var(--bg-panel);
 }
 }
+
+@layer workspaces {
+.canvas-rulers { font: var(--text-xs)/1.4 var(--mono); color: var(--ink); }
+.canvas-rulers :is(div, output) {
+ position: absolute; background: var(--bg-panel); opacity: .94;
+}
+.canvas-ruler-x { inset: 0 0 auto; height: 20px; }
+.canvas-ruler-y { inset: 0 auto 0 0; width: 20px; writing-mode: vertical-rl; }
+.canvas-rulers span { position: absolute; padding-inline: var(--space-1); border-inline-start: 1px solid var(--ink-2); }
+.canvas-rulers output {
+ left: 28px; bottom: var(--space-2); padding: var(--space-1); max-width: calc(100% - 260px);
+ white-space: normal; border-radius: var(--r-sm); color: inherit;
+}
+.canvas-plane:has(.canvas-rulers:not([hidden])) { z-index: 2; }
+}

@@ -98,6 +98,62 @@
       new ResizeObserver(sync).observe(host);
     };
   }
+  function rulers({host, adapter}, overview) {
+    const item = document.createElement('div'), readout = document.createElement('output');
+    item.className = 'canvas-rulers';
+    item.hidden = true;
+    const axes = ['x', 'y'].map(axis => {
+      const bar = document.createElement('div');
+      bar.className = 'canvas-ruler-' + axis;
+      item.append(bar);
+      return bar;
+    });
+    item.append(readout);
+    const format = value => value.toLocaleString(document.documentElement.lang || undefined,
+      {maximumFractionDigits: 2});
+    let pointer, frame;
+    function paint() {
+      frame = null;
+      if (item.hidden || !host.clientWidth) return;
+      const {squareM, squareFt, mPerUnit} = adapter.units();
+      const {scale, box} = adapter.view();
+      if (!mPerUnit || !Number.isFinite(scale) || scale <= 0) return;
+      const unit = squareM || 1, factor = mPerUnit / unit;
+      // The next 1, 2 or 5 interval with room for the longest tick label.
+      const gap = Math.max(squareM ? 1 : .01, 80 * factor / scale);
+      const base = 10 ** Math.floor(Math.log10(gap));
+      const stride = [1, 2, 5, 10].find(n => n * base >= gap) * base;
+      axes.forEach((bar, axis) => {
+        const first = box[axis] * factor;
+        const key = [first, scale, factor, stride, box[axis + 2]].join('/');
+        if (bar.dataset.range === key) return;
+        bar.dataset.range = key;
+        bar.replaceChildren();
+        for (let i = Math.ceil(first / stride); i * stride < box[axis + 2] * factor; i++) {
+          const position = (i * stride - first) * scale / factor;
+          if (position < 24 || position > (axis ? host.clientHeight : host.clientWidth) - 64) continue;
+          const tick = document.createElement('span');
+          tick.style[axis ? 'top' : 'left'] = position + 'px';
+          tick.textContent = format(i * stride);
+          bar.append(tick);
+        }
+      });
+      const point = adapter.toWorld(...(pointer || [host.clientWidth/2, host.clientHeight/2]));
+      const pair = size => point.map(value => format(value * factor * size)).join(' × ');
+      readout.textContent = (squareM ? pair(1) + ' ' + t('squares') + ' · ' + pair(squareFt) + " " + t("ft") + " · " : '') + pair(unit) + " " + t("m");
+    }
+    function refresh() { if (!item.hidden && !frame) frame = requestAnimationFrame(paint); }
+    host.addEventListener('pointermove', event => {
+      if (item.hidden) return;
+      const rect = host.getBoundingClientRect();
+      pointer = [event.clientX - rect.left, event.clientY - rect.top];
+      refresh();
+    }, true);
+    host.addEventListener('pointerleave', () => { pointer = null; refresh(); });
+    overview.listen(refresh, refresh);
+    overlay(host, item)(refresh);
+    return visible => { item.hidden = !visible; refresh(); };
+  }
   function editing(shell, {rail, layers, overview}) {
     const launcher = document.createElement('button');
     launcher.type = 'button';
@@ -171,6 +227,8 @@
     title.before(controls);
     const mini = toggle(controls, t("Minimap"), "Minimap", false, minimap(shell, overview));
     shortcut("Shift + M", "Minimap");
+    const measure = toggle(controls, t("Rulers"), "Show coordinates along the edges and at the pointer", false, rulers(shell, overview));
+    shortcut("Shift + R", "Rulers");
     const showHelp = () => { panel.hidePopover(); help.showModal(); };
     panel.prepend(button('Keyboard shortcuts', showHelp));
     launcher.setAttribute('aria-keyshortcuts', 'Shift+L');
@@ -181,6 +239,7 @@
       if (event.ctrlKey || event.metaKey) return;
       if (event.shiftKey && key === 'l') panel.togglePopover();
       else if (event.shiftKey && key === "m") mini.click();
+      else if (event.shiftKey && key === "r") measure.click();
       else if (!cityHelp && key === '?') showHelp();
       else return;
       event.preventDefault();

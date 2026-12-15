@@ -101,3 +101,21 @@ def test_minimap_redraws_and_recentres(atlas_page, studio):
         assert page.locator('#render-object-viewport').evaluate('p=>p.scrollLeft') > 0
     page.keyboard.press('Shift+m')
     assert mini.is_hidden()
+
+
+@pytest.mark.parametrize("studio", ["city", "scene"])
+def test_rulers_measure_the_pointer_in_map_units(atlas_page, studio):
+    page = city(atlas_page) if studio == 'city' else _open_scene(atlas_page)
+    if studio == 'scene':
+        page.locator('[data-scene-quick="tavern"]').click()
+    page.keyboard.press('Shift+r')
+    page.locator('.canvas-ruler-x span').first.wait_for(timeout=4000)
+    out = page.locator('.canvas-rulers output')
+    assert ' m' in out.inner_text()
+    assert ('squares' in out.inner_text() and ' ft' in out.inner_text()) == (studio == 'scene')
+    previous = out.inner_text()
+    port = page.locator('#city-view' if studio == 'city' else '#render-object-viewport')
+    port.hover(position={'x': 120, 'y': 123}, timeout=4000)
+    page.wait_for_function("old=>document.querySelector('.canvas-rulers output').textContent!==old", arg=previous, timeout=3500)
+    page.keyboard.press('Shift+r')
+    assert out.is_hidden()
