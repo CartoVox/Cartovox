@@ -3,6 +3,7 @@
   "id": "survey",
   "label": "Survey",
   "featured": true,
+  "featuredOrder": 6,
   "order": 8,
   "family": "survey",
   "extends": null,

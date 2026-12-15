@@ -68,7 +68,7 @@ def ready():
 
 
 def ids(*, featured=False):
-    rows = sorted(ready()['looks'].values(), key=lambda r: r.get('order', 0))
+    rows = sorted(ready()['looks'].values(), key=lambda r: r.get('featuredOrder', r.get('order', 0)) if featured else r.get('order', 0))
     return [r['id'] for r in rows if not featured or r.get('featured')]
 
 

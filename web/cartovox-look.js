@@ -1,4 +1,4 @@
-/* Read-only look contract. The existing city painter owns its catalogue until F. */
+/* Shared look resolver for classic pages and synchronous module workers. */
 (function(root, factory) {
   const api = factory();
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -58,8 +58,9 @@
     return loading ??= load().catch(error => { loading = null; throw error; });
   }
   function ids({featured = false} = {}) {
+    const rank = r => (featured && r.featuredOrder != null) ? r.featuredOrder : r.order || 0;
     return [...catalogue.looks.values()].filter(r => !featured || r.featured)
-      .sort((a,b) => (a.order||0)-(b.order||0)).map(r => r.id);
+      .sort((a,b) => rank(a)-rank(b)).map(r => r.id);
   }
   const alias = id => catalogue?.aliases.get(id) ?? id;
   function parseKey(text) {

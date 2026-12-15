@@ -1,4 +1,4 @@
-"""The dormant look registry must reproduce every currently painted style."""
+"""The look registry must reproduce every currently painted style."""
 import json
 from pathlib import Path
 import subprocess
@@ -14,7 +14,7 @@ def test_catalogue_matches_city_art_and_python():
     subprocess.run(['python', 'tools/update_looks_index.py', '--check'], cwd=ROOT, check=True)
     output = subprocess.check_output(['node', '-e', """
       const assert = require('node:assert/strict'), fs=require('node:fs');
-      const api=require('./web/cartovox-look.js'), old=require('./web/cartovox-city-art-styles.js');
+      const api=require('./web/cartovox-look.js'), old=require('./tests/fixtures/looks/legacy-styles.mjs');
       let calls=0;
       globalThis.fetch=async path=>({ok:true,json:()=>{calls++;return JSON.parse(fs.readFileSync('web'+path))}});
       (async()=>{

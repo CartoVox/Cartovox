@@ -3,6 +3,7 @@
   "id": "night",
   "label": "Night",
   "featured": true,
+  "featuredOrder": 7,
   "order": 7,
   "family": "night",
   "extends": null,

@@ -3,6 +3,7 @@
   "id": "old-map",
   "label": "Old map",
   "featured": true,
+  "featuredOrder": 8,
   "order": 6,
   "family": "engraved",
   "extends": null,

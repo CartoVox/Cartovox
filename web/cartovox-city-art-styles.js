@@ -3,12 +3,13 @@
  * typography. Every sink (the canvas tiles, the SVG and PDF exports) reads the same
  * style, so a print matches the screen.
  *
- * Nine styles are drawn by hand: the Phase 0 plan, the three the app's world maps
- * share (adventure, engraved, tabletop), the three new ones of owner decision D5
- * (ink and wash, atlas colour, survey), and the city by night and the old map (Delta V16). The rest of Settlement Studio's thirteen
- * palettes come across through derive(), which builds a whole style from a palette's
- * six colours (paper, land, water, road, roof, ink).
+ * City workers receive load as soon as they start. Register the generated
+ * copy synchronously, before any imported module can ask for a style.
  */
+import './cartovox-look.js';
+import catalogue from './looks/catalogue.js';
+const looks=globalThis.CartoVoxLook;
+looks.register(catalogue);
 
 /* ---- colour arithmetic ---------------------------------------------------- */
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
@@ -76,12 +77,6 @@ const MAP_FACES={
 export const FALLBACK_SERIF="'CartoVox Fallback Serif'";
 export const FALLBACK_SANS="'CartoVox Fallback Sans'";
 const SERIF=`'CartoVox Serif', ${FALLBACK_SERIF}, Georgia, serif`;
-const BOOK=`'CartoVox Serif', ${FALLBACK_SERIF}, 'Palatino Linotype', Palatino, serif`;
-const CAPITALS=`'CartoVox Capitals', ${FALLBACK_SERIF}, 'Palatino Linotype', Palatino, serif`;
-const SANS=`'CartoVox Sans', ${FALLBACK_SANS}, 'Helvetica Neue', Arial, sans-serif`;
-const LEGIBLE=`'CartoVox Legible', ${FALLBACK_SANS}, Verdana, sans-serif`;
-const SCRIPT=`'${SCRIPT_FAMILY}', ${FALLBACK_SERIF}, 'Palatino Linotype', Palatino, serif`;
-
 /** The bundled families a style letters in, by name. */
 export function mapFamilies(styleId){
  const type=styleFor(styleId).type,stacks=[type.family,...Object.values(type).map(role=>role?.family)].filter(Boolean);
@@ -194,92 +189,6 @@ const WARDS=(land,road,roof,paper,ink,water,h=c=>c)=>({
  tannery:mix(land,h('#7a5434'),.24),smithy:mix(land,ink,.24),shambles:mix(land,h('#a3473a'),.2),guild:mix(paper,h('#b48a3c'),.24),
 });
 
-const HAND={
- plan:base('plan','Plan',{family:'plan',paper:'#ece2c8',land:'#d9d0ae',water:'#8fb2bd',waterEdge:'#5f8894',road:'#f3ead3',roof:'#b07a5a',ink:'#4b3927',
-  mass:'#bd9a7a',lot:'#cbbf98',
-  wards:{...WARDS('#d9d0ae','#f3ead3','#b07a5a','#ece2c8','#4b3927','#8fb2bd'),market:'#e8dcb9',green:'#bfc995',garden:'#b8c28d',temple:'#d6c8a4',manor:'#cfc39e'},
-  materials:{tile:'#b07a5a',slate:'#7d7f86',thatch:'#c2a466',shingle:'#8c6c4d',lead:'#8a929a',copper:'#79a596',plaster:'#e2d4b4',canvas:'#c9b48a'}}),
- adventure:base('adventure','Adventure',{paper:'#f2e8d0',land:'#b9cb93',countryside:'#c3d29f',water:'#4fb8c4',waterDeep:'#2f9fb3',road:'#e8d6a4',roof:'#b0603c',ink:'#49372b',
-  block:'#d8c99e',mass:'#c08a62',
-  wards:WARDS('#c9d3a4','#e8d6a4','#b0603c','#f2e8d0','#49372b','#4fb8c4'),
-  materials:{tile:'#b7643e',slate:'#6e7b8c',thatch:'#cfa95c',shingle:'#93633f',lead:'#8b97a4',copper:'#5fae98',plaster:'#ead8b4',canvas:'#d84f3c'},
-  fields:['#d9c777','#c8c06a','#a9c46e','#d7b780','#93bb68']}),
- engraved:base('engraved','Engraved',{family:'engraved',paper:'#e8d9b6',land:'#d3c9a3',countryside:'#d9cfac',water:'#9fb2b6',waterDeep:'#8ea4aa',road:'#e4d6b2',roof:'#a2765a',ink:'#4b3927',
-  block:'#cdbf98',mass:'#a98d70',shadow:'rgba(60,44,28,.3)',
-  wards:WARDS('#cfc49d','#e4d6b2','#a2765a','#e8d9b6','#4b3927','#9fb2b6'),
-  // Its slate, lead and copper in the engraving's sepia: a cool blue-grey stood out of it.
-  materials:{tile:'#a87757',slate:'#83796b',thatch:'#bca274',shingle:'#8b7358',lead:'#8f8a80',copper:'#9a9f86',plaster:'#d9cba8',canvas:'#b89c74'},
-  fields:['#d6c99a','#cdc08d','#c4c08f','#d9c8a2','#bdbf8c'],textures:{hatch:false,paper:'fibre'},
-  type:typography(BOOK,'#3b2c1e','#ecdfc0',{display:CAPITALS})}),
- tabletop:base('tabletop','Tabletop',{paper:'#f6f1e4',land:'#c6d8b2',countryside:'#cfdfbc',water:'#8fc2da',waterDeep:'#74b0cf',road:'#ebe2cb',roof:'#c07a55',ink:'#3f3a33',
-  block:'#e2d8bd',mass:'#c89a7c',shadow:'rgba(40,36,30,.32)',
-  wards:WARDS('#d4e0c0','#ebe2cb','#c07a55','#f6f1e4','#3f3a33','#8fc2da'),
-  materials:{tile:'#c47a52',slate:'#6f7c88',thatch:'#d3b36c',shingle:'#9b6e4b',lead:'#909aa3',copper:'#6cb39d',plaster:'#efe1c4',canvas:'#4f86c6'},
-  fields:['#e0cf86','#cfd08a','#b4d08a','#e2c596','#a5cc86'],textures:{paper:'none'},
-  type:typography(LEGIBLE,'#2f2b25','#f6f1e4',{sans:true})}),
- 'ink-and-wash':base('ink-and-wash','Ink and wash',{family:'wash',paper:'#f1ead8',land:'#ebe3cf',countryside:'#ede6d3',water:'#c6d3d0',waterDeep:'#a9bdbb',waterLight:'#dfe6e1',waterEdge:'#3a3a36',
-  road:'#f4eee0',roof:'#6a6258',ink:'#25231f',block:'#ddd3bd',mass:'#8f877a',lot:'#e4dcc8',shadow:'rgba(30,28,24,.22)',
-  bank:'#e2d8c0',green:'#d7d6be',tree:'#b4b49a',treeDark:'#5c5c4c',hedge:'#77776a',
-  wards:{...WARDS('#e6dec9','#f4eee0','#6a6258','#f1ead8','#25231f','#c6d3d0'),market:'#efe7d4',green:'#d9d8c1',garden:'#dcd9c2',temple:'#e4dac4'},
-  materials:{tile:'#8d8376',slate:'#77736c',thatch:'#a59c87',shingle:'#857c70',lead:'#8a8a86',copper:'#8f9a92',plaster:'#bdb4a3',canvas:'#a29a8a'},
-  fields:['#e7dfc9','#e2dbc3','#dcd8c1','#e6dcc6','#d9d6bf'],reliefShadow:'#3b3a35',reliefStrength:1.25,contour:'#6b665a',contourAlpha:.35,
-  textures:{hatch:true,water:'lines',paper:'fibre'},buildings:'wash',
-  type:typography(BOOK,'#25231f','#f1ead8',{display:CAPITALS})}),
- 'atlas-colour':base('atlas-colour','Atlas colour',{family:'atlas',paper:'#f3eee2',land:'#e7e2d1',countryside:'#e3e4cf',water:'#a9c8d6',waterDeep:'#93b9cb',road:'#fbf8f0',roadEdge:'#b7ab93',roof:'#c99a83',ink:'#4a4038',
-  block:'#e2d6c4',mass:'#cfa892',shadow:'rgba(70,55,45,.16)',
-  wards:{residential:'#e9d3c3',market:'#efe2bf',green:'#cfdcb6',garden:'#d5ddb8',craft:'#e6cdbb',townhouse:'#e3c3b6',gentry:'#e2d1e0',manor:'#dacbe0',temple:'#e9dcc0',docks:'#c9d7dc',slum:'#dcc9ad',toft:'#dfe0c0',
-   industry:'#d2c9c2',university:'#dad3e6',park:'#c9dbb2',cemetery:'#c7d3bb',farm:'#e1dfbd',suburb:'#ebdfcf',civic:'#ecd9bf',barracks:'#d8cfc4',warehouse:'#dcd2c0',
-   tannery:'#d8c1a2',smithy:'#cbc3bf',shambles:'#e6bfb5',guild:'#efd9a6'},
-  materials:{tile:'#c98f73',slate:'#9399a3',thatch:'#cfb784',shingle:'#a98e78',lead:'#9fa6ad',copper:'#8fb7aa',plaster:'#e6d7bd',canvas:'#d8a77f'},
-  fields:['#e9e2bd','#e2e0b8','#d8e0b8','#e8dcc0','#d4dfb4'],reliefStrength:.75,contourAlpha:.25,textures:{paper:'none',roofs:false},buildings:'tint',
-  type:typography(SERIF,'#3e352e','#f3eee2',{caps:true})}),
- // An old map: a city drawn in sepia ink and washes on aged paper, its water ruled in
- // lines, its hills hatched, its names lettered by hand and the sheet framed.
- 'old-map':base('old-map','Old map',{family:'engraved',paper:'#e9d6a7',land:'#dcc692',countryside:'#e2cd9a',water:'#bcc4ab',waterDeep:'#aab49c',waterLight:'#cfd3bb',waterEdge:'#5a4630',
-  road:'#ecdbb0',roadEdge:'#6a5437',roof:'#a77d55',ink:'#46311c',block:'#d4bd87',mass:'#b38c62',lot:'#dac38f',shadow:'rgba(70,49,28,.24)',
-  bank:'#d8c38d',green:'#cbc38c',tree:'#9e9b63',treeDark:'#4d4728',hedge:'#7c7347',wall:'#a8936a',wallInk:'#3b2915',stone:'#c6ae80',track:'#b39668',boat:'#6e4f31',
-  wards:{...WARDS('#d9c38c','#ecdbb0','#a77d55','#e9d6a7','#46311c','#bcc4ab'),market:'#e6d2a0',green:'#cdc58e',garden:'#cfc68f',temple:'#e2cf9e'},
-  materials:{tile:'#a67a53',slate:'#85775e',thatch:'#bb9c62',shingle:'#8d6e4c',lead:'#918a76',copper:'#9a9c7a',plaster:'#d8c293',canvas:'#b79a6c'},
-  fields:['#dccb8f','#d3c588','#c9c288','#dac69a','#c4c085'],reliefShadow:'#46311c',reliefLight:'#f6ead0',reliefStrength:1.1,contour:'#7a5934',contourAlpha:.32,
-  textures:{hatch:true,water:'lines',paper:'fibre'},border:'corners',
-  type:typography(SCRIPT,'#3d2914','#ecdcb2',{caps:false,script:true})}),
- // The city by night: dark slate roofs under a moonlit sky, the water black, and every
- // street lit by its lamps and its houses by their windows.
- night:base('night','Night',{family:'night',paper:'#121826',land:'#222a35',countryside:'#1c252c',water:'#0e2034',waterDeep:'#0a1828',waterLight:'#22405a',waterEdge:'#3b5c7a',
-  road:'#3b3f46',roadEdge:'#101318',roof:'#47413f',ink:'#e8ddc2',block:'#29303a',mass:'#38343a',lot:'#252c35',shadow:'rgba(0,0,0,.5)',
-  bank:'#27303a',green:'#1d2e25',tree:'#1c3125',treeDark:'#0d1a12',hedge:'#1a2a1f',wall:'#5a5b60',wallInk:'#0b0d12',stone:'#4d4f55',track:'#34362f',boat:'#3a2d22',timber:'#3e3024',
-  wards:{...WARDS('#252d37','#3b3f46','#47413f','#121826','#e8ddc2','#0e2034'),slum:'#2a2c30',industry:'#2c2d31',barracks:'#2b2e33',smithy:'#2d2b2c'},
-  materials:{tile:'#583f37',slate:'#3a3f49',thatch:'#574b33',shingle:'#48392d',lead:'#4c535c',copper:'#3d5852',plaster:'#655d54',canvas:'#5a4939'},
-  fields:['#262f1f','#2a3221','#242e24','#2c3123','#222e22'],reliefShadow:'#000000',reliefLight:'#5d6a80',reliefStrength:.9,contour:'#7b88a0',contourAlpha:.28,
-  textures:{paper:'none'},night:{},
-  type:typography(SERIF,'#f0e4c6','#121826')}),
- survey:base('survey','Survey',{family:'survey',paper:'#fbfbf7',land:'#f4f4ee',countryside:'#f6f6f1',water:'#d7e8f0',waterDeep:'#c6dfeb',waterLight:'#e8f2f6',waterEdge:'#3b78a0',
-  road:'#ffffff',roadEdge:'#8a8f94',roof:'#d9d9d3',ink:'#2b3036',block:'#ecece4',mass:'#c9cac4',lot:'#f0f0ea',shadow:'rgba(0,0,0,0)',
-  green:'#e3eedb',tree:'#cfe1c2',treeDark:'#6f8f62',hedge:'#8fae82',bank:'#e9efe4',wall:'#bcbcb4',stone:'#d0d0c8',
-  wards:{residential:'#eeeee7',market:'#f5f1e2',green:'#e3eedb',garden:'#e8f0dc',craft:'#eeeae1',townhouse:'#ecebe4',gentry:'#efecf2',manor:'#eeebf2',temple:'#f2eee2',docks:'#e6eef1',slum:'#ece8de',toft:'#eef0e2',
-   industry:'#e7e5e1',university:'#ebe9f1',park:'#e1edd7',cemetery:'#e2ead9',farm:'#f0f0df',suburb:'#f1f0ea',civic:'#f3eee0',barracks:'#e9e7e2',warehouse:'#ebe8e1',
-   tannery:'#ece5d9',smithy:'#e5e3e1',shambles:'#f1e4e0',guild:'#f5eed8'},
-  materials:{tile:'#dcd6cf',slate:'#d3d5d8',thatch:'#e0dccd',shingle:'#d9d4cc',lead:'#d5d8db',copper:'#d3ddd8',plaster:'#e3e0d8',canvas:'#e0dbd0'},
-  fields:['#f3f2e6','#eff1e3','#edf1e4','#f2efe4','#ebf0e1'],reliefShadow:'#5b6470',reliefStrength:.55,contour:'#b07a45',contourAlpha:.8,contours:'always',
-  textures:{ground:false,roofs:false,water:'none',paper:'grid'},buildings:'outline',
-  type:typography(SANS,'#2b3036','#fbfbf7',{caps:true,sans:true})}),
-};
-
-/* ---- Settlement Studio's palettes, brought to the paint layer ------------- */
-
-const PALETTES={
- default:['#eee5ce','#c4cfab','#89b5bd','#d1b88c','#83654c','#544b3b'],
- classic:['#f2e6bd','#b6c28a','#83bbc7','#ead3a3','#a45138','#514539'],
- parchment:['#eee2bc','#c9c39c','#a2b5b0','#e0c995','#8f6d43','#63563f'],
- blueprint:['#142f54','#203f63','#31739a','#254f7e','#79bdd8','#c2e8ef'],
- bw:['#ffffff','#eeeeee','#dddddd','#ffffff','#aaaaaa','#222222'],
- ink:['#faf6e8','#e2e0cd','#c0d0ce','#eee7d8','#c9b99a','#282f31'],
- ancient:['#dfd1ad','#b4b392','#9daaa3','#c5b08b','#9e7259','#685442'],
- colour:['#f2e8d7','#b3cca3','#73b4ca','#e7c48d','#bc775d','#526157'],
- simple:['#f2f0e9','#d5dfc6','#99bfd1','#dfd8c3','#b9957b','#646454'],
-};
-const PALETTE_LABELS={default:'Default',classic:'Classic',parchment:'Parchment',blueprint:'Blueprint',bw:'Black and white',ink:'Ink',ancient:'Ancient',colour:'Colour',simple:'Simple'};
-
 const luma=colour=>{const p=parseColour(colour);return .299*p[0]+.587*p[1]+.114*p[2];};
 
 /**
@@ -317,11 +226,9 @@ export function derive(id,label,[paper,land,water,road,roof,ink]){
   type:typography(SERIF,ink,paper,{hue})});
 }
 
-export const STYLES={...HAND};
-for(const [id,colours] of Object.entries(PALETTES))STYLES[id]=derive(id,PALETTE_LABELS[id],colours);
-/** Styles in the order a picker lists them: the hand-drawn seven first. */
-export const STYLE_IDS=Object.keys(STYLES);
-export const FEATURED_STYLES=['plan','adventure','engraved','tabletop','ink-and-wash','atlas-colour','survey','night','old-map'];
+export const STYLE_IDS=looks.ids();
+export const FEATURED_STYLES=looks.ids({featured:true});
+export const STYLES=Object.fromEntries(STYLE_IDS.map(id=>[id,looks.resolve(id)]));
 
 /* ---- the seasons ------------------------------------------------------------ */
 
@@ -336,60 +243,14 @@ export function seasonOf(id){
 /** The style id of `base` in `season` (summer is the base itself). */
 export function withSeason(base,season){return season&&season!=='summer'&&STYLES[`${base}@${season}`]?`${base}@${season}`:base;}
 
-/* A style in a season other than summer. Spring greens the fields and trees and brings
-   blossom, to the orchards, to some of the trees in the yards and the woods and to the
-   gardens; autumn turns the woods and the town's trees russet and gold and the fields to
-   stubble; winter lays snow on the ground, the yards, the streets and the roofs, strips
-   the trees bare and freezes the ponds and lakes (style.ice). A dark style's snow is
-   moonlit; a style drawn in sepia (its land no green, its paper warm) has its snow in
-   its own paper's white, so an old map in winter stays an old map. Before, winter left
-   every street its summer sand, an old map's snow was a cold blue-white, and spring and
-   autumn showed in the fields only. */
-function seasonal(style,season){
- const dark=parseColour(style.paper).slice(0,3).reduce((a,b)=>a+b,0)<300;
- const out={...style,id:`${style.id}@${season}`,season};
- const wards=(colour,t,only=GREEN_WARDS)=>Object.fromEntries(Object.entries(style.wards).map(([ward,c])=>[ward,only.includes(ward)?mix(c,colour,t):c]));
- if(season==='spring'){
-  const leaf='#9cc46a',blossom=dark?'#b49aa8':'#f3d6df';
-  return {...out,countryside:mix(style.countryside,'#c9dca0',.18),fields:style.fields.map((f,i)=>mix(f,i%2?leaf:'#c7d98c',.3)),
-   green:mix(style.green,leaf,.3),tree:mix(style.tree,'#8fc05e',.35),treeDark:mix(style.treeDark,'#4f7a32',.2),hedge:mix(style.hedge,leaf,.25),
-   wards:{...wards(leaf,.22),garden:mix(mix(style.wards.garden,leaf,.22),blossom,.25)},lot:mix(style.lot,leaf,.1),blossom,
-   // A share of every stand of trees in flower, the yards' fruit trees among them.
-   treeTints:[[mix(blossom,style.tree,.15),.22]]};
- }
- if(season==='autumn'){
-  const gold=mix(style.tree,'#d2a23c',.6),russet=mix(style.tree,'#a8502a',.6);
-  return {...out,countryside:mix(style.countryside,'#d2b57c',.22),fields:style.fields.map((f,i)=>mix(f,i%2?'#c79a52':'#d8b36a',.4)),
-   green:mix(style.green,'#b39a55',.35),tree:mix(style.tree,'#b8742e',.55),treeDark:mix(style.treeDark,'#6b3d1c',.45),hedge:mix(style.hedge,'#8a6a3a',.4),
-   wards:wards('#c29a5c',.3),lot:mix(style.lot,'#c9a66a',.12),
-   // The leaves turn at their own pace: some trees gold, some russet, the rest still turning.
-   treeTints:[[gold,.32],[russet,.28]]};
- }
- const sepia=!dark&&paletteGreen(style.land)<.5&&warmth(style.paper)>=SEPIA_WARMTH;
- const snow=dark?'#8a96a8':sepia?mix(style.paper,'#ffffff',.45):'#f1f4f7',k=dark?.45:.72;
- const roofs=Object.fromEntries(Object.entries(style.materials).map(([name,m])=>{const base=mix(m.base,snow,.6);return [name,{...m,base,shade:mix(m.shade,snow,.35),line:mix(m.line,snow,.15)}];}));
- return {...out,land:mix(style.land,snow,k),countryside:mix(style.countryside,snow,k),lot:mix(style.lot,snow,k*.85),block:mix(style.block,snow,k*.7),
-  // The streets are trodden snow, a little greyer than the yards; their kerbs still show.
-  road:mix(style.road,snow,k*.8),track:mix(style.track,snow,k*.55),bank:mix(style.bank,snow,k*.7),
-  fields:style.fields.map(f=>mix(f,snow,k*1.05>1?1:k*1.05)),green:mix(style.green,snow,k),
-  tree:mix(style.tree,dark?'#3a3430':'#7a6b5c',.65),treeDark:mix(style.treeDark,dark?'#1c1815':'#4a3e33',.5),hedge:mix(style.hedge,'#7a6e64',.5),
-  wards:Object.fromEntries(Object.entries(style.wards).map(([ward,c])=>[ward,mix(c,snow,k*.75)])),
-  roof:mix(style.roof,snow,.6),mass:mix(style.mass,snow,.45),materials:roofs,
-  ice:mix(style.water,snow,.55),iceEdge:mix(style.waterEdge,snow,.3)};
-}
-/* The wards whose ground is grown: the season shows in them. */
-const GREEN_WARDS=['green','garden','park','cemetery','farm','toft'];
-/* How green a land colour is, 0 to 1 (paletteHue's reading). */
 function paletteGreen(land){const [r,g,b]=parseColour(land);return Math.min(1,Math.max(0,(g-(r+b)/2-GREEN_FROM)/GREEN_SPAN));}
-/* How much redder than blue a colour is, in 0-255 steps: a paper this warm is sepia's. */
-const warmth=colour=>{const [r,,b]=parseColour(colour);return r-b;};
-const SEPIA_WARMTH=20;
-// The hand-drawn and palette styles in spring, autumn and winter. A survey sheet and
-// the flat palettes (black and white, blueprint) draw no season.
+
 for(const id of STYLE_IDS){
- const style=STYLES[id];
- if(style.family==='survey'||style.family==='flat')continue;
- for(const season of ['spring','autumn','winter'])STYLES[`${id}@${season}`]=seasonal(style,season);
+ for(const season of SEASONS){
+  if(season==='summer')continue;
+  const style=looks.resolve({look:id,season});
+  if(style.season)STYLES[style.id]=style;
+ }
 }
 
 export function styleFor(id){return STYLES[id]||STYLES.plan;}
