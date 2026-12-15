@@ -229,6 +229,20 @@
     shortcut("Shift + M", "Minimap");
     const measure = toggle(controls, t("Rulers"), "Show coordinates along the edges and at the pointer", false, rulers(shell, overview));
     shortcut("Shift + R", "Rulers");
+    const {adapter} = shell;
+    function zoomToSelection() {
+      const box = adapter.selectionBox();
+      if (box) adapter.fitBox(box, {padPx: 40});
+    }
+    adapter.commands = {...adapter.commands, zoomToSelection};
+    const zoom = button('Zoom to selection', () => { panel.hidePopover(); zoomToSelection(); });
+    panel.addEventListener('beforetoggle', () => {
+      zoom.disabled = !adapter.selectionBox();
+      zoom.title = zoom.disabled ? t('Select an object to zoom in on it.') : t('Zoom to selection');
+    });
+    controls.append(button('Fit view', () => { panel.hidePopover(); adapter.fit(); }), zoom);
+    shortcut('Shift + 1', 'Fit view');
+    shortcut('Shift + 2', 'Zoom to selection');
     const showHelp = () => { panel.hidePopover(); help.showModal(); };
     panel.prepend(button('Keyboard shortcuts', showHelp));
     launcher.setAttribute('aria-keyshortcuts', 'Shift+L');
@@ -240,6 +254,8 @@
       if (event.shiftKey && key === 'l') panel.togglePopover();
       else if (event.shiftKey && key === "m") mini.click();
       else if (event.shiftKey && key === "r") measure.click();
+      else if (event.shiftKey && event.code === "Digit1") adapter.fit();
+      else if (event.shiftKey && event.code === "Digit2") zoomToSelection();
       else if (!cityHelp && key === '?') showHelp();
       else return;
       event.preventDefault();

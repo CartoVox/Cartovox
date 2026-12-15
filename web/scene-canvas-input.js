@@ -49,6 +49,12 @@
         const outline = api.svgOutline(object.querySelector(':scope > g') || object, camera, rect);
         return api.hitShape(object.dataset.objectId, 'object', object.querySelector('title')?.textContent, outline);
       },
+      selectionBox() {
+        const outline = canvas.querySelector("[data-transform-overlay] polygon");
+        if (!outline) return null;
+        const {x, y, width, height} = outline.getBBox();
+        return [x, y, x + width, y + height];
+      },
       units() {
         const distance = Number(node('render-scene-cell_size').value);
         const metres = {ft: 0.3048, mi: 1609.344, m: 1, km: 1000}[node('render-scene-unit').value];

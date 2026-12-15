@@ -119,3 +119,32 @@ def test_rulers_measure_the_pointer_in_map_units(atlas_page, studio):
     page.wait_for_function("old=>document.querySelector('.canvas-rulers output').textContent!==old", arg=previous, timeout=3500)
     page.keyboard.press('Shift+r')
     assert out.is_hidden()
+
+
+def selected_item(atlas_page, studio):
+    if studio == 'city':
+        page = city(atlas_page)
+        page.keyboard.press('p')
+        _, x, y = view_box(page)
+        page.mouse.click(x, y)
+        page.wait_for_function(f"{INTENT}.plazas.length === 1")
+        idle(page)
+        page.keyboard.press('v')
+        page.locator('[data-handle^="plazas:"]').first.wait_for(timeout=4000)
+    else:
+        page = _open_scene(atlas_page)
+        page.locator('#btn-object-add').click(timeout=4000)
+        page.keyboard.press('v')
+        page.locator('[data-transform-overlay]').first.wait_for(timeout=4000)
+    return page
+
+
+@pytest.mark.parametrize("studio", ["city", "scene"])
+def test_zoom_to_selection_and_fit(atlas_page, studio):
+    page = selected_item(atlas_page, studio)
+    zoom = f"1/{BUILDER}.view.mpp" if studio == 'city' else "+document.querySelector('#render-object-zoom').value"
+    before = page.evaluate(zoom)
+    page.keyboard.press('Shift+2')
+    assert page.evaluate(zoom) > before
+    page.keyboard.press('Shift+1')
+    assert page.evaluate(zoom) <= before + .01
