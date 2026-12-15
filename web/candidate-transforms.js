@@ -16,7 +16,7 @@
   function compile({pivot, destination = pivot, turn_udeg = 0, scale_ppm = MICRO}) {
     const start = coordinate(pivot);
     const axis = unit([start.lon, start.lat]);
-    const matrix = engine.moveRotation(start, coordinate(destination), turn_udeg / MICRO);
+    const matrix = (engine || globalThis.AtlasSculptEngine).moveRotation(start, coordinate(destination), turn_udeg / MICRO);
     const scale = scale_ppm / MICRO;
     function rotate(v, back) {
       return [0, 1, 2].map(i => v.reduce((sum, x, j) =>

@@ -885,6 +885,10 @@
         <button type="button" id="shape-discard" class="btn btn-ghost btn-sm" data-i18n="Discard draft" title="Discard draft" data-i18n-attrs="title" >Discard draft</button>
         <button type="button" id="shape-inspect" class="btn btn-ghost btn-sm" data-i18n="Details" title="Details" data-i18n-attrs="title" aria-controls="shape-panel" aria-expanded="true">Details</button>
       </div>
+      <div class="shape-navigation">
+        <button type="button" id="shape-zoom-out" class="btn btn-ghost btn-sm" data-i18n="−" title="Zoom out" data-i18n-attrs="title" >−</button><button type="button" id="shape-zoom-in" class="btn btn-ghost btn-sm" data-i18n="+" title="Zoom in" data-i18n-attrs="title" >+</button><button type="button" id="shape-home" class="btn btn-ghost btn-sm" data-i18n="Reset view" title="Reset view" data-i18n-attrs="title" >Reset view</button>
+        <button type="button" id="shape-pan" class="btn btn-ghost btn-sm" data-i18n="Pan" title="Pan" data-i18n-attrs="title" >Pan</button><button type="button" id="shape-globe" class="btn btn-ghost btn-sm" data-i18n="Globe" title="Globe" data-i18n-attrs="title" >Globe</button><button type="button" id="shape-centre" class="btn btn-ghost btn-sm" data-i18n="Centre selection" title="Centre selection" data-i18n-attrs="title" >Centre selection</button>
+      </div>
       <div class="shape-stage">
         <div class="shape-viewport">
           <canvas id="shape-map" tabindex="0" role="application" data-i18n-attrs="aria-label title"
@@ -893,6 +897,25 @@
         <aside id="shape-panel">
           <strong id="shape-label"></strong>
           <div id="shape-size"></div>
+          <section id="shape-transform">
+            <p data-i18n="Select land, then drag it. Shift adds pieces. Arrows move, [ ] turn, − + resize. Enter applies.">Select land, then drag it. Shift adds pieces. Arrows move, [ ] turn, − + resize. Enter applies.</p>
+            <select id="shape-list" size="4" aria-label="Landmasses" title="Landmasses" data-i18n-attrs="aria-label title"></select>
+            <div class="shape-row"><button type="button" id="shape-prev" class="btn btn-ghost btn-sm" data-i18n="Previous" title="Previous" data-i18n-attrs="title" >Previous</button><button type="button" id="shape-next" class="btn btn-ghost btn-sm" data-i18n="Next" title="Next" data-i18n-attrs="title" >Next</button><label><input id="shape-multi" type="checkbox" title="Multi-select" data-i18n-attrs="title"><span data-i18n="Multi-select">Multi-select</span></label></div>
+            <div id="shape-selection" role="status"></div>
+            <fieldset id="shape-fields">
+              <label><span data-i18n="Longitude">Longitude</span><input type="number" id="shape-lon" min="-180" max="180" value="0" step="any" title="Longitude" data-i18n-attrs="title"></label>
+              <label><span data-i18n="Latitude">Latitude</span><input type="number" id="shape-lat" min="-90" max="90" value="0" step="any" title="Latitude" data-i18n-attrs="title"></label>
+              <label><span data-i18n="Rotation (°)">Rotation (°)</span><input type="number" id="shape-turn" min="-360" max="360" value="0" step="any" title="Rotation (°)" data-i18n-attrs="title"></label>
+              <label><span data-i18n="Scale (%)">Scale (%)</span><input type="number" id="shape-scale" min="0.01" max="10000" value="100" step="any" title="Scale (%)" data-i18n-attrs="title"></label>
+              <div class="shape-row"><button type="button" id="shape-apply" class="btn btn-ghost btn-sm" data-i18n="Apply" title="Apply" data-i18n-attrs="title" >Apply</button><button type="button" id="shape-copy" class="btn btn-ghost btn-sm" data-i18n="Duplicate" title="Duplicate" data-i18n-attrs="title" >Duplicate</button><button type="button" id="shape-remove" class="btn btn-ghost btn-sm" data-i18n="Delete" title="Delete" data-i18n-attrs="title" >Delete</button></div>
+              <label><input id="shape-join" type="checkbox" title="Allow joins" data-i18n-attrs="title"><span data-i18n="Allow joins">Allow joins</span></label>
+              <label><span data-i18n="Nudge (°)">Nudge (°)</span><input type="number" id="shape-step" min="1e-06" max="180" value="1" step="any" title="Nudge (°)" data-i18n-attrs="title"></label>
+              <label><input id="shape-snap" type="checkbox" title="Snap" data-i18n-attrs="title"><span data-i18n="Snap">Snap</span></label><label><span data-i18n="Grid (°)">Grid (°)</span><input type="number" id="shape-grid" min="1e-06" max="180" value="5" step="any" title="Grid (°)" data-i18n-attrs="title"></label>
+              <label><span data-i18n="Angle (°)">Angle (°)</span><input type="number" id="shape-angle" min="1e-06" max="180" value="15" step="any" title="Angle (°)" data-i18n-attrs="title"></label>
+              <label><span data-i18n="Pivot longitude">Pivot longitude</span><input type="number" id="shape-px" min="-180" max="180" value="0" step="any" title="Pivot longitude" data-i18n-attrs="title"></label><label><span data-i18n="Pivot latitude">Pivot latitude</span><input type="number" id="shape-py" min="-90" max="90" value="0" step="any" title="Pivot latitude" data-i18n-attrs="title"></label>
+              <button type="button" id="shape-pivot" class="btn btn-ghost btn-sm" data-i18n="Reset pivot" title="Reset pivot" data-i18n-attrs="title" >Reset pivot</button>
+            </fieldset>
+          </section>
           <p data-i18n="Close keeps your draft. Only your chosen version goes to Build.">Close keeps your draft. Only your chosen version goes to Build.</p>
         </aside>
       </div>
@@ -2700,6 +2723,7 @@
                 <h3 id="create-choose-title" class="sr-only" data-i18n="Your seed">Your seed</h3>
                 <div class="create-choose-main">
                   <figure class="create-choose-map">
+                    <figcaption id="shape-build-version" hidden></figcaption>
                     <img id="shape-build-image" alt="" hidden>
                     <img id="create-choose-image" alt="" hidden>
                     <img id="create-choose-sharp" class="create-choose-sharp" alt="" hidden>
@@ -14383,6 +14407,9 @@
   <script src="candidate-workspace.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="candidate-results.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="candidate-shape.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
+  <script src="candidate-transforms.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
+  <script src="shape-map.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
+  <script src="shape-tools.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="shape-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="candidate-choice.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="candidate-strait.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>

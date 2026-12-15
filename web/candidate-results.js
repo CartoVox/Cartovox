@@ -1087,7 +1087,8 @@
         const facts = figures(world);
         const seed = escapeHtml(candidateKey(world));
         const name = escapeHtml(candidateName(world));
-        const thumbnail = escapeHtml(world.thumbnail || '');
+        const edited = globalThis.AtlasShapeEditor?.version?.(state, world);
+        const thumbnail = escapeHtml(edited?.picture || world.thumbnail || '');
         const continents = facts.continents === null ? '—' : facts.continents;
         return `
           <article class="world-card candidate-card${selected ? ' is-selected' : ''}${
@@ -1098,7 +1099,7 @@
                     aria-checked="${selected}" tabindex="${selected || focusable ? 0 : -1}"${
                     selected || focusable ? ' data-create-autofocus' : ''}
                     data-seed="${seed}">
-              <span class="card-media">${world.thumbnail
+              <span class="card-media">${thumbnail
                 ? `<img src="${thumbnail}" alt="">`
                 : '<span class="candidate-image-missing" data-i18n="Preview image expired">Preview image expired</span>'}${
                 // The mountains marked on Describe, over this world's map,
@@ -1106,7 +1107,7 @@
                 // (create-mountain-sketch.js).
                 globalThis.AtlasCreateMountainSketch?.cardOverlay?.(
                   state.activeBrief?.mountain_guide, world.mountain_guide) || ''}</span>
-              <span class="candidate-name">${name}</span>
+              <span class="candidate-name">${name}${edited ? ' · ' + escapeHtml(t('Edited')) : ''}</span>
               <span class="candidate-signature">${escapeHtml(t(geographicSignature(world)))}</span>
               <span class="candidate-numbers">
                 <span><b>${escapeHtml(continents)}</b> <i data-short="cont.">${
@@ -1465,12 +1466,13 @@
         const markup = `<table class="compare-table"><thead><tr><td></td>${selected.map(item => {
           const seed = escapeHtml(candidateKey(item));
           const chosen = isSelected(item);
+          const edited = globalThis.AtlasShapeEditor?.version?.(state, item);
           return `<th scope="col"><button type="button" class="compare-pick${
             chosen ? ' is-selected' : ''}" aria-pressed="${chosen}"
-            data-seed="${seed}">${item.thumbnail
-            ? `<img src="${escapeHtml(item.thumbnail)}" alt="">`
+            data-seed="${seed}">${edited || item.thumbnail
+            ? `<img src="${escapeHtml(edited?.picture || item.thumbnail)}" alt="">`
             : '<span class="candidate-image-missing" data-i18n="Preview image expired">Preview image expired</span>'}<span>${
-            escapeHtml(candidateName(item))}</span></button></th>`;
+            escapeHtml(candidateName(item))}${edited ? ' · ' + escapeHtml(t('Edited')) : ''}</span></button></th>`;
         }).join('')}</tr></thead><tbody>${body.join('')}</tbody></table>`;
         if (container.innerHTML !== markup) {
           container.innerHTML = markup;

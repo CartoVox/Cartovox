@@ -245,6 +245,11 @@
         current.error = '';
         render();
         try {
+          // A progressive Generate search may still own the search slot
+          // when the author leaves a partial spread for their own map.
+          const pending = version;
+          while (state.isScanning && pending === version) await pause(200);
+          if (pending !== version || !initialized || !confirmed()) return;
           const data = await run({ plan_only: true, count: 12, search_seed: freshSeed() }, progress => {
             current.note = waitingText(progress);
             render();

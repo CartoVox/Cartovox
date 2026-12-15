@@ -101,3 +101,24 @@ def test_strait_route_reuses_native_masks_and_rejects_bad_windows(monkeypatch):
         assert len(calls) == 2
     finally:
         strait._mask.cache_clear()
+
+
+def test_accepted_cut_is_measured_on_the_new_native_mask(monkeypatch):
+    from world import candidate_build, candidate_shape
+    from tests.test_candidate_build import cut
+    from tests.test_candidate_selection import _open
+    card = _open()["recipe"]
+    source, spec = candidate_shape.recipe(card)
+    base = candidate_shape._prepare(source, spec)
+    monkeypatch.setattr(candidate_shape, "_prepare", lambda *_: base)
+    accepted = candidate_build.accept(dict(version=1, source=source, frame=base.frame,
+                                           operations=[cut()]), 2)
+    body = dict(card, size=dict(tier=card["tier"]), choice_id=card["seed"], candidate_shape=accepted,
+                shortlist=[60, 30], box=[.48, .42, .04, .16])
+    view = strait.inspect(card["seed"], body)
+    assert view["build"]["water"]["north_south"]
+    changed, _, surface = strait._edited(card["seed"], body, card["inputs_hash"], structural_inputs(card))
+    assert np.any(changed != (base.index.labels > 0))
+    np.testing.assert_array_equal(surface > 0, changed)
+    body["candidate_shape"]["digest"] = "bad"
+    assert post_strait_preview(body, {}, None).status == 400

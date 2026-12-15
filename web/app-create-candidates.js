@@ -119,7 +119,11 @@
           copyText: text => navigator.clipboard.writeText(text),
           shape: window.AtlasShapeEditor?.create({
             state, save: actions.saveCandidateWorkspace,
-            inputs: candidate => actions.generationInputs({ candidate }),
+            refresh: () => {
+              if (state.candidateWorlds?.length) services.candidateResultsDomain.render();
+              services.candidateChoiceDomain.sync();
+            },
+            inputs: candidate => actions.generationInputs({ candidate, brief: state.activeBrief || null }),
           }),
           view: services.candidateViewDomain,
           setStepStatus: (step, text) =>

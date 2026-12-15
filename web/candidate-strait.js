@@ -154,7 +154,9 @@
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({...inputs({candidate: frame.choice}), seed: frame.seed,
             preset: frame.preset, tier: frame.tier, shortlist: frame.shortlist,
-            inputs_hash: frame.hash, box}),
+            inputs_hash: frame.hash, box,
+            ...(frame.edited ? {candidate_shape: frame.edited.accepted, choice_id: frame.choice,
+              size: frame.edited.size} : {})}),
         });
         const data = await response.json();
         if (mine !== requestId || !dialog().open) return;

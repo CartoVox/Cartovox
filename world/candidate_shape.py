@@ -151,6 +151,12 @@ class NativeView:
             overview = self.picture.copy()
             overview.thumbnail((720, 360))
             reply["overview"] = image_to_base64(overview, "PNG")
+            # Bounded selection overlay. Keep integer labels exact across
+            # thumbnail resampling. Native hits still decide each pick.
+            ids = Image.fromarray(self.index.labels).resize(overview.size, Image.Resampling.NEAREST)
+            labels = np.asarray(ids, dtype=np.uint32)
+            rgb = np.stack([labels >> shift for shift in (0, 8, 16)], axis=-1).astype(np.uint8)
+            reply["labels"] = image_to_base64(Image.fromarray(rgb), "PNG")
         for key, count in (("hit", 2), ("tile", 4)):
             if key not in query:
                 continue
@@ -213,6 +219,41 @@ def _history(history, source):
     return parsed
 
 
+def rematch_history(previous, base, history):
+    """Offer only reciprocal, unambiguous matches on a different grid.
+
+    Never guess the owner of a split, join or copy. A later operation on
+    one of those new IDs needs a fresh pick on the destination grid.
+    """
+    from .candidate_selection import rematch
+    if previous.frame != history["frame"]:
+        raise Unavailable("frame")
+    delta = base.frame["shift_turns"] - previous.frame["shift_turns"]
+    def point(pair):
+        lon = round(pair[0] + delta * 360_000_000)
+        return [(lon + 180_000_000) % 360_000_000 - 180_000_000, pair[1]]
+
+    matched = {}
+    edits = []
+    for op in history["operations"]:
+        checkpoint()
+        new = dict(op)
+        for target in op.get("targets", []):
+            if target not in matched:
+                part = rematch(previous.grid, previous.index, target, base.grid, base.index,
+                               shift_turns=delta)
+                matched[target] = part["id"]
+        if "targets" in op:
+            new["targets"] = [matched[key] for key in op["targets"]]
+        for field in ("pivot", "destination"):
+            if field in op:
+                new[field] = point(op[field])
+        if "points" in op:
+            new["points"] = [point(pair) for pair in op["points"]]
+        edits.append(new)
+    return dict(history, frame=base.frame, operations=edits)
+
+
 def _render(base, history, parsed):
     from .candidate_plates import transport
     from .candidate_replay import replay_parsed
@@ -246,7 +287,7 @@ def _request(body):
     view = _integer(body.get("view", 0))
     if not isinstance(session, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{8,64}", session):
         raise ValueError("session")
-    fields = {"open": {"recipe", "history", "rivers"}, "read": {"source", "query"}, "close": set()}[action]
+    fields = {"open": {"recipe", "history", "rivers", "previous_grid"}, "read": {"source", "query"}, "close": set()}[action]
     if body.keys() - (fields | {"session", "revision", "action", "view"}):
         raise ValueError("fields")
     token = session, revision
@@ -265,6 +306,14 @@ def _request(body):
         if body.get("rivers") is not None and history is None:
             raise ValueError("history")
         accepted = accept(history, revision, body.get("rivers"))
+        previous_spec = None
+        if "previous_grid" in body:
+            size = body["previous_grid"]
+            sizes = {"tier", "fit", "fit_budget_bytes", "memory_profile", "atlas"}
+            if not history or body.get("rivers") or not isinstance(size, dict) or size.keys() - sizes:
+                raise ValueError("previous_grid")
+            old = {k: v for k, v in body["recipe"].items() if k not in sizes}
+            _, previous_spec = recipe({**old, **size})
     with _lock:
         prior = _revisions.get(session, -1)
         if revision < prior or (revision == prior and action == "open"):
@@ -290,7 +339,7 @@ def _request(body):
                 raise Unavailable("stale")
 
     try:
-        return _prepare_view(session, token, tag, source, spec, base, history, parsed, accepted, check)
+        return _prepare_view(session, token, tag, source, spec, base, history, parsed, accepted, check, previous_spec)
     except Unavailable as exc:
         # A close that overtakes work already admitted is a successful
         # cancellation. Stale opens and reads still fail at admission.
@@ -299,7 +348,7 @@ def _request(body):
         raise
 
 
-def _prepare_view(session, token, tag, source, spec, base, history, parsed, accepted, check):
+def _prepare_view(session, token, tag, source, spec, base, history, parsed, accepted, check, previous_spec):
     with _serial, cancel_scope(check):
         check()
         with MEMORY_GATE.lock:
@@ -307,7 +356,14 @@ def _prepare_view(session, token, tag, source, spec, base, history, parsed, acce
                 raise Unavailable("busy")
             MEMORY_GATE.acquire("candidate_shape", session, "candidate_search")
         try:
-            current = _render(base or _prepare(source, spec), history, parsed)
+            base = base or _prepare(source, spec)
+            if previous_spec:
+                previous = _prepare(source, previous_spec)
+                history = rematch_history(previous, base, history)
+                del previous
+                parsed = _history(history, source)
+                accepted = accept(history, token[1])
+            current = _render(base, history, parsed)
             result = current.read({}, opening=True)
             if accepted:
                 from .candidate_build import compile_lines

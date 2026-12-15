@@ -108,6 +108,8 @@ def test_native_route_limits_cache_and_cold_reconstruction():
     assert page["overview"].startswith("data:image/png;")
     read = dict(action="read", session=first["session"], revision=1, source=page["source"], view=4)
     hit = page["parts"][0]["anchor"]
+    rgb = Image.open(io.BytesIO(base64.b64decode(page["labels"].split(",")[1])))
+    assert int.from_bytes(bytes(rgb.getpixel(tuple(hit))), "little") == page["parts"][0]["label"]
     response = _call(dict(read, query={"hit": hit, "tile": [0, 0, 128, 64]}))
     assert response.body["hit"] == page["parts"][0] and response.body["view"] == 4
     assert _call(dict(read, source="wrong", query={})).status == 409
@@ -248,3 +250,28 @@ def test_plate_overlay_and_brush_report_undo_on_native_candidate():
     restored = _call(dict(first, history=dict(history, operations=[]), revision=3)).body
     assert "plate_transport" not in restored and _call(dict(read, revision=3)).body["tile"] == tile
     assert _call(dict(action="close", session=first["session"], revision=4)).status == 200
+
+
+def test_tier_review_matches_ids_and_registered_longitudes_without_mutating_the_draft():
+    from types import SimpleNamespace
+    from world.candidate_transforms import Conflict
+    grid = Grid(144, 72, 6371)
+    land = np.zeros((72, 144), bool)
+    land[25:46, 30:53] = True
+    old = SimpleNamespace(frame=dict(shift_turns=.25), grid=grid, index=selection(grid, land, "A"))
+    bigger = Grid(288, 144, 6371)
+    mask = np.roll(np.repeat(np.repeat(land, 2, 0), 2, 1), -72, 1)
+    new = SimpleNamespace(frame=dict(shift_turns=0), grid=bigger, index=selection(bigger, mask, "A"))
+    history = dict(frame=old.frame, operations=[
+        dict(targets=[old.index.parts[0]["id"]], pivot=[0, 0], destination=[-100000000, 0]),
+        dict(points=[[0, 100], [0, -100]])])
+    result = shape.rematch_history(old, new, history)
+    move, brush = result["operations"]
+    assert move["targets"] == [new.index.parts[0]["id"]]
+    assert move["pivot"] == [-90000000, 0] and move["destination"] == [170000000, 0]
+    assert brush["points"][0] == [-90000000, 100]
+    assert history["operations"][0]["pivot"] == [0, 0]
+    mask[70] = False
+    new.index = selection(bigger, mask, "A")
+    with pytest.raises(Conflict):
+        shape.rematch_history(old, new, history)

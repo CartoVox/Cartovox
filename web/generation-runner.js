@@ -943,7 +943,10 @@
         presentJob({ kind: 'generation', status: 'running' });
         // Start with the chosen candidate in the same projection as the
         // simulated frames that will replace it. Direct builds wait for relief.
-        if (candidate && !imported && !accepted) openingCandidatePicture(version);
+        if (accepted) {
+          openingAlt = 'The candidate you chose';
+          stagePicture(accepted.picture, t(openingAlt));
+        } else if (candidate && !imported) openingCandidatePicture(version);
         if (elements.generationModal) {
           elements.generationModal.dataset.interactionState = 'loading';
         }
@@ -1003,7 +1006,7 @@
               ...(worldName ? { name: worldName } : {}),
               nation_brief: context.nationBriefPayload?.(),
               ...(candidate ? { candidate } : restored || {}),
-              ...(accepted ? { candidate_shape: accepted } : {}),
+              ...(accepted ? { candidate_shape: accepted.record } : {}),
               ...homeFateField(),
             }),
           });

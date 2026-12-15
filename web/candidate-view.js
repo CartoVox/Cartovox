@@ -330,13 +330,14 @@
           renderWhy(null);
           return 'set';
         }
-        const picture = world.thumbnail || '';
+        const edited = globalThis.AtlasShapeEditor?.version?.(state, world);
+        const picture = edited?.picture || world.thumbnail || '';
         if (image) {
           image.hidden = !picture;
           if (picture && image.getAttribute?.('src') !== picture) image.src = picture;
           image.alt = picture ? t('Map of {name}', { name: nameOf(world) }) : '';
         }
-        if (name) name.textContent = nameOf(world);
+        if (name) name.textContent = nameOf(world) + (edited ? ' · ' + t('Edited') : '');
         const summary = results.fitSummary?.(world.contract || {});
         if (fit) {
           // The chosen card's meter, with the checks listed whole below it.
@@ -980,14 +981,15 @@
         const chosenSeed = candidateKey(world);
         strip.innerHTML = worlds.map(item => {
           const seed = escapeHtml(candidateKey(item));
+          const edited = globalThis.AtlasShapeEditor?.version?.(state, item);
           const selected = candidateKey(item) === chosenSeed;
           const decision = state.candidateCuration?.[String(candidateKey(item))] || {};
           const fit = results.fitSummary?.(item.contract || {});
           return `<button type="button" class="create-choose-neighbour${selected ? ' is-selected' : ''}${
             decision.rejected ? ' is-rejected' : ''}" role="radio" aria-checked="${selected}"
             tabindex="${selected ? 0 : -1}" data-i18n-attrs="data-tip" data-tip="Select this world to see its map and build options." data-seed="${seed}"><span class="create-choose-neighbour-map">${
-            item.thumbnail ? `<img src="${escapeHtml(item.thumbnail)}" alt="">` : ''}</span><span
-            class="create-choose-neighbour-name">${escapeHtml(nameOf(item))}</span>${
+            edited || item.thumbnail ? `<img src="${escapeHtml(edited?.picture || item.thumbnail)}" alt="">` : ''}</span><span
+            class="create-choose-neighbour-name">${escapeHtml(nameOf(item))}${edited ? ' · '+escapeHtml(t('Edited')) : ''}</span>${
             results.meterMarkup?.(item.contract || {})
             || `<span class="candidate-fit ${escapeHtml(fit?.tone || '')}">${escapeHtml(fit?.text || '')}</span>`}</button>`;
         }).join('');
@@ -1048,14 +1050,17 @@
         }
         renderNeighbours(kind === 'candidate' ? world : null);
         const key = sharpKeyFor(subject);
+        const shape = globalThis.AtlasShapeEditor?.version?.(state, world);
+        const edited = shape && node('create-choose')?.classList?.contains('shape-edited') ? shape : null;
         const shortlist = world?.preview?.resolution;
         const detail = world && detailFor(world);
         strait?.sync(subject?.candidate && subject.tier && world.inputs_hash
           && Array.isArray(shortlist) && detail?.inputs_hash === world.inputs_hash
           && detail?.preview?.tier === subject.tier
           && detail.preview.resolution?.[0] > shortlist[0] && detail.preview.resolution?.[1] > shortlist[1]
-          ? {...subject, key, choice: subject.choice_id ?? subject.seed, shortlist,
-              hash: world.inputs_hash, preview: detail} : null, Boolean(subject?.candidate));
+          ? {...subject, key: edited ? key + edited.accepted.digest : key, choice: subject.choice_id ?? subject.seed, shortlist,
+              hash: world.inputs_hash, preview: edited ? {...detail, thumbnail:edited.picture} : detail,
+              edited} : null, Boolean(subject?.candidate));
         if (key !== subjectKey) {
           subjectKey = key;
           // Another world (not another size of this one): its sizes'

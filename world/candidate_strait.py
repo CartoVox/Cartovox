@@ -140,6 +140,30 @@ def _traced_view(surface, box):
     }
 
 
+def _edited(seed, body, stamp, inputs):
+    # Compare the immutable shortlist with the exact accepted surface.
+    # Never accept a browser-supplied mask, even for the traced reading.
+    from . import candidate_build, candidate_shape
+    from .candidate_replay import replay_parsed
+
+    size = body.get("size")
+    if not isinstance(size, dict) or size.keys() - {
+            "tier", "fit", "fit_budget_bytes", "memory_profile", "atlas"} or size.get("tier") != body["tier"]:
+        raise ValueError("size")
+    source, spec = candidate_shape.recipe(dict(
+        inputs, **size, seed=seed, choice_id=body["choice_id"], preset=body["preset"], inputs_hash=stamp))
+    accepted = candidate_build.validate(body["candidate_shape"], source=source)
+    history = {key: accepted[key] for key in ("frame", "source", "version", "operations")}
+    parsed = candidate_shape._history(history, source)
+    with candidate_shape._serial:
+        base = candidate_shape._prepare(source, spec)
+        if base.frame != history["frame"]:
+            raise ValueError("frame")
+        result = replay_parsed(base.grid, base.elevation, base.index, source, parsed, dry=base.dry)
+        magnitude = np.maximum(np.abs(result.elevation.astype(np.float32)), np.float32(.001))
+        return result.land, base.frame["shift_turns"], np.where(result.land, magnitude, -magnitude)
+
+
 def inspect(seed, body):
     if not 0 <= seed <= 2_147_483_647:
         raise ValueError(Text("Choose a seed between 0 and 2147483647"))
@@ -165,6 +189,13 @@ def inspect(seed, body):
         raise ValueError(Text("Choose a build grid finer than the candidate grid."))
     with _SOLVE:
         coarse, coarse_shift, _ = _mask(seed, preset, *source, None, options)
-        fine, fine_shift, surface = _mask(seed, preset, native["width"], native["height"], tier, options)
+        if body.get("candidate_shape") is not None:
+            from .candidate_shape import Unavailable
+            try:
+                fine, fine_shift, surface = _edited(seed, body, stamp, inputs)
+            except (Unavailable, ValueError, KeyError, TypeError, OverflowError, RecursionError) as exc:
+                raise ValueError(Text("The world or edits changed after review. Review again.")) from exc
+        else:
+            fine, fine_shift, surface = _mask(seed, preset, native["width"], native["height"], tier, options)
     return {"box": list(box), "shortlist": _registered_view(coarse, box, coarse_shift - fine_shift),
             "build": _registered_view(fine, box, 0), "trace": _traced_view(surface, box)}

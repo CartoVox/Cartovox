@@ -40875,3 +40875,16 @@ Preparing the map…	Karte wird vorbereitet…	Préparation de la carte…	Prepa
 Landmasses: {count}	Landmassen: {count}	Masses terrestres : {count}	Masas terrestres: {count}	Massas de terra: {count}	Liczba lądów: {count}
 The grid changed. Restore the previous size or discard the draft.	Das Raster hat sich geändert. Stelle die vorige Größe wieder her oder verwirf den Entwurf.	La grille a changé. Rétablissez la taille précédente ou abandonnez le brouillon.	Cambió la cuadrícula. Recupera el tamaño anterior o descarta el borrador.	A grelha mudou. Restaure o tamanho anterior ou descarte o rascunho.	Siatka się zmieniła. Przywróć poprzedni rozmiar lub odrzuć szkic.
 Cannot apply this change. Check the map and try again.	Änderung nicht möglich. Prüfe die Karte und versuche es erneut.	Modification impossible. Vérifiez la carte et réessayez.	No se puede aplicar el cambio. Revisa el mapa y vuelve a intentarlo.	Não foi possível aplicar a alteração. Verifique o mapa e tente de novo.	Nie można zastosować zmiany. Sprawdź mapę i spróbuj ponownie.
+Centre selection	Auswahl zentrieren	Centrer la sélection	Centrar selección	Centrar seleção	Wyśrodkuj zaznaczenie
+Select land, then drag it. Shift adds pieces. Arrows move, [ ] turn, − + resize. Enter applies.	Land auswählen und ziehen. Umschalt fügt Stücke hinzu. Pfeile bewegen, [ ] drehen, − + skalieren. Eingabe übernimmt.	Sélectionnez une terre et faites-la glisser. Maj ajoute des terres. Flèches pour déplacer, [ ] pour tourner, − + pour redimensionner. Entrée valide.	Elige tierra y arrástrala. Mayús añade piezas. Las flechas mueven, [ ] giran, − + cambian el tamaño. Intro aplica.	Selecione terra e arraste. Shift adiciona partes. As setas movem, [ ] rodam, − + redimensionam. Enter aplica.	Wybierz ląd i przeciągnij. Shift dodaje lądy. Strzałki przesuwają, [ ] obracają, − + skalują. Enter zatwierdza.
+Multi-select	Mehrfachauswahl	Sélection multiple	Selección múltiple	Seleção múltipla	Wybór wielu
+Allow joins	Verbinden erlauben	Autoriser les unions	Permitir uniones	Permitir uniões	Zezwól na łączenie
+Nudge (°)	Schritt (°)	Pas (°)	Paso (°)	Passo (°)	Krok (°)
+Grid (°)	Raster (°)	Grille (°)	Cuadrícula (°)	Grelha (°)	Siatka (°)
+Scale (%)	Größe (%)	Échelle (%)	Escala (%)	Escala (%)	Skala (%)
+Pivot longitude	Längengrad des Drehpunkts	Longitude du pivot	Longitud del pivote	Longitude do eixo	Długość punktu obrotu
+Pivot latitude	Breitengrad des Drehpunkts	Latitude du pivot	Latitud del pivote	Latitude do eixo	Szerokość punktu obrotu
+Land touches another piece. Allow joins or move it away.	Das Land berührt eine andere Fläche. Erlaube das Verbinden oder verschiebe es weiter.	Une autre terre est en contact. Autorisez les unions ou éloignez-la.	La tierra toca otra pieza. Permite uniones o aléjala.	A terra toca noutra parte. Permita uniões ou afaste-a.	Ląd dotyka innego lądu. Zezwól na łączenie lub odsuń go.
+−	−	−	−	−	−
++	+	+	+	+	+
+Review the matched pieces at this size before accepting.	Prüfe die zugeordneten Flächen bei dieser Größe vor dem Übernehmen.	Vérifiez les terres correspondantes à cette taille avant de valider.	Revisa las piezas a este tamaño antes de aceptar.	Reveja as partes correspondentes neste tamanho antes de aceitar.	Sprawdź dopasowanie lądów w tym rozmiarze przed zatwierdzeniem.

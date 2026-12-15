@@ -34,11 +34,11 @@
     }
 
     return {
-      open(recipe, history, rivers) {
+      open(recipe, history, rivers, previous_grid) {
         revision += 1;
         view = 0;
         source = null;
-        return send('open', {recipe, history, rivers});
+        return send('open', {recipe, history, rivers, previous_grid});
       },
       // Several tile and page requests can belong to one visible extent.
       changeView() { view += 1; },

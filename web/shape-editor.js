@@ -7,7 +7,7 @@
   const node = id => document.getElementById(id);
   const el = name => node('shape-' + name);
 
-  function create({state, inputs, save}) {
+  function create({state, inputs, save, refresh}) {
     let subject, kind, seed, session;
     const dialog = node('candidate-shape');
     const rows = () => state.candidateShapes ||= [];
@@ -44,7 +44,11 @@
       const row = entry(card);
       if (!row?.useEdits || !row.accepted) return null;
       if (row.grid !== gridKey(card)) return null;
-      return row.accepted;
+      return {record: row.accepted, picture: row.picture};
+    }
+
+    function sizeOf({tier, memory_profile, atlas, fit, fit_budget_bytes}) {
+      return {tier, memory_profile, atlas, fit, fit_budget_bytes};
     }
 
     function gridKey(card) {
@@ -59,14 +63,22 @@
         && kind !== 'map' && Number.isInteger(seed) && !state.terrainImportUpload);
       const card = ready && rows().length ? recipe() : null;
       const row = card && entry(card);
-      const edited = row?.useEdits && row.grid === gridKey(card);
+      const edited = row?.useEdits && row.picture?.startsWith?.('data:image/png;base64,')
+        && row.grid === gridKey(card);
       for (const id of ['btn-candidate-shape', 'btn-build-shape']) {
         const button = node(id);
         button.hidden = !ready || (id === 'btn-candidate-shape' && kind !== 'candidate');
-        button.textContent = edited ? t('Edited') + ' · ' + t('Shape')
+        button.textContent = row?.useEdits && !edited ? t('Review changes') : edited ? t('Edited') + ' · ' + t('Shape')
           : row ? t('Original') + ' · ' + t('Shape') : t('Shape');
       }
       const image = el('build-image');
+      // Rebuild images only on the accepted tier. Ranking and brief
+      // checks stay attached to the original search card.
+      if (edited) {
+        const label = t('Edited') + ' · ' + t('Landmasses: {count}', {count: row.total});
+        el('build-version').textContent = label;
+      }
+      el('build-version').hidden = !edited;
       image.hidden = !edited;
       if (edited) {
         image.src = row.picture;
@@ -80,6 +92,7 @@
       if (!s) return;
       session = null;
       root.removeEventListener('pagehide', s.exit);
+      s.tools?.destroy();
       s.client.close().catch(() => {});
       dialog.close();
       sync();
@@ -99,15 +112,15 @@
     function controls(s) {
       const ready = !s.busy && Boolean(s.view);
       el('accept').disabled = !ready;
-      el('accept').textContent = t(s.original || !s.view?.candidate_shape ? 'Use original' : 'Use changes');
+      el('accept').textContent = s.original || !s.view?.candidate_shape ? t('Use original') : t('Use changes');
       el('undo').disabled = !ready || s.original || !s.ops.length;
       el('redo').disabled = !ready || s.original || !s.redo.length;
-      el('original').disabled = !ready;
+      el('original').disabled = !s.base || s.busy;
       el('edited').disabled = !ready;
       el('original').setAttribute('aria-pressed', String(s.original));
       el('edited').setAttribute('aria-pressed', String(!s.original));
       el('discard').disabled = !s.base || s.busy;
-      el('label').textContent = s.original ? t('Original') : t('Edited');
+      el('label').textContent = s.original || !s.ops.length ? t('Original') : t('Edited');
       s.tools?.sync();
     }
 
@@ -136,27 +149,44 @@
       el('retry').hidden = true;
       el('status').textContent = t('Preparing the map…');
       try {
+        while (state.isScanning && session === s) await new Promise(resolve => setTimeout(resolve, 200));
+        if (session !== s) return;
+        if (!root.AtlasSculptEngine) await import('./sculpt-engine.js');
+        if (session !== s) return;
         if (!s.base) s.base = await s.client.open(s.card);
         if (session !== s || !s.base) return;
         const draft = action === 'restore' ? s.row.draft : history(s, ops);
-        const view = draft?.operations.length ? await s.client.open(s.card, draft) : s.base;
+        const rematch = action === 'restore' && ops.length && s.row.size
+          && JSON.stringify(s.base.frame) !== JSON.stringify(draft.frame);
+        const view = draft?.operations.length || s.view
+          ? await s.client.open(s.card, draft, undefined, rematch ? s.row.size : undefined) : s.base;
         if (session !== s || !view) return;
         if (action === 'undo') s.redo.push(s.ops.at(-1));
         if (action === 'redo') s.redo.pop();
         if (action === 'edit' || action === 'discard') s.redo = [];
+        if (rematch) {
+          ops = view.candidate_shape.operations;
+          s.redo = [];
+        }
         s.ops = ops;
         s.view = view;
         s.original = false;
-        s.row.draft = history(s, ops);
-        s.row.redo = s.redo;
+        if (action !== 'restore') {
+          s.row.draft = history(s, ops);
+          s.row.redo = s.redo;
+          s.row.size = sizeOf(s.card);
+        }
         el('size').textContent = view.frame.width + ' × ' + view.frame.height;
         el('status').textContent = t('Landmasses: {count}', {count: view.total});
+        if (rematch) el('status').textContent = t('Review the matched pieces at this size before accepting.');
         if (action !== 'restore') persist(s);
         s.tools?.changed(view);
         paint(s);
       } catch (error) {
         if (session !== s) return;
-        el('status').textContent = error.message === 'frame'
+        el('status').textContent = error.message === 'join'
+          ? t('Land touches another piece. Allow joins or move it away.')
+          : ['frame','target'].includes(error.message)
           ? t('The grid changed. Restore the previous size or discard the draft.')
           : t('Cannot apply this change. Check the map and try again.');
         el('retry').hidden = false;
@@ -179,11 +209,25 @@
       el('map').width = 1;
       el('size').textContent = '';
       dialog.showModal();
+      s.tools = root.AtlasShapeTools.create(s, {
+        el, t, edit: op => render(s, [...s.ops, op], 'edit'),
+      });
       root.addEventListener('pagehide', s.exit = () => close(), {once: true});
       render(s, s.ops, 'restore');
     }
 
     function init() {
+      // A tier change needs review before any accepted selection can be
+      // carried to different cells. Continue still works on untouched cards.
+      node('btn-generate-full').addEventListener('click', event => {
+        if (!rows().length) return;
+        const card = recipe(), row = card && entry(card);
+        if (row?.useEdits && row.grid !== gridKey(card)) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          node('btn-build-shape').click();
+        }
+      }, true);
       node('btn-candidate-shape').onclick = node('btn-build-shape').onclick = open;
       el('back').onclick = () => close('back');
       el('close').onclick = () => close();
@@ -208,6 +252,7 @@
         render(s, s.row.grid === gridKey(s.card) ? s.row.accepted?.operations || [] : [], 'discard');
       };
       for (const id of ['original', 'edited']) el(id).onclick = () => {
+        if (!session.view && id === 'original') session.view = session.base;
         session.original = id === 'original';
         controls(session);
         paint(session);
@@ -217,15 +262,27 @@
         if (s.busy || !s.view) return;
         s.row.useEdits = !s.original && Boolean(s.view.candidate_shape);
         if (s.row.useEdits) {
+          s.row.draft = history(s, s.ops);
+          s.row.redo = s.redo;
+          s.row.size = sizeOf(s.card);
           s.row.accepted = s.view.candidate_shape;
           s.row.picture = s.view.overview;
+          s.row.total = s.view.total;
           s.row.grid = gridKey(s.card);
         }
         if (s.ops.length || s.row.accepted) persist(s);
         close('build');
+        refresh();
       };
     }
     return {init, sync, accepted};
   }
-  root.AtlasShapeEditor = {create};
+  function version(state, world) {
+    if (!world) return null;
+    const key = JSON.stringify(['candidate',Number(world.seed),Number(world.choice_id ?? world.seed),
+      world.inputs_hash,world.preset || state.activePreset || 'balanced']);
+    const row = state.candidateShapes?.find(item => item.key === key);
+    return row?.useEdits && row.picture?.startsWith?.('data:image/png;base64,') ? row : null;
+  }
+  root.AtlasShapeEditor = {create, version};
 }(globalThis));
