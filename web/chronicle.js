@@ -2333,7 +2333,8 @@ function setupChronicle() {
   // Last, so disposing (which removes the history's listeners first) undoes
   // the setup in exactly the reverse order.
   trade = globalThis.AtlasTradeHistory?.create({document, state, fetch: request, annotations, escapeHtml,
-    listen, switchTab: context.switchTab, redraw: year => {
+    listen, requestConfirmation, filed: () => loadHistoricalMap({force: true}),
+    switchTab: context.switchTab, redraw: year => {
       if (Number.isFinite(year)) {
         state.chronicleScale = 'year';
         state.chronicleYear = year;

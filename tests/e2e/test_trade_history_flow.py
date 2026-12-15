@@ -58,3 +58,56 @@ def test_trade_shortcut_uses_the_point_and_localised_controls(history_page, view
         expect(page.locator("html")).to_have_attribute("lang", lang)
         expect(page.locator("#trade-run")).to_have_text(page.evaluate("AtlasInterfaceLanguage.t('Preview trade')"))
         assert page.locator("#trade-panel").evaluate("e => e.scrollWidth <= e.clientWidth + 1"), (viewport, lang)
+
+
+@pytest.mark.viewports("desktop", reason="one real rebuild with saved names, routes and a Chronicle entry")
+def test_trade_rebuild_and_filing_are_independent(atlas_page):
+    from dataclasses import replace
+    from conftest import _remove_fixture_tree
+    from e2e.prebuilt import build_world
+    from world.config import CONFIG
+    from world.gazetteer import build_gazetteer_index
+    from world.generation_performance import worker_limit
+    from world.manager import rebuild_index
+    from world.manifest import ensure_manifest, record_revision, read_json
+
+    root = atlas_page.server.data_root / "worlds" / WORLD_ID
+    if root.exists():
+        _remove_fixture_tree(root)
+    try:
+        with worker_limit(1):
+            build_world(replace(CONFIG, seed=11, width=180, height=90, out_dir=str(root),
+                                moisture_iterations=20, current_iterations=40, erosion_passes=1,
+                                n_cradles=6, n_secondary=10, n_towns=25),
+                        atlas_enabled=False, prepare_deferred_atlas=False)
+        ensure_manifest(str(root), world_id=WORLD_ID, seed=11, name="Living History World",
+                        project_status="completed")
+        record_revision(str(root), kind="generate", label="Trade fixture",
+                        resolved_config=read_json(str(root/"world_config.json"), {}))
+        rebuild_index()
+        atlas_page.reload()
+        page = _open_chronicle(atlas_page)
+        page.locator("#chronicle-history-span").fill("100")
+        page.locator("#trade-panel summary").click()
+        page.locator("#trade-seed").fill("17")
+        page.locator("#trade-run").click()
+        expect(page.locator("#trade-apply")).to_be_visible(timeout=60000)
+        page.locator("#trade-apply").click()
+        page.locator("#text-input-submit").click()
+        expect(page.locator("#trade-file")).to_be_visible(timeout=240000)
+        archive = root/"history"/"trade"
+        assert not list(archive.glob("*.json"))
+        edits = read_json(str(root/"overrides.json"), {})["feature_removals"]
+        towns = {op["author_name"] for op in edits if op.get("trade_town")}
+        assert towns and any(op.get("action") == "draw" for op in edits)
+        names = {row["name"] for row in build_gazetteer_index(str(root), write_cache=False)["entries"]}
+        assert towns <= names
+        page.locator("#trade-file").click()
+        expect(page.locator("#trade-status")).to_have_text("Filed in Chronicle", timeout=15000)
+        record, = archive.glob("*.json")
+        event_id = "trade_"+record.stem
+        assert any(event.get("source_event_id") == event_id
+                   for era in read_json(str(root/"historical_map.json"), {})["eras"] for event in era["events"])
+    finally:
+        _remove_fixture_tree(root)
+        rebuild_index()

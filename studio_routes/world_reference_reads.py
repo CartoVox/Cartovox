@@ -609,7 +609,9 @@ def get_living_history(_world_id: str, world_dir: str, _query: Query,
 def get_trade_preview(_world_id: str, world_dir: str, _query: Query,
                       _params: Mapping[str, str]) -> JsonResponse:
     from world.trade_preview import load
-    return JsonResponse({"preview": load(world_dir)})
+    from world.trade_features import state
+    result = load(world_dir)
+    return JsonResponse({"preview": result, "next": state(world_dir, result) if result else None})
 
 
 def get_living_history_eras(_world_id: str, world_dir: str, _query: Query,

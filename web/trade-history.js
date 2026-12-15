@@ -28,20 +28,21 @@
     return {year, modes, roles, stocks, towns};
   }
 
-  function create({document: doc, state, fetch, switchTab, annotations, escapeHtml, listen, redraw}) {
+  function create({document: doc, state, fetch, switchTab, annotations, escapeHtml, listen, redraw, filed, requestConfirmation}) {
     const get = key => doc.getElementById('trade-' + key);
     const panel = get('panel');
     if (!panel) return null;
     const field = key => doc.getElementById('chronicle-history-' + key);
     let run, frame, world, focus, region, overlay, bar, token = 0, running = false;
-    let lastMapFrame, animation;
+    let lastMapFrame, animation, applying = false;
     const current = ticket => token === ticket && world === state.activeWorldId;
     const active = () => world === state.activeWorldId && Boolean(frame && panel.open);
     const url = suffix => '/api/worlds/' + encodeURIComponent(world) + '/history/' + suffix;
     const status = text => { get('status').textContent = text; };
     const setBusy = value => {
       running = value;
-      get('stop').hidden = !value;
+      get('stop').hidden = !value || applying;
+      for (const control of ['apply', 'file', 'discard']) get(control).disabled = value;
       get('run').disabled = value || Boolean(run);
       get('seed').disabled = value || Boolean(run);
     };
@@ -177,13 +178,23 @@
       setYear(frame.year, false);
       year.focus();
     }
-    function install(result) {
+    function install(result, next) {
       run = result;
       frame = null;
       setBusy(false);
       get('result').hidden = !run;
       if (!run) { closeMap(); redraw(); return; }
-      if (run.stale) status(t('The world changed. Discard this preview and try again.'));
+      get('apply').hidden = next !== 'apply';
+      get('file').hidden = next !== 'file';
+      const advice = {
+        apply: 'Rebuild with the final towns and routes. File the run separately.',
+        file: 'Chronicle undo removes the entry. Manage towns and routes in Applied edits.',
+        changed: 'The world changed. Discard this preview and try again.',
+        incomplete: 'Some edits could not be built. Review Applied edits before continuing.',
+        region: 'Region runs are available for preview only.',
+      };
+      get('advice').textContent = t(advice[next]);
+      get('discard').textContent = t(next === 'file' || next === 'incomplete' ? 'Close preview' : 'Discard preview');
       const slider = get('year');
       slider.min = String(run.params.start_year);
       slider.max = String(run.params.start_year+run.params.span-1);
@@ -202,7 +213,7 @@
     async function load(ticket) {
       try {
         const data = await json(url('trade'));
-        if (current(ticket)) install(data.preview);
+        if (current(ticket)) install(data.preview, data.next);
       } catch {
         if (current(ticket)) { setBusy(false); status(t('Trade preview failed')); }
       }
@@ -235,15 +246,26 @@
       setBusy(running);
       if (!running && panel.open && !run) load(++token);
     }
-    async function start() {
-      if (running || run || !world) return;
+    async function start(apply = false) {
+      if (running || Boolean(run) !== apply || world !== state.activeWorldId || !world) return;
+      if (apply) {
+        const preview = run;
+        const ok = await requestConfirmation({
+          title: t('Add the towns and roads'),
+          description: t('Rebuild with the final towns and routes. File the run separately.'),
+          confirmLabel: t('Add the towns and roads'),
+        });
+        if (!ok || preview !== run || running || world !== state.activeWorldId) return;
+      }
+      applying = apply;
       const seed = get('seed');
       if (!seed.value || !seed.checkValidity()) { status(t('Check the trade settings.')); return; }
       const ticket = ++token;
       setBusy(true);
-      status(t('Growing trade…'));
+      const message = t(apply ? 'Rebuilding saved world…' : 'Growing trade…');
+      status(message);
       try {
-        await json(url('run'), 'POST', {mode: 'trade', span: Number(field('span').value),
+        await json(url('run'), 'POST', apply ? {mode: 'trade_apply', run_id: run.run_id} : {mode: 'trade', span: Number(field('span').value),
           start_year: Number(field('start').value), tempo: field('tempo').value,
           run_seed: Number(seed.value), focus, region});
         while (current(ticket)) {
@@ -251,13 +273,13 @@
           if (!current(ticket)) return;
           const job = await json('/api/generate/status?world_id='+encodeURIComponent(world)+'&since=0');
           if (!current(ticket)) return;
-          if (job.kind !== 'trade_history') throw new Error();
+          if (job.kind !== (apply ? 'resimulate' : 'trade_history')) throw new Error();
           if (['queued', 'running'].includes(job.status)) {
-            status(t('Growing trade…')+' '+Number(job.progress || 0)+'%');
+            status(message+' '+Number(job.progress || 0)+'%');
             continue;
           }
           if (job.status === 'completed') {
-            status(t('Trade preview ready'));
+            status(t(apply ? 'Rebuild complete' : 'Trade preview ready'));
             await load(ticket);
             if (current(ticket)) get('year').focus();
           } else if (job.status === 'cancelled') status(t('Trade preview stopped'));
@@ -276,7 +298,25 @@
     });
     listen(get('year'), 'input', () => setYear(get('year').value));
     listen(get('map'), 'click', showMap);
-    listen(get('run'), 'click', start);
+    listen(get('run'), 'click', () => start());
+    listen(get('apply'), 'click', () => start(true));
+    listen(get('file'), 'click', async () => {
+      if (running || !run || world !== state.activeWorldId) return;
+      const ticket = ++token;
+      applying = true;
+      setBusy(true);
+      try {
+        await json(url('trade'), 'PATCH', {action: 'file', run_id: run.run_id, title: t('Trade & empire growth')});
+        if (!current(ticket)) return;
+        install(null);
+        status(t('Filed in Chronicle'));
+        await filed();
+      } catch {
+        if (current(ticket)) status(t('Could not file the run. Check the current world and branch.'));
+      } finally {
+        if (current(ticket)) setBusy(false);
+      }
+    });
     listen(get('stop'), 'click', async () => {
       if (!running || world !== state.activeWorldId) return;
       try {

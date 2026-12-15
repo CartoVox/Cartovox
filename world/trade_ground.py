@@ -216,6 +216,11 @@ def survey(folder, region=None, stop=None):
         h, w = g.shape
         ij = ((90-lat)*h/180).astype(int), ((lon+180)*w/360).astype(int)
         g.seed_lonlat = (cc[ij]+.5)*360/shape[1]-180, 90-(rr[ij]+.5)*180/shape[0]
+        from .feature_edits import MIN_AUTHOR_SUITABILITY
+        # Use exact sampled cell scores rather than parcel means. A parcel
+        # can have fertile ground and a seed on a barren mountain.
+        g.can_found = (arrays["suitability"][ij] >= MIN_AUTHOR_SUITABILITY
+                       if "suitability" in arrays else np.zeros(g.count, bool))
         g.deposits = _resources(arrays, g)
         g.links = _corridors(g, native, frame is None)
     digest = hashlib.sha256(g.fingerprint.encode())

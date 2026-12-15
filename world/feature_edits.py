@@ -724,6 +724,7 @@ def author_road(operation: Mapping[str, Any]) -> dict | None:
     return {"id": str(operation.get("id") or ""), "points": rows[0]["points"],
             "name": str(operation.get("name") or "").strip()[:120],
             "road_class": road_class,
+            **({"fixed_nodes": True} if operation.get("origin") == "trade" else {}),
             "joined": [bool(ends[index]) if index < len(ends) else False for index in (0, 1)]}
 
 

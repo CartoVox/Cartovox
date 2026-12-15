@@ -168,6 +168,13 @@ class TradeEngine(Engine):
                            line, kind=MODES[links.mode[i]], edge_km=[float(links.km[i])])
         self.dirty(*range(len(self.realms)))
 
+    def _found_town(self, year, parcel, realm):
+        if not self.g.can_found[parcel]:
+            return None
+        town = super()._found_town(year, parcel, realm)
+        town["lon"], town["lat"] = (float(axis[parcel]) for axis in self.g.seed_lonlat)
+        return town
+
     def _towns(self, year, rng):
         links = self.links
         busy = (links.mode > 0) & (self.load > 0)
@@ -208,12 +215,11 @@ class TradeEngine(Engine):
 
         occupied = {t["parcel"] for t in self.towns if t["alive"]}
         viable = ((self.activity >= 3) & (self.owner >= 0) & (self.pop >= 100)
-                  & (self.g.suitability >= .2) & (self.last_food["unmet"] < 1e-6))
+                  & self.g.can_found & (self.last_food["unmet"] < 1e-6))
         for p in np.flatnonzero(viable).tolist():
             if p in occupied or any(q in occupied for q in self.g.neighbours[p]) or not kind(p):
                 continue
-            town = self._found_town(year, p, self.realms[self.owner[p]])
-            town["lon"], town["lat"] = (float(axis[p]) for axis in self.g.seed_lonlat)
+            self._found_town(year, p, self.realms[self.owner[p]])
             occupied.add(p)
         self.role_changes = []
         leaders = {p: self.seat_town(p) for p in occupied if p >= 0}

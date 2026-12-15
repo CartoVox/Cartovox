@@ -926,6 +926,10 @@ class Settlements:
                     nearest = int(np.argmin(distance))
                     reach = author_route_join_km(
                         cell_km, joined=bool(joined[slot]) if slot < len(joined) else False)
+                    # Trade nodes are exact cell centres. A loose snap can
+                    # pull both ends of a short link into the same town.
+                    if route.get("fixed_nodes"):
+                        reach = 1e-4
                     if float(distance[nearest]) <= reach:
                         best = nearest
                 if best is None:

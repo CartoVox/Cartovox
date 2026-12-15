@@ -866,6 +866,13 @@ def post_living_history(world_id: str, world_dir: str, body: Body,
     if seed is None:
         return JsonResponse(dict(NO_SEED_ERROR), 409)
     manifest = load_manifest(world_dir) or {}
+    if body and body.get("mode") == "trade_apply":
+        from world.trade_features import application
+        try:
+            submission = application(world_dir, body.get("run_id"))
+        except (KeyError, TypeError, ValueError, OSError):
+            return JsonResponse(error_body(Text("The world changed. Discard this preview and try again.")), 409)
+        return post_resimulate(world_id, world_dir, submission, context)
     if body and body.get("mode") == "trade":
         from world import trade_preview
         try:
