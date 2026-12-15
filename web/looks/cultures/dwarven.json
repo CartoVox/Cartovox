@@ -1,0 +1,40 @@
+{
+  "schema": "cartovox-culture/1",
+  "id": "dwarven",
+  "label": "Dwarven hold",
+  "forms": {
+    "roofs": {
+      "hip": 0.35,
+      "flat": 0.65
+    },
+    "footprints": {
+      "rect": 0.55,
+      "wing": 0.2,
+      "court": 0.25
+    },
+    "walls": "stone",
+    "towers": "square",
+    "gates": "lintel"
+  },
+  "materials": {
+    "roof.slate": "#525563",
+    "roof.lead": "#72727d"
+  },
+  "palette": {
+    "land": "#aca59d",
+    "road": "#d5c7af",
+    "roof": "#58576a",
+    "wall": "#544a43",
+    "lot": "#aca59d",
+    "mass": "#58576a"
+  },
+  "trees": {
+    "temperate": "conifer"
+  },
+  "plan": {
+    "streets": "baroque",
+    "squares": "forum",
+    "landmark": "hall"
+  },
+  "tongue_hint": "khorash"
+}

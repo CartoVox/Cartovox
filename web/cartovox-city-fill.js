@@ -33,7 +33,7 @@ import {wealthAt} from './cartovox-city-wealth.js';
 import {townWallClearance,wallCircuit} from './cartovox-settlement-outline.js';
 import {siteAbbey} from './cartovox-city-abbey.js';
 import * as Det from './cartovox-settlement-math.js';
-import {streetGrammar,medinaCourts} from './cartovox-city-styles.js';
+import {architecture,streetGrammar,medinaCourts} from './cartovox-city-styles.js';
 import {intentSquareRing,squareFrontages,pavedFace} from './cartovox-city-squares.js';
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
@@ -536,7 +536,7 @@ export function roofFor(recipe){
  // farmingFor), so the flat roofs and the palm gardens come together. A style may ask
  // for a flat-roofed tradition (the medina), and then the same rule applies everywhere.
  const flat=recipe?.settlement?.biome==='desert'||recipe?.settlement?.flatRoofs;
- if(!flat)return null;
+ if(!flat||architecture(recipe))return null;
  return b=>b.church||b.castle||b.abbey||b.kind==='stall'?b.roof||'gable':'flat';
 }
 
@@ -2026,12 +2026,13 @@ function fillBounded(spec){
  blockTargets(blocks,wards,spec,dense);
  const lots=blocks.flatMap(b=>b.fringe?[]:subdivideBlock(b,s,{wards,dense,bounded:true}));
  const population=spec.recipe?.settlement?.population||spec.people||1000;
- let buildings=buildingsFor(lots,s,{wards,backhouses:true,look:spec.forms,churchLength:Math.max(18,Math.min(105,12+.85*Math.sqrt(Math.min(population,200000)))),
+ const culture=!spec.shanty&&architecture(spec.recipe);
+ let buildings=buildingsFor(lots,s,{wards,backhouses:true,culture,look:spec.forms,churchLength:Math.max(18,Math.min(105,12+.85*Math.sqrt(Math.min(population,200000)))),
   forms:!spec.shanty&&!!spec.recipe?.settlement?.buildingForms,medina:spec.recipe?.cityStyle==='walled-medina',flatCourtyard:!!spec.recipe?.settlement?.flatRoofs});
  // A changed form can leave a sliver across a neighbour's party wall: keep the first
  // footprint and leave the later plot's ground open rather than overlap it.
  if(spec.shanty||spec.recipe?.settlement?.buildingForms){
-  for(const [i,b] of buildings.entries())b.material=roofMaterialFor(b,spec.recipe,i,spec.seed>>>0);
+  for(const [i,b] of buildings.entries())b.material??=roofMaterialFor(b,spec.recipe,i,spec.seed>>>0);
   const inside=(p,r)=>{let odd=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])odd=!odd;}return odd;};
   const cross=(a,b,c,d)=>{const r=[b[0]-a[0],b[1]-a[1]],s=[d[0]-c[0],d[1]-c[1]],den=r[0]*s[1]-r[1]*s[0];if(Math.abs(den)<1e-9)return false;const t=((c[0]-a[0])*s[1]-(c[1]-a[1])*s[0])/den,u=((c[0]-a[0])*r[1]-(c[1]-a[1])*r[0])/den;return t>1e-4&&t<1-1e-4&&u>1e-4&&u<1-1e-4;};
   const clash=(a,b)=>a.some(p=>inside(p,b))||b.some(p=>inside(p,a))||a.some((p,k)=>b.some((q,m)=>cross(p,a[(k+1)%a.length],q,b[(m+1)%b.length])));

@@ -57,6 +57,7 @@ export const NOTES=[
  // The city styles (cartovox-city-styles.js): what Phase A approximates.
  'The star fort uses a plain wall for now; angled bastions and outworks come in a later pass.',
  'The medina’s kasbah is sited near its old town; its fixed edge site comes with the richer quarters.',
+ 'The castle town lays its castle and merchant grid with ring roads for the retainers where space allows.',
  'The castle town lays its castle and merchant grid; its retainer quarters and edge temples are approximated by the castle, the market and the grid.',
  'The castrum’s wall is a rectangle round the built grid; its forum is the central square.',
  'The capital’s palace precinct is a walled rectangle with its own gate and is the capital’s stronghold; its wide avenues are the main roads.',

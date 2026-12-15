@@ -1,0 +1,43 @@
+{
+  "schema": "cartovox-culture/1",
+  "id": "neon",
+  "label": "Neon metropolis",
+  "forms": {
+    "roofs": {
+      "flat": 0.85,
+      "hip": 0.15
+    },
+    "footprints": {
+      "rect": 0.4,
+      "wing": 0.35,
+      "court": 0.25
+    },
+    "walls": "stone",
+    "towers": "square",
+    "gates": "pavilion"
+  },
+  "materials": {
+    "roof.copper": "#29bdb9",
+    "roof.lead": "#c5489f"
+  },
+  "palette": {
+    "land": "#353151",
+    "road": "#50537c",
+    "roof": "#21bfb6",
+    "wall": "#202039",
+    "lot": "#353151",
+    "mass": "#21bfb6",
+    "ink": "#f9c3ff",
+    "paper": "#201f33",
+    "water": "#1b4977"
+  },
+  "trees": {
+    "temperate": "deciduous"
+  },
+  "plan": {
+    "streets": "avenues",
+    "squares": "round",
+    "landmark": "hall"
+  },
+  "tongue_hint": "playful"
+}

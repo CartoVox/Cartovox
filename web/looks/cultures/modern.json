@@ -1,0 +1,40 @@
+{
+  "schema": "cartovox-culture/1",
+  "id": "modern",
+  "label": "Modern",
+  "forms": {
+    "roofs": {
+      "flat": 0.75,
+      "gable": 0.25
+    },
+    "footprints": {
+      "rect": 0.6,
+      "wing": 0.25,
+      "long": 0.15
+    },
+    "walls": "open",
+    "towers": "square",
+    "gates": "lintel"
+  },
+  "materials": {
+    "roof.lead": "#bac4c7",
+    "roof.plaster": "#f1eee2"
+  },
+  "palette": {
+    "land": "#b6c4ac",
+    "road": "#99a2a3",
+    "roof": "#c4c9ce",
+    "wall": "#495258",
+    "lot": "#b6c4ac",
+    "mass": "#c4c9ce"
+  },
+  "trees": {
+    "temperate": "deciduous"
+  },
+  "plan": {
+    "streets": "avenues",
+    "squares": "green",
+    "landmark": "university"
+  },
+  "tongue_hint": "aeloria"
+}

@@ -1,0 +1,40 @@
+{
+  "schema": "cartovox-culture/1",
+  "id": "south-asian",
+  "label": "South Asian fort city",
+  "forms": {
+    "roofs": {
+      "flat": 0.5,
+      "hip": 0.5
+    },
+    "footprints": {
+      "court": 0.35,
+      "wing": 0.35,
+      "rect": 0.3
+    },
+    "walls": "stone",
+    "towers": "round",
+    "gates": "twin"
+  },
+  "materials": {
+    "roof.tile": "#ac4e35",
+    "roof.plaster": "#f0cb8a"
+  },
+  "palette": {
+    "land": "#deb273",
+    "road": "#f9dda9",
+    "roof": "#ab573e",
+    "wall": "#8d432e",
+    "lot": "#deb273",
+    "mass": "#ab573e"
+  },
+  "trees": {
+    "temperate": "palm"
+  },
+  "plan": {
+    "streets": "baroque",
+    "squares": "market",
+    "landmark": "palace"
+  },
+  "tongue_hint": "khorash"
+}

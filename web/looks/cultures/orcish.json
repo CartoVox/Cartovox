@@ -1,0 +1,39 @@
+{
+  "schema": "cartovox-culture/1",
+  "id": "orcish",
+  "label": "Orcish camp",
+  "forms": {
+    "roofs": {
+      "hip": 0.6,
+      "gable": 0.4
+    },
+    "footprints": {
+      "round-hut": 0.65,
+      "long": 0.35
+    },
+    "walls": "palisade",
+    "towers": "timber",
+    "gates": "timber"
+  },
+  "materials": {
+    "roof.thatch": "#be8447",
+    "roof.canvas": "#9e4835"
+  },
+  "palette": {
+    "land": "#c79d75",
+    "road": "#e2c094",
+    "roof": "#843e27",
+    "wall": "#502c20",
+    "lot": "#c79d75",
+    "mass": "#843e27"
+  },
+  "trees": {
+    "temperate": "conifer"
+  },
+  "plan": {
+    "streets": "organic",
+    "squares": "round",
+    "landmark": "arena"
+  },
+  "tongue_hint": "eldritch"
+}

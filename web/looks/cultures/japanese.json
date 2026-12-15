@@ -1,0 +1,40 @@
+{
+  "schema": "cartovox-culture/1",
+  "id": "japanese",
+  "label": "Japanese castle town",
+  "forms": {
+    "roofs": {
+      "gable": 0.4,
+      "hip": 0.6
+    },
+    "footprints": {
+      "long": 0.45,
+      "rect": 0.4,
+      "wing": 0.15
+    },
+    "walls": "stone",
+    "towers": "timber",
+    "gates": "pavilion"
+  },
+  "materials": {
+    "roof.tile": "#405268",
+    "roof.shingle": "#735341"
+  },
+  "palette": {
+    "land": "#bed1ae",
+    "road": "#f0e3c9",
+    "roof": "#3f5263",
+    "wall": "#493e3a",
+    "lot": "#bed1ae",
+    "mass": "#3f5263"
+  },
+  "trees": {
+    "temperate": "conifer"
+  },
+  "plan": {
+    "streets": "retainers",
+    "squares": "market",
+    "landmark": "castle"
+  },
+  "tongue_hint": "shen"
+}

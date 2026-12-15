@@ -1,0 +1,40 @@
+{
+  "schema": "cartovox-culture/1",
+  "id": "elven",
+  "label": "Elven",
+  "forms": {
+    "roofs": {
+      "hip": 0.55,
+      "gable": 0.45
+    },
+    "footprints": {
+      "round-hut": 0.3,
+      "wing": 0.4,
+      "long": 0.3
+    },
+    "walls": "hedge",
+    "towers": "round",
+    "gates": "arch"
+  },
+  "materials": {
+    "roof.copper": "#558474",
+    "roof.slate": "#648b90"
+  },
+  "palette": {
+    "land": "#b6ca95",
+    "road": "#eee6bc",
+    "roof": "#477669",
+    "wall": "#4a6a51",
+    "lot": "#b6ca95",
+    "mass": "#477669"
+  },
+  "trees": {
+    "temperate": "deciduous"
+  },
+  "plan": {
+    "streets": "radial",
+    "squares": "round",
+    "landmark": "park"
+  },
+  "tongue_hint": "aeloria"
+}

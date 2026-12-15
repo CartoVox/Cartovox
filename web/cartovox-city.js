@@ -7,6 +7,7 @@
  * parallel across the pool and come back as transferable chunk bytes. This module
  * imports no planner code itself, so a page can orchestrate without loading the engine.
  */
+import {architecture} from './cartovox-city-styles.js';
 import {chunkPeople} from './cartovox-city-plots.js';
 import {CITY_FORMAT,CITY_VERSION,ENGINE,validateHeader,tileIndex,canonicalJSON,CLASS_ORDER,parseFeatureId,ringOf,chunkCounts,selectChunk,decodeChunk,encodeChunk,sha256Hex} from './cartovox-city-doc.js';
 import {area,bbox,centroid,clipByLine,convexHull,dist,lerp,normal,pointInRing,sub,unit} from './cartovox-settlement-geom.js';
@@ -428,7 +429,12 @@ function assembleDistricts(plan,fills){
  */
 export function cultureOf(recipe){
  const world=recipe.worldContext?.culture||{},out={};
- const people=recipe.settlement.culture??world.people;
+ const tradition=architecture(recipe);
+ const people=tradition?world.people:recipe.settlement.culture??world.people;
+ if(tradition){
+  out.architecture=tradition.id;
+  if(!recipe.worldContext)out.tongue_id=tradition.tongue_hint;
+ }
  if(people)out.people=String(people).slice(0,80);
  for(const key of ['tongue_id','tongue','realm_id','realm'])if(typeof world[key]==='string'&&world[key])out[key]=world[key].slice(0,80);
  return Object.keys(out).length?out:null;

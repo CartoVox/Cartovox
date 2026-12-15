@@ -158,7 +158,7 @@ export const CITY_STYLES = freeze([
   style(
     'castle-town', 'Castle town',
     'A castle on high ground with a wet moat, retainer quarters around it, a merchant grid on the high road, and temples at the edge.',
-    'The castle town lays its castle and merchant grid; its retainer quarters and edge temples are approximated by the castle, the market and the grid.',
+    'The castle town lays its castle and merchant grid with ring roads for the retainers where space allows.',
     {
       layout: 'grid',
       shape: 'auto',
@@ -357,6 +357,14 @@ function styleEntries(chosen, population, faith = 'auto') {
  */
 export function applyCityStyle(input, intent) {
   const chosen = cityStyleOf(input?.recipe);
+  const culture=architecture(input?.recipe);
+  if(culture){
+    const [base,,mood]=String(input.style?.palette||'plan').split('~');
+    const palette=base+'~'+culture.id+(mood?'~'+mood:'');
+    input={...input,style:{...input.style,palette,forms:culture.forms}};
+    if(!chosen)return culturalTown(input,intent,culture);
+    input={...input,recipe:{...input.recipe,settlement:{...input.recipe.settlement,buildingForms:true}}};
+  }
   if (!chosen) return { input, intent };
   const styled = { ...input, recipe: styledRecipe(input.recipe) };
   const prefix = stylePrefix(chosen);
@@ -518,4 +526,35 @@ export function medinaCourts(blocks,graph) {
       })}));
   });
   return {parts,alleys,mouths};
+}
+
+// A culture supplies a plan only when no explicit city style was requested.
+// A saved plan already owns its intent: do not restore a deleted square or wall.
+export const CITY_CULTURES = freeze(catalogue.cultures.map(({id,label,tongue_hint})=>
+  freeze({id,label,tongue:tongue_hint})));
+
+function culturalTown(input,intent,culture) {
+  const {plan,forms,id}=culture;
+  const rect=['castrum','avenues','insulae'].includes(plan.streets);
+  const town=input.recipe.settlement;
+  const walled=town.walls??(forms.walls!=='open');
+  const settlement={...town,buildingForms:true,walls:walled,
+    citadel:town.citadel??(plan.streets==='retainers'),
+    ...(rect&&!town.roadBearings?.length?{roadBearings:GRID_ROADS,roadCount:4}:{})};
+  const recipe={...input.recipe,settlement,...(rect?{layout:'grid',shape:'rectangular'}:{})};
+  const next={...input,recipe};
+  const prefix='style-'+id+'-';
+  if(input.state?.districts||hasStyleEntries(intent,prefix))return {input:next,intent};
+  const era=intent.eras[0]||{...oneEra(310,walled)[0],id:prefix+'era'};
+  const additions={...intent,eras:intent.eras.length?intent.eras:[era]};
+  if(walled&&!intent.walls.length)additions.walls=[{id:prefix+'wall',era:era.id,circuit:rect?'rect':'auto',gates:'auto'}];
+  const size=Object.values(STYLE_SQUARES).find(s=>s.kind===plan.squares)||
+    {...STYLE_SQUARES['star-fort'],kind:plan.squares,shape:'round'};
+  const point=plan.streets==='avenues'?[0,70]:[0,0];
+  const square=styleSquare(size,town.population);
+  if(town.plaza!==false&&!intent.plazas.length)additions.plazas=[{id:prefix+'plaza',point,...square}];
+  if(plan.landmark&&!intent.landmarks.length&&!(WORSHIP_KINDS.has(plan.landmark)&&(town.faith==='none'||town.temple===false))){
+    additions.landmarks=[{id:prefix+'landmark',point:[point[0],point[1]-square.width/2-20],kind:plan.landmark}];
+  }
+  return {input:next,intent:additions};
 }

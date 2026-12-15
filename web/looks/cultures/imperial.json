@@ -1,0 +1,40 @@
+{
+  "schema": "cartovox-culture/1",
+  "id": "imperial",
+  "label": "Imperial",
+  "forms": {
+    "roofs": {
+      "hip": 0.55,
+      "gable": 0.45
+    },
+    "footprints": {
+      "court": 0.45,
+      "rect": 0.4,
+      "wing": 0.15
+    },
+    "walls": "stone",
+    "towers": "square",
+    "gates": "twin"
+  },
+  "materials": {
+    "roof.tile": "#a63b25",
+    "roof.copper": "#619177"
+  },
+  "palette": {
+    "land": "#dbc393",
+    "road": "#f5e7c9",
+    "roof": "#903825",
+    "wall": "#89503b",
+    "lot": "#dbc393",
+    "mass": "#903825"
+  },
+  "trees": {
+    "temperate": "deciduous"
+  },
+  "plan": {
+    "streets": "castrum",
+    "squares": "forum",
+    "landmark": "arena"
+  },
+  "tongue_hint": "aeloria"
+}

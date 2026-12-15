@@ -1,0 +1,40 @@
+{
+  "schema": "cartovox-culture/1",
+  "id": "desert",
+  "label": "Desert",
+  "forms": {
+    "roofs": {
+      "flat": 0.9,
+      "hip": 0.1
+    },
+    "footprints": {
+      "court": 0.5,
+      "rect": 0.4,
+      "wing": 0.1
+    },
+    "walls": "earth",
+    "towers": "square",
+    "gates": "arch"
+  },
+  "materials": {
+    "roof.plaster": "#dca56c",
+    "roof.canvas": "#bf7448"
+  },
+  "palette": {
+    "land": "#e8bf7d",
+    "road": "#fde5b3",
+    "roof": "#c28552",
+    "wall": "#95623c",
+    "lot": "#e8bf7d",
+    "mass": "#c28552"
+  },
+  "trees": {
+    "temperate": "palm"
+  },
+  "plan": {
+    "streets": "medina",
+    "squares": "courtyard",
+    "landmark": "market"
+  },
+  "tongue_hint": "qadir"
+}

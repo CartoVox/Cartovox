@@ -41177,3 +41177,19 @@ The Underworld edits changed in another window. The latest edits were reloaded.	
 The Underworld edits could not be read.	Die Unterwelt-Änderungen konnten nicht gelesen werden.	Les modifications du monde souterrain n’ont pas pu être lues.	No se pudieron leer los cambios del inframundo.	Não foi possível ler as alterações do submundo.	Nie udało się odczytać zmian podziemi.
 The Underworld edits could not be saved.	Die Unterwelt-Änderungen konnten nicht gespeichert werden.	Les modifications du monde souterrain n’ont pas pu être enregistrées.	No se pudieron guardar los cambios del inframundo.	Não foi possível guardar as alterações do submundo.	Nie udało się zapisać zmian podziemi.
 {count} edits have no ground: {kinds}	{count} Änderungen haben keinen Boden: {kinds}	{count} modifications n’ont pas de sol : {kinds}	{count} cambios no tienen suelo: {kinds}	{count} alterações não têm terreno: {kinds}	{count} zmian nie ma gruntu: {kinds}
+No preference	Keine Vorgabe	Sans préférence	Sin preferencia	Sem preferência	Bez preferencji
+Choose the buildings and language of names. A city style overrides the street plan.	Wählt Bauweise und Sprache der Namen. Der Stadtstil hat beim Straßenplan Vorrang.	Choisissez l’architecture et la langue des noms. Le style de ville prime pour le tracé des rues.	Elige la arquitectura y el idioma de los nombres. El estilo de ciudad tiene prioridad en el trazado de las calles.	Escolha a arquitetura e o idioma dos nomes. O estilo da cidade tem prioridade no traçado das ruas.	Wybierz architekturę i język nazw. Styl miasta ma pierwszeństwo przy wytyczaniu ulic.
+Norse	Nordisch	Nordique	Nórdica	Nórdica	Nordycka
+Elven	Elfisch	Elfique	Élfica	Élfica	Elficka
+Dwarven hold	Zwergenfeste	Forteresse naine	Fortaleza enana	Fortaleza anã	Twierdza krasnoludów
+Orcish camp	Orklager	Camp orque	Campamento orco	Acampamento orc	Obóz orków
+Classical	Antike	Antiquité classique	Clásica	Clássica	Antyczna
+Persian	Persisch	Persane	Persa	Persa	Perska
+South Asian fort city	Südasiatische Festungsstadt	Cité fortifiée d’Asie du Sud	Ciudad fortificada del sur de Asia	Cidade fortificada do sul da Ásia	Twierdza Azji Południowej
+East Asian imperial	Ostasiatische Kaiserstadt	Cité impériale d’Asie de l’Est	Ciudad imperial de Asia oriental	Cidade imperial do leste asiático	Cesarska Azji Wschodniej
+Japanese castle town	Japanische Burgstadt	Ville-château japonaise	Ciudad castillo japonesa	Cidade-castelo japonesa	Japońskie miasto zamkowe
+Mesoamerican	Mesoamerikanisch	Mésoaméricaine	Mesoamericana	Mesoamericana	Mezoamerykańska
+Frontier	Grenzland	Frontière	Frontera	Fronteira	Pogranicze
+Modern	Modern	Moderne	Moderna	Moderna	Nowoczesna
+Neon metropolis	Neonmetropole	Métropole néon	Metrópolis de neón	Metrópole de néon	Neonowa metropolia
+The castle town lays its castle and merchant grid with ring roads for the retainers where space allows.	Die Burgstadt legt Burg und Händlerviertel an und zieht bei genügend Platz Ringstraßen für das Gefolge.	La ville dispose son château et son quartier marchand avec des rues en anneau pour les vassaux si le terrain le permet.	La ciudad traza su castillo y su barrio mercantil con calles en anillo para los vasallos si hay espacio.	A cidade dispõe o castelo e o bairro comercial com ruas em anel para os vassalos quando há espaço.	Miasto wytycza zamek i dzielnicę handlową, a gdy jest miejsce, także okólne ulice dla drużyny.

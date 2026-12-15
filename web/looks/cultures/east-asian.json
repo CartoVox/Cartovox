@@ -1,0 +1,40 @@
+{
+  "schema": "cartovox-culture/1",
+  "id": "east-asian",
+  "label": "East Asian imperial",
+  "forms": {
+    "roofs": {
+      "hip": 0.85,
+      "gable": 0.15
+    },
+    "footprints": {
+      "court": 0.5,
+      "long": 0.3,
+      "rect": 0.2
+    },
+    "walls": "earth",
+    "towers": "square",
+    "gates": "pavilion"
+  },
+  "materials": {
+    "roof.tile": "#455963",
+    "roof.slate": "#526975"
+  },
+  "palette": {
+    "land": "#c8c08f",
+    "road": "#efe1be",
+    "roof": "#465860",
+    "wall": "#9c4032",
+    "lot": "#c8c08f",
+    "mass": "#465860"
+  },
+  "trees": {
+    "temperate": "deciduous"
+  },
+  "plan": {
+    "streets": "avenues",
+    "squares": "parade",
+    "landmark": "palace"
+  },
+  "tongue_hint": "shen"
+}

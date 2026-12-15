@@ -67,13 +67,14 @@ function build(style,id,key,seed){
    dots(pts,darker(style.road,.5),.22);
    break;
   }
+  case 'turf':
   case 'grass':{
    size=8;const rings=[];
    for(let i=0;i<46;i++){
     const x=rnd()*size,y=rnd()*size,h=.25+rnd()*.2;
     rings.push([[x-.12,y-h],[x,y],[x+.13,y-h*.9]],[[x,y],[x+.02,y-h*1.15]]);
    }
-   lines(rings,darker(style.green,.45),.05,.35);
+   lines(rings,id==='turf'?roofLine():darker(style.green,.45),.05,.35);
    break;
   }
   case 'sand':{

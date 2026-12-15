@@ -32,7 +32,21 @@
     "blush"
   ],
   "cultures": [
-    "norse"
+    "classical",
+    "desert",
+    "dwarven",
+    "east-asian",
+    "elven",
+    "frontier",
+    "imperial",
+    "japanese",
+    "mesoamerican",
+    "modern",
+    "neon",
+    "norse",
+    "orcish",
+    "persian",
+    "south-asian"
   ],
   "moods": [
     "brightness",

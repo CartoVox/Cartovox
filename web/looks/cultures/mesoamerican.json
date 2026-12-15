@@ -1,0 +1,40 @@
+{
+  "schema": "cartovox-culture/1",
+  "id": "mesoamerican",
+  "label": "Mesoamerican",
+  "forms": {
+    "roofs": {
+      "flat": 0.65,
+      "hip": 0.35
+    },
+    "footprints": {
+      "rect": 0.55,
+      "court": 0.3,
+      "long": 0.15
+    },
+    "walls": "stone",
+    "towers": "square",
+    "gates": "lintel"
+  },
+  "materials": {
+    "roof.thatch": "#cb974f",
+    "roof.plaster": "#efcc94"
+  },
+  "palette": {
+    "land": "#baba78",
+    "road": "#f5e0ad",
+    "roof": "#c26439",
+    "wall": "#917554",
+    "lot": "#baba78",
+    "mass": "#c26439"
+  },
+  "trees": {
+    "temperate": "deciduous"
+  },
+  "plan": {
+    "streets": "castrum",
+    "squares": "parade",
+    "landmark": "temple"
+  },
+  "tongue_hint": "motu"
+}

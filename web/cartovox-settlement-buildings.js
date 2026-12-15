@@ -443,6 +443,52 @@ function localForm(weights,rng,fallback){
  return fallback;
 }
 
+// Keep the usual plot, purpose, street bearing and front line. Cut the
+// tradition's outline and matching roof planes inside that plot. The choice
+// belongs to the lot, so a change on another street cannot reroll it.
+function traditionalHouse(lot,streams,culture,fit,origin,u,v,coverage){
+ const draw=(key)=>streams.streamFor(key,lot.id);
+ const form=localForm(culture.forms.footprints,draw('form.local'),'rect');
+ const roof=localForm(culture.forms.roofs,draw('roof.local'),'gable');
+ const materials=Object.keys(culture.materials).map(k=>k.slice(5)).filter(k=>k!=='turf');
+ const material=roof==='turf'?'turf':materials[Math.floor(draw('roof.material')()*materials.length)];
+ let width=fit.hi-fit.lo,depth=fit.depth;
+ const scale=Math.min(.99,Math.sqrt(lot.area*coverage/(width*depth)));
+ width*=scale;depth*=scale;
+ if(form==='long'){
+  if(width>depth)depth=Math.min(depth,width/2.1);
+  else width=Math.min(width,depth/2.1);
+ }else if(form==='rect'){
+  width=Math.min(width,depth*1.7);depth=Math.min(depth,width*1.7);
+ }else if(form==='round-hut')width=depth=Math.min(width,depth);
+ const mid=(fit.lo+fit.hi)/2;
+ for(const k of [1,.9,.8,.7,.6]){
+  const w=width*k,d=depth*k;
+  if(Math.min(w,d)<1.6)break;
+  const setback=fit.base+fit.depth*(1-k)/2+d/2;
+  const cx=origin[0]+u[0]*mid+v[0]*setback,cy=origin[1]+u[1]*mid+v[1]*setback;
+  const point=(x,y)=>[cx+x*u[0]+y*v[0],cy+x*u[1]+y*v[1]];
+  const range=(x,y,w,d)=>{const [cx,cy]=point(x,y);return {cx,cy,w,d};};
+  let ring=rectRing(cx,cy,w,d,u,v),hole,ranges=[{cx,cy,w,d}];
+  if(!fitsWithin(ring,lot.ring))continue;
+  if(form==='court'){
+   const t=Math.min(w,d)*.29;
+   hole=rectRing(cx,cy,w-2*t,d-2*t,u,v);
+   ranges=[range(0,(t-d)/2,w,t),range(0,(d-t)/2,w,t),
+    range((t-w)/2,0,t,d-2*t),range((w-t)/2,0,t,d-2*t)];
+  }else if(form==='wing'){
+   ring=[point(-w/2,-d/2),point(w/2,-d/2),point(w/2,.08*d),
+    point(.04*w,.08*d),point(.04*w,d/2),point(-w/2,d/2)];
+   ranges=[range(0,-.21*d,w,.58*d),range(-.23*w,.29*d,.54*w,.42*d)];
+  }else if(form==='round-hut'){
+   ring=Array.from({length:16},(_,i)=>point(w/2*Det.cos(i*Math.PI/8),d/2*Det.sin(i*Math.PI/8)));
+  }
+  return {ring,...(hole?{hole}:{}),ranges,roof,material,form,ward:lot.ward,lot:lot.id,
+   angle:Det.atan2(u[1],u[0]),area:area(ring)-(hole?area(hole):0),frontage:!!lot.frontage};
+ }
+ return null;
+}
+
 export function buildingsFor(lots,streams,options={}){
  const out=[];
  const table=options.wards||WARDS;
@@ -467,7 +513,7 @@ export function buildingsFor(lots,streams,options={}){
   const ward=lot.burgage?BURGAGE:table[lot.ward]||table.residential;
   if(!ward.coverage||!ward.forms||!ward.forms.length)continue;
   const rng=streams.streamFor('building.fit',lot.id);
-  if(lot.builtShare){
+  if(lot.builtShare&&!options.culture){
    const row=rowHouse(lot,rng,options);
    if(row){if(Array.isArray(row))out.push(...row);else out.push(row);continue;}
   }
@@ -511,6 +557,11 @@ export function buildingsFor(lots,streams,options={}){
   if(!fit)continue;
   let w=fit.hi-fit.lo,d=fit.depth;
   if(w<2.5||d<2.5)continue;
+  if(options.culture){
+   const coverage=lot.builtShare||Math.min(.95,ward.coverage*(1+.5*(lot.core||0)));
+   const house=traditionalHouse(lot,streams,options.culture,fit,origin,u,v,coverage);
+   if(house){out.push(house);continue;}
+  }
   // shrink to the ward's coverage, pinning the front edge so the yard goes behind
   // In the core a house takes more of its plot: rear ranges and back buildings fill the
   // yard (cartovox-settlement-lots.js sets `core`).

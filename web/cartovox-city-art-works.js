@@ -469,10 +469,11 @@ export function paintWorks(doc,style,lod,box,cache={}){
  if(ravelinMasses.length)ops.push({layer:LAYERS.walls,kind:'polygons',fill:style.wall,stroke:style.wallInk,width:.7,minPx:.8,source:{rings:ravelinMasses}});
  const walls=cache.walls.filter(w=>meets(w.box,box));
  if(walls.length){
+  const forms=style.forms||{};
   const closed=walls.filter(w=>w.closed).map(w=>w.points),open=walls.filter(w=>!w.closed).map(w=>w.points);
   for(const [kind,rings] of [['polygons',closed],['lines',open]]){
    if(!rings.length)continue;
-   const width=walls[0].width;
+   const width=walls[0].width*({palisade:.65,earth:1.5,hedge:1.2}[forms.walls]||1);
    const sun=lightOf(doc.light);
    if(close&&sun.shadows){
     const d=Math.min(4,3*(doc.mpp||1));
@@ -484,15 +485,40 @@ export function paintWorks(doc,style,lod,box,cache={}){
    ops.push({layer:LAYERS.walls,kind,stroke:style.wall,width,minPx:overview?1.8:1.8,legend:'walls',source:{rings}});
   }
   if(!overview){
-   const towers=[],gates=[],passages=[];
+   const towers=[],gates=[],passages=[],posts=[];
    for(const wall of walls){
-    for(const p of wall.towers)towers.push(p[0],p[1],wall.width*1.05);
+    const w=wall.width;
+    for(const p of wall.towers){
+     if(forms.towers==='square'||forms.towers==='timber'){
+      const side=w*(forms.towers==='timber'?1.55:2.1);
+      gates.push(rect(p,wallBearing(wall,p),side,side));
+     }else towers.push(p[0],p[1],w*1.05);
+    }
+    if(close&&forms.walls==='palisade'){
+     // Each run starts at its post, independent of the visible tile.
+     for(let i=0;i<wall.points.length-(wall.closed?0:1);i++){
+      const p=wall.points[i],q=wall.points[(i+1)%wall.points.length];
+      const n=Math.ceil(Math.hypot(q[0]-p[0],q[1]-p[1])/1.6);
+      for(let j=0;j<n;j++)posts.push(p[0]+(q[0]-p[0])*j/n,p[1]+(q[1]-p[1])*j/n,.58);
+     }
+    }
     for(const g of wall.gateAt){
      const a=wallBearing(wall,g);
-     gates.push(rect(g,a,wall.width*3.4,wall.width*2.6));
+     const gate=forms.gates;
+     if(gate==='twin'||gate==='timber'){
+      const side=gate==='twin'?2.2:1.35;
+      for(const sign of [-1,1]){
+       const d=sign*w*(side+1)/2;
+       gates.push(rect([g[0]+d*Math.cos(a),g[1]+d*Math.sin(a)],a,w*side,w*side));
+      }
+     }else if(gate==='pavilion'){
+      gates.push(rect(g,a,w*5,w*1.9),rect(g,a,w*3.6,w*2.7));
+     }else if(gate==='lintel')gates.push(rect(g,a,w*3.8,w*1.2));
+     else gates.push(rect(g,a,w*3.4,w*2.6));
      passages.push(rect(g,a+Math.PI/2,wall.width*2.8,Math.max(3,wall.width*.8)));
     }
    }
+   if(posts.length)ops.push({layer:LAYERS.walls,kind:'circles',fill:style.wallInk,source:{points:Float32Array.from(posts)}});
    if(towers.length)ops.push({layer:LAYERS.walls,kind:'circles',fill:style.wall,stroke:style.wallInk,width:.7,minPx:.8,source:{points:Float32Array.from(towers)}});
    // Where a wall meets the water: a broad tower on each bank and, across a river or a
    // narrow neck of a lake, the chain hung between them.

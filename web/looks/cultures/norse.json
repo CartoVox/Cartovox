@@ -18,17 +18,24 @@
     "gates": "timber"
   },
   "materials": {
+    "roof.shingle": "#925131",
     "roof.turf": "#6f7d4a"
   },
   "palette": {
-    "roof": "#7a5a3c"
+    "land": "#ccb889",
+    "road": "#f3debf",
+    "roof": "#73492e",
+    "wall": "#533828",
+    "lot": "#ccb889",
+    "mass": "#73492e"
   },
   "trees": {
     "temperate": "conifer"
   },
   "plan": {
     "streets": "linear",
-    "squares": "green"
+    "squares": "green",
+    "landmark": "hall"
   },
-  "tongue_hint": "north"
+  "tongue_hint": "vahlen"
 }

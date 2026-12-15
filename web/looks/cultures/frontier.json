@@ -1,0 +1,40 @@
+{
+  "schema": "cartovox-culture/1",
+  "id": "frontier",
+  "label": "Frontier",
+  "forms": {
+    "roofs": {
+      "gable": 0.85,
+      "flat": 0.15
+    },
+    "footprints": {
+      "rect": 0.55,
+      "long": 0.35,
+      "wing": 0.1
+    },
+    "walls": "palisade",
+    "towers": "timber",
+    "gates": "timber"
+  },
+  "materials": {
+    "roof.shingle": "#8b5236",
+    "roof.tile": "#b66b43"
+  },
+  "palette": {
+    "land": "#d7b47f",
+    "road": "#e6c899",
+    "roof": "#885133",
+    "wall": "#714533",
+    "lot": "#d7b47f",
+    "mass": "#885133"
+  },
+  "trees": {
+    "temperate": "conifer"
+  },
+  "plan": {
+    "streets": "linear",
+    "squares": "market",
+    "landmark": "market"
+  },
+  "tongue_hint": "vahlen"
+}

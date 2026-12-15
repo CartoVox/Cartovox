@@ -41,7 +41,7 @@ export const lighter=(c,t)=>mix(c,'#ffffff',t);
 
 /** Every roof material the art knows, with the texture its courses are drawn in. A
     chunk's own `buildings.material` value wins when it names one of these. */
-export const MATERIALS=['tile','slate','thatch','shingle','lead','copper','plaster','canvas'];
+export const MATERIALS=['tile','slate','thatch','shingle','lead','copper','plaster','canvas','turf'];
 const MATERIAL_TEXTURE={tile:'tile',slate:'slate',thatch:'thatch',shingle:'shingle',lead:'seams',copper:'seams',plaster:'plaster',canvas:'stripes'};
 
 function materialSet(base){

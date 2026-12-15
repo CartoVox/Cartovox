@@ -35,7 +35,7 @@ import {CityEditor,nextId,DISTRICT_TYPE,POPULATION_PRESETS,POPULATION_MAX,popula
  terrainEditAt,movedTerrainEdit,WATER_OPS} from './city-editor.js';
 import {quickTown} from './city-quick.js';
 import {siteEditsFor,sitePort,siteOf} from './city-tools-sites.js';
-import {CITY_STYLES,CITY_STYLE_IDS} from './cartovox-city-styles.js';
+import {CITY_STYLES,CITY_STYLE_IDS,CITY_CULTURES,architecture} from './cartovox-city-styles.js';
 import {cityLayers} from './city-layers-panel.js';
 import {resolveEras} from './cartovox-city-footprint.js';
 import {cityOverview} from './city-minimap.js';
@@ -765,6 +765,7 @@ function controls(){
  node('city-castle-options').hidden=node('city-kind').value!=='castle';
  const styleSelect=node('city-plan-style');
  if(styleSelect)styleSelect.disabled=busy;
+ node('city-culture').disabled=busy;
  syncCityStyle();
  // The note says Generate city plans what was drawn, so it shows only while it will.
  node('city-sketch-note').hidden=!sketch||startsFromWorld();
@@ -913,6 +914,7 @@ async function show(doc,{keepHistory=false,historyLabel=null}={}){
  tabs.hidden=false;
  activateTab(node('city-tab-inspect'),false);
  setArea(doc.header.recipe.settlement.targetAreaKm2);
+ node('city-culture').value=architecture(doc.header.recipe)?.id||'';
  const chosenStyle=doc.header.recipe?.cityStyle;
  node('city-plan-style').value=CITY_STYLE_IDS.includes(chosenStyle)?chosenStyle:'as-grown';
  syncCityStyle();
@@ -970,6 +972,8 @@ const FARMING_CLIMATE={mediterranean:{biome:'temperate',temperature:18},tropical
 function fillCityStyles(){
  const select=node('city-plan-style');
  if(!select)return;
+ node('city-culture').replaceChildren(new Option(t('No preference'),''),
+  ...CITY_CULTURES.map(row=>new Option(t(row.label),row.id)));
  select.replaceChildren(...CITY_STYLES.map(style=>new Option(t(style.name),style.id)));
 }
 function cityStyleChoice(){
@@ -981,6 +985,7 @@ function syncCityStyle(){
  if(!row||!note)return;
  const castle=node('city-kind')?.value==='castle';
  row.hidden=castle;
+ node('city-culture-row').hidden=castle||!!state.worldId;
  note.hidden=castle;
  if(castle)return;
  const style=cityStyleChoice();
@@ -1020,6 +1025,8 @@ function recipeFromForm(){
  const recipe={version:1,engine:'auto',seed,settlement:{name,population,temple:faith!=='none',plaza:true,...FARMING_CLIMATE[node('city-farming').value],
   ...(faith!=='auto'?{faith}:{})}};
  const cityStyle=node('city-plan-style')?.value||'as-grown';
+ const culture=node('city-culture').value;
+ if(!state.worldId&&node('city-kind').value!=='castle'&&culture)recipe.settlement.culture=culture;
  if(node('city-kind').value!=='castle'&&cityStyle!=='as-grown')recipe.cityStyle=cityStyle;
  if(formArea!==null&&node('city-kind').value!=='castle')recipe.settlement.targetAreaKm2=formArea;
  if(water==='island'){
@@ -1088,6 +1095,12 @@ async function generate(recipe,{site=null,terrain=null,from=null,notice=null,pal
    const input=planInput(from,recipe,{site,terrain,siteEdits});
    if(from?.header.style)input.style={...from.header.style};
    if(palette)input.style={...input.style,palette};
+   if(input.style&&architecture(from?.header.recipe)&&!architecture(recipe)){
+    // Keep the artist's look, season and mood when clearing a tradition.
+    const look=globalThis.CartoVoxLook;
+    input.style.palette=look.key({...look.parseKey(input.style.palette),culture:null});
+    delete input.style.forms;
+   }
    const doc=await generateCity(input,{runner:poolRunner(engine),
     onProgress:({stage,done,total})=>{if(stage==='fill')status(t('Filling districts: {done} of {total}',{done,total}));}});
    // What the plan left in the engine's workers goes before the tiles draw the city.
@@ -1204,7 +1217,7 @@ async function nameFeatures(pending,{districts=null,everything=false,after=null}
  const fresh=!state.worldId&&!tongue&&!Object.keys(doc.names?.names||{}).length;
  const where=state.worldId&&state.placeId
   ?{worldId:state.worldId,placeId:state.placeId,region:state.region}
-  :{seed:doc.header.seed,tongue,...(fresh?{fits:tongueFits(doc.header.recipe)}:{})};
+  :{seed:doc.header.seed,tongue:tongue||architecture(doc.header.recipe)?.tongue_hint,...(fresh?{fits:tongueFits(doc.header.recipe)}:{})};
  // A grown city's thousands of new streets take the world some seconds to name: the
  // status line says so, and says what the page said before (or since, say()) once they
  // are in.
@@ -1300,7 +1313,7 @@ async function forgeTownName(current){
    climate fit (world/city_names.py default_tongue). */
 async function blankTownName(current){
  const doc=editor.doc&&!isSketch(editor.doc)?editor.doc:null;
- const tongue=doc?.names?.tongue||(doc?state.tongue?.id:null)||editor.doc?.names?.tongue||null;
+ const tongue=architecture(recipeFromForm())?.tongue_hint||doc?.names?.tongue||(doc?state.tongue?.id:null)||editor.doc?.names?.tongue||null;
  const seed=Math.max(0,Math.round(Number(node('city-seed').value))||0);
  for(let tries=0;tries<4;tries++){
   const id=`city-name:${++nameDraws}`;
@@ -1558,6 +1571,7 @@ async function planOldScene(sceneId){
    ...(saved.waterSystem?{waterSystem:saved.waterSystem}:{}),...(saved.worldContext?{worldContext:saved.worldContext}:{})};
  });
  if(!recipe)return;
+ node('city-culture').value=architecture(recipe)?.id||'';
  node('city-plan-style').value=CITY_STYLE_IDS.includes(recipe.cityStyle)?recipe.cityStyle:'as-grown';
  syncCityStyle();
  node('city-name').value=recipe.settlement.name||'City';

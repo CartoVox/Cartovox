@@ -617,6 +617,29 @@ def _walled(folder, site, population, capital, lonlat, radius_km):
     return any(row['kind'] in ('war', 'sacked', 'battle', 'siege', 'raid') or _WAR.search(row['title'] or '') for row in events)
 
 
+def _city_architecture(culture):
+    """Use a named tradition, else keep one building tradition per people.
+
+    Prefer traditions speaking the local tongue. A realm's generated identity
+    is stable even if its capital moves or the author renames the town.
+    Modern and neon cities are explicit choices only.
+    """
+    from .looks import ready
+    traditions = ready()['cultures']
+    for field in ('culture_id', 'culture', 'people'):
+        name = str(culture.get(field) or '').casefold()
+        for key, entry in traditions.items():
+            if name in (key, entry['label'].casefold()):
+                return key
+    identity = culture.get('culture_id') or culture.get('people') or culture.get('realm_id')
+    if not identity:
+        return None
+    kinds = sorted(key for key in traditions if key not in ('modern', 'neon'))
+    choices = [key for key in kinds if traditions[key]['tongue_hint'] == culture.get('tongue_id')] or kinds
+    digest = hashlib.sha256(str(identity).encode()).digest()
+    return choices[int.from_bytes(digest[:4], 'big') % len(choices)]
+
+
 def settlement_context(folder, world_id, settlement_id, season='annual', region=None, *, for_city=False):
     """The recipe a settlement plans from, with the evidence it was read from.
 
@@ -1108,8 +1131,9 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     seat = faith_seat_near(_json(folder, 'world_lore.json', {}) or {}, rows, lat, lon, radius)
     if seat:
         context['faith_seat'] = seat
-    if culture.get('people'):
-        recipe['settlement']['culture'] = culture['people'][:80]
+    tradition = _city_architecture(culture) if for_city else None
+    if tradition or culture.get('people'):
+        recipe['settlement']['culture'] = tradition or culture['people'][:80]
     named_river = (_river_name(summary, features, lat, lon, math.hypot(north_km, east_km) * .75, start=river.get('reach'))
                    if river else None)
     context['rivers'] = _named_rivers(around, named_river)

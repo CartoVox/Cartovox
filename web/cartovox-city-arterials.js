@@ -8,7 +8,7 @@
  * water only at a bridge. Where an earlier era was walled, its wall line carries a ring
  * road. The author's own arterials are kept exactly where they were drawn.
  */
-import {styleRoads} from './cartovox-city-styles.js';
+import {architecture,styleRoads} from './cartovox-city-styles.js';
 import {travel,cellCentre,cellOf,nearestBuildable,traceLoops,loopArea,simplifyLine,smoothLoop,chaikin,lineLength} from './cartovox-city-footprint.js';
 import * as Det from './cartovox-settlement-math.js';
 import {bastionedTrace,frontsForCircuit,nearestCurtain,ravelinForGate} from './cartovox-city-bastions.js';
@@ -498,7 +498,7 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
  // A style's wall stands round the whole built town, so the high roads stop just inside
  // it and the crossing above finds no gate. Carry each high road out to the wall and put
  // its gate there; a town wall with no gate had no way in or out.
- if(recipe.cityStyle){
+ if(recipe.cityStyle||architecture(recipe)){
   for(const wall of walls){
    if(wall.kasbah)continue;
    const ring=[...wall.ring,wall.ring[0]];

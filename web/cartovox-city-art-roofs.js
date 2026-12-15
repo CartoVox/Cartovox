@@ -294,7 +294,7 @@ export function paintBuildings(view,items,style,lod,ctx,mpp=null){
   else if(mode==='outline'){fill=name==='church'?mix(style.roof,style.ink,.25):style.roof;stroke=style.ink;}
   else if(mode==='wash'){fill=name==='church'?mix(style.mass,style.ink,.35):style.mass;stroke=style.ink;}
   else{
-   const [material,tone]=name.split('|'),m=style.materials[material];
+   const [material,tone]=name.split('|'),m=style.materials[material]||style.materials.thatch;
    fill=tone==='1'?darker(m.base,.08):tone==='2'?mix(m.base,'#fff4dc',.1):m.base;stroke=mix(m.line,style.ink,.5);
   }
   ops.push({layer:LAYERS.buildings,kind:'polygons',fill,stroke,width:lineWidth,minPx:.5,legend:mode==='roofs'?'roof:'+name.split('|')[0]:'buildings',source:source(list)});
@@ -304,7 +304,7 @@ export function paintBuildings(view,items,style,lod,ctx,mpp=null){
   if(mode==='tint'){const tint=style.wards[wardOf(chunk,i)]||style.lot;fill=darker(tint,.16);stroke=darker(tint,.5);}
   else if(mode==='outline'){fill=style.roof;stroke=style.ink;}
   else if(mode==='wash'){fill=style.mass;stroke=style.ink;}
-  else{const m=style.materials[MATERIALS[mats[i]]];fill=m.base;stroke=mix(m.line,style.ink,.5);}
+  else{const m=style.materials[MATERIALS[mats[i]]]||style.materials.thatch;fill=m.base;stroke=mix(m.line,style.ink,.5);}
   ops.push({layer:LAYERS.buildings,kind:'polygons',fill,stroke,width:lineWidth,minPx:.5,
    source:{rings:[buildingRing(chunk,i)]},holes:[buildingHole(chunk,i)]});
  }
@@ -320,6 +320,16 @@ export function paintBuildings(view,items,style,lod,ctx,mpp=null){
   for(let r=t.range_offsets[i];r<t.range_offsets[i+1];r++){
    const cx=t.ranges[4*r],cy=t.ranges[4*r+1],w=t.ranges[4*r+2],d=t.ranges[4*r+3];
    const planes=rangePlanes(cx,cy,w,d,u,v,form);
+   // The round house has a single circular eave. Shade to its real
+   // perimeter in chunk coordinates, never the corners of its range.
+   if(style.forms?.footprints?.['round-hut']&&t.offsets[i+1]-t.offsets[i]===16&&w===d){
+    const at=j=>{const k=2*(t.offsets[i]+j%16);return [t.coords[k],t.coords[k+1]];};
+    planes.ridge=[];
+    planes.planes=Array.from({length:16},(_,j)=>{
+     const a=at(j),b=at(j+1);
+     return {ring:[a,b,[cx,cy]],dir:[(a[0]+b[0]-2*cx)/w,(a[1]+b[1]-2*cy)/w]};
+    });
+   }
    if(!best||w*d>best.area)best={...planes,cx,cy,area:w*d};
    for(const plane of planes.planes){
     const k=plane.dir[0]*SUN[0]+plane.dir[1]*SUN[1];
@@ -332,7 +342,7 @@ export function paintBuildings(view,items,style,lod,ctx,mpp=null){
   }
   if(!best)continue;
   if(full&&style.textures.roofs&&mode==='roofs'){
-   const m=style.materials[MATERIALS[mats[i]]];
+   const m=style.materials[MATERIALS[mats[i]]]||style.materials.thatch;
    // Courses run along the ridge: one operation per material and 15° of ridge bearing.
    const bearing=Math.atan2(best.along[1],best.along[0]),bucket=((Math.round(bearing/(Math.PI/12))%12)+12)%12;
    const key=m.texture+'|'+bucket;

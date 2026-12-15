@@ -1,0 +1,40 @@
+{
+  "schema": "cartovox-culture/1",
+  "id": "classical",
+  "label": "Classical",
+  "forms": {
+    "roofs": {
+      "gable": 0.65,
+      "hip": 0.35
+    },
+    "footprints": {
+      "court": 0.5,
+      "long": 0.25,
+      "rect": 0.25
+    },
+    "walls": "stone",
+    "towers": "square",
+    "gates": "arch"
+  },
+  "materials": {
+    "roof.tile": "#cc6c44",
+    "roof.plaster": "#eecc9c"
+  },
+  "palette": {
+    "land": "#e5d7b9",
+    "road": "#fff3d5",
+    "roof": "#b35735",
+    "wall": "#94795b",
+    "lot": "#e5d7b9",
+    "mass": "#b35735"
+  },
+  "trees": {
+    "temperate": "deciduous"
+  },
+  "plan": {
+    "streets": "insulae",
+    "squares": "forum",
+    "landmark": "temple"
+  },
+  "tongue_hint": "aeloria"
+}
