@@ -1115,9 +1115,12 @@ def _place_sites(geo: Geometry, scope: Scope, window):
     r0, r1, c0, c1 = window
     placed, omitted = [], []
     for site in sorted(scope.sites, key=lambda s: (s.kind, str(s.id))):
-        native = site.row is not None and site.col is not None and not (
-            geo.kind in ("region", "continent") and site.lat is not None and site.lon is not None)
-        if native:
+        closer = geo.kind in ("region", "continent")
+        if closer and (site.lat is None or site.lon is None):
+            # Its cell is a world cell, not one of this map's.
+            omitted.append({"id": site.id, "kind": site.kind, "reason": "no_place"})
+            continue
+        if not closer and site.row is not None and site.col is not None:
             row, col = float(site.row), float(site.col)
         else:
             row, col = (float(v) for v in geo.to_native(site.lat, site.lon))
@@ -1158,12 +1161,18 @@ def world_sites(world_dir: str) -> Tuple[Site, ...]:
         kind = "seat" if town["id"] in seats else "port" if raw.get("port") else "town"
         out.append(Site(town["id"], kind, row=float(town["row"]), col=float(town["col"]),
                         lat=float(town["lat"]), lon=float(town["lon"]), name=town["name"]))
-    for k, row in enumerate(summary.get("passes") or [], 1):
+    passes = summary.get("passes") or []
+    if passes:
+        # A pass records its world cell; its place is that cell's centre on
+        # the world's frame (frame degrees on a sheet).
+        h, w = open_world(world_dir).grid
+    for k, row in enumerate(passes, 1):
         try:
             r, c = int(row["row"]), int(row["col"])
         except (KeyError, TypeError, ValueError):
             continue
         out.append(Site(f"p{k}", "pass", row=float(r), col=float(c),
+                        lat=90.0 - (r + 0.5) * 180.0 / h, lon=-180.0 + (c + 0.5) * 360.0 / w,
                         name=str(row.get("range") or "")))
     return tuple(out)
 
