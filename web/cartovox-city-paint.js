@@ -87,7 +87,7 @@ function streetJoints(chunk,items){
 
 /** The lamps along a chunk's high and main streets, 24 m apart: [x, y, r, ...] with r
     the pool of light's radius. Chunk-relative. */
-function streetLamps(chunk,visible,spacing=24){
+function streetLamps(chunk,visible,spacing=24,benches=null){
  if(!spacing)return new Float32Array();
  const t=chunk.streets,classes=chunk.enums['streets.class'],roles=chunk.enums['streets.role'],out=[];
  for(let i=0;i<t.count;i++){
@@ -97,7 +97,17 @@ function streetLamps(chunk,visible,spacing=24){
   let carry=spacing/2;
   for(let v=t.offsets[i];v+1<t.offsets[i+1];v++){
    const ax=t.coords[2*v],ay=t.coords[2*v+1],bx=t.coords[2*v+2],by=t.coords[2*v+3],L=Math.hypot(bx-ax,by-ay);
-   for(;carry<=L;carry+=spacing){const f=carry/L;out.push(ax+(bx-ax)*f,ay+(by-ay)*f,cls==='town'?4.5:6);}
+   for(;carry<=L;carry+=spacing){
+    const f=carry/L,x=ax+(bx-ax)*f,y=ay+(by-ay)*f,r=cls==='town'?4.5:6;
+    // Preserve the original light pools in automatic mode. Explicit
+    // furniture stands at the kerb, with benches on the opposite side.
+    if(!benches||!L){out.push(x,y,r);continue;}
+    const u=(bx-ax)/L,v=(by-ay)/L,edge=Math.max(0,t.width[i]/2-.65);
+    out.push(x-v*edge,y+u*edge,r);
+    if(role==='bridge'||carry<3||L-carry<3||edge<2)continue;
+    const a=x+v*edge,b=y-u*edge;
+    benches.push(a-u,b-v,a+u,b+v);
+   }
    carry-=L;
   }
  }
@@ -340,8 +350,14 @@ export function paint(view,styleId,lod,box,extra={}){
    }
   }
   // By night the lamps of the town's main streets, a pool of light every 24 m.
+  if(spacing&&!art.lamps&&(close||style.night)){
+   const seats=[];
+   art.lamps=streetLamps(chunk,extra.visible,spacing,seats);
+   art.benches=Float32Array.from(seats);
+  }
+  if(full&&art.benches?.length)ops.push({layer:LAYERS.streetDetail,kind:'lines',role:'benches',stroke:style.ink,
+   width:.55,minPx:.65,cap:'butt',source:{segments:art.benches,origin}});
   if(spacing&&close&&!style.night){
-   if(!art.lamps)art.lamps=streetLamps(chunk,extra.visible,spacing);
    if(art.lamps.length)ops.push({layer:LAYERS.symbols,kind:'circles',fill:style.stone,stroke:style.ink,width:.18,minPx:.6,
     source:{points:art.lamps.map((v,k)=>k%3===2?.45:v),origin}});
   }

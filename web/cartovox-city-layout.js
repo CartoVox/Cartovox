@@ -21,7 +21,7 @@ export const LAYOUT_FIELDS={
  greenery:['Yard trees','Change the number of trees in private yards.',{off:'None',few:'Few',more:'More'}],
  paving:['Street surface','Choose a surface for streets in town.',{dirt:'Earth',cobbles:'Cobbles'}],
  steps:['Steps on slopes','Use ramps instead of steps on steep streets.',{off:'Ramps only'}],
- scenery:['Street furniture','Space the street lamps along main roads.',{off:'None',few:'Few',more:'More'}],
+ scenery:['Street furniture','Space lamps and benches along main roads.',{off:'None',few:'Few',more:'More'}],
  square:['Town square','Choose the shape of the main square.',SQUARE_SHAPES],
 };
 

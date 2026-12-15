@@ -121,6 +121,7 @@ const counts=async (level,paving)=>{
  const view=tiles.loadDocView(made.header,{terrain:made.terrainFiles,chunks:Object.fromEntries(made.chunks)});
  const ops=paint.paint(view.chunks.get('arterials'),'plan','full',[-4000,-4000,4000,4000],{});
  assert.ok(ops.some(o=>o.texture===paving));
+ assert.equal(ops.some(o=>o.role==='benches'),level==='more');
  let trees=0,gardens=0;
  for(const {chunk:c} of view.chunks.values()){
   const share=c.extra.find(([key])=>key==='yardPlanting')[2][0]/100;
