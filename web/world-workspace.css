@@ -3170,59 +3170,63 @@ body:not(:has(#tab-studio.active)) .world-panel-external .map-panel-control {
 }
 }
 
-/* DK1/DK2: dock sections, panel options menu, resize handle and text/padding modes.
-   Slots are positioned by map-panel-move.js; same floor side panels in one slot
-   share a tab row, neighbouring slots stand side by side. */
-#app #tab-studio .panel-dock-guides [data-zone^="top-"] { top: 0; }
-#app #tab-studio .panel-dock-guides [data-zone="top-left"] { left: 0; }
-#app #tab-studio .panel-dock-guides [data-zone="top-center"] { left: 50%; transform: translateX(-50%); }
-#app #tab-studio .panel-dock-guides [data-zone="top-right"] { right: 0; }
-#app #tab-studio .panel-dock-guides [data-zone^="bottom-"] { bottom: 0; }
-#app #tab-studio .panel-dock-guides [data-zone="bottom-left"] { left: 0; }
-#app #tab-studio .panel-dock-guides [data-zone="bottom-center"] { left: 50%; transform: translateX(-50%); }
-#app #tab-studio .panel-dock-guides [data-zone="bottom-right"] { right: 0; }
-#app .map-panel-grip[aria-expanded="true"] { color: var(--dock-accent-hi); background: var(--dock-accent-dim); }
-#app [data-panel-dock] .map-panel-resize {
-  position: absolute; right: var(--space-1); bottom: var(--space-1); z-index: 4;
-  display: inline-grid; place-items: center; width: var(--space-5); height: var(--space-5);
-  margin: 0; padding: 0; border: 0; background: transparent; color: var(--dock-ink-3);
-  cursor: nwse-resize; touch-action: none;
-}
-#app [data-panel-dock] .map-panel-resize::before {
-  content: ''; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
-}
-#app [data-panel-dock] .map-panel-resize:is(:hover, :focus-visible) { color: var(--dock-ink); outline: var(--focus-width) solid var(--dock-info); outline-offset: 1px; }
-#app [data-panel-dock].is-panel-locked .map-panel-handle { cursor: default; }
-#app [data-panel-dock].is-panel-locked .map-panel-grip { cursor: pointer; }
-#app [data-panel-dock].is-panel-locked .map-panel-resize { cursor: not-allowed; opacity: .35; }
-#app [data-panel-dock][data-panel-padding="compact"] > :is(.world-drawer-body, .cell-inspector-body) { padding: var(--space-2); }
-#app [data-panel-dock][data-panel-padding="compact"] > .sculptor-body { padding: var(--space-1); }
-#app [data-panel-dock][data-panel-padding="comfortable"] > :is(.world-drawer-body, .cell-inspector-body) { padding: var(--space-4); }
-#app [data-panel-dock][data-panel-padding="comfortable"] > .sculptor-body { padding: 0; }
-#app [data-panel-dock][data-panel-text="wrap"] :is(p, li, dt, dd, label, button, small, strong, .side-note) { overflow-wrap: anywhere; white-space: normal; text-overflow: clip; }
-#app [data-panel-dock][data-panel-text="scroll"] { overflow-x: auto; }
-#app [data-panel-dock][data-panel-text="scroll"] :is(p, li, dt, dd, label, small, pre, .side-note, .world-drawer-body, .cell-inspector-body, .sculptor-body) { white-space: nowrap; }
-.map-panel-menu {
-  position: fixed; inset: auto; margin: 0; z-index: 60; box-sizing: border-box;
-  width: min(320px, calc(100vw - 16px)); max-height: min(72vh, 560px); overflow: auto;
-  padding: var(--space-3); display: grid; gap: var(--space-3);
-  border: 1px solid var(--dock-line-strong); border-radius: var(--r-sm);
-  background: var(--dock-surface); color: var(--dock-ink); box-shadow: var(--shadow-sheet);
-}
-.map-panel-menu[hidden] { display: none; }
-.map-panel-menu-section { display: grid; gap: var(--space-1); }
-.map-panel-menu-heading { font: 600 var(--text-2xs)/1.2 var(--mono); color: var(--dock-ink-3); text-transform: uppercase; letter-spacing: .04em; }
-.map-panel-menu-item {
-  display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--control-h-sm);
-  padding: var(--space-1) var(--space-2); border: 0; border-radius: var(--r-sm); background: transparent;
-  color: var(--dock-ink); font: 500 var(--text-sm)/1.3 var(--sans); text-align: left; white-space: normal; overflow-wrap: anywhere;
-}
-.map-panel-menu-item .map-panel-menu-label { flex: 1; min-width: 0; }
-.map-panel-menu-item .map-panel-menu-check { margin-left: auto; color: var(--dock-accent-hi); }
-.map-panel-menu-item:is(:hover, :focus-visible) { background: var(--dock-bg-hover); color: var(--dock-ink); outline: var(--focus-width) solid var(--dock-info); outline-offset: -2px; }
-.map-panel-menu-range { display: flex; align-items: center; gap: var(--space-2); min-width: 0; font: 500 var(--text-sm)/1.3 var(--sans); color: var(--dock-ink); }
-.map-panel-menu-range input { flex: 1; min-width: 0; }
-.map-panel-menu-range output { min-width: 3.5ch; text-align: right; font-family: var(--mono); font-size: var(--text-xs); }
-@media (max-width: 899px) {
-  #app [data-panel-dock] .map-panel-resize { display: none; }
+/* Dock slots and the panel menu (DK1/DK2). */
+@layer workspaces {
+
+  /* DK1/DK2: dock sections, panel options menu, resize handle and text/padding modes.
+     Slots are positioned by map-panel-move.js; same floor side panels in one slot
+     share a tab row, neighbouring slots stand side by side. */
+  #app #tab-studio .panel-dock-guides [data-zone^="top-"] { top: 0; }
+  #app #tab-studio .panel-dock-guides [data-zone="top-left"] { left: 0; }
+  #app #tab-studio .panel-dock-guides [data-zone="top-center"] { left: 50%; transform: translateX(-50%); }
+  #app #tab-studio .panel-dock-guides [data-zone="top-right"] { right: 0; }
+  #app #tab-studio .panel-dock-guides [data-zone^="bottom-"] { bottom: 0; }
+  #app #tab-studio .panel-dock-guides [data-zone="bottom-left"] { left: 0; }
+  #app #tab-studio .panel-dock-guides [data-zone="bottom-center"] { left: 50%; transform: translateX(-50%); }
+  #app #tab-studio .panel-dock-guides [data-zone="bottom-right"] { right: 0; }
+  #app .map-panel-grip[aria-expanded="true"] { color: var(--dock-accent-hi); background: var(--dock-accent-dim); }
+  #app [data-panel-dock] .map-panel-resize {
+    position: absolute; right: var(--space-1); bottom: var(--space-1); z-index: 4;
+    display: inline-grid; place-items: center; width: var(--space-5); height: var(--space-5);
+    margin: 0; padding: 0; border: 0; background: transparent; color: var(--dock-ink-3);
+    cursor: nwse-resize; touch-action: none;
+  }
+  #app [data-panel-dock] .map-panel-resize::before {
+    content: ''; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  }
+  #app [data-panel-dock] .map-panel-resize:is(:hover, :focus-visible) { color: var(--dock-ink); outline: var(--focus-width) solid var(--dock-info); outline-offset: 1px; }
+  #app [data-panel-dock].is-panel-locked .map-panel-handle { cursor: default; }
+  #app [data-panel-dock].is-panel-locked .map-panel-grip { cursor: pointer; }
+  #app [data-panel-dock].is-panel-locked .map-panel-resize { cursor: not-allowed; opacity: .35; }
+  #app [data-panel-dock][data-panel-padding="compact"] > :is(.world-drawer-body, .cell-inspector-body) { padding: var(--space-2); }
+  #app [data-panel-dock][data-panel-padding="compact"] > .sculptor-body, #app #tab-studio #editor-toolbar.sculpt-workspace-ready[data-panel-dock][data-panel-padding="compact"] > .sculptor-body { padding: var(--space-1); }
+  #app [data-panel-dock][data-panel-padding="comfortable"] > :is(.world-drawer-body, .cell-inspector-body) { padding: var(--space-4); }
+  #app [data-panel-dock][data-panel-padding="comfortable"] > .sculptor-body, #app #tab-studio #editor-toolbar.sculpt-workspace-ready[data-panel-dock][data-panel-padding="comfortable"] > .sculptor-body { padding: 0; }
+  #app [data-panel-dock][data-panel-text="wrap"] :is(p, li, dt, dd, label, button, small, strong, .side-note) { overflow-wrap: anywhere; white-space: normal; text-overflow: clip; }
+  #app [data-panel-dock][data-panel-text="scroll"] { overflow-x: auto; }
+  #app [data-panel-dock][data-panel-text="scroll"] :is(p, li, dt, dd, label, small, pre, .side-note, .world-drawer-body, .cell-inspector-body, .sculptor-body) { white-space: nowrap; }
+  .map-panel-menu {
+    position: fixed; inset: auto; margin: 0; z-index: 60; box-sizing: border-box;
+    width: min(320px, calc(100vw - 16px)); max-height: min(72vh, 560px); overflow: auto;
+    padding: var(--space-3); display: grid; gap: var(--space-3);
+    border: 1px solid var(--dock-line-strong); border-radius: var(--r-sm);
+    background: var(--dock-surface); color: var(--dock-ink); box-shadow: var(--shadow-sheet);
+  }
+  .map-panel-menu[hidden] { display: none; }
+  .map-panel-menu-section { display: grid; gap: var(--space-1); }
+  .map-panel-menu-heading { font: 600 var(--text-2xs)/1.2 var(--mono); color: var(--dock-ink-3); text-transform: uppercase; letter-spacing: .04em; }
+  .map-panel-menu-item {
+    display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--control-h-sm);
+    padding: var(--space-1) var(--space-2); border: 0; border-radius: var(--r-sm); background: transparent;
+    color: var(--dock-ink); font: 500 var(--text-sm)/1.3 var(--sans); text-align: left; white-space: normal; overflow-wrap: anywhere;
+  }
+  .map-panel-menu-item .map-panel-menu-label { flex: 1; min-width: 0; }
+  .map-panel-menu-item .map-panel-menu-check { margin-left: auto; color: var(--dock-accent-hi); }
+  .map-panel-menu-item:is(:hover, :focus-visible) { background: var(--dock-bg-hover); color: var(--dock-ink); outline: var(--focus-width) solid var(--dock-info); outline-offset: -2px; }
+  .map-panel-menu-range { display: flex; align-items: center; gap: var(--space-2); min-width: 0; font: 500 var(--text-sm)/1.3 var(--sans); color: var(--dock-ink); }
+  .map-panel-menu-range input { flex: 1; min-width: 0; }
+  .map-panel-menu-range output { min-width: 3.5ch; text-align: right; font-family: var(--mono); font-size: var(--text-xs); }
+  @media (max-width: 899px) {
+    #app [data-panel-dock] .map-panel-resize { display: none; }
+  }
 }
