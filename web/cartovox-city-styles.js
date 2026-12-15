@@ -296,7 +296,7 @@ export function styledRecipe(recipe) {
     const { roadBearings, ...rest } = out.settlement;
     out.settlement = { ...rest, roadBearings: baseSettlement.roadBearings };
   }
-  if (chosen.recipe.worldContext) {
+  if (base.worldContext && chosen.recipe.worldContext) {
     out.worldContext = {
       ...(base.worldContext || {}),
       ...chosen.recipe.worldContext,

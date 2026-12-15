@@ -210,3 +210,17 @@ const ops=paintWorks({header:after.header,chunks:new Map()},styleFor('plan'),'fu
 assert.equal(ops.filter(o=>o.role==='stadium').length,2);
 assert.ok(ops.some(o=>o.role==='square-stalls'));
 """)
+
+
+def test_styled_standalone_towns_can_be_edited_even_with_the_old_orientation_stub():
+    run("""
+const input=inputFor(8000,{cityStyle:'castle-town'});
+const made=await city.generateCity(input);
+assert.ok(!made.header.recipe.worldContext);
+made.header.recipe.worldContext={design:{orientation_rad:0}};
+const changed=await commands.apply(made,{type:'add-plaza',point:[130,120],id:'market'});
+assert.ok(changed.doc.header.plan.squares.some(s=>s.id==='market'));
+assert.ok(!changed.doc.header.recipe.worldContext);
+input.recipe.worldContext={version:2,design:{orientation_rad:0}};
+assert.throws(()=>plan.planCity(input),/world context version/);
+""")

@@ -270,7 +270,14 @@ export function validateCityInput(input){
  if(!isObject(input.recipe)||!isObject(input.recipe.settlement))throw Error(t('A city input carries a settlement recipe.'));
  const population=input.recipe.settlement.population;
  if(!Number.isInteger(population)||population<1||population>LIMITS.population)throw Error(t('Population must be a whole number from 1 to {count}.',{count:shownNumber(LIMITS.population)}));
- const checked=validateRecipe({...input.recipe,settlement:{...input.recipe.settlement,population:Math.min(population,STUDIO_POPULATION)}});
+ const candidate={...input.recipe,settlement:{...input.recipe.settlement,population:Math.min(population,STUDIO_POPULATION)}};
+ // Older standalone plans saved a style's orientation override as if it
+ // were a world. Strip just that fragment. Real world evidence still goes
+ // through the full settlement validator, including the version check.
+ const context=candidate.worldContext;
+ if(context?.design?.orientation_rad===0&&Object.keys(context).length===1&&Object.keys(context.design).length===1
+    &&cityStyleOf(candidate)?.recipe.worldContext?.design?.orientation_rad===0)delete candidate.worldContext;
+ const checked=validateRecipe(candidate);
  if(checked.engine==='castle')throw Error(t('A castle on its own is planned by the castle planner: choose Plan › Fort or castle.'));
  if((checked.planner??'blocks')!=='blocks')throw Error(t('Cities use the blocks street planner.'));
  const recipe={...checked,settlement:{...checked.settlement,population}};
