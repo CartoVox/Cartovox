@@ -503,6 +503,16 @@ def build_recipe(world_dir: str, *, embed_terrain: bool = True, current_terrain:
                               candidate=dict(seed=setup["seed"], choice_id=setup["choice_id"]))
                 for key in ("brief", "planet_profile", "overrides", "tectonic_intent"):
                     recipe[key] = setup["inputs"][key]
+                if "foundation" in setup:
+                    recipe.update(own_map="copy", own_stamp=setup["foundation"]["stamp"])
+                    if terrain:
+                        # The import card includes the original report, including
+                        # the file label and requested (possibly auto) river mode.
+                        report = read_json(os.path.join(world_dir, "terrain_import_recipe.json"), {}) or {}
+                        terrain["name"] = terrain.get("source_name") or terrain["name"]
+                        mode = (report.get("map_rivers") or {}).get("chosen")
+                        if mode:
+                            terrain["interpretation"]["import_rivers"] = mode
                 if "fit_budget_bytes" in setup:
                     recipe.update(fit=True, fit_budget_bytes=setup["fit_budget_bytes"])
             recipe["candidate_shape"] = data["shape"]
@@ -972,8 +982,15 @@ def normalise_recipe(raw: Any, *,
             # normalised copy, is part of the accepted card's fingerprint.
             if tectonic_intent:
                 recipe["tectonic_intent"] = dict(raw["tectonic_intent"])
-            shape = from_request(raw, seed, preset, inputs_hash(structural_inputs(recipe)),
-                                 unsupported=terrain or raw.get("geologic_history_id"))
+            stamp = inputs_hash(structural_inputs(recipe))
+            if terrain:
+                # Generation verifies this fingerprint again against the actual upload.
+                stamp = raw.get("own_stamp")
+                if raw.get("own_map") != "copy" or not isinstance(stamp, str) or len(stamp) != 64:
+                    raise ValueError("source")
+                recipe.update(own_map="copy", own_stamp=stamp)
+            shape = from_request(raw, seed, preset, stamp,
+                                 unsupported=raw.get("geologic_history_id"))
             if raw.get("fit"):
                 budget = raw.get("fit_budget_bytes")
                 if (type(budget) is not int or not 0 < budget < 2**53 or recipe["atlas"]

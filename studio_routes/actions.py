@@ -335,9 +335,20 @@ def post_preview(body: Body, _params: Mapping[str, str],
 
 
 def post_shape_preview(body: Body, _params: Mapping[str, str],
-                       _context: Context) -> JsonResponse:
+                       context: Context) -> JsonResponse:
     from world.candidate_shape import request
-    return JsonResponse(*request(body))
+    terrain = None
+    if "terrain_import" in body:
+        from .jobs import _terrain_upload
+        from PIL import Image
+        if body.get("action") != "open":
+            return JsonResponse({"error": "invalid"}, 400)
+        body = dict(body)
+        try:
+            terrain = _terrain_upload(body.pop("terrain_import"), str(_context(context, "worlds_root")()))
+        except (ValueError, TypeError, binascii.Error, OSError, Image.DecompressionBombError):
+            return JsonResponse({"error": "source"}, 400)
+    return JsonResponse(*request(body, terrain=terrain))
 
 
 def post_strait_preview(body: Body, _params: Mapping[str, str],

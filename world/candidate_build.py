@@ -219,6 +219,15 @@ def apply(ctx, point, data):
     initial = copy(ctx)
     initial.overrides_data = dict(region_briefs=data["regions"])
     initial.terrain_protection = initial.coast_lasso_scope = None
+    foundation = (data.get("setup") or {}).get("foundation")
+    if point.terrain_import is not None:
+        from . import candidate_import
+        if not foundation:
+            raise Conflict("source")
+        candidate_import.check_files(ctx.out_dir, foundation)
+        initial.overrides_data["elevation_nudges"] = candidate_import.original_coasts(ctx)
+    elif foundation:
+        raise Conflict("source")
     apply_ground_edits(initial, point)
     actual = ground_frame(point)
     # Rebuild records that a shift was reused. Its grid and roll are identical.
@@ -227,7 +236,8 @@ def apply(ctx, point, data):
     grid, source = ctx.grid, shape["source"]
     index = selection(grid, point.land, source)
     parsed = operations(shape["operations"])
-    result = replay_parsed(grid, point.elev, index, source, parsed, dry=has_no_sea(ctx.cfg))
+    held, sheet = candidate_import.constraints(ctx, point) if foundation else (None, None)
+    result = replay_parsed(grid, point.elev, index, source, parsed, held=held, dry=has_no_sea(ctx.cfg))
     tec, decisions = transport(point.tec, point.land, result)
     checkpoint()
     changed = (result.elevation != point.elev) | (result.land != point.land)
@@ -244,6 +254,9 @@ def apply(ctx, point, data):
     report = dict(digest=shape["digest"], revision=shape["revision"], operations=result.reports,
                   plate_transport=decisions, rivers=len(lines), components=len(result.index.parts),
                   ground_hash=ground_frame(point)["ground_hash"])
+    if foundation:
+        candidate_import.carry(ctx, point, result)
+        report["sheet"] = sheet
     point.shape = SimpleNamespace(mask=changed, land=result.land, lines=lines, report=report,
                                   consumed={digest(n) for n in point.nudges})
 

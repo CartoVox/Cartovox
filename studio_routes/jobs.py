@@ -1716,10 +1716,20 @@ def post_generate(body: Body, context: Context,
     if body.get("candidate_shape") is not None:
         from world.candidate_build import from_request
         try:
-            shape = from_request(body, seed, preset, inputs_hash(inputs),
-                                 unsupported=terrain or foundation_history_id or discover_setup)
+            stamp = inputs_hash(inputs)
+            if terrain:
+                from world import candidate_import
+                if body.get("own_map") != "copy":
+                    raise ValueError("source")
+                card_stamp, stamp = candidate_import.identify(inputs, terrain)
+                if isinstance(candidate, dict) and candidate.get("inputs_hash") not in (None, card_stamp):
+                    raise ValueError("source")
+            shape = from_request(body, seed, preset, stamp,
+                                 unsupported=foundation_history_id or discover_setup)
             shape_setup = dict(seed=seed, preset=preset, choice_id=(candidate or {}).get("choice_id", seed),
                                inputs=inputs)
+            if terrain:
+                shape_setup["foundation"] = candidate_import.setup(terrain, stamp)
             if fit_memory:
                 if (fit_memory.get("too_small")
                         or any(fit_memory[k] != shape["frame"][k] for k in ("width", "height"))):

@@ -32,7 +32,7 @@ MAX_BYTES = 512 * 1024
 MAX_CELLS = 2880 * 1440  # Largest measured Fit grid.
 _FIELDS = {"seed", "choice_id", "inputs_hash", "preset", "brief", "overrides",
            "planet_profile", "tectonic_intent", "tier", "memory_profile",
-           "atlas", "fit", "fit_budget_bytes"}
+           "atlas", "fit", "fit_budget_bytes", "own_map"}
 
 
 class Unavailable(Exception):
@@ -45,7 +45,7 @@ def _integer(n, low=0, high=2**31 - 1):
     return n
 
 
-def recipe(raw):
+def recipe(raw, *, terrain=None):
     from .config import CONFIG
     from .generation_preflight import fit_budget_default_bytes, fit_grid
     from .generation_quality import normalise_tier
@@ -79,16 +79,24 @@ def recipe(raw):
     for field, maximum in (("width", 2880), ("height", 1440)):
         if field in overrides:
             _integer(overrides[field], 1, maximum)
-    stamp = inputs_hash(inputs)
-    if raw["inputs_hash"] != stamp:
-        raise Unavailable("source")
+    if terrain is not None:
+        from .candidate_import import identify
+        if raw.get("own_map") != "copy":
+            raise ValueError("source")
+        card, stamp = identify(inputs, terrain)
+        if raw.get("inputs_hash") not in (None, card):
+            raise Unavailable("source")
+    else:
+        stamp = inputs_hash(inputs)
+        if "own_map" in raw or raw["inputs_hash"] != stamp:
+            raise Unavailable("source")
     fitted = None
     if raw.get("fit") or "fit_budget_bytes" in raw:
         if atlas or profile != "standard":
             raise ValueError("fit")
         budget = (_integer(raw["fit_budget_bytes"], high=2**53 - 1)
                   if "fit_budget_bytes" in raw else fit_budget_default_bytes())
-        fit = fit_grid(CONFIG, budget_bytes=budget)
+        fit = fit_grid(CONFIG, budget_bytes=budget, source_kind="imported" if terrain else "procedural")
         if fit["too_small"]:
             raise Unavailable("memory")
         tier = fit["base_tier"]
@@ -96,6 +104,11 @@ def recipe(raw):
     # Tier and memory affect the frame. They do not change which card this is.
     from .candidate_build import source_id
     source = source_id(seed, choice, preset, stamp)
+    if terrain is not None:
+        from dataclasses import replace
+        from .import_candidates import _spec
+        return source, replace(_spec(inputs, terrain, seed, "", preset), tier=tier,
+                               memory_profile=profile, atlas=atlas, fit_grid=fitted)
     return source, GenerationSpec(
         world_id="", out_dir="", seed=seed, preset=preset, atlas=atlas, atlas_options={},
         tier=tier, memory_profile=profile, fit_grid=fitted, world_name="",
@@ -125,6 +138,9 @@ class Base:
     tectonics: object = None
     brief: dict | None = None
     intent: dict | None = None
+    held: np.ndarray | None = None
+    sheet: dict | None = None
+    terrain: dict | None = None
 
 
 @dataclass
@@ -149,6 +165,8 @@ class NativeView:
         reply = dict(source=self.source, frame=self.frame, total=total, offset=start,
                      parts=self.index.parts[start:start + limit])
         if opening:
+            if self.base and self.base.sheet:
+                reply["sheet"] = self.base.sheet
             if self.reading:
                 reply["reading"] = self.reading.summary
             reply["reports"] = self.reports or []
@@ -193,7 +211,8 @@ def _prepare(source, spec):
         grid = point.tec.grid
         index = selection(grid, point.land, source)
         return Base(_key(source, spec), candidate_ground.ground_frame(point), grid, index,
-                    point.elev, has_no_sea(point.tec.cfg), point.tec, spec.world_brief, spec.tectonic_intent)
+                    point.elev, has_no_sea(point.tec.cfg), point.tec, spec.world_brief, spec.tectonic_intent,
+                    getattr(point, "held", None), getattr(point, "sheet", None))
 
 
 def _key(source, spec):
@@ -268,7 +287,7 @@ def _render(base, history, parsed):
     if history is not None and base.frame != history["frame"]:
         raise Unavailable("frame")
     source = base.key[0]
-    result = replay_parsed(base.grid, base.elevation, base.index, source, parsed, dry=base.dry)
+    result = replay_parsed(base.grid, base.elevation, base.index, source, parsed, dry=base.dry, held=base.held)
     checkpoint()
     tec, report = transport(base.tectonics, base.index.labels > 0, result)
     checkpoint()
@@ -287,7 +306,7 @@ _revisions = OrderedDict()
 _active = None
 
 
-def _request(body):
+def _request(body, terrain=None):
     global _active
     if not isinstance(body, dict) or len(json.dumps(body, allow_nan=False)) > MAX_BYTES:
         raise ValueError("bytes")
@@ -321,7 +340,16 @@ def _request(body):
                 raise Unavailable("stale")
         return {**tag, **current.read(body["query"])}
     if action == "open":
-        source, spec = recipe(body["recipe"])
+        raw = body["recipe"]
+        if isinstance(raw, dict) and raw.get("own_map") == "copy" and terrain is None:
+            # A session can reuse its own validated upload, never a path or
+            # a reference to a different editor's cached foundation.
+            with _lock:
+                last = _views.get(_active)
+                if last is None or _active[0] != session or last.base.terrain is None:
+                    raise Unavailable("source")
+                terrain = last.base.terrain
+        source, spec = recipe(raw, terrain=terrain)
         history = body.get("history")
         parsed = _history(history, source)
         if body.get("rivers") is not None and history is None:
@@ -334,7 +362,7 @@ def _request(body):
             if not history or body.get("rivers") or not isinstance(size, dict) or size.keys() - sizes:
                 raise ValueError("previous_grid")
             old = {k: v for k, v in body["recipe"].items() if k not in sizes}
-            _, previous_spec = recipe({**old, **size})
+            _, previous_spec = recipe({**old, **size}, terrain=terrain)
     with _lock:
         prior = _revisions.get(session, -1)
         if revision < prior or (revision == prior and action == "open"):
@@ -360,7 +388,7 @@ def _request(body):
                 raise Unavailable("stale")
 
     try:
-        return _prepare_view(session, token, tag, source, spec, base, history, parsed, accepted, check, previous_spec)
+        return _prepare_view(session, token, tag, source, spec, base, history, parsed, accepted, check, previous_spec, terrain)
     except Unavailable as exc:
         # A close that overtakes work already admitted is a successful
         # cancellation. Stale opens and reads still fail at admission.
@@ -369,7 +397,7 @@ def _request(body):
         raise
 
 
-def _prepare_view(session, token, tag, source, spec, base, history, parsed, accepted, check, previous_spec):
+def _prepare_view(session, token, tag, source, spec, base, history, parsed, accepted, check, previous_spec, terrain):
     with _serial, cancel_scope(check):
         check()
         with MEMORY_GATE.lock:
@@ -378,6 +406,7 @@ def _prepare_view(session, token, tag, source, spec, base, history, parsed, acce
             MEMORY_GATE.acquire("candidate_shape", session, "candidate_search")
         try:
             base = base or _prepare(source, spec)
+            base.terrain = terrain
             if previous_spec:
                 previous = _prepare(source, previous_spec)
                 history = rematch_history(previous, base, history)
@@ -397,9 +426,9 @@ def _prepare_view(session, token, tag, source, spec, base, history, parsed, acce
             MEMORY_GATE.release("candidate_shape", session)
 
 
-def request(body):
+def request(body, *, terrain=None):
     try:
-        return _request(body), 200
+        return _request(body, terrain), 200
     except (Unavailable, Conflict) as exc:
         return {"error": str(exc)}, 409
     except (KeyError, TypeError, ValueError, OverflowError, RecursionError):

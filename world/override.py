@@ -1896,6 +1896,10 @@ def apply_ground_edits(ctx, point):
              "regions...", phase="sculpt")
 
     nudges = list(overrides_data.get("elevation_nudges", [])) + region_terrain
+    if hasattr(point, "shape") and terrain_import is not None:
+        # Adopted exact outlines were already present when Shape opened.
+        # A later revision of one in Sculpt still runs normally.
+        nudges = [n for n in nudges if digest(n) not in point.shape.consumed]
     sculpt_layer = None
     if nudges:
         step(f"applying {len(nudges)} terrain sculpt edits...", phase="sculpt")

@@ -1,4 +1,4 @@
-"""Native procedural ground for a chosen Create candidate.
+"""Native globe ground for a chosen Create candidate.
 
 Search cards and /api/preview remain approximate. Only the chosen candidate
 needs this more expensive pass. The caller supplies the same validated
@@ -40,18 +40,23 @@ def prepare_ground(spec: GenerationSpec, *, preflight=None) -> SimpleNamespace:
     from .progress import FULL_PIPELINE, Progress, active_check, checkpoint
     from .sphere import Grid
 
-    if (spec.terrain_preparation is not None or spec.terrain_bytes is not None
+    if ((spec.terrain_preparation is None) != (spec.terrain_bytes is None)
             or spec.foundation_path or spec.discover_setup or spec.resolved_config):
-        raise ValueError("Expected a new procedural candidate")
+        raise ValueError("Expected a new globe candidate")
     # The intent and the brief's guides are read back exactly as in a build.
     # The returned arrays and loaded intent are independent of these files.
     with tempfile.TemporaryDirectory(prefix="cartovox-candidate-") as folder:
         cfg, brief, _, _ = compose_config(spec, folder)
         cfg, _ = effective_grid(spec, cfg)
         if cfg.world_shape != "globe" or cfg.real_earth:
-            raise ValueError("Expected a procedural globe")
+            raise ValueError("Expected a globe")
         if preflight is not None:
             preflight(cfg)
+        if spec.terrain_preparation is not None:
+            from .job_runners import write_terrain_files
+            if spec.terrain_preparation.get("rebuild_snapshot") or spec.terrain_preparation.get("shape_placement"):
+                raise ValueError("source")
+            write_terrain_files(folder, spec)
         materialise_brief_ground(spec, brief, folder)
         ctx = SimpleNamespace(
             cfg=cfg, seed=spec.seed, grid=Grid(cfg.width, cfg.height, cfg.radius_km),
@@ -59,4 +64,10 @@ def prepare_ground(spec: GenerationSpec, *, preflight=None) -> SimpleNamespace:
             overrides_data=get_world_overrides(folder),
             prog=Progress(FULL_PIPELINE, cancel_check=active_check()),
             step=lambda *_args, **_kwargs: checkpoint())
-        return apply_ground_edits(ctx, prepare_terrain(ctx))
+        if spec.terrain_preparation is not None:
+            from .candidate_import import constraints, original_coasts
+            ctx.overrides_data["elevation_nudges"] = original_coasts(ctx)
+        point = apply_ground_edits(ctx, prepare_terrain(ctx))
+        if point.terrain_import is not None:
+            point.held, point.sheet = constraints(ctx, point)
+        return point
