@@ -619,6 +619,24 @@ class ContinentGeometry(Geometry):
         return out
 
 
+def _archive_frame(world_dir: str, reader: BlockReader, config: Mapping[str, Any]):
+    """The world's frame from the archive's headers alone
+    (``WorldFieldSource.frame`` inflates the heights to learn their shape)."""
+    from .frames import GlobalFrame
+    from .grid_for import is_flat
+    member = reader.members.get("elevation")
+    if member is None or len(member.shape) != 2:
+        raise ScopeError("the world saves no grid")
+    h, w = member.shape
+    if is_flat(config):
+        from .planar_grid import saved_planar_grid
+        # Only positions and sizes are read from it: the outline is not.
+        return GlobalFrame.of(saved_planar_grid(config, w, h,
+                                                inside=np.broadcast_to(np.True_, (h, w))))
+    from .species_ranges import saved_radius_km
+    return GlobalFrame(w, h, saved_radius_km(world_dir))
+
+
 def open_geometry(world, scope=None) -> Geometry:
     """The geometry ``scope`` names in ``world`` (a folder, a field source
     or a geometry already open)."""
@@ -646,12 +664,9 @@ def open_geometry(world, scope=None) -> Geometry:
     elif scope.member is not None:
         raise ScopeError("this world has no members")
     from .grid_for import is_flat, world_config
-    from .field_source import WorldFieldSource
     reader = open_world(world_dir)
     config = dict(world_config(world_dir) or {})
-    frame = WorldFieldSource(world_dir).frame if "elevation" in reader.members else None
-    if frame is None:
-        raise ScopeError("the world saves no grid")
+    frame = _archive_frame(world_dir, reader, config)
     if is_flat(config):
         edge = str(config.get("flat_edge") or "sea")
         if edge == "ring":
