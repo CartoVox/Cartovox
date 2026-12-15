@@ -156,5 +156,87 @@ class SubtropicalAndContinentalRainPhysicsTests(unittest.TestCase):
         self.assertGreater(float(div_free[east_coast].mean()), 0.0)
 
 
+class SummerMonsoonInflowTests(unittest.TestCase):
+    def test_ocean_backed_summer_continent_reverses_equatorward_ocean_winds(self):
+        from world.config import CONFIG
+        grid = Grid(144, 72, CONFIG.radius_km)
+        lat, lon = grid.lat2d_deg, grid.lon2d_deg
+        # Subtropical continent at 20-40N backed by broad tropical ocean south of it
+        ocean_backed = (lat >= 20.0) & (lat <= 40.0) & (lon >= -30.0) & (lon <= 30.0)
+        # Same continent extended south across the equator (no tropical ocean south)
+        land_backed = (lat >= -10.0) & (lat <= 40.0) & (lon >= -30.0) & (lon <= 30.0)
+        cfg = dataclasses.replace(CONFIG, width=grid.w, height=grid.h)
+        cl_oc = Climate(grid, cfg, np.where(ocean_backed, 200.0, -3500.0), ocean_backed)
+        cl_lb = Climate(grid, cfg, np.where(land_backed, 200.0, -3500.0), land_backed)
+        cl_oc._precompute_annual()
+        cl_lb._precompute_annual()
+        decl = cl_oc.declination(0.5)
+        t_oc = cl_oc.base_temperature(decl, 0.5)
+        t_lb = cl_lb.base_temperature(decl, 0.5)
+        low_oc, damp_oc = cl_oc._monsoon_inflow_low(t_oc, 1.0)
+        low_lb, _ = cl_lb._monsoon_inflow_low(t_lb, 1.0)
+        core = (lat >= 22.0) & (lat <= 34.0) & (lon >= -20.0) & (lon <= 20.0)
+        self.assertGreater(float(low_oc[core].mean()), 2.0 * float(low_lb[core].mean()) + 1.0)
+        sea_south = (~ocean_backed) & (lat >= 8.0) & (lat <= 18.0) & (lon >= -20.0) & (lon <= 20.0)
+        self.assertGreater(float(damp_oc[sea_south].mean()), 0.25)
+        p_oc = cl_oc.pressure_field(t_oc, decl, _sea_decl=cl_oc.declination(0.5 - 1.0 / 12.0))
+        u_oc, v_oc = cl_oc.winds(p_oc, carrier=True)
+        # Prograde: cross-equatorial summer inflow reverses trades into SW jet (u > 0, v > 0)
+        self.assertGreater(float(u_oc[sea_south].mean()), 1.0)
+        self.assertGreater(float(v_oc[sea_south].mean()), 0.5)
+        # Retrograde: spin reverses zonal component symmetrically (u < 0, v > 0)
+        cfg_retro = dataclasses.replace(cfg, rotation_direction="retrograde")
+        cl_retro = Climate(grid, cfg_retro, np.where(ocean_backed, 200.0, -3500.0), ocean_backed)
+        cl_retro._precompute_annual()
+        p_r = cl_retro.pressure_field(t_oc, decl, _sea_decl=cl_retro.declination(0.5 - 1.0 / 12.0))
+        u_r, v_r = cl_retro.winds(p_r, carrier=True)
+        self.assertLess(float(u_r[sea_south].mean()), -1.0)
+        self.assertGreater(float(v_r[sea_south].mean()), 0.5)
+
+    def test_marine_inflow_tracer_separates_warm_onshore_from_dry_and_upwelling(self):
+        from world.config import CONFIG
+        grid = Grid(144, 72, CONFIG.radius_km)
+        lat, lon = grid.lat2d_deg, grid.lon2d_deg
+        land = (lat >= 15.0) & (lat <= 35.0) & (lon >= 0.0) & (lon <= 40.0)
+        cfg = dataclasses.replace(CONFIG, width=grid.w, height=grid.h)
+        cl = Climate(grid, cfg, np.where(land, 100.0, -3500.0), land)
+        cl._precompute_annual()
+        sst = np.where(~land, 28.0, 0.0)
+        ones = np.ones_like(sst)
+        u_on = np.full_like(sst, 6.0)
+        v_on = np.full_like(sst, 2.0)
+        mar_warm = cl._marine_inflow_tracer(u_on, v_on, sst, np.zeros_like(sst), ones)
+        mar_cold = cl._marine_inflow_tracer(u_on, v_on, sst, np.full_like(sst, -6.0), ones)
+        mar_lee = cl._marine_inflow_tracer(u_on, v_on, sst, np.zeros_like(sst), np.full_like(sst, 0.1))
+        west_inland = land & (lat >= 20.0) & (lat <= 30.0) & (lon >= 3.0) & (lon <= 12.0)
+        self.assertGreater(float(mar_warm[west_inland].mean()), 0.45)
+        self.assertLess(float(mar_cold[west_inland].mean()), 0.05)
+        self.assertLess(float(mar_lee[west_inland].mean()), 0.15)
+
+    def test_monsoon_inflow_is_neutral_on_ocean_only_land_only_and_locked_worlds(self):
+        from world.config import CONFIG
+        grid = Grid(72, 36, CONFIG.radius_km)
+        cfg = dataclasses.replace(CONFIG, width=grid.w, height=grid.h)
+        t = np.full((grid.h, grid.w), 28.0)
+        for elev, land in ((np.full((grid.h, grid.w), -3000.0), np.zeros((grid.h, grid.w), bool)),
+                           (np.full((grid.h, grid.w), 200.0), np.ones((grid.h, grid.w), bool))):
+            cl = Climate(grid, cfg, elev, land)
+            cl._precompute_annual()
+            self.assertEqual(cl._monsoon_inflow_low(t, 1.0), (0.0, 0.0))
+        for cfg_other in (dataclasses.replace(cfg, illumination_mode="fixed"),
+                          dataclasses.replace(cfg, illumination_mode="fixed",
+                                              spin_orbit_resonance="1:1")):
+            land_mix = grid.lat2d_deg > 10.0
+            cl_l = Climate(grid, cfg_other, np.where(land_mix, 200.0, -3000.0), land_mix)
+            cl_l._precompute_annual()
+            self.assertEqual(cl_l._monsoon_inflow_low(t, 1.0), (0.0, 0.0))
+
+    def test_epoch_248_registered_as_climate_ground_change(self):
+        from world import build_stamp, stage_points
+        self.assertGreaterEqual(build_stamp.GENERATOR_EPOCH, 248)
+        self.assertNotIn(248, build_stamp.GROUND_KEEPING_EPOCHS)
+        self.assertEqual(stage_points.FIRST_CHANGED_STAGE.get(248), "clim")
+
+
 if __name__ == "__main__":
     unittest.main()

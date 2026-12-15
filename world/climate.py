@@ -720,7 +720,7 @@ ENCLOSED_SEA_UPTAKE_FLOOR = 0.55
 ENCLOSED_SEA_UPTAKE_SHARE = (0.25, 0.55)
 #: Subtropical dry heat lows stay shallow from ``hadley_edge - 19°`` to
 #: ``hadley_edge - 11°`` (12-20° on Earth) out to the Hadley edge.
-SHALLOW_HEAT_LOW_LAT_BELOW_EDGE_DEG = (17.0, 9.0)
+SHALLOW_HEAT_LOW_LAT_BELOW_EDGE_DEG = (18.5, 11.0)
 #: Subtropical plateaus read sea-level-equivalent warmth in all seasons out to
 #: ``hadley_edge + SUBTROPICAL_SEA_LEVEL_EXTEND_DEG``, fading over
 #: ``SUBTROPICAL_SEA_LEVEL_FADE_DEG`` so winter/spring uplands do not form
@@ -736,6 +736,36 @@ SUBTROPICAL_SEA_LEVEL_FADE_DEG = 8.0
 #: ``cfg.continentality_gain`` while winter keeps 1.
 SUMMER_CONTINENTALITY_SHARE = 0.58
 SUMMER_CONTINENTALITY_LAT_DEG = (5.0, 20.0)
+#: Free-tropospheric coastline-roughness-free divergence starts this many
+#: degrees equatorward of the Hadley edge so outer-tropical desert coasts do
+#: not pick up artificial sea-to-land friction convergence in cool seasons.
+SUBTROP_FREE_DIV_BELOW_EDGE_DEG = (19.0, 13.0)
+#: Summer elevated plateaus (e.g. subtropical highlands up to hadley_edge + 12°)
+#: act as elevated heat sources in summer rather than cold anticyclones; zero at
+#: equinox and in winter so mid-latitude cool-season plateaus keep their cold.
+SUMMER_PLATEAU_EXTEND_DEG = 12.0
+#: Coupled continent-ocean summer monsoon inflow (Findlater/Somali cross-
+#: equatorial jet reversal and warm-bay summer inflow). Strongly heated warm
+#: landmasses in the outer-tropical / subtropical belt backed equatorward by
+#: broad tropical ocean deepen the monsoon trough (``MONSOON_INFLOW_HPA_PER_C``)
+#: and draw the oceanic equatorial trough poleward (``MONSOON_ITCZ_JUMP_SHARE``).
+#: Where warm marine air feeds that trough (``MONSOON_MARINE_INFLOW_GATE``),
+#: convection stays deep (``MONSOON_CONVERGENCE_GAIN``) instead of shallow dry
+#: heat-low subsidence, while dry continental / lee-dried / offshore flanks
+#: remain dry deserts.
+MONSOON_INFLOW_HPA_PER_C = 8.8
+MONSOON_INFLOW_SMOOTHING_KM = 1050.0
+MONSOON_INFLOW_LAT_LO_DEG = (20.5, 27.5)
+MONSOON_INFLOW_LAT_HI_OFF_DEG = (7.0, 0.0)
+MONSOON_ITCZ_JUMP_SHARE = 0.62
+MONSOON_AUTUMN_TAIL = 0.50
+MONSOON_AUTUMN_GATE_TAIL = 0.55
+MONSOON_MARINE_TRACER_STEPS = 40
+MONSOON_MARINE_TRACER_DECAY = 0.978
+MONSOON_MARINE_TRACER_EDDY = 0.12
+MONSOON_MARINE_TRACER_EDDY_KM = 260.0
+MONSOON_MARINE_INFLOW_GATE = (0.16, 0.33)
+MONSOON_CONVERGENCE_GAIN = 4.2
 #: Cool-season storms off the east coasts. A seasonal-mean wind blows off a
 #: subtropical east coast in winter and at the equinoxes, so its storm
 #: lift, read from the mean westerlies, was weak there, and its offshore
@@ -1928,18 +1958,21 @@ class Climate:
         # The trough runs wider over land (``LAND_RAIN_BELT_WIDENING``).
         trough_width = EQUATORIAL_TROUGH_WIDTH_DEG * (
             1.0 + LAND_RAIN_BELT_WIDENING * land_pull)
-        p_eq = -EQUATORIAL_TROUGH_HPA * np.exp(-((y / trough_width) ** 2))
+        monsoon_inflow, eq_damp = self._monsoon_inflow_low(temp, sun)
+        p_eq = -EQUATORIAL_TROUGH_HPA * np.exp(-((y / trough_width) ** 2)) * (1.0 - eq_damp)
         y_plain = lat - itcz
         p_eq_plain = -EQUATORIAL_TROUGH_HPA * np.exp(
-            -((y_plain / EQUATORIAL_TROUGH_WIDTH_DEG) ** 2))
+            -((y_plain / EQUATORIAL_TROUGH_WIDTH_DEG) ** 2)) * (1.0 - eq_damp)
         belt_scale = float(getattr(cfg, "wind_belt_strength", 1.0))
         land_itcz_low = np.maximum(p_eq_plain - p_eq, 0.0) * belt_scale * land_pull
+        mon_active = smoothstep(0.8, 3.5, monsoon_inflow) if np.ndim(monsoon_inflow) else 0.0
+        ridge_season = np.maximum(np.clip(sun * np.sign(lat), 0.0, 1.0), 0.55 * mon_active)
         p = (
             p_eq
             + SUBTROPICAL_RIDGE_HPA * np.exp(-(((np.abs(y_ridge) - he) / 13.0) ** 2))
             * (1.0 - (self._ridge_summer_weakening() if _ridge_weakening is None
                       else _ridge_weakening)
-               * np.clip(sun * np.sign(lat), 0.0, 1.0))
+               * ridge_season)
             - subpolar * np.exp(-(((np.abs(lat) - fe) / np.where(
                 np.abs(lat) < fe, SUBPOLAR_TROUGH_EQUATORWARD_DEG,
                 SUBPOLAR_TROUGH_POLEWARD_DEG)) ** 2))
@@ -1993,7 +2026,15 @@ class Climate:
         if _monsoon is None:
             _monsoon = self._monsoon_trough(temp - self._annual_level())
             heat_low = heat_low + _monsoon
-        p = p - _monsoon
+            extra_monsoon = monsoon_inflow
+        else:
+            # On a second solve ``_monsoon`` already carries the earlier
+            # solve's latent monsoon trough; add only what the thermal-ocean
+            # inflow adds beyond half of it so the trough neither collapses
+            # nor double-counts.
+            extra_monsoon = np.maximum(monsoon_inflow - 0.25 * _monsoon, 0.0)
+        p = p - _monsoon - extra_monsoon
+        heat_low = heat_low + extra_monsoon
         if self.locked is not None:
             # A locked world's day-night thermal low and its Gill pattern
             # (world/locked_climate.py) replace the migrating belts.
@@ -3391,8 +3432,9 @@ class Climate:
         subtrop_free = None
         if use_free_div:
             edge = float(cfg.hadley_edge_deg)
+            lo_f, hi_f = SUBTROP_FREE_DIV_BELOW_EDGE_DEG
             subtrop_free = (
-                smoothstep(max(0.0, edge - 15.0), max(1.0, edge - 9.0),
+                smoothstep(max(0.0, edge - lo_f), max(1.0, edge - hi_f),
                            np.abs(self.belt_lat_deg))
                 * self._monsoon_edge()
                 * self.land.astype(float))
@@ -3404,21 +3446,34 @@ class Climate:
         # Under the Hadley cells' descent, beyond their convecting core, a
         # dry heat low is shallow (``_shallow_heat_low``): its air converges
         # in the lowest kilometres and flows out above them, and the column
-        # above it still sinks. There the lifts and the descent read the
-        # circulation without it, cell by cell; the moisture still rides the
-        # surface wind it draws.
+        # above it still sinks. Where warm marine monsoon inflow feeds a
+        # summer subtropical trough, deep convection releases the shallow
+        # cap (``_marine_inflow_tracer``).
+        barrier = _barrier if _barrier is not None else self._blocking_barrier()
+        front_keep = self._lee_descent_keep(u, v, barrier["crest"], barrier["envelope"])
         deep_div = div
         shallow = dry = None
+        monsoon_deep = None
         if heat_low is not None and pressure is not None:
             shallow = self._shallow_heat_low()
+            if self.locked is None and cfg.illumination_mode != "fixed":
+                marine = self._marine_inflow_tracer(u, v, sst, sst_anomaly, front_keep)
+                sun = (np.rad2deg(decl)
+                       / max(effective_obliquity(self.orbit.obliquity_deg), 1e-6))
+                sol_sum = np.clip(sun * np.sign(self.belt_lat_deg), 0.0, 1.0)
+                warm = np.maximum(sol_sum, MONSOON_AUTUMN_GATE_TAIL * self._warm_season(temp))
+                moist_gate = warm * smoothstep(*MONSOON_MARINE_INFLOW_GATE, marine)
+                shallow = shallow * (1.0 - moist_gate)
+                monsoon_deep = (moist_gate * self._monsoon_edge()
+                                * smoothstep(14.0, 21.0, np.abs(self.belt_lat_deg)))
             dry = pressure - heat_low
-            dry_u, dry_v = self.winds(dry, carrier=True, _barrier=_barrier)
+            dry_u, dry_v = self.winds(dry, carrier=True, _barrier=barrier)
             dry_div = g.smooth_km(g.divergence(dry_u * MOISTURE_CARRIER_GAIN,
                                                dry_v * MOISTURE_CARRIER_GAIN),
                                   cfg.divergence_smoothing_km)
             dry_u = dry_v = None
             if use_free_div:
-                dry_free = self._free_divergence(dry, _barrier)
+                dry_free = self._free_divergence(dry, barrier)
                 dry_div = dry_div + subtrop_free * (dry_free - dry_div)
                 dry_free = None
             deep_div = div + shallow * (dry_div - div)
@@ -3586,11 +3641,17 @@ class Climate:
         # Inputs below stay fixed during this precipitation call. Humidity,
         # saturation, transport and tracer budgets still advance every step.
         upslope = np.maximum(u * dhe + v * dhn, 0.0) / 1000.0
+        deep_conv = self._deep_convergence()
+        if monsoon_deep is not None:
+            deep_conv = np.maximum(
+                deep_conv, 1.0 + (MONSOON_CONVERGENCE_GAIN - 1.0) * monsoon_deep)
+            monsoon_deep = None
         base_lift = (
             cfg.rainout_base
             + cfg.orographic_gain * upslope * 3.0e-3
-            # Converging air in the Hadley cells rises in deep convection.
-            + (cfg.convergence_gain * conv_n * 0.02 * unstable * self._deep_convergence()
+            # Converging air in the Hadley cells and moist summer monsoons
+            # rises in deep convection.
+            + (cfg.convergence_gain * conv_n * 0.02 * unstable * deep_conv
                # Sinking air caps convection twice over: the trade-wind
                # inversion stops warm, humid air below it from rising into
                # deep cloud.
@@ -3601,8 +3662,6 @@ class Climate:
         ) * suppress * RAINOUT_EFFICIENCY
         # Air come down a range's lee rains less of what a front lifts, and
         # beyond the inner tropics of every lift (``LEE_DESCENT_RAIN_STEEPNESS``).
-        barrier = _barrier if _barrier is not None else self._blocking_barrier()
-        front_keep = self._lee_descent_keep(u, v, barrier["crest"], barrier["envelope"])
         base_lift = base_lift * (1.0 - (1.0 - front_keep) * (1.0 - self._inner_tropics()))
         # Frontal lift, held back by sinking air like the rest. How much of it
         # rains depends on the air the front lifts, so it is applied below.
@@ -4168,13 +4227,117 @@ class Climate:
     def _summer_sea_level_lift(self):
         """What the thermal pressure term adds back to the surface
         temperature in summer beyond the tropics: the ground's height at the
-        lapse rate out to the Hadley cells' edge, fading out over
-        ``SEA_LEVEL_READING_FADE_DEG`` beyond it."""
-        edge = float(self.cfg.hadley_edge_deg)
+        lapse rate out to ``hadley_edge_deg + SUMMER_PLATEAU_EXTEND_DEG``,
+        fading out over ``SEA_LEVEL_READING_FADE_DEG`` beyond it."""
+        edge = float(self.cfg.hadley_edge_deg) + SUMMER_PLATEAU_EXTEND_DEG
         reach = smoothstep(edge + SEA_LEVEL_READING_FADE_DEG, edge,
                            np.abs(self.belt_lat_deg))
         return self.surface_km * self.cfg.lapse_rate_c_per_km * np.maximum(
             reach - self._inner_tropics(), 0.0)
+
+    def _equatorward_ocean(self):
+        """Broad-ocean fraction equatorward of each cell across the adjacent
+        tropical moisture-supply corridor (4-26° equatorward, up to 6° across
+        the equator), smoothed at planetary scale and cached per world."""
+        cached = getattr(self, "_eq_ocean_cached", None)
+        if cached is not None:
+            return cached
+        open_share, _, has_broad = self._open_ocean_geometry()
+        if not has_broad or not np.any(self.land):
+            res = np.zeros(self.elev.shape, dtype=float)
+            self._eq_ocean_cached = res
+            return res
+        lat1d = self.belt_lat_deg[:, 0]
+        out = np.zeros_like(open_share)
+        for r in range(open_share.shape[0]):
+            lat = lat1d[r]
+            if lat >= 0.0:
+                sel = (lat1d >= max(-6.0, lat - 26.0)) & (lat1d <= lat - 4.0)
+            else:
+                sel = (lat1d >= lat + 4.0) & (lat1d <= min(6.0, lat + 26.0))
+            if np.any(sel):
+                out[r] = open_share[sel].mean(axis=0)
+        res = np.clip(self.g.smooth_km(out, 1200.0), 0.0, 1.0)
+        self._eq_ocean_cached = res
+        return res
+
+    def _warm_season(self, temp):
+        """Thermal warm-season indicator (0-1) from synoptic-scale surface
+        heating above the annual level, following land/sea thermal lag."""
+        heat_sm = self.g.smooth_km(temp - self._annual_level(), 800.0)
+        return smoothstep(0.6, 2.5, heat_sm)
+
+    def _monsoon_inflow_low(self, temp, sun):
+        """Coupled continent-ocean summer monsoon trough (hPa) and equatorward
+        oceanic ITCZ migration share (0-1). Heated warm subtropical land
+        backed equatorward by broad ocean deepens the summer monsoon low and
+        lifts the equatorial oceanic trough directly equatorward of it so
+        cross-equatorial monsoon inflow runs unimpeded onto the continent."""
+        if (self.locked is not None or self.cfg.illumination_mode == "fixed"
+                or not np.any(self.land) or not np.any(self.ocean)):
+            return 0.0, 0.0
+        lat = self.belt_lat_deg
+        edge = float(self.cfg.hadley_edge_deg)
+        sol_sum = np.clip(sun * np.sign(lat), 0.0, 1.0)
+        season_w = np.maximum(sol_sum, MONSOON_AUTUMN_TAIL * self._warm_season(temp))
+        heating = np.maximum(temp - self._annual_level() - 1.0, 0.0)
+        # In the late-summer/early-autumn thermal-lag tail (sol_sum == 0),
+        # bound heating so cooling mid-latitude interiors do not out-deepen
+        # the subtropical monsoon trough.
+        autumn_cap = np.minimum(heating, 2.3)
+        heating = autumn_cap + (heating - autumn_cap) * sol_sum
+        t_sl = temp + np.minimum(self.surface_km, 2.0) * self.cfg.lapse_rate_c_per_km
+        warm_air = smoothstep(16.0, 27.0, t_sl) * smoothstep(4.8, 2.2, self.surface_km)
+        oc_gate = smoothstep(0.50, 0.75, self._equatorward_ocean())
+        eff_lat = np.abs(lat) + 6.0 * (1.0 - sol_sum)
+        lat_win = (smoothstep(MONSOON_INFLOW_LAT_LO_DEG[0],
+                              MONSOON_INFLOW_LAT_LO_DEG[1], eff_lat)
+                   * smoothstep(edge + MONSOON_INFLOW_LAT_HI_OFF_DEG[0],
+                                edge + MONSOON_INFLOW_LAT_HI_OFF_DEG[1], eff_lat))
+        land_mass = self.g.smooth_km(self.land.astype(float), 1100.0)
+        mass_gate = smoothstep(0.30, 0.65, land_mass)
+        raw = (heating * warm_air * self.land.astype(float)
+               * mass_gate * oc_gate * lat_win * season_w)
+        low = MONSOON_INFLOW_HPA_PER_C * self.g.smooth_km(
+            raw, MONSOON_INFLOW_SMOOTHING_KM)
+        lat1d = lat[:, 0]
+        poleward = np.zeros_like(low)
+        for r in range(low.shape[0]):
+            l = lat1d[r]
+            if l >= 0.0:
+                sel = (lat1d >= l + 5.0) & (lat1d <= l + 28.0)
+            else:
+                sel = (lat1d <= l - 5.0) & (lat1d >= l - 28.0)
+            if np.any(sel):
+                poleward[r] = low[sel].max(axis=0)
+        poleward = self.g.smooth_km(poleward, 1400.0)
+        eq_damp = (MONSOON_ITCZ_JUMP_SHARE * smoothstep(0.8, 4.0, poleward)
+                   * smoothstep(23.0, 12.0, np.abs(lat)))
+        return low, eq_damp
+
+    def _marine_inflow_tracer(self, u, v, sst, sst_anomaly, front_keep):
+        """Warm broad-ocean air fraction (0-1) advected along the moisture
+        carrier ``(u, v)`` with synoptic mixing and single-pass mountain-lee
+        drying ``front_keep``. Distinguishes moist monsoon inflow from dry
+        continental or offshore desert heat lows."""
+        open_share, _, has_broad = self._open_ocean_geometry()
+        if not has_broad or not np.any(self.land):
+            return np.zeros(self.elev.shape, dtype=float)
+        if sst_anomaly is None:
+            unstable = 1.0
+        else:
+            unstable = 1.0 - np.clip(
+                -np.asarray(sst_anomaly, dtype=float) / UPWELLING_STABLE_C, 0.0, 1.0)
+        warm_sea = smoothstep(18.0, 25.0, sst) * unstable
+        source = np.where(self.ocean, smoothstep(0.30, 0.65, open_share) * warm_sea, 0.0)
+        sample = self._advection_sampler(u, v, 30000.0)
+        marine = source.copy()
+        for _ in range(MONSOON_MARINE_TRACER_STEPS):
+            adv = sample(marine)
+            adv = self._eddy_mix(adv, MONSOON_MARINE_TRACER_EDDY,
+                                 MONSOON_MARINE_TRACER_EDDY_KM)
+            marine = np.where(self.ocean, source, adv * MONSOON_MARINE_TRACER_DECAY)
+        return self.g.smooth_km(marine * front_keep, 150.0)
 
     def _wave_length_deg(self):
         """(c / beta)^1/2 at the equator, degrees, for
