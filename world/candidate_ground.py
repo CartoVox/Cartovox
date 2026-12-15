@@ -40,8 +40,9 @@ def prepare_ground(spec: GenerationSpec, *, preflight=None) -> SimpleNamespace:
     from .progress import FULL_PIPELINE, Progress, active_check, checkpoint
     from .sphere import Grid
 
-    if ((spec.terrain_preparation is None) != (spec.terrain_bytes is None)
-            or spec.foundation_path or spec.discover_setup or spec.resolved_config):
+    if (spec.terrain_preparation is None) != (spec.terrain_bytes is None):
+        raise ValueError("Incomplete import cannot be previewed as a procedural seed")
+    if spec.foundation_path or spec.discover_setup or spec.resolved_config:
         raise ValueError("Expected a new globe candidate")
     # The intent and the brief's guides are read back exactly as in a build.
     # The returned arrays and loaded intent are independent of these files.
