@@ -3,13 +3,19 @@
  * Never seed a stroke by its position in the list of visible features.
  */
 import './cartovox-look.js';
-import engraved from './looks/engraved.json' with {type:'json'};
-import oldMap from './looks/old-map.json' with {type:'json'};
-import wash from './looks/ink-and-wash.json' with {type:'json'};
 import {hash32} from './cartovox-city-art-styles.js';
 
-// The style's flat ink is a colour. Pen settings live on the source look.
-const pens=new Map([engraved,oldMap,wash].map(look=>[look.id,look.ink]));
+// The style's flat ink is a colour. Pen settings live on the source look
+// (web/looks/<id>.json "ink"), copied here because the desktop app's WebKit
+// neither loads JSON modules nor delivers a module worker's first messages
+// while a top-level await is pending. tests/test_city_pen.py holds the copy
+// to the JSON.
+export const PEN_INKS=new Map([
+ ["engraved",{"line":"double","wobble_mm":0.065,"double_mm":0.54,"nib_mm":0.21,"spacing_mm":0.96}],
+ ["old-map",{"line":"double","wobble_mm":0.115,"double_mm":0.68,"nib_mm":0.21,"spacing_mm":1.28}],
+ ["ink-and-wash",{"line":"wobble","wobble_mm":0.17,"double_mm":0.55,"nib_mm":0.21,"spacing_mm":1.6}]
+]);
+const pens=PEN_INKS;
 export function inkFor(style,mmPerM=1){
  // At town scale the spacing would swallow a whole roof.
  if(!style||mmPerM<.8)return;

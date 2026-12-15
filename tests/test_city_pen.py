@@ -59,3 +59,15 @@ const marks=x=>draw({kind:'lines',pen:{hatch:{by:'slope'}},
 assert.ok(marks(15).length>marks(5).length);
 out({});
 """)
+
+
+def test_the_pen_inks_match_their_looks():
+    import json, pathlib
+    result = run(PEN + """
+console.log(JSON.stringify(Object.fromEntries((await import('./web/cartovox-city-pen.js')).PEN_INKS)));
+""")
+    copied = result
+    root = pathlib.Path(__file__).resolve().parents[1] / "web" / "looks"
+    for name in ("engraved", "old-map", "ink-and-wash"):
+        look = json.loads((root / f"{name}.json").read_text())
+        assert copied[look["id"]] == look["ink"], name
