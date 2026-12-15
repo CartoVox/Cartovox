@@ -169,6 +169,7 @@ let engine=newEngine();
 const tiles=new WorkerPool(new URL('./city-tile-worker.js',import.meta.url),{name:'city-tiles',size:Math.max(1,Math.min(defaultPoolSize(),4))});
 const layerPool=cityLayers(tiles,t);
 const view=new CityView(node('city-view'),{pool:layerPool,toolsHost:node('city-map-bar')});
+view.addEventListener('choose-style',({detail:palette})=>runCommand({type:'city.look',palette},t('City look')));
 for(const field of document.querySelectorAll('[data-city-furniture]')){
  field.addEventListener('change',()=>view.setFurniture({[field.dataset.cityFurniture]:field.checked}));
 }
@@ -1036,6 +1037,7 @@ async function generate(recipe,{site=null,terrain=null,from=null,notice=null}={}
   const timer=setTimeout(()=>cancel(t('Planning took longer than two minutes, so it was stopped.')),DEADLINE_MS);
   try{
    const input=planInput(from,recipe,{site,terrain});
+   if(from?.header.style)input.style={...from.header.style};
    const doc=await generateCity(input,{runner:poolRunner(engine),
     onProgress:({stage,done,total})=>{if(stage==='fill')status(t('Filling districts: {done} of {total}',{done,total}));}});
    // What the plan left in the engine's workers goes before the tiles draw the city.

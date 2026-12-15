@@ -76,6 +76,7 @@
 
     // The World map's modes (the dock's mode buttons) and what is always there.
     const MAP = 'view:studio';
+    add('panel', 'city-look-picker', 'view:settlement', 'City look', { element: null });
     for (const [key, label] of [['library', 'Map library'], ['view', 'View'],
       ['tools', 'Tools'], ['sculpt', 'Sculpt'], ['render', 'Render Studio'],
       ['export', 'Export']]) {

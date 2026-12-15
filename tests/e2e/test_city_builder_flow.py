@@ -343,7 +343,7 @@ def test_the_water_menus_island_builds_a_town_on_an_island_with_its_causeway(atl
     page.locator('#city-season').select_option('winter')
     page.wait_for_function(f"{BUILDER}.view.style==='{style}@winter'")
     tiles_settled(page)
-    assert page.locator('#city-style').input_value() == style
+    assert page.evaluate(f'{BUILDER}.state.doc.header.style.palette') == style + '@winter'
     page.locator('#city-season').select_option('summer')
     page.wait_for_function(f"{BUILDER}.view.style==='{style}'")
     assert scan(page) == [], format_rows(scan(page))

@@ -114,14 +114,14 @@ const unframed=furniture.furnitureOps({...spec,show:{...spec.show,border:false}}
 const boxes=furniture.furnitureBoxes(old);
 out({frames:old.filter(o=>o.frame).length,plainFrames:plain.filter(o=>o.frame).length,unframed:unframed.filter(o=>o.frame).length,
  whole:boxes.some(b=>b[2]-b[0]>1000),titleOld:titleAt(old),titlePlain:titleAt(plain),
- family:styles.styleFor('old-map').type.family,featured:styles.FEATURED_STYLES.includes('old-map'),
+ family:styles.styleFor('old-map').type.family,available:styles.STYLE_IDS.includes('old-map'),
  paints:closeOps('old-map').length>0});
 """)
     assert result['frames'] >= 5 and result['plainFrames'] == 0 and result['unframed'] == 0
     # The frame is no furniture a name must keep clear of; the title stands inside it.
     assert not result['whole'] and result['titleOld'] > result['titlePlain']
     # Lettered in the app's own script face, the same on every system (no system chancery).
-    assert result['family'].startswith("'CartoVox Script'") and 'Chancery' not in result['family'] and result['featured'] and result['paints']
+    assert result['family'].startswith("'CartoVox Script'") and 'Chancery' not in result['family'] and result['available'] and result['paints']
 
 
 def test_a_city_sheet_can_be_drawn_in_each_season_and_summer_is_as_before():

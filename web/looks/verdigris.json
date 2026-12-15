@@ -1,0 +1,90 @@
+{
+  "schema": "cartovox-look/1",
+  "id": "verdigris",
+  "label": "Verdigris",
+  "order": 22,
+  "featured": true,
+  "family": "painted",
+  "palette": {
+    "paper": "#a8f9db",
+    "land": "#379675",
+    "water": "#0c324a",
+    "road": "#fffefe",
+    "roof": "#a43251",
+    "ink": "#052b36"
+  },
+  "extends": "@palette",
+  "materials": {},
+  "type": {
+    "face": "'CartoVox Serif', 'CartoVox Fallback Serif', Georgia, serif",
+    "sans": false,
+    "roles": {
+      "street": {
+        "size": 11,
+        "weight": 400,
+        "italic": false,
+        "fill": "#052b36",
+        "halo": "#a8f9db",
+        "haloPx": 2.6,
+        "tracking": 0
+      },
+      "arterial": {
+        "size": 12.5,
+        "weight": 600,
+        "italic": false,
+        "fill": "#052b36",
+        "halo": "#a8f9db",
+        "haloPx": 3,
+        "tracking": 0.02
+      },
+      "district": {
+        "size": 15,
+        "weight": 600,
+        "italic": false,
+        "fill": "#1d4a4f",
+        "halo": "#a8f9db",
+        "haloPx": 3,
+        "tracking": 0.22,
+        "caps": true
+      },
+      "water": {
+        "size": 13,
+        "weight": 400,
+        "italic": true,
+        "fill": "#13455a",
+        "halo": "#a8f9db",
+        "haloPx": 2.4,
+        "tracking": 0.12
+      },
+      "landmark": {
+        "size": 12,
+        "weight": 500,
+        "italic": true,
+        "fill": "#052b36",
+        "halo": "#a8f9db",
+        "haloPx": 2.6,
+        "tracking": 0.01
+      },
+      "title": {
+        "size": 30,
+        "weight": 700,
+        "italic": false,
+        "fill": "#052b36",
+        "tracking": 0.14,
+        "caps": true
+      },
+      "small": {
+        "size": 11,
+        "weight": 400,
+        "italic": false,
+        "fill": "#052b36",
+        "tracking": 0.02
+      }
+    }
+  },
+  "seasons": true,
+  "featuredOrder": 1,
+  "world": {
+    "map_style": "natural"
+  }
+}

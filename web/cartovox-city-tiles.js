@@ -246,10 +246,10 @@ export function liveLabels(view,{z,style='plan',box,avoid=[]}){
  * `width` × `height` pixels; this draws the pixels [px, py, pw, ph] of it, with the
  * page's furniture operations (page pixels) on top. Returns RGBA bytes.
  */
-export function renderPagePart(view,{area,width,height,style='plan',part,furniture=[],avoid=[],textScale=1}){
+export function renderPagePart(view,{area,width,height,style='plan',part,furniture=[],avoid=[],textScale=1,labels=true}){
  const [px,py,pw,ph]=part,mpp=(area[2]-area[0])/width;
  const box=[area[0]+px*mpp,area[1]+py*mpp,area[0]+(px+pw)*mpp,area[1]+(py+ph)*mpp];
- const {ops}=opsForBox(view,box,mpp,style,{labelMpp:mpp,avoid,textScale});
+ const {ops}=opsForBox(view,box,mpp,style,{labelMpp:mpp,avoid,textScale,labels});
  const canvas=new OffscreenCanvas(pw,ph),ctx=canvas.getContext('2d',{willReadFrequently:true});
  ctx.fillStyle=styleFor(style).paper;
  ctx.fillRect(0,0,pw,ph);

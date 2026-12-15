@@ -46,6 +46,6 @@ def test_catalogue_matches_city_art_and_python():
         assert looks.resolve(key) == style, key
     assert looks.mix('#000', '#010101', .5) == '#010101'
     assert looks.resolve('adventure~norse~ruin:0.5')['render'] == {'ruin': .5}
-    assert len(looks.ids(featured=True)) == 9
+    assert len(looks.ids(featured=True)) == 10
     with pytest.raises(ValueError):
         looks.validate(dict(id='demo', label='Demo', schema='cartovox-look/1'))

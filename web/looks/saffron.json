@@ -1,0 +1,129 @@
+{
+  "schema": "cartovox-look/1",
+  "id": "saffron",
+  "label": "Saffron",
+  "order": 24,
+  "featured": true,
+  "family": "painted",
+  "palette": {
+    "paper": "#ffec93",
+    "land": "#e69315",
+    "water": "#6028a2",
+    "road": "#ab3e18",
+    "roof": "#732d29",
+    "ink": "#352302",
+    "bank": "#dfaf54",
+    "green": "#c1952e",
+    "tree": "#91802b",
+    "treeDark": "#6c5c1d",
+    "hedge": "#957926",
+    "wall": "#b47650",
+    "stone": "#ab6a45",
+    "timber": "#886c43",
+    "boat": "#785c38",
+    "track": "#b8812c"
+  },
+  "extends": "@palette",
+  "materials": {
+    "roof.slate": "#745850",
+    "roof.thatch": "#a5774c",
+    "roof.shingle": "#7e4d37",
+    "roof.lead": "#8b796d",
+    "roof.copper": "#7e836b",
+    "roof.plaster": "#eddb96"
+  },
+  "wards": {
+    "green": "#c1952e",
+    "garden": "#d0972a",
+    "toft": "#d59b31",
+    "university": "#e8d586",
+    "park": "#bd9631",
+    "cemetery": "#c08e2b",
+    "tannery": "#cb851c",
+    "shambles": "#d6851c",
+    "guild": "#ecd580"
+  },
+  "relief": {
+    "light": "#fff5d2",
+    "contour": "#564018"
+  },
+  "fields": [
+    "#e0a942",
+    "#d79e33",
+    "#cc9d36",
+    "#dba141",
+    "#ce982b"
+  ],
+  "type": {
+    "face": "'CartoVox Serif', 'CartoVox Fallback Serif', Georgia, serif",
+    "sans": false,
+    "roles": {
+      "street": {
+        "size": 11,
+        "weight": 400,
+        "italic": false,
+        "fill": "#352302",
+        "halo": "#ffec93",
+        "haloPx": 2.6,
+        "tracking": 0
+      },
+      "arterial": {
+        "size": 12.5,
+        "weight": 600,
+        "italic": false,
+        "fill": "#352302",
+        "halo": "#ffec93",
+        "haloPx": 3,
+        "tracking": 0.02
+      },
+      "district": {
+        "size": 15,
+        "weight": 600,
+        "italic": false,
+        "fill": "#534118",
+        "halo": "#ffec93",
+        "haloPx": 3,
+        "tracking": 0.22,
+        "caps": true
+      },
+      "water": {
+        "size": 13,
+        "weight": 400,
+        "italic": true,
+        "fill": "#343f33",
+        "halo": "#ffec93",
+        "haloPx": 2.4,
+        "tracking": 0.12
+      },
+      "landmark": {
+        "size": 12,
+        "weight": 500,
+        "italic": true,
+        "fill": "#352302",
+        "halo": "#ffec93",
+        "haloPx": 2.6,
+        "tracking": 0.01
+      },
+      "title": {
+        "size": 30,
+        "weight": 700,
+        "italic": false,
+        "fill": "#352302",
+        "tracking": 0.14,
+        "caps": true
+      },
+      "small": {
+        "size": 11,
+        "weight": 400,
+        "italic": false,
+        "fill": "#352302",
+        "tracking": 0.02
+      }
+    }
+  },
+  "seasons": true,
+  "featuredOrder": 3,
+  "world": {
+    "map_style": "natural"
+  }
+}

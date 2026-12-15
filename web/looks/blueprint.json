@@ -3,6 +3,7 @@
   "id": "blueprint",
   "label": "Blueprint",
   "featured": false,
+  "tintOf": "night",
   "order": 12,
   "family": "flat",
   "extends": "@palette",

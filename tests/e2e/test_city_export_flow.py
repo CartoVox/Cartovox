@@ -15,7 +15,7 @@ from test_standalone_scene_flow import navigating
 pytestmark = pytest.mark.e2e
 
 BUILDER = 'window.CartoVoxCityBuilder'
-FEATURED = ['plan', 'adventure', 'engraved', 'tabletop', 'ink-and-wash', 'atlas-colour', 'survey', 'night', 'old-map']
+FEATURED = ['plan', 'verdigris', 'madder', 'saffron', 'iris', 'lichen', 'slate', 'copper', 'blush', 'night']
 
 PROBE = """async (seconds) => {
   const view = window.CartoVoxCityBuilder.view, [cw, ch] = view.size;
@@ -116,15 +116,21 @@ def test_city_styles_furniture_and_exports(atlas_page):
     tiles_settled(page)
 
     # Every featured style draws its tiles; the picker lists them first.
+    page.locator('#city-looks').click()
     options = page.locator('#city-style option').evaluate_all('els=>els.map(e=>e.value)')
     assert options[:len(FEATURED)] == FEATURED and len(options) >= 17
+    page.keyboard.press('Escape')
     for style in FEATURED:
-        page.locator('#city-style').select_option(style)
+        page.locator('#city-looks').click()
+        page.locator(f'[data-look="{style}"]').click()
+        page.locator('#city-look-apply').click()
         page.wait_for_function(f'[...{BUILDER}.view.cache.keys()].some(k=>k.startsWith({json.dumps(style + "|")}))'
                                f' && {BUILDER}.view.pending.size===0', timeout=60000)
 
     # The map key: title, key, scale and compass, the key listing what the map shows.
+    page.locator('#city-looks').click()
     page.locator('#city-style').select_option('engraved')
+    page.locator('#city-look-apply').click()
     page.locator('#city-key-toggle').click()
     assert page.locator('#city-key-toggle').get_attribute('aria-pressed') == 'true'
     page.wait_for_function(f'{BUILDER}.view.legendKeys.length>3')

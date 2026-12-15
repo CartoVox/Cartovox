@@ -3,6 +3,7 @@
   "id": "classic",
   "label": "Classic",
   "featured": false,
+  "tintOf": "plan",
   "order": 10,
   "family": "painted",
   "extends": "@palette",

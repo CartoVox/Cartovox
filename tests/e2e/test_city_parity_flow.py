@@ -39,7 +39,9 @@ def note(page, prefix, timeout=120000):
 def test_a_city_saved_as_a_scene_and_a_building_stepped_inside(atlas_page):
     page = open_builder(atlas_page)
     generate(page, 4000, water='river')
+    page.locator('#city-looks').click()
     page.locator('#city-style').select_option('old-map')
+    page.locator('#city-look-apply').click()
     city_settings(page)
     page.locator('#city-sheets').scroll_into_view_if_needed()
     page.get_by_role('button', name='Save as a scene', exact=True).click()
@@ -140,7 +142,9 @@ def test_a_castle_on_its_own_is_planned_drawn_planned_again_and_saved(atlas_page
 def test_the_illustrated_sheet_food_and_fields_and_water_network_of_a_town(atlas_page):
     page = open_builder(atlas_page)
     generate(page, 4000, water='river')
+    page.locator('#city-looks').click()
     page.locator('#city-style').select_option('engraved')
+    page.locator('#city-look-apply').click()
     city_settings(page)
     page.locator('#city-sheet-area').select_option('city')
     page.locator('#city-sheet-perspective').uncheck()

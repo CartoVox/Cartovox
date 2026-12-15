@@ -3,6 +3,7 @@
   "id": "ink",
   "label": "Ink",
   "featured": false,
+  "tintOf": "plan",
   "order": 14,
   "family": "painted",
   "extends": "@palette",

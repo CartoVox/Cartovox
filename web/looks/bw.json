@@ -3,6 +3,7 @@
   "id": "bw",
   "label": "Black and white",
   "featured": false,
+  "tintOf": "plan",
   "order": 13,
   "family": "flat",
   "extends": "@palette",

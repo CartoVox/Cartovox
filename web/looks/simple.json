@@ -3,6 +3,7 @@
   "id": "simple",
   "label": "Simple",
   "featured": false,
+  "tintOf": "plan",
   "order": 17,
   "family": "painted",
   "extends": "@palette",

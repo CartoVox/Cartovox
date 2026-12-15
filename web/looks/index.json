@@ -21,7 +21,15 @@
     "woodcut",
     "watercolour",
     "portolan",
-    "admiralty"
+    "admiralty",
+    "verdigris",
+    "madder",
+    "saffron",
+    "iris",
+    "lichen",
+    "slate",
+    "copper",
+    "blush"
   ],
   "cultures": [
     "norse"

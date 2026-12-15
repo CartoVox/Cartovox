@@ -50,3 +50,18 @@
 .city-oblique-value { min-width: 3.5em; font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: var(--text-sm); }
 .city-oblique .city-oblique-size { display: flex; align-items: center; gap: var(--space-2); }
 }
+
+@layer workspaces {
+.look-picker { width: min(900px, 95vw); padding: var(--space-4); overflow: auto; }
+.look-picker h2 { margin: 0 0 var(--space-3); }
+.look-grid { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: var(--space-2); }
+.look-card { padding: var(--space-1); background: var(--bg-raised); color: var(--ink); border: 2px solid var(--line); border-radius: var(--r); cursor: pointer; font: inherit; font-size: var(--text-sm); }
+.look-card span { display: block; margin-top: var(--space-1); }
+.look-card:hover, .look-card[aria-pressed=true] { border-color: var(--accent); }
+.look-card[aria-pressed=true] { background: var(--control-bg-selected); font-weight: 700; }
+.look-picker canvas { display: block; width: 100%; height: auto; }
+.look-settings { display: grid; align-items: center; grid-template-columns: 160px minmax(0,1fr); gap: var(--space-3); margin: var(--space-3) 0; }
+.look-choices { display: grid; grid-template-columns: 1.4fr 1.2fr 1fr; gap: var(--space-2); }
+.look-choices label { display: grid; min-width: 0; gap: var(--space-1); font-size: var(--text-sm); }
+.look-choices select { min-width: 0; width: 100%; }
+}

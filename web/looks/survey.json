@@ -2,7 +2,7 @@
   "schema": "cartovox-look/1",
   "id": "survey",
   "label": "Survey",
-  "featured": true,
+  "featured": false,
   "featuredOrder": 6,
   "order": 8,
   "family": "survey",

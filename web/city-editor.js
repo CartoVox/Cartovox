@@ -778,6 +778,10 @@ export function drawnOnBlank(doc){
  */
 export async function applyCommand(doc,command,{runner=null,generate=generateCity,onProgress=null}={}){
  const type=command?.type,options={runner,generate,onProgress};
+ if(type==='city.look'){
+  const header={...doc.header,style:{...doc.header.style,palette:command.palette}};
+  return {doc:{...doc,header},patch:unchanged(false),inverse:{type, palette:doc.header.style?.palette||'plan'}};
+ }
  if(type==='engine.restore')return restoreVia(doc,command,options);
  if(type==='city.restore'){
   // The saved id and revision are the server's, whatever the city looked like then.

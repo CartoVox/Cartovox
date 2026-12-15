@@ -1,0 +1,98 @@
+{
+  "schema": "cartovox-look/1",
+  "id": "lichen",
+  "label": "Lichen",
+  "order": 26,
+  "featured": true,
+  "family": "painted",
+  "palette": {
+    "paper": "#24391e",
+    "land": "#67852f",
+    "water": "#163e30",
+    "road": "#c7da96",
+    "roof": "#a9b243",
+    "ink": "#fcedc6",
+    "shadow": "rgba(0,0,0,.35)"
+  },
+  "extends": "@palette",
+  "materials": {},
+  "textures": {
+    "paper": "none"
+  },
+  "relief": {
+    "shadow": "#000000",
+    "light": "#a4b682"
+  },
+  "type": {
+    "face": "'CartoVox Serif', 'CartoVox Fallback Serif', Georgia, serif",
+    "sans": false,
+    "roles": {
+      "street": {
+        "size": 11,
+        "weight": 400,
+        "italic": false,
+        "fill": "#fcedc6",
+        "halo": "#24391e",
+        "haloPx": 2.6,
+        "tracking": 0
+      },
+      "arterial": {
+        "size": 12.5,
+        "weight": 600,
+        "italic": false,
+        "fill": "#fcedc6",
+        "halo": "#24391e",
+        "haloPx": 3,
+        "tracking": 0.02
+      },
+      "district": {
+        "size": 15,
+        "weight": 600,
+        "italic": false,
+        "fill": "#dcd2ad",
+        "halo": "#24391e",
+        "haloPx": 3,
+        "tracking": 0.22,
+        "caps": true
+      },
+      "water": {
+        "size": 13,
+        "weight": 400,
+        "italic": true,
+        "fill": "#829c9b",
+        "halo": "#24391e",
+        "haloPx": 2.4,
+        "tracking": 0.12
+      },
+      "landmark": {
+        "size": 12,
+        "weight": 500,
+        "italic": true,
+        "fill": "#fcedc6",
+        "halo": "#24391e",
+        "haloPx": 2.6,
+        "tracking": 0.01
+      },
+      "title": {
+        "size": 30,
+        "weight": 700,
+        "italic": false,
+        "fill": "#fcedc6",
+        "tracking": 0.14,
+        "caps": true
+      },
+      "small": {
+        "size": 11,
+        "weight": 400,
+        "italic": false,
+        "fill": "#fcedc6",
+        "tracking": 0.02
+      }
+    }
+  },
+  "seasons": true,
+  "featuredOrder": 5,
+  "world": {
+    "map_style": "natural"
+  }
+}

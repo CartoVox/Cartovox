@@ -3,6 +3,7 @@
   "id": "ancient",
   "label": "Ancient",
   "featured": false,
+  "tintOf": "plan",
   "order": 15,
   "family": "painted",
   "extends": "@palette",

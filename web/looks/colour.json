@@ -3,6 +3,7 @@
   "id": "colour",
   "label": "Colour",
   "featured": false,
+  "tintOf": "plan",
   "order": 16,
   "family": "painted",
   "extends": "@palette",

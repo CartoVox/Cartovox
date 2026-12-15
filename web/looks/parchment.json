@@ -3,6 +3,7 @@
   "id": "parchment",
   "label": "Parchment",
   "featured": false,
+  "tintOf": "plan",
   "order": 11,
   "family": "painted",
   "extends": "@palette",

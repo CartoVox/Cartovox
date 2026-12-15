@@ -152,7 +152,7 @@ out({report,featured:styles.FEATURED_STYLES,ids:styles.STYLE_IDS});
 """)
     ids = result['ids']
     assert len(ids) >= 17
-    assert result['featured'] == ['plan', 'adventure', 'engraved', 'tabletop', 'ink-and-wash', 'atlas-colour', 'survey', 'night', 'old-map']
+    assert result['featured'] == ['plan', 'verdigris', 'madder', 'saffron', 'iris', 'lichen', 'slate', 'copper', 'blush', 'night']
     for name in ('ink-and-wash', 'atlas-colour', 'survey', 'adventure', 'engraved', 'tabletop', 'blueprint', 'night'):
         assert name in ids
     for style, counts in result['report'].items():

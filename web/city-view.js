@@ -24,7 +24,8 @@ import './cartovox-canvas.js';
 import './city-canvas-adapter.js';
 import {tileSquare,maxZoom,tileBox,tileDistricts,buildingDensity,tileKey,TILE_PX} from './cartovox-city-tiles.js';
 import {STYLES,detailFor,drawOps} from './cartovox-city-paint.js';
-import {FEATURED_STYLES,SUN_BEARINGS,DEFAULT_LIGHT,SEASONS,seasonOf,withSeason,loadMapFaces} from './cartovox-city-art-styles.js';
+import {openLookPicker} from './look-picker.js';
+import {SUN_BEARINGS,DEFAULT_LIGHT,SEASONS,seasonOf,withSeason,loadMapFaces} from './cartovox-city-art-styles.js';
 import {furnitureOps,furnitureBoxes,MARKER_PX} from './cartovox-city-furniture.js';
 import {labelCovered} from './cartovox-city-labels.js';
 
@@ -131,7 +132,7 @@ export class CityView extends EventTarget{
  open(header){
   this.header=header;
   const palette=header?.style?.palette;
-  if(palette&&STYLES[palette]&&palette!==this.style)this._setStyle(palette);
+  if(palette)this._readStyle(palette);
   this.clearCache();
   if(this.toolbar){this.toolbar.hidden=false;this.toolbar.classList.remove('is-waiting');this.toolbar.inert=false;}
   this.fit();
@@ -152,9 +153,14 @@ export class CityView extends EventTarget{
   this.pending.clear();
   this.names=null;
  }
+ _readStyle(id){
+  const style=Object.hasOwn(STYLES,id)?id:'plan';
+  if(style!==this.style)this._setStyle(style);
+ }
  setStyle(style){
-  if(!STYLES[style])return;
+  if(!Object.hasOwn(STYLES,style)||style===this.style)return;
   this._setStyle(style);
+  this.dispatchEvent(new CustomEvent('choose-style',{detail:style}));
   this.requestFrame();
   this._legendSoon();
   this._namesSoon();
@@ -170,7 +176,10 @@ export class CityView extends EventTarget{
     survey, the flat palettes) has its season choice greyed. */
  _showStyle(){
   const [base,season]=seasonOf(this.style);
-  if(this.styleSelect)this.styleSelect.value=base;
+  if(this.styleButton){
+   const label=STYLES[base].label;
+   this.styleButton.textContent=t(label);this.styleButton.dataset.i18n=label;
+  }
   if(this.seasonSelect){this.seasonSelect.value=season;this.seasonSelect.disabled=withSeason(base,'winter')===base;}
  }
  /** Light the city from the sun's compass bearing `sun`, casting shadows or not. */
@@ -210,7 +219,7 @@ export class CityView extends EventTarget{
   this.requestFrame();
  }
  /** After a header change (an edit bumps district revisions), redraw what changed. */
- refresh(header){this.header=header;this.requestFrame();this._legendSoon();this._namesSoon();}
+ refresh(header){this.header=header;this._readStyle(header.style?.palette);this.requestFrame();this._legendSoon();this._namesSoon();}
  /**
   * One district's chunk changed (an edit, a regeneration or an undo): send it to every
   * tile worker, drop the cached tiles that touch it, and redraw. Tiles of other
@@ -625,21 +634,12 @@ export class CityView extends EventTarget{
   const bar=document.createElement('div');
   bar.dataset.canvasTools='';bar.className='city-view-tools';bar.hidden=true;
   bar.setAttribute('role','group');bar.setAttribute('aria-label',t('Map style and export'));bar.dataset.i18nAttrs='aria-label';
-  const label=document.createElement('label');
-  label.className='city-view-style';
-  const caption=document.createElement('span');
-  caption.textContent=t('Style');caption.dataset.i18n='Style';
-  const select=document.createElement('select');
-  select.id='city-style';
-  const add=(id,parent)=>{const o=document.createElement('option');o.value=id;o.textContent=t(STYLES[id].label);o.dataset.i18n=STYLES[id].label;parent.append(o);};
-  for(const id of FEATURED_STYLES)add(id,select);
-  const more=document.createElement('optgroup');
-  more.label=t('Settlement palettes');more.dataset.i18nAttrs='label';
-  // A style in another season is the same style ('plan@winter'): the season has its own choice.
-  for(const id of Object.keys(STYLES))if(!FEATURED_STYLES.includes(id)&&!id.includes('@'))add(id,more);
-  select.append(more);
-  select.addEventListener('change',()=>this.setStyle(withSeason(select.value,this.seasonSelect?.value)));
-  label.append(caption,select);
+  const style=document.createElement('button');
+  style.type='button';style.id='city-looks';style.className='btn btn-ghost';
+  style.title=t('Preview colours and seasons on your city.');style.dataset.i18nAttrs='title';
+  style.setAttribute('aria-haspopup','dialog');
+  style.addEventListener('click',()=>openLookPicker(this,t));
+  this.styleButton=style;
   // The season the sheet is drawn in; summer is each style as it is.
   const season=document.createElement('label');
   season.className='city-view-style city-view-season';
@@ -740,7 +740,7 @@ export class CityView extends EventTarget{
   tilt.addEventListener('click',()=>openMore(false));
   menu.append(moreButton,items);
   this.moreMenu={button:moreButton,items,open:openMore};
-  bar.append(label,key,places,exp,menu);
+  bar.append(style,key,places,exp,menu);
   // The map's own pointer and key handling never sees clicks on its tools.
   for(const type of ['pointerdown','wheel','keydown'])bar.addEventListener(type,event=>event.stopPropagation());
   // Docked beside the map, it holds its place, greyed and out of reach, until the
@@ -751,7 +751,7 @@ export class CityView extends EventTarget{
    this.toolsHost.append(bar);
   }
   else this.host.append(bar);
-  this.toolbar=bar;this.styleSelect=select;this.keyToggle=key;
+  this.toolbar=bar;this.keyToggle=key;
   this._showStyle();
  }
 
