@@ -768,6 +768,16 @@ class Hydrology:
             float(cfg.glacier_melt_mm_yr) * glacial_intensity
             * np.clip((temperature[index] + 5.0) / 15.0, 0.0, 1.0) * weight
             for index, weight in enumerate(weights)])
+        natural_glacier = glacier
+        source_melt = None
+        author_sources = getattr(self, "author_river_sources", None)
+        if author_sources:
+            from .river_sources import add_source_runoff
+            source_water = np.zeros_like(glacier, dtype=float)
+            source_melt = np.zeros_like(glacier, dtype=float)
+            self.river_source_mask = add_source_runoff(
+                self.g, self.land, source_water, weights, source_melt, author_sources)
+            glacier = glacier + source_water
         infiltrability = np.clip(permeability * float(cfg.runoff_infiltration_scale), 0.0, 1.0)
         from .soil_water import solve as solve_soil_water
         seasons_climate = climate if climate is not None and getattr(climate, "seasons", None) \
@@ -797,7 +807,8 @@ class Hydrology:
                 self.sealed_urban_loss_mm_yr += np.where(self.sealed, liquid * URBAN_LOSS_FRACTION, 0.)
             runoff[index] = np.where(self.land, seasonal, 0.0)
             recharge_record[index] = np.where(self.land, recharge, 0.0)
-            melt_record[index] = np.where(self.land, melt + glacier_melt, 0.0)
+            melt_extra = (natural_glacier[index] + source_melt[index]) if source_melt is not None else glacier_melt
+            melt_record[index] = np.where(self.land, melt + melt_extra, 0.0)
 
         from .groundwater_cycle import periodic_groundwater, MODEL_VERSION
         groundwater = periodic_groundwater(
@@ -919,6 +930,17 @@ class Hydrology:
             base_channel = base_channel | (
                 self.land & ~water & ~shoreline & ~excluded
                 & np.asarray(included, dtype=bool))
+        if getattr(self, "author_river_sources", None) and hasattr(self, "discharge_mean_m3s"):
+            # A river source injects extra catchment water without forcing a
+            # path: allow a strong spring/melt source to start a channel once
+            # its routed flow meets the river discharge threshold, even before
+            # a large drainage area has accumulated upstream.
+            src_min_q = max(float(cfg.river_min_mean_discharge_m3s), 25.0)
+            base_channel = base_channel | (
+                self.land & ~water & ~shoreline & ~excluded
+                & (self.discharge_mean_m3s >= src_min_q)
+                & (self.discharge_mean_m3s > 0.0)
+                & (getattr(self, "river_source_mask", False) | (drain >= effective_threshold * 0.25)))
         arm_cells, arm_heads = self._distributary_cells()
         if arm_cells is not None:
             # A delta's arms carry their share of the river (the routing split

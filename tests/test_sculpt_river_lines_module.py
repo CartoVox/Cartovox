@@ -57,13 +57,14 @@ def test_a_branch_removal_is_its_own_record_and_says_what_it_took():
     assert run("""return [
       api.isBranchRemoval({domain: 'hydrology', action: 'remove_branch', feature_type: 'river'}),
       api.isLine({domain: 'hydrology', action: 'remove_branch', feature_type: 'river'}),
+      api.isSource({domain: 'hydrology', action: 'source', feature_type: 'river_source'}),
       api.outcome({action: 'remove_branch', status: 'applied', affected_cells: 4}),
       api.outcome({action: 'remove_branch', status: 'unmatched'}),
       api.removalText({action: 'remove_branch', status: 'applied', affected_cells: 4}, 'the Ash'),
       api.MODES, api.modeText('line'), api.modeText('reshape')];""") == [
-        True, False, "removed", "unmatched",
+        True, False, True, "removed", "unmatched",
         "Taken away: 4 cells of channel. Its water still runs into the Ash down the same valley.",
-        ["line", "reshape", "add-branch", "remove-branch", "suggest", "suggest-branch"], "",
+        ["line", "reshape", "source", "add-branch", "remove-branch", "suggest", "suggest-branch"], "",
         "Click any river on the map or choose one from the list to edit its spline and nodes."]
 
 

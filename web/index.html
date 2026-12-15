@@ -4442,6 +4442,7 @@
                         <select id="editor-river-line-mode" title="Choose how to create or edit a river" data-i18n-attrs="title">
                           <option value="line" data-i18n="Draw a river line">Draw a river line</option>
                           <option value="reshape" data-i18n="Reshape a river">Reshape a river</option>
+                          <option value="source" data-i18n="River source">River source</option>
                           <option value="suggest" data-i18n="River from a click">River from a click</option>
                           <option value="suggest-branch" data-i18n="Tributary from a click">Tributary from a click</option>
                           <option value="add-branch" data-i18n="Add a branch">Add a branch</option>
@@ -4475,6 +4476,45 @@
                                     title="Stage the reshaped river spline (Enter)" data-i18n="Stage spline" data-i18n-attrs="title">Stage spline</button>
                             <button type="button" class="btn btn-secondary btn-sm" id="river-spline-cancel"
                                     title="Cancel reshaping this river (Escape)" data-i18n="Cancel" data-i18n-attrs="title">Cancel</button>
+                          </div>
+                        </div>
+                        <div class="river-source-controls" id="river-source-controls" hidden>
+                          <div class="river-source-row">
+                            <label for="river-source-kind" data-i18n="Source kind">Source kind</label>
+                            <select id="river-source-kind" title="Choose whether water enters as a point spring, a rain area, or glacier melt" data-i18n-attrs="title">
+                              <option value="spring" data-i18n="Spring">Spring</option>
+                              <option value="rain_area" data-i18n="Rain area">Rain area</option>
+                              <option value="glacier_melt" data-i18n="Glacier melt">Glacier melt</option>
+                            </select>
+                          </div>
+                          <div class="river-source-row">
+                            <label for="river-source-regime" data-i18n="Flow">Flow</label>
+                            <select id="river-source-regime" title="Choose whether this source runs year-round or peaks seasonally" data-i18n-attrs="title">
+                              <option value="perennial" data-i18n="Perennial">Perennial</option>
+                              <option value="seasonal" data-i18n="Seasonal">Seasonal</option>
+                            </select>
+                          </div>
+                          <label for="river-source-strength"><span data-i18n="Source strength">Source strength</span> <output id="river-source-strength-value" for="river-source-strength"></output></label>
+                          <input id="river-source-strength" type="range" min="20" max="2500" step="10" value="300"
+                                 title="Adjust how much water enters the catchment ([ / ])" data-i18n-attrs="title">
+                          <div id="river-source-radius-wrap" hidden>
+                            <label for="river-source-radius"><span data-i18n="Area radius">Area radius</span> <output id="river-source-radius-value" for="river-source-radius"></output></label>
+                            <input id="river-source-radius" type="range" min="40" max="500" step="20" value="160"
+                                   title="Radius of the rain or glacier melt catchment area" data-i18n-attrs="title">
+                          </div>
+                          <label class="sculpt-inline-check" for="river-source-show-all"
+                                 title="Show every staged and saved river source on the map" data-i18n-attrs="title">
+                            <input id="river-source-show-all" type="checkbox" checked>
+                            <span data-i18n="Show all sources">Show all sources</span>
+                          </label>
+                          <p class="river-source-consequences" id="river-source-consequences" role="status" aria-live="polite"></p>
+                          <div class="river-source-row">
+                            <button type="button" class="btn btn-secondary btn-sm" id="river-source-place-center"
+                                    title="Place or focus the river source at the map centre for keyboard positioning" data-i18n="Place on map" data-i18n-attrs="title">Place on map</button>
+                            <button type="button" class="btn btn-primary btn-sm" id="river-source-commit" disabled
+                                    title="Stage this river source as extra catchment water (Enter)" data-i18n="Stage source" data-i18n-attrs="title">Stage source</button>
+                            <button type="button" class="btn btn-secondary btn-sm" id="river-source-cancel" disabled
+                                    title="Clear the active source preview (Escape)" data-i18n="Cancel" data-i18n-attrs="title">Cancel</button>
                           </div>
                         </div>
                         <div class="river-route-fields" id="river-route-source" hidden>
@@ -12120,6 +12160,16 @@
             </div>
             <div class="wc-strip-group" id="world-canvas-strip-water" data-wc-group="water" role="group" aria-label="Water" data-i18n-attrs="aria-label">
               <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-river" id="world-canvas-tool-river" aria-pressed="false" title="River (7): click or drag from source to sea; Enter finishes" data-i18n="River" data-i18n-attrs="title">River</button>
+              <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-source" id="world-canvas-tool-source" aria-pressed="false" title="Source (S): place or drag a river source to trace water live down your terrain" data-i18n="Source" data-i18n-attrs="title">Source <b id="world-canvas-source-count" class="world-canvas-count" hidden></b></button>
+              <select id="world-canvas-source-kind" aria-label="River source kind" title="Choose whether water enters as a spring, a rain area, or glacier melt" data-i18n-attrs="aria-label title" hidden>
+                <option value="spring" data-i18n="Spring">Spring</option>
+                <option value="rain_area" data-i18n="Rain area">Rain area</option>
+                <option value="glacier_melt" data-i18n="Glacier melt">Glacier melt</option>
+              </select>
+              <select id="world-canvas-source-regime" aria-label="River source flow" title="Choose whether this source runs year-round or seasonally" data-i18n-attrs="aria-label title" hidden>
+                <option value="perennial" data-i18n="Perennial">Perennial</option>
+                <option value="seasonal" data-i18n="Seasonal">Seasonal</option>
+              </select>
               <span class="wc-strip-label" data-i18n="Rivers">Rivers</span> <select id="world-canvas-rivers-mode" aria-label="Whose rivers the world gets"
                       title="Kept rivers are held as river lines that cut their valleys; otherwise yours are only a record" data-i18n-attrs="aria-label title">
                 <option value="author" data-i18n="Keep the ones I draw">Keep the ones I draw</option>
@@ -14562,6 +14612,7 @@
   <script src="create-workflow.js" defer></script>
   <script src="create-routing.js" type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="creation-checklist.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
+  <script src="river-source-trace.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="create-presets.js" defer></script>
   <script src="create-generation-controls.js" defer></script>
   <script src="example-world.js" defer></script>

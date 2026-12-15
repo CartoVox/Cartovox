@@ -63,13 +63,14 @@ def bake_edits(edits):
 
 def drawn_geometry(raw):
     from .drawn_rivers import (normalise_rivers, normalise_labels, normalise_realms,
-                               normalise_cities, normalise_roads)
+                               normalise_cities, normalise_roads, normalise_sources)
     if not isinstance(raw, dict):
         return None
     geometry = {key: normaliser(raw.get(key)) for key, normaliser in (
-        ('rivers', normalise_rivers), ('labels', normalise_labels),
-        ('realms', normalise_realms), ('cities', normalise_cities),
-        ('roads', normalise_roads), ('sea_lanes', normalise_roads))}
+        ('rivers', normalise_rivers), ('river_sources', normalise_sources),
+        ('labels', normalise_labels), ('realms', normalise_realms),
+        ('cities', normalise_cities), ('roads', normalise_roads),
+        ('sea_lanes', normalise_roads))}
     # The Outline tool's Exact shape coasts (world/recipe_coasts.py).
     from .recipe_coasts import normalise_coasts, saved_sources, SOURCES
     coasts = normalise_coasts(raw.get('exact_coasts'), int(raw.get('canvas_width') or 0))

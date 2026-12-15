@@ -74,8 +74,10 @@ def test_registries_are_unique_governed_and_match_examples():
     # names (biome-names, ca504a5d8) 71. Detail sections (detail-sections) 72.
     # A ruined or recovering home (home-fate) 73.
     # Picking a generated river as an editable spline (river-pick, RV2b) 74.
-    assert len(world_patterns) == len(set(world_patterns)) == 74
+    # Live river-source tracing (river-source-trace, RV3) 75.
+    assert len(world_patterns) == len(set(world_patterns)) == 75
     assert "/api/worlds/{world_id}/river-pick" in world_patterns
+    assert "/api/worlds/{world_id}/river-source-trace" in world_patterns
     assert "/api/worlds/{world_id}/story-canvases" in world_patterns
     assert "/api/worlds/{world_id}/campaign-war" in world_patterns
     assert "/api/worlds/{world_id}/map-sketches" in world_patterns

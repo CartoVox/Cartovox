@@ -762,6 +762,19 @@ def get_river_lines(_world_id: str, world_dir: str, _query: Query,
         return JsonResponse(error_body(exc), 400)
 
 
+def get_river_source_field(_world_id: str, world_dir: str, _query: Query,
+                           _params: Mapping[str, str]) -> JsonResponse:
+    """Compact elevation/hydrology grid snapshot for live JS river-source tracing (RV3)."""
+    from world.river_sources import source_field_snapshot
+
+    try:
+        return JsonResponse(source_field_snapshot(world_dir))
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 def get_waterworks(_world_id: str, world_dir: str, _query: Query,
                    _params: Mapping[str, str]) -> JsonResponse:
     """What the last build made of each canal and dam the author drew: the

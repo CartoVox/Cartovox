@@ -115,6 +115,10 @@
         label: 'River', key: '7',
         hint: 'Enter finishes',
       }),
+      source: Object.freeze({
+        label: 'Source', key: 's',
+        hint: 'Click or drag on land to trace live',
+      }),
       islands: Object.freeze({
         label: 'Islands', key: 'i',
         hint: 'Touching islets merge',
@@ -205,7 +209,7 @@
       raise: 'relief', lower: 'relief', smooth: 'relief', flatten: 'relief', range: 'relief',
       mountains: 'relief', roughen: 'relief',
       forest: 'cover', grassland: 'cover', desert: 'cover', wetland: 'cover', tundra: 'cover',
-      ice: 'cover', biome: 'cover', uncover: 'cover', region: 'cover', river: 'water', realm: 'territory', city: 'territory',
+      ice: 'cover', biome: 'cover', uncover: 'cover', region: 'cover', river: 'water', source: 'water', realm: 'territory', city: 'territory',
       road: 'territory', label: 'annotate',
     });
 

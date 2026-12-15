@@ -820,7 +820,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
         "place-shortlists", "map-measurements", "colour-ramps", "furniture-designs", "furniture-designs/preview", "edits", "sync-safety", "names", "lexicon",
         # The Compendium studios read saved subjects and artwork from the sheet.
         "tokens", "dynasty", "family-tree", "family-tree/gedcom", "tongues/studio", "tongues/font", "tags", "lineages", "arms/more", "arms/more/file",
-        "title-picture", "rebuild-drafts", "story-canvases", "river-lines",
+        "title-picture", "rebuild-drafts", "story-canvases", "river-lines", "river-source-field",
         "manuscript", "manuscript/chapter", "manuscript/history", "manuscript/search",
         "manuscript/text", "manuscript/export", "manuscript/ebook-check", "manuscript/links", "manuscript/glossary",
         "ring-system",
@@ -844,7 +844,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
     "world_actions": frozenset({"map-views", "place-shortlists", "sync-safety", "writing/import", "story-canvases",
                                 "arms/preview", "arms/import", "flags/preview", "flags/import",
                                 "home-fate", "climate-compare", "sculpt-levels", "sculpt-preview", "sculpt-review", "biome-names",
-                                "detail-sections", "lore-import", "checkpoint", "river-pick"}) | NATION_ACTIONS | TRAVEL_ACTIONS
+                                "detail-sections", "lore-import", "checkpoint", "river-pick", "river-source-trace"}) | NATION_ACTIONS | TRAVEL_ACTIONS
     | RENDER_ACTIONS,
     "world_tools": RENDER_TOOLS,
     "jobs": frozenset({"world-setup", "flat-sculpt", "duplicate", "history/run", "render-studio/render"})

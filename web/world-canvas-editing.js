@@ -550,6 +550,7 @@
         const selected = state.selected;
         if (!selected) return false;
         const rows = selected.kind === 'river' ? state.rivers
+          : selected.kind === 'source' ? state.riverSources
           : selected.kind === 'outline' ? state.outlines
             : selected.kind === 'realm' ? state.realms
               : selected.kind === 'city' ? state.cities

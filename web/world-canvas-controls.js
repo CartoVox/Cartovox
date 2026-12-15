@@ -42,6 +42,23 @@
         if (zoomLabel) zoomLabel.textContent = `${Math.round(state.view.zoom * 100)}%`;
         const riversSelect = node('world-canvas-rivers-mode');
         if (riversSelect) riversSelect.value = actions.riversMode();
+        const sourceKind = node('world-canvas-source-kind');
+        const sourceRegime = node('world-canvas-source-regime');
+        const sourceActive = state.tool === 'source';
+        if (sourceKind) {
+          sourceKind.hidden = !sourceActive;
+          sourceKind.value = state.sourceKind || 'spring';
+        }
+        if (sourceRegime) {
+          sourceRegime.hidden = !sourceActive;
+          sourceRegime.value = state.sourceRegime || 'perennial';
+        }
+        const sourceCount = node('world-canvas-source-count');
+        if (sourceCount) {
+          const n = state.riverSources?.length || 0;
+          sourceCount.textContent = n ? String(n) : '';
+          sourceCount.hidden = !n;
+        }
         for (const tool of [...TOOL_IDS, 'pan']) {
           const button = node(`world-canvas-tool-${tool}`);
           if (!button) continue;
@@ -64,8 +81,15 @@
         const note = node('world-canvas-options-note');
         if (note) {
           const button = node(`world-canvas-tool-${state.tool}`);
-          const line = brushed ? '' : (button?.getAttribute?.('data-tip')
+          let line = brushed ? '' : (button?.getAttribute?.('data-tip')
             || button?.getAttribute?.('title') || '');
+          if (state.tool === 'source') {
+            const current = state.activeSource
+              || (state.selected?.kind === 'source' ? state.riverSources?.[state.selected.index] : null);
+            const summary = current?.trace
+              ? globalThis.AtlasRiverSourceTrace?.consequencesText?.(current.trace) : '';
+            if (summary) line = summary;
+          }
           if (note.textContent !== line) note.textContent = line;
           note.hidden = !line;
         }

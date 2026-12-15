@@ -261,6 +261,9 @@ class MapEditor {
     this.selectedRiverLineId = null;
     this.riverLineOutcomes = new Map();
     this._riverLineOutcomeRevision = null;
+    this.riverSourceOutcomes = new Map();
+    this.riverSourceField = null;
+    this._riverSourceFieldRevision = null;
     this.worldRivers = [];
     this._worldRiversRevision = null;
     // What the last build made of each canal and dam (studio_routes waterworks).
@@ -1360,11 +1363,36 @@ class MapEditor {
     this.listen(document.getElementById('river-spline-cancel'), 'click', () => {
       if (this.gesture?.tool === 'river-line') this.cancelGesture(editorText('Cancelled the river line'));
     });
+    for (const id of ['river-source-kind', 'river-source-regime']) {
+      this.listen(document.getElementById(id), 'change', () => {
+        this.renderRiverSourceControls();
+        this.retraceActiveRiverSource();
+      });
+    }
+    for (const id of ['river-source-strength', 'river-source-radius']) {
+      this.listen(document.getElementById(id), 'input', () => {
+        this.renderRiverSourceControls();
+        this.retraceActiveRiverSource();
+      });
+    }
+    this.listen(document.getElementById('river-source-show-all'), 'change', () => {
+      this.refreshImmediatePreview();
+    });
+    this.listen(document.getElementById('river-source-place-center'), 'click', () => {
+      this.placeRiverSourceAtCenter();
+    });
+    this.listen(document.getElementById('river-source-commit'), 'click', () => {
+      this.commitRiverSource();
+    });
+    this.listen(document.getElementById('river-source-cancel'), 'click', () => {
+      if (this.gesture?.riverSource) this.cancelGesture(editorText('Cancelled the river source'));
+    });
     this.listen(window, 'atlas:interface-language-changed', () => {
       if (this.activeTool === 'river-line') {
         this.renderRiverDimensions();
         this.renderRiverChoices();
         this.renderRiverSplineControls();
+        this.renderRiverSourceControls();
         this.renderRiverLineHint();
       }
     });
@@ -1374,6 +1402,7 @@ class MapEditor {
       this.renderRiverLineMode();
       this.renderRiverLineHint();
       if (this.reshapingRiver()) this.loadRiverLineOutcomes({ includeRivers: true });
+      if (this.placingRiverSource()) this.loadRiverSourceField();
       this.refreshImmediatePreview();
     });
   }
@@ -1478,6 +1507,7 @@ class MapEditor {
       this.renderRiverLines();
       this.renderRiverLineHint();
       this.loadRiverLineOutcomes({ includeRivers: true });
+      if (this.placingRiverSource()) this.loadRiverSourceField();
     }
     if (tool === 'lake-suggestions') this.loadLakeSuggestions();
     if (tool === 'plate-motion') this.loadPlateMotions();
@@ -5033,6 +5063,11 @@ class MapEditor {
         this.removeRiverBranchAt(point);
         return;
       }
+      if (this.placingRiverSource()) {
+        this.capturePointer(event);
+        this.startRiverSourceDrag(point);
+        return;
+      }
       if (this.gesture?.tool === 'river-line' && this.gesture.spline) {
         this.capturePointer(event);
         this.pressRiverSpline(event, point);
@@ -5647,6 +5682,24 @@ class MapEditor {
           : this.gesture.tool === 'realm' ? editorText('Cancelled the border') : editorText('Cancelled the polygon'));
       }
       else { this.flashFeedback(this.gestureNarration()); this.refreshImmediatePreview(); }
+    } else if (this.gesture.tool === 'river-line' && this.gesture.riverSource
+        && ['[', ']', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
+      event.preventDefault();
+      if (event.key === '[' || event.key === ']') {
+        const input = document.getElementById('river-source-strength');
+        if (input) {
+          const delta = (event.key === ']' ? 1 : -1) * (event.shiftKey ? 200 : 50);
+          const next = Math.max(Number(input.min || 20), Math.min(Number(input.max || 2500), Number(input.value) + delta));
+          input.value = String(next);
+          this.renderRiverSourceControls();
+          this.retraceActiveRiverSource();
+        }
+      } else {
+        const step = event.shiftKey ? 2.0 : event.altKey ? 0.1 : 0.5;
+        const dLon = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0;
+        const dLat = event.key === 'ArrowUp' ? step : event.key === 'ArrowDown' ? -step : 0;
+        this.nudgeRiverSource(dLon, dLat);
+      }
     } else if (this.gesture.tool === 'river-line' && this.gesture.spline && !event.altKey
         && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
       event.preventDefault();
@@ -5773,6 +5826,10 @@ class MapEditor {
     const key = String(event.key || '').toLowerCase();
     if (this.gesture?.tool === 'river-line' && this.gesture.spline
         && ['s', 'w', '+', '=', '[', ']'].includes(key)) {
+      return true;
+    }
+    if (this.gesture?.tool === 'river-line' && this.gesture.riverSource
+        && ['[', ']'].includes(key)) {
       return true;
     }
     return key === 'b' || (key === 'l' && !event.shiftKey)
@@ -5953,6 +6010,12 @@ class MapEditor {
       ? editorText('{count} point', { count }) : editorText('{count} points', { count }));
     if (gesture.source && gesture.tool === 'river-line') return this.riverRouteHint();
     if (gesture.phase === 'road' && gesture.tool === 'river-line') {
+      if (gesture.riverSource) {
+        const summary = this.riverSourceConsequences(gesture.trace);
+        return summary
+          ? `${summary} — ${editorText('drag or use arrow keys to move, [ / ] for strength, Enter to stage')}`
+          : editorText('Click or drag on land to place a river source.');
+      }
       const count = gesture.points.length;
       const planet = this.currentPlanetRadiusKm() || 6371;
       const evaluated = gesture.spline ? this.riverLineApi()?.evaluateSpline?.(gesture.points) || gesture.points : gesture.points;
@@ -11193,7 +11256,7 @@ class MapEditor {
   riverLines() {
     const api = this.riverLineApi();
     if (!api) return [];
-    const shown = operation => api.isLine(operation) || api.isBranchRemoval(operation);
+    const shown = operation => api.isLine(operation) || api.isBranchRemoval(operation) || api.isSource(operation);
     const pending = (this.pendingEdits.feature_removals || [])
       .map((operation, index) => ({ operation, index, applied: false }))
       .filter(row => shown(row.operation));
@@ -11215,6 +11278,277 @@ class MapEditor {
 
   reshapingRiver() {
     return this.riverLineMode() === 'reshape';
+  }
+
+  placingRiverSource() {
+    return this.riverLineMode() === 'source';
+  }
+
+  riverSourceApi() {
+    return window.AtlasRiverSourceTrace || null;
+  }
+
+  riverSourceSpec(lon, lat, extra = {}) {
+    const kind = document.getElementById('river-source-kind')?.value || 'spring';
+    const regime = document.getElementById('river-source-regime')?.value || 'perennial';
+    const strength = Number(document.getElementById('river-source-strength')?.value || 300);
+    const radius = kind === 'spring' ? 0 : Number(document.getElementById('river-source-radius')?.value || 160);
+    return {
+      lon: Number(Number(lon).toFixed(4)),
+      lat: Number(Number(lat).toFixed(4)),
+      kind,
+      regime,
+      strength_m3s: strength,
+      radius_km: radius,
+      ...extra,
+    };
+  }
+
+  riverSourceConsequences(trace) {
+    const api = this.riverSourceApi();
+    if (!api || !trace) return '';
+    return api.consequencesText(trace, {
+      distance: v => editorDisplayUnit('distance-km', Number(v) || 0, 0),
+      area: v => editorDisplayUnit('area-km2', Number(v) || 0, 0),
+      flow: v => editorDisplayUnit('flow-m3s', Number(v) || 0, 0),
+    });
+  }
+
+  async loadRiverSourceField() {
+    const worldId = this.currentWorldId;
+    if (!worldId) return null;
+    const revision = String(this.appliedRevision || 'legacy');
+    const key = `${worldId}:${revision}`;
+    if (this.riverSourceField && this._riverSourceFieldRevision === key) return this.riverSourceField;
+    const lifecycle = this._lifecycleEpoch;
+    try {
+      const response = await this.request(`/api/worlds/${encodeURIComponent(worldId)}/river-source-field`);
+      const data = await response.json();
+      if (!this.isCurrent(lifecycle) || worldId !== this.currentWorldId || !response.ok) return null;
+      this.riverSourceField = data;
+      this._riverSourceFieldRevision = key;
+      if (this.gesture?.riverSource) this.retraceActiveRiverSource();
+      return data;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async startRiverSourceDrag(point) {
+    if (!this.currentWorldId) {
+      this.flashFeedback(editorText('Open a saved world to place a river source.'));
+      return;
+    }
+    const focused = document.activeElement;
+    if (focused?.closest?.('input, textarea, select')) focused.blur();
+    const field = await this.loadRiverSourceField();
+    if (!field) {
+      this.flashProblem(editorText('Could not read the saved terrain to trace a river source.'));
+      return;
+    }
+    const lon = Number(point.lon.toFixed(4));
+    const lat = Number(point.lat.toFixed(4));
+    const spec = this.riverSourceSpec(lon, lat);
+    const trace = this.riverSourceApi()?.traceRiverSource(field, spec) || null;
+    const replaces = this.gesture?.riverSource ? this.gesture.replaces : null;
+    this.gesture = {
+      tool: 'river-line', phase: 'road', riverSource: true, replaces,
+      lon, lat, spec, trace, points: [{ lon, lat }],
+      press: { mode: 'river-source', moved: false },
+      revision: this.currentRevision(),
+    };
+    this.renderRiverSourceControls();
+    this.refreshImmediatePreview();
+    this.flashFeedback(this.gestureNarration());
+  }
+
+  updateRiverSourceDrag(point) {
+    const gesture = this.gesture;
+    if (!gesture?.riverSource || !this.riverSourceField) return;
+    gesture.lon = Number(point.lon.toFixed(4));
+    gesture.lat = Number(point.lat.toFixed(4));
+    gesture.points = [{ lon: gesture.lon, lat: gesture.lat }];
+    gesture.spec = this.riverSourceSpec(gesture.lon, gesture.lat);
+    gesture.trace = this.riverSourceApi()?.traceRiverSource(this.riverSourceField, gesture.spec) || null;
+    this.pointerCoordinate = point;
+    this.renderRiverSourceControls();
+    this.refreshImmediatePreview();
+    this.flashFeedback(this.gestureNarration());
+  }
+
+  async placeRiverSourceAtCenter() {
+    const field = await this.loadRiverSourceField();
+    if (!field) return;
+    // Find the land cell nearest the centre of the grid so keyboard users always land on solid ground.
+    const w = field.width, h = field.height;
+    let bestLon = 0, bestLat = 0, bestDist = Infinity;
+    for (let r = 0; r < h; r += 1) {
+      for (let c = 0; c < w; c += 1) {
+        if (!field.land[r * w + c]) continue;
+        const d = Math.hypot(r - h * 0.5, c - w * 0.5);
+        if (d < bestDist) {
+          bestDist = d;
+          bestLon = -180 + (c + 0.5) * 360 / w;
+          bestLat = 90 - (r + 0.5) * 180 / h;
+        }
+      }
+    }
+    const lon = this.gesture?.riverSource ? this.gesture.lon : Number(bestLon.toFixed(4));
+    const lat = this.gesture?.riverSource ? this.gesture.lat : Number(bestLat.toFixed(4));
+    const spec = this.riverSourceSpec(lon, lat);
+    const trace = this.riverSourceApi()?.traceRiverSource(field, spec) || null;
+    this.gesture = {
+      tool: 'river-line', phase: 'road', riverSource: true,
+      replaces: this.gesture?.riverSource ? this.gesture.replaces : null,
+      lon, lat, spec, trace, points: [{ lon, lat }],
+      revision: this.currentRevision(),
+    };
+    this.renderRiverSourceControls();
+    this.refreshImmediatePreview();
+    this.flashFeedback(this.gestureNarration());
+  }
+
+  nudgeRiverSource(dLon, dLat) {
+    const gesture = this.gesture;
+    if (!gesture?.riverSource || !this.riverSourceField) return;
+    let lon = ((gesture.lon + dLon + 180) % 360 + 360) % 360 - 180;
+    const lat = Math.max(-89.5, Math.min(89.5, gesture.lat + dLat));
+    gesture.lon = Number(lon.toFixed(4));
+    gesture.lat = Number(lat.toFixed(4));
+    gesture.points = [{ lon: gesture.lon, lat: gesture.lat }];
+    this.retraceActiveRiverSource();
+  }
+
+  retraceActiveRiverSource() {
+    const gesture = this.gesture;
+    if (!gesture?.riverSource || !this.riverSourceField) return;
+    gesture.spec = this.riverSourceSpec(gesture.lon, gesture.lat);
+    gesture.trace = this.riverSourceApi()?.traceRiverSource(this.riverSourceField, gesture.spec) || null;
+    this.renderRiverSourceControls();
+    this.refreshImmediatePreview();
+    this.flashFeedback(this.gestureNarration());
+  }
+
+  commitRiverSource() {
+    const gesture = this.gesture;
+    if (!gesture?.riverSource) return;
+    if (!gesture.trace?.on_land) {
+      this.flashFeedback(editorText('Place the source on land before staging it.'));
+      return;
+    }
+    const spec = this.riverSourceSpec(gesture.lon, gesture.lat);
+    const nameInput = document.getElementById('editor-river-line-name');
+    const customName = String(nameInput?.value || '').trim();
+    const rows = this.riverLines();
+    const replaced = gesture.replaces
+      ? rows.find(row => String(row.operation.id) === gesture.replaces) : null;
+    const kindWord = spec.kind === 'rain_area' ? editorText('Rain area')
+      : spec.kind === 'glacier_melt' ? editorText('Glacier melt') : editorText('Spring');
+    const label = customName || `${kindWord} ${replaced ? rows.indexOf(replaced) + 1 : rows.length + 1}`;
+    const record = {
+      domain: 'hydrology',
+      feature_type: 'river_source',
+      action: 'source',
+      feature_name: label,
+      feature_action_label: `Add river source ${label}`,
+      kind: spec.kind,
+      regime: spec.regime,
+      strength_m3s: spec.strength_m3s,
+      radius_km: spec.radius_km,
+      lon: spec.lon,
+      lat: spec.lat,
+      points: [[spec.lon, spec.lat]],
+      traced_points: (gesture.trace.course_points || []).slice(0, 200),
+      spline_points: (gesture.trace.spline_points || []).slice(0, 300),
+      geometry: { type: 'Point', coordinates: [spec.lon, spec.lat] },
+    };
+    if (customName) record.name = customName;
+    this.gesture = null;
+    let id;
+    if (replaced?.applied) {
+      id = String(replaced.operation.id);
+      this.updateAppliedDraft(this.appliedEdits.map(op => (String(op.id) === id ? { ...op, ...record } : op)),
+        editorText('Changed {label}', { label }));
+    } else {
+      if (replaced) {
+        record.id = replaced.operation.id;
+        this.removePendingOperation('feature_removals', replaced.index);
+      }
+      id = String(this.recordOperation('feature_removals', record).id);
+    }
+    this.selectedRiverLineId = id;
+    if (nameInput) nameInput.value = '';
+    this.updateCursor();
+    this.updateToolControls();
+    this.renderPendingList?.();
+    this.updateEditsBadge();
+    this.renderRiverSourceControls();
+    this.renderRiverLines();
+    this.refreshImmediatePreview();
+    this.flashFeedback(editorText('Staged {label}. Apply adds its water to hydrology and reports how much of the traced course formed.', { label }));
+  }
+
+  async editRiverSource(id) {
+    const row = this.riverLines().find(item => String(item.operation.id) === String(id));
+    if (!row || !this.riverLineApi()?.isSource(row.operation)) return;
+    if (this.activeTool !== 'river-line') this.selectTool('river-line');
+    else if (this.gesture) this.endGesture();
+    const op = row.operation;
+    const mode = document.getElementById('editor-river-line-mode');
+    if (mode) mode.value = 'source';
+    const setVal = (elId, val) => { const el = document.getElementById(elId); if (el && val != null) el.value = String(val); };
+    setVal('river-source-kind', op.kind || 'spring');
+    setVal('river-source-regime', op.regime || 'perennial');
+    setVal('river-source-strength', op.strength_m3s || 300);
+    setVal('river-source-radius', op.radius_km || 160);
+    setVal('editor-river-line-name', op.name || '');
+    this.renderRiverLineMode();
+    const field = await this.loadRiverSourceField();
+    const lon = Number(op.lon ?? op.points?.[0]?.[0] ?? 0);
+    const lat = Number(op.lat ?? op.points?.[0]?.[1] ?? 0);
+    const spec = this.riverSourceSpec(lon, lat);
+    const trace = field ? (this.riverSourceApi()?.traceRiverSource(field, spec) || null) : null;
+    this.gesture = {
+      tool: 'river-line', phase: 'road', riverSource: true,
+      replaces: String(op.id), lon, lat, spec, trace, points: [{ lon, lat }],
+      revision: this.currentRevision(),
+    };
+    this.selectedRiverLineId = String(op.id);
+    this.renderRiverSourceControls();
+    this.refreshImmediatePreview();
+    this.flashFeedback(this.gestureNarration());
+  }
+
+  renderRiverSourceControls() {
+    const panel = document.getElementById('river-source-controls');
+    if (!panel) return;
+    const activeMode = this.placingRiverSource() || Boolean(this.gesture?.riverSource);
+    panel.hidden = !activeMode;
+    if (!activeMode) return;
+    const kind = document.getElementById('river-source-kind')?.value || 'spring';
+    const radiusWrap = document.getElementById('river-source-radius-wrap');
+    if (radiusWrap) radiusWrap.hidden = kind === 'spring';
+    const strengthEl = document.getElementById('river-source-strength');
+    const strengthOut = document.getElementById('river-source-strength-value');
+    if (strengthEl && strengthOut) {
+      strengthOut.textContent = editorDisplayUnit('flow-m3s', Number(strengthEl.value), 0);
+      strengthEl.setAttribute('aria-valuetext', strengthOut.textContent);
+    }
+    const radiusEl = document.getElementById('river-source-radius');
+    const radiusOut = document.getElementById('river-source-radius-value');
+    if (radiusEl && radiusOut) {
+      radiusOut.textContent = editorDisplayUnit('distance-km', Number(radiusEl.value), 0);
+      radiusEl.setAttribute('aria-valuetext', radiusOut.textContent);
+    }
+    const readout = document.getElementById('river-source-consequences');
+    const trace = this.gesture?.riverSource ? this.gesture.trace : null;
+    if (readout) {
+      readout.textContent = trace ? this.riverSourceConsequences(trace) : '';
+    }
+    const commitBtn = document.getElementById('river-source-commit');
+    const cancelBtn = document.getElementById('river-source-cancel');
+    if (commitBtn) commitBtn.disabled = !trace?.on_land;
+    if (cancelBtn) cancelBtn.disabled = !this.gesture?.riverSource;
   }
 
   splineStretchRange(index, length) {
@@ -11599,13 +11933,15 @@ class MapEditor {
     const removing = this.riverLineMode() === 'remove-branch';
     const suggest = this.suggestingRiver();
     const reshape = this.reshapingRiver();
+    const source = this.placingRiverSource();
     document.getElementById('river-route-source').hidden = !suggest;
     document.getElementById('river-route-parent-label').hidden = this.riverLineMode() !== 'suggest-branch';
     const carve = document.getElementById('river-draw-valley');
-    document.getElementById('river-draw-valley-label').hidden = removing || suggest;
-    document.getElementById('river-valley-controls').hidden = removing || (!suggest && !carve.checked);
+    document.getElementById('river-draw-valley-label').hidden = removing || suggest || source;
+    document.getElementById('river-valley-controls').hidden = removing || source || (!suggest && !carve.checked);
     this.renderRiverChoices();
     this.renderRiverSplineControls();
+    this.renderRiverSourceControls();
     this.renderRiverDimensions();
     for (const id of ['editor-river-line-name']) {
       const input = document.getElementById(id);
@@ -11614,7 +11950,7 @@ class MapEditor {
       if (label) label.hidden = removing;
     }
     const keep = document.querySelector('label[for="editor-river-line-keep"]');
-    if (keep) keep.hidden = removing || suggest || carve.checked || reshape;
+    if (keep) keep.hidden = removing || suggest || carve.checked || reshape || source;
   }
 
   /** Take one branch of a river away (world/river_branches.py): the saved
@@ -11745,6 +12081,13 @@ class MapEditor {
       a point every few pixels. True when it took the move. */
   moveRiverLinePress(event, point) {
     const gesture = this.gesture;
+    if (gesture?.riverSource) {
+      if (gesture.press && (event.buttons & 1)) {
+        gesture.press.moved = true;
+        this.updateRiverSourceDrag(point);
+      }
+      return true;
+    }
     const press = gesture?.press;
     if (!press || !(event.buttons & 1)) return false;
     if (!press.moved && Math.hypot(event.clientX - press.x, event.clientY - press.y) < GESTURE_MOVE_PX) {
@@ -11787,6 +12130,10 @@ class MapEditor {
     const press = gesture?.press;
     if (!press) return;
     gesture.press = null;
+    if (gesture.riverSource) {
+      this.renderRiverSourceControls();
+      return;
+    }
     if (press.mode === 'spline-node' || press.mode === 'stretch') {
       this.renderRiverSplineControls();
       if (press.moved) this.scheduleRiverLineCheck();
@@ -11871,6 +12218,10 @@ class MapEditor {
   async finishRiverLine() {
     const gesture = this.gesture;
     if (gesture?.phase !== 'road' || gesture.tool !== 'river-line') return;
+    if (gesture.riverSource) {
+      this.commitRiverSource();
+      return;
+    }
     if (gesture.source && !gesture.routes?.length) return;
     if (gesture.parentId && !this.riverParent(gesture.parentId)) {
       this.endGesture();
@@ -12025,7 +12376,12 @@ class MapEditor {
       extend or take back; Enter saves it in place of the old one. */
   editRiverLine(id) {
     const row = this.riverLines().find(item => String(item.operation.id) === String(id));
-    if (!row || !this.riverLineApi().isLine(row.operation)) return;
+    if (!row) return;
+    if (this.riverLineApi()?.isSource(row.operation)) {
+      this.editRiverSource(id);
+      return;
+    }
+    if (!this.riverLineApi().isLine(row.operation)) return;
     if (this.activeTool !== 'river-line') this.selectTool('river-line');
     else if (this.gesture) this.endGesture();
     const operation = row.operation;
@@ -12088,9 +12444,11 @@ class MapEditor {
     const key = `${worldId}:${revision}`;
     if (!worldId || (this._riverLineOutcomeRevision === key && (!includeRivers || this._worldRiversRevision === key))) return;
     const hasApplied = this.appliedBaseline.some(operation => this.riverLineApi()?.isLine(operation)
-      || this.riverLineApi()?.isBranchRemoval(operation));
+      || this.riverLineApi()?.isBranchRemoval(operation)
+      || this.riverLineApi()?.isSource(operation));
     if (!hasApplied && !includeRivers) {
       this.riverLineOutcomes = new Map();
+      this.riverSourceOutcomes = new Map();
       this._riverLineOutcomeRevision = key;
       this.renderRiverLines();
       return;
@@ -12102,6 +12460,7 @@ class MapEditor {
       if (!this.isCurrent(lifecycle) || worldId !== this.currentWorldId || !response.ok) return;
       const before = this._riverLineOutcomeRevision;
       this.riverLineOutcomes = new Map((data.lines || []).map(row => [String(row.id), row]));
+      this.riverSourceOutcomes = new Map((data.sources || []).map(row => [String(row.id), row]));
       this.worldRivers = Array.isArray(data.rivers) ? data.rivers : [];
       this._riverLineOutcomeRevision = key;
       this._worldRiversRevision = key;
@@ -12308,13 +12667,20 @@ class MapEditor {
       const state = document.createElement('small');
       state.className = 'river-line-state';
       const removal = api.isBranchRemoval(operation);
+      const sourceOp = api.isSource(operation);
+      const sourceResult = sourceOp && row.applied ? this.riverSourceOutcomes?.get(id) : null;
       const keep = this.riverLineKeep(id) ? ` ${editorText('Its valley keeps its saved heights.')}` : '';
       const old = result ? api.replacedText(result, discharge)
         : operation.replaces ? editorText('It replaces the old course of {river}, dashed on the map.',
           { river: api.riverName(operation.replaces.label) }) : '';
       const course = old ? ` ${old}` : '';
       const river = operation.river || 'the river';
-      state.textContent = removal
+      state.textContent = sourceOp
+        ? (!row.applied ? editorText('Waiting to be applied: adds {flow} to hydrology.', { flow: discharge(Number(operation.strength_m3s) || 250) })
+          : operation.enabled === false ? editorText('Switched off: the next rebuild leaves it out.')
+            : sourceResult ? (this.riverSourceApi()?.sourceOutcomeText(sourceResult, discharge) || editorText('Applied.'))
+              : editorText('Changed: the next rebuild applies it.'))
+        : removal
         ? (!row.applied ? editorText('Waiting to be applied: takes this branch of {river} away, dashed on the map.',
           { river: api.riverName(river) })
           : operation.enabled === false ? editorText('Switched off: the next rebuild leaves it out.')
@@ -12329,10 +12695,10 @@ class MapEditor {
       edit.type = 'button';
       edit.className = 'btn btn-ghost btn-sm';
       edit.dataset.riverAction = 'edit';
-      edit.dataset.tip = 'Reshape this river by moving its points on the map.';
-      edit.textContent = editorText('Edit points');
-      edit.dataset.i18n = 'Edit points';
-      edit.setAttribute('aria-label', editorText('Edit the points of {name}', { name }));
+      edit.dataset.tip = sourceOp ? editorText('Move or adjust this river source on the map.') : 'Reshape this river by moving its points on the map.';
+      edit.textContent = sourceOp ? editorText('Move') : editorText('Edit points');
+      edit.dataset.i18n = sourceOp ? 'Move' : 'Edit points';
+      edit.setAttribute('aria-label', sourceOp ? editorText('Move {name}', { name }) : editorText('Edit the points of {name}', { name }));
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'btn btn-ghost btn-sm';
@@ -12389,14 +12755,65 @@ class MapEditor {
         ? `<g class="sculpt-river-old-course">${this.pathMarkup(segments, plate, 'sculpt-river-old-course-path')}</g>`
         : '';
     };
+    const showAllSources = Boolean(document.getElementById('river-source-show-all')?.checked ?? true);
+    const renderSourceTrace = (lon, lat, radiusKm, splinePts, widths, lakes, labelText) => {
+      const parts = [];
+      const pinAt = geometry.latLonToPoint(local, Number(lat), Number(lon));
+      if (pinAt && radiusKm > 0) {
+        const pxPerKm = local.width / Math.max(2 * Math.PI * (this.currentPlanetRadiusKm() || 6371), 100);
+        const rPx = Math.max(6, Math.min(80, radiusKm * pxPerKm));
+        parts.push(`<circle class="sculpt-river-source-ring" cx="${pinAt.x.toFixed(2)}" cy="${pinAt.y.toFixed(2)}" r="${rPx.toFixed(1)}"></circle>`);
+      }
+      if (Array.isArray(lakes)) {
+        for (const lake of lakes) {
+          for (const pt of (lake.points || [])) {
+            const p = geometry.latLonToPoint(local, Number(pt[1]), Number(pt[0]));
+            if (p) parts.push(`<circle class="sculpt-river-source-lake" cx="${p.x.toFixed(2)}" cy="${p.y.toFixed(2)}" r="3.2"></circle>`);
+          }
+        }
+      }
+      if (Array.isArray(splinePts) && splinePts.length >= 2) {
+        const path = this.routePath(splinePts);
+        // Chunk into 5 growing-width bands from headwater to mouth so width visibly grows downstream.
+        const bands = Math.min(5, Math.max(1, Math.floor(path.length / 2)));
+        for (let b = 0; b < bands; b += 1) {
+          const i0 = Math.floor((b * (path.length - 1)) / bands);
+          const i1 = Math.min(path.length - 1, Math.ceil(((b + 1) * (path.length - 1)) / bands));
+          const slice = path.slice(i0, i1 + 1);
+          const segs = this.routeSegments(slice);
+          if (!segs.length) continue;
+          const wIdx = Math.min((widths?.length || 1) - 1, Math.floor(((b + 0.5) / bands) * (widths?.length || 1)));
+          const wPx = widths?.length ? Number(widths[wIdx]) : (1.6 + b * 0.7);
+          parts.push(
+            this.pathMarkup(segs, plate, 'sculpt-river-source-casing').replace('class="sculpt-river-source-casing"', `class="sculpt-river-source-casing" style="stroke-width:${(wPx + 2.2).toFixed(1)}"`)
+            + this.pathMarkup(segs, plate, 'sculpt-river-source-trace').replace('class="sculpt-river-source-trace"', `class="sculpt-river-source-trace" style="stroke-width:${wPx.toFixed(1)}"`)
+          );
+        }
+      }
+      if (pinAt) {
+        parts.push(`<circle class="sculpt-river-source-pin" cx="${pinAt.x.toFixed(2)}" cy="${pinAt.y.toFixed(2)}" r="5"></circle>`);
+        if (labelText) {
+          parts.push(this.pointMark(pinAt, `<text class="sculpt-marker-label sculpt-river-line-label" y="-9">${editorEscapeHtml(labelText)}</text>`));
+        }
+      }
+      return `<g class="sculpt-river-source">${parts.join('')}</g>`;
+    };
     const shown = this.riverLines().filter(row => {
       const id = String(row.operation.id);
       if (gesture?.replaces === id) return false;
+      if (api.isSource(row.operation)) {
+        return showAllSources && (tool || !row.applied || this.selectedRiverLineId === id || this.selectedAppliedEditId === id);
+      }
       return tool || !row.applied || this.selectedRiverLineId === id
         || this.selectedAppliedEditId === id;
     }).map(row => {
       const id = String(row.operation.id);
       const result = row.applied ? this.riverLineOutcome(row.operation) : null;
+      if (api.isSource(row.operation)) {
+        const op = row.operation;
+        return renderSourceTrace(op.lon, op.lat, Number(op.radius_km) || 0,
+          op.spline_points || op.traced_points || [], [], [], this.riverLineName(op));
+      }
       if (api.isBranchRemoval(row.operation)) {
         // The branch taken away, dashed: as the last rebuild read it, or as
         // the saved world showed it when it was staged.
@@ -12414,6 +12831,14 @@ class MapEditor {
     }).join('');
     const drawing = gesture
       ? (() => {
+        if (gesture.riverSource) {
+          const t = gesture.trace;
+          return renderSourceTrace(
+            gesture.lon, gesture.lat, gesture.spec?.radius_km || 0,
+            t?.spline_points || [], t?.widths || [], t?.lakes || [],
+            editorText('River source')
+          ) + this.gestureReadoutMarkup(plate);
+        }
         const rawPoints = [...gesture.points, ...(gesture.current ? [gesture.current] : [])];
         if (gesture.spline) {
           const curve = api.evaluateSpline(gesture.points);

@@ -465,6 +465,73 @@
           selected: state.selected?.kind === 'river' && state.selected.index === index,
         }));
         if (state.activeRiver) drawRiver(ctx, state.activeRiver, { active: true });
+        const drawRiverSource = (source, { selected = false, active = false } = {}) => {
+          const trace = source?.trace;
+          const px = ox + (source.x / state.width) * drawWidth;
+          const py = oy + (source.y / state.height) * drawHeight;
+          ctx.save();
+          if (source.radius_km > 0) {
+            const rPx = Math.max(8, Math.min(72, (source.radius_km / 40000) * drawWidth));
+            ctx.beginPath();
+            ctx.arc(px, py, rPx, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(72, 178, 240, 0.16)';
+            ctx.fill();
+            ctx.setLineDash([4, 3]);
+            ctx.strokeStyle = 'rgba(130, 214, 255, 0.85)';
+            ctx.lineWidth = 1.3;
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+          if (trace?.lakes?.length) {
+            ctx.fillStyle = 'rgba(72, 178, 240, 0.45)';
+            for (const lake of trace.lakes) {
+              for (const pt of (lake.points || [])) {
+                const lx = ox + ((pt[0] + 180) / 360) * drawWidth;
+                const ly = oy + ((90 - pt[1]) / 180) * drawHeight;
+                ctx.beginPath();
+                ctx.arc(lx, ly, 3.0, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+          }
+          const pts = trace?.norm_spline_points || [];
+          if (pts.length >= 2) {
+            const bands = Math.min(5, Math.max(1, Math.floor(pts.length / 2)));
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            for (let b = 0; b < bands; b += 1) {
+              const i0 = Math.floor((b * (pts.length - 1)) / bands);
+              const i1 = Math.min(pts.length - 1, Math.ceil(((b + 1) * (pts.length - 1)) / bands));
+              const wIdx = Math.min((trace.widths?.length || 1) - 1, Math.floor(((b + 0.5) / bands) * (trace.widths?.length || 1)));
+              const wPx = trace.widths?.length ? Number(trace.widths[wIdx]) : (1.6 + b * 0.7);
+              ctx.beginPath();
+              for (let i = i0; i <= i1; i += 1) {
+                const sx = ox + pts[i][0] * drawWidth;
+                const sy = oy + pts[i][1] * drawHeight;
+                if (i === i0) ctx.moveTo(sx, sy);
+                else ctx.lineTo(sx, sy);
+              }
+              ctx.strokeStyle = 'rgba(10, 22, 34, 0.65)';
+              ctx.lineWidth = wPx + 2.0;
+              ctx.stroke();
+              ctx.strokeStyle = selected || active ? '#9ee6ff' : '#4cc3f7';
+              ctx.lineWidth = wPx;
+              ctx.stroke();
+            }
+          }
+          ctx.beginPath();
+          ctx.arc(px, py, selected || active ? 6 : 4.5, 0, Math.PI * 2);
+          ctx.fillStyle = selected || active ? '#f5c451' : '#7dd8ff';
+          ctx.fill();
+          ctx.strokeStyle = '#0d1b2a';
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+          ctx.restore();
+        };
+        (state.riverSources || []).forEach((src, index) => drawRiverSource(src, {
+          selected: state.selected?.kind === 'source' && state.selected.index === index,
+        }));
+        if (state.activeSource) drawRiverSource(state.activeSource, { active: true });
         state.outlines.forEach((outline, index) => drawOutline(ctx, outline, {
           selected: state.selected?.kind === 'outline' && state.selected.index === index }));
         if (state.activeOutline) drawOutline(ctx, state.activeOutline, { active: true });

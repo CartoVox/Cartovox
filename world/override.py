@@ -2081,6 +2081,11 @@ def _simulate_water(ctx, point):
         water.built_deltas = built_deltas
         water.estuary_mouths = estuary_mouths
         water.course_memo = course_memo(ctx)
+        if terrain_import is not None:
+            from .drawn_rivers import drawn_sources_from_recipe
+            recipe_sources = drawn_sources_from_recipe(out_dir)
+            if recipe_sources:
+                water.author_river_sources = recipe_sources
         configure_hydrology_feature_removals(grid, water, feature_removals, include_lake_fills=final)
         if observations is not None:
             lake = observations.lakes != 0
@@ -2420,22 +2425,29 @@ def _simulate_water(ctx, point):
     if terrain_import is not None:
         # How much of each drawn river the solved channels follow, so the
         # author is told rather than left to assume the line is canon.
-        from .drawn_rivers import evaluate_from_recipe
+        from .drawn_rivers import evaluate_from_recipe, evaluate_sources_from_recipe
         drawn_rivers = evaluate_from_recipe(out_dir, hyd,
                                             ground_kept=kept_ground is not None,
                                             edits=feature_removals)
+        drawn_sources = evaluate_sources_from_recipe(out_dir, grid, hyd)
         if author_ground is not None:
             # How the ground was graded under the author's rivers and lakes.
             terrain_import.report["author_river_ground"] = author_ground.report
-        if drawn_rivers is not None or author_ground is not None:
+        if drawn_rivers is not None or drawn_sources is not None or author_ground is not None:
             if drawn_rivers is not None:
                 terrain_import.report["drawn_rivers"] = drawn_rivers
+            if drawn_sources is not None:
+                terrain_import.report["river_sources"] = drawn_sources
             atomic_write_json(os.path.join(out_dir, "terrain_import.json"),
                               terrain_import.report)
         if drawn_rivers is not None:
             step(f"  drawn rivers: {drawn_rivers['followed_count']} of "
                  f"{drawn_rivers['count']} followed by simulated channels "
                  f"({drawn_rivers['followed_share']:.0%} of drawn cells)")
+        if drawn_sources is not None:
+            step(f"  river sources: {drawn_sources['kept_count']} of "
+                 f"{drawn_sources['count']} kept by simulated channels "
+                 f"({drawn_sources['kept_share']:.0%} of traced course)")
     hyd.tides = Tides(
         grid, cfg, elev, land, orbital_state=clim.orbital_state, lake=hyd.lake).run()
     from .built_islands import built_mask, clear_tidal_shore

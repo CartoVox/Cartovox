@@ -221,6 +221,35 @@
           actions.requestDraw();
           return;
         }
+        if (state.tool === 'source') {
+          const hit = actions.sourceAt?.(sx, sy) ?? -1;
+          const field = actions.buildSourceField?.();
+          if (hit >= 0) {
+            state.selected = { kind: 'source', index: hit };
+            const src = state.riverSources[hit];
+            state.drag = {
+              kind: 'source-move', index: hit, startX: sx, startY: sy,
+              originX: src.x, originY: src.y, moved: false, field,
+            };
+          } else {
+            state.selected = null;
+            const kind = state.sourceKind || 'spring';
+            const fresh = {
+              id: `canvas_src_${Date.now()}_${(state.riverSources?.length || 0) + 1}`,
+              x: point[0], y: point[1], kind,
+              regime: state.sourceRegime || 'perennial',
+              strength_m3s: Number(state.sourceStrength || 300),
+              radius_km: kind === 'spring' ? 0 : 160,
+            };
+            actions.traceCanvasSource?.(fresh, field);
+            state.activeSource = fresh;
+            state.drag = { kind: 'source-new', field };
+          }
+          event.preventDefault?.();
+          actions.syncControls?.();
+          actions.requestDraw();
+          return;
+        }
         if (state.tool === 'river') {
           if (state.activeRiver) {
             state.activeRiver.points.push(point);
@@ -484,6 +513,31 @@
           actions.requestDraw();
           return;
         }
+        if (state.drag.kind === 'source-new' && state.activeSource) {
+          state.activeSource.x = state.pointer[0];
+          state.activeSource.y = state.pointer[1];
+          actions.traceCanvasSource?.(state.activeSource, state.drag.field);
+          actions.syncControls?.();
+          actions.requestDraw();
+          return;
+        }
+        if (state.drag.kind === 'source-move') {
+          const src = state.riverSources?.[state.drag.index];
+          if (!src) return;
+          if (!state.drag.moved && Math.hypot(sx - state.drag.startX, sy - state.drag.startY) < 3) return;
+          if (!state.drag.moved) {
+            actions.pushHistory();
+            state.drag.moved = true;
+          }
+          const dx = (sx - state.drag.startX) / state.view.zoom;
+          const dy = (sy - state.drag.startY) / state.view.zoom;
+          src.x = Math.round(wrapX(state.drag.originX + dx, state.width) * 100) / 100;
+          src.y = Math.round(Math.min(state.height, Math.max(0, state.drag.originY + dy)) * 100) / 100;
+          actions.traceCanvasSource?.(src, state.drag.field);
+          actions.syncControls?.();
+          actions.requestDraw();
+          return;
+        }
         if (state.drag.kind === 'city') {
           const city = state.cities[state.drag.index];
           if (!city) return;
@@ -590,6 +644,23 @@
           state.selected = { kind: 'range', index };
           actions.requestDraw();
           return;
+        }
+        if (state.drag?.kind === 'source-new') {
+          const fresh = state.activeSource;
+          state.activeSource = null;
+          if (fresh?.trace?.on_land) {
+            actions.pushHistory();
+            state.riverSources.push(fresh);
+            state.tools.add('source');
+            state.selected = { kind: 'source', index: state.riverSources.length - 1 };
+            actions.scheduleDraft();
+          }
+          actions.syncControls?.();
+          actions.requestDraw();
+        }
+        if (state.drag?.kind === 'source-move') {
+          if (state.drag.moved) actions.scheduleDraft();
+          actions.syncControls?.();
         }
         if (state.drag?.kind === 'label') {
           if (state.drag.moved) actions.scheduleDraft();

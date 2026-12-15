@@ -304,6 +304,103 @@ def evaluate_from_recipe(world_dir: str, hydrology: Any, *,
     return evaluate(rivers, channel)
 
 
+def normalise_sources(raw: Any, limit: int = MAX_RIVERS) -> List[Dict[str, Any]]:
+    """Normalise river sources placed on the Draw canvas (RV3)."""
+    from .river_sources import KINDS, REGIMES
+    if not isinstance(raw, list):
+        return []
+    cleaned: List[Dict[str, Any]] = []
+    for item in raw:
+        if len(cleaned) >= limit or not isinstance(item, Mapping):
+            continue
+        lon, lat = item.get("lon"), item.get("lat")
+        pts = []
+        raw_pts = item.get("points")
+        if isinstance(raw_pts, list):
+            for pt in raw_pts[:120]:
+                pair = _coordinate(pt)
+                if pair is not None:
+                    pts.append([round(pair[0], 4), round(pair[1], 4)])
+        if (lon is None or lat is None) and pts:
+            lon, lat = pts[0][0], pts[0][1]
+        coord = _coordinate([lon, lat]) if lon is not None and lat is not None else None
+        if coord is None:
+            continue
+        traced = []
+        raw_traced = item.get("traced_points")
+        if isinstance(raw_traced, list):
+            for pt in _decimate(raw_traced, 200):
+                pair = _coordinate(pt)
+                if pair is not None:
+                    traced.append([round(pair[0], 4), round(pair[1], 4)])
+        kind = str(item.get("kind") or "spring")
+        if kind not in KINDS:
+            kind = "spring"
+        regime = str(item.get("regime") or "perennial")
+        if regime not in REGIMES:
+            regime = "perennial"
+        try:
+            strength = max(5.0, min(50000.0, float(item.get("strength_m3s") or 250.0)))
+        except (TypeError, ValueError):
+            strength = 250.0
+        try:
+            radius_km = max(0.0, min(2000.0, float(item.get("radius_km") or 0.0)))
+        except (TypeError, ValueError):
+            radius_km = 0.0
+        entry: Dict[str, Any] = {
+            "id": str(item.get("id") or f"canvas_source_{len(cleaned) + 1}"),
+            "domain": "hydrology",
+            "feature_type": "river_source",
+            "action": "source",
+            "kind": kind,
+            "regime": regime,
+            "strength_m3s": round(strength, 1),
+            "radius_km": round(radius_km, 1),
+            "lon": round(coord[0], 4),
+            "lat": round(coord[1], 4),
+            "points": pts or [[round(coord[0], 4), round(coord[1], 4)]],
+        }
+        name = str(item.get("name") or item.get("feature_name") or "").strip()[:80]
+        if name:
+            entry["name"] = name
+            entry["feature_name"] = name
+        if traced:
+            entry["traced_points"] = traced
+        cleaned.append(entry)
+    return cleaned
+
+
+def drawn_sources_from_recipe(world_dir: str) -> List[Dict[str, Any]]:
+    """Read Draw-canvas river sources saved in this world's terrain recipe."""
+    from .manifest import read_json
+    for fname in ("terrain_recipe.json", "terrain_import_report.json", "world_config.json"):
+        data = read_json(os.path.join(world_dir, fname), None)
+        if not isinstance(data, Mapping):
+            continue
+        drawn = (data.get("drawn_canvas")
+                 or (data.get("report") or {}).get("drawn_canvas")
+                 or (data.get("terrain") or {}).get("drawn"))
+        if isinstance(drawn, Mapping) and drawn.get("river_sources"):
+            return normalise_sources(drawn.get("river_sources"))
+    return []
+
+
+def evaluate_sources_from_recipe(world_dir: str, grid: Any, hydrology: Any) -> Dict[str, Any] | None:
+    """Evaluate how much of each Draw-canvas river source's traced course held."""
+    sources = drawn_sources_from_recipe(world_dir)
+    if not sources:
+        return None
+    from .river_sources import evaluate_source_outcome
+    rows = [evaluate_source_outcome(grid, hydrology, src) for src in sources]
+    mean_share = round(sum(r["kept_share"] for r in rows) / max(len(rows), 1), 3)
+    return {
+        "count": len(rows),
+        "kept_count": sum(1 for r in rows if r["status"] == "applied"),
+        "kept_share": mean_share,
+        "sources": rows,
+    }
+
+
 # ---------------------------------------------------------------------------
 # Realms, cities, roads
 # ---------------------------------------------------------------------------

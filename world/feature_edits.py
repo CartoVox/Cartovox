@@ -170,6 +170,13 @@ def configure_hydrology_feature_removals(
     # carries agree with it.
     if lines is not None:
         hydrology.channel_inclusion_mask = lines
+    # River sources (world/river_sources.py, RV3) add extra catchment runoff in
+    # hydrology without forcing any downstream channel line.
+    from .river_sources import is_source
+    sources = [operation for operation in enabled_operations(operations) if is_source(operation)]
+    if sources:
+        existing = list(getattr(hydrology, "author_river_sources", None) or ())
+        hydrology.author_river_sources = [*existing, *sources]
 
 
 def apply_hydrology_feature_removals(
@@ -183,8 +190,10 @@ def apply_hydrology_feature_removals(
     from . import river_branches as branches
     from .river_inclusion import (is_line, replaces_course, report as line_report,
                                   retire_courses)
+    from .river_sources import evaluate_source_outcome, is_source
     reports: list[dict] = []
     lines: list[tuple[int, dict]] = []
+    sources: list[tuple[int, dict]] = []
     exclusion = np.asarray(getattr(
         hydrology, "channel_exclusion_mask",
         np.zeros((grid.h, grid.w), dtype=bool)), dtype=bool).copy()
@@ -195,6 +204,10 @@ def apply_hydrology_feature_removals(
             continue
         if is_line(operation):
             lines.append((len(reports), operation))
+            reports.append({})
+            continue
+        if is_source(operation):
+            sources.append((len(reports), operation))
             reports.append({})
             continue
         if branches.is_removal(operation):
@@ -260,6 +273,8 @@ def apply_hydrology_feature_removals(
             hydrology.trace_rivers()
     for index, operation in lines:
         reports[index] = line_report(grid, hydrology, operation, replaced.get(index))
+    for index, operation in sources:
+        reports[index] = evaluate_source_outcome(grid, hydrology, operation)
     return reports
 
 

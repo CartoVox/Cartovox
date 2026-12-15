@@ -133,6 +133,11 @@
         tools: new Set(),
         starterSeed: null,
         rivers: [],
+        riverSources: [],     // { id, x, y, kind, regime, strength_m3s, radius_km, trace }
+        activeSource: null,   // river source being placed/dragged live
+        sourceKind: 'spring',
+        sourceRegime: 'perennial',
+        sourceStrength: 300,
         labels: [],
         activeRiver: null,    // river being drawn
         outlines: [],         // closed coasts waiting to be filled
@@ -207,6 +212,84 @@
       Object.assign(actions, AtlasWorldCanvasCommands.create(environment));
       Object.assign(actions, AtlasWorldCanvasLifecycle.create(environment));
       Object.assign(actions, AtlasWorldCanvasDrafts.create(environment));
+      actions.buildSourceField = function buildSourceField() {
+        const shown = actions.shownField?.();
+        if (!shown) return null;
+        const w0 = state.width, h0 = state.height;
+        const step = Math.max(1, Math.ceil(w0 / 160));
+        const ws = Math.max(16, Math.floor(w0 / step));
+        const hs = Math.max(8, Math.floor(h0 / step));
+        const elev = new Float32Array(ws * hs);
+        const land = new Uint8Array(ws * hs);
+        const isRiver = new Uint8Array(ws * hs);
+        for (let r = 0; r < hs; r += 1) {
+          const r0 = Math.min(h0 - 1, r * step);
+          for (let c = 0; c < ws; c += 1) {
+            const c0 = Math.min(w0 - 1, c * step);
+            const v = shown[r0 * w0 + c0];
+            const idx = r * ws + c;
+            if (v > SEA_LEVEL) {
+              land[idx] = 1;
+              elev[idx] = ((v - SEA_LEVEL) / Math.max(1 - SEA_LEVEL, 1e-4)) * 5000.0;
+            } else {
+              land[idx] = 0;
+              elev[idx] = ((v - SEA_LEVEL) / Math.max(SEA_LEVEL, 1e-4)) * 4000.0;
+            }
+          }
+        }
+        for (const river of state.rivers || []) {
+          for (const pt of river.points || []) {
+            const cc = Math.max(0, Math.min(ws - 1, Math.floor((pt[0] / w0) * ws)));
+            const rr = Math.max(0, Math.min(hs - 1, Math.floor((pt[1] / h0) * hs)));
+            isRiver[rr * ws + cc] = 1;
+          }
+        }
+        const towns = (state.cities || []).map(city => {
+          const cc = Math.max(0, Math.min(ws - 1, Math.floor((city.x / w0) * ws)));
+          const rr = Math.max(0, Math.min(hs - 1, Math.floor((city.y / h0) * hs)));
+          return { cell: rr * ws + cc, name: city.name || '' };
+        });
+        return {
+          width: ws, height: hs,
+          cell_km: Math.round((40000 / Math.max(ws, 1)) * 10) / 10,
+          wraps_x: Boolean(state.wrapEdges),
+          seed: Number(state.starterSeed || 1),
+          elevation: elev, land, is_river: isRiver, towns,
+        };
+      };
+      actions.traceCanvasSource = function traceCanvasSource(source, cachedField = null) {
+        const tracer = win?.AtlasRiverSourceTrace || globalThis.AtlasRiverSourceTrace;
+        if (!tracer || !source) return null;
+        const field = cachedField || actions.buildSourceField();
+        if (!field) return null;
+        const col = Math.max(0, Math.min(field.width - 1, Math.floor((source.x / state.width) * field.width)));
+        const row = Math.max(0, Math.min(field.height - 1, Math.floor((source.y / state.height) * field.height)));
+        const trace = tracer.traceRiverSource(field, {
+          col, row,
+          kind: source.kind || 'spring',
+          regime: source.regime || 'perennial',
+          strength_m3s: Number(source.strength_m3s || 300),
+          radius_km: source.kind === 'spring' ? 0 : Number(source.radius_km || 160),
+        });
+        source.trace = trace;
+        return trace;
+      };
+      actions.retraceCanvasSources = function retraceCanvasSources() {
+        if (!(state.riverSources?.length || state.activeSource)) return;
+        const field = actions.buildSourceField();
+        if (!field) return;
+        for (const src of state.riverSources || []) actions.traceCanvasSource(src, field);
+        if (state.activeSource) actions.traceCanvasSource(state.activeSource, field);
+      };
+      actions.sourceAt = function sourceAt(sx, sy) {
+        for (let i = (state.riverSources?.length || 0) - 1; i >= 0; i -= 1) {
+          const src = state.riverSources[i];
+          const px = state.view.x + src.x * state.view.zoom;
+          const py = state.view.y + src.y * state.view.zoom;
+          if (Math.hypot(sx - px, sy - py) <= 14) return i;
+        }
+        return -1;
+      };
       session.coastline = context.coastlineDetection?.create({
         document: doc, Image: ImageClass, createCanvas, AbortController: context.AbortController,
         fetch: (...args) => context.fetch(...args),

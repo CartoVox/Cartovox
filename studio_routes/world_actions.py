@@ -1351,6 +1351,14 @@ def post_river_pick(_world_id: str, world_dir: str, body: Body,
         expected_revision=body.get("active_revision")))
 
 
+def post_river_source_trace(_world_id: str, world_dir: str, body: Body,
+                            _context: Context) -> JsonResponse:
+    """Trace a river source over the saved world's elevation (world/river_sources.py, RV3)."""
+    from world.river_sources import trace_on_world
+
+    return _feature_operation(lambda: trace_on_world(world_dir, body))
+
+
 def post_lake_suggestions(_world_id: str, world_dir: str, body: Body,
                           _context: Context) -> JsonResponse:
     from world.lake_suggestions import survey
@@ -2069,6 +2077,8 @@ WORLD_ACTION_ROUTES = (
                  "river-branch-check", post_river_branch_check),
     _world_route("/api/worlds/{world_id}/river-pick",
                  "river-pick", post_river_pick),
+    _world_route("/api/worlds/{world_id}/river-source-trace",
+                 "river-source-trace", post_river_source_trace),
     _world_route("/api/worlds/{world_id}/lake-suggestions",
                  "lake-suggestions", post_lake_suggestions),
     _world_route("/api/worlds/{world_id}/sculpt-levels", "sculpt-levels",

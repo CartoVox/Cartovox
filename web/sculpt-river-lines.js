@@ -78,14 +78,24 @@
       && operation.feature_type === 'river' && operation.action === 'remove_branch');
   }
 
+  /** A river source catchment input (world/river_sources.py, RV3). */
+  function isSource(operation) {
+    return Boolean(operation && operation.domain === 'hydrology'
+      && operation.feature_type === 'river_source' && operation.action === 'source');
+  }
+
   /** What the tool's Action menu does: draw a line, reshape an existing
-      river spline, add a branch, take a branch away, or suggest downhill routes. */
-  const MODES = Object.freeze(['line', 'reshape', 'add-branch', 'remove-branch', 'suggest', 'suggest-branch']);
+      river spline, place a river source, add a branch, take a branch away,
+      or suggest downhill routes. */
+  const MODES = Object.freeze(['line', 'reshape', 'source', 'add-branch', 'remove-branch', 'suggest', 'suggest-branch']);
 
   /** The hint for an action before anything is drawn. */
   function modeText(mode) {
     if (mode === 'reshape') {
       return t('Click any river on the map or choose one from the list to edit its spline and nodes.');
+    }
+    if (mode === 'source') {
+      return t('Click or drag on land to place a river source and trace its water live down the elevation.');
     }
     if (mode === 'suggest') return t('Click the river source on the map.');
     if (mode === 'suggest-branch') return t('Choose the river to join, then click the tributary source.');
@@ -457,6 +467,7 @@
     BLOCKED_WORDS,
     isLine,
     isBranchRemoval,
+    isSource,
     MODES,
     modeText,
     joinText,

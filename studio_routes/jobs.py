@@ -1235,12 +1235,13 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
     if isinstance(drawn, dict):
         from world.drawn_rivers import (normalise_cities, normalise_labels,
                                         normalise_realms, normalise_rivers,
-                                        normalise_roads)
+                                        normalise_roads, normalise_sources)
         # A blank-canvas drawing is authored relief, not a detected read of
         # somebody's picture. Record that, and how much work went into it,
         # so the dossier can say "drawn by the author" rather than
         # "imported from drawn-world.png".
         rivers = normalise_rivers(drawn.get("rivers"))
+        river_sources = normalise_sources(drawn.get("river_sources"))
         labels = normalise_labels(drawn.get("labels"))
         realms = normalise_realms(drawn.get("realms"))
         cities = normalise_cities(drawn.get("cities"))
@@ -1252,6 +1253,8 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
         exact_coasts = normalise_coasts(drawn.get("exact_coasts"), int(drawn.get("width") or 0))
         source_geometry = {"rivers": rivers, "labels": labels, "realms": realms,
                            "cities": cities, "roads": roads, "sea_lanes": sea_lanes}
+        if river_sources:
+            source_geometry["river_sources"] = river_sources
         if exact_coasts:
             source_geometry["exact_coasts"] = exact_coasts
         geometry = _place_drawn_geometry(source_geometry, preparation)
@@ -1265,6 +1268,7 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
             **({"source_geometry": source_geometry}
                if preparation["report"]["world_completion"]["enabled"] else {}),
             "rivers": rivers,
+            **({"river_sources": river_sources} if river_sources else {}),
             # Whose rivers this world gets. The canvas has already agreed:
             # the surface it exported carries the drawn valleys only when the
             # answer is the author's own.

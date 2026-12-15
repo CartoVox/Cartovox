@@ -771,13 +771,20 @@ def outcomes(world_dir: str) -> Dict[str, Any]:
     report = ((summary.get("feature_edits") or {}).get("hydrology") or []
               if isinstance(summary, Mapping) else [])
     lines = []
+    sources = []
     for row in report:
-        if (not isinstance(row, Mapping) or row.get("feature_type") != "river"
+        if not isinstance(row, Mapping):
+            continue
+        if row.get("feature_type") == "river_source" and row.get("action") == "source":
+            sources.append(dict(row))
+            continue
+        if (row.get("feature_type") != "river"
                 or row.get("action") not in ("draw", "remove_branch")):
             continue
         lines.append({**row, "outcome": outcome(row)})
     return {"active_revision": str(manifest.get("active_revision") or "legacy"),
             "lines": lines,
+            "sources": sources,
             "rivers": list_rivers(world_dir)}
 
 

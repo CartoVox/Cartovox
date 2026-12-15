@@ -436,6 +436,44 @@
 .sculpt-river-line-node.is-stretch {
   fill: var(--dock-warning); stroke: var(--map-scrim-strong); stroke-width: 1.5;
 }
+#editor-toolbar .river-source-controls {
+  display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0;
+}
+#editor-toolbar .river-source-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-width: 0;
+}
+#editor-toolbar .river-source-row > label {
+  flex: 0 0 auto; font-size: var(--text-xs); color: var(--dock-ink-2);
+}
+#editor-toolbar .river-source-row > select {
+  flex: 1 1 110px; min-width: 0;
+}
+#editor-toolbar .river-source-consequences {
+  margin: var(--space-1) 0; padding: var(--space-1) var(--space-2); border-radius: var(--r-sm);
+  border: 1px solid var(--dock-line-strong); background: var(--dock-surface);
+  color: var(--dock-ink); font-size: var(--text-xs); line-height: 1.4;
+}
+#editor-toolbar .river-source-consequences:empty { display: none; }
+.sculpt-river-source-trace {
+  fill: none; stroke: var(--info); stroke-linecap: round; stroke-linejoin: round;
+  vector-effect: non-scaling-stroke; opacity: 0.94;
+}
+.sculpt-river-source-casing {
+  fill: none; stroke: var(--map-scrim-strong); stroke-linecap: round; stroke-linejoin: round;
+  vector-effect: non-scaling-stroke; opacity: 0.72;
+}
+.sculpt-river-source-lake {
+  fill: var(--info); fill-opacity: 0.42; stroke: var(--map-scrim-strong); stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.sculpt-river-source-pin {
+  fill: var(--dock-accent); stroke: var(--map-scrim-strong); stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.sculpt-river-source-ring {
+  fill: var(--info); fill-opacity: 0.14; stroke: var(--info);
+  stroke-dasharray: 4 3; stroke-width: 1.5; vector-effect: non-scaling-stroke;
+}
 .sculpt-river-line-node {
   fill: var(--map-scrim); stroke: var(--info); stroke-width: 1.6; vector-effect: non-scaling-stroke;
 }

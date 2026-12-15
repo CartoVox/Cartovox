@@ -279,6 +279,19 @@
             points: river.points.map(point => [point[0], point[1]]),
             geo: river.points.map(point => canvasToGeo(point[0], point[1], state.width, state.height)),
           })),
+          river_sources: (state.riverSources || []).map(src => {
+            const [lon, lat] = canvasToGeo(src.x, src.y, state.width, state.height);
+            return {
+              id: src.id,
+              kind: src.kind || 'spring',
+              regime: src.regime || 'perennial',
+              strength_m3s: Number(src.strength_m3s) || 300,
+              radius_km: Number(src.radius_km) || 0,
+              x: src.x, y: src.y, lon, lat,
+              points: [[lon, lat]],
+              traced_points: (src.trace?.course_points || []).slice(0, 200),
+            };
+          }),
           // Whose rivers this world gets. The surface above already agrees:
           // it carries the drawn valleys only when the answer is "mine".
           rivers_mode: actions.riversMode(),

@@ -191,6 +191,29 @@
           actions.scheduleDraft();
           actions.syncControls();
         });
+        listen(node('world-canvas-source-kind'), 'change', event => {
+          state.sourceKind = event.target?.value || 'spring';
+          const sel = state.selected?.kind === 'source' ? state.riverSources?.[state.selected.index] : null;
+          if (sel) {
+            sel.kind = state.sourceKind;
+            sel.radius_km = sel.kind === 'spring' ? 0 : (sel.radius_km || 160);
+            actions.traceCanvasSource?.(sel);
+            actions.scheduleDraft();
+          }
+          actions.syncControls();
+          actions.requestDraw();
+        });
+        listen(node('world-canvas-source-regime'), 'change', event => {
+          state.sourceRegime = event.target?.value || 'perennial';
+          const sel = state.selected?.kind === 'source' ? state.riverSources?.[state.selected.index] : null;
+          if (sel) {
+            sel.regime = state.sourceRegime;
+            actions.traceCanvasSource?.(sel);
+            actions.scheduleDraft();
+          }
+          actions.syncControls();
+          actions.requestDraw();
+        });
         listen(node('world-canvas-trace-file'), 'change', event => {
           const file = event.target?.files?.[0];
           if (file) actions.openTraceFile(file);

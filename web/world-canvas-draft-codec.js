@@ -50,6 +50,11 @@
         tools: Array.isArray(extra.tools) ? extra.tools : [],
         starter_seed: Number.isInteger(extra.starterSeed) ? extra.starterSeed : null,
         rivers: normaliseRivers(extra.rivers, width, height),
+        river_sources: Array.isArray(extra.riverSources) ? extra.riverSources.slice(0, 64).map(src => ({
+          id: src.id, x: Number(src.x) || 0, y: Number(src.y) || 0,
+          kind: src.kind || 'spring', regime: src.regime || 'perennial',
+          strength_m3s: Number(src.strength_m3s) || 300, radius_km: Number(src.radius_km) || 0,
+        })) : [],
         rivers_mode: extra.riversMode === 'generated' ? 'generated' : 'author',
         labels: normaliseLabels(extra.labels, width, height),
         outlines: normaliseOutlines(extra.outlines, width, height),
@@ -147,6 +152,12 @@
           ? draft.tools.filter(tool => TOOL_IDS.includes(tool)) : [],
         starterSeed: Number.isInteger(draft.starter_seed) ? draft.starter_seed : null,
         rivers: normaliseRivers(draft.rivers, width, height),
+        riverSources: Array.isArray(draft.river_sources) ? draft.river_sources.slice(0, 64).map(src => ({
+          id: src.id || '', x: Math.max(0, Math.min(width, Number(src.x) || 0)),
+          y: Math.max(0, Math.min(height, Number(src.y) || 0)),
+          kind: src.kind || 'spring', regime: src.regime || 'perennial',
+          strength_m3s: Number(src.strength_m3s) || 300, radius_km: Number(src.radius_km) || 0,
+        })) : [],
         // A draft saved before the choice existed had its rivers carved, so
         // that is the answer it kept.
         riversMode: draft.rivers_mode === 'generated' ? 'generated' : 'author',

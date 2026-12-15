@@ -37,6 +37,10 @@
           height: state.height,
           starterSeed: state.starterSeed,
           rivers: cloneVectors(state.rivers),
+          riverSources: (state.riverSources || []).map(src => ({
+            id: src.id, x: src.x, y: src.y, kind: src.kind, regime: src.regime,
+            strength_m3s: src.strength_m3s, radius_km: src.radius_km,
+          })),
           labels: cloneVectors(state.labels),
           outlines: cloneVectors(state.outlines),
           exactCoasts: cloneVectors(state.exactCoasts || []),
@@ -63,6 +67,8 @@
         state.starterSeed = entry.starterSeed;
         state.activeRange = null;
         state.rivers = cloneVectors(entry.rivers || []);
+        state.riverSources = (entry.riverSources || []).map(src => ({ ...src }));
+        state.activeSource = null;
         state.labels = cloneVectors(entry.labels || []);
         state.outlines = cloneVectors(entry.outlines || []);
         state.exactCoasts = cloneVectors(entry.exactCoasts || []);
@@ -86,6 +92,7 @@
         actions.rebuildRegionMask();
         actions.rebuildSurface();
         actions.rebuildCover();
+        actions.retraceCanvasSources?.();
         actions.requestDraw();
         scheduleDraft();
       }
@@ -285,6 +292,7 @@
               tools: [...state.tools],
               starterSeed: state.starterSeed,
               rivers: whole.rivers,
+              riverSources: whole.riverSources || state.riverSources || [],
               riversMode: actions.riversMode(),
               labels: whole.labels,
               outlines: whole.outlines,
@@ -371,6 +379,8 @@
         state.tools = new Set(draft.tools);
         state.starterSeed = draft.starterSeed;
         state.rivers = draft.rivers;
+        state.riverSources = draft.riverSources || [];
+        state.activeSource = null;
         state.riversMode = draft.riversMode || 'author';
         state.labels = draft.labels;
         state.outlines = draft.outlines || [];
