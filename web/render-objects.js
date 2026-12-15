@@ -730,7 +730,14 @@
         const pattern = svg('pattern', {id: `object-texture-${item.id}`, patternUnits: 'userSpaceOnUse', x: 0, y: 0,
           width: tile, height: tileHeight, patternTransform: sheetToLocal(item)}, defs);
         svg('use', {href: '#editor-art-' + texture.id, transform: `translate(${tile / 2} ${tileHeight / 2}) scale(${tile / 2} ${tileHeight / 2})`}, pattern);
-        ink = fill = `url(#object-texture-${item.id})`;
+        // WebKit rasterises non-scaling strokes in screen space. Sharing
+        // the same pattern with the fill can reuse that tiny stroke tile
+        // over the whole floor. Keep the PNG shared, but not its sampler.
+        const stroke = pattern.cloneNode(true);
+        stroke.id = `object-stroke-${item.id}`;
+        defs.appendChild(stroke);
+        ink = `url(#${stroke.id})`;
+        fill = `url(#${pattern.id})`;
       } else if (texture && item.kind !== 'art') {
         const pattern = svg('pattern', {id: `object-texture-${item.id}`, patternUnits: 'userSpaceOnUse', x: -1, y: -1, width: 2, height: 2}, defs);
         svg('use', {href: '#editor-art-' + texture.id}, pattern);

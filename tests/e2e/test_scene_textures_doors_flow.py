@@ -1,8 +1,11 @@
 """A grass area is drawn with its own tiling texture, a light stops at the
 walls, and deleting a door by hand closes its wall again."""
+import io
 import shutil
 
+import numpy as np
 import pytest
+from PIL import Image
 
 from test_standalone_scene_flow import navigating
 
@@ -68,6 +71,16 @@ def test_textured_area_walled_light_and_a_deleted_door(atlas_page):
     # Four distinct courses per tile. Each still spans two grid squares.
     assert float(pattern.get_attribute('width')) == pytest.approx(4 * 2 * 1000 / columns, rel=1e-3)
     assert pattern.get_attribute('patternTransform').startswith('matrix(')
+
+    # Sample inside cells only. Grid lines, selection and the outline
+    # still have contrast even if WebKit has flattened the entire fill.
+    green = np.asarray(Image.open(io.BytesIO(canvas.screenshot(scale="css"))))[:, :, 1].astype(float)
+    cell = green.shape[1] / columns
+    patches = [green[round((y+.25)*cell):round((y+.75)*cell),
+                     round((x+.25)*cell):round((x+.75)*cell)]
+               for y in range(2, 6) for x in range(12, 16)]
+    grain = np.concatenate([np.diff(patch, axis=1).ravel() for patch in patches])
+    assert np.mean(np.abs(grain)) > .5, "Grass lost its blades between the grid lines"
 
     # A light in the first room is cut to what it can see.
     page.locator('#render-lighting-enabled').evaluate("el => { el.checked = true; el.dispatchEvent(new Event('change', {bubbles: true})); }")
