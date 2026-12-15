@@ -24,6 +24,7 @@
 import {WorkerPool,poolRunner,defaultPoolSize} from './cartovox-city-pool.js';
 import {generateCity,DEADLINE_MS} from './cartovox-city.js';
 import {fieldToDocument,fieldFromSite,fieldFromDocument,SALT_REGIME} from './cartovox-city-terrain.js';
+import {looksLikeTownsmith,importTownsmith} from './cartovox-city-townsmith.js';
 import {listCities,loadCity,createCity,saveCity,citySite} from './cartovox-city-store.js';
 import {namedFeatures,toName,mergeNames,requestNames,rosterNames,tongueFits,headlineFeatures,oldTownCore} from './city-names.js';
 import {districtNames} from './cartovox-city-labels.js';
@@ -1178,6 +1179,42 @@ function startBlank(){
  placeAboutShown();
 }
 
+/** A Town & Terrain save, planned on its own ground as an editable town. */
+async function openTownsmithText(text,fileName){
+ let parsed;
+ try{parsed=JSON.parse(text);}catch{status(t('That file is not a Town & Terrain map.'));return;}
+ if(!looksLikeTownsmith(parsed)){status(t('That file is not a Town & Terrain map.'));return;}
+ const stem=String(fileName||'').replace(/\.json$/i,'').replace(/[_-]+/g,' ').trim();
+ await work(async()=>{
+  status(t('Planning the city…'));
+  const {input,report}=importTownsmith(parsed,{name:stem||undefined});
+  const timer=setTimeout(()=>cancel(t('Planning took longer than two minutes, so it was stopped.')),DEADLINE_MS);
+  try{
+   const doc=await generateCity(input,{runner:poolRunner(engine),
+    onProgress:({stage,done,total})=>{if(stage==='fill')status(t('Filling districts: {done} of {total}',{done,total}));}});
+   engine.trim();
+   state.timings=doc.report.timings_ms;state.storedBytes=null;
+   status(t('Drawing the city…'));
+   await show(doc,{keepHistory:true,historyLabel:t('Open from another app')});
+   node('city-name').value=doc.header.name;
+   node('city-seed').value=String(doc.header.recipe.seed);
+   setPopulation(doc.header.recipe.settlement.population);
+   setTool('select');
+   state.saved=false;
+   status(t('Opened {name}. {kept} kept, {dropped} set aside.',{name:doc.header.name,kept:report.kept.length,dropped:report.dropped.length}));
+  }finally{clearTimeout(timer);}
+ });
+}
+
+/** The Library hands a chosen file across in session storage, then opens this page. */
+async function openStoredTownsmith(){
+ let packed=null;
+ try{packed=JSON.parse(sessionStorage.getItem('cartovox.townsmith.v1')||'null');}catch{packed=null;}
+ sessionStorage.removeItem('cartovox.townsmith.v1');
+ if(!packed?.text){status(t('That file is not a Town & Terrain map.'));return;}
+ await openTownsmithText(packed.text,packed.name);
+}
+
 /** Open a blank sheet to draw coasts, rivers, hills and roads on before the first plan. */
 async function startSketch(){
  // Drawn ground is planned as Blank ground. Opened on a world's settlement, the form
@@ -1892,6 +1929,13 @@ node('city-undo').addEventListener('click',undo);
 node('city-redo').addEventListener('click',redo);
 for(const button of document.querySelectorAll('[data-tool]'))button.addEventListener('click',()=>setTool(button.dataset.tool));
 node('city-sketch').addEventListener('click',startSketch);
+node('city-open-townsmith').addEventListener('click',()=>node('city-townsmith-file').click());
+node('city-townsmith-file').addEventListener('change',async()=>{
+ const file=node('city-townsmith-file').files?.[0];
+ node('city-townsmith-file').value='';
+ if(!file)return;
+ await openTownsmithText(await file.text(),file.name);
+});
 node('city-another').addEventListener('click',()=>{
  if(!state.doc||state.busy||editor.busy)return;
  const {recipe,style}=state.doc.header;
@@ -1992,7 +2036,8 @@ depthCount();
 controls();
 // A direct link can load its document or site while the list is reading.
 const savedList=refreshSaved(params.get('city')||state.placeId);
-if(params.get('discover')&&!state.worldId){
+if(params.get('townsmith')==='1'&&!state.worldId)await openStoredTownsmith();
+else if(params.get('discover')&&!state.worldId){
  const catalogue=await (await fetch('/api/discover')).json();
  const entry=catalogue.entries?.find(row=>row.kind==='city'&&row.id===params.get('discover'));
  if(entry?.recipe.city){

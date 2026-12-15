@@ -114,6 +114,15 @@ function fillLine(grid,line,width,value,into){
  * when dry), its slope, and whether it can be built on (dry and no steeper than the
  * field's BUILDABLE_SLOPE, the field's own `buildable` rule).
  */
+function ringHas(p,ring){
+ let inside=false;
+ for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+  const a=ring[i],b=ring[j];
+  if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+ }
+ return inside;
+}
+
 export function siteGrid(field,{maxCells=GRID_MAX}={}){
  const [x,y,w,h]=field.extent;
  const cell=Math.max(field.cellM,Math.ceil(Math.max(w,h)/maxCells/2)*2);
@@ -133,6 +142,19 @@ export function siteGrid(field,{maxCells=GRID_MAX}={}){
   const gy=(height[Math.min(rows-1,r+1)*cols+c]-height[Math.max(0,r-1)*cols+c])/(cell*((r>0&&r<rows-1)?2:1));
   slope[i]=Det.hypot(gx,gy);
   buildable[i]=!water[i]&&slope[i]<=BUILDABLE_SLOPE?1:0;
+ }
+ // A town edge and keep-clear circles (a Town & Terrain import) are ground the
+ // town does not build on and does not run a street through. The heights stay.
+ if(field.townEdge||field.keepClear?.length){
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+   const i=r*cols+c;
+   if(!buildable[i])continue;
+   const px=x+(c+.5)*cell,py=y+(r+.5)*cell;
+   if(field.townEdge&&!ringHas([px,py],field.townEdge)){buildable[i]=0;continue;}
+   for(const circle of field.keepClear||[]){
+    if(Det.hypot(px-circle.point[0],py-circle.point[1])<=circle.radius_m){buildable[i]=0;break;}
+   }
+  }
  }
  // A salt flat is dry ground the city's roads cross but it never builds on.
  const salt=field.salt?.length?new Uint16Array(grid.n):null;

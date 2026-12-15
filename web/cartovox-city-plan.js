@@ -418,6 +418,7 @@ function flankField(field,recipe,footprint){
   if(rise)height[i]=Math.max(-32768,Math.min(32767,Math.round(height[i]+rise*10)));
  }
  return new TerrainField({cellM,cols,rows,origin:field.origin,height,water:field.water,salt:field.salt,cliffs:field.cliffs,
+  keepClear:field.keepClear,townEdge:field.townEdge,
   provenance:[...field.provenance,{layer:'height',source:'model',basis:'mountain sides rising round an upland town'}]});
 }
 
@@ -438,7 +439,8 @@ function waterReach(body,p){
 function withWater(field,extra){
  if(!extra.length)return field;
  return new TerrainField({cellM:field.cellM,cols:field.cols,rows:field.rows,origin:field.origin,height:field.height,
-  water:[...field.water,...extra],salt:field.salt,cliffs:field.cliffs,provenance:field.provenance});
+  water:[...field.water,...extra],salt:field.salt,cliffs:field.cliffs,provenance:field.provenance,
+  keepClear:field.keepClear,townEdge:field.townEdge});
 }
 
 /* The ground in the document: the edited field's files, marked with the base when there is one. */
@@ -1387,7 +1389,7 @@ export function planCity(raw){
   arterials:{nodes:net.nodes.map(n=>({...n,point:[round2(n.point[0]),round2(n.point[1])]})),edges:network,
    ports:parts.ports.map(p=>({id:p.id,arterial:p.arterial,s:p.s,point:[round2(p.point[0]),round2(p.point[1])],districts:p.districts}))},
   walls:[...net.walls.map(w=>({id:w.id,era:w.era,ring:roundPoints(w.ring),...(w.runs?{runs:w.runs.map(roundPoints)}:{}),gates:w.gates.map(g=>({point:[round2(g.point[0]),round2(g.point[1])],arterial:g.arterial,...(g.curtain?{curtain:g.curtain}:{})})),length_m:w.length_m,demolished:w.demolished,arterial:w.arterial,
-    ...(w.trace==='bastioned'?{trace:'bastioned',bastions:w.bastions,curtains:w.curtains,ravelins:w.ravelins,ditch:w.ditch,glacis:w.glacis}:{}),...(w.kasbah?{kasbah:true,closed:true}:{})})),
+    ...(w.trace==='bastioned'?{trace:'bastioned',bastions:w.bastions,curtains:w.curtains,ravelins:w.ravelins,ditch:w.ditch,glacis:w.glacis}:{}),...(w.kasbah?{kasbah:true,closed:true}:{}),...(w.open?{closed:false}:{})})),
    ...(citadelLayout?.walls||[])],
   ...(citadelLayout?{citadel:citadelLayout.plan}:{}),
   // The high roads' bridges, and those a world road crosses on its way out of the town.

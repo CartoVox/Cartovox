@@ -667,7 +667,7 @@ export function applyTerrainEdits(field,edits){
  const open=water.filter(b=>b.polygon&&(b.kind==='sea'||b.kind==='lake')).map(b=>b.polygon);
  if(open.length)water=water.map(b=>b.centreline&&(b.kind==='river'||b.kind==='canal')?{...b,centreline:endAtShore(b.centreline,open,b.width_m)}:b);
  return new TerrainField({cellM:field.cellM,cols:field.cols,rows:field.rows,origin:field.origin,height,
-  water:water.map(cleanWaterBody),cliffs,provenance});
+  water:water.map(cleanWaterBody),cliffs,provenance,keepClear:field.keepClear,townEdge:field.townEdge});
 }
 
 function insideRing(p,ring){

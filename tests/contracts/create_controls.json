@@ -136,6 +136,7 @@
       "btn-open-celestial-advanced": "NESTED:celestial-designer",
       "btn-open-compare": "MODE:candidates",
       "btn-open-import-export-recipe": "NESTED:brief-tab-advanced",
+      "btn-open-townsmith": "MODE:own",
       "btn-quick-preview": "MODE:build",
       "btn-region-back-to-candidates": "MODE:region",
       "btn-region-back-to-describe": "MODE:region",
@@ -365,6 +366,7 @@
       "settings-search": "NESTED:brief-tab-advanced",
       "terrain-heightfield-file": "MODE:own",
       "terrain-mosaic-files": "MODE:own",
+      "townsmith-library-file": "MODE:own",
       "ui-action:clear-comparison": "NESTED:btn-open-compare"
     },
     "deep-time": {

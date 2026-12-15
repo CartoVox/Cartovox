@@ -81,7 +81,7 @@ export function cleanWaterBody(body){
 export class TerrainField{
  /* `water` is every body the field holds; its salt flats are kept apart in `salt` (and
     may be given there too), so everything that reads `water` reads only wet water. */
- constructor({cellM,cols,rows,origin,height,water=[],salt=[],cliffs=[],provenance=[]}){
+ constructor({cellM,cols,rows,origin,height,water=[],salt=[],cliffs=[],provenance=[],keepClear=[],townEdge=null}){
   if(!(cellM>0&&cellM<=1000))throw Error(t('A terrain cell is 0-1,000 metres.'));
   if(!Number.isInteger(cols)||!Number.isInteger(rows)||cols<1||rows<1||cols>MAX_CELLS||rows>MAX_CELLS)throw Error(t('A terrain grid is 1 to 8,192 cells a side.'));
   if(!(height instanceof Int16Array)||height.length!==cols*rows)throw Error(t('Terrain heights are one int16 per cell.'));
@@ -91,6 +91,11 @@ export class TerrainField{
   this.salt=bodies.filter(body=>body.kind===SALT_KIND);
   this.cliffs=cliffs.map(line=>line.map(p=>[p[0],p[1]]));
   this.provenance=provenance.map(row=>({...row}));
+  // Keep-clear circles and the town edge travel with the field (a Town & Terrain
+  // import). Roads and houses stay out of them; the heights stay editable.
+  this.keepClear=(Array.isArray(keepClear)?keepClear:[]).filter(circle=>Array.isArray(circle?.point)&&circle.point.length>=2&&Number(circle.radius_m)>0)
+   .map(circle=>({point:[circle.point[0],circle.point[1]],radius_m:circle.radius_m}));
+  this.townEdge=Array.isArray(townEdge)&&townEdge.length>=3&&townEdge.every(p=>Array.isArray(p)&&p.length>=2)?townEdge.map(p=>[p[0],p[1]]):null;
   // Boxes first: most points are nowhere near most water.
   this._wetBoxes=this.water.map(body=>body.polygon?boxOf(body.polygon):boxOf(body.centreline,body.width_m/2));
  }
@@ -522,14 +527,16 @@ export function fieldToDocument(field){
  return {
   meta:{cell_m:field.cellM,origin:[...field.origin],cols:field.cols,rows:field.rows,height:'terrain/height.i16.gz',water:'terrain/water.json',provenance:field.provenance},
   height:new Uint8Array(field.height.buffer.slice(field.height.byteOffset,field.height.byteOffset+field.height.byteLength)),
-  water:{format:'cartovox-city-water',version:1,bodies:[...field.water,...field.salt],cliffs:field.cliffs},
+  water:{format:'cartovox-city-water',version:1,bodies:[...field.water,...field.salt],cliffs:field.cliffs,
+   ...(field.keepClear?.length?{keep_clear:field.keepClear}:{}),...(field.townEdge?{town_edge:field.townEdge}:{})},
  };
 }
 export function fieldFromDocument(meta,heightBytes,water){
  const bytes=heightBytes instanceof Uint8Array?heightBytes.slice():new Uint8Array(heightBytes);
  if(bytes.length!==meta.cols*meta.rows*2)throw Error(t('The terrain heights do not match the grid.'));
  return new TerrainField({cellM:meta.cell_m,cols:meta.cols,rows:meta.rows,origin:meta.origin,height:new Int16Array(bytes.buffer),
-  water:water?.bodies||[],cliffs:water?.cliffs||[],provenance:meta.provenance||[]});
+  water:water?.bodies||[],cliffs:water?.cliffs||[],provenance:meta.provenance||[],
+  keepClear:water?.keep_clear||[],townEdge:water?.town_edge||null});
 }
 
 /**

@@ -382,6 +382,19 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
  const roadsOnly=planned?(intent.eras||[]).filter(e=>!e.walled&&e.ringRoad&&
   !wallIntent.some(w=>w.era===e.id)).map(e=>({id:'w-'+e.id,era:e.id,roadOnly:true})):[];
  for(const wall of [...wallIntent,...roadsOnly]){
+  // An open stroke (a Town & Terrain wall) stays a polyline. Closing it would
+  // invent a second wall across the gap between its ends.
+  if(wall.open&&Array.isArray(wall.circuit)&&wall.circuit.length>=2){
+   const ring=wall.circuit.map(p=>[p[0],p[1]]);
+   const id=String(wall.id);
+   const roadId=`ring-${id}`;
+   let length=0;
+   for(let i=1;i<ring.length;i++)length+=Det.hypot(ring[i][0]-ring[i-1][0],ring[i][1]-ring[i-1][1]);
+   lines.push({id:roadId,points:ring,class:'main',width:Math.round(RING_M*scale)+WALL_M,kind:'ring',wall:id});
+   walls.push({id,era:wall.era??null,ring,gates:[],length_m:Math.round(length),demolished:!!wall.demolished,arterial:roadId,open:true,
+    authoredGates:Array.isArray(wall.gates)?wall.gates:null});
+   continue;
+  }
   const k=eras.findIndex(era=>era.id===wall.era);
   let rings=[],thin=[],works=null,kasbahGate=null;
   if(Array.isArray(wall.circuit)&&wall.circuit.length>=3)rings=[wall.circuit.map(p=>[p[0],p[1]])];
@@ -466,6 +479,7 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
    // The way along a wall is a main street's width beside it, not an avenue's.
    paths.forEach((points,k)=>lines.push({id:k?`${roadId}-${k+1}`:roadId,points,class:'main',width:Math.round(RING_M*scale)+WALL_M,kind:'ring',wall:id}));
    walls.push({id,era:wall.era,ring,...(runs?{runs}:{}),gates:[],length_m:Math.round(paths.reduce((sum,p)=>sum+lineLength(p),0)),demolished:!!wall.demolished,arterial:roadId,
+    authoredGates:Array.isArray(wall.gates)?wall.gates:null,
     ...(works?{trace:'bastioned',bastions:works.bastions,curtains:works.curtains,ditch:works.ditch,glacis:works.glacis}:{}),
     ...(wall.circuit==='kasbah'?{kasbah:true,closed:true,...(kasbahGate?{kasbahGate}:{})}:{})});
   });
@@ -487,13 +501,26 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
  // Gates: where a road crosses a wall's line.
  for(const wall of walls){
   if(wall.kasbah)continue;
-  for(const ring of wall.runs||[[...wall.ring,wall.ring[0]]])for(const line of lines){
+  for(const ring of wall.runs||[wall.open?wall.ring:[...wall.ring,wall.ring[0]]])for(const line of lines){
    if(line.kind==='ring'||line.kind==='outline')continue;
    for(let i=1;i<line.points.length;i++)for(let j=1;j<ring.length;j++){
     const hit=crossing(line.points[i-1],line.points[i],ring[j-1],ring[j]);
     if(hit&&!wall.gates.some(g=>Det.hypot(g.point[0]-hit[0],g.point[1]-hit[1])<30))wall.gates.push({point:hit,arterial:line.id});
    }
   }
+ }
+ // A gate the author placed (a Town & Terrain wallGates point) sits on the
+ // nearest stretch of its wall, as well as any gate a road already crosses.
+ for(const wall of walls){
+  if(!Array.isArray(wall.authoredGates))continue;
+  for(const raw of wall.authoredGates){
+   if(!Array.isArray(raw)||raw.length<2||!Number.isFinite(raw[0])||!Number.isFinite(raw[1]))continue;
+   const hit=wall.open?nearestOpen(wall.ring,raw):nearestOn([...wall.ring,wall.ring[0]],raw);
+   const q=[Math.round(hit.q[0]*100)/100,Math.round(hit.q[1]*100)/100];
+   if(wall.gates.some(g=>Det.hypot(g.point[0]-q[0],g.point[1]-q[1])<30))continue;
+   wall.gates.push({point:q,arterial:null});
+  }
+  delete wall.authoredGates;
  }
  // A style's wall stands round the whole built town, so the high roads stop just inside
  // it and the crossing above finds no gate. Carry each high road out to the wall and put
@@ -570,6 +597,16 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
 }
 
 /* The nearest point of a closed ring to p, and how far it is. */
+function nearestOpen(points,p){
+ let best={d:Infinity,q:p};
+ for(let i=1;i<points.length;i++){
+  const a=points[i-1],b=points[i],dx=b[0]-a[0],dy=b[1]-a[1];
+  const t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));
+  const q=[a[0]+dx*t,a[1]+dy*t],d=Det.hypot(p[0]-q[0],p[1]-q[1]);
+  if(d<best.d)best={d,q};
+ }
+ return best;
+}
 function nearestOn(ring,p){
  let best={d:Infinity,q:p};
  for(let i=0;i<ring.length;i++){

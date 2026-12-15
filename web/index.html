@@ -2341,9 +2341,11 @@
                   <button type="button" class="text-btn" id="btn-import-earth-example" data-i18n="Try Earth elevations" data-i18n-attrs="title" title="An offline 1° NOAA elevation example. Review the coastline before building.">Try Earth elevations</button>
                   <button type="button" class="text-btn heightfield-mosaic-btn" id="btn-import-mosaic"
                           title="Parts of one map; overlapping files place themselves" data-i18n="Combine several files" data-i18n-attrs="title">Combine several files</button>
+                  <button type="button" class="text-btn" id="btn-open-townsmith" data-i18n="Open a town from another app" title="A Town &amp; Terrain map opens in the City Builder as an editable town." data-i18n-attrs="title">Open a town from another app</button>
                   <button type="button" class="text-btn" data-open-tracing-drafts data-i18n="Resume tracing" data-i18n-attrs="title" title="Choose a saved tracing to continue working on its coastline.">Resume tracing</button>
                   <button id="btn-clear-heightfield" class="btn btn-danger btn-sm hidden" type="button" data-i18n="Remove imported map">Remove imported map</button>
                 </div>
+                <input id="townsmith-library-file" type="file" accept="application/json,.json" hidden aria-label="Choose a Town &amp; Terrain file" data-i18n-attrs="aria-label">
                 <input id="terrain-mosaic-files" type="file" multiple hidden
                        accept="image/png,image/jpeg,image/tiff,image/webp,image/bmp,image/gif"
                        aria-label="Choose the map files to combine" data-i18n-attrs="aria-label">
@@ -14450,6 +14452,7 @@
   <script src="workspace-profiles.js" defer></script>
   <script src="system-profile.js" defer type="application/x-cartovox-workspace" data-workspace-asset="settings"></script>
   <script src="interface-language.js" defer></script>
+  <script src="townsmith-library.js" defer></script>
   <script src="job-costs.js" defer></script>
   <script src="memory-allowance.js" defer type="application/x-cartovox-workspace" data-workspace-asset="settings"></script>
   <script src="build-resources.js" defer type="application/x-cartovox-workspace" data-workspace-asset="settings"></script>

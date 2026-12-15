@@ -68,6 +68,7 @@
 .city-builder fieldset { display: grid; gap: var(--space-3); margin: 0; min-width: 0; }
 .city-builder label { display: grid; gap: var(--space-1); }
 .city-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+#city-open-townsmith { white-space: normal; text-align: start; height: auto; max-width: 100%; }
 .city-builder h2 { margin-top: var(--space-3); }
 .city-builder h3 { margin: 0 0 var(--space-1); overflow-wrap: anywhere; }
 .city-status { margin: 0; color: var(--ink-2); line-height: 1.5; overflow-wrap: anywhere; }
