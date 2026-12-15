@@ -490,7 +490,7 @@ def test_painted_cover_and_sea_materials_reach_the_shared_art_ops():
     run(WATER + """
 const {paintGround}=await import('./web/cartovox-city-art-ground.js');
 const {site}=await import('./web/cartovox-city-sites.js');
-for(const [brush,sea] of [['forest','ice'],['marsh','lava']]){
+for(const [brush,sea] of [['forest','ice'],['marsh','lava'],['farm','ice']]){
  const base=terrain.flatField({extent:[-500,-500,1000,1000],cellM:5});
  const terrainEdits=site('coast',{extentM:1000,sea}).terrainEdits;
  const field=edit.applyTerrainEdits(base,terrainEdits);
@@ -499,6 +499,7 @@ for(const [brush,sea] of [['forest','ice'],['marsh','lava']]){
  const plain=draw();
  terrainEdits.push({op:'stroke',brush,radius:60,line:[[-100,-100],[100,-100]],hardness:.5,strength:1,seed:42});
  const art=draw();
+ if(brush==='farm')assert.ok(art.some(op=>op.role==='furrows'&&op.source.segments.length));
  assert.ok(art.length>plain.length);
  assert.ok(art.some(op=>op.legend==='water'&&op.fill));
  assert.ok(art.some(op=>op.texture==='water.'+sea));

@@ -429,7 +429,7 @@ function eachCell(field,box,fn){
 
 // Sampling distance belongs to the sheet, never the screen. Residual
 // distance carries across events, so coalescing a straight drag is neutral.
-export const BRUSHES=['raise','lower','smooth','roughen','flatten','land','water','forest','river','marsh'];
+export const BRUSHES=['raise','lower','smooth','roughen','flatten','land','water','forest','river','marsh','farm'];
 export function groundStroke(start,radius){
  const step=Math.max(1,radius/3);
  const snap=p=>p.map(v=>Math.round(v*10)/10);
@@ -479,7 +479,7 @@ export function strokeMask(field,edit){
 function paintStroke(ctx,edit,id,water){
  const {field,h,cellM}=ctx,{brush,radius,strength,hardness,line}=edit;
  const coast=edit.coastLock?water.filter(b=>b.kind==='sea'&&b.polygon).flatMap(b=>openKeyholes(b.polygon)):[];
- if(brush==='forest'||brush==='marsh')return water; // drawn by paintGround
+ if(brush==='forest'||brush==='marsh'||brush==='farm')return water; // drawn by paintGround
  if(brush==='river'){
   const width_m=radius*(1+hardness),depth_m=Math.max(.2,6*strength);
   const drawn=line.length===1?[line[0],[line[0][0]+.1,line[0][1]]]:line;

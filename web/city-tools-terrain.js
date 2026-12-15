@@ -49,7 +49,7 @@ function heightRange(field){
 // Preview the sampled ground path, without queuing a city plan or a
 // separate vertex handle for every dab. Only release commits a reground.
 const brushNames={raise:'Raise',lower:'Lower',smooth:'Smooth',roughen:'Roughen',flatten:'Flatten',
- land:'Land',water:'Water',forest:'Forest',river:'River',marsh:'Marsh'};
+ land:'Land',water:'Water',forest:'Forest',river:'River',marsh:'Marsh',farm:'Farms'};
 function brushTool(ctx){
  const {t,settings}=ctx;
  const config=settings.groundBrush??={brush:'raise',radius:50,strength:.6,hardness:.5,coastLock:true};
@@ -58,7 +58,7 @@ function brushTool(ctx){
   if(!hover)return;
   const layer=ctx.overlay.layers.draft;
   const {brush,radius,hardness,strength}=config;
-  const colour=brush==='water'||brush==='river'?'#2685bc':brush==='forest'||brush==='marsh'?'#3f884f':'currentColor';
+  const colour=brush==='water'||brush==='river'?'#2685bc':brush==='farm'||brush==='forest'||brush==='marsh'?'#3f884f':'currentColor';
   const el=(kind,attrs)=>{
    const shape=document.createElementNS('http://www.w3.org/2000/svg',kind);
    for(const [key,value] of Object.entries(attrs))shape.setAttribute(key,value);

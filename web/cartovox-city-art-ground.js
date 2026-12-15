@@ -312,26 +312,36 @@ const ringArea=ring=>{let s=0;for(let i=0;i<ring.length;i++){const a=ring[i],b=r
 // neighbouring tiles and print sinks agree. Never allocate a world mask.
 function groundMaterials(ops,field,style,box,lod,extra){
  for(const edit of extra.header?.intent?.terrainEdits||[]){
-  if(edit.op!=='stroke'||!['forest','marsh'].includes(edit.brush))continue;
-  const forest=edit.brush==='forest',cellM=forest?9:7;
+  if(edit.op!=='stroke'||!['forest','marsh','farm'].includes(edit.brush))continue;
+  const forest=edit.brush==='forest',farm=edit.brush==='farm',cellM=forest?9:7;
   const wear=globalThis.CartoVoxMaterials.variation(forest?'ground.grass':'ground.mud',{seed:edit.seed});
   const origin=box.slice(0,2).map(x=>(Math.floor(x/cellM)-1)*cellM);
   const grid={origin,cellM,cols:Math.ceil((box[2]-origin[0])/cellM)+1,rows:Math.ceil((box[3]-origin[1])/cellM)+1};
   const mask=strokeMask(grid,edit);
   if(!mask)continue;
-  const marks=[];
+  const marks=[],furrows=[];
   for(let i=0;i<mask.weights.length;i++){
    const x=mask.origin[0]+i%mask.cols*cellM,y=mask.origin[1]+Math.floor(i/mask.cols)*cellM;
    const h=hash32(Math.imul(x,65537)^y^edit.seed);
    if((h>>>16)>=65536*edit.strength*mask.weights[i])continue;
    const a=x+cellM*(.17+.66*(h&255)/255),b=y+cellM*(.17+.66*((h>>>8)&255)/255);
    if(!field.cellOf([a,b])||field.isWet([a,b]))continue;
+   if(farm){
+    // Aligned strips across brush dabs and tile boundaries. Each terrace
+    // stops at the water, which is drawn above the fields.
+    marks.push([[x,y],[x+cellM,y],[x+cellM,y+cellM],[x,y+cellM]]);
+    for(const d of [.25,.75])furrows.push(x+d*cellM,y,x+d*cellM,y+cellM);
+    continue;
+   }
    const size=.8+.4*wear.sample(a,b)[2];
    if(forest)marks.push(a,b,(3+(h%20)/10)*size);
    else marks.push(a-3,b,a+3,b,a,b,a-1,b-3*size,a,b,a+2,b-2*size);
   }
   if(!marks.length)continue;
-  if(forest){
+  if(farm){
+   ops.push({layer:LAYERS.fields,kind:'polygons',role:'farm-patch',fill:style.wards.farm||style.lot,source:{rings:marks}});
+   ops.push({layer:LAYERS.fields,kind:'lines',role:'furrows',stroke:style.treeDark,width:1.8,alpha:.55,source:{segments:Float32Array.from(furrows)}});
+  }else if(forest){
    for(const op of treeOps(style,Float32Array.from(marks),null,lod,extra.light,extra.mpp))ops.push({...op,layer:LAYERS.fields});
   }else ops.push({layer:LAYERS.fields,kind:'lines',stroke:mix(style.treeDark,style.waterDeep,.5),width:.9,minPx:.55,source:{segments:Float32Array.from(marks)}});
  }
