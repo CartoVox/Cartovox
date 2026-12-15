@@ -224,11 +224,22 @@ def _snapshot_owners(snapshot, year):
     return labels, values
 
 
-def capture_run(world_dir: str) -> str:
-    """Capture the explicitly accepted run before changing the Chronicle."""
+def verified_state(world_dir: str, run: Mapping[str, Any] | None = None,
+                   eras: Mapping[str, Any] | None = None, labels: Any = None) -> tuple[str, dict, bytes]:
+    """The dated state an accepted run files, checked; nothing is written.
+
+    Returns ``(key, data, encoded)``: the SHA-256 of the canonical bytes, the
+    snapshot and those bytes. The run, its political timeline and its parcel
+    labels default to the world's saved preview (``history_run.json``,
+    ``history_eras.json``, ``history_parcels.npz``); a caller that verified a
+    run of its own (ES-1's trade run) passes them in. Every check
+    :func:`capture_run` made is made here: one key and fingerprint for run and
+    timeline, the current engine, the world's current data, owners at both
+    ends and the saved-state limit.
+    """
     root = Path(world_dir)
-    run = _json(root / "history_run.json")
-    eras = _json(root / "history_eras.json")
+    run = _json(root / "history_run.json") if run is None else run
+    eras = _json(root / "history_eras.json") if eras is None else eras
     if run.get("key") != eras.get("key") or run.get("fingerprint") != eras.get("fingerprint"):
         raise ValueError("The history run and political timeline disagree; rerun history first")
     from .history_engine import ENGINE_VERSION
@@ -237,8 +248,11 @@ def capture_run(world_dir: str) -> str:
     from .history_ground import saved_fingerprint
     if saved_fingerprint(world_dir) != eras.get("fingerprint"):
         raise ValueError("The history run uses older world data; rerun history before accepting it")
-    with np.load(root / "history_parcels.npz", allow_pickle=False) as archive:
-        labels = _parcel_labels(archive["labels"])
+    if labels is None:
+        with np.load(root / "history_parcels.npz", allow_pickle=False) as archive:
+            labels = _parcel_labels(archive["labels"])
+    else:
+        labels = _parcel_labels(labels)
     from .history_parcels import encode_labels
     data = {"schema_version": 2, "run_key": run["key"], "fingerprint": eras["fingerprint"],
             "eras": {key: eras[key] for key in ("start_year", "end_year", "owners", "realms", "towns", "roads")},
@@ -261,12 +275,22 @@ def capture_run(world_dir: str) -> str:
     encoded = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     if len(encoded) > MAX_STATE_BYTES:
         raise ValueError("The accepted history state exceeds the saved-state limit")
-    key = hashlib.sha256(encoded).hexdigest()
-    path = root / STATE_DIR / f"{key}.json"
+    return hashlib.sha256(encoded).hexdigest(), data, encoded
+
+
+def store_state(world_dir: str, key: str, data: Mapping[str, Any]) -> str:
+    """Save a :func:`verified_state` under its key, once; returns the key."""
+    path = Path(world_dir) / STATE_DIR / f"{key}.json"
     if not path.is_file():
         path.parent.mkdir(exist_ok=True)
         atomic_write_json(str(path), data, compact=True)
     return key
+
+
+def capture_run(world_dir: str) -> str:
+    """Capture the explicitly accepted run before changing the Chronicle."""
+    key, data, _encoded = verified_state(world_dir)
+    return store_state(world_dir, key, data)
 
 
 def choices(world_dir: str) -> list[dict]:

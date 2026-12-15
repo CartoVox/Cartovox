@@ -1313,7 +1313,8 @@ def content_revision(path: str) -> str:
 def record_revision(world_dir: str, *, kind: str, label: str = "",
                     resolved_config: Any = None,
                     extra: Optional[Dict[str, Any]] = None,
-                    files: Iterable[str] = AUTHORITATIVE_FILES) -> Dict[str, Any]:
+                    files: Iterable[str] = AUTHORITATIVE_FILES,
+                    housekeeping: bool = True) -> Dict[str, Any]:
     """Capture an immutable, replayable revision of the active world data.
 
     Each file's content is kept once in the store (:func:`store_object`),
@@ -1323,12 +1324,27 @@ def record_revision(world_dir: str, *, kind: str, label: str = "",
     no folder that looks like a revision, only objects nothing names, which
     a later prune removes. Older folders still holding their own copies move
     into the store here, and objects nothing names any more are pruned.
+
+    ``housekeeping=False`` leaves that thinning and pruning to a later
+    :func:`revision_housekeeping`: a publication that may still put the
+    manifest back (world/publication_journal.py) must not first delete a
+    revision folder the manifest it puts back names.
     """
     with _REVISION_LOCK:
         record = _record_revision(world_dir, kind=kind, label=label,
                                   resolved_config=resolved_config,
                                   extra=extra, files=files)
-        # Housekeeping never costs the author the revision just recorded.
+        if housekeeping:
+            revision_housekeeping(world_dir)
+        return record
+
+
+def revision_housekeeping(world_dir: str) -> None:
+    """Thin old automatic edits, move old folders into the store, prune objects.
+
+    Housekeeping never costs the author the revision just recorded.
+    """
+    with _REVISION_LOCK:
         try:
             _thin_edit_revisions(world_dir)
         except (OSError, ValueError):
@@ -1343,7 +1359,6 @@ def record_revision(world_dir: str, *, kind: str, label: str = "",
             prune_revision_objects(world_dir)
         except OSError:
             pass
-        return record
 
 
 def _in_the_store(folder: str) -> bool:

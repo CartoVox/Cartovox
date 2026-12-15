@@ -446,28 +446,29 @@ def _era_title(story: Mapping[str, Any], start: int, end: int, used: set) -> str
     return f"Years {start}–{end}"
 
 
-def apply_to_chronicle(world_dir: str) -> Dict[str, Any]:
-    """File the run's notable events into the canon Chronicle, keeping every author edit."""
-    from .historical_maps import load_historical_map, save_historical_map, update_historical_map
+def merge_run_events(data: Mapping[str, Any], run: Mapping[str, Any], pins_doc: Mapping[str, Any],
+                     old_ids: Any = None, *, era_prefix: str = LIVING_ERA_PREFIX) -> Dict[str, Any]:
+    """The canon Chronicle ``data`` with the run's notable events merged in; writes nothing.
 
-    run = read_json(os.path.join(world_dir, RUN_FILE), None)
-    if not isinstance(run, Mapping):
-        raise FileNotFoundError("This world has no history run yet")
-    pins_doc = load_pins(world_dir)
-    data = load_historical_map(world_dir, branch="canon")
-    active_branch = (read_json(os.path.join(world_dir, "historical_map.json"), {}) or {}).get("active_branch_id")
+    Every author edit is kept: an event the author changed stays as written,
+    in the era of its year or in a kept era of its own, and an event of the
+    last run (``old_ids``, its saved ``{"ids": [...]}``) the author deleted
+    stays deleted. Eras whose ids do not start with ``era_prefix`` are other
+    histories and stay as they are. Returns ``merged`` (the Chronicle to
+    save), ``written`` (the event ids filed), ``dismissed`` (every dismissed
+    id) and ``kept`` (the author edits placed).
+    """
     eras = data["eras"]
     present = {event["id"] for era in eras for event in era.get("events") or []}
     previous: set = set()
-    old_run = read_json(os.path.join(world_dir, "history_chronicle_ids.json"), None)
     # Events of the last run the author deleted from the Chronicle stay deleted.
-    if isinstance(old_run, Mapping):
-        previous |= set(old_run.get("ids") or [])
+    if isinstance(old_ids, Mapping):
+        previous |= set(old_ids.get("ids") or [])
     dismissed = set(pins_doc["dismissed"]) | {item for item in previous if item not in present}
     kept_author: Dict[str, Dict[str, Any]] = {}
     other_eras = []
     for era in eras:
-        if not str(era.get("id") or "").startswith(LIVING_ERA_PREFIX):
+        if not str(era.get("id") or "").startswith(era_prefix):
             other_eras.append(era)
             continue
         for event in era.get("events") or []:
@@ -504,7 +505,7 @@ def apply_to_chronicle(world_dir: str) -> Dict[str, Any]:
         story = era_story([row for row in run["events"] if era_start <= row["year"] <= era_end],
                           run, era_start, era_end)
         new_eras.append({
-            "id": f"{LIVING_ERA_PREFIX}{era_start}", "title": _era_title(story, era_start, era_end, used_titles),
+            "id": f"{era_prefix}{era_start}", "title": _era_title(story, era_start, era_end, used_titles),
             "year_label": f"{era_start}–{era_end}", "start_year": era_start, "end_year": era_end + 1,
             # The era's story; an era with none to tell says where it came from.
             "summary": " ".join(story["lines"]) or untold_era_summary(params["tempo"], len(mine)),
@@ -513,20 +514,40 @@ def apply_to_chronicle(world_dir: str) -> Dict[str, Any]:
     # An author's event whose years this run no longer covers keeps an era of its own.
     leftovers = [event for cid, event in kept_author.items() if cid not in placed_author]
     if leftovers:
-        new_eras.append({"id": f"{LIVING_ERA_PREFIX}kept", "title": "Kept from an earlier history run",
+        new_eras.append({"id": f"{era_prefix}kept", "title": "Kept from an earlier history run",
                          "year_label": "Earlier run", "summary": "Events you edited in an earlier run, kept as written.",
                          "order": order_base + len(new_eras), "events": leftovers[:400]})
     merged = dict(data)
     merged["branch_id"] = "canon"
     merged["eras"] = other_eras + new_eras
     merged["active_era_id"] = new_eras[0]["id"] if new_eras else data.get("active_era_id")
-    from .historical_state import capture_run
+    return {"merged": merged, "written": written, "dismissed": dismissed, "kept": placed_author,
+            "eras": len(new_eras)}
+
+
+def file_verified_run(world_dir: str, run: Mapping[str, Any], state: Any = None, *,
+                      era_prefix: str = LIVING_ERA_PREFIX,
+                      ids_file: str = "history_chronicle_ids.json") -> Dict[str, Any]:
+    """File a run already verified into the canon Chronicle, keeping every author edit.
+
+    ``state`` is :func:`world.historical_state.verified_state`'s
+    ``(key, data, encoded)`` for the run, or None for an older run that has
+    only its event log. Both the ordinary accept (:func:`apply_to_chronicle`)
+    and ES-1's publication (world/publication_journal.py, on its private copy
+    of the world) file through here.
+    """
+    from .historical_maps import load_historical_map, save_historical_map, update_historical_map
+    from .historical_state import store_state
+
+    pins_doc = load_pins(world_dir)
+    data = load_historical_map(world_dir, branch="canon")
+    active_branch = (read_json(os.path.join(world_dir, "historical_map.json"), {}) or {}).get("active_branch_id")
+    old_run = read_json(os.path.join(world_dir, ids_file), None)
+    merge = merge_run_events(data, run, pins_doc, old_run, era_prefix=era_prefix)
+    merged, written, dismissed = merge["merged"], merge["written"], merge["dismissed"]
     # Older imported runs may contain only their event log. Keep that log
     # usable, but never substitute the newest preview for missing past state.
-    try:
-        merged["state_key"] = capture_run(world_dir)
-    except FileNotFoundError:
-        merged["state_key"] = None
+    merged["state_key"] = store_state(world_dir, state[0], state[1]) if state is not None else None
     save_historical_map(world_dir, merged)
     if active_branch and active_branch != "canon":
         try:
@@ -535,11 +556,24 @@ def apply_to_chronicle(world_dir: str) -> Dict[str, Any]:
             pass
     if dismissed != set(pins_doc["dismissed"]):
         save_pins(world_dir, pins_doc["pins"], dismissed=sorted(dismissed))
-    atomic_write_json(os.path.join(world_dir, "history_chronicle_ids.json"), {"ids": sorted(written)})
-    return {"eras": len(new_eras), "events": len(written), "kept_author_edits": len(placed_author),
+    atomic_write_json(os.path.join(world_dir, ids_file), {"ids": sorted(written)})
+    return {"eras": merge["eras"], "events": len(written), "kept_author_edits": len(merge["kept"]),
             "dismissed": len(dismissed), "state_key": merged.get("state_key"),
             "state_note": "Accepted dated map state saved." if merged.get("state_key") else
                           "Events saved; this older run has no complete dated map state."}
+
+
+def apply_to_chronicle(world_dir: str) -> Dict[str, Any]:
+    """File the run's notable events into the canon Chronicle, keeping every author edit."""
+    run = read_json(os.path.join(world_dir, RUN_FILE), None)
+    if not isinstance(run, Mapping):
+        raise FileNotFoundError("This world has no history run yet")
+    from .historical_state import verified_state
+    try:
+        state = verified_state(world_dir)
+    except FileNotFoundError:
+        state = None
+    return file_verified_run(world_dir, run, state)
 
 
 # ---------------------------------------------------------------------------
