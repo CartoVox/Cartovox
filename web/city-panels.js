@@ -18,7 +18,7 @@
  * a million-person city's map keeps moving; nothing here is saved in the city.
  */
 import {EXPORT_LIMITS,illustratedScene,sceneSvg,sheetPixels,sheetStyle,sheetLegendKeys,sheetLabels,sheetOverlay,
- settlementSource,squareBox,scenePercent,sceneSheetMetres} from './city-sheet.js';
+ settlementSource,squareBox,buildingScenePoint,scenePercent,sceneSheetMetres} from './city-sheet.js';
 import {furnitureOps,MARKER_PX} from './cartovox-city-furniture.js';
 import {legendEntries} from './city-view.js';
 import {growthSteps,GrowthMask} from './city-growth.js';
@@ -242,7 +242,7 @@ export function createPanels(ctx){
     const box=[centre[0]-half,centre[1]-half,centre[0]+half,centre[1]+half];
     const label=names()[id]||t('Building');
     const scene=await makeScene(box,`${doc.header.name} · ${label}`);
-    const [x,y]=scenePercent(centre,box,sceneSheetMetres(2*half));
+    const [x,y]=scenePercent(buildingScenePoint(shape.ring,centre),box,sceneSheetMetres(2*half));
     const response=await fetch(`/api/scenes/${encodeURIComponent(scene.id)}/interior`,{method:'POST',headers:{'Content-Type':'application/json','X-Atlas-Session':token()},
      body:JSON.stringify({x,y,document:'composition',storeys:'auto'})});
     const answer=await response.json().catch(()=>({}));

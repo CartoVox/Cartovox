@@ -21,6 +21,7 @@
  * they are asked for.
  */
 import {decodeChunk} from './cartovox-city-doc.js';
+import {pointInRing,distToSegment} from './cartovox-settlement-geom.js';
 import {fieldFromDocument} from './cartovox-city-terrain.js';
 import {countryside,fieldRoads,farmingFor,fieldsShortOf} from './cartovox-city-art-vegetation.js';
 import {mineWorkings,worksFeatures} from './cartovox-city-upland.js';
@@ -373,6 +374,33 @@ export function settlementSource(doc,box,{palette=doc.header.style?.palette||'ad
  const metadata={schema_version:1,generator:{id:'cartovox-native',version:SETTLEMENT_VERSION},coordinate_system:'local_metres_y_down',
   coordinate_units:'metres',look:styleFor(palette).id,cartovox_generator:{recipe:scene.recipe},bounds:scene.bounds,...(city?{city}:{})};
  return {format:'cartovox-settlement-source',version:1,svg,geojson:{type:'FeatureCollection',features:scene.features,metadata}};
+}
+
+/** Step inside sends a click, not a feature id. Test against the same
+ * centimetre-rounded outline the scene receives. The middle of a bent
+ * building's bounding box can be in the street or right on a wall. */
+export function buildingScenePoint(ring,centre){
+ const outline=line(ring);
+ if(pointInRing(centre,outline)&&outline.every((p,i)=>distToSegment(centre,p,outline[(i+1)%outline.length])>.01))return centre;
+
+ // Cross between vertex heights so no corner or horizontal edge lies on
+ // the scan line. Each pair of crossings bounds an interior span.
+ const ys=outline.map(p=>p[1]).sort((a,b)=>a-b);
+ let gap=0,y;
+ for(let i=1;i<ys.length;i++)if(ys[i]-ys[i-1]>gap){
+  gap=ys[i]-ys[i-1];y=(ys[i]+ys[i-1])/2;
+ }
+ const xs=[];
+ for(let i=0,j=outline.length-1;i<outline.length;j=i++){
+  const [x0,y0]=outline[j],[x1,y1]=outline[i];
+  if((y0>y)!==(y1>y))xs.push(x0+(x1-x0)*(y-y0)/(y1-y0));
+ }
+ xs.sort((a,b)=>a-b);
+ let width=0,point=centre;
+ for(let i=1;i<xs.length;i+=2)if(xs[i]-xs[i-1]>width){
+  width=xs[i]-xs[i-1];point=[(xs[i]+xs[i-1])/2,y];
+ }
+ return point;
 }
 
 /**

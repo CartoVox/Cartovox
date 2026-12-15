@@ -63,6 +63,28 @@ out({side,square,points:[[0,0],[-100,40],[95,-60]].map(p=>({p,at:sheet.scenePerc
         assert all(math.isclose(a, b, abs_tol=1e-6) for a, b in zip(back, row['p'])), row
 
 
+def test_step_inside_hits_the_saved_outline_even_when_the_centre_is_in_the_yard():
+    result = run(PANELS + """
+// Saltmere's seven-corner inn, a courtyard, and a centre on a wall.
+const rings=[
+ [[-.91,-118.52],[-4.32,-112.1],[-11.38,-115.85],[-9.41,-119.57],[-30.6,-130.83],[-29.17,-133.53],[-7.98,-122.27]],
+ [[0,0],[16,0],[16,18],[13,18],[13,4],[3,4],[3,18],[0,18]],
+ [[0,0],[12,0],[12,6],[6,6],[6,12],[0,12]],
+];
+const town=await river(4000);
+const features=sheet.cityFeatures(town,extentBox(town.header));
+for(const f of features)if(f.id.includes(':building:'))rings.push(f.geometry.coordinates[0]);
+out(rings.map(ring=>{
+ const centre=[0,1].map(k=>{const a=ring.map(p=>p[k]);return (Math.min(...a)+Math.max(...a))/2;});
+ return {ring,centre,point:sheet.buildingScenePoint(ring,centre)};
+}));
+""")
+    assert len(result) > 300
+    assert not scene_interiors._inside(result[0]['centre'], result[0]['ring'])
+    for row in result:
+        assert scene_interiors._inside(row['point'], row['ring']), row
+
+
 @pytest.mark.parametrize('moat', ['wet', 'dry', 'none'])
 def test_every_castle_style_plans_into_a_city_document_and_a_valid_sheet(moat):
     result = run(PANELS + f"""
