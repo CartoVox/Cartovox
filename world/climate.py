@@ -4391,6 +4391,9 @@ class Climate:
         # reads the surface's heating above its annual level instead.
         monsoon = self._monsoon_latent((land_evaporation or {}).get("season_rain_mm"))
 
+        def boundary_season(si):
+            return (boundary.seasons.get(cfg.seasons[si]) or {}) if crop is not None else {}
+
         def season_monsoon(index):
             return None if monsoon is None else monsoon.get(cfg.seasons[index])
 
@@ -4589,9 +4592,6 @@ class Climate:
         # season workers are handed this thread's probe; without it Cancel is
         # silently a no-op inside every season solved on a worker thread.
         run_check = active_check()
-
-        def boundary_season(si):
-            return (boundary.seasons.get(cfg.seasons[si]) or {}) if crop is not None else {}
 
         def initial_state(si, offset):
             """The air an earlier run left this sample with, if one is given."""
