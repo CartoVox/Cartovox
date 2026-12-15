@@ -478,6 +478,15 @@ function traditionalHouse(lot,streams,culture,fit,origin,u,v,coverage,form,roof)
    ring=[point(-w/2,-d/2),point(w/2,-d/2),point(w/2,.08*d),
     point(.04*w,.08*d),point(.04*w,d/2),point(-w/2,d/2)];
    ranges=[range(0,-.21*d,w,.58*d),range(-.23*w,.29*d,.54*w,.42*d)];
+  }else if(form==='warped'){
+   // Alternate recessed eaves and offset corners. The whole fan remains
+   // inside the fitted rectangle, so its edges cannot cross a party wall.
+   const jitter=draw('form.warp');
+   ring=Array.from({length:8},(_,i)=>{
+    const a=i*Math.PI/4;
+    const r=i%2?.57+.125*jitter():.36+.12*jitter();
+    return point(w*Det.cos(a)*r,d*Det.sin(a)*r);
+   });
   }else if(form==='round-hut'){
    ring=Array.from({length:16},(_,i)=>point(w/2*Det.cos(i*Math.PI/8),d/2*Det.sin(i*Math.PI/8)));
   }

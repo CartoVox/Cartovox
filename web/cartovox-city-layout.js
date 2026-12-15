@@ -10,6 +10,8 @@ export const STREET_PATTERNS={
  contour:'Along the contours',linear:'Along a high street',insulae:'Courtyard blocks',suburb:'Frontage plots',
 };
 export const LAYOUT_FIELDS={
+ buildings:['Building shapes','Choose house footprints. Landmarks keep their own shapes.',
+  {varied:'Varied',long:'Narrow',rect:'Simple', 'round-hut':'Round huts',warped:'Warped',wing:'L-shaped',court:'Courtyards'}],
  roads:['Roads to edge','Number of main roads leaving town where terrain permits. Drawn roads stay.',Object.fromEntries(Array.from({length:13},(_,i)=>[i,String(i)]))],
  inside:['Inside streets','Street pattern inside the walls or in the original town.',STREET_PATTERNS],
  outside:['Outside streets','Street pattern beyond the walls or in later districts of an open town.',STREET_PATTERNS],
@@ -29,10 +31,20 @@ export function validLayout(value){
 
 // Only on first generation. A saved or edited square owns its own outline.
 export function initialLayout({input,intent}){
- const {square}=layoutOf(input.recipe);
+ const {square,buildings}=layoutOf(input.recipe);
+ if(buildings)input={...input,recipe:{...input.recipe,settlement:{...input.recipe.settlement,buildingForms:true}}};
  if(!square||input.state?.districts||input.intent?.plazas?.length)return {input,intent};
  const [main,...rest]=intent.plazas;
  const place=main||{id:'layout-square',point:[0,0],size:70};
  const size=place.size||place.width||70;
  return {input,intent:{...intent,plazas:[{...place,size,width:size,length:size,shape:square},...rest]}};
+}
+
+// A form override changes the footprint alone. Keep the culture's choice of
+// roofs and materials, or use the usual local material on an unstyled plan.
+export function houseTradition(recipe,culture){
+ const {buildings}=layoutOf(recipe);
+ if(!buildings)return culture;
+ const footprints=buildings==='varied'?{rect:.4,long:.2,wing:.2,court:.2}:{[buildings]:1};
+ return {materials:{},...culture,forms:{...culture?.forms,footprints}};
 }

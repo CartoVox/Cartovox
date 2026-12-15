@@ -244,6 +244,7 @@ export function paintBuildings(view,items,style,lod,ctx,mpp=null){
  }
  const art=view.art||(view.art={});
  if(!art.materials)art.materials=chunkMaterials(chunk,ctx);
+ const forms=chunk.extra?.find(([name])=>name==='buildings.form')?.[2];
  const mats=art.materials,full=lod==='full',mode=style.buildings,origin=chunk.origin;
  const kinds=chunk.enums['buildings.kind'],roofs=chunk.enums['buildings.roof'];
  const source=list=>({chunk,cls:'buildings',items:Uint32Array.from(list)});
@@ -322,12 +323,14 @@ export function paintBuildings(view,items,style,lod,ctx,mpp=null){
    const planes=rangePlanes(cx,cy,w,d,u,v,form);
    // The round house has a single circular eave. Shade to its real
    // perimeter in chunk coordinates, never the corners of its range.
-   if(style.forms?.footprints?.['round-hut']&&t.offsets[i+1]-t.offsets[i]===16&&w===d){
-    const at=j=>{const k=2*(t.offsets[i]+j%16);return [t.coords[k],t.coords[k+1]];};
+   const shape=forms&&chunk.enums['buildings.form']?.[forms[i]];
+   if((shape==='round-hut'||shape==='warped')&&form!=='flat'){
+    const count=t.offsets[i+1]-t.offsets[i];
+    const at=j=>{const k=2*(t.offsets[i]+j%count);return [t.coords[k],t.coords[k+1]];};
     planes.ridge=[];
-    planes.planes=Array.from({length:16},(_,j)=>{
+    planes.planes=Array.from({length:count},(_,j)=>{
      const a=at(j),b=at(j+1);
-     return {ring:[a,b,[cx,cy]],dir:[(a[0]+b[0]-2*cx)/w,(a[1]+b[1]-2*cy)/w]};
+     return {ring:[a,b,[cx,cy]],dir:[(a[0]+b[0]-2*cx)/w,(a[1]+b[1]-2*cy)/d]};
     });
    }
    if(!best||w*d>best.area)best={...planes,cx,cy,area:w*d};

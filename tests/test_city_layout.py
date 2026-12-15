@@ -76,3 +76,35 @@ assert.ok(plan.planCity(drawn).layout.arterials.edges.some(e=>e.id==='own'));
 drawn.recipe.settlement.layoutOptions.roads='13';
 assert.throws(()=>plan.planCity(drawn));
 """)
+
+
+def test_house_families_change_the_stored_outlines_and_keep_the_cultural_roofs():
+    run("""
+const {orientedBox}=await import('./web/cartovox-settlement-geom.js');
+for(const [buildings,n] of Object.entries({long:4,rect:4,'round-hut':16,warped:8,wing:6,court:4,varied:0})){
+ const input=inputFor(8000);
+ Object.assign(input.recipe.settlement,{culture:'norse',layoutOptions:{buildings}});
+ const made=await city.generateCity(input);
+ let total=0,match=0,turf=0;
+ const kinds=new Set();
+ for(const bytes of made.chunks.values()){
+  const c=doc.decodeChunk(bytes),t=c.buildings;
+  const forms=c.extra.find(([key])=>key==='buildings.form')?.[2];
+  if(!forms)continue;
+  for(let i=0;i<t.count;i++){
+   total++;
+   if(c.enums['buildings.roof'][t.roof[i]]==='turf')turf++;
+   const form=c.enums['buildings.form'][forms[i]];
+   kinds.add(form);
+   if(form!==buildings)continue;
+   const ring=doc.ringOf(c,'buildings',i);
+   if(ring.length!==n)continue;
+   const box=orientedBox(ring);
+   if(form==='long'&&box.long/box.short<2)continue;
+   match++;
+  }
+ }
+ assert.ok(total>100&&turf>total*.1);
+ if(n)assert.ok(match>total*.88,[buildings,match,total]);else assert.ok(kinds.size>=4);
+}
+""")

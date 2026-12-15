@@ -33,7 +33,7 @@ import {wealthAt} from './cartovox-city-wealth.js';
 import {townWallClearance,wallCircuit} from './cartovox-settlement-outline.js';
 import {siteAbbey} from './cartovox-city-abbey.js';
 import * as Det from './cartovox-settlement-math.js';
-import {layoutOf} from './cartovox-city-layout.js';
+import {layoutOf,houseTradition} from './cartovox-city-layout.js';
 import {architecture,streetGrammar,medinaCourts} from './cartovox-city-styles.js';
 import {intentSquareRing,squareFrontages,pavedFace} from './cartovox-city-squares.js';
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
@@ -2045,7 +2045,7 @@ function fillBounded(spec){
  }
  const lots=blocks.flatMap(b=>b.fringe?[]:subdivideBlock(b,s,{wards,dense,bounded:true}));
  const population=spec.recipe?.settlement?.population||spec.people||1000;
- const culture=!spec.shanty&&architecture(spec.recipe);
+ const culture=!spec.shanty&&houseTradition(spec.recipe,architecture(spec.recipe));
  let buildings=buildingsFor(lots,s,{wards,backhouses:true,culture,look:spec.forms,churchLength:Math.max(18,Math.min(105,12+.85*Math.sqrt(Math.min(population,200000)))),
   forms:!spec.shanty&&!!spec.recipe?.settlement?.buildingForms,medina:spec.recipe?.cityStyle==='walled-medina',flatCourtyard:!!spec.recipe?.settlement?.flatRoofs});
  // A changed form can leave a sliver across a neighbour's party wall: keep the first
