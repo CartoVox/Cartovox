@@ -14,9 +14,13 @@ from world import job_runners, override, candidate_build
 from world.candidate_ground import prepare_ground, ground_frame
 
 
-@pytest.mark.parametrize('kind', ['drawn', 'placed', 'fixed', 'kept'])
+@pytest.mark.parametrize('kind', ['drawn', 'placed', 'fixed', 'kept', 'outline'])
 def test_native_copy_matches_import_build_through_protection(tmp_path, kind):
     upload = _upload(drawn=kind=='drawn', plates=kind=='fixed', heights=kind!='drawn')
+    if kind == 'outline':
+        from tests.test_recipe_coasts import _drawing
+        upload = _upload(drawn=True)
+        upload['drawn']['exact_coasts'] = _drawing()['exact_coasts']
     if kind == 'kept':
         from tests.test_import_outcomes import _heights, _tone, _png, _upload as height_upload
         upload = height_upload(_png(_tone(_heights()[0])), "high.png", kind="heightfield",
@@ -44,6 +48,12 @@ def test_native_copy_matches_import_build_through_protection(tmp_path, kind):
     np.testing.assert_array_equal(preview.terrain_import.coverage, built.terrain_import.coverage)
     if kind == 'placed':
         assert 0 < preview.sheet['covered'] < preview.land.size
+    if kind == 'outline':
+        assert preview.sheet['protected'] == preview.held.sum() > 0
+        assert len(preview.nudges) == len(built.nudges) == 1
+        # The second Sculpt pass recognises an already replayed outline
+        # by its digest, including the edit schema's explicit defaults.
+        assert candidate_build.digest(preview.nudges) == candidate_build.digest(built.nudges)
     assert (preview.tec.plate_guide is not None) == (kind == 'fixed')
     assert preview.sheet['kept'] == (kind == 'kept')
     assert bool(preview.kept_ground) == bool(built.kept_ground)

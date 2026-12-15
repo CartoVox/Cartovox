@@ -51,7 +51,9 @@ def original_coasts(ctx):
     recipe = read_json(str(Path(ctx.out_dir) / 'terrain_import_recipe.json'), {}) or {}
     drawn = recipe.get('drawn_canvas') or {}
     if drawn and recipe_coasts.origin_of(drawn) == recipe_coasts.ORIGIN:
-        return recipe_coasts.coast_operations(drawn, ctx.cfg.radius_km)
+        from .edit_schema import normalise_overrides
+        operations = recipe_coasts.coast_operations(drawn, ctx.cfg.radius_km)
+        return normalise_overrides({'elevation_nudges': operations})['elevation_nudges']
     return []
 
 
