@@ -178,3 +178,20 @@ assert.deepEqual(split.outfalls.map(o=>o.into),source.outfalls.map(o=>o.into));
 assert.ok(ug.sewersFall(split));
 out({});
 """)
+
+
+def test_a_placed_landmark_survives_regenerating_its_district_and_can_still_be_deleted():
+    run("""
+const base=await city.generateCity(inputFor(60000));
+const ward=base.header.plan.districts.find(d=>d.counts.buildings>20);
+const c=doc.decodeChunk(base.chunks.get(ward.id)),point=doc.buildingPlace(c,4).at;
+const site=await commands.apply(base,{type:'add-landmark',point,id:'spire',kind:'cathedral'});
+const {district}=doc.parseFeatureId(site.doc.header.plan.placements.spire);
+const {doc:changed}=await commands.apply(site.doc,{type:'regenerate-district',district});
+const ref=doc.parseFeatureId(changed.header.plan.placements.spire);
+const check=d=>doc.decodeChunk(d.chunks.get(ref.district)).buildings.serial.includes(ref.serial);
+assert.ok(check(changed));
+const {doc:removed}=await commands.apply(changed,{type:'delete',id:'spire'});
+assert.ok(!check(removed));
+out({});
+""")

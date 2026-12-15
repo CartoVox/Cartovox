@@ -651,9 +651,10 @@ export function chunkFrom(district,origin,{streets,blocks,lots,buildings,props=[
   const {anchorSerials,first}=registration,used=new Set();
   const t=chunk.buildings;
   for(const b of buildings)if(b.locked)used.add(b.serial);
+  const fixed=new Set(used);
   let next=first;
   for(let i=0;i<t.count;i++){
-   if(buildings[i]?.locked)continue;
+   if(fixed.has(t.serial[i]))continue;
    const {anchor,at}=buildingPlace(chunk,i);
    const match=anchorSerials.get(anchor)?.find(b=>!used.has(b.serial)&&
     Math.abs(b.at[0]-at[0])<=2&&Math.abs(b.at[1]-at[1])<=2);

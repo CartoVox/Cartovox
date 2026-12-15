@@ -30,7 +30,8 @@ out(await doc.packForSave(generated));
                                 body={**copy.deepcopy(body), 'world_id': world_dir.name, 'place_id': 'C1'})
     assert saved.status == 201, saved.body
     header = saved.body['document']
-    names = city_names(str(world_dir), 'C1', [{'id': 'd1', 'kind': 'district'}])['names']
+    districts = [{'id': d['id'], 'kind': 'district'} for d in header['plan']['districts'] if d.get('boundary')]
+    names = city_names(str(world_dir), 'C1', districts)['names']
     city_document.save('C1', {'document': header, 'base_revision': header['revision'],
                               'names': {'version': 1, 'names': names}}, world_dir=str(world_dir))
     return header, names
@@ -69,7 +70,7 @@ def test_a_saved_city_is_drawn_on_the_world_map_and_shown_in_its_dossier(atlas_p
       `/api/worlds/${state.activeWorldId}/gazetteer/entry?id=cities:C1`)).json())""")
     section = next((s for s in dossier.get('sections') or [] if s and s['id'] == 'city'), None)
     assert section, dossier.get('error')
-    assert any(r['name'] == names['d1'] for r in dossier['related'])
+    assert names and any(r['name'] in names.values() for r in dossier['related'])
     row_html = page.evaluate("""() => AtlasPlaceActions.rowHtml({id: 'C1', name: 'Westhaven', lat: 0, lon: 0},
       {worldId: state.activeWorldId})""")
     assert 'data-place-action="city"' in row_html and 'href="/city-builder.html?' in row_html

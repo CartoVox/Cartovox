@@ -294,7 +294,13 @@ function insideRing(x,y,ring){
  * take a feature)}.
  */
 function relocateLocks(doc,specs,refilled,fixed=()=>false){
- const locks=doc.header.author?.locks||[],out=new Map(),ids=[],receive=new Set();
+ const explicit=new Set(doc.header.author?.locks||[]);
+ const sites=Object.entries(doc.header.plan.placements||{}),placements={};
+ const locks=new Set([...explicit,...sites.map(([,feature])=>feature)]),out=new Map(),ids=[],receive=new Set();
+ const bind=(from,to)=>{
+  if(explicit.has(from))ids.push(to);
+  for(const [site,id] of sites)if(id===from)placements[site]=to;
+ };
  // A district the author locked is kept as it is: it takes in no features.
  const bounded=specs.filter(s=>Array.isArray(s.boundary)&&s.boundary.length>=3&&!fixed(s.district));
  const whole=specs.length===1&&!specs[0].boundary?specs[0].district:null;
@@ -310,7 +316,7 @@ function relocateLocks(doc,specs,refilled,fixed=()=>false){
   const ref=parseFeatureId(lock);
   if(!ref||(ref.cls!=='streets'&&ref.cls!=='buildings')){ids.push(lock);continue;}
   // A district kept as it is keeps its features.
-  if(has.has(ref.district)&&!refilled(ref.district)){ids.push(lock);continue;}
+  if(has.has(ref.district)&&!refilled(ref.district)){bind(lock,lock);continue;}
   byOld.set(ref.district,true);
  }
  for(const old of byOld.keys()){
@@ -321,15 +327,16 @@ function relocateLocks(doc,specs,refilled,fixed=()=>false){
    const to=home(mid,old);
    if(!to)continue;
    const into=out.get(to)||out.set(to,{streets:[],buildings:[]}).get(to);
+   const from=featureId(old,cls,f.serial);
    // Wards have independent serials. Keep both locks when two wards merge.
    while(into[cls].some(other=>other.serial===f.serial))f.serial++;
    into[cls].push(f);
-   ids.push(`${to}:${word}:${f.serial}`);
+   bind(from,`${to}:${word}:${f.serial}`);
    if(!refilled(to))receive.add(to);
   }
  }
  for(const v of out.values()){v.streets.sort((a,b)=>a.serial-b.serial);v.buildings.sort((a,b)=>a.serial-b.serial);}
- return {byDistrict:out,locks:[...new Set(ids)].sort(),receive};
+ return {byDistrict:out,placements,locks:[...new Set(ids)].sort(),receive};
 }
 const authorWith=(author,locks)=>{
  if(!author&&!locks.length)return null;
@@ -403,8 +410,8 @@ function touches(box,ring,pad=0){
  return meets(box,[x0-pad,y0-pad,x1+pad,y1+pad]);
 }
 
-function heldPlan(doc,entry,chunk){
- const keep=lockedFeatures(doc,entry.id)||{streets:[],buildings:[]};
+function heldPlan(doc,entry,chunk,features=lockedFeatures(doc,entry.id)){
+ const keep=features||{streets:[],buildings:[]};
  const t=chunk.streets,seam=chunk.extra.find(([key])=>key==='streets.locked_id')?.[2];
  const used=new Set(keep.streets.map(s=>s.serial));
  for(let i=0;i<t.count;i++){
@@ -522,6 +529,7 @@ async function localPlan(doc,intent,delta,force,runner,onProgress){
   delete placements[id];
   return {id,gone,...(now?{...markShape(now),owner:owner(now.point).id}:{})};
  });
+ for(const id of Object.values(placements))locks.add(id);
  const squares=intent.plazas.map(p=>({...p,ring:intentSquareRing(p)}));
  if(delta.plazas.length||squares.length&&sites.length)plan.squares=squares.map(p=>({...p,
   furniture:squareFurniture(p,{landmarks:intent.landmarks,population:header.population.target})}));
@@ -585,6 +593,10 @@ async function localPlan(doc,intent,delta,force,runner,onProgress){
   chunks.set(p.id,fill.bytes);
  }
  if(sites.length)plan.placements=placements;
+ if(plan.growth){
+  const {growthEntries}=await import('./cartovox-city-growth-view.js');
+  plan.growth.entries=growthEntries(next);
+ }
  header.stats.districts=plan.districts.length;
  refreshTotals(header);
  return next;
@@ -667,7 +679,14 @@ async function replan(doc,command,{runner,onProgress}){
    chunks.set(spec.district,doc.chunks.get(spec.district));
    continue;
   }
-  jobs.push(refill(runner,spec,doc,moved.byDistrict.get(spec.district)||null).then(fill=>{
+  let pins=moved.byDistrict.get(spec.district)||null;
+  // A larger city already had bounded districts. A direct change to
+  // one of them gets the same through streets and serial registration.
+  if(same&&spec.boundary&&before&&intent.districts.some(d=>
+    d.id===spec.district&&!d.polygon&&canonicalJSON(d)!==canonicalJSON(h.intent.districts.find(old=>old.id===d.id)))
+   &&canonicalJSON(spec.boundary)===canonicalJSON(before.boundary))
+   pins=heldPlan(doc,before,decodeChunk(doc.chunks.get(spec.district)),pins);
+  jobs.push(refill(runner,spec,doc,pins).then(fill=>{
    fills[i]=fill;
    onProgress?.({stage:'fill',done:++done,total:jobs.length});
   }));
@@ -686,6 +705,7 @@ async function replan(doc,command,{runner,onProgress}){
  const built=finishHeader({input:{...plan.input,id:doc.header.id},intent,layout:plan.layout,districts:entries,people,
   population:plan.input.recipe.settlement.population,terrainMeta:plan.terrain?.meta??doc.header.terrain,chunks,terrain,terrainFiles,
   report:{districts:[]},names:doc.names,revision:doc.header.revision,author:authorWith(doc.header.author,moved.locks)});
+ if(Object.keys(moved.placements).length)built.header.plan.placements=moved.placements;
  built.header.plan.planned_from=recipeKey(plan.input.recipe);
  return built;
 }
