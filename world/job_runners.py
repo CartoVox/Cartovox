@@ -64,6 +64,7 @@ class GenerationSpec:
     #: author's memory budget selected, after the tier's solver budgets are
     #: applied. The tier still names the resolution family it was built in.
     fit_grid: tuple[int, int] | None = None
+    workshop_shapes: Mapping[str, Any] | None = None
     candidate_shape: Mapping[str, Any] | None = None
     candidate_setup: Mapping[str, Any] | None = None
 
@@ -395,6 +396,9 @@ def _build_generation(handle: JobHandle, spec: GenerationSpec) -> None:
     if resolved_brief:
         save_world_brief(out_dir, resolved_brief)
         materialise_brief_ground(spec, resolved_brief, out_dir, handle.log)
+    if spec.workshop_shapes:
+        from .workshop_shape import install
+        install(out_dir, spec.workshop_shapes)
     if spec.candidate_shape:
         from .candidate_build import install
         install(out_dir, spec.candidate_shape, setup=spec.candidate_setup)

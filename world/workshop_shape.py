@@ -125,6 +125,8 @@ def validate(record, source=None):
     signature = history.pop('digest')
     revision = _integer(history.pop('revision'))
     source = source or history['source']
+    if history['source'] != source:
+        raise Conflict('source')
     parsed = parse(history, source)
     if not parsed or signature != accept(history, source, revision)['digest']:
         raise ValueError('digest')
@@ -305,13 +307,50 @@ def render(base, history, parsed):
 
     if history and history['frame'] != base.frame:
         raise Conflict('frame')
-    if parsed:
-        raise Conflict('target')
-    index = select(base, base.land)
+    from .workshop_replay import Replay
+    result = Replay(base, parsed)
+    index = result.index
     view = Selection(base.display(index.labels), index.parts)
-    height = base.display(base.z)
+    height = base.display(result.z)
     rgb = np.stack([np.interp(height, [-4500, -1, 0, 1100, 4600], channel)
                     for channel in ((21, 86, 116, 189, 250), (65, 164, 156, 163, 242),
                                     (104, 187, 94, 109, 230))], axis=-1).astype('uint8')
     rgb[~base.display(base.inside)] = 0
-    return NativeView(base.spec.source, base.frame, view, Image.fromarray(rgb), base)
+    reading = sunlight(base, result)
+    return NativeView(base.spec.source, base.frame, view, Image.fromarray(rgb), base,
+                      reports=result.reports, plates=base.display(base.tec.plate_id),
+                      reading=SimpleNamespace(summary=reading), groups=result.family.groups(index))
+
+
+def apply_sheet(cfg, ground, record):
+    from .workshop_replay import Replay
+    kind = {"ring": "ringworld", "torus": "torus"}.get(cfg.flat_edge, "flat")
+    spec = Workshop(kind, cfg, record['source'])
+    base = Frame(spec, ground, ground.grid)
+    if record['frame'] != base.frame:
+        raise Conflict('frame')
+    result = Replay(base, validate(record))
+    result.publish()
+    return result
+
+
+def sunlight(base, result):
+    from .flat_sun import sunlight as annual
+    from .preview import image_to_base64
+    from PIL import Image
+    if base.metric is None:
+        if base.spec.disc:
+            raise Conflict('source')
+        sun = annual(base.grid, base.spec.cfg, ring_system_lighting=base.spec.lighting)
+        base.metric = sun.annual
+        base.path = float(np.mean(sun.path_km)) if len(sun.path_km) else 0.
+    warm = np.clip(base.metric/700 - np.maximum(0, result.z)/8000, 0, 1)
+    mask = result.land & base.inside
+    bands = np.minimum(2, (warm*3).astype(int))
+    area = np.bincount(bands[mask], weights=base.area[mask], minlength=3)
+    # One channel for incident light and one for warmth including elevation.
+    values = np.stack((base.display(np.clip(base.metric/700, 0, 1)),
+                       base.display(warm), base.display(mask)), axis=-1)
+    texture = Image.fromarray((values*255).astype('uint8'))
+    texture.thumbnail((720, 360), Image.Resampling.NEAREST)
+    return dict(bands=area.tolist(), path=base.path, texture=image_to_base64(texture, 'PNG'))

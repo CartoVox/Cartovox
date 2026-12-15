@@ -724,6 +724,9 @@ const candidateViewDomain = workspaceAssets.defer('brief', () => appActions.comp
 const candidateChoiceDomain = workspaceAssets.defer('brief', () => appActions.composeCandidateChoiceDomain(),
   { sync: () => {}, closeCompare: () => {} });
 
+window.AtlasWorkshopRows = () => state.candidateShapes;
+window.AtlasLoadShape = async () => (await candidateChoiceDomain.ensure()).init();
+
 const candidatePreviewDomain = workspaceAssets.defer('brief', () => appActions.composeCandidatePreviewDomain(),
   { cancel: () => {} });
 

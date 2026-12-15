@@ -185,6 +185,14 @@ def post_flat_world_build(body: Mapping[str, Any], context: Mapping[str, Callabl
         request = generate_body(body)
     except ValueError as exc:
         return JsonResponse(error_body(exc.args[0]), 400)
+    if body.get("workshop_shape") is not None:
+        from world import workshop_shape
+        record = body["workshop_shape"]
+        try:
+            workshop_shape.validate(record, workshop_shape.planar(request).source)
+        except (ValueError, KeyError, TypeError, OverflowError, RecursionError):
+            return JsonResponse({"error": "source"}, 400)
+        return post_generate(request, context, workshop_shapes={"sheet": record})
     return post_generate(request, context)
 
 

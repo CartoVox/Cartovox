@@ -57,3 +57,72 @@ def test_workshop_route_pins_the_selected_card(monkeypatch):
     assert candidate_shape.request(changed) == ({'error': 'source'}, 409)
     assert candidate_shape.request(dict(msg, action='close', recipe=None))[1] == 400
     candidate_shape.request(dict(action='close', session=msg['session'], revision=3))
+
+
+def sheet(tmp_path, kind):
+    cfg = config(tmp_path, kind)
+    base = ws.prepare(ws.Workshop(kind, cfg, 'fixture'))
+    base.land[:] = False
+    base.z[:] = -500.
+    return base
+
+
+def metres(b, i, j):
+    return [round(b.x[i, j]*1000), round(b.y[i, j]*1000)]
+
+
+def paint(points, height=280):
+    return dict(kind='add' if height > 0 else 'erase', points=points, id='paint', radius_m=100,
+                height_m=height, hardness_ppm=500000)
+
+
+def test_move_sheet_preserves_velocity_and_remote_ground(tmp_path):
+    from world.workshop_replay import Replay
+    b = sheet(tmp_path, 'ellipse')
+    mid = b.grid.h//2, b.grid.w//2
+    b.land[mid], b.z[mid] = True, 2210.
+    target = ws.select(b, b.land).parts[0]['id']
+    source = metres(b, *mid)
+    dest = mid[0]-4, mid[1]+6
+    op = dict(kind='move', id='move', pivot=source, destination=metres(b, *dest),
+              targets=[target], turn_udeg=90000000)
+    before = b.tec.plate_id.copy(), b.tec.vel_e[mid], b.tec.vel_n[mid], b.tec.btype[0].copy()
+    with pytest.raises(Conflict, match='held'):
+        Replay(b, [dict(op, destination=metres(b, 0, 0))])
+    assert Replay(b, [dict(op, kind='duplicate')]).land.sum() == 2
+    result = Replay(b, [op])
+    result.publish()
+    assert b.tec.land[dest] and not b.tec.land[mid]
+    assert b.tec.elevation[dest] == 2210.
+    assert b.tec.plate_id[dest] == before[0][mid]
+    assert b.tec.vel_e[dest] == pytest.approx(before[2])
+    assert b.tec.vel_n[dest] == pytest.approx(-before[1])
+    np.testing.assert_array_equal(b.tec.btype[0], before[3])
+
+
+def test_wrap_brush_shortest_channel_and_cold_replay(tmp_path):
+    from world.workshop_replay import Replay
+    b = sheet(tmp_path, 'wrap')
+    y = b.grid.h//2
+    path = [metres(b, y, 2), metres(b, y, -3)]
+    edit = paint(path)
+    draft = dict(version=1, frame=b.frame, source=b.spec.source, operations=[edit])
+    record = ws.accept(draft, b.spec.source, 3)
+    ws.install(tmp_path, {'sheet': record})
+    result = Replay(b, ws.validate(ws.read(tmp_path)['sheet']))
+    assert result.land.sum() == 6 and len(result.index.parts) == 1
+    assert not Replay(b, [edit, paint(path, -250)]).land.any()
+    with pytest.raises(Conflict, match='source'):
+        ws.validate(record, 'different')
+    with pytest.raises(ValueError, match='digest'):
+        ws.validate(dict(record, revision=4))
+
+
+def test_chain_registers_members_and_undo_is_pristine(tmp_path):
+    from world.workshop_replay import Replay
+    b = sheet(tmp_path, 'flat')
+    op = dict(kind='archipelago', id='chain', points=[[-1500000, 0], [1500000, 0]],
+              look='volcanic', follow='line', count=3, seed=39)
+    group = Replay(b, [op])
+    assert len(group.family.groups(group.index)[0]['parts']) == 3
+    assert not Replay(b, []).land.any()

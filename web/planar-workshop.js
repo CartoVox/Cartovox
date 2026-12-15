@@ -202,6 +202,13 @@
     status.setAttribute('role', 'status');
     const candidates = [];
     let selected = null;
+    const shape = window.AtlasWorkshopShape;
+    function shapeCard() {
+      const {settings,detail}=payload();
+      return {workshop:'flat',seed:selected.seed,settings,detail};
+    }
+    const editable = () => selected && !edit && !ring && !torus;
+    const applied = () => editable() && shape.accepted(shapeCard());
     let nextSeed;
     let searchLand;
     let searching = false;
@@ -282,7 +289,7 @@
       search.textContent = t(candidates.length ? 'Find more candidates' : 'Find candidates');
       stop.hidden = !searching;
       submit.disabled = searching || building;
-      chosen.textContent = edit ? '' : selected ? t('Selected seed {seed}', {seed: selected.seed}) : t('Build directly or choose a candidate.');
+      chosen.textContent = edit ? '' : selected ? t('Selected seed {seed}', {seed: selected.seed}) + (applied() ? ' · '+t('Edited') : '') : t('Build directly or choose a candidate.');
     }
 
     function openMap(row, opener) {
@@ -371,6 +378,20 @@
         const caption = element('figcaption');
         caption.textContent = t('Selected seed {seed}', {seed: selected.seed});
         inspect.append(mapButton(selected, 'inspect'), caption);
+        if (editable()) {
+          const row = applied();
+          const change = button('Shape', () => shape.open(change, shapeCard(), () => {
+            render();
+            inspect.querySelector('.workshop-shape')?.focus();
+          }));
+          change.classList.add('workshop-shape');
+          change.title = t('Shape');
+          if (row) {
+            caption.textContent += ' · '+t('Edited');
+            inspect.querySelector('img').src=row.picture;
+          }
+          inspect.append(change);
+        }
       }
       cards.replaceChildren();
       for (const row of visible) {
@@ -507,6 +528,7 @@
       const body = payload();
       const isSystem = body.kind === 'ring_system';
       if (selected && !isSystem) body.seed = selected.seed;
+      if (applied()) body.workshop_shape=applied().accepted;
       building = true;
       brief.inert = true;
       results.inert = true;

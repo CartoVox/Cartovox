@@ -263,6 +263,11 @@ def _build(cfg, log_callback, progress_callback, preview_callback, globe_source)
     t = time.time()
     ground = prepare_ground(cfg, grid, globe_source=globe_source, say=say, progress=progress)
     tec, marks, as_supplied = ground.tec, ground.marks, ground.as_supplied
+    from .workshop_shape import read, apply_sheet
+    edits = read(out_dir)
+    if edits:
+        apply_sheet(cfg, ground, edits['sheet'])
+        as_supplied = True
     del ground
     # Replay the World Sculptor after card marks, on the same grid as the
     # saved elevation. A rebuild always starts with fresh, unedited relief.
@@ -432,6 +437,8 @@ def _build(cfg, log_callback, progress_callback, preview_callback, globe_source)
         from .torus_world import properties as torus_properties
         summary["torus"] = torus_properties(cfg)
     summary["sculpt_marks"] = len(marks)
+    if edits:
+        summary["workshop_shape"] = edits['sheet']['digest']
     summary["ground"] = flat_ground.measures(ground)
     summary["peoples"] = {"counts": peoples.summary["counts"], "named": peoples.summary["named"]}
     world_summary = library_summary(summary, grid, tec, landmasses)

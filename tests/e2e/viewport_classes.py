@@ -81,6 +81,7 @@ LAYOUT = frozenset({
     "test_scene_caves_starter_flow.py",
     "test_candidate_choice_flow.py",
     "test_candidate_shape_flow.py",
+    "test_workshop_shape_flow.py",
     "test_cataclysm_eruption_flow.py",
     "test_flat_true_shapes_flow.py",
     "test_map_name_opacity_reason_flow.py",

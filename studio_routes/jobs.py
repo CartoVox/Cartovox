@@ -1563,7 +1563,8 @@ def post_real_earth(body: Body, context: Context) -> JsonResponse:
 
 def post_generate(body: Body, context: Context,
                   manifest_extras: Mapping[str, Any] | None = None,
-                  *, terrain: dict | None = None, memory_estimate_bytes: int | None = None,
+                  *, workshop_shapes: Mapping[str, Any] | None = None,
+                  terrain: dict | None = None, memory_estimate_bytes: int | None = None,
                   fit_memory: Mapping[str, Any] | None = None,
                   ) -> JsonResponse:
     from studio_routes.geologic_history import history_dir
@@ -1803,7 +1804,7 @@ def post_generate(body: Body, context: Context,
         atlas=atlas, atlas_options=atlas_options, tier=tier,
         memory_profile=memory_profile,
         world_name=world_name, user_overrides=user_overrides,
-        world_brief=world_brief, candidate_shape=shape, candidate_setup=shape_setup,
+        world_brief=world_brief, workshop_shapes=workshop_shapes, candidate_shape=shape, candidate_setup=shape_setup,
         foundation_history_id=foundation_history_id,
         foundation_path=foundation_path,
         terrain_bytes=terrain["bytes"] if terrain else None,

@@ -5,12 +5,12 @@
   const {wrap, clamp} = root.AtlasShapeMap;
   const {unit, compile} = root.AtlasCandidateTransforms;
   const rad = Math.PI / 180;
-  const micro = p => [Math.round(wrap(p[0]) * 1e6), Math.round(clamp(p[1]) * 1e6)]
+  const sphericalMicro = p => [Math.round(wrap(p[0]) * 1e6), Math.round(clamp(p[1]) * 1e6)]
     .map((n,i) => !i && n === 180000000 ? -n : n);
-  const degrees = p => p.map(n => n / 1e6);
+  const sphericalDegrees = p => p.map(n => n / 1e6);
   const arrows = {ArrowUp:0, ArrowRight:90, ArrowDown:180, ArrowLeft:270};
 
-  function nudge([x,y], bearing, step) {
+  function sphericalNudge([x,y], bearing, step) {
     const b = bearing*rad, d = step*rad, lat = y*rad;
     const h = Math.sin(lat)*Math.cos(d) + Math.cos(lat)*Math.sin(d)*Math.cos(b);
     return [wrap(x + Math.atan2(Math.sin(b)*Math.sin(d)*Math.cos(lat),
@@ -18,9 +18,9 @@
   }
 
   function create(s, {el, t, edit}) {
-    const canvas = el('map'), map = root.AtlasShapeMap.create(canvas);
+    const canvas = el('map');
     el('join').checked = false;
-    const list = el('list'), selected = new Map(), ctx = map.ctx;
+    const list = el('list'), selected = new Map();
     const number = name => Number(el(name).value);
     const read = (a,b) => [number(a), number(b)];
     const write = (a,b,p) => { [el(a).value,el(b).value] = degrees(micro(p)); };
@@ -48,7 +48,11 @@
     };
     on(root,'resize',request);
     click('inspect',request);
-    const reading = root.AtlasShapeReading.create({s,el,t,on,request,map});
+    const plane = s.workshop && root.AtlasWorkshopShape.create({s,el,t,on,request});
+    const map = plane?.map || root.AtlasShapeMap.create(canvas), ctx = map.ctx;
+    const micro = plane?.metres || sphericalMicro, degrees = plane?.km || sphericalDegrees;
+    const nudge = plane?.nudge || sphericalNudge;
+    const reading = plane?.reading || root.AtlasShapeReading.create({s,el,t,on,request,map});
     const key = () => root.crypto.randomUUID();
     const brush = root.AtlasShapeBrush.create({s, el, t, map, edit, on, click,
       micro, degrees, read, write, number, request, key, arrows, nudge});
@@ -69,10 +73,12 @@
 
     function cell([lon,lat]) {
       const f = s.view.frame;
+      if (plane) return plane.cell(lon,lat,f.width,f.height);
       return [Math.floor((wrap(lon)+180)*f.width/360),Math.min(f.height-1,Math.floor((90-lat)*f.height/180))];
     }
     function anchor(part) {
       const [x,y] = part.anchor, f = s.view.frame;
+      if (plane) return plane.anchor(x,y,f.width,f.height);
       return [(x+.5)*360/f.width-180,90-(y+.5)*180/f.height];
     }
     function reset() {
@@ -111,12 +117,14 @@
       const stride = Math.max(1,Math.ceil(cells.length/7000));
       for (let j=0;j<cells.length;j+=stride) {
         const i = cells[j];
+        if (plane) { sample.push(plane.anchor(i%w,Math.floor(i/w),w,h)); continue; }
         const lat=90-(Math.floor(i/w)+.5)*180/h;
         sample.push({v:unit([((i%w)+.5)*360/w-180,lat]),weight:Math.cos(lat*rad)*stride,index:i});
       }
       // Keep an anchor even for a piece lost by thumbnail sampling.
       for (const part of selected.values()) {
         const [x,y]=anchor(part);
+        if (plane) { sample.push([x,y]); continue; }
         const index=Math.floor((90-y)*h/180)*w+Math.floor((x+180)*w/360);
         if ((data[index]&0xffffff)!==part.label || !sample.length) {
           sample.push({v:unit([x,y]),weight:Math.cos(y*rad),index});
@@ -130,10 +138,11 @@
     function detail() {
       const {width:w,height:h} = s.view.frame;
       if (s.busy || map.globe || w <= s.image.width || map.zoom < 2) return;
-      const dx = map.scale*2/w, dy = map.scale/h;
+      const span = plane ? s.view.frame.span : [360,180];
+      const dx = map.scale*span[0]/180/w, dy = map.scale*span[1]/180/h;
       const [lon,lat] = map.centre;
-      const left = canvas.width/2 - (lon+180)*map.scale/180;
-      const top = canvas.height/2 - (90-lat)*map.scale/180;
+      const left = canvas.width/2 - (lon+span[0]/2)*map.scale/180;
+      const top = canvas.height/2 - (span[1]/2-lat)*map.scale/180;
       const visible = new Set();
       if (canvas.width/dx > 600 || canvas.height/dy > 600) return;
       for (let y=0; y<h; y+=256) {
@@ -142,7 +151,7 @@
         for (let x=0; x<w; x+=256) {
           const box=[x,y,Math.min(256,w-x),Math.min(256,h-y)];
           const id=x+y*w;
-          for (const sheet of [-1,0,1]) {
+          for (const sheet of plane ? [0] : [-1,0,1]) {
             const col=left+(x+sheet*w)*dx;
             if (col > canvas.width || col+box[2]*dx < 0) continue;
             visible.add(id);
@@ -175,7 +184,7 @@
       if (!view) return;
       map.draw(reading.picture(s.image, view, view.labelPixels));
       if (!s.original && !el('tint').checked) detail();
-      reading.report(view, editing ? selected.values() : [], op, op && compile(op),
+      reading.report(view, editing ? selected.values() : [], op, op && !plane && compile(op),
         editing ? sample : [], copying);
       if (s.original) {
         el('selection').textContent = '';
@@ -194,6 +203,12 @@
         ctx.strokeStyle=colour('ink');
         ctx.lineWidth=2;
         ctx.stroke();
+      }
+      if (plane) {
+        const [dx,dy]=plane.delta(destination(),pivot());
+        const area=[...selected.values()].reduce((a,p)=>a+p.area_km2,0);
+        el('selection').textContent=selected.size+' · '+Math.round(area)+' km² · '+Math.round(Math.hypot(dx,dy))+' km';
+        return;
       }
       const dot = unit(pivot()).reduce((a,n,i)=>a+n*unit(destination())[i],0);
       const km = Math.round(Math.acos(Math.max(-1,Math.min(1,dot)))*s.view.frame.radius_km);
@@ -367,7 +382,8 @@
     });
     function place(stroke) {
       const a = anchor(first());
-      setDest([a[0]+wrap(stroke.end[0]-stroke.p[0]),a[1]+stroke.end[1]-stroke.p[1]]);
+      if (plane) setDest(a.map((x,i)=>x+plane.delta(stroke.end,stroke.p)[i]));
+      else setDest([a[0]+wrap(stroke.end[0]-stroke.p[0]),a[1]+stroke.end[1]-stroke.p[1]]);
       request();
       if (stroke.done) apply('move');
     }

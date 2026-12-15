@@ -8,7 +8,7 @@
     const ctx = map.ctx;
     const tool = () => el('tool').value;
     const cursor = () => read('x','y');
-    const radius = () => number('radius') / s.view.frame.radius_km * 180/Math.PI;
+    const radius = () => s.workshop ? number('radius') : number('radius') / s.view.frame.radius_km * 180/Math.PI;
 
     const chain = () => tool() === 'archipelago';
     function settings() {
@@ -33,7 +33,7 @@
       el('unpoint').disabled = !path.length;
       el('point').disabled = path.length >= 256;
       el('width').textContent = t('Width: {cells} cells · Points: {points}', {
-        cells: (radius()*2*s.view.frame.height/180).toLocaleString(document.documentElement.lang, {maximumFractionDigits:1}), points:path.length,
+        cells: (radius()*2*s.view.frame.height/(s.view.frame.span?.[1] || 180)).toLocaleString(document.documentElement.lang, {maximumFractionDigits:1}), points:path.length,
       });
     }
 
@@ -103,11 +103,27 @@
           const [lon,lat] = degrees(point);
           return {lon,lat};
         });
-        const {islands} = root.AtlasSculptEngine.archGenerate({...settings(), path:stroke},
-          frame.radius_km, Math.PI * frame.radius_km / frame.height);
-        for (const island of islands) {
-          const r = island.radius_km / frame.radius_km * 180/Math.PI;
-          outline(Array.from({length:25},(_,i)=>nudge([island.lon,island.lat],15*i,r)));
+        if (s.workshop) {
+          const unwrapped=[];
+          for (const {lon,lat} of stroke) {
+            const p=[lon,lat], last=unwrapped.at(-1);
+            unwrapped.push(last ? map.delta(p,last).map((v,i)=>last[i]+v) : p);
+          }
+          const unit=Math.max(10000,...unwrapped.flat().map(Math.abs));
+          const chart=unwrapped.map(([x,y])=>({lon:x/unit,lat:y/unit}));
+          const {islands}=root.AtlasSculptEngine.archGenerate({...settings(),path:chart},
+            unit*180/Math.PI,frame.span[1]/frame.height);
+          for (const island of islands) {
+            const centre=[island.lon*unit,island.lat*unit];
+            outline(Array.from({length:25},(_,i)=>nudge(centre,15*i,island.radius_km)));
+          }
+        } else {
+          const {islands} = root.AtlasSculptEngine.archGenerate({...settings(), path:stroke},
+            frame.radius_km, Math.PI * frame.radius_km / frame.height);
+          for (const island of islands) {
+            const r = island.radius_km / frame.radius_km * 180/Math.PI;
+            outline(Array.from({length:25},(_,i)=>nudge([island.lon,island.lat],15*i,r)));
+          }
         }
       }
       const centre = map.project(p);
@@ -122,7 +138,7 @@
 
     function keyboard(e) {
       if (e.key in arrows) {
-        const step = 180/s.view.frame.height * (e.shiftKey ? 10 : e.altKey ? .1 : 1);
+        const step = (s.view.frame.span?.[1] || 180)/s.view.frame.height * (e.shiftKey ? 10 : e.altKey ? .1 : 1);
         write('x','y',nudge(cursor(),arrows[e.key],step));
       } else if (e.key === ' ') point(cursor());
       else if (e.key === 'Enter') finish();

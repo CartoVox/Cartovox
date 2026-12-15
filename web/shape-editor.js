@@ -117,7 +117,6 @@
       return {version: 1, source: s.base.source, frame: s.base.frame, operations: ops};
     }
     function persist(s) {
-      if (s.workshop) return s.workshop.save();
       if (!rows().includes(s.row)) rows().push(s.row);
       if (!save()) el('status').textContent = t('Storage is full. Keep this window open.');
     }
