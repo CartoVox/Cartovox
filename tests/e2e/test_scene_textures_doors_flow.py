@@ -57,10 +57,16 @@ def test_textured_area_walled_light_and_a_deleted_door(atlas_page):
     for point in ((12, 2), (16, 2), (16, 6), (12, 6)):
         page.mouse.click(*at(*point))
     count = page.evaluate(objects)
-    page.locator('#btn-object-finish').click()
+    # The tool drawer folds away while drawing on smaller screens.
+    finish = page.locator('#btn-object-finish')
+    if finish.is_visible():
+        finish.click()
+    else:
+        page.keyboard.press('Enter')
     page.wait_for_function(f"{objects} > {count}")
     pattern = page.locator('#render-object-canvas pattern[id^="object-texture-"]').first
-    assert float(pattern.get_attribute('width')) == pytest.approx(2 * 1000 / columns, rel=1e-3)
+    # Four distinct courses per tile. Each still spans two grid squares.
+    assert float(pattern.get_attribute('width')) == pytest.approx(4 * 2 * 1000 / columns, rel=1e-3)
     assert pattern.get_attribute('patternTransform').startswith('matrix(')
 
     # A light in the first room is cut to what it can see.

@@ -2702,7 +2702,7 @@
       cobbles: {name: 'Cobbled ground', fill: '#9b948a', texture: 'cobbles'},
       planks: {name: 'Wooden floor', fill: '#b38d5f', texture: 'planks'},
       grass: {name: 'Grass', fill: '#8fa66a', smooth: true, texture: 'grass'},
-      dirt: {name: 'Dirt', fill: '#a38663', smooth: true},
+      dirt: {name: 'Dirt', fill: '#a38663', smooth: true, texture: 'dirt'},
       sand: {name: 'Sand', fill: '#dcc89a', smooth: true, texture: 'sand'},
       mud: {name: 'Mud', fill: '#6f5a43', smooth: true},
       shallows: {name: 'Shallow water', fill: '#8cb7c2', opacity: .9, smooth: true, texture: 'water'},
@@ -2716,7 +2716,7 @@
     function textureWith(item, kind) {
       const textures = globalThis.AtlasSceneTextures;
       if (!textures || !textures.KINDS[kind]) return null;
-      const incoming = textures.asset(kind, say(textures.KINDS[kind].name));
+      const incoming = textures.asset(kind, say(textures.KINDS[kind].name), studio.appearance);
       item.texture = incoming.id;
       item.texture_tile = textures.tile(kind, sceneSpec().columns);
       return assets().some(asset => asset.id === incoming.id) ? null : incoming;
@@ -4721,15 +4721,21 @@
       }
       const sceneLayers = ['scene', 'objects', ...(lighting().enabled ? ['lighting'] : []), 'captions'];
       const textures = [...new Set(layout.map(item => item.texture).filter(value => value?.startsWith('scene-texture-')))];
+      if (textures.length) await globalThis.AtlasSceneTextures?.ready();
       change(() => {
         // The five starters are composed on the wide sheet they fill; a blank
         // canvas keeps whatever proportion its author chose.
         if (starter) studio.appearance.scene.canvas = '3:2';
         if (textures.length && globalThis.AtlasSceneTextures) {
           const known = new Set(assets().map(asset => asset.id));
-          const additions = textures.map(id => id.slice('scene-texture-'.length))
-            .filter(kind => globalThis.AtlasSceneTextures.KINDS[kind] && !known.has(`scene-texture-${kind}`))
-            .map(kind => globalThis.AtlasSceneTextures.asset(kind));
+          const additions = [];
+          for (const id of textures) {
+            const kind = id.slice('scene-texture-'.length);
+            if (!Object.hasOwn(globalThis.AtlasSceneTextures.KINDS, kind)) continue;
+            const asset = globalThis.AtlasSceneTextures.asset(kind, undefined, studio.appearance);
+            for (const item of layout) if (item.texture === id) item.texture = asset.id;
+            if (!known.has(asset.id)) additions.push(asset);
+          }
           if (additions.length) studio.appearance.assets = [...assets(), ...additions];
         }
         objects().push(...layout.map(item => groupTools.assign({...item, layer: activeLayer},[...groupScope,...groupTools.path(item)])));

@@ -86,3 +86,69 @@ def test_every_procedural_texture_draws_the_same_each_time_and_wraps_its_edges()
         # Shapes near an edge are drawn again on the far side.
         assert facts["drawn"] > facts["shapes"], kind
         assert .5 <= facts["tile"] <= 100
+
+
+@pytest.mark.skipif(not NODE, reason='node is required')
+def test_material_wash_uses_the_paper_lattice_at_negative_and_positive_frame_coordinates():
+    from world import paper_texture
+
+    xs = np.array([-1024.125, -1., 0., 16.5, 2071.75])
+    ys = np.array([-9.25, 3., 123.75])
+    result = subprocess.run([NODE, '-e', """
+      const m=require('./web/cartovox-materials.js');
+      const [xs,ys]=JSON.parse(process.argv[1]);
+      console.log(JSON.stringify(['valueNoise','fbm'].map(k=>ys.map(y=>xs.map(x=>m[k](x,y,6.75,17))))));
+    """, json.dumps([xs.tolist(), ys.tolist()])], capture_output=True, text=True, check=True)
+    noise, fbm = json.loads(result.stdout)
+    np.testing.assert_array_equal(noise, paper_texture.value_noise(xs, ys, 6.75, 17))
+    np.testing.assert_array_equal(fbm, paper_texture.fbm(xs, ys, 6.75, 17))
+
+
+def _lab(pixels):
+    """sRGB to CIE Lab, D65 white."""
+    value = pixels.astype(float) / 255
+    linear = np.where(value <= .04045, value / 12.92, ((value + .055) / 1.055) ** 2.4)
+    xyz = (linear @ np.array([[.4124564, .2126729, .0193339], [.3575761, .7151522, .119192],
+                              [.1804375, .072175, .9503041]])) / [.95047, 1, 1.08883]
+    x, y, z = np.moveaxis(np.where(xyz > .008856, xyz ** (1/3), 7.787 * xyz + 16/116), -1, 0)
+    return np.stack((116 * y - 16, 500 * (x - y), 200 * (y - z)), axis=-1)
+
+
+def test_material_seams_and_repetition_in_the_saved_png(playwright_browser):
+    """Each PNG spans 4×4 physical repeats. Score the larger normalised
+    luminance autocorrelation at one repeat along x or y, with wrap.
+    Edge error is mean CIE76 across each opposite pair of pixel centres.
+    """
+    from world import looks, materials
+
+    page = playwright_browser.new_page()
+    try:
+        page.add_script_tag(path=WEB / 'cartovox-materials.js')
+        page.evaluate('rows=>CartoVoxMaterials.register(rows)', list(materials.catalogue().values()))
+        page.evaluate('s=>window.look=s', looks.resolve('adventure'))
+        for key, row in materials.catalogue().items():
+            data = page.evaluate("""id=>CartoVoxMaterials.bake(id,{look,seed:1,cells:8}).png""", key)
+            assert png_size(data)[0] in (256, 512)
+            image = np.asarray(Image.open(io.BytesIO(base64.b64decode(data.split(',')[1]))).convert('RGB'))
+            for axis in (0, 1):
+                sides = _lab(np.take(image, [0, -1], axis=axis))
+                error = np.linalg.norm(np.diff(sides, axis=axis), axis=-1).mean()
+                assert error < 1, (key, axis, error)
+            if 'scene' in row['legacy']:
+                # A single-pigment indexed PNG keeps full detail under
+                # map_art's per-asset limit, including in WebKit.
+                assert image.shape[:2] == (512, 512), key
+                original = page.evaluate("""id=>{
+                    const m=CartoVoxMaterials, period=m.list().find(r=>r.id===id).period_m;
+                    return m.raster(id,{look,seed:1,span:4,pxPerM:128/period}).canvas.toDataURL();
+                }""", key)
+                rgb = Image.open(io.BytesIO(base64.b64decode(original.split(',')[1]))).convert('RGB')
+                lab = _lab(image)
+                assert np.linalg.norm(lab - _lab(np.asarray(rgb)), axis=-1).mean() < 2, key
+                light = lab[..., 0].ravel()
+                assert light.std() > 1, key
+                for axis in (0, 1):
+                    shifted = np.roll(light.reshape(image.shape[:2]), image.shape[0] // 4, axis)
+                    assert abs(np.corrcoef(light, shifted.ravel())[0, 1]) < .15, (key, axis)
+    finally:
+        page.close()
