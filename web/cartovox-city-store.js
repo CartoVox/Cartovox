@@ -15,6 +15,12 @@ async function answer(response){
 }
 const where=worldId=>worldId?`?world_id=${encodeURIComponent(worldId)}`:'';
 
+export async function buildingOccupants(id,anchor,{district,worldId}={}){
+ const query=new URLSearchParams(where(worldId));
+ if(district)query.set('district',district);
+ return answer(await fetch(`/api/cities/${encodeURIComponent(id)}/buildings/${encodeURIComponent(anchor)}/occupants?${query}`));
+}
+
 /** Saved cities: a world's when worldId is given, otherwise the blank cities. */
 export async function listCities({worldId=null}={}){
  const query=where(worldId);

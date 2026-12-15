@@ -42,3 +42,10 @@ out({body:await doc.packForSave(made),names:links.names,ids:[...links.byFeature.
             assert row['building'].startswith(header['id'] + ':')
             assert data['names'][row['feature'] + (':sign' if group == 'inns' else '')] == name
     assert dispatch_city_route('GET', path).body == sheet
+    inn = sheet['inns'][0]
+    key = inn['building'].split(':')[-1]
+    url = f"/api/cities/{header['id']}/buildings/{key}/occupants"
+    roster = dispatch_city_route('GET', url, query={'district': [inn['feature'].split(':')[0]]})
+    assert roster.status == 200 and roster.body == dispatch_city_route('GET', url).body
+    if world:
+        assert roster.body['staff'][0]['name'] == 'Spring'
