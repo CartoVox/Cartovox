@@ -69,9 +69,27 @@ out({count:shanties.length,
     assert result['districts'] >= result['count']
 
 
+# Strip only the five optional CB1 columns to keep hashing the complete
+# pre-CB1 save, including chunk lengths and digests, against the old pins.
+PRE_CB1 = """
+async function beforePurposes(made){
+ for(const d of made.header.plan.districts){
+  const c=doc.decodeChunk(made.chunks.get(d.id));
+  c.extra=c.extra.filter(([key])=>!['buildings.use','buildings.trade','buildings.anchor','buildings.use_flags','buildings.people'].includes(key));
+  delete c.enums['buildings.use'];delete c.enums['buildings.trade'];
+  const raw=doc.encodeChunk(c);
+  made.chunks.set(d.id,raw);
+  d.sha256=await doc.sha256Hex(raw);d.bytes=raw.length;
+ }
+ return made;
+}
+"""
+
+
 def test_as_grown_is_unchanged_and_has_no_wealth_field_or_shanties():
-    result = run("""
+    result = run(PRE_CB1 + """
 const made=await wholeTown({version:1,recipe:recipeFor(3000,{})});
+await beforePurposes(made);
 const enc=new TextEncoder();let h=0x811c9dc5;
 const add=bytes=>{h=parseInt(plan.bytesHash(bytes,h),16);};
 add(enc.encode(JSON.stringify(made.header)));
@@ -100,13 +118,13 @@ out({small:(small.layout.shanties||[]).length,large:(large.layout.shanties||[]).
     assert result['largePeople'] > result['smallPeople']
 
 def test_as_grown_five_seed_hashes_are_unchanged():
-    result = run("""
+    result = run(PRE_CB1 + """
 const enc=new TextEncoder();
 const hashDoc=made=>{let h=0x811c9dc5;const add=bytes=>{h=parseInt(plan.bytesHash(bytes,h),16);};add(enc.encode(JSON.stringify(made.header)));for(const raw of made.chunks.values())add(raw);add(new Uint8Array(made.terrainFiles.height.buffer,made.terrainFiles.height.byteOffset,made.terrainFiles.height.byteLength));add(enc.encode(JSON.stringify(made.terrainFiles.water)));add(enc.encode(JSON.stringify(made.names||null)));return h.toString(16).padStart(8,'0');};
 const rows=[];
 for(const seed of [3,17,42,991,20260914]){
  const made=await wholeTown({version:1,recipe:{version:1,engine:'auto',seed,settlement:{name:'Proofford',population:3000,temple:true,plaza:true}}});
- rows.push({seed,hash:hashDoc(made)});
+ rows.push({seed,cb1:hashDoc(made),hash:hashDoc(await beforePurposes(made))});
 }
 out(rows);
 """)
