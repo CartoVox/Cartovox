@@ -138,7 +138,7 @@ def test_paint_draw_regenerate_undo_eras_and_walls(atlas_page):
 
     # Eras, and a second wall circuit for a later era.
     city_tab(page, 'history')
-    page.get_by_role('button', name='Start with three eras', exact=True).click()
+    page.get_by_role('button', name='Add an era', exact=True).click()
     page.wait_for_function(f'{INTENT}.eras.length===3')
     page.locator('body').press('w')
     options = page.locator('#city-tool-options')

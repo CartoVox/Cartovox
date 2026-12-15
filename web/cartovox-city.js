@@ -12,6 +12,7 @@ import {area,bbox,centroid,clipByLine,convexHull,dist,lerp,normal,pointInRing,su
 import {flatField,fieldToDocument,fieldFromDocument,townSheet} from './cartovox-city-terrain.js';
 import {siteTerrain,uplandFlanks} from './cartovox-settlement-terrain.js';
 import {datedPlace,townGrowth} from './cartovox-city-town-growth.js';
+import {defaultEras} from './cartovox-city-footprint.js';
 import {growthEntries} from './cartovox-city-growth-view.js';
 
 /** Two minutes for the whole job, as Settlement Studio's worker deadline. */
@@ -272,9 +273,13 @@ export async function divideTown(doc){
    boundary:w.boundary,bbox:boundsOf(w.chunk,w.boundary),area_m2:Math.round(area(w.boundary)),
    bytes:bytes.length,sha256:await sha256Hex(bytes)};
  }));
- const plan={...h.plan,districts,town_wards:true};
+ const circuits=h.plan.walls.filter(w=>w.ring&&!w.citadel);
+ const eras=defaultEras(h.population.target).map((e,i)=>({...e,walled:i===0&&circuits.length>0}));
+ const intent={...h.intent,eras,walls:circuits.map((w,i)=>({id:'circuit-'+i,source:w.id,
+  era:eras[0].id,circuit:w.ring,gates:'auto'}))};
+ const plan={...h.plan,districts,eras,town_wards:true};
  if(plan.citadel)plan.citadel={...plan.citadel,district:wards.find(w=>pointInRing(plan.citadel.at||[0,0],w.boundary))?.id||wards[0].id};
- const header={...h,plan,index:tileIndex(districts),stats:{...h.stats,districts:districts.length}};
+ const header={...h,intent,plan,index:tileIndex(districts),stats:{...h.stats,districts:districts.length}};
  if(header.author?.locks?.length)header.author={...header.author,locks:header.author.locks.map(id=>wardFeature(wards,id))};
  if(plan.growth)plan.growth={...plan.growth,entries:growthEntries({header,chunks})};
  validateHeader(header);
@@ -431,7 +436,14 @@ export function finishHeader({input,intent,layout,districts,people,population,te
   style:input.style,
   terrain:terrainMeta,
   recipe,
-  intent,
+  intent:{...intent,eras:intent.eras.length?intent.eras:layout.eras.map(e=>{
+   if(!e.walled||layout.walls.some(w=>w.era===e.id))return e;
+   const road=layout.arterials.edges.some(r=>r.kind==='ring'&&r.id==='ring-w-'+e.id);
+   return {...e,walled:false,...(road?{ringRoad:true}:{})};
+  }),
+   // Several runs may belong to one circuit. Record its source just once.
+   walls:intent.walls.length?intent.walls:layout.eras.filter(e=>layout.walls.some(w=>
+    w.id==='w-'+e.id||w.id.startsWith('w-'+e.id+'-'))).map(e=>({id:'w-'+e.id,era:e.id,circuit:'auto',gates:'auto'}))},
   plan:{footprint:layout.footprint,arterials:layout.arterials,districts,walls:layout.walls,bridges:layout.bridges,harbours:layout.harbours,
    eras:layout.eras,centres:layout.centres,people_scale:layout.people_scale,planned_from:recipeKey(recipe),
    ...(layout.squares?{squares:layout.squares}:{}),

@@ -87,3 +87,25 @@ out(await Promise.all(['none','river','coast'].map(async w=>(await measure(8000,
     for row in rows:
         assert row['same'] > .9 and row['after'] >= row['before'], row
         assert row['restored']
+
+
+def test_enclosures_are_remembered_and_only_added_on_request():
+    run("""
+for(const population of [8000,60000]){
+ const base=await city.generateCity(inputFor(population));
+ const {intent,plan:layout}=base.header;
+ assert.ok(intent.eras.length);
+ if(population===8000){
+  assert.ok(!intent.eras.some(e=>e.walled));
+  assert.deepEqual(intent.walls,[]);
+ }else assert.ok(intent.walls.length);
+ const ring=[[-700,-700],[700,-700],[700,700],[-700,700]];
+ const changed=await commands.apply(base,{type:'add-wall',id:'outer',circuit:ring});
+ assert.ok(changed.doc.header.plan.walls.some(w=>w.id==='outer'));
+ const cleared=await commands.apply(changed.doc,{type:'set-intent',intent:{...intent,walls:[]}});
+ assert.equal(cleared.doc.header.plan.walls.length,0);
+ const road=await commands.apply(cleared.doc,{type:'draw-arterial',points:[[0,0],[100,100]]});
+ assert.equal(road.doc.header.plan.walls.length,0);
+}
+out({});
+""")

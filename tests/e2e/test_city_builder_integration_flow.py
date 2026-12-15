@@ -257,3 +257,29 @@ def test_a_world_city_grown_to_more_people_is_named_wholly_in_its_tongue(atlas_p
     assert abs(float(seconds) - latest['total'] / 1000) < .01
 
 
+
+
+@pytest.mark.viewports('desktop', 'minimum', reason='the same cathedral edit on wide and narrow sheets')
+def test_a_cathedral_keeps_the_existing_town_and_undo_restores_it(atlas_page):
+    page = open_builder(atlas_page)
+    generate(page, 8000)
+    before = page.evaluate(SHAS)
+    header = f'{BUILDER}.state.doc.header'
+    streets = page.evaluate(f'{header}.stats.streets')
+    assert len(before) >= 3 and not page.evaluate(f'{header}.plan.walls')
+    page.locator('body').press('l')
+    page.wait_for_function(f"{BUILDER}.editor.tool==='landmark'")
+    _, x, y = view_box(page)
+    page.mouse.click(x, y)
+    page.wait_for_function(f"{INTENT}.landmarks[0]?.kind==='cathedral'")
+    idle(page)
+    after = page.evaluate(SHAS)
+    assert after.keys() == before.keys()
+    assert 0 < sum(after[k] != v for k, v in before.items()) < len(before)
+    assert page.evaluate(f'{header}.stats.streets') == streets
+    assert not page.evaluate(f'{header}.plan.walls')
+    assert page.evaluate(f'Object.values({header}.plan.placements).length') == 1
+    page.keyboard.press('Control+z')
+    page.wait_for_function(f'{INTENT}.landmarks.length===0')
+    idle(page)
+    assert page.evaluate(SHAS) == before

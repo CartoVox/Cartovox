@@ -35,7 +35,7 @@
  */
 import {divideTown,inlineRunner,moveShortfall,finishHeader,districtEntry,assembleCity,recipeKey} from './cartovox-city.js';
 import {buildingPlace,selectChunk,featureId,ringOf,decodeChunk,encodeChunk,sha256Hex,specHash,chunkCounts,parseFeatureId,tileIndex,validateHeader,canonicalJSON,CLASS_ORDER,CLASSES,NONE} from './cartovox-city-doc.js';
-import {area,bbox,pointInRing,centroid,ringsOverlap,dist} from './cartovox-settlement-geom.js';
+import {convexHull,segmentIntersect,area,bbox,pointInRing,centroid,ringsOverlap,dist} from './cartovox-settlement-geom.js';
 import {streetClearance} from './cartovox-settlement-locked-streets.js';
 import {intentSquareRing,squareFurniture} from './cartovox-city-squares.js';
 import {fieldToDocument,fieldFromDocument} from './cartovox-city-terrain.js';
@@ -126,9 +126,6 @@ function editIntent(header,command){
    break;
   }
   case 'add-wall':{
-   // The first wall the author sets replaces the automatic circuits, so they are kept.
-   // (A citadel's curtain is its castle's, planned with it, not a circuit of the author's.)
-   if(!intent.walls.length)for(const w of (header.plan.walls||[]).filter(w=>!w.citadel))if(!intent.walls.some(x=>x.id===w.id.replace(/-\d+$/,'')))intent.walls.push({id:w.id,era:w.era,circuit:'auto',gates:'auto'});
    upsert(intent.walls,{id:c.id??freshId(intent.walls,'wall'),era:c.era??null,circuit:Array.isArray(c.circuit)?c.circuit:'auto',gates:'auto',...(c.demolished?{demolished:true}:{})});
    break;
   }
@@ -137,7 +134,7 @@ function editIntent(header,command){
   case 'set-eras':intent.eras=clone(c.eras||[]);break;
   case 'set-intent':{
    if(!c.intent||typeof c.intent!=='object'||Array.isArray(c.intent))throw Error(uiText('Set the intent with an object.'));
-   const next={eras:[],arterials:[],districts:[],walls:[],plazas:[],landmarks:[],terrainEdits:[],...clone(c.intent)};
+   const next={eras:intent.eras,arterials:[],districts:[],walls:intent.walls,plazas:[],landmarks:[],terrainEdits:[],...clone(c.intent)};
    for(const key of Object.keys(intent))intent[key]=next[key];
    for(const key of Object.keys(next))intent[key]=next[key];
    break;
@@ -459,12 +456,43 @@ function clearSite(c,locks,people,remove){
  return selectChunk(c,c.district,rows);
 }
 
+// A town already has its streets and a built outline. Use those same
+// coordinates for a requested enclosure and its gates, without growing
+// a fresh street network merely to obtain the wall.
+function townCircuit(plan,chunks,wall){
+ const ring=Array.isArray(wall.circuit)?wall.circuit:convexHull(plan.footprint.flat());
+ const gates=Array.isArray(wall.gates)?wall.gates.map(point=>({point})):[];
+ let length=0;
+ const edges=ring.map((p,i)=>{
+  const q=ring[(i+1)%ring.length];
+  length+=dist(p,q);
+  return [p,q];
+ });
+ if(!Array.isArray(wall.gates))for(const [id,bytes] of chunks){
+  const c=decodeChunk(bytes);
+  for(let i=0;i<c.streets.count;i++){
+   const line=ringOf(c,'streets',i);
+   for(let j=1;j<line.length;j++)for(const [a,b] of edges){
+    const hit=segmentIntersect(a,b,line[j-1],line[j]);
+    if(hit.kind==='point'&&!gates.some(g=>dist(g.point,hit.point)<30))
+     gates.push({point:hit.point,arterial:featureId(id,'streets',c.streets.serial[i])});
+   }
+  }
+ }
+ return {id:wall.id,era:wall.era,ring,gates,length_m:Math.round(length),demolished:!!wall.demolished};
+}
+
 async function localPlan(doc,intent,delta,force,runner,onProgress){
  const {validateIntent,cityGround}=await import('./cartovox-city-plan.js');
  validateIntent(intent);
  const header=clone(doc.header),{plan}=header,chunks=new Map(doc.chunks);
  const next={...doc,header,chunks};
  header.intent=intent;
+ if(delta.eras.length)plan.eras=clone(intent.eras);
+ for(const {old,now,id} of delta.walls){
+  plan.walls=plan.walls.filter(w=>w.id!==id&&w.id!==old?.source);
+  if(now)plan.walls.push(townCircuit(plan,chunks,now));
+ }
  if(delta.ground.length){
   const {field,base}=cityGround(cityInput(doc,intent),intent.terrainEdits);
   const files=fieldToDocument(field);

@@ -1141,7 +1141,7 @@ export function planCity(raw){
  const mainRiver=population>=MORE_BRIDGES_FROM?field.water.filter(b=>riverWidth(b)>0&&waterReach(b,[0,0])<=radius)
   .sort((p,q)=>riverWidth(q)-riverWidth(p))[0]:null;
  const crossings=mainRiver?bridgeSites(field,{maxSpan:bridgeSpan(population),kinds:['river','canal'],bodies:[mainRiver.id],spacing:60}):[];
- const net=planArterials(grid,foot,{centre:[0,0],satellites,population,eras,recipe,intent,harbour:harbours[0]?.shore??null,links,keep:roads,crossings});
+ const net=planArterials(grid,foot,{centre:[0,0],satellites,population,eras,recipe,intent,planned:!!input.state?.districts,harbour:harbours[0]?.shore??null,links,keep:roads,crossings});
  // A bastioned enceinte's interior is the ground up to its gorges and curtains: fill
  // the corners inside them so the fort is a town, not a walled field.
  const traceWall=(net.walls||[]).find(w=>w.trace==='bastioned');

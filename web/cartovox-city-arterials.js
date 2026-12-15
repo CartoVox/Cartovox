@@ -133,7 +133,7 @@ function shore(grid,a,b){
  *  - walls: [{id, era, ring, gates: [{point, arterial}], length_m, demolished}];
  *  - bridges: [{id, a, b, width, arterial}].
  */
-export function planArterials(grid,foot,{centre,satellites=[],population,eras,recipe,intent,harbour:harbourAt=null,links=[],keep=null,crossings=[]}){
+export function planArterials(grid,foot,{centre,satellites=[],population,eras,recipe,intent,planned=false,harbour:harbourAt=null,links=[],keep=null,crossings=[]}){
  const cells=[],scale=roadScale(population);
  for(let i=0;i<grid.n;i++)if(foot.inside[i])cells.push(i);
  const root=nearestBuildable(grid,centre);
@@ -366,9 +366,12 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
 
  // Walls and the ring roads on their lines.
  const walls=[],shores=(grid.bodies||[]).filter(b=>Array.isArray(b.polygon)&&b.polygon.length>=3&&b.kind!=='river'&&b.kind!=='canal').map(b=>b.polygon);
- const wallIntent=Array.isArray(intent.walls)&&intent.walls.length?intent.walls
+ const wallIntent=planned||intent.walls?.length?intent.walls||[]
   :eras.slice(0,-1).filter(era=>era.walled).map(era=>({id:`w-${era.id}`,era:era.id,circuit:'auto',gates:'auto'}));
- for(const wall of wallIntent){
+ // A narrow canyon can have a ring road without ever having a wall.
+ const roadsOnly=planned?(intent.eras||[]).filter(e=>!e.walled&&e.ringRoad&&
+  !wallIntent.some(w=>w.era===e.id)).map(e=>({id:'w-'+e.id,era:e.id,roadOnly:true})):[];
+ for(const wall of [...wallIntent,...roadsOnly]){
   const k=eras.findIndex(era=>era.id===wall.era);
   let rings=[],thin=[],works=null,kasbahGate=null;
   if(Array.isArray(wall.circuit)&&wall.circuit.length>=3)rings=[wall.circuit.map(p=>[p[0],p[1]])];
@@ -438,7 +441,7 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
   rings.forEach((ring,n)=>{
    const id=rings.length>1?`${wall.id}-${n+1}`:String(wall.id);
    const roadId=`ring-${id}`;
-   if(thin[n]){
+   if(thin[n]||wall.roadOnly){
     // As wide as the way along the wall would have been, so the town round it is planned
     // the same.
     lines.push({id:roadId,points:[...ring,ring[0]],class:'main',width:Math.round(RING_M*scale)+WALL_M,kind:'ring'});

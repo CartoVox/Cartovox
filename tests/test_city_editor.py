@@ -40,9 +40,9 @@ const steps=[
  {type:'intent.add',collection:'plazas',item:{id:'s1',point:[cx,cy-300],size:70}},
  {type:'intent.add',collection:'landmarks',item:{id:'l1',kind:'cathedral',point:[cx+200,cy-200]}},
  {type:'intent.add',collection:'terrainEdits',item:{id:'t1',op:'raise',centre:[cx,cy],radius:300,amount_m:30}},
- {type:'batch',commands:[{type:'intent.add',collection:'eras',item:{id:'e1',name:'Founding',share:.3,walled:true}},
-  {type:'intent.add',collection:'eras',item:{id:'e2',name:'Later',share:.7,walled:false}}]},
- {type:'intent.add',collection:'walls',item:{id:'w1',era:'e1',circuit:'auto',gates:'auto'}},
+ {type:'batch',commands:[{type:'intent.add',collection:'eras',item:{id:'founding',name:'Founding',share:.3,walled:true}},
+  {type:'intent.add',collection:'eras',item:{id:'later',name:'Later',share:.7,walled:false}}]},
+ {type:'intent.add',collection:'walls',item:{id:'w1',era:'founding',circuit:'auto',gates:'auto'}},
  {type:'city.set',changes:{name:'Harrow'}},
 ];
 let cur=start;
