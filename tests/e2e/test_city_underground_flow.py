@@ -2,6 +2,7 @@
 town is planned, Underground shows its sewers, cisterns and catacombs under the streets, a
 plot is cut in two along a line drawn on the map, and the gazetteer finds an inn."""
 import pytest
+from canvas_desk import city_settings, city_tab
 
 from test_city_builder_flow import BUILDER, status, tiles_settled
 from test_city_builder_tools import open_builder
@@ -29,6 +30,7 @@ def test_underground_split_a_plot_and_search_the_gazetteer(atlas_page):
     tiles_settled(page)
 
     # Underground: the level beneath the streets, laid out from the plan and kept with it.
+    city_tab(page, 'layers')
     page.locator('#city-underground-toggle').click()
     page.wait_for_function(f'{BUILDER}.underground.shown && !!{BUILDER}.state.doc.header.underground')
     level = page.evaluate(f'{BUILDER}.state.doc.header.underground')
@@ -61,6 +63,7 @@ def test_underground_split_a_plot_and_search_the_gazetteer(atlas_page):
     assert 'Split a plot' in page.locator('#city-history').inner_text()
 
     # The gazetteer: every street numbered, and an inn found by searching.
+    city_settings(page)
     page.locator('#city-gazetteer > summary').click()
     page.wait_for_function("document.querySelectorAll('#city-gazetteer-list .city-gazetteer-entry').length>5")
     assert 'Nos. 1–' in page.locator('#city-gazetteer-list').inner_text()

@@ -2,6 +2,7 @@
 plans at once with exact undo, names from the world, drawing on blank ground before the
 first plan, a world's place opened as its city and back, and a blank city from Make."""
 import pytest
+from canvas_desk import city_settings
 from playwright.sync_api import expect
 
 from clipped_text import format_rows, scan
@@ -30,6 +31,8 @@ def test_a_painted_district_is_planned_at_once_and_undone_exactly(atlas_page):
     before = page.evaluate(SHAS)
     # The city's names came from the names endpoint: its districts and streets are named.
     page.wait_for_function(f'Object.keys({BUILDER}.state.doc.names.names).length>20')
+    # Headline names arrive before the street batch publishes the tongue.
+    page.wait_for_function("document.getElementById('city-tongue-label').textContent.length>0")
     assert page.locator('#city-tongue-label').inner_text().startswith('Names in ')
 
     # Paint docks: the engine plans the districts the outline reaches, and only those.
@@ -154,6 +157,8 @@ def test_a_world_place_opens_as_its_city_is_edited_saved_and_drawn_back_on_the_m
     # The real ground of its world, and names in its place's tongue.
     assert header['frame']['site']['world_id'] == world and header['frame']['site']['place_id'] == 'C1'
     frame.wait_for_function(f'Object.keys({BUILDER}.state.doc.names.names).length>5')
+    # Headline names arrive before the street batch publishes the tongue.
+    frame.wait_for_function("document.getElementById('city-tongue-label').textContent.length>0")
     assert frame.locator('#city-tongue-label').inner_text().startswith('Names in ')
     assert frame.locator('#city-back').is_visible()
 
@@ -220,6 +225,7 @@ def test_a_world_city_grown_to_more_people_is_named_wholly_in_its_tongue(atlas_p
     first = page.evaluate(f'{BUILDER}.state.timings')
     # People in this city, past what the place's ground holds: the site is read wider and
     # the city planned again on it, with new districts, streets and shore.
+    city_settings(page)
     page.locator('#city-target').fill('150000')
     page.locator('#city-target-apply').click()
     page.wait_for_function(f'!{BUILDER}.editor.busy && !{BUILDER}.state.busy && !/…$/.test(document.getElementById("city-status").textContent)',

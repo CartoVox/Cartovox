@@ -102,54 +102,56 @@ if(headingEl)headingEl.title='';
 const currentRail=document.querySelector('.city-rail-hierarchy');
 if(currentRail)currentRail.title='';
 
-const compactPanels=matchMedia('(max-width: 899px)');
-const panelToggles=[node('city-settings-toggle'),node('city-inspection-toggle')];
-const inspectReopen=node('city-inspection-reopen');
-const inspectClose=node('city-inspection-close');
+const compactPanels=matchMedia('(max-width: 1280px)');
+const settingsPanel=node('city-settings-panel'),settingsButton=node('city-settings-toggle');
+const inspectPanel=node('city-inspection-panel'),inspectReopen=node('city-inspection-reopen');
 let syncViewClearance=()=>{};
-function showPanel(toggle,open,{remember=false}={}){
- const panel=node(toggle.getAttribute('aria-controls'));
- panel.hidden=!open;
- toggle.setAttribute('aria-expanded',String(open));
- if(toggle===panelToggles[1]){
-  if(inspectReopen){
-   inspectReopen.hidden=open;
-   inspectReopen.setAttribute('aria-expanded',String(open));
-  }
-  if(remember)rememberInspectorOpen(open);
+function showSettings(open){
+ settingsPanel.hidden=!open;
+ settingsButton.setAttribute('aria-expanded',String(open));
+ if(!open&&settingsPanel.contains(document.activeElement))settingsButton.focus();
+}
+settingsButton.addEventListener('click',()=>showSettings(settingsPanel.hidden));
+node('city-view').addEventListener('pointerdown',()=>showSettings(false));
+node('city-settings-close').addEventListener('click',()=>showSettings(false));
+settingsPanel.addEventListener('keydown',event=>{
+ if(event.key==='Escape'){event.stopPropagation();showSettings(false);}
+});
+let rememberDock=true;
+const showInspector=globalThis.CartoVoxCanvasDesk.dock({
+ panel:inspectPanel,toggle:node('city-inspection-toggle'),reopen:inspectReopen,close:node('city-inspection-close'),
+ change(open){
+  if(rememberDock)rememberInspectorOpen(open);
   syncViewClearance();
  }
+});
+function toggleInspector(){showInspector(inspectPanel.hidden);}
+function autoInspector(open){
+ rememberDock=false;
+ showInspector(open);
+ rememberDock=true;
 }
-function setInspectorOpen(open,{remember=true,moveFocus=false}={}){
- const toggle=panelToggles[1];
- if(open&&compactPanels.matches)showPanel(panelToggles[0],false);
- showPanel(toggle,open,{remember});
- if(moveFocus)(open?inspectClose:inspectReopen)?.focus?.();
-}
-function toggleInspector(){
- setInspectorOpen(panelToggles[1].getAttribute('aria-expanded')!=='true',{remember:true});
-}
-for(const toggle of panelToggles){
- toggle.addEventListener('click',()=>{
-  const open=toggle.getAttribute('aria-expanded')!=='true';
-  if(toggle===panelToggles[1]){setInspectorOpen(open,{remember:true});return;}
-  if(open&&compactPanels.matches){
-   for(const other of panelToggles)if(other!==toggle)showPanel(other,false);
-  }
-  showPanel(toggle,open);
- });
-}
-inspectClose?.addEventListener('click',()=>setInspectorOpen(false,{remember:true,moveFocus:true}));
-inspectReopen?.addEventListener('click',()=>setInspectorOpen(true,{remember:true,moveFocus:true}));
-function fitPanels(){
- const saved=savedInspectorOpen();
- const inspectOpen=saved!==null?saved:!compactPanels.matches;
- const settingsOpen=compactPanels.matches?(!state.doc&&!inspectOpen):true;
- showPanel(panelToggles[0],settingsOpen);
- showPanel(panelToggles[1],inspectOpen);
-}
+function fitPanels(){autoInspector(savedInspectorOpen()??!compactPanels.matches);}
 compactPanels.addEventListener('change',fitPanels);
 fitPanels();
+const tabs=inspectPanel.querySelector('[role="tablist"]');
+function activateTab(tab,open=true){
+ for(const button of tabs.children){
+  const active=button===tab;
+  button.tabIndex=active?0:-1;
+  button.setAttribute('aria-selected',String(active));
+  node(button.getAttribute('aria-controls')).hidden=!active||!state.doc;
+ }
+ inspectPanel.scrollTop=0;
+ if(open)autoInspector(true);
+}
+for(const tab of tabs.children)tab.addEventListener('click',()=>activateTab(tab));
+globalThis.CartoVoxCanvasDesk.tabKeys(tabs,activateTab);
+node('city-roll-seed').addEventListener('click',()=>{
+ const seed=node('city-seed');
+ seed.value=String(crypto.getRandomValues(new Uint32Array(1))[0]>>>1);
+ seed.dispatchEvent(new Event('input',{bubbles:true}));
+});
 if(state.worldId){
  const rail=document.querySelector('.city-app-rail');
  rail.querySelector('.city-rail-layers').search=new URLSearchParams({world_id:state.worldId});
@@ -163,6 +165,9 @@ const newEngine=()=>new WorkerPool(new URL('./city-worker.js',import.meta.url),{
 let engine=newEngine();
 const tiles=new WorkerPool(new URL('./city-tile-worker.js',import.meta.url),{name:'city-tiles',size:Math.max(1,Math.min(defaultPoolSize(),4))});
 const view=new CityView(node('city-view'),{pool:tiles,toolsHost:node('city-map-bar')});
+for(const field of document.querySelectorAll('[data-city-furniture]')){
+ field.addEventListener('change',()=>view.setFurniture({[field.dataset.cityFurniture]:field.checked}));
+}
 syncViewClearance=()=>{
  const panel=node('city-inspection-panel'),host=node('city-view');
  if(!panel||!host)return view.setRightClearance(0);
@@ -407,7 +412,10 @@ function setTool(id){
  if(!tools[id]&&id!=='select')return;
  tools[editor.tool]?.cancel?.();
  editor.setTool(id);
- if(id!=='select'&&!compactPanels.matches)showPanel(panelToggles[1],true);
+ if(state.doc){
+  showSettings(false);
+  activateTab(node(id==='select'?'city-tab-inspect':'city-tab-tool'),id!=='select');
+ }
  overlay.setTool(id==='select'?null:tools[id]);
  for(const button of document.querySelectorAll('[data-tool]'))button.setAttribute('aria-pressed',String(button.dataset.tool===id));
  renderOptions();
@@ -538,6 +546,9 @@ function renderHistory(){
 
 /* ---- the map's own events ---------------------------------------------- */
 
+editor.addEventListener('select',({detail})=>{
+ if(editor.tool==='select'&&detail.selection)activateTab(node('city-tab-inspect'));
+});
 view.addEventListener('pick',({detail:{point,feature}})=>{
  if(editor.tool!=='select'||!editor.doc)return;
  // A street or a building first; then water the author drew (a lake under a block or a
@@ -611,6 +622,8 @@ function controls(){
  node('city-area').disabled=busy||node('city-area-row').hidden;
  showAreaHint();
  node('city-cancel').disabled=!busy;
+ node('city-cancel').hidden=!busy;
+ node('city-roll-seed').disabled=busy;
  node('city-save').disabled=busy||!planned;
  node('city-sketch').disabled=busy;
  node('city-open').disabled=busy||!node('city-saved').value;
@@ -622,7 +635,7 @@ function controls(){
  // While the first city is planned its progress stands on the sheet alone.
  if(!state.doc)node('city-empty').hidden=busy;
  // The button says what it makes: a castle on its own is no city.
- const label=node('city-kind').value==='castle'?'Generate castle':'Generate city';
+ const label=planned?'Regenerate':node('city-kind').value==='castle'?'Generate castle':'Generate city';
  if(node('city-generate').dataset.i18n!==label){node('city-generate').dataset.i18n=label;node('city-generate').textContent=t(label);}
  for(const id of ['city-regenerate-unlocked','city-target-apply'])node(id).disabled=busy||!planned;
  // A castle on its own is planned from its walls inward: the city's drawing tools do not reach it.
@@ -751,8 +764,32 @@ view.addEventListener('viewport',showScale);
 async function show(doc,{keepHistory=false,historyLabel=null}={}){
  doc={...doc,names:namesTable(doc.names)};
  const previous=editor.doc;
- if(compactPanels.matches&&!state.doc)showPanel(panelToggles[0],false);
+ showSettings(false);
  state.doc=doc;
+ // Keep the form controls and their listeners, including the world's place
+ // chooser. A loaded recipe must not regenerate from the blank defaults.
+ const current=!isSketch(doc);
+ const form=node(current?'city-current':'city-new');
+ const fields=settingsPanel.querySelector('fieldset');
+ if(fields.parentElement!==form)form.append(fields);
+ node('city-current').hidden=!current;
+ node('city-new').hidden=current;
+ node('city-generate').setAttribute('form',form.id);
+ const legend=fields.querySelector('legend');
+ legend.dataset.i18n=current?'This city':'New city';
+ legend.textContent=t(legend.dataset.i18n);
+ if(current){
+  const {recipe,plan}=doc.header;
+  restoreRecipe(recipe);
+  node('city-kind').value=isCastleDoc(doc)?'castle':'city';
+  if(plan.castle&&isCastleDoc(doc)){
+   node('city-castle-style').value=plan.castle.style||'auto';
+   node('city-castle-moat').value=plan.castle.moat||'auto';
+  }
+ }
+ settingsPanel.scrollTop=0;
+ tabs.hidden=false;
+ activateTab(node('city-tab-inspect'),false);
  setArea(doc.header.recipe.settlement.targetAreaKm2);
  const chosenStyle=doc.header.recipe?.cityStyle;
  node('city-plan-style').value=CITY_STYLE_IDS.includes(chosenStyle)?chosenStyle:'as-grown';
@@ -834,6 +871,22 @@ function syncCityStyle(){
 function faithChoice(){
  const value=node('city-faith')?.value;
  return value==='few'||value==='none'?value:'auto';
+}
+
+function restoreRecipe(recipe){
+ node('city-name').value=recipe.settlement.name;
+ setPopulation(recipe.settlement.population);
+ node('city-seed').value=String(recipe.seed);
+ // The water the world gives the place, as the form's Water says it: a river town
+ // read "None" there while its river ran through the map.
+ const surface=recipe.waterSystem?.surface;
+ node('city-water').value=recipe.waterSystem?.shoreForm==='island'?'island':surface==='lake'&&recipe.waterSystem?.lakeRegime===SALT_REGIME?'salt'
+  :['river','coast','lake'].includes(surface)?surface:'none';
+ const {biome,temperature}=recipe.settlement;
+ node('city-farming').value=Object.keys(FARMING_CLIMATE).find(k=>{
+  const climate=FARMING_CLIMATE[k];
+  return climate.biome===biome&&climate.temperature===temperature;
+ })||'temperate';
 }
 
 function recipeFromForm(){
@@ -1302,14 +1355,7 @@ async function planFromWorld({keepForm=false}={}){
   if(Number.isInteger(asked.population)&&asked.population>=1&&asked.population<=POPULATION_MAX)recipe.settlement.population=asked.population;
   if(Number.isInteger(asked.seed))recipe.seed=asked.seed;
  }
- node('city-name').value=recipe.settlement.name;
- setPopulation(recipe.settlement.population);
- node('city-seed').value=String(recipe.seed);
- // The water the world gives the place, as the form's Water says it: a river town
- // read "None" there while its river ran through the map.
- const surface=recipe.waterSystem?.surface;
- node('city-water').value=recipe.waterSystem?.shoreForm==='island'?'island':surface==='lake'&&recipe.waterSystem?.lakeRegime===SALT_REGIME?'salt'
-  :['river','coast','lake'].includes(surface)?surface:'none';
+ restoreRecipe(recipe);
  const field=await fieldFromSite(state.site);
  const files=fieldToDocument(field);
  const terrain={meta:files.meta,height:files.height,water:files.water};
@@ -1548,7 +1594,8 @@ document.addEventListener('keydown',event=>{
 
 /* ---- wiring ------------------------------------------------------------- */
 
-node('city-new').addEventListener('submit',async event=>{
+settingsPanel.addEventListener('invalid',()=>showSettings(true),true);
+settingsPanel.addEventListener('submit',async event=>{
  event.preventDefault();
  await tools[editor.tool]?.finishShape?.();
  let fromWorld=startsFromWorld();

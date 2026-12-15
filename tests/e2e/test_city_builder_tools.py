@@ -3,6 +3,7 @@ arterial, fill a planned district and regenerate it, undo and redo, eras with a 
 wall circuit, and a responsiveness probe with the plan drawn over a large city. Every
 edit is planned by the engine as it is made."""
 import pytest
+from canvas_desk import city_tab
 
 from clipped_text import format_rows, scan
 from test_city_builder_flow import BUILDER, PROBE, status, tiles_settled
@@ -136,6 +137,7 @@ def test_paint_draw_regenerate_undo_eras_and_walls(atlas_page):
     page.wait_for_function(f'{INTENT}.arterials.length===1')
 
     # Eras, and a second wall circuit for a later era.
+    city_tab(page, 'history')
     page.get_by_role('button', name='Start with three eras', exact=True).click()
     page.wait_for_function(f'{INTENT}.eras.length===3')
     page.locator('body').press('w')
@@ -160,6 +162,7 @@ def test_paint_draw_regenerate_undo_eras_and_walls(atlas_page):
     idle(page)
     walls = page.locator('.city-ov-wall').count()
     assert walls == 2
+    city_tab(page, 'history')
     page.locator('.city-era-show').first.click()
     assert page.evaluate(f'{BUILDER}.editor.eraView') == 0
     assert page.locator('.city-ov-wall').count() == walls - 1

@@ -1,6 +1,7 @@
 """The city builder (Delta V15, Phase 0): generate a city, save it, reopen it, and pan and
 zoom it through tiles, with a frame-time probe on the compositor."""
 import pytest
+from canvas_desk import city_settings
 from canvas_gestures import check_panning, pinch
 
 from clipped_text import format_rows, scan
@@ -191,18 +192,20 @@ def test_city_builder_generates_saves_reopens_and_draws_through_tiles(atlas_page
         page.locator('#city-settings-toggle').click()
     assert scan(page) == [], format_rows(scan(page))
 
-    # At desktop and gallery size the map uses the available width and height.
+    # The inspector reserves its own column. Settings slides over the sheet.
+    assert page.locator('#city-new').is_hidden()
+    assert page.locator('#city-current').is_visible()
+    assert page.locator('#city-current legend').inner_text() == 'This city'
     # Folding a drawer leaves the camera and the sheet in place.
     size = page.viewport_size
     page.set_viewport_size({'width': 2560, 'height': 1440})
     sheet = page.locator('#city-view').bounding_box()
-    assert sheet['width'] > 2400 and sheet['height'] > 1150, sheet
+    assert sheet['width'] > 2100 and sheet['height'] > 1150, sheet
     assert page.evaluate('document.documentElement.scrollHeight <= innerHeight + 1')
     toggle = page.locator('#city-settings-toggle')
     toggle.click()
     assert page.locator('#city-settings-panel').is_hidden()
     assert page.locator('#city-view').bounding_box() == sheet
-    toggle.click()
     page.set_viewport_size(size)
 
     # The names are drawn over the tiles, and none lies under the map key or the cartouche.
@@ -220,6 +223,7 @@ def test_city_builder_generates_saves_reopens_and_draws_through_tiles(atlas_page
     city_id = page.evaluate(f'{BUILDER}.state.doc.header.id')
     assert city_id.startswith('city_')
     assert page.locator('#city-saved').input_value() == city_id
+    city_settings(page, False)
     more = page.locator('#city-view-more')
     more.click()
     wheel = page.get_by_role('combobox', name='Scroll wheel')
@@ -238,6 +242,12 @@ def test_city_builder_generates_saves_reopens_and_draws_through_tiles(atlas_page
       const digest=await crypto.subtle.digest('SHA-256',raw);
       return [...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join('');}}""")
     assert reopened_sha == saved_sha
+    assert page.locator('#city-settings-panel').is_hidden()
+    city_settings(page)
+    assert page.locator('#city-name').input_value() == 'Harrowgate'
+    assert page.locator('#city-population').input_value() == '30000'
+    assert page.locator('#city-water').input_value() == 'river'
+    city_settings(page, False)
     assert 'Stored size' in page.locator('#city-stats').inner_text()
     tiles_settled(page)
 
@@ -456,3 +466,46 @@ def test_area_drives_the_saved_plan_in_the_selected_units(atlas_page):
     status(page, 'Opened ')
     assert float(area.input_value()) == pytest.approx(1.294994055168)
     assert 'people/km²' in page.locator('#city-stats').inner_text()
+
+
+@pytest.mark.viewports('desktop', 'laptop', 'minimum')
+def test_city_desk_reserves_the_sheet_and_replans_this_city(atlas_page):
+    from canvas_desk import city_tab
+    from test_city_builder_tools import generate, open_builder
+
+    page = open_builder(atlas_page)
+    width = page.viewport_size['width']
+    page.set_viewport_size({'width': width, 'height': {960: 640, 1280: 800, 1440: 900}[width]})
+    generate(page, 1200, 'coast')
+    assert page.locator('#city-settings-panel').is_hidden()
+    assert page.locator('#city-new').is_hidden()
+    panel = page.locator('#city-inspection-panel')
+    assert panel.is_hidden() == (width <= 1280)
+    sheet = page.locator('#city-view').bounding_box()
+    assert sheet['width'] >= width * .70, sheet
+    edge = page.locator('#city-inspection-reopen' if panel.is_hidden() else '#city-inspection-panel').bounding_box()
+    assert sheet['x'] + sheet['width'] <= edge['x'] + 1
+    if panel.is_hidden():
+        assert edge['width'] == 40
+    city_settings(page)
+    seed = page.locator('#city-seed')
+    old = seed.input_value()
+    page.locator('#city-roll-seed').click()
+    assert seed.input_value() != old
+    assert str(page.evaluate(f'{BUILDER}.state.doc.header.recipe.seed')) == old
+    new = seed.input_value()
+    page.get_by_role('button', name='Regenerate', exact=True).click()
+    page.wait_for_function(f'{BUILDER}.state.doc.header.recipe.seed === {new} && !{BUILDER}.state.busy')
+    assert page.locator('#city-settings-panel').is_hidden()
+    page.evaluate("window.__atlasInterfaceLanguage.set('de')")
+    page.wait_for_function("document.documentElement.lang==='de'")
+    assert scan(page) == [], format_rows(scan(page))
+    city_settings(page)
+    assert scan(page) == [], format_rows(scan(page))
+    city_tab(page, 'inspect')
+    page.locator('#city-tab-inspect').press('ArrowRight')
+    assert page.locator('#city-pane-tool').is_visible()
+    for tab in ['layers', 'history', 'inspect']:
+        city_tab(page, tab)
+        assert page.locator(f'#city-pane-{tab}').is_visible()
+        assert scan(page) == [], format_rows(scan(page))

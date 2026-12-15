@@ -5,6 +5,7 @@ through its eras with their walls."""
 import json
 
 import pytest
+from canvas_desk import city_settings, city_tab
 from playwright.sync_api import expect
 
 from clipped_text import format_rows, scan
@@ -38,6 +39,7 @@ def note(page, prefix, timeout=120000):
 def test_a_city_saved_as_a_scene_and_a_building_stepped_inside(atlas_page):
     page = open_builder(atlas_page)
     generate(page, 4000, water='river')
+    city_settings(page)
     page.locator('#city-sheets').scroll_into_view_if_needed()
     page.get_by_role('button', name='Save as a scene', exact=True).click()
     note(page, 'Saved Saltmere as a scene.')
@@ -118,6 +120,7 @@ def test_a_castle_on_its_own_is_planned_drawn_planned_again_and_saved(atlas_page
     # Saved and drawn as an illustrated sheet from the castle planner's own parts.
     page.get_by_role('button', name='Save city', exact=True).click()
     status(page, 'Saved Ravensgarth.')
+    city_settings(page)
     page.locator('#city-sheet-area').select_option('city')
     with page.expect_download(timeout=120000) as event:
         page.get_by_role('button', name='Illustrated SVG', exact=True).click()
@@ -130,6 +133,7 @@ def test_a_castle_on_its_own_is_planned_drawn_planned_again_and_saved(atlas_page
 def test_the_illustrated_sheet_food_and_fields_and_water_network_of_a_town(atlas_page):
     page = open_builder(atlas_page)
     generate(page, 4000, water='river')
+    city_settings(page)
     page.locator('#city-sheet-area').select_option('city')
     page.locator('#city-sheet-palette').select_option('engraved')
     with page.expect_download(timeout=120000) as event:
@@ -143,6 +147,7 @@ def test_the_illustrated_sheet_food_and_fields_and_water_network_of_a_town(atlas
     note(page, 'Saved ')
 
     # Food and fields: the land budget, with the fields it counts on the map.
+    city_tab(page, 'layers')
     page.locator('#city-food > summary').click()
     page.wait_for_function("document.getElementById('city-food-stats').textContent.includes('Fields needed')")
     food = page.locator('#city-food-stats').inner_text()
@@ -169,6 +174,7 @@ def test_an_illustrated_png_past_one_canvas_is_drawn_in_bands_to_the_bottom(atla
     Image.MAX_IMAGE_PIXELS = None
     page = open_builder(atlas_page)
     generate(page, 25000, water='river')
+    city_settings(page)
     page.locator('#city-sheet-area').select_option('city')
     with page.expect_download(timeout=300000) as event:
         page.get_by_role('button', name='Illustrated PNG', exact=True).click()
@@ -187,6 +193,7 @@ def test_an_illustrated_png_past_one_canvas_is_drawn_in_bands_to_the_bottom(atla
 def test_the_city_grows_through_its_stages_from_a_hamlet_with_their_walls(atlas_page):
     page = open_builder(atlas_page)
     generate(page, 80000)
+    city_tab(page, 'history')
     growth = page.locator('#city-growth')
     growth.wait_for()
     page.wait_for_function(f'{PANELS}.growth && {PANELS}.growth.kind==="stages"')
@@ -228,9 +235,11 @@ def test_the_city_grows_through_its_stages_from_a_hamlet_with_their_walls(atlas_
     page.wait_for_function("document.querySelector('.city-growth-mask').hidden")
 
     # A town planned whole grows through four phases read out of its plan.
+    city_settings(page)
     page.locator('#city-population').fill('4000')
-    page.get_by_role('button', name='Generate city', exact=True).click()
+    page.get_by_role('button', name='Regenerate', exact=True).click()
     status(page, 'Planned ')
+    city_tab(page, 'history')
     page.wait_for_function(f'{PANELS}.growth && {PANELS}.growth.kind==="phases"')
     page.locator('#city-growth-step').fill('1')
     page.locator('#city-growth-title').filter(has_text='1 of 4 · The first settlement').wait_for()
@@ -245,10 +254,12 @@ def test_a_world_place_planned_as_its_castle_and_saved_as_a_linked_scene(atlas_p
     with navigating(atlas_page):
         page.goto(atlas_page.server.url.rstrip('/') + f'/city-builder.html?world_id={world}&place=C1')
     status(page, 'Planned ', timeout=180000)
+    city_settings(page)
     # The castle alone, on the place's own ground.
     page.locator('#city-kind').select_option('castle')
-    page.get_by_role('button', name='Generate castle', exact=True).click()
+    page.get_by_role('button', name='Regenerate', exact=True).click()
     status(page, 'Planned ', timeout=120000)
+    city_settings(page)
     header = page.evaluate(f'{BUILDER}.state.doc.header')
     assert header['recipe']['engine'] == 'castle' and header['plan']['districts'][0]['type'] == 'castle'
     assert header['frame']['site']['place_id'] == 'C1'

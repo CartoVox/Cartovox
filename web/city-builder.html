@@ -79,7 +79,7 @@
     } catch (_error) { /* the meta tag is cosmetic */ }
   }());
 </script>
-<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="design-system.css"><link rel="stylesheet" href="studio-page.css"><link rel="stylesheet" href="icons.css"><link rel="stylesheet" href="studio-rail.css"><link rel="stylesheet" href="city-builder.css"></head><body class="settlement-page city-builder-page">
+<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="design-system.css"><link rel="stylesheet" href="studio-page.css"><link rel="stylesheet" href="icons.css"><link rel="stylesheet" href="studio-rail.css"><link rel="stylesheet" href="canvas-desk.css"><link rel="stylesheet" href="city-builder.css"></head><body class="settlement-page city-builder-page">
 <main class="city-builder" data-city-builder data-surface="everything">
 <nav class="city-app-rail" aria-label="CartoVox">
 <a href="/" class="city-rail-library"><span data-i18n="Library">Library</span></a>
@@ -90,9 +90,12 @@
 <header class="studio-head"><div><h1 data-i18n="City builder">City builder</h1></div>
 <div class="city-actions"><button id="city-settings-toggle" class="btn btn-ghost" type="button" aria-controls="city-settings-panel" aria-expanded="true" data-i18n="City settings">City settings</button>
 <button id="city-inspection-toggle" class="btn btn-ghost" type="button" aria-controls="city-inspection-panel" aria-expanded="true" title="Show or hide Inspector (I)" data-i18n="Inspector" data-i18n-attrs="title">Inspector</button>
-<button id="city-shortcuts-open" class="btn btn-ghost" type="button" aria-haspopup="dialog" data-i18n="Keyboard shortcuts">Keyboard shortcuts</button><a id="city-back" href="/" class="btn btn-ghost" hidden data-i18n="Back to the world">Back to the world</a></div></header>
+<button id="city-shortcuts-open" class="btn btn-ghost" type="button" aria-haspopup="dialog" data-i18n="Keyboard shortcuts">Keyboard shortcuts</button><a id="city-back" href="/" class="btn btn-ghost" hidden data-i18n="Back to the world">Back to the world</a></div><button id="city-save" class="btn btn-secondary" type="button" disabled data-i18n="Save city">Save city</button><button id="city-generate" class="btn btn-primary" type="submit" form="city-new" data-i18n="Generate city">Generate city</button><button id="city-cancel" class="btn btn-ghost" type="button" disabled data-i18n="Stop">Stop</button></header>
 <div class="city-builder-layout">
+<p id="city-status" class="city-status" role="status" data-i18n-live><span data-i18n="Ready.">Ready.</span></p>
 <aside id="city-settings-panel" class="city-builder-side" aria-label="City settings" data-i18n-attrs="aria-label">
+<div class="city-panel-head"><strong data-i18n="City settings">City settings</strong><button type="button" class="icon-btn" id="city-settings-close" aria-label="Close settings" title="Close settings" data-i18n-attrs="aria-label title">×</button></div>
+<form id="city-current" hidden></form>
 <form id="city-new"><fieldset><legend data-i18n="New city">New city</legend>
 <div class="city-start" role="radiogroup" aria-label="Start from" data-i18n-attrs="aria-label">
 <label class="city-check"><input type="radio" name="city-start" value="blank" checked><span data-i18n="Blank ground">Blank ground</span></label>
@@ -113,7 +116,7 @@
 <small id="city-area-density" class="city-note" aria-live="polite" hidden></small>
 <input id="city-population-scale" class="city-population-scale" type="range" min="0" max="1000" step="1" value="0" aria-label="Population, on a sliding scale" data-i18n-attrs="aria-label">
 <div id="city-population-presets" class="city-choices" role="group" aria-label="Population presets" data-i18n-attrs="aria-label"></div>
-<label data-i18n="Seed">Seed<input id="city-seed" type="number" min="0" max="2147483647" step="1" value="42" required></label>
+<label data-i18n="Seed">Seed<span class="city-inline"><input id="city-seed" type="number" min="0" max="2147483647" step="1" value="42" required><button type="button" id="city-roll-seed" class="btn btn-ghost" aria-label="New seed" title="Choose a new seed without changing the map yet." data-i18n-attrs="title aria-label">⚄</button></span></label>
 <label data-i18n="Water">Water<select id="city-water"><option value="none" data-i18n="None">None</option><option value="river" data-i18n="River">River</option><option value="coast" data-i18n="Coast">Coast</option><option value="island" data-i18n="Island">Island</option><option value="lake" data-i18n="Lake">Lake</option><option value="salt" data-i18n="Salt flat">Salt flat</option></select></label>
 <label id="city-farming-row" data-i18n="Farming">Farming<select id="city-farming"><option value="temperate" data-i18n="Fields and pasture (temperate)">Fields and pasture (temperate)</option><option value="mediterranean" data-i18n="Vineyards and olive groves (warm)">Vineyards and olive groves (warm)</option><option value="tropical" data-i18n="Rice paddies and plantations (tropical)">Rice paddies and plantations (tropical)</option><option value="desert" data-i18n="Palm groves and watered gardens (desert)">Palm groves and watered gardens (desert)</option><option value="steppe" data-i18n="Open fields and grazing (steppe)">Open fields and grazing (steppe)</option><option value="cold" data-i18n="Rough grazing (cold)">Rough grazing (cold)</option><option value="forest" data-i18n="Fields cleared from the forest (woodland)">Fields cleared from the forest (woodland)</option></select></label>
 <label data-i18n="Plan">Plan<select id="city-kind"><option value="city" data-i18n="A town or city">A town or city</option><option value="castle" data-i18n="Fort or castle">Fort or castle</option></select></label>
@@ -125,15 +128,13 @@
 <label data-i18n="Moat">Moat<select id="city-castle-moat"><option value="auto" data-i18n="Chosen from the site">Chosen from the site</option><option value="none" data-i18n="No moat">No moat</option><option value="dry" data-i18n="Dry ditch">Dry ditch</option><option value="wet" data-i18n="Wet moat">Wet moat</option></select></label>
 <small id="city-castle-note" class="city-note" data-i18n="The castle stands alone: its people are its household and garrison, up to 1,000. For a town with a castle, plan the town and place a Castle landmark in it.">The castle stands alone: its people are its household and garrison, up to 1,000. For a town with a castle, plan the town and place a Castle landmark in it.</small>
 </div>
-<div class="city-actions"><button id="city-generate" class="btn btn-primary" type="submit" data-i18n="Generate city">Generate city</button><button id="city-sketch" class="btn btn-secondary" type="button" title="Draw coasts, rivers, hills and roads on blank ground, then generate the city on them" data-i18n="Draw the ground first" data-i18n-attrs="title">Draw the ground first</button><button id="city-cancel" class="btn btn-ghost" type="button" disabled data-i18n="Stop">Stop</button></div>
-<p id="city-sketch-note" class="city-note" hidden data-i18n="You are drawing on blank ground. Generate city plans the city on what you drew.">You are drawing on blank ground. Generate city plans the city on what you drew.</p>
-<p id="city-sketch-aside" class="city-note" hidden data-i18n="A settlement in a world is chosen, so Generate city plans that place on its own ground and sets your drawing aside. Choose Blank ground to plan on what you drew.">A settlement in a world is chosen, so Generate city plans that place on its own ground and sets your drawing aside. Choose Blank ground to plan on what you drew.</p>
+<div class="city-actions"><button id="city-sketch" class="btn btn-secondary" type="button" title="Draw coasts, rivers, hills and roads on blank ground, then generate the city on them" data-i18n="Draw the ground first" data-i18n-attrs="title">Draw the ground first</button></div>
 </fieldset></form>
 <section class="city-saved" aria-labelledby="city-saved-title"><h2 id="city-saved-title" data-i18n="Saved cities">Saved cities</h2>
 <label data-i18n="Saved city">Saved city<select id="city-saved"></select></label>
-<div class="city-actions"><button id="city-open" class="btn btn-ghost" type="button" disabled data-i18n="Open">Open</button><button id="city-discover-share" class="btn btn-ghost" type="button" disabled data-i18n="Share to Discover">Share to Discover</button><button id="city-save" class="btn btn-secondary" type="button" disabled data-i18n="Save city">Save city</button></div>
+<div class="city-actions"><button id="city-open" class="btn btn-ghost" type="button" disabled data-i18n="Open">Open</button><button id="city-discover-share" class="btn btn-ghost" type="button" disabled data-i18n="Share to Discover">Share to Discover</button></div>
 </section>
-<p id="city-status" class="city-status" role="status" data-i18n-live><span data-i18n="Ready.">Ready.</span></p>
+
 <section id="city-plan" class="city-plan" aria-labelledby="city-plan-title" hidden><h2 id="city-plan-title" data-i18n="Plan">Plan</h2>
 <p id="city-tongue-label" class="city-note"></p>
 <label id="city-tongue-row" hidden data-i18n="Names in">Names in<select id="city-tongue"></select></label>
@@ -156,16 +157,7 @@
 <ul id="city-gazetteer-list" class="city-district-list city-gazetteer-list"></ul>
 <div class="city-actions"><button id="city-gazetteer-md" class="btn btn-ghost" type="button" data-i18n="Markdown">Markdown</button><button id="city-gazetteer-csv" class="btn btn-ghost" type="button" data-i18n="CSV">CSV</button></div>
 </details>
-<section id="city-supply" class="city-supply" data-depth="advanced" aria-labelledby="city-supply-title" hidden><h2 id="city-supply-title" data-i18n="Food and water">Food and water</h2>
-<details id="city-food" class="city-fold"><summary data-i18n="Food and fields">Food and fields</summary>
-<dl id="city-food-stats" class="city-stats"></dl><p id="city-food-note" class="city-note" aria-live="polite"></p>
-<label class="city-check"><input id="city-food-show" type="checkbox"><span data-i18n="Show the fields on the map">Show the fields on the map</span></label>
-</details>
-<details id="city-water-network" class="city-fold"><summary data-i18n="Water network">Water network</summary>
-<dl id="city-water-stats" class="city-stats"></dl><p id="city-water-note" class="city-note" aria-live="polite"></p>
-<label class="city-check"><input id="city-water-show" type="checkbox"><span data-i18n="Show the water network on the map">Show the water network on the map</span></label>
-</details>
-</section>
+
 <section id="city-sheets" class="city-sheets" aria-labelledby="city-sheets-title" hidden><h2 id="city-sheets-title" data-i18n="Illustrated sheet and scenes">Illustrated sheet and scenes</h2>
 <label data-i18n="Area">Area<select id="city-sheet-area"><option value="view" data-i18n="What is on screen">What is on screen</option><option value="city" data-i18n="The whole city">The whole city</option></select></label>
 <label data-i18n="Illustrated style">Illustrated style<select id="city-sheet-palette"></select></label>
@@ -175,24 +167,22 @@
 </section>
 </aside>
 <section class="city-stage" aria-label="City map" data-i18n-attrs="aria-label">
-<div class="city-sheet-controls"><div class="city-stage-bar">
-<div id="city-tools" class="city-tools" role="toolbar" aria-label="Tools" data-i18n-attrs="aria-label">
-<button type="button" class="city-tool" data-tool="select" aria-pressed="true" title="Select and move (V)" data-i18n-attrs="title"><span data-i18n="Select">Select</span><kbd>V</kbd></button>
-<button type="button" class="city-tool" data-tool="district" aria-pressed="false" title="Paint districts (D; F to fill)" data-i18n-attrs="title"><span data-i18n="Districts">Districts</span><kbd>D</kbd></button>
-<button type="button" class="city-tool" data-tool="arterial" aria-pressed="false" title="Draw arterial roads (A)" data-i18n-attrs="title"><span data-i18n="Arterials">Arterials</span><kbd>A</kbd></button>
-<button type="button" class="city-tool" data-tool="walls" aria-pressed="false" title="Wall circuits and gates (W)" data-i18n-attrs="title"><span data-i18n="Walls">Walls</span><kbd>W</kbd></button>
-<button type="button" class="city-tool" data-tool="plaza" aria-pressed="false" title="Place squares (P)" data-i18n-attrs="title"><span data-i18n="Squares|town">Squares</span><kbd>P</kbd></button>
-<button type="button" class="city-tool" data-tool="landmark" aria-pressed="false" title="Place landmarks (L)" data-i18n-attrs="title"><span data-i18n="Landmarks">Landmarks</span><kbd>L</kbd></button>
-<button type="button" class="city-tool" data-tool="terrain" aria-pressed="false" title="Shape the ground (T)" data-i18n-attrs="title"><span data-i18n="Terrain">Terrain</span><kbd>T</kbd></button>
+<div id="city-tools" class="city-tools canvas-tool-column" aria-orientation="vertical" role="toolbar" aria-label="Tools" data-i18n-attrs="aria-label">
+<button type="button" class="city-tool" data-tool="select" aria-pressed="true" title="Select and move (V)" data-i18n-attrs="title"><span class="sr-only" data-i18n="Select">Select</span><kbd aria-hidden="true">V</kbd></button>
+<button type="button" class="city-tool" data-tool="district" aria-pressed="false" title="Paint districts (D; F to fill)" data-i18n-attrs="title"><span class="sr-only" data-i18n="Districts">Districts</span><kbd aria-hidden="true">D</kbd></button>
+<button type="button" class="city-tool" data-tool="arterial" aria-pressed="false" title="Draw arterial roads (A)" data-i18n-attrs="title"><span class="sr-only" data-i18n="Arterials">Arterials</span><kbd aria-hidden="true">A</kbd></button>
+<button type="button" class="city-tool" data-tool="walls" aria-pressed="false" title="Wall circuits and gates (W)" data-i18n-attrs="title"><span class="sr-only" data-i18n="Walls">Walls</span><kbd aria-hidden="true">W</kbd></button>
+<button type="button" class="city-tool" data-tool="plaza" aria-pressed="false" title="Place squares (P)" data-i18n-attrs="title"><span class="sr-only" data-i18n="Squares|town">Squares</span><kbd aria-hidden="true">P</kbd></button>
+<button type="button" class="city-tool" data-tool="landmark" aria-pressed="false" title="Place landmarks (L)" data-i18n-attrs="title"><span class="sr-only" data-i18n="Landmarks">Landmarks</span><kbd aria-hidden="true">L</kbd></button>
+<button type="button" class="city-tool" data-tool="terrain" aria-pressed="false" title="Shape the ground (T)" data-i18n-attrs="title"><span class="sr-only" data-i18n="Terrain">Terrain</span><kbd aria-hidden="true">T</kbd></button>
 </div>
+<div class="city-bar-group city-zoom" role="group" aria-label="Map zoom controls" data-i18n-attrs="aria-label">
+<button id="city-zoom-out" type="button" aria-label="Zoom out" title="Zoom out" data-i18n-attrs="aria-label title">−</button><button id="city-fit" type="button" disabled title="Show the whole city" data-i18n="Fit city" data-i18n-attrs="title">Fit city</button><button id="city-zoom-in" type="button" aria-label="Zoom in" title="Zoom in" data-i18n-attrs="aria-label title">+</button>
+</div>
+<div class="city-sheet-controls"><div class="city-stage-bar">
+
 <div class="city-bar-group" role="group" aria-label="History" data-i18n-attrs="aria-label">
 <button id="city-undo" type="button" disabled title="Undo (Ctrl+Z)" data-i18n="Undo" data-i18n-attrs="title">Undo</button><button id="city-redo" type="button" disabled title="Redo (Ctrl+Shift+Z)" data-i18n="Redo" data-i18n-attrs="title">Redo</button>
-</div>
-<div class="city-bar-group" role="group" aria-label="Level" data-i18n-attrs="aria-label" data-depth="advanced">
-<button id="city-underground-toggle" class="city-tool city-underground-toggle" type="button" aria-pressed="false" disabled title="Show the level beneath the streets: sewers, cisterns, catacombs and tunnels" data-i18n="Underground" data-i18n-attrs="title">Underground</button>
-</div>
-<div class="city-bar-group" role="group" aria-label="Map zoom controls" data-i18n-attrs="aria-label">
-<button id="city-zoom-out" type="button" aria-label="Zoom out" title="Zoom out" data-i18n-attrs="aria-label title">−</button><button id="city-fit" type="button" disabled title="Show the whole city" data-i18n="Fit city" data-i18n-attrs="title">Fit city</button><button id="city-zoom-in" type="button" aria-label="Zoom in" title="Zoom in" data-i18n-attrs="aria-label title">+</button>
 </div>
 <button id="city-more" class="btn btn-ghost city-more" type="button" data-i18n-live hidden aria-pressed="false"></button>
 <span id="city-scale" class="city-scale" data-i18n-live></span>
@@ -202,33 +192,60 @@
 <p id="city-view-help" class="sr-only" data-i18n="Hold Space and drag to pan. Pinch or press plus and minus to zoom. Arrow keys pan and 0 shows the whole city.">Hold Space and drag to pan. Pinch or press plus and minus to zoom. Arrow keys pan and 0 shows the whole city.</p>
 </section>
 <aside id="city-inspection-panel" class="city-builder-inspect" aria-label="Inspector" data-i18n-attrs="aria-label">
-<div class="city-panel-head"><strong data-i18n="Inspector">Inspector</strong><button id="city-inspection-close" class="icon-btn" type="button" data-panel-close aria-label="Close Inspector" title="Hide Inspector (I)" data-i18n-attrs="aria-label title">&times;</button></div>
-<section id="city-welcome" class="city-welcome" aria-labelledby="city-welcome-title"><h2 id="city-welcome-title" data-i18n="What you can do here">What you can do here</h2>
-<p class="city-note" data-i18n="Plan a town or city of up to two million people: pick a size to begin at once, or set one up on the left.">Plan a town or city of up to two million people: pick a size to begin at once, or set one up on the left.</p>
-<div id="city-welcome-sizes" class="city-choices" role="group" aria-label="Plan a city of this size" data-i18n-attrs="aria-label"></div>
-<p class="city-note" data-i18n="Then paint its districts and draw roads, walls, squares and landmarks with the tools above the map.">Then paint its districts and draw roads, walls, squares and landmarks with the tools above the map.</p>
-<p class="city-note" data-i18n="Show its map key, tilt it, export it as a picture or a PDF, and save it to come back to.">Show its map key, tilt it, export it as a picture or a PDF, and save it to come back to.</p>
-</section>
-<section id="city-underground" class="city-underground" data-depth="advanced" aria-labelledby="city-underground-title" hidden><h2 id="city-underground-title" data-i18n="Underground">Underground</h2>
+<div class="city-panel-head"><strong data-i18n="Inspector">Inspector</strong><button id="city-inspection-close" class="icon-btn" type="button" data-panel-close aria-label="Collapse Inspector" title="Collapse Inspector" data-i18n-attrs="aria-label title">&times;</button></div>
+<div class="city-tabs" role="tablist" aria-label="Inspector" data-i18n-attrs="aria-label" hidden>
+<button type="button" role="tab" id="city-tab-inspect" aria-controls="city-pane-inspect" data-i18n="Inspect" title="Inspect" data-i18n-attrs="title">Inspect</button>
+<button type="button" role="tab" id="city-tab-tool" aria-controls="city-pane-tool" data-i18n="Tool" title="Tool" data-i18n-attrs="title">Tool</button>
+<button type="button" role="tab" id="city-tab-layers" aria-controls="city-pane-layers" data-i18n="Layers" title="Layers" data-i18n-attrs="title">Layers</button>
+<button type="button" role="tab" id="city-tab-history" aria-controls="city-pane-history" data-i18n="History" title="History" data-i18n-attrs="title">History</button>
+</div>
+<div role="tabpanel" id="city-pane-inspect" aria-labelledby="city-tab-inspect" hidden>
+<section id="city-inspector-section" aria-labelledby="city-inspector-title"><h2 id="city-inspector-title" data-i18n="Inspector">Inspector</h2><div id="city-inspector" class="city-inspector"></div></section>
+</div>
+<div role="tabpanel" id="city-pane-tool" aria-labelledby="city-tab-tool" hidden>
+<section id="city-tool-section" aria-labelledby="city-tool-title"><h2 id="city-tool-title" data-i18n-live hidden><span data-i18n="Select">Select</span></h2><p id="city-sketch-note" class="city-note" hidden data-i18n="You are drawing on blank ground. Generate city plans the city on what you drew.">You are drawing on blank ground. Generate city plans the city on what you drew.</p>
+<p id="city-sketch-aside" class="city-note" hidden data-i18n="A settlement in a world is chosen, so Generate city plans that place on its own ground and sets your drawing aside. Choose Blank ground to plan on what you drew.">A settlement in a world is chosen, so Generate city plans that place on its own ground and sets your drawing aside. Choose Blank ground to plan on what you drew.</p>
+<div id="city-tool-options" class="city-tool-options" aria-live="polite"></div></section>
+</div>
+<div role="tabpanel" id="city-pane-layers" aria-labelledby="city-tab-layers" hidden>
+<label class="city-check"><input type="checkbox" data-city-furniture="compass" checked title="Show the compass on this map." data-i18n-attrs="title"><span data-i18n="Compass">Compass</span></label>
+<label class="city-check"><input type="checkbox" data-city-furniture="scale" checked title="Show the scale bar on this map." data-i18n-attrs="title"><span data-i18n="Scale bar">Scale bar</span></label>
+<div class="city-bar-group" role="group" aria-label="Level" data-i18n-attrs="aria-label" data-depth="advanced">
+<button id="city-underground-toggle" class="city-tool city-underground-toggle" type="button" aria-pressed="false" disabled title="Show the level beneath the streets: sewers, cisterns, catacombs and tunnels" data-i18n="Underground" data-i18n-attrs="title">Underground</button>
+</div><section id="city-underground" class="city-underground" data-depth="advanced" aria-labelledby="city-underground-title" hidden><h2 id="city-underground-title" data-i18n="Underground">Underground</h2>
 <p class="city-note" data-i18n="The level beneath the streets: sewers that fall to the water, cisterns under the squares, catacombs under the old churches and smugglers’ tunnels.">The level beneath the streets: sewers that fall to the water, cisterns under the squares, catacombs under the old churches and smugglers’ tunnels.</p>
 <ul id="city-underground-parts" class="city-underground-parts"></ul>
 <dl id="city-underground-stats" class="city-stats"></dl>
 <div class="city-actions"><button id="city-underground-save" class="btn btn-secondary" type="button" title="A Scene Studio scene of this area’s streets, and the level beneath it as a scene of its own, with manholes, stairs and trapdoors leading between them" data-i18n="Save as a dungeon level" data-i18n-attrs="title">Save as a dungeon level</button><a id="city-underground-open" class="btn btn-ghost" hidden data-i18n="Open the level">Open the level</a></div>
 <p id="city-underground-note" class="city-note" role="status"></p>
+</section><section id="city-supply" class="city-supply" data-depth="advanced" aria-labelledby="city-supply-title" hidden><h2 id="city-supply-title" data-i18n="Food and water">Food and water</h2>
+<details id="city-food" class="city-fold"><summary data-i18n="Food and fields">Food and fields</summary>
+<dl id="city-food-stats" class="city-stats"></dl><p id="city-food-note" class="city-note" aria-live="polite"></p>
+<label class="city-check"><input id="city-food-show" type="checkbox"><span data-i18n="Show the fields on the map">Show the fields on the map</span></label>
+</details>
+<details id="city-water-network" class="city-fold"><summary data-i18n="Water network">Water network</summary>
+<dl id="city-water-stats" class="city-stats"></dl><p id="city-water-note" class="city-note" aria-live="polite"></p>
+<label class="city-check"><input id="city-water-show" type="checkbox"><span data-i18n="Show the water network on the map">Show the water network on the map</span></label>
+</details>
 </section>
-<section id="city-tool-section" aria-labelledby="city-tool-title"><h2 id="city-tool-title" data-i18n-live hidden><span data-i18n="Select">Select</span></h2><div id="city-tool-options" class="city-tool-options" aria-live="polite"></div></section>
-<section id="city-inspector-section" aria-labelledby="city-inspector-title"><h2 id="city-inspector-title" data-i18n="Inspector">Inspector</h2><div id="city-inspector" class="city-inspector"></div></section>
-<section id="city-eras" class="city-eras" data-depth="advanced" aria-label="Eras" data-i18n-attrs="aria-label" hidden></section>
-<section id="city-growth" class="city-growth" data-depth="advanced" aria-labelledby="city-growth-heading" hidden>
+</div>
+<div role="tabpanel" id="city-pane-history" aria-labelledby="city-tab-history" hidden>
+<section id="city-history-section" aria-labelledby="city-history-title"><h2 id="city-history-title" data-i18n="History">History</h2><ol id="city-history" class="city-history"></ol></section><section id="city-eras" class="city-eras" data-depth="advanced" aria-label="Eras" data-i18n-attrs="aria-label" hidden></section><section id="city-growth" class="city-growth" data-depth="advanced" aria-labelledby="city-growth-heading" hidden>
 <div class="city-growth-head"><h3 id="city-growth-heading" data-i18n="How the city grew">How the city grew</h3><button id="city-growth-play" class="btn btn-ghost" type="button" aria-pressed="false" data-i18n="Play">Play</button></div>
 <input id="city-growth-step" class="city-growth-step" type="range" min="1" max="4" step="1" value="4" aria-label="Stage of the city’s growth" aria-describedby="city-growth-note" data-i18n-attrs="aria-label">
 <p id="city-growth-title" class="city-growth-title" aria-live="polite"></p>
 <p id="city-growth-note" class="city-note"></p>
 <div class="city-actions"><button id="city-growth-keep" class="btn btn-ghost" type="button" hidden title="Plan the city again for the people who lived in it then" data-i18n="Plan the city at this size" data-i18n-attrs="title">Plan the city at this size</button></div>
 </section>
-<section id="city-history-section" aria-labelledby="city-history-title"><h2 id="city-history-title" data-i18n="History">History</h2><ol id="city-history" class="city-history"></ol></section>
+</div>
+<section id="city-welcome" class="city-welcome" aria-labelledby="city-welcome-title"><h2 id="city-welcome-title" data-i18n="What you can do here">What you can do here</h2>
+<p class="city-note" data-i18n="Plan a town or city of up to two million people: pick a size to begin at once, or set one up on the left.">Plan a town or city of up to two million people: pick a size to begin at once, or set one up on the left.</p>
+<div id="city-welcome-sizes" class="city-choices" role="group" aria-label="Plan a city of this size" data-i18n-attrs="aria-label"></div>
+<p class="city-note" data-i18n="Use the tools on the left to paint districts and draw roads, walls, squares and landmarks.">Use the tools on the left to paint districts and draw roads, walls, squares and landmarks.</p>
+<p class="city-note" data-i18n="Show its map key, tilt it, export it as a picture or a PDF, and save it to come back to.">Show its map key, tilt it, export it as a picture or a PDF, and save it to come back to.</p>
+</section>
 </aside>
-<button id="city-inspection-reopen" class="city-inspect-reopen" type="button" aria-controls="city-inspection-panel" aria-expanded="false" hidden title="Show Inspector (I)" data-i18n-attrs="title"><span data-i18n="Inspector">Inspector</span></button>
+<button id="city-inspection-reopen" class="city-inspect-reopen canvas-dock-handle" type="button" aria-controls="city-inspection-panel" aria-expanded="false" hidden title="Expand Inspector" data-i18n-attrs="title"><span data-i18n="Inspector">Inspector</span></button>
 </div>
 <dialog id="city-shortcuts" class="city-dialog" aria-labelledby="city-shortcuts-title">
 <div class="city-dialog-head"><h2 id="city-shortcuts-title" data-i18n="Keyboard shortcuts">Keyboard shortcuts</h2><button type="button" class="btn btn-ghost" data-panel-close aria-label="Close keyboard shortcuts" data-i18n="Close" data-i18n-attrs="aria-label">Close</button></div>
@@ -250,5 +267,5 @@
 <dt><kbd>?</kbd></dt><dd data-i18n="Show these shortcuts">Show these shortcuts</dd>
 </dl>
 </dialog>
-</main><script src="close-saves.js"></script>
+</main><script src="canvas-desk.js"></script><script src="close-saves.js"></script>
 <script src="embedded-page.js"></script><script src="modal-focus.js"></script><script src="units.js"></script><script src="app-settings.js"></script><script src="interface-language.js"></script><script type="module" src="city-builder.js"></script></body></html>

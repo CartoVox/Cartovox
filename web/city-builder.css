@@ -1,8 +1,7 @@
 @layer reset, tokens, base, components, workspaces, theme, overrides;
 
 @layer components {
-/* The map occupies the whole sheet. Settings and inspection float on its edges
-   and scroll independently, so opening a long form keeps the camera in place. */
+
 .city-builder-page { margin: 0; }
 .city-builder {
  display: grid; grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr);
@@ -15,42 +14,54 @@
  border-bottom: 1px solid var(--line); background: var(--bg-panel);
 }
 .city-builder .studio-head h1 { font-size: var(--heading-panel); }
-.city-builder-layout { grid-area: 2 / 2; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; position: relative; }
-.city-builder-side, .city-builder-inspect {
- grid-area: 2 / 1; z-index: 2; align-self: start; justify-self: start;
- display: flex; flex-direction: column; gap: var(--space-3); min-height: 0;
- box-sizing: border-box; width: min(18rem, calc(100% - 2 * var(--space-3)));
- max-height: calc(100% - 2 * var(--space-3)); margin: var(--space-3); padding: var(--space-3);
- border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-panel);
- box-shadow: var(--shadow-1); overflow: auto; overscroll-behavior: contain;
+/* The sheet owns the centre. Only settings slides over it. */
+.city-builder-layout {
+ grid-area: 2 / 2; display: grid; min-height: 0; min-width: 0; position: relative;
+ grid-template: auto minmax(0, 1fr) auto / 48px minmax(0, 1fr) auto;
 }
-.city-builder-inspect { justify-self: end; }
+.city-builder-side, .city-builder-inspect {
+ display: flex; flex-direction: column; gap: var(--space-3); min-height: 0;
+ box-sizing: border-box; padding: 0 var(--space-3) var(--space-3); background: var(--bg-panel);
+ overflow: auto; overscroll-behavior: contain;
+}
+.city-builder-side {
+ grid-area: 2 / 2; position: absolute; inset: 0 auto 0 0; z-index: 2; width: min(23rem, 95%);
+ border-inline-end: 1px solid var(--line); box-shadow: var(--shadow-2);
+}
+.city-builder-inspect { grid-area: 2 / 3; width: 272px; border-inline-start: 1px solid var(--line); }
 .city-builder-side[hidden], .city-builder-inspect[hidden] { display: none; }
 .city-panel-head {
  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
- padding-bottom: var(--space-2); border-bottom: 1px solid var(--line);
+ position: sticky; top: 0; background: var(--bg-panel); z-index: 2;
+ padding-block: var(--space-2); border-bottom: 1px solid var(--line);
 }
 .city-panel-head strong { font-size: var(--text-sm); font-weight: 600; color: var(--ink); }
-/* A drawer handle at the middle of the map's right edge: at the top it sat
-   on the title cartouche's long city names on a phone, and the key and
-   scale bar hold the bottom corners. */
-.city-inspect-reopen {
- grid-area: 2 / 1; z-index: 2; align-self: center; justify-self: end;
- display: inline-flex; align-items: center; gap: var(--space-1);
- min-height: var(--control-h-sm); margin: var(--space-3) 0 var(--space-3) var(--space-3);
- padding: var(--space-1) var(--space-3); border: 1px solid var(--line); border-right: 0;
- border-radius: var(--r) 0 0 var(--r); background: var(--bg-panel); color: var(--ink);
- font: inherit; font-size: var(--text-sm); box-shadow: var(--shadow-1);
-}
-.city-inspect-reopen::before { content: "‹"; color: var(--ink-2); }
-.city-inspect-reopen:hover { background: var(--bg-hover); }
-.city-inspect-reopen:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: 2px; }
-.city-inspect-reopen[hidden] { display: none; }
+.city-tabs:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1); }
+.city-tabs button { white-space: normal; min-height: var(--control-h); height: auto; }
+.city-tabs button[aria-selected=true] { color: var(--accent-hi); background: var(--bg-active); border-color: var(--accent); }
+.city-builder-inspect [role=tabpanel] { min-width: 0; }
+.city-inspect-reopen { grid-area: 2 / 3; }
 .city-sheet-controls {
- grid-area: 1 / 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+ grid-area: 1 / 1 / 2 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
  gap: var(--space-1) var(--space-3); padding: var(--space-1) var(--space-2);
- background: var(--bg-panel); border-bottom: 1px solid var(--line);
+ background: var(--bg-panel); border-bottom: 1px solid var(--line); z-index: 3;
 }
+.city-stage .city-tools { grid-area: 2 / 1; flex-wrap: nowrap; }
+.city-stage .city-zoom {
+ grid-area: 2 / 2; place-self: end; z-index: 1; margin: var(--space-3); padding: var(--space-1);
+ background: var(--bg-panel); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow-1);
+}
+.city-builder .city-status {
+ grid-area: 3 / 1 / 4 / -1; padding: var(--space-1) var(--space-3); font-size: var(--text-sm);
+ max-height: 5em; overflow: auto; border-top: 1px solid var(--line);
+}
+.city-builder .studio-head { flex-wrap: wrap; gap: var(--space-2); }
+.city-builder .studio-head .city-actions { flex: 1; justify-content: flex-end; }
+.city-builder .studio-head h1 { overflow-wrap: anywhere; }
+.city-builder .city-builder-side :is(input, select, label), .city-builder-inspect :is(input, select, label) { min-width: 0; max-width: 100%; }
+.city-builder .city-builder-side .city-inline input { flex-basis: 6em; }
+.city-builder-side fieldset { padding: var(--space-2); }
+.city-builder .city-tool > kbd { padding: 0; border: none; }
 .city-size-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
 .city-size-fields input { width: 100%; min-width: 0; }
 .city-builder fieldset { display: grid; gap: var(--space-3); margin: 0; min-width: 0; }
@@ -120,13 +131,16 @@
 .city-era-edit .city-field { flex: 0 1 220px; }
 
 /* The map: as tall as the window allows, and never a sliver. */
-.city-view { grid-area: 2 / 1; position: relative; min-height: 0; min-width: 0; background: var(--bg-sunken); overflow: hidden; touch-action: none; cursor: grab; }
+.city-view { grid-area: 2 / 2; position: relative; min-height: 0; min-width: 0; background: var(--bg-sunken); overflow: hidden; touch-action: none; cursor: grab; }
 .city-view:active { cursor: grabbing; }
 .city-view:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: 2px; }
 .city-view-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 /* Over the map's paper, which the view draws on canvases laid after it: a newcomer's
    blank sheet said nothing, its words hidden under the paper. */
 .city-empty { position: absolute; z-index: 1; top: 50%; left: 50%; transform: translate(-50%, -50%); width: max-content; max-width: calc(100% - 2 * var(--space-5)); margin: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-raised); box-shadow: var(--shadow-1); color: var(--ink); text-align: center; pointer-events: none; }
+.city-builder-layout:has(.city-builder-side:not([hidden])) .city-empty {
+ left: min(24rem, 75%); right: var(--space-3); width: auto; transform: translateY(-50%);
+}
 .city-empty[hidden] { display: none; }
 /* The work under way (planning, filling districts, naming), on the map itself: the
    status line under the settings is below the fold of a laptop's window. */
@@ -251,7 +265,10 @@
 .city-builder :where(button,select,input):disabled { cursor: not-allowed; }
 }
 
-@media (max-width: 620px) {
+@media (max-width: 899px) {
+  .city-builder-inspect { grid-area: 2 / 2 / 3 / -1; z-index: 2; justify-self: end; max-width: 90%; }
+ }
+ @media (max-width: 620px) {
  @layer components {
   .city-builder { grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); }
   .city-app-rail { grid-area: 1 / 1; }
@@ -261,7 +278,7 @@
   .city-sheet-controls .city-view-more-items { position: static; width: auto; }
   .city-builder .studio-head, .city-builder .studio-head .city-actions { gap: var(--space-1); }
  }
-}
 
 .city-tool, #city-more { min-width: 0; height: auto; white-space: normal; }
 .city-tool > span { overflow-wrap: anywhere; }
+}

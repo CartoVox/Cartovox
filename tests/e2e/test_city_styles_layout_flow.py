@@ -5,6 +5,7 @@ the two wider desktops, in German and the light parchment theme: the longest
 style names, descriptions and plan notes are the ones that must fit.
 """
 import pytest
+from canvas_desk import city_settings
 from playwright.sync_api import expect
 
 from clipped_text import format_rows, scan
@@ -74,6 +75,7 @@ def _read_plan(page, style_id):
 
 
 def _generate(page, style_id, name, population='8000', seed='42'):
+    city_settings(page)
     page.locator('#city-plan-style').select_option(style_id)
     page.locator('#city-name').fill(name)
     page.locator('#city-population').fill(population)
@@ -107,6 +109,7 @@ def test_city_styles_choose_each_plan_and_show_its_signature(atlas_page):
     expect(page.locator('#city-plan-style-row')).to_be_visible()
 
     for style_id, label, note in STYLES:
+        city_settings(page)
         select.select_option(style_id)
         expect(page.locator('#city-plan-style-note')).to_contain_text(note)
         plan = _generate(page, style_id, f'Style {style_id}')

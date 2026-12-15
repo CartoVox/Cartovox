@@ -1,0 +1,47 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer workspaces {
+.canvas-dock-handle {
+ display: flex; align-items: center; justify-content: center; gap: var(--space-2);
+ width: 40px; padding: 0; border: 0; border-inline-start: 1px solid var(--line);
+ background: var(--bg-panel); color: var(--ink-2); font: inherit; font-size: var(--text-sm);
+ cursor: pointer; writing-mode: vertical-rl;
+}
+.canvas-dock-handle::before { content: "‹"; writing-mode: horizontal-tb; font-size: var(--text-lg); }
+.canvas-dock-handle:hover { background: var(--bg-hover); color: var(--ink); }
+.canvas-dock-handle[hidden] { display: none; }
+.canvas-tool-column {
+ display: flex; flex-direction: column; flex-wrap: nowrap; align-items: center;
+ min-height: 0; overflow: auto; gap: var(--space-1); padding-block: var(--space-2);
+ background: var(--bg-panel); border-inline-end: 1px solid var(--line);
+}
+.canvas-tool-column button {
+ position: relative; flex: none; width: 40px; min-height: 44px; padding: 0;
+ display: grid; place-items: center; color: var(--ink-2); border: 1px solid transparent;
+ border-radius: var(--r-sm); background: transparent;
+}
+.canvas-tool-column button:hover:not(:disabled) { background: var(--bg-hover); }
+.canvas-tool-column button[aria-pressed="true"] {
+ color: var(--accent-hi); background: var(--bg-active); border-color: var(--accent-line);
+}
+.canvas-tool-column button::before {
+ content: ""; width: 20px; height: 20px; mask: var(--tool-icon) center / contain no-repeat;
+ background: currentColor; margin-block-end: var(--space-2);
+}
+.canvas-tool-column button kbd {
+ position: absolute; inset-block-end: 1px; inset-inline-end: var(--space-1);
+ padding: 0; border: none; box-shadow: none; background: transparent;
+ color: inherit; font: var(--text-2xs)/1 var(--mono);
+}
+:is([data-tool="select"],[data-scene-mode="select"]) { --tool-icon: var(--icn-tt-pointer); }
+[data-tool="district"] { --tool-icon: var(--icn-regions); }
+[data-tool="arterial"] { --tool-icon: var(--icn-trade-flows); }
+:is([data-tool="walls"],[data-scene-mode="path"]) { --tool-icon: var(--icn-vector-edit); }
+[data-tool="plaza"] { --tool-icon: var(--icn-atlas-rectangle); }
+:is([data-tool="landmark"],[data-scene-mode="place"]) { --tool-icon: var(--icn-pin); }
+[data-tool="terrain"] { --tool-icon: var(--icn-sculpt); }
+[data-scene-mode="room"] { --tool-icon: var(--icn-grid); }
+[data-scene-mode="polygon"] { --tool-icon: var(--icn-tt-area); }
+[data-scene-mode="brush"] { --tool-icon: var(--icn-draw); }
+[data-scene-mode="eraser"] { --tool-icon: var(--icn-tt-erase); }
+}
