@@ -1053,6 +1053,14 @@ async function refreshNames({districts=null,everything=false,after=null}={}){
  const where=state.worldId&&state.placeId
   ?{worldId:state.worldId,placeId:state.placeId,region:state.region}
   :{seed:doc.header.seed,tongue,...(fresh?{fits:tongueFits(doc.header.recipe)}:{})};
+ // A grown city's thousands of new streets take the world some seconds to name: the
+ // status line says so, and says what the page said before (or since, say()) once they
+ // are in.
+ const naming=t('Naming {count} streets and places…',{count:number(features.length)});
+ if(features.length>=1000){
+  state.afterNaming=node('city-status').textContent;state.naming=naming;
+  status(naming);
+ }
  // A great city's quarters, squares and landmarks are named before its streets.
  const first=features.length>=1000&&!everything?headlineFeatures(features):[];
  if(first.length&&first.length<features.length){
@@ -1066,14 +1074,6 @@ async function refreshNames({districts=null,everything=false,after=null}={}){
    if(fresh&&early.tongue?.id){where.tongue=early.tongue.id;delete where.fits;}
   }catch{/* asked again with the rest below */}
  }
- // A grown city's thousands of new streets take the world some seconds to name: the
- // status line says so, and says what the page said before (or since, say()) once they
- // are in.
- const naming=t('Naming {count} streets and places…',{count:number(features.length)});
- if(features.length>=1000){
-  state.afterNaming=node('city-status').textContent;state.naming=naming;
-  status(naming);
- }
  let answer;
  try{
   const named=new Set(Object.keys(editor.doc?.names?.names||{}));
@@ -1083,23 +1083,26 @@ async function refreshNames({districts=null,everything=false,after=null}={}){
   status(t('The city’s names could not be read: {error}',{error:error.message||String(error)}));
   return false;
  }
- if(state.naming===naming){
-  state.naming=null;
-  if(node('city-status').textContent===naming)status(state.afterNaming);
+ try{
+  if(after)await after;
+  state.tongue=answer.tongue;
+  if(answer.families)state.families=answer.families;
+  showTongue();
+  // The document may have moved on while the names were asked for: merge into the latest.
+  if(!Object.keys(answer.names).length)return true;
+  const names=mergeNames(editor.doc.names,answer.names,everything&&!state.worldId?{tongue}:fresh&&answer.tongue?.id?{tongue:answer.tongue.id}:{});
+  editor.doc={...editor.doc,names};
+  state.doc=editor.doc;state.saved=false;
+  await view.setNames(names);
+  overlay.draw();showStats();inspector.render();
+  gazetteer.refresh();
+  return true;
+ }finally{
+  if(state.naming===naming){
+   state.naming=null;
+   if(node('city-status').textContent===naming)status(state.afterNaming);
+  }
  }
- if(after)await after;
- state.tongue=answer.tongue;
- if(answer.families)state.families=answer.families;
- showTongue();
- // The document may have moved on while the names were asked for: merge into the latest.
- if(!Object.keys(answer.names).length)return true;
- const names=mergeNames(editor.doc.names,answer.names,everything&&!state.worldId?{tongue}:fresh&&answer.tongue?.id?{tongue:answer.tongue.id}:{});
- editor.doc={...editor.doc,names};
- state.doc=editor.doc;state.saved=false;
- await view.setNames(names);
- overlay.draw();showStats();inspector.render();
- gazetteer.refresh();
- return true;
 }
 
 /* ---- a new name (New name, beside the city's Name and a district's) ------- */
