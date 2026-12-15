@@ -336,7 +336,7 @@ function cloudLayer(scene,phase){
  // The noise spans 1.3 frame widths; it drifts one whole span over the clip.
  const span=width*1.3,scale=cloudSize/span*4;
  const drift=frac(phase)*cloudSize;
- const amount=o.weather==='storm'?.30:o.weather==='rain'?.40:o.weather==='snow'?.42:.56;
+ const amount=o.weather==='storm'?.30:o.weather==='rain'?.40:o.weather==='snow'?.42:.6;
  const sample=(x,y)=>{
   const u=((x%cloudSize)+cloudSize)%cloudSize,v=((y%cloudSize)+cloudSize)%cloudSize;
   const x0=Math.floor(u),y0=Math.floor(v),fx=u-x0,fy=v-y0,x1=(x0+1)%cloudSize,y1=(y0+1)%cloudSize;
@@ -410,7 +410,7 @@ export function drawFrame(scene,index,out=new Uint8ClampedArray(scene.width*scen
  const flash=o.weather==='storm'?flashAt(scene,phase):0;
  const gloom=o.weather==='storm'?.62:o.weather==='rain'?.82:o.weather==='snow'?.92:1;
  const cloudInk=o.weather==='storm'?[96,100,112]:o.weather==='rain'?[176,182,192]:[246,247,250];
- const cloudAlpha=o.weather==='storm'?.62:o.weather==='clear'?.62:.58;
+ const cloudAlpha=o.weather==='storm'?.62:o.weather==='clear'?.5:.58;
  const dusk=4*dark*(1-dark);
  // Night: the ground in deep blue moonlight, warm at dusk; lamps and windows come on.
  const mr=1+(.26-1)*dark+.10*dusk,mg=1+(.30-1)*dark+.02*dusk,mb=1+(.50-1)*dark-.06*dusk;
