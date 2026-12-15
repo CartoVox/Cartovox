@@ -1,7 +1,7 @@
 """Large scenes remain editable, searchable, recoverable and bounded."""
 import json
 import pytest
-from test_art_capacity_flow import open_scene
+from test_scene_capacity_flow import open_capacity_scene
 from test_standalone_scene_flow import navigating
 from test_object_capacity import thousand_objects
 from conftest import reveal
@@ -19,11 +19,11 @@ def load_objects(page,tmp_path,objects):
 
 
 def test_thousand_object_navigation_edit_undo_and_recovery(atlas_page,tmp_path):
-    page=open_scene(atlas_page)
+    page=open_capacity_scene(atlas_page)
     load_objects(page,tmp_path,thousand_objects())
     assert page.locator('#render-object-list option').count()==200
     assert '1000 / 5000' in page.locator('#render-object-count').inner_text()
-    assert page.locator('#render-object-canvas [data-object-id]').count()==999
+    assert len(page.evaluate('AtlasRenderObjects.debug.drawnIds()'))==999
     reveal(page,'#btn-object-next')
     page.locator('#btn-object-next').click()
     assert '201–400 of 1000' in page.locator('#render-object-page').inner_text()
@@ -73,8 +73,17 @@ def test_thousand_object_navigation_edit_undo_and_recovery(atlas_page,tmp_path):
     assert page.locator('#render-object-list option').count()==200
 
 
+def drawing_box(canvas):
+    # The pointer is in the SVG's drawing coordinates. The CSS border
+    # and any letterboxing do not contribute to a percentage of travel.
+    return canvas.evaluate("""el => {
+      const m = el.getScreenCTM(), box = el.viewBox.baseVal;
+      return {x:m.e, y:m.f, width:m.a*box.width, height:m.d*box.height};
+    }""")
+
+
 def test_drag_retains_nodes_and_cancel_and_effects_redraw(atlas_page,tmp_path):
-    page=open_scene(atlas_page)
+    page=open_capacity_scene(atlas_page)
     objects=thousand_objects()
     objects[-1].update(group='',x=50,y=50,size=5)
     load_objects(page,tmp_path,objects)
@@ -85,7 +94,7 @@ def test_drag_retains_nodes_and_cancel_and_effects_redraw(atlas_page,tmp_path):
     assert page.locator('#render-object-list option').count()==0
     canvas=page.locator('#render-object-canvas');canvas.locator('[data-object-id="object-999"] rect').scroll_into_view_if_needed()
     # Actual browser pointer capture, then inspect identity after multiple frames.
-    box=canvas.bounding_box();x=box['x']+box['width']*.5;y=box['y']+box['height']*.5
+    box=drawing_box(canvas);x=box['x']+box['width']*.5;y=box['y']+box['height']*.5
     page.mouse.move(x,y);page.mouse.down()
     assert page.locator('#render-object-list').input_value()=='object-999'
     page.evaluate("""() => {
@@ -95,8 +104,11 @@ def test_drag_retains_nodes_and_cancel_and_effects_redraw(atlas_page,tmp_path):
       window.dragObserver=new MutationObserver(rows=>window.dragMutations.push(...rows.map(r=>r.type)));
       window.dragObserver.observe(document.querySelector('#render-object-canvas'),{childList:true,subtree:true});
     }""")
+    # WebKit delivers whole-pixel pointer events. Travel the nearest
+    # whole pixel to 8% and check its exact distance in sheet units.
+    travel = round(box['width']*.08)
     for i in range(1,5):
-        page.mouse.move(x+box['width']*.02*i,y+box['height']*.01*i)
+        page.mouse.move(x+travel*i/4,y+box['height']*.01*i)
         page.evaluate('() => new Promise(requestAnimationFrame)')
     evidence=page.evaluate("""() => ({same:heldNode===document.querySelector('[data-object-id="object-999"]'),
       other:otherNode===document.querySelector('[data-object-id="object-100"]'),
@@ -105,11 +117,11 @@ def test_drag_retains_nodes_and_cancel_and_effects_redraw(atlas_page,tmp_path):
     assert evidence['transform'].startswith('translate(') and evidence['transform']!='translate(0 0)'
     page.evaluate('() => dragObserver.disconnect()')
     page.mouse.up()
-    assert float(page.locator('#render-object-x').input_value())==pytest.approx(58)
+    assert float(page.locator('#render-object-x').input_value())==pytest.approx(50+100*travel/box['width'])
     page.locator('#btn-object-undo').click()
     assert float(page.locator('#render-object-x').input_value())==50
     # Cancel a queued translation before the next frame; it must never return later.
-    canvas.locator('[data-object-id="object-999"] rect').scroll_into_view_if_needed();box=canvas.bounding_box()
+    canvas.locator('[data-object-id="object-999"] rect').scroll_into_view_if_needed();box=drawing_box(canvas)
     x=box['x']+box['width']*.5;y=box['y']+box['height']*.5
     page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+box['width']*.1,y)
     page.evaluate("""() => document.querySelector('#render-object-canvas').dispatchEvent(
@@ -119,14 +131,15 @@ def test_drag_retains_nodes_and_cancel_and_effects_redraw(atlas_page,tmp_path):
     # A masked object takes the full redraw path so absolute mask geometry travels too.
     objects[-1]['masks']=[dict(mode='erase',points=[[0,0]],width=.2,feather=0,opacity=1)]
     load_objects(page,tmp_path,objects)
-    canvas.locator('[data-object-id="object-999"] rect').scroll_into_view_if_needed();box=canvas.bounding_box()
+    canvas.locator('[data-object-id="object-999"] rect').scroll_into_view_if_needed();box=drawing_box(canvas)
     x=box['x']+box['width']*.5;y=box['y']+box['height']*.5
     page.mouse.move(x,y);page.mouse.down()
     before=float(canvas.locator('#paint-mask-object-999 circle').get_attribute('cx'))
-    page.mouse.move(x+box['width']*.05,y)
+    travel = round(box['width']*.05)
+    page.mouse.move(x+travel,y)
     page.evaluate('() => new Promise(requestAnimationFrame)')
     after=float(canvas.locator('#paint-mask-object-999 circle').get_attribute('cx'))
-    assert after==pytest.approx(before+50,abs=1)
+    assert after==pytest.approx(before+1000*travel/box['width'],abs=1)
     page.mouse.up()
     page.locator('#btn-object-undo').click()
     assert float(page.locator('#render-object-x').input_value())==50
