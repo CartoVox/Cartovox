@@ -1186,5 +1186,9 @@ def open_object_panel(page):
     summary = page.locator('summary').filter(has_text='Draw and arrange')
     if not summary.count():
         return False
+    # Scene Studio folds the task sidebar away through laptop size.
+    # Its summaries cannot be clicked until the desk opens the sidebar.
+    if summary.first.evaluate("el => !!el.closest('#scene-task-sidebar[hidden]')"):
+        page.locator('#scene-inspector-reopen').click()
     open_section(page, summary.first)
     return True

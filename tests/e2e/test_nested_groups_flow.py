@@ -6,7 +6,7 @@ from test_map_objects import item
 from test_map_structures_flow import read_recipe
 from test_standalone_scene_flow import navigating
 
-from conftest import open_object_panel, reveal
+from conftest import reveal
 pytestmark=pytest.mark.e2e
 
 def controls(page):
@@ -185,8 +185,10 @@ def test_collapsing_search_and_reveal_keep_selection_and_saved_artwork(atlas_pag
     with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
     page.get_by_role('button',name='Open My scene',exact=True).click()
     page.wait_for_function("document.querySelectorAll('#render-object-list option').length===3")
-    if not page.locator('#render-group-controls').is_visible():open_object_panel(page)
+    # On a narrow desk the Inspector starts collapsed. The Groups
+    # control knows its own tab and disclosure; the task summary does not.
     controls(page)
+    assert set(page.evaluate('AtlasRenderObjects.debug.drawnIds()')) == {'a', 'b', 'c'}
     expect(page.get_by_role('treeitem')).to_have_count(2)
     assert read_recipe(page,tmp_path,'tree-reload.json')['objects']==before['objects']
 
