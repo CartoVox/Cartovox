@@ -392,7 +392,7 @@
             inspect.querySelector('.workshop-shape')?.focus();
           }));
           change.classList.add('workshop-shape');
-          change.title = t('Shape');
+          change.title = t('Move land or paint coasts before building.');
           if (row) {
             caption.textContent += ' · '+t('Edited');
             inspect.querySelector('img').src=row.picture;

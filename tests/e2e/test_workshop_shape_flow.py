@@ -1,5 +1,6 @@
 """Workshop cards enter the same Shape dialog as generated globes."""
 from dataclasses import replace
+import hashlib
 import json
 
 import numpy as np
@@ -49,7 +50,8 @@ def paint(page, opener):
     expect(accept).to_have_text('Use changes', timeout=90000)
     accept.click()
     expect(modal).to_be_hidden()
-    return redo.value.json()['candidate_shape']
+    assert change.value.json()['reading']['land_hash'] == redo.value.json()['reading']['land_hash']
+    return redo.value.json()['candidate_shape'], redo.value.json()['reading']['land_hash']
 
 
 @pytest.mark.parametrize('kind', ['flat', 'torus', 'ringworld'])
@@ -63,7 +65,7 @@ def test_shape_sheet_build_and_reopen(atlas_page, atlas_server, workshop_grid, k
     cards = dialog.locator('.ringworld-cards article')
     cards.nth(2).wait_for(timeout=120000)
     cards.first.get_by_role('button', name='Select', exact=True).click()
-    record = paint(page, dialog.locator('.workshop-shape'))
+    record, expected = paint(page, dialog.locator('.workshop-shape'))
     expect(dialog.locator('.ringworld-inspect')).to_contain_text('Edited')
     ring_step(dialog, 'build')
     with page.expect_response('**/api/flat-world/build') as started:
@@ -75,6 +77,7 @@ def test_shape_sheet_build_and_reopen(atlas_page, atlas_server, workshop_grid, k
     assert json.loads((folder/'workshop_shape.json').read_text())['edits']['sheet'] == record
     with np.load(folder/'flat_world.npz') as data:
         land = data['land']
+        assert hashlib.sha256(land.astype('u1').tobytes()).hexdigest() == expected
         assert land[land.shape[0]//2, land.shape[1]//2]
     page.locator('#btn-view-generated-world').click()
     show_flat_world_card(page)
@@ -98,14 +101,15 @@ def test_shape_back_of_disc_keeps_original_host(atlas_page, atlas_server, worksh
     page.locator('#disc-face-count').select_option('two')
     page.route('**/api/region-world/host', lambda route: route.continue_(
         post_data=json.dumps({**route.request.post_data_json, 'seed': 760038990})), times=1)
+    previous = set(atlas_server.world_dir.parent.iterdir())
     page.locator('#btn-region-find').click()
     page.locator('#region-candidates .region-candidate').first.click(timeout=180000)
     from world.manifest import load_manifest
     from world.region_worlds import unchosen_host
     host, = [p for p in atlas_server.world_dir.parent.glob('*/world_data.npz')
-             if unchosen_host(load_manifest(str(p.parent)))]
+             if p.parent not in previous and unchosen_host(load_manifest(str(p.parent)))]
     original = host.read_bytes()
-    record = paint(page, page.locator('[data-shape-face="back"]'))
+    record, expected = paint(page, page.locator('[data-shape-face="back"]'))
     assert record['frame']['face'] == 'back'
     with page.expect_response('**/api/region-world/host') as copy:
         page.locator('#btn-region-build').click()
@@ -117,6 +121,7 @@ def test_shape_back_of_disc_keeps_original_host(atlas_page, atlas_server, worksh
               if record['digest'] in p.read_text()]
     assert json.loads(saved.read_text())['edits'] == {'back': record}
     report = json.loads((saved.parent/'world_summary.json').read_text())['workshop_shape']
+    assert report['faces']['back']['accepted_land_hash'] == expected
     assert report['protected_cells'] > 0 and report['lost_cells'] == 0
     atlas_page.reload()
     page.locator(f'#archive-grid button.card-media-open[data-world-id="{saved.parent.name}"]').click()
@@ -137,7 +142,7 @@ def test_shape_one_system_band(atlas_page, atlas_server, workshop_grid):
     cards = dialog.locator('.ringworld-cards article')
     cards.nth(2).wait_for(timeout=120000)
     cards.first.get_by_role('button', name='Select', exact=True).click()
-    record = paint(page, dialog.locator('.workshop-shape'))
+    record, expected = paint(page, dialog.locator('.workshop-shape'))
     dialog.locator('.ring-system-tab').nth(1).click()
     dialog.locator('[name=seed]').fill('202')
     dialog.locator('.ring-system-tab').first.click()
@@ -152,3 +157,59 @@ def test_shape_one_system_band(atlas_page, atlas_server, workshop_grid):
     floor, = list(atlas_server.world_dir.parent.glob('*/rings/*/workshop_shape.json'))
     assert floor.parent.name == record['frame']['band']
     assert len(list(floor.parent.parent.glob('*/flat_world.npz'))) == 2
+    with np.load(floor.parent/'flat_world.npz') as data:
+        assert hashlib.sha256(data['land'].astype('u1').tobytes()).hexdigest() == expected
+
+
+@pytest.mark.viewports('minimum', reason='Six languages in the smallest desktop window')
+def test_workshop_shape_keyboard_and_language_fit(atlas_page, workshop_grid):
+    page = atlas_page.page
+    modal = page.locator('#candidate-shape')
+    page.emulate_media(reduced_motion='reduce')
+    for i, lang in enumerate(('de', 'pl', 'fr', 'es', 'pt', 'en')):
+        atlas_page.set_theme('light' if i % 2 else 'dark')
+        page.locator('[data-app-settings-launcher]:visible').click()
+        page.locator('#interface-language').select_option(lang)
+        page.wait_for_function('lang => document.documentElement.lang === lang', arg=lang)
+        page.locator('[data-app-settings-close]').click()
+        open_library_shape(page, 'flat')
+        dialog = page.locator('#flat-world-dialog')
+        ring_step(dialog, 'candidates')
+        seed = 616-i
+        dialog.locator('[name=seed]').fill(str(seed))
+        dialog.locator('.ringworld-toolbar button').first.press('Enter')
+        select = dialog.locator(f'[data-control="select{seed}"]')
+        select.wait_for(timeout=90000)
+        dialog.locator('.ringworld-cards article').nth(2).wait_for(timeout=90000)
+        select.press('Enter')
+        opener = dialog.locator('.workshop-shape')
+        opener.press('Enter')
+        expect(modal.locator('#shape-accept')).to_be_enabled(timeout=90000)
+        for mode in ('move', 'erase', 'archipelago'):
+            modal.locator('#shape-tool').select_option(mode)
+            assert modal.evaluate("""d => {
+                const panel=d.querySelector('aside'), map=d.querySelector('canvas');
+                return d.scrollWidth<=d.clientWidth && d.scrollHeight<=d.clientHeight
+                  && panel.scrollWidth<=panel.clientWidth+1 && map.clientHeight>150
+                  && [...d.querySelectorAll('button')].every(b=>!b.offsetWidth ||
+                     b.scrollWidth<=b.clientWidth+1);
+            }"""), (lang, mode)
+        if lang == 'en':
+            modal.locator('#shape-tool').select_option('move')
+            parts = modal.locator('#shape-list')
+            parts.press('End')
+            parts.press('Enter')
+            modal.locator('#shape-join').check()
+            canvas = modal.locator('#shape-map')
+            old = modal.locator('#shape-lon').input_value()
+            canvas.press('ArrowRight')
+            assert modal.locator('#shape-lon').input_value() != old
+            canvas.press('Enter')
+            expect(modal.locator('#shape-undo')).to_be_enabled(timeout=30000)
+            modal.locator('#shape-close').press('Enter')
+            expect(dialog.locator('.ringworld-inspect')).not_to_contain_text('Edited')
+            opener.press('Enter')
+            expect(modal.locator('#shape-undo')).to_be_enabled(timeout=30000)
+        modal.locator('#shape-close').press('Enter')
+        expect(opener).to_be_focused()
+        dialog.locator('#flat-world-close').press('Enter')

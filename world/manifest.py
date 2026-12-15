@@ -70,6 +70,7 @@ AUTHORITATIVE_FILES = (
     # (world/island_moves.py).
     "island_moves.json",
     "world_brief.json",
+    "workshop_shape.json",
     "name_choices.json",
     "lexicon.json",
     "name_registry.json",

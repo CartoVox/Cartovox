@@ -261,12 +261,21 @@ def _build(cfg, log_callback, progress_callback, preview_callback, globe_source)
         f"{grid.edge} edge, {sun_model} sun")
     progress(0.05, "plates")
     t = time.time()
-    ground = prepare_ground(cfg, grid, globe_source=globe_source, say=say, progress=progress)
-    tec, marks, as_supplied = ground.tec, ground.marks, ground.as_supplied
     from .workshop_shape import read, apply_sheet
     edits = read(out_dir, required=bool(previous_summary.get("workshop_shape")))
+    # A later saved brush stroke belongs on top of the accepted card.
+    # It must not enter the card hash at the next rebuild.
+    ground = prepare_ground(cfg, grid, globe_source=globe_source, say=say, progress=progress,
+                            marks=[] if edits else None)
+    tec, marks, as_supplied = ground.tec, ground.marks, ground.as_supplied
+    family = None
     if edits:
-        apply_sheet(cfg, ground, edits['sheet'])
+        family = apply_sheet(cfg, ground, edits['sheet']).family
+        marks = sculpt_marks(out_dir)
+        later = [mark for mark in marks if not baked(mark)]
+        if later:
+            tec.elevation = apply_sculpt(grid, tec.elevation, later)
+            tec.land = (tec.elevation > 0.0) & grid.inside
         as_supplied = True
     del ground
     # Replay the World Sculptor after card marks, on the same grid as the
@@ -280,7 +289,7 @@ def _build(cfg, log_callback, progress_callback, preview_callback, globe_source)
         # The field sent to the brush already includes sediment. Settle
         # once before replay, so a fresh basin is not filled straight up.
         base = settle_hollows(grid, tec.elevation, tec.land).filled_ground
-        edited = apply_elevation_nudges(grid, base, active_nudges, gravity_ms2=cfg.gravity)
+        edited = apply_elevation_nudges(grid, base, active_nudges, gravity_ms2=cfg.gravity, family=family)
         tec.elevation = np.where(grid.inside, edited, tec.elevation)
         tec.land = (tec.elevation > 0.0) & grid.inside
     t = lap("tectonics", t)
@@ -365,6 +374,10 @@ def _build(cfg, log_callback, progress_callback, preview_callback, globe_source)
                                                  physiography=physiography, out_dir=out_dir)
     fields.update(flat_publish.archive_fields(peoples))
     fields.update(flat_regions.archive_fields(physiography))
+    if family is not None and len(family.names) > 1:
+        import json
+        members = family.built(tec.land, active_nudges, wrap_x=grid.wraps, wrap_y=grid.wraps_y)
+        fields['island_families'] = np.frombuffer(json.dumps(members).encode(), dtype=np.uint8)
     _save_world_data(out_dir, fields)
     # The rivers, places and routes the atlas plates draw (world/flat_atlas.py).
     from . import flat_atlas

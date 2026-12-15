@@ -39,7 +39,7 @@
     function stretch(y,dy=0) {
       const {scale,span}=frame();
       if (!scale) return 1;
-      const h=scale.length, n=Math.max(1,Math.ceil(Math.abs(dy)*h/span[1]));
+      const h=scale.length, n=Math.min(h,Math.max(1,Math.ceil(Math.abs(dy)*h/span[1])));
       let sum=0;
       for (let j=0;j<n;j++) {
         const row=(.5-(y+dy*(j+.5)/n)/span[1])*h-.5;
@@ -113,11 +113,10 @@
             c.drawImage(picture,0,0);
             const image=c.getImageData(0,0,layer.width,layer.height);
             const data=image.data;
-            v.light=new Uint8Array(data.length/4);
+            v.light=data.slice();
             for (let i=0;i<data.length;i+=4) {
-              v.light[i/4]=data[i];
               const heat=data[i+1];
-              data[i+3]=data[i+2]?175:0;
+              data[i+3]=data[i+2]>127?175:0;
               data[i]=heat; data[i+1]=160; data[i+2]=255-heat;
             }
             c.putImageData(image,0,0);
@@ -138,34 +137,49 @@
         }
         return view.tint;
       },
-      report(view,selection,op,transform,sample) {
-        const bands=view.reading.bands, names=[t('Cold'),t('Mild'),t('Warm')];
+      report(view,selection,op,unused,sample,copying) {
+        const names=[t('Cold'),t('Mild'),t('Warm')];
         const format=value=>Math.round(value).toLocaleString(document.documentElement.lang);
+        const bands=view.reading.bands.slice();
         el('heat-note').textContent=note;
-        bands.forEach((area,i)=>{el('band-'+i).textContent=names[i]+' · '+format(area)+' km²';});
-        el('world-area').textContent=format(bands.reduce((a,b)=>a+b,0))+' km²';
         el('picked-area').hidden=!op;
-        if (!op) return;
-        const [x,y]=km(op.destination), [w,h]=frame().span;
-        const [u,v]=km(op.pivot), angle=op.turn_udeg*Math.PI/180e6;
-        const co=Math.cos(angle)*op.scale_ppm/1e6, si=Math.sin(angle)*op.scale_ppm/1e6;
-        ctx.fillStyle=getComputedStyle(canvas).getPropertyValue('--accent');
-        let light=0, count=0;
-        for (const p of sample) {
-          const [dx,b]=delta(p,[u,v]);
-          const a=dx*stretch(v,b), north=co*b-si*a;
-          const q=[x+(co*a+si*b)/stretch(y,north),y+north].map(near);
-          const [i,j]=map.project(q);
-          ctx.fillRect(i-1,j-1,3,3);
-          if (view.light) {
-            const index=Math.floor((.5-q[1]/h)*view.layer.height)*view.layer.width+Math.floor((q[0]/w+.5)*view.layer.width);
-            light+=view.light[index]||0; count++;
+        if (op && view.light) {
+          const [x,y]=km(op.destination), [w,h]=frame().span;
+          const [u,v]=km(op.pivot), angle=op.turn_udeg*Math.PI/180e6;
+          const co=Math.cos(angle)*op.scale_ppm/1e6, si=Math.sin(angle)*op.scale_ppm/1e6;
+          const area=Array.from(selection).reduce((n,item)=>n+item.area_km2,0);
+          const mass=sample.reduce((n,p)=>n+stretch(p[1]),0);
+          const css=getComputedStyle(canvas);
+          const at=([a,b])=>Math.abs(a)>=w/2 || Math.abs(b)>=h/2 ? -1 :
+            4*(Math.floor((.5-b/h)*view.layer.height)*view.layer.width+Math.floor((a/w+.5)*view.layer.width));
+          const danger=css.getPropertyValue('--danger'), accent=css.getPropertyValue('--accent');
+          const zone=heat=>Math.max(0,Math.min(2,Math.floor(heat/85)));
+          let warmth=0, blocked=false;
+          for (const p of sample) {
+            const [dx,b]=delta(p,[u,v]);
+            const a=dx*stretch(v,b), north=co*b-si*a;
+            const q=[x+(co*a+si*b)/stretch(y,north),y+north].map(near);
+            const [i,j]=map.project(q);
+            const start=at(p), end=at(q);
+            const held=end<0 || !(Math.round(view.light[end+2]/85)&1);
+            blocked ||= held;
+            const heat=view.light[start+1], weight=stretch(p[1])/mass;
+            const next=Math.max(0,(end<0?0:view.light[end])-view.light[start]+heat);
+            if (!copying) bands[zone(heat)]-=area*weight;
+            bands[zone(next)]+=area*weight*(co*co+si*si);
+            warmth+=next*weight;
+            ctx.fillStyle=held ? danger :
+              el('tint').checked ? 'rgb('+next+',160,'+(255-next)+')' : accent;
+            ctx.fillRect(i-1,j-1,3,3);
           }
+          const band=frame().scale ? (Math.abs(y)<h/4?t('Outer wall'):t('Inner wall'))
+            : frame().geometry==='ringworld' ? t('Rim')+' · '+format(h/2-Math.abs(y))+' km'
+            : frame().geometry==='disc' ? t('Hub')+' · '+format(Math.hypot(x,y))+' km'
+            : t('Sun path')+' · '+format(Math.abs(Math.hypot(x,y)-view.reading.path))+' km';
+          el('picked-area').textContent=blocked ? t('Keep land clear of the protected edge.') : band+' · '+names[zone(warmth)];
         }
-        const band=frame().scale ? (Math.abs(y)<h/4?t('Outer wall'):t('Inner wall'))
-          : frame().geometry==='ringworld' ? format(h/2-Math.abs(y))+' km'
-          : format(Math.abs(Math.hypot(x,y)-view.reading.path))+' km';
-        el('picked-area').textContent=band+' · '+names[Math.min(2,Math.floor(light/Math.max(1,count)/85))];
+        bands.forEach((area,i)=>{el('band-'+i).textContent=names[i]+' · '+format(Math.max(0,area))+' km²';});
+        el('world-area').textContent=format(bands.reduce((a,b)=>a+b,0))+' km²';
       },
       dispose() {
         saved.forEach(restore=>restore());

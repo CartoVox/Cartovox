@@ -156,9 +156,15 @@ class Replay:
             arrive = valid & mask.ravel()[src]
             # A sub-cell island must survive a turn, even if a cell centre
             # misses its inverse footprint.
-            if not arrive.any():
-                arrive.flat[dest[0]] = True
-                src.flat[dest[0]] = np.flatnonzero(mask)[0]
+            selected = self.index.labels[mask]
+            landed = self.index.labels.ravel()[src[arrive]]
+            for label in np.setdiff1d(selected, landed):
+                choices = np.flatnonzero((selected == label) & ~arrive.ravel()[dest])
+                if not choices.size:
+                    raise Conflict('overlap')
+                i = choices[0]
+                arrive.flat[dest[i]] = True
+                src.flat[dest[i]] = np.flatnonzero(mask)[i]
             if np.any(arrive & ~b.mutable):
                 raise Conflict('held')
             if not op.get('join') and (remaining & (arrive | neighbours(b, arrive))).any():

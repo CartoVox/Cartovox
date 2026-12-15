@@ -38,6 +38,8 @@ def test_disc_host_round_trip_and_face(tmp_path, face):
     assert np.array_equal(cells[base.inside], np.flatnonzero(base.inside))
     assert valid[base.inside].all()
     assert not base.sample(base.width, 0.)[1]
+    assert ws.land_hash(base, base.land) == ws.land_hash(base, base.land ^ ~base.inside)
+    assert base.display(base.inside).dtype == bool
     assert not (base.display(~base.inside)).any()
     with pytest.raises(Conflict, match='frame'):
         ws.render(base, dict(frame=dict(base.frame, face=None)), [])
@@ -226,3 +228,66 @@ def test_system_band_identity_and_lighting(monkeypatch, paired):
     system['rings'][0]['seed'] += 1
     with pytest.raises(Conflict, match='source'):
         ws.validate_bands(system, {band:record})
+
+
+def test_saved_chain_contacts_follow_real_seams():
+    from world.island_families import Family
+    family = Family.empty((5, 8))
+    family.tags[0, 2] = family.register('line', 2)
+    family.tags[2, 0] = 2
+    land = family.tags > 0
+    land[-1, 2] = land[2, -1] = True
+    for wx, wy in ((True, False), (False, False), (True, True)):
+        members = family.built(land, [], wrap_x=wx, wrap_y=wy)
+        assert [m['touching'] for m in members] == [wy, wx]
+
+
+def test_group_move_keeps_subcell_member_and_rejects_grid_change(tmp_path):
+    from world.workshop_replay import Replay
+    b = sheet(tmp_path, 'flat')
+    b.land[16:19, 30:34] = True
+    b.land[15, 41] = True
+    pieces = ws.select(b, b.land).parts
+    move = dict(kind='move', id='both', pivot=metres(b, 17, 31), destination=metres(b, 23, 33),
+                targets=[p['id'] for p in pieces], scale_ppm=520000, turn_udeg=12000000)
+    moved = Replay(b, [move])
+    assert len(moved.index.parts) == 2
+    with pytest.raises(Conflict, match='frame'):
+        ws.render(b, dict(frame=dict(b.frame, native=[81, 40])), [move])
+
+
+@pytest.mark.parametrize('kind', ['flat', 'wrap', 'torus', 'ringworld', 'disc'])
+def test_pointer_keyboard_and_python_agree_on_cell_centres(tmp_path, kind):
+    """Use the real map and keyboard adapter, including both torus seams."""
+    import json
+    import subprocess
+    if kind == 'disc':
+        from world.config import CONFIG
+        from world import disc_worlds as dw
+        disc = dw.clean_disc(dict(diameter_km=6000, faces='two'))
+        cfg = replace(CONFIG, seed=611, width=120, height=60, **dw.host_overrides(disc))
+        b = ws.prepare(ws.Workshop('disc', cfg, 'fixture', disc, 'back', str(tmp_path)))
+    else:
+        b = sheet(tmp_path, kind)
+    frame = b.frame
+    cells = np.argwhere(b.display(b.mutable))[::17][:40]
+    if b.wrap_x:
+        cells = np.vstack([cells, [b.rows//2, b.cols-1]])
+    answer = json.loads(subprocess.check_output(['node', '-e', """
+      require('./web/workshop-shape.js');
+      const [frame,cells]=JSON.parse(process.argv[1]);
+      const el=()=>({previousElementSibling:{},querySelector:()=>({}),removeAttribute(){},
+        getContext:()=>({}),width:800,height:420});
+      const chart=AtlasWorkshopShape.create({s:{base:{frame}},el,t:k=>k,on(){}});
+      console.log(JSON.stringify(cells.map(([i,j])=>{
+        const p=chart.anchor(j,i,frame.width,frame.height);
+        const hit=chart.map.pick(...chart.map.project(p));
+        return [chart.cell(...hit,frame.width,frame.height),chart.metres(hit),chart.nudge(hit,90,1)];
+      })));
+    """, json.dumps([frame, cells.tolist()])]))
+    for (i, j), (pick, hit, east) in zip(cells, answer, strict=True):
+        assert pick == [j, i]
+        pos, valid = b.sample(*(np.array(hit)/1000))
+        assert valid and int(pos) == (b.cells[i, j] if kind == 'disc' else i*b.cols+j)
+        step = 1/frame['scale'][i] if 'scale' in frame else 1
+        assert east[0] == pytest.approx(hit[0]/1000+step, abs=.00051)

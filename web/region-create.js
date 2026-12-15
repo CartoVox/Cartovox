@@ -1147,7 +1147,7 @@
         button.dataset.shapeFace=face;
         const card=discCard(face);
         const current=editor.accepted(card);
-        button.title=t('Shape');
+        button.title=t('Move land or paint coasts before building.');
         button.textContent=[t('Shape'),chosen.back && (face==='back'?t('The back'):t('The front')),
           current && t('Edited')].filter(Boolean).join(' · ');
         if (current) el('region-build-preview').src=current.picture;

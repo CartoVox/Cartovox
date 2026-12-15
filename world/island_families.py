@@ -62,7 +62,7 @@ class Family:
                     row['parts'].append(index.parts[label-1])
         return list(groups.values())
 
-    def built(self, land, nudges):
+    def built(self, land, nudges, *, wrap_x=True, wrap_y=False):
         """One row per ordinal, including members with no surviving ground."""
         tags = np.where(land, self.tags, 0)
         groups = [''] + [name.split(':')[0] for name in self.names[1:]]
@@ -71,8 +71,10 @@ class Family:
         for dy, dx in ((0, 1), (1, -1), (1, 0), (1, 1)):
             other = np.roll(tags, (dy, dx), (0, 1))
             contact = land & np.roll(land, (dy, dx), (0, 1)) & (tags != other)
-            if dy:
+            if dy and not wrap_y:
                 contact[0] = False
+            if dx and not wrap_x:
+                contact[:, 0 if dx > 0 else -1] = False
             for a, b in set(zip(tags[contact].tolist(), other[contact].tolist())):
                 touching.update((a, b))
                 if groups[a] != groups[b]:

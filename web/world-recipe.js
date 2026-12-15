@@ -251,11 +251,12 @@
         hooks.updateOverrideCount?.();
         hooks.renderCreateContractInputs?.();
         hooks.loadCreationChecklist?.();
-        if (includeSeed && recipe.candidate_shape && (!recipe.terrain_import || recipe.own_map === 'copy')) {
+        if (includeSeed && (recipe.workshop_shape || recipe.candidate_shape) && (!recipe.terrain_import || recipe.own_map === 'copy')) {
           shaped = { seed: recipe.seed, preset: recipe.preset,
             upload: recipe.terrain_import?.data_url || recipe.terrain_import?.source_world,
             signature: JSON.stringify(structural(hooks.collectWorldRecipe?.() || recipe)),
             fields: { ...structural(recipe),
+              ...(recipe.workshop_shape ? {workshop_shape: recipe.workshop_shape, atlas:false, tier:recipe.tier} : {}),
               ...(recipe.terrain_import ? { own_map: 'copy', own_stamp: recipe.own_stamp } : {}), candidate: recipe.candidate, candidate_shape: recipe.candidate_shape } };
         }
         return applied;

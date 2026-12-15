@@ -64,6 +64,7 @@ class GenerationSpec:
     #: author's memory budget selected, after the tier's solver budgets are
     #: applied. The tier still names the resolution family it was built in.
     fit_grid: tuple[int, int] | None = None
+    restore_faces: bool = False
     workshop_shapes: Mapping[str, Any] | None = None
     candidate_shape: Mapping[str, Any] | None = None
     candidate_setup: Mapping[str, Any] | None = None
@@ -551,7 +552,7 @@ def _build_generation(handle: JobHandle, spec: GenerationSpec) -> None:
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 handle.log(f"[import] the imported map was not kept as a sheet: {exc}")
         placement = (terrain_preparation or {}).get("shape_placement")
-        if placement and placement.disc:
+        if (placement and placement.disc) or spec.restore_faces:
             from .continent_generation import GenerationStopped
             from .disc_worlds import extent, region_size, two_sided
             from .region_generation import generate
@@ -560,8 +561,9 @@ def _build_generation(handle: JobHandle, spec: GenerationSpec) -> None:
             from .region_worlds import MANIFEST_KEY, record_choice
 
             disc = spec.manifest_extras[MANIFEST_KEY]["disc"]
+            level = spec.manifest_extras[MANIFEST_KEY]["level"] if spec.restore_faces else "standard"
             front = create_region(out_dir, extent(disc), display_name)
-            chosen = record_choice(out_dir, front["id"], 90.0, 0.0, region_size(disc), "standard")
+            chosen = record_choice(out_dir, front["id"], 90.0, 0.0, region_size(disc), level)
             faces = [front]
             if two_sided(disc):
                 back = create_region(out_dir, extent(disc, "back"), display_name)
@@ -572,10 +574,10 @@ def _build_generation(handle: JobHandle, spec: GenerationSpec) -> None:
                     raise GenerationCancelled()
                 handle.update(current_step=Text("Drawing the imported disc face…"))
                 try:
-                    generate(out_dir, face["id"], "standard", log=handle.log, stop=handle.stop_requested)
+                    generate(out_dir, face["id"], level, log=handle.log, stop=handle.stop_requested)
                 except GenerationStopped as exc:
                     raise GenerationCancelled() from exc
-                settle_face(out_dir, face["id"], "standard", log=handle.log)
+                settle_face(out_dir, face["id"], level, log=handle.log)
             if handle.stop_requested():
                 raise GenerationCancelled()
         _discard_live_fields(out_dir)

@@ -88,8 +88,10 @@ def parse(history, source):
     from .candidate_shape import _history
     if history is None:
         return []
+    if not isinstance(history, dict) or not isinstance(history.get('frame'), dict):
+        raise ValueError('frame')
     raw = history['operations']
-    if not isinstance(raw, list):
+    if not isinstance(raw, list) or len(raw) > 256:
         raise ValueError('operations')
     normal = []
     for item in raw:
@@ -253,7 +255,7 @@ class Frame:
         if not hasattr(self, 'cells'):
             v = (np.arange(self.cols)+.5)*self.cell-self.width/2
             self.cells, self.visible = self.sample(v[None,:], -v[:,None])
-        return np.where(self.visible, a.ravel()[self.cells], 0)
+        return np.where(self.visible, a.ravel()[self.cells], np.zeros((), dtype=a.dtype))
 
 
 def prepare(spec):
@@ -334,8 +336,11 @@ def render(base, history, parsed):
                                     (104, 187, 94, 109, 230))], axis=-1).astype('uint8')
     rgb[~base.display(base.inside)] = 0
     reading = sunlight(base, result)
+    plates = base.tec.plate_id
+    if parsed and not base.guide:
+        plates = np.where(result.origin >= 0, plates.ravel()[result.origin], plates)
     return NativeView(base.spec.source, base.frame, view, Image.fromarray(rgb), base,
-                      reports=result.reports, plates=base.display(base.tec.plate_id),
+                      reports=result.reports, plates=base.display(plates),
                       reading=SimpleNamespace(summary=reading), groups=result.family.groups(index))
 
 
@@ -357,6 +362,12 @@ def apply_sheet(cfg, ground, record):
     return result
 
 
+def land_hash(base, land):
+    # Two edits on a back and a front share a host, never a receipt.
+    visible = land & base.inside if base.spec.disc else land
+    return hashlib.sha256(visible.astype('u1').tobytes()).hexdigest()
+
+
 def sunlight(base, result):
     from .flat_sun import sunlight as annual
     from .preview import image_to_base64
@@ -376,12 +387,16 @@ def sunlight(base, result):
     mask = result.land & base.inside
     bands = np.minimum(2, (warm*3).astype(int))
     area = np.bincount(bands[mask], weights=base.area[mask], minlength=3)
-    # One channel for incident light and one for warmth including elevation.
+    # Sample the original height correction and target incident light in
+    # the browser. In the third channel, 2 = land, 1 = editable.
+    code = 2*base.display(mask).astype('uint8') + base.display(base.mutable)
     values = np.stack((base.display(np.clip(base.metric/700, 0, 1)),
-                       base.display(warm), base.display(mask)), axis=-1)
-    texture = Image.fromarray((values*255).astype('uint8'))
+                       base.display(warm), code/3), axis=-1)
+    texture = Image.fromarray(np.rint(values*255).astype('uint8'))
     texture.thumbnail((720, 360), Image.Resampling.NEAREST)
-    return dict(bands=area.tolist(), path=base.path, texture=image_to_base64(texture, 'PNG'))
+    return dict(bands=area.tolist(), path=base.path, locked=int((base.inside & ~base.mutable).sum()),
+                land_hash=land_hash(base, result.land),
+                texture=image_to_base64(texture, 'PNG'))
 
 
 def validate_hosts(shapes, root, host, disc):
@@ -433,7 +448,8 @@ def apply_disc(ctx, point, records):
         members = replay.family.tags > 0
         family.tags[members] = replay.family.tags[members]+len(family.names)-1
         family.names.extend(replay.family.names[1:])
-        reports[face] = dict(operations=replay.reports, plate_transport=decisions)
+        reports[face] = dict(operations=replay.reports, plate_transport=decisions,
+                             accepted_land_hash=land_hash(base, replay.land))
     if len(family.names) > 1:
         point.family = SimpleNamespace(tags=family.tags, names=family.names)
     point.shape = SimpleNamespace(mask=changed, land=point.land, lines=[],
@@ -474,3 +490,49 @@ def validate_bands(system, records):
         validate(record, band_identity(system, band))
         if record['frame']['band'] != band:
             raise Conflict('source')
+
+
+def recipe_setup(folder, manifest, required):
+    """Store accepted histories in a seed recipe. No source folder or job IDs."""
+    from .region_worlds import MANIFEST_KEY
+    records = read(folder, required=required)
+    if not records:
+        return None
+    payload = dict(edits=records)
+    home = manifest.get(MANIFEST_KEY) or {}
+    if home.get('disc'):
+        payload.update(disc=home['disc'], level=home['level'], choices=home.get('choices', {}))
+    return dict(payload, digest=digest(payload))
+
+
+def restore_setup(value, seed, overrides):
+    """Recheck the original chart before a recipe may create any world."""
+    from .build_stamp import GENERATOR_EPOCH
+    from . import disc_worlds as dw, region_worlds as rw
+    setup = dict(value)
+    signature = setup.pop('digest')
+    if digest(setup) != signature:
+        raise Conflict('digest')
+    records = setup['edits']
+    if not isinstance(records, dict) or not records:
+        raise Conflict('source')
+    extras = {}
+    if setup.get('disc'):
+        disc = dw.clean_disc(setup['disc'])
+        if (set(records) - {'front','back'} or ('back' in records and not dw.two_sided(disc))
+                or any(overrides.get(k) != v for k, v in dw.host_overrides(disc).items())):
+            raise Conflict('source')
+        extras[rw.MANIFEST_KEY] = rw.host_record(dw.region_size(disc), setup['level'],
+                                                 '', None, setup.get('choices'), disc=disc)
+        kind = 'disc'
+    else:
+        if records.keys() != {'sheet'} or overrides.get('world_shape') != 'flat':
+            raise Conflict('source')
+        kind = {'ring':'ringworld', 'torus':'torus'}.get(overrides.get('flat_edge'), 'flat')
+    for face, row in records.items():
+        validate(row)
+        frame = row['frame']
+        if (frame['geometry'] != kind or frame['seed'] != seed or frame.get('band') is not None
+                or frame['epoch'] != GENERATOR_EPOCH or frame['face'] != (face if kind == 'disc' else None)):
+            raise Conflict('frame')
+    return records, extras

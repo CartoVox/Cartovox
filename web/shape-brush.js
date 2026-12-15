@@ -80,7 +80,9 @@
       for (const p of points) {
         const xy = map.project(p);
         if (xy) {
-          if (!last || Math.abs(last[0]-xy[0])>map.scale) ctx.moveTo(...xy);
+          const cut=s.workshop && last && s.view.frame.wrap.some((wrap,i)=>
+            wrap && Math.abs(last[i]-xy[i])>s.view.frame.span[i]*map.scale/360);
+          if (!last || cut || (!s.workshop && Math.abs(last[0]-xy[0])>map.scale)) ctx.moveTo(...xy);
           else ctx.lineTo(...xy);
         }
         last = xy;

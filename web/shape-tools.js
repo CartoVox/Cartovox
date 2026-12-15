@@ -343,6 +343,7 @@
     click('centre',()=>{map.centreOn(anchor(first()),Math.max(4,map.zoom));request();});
     click('home',()=>{map.reset();request();});
     for (const direction of ['in','out']) click('zoom-'+direction,()=>{
+      if (!s.view) return;
       map.centreOn(map.centre,map.zoom*(direction==='in'?2:.5));request();
     });
 
@@ -432,7 +433,7 @@
     on(canvas,'keydown',e=>{
       const k=e.key, mod=e.ctrlKey||e.metaKey;
       if (mod && k.toLowerCase()==='z') el(e.shiftKey?'redo':'undo').click();
-      else if (k in arrows && pan) {
+      else if (s.view && k in arrows && pan) {
         map.centreOn(nudge(map.centre,arrows[k],10/map.zoom));
       } else if (available() && brush.active) {
         if (!brush.keyboard(e)) return;

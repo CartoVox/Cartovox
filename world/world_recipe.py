@@ -495,6 +495,10 @@ def build_recipe(world_dir: str, *, embed_terrain: bool = True, current_terrain:
         # supplied defaults or assigned random IDs to a tectonic drawing.
         from .candidate_build import read as read_shape
         summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+        from .workshop_shape import recipe_setup
+        setup = recipe_setup(world_dir, manifest, bool(summary.get("workshop_shape")))
+        if setup:
+            recipe["workshop_shape"] = setup
         data = read_shape(world_dir, required=bool(summary.get("candidate_shape")))
         if data:
             setup = data["setup"]
@@ -973,6 +977,17 @@ def normalise_recipe(raw: Any, *,
         "terrain_import": terrain,
         "variation_choices": variation,
     }
+    if recipe and raw.get("workshop_shape") is not None:
+        from .workshop_shape import restore_setup
+        from .ui_text import Text
+        try:
+            if terrain or raw.get("candidate_shape") or raw.get("fit") or recipe["atlas"]:
+                raise ValueError("source")
+            restore_setup(raw["workshop_shape"], seed, recipe["overrides"])
+            recipe["workshop_shape"] = raw["workshop_shape"]
+        except (KeyError, TypeError, ValueError, OverflowError, RecursionError):
+            problems.append(Text("The world or edits changed after review. Review again."))
+            recipe = None
     if recipe and raw.get("candidate_shape") is not None:
         from .candidate_build import from_request
         from .generation_inputs import inputs_hash, structural_inputs

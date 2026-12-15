@@ -170,7 +170,7 @@
         if (!s.base) s.base = await s.client.open(s.card);
         if (session !== s || !s.base) return;
         const draft = action === 'restore' ? s.row.draft : history(s, ops);
-        const rematch = action === 'restore' && ops.length && s.row.size
+        const rematch = !s.workshop && action === 'restore' && ops.length && s.row.size
           && JSON.stringify(s.base.frame) !== JSON.stringify(draft.frame);
         const view = draft?.operations.length || s.view
           ? await s.client.open(s.card, draft, undefined, rematch ? s.row.size : undefined) : s.base;
@@ -203,6 +203,7 @@
         el('size').textContent = view.frame.width + ' × ' + view.frame.height;
         el('status').textContent = t('Landmasses: {count}', {count: view.total});
         const coast = view.reports.at(-1);
+        if (s.workshop && coast?.clipped) el('status').textContent = t('The brush faded at the protected edge.');
         if (coast?.core_cells) {
           el('status').textContent = t('Changed cells: {changed} · Ocean: {sea} · Inland sea: {inland} · Hollows: {dry}', {
             changed:coast.changed_cells, sea:coast.ocean_cells, inland:coast.inland_sea_cells, dry:coast.hollow_cells,
@@ -225,8 +226,11 @@
         }
         el('status').textContent = error.message === 'winding'
           ? t('This piece wraps around the map. Move it without turning or scaling it.')
+          : error.message === 'overlap'
+          ? t('Two islands would occupy the same cell. Try a larger scale.')
           : error.message === 'join'
           ? t('Land touches another piece. Allow joins or move it away.')
+          : error.message === 'held' && s.workshop ? t('Keep land clear of the protected edge.')
           : error.message === 'held' ? t('This change crosses a protected guide. Move it clear of the guide.')
           : error.message === 'source' ? t('Return to your map and confirm the source again.')
           : ['frame','target'].includes(error.message)
