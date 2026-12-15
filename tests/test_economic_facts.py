@@ -526,3 +526,23 @@ def test_missing_habitat_evidence_is_explicit_for_legacy_and_fatal_for_fresh_pub
     summary = {"cradles": list(places.values()), "names": {"cities": {"C1": "Ash"}}}
     with pytest.raises(ValueError, match="species evidence"):
         _reckon_goods(str(tmp_path), {}, summary, {"a": ["C1"]}, summary["names"], {}, 3200.)
+
+
+def test_publication_checks_currency_against_the_authors_scale(saved_economy):
+    from world.lore_override import save_lore_overrides
+
+    options = {"currency": {"name": "crowns", "per_index": 3, "bases": {"coal": "one cart"}}}
+    save_lore_overrides(str(saved_economy), {"markets": options})
+    path = saved_economy / "world_lore.json"
+    lore = json.loads(path.read_text())
+    markets.apply(lore, options)
+    path.write_text(json.dumps(lore))
+    assert check_saved_economy(saved_economy).status == "pass"
+    market = lore["markets"][0]
+    market["prices"]["coal"]["suggested_currency"]["amount"] = 900
+    market["currency"]["per_index"] = 900
+    path.write_text(json.dumps(lore))
+    result = check_saved_economy(saved_economy)
+    assert result.status == "error"
+    for field in ("prices", "currency"):
+        assert any(f"market_C1.{field}" in issue for issue in result.evidence["issues"])

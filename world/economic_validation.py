@@ -60,8 +60,9 @@ def check_saved_economy(world_dir):
         if access is None:
             missing.append("recorded transport source; legacy straight-line proxy retained")
         from .lore_override import get_lore_overrides
-        from .markets import clean_overrides, generated
-        edits = clean_overrides(get_lore_overrides(str(root)).get("markets"))["edits"]
+        from .markets import clean_overrides, generated, present_prices
+        options = clean_overrides(get_lore_overrides(str(root)).get("markets"))
+        edits = options["edits"]
         if summary is not None and (root / "provinces.json").exists():
             memberships = read("provinces.json")["realms"]
             # Re-read real habitat/deposit inputs rather than trusting an
@@ -130,8 +131,11 @@ def check_saved_economy(world_dir):
         _craft_markets(expected, radius)
         # Ordered by the counts the text was written with (markets.held_counts).
         reckon(expected, radius, (lore.get("market_counts") or {}).get("markets"))
+        # The saved prices include the author's conversion and unit. Derive
+        # those again from the overrides, independently of the saved rows.
+        present_prices(expected, options.get("currency"))
         for actual, fresh in zip(markets, expected):
-            for field in ("supply", "prices", "sells", "staples", "buys"):
+            for field in ("supply", "currency", "prices", "sells", "staples", "buys"):
                 if actual.get(field) != fresh.get(field):
                     issues.append(f"{actual['id']}.{field} disagrees with its inputs and mapped access")
         trade = lore.get("trade") or {}
