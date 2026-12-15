@@ -49,3 +49,29 @@ def test_city_handles_adopt_a_plan_and_resize_a_square(atlas_page):
     idle(page)
     page.locator('body').press('?')
     assert 'Alt' in page.locator('#city-shortcuts').inner_text()
+
+
+def test_layer_visibility_filters_city_tiles(atlas_page):
+    from test_city_builder_flow import tiles_settled
+    page = city(atlas_page)
+    tiles_settled(page)
+    canvas = page.locator('#city-view canvas').first
+    before = canvas.evaluate('c => c.toDataURL()')
+    for visible in (False, True):
+        page.locator('.canvas-options').click()
+        page.locator('[data-canvas-layer="Buildings"]').set_checked(visible)
+        page.keyboard.press('Escape')
+        tiles_settled(page)
+        assert (canvas.evaluate('c => c.toDataURL()') == before) == visible
+
+
+def test_layer_visibility_edits_scene_layers(atlas_page):
+    page = _open_scene(atlas_page)
+    page.keyboard.press("Shift+l")
+    page.locator('[data-canvas-layer="base"]').uncheck()
+    assert not page.locator('#render-layer-visible').is_checked()
+    page.keyboard.press('Escape')
+    page.locator('.canvas-options').click()
+    assert not page.locator('[data-canvas-layer="base"]').is_checked()
+    page.locator('.canvas-options-panel button').first.click()
+    assert 'Shift + L' in page.locator('.canvas-shortcuts').inner_text()

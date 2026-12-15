@@ -51,6 +51,26 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
     // A stock step chosen from the list or by − / + drops the in-between one.
     select.addEventListener('change', () => { if (stock.has(select.value)) choose(Number(select.value)); });
     const input = globalThis.CartoVoxSceneCanvas.attach(port, {select, zoomTo});
+    globalThis.CartoVoxCanvasDesk.editing(input, {rail: toolRail, layers() {
+      const list = node('render-drawing-layer');
+      const layers = globalThis.CartoVoxSceneStudio.payload().appearance?.object_layers || [];
+      return [...list.options].map(option => {
+        const layer = layers.find(item => item.id === option.value);
+        return {id: option.value, name: layer?.name ?? option.textContent, visible: layer?.visible ?? true,
+          toggle(visible) {
+            const previous = list.value;
+            function activate(id) {
+              list.value = id;
+              list.dispatchEvent(new Event('change', {bubbles: true}));
+            }
+            activate(option.value);
+            const field = node('render-layer-visible');
+            field.checked = visible;
+            field.dispatchEvent(new Event('change', {bubbles: true}));
+            if (previous !== list.value) activate(previous);
+          }};
+      });
+    }});
     sidebar.append(globalThis.CartoVoxCanvas.wheelControl(input));
 
     // Fullscreen, as the World map does it (dashboard-shell.js): the page

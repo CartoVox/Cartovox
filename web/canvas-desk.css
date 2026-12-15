@@ -62,3 +62,30 @@
 .canvas-hover span.leftward { --dx: calc(-100% - var(--space-3)); }
 .canvas-hover span.upward { --dy: calc(-100% - var(--space-3)); }
 }
+
+@layer workspaces {
+.canvas-tool-column .canvas-options { --tool-icon: var(--icn-layers); border-color: var(--line); }
+.canvas-tool-column .canvas-options::before { margin: 0; }
+.canvas-options-panel {
+ margin: auto auto auto 56px; padding: var(--space-3); width: min(20rem, 70vw);
+ max-height: 80vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--r);
+ background: var(--bg-panel); color: var(--ink); box-shadow: var(--shadow-1);
+}
+.canvas-options-panel label {
+ display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1);
+ white-space: normal; overflow-wrap: anywhere; cursor: pointer;
+}
+.canvas-options-panel label:hover { background: var(--bg-hover); }
+.canvas-options-panel input[type="checkbox"] { flex: none; width: auto; }
+}
+
+@layer workspaces {
+.canvas-options-panel > button { display: block; margin-block-end: var(--space-2); }
+.canvas-shortcuts {
+ max-width: min(32rem, 80vw); max-height: 80vh; overflow: auto;
+ background: var(--bg-panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r);
+}
+.canvas-shortcuts::backdrop { background: var(--map-scrim); }
+.canvas-shortcuts dl { display: grid; grid-template-columns: auto 1fr; gap: var(--space-2); }
+.canvas-shortcuts dd { margin: 0; }
+}

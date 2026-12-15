@@ -34,6 +34,7 @@ import {CityEditor,DISTRICT_TYPE,POPULATION_PRESETS,POPULATION_MAX,populationFro
  districtRing,fullIntent,cityStats,unusualDensity,siteExtentFor,plannedDistrictStats,districtTypeLabel,shortcutFor,ringArea,lineLength,isSketch,isCastleDoc,sketchCity,planInput,castleGround,drawnOnBlank,namesTable,widerGround,askBeforePlanning,pageMemoryGB,ASK_FROM_PEOPLE,
  terrainEditAt,movedTerrainEdit,WATER_OPS} from './city-editor.js';
 import {CITY_STYLES,CITY_STYLE_IDS} from './cartovox-city-styles.js';
+import {cityLayers} from './city-layers-panel.js';
 import {CityOverlay,vertexEdit} from './city-tools-overlay.js';
 import {createDistrictTool} from './city-tools-district.js';
 import {createArterialTool} from './city-tools-arterial.js';
@@ -164,7 +165,9 @@ const ENGINE_IDLE_MS=4000;
 const newEngine=()=>new WorkerPool(new URL('./city-worker.js',import.meta.url),{name:'city-engine',idleMs:ENGINE_IDLE_MS});
 let engine=newEngine();
 const tiles=new WorkerPool(new URL('./city-tile-worker.js',import.meta.url),{name:'city-tiles',size:Math.max(1,Math.min(defaultPoolSize(),4))});
-const view=new CityView(node('city-view'),{pool:tiles,toolsHost:node('city-map-bar')});
+const layerPool=cityLayers(tiles,t);
+const view=new CityView(node('city-view'),{pool:layerPool,toolsHost:node('city-map-bar')});
+globalThis.CartoVoxCanvasDesk.editing(view.input,{rail:node('city-tools'),layers:()=>layerPool.layers(view)});
 for(const field of document.querySelectorAll('[data-city-furniture]')){
  field.addEventListener('change',()=>view.setFurniture({[field.dataset.cityFurniture]:field.checked}));
 }
