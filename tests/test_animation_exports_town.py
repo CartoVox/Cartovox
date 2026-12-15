@@ -68,3 +68,15 @@ def test_the_route_takes_a_city_with_no_saved_world(library):
     assert response.status in (200, 202), response.body
     assert response.body["frames"] == 48 and response.body["width"] == 1280 and response.body["height"] == 720
     registry.request_cancel(response.body["world_id"])
+
+
+def test_a_first_city_on_a_fresh_install_exports_with_no_library_folder_yet(tmp_path):
+    # The worlds folder is made with the first world; a city planned before
+    # that was refused ("Open the city again") because the folder was missing.
+    root = tmp_path / "worlds"
+    registry = JobRegistry()
+    context = {"worlds_root": lambda: str(root), "launch": registry.launch}
+    response = dispatch_job_route("/api/animations", worlds_root=str(root), body={
+        "kind": "town", "format": "webm", "size": "720p", "fps": 24, "seconds": 2}, context=context)
+    assert response.status in (200, 202), response.body
+    registry.request_cancel(response.body["world_id"])

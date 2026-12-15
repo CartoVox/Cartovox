@@ -336,8 +336,7 @@ def prepare_flythrough(source_dir, output_root, animation_id, body) -> Animation
 
 def prepare_town(source_dir, output_root, animation_id, body) -> AnimationSpec:
     """An animated town's file: its size, rate and length, checked before the
-    page draws a frame. A city belongs to no saved world folder here: its
-    frames are drawn from the page alone and read nothing saved."""
+    page draws a frame. Its frames are drawn from the page alone."""
     fmt = _choice(body, "format", "mp4", tuple(TOWN_FPS), "Choose MP4, WebM or GIF.")
     sizes = TOWN_GIF_SIZES if fmt == "gif" else tuple(TOWN_SIZES)
     size = _choice(body, "size", "1080p", sizes,
@@ -349,8 +348,8 @@ def prepare_town(source_dir, output_root, animation_id, body) -> AnimationSpec:
     title = body.get("title") or ""
     if not isinstance(title, str) or len(title) > 120:
         raise ValueError("Keep the title to 120 characters.")
-    if not os.path.isdir(source_dir):
-        raise ValueError("Open the city again before exporting its animation.")
+    # Nothing saved is read: a library with no world in it yet (a first city
+    # on a fresh install) exports its town all the same.
     width, height = TOWN_SIZES[size]
     options = {"size": size, "height": height, "seconds": seconds, "background": "ground",
                "title": title.strip()}
