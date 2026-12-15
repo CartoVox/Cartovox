@@ -374,6 +374,14 @@ export function drawnShoreSite(polygons,{r0,sheetHalf,village=true,population=0}
    shoreStrips.set(key,Math.min(shoreStrips.get(key)??Infinity,x));
   }
  }
+ // How far the water behind the town is, straight back from its nearest shore.
+ let behind=Infinity;
+ for(const ring of wide)for(let i=0;i<ring.length;i++){
+  const p=ring[i],q=ring[(i+1)%ring.length],e=[q[0]-p[0],q[1]-p[1]],den=-u[0]*e[1]+u[1]*e[0];
+  if(Math.abs(den)<1e-9)continue;
+  const d=(p[0]*e[1]-p[1]*e[0])/den,s=(-p[0]*u[1]+p[1]*u[0])/den;
+  if(d>0&&s>=0&&s<=1)behind=Math.min(behind,d);
+ }
  const bodies=wide.map((ring,i)=>({kind:'coast',ring,corridor:grownRing(ring,{grow:QUAY_M,cell:2,window:Math.max(sheetHalf,r0*3)}),name:'Coast',
   properties:{showLabel:false,drawn:true,notes:'The shore as drawn.'},index:i}));
  // A town with houses enough to line its small island's shore rings it.
@@ -390,8 +398,15 @@ export function drawnShoreSite(polygons,{r0,sheetHalf,village=true,population=0}
   }
   if(ringed)return {bodies,bars:[],basin:null,straddle:false,side:()=>1,shift:island.middle};
   let t=Number.isFinite(k)?k+VILLAGE_SHORE_BITE_M:0;
-  if(!village)t=Math.max(t,near.d-radius*(archetype==='harbour'||archetype==='hilltop'?.72:.34));
-  t=Math.max(0,Math.min(radius*1.4,t));
+  // A town whose middle stands nearer the shore than that steps back inland to it:
+  // before, a town on a drawn coast 90 m from its middle planned half of every wider
+  // plan into the sea and stopped at half its people.
+  // It steps back only on ground wider than the plan: an island narrower than that is
+  // built across from shore to shore wherever its middle stands.
+  // (A village steps back until its streets end at the shore less a bite.)
+  const want=village?t:near.d-radius*(archetype==='harbour'||archetype==='hilltop'?.72:.34);
+  if(want<0&&behind>2*radius)t=Math.max(-radius*1.4,want);
+  else t=Math.max(0,Math.min(radius*1.4,Math.max(t,want)));
   return {bodies,bars:[],basin:null,straddle:false,side:()=>1,shift:[round(u[0]*t),round(u[1]*t)]};
  };
  return {kind:'coast',drawn:true,toward:u,at,ringRadius:ringed?round(island.radius*1.15):0};

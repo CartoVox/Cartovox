@@ -149,6 +149,27 @@ out({});
 """)
 
 
+def test_a_town_on_a_drawn_coast_near_its_middle_steps_inland_and_houses_everyone():
+    """The quick town's coast and cliff-top sites put the shore about 90 m from the
+    town's middle. A drawn shore could only pull a town toward it, so every wider plan
+    fell half into the sea and a market town of 3,000 stopped at 1,615 to 2,231."""
+    result = run("""
+const editor=await import('./web/city-editor.js');
+const {siteEditsFor}=await import('./web/city-tools-sites.js');
+const rows=[];
+for(const [id,people,seed] of [['coast',3000,7],['coast',800,42],['cliff-top',800,7],['island',8000,7]]){
+ const recipe={version:1,engine:'auto',seed,settlement:{name:'Shore',population:people,temple:true,plaza:true,port:true}};
+ const sheet=editor.blankGround(people);
+ const made=await city.generateCity({version:1,recipe,terrain:{meta:sheet.meta,height:sheet.height,water:sheet.water},
+  intent:{terrainEdits:siteEditsFor(recipe,id)}});
+ rows.push({id,people,placed:made.header.population.placed,wet:made.terrain.isWet([0,0])});
+}
+out(rows);
+""")
+    for row in result:
+        assert row['placed'] >= .97 * row['people'] and not row['wet'], row
+
+
 def test_world_site_reshape_keeps_the_original_ground_and_world_reference():
     run("""
 const editor=await import('./web/city-editor.js');
