@@ -291,3 +291,56 @@ def art_directions():
         world = {k: row['world'][k] for k in ('detail', 'appearance')}
         result.append(dict(id=row['id'], **direction, world=world, **row['scene']))
     return tuple(copy.deepcopy(result))
+
+
+def scene_from_source(source):
+    """Read only a registered look key from a city sheet, never imported style commands.
+
+    A saved settlement from before look keys, or an unknown future key, keeps
+    the scene builder's own defaults. The six-colour picture travels either way.
+    """
+    metadata = (source or {}).get('geojson', {}).get('metadata', {})
+    name = metadata.get('look')
+    if not isinstance(name, str) or not name or len(name) > 160:
+        return None
+    try:
+        parts, row = _source(name)
+        style = _paint_style(parts, row)
+    except (ValueError, KeyError):
+        return None
+    scene = row.get('scene', {})
+    appearance = copy.deepcopy(scene.get('local', {}).get('appearance', {}))
+    appearance['art_direction'] = row['id'] if 'direction' in row else 'custom'
+    appearance.setdefault('map_style', row['world']['map_style'])
+    appearance.setdefault('scene', {'background': style['paper'], 'color': style['ink']})
+    appearance.setdefault('lighting', {'shade': style['relief']['shadow'], 'darkness': .45})
+    objects = scene.get('object_style', {'fill': mix(style['paper'], style['roof'], .3), 'stroke': style['ink']})
+    return appearance, objects
+
+
+def apply_scene_look(appearance, source, *, interior=False):
+    """Style a newly generated scene without changing scale, door geometry or parent lamps."""
+    look = scene_from_source(source)
+    if look is None:
+        return
+    patch, objects = look
+    grid = patch.pop('scene')
+    for key in ('background', 'color', 'opacity'):
+        if key in grid:
+            appearance['scene'][key] = grid[key]
+    if interior:
+        # Child lighting, including edits to the parent's evening, follows scene_inherit.
+        patch.pop('lighting', None)
+        for item in appearance['objects']:
+            if item.get('locked') and item['kind'] == 'polygon':
+                item.update(fill=objects['fill'], stroke=objects['fill'])
+                continue
+            item['stroke'] = objects['stroke']
+            if item.get('fill', 'none') != 'none':
+                # Keep the kit's distinctions between fire, timber and stone.
+                item['fill'] = mix(item['fill'], objects['fill'], .35)
+            item['width'] = min(40, max(.25, item.get('width', 1.5) * objects.get('width_scale', 1)))
+            for k in ('shadow', 'shadow_x', 'shadow_y', 'shadow_color', 'shadow_blur'):
+                if k in objects:
+                    item[k] = objects[k]
+    appearance.update(patch)

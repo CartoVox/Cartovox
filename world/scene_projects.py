@@ -279,8 +279,12 @@ def create(name, canvas='square', parent_id='', *, settlement_source=None, image
                     pass
             atomic_write_json(str(staged / 'settlement-source.json'), source)
         atomic_write_json(str(staged / 'scene.json'), item)
+        appearance = imported_appearance or {'scene': scene, **inherited, **({'reference': reference} if reference else {})}
+        if source:
+            from .looks import apply_scene_look
+            apply_scene_look(appearance, source)
         documents.save_document(staged, dict(id='composition', revision=0, name=name.strip(), settings={
-            'base': 'full', 'resolution': '1k', 'layers': list(LAYERS), 'appearance': imported_appearance or {'scene': scene, **inherited, **({'reference': reference} if reference else {})}}))
+            'base': 'full', 'resolution': '1k', 'layers': list(LAYERS), 'appearance': appearance}))
         if atlas_source is not None:
             # The retained collection and editable map must fit one portable
             # scene backup before the import becomes visible in the library.

@@ -762,6 +762,9 @@ def create(parent_id: str, x: Any, y: Any, document: str = "composition", storey
             # Its fires' own lights. How dark it is stays the parent's
             # (scene_inherit): lit at evening, there at daylight to turn on.
             made["lighting"] = {**(made.get("lighting") or {}), "lights": built["lights"]}
+        if source:
+            from .looks import apply_scene_look
+            apply_scene_look(made, source, interior=True)
         settings["appearance"] = made
         documents.save_document(child_folder, {"id": "composition", "revision": current["revision"],
                                                "name": current["name"], "settings": settings})

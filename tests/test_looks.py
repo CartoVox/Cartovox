@@ -10,22 +10,28 @@ const {indexChunk} = await import('./web/cartovox-city-index.js');
 const {createHash} = await import('node:crypto');
 const looks = globalThis.CartoVoxLook;
 assert.ok(looks, 'The tile worker must have looks before it receives load');
-const generated = await city.generateCity(inputFor(800));
-const district = generated.header.plan.districts.find(d=>d.type!=='network');
-const chunk = doc.decodeChunk(generated.chunks.get(district.id));
+// Freeze the geometry, so layout and district generator changes cannot
+// invalidate the colour comparison. Original 18-building district from
+// generateCity(inputFor(45)), pre-lane-A. Column arrays regain their types.
+const {bbox,chunk,hashes} = JSON.parse((await import('node:fs')).readFileSync('tests/fixtures/looks/paint.json'));
+const template = doc.emptyChunk(chunk.district);
+for (const [group,columns] of Object.entries(template)) {
+  if (columns && typeof columns === 'object') for (const [name,column] of Object.entries(columns)) {
+    if (ArrayBuffer.isView(column)) chunk[group][name]=new column.constructor(chunk[group][name]);
+  }
+}
 const snapshot = id => {
-  const ops = paint(indexChunk(chunk),id,'full',district.bbox);
+  const ops = paint(indexChunk(chunk),id,'full',bbox);
   assert.ok(ops.length);
   // The chunk is the same object in both runs. Hash all the emitted commands,
   // including source indices, geometry, colours, stipples and their ordering.
-  return createHash('sha256').update(JSON.stringify(ops, (k,v)=>v===chunk ? district.id : typeof v==='number' ? +v.toFixed(6) : v)).digest('hex');
+  return createHash('sha256').update(JSON.stringify(ops, (k,v)=>v===chunk ? chunk.district : typeof v==='number' ? +v.toFixed(6) : v)).digest('hex');
 };
-const fixture = JSON.parse((await import('node:fs')).readFileSync('tests/fixtures/looks/paint.json'));
-for (const [id, original] of Object.entries(fixture)) {
+for (const [id, original] of Object.entries(hashes)) {
   assert.ok(art.STYLES[id], id);
   assert.equal(snapshot(id), original, id);
 }
-out(Object.keys(fixture).length);
+out(Object.keys(hashes).length);
 """) == 63
 
 
@@ -113,3 +119,62 @@ out(%s.map(cityForWorld));
     }.items():
         expected.update(dict.fromkeys(ramps.split(), name))
     assert dict(zip(MAP_STYLES, painted)) == expected
+
+
+def test_illustrated_sheets_keep_all_looks_and_scene_sources_are_portable():
+    from world import looks
+
+    result = run("""
+const sheet=await import('./web/city-sheet.js');
+const {STYLES} = await import('./web/cartovox-city-art-styles.js');
+const cityDoc = await city.generateCity(inputFor(800));
+const original = structuredClone(cityDoc.header.recipe);
+const box = cityDoc.header.plan.districts[0].bbox;
+for (const [key, style] of Object.entries(STYLES)) {
+  const scene = sheet.illustratedScene(cityDoc,box,{palette:key});
+  const furniture = sheet.sheetStyle(key);
+  const colours = ['paper','land','water','road','roof','ink'].map(k=>style[k]);
+  assert.deepEqual(Object.values((scene.recipe.svg||scene.recipe.village).theme),colours,key);
+  assert.equal(furniture.paper,style.paper,key);
+  assert.equal(furniture.type.family,style.type.family,key);
+  assert.equal(furniture.ink,style.ink,key);
+}
+const a = sheet.settlementSource(cityDoc,box,{palette:'old-map'});
+const b = sheet.settlementSource(cityDoc,box,{palette:'old-map',perspective:false});
+assert.notEqual(a.svg,b.svg);
+assert.deepEqual(a.geojson.features,b.geojson.features);
+assert.deepEqual(cityDoc.header.recipe,original);
+out(a.geojson.metadata);
+""")
+    assert result['look'] == 'old-map'
+    recipe = result['cartovox_generator']['recipe']
+    assert (recipe.get('svg') or recipe['village'])['theme']['paper'] == looks.resolve('old-map')['paper']
+
+
+def test_scene_uses_trusted_look_colours_preserving_grid_and_parent_lights():
+    from copy import deepcopy
+
+    from world import cartography, looks, render_studio
+
+    base = {'scene': {'space': 'local', 'grid': 'none', 'columns': 45, 'cell_size': 13, 'unit': 'ft'}}
+    for name in [*looks.ids(), 'engraved@winter', 'old-map~norse']:
+        source = {'geojson': {'metadata': {'look': name}}}
+        outside = deepcopy(base)
+        looks.apply_scene_look(outside, source)
+        clean = cartography.clean_appearance(outside, render_studio.LAYER_IDS)
+        assert base['scene'].items() <= clean['scene'].items()
+        style = looks.resolve(name)
+        spec = style.get('scene', {}).get('local', {}).get('appearance', {})
+        assert clean['scene']['background'] == spec.get('scene', {}).get('background', style['paper'])
+        assert clean['lighting']['shade'] == spec.get('lighting', {}).get('shade', style['relief']['shadow'])
+        inside = {'scene': {'grid': 'square', 'cell_size': 5}, 'lighting': {'darkness': .8},
+                  'objects': [{'kind': 'path', 'fill': 'none', 'width': 8}]}
+        looks.apply_scene_look(inside, source, interior=True)
+        assert inside['lighting'] == {'darkness': .8}
+        assert inside['objects'][0]['fill'] == 'none'
+        assert inside['scene']['background'] == outside['scene']['background']
+        assert inside['scene']['grid'] == 'square'
+    for unknown in [None, {}, '../custom', 'missing', 'plan~missing', 'plan~~missing:0.5']:
+        scene = deepcopy(base)
+        looks.apply_scene_look(scene, {'geojson': {'metadata': {'look': unknown}}})
+        assert scene == base

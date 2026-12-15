@@ -24,7 +24,9 @@ import {decodeChunk} from './cartovox-city-doc.js';
 import {fieldFromDocument} from './cartovox-city-terrain.js';
 import {countryside,fieldRoads,farmingFor,fieldsShortOf} from './cartovox-city-art-vegetation.js';
 import {mineWorkings,worksFeatures} from './cartovox-city-upland.js';
-import {renderScene,paintFor,VERSION as SETTLEMENT_VERSION,PALETTES} from './cartovox-settlement.js';
+import {renderScene,CATALOG,VERSION as SETTLEMENT_VERSION,PALETTES} from './cartovox-settlement.js';
+import {villagePlan} from './cartovox-settlement-castle.js';
+import {tradeBuildings} from './cartovox-city-gazetteer.js';
 import {styleFor,mix,LAYERS} from './cartovox-city-art-styles.js';
 import {opsToSvg} from './cartovox-city-art-svg.js';
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
@@ -36,9 +38,6 @@ export const SHEET_MAX_FEATURES=50000;
 export const EXPORT_LIMITS={features:200000,bytes:192*1024*1024};
 /** The settlement maker's population cap, which its recipe validator holds to. */
 const RECIPE_POPULATION=200000;
-
-/** The illustrated sheet's palettes, in the settlement maker's order. */
-export const SHEET_PALETTES=Object.keys(PALETTES);
 
 /* Chunk building kinds in the settlement maker's words (world/scene_interiors.py
    BUILDINGS knows these). A kind it has no word for is a house. */
@@ -153,7 +152,7 @@ function wallLines(header){
  *  - limit: the most features, past which it throws (SHEET_MAX_FEATURES).
  * Ids are the city's own feature ids, so a scene's building is the city's building.
  */
-export function cityFeatures(doc,box,{names={},fields=false,extras=[],castle=null,cache=new Map(),limit=SHEET_MAX_FEATURES}={}){
+export function cityFeatures(doc,box,{names={},fields=false,trades=false,extras=[],castle=null,cache=new Map(),limit=SHEET_MAX_FEATURES}={}){
  const header=doc.header,out=[],read=chunkReader(doc,cache);
  const add=(id,geometry,properties)=>{
   if(out.length>=limit)throw Object.assign(Error(t('Too much of the city for one sheet: zoom in, or choose a smaller area.')),{tooMuch:true});
@@ -223,14 +222,18 @@ export function cityFeatures(doc,box,{names={},fields=false,extras=[],castle=nul
    add(`${d.id}:street:${s.serial[i]}`,{type:'LineString',coordinates:line(pts)},props);
   }
   const lotBlock=chunk.lots.block,u=chunk.buildings;
+  // A house used as an inn in the gazetteer should open as that inn.
+  const inns=trades?new Set(tradeBuildings(chunk).filter(t=>t.kind==='inn').map(t=>t.index)):null;
   for(let i=0;i<u.count;i++){
    const ring=ringAt(u,i);
    if(ring.length<3||!meets(boxOf(ring),box))continue;
-   const raw=e['buildings.kind'][u.kind[i]],kind=BUILDING_KIND[raw]||'house';
+   const raw=e['buildings.kind'][u.kind[i]],kind=inns?.has(i)?'inn':BUILDING_KIND[raw]||'house';
    const lot=u.lot[i],block=lot<lotBlock.length?lotBlock[lot]:0xffffffff,ward=block<wardOf.length?wardOf[block]:null;
    const ranges=[];
    for(let r=u.range_offsets[i];r<u.range_offsets[i+1];r++)ranges.push({cx:round(u.ranges[4*r]+ox),cy:round(u.ranges[4*r+1]+oy),w:round(u.ranges[4*r+2]),d:round(u.ranges[4*r+3])});
-   add(`${d.id}:building:${u.serial[i]}`,{type:'Polygon',coordinates:[closed(ring)]},{kind,ward:ward||'residential',storeys:u.storeys[i],
+   const id=`${d.id}:building:${u.serial[i]}`;
+   add(id,{type:'Polygon',coordinates:[closed(ring)]},{kind,ward:ward||'residential',storeys:u.storeys[i],
+    ...(kind==='inn'&&names[id+':sign']?{name:names[id+':sign']}:{}),
     angle:round(u.angle[i]),variant:u.serial[i]%6,...(ranges.length?{roof:{form:e['buildings.roof'][u.roof[i]]||'gable',ranges}}:{}),
     ...(raw==='church'||raw==='abbey'?{landmark:true}:{})});
   }
@@ -265,7 +268,7 @@ export function cityFeatures(doc,box,{names={},fields=false,extras=[],castle=nul
 }
 
 /* The city's recipe as the settlement maker's validator takes it. */
-function sheetRecipe(header,palette){
+function sheetRecipe(header,palette,perspective){
  const recipe=structuredClone(header.recipe);
  recipe.settlement={...recipe.settlement,population:Math.max(1,Math.min(RECIPE_POPULATION,Math.round(Number(recipe.settlement?.population)||1)))};
  // A named city style's world context carries design inputs, not the
@@ -273,32 +276,40 @@ function sheetRecipe(header,palette){
  if(recipe.worldContext&&typeof recipe.worldContext==='object'&&!Array.isArray(recipe.worldContext))
   recipe.worldContext={...recipe.worldContext,version:1,
    design:{forest_fraction:.3,farm_fraction:.5,...(recipe.worldContext.design||{})}};
- if(palette&&Object.hasOwn(PALETTES,palette))recipe.palette=palette;
+ // The settlement reader knows only thirteen names. Carry the actual
+ // colours too, including the city's season, without changing its recipe.
+ const style=styleFor(palette);
+ const theme=Object.fromEntries(CATALOG.tokens.map(k=>[k,style[k]]));
+ recipe.palette=Object.hasOwn(PALETTES,style.id)?style.id:'adventure';
+ if(villagePlan(recipe))recipe.village={...recipe.village,theme};
+ else recipe.svg={...recipe.svg,palette:Object.values(theme),theme};
+ if(!perspective)recipe.assetSet='schematic';
  return recipe;
 }
 
 /** The illustrated sheet of `box` as a settlement scene renderScene draws. */
-export function illustratedScene(doc,box,{palette='adventure',...options}={}){
+export function illustratedScene(doc,box,{palette=doc.header.style?.palette||'adventure',perspective=true,...options}={}){
  const square=squareBox(box);
  const features=cityFeatures(doc,square,{fields:true,...options});
  return {format:'cartovox-settlement-scene',version:1,name:doc.header.name,seed:doc.header.seed>>>0,
-  recipe:sheetRecipe(doc.header,palette),features,
+  recipe:sheetRecipe(doc.header,palette,perspective),features,
   bounds:{x:round(square[0]),y:round(square[1]),width:round(square[2]-square[0]),height:round(square[3]-square[1])}};
 }
 
 /** A scene as the illustrated sheet's SVG, `pxPerMetre` pixels a metre wide, with
     `overlay` (sheetOverlay's furniture and names, in the scene's metres) drawn on top. */
-export function sceneSvg(scene,{palette='adventure',pxPerMetre=null,limits=null,overlay=''}={}){
- let svg=renderScene(scene,{palette,...(limits?{limits}:{})});
+export function sceneSvg(scene,{palette,pxPerMetre=null,limits=null,overlay=''}={}){
+ const draw=palette?{...scene,recipe:sheetRecipe(scene,palette,scene.recipe.assetSet!=='schematic')}:scene;
+ let svg=renderScene(draw,limits?{limits}:{});
  if(pxPerMetre)svg=svg.replace(/^<svg([^>]*?) width="[^"]*" height="[^"]*"/,(m,head)=>`<svg${head} width="${Math.round(scene.bounds.width*pxPerMetre)}" height="${Math.round(scene.bounds.height*pxPerMetre)}"`);
  if(overlay)svg=svg.replace(/<\/svg>\s*$/,`${overlay}</svg>`);
  return svg;
 }
 
 /** The illustrated sheet of `box` as an SVG string, `pxPerMetre` pixels a metre wide. */
-export function illustratedSvg(doc,box,{palette='adventure',pxPerMetre=null,limits=null,overlay='',...options}={}){
+export function illustratedSvg(doc,box,{palette=doc.header.style?.palette||'adventure',pxPerMetre=null,limits=null,overlay='',...options}={}){
  const scene=illustratedScene(doc,box,{palette,...options,...(limits?{limit:limits.features}:{})});
- return {svg:sceneSvg(scene,{palette,pxPerMetre,limits,overlay}),scene};
+ return {svg:sceneSvg(scene,{pxPerMetre,limits,overlay}),scene};
 }
 
 /* ---- the sheet's furniture and names ------------------------------------------ */
@@ -307,26 +318,13 @@ export function illustratedSvg(doc,box,{palette='adventure',pxPerMetre=null,limi
     two a metre, from 1,024 to 16,384. Its furniture is laid out on a page that size. */
 export function sheetPixels(side){return Math.max(1024,Math.min(16384,Math.round(side*2)));}
 
-/* The settlement palette's colours for `palette`, as the sheet is drawn in them. */
-const sheetPaint=palette=>paintFor({palette:Object.hasOwn(PALETTES,palette)?palette:'adventure',settlement:{}});
-
-/**
- * The furniture's style for the illustrated sheet: the city maps' cartouche, key, scale
- * and compass (cartovox-city-furniture.js), in the sheet's own paper, ink and colours, so
- * a key's swatch is the colour the sheet draws that thing in.
- */
+// Lettering, key and cartouche use exactly the city's type and colours.
 export function sheetStyle(palette){
- const p=sheetPaint(palette),plan=styleFor('plan'),green=mix(p.land,p.road,.25);
- const type=Object.fromEntries(Object.entries(plan.type).map(([k,v])=>[k,v&&typeof v==='object'?{...v,fill:p.ink,...(v.halo?{halo:p.paper}:{})}:v]));
- return {...plan,id:'illustrated',border:null,paper:p.paper,land:p.land,ink:p.ink,road:p.road,roadEdge:mix(p.road,p.ink,.42),
-  roof:p.roof,mass:p.roof,buildings:'roofs',wall:mix(p.road,p.ink,.3),wallInk:p.ink,stone:mix(p.road,p.ink,.2),timber:mix(p.roof,p.ink,.35),
-  water:p.water,waterDeep:p.water,waterEdge:mix(p.water,p.ink,.4),tree:mix(p.land,p.ink,.25),treeDark:mix(p.land,p.ink,.5),
-  fields:[p.land,p.land,mix(p.land,p.road,.35)],hedge:p.road,lot:p.land,
-  wards:{market:p.road,green,cemetery:green,garden:p.land},type};
+ const style=styleFor(palette);
+ return {...style,mass:style.roof};
 }
 
-/* What the sheet draws, by the map key's entries (cartovox-city-furniture.js LEGEND_ORDER). */
-const SHEET_KEY={house:'buildings',shanty:'buildings',hall:'buildings',temple:'buildings',road:'streets',wall:'walls',gatehouse:'gates',
+const SHEET_KEY={inn:'buildings',house:'buildings',shanty:'buildings',hall:'buildings',temple:'buildings',road:'streets',wall:'walls',gatehouse:'gates',
  bridge:'bridges',quay:'quays',dock:'quays',jetty:'quays',water:'water',tree:'trees',woodland:'trees',field:'fields',market:'ward:market'};
 const SHEET_ROLE_KEY={'village-green':'ward:green',churchyard:'ward:cemetery','town-garden':'ward:garden','salt-flat':'salt',spoil:'mines','ore-yard':'mines','salt-pan':'saltpans'};
 
@@ -347,7 +345,7 @@ export function sheetLegendKeys(scene){
 /** The city's names (placeLabels, frame metres) lettered as the illustrated sheet letters
     its own: its serif in its ink on a halo of its paper, water in its blue. */
 export function sheetLabels(labels,palette){
- const p=sheetPaint(palette),halo=mix(p.paper,p.land,.3);
+ const p=styleFor(palette),halo=mix(p.paper,p.land,.3);
  return labels.map(l=>({...l,fill:l.kind==='water'?mix(p.water,p.ink,.72):l.kind==='district'?mix(p.ink,p.paper,.12):p.ink,halo}));
 }
 
@@ -370,10 +368,10 @@ export async function sheetOverlay({square,size,labels=[],furniture=[]}){
  * the city's metres, from which "Step inside a building" finds each building and the
  * streets its door faces. `city` is the scene's reference to the city ({id, viewport}).
  */
-export function settlementSource(doc,box,{palette='adventure',city=null,...options}={}){
- const {svg,scene}=illustratedSvg(doc,box,{palette,...options});
+export function settlementSource(doc,box,{palette=doc.header.style?.palette||'adventure',city=null,...options}={}){
+ const {svg,scene}=illustratedSvg(doc,box,{palette,trades:true,...options});
  const metadata={schema_version:1,generator:{id:'cartovox-native',version:SETTLEMENT_VERSION},coordinate_system:'local_metres_y_down',
-  coordinate_units:'metres',cartovox_generator:{recipe:scene.recipe},bounds:scene.bounds,...(city?{city}:{})};
+  coordinate_units:'metres',look:styleFor(palette).id,cartovox_generator:{recipe:scene.recipe},bounds:scene.bounds,...(city?{city}:{})};
  return {format:'cartovox-settlement-source',version:1,svg,geojson:{type:'FeatureCollection',features:scene.features,metadata}};
 }
 

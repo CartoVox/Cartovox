@@ -12,7 +12,7 @@ from clipped_text import format_rows, scan
 from test_city_builder_flow import BUILDER, status, tiles_settled
 from test_city_builder_tools import generate, open_builder
 from test_standalone_scene_flow import navigating
-from world import map_documents as documents
+from world import looks, map_documents as documents
 
 pytestmark = pytest.mark.e2e
 
@@ -35,10 +35,11 @@ def note(page, prefix, timeout=120000):
     assert text.startswith(prefix), text
 
 
-@pytest.mark.viewports('desktop', reason='scenes made from the map; the phone layout is scanned in the castle journey')
+@pytest.mark.viewports('desktop', 'minimum', reason='the same look from the city into its inn at both desk sizes')
 def test_a_city_saved_as_a_scene_and_a_building_stepped_inside(atlas_page):
     page = open_builder(atlas_page)
     generate(page, 4000, water='river')
+    page.locator('#city-style').select_option('old-map')
     city_settings(page)
     page.locator('#city-sheets').scroll_into_view_if_needed()
     page.get_by_role('button', name='Save as a scene', exact=True).click()
@@ -56,9 +57,9 @@ def test_a_city_saved_as_a_scene_and_a_building_stepped_inside(atlas_page):
     assert {'house', 'road', 'water'} <= kinds
 
     # A building chosen on the map: the scene of its street, and of its rooms inside.
-    # Use a house in the saved scene. Ward serials retain the original town numbers.
-    houses = [f['id'] for f in source['geojson']['features'] if f['properties']['kind'] == 'house']
-    building = houses[len(houses) // 2]
+    assert source['geojson']['metadata']['look'] == 'old-map'
+    # Ward serials are stable ids. An inn may occupy an ordinary house.
+    building = next(f['id'] for f in source['geojson']['features'] if f['properties']['kind'] == 'inn')
     page.evaluate(f"(id)=>{BUILDER}.editor.select({{kind:'feature',id}})", building)
     page.get_by_role('button', name='Step inside a building', exact=True).click()
     note(page, 'Made Inside ')
@@ -66,7 +67,12 @@ def test_a_city_saved_as_a_scene_and_a_building_stepped_inside(atlas_page):
     appearance = documents.read_document(atlas_page.server.data_root / 'scenes' / inside, 'composition')['settings']['appearance']
     grid = appearance['scene']
     assert (grid['grid'], grid['cell_size'], grid['unit']) == ('square', 5, 'ft')
+    style = looks.resolve('old-map')
+    assert grid['background'] == style['paper']
+    assert appearance['map_style'] == 'vintage'
     objects = appearance['objects']
+    assert next(o for o in objects if o['name'] == 'Walls')['stroke'] == style['ink']
+    assert sum(o['name'] == 'Floor' for o in objects) >= 2  # an inn has guest rooms upstairs
     assert {'Floor', 'Walls', 'Door'} <= {item['name'] for item in objects}
     with navigating(atlas_page):
         page.locator('#city-scene-open').click()
@@ -134,13 +140,16 @@ def test_a_castle_on_its_own_is_planned_drawn_planned_again_and_saved(atlas_page
 def test_the_illustrated_sheet_food_and_fields_and_water_network_of_a_town(atlas_page):
     page = open_builder(atlas_page)
     generate(page, 4000, water='river')
+    page.locator('#city-style').select_option('engraved')
     city_settings(page)
     page.locator('#city-sheet-area').select_option('city')
-    page.locator('#city-sheet-palette').select_option('engraved')
+    page.locator('#city-sheet-perspective').uncheck()
     with page.expect_download(timeout=120000) as event:
         page.get_by_role('button', name='Illustrated SVG', exact=True).click()
     svg = event.value.path().read_text()
     assert 'data-building-id' in svg and 'data-map-feature' in svg
+    assert 'data-asset="house"' not in svg
+    assert looks.resolve('engraved')['paper'] in svg
     with page.expect_download(timeout=120000) as event:
         page.get_by_role('button', name='Illustrated PNG', exact=True).click()
     png = event.value.path().read_bytes()

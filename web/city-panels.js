@@ -17,7 +17,7 @@
  * document changes, food and water on a worker of their own (city-supply-worker.js) so
  * a million-person city's map keeps moving; nothing here is saved in the city.
  */
-import {SHEET_PALETTES,EXPORT_LIMITS,illustratedScene,sceneSvg,sheetPixels,sheetStyle,sheetLegendKeys,sheetLabels,sheetOverlay,
+import {EXPORT_LIMITS,illustratedScene,sceneSvg,sheetPixels,sheetStyle,sheetLegendKeys,sheetLabels,sheetOverlay,
  settlementSource,squareBox,scenePercent,sceneSheetMetres} from './city-sheet.js';
 import {furnitureOps,MARKER_PX} from './cartovox-city-furniture.js';
 import {legendEntries} from './city-view.js';
@@ -30,8 +30,6 @@ import {pngWriter} from './cartovox-city-art-png.js';
 const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
-const PALETTE_LABELS={adventure:'Adventure',engraved:'Engraved',tabletop:'Tabletop',default:'Default',classic:'Classic',parchment:'Parchment',
- blueprint:'Blueprint',bw:'Black and white',ink:'Ink',night:'Night',ancient:'Ancient',colour:'Colour',simple:'Simple'};
 /** The side of a scene's picture. */
 const SCENE_PX=2048;
 /** What the illustrated sheet carries when the side panel draws it: the export dialog's
@@ -114,9 +112,8 @@ export function createPanels(ctx){
 
  /* ---- illustrated sheet and scenes ------------------------------------------ */
 
- const palette=node('city-sheet-palette');
- for(const id of SHEET_PALETTES){const o=new Option(t(PALETTE_LABELS[id]||id),id);o.dataset.i18n=PALETTE_LABELS[id]||id;palette.append(o);}
- palette.value='adventure';
+ const perspective=node('city-sheet-perspective');
+
 
  function area(){
   const [x,y,w,h]=editor.doc.header.frame.extent;
@@ -147,13 +144,14 @@ export function createPanels(ctx){
   return sheetOverlay({square,size,labels:sheetLabels(labels,paletteId),furniture});
  }
  /* The illustrated sheet of `box` (made square) as an SVG or PNG file: {blob, size}. */
- async function drawSheet(kind,box,paletteId,onBand,show=SHEET_SHOW){
+ async function drawSheet(kind,box,drawn,onBand,show=SHEET_SHOW){
   const doc=editor.doc;
   if(!doc||isSketch(doc))throw Error(t('Generate the city first.'));
   const square=squareBox(box),size=sheetPixels(square[2]-square[0]);
-  const scene=illustratedScene(doc,square,{palette:paletteId,names:names(),castle:await castleOf(doc),cache,limit:EXPORT_LIMITS.features});
+  const paletteId=view.style;
+  const scene=illustratedScene(doc,square,{palette:paletteId,perspective:drawn,names:names(),castle:await castleOf(doc),cache,limit:EXPORT_LIMITS.features});
   const overlay=Object.values(show).some(Boolean)?await sheetFurniture(scene,square,size,paletteId,show):'';
-  const svg=sceneSvg(scene,{palette:paletteId,limits:EXPORT_LIMITS,overlay});
+  const svg=sceneSvg(scene,{limits:EXPORT_LIMITS,overlay});
   state.lastSheet={kind,bytes:svg.length};
   if(kind==='svg')return {blob:new Blob([svg],{type:'image/svg+xml'}),size:null};
   return {blob:await sheetPng(svg,size,onBand),size};
@@ -165,7 +163,7 @@ export function createPanels(ctx){
    try{
     note.textContent=t('Drawing the illustrated sheet…');
     await nextFrame();
-    const {blob,size}=await drawSheet(kind,area(),palette.value,
+    const {blob,size}=await drawSheet(kind,area(),perspective.checked,
      (done,total)=>{note.textContent=t('Drawing the illustrated sheet: {done} of {total} bands…',{done:number(done),total:number(total)});});
     const name=`${safeName(doc.header.name)} (${t('Illustrated')})`;
     saveBlob(blob,`${name}.${kind}`);
@@ -176,12 +174,12 @@ export function createPanels(ctx){
  // The same sheets from the map's Export dialog, in the style this panel has chosen.
  for(const kind of ['svg','png']){
   addExportFormat({id:`illustrated-${kind}`,label:kind==='svg'?'Illustrated SVG':'Illustrated PNG',
-   choiceLabel:'Illustrated style',choices:SHEET_PALETTES.map(id=>({value:id,label:PALETTE_LABELS[id]||id})),
-   get choice(){return palette.value;},
+   choiceLabel:'Drawing mode',choices:[{value:'drawn',label:'Drawn in perspective'},{value:'flat',label:'Flat plan'}],
+   get choice(){return perspective.checked?'drawn':'flat';},
    note:()=>t('The illustrated sheet of the area, drawn square as a printed town plan.'),
    furniture:true,
    run:async(_view,{area:box,choice,show})=>{
-    const {blob}=await drawSheet(kind,box,choice,undefined,show);
+    const {blob}=await drawSheet(kind,box,choice==='drawn',undefined,show);
     return {parts:[blob],type:blob.type,ext:kind,label:t('Illustrated')};
    }});
  }
@@ -203,7 +201,7 @@ export function createPanels(ctx){
    await ctx.save();
    if(!state.saved)throw Error(t('Save the city first, then save it as a scene.'));
   }
-  const source=settlementSource(editor.doc,box,{palette:palette.value,names:names(),castle:await castleOf(editor.doc),cache});
+  const source=settlementSource(editor.doc,box,{palette:view.style,perspective:perspective.checked,names:names(),castle:await castleOf(editor.doc),cache});
   const image=(await rasterise(source.svg,SCENE_PX)).toDataURL('image/png');
   const {city,link}=cityReference(box);
   const request_id=crypto.randomUUID().replaceAll('-','');
