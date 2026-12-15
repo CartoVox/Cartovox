@@ -428,23 +428,44 @@ class RingGeometry(SheetGeometry):
 class _WorldSampler:
     """The world's own fields at points of another frame, read in bounded
     windows of its archive: the nearest cell for classes, the world's land
-    where its bilinear share is half or more (continent_generation's rule)."""
+    where its bilinear share is half or more (continent_generation's rule).
+
+    The last window read is kept, a margin of rows beyond what was asked,
+    so the bands of a closer map, which move down the world a little at a
+    time, mostly reuse it instead of inflating the archive again."""
+
+    MARGIN_ROWS = 128
 
     def __init__(self, world_dir: str):
         self.reader = open_world(world_dir)
         self.h, self.w = self.reader.grid
+        self._held = None  # (names, r0, r1, c0, n, arrays)
+
+    def _window(self, names, r0, r1, c0, n):
+        held = self._held
+        if held is not None and set(names) <= set(held[0]) and held[1] <= r0 and r1 <= held[2]:
+            h0, h1, hc, hn = held[1:5]
+            if hn >= self.w or (hn - n >= (c0 - hc) % self.w):
+                return held
+        row_bytes = sum(self.reader.members[name].row_bytes for name in names) or 1
+        spare = self.reader.limits.max_window_bytes // max(row_bytes * n // max(self.w, 1), 1)
+        extra = max(0, min(self.MARGIN_ROWS, (spare - (r1 - r0)) // 2))
+        r0, r1 = max(r0 - extra, 0), min(r1 + extra, self.h)
+        arrays = self.reader.read_window(names, (r0, r1), (c0, c0 + n)) if names else {}
+        self._held = (tuple(names), r0, r1, c0, n, arrays)
+        return self._held
 
     def sample(self, names, lat, lon) -> Dict[str, np.ndarray]:
         from .continent_tiles import WorldCrop
         lat = np.nan_to_num(np.asarray(lat, dtype=float))
         lon = np.nan_to_num(np.asarray(lon, dtype=float))
+        if lat.size == 0:
+            return {}
         rows = np.clip(np.floor((90.0 - lat) / (180.0 / self.h)), 0, self.h - 1).astype(int)
         cols = np.floor((lon + 180.0) / (360.0 / self.w)).astype(int) % self.w
         r0, r1 = max(int(rows.min()) - 2, 0), min(int(rows.max()) + 3, self.h)
         span = np.sort(np.unique(cols))
         # The smallest arc of columns holding every point, two more each side.
-        if span.size == 0:
-            return {}
         gaps = np.diff(np.concatenate([span, [span[0] + self.w]]))
         k = int(np.argmax(gaps))
         start = int(span[(k + 1) % span.size])
@@ -455,12 +476,13 @@ class _WorldSampler:
         c0 %= self.w
         names = [name for name in names if name in self.reader.members
                  and self.reader.members[name].shape == (self.h, self.w)]
-        arrays = self.reader.read_window(names, (r0, r1), (c0, c0 + n)) if names else {}
-        crop = WorldCrop(self.h, self.w, 1.0, r0, r1, c0, n, arrays)
+        _names, hr0, hr1, hc0, hn, arrays = self._window(names, r0, r1, c0, n)
+        crop = WorldCrop(self.h, self.w, 1.0, hr0, hr1, hc0, hn, arrays)
         row, col = crop.cell_of(lat, lon)
         fy, fx = crop.local(lat, lon)
         out = {}
-        for name, value in arrays.items():
+        for name in names:
+            value = arrays[name]
             if value.dtype == np.bool_:
                 out[name] = crop.bilinear(value.astype(np.float32), fy, fx) >= 0.5
             else:
