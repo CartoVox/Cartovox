@@ -4728,7 +4728,6 @@
       }
       const sceneLayers = ['scene', 'objects', ...(lighting().enabled ? ['lighting'] : []), 'captions'];
       const textures = [...new Set(layout.map(item => item.texture).filter(value => value?.startsWith('scene-texture-')))];
-      if (textures.length) await globalThis.AtlasSceneTextures?.ready();
       change(() => {
         // The five starters are composed on the wide sheet they fill; a blank
         // canvas keeps whatever proportion its author chose.

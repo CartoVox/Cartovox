@@ -578,7 +578,10 @@ let renderStudioDomain;
       editor.classList.add('is-loading'); editor.setAttribute('aria-busy', 'true');
       loading.textContent = said('Opening {name}…', {name: scene.name}); loading.hidden = false;
       try {
-        await renderStudioDomain.open(); hideWorldControls(); workspace.refresh(); isometric?.refresh();
+        // Quick start lays the objects, lights their fires and folds undo
+        // in one turn. Load the floor materials before accepting that edit.
+        await Promise.all([renderStudioDomain.open(), globalThis.AtlasSceneTextures?.ready()]);
+        hideWorldControls(); workspace.refresh(); isometric?.refresh();
       } finally {
         editor.classList.remove('is-loading'); editor.removeAttribute('aria-busy'); loading.hidden = true;
       }
