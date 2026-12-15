@@ -343,7 +343,7 @@ def test_a_tavern_has_a_cellar_and_an_editable_street_after_replanning(atlas_pag
     assert sorted(layer['level'] for layer in plans_doc['object_layers']) == [-1, 0, 1]
     assert sum(bool(o.get('stair_to')) for o in plans_doc['objects']) == 4
     street = documents.read_document(folder / links['street'], 'composition')['settings']['appearance']
-    assert not street.get('reference', {}).get('data')
+    assert not street.get('reference')
     assert street['scene']['columns'] == 40 and street['scene']['cell_size'] == 5
     assert {'Wall', 'Door', 'Street', 'Plot'} <= {o['name'] for o in street['objects']}
     await_rebuild = """async place=>{
