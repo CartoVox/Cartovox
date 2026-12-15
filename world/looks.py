@@ -1,0 +1,223 @@
+"""Read look data from the same loose or packaged JSON as the city workers."""
+import copy
+import json
+import math
+import re
+
+from .web_assets import WebAssets
+
+_catalogue = None
+_GROUPS = {'looks': 'look', 'cultures': 'culture', 'moods': 'mood'}
+_ID = re.compile('[a-z][a-z0-9_-]*')
+_COLOUR = re.compile(r'#(?:[0-9a-f]{3}|[0-9a-f]{6})|rgba?\([0-9., ]+\)', re.I)
+
+
+def validate(row, group='looks'):
+    if not _ID.fullmatch(row.get('id', '')) or row.get('schema') != f'cartovox-{_GROUPS[group]}/1':
+        raise ValueError(group)
+    if group == 'moods':
+        if not isinstance(row.get('ops'), list):
+            raise ValueError('ops')
+        for op in row['ops']:
+            if op['op'] == 'mix':
+                if not _COLOUR.fullmatch(op['toward']) or not isinstance(op['keys'], list) or not math.isfinite(op['t']):
+                    raise ValueError('mix')
+            elif op['op'] != 'set' or not re.fullmatch(r'render\.[a-zA-Z_]+', op['path']):
+                raise ValueError('set')
+        return row
+    colours = row.get('palette', {})
+    if group == 'looks' and not {'paper', 'land', 'water', 'road', 'roof', 'ink'} <= colours.keys():
+        raise ValueError('palette')
+    if (not row.get('label', '').strip() or not isinstance(row.get('aliases', []), list)
+            or any(not _ID.fullmatch(a) for a in row.get('aliases', []))
+            or any(not _COLOUR.fullmatch(c) for k in ('palette', 'wards', 'materials')
+                   for c in (row.get(k) or {}).values())):
+        raise ValueError(row['id'])
+    return row
+
+
+def register(data):
+    global _catalogue
+    result = {'formulas': data['formulas'], 'aliases': {}}
+    for group in _GROUPS:
+        rows = data.get(group, [])
+        result[group] = {validate(row, group)['id']: row for row in rows}
+        if len(result[group]) != len(rows):
+            raise ValueError(group)
+    for row in result['looks'].values():
+        for name in row.get('aliases', []):
+            if name in result['looks'] or name in result['aliases']:
+                raise ValueError(name)
+            result['aliases'][name] = row['id']
+    _catalogue = copy.deepcopy(result)
+
+
+def ready():
+    if _catalogue is None:
+        assets = WebAssets.default()
+
+        def read(path):
+            return json.loads(assets.read(f'looks/{path}.json')[0])
+
+        data = {'formulas': read('_formulas')}
+        for group, names in read('index').items():
+            prefix = '' if group == 'looks' else group + '/'
+            data[group] = [read(prefix + name) for name in names]
+        register(data)
+    return _catalogue
+
+
+def ids(*, featured=False):
+    rows = sorted(ready()['looks'].values(), key=lambda r: r.get('order', 0))
+    return [r['id'] for r in rows if not featured or r.get('featured')]
+
+
+def alias(name):
+    return ready()['aliases'].get(name, name)
+
+
+def parse_key(text):
+    m = re.fullmatch(r'([\w-]+)(?:@(summer|winter|spring|autumn))?(?:~([\w-]*)(?:~([\w-]+)(?::(\d+(?:\.\d+)?))?)?)?', text)
+    if not m or any(v and not _ID.fullmatch(v) for v in (m[1], m[3], m[4])) or float(m[5] or 0) > 1:
+        raise ValueError(text)
+    return dict(look=alias(m[1]), season=m[2] or 'summer', culture=m[3] or None, mood=m[4], amount=float(m[5] or 0))
+
+
+def key(spec):
+    name = alias(spec['look'])
+    if spec.get('season', 'summer') != 'summer':
+        name += '@' + spec['season']
+    if spec.get('culture') or spec.get('mood'):
+        name += '~' + (spec.get('culture') or '')
+    if spec.get('mood'):
+        name += '~' + spec['mood'] + ':' + format(spec.get('amount', 0), 'g')
+    parse_key(name)
+    return name
+
+
+def _rgb(s):
+    if len(s) == 4:
+        s = '#' + ''.join(x*2 for x in s[1:])
+    return [int(s[i:i+2], 16) for i in (1, 3, 5)]
+
+
+def mix(a, b, t):
+    return '#' + ''.join(f'{math.floor(x+(y-x)*t+.5):02x}' for x, y in zip(_rgb(a), _rgb(b)))
+
+
+def _formula(expr, p):
+    if not isinstance(expr, list):
+        return p.get(expr, expr)
+    op, left, right, *rest = expr
+    a = _formula(left, p)
+    if op == 'mix':
+        return mix(a, _formula(right, p), rest[0])
+    if op == 'rgba':
+        return 'rgba(' + ','.join(map(str, [*_rgb(a), right])) + ')'
+    if op not in ('lighter', 'darker'):
+        raise ValueError(op)
+    return mix(a, '#ffffff' if op == 'lighter' else '#000000', right)
+
+
+def _merge(base, overlay):
+    out = dict(base)
+    for k, v in overlay.items():
+        if k in ('__proto__', 'constructor', 'prototype'):
+            raise ValueError(k)
+        out[k] = _merge(base.get(k, {}), v) if isinstance(v, dict) else v
+    return out
+
+
+def _season(s, season):
+    paper = _rgb(s['paper'])
+    dark = sum(paper) < 300
+    out = dict(s, season=season, id=s['id']+'@'+season)
+    if season in ('spring', 'autumn'):
+        spring = season == 'spring'
+        grown = {'green', 'garden', 'park', 'cemetery', 'farm', 'toft'}
+        tint = ('#9cc46a', .22) if spring else ('#c29a5c', .3)
+        fields = ['#c7d98c', '#9cc46a'] if spring else ['#d8b36a', '#c79a52']
+        out['fields'] = [mix(c, fields[i % 2], .3 if spring else .4) for i, c in enumerate(s['fields'])]
+        out['wards'] = {k: mix(c, *tint) if k in grown else c for k, c in s['wards'].items()}
+        if spring:
+            bloom = out['blossom'] = '#b49aa8' if dark else '#f3d6df'
+            out['wards']['garden'] = mix(out['wards']['garden'], bloom, .25)
+            out['treeTints'] = [[mix(bloom, s['tree'], .15), .22]]
+            changes = [('#c9dca0', .18), ('#9cc46a', .3), ('#8fc05e', .35), ('#4f7a32', .2), ('#9cc46a', .25), ('#9cc46a', .1)]
+        else:
+            out['treeTints'] = [[mix(s['tree'], '#d2a23c', .6), .32], [mix(s['tree'], '#a8502a', .6), .28]]
+            changes = [('#d2b57c', .22), ('#b39a55', .35), ('#b8742e', .55), ('#6b3d1c', .45), ('#8a6a3a', .4), ('#c9a66a', .12)]
+        for k, args in zip(('countryside', 'green', 'tree', 'treeDark', 'hedge', 'lot'), changes):
+            out[k] = mix(s[k], *args)
+        return out
+    r, g, b = _rgb(s['land'])
+    sepia = g-(r+b)/2 < 18 and paper[0]-paper[2] >= 20
+    snow = '#8a96a8' if dark else mix(s['paper'], '#ffffff', .45) if sepia else '#f1f4f7'
+    t = .45 if dark else .72
+    for k, rate in dict(land=1, countryside=1, lot=.85, block=.7, road=.8, track=.55, bank=.7, green=1).items():
+        out[k] = mix(s[k], snow, t*rate)
+    out.update(fields=[mix(c, snow, t*1.05) for c in s['fields']],
+               wards={k: mix(c, snow, t*.75) for k, c in s['wards'].items()},
+               tree=mix(s['tree'], '#3a3430' if dark else '#7a6b5c', .65),
+               treeDark=mix(s['treeDark'], '#1c1815' if dark else '#4a3e33', .5),
+               hedge=mix(s['hedge'], '#7a6e64', .5), roof=mix(s['roof'], snow, .6), mass=mix(s['mass'], snow, .45),
+               ice=mix(s['water'], snow, .55), iceEdge=mix(s['waterEdge'], snow, .3))
+    out['materials'] = {k: dict(v, base=mix(v['base'], snow, .6), shade=mix(v['shade'], snow, .35),
+                                line=mix(v['line'], snow, .15)) for k, v in s['materials'].items()}
+    return out
+
+
+def resolve(spec):
+    parts = parse_key(spec if isinstance(spec, str) else key(spec))
+    data = ready()
+    f = data['formulas']
+    row = data['looks'][parts['look']]
+    if parts['culture']:
+        culture = data['cultures'][parts['culture']]
+        row = _merge(row, {k: v for k, v in culture.items() if k not in ('id', 'label', 'schema', 'plan', 'tongue_hint')})
+    p = dict(row['palette'])
+
+    def evaluate(expr):
+        return _formula(expr, p)
+
+    for k, v in f['palette'].items():
+        p.setdefault(k, evaluate(v))
+    flat = row.get('family') == 'flat'
+    roofs = {k: evaluate(v) for k, v in f['@palette']['flat' if flat else 'materials'].items()}
+    roofs.update({k.removeprefix('roof.'): v for k, v in row.get('materials', {}).items()})
+    flags = {}
+    amount = parts['amount']
+    if parts['mood']:
+        for op in data['moods'][parts['mood']]['ops'] if amount else []:
+            if op['op'] == 'set':
+                flags[op['path'][7:]] = amount if op['value'] == '$amount' else op['value']
+            else:
+                for path in op['keys']:
+                    group, name = path.split('.', 1)
+                    target = roofs if group == 'materials' else p
+                    for k, v in target.items():
+                        if name in (k, '*') and v.startswith('#'):
+                            target[k] = mix(v, op['toward'], op['t']*amount)
+    font = row.get('type', {})
+    material = f['material']
+    style = dict(p, id=row['id'], label=row['label'], family=row.get('family', 'painted'),
+                 fields=row.get('fields') or list(map(evaluate, f['fields'])),
+                 wards={**{k: evaluate(v) for k, v in f['wards'].items()}, **(row.get('wards') or {})},
+                 materials={k: dict(base=v, shade=_formula(material['shade'], dict(base=v)),
+                                    line=_formula(material['line'], dict(base=v)),
+                                    texture=material['textures'].get(k, k)) for k, v in roofs.items()},
+                 relief={**{k: evaluate(v) for k, v in f['relief'].items()}, **row.get('relief', {})},
+                 textures={**f['textures'], **row.get('textures', {})}, buildings=row.get('buildings', 'roofs'),
+                 border=row.get('border'), night=row.get('night'),
+                 type=dict(family=font.get('face', f['type']['face']), pdf='sans' if font.get('sans') else 'serif',
+                           **_merge(f['type']['roles'], font.get('roles', {}))))
+    for k in ('forms', 'trees', 'light', 'scene', 'world'):
+        if k in row:
+            style[k] = row[k]
+    if flags:
+        style['render'] = flags
+    if parts['season'] != 'summer' and row.get('seasons', True) and style['family'] not in ('flat', 'survey'):
+        style = _season(style, parts['season'])
+    if parts['culture'] or parts['mood']:
+        style['id'] = key(parts)
+    return copy.deepcopy(style)

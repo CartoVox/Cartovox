@@ -1,0 +1,103 @@
+{
+  "schema": "cartovox-look/1",
+  "id": "night",
+  "label": "Night",
+  "featured": true,
+  "order": 7,
+  "family": "night",
+  "extends": null,
+  "palette": {
+    "paper": "#121826",
+    "land": "#222a35",
+    "water": "#0e2034",
+    "road": "#3b3f46",
+    "roof": "#47413f",
+    "ink": "#e8ddc2",
+    "countryside": "#1c252c",
+    "waterDeep": "#0a1828",
+    "waterLight": "#22405a",
+    "waterEdge": "#3b5c7a",
+    "bank": "#27303a",
+    "roadEdge": "#101318",
+    "mass": "#38343a",
+    "lot": "#252c35",
+    "block": "#29303a",
+    "green": "#1d2e25",
+    "tree": "#1c3125",
+    "treeDark": "#0d1a12",
+    "shadow": "rgba(0,0,0,.5)",
+    "hedge": "#1a2a1f",
+    "wall": "#5a5b60",
+    "wallInk": "#0b0d12",
+    "stone": "#4d4f55",
+    "timber": "#3e3024",
+    "boat": "#3a2d22",
+    "track": "#34362f"
+  },
+  "wards": {
+    "residential": "#282f38",
+    "green": "#495a43",
+    "garden": "#465142",
+    "craft": "#2b3138",
+    "townhouse": "#2d3239",
+    "gentry": "#212833",
+    "manor": "#1f2732",
+    "slum": "#2a2c30",
+    "toft": "#4c544b",
+    "industry": "#2c2d31",
+    "park": "#4e6045",
+    "cemetery": "#3f4e43",
+    "farm": "#515647",
+    "suburb": "#222a34",
+    "barracks": "#2b2e33",
+    "tannery": "#393636",
+    "smithy": "#2d2b2c",
+    "shambles": "#3e3238"
+  },
+  "materials": {
+    "roof.tile": "#583f37",
+    "roof.slate": "#3a3f49",
+    "roof.thatch": "#574b33",
+    "roof.shingle": "#48392d",
+    "roof.lead": "#4c535c",
+    "roof.copper": "#3d5852",
+    "roof.plaster": "#655d54",
+    "roof.canvas": "#5a4939"
+  },
+  "relief": {
+    "shadow": "#000000",
+    "light": "#5d6a80",
+    "strength": 0.9,
+    "contour": "#7b88a0",
+    "contourAlpha": 0.28
+  },
+  "textures": {
+    "paper": "none"
+  },
+  "seasons": true,
+  "fields": [
+    "#262f1f",
+    "#2a3221",
+    "#242e24",
+    "#2c3123",
+    "#222e22"
+  ],
+  "night": {
+    "window": "#ffd27a",
+    "glow": "#ffb84d",
+    "lamp": "#ffe2a0"
+  },
+  "type": {
+    "face": "'CartoVox Serif', 'CartoVox Fallback Serif', Georgia, serif",
+    "sans": false,
+    "roles": {
+      "street": {"size":11,"weight":400,"italic":false,"fill":"#f0e4c6","halo":"#121826","haloPx":2.6,"tracking":0},
+      "arterial": {"size":12.5,"weight":600,"italic":false,"fill":"#f0e4c6","halo":"#121826","haloPx":3,"tracking":0.02},
+      "district": {"size":15,"weight":600,"italic":false,"fill":"#cfc5ae","halo":"#121826","haloPx":3,"tracking":0.22,"caps":true},
+      "water": {"size":13,"weight":400,"italic":true,"fill":"#7d989b","halo":"#121826","haloPx":2.4,"tracking":0.12},
+      "landmark": {"size":12,"weight":500,"italic":true,"fill":"#f0e4c6","halo":"#121826","haloPx":2.6,"tracking":0.01},
+      "title": {"size":30,"weight":700,"italic":false,"fill":"#f0e4c6","tracking":0.14,"caps":true},
+      "small": {"size":11,"weight":400,"italic":false,"fill":"#f0e4c6","tracking":0.02}
+    }
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "schema": "cartovox-look/1",
+  "id": "engraved",
+  "label": "Engraved",
+  "featured": true,
+  "order": 2,
+  "family": "engraved",
+  "extends": null,
+  "palette": {
+    "paper": "#e8d9b6",
+    "land": "#d3c9a3",
+    "water": "#9fb2b6",
+    "road": "#e4d6b2",
+    "roof": "#a2765a",
+    "ink": "#4b3927",
+    "countryside": "#d9cfac",
+    "waterDeep": "#8ea4aa",
+    "mass": "#a98d70",
+    "block": "#cdbf98",
+    "shadow": "rgba(60,44,28,.3)"
+  },
+  "wards": {
+    "residential": "#cbbc96",
+    "green": "#afb580",
+    "garden": "#bdba8a",
+    "craft": "#c7b691",
+    "townhouse": "#c4b18d",
+    "gentry": "#d5c9a3",
+    "manor": "#d7caa5",
+    "slum": "#bfb38f",
+    "toft": "#c3be93",
+    "industry": "#b5a885",
+    "park": "#abb37d",
+    "cemetery": "#adb086",
+    "farm": "#c8bf8e",
+    "suburb": "#d3c7a1",
+    "barracks": "#baae8a",
+    "tannery": "#bba984",
+    "smithy": "#afa381",
+    "shambles": "#c6ab89"
+  },
+  "materials": {
+    "roof.tile": "#a87757",
+    "roof.slate": "#83796b",
+    "roof.thatch": "#bca274",
+    "roof.shingle": "#8b7358",
+    "roof.lead": "#8f8a80",
+    "roof.copper": "#9a9f86",
+    "roof.plaster": "#d9cba8",
+    "roof.canvas": "#b89c74"
+  },
+  "textures": {
+    "paper": "fibre"
+  },
+  "seasons": true,
+  "fields": [
+    "#d6c99a",
+    "#cdc08d",
+    "#c4c08f",
+    "#d9c8a2",
+    "#bdbf8c"
+  ],
+  "type": {
+    "face": "'CartoVox Serif', 'CartoVox Fallback Serif', 'Palatino Linotype', Palatino, serif",
+    "sans": false,
+    "roles": {
+      "street": {"size":11,"weight":400,"italic":false,"fill":"#3b2c1e","halo":"#ecdfc0","haloPx":2.6,"tracking":0},
+      "arterial": {"size":12.5,"weight":600,"italic":false,"fill":"#3b2c1e","halo":"#ecdfc0","haloPx":3,"tracking":0.02},
+      "district": {"size":15,"weight":600,"italic":false,"fill":"#564736","halo":"#ecdfc0","haloPx":3,"tracking":0.22,"caps":true,"family":"'CartoVox Capitals', 'CartoVox Fallback Serif', 'Palatino Linotype', Palatino, serif"},
+      "water": {"size":13,"weight":400,"italic":true,"fill":"#2c4550","halo":"#ecdfc0","haloPx":2.4,"tracking":0.12},
+      "landmark": {"size":12,"weight":500,"italic":true,"fill":"#3b2c1e","halo":"#ecdfc0","haloPx":2.6,"tracking":0.01},
+      "title": {"size":30,"weight":700,"italic":false,"fill":"#3b2c1e","tracking":0.14,"caps":true,"family":"'CartoVox Capitals', 'CartoVox Fallback Serif', 'Palatino Linotype', Palatino, serif"},
+      "small": {"size":11,"weight":400,"italic":false,"fill":"#3b2c1e","tracking":0.02}
+    }
+  }
+}

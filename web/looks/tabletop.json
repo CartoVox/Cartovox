@@ -1,0 +1,76 @@
+{
+  "schema": "cartovox-look/1",
+  "id": "tabletop",
+  "label": "Tabletop",
+  "featured": true,
+  "order": 3,
+  "family": "painted",
+  "extends": null,
+  "palette": {
+    "paper": "#f6f1e4",
+    "land": "#c6d8b2",
+    "water": "#8fc2da",
+    "road": "#ebe2cb",
+    "roof": "#c07a55",
+    "ink": "#3f3a33",
+    "countryside": "#cfdfbc",
+    "waterDeep": "#74b0cf",
+    "mass": "#c89a7c",
+    "block": "#e2d8bd",
+    "shadow": "rgba(40,36,30,.32)"
+  },
+  "wards": {
+    "residential": "#d2d6b5",
+    "green": "#b2c695",
+    "garden": "#c1cea2",
+    "craft": "#d0cead",
+    "townhouse": "#cfc8a6",
+    "gentry": "#dbe4c8",
+    "manor": "#dee5cb",
+    "slum": "#c2ccaf",
+    "toft": "#c7d2ab",
+    "industry": "#b6bfa4",
+    "park": "#aec290",
+    "cemetery": "#b1c29c",
+    "farm": "#ccd3a7",
+    "suburb": "#d9e3c5",
+    "barracks": "#bcc5a9",
+    "tannery": "#bebe9e",
+    "smithy": "#b0b89e",
+    "shambles": "#cac1a5"
+  },
+  "materials": {
+    "roof.tile": "#c47a52",
+    "roof.slate": "#6f7c88",
+    "roof.thatch": "#d3b36c",
+    "roof.shingle": "#9b6e4b",
+    "roof.lead": "#909aa3",
+    "roof.copper": "#6cb39d",
+    "roof.plaster": "#efe1c4",
+    "roof.canvas": "#4f86c6"
+  },
+  "textures": {
+    "paper": "none"
+  },
+  "seasons": true,
+  "fields": [
+    "#e0cf86",
+    "#cfd08a",
+    "#b4d08a",
+    "#e2c596",
+    "#a5cc86"
+  ],
+  "type": {
+    "face": "'CartoVox Legible', 'CartoVox Fallback Sans', Verdana, sans-serif",
+    "sans": true,
+    "roles": {
+      "street": {"size":11,"weight":400,"italic":false,"fill":"#2f2b25","halo":"#f6f1e4","haloPx":2.6,"tracking":0},
+      "arterial": {"size":12.5,"weight":600,"italic":false,"fill":"#2f2b25","halo":"#f6f1e4","haloPx":3,"tracking":0.02},
+      "district": {"size":15,"weight":600,"italic":false,"fill":"#4d4942","halo":"#f6f1e4","haloPx":3,"tracking":0.22,"caps":true},
+      "water": {"size":13,"weight":400,"italic":true,"fill":"#264553","halo":"#f6f1e4","haloPx":2.4,"tracking":0.12},
+      "landmark": {"size":12,"weight":500,"italic":true,"fill":"#2f2b25","halo":"#f6f1e4","haloPx":2.6,"tracking":0.01},
+      "title": {"size":30,"weight":700,"italic":false,"fill":"#2f2b25","tracking":0.14,"caps":true},
+      "small": {"size":11,"weight":400,"italic":false,"fill":"#2f2b25","tracking":0.02}
+    }
+  }
+}

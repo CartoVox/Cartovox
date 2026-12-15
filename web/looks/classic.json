@@ -1,0 +1,31 @@
+{
+  "schema": "cartovox-look/1",
+  "id": "classic",
+  "label": "Classic",
+  "featured": false,
+  "order": 10,
+  "family": "painted",
+  "extends": "@palette",
+  "palette": {
+    "paper": "#f2e6bd",
+    "land": "#b6c28a",
+    "water": "#83bbc7",
+    "road": "#ead3a3",
+    "roof": "#a45138",
+    "ink": "#514539"
+  },
+  "seasons": true,
+  "type": {
+    "face": "'CartoVox Serif', 'CartoVox Fallback Serif', Georgia, serif",
+    "sans": false,
+    "roles": {
+      "street": {"size":11,"weight":400,"italic":false,"fill":"#514539","halo":"#f2e6bd","haloPx":2.6,"tracking":0},
+      "arterial": {"size":12.5,"weight":600,"italic":false,"fill":"#514539","halo":"#f2e6bd","haloPx":3,"tracking":0.02},
+      "district": {"size":15,"weight":600,"italic":false,"fill":"#695d4d","halo":"#f2e6bd","haloPx":3,"tracking":0.22,"caps":true},
+      "water": {"size":13,"weight":400,"italic":true,"fill":"#36515c","halo":"#f2e6bd","haloPx":2.4,"tracking":0.12},
+      "landmark": {"size":12,"weight":500,"italic":true,"fill":"#514539","halo":"#f2e6bd","haloPx":2.6,"tracking":0.01},
+      "title": {"size":30,"weight":700,"italic":false,"fill":"#514539","tracking":0.14,"caps":true},
+      "small": {"size":11,"weight":400,"italic":false,"fill":"#514539","tracking":0.02}
+    }
+  }
+}

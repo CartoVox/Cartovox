@@ -1,0 +1,24 @@
+{
+  "schema": "cartovox-mood/1",
+  "id": "ruin",
+  "amount": [
+    0,
+    1
+  ],
+  "ops": [
+    {
+      "op": "mix",
+      "keys": [
+        "palette.roof",
+        "materials.*"
+      ],
+      "toward": "#7d7466",
+      "t": 0.35
+    },
+    {
+      "op": "set",
+      "path": "render.ruin",
+      "value": "$amount"
+    }
+  ]
+}

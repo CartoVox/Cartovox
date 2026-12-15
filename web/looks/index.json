@@ -1,0 +1,28 @@
+{
+  "looks": [
+    "plan",
+    "adventure",
+    "engraved",
+    "tabletop",
+    "ink-and-wash",
+    "atlas-colour",
+    "old-map",
+    "night",
+    "survey",
+    "default",
+    "classic",
+    "parchment",
+    "blueprint",
+    "bw",
+    "ink",
+    "ancient",
+    "colour",
+    "simple"
+  ],
+  "cultures": [
+    "norse"
+  ],
+  "moods": [
+    "ruin"
+  ]
+}

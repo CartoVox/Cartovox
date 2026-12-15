@@ -1,0 +1,72 @@
+{
+  "schema": "cartovox-look/1",
+  "id": "simple",
+  "label": "Simple",
+  "featured": false,
+  "order": 17,
+  "family": "painted",
+  "extends": "@palette",
+  "palette": {
+    "paper": "#f2f0e9",
+    "land": "#d5dfc6",
+    "water": "#99bfd1",
+    "road": "#dfd8c3",
+    "roof": "#b9957b",
+    "ink": "#646454",
+    "bank": "#d2d1b4",
+    "green": "#b6c2a2",
+    "tree": "#8a9b79",
+    "treeDark": "#748167",
+    "hedge": "#8f9c81",
+    "wall": "#cac3b0",
+    "stone": "#c5bfad",
+    "timber": "#7d6e56",
+    "boat": "#6f5f49",
+    "track": "#aaa88e"
+  },
+  "wards": {
+    "green": "#b6c2a2",
+    "garden": "#c2ccae",
+    "toft": "#c8d0b5",
+    "university": "#dcd9cf",
+    "park": "#b2be9e",
+    "cemetery": "#b4bfa4",
+    "farm": "#cbd1b4",
+    "tannery": "#bcc0a7",
+    "shambles": "#c4c4ad",
+    "guild": "#dfd8c8"
+  },
+  "materials": {
+    "roof.slate": "#8e8276",
+    "roof.thatch": "#baa27f",
+    "roof.shingle": "#9b8269",
+    "roof.lead": "#99938a",
+    "roof.copper": "#919a8a",
+    "roof.plaster": "#e2dcce"
+  },
+  "relief": {
+    "light": "#f8f5ec",
+    "contour": "#6e6852"
+  },
+  "seasons": true,
+  "fields": [
+    "#d1d2b3",
+    "#c9cfb1",
+    "#c0caab",
+    "#cdcfb6",
+    "#c1ccae"
+  ],
+  "type": {
+    "face": "'CartoVox Serif', 'CartoVox Fallback Serif', Georgia, serif",
+    "sans": false,
+    "roles": {
+      "street": {"size":11,"weight":400,"italic":false,"fill":"#646454","halo":"#f2f0e9","haloPx":2.6,"tracking":0},
+      "arterial": {"size":12.5,"weight":600,"italic":false,"fill":"#646454","halo":"#f2f0e9","haloPx":3,"tracking":0.02},
+      "district": {"size":15,"weight":600,"italic":false,"fill":"#79796a","halo":"#f2f0e9","haloPx":3,"tracking":0.22,"caps":true},
+      "water": {"size":13,"weight":400,"italic":true,"fill":"#52615d","halo":"#f2f0e9","haloPx":2.4,"tracking":0.12},
+      "landmark": {"size":12,"weight":500,"italic":true,"fill":"#646454","halo":"#f2f0e9","haloPx":2.6,"tracking":0.01},
+      "title": {"size":30,"weight":700,"italic":false,"fill":"#646454","tracking":0.14,"caps":true},
+      "small": {"size":11,"weight":400,"italic":false,"fill":"#646454","tracking":0.02}
+    }
+  }
+}

@@ -1,0 +1,496 @@
+{
+  "palette": {
+    "countryside": [
+      "mix",
+      "land",
+      "paper",
+      0.25
+    ],
+    "waterDeep": [
+      "darker",
+      "water",
+      0.18
+    ],
+    "waterLight": [
+      "lighter",
+      "water",
+      0.35
+    ],
+    "waterEdge": [
+      "darker",
+      "water",
+      0.38
+    ],
+    "bank": [
+      "mix",
+      "land",
+      "#d9c48e",
+      0.55
+    ],
+    "roadEdge": [
+      "darker",
+      "road",
+      0.35
+    ],
+    "mass": [
+      "mix",
+      "roof",
+      "land",
+      0.42
+    ],
+    "lot": [
+      "mix",
+      "land",
+      "paper",
+      0.3
+    ],
+    "block": [
+      "mix",
+      "land",
+      "road",
+      0.35
+    ],
+    "green": [
+      "mix",
+      "land",
+      "#7f9e55",
+      0.4
+    ],
+    "tree": [
+      "mix",
+      "land",
+      "#4f7a3a",
+      0.62
+    ],
+    "treeDark": [
+      "mix",
+      "land",
+      "#2d4a26",
+      0.7
+    ],
+    "shadow": [
+      "rgba",
+      [
+        "darker",
+        "ink",
+        0.3
+      ],
+      0.28
+    ],
+    "hedge": [
+      "mix",
+      "land",
+      "#47693a",
+      0.55
+    ],
+    "wall": [
+      "mix",
+      "road",
+      "#b8ad96",
+      0.5
+    ],
+    "wallInk": "ink",
+    "stone": [
+      "mix",
+      "road",
+      "#a89f8c",
+      0.45
+    ],
+    "timber": "#8a6a48",
+    "boat": "#7b5a3c",
+    "track": [
+      "mix",
+      "land",
+      "#8c6c46",
+      0.5
+    ]
+  },
+  "fields": [
+    [
+      "mix",
+      "land",
+      "#d8c37a",
+      0.45
+    ],
+    [
+      "mix",
+      "land",
+      "#b9b46c",
+      0.35
+    ],
+    [
+      "mix",
+      "land",
+      "#9db16a",
+      0.4
+    ],
+    [
+      "mix",
+      "land",
+      "#c9b58c",
+      0.4
+    ],
+    [
+      "mix",
+      "land",
+      "#8aa860",
+      0.3
+    ]
+  ],
+  "wards": {
+    "residential": [
+      "mix",
+      "land",
+      "roof",
+      0.1
+    ],
+    "market": [
+      "mix",
+      "road",
+      "paper",
+      0.35
+    ],
+    "green": [
+      "mix",
+      "land",
+      "#7f9e55",
+      0.4
+    ],
+    "garden": [
+      "mix",
+      "land",
+      "#93a45c",
+      0.3
+    ],
+    "craft": [
+      "mix",
+      "land",
+      "roof",
+      0.18
+    ],
+    "townhouse": [
+      "mix",
+      "land",
+      "roof",
+      0.24
+    ],
+    "gentry": [
+      "mix",
+      "land",
+      "paper",
+      0.22
+    ],
+    "manor": [
+      "mix",
+      "land",
+      "paper",
+      0.3
+    ],
+    "temple": [
+      "mix",
+      "paper",
+      "roof",
+      0.14
+    ],
+    "docks": [
+      "mix",
+      "road",
+      "water",
+      0.22
+    ],
+    "slum": [
+      "mix",
+      "land",
+      "ink",
+      0.12
+    ],
+    "toft": [
+      "mix",
+      "land",
+      "#a7b07a",
+      0.3
+    ],
+    "industry": [
+      "mix",
+      "land",
+      "ink",
+      0.2
+    ],
+    "university": [
+      "mix",
+      "paper",
+      "#8c7a5a",
+      0.2
+    ],
+    "park": [
+      "mix",
+      "land",
+      "#7f9e55",
+      0.45
+    ],
+    "cemetery": [
+      "mix",
+      "land",
+      "#6f8a5a",
+      0.35
+    ],
+    "farm": [
+      "mix",
+      "land",
+      "#b9b46c",
+      0.3
+    ],
+    "suburb": [
+      "mix",
+      "land",
+      "paper",
+      0.15
+    ],
+    "civic": [
+      "mix",
+      "paper",
+      "roof",
+      0.2
+    ],
+    "barracks": [
+      "mix",
+      "land",
+      "ink",
+      0.16
+    ],
+    "warehouse": [
+      "mix",
+      "road",
+      "roof",
+      0.2
+    ],
+    "tannery": [
+      "mix",
+      "land",
+      "#7a5434",
+      0.24
+    ],
+    "smithy": [
+      "mix",
+      "land",
+      "ink",
+      0.24
+    ],
+    "shambles": [
+      "mix",
+      "land",
+      "#a3473a",
+      0.2
+    ],
+    "guild": [
+      "mix",
+      "paper",
+      "#b48a3c",
+      0.24
+    ]
+  },
+  "relief": {
+    "shadow": [
+      "darker",
+      "ink",
+      0.2
+    ],
+    "light": "#fffaf0",
+    "strength": 1,
+    "contour": [
+      "mix",
+      "ink",
+      "#8a6a3a",
+      0.4
+    ],
+    "contourAlpha": 0.45,
+    "contours": "detail"
+  },
+  "textures": {
+    "ground": true,
+    "roofs": true,
+    "water": "ripples",
+    "paper": "grain",
+    "hatch": false
+  },
+  "material": {
+    "shade": [
+      "darker",
+      "base",
+      0.28
+    ],
+    "line": [
+      "darker",
+      "base",
+      0.55
+    ],
+    "textures": {
+      "tile": "tile",
+      "slate": "slate",
+      "thatch": "thatch",
+      "shingle": "shingle",
+      "lead": "seams",
+      "copper": "seams",
+      "plaster": "plaster",
+      "canvas": "stripes"
+    }
+  },
+  "type": {
+    "face": "'CartoVox Serif', 'CartoVox Fallback Serif', Georgia, serif",
+    "roles": {
+      "street": {
+        "size": 11,
+        "weight": 400,
+        "italic": false,
+        "fill": "#49372b",
+        "halo": "#f2e8d0",
+        "haloPx": 2.6,
+        "tracking": 0
+      },
+      "arterial": {
+        "size": 12.5,
+        "weight": 600,
+        "italic": false,
+        "fill": "#49372b",
+        "halo": "#f2e8d0",
+        "haloPx": 3,
+        "tracking": 0.02
+      },
+      "district": {
+        "size": 15,
+        "weight": 600,
+        "italic": false,
+        "fill": "#625244",
+        "halo": "#f2e8d0",
+        "haloPx": 3,
+        "tracking": 0.22,
+        "caps": true
+      },
+      "water": {
+        "size": 13,
+        "weight": 400,
+        "italic": true,
+        "fill": "#324a55",
+        "halo": "#f2e8d0",
+        "haloPx": 2.4,
+        "tracking": 0.12
+      },
+      "landmark": {
+        "size": 12,
+        "weight": 500,
+        "italic": true,
+        "fill": "#49372b",
+        "halo": "#f2e8d0",
+        "haloPx": 2.6,
+        "tracking": 0.01
+      },
+      "title": {
+        "size": 30,
+        "weight": 700,
+        "italic": false,
+        "fill": "#49372b",
+        "tracking": 0.14,
+        "caps": true
+      },
+      "small": {
+        "size": 11,
+        "weight": 400,
+        "italic": false,
+        "fill": "#49372b",
+        "tracking": 0.02
+      }
+    }
+  },
+  "@palette": {
+    "materials": {
+      "tile": "roof",
+      "slate": [
+        "mix",
+        "roof",
+        "#6d7480",
+        0.6
+      ],
+      "thatch": [
+        "mix",
+        "roof",
+        "#c9a862",
+        0.6
+      ],
+      "shingle": [
+        "mix",
+        "roof",
+        "#8a6a4a",
+        0.5
+      ],
+      "lead": [
+        "mix",
+        "roof",
+        "#8a929a",
+        0.75
+      ],
+      "copper": [
+        "mix",
+        "roof",
+        "#6fa596",
+        0.75
+      ],
+      "plaster": [
+        "mix",
+        "paper",
+        "#d8c7a5",
+        0.5
+      ],
+      "canvas": [
+        "mix",
+        "roof",
+        "road",
+        0.4
+      ]
+    },
+    "flat": {
+      "tile": "roof",
+      "slate": [
+        "mix",
+        "roof",
+        "ink",
+        0.15
+      ],
+      "thatch": [
+        "mix",
+        "roof",
+        "paper",
+        0.25
+      ],
+      "shingle": [
+        "mix",
+        "roof",
+        "ink",
+        0.08
+      ],
+      "lead": [
+        "mix",
+        "roof",
+        "ink",
+        0.2
+      ],
+      "copper": [
+        "mix",
+        "roof",
+        "water",
+        0.3
+      ],
+      "plaster": [
+        "mix",
+        "roof",
+        "paper",
+        0.4
+      ],
+      "canvas": [
+        "mix",
+        "roof",
+        "road",
+        0.3
+      ]
+    }
+  }
+}

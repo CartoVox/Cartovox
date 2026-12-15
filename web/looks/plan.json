@@ -1,0 +1,50 @@
+{
+  "schema": "cartovox-look/1",
+  "id": "plan",
+  "label": "Plan",
+  "featured": true,
+  "order": 0,
+  "family": "plan",
+  "extends": null,
+  "palette": {
+    "paper": "#ece2c8",
+    "land": "#d9d0ae",
+    "water": "#8fb2bd",
+    "road": "#f3ead3",
+    "roof": "#b07a5a",
+    "ink": "#4b3927",
+    "waterEdge": "#5f8894",
+    "mass": "#bd9a7a",
+    "lot": "#cbbf98"
+  },
+  "wards": {
+    "market": "#e8dcb9",
+    "green": "#bfc995",
+    "garden": "#b8c28d",
+    "manor": "#cfc39e",
+    "temple": "#d6c8a4"
+  },
+  "materials": {
+    "roof.slate": "#7d7f86",
+    "roof.thatch": "#c2a466",
+    "roof.shingle": "#8c6c4d",
+    "roof.lead": "#8a929a",
+    "roof.copper": "#79a596",
+    "roof.plaster": "#e2d4b4",
+    "roof.canvas": "#c9b48a"
+  },
+  "seasons": true,
+  "type": {
+    "face": "'CartoVox Serif', 'CartoVox Fallback Serif', Georgia, serif",
+    "sans": false,
+    "roles": {
+      "street": {"size":11,"weight":400,"italic":false,"fill":"#4b3927","halo":"#ece2c8","haloPx":2.6,"tracking":0},
+      "arterial": {"size":12.5,"weight":600,"italic":false,"fill":"#4b3927","halo":"#ece2c8","haloPx":3,"tracking":0.02},
+      "district": {"size":15,"weight":600,"italic":false,"fill":"#63523f","halo":"#ece2c8","haloPx":3,"tracking":0.22,"caps":true},
+      "water": {"size":13,"weight":400,"italic":true,"fill":"#334b54","halo":"#ece2c8","haloPx":2.4,"tracking":0.12},
+      "landmark": {"size":12,"weight":500,"italic":true,"fill":"#4b3927","halo":"#ece2c8","haloPx":2.6,"tracking":0.01},
+      "title": {"size":30,"weight":700,"italic":false,"fill":"#4b3927","tracking":0.14,"caps":true},
+      "small": {"size":11,"weight":400,"italic":false,"fill":"#4b3927","tracking":0.02}
+    }
+  }
+}
