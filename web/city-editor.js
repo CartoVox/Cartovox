@@ -567,9 +567,14 @@ const unchanged=names=>({districts:[],replaced:[],gone:[],terrain:false,arterial
  */
 async function viaEngine(doc,header,names,command,options){
  const intent=engineIntent(header.intent);
- const passed={...doc,header:{...header,intent:engineIntent(doc.header.intent)}};
+ const passed={...doc,names,header:{...header,intent:engineIntent(doc.header.intent)}};
  const result=await engineApply(passed,command||{type:'set-intent',intent},{runner:options.runner||undefined,onProgress:options.onProgress||null});
- const next={...doc,...result.doc,names};
+ const next={...doc,...result.doc};
+ // The planner needs no display names, but the edited eras still do.
+ if(next.header.intent.eras)next.header.intent.eras=next.header.intent.eras.map(e=>{
+  const name=header.intent.eras?.find(old=>old.id===e.id)?.name;
+  return name?{...e,name}:e;
+ });
  // The engine's restore puts back the chunks and the ground it replaced; the header is
  // the one before this edit, the document's own, not the one handed to the engine.
  const inverse={type:'engine.restore',restore:{...result.inverse,header:clone(doc.header)},...(names!==doc.names?{names:doc.names}:{})};
@@ -578,7 +583,7 @@ async function viaEngine(doc,header,names,command,options){
 
 async function restoreVia(doc,command,{runner}){
  const result=await engineApply(doc,command.restore,{runner:runner||undefined});
- const next={...doc,...result.doc,names:command.names??doc.names};
+ const next={...doc,...result.doc,names:command.names??result.doc.names};
  return {doc:next,patch:changeOf(doc,next),inverse:{type:'engine.restore',restore:result.inverse,...(next.names!==doc.names?{names:doc.names}:{})}};
 }
 
@@ -801,7 +806,7 @@ export async function applyCommand(doc,command,{runner=null,generate=generateCit
   // nothing is planned again. A stamped landmark takes the name the author gave it.
   if(isSketch(doc)||isCastleDoc(doc))throw Error(t('Generate the city first.'));
   const result=await engineApply(doc,command.edit,{runner:runner||undefined});
-  let names=doc.names;
+  let names=result.doc.names;
   const made=result.created||[];
   if(command.name&&made.length)names=applyIntent(doc.header,{type:'feature.name',id:made.at(-1),name:command.name},names).names;
   const next={...doc,...result.doc,names};

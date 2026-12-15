@@ -34,7 +34,7 @@
  * records its new `sha256`, `bytes` and `counts`: the tile cache keys on the revision.
  */
 import {divideTown,inlineRunner,moveShortfall,finishHeader,districtEntry,assembleCity,recipeKey} from './cartovox-city.js';
-import {buildingPlace,selectChunk,featureId,ringOf,decodeChunk,encodeChunk,sha256Hex,specHash,chunkCounts,parseFeatureId,tileIndex,validateHeader,canonicalJSON,CLASS_ORDER,CLASSES,NONE} from './cartovox-city-doc.js';
+import {followPlaces,buildingPlace,selectChunk,featureId,ringOf,decodeChunk,encodeChunk,sha256Hex,specHash,chunkCounts,parseFeatureId,tileIndex,validateHeader,canonicalJSON,CLASS_ORDER,CLASSES,NONE} from './cartovox-city-doc.js';
 import {convexHull,segmentIntersect,area,bbox,pointInRing,centroid,ringsOverlap,dist} from './cartovox-settlement-geom.js';
 import {streetClearance} from './cartovox-settlement-locked-streets.js';
 import {intentSquareRing,squareFurniture} from './cartovox-city-squares.js';
@@ -820,7 +820,7 @@ export async function apply(doc,command,{runner=inlineRunner,onProgress=null}={}
   const chunks=new Map(doc.chunks);
   for(const [id,bytes] of Object.entries(command.chunks||{}))if(bytes)chunks.set(id,bytes instanceof Uint8Array?bytes:new Uint8Array(bytes));else chunks.delete(id);
   for(const id of [...chunks.keys()])if(!header.plan.districts.some(d=>d.id===id))chunks.delete(id);
-  next={...doc,header,chunks};
+  next={...doc,header,chunks,...('names' in command?{names:command.names}:{})};
   if(command.terrainFiles){
    const files=command.terrainFiles;
    next.terrainFiles=files;
@@ -830,8 +830,11 @@ export async function apply(doc,command,{runner=inlineRunner,onProgress=null}={}
   next=await featureEdit(doc,command.type==='delete'?{...command,type:'delete-feature'}:command);
  }else next=await replan(doc,command,{runner,onProgress});
  const patch=diff(original,next);
+ if(command.type!=='restore'&&patch.districts.length&&(original!==doc||STRUCTURAL.includes(command.type)||command.type==='delete'))
+  followPlaces(original,next,patch.districts);
  // Every district the command reached, plus any that came or went.
  const inverse=restoreOf(original,patch.districts,{terrain:patch.terrain});
+ if(next.names!==original.names)inverse.names=original.names;
  // A plot edit says what it made (a stamped landmark's id, a split plot's new half).
  return {doc:next,patch,inverse,...(next.created?{created:next.created}:{})};
 }

@@ -109,3 +109,60 @@ for(const population of [8000,60000]){
 }
 out({});
 """)
+
+
+def test_named_house_and_its_trade_survive_ten_edits_from_a_legacy_single_chunk():
+    run("""
+const editor=await import('./web/city-editor.js');
+const old=await wholeTown(inputFor(8000)),c=doc.decodeChunk(old.chunks.get('d1'));
+const i=Array.from(c.buildings.serial,(_,i)=>i).sort((a,b)=>{
+ const radius=i=>doc.buildingPlace(c,i).at.reduce((sum,x)=>sum+x*x,0);
+ return radius(b)-radius(a);
+})[0];
+const house=doc.buildingPlace(c,i),id=doc.featureId('d1','buildings',c.buildings.serial[i]);
+old.names={version:1,names:{[id]:'Rose House',[id+':keeper']:'Edith',[id+':sign']:'Thistle'},locked:[id]};
+let cur=old,seed=493;
+const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+const undo=[];
+for(let k=0;k<10;k++){
+ const [x,y]=[random()*260-130,random()*260-130],kind=Math.floor(random()*3);
+ const command={type:'intent.add',collection:['landmarks','plazas','arterials'][kind],
+  item:{id:'f'+k,...[{point:[x,y],kind:'cathedral'},{point:[x,y],size:32},
+   {points:[[x-20,y],[x+25,y+5]],class:'avenue'}][kind]}};
+ const change=await editor.applyCommand(cur,command);
+ cur=change.doc;undo.push(change.inverse);
+ const key=cur.names.locked[0];
+ assert.ok(!key.startsWith('d1:'));
+ assert.deepEqual(cur.names.names,{[key]:'Rose House',[key+':keeper']:'Edith',[key+':sign']:'Thistle'});
+ const ref=doc.parseFeatureId(key),now=doc.decodeChunk(cur.chunks.get(ref.district));
+ assert.deepEqual(doc.buildingPlace(now,now.buildings.serial.indexOf(ref.serial)),house);
+ assert.equal(doc.namesForSave(cur).names[house.anchor],'Rose House');
+}
+while(undo.length)cur=(await editor.applyCommand(cur,undo.pop())).doc;
+assert.deepEqual(cur.names,old.names);
+assert.deepEqual(cur.chunks,old.chunks);
+out({});
+""")
+
+
+def test_a_ward_refill_keeps_a_locked_buildings_extra_columns_and_author_entry():
+    run("""
+const made=await city.generateCity(inputFor(8000));
+const [id,bytes]=made.chunks.entries().next().value,c=doc.decodeChunk(bytes);
+const {anchor,at}=doc.buildingPlace(c,0),serial=c.buildings.serial[0];
+const details={at,name:'The Swan',use:'inn',occupants:{},scenes:{plans:'scene_123'}};
+const lock=doc.featureId(id,'buildings',serial);
+made.header.author={locks:[lock],buildings:{[anchor]:details}};
+const uses=new Uint8Array(c.buildings.count);uses[0]=1;
+c.extra.push(['buildings.use','u8',uses],['buildings.anchor','u32',Uint32Array.from(uses,x=>x*parseInt(anchor,16))]);
+c.enums['buildings.use']=['home','inn'];
+made.chunks.set(id,doc.encodeChunk(c));
+const {doc:next}=await commands.apply(made,{type:'regenerate-district',district:id});
+const fresh=doc.decodeChunk(next.chunks.get(id));
+const i=fresh.buildings.serial.indexOf(serial);
+assert.ok(i>=0);
+assert.equal(fresh.extra.find(([key])=>key==='buildings.anchor')[2][i],parseInt(anchor,16));
+assert.equal(fresh.enums['buildings.use'][fresh.extra.find(([key])=>key==='buildings.use')[2][i]],'inn');
+assert.deepEqual(next.header.author.buildings[anchor],details);
+out({});
+""")

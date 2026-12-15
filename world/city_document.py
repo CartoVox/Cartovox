@@ -6,7 +6,7 @@ A city is a folder (docs/design/city-builder-v15.md §5.2)::
     terrain/height.i16.gz     int16 decimetres, row-major, gzipped
     terrain/water.json        water bodies and cliffs
     districts/<id>.cvd.gz     one chunk per district (web/cartovox-city-doc.js)
-    names.json                names, keyed by feature id
+    names.json                names, keyed by place for buildings, otherwise by feature id
     gazetteer.md              its streets, places and addresses, as the page listed them
 
 A world's city lives at ``<world>/cities/<place_id>/`` (owner decision D3); a
@@ -321,6 +321,36 @@ def _names(value: Any) -> dict:
     return value
 
 
+def _live_names(table: dict) -> dict:
+    """Expose current ids to the editor. Old id-only tables already have this form.
+
+    Building records share a place across the label, inn sign and keeper.
+    The saved feature is the binding for this revision only. Unbound names
+    keep their coordinates instead of acquiring an unrelated house.
+    """
+    places = table.get('places')
+    if not isinstance(places, dict):
+        return table
+    aliases = {}
+    remaining = {}
+    for key, record in places.items():
+        feature = record.get('feature') if isinstance(record, dict) else None
+        if (isinstance(feature, str) and re.fullmatch(r'[\w-]{1,64}:building:[0-9]{1,10}', feature)
+                and re.fullmatch(r'[0-9a-f]{8}(?:~[0-9]+)?', key)):
+            for suffix in ('', ':sign', ':keeper'):
+                aliases[key + suffix] = feature + suffix
+        else:
+            remaining[key] = record
+    result = {**table, 'names': {aliases.get(k, k): v for k, v in table['names'].items()}}
+    if isinstance(table.get('locked'), list):
+        result['locked'] = [aliases.get(k, k) for k in table['locked'] if isinstance(k, str)]
+    if remaining:
+        result['places'] = remaining
+    else:
+        result.pop('places')
+    return result
+
+
 # ---- where cities live -----------------------------------------------------
 
 def blank_root() -> Path:
@@ -381,7 +411,7 @@ def read(folder: Path) -> dict:
     water = _read_json(folder / 'terrain' / 'water.json', MAX_SIDE_FILE_BYTES)
     names_path = folder / 'names.json'
     names = _read_json(names_path, MAX_SIDE_FILE_BYTES) if names_path.is_file() else {'version': 1, 'names': {}}
-    return {'document': header, 'water': water, 'names': names}
+    return {'document': header, 'water': water, 'names': _live_names(names)}
 
 
 def read_terrain(folder: Path, layer: str | None = None) -> bytes:

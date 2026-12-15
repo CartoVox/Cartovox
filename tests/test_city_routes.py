@@ -393,3 +393,29 @@ def test_a_city_site_is_kept_and_read_back_as_it_was_sent(tmp_path, monkeypatch)
     read()
     read()
     assert calls == [1]
+
+
+def test_saved_house_sign_and_keeper_share_a_place_and_legacy_names_still_read(library):
+    import json
+
+    body = run("""
+const made=await city.generateCity(inputFor(8000));
+const first=doc.decodeChunk(made.chunks.values().next().value);
+const id=doc.featureId(first.district,'buildings',first.buildings.serial[0]);
+made.names={version:1,names:{[id]:'Hall',[id+':keeper']:'Jon',[id+':sign']:'Fox',market:'Square'},locked:[id]};
+const saved=await doc.packForSave(made);
+out({saved,names:made.names,place:doc.buildingPlace(first,0)});
+""")
+    for table in (body['saved']['names'], body['names']):
+        saved = {**body['saved'], 'names': table}
+        result = call('POST', '/api/cities', library, saved)
+        assert result.status == 201, result.body
+        city_id = result.body['document']['id']
+        folder = library.parent / 'cities' / city_id
+        raw = json.loads((folder / 'names.json').read_text())
+        if 'places' in table:
+            key = body['place']['anchor']
+            assert raw['places'][key]['at'] == body['place']['at']
+            assert raw['names'] == {key: 'Hall', key + ':keeper': 'Jon', key + ':sign': 'Fox', 'market': 'Square'}
+            assert raw['locked'] == [key]
+        assert call('GET', f'/api/cities/{city_id}', library).body['names'] == body['names']

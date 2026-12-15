@@ -14,12 +14,121 @@
  */
 
 import './cartovox-city-uses.js';
-import {centroid} from './cartovox-settlement-geom.js';
+import {bbox,centroid,dist,pointInRing} from './cartovox-settlement-geom.js';
 
 /** The shared CB1 key, always computed in the frame, never in chunk coordinates. */
 export function buildingPlace(chunk,i){
  const at=centroid(ringOf(chunk,'buildings',i));
  return {at,anchor:globalThis.CartoVoxCityUses.anchor(at).toString(16).padStart(8,'0')};
+}
+
+// Labels, signs and keepers share one physical place. Feature ids remain
+// convenient for the live map, but a serial is only local to one ward.
+const premises=/^([\w-]+:building:\d+)(:keeper|:sign)?$/;
+function renameKeys(table,keys){
+ const key=id=>keys.get(id)||id;
+ return {...table,names:Object.fromEntries(Object.entries(table.names).map(([id,v])=>[key(id),v])),
+  ...(table.locked?{locked:table.locked.map(key)}:{})};
+}
+
+function namedPlaces(doc,changed){
+ const groups=new Map();
+ for(const key of Object.keys(doc.names?.names||{})){
+  const m=premises.exec(key);
+  if(!m)continue;
+  const {district,serial}=parseFeatureId(m[1]);
+  if(changed&&!changed.has(district))continue;
+  if(!groups.has(district))groups.set(district,new Map());
+  const rows=groups.get(district);
+  if(!rows.has(serial))rows.set(serial,{id:m[1],keys:[]});
+  rows.get(serial).keys.push(key);
+ }
+ const places=[];
+ for(const [id,rows] of groups){
+  if(!doc.chunks.has(id))continue;
+  const c=decodeChunk(doc.chunks.get(id));
+  for(let i=0;i<c.buildings.count;i++){
+   const row=rows.get(c.buildings.serial[i]);
+   if(row)places.push({...row,...buildingPlace(c,i)});
+  }
+ }
+ return places;
+}
+
+function storePlace(places,row,feature){
+ // A two-metre bucket (or even its hash) may be shared. Keep both
+ // coordinates and disambiguate the key without changing the CB1 hash.
+ let key=row.anchor,n=0;
+ while(places[key])key=row.anchor+'~'+(++n);
+ places[key]={at:row.at,...(feature?{feature}:{})};
+ return key;
+}
+
+export function namesForSave(doc){
+ const table=doc.names||{version:1,names:{}};
+ const places={...table.places},keys=new Map();
+ for(const row of namedPlaces(doc)){
+  const key=storePlace(places,row,row.id);
+  for(const id of row.keys)keys.set(id,key+id.slice(row.id.length));
+ }
+ return keys.size?{...renameKeys(table,keys),places}:table;
+}
+
+// Resolve at in the new fabric. Sort the few named points by x, then
+// visit each replacement footprint once, even when a whole city changes.
+export function followPlaces(before,after,districts){
+ const changed=new Set(districts),table=before.names;
+ const rows=namedPlaces(before,changed);
+ const author=after.header.author?.buildings;
+ for(const [anchor,value] of Object.entries(author||{})){
+  if(Array.isArray(value?.at))rows.push({anchor,at:value.at,value});
+ }
+ if(!rows.length)return;
+ rows.sort((a,b)=>a.at[0]-b.at[0]);
+ for(const district of changed){
+  if(!after.chunks.has(district))continue;
+  const c=decodeChunk(after.chunks.get(district));
+  for(let i=0;i<c.buildings.count;i++){
+   const ring=ringOf(c,'buildings',i),box=bbox(ring);
+   let lo=0,hi=rows.length;
+   while(lo<hi){
+    const mid=(lo+hi)>>>1;
+    if(rows[mid].at[0]<box.x0-6)lo=mid+1;else hi=mid;
+   }
+   let place;
+   for(let j=lo;j<rows.length&&rows[j].at[0]<=box.x1+6;j++){
+    const row=rows[j],y=row.at[1];
+    if(y<box.y0-6||y>box.y1+6)continue;
+    place??=buildingPlace(c,i);
+    const d=dist(place.at,row.at),inside=pointInRing(row.at,ring);
+    if(!inside&&d>6)continue;
+    const rank=inside?d/(1+d):1+d;
+    if(row.rank===undefined||rank<row.rank){
+     row.rank=rank;
+     row.match={...place,id:featureId(district,'buildings',c.buildings.serial[i])};
+    }
+   }
+  }
+ }
+ const keys=new Map(),places={...table?.places},used=new Set();
+ const overrides={...author};
+ for(const row of rows.sort((a,b)=>(a.rank??Infinity)-(b.rank??Infinity))){
+  const match=row.match;
+  if(row.value){
+   if(match&&match.anchor!==row.anchor&&!overrides[match.anchor]){
+    delete overrides[row.anchor];
+    overrides[match.anchor]=row.value;
+   }
+   continue;
+  }
+  // A vanished house retains its record, never give two innkeepers
+  // the same key or attach its name to a newly recycled serial.
+  const id=match&&!used.has(match.id)?match.id:storePlace(places,row);
+  used.add(id);
+  if(id!==row.id)for(const k of row.keys)keys.set(k,id+k.slice(row.id.length));
+ }
+ if(author)after.header.author={...after.header.author,buildings:overrides};
+ if(keys.size)after.names={...renameKeys(table,keys),...(Object.keys(places).length?{places}:{})};
 }
 
 export const CITY_FORMAT='cartovox-city';
@@ -420,5 +529,5 @@ export async function packForSave(doc,{districts=null}={}){
   terrain.water={...water,base:base.water};
   terrain.base=toBase64(await gzip(base.height));
  }
- return {document:doc.header,terrain,chunks,names:doc.names||{version:1,names:{}}};
+ return {document:doc.header,terrain,chunks,names:namesForSave(doc)};
 }
