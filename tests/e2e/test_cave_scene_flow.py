@@ -45,5 +45,6 @@ def test_saved_rock_cave_preview_create_and_edit(atlas_page,tmp_path,theme):
     with navigating(atlas_page):page.goto(atlas_page.server.url.rstrip('/')+url)
     expect(page.locator('#scene-title')).to_contain_text('White caverns')
     expect(page.locator('#render-object-list option')).to_have_count(min(200,len(doc['settings']['appearance']['objects'])),timeout=45000)
-    assert page.locator('#render-object-canvas [data-object-id]').count()==len(doc['settings']['appearance']['objects'])
+    expected = [o['id'] for o in doc['settings']['appearance']['objects']]
+    assert sorted(page.evaluate('AtlasRenderObjects.debug.drawnIds()')) == sorted(expected)
     assert hashlib.sha256(archive.read_bytes()).hexdigest()==before

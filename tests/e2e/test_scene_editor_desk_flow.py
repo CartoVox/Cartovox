@@ -40,7 +40,7 @@ def _open_scene(atlas_page):
 def test_the_wheel_zooms_the_canvas_about_the_pointer_and_never_scrolls_the_page(atlas_page, tmp_path):
     page = _open_scene(atlas_page)
     page.locator('[data-scene-quick="tavern"]').click()
-    page.locator('#render-object-canvas [data-object-id]').first.wait_for()
+    page.wait_for_function("AtlasRenderObjects.debug.drawnIds().length > 0")
     objects = "window.CartoVoxSceneStudio.payload().appearance.objects"
     original = page.evaluate(objects)
     assert any(o['name'] == 'Ground' for o in original)
@@ -206,16 +206,22 @@ def test_hover_identifies_a_feature_without_selecting_it_on_either_desk(atlas_pa
 
     page = _open_scene(atlas_page)
     page.locator('[data-scene-quick="tavern"]').click()
-    canvas = page.locator('#render-object-canvas')
-    canvas.locator('[data-object-id]').first.wait_for()
+    page.wait_for_function("AtlasRenderObjects.debug.drawnIds().length > 0")
     port = page.locator('#render-object-viewport')
     target = port.evaluate("""el => {
-      const r = el.getBoundingClientRect();
+      const r = el.getBoundingClientRect(), canvas = document.querySelector('#render-object-canvas');
+      const inv = canvas.getScreenCTM().inverse();
+      const items = new Map(CartoVoxSceneStudio.payload().appearance.objects.map(o => [o.id, o]));
+      const topFirst = AtlasRenderObjects.debug.drawnIds().reverse().map(id => items.get(id));
       for (let y = r.top + 10; y < r.bottom; y += 10) {
         for (let x = r.left + 10; x < r.right; x += 10) {
-          const g = document.elementFromPoint(x, y)?.closest('[data-object-id]');
-          const name = g?.querySelector('title')?.textContent;
-          if (name && name !== 'Ground') return {x, y, name};
+          if (!canvas.contains(document.elementFromPoint(x, y))) continue;
+          const p = new DOMPoint(x,y).matrixTransform(inv);
+          // Choose visible ink away from another stamp's enlarged pick
+          // rectangle. A roof hip and the eave beneath it overlap here.
+          const hit = topFirst.find(o => AtlasRenderSpatial.hits(o, p.x, p.y, canvas.viewBox.baseVal.height));
+          if (!hit || hit.name === 'Ground') continue;
+          if (AtlasRenderObjects.debug.objectsAt(p.x,p.y)[0] === hit.id) return {x, y, name:hit.name};
         }
       }
     }""")

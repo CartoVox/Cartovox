@@ -60,7 +60,9 @@ def test_large_library_filter_cleanup_undo_and_svg_reuse(atlas_page, tmp_path):
     page.locator('#render-recipe-status').get_by_text('Recipe loaded.', exact=False).wait_for()
     canvas = page.locator('#render-object-canvas')
     assert canvas.locator('defs image').count() == 1
-    assert canvas.locator('[data-object-id] use').count() == 200
+    assert page.evaluate('AtlasRenderObjects.debug.drawnIds()') == [f'repeat-{i}' for i in range(200)]
+    # This small scene specifically exercises reuse of a single SVG resource.
+    assert canvas.locator('use[href="#editor-art-art-0"]').count() == 200
     # Rasterize the exported SVG and its equivalent with repeated inline
     # images. Reusing resources must preserve pixels, including textures.
     from world import cartography, map_objects, render_studio

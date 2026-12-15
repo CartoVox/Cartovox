@@ -33,7 +33,9 @@ def test_layer_organizing_locks_visibility_undo_and_reload(atlas_page, tmp_path)
     inspector(page, 'Look')
     page.locator('#render-object-x').fill('80'); page.locator('#btn-object-apply').click()
     canvas = page.locator('#render-object-canvas')
-    assert canvas.locator('[data-object-id]').evaluate_all('els=>els.map(e=>e.dataset.objectId)') == [first,second]
+    assert page.evaluate('AtlasRenderObjects.debug.drawnIds()') == [first,second]
+    assert page.evaluate('id => AtlasRenderObjects.debug.layerOf(id)', second) == roof
+    # Opacity, blend and the mask are properties of the vector preview itself.
     roof_group = canvas.locator(f'[data-drawing-layer="{roof}"]')
     assert roof_group.get_attribute('opacity') == '0.65'
     assert 'mix-blend-mode:multiply' in roof_group.get_attribute('style')
@@ -46,10 +48,10 @@ def test_layer_organizing_locks_visibility_undo_and_reload(atlas_page, tmp_path)
     assert '1 / 32 mask strokes' in page.locator('#render-layer-mask-status').text_content()
     inspector(page, 'Layers')
     page.locator('#btn-layer-down').click()
-    assert canvas.locator('[data-object-id]').evaluate_all('els=>els.map(e=>e.dataset.objectId)') == [second,first]
+    assert page.evaluate('AtlasRenderObjects.debug.drawnIds()') == [second,first]
     page.locator('#btn-object-undo').click()
     page.locator('#render-layer-visible').uncheck()
-    assert canvas.locator('[data-object-id]').count() == 1
+    assert page.evaluate('AtlasRenderObjects.debug.drawnIds()') == [first]
     inspector(page, 'Tool')
     page.locator('#btn-object-add').click()  # rejected without hidden surprise objects
     assert page.locator('#render-object-list option').count() == 2
@@ -67,7 +69,14 @@ def test_layer_organizing_locks_visibility_undo_and_reload(atlas_page, tmp_path)
     inspector(page, 'Layers')
     page.locator('#render-drawing-layer').select_option('base')
     page.locator('#render-object-mode').select_option('select')
-    canvas.locator(f'[data-object-id="{first}"] rect').last.click()
+    canvas.scroll_into_view_if_needed()
+    x, y = canvas.evaluate('''(el, id) => {
+        const v = el.viewBox.baseVal, x = .2*v.width, y = .5*v.height;
+        if (AtlasRenderObjects.debug.objectsAt(x,y)[0] !== id) throw Error('Missing base stamp');
+        const q = new DOMPoint(x,y).matrixTransform(el.getScreenCTM());
+        return [q.x,q.y];
+    }''', first)
+    page.mouse.click(x, y)
     assert page.locator('#btn-layer-move').is_enabled()
     inspector(page, 'Look')
     assert page.locator('#render-object-x').is_enabled()

@@ -194,19 +194,20 @@ def test_collapsing_search_and_reveal_keep_selection_and_saved_artwork(atlas_pag
 def test_hide_and_lock_a_whole_group_keep_members_own_flags(atlas_page,tmp_path):
     page,_=setup(atlas_page,tmp_path,named_items(),'square');controls(page)
     page.locator('[data-group-id=table]').click();count(page,2)
-    stage=page.locator('#render-object-canvas')
-    drawn=lambda:stage.evaluate("el=>[...el.querySelectorAll('[data-object-id]')].map(n=>n.dataset.objectId).sort()")
+    def drawn():
+        return page.evaluate("AtlasRenderObjects.debug.drawnIds().sort()")
+
     before=drawn()
     reveal(page,'#render-group-hidden');page.get_by_label('Hide this group',exact=True).check()
     expect(page.locator('#render-group-name-status')).to_contain_text('hidden as a whole')
-    page.wait_for_function("()=>!document.querySelector('#render-object-canvas [data-object-id=a]')")
+    page.wait_for_function("()=>!AtlasRenderObjects.debug.drawnIds().includes('a')")
     assert 'c' in drawn() and 'a' not in drawn() and 'b' not in drawn()
     saved=read_recipe(page,tmp_path)
     assert saved['object_groups']=={'table':{'visible':False,'locked':False}}
     assert [o['visible'] for o in saved['objects']]==[True,True,True]
     expect(page.locator('[data-group-id=table] .group-row-detail')).to_contain_text('2 hidden')
     reveal(page,'#btn-object-undo');page.locator('#btn-object-undo').click()
-    page.wait_for_function("()=>!!document.querySelector('#render-object-canvas [data-object-id=a]')")
+    page.wait_for_function("()=>AtlasRenderObjects.debug.drawnIds().includes('a')")
     assert drawn()==before
     # Locking the outer group locks everything in it, inner groups included.
     controls(page);page.locator('[data-group-id=room]').click();count(page,3)
