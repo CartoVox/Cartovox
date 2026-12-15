@@ -131,6 +131,8 @@ def test_ring_numeric_drag_atomic_refusal_cancel_document_and_recipe(atlas_page,
     })""")
     hits=[]
     for point in points:
+        if page.evaluate('AtlasRenderObjects.debug.selectedIds().length'):
+            canvas.press('Escape')
         page.mouse.click(point['x'], point['y'])
         hits.append('ring_edit' in page.evaluate('AtlasRenderObjects.debug.selectedIds()'))
     assert hits == [point['hit'] for point in points]

@@ -51,6 +51,9 @@ def test_compound_hole_transform_cancel_reload_and_exports(atlas_page,tmp_path):
     # Independently check the hit index and real browser pointer dispatch:
     # a transparent hole lets a click reach the empty paper behind it.
     page.locator('#render-object-mode').select_option('select')
+    # Empty paper leaves an existing selection alone.
+    if page.evaluate('AtlasRenderObjects.debug.selectedIds().length'):
+        canvas.press('Escape')
     x, y = ink_point(page, identifier, (.7, 0))
     hole = canvas.evaluate("""(el, id) => {
       const d = AtlasRenderObjects.debug, p = d.sheetPoint(id);
