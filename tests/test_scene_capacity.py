@@ -256,6 +256,13 @@ if (shared.appearance.objects[0] !== a.appearance.objects[0] || shared.appearanc
 if (shared.appearance.objects[3] === a.appearance.objects[3] || shared.appearance.objects[3].x !== -5) throw Error('the change was lost');
 if (history.share(a, history.copy(a)) !== a) throw Error('an equal state was stored twice');
 if (history.copy(a).appearance.assets[0].data !== a.appearance.assets[0].data) throw Error('artwork text was not shared');
+// A row the editor has already copied and marked immutable must stay
+// recognisable after it changes, or unrelated undos recheck every object.
+const stamp = b.appearance.objects[3];
+Object.defineProperty(stamp, history.SHARED, {value:true});
+const moved = history.copy(history.share(a, b), true);
+if (moved.appearance.objects[3] !== stamp) throw Error('the immutable copy was lost');
+if (history.copy(moved).appearance.objects[3] === stamp) throw Error('a mutable copy aliases history');
 process.stdout.write(JSON.stringify(report));
 """
 

@@ -62,6 +62,10 @@
   function share(previous, next) {
     if (previous === next || next === null || typeof next !== 'object' || previous === null || typeof previous !== 'object'
         || Array.isArray(previous) !== Array.isArray(next)) return next;
+    // The editor made this row immutable. Reconstructing its keys
+    // strips the non-enumerable marker and forces a deep copy on every
+    // later undo, even when that step only moved a different stamp.
+    if (next[SHARED]) return same(previous, next) ? previous : next;
     if (Array.isArray(next)) {
       const keyed = next.length > 0 && next.every(row => row && typeof row === 'object' && typeof row.id === 'string');
       // In-place ordering is by far the common case (moving a stamp).

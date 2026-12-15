@@ -2912,7 +2912,12 @@
       for (let i=0; i<rows.length; ++i) {
         const row = incoming[i];
         if (rows[i] === row) continue;
-        if (!selection.has(rows[i].id) || !row || ![row.x,row.y].every(n => Number.isFinite(n) && n>=0 && n<=100)
+        // Restored IndexedDB snapshots have values but no identity marker.
+        if (!selection.has(rows[i].id)) {
+          if (same(rows[i], row)) continue;
+          return false;
+        }
+        if (!row || ![row.x,row.y].every(n => Number.isFinite(n) && n>=0 && n<=100)
             || !same({...rows[i], x:row.x, y:row.y}, row)) return false;
         moved[i] = {...moved[i], x:row.x, y:row.y};
       }
