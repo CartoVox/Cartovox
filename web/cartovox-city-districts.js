@@ -350,7 +350,9 @@ export function scorePattern(ward,{slope=0,valleyAxis=null,water=0,bearings=[],s
    break;
   default:scores.grid=6;
  }
- if(slope>.08)scores.contour=9;
+ // Above 15% the floor narrows to terraces. A straight strip along
+ // the valley can lose half the housing even beside the river.
+ if(slope>.08)scores.contour=slope>=.15?11:9;
  if(Number.isFinite(valleyAxis))scores.linear=10;
  if(water>.18&&!['warehouse','docks','industry'].includes(type))scores.linear=Math.max(7,scores.linear);
  if(!ward.allowGrid)scores.grid=scores.insulae=0;
