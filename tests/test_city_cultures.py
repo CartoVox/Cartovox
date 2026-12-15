@@ -51,10 +51,15 @@ def test_a_world_uses_its_own_names_and_one_tradition_per_people():
     assert key == _city_architecture(dict(people, realm_id='C2'))
     assert ready()['cultures'][key]['tongue_hint'] == 'qadir'
     run("""
-const input=inputFor(8000,{worldContext:{culture:{people:'River folk',tongue_id:'qadir'}}});
+const input=inputFor(8000,{worldContext:{version:1,design:{farm_fraction:0,forest_fraction:0},culture:{people:'River folk',tongue_id:'qadir'}}});
 input.recipe.settlement.culture='norse';
 const {header}=await city.generateCity(input);
 assert.equal(header.culture.people,'River folk');
 assert.equal(header.culture.tongue_id,'qadir');
 assert.equal(header.culture.architecture,'norse');
+const grid=inputFor(8000);
+Object.assign(grid.recipe.settlement,{culture:'imperial',targetAreaKm2:1.7});
+const town=await city.generateCity(grid);
+assert.ok(Math.abs(town.header.plan.area_km2-1.7)<.12);
+assert.ok(town.header.plan.walls.length);
 """)

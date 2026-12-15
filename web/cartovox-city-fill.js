@@ -1544,8 +1544,9 @@ function blockTargets(blocks,wards,spec,dense){
  if(!buildable)return;
  const quota=CORE_COVERAGE[medina?'medina':'old-town']*scale;
  // Allow for tapering plots, gaps between party walls, and plots
- // removed later at a square, water edge or citadel.
- const target=Math.min(.975,quota*total/buildable+(medina?.065:.045));
+ // removed later at a square, water edge or citadel. The medina
+ // has extra frontage at every fork and open courts behind it.
+ const target=Math.min(.975,quota*total/buildable+(medina?.11:.045));
  for(const b of blocks){
   if(b.fringe||!wards[b.ward]?.lot||b.ward==='temple'||b.ward==='farm'||b.ward==='toft')continue;
   const rich=['estate','manor','gentry'].includes(b.ward);
@@ -1773,6 +1774,13 @@ function districtWards(blocks,spec,centre,water){
   let best=null,bestD=Infinity;
   for(const b of blocks){const d=pointInRing(mark.point,b.ring)?0:Det.hypot(b.centroid[0]-mark.point[0],b.centroid[1]-mark.point[1]);if(d<bestD){bestD=d;best=b;}}
   if(best){best.ward=LANDMARK_WARD[mark.kind]||'civic';best.principal=true;best.landmark=mark.id;}
+ }
+ // A medina's branching courts share the local mosque. A civic block
+ // split by three lanes must not become four independent temple grounds.
+ if(spec.recipe?.cityStyle==='walled-medina'&&type==='civic'){
+  const temples=blocks.filter(b=>b.ward==='temple');
+  const mosque=temples.find(b=>b.principal)||temples.sort((a,b)=>b.area-a.area)[0];
+  for(const b of temples)if(b!==mosque&&!b.principal)b.ward='civic';
  }
  // No temple at all, whatever laid one: only a landmark the author placed keeps its own.
  if(faith==='none')for(const b of blocks)if(b.ward==='temple'&&!b.landmark)b.ward=b.principal?'civic':'townhouse';
@@ -2012,7 +2020,8 @@ function fillBounded(spec){
  const shore=wet.flatMap(ring=>ring);
  districtWards(blocks,{...spec,plazas:squares},centre,shore);
  if(place)placeWards(blocks,place,faithOf(spec.recipe));
- if(!open)fringeGardens(blocks,boundary,edges,wet,spec);
+ // The lanes run up to the medina wall. Its gardens are inside the houses.
+ if(!open&&spec.recipe?.cityStyle!=='walled-medina')fringeGardens(blocks,boundary,edges,wet,spec);
  const wards=tunedWards(spec.recipe?.townPlan||{});
  programWards(wards);
  if(spec.groundPerLot){

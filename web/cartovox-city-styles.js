@@ -547,7 +547,9 @@ function culturalTown(input,intent,culture) {
   if(input.state?.districts||hasStyleEntries(intent,prefix))return {input:next,intent};
   const era=intent.eras[0]||{...oneEra(310,walled)[0],id:prefix+'era'};
   const additions={...intent,eras:intent.eras.length?intent.eras:[era]};
-  if(walled&&!intent.walls.length)additions.walls=[{id:prefix+'wall',era:era.id,circuit:rect?'rect':'auto',gates:'auto'}];
+  // Squaring the circuit fills the corners outside the requested area.
+  // With an area budget keep the surveyed streets and follow the footprint.
+  if(walled&&!intent.walls.length)additions.walls=[{id:prefix+'wall',era:era.id,circuit:rect&&!town.targetAreaKm2?'rect':'auto',gates:'auto'}];
   const size=Object.values(STYLE_SQUARES).find(s=>s.kind===plan.squares)||
     {...STYLE_SQUARES['star-fort'],kind:plan.squares,shape:'round'};
   const point=plan.streets==='avenues'?[0,70]:[0,0];
