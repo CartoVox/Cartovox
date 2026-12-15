@@ -21,9 +21,9 @@ from world.city_names import blank_city_names, city_names
 
 @pytest.fixture(scope='module')
 def body():
-    """A small generated city, packed as the browser saves it."""
+    """An existing single-chunk city, including its original district and name keys."""
     return run("""
-const generated=await city.generateCity({version:1,recipe:recipeFor(2500),name:'Westhaven',
+const generated=await wholeTown({version:1,recipe:recipeFor(2500),name:'Westhaven',
  site:{world_id:'w',place_id:'C1',region_id:null,level:'world',lonlat:[0,0],north_rad:0,source_cell_m:null}});
 out(await doc.packForSave(generated));
 """)

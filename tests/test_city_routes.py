@@ -45,7 +45,7 @@ def test_a_blank_city_is_created_read_saved_and_trashed(library, body):
     assert city_id.startswith('city_') and header['revision'] == 1
     folder = library.parent / 'cities' / city_id
     assert sorted(p.relative_to(folder).as_posix() for p in folder.rglob('*') if p.is_file()) == [
-        'city.json', 'districts/d1.cvd.gz', 'names.json', 'terrain/height.i16.gz', 'terrain/water.json']
+        'city.json', *sorted(d['chunk'] for d in header['plan']['districts']), 'names.json', 'terrain/height.i16.gz', 'terrain/water.json']
 
     listed = call('GET', '/api/cities', library).body['cities']
     assert [row['id'] for row in listed] == [city_id]
@@ -53,7 +53,8 @@ def test_a_blank_city_is_created_read_saved_and_trashed(library, body):
 
     read = call('GET', f'/api/cities/{city_id}', library).body
     assert read['document'] == header and read['water']['format'] == 'cartovox-city-water'
-    chunk = call('GET', f'/api/cities/{city_id}/chunks/d1', library)
+    first = header['plan']['districts'][0]['id']
+    chunk = call('GET', f'/api/cities/{city_id}/chunks/{first}', library)
     assert chunk.content_type == 'application/gzip'
     assert hashlib.sha256(gzip.decompress(chunk.body)).hexdigest() == header['plan']['districts'][0]['sha256']
     terrain = call('GET', f'/api/cities/{city_id}/terrain', library)
@@ -81,9 +82,10 @@ def test_a_blank_city_is_created_read_saved_and_trashed(library, body):
 
 def test_a_save_must_carry_chunks_that_match_their_district(library, body):
     wrong = copy.deepcopy(body)
-    raw = bytearray(gzip.decompress(base64.b64decode(wrong['chunks']['d1'])))
+    first = next(iter(wrong['chunks']))
+    raw = bytearray(gzip.decompress(base64.b64decode(wrong['chunks'][first])))
     raw[-1] ^= 0xff
-    wrong['chunks']['d1'] = base64.b64encode(gzip.compress(bytes(raw))).decode()
+    wrong['chunks'][first] = base64.b64encode(gzip.compress(bytes(raw))).decode()
     refused = call('POST', '/api/cities', library, wrong)
     assert refused.status == 400 and 'not the one its district records' in refused.body['error']
     missing = copy.deepcopy(body)
@@ -207,7 +209,8 @@ out({body:await doc.packForSave(made),base:[...made.terrainFiles.base.height.sli
     created = call('POST', '/api/cities', library, body)
     assert created.status == 201, created.body
     header = created.body['document']
-    assert header['author'] == {'locks': ['d1:building:2']}
+    [lock] = header['author']['locks']
+    assert lock.endswith(':building:2') and lock.split(':')[0] in body['chunks']
     base = call('GET', f"/api/cities/{header['id']}/terrain", library, query={'layer': ['base']})
     assert base.status == 200 and list(gzip.decompress(base.body)[:8]) == result['base']
     edited = gzip.decompress(call('GET', f"/api/cities/{header['id']}/terrain", library).body)
@@ -264,8 +267,9 @@ const made=await city.generateCity({version:1,recipe:first.recipe,name:first.rec
 let cur={...made,names:editor.namesTable(null)};
 // A building the author locked and a hill they drew.
 const ringOf=(c,k)=>{const t=c.buildings,o=c.origin,pts=[];for(let v=t.offsets[k];v<t.offsets[k+1];v++)pts.push([+(t.coords[2*v]+o[0]).toFixed(1),+(t.coords[2*v+1]+o[1]).toFixed(1)]);return pts;};
-const chunk=doc.decodeChunk(cur.chunks.get('d1')),serial=chunk.buildings.serial[5],lockedRing=ringOf(chunk,5);
-cur=(await editor.applyCommand(cur,{type:'feature.lock',ids:['d1:building:'+serial],locked:true})).doc;
+const ward=cur.header.plan.districts.find(d=>d.counts.buildings>=6).id;
+const chunk=doc.decodeChunk(cur.chunks.get(ward)),serial=chunk.buildings.serial[5],lockedRing=ringOf(chunk,5);
+cur=(await editor.applyCommand(cur,{type:'feature.lock',ids:[ward+':building:'+serial],locked:true})).doc;
 cur=(await editor.applyCommand(cur,{type:'intent.add',collection:'terrainEdits',item:{id:'t1',op:'raise',centre:[-300,-300],radius:200,amount_m:25}})).doc;
 const asked=[];
 const ground=await editor.widerGround(cur,1000000,{runner:city.inlineRunner,readSite:async(extent,cell)=>{

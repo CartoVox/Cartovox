@@ -231,16 +231,19 @@ def test_city_builder_generates_saves_reopens_and_draws_through_tiles(atlas_page
     assert wheel.get_attribute('title')
     wheel.select_option('pan')
     more.click()
-    saved_sha = page.evaluate(f'{BUILDER}.state.doc.header.plan.districts[0].sha256')
+    saved_sha = page.evaluate(f'Object.fromEntries({BUILDER}.state.doc.header.plan.districts.map(d=>[d.id,d.sha256]))')
 
     with navigating(atlas_page):
         page.goto(f'{base}/city-builder.html?city={city_id}')
     status(page, 'Opened Harrowgate.')
-    # The chunk came back from the server byte for byte.
+    # Every ward came back from the server byte for byte.
     reopened_sha = page.evaluate(f"""async()=>{{
-      const raw={BUILDER}.state.doc.chunks.get('d1');
-      const digest=await crypto.subtle.digest('SHA-256',raw);
-      return [...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join('');}}""")
+      const hashes={{}};
+      for(const [id,raw] of {BUILDER}.state.doc.chunks){{
+        const digest=await crypto.subtle.digest('SHA-256',raw);
+        hashes[id]=[...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join('');
+      }}
+      return hashes;}}""")
     assert reopened_sha == saved_sha
     assert page.locator('#city-settings-panel').is_hidden()
     city_settings(page)
@@ -296,7 +299,7 @@ def test_city_builder_generates_saves_reopens_and_draws_through_tiles(atlas_page
     page.mouse.click(cx, cy)
     page.wait_for_function('window.__picked!==undefined')
     picked = page.evaluate('window.__picked')
-    assert picked['feature'] is None or picked['feature']['id'].startswith('d1:')
+    assert picked['feature'] is None or picked['feature']['id'].split(':')[0] in saved_sha
 
     probe = page.evaluate(PROBE, 1.5)
     assert probe['frames'] > 30

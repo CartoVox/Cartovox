@@ -15,7 +15,7 @@ LOADED = """
 const paint=await import('./web/cartovox-city-paint.js');
 const tiles=await import('./web/cartovox-city-tiles.js');
 const styles=await import('./web/cartovox-city-art-styles.js');
-const generated=await city.generateCity(inputFor(20000,{waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:30}}));
+const generated=await wholeTown(inputFor(20000,{waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:30}}));
 const files={terrain:{height:generated.terrainFiles.height,water:generated.terrainFiles.water},chunks:Object.fromEntries(generated.chunks)};
 const view=tiles.loadDocView(generated.header,files);
 const zmax=tiles.maxZoom(generated.header);
@@ -525,7 +525,7 @@ const veg=await import('./web/cartovox-city-art-vegetation.js');
 const ground=await import('./web/cartovox-city-art-ground.js');
 const docs=await import('./web/cartovox-city-doc.js');
 const files=terr.fieldToDocument(terr.flatField({extent:[-1500,-1500,3000,3000],cellM:5,heightM:20}));
-const made=await city.generateCity({version:1,terrain:{meta:files.meta,height:files.height,water:files.water},
+const made=await wholeTown({version:1,terrain:{meta:files.meta,height:files.height,water:files.water},
  recipe:{version:1,engine:'auto',seed:42,settlement:{name:'Testford',population:4000,temple:true,plaza:true,roadBearings:[80,260]}}});
 const field=terr.fieldFromDocument(made.header.terrain,made.terrainFiles.height,made.terrainFiles.water);
 // The fields: how far each stretch of the town's outline is from the nearest field.
@@ -753,7 +753,7 @@ const styles=await import('./web/cartovox-city-art-styles.js');
 const f=terr.flatField({extent:[-1500,-1500,3000,3000],cellM:5,heightM:20});
 for(let r=0;r<f.rows;r++)for(let c=0;c<f.cols;c++)f.height[r*f.cols+c]=Math.round(10*(40+12*Math.sin(c/37)*Math.cos(r/29)));
 const files=terr.fieldToDocument(f);
-const made=await city.generateCity({version:1,terrain:{meta:files.meta,height:files.height,water:files.water},
+const made=await wholeTown({version:1,terrain:{meta:files.meta,height:files.height,water:files.water},
  recipe:{version:1,engine:'auto',seed:42,settlement:{name:'Testby',population:800,temple:true,plaza:true,roadBearings:[80,260]}}});
 const chunk=docs.decodeChunk(made.chunks.get('d1')),t=chunk.streets,roles=chunk.enums['streets.role'];
 // How far each road in strays from the straight line between its ends.
@@ -894,7 +894,7 @@ def test_a_lake_towns_quay_fronts_its_houses_and_no_chain_spans_its_mere():
 const works=await import('./web/cartovox-city-art-works.js');
 const recipe={version:1,engine:'auto',seed:61,settlement:{name:'Merewick',population:6000,temple:true,plaza:true,port:true,walls:true},
  waterSystem:{version:1,basis:'authored',surface:'lake',bearingDeg:60}};
-const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1')),[ox,oy]=chunk.origin;
+const g=await wholeTown({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1')),[ox,oy]=chunk.origin;
 const ring=(t,k)=>{const r=[];for(let v=t.offsets[k];v<t.offsets[k+1];v++)r.push([t.coords[2*v]+ox,t.coords[2*v+1]+oy]);return r;};
 const seg=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy,t=L?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L)):0;return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);};
 const houses=[];for(let k=0;k<chunk.buildings.count;k++)houses.push(ring(chunk.buildings,k));

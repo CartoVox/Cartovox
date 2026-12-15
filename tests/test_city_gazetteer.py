@@ -40,7 +40,7 @@ const address=`${shop.address.number} ${shop.address.street}`;
 out({counts:g.counts,inn:inn.name,keeper:inn.keeper,refs:g.entries.every(e=>/^[A-Z]+\\d+$/.test(e.ref||'')),
  byAddress:g.entries.filter(e=>gz.entryMatches(e,address)).some(e=>e.id===shop.id),
  byKeeper:g.entries.filter(e=>gz.entryMatches(e,'venmoth')).length,byTrade:gz.entryMatches(shop,shop.trade,k=>k.toLowerCase()),
- none:g.entries.filter(e=>gz.entryMatches(e,'zzqx')).length,street:street.numbers,rows:gz.tradeNameRows([...view.chunks.values()][0].chunk).length});
+ none:g.entries.filter(e=>gz.entryMatches(e,'zzqx')).length,street:street.numbers,rows:[...view.chunks.values()].reduce((n,c)=>n+gz.tradeNameRows(c.chunk).length,0)});
 """)
     counts = result['counts']
     assert counts['street'] >= 10 and counts['inn'] >= 1 and counts['shop'] >= 3 and counts['temple'] >= 1

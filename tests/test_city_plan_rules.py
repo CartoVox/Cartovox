@@ -61,7 +61,7 @@ for(const [population,water,path] of [[300,'dry','districts'],[800,'river','dist
  const made=await city.generateCity({version:1,recipe,...(path==='districts'?{intent:{plazas:[{id:'square-1',point:[0,0],size:40}]}}:{})});
  let buildings=0,top=0;
  for(const bytes of made.chunks.values()){const c=doc.decodeChunk(bytes);buildings+=c.buildings.count;for(const s of c.buildings.storeys)top=Math.max(top,s);}
- rows.push({population,water,path,districts:made.header.plan.districts.length,buildings,placed:made.header.population.placed,top});
+ rows.push({population,water,path,whole:!!made.header.plan.town_wards,buildings,placed:made.header.population.placed,top});
 }
 out(rows);
 """, timeout=300)
@@ -71,7 +71,7 @@ out(rows);
         assert row['placed'] >= .9 * row['population'], row
         # Cottages in a village, two or three floors in a market town.
         assert row['top'] <= (2 if row['population'] < 3000 else 3 if row['population'] < 12000 else 4 if row['population'] < 30000 else 6), row
-    assert [r['path'] for r in result if r['districts'] > 1] == ['districts'] * 5
+    assert [r['path'] for r in result if not r['whole']] == ['districts'] * 5
 
 
 def test_a_town_planned_whole_draws_no_lane_running_on_into_the_fields():
@@ -83,16 +83,16 @@ const loose=[];
 for(const [population,surface,seed] of [[4000,'coast',11],[2000,'lake',9],[800,null,5]]){
  const recipe=recipeFor(population,{seed,...(surface?{waterSystem:{version:1,basis:'authored',surface,bearingDeg:30}}:{})});
  const made=await city.generateCity({version:1,recipe});
+ const key=p=>`${Math.round(p[0])},${Math.round(p[1])}`,ends=new Map(),lines=[],rings=[];
  for(const bytes of made.chunks.values()){
-  const c=doc.decodeChunk(bytes),s=c.streets,key=p=>`${Math.round(p[0])},${Math.round(p[1])}`,ends=new Map(),lines=[];
-  for(let i=0;i<s.count;i++){const r=doc.ringOf(c,'streets',i);lines.push(r);for(const p of [r[0],r.at(-1)])ends.set(key(p),(ends.get(key(p))||0)+1);}
-  const rings=[...Array(c.blocks.count).keys()].map(i=>doc.ringOf(c,'blocks',i)).concat([...Array(c.buildings.count).keys()].map(i=>doc.ringOf(c,'buildings',i)));
+  const c=doc.decodeChunk(bytes),s=c.streets;
+  for(let i=0;i<s.count;i++){const r=doc.ringOf(c,'streets',i);if(c.enums['streets.role'][s.role[i]]==='lane')lines.push(r);for(const p of [r[0],r.at(-1)])ends.set(key(p),(ends.get(key(p))||0)+1);}
+  for(const cls of ['blocks','buildings'])for(let i=0;i<c[cls].count;i++)rings.push(doc.ringOf(c,cls,i));
+ }
   const gap=p=>Math.min(...rings.map(r=>Math.min(...r.map((a,j)=>{const b=r[(j+1)%r.length],dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(a[0]+dx*t-p[0],a[1]+dy*t-p[1]);}))));
-  lines.forEach((r,i)=>{
-   if(c.enums['streets.role'][s.role[i]]!=='lane')return;
+  lines.forEach(r=>{
    for(const p of [r[0],r.at(-1)])if(ends.get(key(p))===1&&gap(p)>16)loose.push([population,Math.round(gap(p))]);
   });
- }
 }
 out({loose});
 """)

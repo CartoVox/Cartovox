@@ -55,7 +55,7 @@ const river={waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:
 const made=async(population,capital,extra={})=>{
  const input=inputFor(population,extra);
  Object.assign(input.recipe.settlement,{walls:true,capital,citadel:capital});
- return city.generateCity(input);
+ return wholeTown(input);
 };
 const inside=(p,ring)=>{let yes=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])yes=!yes;}return yes;};
 const rows=[];

@@ -84,7 +84,7 @@ def test_a_mainland_town_is_planned_as_before(name):
     result = run(f"""
 const {{createHash}}=await import('node:crypto');
 const edits={edits};
-const g=await city.generateCity({{version:1,recipe:{{...recipeFor({people},{extra}),seed:{seed}}},...(edits?{{intent:{{terrainEdits:edits}}}}:{{}})}});
+const g=await wholeTown({{version:1,recipe:{{...recipeFor({people},{extra}),seed:{seed}}},...(edits?{{intent:{{terrainEdits:edits}}}}:{{}})}});
 const h=createHash('sha256').update(doc.canonicalJSON(g.header.plan));
 for(const [id,bytes] of [...g.chunks.entries()].sort())h.update(id).update(createHash('sha256').update(bytes).digest('hex'));
 out(h.digest('hex').slice(0,16));

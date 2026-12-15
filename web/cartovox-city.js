@@ -7,7 +7,8 @@
  * parallel across the pool and come back as transferable chunk bytes. This module
  * imports no planner code itself, so a page can orchestrate without loading the engine.
  */
-import {CITY_FORMAT,CITY_VERSION,ENGINE,validateHeader,tileIndex,canonicalJSON} from './cartovox-city-doc.js';
+import {CITY_FORMAT,CITY_VERSION,ENGINE,validateHeader,tileIndex,canonicalJSON,CLASS_ORDER,parseFeatureId,ringOf,chunkCounts,selectChunk,decodeChunk,encodeChunk,sha256Hex} from './cartovox-city-doc.js';
+import {area,bbox,centroid,clipByLine,convexHull,dist,lerp,normal,pointInRing,sub,unit} from './cartovox-settlement-geom.js';
 import {flatField,fieldToDocument,fieldFromDocument,townSheet} from './cartovox-city-terrain.js';
 import {siteTerrain,uplandFlanks} from './cartovox-settlement-terrain.js';
 import {datedPlace,townGrowth} from './cartovox-city-town-growth.js';
@@ -60,7 +61,8 @@ export async function generateCity(input,{onProgress=()=>{},runner=inlineRunner}
  if(plan.layout&&!plan.input.state?.people_extra)await moveShortfall(plan.districts,fills,runner);
  const filled=performance.now();
  onProgress({stage:'assemble',done:0,total:1});
- const doc=assembleCity(plan,fills);
+ const built=assembleCity(plan,fills);
+ const doc=plan.layout?built:await divideTown(built);
  doc.report.timings_ms={plan:Math.round(planned-started),fill:Math.round(filled-planned),assemble:Math.round(performance.now()-filled),total:Math.round(performance.now()-started)};
  if(plan.layout)doc.report.timings_ms.plan_stage=plan.layout.plan_ms;
  onProgress({stage:'assemble',done:1,total:1});
@@ -128,6 +130,163 @@ function shapeGround(field,recipe,report,footprint=[]){
  const basis=[...(ground?ground.basis:[]),...(flanks?['mountain sides rising round an upland town']:[])];
  field.provenance=[{layer:'height',source:'model',basis:basis.join('; ')}];
  field.invalidate?.();
+}
+
+// Split the largest remaining group of blocks along a through street. Prefer
+// a main road to a lane, then the most even cut. Never cut a block's records:
+// a lot and every one of its buildings travel with the parent block.
+function divideWard(ward,roads){
+ const {boundary,blocks}=ward;
+ if(blocks.length<2)return null;
+ let best=null;
+ const test=(p,n,priority)=>{
+  if(best&&priority<best.priority)return;
+  let left=0;
+  for(const b of blocks)if((b[0]-p[0])*n[0]+(b[1]-p[1])*n[1]>0)left++;
+  const balance=Math.min(left,blocks.length-left);
+  if(!balance||balance<blocks.length/6)return;
+  if(!best||priority>best.priority||balance>best.balance)best={p,n,balance,priority};
+ };
+ for(const road of roads){
+  if(best&&road.priority<best.priority)continue;
+  if(pointInRing(road.mid,boundary))test(road.mid,road.n,road.priority);
+ }
+ // An isolated group with no through road can still have a lane between blocks.
+ if(!best)for(const axis of [0,1]){
+  const sorted=blocks.map(b=>b[axis]).sort((a,b)=>a-b),m=sorted.length>>1;
+  const p=[0,0];p[axis]=(sorted[m-1]+sorted[m])/2;
+  test(p,axis?[0,1]:[1,0],0);
+ }
+ if(!best)return null;
+ const [a,b]=clipByLine(boundary,best);
+ if(!a||!b)return null;
+ const parts=[a,b].map(boundary=>({boundary,blocks:[]}));
+ const {p,n}=best;
+ for(const q of blocks)parts[(q[0]-p[0])*n[0]+(q[1]-p[1])*n[1]>0?0:1].blocks.push(q);
+ return parts;
+}
+
+function rowCentre(c,cls,i){
+ const t=c[cls],a=t.offsets[i],b=t.offsets[i+1];
+ let x=0,y=0;
+ for(let k=a;k<b;k++){x+=t.coords[k*2];y+=t.coords[k*2+1];}
+ return [c.origin[0]+x/(b-a),c.origin[1]+y/(b-a)];
+}
+
+function boundsOf(chunk,boundary){
+ const {x0,y0,x1,y1}=bbox(boundary),[ox,oy]=chunk.origin;
+ let l=x0-ox,r=x1-ox,t=y0-oy,b=y1-oy;
+ for(const cls of CLASS_ORDER){
+  const a=chunk[cls].coords;
+  for(let i=0;i<a.length;i+=2){l=Math.min(l,a[i]);r=Math.max(r,a[i]);t=Math.min(t,a[i+1]);b=Math.max(b,a[i+1]);}
+ }
+ return [l+ox,t+oy,r+ox,b+oy];
+}
+
+// Both ends must lie on the same side of the ward outline. Count a
+// through road once, never a lane that merely crosses the boundary.
+function alongEdge(road,ring){
+ const {mid:[x,y],n}=road;
+ for(let j=ring.length-1,i=0;i<ring.length;j=i++){
+  const a=ring[j],b=ring[i],dx=b[0]-a[0],dy=b[1]-a[1];
+  if(x<Math.min(a[0],b[0])-.15||x>Math.max(a[0],b[0])+.15||
+     y<Math.min(a[1],b[1])-.15||y>Math.max(a[1],b[1])+.15)continue;
+  const cross=(x-a[0])*dy-(y-a[1])*dx;
+  if(Math.abs(dx*n[0]+dy*n[1])<.15&&cross*cross<.0225*(dx*dx+dy*dy))return true;
+ }
+ return false;
+}
+
+/** Cut a whole-town fill into stable, independently editable chunks. */
+export function wardsFromTown(chunk,outline){
+ const blocks=[],roads=[],streets=chunk.streets;
+ for(let i=0;i<chunk.blocks.count;i++)blocks.push([...centroid(ringOf(chunk,'blocks',i)),i]);
+ if(blocks.length<3)return [];
+ for(let i=0;i<streets.count;i++){
+  const path=ringOf(chunk,'streets',i),a=path[0],b=path.at(-1);
+  const kind=chunk.enums['streets.class'][streets.class[i]];
+  roads.push({mid:lerp(a,b,.5),n:normal(unit(sub(b,a))),priority:kind==='royal'?3:kind==='main'?2:1});
+ }
+ const boundary=convexHull(outline.flat().concat(blocks.map(([x,y])=>[x,y])));
+ if(boundary.length<3)return [];
+ const wards=[{blocks,boundary}],target=Math.max(3,Math.min(12,Math.ceil(blocks.length/18)));
+ while(wards.length<target){
+  wards.sort((a,b)=>b.blocks.length-a.blocks.length);
+  const parts=divideWard(wards[0],roads);
+  if(!parts)break;
+  wards.splice(0,1,...parts);
+ }
+ if(wards.length<2)return [];
+ const blockWard=[],lotWard=[],owners=roads.map(()=>[]);
+ for(const w of wards){
+  const at=centroid(w.boundary),serials=[];
+  w.at=at;
+  w.rows=Object.fromEntries(CLASS_ORDER.map(k=>[k,[]]));
+  for(const [,,i] of w.blocks)blockWard[i]=w;
+  for(let i=0;i<roads.length;i++){
+   if(alongEdge(roads[i],w.boundary)){
+    owners[i].push(w);serials.push(streets.serial[i]);
+   }
+  }
+  w.id='w'+recipeKey([serials,...at.map(x=>Math.round(x/10))]);
+ }
+ wards.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+ const at=p=>wards.find(w=>pointInRing(p,w.boundary))||wards.reduce((a,b)=>dist(p,a.at)<dist(p,b.at)?a:b);
+ for(let i=0;i<roads.length;i++){
+  const owner=owners[i].length?owners[i].reduce((a,b)=>a.id<b.id?a:b):at(roads[i].mid);
+  owner.rows.streets.push(i);
+ }
+ blockWard.forEach((w,i)=>w.rows.blocks.push(i));
+ for(let i=0;i<chunk.lots.count;i++){
+  const w=blockWard[chunk.lots.block[i]]||at(rowCentre(chunk,'lots',i));
+  lotWard[i]=w;w.rows.lots.push(i);
+ }
+ for(let i=0;i<chunk.buildings.count;i++){
+  const w=lotWard[chunk.buildings.lot[i]]||at(rowCentre(chunk,'buildings',i));
+  w.rows.buildings.push(i);
+ }
+ for(let i=0;i<chunk.props.count;i++)at([chunk.props.coords[2*i]+chunk.origin[0],chunk.props.coords[2*i+1]+chunk.origin[1]]).rows.props.push(i);
+ for(const w of wards){
+  const c=selectChunk(chunk,w.id,w.rows);
+  // Zero means ordinary. Serial zero is a valid locked street.
+  c.extra.push(['streets.locked_id','u32',Uint32Array.from(w.rows.streets,i=>owners[i].length>1?streets.serial[i]+1:0)]);
+  w.chunk=c;
+ }
+ return wards;
+}
+
+export async function divideTown(doc){
+ const {header:h}=doc,prior=h.plan.districts[0];
+ if(prior?.id!=='d1'||prior.type!=='town'||h.plan.districts.length!==1)return doc;
+ const wards=wardsFromTown(decodeChunk(doc.chunks.get('d1')),h.plan.footprint);
+ if(!wards.length)return doc;
+ const chunks=new Map();
+ let count=0,assigned=0;
+ const districts=await Promise.all(wards.map(async w=>{
+  const bytes=encodeChunk(w.chunk),counts=chunkCounts(w.chunk);
+  chunks.set(w.id,bytes);
+  count+=counts.buildings;
+  const total=Math.round(h.population.placed*count/Math.max(1,h.stats.buildings)),people=total-assigned;
+  assigned=total;
+  return {...prior,id:w.id,chunk:'districts/'+w.id+'.cvd.gz',counts,people,people_asked:people,
+   boundary:w.boundary,bbox:boundsOf(w.chunk,w.boundary),area_m2:Math.round(area(w.boundary)),
+   bytes:bytes.length,sha256:await sha256Hex(bytes)};
+ }));
+ const plan={...h.plan,districts,town_wards:true};
+ if(plan.citadel)plan.citadel={...plan.citadel,district:wards.find(w=>pointInRing(plan.citadel.at||[0,0],w.boundary))?.id||wards[0].id};
+ const header={...h,plan,index:tileIndex(districts),stats:{...h.stats,districts:districts.length}};
+ if(header.author?.locks?.length)header.author={...header.author,locks:header.author.locks.map(id=>wardFeature(wards,id))};
+ if(plan.growth)plan.growth={...plan.growth,entries:growthEntries({header,chunks})};
+ validateHeader(header);
+ return {...doc,header,chunks};
+}
+
+// An old single-chunk id identifies exactly one row, even after repartition.
+function wardFeature(wards,id){
+ const ref=parseFeatureId(id);
+ if(ref?.district!=='d1')return id;
+ const owner=wards.find(w=>w.chunk[ref.cls].serial.includes(ref.serial));
+ return owner?owner.id+id.slice(2):id;
 }
 
 /** Put the planned districts' fills together into one document. */

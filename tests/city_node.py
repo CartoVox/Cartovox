@@ -19,6 +19,13 @@ const terrain=await import('./web/cartovox-city-terrain.js');
 const commands=await import('./web/cartovox-city-commands.js');
 const recipeFor=(population,extra={})=>({version:1,engine:'auto',seed:42,settlement:{name:'Testford',population,temple:true,plaza:true},...extra});
 const inputFor=(population,extra={})=>({version:1,recipe:recipeFor(population,extra)});
+// The undivided settlement fill. Tests of a complete street graph and old
+// single-chunk saves need the planner output before it is cut into wards.
+const wholeTown=async input=>{
+ const p=plan.planCity(input);
+ assert.ok(!p.layout);
+ return city.assembleCity(p,[await fill.fillDistrictBytes(p.districts[0])]);
+};
 const out=value=>console.log(JSON.stringify(value));
 """
 

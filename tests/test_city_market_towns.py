@@ -16,7 +16,7 @@ const look=async(population,settlement,extra={})=>{
   return {long:e[0]/Math.max(1,e[Math.min(2,e.length-1)]),cls:l.frontage?.street.cls||0};
  });
  const market=plan.blocks.find(b=>b.ward==='market');
- const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
+ const g=await wholeTown({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
  const kinds=chunk.enums['buildings.kind'],count={};
  for(let i=0;i<chunk.buildings.count;i++){const k=kinds[chunk.buildings.kind[i]];count[k]=(count[k]||0)+1;}
  return {strips:strips.length,long:strips.filter(s=>s.long>=2.5).length,high:strips.filter(s=>s.cls>=4).length,
@@ -66,7 +66,7 @@ def test_every_road_into_a_river_town_runs_on_to_the_sheets_edge():
     result = run("""
 const recipe=recipeFor(1500,{seed:11,waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:100,riverWidthM:14}});
 Object.assign(recipe.settlement,{walls:false,roadBearings:[20,200,110]});
-const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
+const g=await wholeTown({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
 const [ex,ey,ew,eh]=g.header.frame.extent,roles=chunk.enums['streets.role'];
 // The bearing (degrees from north) of each road in that ends at the sheet's edge.
 const out_=[];
@@ -87,7 +87,7 @@ def test_a_ports_sheet_is_laid_round_the_town_not_round_the_planners_roads_in():
     result = run("""
 const recipe=recipeFor(6000,{seed:71,waterSystem:{version:1,basis:'authored',surface:'coast',bearingDeg:110}});
 Object.assign(recipe.settlement,{port:true,roadBearings:[200,290,340]});
-const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
+const g=await wholeTown({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
 let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
 for(let i=0;i<chunk.blocks.count;i++)for(const [x,y] of doc.ringOf(chunk,'blocks',i)){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
 out({sheet:g.header.frame.extent,town:[x1-x0,y1-y0],middle:(x0+x1)/2});
@@ -106,7 +106,7 @@ def test_a_town_whose_plan_kept_none_of_its_roads_has_them_on_its_own_bearings()
     result = run("""
 const recipe=recipeFor(3000,{seed:72,waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:80,riverWidthM:24}});
 Object.assign(recipe.settlement,{roadBearings:[0,180,90]});
-const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
+const g=await wholeTown({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
 const [ex,ey,ew,eh]=g.header.frame.extent,roles=chunk.enums['streets.role'],out_=[];
 for(let i=0;i<chunk.streets.count;i++){
  if(roles[chunk.streets.role[i]]!=='approach')continue;
@@ -143,7 +143,7 @@ const rows=[];
 for(const [population,seed,port] of [[2000,78,false],[3000,79,true]]){
  const recipe=recipeFor(population,{seed,waterSystem:{version:1,basis:'authored',surface:'coast',shoreForm:'island',bearingDeg:30}});
  Object.assign(recipe.settlement,{port,roadBearings:[210]});
- const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
+ const g=await wholeTown({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
  const view=tiles.loadDocView(g.header,{terrain:{height:g.terrainFiles.height,water:g.terrainFiles.water},chunks:Object.fromEntries(g.chunks)});
  const sea=view.field.water.filter(w=>w.kind==='sea');
  const streets=[];for(let i=0;i<chunk.streets.count;i++)streets.push(doc.ringOf(chunk,'streets',i));
@@ -183,7 +183,7 @@ const rows=[];
 for(let seed=74;seed<=86;seed++)for(const [population,port] of [[3000,true],[2000,false]]){
  const recipe=recipeFor(population,{seed,waterSystem:{version:1,basis:'authored',surface:'coast',shoreForm:'island',bearingDeg:30}});
  Object.assign(recipe.settlement,{port,roadBearings:[210]});
- const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
+ const g=await wholeTown({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
  const view=tiles.loadDocView(g.header,{terrain:{height:g.terrainFiles.height,water:g.terrainFiles.water},chunks:Object.fromEntries(g.chunks)});
  const ring=view.field.water.find(w=>w.kind==='sea').polygon,near=[];
  const streets=[];for(let i=0;i<chunk.streets.count;i++)streets.push(doc.ringOf(chunk,'streets',i));
@@ -210,7 +210,7 @@ for(const [population,seed,settlement] of [
  [1200,72,{roadBearings:[200,290],coastlineGeometry:[[[-3000,-300],[3000,-260],[3000,-3000],[-3000,-3000]]]}]]){
  const recipe=recipeFor(population,{seed});
  Object.assign(recipe.settlement,settlement);
- const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
+ const g=await wholeTown({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
  const shore=settlement.coastlineGeometry[0];
  let gap=Infinity,wet=0;
  for(let i=0;i<chunk.buildings.count;i++){
@@ -244,7 +244,7 @@ for(const [name,population,seed,settlement,reach] of [
  ['island',3000,79,{port:true,coastlineGeometry:isle(-390,-330,410,360)},650]]){
  const recipe=recipeFor(population,{seed});
  Object.assign(recipe.settlement,settlement);
- const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
+ const g=await wholeTown({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
  const houses=[];
  for(let i=0;i<chunk.buildings.count;i++){const r=doc.ringOf(chunk,'buildings',i);houses.push([r.reduce((s,p)=>s+p[0],0)/r.length,r.reduce((s,p)=>s+p[1],0)/r.length]);}
  const rings=settlement.coastlineGeometry;
@@ -301,7 +301,7 @@ def test_a_crossroads_towns_lanes_all_pass_its_houses():
     result = run("""
 const recipe=recipeFor(4000,{seed:203});
 Object.assign(recipe.settlement,{goods:['wool','livestock','grain'],roadBearings:[0,90,180,270]});
-const g=await city.generateCity({version:1,recipe}),ch=doc.decodeChunk(g.chunks.get('d1')),e=ch.enums;
+const g=await wholeTown({version:1,recipe}),ch=doc.decodeChunk(g.chunks.get('d1')),e=ch.enums;
 const rings=[...Array(ch.blocks.count).keys()].map(i=>doc.ringOf(ch,'blocks',i)).concat([...Array(ch.buildings.count).keys()].map(i=>doc.ringOf(ch,'buildings',i)));
 const seg=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);};
 const near=p=>rings.some(r=>r.some((q,j)=>seg(p,q,r[(j+1)%r.length])<=16));
@@ -324,7 +324,7 @@ const rows=[];
 for(const [population,seed,water] of [[6000,71,{surface:'coast',bearingDeg:110}],[3000,79,{surface:'coast',shoreForm:'island',bearingDeg:30}],[5000,91,{surface:'river',bearingDeg:80,riverWidthM:40}]]){
  const recipe=recipeFor(population,{seed,waterSystem:{version:1,basis:'authored',...water}});
  Object.assign(recipe.settlement,{port:true});
- const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1')),[ox,oy]=chunk.origin;
+ const g=await wholeTown({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1')),[ox,oy]=chunk.origin;
  const view=tiles.loadDocView(g.header,{terrain:{height:g.terrainFiles.height,water:g.terrainFiles.water},chunks:Object.fromEntries(g.chunks)});
  const h=works.chunkHarbour(chunk,view.field);
  // Each jetty's long axis, sampled: the share of it over water, and its root.
@@ -352,7 +352,7 @@ const rows=[];
 for(const [name,population,seed,width,bearings,capital] of [['one bank',8000,31,30,[0,90,180,270],true],['both banks',14000,75,30,[10,100,190,280],true]]){
  const recipe=recipeFor(population,{seed,waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:name==='one bank'?100:40,riverWidthM:width}});
  Object.assign(recipe.settlement,{walls:true,capital,roadBearings:bearings});
- const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
+ const g=await wholeTown({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
  const view=tiles.loadDocView(g.header,{terrain:{height:g.terrainFiles.height,water:g.terrainFiles.water},chunks:Object.fromEntries(g.chunks)});
  const wall=g.header.plan.walls.find(w=>w.name==='Town wall'),gates=g.header.plan.walls.filter(w=>w.name==='Bridge gate');
  const blocks=[];for(let i=0;i<chunk.blocks.count;i++)blocks.push(doc.ringOf(chunk,'blocks',i));
@@ -384,7 +384,7 @@ const rows={};
 for(const biome of ['desert','temperate']){
  const recipe=recipeFor(3000,{seed:106});
  Object.assign(recipe.settlement,{biome,temperature:biome==='desert'?28:12});
- const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1')),roofs=chunk.enums['buildings.roof'],kinds=chunk.enums['buildings.kind'];
+ const g=await wholeTown({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1')),roofs=chunk.enums['buildings.roof'],kinds=chunk.enums['buildings.kind'];
  let houses=0,flat=0,churches=0,flatChurches=0;
  for(let i=0;i<chunk.buildings.count;i++){
   const roof=roofs[chunk.buildings.roof[i]],kind=kinds[chunk.buildings.kind[i]];
@@ -413,7 +413,7 @@ def test_six_settlements_walked_in_round_thirteen():
 const tiles=await import('./web/cartovox-city-tiles.js'),labels=await import('./web/cartovox-city-labels.js');
 const plans=await import('./web/cartovox-settlement-plan.js'),districts=await import('./web/cartovox-city-districts.js');
 const geom=await import('./web/cartovox-settlement-geom.js'),works=await import('./web/cartovox-city-art-works.js');
-const make=async(population,seed,settlement,extra={})=>{const recipe=recipeFor(population,{seed,...extra});Object.assign(recipe.settlement,settlement);return city.generateCity({version:1,recipe});};
+const make=async(population,seed,settlement,extra={})=>{const recipe=recipeFor(population,{seed,...extra});Object.assign(recipe.settlement,settlement);return wholeTown({version:1,recipe});};
 const viewOf=g=>tiles.loadDocView(g.header,{terrain:{height:g.terrainFiles.height,water:g.terrainFiles.water},chunks:Object.fromEntries(g.chunks)});
 const hills={version:1,design:{forest_fraction:.5,farm_fraction:.2,orientation_rad:0},evidence:{regional_relief_m:900,uphill_angle_rad:1.2}};
 // The mountain town: its sheet's middle stands well above its edge.
@@ -554,7 +554,7 @@ def test_the_recipes_wells_and_springs_are_each_drawn_where_they_belong():
     result = run("""
 const recipe={version:1,engine:'auto',seed:7,layout:'hilltop',settlement:{name:'Testford',population:5000},
  waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:40,springCount:3,wellCount:12}};
-const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
+const g=await wholeTown({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
 const kinds=chunk.enums['props.kind'],[ox,oy]=chunk.origin,wells=[],springs=[];
 for(let i=0;i<chunk.props.count;i++){
  const p=[chunk.props.coords[2*i]+ox,chunk.props.coords[2*i+1]+oy],k=kinds[chunk.props.kind[i]];
@@ -605,7 +605,7 @@ def test_a_town_has_a_well_in_its_market_and_an_oasis_town_its_pool():
 const props=async(settlement,extra={})=>{
  const recipe=recipeFor(4000,{seed:31,...extra});
  Object.assign(recipe.settlement,{walls:true},settlement);
- const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
+ const g=await wholeTown({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1'));
  const kinds=chunk.enums['props.kind'],out_=[];
  for(let i=0;i<(chunk.props?.count||0);i++)if(kinds[chunk.props.kind[i]]!=='tree')out_.push([kinds[chunk.props.kind[i]],chunk.props.size?.[i]]);
  return out_;

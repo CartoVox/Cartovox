@@ -11,12 +11,12 @@ pytestmark = pytest.mark.e2e
 
 # A plot holding one house, wide enough to cut: its id, middle and width (frame metres).
 FIND_PLOT = """async()=>{const d=await import('/cartovox-city-doc.js');const doc=window.CartoVoxCityBuilder.state.doc;
- const c=d.decodeChunk(doc.chunks.get('d1'));
+ for(const [district,bytes] of doc.chunks){const c=d.decodeChunk(bytes);
  const area=r=>{let a=0;for(let i=0;i<r.length;i++){const p=r[i],q=r[(i+1)%r.length];a+=p[0]*q[1]-q[0]*p[1];}return Math.abs(a/2);};
  for(let i=0;i<c.lots.count;i++){let n=0;for(let b=0;b<c.buildings.count;b++)if(c.buildings.lot[b]===i)n++;const r=d.ringOf(c,'lots',i);
   if(n===1&&area(r)>250){const xs=r.map(p=>p[0]),ys=r.map(p=>p[1]);
-   return {id:`d1:lot:${c.lots.serial[i]}`,c:[(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...ys)+Math.max(...ys))/2],w:Math.max(...xs)-Math.min(...xs)};}}
- return null;}"""
+   return {id:`${district}:lot:${c.lots.serial[i]}`,c:[(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...ys)+Math.max(...ys))/2],w:Math.max(...xs)-Math.min(...xs)};}}
+ }return null;}"""
 
 
 @pytest.mark.viewports('desktop', 'laptop', reason='drawing a line on the map')

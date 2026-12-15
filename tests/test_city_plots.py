@@ -8,15 +8,16 @@ const plots=await import('./web/cartovox-city-plots.js');
 const {CityHistory}=await import('./web/city-history.js');
 let base=await city.generateCity(inputFor(3000));
 base={...base,names:ed.namesTable(base.names)};
-const c=doc.decodeChunk(base.chunks.get('d1'));
+const district=base.header.plan.districts[0].id;
+const c=doc.decodeChunk(base.chunks.get(district));
 const area=r=>Math.abs(plots.ringArea(r));
 let k=-1;
 for(let i=0;i<c.lots.count&&k<0;i++){let n=0;for(let b=0;b<c.buildings.count;b++)if(c.buildings.lot[b]===i)n++;if(n===1&&area(doc.ringOf(c,'lots',i))>150)k=i;}
-const ring=doc.ringOf(c,'lots',k),lot=doc.featureId('d1','lots',c.lots.serial[k]);
+const ring=doc.ringOf(c,'lots',k),lot=doc.featureId(district,'lots',c.lots.serial[k]);
 const xs=ring.map(p=>p[0]),ys=ring.map(p=>p[1]),cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2,w=Math.max(...xs)-Math.min(...xs)+20;
 const editor=new ed.CityEditor({history:new CityHistory()});
 editor.open(base);
-const chunk=()=>doc.decodeChunk(editor.doc.chunks.get('d1'));
+const chunk=()=>doc.decodeChunk(editor.doc.chunks.get(district));
 const same=(a,b)=>JSON.stringify(a.header)===JSON.stringify(b.header)&&[...a.chunks.keys()].every(id=>a.chunks.get(id).length===b.chunks.get(id).length&&a.chunks.get(id).every((v,i)=>v===b.chunks.get(id)[i]));
 """
 
@@ -32,7 +33,7 @@ await editor.run({type:'plot.edit',edit:{type:'merge-lots',id:lot,with:made}},'j
 const m=chunk(),joined=area(doc.ringOf(m,'lots',m.lots.serial.indexOf(c.lots.serial[k])));
 await editor.undo();await editor.undo();
 out({lots:[c.lots.count,s.lots.count,m.lots.count],before,halves,joined,people,target:base.header.population.placed,back:same(editor.doc,base),
- others:[...base.chunks.keys()].filter(id=>id!=='d1').length});
+ others:[...base.chunks.keys()].filter(id=>id!==district).length});
 """)
     assert result['lots'][1] == result['lots'][0] + 1 and result['lots'][2] == result['lots'][0]
     assert abs(result['halves'] - result['before']) < 0.5 and abs(result['joined'] - result['before']) < 0.5
@@ -46,7 +47,7 @@ const grown=ring.map(p=>[p[0]+(p[0]-cx)*.1,p[1]+(p[1]-cy)*.1]);
 await editor.run({type:'plot.edit',edit:{type:'reshape-lot',id:lot,ring:grown}},'reshape');
 const r=chunk(),reshaped=area(doc.ringOf(r,'lots',r.lots.serial.indexOf(c.lots.serial[k])));
 const house=[...Array(r.buildings.count).keys()].find(i=>r.enums['buildings.kind'][r.buildings.kind[i]]==='house');
-const id=doc.featureId('d1','buildings',r.buildings.serial[house]);
+const id=doc.featureId(district,'buildings',r.buildings.serial[house]);
 const people0=editor.doc.header.population.placed;
 await editor.run({type:'plot.edit',edit:{type:'delete-building',id}},'pull down');
 const people1=editor.doc.header.population.placed;

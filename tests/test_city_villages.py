@@ -11,7 +11,7 @@ const veg=await import('./web/cartovox-city-art-vegetation.js');
 const village=async(population,settlement,extra={})=>{
  const input=inputFor(population,extra);
  Object.assign(input.recipe.settlement,{walls:false},settlement);
- return city.generateCity(input);
+ return wholeTown(input);
 };
 const look=async(population,settlement,extra)=>{
  const g=await village(population,settlement,extra),chunk=doc.decodeChunk(g.chunks.get('d1'));
@@ -55,7 +55,7 @@ const look=async(population,bearings,seed=42)=>{
  const input=inputFor(population);
  input.recipe.seed=seed;
  Object.assign(input.recipe.settlement,{walls:false,roadBearings:bearings});
- const g=await city.generateCity(input),chunk=doc.decodeChunk(g.chunks.get('d1'));
+ const g=await wholeTown(input),chunk=doc.decodeChunk(g.chunks.get('d1'));
  const kinds=chunk.enums['buildings.kind'],wards=chunk.enums['blocks.ward'],roles=chunk.enums['streets.role'];
  const rings=[],count={};
  for(let i=0;i<chunk.buildings.count;i++){const k=kinds[chunk.buildings.kind[i]];count[k]=(count[k]||0)+1;if(k==='house')rings.push(doc.ringOf(chunk,'buildings',i));}
@@ -127,7 +127,7 @@ const labels=await import('./web/cartovox-city-labels.js');
 const look=async seat=>{
  const input=inputFor(300,seat?{worldContext:{version:1,design:{forest_fraction:.2,farm_fraction:.6},faith_seat:{faith:'The Lantern',seat:'Holyford',distance_km:12}}}:{});
  Object.assign(input.recipe.settlement,{walls:false,roadBearings:[0,180]});
- const g=await city.generateCity(input),chunk=doc.decodeChunk(g.chunks.get('d1'));
+ const g=await wholeTown(input),chunk=doc.decodeChunk(g.chunks.get('d1'));
  const kinds=chunk.enums['buildings.kind'],count={};
  for(let i=0;i<chunk.buildings.count;i++){const k=kinds[chunk.buildings.kind[i]];count[k]=(count[k]||0)+1;}
  const view=tiles.loadDocView(g.header,{terrain:{height:g.terrainFiles.height,water:g.terrainFiles.water},chunks:Object.fromEntries(g.chunks)});
@@ -163,7 +163,7 @@ def test_a_villages_roads_run_to_the_sheets_edge_and_a_dry_village_has_its_well(
 const look=async(settlement)=>{
  const input=inputFor(250);
  Object.assign(input.recipe.settlement,{walls:false,roadBearings:[30,210]},settlement);
- const g=await city.generateCity(input),chunk=doc.decodeChunk(g.chunks.get('d1'));
+ const g=await wholeTown(input),chunk=doc.decodeChunk(g.chunks.get('d1'));
  const [ex,ey,ew,eh]=g.header.frame.extent,roles=chunk.enums['streets.role'],props=chunk.enums['props.kind'];
  // How near the sheet's edge each road in ends.
  const gaps=[];
@@ -189,7 +189,7 @@ const works=await import('./web/cartovox-city-art-works.js');
 const look=async(population,surface,bearings,extra={})=>{
  const input=inputFor(population,{waterSystem:{version:1,basis:'authored',surface,bearingDeg:90},...extra});
  Object.assign(input.recipe.settlement,{walls:false,roadBearings:bearings});
- const g=await city.generateCity(input),chunk=doc.decodeChunk(g.chunks.get('d1'));
+ const g=await wholeTown(input),chunk=doc.decodeChunk(g.chunks.get('d1'));
  const field=terrain.fieldFromDocument(g.header.terrain,g.terrainFiles.height,g.terrainFiles.water);
  const rings=field.water.filter(w=>w.polygon).map(w=>w.polygon);
  const seg=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);};
@@ -295,7 +295,7 @@ out({walls:fort.header.plan.walls.map(w=>({name:w.name,width:w.width_m,towers:w.
 
 def test_a_delta_villages_bridge_leads_on_and_no_empty_wharf_is_drawn():
     result = run("""
-const g=await city.generateCity({version:1,recipe:{version:1,engine:'auto',seed:71,settlement:{name:'Fenmouth',population:400},
+const g=await wholeTown({version:1,recipe:{version:1,engine:'auto',seed:71,settlement:{name:'Fenmouth',population:400},
  waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:20,riverWidthM:30,riverForm:'anastomosing',floodplainWidthM:900}}});
 const chunk=doc.decodeChunk(g.chunks.get('d1')),[ox,oy]=chunk.origin,roles=chunk.enums['streets.role'];
 const line=(t,k)=>{const r=[];for(let v=t.offsets[k];v<t.offsets[k+1];v++)r.push([t.coords[2*v]+ox,t.coords[2*v+1]+oy]);return r;};
@@ -325,7 +325,7 @@ out({empty:Math.round(empty),bridges,road,placed:g.header.population.placed});
 def test_a_mining_village_has_its_smithy():
     result = run("""
 const wards=async goods=>{
- const g=await city.generateCity({version:1,recipe:{version:1,engine:'auto',seed:44,settlement:{name:'Silverdelve',population:600,goods,elevation:1500,temperature:6,biome:'mountain',roadBearings:[200]}}});
+ const g=await wholeTown({version:1,recipe:{version:1,engine:'auto',seed:44,settlement:{name:'Silverdelve',population:600,goods,elevation:1500,temperature:6,biome:'mountain',roadBearings:[200]}}});
  const chunk=doc.decodeChunk(g.chunks.get('d1')),names=chunk.enums['blocks.ward'],out_={};
  for(let i=0;i<chunk.blocks.count;i++){const w=names[chunk.blocks.ward[i]];out_[w]=(out_[w]||0)+1;}
  return {wards:out_,placed:g.header.population.placed};

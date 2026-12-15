@@ -200,18 +200,20 @@ ROADS = """
 const D=await import('./web/cartovox-city-doc.js');
 const ed=await import('./web/city-editor.js');
 const roads=g=>{
- const [ex,ey,ew,eh]=g.header.frame.extent,out=[];
+ const [ex,ey,ew,eh]=g.header.frame.extent,out=[],mains=[],approaches=[];
  for(const d of g.header.plan.districts){
   const c=D.decodeChunk(g.chunks.get(d.id)),roles=c.enums['streets.role'];
-  const mains=[];
   for(let i=0;i<c.streets.count;i++)if(roles[c.streets.role[i]]==='main')mains.push(D.ringOf(c,'streets',i));
   for(let i=0;i<c.streets.count;i++){
    if(roles[c.streets.role[i]]!=='approach')continue;
-   const r=D.ringOf(c,'streets',i),ends=[r[0],r.at(-1)];
+   approaches.push(D.ringOf(c,'streets',i));
+  }
+ }
+ for(const r of approaches){
+   const ends=[r[0],r.at(-1)];
    const gap=Math.min(...ends.map(([x,y])=>Math.min(x-ex,ex+ew-x,y-ey,ey+eh-y)));
    const joins=mains.some(m=>m.some(p=>ends.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<1)));
    out.push({gap:Math.round(gap),joins});
-  }
  }
  return out;
 };

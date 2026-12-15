@@ -71,7 +71,7 @@ out({count:shanties.length,
 
 def test_as_grown_is_unchanged_and_has_no_wealth_field_or_shanties():
     result = run("""
-const made=await city.generateCity({version:1,recipe:recipeFor(3000,{})});
+const made=await wholeTown({version:1,recipe:recipeFor(3000,{})});
 const enc=new TextEncoder();let h=0x811c9dc5;
 const add=bytes=>{h=parseInt(plan.bytesHash(bytes,h),16);};
 add(enc.encode(JSON.stringify(made.header)));
@@ -104,7 +104,7 @@ const enc=new TextEncoder();
 const hashDoc=made=>{let h=0x811c9dc5;const add=bytes=>{h=parseInt(plan.bytesHash(bytes,h),16);};add(enc.encode(JSON.stringify(made.header)));for(const raw of made.chunks.values())add(raw);add(new Uint8Array(made.terrainFiles.height.buffer,made.terrainFiles.height.byteOffset,made.terrainFiles.height.byteLength));add(enc.encode(JSON.stringify(made.terrainFiles.water)));add(enc.encode(JSON.stringify(made.names||null)));return h.toString(16).padStart(8,'0');};
 const rows=[];
 for(const seed of [3,17,42,991,20260914]){
- const made=await city.generateCity({version:1,recipe:{version:1,engine:'auto',seed,settlement:{name:'Proofford',population:3000,temple:true,plaza:true}}});
+ const made=await wholeTown({version:1,recipe:{version:1,engine:'auto',seed,settlement:{name:'Proofford',population:3000,temple:true,plaza:true}}});
  rows.push({seed,hash:hashDoc(made)});
 }
 out(rows);

@@ -27,12 +27,12 @@ def test_the_city_reads_as_settlement_features_and_a_valid_scene_source():
 const town=await river(4000),box=extentBox(town.header);
 const features=sheet.cityFeatures(town,box,{fields:true});
 const kinds={};for(const f of features)kinds[f.properties.kind]=(kinds[f.properties.kind]||0)+1;
-const d1=town.header.plan.districts[0];
+const first=cls=>[...town.chunks].some(([id,bytes])=>doc.decodeChunk(bytes)[cls].serial.includes(0)&&ids.has(doc.featureId(id,cls,0)));
 // Every building and street of the chunk, by its own id.
 const ids=new Set(features.map(f=>f.id));
 const source=sheet.settlementSource(town,box,{city:{city_id:'city_'+'0'.repeat(32),viewport:{centre:[0,0],mpp:1}}});
-out({kinds,buildings:d1.counts.buildings,unique:ids.size===features.length,
- hasFirst:ids.has(`${d1.id}:building:0`)&&ids.has(`${d1.id}:street:0`),source,
+out({kinds,buildings:town.header.stats.buildings,unique:ids.size===features.length,
+ hasFirst:first('buildings')&&first('streets'),source,
  limited:(()=>{try{sheet.cityFeatures(town,box,{limit:10});return false;}catch(e){return !!e.tooMuch;}})()});
 """)
     kinds = result['kinds']

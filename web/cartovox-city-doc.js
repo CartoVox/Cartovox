@@ -124,6 +124,53 @@ export function ringOf(chunk,cls,i){
  return out;
 }
 
+// Copy variable-width records without decoding and repacking the coordinates.
+// A ward shares the original origin, so even the low bits of a roof stay put.
+function spans(rows,data,offsets,width){
+ const index=new Uint32Array(rows.length+1);
+ for(let i=0;i<rows.length;i++)index[i+1]=index[i]+offsets[rows[i]+1]-offsets[rows[i]];
+ const values=new data.constructor(index[rows.length]*width);
+ for(let i=0;i<rows.length;i++){
+  const a=offsets[rows[i]]*width,b=offsets[rows[i]+1]*width;
+  for(let k=a,j=index[i]*width;k<b;k++)values[j++]=data[k];
+ }
+ return [index,values];
+}
+
+/** Select rows of a chunk, preserving serials, optional columns and parent links. */
+export function selectChunk(source,district,rows){
+ const chunk={...source,district,next_serial:{...source.next_serial},extra:[]};
+ const byRow=(array,which,width=1)=>{
+  const out=new array.constructor(which.length*width);
+  for(let i=0;i<which.length;i++)for(let j=0;j<width;j++)out[i*width+j]=array[which[i]*width+j];
+  return out;
+ };
+ for(const cls of CLASS_ORDER){
+  const t=source[cls],which=rows[cls],out=chunk[cls]={count:which.length};
+  if(t.offsets)[out.offsets,out.coords]=spans(which,t.coords,t.offsets,2);
+  if(t.ranges)[out.range_offsets,out.ranges]=spans(which,t.ranges,t.range_offsets,4);
+  for(const [key] of CLASSES[cls].columns)if(!out[key])out[key]=byRow(t[key],which,key==='coords'?2:1);
+ }
+ for(const [parent,child,key] of [['blocks','lots','block'],['lots','buildings','lot']]){
+  const indices=new Uint32Array(source[parent].count).fill(NONE);
+  rows[parent].forEach((i,j)=>{indices[i]=j;});
+  const links=chunk[child][key];
+  for(let i=0;i<links.length;i++)links[i]=indices[links[i]]??NONE;
+ }
+ const holes=source.extra.find(([key])=>key==='buildings.hole_offsets');
+ if(holes){
+  const coords=source.extra.find(([key])=>key==='buildings.hole_coords');
+  const [offsets,points]=spans(rows.buildings,coords[2],holes[2],2);
+  chunk.extra.push([holes[0],holes[1],offsets],[coords[0],coords[1],points]);
+ }
+ for(const [key,type,data] of source.extra){
+  if(key==='buildings.hole_offsets'||key==='buildings.hole_coords')continue;
+  const cls=key.split('.')[0];
+  chunk.extra.push([key,type,rows[cls]&&data.length===source[cls].count?byRow(data,rows[cls]):data]);
+ }
+ return chunk;
+}
+
 /** The number of features a chunk carries, every class together. */
 export function chunkFeatureCount(chunk){
  return CLASS_ORDER.reduce((n,cls)=>n+chunk[cls].count,0);

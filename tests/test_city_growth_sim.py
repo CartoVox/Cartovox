@@ -149,13 +149,16 @@ const a=await city.generateCity({version:1,recipe:dated(5000)}),b=await city.gen
 const plain=await city.generateCity({version:1,recipe:recipeFor(5000,{seed:11,waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:30,riverWidthM:25}})});
 const g=a.header.plan.growth,G=g.grid,stage=decodeCells(g.cells,G.cols*G.rows);
 // The buildings each stage holds, by the cell their middle stands in.
-const c=doc.decodeChunk(a.chunks.get('d1')),[ox,oy]=c.origin,u=c.buildings,per=g.stages.map(()=>0);let outside=0;
+const per=g.stages.map(()=>0);let outside=0;
+for(const bytes of a.chunks.values()){
+const c=doc.decodeChunk(bytes),[ox,oy]=c.origin,u=c.buildings;
 for(let i=0;i<u.count;i++){
  let x=0,y=0,k=0;for(let v=u.offsets[i];v<u.offsets[i+1];v++){x+=u.coords[2*v]+ox;y+=u.coords[2*v+1]+oy;k++;}
  const cc=Math.floor((x/k-G.origin[0])/G.cell_m),rr=Math.floor((y/k-G.origin[1])/G.cell_m),s=stage[rr*G.cols+cc];
  if(s>=0)per[s]++;else outside++;
 }
-out({stages:g.stages.map(s=>s.name),kind:g.nucleus.kind,per,outside,total:u.count,
+}
+out({stages:g.stages.map(s=>s.name),kind:g.nucleus.kind,per,outside,total:a.header.stats.buildings,
  same:JSON.stringify(g)===JSON.stringify(b.header.plan.growth),plain:plain.header.plan.growth??null,
  fabric:a.header.plan.districts[0].sha256===plain.header.plan.districts[0].sha256});
 """, timeout=300)

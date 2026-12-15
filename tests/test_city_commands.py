@@ -308,7 +308,7 @@ def test_locked_streets_and_buildings_keep_their_place_and_ids_through_a_replan(
     result = run(SETUP + LOCKS + """
 const bounded=await lockAndRegenerate(base,biggest.id);
 const town=await city.generateCity(inputFor(20000));
-const whole=await lockAndRegenerate(town,'d1');
+const whole=await lockAndRegenerate(town,town.header.plan.districts[0].id);
 // A lock alone does not make the district stale: an edit elsewhere keeps its chunk.
 const lockedBase={...base,header:{...base.header,author:{locks:[`${biggest.id}:building:3`]}}};
 const elsewhere=await commands.apply(lockedBase,{type:'set-pattern',district:base.header.plan.districts.find(d=>d.type!=='network'&&d.id!==biggest.id).id,pattern:'grid'});
@@ -319,8 +319,7 @@ out({bounded,whole,untouched:!elsewhere.patch.districts.includes(biggest.id)});
         assert row['changed'] and row['others'], row
         assert row['kept'] and row['clashes'] == 0 and row['unique'] and row['next'], row
     assert result['untouched']
-    # Regenerating a town planned whole regenerates it whole: it does not become a city of districts.
-    assert result['whole']['districts'] == 1
+    assert 3 <= result['whole']['districts'] <= 12
 
 
 CANYON = """

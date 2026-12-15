@@ -11,7 +11,7 @@ from world import city_document
 def test_a_chunk_round_trips_byte_for_byte_and_through_gzip():
     result = run("""
 const generated=await city.generateCity(inputFor(5000));
-const raw=generated.chunks.get('d1');
+const raw=generated.chunks.get(generated.header.plan.districts[0].id);
 const decoded=doc.decodeChunk(raw);
 const again=doc.encodeChunk(decoded);
 assert.deepEqual([...again],[...raw]);
@@ -28,7 +28,7 @@ assert.deepEqual([...doc.encodeChunk(doc.decodeChunk(widened))],[...widened]);
 const bad=raw.slice();bad[0]=0;
 assert.throws(()=>doc.decodeChunk(bad),/not a CartoVox city chunk/);
 assert.throws(()=>doc.decodeChunk(raw.slice(0,raw.length-8)),/runs past|no column/);
-out({buildings:decoded.buildings.count,bytes:raw.length});
+out({buildings:generated.header.stats.buildings,bytes:raw.length});
 """)
     assert result['buildings'] > 400
 
@@ -36,20 +36,24 @@ out({buildings:decoded.buildings.count,bytes:raw.length});
 def test_every_feature_has_a_stable_unique_id():
     result = run("""
 const generated=await city.generateCity(inputFor(5000));
-const chunk=doc.decodeChunk(generated.chunks.get('d1'));
 const ids=new Set();
+let features=0;
+for(const [district,bytes] of generated.chunks){
+const chunk=doc.decodeChunk(bytes);
+features+=doc.chunkFeatureCount(chunk);
 for(const cls of doc.CLASS_ORDER){
  const t=chunk[cls];
- assert.equal(chunk.next_serial[cls],t.count);
+ assert.ok([...t.serial].every(n=>n<chunk.next_serial[cls]));
  for(let i=0;i<t.count;i++){
-  const id=doc.featureId('d1',cls,t.serial[i]);
-  assert.deepEqual(doc.parseFeatureId(id),{district:'d1',cls,serial:t.serial[i]});
+  const id=doc.featureId(district,cls,t.serial[i]);
+  assert.deepEqual(doc.parseFeatureId(id),{district,cls,serial:t.serial[i]});
   ids.add(id);
  }
 }
+}
 assert.equal(doc.parseFeatureId('d1:house:3'),null);
 assert.throws(()=>doc.featureId('d1','houses',1));
-out({ids:ids.size,features:doc.chunkFeatureCount(chunk),sample:doc.featureId('d1','buildings',7)});
+out({ids:ids.size,features,sample:doc.featureId('d1','buildings',7)});
 """)
     assert result['ids'] == result['features']
     assert result['sample'] == 'd1:building:7'
@@ -103,12 +107,13 @@ out({same:a.header.plan.districts[0].sha256===b.header.plan.districts[0].sha256,
 def test_python_reads_what_the_engine_writes(tmp_path):
     result = run("""
 const generated=await city.generateCity(inputFor(5000));
-out({header:generated.header,chunk:doc.toBase64(generated.chunks.get('d1'))});
+out({header:generated.header,chunks:[...generated.chunks.values()].map(doc.toBase64)});
 """)
     header = city_document.validate_header(result['header'])
-    raw = base64.b64decode(result['chunk'])
-    head = city_document.check_chunk(raw, header['plan']['districts'][0])
-    assert head['counts']['buildings'] == header['stats']['buildings']
+    chunks = [base64.b64decode(c) for c in result['chunks']]
+    heads = [city_document.check_chunk(c, d) for c, d in zip(chunks, header['plan']['districts'], strict=True)]
+    assert sum(h['counts']['buildings'] for h in heads) == header['stats']['buildings']
+    raw = chunks[0]
     # A chunk that is not its district's is refused.
     with pytest.raises(ValueError, match='not the one its district records'):
         city_document.check_chunk(raw, {**header['plan']['districts'][0], 'sha256': '0' * 64})
