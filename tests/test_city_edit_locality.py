@@ -214,3 +214,24 @@ assert.deepEqual(housed.patch.districts,[b.id]);
 assert.equal(housed.doc.header.plan.districts.find(d=>d.id===b.id).people_extra,15);
 out({});
 """)
+
+
+def test_painting_a_water_stroke_only_replans_touched_wards_and_undo_restores_the_ground():
+    run("""
+const editor=await import('./web/city-editor.js');
+for(const population of [8000,30000]){
+ const base=await city.generateCity(inputFor(population));
+ const ward=base.header.plan.districts.filter(d=>d.type!=='network'&&d.counts.buildings>=5).at(-1);
+ const [x,y]=doc.buildingPlace(doc.decodeChunk(base.chunks.get(ward.id)),4).at;
+ const item={op:'stroke',id:'t1',line:[[x,y],[x+30,y]],brush:'water',radius:25,strength:.5,hardness:.5,seed:42};
+ const result=await editor.applyCommand(base,{type:'intent.add',collection:'terrainEdits',item});
+ assert.ok(result.doc.terrain.isWet([x,y]));
+ assert.ok(result.patch.districts.length>0&&result.patch.districts.length<base.chunks.size);
+ for(const [id,bytes] of base.chunks)if(!result.patch.districts.includes(id))assert.deepEqual(result.doc.chunks.get(id),bytes);
+ const undo=await editor.applyCommand(result.doc,result.inverse);
+ assert.deepEqual(undo.doc.terrainFiles.height,base.terrainFiles.height);
+ assert.deepEqual(undo.doc.terrainFiles.water,base.terrainFiles.water);
+ assert.deepEqual(undo.doc.header.plan,base.header.plan);
+}
+out({});
+""")

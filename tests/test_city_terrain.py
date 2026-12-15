@@ -437,3 +437,71 @@ out({parts:parts.length,signs:parts.map(p=>Math.sign(area(p))),sum:parts.reduce(
     assert result['parts'] == 2 and result['signs'][0] == -result['signs'][1]
     assert abs(result['sum'] - result['whole']) < 1
     assert result['plain'] and result['cached']
+
+
+def test_a_painted_stroke_is_compact_and_independent_of_pointer_frequency():
+    run(WATER + """
+const slow=edit.groundStroke([0,0],30);
+for(let i=0;i<1990;i++)slow.move([i,0]);
+const quick=edit.groundStroke([0,0],30);
+const line=slow.finish([1990,0]);
+assert.deepEqual(line,quick.finish([1990,0]));
+assert.equal(line.length,200);
+const e={id:'t1',op:'stroke',brush:'raise',seed:42,line,radius:30,strength:.8,hardness:.3,coastLock:true};
+assert.ok(JSON.stringify(e).length<4096);
+assert.deepEqual(edit.editBounds(e),[-30,-30,2020,30]);
+const f=terrain.flatField({extent:[-100,-100,2200,200],cellM:5});
+const painted=edit.applyTerrainEdits(f,[e]);
+assert.deepEqual(painted.height,edit.applyTerrainEdits(f,[{...e,line:[...line,...line.slice().reverse()]}]).height);
+assert.ok(painted.heightAt([900,0])>0);
+assert.equal(painted.heightAt([900,40]),0);
+assert.equal(f.heightAt([900,0]),0);
+out({});
+""")
+
+
+def test_town_brush_effects_and_coast_lock():
+    run(WATER + """
+const f=terrain.flatField({extent:[-200,-200,400,400],cellM:5,heightM:2});
+const make=(brush,extra={})=>({op:'stroke',line:[[-90,0],[90,0]],brush,
+ seed:71,radius:32,strength:.8,hardness:.5,coastLock:true,...extra});
+const paint=(brush,field=f,extra={})=>edit.applyTerrainEdits(field,[make(brush,extra)]);
+const height=field=>field.heightAt([0,0]);
+assert.ok(height(paint('raise'))>2&&height(paint('lower'))<2);
+const rough=paint('roughen');
+const variance=g=>g.height.reduce((s,h)=>s+(h-20)**2,0);
+assert.ok(variance(rough)>0&&variance(paint('smooth',rough))<variance(rough));
+const bump=edit.applyTerrainEdits(f,[{op:'raise',centre:[0,0],amount_m:20,radius:40}]);
+assert.ok(height(paint('flatten',bump))<height(bump));
+assert.ok(paint('water').isWet([0,0]));
+assert.ok(paint('river').isWet([0,0]));
+const bridge=paint('land',paint('river'),{line:[[0,-45],[0,45]],radius:15});
+assert.ok(!bridge.isWet([0,0])&&bridge.isWet([55,0]));
+assert.ok(!paint('land',paint('water')).isWet([0,0]));
+const coast=edit.applyTerrainEdits(f,[{op:'water',kind:'sea',polygon:[[0,-200],[200,-200],[200,200],[0,200]]}]);
+assert.ok(paint('land',coast).isWet([60,0]));
+assert.ok(!paint('land',coast,{coastLock:false}).isWet([60,0]));
+assert.equal(paint('raise',coast).heightAt([60,0]),coast.heightAt([60,0]));
+out({});
+""")
+
+
+def test_painted_cover_and_sea_materials_reach_the_shared_art_ops():
+    run(WATER + """
+const {paintGround}=await import('./web/cartovox-city-art-ground.js');
+const {site}=await import('./web/cartovox-city-sites.js');
+for(const [brush,sea] of [['forest','ice'],['marsh','lava']]){
+ const base=terrain.flatField({extent:[-500,-500,1000,1000],cellM:5});
+ const terrainEdits=site('coast',{extentM:1000,sea}).terrainEdits;
+ const field=edit.applyTerrainEdits(base,terrainEdits);
+ const draw=()=>paintGround(field,[],'plan','full',[-500,-500,500,500],
+  {header:{intent:{terrainEdits},frame:{extent:[-500,-500,1000,1000]}}});
+ const plain=draw();
+ terrainEdits.push({op:'stroke',brush,radius:60,line:[[-100,-100],[100,-100]],hardness:.5,strength:1,seed:42});
+ const art=draw();
+ assert.ok(art.length>plain.length);
+ assert.ok(art.some(op=>op.legend==='water'&&op.fill));
+ assert.ok(art.some(op=>brush==='forest'?op.source?.points?.length:op.source?.segments?.length));
+}
+out({});
+""")

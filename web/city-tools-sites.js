@@ -40,6 +40,9 @@ export function siteTools(ctx){
  pick.title=title;
  const side=ui.field(t('Sea side'),ui.select(['South','West','North','East'].map(key=>({id:key.toLowerCase(),label:t(key)})),
   prefs.seaSide,v=>{prefs.seaSide=v;},{name:'sea-side'}));
+ const material=ui.field(t('Sea material'),ui.select(['Water','Ice','Lava'].map(k=>({id:k.toLowerCase(),label:t(k)})),
+  prefs.sea||'water',v=>{prefs.sea=v;},{name:'sea-material'}));
+ material.title=t('Change how the sea looks without moving the shore.');
  const track=document.createElement('span');track.className='city-fill-height';
  track.append(ui.range({min:0,max:1,step:.05,value:prefs.roughness,
   label:t('Coast roughness'),onInput:v=>{prefs.roughness=v;}}));
@@ -51,16 +54,16 @@ export function siteTools(ctx){
  const controls=document.createElement('div');controls.className='city-start';
  function update(){
   const coastal=['coast','bay','peninsula','island','archipelago','fjord','delta','cliff-top'].includes(prefs.id);
-  side.hidden=!coastal;
+  side.hidden=material.hidden=!coastal;
   rough.hidden=!coastal&&!['lake','oasis'].includes(prefs.id);
   river.hidden=['river-crossing','river-island','confluence','delta'].includes(prefs.id);
-  controls.replaceChildren(...[side,rough,river].filter(el=>!el.hidden));
+  controls.replaceChildren(...[side,material,rough,river].filter(el=>!el.hidden));
  }
  update();
  const apply=ui.button(local?t('Reshape this city only'):t('Apply site'),async()=>{
   apply.disabled=true;
   try{
-   const options={seaSide:side.hidden?'south':prefs.seaSide,roughness:prefs.roughness,river:!river.hidden&&prefs.river};
+   const options={sea:prefs.sea||'water',seaSide:side.hidden?'south':prefs.seaSide,roughness:prefs.roughness,river:!river.hidden&&prefs.river};
    await ctx.run(siteCommand(editor.doc.header,prefs.id,options),t(labels[prefs.id]));
   }finally{apply.disabled=false;}
  },{title});

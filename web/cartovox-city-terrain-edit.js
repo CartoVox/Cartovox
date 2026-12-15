@@ -26,10 +26,11 @@
  * Presets build the polygons the coast tools offer: islandRing, peninsulaRing.
  */
 import {TerrainField,cleanWaterBody,scanRing} from './cartovox-city-terrain.js';
+import {hash32} from './cartovox-settlement-rng.js';
 import * as Det from './cartovox-settlement-math.js';
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
-export const EDIT_OPS=['land','water','river','canal','raise','lower','ridge','valley','flatten','contour','cliff','heightmap','fill'];
+export const EDIT_OPS=['land','water','river','canal','raise','lower','ridge','valley','flatten','contour','cliff','heightmap','fill','stroke'];
 const STANDING=['sea','lake','pond','salt'];
 const DM=10;
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
@@ -49,6 +50,16 @@ export function cleanTerrainEdit(edit){
  const out={op:edit.op};
  if(edit.id!==undefined){if(typeof edit.id!=='string'||!/^[A-Za-z0-9_.:-]{1,64}$/.test(edit.id))throw Error(t('A terrain edit has a short id.'));out.id=edit.id;}
  switch(edit.op){
+  case 'stroke':
+   if(!BRUSHES.includes(edit.brush))throw Error(t('Choose a terrain brush.'));
+   out.brush=edit.brush;
+   out.line=pointList(edit.line,1,t('A brush'));
+   out.radius=finite(edit.radius,1,500,t('A brush radius'));
+   out.strength=finite(edit.strength,.01,1,t('A strength'));
+   out.hardness=finite(edit.hardness,0,1,t('Hardness'));
+   out.seed=edit.seed>>>0;
+   out.coastLock=!!edit.coastLock;
+   break;
   case 'land':out.polygon=pointList(edit.polygon,3,t('Land'));break;
   case 'water':
    out.polygon=pointList(edit.polygon,3,t('Water'));
@@ -126,7 +137,8 @@ export const EVERYWHERE=[-1e9,-1e9,1e9,1e9];
 export function editBounds(edit,cellM=10){
  if(edit.op==='fill')return [...EVERYWHERE];
  const contourWidth=edit.width_m??cellM*3;
- const pad=edit.op==='cliff'?2*cliffReach(edit,cellM):
+ const pad=edit.op==='stroke'&&edit.brush==='river'?edit.radius+Math.max(edit.strength*24,cellM*2):
+  edit.op==='cliff'?2*cliffReach(edit,cellM):
   edit.op==='river'||edit.op==='canal'?edit.width_m/2+Math.max((edit.depth_m??6)*4,cellM*2):
   edit.op==='contour'?contourWidth/2+(edit.falloff_m??contourWidth*3):
   edit.radius??0;
@@ -415,6 +427,117 @@ function eachCell(field,box,fn){
  for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)fn(r*cols+c,ox+(c+.5)*cellM,oy+(r+.5)*cellM);
 }
 
+// Sampling distance belongs to the sheet, never the screen. Residual
+// distance carries across events, so coalescing a straight drag is neutral.
+export const BRUSHES=['raise','lower','smooth','roughen','flatten','land','water','forest','river','marsh'];
+export function groundStroke(start,radius){
+ const step=Math.max(1,radius/3);
+ const snap=p=>p.map(v=>Math.round(v*10)/10);
+ const line=[snap(start)];
+ let prev=start,remaining=step;
+ function move(p){
+  const dx=p[0]-prev[0],dy=p[1]-prev[1],len=Det.hypot(dx,dy);
+  for(;remaining<=len&&line.length<100000;remaining+=step)
+   line.push(snap([prev[0]+dx*remaining/len,prev[1]+dy*remaining/len]));
+  remaining-=len;prev=p;
+ }
+ return {line,move,finish(p){
+  move(p);
+  const end=snap(p),last=line.at(-1);
+  if(line.length<100000&&(last[0]!==end[0]||last[1]!==end[1]))line.push(end);
+  return line;
+ }};
+}
+
+// One maximum influence per cell. A fast drag, a loop or a pause all
+// raise the ground by the same amount. Rasterise each short segment
+// only inside its reach, including after a vertex has been moved.
+export function strokeMask(field,edit){
+ const [x0,y0,x1,y1]=boxCells(field,editBounds(edit));
+ const cols=x1-x0+1,rows=y1-y0+1;
+ if(cols<=0||rows<=0)return null;
+ const {line,radius,hardness}=edit,{cellM}=field;
+ const origin=[field.origin[0]+x0*cellM,field.origin[1]+y0*cellM];
+ const weights=new Float32Array(cols*rows);
+ const box={cols,rows,origin,cellM};
+ for(let j=0;j<line.length;j++){
+  const [a,b]=line[j],[c,d]=line[j+1]||line[j];
+  const dx=c-a,dy=d-b,len2=dx*dx+dy*dy;
+  eachCell(box,[Math.min(a,c)-radius,Math.min(b,d)-radius,Math.max(a,c)+radius,Math.max(b,d)+radius],(i,x,y)=>{
+   if(weights[i]===1)return;
+   const k=len2?clamp(((x-a)*dx+(y-b)*dy)/len2,0,1):0;
+   const dist=Det.hypot(x-a-dx*k,y-b-dy*k)/radius;
+   if(dist>=1)return;
+   const w=dist<=hardness?1:falloff('smooth',(dist-hardness)/(1-hardness));
+   weights[i]=Math.max(weights[i],w);
+  });
+  if(j+2>=line.length)break;
+ }
+ return {...box,x0,y0,weights};
+}
+
+function paintStroke(ctx,edit,id,water){
+ const {field,h,cellM}=ctx,{brush,radius,strength,hardness,line}=edit;
+ const coast=edit.coastLock?water.filter(b=>b.kind==='sea'&&b.polygon).flatMap(b=>openKeyholes(b.polygon)):[];
+ if(brush==='forest'||brush==='marsh')return water; // drawn by paintGround
+ if(brush==='river'){
+  const width_m=radius*(1+hardness),depth_m=Math.max(.2,6*strength);
+  const drawn=line.length===1?[line[0],[line[0][0]+.1,line[0][1]]]:line;
+  const open=water.filter(b=>b.polygon&&(b.kind==='sea'||b.kind==='lake')).map(b=>b.polygon);
+  const channel=open.length?endAtShore(drawn,open,0):drawn;
+  carveChannel(ctx,channel,width_m,depth_m,false,coast);
+  water.push({id,kind:'river',source:'authored',centreline:channel,width_m,depth_m,navigable:width_m>=8});
+  return water;
+ }
+ const mask=strokeMask(field,edit);
+ if(!mask)return water;
+ const {cols,rows,origin,x0,y0,weights}=mask;
+ if(coast.length){
+  const locked=new Uint8Array(weights.length);
+  for(const ring of coast){
+   const inside=scanRing(ring,cols,rows,...origin,cellM);
+   for(let i=0;i<locked.length;i++)locked[i]^=inside[i];
+  }
+  for(let i=0;i<weights.length;i++)if(locked[i])weights[i]=0;
+ }
+ const index=i=>(y0+Math.floor(i/cols))*field.cols+x0+i%cols;
+ const standing=brush==='land'||brush==='water';
+ const source=brush==='smooth'?new Float32Array(weights.length):null;
+ if(source)for(let i=0;i<source.length;i++)source[i]=h[index(i)];
+ const start=field.cellOf(line[0]);
+ const flat=start?h[start[1]*field.cols+start[0]]:field.heightAt(line[0]);
+ for(let i=0;i<weights.length;i++){
+  const w=weights[i]*strength;
+  if(standing)weights[i]=weights[i]>.25?1:-1;
+  if(!w)continue;
+  const j=index(i);
+  switch(brush){
+   case 'raise':case 'lower':h[j]+=(brush==='raise'?1:-1)*w*radius*.25;break;
+   case 'roughen':h[j]+=w*cellM*(hash32(j^edit.seed)/2147483648-1);break;
+   case 'flatten':h[j]+=(flat-h[j])*w;break;
+   case 'smooth':{
+    const x=i%cols,y=Math.floor(i/cols);
+    let sum=0,n=0;
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+     if(x+dx<0||x+dx>=cols||y+dy<0||y+dy>=rows)continue;
+     sum+=source[i+dy*cols+dx];n++;
+    }
+    h[j]+=(sum/n-h[j])*w;break;
+   }
+   case 'land':if(weights[i]>0)h[j]=Math.max(h[j],Math.max(1,w*6));break;
+   case 'water':if(weights[i]>0)h[j]=Math.min(h[j],flat-w*6);break;
+  }
+ }
+ if(standing){
+  const rings=traceWater(weights,cols,rows,origin,cellM,{tolerance:.2});
+  rings.forEach((polygon,k)=>{
+   if(brush==='land')water=cutWater(ctx,water,polygon,true);
+   else water.push({id:k?id+'.'+k:id,kind:'lake',source:'authored',polygon,level_m:flat});
+  });
+ }
+ return water;
+}
+
 /**
  * The field with `edits` applied in order: a new TerrainField (the given one is not
  * changed). Its provenance gains one row per edit. Water a `land` edit cuts is traced
@@ -429,6 +552,7 @@ export function applyTerrainEdits(field,edits){
  for(const raw of edits){
   const edit=cleanTerrainEdit(raw),id=edit.id??`edit-${++serial}`;
   switch(edit.op){
+   case 'stroke':water=paintStroke(ctx,edit,id,water);break;
    case 'land':{
     water=cutWater(ctx,water,edit.polygon);
     // Ground under the old water comes up to dry land beside it.
@@ -534,7 +658,7 @@ export function applyTerrainEdits(field,edits){
     break;
    }
   }
-  provenance.push({layer:['land','water','fill','river','canal'].includes(edit.op)?'water':'height',source:'authored',op:edit.op,id});
+  provenance.push({layer:['land','water','fill','river','canal'].includes(edit.brush??edit.op)?'water':'height',source:'authored',op:edit.op,id});
  }
  const height=new Int16Array(h.length);
  for(let i=0;i<h.length;i++)height[i]=clamp(Math.round(h[i]*DM),-32768,32767);
@@ -586,11 +710,32 @@ export function endAtShore(line,rings,width){
 }
 
 /** Standing water with `polygon` made dry: each body it touches traced again. */
-function cutWater(ctx,water,polygon){
+function cutWater(ctx,water,polygon,channels=false){
  const {cols,rows,cellM,origin}=ctx,land=scanRing(polygon,cols,rows,origin[0],origin[1],cellM),out=[];
  let lx0=Infinity,ly0=Infinity,lx1=-Infinity,ly1=-Infinity;
  for(const p of polygon){lx0=Math.min(lx0,p[0]);ly0=Math.min(ly0,p[1]);lx1=Math.max(lx1,p[0]);ly1=Math.max(ly1,p[1]);}
  for(const body of water){
+  // A painted land bridge cuts channels as well as standing water.
+  // Rasterise just the channel footprint and keep the untouched line
+  // unless the brush actually intersects it.
+  if(!body.polygon&&channels&&body.centreline){
+   const mask=strokeMask(ctx.field,{line:body.centreline,radius:body.width_m/2,hardness:1});
+   if(mask){
+    const {cols:w,rows:h,x0,y0,weights}=mask;
+    let cut=false;
+    for(let i=0;i<weights.length;i++){
+     const erase=land[(y0+Math.floor(i/w))*cols+x0+i%w];
+     if(erase&&weights[i])cut=true;
+     weights[i]=!erase&&weights[i]?1:-1;
+    }
+    if(cut){
+     const rings=traceWater(weights,w,h,mask.origin,cellM);
+     const {centreline,...rest}=body;
+     rings.forEach((ring,k)=>out.push({...rest,id:k?body.id+'.'+k:body.id,polygon:ring}));
+     continue;
+    }
+   }
+  }
   if(!body.polygon){out.push(body);continue;}
   let bx0=Infinity,by0=Infinity,bx1=-Infinity,by1=-Infinity;
   for(const p of body.polygon){bx0=Math.min(bx0,p[0]);by0=Math.min(by0,p[1]);bx1=Math.max(bx1,p[0]);by1=Math.max(by1,p[1]);}
@@ -616,7 +761,7 @@ function cutWater(ctx,water,polygon){
  * level pounds that step only where the ground beside it does (a canal), the bed a
  * depth below, banks rising at 1 in 2 to meet the ground.
  */
-function carveChannel(ctx,line,width,depth,pounds){
+function carveChannel(ctx,line,width,depth,pounds,locked=null){
  const {field,h,cellM}=ctx,samples=[];
  // Ground levels along the line, every cell.
  const along=[];let s=0;
@@ -640,6 +785,7 @@ function carveChannel(ctx,line,width,depth,pounds){
  const half=width/2,box=[Infinity,Infinity,-Infinity,-Infinity],bank=half+Math.max(depth*4,cellM*2);
  for(const p of line){box[0]=Math.min(box[0],p[0]-bank);box[1]=Math.min(box[1],p[1]-bank);box[2]=Math.max(box[2],p[0]+bank);box[3]=Math.max(box[3],p[1]+bank);}
  eachCell(field,box,(i,x,y)=>{
+  if(locked?.length&&locked.reduce((wet,ring)=>wet!==insideRing([x,y],ring),false))return;
   const {d,seg,along:t}=lineDistance([x,y],line);
   if(d>bank)return;
   const level=levels[seg-1]+(levels[seg]-levels[seg-1])*t;

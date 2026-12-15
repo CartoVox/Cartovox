@@ -10,7 +10,7 @@
 import {LAYERS,styleFor,rgba,mix,lightOf,hash32} from './cartovox-city-art-styles.js';
 import {countryside,fieldRoads,farmingFor,forestFor,villageFor,FADED,fadeEase,washOps} from './cartovox-city-art-vegetation.js';
 import {mineWorkings,mineOps,fairField,fairOps} from './cartovox-city-upland.js';
-import {openKeyholes} from './cartovox-city-terrain-edit.js';
+import {openKeyholes,strokeMask} from './cartovox-city-terrain-edit.js';
 
 /* Styles, by family or id, that draw slopes with hachures as well as shading. */
 const HACHURED=new Set(['engraved','wash','ink','bw','ancient','parchment','classic']);
@@ -306,6 +306,41 @@ export const SHALLOWS=(()=>{
 })();
 const ringArea=ring=>{let s=0;for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];s+=a[0]*b[1]-b[0]*a[1];}return Math.abs(s)/2;};
 
+// CS-5 / G: authored cover belongs under roads and buildings. Scatter on
+// one frame lattice, clipped to this tile plus a crown at its edge, so
+// neighbouring tiles and print sinks agree. Never allocate a world mask.
+function groundMaterials(ops,field,style,box,lod,extra){
+ for(const edit of extra.header?.intent?.terrainEdits||[]){
+  if(edit.op!=='stroke'||!['forest','marsh'].includes(edit.brush))continue;
+  const forest=edit.brush==='forest',cellM=forest?9:7;
+  const origin=box.slice(0,2).map(x=>(Math.floor(x/cellM)-1)*cellM);
+  const grid={origin,cellM,cols:Math.ceil((box[2]-origin[0])/cellM)+1,rows:Math.ceil((box[3]-origin[1])/cellM)+1};
+  const mask=strokeMask(grid,edit);
+  if(!mask)continue;
+  const marks=[];
+  for(let i=0;i<mask.weights.length;i++){
+   const x=mask.origin[0]+i%mask.cols*cellM,y=mask.origin[1]+Math.floor(i/mask.cols)*cellM;
+   const h=hash32(Math.imul(x,65537)^y^edit.seed);
+   if((h>>>16)>=65536*edit.strength*mask.weights[i])continue;
+   const a=x+cellM*(.17+.66*(h&255)/255),b=y+cellM*(.17+.66*((h>>>8)&255)/255);
+   if(!field.cellOf([a,b])||field.isWet([a,b]))continue;
+   if(forest)marks.push(a,b,3+(h%20)/10);
+   else marks.push(a-3,b,a+3,b,a,b,a-1,b-3,a,b,a+2,b-2);
+  }
+  if(!marks.length)continue;
+  if(forest){
+   for(const op of treeOps(style,Float32Array.from(marks),null,lod,extra.light,extra.mpp))ops.push({...op,layer:LAYERS.fields});
+  }else ops.push({layer:LAYERS.fields,kind:'lines',stroke:mix(style.treeDark,style.waterDeep,.5),width:.9,minPx:.55,source:{segments:Float32Array.from(marks)}});
+ }
+ for(const sea of ['ice','lava']){
+  const rings=field.water.filter(b=>b.sea===sea&&b.polygon&&meets(boxOf(b.polygon),box)).flatMap(b=>openKeyholes(b.polygon));
+  if(!rings.length)continue;
+  const ice=sea==='ice',source={rings};
+  ops.push({layer:LAYERS.water,kind:'polygons',fill:ice?style.ice||mix(style.paper,style.waterLight,.35):mix('#a33113',style.ink,.22),legend:'water',source});
+  ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:ice?style.iceEdge||style.waterEdge:'#ffad37',width:ice?1:4,minPx:1,clip:true,source});
+ }
+}
+
 export function paintGround(field,footprint,styleId,lod,box,extra={}){
  const farming=extra.header?farmingFor(extra.header):'temperate';
  const style=climateStyle(styleFor(styleId),farming),ops=[],mpp=extra.mpp??1,cache=extra.cache||{};
@@ -457,7 +492,7 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
   ops.push({layer:LAYERS.water,kind:'polygons',fill:style.ice,legend:'water',source});
   ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:style.iceEdge,width:1,minPx:.75,source});
  }
- const polygons=field.water.filter(body=>body.polygon&&!iced(body)&&meets(boxOf(body.polygon),box)).flatMap(body=>openKeyholes(body.polygon));
+ const polygons=field.water.filter(body=>body.polygon&&!body.sea&&!iced(body)&&meets(boxOf(body.polygon),box)).flatMap(body=>openKeyholes(body.polygon));
  const lines=field.water.filter(body=>body.centreline&&meets(boxOf(body.centreline),box));
  // Rivers drawn as lines go under the sea and the lakes, so a river's mouth closes on
  // the shore and the round end of its line is hidden under the open water. Before, a
@@ -470,6 +505,7 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
   // Its deep middle stops short of a mouth, which is drawn over the open water.
   if(body.width_m>8)ops.push({layer:LAYERS.waterDetail,kind:'lines',stroke:style.waterDeep,width:body.width_m*.45,minPx:.5,cap:'round',alpha:.6,source:{rings:[shortOfMouths(body,field)]}});
  }
+ groundMaterials(ops,field,style,box,lod,extra);
  if(polygons.length){
   const source={rings:polygons};
   ops.push({layer:LAYERS.banks,kind:'polygons',stroke:style.bank,width:7,minPx:1.2,source});

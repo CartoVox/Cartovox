@@ -278,6 +278,10 @@ function editCovers(edit,p,field,reach){
   return [...(field.water||[]),...(field.salt||[])].some(b=>own(b)&&insideRing(p,b.polygon));
  }
  if(Array.isArray(edit.polygon)&&edit.polygon.length>=3)return insideRing(p,edit.polygon);
+ if(edit.op==='stroke'){
+  const d=edit.line.length===1?Math.hypot(p[0]-edit.line[0][0],p[1]-edit.line[0][1]):nearestOnLine(p,edit.line).distance;
+  return d<=Math.max(reach,edit.radius);
+ }
  if(Array.isArray(edit.line)&&edit.line.length>=2){
   const half=edit.width_m?edit.width_m/2:(edit.op==='ridge'||edit.op==='valley')?edit.radius||0:0;
   return nearestOnLine(p,edit.line).distance<=Math.max(reach,half);
@@ -364,7 +368,7 @@ export function itemBox(collection,item){
  if(collection==='plazas'&&item.point){const half=(item.size||70)/2;return [item.point[0]-half,item.point[1]-half,item.point[0]+half,item.point[1]+half];}
  if(collection==='landmarks'&&item.point)return boxOf([item.point],60);
  if(collection==='terrainEdits'){
-  if(item.op==='fill')return editBounds(item);
+  if(item.op==='fill'||item.op==='stroke')return editBounds(item);
   if(item.polygon?.length)return boxOf(item.polygon);
   if(item.line?.length)return boxOf(item.line,item.width_m||40);
   if(item.centre)return boxOf([item.centre],item.radius||400);

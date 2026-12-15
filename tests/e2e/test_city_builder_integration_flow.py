@@ -348,3 +348,36 @@ def test_town_site_replaces_only_the_site_in_one_undo_step(atlas_page):
     tiles_settled(page)
     assert page.evaluate(f"{BUILDER}.state.doc.terrainFiles.water.bodies[0].kind") == 'sea'
     assert page.evaluate(f"{BUILDER}.state.doc.header.stats.buildings") > 250
+
+
+@pytest.mark.viewports('desktop', 'minimum', reason='the brush and site controls share the terrain column')
+def test_paint_a_town_stroke_and_undo_it_without_changing_the_ice_sea(atlas_page):
+    page = open_builder(atlas_page)
+    page.locator('#city-population').fill('3000')
+    page.locator('#city-sketch').click()
+    page.wait_for_function(f"{BUILDER}.editor.tool==='terrain'")
+    options = page.locator('#city-tool-options')
+    site = options.locator('[data-town-site]')
+    site.locator('summary').click()
+    site.locator('[name=sea-material]').select_option('ice')
+    site.get_by_role('button', name='Apply site').click()
+    page.wait_for_function(f'{INTENT}.terrainEdits.length===1')
+    idle(page)
+    if site.evaluate('e=>e.open'):
+        site.locator('summary').click()
+    options.get_by_role('button', name='Paint terrain', exact=True).click()
+    assert options.get_by_role('group', name='Brush', exact=True).get_by_role('button').count() == 10
+    options.get_by_role('button', name='Raise', exact=True).click()
+    _, x, y = view_box(page)
+    page.mouse.move(x - 110, y - 40)
+    page.mouse.down()
+    page.mouse.move(x + 110, y - 40, steps=25)
+    assert page.locator('.city-overlay path[stroke-linecap=round]').count() >= 1
+    page.mouse.up()
+    page.wait_for_function(f'{INTENT}.terrainEdits.length===2')
+    idle(page)
+    edit = page.evaluate(f'{INTENT}.terrainEdits.at(-1)')
+    assert edit['op'] == 'stroke' and len(edit['line']) > 5 and edit['coastLock']
+    page.keyboard.press('Control+z')
+    page.wait_for_function(f'{INTENT}.terrainEdits.length===1')
+    assert page.evaluate(f'{INTENT}.terrainEdits[0].sea') == 'ice'
