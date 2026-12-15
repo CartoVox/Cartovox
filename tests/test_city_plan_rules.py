@@ -545,7 +545,11 @@ const axes=grid.lines.map(({pts:[a,b]})=>a[0]===b[0]?'vertical':a[1]===b[1]?'hor
 const river={version:1,basis:'authored',surface:'river',bearingDeg:30,riverWidthM:12};
 const crossed=Array.from({length:12},(_,seed)=>fill.townOptions(recipeFor(4500,{waterSystem:river,seed}))).find(site=>site.archetype==='twin');
 const district={id:'d1',era:1,slope:.11};
-const styles=new Set(Array.from({length:16},(_,seed)=>autoPattern('market',district,[0,1],{seed})));
+// Market streets respond to converging approaches. Changing the seed
+// alone no longer turns the same quarter into a different plan.
+const market={...district,slope:.01,boundary:[[0,0],[100,0],[50,80]]};
+const styles=new Set([[1,0,0],[1,1,1]].map(edges=>autoPattern('market',{...market,edges},[0,1],recipeFor(3000))));
+for(let seed=0;seed<16;seed++)assert.equal(autoPattern('market',market,[0,1],{seed}),'radial');
 out({axes:[...new Set(axes)].sort(),roads:axes.length,crossed:!!crossed,
  terrace:autoPattern('suburb',district,[0,1],recipe),styles:styles.size});
 """)

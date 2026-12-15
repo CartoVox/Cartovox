@@ -398,13 +398,13 @@ export function travelField(field,sources,{bridges=[],maxCost=Infinity}={}){
 // Find the lowest through route with rising land on both sides. The
 // opposing samples cancel a gentle tilt along the floor. A bowl has
 // no preferred axis and a hillside has only one high bank.
-export function valleyAxis(field,radius=300){
- const h=field.heightAt([0,0]);
+export function valleyAxis(field,radius=300,[cx,cy]=[0,0]){
+ const h=field.heightAt([cx,cy]);
  let best=Infinity,axis=null;
  for(let i=0;i<48;i++){
   const a=i*Math.PI/48,x=radius*Det.cos(a),y=radius*Det.sin(a);
-  const through=(field.heightAt([x,y])+field.heightAt([-x,-y]))/2;
-  const banks=Math.min(field.heightAt([-y,x]),field.heightAt([y,-x]));
+  const through=(field.heightAt([cx+x,cy+y])+field.heightAt([cx-x,cy-y]))/2;
+  const banks=Math.min(field.heightAt([cx-y,cy+x]),field.heightAt([cx+y,cy-x]));
   if(banks-Math.max(h,through)>=8&&through<best){axis=a;best=through;}
  }
  return axis;

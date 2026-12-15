@@ -167,3 +167,18 @@ assert.deepEqual(undone.doc.header.frame.site,reference);
 assert.deepEqual(undone.doc.terrainFiles.height,original);
 out({});
 """)
+
+
+def test_ward_pattern_scores_follow_the_ground_and_approaches():
+    run("""
+const {scorePattern}=await import('./web/cartovox-city-districts.js');
+const ward={type:'residential',late:1,allowGrid:true};
+assert.equal(scorePattern(ward,{slope:.12}),'contour');
+assert.equal(scorePattern(ward,{slope:.12,valleyAxis:0}),'linear');
+assert.equal(scorePattern(ward,{water:.4}),'linear');
+assert.equal(scorePattern(ward,{style:'grid',water:.4}),'grid');
+assert.equal(scorePattern({type:'market'},{bearings:[0,1,2]}),'radial');
+assert.equal(scorePattern({type:'market'},{bearings:[0]}),'organic');
+assert.notEqual(scorePattern({...ward,allowGrid:false},{}),'grid');
+out({});
+""")

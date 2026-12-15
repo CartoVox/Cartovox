@@ -1228,12 +1228,26 @@ function innOn(house,lot,seed){
  return width>=9?{kind:'inn'}:null;
 }
 
+import {scorePattern,frontageBearings} from './cartovox-city-districts.js';
 import {valleyAxis} from './cartovox-city-terrain.js';
 import {fieldTerrain} from './cartovox-settlement-terrain.js';
 
 export function fillDistrict(spec){
  if(spec.network)return fillNetwork(spec);
- if(spec.boundary)return fillBounded(spec);
+ if(spec.boundary){
+  // A whole-town ward already has its primary streets. On local refill
+  // inherit a supported pattern, but never turn an unsupported parent
+  // archetype (crossroads, hilltop, harbour...) into the default grid.
+  if(spec.type==='town'){
+   const bearings=frontageBearings(spec.boundary,spec.edges);
+   const inherited=spec.pattern;
+   const pattern=scorePattern({type:'town',pattern:inherited,allowGrid:inherited==='grid'},
+    {bearings,water:inherited==='harbour'?1:0,slope:inherited==='hilltop'?.1:0,
+     style:spec.recipe?.settlement?.districtPattern||inherited});
+   return fillBounded({...spec,pattern});
+  }
+  return fillBounded(spec);
+ }
  const recipe={...spec.recipe,seed:spec.seed>>>0};
  if(spec.pattern&&spec.pattern!=='auto')recipe.layout=spec.pattern;
  // spec.density and spec.ports are read once districts carry their own density and

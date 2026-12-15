@@ -14,6 +14,7 @@
 import {cellCentre,cellOf,traceLoops,loopArea,simplifyIndices,rasterLine,smoothLoop} from './cartovox-city-footprint.js';
 import {portsAlong,hash32} from './cartovox-city-arterials.js';
 import * as Det from './cartovox-settlement-math.js';
+import {valleyAxis} from './cartovox-city-terrain.js';
 import {plannedTown} from './cartovox-city-growth-sim.js';
 
 /** District types: today's quarters and the city's own. */
@@ -303,40 +304,72 @@ function flatWard(d,grid){
  return below*2===d.cells.length?lo+hi<.04:below*2>d.cells.length;
 }
 
-export function autoPattern(type,d,eras,recipe,grid){
- const choice=wardPattern(type,d,eras,recipe);
- if(choice!=='grid'||recipe.settlement?.districtPattern==='grid'||plannedTown(recipe))return choice;
- if(recipe.settlement?.population>=3000&&flatWard(d,grid))return choice;
- return d.slope>.08?'contour':'organic';
+// Score actual street frontages, not the order of blocks in a chunk.
+// Bearings below are radians, opposed directions count as one axis.
+export function frontageBearings(boundary=[],edges=[]){
+ const lengths=new Float64Array(12);
+ for(let i=0;i<boundary.length;i++){
+  if(edges.length&&!edges[i])continue;
+  const [x,y]=boundary[i],[u,v]=boundary[(i+1)%boundary.length];
+  const bin=(Math.round(12*Det.atan2(v-y,u-x)/Math.PI)+12)%12;
+  lengths[bin]+=Det.hypot(u-x,v-y);
+ }
+ // A bend of one bin is still a street, not a new approach.
+ const selected=[],longest=Math.max(...lengths);
+ while(selected.length<4){
+  const max=Math.max(...lengths);
+  if(max<Math.max(15,longest*.24))break;
+  const i=lengths.indexOf(max);
+  selected.push(i*Math.PI/12);
+  lengths[(i+11)%12]=lengths[i]=lengths[(i+1)%12]=0;
+ }
+ return selected;
 }
 
-function wardPattern(type,d,eras,recipe){
- const h=hash32(recipe.seed+':'+d.id+':pattern');
- // A rectangular planned town (castrum, grid capital) is a grid in every
- // quarter, including its old-town centre; an organic one keeps its old loops.
- const forced=recipe?.settlement?.districtPattern;
- if(forced==='grid'&&!['park','green','cemetery','square','farm'].includes(type))return 'grid';
- if(['residential','suburb','wealthy','old-town'].includes(type)){
-  if(d.slope>.08)return 'contour';
-  if(recipe.layout==='grid')return 'grid';
-  // A town the history says was laid out (cartovox-city-growth-sim.js plannedTown) keeps
-  // its founding grid in the old town; what grew round it after is grown.
-  if(d.era===0&&type==='old-town'&&plannedTown(recipe))return 'grid';
-  if(recipe.layout==='organic'&&d.era===0)return 'organic';
- }
+export function scorePattern(ward,{slope=0,valleyAxis=null,water=0,bearings=[],style=null}={}){
+ // Explicit plans win. A slope or a valley (9–10) then outweighs a
+ // quarter's ordinary trade (4–6). The shore can lead a ward along the
+ // bank (7). Three or more converging axes favour a radial centre (7).
+ const {type,late=0}=ward;
+ if(PATTERNS.includes(style))return style;
+ const scores={organic:3,radial:0,mixed:0,insulae:0,suburb:0,grid:0,linear:0,contour:0};
  switch(type){
-  case 'old-town':case 'slums':case 'craft':return 'organic';
-  case 'market':case 'temple':case 'civic':return h%2?'radial':'organic';
-  case 'docks':case 'warehouse':case 'industry':case 'barracks':case 'university':return 'grid';
-  case 'wealthy':return h%3===0?'radial':'grid';
-  case 'suburb':return h%3===0?'mixed':'suburb';
-  case 'farm':return 'suburb';
-  case 'park':case 'square':case 'green':case 'cemetery':return 'grid';
-  default:{
-   const late=d.era/Math.max(1,eras.length-1);
-   return late<.34?'organic':late<.67?(h%3===0?'insulae':'mixed'):'grid';
-  }
+  case 'town':
+   if(PATTERNS.includes(ward.pattern))scores[ward.pattern]=5;
+   if(bearings.length>=3)scores.radial=7;
+   break;
+  case 'old-town':case 'slums':case 'craft':scores.organic=6;break;
+  case 'market':case 'temple':case 'civic':
+   scores.radial=bearings.length>=3?7:2;break;
+  case 'suburb':scores[bearings.length>=3?'mixed':'suburb']=5;break;
+  case 'farm':scores.suburb=5;break;
+  case 'wealthy':scores.radial=bearings.length>=3?7:2;scores.grid=5;break;
+  case 'residential':
+   if(late>=.67)scores.grid=5;
+   else if(late>=.34)scores[bearings.length===2&&ward.flat?'insulae':'mixed']=4;
+   break;
+  default:scores.grid=6;
  }
+ if(slope>.08)scores.contour=9;
+ if(Number.isFinite(valleyAxis))scores.linear=10;
+ if(water>.18&&!['warehouse','docks','industry'].includes(type))scores.linear=Math.max(7,scores.linear);
+ if(!ward.allowGrid)scores.grid=scores.insulae=0;
+ let best='organic';
+ for(const k of PATTERNS)if(scores[k]>scores[best])best=k;
+ return best;
+}
+
+export function autoPattern(type,d,eras,recipe,grid,field){
+ const planned=plannedTown(recipe),flat=flatWard(d,grid);
+ // A requested rectangular style is surveyed even on rising ground.
+ // An ordinary grid layout still terraces steep residential streets.
+ const style=recipe.settlement?.districtPattern||(d.slope>.08?null:recipe.layout);
+ const explicit=style==='grid'||planned&&d.era===0&&type==='old-town'?'grid':
+  style==='organic'&&d.era===0?'organic':null;
+ const axis=field&&d.centroid?valleyAxis(field,Math.min(400,Math.max(120,Math.sqrt(d.area_m2))),d.centroid):null;
+ return scorePattern({type,late:d.era/Math.max(1,eras.length-1),flat,
+  allowGrid:planned||recipe.settlement?.population>=3000&&flat},
+  {slope:d.slope,valleyAxis:axis,water:d.shoreShare,bearings:frontageBearings(d.boundary,d.edges),style:explicit});
 }
 
 /**
@@ -475,7 +508,7 @@ export function planDistricts(grid,foot,net,{eras,population,intent,centre,satel
   const place=r.sliver&&!DISTRICT_TYPES.includes(over.type)?sliverPlace(d,{lastWalled,faith}):null;
   if(place)d.place=place;
   d.type=DISTRICT_TYPES.includes(over.type)?over.type:place?PLACE_TYPE[place]:autoType(d,{eras,lastWalled,population,industryAllowed:true,faith});
-  d.pattern=PATTERNS.includes(over.pattern)?over.pattern:autoPattern(d.type,d,eras,recipe,grid);
+  d.pattern=PATTERNS.includes(over.pattern)?over.pattern:autoPattern(d.type,d,eras,recipe,grid,field);
   d.density=Number.isFinite(over.density)?Math.max(.2,Math.min(3,over.density)):1;
   // A city where the world's highways meet or cross its river (world/settlement_context.py
   // crossroads_growth) is built up the more at the meeting: its centre's districts and
