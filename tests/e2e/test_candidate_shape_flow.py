@@ -284,6 +284,13 @@ def test_numeric_copy_and_delete_are_separate_reversible_changes(candidate_grid,
     page.locator('#shape-undo').click()
     _ready(page)
     assert _draft(page) == [copy]
+    pieces = page.locator('#shape-list')
+    pieces.select_option(index=0)
+    page.locator('#shape-multi').check()
+    pieces.select_option(index=1)
+    pieces.press('Enter')
+    expect(canvas).to_be_focused()
+    expect(page.locator('#shape-selection')).to_contain_text('2 ·')
     page.locator('#shape-globe').click()
     expect(page.locator('#shape-globe')).to_have_attribute('aria-pressed', 'true')
     page.locator('#shape-inspect').click()

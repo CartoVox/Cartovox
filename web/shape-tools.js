@@ -88,6 +88,7 @@
       el('transform').hidden = brush.active;
       brush.sync(off);
       list.disabled = off;
+      el('multi').disabled = off;
       el('prev').disabled = off || !page?.offset;
       el('next').disabled = off || !page || page.offset+page.parts.length >= page.total;
       el('fields').disabled = off || !selected.size;
@@ -275,8 +276,12 @@
     on(list,'keydown',e => {
       if (e.key==='Enter' || e.key===' ') {
         e.preventDefault();
-        select(page.parts[list.selectedIndex],e.key===' ');
-        if (e.key==='Enter') canvas.focus();
+        const part = page.parts[list.selectedIndex];
+        if (e.key === ' ') select(part, true);
+        else {
+          if (part && !selected.has(part.id)) select(part, el('multi').checked);
+          canvas.focus();
+        }
       }
     });
     for (const name of ['prev','next']) click(name, () =>
@@ -317,7 +322,9 @@
       }
       query({hit:cell(p),limit:1},answer=>{
         if (stroke.cancelled) return;
-        if (!selected.has(answer.hit?.id) || e.shiftKey) select(answer.hit,e.shiftKey);
+        if (!selected.has(answer.hit?.id) || e.shiftKey) {
+          select(answer.hit, e.shiftKey || el('multi').checked);
+        }
         if (answer.hit && !stroke.end && !page.parts.some(part => part.id === answer.hit.id)) {
           query({offset:Math.floor((answer.hit.label-1)/64)*64},showPage);
         }
