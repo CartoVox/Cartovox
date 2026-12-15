@@ -368,9 +368,9 @@ def _merge_small_regions(grid, labels: np.ndarray, areas: Dict[int, float],
     Chained merges resolve through union-find, so a sliver joining a sliver
     joining a continent all end up as the continent.
 
-    ``fixed`` regions (a local rebuild's, held as saved) never merge into
-    anything and do not count against the target; a region beside them
-    joins one only when it touches nothing else.
+    A local rebuild's ``fixed`` regions keep exactly their saved cells.
+    A patch bounded only by fixed regions and sea stands on its own,
+    even below the size floor.
     """
     labels = labels.copy()
     areas = dict(areas)
@@ -382,11 +382,12 @@ def _merge_small_regions(grid, labels: np.ndarray, areas: Dict[int, float],
             break
         adjacency: Dict[int, Dict[int, int]] = {}
         for (low, high), count in contacts.items():
+            if low in fixed or high in fixed:
+                continue
             adjacency.setdefault(low, {})[high] = count
             adjacency.setdefault(high, {})[low] = count
 
-        mergeable = [region for region in areas
-                     if adjacency.get(region) and region not in fixed]
+        mergeable = [region for region in areas if adjacency.get(region)]
         undersized = [region for region in mergeable
                       if areas[region] < minimum_km2]
         excess = max(0, len(mergeable) - int(target_count))
@@ -419,9 +420,6 @@ def _merge_small_regions(grid, labels: np.ndarray, areas: Dict[int, float],
                 candidates[root] = candidates.get(root, 0) + border
             if not candidates:
                 continue
-            free = {root: border for root, border in candidates.items()
-                    if root not in fixed}
-            candidates = free or candidates
             # Longest shared border wins; ties go to the larger region so a
             # sliver joins the substantial ground beside it.
             target = max(candidates.items(),

@@ -273,6 +273,25 @@ class SeamTests(unittest.TestCase):
 
 
 class MergeTests(unittest.TestCase):
+    def test_a_retreating_spit_does_not_merge_into_a_held_region(self):
+        grid = Grid(192, 96, 6371.0)
+        saved = np.full((grid.h, grid.w), -1, dtype=np.int32)
+        saved[47:50, 75:90] = 0
+        saved[48, 90:94] = 1
+        elevation = np.where(saved >= 0, 10., -100.)
+        before = phys.build_physiography(grid, elevation, saved >= 0)
+        # Erode three cells of the spit. Its last cell is below the size
+        # floor, but its only neighbour is outside the relief window.
+        footprint = np.zeros_like(saved, dtype=bool)
+        footprint[48, 91:94] = True
+        elevation[footprint] = -100.
+        held = {"region_map": saved, "footprint": footprint,
+                "thresholds": before["landform_thresholds"]}
+        after = phys.build_physiography(grid, elevation, elevation > 0, held=held)
+        self.assertEqual(after["local_rebuild"]["regions_kept"], 1)
+        np.testing.assert_array_equal(after["region_map"] == 0, saved == 0)
+        self.assertEqual(after["regions"][1]["cells"], 1)
+
     def test_merging_drives_towards_the_requested_count(self):
         # Merging on a size floor alone overshoots: each absorbed sliver
         # grows its host past the floor, which cascades.
