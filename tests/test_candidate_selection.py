@@ -200,3 +200,28 @@ def test_choice_and_native_spec_follow_generate_even_for_fit(tmp_path):
     for name in ("user_overrides", "planet_profile", "seed", "tier", "preset", "world_brief",
                  "tectonic_intent", "fit_grid", "memory_profile"):
         assert getattr(spec, name) == getattr(build, name)
+
+
+def test_edit_request_checks_frame_and_source_and_reuses_the_base():
+    first = _open()
+    page = _call(first).body
+    row = page["parts"][0]
+    history = {"source": page["source"], "frame": page["frame"], "version": 1,
+               "operations": [{"kind": "delete", "id": "a", "targets": [row["id"]]}]}
+    with patch.object(shape, "_prepare", side_effect=AssertionError):
+        changed = _call(dict(first, history=history, revision=2))
+        assert changed.status == 200
+        assert changed.body["total"] == page["total"] - 1
+        read = dict(action="read", session=first["session"], revision=2,
+                    source=page["source"], query={"hit": row["anchor"]})
+        assert _call(read).body["hit"] is None
+        undone = _call(dict(first, revision=3, history=dict(history, operations=[])))
+        assert undone.body["overview"] == page["overview"]
+        assert undone.body["parts"] == page["parts"]
+        for version in (True, 2):
+            assert _call(dict(first, revision=4, history=dict(history, version=version))).status == 400
+        stale = _call(dict(first, revision=4, history=dict(history, source="x")))
+        assert stale.body == {"error": "source"}
+        wrong = _call(dict(first, revision=4, history=dict(history, frame={})))
+        assert wrong.body == {"error": "frame"}
+    assert _call(dict(action="close", session=first["session"], revision=5)).status == 200

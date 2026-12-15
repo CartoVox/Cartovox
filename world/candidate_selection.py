@@ -33,7 +33,9 @@ def _part(grid, row, depth, prefix, label):
     cells = row["cells"]
     flat = np.sort(cells[:, 0] * grid.w + cells[:, 1])
     y, x = np.divmod(flat, grid.w)
-    anchor = int(np.argmax(depth[y, x]))
+    # Stable row-major tie at symmetric coasts, even across math libraries.
+    depth_km = np.round(depth[y, x], 8)
+    anchor = int(np.argmax(depth_km))
     digest = prefix.copy()
     digest.update(flat[anchor:anchor + 1].astype("<u4").tobytes())
     digest.update(flat.astype("<u4").tobytes())
@@ -42,20 +44,20 @@ def _part(grid, row, depth, prefix, label):
     chosen = [anchor]
     if flat.size > 1:
         xyz = grid.xyz[y, x]
-        interior = depth[y, x] >= depth[y[anchor], x[anchor]] * 0.5
+        interior = depth_km >= depth_km[anchor] * 0.5
         distance = np.full(len(flat), np.inf)
         while len(chosen) < min(4, len(flat)):
             delta = xyz - xyz[chosen[-1]]
             distance = np.minimum(distance, np.einsum("ij,ij->i", delta, delta))
             distance[~interior] = -1
-            other = int(distance.argmax())
+            other = int(np.round(distance, 14).argmax())
             if distance[other] <= 0:
                 break
             chosen.append(other)
     # Smallest wrapped column span. Endpoints are inclusive, west > east
     # means that the component crosses the seam.
     cols = np.unique(x)
-    gap = int(np.argmax(np.diff(cols, append=cols[0] + grid.w)))
+    gap = len(cols) - 1 if len(cols) == grid.w else int(np.argmax(np.diff(cols, append=cols[0] + grid.w)))
     return {
         "id": digest.hexdigest()[:32], "label": label, "cells": int(flat.size),
         "area_km2": float(row["area_km2"]),
@@ -67,6 +69,7 @@ def _part(grid, row, depth, prefix, label):
 
 def selection(grid, land, source: str) -> Selection:
     """Label every native cell, with the globe's usual four neighbours."""
+    land = np.asarray(land, dtype=bool)
     if land.shape != (grid.h, grid.w):
         raise ValueError("grid")
     raw, rows = label_components(grid, land, min_area_km2=0, describe=False)

@@ -13,10 +13,13 @@ import json
 import re
 import threading
 
+import numpy as np
 from PIL import Image
 
 from . import candidate_ground
 from .candidate_selection import Selection, selection
+from .candidate_transforms import Conflict, operations
+from .sphere import Grid
 from .generation_inputs import inputs_hash, structural_inputs, tectonic_intent
 from .job_runners import GenerationSpec
 from .jobs import MEMORY_GATE
@@ -110,11 +113,22 @@ def _admit(cfg):
 
 
 @dataclass
+class Base:
+    key: tuple
+    frame: dict
+    grid: Grid
+    index: Selection
+    elevation: np.ndarray
+
+
+@dataclass
 class NativeView:
     source: str
     frame: dict
     index: Selection
     picture: Image.Image
+    base: Base | None = None
+    reports: list | None = None
 
     def read(self, query, opening=False):
         from .preview import image_to_base64
@@ -126,6 +140,7 @@ class NativeView:
         reply = dict(source=self.source, frame=self.frame, total=total, offset=start,
                      parts=self.index.parts[start:start + limit])
         if opening:
+            reply["reports"] = self.reports or []
             overview = self.picture.copy()
             overview.thumbnail((720, 360))
             reply["overview"] = image_to_base64(overview, "PNG")
@@ -149,15 +164,52 @@ class NativeView:
 
 def _prepare(source, spec):
     from .low_memory import worker_policy
-    from .preview import render_fast_relief
     with worker_policy(spec.memory_profile):
         point = candidate_ground.prepare_ground(spec, preflight=_admit)
         checkpoint()
         grid = point.tec.grid
         index = selection(grid, point.land, source)
-        checkpoint()
-        return NativeView(source, candidate_ground.ground_frame(point), index,
-                          render_fast_relief(grid, point.elev, point.land))
+        return Base(_key(source, spec), candidate_ground.ground_frame(point), grid, index, point.elev)
+
+
+def _key(source, spec):
+    return source, spec.tier, spec.memory_profile, spec.fit_grid
+
+
+def _history(history, source):
+    if history is None:
+        return []
+    if not isinstance(history, dict) or history.keys() != {"version", "source", "frame", "operations"}:
+        raise ValueError("history")
+    _integer(history["version"], 1, 1)
+    if history["source"] != source:
+        raise Unavailable("source")
+    parsed = operations(history["operations"])
+    # Each target can require a scan of the grid. Bound work even when a
+    # small packet repeats a long list of references. Count prior transforms
+    # too, since inverse sampling walks the chain back to its first stamp.
+    depths = {}
+    work = 0
+    for op in parsed:
+        for target in op.targets:
+            depths[target] = depths.get(target, 0) + 1
+            work += depths[target]
+    if work > 4096:
+        raise ValueError("work")
+    return parsed
+
+
+def _render(base, history, parsed):
+    from .candidate_replay import replay_parsed
+    from .preview import render_fast_relief
+    checkpoint()
+    if history is not None and base.frame != history["frame"]:
+        raise Unavailable("frame")
+    source = base.key[0]
+    result = replay_parsed(base.grid, base.elevation, base.index, source, parsed)
+    checkpoint()
+    return NativeView(source, base.frame, result.index,
+                      render_fast_relief(base.grid, result.elevation, result.land), base, result.reports)
 
 
 _lock = threading.RLock()
@@ -176,7 +228,7 @@ def _request(body):
     view = _integer(body.get("view", 0))
     if not isinstance(session, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{8,64}", session):
         raise ValueError("session")
-    fields = {"open": {"recipe"}, "read": {"source", "query"}, "close": set()}[action]
+    fields = {"open": {"recipe", "history"}, "read": {"source", "query"}, "close": set()}[action]
     if body.keys() - (fields | {"session", "revision", "action", "view"}):
         raise ValueError("fields")
     token = session, revision
@@ -189,6 +241,8 @@ def _request(body):
         return {**tag, **current.read(body["query"])}
     if action == "open":
         source, spec = recipe(body["recipe"])
+        history = body.get("history")
+        parsed = _history(history, source)
     with _lock:
         prior = _revisions.get(session, -1)
         if revision < prior or (revision == prior and action == "open"):
@@ -202,6 +256,9 @@ def _request(body):
                 _active = None
                 _views.clear()
             return tag
+        previous = _views.get(_active)
+        base = previous.base if previous and previous.base.key == _key(source, spec) else None
+        del previous
         _active = token
         _views.clear()
 
@@ -217,7 +274,7 @@ def _request(body):
                 raise Unavailable("busy")
             MEMORY_GATE.acquire("candidate_shape", session, "candidate_search")
         try:
-            current = _prepare(source, spec)
+            current = _render(base or _prepare(source, spec), history, parsed)
             result = current.read({}, opening=True)
             with _lock:
                 check()
@@ -230,7 +287,7 @@ def _request(body):
 def request(body):
     try:
         return _request(body), 200
-    except Unavailable as exc:
+    except (Unavailable, Conflict) as exc:
         return {"error": str(exc)}, 409
     except (KeyError, TypeError, ValueError, OverflowError, RecursionError):
         return {"error": "invalid"}, 400
