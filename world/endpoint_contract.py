@@ -142,6 +142,7 @@ def extract_server_routes(
     methods = {
         "_dispatch_get": "GET",
         "_dispatch_post": "POST",
+        "_dispatch_put": "PUT",
         "_dispatch_patch": "PATCH",
         "_dispatch_delete": "DELETE",
     }
@@ -190,6 +191,7 @@ def extract_server_routes(
 
 
 SERVICE_OWNER_RULES = (
+    ('/underworld-edits', 'world.underworld_edits'),
     ('/tags', 'world.author_tags'),
     ('/detail-sections', 'world.detail_sections'),
     ('/home-fate', 'world.home_fate'),
@@ -638,7 +640,7 @@ def endpoint_contracts(studio_path: Path | None = None) -> list[dict[str, Any]]:
         method = route["method"]
         pattern = route["pattern"]
         raw_upload = pattern == "/api/project-backup/import"
-        accepts_body = method in {"POST", "PATCH"}
+        accepts_body = method in {"POST", "PUT", "PATCH"}
         max_body = (MAX_PROJECT_BACKUP_BYTES if raw_upload else
                     MAX_JSON_BODY_BYTES if accepts_body else 0)
         if method == 'POST' and pattern in ('/api/scenes/import', '/api/scenes/import-tree'):

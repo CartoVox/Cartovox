@@ -884,6 +884,7 @@
     "GET /api/worlds/{world_id}/travel/reach": {"service": "world.travel", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/travel/reach/file": {"service": "world.travel", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/treasure-map": {"service": "world.manager", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/underworld-edits": {"service": "world.underworld_edits", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/vector-edits": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/viewshed": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/voxels": {"service": "world.voxels", "side_effect": "read-only"},
@@ -1166,6 +1167,7 @@
     "POST /api/worlds/{world_id}/weather-year/route": {"service": "world.weather_route", "side_effect": "read-only-computation"},
     "POST /api/worlds/{world_id}/world-setup": {"service": "world.manager", "side_effect": "local-project-mutation"},
     "POST /api/worlds/{world_id}/world-tour": {"service": "world.manager", "side_effect": "local-project-mutation"},
-    "POST /api/worlds/{world_id}/writing/import": {"service": "world.manager", "side_effect": "local-project-mutation"}
+    "POST /api/worlds/{world_id}/writing/import": {"service": "world.manager", "side_effect": "local-project-mutation"},
+    "PUT /api/worlds/{world_id}/underworld-edits": {"service": "world.underworld_edits", "side_effect": "local-project-mutation"}
   }
 }

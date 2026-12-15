@@ -9,6 +9,7 @@ from world.allocator import release_freed_blocks
 from studio_routes.map_views import get_map_views
 from studio_routes.wildlife import get_food_web, get_food_web_cascade, get_foodways_file, get_wildlife
 from studio_routes.map_sketches import get_map_sketches
+from studio_routes.underworld import get_underworld_edits
 from studio_routes.story_canvas import get_story_canvases
 from studio_routes.realm_dashboard import get_realm_dashboard, get_realm_dashboard_file
 from studio_routes.world_tour import get_world_tour, get_world_tour_page
@@ -400,6 +401,8 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/map-views", "map-views", get_map_views),
     # The author's tour of saved views (world/world_tour.py) and its offline page.
     _world_route("/api/worlds/{world_id}/map-sketches", "map-sketches", get_map_sketches),
+    # Author edits laid over the Underworld reading (world/underworld_edits.py).
+    _world_route("/api/worlds/{world_id}/underworld-edits", "underworld-edits", get_underworld_edits),
     # The author's story canvases (world/story_canvas.py).
     _world_route("/api/worlds/{world_id}/story-canvases", "story-canvases", get_story_canvases),
     _world_route("/api/worlds/{world_id}/world-tour", "world-tour", get_world_tour),

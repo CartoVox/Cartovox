@@ -64,6 +64,8 @@ AUTHORITATIVE_FILES = (
     "overrides.json", "rock_overrides.json",
     # The author's own deposits and kinds (world/deposit_edits.py).
     "deposit_edits.json",
+    # The author's edits to the Underworld (world/underworld_edits.py).
+    "underworld_edits.json",
     # Which island moves the saved places were last carried through
     # (world/island_moves.py).
     "island_moves.json",

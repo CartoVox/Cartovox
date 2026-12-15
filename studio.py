@@ -1009,6 +1009,9 @@ class StudioHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         return self._guarded(self._dispatch_post)
 
+    def do_PUT(self):
+        return self._guarded(self._dispatch_put)
+
     def do_PATCH(self):
         return self._guarded(self._dispatch_patch)
 
@@ -1323,6 +1326,25 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self._send_registered_response(response)
 
         self.send_error(404, "Unknown API endpoint")
+
+    def _dispatch_put(self):
+        if not self._authorize_mutation():
+            return
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        body, ok = self._read_json_body()
+        if not ok:
+            return
+
+        def edit():
+            response = dispatch_world_mutation_route("PUT", path, body=body, worlds_root=worlds_dir())
+            if response is None:
+                return self.send_error(404)
+            return self._send_registered_response(response)
+
+        response = self._with_project_edit(path, body, edit)
+        if isinstance(response, JsonResponse):
+            return self._send_registered_response(response)
 
     def _dispatch_patch(self):
         if not self._authorize_mutation():

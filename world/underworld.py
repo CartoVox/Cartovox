@@ -73,6 +73,7 @@ SCHEMA_VERSION = 1
 RULES_VERSION = 1
 CACHE_FILE = "underworld.json"
 GRID_FILE = "underworld.npz"
+UNDERWORLD_EDITS_FILE = "underworld_edits.json"
 #: The underworld's reading grid is at most this many columns.
 MAX_COLS = 720
 MAX_CAVERNS = 40
@@ -139,7 +140,7 @@ CAVERN_KINDS = {"karst": "mega_cavern", "rift": "rift_chasm", "thermal": "magma_
                 "aquifer": "aquifer_vault"}
 KIND_LABELS = {"mega_cavern": "Mega-cavern", "rift_chasm": "Rift chasm", "magma_hall": "Magma hall",
                "aquifer_vault": "Aquifer vault", "underground_sea": "Underground sea",
-               "underground_river": "Underground river", **PORTAL_LABELS}
+               "underground_river": "Underground river", "tunnel": "Tunnel", **PORTAL_LABELS}
 
 
 def _rng(seed: int, *parts: Any) -> np.random.Generator:
@@ -158,6 +159,16 @@ def fingerprint(world_dir: str) -> str:
             parts.append(f"{name}:missing")
         else:
             parts.append(f"{name}:{stat.st_size}:{stat.st_mtime_ns}")
+    # Author edits are part of the reading only when the file exists: a world
+    # with no edits file keeps the exact fingerprint (and cache bytes) it had.
+    edits_path = os.path.join(world_dir, UNDERWORLD_EDITS_FILE)
+    if os.path.isfile(edits_path):
+        try:
+            with open(edits_path, "rb") as stream:
+                digest = hashlib.sha256(stream.read()).hexdigest()
+            parts.append(f"{UNDERWORLD_EDITS_FILE}:{digest}")
+        except OSError:
+            parts.append(f"{UNDERWORLD_EDITS_FILE}:unreadable")
     return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()[:24]
 
 
@@ -759,6 +770,15 @@ def build(world_dir: str, *, write_cache: bool = True) -> Tuple[Dict[str, Any], 
         if row.get("joins_river"):
             row["joins_river_name"] = names.get(row["joins_river"])
         row.pop("native_path", None)
+    # Author edits are laid over the named rule reading, in order. With no
+    # edits file nothing here runs, so records, grids and cache bytes are
+    # exactly the rule reading's own.
+    from . import underworld_edits
+    if underworld_edits.has_edits(world_dir):
+        document = underworld_edits.read(world_dir)
+        if document["edits"]:
+            underworld_edits.apply(records, grids, document["edits"],
+                                   fields=fields, radius_km=radius_km)
     records["counts"]["seconds"] = round(time.perf_counter() - started, 2)
     records.update(schema_version=SCHEMA_VERSION, rules_version=RULES_VERSION, seed=seed,
                    radius_km=radius_km,

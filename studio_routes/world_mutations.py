@@ -10,6 +10,7 @@ import re
 from typing import Any, Literal
 
 from studio_routes.parsers import JsonResponse, error_text
+from studio_routes.underworld import put_underworld_edits
 from studio_routes.world_read_common import unreadable_project_file
 from studio_routes.map_measurements import patch_map_measurements
 from studio_routes.colour_ramps import patch_colour_ramps
@@ -34,17 +35,17 @@ RouteAdapter = Callable[[str, str, Body, Mapping[str, str]], JsonResponse]
 class WorldMutationRoute:
     """One synchronous mutation rooted at a validated saved world."""
 
-    method: Literal["PATCH"]
+    method: Literal["PATCH", "PUT"]
     pattern: str
     expression: re.Pattern[str]
     adapter: RouteAdapter
 
 
 def _world_route(pattern: str, suffix: str | None,
-                 adapter: RouteAdapter) -> WorldMutationRoute:
+                 adapter: RouteAdapter, *, method: Literal["PATCH", "PUT"] = "PATCH") -> WorldMutationRoute:
     tail = "" if suffix is None else f"/{suffix}"
     return WorldMutationRoute(
-        method="PATCH",
+        method=method,
         pattern=pattern,
         expression=re.compile(
             rf"^/api/worlds/(?P<world_id>[^/]+){tail}$"),
@@ -1119,6 +1120,8 @@ def _patch_ring_system(world_id: str, world_dir: str, body: Body,
 
 
 WORLD_MUTATION_ROUTES = (
+    _world_route("/api/worlds/{world_id}/underworld-edits", "underworld-edits",
+                 put_underworld_edits, method="PUT"),
     _world_route("/api/worlds/{world_id}/wildlife", "wildlife", patch_wildlife),
     _world_route("/api/worlds/{world_id}/food-web", "food-web", patch_food_web),
     _world_route('/api/worlds/{world_id}/map-measurements', 'map-measurements', patch_map_measurements),
