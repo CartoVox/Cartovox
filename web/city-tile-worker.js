@@ -68,13 +68,13 @@ self.onmessage=async event=>{
    // Replacements replay this load on a new worker with no previous light.
    if(Object.hasOwn(payload,'light'))light=payload.light;
    setLight(view,light);
-   self.postMessage({id,result:{districts:view.chunks.size}});
+   self.postMessage({id,result:{districts:view.chunks.size,buildingCounts:view.buildingCounts}});
    return;
   }
   if(!view)throw Error(t('Open a city first.'));
   if(action==='update'){
    updateDistrict(view,payload);
-   self.postMessage({id,result:{district:payload.districtId}});
+   self.postMessage({id,result:{district:payload.districtId,count:view.buildingCounts[payload.districtId]}});
    return;
   }
   if(action==='names'){
@@ -84,7 +84,7 @@ self.onmessage=async event=>{
   }
   if(action==='tile'){
    const started=performance.now();
-   const bitmap=renderTile(view,payload.z,payload.x,payload.y,payload.style,{labels:payload.labels!==false});
+   const bitmap=renderTile(view,payload.z,payload.x,payload.y,payload.style,{labels:payload.labels!==false,lod:payload.lod});
    self.postMessage({id,result:{bitmap,ms:performance.now()-started}},[bitmap]);
    return;
   }

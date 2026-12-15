@@ -10,7 +10,7 @@ import {decodeChunk,featureId} from './cartovox-city-doc.js';
 import {fieldFromDocument} from './cartovox-city-terrain.js';
 import {applyTerrainEdits} from './cartovox-city-terrain-edit.js';
 import {indexChunk,query} from './cartovox-city-index.js';
-import {paint,paintGround,drawOps,lodFor,STYLES,LAYERS} from './cartovox-city-paint.js';
+import {paint,paintGround,drawOps,lodFor,detailFor,STYLES,LAYERS} from './cartovox-city-paint.js';
 import {styleFor} from './cartovox-city-art-styles.js';
 import {climateOf} from './cartovox-city-art-roofs.js';
 import {farmingFor,fieldRoads} from './cartovox-city-art-vegetation.js';
@@ -49,12 +49,24 @@ export function zoomFor(header,mpp){
 export function tileDistricts(header,box){
  return header.plan.districts.filter(d=>d.bbox[0]<=box[2]&&d.bbox[2]>=box[0]&&d.bbox[1]<=box[3]&&d.bbox[3]>=box[1]);
 }
+/** Buildings per square kilometre of occupied district bounds. Roads and
+    other network-only chunks can span the entire drawing. */
+export function buildingDensity(districts,counts){
+ let buildings=0,area=0;
+ for(const d of districts){
+  const n=counts?.[d.id]??d.counts?.buildings;
+  if(!n)continue;
+  const [x,y,r,b]=d.bbox;
+  area+=(r-x)*(b-y);
+  buildings+=n;
+ }
+ return area>0?buildings*1e6/area:0;
+}
 /** A district's part of a tile key: its revision and the start of its chunk's sha256, so a
     chunk an undo restores at an old revision number still misses the cache. */
 export function districtStamp(d){return d.sha256?`${d.id}@${d.revision}#${String(d.sha256).slice(0,12)}`:`${d.id}@${d.revision}`;}
-export function tileKey(header,style,z,x,y){
- const {box}=tileBox(header,z,x,y);
- return `${style}|${z}/${x}/${y}|${tileDistricts(header,box).map(districtStamp).join(',')}`;
+export function tileKey(header,style,z,x,y,districts=tileDistricts(header,tileBox(header,z,x,y).box)){
+ return `${style}|${z}/${x}/${y}|${districts.map(districtStamp).join(',')}`;
 }
 
 /* Where the town's old centre is and how far it reaches: roof materials by era. */
@@ -95,7 +107,8 @@ export function loadDocView(header,files){
  const field=sketchGround(header,fieldFromDocument(header.terrain,files.terrain.height,files.terrain.water));
  const chunks=new Map();
  for(const d of header.plan.districts)chunks.set(d.id,indexChunk(decodeChunk(files.chunks[d.id])));
- return {header,field,chunks,names:files.names?.names||{},cache:{},ctx:placeContext(header)};
+ const buildingCounts=Object.fromEntries([...chunks].map(([id,index])=>[id,index.chunk.buildings.count]));
+ return {header,field,chunks,buildingCounts,names:files.names?.names||{},cache:{},ctx:placeContext(header)};
 }
 
 /** The light the city is drawn in ({sun, shadows}, cartovox-city-art-styles.js lightOf),
@@ -127,7 +140,9 @@ export function updateDistrict(view,{districtId,bytes,sha256=null,header=null}){
   const d=view.header.plan.districts.find(x=>x.id===districtId);
   if(d)d.sha256=sha256;
  }
- view.chunks.set(districtId,indexChunk(decodeChunk(bytes)));
+ const index=indexChunk(decodeChunk(bytes));
+ view.chunks.set(districtId,index);
+ view.buildingCounts[districtId]=index.chunk.buildings.count;
  delete view.cache.walls;delete view.cache.masses;delete view.cache.churches;delete view.cache.symbols;delete view.cache.avenues;
  view.cache.labels=new Map();
  view.labelCache={};
@@ -154,8 +169,7 @@ function labelsAt(view,mpp,style,avoid=[],textScale=1){
  * lodMpp (the scale that picks the level of detail, where it is not the drawing's own: a
  * print's dots), textScale (an export's lettering, times the screen's)}.
  */
-export function opsForBox(view,box,mpp,style,{labels=true,labelMpp=mpp,relief=true,avoid=[],lodMpp=mpp,textScale=1}={}){
- const lod=lodFor(lodMpp);
+export function opsForBox(view,box,mpp,style,{labels=true,labelMpp=mpp,relief=true,avoid=[],lodMpp=mpp,textScale=1,lod=lodFor(lodMpp)}={}){
  // Lines reach past a box's edge by their own width; look a little beyond it.
  const pad=Math.max(12,4*mpp),query=[box[0]-pad,box[1]-pad,box[2]+pad,box[3]+pad];
  const ops=paintGround(view.field,view.header.plan.footprint||[],style,lod,query,{mpp,header:view.header,cache:view.cache,chunks:view.chunks,relief,light:view.light});
@@ -180,9 +194,10 @@ export function opsForBox(view,box,mpp,style,{labels=true,labelMpp=mpp,relief=tr
 }
 
 /** Every operation a tile draws, ground first; with labels false, no names. */
-export function tileOps(view,z,x,y,style,{labels=true}={}){
+export function tileOps(view,z,x,y,style,{labels=true,lod}={}){
  const {box,mpp}=tileBox(view.header,z,x,y);
- const {ops,lod}=opsForBox(view,box,mpp,style,{labels});
+ lod??=detailFor({mpp,density:buildingDensity(tileDistricts(view.header,box),view.buildingCounts)});
+ const {ops}=opsForBox(view,box,mpp,style,{labels,lod});
  return {ops,box,mpp,lod};
 }
 
@@ -190,8 +205,8 @@ export function tileOps(view,z,x,y,style,{labels=true}={}){
  * Draw one tile. Returns an ImageBitmap (in a worker, from an OffscreenCanvas). The live
  * view draws its names itself over the tiles (liveLabels), so asks for none.
  */
-export function renderTile(view,z,x,y,style='plan',{size=TILE_PX,labels=true}={}){
- const {ops,box}=tileOps(view,z,x,y,style,{labels});
+export function renderTile(view,z,x,y,style='plan',{size=TILE_PX,labels=true,lod}={}){
+ const {ops,box}=tileOps(view,z,x,y,style,{labels,lod});
  const canvas=new OffscreenCanvas(size,size),ctx=canvas.getContext('2d');
  ctx.fillStyle=(STYLES[style]||STYLES.plan).paper;
  ctx.fillRect(0,0,size,size);

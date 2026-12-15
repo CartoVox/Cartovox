@@ -23,12 +23,35 @@ const centre=z=>{const n=2**z,[sx,sy,side]=tiles.tileSquare(generated.header),si
 """
 
 
+def test_screen_detail_uses_loaded_building_counts_and_device_pixels():
+    result = run(LOADED + """
+// A 10 m pitch reaches the threshold at four metres per device pixel.
+const band=(mpp,dpr=1)=>paint.detailFor({mpp,dpr,density:10000});
+assert.equal(band(4),'buildings');
+assert.equal(band(4.01),'overview');
+assert.equal(band(8,2),'buildings');
+assert.equal(band(.2),'full');
+assert.equal(paint.detailFor({mpp:2,dpr:1,density:62500}),'blocks');
+const d=view.header.plan.districts.find(d=>view.buildingCounts[d.id]>0), [x,y,r,b]=d.bbox;
+const counts=view.buildingCounts;
+assert.equal(counts[d.id],view.chunks.get(d.id).chunk.buildings.count);
+// Empty network districts must not dilute the density of a town.
+const ds=[d,{id:'road',bbox:[0,0,1e6,1e6]}];
+assert.equal(tiles.buildingDensity(ds,counts),counts[d.id]*1e6/((r-x)*(b-y)));
+const [tx,ty]=centre(1);
+const {ops,lod}=tiles.tileOps(view,1,tx,ty,'plan');
+out({lod,roofs:ops.some(o=>o.layer===styles.LAYERS.buildings)});
+""")
+    assert result == {"lod": "buildings", "roofs": True}
+
+
 def test_each_level_of_detail_draws_its_own_layers():
     result = run(LOADED + """
 const bands={};
 for(let z=0;z<=zmax;z++){
  const [x,y]=centre(z);
- const {ops,lod,mpp}=tiles.tileOps(view,z,x,y,'plan');
+ // Force each band independently of the fixture's density.
+ const {ops,lod,mpp}=tiles.tileOps(view,z,x,y,'plan',{lod:paint.lodFor(tiles.tileBox(view.header,z,x,y).mpp)});
  const layers=[...new Set(ops.map(op=>op.layer))].sort((a,b)=>a-b);
  const kinds=[...new Set(ops.map(op=>op.kind))].sort();
  (bands[lod]||(bands[lod]=[])).push({z,mpp,layers,kinds,textures:ops.filter(o=>o.texture).length});
@@ -88,7 +111,7 @@ for(const style of styles.STYLE_IDS){
  const counts={};
  for(const z of [0,2,4,zmax-1]){
   const [x,y]=centre(z);
-  const {ops,lod}=tiles.tileOps(view,z,x,y,style);
+  const {ops,lod}=tiles.tileOps(view,z,x,y,style,{lod:paint.lodFor(tiles.tileBox(view.header,z,x,y).mpp)});
   for(const op of ops){
    for(const key of ['fill','stroke'])if(op[key])assert.match(op[key],colour,`${style} ${op.kind} ${key} ${op[key]}`);
    if(op.kind==='polygons'||op.kind==='lines'||op.kind==='circles')assert.ok(op.fill||op.stroke||op.texture,`${style} ${op.kind} draws nothing`);

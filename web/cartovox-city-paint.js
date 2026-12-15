@@ -39,6 +39,15 @@ export const LOD=[
 ];
 export function lodFor(mpp){return LOD.find(band=>mpp>=band.minMpp).id;}
 
+/** Live view only. The mean pitch in metres is the square root of the
+    area per building. Labels and printed sheets retain their own scale. */
+export function detailFor({mpp,dpr=1,density}){
+ const scale=mpp/dpr;
+ if(!density)return lodFor(scale);
+ if(1000/Math.sqrt(density)>=2.5*scale)return scale<.3?'full':'buildings';
+ return scale>=3?'overview':'blocks';
+}
+
 export const LAYERS=ART_LAYERS;
 export const STYLES=ART_STYLES;
 export const STYLE_IDS=ART_STYLE_IDS;

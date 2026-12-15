@@ -41,6 +41,24 @@ def tiles_settled(page):
     page.wait_for_function(f'{BUILDER}.view.cache.size>0 && {BUILDER}.view.pending.size===0', timeout=60000)
 
 
+@pytest.mark.viewports("desktop", "laptop", "minimum", reason="Fit depends on the space beside the city controls.")
+@pytest.mark.solo
+@pytest.mark.parametrize("population", [3000, 8000, 30000, 60000])
+def test_fitted_towns_show_houses_on_an_ordinary_screen(atlas_page, population):
+    page = atlas_page.page
+    with navigating(atlas_page):
+        page.goto(atlas_page.server.url.rstrip('/') + '/city-builder.html')
+    page.wait_for_function(f'!!{BUILDER}')
+    page.locator('#city-seed').fill('42')
+    page.locator('#city-population').fill(str(population))
+    page.locator('#city-water').select_option('coast' if population == 8000 else 'river')
+    page.locator('#city-generate').click()
+    status(page, 'Planned ')
+    tiles_settled(page)
+    assert page.evaluate('devicePixelRatio') == 1
+    assert page.evaluate(f'{BUILDER}.view.viewport.lod') in ('buildings', 'full'), population
+
+
 @pytest.mark.solo
 def test_city_builder_generates_saves_reopens_and_draws_through_tiles(atlas_page):
     page = atlas_page.page
@@ -58,7 +76,7 @@ def test_city_builder_generates_saves_reopens_and_draws_through_tiles(atlas_page
     stats = page.locator('#city-stats').inner_text()
     assert 'People' in stats and 'Buildings' in stats and 'Generated in' in stats
     tiles_settled(page)
-    # The fitted sheet can show individual blocks on a wide display.
+    # The readout follows the detail band on screen.
     lod = page.evaluate(f'{BUILDER}.view.viewport.lod')
     assert page.locator('#city-scale').inner_text().endswith(
         {'overview': 'Overview', 'blocks': 'Blocks', 'buildings': 'Buildings', 'full': 'Full detail'}[lod])

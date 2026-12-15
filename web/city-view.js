@@ -22,8 +22,8 @@
  */
 import './cartovox-canvas.js';
 import './city-canvas-adapter.js';
-import {tileSquare,maxZoom,tileBox,tileKey,TILE_PX} from './cartovox-city-tiles.js';
-import {STYLES,lodFor,drawOps} from './cartovox-city-paint.js';
+import {tileSquare,maxZoom,tileBox,tileDistricts,buildingDensity,tileKey,TILE_PX} from './cartovox-city-tiles.js';
+import {STYLES,detailFor,drawOps} from './cartovox-city-paint.js';
 import {FEATURED_STYLES,SUN_BEARINGS,DEFAULT_LIGHT,SEASONS,seasonOf,withSeason,loadMapFaces} from './cartovox-city-art-styles.js';
 import {furnitureOps,furnitureBoxes,MARKER_PX} from './cartovox-city-furniture.js';
 import {labelCovered} from './cartovox-city-labels.js';
@@ -119,10 +119,12 @@ export class CityView extends EventTarget{
  }
 
  /** Start the tile workers only once there is a city for them to draw. */
- loadTiles(doc){
-  return this.pool.broadcast('load',{header:doc.header,
+ async loadTiles(doc){
+  const answers=await this.pool.broadcast('load',{header:doc.header,
    terrain:{height:doc.terrainFiles.height,water:doc.terrainFiles.water},
    chunks:Object.fromEntries(doc.chunks),names:doc.names,light:this._tileLight()});
+  this.buildingCounts=answers?.[0]?.buildingCounts||{};
+  return answers;
  }
 
  /** Show a document whose tile workers are already loaded with it. */
@@ -209,7 +211,8 @@ export class CityView extends EventTarget{
   */
  async updateDistrict({districtId,bytes,sha256=null,header=null}){
   if(!this.pool)return;
-  await this.pool.broadcast('update',{districtId,bytes,sha256,header});
+  const answers=await this.pool.broadcast('update',{districtId,bytes,sha256,header});
+  if(answers?.[0]?.count!=null)this.buildingCounts[districtId]=answers[0].count;
   if(header)this.header=header;
   else if(sha256){const d=this.header?.plan.districts.find(x=>x.id===districtId);if(d)d.sha256=sha256;}
   // Queued tiles of the old chunk are dropped; drawn ones stand in until their
@@ -238,7 +241,8 @@ export class CityView extends EventTarget{
  toScreen(p){const [cw,ch]=this.size;return [(p[0]-this.centre[0])/this.mpp+cw/2,(p[1]-this.centre[1])/this.mpp+ch/2];}
  get viewport(){
   const [cw,ch]=this.size,a=this.toFrame(0,0),b=this.toFrame(cw,ch);
-  return {centre:[...this.centre],mpp:this.mpp,box:[a[0],a[1],b[0],b[1]],z:this.settledZ,lod:lodFor(this.mpp/this.dpr)};
+  const box=[...a,...b],density=this.header?buildingDensity(tileDistricts(this.header,box),this.buildingCounts):0;
+  return {centre:[...this.centre],mpp:this.mpp,box,z:this.settledZ,lod:detailFor({mpp:this.mpp,dpr:this.dpr,density})};
  }
  /** The zoom whose tiles are at least as sharp as the screen (within a fifth). */
  idealZoom(){
@@ -302,9 +306,15 @@ export class CityView extends EventTarget{
   if(hit){this.cache.delete(key);this.cache.set(key,hit);}
   return hit;
  }
- _request(key,z,x,y,priority){
+ _tile(z,x,y,scale){
+  const {box}=tileBox(this.header,z,x,y),districts=tileDistricts(this.header,box);
+  const lod=detailFor({mpp:scale,density:buildingDensity(districts,this.buildingCounts)});
+  const key=`${tileKey(this.header,this.style,z,x,y,districts)}|${lod}`;
+  return {key,lod};
+ }
+ _request(key,z,x,y,lod,priority){
   if(this.pending.has(key)||!this.pool)return;
-  const job=this.pool.submit('tile',{z,x,y,style:this.style,labels:false},{priority}),generation=this.generation;
+  const job=this.pool.submit('tile',{z,x,y,style:this.style,labels:false,lod},{priority}),generation=this.generation;
   this.pending.set(key,job);
   job.promise.then(({bitmap,ms})=>{
    // Drawn before the cache was cleared (new names, a new city): its labels or ground
@@ -336,21 +346,24 @@ export class CityView extends EventTarget{
   // (a cream field under dark panels at night); the paper comes with the city.
   this.canvas.style.visibility=this.header?'':'hidden';
   if(!this.header){this._drawFurniture(W,H);return;}
-  if(!this.gesturing)this.settledZ=this.idealZoom();
+  if(!this.gesturing||!this.tileScale){
+   this.settledZ=this.idealZoom();
+   this.tileScale=this.mpp/dpr;
+  }
   const z=this.settledZ,[sx,sy,side]=tileSquare(this.header),size=side/2**z,range=this._visible(z);
   const wanted=new Set(),centreTile=[(this.centre[0]-sx)/size,(this.centre[1]-sy)/size];
   ctx.imageSmoothingEnabled=true;
   for(let y=range.y0;y<=range.y1;y++)for(let x=range.x0;x<=range.x1;x++){
-   const key=tileKey(this.header,this.style,z,x,y);
+   const {key,lod}=this._tile(z,x,y,this.tileScale);
    wanted.add(key);
    const hit=this._cached(key);
    if(hit){this._blit(hit.bitmap,tileBox(this.header,z,x,y).box,null);this.metrics.tilesDrawn++;continue;}
    // The same tile before an edit stands in for it while it is drawn again.
    const stale=this.cache.get(this.byPlace.get(`${this.style}|${z}/${x}/${y}`));
-   if(stale){this._blit(stale.bitmap,tileBox(this.header,z,x,y).box,null);this._request(key,z,x,y,-Math.hypot(x+.5-centreTile[0],y+.5-centreTile[1]));continue;}
+   if(stale){this._blit(stale.bitmap,tileBox(this.header,z,x,y).box,null);this._request(key,z,x,y,lod,-Math.hypot(x+.5-centreTile[0],y+.5-centreTile[1]));continue;}
    // Not drawn yet: the nearest coarser tile, scaled, stands in for it.
    for(let k=1;k<=z;k++){
-    const pz=z-k,px=x>>k,py=y>>k,parent=this._cached(tileKey(this.header,this.style,pz,px,py));
+    const pz=z-k,px=x>>k,py=y>>k,parent=this._cached(this.byPlace.get(`${this.style}|${pz}/${px}/${py}`));
     if(!parent)continue;
     const share=TILE_PX/2**k;
     const crop=[(x-(px<<k))*share,(y-(py<<k))*share,share,share];
@@ -358,7 +371,7 @@ export class CityView extends EventTarget{
     this.metrics.fallbackDraws++;
     break;
    }
-   this._request(key,z,x,y,-Math.hypot(x+.5-centreTile[0],y+.5-centreTile[1]));
+   this._request(key,z,x,y,lod,-Math.hypot(x+.5-centreTile[0],y+.5-centreTile[1]));
   }
   // Tiles no longer on screen that have not started are dropped from the queue.
   for(const [key,job] of this.pending)if(!wanted.has(key)){job.cancel();this.pending.delete(key);}
