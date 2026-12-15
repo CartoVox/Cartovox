@@ -137,14 +137,26 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
   authoring.append(sidebar);
   const inspectorToggle = make('button', 'btn btn-ghost scene-inspector-toggle');
   inspectorToggle.type = 'button'; inspectorToggle.id = 'scene-inspector-toggle';
+  inspectorToggle.dataset.i18n = 'Inspector';
   inspectorToggle.textContent = t('Inspector');
   inspectorToggle.setAttribute('aria-controls', `${sidebar.id} ${inspector.id}`);
-  function showInspector(show) {
-    sidebar.hidden = !show;
-    if (show) inspector.hidden = false;
-    authoring.classList.toggle('is-inspector-collapsed', !show);
-    inspectorToggle.setAttribute('aria-expanded', String(show));
-  }
+  const reopen = make('button', 'canvas-dock-handle');
+  reopen.type = 'button';
+  reopen.id = 'scene-inspector-reopen';
+  reopen.dataset.i18n = 'Inspector';
+  reopen.textContent = t('Inspector');
+  reopen.dataset.i18nAttrs = 'title';
+  reopen.dataset.i18nTitle = 'Expand Inspector';
+  reopen.title = t('Expand Inspector');
+  reopen.setAttribute('aria-controls', sidebar.id);
+  authoring.append(reopen);
+  const showInspector = globalThis.CartoVoxCanvasDesk.dock({
+    panel: sidebar, toggle: inspectorToggle, reopen,
+    change(open) {
+      if (open) inspector.hidden = false;
+      authoring.classList.toggle('is-inspector-collapsed', !open);
+    }
+  });
   // The inspector's close (and Escape in it) puts only the inspector away:
   // the scene's tasks below it stay in the sidebar. The Inspector button
   // brings it back; pressed with the inspector shown, it folds the sidebar.
@@ -152,13 +164,14 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
     inspector.hidden = true;
     inspectorToggle.setAttribute('aria-expanded', 'false');
   }
-  inspectorToggle.addEventListener('click', () => showInspector(sidebar.hidden || inspector.hidden));
   // Explicit task/search choices reveal their controls even after a collapse.
   finder.addEventListener('click', event => {
     if (event.target.closest('nav button, #scene-search-results button')) showInspector(true);
   }, true);
   modeRow.append(inspectorToggle);
-  showInspector(true);
+  const compact = matchMedia('(max-width: 1280px)');
+  compact.addEventListener('change', () => showInspector(!compact.matches));
+  showInspector(!compact.matches);
   node('scene-connections').append(node('scene-city-place'));
   const savedMaps = make('details', 'scene-task');
   savedMaps.id = 'scene-saved-maps';

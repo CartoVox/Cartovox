@@ -1,5 +1,6 @@
 """Space-saving controls keep their working forms, keyboard access and maps."""
 import pytest
+from canvas_desk import scene_inspector
 from playwright.sync_api import expect
 from world import scene_projects
 from test_standalone_scene_flow import navigating
@@ -15,6 +16,7 @@ def test_scene_and_tabletop_sidebars_return_the_canvas_without_losing_edits(atla
         page.goto(atlas_page.server.url.rstrip('/') + '/scene-studio.html?scene=' + identifier)
     expect(page.locator('#scene-inspector-toggle')).to_be_visible()
     drawing = page.locator('#render-object-viewport')
+    scene_inspector(page)
     before = drawing.bounding_box()['width']
     toggle = page.locator('#scene-inspector-toggle')
     toggle.focus(); toggle.press('Enter')

@@ -728,8 +728,9 @@ let renderStudioDomain;
     status(data.damaged.length ? 'Some scene files could not be read. Their files were preserved.' : '');
   }
   try {
-    // Use the authoritative editor markup without maintaining a second copy.
-    const response = await fetch('/');
+    // World Render Studio still owns the markup. Load only its generated
+    // fragment here, never parse the whole application to get the editor.
+    const response = await fetch('scene-editor.html');
     if (!response.ok) throw Error(t('The editor could not be loaded'));
     const source = new DOMParser().parseFromString(await response.text(), 'text/html');
     const editor = source.getElementById('render-studio');

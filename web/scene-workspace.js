@@ -188,7 +188,8 @@ window.AtlasSceneWorkspace = {init() {
   named(authoring, 'aria-label', 'Scene canvas and contextual inspector');
   const canvasColumn = document.createElement('section');
   canvasColumn.className = 'scene-canvas-column'; named(canvasColumn, 'aria-label', 'Scene canvas');
-  const toolRail = document.createElement('div'); toolRail.className = 'scene-tool-rail';
+  const toolRail = document.createElement('div'); toolRail.className = 'scene-tool-rail canvas-tool-column';
+  toolRail.setAttribute('aria-orientation', 'vertical');
   toolRail.setAttribute('role', 'toolbar'); named(toolRail, 'aria-label', 'Canvas tools');
   const primaryModes = [
     ['select', 'Select', 'Select, move, resize or rotate artwork'],
@@ -203,7 +204,9 @@ window.AtlasSceneWorkspace = {init() {
   for (const [value, label, description] of primaryModes) {
     const button = document.createElement('button'); button.type = 'button';
     button.className = 'scene-tool-button'; button.dataset.sceneMode = value;
-    button.textContent = label; button.dataset.i18n = label;
+    const hint = document.createElement('kbd');
+    hint.setAttribute('aria-hidden', 'true');
+    button.append(hint);
     // The name says the tool and what it does; said again with the language.
     const spoken = () => button.setAttribute('aria-label', t('{tool}: {description}', {tool: t(label), description: t(description)}));
     spoken(); addEventListener('atlas:interface-language-changed', spoken);
@@ -339,10 +342,8 @@ window.AtlasSceneWorkspace = {init() {
   const inspectorTop = document.createElement('div'); inspectorTop.className = 'scene-inspector-top';
   inspectorTop.append(inspectorHead.element, tabs);
   inspector.prepend(inspectorTop);
-  let activeInspector = 'selection';
   function activateInspector(key, {focus = false} = {}) {
     if (!inspectorPanels.has(key)) return;
-    activeInspector = key;
     for (const [name, panel] of inspectorPanels) {
       const active = name === key; panel.classList.toggle('is-inactive', !active);
       panel.setAttribute('aria-hidden', String(!active)); inspectorTabs.get(name).setAttribute('aria-selected', String(active));
@@ -353,13 +354,7 @@ window.AtlasSceneWorkspace = {init() {
     if (focus) inspectorPanels.get(key).querySelector('input:not(:disabled),select:not(:disabled),button:not(:disabled),summary')?.focus();
   }
   for (const [key, button] of inspectorTabs) button.addEventListener('click', () => activateInspector(key, {focus: true}));
-  tabs.addEventListener('keydown', event => {
-    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-    event.preventDefault(); const keys = panelSpecs.map(row => row[0]); let index = keys.indexOf(activeInspector);
-    if (event.key === 'Home') index = 0; else if (event.key === 'End') index = keys.length - 1;
-    else index = (index + (event.key === 'ArrowRight' ? 1 : -1) + keys.length) % keys.length;
-    const key = keys[index]; activateInspector(key); inspectorTabs.get(key).focus();
-  });
+  globalThis.CartoVoxCanvasDesk.tabKeys(tabs, button => activateInspector(button.dataset.sceneInspector));
   function moveTo(key, items) { const panel = inspectorPanels.get(key); for (const item of items) if (item) panel.append(item); }
   const searchRow = node('render-object-search').closest('.render-row');
   const objectListLabel = node('render-object-list').closest('label');
@@ -429,6 +424,7 @@ window.AtlasSceneWorkspace = {init() {
       const button = modeButtons.get(value);
       if (!button) continue;
       const label = primaryModes.find(row => row[0] === value)[1];
+      button.querySelector('kbd').textContent = key.toUpperCase();
       button.setAttribute('aria-keyshortcuts', key.toUpperCase());
       button.title = `${globalThis.AtlasInterfaceLanguage?.t?.(label) ?? label} (${key.toUpperCase()})`;
     }

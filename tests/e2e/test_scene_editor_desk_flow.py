@@ -8,6 +8,7 @@ the canvas and its tools, Esc leaves, and the tools still fold beside it.
 import shutil
 
 import pytest
+from canvas_desk import scene_inspector
 from canvas_gestures import check_panning, pinch
 
 pytestmark = pytest.mark.e2e
@@ -43,6 +44,7 @@ def test_the_wheel_zooms_the_canvas_about_the_pointer_and_never_scrolls_the_page
     objects = "window.CartoVoxSceneStudio.payload().appearance.objects"
     original = page.evaluate(objects)
     assert any(o['name'] == 'Ground' for o in original)
+    scene_inspector(page)
     wheel = page.get_by_role('combobox', name='Scroll wheel')
     assert wheel.get_attribute('title')
     wheel.select_option('pan')
@@ -106,6 +108,7 @@ def test_fullscreen_fills_the_screen_with_the_canvas_and_its_tools(atlas_page, t
     assert page.locator('#render-object-canvas').is_visible()
     assert full.inner_text() == 'Exit fullscreen'
     # The tools fold beside it and come back.
+    scene_inspector(page)
     toggle = page.locator('#scene-inspector-toggle')
     assert toggle.is_visible() and page.locator('#scene-task-sidebar').is_visible()
     width = page.locator('#render-object-viewport').bounding_box()['width']
@@ -142,6 +145,7 @@ def test_scroll_wheel_choice_follows_the_author_between_editors(atlas_page, tmp_
     atlas_page.page.evaluate("atlasAppSettings.set({appearance:{theme:'cartovox-dark'}})")
     page = _open_scene(atlas_page)
     page.emulate_media(reduced_motion='reduce')
+    scene_inspector(page)
     wheel = page.locator('.canvas-wheel-control select')
     wheel.select_option('zoom')
 
@@ -173,3 +177,21 @@ def test_scroll_wheel_choice_follows_the_author_between_editors(atlas_page, tmp_
     # A small smooth scroll normally pans. The author's setting wins.
     page.mouse.wheel(0, -12)
     page.wait_for_function(f'{BUILDER}.view.mpp < {before}')
+
+@pytest.mark.viewports('desktop', 'laptop', 'minimum')
+def test_scene_desk_reserves_the_drawing_width(atlas_page):
+    page = _open_scene(atlas_page)
+    width = page.viewport_size['width']
+    page.set_viewport_size({'width': width, 'height': {960: 640, 1280: 800, 1440: 900}[width]})
+    canvas = page.locator('#render-object-canvas').bounding_box()
+    if width <= 1280:
+        assert canvas['width'] >= .70 * width, canvas
+    assert page.locator('#scene-task-sidebar').is_hidden() == (width <= 1280)
+    assert page.evaluate("performance.getEntriesByType('resource').some(r => r.name.endsWith('/scene-editor.html'))")
+    assert page.locator('.scene-tool-rail kbd').all_inner_texts() == list('VSRWABE')
+    scene_inspector(page)
+    page.locator('[data-scene-inspector="selection"]').press('ArrowRight')
+    assert page.locator('#scene-inspector-arrange').is_visible()
+    page.locator('#scene-inspector-toggle').click()
+    assert page.locator('#scene-inspector-reopen').bounding_box()['width'] == 40
+    assert page.locator('#render-object-canvas').bounding_box()['width'] >= .70 * width

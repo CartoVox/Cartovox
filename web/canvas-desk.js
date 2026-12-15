@@ -21,11 +21,11 @@
       toggle.setAttribute('aria-expanded', String(open));
       reopen.setAttribute('aria-expanded', String(open));
       change(open);
-      if (focus) (open ? close : reopen).focus();
+      if (focus) (open ? close || toggle : reopen).focus();
     }
     reopen.addEventListener('click', () => show(true, true));
-    close.addEventListener('click', () => show(false, true));
-    toggle.addEventListener('click', () => show(panel.hidden));
+    close?.addEventListener('click', () => show(false, true));
+    toggle.addEventListener('click', () => show(toggle.getAttribute('aria-expanded') !== 'true'));
     return show;
   }
   root.CartoVoxCanvasDesk = {tabKeys, dock};

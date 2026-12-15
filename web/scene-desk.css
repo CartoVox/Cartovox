@@ -68,19 +68,26 @@ html:has(body.scene-desk-open), .scene-desk-open { overflow: clip; }
 }
 .scene-search-popover:has(#scene-search-results:empty):has(#scene-search-status:empty) { display: none; }
 .scene-desk-open .scene-authoring-workspace {
-  display: grid; grid-template-columns: 76px minmax(0, 1fr) minmax(300px, 340px);
+  display: grid; grid-template-columns: 48px minmax(0, 1fr) minmax(300px, 320px);
   align-items: stretch; gap: var(--space-2);
   min-height: 0; margin: 0; overflow: hidden;
 }
 .scene-desk-open .scene-tool-rail {
   display: flex; flex-direction: column; gap: var(--space-1);
-  align-self: stretch; overflow: auto; padding: var(--space-1);
+  align-self: stretch; overflow: auto; padding: var(--space-1) 0;
 }
-.scene-desk-open .scene-tool-button { flex: 0 0 auto; min-height: 42px; padding: var(--space-2) var(--space-1); }
+.scene-desk-open .scene-tool-button { flex: 0 0 auto; min-height: 44px; padding: 0; }
 .scene-desk-open .scene-canvas-column {
   position: relative; top: auto; max-height: none; min-height: 0;
   gap: var(--space-1); overflow: auto;
 }
+/* On a short desk the starter choices and their heading can share a
+   line. Long translations wrap before they take space from the drawing. */
+.scene-desk-open .scene-quick-start:not([hidden]) {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: var(--space-1) var(--space-2); padding: var(--space-1) var(--space-2);
+}
+.scene-desk-open .scene-quick-start .btn-row { display: contents; }
 .scene-desk-open .scene-canvas-column > .render-row {
   display: flex; flex-wrap: wrap; align-items: center;
   gap: var(--space-1) var(--space-2); padding: var(--space-1) var(--space-2);
@@ -149,7 +156,7 @@ html:has(body.scene-desk-open), .scene-desk-open { overflow: clip; }
 .scene-desk-open .scene-inspector-toggle { flex: none; font-size: var(--text-sm); }
 .scene-desk-open .scene-inspector-toggle[aria-expanded="true"] { color: var(--accent-hi); border-color: var(--accent-line); }
 @media (min-width: 900px) {
-  .scene-desk-open .scene-authoring-workspace.is-inspector-collapsed { grid-template-columns: 76px minmax(0, 1fr); }
+  .scene-desk-open .scene-authoring-workspace.is-inspector-collapsed { grid-template-columns: 48px minmax(0, 1fr) 40px; }
 }
 .scene-desk-open .scene-contextual-inspector {
   position: static; max-height: none; overflow: visible;
@@ -210,6 +217,7 @@ html:has(body.scene-desk-open), .scene-desk-open { overflow: clip; }
   .scene-document-bar .btn-row { flex-wrap: wrap; }
   .scene-desk-open .scene-tool-finder { margin-block: var(--space-2); }
   .scene-desk-open .scene-authoring-workspace { grid-template-columns: minmax(0, 1fr); overflow: visible; }
+  .scene-desk-open .canvas-dock-handle { width: 100%; min-height: var(--control-h); writing-mode: horizontal-tb; }
   .scene-desk-open .scene-tool-rail { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .scene-desk-open .scene-tool-button { min-height: 44px; font-size: var(--text-sm); }
   .scene-desk-open .scene-canvas-column { overflow: visible; }

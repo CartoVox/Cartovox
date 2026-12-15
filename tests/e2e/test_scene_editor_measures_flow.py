@@ -12,6 +12,7 @@ from __future__ import annotations
 import shutil
 
 import pytest
+from canvas_desk import scene_inspector
 from playwright.sync_api import expect
 
 from test_standalone_scene_flow import navigating
@@ -105,6 +106,7 @@ def test_the_whole_scene_and_a_new_object_are_in_view(atlas_page):
 def test_an_object_is_sized_in_the_scene_units(atlas_page):
     page = _chamber(atlas_page)
     page.locator('#btn-object-add').click()
+    scene_inspector(page)
     page.get_by_role('tab', name='Look', exact=True).click()
     properties = page.locator('#scene-object-properties')
     if not properties.evaluate('el => el.open'):

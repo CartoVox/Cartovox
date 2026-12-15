@@ -10,6 +10,7 @@ import io
 import json
 
 import pytest
+from canvas_desk import scene_inspector
 from PIL import Image
 
 from conftest import reveal
@@ -236,6 +237,7 @@ def test_lamps_captions_a_click_and_the_corner_all_come_through_in_isometric(atl
     drawn(page, lambda: page.locator('#scene-iso-canvas').click(position=point))
     assert page.locator('#scene-iso-canvas').get_attribute('data-selected') == 'table'
     assert page.locator('#scene-iso-status').inner_text().startswith('Drawn')
+    scene_inspector(page)
     page.get_by_role('tab', name='Look', exact=True).click()
     assert page.locator('#render-object-name').input_value() == 'Table'
     page.locator('#scene-iso').screenshot(path=str(tmp_path / 'selected-table.png'))
