@@ -393,3 +393,17 @@ out({placed:[open.header.population.placed,lost.header.population.placed,fixed.h
     assert fixed == lost + result['offer']['moved'], result
     assert sorted(result['refilled']) == sorted(result['offer']['moves']) and result['kept'], result
     assert result['after']['moved'] == 0 and result['refused'], result
+
+
+def test_undo_a_cathedral_in_an_eight_thousand_person_town():
+    result = run("""
+const base=await city.generateCity(inputFor(8000));
+const history=new commands.CityHistory();
+const church=await history.apply(base,{type:'add-landmark',kind:'cathedral',point:[35,40]});
+const back=await history.undo(church.doc);
+assert.equal(church.doc.header.intent.landmarks.length,1);
+assert.deepEqual(back.doc.header,base.header);
+assert.deepEqual(back.doc.chunks,base.chunks);
+out(true);
+""")
+    assert result
