@@ -28,9 +28,6 @@ export function quickTown(node,t,showSettings){
   showSettings(true);node('city-name').focus();
  }
  node('city-quick-close').onclick=dismiss;
- card.addEventListener('keydown',event=>{
-  if(event.key==='Escape'){event.stopPropagation();dismiss();}
- });
  reopen.onclick=()=>{
   dismissed=false;card.hidden=false;reopen.hidden=true;
   node('city-empty').hidden=true;
@@ -67,6 +64,7 @@ export function quickTown(node,t,showSettings){
  tips();addEventListener('atlas:interface-language-changed',tips);
 
  return {
+  dismiss,
   remember:header=>quickHeaders.add(header),
   update(state,busy){
    const blank=!state.doc&&!state.worldId&&node('city-kind').value==='city'&&!node('city-start-world').checked;

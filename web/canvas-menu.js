@@ -56,7 +56,6 @@
         event.preventDefault();
         buttons[(next + buttons.length) % buttons.length].focus();
       }
-      if (event.key === 'Escape') cancel();
       event.stopPropagation();
     });
     panel.addEventListener('focusout', event => {

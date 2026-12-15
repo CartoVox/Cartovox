@@ -160,7 +160,7 @@
     overlay(host, item)(refresh);
     return visible => { item.hidden = !visible; refresh(); };
   }
-  function editing(shell, {rail, layers, overview, target}) {
+  function editing(shell, {rail, layers, overview, target, dismissMenu}) {
     const launcher = document.createElement('button');
     launcher.type = 'button';
     launcher.className = 'canvas-options';
@@ -289,6 +289,16 @@
     const showHelp = () => { panel.hidePopover(); help.showModal(); };
     panel.prepend(button('Keyboard shortcuts', showHelp));
     launcher.setAttribute('aria-keyshortcuts', 'Shift+L');
+    // WebKit can leave focus on the body after a pointer choice. Dismiss
+    // the top canvas menu before any map shortcut sees the same Escape.
+    root.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog:modal')) return;
+      const popup = document.querySelector('.canvas-options-panel:popover-open, .canvas-context:popover-open');
+      if (popup) popup.hidePopover();
+      else if (!dismissMenu?.()) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
     document.addEventListener('keydown', event => {
       if (event.defaultPrevented || event.altKey || !shell.host.clientWidth || event.target.closest('.canvas-context') ||
           event.target.closest('input,textarea,select,[contenteditable="true"]') || document.querySelector('dialog[open]')) return;

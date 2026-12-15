@@ -739,13 +739,14 @@ export class CityView extends EventTarget{
   moreButton.addEventListener('click',()=>openMore(items.hidden));
   // Closed by a click anywhere else, by Escape, and once the tilted view opens.
   document.addEventListener('pointerdown',event=>{if(!items.hidden&&!menu.contains(event.target))openMore(false);});
-  menu.addEventListener('keydown',event=>{if(event.key==='Escape'&&!items.hidden){openMore(false);moreButton.focus();}});
   tilt.addEventListener('click',()=>openMore(false));
   menu.append(moreButton,items);
   this.moreMenu={button:moreButton,items,open:openMore};
   bar.append(style,key,places,exp,menu);
-  // The map's own pointer and key handling never sees clicks on its tools.
-  for(const type of ['pointerdown','wheel','keydown'])bar.addEventListener(type,event=>event.stopPropagation());
+  // With the menu closed, another Escape can cancel the map selection.
+  for(const type of ['pointerdown','wheel','keydown'])bar.addEventListener(type,event=>{
+   if(event.key!=='Escape')event.stopPropagation();
+  });
   // Docked beside the map, it holds its place, greyed and out of reach, until the
   // first city: hidden, the toolbar grew a row and pushed the map down the moment
   // a city was drawn (the app's [hidden] rule outranks any keep-its-room rule).

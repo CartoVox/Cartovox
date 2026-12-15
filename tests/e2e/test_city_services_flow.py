@@ -90,7 +90,11 @@ def test_select_filter_and_repurpose_a_smithy(atlas_page):
     page.locator('select[name="purpose-filter"]').select_option('trade:smith')
     expect(page.locator('.city-purpose-key > span')).to_have_count(9)
     assert scan(page) == [], format_rows(scan(page))
+    # A pointer choice in macOS WebKit can leave focus on the body.
+    page.evaluate('document.activeElement.blur()')
     page.keyboard.press('Escape')
+    expect(page.locator('.canvas-options-panel')).to_be_hidden()
+    expect(job).to_have_value('smith')
     tiles_settled(page)
     assert page.evaluate(f"""() => {BUILDER}.view.pool.purposes.style().filter""") == 'trade:smith'
     # The selected workshop is at the centre. Read the actual tile under
@@ -105,3 +109,13 @@ def test_select_filter_and_repurpose_a_smithy(atlas_page):
     expect(job).to_have_value('baker')
     page.evaluate(f'{BUILDER}.editor.undo()')
     expect(job).to_have_value('smith')
+
+    # The custom More menu follows the same rule as the native popover.
+    more = page.locator('#city-view-more')
+    more.click()
+    page.evaluate('document.activeElement.blur()')
+    page.keyboard.press('Escape')
+    expect(more).to_have_attribute('aria-expanded', 'false')
+    expect(job).to_have_value('smith')
+    page.keyboard.press('Escape')
+    expect(job).to_have_count(0)

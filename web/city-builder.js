@@ -123,9 +123,6 @@ const quick=quickTown(node,t,showSettings);
 settingsButton.addEventListener('click',()=>showSettings(settingsPanel.hidden));
 node('city-view').addEventListener('pointerdown',()=>showSettings(false));
 node('city-settings-close').addEventListener('click',()=>showSettings(false));
-settingsPanel.addEventListener('keydown',event=>{
- if(event.key==='Escape'){event.stopPropagation();showSettings(false);}
-});
 let rememberDock=true;
 const showInspector=globalThis.CartoVoxCanvasDesk.dock({
  panel:inspectPanel,toggle:node('city-inspection-toggle'),reopen:inspectReopen,close:node('city-inspection-close'),
@@ -209,6 +206,14 @@ const history=new CityHistory({onChange:()=>{renderHistory();controls();}});
 const editor=new CityEditor({history,runner:poolRunner(engine),generate:generateCity});
 globalThis.CartoVoxCanvasDesk.editing(view.input,{
  rail:node('city-tools'),layers:()=>layerPool.layers(view),overview:cityOverview(view,editor),
+ dismissMenu(){
+  const more=view.moreMenu;
+  if(more&&!more.items.hidden){more.open(false);more.button.focus();}
+  else if(!node('city-quick').hidden)quick.dismiss();
+  else if(!settingsPanel.hidden)showSettings(false);
+  else return false;
+  return true;
+ },
  target({kind,id}){
   const doc=editor.doc,item=doc.header.intent?.[kind]?.find(row=>row.id===id);
   const editable=!!item&&['districts','landmarks','plazas','walls','arterials'].includes(kind)
@@ -1720,7 +1725,7 @@ addEventListener('atlas:interface-language-changed',()=>{
 
 const typing=target=>target instanceof Element&&!!target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])');
 document.addEventListener('keydown',event=>{
- if(typing(event.target)||node('city-shortcuts').open)return;
+ if(typing(event.target)||node('city-shortcuts').open||event.key==='Escape'&&document.querySelector('dialog:modal'))return;
  const shortcut=shortcutFor(event);
  if(!shortcut)return;
  const tool=tools[editor.tool];
