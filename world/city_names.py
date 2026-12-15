@@ -72,6 +72,7 @@ DISTRICT_DEFAULT = ('Quarter', 'Ward', 'Side', 'End')
 #: District types named as the city's old town ("Old X"): one district a city at most.
 OLD_TOWN_TYPES = ('old-town', 'old town', 'oldtown')
 LANDMARK_WORDS = {
+    'stadium': ('Stadium',), 'church': ('Church',), 'barracks': ('Barracks',), 'mansion': ('Mansion', 'Manor'),
     'temple': ('Temple', 'Shrine'), 'cathedral': ('Cathedral', 'Minster'),
     # A medina's: its Friday mosque at the souk, and the mosques of its quarters. Its
     # central mosque was labelled a Shrine.

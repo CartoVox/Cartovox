@@ -99,8 +99,15 @@ export function namedFeatures(doc,{districts=null}={}){
  for(const bridge of header.plan.bridges||[])out.push({id:String(bridge.id),kind:'bridge'});
  for(const harbour of header.plan.harbours||[])out.push({id:String(harbour.id),kind:'quay'});
  const intent=fullIntent(header.intent);
- for(const plaza of intent.plazas)out.push({id:String(plaza.id),kind:'square'});
+ for(const plaza of intent.plazas){
+  const id=String(plaza.id);
+  if(['stadium','market'].includes(plaza.kind)&&!id.startsWith('style-'))
+   out.push({id,kind:'landmark',type:plaza.kind});
+  else out.push({id,kind:'square'});
+ }
  for(const mark of intent.landmarks){
+  // Don't put a generated building name on each garden object.
+  if(['tree','pond'].includes(mark.kind))continue;
   // The medina style's central temple is its Friday mosque.
   const type=medina&&mark.kind==='temple'&&String(mark.id).startsWith('style-walled-medina-')?'great mosque':words(mark.kind);
   out.push({id:String(mark.id),kind:'landmark',type});

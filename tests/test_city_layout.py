@@ -224,3 +224,18 @@ assert.ok(!changed.doc.header.recipe.worldContext);
 input.recipe.worldContext={version:2,design:{orientation_rad:0}};
 assert.throws(()=>plan.planCity(input),/world context version/);
 """)
+
+
+def test_quick_places_are_named_for_their_purpose():
+    from world.city_names import blank_city_names
+
+    features = run("""
+const {namedFeatures}=await import('./web/city-names.js');
+const made=await city.generateCity(inputFor(8000));
+made.header.intent.plazas=[{id:'s1',kind:'stadium',point:[5,0]},{id:'s2',kind:'market',point:[100,0]}];
+made.header.intent.landmarks=[{id:'l1',kind:'barracks',point:[110,50]}];
+out(namedFeatures(made).filter(r=>['s1','s2','l1'].includes(r.id)));
+""")
+    names = blank_city_names(features, seed=4)['names']
+    for key, label in [('s1', 'Stadium'), ('s2', 'Market'), ('l1', 'Barracks')]:
+        assert label in names[key]
