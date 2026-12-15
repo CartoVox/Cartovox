@@ -13,7 +13,8 @@
 
 const t=(key,values={})=>{
  const live=globalThis.__atlasInterfaceLanguage;
- return live?live.t(key,values):key.replace(/\{(\w+)\}/g,(whole,name)=>name in values?String(values[name]):whole);
+ // A key with a context ("Clear|weather") reads as its word alone.
+ return live?live.t(key,values):key.replace(/\|[a-z][a-z0-9-]*$/,'').replace(/\{(\w+)\}/g,(whole,name)=>name in values?String(values[name]):whole);
 };
 const number=v=>Math.round(v).toLocaleString(document.documentElement.lang||undefined);
 
@@ -57,7 +58,7 @@ function controls({el,option}){
  const fps=tip(el('select',{id:'city-animate-fps'}),'How many frames play each second.');
  const seconds=tip(el('input',{id:'city-animate-seconds',type:'number',min:String(SECONDS[0]),max:String(SECONDS[1]),step:'1',value:'10',inputmode:'numeric'}),
   'How long the clip is, from 2 to 60 seconds.');
- const weather=tip(el('select',{id:'city-animate-weather'},option('clear','Clear'),option('rain','Rain'),option('snow','Snow'),option('storm','Storm')),
+ const weather=tip(el('select',{id:'city-animate-weather'},option('clear','Clear|weather'),option('rain','Rain'),option('snow','Snow'),option('storm','Storm|weather')),
   'Rain, snow or a storm with lightning falling over the town.');
  const seed=tip(el('input',{id:'city-animate-seed',type:'number',min:'0',max:'999999',step:'1',value:'1',inputmode:'numeric'}),
   'The same number draws the same clouds, drops and smoke every time; another number, another day.');

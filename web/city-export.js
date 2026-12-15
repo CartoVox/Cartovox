@@ -22,7 +22,8 @@ const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure)
 
 const t=(key,values={})=>{
  const live=globalThis.__atlasInterfaceLanguage;
- return live?live.t(key,values):key.replace(/\{(\w+)\}/g,(whole,name)=>name in values?String(values[name]):whole);
+ // A key with a context ("Clear|weather") reads as its word alone.
+ return live?live.t(key,values):key.replace(/\|[a-z][a-z0-9-]*$/,'').replace(/\{(\w+)\}/g,(whole,name)=>name in values?String(values[name]):whole);
 };
 const number=v=>Math.round(v).toLocaleString(document.documentElement.lang||undefined);
 

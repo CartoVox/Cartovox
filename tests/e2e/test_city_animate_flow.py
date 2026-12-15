@@ -134,6 +134,8 @@ def test_the_animation_controls_fit_and_explain_themselves(atlas_page):
         page.set_viewport_size({'width': width, 'height': height})
         _open_animation(page)
         assert scan(page) == [], (width, height, format_rows(scan(page)))
+        if os.environ.get('CVX_TT7_KEEP'):
+            page.screenshot(path=os.path.join(os.environ['CVX_TT7_KEEP'], f'dialog-de-{width}x{height}.png'))
         # Every control says what it does on hover.
         for key in ('format', 'size', 'fps', 'seconds', 'weather', 'seed'):
             assert page.locator(f'#city-animate-{key}').get_attribute('title'), key
