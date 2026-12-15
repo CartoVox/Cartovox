@@ -53,7 +53,7 @@ def _recipe_inputs(raw: Mapping[str, Any]) -> dict[str, Any]:
     """Do not turn a bearing computed by the validator into authored motion."""
     recipe = dict(raw)
     intent = recipe.get("tectonic_intent")
-    if isinstance(intent, Mapping):
+    if isinstance(intent, Mapping) and not recipe.get("candidate_shape"):
         intent = dict(intent)
         plates = []
         raw_plates = intent.get("plates")

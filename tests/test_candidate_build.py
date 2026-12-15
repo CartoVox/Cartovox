@@ -46,12 +46,12 @@ def test_acceptance_binds_source_and_operations_before_queueing(tmp_path):
         assert response.status == 400 and not launcher.launches
 
 
-def example(root, seed=636, *, regions=False, layer=None):
+def example(root, seed=636, *, regions=False, layer=None, width=96):
     changes = dict(seed=seed)
     if regions:
         changes["brief"] = dict(region_briefs=[
             p["region"] for p in read_places("a strait in the east")["proposals"]])
-    spec = replace(_spec(root, **changes), fit_grid=(96, 48))
+    spec = replace(_spec(root, **changes), fit_grid=(width, width // 2))
     point = prepare_ground(spec)
     source = "a" * 64
     history = dict(version=1, source=source, frame=ground_frame(point), operations=[cut()])

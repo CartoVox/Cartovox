@@ -1654,3 +1654,36 @@ def test_an_attached_rebuild_waits_for_the_server_before_offering_cancel():
       })();
     """)
     assert result == {"initial": True, "protectedStep": True, "stoppable": True}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_loaded_shape_reaches_build_only_for_the_matching_recipe_sheet():
+    world_recipe = json.dumps((WEB / "world-recipe.js").as_posix())
+    result = _run("""
+      const recipeModule=require(WORLD_RECIPE);
+      const state={activePreset:'balanced',isGenerating:false};
+      const sheet={brief:{thesis:'restored defaults'},overrides:{},planet_profile:'earthlike'};
+      const fetch=async(url,options)=>({ok:true,async json(){return {world_id:'shaped'};}});
+      const loader=recipeModule.create({state,document,fetch,hooks:{collectWorldRecipe:()=>sheet}});
+      const original={seed:77,preset:'balanced',candidate:{seed:77,choice_id:99},
+        candidate_shape:{digest:'accepted'},brief:null,overrides:{}};
+      (async()=>{
+        await loader.apply(original);
+        const requests=[];
+        const controller=generationRunner.create({document,state,elements,
+          fetch:async(url,options)=>{requests.push(JSON.parse(options.body));return fetch(url,options);},
+          seedValue:Number, generationInputs:()=>sheet,recipeCandidate:loader.candidateFor,
+          setInterval,clearInterval});
+        controller.init();
+        await controller.start('77','balanced');
+        const other=loader.candidateFor(78,'balanced',sheet);
+        const changed=loader.candidateFor(77,'balanced',{...sheet,overrides:{gravity:4}});
+        await loader.apply(original,{includeSeed:false});
+        const reseed=loader.candidateFor(77,'balanced',sheet);
+        console.log(JSON.stringify({request:requests[0],other,changed,reseed}));
+      })();
+    """.replace("WORLD_RECIPE", world_recipe))
+    assert result["request"]["candidate_shape"] == {"digest": "accepted"}
+    assert result["request"]["candidate"]["choice_id"] == 99
+    assert result["request"]["brief"] is None
+    assert result["other"] is result["changed"] is result["reseed"] is None

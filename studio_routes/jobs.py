@@ -1712,12 +1712,20 @@ def post_generate(body: Body, context: Context,
     # world, beside whether this build was given the inputs it was drawn from.
     from world.candidate_promise import promise_record
     candidate = body.get("candidate")
-    shape = None
+    shape = shape_setup = None
     if body.get("candidate_shape") is not None:
         from world.candidate_build import from_request
         try:
             shape = from_request(body, seed, preset, inputs_hash(inputs),
                                  unsupported=terrain or foundation_history_id or discover_setup)
+            shape_setup = dict(seed=seed, preset=preset, choice_id=(candidate or {}).get("choice_id", seed),
+                               inputs=inputs)
+            if fit_memory:
+                if (fit_memory.get("too_small")
+                        or any(fit_memory[k] != shape["frame"][k] for k in ("width", "height"))):
+                    raise ValueError("frame")
+                # Keep the admitted size even on a host with more memory.
+                shape_setup["fit_budget_bytes"] = int(fit_memory["estimate_bytes"])
         except (KeyError, TypeError, ValueError, OverflowError, RecursionError):
             return JsonResponse(error_body(Text("The world or edits changed after review. Review again.")), 400)
     promise_extra = None
@@ -1785,7 +1793,7 @@ def post_generate(body: Body, context: Context,
         atlas=atlas, atlas_options=atlas_options, tier=tier,
         memory_profile=memory_profile,
         world_name=world_name, user_overrides=user_overrides,
-        world_brief=world_brief, candidate_shape=shape,
+        world_brief=world_brief, candidate_shape=shape, candidate_setup=shape_setup,
         foundation_history_id=foundation_history_id,
         foundation_path=foundation_path,
         terrain_bytes=terrain["bytes"] if terrain else None,

@@ -1126,6 +1126,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     invalidate_scaled_cache(out_dir)
     previous_summary = read_json(
         os.path.join(out_dir, "world_summary.json"), {}) or {}
+    from .candidate_build import read as read_shape
+    shape_data = read_shape(out_dir, required=bool(previous_summary.get("candidate_shape")))
     if name_continuity:
         from .project_name import preserve_manifest_name
         preserve_manifest_name(out_dir, hold=precommit_hold)
@@ -1253,8 +1255,10 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # A terrain, river or built-ground edit that reaches a small part of the
     # world solves that part again (world/edit_influence.py).
     influence, influence_note = None, ""
-    if (local and cfg.real_earth != "observed" and resumed is None and terrain is None and climate_ground is None
-            and reuse_checkpoint and datum_migration is None):
+    # Windowed solves start at the saved surface without the native Shape
+    # mask. Resume from a qualified stage instead so cuts stay protected.
+    if (local and shape_data is None and cfg.real_earth != "observed" and resumed is None
+            and terrain is None and climate_ground is None and reuse_checkpoint and datum_migration is None):
         from .edit_influence import analyse
         try:
             influence = analyse(out_dir, stored_overrides, overrides_data)
@@ -1525,6 +1529,8 @@ def _resume_ground(ctx, stage, point):
     if stage in ("clim", "glacial"):
         return _simulate_water(ctx, point)
     ground.feature_removals = ctx.overrides_data.get("feature_removals", [])
+    if getattr(ground, "candidate_lines", None):
+        ground.feature_removals = [*ground.candidate_lines, *ground.feature_removals]
     if stage == "hyd":
         if ctx.cfg.real_earth == "observed":
             ctx.observations = ground.hyd.observations
@@ -2470,7 +2476,7 @@ def _simulate_water(ctx, point):
     clear_tidal_shore(hyd.tides, built_mask(grid, nudges))
     from .candidate_build import verify
     return _finish_ground(ctx, SimpleNamespace(
-        candidate_report=verify(shape, land),
+        candidate_report=verify(shape, land), candidate_lines=shape.lines if shape else None,
         tec=tec, clim=clim, glacial=glacial, hyd=hyd, elev=elev, land=land,
         region_briefs=region_briefs, nudges=nudges, terrain_import=terrain_import,
         feature_removals=feature_removals, feature_edit_report=feature_edit_report,

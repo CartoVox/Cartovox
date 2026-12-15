@@ -457,7 +457,7 @@ def build_recipe(world_dir: str, *, embed_terrain: bool = True, current_terrain:
     atlas_options = metadata.get("atlas_options") \
         if isinstance(metadata.get("atlas_options"), Mapping) else {}
 
-    return {
+    recipe = {
         "kind": RECIPE_KIND,
         "schema_version": RECIPE_SCHEMA_VERSION,
         "exported_at": int(time.time()),
@@ -489,6 +489,24 @@ def build_recipe(world_dir: str, *, embed_terrain: bool = True, current_terrain:
         "resolved_config": dict(saved_config) if isinstance(saved_config, Mapping) else {},
         "notes": notes,
     }
+    if not current_terrain:
+        # A flattened rebuild snapshot already contains the shaped coastline.
+        # A seed recipe needs the exact original inputs, before compilation
+        # supplied defaults or assigned random IDs to a tectonic drawing.
+        from .candidate_build import read as read_shape
+        summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+        data = read_shape(world_dir, required=bool(summary.get("candidate_shape")))
+        if data:
+            setup = data["setup"]
+            if setup:
+                recipe.update(seed=setup["seed"], preset=setup["preset"],
+                              candidate=dict(seed=setup["seed"], choice_id=setup["choice_id"]))
+                for key in ("brief", "planet_profile", "overrides", "tectonic_intent"):
+                    recipe[key] = setup["inputs"][key]
+                if "fit_budget_bytes" in setup:
+                    recipe.update(fit=True, fit_budget_bytes=setup["fit_budget_bytes"])
+            recipe["candidate_shape"] = data["shape"]
+    return recipe
 
 
 def write_world_recipe(world_dir: str) -> str:
@@ -945,6 +963,28 @@ def normalise_recipe(raw: Any, *,
         "terrain_import": terrain,
         "variation_choices": variation,
     }
+    if recipe and raw.get("candidate_shape") is not None:
+        from .candidate_build import from_request
+        from .generation_inputs import inputs_hash, structural_inputs
+        from .ui_text import Text
+        try:
+            # An intent's original drawing, not the generated IDs in the
+            # normalised copy, is part of the accepted card's fingerprint.
+            if tectonic_intent:
+                recipe["tectonic_intent"] = dict(raw["tectonic_intent"])
+            shape = from_request(raw, seed, preset, inputs_hash(structural_inputs(recipe)),
+                                 unsupported=terrain or raw.get("geologic_history_id"))
+            if raw.get("fit"):
+                budget = raw.get("fit_budget_bytes")
+                if (type(budget) is not int or not 0 < budget < 2**53 or recipe["atlas"]
+                        or memory_profile != "standard"):
+                    raise ValueError("fit")
+                recipe.update(fit=True, fit_budget_bytes=budget)
+            recipe["candidate_shape"] = shape
+            recipe["candidate"] = dict(seed=seed, choice_id=(raw.get("candidate") or {}).get("choice_id", seed))
+        except (KeyError, TypeError, ValueError, OverflowError, RecursionError):
+            problems.append(Text("The world or edits changed after review. Review again."))
+            recipe = None
     return {
         "recipe": recipe,
         "notes": notes,

@@ -829,7 +829,9 @@ def head_inputs(ctx: SimpleNamespace, *, cfg: Any = None, overrides: Any = None,
     names_before = ctx.names_before if names_before == "ctx" else names_before
     previous_summary = ctx.previous_summary if previous_summary is None else previous_summary
     edits = {key: value for key, value in (overrides or {}).items() if key != "custom_pois"}
+    from .candidate_build import checkpoint_inputs
     return {
+        **checkpoint_inputs(ctx.out_dir),
         "schema": SCHEMA_VERSION,
         "code": _grid_code_fingerprint(getattr(ctx, "grid", None), "simulation"),
         "seed": int(ctx.seed),
@@ -2081,7 +2083,9 @@ def terrain_inputs(ctx: SimpleNamespace, *, cfg: Any = None, overrides: Any = No
     overrides = ctx.overrides_data if overrides is None else overrides
     protection = ctx.terrain_protection if protection == "ctx" else protection
     previous_summary = ctx.previous_summary if previous_summary is None else previous_summary
+    from .candidate_build import checkpoint_inputs
     return {
+        **checkpoint_inputs(ctx.out_dir),
         "schema": SCHEMA_VERSION,
         "code": _ground_code_fingerprint(getattr(ctx, "grid", None)),
         "seed": int(ctx.seed),

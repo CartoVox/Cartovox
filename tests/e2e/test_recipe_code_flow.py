@@ -122,3 +122,46 @@ def test_a_recipe_without_a_brief_loads_an_empty_brief(atlas_page, tmp_path):
     assert brief['thesis'] == '' and brief['climate']['temperature'] == 'auto'
     expect(page.locator('#settings-recipe-status')).to_contain_text('empty World Brief')
     assert launches == []
+
+
+def test_accepted_candidate_recipe_survives_the_browser_round_trip(atlas_page, tmp_path):
+    from pathlib import Path
+    from world.generation_inputs import inputs_hash, structural_inputs
+    from world.recipe_code import encode
+    from tests.test_studio_job_routes import _dispatch
+
+    page = _open_advanced(atlas_page)
+    # The editor stays private until the next phase. Use its real transport
+    # and a native cut, then import the resulting recipe as a sharing code.
+    page.evaluate("() => { " + (Path(__file__).parents[2] / "web/candidate-shape.js").read_text() + " }")
+    card = dict(seed=636, choice_id=999, tier="sketch", preset="balanced", atlas=False,
+                inputs_hash=inputs_hash(structural_inputs({})))
+    shape = page.evaluate("""async card => {
+        const editor = AtlasCandidateShape.create(window.fetch.bind(window));
+        try {
+            const {source, frame} = await editor.open(card);
+            const edit = {id:'cut', kind:'erase', points:[[0,78000000],[0,-78000000]],
+                          radius_m:5000, height_m:-100};
+            const answer = await editor.open(card, {source, frame, version:1, operations:[edit]});
+            return answer.candidate_shape;
+        } finally { await editor.close(); }
+    }""", card)
+    code = encode(dict(kind="cartovox-world-recipe", schema_version=1, seed=636, preset="balanced",
+                       tier="sketch", atlas=False, candidate_shape=shape, candidate=card))["code"]
+    _recipes(page)
+    page.locator('#settings-recipe-code').fill(code)
+    page.locator('#btn-settings-load-code').click()
+    page.locator('#text-input-submit').click()
+    expect(page.locator('#settings-recipe-status')).to_contain_text('Loaded this sharing code')
+    page.locator('#create-step-build').click()
+    page.route('**/api/generate', lambda route: route.fulfill(json={'world_id': 'shape'}))
+    page.route('**/api/generate/status?*', lambda route: route.fulfill(json={
+        'kind': 'generation', 'world_id': 'shape', 'status': 'queued',
+        'progress': 0, 'logs': [], 'log_from': 0, 'log_total': 0}))
+    with page.expect_request('**/api/generate') as request:
+        page.locator('#btn-generate-full').click()
+    payload = request.value.post_data_json
+    assert payload["candidate_shape"] == shape
+    assert payload["tier"] == "sketch" and payload["candidate"]["choice_id"] == 999
+    response, queue = _dispatch(tmp_path, "/api/generate", payload)
+    assert response.status == 200 and len(queue.launches) == 1

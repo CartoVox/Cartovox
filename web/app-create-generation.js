@@ -144,6 +144,7 @@
             services.createGenerationControlsDomain.chosenSeed() === null
               ? null : state.candidateSelected }),
           chosenCandidate,
+          recipeCandidate: (seed, preset, inputs) => services.worldRecipeDomain?.candidateFor?.(seed, preset, inputs),
           openingCandidateImage: () => services.candidateViewDomain.openingImageFor?.(
             services.candidateResultsDomain.findCandidate(state.candidateSelected)),
           rememberGenerationRecipe: actions.rememberGenerationRecipe,

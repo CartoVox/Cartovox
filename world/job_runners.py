@@ -65,6 +65,7 @@ class GenerationSpec:
     #: applied. The tier still names the resolution family it was built in.
     fit_grid: tuple[int, int] | None = None
     candidate_shape: Mapping[str, Any] | None = None
+    candidate_setup: Mapping[str, Any] | None = None
 
 
 def kept_era_ice_age(cfg: PlanetConfig, foundation_path: str,
@@ -396,7 +397,7 @@ def _build_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         materialise_brief_ground(spec, resolved_brief, out_dir, handle.log)
     if spec.candidate_shape:
         from .candidate_build import install
-        install(out_dir, spec.candidate_shape)
+        install(out_dir, spec.candidate_shape, setup=spec.candidate_setup)
     ensure_manifest(out_dir, world_id=world_id, seed=seed,
                     preset=preset_name,
                     name=spec.world_name or f"World {seed}",
@@ -458,6 +459,9 @@ def _build_generation(handle: JobHandle, spec: GenerationSpec) -> None:
                                 # framing for non-atlas commits. Later atlas
                                 # creation is a render batch, not a simulation.
                                 prepare_deferred_atlas=not atlas)
+        if spec.candidate_shape:
+            from .candidate_build import complete
+            complete(out_dir, stats["candidate_shape"])
         archive_cfg = (dataclasses.replace(
             cfg, geologic_foundation_path="geologic_foundation.json")
             if spec.foundation_path else cfg)

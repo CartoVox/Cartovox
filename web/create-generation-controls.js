@@ -1223,6 +1223,10 @@
         // A recipe records only the framing that differs from the default.
         assign('header-atlas-region-frame', 'value', atlas.region_frame === 'close' ? 'close' : 'whole');
         assign('header-atlas-region-outline', 'value', atlas.region_outline === false ? 'none' : 'drawn');
+        if (options.fit_budget_bytes) {
+          assign('header-fit-memory', 'value', String(options.fit_budget_bytes / 1e9));
+          chooseMake('fit');
+        }
         syncAtlasOptions();
         return atlasOptions();
       }

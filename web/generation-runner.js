@@ -908,9 +908,11 @@
         const overrideCount = Object.keys(overrides).length;
         const shape = imported?.interpretation?.shape;
         const candidate = shape ? null : context.chosenCandidate?.(seed) || null;
+        const restored = !candidate && !imported && !options.foundationHistoryId
+          ? context.recipeCandidate?.(seed, preset, inputs) : null;
         const discoveryBox = node('collection-discover');
         const discovering = Boolean(discoveryBox?.checked && !imported
-          && !options.foundationHistoryId && !candidate);
+          && !options.foundationHistoryId && !candidate && !restored);
         // Switching from Discover to an import, kept era or chosen candidate
         // must not randomize that foundation's seed or leave a rejected build.
         if (discoveryBox && !discovering) discoveryBox.checked = false;
@@ -998,7 +1000,7 @@
               terrain_import: terrainGenerationUpload(state.terrainImportUpload),
               ...(worldName ? { name: worldName } : {}),
               nation_brief: context.nationBriefPayload?.(),
-              ...(candidate ? { candidate } : {}),
+              ...(candidate ? { candidate } : restored || {}),
               ...homeFateField(),
             }),
           });

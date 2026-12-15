@@ -17,8 +17,19 @@ from .progress import checkpoint
 FILE = "candidate_shape.json"
 
 
+def _numbers(value):
+    # JSON.stringify emits 6100 for 6100.0 and 0 for negative zero.
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, dict):
+        return {key: _numbers(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_numbers(item) for item in value]
+    return value
+
+
 def digest(value):
-    encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    encoded = json.dumps(_numbers(value), sort_keys=True, separators=(",", ":"), allow_nan=False)
     return hashlib.sha256(encoded.encode()).hexdigest()
 
 
@@ -55,14 +66,28 @@ def _rivers(raw):
     return candidate_rivers.normalise_layer(raw)
 
 
+def _explicit(op):
+    op = dict(op)
+    if op["kind"] in ("add", "erase"):
+        op.setdefault("hardness_ppm", 500000)
+    else:
+        op["targets"] = sorted(op["targets"])
+        if op["kind"] != "delete":
+            op.setdefault("destination", op["pivot"])
+            op.setdefault("turn_udeg", 0)
+            op.setdefault("scale_ppm", 1000000)
+            op.setdefault("join", False)
+    return op
+
+
 def accept(history, revision, rivers=None):
-    """Only called after the private preview has replayed this exact prefix."""
+    """Encode the prefix with explicit defaults and stable target order."""
     if not history:
         return None
     layer = _rivers(rivers)
     if not history["operations"] and not layer:
         return None
-    record = dict(history, revision=revision)
+    record = dict(history, revision=revision, operations=[_explicit(op) for op in history["operations"]])
     if layer:
         record["rivers"] = layer
     return dict(record, digest=digest(record))
@@ -118,22 +143,48 @@ def from_request(body, seed, preset, stamp, *, unsupported):
     return record
 
 
-def install(folder, record):
-    """Save the accepted recipe in the job directory, never the preview cache."""
+def install(folder, record, *, setup=None):
+    """Save only in the new job directory. Rebuilds never overwrite the source."""
     from .override import get_world_overrides
     regions = get_world_overrides(folder).get("region_briefs", [])
-    atomic_write_json(str(Path(folder) / FILE), dict(shape=validate(record), regions=regions))
+    base = dict(regions=regions, setup=setup)
+    data = dict(schema_version=1, shape=validate(record), base_digest=digest(base), **base)
+    checkpoint()
+    atomic_write_json(str(Path(folder) / FILE), data)
 
 
-def read(folder):
+def read(folder, *, required=False):
+    from .ui_text import Text
     path = Path(folder) / FILE
-    if not path.exists():
+    if not required and not path.exists() and not path.is_symlink():
         return None
-    if path.is_symlink() or path.stat().st_size > 4 * 1024**2:
-        raise ValueError("shape")
-    data = json.loads(path.read_text(encoding="utf8"))
-    validate(data["shape"])
-    return data
+    try:
+        if path.is_symlink() or path.stat().st_size > 4 * 1024**2:
+            raise ValueError("shape")
+        data = json.loads(path.read_text(encoding="utf8"))
+        if (type(data["schema_version"]) is not int or data["schema_version"] != 1
+                or not isinstance(data["regions"], list)
+                or data["base_digest"] != digest(dict(regions=data["regions"], setup=data["setup"]))):
+            raise ValueError("base")
+        validate(data["shape"])
+        return data
+    except (KeyError, OSError, TypeError, ValueError, OverflowError, RecursionError) as exc:
+        raise ValueError(Text("A map document is damaged. Its files were preserved; restore a project backup before editing.")) from exc
+
+
+def complete(folder, report):
+    data = read(folder, required=True)
+    if data["shape"]["digest"] != report["digest"]:
+        raise Conflict("digest")
+    atomic_write_json(str(Path(folder) / FILE), dict(data, result=report))
+
+
+def checkpoint_inputs(folder):
+    """Nothing is added to an old world's keys, even a null value."""
+    data = read(folder)
+    if data is None:
+        return {}
+    return {"candidate_shape": data["shape"]["digest"], "candidate_base": data["base_digest"]}
 
 
 def compile_lines(layer, grid, index):
@@ -158,8 +209,8 @@ def apply(ctx, point, data):
     from .candidate_ground import ground_frame
     from .candidate_plates import transport
     from .candidate_replay import replay_parsed
-    from .candidate_transforms import operations
     from .candidate_selection import selection
+    from .candidate_transforms import operations
     from .override import apply_ground_edits
     from .tectonics import has_no_sea
 

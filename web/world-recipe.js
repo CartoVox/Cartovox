@@ -183,6 +183,19 @@
         }
       }
 
+      // The form fills in defaults (and generated plate IDs). Bind the
+      // accepted shape to the restored sheet, but send its original inputs.
+      let shaped = null;
+      function structural(sheet) {
+        return { brief: sheet.brief ?? null, overrides: sheet.overrides || {},
+          planet_profile: sheet.planet_profile ?? null, tectonic_intent: sheet.tectonic_intent ?? null };
+      }
+      function candidateFor(seed, preset, sheet) {
+        if (!shaped || seed !== shaped.seed || preset !== shaped.preset
+            || shaped.signature !== JSON.stringify(structural(sheet))) return null;
+        return shaped.fields;
+      }
+
       /** Move a validated recipe onto the Create sheet, in dependency order:
           preset first (it decides the settings schema), then the planet type
           before the brief (so authored choices compare to its starter),
@@ -190,6 +203,7 @@
           world/composition.py), then the Advanced settings on top of them,
           then everything else. */
       async function apply(recipe, options = {}) {
+        shaped = null;
         const includeSeed = options.includeSeed !== false;
         const applied = [];
         if (!options.stay) hooks.switchTab?.('explorer');
@@ -231,10 +245,16 @@
           tier: recipe.tier, atlas: recipe.atlas,
           memory_profile: recipe.memory_profile,
           atlas_options: recipe.atlas_options,
+          ...(recipe.fit ? { fit_budget_bytes: recipe.fit_budget_bytes } : {}),
         });
         hooks.updateOverrideCount?.();
         hooks.renderCreateContractInputs?.();
         hooks.loadCreationChecklist?.();
+        if (includeSeed && recipe.candidate_shape && !recipe.terrain_import) {
+          shaped = { seed: recipe.seed, preset: recipe.preset,
+            signature: JSON.stringify(structural(hooks.collectWorldRecipe?.() || recipe)),
+            fields: { ...structural(recipe), candidate: recipe.candidate, candidate_shape: recipe.candidate_shape } };
+        }
         return applied;
       }
 
@@ -382,6 +402,14 @@
         try {
           const recipe = hooks.collectWorldRecipe?.();
           if (!recipe) throw new Error(t('The Create sheet could not be read.'));
+          const restored = !recipe.terrain_import && candidateFor(recipe.seed, recipe.preset, recipe);
+          if (restored) {
+            Object.assign(recipe, restored);
+            if (state.createFitSelected && !recipe.atlas) {
+              const bytes = Math.round(Number(node('header-fit-memory')?.value) * 1e9);
+              if (bytes > 0) Object.assign(recipe, { fit: true, fit_budget_bytes: bytes });
+            }
+          }
           const result = await trackWork(() => codeRequest('encode', { recipe }), {
             control, working: t('Creating code…'),
           });
@@ -488,6 +516,7 @@
         inspect,
         apply,
         confirmAndApply,
+        candidateFor,
         get busy() { return busy; },
       });
     }
