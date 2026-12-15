@@ -972,9 +972,16 @@ const FARMING_CLIMATE={mediterranean:{biome:'temperate',temperature:18},tropical
 function fillCityStyles(){
  const select=node('city-plan-style');
  if(!select)return;
- node('city-culture').replaceChildren(new Option(t('No preference'),''),
-  ...CITY_CULTURES.map(row=>new Option(t(row.label),row.id)));
- select.replaceChildren(...CITY_STYLES.map(style=>new Option(t(style.name),style.id)));
+ // A catalogue may arrive after the options. Keep their message keys
+ // so the live translator can relabel them in place, retaining the IDs.
+ const option=(key,id)=>{
+  const item=new Option(t(key),id);
+  item.dataset.i18n=key;
+  return item;
+ };
+ node('city-culture').replaceChildren(option('No preference',''),
+  ...CITY_CULTURES.map(row=>option(row.label,row.id)));
+ select.replaceChildren(...CITY_STYLES.map(style=>option(style.name,style.id)));
 }
 function cityStyleChoice(){
  const id=node('city-plan-style')?.value;
@@ -1742,6 +1749,7 @@ document.addEventListener('DOMContentLoaded',depthCount);
 addEventListener('storage',depthCount);
 addEventListener('atlas:preferences-changed',depthCount);
 addEventListener('atlas:interface-language-changed',()=>{
+ syncCityStyle();
  showAreaField();showStats();
  depthCount();
  showScale();

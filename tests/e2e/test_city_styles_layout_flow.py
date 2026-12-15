@@ -95,6 +95,7 @@ def test_city_styles_choose_each_plan_and_show_its_signature(atlas_page):
     expect(select).to_be_visible()
     expect(select.locator('option')).to_have_count(6)
     expect(select).to_have_value('as-grown')
+    expect(select.locator('option:checked')).to_have_text('Gewachsen')
     labels = select.locator('option').all_inner_texts()
     for _id, label, _note in STYLES:
         assert label in labels, (label, labels)
@@ -214,6 +215,15 @@ def test_a_town_keeps_its_culture_and_names_until_cleared(atlas_page):
     picker.select_option('south-asian')
     expect(picker.locator('option:checked')).to_have_text('Südasiatische Festungsstadt')
     assert scan(page) == [], format_rows(scan(page))
+    # Both catalogues can arrive after the form has been built. Refresh
+    # the labels without losing either choice.
+    plan = page.locator('#city-plan-style')
+    plan.select_option('castle-town')
+    for language, culture, style in [('en', 'South Asian fort city', 'Castle town'),
+                                     ('de', 'Südasiatische Festungsstadt', 'Burgstadt')]:
+        page.evaluate('lang => window.__atlasInterfaceLanguage.set(lang)', language)
+        expect(picker.locator('option:checked')).to_have_text(culture)
+        expect(plan.locator('option:checked')).to_have_text(style)
     _generate(page, 'as-grown', 'Suryapur')
     page.wait_for_function(f"{BUILDER}.state.doc.names?.tongue === 'khorash'")
     assert page.evaluate(f"{BUILDER}.state.doc.header.style.palette").endswith('~south-asian')
