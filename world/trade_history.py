@@ -287,5 +287,8 @@ def simulate(folder, params, run_seed, *, region=None, resume_digests=(), progre
                 progress(done, span)
         engine.run(report, stop)
         result = engine.result()
+        if region:
+            from .trade_regions import local_sites
+            result["local"] = local_sites(g, result)
         result["region"] = list(region) if region else None
         return result

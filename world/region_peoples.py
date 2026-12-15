@@ -2769,6 +2769,8 @@ def _with_cities(world_dir: str, record: Dict[str, Any]) -> Dict[str, Any]:
     region as it was settled and is never written here; nothing else of the
     region is settled again."""
     from .city_world import index_stamp, map_marks
+    from .trade_regions import view as with_trade
+    record = with_trade(world_dir, record)
     marks = map_marks(world_dir)
     if not any(p.get("id") in marks for p in record.get("places") or []):
         return record

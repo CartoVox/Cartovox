@@ -22,8 +22,6 @@ def feature_operations(run):
     run_id = run["run_id"]
     if run["schema_version"] != 1 or not re.fullmatch(r"[0-9a-f]{32}", run_id):
         raise ValueError("Invalid trade run")
-    if run.get("region"):
-        raise ValueError("Region features need their own map")
     final, points = run["final"], run["points"]
     if tuple(run["modes"]) != MODES or len(final["modes"]) != len(run["edges"]):
         raise ValueError("Invalid trade links")
@@ -68,6 +66,9 @@ def feature_operations(run):
             raise ValueError("Invalid trade course")
     if len({op["id"] for op in operations}) != len(operations):
         raise ValueError("Duplicate trade feature")
+    if run.get("region"):
+        from .trade_regions import project
+        project(run, operations)
     return operations
 
 
@@ -75,8 +76,6 @@ def state(folder, run):
     """Determine the next permitted action from durable edits, including after undo."""
     from .override import get_world_overrides
 
-    if run.get("region"):
-        return "region"
     wanted = {op["id"]: op for op in feature_operations(run)}
     if wanted:
         saved = {op["id"]: op for op in get_world_overrides(str(folder))["feature_removals"]
@@ -84,6 +83,11 @@ def state(folder, run):
         if saved:
             if saved != wanted:
                 return "changed"
+            if run.get("region"):
+                from .region_peoples import read
+                record = read(str(folder), *run["region"], build_missing=False)
+                built = {row["id"] for group in ("places", "roads") for row in record[group]}
+                return "file" if wanted.keys() <= built else "incomplete"
             from .manifest import read_json
             from pathlib import Path
             summary = read_json(str(Path(folder)/"world_summary.json"), {})
@@ -102,12 +106,25 @@ def application(folder, run_id):
     from .trade_preview import load
 
     run = load(folder)
-    if not run or run["run_id"] != run_id or state(folder, run) != "apply":
+    if not run or run.get("region") or run["run_id"] != run_id or state(folder, run) != "apply":
         raise ValueError("Trade preview is no longer current")
     manifest = load_manifest(str(folder)) or {}
     return {"active_revision": manifest.get("active_revision") or "legacy",
             "override_strategy": "append", "preset": manifest.get("preset") or "balanced",
             "overrides": {"feature_removals": feature_operations(run)}}
+
+
+def add_to_region(folder, run_id):
+    """Save through Applied edits. No parent terrain or settlement rebuild."""
+    from .override import _merge_overrides, get_world_overrides, save_world_overrides
+    from .trade_preview import load
+
+    run = load(folder)
+    if not run or not run.get("region") or run["run_id"] != run_id or state(folder, run) != "apply":
+        raise ValueError("Trade preview is no longer current")
+    updated = _merge_overrides(get_world_overrides(str(folder)), {"feature_removals": feature_operations(run)})
+    save_world_overrides(str(folder), updated)
+    return {"added": run_id}
 
 
 def file_in_chronicle(folder, run_id, title):

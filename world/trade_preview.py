@@ -30,9 +30,16 @@ def _slot(folder):
     return Path(_session.name)/(hashlib.sha256(str(Path(folder).resolve()).encode()).hexdigest()+".json")
 
 
-def _stamp(folder):
+def _stamp(folder, region=None):
     digest = hashlib.sha256()
-    for name in (*HISTORY_INPUT_FILES, PINS_FILE):
+    inputs = [*HISTORY_INPUT_FILES, PINS_FILE, "overrides.json"]
+    if region:
+        from .region_generation import build_path
+        from .region_peoples import peoples_path
+        from .region_maps import spec_path
+        inputs.extend([spec_path(str(folder), region[0]), build_path(str(folder), *region),
+                       peoples_path(str(folder), *region)])
+    for name in inputs:
         try:
             st = (Path(folder)/name).stat()
         except FileNotFoundError:
@@ -70,7 +77,7 @@ def load(folder):
     with _lock:
         result = _read(folder)
     if result is not None:
-        result["stale"] = result["stamp"] != _stamp(folder)
+        result["stale"] = result["stamp"] != _stamp(folder, result.get("region"))
     return result
 
 
@@ -90,13 +97,13 @@ def run(handle, folder, options):
 
     try:
         with reading(folder):
-            stamp = _stamp(folder)
+            stamp = _stamp(folder, options["region"])
             result = simulate(folder, options["params"], options["run_seed"], region=options["region"],
                               progress=report, stop=handle.stop_requested)
             result.update(run_id=secrets.token_hex(16), focus=options["focus"], stamp=stamp)
             if handle.stop_requested():
                 raise Stopped("cancelled")
-            if stamp != _stamp(folder):
+            if stamp != _stamp(folder, options["region"]):
                 raise ValueError("changed")
             with _lock:
                 atomic_write_json(str(_slot(folder)), result, compact=True)

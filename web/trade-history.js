@@ -178,6 +178,11 @@
       setYear(frame.year, false);
       year.focus();
     }
+    function applyAdvice() {
+      return run.region
+        ? 'Add the final towns and routes to this region only. File the run separately.'
+        : 'Rebuild with the final towns and routes. File the run separately.';
+    }
     function install(result, next) {
       run = result;
       frame = null;
@@ -187,11 +192,10 @@
       get('apply').hidden = next !== 'apply';
       get('file').hidden = next !== 'file';
       const advice = {
-        apply: 'Rebuild with the final towns and routes. File the run separately.',
+        apply: applyAdvice(),
         file: 'Chronicle undo removes the entry. Manage towns and routes in Applied edits.',
         changed: 'The world changed. Discard this preview and try again.',
         incomplete: 'Some edits could not be built. Review Applied edits before continuing.',
-        region: 'Region runs are available for preview only.',
       };
       get('advice').textContent = t(advice[next]);
       get('discard').textContent = t(next === 'file' || next === 'incomplete' ? 'Close preview' : 'Discard preview');
@@ -252,7 +256,7 @@
         const preview = run;
         const ok = await requestConfirmation({
           title: t('Add the towns and roads'),
-          description: t('Rebuild with the final towns and routes. File the run separately.'),
+          description: t(applyAdvice()),
           confirmLabel: t('Add the towns and roads'),
         });
         if (!ok || preview !== run || running || world !== state.activeWorldId) return;
@@ -262,9 +266,17 @@
       if (!seed.value || !seed.checkValidity()) { status(t('Check the trade settings.')); return; }
       const ticket = ++token;
       setBusy(true);
-      const message = t(apply ? 'Rebuilding saved world…' : 'Growing trade…');
+      const message = apply ? t(run.region ? 'Saving…' : 'Rebuilding saved world…') : t('Growing trade…');
       status(message);
       try {
+        if (apply && run.region) {
+          await json(url('trade'), 'PATCH', {action: 'add_to_region', run_id: run.run_id});
+          if (current(ticket)) {
+            status(t('Saved'));
+            await load(ticket);
+          }
+          return;
+        }
         await json(url('run'), 'POST', apply ? {mode: 'trade_apply', run_id: run.run_id} : {mode: 'trade', span: Number(field('span').value),
           start_year: Number(field('start').value), tempo: field('tempo').value,
           run_seed: Number(seed.value), focus, region});

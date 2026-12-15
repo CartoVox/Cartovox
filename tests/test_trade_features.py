@@ -4,6 +4,7 @@ import pytest
 
 from tests.test_feature_civilization import _Civilization
 from tests.test_recipe_roads import _lane_world
+from tests.test_region_peoples import settled, small_levels  # noqa: F401
 from tests.test_route_kinds_railways import _world
 from tests.test_trade_history import richer_world, snapshot
 from world.feature_edits import apply_civilization_feature_changes, configure_author_roads, report_author_roads
@@ -116,3 +117,49 @@ def test_short_trade_link_keeps_distinct_cells_next_to_a_capital():
     receipt, = report_author_roads(routes, edits)
     assert receipt["status"] == "applied"
     assert receipt["ends"] == ["C1", ""]
+
+
+def test_region_town_and_link_reopen_only_on_their_own_grid(settled):  # noqa: F811
+    from studio_routes.world_mutations import patch_trade_preview
+    from world import region_gazetteer, region_peoples, trade_preview
+    from world.manifest import atomic_write_json
+    from world.trade_features import application, state
+    from world.trade_regions import frame_key
+
+    root, rid, people, _ = settled
+    folder = str(root)
+    ground = region_peoples.Ground(folder, rid, "standard")
+    frame = ground.finest.frame
+    occupied = {tuple(p["cell"]) for p in people["places"]}
+    cells = [ground.fraction(*pt) for pt in np.argwhere(ground.dry & ground.inside)[:100]
+             if tuple(ground.finest_cell(*pt)) not in occupied][:3]
+    points = [list(map(float, reversed(frame.lonlat_at(*p)))) for p in cells]
+    scope = [rid, "standard"]
+    run = planned(points, 1)
+    site = dict(height_m=100, temp_annual_c=19, precip_mm=674, suitability=.8, port=False, population=250)
+    run.update(region=scope, local=dict(frame=frame_key(frame), sites={"lh20_2": site}),
+               stamp=trade_preview._stamp(root, scope))
+    with trade_preview._lock:
+        atomic_write_json(str(trade_preview._slot(root)), run)
+    with pytest.raises(ValueError):
+        application(root, run["run_id"])
+    request = dict(action="add_to_region", run_id=run["run_id"])
+    assert patch_trade_preview("id", folder, request, {}).status == 200
+    assert state(folder, trade_preview.load(root)) == "file"
+    assert patch_trade_preview("id", folder, request, {}).status == 409
+    overrides = get_world_overrides(folder)
+    town, link = overrides["feature_removals"]
+    card = region_gazetteer.dossier(folder, rid, town["id"])
+    assert card["place"]["at"] == pytest.approx(cells[2])
+    assert card["place"]["name"] == "South"
+    assert region_gazetteer.roads(folder, rid)["roads"][-1]["id"] == link["id"]
+    grid, parent = _world(build_roads=False)
+    edits = overrides["feature_removals"]
+    configure_author_roads(parent, edits)
+    assert not parent.author_roads
+    assert not apply_civilization_feature_changes(grid, _Civilization(np.ones((8, 24), bool)), edits)
+    for edit in edits:
+        edit["enabled"] = False
+    save_world_overrides(folder, overrides)
+    restored = region_peoples.read(folder, *scope)
+    assert restored["places"] == people["places"] and restored["roads"] == people["roads"]

@@ -63,14 +63,15 @@ def _local(frame, summary, people):
             towns.append(dict(place, row=int(fy*frame.h), col=int(fx*frame.w),
                               lon=360*fx-180, lat=90-180*fy))
             keys[f"t{len(towns)}"] = place["id"]
-    routes = [dict(id=road["id"], category="roads", name=road.get("name"),
+    categories = {"railway": "railways", "sea_lane": "sea_lanes"}
+    routes = [dict(id=road["id"], category=categories.get(road.get("kind"), "roads"), name=road.get("name"),
                    endpoints=road.get("endpoints", []), evidence_source="region",
                    segments=[[[360*x-180, 90-180*y] for x, y in road["path"]]])
               for road in people.get("roads", []) if road.get("path")]
     return keys, routes
 
 
-def _sample(source, shape, summary, stop):
+def _sample(source, shape, summary, stop, *, regional=False):
     # NPZ members are decoded individually by FieldSource. Keep just the masks
     # needed to check proposed paths at native resolution. Never hold a stack
     # of full-sized fields. The analysis grid samples settlement cells first.
@@ -93,6 +94,8 @@ def _sample(source, shape, summary, stop):
                 rr[i, j], cc[i, j] = r, c
                 taken.add((i, j))
     wanted = set(hg.HISTORY_FIELDS).union(*DEPOSITS)
+    if regional:
+        wanted.add("temp_annual")
     arrays, native = {}, {}
     window = (slice(0, h), slice(0, w))
     for key in sorted(wanted.intersection(source.available())):
@@ -199,7 +202,7 @@ def survey(folder, region=None, stop=None):
         shape = source.shapes().get("land", ())
         admit(shape)
         routes = hg.history_routes(folder, summary=summary, shape=shape, radius_km=planet["radius_km"])
-    arrays, native, rr, cc = _sample(source, shape, summary, stop)
+    arrays, native, rr, cc = _sample(source, shape, summary, stop, regional=bool(region))
     world = dict(seed=seed, summary=summary, lore=lore, arrays=arrays,
                  routes=sorted(routes, key=lambda row: json.dumps(row, sort_keys=True)),
                  growing_season_weights=season_weights_for(folder).tolist(),
@@ -221,6 +224,9 @@ def survey(folder, region=None, stop=None):
         # can have fertile ground and a seed on a barren mountain.
         g.can_found = (arrays["suitability"][ij] >= MIN_AUTHOR_SUITABILITY
                        if "suitability" in arrays else np.zeros(g.count, bool))
+        if frame is not None:
+            g.site_fields = {key: arrays[key][ij] for key in
+                             ("elevation", "temp_annual", "precip_annual", "suitability") if key in arrays}
         g.deposits = _resources(arrays, g)
         g.links = _corridors(g, native, frame is None)
     digest = hashlib.sha256(g.fingerprint.encode())
