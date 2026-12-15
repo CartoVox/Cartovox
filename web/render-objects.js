@@ -329,6 +329,8 @@
     // The canvas between redraws: kept elements, what each object looked
     // like when drawn, where objects lie, and the part of the sheet drawn.
     const sheet = retainedTools.create(doc), spatial = spatialTools.tracker({cell: 50}), boxIndex = spatialTools.tracker({cell: 50});
+    const tiles = globalThis.AtlasRenderTiles?.create(doc, scheduleDraw);
+    let picks = null;
     const searchText = new WeakMap();
     let artListKey = '', listMemo = null;
     const layerMemos = new Map(), texts = new WeakMap();
@@ -692,10 +694,10 @@
       return `matrix(${ia} ${ib} ${ic} ${id} ${-(ia * tx + ic * ty)} ${-(ib * tx + id * ty)})`;
     }
 
-    function drawObject(item, group, defs, spec, pixelScale) {
+    function drawObject(item, group, defs, spec, pixelScale, staticInk = false) {
       const scale = 5 * item.size;
       const outer = svg('g', {'data-object-id': item.id}, group);
-      drawn.set(item.id, {element: outer, x: item.x, y: item.y});
+      if (!staticInk) drawn.set(item.id, {element: outer, x: item.x, y: item.y});
       const art = svg('g', {opacity: item.opacity}, outer);
       // Cut to its saved mask, which stays put on the sheet; the hit target
       // below is not cut, so the whole object can still be picked.
@@ -766,6 +768,7 @@
         paintTools.erase(svg, defs, group, art, item);
         group.append(outer);
       }
+      if (staticInk) return;
       const hit = shared ? art : svg('g', {transform}, outer);
       // An invisible hit target makes thin lines and small stamps selectable.
       if(item.rings?.length)svg('path',{d:curves.ringsPath(item.rings,item.ring_handles),'fill-rule':'evenodd',fill:'transparent',stroke:'transparent','stroke-width':1.5,'vector-effect':'non-scaling-stroke'},hit);
@@ -955,6 +958,7 @@
       const {rect, port} = measure(stage);
       const now = viewWindow(stage, rect, canvasHeight(), port);
       if (!now) return;
+      if (tiles?.active) { tiles.move(now); return; }
       const inside = (a, b, pad) => a.left >= b.left + pad.x && a.right <= b.right - pad.x && a.top >= b.top + pad.y && a.bottom <= b.bottom - pad.y;
       if (!inside(now, culled.window, {x: culled.pad.x / 2, y: culled.pad.y / 2})) scheduleDraw();
     }
@@ -1043,6 +1047,7 @@
       // A crowded sheet is drawn only around what the viewport shows, one
       // view's width and height beyond it on every side.
       const count = ghostItems.length + [...byLayer.values()].reduce((sum, list) => sum + list.length, 0);
+      picks = null;
       const view = count > CULL_FROM ? viewWindow(stage, rect, height) : null;
       culled = null;
       let near = null;
@@ -1226,6 +1231,103 @@
           else fresco(svg('g', row.run.attrs, parent), own, row.run.children);
         }
       };
+      const layerInk = (layer, own) => {
+        const attrs = {'data-drawing-layer': layer.id, opacity: layer.opacity, style: 'isolation:isolate'};
+        if (layer.blend !== 'normal') attrs.style += `;mix-blend-mode:${layer.blend}`;
+        const group = svg('g', attrs);
+        paintTools.layerMask(svg, own, group, layer, height);
+        return group;
+      };
+      // A single transparent composite per tile. Blending the layers once
+      // here saves blending the entire viewport again on every scroll.
+      function rasterLayer() {
+        if (!view || !culled || !tiles || tiles.failed || paintingPanel?.isPainting() || layerMaskDrag) return null;
+        // A live eraser cuts the previous ink in its own group. Keep
+        // that group in the same SVG until the edit has finished.
+        if ((selection.size || fresh.size) && objects().some(item => item.blend === 'erase')) return null;
+        // Keep HTML canvas tiles outside the SVG. WebKit paints a canvas
+        // in a foreignObject over its siblings and ignores the SVG border.
+        const ratio = doc.defaultView.devicePixelRatio || 1;
+        const port = stage.parentElement, portBox = port.getBoundingClientRect();
+        const matrix = stage.getScreenCTM();
+        if (!matrix || !matrix.a) return null;
+        const scale = matrix.a * ratio;
+        const left = matrix.e - portBox.left - port.clientLeft + port.scrollLeft;
+        const top = matrix.f - portBox.top - port.clientTop + port.scrollTop;
+        const surface = sheet.container('tiles', '', () => {
+          const plane = doc.createElement('div');
+          plane.dataset.tiles = '';
+          plane.setAttribute('aria-hidden', 'true');
+          const holder = doc.createElement('div');
+          plane.append(svg('svg', {width:'100%',height:'100%'}), holder);
+          return plane;
+        });
+        if (surface.nextSibling !== stage) stage.before(surface);
+        surface.style.cssText = `position:absolute;pointer-events:none;overflow:hidden;left:${left}px;` +
+          `top:${top}px;width:${matrix.a * 1000}px;height:${matrix.d * height}px`;
+        const holder = surface.lastChild;
+        holder.style.cssText = `position:absolute;left:0;top:0;transform-origin:0 0;transform:scale(${1/ratio});opacity:${spec.opacity ?? 1}`;
+        if (spec.color) holder.style.filter = 'url(#object-layer-tint)';
+        surface.firstChild.setAttribute('viewBox', `0 0 1000 ${height}`);
+        sheet.backdrop(surface.firstChild);
+        const fixed = new Map(), rank = new Map(), paint = new Map(), live = [];
+        picks = new Map();
+        for (const item of ghostItems) { fixed.set(item.id, item); rank.set(item.id, rank.size); }
+        for (const layer of shownLayers) {
+          const ink = paintingPanel?.layerHolder?.(svg, layer)?.firstChild;
+          if (ink) paint.set(layer.id, ink);
+          const moving = [];
+          for (const item of byLayer.get(layer.id)) {
+            picks.set(item.id, {item, order:picks.size});
+            if (selection.has(item.id) || fresh.has(item.id)) moving.push(item);
+            else { fixed.set(item.id,item); rank.set(item.id, rank.size); }
+          }
+          if (!moving.length) continue;
+          const group = sheet.container('active:' + layer.id, textOf(layer) + height, own => layerInk(layer, own));
+          keep('layer', group, runsOf(layer.id, moving));
+          live.push(group);
+        }
+        tiles.start({
+          stage, height, scale, grid: spatial.index, rank, fixed, paint, holder,
+          context: JSON.stringify([pixelScale, flags, shownLayers, clipMasks(), spec.color, windowsGlow(), assets().map(artTools.fingerprint)]),
+          assets: new Map([...artDefs.children].map(node => [node.id.slice('editor-art-'.length), node])),
+          build(root, defs, items, paintImage) {
+            clipTools.defs(svg, defs, clipMasks(), clipUses, height);
+            const ink = (parent, rows) => {
+              for (const row of rows) {
+                if (row.item) drawObject(row.item, parent, defs, spec, pixelScale * ratio, true);
+                else ink(svg('g', row.run.attrs, parent), row.run.children);
+              }
+            };
+            const rows = new Map();
+            for (const item of items) {
+              const id = item.layer || 'base';
+              if (!rows.has(id)) rows.set(id, []);
+              rows.get(id).push(item);
+            }
+            if (below.length) {
+              const ghost = svg('g', {opacity:.22}, root);
+              for (const layer of below) for (const item of rows.get(layer.id) || []) {
+                drawObject(item, ghost, defs, spec, pixelScale * ratio, true);
+              }
+            }
+            for (const layer of shownLayers) {
+              if (!rows.has(layer.id) && !paint.has(layer.id)) continue;
+              const group = layerInk(layer, defs);
+              if (paint.has(layer.id)) paintImage(group, paint.get(layer.id));
+              ink(group, runsOf(layer.id, rows.get(layer.id) || []));
+              root.append(group);
+            }
+          }
+        });
+        return live;
+      }
+      const raster = rasterLayer();
+      if (!raster && tiles) {
+        sheet.backdrop(null);
+        if (tiles.active) tiles.clear();
+        delete stage.dataset.tileState;
+      }
       const erasing = items => items.some(item => item.blend === 'erase');
       /* On a crowded sheet each layer is drawn in a sheet of its own (an
          inner <svg> in a <foreignObject>, scaled so its pixels are the
@@ -1233,7 +1335,9 @@
          change to one layer, or to the handles over them all, repaints that
          alone rather than every object. A layer's blend then applies to its
          frame, where it meets the layers below. */
-      const framed = count > CULL_FROM;
+      // In Scene Studio the SVG fallback must also work in WebKit, where
+      // nesting the brush canvas in a second foreignObject displaces it.
+      const framed = count > CULL_FROM && !doc.body.classList.contains('scene-page');
       const frame = (group, blend) => {
         if (!framed) return group;
         const scale = pixelScale, outer = svg('foreignObject', {x: 0, y: 0, width: 1000 * scale, height: height * scale,
@@ -1245,8 +1349,9 @@
         outer.drawnGroup = group;
         return outer;
       };
-      const layerNodes = [];
-      if (below.length) {
+      const layerNodes = raster || [];
+      if (raster) layerMemos.clear();
+      if (!raster && below.length) {
         const rows = () => ghostItems.filter(drawable).map(item => ({item})), again = erasing(ghostItems);
         const ghostFrame = sheet.container('ghost', JSON.stringify([again && ++redraws, framed && pixelScale, height]), own => {
           const group = svg('g', {'data-floor-below': '', opacity: .22, 'pointer-events': 'none'});
@@ -1258,17 +1363,21 @@
         else layerMemos.delete('below');
         layerNodes.push(ghostFrame);
       }
-      for (const layer of shownLayers) {
+      if (!raster) for (const layer of shownLayers) {
         const items = byLayer.get(layer.id), again = erasing(items);
         const paintedLayer = layerMaskDrag?.layer.id === layer.id
           ? {...layer, masks: [...layer.masks, layerMaskDrag.stroke]} : layer;
-        const painting = paintingPanel?.layerHolder?.(svg, layer);
+        let painting = paintingPanel?.layerHolder?.(svg, layer);
+        // The direct-vector fallback needs the paint at its actual place
+        // in the stack too. The live brush still needs its own canvas.
+        if (painting && !framed && count > CULL_FROM && !paintingPanel.isPainting()) {
+          const ink = painting.firstChild;
+          painting = sheet.container('brush:' + layer.id, ink.paintRevision, () =>
+            svg('image', {width:1000, height, href:ink.toDataURL(), preserveAspectRatio:'none'}));
+        }
         const rows = () => [...(painting ? [{node: painting}] : []), ...runsOf(layer.id, again ? items : items.filter(drawable))];
         const layerFrame = sheet.container('layer:' + layer.id, JSON.stringify([paintedLayer, height, again && ++redraws, framed && pixelScale]), own => {
-          const attrs = {'data-drawing-layer': layer.id, opacity: layer.opacity, style: 'isolation:isolate'};
-          if (layer.blend !== 'normal') attrs.style += `;mix-blend-mode:${layer.blend}`;
-          const group = svg('g', attrs);
-          paintTools.layerMask(svg, own, group, paintedLayer, height);
+          const group = layerInk(paintedLayer, own);
           if (again) fresco(group, own, rows());
           return frame(group, layer.blend);
         });
@@ -1288,6 +1397,7 @@
       }
       shownSelection = new Set(selection);
       sheet.reconcile(composition, layerNodes);
+      if (raster) tiles.move(view);
       // Lights stop at the walls and closed doors that block sight.
       const lit = studio.layers.includes('lighting') && lighting().enabled && lighting().lights.length;
       const walls = lit ? sightBlockers() : [];
@@ -3963,7 +4073,18 @@
         draw();
         return;
       }
-      const id = event.target.closest('[data-object-id]')?.dataset.objectId;
+      let id = event.target.closest('[data-object-id]')?.dataset.objectId;
+      if (!id && picks) {
+        const {x,y} = transformPoint(event);
+        let front = -1;
+        for (const key of spatial.index.point(x,y)) {
+          const pick = picks.get(key);
+          if (pick && pick.order > front && spatialTools.hits(pick.item,x,y,canvasHeight())) {
+            id = key;
+            front = pick.order;
+          }
+        }
+      }
       if (!id) {
         // A drag across empty paper draws a box; what it meets is selected.
         if (tool === 'select') {
@@ -5239,6 +5360,9 @@
       structure = null; structureSource = null; structureLoad++;
       cancelFrame();
       drawn.clear();
+      tiles?.clear();
+      if (tiles) sheet.backdrop(null);
+      picks = null;
       loading++;
       resizeObserver?.disconnect();
       resizeObserver = null;

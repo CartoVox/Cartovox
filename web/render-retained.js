@@ -38,11 +38,14 @@
      changes; overlays (handles, guides, drafts) on every redraw. */
   function create(doc){
     let stage=null,defs=null,composition=null,marker=null;
+    let paper=null;
     const keys={head:null,mid:null,tail:null};
     const entries=new Map(),containers=new Map();
     let used=new Set(),placed=new Set();
     function element(tag,attrs={}){const node=doc.createElementNS(NS,tag);setAttributes(node,attrs);return node;}
     function reset(){
+      containers.get('tiles')?.node?.remove();
+      paper=null;
       keys.head=keys.mid=keys.tail=null;
       for(const entry of entries.values())entry.defs.forEach(node=>node.remove());
       entries.clear();containers.clear();
@@ -59,16 +62,32 @@
       return {defs,composition};
     }
     function between(start,end){const nodes=[];for(let node=start?start.nextSibling:stage.firstChild;node&&node!==end;node=node.nextSibling)nodes.push(node);return nodes;}
+    // Put paper, references and snap guides behind the raster plane. Keep
+    // the original nodes and keys, including during an ordinary zoom.
+    function backdrop(target){
+      if(target===paper?.root||(!target&&!paper))return;
+      const head=paper?[...paper.head.childNodes]:between(null,defs);
+      const mid=paper?[...paper.mid.childNodes]:between(defs,composition);
+      if(target){
+        paper={root:target,head:element('g'),mid:element('g')};
+        paper.head.append(...head);paper.mid.append(...mid);
+        target.replaceChildren(paper.head,paper.mid);
+      }else{
+        paper=null;
+        defs.before(...head);composition.before(...mid);
+      }
+    }
     /* Build a section into a fragment and swap it in when its key changed. */
     function section(name,key,build){
       if(keys[name]===key)return false;
       keys[name]=key;
       const [start,end]={head:[null,defs],mid:[defs,composition],tail:[composition,marker]}[name];
-      between(start,end).forEach(node=>node.remove());
+      if(!paper?.[name])between(start,end).forEach(node=>node.remove());
       const fragment=doc.createDocumentFragment(),holder=element('g');
       build(holder);
       fragment.append(...holder.childNodes);
-      stage.insertBefore(fragment,end);
+      if(paper?.[name])paper[name].replaceChildren(fragment);
+      else stage.insertBefore(fragment,end);
       return true;
     }
     /* Overlays (handles, guides, drafts) are drawn again every time into a
@@ -145,7 +164,7 @@
       for(const [id,entry] of entries)if(!used.has(id)){entry.defs.forEach(node=>node.remove());entry.outer?.remove();entries.delete(id);}
       for(const [name,record] of containers)if(!placed.has(name)){record.defs.forEach(node=>node.remove());record.node?.remove();containers.delete(name);}
     }
-    return {begin,section,overlays,object,keep,touch,entry:id=>entries.get(id),container,end,reconcile,element,setAttributes,
+    return {begin,section,backdrop,overlays,object,keep,touch,entry:id=>entries.get(id),container,end,reconcile,element,setAttributes,
       get stage(){return stage;},get defs(){return defs;},get composition(){return composition;},
       forget(){if(stage)stage.replaceChildren();stage=null;reset();},size:()=>entries.size};
   }

@@ -134,6 +134,8 @@ html:has(body.scene-desk-open), .scene-desk-open { overflow: clip; }
 .scene-desk-open #render-object-kind-tools { display: flex; flex: 1 1 220px; align-items: center; gap: var(--space-1); min-width: 0; }
 .scene-desk-open #render-object-kind-tools[hidden] { display: none; }
 .scene-desk-open #render-object-kind-search { flex: 1 1 120px; min-width: 0; height: var(--control-h-sm); }
+/* SVG controls and selected shapes are above the cached sheet. */
+.scene-desk-open #render-object-canvas[data-tile-state] { position: relative; }
 .scene-desk-open .scene-canvas-column #render-object-viewport {
   flex: 1 1 auto; min-height: 260px; max-height: none;
   /* Wheel zoom lays out and paints inside this scrolling window. */

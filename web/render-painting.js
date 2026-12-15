@@ -545,6 +545,8 @@
           for (const piece of [...live.pieces, live.stroke]) rasterise(pixels, piece, entry);
         }
         entry.context.putImageData(new view.ImageData(pixels, entry.width, entry.height), 0, 0);
+        // The cache keeps the revision token, never an old full-size canvas.
+        entry.canvas.paintRevision = {};
         entry.shown = shown ? 'live' : 'committed';
       }
       return entry;
