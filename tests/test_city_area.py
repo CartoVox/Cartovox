@@ -16,9 +16,10 @@ def test_ordinary_plans_and_encoded_districts_keep_their_pre_area_fingerprints()
     # out now run on along its street's line to the sheet's edge.
     # CS-6 D2 re-pins only the river city. Its old town now has street rows,
     # rear courts and backhouses in place of scattered detached houses.
+    # CS-5 C5 scores ward patterns from slopes and frontage before that fill.
     old = {
         'village-150': '6ecdfcebbfe0053345e4e36bd96753b72360a5459f0bfc125c95fcdc8aa3993c',
-        'city-60000-river': '0bb9c1482826da940b7b723b8059c33c5cc10155695f038fc2becbebf5bfa79b',
+        'city-60000-river': '0c151864f7e5472346c830e8db9116cb34118c7b12a6109cf51cad49f62a4cc2',
     }
     if not NODE:
         pytest.skip('Node is required for the city engine tests')
