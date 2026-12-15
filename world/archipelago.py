@@ -266,6 +266,9 @@ def generate(operation: Mapping[str, Any], radius_km: float = 6371.0,
                 corners.append(_destination(lat, lon, east, north, radius_km))
             record.update(shape="polygon", delta_m=280.0 + 420.0 * r3,
                           polygon=[{"lat": a, "lon": b} for a, b in corners])
+        if operation.get("group_id"):
+            record["detail_seed"] &= 0xFFFFFFFF
+            record.update(group_id=operation["group_id"], member_id=f"{operation['group_id']}:{index+1}")
         islands.append(record)
     return islands
 
@@ -304,14 +307,19 @@ def footprint(grid, operation: Mapping[str, Any], elevation: Optional[np.ndarray
     return mask
 
 
-def apply(grid, out: np.ndarray, operation: Mapping[str, Any]) -> None:
+def apply(grid, out: np.ndarray, operation: Mapping[str, Any], *, family=None) -> None:
     """Apply one archipelago record in place through the ordinary Island path."""
     from .crisp_coasts import apply as apply_island
     params = validate(operation)
     cell_km = math.pi * grid.radius_km / grid.h
     islands = generate(operation, grid.radius_km, cell_km=cell_km)
-    for island in islands:
-        apply_island(grid, out, island)
+    if family is not None:
+        first = family.register(operation["group_id"], len(islands))
+    for index, island in enumerate(islands):
+        water = out <= 0 if family is not None else None
+        inside = apply_island(grid, out, island)
+        if water is not None:
+            family.tags[inside & water & (out > 0)] = first + index
     shelf_m = params["shelf_m"]
     if shelf_m >= 0.0:
         return

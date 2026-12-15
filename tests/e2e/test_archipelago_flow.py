@@ -117,6 +117,7 @@ def test_archipelago_previews_every_look_rerolls_undoes_and_redoes(atlas_page):
     page.locator("#editor-archipelago-look").select_option("volcanic")
     record = _drag_archipelago(page, world_dir)
     assert record["mode"] == "archipelago"
+    assert record["group_id"] == record["id"]
     assert record["look"] == "volcanic" and len(record["path"]) >= 2
     assert record["count"] == 7 and record["follow"] == "arc"
     page.wait_for_function("window.mapEditor.live.summary().affected_cells > 0")

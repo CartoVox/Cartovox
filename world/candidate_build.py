@@ -68,6 +68,8 @@ def _rivers(raw):
 
 def _explicit(op):
     op = dict(op)
+    if op["kind"] in ("archipelago", "reroll"):
+        return op
     if op["kind"] in ("add", "erase"):
         op.setdefault("hardness_ppm", 500000)
     else:

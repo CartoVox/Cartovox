@@ -16,6 +16,7 @@ import numpy as np
 
 from . import island_moves as islands
 from .candidate_coast import paint
+from .island_families import Family
 from .candidate_selection import Selection, selection
 from .candidate_transforms import Conflict, Transform, operations
 from .progress import checkpoint
@@ -37,6 +38,7 @@ class Result:
     # with different Euler rotations. Zero is the stationary mosaic.
     motion: np.ndarray | None = None
     poses: list[Pose] | None = None
+    family: Family | None = None
 
     @property
     def land(self):
@@ -76,6 +78,7 @@ class _Stamp:
     origin: np.ndarray
     motion: np.ndarray
     anchor: int
+    members: np.ndarray | None = None
     chain: tuple[Transform, ...] = ()
 
     def carried(self, op, poses, tags):
@@ -98,7 +101,8 @@ def _snapshot(grid, state, part, held):
     cells = np.flatnonzero(weight)
     x, y = part["anchor"]
     return _Stamp(cells, weight.flat[cells], state.elevation.flat[cells],
-                  state.origin.flat[cells], state.motion.flat[cells], y * grid.w + x)
+                  state.origin.flat[cells], state.motion.flat[cells], y * grid.w + x,
+                  state.family.tags.flat[cells] if state.family else None)
 
 
 def _lift(grid, state, moving, held, field, origin):
@@ -174,7 +178,7 @@ def _sample(grid, stamp, table, cells):
     return land, height, share, closest
 
 
-def _deposit(grid, stamp, label, owners, field, origin, motion, held, report):
+def _deposit(grid, stamp, label, owners, field, origin, motion, held, report, family):
     near, centre, anchor = _rays(grid, stamp)
     table = np.full(field.shape, -1, np.int32)
     table.flat[stamp.cells] = np.arange(len(stamp.cells))
@@ -197,6 +201,9 @@ def _deposit(grid, stamp, label, owners, field, origin, motion, held, report):
         origin.flat[dest] = stamp.origin[source[write]]
         motion.flat[dest] = stamp.motion[source[write]]
         owners.flat[cells[land & ~blocked]] = label
+        if family:
+            keep = land & ~blocked
+            family.tags.flat[cells[keep]] = stamp.members[source[keep]]
     placed = np.concatenate(destinations) if destinations else np.empty(0, dtype=int)
     xyz = grid.xyz.reshape(-1, 3)
     if not len(placed):
@@ -208,6 +215,8 @@ def _deposit(grid, stamp, label, owners, field, origin, motion, held, report):
             field.flat[cell], origin.flat[cell] = stamp.height[anchor], stamp.origin[anchor]
             motion.flat[cell] = stamp.motion[anchor]
             owners.flat[cell] = label
+            if family:
+                family.tags.flat[cell] = stamp.members[anchor]
         placed = np.array([cell])
         report["subcell"].append(label)
     return placed, int(placed[np.argmax(np.round(xyz[placed] @ centre, 14))])
@@ -305,8 +314,27 @@ def replay_parsed(grid, elevation, initial, source, parsed, *, held=None, dry=Fa
         if any(name not in by_id for name in op.targets):
             raise Conflict("target")
         report = {"id": op.id, "parents": {}, "split": [], "subcell": [], "clipped_shelf": 0}
-        if op.brush:
-            field, land, origin = paint(grid, state, op.brush, held, dry, report)
+        if op.brush or op.islands:
+            family = state.family.copy() if state.family else None
+            if op.islands:
+                from .archipelago import apply
+                family = family or Family.empty(shape)
+                field = state.elevation.copy()
+                first = len(family.names)
+                apply(grid, field, op.islands, family=family)
+                changed = field != state.elevation
+                if (held & changed).any():
+                    raise Conflict("held")
+                # Negative inland depressions may already be dry land.
+                land = state.land | (field > 0)
+                family.tags[state.land & (family.tags >= first)] = 0
+                origin = state.origin.copy()
+                origin[land & ~state.land] = -1
+                report["group_id"] = op.id
+            else:
+                field, land, origin = paint(grid, state, op.brush, held, dry, report)
+                if family:
+                    family.tags[~land] = 0
             names = [""] + list(by_id)
             anchors = {name: p["anchor"][1] * grid.w + p["anchor"][0] for name, p in by_id.items()}
             owners = np.where(land, state.index.labels, 0)
@@ -316,7 +344,7 @@ def replay_parsed(grid, elevation, initial, source, parsed, *, held=None, dry=Fa
                           removed=[names[i] for i in range(1, len(names))
                                    if i not in survivors])
             motion = np.where(land == state.land, state.motion, 0)
-            state = Result(field, index, origin, [*state.reports, report], motion, poses)
+            state = Result(field, index, origin, [*state.reports, report], motion, poses, family)
             # A stroke can touch shelves and open a distant basin. Start
             # a new sampling boundary even if component count is unchanged.
             stamps.clear()
@@ -363,16 +391,21 @@ def replay_parsed(grid, elevation, initial, source, parsed, *, held=None, dry=Fa
         if op.kind != "duplicate":
             owners[np.isin(owners, [names.index(name) for name in op.targets])] = 0
         footprints = {}
+        family = base.family.copy() if base.family else None
+        if family and op.kind != "duplicate":
+            family.tags[owners == 0] = 0
         for name, stamp in moving.items():
             checkpoint()
             if name not in anchors:
                 names.append(name)
             label = names.index(name)
-            cells, anchors[name] = _deposit(grid, stamp, label, owners, field, origin, motion, held, report)
+            cells, anchors[name] = _deposit(grid, stamp, label, owners, field, origin, motion, held, report, family)
             footprints[name] = cells
         report["subcell"] = [names[label] for label in report["subcell"]]
+        if family and op.kind == "duplicate":
+            family.duplicate(owners > len(base.index.parts), op.id)
         index = _identify(grid, source, owners, names, anchors, footprints, op, report)
-        state = Result(field, index, origin, [*state.reports, report], motion, poses)
+        state = Result(field, index, origin, [*state.reports, report], motion, poses, family)
 
         # Joining or splitting changes the source footprint. The next
         # operation on any of the children samples that new coast.
@@ -380,6 +413,8 @@ def replay_parsed(grid, elevation, initial, source, parsed, *, held=None, dry=Fa
         split_or_joined.update(item for parents in report["parents"].values()
                                if len(parents) > 1 for item in parents)
         stamps.update(moving)
+        if family and op.kind == "duplicate":
+            stamps.clear()
         remaining = {part["id"] for part in index.parts} - split_or_joined
         stamps = {name: stamp for name, stamp in stamps.items() if name in remaining}
         previous = op.targets if op.kind == "move" and set(moving) <= remaining else None

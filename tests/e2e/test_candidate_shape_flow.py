@@ -245,7 +245,7 @@ def test_shape_controls_fit_languages_and_do_not_trap_the_guide(atlas_page, cand
         page.locator('[data-app-settings-close]').click()
         page.locator('#btn-candidate-shape').click()
         _ready(page)
-        for mode in ('move', 'erase'):
+        for mode in ('move', 'erase', 'archipelago'):
             page.locator('#shape-tool').select_option(mode)
             assert page.locator('#candidate-shape').evaluate("""el => {
                 const panel = el.querySelector('aside'), map = el.querySelector('canvas');
@@ -523,3 +523,50 @@ def test_own_map_copy_can_always_return_to_the_source(atlas_page, small_grid, tm
     expect(page.locator('#create-stage-choices')).to_be_visible()
     assert page.evaluate('state.terrainImportUpload.data_url') == before
     assert _draft(page) == []
+
+
+def _stroke(page, tool, points, **settings):
+    page.locator('#shape-tool').select_option(tool)
+    for field, value in settings.items():
+        page.locator('#shape-'+field).fill(str(value))
+    for lon, lat in points:
+        page.locator('#shape-x').fill(str(lon))
+        page.locator('#shape-y').fill(str(lat))
+        page.locator('#shape-point').click()
+    page.locator('#shape-finish').click()
+    _ready(page)
+
+
+def test_island_chain_looks_reroll_undo_and_move(candidate_grid, small_grid):
+    page, _ = candidate_grid
+    choose_fourth(page)
+    page.locator('#btn-candidate-shape').click()
+    _ready(page)
+    _stroke(page, 'erase', [(-100,0),(-40,0)], radius=4200)
+    for look in ('volcanic','skerries','atolls','fragments'):
+        page.locator('#shape-tool').select_option('archipelago')
+        page.locator('#shape-chain-look').select_option(look)
+        _stroke(page, 'archipelago', [(-100,0),(-40,0)], **{'chain-count':4, 'chain-min':520, 'chain-max':720})
+        assert _draft(page)[-1]['look'] == look
+        group = page.locator('#shape-group')
+        original = group.input_value()
+        assert original == _draft(page)[-1]['id']
+        page.locator('#shape-reroll').click()
+        _ready(page)
+        assert group.input_value() == original
+        assert _draft(page)[-1]['kind'] == 'reroll'
+        page.locator('#shape-undo').click()
+        _ready(page)
+        assert _draft(page)[-1]['id'] == original
+        if look != 'fragments':
+            page.locator('#shape-undo').click()
+            _ready(page)
+            expect(group).to_be_hidden()
+    page.locator('#shape-whole').click()
+    expect(page.locator('#shape-tool')).to_have_value('move')
+    page.locator('#shape-lat').fill('10')
+    page.locator('#shape-apply').click()
+    _ready(page)
+    assert len(_draft(page)[-1]['targets']) >= 4
+    page.locator('#shape-accept').click()
+    expect(page.locator('#shape-build-image')).to_be_visible()

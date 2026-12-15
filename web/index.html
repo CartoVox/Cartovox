@@ -890,6 +890,7 @@
           <option value="move" data-i18n="Move land">Move land</option>
           <option value="add" data-i18n="Add land">Add land</option>
           <option value="erase" data-i18n="Erase land">Erase land</option>
+          <option value="archipelago" data-i18n="Archipelago">Archipelago</option>
         </select>
         <button type="button" id="shape-zoom-out" class="btn btn-ghost btn-sm" data-i18n="−" title="See more of the surrounding coast." data-i18n-attrs="title" >−</button><button type="button" id="shape-zoom-in" class="btn btn-ghost btn-sm" data-i18n="+" title="Look more closely at small islands and channels." data-i18n-attrs="title" >+</button><button type="button" id="shape-home" class="btn btn-ghost btn-sm" data-i18n="Reset view" title="Restore the starting view without changing the ground." data-i18n-attrs="title" >Reset view</button>
         <button type="button" id="shape-pan" class="btn btn-ghost btn-sm" data-i18n="Pan" title="Drag or use the arrows to move the view without editing." data-i18n-attrs="title" >Pan</button><button type="button" id="shape-globe" class="btn btn-ghost btn-sm" data-i18n="Globe" title="Switch between the whole map and a view from space." data-i18n-attrs="title" >Globe</button><button type="button" id="shape-centre" class="btn btn-ghost btn-sm" data-i18n="Centre selection" title="Bring the first selected landmass into view." data-i18n-attrs="title" >Centre selection</button>
@@ -913,6 +914,10 @@
             <div id="shape-world-area"></div>
             <div id="shape-picked-area" hidden></div>
           </details>
+          <div id="shape-chains" hidden>
+            <select id="shape-group" aria-label="Island chains" title="Select all surviving islands in this chain." data-i18n-attrs="aria-label title"></select>
+            <button type="button" id="shape-whole" class="btn btn-ghost btn-sm" data-i18n="Whole chain" title="Select all surviving islands in this chain." data-i18n-attrs="title">Whole chain</button>
+          </div>
           <section id="shape-draw" hidden>
             <p data-i18n="Drag to paint. Use arrows and Space to place points, then Enter to finish.">Drag to paint. Use arrows and Space to place points, then Enter to finish.</p>
             <fieldset id="shape-brush-fields">
@@ -920,6 +925,28 @@
               <label><span data-i18n="Height (m)">Height (m)</span><input type="number" id="shape-height" min="1" max="20000" value="500" step="1" title="Set how far new land rises above the sea." data-i18n-attrs="title"></label>
               <label><span data-i18n="Depth (m)">Depth (m)</span><input type="number" id="shape-depth" min="1" max="20000" value="300" step="1" title="Set how far to cut below sea level." data-i18n-attrs="title"></label>
               <label><span data-i18n="Hardness (%)">Hardness (%)</span><input type="number" id="shape-hard" min="0" max="100" value="50" step="any" title="Use a higher value for steeper edges." data-i18n-attrs="title"></label>
+              <div id="shape-archipelago" hidden>
+                <label><span data-i18n="Origin look">Origin look</span><select title="What kind of islands the stroke grows: high volcanic peaks, low rocky skerries, coral atoll rings or blocky continental fragments" data-i18n-attrs="title" id="shape-chain-look">
+                  <option value="volcanic" data-i18n="Volcanic">Volcanic</option>
+                  <option value="skerries" data-i18n="Skerries">Skerries</option>
+                  <option value="atolls" data-i18n="Atolls">Atolls</option>
+                  <option value="fragments" data-i18n="Fragments">Fragments</option>
+                  </select></label>
+                <label><span data-i18n="Follow">Follow</span><select title="How the islands follow your stroke: along a curved island arc, in a straight line between its ends, or in a cluster around its middle" data-i18n-attrs="title" id="shape-chain-follow">
+                  <option value="arc" data-i18n="Along an arc">Along an arc</option>
+                  <option value="line" data-i18n="In a line">In a line</option>
+                  <option value="cluster" data-i18n="In a cluster">In a cluster</option>
+                  </select></label>
+                <label><span data-i18n="Islands">Islands</span><input type="number" title="How many islands the stroke grows, 1 to 80" data-i18n-attrs="title" id="shape-chain-count" min="1" max="80" step="1" value="7"></label>
+                <label><span data-i18n="Density">Density</span><input type="number" title="A quick way to set the island count: 0% grows 4 islands, 100% grows 16; changing it also sets Islands" data-i18n-attrs="title" id="shape-chain-density" min="0" max="100" step="1" value="25"></label>
+                <label><span data-i18n="Smallest island">Smallest island</span><input type="number" title="The smallest island's width in kilometres" data-i18n-attrs="title" id="shape-chain-min" min="4" max="800" step="1" value="60"></label>
+                <label><span data-i18n="Largest island">Largest island</span><input type="number" title="The largest island's width in kilometres; it can never be smaller than the smallest" data-i18n-attrs="title" id="shape-chain-max" min="4" max="800" step="1" value="180"></label>
+                <label><span data-i18n="Spacing">Spacing</span><input type="number" title="How far apart the islands sit: close-packed at the low end, spread out at the high end" data-i18n-attrs="title" id="shape-chain-spacing" min="0.3" max="2.5" step="0.1" value="1"></label>
+                <label><span data-i18n="Shelves">Shelves</span><input type="number" title="How much shallow sea floor the islands share; 0% leaves the sea floor as it was, 100% makes a wide shallow shelf" data-i18n-attrs="title" id="shape-chain-shelf" min="0" max="100" step="1" value="55"></label>
+                <label><span data-i18n="Seed">Seed</span><input type="number" title="The number that chooses this family's shapes and places; change it or press Reroll for a different family from the same stroke" data-i18n-attrs="title" id="shape-chain-seed" min="0" max="4294967295" step="1" value="1"></label>
+                <label><span data-i18n="Shelf depth">Shelf depth</span><input type="number" id="shape-chain-depth" min="20" max="1200" value="215" title="Depth of the shared shelf in metres." data-i18n-attrs="title"></label>
+                <button type="button" id="shape-reroll" class="btn btn-ghost btn-sm" title="Pick a new seed and grow a different family from the same stroke" data-i18n="Reroll" data-i18n-attrs="title">Reroll</button>
+              </div>
               <output id="shape-width"></output>
               <label><span data-i18n="Longitude">Longitude</span><input type="number" id="shape-x" min="-180" max="180" value="0" step="any" title="Place the next point east or west of zero." data-i18n-attrs="title"></label>
               <label><span data-i18n="Latitude">Latitude</span><input type="number" id="shape-y" min="-90" max="90" value="0" step="any" title="Place the next point north or south of the equator." data-i18n-attrs="title"></label>

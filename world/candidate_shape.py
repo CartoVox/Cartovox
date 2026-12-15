@@ -154,6 +154,7 @@ class NativeView:
     plates: np.ndarray | None = None
     transport: dict | None = None
     reading: object = None
+    groups: list | None = None
 
     def read(self, query, opening=False):
         from .preview import image_to_base64
@@ -165,6 +166,8 @@ class NativeView:
         reply = dict(source=self.source, frame=self.frame, total=total, offset=start,
                      parts=self.index.parts[start:start + limit])
         if opening:
+            if self.groups:
+                reply["groups"] = self.groups
             if self.base and self.base.sheet:
                 reply["sheet"] = self.base.sheet
             if self.reading:
@@ -234,6 +237,8 @@ def _history(history, source):
     depths = {}
     work = 0
     for op in parsed:
+        if op.islands:
+            work += len(op.islands["path"]) + op.islands["count"] * 2
         if op.brush:
             work += len(op.brush.points)
         for target in op.targets:
@@ -295,6 +300,8 @@ def _render(base, history, parsed):
     view = NativeView(source, base.frame, result.index,
                       render_fast_relief(base.grid, result.elevation, result.land), base, result.reports,
                       tec.plate_id, report)
+    if result.family:
+        view.groups = result.family.groups(result.index)
     view.reading = Reading(view, result.elevation)
     return view
 

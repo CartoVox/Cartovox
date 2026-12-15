@@ -10,7 +10,20 @@
     const cursor = () => read('x','y');
     const radius = () => number('radius') / s.view.frame.radius_km * 180/Math.PI;
 
+    const chain = () => tool() === 'archipelago';
+    function settings() {
+      const count = number('chain-count');
+      const shelf = number('chain-shelf') / 100;
+      return {look:el('chain-look').value, follow:path.length < 2 ? 'cluster' : el('chain-follow').value,
+        count, seed:number('chain-seed'), min_size_km:number('chain-min'), max_size_km:number('chain-max'),
+        spacing:number('chain-spacing'), shelf_amount:shelf, ...(shelf ? {shelf_m:number('chain-depth')} : {})};
+    }
+
     function sync(off) {
+      el('archipelago').hidden = !chain();
+      el('radius').parentNode.hidden = el('hard').parentNode.hidden = chain();
+      el('width').hidden = chain();
+      el('chain-depth').disabled = !number('chain-shelf');
       const draw = tool() !== 'move';
       el('draw').hidden = !draw;
       el('brush-fields').disabled = off;
@@ -44,10 +57,18 @@
     function finish() {
       if (!s.view || s.busy || s.original) return;
       for (const field of el('brush-fields').querySelectorAll('input')) {
-        if (field.parentNode.hidden) continue;
+        if (field.disabled || field.closest('[hidden]')) continue;
         if (!field.value || !field.reportValidity()) return;
       }
+      if (chain() && number('chain-max') < number('chain-min')) {
+        el('status').textContent = t('An archipelago largest island cannot be smaller than its smallest');
+        return;
+      }
       if (!path.length) point(cursor());
+      if (chain()) {
+        edit({id:key(), kind:tool(), points:path.slice(), ...settings()});
+        return;
+      }
       edit({id:key(), kind:tool(), points:path.slice(), radius_m:Math.round(number('radius')*1000),
         hardness_ppm:Math.round(number('hard')*10000),
         height_m:tool() === 'add' ? number('height') : -number('depth')});
@@ -74,7 +95,21 @@
       if (tool() === 'erase') ctx.setLineDash([6,4]);
       outline(path.map(degrees));
       const p = cursor();
-      outline(Array.from({length:73},(_,i)=>nudge(p,5*i,radius())));
+      if (!chain()) outline(Array.from({length:73},(_,i)=>nudge(p,5*i,radius())));
+      else if (path.length && el('archipelago').querySelector(':invalid') === null
+          && number('chain-min') <= number('chain-max')) {
+        const frame = s.view.frame;
+        const stroke = path.map(point => {
+          const [lon,lat] = degrees(point);
+          return {lon,lat};
+        });
+        const {islands} = root.AtlasSculptEngine.archGenerate({...settings(), path:stroke},
+          frame.radius_km, Math.PI * frame.radius_km / frame.height);
+        for (const island of islands) {
+          const r = island.radius_km / frame.radius_km * 180/Math.PI;
+          outline(Array.from({length:25},(_,i)=>nudge([island.lon,island.lat],15*i,r)));
+        }
+      }
       const centre = map.project(p);
       if (centre) {
         ctx.setLineDash([]);
@@ -96,6 +131,16 @@
       return true;
     }
     el('tool').value = 'move';
+    on(el('chain-density'),'input',()=>{ el('chain-count').value = Math.round(4 + number('chain-density')*.12); });
+    on(el('chain-shelf'),'input',()=>{ el('chain-depth').value = 380 - 3*number('chain-shelf'); });
+    click('reroll', () => {
+      const seed = root.crypto.getRandomValues(new Uint32Array(1))[0];
+      el('chain-seed').value = seed;
+      const last = s.ops.at(-1);
+      if (!path.length && ['archipelago','reroll'].includes(last?.kind)) {
+        edit({kind:'reroll', id:key(), group_id:last.group_id || last.id, seed});
+      } else request();
+    });
     click('point',()=>point(cursor()));
     click('unpoint',()=>{path.pop();sync(false);request();});
     click('finish',finish);

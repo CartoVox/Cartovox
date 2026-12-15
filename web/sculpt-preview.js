@@ -59,6 +59,7 @@
     if (!/^edit_[a-z0-9_-]{8,80}$/.test(String(operation.id || ''))) {
       operation.id = newEditId();
     }
+    if (operation.mode === 'archipelago') operation.group_id = operation.id;
     operation.schema_version = 2;
     operation.enabled = operation.enabled !== false;
     operation.domain = operation.domain

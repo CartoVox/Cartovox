@@ -103,6 +103,7 @@ class Operation:
     transform: Transform | None
     join: bool
     brush: Brush | None = None
+    islands: dict | None = None
 
     @classmethod
     def read(cls, raw):
@@ -111,6 +112,20 @@ class Operation:
         if not isinstance(raw.get("id"), str) or not re.fullmatch("[a-zA-Z0-9_-]{1,64}", raw["id"]):
             raise ValueError("operation")
         kind = raw.get("kind")
+        if kind == "archipelago":
+            from .archipelago import validate
+            points = raw.get("points")
+            keys = {"kind", "id", "points", "look", "follow", "seed", "count", "min_size_km",
+                    "max_size_km", "spacing", "shelf_amount", "shelf_m"}
+            if raw.keys() - keys or not isinstance(points, list) or not 1 <= len(points) <= 256:
+                raise ValueError("archipelago")
+            _int(raw["seed"], 0, 2**32 - 1)
+            _int(raw["count"], 1, 80)
+            path = [dict(lat=y, lon=x) for y, x in map(_point, points)]
+            islands = {k: raw[k] for k in raw.keys() - {"points", "kind", "id"}}
+            islands.update(mode="archipelago", group_id=raw["id"], path=path)
+            validate(islands)
+            return cls(raw["id"], kind, (), None, True, islands=islands)
         if kind in ("add", "erase"):
             return cls(raw["id"], kind, (), None, True, Brush.read(raw))
         keys = {"id", "kind", "targets"}
@@ -131,7 +146,19 @@ class Operation:
 def operations(records):
     if not isinstance(records, list) or len(records) > MAX_HISTORY:
         raise ValueError("history")
-    parsed = [Operation.read(record) for record in records]
-    if len({op.id for op in parsed}) != len(parsed):
-        raise ValueError("duplicate_id")
+    from dataclasses import replace
+    parsed, seen = [], set()
+    for raw in records:
+        if isinstance(raw, dict) and raw.get("kind") == "reroll":
+            if (raw.keys() != {"id", "kind", "group_id", "seed"} or not parsed
+                    or not parsed[-1].islands or raw["group_id"] != parsed[-1].id
+                    or not isinstance(raw["id"], str) or not re.fullmatch("[a-zA-Z0-9_-]{1,64}", raw["id"])):
+                raise ValueError("reroll")
+            seed = _int(raw["seed"], 0, 2**32-1)
+            parsed[-1] = replace(parsed[-1], islands=dict(parsed[-1].islands, seed=seed))
+        else:
+            parsed.append(Operation.read(raw))
+        if raw["id"] in seen:
+            raise ValueError("duplicate_id")
+        seen.add(raw["id"])
     return parsed

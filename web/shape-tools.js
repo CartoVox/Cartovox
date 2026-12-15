@@ -86,6 +86,7 @@
     function sync() {
       const off = !available();
       el('tool').disabled = off;
+      el('whole').disabled = el('group').disabled = off;
       el('transform').hidden = brush.active;
       brush.sync(off);
       list.disabled = off;
@@ -232,13 +233,34 @@
         if (id===ticket && !disposed) status(t('Cannot apply this change. Check the map and try again.'));
       }
     }
+    click('whole', () => {
+      const group = s.view?.groups?.find(g => g.id === el('group').value);
+      if (!group || !available()) return;
+      if (group.joined) return status(t('This chain touches other land. Cut a channel first.'));
+      if (!group.parts.length) return status(t('No separate islands remain here.'));
+      el('tool').value = 'move';
+      el('tool').dispatchEvent(new Event('change'));
+      selected.clear();
+      for (const part of group.parts) selected.set(part.id, part);
+      reset();
+      highlight();
+      sync();
+      canvas.focus();
+    });
     function changed(view) {
+      const groups = view.groups || [];
+      el('chains').hidden = !groups.length;
+      el('group').replaceChildren(...groups.map((group,i) => new Option(
+        '#' + (i+1) + ' · ' + t('Islands') + ' ' + group.members.filter(m=>m.cells).length, group.id)));
+      el('group').selectedIndex = groups.length - 1;
       reading.changed(view);
       ++ticket;
       copying = false;
       el('copy').setAttribute('aria-pressed','false');
       tiles.clear();
       drag = labels = null;
+      const last = s.ops.at(-1);
+      if (['archipelago','reroll'].includes(last?.kind)) el('chain-seed').value = last.seed;
       brush.reset();
       const ids = [...selected.keys()];
       selected.clear();

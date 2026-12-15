@@ -3885,6 +3885,7 @@
           : archPathSample(points, f, radiusKm);
       }
       const record = { mode: 'island', crisp: true, lat, lon, radius_km: radius,
+        ...(op.group_id ? {group_id: op.group_id, member_id: op.group_id + ':' + (index+1)} : {}),
         detail_seed: (seed + index * 17) >>> 0 };
       if (look === 'volcanic') Object.assign(record, { shape: 'round', delta_m: 1200 + 1800 * r3,
         aspect: 1.15 + 0.9 * r4, bearing_deg: 360 * r5, irregularity: 0.35 + 0.35 * r4 });
