@@ -95,12 +95,27 @@ def test_by_night_the_houses_windows_and_the_street_lamps_are_lit():
 const lit=style=>{const ops=closeOps(style),night=styles.styleFor(style).night;
  return {panes:ops.filter(o=>night&&o.fill===night.window).reduce((n,o)=>n+(o.source.rings?.length||0),0),
   lamps:ops.filter(o=>night&&o.fill===night.lamp).reduce((n,o)=>n+(o.source.points?.length||0)/3,0),
+  pools:ops.filter(o=>night&&o.fill===night.glow&&o.kind==='circles')
+    .map(o=>[o.source.points[2],o.alpha]),
   dark:styles.styleFor(style).paper};};
 const far=tiles.tileOps(view,1,...centre(1),'night').ops.filter(o=>o.fill===styles.styleFor('night').night.window).length;
 out({night:lit('night'),plan:lit('plan'),far,featured:styles.FEATURED_STYLES.includes('night')});
 """)
     assert result['night']['panes'] > 20 and result['night']['lamps'] > 5, result
     assert result['plan']['panes'] == 0 and result['plan']['lamps'] == 0
+    # At one lamp, compose the concentric samples outside-in. No
+    # visible jump at the edge or within the falloff to the centre.
+    pools = result['night']['pools']
+    assert pools and not result['plan']['pools']
+    radius = pools[0][0]
+    opacity = 0
+    for r, alpha in pools:
+        if r > radius:
+            break  # next chunk
+        previous, radius = opacity, r
+        opacity += (1 - opacity) * alpha
+        assert 0 < opacity - previous < .02
+    assert .22 < opacity < .25
     assert result['featured']
 
 

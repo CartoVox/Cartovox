@@ -337,9 +337,20 @@ export function paint(view,styleId,lod,box,extra={}){
   if(style.night&&!overview){
    if(!art.lamps)art.lamps=streetLamps(chunk,extra.visible);
    if(art.lamps.length){
-    // Each pool fades out from the lamp: three discs, each fainter and wider.
-    for(const [share,alpha] of [[1,.07],[.66,.08],[.36,.1]])
-     ops.push({layer:LAYERS.streetDetail,kind:'circles',fill:style.night.glow,alpha,source:{points:art.lamps.map((v,k)=>k%3===2?v*share:v),origin}});
+    // Sample the same smooth radial gradient for canvas, SVG and PDF.
+    // Place the boundaries halfway between samples. Account for the
+    // light already painted by the outer rings when compositing over it.
+    // Six metres is the widest radius. Finer samples than the output
+    // pixels add bulk on a whole-town sheet without improving the fade.
+    const steps=Math.min(20,Math.max(3,Math.ceil(6/(extra.mpp||.3))));
+    let previous=0;
+    for(let i=1;i<=steps;i++){
+     const t=i/steps,opacity=.24*t*t*(3-2*t),share=1-t+.5/steps;
+     const points=art.lamps.map((v,k)=>k%3===2?v*share:v);
+     ops.push({layer:LAYERS.streetDetail,kind:'circles',fill:style.night.glow,
+      alpha:(opacity-previous)/(1-previous),source:{points,origin}});
+     previous=opacity;
+    }
     ops.push({layer:LAYERS.symbols,kind:'circles',fill:style.night.lamp,minPx:1.2,source:{points:art.lamps.map((v,k)=>k%3===2?.45:v),origin}});
    }
   }
