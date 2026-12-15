@@ -313,13 +313,16 @@ def test_saved_stages_and_estimates_in_the_review(atlas_page, tmp_path):
     ensure_manifest(str(world), world_id=world_id, name='River Isles', seed=7, project_status='completed')
     record_revision(str(world), kind='generate', label='Review',
                     resolved_config=json.loads((world / 'world_config.json').read_text()))
+    # A normal finished build has its collection receipt. Otherwise the
+    # first draft legitimately adds the card ID to the project manifest.
+    from world import world_collection
+    world_collection.ensure(str(world))
     rebuild_index()
     page = atlas_page.page
     atlas_page.reload()
     page.get_by_role('button', name='Open River Isles', exact=True).click()
     atlas_page.wait_for_map_ready()
     raise_sculptor(page)
-    # Opening the project updates its last-opened timestamp.
     before = authored_bytes(world)
     modal = page.locator('#text-input-modal')
     cases = [
