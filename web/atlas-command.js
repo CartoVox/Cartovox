@@ -1218,7 +1218,17 @@
     function watchSlot() {
       const slot = askBar?.parentElement;
       if (!slot || slotObserver || typeof win.ResizeObserver !== 'function') return;
-      slotObserver = new win.ResizeObserver(() => fitSlot());
+      // Fitting changes the widths of the observed chip and metadata.
+      // WebKit cannot deliver a second measurement in the same layout.
+      let pending = false;
+      slotObserver = new win.ResizeObserver(() => {
+        if (pending) return;
+        pending = true;
+        win.requestAnimationFrame(() => {
+          pending = false;
+          if (slotObserver) fitSlot();
+        });
+      });
       slotObserver.observe(slot);
       fitSlot();
     }

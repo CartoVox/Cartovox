@@ -1011,9 +1011,12 @@ def atlas_page(
             if ((request_.resource_type == "image" and re.fullmatch(r"/shapes/[\w-]+\.jpg", path))
                     or re.fullmatch(r"/api/worlds/[^/]+/town-plans", path)):
                 return
-        if failures.ignore_navigation_aborts and "ERR_ABORTED" in detail:
+        # WebKit calls the same navigation cancellation "Load request
+        # cancelled". Keep the navigation and old-document guards below.
+        navigation_abort = "ERR_ABORTED" in detail or detail == "Load request cancelled"
+        if failures.ignore_navigation_aborts and navigation_abort:
             return
-        if "ERR_ABORTED" in detail:
+        if navigation_abort:
             # A request the previous page started, cancelled by the navigation
             # that replaced it. Playwright can report it after goto() returns,
             # outside the window that ignore_navigation_aborts covers.
