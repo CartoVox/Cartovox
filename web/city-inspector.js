@@ -11,6 +11,7 @@ import {ui} from './city-tools-overlay.js';
 import {STAMP_KINDS,STAMP_SHAPES,stampFootprint} from './cartovox-city-plots.js';
 import {STAMP_KIND_LABELS,STAMP_SHAPE_LABELS} from './city-tools-plot.js';
 import {wealthAt} from './cartovox-city-wealth.js';
+import {LABEL_FACES,roleCapMm} from './cartovox-city-art-styles.js';
 // A figure from toFixed in the reader's decimal mark (web/formatting.js).
 const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
@@ -294,6 +295,29 @@ export function createInspector(container,ctx){
   if(info.people!==null&&info.people!==undefined)figures([[t('People on this plot'),people(info.people)]]);
  }
 
+ function labelEdit(sel){
+  const saved=docAuthor(sel.id);
+  const role=saved.role||sel.role||(sel.labelKind==='water'?'water':sel.labelKind==='district'||sel.labelKind==='square'?'district':sel.labelKind==='landmark'||sel.labelKind==='gate'?'landmark':'street');
+  const palette=editor.doc.header.style?.palette||'plan';
+  const cap=roleCapMm(palette,role)||3.4;
+  heading(t('Edit this name'));
+  const box=document.createElement('div');box.className='city-fields';
+  const commit=edit=>{
+   const next={at:saved.at||sel.point,kind:saved.kind||sel.labelKind||role,role,...saved,...edit};
+   if(!next.face)delete next.face;
+   editor.run({type:'label.edit',id:sel.id,edit:next},t('Edit this name'));
+  };
+  box.append(ui.field(t('Name'),ui.text({value:saved.text||sel.text||'',label:t('Name'),onChange:value=>commit({text:value})})));
+  box.append(ui.field(t('Typeface'),ui.select([{id:'',label:t('The style\'s own face')},...LABEL_FACES.map(face=>({id:face.id,label:t(face.name)}))],saved.face||'',face=>commit({face}),{name:'label-face'}),{hint:t('The town\'s lettering: its face, halo, shadow and letter spacing')}));
+  box.append(ui.field(t('Cap height'),ui.number({min:.5,max:40,step:.1,value:saved.sizeMm||Number(cap.toFixed(1)),label:t('Cap height'),onChange:sizeMm=>commit({...saved,sizeMm})}),{hint:t('How tall a capital prints, in millimetres')}));
+  if(sel.curved||Number.isFinite(sel.along)||Number.isFinite(saved.along)){
+   box.append(ui.field(t('Position on the line'),ui.range({min:0,max:100,step:1,value:Math.round((saved.along??sel.along??.5)*100),label:t('Position on the line'),onChange:value=>commit({...saved,along:value/100})}),{hint:t('Where the name sits along its street or river')}));
+  }
+  box.append(ui.check(t('Hide this name'),!!saved.hide,hide=>commit({hide})));
+  if(saved.hide){const note=document.createElement('p');note.className='city-inspector-sub';note.textContent=t('The name is hidden until you show it again');container.append(note);}
+  container.append(box);
+ }
+ function docAuthor(id){return editor.doc?.header?.author?.labels?.[id]||{};}
  function render(){
   container.replaceChildren();
   const doc=editor.doc,sel=editor.selection;
@@ -313,6 +337,7 @@ export function createInspector(container,ctx){
   else if(sel.kind==='landmarks')landmark(item);
   else if(sel.kind==='terrainEdits')terrain(item);
   else if(sel.kind==='feature')feature(sel,intent);
+  else if(sel.kind==='label')labelEdit(sel);
   if(sel.point){
    const ground=ctx.groundAt(sel.point);
    if(ground)figures([[t('Ground'),t('{height} m above the sea',{height:Math.round(ground.height)})],[t('Slope'),t('{grade}%',{grade:decimalText((ground.slope*100).toFixed(1))})],[t('Buildable'),ground.buildable?t('Yes'):t('No')]]);

@@ -300,7 +300,10 @@ first. The complete, family-specific OFL 1.1 texts ship beside them as
 source URLs and SHA-256 hashes for both forms in `web/vendor/fonts/README.md`.
 
 Atkinson Hyperlegible comes from the same repository, with WOFF2 conversions made
-the same way; its licence text is `OFL-AtkinsonHyperlegible.txt`. OpenDyslexic's
+the same way; its licence text is `OFL-AtkinsonHyperlegible.txt`. The town map's
+lettering picker offers these bundled faces — CartoVox Serif, Capitals, Sans,
+Legible and Script, from Newsreader, Cinzel, Archivo and Atkinson Hyperlegible —
+and never downloads a font; the files already ship in `web/vendor/fonts/`. OpenDyslexic's
 OpenType and WOFF2 files are the unmodified files published in
 [its own repository](https://github.com/antijingoist/opendyslexic) — no conversion,
 because its licence reserves the name for unmodified fonts — with its licence text

@@ -14,7 +14,7 @@ import {pngWriter,encodePng,zipStored,base64} from './cartovox-city-art-png.js';
 import {furnitureOps,furnitureBoxes,MARKER_PX} from './cartovox-city-furniture.js';
 import {PAGE_SIZES,PX_PT} from './cartovox-city-art-pdf.js';
 import {posterLayout} from './cartovox-city-tiles.js';
-import {styleFor} from './cartovox-city-art-styles.js';
+import {styleFor,letterBoost} from './cartovox-city-art-styles.js';
 import {legendEntries} from './city-view.js';
 // A figure from toFixed in the reader's decimal mark (web/formatting.js).
 const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
@@ -79,14 +79,14 @@ export function printPointsPerPixel(width,height,{paper='A3',landscape=true}={})
 /**
  * The lettering of a `width` × `height` picture that will be printed on `paper`, as times
  * the screen's: its names grow until a screen pixel of type is PX_PT (three quarters of a
- * point) on the sheet, the size the PDF letters at, so a street name's capitals stand about
- * 2 mm tall on any paper. The screen's lettering is what a 6,172 pixel city printed on A1
- * had, 1.3 mm; a picture small for its paper keeps the screen's (never smaller). Paper
- * 'screen' (a picture for a screen or a virtual tabletop) keeps the screen's.
+ * point) on the sheet, the size the PDF letters at, then grown so a street name's capitals
+ * hold the street's millimetre size (about 3.4 mm). A picture small for its paper is never
+ * shrunk below that size. Paper 'screen' (a picture for a screen or a virtual tabletop)
+ * keeps the screen's own lettering.
  */
-export function exportText(width,height,print={}){
+export function exportText(width,height,print={},style='plan'){
  if(print.paper==='screen')return 1;
- return Math.max(1,PX_PT/printPointsPerPixel(width,height,print));
+ return Math.max(1,PX_PT/printPointsPerPixel(width,height,print))*letterBoost(style);
 }
 
 /** How tall a street name's capitals print, in millimetres. */
@@ -137,7 +137,7 @@ function renderPart(view,job,part,signal){
 export async function exportPng(view,{area,mpp,show={},print={},onProgress=()=>{},signal={cancels:new Set()}}){
  const {width,height,tiled}=pngSize(area,mpp);
  const furniture=await furnitureFor(view,area,width,height,mpp,show,Math.max(1,Math.min(width,height)/1100));
- const job={area,width,height,style:view.style,furniture,avoid:furnitureAvoid(furniture,area,mpp),textScale:exportText(width,height,print)};
+ const job={area,width,height,style:view.style,furniture,avoid:furnitureAvoid(furniture,area,mpp),textScale:exportText(width,height,print,view.style)};
  const cols=Math.ceil(width/PART);
  if(!tiled){
   const writer=pngWriter(width,height);
@@ -194,7 +194,7 @@ export async function exportSvg(view,{area,mpp,show={},print={}}){
  const {width,height}=pngSize(area,mpp);
  const furniture=await furnitureFor(view,area,width,height,mpp,show,Math.max(1,Math.min(width,height)/1100));
  const {svg}=await view.pool.run('svg',{area,width,height,style:view.style,furniture,avoid:furnitureAvoid(furniture,area,mpp),
-  title:view.header.name||'',textScale:exportText(width,height,print)},{priority:5});
+  title:view.header.name||'',textScale:exportText(width,height,print,view.style)},{priority:5});
  return {parts:[svg],type:'image/svg+xml',ext:'svg',width,height};
 }
 
@@ -414,7 +414,7 @@ export function openExportDialog(view,{opener=null}={}){
    const size=pngSize(box,mpp),print={paper:paper.value,landscape:orientation.value==='landscape'};
    const lettering=paper.value==='screen'?t('Names at the size the map shows them.')
     :t('Names sized to print on {paper}: street names {mm} mm tall.',{paper:paper.value,
-     mm:decimalText(streetCapMm(view.style,exportText(size.width,size.height,print),printPointsPerPixel(size.width,size.height,print)).toFixed(1))});
+     mm:decimalText(streetCapMm(view.style,exportText(size.width,size.height,print,view.style),printPointsPerPixel(size.width,size.height,print)).toFixed(1))});
    note.textContent=(size.tiled?t('{width} × {height} pixels: too large for one image, so it comes as a zip of tiles of 8,192 pixels.',{width:number(size.width),height:number(size.height)})
     :t('{width} × {height} pixels.',{width:number(size.width),height:number(size.height)}))+' '+lettering;
   }else if(kind==='pdf'){

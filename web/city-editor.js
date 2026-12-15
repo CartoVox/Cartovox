@@ -537,6 +537,16 @@ export function applyIntent(header,command,names=null){
 let engineApply=cityApply;
 /** The engine's apply (workstream A's, by default); a test may hand in another. */
 export function setEngineApply(apply){engineApply=typeof apply==='function'?apply:cityApply;}
+/* After a replan, keep each label edit on its anchor. The editor does this, not the
+   planner, so planning never imports the label drawing. */
+async function applyEngine(doc,command,options){
+ const result=await engineApply(doc,command,options);
+ if(command?.type!=='restore'&&result?.patch?.districts?.length&&result.doc?.header?.author?.labels){
+  const {rebindLabelEdits}=await import('./cartovox-city-labels.js');
+  return {...result,doc:rebindLabelEdits(result.doc)};
+ }
+ return result;
+}
 
 /** Whether a document is a sketch: ground and a plan drawn on it, nothing planned yet. */
 export function isSketch(doc){return !!doc?.sketch;}
@@ -574,7 +584,7 @@ const unchanged=names=>({districts:[],replaced:[],gone:[],terrain:false,arterial
 async function viaEngine(doc,header,names,command,options){
  const intent=engineIntent(header.intent);
  const passed={...doc,names,header:{...header,intent:engineIntent(doc.header.intent)}};
- const result=await engineApply(passed,command||{type:'set-intent',intent},{runner:options.runner||undefined,onProgress:options.onProgress||null});
+ const result=await applyEngine(passed,command||{type:'set-intent',intent},{runner:options.runner||undefined,onProgress:options.onProgress||null});
  const next={...doc,...result.doc};
  // The planner needs no display names, but the edited eras still do.
  if(next.header.intent.eras)next.header.intent.eras=next.header.intent.eras.map(e=>{
@@ -790,6 +800,28 @@ export async function applyCommand(doc,command,{runner=null,generate=generateCit
   const header={...doc.header,style:{...doc.header.style,palette:command.palette}};
   return {doc:{...doc,header},patch:unchanged(false),inverse:{type, palette:doc.header.style?.palette||'plan'}};
  }
+ if(type==='lettering.set'||type==='label.edit'){
+  const author={...(doc.header.author||{})};
+  if(type==='lettering.set'){
+   const prev=author.lettering?structuredClone(author.lettering):null;
+   if(command.lettering&&Object.keys(command.lettering).length)author.lettering=command.lettering;
+   else delete author.lettering;
+   const header={...doc.header,...(Object.keys(author).length?{author}:{})};
+   if(!Object.keys(author).length)delete header.author;
+   return {doc:{...doc,header},patch:unchanged(false),inverse:{type,lettering:prev}};
+  }
+  const id=String(command.id||'');
+  if(!/^[0-9a-f]{8}$/.test(id))throw Error(t('A label edit needs its anchor.'));
+  const labels={...(author.labels||{})};
+  const prev=labels[id]?structuredClone(labels[id]):null;
+  if(command.edit)labels[id]=command.edit;
+  else delete labels[id];
+  if(Object.keys(labels).length>200)throw Error(t('A city keeps at most 200 label edits.'));
+  if(Object.keys(labels).length)author.labels=labels;else delete author.labels;
+  const header={...doc.header,...(Object.keys(author).length?{author}:{})};
+  if(!Object.keys(author).length)delete header.author;
+  return {doc:{...doc,header},patch:unchanged(false),inverse:{type,id,edit:prev}};
+ }
  if(type==='engine.restore')return restoreVia(doc,command,options);
  if(type==='city.restore'){
   // The saved id and revision are the server's, whatever the city looked like then.
@@ -817,7 +849,7 @@ export async function applyCommand(doc,command,{runner=null,generate=generateCit
   // One plot or building changed by hand (cartovox-city-plots.js): one chunk is edited,
   // nothing is planned again. A stamped landmark takes the name the author gave it.
   if(isSketch(doc)||isCastleDoc(doc))throw Error(t('Generate the city first.'));
-  const result=await engineApply(doc,command.edit,{runner:runner||undefined});
+  const result=await applyEngine(doc,command.edit,{runner:runner||undefined});
   let names=result.doc.names;
   const made=result.created||[];
   if(command.name&&made.length)names=applyIntent(doc.header,{type:'feature.name',id:made.at(-1),name:command.name},names).names;
@@ -966,7 +998,7 @@ export class CityEditor extends EventTarget{
   const s=this.selection,header=this.doc?.header;
   if(!s||!header)return null;
   if(s.kind==='planned')return header.plan.districts.find(d=>d.id===s.id)||null;
-  if(s.kind==='feature')return s;
+  if(s.kind==='feature'||s.kind==='label')return s;
   const list=fullIntent(header.intent)[s.kind];
   return list?list.find(item=>item.id===s.id)||null:null;
  }

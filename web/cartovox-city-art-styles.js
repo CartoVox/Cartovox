@@ -82,6 +82,27 @@ const MAP_FACES={
 export const FALLBACK_SERIF="'CartoVox Fallback Serif'";
 export const FALLBACK_SANS="'CartoVox Fallback Sans'";
 const SERIF=`'CartoVox Serif', ${FALLBACK_SERIF}, Georgia, serif`;
+/* Faces the town lettering picker offers. Fallbacks stay a last resort, not a choice,
+   and nothing is fetched that the app does not already ship. */
+export const LABEL_FACES=[
+ {id:'serif',name:'CartoVox Serif',family:'CartoVox Serif'},
+ {id:'capitals',name:'CartoVox Capitals',family:'CartoVox Capitals'},
+ {id:'sans',name:'CartoVox Sans',family:'CartoVox Sans'},
+ {id:'legible',name:'CartoVox Legible',family:'CartoVox Legible'},
+ {id:'script',name:'CartoVox Script',family:SCRIPT_FAMILY},
+];
+const LABEL_STACKS={
+ 'CartoVox Serif':SERIF,
+ 'CartoVox Capitals':`'CartoVox Capitals', ${SERIF}`,
+ 'CartoVox Sans':`'CartoVox Sans', ${FALLBACK_SANS}, Helvetica, sans-serif`,
+ 'CartoVox Legible':`'CartoVox Legible', ${FALLBACK_SANS}, Helvetica, sans-serif`,
+ [SCRIPT_FAMILY]:`'${SCRIPT_FAMILY}', ${SERIF}`,
+};
+/** A bundled face's CSS stack, from its picker id or its family name. Empty when unknown. */
+export function faceStack(id){
+ const face=LABEL_FACES.find(row=>row.id===id||row.family===id||row.name===id);
+ return face?LABEL_STACKS[face.family]:'';
+}
 /** The bundled families a style letters in, by name. */
 export function mapFamilies(styleId){
  const type=styleFor(styleId).type,stacks=[type.family,...Object.values(type).map(role=>role?.family)].filter(Boolean);
@@ -119,6 +140,18 @@ export function loadMapFaces(styleId){
  const set=globalThis.document?.fonts||globalThis.fonts;
  if(!set||typeof FontFace!=='function'||typeof fetch!=='function')return Promise.resolve(false);
  return Promise.all(mapFamilies(styleId).map(family=>loadFamily(set,family))).then(ready=>ready.every(Boolean));
+}
+/** Load the bundled faces a town's lettering picker has chosen. Safe to call from a
+    worker's message handler: each family is fetched once, and there is no top-level await. */
+export function loadLabelFaces(header){
+ const set=globalThis.document?.fonts||globalThis.fonts;
+ if(!set||typeof FontFace!=='function'||typeof fetch!=='function')return Promise.resolve(false);
+ const names=new Set();
+ const add=id=>{const face=LABEL_FACES.find(row=>row.id===id||row.family===id);if(face)names.add(face.family);};
+ add(header?.author?.lettering?.face);
+ for(const edit of Object.values(header?.author?.labels||{}))add(edit?.face);
+ if(!names.size)return Promise.resolve(false);
+ return Promise.all([...names].map(family=>loadFamily(set,family))).then(ready=>ready.every(Boolean));
 }
 /** The loaded faces of the families named in `stacks` (font-family lists), as WOFF2
     bytes for an SVG to carry: [{family, style, weight, bytes}]. */
@@ -275,6 +308,29 @@ export function styleFor(id){
   variants.set(id,value);
   return value;
  }catch{return STYLES.plan;}
+}
+
+/** A capital's share of an em in the map faces. The same figure city-export.js uses. */
+const CAP_EM=.7;
+/** How tall a role's capitals print, in millimetres, before an export's text scale. */
+export function roleCapMm(styleId,role){
+ const style=styleFor(styleId);
+ const spec=style.type?.[role];
+ if(!spec||!Number.isFinite(spec.size))return 0;
+ let mm=0;
+ try{mm=looks.groups(style.id).type.sizes_mm?.[role]||0;}catch{mm=0;}
+ if(!(mm>0))mm=spec.size*25.4/96;
+ return mm*CAP_EM;
+}
+/** How many times the screen's lettering an export needs so a street capital holds
+    the street's millimetre size (type.sizes_mm.street) on the sheet. */
+export function letterBoost(styleId='plan'){
+ const style=styleFor(styleId);
+ const px=style.type?.street?.size||11;
+ let mm=0;
+ try{mm=looks.groups(style.id).type.sizes_mm?.street||0;}catch{mm=0;}
+ const screen=px*25.4/96;
+ return mm>0&&screen>0?mm/screen:1;
 }
 
 /* ---- the light ---------------------------------------------------------------- */

@@ -873,6 +873,8 @@ export async function apply(doc,command,{runner=inlineRunner,onProgress=null}={}
  const patch=diff(original,next);
  if(command.type!=='restore'&&patch.districts.length&&(original!==doc||STRUCTURAL.includes(command.type)||command.type==='delete'))
   await followPremises(original,next,patch.districts);
+ // Label edits are rebound by the editor after this returns. Doing it here would pull
+ // the drawing code, and its own trigonometry, into the planner.
  // Every district the command reached, plus any that came or went.
  const inverse=restoreOf(original,patch.districts,{terrain:patch.terrain});
  if(next.names!==original.names)inverse.names=original.names;

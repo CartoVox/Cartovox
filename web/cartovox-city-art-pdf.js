@@ -10,7 +10,7 @@
 import {opOrigin,textureVisible} from './cartovox-city-paint.js';
 import {texture} from './cartovox-city-art-textures.js';
 import {parseColour} from './cartovox-city-art-styles.js';
-import {measureEm} from './cartovox-city-labels.js';
+import {measureEm,glyphsAlong} from './cartovox-city-labels.js';
 
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>name in values?String(values[name]):match);
 
@@ -239,10 +239,40 @@ class PdfDocument{
    through `toPage`. With a fallback face, an extended-Latin run is set in DejaVu while
    the ASCII runs keep the style's standard face; an ASCII-only item takes the old path
    and writes the same bytes as before. */
+function writeGlyph(w,item,font,str,size,x,y,angle,alpha,mode){
+ const a=-angle,c=Math.cos(a),s=Math.sin(a);
+ const bx=x+s*size*.34,by=y-c*size*.34;
+ const tc=(item.tracking||0)*size,tm=`${f(c)} ${f(s)} ${f(-s)} ${f(c)} ${f(bx)} ${f(by)} Tm`;
+ if(mode==='shadow'&&item.shadow){
+  const [r,g,b]=rgb(item.shadow);
+  w.push(`q ${w.alpha(alpha)}${f(r)} ${f(g)} ${f(b)} rg BT /${font} ${f(size)} Tf ${f(tc)} Tc 0 Tr ${f(c)} ${f(s)} ${f(-s)} ${f(c)} ${f(bx+size*.06)} ${f(by-size*.08)} Tm (${str}) Tj ET Q`);
+  return;
+ }
+ if(mode==='halo'&&item.halo){
+  const [r,g,b]=rgb(item.halo),hw=(item.haloPx||2.5)*PX_PT*Math.min(1.6,Math.max(.8,size/9));
+  w.push(`q ${w.alpha(alpha)}${f(r)} ${f(g)} ${f(b)} RG ${f(hw)} w 1 j BT /${font} ${f(size)} Tf ${f(tc)} Tc 1 Tr ${tm} (${str}) Tj ET Q`);
+  return;
+ }
+ const [r,g,b]=rgb(item.fill);
+ w.push(`q ${w.alpha(alpha)}${f(r)} ${f(g)} ${f(b)} rg BT /${font} ${f(size)} Tf ${f(tc)} Tc 0 Tr ${tm} (${str}) Tj ET Q`);
+}
 function writeText(w,items,toPage,k,sans,alpha,fallback=null){
  for(const item of items){
   const size=item.size*k;
   if(size<3)continue;
+  if(item.curve&&item.path?.length>1&&!(fallback&&fallbackRuns(item.text,fallback.meta).some(run=>run.fallback))){
+   const glyphs=glyphsAlong(item.text,item.path,{size:item.size,tracking:item.tracking||0,italic:!!item.italic,along:item.along??.5});
+   if(glyphs.length>1){
+    const font=fontId(item,sans);
+    for(const glyph of glyphs){
+     const [X,Y]=toPage(glyph.x,glyph.y),str=winAnsi(glyph.ch);
+     if(item.shadow)writeGlyph(w,item,font,str,size,X,Y,glyph.angle,alpha,'shadow');
+     if(item.halo)writeGlyph(w,item,font,str,size,X,Y,glyph.angle,alpha,'halo');
+     writeGlyph(w,item,font,str,size,X,Y,glyph.angle,alpha,'fill');
+    }
+    continue;
+   }
+  }
   const [X,Y]=toPage(item.x,item.y),a=-(item.angle||0),c=Math.cos(a),s=Math.sin(a);
   const tracking=item.tracking||0;
   const runs=fallback?fallbackRuns(item.text,fallback.meta):[{text:item.text,fallback:false}];
@@ -252,6 +282,10 @@ function writeText(w,items,toPage,k,sans,alpha,fallback=null){
    const bx=X+c*lead-s*(-size*.34),by=Y+s*lead+c*(-size*.34);
    const font=fontId(item,sans),str=winAnsi(item.text),tc=tracking*size;
    const tm=`${f(c)} ${f(s)} ${f(-s)} ${f(c)} ${f(bx)} ${f(by)} Tm`;
+   if(item.shadow){
+    const [r,g,b]=rgb(item.shadow);
+    w.push(`q ${w.alpha(alpha)}${f(r)} ${f(g)} ${f(b)} rg BT /${font} ${f(size)} Tf ${f(tc)} Tc 0 Tr ${f(c)} ${f(s)} ${f(-s)} ${f(c)} ${f(bx+size*.06)} ${f(by-size*.08)} Tm (${str}) Tj ET Q`);
+   }
    if(item.halo){
     const [r,g,b]=rgb(item.halo),hw=(item.haloPx||2.5)*PX_PT*Math.min(1.6,Math.max(.8,size/9));
     w.push(`q ${w.alpha(alpha)}${f(r)} ${f(g)} ${f(b)} RG ${f(hw)} w 1 j BT /${font} ${f(size)} Tf ${f(tc)} Tc 1 Tr ${tm} (${str}) Tj ET Q`);

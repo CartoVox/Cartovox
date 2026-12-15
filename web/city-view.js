@@ -25,9 +25,9 @@ import './city-canvas-adapter.js';
 import {tileSquare,maxZoom,tileBox,tileDistricts,buildingDensity,tileKey,TILE_PX} from './cartovox-city-tiles.js';
 import {STYLES,detailFor,drawOps} from './cartovox-city-paint.js';
 import {openLookPicker} from './look-picker.js';
-import {SUN_BEARINGS,DEFAULT_LIGHT,SEASONS,styleFor,seasonOf,withSeason,loadMapFaces} from './cartovox-city-art-styles.js';
+import {SUN_BEARINGS,DEFAULT_LIGHT,SEASONS,styleFor,seasonOf,withSeason,loadMapFaces,loadLabelFaces,LABEL_FACES} from './cartovox-city-art-styles.js';
 import {furnitureOps,furnitureBoxes,MARKER_PX} from './cartovox-city-furniture.js';
-import {labelCovered} from './cartovox-city-labels.js';
+import {labelCovered,labelAtPoint} from './cartovox-city-labels.js';
 
 /* The sun the author chose to draw cities under, kept between sessions. */
 const LIGHT_KEY='cartovox.cityLight.v1';
@@ -136,6 +136,7 @@ export class CityView extends EventTarget{
   this.header=header;
   const palette=header?.style?.palette;
   if(palette)this._readStyle(palette);
+  this._loadFaces();
   this.clearCache();
   if(this.toolbar){this.toolbar.hidden=false;this.toolbar.classList.remove('is-waiting');this.toolbar.inert=false;}
   this.fit();
@@ -168,7 +169,11 @@ export class CityView extends EventTarget{
   this._legendSoon();
   this._namesSoon();
  }
- _loadFaces(){loadMapFaces(this.style).then(ok=>{if(ok&&this.canvas.isConnected)this.requestFrame();});}
+ _loadFaces(){
+  const jobs=[loadMapFaces(this.style)];
+  if(this.header)jobs.push(loadLabelFaces(this.header));
+  Promise.all(jobs).then(flags=>{if(flags.some(Boolean)&&this.canvas.isConnected)this.requestFrame();});
+ }
  _setStyle(style){
   this.style=style;
   this._loadFaces();
@@ -222,7 +227,35 @@ export class CityView extends EventTarget{
   this.requestFrame();
  }
  /** After a header change (an edit bumps district revisions), redraw what changed. */
- refresh(header){this.header=header;this._readStyle(header.style?.palette);this.requestFrame();this._legendSoon();this._namesSoon();}
+ refresh(header){
+  this.header=header;
+  this._readStyle(header.style?.palette);
+  this._loadFaces();
+  this._showLettering();
+  const done=this.pool?.broadcast?.('author',{author:header.author||null});
+  const after=()=>{this.requestFrame();this._legendSoon();this._namesSoon();};
+  if(done&&typeof done.then==='function')done.then(after,after);
+  else after();
+ }
+ /** The name drawn at `point`, in frame metres, when the pointer is inside its letters. */
+ labelAt(point){return labelAtPoint(this.names?.labels,point);}
+ _showLettering(){
+  const lettering=this.header?.author?.lettering||{};
+  if(this.faceSelect)this.faceSelect.value=lettering.face||'';
+  if(this.haloCheck)this.haloCheck.checked=lettering.halo!==false;
+  if(this.shadowCheck)this.shadowCheck.checked=!!lettering.shadow;
+  if(this.trackingRange)this.trackingRange.value=String(Math.round((lettering.tracking||0)*100));
+ }
+ _letteringChoice(){
+  const face=this.faceSelect?.value||'';
+  const out={};
+  if(face)out.face=face;
+  if(this.haloCheck&&!this.haloCheck.checked)out.halo=false;
+  if(this.shadowCheck?.checked)out.shadow=true;
+  const tracking=Number(this.trackingRange?.value||0)/100;
+  if(tracking)out.tracking=tracking;
+  return out;
+ }
  /**
   * One district's chunk changed (an edit, a regeneration or an undo): send it to every
   * tile worker, drop the cached tiles that touch it, and redraw. Tiles of other
@@ -727,14 +760,66 @@ export class CityView extends EventTarget{
   const moreButton=document.createElement('button');
   moreButton.type='button';moreButton.id='city-view-more';moreButton.className='btn btn-ghost';
   moreButton.textContent=t('More');moreButton.dataset.i18n='More';
-  moreButton.title=t('The season, the sun and the tilted view');moreButton.dataset.i18nAttrs='title';
+  moreButton.title=t('The season, the sun, the lettering and the tilted view');moreButton.dataset.i18nAttrs='title';
   moreButton.setAttribute('aria-expanded','false');moreButton.setAttribute('aria-controls','city-view-more-items');
   const items=document.createElement('div');
   items.id='city-view-more-items';items.className='city-view-more-items';items.hidden=true;
   items.setAttribute('role','group');items.setAttribute('aria-label',t('More map choices'));items.dataset.i18nAttrs='aria-label';
   const wheel=globalThis.CartoVoxCanvas.wheelControl(this.input);
   wheel.classList.add('city-view-style');
-  items.append(season,sun,tilt,explore,wheel);
+  const lettering=document.createElement('div');
+  lettering.className='city-view-lettering';
+  const faceLabel=document.createElement('label');
+  faceLabel.className='city-view-style';
+  const faceCaption=document.createElement('span');
+  faceCaption.textContent=t('Typeface');faceCaption.dataset.i18n='Typeface';
+  const faceSelect=document.createElement('select');
+  faceSelect.id='city-lettering-face';
+  faceSelect.title=t('The town\'s lettering: its face, halo, shadow and letter spacing');
+  faceSelect.dataset.i18nAttrs='title';
+  const ownFace=document.createElement('option');
+  ownFace.value='';ownFace.textContent=t('The style\'s own face');ownFace.dataset.i18n='The style\'s own face';
+  faceSelect.append(ownFace);
+  for(const face of LABEL_FACES){
+   const option=document.createElement('option');
+   option.value=face.id;option.textContent=t(face.name);option.dataset.i18n=face.name;
+   faceSelect.append(option);
+  }
+  faceSelect.addEventListener('change',()=>this.dispatchEvent(new CustomEvent('lettering',{detail:this._letteringChoice()})));
+  this.faceSelect=faceSelect;
+  faceLabel.append(faceCaption,faceSelect);
+  const halo=document.createElement('label');
+  halo.className='city-view-style';
+  const haloBox=document.createElement('input');
+  haloBox.type='checkbox';haloBox.id='city-lettering-halo';haloBox.checked=true;
+  haloBox.title=t('A light ring around each letter so it reads on any ground');haloBox.dataset.i18nAttrs='title';
+  haloBox.addEventListener('change',()=>this.dispatchEvent(new CustomEvent('lettering',{detail:this._letteringChoice()})));
+  this.haloCheck=haloBox;
+  const haloCaption=document.createElement('span');
+  haloCaption.textContent=t('Halo');haloCaption.dataset.i18n='Halo';
+  halo.append(haloBox,haloCaption);
+  const shadow=document.createElement('label');
+  shadow.className='city-view-style';
+  const shadowBox=document.createElement('input');
+  shadowBox.type='checkbox';shadowBox.id='city-lettering-shadow';
+  shadowBox.title=t('A soft shadow under each letter');shadowBox.dataset.i18nAttrs='title';
+  shadowBox.addEventListener('change',()=>this.dispatchEvent(new CustomEvent('lettering',{detail:this._letteringChoice()})));
+  this.shadowCheck=shadowBox;
+  const shadowCaption=document.createElement('span');
+  shadowCaption.textContent=t('Shadow');shadowCaption.dataset.i18n='Shadow';
+  shadow.append(shadowBox,shadowCaption);
+  const trackingLabel=document.createElement('label');
+  trackingLabel.className='city-view-style';
+  const trackingCaption=document.createElement('span');
+  trackingCaption.textContent=t('Letter spacing');trackingCaption.dataset.i18n='Letter spacing';
+  const tracking=document.createElement('input');
+  tracking.type='range';tracking.id='city-lettering-spacing';tracking.min='-2';tracking.max='20';tracking.step='1';tracking.value='0';
+  tracking.title=t('Space between letters, as a fraction of their size');tracking.dataset.i18nAttrs='title';
+  tracking.addEventListener('change',()=>this.dispatchEvent(new CustomEvent('lettering',{detail:this._letteringChoice()})));
+  this.trackingRange=tracking;
+  trackingLabel.append(trackingCaption,tracking);
+  lettering.append(faceLabel,halo,shadow,trackingLabel);
+  items.append(season,sun,lettering,tilt,explore,wheel);
   const openMore=open=>{items.hidden=!open;moreButton.setAttribute('aria-expanded',String(open));};
   moreButton.addEventListener('click',()=>openMore(items.hidden));
   // Closed by a click anywhere else, by Escape, and once the tilted view opens.

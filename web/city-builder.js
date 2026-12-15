@@ -657,8 +657,16 @@ editor.addEventListener('select',({detail})=>{
  // selects it, but must leave the active brush settings in reach.
  if(detail.selection&&(editor.tool==='select'||detail.selection.kind==='planned'))activateTab(node('city-tab-inspect'));
 });
+view.addEventListener('lettering',({detail})=>{
+ editor.run({type:'lettering.set',lettering:detail},t('Lettering'));
+});
 view.addEventListener('pick',({detail:{point,feature}})=>{
  if(editor.tool!=='select'||!editor.doc)return;
+ const label=view.labelAt(point);
+ if(label?.anchor){
+  editor.select({kind:'label',id:label.anchor,point:[label.x,label.y],text:label.text,labelKind:label.kind,role:label.role||label.kind,along:label.along??null,curved:!!label.path});
+  return;
+ }
  // A street or a building first; then water the author drew (a lake under a block or a
  // district is still theirs to pick); then the plan's districts; then the land, hills
  // and other ground they drew. Water the place came with is no edit.

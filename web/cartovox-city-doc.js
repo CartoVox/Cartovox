@@ -435,6 +435,30 @@ const finite=(v,label)=>{if(!Number.isFinite(v))throw Error(uiText('{label} must
 const box4=(v,label)=>{if(!Array.isArray(v)||v.length!==4||!v.every(Number.isFinite))throw Error(uiText('{label} must be four numbers.',{label}));return v;};
 
 /** Validate a city.json header. Python's world/city_document.py validates the same rules. */
+const LABEL_FACE_IDS=new Set(['serif','capitals','sans','legible','script']);
+function validateTownLettering(author){
+ if(!author)return;
+ if(author.lettering!==undefined){
+  const lettering=author.lettering;
+  if(!isObject(lettering))throw Error(uiText('Town lettering is an object.'));
+  if(lettering.face!==undefined&&!LABEL_FACE_IDS.has(lettering.face))throw Error(uiText('Choose one of the bundled faces.'));
+  if(lettering.halo!==undefined&&typeof lettering.halo!=='boolean')throw Error(uiText('Town lettering is an object.'));
+  if(lettering.shadow!==undefined&&typeof lettering.shadow!=='boolean')throw Error(uiText('Town lettering is an object.'));
+  if(lettering.tracking!==undefined&&(!Number.isFinite(lettering.tracking)||lettering.tracking<-.2||lettering.tracking>1))throw Error(uiText('Town lettering is an object.'));
+ }
+ if(author.labels===undefined)return;
+ const labels=author.labels;
+ if(!isObject(labels)||Array.isArray(labels)||Object.keys(labels).length>200)throw Error(uiText('Label edits are an object of at most 200 names.'));
+ for(const [id,edit] of Object.entries(labels)){
+  if(!/^[0-9a-f]{8}$/.test(id)||!isObject(edit)||!Array.isArray(edit.at)||edit.at.length!==2||edit.at.some(v=>!Number.isFinite(v))||typeof edit.kind!=='string'||!edit.kind)
+   throw Error(uiText('A label edit needs its anchor, its place and its kind.'));
+  if(edit.text!==undefined&&(typeof edit.text!=='string'||edit.text.length>80))throw Error(uiText('A label edit needs its anchor, its place and its kind.'));
+  if(edit.sizeMm!==undefined&&(!Number.isFinite(edit.sizeMm)||edit.sizeMm<=0||edit.sizeMm>40))throw Error(uiText('A label edit needs its anchor, its place and its kind.'));
+  if(edit.along!==undefined&&(!Number.isFinite(edit.along)||edit.along<0||edit.along>1))throw Error(uiText('A label edit needs its anchor, its place and its kind.'));
+  if(edit.hide!==undefined&&typeof edit.hide!=='boolean')throw Error(uiText('A label edit needs its anchor, its place and its kind.'));
+  if(edit.face!==undefined&&!LABEL_FACE_IDS.has(edit.face))throw Error(uiText('Choose one of the bundled faces.'));
+ }
+}
 export function validateHeader(header){
  if(!isObject(header))throw Error(uiText('A city document is an object.'));
  if(header.format!==CITY_FORMAT||header.version!==CITY_VERSION)throw Error(uiText('Use a CartoVox city document v1.'));
@@ -460,6 +484,7 @@ export function validateHeader(header){
  if(terrain.base!==undefined&&terrain.base!=='terrain/base.i16.gz')throw Error(uiText('The terrain files have fixed names.'));
  if(header.author!==undefined&&!isObject(header.author))throw Error(uiText('A city\'s author settings are an object.'));
  if(header.author?.locks!==undefined&&!Array.isArray(header.author.locks))throw Error(uiText('Locked features are a list of ids.'));
+ validateTownLettering(header.author);
  if(!isObject(header.intent))throw Error(uiText('A city carries its intent.'));
  const plan=header.plan;
  // A sketch (drawn ground and intent, not yet planned) has no districts.

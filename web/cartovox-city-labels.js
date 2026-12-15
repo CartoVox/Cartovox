@@ -16,8 +16,10 @@
  * in the culture's tongue). Until a feature has a name there, a placeholder is made from
  * its id, deterministic and in plain English.
  */
-import {styleFor,hashString} from './cartovox-city-art-styles.js';
-import {featureId} from './cartovox-city-doc.js';
+import {styleFor,hashString,faceStack,roleCapMm} from './cartovox-city-art-styles.js';
+import {featureId,decodeChunk} from './cartovox-city-doc.js';
+import {indexChunk} from './cartovox-city-index.js';
+import {fieldFromDocument} from './cartovox-city-terrain.js';
 import {wallLines,inferGates} from './cartovox-city-art-works.js';
 import {pointInRing,distanceToRing,ringArea,fieldRoads} from './cartovox-city-art-vegetation.js';
 import {mineWorkings} from './cartovox-city-upland.js';
@@ -384,6 +386,86 @@ class Collider{
 /* ---- placement -------------------------------------------------------------- */
 
 const upright=a=>{let r=((a+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;if(r>Math.PI/2)r-=Math.PI;if(r<-Math.PI/2)r+=Math.PI;return r;};
+const readingLeft=a=>{let r=((a+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;return r>Math.PI/2||r<-Math.PI/2;};
+
+/** Cumulative length of a polyline, in the same units as its points. */
+export function pathLength(points){
+ const cum=[0];
+ for(let k=1;k<points.length;k++)cum.push(cum[k-1]+Math.hypot(points[k][0]-points[k-1][0],points[k][1]-points[k-1][1]));
+ return cum;
+}
+function pointOnPath(points,cum,s){
+ const total=cum[cum.length-1]||0,u=Math.max(0,Math.min(total,s));
+ let k=1;while(k<cum.length-1&&cum[k]<u)k++;
+ const span=(cum[k]-cum[k-1])||1,t=(u-cum[k-1])/span,a=points[k-1],b=points[k];
+ return {x:a[0]+(b[0]-a[0])*t,y:a[1]+(b[1]-a[1])*t,angle:Math.atan2(b[1]-a[1],b[0]-a[0])};
+}
+/** A path oriented so its middle reads left to right, and where that middle sits (0–1). */
+export function curveGuide(points,along=0.5){
+ if(!points||points.length<2)return null;
+ const cum=pathLength(points),total=cum[cum.length-1]||0;
+ if(!(total>0))return null;
+ const at=Math.max(0,Math.min(1,along))*total;
+ if(!readingLeft(pointOnPath(points,cum,at).angle))return {points,offset:Math.max(0,Math.min(1,along))};
+ return {points:points.slice().reverse(),offset:1-Math.max(0,Math.min(1,along))};
+}
+/**
+ * One glyph per character along `points`, centred at fraction `along`.
+ * Letters stay upright: a run whose middle points left is read the other way.
+ */
+export function glyphsAlong(text,points,{size=1,tracking=0,italic=false,caps=false,along=0.5}={}){
+ const chars=[...String(text||'')];
+ if(!chars.length||!points||points.length<2||!(size>0))return [];
+ const cum=pathLength(points),total=cum[cum.length-1]||0;
+ if(!(total>0))return [];
+ const advances=chars.map(ch=>Math.max(.2,measureEm(ch,{caps,italic}))*size);
+ const gap=(tracking||0)*size;
+ const width=advances.reduce((sum,w)=>sum+w,0)+gap*Math.max(0,chars.length-1);
+ let start=along*total-width/2;
+ if(start<0)start=0;
+ if(start+width>total)start=Math.max(0,total-width);
+ // A path that runs right to left would letter backwards and upside down. Walk back
+ // along it and turn each letter round, so the first character stays on the left.
+ const reverse=readingLeft(pointOnPath(points,cum,start+width/2).angle);
+ const glyphs=[];
+ let cursor=reverse?start+width:start;
+ for(let i=0;i<chars.length;i++){
+  const w=advances[i],at=reverse?cursor-w/2:cursor+w/2;
+  const p=pointOnPath(points,cum,Math.max(0,Math.min(total,at)));
+  glyphs.push({ch:chars[i],x:p.x,y:p.y,angle:upright(p.angle+(reverse?Math.PI:0))});
+  cursor+=reverse?-(w+gap):(w+gap);
+ }
+ return glyphs;
+}
+/** The same 8-hex anchor a building edit uses (cartovox-city-uses.js), for a label's place. */
+export function labelAnchor(at){
+ let h=0x811c9dc5;
+ for(const coord of at){
+  h=Math.imul(h^Math.round(coord/2),0x01000193);
+  h^=h>>>15;
+  h=Math.imul(h,0x2c1b3c6d);
+  h^=h>>>12;
+ }
+ return (h>>>0).toString(16).padStart(8,'0');
+}
+/** The label whose corners hold `point`, the topmost one first. */
+export function labelAtPoint(labels,point){
+ if(!Array.isArray(labels)||!Array.isArray(point))return null;
+ for(let i=labels.length-1;i>=0;i--){
+  const corners=labels[i]?.corners;
+  if(!corners||corners.length<4)continue;
+  let sign=0,inside=true;
+  for(let k=0;k<corners.length;k++){
+   const a=corners[k],b=corners[(k+1)%corners.length];
+   const cross=(b[0]-a[0])*(point[1]-a[1])-(b[1]-a[1])*(point[0]-a[0]);
+   if(cross===0)continue;
+   const s=cross>0?1:-1;
+   if(!sign)sign=s;else if(s!==sign){inside=false;break;}
+  }
+  if(inside)return labels[i];
+ }
+ return null;
+}
 
 /* Places along a line where a label of length `need` lies straight enough. */
 function lineSpots(points,need,bend,spacing){
@@ -411,7 +493,7 @@ function lineSpots(points,need,bend,spacing){
   for(const q of [.25,.75]){const p=at(s-need/2+need*q),r=[a[0]+(b[0]-a[0])*q,a[1]+(b[1]-a[1])*q];worst=Math.max(worst,Math.hypot(p[0]-r[0],p[1]-r[1]));}
   if(worst>bend)continue;
   taken.add(c);
-  spots.push({x:mid[0],y:mid[1],angle:upright(Math.atan2(b[1]-a[1],b[0]-a[0]))});
+  spots.push({x:mid[0],y:mid[1],angle:upright(Math.atan2(b[1]-a[1],b[0]-a[0])),along:s/total});
  }
  return spots;
 }
@@ -533,11 +615,26 @@ export function quarters(view){
  * offWalls keeps every name but a gate's off the town walls, not only the streets';
  * textScale letters an export larger than the screen, every kind of name alike, so it
  * prints at a size in millimetres (city-export.js exportText).
+ *
+ * header.author.lettering ({face, halo, shadow, tracking}) letters every name. Absent,
+ * the style's own face, halo and tracking stand, with no shadow. header.author.labels
+ * edits one name by its anchor: text, sizeMm (cap height), face, along, hide.
  */
 export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWalls=false,textScale=1}={}){
  const style=styleFor(styleId),names=doc.names||{},header=doc.header;
- const type=textScale===1?style.type:Object.fromEntries(Object.entries(style.type).map(([kind,spec])=>
+ const scaled=textScale===1?style.type:Object.fromEntries(Object.entries(style.type).map(([kind,spec])=>
   [kind,spec&&typeof spec==='object'&&Number.isFinite(spec.size)?{...spec,size:spec.size*textScale,...(Number.isFinite(spec.haloPx)?{haloPx:spec.haloPx*textScale}:{})}:spec]));
+ const lettering=header.author?.lettering;
+ const type=!lettering||typeof lettering!=='object'?scaled:Object.fromEntries(Object.entries(scaled).map(([kind,spec])=>{
+  if(!spec||typeof spec!=='object'||!Number.isFinite(spec.size))return [kind,kind==='family'&&lettering.face&&faceStack(lettering.face)?faceStack(lettering.face):spec];
+  const copy={...spec};
+  const face=lettering.face?faceStack(lettering.face):'';
+  if(face)copy.family=face;
+  if(lettering.halo===false){copy.halo=null;copy.haloPx=0;}
+  if(lettering.shadow)copy.shadow='#5a4636';
+  if(Number.isFinite(lettering.tracking))copy.tracking=(copy.tracking||0)+lettering.tracking;
+  return [kind,copy];
+ }));
  const lod=mpp>=3?'overview':mpp>=1?'blocks':mpp>=.3?'buildings':'full';
  const collider=new Collider(Math.max(40,260*mpp)),placed=[];
  // An export's furniture (its key, cartouche, scale bar, compass and numbered places, in
@@ -584,16 +681,81 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWa
   const r=Math.max(6,11*mpp);
   squareMarks.push({id:plaza.id,corners:[[p[0]-r,p[1]-r],[p[0]+r,p[1]-r],[p[0]+r,p[1]+r],[p[0]-r,p[1]+r]]});
  }
+ const claimed=new Set();
  const tryPlace=(label,own=null)=>{
-  if(only&&!only.has(labelKey(label)))return false;
-  if(!inFrame(label.corners)||!collider.free(label.corners)||!symbols.free(label.corners))return false;
-  if(squareMarks.some(mark=>mark.id!==own&&boxesOverlap(mark.corners,label.corners)))return false;
+  const claim=label.claim;
+  const release=()=>{if(claim)claimed.delete(claim);return false;};
+  if(only&&!only.has(labelKey(label)))return release();
+  if(!inFrame(label.corners)||!collider.free(label.corners)||!symbols.free(label.corners))return release();
+  if(squareMarks.some(mark=>mark.id!==own&&boxesOverlap(mark.corners,label.corners)))return release();
   // No name is written across a town wall, a gate's included: a gate's name moves off
   // the wall to the first side that is clear.
-  if(!walled.free(label.corners))return false;
+  if(!walled.free(label.corners))return release();
+  delete label.claim;
   collider.add(label.corners);placed.push(label);return true;
  };
  const nameOf=(id,fallback)=>typeof names[id]==='string'&&names[id].trim()?names[id].trim().slice(0,80):fallback;
+ const edits=header.author?.labels;
+ const matchEdit=(kind,x,y)=>{
+  if(!edits||typeof edits!=='object')return null;
+  const near=(edit,id)=>edit&&!claimed.has(id)&&edit.kind===kind&&Array.isArray(edit.at)&&Math.hypot(edit.at[0]-x,edit.at[1]-y)<=80;
+  const key=labelAnchor([x,y]),exact=edits[key];
+  if(near(exact,key))return {key,edit:exact};
+  // An edit whose anchor still sits on its saved place belongs to that place alone.
+  // A neighbour within 80 m must not take it. After a replan the anchor stays and
+  // `at` moves, so the nearest name of its kind may claim it.
+  let best=null,bestD=80;
+  for(const [id,edit] of Object.entries(edits)){
+   if(!near(edit,id)||labelAnchor(edit.at)===id)continue;
+   const d=Math.hypot(edit.at[0]-x,edit.at[1]-y);
+   if(d<bestD){bestD=d;best={key:id,edit};}
+  }
+  return best;
+ };
+ const roleOf=(kind,spec)=>spec===type.arterial?'arterial':spec===type.water?'water':spec===type.district?'district':spec===type.landmark?'landmark':spec===type.street?'street':kind;
+ const finish=(kind,text,spec,x,y,angle,scale=1,extra={})=>{
+  const hit=matchEdit(kind,x,y),edit=hit?.edit;
+  if(edit?.hide){claimed.add(hit.key);return null;}
+  let shown=text,used=spec,sc=scale,along=extra.along,curve=!!extra.curve,px=x,py=y,pa=angle;
+  if(edit){
+   if(typeof edit.text==='string'&&edit.text.trim())shown=edit.text.trim().slice(0,80);
+   if(edit.face){const stack=faceStack(edit.face);if(stack)used={...spec,family:stack};}
+   if(Number.isFinite(edit.sizeMm)&&edit.sizeMm>0){
+    const cap=roleCapMm(styleId,extra.role||roleOf(kind,spec));
+    if(cap>0)sc=scale*(edit.sizeMm/cap);
+   }
+   if(Number.isFinite(edit.along)&&extra.path){along=Math.min(1,Math.max(0,edit.along));curve=true;}
+  }
+  if(extra.path&&curve&&Number.isFinite(along)){
+   const cum=pathLength(extra.path);
+   const p=pointOnPath(extra.path,cum,along*(cum[cum.length-1]||1));
+   px=p.x;py=p.y;pa=upright(p.angle);
+  }
+  const label=make(kind,shown,used,px,py,pa,sc);
+  if(used.shadow)label.shadow=used.shadow;
+  if(extra.path){label.path=extra.path;label.along=Number.isFinite(along)?along:extra.along??.5;if(curve)label.curve=true;}
+  label.anchor=hit?.key||labelAnchor([x,y]);
+  label.role=extra.role||roleOf(kind,spec);
+  if(hit){label.claim=hit.key;claimed.add(hit.key);}
+  return label;
+ };
+ const placeAt=(kind,text,spec,x,y,angle=0,scale=1,own=null)=>{
+  const label=finish(kind,text,spec,x,y,angle,scale,{role:roleOf(kind,spec)});
+  return !!label&&tryPlace(label,own);
+ };
+ const layLine=(kind,text,spec,points,need,bend,spacing,scale,role,{tight=null}={})=>{
+  const run=(b,space,curve)=>{
+   let named=false;
+   for(const spot of lineSpots(points,need,b,space)){
+    const label=finish(kind,text,spec,spot.x,spot.y,spot.angle,scale,{path:points,along:spot.along,curve,role});
+    if(label&&tryPlace(label))named=true;
+   }
+   return named;
+  };
+  if(run(bend,spacing,false))return;
+  if(tight&&run(bend,tight,false))return;
+  run(bend*2,tight||need*1.5,true);
+ };
 
  // The author's landmarks and squares first: they are what the place is known by.
  if(lod!=='overview'){
@@ -603,7 +765,7 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWa
    if(!text)continue;
    const gap=(type.landmark.size*1.4+24)*mpp;
    for(const dy of [gap,-gap]){
-    if(tryPlace(make('landmark',text,type.landmark,mark.point[0],mark.point[1]+dy,0)))break;
+    if(placeAt('landmark',text,type.landmark,mark.point[0],mark.point[1]+dy,0))break;
    }
   }
   for(const plaza of header.intent?.plazas||[]){
@@ -612,7 +774,7 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWa
    if(!text)continue;
    const size=Number(plaza.width)||Number(plaza.size)||60;
    for(const [dx,dy] of [[0,0],[0,size*.34],[0,-size*.34],[0,size*.72],[0,-size*.72],[0,size*1.4],[0,-size*1.4],[0,size*1.85],[0,-size*1.85],[size*1.5,0],[-size*1.5,0]]){
-    if(tryPlace(make('square',text,type.district,plaza.point[0]+dx,plaza.point[1]+dy,0,.82),plaza.id))break;
+    if(placeAt('square',text,type.district,plaza.point[0]+dx,plaza.point[1]+dy,0,.82,plaza.id))break;
    }
   }
  }
@@ -632,7 +794,7 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWa
     for(const p of body.polygon){const d=(p[0]-inner.at[0])*Math.cos(angle)+(p[1]-inner.at[1])*Math.sin(angle);if(d<lo)lo=d;if(d>hi)hi=d;}
     const within=make('water',text,type.water,inner.at[0],inner.at[1],big?0:upright(angle),big?1.35:1);
     const fits=big||within.width<inner.depth*2.6||(within.size<inner.depth*2.2&&within.width<(hi-lo)*.5);
-    if(fits&&tryPlace(within))continue;
+    if(fits&&placeAt('water',text,type.water,inner.at[0],inner.at[1],big?0:upright(angle),big?1.35:1))continue;
    }
    if(body.kind==='river'||body.kind==='canal'){
     // Too narrow for its name between its banks (a whole town in view), or its widest
@@ -642,15 +804,12 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWa
     if(!art.courses.has(body.id))art.courses.set(body.id,courseOf(body.polygon,angle));
     const course=art.courses.get(body.id);
     if(!course)continue;
-    const need=label.width*1.1,bend=type.water.size*mpp*.8,along=spot=>tryPlace(make('water',text,type.water,spot.x,spot.y,spot.angle));
-    let named=false;
-    for(const spot of lineSpots(course,need,bend,900*mpp))named=along(spot)||named;
-    // None of its usual places free (the furniture over them, or off the sheet): the
-    // first free stretch of its course, looked for a name's length at a time.
-    if(!named)for(const spot of lineSpots(course,need,bend,need*1.5))if(along(spot))break;
+    const need=label.width*1.1,bend=type.water.size*mpp*.8;
+    layLine('water',text,type.water,course,need,bend,900*mpp,1,'water',{tight:need*1.5});
    }
   }else if(body.centreline){
-   for(const spot of lineSpots(body.centreline,measureEm(text,type.water)*type.water.size*mpp*1.1,type.water.size*mpp*.8,900*mpp))tryPlace(make('water',text,type.water,spot.x,spot.y,spot.angle));
+   const em=measureEm(text,type.water)*type.water.size*mpp;
+   layLine('water',text,type.water,body.centreline,em*1.1,type.water.size*mpp*.8,900*mpp,1,'water');
   }
  }
 
@@ -666,7 +825,7 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWa
    for(const p of castle){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}
    const probe=make('landmark',text,type.landmark,0,0,0,1.25),gap=probe.size*.9,cx=(x0+x1)/2,cy=(y0+y1)/2;
    for(const [x,y] of [[cx,y1+gap],[cx,y0-gap],[x1+gap+probe.width/2,cy],[x0-gap-probe.width/2,cy]])
-    if(tryPlace(make('landmark',text,type.landmark,x,y,0,1.25)))break;
+    if(placeAt('landmark',text,type.landmark,x,y,0,1.25))break;
   }
  }
 
@@ -683,7 +842,7 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWa
     const id=featureId(chunk.district,'buildings',t.serial[i]);
     const text=nameOf(id,t.kind[i]===mill?'Mill':placeholderName(t.kind[i]===abbey?'abbey':'church',id));
     const cx=x/(b-a)+ox,cy=y1+oy+type.landmark.size*mpp*1.1;
-    tryPlace(make('landmark',text,type.landmark,cx,cy,0));
+    placeAt('landmark',text,type.landmark,cx,cy,0);
    }
   }
   // A mining town's workings and a salt town's pans by their names: Silver Adit, Smelter,
@@ -695,15 +854,15 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWa
    cache.mines=mineWorkings(header,doc.field,header.plan?.footprint||[],cache.fieldRoads);
   }
   const fair=doc.field?.slopeAt?fairOf(header,doc.field,header.plan?.footprint||[],cache,doc.chunks):null;
-  if(fair?.at)tryPlace(make('landmark','Fair Field',type.landmark,cache.fair.at[0],cache.fair.at[1],0,.95));
+  if(fair?.at)placeAt('landmark','Fair Field',type.landmark,cache.fair.at[0],cache.fair.at[1],0,.95);
   for(const w of cache.mines?.labels||[]){
    const id=`works:${w.kind}:${Math.round(w.at[0])}:${Math.round(w.at[1])}`;
-   tryPlace(make('landmark',nameOf(id,w.text),type.landmark,w.at[0],w.at[1]+type.landmark.size*mpp*1.2,0,.85));
+   placeAt('landmark',nameOf(id,w.text),type.landmark,w.at[0],w.at[1]+type.landmark.size*mpp*1.2,0,.85);
   }
   for(const wall of art.walls)wall.gateAt.forEach((g,k)=>{
    const id=`${wall.id}:gate:${k}`,gap=type.landmark.size*mpp*2.4;
    for(const [dx,dy] of [[0,-gap],[0,gap],[gap,0],[-gap,0],[0,-gap*1.8],[0,gap*1.8]]){
-    if(tryPlace(make('gate',nameOf(id,placeholderName('gate',id)),type.landmark,g[0]+dx,g[1]+dy,0)))break;
+    if(placeAt('gate',nameOf(id,placeholderName('gate',id)),type.landmark,g[0]+dx,g[1]+dy,0))break;
    }
   });
  }
@@ -737,20 +896,22 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWa
   for(const s of spots){
    // A district's name is no wider than its ground and no smaller than readable.
    const side=Math.sqrt(s.area)/mpp,scale=Math.max(.8,Math.min(1.5,side/260));
-   const label=make('district',s.text,type.district,s.at[0],s.at[1],0,scale);
-   if(label.width>=Math.sqrt(s.area)*1.4||tryPlace(label))continue;
+   const label=finish('district',s.text,type.district,s.at[0],s.at[1],0,scale,{role:'district'});
+   if(!label)continue;
+   if(label.width>=Math.sqrt(s.area)*1.4){if(label.claim)claimed.delete(label.claim);continue;}
+   if(tryPlace(label))continue;
    // Kept off the furniture, the name moves to the deepest other ground of its district
    // still at least half its own height inside it.
    let named=false;
    for(const spot of s.others||[]){
     if(spot.depth<label.size*.6)break;
-    if(tryPlace(make('district',s.text,type.district,spot.at[0],spot.at[1],0,scale))){named=true;break;}
+    if(placeAt('district',s.text,type.district,spot.at[0],spot.at[1],0,scale)){named=true;break;}
    }
    // Still unplaced (a one-district town whose heart is a square's marker): just clear of
    // the marker, above or below it, before the name is given up.
    const step=label.size*1.25+Math.max(6,11*mpp)*2,across=label.width/2+Math.max(6,11*mpp)*2;
    for(const [dx,dy] of named?[]:[[0,step],[0,-step],[across,0],[-across,0],[across,step],[-across,step],[across,-step],[-across,-step],[0,2*step],[0,-2*step]])
-    if(tryPlace(make('district',s.text,type.district,s.at[0]+dx,s.at[1]+dy,0,scale)))break;
+    if(placeAt('district',s.text,type.district,s.at[0]+dx,s.at[1]+dy,0,scale))break;
   }
  }
 
@@ -773,14 +934,61 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null,offWa
    const fallback=streetPlaceholders(doc)[c.ids[0]]||placeholderName('street',c.ids[0],c.cls);
    const text=c.ids.map(id=>names[id]).find(n=>typeof n==='string'&&n.trim())?.trim().slice(0,80)||fallback;
    if(!want('street',text,spec))continue;
-   // Close up a street's name grows with the street, to about three fifths of its width.
-   const grow=lod==='full'||lod==='buildings'?Math.max(1,Math.min(1.7,(c.width||0)/mpp*.6/spec.size)):1;
+   // Close up, on screen, a street's name grows with the street, to about three fifths
+   // of its width. A print already letters at the role's millimetre size.
+   const grow=textScale!==1?1:lod==='full'||lod==='buildings'?Math.max(1,Math.min(1.7,(c.width||0)/mpp*.6/spec.size)):1;
    const em=measureEm(text,spec)*spec.size*grow*mpp;
-   for(const spot of lineSpots(c.points,em*1.08,spec.size*grow*mpp*.45,Math.max(em*3,700*mpp)))tryPlace(make('street',text,spec,spot.x,spot.y,spot.angle,grow));
+   layLine('street',text,spec,c.points,em*1.08,spec.size*grow*mpp*.45,Math.max(em*3,700*mpp),grow,spec===type.arterial?'arterial':'street');
   }
  }
 
  return placed;
+}
+
+/**
+ * After a replan, keep each label edit's anchor and move its `at` onto the name's new
+ * place (the same anchor, or the nearest name of its kind within 80 m). The old edits
+ * stand if placement cannot run.
+ */
+export function rebindLabelEdits(doc){
+ const edits=doc?.header?.author?.labels;
+ if(!edits||typeof edits!=='object'||!Object.keys(edits).length)return doc;
+ try{
+  const chunks=new Map();
+  for(const [id,value] of doc.chunks||[]){
+   if(value?.chunk&&value.classes)chunks.set(id,value);
+   else if(value)chunks.set(id,indexChunk(decodeChunk(value)));
+  }
+  let field=doc.field?.water?doc.field:doc.terrain?.water?doc.terrain:null;
+  if(!field&&doc.terrainFiles?.height&&doc.header?.terrain){
+   try{field=fieldFromDocument(doc.header.terrain,doc.terrainFiles.height,doc.terrainFiles.water);}catch{field=null;}
+  }
+  if(!field)field={water:[],salt:[]};
+  const names=doc.names?.names||doc.names||{};
+  const style=doc.header.style?.palette||'plan';
+  const bare={header:{...doc.header,author:{...(doc.header.author||{}),labels:undefined}},chunks,field,names,labelCache:{}};
+  const placed=placeLabels(bare,.4,style);
+  const next={...edits},used=new Set(),taken=new Set();
+  const snap=(key,label)=>{
+   next[key]={...next[key],at:[Math.round(label.x*10)/10,Math.round(label.y*10)/10]};
+   used.add(key);taken.add(label);
+  };
+  for(const label of placed){
+   const key=label.anchor;
+   if(next[key]&&!used.has(key)&&next[key].kind===label.kind)snap(key,label);
+  }
+  for(const [key,edit] of Object.entries(next)){
+   if(used.has(key)||!Array.isArray(edit?.at))continue;
+   let best=null,bestD=80;
+   for(const label of placed){
+    if(taken.has(label)||label.kind!==edit.kind)continue;
+    const d=Math.hypot(label.x-edit.at[0],label.y-edit.at[1]);
+    if(d<bestD){bestD=d;best=label;}
+   }
+   if(best)snap(key,best);
+  }
+  return {...doc,header:{...doc.header,author:{...doc.header.author,labels:next}}};
+ }catch{return doc;}
 }
 
 /** What names a placed label, for placeLabels' `only`: its kind and its words as shown. */

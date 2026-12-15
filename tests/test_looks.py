@@ -1,4 +1,6 @@
 """City paint compatibility at the JSON / module-worker boundary."""
+import pytest
+
 from city_node import run
 
 
@@ -53,7 +55,12 @@ out(result);
         assert isinstance(style['paper'], str) and isinstance(style['ink'], str)
         assert groups['paper']['texture'] == style['textures']['paper']
         for role, mm in groups['type']['sizes_mm'].items():
-            assert abs(mm * 96 / 25.4 - style['type'][role]['size']) < .001
+            # Street capitals are an explicit millimetre size (3.4 mm at cap height 0.7).
+            # Every other role stays the screen size in millimetres.
+            if role == 'street':
+                assert mm == pytest.approx(4.8)
+            else:
+                assert abs(mm * 96 / 25.4 - style['type'][role]['size']) < .001
     assert data['old-map']['ink']['line'] == 'double'
     assert data['plan']['forms'] == {'roofs': {}, 'footprints': {}}
     assert data['plan']['ink'] == {}

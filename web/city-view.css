@@ -15,11 +15,14 @@
 /* Captions beside their choices, so the strip keeps to one row. */
 .city-view-tools .city-view-style { display: flex; }
 .city-view-more { position: relative; }
-.city-view-more-items { position: absolute; z-index: 3; top: calc(100% + var(--space-1)); right: 0; display: grid; gap: var(--space-2); width: max-content; max-width: min(20rem, calc(100vw - 2 * var(--space-4))); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-raised); box-shadow: var(--shadow-2); }
+.city-view-more-items { position: absolute; z-index: 3; top: calc(100% + var(--space-1)); right: 0; display: grid; gap: var(--space-2); width: max-content; max-width: min(22rem, calc(100vw - 2 * var(--space-4))); max-height: min(70vh, 28rem); overflow: auto; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-raised); box-shadow: var(--shadow-2); }
 .city-view-more-items[hidden] { display: none; }
 .city-view-more-items .city-view-style { justify-content: space-between; }
 .city-view-style { display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-sm); color: var(--ink-2); }
-.city-view-style select { max-width: 14rem; }
+.city-view-style select { max-width: min(15.5rem, 100%); }
+.city-view-lettering { display: grid; gap: var(--space-2); width: 100%; min-width: 0; }
+.city-view-lettering .city-view-style { width: 100%; min-width: 0; }
+.city-view-lettering input[type="range"] { width: 100%; min-width: 0; }
 .city-view-tools button[aria-pressed="true"] { border-color: var(--accent-line); background: var(--control-bg-selected); color: var(--ink); }
 
 /* The export dialog. */

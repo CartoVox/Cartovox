@@ -41102,3 +41102,30 @@ Hub	Mitte	Centre	Centro	Centro	Środek
 Rim	Rand	Bord	Borde	Borda	Krawędź
 Sun path	Sonnenbahn	Trajet du soleil	Trayectoria solar	Trajetória solar	Droga Słońca
 Two islands would occupy the same cell. Try a larger scale.	Zwei Inseln würden dieselbe Zelle belegen. Vergrößere den Maßstab.	Deux îles occuperaient la même cellule. Essaie une échelle plus grande.	Dos islas ocuparían la misma celda. Prueba una escala mayor.	Duas ilhas ocupariam a mesma célula. Tente uma escala maior.	Dwie wyspy zajęłyby tę samą komórkę. Spróbuj większej skali.
+The season, the sun, the lettering and the tilted view	Die Jahreszeit, die Sonne, die Beschriftung und die geneigte Ansicht	La saison, le soleil, les écritures et la vue inclinée	La estación, el sol, los rótulos y la vista inclinada	A estação, o sol, as legendas e a vista inclinada	Pora roku, słońce, napisy i widok pochylony
+The town's lettering: its face, halo, shadow and letter spacing	Die Beschriftung der Stadt: Schrift, Hof, Schatten und Laufweite	Les écritures de la ville : caractère, halo, ombre et interlettrage	Los rótulos de la ciudad: tipo, halo, sombra y espaciado	As legendas da cidade: tipo, halo, sombra e espaçamento	Napisy miasta: krój, otoczka, cień i odstępy
+The style's own face	Die Schrift des Stils	Le caractère du style	El tipo del estilo	O tipo do estilo	Krój stylu
+Halo	Hof	Halo	Halo	Halo	Otoczka
+A light ring around each letter so it reads on any ground	Ein heller Ring um jeden Buchstaben, damit er auf jedem Grund lesbar ist	Un anneau clair autour de chaque lettre, pour qu’elle se lise sur tout fond	Un anillo claro alrededor de cada letra para que se lea sobre cualquier fondo	Um anel claro à volta de cada letra para se ler em qualquer fundo	Jasna obwódka wokół każdej litery, żeby dało się ją czytać na każdym tle
+Shadow	Schatten	Ombre	Sombra	Sombra	Cień
+A soft shadow under each letter	Ein weicher Schatten unter jedem Buchstaben	Une ombre douce sous chaque lettre	Una sombra suave bajo cada letra	Uma sombra suave sob cada letra	Miękki cień pod każdą literą
+Letter spacing	Laufweite	Interlettrage	Espaciado	Espaçamento	Odstępy liter
+Space between letters, as a fraction of their size	Der Abstand zwischen den Buchstaben, als Bruchteil ihrer Größe	L’espace entre les lettres, en fraction de leur taille	El espacio entre las letras, como fracción de su tamaño	O espaço entre as letras, como fração do seu tamanho	Odstęp między literami, jako ułamek ich wielkości
+Cap height	Versalhöhe	Hauteur des capitales	Altura de las mayúsculas	Altura das capitulares	Wysokość wersalików
+How tall a capital prints, in millimetres	Wie hoch ein Großbuchstabe gedruckt wird, in Millimetern	La hauteur d’une capitale à l’impression, en millimètres	La altura de una mayúscula impresa, en milímetros	A altura de uma maiúscula impressa, em milímetros	Jak wysoka jest drukowana wielka litera, w milimetrach
+Position on the line	Lage auf der Linie	Place sur la ligne	Lugar en la línea	Lugar na linha	Położenie na linii
+Where the name sits along its street or river	Wo der Name an seiner Straße oder seinem Fluss steht	Où le nom se place le long de sa rue ou de sa rivière	Dónde se sitúa el nombre a lo largo de su calle o su río	Onde o nome fica ao longo da sua rua ou do seu rio	Gdzie nazwa leży wzdłuż ulicy albo rzeki
+Hide this name	Diesen Namen ausblenden	Masquer ce nom	Ocultar este nombre	Esconder este nome	Ukryj tę nazwę
+The name is hidden until you show it again	Der Name bleibt verborgen, bis Sie ihn wieder zeigen	Le nom reste masqué jusqu’à ce que vous le montriez	El nombre permanece oculto hasta que lo vuelva a mostrar	O nome fica escondido até o voltar a mostrar	Nazwa pozostaje ukryta, dopóki jej nie pokażesz
+Edit this name	Diesen Namen ändern	Modifier ce nom	Editar este nombre	Editar este nome	Zmień tę nazwę
+Label edits are an object of at most 200 names.	Beschriftungen sind ein Objekt von höchstens 200 Namen.	Les modifications de noms sont un objet d’au plus 200 noms.	Las ediciones de rótulos son un objeto de como máximo 200 nombres.	As edições de legendas são um objeto de no máximo 200 nomes.	Zmiany napisów to obiekt o najwyżej 200 nazwach.
+A label edit needs its anchor, its place and its kind.	Eine Beschriftung braucht ihren Anker, ihren Ort und ihre Art.	Une modification de nom exige son ancre, son lieu et son genre.	Una edición de rótulo necesita su ancla, su lugar y su clase.	Uma edição de legenda precisa da sua âncora, do seu lugar e do seu tipo.	Zmiana napisu wymaga kotwicy, miejsca i rodzaju.
+Town lettering is an object.	Die Beschriftung der Stadt ist ein Objekt.	Les écritures de la ville sont un objet.	Los rótulos de la ciudad son un objeto.	As legendas da cidade são um objeto.	Napisy miasta są obiektem.
+Choose one of the bundled faces.	Wählen Sie eine der mitgelieferten Schriften.	Choisissez un des caractères fournis.	Elija uno de los tipos incluidos.	Escolha um dos tipos incluídos.	Wybierz jeden z dołączonych krojów.
+A label edit needs its anchor.	Eine Beschriftung braucht ihren Anker.	Une modification de nom exige son ancre.	Una edición de rótulo necesita su ancla.	Uma edição de legenda precisa da sua âncora.	Zmiana napisu wymaga kotwicy.
+A city keeps at most 200 label edits.	Eine Stadt behält höchstens 200 Beschriftungen.	Une ville garde au plus 200 modifications de noms.	Una ciudad guarda como máximo 200 ediciones de rótulos.	Uma cidade guarda no máximo 200 edições de legendas.	Miasto zachowuje najwyżej 200 zmian napisów.
+CartoVox Serif	CartoVox Serif	CartoVox Serif	CartoVox Serif	CartoVox Serif	CartoVox Serif
+CartoVox Capitals	CartoVox Capitals	CartoVox Capitals	CartoVox Capitals	CartoVox Capitals	CartoVox Capitals
+CartoVox Sans	CartoVox Sans	CartoVox Sans	CartoVox Sans	CartoVox Sans	CartoVox Sans
+CartoVox Legible	CartoVox Legible	CartoVox Legible	CartoVox Legible	CartoVox Legible	CartoVox Legible
+CartoVox Script	CartoVox Script	CartoVox Script	CartoVox Script	CartoVox Script	CartoVox Script

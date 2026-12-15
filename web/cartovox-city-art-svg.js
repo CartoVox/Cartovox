@@ -8,6 +8,7 @@ import {opOrigin,textureVisible,SYMBOL_NAMES} from './cartovox-city-paint.js';
 import {texture} from './cartovox-city-art-textures.js';
 import {encodePng,base64} from './cartovox-city-art-png.js';
 import {mapFaces,LAYERS,FALLBACK_SERIF,FALLBACK_SANS} from './cartovox-city-art-styles.js';
+import {curveGuide} from './cartovox-city-labels.js';
 
 /* A style's stack already ends in the bundled fallback. An ASCII-only drawing
    keeps the exact older stack so its SVG stays byte-for-byte the same. */
@@ -106,7 +107,23 @@ export async function opsToSvg(ops,{box,width,height,style='plan',paper='#ffffff
     const family=needsFallback(item.text)?item.family:baseStack(item.family);
     const font=`font-family="${escapeXml(family)}" font-size="${n(px)}"${item.italic?' font-style="italic"':''} font-weight="${item.weight||400}"${item.tracking?` letter-spacing="${n(item.tracking*px)}"`:''}`;
     const halo=item.halo?` stroke="${item.halo}" stroke-width="${n((item.haloPx||2.5)*Math.min(1.6,Math.max(.8,px/12)))}" stroke-linejoin="round" paint-order="stroke"`:'';
-    body.push(`<text x="${n(x)}" y="${n(y)}"${deg?` transform="rotate(${n(deg)} ${n(x)} ${n(y)})"`:''} ${font} text-anchor="${item.align==='left'?'start':'middle'}" dominant-baseline="central" fill="${item.fill}"${halo}${opacity}>${escapeXml(item.text)}</text>`);
+    if(item.curve&&item.path?.length>1){
+     const guide=curveGuide(item.path,item.along??.5);
+     if(guide){
+      const id=`lp${clipCount++}`;
+      defs.push(`<path id="${id}" d="M${guide.points.map(p=>`${n(map.x(p[0]))} ${n(map.y(p[1]))}`).join('L')}" fill="none"/>`);
+      let shadow='';
+      if(item.shadow){
+       if(!defs.some(row=>row.includes('id="label-shadow"')))defs.push(`<filter id="label-shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0.6" dy="0.8" stdDeviation="0.3" flood-color="${item.shadow}" flood-opacity="1"/></filter>`);
+       shadow=' filter="url(#label-shadow)"';
+      }
+      body.push(`<text ${font} dominant-baseline="central" fill="${item.fill}"${halo}${opacity}${shadow}><textPath href="#${id}" startOffset="${n(guide.offset*100)}%" text-anchor="middle">${escapeXml(item.text)}</textPath></text>`);
+      continue;
+     }
+    }
+    const shadow=item.shadow?` filter="url(#label-shadow)"`:'';
+    if(item.shadow&&!defs.some(row=>row.includes('id="label-shadow"')))defs.push(`<filter id="label-shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0.6" dy="0.8" stdDeviation="0.3" flood-color="${item.shadow}" flood-opacity="1"/></filter>`);
+    body.push(`<text x="${n(x)}" y="${n(y)}"${deg?` transform="rotate(${n(deg)} ${n(x)} ${n(y)})"`:''} ${font} text-anchor="${item.align==='left'?'start':'middle'}" dominant-baseline="central" fill="${item.fill}"${halo}${shadow}${opacity}>${escapeXml(item.text)}</text>`);
    }
    return;
   }

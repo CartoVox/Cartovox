@@ -21,6 +21,7 @@
  * with `origin`, relative to it.
  */
 import {query} from './cartovox-city-index.js';
+import {glyphsAlong} from './cartovox-city-labels.js';
 import {STYLES as ART_STYLES,STYLE_IDS as ART_STYLE_IDS,LAYERS as ART_LAYERS,styleFor,darker,mix,hash32} from './cartovox-city-art-styles.js';
 import {texture} from './cartovox-city-art-textures.js';
 import {paintBuildings,isRuin} from './cartovox-city-art-roofs.js';
@@ -693,6 +694,24 @@ function drawText(ctx,op,box,scale){
  for(const item of op.items){
   const px=item.size*scale;
   if(px<4)continue;
+  if(item.curve&&item.path?.length>1){
+   const glyphs=glyphsAlong(item.text,item.path,{size:item.size,tracking:item.tracking||0,italic:!!item.italic,along:item.along??.5});
+   if(glyphs.length>1){
+    ctx.font=fontFor(item,px);
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    if('letterSpacing' in ctx)ctx.letterSpacing='0px';
+    const haloW=(item.haloPx||2.5)*Math.min(1.6,Math.max(.8,px/12));
+    for(const glyph of glyphs){
+     ctx.setTransform(1,0,0,1,(glyph.x-box[0])*scale,(glyph.y-box[1])*scale);
+     ctx.rotate(glyph.angle||0);
+     if(item.shadow){ctx.fillStyle=item.shadow;ctx.fillText(glyph.ch,px*.06,px*.08);}
+     if(item.halo){ctx.strokeStyle=item.halo;ctx.lineWidth=haloW;ctx.lineJoin='round';ctx.strokeText(glyph.ch,0,0);}
+     ctx.fillStyle=item.fill;
+     ctx.fillText(glyph.ch,0,0);
+    }
+    continue;
+   }
+  }
   ctx.setTransform(1,0,0,1,(item.x-box[0])*scale,(item.y-box[1])*scale);
   ctx.rotate(item.angle||0);
   ctx.font=fontFor(item,px);
@@ -706,6 +725,7 @@ function drawText(ctx,op,box,scale){
   // (a quarter's name) was cut off at the edge of the tile its centre was in.
   const max=item.width*scale*1.02,wide=ctx.measureText(item.text).width;
   if(wide>max)ctx.scale(max/wide,1);
+  if(item.shadow){ctx.fillStyle=item.shadow;ctx.fillText(item.text,px*.06,px*.08);}
   if(item.halo){
    ctx.strokeStyle=item.halo;ctx.lineWidth=(item.haloPx||2.5)*Math.min(1.6,Math.max(.8,px/12));ctx.lineJoin='round';
    ctx.strokeText(item.text,0,0);

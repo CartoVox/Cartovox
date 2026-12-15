@@ -97,6 +97,45 @@ def _box(value: Any, label: str) -> None:
         raise ValueError(f'{label} must be four numbers')
 
 
+_LABEL_FACES = frozenset({'serif', 'capitals', 'sans', 'legible', 'script'})
+
+
+def _validate_town_lettering(author: dict) -> None:
+    """The same lettering and label-edit rules as web/cartovox-city-doc.js."""
+    lettering = author.get('lettering')
+    if lettering is not None:
+        if not isinstance(lettering, dict):
+            raise ValueError('Town lettering is an object')
+        if 'face' in lettering and lettering['face'] not in _LABEL_FACES:
+            raise ValueError('Choose one of the bundled faces')
+        tracking = lettering.get('tracking')
+        if (('halo' in lettering and not isinstance(lettering['halo'], bool))
+                or ('shadow' in lettering and not isinstance(lettering['shadow'], bool))
+                or ('tracking' in lettering and not (_finite(tracking) and -.2 <= tracking <= 1))):
+            raise ValueError('Town lettering is an object')
+    labels = author.get('labels')
+    if labels is None:
+        return
+    if not isinstance(labels, dict) or len(labels) > 200:
+        raise ValueError('Label edits are an object of at most 200 names')
+    for key, edit in labels.items():
+        at = edit.get('at') if isinstance(edit, dict) else None
+        if not (isinstance(key, str) and re.fullmatch(r'[0-9a-f]{8}', key) and isinstance(edit, dict)
+                and isinstance(at, list) and len(at) == 2 and all(_finite(v) for v in at)
+                and isinstance(edit.get('kind'), str) and edit['kind']):
+            raise ValueError('A label edit needs its anchor, its place and its kind')
+        if 'text' in edit and (not isinstance(edit['text'], str) or len(edit['text']) > 80):
+            raise ValueError('A label edit needs its anchor, its place and its kind')
+        if 'sizeMm' in edit and not (_finite(edit['sizeMm']) and 0 < edit['sizeMm'] <= 40):
+            raise ValueError('A label edit needs its anchor, its place and its kind')
+        if 'along' in edit and not (_finite(edit['along']) and 0 <= edit['along'] <= 1):
+            raise ValueError('A label edit needs its anchor, its place and its kind')
+        if 'hide' in edit and not isinstance(edit['hide'], bool):
+            raise ValueError('A label edit needs its anchor, its place and its kind')
+        if 'face' in edit and edit['face'] not in _LABEL_FACES:
+            raise ValueError('Choose one of the bundled faces')
+
+
 def validate_header(header: Any) -> dict:
     """The rules validateHeader in web/cartovox-city-doc.js checks."""
     if not isinstance(header, dict):
@@ -144,6 +183,8 @@ def validate_header(header: Any) -> dict:
     author = header.get('author')
     if author is not None and not (isinstance(author, dict) and isinstance(author.get('locks', []), list)):
         raise ValueError("A city's author settings are an object, its locks a list")
+    if isinstance(author, dict):
+        _validate_town_lettering(author)
     if author and 'buildings' in author:
         from .city_uses import validate_buildings
         validate_buildings(author['buildings'])

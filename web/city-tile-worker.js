@@ -42,7 +42,7 @@ import {featureId} from './cartovox-city-doc.js';
 import {joinBytes} from './cartovox-city-art-png.js';
 import {sheetPart} from './cartovox-city-oblique.js';
 import {cityGlb,cityGround} from './cartovox-city-glb.js';
-import {loadMapFaces} from './cartovox-city-art-styles.js';
+import {loadMapFaces,loadLabelFaces} from './cartovox-city-art-styles.js';
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 let view=null;
@@ -55,6 +55,7 @@ self.onmessage=async event=>{
   // The bundled faces the job's style letters in: a worker has no stylesheet to find
   // them in. Each is fetched once, the first time a style needs it.
   if(typeof payload?.style==='string')await loadMapFaces(payload.style);
+  if(view?.header)await loadLabelFaces(view.header);
   if(action==='upgrade-uses'){
    const {upgradeUses}=await import('./cartovox-city-legacy-uses.js');
    const result=await upgradeUses(payload);
@@ -74,6 +75,7 @@ self.onmessage=async event=>{
    // Replacements replay this load on a new worker with no previous light.
    if(Object.hasOwn(payload,'light'))light=payload.light;
    setLight(view,light);
+   await loadLabelFaces(view.header);
    self.postMessage({id,result:{districts:view.chunks.size,buildingCounts:view.buildingCounts}});
    return;
   }
@@ -86,6 +88,15 @@ self.onmessage=async event=>{
   if(action==='names'){
    setNames(view,payload.names);
    self.postMessage({id,result:{names:Object.keys(view.names).length}});
+   return;
+  }
+  if(action==='author'){
+   view.header={...view.header,author:payload.author||undefined};
+   if(!payload.author)delete view.header.author;
+   view.cache.labels=new Map();
+   view.labelCache={};
+   await loadLabelFaces(view.header);
+   self.postMessage({id,result:{author:true}});
    return;
   }
   const drawing=payload?.purpose?{...view,purpose:payload.purpose}:view;

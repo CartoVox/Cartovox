@@ -13,7 +13,7 @@ import {applyTerrainEdits} from './cartovox-city-terrain-edit.js';
 import {inkFor,penOps} from './cartovox-city-pen.js';
 import {indexChunk,query} from './cartovox-city-index.js';
 import {paint,paintGround,drawOps,lodFor,detailFor,LAYERS} from './cartovox-city-paint.js';
-import {styleFor} from './cartovox-city-art-styles.js';
+import {styleFor,letterBoost} from './cartovox-city-art-styles.js';
 import {climateOf} from './cartovox-city-art-roofs.js';
 import {farmingFor,fieldRoads} from './cartovox-city-art-vegetation.js';
 import {mineWorkings,worksFeatures} from './cartovox-city-upland.js';
@@ -154,7 +154,9 @@ export function updateDistrict(view,{districtId,bytes,sha256=null,header=null}){
    whole city. `textScale` grows an export's lettering to its size on paper (exportText). */
 function labelsAt(view,mpp,style,avoid=[],textScale=1){
  const cache=view.cache.labels||(view.cache.labels=new Map());
- const key=`${style}|${mpp.toPrecision(6)}${textScale!==1?'|x'+textScale.toPrecision(4):''}${avoid.length?'|'+JSON.stringify(avoid):''}`;
+ const author=view.header?.author;
+ const marked=author&&(author.lettering||author.labels)?JSON.stringify({l:author.lettering||null,e:author.labels||null}):'';
+ const key=`${style}|${mpp.toPrecision(6)}${textScale!==1?'|x'+textScale.toPrecision(4):''}${marked?'|'+marked:''}${avoid.length?'|'+JSON.stringify(avoid):''}`;
  let found=cache.get(key);
  if(!found){
   found=placeLabels(view,mpp,style,{avoid,textScale});
@@ -331,8 +333,8 @@ export function printDetailMpp(view,area,k){
  * An area as a PDF: one sheet, or a poster of cols × rows sheets. sheet: [w, h] points;
  * margin in points; the map keeps its proportions inside the sheets. furniture is laid
  * out on the whole poster, in points from the top left of its printed area. Lettering is
- * the screen's in points (a 11 px street name is 8.25 pt); the detail is chosen for a
- * 300 dpi print (printDetailMpp).
+ * grown from the screen's so a street capital holds its millimetre size; the detail is
+ * chosen for a 300 dpi print (printDetailMpp).
  */
 export async function areaPdf(view,{area,sheet,margin=28,cols=1,rows=1,style='plan',furniture=[],avoid=[],title='',extraPages=[]}){
  const {inner,k,map}=posterLayout(area,{sheet,margin,cols,rows}),[left,top]=map;
@@ -345,7 +347,7 @@ export async function areaPdf(view,{area,sheet,margin=28,cols=1,rows=1,style='pl
   const sx=c*inner[0],sy=r*inner[1];
   const box=[area[0]+(sx-left)/k,area[1]+(sy-top)/k,area[0]+(sx-left+inner[0])/k,area[1]+(sy-top+inner[1])/k];
   const shown=[Math.max(box[0],area[0]),Math.max(box[1],area[1]),Math.min(box[2],area[2]),Math.min(box[3],area[3])];
-  const {ops}=opsForBox(view,cols*rows>1?shown:area,mpp,style,{labelMpp:mpp,avoid,lodMpp});
+  const {ops}=opsForBox(view,cols*rows>1?shown:area,mpp,style,{labelMpp:mpp,avoid,lodMpp,textScale:letterBoost(style)});
   pages.push({size:sheet,map:[margin,margin,inner[0],inner[1]],box,ops,paper:styleFor(style).paper,pageOps:furniture,pageOffset:[sx-margin,sy-margin]});
  }
  // Pages of text after the map (a city key, a street directory): furniture only, in points.
