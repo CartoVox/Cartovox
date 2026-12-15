@@ -390,3 +390,25 @@ def test_every_sentence_the_journal_can_send_is_a_catalog_message():
             if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "Text"
             and node.args and isinstance(node.args[0], ast.Constant)}
     assert len(keys) >= 19 and sorted(keys - catalog) == []
+
+
+def test_the_write_guard_is_per_thread_and_leaves_open_as_it_was(world, tmp_path):
+    import builtins
+    import threading
+    original = (builtins.open, os.open)
+    other = tmp_path / "other.txt"
+    results = []
+
+    def stage(copy):
+        # Another thread writes a live file of this world meanwhile: not refused.
+        thread = threading.Thread(target=lambda: results.append(
+            (world / "notes.txt").write_text("from another request") and True))
+        thread.start()
+        thread.join()
+        other.write_text("outside the world")
+        (copy / "overrides.json").unlink()
+        (copy / "overrides.json").write_text('{"version": 1, "operations": [{"op": "x"}]}\n')
+
+    pj.publish(world, stage, {"run_id": "guard-1"}, label="guarded")
+    assert results == [True] and other.read_text() == "outside the world"
+    assert (builtins.open, os.open) == original

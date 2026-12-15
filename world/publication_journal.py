@@ -191,7 +191,8 @@ def _journal_root(world_dir) -> Path:
 def pending(world_dir) -> bool:
     """Whether a publication may need recovering: one stat, nothing else."""
     try:
-        return any(entry.name != IMAGES for entry in os.scandir(_journal_root(world_dir)))
+        with os.scandir(_journal_root(world_dir)) as entries:
+            return any(entry.name != IMAGES for entry in entries)
     except OSError:
         return False
 
@@ -302,6 +303,66 @@ class _Copy:
 _WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_TRUNC
 
 
+_GUARD_LOCK = threading.Lock()
+_GUARD_STATE = {"count": 0, "saved": None}
+_GUARDED = threading.local()
+
+
+def _landing(path) -> Optional[str]:
+    """The guarded live world ``path`` would write into on this thread, if any."""
+    roots = getattr(_GUARDED, "roots", None)
+    if not roots or isinstance(path, int):
+        return None
+    try:
+        real = os.path.realpath(os.fspath(path))
+    except (TypeError, ValueError):
+        return None
+    inside = lambda root: real == root or real.startswith(root + os.sep)
+    for live, journal in roots:
+        if inside(live) and not inside(journal):
+            return real
+    return None
+
+
+def _refuse(path):
+    raise PublicationRefused(f"A staging step tried to write {os.fspath(path)} in place in the live world; "
+                             "write the private copy by replacing the file, or list it in copy_files")
+
+
+def _install_guard() -> None:
+    import builtins
+    import io
+    with _GUARD_LOCK:
+        _GUARD_STATE["count"] += 1
+        if _GUARD_STATE["count"] > 1:
+            return
+        real_open, real_os_open = builtins.open, os.open
+        _GUARD_STATE["saved"] = (builtins.open, io.open, os.open)
+
+        def guarded_open(file, mode="r", *args, **kwargs):
+            if any(flag in str(mode) for flag in "wax+") and _landing(file):
+                _refuse(file)
+            return real_open(file, mode, *args, **kwargs)
+
+        def guarded_os_open(path, flags, *args, **kwargs):
+            if flags & _WRITE_FLAGS and _landing(path):
+                _refuse(path)
+            return real_os_open(path, flags, *args, **kwargs)
+
+        builtins.open = io.open = guarded_open
+        os.open = guarded_os_open
+
+
+def _remove_guard() -> None:
+    import builtins
+    import io
+    with _GUARD_LOCK:
+        _GUARD_STATE["count"] -= 1
+        if _GUARD_STATE["count"] == 0:
+            builtins.open, io.open, os.open = _GUARD_STATE["saved"]
+            _GUARD_STATE["saved"] = None
+
+
 @contextmanager
 def _guard_live(world: Path):
     """Refuse, on this thread, any write that would land in the live world.
@@ -311,46 +372,20 @@ def _guard_live(world: Path):
     through the link into the live world. While the staging callbacks run,
     every ``open``/``os.open`` for writing on this thread whose real path is
     in the world, but not in the journal, is refused before it happens.
-    Other threads are not affected.
+    Other threads pass straight through; the wrappers are installed once
+    while any publication stages and removed when the last one finishes.
     """
-    import builtins
-    import io
-    me = threading.get_ident()
-    live = os.path.realpath(world)
-    journal = os.path.realpath(world / JOURNAL_DIR)
-
-    def landing(path) -> bool:
-        if threading.get_ident() != me or isinstance(path, int):
-            return False
-        try:
-            real = os.path.realpath(os.fspath(path))
-        except (TypeError, ValueError):
-            return False
-        inside = lambda root: real == root or real.startswith(root + os.sep)
-        return inside(live) and not inside(journal)
-
-    def refuse(path):
-        raise PublicationRefused(f"A staging step tried to write {os.fspath(path)} in place in the live world; "
-                                 "write the private copy by replacing the file, or list it in copy_files")
-
-    real_open, real_io_open, real_os_open = builtins.open, io.open, os.open
-
-    def guarded_open(file, mode="r", *args, **kwargs):
-        if any(flag in str(mode) for flag in "wax+") and landing(file):
-            refuse(file)
-        return real_open(file, mode, *args, **kwargs)
-
-    def guarded_os_open(path, flags, *args, **kwargs):
-        if flags & _WRITE_FLAGS and landing(path):
-            refuse(path)
-        return real_os_open(path, flags, *args, **kwargs)
-
-    builtins.open = io.open = guarded_open
-    os.open = guarded_os_open
+    entry = (os.path.realpath(world), os.path.realpath(world / JOURNAL_DIR))
+    roots = getattr(_GUARDED, "roots", None)
+    if roots is None:
+        roots = _GUARDED.roots = []
+    roots.append(entry)
+    _install_guard()
     try:
         yield
     finally:
-        builtins.open, io.open, os.open = real_open, real_io_open, real_os_open
+        _remove_guard()
+        roots.remove(entry)
 
 
 # ---------------------------------------------------------------------------
