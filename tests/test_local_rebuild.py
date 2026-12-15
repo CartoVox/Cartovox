@@ -1589,6 +1589,13 @@ def test_a_crisp_island_keeps_its_drawn_edge_through_the_rebuild(worlds, tmp_pat
     assert inside.sum() > 20
     # A new coast reaches the currents and the air: the whole world.
     assert "simulating the whole world" in log
+    assert "ocean currents" in log
+    assert "local_rebuild" not in json.loads((world / "world_summary.json").read_text())
+    # A restart after tectonics must still solve both fields far from the island.
+    far_sea = ~land & np.roll(inside, w // 2, axis=1)
+    before, after = (_fields(path, "current_u", "wind_u") for path in (worlds.built, world))
+    for field in before:
+        assert np.any(before[field][far_sea] != after[field][far_sea]), field
     assert np.array_equal(land[near], inside[near]), log[-2000:]
     saved = json.loads((world / "overrides.json").read_text())
     assert saved["elevation_nudges"][-1]["crisp"] is True

@@ -1311,6 +1311,10 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
             and influence is None):
         step(generator_line)
 
+    # Scope and restart stage are independent. A new coast needs a global
+    # climate solve even when we can reuse the plates beneath the sculpt.
+    if influence_note:
+        step(f"  simulating the whole world: {influence_note}")
     if ctx.resume_stage:
         stage = ctx.resume_stage
         step(f"  rebuild resumes after {stage_points.STAGE_NAMES[stage]}")
@@ -1425,9 +1429,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                 "share_of_world": influence.report.get("share_of_world"),
                 "estimated_share_of_world": estimated_share}
             return stats
-    elif influence_note:
-        step(f"  simulating the whole world: {influence_note}")
-    elif reason:
+    elif reason and not influence_note:
         step(f"  simulating the whole world: {reason}"
              + (f"; the saved ground: {terrain_reason}"
                 if terrain_reason and terrain_reason != "there is no saved ground" else ""))
