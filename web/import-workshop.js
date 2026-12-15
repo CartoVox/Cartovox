@@ -1068,6 +1068,7 @@
           // An outcome this reading no longer offers falls back to a rebuild.
           upload.outcomes = Array.isArray(data.outcomes) ? data.outcomes : [];
           upload.preserved_world = Boolean(data.preserved_world);
+          if (data.rebuild_snapshot) upload.rebuild_snapshot = true;
           if (data.recommended_outcome && !carry) {
             cleanup.outcome = data.recommended_outcome;
             cleanup.complete_world = false;

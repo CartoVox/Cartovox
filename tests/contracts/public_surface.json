@@ -966,6 +966,7 @@
     "id:btn-import-project": "button",
     "id:btn-import-region-build": "button",
     "id:btn-import-region-find": "button",
+    "id:btn-import-shape": "button",
     "id:btn-import-writing": "button",
     "id:btn-inspect-candidate-strait": "button",
     "id:btn-keep-current-terrain": "button",

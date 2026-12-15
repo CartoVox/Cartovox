@@ -152,6 +152,25 @@
         return candidatePromise(card);
       }
 
+      function canShape() {
+        const upload = state.terrainImportUpload;
+        const options = upload?.interpretation;
+        return confirmed() && !options.region_world && !options.shape && !options.real_earth
+          && options.outcome !== 'project' && !options.preserve_world
+          && !upload.bundled_reference && !upload.rebuild_snapshot;
+      }
+
+      function shapeSource(seed) {
+        if (!canShape()) return null;
+        // Visibility checks must not hash an entire image on every Create refresh.
+        if (seed === undefined) return true;
+        const {terrain_import, ...inputs} = payload();
+        const key = signatureOf({terrain_import, ...inputs});
+        const card = selectedCard();
+        return {key, upload: terrain_import, inputs,
+          card: card && Number(card.seed) === seed && model().signature === key ? candidatePromise(card) : null};
+      }
+
       function chosenName(seed) {
         const current = model();
         const index = current.results.findIndex(card => Number(card.seed) === Number(seed)
@@ -386,9 +405,16 @@
         return String(check.target || '');
       }
 
+      // The grid, its figures and the comparison table all describe the
+      // search result. The accepted picture is separate on Build.
+      function originalName(card, index) {
+        const edited = globalThis.AtlasShapeEditor?.version?.(state, card, 'map');
+        return cardName(index) + (edited ? ' · ' + t('Original') : '');
+      }
+
       function cardMarkup(card, index, current) {
         const seed = escapeHtml(card.seed);
-        const name = escapeHtml(cardName(index));
+        const name = escapeHtml(originalName(card, index));
         const selected = Number(card.seed) === Number(current.selected);
         const comparing = current.compare.includes(Number(card.seed));
         const facts = figures(card);
@@ -492,7 +518,7 @@
         const head = cards.map(([index, card]) => `<th scope="col"><button type="button" class="compare-pick${
           Number(card.seed) === Number(current.selected) ? ' is-selected' : ''}" aria-pressed="${
           Number(card.seed) === Number(current.selected)}" data-tip="Choose this version of the imported map for the build." data-import-choice="${escapeHtml(card.seed)}">${card.thumbnail
-          ? `<img src="${escapeHtml(card.thumbnail)}" alt="">` : ''}<span>${escapeHtml(cardName(index))}</span></button></th>`).join('');
+          ? `<img src="${escapeHtml(card.thumbnail)}" alt="">` : ''}<span>${escapeHtml(originalName(card, index))}</span></button></th>`).join('');
         const body = rows.map(([label, read]) => {
           const values = cards.map(([, card]) => read(card));
           const same = values.length > 1 && values.every(text => text === values[0]);
@@ -515,7 +541,7 @@
           if (card?.thumbnail && image.getAttribute?.('src') !== card.thumbnail) image.src = card.thumbnail;
         }
         const name = node('import-choices-detail-name');
-        if (name) name.textContent = card ? `${cardName(index)} · ${t('seed {seed}', { seed: card.seed })}`
+        if (name) name.textContent = card ? `${originalName(card, index)} · ${t('seed {seed}', { seed: card.seed })}`
           : t('No world chosen yet');
         const facts = node('import-choices-detail-figures');
         if (facts) {
@@ -585,6 +611,10 @@
         if (build) {
           build.disabled = selectedCard() === null;
           build.hidden = little;
+        }
+        const shape = node('btn-import-shape');
+        if (shape) {
+          shape.hidden = busy || !(little || selectedCard()) || !canShape();
         }
         const skip = node('btn-import-choices-skip');
         if (skip) skip.hidden = little;
@@ -721,7 +751,7 @@
 
       const controller = Object.freeze({
         init, dispose, render, find, stop, choose, chosenCandidate, chosenName,
-        chosenPicture, readPlan, onShown,
+        chosenPicture, readPlan, onShown, shapeSource,
       });
       return controller;
     }

@@ -193,6 +193,7 @@
       function candidateFor(seed, preset, sheet) {
         if (!shaped || seed !== shaped.seed || preset !== shaped.preset
             || shaped.signature !== JSON.stringify(structural(sheet))) return null;
+        if (shaped.upload !== (state.terrainImportUpload?.data_url || state.terrainImportUpload?.source_world)) return null;
         return shaped.fields;
       }
 
@@ -250,10 +251,12 @@
         hooks.updateOverrideCount?.();
         hooks.renderCreateContractInputs?.();
         hooks.loadCreationChecklist?.();
-        if (includeSeed && recipe.candidate_shape && !recipe.terrain_import) {
+        if (includeSeed && recipe.candidate_shape && (!recipe.terrain_import || recipe.own_map === 'copy')) {
           shaped = { seed: recipe.seed, preset: recipe.preset,
+            upload: recipe.terrain_import?.data_url || recipe.terrain_import?.source_world,
             signature: JSON.stringify(structural(hooks.collectWorldRecipe?.() || recipe)),
-            fields: { ...structural(recipe), candidate: recipe.candidate, candidate_shape: recipe.candidate_shape } };
+            fields: { ...structural(recipe),
+              ...(recipe.terrain_import ? { own_map: 'copy', own_stamp: recipe.own_stamp } : {}), candidate: recipe.candidate, candidate_shape: recipe.candidate_shape } };
         }
         return applied;
       }
@@ -402,7 +405,7 @@
         try {
           const recipe = hooks.collectWorldRecipe?.();
           if (!recipe) throw new Error(t('The Create sheet could not be read.'));
-          const restored = !recipe.terrain_import && candidateFor(recipe.seed, recipe.preset, recipe);
+          const restored = candidateFor(recipe.seed, recipe.preset, recipe);
           if (restored) {
             Object.assign(recipe, restored);
             if (state.createFitSelected && !recipe.atlas) {

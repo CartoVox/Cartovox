@@ -7,7 +7,8 @@
 }(globalThis, function candidateShape() {
   'use strict';
 
-  function create(fetch, session = globalThis.crypto.randomUUID()) {
+  function create(fetch, session = globalThis.crypto.randomUUID(), terrain) {
+    let uploaded = false;
     let revision = 0;
     let view = 0;
     let source = null;
@@ -34,11 +35,20 @@
     }
 
     return {
-      open(recipe, history, rivers, previous_grid) {
+      async open(recipe, history, rivers, previous_grid) {
         revision += 1;
         view = 0;
         source = null;
-        return send('open', {recipe, history, rivers, previous_grid});
+        try {
+          const result = await send('open', {recipe, history, rivers, previous_grid,
+            ...(terrain && !uploaded ? {terrain_import: terrain} : {})});
+          if (result) uploaded = true;
+          return result;
+        } catch (error) {
+          // A failed replay or a cache eviction may have released the sheet.
+          uploaded = false;
+          throw error;
+        }
       },
       // Several tile and page requests can belong to one visible extent.
       changeView() { view += 1; },

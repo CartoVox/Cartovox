@@ -174,7 +174,7 @@ def test_an_imported_coastline_offers_cards_and_builds_the_one_chosen(atlas_page
     _choose_third_and_build(atlas_page, tmp_path, "import")
 
 
-def test_a_drawn_world_offers_cards_and_builds_the_one_chosen(atlas_page, tmp_path):
+def _drawn_cards(atlas_page):
     page = open_create(atlas_page)
     page.locator('.create-route-segment[data-create-segment="own"]').click()
     page.locator("#btn-draw-world").click()
@@ -189,14 +189,18 @@ def test_a_drawn_world_offers_cards_and_builds_the_one_chosen(atlas_page, tmp_pa
     page.locator("[data-confirm-import]").wait_for()
     _settled(page)
     page.locator("[data-confirm-import]").click()
-    page = _open_candidates(atlas_page)
+    return _open_candidates(atlas_page)
+
+
+def test_a_drawn_world_offers_cards_and_builds_the_one_chosen(atlas_page, tmp_path):
+    page = _drawn_cards(atlas_page)
     assert "The land you drew" in page.locator("#import-choices-fixed").inner_text()
     count = _find(page)
     assert page.locator("#import-choices-grid .candidate-card").count() == count
     _choose_third_and_build(atlas_page, tmp_path, "draw")
 
 
-def test_a_heightmap_and_plate_map_leave_little_to_vary_and_skip_to_build(atlas_page, tmp_path):
+def _fixed_cards(atlas_page):
     from test_plate_map_motions import three_sectors
     from test_tectonic_import_guide import coast
 
@@ -233,7 +237,11 @@ def test_a_heightmap_and_plate_map_leave_little_to_vary_and_skip_to_build(atlas_
     _settled(page)
     atlas_page.open_create_step("review")
     page.locator("[data-confirm-import]").click()
-    page = _open_candidates(atlas_page)
+    return _open_candidates(atlas_page)
+
+
+def test_a_heightmap_and_plate_map_leave_little_to_vary_and_skip_to_build(atlas_page, tmp_path):
+    page = _fixed_cards(atlas_page)
     message = page.locator('[data-import-choices="fixed"]')
     message.wait_for(state="visible")
     assert "Your map already decides this ground" in message.inner_text()

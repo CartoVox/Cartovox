@@ -119,8 +119,11 @@
           copyText: text => navigator.clipboard.writeText(text),
           shape: window.AtlasShapeEditor?.create({
             state, save: actions.saveCandidateWorkspace,
+            own: seed => services.importCandidatesDomain?.shapeSource?.(seed),
+            resync: () => services.candidateChoiceDomain.sync(),
             refresh: () => {
-              if (state.candidateWorlds?.length) services.candidateResultsDomain.render();
+              if (state.terrainImportUpload) services.importCandidatesDomain?.render();
+              else if (state.candidateWorlds?.length) services.candidateResultsDomain.render();
               services.candidateChoiceDomain.sync();
             },
             inputs: candidate => actions.generationInputs({ candidate, brief: state.activeBrief || null }),

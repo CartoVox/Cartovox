@@ -908,9 +908,9 @@
         const overrideCount = Object.keys(overrides).length;
         const shape = imported?.interpretation?.shape;
         const candidate = shape ? null : context.chosenCandidate?.(seed) || null;
-        const accepted = !imported && !options.foundationHistoryId
+        const accepted = !shape && !options.foundationHistoryId
           && context.acceptedShape?.(seed, preset, inputs, candidate);
-        const restored = !accepted && !candidate && !imported && !options.foundationHistoryId
+        const restored = !accepted && !candidate && !shape && !options.foundationHistoryId
           ? context.recipeCandidate?.(seed, preset, inputs) : null;
         const discoveryBox = node('collection-discover');
         const discovering = Boolean(discoveryBox?.checked && !imported
@@ -1006,7 +1006,7 @@
               ...(worldName ? { name: worldName } : {}),
               nation_brief: context.nationBriefPayload?.(),
               ...(candidate ? { candidate } : restored || {}),
-              ...(accepted ? { candidate_shape: accepted.record } : {}),
+              ...(accepted ? { candidate_shape: accepted.record, ...(imported ? { own_map: 'copy' } : {}) } : {}),
               ...homeFateField(),
             }),
           });

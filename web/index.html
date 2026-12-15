@@ -901,6 +901,7 @@
         </div>
         <aside id="shape-panel">
           <strong id="shape-label"></strong>
+          <div id="shape-copy-note" hidden></div>
           <div id="shape-size"></div>
           <label><input type="checkbox" id="shape-tint" checked data-i18n-attrs="title" title="Estimate warmth at the new latitude and elevation. Blue is colder and red is warmer."><span data-i18n="Climate tint">Climate tint</span></label>
           <div id="shape-heat-note"></div>
@@ -3213,6 +3214,7 @@
             <div class="create-stage-foot">
               <button type="button" id="btn-create-back-choices" class="text-btn create-stage-back"
                       data-create-back data-i18n="← Back">← Back</button>
+              <button type="button" id="btn-import-shape" class="btn btn-ghost btn-sm" hidden data-i18n="Shape a copy" title="Your original map stays saved. Edits apply to a copy." data-i18n-attrs="title">Shape a copy</button>
               <button type="button" id="btn-import-choices-skip" data-i18n-attrs="title" title="Review the build using your current map and settings." class="text-btn import-choices-skip" data-create-go="build" data-i18n="Skip to Build →">Skip to Build →</button>
               <button type="button" id="btn-import-choices-build" class="btn btn-primary create-stage-next" data-create-go="build" disabled data-i18n="Next: Build →">Next: Build →</button>
             </div>

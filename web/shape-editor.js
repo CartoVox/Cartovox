@@ -7,19 +7,21 @@
   const node = id => document.getElementById(id);
   const el = name => node('shape-' + name);
 
-  function create({state, inputs, save, refresh}) {
+  function create({state, inputs, save, refresh, own, resync}) {
     let subject, kind, seed, session;
     const dialog = node('candidate-shape');
     const rows = () => state.candidateShapes ||= [];
     function recipe() {
-      if (!subject || !Number.isInteger(seed) || kind === 'map' || state.terrainImportUpload) return null;
-      const choice = kind === 'candidate' ? Number(subject.choice_id ?? subject.seed) : null;
-      const hash = subject.inputs_hash || subject.preview?.inputs_hash;
-      if (!hash) return null;
+      const sheet = kind === 'map' && own(seed);
+      if (!Number.isInteger(seed) || (!sheet && (!subject || state.terrainImportUpload))) return null;
+      const choice = kind === 'candidate' ? Number(subject.choice_id ?? subject.seed) : sheet?.card?.choice_id;
+      const hash = sheet ? sheet.card?.inputs_hash : subject.inputs_hash || subject.preview?.inputs_hash;
+      if (!hash && !sheet) return null;
       const atlas = node('header-atlas').checked;
       const raw = node('header-fit-memory')?.value;
       return {seed, choice_id: choice ?? seed, preset: state.activePreset || 'balanced',
-        inputs_hash: hash, ...inputs(choice), atlas,
+        inputs_hash: hash ?? null, atlas,
+        ...(sheet ? {...sheet.inputs, own_map: 'copy'} : inputs(choice ?? null)),
         tier: document.querySelector('input[name="header-tier"]:checked')?.value || 'full',
         memory_profile: node('header-memory-profile')?.value || 'standard',
         ...(state.createFitSelected && !atlas ? {fit: true,
@@ -27,7 +29,8 @@
     }
 
     function keyOf(card) {
-      return JSON.stringify([kind, card.seed, card.choice_id, card.inputs_hash, card.preset]);
+      const stamp = card.inputs_hash || own(card.seed)?.key;
+      return JSON.stringify([kind, card.seed, card.choice_id, stamp, card.preset]);
     }
 
     function entry(card) {
@@ -40,7 +43,7 @@
       const card = recipe();
       if (!card || card.seed !== runSeed || card.preset !== preset
           || (candidate?.choice_id ?? runSeed) !== card.choice_id
-          || Boolean(candidate) !== (kind === 'candidate')) return null;
+          || (kind !== 'map' && Boolean(candidate) !== (kind === 'candidate'))) return null;
       const row = entry(card);
       if (!row?.useEdits || !row.accepted) return null;
       if (row.grid !== gridKey(card)) return null;
@@ -58,18 +61,20 @@
     function sync(nextKind = kind, next = subject, value = seed) {
       kind = nextKind;
       subject = next;
-      seed = value;
-      const ready = Boolean(subject && (subject.inputs_hash || subject.preview?.inputs_hash)
+      seed = kind === 'map' ? value ?? 60613 : value;
+      const ready = kind === 'map' ? Boolean(own()) : Boolean(subject && (subject.inputs_hash || subject.preview?.inputs_hash)
         && kind !== 'map' && Number.isInteger(seed) && !state.terrainImportUpload);
       const card = ready && rows().length ? recipe() : null;
       const row = card && entry(card);
       const edited = row?.useEdits && row.picture?.startsWith?.('data:image/png;base64,')
         && row.grid === gridKey(card);
-      for (const id of ['btn-candidate-shape', 'btn-build-shape']) {
+      for (const id of ['btn-candidate-shape', 'btn-build-shape', 'btn-import-shape']) {
         const button = node(id);
-        button.hidden = !ready || (id === 'btn-candidate-shape' && kind !== 'candidate');
-        button.textContent = row?.useEdits && !edited ? t('Review changes') : edited ? t('Edited') + ' · ' + t('Shape')
-          : row ? t('Original') + ' · ' + t('Shape') : t('Shape');
+        if (id === 'btn-import-shape' && kind !== 'map') continue;
+        if (id !== 'btn-import-shape') button.hidden = !ready || (id === 'btn-candidate-shape' && kind !== 'candidate');
+        const label = kind === 'map' ? t('Shape a copy') : t('Shape');
+        button.textContent = row?.useEdits && !edited ? t('Review changes') : edited ? t('Edited') + ' · ' + label
+          : row ? t('Original') + ' · ' + label : label;
       }
       const image = el('build-image');
       // Rebuild images only on the accepted tier. Ranking and brief
@@ -96,7 +101,9 @@
       s.client.close().catch(() => {});
       if (dialog.open) dialog.close();
       sync();
-      if (direction === 'build' && s.fromGrid) node('btn-create-to-choose').click();
+      if (direction === 'build' && s.fromGrid && s.card.own_map) node('create-step-own-build').click();
+      else if (direction === 'back' && !s.fromGrid && s.card.own_map) node('create-step-choices').click();
+      else if (direction === 'build' && s.fromGrid) node('btn-create-to-choose').click();
       else if (direction === 'back' && !s.fromGrid && kind === 'candidate') node('create-step-candidates').click();
       else s.opener.focus();
     }
@@ -150,7 +157,8 @@
       el('retry').hidden = true;
       el('status').textContent = t('Preparing the map…');
       try {
-        while (state.isScanning && session === s) await new Promise(resolve => setTimeout(resolve, 200));
+        while ((state.isScanning || (s.card.own_map && ['planning', 'searching'].includes(state.importCandidates?.status)))
+            && session === s) await new Promise(resolve => setTimeout(resolve, 200));
         if (session !== s) return;
         if (!root.AtlasSculptEngine) await import('./sculpt-engine.js');
         if (session !== s) return;
@@ -177,6 +185,16 @@
           s.row.redo = s.redo;
           s.row.size = sizeOf(s.card);
         }
+        if (view.sheet) {
+          const sheet = view.sheet;
+          const notes = [t('Your original map stays saved. Edits apply to a copy.'),
+            sheet.kept && t('Untouched heights stay as supplied.'),
+            sheet.plates && t('The plate guide stays in place.'),
+            sheet.protected && t('Protected cells: {count}', {count: sheet.protected}),
+            sheet.covered < view.frame.width * view.frame.height && t('The rest of the globe is generated.'),
+            s.picture && t('Your picture stays unchanged. Edits affect the terrain beneath it.')];
+          el('copy-note').textContent = notes.filter(Boolean).join(' ');
+        }
         el('size').textContent = view.frame.width + ' × ' + view.frame.height;
         el('status').textContent = t('Landmasses: {count}', {count: view.total});
         const coast = view.reports.at(-1);
@@ -202,6 +220,8 @@
         }
         el('status').textContent = error.message === 'join'
           ? t('Land touches another piece. Allow joins or move it away.')
+          : error.message === 'held' ? t('This change crosses a protected guide. Move it clear of the guide.')
+          : error.message === 'source' ? t('Return to your map and confirm the source again.')
           : ['frame','target'].includes(error.message)
           ? t('The grid changed. Restore the previous size or discard the draft.')
           : t('Cannot apply this change. Check the map and try again.');
@@ -214,11 +234,16 @@
     }
 
     function open(event) {
+      resync();
       const card = recipe();
       if (!card || session) return;
+      const upload = card.own_map ? own(seed).upload : undefined;
+      el('copy-note').hidden = !upload;
+      el('copy-note').textContent = '';
       const row = entry(card) || {key: keyOf(card)};
-      const s = session = {card, row, client: root.AtlasCandidateShape.create(root.fetch.bind(root)),
-        opener: event.currentTarget, fromGrid: event.currentTarget.id === 'btn-candidate-shape',
+      const s = session = {card, row, client: root.AtlasCandidateShape.create(root.fetch.bind(root), undefined, upload),
+        picture: upload?.interpretation?.outcome === 'picture',
+        opener: event.currentTarget, fromGrid: event.currentTarget.id !== 'btn-build-shape',
         ops: row.draft?.operations || [], redo: row.redo || [], original: false};
       const guide = node('guided-tutorial');
       el('skip').hidden = el('independent').hidden = !guide?.getClientRects().length;
@@ -244,7 +269,7 @@
           node('btn-build-shape').click();
         }
       }, true);
-      node('btn-candidate-shape').onclick = node('btn-build-shape').onclick = open;
+      node('btn-import-shape').onclick = node('btn-candidate-shape').onclick = node('btn-build-shape').onclick = open;
       el('back').onclick = () => close('back');
       el('close').onclick = () => close();
       // The desktop Back button may close a native dialog directly.
@@ -295,9 +320,9 @@
     }
     return {init, sync, accepted};
   }
-  function version(state, world) {
+  function version(state, world, kind = 'candidate') {
     if (!world) return null;
-    const key = JSON.stringify(['candidate',Number(world.seed),Number(world.choice_id ?? world.seed),
+    const key = JSON.stringify([kind,Number(world.seed),Number(world.choice_id ?? world.seed),
       world.inputs_hash,world.preset || state.activePreset || 'balanced']);
     const row = state.candidateShapes?.find(item => item.key === key);
     return row?.useEdits && row.picture?.startsWith?.('data:image/png;base64,') ? row : null;

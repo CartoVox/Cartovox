@@ -128,6 +128,7 @@
       "btn-import-mosaic": "MODE:own",
       "btn-import-region-build": "MODE:choices",
       "btn-import-region-find": "MODE:choices",
+      "btn-import-shape": "MODE:choices",
       "btn-inspect-candidate-strait": "MODE:build",
       "btn-mountain-sketch-clear": "NESTED:brief-tab-land",
       "btn-mountain-sketch-edit": "NESTED:brief-tab-land",

@@ -80,15 +80,16 @@ def test_transform_draft_and_chosen_version_survive_reload(atlas_page, candidate
 
 
 @pytest.fixture
-def small_grid(monkeypatch):
+def small_grid(monkeypatch, request):
     """Limit only the solver grid, identically during native preview and Build."""
     from dataclasses import replace
     from world import job_runners, candidate_ground
+    width = getattr(request, "param", 180)
     effective = job_runners.effective_grid
 
     def small(*args, **kwargs):
         cfg, adjustments = effective(*args, **kwargs)
-        return replace(cfg, width=180, height=90), adjustments
+        return replace(cfg, width=width, height=width // 2), adjustments
 
     for module in (candidate_ground, job_runners):
         monkeypatch.setattr(module, 'effective_grid', small)
@@ -391,3 +392,134 @@ def test_poleward_drag_changes_bands_and_climate_before_release(candidate_grid, 
     page.mouse.up()
     expect(polar).to_have_text(before)
     assert not _draft(page)
+
+
+def _open_copy(page, button):
+    expect(page.locator(button)).to_be_visible(timeout=3000)
+    with page.expect_response(lambda r: r.url.endswith('/api/preview/shape')
+                              and r.request.post_data_json.get('terrain_import'), timeout=90000) as opened:
+        page.locator(button).click()
+    response = opened.value
+    assert response.ok, response.text()[:300]
+    _ready(page)
+    expect(page.locator('#shape-copy-note')).to_be_visible()
+    return response.json()['sheet']
+
+
+# The built-in promise reads back at the card's 240 × 120. Its input
+# must be at least that large, just as in the smallest shipping tier.
+@pytest.mark.parametrize('small_grid', [240], indirect=True)
+def test_imported_card_moves_on_a_copy_and_keeps_the_original(atlas_page, atlas_server, small_grid):
+    import hashlib
+    import json
+    from e2e.test_import_candidates_flow import _coastline, _import, _open_candidates, _find, open_create
+
+    page = open_create(atlas_page)
+    source = _coastline()
+    _import(page, 'islands.png', source)
+    page.locator('[data-confirm-import]').click()
+    _open_candidates(atlas_page)
+    _find(page)
+    card = page.locator('#import-choices-grid .candidate-card').nth(2)
+    seed = int(card.get_attribute('data-seed'))
+    card.locator('.candidate-pick').click()
+    _open_copy(page, '#btn-import-shape')
+    page.locator('#shape-list').select_option(index=0)
+    page.locator('#shape-join').check()
+    page.locator('#shape-map').focus()
+    for key in ['Shift+ArrowRight', 'Enter']:
+        page.keyboard.press(key)
+    _ready(page)
+    move, = _draft(page)
+    assert move['destination'] != move['pivot']
+    page.locator('#shape-close').click()
+    expect(card.locator('.candidate-pick')).to_have_attribute('aria-checked', 'true')
+    _open_copy(page, '#btn-import-shape')
+    expect(page.locator('#shape-label')).to_have_text('Edited')
+    page.locator('#shape-accept').click()
+    expect(page.locator('#shape-build-image')).to_be_visible()
+    _open_copy(page, '#btn-build-shape')
+    page.locator('#shape-back').click()
+    expect(page.locator('#btn-import-shape')).to_be_visible()
+    expect(page.locator('#btn-import-shape')).to_contain_text('Edited')
+    expect(card.locator('.candidate-name')).to_contain_text('Original')
+    if atlas_page.viewport['name'] == 'minimum':
+        for language in ('de', 'pl', 'es', 'fr', 'pt', 'en'):
+            page.locator('[data-app-settings-launcher]:visible').click()
+            page.locator('#interface-language').select_option(language)
+            page.wait_for_function('lang => document.documentElement.lang === lang', arg=language)
+            page.locator('[data-app-settings-close]').click()
+            assert page.locator('#create-stage-choices .create-stage-foot').evaluate('''el =>
+              el.scrollWidth <= el.clientWidth + 1 && [...el.querySelectorAll("button")].every(b =>
+                !b.offsetWidth || b.scrollWidth <= b.clientWidth + 1)'''), language
+    page.locator('#btn-import-choices-build').click()
+    if atlas_page.viewport['name'] != 'desktop':
+        return
+    with page.expect_response('**/api/generate', timeout=90000) as started:
+        page.locator('#btn-generate-full').click()
+    response = started.value
+    assert response.ok, response.text()[:300]
+    body = response.request.post_data_json
+    assert body['seed'] == body['candidate']['seed'] == seed
+    assert body['own_map'] == 'copy' and body['candidate_shape']['operations'][0]['id'] == move['id']
+    page.locator('#btn-view-generated-world').wait_for(state='visible', timeout=300000)
+    atlas_page.wait_for_map_ready(timeout=60000)
+    # An untitled Build is renamed after the job generates its world name.
+    world = page.locator('#generation-modal').get_attribute('data-job-world-id')
+    atlas_page.reload()
+    page.locator(f'#archive-grid button.card-media-open[data-world-id="{world}"]').click()
+    page.wait_for_function("id => state.activeWorldId === id", arg=world)
+    atlas_page.wait_for_map_ready(timeout=60000)
+    folder = atlas_server.data_root / 'worlds' / world
+    original = folder / 'source_map_original.png'
+    assert hashlib.sha256(source).digest() == hashlib.sha256(original.read_bytes()).digest()
+    saved = json.loads((folder / 'candidate_shape.json').read_text())
+    assert saved['shape'] == body['candidate_shape']
+    assert saved['result']['protected_cells'] and not saved['result']['lost_cells']
+    assert json.loads((folder / 'candidate_promise.json').read_text())['inputs_match']
+
+
+@pytest.mark.parametrize('kind', ['drawn', 'fixed', 'placed', 'kept'])
+def test_own_map_copy_can_always_return_to_the_source(atlas_page, small_grid, tmp_path, kind):
+    from e2e.test_import_candidates_flow import (_coastline, _import, _settled, _find, open_create,
+                                                 _drawn_cards, _fixed_cards, _no_clipping)
+    from e2e.test_import_outcomes_flow import _heightmap
+
+    if kind in ('fixed', 'drawn'):
+        if kind == 'drawn':
+            page = _drawn_cards(atlas_page)
+            _find(page)
+            page.locator('#import-choices-grid .candidate-pick').first.click()
+        else:
+            page = _fixed_cards(atlas_page)
+        opener = '#btn-import-shape'
+        _no_clipping(page)
+    else:
+        page = open_create(atlas_page)
+        data = _coastline() if kind == 'placed' else _heightmap(tmp_path / 'height.png').read_bytes()
+        _import(page, 'ground.png', data)
+        page.locator('[data-confirm-import]').click()
+        if kind == 'placed':
+            atlas_page.open_create_step('placement')
+            region = page.locator('[data-import-extent][value="region"]')
+            if not region.is_checked():
+                with page.expect_response('**/api/import-workshop/inspect', timeout=90000):
+                    region.check()
+                _settled(page)
+        else:
+            atlas_page.open_create_step('details')
+            page.locator('.import-outcome-choice', has_text='Keep my land and heights').click()
+            page.wait_for_function("state.terrainImportUpload.interpretation.outcome === 'as_supplied'")
+        atlas_page.open_create_step('own-build')
+        opener = '#btn-build-shape'
+    before = page.evaluate('state.terrainImportUpload.data_url')
+    info = _open_copy(page, opener)
+    assert info['plates'] == (kind == 'fixed')
+    assert bool(info['kept']) == (kind == 'kept')
+    if kind == 'placed':
+        assert 0 < info['covered'] < 180 * 90
+    assert page.locator('#shape-panel').evaluate('el => el.scrollWidth <= el.clientWidth + 1')
+    page.locator('#shape-back').click()
+    expect(page.locator('#create-stage-choices')).to_be_visible()
+    assert page.evaluate('state.terrainImportUpload.data_url') == before
+    assert _draft(page) == []
