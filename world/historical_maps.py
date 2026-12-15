@@ -914,6 +914,11 @@ def _write_undo(world_dir: str, stacks: Mapping[str, Any]) -> None:
     atomic_write_json(os.path.join(world_dir, UNDO_FILE),
                       {"undo": list(stacks["undo"])[-UNDO_LIMIT:],
                        "redo": list(stacks["redo"])[-UNDO_LIMIT:]})
+    # A published run's kept files go once no step names them.
+    if os.path.isdir(os.path.join(world_dir, ".publication-journal", "images")):
+        from .publication_journal import _prune_images
+        from pathlib import Path
+        _prune_images(Path(world_dir))
 
 
 def _stored(world_dir: str) -> Any:
@@ -1016,6 +1021,11 @@ def update_historical_map(world_dir: str,
                           command: Mapping[str, Any]) -> Dict[str, Any]:
     action = str(command.get("action") or "update_era")
     if action in {"undo", "redo"}:
+        # A published run (world/publication_journal.py) is undone with its
+        # feature files, as one step.
+        from .publication_journal import linked, step
+        if linked(world_dir, action):
+            return step(world_dir, action)
         return _step(world_dir, action)
     before = _stored(world_dir)
     # Keeping or setting aside the drafted history acts on it; so does an

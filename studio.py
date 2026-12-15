@@ -191,6 +191,14 @@ def _reconcile_interrupted_generations(world_id=None):
         with JOBS_LOCK:
             if candidate_id in REGISTRY.live_world_ids():
                 continue
+            from world.publication_journal import pending as publication_pending
+            if publication_pending(candidate_dir):
+                # A publication a quit cut short is finished or put back first.
+                from world.publication_journal import recover as recover_publication_journal
+                try:
+                    recover_publication_journal(candidate_dir)
+                except (OSError, ValueError):
+                    pass
             manifest = load_manifest(candidate_dir) or {}
             status = manifest.get("project_status")
             if status not in ("generating", "editing"):
@@ -1001,6 +1009,11 @@ class StudioHandler(BaseHTTPRequestHandler):
         from world.custom_biomes import world_biomes
         from world.folder_access import reading
         from world.markets import world_goods
+        from world.publication_journal import pending, recover
+        if pending(world_dir):
+            # A publication a quit cut short is finished or put back before
+            # anything reads the world (docs/design/es1-publication-journal.md).
+            recover(world_dir)
         # Hold the lease through rendering and response transmission so
         # Use this version cannot move the files mid-response.
         with reading(world_dir), world_goods(world_dir), world_biomes(world_dir):
