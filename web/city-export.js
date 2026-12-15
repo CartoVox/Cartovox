@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT
  * CartoVox city exports (Delta V15): the whole city or what is on screen as a PNG at a
- * chosen scale (streamed past the browser's canvas limit, or a zip of tiles past 32,768
- * pixels), an SVG drawing, a PDF sheet or A-series poster, a printed city key or street
+ * chosen scale (one PNG, written a band of rows at a time, past the old 32,768 pixel
+ * canvas cap and never watermarked), an SVG drawing, a PDF sheet or A-series poster, a printed city key or street
  * directory (city-key-sheet.js), a Universal VTT battle map with walls and doors, a
  * square battle map picture named with its grid, GeoJSON, or a 3D model (GLB) of its
  * buildings, walls and ground (cartovox-city-glb.js).
@@ -25,8 +25,9 @@ const t=(key,values={})=>{
 };
 const number=v=>Math.round(v).toLocaleString(document.documentElement.lang||undefined);
 
-/** One PNG is at most this many pixels a side; past it, a zip of tiles. */
-export const PNG_MAX_SIDE=32768;
+/** One PNG's side, the writer's own limit (2^31−1). A picture past the old canvas
+ *  cap of 32,768 pixels is still this one image, streamed a band of rows at a time. */
+export const PNG_MAX_SIDE=2**31-1;
 /** A PNG part drawn by one worker job. */
 const PART=2048;
 /** The white edge, in points, a printed picture is fitted inside (the PDF's own margin). */
@@ -165,7 +166,8 @@ export async function exportPng(view,{area,mpp,show={},print={},onProgress=()=>{
   }
   return {parts:await writer.finish(),width,height,type:'image/png',ext:'png'};
  }
- // Past one PNG's size: square tiles in a zip, named by row and column.
+ // Only a side the PNG format itself cannot store is cut into tiles. A picture
+ // of 40,000 pixels is still the one image above, never a zip and never watermarked.
  const side=8192,tcols=Math.ceil(width/side),trows=Math.ceil(height/side),files=[];
  const total=Math.ceil(side/PART)**2*tcols*trows;
  let done=0;

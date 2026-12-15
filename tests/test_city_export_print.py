@@ -177,3 +177,36 @@ for(const style of ['adventure','engraved','old-map','ink-and-wash']){
 out(sizes);
 """)
     assert max(sizes.values()) <= 194_215 * 1.30, sizes
+
+
+def test_a_picture_past_32768_pixels_is_one_png_and_not_watermarked():
+    result = run("""
+const exp=await import('./web/city-export.js');
+const png=await import('./web/cartovox-city-art-png.js');
+const wide=exp.pngSize([0,0,40000,40000],1);
+const past=exp.pngSize([0,0,32769,100],1);
+const sheet={style:'plan',header:{name:'Metropolis',author:{}},furnitureSpec(){return {};},
+ pool:{run:async()=>[],submit(_action,body){const part=body.part;return {cancel(){},promise:Promise.resolve({pixels:new Uint8Array(part[2]*part[3]*4)})};}}};
+const made=await exp.exportPng(sheet,{area:[0,0,40000,128],mpp:1,show:{}});
+const bytes=png.joinBytes(made.parts);
+const data=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+const types=[];
+for(let i=8;i+8<=bytes.length;){
+ const n=data.getUint32(i);
+ types.push(String.fromCharCode(bytes[i+4],bytes[i+5],bytes[i+6],bytes[i+7]));
+ i+=12+n;
+}
+out({side:exp.PNG_MAX_SIDE,width:wide.width,height:wide.height,tiled:wide.tiled,pastTiled:past.tiled,
+ type:made.type,ext:made.ext,tiles:made.tiles||0,pngWidth:made.width,pngHeight:made.height,
+ sig:[...bytes.subarray(0,8)],ihdrW:data.getUint32(16),ihdrH:data.getUint32(20),bytes:bytes.length,types});
+""")
+    assert result['side'] >= 40000
+    assert result['width'] == 40000 and result['height'] == 40000 and result['tiled'] is False
+    assert result['pastTiled'] is False
+    assert result['type'] == 'image/png' and result['ext'] == 'png' and result['tiles'] == 0
+    assert result['pngWidth'] == 40000 and result['pngHeight'] == 128
+    assert result['sig'] == [137, 80, 78, 71, 13, 10, 26, 10]
+    assert result['ihdrW'] == 40000 and result['ihdrH'] == 128
+    assert result['types'][0] == 'IHDR' and result['types'][-1] == 'IEND'
+    assert set(result['types']) <= {'IHDR', 'IDAT', 'IEND'}
+    assert result['bytes'] < 40000 * 128
