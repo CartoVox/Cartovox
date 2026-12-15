@@ -72,12 +72,13 @@ out({middle:geom.pointInRing([0,0],grown),inland:geom.pointInRing([280,0],grown)
 # drawn-coast re-pinned for CS-2 (1.2.1): a town on drawn ground now has its roads out.)
 # CS-5 C2 removed the unplanned grid draw for seed 42. Plain and drawn-coast
 # still hold all 3,000 people, with 366 and 353 buildings (was 405 and 356).
-# The 8k coast keeps the full-density terraces from CS-6 D2.
+# With the D2 terraces, C6 gives each coast two moles and four piers. Street and building
+# coordinates are unchanged (docs/qa/1.2.1-cs-sites.md).
 MAINLAND = {
     'plain': (3000, 42, '{}', 'null', 'bb4899594a2ed859'),
-    'coast': (8000, 3, "{waterSystem:{version:1,basis:'authored',surface:'coast',bearingDeg:90}}", 'null', 'd494c3cf7f204157'),
+    'coast': (8000, 3, "{waterSystem:{version:1,basis:'authored',surface:'coast',bearingDeg:90}}", 'null', 'e2ecde7af1675590'),
     'drawn-coast': (3000, 42, '{}', "[{id:'t1',op:'water',kind:'sea',polygon:[[300,-3000],[3000,-3000],[3000,3000],[300,3000]]}]",
-                    '4a8806f23393a9ac'),
+                    '01a594d037b2cb07'),
 }
 
 
