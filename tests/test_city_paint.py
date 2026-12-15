@@ -45,6 +45,28 @@ out({lod,roofs:ops.some(o=>o.layer===styles.LAYERS.buildings)});
     assert result == {"lod": "buildings", "roofs": True}
 
 
+def test_overview_roofs_share_one_plain_silhouette_per_district_revision():
+    result = run(LOADED + """
+const masses=(lod='overview')=>tiles.tileOps(view,0,0,0,'plan',{lod}).ops.filter(o=>o.roofMass);
+const first=masses(),again=masses('blocks');
+assert.equal(first.length,Object.values(view.buildingCounts).filter(Boolean).length);
+for(const [i,op] of first.entries()){
+ assert.equal(op.fill,styles.styleFor('plan').roof);
+ assert.equal(op.layer,styles.LAYERS.buildings);
+ assert.equal(op.source,again[i].source);
+ assert.equal(op.source.items.length,op.source.chunk.buildings.count);
+ assert.ok(!op.stroke&&!op.texture&&!op.offset);
+}
+const districtId=first[0].source.chunk.district;
+tiles.updateDistrict(view,{districtId,bytes:files.chunks[districtId],sha256:'e'.repeat(64)});
+const changed=masses();
+assert.notEqual(changed[0].source,first[0].source);
+assert.equal(changed[0].source, masses()[0].source);
+out({close:masses('buildings').length});
+""")
+    assert result == {"close": 0}
+
+
 def test_each_level_of_detail_draws_its_own_layers():
     result = run(LOADED + """
 const bands={};
@@ -66,7 +88,7 @@ out({bands,zmax,key,key2:tiles.tileKey(header2,'plan',0,0,0),key3:tiles.tileKey(
     L, bands = result['layers'], result['bands']
     assert set(bands) == {'overview', 'blocks', 'buildings', 'full'}
     for tile in bands['overview'] + bands['blocks']:
-        assert L['buildings'] not in tile['layers'] and L['roofDetail'] not in tile['layers']
+        assert L['buildings'] in tile['layers'] and L['roofDetail'] not in tile['layers']
     assert all(L['buildings'] in t['layers'] for t in bands['buildings'])
     assert all(L['roofDetail'] not in t['layers'] for t in bands['buildings'])
     assert any(L['roofDetail'] in t['layers'] and t['textures'] for t in bands['full'])

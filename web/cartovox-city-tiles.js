@@ -169,7 +169,7 @@ function labelsAt(view,mpp,style,avoid=[],textScale=1){
  * lodMpp (the scale that picks the level of detail, where it is not the drawing's own: a
  * print's dots), textScale (an export's lettering, times the screen's)}.
  */
-export function opsForBox(view,box,mpp,style,{labels=true,labelMpp=mpp,relief=true,avoid=[],lodMpp=mpp,textScale=1,lod=lodFor(lodMpp)}={}){
+export function opsForBox(view,box,mpp,style,{labels=true,labelMpp=mpp,relief=true,avoid=[],lodMpp=mpp,textScale=1,lod=lodFor(lodMpp),roofMass=false}={}){
  // Lines reach past a box's edge by their own width; look a little beyond it.
  const pad=Math.max(12,4*mpp),query=[box[0]-pad,box[1]-pad,box[2]+pad,box[3]+pad];
  const ops=paintGround(view.field,view.header.plan.footprint||[],style,lod,query,{mpp,header:view.header,cache:view.cache,chunks:view.chunks,relief,light:view.light});
@@ -177,7 +177,7 @@ export function opsForBox(view,box,mpp,style,{labels=true,labelMpp=mpp,relief=tr
  ops.push(...paintWorks(doc,styleFor(style),lod,query,view.cache));
  for(const d of tileDistricts(view.header,query)){
   const chunk=view.chunks.get(d.id);
-  if(chunk)ops.push(...paint(chunk,style,lod,query,{field:view.field,ctx:view.light?{...view.ctx,light:view.light}:view.ctx,mpp,planned:view.chunks.has('arterials')}));
+  if(chunk)ops.push(...paint(chunk,style,lod,query,{roofMass:roofMass?d.bbox:null,field:view.field,ctx:view.light?{...view.ctx,light:view.light}:view.ctx,mpp,planned:view.chunks.has('arterials')}));
  }
  if(lod==='overview'||lod==='blocks'){
   const pts=landmarkPoints(doc,mpp,view.cache).filter(p=>p[0]>=query[0]&&p[0]<=query[2]&&p[1]>=query[1]&&p[1]<=query[3]);
@@ -197,7 +197,7 @@ export function opsForBox(view,box,mpp,style,{labels=true,labelMpp=mpp,relief=tr
 export function tileOps(view,z,x,y,style,{labels=true,lod}={}){
  const {box,mpp}=tileBox(view.header,z,x,y);
  lod??=detailFor({mpp,density:buildingDensity(tileDistricts(view.header,box),view.buildingCounts)});
- const {ops}=opsForBox(view,box,mpp,style,{labels,lod});
+ const {ops}=opsForBox(view,box,mpp,style,{labels,lod,roofMass:true});
  return {ops,box,mpp,lod};
 }
 
@@ -210,7 +210,7 @@ export function renderTile(view,z,x,y,style='plan',{size=TILE_PX,labels=true,lod
  const canvas=new OffscreenCanvas(size,size),ctx=canvas.getContext('2d');
  ctx.fillStyle=(STYLES[style]||STYLES.plan).paper;
  ctx.fillRect(0,0,size,size);
- drawOps(ctx,ops,{box,scale:size/(box[2]-box[0]),style});
+ drawOps(ctx,ops,{box,scale:size/(box[2]-box[0]),style,tile:true});
  return canvas.transferToImageBitmap();
 }
 

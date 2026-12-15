@@ -371,6 +371,12 @@ export function paint(view,styleId,lod,box,extra={}){
   }
   if(inBox.length)ops.push(...treeOps(desert?palmStyle(style):style,Float32Array.from(inBox),origin,lod,extra.ctx?.light,extra.mpp));
  }
+ // One silhouette per loaded chunk. Its art cache lives exactly as long
+ // as that revision of the district, including through undo and redraws.
+ if(extra.roofMass&&!close&&chunk.buildings.count){
+  art.roofMass??={chunk,cls:'buildings',items:Uint32Array.from({length:chunk.buildings.count},(_,i)=>i)};
+  ops.push({layer:LAYERS.buildings,kind:'polygons',fill:style.roof,source:art.roofMass,roofMass:extra.roofMass});
+ }
  if(style.night&&(lod==='blocks'||overview)){
   // From afar by night the town is its lights: a point of lamplight at about one house in
   // three (in four from further off), a pixel or so at any scale.
@@ -382,14 +388,14 @@ export function paint(view,styleId,lod,box,extra={}){
   }
   if(lights.length)ops.push({layer:LAYERS.buildings,kind:'circles',fill:style.night.window,alpha:overview?.75:.85,minPx:1.8,source:{points:Float32Array.from(lights),origin}});
  }
- if(lod==='blocks'&&String(chunk.district||'').startsWith('shanty')){
+ if(!extra.roofMass&&lod==='blocks'&&String(chunk.district||'').startsWith('shanty')){
   // A shanty cluster is small: at the block zoom its huts would vanish into its lanes,
   // so they are drawn as simple dark building masses, as a poor plot's roofs read.
   const t=chunk.buildings,list=items('buildings');
   if(list.length)ops.push({layer:LAYERS.buildings,kind:'polygons',fill:mix(style.ink,style.mass,.28),
    stroke:style.ink,width:.15,minPx:.3,source:{chunk,cls:'buildings',items:Uint32Array.from(list)}});
  }
- if(lod==='blocks'){
+ if(!extra.roofMass&&lod==='blocks'){
   // Landmarks read at a distance: churches as solid masses (their symbols are placed for
   // the whole city at once, cartovox-city-art-works.js landmarkPoints).
   const church=enumCode(chunk,'buildings.kind','church');
@@ -421,6 +427,35 @@ export function paint(view,styleId,lod,box,extra={}){
 }
 
 /* ---- the canvas sink ------------------------------------------------------ */
+
+// Keep only the last overview scale and colour of each loaded district.
+// Rasterise once, aligned to the city's tile grid so adjacent tiles agree.
+// A sparse district at a high zoom must never allocate a city-sized bitmap.
+const silhouettes=new WeakMap();
+function drawRoofMass(ctx,op,box,scale){
+ const [x,y,r,b]=op.roofMass;
+ const w=Math.ceil((r-x)*scale)+2,h=Math.ceil((b-y)*scale)+2;
+ if(w*h>Math.min(512*512,32*op.source.items.length)||typeof OffscreenCanvas==='undefined')return false;
+ const left=(x-box[0])*scale,top=(y-box[1])*scale;
+ const dx=Math.floor(left)-1,dy=Math.floor(top)-1;
+ let cached=silhouettes.get(op.source);
+ if(!cached||cached.scale!==scale||cached.fill!==op.fill){
+  const image=new OffscreenCanvas(w,h),mask=image.getContext('2d');
+  const [ox,oy]=opOrigin(op);
+  mask.setTransform(scale,0,0,scale,(ox-box[0])*scale-dx,(oy-box[1])*scale-dy);
+  // Filling closes the polygons implicitly. Explicit closePath on each
+  // house repeatedly computes the bounds of the entire growing path.
+  traceSource(mask,op,false);
+  mask.fillStyle=op.fill;
+  mask.fill();
+  cached?.image.close();
+  cached={scale,fill:op.fill,image:image.transferToImageBitmap()};
+  silhouettes.set(op.source,cached);
+ }
+ ctx.setTransform(1,0,0,1,0,0);
+ ctx.drawImage(cached.image,dx,dy);
+ return true;
+}
 
 function traceSource(ctx,op,closed){
  const source=op.source;
@@ -530,7 +565,7 @@ export function fontFor(item,px){
  * Operations are drawn in layer order; within a layer, in the order given.
  * options.style names the style textures are drawn in (default 'plan').
  */
-export function drawOps(ctx,ops,{box,scale,style='plan'}){
+export function drawOps(ctx,ops,{box,scale,style='plan',tile=false}){
  const sorted=ops.map((op,k)=>[op,k]).sort((p,q)=>p[0].layer-q[0].layer||p[1]-q[1]).map(([op])=>op);
  for(const op of sorted){
   if(op.texture&&op.kind!=='paper'&&!textureVisible(style,op.texture,scale))continue;
@@ -539,6 +574,7 @@ export function drawOps(ctx,ops,{box,scale,style='plan'}){
   const tx=(ox+dx-box[0])*scale,ty=(oy+dy-box[1])*scale;
   ctx.setTransform(scale,0,0,scale,tx,ty);
   ctx.globalAlpha=op.alpha??1;
+  if(op.roofMass&&drawRoofMass(ctx,op,box,scale))continue;
   if(op.kind==='text'){drawText(ctx,op,box,scale);continue;}
   if(op.kind==='image'){drawImage(ctx,op,box,scale);continue;}
   if(op.kind==='symbols'){drawSymbols(ctx,op,box,scale);continue;}
@@ -556,10 +592,22 @@ export function drawOps(ctx,ops,{box,scale,style='plan'}){
    ctx.clip('evenodd');
   }
   ctx.beginPath();
-  if(op.kind==='ridges')traceRidges(ctx,op.source);
+  let path;
+  if(tile&&op.kind==='polygons'&&op.stroke&&op.source.chunk&&op.source.items.subarray&&op.source.items.length>128
+    &&!op.texture&&!op.holes&&!op.clip&&typeof Path2D!=='undefined'){
+   // A stroked ring needs its closing join. Bound closePath's work by
+   // appending short runs to one path, so overlaps still get one coat.
+   path=new Path2D();
+   const {items}=op.source;
+   for(let i=0;i<items.length;i+=64){
+    const part=new Path2D();
+    traceSource(part,{source:{...op.source,items:items.subarray(i,i+64)}},true);
+    path.addPath(part);
+   }
+  }else if(op.kind==='ridges')traceRidges(ctx,op.source);
   else{
    if(op.kind==='circles')op.minR=(op.minPx||0)/2/scale;
-   traceSource(ctx,op,op.kind==='polygons'||op.kind==='circles');
+   traceSource(ctx,op,(!tile||!!op.stroke)&&(op.kind==='polygons'||op.kind==='circles'));
   }
   if(op.holes?.length)traceSource(ctx,{source:{rings:op.holes}},true);
   if(op.clip){ctx.save();ctx.clip();}
@@ -574,13 +622,13 @@ export function drawOps(ctx,ops,{box,scale,style='plan'}){
     ctx.stroke();
    }else{ctx.fillStyle=pattern;ctx.fill();}
   }else{
-   if(op.fill){ctx.fillStyle=op.fill;ctx.fill(op.holes?.length?'evenodd':'nonzero');}
+   if(op.fill){ctx.fillStyle=op.fill;if(path)ctx.fill(path);else ctx.fill(op.holes?.length?'evenodd':'nonzero');}
    if(op.stroke){
     ctx.strokeStyle=op.stroke;
     ctx.lineWidth=Math.max(op.width||0,(op.minPx||0)/scale);
     ctx.lineCap=op.cap||'butt';
     ctx.lineJoin=op.cap==='round'||op.kind==='circles'?'round':'miter';
-    ctx.stroke();
+    if(path)ctx.stroke(path);else ctx.stroke();
    }
   }
   if(op.clip)ctx.restore();
