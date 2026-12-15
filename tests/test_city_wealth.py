@@ -85,7 +85,8 @@ out({wealth:!!made.header.plan.wealth,shanties:made.header.plan.shanties||0,
     assert result['style'] is None
     assert result['wealth'] is False
     assert result['shanties'] == 0
-    assert result['hash'] == '13b45f4b'
+    # CS-5 C2 removed the unrequested grid for seed 42. Wealth stays off.
+    assert result['hash'] == '65823408'
 
 def test_shanty_clusters_grow_with_the_town():
     result = run("""
@@ -110,5 +111,5 @@ for(const seed of [3,17,42,991,20260914]){
 out(rows);
 """)
     assert [(r['seed'], r['hash']) for r in result] == [
-        (3, '3d43ca19'), (17, 'bc5245e1'), (42, '4281a6bc'),
+        (3, '3d43ca19'), (17, 'bc5245e1'), (42, '3e6af08b'),
         (991, '4a02d2de'), (20260914, 'acbae23e')]
