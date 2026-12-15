@@ -117,6 +117,10 @@
             picture: services.importCandidatesDomain?.chosenPicture?.(seed) || '',
           }),
           copyText: text => navigator.clipboard.writeText(text),
+          shape: window.AtlasShapeEditor?.create({
+            state, save: actions.saveCandidateWorkspace,
+            inputs: candidate => actions.generationInputs({ candidate }),
+          }),
           view: services.candidateViewDomain,
           setStepStatus: (step, text) =>
             window.AtlasCreateWorkspaceController?.setStepStatus?.(step, text),

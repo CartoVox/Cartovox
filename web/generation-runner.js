@@ -908,11 +908,13 @@
         const overrideCount = Object.keys(overrides).length;
         const shape = imported?.interpretation?.shape;
         const candidate = shape ? null : context.chosenCandidate?.(seed) || null;
-        const restored = !candidate && !imported && !options.foundationHistoryId
+        const accepted = !imported && !options.foundationHistoryId
+          && context.acceptedShape?.(seed, preset, inputs, candidate);
+        const restored = !accepted && !candidate && !imported && !options.foundationHistoryId
           ? context.recipeCandidate?.(seed, preset, inputs) : null;
         const discoveryBox = node('collection-discover');
         const discovering = Boolean(discoveryBox?.checked && !imported
-          && !options.foundationHistoryId && !candidate && !restored);
+          && !options.foundationHistoryId && !candidate && !restored && !accepted);
         // Switching from Discover to an import, kept era or chosen candidate
         // must not randomize that foundation's seed or leave a rejected build.
         if (discoveryBox && !discovering) discoveryBox.checked = false;
@@ -941,7 +943,7 @@
         presentJob({ kind: 'generation', status: 'running' });
         // Start with the chosen candidate in the same projection as the
         // simulated frames that will replace it. Direct builds wait for relief.
-        if (candidate && !imported) openingCandidatePicture(version);
+        if (candidate && !imported && !accepted) openingCandidatePicture(version);
         if (elements.generationModal) {
           elements.generationModal.dataset.interactionState = 'loading';
         }
@@ -1001,6 +1003,7 @@
               ...(worldName ? { name: worldName } : {}),
               nation_brief: context.nationBriefPayload?.(),
               ...(candidate ? { candidate } : restored || {}),
+              ...(accepted ? { candidate_shape: accepted } : {}),
               ...homeFateField(),
             }),
           });

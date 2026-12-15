@@ -296,6 +296,7 @@
           searchResult: state.searchResult ? { ...searchRecord(state.searchResult),
             result_count: state.candidateWorlds?.length || 0 } : null,
           submittedBrief: state.createCandidateBrief || '',
+          shapes: state.candidateShapes || [],
           history: copy(history()),
           searchId: state.candidateSearchId || '',
           searchSerial: Number(state.candidateSearchSerial) || 0,
@@ -350,6 +351,8 @@
         try {
           const saved = JSON.parse(
             storage.getItem(CANDIDATE_WORKSPACE_STORE) || '{}');
+          state.candidateShapes = Array.isArray(saved.shapes)
+            ? saved.shapes.filter(row => typeof row?.key === 'string' && Array.isArray(row.draft?.operations)) : [];
           state.candidateWorlds = named(Array.isArray(saved.results)
             ? saved.results : [], index => `World ${String.fromCharCode(65 + (index % 26))}`);
           state.searchResult = saved.searchResult || null;

@@ -289,6 +289,17 @@ def _request(body):
             if _active != token:
                 raise Unavailable("stale")
 
+    try:
+        return _prepare_view(session, token, tag, source, spec, base, history, parsed, accepted, check)
+    except Unavailable as exc:
+        # A close that overtakes work already admitted is a successful
+        # cancellation. Stale opens and reads still fail at admission.
+        if str(exc) == "stale":
+            return {**tag, "cancelled": True}
+        raise
+
+
+def _prepare_view(session, token, tag, source, spec, base, history, parsed, accepted, check):
     with _serial, cancel_scope(check):
         check()
         with MEMORY_GATE.lock:

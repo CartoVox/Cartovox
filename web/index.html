@@ -869,6 +869,39 @@
          once it is done. Never modal and never in the way: close, Skip step
          and Show me at every step, and closing keeps the place for Help's
          Resume the tutorial. -->
+    <dialog id="candidate-shape" aria-labelledby="shape-title">
+      <header>
+        <button type="button" id="shape-back" class="btn btn-ghost btn-sm" data-i18n="← Back" title="← Back" data-i18n-attrs="title" >← Back</button>
+        <h2 id="shape-title" data-i18n="Shape the starting world">Shape the starting world</h2>
+        <button type="button" id="shape-skip" class="btn btn-ghost btn-sm" data-i18n="Skip step" title="Skip step" data-i18n-attrs="title" hidden>Skip step</button>
+        <button type="button" id="shape-independent" class="btn btn-ghost btn-sm" data-i18n="Close guide" title="Close guide" data-i18n-attrs="title" hidden>Close guide</button>
+        <button type="button" id="shape-close" class="btn btn-ghost btn-sm" data-i18n="Close" title="Close" data-i18n-attrs="title" autofocus>Close</button>
+      </header>
+      <div class="shape-tools">
+        <button type="button" id="shape-original" class="btn btn-ghost btn-sm" data-i18n="Original" title="Original" data-i18n-attrs="title" >Original</button>
+        <button type="button" id="shape-edited" class="btn btn-ghost btn-sm" data-i18n="Edited" title="Edited" data-i18n-attrs="title" >Edited</button>
+        <button type="button" id="shape-undo" class="btn btn-ghost btn-sm" data-i18n="Undo" title="Undo" data-i18n-attrs="title" >Undo</button>
+        <button type="button" id="shape-redo" class="btn btn-ghost btn-sm" data-i18n="Redo" title="Redo" data-i18n-attrs="title" >Redo</button>
+        <button type="button" id="shape-discard" class="btn btn-ghost btn-sm" data-i18n="Discard draft" title="Discard draft" data-i18n-attrs="title" >Discard draft</button>
+        <button type="button" id="shape-inspect" class="btn btn-ghost btn-sm" data-i18n="Details" title="Details" data-i18n-attrs="title" aria-controls="shape-panel" aria-expanded="true">Details</button>
+      </div>
+      <div class="shape-stage">
+        <div class="shape-viewport">
+          <canvas id="shape-map" tabindex="0" role="application" data-i18n-attrs="aria-label title"
+                  aria-label="Shape the ground" title="Shape the ground"></canvas>
+        </div>
+        <aside id="shape-panel">
+          <strong id="shape-label"></strong>
+          <div id="shape-size"></div>
+          <p data-i18n="Close keeps your draft. Only your chosen version goes to Build.">Close keeps your draft. Only your chosen version goes to Build.</p>
+        </aside>
+      </div>
+      <footer>
+        <span id="shape-status" role="status" aria-live="polite"></span>
+        <button type="button" id="shape-retry" class="btn btn-ghost btn-sm" data-i18n="Retry" title="Retry" data-i18n-attrs="title" hidden>Retry</button>
+        <button type="button" id="shape-accept" class="btn btn-ghost btn-sm" data-i18n="Use changes" title="Use changes" data-i18n-attrs="title" disabled>Use changes</button>
+      </footer>
+    </dialog>
     <aside id="guided-tutorial" class="guided-tutorial hidden"
            aria-labelledby="guided-tutorial-title" aria-hidden="true">
       <div class="guided-tutorial-head">
@@ -2593,6 +2626,7 @@
             <div class="create-stage-foot">
               <button type="button" id="btn-create-back-candidates" class="text-btn create-stage-back"
                       data-create-back data-i18n="← Back">← Back</button>
+              <button type="button" id="btn-candidate-shape" class="btn btn-ghost btn-sm" data-i18n="Shape" title="Shape the starting world" data-i18n-attrs="title" hidden>Shape</button>
               <button type="button" id="btn-create-to-choose" class="btn btn-primary candidate-continue"
                       data-create-go="build" data-i18n="Next: Build →">Next: Build →</button>
             </div>
@@ -2666,6 +2700,7 @@
                 <h3 id="create-choose-title" class="sr-only" data-i18n="Your seed">Your seed</h3>
                 <div class="create-choose-main">
                   <figure class="create-choose-map">
+                    <img id="shape-build-image" alt="" hidden>
                     <img id="create-choose-image" alt="" hidden>
                     <img id="create-choose-sharp" class="create-choose-sharp" alt="" hidden>
                     <figcaption id="create-choose-empty" class="create-choose-empty" data-i18n="Preview the seed to see its map">Preview the seed to see its map</figcaption>
@@ -3021,6 +3056,7 @@
             <div class="create-stage-foot create-build-foot">
               <button type="button" id="btn-create-back-build" class="text-btn create-stage-back"
                       data-create-back data-i18n="← Back">← Back</button>
+              <button type="button" id="btn-build-shape" class="btn btn-ghost btn-sm" data-i18n="Shape" title="Shape the starting world" data-i18n-attrs="title" hidden>Shape</button>
               <p id="create-build-status" class="create-actionbar-status" data-create-status="build"
                  role="status" aria-live="polite"></p>
               <button type="button" id="btn-create-build-generation" class="btn btn-ghost btn-sm"
@@ -14346,6 +14382,8 @@
   <script src="candidate-variations.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="candidate-workspace.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="candidate-results.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
+  <script src="candidate-shape.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
+  <script src="shape-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="candidate-choice.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="candidate-strait.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="candidate-view.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>

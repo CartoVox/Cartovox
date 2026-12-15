@@ -17,11 +17,12 @@
       const current = () => revision === body.revision && view === body.view;
       try {
         const response = await fetch('/api/preview/shape', {
-          method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
+          method: 'POST', keepalive: action === 'close', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
         });
         const answer = await response.json();
         if (!current()) return null;
         if (!response.ok) throw new Error(answer.error);
+        if (answer.cancelled) throw new Error(globalThis.AtlasInterfaceLanguage.t('Cannot apply this change. Check the map and try again.'));
         if (answer.session !== session || answer.revision !== revision || answer.view !== view
             || (action === 'read' && source !== answer.source)) return null;
         if (action === 'open') source = answer.source;

@@ -142,7 +142,7 @@ def test_cancel_in_flight_cannot_replace_newer_view(monkeypatch):
     finally:
         resume.set()
         thread.join(10)
-    assert answers[0].status == 409 and not shape._views
+    assert answers[0].status == 200 and answers[0].body["cancelled"] and not shape._views
     assert _call(first).status == 409
     assert shape.MEMORY_GATE.blocker("candidate_search") is None
 

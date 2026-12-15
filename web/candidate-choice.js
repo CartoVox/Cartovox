@@ -521,6 +521,7 @@
           look.hidden = kind !== 'candidate';
           if (world && look.dataset) look.dataset.seed = String(world.choice_id ?? world.seed);
         }
+        context.shape?.sync(kind, subject, seedValue());
         view?.syncChoose?.(kind, world);
         return kind;
       }
@@ -571,6 +572,7 @@
       function init() {
         if (initialized) return controller;
         initialized = true;
+        context.shape?.init();
         syncResponsivePanels();
         listen(win, 'resize', () => { syncResponsivePanels(); sync(); });
         const fold = node('btn-fold-candidate-results');
@@ -639,6 +641,7 @@
       }
 
       const controller = Object.freeze({
+        acceptedShape: (...args) => context.shape?.accepted(...args),
         init,
         dispose,
         select,
