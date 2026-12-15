@@ -204,6 +204,7 @@ window.AtlasSceneWorkspace = {init() {
   for (const [value, label, description] of primaryModes) {
     const button = document.createElement('button'); button.type = 'button';
     button.className = 'scene-tool-button'; button.dataset.sceneMode = value;
+    button.dataset.shortcutLabel = label;
     const hint = document.createElement('kbd');
     hint.setAttribute('aria-hidden', 'true');
     button.append(hint);

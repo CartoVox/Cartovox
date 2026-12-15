@@ -82,10 +82,12 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
       return {editable, rotatable: editable, select: () => command("select")};
     }, layers() {
       const list = node('render-drawing-layer');
-      const layers = globalThis.CartoVoxSceneStudio.payload().appearance?.object_layers || [];
+      const request = {command: 'layers', layers: []};
+      node('render-object-canvas').dispatchEvent(new CustomEvent('canvas-command', {detail: request}));
+      const layers = new Map(request.layers.map(layer => [layer.id, layer]));
       return [...list.options].map(option => {
-        const layer = layers.find(item => item.id === option.value);
-        return {id: option.value, name: layer?.name ?? option.textContent, visible: layer?.visible ?? true,
+        const layer = layers.get(option.value);
+        return {id: option.value, name: layer?.id === 'base' && layer.name === 'Base' ? t('Base') : layer?.name ?? option.textContent, visible: layer?.visible ?? true,
           toggle(visible) {
             const previous = list.value;
             function activate(id) {

@@ -30,13 +30,19 @@
   }
   // Editing controls shared by the two standalone pages.
   const t = key => root.AtlasInterfaceLanguage?.t(key) ?? key;
+  function translatedAttribute(element, name, key) {
+    element.setAttribute(name, t(key));
+    element.setAttribute('data-i18n-' + name, key);
+    const attributes = new Set((element.dataset.i18nAttrs || '').split(' ').filter(Boolean));
+    attributes.add(name);
+    element.dataset.i18nAttrs = [...attributes].join(' ');
+  }
   function minimap({host, adapter}, overview) {
     const map = document.createElement('button'), canvas = document.createElement('canvas');
     const frame = document.createElement('span');
     map.type = 'button';
     map.className = 'canvas-minimap';
-    map.title = t('Click to centre the view here');
-    map.setAttribute('aria-label', map.title);
+    for (const attr of ['title', 'aria-label']) translatedAttribute(map, attr, 'Click to centre the view here');
     map.hidden = true;
     map.append(canvas, frame);
     const place = overlay(host, map);
@@ -78,7 +84,7 @@
       const [x, y] = adapter.toScreen([l + (r-l)*u, top + (b-top)*v]);
       adapter.panBy(host.clientWidth/2 - x, host.clientHeight/2 - y);
     });
-    return active => { map.hidden = !active; refresh(); };
+    return active => { map.hidden = !active; map.style.visibility = 'hidden'; refresh(); };
   }
   // A viewport-sized plane follows native sheet scrolling without adding
   // scrollable area or participating in object picks.
@@ -158,13 +164,14 @@
     const launcher = document.createElement('button');
     launcher.type = 'button';
     launcher.className = 'canvas-options';
-    launcher.title = t('Show layers and canvas tools');
-    launcher.setAttribute('aria-label', t('Canvas tools'));
+    translatedAttribute(launcher, 'title', 'Show layers and canvas tools');
+    translatedAttribute(launcher, 'aria-label', 'Canvas tools');
     const panel = document.createElement('div');
     panel.className = 'canvas-options-panel';
     panel.popover = 'auto';
     launcher.popoverTargetElement = panel;
     const title = document.createElement('strong');
+    title.dataset.i18n = 'Drawing layers';
     title.textContent = t('Drawing layers');
     const list = document.createElement('div');
     panel.append(title, list);
@@ -173,14 +180,18 @@
       const box = document.createElement('input');
       box.type = 'checkbox';
       box.checked = active;
-      box.title = t(title);
+      translatedAttribute(box, 'title', title);
       box.addEventListener('change', () => change(box.checked));
-      label.append(box, document.createTextNode(name));
+      const caption = document.createElement('span');
+      if (parent !== list) caption.dataset.i18n = name;
+      caption.textContent = parent === list ? name : t(name);
+      label.append(box, caption);
       parent.append(label);
       return box;
     }
     panel.addEventListener('beforetoggle', event => {
       if (event.newState !== 'open') return;
+      panel.style.marginLeft = (rail.getBoundingClientRect().right + 8) + 'px';
       list.replaceChildren();
       for (const layer of layers()) {
         const box = toggle(list, layer.name, 'Show or hide this layer', layer.visible, layer.toggle);
@@ -196,13 +207,14 @@
       control.type = 'button';
       control.className = 'btn btn-ghost btn-sm';
       control.dataset.i18n = key;
-      control.title = control.textContent = t(key);
+      translatedAttribute(control, 'title', key);
+      control.textContent = t(key);
       control.addEventListener('click', action);
       return control;
     }
     if (!cityHelp) {
       help.className = 'canvas-shortcuts';
-      help.setAttribute('aria-label', t('Keyboard shortcuts'));
+      translatedAttribute(help, 'aria-label', 'Keyboard shortcuts');
       help.append(button('Close', () => help.close()), document.createElement('dl'));
       panel.after(help);
     }
@@ -217,18 +229,19 @@
     }
     if (!cityHelp) {
       for (const item of rail.querySelectorAll('[data-scene-mode]')) {
-        shortcut(item.querySelector('kbd').textContent, item.getAttribute('aria-label').split(':')[0]);
+        shortcut(item.querySelector('kbd').textContent, item.dataset.shortcutLabel);
       }
       shortcut('F', 'Fullscreen');
+      shortcut('L', 'Lighting');
       shortcut('?', 'Keyboard shortcuts');
     }
     shortcut('Shift + L', 'Show layers and canvas tools');
     const controls = document.createElement("div");
     title.before(controls);
-    const mini = toggle(controls, t("Minimap"), "Minimap", false, minimap(shell, overview));
+    const mini = toggle(controls, "Minimap", "Show the whole map in a corner and click it to move", false, minimap(shell, overview));
     shortcut("Shift + M", "Minimap");
-    const measure = toggle(controls, t("Rulers"), "Show coordinates along the edges and at the pointer", false, rulers(shell, overview));
-    shortcut("Shift + R", "Rulers");
+    const measure = toggle(controls, "Map rulers", "Show coordinates along the edges and at the pointer", false, rulers(shell, overview));
+    shortcut("Shift + R", "Map rulers");
     const {adapter} = shell;
     function zoomToSelection() {
       const box = adapter.selectionBox();
@@ -238,7 +251,7 @@
     const zoom = button('Zoom to selection', () => { panel.hidePopover(); zoomToSelection(); });
     panel.addEventListener('beforetoggle', () => {
       zoom.disabled = !adapter.selectionBox();
-      zoom.title = zoom.disabled ? t('Select an object to zoom in on it.') : t('Zoom to selection');
+      translatedAttribute(zoom, 'title', zoom.disabled ? 'Select an object to zoom in on it.' : 'Zoom to selection');
     });
     controls.append(button('Fit view', () => { panel.hidePopover(); adapter.fit(); }), zoom);
     shortcut('Shift + 1', 'Fit view');
@@ -249,7 +262,7 @@
     }
     shortcut('[ / ]', 'Rotate 15° or hold Shift for 1°');
     shortcut('← ↑ ↓ →', 'Move');
-    shortcut('Delete / ⌫', 'Delete');
+    shortcut('⌦ / ⌫', 'Delete');
     function editKey(event, key) {
       const actions = adapter.commands;
       if (event.ctrlKey || event.metaKey) {
@@ -276,7 +289,7 @@
     panel.prepend(button('Keyboard shortcuts', showHelp));
     launcher.setAttribute('aria-keyshortcuts', 'Shift+L');
     document.addEventListener('keydown', event => {
-      if (event.defaultPrevented || event.altKey || !shell.host.clientWidth ||
+      if (event.defaultPrevented || event.altKey || !shell.host.clientWidth || event.target.closest('.canvas-context') ||
           event.target.closest('input,textarea,select,[contenteditable="true"]') || document.querySelector('dialog[open]')) return;
       const key = event.key.toLowerCase();
       if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {

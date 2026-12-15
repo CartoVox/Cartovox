@@ -194,3 +194,49 @@ def test_context_menu_targets_hit_and_supports_keys(atlas_page, studio):
     assert panel.locator(':focus').get_attribute('data-canvas-action') == 'fit'
     page.keyboard.press('Escape')
     assert panel.is_hidden()
+
+
+@pytest.mark.parametrize('studio', ['city', 'scene'])
+def test_canvas_tools_and_shortcuts_fit_in_german(atlas_page, studio):
+    page = selected_item(atlas_page, studio)
+    page.evaluate("window.__atlasInterfaceLanguage.set('de')")
+    page.wait_for_function("document.documentElement.lang==='de'")
+    page.keyboard.press('Shift+m')
+    page.keyboard.press('Shift+r')
+    page.keyboard.press('Shift+l')
+    controls = page.locator('.canvas-options-panel')
+    assert controls.is_visible()
+    assert all(word in controls.inner_text() for word in ('Minikarte', 'Kartenlineale', 'Zeichenebenen'))
+    page.wait_for_function("document.querySelector('.canvas-minimap canvas').width !== 300", timeout=5000)
+    for panel in (controls, page.locator('#city-shortcuts' if studio == 'city' else '.canvas-shortcuts')):
+        assert panel.evaluate("p=>p.clientWidth > 0 && p.scrollWidth <= p.clientWidth + 1")
+        if panel is controls:
+            controls.locator('button').first.click()
+    assert 'Shift + F10' in panel.inner_text()
+    page.keyboard.press('Escape')
+    assert panel.is_hidden()
+
+
+def test_dragging_a_planned_wall_keeps_its_circuit_undoable(atlas_page):
+    page = city(atlas_page, 30000)
+    page.locator('body').press('w')
+    page.locator('#city-tool-options').get_by_role('button', name='Plan a circuit for me', exact=True).click()
+    page.wait_for_function(f'{INTENT}.walls.length === 1')
+    idle(page)
+    page.locator('body').press('v')
+    page.evaluate(f"{BUILDER}.editor.select({{kind:'walls',id:{INTENT}.walls[0].id}})")
+    from test_city_builder_flow import tiles_settled
+    tiles_settled(page)
+    handles = page.locator('[data-handle^="walls:"]')
+    assert 3 <= handles.count() < 100
+    # Some circuits extend beyond the viewport or under map furniture.
+    pick = handles.evaluate_all("""handles=>handles.findIndex(g=>{
+        const r=g.getBoundingClientRect();
+        return g.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    })""")
+    assert pick >= 0
+    drag(page, handles.nth(pick), 10, 8)
+    page.wait_for_function(f"Array.isArray({INTENT}.walls[0].circuit)", timeout=4500)
+    idle(page)
+    page.locator('#city-undo').click()
+    page.wait_for_function(f"{INTENT}.walls[0].circuit === 'auto'", timeout=4500)

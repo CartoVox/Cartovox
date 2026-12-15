@@ -7,14 +7,15 @@ const groups = {
   Water: ['banks', 'water', 'waterDetail', 'harbour'], Blocks: ['blocks', 'blockDetail', 'lots'],
   Streets: ['bridges', 'streetCasing', 'streets', 'streetDetail'], Contours: ['contours'],
   Shadows: ['shadows'], Buildings: ['buildings', 'roofs', 'roofDetail'],
-  Trees: ['trees'], Walls: ['walls'], Symbols: ['symbols']
+  Trees: ['trees'], Walls: ['walls'], Symbols: ['symbols'], Labels: ['labels']
 };
 
 export function cityLayers(pool, t) {
   const off = new Set();
   let filtered;
   function submit(action, payload, options) {
-    if (!off.size || action !== 'tile') return pool.submit(action, payload, options);
+    if (action === 'labels' && off.has('Labels')) return {promise: Promise.resolve({labels: []}), cancel() {}};
+    if (!off.size || (off.size === 1 && off.has('Labels')) || action !== 'tile') return pool.submit(action, payload, options);
     if (!filtered) {
       filtered = new WorkerPool(new URL('./city-layers-worker.js', import.meta.url), {size: 1, name: 'city-layers'});
       // Exactly the same snapshot as a replacement tile worker, including
@@ -37,8 +38,8 @@ export function cityLayers(pool, t) {
           if (visible) off.delete(key);
           else off.add(key);
           view.clearCache();
-          if (!off.size) { filtered?.terminate(); filtered = null; }
-          view.requestFrame();
+          if (!off.size || (off.size === 1 && off.has('Labels'))) { filtered?.terminate(); filtered = null; }
+          if (view.header) view.refresh(view.header);
           view.host.dispatchEvent(new Event('canvas-filter'));
         }
       }));

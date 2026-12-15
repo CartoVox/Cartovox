@@ -35,6 +35,7 @@ import {CityEditor,nextId,DISTRICT_TYPE,POPULATION_PRESETS,POPULATION_MAX,popula
  terrainEditAt,movedTerrainEdit,WATER_OPS} from './city-editor.js';
 import {CITY_STYLES,CITY_STYLE_IDS} from './cartovox-city-styles.js';
 import {cityLayers} from './city-layers-panel.js';
+import {resolveEras} from './cartovox-city-footprint.js';
 import {cityOverview} from './city-minimap.js';
 import {CityOverlay,vertexEdit,authorCommands} from './city-tools-overlay.js';
 import {createDistrictTool} from './city-tools-district.js';
@@ -402,7 +403,16 @@ const settings={districtType:'docks',pattern:null,density:null,era:'',districtMo
  contourLevel:20,heightmapLow:0,heightmapHigh:200,fillMode:'sea',fillLevel:null,fillKind:{sea:'sea',flood:'lake'}};
 const toolContext={t,editor,overlay,view,settings,number,
  say:status,
- run:(command,label)=>runCommand(command,label),
+ run(command,label){
+  // The planner resolves automatic circuits by era id. Blank means the
+  // current footprint, including when the town uses implicit growth eras.
+  if(command.collection==='walls'&&command.item?.circuit==='auto'&&!command.item.era){
+   const h=editor.doc.header;
+   const era=resolveEras(h.intent?.eras,h.recipe.settlement.population).at(-1).id;
+   command={...command,item:{...command.item,era}};
+  }
+  return runCommand(command,label);
+ },
  refreshOptions:()=>renderOptions(),
  redraw:()=>overlay.draw(),
  ground:groundField,
@@ -589,7 +599,7 @@ view.input.adapter.hit=async(x,y,{reachPx})=>{
  }
  let feature;
  try{
-  feature=await tiles.run('pick',{point,reach:Math.max(1,reachPx*view.mpp)},{priority:1});
+  feature=await view.pool.run('pick',{point,reach:Math.max(1,reachPx*view.mpp)},{priority:1});
  }catch(error){
   if(!error.cancelled)view.dispatchEvent(new CustomEvent('error',{detail:error}));
   return null;
@@ -656,9 +666,10 @@ overlay.addEventListener('moved',({detail:{target,from,to}})=>{
   return;
  }
  const [collection,id,index]=target.handle.split(':');
- const command=vertexEdit(editor.doc.header,collection,id,+index,to);
+ const command=vertexEdit(editor.doc.header,collection,id,+index,to,view.mpp);
  if(command)runCommand(command,t('Move a point')).then(result=>{
   if(result&&collection==='planned')editor.select({kind:'districts',id});
+  else if(result&&collection==='walls')editor.select({kind:'walls',id});
   else if(!result)overlay.draw();
  });
 });

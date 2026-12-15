@@ -3836,6 +3836,10 @@
     let clipboard = [], pasteCount = 0;
     function deskCommand(event) {
       const {command, args} = event.detail;
+      if (command === 'layers') {
+        event.detail.layers = drawingLayers().map(({id, name, visible}) => ({id, name, visible}));
+        return;
+      }
       if (!studio.appearance || drag || transformDrag || stylePreview || drawing || roomDrag || referenceAlignment) return;
       if (command === "select" || command === "editable") {
         const item = objects().find(row => row.id === args[0]);
