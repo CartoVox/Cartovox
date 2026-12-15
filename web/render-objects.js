@@ -42,6 +42,8 @@
   /* Above this many drawable objects the canvas draws only around the view;
      at or below it, the whole sheet, as it always has. */
   const CULL_FROM = 1000;
+  // Two successive selections of this size still fit one 32-change patch.
+  const LIVE_SELECTION = 16;
   const drawings = new WeakMap();
   const currentSheet = () => drawings.get(globalThis.document?.getElementById('render-object-canvas'));
   // Read-only probes for journeys. Coordinates are SVG sheet units, in
@@ -1292,7 +1294,7 @@
       // members in paint order on their tiles until a real move starts.
       // A single path draws their frames without hundreds of masks and
       // images in the live DOM. The active item's handles stay editable.
-      const grouped = selection.size > 16 && liftedSelection !== selection.version;
+      const grouped = selection.size > LIVE_SELECTION && liftedSelection !== selection.version;
       const liveStamp = id => fresh.has(id) || (grouped ? id === selected : selection.has(id));
       const outlines = [];
       function rasterLayer() {
@@ -2430,9 +2432,6 @@
       lights.forEach((item, index) => {
         const option = list.options[index] || list.appendChild(doc.createElement('option'));
         const reach = radiusInScene(item.radius), text = reach ? `${item.name} · ${reach}` : item.name;
-        const state = optionState.get(option), tick = selection.has(item.id);
-        if (state?.item === item && state.tick === tick && state.context === context) return;
-        optionState.set(option, {item, tick, context});
         if (option.value !== item.id) option.value = item.id;
         if (option.textContent !== text) option.textContent = text;
       });
@@ -2929,7 +2928,10 @@
     }
     function nudge(dx, dy) {
       if (!selection.size || blocked()) return;
-      if (selection.size > 16) liftedSelection = selection.version;
+      // Keep bulk keyboard moves on the coalesced tile path. The active
+      // stamp and every selection frame follow each individual keypress.
+      // Lifting the whole group here would force a full-sheet raster on
+      // the first repeat, while the pointer path needs it only on drag.
       const offset = (value, step) => Math.round(clamp(value + step, 0, 100) * 1e4) / 1e4;
       if (canTranslate()) {
         translateRows(o => ({...o, x:offset(o.x, dx), y:offset(o.y, dy)}), 'move selection');
@@ -4317,7 +4319,7 @@
       if (!drag || drag.id !== event.pointerId) return;
       if (!drag.before) {
         drag.before = snapshot();
-        if (picks && selection.size > 16 && liftedSelection !== selection.version && drag.vertex === null) {
+        if (picks && selection.size > LIVE_SELECTION && liftedSelection !== selection.version && drag.vertex === null) {
           liftedSelection = selection.version;
           draw();
         }
@@ -4680,9 +4682,10 @@
       if (STAIR_KINDS.includes(item.kind) && node('render-object-stair_to')) value.stair_to = node('render-object-stair_to').value;
       try {
         const clean = validate([value], studio.catalog, assets())[0];
-        if (canTranslate() && selection.size === 1 && selection.has(item.id)
+        if (canTranslate() && selection.has(item.id)
             && historyTools().same({...item, x:clean.x, y:clean.y}, clean)) {
-          translateRows(() => clean, 'edit artwork properties');
+          // Apply edits the active stamp only, even inside a group.
+          translateRows(row => row === item ? clean : row, 'edit artwork properties');
           return;
         }
         const previous = item.stair_to;

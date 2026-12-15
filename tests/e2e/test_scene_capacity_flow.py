@@ -275,6 +275,19 @@ def test_box_selection_selects_what_it_meets_and_escape_cancels(atlas_page, tmp_
     # A click on empty paper changes nothing.
     page.mouse.click(*corner)
     assert page.locator('#render-object-count').inner_text() == count
+    # Every chosen stamp moves with a bulk nudge. The live selection
+    # follows the keys while the underlying tiles coalesce the repeats.
+    positions = "CartoVoxSceneStudio.payload().appearance.objects.map(o => [o.id, o.x])"
+    before = dict(page.evaluate(positions))
+    canvas.press('ArrowRight')
+    canvas.press('ArrowRight')
+    page.wait_for_selector('#render-object-canvas[data-tile-state=ready]')
+    after = dict(page.evaluate(positions))
+    assert {key for key in before if before[key] != after[key]} == chosen
+    for _ in range(2):
+        page.locator('#btn-object-undo').evaluate('button => button.click()')
+    page.wait_for_selector('#render-object-canvas[data-tile-state=ready]')
+    assert dict(page.evaluate(positions)) == before
 
 
 @pytest.mark.viewports('desktop', 'minimum', reason='static stamps and their live handles share the sheet at both sizes')
