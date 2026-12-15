@@ -52,7 +52,9 @@ def check_panel(page, panel, dock):
 
 
 @pytest.mark.viewports('desktop', reason='each case sets a concrete window including docked and landscape')
-@pytest.mark.parametrize('width,height', [(1440, 900), (1280, 800), (960, 640), (390, 844), (844, 390)])
+# CartoVox is desktop-only with a 960x640 minimum (owner, 9 Dec); the dock
+# menu (DK1/DK2, 14 Dec) is checked at the supported sizes.
+@pytest.mark.parametrize('width,height', [(1440, 900), (1280, 800), (960, 640)])
 def test_dock_world_workbenches(atlas_page, width, height):
     page = atlas_page.page
     page.set_viewport_size({'width': width, 'height': height})
