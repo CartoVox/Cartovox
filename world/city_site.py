@@ -200,20 +200,43 @@ def _remap(values: np.ndarray, rows: np.ndarray, cols: np.ndarray) -> np.ndarray
     In full precision: OpenCV's remap steps its weights in 32nds of a cell, which on
     a 40 km world cell is a staircase of 1,250 m treads.
     """
-    v = np.asarray(values, dtype=np.float32)
-    if v.shape[0] < 2 or v.shape[1] < 2:
-        v = np.pad(v, ((0, max(0, 2 - v.shape[0])), (0, max(0, 2 - v.shape[1]))), mode='edge')
-    h, w = v.shape
-    r = np.clip(np.asarray(rows, dtype=np.float32), 0, h - 1)
-    c = np.clip(np.asarray(cols, dtype=np.float32), 0, w - 1)
-    r0 = np.minimum(r.astype(np.int64), h - 2)
-    c0 = np.minimum(c.astype(np.int64), w - 2)
-    fr, fc = r - r0, c - c0
-    flat = v.ravel()
-    i = r0 * w + c0
-    top = flat[i] * (1 - fc) + flat[i + 1] * fc
-    bottom = flat[i + w] * (1 - fc) + flat[i + w + 1] * fc
-    return (top * (1 - fr) + bottom * fr).astype(np.float32)
+    return _remap_many((values,), rows, cols)[0]
+
+
+def _remap_many(fields: Sequence[np.ndarray], rows: np.ndarray, cols: np.ndarray) -> List[np.ndarray]:
+    """Sample co-registered fields using the same bilinear weights.
+
+    Work in strips so the four neighbours and double-precision fractions
+    stay small even at the largest sheet size. Keep the arithmetic order of
+    the original single-field interpolation, including its float32 inputs.
+    """
+    h, w = fields[0].shape
+    sources = []
+    for field in fields:
+        v = np.asarray(field, dtype=np.float32)
+        if h < 2 or w < 2:
+            v = np.pad(v, ((0, max(0, 2 - h)), (0, max(0, 2 - w))), mode='edge')
+        sources.append(v.ravel())
+    h, w = max(h, 2), max(w, 2)
+    rows, cols = np.broadcast_arrays(rows, cols)
+    outputs = [np.empty(rows.shape, dtype=np.float32) for _ in fields]
+    rr, cc = rows.ravel(), cols.ravel()
+    strip = 16384
+    for start in range(0, rr.size, strip):
+        part = slice(start, start + strip)
+        r = np.clip(rr[part].astype(np.float32, copy=False), 0, h - 1)
+        c = np.clip(cc[part].astype(np.float32, copy=False), 0, w - 1)
+        r0 = np.minimum(r.astype(np.int64), h - 2)
+        c0 = np.minimum(c.astype(np.int64), w - 2)
+        fr, fc = r - r0, c - c0
+        left, upper = 1 - fc, 1 - fr
+        i = r0 * w + c0
+        right, down, corner = i + 1, i + w, i + w + 1
+        for flat, output in zip(sources, outputs):
+            top = flat[i] * left + flat[right] * fc
+            bottom = flat[down] * left + flat[corner] * fc
+            output.ravel()[part] = top * upper + bottom * fr
+    return outputs
 
 
 def _smooth_ring(ring: np.ndarray, sigma: float = .6, spacing: float = .2) -> np.ndarray:
@@ -1012,10 +1035,9 @@ def build_field(grid: CityGrid, layers: Sequence[Layer], *, seed: int,
     for layer in layers:
         r_l, c_l = layer.locate(lat_l, lon_l)
         rows, cols = grid.spread(np.asarray(r_l, dtype=np.float64)), grid.spread(np.asarray(c_l, dtype=np.float64))
-        h = _remap(layer.elevation, rows, cols)
-        s_ref = s = _remap(layer.sea, rows, cols)
-        lk_ref = lk = _remap(layer.lake, rows, cols)
-        sl = _remap(layer.salt, rows, cols)
+        h, s_ref, lk_ref, sl, coverage = _remap_many(
+            (layer.elevation, layer.sea, layer.lake, layer.salt, layer.known), rows, cols)
+        s, lk = s_ref, lk_ref
         if layer.cell_m >= SMOOTH_SHORE_CELLS * grid.cell and side * grid.cell >= 1.5 * layer.cell_m:
             # A source whose cells are wide on the sheet and more than one across it: its
             # shore drawn as a curve, not as the staircase of its cells.
@@ -1026,7 +1048,7 @@ def build_field(grid: CityGrid, layers: Sequence[Layer], *, seed: int,
             if layer.salt.any():
                 smooth_salt = _smooth_water(layer.salt, rows, cols)
                 sl = sl if smooth_salt is None else smooth_salt
-        known = _remap(layer.known, rows, cols) > .999
+        known = coverage > .999
         inside = (rows > -.5) & (rows < layer.elevation.shape[0] - .5) & (cols > -.5) & (cols < layer.elevation.shape[1] - .5)
         known &= inside
         if not known.any():

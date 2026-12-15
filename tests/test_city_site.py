@@ -387,3 +387,16 @@ def test_a_salt_pan_is_a_salt_flat_and_a_salt_pan_lake_is_one_too():
     again = cs.build_field(grid, [world, fine], seed=7, salt_lakes=True)
     assert 'lake' not in [b['kind'] for b in again['water']]
     assert sum(b['kind'] == 'salt' for b in again['water']) >= 2
+
+
+def test_shared_sampling_strips_match_full_bilinear_weights_at_the_edges():
+    rng = np.random.default_rng(518)
+    rows, cols = rng.uniform(-2, 13, (2, 191, 159))
+    fields = [rng.normal(size=(9, 11)).astype('f4'), rng.random((9, 11)) > .5]
+    r, c = rows.astype('f4').clip(0, 8), cols.astype('f4').clip(0, 10)
+    y, x = r.astype('int64').clip(0, 7), c.astype('int64').clip(0, 9)
+    dy, dx = r - y, c - x
+    for src, sampled in zip(fields, cs._remap_many(fields, rows, cols)):
+        top = src[y, x] * (1 - dx) + src[y, x + 1] * dx
+        bottom = src[y + 1, x] * (1 - dx) + src[y + 1, x + 1] * dx
+        np.testing.assert_array_equal(sampled, (top * (1 - dy) + bottom * dy).astype('f4'))
