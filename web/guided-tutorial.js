@@ -998,11 +998,16 @@
         const menus = [...(doc.querySelectorAll?.(
           '#map-tools-menu[open] > :not(summary), #export-dropdown-menu:not(.hidden)') || [])]
           .map(menu => menu.getBoundingClientRect());
+        // A guide launched on the spread must leave both Shape and the
+        // direct route to Build reachable, including the footer's Back.
+        const foot = query('#tab-explorer.active .create-stage:not([hidden]) > .create-stage-foot:has(#btn-candidate-shape:not([hidden]), #btn-build-shape:not([hidden]))');
+        const footer = foot?.getBoundingClientRect?.();
+        if (footer?.width) menus.push(footer);
         const viewport = { width: win.innerWidth || 1280, height: win.innerHeight || 800 };
         if (!placement || !rect || (!rect.width && !rect.height)) {
           // Nothing outlined: the step's own corner, else the first corner
           // clear of the map dock, whose Tools button the bottom-right covered.
-          card.dataset.corner = (!finished && step()?.corner?.(probe))
+          card.dataset.corner = (!footer?.width && !finished && step()?.corner?.(probe))
             || (placement ? placement.bestCorner({ width: box.width, height: box.height }, [dock, ...menus], viewport, inset).corner
               : 'bottom-right');
           card.classList.remove('is-stood-aside');

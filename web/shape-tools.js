@@ -19,6 +19,7 @@
 
   function create(s, {el, t, edit}) {
     const canvas = el('map'), map = root.AtlasShapeMap.create(canvas);
+    el('join').checked = false;
     const list = el('list'), selected = new Map(), ctx = map.ctx;
     const number = name => Number(el(name).value);
     const read = (a,b) => [number(a), number(b)];
@@ -38,9 +39,18 @@
     const request = () => {
       if (!raf && !disposed) raf = requestAnimationFrame(() => { raf=0; draw(); });
     };
-    const observer = new ResizeObserver(request);
-    observer.observe(canvas);
+    on(root,'resize',request);
+    click('inspect',request);
     const key = () => root.crypto.randomUUID();
+    const brush = root.AtlasShapeBrush.create({s, el, t, map, edit, on, click,
+      micro, degrees, read, write, number, request, key, arrows, nudge});
+    on(el('tool'),'change',() => {
+      pan = false;
+      cancel();
+      brush.reset();
+      sync();
+      canvas.focus();
+    });
     const transaction = (kind='move') => {
       const op = {id:key(),kind,targets:[...selected.keys()]};
       if (kind !== 'delete') Object.assign(op, {pivot:micro(pivot()),destination:micro(destination()),
@@ -67,11 +77,15 @@
     }
     function sync() {
       const off = !available();
+      el('tool').disabled = off;
+      el('transform').hidden = brush.active;
+      brush.sync(off);
       list.disabled = off;
       el('prev').disabled = off || !page?.offset;
       el('next').disabled = off || !page || page.offset+page.parts.length >= page.total;
       el('fields').disabled = off || !selected.size;
-      el('centre').disabled = !selected.size || off;
+      el('selection').hidden = off;
+      el('centre').disabled = !selected.size || off || brush.active;
       el('globe').setAttribute('aria-pressed',String(map.globe));
       el('pan').setAttribute('aria-pressed',String(pan));
       request();
@@ -92,11 +106,59 @@
       for (const part of selected.values()) sample.push(unit(anchor(part)));
     }
 
+    // At deep zoom reveal native cell colours. Keep only tiles in view
+    // and use the overview underneath while a request is in flight.
+    const tiles = new Map();
+    function detail() {
+      const {width:w,height:h} = s.view.frame;
+      if (s.busy || map.globe || w <= s.image.width || map.zoom < 2) return;
+      const dx = map.scale*2/w, dy = map.scale/h;
+      const [lon,lat] = map.centre;
+      const left = canvas.width/2 - (lon+180)*map.scale/180;
+      const top = canvas.height/2 - (90-lat)*map.scale/180;
+      const visible = new Set();
+      if (canvas.width/dx > 600 || canvas.height/dy > 600) return;
+      for (let y=0; y<h; y+=256) {
+        const row=top+y*dy;
+        if (row > canvas.height || row+256*dy < 0) continue;
+        for (let x=0; x<w; x+=256) {
+          const box=[x,y,Math.min(256,w-x),Math.min(256,h-y)];
+          const id=x+y*w;
+          for (const sheet of [-1,0,1]) {
+            const col=left+(x+sheet*w)*dx;
+            if (col > canvas.width || col+box[2]*dx < 0) continue;
+            visible.add(id);
+            const image=tiles.get(id);
+            if (!image) {
+              const tile = new Image();
+              tiles.set(id,tile);
+              s.client.read({tile:box,limit:1}).then(answer=>{
+                if (answer && !disposed && tiles.get(id)===tile) {
+                  tile.onload = request;
+                  tile.src = answer.tile.picture;
+                }
+              }).catch(()=>tiles.delete(id));
+            } else if (image.naturalWidth) {
+              ctx.imageSmoothingEnabled = false;
+              ctx.drawImage(image,Math.round(col),Math.round(row),
+                Math.round(col+box[2]*dx)-Math.round(col),Math.round(row+box[3]*dy)-Math.round(row));
+            }
+          }
+        }
+      }
+      for (const id of tiles.keys()) if (!visible.has(id)) tiles.delete(id);
+    }
+
     function draw() {
       if (!s.image?.naturalWidth || disposed) return;
       map.draw(s.image);
+      if (!s.original && s.view) detail();
       if (s.original) {
         el('selection').textContent = '';
+        return;
+      }
+      if (brush.active) {
+        brush.draw();
         return;
       }
       if (!selected.size) return;
@@ -121,14 +183,18 @@
       }
       const dot = unit(pivot()).reduce((a,n,i)=>a+n*unit(destination())[i],0);
       const km = Math.round(Math.acos(Math.max(-1,Math.min(1,dot)))*s.view.frame.radius_km);
+      const a = pivot(), b = destination();
+      const diff = (b[0]-a[0])*rad;
+      const bearing = Math.atan2(Math.sin(diff)*Math.cos(b[1]*rad),
+        Math.cos(a[1]*rad)*Math.sin(b[1]*rad)-Math.sin(a[1]*rad)*Math.cos(b[1]*rad)*Math.cos(diff));
       const area = Math.round([...selected.values()].reduce((a,p)=>a+p.area_km2,0));
-      el('selection').textContent = selected.size+' · '+area.toLocaleString()+' km² · '+km+' km';
+      el('selection').textContent = selected.size+' · '+area.toLocaleString(document.documentElement.lang)+' km² · '+km+' km · '+(Math.round(bearing/rad)+360)%360+'°';
     }
 
     function showPage(answer) {
       page = answer;
       list.replaceChildren(...page.parts.map(p => new Option(
-        '#'+p.label+' · '+p.cells+' · '+Math.round(p.area_km2).toLocaleString()+' km²', p.id)));
+        '#'+p.label+' · '+p.cells+' · '+Math.round(p.area_km2).toLocaleString(document.documentElement.lang)+' km²', p.id)));
       list.value = first()?.id || '';
       sync();
     }
@@ -154,7 +220,9 @@
     }
     function changed(view) {
       ++ticket;
+      tiles.clear();
       drag = labels = null;
+      brush.reset();
       const ids = [...selected.keys()];
       selected.clear();
       const report = view.reports.at(-1);
@@ -222,10 +290,15 @@
       canvas.setPointerCapture(e.pointerId);
       const stroke = drag = {id:e.pointerId,p,centre:map.centre,x:e.clientX,y:e.clientY,pan:pan||s.original};
       if (stroke.pan) return;
+      if (brush.active) {
+        stroke.paint = true;
+        brush.start(p);
+        return;
+      }
       query({hit:cell(p),limit:1},answer=>{
         if (stroke.cancelled) return;
         if (!selected.has(answer.hit?.id) || e.shiftKey) select(answer.hit,e.shiftKey);
-        if (answer.hit && !page.parts.some(part => part.id === answer.hit.id)) {
+        if (answer.hit && !stroke.end && !page.parts.some(part => part.id === answer.hit.id)) {
           query({offset:Math.floor((answer.hit.label-1)/64)*64},showPage);
         }
         list.value=answer.hit?.id || '';
@@ -242,7 +315,11 @@
     function motion(e) {
       if (!drag || drag.id!==e.pointerId) return;
       const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
-      if (drag.pan) {
+      if (drag.paint) {
+        const p = pointer(e);
+        if (p) brush.point(p);
+        if (drag.done) brush.finish();
+      } else if (drag.pan) {
         map.centreOn([drag.centre[0]-dx*180/map.scale,drag.centre[1]+dy*180/map.scale]);
         request();
       } else if (Math.hypot(dx,dy)>3 && pointer(e)) {
@@ -259,6 +336,10 @@
       }
     });
     function cancel() {
+      if (brush.cancel()) {
+        drag = null;
+        return true;
+      }
       if (!drag) return false;
       drag.cancelled=true;
       drag=null;
@@ -272,6 +353,8 @@
       if (mod && k.toLowerCase()==='z') el(e.shiftKey?'redo':'undo').click();
       else if (k in arrows && pan) {
         map.centreOn(nudge(map.centre,arrows[k],10/map.zoom));
+      } else if (available() && brush.active) {
+        if (!brush.keyboard(e)) return;
       } else if (!available() || !selected.size) return;
       else if (mod && k.toLowerCase()==='d') apply('duplicate');
       else if (k==='Delete') apply('delete');
@@ -291,7 +374,6 @@
     });
     return {sync, changed, draw:request, cancel, destroy(){
       disposed=true;
-      observer.disconnect();
       events.abort();
       cancelAnimationFrame(raf);
     }};

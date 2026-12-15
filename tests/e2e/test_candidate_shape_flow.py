@@ -39,7 +39,7 @@ def _draft(page):
     return page.evaluate("state.candidateShapes.at(-1)?.draft?.operations || []")
 
 
-def test_transform_draft_and_chosen_version_survive_reload(atlas_page, candidate_grid):
+def test_transform_draft_and_chosen_version_survive_reload(atlas_page, candidate_grid, small_grid):
     page, _ = candidate_grid
     choose_fourth(page)
     opener = page.locator('#btn-candidate-shape')
@@ -138,3 +138,118 @@ def test_moving_a_single_cell_survives_build_and_reopen(atlas_page, atlas_server
     saved = json.loads((folder / 'candidate_shape.json').read_text())
     assert saved['shape'] == shape
     assert saved['result']['protected_cells'] and not saved['result']['lost_cells']
+
+
+def test_single_stroke_wraps_and_the_passage_uses_edited_water(atlas_page, candidate_grid, small_grid):
+    page, _ = candidate_grid
+    choose_fourth(page)
+    page.locator('#btn-candidate-shape').click()
+    _ready(page)
+    canvas = page.locator('#shape-map')
+    page.locator('#shape-tool').select_option('add')
+    box = canvas.bounding_box()
+    x, y = box['x']+box['width']/2, box['y']+box['height']/2
+    page.mouse.move(x-55, y)
+    page.mouse.down()
+    page.mouse.move(x+55, y, steps=15)
+    page.mouse.up()
+    _ready(page)
+    stroke, = _draft(page)
+    assert stroke['kind'] == 'add' and len(stroke['points']) >= 3
+    page.locator('#shape-tool').select_option('erase')
+    for lon in [174, -174]:
+        page.locator('#shape-x').fill(str(lon))
+        page.locator('#shape-y').fill('0')
+        page.locator('#shape-point').click()
+    canvas.focus()
+    canvas.press('Enter')
+    _ready(page)
+    assert _draft(page)[1]['points'] == [[174000000, 0], [-174000000, 0]]
+    canvas.press('ControlOrMeta+z')
+    _ready(page)
+    assert _draft(page) == [stroke]
+    canvas.press('ControlOrMeta+Shift+z')
+    _ready(page)
+    for lat in [-24, 24]:
+        page.locator('#shape-x').fill('0')
+        page.locator('#shape-y').fill(str(lat))
+        page.locator('#shape-point').click()
+    page.locator('#shape-finish').click()
+    _ready(page)
+    assert len(_draft(page)) == 3
+    page.locator('#shape-accept').click()
+    expect(page.locator('#shape-build-image')).to_be_visible()
+    page.locator('#btn-inspect-candidate-strait').click(timeout=60000)
+    bounds = page.locator('#candidate-strait-map').bounding_box()
+    page.mouse.move(bounds['x']+.47*bounds['width'], bounds['y']+.43*bounds['height'])
+    page.mouse.down()
+    page.mouse.move(bounds['x']+.53*bounds['width'], bounds['y']+.57*bounds['height'])
+    page.mouse.up()
+    with page.expect_response('**/api/preview/strait', timeout=60000) as answer:
+        page.locator('#candidate-strait-compare').click()
+    assert answer.value.ok
+    assert len(answer.value.request.post_data_json['candidate_shape']['operations']) == 3
+    native = answer.value.json()['build']
+    assert native['resolution'] == [180, 90]
+    assert native['water']['north_south']
+
+
+@pytest.mark.viewports('minimum', reason='Fit both tool sets in translated desktop controls')
+def test_shape_controls_fit_languages_and_do_not_trap_the_guide(atlas_page, candidate_grid, small_grid):
+    page, _ = candidate_grid
+    choose_fourth(page)
+    page.locator('.header-actions [data-open-manual]').click()
+    page.locator('#manual-modal [data-start-tutorial="first-world"]').click()
+    page.locator('#btn-candidate-shape').click()
+    _ready(page)
+    page.locator('#shape-independent').click()
+    expect(page.locator('#guided-tutorial')).to_be_hidden()
+    expect(page.locator('#candidate-shape')).to_be_visible()
+    page.locator('#shape-close').click()
+    for language in ('de', 'pl', 'es', 'pt', 'fr', 'en'):
+        atlas_page.set_theme('light' if language in ('pl', 'es', 'en') else 'dark')
+        page.locator('[data-app-settings-launcher]:visible').click()
+        page.locator('#interface-language').select_option(language)
+        page.wait_for_function('lang => document.documentElement.lang === lang', arg=language)
+        page.locator('[data-app-settings-close]').click()
+        page.locator('#btn-candidate-shape').click()
+        _ready(page)
+        for mode in ('move', 'erase'):
+            page.locator('#shape-tool').select_option(mode)
+            assert page.locator('#candidate-shape').evaluate("""el => {
+                const panel = el.querySelector('aside'), map = el.querySelector('canvas');
+                return el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight
+                  && panel.scrollWidth <= panel.clientWidth+1 && map.clientHeight > 150
+                  && [...el.querySelectorAll('button')].every(b => !b.offsetWidth ||
+                     b.scrollWidth <= b.clientWidth+1);
+            }"""), (language, mode)
+        page.locator('#shape-close').click()
+
+
+def test_numeric_copy_and_delete_are_separate_reversible_changes(candidate_grid, small_grid):
+    page, _ = candidate_grid
+    choose_fourth(page)
+    page.locator('#btn-candidate-shape').click()
+    _ready(page)
+    page.locator('#shape-list').select_option(index=0)
+    page.locator('#shape-join').check()
+    page.locator('#shape-scale').fill('72')
+    page.locator('#shape-lon').fill('77')
+    page.locator('#shape-turn').fill('10')
+    page.locator('#shape-copy').click()
+    _ready(page)
+    copy, = _draft(page)
+    assert copy['kind'] == 'duplicate' and copy['scale_ppm'] == 720000
+    assert copy['destination'][0] == 77000000
+    page.locator('#shape-list').select_option(index=0)
+    page.locator('#shape-map').press('Delete')
+    _ready(page)
+    assert _draft(page)[1]['kind'] == 'delete'
+    page.locator('#shape-undo').click()
+    _ready(page)
+    assert _draft(page) == [copy]
+    page.locator('#shape-globe').click()
+    expect(page.locator('#shape-globe')).to_have_attribute('aria-pressed', 'true')
+    page.locator('#shape-inspect').click()
+    expect(page.locator('#shape-panel')).to_be_hidden()
+    page.locator('#shape-close').click()

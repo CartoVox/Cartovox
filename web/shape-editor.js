@@ -94,7 +94,7 @@
       root.removeEventListener('pagehide', s.exit);
       s.tools?.destroy();
       s.client.close().catch(() => {});
-      dialog.close();
+      if (dialog.open) dialog.close();
       sync();
       if (direction === 'build' && s.fromGrid) node('btn-create-to-choose').click();
       else if (direction === 'back' && !s.fromGrid && kind === 'candidate') node('create-step-candidates').click();
@@ -115,11 +115,12 @@
       el('accept').textContent = s.original || !s.view?.candidate_shape ? t('Use original') : t('Use changes');
       el('undo').disabled = !ready || s.original || !s.ops.length;
       el('redo').disabled = !ready || s.original || !s.redo.length;
-      el('original').disabled = !s.base || s.busy;
-      el('edited').disabled = !ready;
-      el('original').setAttribute('aria-pressed', String(s.original));
-      el('edited').setAttribute('aria-pressed', String(!s.original));
-      el('discard').disabled = !s.base || s.busy;
+      const original = s.original || !s.ops.length;
+      el('original').disabled = !s.base || s.busy || !s.ops.length;
+      el('edited').disabled = !ready || !s.ops.length;
+      el('original').setAttribute('aria-pressed', String(original));
+      el('edited').setAttribute('aria-pressed', String(!original));
+      el('discard').disabled = !s.base || s.busy || (!s.ops.length && !s.redo.length && !s.row.accepted);
       el('label').textContent = s.original || !s.ops.length ? t('Original') : t('Edited');
       s.tools?.sync();
     }
@@ -178,12 +179,27 @@
         }
         el('size').textContent = view.frame.width + ' × ' + view.frame.height;
         el('status').textContent = t('Landmasses: {count}', {count: view.total});
+        const coast = view.reports.at(-1);
+        if (coast?.core_cells) {
+          el('status').textContent = t('Changed cells: {changed} · Ocean: {sea} · Inland sea: {inland} · Hollows: {dry}', {
+            changed:coast.changed_cells, sea:coast.ocean_cells, inland:coast.inland_sea_cells, dry:coast.hollow_cells,
+          });
+        }
         if (rematch) el('status').textContent = t('Review the matched pieces at this size before accepting.');
         if (action !== 'restore') persist(s);
         s.tools?.changed(view);
         paint(s);
       } catch (error) {
         if (session !== s) return;
+        // A rejected prefix superseded the old hit-test revision on the
+        // server. Reopen the last good mask, keeping draft and undo intact.
+        if (s.view && action !== 'restore') {
+          try {
+            const previous = await s.client.open(s.card, history(s,s.ops));
+            if (previous) s.view = previous;
+          } catch { /* Retry remains available even if the cache was evicted. */ }
+          if (session !== s) return;
+        }
         el('status').textContent = error.message === 'join'
           ? t('Land touches another piece. Allow joins or move it away.')
           : ['frame','target'].includes(error.message)
@@ -231,6 +247,8 @@
       node('btn-candidate-shape').onclick = node('btn-build-shape').onclick = open;
       el('back').onclick = () => close('back');
       el('close').onclick = () => close();
+      // The desktop Back button may close a native dialog directly.
+      dialog.onclose = () => { if (!dialog.open && session) close(); };
       dialog.oncancel = event => {
         event.preventDefault();
         if (!session?.tools?.cancel()) close();

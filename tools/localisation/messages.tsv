@@ -40888,3 +40888,10 @@ Land touches another piece. Allow joins or move it away.	Das Land berührt eine 
 −	−	−	−	−	−
 +	+	+	+	+	+
 Review the matched pieces at this size before accepting.	Prüfe die zugeordneten Flächen bei dieser Größe vor dem Übernehmen.	Vérifiez les terres correspondantes à cette taille avant de valider.	Revisa las piezas a este tamaño antes de aceptar.	Reveja as partes correspondentes neste tamanho antes de aceitar.	Sprawdź dopasowanie lądów w tym rozmiarze przed zatwierdzeniem.
+Move land	Land verschieben	Déplacer la terre	Mover tierra	Mover terra	Przesuń ląd
+Erase land	Land entfernen	Effacer la terre	Borrar tierra	Apagar terra	Usuń ląd
+Apply stroke	Strich anwenden	Appliquer le trait	Aplicar trazo	Aplicar traço	Zastosuj pociągnięcie
+Depth (m)	Tiefe (m)	Profondeur (m)	Profundidad (m)	Profundidade (m)	Głębokość (m)
+Drag to paint. Use arrows and Space to place points, then Enter to finish.	Zum Malen ziehen. Mit Pfeilen und Leertaste Punkte setzen, mit Eingabe abschließen.	Faites glisser pour peindre. Placez les points avec les flèches et Espace, puis validez avec Entrée.	Arrastra para pintar. Usa las flechas y la barra espaciadora para colocar puntos y pulsa Intro para terminar.	Arraste para pintar. Use as setas e Espaço para colocar pontos e Enter para terminar.	Przeciągnij, aby malować. Strzałkami i spacją dodawaj punkty, a klawiszem Enter zakończ.
+Width: {cells} cells · Points: {points}	Breite: {cells} Zellen · Punkte: {points}	Largeur : {cells} cellules · Points : {points}	Ancho: {cells} celdas · Puntos: {points}	Largura: {cells} células · Pontos: {points}	Szerokość w komórkach: {cells} · Punkty: {points}
+Changed cells: {changed} · Ocean: {sea} · Inland sea: {inland} · Hollows: {dry}	Geänderte Zellen: {changed} · Ozean: {sea} · Binnenmeer: {inland} · Senken: {dry}	Cellules modifiées : {changed} · Océan : {sea} · Mer intérieure : {inland} · Creux : {dry}	Celdas modificadas: {changed} · Océano: {sea} · Mar interior: {inland} · Depresiones: {dry}	Células alteradas: {changed} · Oceano: {sea} · Mar interior: {inland} · Depressões: {dry}	Zmienione komórki: {changed} · Ocean: {sea} · Morze śródlądowe: {inland} · Zagłębienia: {dry}

@@ -886,6 +886,11 @@
         <button type="button" id="shape-inspect" class="btn btn-ghost btn-sm" data-i18n="Details" title="Details" data-i18n-attrs="title" aria-controls="shape-panel" aria-expanded="true">Details</button>
       </div>
       <div class="shape-navigation">
+        <select id="shape-tool" data-i18n-attrs="aria-label title" title="Shape the ground" aria-label="Shape the ground">
+          <option value="move" data-i18n="Move land">Move land</option>
+          <option value="add" data-i18n="Add land">Add land</option>
+          <option value="erase" data-i18n="Erase land">Erase land</option>
+        </select>
         <button type="button" id="shape-zoom-out" class="btn btn-ghost btn-sm" data-i18n="−" title="Zoom out" data-i18n-attrs="title" >−</button><button type="button" id="shape-zoom-in" class="btn btn-ghost btn-sm" data-i18n="+" title="Zoom in" data-i18n-attrs="title" >+</button><button type="button" id="shape-home" class="btn btn-ghost btn-sm" data-i18n="Reset view" title="Reset view" data-i18n-attrs="title" >Reset view</button>
         <button type="button" id="shape-pan" class="btn btn-ghost btn-sm" data-i18n="Pan" title="Pan" data-i18n-attrs="title" >Pan</button><button type="button" id="shape-globe" class="btn btn-ghost btn-sm" data-i18n="Globe" title="Globe" data-i18n-attrs="title" >Globe</button><button type="button" id="shape-centre" class="btn btn-ghost btn-sm" data-i18n="Centre selection" title="Centre selection" data-i18n-attrs="title" >Centre selection</button>
       </div>
@@ -897,6 +902,21 @@
         <aside id="shape-panel">
           <strong id="shape-label"></strong>
           <div id="shape-size"></div>
+          <section id="shape-draw" hidden>
+            <p data-i18n="Drag to paint. Use arrows and Space to place points, then Enter to finish.">Drag to paint. Use arrows and Space to place points, then Enter to finish.</p>
+            <fieldset id="shape-brush-fields">
+              <label><span data-i18n="Brush radius (km)">Brush radius (km)</span><input type="number" id="shape-radius" min="0.001" max="5000" value="150" step="any" title="Brush radius (km)" data-i18n-attrs="title"></label>
+              <label><span data-i18n="Height (m)">Height (m)</span><input type="number" id="shape-height" min="1" max="20000" value="500" step="1" title="Height (m)" data-i18n-attrs="title"></label>
+              <label><span data-i18n="Depth (m)">Depth (m)</span><input type="number" id="shape-depth" min="1" max="20000" value="300" step="1" title="Depth (m)" data-i18n-attrs="title"></label>
+              <label><span data-i18n="Hardness (%)">Hardness (%)</span><input type="number" id="shape-hard" min="0" max="100" value="50" step="any" title="Hardness (%)" data-i18n-attrs="title"></label>
+              <output id="shape-width"></output>
+              <label><span data-i18n="Longitude">Longitude</span><input type="number" id="shape-x" min="-180" max="180" value="0" step="any" title="Longitude" data-i18n-attrs="title"></label>
+              <label><span data-i18n="Latitude">Latitude</span><input type="number" id="shape-y" min="-90" max="90" value="0" step="any" title="Latitude" data-i18n-attrs="title"></label>
+              <div class="shape-row">
+                <button type="button" id="shape-point" class="btn btn-ghost btn-sm" data-i18n="Add point" title="Add point" data-i18n-attrs="title" >Add point</button><button type="button" id="shape-unpoint" class="btn btn-ghost btn-sm" data-i18n="Undo point" title="Undo point" data-i18n-attrs="title" >Undo point</button><button type="button" id="shape-finish" class="btn btn-ghost btn-sm" data-i18n="Apply stroke" title="Apply stroke" data-i18n-attrs="title" >Apply stroke</button>
+              </div>
+            </fieldset>
+          </section>
           <section id="shape-transform">
             <p data-i18n="Select land, then drag it. Shift adds pieces. Arrows move, [ ] turn, − + resize. Enter applies.">Select land, then drag it. Shift adds pieces. Arrows move, [ ] turn, − + resize. Enter applies.</p>
             <select id="shape-list" size="4" aria-label="Landmasses" title="Landmasses" data-i18n-attrs="aria-label title"></select>
@@ -14409,6 +14429,7 @@
   <script src="candidate-shape.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="candidate-transforms.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="shape-map.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
+  <script src="shape-brush.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="shape-tools.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="shape-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="candidate-choice.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
