@@ -20,8 +20,9 @@ import {plannedTown} from './cartovox-city-growth-sim.js';
 /** District types: today's quarters and the city's own. */
 export const DISTRICT_TYPES=['old-town','market','residential','craft','docks','industry','slums','wealthy','temple','civic','university','park','square','green','cemetery','farm','suburb','barracks','warehouse','town'];
 /** Street patterns a district can be filled with. */
+import {layoutOf} from './cartovox-city-layout.js';
 import {streetGrammar} from './cartovox-city-styles.js';
-export const PATTERNS=['grid','organic','radial','mixed','insulae','suburb','contour','linear'];
+export const PATTERNS=['grid','organic','radial','mixed','insulae','suburb','contour','linear','avenues'];
 /** People a district of each type holds, against a residential one on the same ground. */
 export const TYPE_PEOPLE={'old-town':1,market:.9,residential:1,craft:.85,docks:.45,industry:.25,slums:1.5,wealthy:.55,temple:.7,civic:.4,university:.5,
  park:0,square:0,green:0,cemetery:0,farm:.15,suburb:1,barracks:.6,warehouse:.3,town:1};
@@ -458,6 +459,8 @@ export function planDistricts(grid,foot,net,{eras,population,intent,centre,satel
  // street meets them part way.
  const roads=net.lines.filter(l=>l.kind!=='bridge'&&l.kind!=='stair');
  const index=lineIndex(roads,grid.cell*4);
+ const layout=layoutOf(recipe);
+ const walls=(net.walls||[]).filter(w=>w.closed!==false&&w.ring?.length>=3&&!w.citadel);
  const lastWalled=eras.reduce((k,era,i)=>era.walled?i:k,-1);
  // A loop, not Math.max(...cells): a large city has more cells than a call takes arguments.
  let reachAll=1;
@@ -513,7 +516,11 @@ export function planDistricts(grid,foot,net,{eras,population,intent,centre,satel
   const place=r.sliver&&!DISTRICT_TYPES.includes(over.type)?sliverPlace(d,{lastWalled,faith}):null;
   if(place)d.place=place;
   d.type=DISTRICT_TYPES.includes(over.type)?over.type:place?PLACE_TYPE[place]:autoType(d,{eras,lastWalled,population,industryAllowed:true,faith});
-  d.pattern=PATTERNS.includes(over.pattern)?over.pattern:autoPattern(d.type,d,eras,recipe,grid,field);
+  // Use the circuit on the map, including walls placed by hand. In an
+  // open town the first era is the core and later growth is outside it.
+  const inside=walls.length?walls.some(w=>inRing(d.centroid,w.ring)):d.era===0;
+  const preferred=inside?layout.inside:layout.outside;
+  d.pattern=PATTERNS.includes(over.pattern)?over.pattern:preferred||autoPattern(d.type,d,eras,recipe,grid,field);
   d.density=Number.isFinite(over.density)?Math.max(.2,Math.min(3,over.density)):1;
   // A city where the world's highways meet or cross its river (world/settlement_context.py
   // crossroads_growth) is built up the more at the meeting: its centre's districts and

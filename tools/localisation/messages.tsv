@@ -41297,3 +41297,15 @@ Set layout defaults for the next plan. Automatic follows the site and style.	Vor
 Choose the shape of the main square.	Form des Hauptplatzes wählen.	Choisir la forme de la place principale.	Elige la forma de la plaza mayor.	Escolha a forma da praça principal.	Wybierz kształt głównego placu.
 Choose a supported city layout.	Wähle einen unterstützten Stadtgrundriss.	Choisissez un plan de ville pris en charge.	Elige un trazado urbano compatible.	Escolha um traçado urbano compatível.	Wybierz obsługiwany układ miasta.
 Reshape square	Platz umformen	Modifier la forme de la place	Cambiar forma de la plaza	Mudar forma da praça	Zmień kształt placu
+Inside streets	Straßen innen	Rues intérieures	Calles interiores	Ruas internas	Ulice wewnętrzne
+Outside streets	Straßen außen	Rues extérieures	Calles exteriores	Ruas externas	Ulice zewnętrzne
+Street pattern inside the walls or in the original town.	Straßennetz innerhalb der Mauern oder im Stadtkern.	Tracé des rues dans les murs ou le noyau initial.	Trazado dentro de las murallas o en el núcleo original.	Traçado dentro das muralhas ou no núcleo original.	Układ ulic w obrębie murów lub w pierwotnym mieście.
+Street pattern beyond the walls or in later districts of an open town.	Straßennetz vor den Mauern oder in neueren Vierteln einer offenen Stadt.	Tracé hors des murs ou dans les quartiers récents d’une ville ouverte.	Trazado extramuros o en barrios posteriores de una ciudad abierta.	Traçado fora das muralhas ou nos bairros novos de uma cidade aberta.	Ulice za murami lub w późniejszych dzielnicach otwartego miasta.
+Block size	Blockgröße	Taille des îlots	Tamaño de manzana	Tamanho do quarteirão	Rozmiar kwartału
+Small blocks have more streets between them.	Kleinere Blöcke ergeben mehr Straßen.	Les petits îlots sont séparés par davantage de rues.	Las manzanas pequeñas tienen más calles entre ellas.	Quarteirões menores têm mais ruas entre eles.	Mniejsze kwartały oznaczają więcej ulic.
+Building density	Bebauungsdichte	Densité du bâti	Densidad de edificación	Densidade de edifícios	Gęstość zabudowy
+Change how much of each plot is built on.	Ändert den bebauten Anteil jedes Grundstücks.	Modifier la part bâtie de chaque parcelle.	Cambia la porción edificada de cada parcela.	Altera a fração construída de cada terreno.	Zmień zabudowaną część każdej działki.
+Avenues	Alleen	Avenues	Avenidas	Avenidas	Aleje
+Patchwork	Mischmuster	Mosaïque	Mosaico	Mosaico	Mozaika
+Sparse	Locker	Clairsemé	Dispersa	Esparsa	Rzadka
+Dense	Dicht	Dense	Densa	Densa	Gęsta

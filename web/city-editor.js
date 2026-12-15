@@ -67,6 +67,8 @@ export const PATTERNS=[
  {id:'grid',label:'Grid'},
  {id:'organic',label:'Organic'},
  {id:'radial',label:'Radial'},
+ {id:'mixed',label:'Patchwork'},
+ {id:'avenues',label:'Avenues'},
  {id:'linear',label:'Along a high street'},
  {id:'insulae',label:'Courtyard blocks'},
  {id:'suburb',label:'Frontage plots'},

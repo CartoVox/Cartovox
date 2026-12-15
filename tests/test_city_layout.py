@@ -21,3 +21,41 @@ for(const [square,n] of Object.entries({square:4,round:40,rectangle:4,oval:40,oc
 }
 assert.equal(new Set(areas).size,6);
 """)
+
+
+def test_inside_and_outside_follow_real_wall_and_local_overrides_win():
+    run("""
+const {pointInRing}=await import('./web/cartovox-settlement-geom.js');
+const input=inputFor(30000);
+input.recipe.settlement.layoutOptions={inside:'avenues',outside:'mixed'};
+input.intent={walls:[{id:'wall',circuit:[[-210,-210],[210,-210],[210,210],[-210,210],[-210,-210]],gates:'auto'}]};
+const p=plan.planCity(input);
+const wards=p.districts.filter(d=>d.boundary&&!d.shanty);
+const wall=p.layout.walls.find(w=>w.id==='wall');
+const seen=new Set();
+for(const d of wards){
+ const pattern=pointInRing(d.centre,wall.ring)?'avenues':'mixed';
+ assert.equal(d.pattern,pattern,d.district);
+ seen.add(pattern);
+}
+assert.equal(seen.size,2);
+input.intent.districts=[{id:wards[0].district,pattern:'linear'}];
+assert.equal(plan.planCity(input).districts.find(d=>d.district===wards[0].district).pattern,'linear');
+""")
+
+
+def test_block_size_and_density_change_different_parts_of_the_plan():
+    run("""
+const {fabricStats}=await import('./tools/city_fabric_stats.mjs');
+const stats=async options=>{
+ const input=inputFor(8000);
+ input.recipe.settlement.layoutOptions={inside:'grid',...options};
+ const made=await city.generateCity(input);
+ return fabricStats(made).all;
+};
+const small=await stats({blocks:'small'}),large=await stats({blocks:'large'});
+assert.ok(small.blocks>large.blocks,[small.blocks,large.blocks]);
+const dense=await stats({density:'tight'}),loose=await stats({density:'loose'});
+assert.equal(dense.blocks,loose.blocks);
+assert.ok(dense.coverage>loose.coverage+.06,[dense.coverage,loose.coverage]);
+""")

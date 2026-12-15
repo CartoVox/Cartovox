@@ -33,6 +33,7 @@ import {wealthAt} from './cartovox-city-wealth.js';
 import {townWallClearance,wallCircuit} from './cartovox-settlement-outline.js';
 import {siteAbbey} from './cartovox-city-abbey.js';
 import * as Det from './cartovox-settlement-math.js';
+import {layoutOf} from './cartovox-city-layout.js';
 import {architecture,streetGrammar,medinaCourts} from './cartovox-city-styles.js';
 import {intentSquareRing,squareFrontages,pavedFace} from './cartovox-city-squares.js';
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
@@ -1648,6 +1649,8 @@ function patternLines(pattern,{centre,angle,R,blockM2,rng,uphill}){
    const a=Number.isFinite(uphill)?uphill+Math.PI/2:angle;
    return gridLines(centre,a,R,side*2.6,side*.7,rng,{mainEvery:6});
   }
+  case 'avenues':return gridLines(centre,angle,R,side*1.7,side,rng,{mainEvery:2,vary:.04})
+   .map(line=>line.cls===CLASS.TOWN?{...line,cls:CLASS.MAIN,width:14}:line);
   case 'mixed':return [...seedLines('organic',centre,angle,R*.7,side*.9,rng),...gridLines(centre,angle+.18,R,side*2.4,side*1.5,rng,{mainEvery:3})];
   default:return gridLines(centre,angle,R,side*1.3,side*.78,rng);
  }
@@ -1931,7 +1934,9 @@ function fillBounded(spec){
  const density=Math.max(.2,Math.min(3,spec.density||1));
  // A small district has small blocks: at least eight to its ground, as a village has.
  const grammar=streetGrammar(spec.recipe);
- const blockM2=(grammar?.streets==='medina'?1.6:1)*Math.max(500,Math.min((BLOCK_M2[spec.type]||2600)*(spec.groundPerLot??1)/Math.sqrt(density),area(boundary)/8));
+ const layout=layoutOf(spec.recipe);
+ const blockScale={small:.55,large:1.9}[layout.blocks]||1;
+ const blockM2=blockScale*(grammar?.streets==='medina'?1.6:1)*Math.max(500,Math.min((BLOCK_M2[spec.type]||2600)*(spec.groundPerLot??1)/Math.sqrt(density),area(boundary)/8));
  const box=ringBox(boundary);
  const plaza=(spec.plazas||[])[0];
  const centre=plaza?plaza.point:spec.centre||centroid(boundary);
@@ -2033,6 +2038,11 @@ function fillBounded(spec){
  }
  const dense=open?0:spec.type==='suburb'||spec.type==='farm'?.2:DENSE_BY_ERA[Math.min(DENSE_BY_ERA.length-1,spec.era??0)];
  blockTargets(blocks,wards,spec,dense);
+ if(layout.density){
+  const scale=layout.density==='tight'?1.28:.68;
+  for(const ward of Object.values(wards))ward.coverage=Math.min(.975,ward.coverage*scale);
+  for(const b of blocks)if(b.builtTarget)b.builtTarget=Math.min(.975,b.builtTarget*scale);
+ }
  const lots=blocks.flatMap(b=>b.fringe?[]:subdivideBlock(b,s,{wards,dense,bounded:true}));
  const population=spec.recipe?.settlement?.population||spec.people||1000;
  const culture=!spec.shanty&&architecture(spec.recipe);
