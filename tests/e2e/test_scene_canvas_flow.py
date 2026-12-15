@@ -22,7 +22,8 @@ def test_portrait_scene_roundtrip_and_export(atlas_page,tmp_path):
     page.locator('#render-object-y').fill('75')
     page.locator('#btn-object-apply').click()
     selected=page.locator('#render-object-list').input_value()
-    assert '1500' in canvas.locator(f'[data-object-id="{selected}"] g[transform]').first.get_attribute('transform')
+    assert page.evaluate("id => AtlasRenderObjects.debug.sheetPoint(id).y", selected) == 1500
+    assert selected in page.evaluate("AtlasRenderObjects.debug.drawnIds()")
     # Render Studio sorts its sections into task tabs (4dca7974): export layers are under Layers.
     page.get_by_role('tab',name='Layers',exact=True).click()
     page.locator('[data-render-layer="scene"]').uncheck()

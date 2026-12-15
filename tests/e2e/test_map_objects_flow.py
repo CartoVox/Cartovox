@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 import pytest
 from playwright.sync_api import expect
 
+from scene_ink import ink_point
 from test_cartography_flow import _open_render
 
 from conftest import open_object_panel, reveal
@@ -56,21 +57,19 @@ def test_object_editing_roundtrip_and_vector_export(atlas_page,tmp_path):
     assert page.locator('#render-object-x').is_disabled()
     reveal(page,'#render-object-lock');page.locator('#render-object-lock').uncheck()
     page.locator('#render-object-mode').select_option('select')
-    stamp=canvas.locator(f'[data-object-id="{selected}"] rect')
-    stamp.scroll_into_view_if_needed()
-    bounds=stamp.bounding_box()
-    page.mouse.move(bounds['x']+bounds['width']/2,bounds['y']+bounds['height']/2)
+    x,y=ink_point(page,selected)
+    page.mouse.move(x,y)
     page.mouse.down()
-    page.mouse.move(bounds['x']+bounds['width']/2+20,bounds['y']+bounds['height']/2+10,steps=4)
+    page.mouse.move(x+20,y+10,steps=4)
     page.mouse.up()
     assert float(page.locator('#render-object-x').input_value())>43
     page.locator('#btn-object-down').click()
     assert page.locator('#render-object-list option').last.get_attribute('value')==selected
     page.locator('#render-object-visible').uncheck()
     page.locator('#btn-object-apply').click()
-    assert canvas.locator(f'[data-object-id="{selected}"]').count()==0
+    assert selected not in page.evaluate('AtlasRenderObjects.debug.drawnIds()')
     page.locator('#btn-object-undo').click()
-    assert canvas.locator(f'[data-object-id="{selected}"]').count()==1
+    assert selected in page.evaluate('AtlasRenderObjects.debug.drawnIds()')
     page.get_by_role('tab', name='Look', exact=True).click()
     page.locator('#render-recipe-name').fill('Castles and coast')
     page.locator('#btn-render-save-recipe').click()
@@ -143,7 +142,8 @@ def test_custom_art_drawings_grouping_and_scene_roundtrip(atlas_page,tmp_path):
     assert page.locator('#render-art-list option').count()==1
     page.locator('#btn-art-place').click()
     first=page.locator('#render-object-list').input_value()
-    assert page.locator(f'#render-object-canvas [data-object-id="{first}"] use').count()==1
+    assert first in page.evaluate('AtlasRenderObjects.debug.drawnIds()')
+    assert page.locator('#render-object-canvas use[href^="#editor-art-"]').count()==1
     assert page.locator('#render-object-canvas defs image').count()==1
     page.locator('#render-object-shadow').fill('0.6')
     page.locator('#render-object-shadow_blur').fill('6')

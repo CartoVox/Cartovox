@@ -1,6 +1,7 @@
 """Custom origins integrate with map editing while staying transient guides."""
 import pytest
 from playwright.sync_api import expect
+from scene_ink import ink_point
 from test_transform_handles_flow import setup,grip,begin,status,pending_preview_save
 from test_map_objects import item
 from test_map_structures_flow import read_recipe
@@ -74,9 +75,9 @@ def test_side_pivot_nudge_reset_cancel_and_selection_scope(atlas_page,tmp_path):
     assert float(page.locator('#render-pivot-x').input_value())==38
     assert page.get_by_role('button',name='Custom transform pivot',exact=True).evaluate('el=>el===document.activeElement')
     marker=page.locator('[data-transform-pivot]');anchor=marker.get_attribute('transform')
-    shape=page.locator('[data-object-id=a]').first;shape.scroll_into_view_if_needed();box=shape.bounding_box()
-    page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2);page.mouse.down()
-    page.mouse.move(box['x']+box['width']/2+15,box['y']+box['height']/2+10,steps=3)
+    x,y=ink_point(page,'a')
+    page.mouse.move(x,y);page.mouse.down()
+    page.mouse.move(x+15,y+10,steps=3)
     assert marker.get_attribute('transform')==anchor
     page.mouse.up();assert marker.get_attribute('transform')==anchor
     reveal(page,'#btn-object-undo');page.locator('#btn-object-undo').click()

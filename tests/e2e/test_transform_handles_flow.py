@@ -3,6 +3,7 @@ import json
 import math
 from contextlib import contextmanager
 import pytest
+from scene_ink import ink_point
 from test_art_capacity_flow import open_scene
 from test_map_objects import item,png_asset
 from test_map_structures_flow import read_recipe
@@ -108,7 +109,8 @@ def test_resize_rotate_group_undo_reload_and_portable_recipe(atlas_page,tmp_path
     if not canvas.is_visible():open_object_panel(page)
     assert read_recipe(page,tmp_path,'reload.json')['objects']==rotated['objects']
     assert page.locator('[data-transform-handle]').count()==0  # reload highlights one member
-    canvas.locator('[data-object-id=stamp] rect').last.click()
+    page.mouse.click(*ink_point(page, 'stamp'))
+    assert len(page.evaluate('AtlasRenderObjects.debug.selectedIds()')) == 2
     assert page.locator('[data-transform-handle]').count()==5  # canvas selection expands its full group
     page.locator('#render-import-recipe').set_input_files(tmp_path/'rotated.json')
     page.locator('#render-recipe-status').get_by_text('Recipe loaded.',exact=False).wait_for()

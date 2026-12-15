@@ -1,5 +1,6 @@
 """Shared city and scene editing, using both sizes of drawing desk."""
 import pytest
+from scene_ink import ink_point
 from test_city_builder_flow import tiles_settled
 from test_city_builder_tools import BUILDER, INTENT, generate, idle, open_builder, view_box
 from test_scene_editor_desk_flow import _open_scene
@@ -181,10 +182,14 @@ def test_copy_paste_duplicate_rotate_cut(atlas_page, studio):
 @pytest.mark.parametrize("studio", ["city", "scene"])
 def test_context_menu_targets_hit_and_supports_keys(atlas_page, studio):
     page = selected_item(atlas_page, studio)
-    target = page.locator('[data-plaza]' if studio == 'city' else '[data-object-id]').first
-    box = target.bounding_box()
+    if studio == 'city':
+        box = page.locator('[data-plaza]').first.bounding_box()
+        x, y = box['x'] + box['width']/2, box['y'] + box['height']/2
+    else:
+        identifier, = page.evaluate('AtlasRenderObjects.debug.drawnIds()')
+        x, y = ink_point(page, identifier)
     page.keyboard.press('Escape')
-    page.mouse.click(box['x'] + box['width']/2, box['y'] + box['height']/2, button='right')
+    page.mouse.click(x, y, button='right')
     panel = page.locator('.canvas-context')
     panel.locator('[data-canvas-action="duplicate"]').click(timeout=4000)
     items = f"{INTENT}.plazas" if studio == 'city' else 'CartoVoxSceneStudio.payload().appearance.objects'

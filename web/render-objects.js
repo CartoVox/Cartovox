@@ -52,6 +52,7 @@
     drawnIds: () => currentSheet()?.ids() || [],
     selectedIds: () => currentSheet()?.selectedIds() || [],
     objectsAt: (x,y) => currentSheet()?.at(x,y).map(item => item.id) || [],
+    sheetPoint: (id,x=0,y=0) => currentSheet()?.point(id,[x,y]) ?? null,
     layerOf: id => currentSheet()?.layer(id) ?? null
   });
   function pick(stage, x, y) {
@@ -1518,6 +1519,10 @@
         },
         selectedIds: () => [...selection],
         at: objectsAt,
+        point(id,local) {
+          const item = objects().find(item => item.id === id);
+          return item && sheetVertex(item,local);
+        },
         layer: id => objects().find(item => item.id === id)?.layer,
         pick(x,y) {
           const item = picks && objectsAt(x,y)[0];
