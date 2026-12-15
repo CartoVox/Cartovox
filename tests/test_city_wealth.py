@@ -131,3 +131,5 @@ out(rows);
     assert [(r['seed'], r['hash']) for r in result] == [
         (3, '3d43ca19'), (17, 'bc5245e1'), (42, '3e6af08b'),
         (991, '4a02d2de'), (20260914, 'acbae23e')]
+    assert [r['cb1'] for r in result] == [
+        '06d052c4', 'bf8fb0e9', 'f50c3b77', '132e857f', '6ad1722d']

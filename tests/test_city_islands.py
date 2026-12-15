@@ -74,11 +74,12 @@ out({middle:geom.pointInRing([0,0],grown),inland:geom.pointInRing([280,0],grown)
 # still hold all 3,000 people, with 366 and 353 buildings (was 405 and 356).
 # With the D2 terraces, C6 gives each coast two moles and four piers. Street and building
 # coordinates are unchanged (docs/qa/1.2.1-cs-sites.md).
+# CB1 D3 adds typed premises, anchors and household counts to the hashed chunks.
 MAINLAND = {
-    'plain': (3000, 42, '{}', 'null', 'bb4899594a2ed859'),
-    'coast': (8000, 3, "{waterSystem:{version:1,basis:'authored',surface:'coast',bearingDeg:90}}", 'null', 'e2ecde7af1675590'),
+    'plain': (3000, 42, '{}', 'null', '9a76290dbf06840f'),
+    'coast': (8000, 3, "{waterSystem:{version:1,basis:'authored',surface:'coast',bearingDeg:90}}", 'null', 'e6dc652e41cfcf14'),
     'drawn-coast': (3000, 42, '{}', "[{id:'t1',op:'water',kind:'sea',polygon:[[300,-3000],[3000,-3000],[3000,3000],[300,3000]]}]",
-                    '01a594d037b2cb07'),
+                    'bd9dc6f2ee32643d'),
 }
 
 
