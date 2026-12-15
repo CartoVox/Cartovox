@@ -230,3 +230,16 @@ def test_city_tavern_uses_its_own_storeys_and_a_separate_cellar_flight():
     forge = interiors.plan(APPEARANCE, src, 50, 50)
     assert forge['building']['kind'] == 'forge'
     assert forge['building']['storeys'] == 1 and 'object_layers' not in forge
+
+
+def test_city_npcs_start_on_free_squares_hidden_from_players(library):
+    from world import tabletop
+    names = ['Reed', 'Lea', 'Spring']
+    made = interiors.create(town()['id'], 50, 50, residents=names)
+    identifier = made['scene']['id']
+    tokens = tabletop.read(identifier, floor=0)['state']['tokens']
+    assert [p['name'] for p in tokens] == names
+    assert len({(p['x'], p['y']) for p in tokens}) == len(names)
+    assert all(p['kind'] == 'npc' and not p['visible'] for p in tokens)
+    assert not tabletop.read(identifier, floor=0, player=True)['state']['tokens']
+    assert not tabletop.read(identifier, floor=1)['state']['tokens']

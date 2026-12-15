@@ -196,7 +196,8 @@ def dispatch_scene_route(
             return JsonResponse(scene_interiors.create(identifier, body.get('x'), body.get('y'),
                                                        body.get('document') or 'composition',
                                                        body.get('storeys', 'auto'), floor_asset=body.get('floor_asset'),
-                                                       building_id=body.get('building_id')), 201)
+                                                       building_id=body.get('building_id'),
+                                                       residents=body.get('residents')), 201)
         if suffix == 'underground' and method == 'POST':
             # A city's underground under its street scene: a child scene of its
             # sewers, cisterns, catacombs and tunnels, with the ways down and up.

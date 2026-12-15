@@ -342,6 +342,9 @@ def test_a_tavern_has_a_cellar_and_an_editable_street_after_replanning(atlas_pag
     plans_doc = documents.read_document(folder / links['plans'], 'composition')['settings']['appearance']
     assert sorted(layer['level'] for layer in plans_doc['object_layers']) == [-1, 0, 1]
     assert sum(bool(o.get('stair_to')) for o in plans_doc['objects']) == 4
+    table = json.loads((folder / links['plans'] / 'tabletop.json').read_text(encoding='utf-8'))
+    tokens = table['maps']['composition@0']['tokens']
+    assert tokens and all(token['kind'] == 'npc' and not token['visible'] for token in tokens)
     street = documents.read_document(folder / links['street'], 'composition')['settings']['appearance']
     assert not street.get('reference')
     assert street['scene']['columns'] == 40 and street['scene']['cell_size'] == 5

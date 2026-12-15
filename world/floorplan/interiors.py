@@ -194,6 +194,26 @@ class InteriorFloor:
         u, v = self.frame(p)
         return ((u - self.u0) * self.cells, (v - self.v0) * self.cells)
 
+    def standing_squares(self, step):
+        """Centres of five-foot squares clear of door swings, kit and stair landings."""
+        import cv2
+        import numpy as np
+        free = (self.room & ~self.taken).astype(np.uint8)
+        distance = cv2.distanceTransform(free, cv2.DIST_L2, 5)
+        rows, cols = distance.shape
+        # Search only the footprint, even on the widest sheet.
+        corners = [self.canvas(self.u0+u/self.cells, self.v0+v/self.cells)
+                   for u in (0, cols) for v in (0, rows)]
+        xs, ys = zip(*corners)
+        candidates = []
+        for j in range(math.floor(min(ys)/step), math.ceil(max(ys)/step)):
+            for i in range(math.floor(min(xs)/step), math.ceil(max(xs)/step)):
+                x, y = self.px(((i+.5)*step, (j+.5)*step))
+                u, v = round(x), round(y)
+                if 0 <= u < cols and 0 <= v < rows and distance[v, u] >= .38*self.cells:
+                    candidates.append((float(distance[v, u]), i+.5, j+.5))
+        return [(x, y) for _, x, y in sorted(candidates, reverse=True)]
+
     def rooms(self, start):
         """Room masks, the one holding ``start`` (a canvas point) first, then
         the others largest first; slivers under two square metres are left."""
@@ -506,7 +526,7 @@ def _landing(plan, spot):
 
 
 def furnish_interior(outline, barriers, doorways, *, columns, start, avoid, entrance, outward,
-                     kind, storey, storeys, cellar=False):
+                     kind, storey, storeys, cellar=False, standing=None):
     """Plan one storey on a 1000-unit-wide drawing. Keep the raster private.
 
     The return value holds ordinary prop placements, light anchors and an
@@ -567,4 +587,6 @@ def furnish_interior(outline, barriers, doorways, *, columns, start, avoid, entr
         ys, xs = np.nonzero(rooms[0])
         x, y = plan.canvas(xs.mean() / plan.cells + plan.u0, ys.mean() / plan.cells + plan.v0)
         lights.append(("lantern", (x / step, y / step)))
+    if storey == 0 and standing is not None:
+        standing.extend(plan.standing_squares(step))
     return furniture, lights, up, down

@@ -17,6 +17,7 @@
  * document changes, food and water on a worker of their own (city-supply-worker.js) so
  * a million-person city's map keeps moving; nothing here is saved in the city.
  */
+import {buildingOccupants} from './cartovox-city-store.js';
 import {EXPORT_LIMITS,illustratedScene,sceneSvg,sheetPixels,sheetStyle,sheetLegendKeys,sheetLabels,sheetOverlay,
  cityFeatures,settlementSource,squareBox,buildingScenePoint,scenePercent,sceneSheetMetres} from './city-sheet.js';
 import {furnitureOps,MARKER_PX} from './cartovox-city-furniture.js';
@@ -295,9 +296,13 @@ export function createPanels(ctx){
     await globalThis.AtlasSceneTextures.ready();
     const floor_asset=globalThis.AtlasSceneTextures.asset('planks',undefined,{art_direction:view.style});
     const scene=await makeScene(box,`${doc.header.name} · ${label}`);
+    const card=shape.typed?await buildingOccupants(editor.doc.header.id,shape.place.anchor,
+     {district:shape.district,worldId:state.placeId?state.worldId:null}):{};
+    const residents=(card.household||card.staff||card.members||card.garrison||[]).slice(0,120)
+     .map(p=>String(p.name||'').trim().slice(0,80)).filter(Boolean);
     const [x,y]=scenePercent(buildingScenePoint(shape.ring,centre),box,sceneSheetMetres(2*half));
     const response=await fetch(`/api/scenes/${encodeURIComponent(scene.id)}/interior`,{method:'POST',headers:{'Content-Type':'application/json','X-Atlas-Session':token()},
-     body:JSON.stringify({x,y,document:'composition',storeys:'auto',floor_asset,building_id:id})});
+     body:JSON.stringify({x,y,document:'composition',storeys:'auto',floor_asset,building_id:id,residents})});
     const answer=await response.json().catch(()=>({}));
     if(!response.ok)throw Error(answer.error||t('The building’s rooms could not be made.'));
     open.href='/scene-studio.html?scene='+encodeURIComponent(answer.scene.id);

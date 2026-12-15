@@ -421,7 +421,7 @@ def storeys_of(kind: str, ring: List[List[float]], asked: Any = "auto", height_m
 
 # ---------------------------------------------------------------- the plan
 def _interior(ring: List[List[float]], roads: List[List[List[float]]], kind: str, label: str,
-              hotspot: Tuple[float, float], storeys: int, named: bool = False, *, cellar=False) -> Dict[str, Any]:
+              hotspot: Tuple[float, float], storeys: int, named: bool = False, *, cellar=False, standing=None) -> Dict[str, Any]:
     """The interior of a footprint in metres (y down), before anything is written.
 
     ``named``: the label is a name the author gave (The Crooked Oar), kept
@@ -537,7 +537,7 @@ def _interior(ring: List[List[float]], roads: List[List[List[float]]], kind: str
                 inner_doors += 1
         furniture, lights, up, down_flight = furnish_interior(
             outline, barriers, doorways, columns=columns, start=start, avoid=avoid,
-            entrance=middle, outward=outward, kind=kind, storey=storey, storeys=storeys, cellar=cellar)
+            entrance=middle, outward=outward, kind=kind, storey=storey, storeys=storeys, cellar=cellar, standing=standing)
         for index, prop in enumerate(furniture):
             objects.extend(kit_objects(prop, columns, rows, layer, index))
         fires.extend(lights)
@@ -583,7 +583,7 @@ def _interior(ring: List[List[float]], roads: List[List[List[float]]], kind: str
 
 
 def plan(appearance: Dict[str, Any], source: Dict[str, Any], x: float, y: float,
-         storeys: Any = "auto", *, building_id=None) -> Dict[str, Any]:
+         storeys: Any = "auto", *, building_id=None, standing=None) -> Dict[str, Any]:
     """The interior for the settlement building at (x, y) %, before anything is written."""
     point = _source_point(appearance, source, x, y)
     features = source["geojson"]["features"]
@@ -620,7 +620,7 @@ def plan(appearance: Dict[str, Any], source: Dict[str, Any], x: float, y: float,
     label = str(properties.get("name") or properties.get("asset") or kind).replace("_", " ").strip()
     label = label[:1].upper() + label[1:]
     return _interior(ring, roads, kind, label, (x, y), storeys_of(kind, ring, storeys),
-                     bool(properties.get("name")), cellar=cellar)
+                     bool(properties.get("name")), cellar=cellar, standing=standing)
 
 
 # ------------------------------------------------------- a drawn building
@@ -736,7 +736,7 @@ def plan_shape(appearance: Dict[str, Any], x: float, y: float, storeys: Any = "a
 
 @library_transaction
 def create(parent_id: str, x: Any, y: Any, document: str = "composition", storeys: Any = "auto",
-           *, floor_asset=None, building_id=None) -> Dict[str, Any]:
+           *, floor_asset=None, building_id=None, residents=None) -> Dict[str, Any]:
     """Make the interior scene, a hotspot to it on the building, and one back out."""
     from . import map_documents as documents
     from . import scene_hierarchy as hierarchy
@@ -753,10 +753,15 @@ def create(parent_id: str, x: Any, y: Any, document: str = "composition", storey
     source = read(folder)
     appearance = documents.read_document(folder, document)["settings"]["appearance"]
     built = None
+    from . import tabletop
+    if residents is not None and (not isinstance(residents, list) or len(residents) > tabletop.MAX_TOKENS
+                                  or not all(isinstance(name, str) for name in residents)):
+        raise ValueError("Invalid tabletop token")
+    standing = [] if residents else None
     settlement_error = None
     if source is not None:
         try:
-            built = plan(appearance, source, float(x), float(y), storeys, building_id=building_id)
+            built = plan(appearance, source, float(x), float(y), storeys, building_id=building_id, standing=standing)
         except ValueError as error:
             # Not on a settlement building, or the settlement picture is
             # gone: perhaps on a building the author drew, which needs
@@ -803,6 +808,11 @@ def create(parent_id: str, x: Any, y: Any, document: str = "composition", storey
         settings["appearance"] = made
         documents.save_document(child_folder, {"id": "composition", "revision": current["revision"],
                                                "name": current["name"], "settings": settings})
+        if standing:
+            from .map_scene import ratio
+            across, down = ratio(made['scene']['canvas'])
+            columns = made['scene']['columns']
+            tabletop.seed_residents(child_folder, residents, standing, columns, columns*down/across)
         # The way back out, just outside the door.
         back = {"id": "outside-" + uuid4().hex[:12], "document": "composition",
                 "label": f"Step outside: {parent['name']}"[:80], "x": built["way_out"]["x"],

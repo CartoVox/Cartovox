@@ -47,7 +47,7 @@ import {createWallsTool} from './city-tools-walls.js';
 import {createPlazaTool,createLandmarkTool} from './city-tools-place.js';
 import {createTerrainTool} from './city-tools-terrain.js';
 import {purposeOf} from './city-purposes.js';
-import {followPremises} from './cartovox-city-premises.js';
+import {followPremises,useColumns} from './cartovox-city-premises.js';
 import {boundServices} from './city-services.js';
 import {createInspector} from './city-inspector.js';
 import {createEraStrip} from './city-eras.js';
@@ -259,7 +259,7 @@ function featureShape(id){
  const i=featureIndex(chunk,parsed.cls,parsed.serial);
  if(i<0||parsed.cls==='props')return null;
  return {cls:parsed.cls,ring:ringOf(chunk,parsed.cls,i),
-  ...(parsed.cls==='buildings'?{place:buildingPlace(chunk,i)}:{})};
+  ...(parsed.cls==='buildings'?{place:buildingPlace(chunk,i),typed:!!useColumns(chunk),district:parsed.district}:{})};
 }
 /* A street's class in the words its rank goes by: high road, main street, street, lane,
    alley, and the country track the roads in run on as. */

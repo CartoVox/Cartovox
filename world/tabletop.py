@@ -320,6 +320,21 @@ def _write(folder, value):
     notify()
 
 
+def seed_residents(folder, names, standing, columns, rows):
+    """Set up a new interior's GM table once, before its parent gets a link."""
+    value = read_folder(folder)
+    key = scene_fog.key('composition', 0)
+    if key in value['maps']:
+        return
+    state = empty_map()
+    for i, (name, (x, y)) in enumerate(zip(names[:MAX_TOKENS], standing)):
+        state['tokens'].append(token(dict(id=f'resident-{i}', kind='npc', name=name, label=name,
+                                          visible=False, x=x*100/columns, y=y*100/rows)))
+    value['maps'][key] = state
+    value['revision'] += 1
+    _write(folder, value)
+
+
 def _map(folder, value, document, floor=None):
     if not isinstance(document, str) or not ID.fullmatch(document):
         raise ValueError('Choose a saved scene map')
