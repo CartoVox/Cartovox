@@ -140,6 +140,8 @@ export class CityView extends EventTarget{
  clearCache(){
   // A tile already being drawn cannot be called back: it is dropped when it lands.
   this._cancelAnimation();
+  clearTimeout(this.prefetchTimer);
+  this.prefetchTimer=null;
   this.shown=null;
   this.fade=null;
   this.generation++;
@@ -510,7 +512,17 @@ export class CityView extends EventTarget{
   const before=this.metrics.tilesDrawn+this.metrics.fallbackDraws;
   this._composite(tiles,z,complete,started);
   if(this.metrics.tilesDrawn+this.metrics.fallbackDraws===before)this.metrics.blankFrames++;
-  if(complete&&!this.gesturing&&!this.fade)this._prefetch(z,wanted);
+  // A fit can be followed immediately by names, a pan or another style.
+  // Don't occupy workers with neighbours until the view has stayed put.
+  clearTimeout(this.prefetchTimer);
+  this.prefetchTimer=null;
+  if(complete&&!this.gesturing&&!this.fade){
+   for(const [key,job] of this.pending)if(job.prefetch)wanted.add(key);
+   this.prefetchTimer=setTimeout(()=>{
+    this.prefetchTimer=null;
+    if(!this.gesturing&&!this.frameQueued)this._prefetch(z,wanted);
+   },GESTURE_IDLE_MS);
+  }
   for(const [key,job] of this.pending)if(!wanted.has(key)){job.cancel();this.pending.delete(key);}
   this._drawFurniture(Math.round(cw*dpr),Math.round(ch*dpr));
   const ms=performance.now()-started;

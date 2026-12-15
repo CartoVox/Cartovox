@@ -136,6 +136,7 @@ def test_metropolis_compositor_has_no_blank_wheel_frames(atlas_page, dpr):
         status(page, 'Planned ')
         tiles_settled(page)
         page.evaluate(f'window.cityView = {BUILDER}.view')
+        page.wait_for_function('!cityView.prefetchTimer && !cityView.pending.size && !cityView.frameQueued')
         # Chromium delivers wheel deltas in CSS pixels at the page's scale.
         start, blanks, levels = page.evaluate("""() => {
           const v = cityView;
