@@ -248,7 +248,10 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
   const zoom = node('render-object-view-controls');
   const canvasActions = document.querySelector('.scene-canvas-actions');
   canvasActions.classList.add('scene-canvas-view-bar');
-  canvasActions.prepend(zoom);
+  const floors = node('render-scene-level').closest('label');
+  floors.classList.add('scene-floor-picker');
+  floors.hidden = node('render-scene-level').options.length < 2;
+  canvasActions.prepend(zoom, floors);
   const fullscreen = mountCanvasView({authoring, canvasActions, zoomGroup: zoom});
   const footer = make('footer', 'scene-document-status');
   footer.setAttribute('aria-label', t('Document status'));

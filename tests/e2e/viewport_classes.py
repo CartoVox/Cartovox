@@ -278,6 +278,7 @@ LAYOUT = frozenset({
     "test_saved_map_views_flow.py",
     "test_scene_capacity_flow.py",
     "test_scene_first_minute_flow.py",
+    "test_scene_floors_flow.py",
     "test_scene_frame_budget_flow.py",
     "test_scene_handoff_flow.py",
     "test_scene_workspace_flow.py",

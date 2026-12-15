@@ -105,6 +105,14 @@ html:has(body.scene-desk-open), .scene-desk-open { overflow: clip; }
   padding: var(--space-1);
   background: var(--bg-raised);
 }
+.scene-desk-open .scene-floor-picker:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: auto;
+  font-size: var(--text-sm);
+}
+.scene-desk-open .scene-floor-picker select { width: auto; }
 .scene-desk-open .scene-canvas-view-bar #render-object-view-controls {
   flex: 1 1 240px;
   width: auto;

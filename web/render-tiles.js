@@ -44,15 +44,25 @@
       settle = 0;
       scheduled = 0;
     }
-    function clear() {
+    // A sparse floor uses vectors. Detach the previous floor without
+    // throwing away its decoded bitmaps. All floors share the LRU limit.
+    function park() {
       pause();
-      for (const tile of cache.values()) drop(tile);
+      for (const tile of cache.values()) {
+        if (!tile.painted) drop(tile);
+        else { tile.visible = false; tile.canvas.remove(); }
+      }
       if (model) {
         delete model.stage.dataset.tileState;
         model.holder.parentNode?.remove();
       }
       model = range = null;
       queue = [];
+    }
+
+    function clear() {
+      park();
+      for (const tile of cache.values()) drop(tile);
     }
 
     function useVectors() {
@@ -191,7 +201,7 @@
       for (let y = y0; y <= y1; ++y) for (let x = x0; x <= x1; ++x) {
         const region = {left:(x*SIZE-GUTTER)/scale, top:(y*SIZE-GUTTER)/scale,
           right:((x+1)*SIZE+GUTTER)/scale, bottom:((y+1)*SIZE+GUTTER)/scale};
-        const key = [scale, height, x, y].join('/');
+        const key = [model.floor ?? 0, scale, height, x, y].join('/');
         let tile = cache.get(key);
         if (tile?.request !== generation) {
           // Only a tile whose ordered contributors changed needs new pixels.
@@ -252,7 +262,7 @@
       // Moving the live SVG selection leaves the ordered static artwork
       // alone. Retain both the visible range and any pending decodes.
       const unchanged = model && model.holder === input.holder && model.scale === input.scale
-        && model.height === input.height && model.context === input.context
+        && model.floor === input.floor && model.height === input.height && model.context === input.context
         && model.paint.size === input.paint.size && model.brush.every((v,i) => v === input.brush[i])
         && model.fixed.size === input.fixed.size && sameInk(model, input);
       input.bounds = unchanged ? model.bounds : Array.from(input.fixed.keys(), id => input.grid.box(id));
@@ -279,7 +289,7 @@
       }
       return ids;
     }
-    return {start, move, clear, pause, flush, drawnIds, get active() {return Boolean(model);}, get failed() {return failed;}};
+    return {start, move, clear, park, pause, flush, drawnIds, get active() {return Boolean(model);}, get failed() {return failed;}};
   }
   return {create, cells};
 });

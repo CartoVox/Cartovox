@@ -95,3 +95,38 @@ def test_the_editor_checks_a_stair_link_as_the_server_does():
     result = subprocess.run([node, "-e", script, str(module), json.dumps(rs.catalog())],
                             text=True, capture_output=True, check=True)
     assert json.loads(result.stdout)[0]["stair_to"] == "down"
+
+
+def test_editor_pairs_only_placed_or_moved_stairs_and_respects_the_override():
+    import json
+    import subprocess
+    from world.floorplan.stairs import pair_adjacent_stairs
+
+    levels = [*LAYERS, dict(LAYERS[0], id='upper', level=1)]
+    rows = [_stair("top", "upper", 50, 50),
+            _stair("far", "base", 52.25, 50),
+            dict(_stair("near", "base", 50, 52), kind="trapdoor"),
+            _stair("low", "cellar", 50, 40)]
+    # 40 x 20 squares: two percent in y is nearer than 2.25 percent in x.
+    reference = [dict(o) for o in rows]
+    pair_adjacent_stairs(reference, levels, columns=40, rows=20)
+    script = r"""
+    const assert = require('node:assert/strict');
+    const {pairEditedStairs} = require('./web/render-objects.js');
+    const [items,layers,expected] = JSON.parse(process.argv[1]);
+    function update(items, previous, oldLayers=layers) {
+      pairEditedStairs(items, layers, {objects:previous,objectLayers:oldLayers}, 40, 20);
+      return items.map(item => item.stair_to);
+    }
+    assert.deepEqual(update(items, items), ['', '', '', '']); // opening or changing floors
+    assert.deepEqual(update(items, items.slice(1)), expected);
+    const cleared = items.map(o => ({...o,stair_to:''}));
+    assert.deepEqual(update(cleared, items), ['', '', '', '']); // explicit Nowhere
+    const moved = cleared.map(o => o.id==='low' ? {...o,y:47} : o);
+    assert.deepEqual(update(moved, cleared), ['', '', 'low', 'near']); // exactly one square
+    const override = cleared.map(o => ({...o, stair_to:({low:'top',top:'low'})[o.id] || ''}));
+    assert.deepEqual(update(override, []), ['low', '', '', 'top']);
+    assert.deepEqual(update(override.slice(1), override), ['', '', '']); // delete the other end
+    assert.deepEqual(update([cleared[0],{...cleared[3],y:50}], []), ['', '']); // two floors away
+    """
+    subprocess.run(['node', '-e', script, json.dumps([rows, levels, [o['stair_to'] for o in reference]])], check=True)

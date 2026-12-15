@@ -219,9 +219,60 @@
   }
 
   const LAYER_DEFAULT = {id: 'base', name: 'Base', visible: true, locked: false, opacity: 1, blend: 'normal', masks: [], level: 0};
+  // Pair a newly placed or moved flight, never two untouched stamps (not
+  // even after "Nowhere", reload or a floor switch). As in floorplan/stairs.py,
+  // use physical squares and reserve reciprocal links, including overrides.
+  function pairEditedStairs(items, layers, before, columns, rows) {
+    const stairs = items.filter(item => STAIR_KINDS.includes(item.kind));
+    if (!stairs.length) return;
+    const levels = list => new Map(list.map(layer => [layer.id, Number(layer.level || 0)]));
+    const now = levels(layers), then = levels(before.objectLayers);
+    const level = item => now.get(item.layer || 'base') || 0;
+    const previous = new Map(before.objects.filter(item => STAIR_KINDS.includes(item.kind)).map(item => [item.id,item]));
+    const byId = new Map(stairs.map(item => [item.id,item]));
+    const links = new Map(), free = new Map(), changed = [];
+    for (const item of stairs) {
+      const other = byId.get(item.stair_to);
+      if (other && other.stair_to === item.id && level(other) !== level(item)) {
+        links.set(item.id,other.id);
+        continue;
+      }
+      const old = previous.get(item.id);
+      const floor = level(item);
+      if (!free.has(floor)) free.set(floor,[]);
+      free.get(floor).push(item);
+      if (!old || (!old.stair_to && (item.x !== old.x || item.y !== old.y ||
+          floor !== (then.get(old.layer || 'base') || 0)))) changed.push(item);
+    }
+    // Only edited endpoints need a search. Never materialise all possible
+    // pairs on a crowded sheet. Prefer the nearer landing on either side.
+    for (const item of changed) {
+      if (links.has(item.id)) continue;
+      let best = 1 + 1e-9, partner;
+      for (const floor of [level(item)-1,level(item)+1]) {
+        for (const other of free.get(floor) || []) {
+          if (links.has(other.id)) continue;
+          const dx = (other.x-item.x)*columns/100, dy = (other.y-item.y)*rows/100;
+          const distance = dx*dx + dy*dy;
+          if (distance < best) { best = distance; partner = other; }
+        }
+      }
+      if (partner) {
+        links.set(item.id,partner.id);
+        links.set(partner.id,item.id);
+      }
+    }
+    // Replace both rows so history and retained artwork see the same edit.
+    items.forEach((item,index) => {
+      const stair_to = links.get(item.id) || '';
+      if (stair_to !== (item.stair_to || '')) items[index] = {...item, stair_to};
+    });
+  }
+
   /* A drawing layer's floor in a scene (world/map_objects.py MIN_LEVEL..MAX_LEVEL). */
   const MIN_LEVEL = -5, MAX_LEVEL = 10;
-  const floorName = level => level === 0 ? 'Ground floor' : level > 0 ? `Floor ${level} up` : `Cellar ${-level}`;
+  const floorName = level => level === 0 ? say('Ground floor')
+    : level > 0 ? say('floor {level}', {level}) : say('cellar {level}', {level:-level});
   const DEFAULT_LAYERS = [LAYER_DEFAULT];
   const MAX_LAYERS = 32;
   function validateLayers(value, items = []) {
@@ -571,6 +622,8 @@
       listeners.push([el, type, fn]);
     }
     function remember(before, label = 'edit artwork') {
+      const columns = Number(studio.appearance.scene?.columns);
+      if (columns && before.objects) pairEditedStairs(objects(), drawingLayers(), before, columns, columns * canvasHeight()/1000);
       if (history) {
         history.record(label, before.document, documentNow(),
           {before: editorContext(before), after: editorContext({activeLayer, activeLight, selected,
@@ -1357,7 +1410,7 @@
         }
         const library = new Map(assets().map(asset => [asset.id, asset]));
         tiles.start({
-          stage, height, scale, moving: Boolean(drag?.before || transformDrag),
+          stage, height, scale, floor:shownFloor(), moving: Boolean(drag?.before || transformDrag),
           grid: spatial.index, reach: spatialTools.reach, rank, fixed, paint, holder,
           context: JSON.stringify([pixelScale, flags, shownLayers, clipMasks(), spec.color, windowsGlow(), assets().map(artTools.fingerprint)]),
           artImage: id => artImage(library.get(id)),
@@ -1412,7 +1465,7 @@
       if (!raster && culled) near = spatial.index.search(culled.window);
       if (!raster && tiles) {
         sheet.backdrop(null);
-        if (tiles.active) tiles.clear();
+        if (tiles.active) tiles.park();
         delete stage.dataset.tileState;
       }
       const erasing = items => items.some(item => item.blend === 'erase');
@@ -1448,6 +1501,9 @@
         const ghost = ghostFrame.drawnGroup || ghostFrame;
         if (!again) settle('below', 'below', ghostItems, [ghost], () => keep('below', ghost, rows()));
         else layerMemos.delete('below');
+        // The ghost is a guide, never a hit target on the floor above.
+        // Match the tiled path, which records only the current floor in picks.
+        drawn.clear();
         layerNodes.push(ghostFrame);
       }
       if (!raster) for (const layer of shownLayers) {
@@ -2076,11 +2132,13 @@
       const byId = new Map(objects().map(value => [value.id, value]));
       const before = byId.get(previous);
       if (before && before.stair_to === item.id) before.stair_to = '';
+      if (before) touched([before]);
       const partner = byId.get(item.stair_to);
       if (!partner) return;
       const theirs = byId.get(partner.stair_to);
       if (theirs && theirs !== item && theirs.stair_to === partner.id) theirs.stair_to = '';
       partner.stair_to = item.id;
+      touched([partner,theirs].filter(Boolean));
     }
 
     /* A scene's object in the scene's own units, beside its share of the
@@ -2170,7 +2228,44 @@
       change(() => fn(drawingLayers().find(layer => layer.id === activeLayer)), label);
     }
 
+    function chooseFloor(level) {
+      studio.appearance.scene = {...studio.appearance.scene, level};
+      selected = ''; selection.clear(); groupScope = [];
+      activeLayer = layerOnFloor(level);
+    }
+
+    function layerOnFloor(level) {
+      const here = drawingLayers().filter(layer => Number(layer.level || 0) === level);
+      const usable = here.filter(layer => layer.visible && !layer.locked);
+      return usable.find(layer => layer.id === activeLayer)?.id
+        || usable.at(-1)?.id || here.at(-1)?.id || 'base';
+    }
+
+    function renderFloorChoices() {
+      const floorList = node('render-scene-level');
+      if (floorList) {
+        floorList.replaceChildren(...floors().map(level => {
+          const option = doc.createElement('option'); option.value = String(level);
+          const count = drawingLayers().filter(layer => Number(layer.level || 0) === level).length;
+          option.textContent = `${floorName(level)}${count ? '' : ' ' + uiText('(empty)')}`;
+          return option;
+        }));
+        const picker = floorList.closest('.scene-floor-picker');
+        if (picker) picker.hidden = floorList.options.length < 2;
+        floorList.value = String(shownFloor());
+      }
+    }
+
     function initDrawingLayers() {
+      const languageChanged = () => {
+        if (!studio.appearance) return;
+        renderFloorChoices();
+        if (current()) showStairLink(current());
+      };
+      if (doc.defaultView) {
+        doc.defaultView.addEventListener('atlas:interface-language-changed', languageChanged);
+        listeners.push([doc.defaultView, 'atlas:interface-language-changed', languageChanged]);
+      }
       listen('render-drawing-layer', 'change', event => { cancelDrawing(); activeLayer = event.target.value; render(); });
       listen('btn-layer-add', 'click', () => editLayer(() => {
         const id = crypto.randomUUID();
@@ -2190,19 +2285,13 @@
         change(() => {
           const id = crypto.randomUUID(), level = top + 1;
           studio.appearance.object_layers = [...drawingLayers(), {id, name: floorName(level), visible: true, locked: false, opacity: 1, blend: 'normal', masks: [], level}];
-          studio.appearance.scene = {...studio.appearance.scene, level};
-          activeLayer = id;
+          chooseFloor(level);
         }, 'add a floor above');
       });
       listen('render-scene-level', 'change', event => {
         const level = Number(event.target.value);
         cancelDrawing();
-        change(() => {
-          studio.appearance.scene = {...studio.appearance.scene, level};
-          // Keep drawing on the floor now shown.
-          const here = drawingLayers().filter(layer => Number(layer.level || 0) === level);
-          if (here.length && !here.some(layer => layer.id === activeLayer)) activeLayer = here[here.length - 1].id;
-        }, 'show another floor');
+        change(() => chooseFloor(level), 'show another floor');
       });
       listen('btn-layer-rename', 'click', () => editLayer(layer => { layer.name = node('render-layer-name').value; }, 'rename drawing layer'));
       for (const key of ['visible', 'locked']) listen(`render-layer-${key}`, 'change', event => editLayer(
@@ -2759,7 +2848,7 @@
         transformDrag = null; transformStatus('');
         if(node('render-arrange-status'))node('render-arrange-status').textContent='';
         draft = []; drag = null; maskDrag = null; layerMaskDrag = null; lightDrag = null; boxSelect = null; listPage = 0;
-        clearStructure(); activeLayer = 'base'; activeLight = '';
+        clearStructure(); activeLayer = layerOnFloor(shownFloor()); activeLight = '';
         node('render-art-status').textContent = '';
         if (node('render-object-search')) node('render-object-search').value = '';
         if (node('render-object-filter')) node('render-object-filter').value = 'all';
@@ -2785,15 +2874,7 @@
       if (list) renderObjectList();
       renderArt();
       const scene = sceneTools.validate(studio.appearance.scene, studio.catalog.scene_defaults);
-      const floorList = node('render-scene-level');
-      if (floorList) {
-        floorList.replaceChildren(...floors().map(level => {
-          const option = doc.createElement('option'); option.value = String(level);
-          const count = drawingLayers().filter(layer => Number(layer.level || 0) === level).length;
-          option.textContent = `${floorName(level)}${count ? '' : ' ' + uiText('(empty)')}`;
-          return option;
-        }));
-      }
+      renderFloorChoices();
       node('render-scene-columns').max = sceneTools.maxColumns(scene);
       for (const key of Object.keys(scene)) if (key !== 'canvas') node(`render-scene-${key}`).value = scene[key];
       // A named canvas shows in the list; any other ratio as Other proportions.
@@ -2945,7 +3026,7 @@
     // except the wall openings that follow moving doors. Replace the moved
     // rows, so retained tiles and undo can share the untouched rows.
     const canTranslate = () => history && objects().length >= CULL_FROM && !drag && !transformDrag
-      && !stylePreview && !referenceAlignment && !chosen().some(item => item.kind === 'door');
+      && !stylePreview && !referenceAlignment && !chosen().some(item => item.kind === 'door' || STAIR_KINDS.includes(item.kind));
     // Undo/redo can use this path only if the *entire* document and
     // editor context match apart from valid coordinates on selected rows.
     // Imports, reorders and structural edits go through the full reader.
@@ -5635,5 +5716,5 @@
       resetHistory() { undo.length = redo.length = 0; signature = null; }, dispose};
   }
 
-  return {validate, validateLayers, validateGroups, debug, pick, compositeChain, groupState, layeredObjects, fieldRefusal, DEFAULT_LAYERS, MAX_LAYERS, create, CAPTION_PATH_KINDS, MAX_OBJECTS, PAGE_SIZE, packSettings};
+  return {validate, validateLayers, validateGroups, pairEditedStairs, debug, pick, compositeChain, groupState, layeredObjects, fieldRefusal, DEFAULT_LAYERS, MAX_LAYERS, create, CAPTION_PATH_KINDS, MAX_OBJECTS, PAGE_SIZE, packSettings};
 }));

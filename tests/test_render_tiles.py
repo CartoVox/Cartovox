@@ -30,8 +30,8 @@ const doc = {
 const tile = create(doc, () => fallback++), stage = {dataset:{}};
 const index = grid({height:1000}), whole = {left:0,top:0,right:1000,bottom:1000};
 const a = {id:'a'}, b = {id:'b'};
-function update(items, scale=1) {
-  tile.start({stage, height:1000, scale, grid:index, holder, paint:new Map(), context:'same',
+function update(items, scale=1, floor=0) {
+  tile.start({stage, height:1000, scale, floor, grid:index, holder, paint:new Map(), context:'same',
     fixed:new Map(items.map(o => [o.id,o])), rank:new Map(items.map((o,i) => [o.id,i])),
     build(svg,defs,rows){ draws.push(rows.map(o=>o.id).join('')); }});
   tile.move(whole);
@@ -64,6 +64,15 @@ assert.equal(mounted.size,1);
 update([b,a],2);finish();
 update([b,a]);finish();
 assert.equal(draws.length,count+2); // zoom back reuses a clean tile
+update([a],1,1);finish();
+assert.deepEqual([...tile.drawnIds()], ['a']);
+update([b,a]);finish(); // ground, including its own ghost, is still cached
+assert.equal(draws.length,count+3);
+tile.park(); // visit a sparse vector-only floor in between
+assert.equal(mounted.size,0);
+update([a],1,1);finish();
+assert.equal(draws.length,count+3);
+update([b,a]);finish();
 update([b,{id:'a'}]);
 decoded.pop().onerror({type:'error'});
 assert.equal(fallback,1);
