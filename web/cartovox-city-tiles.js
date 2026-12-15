@@ -196,8 +196,11 @@ export function opsForBox(view,box,mpp,style,{labels=true,labelMpp=mpp,relief=tr
 /** Every operation a tile draws, ground first; with labels false, no names. */
 export function tileOps(view,z,x,y,style,{labels=true,lod}={}){
  const {box,mpp}=tileBox(view.header,z,x,y);
- lod??=detailFor({mpp,density:buildingDensity(tileDistricts(view.header,box),view.buildingCounts)});
- const {ops}=opsForBox(view,box,mpp,style,{labels,lod,roofMass:true});
+ // A self-contained, lettered tile is a sheet and must match its SVG.
+ // The live camera draws names separately and sends its screen band.
+ const live=!labels||lod!=null;
+ lod??=live?detailFor({mpp,density:buildingDensity(tileDistricts(view.header,box),view.buildingCounts)}):lodFor(mpp);
+ const {ops}=opsForBox(view,box,mpp,style,{labels,lod,roofMass:live});
  return {ops,box,mpp,lod};
 }
 

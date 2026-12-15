@@ -39,7 +39,10 @@ assert.equal(counts[d.id],view.chunks.get(d.id).chunk.buildings.count);
 const ds=[d,{id:'road',bbox:[0,0,1e6,1e6]}];
 assert.equal(tiles.buildingDensity(ds,counts),counts[d.id]*1e6/((r-x)*(b-y)));
 const [tx,ty]=centre(1);
-const {ops,lod}=tiles.tileOps(view,1,tx,ty,'plan');
+const sheet=tiles.tileOps(view,1,tx,ty,'plan');
+assert.equal(sheet.lod,paint.lodFor(sheet.mpp));
+const {ops,lod}=tiles.tileOps(view,1,tx,ty,'plan',{labels:false});
+assert.notEqual(lod,sheet.lod);
 out({lod,roofs:ops.some(o=>o.layer===styles.LAYERS.buildings)});
 """)
     assert result == {"lod": "buildings", "roofs": True}
