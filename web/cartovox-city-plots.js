@@ -224,11 +224,30 @@ export function ensurePeople(chunk,people){
  }
  const values=new Uint16Array(b.count),want=Math.max(0,Math.round(people||0));
  if(total>0&&want>0){
-  const shares=[...floor].map((f,i)=>[i,want*f/total]);
-  let given=0;
-  for(const [i,s] of shares){values[i]=Math.min(65535,Math.floor(s));given+=values[i];}
-  shares.sort((p,q)=>(q[1]-Math.floor(q[1]))-(p[1]-Math.floor(p[1]))||p[0]-q[0]);
-  for(let k=0;given<want&&k<shares.length;k++)if(floor[shares[k][0]]>0&&values[shares[k][0]]<65535){values[shares[k][0]]++;given++;}
+  // Stable largest remainder. Partition just the tied bin on each
+  // successive byte of the fraction. No per-home pair or town-wide sort.
+  let left=want,n=0;
+  const order=new Uint32Array(b.count),bins=new Uint32Array(256);
+  for(let i=0;i<b.count;i++)if(floor[i]){
+   const share=want*floor[i]/total;
+   left-=values[i]=Math.min(65535,Math.floor(share));
+   if(values[i]<65535){floor[i]=share-values[i];order[n++]=i;}
+  }
+  while(n>left&&left>0){
+   bins.fill(0);
+   for(let j=0;j<n;j++)bins[Math.floor(floor[order[j]]*256)]++;
+   let threshold=255,take=left;
+   while(take>bins[threshold])take-=bins[threshold--];
+   let tied=0,more=false;
+   for(let j=0;j<n;j++){
+    const i=order[j],x=floor[i]*256,k=Math.floor(x);
+    if(k>threshold){values[i]++;left--;}
+    else if(k===threshold){order[tied++]=i;floor[i]=x-k;if(x>k)more=true;}
+   }
+   n=tied;
+   if(!more)break;
+  }
+  for(let i=0;i<Math.min(n,left);i++)values[order[i]]++;
  }
  chunk.extra.push(['buildings.people','u16',values]);
 }
