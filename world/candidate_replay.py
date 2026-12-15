@@ -21,12 +21,22 @@ from .candidate_transforms import Conflict, Transform, operations
 from .progress import checkpoint
 
 
+@dataclass(frozen=True)
+class Pose:
+    rotation: np.ndarray
+    copy_id: str | None = None
+
+
 @dataclass
 class Result:
     elevation: np.ndarray
     index: Selection
     origin: np.ndarray | None
     reports: list[dict]
+    # Parallel to origin. Different copies can sample the same address
+    # with different Euler rotations. Zero is the stationary mosaic.
+    motion: np.ndarray | None = None
+    poses: list[Pose] | None = None
 
     @property
     def land(self):
@@ -64,11 +74,22 @@ class _Stamp:
     weight: np.ndarray
     height: np.ndarray
     origin: np.ndarray
+    motion: np.ndarray
     anchor: int
     chain: tuple[Transform, ...] = ()
 
-    def carried(self, step):
-        return replace(self, chain=self.chain + (step,))
+    def carried(self, op, poses, tags):
+        # Intern one cumulative rigid rotation per source pose in this
+        # transaction. Uniform scaling never changes the angular velocity.
+        lookup = np.zeros(len(poses), np.int32)
+        for old in np.unique(self.motion):
+            if old not in tags:
+                prior = poses[old]
+                copy_id = op.id if op.kind == "duplicate" else prior.copy_id
+                tags[old] = len(poses)
+                poses.append(Pose(op.transform.matrix @ prior.rotation, copy_id))
+            lookup[old] = tags[old]
+        return replace(self, motion=lookup[self.motion], chain=self.chain + (op.transform,))
 
 
 def _snapshot(grid, state, part, held):
@@ -77,7 +98,7 @@ def _snapshot(grid, state, part, held):
     cells = np.flatnonzero(weight)
     x, y = part["anchor"]
     return _Stamp(cells, weight.flat[cells], state.elevation.flat[cells],
-                  state.origin.flat[cells], y * grid.w + x)
+                  state.origin.flat[cells], state.motion.flat[cells], y * grid.w + x)
 
 
 def _lift(grid, state, moving, held, field, origin):
@@ -150,10 +171,10 @@ def _sample(grid, stamp, table, cells):
     share = np.where(land, 1., (wet * membership).sum(axis=0))
     height = (mixed * stamp.height[indexes]).sum(axis=0) / np.maximum(mixed.sum(axis=0), 1e-15)
     closest = indexes[mixed.argmax(axis=0), np.arange(len(cells))]
-    return land, height, share, stamp.origin[closest]
+    return land, height, share, closest
 
 
-def _deposit(grid, stamp, label, owners, field, origin, held, report):
+def _deposit(grid, stamp, label, owners, field, origin, motion, held, report):
     near, centre, anchor = _rays(grid, stamp)
     table = np.full(field.shape, -1, np.int32)
     table.flat[stamp.cells] = np.arange(len(stamp.cells))
@@ -173,7 +194,8 @@ def _deposit(grid, stamp, label, owners, field, origin, held, report):
         dest = cells[write]
         value = field.flat[dest]
         field.flat[dest] = np.where(land[write], z[write], value + blend[write] * (z[write] - value))
-        origin.flat[dest] = source[write]
+        origin.flat[dest] = stamp.origin[source[write]]
+        motion.flat[dest] = stamp.motion[source[write]]
         owners.flat[cells[land & ~blocked]] = label
     placed = np.concatenate(destinations) if destinations else np.empty(0, dtype=int)
     xyz = grid.xyz.reshape(-1, 3)
@@ -184,6 +206,7 @@ def _deposit(grid, stamp, label, owners, field, origin, held, report):
             raise Conflict("held")
         if not owners.flat[cell]:
             field.flat[cell], origin.flat[cell] = stamp.height[anchor], stamp.origin[anchor]
+            motion.flat[cell] = stamp.motion[anchor]
             owners.flat[cell] = label
         placed = np.array([cell])
         report["subcell"].append(label)
@@ -270,7 +293,8 @@ def replay_parsed(grid, elevation, initial, source, parsed, *, held=None, dry=Fa
     if elevation.shape != shape or held.shape != shape or initial.labels.shape != shape:
         raise ValueError("grid")
     origin = np.arange(elevation.size, dtype=np.int32).reshape(shape)
-    state = Result(elevation, initial, origin, [])
+    poses = [Pose(np.eye(3))]
+    state = Result(elevation, initial, origin, [], np.zeros(shape, np.int32), poses)
     stamps = {}
     previous = None
     chain = []
@@ -291,7 +315,8 @@ def replay_parsed(grid, elevation, initial, source, parsed, *, held=None, dry=Fa
             report.update(before=len(by_id), after=len(index.parts),
                           removed=[names[i] for i in range(1, len(names))
                                    if i not in survivors])
-            state = Result(field, index, origin, [*state.reports, report])
+            motion = np.where(land == state.land, state.motion, 0)
+            state = Result(field, index, origin, [*state.reports, report], motion, poses)
             # A stroke can touch shelves and open a distant basin. Start
             # a new sampling boundary even if component count is unchanged.
             stamps.clear()
@@ -302,13 +327,14 @@ def replay_parsed(grid, elevation, initial, source, parsed, *, held=None, dry=Fa
             raise Conflict("held")
         # Take every source from the same revision, before changing any cell.
         moving = {}
+        tags = {}
         for name in op.targets if op.transform else ():
             original = stamps.get(name) or _snapshot(grid, state, by_id[name], held)
             target = name
             if op.kind == "duplicate":
                 target = _id(op.id, "copy", name)
                 report["parents"][target] = [name]
-            moving[target] = original.carried(op.transform)
+            moving[target] = original.carried(op, poses, tags)
 
         repeat = op.kind == "move" and previous == op.targets
         chain = [*chain, op.transform] if repeat else [op.transform]
@@ -328,6 +354,8 @@ def replay_parsed(grid, elevation, initial, source, parsed, *, held=None, dry=Fa
                 _lift(grid, base, selected, held, field, origin)
             background = (base, field.copy(), origin.copy()) if op.kind == "move" else None
 
+        motion = base.motion.copy()
+        motion[origin < 0] = 0
         names = [""] + [part["id"] for part in base.index.parts]
         anchors = {part["id"]: part["anchor"][1] * grid.w + part["anchor"][0]
                    for part in base.index.parts}
@@ -340,11 +368,11 @@ def replay_parsed(grid, elevation, initial, source, parsed, *, held=None, dry=Fa
             if name not in anchors:
                 names.append(name)
             label = names.index(name)
-            cells, anchors[name] = _deposit(grid, stamp, label, owners, field, origin, held, report)
+            cells, anchors[name] = _deposit(grid, stamp, label, owners, field, origin, motion, held, report)
             footprints[name] = cells
         report["subcell"] = [names[label] for label in report["subcell"]]
         index = _identify(grid, source, owners, names, anchors, footprints, op, report)
-        state = Result(field, index, origin, [*state.reports, report])
+        state = Result(field, index, origin, [*state.reports, report], motion, poses)
 
         # Joining or splitting changes the source footprint. The next
         # operation on any of the children samples that new coast.

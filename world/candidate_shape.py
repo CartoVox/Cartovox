@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from dataclasses import dataclass
+import base64
 import hashlib
 import json
 import re
@@ -120,6 +121,7 @@ class Base:
     index: Selection
     elevation: np.ndarray
     dry: bool = False
+    tectonics: object = None
 
 
 @dataclass
@@ -130,6 +132,8 @@ class NativeView:
     picture: Image.Image
     base: Base | None = None
     reports: list | None = None
+    plates: np.ndarray | None = None
+    transport: dict | None = None
 
     def read(self, query, opening=False):
         from .preview import image_to_base64
@@ -142,6 +146,8 @@ class NativeView:
                      parts=self.index.parts[start:start + limit])
         if opening:
             reply["reports"] = self.reports or []
+            if self.transport is not None:
+                reply["plate_transport"] = self.transport
             overview = self.picture.copy()
             overview.thumbnail((720, 360))
             reply["overview"] = image_to_base64(overview, "PNG")
@@ -160,19 +166,22 @@ class NativeView:
                 h = _integer(box[3], 1, min(TILE, self.picture.height - y))
                 reply[key] = dict(box=box, labels_u32le=self.index.tile(x, y, w, h),
                                   picture=image_to_base64(self.picture.crop((x, y, x + w, y + h)), "PNG"))
+                if self.plates is not None:
+                    ids = self.plates[y:y + h, x:x + w].astype("<u4", copy=False)
+                    reply[key]["plates_u32le"] = base64.b64encode(ids.tobytes()).decode("ascii")
         return reply
 
 
 def _prepare(source, spec):
     from .low_memory import worker_policy
+    from .tectonics import has_no_sea
     with worker_policy(spec.memory_profile):
         point = candidate_ground.prepare_ground(spec, preflight=_admit)
         checkpoint()
         grid = point.tec.grid
         index = selection(grid, point.land, source)
-        from .tectonics import has_no_sea
         return Base(_key(source, spec), candidate_ground.ground_frame(point), grid, index,
-                    point.elev, has_no_sea(point.tec.cfg))
+                    point.elev, has_no_sea(point.tec.cfg), point.tec)
 
 
 def _key(source, spec):
@@ -205,6 +214,7 @@ def _history(history, source):
 
 
 def _render(base, history, parsed):
+    from .candidate_plates import transport
     from .candidate_replay import replay_parsed
     from .preview import render_fast_relief
     checkpoint()
@@ -213,8 +223,11 @@ def _render(base, history, parsed):
     source = base.key[0]
     result = replay_parsed(base.grid, base.elevation, base.index, source, parsed, dry=base.dry)
     checkpoint()
+    tec, report = transport(base.tectonics, base.index.labels > 0, result)
+    checkpoint()
     return NativeView(source, base.frame, result.index,
-                      render_fast_relief(base.grid, result.elevation, result.land), base, result.reports)
+                      render_fast_relief(base.grid, result.elevation, result.land), base, result.reports,
+                      tec.plate_id, report)
 
 
 _lock = threading.RLock()

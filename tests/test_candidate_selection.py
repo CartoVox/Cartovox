@@ -225,3 +225,26 @@ def test_edit_request_checks_frame_and_source_and_reuses_the_base():
         wrong = _call(dict(first, revision=4, history=dict(history, frame={})))
         assert wrong.body == {"error": "frame"}
     assert _call(dict(action="close", session=first["session"], revision=5)).status == 200
+
+
+def test_plate_overlay_and_brush_report_undo_on_native_candidate():
+    first = _open()
+    page = _call(first).body
+    read = dict(action="read", session=first["session"], revision=1,
+                source=page["source"], query={"tile": [0, 0, 96, 64]})
+    tile = _call(read).body["tile"]
+    assert len(base64.b64decode(tile["plates_u32le"])) == 96 * 64 * 4
+    # Begin on a known sea cell from this exact candidate.
+    labels = np.frombuffer(base64.b64decode(tile["labels_u32le"]), dtype="<u4").reshape(64, 96)
+    y, x = np.argwhere(labels == 0)[-1].tolist()
+    lon, lat = (x - 180) * 1000000 + 500000, (90 - y) * 1000000 - 500000
+    history = dict(source=page["source"], frame=page["frame"], version=1,
+                   operations=[dict(kind="add", id="grow", points=[[lon, lat], [lon, lat - 20000000]],
+                                    radius_m=400000, height_m=150)])
+    changed = _call(dict(first, history=history, revision=2))
+    assert changed.status == 200
+    assert changed.body["reports"][0]["core_cells"] > 10
+    assert changed.body["plate_transport"]["flooded"] > 0
+    restored = _call(dict(first, history=dict(history, operations=[]), revision=3)).body
+    assert "plate_transport" not in restored and _call(dict(read, revision=3)).body["tile"] == tile
+    assert _call(dict(action="close", session=first["session"], revision=4)).status == 200
