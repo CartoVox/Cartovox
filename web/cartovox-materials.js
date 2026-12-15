@@ -395,11 +395,21 @@
     requested.baked=result.baked={png,variationPng:result.variation.toDataURL('image/png')};
     return {...result.baked,cells};
   }
-  function iso(id,ctx,{points},{look,seed=0}){
-    const {canvas:tile}=raster(id,{look,seed});
-    ctx.save();ctx.beginPath();
+  // The caller has already projected the face. Its coordinates are metres
+  // for walls and sheet units for floors. Keep the pattern origin at (0,0)
+  // in that frame even when drawing a clipped portion of a room.
+  function iso(id,ctx,{points,metresPerUnit=1,pxPerM=64},{look,seed=1,opacity=1}){
+    const tile=raster(id,{look,seed,span:4,pxPerM:Math.min(pxPerM,128/records.get(id).period_m)});
+    const scale=tile.periodM/(metresPerUnit*tile.sizePx);
+    ctx.save();
+    ctx.beginPath();
     points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
-    ctx.closePath();ctx.fillStyle=ctx.createPattern(tile,'repeat');ctx.fill();ctx.restore();
+    ctx.closePath();
+    ctx.scale(scale,scale);
+    ctx.globalAlpha*=opacity;
+    ctx.fillStyle=ctx.createPattern(tile.canvas,'repeat');
+    ctx.fill();
+    ctx.restore();
   }
   install({raster,vector,variation,iso,bake});
   if (typeof module !== 'undefined' && module.exports) register(require('./materials/catalogue.json'));

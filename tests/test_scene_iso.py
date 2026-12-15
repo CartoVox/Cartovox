@@ -348,3 +348,23 @@ def test_a_drag_across_the_picture_is_the_same_move_on_the_plan_from_every_corne
         close(move.x, 6, 1e-6); close(move.y, -4, 1e-6);
       }
     """)
+
+
+def test_iso_faces_use_material_ids_in_the_look_and_preserve_sheet_metres():
+    run(r"""
+      const materials = require(process.argv[1] + '/cartovox-materials.js');
+      const calls = [];
+      materials.iso = (id, ctx, face, {look}) => calls.push([id, face, look.ink]);
+      const first = {ink:'#6e533d'}, second = {ink:'#324159'};
+      const face = {length:6, z0:0, z1:3, px:50, base:'#ab957a', seed:1};
+      kit.wallFinish({}, 'stone', {...face, look:first});
+      kit.wallFinish({}, 'wall.ashlar', {...face, look:second});
+      const rect = {x0:-3, y0:4, x1:20, y1:30};
+      for(const name of ['planks', 'floor.planks'])
+        kit.floorFinish({}, name, rect, .25, 12.5, face.base, first.ink, 1, first);
+      assert.deepEqual(calls.map(c=>c[0]), ['wall.ashlar','wall.ashlar','floor.planks','floor.planks']);
+      assert.deepEqual(calls.map(c=>c[2]), [first.ink,second.ink,first.ink,first.ink]);
+      assert.deepEqual(calls[2], calls[3]);
+      assert.deepEqual(calls[2][1].points[0],[-3,4]);
+      assert.deepEqual(calls.map(c=>c[1].pxPerM),[50,50,50,50]);
+    """)

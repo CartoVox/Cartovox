@@ -31,7 +31,7 @@
     .then(([,art])=>{materials=globalThis.CartoVoxMaterials;styles=art;});
   if(node)materials=require('./cartovox-materials.js');
   function lookFor(appearance){
-    if(node&&!styles)return require('./looks/plan.json');
+    if(!styles)return node?require('./looks/plan.json'):null;
     const key=appearance?.art_direction;
     if(key&&Object.hasOwn(styles.STYLES,key))return styles.styleFor(key);
     // A printed city look such as Old map carries its paper and ink into

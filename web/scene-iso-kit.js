@@ -641,11 +641,45 @@
   }
 
   // ---------------------------------------------------------------- finishes
+  // One snapshot per synchronous studio draw, never one deep copy of a
+  // scene (including its artwork) for every face. Standalone callers can
+  // supply the look explicitly and do not need the scene editor.
+  let frameLook;
+  function studioLook() {
+    const studio = globalThis.CartoVoxSceneStudio;
+    if (frameLook === undefined && studio && globalThis.AtlasSceneTextures) {
+      frameLook = globalThis.AtlasSceneTextures.lookFor(studio.payload()?.appearance);
+      queueMicrotask(() => { frameLook = undefined; });
+    }
+    return frameLook;
+  }
+
+  function surface(ctx, name, look, rect, metresPerUnit, px, opacity) {
+    const materials = globalThis.CartoVoxMaterials;
+    if (!look || !materials) return null;
+    const id = materials.resolve(name, 'iso');
+    const {x0, x1, y0, y1} = rect;
+    materials.iso(id, ctx, {points: [[x0,y0],[x1,y0],[x1,y1],[x0,y1]], metresPerUnit, pxPerM: px / metresPerUnit},
+      {look, opacity});
+    return id;
+  }
+
   /* Surface work on an upright face, drawn in the face's own metres: `u`
      along the wall, `v` up from its foot. `px` is pixels per metre, so no
      course is drawn finer than a reader could see. */
   function wallFinish(ctx, name, face) {
-    const {length, z0, z1, base, ink, px, seed} = face;
+    const {length, z0, z1, base, px, seed} = face;
+    const wall = Object.hasOwn(WALL_FINISHES, name) || name.startsWith('wall.');
+    const look = wall && (face.look || studioLook());
+    const ink = look?.ink || face.ink;
+    // Keep the projected face colour (lighting and the author's paint)
+    // under the mortar. Furniture details still draw on top.
+    if (wall && look) {
+      const id = surface(ctx, name, look, {x0:0, x1:length, y0:0, y1:z1-z0}, 1, px, .43);
+      if (id === 'wall.timber-frame') name = 'timber';
+      else if (id === 'wall.plaster') name = 'plaster';
+      else if (id) return;
+    }
     const line = mix(base, ink, 0.45);
     const lw = Math.max(0.5, Math.min(1.4, px * 0.018)) / px;
     ctx.lineWidth = lw;
@@ -670,7 +704,7 @@
       ctx.stroke();
     } else if (name === 'timber') {
       const beam = Math.max(0.12, 1.2 / px);
-      ctx.fillStyle = mix(MATERIAL.wood, ink, 0.45);
+      ctx.fillStyle = mix(look?.materials?.shingle?.base || MATERIAL.wood, ink, 0.45);
       ctx.fillRect(0, 0, length, beam);
       ctx.fillRect(0, h - beam, length, beam);
       if (h > 2.2) ctx.fillRect(0, h * 0.5 - beam / 2, length, beam);
@@ -764,8 +798,13 @@
      projection. `rect` is the area in sheet units, `m` metres per sheet unit,
      `px` screen pixels per sheet unit. The module grows rather than the count
      exploding, so a 3 km encounter field is not a million cobbles. */
-  function floorFinish(ctx, name, rect, m, px, base, ink, seed) {
+  function floorFinish(ctx, name, rect, m, px, base, ink, seed, look = studioLook()) {
     if (!name || name === 'none') return;
+    if (look) {
+      const id = surface(ctx, name, look, rect, m, px, .62);
+      if (id && id !== 'floor.tiles') return;
+      if (id) { name = 'tiles'; ink = look.ink; } // keep the checkerboard
+    }
     const rng = random(seed + name);
     const W = rect.x1 - rect.x0, H = rect.y1 - rect.y0;
     const perM = 1 / m;
