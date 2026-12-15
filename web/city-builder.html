@@ -118,6 +118,7 @@
 <div id="city-population-presets" class="city-choices" role="group" aria-label="Population presets" data-i18n-attrs="aria-label"></div>
 <label data-i18n="Seed">Seed<span class="city-inline"><input id="city-seed" type="number" min="0" max="2147483647" step="1" value="42" required><button type="button" id="city-roll-seed" class="btn btn-ghost" aria-label="New seed" title="Choose a new seed without changing the map yet." data-i18n-attrs="title aria-label">⚄</button></span></label>
 <label data-i18n="Water">Water<select id="city-water"><option value="none" data-i18n="None">None</option><option value="river" data-i18n="River">River</option><option value="coast" data-i18n="Coast">Coast</option><option value="island" data-i18n="Island">Island</option><option value="lake" data-i18n="Lake">Lake</option><option value="salt" data-i18n="Salt flat">Salt flat</option></select></label>
+<details class="city-fold" id="city-expert"><summary data-i18n="More settings" title="Choose the farming, street plan or castle options." data-i18n-attrs="title">More settings</summary>
 <label id="city-farming-row" data-i18n="Farming">Farming<select id="city-farming"><option value="temperate" data-i18n="Fields and pasture (temperate)">Fields and pasture (temperate)</option><option value="mediterranean" data-i18n="Vineyards and olive groves (warm)">Vineyards and olive groves (warm)</option><option value="tropical" data-i18n="Rice paddies and plantations (tropical)">Rice paddies and plantations (tropical)</option><option value="desert" data-i18n="Palm groves and watered gardens (desert)">Palm groves and watered gardens (desert)</option><option value="steppe" data-i18n="Open fields and grazing (steppe)">Open fields and grazing (steppe)</option><option value="cold" data-i18n="Rough grazing (cold)">Rough grazing (cold)</option><option value="forest" data-i18n="Fields cleared from the forest (woodland)">Fields cleared from the forest (woodland)</option></select></label>
 <label data-i18n="Plan">Plan<select id="city-kind"><option value="city" data-i18n="A town or city">A town or city</option><option value="castle" data-i18n="Fort or castle">Fort or castle</option></select></label>
 <label id="city-plan-style-row" data-i18n="City style" data-i18n-attrs="title" title="The whole plan: streets, walls, moat, castle and the mix of quarters. As grown keeps today’s plan.">City style<select id="city-plan-style" aria-describedby="city-plan-style-note"></select></label>
@@ -128,6 +129,8 @@
 <label data-i18n="Moat">Moat<select id="city-castle-moat"><option value="auto" data-i18n="Chosen from the site">Chosen from the site</option><option value="none" data-i18n="No moat">No moat</option><option value="dry" data-i18n="Dry ditch">Dry ditch</option><option value="wet" data-i18n="Wet moat">Wet moat</option></select></label>
 <small id="city-castle-note" class="city-note" data-i18n="The castle stands alone: its people are its household and garrison, up to 1,000. For a town with a castle, plan the town and place a Castle landmark in it.">The castle stands alone: its people are its household and garrison, up to 1,000. For a town with a castle, plan the town and place a Castle landmark in it.</small>
 </div>
+</details>
+<button id="city-quick-return" class="btn btn-ghost" type="button" data-i18n="Make a town" title="Choose a site, size and look on the blank map." data-i18n-attrs="title" hidden>Make a town</button>
 <div class="city-actions"><button id="city-sketch" class="btn btn-secondary" type="button" title="Draw coasts, rivers, hills and roads on blank ground, then generate the city on them" data-i18n="Draw the ground first" data-i18n-attrs="title">Draw the ground first</button></div>
 </fieldset></form>
 <section class="city-saved" aria-labelledby="city-saved-title"><h2 id="city-saved-title" data-i18n="Saved cities">Saved cities</h2>
@@ -185,9 +188,20 @@
 <button id="city-undo" type="button" disabled title="Undo (Ctrl+Z)" data-i18n="Undo" data-i18n-attrs="title">Undo</button><button id="city-redo" type="button" disabled title="Redo (Ctrl+Shift+Z)" data-i18n="Redo" data-i18n-attrs="title">Redo</button>
 </div>
 <button id="city-more" class="btn btn-ghost city-more" type="button" data-i18n-live hidden aria-pressed="false"></button>
+<button id="city-another" type="button" class="btn btn-ghost btn-sm" hidden data-i18n="Another one" title="Pick a new seed for the same site, size and look. Undo brings this town back." data-i18n-attrs="title">Another one</button>
 <span id="city-scale" class="city-scale" data-i18n-live></span>
 </div>
 <div id="city-map-bar" class="city-map-bar"></div></div>
+<section id="city-quick" class="city-quick" aria-labelledby="city-quick-title" hidden>
+<div class="city-panel-head"><h2 id="city-quick-title" data-i18n="Make a town">Make a town</h2>
+<button type="button" class="icon-btn" id="city-quick-close" aria-label="Close" title="Close the guide and use the city settings." data-i18n-attrs="aria-label title">×</button></div>
+<h3 id="city-site-title" data-i18n="Site">Site</h3>
+<div id="city-quick-sites" class="city-choices" role="group" aria-labelledby="city-site-title"></div>
+<h3 id="city-size-title" data-i18n="Size">Size</h3>
+<div id="city-welcome-sizes" class="city-choices" role="group" aria-labelledby="city-size-title"></div>
+<h3 id="city-look-title" data-i18n="Choose a look to draw the town.">Choose a look to draw the town.</h3>
+<div id="city-quick-looks" role="group" aria-labelledby="city-look-title"></div>
+</section>
 <div id="city-view" class="city-view" tabindex="0" role="region" aria-label="City map, drag to move" aria-describedby="city-view-help" data-i18n-attrs="aria-label"><p id="city-empty" class="city-empty" data-i18n="Generate a city or open a saved one to see it here.">Generate a city or open a saved one to see it here.</p><p id="city-busy" class="city-busy" aria-hidden="true" data-i18n-live hidden></p></div>
 <p id="city-view-help" class="sr-only" data-i18n="Hold Space and drag to pan. Pinch or press plus and minus to zoom. Arrow keys pan and 0 shows the whole city.">Hold Space and drag to pan. Pinch or press plus and minus to zoom. Arrow keys pan and 0 shows the whole city.</p>
 </section>
@@ -239,8 +253,6 @@
 </section>
 </div>
 <section id="city-welcome" class="city-welcome" aria-labelledby="city-welcome-title"><h2 id="city-welcome-title" data-i18n="What you can do here">What you can do here</h2>
-<p class="city-note" data-i18n="Plan a town or city of up to two million people: pick a size to begin at once, or set one up on the left.">Plan a town or city of up to two million people: pick a size to begin at once, or set one up on the left.</p>
-<div id="city-welcome-sizes" class="city-choices" role="group" aria-label="Plan a city of this size" data-i18n-attrs="aria-label"></div>
 <p class="city-note" data-i18n="Use the tools on the left to paint districts and draw roads, walls, squares and landmarks.">Use the tools on the left to paint districts and draw roads, walls, squares and landmarks.</p>
 <p class="city-note" data-i18n="Show its map key, tilt it, export it as a picture or a PDF, and save it to come back to.">Show its map key, tilt it, export it as a picture or a PDF, and save it to come back to.</p>
 </section>

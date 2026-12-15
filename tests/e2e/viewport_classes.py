@@ -140,6 +140,7 @@ LAYOUT = frozenset({
     "test_city_oblique_flow.py",
     "test_city_parity_flow.py",
     "test_city_looks_flow.py",
+    "test_city_quick_flow.py",
     "test_city_underground_flow.py",
     "test_city_world_flow.py",
     "test_classic_atlas_projections_flow.py",

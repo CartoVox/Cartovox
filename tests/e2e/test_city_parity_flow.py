@@ -93,6 +93,7 @@ def test_a_city_saved_as_a_scene_and_a_building_stepped_inside(atlas_page):
 def test_a_castle_on_its_own_is_planned_drawn_planned_again_and_saved(atlas_page):
     page = open_builder(atlas_page)
     assert page.locator('#city-castle-options').is_hidden()
+    page.locator('#city-expert summary').click()
     page.locator('#city-kind').select_option('castle')
     page.locator('#city-castle-options').wait_for()
     page.locator('#city-castle-style').select_option('concentric')
@@ -270,6 +271,7 @@ def test_a_world_place_planned_as_its_castle_and_saved_as_a_linked_scene(atlas_p
     status(page, 'Planned ', timeout=180000)
     city_settings(page)
     # The castle alone, on the place's own ground.
+    page.locator('#city-expert summary').click()
     page.locator('#city-kind').select_option('castle')
     page.get_by_role('button', name='Regenerate', exact=True).click()
     status(page, 'Planned ', timeout=120000)

@@ -31,6 +31,7 @@ def _open(atlas_page):
     page.wait_for_function(f'!!{BUILDER}')
     if page.locator('#city-settings-panel').is_hidden():
         page.locator('#city-settings-toggle').click()
+    page.locator('#city-expert summary').click()
     return page
 
 

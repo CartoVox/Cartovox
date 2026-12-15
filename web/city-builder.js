@@ -33,6 +33,7 @@ import {CityHistory} from './city-history.js';
 import {CityEditor,nextId,DISTRICT_TYPE,POPULATION_PRESETS,POPULATION_MAX,populationFromSlider,sliderFromPopulation,
  districtRing,fullIntent,cityStats,unusualDensity,siteExtentFor,plannedDistrictStats,districtTypeLabel,shortcutFor,ringArea,lineLength,isSketch,isCastleDoc,sketchCity,planInput,castleGround,drawnOnBlank,namesTable,widerGround,askBeforePlanning,pageMemoryGB,ASK_FROM_PEOPLE,
  terrainEditAt,movedTerrainEdit,WATER_OPS} from './city-editor.js';
+import {quickTown} from './city-quick.js';
 import {CITY_STYLES,CITY_STYLE_IDS} from './cartovox-city-styles.js';
 import {cityLayers} from './city-layers-panel.js';
 import {resolveEras} from './cartovox-city-footprint.js';
@@ -110,10 +111,12 @@ const settingsPanel=node('city-settings-panel'),settingsButton=node('city-settin
 const inspectPanel=node('city-inspection-panel'),inspectReopen=node('city-inspection-reopen');
 let syncViewClearance=()=>{};
 function showSettings(open){
+ if(open&&!state.doc&&compactPanels.matches&&!inspectPanel.hidden)autoInspector(false);
  settingsPanel.hidden=!open;
  settingsButton.setAttribute('aria-expanded',String(open));
  if(!open&&settingsPanel.contains(document.activeElement))settingsButton.focus();
 }
+const quick=quickTown(node,t,showSettings);
 settingsButton.addEventListener('click',()=>showSettings(settingsPanel.hidden));
 node('city-view').addEventListener('pointerdown',()=>showSettings(false));
 node('city-settings-close').addEventListener('click',()=>showSettings(false));
@@ -124,6 +127,7 @@ let rememberDock=true;
 const showInspector=globalThis.CartoVoxCanvasDesk.dock({
  panel:inspectPanel,toggle:node('city-inspection-toggle'),reopen:inspectReopen,close:node('city-inspection-close'),
  change(open){
+  if(open&&!state.doc&&compactPanels.matches)showSettings(false);
   if(rememberDock)rememberInspectorOpen(open);
   syncViewClearance();
  }
@@ -711,7 +715,7 @@ function controls(){
  node('city-generate').setAttribute('aria-busy',String(busy));
  node('city-busy').hidden=!busy;
  // While the first city is planned its progress stands on the sheet alone.
- if(!state.doc)node('city-empty').hidden=busy;
+ quick.update(state,busy);
  // The button says what it makes: a castle on its own is no city.
  const label=planned?'Regenerate':node('city-kind').value==='castle'?'Generate castle':'Generate city';
  if(node('city-generate').dataset.i18n!==label){node('city-generate').dataset.i18n=label;node('city-generate').textContent=t(label);}
@@ -738,9 +742,7 @@ function controls(){
  // Before there is a city the column says what the page is for, not what an empty
  // inspector and history hold; a world's own place is planned from the form alone.
  node('city-welcome').hidden=open;
- node('city-welcome-sizes').hidden=!!state.worldId;
  for(const id of ['city-tool-section','city-inspector-section','city-history-section'])node(id).hidden=!open;
- for(const button of node('city-welcome-sizes').children)button.disabled=busy;
  keepBusyFocus(busy);
 }
 
@@ -1022,7 +1024,7 @@ function memoryQuestion(population,{availableGB,deviceGB}){
 
 /* A city planned from a recipe: on a world's ground (site, terrain), on a sketch the
    author drew (its sheet and plan), or on open ground. `notice` is said after it. */
-async function generate(recipe,{site=null,terrain=null,from=null,notice=null}={}){
+async function generate(recipe,{site=null,terrain=null,from=null,notice=null,palette=null}={}){
  // `from` is the open document whose drawn ground the new plan keeps (city-editor.js
  // planInput): a sketch with all that was drawn on it, a planned city its terrain edits.
  const sketch=isSketch(from)&&!terrain?from:null;
@@ -1038,6 +1040,7 @@ async function generate(recipe,{site=null,terrain=null,from=null,notice=null}={}
   try{
    const input=planInput(from,recipe,{site,terrain});
    if(from?.header.style)input.style={...from.header.style};
+   if(palette)input.style={...input.style,palette};
    const doc=await generateCity(input,{runner:poolRunner(engine),
     onProgress:({stage,done,total})=>{if(stage==='fill')status(t('Filling districts: {done} of {total}',{done,total}));}});
    // What the plan left in the engine's workers goes before the tiles draw the city.
@@ -1050,6 +1053,7 @@ async function generate(recipe,{site=null,terrain=null,from=null,notice=null}={}
    state.timings=doc.report.timings_ms;state.storedBytes=null;
    status(t('Drawing the city…'));
    await show(doc,{keepHistory:true,historyLabel:t('Generate city')});
+   if(palette)quick.remember(state.doc.header);
    // The ground drawn first is now the city's: the map is put down with the Select tool,
    // so the drawn outlines the Terrain tool shows are not dashed over the finished city.
    if(sketch||input.intent)setTool('select');
@@ -1601,6 +1605,7 @@ function setPopulation(people){
 function markPreset(){
  const people=Number(node('city-population').value);
  showAreaHint();
+ for(const choice of node('city-welcome-sizes').children)choice.setAttribute('aria-pressed',String(Number(choice.dataset.people)===people));
  const buttons=node('city-population-presets').children;
  POPULATION_PRESETS.forEach((preset,index)=>buttons[index]?.setAttribute('aria-pressed',String(preset.people===people)));
 }
@@ -1613,14 +1618,15 @@ for(const preset of POPULATION_PRESETS){
  button.addEventListener('click',()=>setPopulation(preset.people));
  node('city-population-presets').append(button);
 }
-// The welcome card's sizes plan a blank city of that size at once.
+// The quick route changes the same controls. Selecting a look submits the form.
 for(const preset of POPULATION_PRESETS.filter(p=>p.people<=60000)){
  const button=document.createElement('button');
  button.type='button';button.className='city-choice';
  button.textContent=t(preset.label);
  button.dataset.i18n=preset.label;
  button.title=t('{people} {people|one:person|other:people}',{people:number(preset.people)});
- button.addEventListener('click',()=>{setPopulation(preset.people);node('city-new').requestSubmit();});
+ button.dataset.people=preset.people;
+ button.addEventListener('click',()=>setPopulation(preset.people));
  node('city-welcome-sizes').append(button);
 }
 node('city-population-scale').addEventListener('input',()=>{node('city-population').value=String(populationFromSlider(node('city-population-scale').value));markPreset();});
@@ -1710,7 +1716,7 @@ settingsPanel.addEventListener('submit',async event=>{
  // whose ground they redrew with the Terrain tool.
  if(!fromWorld){
   if(node('city-kind').value==='castle'){generateCastle(recipeFromForm(),{from:editor.doc});return;}
-  generate(recipeFromForm(),{from:editor.doc});
+  generate(recipeFromForm(),{from:editor.doc,palette:event.submitter?.dataset.palette});
   return;
  }
  if(choosingPlaces&&node('city-place').value!==state.placeId){
@@ -1745,6 +1751,7 @@ async function listWorlds(){
  }catch(_error){return;}
  if(!worlds.length)return;
  const prompt=new Option(t('Choose a world'),'');
+ prompt.dataset.i18n='Choose a world';
  prompt.disabled=true;prompt.selected=true;
  select.replaceChildren(prompt,...worlds.map(row=>new Option(row.name,row.id)));
  node('city-world-row').hidden=false;
@@ -1791,6 +1798,14 @@ node('city-undo').addEventListener('click',undo);
 node('city-redo').addEventListener('click',redo);
 for(const button of document.querySelectorAll('[data-tool]'))button.addEventListener('click',()=>setTool(button.dataset.tool));
 node('city-sketch').addEventListener('click',startSketch);
+node('city-another').addEventListener('click',()=>{
+ if(!state.doc||state.busy||editor.busy)return;
+ const {recipe,style}=state.doc.header;
+ // A new generated plan, with the previous one in the normal undo history.
+ const roll=crypto.getRandomValues(new Uint32Array(1))[0]>>>1;
+ const seed=roll===recipe.seed?(roll+1)&0x7fffffff:roll;
+ generate({...recipe,seed},{palette:style.palette});
+});
 node('city-tongue').addEventListener('change',()=>work(changeTongue));
 node('city-back').addEventListener('click',event=>{
  // Back to the world this city belongs to; inside the app, its window is still open behind.
