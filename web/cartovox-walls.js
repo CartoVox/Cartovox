@@ -8,12 +8,13 @@
   root.CartoVoxWalls = api;
 })(globalThis, function() {
   'use strict';
+  const t = key => globalThis.AtlasInterfaceLanguage?.t?.(key) ?? key;
   const distance = (a,b) => Math.hypot(b[0]-a[0],b[1]-a[1]);
   const between = (a,b,t) => [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
 
   function arcPoints({centre:[x,y],radius,start_deg=0,sweep_deg}) {
     const steps=Math.ceil(Math.abs(sweep_deg)/2);
-    if (!(steps>0 && steps<=180 && radius>0)) throw RangeError('arc');
+    if (!(steps>0 && steps<=180 && radius>0)) throw RangeError(t('Invalid path'));
     const result=[];
     for(let i=0;i<=steps;i++){
       const angle=(start_deg+sweep_deg*(i/steps))*Math.PI/180;
@@ -34,7 +35,7 @@
       }
       line.push(point);distances.push(total);
     }
-    if(!total)throw RangeError('line');
+    if(!total)throw RangeError(t('A wall needs at least two points'));
     if(!openings.length)return [line];
     const pieces=[],eps=total*1e-12;
     let i=1,left=0;
@@ -97,7 +98,7 @@
   }
 
   function wallGeometry({line,arc,thickness_ft,openings,rim},unitsPerFt=1){
-    if(Boolean(line)===Boolean(arc)||!(thickness_ft>0&&unitsPerFt>0))throw RangeError('wall');
+    if(Boolean(line)===Boolean(arc)||!(thickness_ft>0&&unitsPerFt>0))throw RangeError(t('Invalid path'));
     const points=line||arcPoints(arc),runs=centreline(points,openings);
     const length=rim==null?0:points.slice(1).reduce((sum,b,i)=>sum+distance(points[i],b),0);
     const radius=thickness_ft*unitsPerFt/2,step=Math.max(radius,length/512);
