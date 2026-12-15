@@ -332,6 +332,16 @@ export class CityOverlay extends EventTarget{
 
  _terrain(edit){
   const op=TERRAIN_OP[edit.op],layer=this.layers.terrain,pick=`terrainEdits:${edit.id}`;
+  // While the preview tiles settle, keep the painted footprint on
+  // the sheet between strokes and after an undo, at its real metre width.
+  if(edit.op==='stroke'&&this.editor.doc?.sketch&&edit.line?.length){
+   const stroke=['water','river'].includes(edit.brush)?INK.water:
+    edit.brush==='farm'?DISTRICT_TYPE.farm.colour:['land','forest','marsh'].includes(edit.brush)?INK.land:INK.hill;
+   const line=edit.line.length===1?[edit.line[0],edit.line[0]]:edit.line;
+   el('path',{d:pathOf(line,false),class:'city-ov-water','data-brush':edit.brush,
+    stroke,'stroke-width':edit.radius*2,opacity:.5+.5*edit.strength},layer);
+   return;
+  }
   if(!op)return;
   if(edit.polygon){
    const colour=edit.op==='water'?INK.water:edit.op==='flatten'?INK.hill:INK.land;

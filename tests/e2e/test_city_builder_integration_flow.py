@@ -366,7 +366,7 @@ def test_paint_a_town_stroke_and_undo_it_without_changing_the_ice_sea(atlas_page
     if site.evaluate('e=>e.open'):
         site.locator('summary').click()
     options.get_by_role('button', name='Paint terrain', exact=True).click()
-    assert options.get_by_role('group', name='Brush', exact=True).get_by_role('button').count() == 10
+    assert options.get_by_role('group', name='Brush', exact=True).get_by_role('button').count() == 12
     options.get_by_role('button', name='Raise', exact=True).click()
     _, x, y = view_box(page)
     page.mouse.move(x - 110, y - 40)
@@ -380,4 +380,21 @@ def test_paint_a_town_stroke_and_undo_it_without_changing_the_ice_sea(atlas_page
     assert edit['op'] == 'stroke' and len(edit['line']) > 5 and edit['coastLock']
     page.keyboard.press('Control+z')
     page.wait_for_function(f'{INTENT}.terrainEdits.length===1')
+    assert page.evaluate(f'{INTENT}.terrainEdits[0].sea') == 'ice'
+
+    # The eraser is a single undoable pass and leaves the site alone.
+    for choice, count in [('Farms', 2), ('Erase drawings', 1)]:
+        options.get_by_role('button', name=choice, exact=True).click()
+        idle(page)
+        _, x, y = view_box(page)
+        y -= 105  # paint the dry side of the coast
+        page.mouse.move(x - 70, y)
+        page.mouse.down()
+        page.mouse.move(x + 70, y + 28, steps=14)
+        page.mouse.up()
+        page.wait_for_function(f'{INTENT}.terrainEdits.length==={count}')
+        idle(page)
+    page.keyboard.press('Control+z')
+    page.wait_for_function(f'{INTENT}.terrainEdits.at(-1)?.brush==="farm"')
+    expect(page.locator('.city-overlay [data-brush="farm"]')).to_be_visible()
     assert page.evaluate(f'{INTENT}.terrainEdits[0].sea') == 'ice'
