@@ -537,10 +537,16 @@ def _stroke(page, tool, points, **settings):
     _ready(page)
 
 
-def test_island_chain_looks_reroll_undo_and_move(candidate_grid, small_grid):
+def test_island_chain_looks_reroll_undo_and_move(atlas_page, atlas_server, candidate_grid, small_grid):
     page, _ = candidate_grid
     choose_fourth(page)
-    page.locator('#btn-candidate-shape').click()
+    real = atlas_page.viewport['name'] == 'desktop'
+    if real:
+        page.locator('#btn-create-to-choose').click()
+        page.locator('.create-make-option:has(#create-make-sketch)').click()
+        page.locator('#btn-build-shape').click()
+    else:
+        page.locator('#btn-candidate-shape').click()
     _ready(page)
     _stroke(page, 'erase', [(-100,0),(-40,0)], radius=4200)
     for look in ('volcanic','skerries','atolls','fragments'):
@@ -570,3 +576,27 @@ def test_island_chain_looks_reroll_undo_and_move(candidate_grid, small_grid):
     assert len(_draft(page)[-1]['targets']) >= 4
     page.locator('#shape-accept').click()
     expect(page.locator('#shape-build-image')).to_be_visible()
+    if real:
+        import json
+        import numpy as np
+        from test_sculpt_protection_flow import raise_sculptor
+
+        with page.expect_response('**/api/generate', timeout=60000) as reply:
+            page.locator('#btn-generate-full').click()
+        world = reply.value.json()['world_id']
+        page.locator('#btn-view-generated-world').wait_for(state='visible', timeout=300000)
+        atlas_page.wait_for_map_ready(timeout=60000)
+        folder = atlas_server.data_root / 'worlds' / world
+        with np.load(folder / 'world_data.npz', allow_pickle=False) as data:
+            members = json.loads(data['island_families'].tobytes())
+        assert [m['id'] for m in members] == [f'{original}:{i}' for i in range(1, 5)]
+        assert all(m['runs'] for m in members)
+        atlas_page.reload()
+        page.locator(f'#archive-grid button.card-media-open[data-world-id="{world}"]').click()
+        page.wait_for_function('id => state.activeWorldId === id', arg=world)
+        atlas_page.wait_for_map_ready(timeout=60000)
+        raise_sculptor(page)
+        page.get_by_label('Sculpt tool', exact=True).select_option('move-island')
+        page.wait_for_function('window.mapEditor.live?.ready')
+        assert page.evaluate('window.mapEditor.live.families') == members
+        page.locator('#editor-chain-scope').select_option('group')
