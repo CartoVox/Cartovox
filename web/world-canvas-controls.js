@@ -147,10 +147,13 @@
         const apply = node('world-canvas-apply');
         if (apply) {
           apply.disabled = !usable;
-          apply.textContent = usable
+          const label = usable
             ? t('Use this drawing ({percent}% land)', { percent: decimalText((summary.land_share * 100).toFixed(1)) })
             : summary.land_share < MIN_LAND_SHARE
               ? t('Raise some land first') : t('Leave some ocean first');
+          // Focus can refresh controls between pointerdown and pointerup.
+          // Replacing the pressed text node cancels the click in WebKit.
+          if (apply.textContent !== label) apply.textContent = label;
         }
         const download = node('world-canvas-download');
         if (download) download.disabled = !state.field;

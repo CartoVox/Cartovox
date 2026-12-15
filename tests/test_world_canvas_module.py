@@ -536,6 +536,21 @@ def test_drafts_round_trip_and_the_export_is_a_grayscale_heightfield():
     assert result["key"] == "cartovox.worldCanvasDraft"
 
 
+def test_unchanged_drawing_keeps_the_apply_button_text_node_during_control_sync():
+    result = _run("""
+      const controller = canvasModule.create({...base, onApply: () => {}});
+      controller.open(); controller.scatterContinents(77); flush();
+      const button = nodes['world-canvas-apply'];
+      let text = button.textContent, writes = 0;
+      Object.defineProperty(button, 'textContent', {
+        get() { return text; }, set(value) { text = value; writes++; }
+      });
+      controller.setTool('water'); flush();
+      process.stdout.write(JSON.stringify({writes, disabled: button.disabled}));
+    """)
+    assert result == {"writes": 0, "disabled": False}
+
+
 def test_the_controller_paints_undoes_persists_and_hands_a_heightfield_to_the_workshop():
     result = _run("""
       const m=canvasModule;const applied=[];
