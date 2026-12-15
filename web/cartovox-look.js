@@ -11,6 +11,7 @@
   const core = ['paper','land','water','road','roof','ink'];
   const entries = (obj, fn) => Object.fromEntries(Object.entries(obj).map(([k,v]) => [k,fn(v,k)]));
   let catalogue, loading;
+  const invalidStyle = id => TypeError((globalThis.AtlasInterfaceLanguage?.t?.('Invalid style') ?? 'Invalid style') + ' (' + id + ')');
   const record = v => v != null && typeof v === 'object' && !Array.isArray(v);
   function validateGroups(r) {
     for (const k of ['forms','trees','ink','paper','light','type','scene','world']) {
@@ -32,10 +33,10 @@
     }
     const {sun, shadows} = r.light || {};
     if ((sun !== undefined && (!Number.isFinite(sun) || sun < 0 || sun >= 360)) ||
-        (shadows !== undefined && typeof shadows !== 'boolean')) throw TypeError('light');
+        (shadows !== undefined && typeof shadows !== 'boolean')) throw invalidStyle(r.id);
     for (const name of [...Object.values(r.trees || {}), r.paper?.texture, r.ink?.line, r.world?.map_style,
                         r.forms?.walls, r.forms?.towers, r.forms?.gates]) {
-      if (name !== undefined && !valid(name)) throw TypeError('group id');
+      if (name !== undefined && !valid(name)) throw invalidStyle(r.id);
     }
     for (const k of ['object_style','local']) {
       if (r.scene?.[k] !== undefined && !record(r.scene[k])) throw TypeError(k);

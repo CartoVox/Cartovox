@@ -12,7 +12,17 @@
     "water": "#acd4e7",
     "road": "#8a6a45",
     "roof": "#9a8f80",
-    "ink": "#1c2328"
+    "ink": "#1c2328",
+    "bank": "#dacca3",
+    "green": "#c0bb8c",
+    "tree": "#8f966f",
+    "treeDark": "#696f54",
+    "hedge": "#939571",
+    "wall": "#9f8c72",
+    "stone": "#968268",
+    "timber": "#7b6e5c",
+    "boat": "#6c5e4f",
+    "track": "#b2a27e"
   },
   "textures": {
     "paper": "grid",
@@ -346,6 +356,104 @@
         "vignette": {
           "opacity": 0
         }
+      }
+    }
+  },
+  "materials": {
+    "roof.slate": "#817f7c",
+    "roof.thatch": "#ad9f82",
+    "roof.shingle": "#8b7f6f",
+    "roof.lead": "#91918e",
+    "roof.copper": "#88998e",
+    "roof.plaster": "#e4ddcb"
+  },
+  "wards": {
+    "green": "#c0bb8c",
+    "garden": "#cec493",
+    "toft": "#d3c89a",
+    "university": "#dfdacb",
+    "park": "#bbb88a",
+    "cemetery": "#bfb88d",
+    "farm": "#d7ca99",
+    "tannery": "#c8b68b",
+    "shambles": "#d1bb8f",
+    "guild": "#e1d9c5"
+  },
+  "relief": {
+    "light": "#faf5e9",
+    "contour": "#42413a"
+  },
+  "fields": [
+    "#dbcc9d",
+    "#d5c898",
+    "#cac395",
+    "#d7c89f",
+    "#cdc494"
+  ],
+  "type": {
+    "face": "'CartoVox Serif', 'CartoVox Fallback Serif', Georgia, serif",
+    "sans": false,
+    "roles": {
+      "street": {
+        "size": 11,
+        "weight": 400,
+        "italic": false,
+        "fill": "#1c2328",
+        "halo": "#f6f1e3",
+        "haloPx": 2.6,
+        "tracking": 0
+      },
+      "arterial": {
+        "size": 12.5,
+        "weight": 600,
+        "italic": false,
+        "fill": "#1c2328",
+        "halo": "#f6f1e3",
+        "haloPx": 3,
+        "tracking": 0.02
+      },
+      "district": {
+        "size": 15,
+        "weight": 600,
+        "italic": false,
+        "fill": "#3d4244",
+        "halo": "#f6f1e3",
+        "haloPx": 3,
+        "tracking": 0.22,
+        "caps": true
+      },
+      "water": {
+        "size": 13,
+        "weight": 400,
+        "italic": true,
+        "fill": "#2a3d48",
+        "halo": "#f6f1e3",
+        "haloPx": 2.4,
+        "tracking": 0.12
+      },
+      "landmark": {
+        "size": 12,
+        "weight": 500,
+        "italic": true,
+        "fill": "#1c2328",
+        "halo": "#f6f1e3",
+        "haloPx": 2.6,
+        "tracking": 0.01
+      },
+      "title": {
+        "size": 30,
+        "weight": 700,
+        "italic": false,
+        "fill": "#1c2328",
+        "tracking": 0.14,
+        "caps": true
+      },
+      "small": {
+        "size": 11,
+        "weight": 400,
+        "italic": false,
+        "fill": "#1c2328",
+        "tracking": 0.02
       }
     }
   }

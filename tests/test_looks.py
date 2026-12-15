@@ -178,3 +178,13 @@ def test_scene_uses_trusted_look_colours_preserving_grid_and_parent_lights():
         scene = deepcopy(base)
         looks.apply_scene_look(scene, {'geojson': {'metadata': {'look': unknown}}})
         assert scene == base
+
+
+def test_print_looks_extend_their_palette_to_the_whole_sheet():
+    from world import looks
+
+    prints = [looks.resolve(name) for name in ('woodcut', 'watercolour', 'portolan', 'admiralty')]
+    assert len({tuple(s['fields']) for s in prints}) == len(prints)
+    for style in prints:
+        assert style['type']['street']['halo'] == style['paper']
+        assert style['type']['street']['fill'] == style['ink']
