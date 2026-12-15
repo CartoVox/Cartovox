@@ -30,14 +30,16 @@ self.onmessage=async event=>{
    const canvas=new OffscreenCanvas(picture.width,picture.height);
    canvas.getContext('2d').putImageData(new ImageData(picture.rgba,picture.width,picture.height),0,0);
    const bitmap=canvas.transferToImageBitmap();
-   self.postMessage({id,result:{bitmap,width:picture.width,height:picture.height,ms:picture.ms}},[bitmap]);
+   self.postMessage({id,result:{bitmap,width:picture.width,height:picture.height,ms:picture.ms,
+    camera:picture.camera,pitch:picture.pitch,turn:picture.turn,corner:picture.corner}},[bitmap]);
    return;
   }
   if(action==='png'){
    const bytes=await encodePng(picture.width,picture.height,picture.rgba);
    // A saved picture's sheet is drawn for it alone.
    if(sheets.get('save')===sheet)sheets.delete('save');
-   self.postMessage({id,result:{bytes,width:picture.width,height:picture.height,ms:picture.ms}},[bytes.buffer]);
+   self.postMessage({id,result:{bytes,width:picture.width,height:picture.height,ms:picture.ms,
+    camera:picture.camera,pitch:picture.pitch,turn:picture.turn,corner:picture.corner}},[bytes.buffer]);
    return;
   }
   throw Error('Unknown tilted view operation.');

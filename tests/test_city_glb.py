@@ -144,3 +144,40 @@ out({width:g.width,height:g.height,spacing:g.spacing,sea:at(100,250),lake:at(700
     assert got['starts'] == [0, 2]
     step = got['spacing'][0]
     assert got['points'] == pytest.approx([300 / step, 0, 12, 1, 300 / step, 500 / step, 12, 1])
+
+
+def test_glb_materials_and_roofs_follow_the_city_look(tmp_path):
+    """TT-5: cartovox-city-glb.js no longer hardcodes 'plan' materials; base materials,
+    look roof materials (such as Norse turf) and roof forms follow the city's look."""
+    p_plan = tmp_path / 'plan.glb'
+    p_bp = tmp_path / 'blueprint.glb'
+    p_norse = tmp_path / 'norse.glb'
+    got = run(f"""
+const tiles=await import('./web/cartovox-city-tiles.js');
+const glb=await import('./web/cartovox-city-glb.js');
+const fs=await import('node:fs');
+const input=inputFor(3000);
+const made=await city.generateCity(input);
+const view=tiles.loadDocView(made.header,{{terrain:{{height:made.terrainFiles.height,water:made.terrainFiles.water}},chunks:Object.fromEntries(made.chunks)}});
+const [x,y,w,h]=made.header.frame.extent;
+const box=[x,y,x+w,y+h];
+for(const [style,file] of [['plan',{json.dumps(str(p_plan))}],['blueprint',{json.dumps(str(p_bp))}],['adventure~norse',{json.dumps(str(p_norse))}]]){{
+ const model=glb.cityGlb(view,{{box,style}});
+ fs.writeFileSync(file,model.bytes);
+}}
+out({{ok:true}});
+""")
+    assert got['ok']
+    g_plan, b_plan = _parse(p_plan.read_bytes())
+    g_bp, b_bp = _parse(p_bp.read_bytes())
+    g_norse, b_norse = _parse(p_norse.read_bytes())
+    assert _validate(g_plan, b_plan) > 0
+    assert _validate(g_bp, b_bp) > 0
+    assert _validate(g_norse, b_norse) > 0
+    # Blueprint ground & facade are blue-dominant, distinct from 'plan'.
+    plan_ground = g_plan['materials'][4]['pbrMetallicRoughness']['baseColorFactor']
+    bp_ground = g_bp['materials'][4]['pbrMetallicRoughness']['baseColorFactor']
+    assert bp_ground[2] > bp_ground[0] and bp_ground != plan_ground, (plan_ground, bp_ground)
+    # Norse look emits turf roofs in its material list.
+    norse_names = {m['name'] for m in g_norse['materials']}
+    assert 'turf' in norse_names, norse_names

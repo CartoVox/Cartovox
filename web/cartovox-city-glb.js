@@ -23,7 +23,7 @@
  */
 import {query} from './cartovox-city-index.js';
 import {featureId} from './cartovox-city-doc.js';
-import {buildingHeight} from './cartovox-city-oblique.js';
+import {buildingHeight,buildingUse,resolveRoofForm,faceColours} from './cartovox-city-oblique.js';
 import {paintWorks} from './cartovox-city-art-works.js';
 import {styleFor,parseColour} from './cartovox-city-art-styles.js';
 import {buildingHole} from './cartovox-city-art-roofs.js';
@@ -143,11 +143,11 @@ export function triangulate(ring){
  return out;
 }
 
-/* One roof range: a flat top, or a gable or hip over a rectangle, in local x/z. */
+/* One roof range: flat, gable, hip, turf, tent, cone or dome over a rectangle, in local x/z. */
 function addRoofRange(mesh,ring,base,eaves,form,material){
  const n=ring.length;
  if(n<3)return;
- if(form==='flat'){
+ if(form==='flat'||form==='ruin'){
   const hi=ring.map(([x,z])=>mesh.vertex(x,eaves,z));
   for(const [a,b,c] of triangulate(ring))mesh.tri(material??FLAT,hi[a],hi[b],hi[c],[0,1,0]);
   return;
@@ -159,21 +159,39 @@ function addRoofRange(mesh,ring,base,eaves,form,material){
  }
  const area=signedArea(ring)/2,sign=area>0?1:-1;
  const e0=Math.hypot(ring[1][0]-ring[0][0],ring[1][1]-ring[0][1]),e1=Math.hypot(ring[2][0]-ring[1][0],ring[2][1]-ring[1][1]);
- const span=Math.min(e0,e1),rise=Math.min(span/2*PITCH,Math.max(1.2,eaves-base-1.5));
+ const span=Math.min(e0,e1);
+ const pitch=form==='cone'?1.2:form==='turf'?.95:form==='tent'?.55:PITCH;
+ const rise=Math.min(span/2*pitch,Math.max(1.2,eaves-base-1.5));
  const hi=ring.map(([x,z])=>mesh.vertex(x,eaves,z));
+ const mat=material??ROOF;
+ if(form==='cone'){
+  const cx=(ring[0][0]+ring[1][0]+ring[2][0]+ring[3][0])/4,cz=(ring[0][1]+ring[1][1]+ring[2][1]+ring[3][1])/4;
+  const apex=mesh.vertex(cx,eaves+rise*1.25,cz);
+  for(let i=0;i<4;i++)mesh.tri(mat,hi[i],hi[(i+1)%4],apex,[0,1,0]);
+  return;
+ }
  const k=e0>=e1?0:1,p=[0,1,2,3].map(i=>ring[(i+k)%4]),h=[0,1,2,3].map(i=>hi[(i+k)%4]);
  const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
  let r0=mid(p[3],p[0]),r1=mid(p[1],p[2]);
- if(form==='hip'){
+ const hipped=form==='hip'||form==='courtyard';
+ if(hipped){
   const len=Math.hypot(r1[0]-r0[0],r1[1]-r0[1]),cut=Math.min(span/2,len/2-.05);
   if(cut>0){const ux=(r1[0]-r0[0])/len,uz=(r1[1]-r0[1])/len;r0=[r0[0]+ux*cut,r0[1]+uz*cut];r1=[r1[0]-ux*cut,r1[1]-uz*cut];}
  }
- const top0=mesh.vertex(r0[0],eaves+rise,r0[1]),top1=mesh.vertex(r1[0],eaves+rise,r1[1]),mat=material??ROOF;
+ const top0=mesh.vertex(r0[0],eaves+rise,r0[1]),top1=mesh.vertex(r1[0],eaves+rise,r1[1]);
  mesh.tri(mat,h[0],h[1],top1,[0,1,0]);mesh.tri(mat,h[0],top1,top0,[0,1,0]);
  mesh.tri(mat,h[2],h[3],top0,[0,1,0]);mesh.tri(mat,h[2],top0,top1,[0,1,0]);
  const outside=(a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1];return [sign*dz,0,-sign*dx];};
- mesh.tri(form==='hip'?mat:FACADE,h[3],h[0],top0,outside(p[3],p[0]));
- mesh.tri(form==='hip'?mat:FACADE,h[1],h[2],top1,outside(p[1],p[2]));
+ mesh.tri(hipped?mat:FACADE,h[3],h[0],top0,outside(p[3],p[0]));
+ mesh.tri(hipped?mat:FACADE,h[1],h[2],top1,outside(p[1],p[2]));
+ if(form==='dome'){
+  // Crossing dome crowning a church, cathedral, abbey or bathhouse.
+  const cx=(r0[0]+r1[0])/2,cz=(r0[1]+r1[1])/2,rad=span*.42,domeTop=eaves+rise*1.45;
+  const ringPts=[];
+  for(let s=0;s<8;s++){const a=2*Math.PI*s/8;ringPts.push(mesh.vertex(cx+rad*Math.cos(a),eaves+rise*.75,cz+rad*Math.sin(a)));}
+  const apex=mesh.vertex(cx,domeTop,cz);
+  for(let s=0;s<8;s++)mesh.tri(mat,ringPts[s],ringPts[(s+1)%8],apex,[0,1,0]);
+ }
 }
 
 /* One building: walls from `base` to the eaves and its roof. ring: [[x, z], ...] without
@@ -244,9 +262,9 @@ function addMass(mesh,ring,base,height,material=STONE){
  const lo=ring.map(([x,z])=>mesh.vertex(x,base-.5,z)),hi=ring.map(([x,z])=>mesh.vertex(x,base+height,z));
  for(let i=0;i<n;i++){
   const j=(i+1)%n,dx=ring[j][0]-ring[i][0],dz=ring[j][1]-ring[i][1];
-  mesh.quad(STONE,lo[i],lo[j],hi[j],hi[i],[dz,0,-dx]);
+  mesh.quad(material,lo[i],lo[j],hi[j],hi[i],[dz,0,-dx]);
  }
- for(const [a,b,c] of triangulate(ring))mesh.tri(STONE,hi[a],hi[b],hi[c],[0,1,0]);
+ for(const [a,b,c] of triangulate(ring))mesh.tri(material,hi[a],hi[b],hi[c],[0,1,0]);
 }
 
 /* A round tower or gatehouse: a twelve-sided prism standing on `foot`. */
@@ -258,9 +276,27 @@ function addPrism(mesh,[x,z],radius,foot,height,material=STONE){
  }
  for(let k=0;k<PRISM_SIDES;k++){
   const j=(k+1)%PRISM_SIDES,m=[(ring[k][0]+ring[j][0])/2-x,0,(ring[k][1]+ring[j][1])/2-z];
-  mesh.quad(STONE,lo[k],lo[j],hi[j],hi[k],m);
+  mesh.quad(material,lo[k],lo[j],hi[j],hi[k],m);
  }
- for(const [a,b,c] of triangulate(ring))mesh.tri(STONE,hi[a],hi[b],hi[c],[0,1,0]);
+ for(const [a,b,c] of triangulate(ring))mesh.tri(material,hi[a],hi[b],hi[c],[0,1,0]);
+}
+
+/** Base GLB material palette derived from a city look (lane F), keeping slot order 0..8. */
+export function lookMaterials(styleId='plan'){
+ const s=styleFor(styleId),faces=faceColours(styleId);
+ const rgbaOf=colour=>{const p=parseColour(colour);return [p[0]/255,p[1]/255,p[2]/255,1];};
+ const rgbOf=rgb=>[rgb[0]/255,rgb[1]/255,rgb[2]/255,1];
+ return [
+  ['Facade',rgbOf(faces.facade)],
+  ['Roof, tiled',rgbaOf(s.materials?.tile?.base||s.roof)],
+  ['Roof, flat',rgbaOf(s.materials?.lead?.base||s.stone)],
+  ['Town wall',rgbOf(faces.wall)],
+  ['Ground',rgbaOf(s.land)],
+  ['Water',rgbaOf(s.water)],
+  ['Square paving',rgbaOf(s.road)],
+  ['Tree',rgbaOf(s.tree)],
+  ['Market stall',rgbaOf(s.materials?.canvas?.base||s.roof)],
+ ];
 }
 
 /* ---- the writer -------------------------------------------------------------- */
@@ -270,9 +306,10 @@ function addPrism(mesh,[x,z],radius,foot,height,material=STONE){
  * the root node first. Returns a Uint8Array.
  */
 export function glbFromModel(model){
+ const baseMats=model.baseMaterials||MATERIALS;
  const json={asset:{version:'2.0',generator:'CartoVox city'},scene:0,scenes:[{name:model.name,nodes:[0]}],
   nodes:[],meshes:[],accessors:[],bufferViews:[],buffers:[],
-  materials:[...MATERIALS,...(model.extraMaterials||[])].map(([name,colour])=>({name,pbrMetallicRoughness:{baseColorFactor:colour,metallicFactor:0,roughnessFactor:.9},doubleSided:false}))};
+  materials:[...baseMats,...(model.extraMaterials||[])].map(([name,colour])=>({name,pbrMetallicRoughness:{baseColorFactor:colour,metallicFactor:0,roughnessFactor:.9},doubleSided:false}))};
  const chunks=[];
  let length=0;
  const view=(bytes,target)=>{
@@ -337,7 +374,9 @@ function ringAt(t,i,ox,oy){
  * {bytes, buildings, lots, triangles}. Throws when the area holds more than
  * MAX_BUILDINGS buildings.
  */
-export function cityGlb(view,{box}){
+export function cityGlb(view,{box,style='plan'}){
+ const look=styleFor(style);
+ const baseMaterials=lookMaterials(style);
  const field=view.field,cx=(box[0]+box[2])/2,cz=(box[1]+box[3])/2;
  const inBox=p=>p[0]>=box[0]&&p[0]<=box[2]&&p[1]>=box[1]&&p[1]<=box[3];
  const local=([x,y])=>[x-cx,y-cz];
@@ -381,7 +420,7 @@ export function cityGlb(view,{box}){
  if(!water.empty)nodes.push({name:'Water',mesh:count(water)});
 
  // The town walls with their towers and gatehouses, as the plan draws them.
- if(!view.cache.walls)paintWorks({header:view.header,chunks:view.chunks,field,mpp:1},styleFor('plan'),'full',box,view.cache);
+ if(!view.cache.walls)paintWorks({header:view.header,chunks:view.chunks,field,mpp:1},look,'full',box,view.cache);
  const works=new Mesh(),foot=p=>field.heightAt(p);
  for(const wall of view.cache.walls||[]){
   const pts=wall.closed?[...wall.points,wall.points[0]]:wall.points;
@@ -429,21 +468,25 @@ export function cityGlb(view,{box}){
   }
  }
 
- // The buildings, a node a lot in a node a district.
- const districts=[],modelExtra={materials:[]},style=styleFor('plan');
+ // The buildings, a node a lot in a node a district, following the city's look.
+ const districts=[],modelExtra={materials:[]};
+ const matIndex=new Map();
+ const ensureMaterial=name=>{
+  if(!name||name==='default')return null;
+  if(!matIndex.has(name)){
+   const col=look.materials?.[name]?.base||look.roof||'#b07a5a',p=parseColour(col);
+   matIndex.set(name,baseMaterials.length+modelExtra.materials.length);
+   modelExtra.materials.push([name,[p[0]/255,p[1]/255,p[2]/255,1]]);
+  }
+  return matIndex.get(name);
+ };
  for(const {d,indexed,hits} of found){
   if(!hits.length)continue;
-  const c=indexed.chunk,t=c.buildings,[ox,oy]=c.origin,kinds=c.enums['buildings.kind']||[],roofs=c.enums['buildings.roof']||[];
-  const mats=c.enums['buildings.material']||['default'],matIndex=new Map();
-  const materialOf=i=>{
-   const name=mats[t.material[i]]||'default';
-   if(name==='default')return null;
-   if(!matIndex.has(name)){
-    const col=style.materials[name]?.base||'#b07a5a',p=parseColour(col);
-    matIndex.set(name,MATERIALS.length+modelExtra.materials.length);
-    modelExtra.materials.push([name,[p[0]/255,p[1]/255,p[2]/255,1]]);
-   }
-   return matIndex.get(name);
+  const c=indexed.chunk,t=c.buildings,[ox,oy]=c.origin,kinds=c.enums['buildings.kind']||[];
+  const mats=c.enums['buildings.material']||['default'];
+  const materialOf=(i,form)=>{
+   if(form==='turf'&&look.materials?.turf)return ensureMaterial('turf');
+   return ensureMaterial(mats[t.material[i]]||'default');
   };
   const byLot=new Map();
   for(const i of hits)(byLot.get(t.lot[i])||byLot.set(t.lot[i],[]).get(t.lot[i])).push(i);
@@ -457,8 +500,10 @@ export function cityGlb(view,{box}){
     const ranges=[];
     for(let r=t.range_offsets[i];r<t.range_offsets[i+1];r++)ranges.push({cx:t.ranges[4*r]+ox-cx,cy:t.ranges[4*r+1]+oy-cz,w:t.ranges[4*r+2],d:t.ranges[4*r+3]});
     const hole=buildingHole(c,i)?.map(([x,z])=>[x-cx,z-cz]);
-    const material=materialOf(i),optIn=material!==null||!!hole||roofs[t.roof[i]]==='courtyard';
-    addBuilding(mesh,ring.map(local),base,buildingHeight(kinds[t.kind[i]],t.storeys[i],area),roofs[t.roof[i]]||'gable',
+    const use=buildingUse(c,i);
+    const form=resolveRoofForm(c,i,style,use);
+    const material=materialOf(i,form),optIn=material!==null||!!hole||form==='courtyard'||form==='turf'||form==='dome'||form==='cone';
+    addBuilding(mesh,ring.map(local),base,buildingHeight(kinds[t.kind[i]],t.storeys[i],area,use),form,
      optIn?{ranges,angle:t.angle[i],material,...(hole?{hole}:{})}:{});
    }
    return count(mesh);
@@ -478,7 +523,7 @@ export function cityGlb(view,{box}){
   districts.push({name,extras:{cartovox_id:d.id},children});
  }
  nodes.push({name:'Districts',children:districts});
- const bytes=glbFromModel({name:String(view.header.name||'City'),extraMaterials:modelExtra.materials,
-  extras:{units:'metres',axes:'x east, y up from sea level, z south of the middle of the area',area:box},nodes});
+ const bytes=glbFromModel({name:String(view.header.name||'City'),baseMaterials,extraMaterials:modelExtra.materials,
+  extras:{units:'metres',axes:'x east, y up from sea level, z south of the middle of the area',area:box,style},nodes});
  return {bytes,buildings,lots:lotCount,triangles};
 }

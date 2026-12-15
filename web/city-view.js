@@ -733,6 +733,15 @@ export class CityView extends EventTarget{
    const {openExportDialog}=await import('./city-export.js');
    openExportDialog(this,{opener:exp});
   });
+  const iso=document.createElement('button');
+  iso.type='button';iso.id='city-iso-open';iso.className='btn btn-ghost';
+  iso.textContent=t('Isometric view');iso.dataset.i18n='Isometric view';
+  iso.title=t('See the city from a corner in 2:1 isometric view, with building heights, roofs and cast shadows');iso.dataset.i18nAttrs='title';
+  iso.setAttribute('aria-haspopup','dialog');
+  iso.addEventListener('click',async()=>{
+   const {openObliqueDialog}=await import('./city-oblique.js');
+   openObliqueDialog(this,{opener:this.moreMenu?.button||iso,camera:'isometric'});
+  });
   const tilt=document.createElement('button');
   tilt.type='button';tilt.id='city-oblique-open';tilt.className='btn btn-ghost';
   tilt.textContent=t('Tilted view');tilt.dataset.i18n='Tilted view';
@@ -819,11 +828,12 @@ export class CityView extends EventTarget{
   this.trackingRange=tracking;
   trackingLabel.append(trackingCaption,tracking);
   lettering.append(faceLabel,halo,shadow,trackingLabel);
-  items.append(season,sun,lettering,tilt,explore,wheel);
+  items.append(season,sun,lettering,iso,tilt,explore,wheel);
   const openMore=open=>{items.hidden=!open;moreButton.setAttribute('aria-expanded',String(open));};
   moreButton.addEventListener('click',()=>openMore(items.hidden));
   // Closed by a click anywhere else, by Escape, and once the tilted view opens.
   document.addEventListener('pointerdown',event=>{if(!items.hidden&&!menu.contains(event.target))openMore(false);});
+  iso.addEventListener('click',()=>openMore(false));
   tilt.addEventListener('click',()=>openMore(false));
   menu.append(moreButton,items);
   this.moreMenu={button:moreButton,items,open:openMore};

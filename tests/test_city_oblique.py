@@ -102,3 +102,139 @@ out({none:corner(none),day:corner(day),bright:mean(day),dark:mean(night),
     assert got['south'] > 1 > got['north'] and abs(got['turned'] - got['south']) < 1e-9
     # A high sun lights every side nearly alike; an overcast sky exactly alike.
     assert got['south'] > got['high'] > 1 and got['flat'] == 1
+
+
+def test_isometric_camera_matches_scene_hero_render():
+    """TT-5: the city isometric camera shares projection, vertical ratio and sun-corner
+    selection with Scene Studio's hero render (web/scene-iso.js)."""
+    got = run("""
+const oblique=await import('./web/cartovox-city-oblique.js');
+const {createRequire}=await import('node:module');
+const sceneIso=createRequire(import.meta.url)('./web/scene-iso.js');
+const pts=[];
+for(let k=0;k<4;k++){
+ const c=[1,0,-1,0][k],s=[0,1,0,-1][k];
+ const x=17,y=-9,z=11.5;
+ const rx=c*x-s*y,ry=s*x+c*y;
+ const want=sceneIso.project(rx,ry,z);
+ const have=oblique.isoProjectPoint(x,y,z,k);
+ pts.push({k,dx:Math.abs(want[0]-have[0]),dy:Math.abs(want[1]-have[1])});
+}
+const best=[0,45,90,135,180,225,270,315].map(az=>({az,want:sceneIso.bestTurn(az),have:oblique.isoBestCorner(az)}));
+out({kzDiff:Math.abs(oblique.ISO_CAMERA.kz-sceneIso.KZ),pitch:oblique.ISO_CAMERA.pitch,
+     cornersMatch:JSON.stringify(oblique.ISO_CAMERA.corners)===JSON.stringify(sceneIso.CORNERS),
+     pts,best});
+""")
+    assert got['kzDiff'] < 1e-12 and got['pitch'] == 60 and got['cornersMatch'], got
+    assert all(p['dx'] < 1e-9 and p['dy'] < 1e-9 for p in got['pts']), got['pts']
+    assert all(b['want'] == b['have'] for b in got['best']), got['best']
+
+
+def test_building_heights_follow_lane_d_purposes():
+    """TT-5: Lane D building uses drive real architectural heights while keeping legacy
+    kind heights unchanged when `use` is omitted."""
+    got = run("""
+const oblique=await import('./web/cartovox-city-oblique.js');
+const h=(kind,storeys,area,use)=>oblique.buildingHeight(kind,storeys,area,use);
+out({
+ cathedral:h('church',1,900,'cathedral'),
+ church:h('church',1,300,'church'),
+ townHall:h('hall',2,250,'town_hall'),
+ manor:h('house',2,180,'manor'),
+ townhouse:h('house',2,70,'townhouse'),
+ cottage:h('house',1,50,'cottage'),
+ hovel:h('house',1,35,'hovel'),
+ ruin:h('house',2,80,'ruin'),
+ legacy:h('house',2,80),
+ legacyNull:h('house',2,80,null),
+});
+""")
+    assert got['cathedral'] > got['church'] > got['townHall'] > got['manor'], got
+    assert got['manor'] > got['townhouse'] > got['cottage'] > got['hovel'] > got['ruin'], got
+    assert got['legacy'] == got['legacyNull'], got
+
+
+def test_isometric_projection_casts_3d_shadows_and_pitches_roofs():
+    """TT-5: isometric projection uses 2:1 dimetric geometry, pitched 3D roof heights
+    (lift > eaves) and real O(W*H) 3D cast shadows that respond to sun & shadows flag."""
+    got = run("""
+const oblique=await import('./web/cartovox-city-oblique.js');
+const w=80,h=80;
+const pixels=new Uint8ClampedArray(w*h*4).fill(210);
+for(let i=3;i<pixels.length;i+=4)pixels[i]=255;
+const ground=new Float32Array(w*h).fill(10);
+const lift=new Uint16Array(w*h),eaves=new Uint16Array(w*h),kind=new Uint8Array(w*h);
+// One 20x12 m gabled house: eaves 8 m (80 dm), ridge 12 m (120 dm) along x.
+for(let y=34;y<46;y++)for(let x=30;x<50;x++){
+ const frac=1-Math.abs((y-39.5)/6);
+ const hm=8+4*Math.max(0,frac);
+ lift[y*w+x]=Math.round(hm/oblique.LIFT_SCALE);
+ eaves[y*w+x]=Math.round(8/oblique.LIFT_SCALE);
+ kind[y*w+x]=1;
+ pixels.set([175,82,56,255],4*(y*w+x));
+}
+const sheet={width:w,height:h,mpp:1,pixels,ground,lift,eaves,kind,liftScale:oblique.LIFT_SCALE,faces:oblique.faceColours('plan')};
+const lit=oblique.projectCity(sheet,{camera:'isometric',corner:0,plinth:false,sun:315,shadows:true});
+const noShadow=oblique.projectCity(sheet,{camera:'isometric',corner:0,plinth:false,sun:315,shadows:false});
+const overcast=oblique.projectCity(sheet,{camera:'isometric',corner:0,plinth:false,sun:315,sky:'overcast',shadows:true});
+const luma=p=>{let s=0,n=0;for(let i=0;i<p.rgba.length;i+=4)if(p.rgba[i+3]>240){s+=p.rgba[i]+p.rgba[i+1]+p.rgba[i+2];n++;}return s/Math.max(1,n);};
+let darkGround=0;
+for(let i=0;i<lit.rgba.length;i+=4){
+ if(lit.rgba[i+3]>240&&lit.rgba[i]<185&&Math.abs(lit.rgba[i]-lit.rgba[i+2])<10)darkGround++;
+}
+const shadowField=oblique.castShadowField(ground,lift,w,h,1,10,1,1,oblique.LIFT_SCALE,315,40);
+// SE of the house (x=52, y=47) lies in shadow; NW of the house (x=24, y=28) is sunlit.
+out({
+ camera:lit.camera,pitch:lit.pitch,turn:lit.turn,corner:lit.corner,
+ lumaShadow:luma(lit),lumaNoShadow:luma(noShadow),darkGround,
+ seShadow:shadowField[47*w+52],nwShadow:shadowField[28*w+24],
+ overcastOk:overcast.width>50,
+});
+""")
+    assert got['camera'] == 'isometric' and got['pitch'] == 60 and got['turn'] == 45 and got['corner'] == 'south-east', got
+    # SE ground behind the house receives a positive shadow height; NW ground is unshadowed.
+    assert got['seShadow'] > 1.0 and got['nwShadow'] < 0, got
+    # Real 3D cast shadow visibly darkens ground behind the building compared to shadows=false.
+    assert got['lumaShadow'] < got['lumaNoShadow'] - 1.5 and got['darkGround'] > 20, got
+    assert got['overcastOk']
+
+
+def test_look_forms_and_face_colours_follow_the_city_look():
+    """TT-5: roof forms (lane F) and facade/wall/earth/shadow colours follow the city's look."""
+    got = run("""
+const oblique=await import('./web/cartovox-city-oblique.js');
+// Synthetic chunk with 40 houses + 1 tower + 1 cathedral.
+const n=42;
+const chunk={
+ district:'d1',
+ enums:{'buildings.kind':['house','tower','church'],'buildings.roof':['gable'],'buildings.use':['house','tower','cathedral']},
+ buildings:{
+  count:n,
+  serial:Uint32Array.from({length:n},(_,i)=>i+1),
+  kind:Uint8Array.from({length:n},(_,i)=>i===40?1:i===41?2:0),
+  roof:new Uint8Array(n),
+ },
+ extra:[['buildings.use','u8',Uint8Array.from({length:n},(_,i)=>i===40?1:i===41?2:0)]],
+};
+const norseForms=[];
+for(let i=0;i<40;i++)norseForms.push(oblique.resolveRoofForm(chunk,i,'adventure~norse','house'));
+out({
+ norseTurf:norseForms.filter(f=>f==='turf').length,
+ norseGable:norseForms.filter(f=>f==='gable').length,
+ norseTower:oblique.resolveRoofForm(chunk,40,'adventure~norse','tower'),
+ planTower:oblique.resolveRoofForm(chunk,40,'plan','tower'),
+ cathedral:oblique.resolveRoofForm(chunk,41,'plan','cathedral'),
+ ruinMood:oblique.resolveRoofForm(chunk,0,'plan~~ruin:1','house'),
+ planFace:oblique.faceColours('plan'),
+ bpFace:oblique.faceColours('blueprint'),
+ nightFace:oblique.faceColours('night'),
+ norseFace:oblique.faceColours('adventure~norse'),
+});
+""")
+    assert got['norseTurf'] > 0 and got['norseGable'] > 0, got
+    assert got['norseTower'] == 'cone' and got['planTower'] == 'flat', got
+    assert got['cathedral'] == 'dome' and got['ruinMood'] == 'ruin', got
+    # Blueprint is blue-dominant, night has windowGlow, norse walls are timber rather than stone.
+    assert got['bpFace']['facade'][2] > got['bpFace']['facade'][0], got['bpFace']
+    assert got['nightFace']['windowGlow'] is not None, got['nightFace']
+    assert got['norseFace']['wall'] != got['planFace']['wall'], (got['norseFace'], got['planFace'])

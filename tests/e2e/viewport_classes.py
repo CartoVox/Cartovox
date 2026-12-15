@@ -111,6 +111,7 @@ LAYOUT = frozenset({
     "test_planet_ring_flow.py",
     "test_ring_land_variety_flow.py",
     "test_ring_system_view_flow.py",
+    "test_city_isometric_flow.py",
     "test_river_spline_flow.py",
     "test_river_source_flow.py",
     "test_shaped_create_steps_flow.py",

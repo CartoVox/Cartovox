@@ -160,7 +160,7 @@ self.onmessage=async event=>{
   }
   if(action==='oblique'){
    const part=sheetPart(view,payload);
-   self.postMessage({id,result:part},[part.pixels.buffer,part.ground.buffer,part.lift.buffer,part.kind.buffer]);
+   self.postMessage({id,result:part},[part.pixels.buffer,part.ground.buffer,part.lift.buffer,part.eaves.buffer,part.kind.buffer]);
    return;
   }
   if(action==='ground3d'){

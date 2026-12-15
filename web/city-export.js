@@ -301,9 +301,9 @@ export function shift(op,dx,dy){
 /** A 3D model of `area` (cartovox-city-glb.js): buildings by their storeys and roofs,
     walls and towers, water and ground, its districts and lots as named nodes. */
 export async function exportGlb(view,{area}){
- const model=await view.pool.run('glb',{box:area},{priority:5});
+ const model=await view.pool.run('glb',{box:area,style:view.style||'plan'},{priority:5});
  return {parts:[model.bytes],type:'model/gltf-binary',ext:'glb',label:t('3D model'),
-  buildings:model.buildings,lots:model.lots,triangles:model.triangles};
+  buildings:model.buildings,lots:model.lots,triangles:model.triangles,style:view.style||'plan'};
 }
 
 /* ---- the dialog --------------------------------------------------------------- */
@@ -348,7 +348,7 @@ export function openExportDialog(view,{opener=null}={}){
  if(!view.header)return null;
  dialog?.remove();
  const format=el('select',{id:'city-export-format'},
-  option('png','PNG image'),option('svg','SVG drawing'),option('pdf','PDF for print'),option('city-key','City key (PDF)'),option('street-directory','Street directory (PDF)'),
+  option('png','PNG image'),option('iso-png','Isometric picture (4K PNG)'),option('svg','SVG drawing'),option('pdf','PDF for print'),option('city-key','City key (PDF)'),option('street-directory','Street directory (PDF)'),
   option('dd2vtt','Universal VTT battle map'),option('battle-png','Battle map picture (Owlbear, Roll20)'),option('geojson','GeoJSON data'),option('glb','3D model (GLB)'));
  for(const added of ADDED.values())format.append(option(added.id,added.label));
  const choice=el('select',{id:'city-export-choice'});
@@ -423,7 +423,7 @@ export function openExportDialog(view,{opener=null}={}){
   rows.choice.hidden=!added?.choices;
   for(const [id,node] of extras)node.hidden=id!==kind;
   extra.hidden=!extras.has(kind);
-  rows.furniture.hidden=battle||kind==='geojson'||kind==='glb'||sheetsOf||!!added&&!added.furniture;
+  rows.furniture.hidden=battle||kind==='geojson'||kind==='glb'||kind==='iso-png'||sheetsOf||!!added&&!added.furniture;
   area.disabled=battle||sheetsOf;
   if(battle)area.value='view';
   if(sheetsOf)area.value='city';
@@ -436,7 +436,7 @@ export function openExportDialog(view,{opener=null}={}){
   }
   const styleNote=dialog.querySelector('#city-export-style');
   // A model or a data file is not drawn in any style (fresh-eyes walk, Delta V16).
-  styleNote.hidden=!!added||kind==='glb'||kind==='geojson';
+  styleNote.hidden=!!added||kind==='geojson';
   styleNote.textContent=t('Drawn in the {style} style, as the map shows it.',{style:t(styleFor(view.style).label)});
   if(added){
    note.textContent=added.note(view);
@@ -457,8 +457,10 @@ export function openExportDialog(view,{opener=null}={}){
    note.textContent=t('The middle of the screen, up to 200 squares a side, with walls from every building and a door on the side facing the street.');
   }else if(kind==='battle-png'){
    note.textContent=t('The middle of the screen in whole squares, up to 200 a side. The file name ends in its columns and rows (as in 49x28), which Owlbear Rodeo and Roll20 read to lay their grid on it.');
+  }else if(kind==='iso-png'){
+   note.textContent=t('True 2:1 isometric 4K picture (4,096 pixels across), with building heights by purpose, roofs in the city’s look and 3D cast shadows.');
   }else if(kind==='glb'){
-   note.textContent=t('Every building raised by its storeys under its own roof, the town walls and towers, water and the ground, in metres. Districts and lots are named parts of the model.');
+   note.textContent=t('Every building raised by its purpose and storeys under its own roof in the city’s look, the town walls and towers, water and the ground, in metres. Districts and lots are named parts of the model.');
   }else note.textContent=t('Water, blocks, streets and buildings in metres, with their ids and names.');
  };
  // Only a value a select still offers comes back.
@@ -506,6 +508,10 @@ export function openExportDialog(view,{opener=null}={}){
    }
    else if(kind==='dd2vtt')out=await exportVtt(view,{area:box,grid:grid.value,signal});
    else if(kind==='battle-png')out=await exportBattlePng(view,{area:box,grid:grid.value,signal});
+   else if(kind==='iso-png'){
+    const {exportIsometricPng}=await import('./city-oblique.js');
+    out=await exportIsometricPng(view,{area:box,side:4096,signal});
+   }
    else if(kind==='glb')out=await exportGlb(view,{area:box});
    else if(ADDED.has(kind))out=await ADDED.get(kind).run(view,{area:box,which:area.value,choice:choice.value,show,signal,
     onProgress:(d,n)=>{progress.value=d/n;},setNote:text=>{note.textContent=text;}});

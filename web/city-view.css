@@ -48,7 +48,11 @@
 .city-oblique-canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 .city-oblique-canvas:active { cursor: grabbing; }
 .city-oblique-controls { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2) var(--space-4); }
+.city-oblique-iso-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.city-oblique-iso-bar[hidden] { display: none; }
+.city-oblique-corner { color: var(--ink-2); font-size: var(--text-sm); }
 .city-oblique .city-oblique-slider { display: grid; grid-template-columns: auto auto; align-items: center; gap: var(--space-1) var(--space-2); }
+.city-oblique .city-oblique-slider[hidden] { display: none; }
 .city-oblique-slider span { grid-column: 1 / -1; }
 .city-oblique-value { min-width: 3.5em; font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: var(--text-sm); }
 .city-oblique .city-oblique-size { display: flex; align-items: center; gap: var(--space-2); }
