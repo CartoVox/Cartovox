@@ -1,0 +1,7 @@
+{
+  "0123abcd": {
+    "at": [-15, 27], "use": "inn", "trade": null, "name": "The Gilt Swan", "people": 6,
+    "occupants": {"innkeeper": {"keep": true, "name": "Ana", "edits": {}}},
+    "scenes": {"plans": "scene_0123456789abcdef0123456789abcdef"}
+  }
+}
