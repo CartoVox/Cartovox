@@ -408,51 +408,85 @@ class BlockReader:
         if how not in REDUCERS:
             raise ValueError(f"unknown reduction {how!r}")
         cstarts = np.arange(0, c1 - c0, factor)
-        out = []
-        counts = []
-        per = factor * max(1, 256 // factor)
+        coarse = -(-(r1 - r0) // factor)
+        acc = None
+        per = factor * max(1, 256 // factor) if factor <= 256 else 256
         for block in self.blocks([name], (r0, r1), (c0, c1), per):
-            value = block.arrays[name]
-            rstarts = np.arange(0, value.shape[0], factor)
-            part, count = _reduce_block(value, rstarts, cstarts, how)
-            out.append(part)
-            counts.append(count)
-        if not out:
+            local = np.arange(block.r0 - r0, block.r1 - r0) // factor
+            starts = np.flatnonzero(np.r_[True, local[1:] != local[:-1]])
+            part = _reduce_block(block.arrays[name], starts, cstarts, how)
+            if acc is None:
+                acc = np.zeros((coarse, cstarts.size), dtype=part.dtype)
+                if how in ("min", "all"):
+                    acc[...] = _top(part.dtype)
+                elif how == "max":
+                    acc[...] = _bottom(part.dtype)
+            for k, group in enumerate(local[starts].tolist()):
+                acc[group] = _combine(acc[group], part[k], how)
+        if acc is None:
             return np.zeros((0, cstarts.size))
-        result = np.concatenate(out, axis=0)
         if how == "mean":
-            result = result / np.maximum(np.concatenate(counts, axis=0), 1)
-        return result
+            heights = np.minimum(factor, (r1 - r0) - np.arange(coarse) * factor)
+            widths = np.minimum(factor, (c1 - c0) - cstarts)
+            return acc / (heights[:, None] * widths[None, :])
+        return acc
 
 
 REDUCERS = ("sum", "mean", "min", "max", "any", "all", "count")
 
 
 def _reduce_block(value, rstarts, cstarts, how):
-    cells = None
-    if how in ("sum", "mean"):
-        acc = value.astype(np.int64 if value.dtype.kind in "biu" else np.float64)
-        part = np.add.reduceat(np.add.reduceat(acc, rstarts, axis=0), cstarts, axis=1)
-        if how == "mean":
-            ones = np.ones(value.shape, dtype=np.int64)
-            cells = np.add.reduceat(np.add.reduceat(ones, rstarts, axis=0), cstarts, axis=1)
-            part = part.astype(np.float64)
-        return part, cells
-    if how == "count":
-        acc = (value != 0).astype(np.int64)
-        return np.add.reduceat(np.add.reduceat(acc, rstarts, axis=0), cstarts, axis=1), None
+    """``value`` reduced over row groups starting at ``rstarts`` and column
+    groups at ``cstarts``. Rows reduce group by group with buffered casts,
+    so nothing as large as the block is widened."""
+    ends = list(rstarts[1:]) + [value.shape[0]]
+    rows = []
+    for start, end in zip(rstarts.tolist(), ends):
+        part = value[start:end]
+        if how in ("sum", "mean"):
+            kind = np.int64 if part.dtype.kind in "biu" and how == "sum" else np.float64
+            rows.append(part.sum(axis=0, dtype=kind))
+        elif how == "count":
+            rows.append(np.count_nonzero(part, axis=0).astype(np.int64))
+        elif how == "min":
+            rows.append(part.min(axis=0))
+        elif how == "max":
+            rows.append(part.max(axis=0))
+        elif how == "any":
+            rows.append(part.any(axis=0))
+        else:
+            rows.append(part.all(axis=0))
+    rows = np.stack(rows)
+    if how in ("sum", "mean", "count"):
+        return np.add.reduceat(rows, cstarts, axis=1)
     if how in ("min", "all"):
-        acc = value if how == "min" else (value != 0)
-        return np.minimum.reduceat(np.minimum.reduceat(acc, rstarts, axis=0), cstarts,
-                                   axis=1), None
-    acc = value if how == "max" else (value != 0)
-    return np.maximum.reduceat(np.maximum.reduceat(acc, rstarts, axis=0), cstarts,
-                               axis=1), None
+        return np.minimum.reduceat(rows, cstarts, axis=1)
+    return np.maximum.reduceat(rows, cstarts, axis=1)
+
+
+def _combine(left, right, how):
+    if how in ("sum", "mean", "count"):
+        return left + right
+    if how in ("min", "all"):
+        return np.minimum(left, right)
+    return np.maximum(left, right)
+
+
+def _top(dtype):
+    if dtype == np.bool_:
+        return True
+    return np.inf if dtype.kind == "f" else np.iinfo(dtype).max
+
+
+def _bottom(dtype):
+    if dtype == np.bool_:
+        return False
+    return -np.inf if dtype.kind == "f" else np.iinfo(dtype).min
 
 
 def _cut_cols(rows: np.ndarray, c0: int, c1: int, w: int) -> np.ndarray:
     if c0 == 0 and c1 == w:
-        return rows.copy()
+        return rows
     if c1 <= w:
         return np.ascontiguousarray(rows[:, c0:c1])
     return np.concatenate([rows[:, c0:], rows[:, :c1 - w]], axis=1)

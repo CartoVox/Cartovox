@@ -54,7 +54,9 @@ MODES = ("land", "water", "any")
 FACES = ("front", "back")
 #: Rows a course check reads at a time.
 COURSE_ROWS = 256
-_FACE_SHIFT = 40
+#: A cell class is face x _FACE_UNIT + owner + 2 (land) or 0 (sea).
+_FACE_UNIT = 1 << 16
+_OWNER_MAX = _FACE_UNIT - 3
 
 
 class ScopeError(ValueError):
@@ -811,10 +813,8 @@ class _Builder:
         self.kind: List[str] = []
         self.owner: List[int] = []
         self.face: List[int] = []
-        self.cells: List[np.ndarray] = []
-        self.area: List[np.ndarray] = []
-        self.rsum: List[np.ndarray] = []
-        self.csum: List[np.ndarray] = []
+        # cells, area, area x row, area x column per node, grown as needed
+        self.acc = np.zeros((4, 1024), dtype=np.float64)
         self.pairs: List[np.ndarray] = []
         self.counts: List[np.ndarray] = []
         self.seams: Dict[Tuple[int, int], str] = {}
@@ -832,17 +832,23 @@ class _Builder:
         cols = geo.wrap_col(np.arange(self.c0, self.c1))[None, :]
         land = np.asarray(arrays["land"], dtype=bool)
         owner_name = self.scope.owner_field
+        # A cell's class: face x 65,536 + (owner + 2 on land, 0 at sea);
+        # -1 where the cell is not this map's.
         if owner_name and owner_name in arrays:
-            owner = np.maximum(np.asarray(arrays[owner_name]).astype(np.int64), -1)
+            code = np.asarray(arrays[owner_name]).astype(np.int32)
+            np.clip(code, -1, _OWNER_MAX, out=code)
+            code += 2
+            code[~land] = 0
         else:
-            owner = np.full(land.shape, -1, dtype=np.int64)
-        excluded = np.asarray(geo.excluded(rows, cols, arrays), dtype=bool)
-        excluded = np.broadcast_to(excluded, land.shape)
-        face = np.broadcast_to(geo.face_index(rows, cols), land.shape)
-        code = (face << _FACE_SHIFT) + np.where(land, owner + 2, 0)
-        code = np.where(excluded, -1, code)
-        label = np.full(land.shape, -1, dtype=np.int64)
+            code = land.astype(np.int32)
+        face = np.asarray(geo.face_index(rows, cols))
+        if face.any():
+            code += np.broadcast_to(face, land.shape).astype(np.int32) * _FACE_UNIT
+        code[np.broadcast_to(np.asarray(geo.excluded(rows, cols, arrays), dtype=bool),
+                             land.shape)] = -1
+        label = np.full(land.shape, -1, dtype=np.int32)
         brow = (b0 - self.r0) // block
+        band_first = self.node_count
         for bc, x0 in enumerate(range(0, self.width, block)):
             x1 = min(x0 + block, self.width)
             sub = code[:, x0:x1]
@@ -853,7 +859,7 @@ class _Builder:
                     continue
                 n, lab = cv2.connectedComponents((sub == value).astype(np.uint8),
                                                  connectivity=4, ltype=cv2.CV_32S)
-                labels[int(value)] = (lab, np.full(n, -1, dtype=np.int64))
+                labels[int(value)] = (lab, np.full(n, -1, dtype=np.int32))
                 # Each piece's first cell in raster order orders the block.
                 numbers, firsts = np.unique(lab.ravel(), return_index=True)
                 for number, first in zip(numbers.tolist(), firsts.tolist()):
@@ -865,8 +871,7 @@ class _Builder:
                 self.node_count += 1
                 labels[value][1][number] = node
                 self.ids.append(f"{geo.prefix}b{brow:04d}.{bc:04d}:{k:04d}")
-                fidx = value >> _FACE_SHIFT
-                rest = value - (fidx << _FACE_SHIFT)
+                fidx, rest = divmod(value, _FACE_UNIT)
                 self.face.append(int(fidx))
                 self.kind.append("land" if rest > 0 else "water")
                 self.owner.append(int(rest - 2) if rest > 0 else -1)
@@ -876,18 +881,26 @@ class _Builder:
                 view[mine] = mapping[lab[mine]]
             if self.node_count > MAX_NODES:
                 raise ScopeTooLarge(f"more than {MAX_NODES} nodes at block {block}", block * 2)
-        valid = label >= 0
-        flat = label[valid]
-        area_rows = geo.row_area_km2(np.arange(b0, b1))[:, None]
-        area = np.broadcast_to(area_rows, land.shape)[valid]
-        rr = np.broadcast_to(rows, land.shape)[valid].astype(np.float64)
-        cc = np.broadcast_to(np.arange(self.c0, self.c1)[None, :], land.shape)[valid] \
-            .astype(np.float64)
         size = self.node_count
-        self.cells.append(np.bincount(flat, minlength=size))
-        self.area.append(np.bincount(flat, weights=area, minlength=size))
-        self.rsum.append(np.bincount(flat, weights=area * rr, minlength=size))
-        self.csum.append(np.bincount(flat, weights=area * cc, minlength=size))
+        if size > self.acc.shape[1]:
+            grown = np.zeros((4, max(size, 2 * self.acc.shape[1])), dtype=np.float64)
+            grown[:, :self.acc.shape[1]] = self.acc
+            self.acc = grown
+        count = size - band_first
+        part = self.acc[:, band_first:size]
+        area_rows = geo.row_area_km2(np.arange(b0, b1))
+        native_cols = np.arange(self.c0, self.c1, dtype=np.float64)
+        # Row by row: a row's cells share one area, so nothing as large as
+        # the band is widened to floats.
+        for i in range(b1 - b0):
+            row = label[i]
+            valid = row >= 0
+            local = row[valid] - band_first
+            cells = np.bincount(local, minlength=count)
+            part[0] += cells
+            part[1] += cells * area_rows[i]
+            part[2] += cells * (area_rows[i] * (b0 + i))
+            part[3] += np.bincount(local, weights=native_cols[valid], minlength=count) * area_rows[i]
         # Touching pairs: across columns, down rows, and from the band above.
         self._pairs(label[:, :-1], label[:, 1:])
         self._pairs(label[:-1], label[1:])
@@ -910,8 +923,8 @@ class _Builder:
         keep = (a >= 0) & (b >= 0) & (a != b)
         if not keep.any():
             return
-        lo = np.minimum(a[keep], b[keep])
-        hi = np.maximum(a[keep], b[keep])
+        lo = np.minimum(a[keep], b[keep]).astype(np.int64)
+        hi = np.maximum(a[keep], b[keep]).astype(np.int64)
         keys, counts = np.unique((lo << 32) | hi, return_counts=True)
         self.pairs.append(keys)
         self.counts.append(counts)
@@ -928,13 +941,6 @@ class _Builder:
                 half = geo.w // 2
                 for row in (self.first_row, self.last_row):
                     self._pairs(row[:half], row[half:], seam="pole")
-
-
-def _total(parts: List[np.ndarray], size: int) -> np.ndarray:
-    out = np.zeros(size, dtype=np.float64)
-    for part in parts:
-        out[:part.size] += part
-    return out
 
 
 def build_trade_graph(world, scope=None, *, cache=None, block_rows: Optional[int] = None
@@ -1006,10 +1012,11 @@ def _build(geo: Geometry, scope: Scope, block_rows: Optional[int]) -> TradeGraph
                 break
     builder.finish()
     size = builder.node_count
-    cells = _total(builder.cells, size).astype(np.int64)
-    area = _total(builder.area, size)
-    crow = _total(builder.rsum, size) / np.maximum(area, 1e-300)
-    ccol = _total(builder.csum, size) / np.maximum(area, 1e-300)
+    acc = builder.acc[:, :size]
+    cells = acc[0].astype(np.int64)
+    area = acc[1]
+    crow = acc[2] / np.maximum(area, 1e-300)
+    ccol = acc[3] / np.maximum(area, 1e-300)
     ccol_native = geo.wrap_col(ccol)
     lat, lon = geo.to_geo(crow, ccol_native)
     face_names = geo.faces
@@ -1074,16 +1081,28 @@ def _build(geo: Geometry, scope: Scope, block_rows: Optional[int]) -> TradeGraph
     edges.sort(key=lambda e: (e.a, e.b))
     if len(nodes) > MAX_NODES:
         raise ScopeTooLarge(f"more than {MAX_NODES} nodes at block {block}", block * 2)
-    payload = json.dumps({"model": MODEL_VERSION, "geometry": geo.identity, "block": block,
-                          "window": list(window),
-                          "nodes": [list(n.__dict__.values()) for n in nodes],
-                          "edges": [list(e.__dict__.values()) for e in edges],
-                          "omitted": omitted}, separators=(",", ":"), sort_keys=True)
-    digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    digest = _digest(geo, block, window, nodes, edges, omitted)
     stats = {"blocks": math.ceil((r1 - r0) / block) * math.ceil((c1 - c0) / block),
              "seconds": round(time.perf_counter() - started, 3), **geo.stats()}
     return TradeGraph(tuple(nodes), tuple(edges), tuple(omitted), geo, scope, block, digest,
                       stats)
+
+
+def _digest(geo, block, window, nodes, edges, omitted) -> str:
+    """SHA-256 of the graph's canonical payload, fed line by line."""
+    out = hashlib.sha256()
+
+    def line(value):
+        out.update(json.dumps(value, separators=(",", ":"), sort_keys=True).encode("utf-8"))
+        out.update(b"\n")
+
+    line({"model": MODEL_VERSION, "geometry": geo.identity, "block": block,
+          "window": list(window), "omitted": omitted})
+    for node in nodes:
+        line(list(node.__dict__.values()))
+    for edge in edges:
+        line(list(edge.__dict__.values()))
+    return out.hexdigest()
 
 
 def _q(value) -> float:
