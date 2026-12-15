@@ -268,3 +268,14 @@ def test_town_plan_selects_the_saved_growth_stage_and_its_lore_date(world):
     with pytest.raises(ValueError):
         plan_drawing(str(world), 'city:C1', era='missing')
     assert city_document.read_header(folder) == before
+
+
+def test_a_kept_person_is_searchable_at_home_in_find_places_and_the_gazetteer(world):
+    from world.place_finder import places
+    from world.gazetteer import build_gazetteer_index
+    header = city_document.read_header(world / 'cities' / 'C1')
+    header.setdefault('author', {})['buildings'] = {'abcdef01': {'at': [30, 35], 'occupants': {
+        'innkeeper': {'keep': True, 'name': 'Ivy Turnstone'}}}}
+    city_document.save('C1', {'document': header, 'base_revision': header['revision']}, world_dir=str(world))
+    for rows in [build_gazetteer_index(str(world))['entries'], places(str(world))]:
+        assert 'ivy turnstone' in next(p['search'] for p in rows if p['id'] == 'cities:C1')

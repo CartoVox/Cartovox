@@ -42,6 +42,7 @@ export function entryDetail(entry,t,number){
   parts.push(t('{m} m',{m:number(entry.length_m)}));
  }
  if(entry.address)parts.push(addressText(entry.address,t));
+ if(entry.people)parts.push(...entry.people.filter(name=>name!==entry.name&&name!==entry.keeper));
  if(entry.keeper)parts.push(t('kept by {name}',{name:entry.keeper}));
  if(entry.ref)parts.push(t('square {ref}',{ref:entry.ref}));
  return parts.join(' · ');

@@ -61,3 +61,18 @@ out(rosterNames(features,roster));
 """)
     assert result == {'1:sign': 'The Bell', '0': 'West Forge', '3': 'Salt Guild',
                       '1:keeper': 'Ash', '0:keeper': 'Oda', '2:keeper': 'Reed'}
+
+
+def test_kept_residents_are_found_at_their_building():
+    assert run(SETUP + """
+const {chunk}=view.chunks.values().next().value;
+const place=doc.buildingPlace(chunk,0);
+const id=doc.featureId(chunk.district,'buildings',chunk.buildings.serial[0]);
+view.header.author={buildings:{[place.anchor]:{at:place.at,occupants:{
+ 'household-0':{keep:true,name:'Ivy Turnstone'},'household-1':{keep:false,name:'Unused'}
+}}}};
+const rows=gz.cityGazetteer(view).entries;
+assert.ok(rows.some(row=>row.id===id&&gz.entryMatches(row,'Turnstone')));
+assert.ok(!rows.some(row=>gz.entryMatches(row,'Unused')));
+out(true);
+""")

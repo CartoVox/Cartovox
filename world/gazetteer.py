@@ -1633,7 +1633,8 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
     # A region world's own places and divisions (world/region_peoples.py).
     entries.extend(_region_entries(root))
     # What the author's cities name, under their settlements.
-    entries.extend(_city_entries(world))
+    homes = {e['id']: e for e in entries if e['kind'] == 'cities'}
+    entries.extend(_city_entries(world, homes))
     # The constellations and the night sky's own page.
     entries.extend(_sky_entries(world))
 
@@ -7221,7 +7222,7 @@ def _city_home(world: _World, place_id: str) -> Tuple[str, Optional[float], Opti
     return f"regionplaces:{place_id}", None, None
 
 
-def _city_entries(world: _World) -> List[Dict[str, Any]]:
+def _city_entries(world: _World, homes) -> List[Dict[str, Any]]:
     from .city_world import cities_index, place_city
     out: List[Dict[str, Any]] = []
     try:
@@ -7235,6 +7236,11 @@ def _city_entries(world: _World) -> List[Dict[str, Any]]:
             continue
         if not city:
             continue
+        # Find places and the Gazetteer both search this settlement row.
+        # A person belongs at the city, without a second world coordinate.
+        home = homes.get("cities:" + row["place_id"])
+        if home and city.get("kept_people"):
+            home["search"] += " " + " ".join(city["kept_people"]).casefold()
         _home, lat, lon = _city_home(world, row["place_id"])
         if lat is None and row.get("lonlat"):
             lon, lat = row["lonlat"][0], row["lonlat"][1]

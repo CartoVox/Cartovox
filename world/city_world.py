@@ -265,6 +265,8 @@ def place_city(world_dir: str, place_id: str) -> Optional[Dict[str, Any]]:
         'place_id': place_id, 'region_id': site.get('region_id'), 'level': site.get('level'),
         'lonlat': site.get('lonlat'), 'extent': (header.get('frame') or {}).get('extent'),
         'culture': header.get('culture'), 'stats': stats(header, names),
+        'kept_people': [p['name'] for row in header.get('author', {}).get('buildings', {}).values()
+                        for p in row.get('occupants', {}).values() if p['keep'] and p.get('name')],
         'named': named_features(header, names), 'ground': ground_state(world_dir, header, _place_record(world_dir, place_id)),
         'growth': growth_lore(header, names),
         'updated_at': (folder / 'city.json').stat().st_mtime,

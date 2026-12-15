@@ -261,6 +261,13 @@ export function cityGazetteer(view){
   const id=String(bridge.id);
   add({id,kind:'bridge',name:nameOf(id,`${placeholderName('bridge',id)} Bridge`),x:(bridge.a[0]+bridge.b[0])/2,y:(bridge.a[1]+bridge.b[1])/2});
  }
+ // Index only author-kept people. Opening the gazetteer never forges
+ // a population or asks for a card for each house.
+ const residents=new Map();
+ for(const [anchor,row] of Object.entries(header.author?.buildings||{})){
+  const kept=Object.values(row.occupants||{}).filter(p=>p.keep&&p.name).map(p=>p.name);
+  if(kept.length)residents.set(parseInt(anchor,16),kept);
+ }
  let trades=0;
  for(const v of views){
   const chunk=v.chunk,[ox,oy]=chunk.origin,kinds=chunk.enums['buildings.kind']||[],wards=chunk.enums['blocks.ward']||[],b=chunk.buildings;
@@ -284,6 +291,18 @@ export function cityGazetteer(view){
    const at=middle(ringAt(b,t.index,ox,oy)),address=addresses.get(t.id),keeper=nameOf(`${t.id}:keeper`,'');
    const sign=t.kind==='inn'?nameOf(`${t.id}:sign`,nameOf(t.id,`The ${placeholderName('inn',t.id)}`)):nameOf(t.id,'');
    add({id:t.id,kind:t.kind,trade:t.trade,name:sign,x:at[0],y:at[1],...(address?{address}:{}),...(keeper?{keeper}:{})});
+  }
+  if(residents.size){
+   const anchors=chunk.extra.find(([key])=>key==='buildings.anchor')?.[2];
+   for(let i=0;anchors&&i<b.count;i++){
+    const people=residents.get(anchors[i]);
+    if(!people)continue;
+    const id=featureId(chunk.district,'buildings',b.serial[i]);
+    const found=entries.find(e=>e.id===id);
+    if(found){found.people=people;continue;}
+    const at=middle(ringAt(b,i,ox,oy)),address=addresses.get(id);
+    add({id,kind:'landmark',name:nameOf(id,people[0]),x:at[0],y:at[1],people,...(address?{address}:{})});
+   }
   }
   // The buildings the author named themselves (a stamped landmark, a house of note).
   for(let i=0;i<b.count;i++){
@@ -319,7 +338,7 @@ export function addressOf(view,id){
 export function entryMatches(entry,query,label=t=>t){
  const words=String(query||'').toLowerCase().split(/\s+/).filter(Boolean);
  if(!words.length)return true;
- const text=[entry.name,entry.keeper,entry.address?`${entry.address.number} ${entry.address.street}`:'',entry.trade?label(TRADE_LABELS[entry.trade]||entry.trade):'',entry.ref]
+ const text=[entry.name,entry.keeper,...(entry.people||[]),entry.address?`${entry.address.number} ${entry.address.street}`:'',entry.trade?label(TRADE_LABELS[entry.trade]||entry.trade):'',entry.ref]
   .filter(Boolean).join(' ').toLowerCase();
  return words.every(w=>text.includes(w));
 }
