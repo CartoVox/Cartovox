@@ -10,7 +10,7 @@
  * is not in a v1 chunk.
  */
 import {planTown} from './cartovox-settlement-town.js';
-import {bankAxis,riverTownLayout,planSite,firstRadius,drawnShoreSite} from './cartovox-settlement-site.js';
+import {townBasin,bankAxis,riverTownLayout,planSite,firstRadius,drawnShoreSite} from './cartovox-settlement-site.js';
 import {validateWaterSystem} from './cartovox-settlement-water.js';
 import {partitionPathByPolygons,pathLength,trimLooseLane} from './cartovox-settlement-paths.js';
 import {convexHull,area,centroid,orientedBox,pointInRing,distToSegment,insetVariable,UniformGrid} from './cartovox-settlement-geom.js';
@@ -1365,6 +1365,8 @@ export function fillDistrict(spec){
   streets=streets.map(s=>s.role==='approach'?{...s,points:withinSheet(s.points,sheet,core)}:s).filter(s=>s.points.length>=2);
  }
  streets.push(...out);
+ const sea=town.site?.bodies?.findIndex(body=>body.kind==='coast'&&body.ring?.length>=3);
+ const basin=!village&&sea>=0&&townBasin(town.shore,{polygon:town.site.bodies[sea].ring,id:`site-${sea+1}`},streets,options.field);
  const bbox=boxOf([...fabric,...streets.map(s=>s.points),...heart.map(p=>[p.at])]);
  const origin=[Math.round((bbox[0]+bbox[2])/2),Math.round((bbox[1]+bbox[3])/2)];
  if(recipe.settlement?.buildingForms)for(const [i,b] of town.buildings.entries())b.material=roofMaterialFor(b,recipe,i,recipe.seed>>>0);
@@ -1426,6 +1428,14 @@ export function fillDistrict(spec){
     clear=p=>site.side(p)<0;oneBank=true;
    }
   }
+  // When the town wraps round a lake, defend the shore as one stretch.
+  // Closing only on the blocks draws a wall down the strand, with chains
+  // across little inlets. The lake itself closes the gap between the arms.
+  const lake=site?.bodies?.find(body=>body.kind==='lake'&&body.ring?.length>=3);
+  if(lake&&!river){
+   const hull=convexHull(walled.flatMap(b=>b.ring));
+   fill=[lake.ring];fillWithin=p=>pointInRing(p,hull);
+  }
   // A town's castle stands within its wall, the circuit carried round its ditch: sited on
   // the town's edge, it stood outside a walled border town of 5,000, its gate on the
   // fields. A neck of ground joins it to the nearest houses, so the wall runs round the
@@ -1443,7 +1453,14 @@ export function fillDistrict(spec){
     if(d>1){const n=[-(q[1]-p[1])/d*half,(q[0]-p[0])/d*half];keep.push([[p[0]+n[0],p[1]+n[1]],[q[0]+n[0],q[1]+n[1]],[q[0]-n[0],q[1]-n[1]],[p[0]-n[0],p[1]-n[1]]]);}
    }
   }
-  const ring=walled.length?wallCircuit([...walled.map(b=>b.ring),...keep],{cell:Math.max(2.5,R/110),close:Math.max(22,Math.min(48,R*.09)),standoff:townWallClearance(R,fill.length>0),fill,fillWithin,clear,hull:!keep.length}):null;
+  // A patrol lane has a fixed width. Scaling it with the city radius, then
+  // convexifying the perimeter, put entire fields inside the outer curtain.
+  const broad=R>300;
+  const ring=walled.length?wallCircuit([...walled.map(b=>b.ring),...keep],{
+   cell:Math.min(4,Math.max(2.5,R/110)),close:Math.max(22,Math.min(27,R*.09)),
+   standoff:broad?10:townWallClearance(R,fill.length>0),fill,fillWithin,clear,
+   maxRuns:broad?60:30,hull:!broad&&!keep.length,
+  }):null;
   if(ring&&ring.length>=3){
    const wall=village?{id:`${spec.district}:palisade`,ring:ring.map(round),width_m:1.5,era:null,name:'Palisade',towers:false}
     :{id:`${spec.district}:town-wall`,ring:ring.map(round),width_m:3,era:null,name:'Town wall'};
@@ -1475,6 +1492,7 @@ export function fillDistrict(spec){
  // short still says so.
  const fuller=Number.isFinite(town.target)&&homes>0?Math.max(1,Math.min(7/6,town.target/homes)):1;
  return {
+  ...(basin?{harbours:[basin]}:{}),
   chunk,water,bridges,footprint,outline,bbox,core,...(citadel?{citadel}:{}),...(walls.length?{walls}:{}),
   people:Math.min(population,Math.round(homes*density*fuller)),
   report:{archetype:town.archetype,detail_band:town.band,plan_radius_m:town.radius,built_radius_m:Math.round(town.builtRadius),

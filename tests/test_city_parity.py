@@ -107,7 +107,7 @@ out({after:changed.doc.header.plan.castle,moats:changed.doc.terrain.water.length
     after = result['after']
     assert (after['style'], after['moat']) == ('motte', 'dry') and after['ditches'] and result['moats'] == 0
     assert result['whole']
-    assert result['back'] == {'style': 'concentric', 'moat': 'wet'} and result['same']
+    assert result['back'] == {'style': 'concentric', 'moat': 'wet', 'scale': pytest.approx(.592 ** .5)} and result['same']
     assert result['reseeded']
     assert result['refused'].startswith('A castle on its own is planned from its walls inward')
 

@@ -13,6 +13,7 @@
  */
 import {pick, gauss} from './cartovox-settlement-rng.js';
 import {dist, unit, sub, add, scale as vscale} from './cartovox-settlement-geom.js';
+import {approachPath} from './cartovox-city-terrain.js';
 import {roadWidth} from './cartovox-settlement-transport.js';
 import * as Det from './cartovox-settlement-math.js';
 
@@ -571,7 +572,9 @@ export function approachLines(bearings,radius,reach,anchors,rng,field=null){
    if(score>best){best=score;target=anchor.pt;}
   }
   const width=roadWidth(kind);
-  lines.push({pts:wander(entry,target,rng,4,radius*.08),cls:kind==='royal'?6:5,width,role:'approach',kind,...identity});
+  const fallback=wander(entry,target,rng,4,radius*.08);
+  const pts=approachPath(field,entry,target)??fallback;
+  lines.push({pts,cls:kind==='royal'?6:5,width,role:'approach',kind,...identity});
  }
  return lines;
 }

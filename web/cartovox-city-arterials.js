@@ -425,7 +425,7 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
    const union=cells.filter(member);
    let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
    for(const i of union){const c=i%grid.cols,r=(i-c)/grid.cols,x=grid.origin[0]+(c+.5)*grid.cell,y=grid.origin[1]+(r+.5)*grid.cell;x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);}
-   const pad=Math.max(2*grid.cell,24);
+   const pad=Math.max(10,Math.min(16,1.5*grid.cell));
    rings=[[[x0-pad,y0-pad],[x1+pad,y0-pad],[x1+pad,y1+pad],[x0-pad,y1+pad]]];
   }else if(k>=0){
    const member=i=>foot.inside[i]===1&&foot.era[i]<=k;

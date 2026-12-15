@@ -357,9 +357,10 @@ class CellHeap{
  * eight neighbours, in metres of level road (Float64Array, Infinity where it cannot
  * reach). `bridges` [{a, b, cost}] join the cells holding a and b at that cost, so
  * water is crossed only where a bridge is offered. `maxCost` stops the search.
+ * Pass an Int32Array filled with -1 as parents to trace a road back to a source.
  * This is the geodesic the footprint grows by (docs/design/city-builder-v15.md §5.1).
  */
-export function travelField(field,sources,{bridges=[],maxCost=Infinity}={}){
+export function travelField(field,sources,{bridges=[],maxCost=Infinity,parents=null}={}){
  const {cols,rows,cellM}=field,cost=field.costGrid(),out=new Float64Array(cols*rows).fill(Infinity),heap=new CellHeap();
  const links=new Map();
  for(const bridge of bridges){
@@ -386,13 +387,65 @@ export function travelField(field,sources,{bridges=[],maxCost=Infinity}={}){
    if(nc<0||nr<0||nc>=cols||nr>=rows)continue;
    const j=nr*cols+nc,cj=cost[j];
    if(!Number.isFinite(cj))continue;
+   // A traced road cannot squeeze diagonally between two blocked cells.
+   if(parents&&dc&&dr&&(!Number.isFinite(cost[i+dc])||!Number.isFinite(cost[i+dr*cols])))continue;
    const step=(dr&&dc?D:1)*cellM*(ci+cj)/2,next=here+step;
-   if(next<out[j]){out[j]=next;heap.push(next,j);}
+   if(next<out[j]){if(parents)parents[j]=i;out[j]=next;heap.push(next,j);}
   }
   const extra=links.get(i);
-  if(extra)for(const [j,step] of extra){const next=here+step;if(next<out[j]){out[j]=next;heap.push(next,j);}}
+  if(extra)for(const [j,step] of extra){const next=here+step;if(next<out[j]){if(parents)parents[j]=i;out[j]=next;heap.push(next,j);}}
  }
  return out;
+}
+
+// Backtrack the cheapest approach to the town. Even on an 8192² height
+// field only search a corridor around this road. The smaller grid uses the
+// field's own slopes, cliffs and water and keeps no whole-map parent array.
+export function approachPath(field,entry,target){
+ if(!field?.cellOf||!field.cellOf(target))return null;
+ let start=entry;
+ if(!field.cellOf(start)){
+  // A road can come from beyond the surveyed ground. Begin at its edge.
+  let t=1;
+  for(let i=0;i<2;i++){
+   const d=entry[i]-target[i],edge=field.origin[i]+(d>0?(i?field.rows:field.cols)*field.cellM:0);
+   if(d)t=Math.min(t,(edge-target[i])/d);
+  }
+  start=target.map((v,i)=>v+(entry[i]-v)*t*.999999);
+ }
+ const [x,y]=field.cellOf(start),[u,v]=field.cellOf(target);
+ const pad=Math.max(6,Math.ceil(Det.hypot(x-u,y-v)*.35));
+ const x0=Math.max(0,Math.min(x,u)-pad),y0=Math.max(0,Math.min(y,v)-pad);
+ const w=Math.min(field.cols,Math.max(x,u)+pad+1)-x0,h=Math.min(field.rows,Math.max(y,v)+pad+1)-y0;
+ const stride=Math.ceil(Math.max(w,h)/384),cols=Math.ceil(w/stride),rows=Math.ceil(h/stride);
+ const index=(c,r)=>[Math.floor((c-x0)/stride),Math.floor((r-y0)/stride)];
+ const cellOf=p=>index(...field.cellOf(p));
+ const centre=i=>field.centre(x0+Math.min(w-1,i%cols*stride+(stride>>1)),y0+Math.min(h-1,Math.floor(i/cols)*stride+(stride>>1)));
+ const cost=new Float32Array(cols*rows),parents=new Int32Array(cols*rows).fill(-1);
+ const cliffs=field.cliffs?.length?field.cliffGrid():null;
+ for(let i=0;i<cost.length;i++){
+  const p=centre(i);
+  if(field.isWet(p)){cost[i]=Infinity;continue;}
+  if(cliffs){
+   const [c,r]=field.cellOf(p);
+   if(cliffs[r*field.cols+c]){cost[i]=Infinity;continue;}
+  }
+  const grade=field.slopeAt(p);
+  cost[i]=grade>.25?50:1+10*grade;
+ }
+ const distances=travelField({cols,rows,cellM:field.cellM*stride,cellOf,costGrid:()=>cost},[target],{parents});
+ const [c,r]=cellOf(start);
+ let i=r*cols+c;
+ if(!Number.isFinite(distances[i]))return null; // disconnected banks use the bridge planner
+ const path=[start];
+ let direction=0;
+ while(parents[i]>=0){
+  const next=parents[i],step=next-i;
+  if(direction&&step!==direction)path.push(centre(i));
+  i=next;direction=step;
+ }
+ path.push(target);
+ return path;
 }
 
 // Find the lowest through route with rising land on both sides. The

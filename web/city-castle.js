@@ -22,6 +22,7 @@
  * gives its parts back for the illustrated sheet and for scenes.
  */
 import {CASTLE_STYLES,CASTLE_MOATS,resolveCastle,planCastle} from './cartovox-settlement-castle.js';
+import {garrisonScale} from './cartovox-city-citadel.js';
 import {chunkFrom} from './cartovox-city-fill.js';
 import {assembleCity} from './cartovox-city.js';
 import {emptyIntent} from './cartovox-city-plan.js';
@@ -57,7 +58,7 @@ export function castleRecipe(recipe,{style='auto',moat='auto',people=null}={}){
 }
 
 /* The castle a recipe comes to: its style and moat resolved, planned at the middle. */
-function plannedCastle(recipe){
+function plannedCastle(recipe,scale){
  const relief=Number(recipe.worldContext?.evidence?.regional_relief_m);
  const water=!!recipe.waterSystem&&recipe.waterSystem.surface&&recipe.waterSystem.surface!=='none';
  const chosen=resolveCastle({style:recipe.castle?.style||'auto',moat:recipe.castle?.moat||'auto',town:false,lord:false},
@@ -65,13 +66,15 @@ function plannedCastle(recipe){
  // The gate faces the world's first road where the place has one, else east.
  const bearing=Number(recipe.settlement.roadBearings?.[0]?.bearingDeg??recipe.settlement.roadBearings?.[0]);
  const facing=Number.isFinite(bearing)?bearing*Math.PI/180:0;
- const castle=planCastle({...chosen,seed:recipe.seed,at:[0,0],facing,name:recipe.settlement.name});
+ const castle=planCastle({...chosen,scale,seed:recipe.seed,at:[0,0],facing,name:recipe.settlement.name});
  return {castle,facing};
 }
 
 /** The castle's parts, as the settlement maker's features (frame metres), for the sheet and scenes. */
 export function castleParts(header){
- const {castle}=plannedCastle(header.recipe);
+ // The illustrated sheet must match the stored walls. Earlier saves
+ // used full size regardless of the number of people.
+ const {castle}=plannedCastle(header.recipe,header.plan.castle?.scale??1);
  const parts=castle.parts.map((part,i)=>({type:'Feature',id:`castle:${part.kind}:${i}`,
   geometry:part.polygon?{type:'Polygon',coordinates:[[...part.polygon,part.polygon[0]]]}:{type:'LineString',coordinates:part.line},
   properties:{...part.props,kind:part.kind}}));
@@ -106,7 +109,8 @@ function roofRange(ring,angle){
  */
 export async function castleCity({recipe,name=null,site=null,terrain=null,style=null,author=null}){
  if(!isCastle({recipe}))throw Error(t('A castle plan needs a castle recipe.'));
- const {castle,facing}=plannedCastle(recipe);
+ const scale=garrisonScale(recipe.settlement.population);
+ const {castle,facing}=plannedCastle(recipe,scale);
  const streets=[],blocks=[],buildings=[],walls=[],water=[],ditches=[];
  castle.parts.forEach((part,i)=>{
   const props=part.props||{};
@@ -144,7 +148,7 @@ export async function castleCity({recipe,name=null,site=null,terrain=null,style=
  doc.header.plan.walls=walls;
  doc.header.plan.districts[0].pattern='castle';
  validateHeader(doc.header);
- doc.header.plan.castle={style:castle.style,moat:castle.moat,...(ditches.length?{ditches}:{})};
+ doc.header.plan.castle={scale,style:castle.style,moat:castle.moat,...(ditches.length?{ditches}:{})};
  doc.report.castle=doc.header.plan.castle;
  return doc;
 }

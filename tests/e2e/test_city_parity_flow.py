@@ -107,7 +107,7 @@ def test_a_castle_on_its_own_is_planned_drawn_planned_again_and_saved(atlas_page
       return {{type:h.plan.districts[0].type,walls:h.plan.walls.length,castle:h.plan.castle,recipe:h.recipe.castle,
        moat:{BUILDER}.state.doc.terrain.water.filter(w=>w.source==='castle').length,buildings:h.stats.buildings}};}}""")
     assert drawn['type'] == 'castle' and drawn['walls'] >= 2 and drawn['moat'] == 1 and drawn['buildings'] >= 20, drawn
-    assert drawn['castle'] == {'style': 'concentric', 'moat': 'wet'}
+    assert drawn['castle'] == {'style': 'concentric', 'moat': 'wet', 'scale': pytest.approx(.592 ** .5)}
     assert drawn['recipe'] == {'style': 'concentric', 'moat': 'wet', 'town': False}
     if page.locator('#city-settings-panel').is_hidden():
         page.locator('#city-settings-toggle').click()
@@ -125,7 +125,7 @@ def test_a_castle_on_its_own_is_planned_drawn_planned_again_and_saved(atlas_page
     assert page.evaluate(f'{BUILDER}.state.doc.header.plan.castle.style') == 'motte'
     page.locator('#city-undo').click()
     status(page, 'Undid: Plan the castle again')
-    assert page.evaluate(f'{BUILDER}.state.doc.header.plan.castle') == {'style': 'concentric', 'moat': 'wet'}
+    assert page.evaluate(f'{BUILDER}.state.doc.header.plan.castle') == drawn['castle']
 
     # Saved and drawn as an illustrated sheet from the castle planner's own parts.
     page.get_by_role('button', name='Save city', exact=True).click()

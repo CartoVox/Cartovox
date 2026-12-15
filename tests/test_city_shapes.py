@@ -176,9 +176,99 @@ const ward={type:'residential',late:1,allowGrid:true};
 assert.equal(scorePattern(ward,{slope:.12}),'contour');
 assert.equal(scorePattern(ward,{slope:.12,valleyAxis:0}),'linear');
 assert.equal(scorePattern(ward,{water:.4}),'linear');
+assert.equal(scorePattern(ward,{slope:.2,water:.4,valleyAxis:0}),'contour');
 assert.equal(scorePattern(ward,{style:'grid',water:.4}),'grid');
 assert.equal(scorePattern({type:'market'},{bearings:[0,1,2]}),'radial');
 assert.equal(scorePattern({type:'market'},{bearings:[0]}),'organic');
 assert.notEqual(scorePattern({...ward,allowGrid:false},{}),'grid');
+out({});
+""")
+
+
+def test_town_approach_turns_around_a_lake_on_the_way_to_market():
+    run("""
+const {approachLines}=await import('./web/cartovox-settlement-plan.js');
+const lake={id:'lake',kind:'lake',polygon:[[45,-20],[90,-20],[90,20],[45,20]]};
+const field=terrain.flatField({extent:[-160,-160,320,320],cellM:4,water:[lake]});
+const [road]=approachLines([90],100,155,[{pt:[0,0]}],()=>.5,field);
+assert.deepEqual(road.pts[0],[155,0]);
+assert.deepEqual(road.pts.at(-1),[0,0]);
+for(let i=1;i<road.pts.length;i++){
+ assert.ok(Number.isFinite(field.cost(road.pts[i-1],road.pts[i])),JSON.stringify(road));
+}
+out({});
+""")
+
+
+def test_coast_town_has_a_sheltered_basin_with_working_piers():
+    run("""
+const input=inputFor(3000,{waterSystem:{version:1,basis:'authored',surface:'coast',bearingDeg:30}});
+const g=await city.generateCity(input),[h]=g.header.plan.harbours;
+const field=terrain.fieldFromDocument(g.header.terrain,g.terrainFiles.height,g.terrainFiles.water);
+assert.equal(h.moles.length,2);
+assert.equal(h.piers.length,4);
+assert.deepEqual(h.light,h.moles[0].at(-1));
+assert.ok(field.isWet(h.point));
+for(const line of [...h.moles,...h.piers])for(let j=1;j<line.length;j++){
+ const a=line[j-1],b=line[j];
+ for(let i=0;i<=20;i++)assert.ok(field.isWet(a.map((v,k)=>v+(b[k]-v)*i/20)));
+}
+const {site}=await import('./web/cartovox-city-sites.js');
+for(const sea of ['water','lava','ice']){
+ const intent={terrainEdits:site('coast',{sea}).terrainEdits};
+ const coast=await city.generateCity({...inputFor(3000),intent});
+ assert.equal(coast.header.plan.harbours.length,sea==='water'?1:0);
+}
+out({});
+""")
+
+
+def test_standalone_keep_grows_with_its_garrison():
+    run("""
+const {castleCity,castleRecipe,castleParts}=await import('./web/city-castle.js');
+let last=0;
+for(const people of [10,100,500,1000]){
+ const recipe=castleRecipe(recipeFor(people),{style:'keep',moat:'dry'});
+ const made=await castleCity({recipe});
+ const walls=made.header.plan.walls.flatMap(w=>w.line);
+ const span=Math.max(...walls.map(p=>p[0]))-Math.min(...walls.map(p=>p[0]));
+ assert.ok(span>last,[people,span,last]);
+ const parts=castleParts(made.header);
+ delete made.header.plan.castle.scale;
+ const original=castleParts(made.header);
+ if(people===1000)assert.deepEqual(parts,original);
+ else assert.notDeepEqual(parts,original);
+ last=span;
+}
+out({});
+""")
+
+
+def test_outer_wall_stays_within_a_patrol_lane_of_the_built_town():
+    run("""
+const {readCity}=await import('./tests/fixtures/city-shapes/engine.mjs');
+const {distToSegment}=await import('./web/cartovox-settlement-geom.js');
+for(let seed=0;seed<10;seed++){
+ const recipe=recipeFor(30000,{seed});
+ recipe.settlement.walls=true;
+ const made=await city.generateCity({version:1,recipe});
+ const {buildings}=readCity({centre:[0,0]},made);
+ const {ring}=made.header.plan.walls.find(w=>w.ring&&!w.citadel);
+ // Sample along each run, rather than just at towers. Even a clear stretch
+ // of field at mid-span counts against the mean.
+ let sum=0,count=0;
+ for(let i=0;i<ring.length;i++){
+  const [x,y]=ring[i],[u,v]=ring[(i+1)%ring.length],steps=Math.ceil(Math.hypot(x-u,y-v)/12);
+  for(let k=0;k<steps;k++){
+   const p=[x+(u-x)*k/steps,y+(v-y)*k/steps];
+   let gap=Infinity;
+   for(const {ring:b} of buildings){
+    for(let j=0;j<b.length;j++)gap=Math.min(gap,distToSegment(p,b[j],b[(j+1)%b.length]));
+   }
+   sum+=gap;count++;
+  }
+ }
+ assert.ok(sum/count<=25,JSON.stringify({seed,gap:sum/count}));
+}
 out({});
 """)

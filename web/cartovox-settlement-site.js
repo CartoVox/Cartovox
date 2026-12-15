@@ -673,22 +673,7 @@ export function fitPlanToWater(lines,site,{radius,population=1000,obstacles=[],t
  return {lines:out,bridges,shore:quays};
 }
 
-/**
- * A port's harbour works on its own waterfront: piers run out square to the quay from the
- * stretch nearest the market, boats lie alongside them, and a breakwater (a mole) runs out
- * from the shore beyond the last pier and turns across the harbour mouth, leaving an
- * entrance. The old sheet stood three to six dock rectangles on the first edges of any
- * water polygon within reach, wherever its ring happened to start: sticks on an open
- * beach, often away from the town.
- *
- * `quays` are the town's quay runs (street centre lines 7 m back from the water), `wet(p)`
- * says whether a point is in the water, `clear(poly)` whether a shape is free to build.
- * Returns {piers:[ring], breakwater:[points]|null, head:[x,y]|null, boats:[{ring, angle}]}.
- */
-export function harbourWorks(quays,{wet,clear=()=>true,toward=[0,0],size='small',seed=0}){
- const out={piers:[],breakwater:null,head:null,boats:[]};
- if(!quays?.length)return out;
- const rng=random(seed^0x4a7b0e);
+function quayFrame(quays,wet,toward){
  // The waterfront point nearest the market, and the run it lies on.
  let best=null;
  for(const run of quays)for(let i=1;i<run.length;i++){
@@ -707,6 +692,95 @@ export function harbourWorks(quays,{wet,clear=()=>true,toward=[0,0],size='small'
   if(!wet([p[0]+n[0]*QUAY_M*2.2,p[1]+n[1]*QUAY_M*2.2]))n=[-n[0],-n[1]];
   return {p,u,n,ok:wet([p[0]+n[0]*QUAY_M*2.2,p[1]+n[1]*QUAY_M*2.2])};
  };
+ return {frame,total,s0};
+}
+
+// A whole town already knows its developed waterfront. Work along that
+// frontage, away from the fairway in the middle. Narrow runs take a pair of
+// piers, longer ones two groups. A bend obstructing either mole rules out
+// the site, rather than carrying the breakwater over dry land.
+export function townBasin(quays,sea,streets,field){
+ if(!sea||!quays?.length)return null;
+ const wet=p=>pointInRing(p,sea.polygon);
+ for(const run of quays.slice().sort((a,b)=>pathLength(b)-pathLength(a))){
+  const length=pathLength(run);
+  if(length<72)break;
+  const full=Math.min(95,length*.44);
+  const {frame}=quayFrame([run],wet,[0,0]);
+  // A short sheltered cove may fit a smaller basin.
+  for(const span of full>50?[full,full*.65]:[full])for(const s of [length*.5,span,length-span]){
+   const reach=span*1.25;
+   const {p,u,n,ok}=frame(s);
+   if(!ok)continue;
+   const at=(x,y)=>[round(p[0]+x*u[0]+y*n[0]),round(p[1]+x*u[1]+y*n[1])];
+   // Measure the actual waterline at each root, including curved beaches.
+   const root=x=>{
+    for(let d=0;d<=reach*.45;d+=.5)if(wet(at(x,d)))return at(x,d);
+    return null;
+   };
+   const clear=line=>line[0]&&line.every((b,i)=>{
+    if(!i)return true;
+    const a=line[i-1],steps=Math.ceil(dist(a,b)/2);
+    for(let k=1;k<=steps;k++)if(!wet([a[0]+(b[0]-a[0])*k/steps,a[1]+(b[1]-a[1])*k/steps]))return false;
+    return true;
+   });
+   const shore=root(0),point=at(0,reach*.65);
+   if(!shore||!wet(point))continue;
+   const body=field?.waterAt(point);
+   if(body?.sea)continue; // Ice and lava are not navigable.
+   const moles=[],piers=[];
+   for(const side of [-1,1]){
+    const x=side*span;
+    moles.push([root(x),at(x,reach*.74),at(.32*x,reach)]);
+    for(const f of span>=52?[.35,.65]:[.5]){
+     const a=root(x*f);
+     if(a){
+      const len=span*(f>.5?.44:.34);
+      piers.push([a,[round(a[0]+len*n[0]),round(a[1]+len*n[1])]]);
+     }
+    }
+   }
+   if(!moles.every(clear)||piers.length<2||!piers.every(clear))continue;
+   // Retain every waterfront street, but work it in sections. At a
+   // developed port leave the entrance open, and alternate groups of
+   // wooden landings with stretches of plain shore beyond the moles.
+   const frontage=Math.min(110,length/5);
+   for(const street of streets){
+    if(street.role!=='quay')continue;
+    const a=street.points[0],b=street.points.at(-1);
+    const d=dist(shore,[(a[0]+b[0])/2,(a[1]+b[1])/2]);
+    if(d<span*.29||d>span&&(d-span)%(frontage+45)<45)street.role='street';
+   }
+   const quay=[];
+   for(let k=-12;k<=12;k++){
+    const q=root(span*k/12);
+    if(!q)break;
+    quay.push(q);
+   }
+   return {id:'harbour-1',quays:quay.length===25?[quay]:[],point,shore,heading_rad:round(Det.atan2(n[1],n[0])),body:body?.id??sea.id,
+    span:round(span),mole_m:6,moles,piers,light:moles[0].at(-1)};
+  }
+ }
+ return null;
+}
+
+/**
+ * A port's harbour works on its own waterfront: piers run out square to the quay from the
+ * stretch nearest the market, boats lie alongside them, and a breakwater (a mole) runs out
+ * from the shore beyond the last pier and turns across the harbour mouth, leaving an
+ * entrance. The old sheet stood three to six dock rectangles on the first edges of any
+ * water polygon within reach, wherever its ring happened to start: sticks on an open
+ * beach, often away from the town.
+ *
+ * `quays` are the town's quay runs (street centre lines 7 m back from the water), `wet(p)`
+ * says whether a point is in the water, `clear(poly)` whether a shape is free to build.
+ * Returns {piers:[ring], breakwater:[points]|null, head:[x,y]|null, boats:[{ring, angle}]}.
+ */
+export function harbourWorks(quays,{wet,clear=()=>true,toward=[0,0],size='small',seed=0}){
+ const out={piers:[],breakwater:null,head:null,boats:[]};
+ if(!quays?.length)return out;
+ const rng=random(seed^0x4a7b0e);
+ const {frame,total,s0}=quayFrame(quays,wet,toward);
  // A village's landing (size 'landing') is one short stage with its boats, no mole.
  const large=size==='large',landing=size==='landing',count=large?6:landing?1:3,spacing=large?40:32,length=large?46:landing?12:30,width=large?8:landing?3:6;
  const rect=(p,u,n,from,to,w)=>[[p[0]+n[0]*from-u[0]*w/2,p[1]+n[1]*from-u[1]*w/2],[p[0]+n[0]*to-u[0]*w/2,p[1]+n[1]*to-u[1]*w/2],[p[0]+n[0]*to+u[0]*w/2,p[1]+n[1]*to+u[1]*w/2],[p[0]+n[0]*from+u[0]*w/2,p[1]+n[1]*from+u[1]*w/2]].map(q=>q.map(round));

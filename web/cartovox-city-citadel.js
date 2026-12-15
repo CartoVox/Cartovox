@@ -24,6 +24,12 @@ import {pointInRing,distToSegment} from './cartovox-settlement-geom.js';
 import {cellOf} from './cartovox-city-footprint.js';
 import * as Det from './cartovox-settlement-math.js';
 
+// Leave room for the keep even in a watch post. The remainder of the
+// enclosure area grows with its garrison, up to the planner's full size.
+export function garrisonScale(people){
+ return Math.sqrt(.49+.51*Math.min(1,Math.max(0,people)/1000));
+}
+
 /* The open ground kept round a castle and its ditch, in metres. */
 const GREEN_M=10;
 /* The castle's buildings and what each is drawn as (city-castle.js's list). */
