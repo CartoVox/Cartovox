@@ -175,6 +175,12 @@ class WorldFieldSource(FieldSource):
     def __repr__(self) -> str:
         return f"WorldFieldSource({self.world_dir!r})"
 
+    def block_reader(self, **kwargs):
+        """A bounded reader of this world's archive (world/field_blocks.py):
+        row blocks, windows and reductions without inflating a whole field."""
+        from .field_blocks import open_world
+        return open_world(self.world_dir, **kwargs)
+
     def _archive_files(self) -> tuple:
         if self._files is None:
             try:
