@@ -1369,6 +1369,7 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
     trade = out.get("trade") or {}
     cities = (names or {}).get("cities") or {}
     if trade.get("transport_evidence_version") == 1 and field_status(trade, "routes") != "author":
+        from .transport_facts import connection_name
         for route in trade.get("routes") or []:
             pair = route.get("endpoint_ids") or []
             kind = route.get("kind")
@@ -1378,8 +1379,7 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
                 continue
             route["origin"], route["destination"] = (cities[key] for key in pair)
             if field_status(route, "name") != "author":
-                noun = {"road": "road", "sea_lane": "passage", "railway": "railway"}[kind]
-                route["name"] = f"{route['origin']}–{route['destination']} {noun}"
+                route["name"] = connection_name(kind, pair, cities, drawn=bool(route["evidence"].get("edit_id")))
     for index, fields in realm_fields.items():
         out["realms"][index].update(fields)
         for border, saved in zip(out["realms"][index].get("border_evidence") or [], border_fields[index]):

@@ -168,17 +168,32 @@ def write_transport_source(world_dir, settlement, grid, names):
     atomic_write_json(str(Path(world_dir) / "transport_source.json"), source)
 
 
+_NOUN = {"road": "road", "sea_lane": "passage", "railway": "railway"}
+_NAME_KEY = {kind: key for kind, *_, key in ROUTE_LISTS}
+
+
+def _literal_name(settlement, kind, index):
+    given = getattr(settlement, _NAME_KEY[kind], None) or []
+    return str(given[index] or "").strip() if index < len(given) else ""
+
+
+def connection_name(kind, endpoints, cities, *, drawn):
+    """The default label for a known pair, including a drawn sea lane."""
+    if drawn:
+        return drawn_road_name(None, endpoints, cities, 0, kind)
+    return f"{cities[endpoints[0]]}–{cities[endpoints[1]]} {_NOUN[kind]}"
+
+
 def transport_records(settlement, names, *, grid=None) -> list[dict]:
     if settlement is None:
         return []
     cities = (names or {}).get("cities") or {}
     grid = grid if grid is not None else getattr(settlement, "g", None)
     rows = []
-    for kind, path_key, role_key, drawn_key, name_key in ROUTE_LISTS:
+    for kind, path_key, role_key, drawn_key, _ in ROUTE_LISTS:
         paths = list(getattr(settlement, path_key, []) or [])
         ends = list(getattr(settlement, role_key, []) or [])
         drawn = list(getattr(settlement, drawn_key, []) or [])
-        given = list(getattr(settlement, name_key, []) or [])
         drawn_number = 0
         for index, path in enumerate(paths):
             edit = drawn[index] if index < len(drawn) else None
@@ -198,11 +213,13 @@ def transport_records(settlement, names, *, grid=None) -> list[dict]:
             pair = list(ends[index]) if index < len(ends) and isinstance(ends[index], (list, tuple)) else []
             pair = [str(value) if value else "" for value in pair]
             known = len(pair) == 2 and all(value in cities for value in pair) and pair[0] != pair[1]
-            noun = {"road": "road", "sea_lane": "passage", "railway": "railway"}[kind]
-            name = (drawn_road_name(given[index] if index < len(given) else None,
-                                    pair, cities, drawn_number, kind) if edit else
-                    f"{cities[pair[0]]}–{cities[pair[1]]} {noun}" if known else
-                    f"{noun.capitalize()} {index + 1}")
+            label = _literal_name(settlement, kind, index) if edit else ""
+            if known:
+                name = label or connection_name(kind, pair, cities, drawn=bool(edit))
+            elif edit:
+                name = drawn_road_name(label, pair, cities, drawn_number, kind)
+            else:
+                name = f"{_NOUN[kind].capitalize()} {index + 1}"
             fingerprint = hashlib.sha256()
             fingerprint.update(np.asarray(points, dtype="<f8").tobytes())
             fingerprint.update(json.dumps({"kind": kind, "ends": pair,
@@ -341,10 +358,13 @@ def saved_grid(source):
 
 def lore_routes(settlement, names):
     records = transport_records(settlement, names)
+    # Drawing a route owns its geometry. Its label still follows the
+    # endpoints unless the author supplied a literal name.
     routes = []
     for row in records:
         if not row["connection_known"]:
             continue
+        literal = row["edit_id"] and _literal_name(settlement, row["kind"], row["index"])
         routes.append({
             "id": f"trade_{row['id']}", "name": row["name"], "origin": row["origin"],
             "destination": row["destination"], "endpoint_ids": row["endpoints"],
@@ -355,7 +375,7 @@ def lore_routes(settlement, names):
                          "origin": row["source"], "edit_id": row["edit_id"],
                          "method": "mapped_path_with_recorded_endpoints",
                          "limits": "A mapped connection; traffic, cargo and hazards are not measured."},
-            "field_status": {"name": "author" if row["edit_id"] else "generated", "origin": "measured", "destination": "measured",
+            "field_status": {"name": "author" if literal else "generated", "origin": "measured", "destination": "measured",
                              "length_km": "measured", "goods_traded": "unset", "major_hazard": "unset"},
         })
     coverage = {"mapped_paths": len(records), "named_connections": len(routes),

@@ -1071,3 +1071,39 @@ def test_reduced_intermediate_fields_can_finish_the_world(library, stage):
     assert f"rebuild resumes after {stage_points.STAGE_NAMES[stage]}" in log and "did not hold" not in log, log
     full, _ = library.rebuild(source, edits, stage + "-full", keep=False)
     assert _differences(full, fast) == []
+
+
+def test_an_upgraded_world_accepts_a_drawn_road_and_calibrated_markets(library):
+    from world.lore_override import save_lore_overrides
+    from world.sphere import Grid
+
+    old = library.root / "old-edition"
+    shutil.copytree(library.built, old)
+    config = json.loads((old / "world_config.json").read_text())
+    config.update(config_schema_version=45, made_with={
+        "app_version": "0.9.17", "release": "Delta V16", "generator_epoch": 174})
+    (old / "world_config.json").write_text(json.dumps(config))
+    upgraded, _ = library.rebuild(old, {}, "upgraded", keep=False)
+
+    # Trace a known connected path. The author drew the line and named
+    # its first town, leaving the label of the road itself to the map.
+    source = json.loads((upgraded / "transport_source.json").read_text())
+    routes = source["settlement"]
+    grid = Grid(**source["grid"])
+    ends = routes["road_ends"][0]
+    points = [[float(grid.lon_deg[c]), float(grid.lat_deg[r])] for r, c in routes["roads"][0]]
+    road = dict(domain="settlement", feature_type="road", action="draw", ends=ends,
+                points=points, lon=points[0][0], lat=points[0][1])
+    save_lore_overrides(str(upgraded), {
+        "renames": {"cities": {ends[0]: "Ash Bay"}},
+        "markets": {"currency": {"name": "crowns", "per_index": 2},
+                    "edits": {"market_C1": {"notes": "By boat", "added": ["gold"]}}},
+    })
+    after, _ = library.rebuild(upgraded, {"feature_removals": [road]}, "added-road")
+    lore = json.loads((after / "world_lore.json").read_text())
+    drawn, = [r for r in lore["trade"]["routes"] if r["evidence"]["edit_id"]]
+    assert drawn["name"] == f"Ash Bay–{drawn['destination']} road"
+    assert drawn["field_status"]["name"] == "generated"
+    market = next(m for m in lore["markets"] if m["id"] == "market_C1")
+    assert market["notes"] == "By boat" and market["field_status"]["notes"] == "author"
+    assert market["prices"]["gold"]["suggested_currency"]["name"] == "crowns"

@@ -136,3 +136,28 @@ def test_unconnected_realms_are_not_given_a_shared_frontier_in_the_present_timel
     assert "recorded seat" in frontier["event"]
     assert "shared" not in frontier["event"]
     assert "best-watered" not in json.dumps(frontier)
+
+
+@pytest.mark.parametrize("kind,path_key,end_key,drawn_key,name_key", [
+    ("road", "roads", "road_ends", "road_drawn", "road_names"),
+    ("sea_lane", "sea_lanes", "sea_lane_roles", "sea_lane_drawn", "sea_lane_names"),
+    ("railway", "railways", "railway_ends", "railway_drawn", "railway_names"),
+])
+def test_only_a_literal_route_label_stays_when_an_endpoint_changes(kind, path_key, end_key, drawn_key, name_key):
+    from world.lore_override import apply_lore_overrides
+
+    forge, realms = example()
+    setattr(forge.settle, path_key, [np.array([[1, 0], [1, 7]])] * 2)
+    setattr(forge.settle, end_key, [["C1", "C2"]] * 2)
+    setattr(forge.settle, drawn_key, ["drawn-1", "drawn-2"])
+    # Even a literal label identical to the original default is the author's.
+    default = transport_records(forge.settle, forge.names)[0]["name"]
+    setattr(forge.settle, name_key, ["", default])
+    lore = {"trade": forge._generate_trade_and_resources(realms)}
+    applied = apply_lore_overrides(lore, {"renames": {"cities": {"C1": "Ash Bay"}}}, names=forge.names)
+    fresh = transport_records(forge.settle, forge.names)
+    automatic, literal = applied["trade"]["routes"]
+    assert automatic["kind"] == kind and automatic["field_status"]["name"] == "generated"
+    assert automatic["name"] == fresh[0]["name"] != default
+    assert literal["field_status"]["name"] == "author"
+    assert literal["name"] == fresh[1]["name"] == default
