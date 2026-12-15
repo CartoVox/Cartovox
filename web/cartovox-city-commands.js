@@ -33,11 +33,14 @@
  * Every command that changes a district increments that district's `revision` and
  * records its new `sha256`, `bytes` and `counts`: the tile cache keys on the revision.
  */
-import {inlineRunner,moveShortfall,finishHeader,districtEntry,assembleCity,recipeKey} from './cartovox-city.js';
-import {decodeChunk,encodeChunk,sha256Hex,specHash,chunkCounts,parseFeatureId,tileIndex,validateHeader,canonicalJSON,CLASS_ORDER,CLASSES,NONE} from './cartovox-city-doc.js';
-import {fieldFromDocument} from './cartovox-city-terrain.js';
+import {divideTown,inlineRunner,moveShortfall,finishHeader,districtEntry,assembleCity,recipeKey} from './cartovox-city.js';
+import {buildingPlace,selectChunk,featureId,ringOf,decodeChunk,encodeChunk,sha256Hex,specHash,chunkCounts,parseFeatureId,tileIndex,validateHeader,canonicalJSON,CLASS_ORDER,CLASSES,NONE} from './cartovox-city-doc.js';
+import {bbox,pointInRing,centroid,ringsOverlap,dist} from './cartovox-settlement-geom.js';
+import {streetClearance} from './cartovox-settlement-locked-streets.js';
+import {intentSquareRing,squareFurniture} from './cartovox-city-squares.js';
+import {fieldToDocument,fieldFromDocument} from './cartovox-city-terrain.js';
 import {cleanTerrainEdit,editBounds} from './cartovox-city-terrain-edit.js';
-import {PLOT_COMMANDS,editPlot,ensurePeople,chunkPeople} from './cartovox-city-plots.js';
+import {PLOT_COMMANDS,stampFootprint,editPlot,ensurePeople,chunkPeople} from './cartovox-city-plots.js';
 const uiText=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 /** The commands apply() takes, by `type`. */
@@ -167,7 +170,7 @@ export function cityInput(doc,intent=doc.header.intent){
  const same=!h.plan.planned_from||h.plan.planned_from===recipeKey(h.recipe);
  const terrain={meta:h.terrain,height:files.height,water:files.water};
  if(files.base)terrain.base={height:files.base.height,water:files.base.water};
- const state={};
+ const state=same&&!h.plan.town_wards?{districts:h.plan.districts.length}:{};
  if(same&&Number.isFinite(h.plan.people_scale))state.people_scale=h.plan.people_scale;
  // The people the first plan moved out of districts with no room for them stay moved.
  if(same&&h.plan.districts.some(d=>Number.isFinite(d.people_asked)))
@@ -353,8 +356,196 @@ export function townShortfall(header){
 }
 
 /* Replan the city on a new intent; fill only what changed. */
+// Compare intent, not the UI command: a drag and undo reach both the old
+// and new sites. The page sends the complete intent in one message.
+function changes(before,after){
+ const changed={};
+ for(const key of ['landmarks','plazas','districts','arterials','walls','eras']){
+  const left=new Map((before[key]||[]).map(row=>[row.id,row]));
+  const right=new Map((after[key]||[]).map(row=>[row.id,row]));
+  changed[key]=[];
+  for(const id of new Set([...left.keys(),...right.keys()])){
+   const old=left.get(id),now=right.get(id);
+   if(canonicalJSON(old)!==canonicalJSON(now))changed[key].push({id,old,now});
+  }
+ }
+ changed.ground=editedBoxes(before.terrainEdits,after.terrainEdits);
+ return changed;
+}
+
+function markShape(mark){
+ const church=['church','cathedral','temple','chapel','abbey','monastery','mosque','shrine'].includes(mark.kind);
+ const shape=church?'cross':'rectangle';
+ return {shape,kind:church?'church':mark.kind==='market'?'inn':'hall',
+  ring:stampFootprint(shape,mark.point,mark.size||24,mark.angle||0)};
+}
+function touches(box,ring,pad=0){
+ const {x0,y0,x1,y1}=bbox(ring);
+ return meets(box,[x0-pad,y0-pad,x1+pad,y1+pad]);
+}
+
+function heldPlan(doc,entry,chunk){
+ const keep=lockedFeatures(doc,entry.id)||{streets:[],buildings:[]};
+ const t=chunk.streets,seam=chunk.extra.find(([key])=>key==='streets.locked_id')?.[2];
+ const used=new Set(keep.streets.map(s=>s.serial));
+ for(let i=0;i<t.count;i++){
+  const cls=chunk.enums['streets.class'][t.class[i]],serial=t.serial[i];
+  if(used.has(serial)||(!seam?.[i]&&cls!=='main'&&cls!=='royal'))continue;
+  keep.streets.push({serial,points:ringOf(chunk,'streets',i),cls,role:chunk.enums['streets.role'][t.role[i]],
+   width:t.width[i],flags:t.flags[i],locked_id:seam?.[i]||0});
+ }
+ const anchorSerials=new Map();
+ for(let i=0;i<chunk.buildings.count;i++){
+  const {anchor,at}=buildingPlace(chunk,i);
+  if(!anchorSerials.has(anchor))anchorSerials.set(anchor,[]);
+  anchorSerials.get(anchor).push({at,serial:chunk.buildings.serial[i]});
+ }
+ return {...keep,skeleton:keep.streets,registration:{first:chunk.next_serial.buildings,anchorSerials}};
+}
+
+// A pattern, density or seed change replaces the fabric of a ward. The
+// planner has a fixed outline and old primary streets, even at a ward seam.
+async function fillWard(doc,d,chunk,settings,runner){
+ const boundary=d.boundary;
+ const spec={district:d.id,boundary,seed:settings.seed??d.seed,recipe:doc.header.recipe,
+  edges:boundary.map(()=>1),ports:[],centre:centroid(boundary),density:settings.density??d.density??1,
+  type:settings.type||d.type,pattern:settings.pattern||d.pattern,people:d.people_asked??d.people,
+  water:doc.terrain.water.map(b=>b.polygon).filter(Boolean),plazas:doc.header.intent.plazas,
+  landmarks:doc.header.intent.landmarks.filter(m=>pointInRing(m.point,boundary))};
+ const held=heldPlan(doc,d,chunk);
+ const fill=await refill(runner,spec,doc,held);
+ Object.assign(d,{seed:spec.seed,type:spec.type,density:spec.density,pattern:spec.pattern,input_hash:fill.input_hash,
+  people:fill.people,people_room:fill.report.people_room});
+ const next=decodeChunk(fill.bytes);
+ const seam=new Map(held.streets.map(s=>[s.serial,s.locked_id]));
+ next.extra.push(['streets.locked_id','u32',Uint32Array.from(next.streets.serial,s=>seam.get(s)||0)]);
+ return next;
+}
+
+function intersected(a,b){
+ return pointInRing(centroid(a),b)||pointInRing(centroid(b),a)||ringsOverlap(a,b);
+}
+
+// A plot-sized edit leaves the graph and the lot references on either side
+// intact. Only remove rows whose actual footprint meets the new work.
+function clearSite(c,locks,people,remove){
+ const rows=Object.fromEntries(CLASS_ORDER.map(cls=>[cls,Array.from({length:c[cls].count},(_,i)=>i)]));
+ rows.buildings=rows.buildings.filter(i=>!remove(i,ringOf(c,'buildings',i))||
+  locks.has(featureId(c.district,'buildings',c.buildings.serial[i])));
+ if(rows.buildings.length===c.buildings.count)return c;
+ ensurePeople(c,people);
+ return selectChunk(c,c.district,rows);
+}
+
+async function localPlan(doc,intent,delta,force,runner,onProgress){
+ const {validateIntent,cityGround}=await import('./cartovox-city-plan.js');
+ validateIntent(intent);
+ const header=clone(doc.header),{plan}=header,chunks=new Map(doc.chunks);
+ const next={...doc,header,chunks};
+ header.intent=intent;
+ if(delta.ground.length){
+  const {field,base}=cityGround(cityInput(doc,intent),intent.terrainEdits);
+  const files=fieldToDocument(field);
+  next.terrain=field;header.terrain=files.meta;
+  next.terrainFiles={height:files.height,water:files.water};
+  if(base){
+   files.meta.base='terrain/base.i16.gz';
+   const original=fieldToDocument(base);
+   next.terrainFiles.base={height:original.height,water:original.water};
+  }
+ }
+ const wards=plan.districts.filter(d=>d.type!=='network');
+ const locks=new Set(header.author?.locks||[]);
+ const owner=point=>wards.find(d=>d.boundary&&pointInRing(point,d.boundary))||
+  wards.reduce((a,b)=>dist(point,centroid(a.boundary))<=dist(point,centroid(b.boundary))?a:b);
+ const placements=plan.placements||{};
+ const sites=delta.landmarks.map(({id,now})=>{
+  const gone=parseFeatureId(placements[id]);
+  delete placements[id];
+  return {id,gone,...(now?{...markShape(now),owner:owner(now.point).id}:{})};
+ });
+ const squares=intent.plazas.map(p=>({...p,ring:intentSquareRing(p)}));
+ if(delta.plazas.length||squares.length&&sites.length)plan.squares=squares.map(p=>({...p,
+  furniture:squareFurniture(p,{landmarks:intent.landmarks,population:header.population.target})}));
+ const patches=delta.districts.flatMap(({old,now})=>[old,now].filter(p=>p?.polygon));
+ const streets=delta.arterials.flatMap(({now})=>now?[now]:[]);
+ if(delta.arterials.length||delta.plazas.length)await townRoads(next,runner);
+ const changed=wards.filter(d=>force.has(d.id)||delta.districts.some(q=>q.id===d.id)||
+  delta.ground.some(box=>meets(box,d.bbox))||patches.some(p=>touches(d.bbox,p.polygon))||
+  sites.some(m=>m.owner===d.id||m.gone?.district===d.id||m.ring&&touches(d.bbox,m.ring))||
+  squares.some(s=>delta.plazas.some(p=>p.id===s.id)&&touches(d.bbox,s.ring))||
+  streets.some(r=>touches(d.bbox,r.points,8)));
+ let done=0;
+ for(const d of changed){
+  const settings=intent.districts.find(x=>x.id===d.id)||{};
+  if(settings.locked){d.locked=true;continue;}
+  delete d.locked;
+  const b=chunks.get(d.id);
+  let c=decodeChunk(b);
+  const paint=intent.districts.find(p=>p.polygon&&patches.includes(p)&&intersected(d.boundary,p.polygon));
+  if(force.has(d.id)||paint||delta.districts.some(q=>q.id===d.id&&
+    ['type','pattern','density','seed'].some(k=>q.now?.[k]!==q.old?.[k]))){
+   c=await fillWard(next,d,c,paint||settings,runner);
+  }
+  c=clearSite(c,locks,d.people,(i,ring)=>sites.some(m=>m.gone?.district===d.id&&m.gone.serial===c.buildings.serial[i]||
+    m.ring&&intersected(ring,m.ring))||squares.some(s=>intersected(ring,s.ring))||
+   streets.some(r=>streetClearance(ring,{properties:{width:r.width||12},geometry:{coordinates:r.points}})<0)||
+   delta.ground.length&&next.terrain.isWet(centroid(ring)));
+  for(const m of sites)if(m.owner===d.id){
+   ensurePeople(c,d.people);
+   const added=editPlot(c,{type:'stamp-building',...m},{locks});
+   placements[m.id]=added.created[0];
+  }
+  const bytes=encodeChunk(c);
+  if(!sameBytes(b,bytes)){
+   const {x0,y0,x1,y1}=bbox(d.boundary);
+   const box=[x0,y0,x1,y1];
+   for(const cls of CLASS_ORDER){
+    const a=c[cls].coords;
+    for(let k=0;k<a.length;k+=2){
+     const x=a[k]+c.origin[0],y=a[k+1]+c.origin[1];
+     box[0]=Math.min(box[0],x);box[1]=Math.min(box[1],y);box[2]=Math.max(box[2],x);box[3]=Math.max(box[3],y);
+    }
+   }
+   Object.assign(d,{counts:chunkCounts(c),bbox:box,sha256:await sha256Hex(bytes),bytes:bytes.length,
+    revision:d.revision+1,people:chunkPeople(c)??d.people});
+   chunks.set(d.id,bytes);
+  }
+  onProgress?.({stage:'fill',done:++done,total:changed.length});
+ }
+ if(sites.length)plan.placements=placements;
+ header.stats.districts=plan.districts.length;
+ refreshTotals(header);
+ return next;
+}
+
+async function townRoads(doc,runner){
+ const {ARTERIAL_CLASS}=await import('./cartovox-city-arterials.js');
+ const {header:{plan,intent},chunks}=doc;
+ const lines=intent.arterials.map(r=>{
+  const style=ARTERIAL_CLASS[r.class]||ARTERIAL_CLASS.avenue;
+  return {id:r.id,points:r.points,class:style.cls,width:r.width||style.width,kind:'author',locked:true};
+ });
+ for(const p of plan.squares||[])lines.push({id:'square-'+p.id,points:[...p.ring,p.ring[0]],class:'town',width:5,kind:'outline'});
+ const prior=plan.districts.find(d=>d.id==='arterials');
+ plan.districts=plan.districts.filter(d=>d.id!=='arterials');
+ plan.arterials.edges=lines;
+ if(!lines.length){chunks.delete('arterials');return;}
+ const spec={district:'arterials',network:lines,type:'network',seed:doc.header.seed};
+ const fill=await runner.fill(spec);
+ plan.districts.push(districtEntry(spec,fill,{revision:(prior?.revision??-1)+1}));
+ chunks.set(spec.district,fill.bytes);
+}
+
 async function replan(doc,command,{runner,onProgress}){
  const {intent,force}=editIntent(doc.header,command);
+ const h=doc.header,same=!h.plan.planned_from||h.plan.planned_from===recipeKey(h.recipe);
+ if(same&&h.plan.districts.length&&command.type!=='rebalance-town'){
+  const delta=changes(h.intent,intent);
+  const markOnly=delta.landmarks.length&&Object.entries(delta).every(([k,v])=>k==='landmarks'||!v.length);
+  if(h.plan.town_wards||markOnly&&h.plan.districts.every(d=>d.type==='network'||d.boundary))
+   return localPlan(doc,intent,delta,force,runner,onProgress);
+ }
  const input=inputOf(doc,intent);
  if(command.type==='rebalance-town'){
   // The districts with room take the people the short ones lost: each one's extra grows,
@@ -374,19 +565,16 @@ async function replan(doc,command,{runner,onProgress}){
  for(const box of editedBoxes(doc.header.intent?.terrainEdits,intent.terrainEdits))
   for(const spec of plan.districts)if(spec.boundary&&old.has(spec.district)&&meets(old.get(spec.district).bbox,box))force.add(spec.district);
  if(!plan.layout){
-  // A town planned whole: one district, filled again only when its spec changed.
-  const spec=plan.districts[0],before=old.get(spec.district);
-  const same=before&&!force.has(spec.district)&&before.input_hash===await specHash(spec)&&doc.chunks.has(spec.district);
-  const moved=relocateLocks(doc,plan.districts,()=>!same);
-  const fill=same?null:await refill(runner,spec,doc,moved.byDistrict.get(spec.district)||null);
-  const built=same?{...doc,header:clone(doc.header)}:assembleCity(plan,[fill]);
-  built.header={...built.header,id:doc.header.id,revision:doc.header.revision,intent,
-   plan:{...built.header.plan,planned_from:recipeKey(plan.input.recipe)}};
-  if(!same)built.header.plan.districts=built.header.plan.districts.map(d=>({...d,revision:old.has(d.id)?old.get(d.id).revision+1:0}));
+  // A changed recipe (including shrinking a metropolis) starts a new
+  // settlement. Edits to an existing town use its saved boundaries above.
+  const spec=plan.districts[0],moved=relocateLocks(doc,plan.districts,()=>true);
+  const fill=await refill(runner,spec,doc,moved.byDistrict.get(spec.district)||null);
+  const built=assembleCity(plan,[fill]);
+  built.header.revision=doc.header.revision;
   const author=authorWith(doc.header.author,moved.locks);
-  if(author)built.header.author=author;else delete built.header.author;
+  if(author)built.header.author=author;
   built.names=doc.names;
-  return {...built,header:validateHeader(built.header)};
+  return divideTown(built);
  }
  const locked=id=>!!(plan.layout.districts?.[id]?.locked);
  const jobs=[],entries=new Array(plan.districts.length),fills=new Array(plan.districts.length),chunks=new Map();
@@ -542,6 +730,20 @@ export async function apply(doc,command,{runner=inlineRunner,onProgress=null}={}
  if(!command||typeof command!=='object'||!COMMANDS.includes(command.type))throw Error(uiText('Unknown city command.'));
  if(command.district!==undefined&&!short.test(String(command.district)))throw Error(uiText('A district id is 1-40 letters, digits, - or _.'));
  let next;
+ const original=doc;
+ if(command.type!=='restore'&&doc.header.plan.districts.length===1&&doc.header.plan.districts[0].id==='d1'){
+  doc=await divideTown(doc);
+  if(doc!==original){
+   const remap=id=>{
+    const ref=parseFeatureId(id);
+    if(!ref)return id;
+    for(const [key,bytes] of doc.chunks)if(decodeChunk(bytes)[ref.cls].serial.includes(ref.serial))return key+id.slice(2);
+    return id;
+   };
+   command={...command,id:remap(command.id),lot:remap(command.lot),
+    district:command.district==='d1'?doc.header.plan.districts[0].id:command.district};
+  }
+ }
  if(command.type==='restore'){
   const header=validateHeader(clone(command.header));
   const chunks=new Map(doc.chunks);
@@ -556,9 +758,9 @@ export async function apply(doc,command,{runner=inlineRunner,onProgress=null}={}
  }else if(FEATURE.includes(command.type)||command.type==='delete'&&parseFeatureId(command.id)){
   next=await featureEdit(doc,command.type==='delete'?{...command,type:'delete-feature'}:command);
  }else next=await replan(doc,command,{runner,onProgress});
- const patch=diff(doc,next);
+ const patch=diff(original,next);
  // Every district the command reached, plus any that came or went.
- const inverse=restoreOf(doc,patch.districts,{terrain:patch.terrain});
+ const inverse=restoreOf(original,patch.districts,{terrain:patch.terrain});
  // A plot edit says what it made (a stamped landmark's id, a split plot's new half).
  return {doc:next,patch,inverse,...(next.created?{created:next.created}:{})};
 }

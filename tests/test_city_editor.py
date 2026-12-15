@@ -81,26 +81,28 @@ out({kept});
     assert result['kept'][0] > 0 and result['kept'][1] > 0
 
 
-def test_a_rename_or_a_lock_never_replans_and_a_whole_town_replans_its_one_district():
+def test_a_rename_or_a_lock_never_replans_and_a_hill_keeps_the_towns_streets():
     result = run(EDITOR + """
 let cur={...generated,names:editor.namesTable(null)};
 let calls=0;
 const {apply}=await import('./web/cartovox-city-commands.js');
 editor.setEngineApply(async(...args)=>{calls++;return apply(...args);});
-const named=await editor.applyCommand(cur,{type:'feature.name',id:'d1:street:2',name:'Mill Lane'});
-const locked=await editor.applyCommand(named.doc,{type:'feature.lock',ids:['d1:street:2'],locked:true});
-const kept=await editor.applyCommand(locked.doc,{type:'feature.name',id:'d1:street:3',locked:true});
+const [district,bytes]=cur.chunks.entries().next().value;
+const streets=[...doc.decodeChunk(bytes).streets.serial].map(n=>doc.featureId(district,'streets',n));
+const named=await editor.applyCommand(cur,{type:'feature.name',id:streets[0],name:'Mill Lane'});
+const locked=await editor.applyCommand(named.doc,{type:'feature.lock',ids:[streets[0]],locked:true});
+const kept=await editor.applyCommand(locked.doc,{type:'feature.name',id:streets[1],locked:true});
 assert.equal(calls,0);
 assert.equal(named.doc.chunks,cur.chunks);
-assert.deepEqual(locked.doc.header.author.locks,['d1:street:2']);
+assert.deepEqual(locked.doc.header.author.locks,[streets[0]]);
 // Keeping a name it does not have yet keeps nothing; the inverse frees it again.
-assert.deepEqual(kept.doc.names.locked,['d1:street:2']);
+assert.deepEqual(kept.doc.names.locked,[streets[0]]);
 const back=await editor.applyCommand(named.doc,named.inverse);
-assert.equal(back.doc.names.names['d1:street:2'],undefined);
-// A hill on a town planned whole plans that town again.
+assert.equal(back.doc.names.names[streets[0]],undefined);
+// A hill changes the height field, leaving every dry block in place.
 const hill=await editor.applyCommand(cur,{type:'intent.add',collection:'terrainEdits',item:{id:'t1',op:'raise',centre:[50,0],radius:250,amount_m:30}});
 assert.equal(calls,1);
-assert.deepEqual(hill.patch.replaced,['d1']);
+assert.deepEqual(hill.patch.replaced,[]);
 assert.equal(hill.patch.terrain,true);
 const undone=await editor.applyCommand(hill.doc,hill.inverse);
 assert.deepEqual(shas(undone.doc),shas(cur));

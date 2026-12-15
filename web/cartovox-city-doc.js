@@ -13,6 +13,15 @@
  * still agree on what a chunk is.
  */
 
+import './cartovox-city-uses.js';
+import {centroid} from './cartovox-settlement-geom.js';
+
+/** The shared CB1 key, always computed in the frame, never in chunk coordinates. */
+export function buildingPlace(chunk,i){
+ const at=centroid(ringOf(chunk,'buildings',i));
+ return {at,anchor:globalThis.CartoVoxCityUses.anchor(at).toString(16).padStart(8,'0')};
+}
+
 export const CITY_FORMAT='cartovox-city';
 export const CITY_VERSION=1;
 export const CHUNK_FORMAT='cartovox-city-chunk';

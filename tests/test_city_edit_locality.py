@@ -4,7 +4,6 @@ import pytest
 from city_node import run
 
 
-@pytest.mark.xfail(strict=True, reason='CS-4: the first landmark switches planners')
 def test_a_cathedral_does_not_rebuild_the_town():
     row = run("""
 const {measure}=await import('./tools/city_edit_locality.mjs');
@@ -45,5 +44,36 @@ for(const d of made.header.plan.districts){
 assert.equal(seen.size,whole.buildings.count);
 assert.equal(roads.size,whole.streets.count);
 assert.ok(seams>0);
+out({});
+""")
+
+
+@pytest.mark.parametrize('water', ['none', 'river', 'coast'])
+def test_cathedral_changes_only_its_site_and_a_district_refill_holds_the_through_streets(water):
+    run(f"const surface='{water}';" + """
+const input=inputFor(8000,surface==='none'?{}:{waterSystem:{version:1,basis:'authored',surface,bearingDeg:30}});
+const made=await city.generateCity(input);
+const ward=made.header.plan.districts.find(d=>d.counts.buildings>20);
+const old=doc.decodeChunk(made.chunks.get(ward.id)),point=doc.buildingPlace(old,5).at;
+const runner={...city.inlineRunner,plan:()=>assert.fail('local changes cannot plan the city again')};
+const church=await commands.apply(made,{type:'add-landmark',point,kind:'cathedral'},{runner});
+assert.ok(church.patch.districts.length<made.chunks.size);
+const loc=doc.parseFeatureId(Object.values(church.doc.header.plan.placements)[0]);
+const c=doc.decodeChunk(church.doc.chunks.get(loc.district));
+assert.equal(c.enums['buildings.kind'][c.buildings.kind[c.buildings.serial.indexOf(loc.serial)]],'church');
+for(const [key,bytes] of made.chunks)if(!church.patch.districts.includes(key))assert.equal(church.doc.chunks.get(key),bytes);
+const changed=await commands.apply(made,{type:'regenerate-district',district:ward.id},{runner});
+const fresh=doc.decodeChunk(changed.doc.chunks.get(ward.id));
+assert.deepEqual(changed.patch.districts,[ward.id]);
+let held=0;
+for(let i=0;i<old.streets.count;i++){
+ if(!['royal','main'].includes(old.enums['streets.class'][old.streets.class[i]]))continue;
+ const k=fresh.streets.serial.indexOf(old.streets.serial[i]);
+ assert.ok(k>=0);
+ const a=doc.ringOf(old,'streets',i),b=doc.ringOf(fresh,'streets',k);
+ assert.equal(a.length,b.length);
+ assert.ok(a.flat().every((x,j)=>Math.abs(x-b.flat()[j])<.001));held++;
+}
+assert.ok(held>0);
 out({});
 """)

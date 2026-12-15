@@ -43,7 +43,7 @@ const STUDIO_POPULATION=200000;
 const isObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 
 /* A polyline cut where it runs through any of the rings: the outside pieces only. */
-function clipPolylineOutside(points,rings){
+export function clipPolylineOutside(points,rings){
  if(!rings.length)return [points];
  const inside=p=>rings.some(r=>pointInRing(p,r));
  const cross=(a,b,c,d)=>{const r=[b[0]-a[0],b[1]-a[1]],s=[d[0]-c[0],d[1]-c[1]],den=r[0]*s[1]-r[1]*s[0];
@@ -295,11 +295,11 @@ export function emptyIntent(){
 
 /** A town this size, with nothing drawn, is planned whole as Settlement Studio plans it. */
 export const WHOLE_TOWN_MAX=30000;
-// A district's settings alone (a new seed for the whole town, say) draw no structure.
-const structured=intent=>['eras','arterials','walls','plazas','landmarks'].some(key=>intent[key]?.length)||(intent.districts||[]).some(d=>Array.isArray(d.polygon));
-
-/** Whether a city is planned by districts (the metropolis engine) or as one town. */
-export function usesDistricts(input,intent){return input.recipe.settlement.population>WHOLE_TOWN_MAX||input.recipe.settlement.targetAreaKm2>0||structured(intent);}
+// A saved plan chooses its engine once. A new site with an explicit area
+// or a drawn blueprint needs the footprint planner to honour that geometry.
+export function usesDistricts(input){
+ return input.recipe.settlement.population>WHOLE_TOWN_MAX||input.state?.districts>1;
+}
 
 /* ---- the ground a city is planned on ---------------------------------------- */
 
@@ -1032,7 +1032,10 @@ export function planCity(raw){
  // Blank ground stands a few metres above the sea: level with it, every shore of a blank
  // coastal city read as marsh, so a port had no quay, no harbour and no docks.
  const blankCell=population<50000?5:10,blankHeight=input.recipe.settlement.elevation??BLANK_GROUND_M;
- let whole=!usesDistricts(input,intent);
+ const blueprint=!input.state?.districts&&(input.recipe.settlement.targetAreaKm2>0||
+  intent.eras.length||intent.plazas.length||intent.landmarks.length||intent.arterials.length||
+  intent.walls.length||intent.districts.some(d=>d.polygon));
+ let whole=!usesDistricts(input)&&!blueprint;
  // The whole town is filled with the city seed, or the seed it was last regenerated with.
  const townSeed=Number.isInteger(intent.districts.find(d=>d.id==='d1')?.seed)?intent.districts.find(d=>d.id==='d1').seed>>>0:input.recipe.seed>>>0;
  if(whole){

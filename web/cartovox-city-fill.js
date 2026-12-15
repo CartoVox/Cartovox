@@ -23,7 +23,7 @@ import {densifyBlocks,buildBlocks,assignWards,tunedWards,tradeQuarters} from './
 import {subdivideBlock} from './cartovox-settlement-lots.js';
 import {buildingsFor,ringsOverlap,keepSeparateBuildings} from './cartovox-settlement-buildings.js';
 import {isWetFace} from './cartovox-settlement-site.js';
-import {emptyChunk,packRings,encodeChunk,sha256Hex,specHash,chunkCounts,NONE,STREET_FLAGS,LOT_FLAGS} from './cartovox-city-doc.js';
+import {emptyChunk,packRings,encodeChunk,sha256Hex,specHash,chunkCounts,buildingPlace,NONE,STREET_FLAGS,LOT_FLAGS} from './cartovox-city-doc.js';
 import {blankRoadAngles} from './cartovox-settlement-transport.js';
 import {carveCitadel,siteTownCitadel,citadelPlan,townCastleKeep,wantsCitadel} from './cartovox-city-citadel.js';
 import {siteTerrain} from './cartovox-settlement-terrain.js';
@@ -644,10 +644,28 @@ export function chunkFrom(district,origin,{streets,blocks,lots,buildings,props=[
   Object.assign(chunk.props,{count:props.length,coords:Float32Array.from(props.flatMap(p=>[p.at[0]-origin[0],p.at[1]-origin[1]])),serial:serials(props),
    kind:Uint8Array.from(props,p=>codeFor(chunk,'props.kind',p.kind)),size:Float32Array.from(props,p=>p.size||2)});
  }
+ // The bounded fill can propose the same house in a different order.
+ // Reserve locked ids first. Never recycle a vanished house's number.
+ const registration=buildings.registration;
+ if(registration){
+  const {anchorSerials,first}=registration,used=new Set();
+  const t=chunk.buildings;
+  for(const b of buildings)if(b.locked)used.add(b.serial);
+  let next=first;
+  for(let i=0;i<t.count;i++){
+   if(buildings[i]?.locked)continue;
+   const {anchor,at}=buildingPlace(chunk,i);
+   const match=anchorSerials.get(anchor)?.find(b=>!used.has(b.serial)&&
+    Math.abs(b.at[0]-at[0])<=2&&Math.abs(b.at[1]-at[1])<=2);
+   while(used.has(next))next++;
+   t.serial[i]=match?match.serial:next++;
+   used.add(t.serial[i]);
+  }
+ }
  for(const cls of ['streets','blocks','lots','buildings','props']){
   const t=chunk[cls];
   let top=-1;for(let i=0;i<t.count;i++)top=Math.max(top,t.serial[i]);
-  chunk.next_serial[cls]=top+1;
+  chunk.next_serial[cls]=Math.max(top+1,cls==='buildings'?registration?.first||0:0);
  }
  return chunk;
 }
@@ -679,6 +697,15 @@ function nearLine(ring,line,reach){
  */
 export function keepLocked({streets,buildings},locked){
  const keepStreets=locked?.streets||[],keepBuildings=locked?.buildings||[];
+ if(locked?.registration)buildings.registration=locked.registration;
+ if(locked?.skeleton){
+  // The shared street already lives in its owning ward. Keep new lanes
+  // clear of the fixed centreline and leave the original street intact.
+  const fixed=locked.skeleton;
+  const lanes=streets.filter(s=>!fixed.some(f=>nearLine(s.points,f.points,f.width/2)));
+  streets.length=0;
+  for(const lane of lanes)streets.push(lane);
+ }
  if(!keepStreets.length&&!keepBuildings.length)return;
  const boxes=keepBuildings.map(b=>ringBox(b.ring)),lines=keepStreets.map(s=>({s,box:ringBox(s.points)}));
  const clash=b=>{
