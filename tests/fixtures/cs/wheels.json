@@ -1,0 +1,13 @@
+[
+  [0, 0, 100, false, 8, "auto", "zoom"],
+  [0, 0, -120, false, 8, "auto", "zoom"],
+  [0, 11, 60, false, 40, "auto", "pan"],
+  [0, 0, -5, false, 250, "auto", "pan"],
+  [0, 0, -41, false, 10, "auto", "pan"],
+  [0, 0, 66.5, false, 50, "auto", "pan"],
+  [1, 0, 3, false, 5, "auto", "zoom"],
+  [2, 0, 1, false, 5, "auto", "zoom"],
+  [0, 1, 4, true, 12, "pan", "zoom"],
+  [0, 1, 4, false, 12, "zoom", "zoom"],
+  [1, 0, 3, false, 12, "pan", "pan"]
+]
