@@ -79,7 +79,7 @@ export class CityView extends EventTarget{
   this.host=host;
   // Where the strip of map tools goes: over the map (its top right) unless a page gives
   // it a place of its own beside the map, where it covers none of the city.
-  this.toolsHost=toolsHost;this.pool=pool;this.style=STYLES[style]?style:'plan';this.maxTiles=maxTiles;
+  this.toolsHost=toolsHost;this.pool=pool;this.style=STYLES[style]?style:'plan';this.maxTiles=Math.max(1,Math.min(maxTiles,MAX_TILES));
   this.generation=0;
   this.canvas=document.createElement('canvas');
   this.canvas.className='city-view-canvas';
@@ -139,6 +139,9 @@ export class CityView extends EventTarget{
  }
  clearCache(){
   // A tile already being drawn cannot be called back: it is dropped when it lands.
+  this._cancelAnimation();
+  this.shown=null;
+  this.fade=null;
   this.generation++;
   for(const {bitmap} of this.cache.values())bitmap.close?.();
   this.cache.clear();
@@ -229,6 +232,7 @@ export class CityView extends EventTarget{
 
  fit(){
   if(!this.header)return;
+  this._cancelAnimation();
   const [x,y,w,h]=this.header.frame.extent,[cw,ch]=this.size;
   this.fitted=true;
   this.centre=[x+w/2,y+h/2];
@@ -256,6 +260,7 @@ export class CityView extends EventTarget{
  }
  zoomAt(factor,sx,sy){
   if(!this.header)return;
+  this._cancelAnimation();
   this.fitted=false;
   const before=this.toFrame(sx,sy),{min,max}=this._limits();
   this.mpp=Math.max(min,Math.min(max,this.mpp/factor));
@@ -266,9 +271,49 @@ export class CityView extends EventTarget{
  zoomBy(factor){const [cw,ch]=this.size;this.zoomAt(factor,cw/2,ch/2);this._settle();}
  panBy(dx,dy){
   if(!this.header)return;
+  this._cancelAnimation();
   this.fitted=false;
   this.centre=[this.centre[0]-dx*this.mpp,this.centre[1]-dy*this.mpp];
   this._changed();
+ }
+ _reducedMotion(){
+  return !!this.host.closest('[data-motion="reduce"],[data-motion="reduced"]')||
+   matchMedia('(prefers-reduced-motion: reduce)').matches;
+ }
+ _cancelAnimation(){
+  if(!this.animation)return;
+  cancelAnimationFrame(this.animation.frame);
+  this.animation.resolve(false);
+  this.animation=null;
+ }
+ /** Ease to a point in frame metres. Resolve false if another move takes over. */
+ animateTo(centre,mpp,ms=240){
+  if(!this.header)return Promise.resolve(false);
+  this._cancelAnimation();
+  clearTimeout(this._settleTimer);
+  this.gestureUntil=0;
+  this.fitted=false;
+  const from=this.centre,start=this.mpp,{min,max}=this._limits();
+  const target=Math.max(min,Math.min(max,mpp)),began=performance.now();
+  return new Promise(resolve=>{
+   const step=now=>{
+    const t=ms>0&&!this._reducedMotion()?Math.min(1,Math.max(0,(now-began)/ms)):1;
+    if(t===1){
+     this.centre=[...centre];
+     this.mpp=target;
+     this.animation=null;
+     this._settle();
+     resolve(true);
+     return;
+    }
+    const u=t*t*(3-2*t);
+    this.centre=from.map((v,i)=>v+(centre[i]-v)*u);
+    this.mpp=start*Math.exp(Math.log(target/start)*u);
+    this.animation={frame:requestAnimationFrame(step),resolve};
+    this._changed();
+   };
+   step(began);
+  });
  }
  _gesture(){
   this.gestureUntil=performance.now()+GESTURE_IDLE_MS;
@@ -283,7 +328,7 @@ export class CityView extends EventTarget{
   this._changed();
   this._legendSoon();
  }
- get gesturing(){return !!this.dragging||this.pointers.size>1||performance.now()<this.gestureUntil;}
+ get gesturing(){return !!this.animation||!!this.dragging||this.pointers.size>1||performance.now()<this.gestureUntil;}
  _changed(){
   this.requestFrame();
   this._namesSoon();
@@ -310,34 +355,127 @@ export class CityView extends EventTarget{
   const {box}=tileBox(this.header,z,x,y),districts=tileDistricts(this.header,box);
   const lod=detailFor({mpp:scale,density:buildingDensity(districts,this.buildingCounts)});
   const key=`${tileKey(this.header,this.style,z,x,y,districts)}|${lod}`;
-  return {key,lod};
+  return {key,lod,z,x,y,box};
  }
- _request(key,z,x,y,lod,priority){
-  if(this.pending.has(key)||!this.pool)return;
-  const job=this.pool.submit('tile',{z,x,y,style:this.style,labels:false,lod},{priority}),generation=this.generation;
+ _request(tile,priority,prefetch=false){
+  const {key,z,x,y,lod}=tile,style=this.style;
+  const previous=this.pending.get(key);
+  if(previous||!this.pool){
+   if(previous&&!prefetch)previous.prefetch=false;
+   return;
+  }
+  const job=this.pool.submit('tile',{z,x,y,style,labels:false,lod},{priority});
+  job.prefetch=prefetch;
   this.pending.set(key,job);
   job.promise.then(({bitmap,ms})=>{
-   // Drawn before the cache was cleared (new names, a new city): its labels or ground
-   // are out of date, and its key would keep it for good.
-   if(generation!==this.generation){bitmap.close?.();return;}
+   // A cancelled job can still finish, even after a new request for this key.
+   if(this.pending.get(key)!==job){bitmap.close?.();return;}
    this.pending.delete(key);
-   this.cache.set(key,{bitmap,z,x,y});
-   this.byPlace.set(`${this.style}|${z}/${x}/${y}`,key);
-   while(this.cache.size>this.maxTiles){
+   while(this.cache.size>=this.maxTiles){
     const [oldest,entry]=this.cache.entries().next().value;
     entry.bitmap.close?.();this.cache.delete(oldest);
+    if(this.byPlace.get(entry.place)===oldest)this.byPlace.delete(entry.place);
    }
+   const place=`${style}|${z}/${x}/${y}`;
+   this.cache.set(key,{bitmap,z,x,y,place});
+   this.byPlace.set(place,key);
+   if(job.prefetch)return;
    this.metrics.tileMs.push(ms);
    if(this.metrics.tileMs.length>METRIC_KEEP)this.metrics.tileMs.shift();
    this.dispatchEvent(new CustomEvent('tile',{detail:{key,ms}}));
    this.requestFrame();
-  },error=>{if(generation===this.generation)this.pending.delete(key);if(!error.cancelled)this.dispatchEvent(new CustomEvent('error',{detail:error}));});
+  },error=>{
+   if(this.pending.get(key)!==job)return;
+   this.pending.delete(key);
+   if(!error.cancelled&&!job.prefetch)this.dispatchEvent(new CustomEvent('error',{detail:error}));
+  });
+ }
+ // Only the central tile at each neighbouring zoom, once the visible set
+ // has landed. Both share the normal LRU and yield to any visible work.
+ _prefetch(z,wanted){
+  const [sx,sy,side]=tileSquare(this.header);
+  for(const next of [z-1,z+1]){
+   if(next<0||next>maxZoom(this.header)||wanted.size>=this.maxTiles)continue;
+   const n=2**next,x=Math.floor((this.centre[0]-sx)*n/side),y=Math.floor((this.centre[1]-sy)*n/side);
+   if(x<0||y<0||x>=n||y>=n)continue;
+   const tile=this._tile(next,x,y,this.tileScale*2**(z-next));
+   wanted.add(tile.key);
+   if(!this.cache.has(tile.key))this._request(tile,-10000,true);
+  }
+ }
+ _fallback({z,x,y,box}){
+  // k=0 is a stale revision or a previous detail band at the same position.
+  for(let k=0;k<=z;k++){
+   const px=x>>k,py=y>>k,key=this.byPlace.get(`${this.style}|${z-k}/${px}/${py}`);
+   const parent=this._cached(key);
+   if(!parent)continue;
+   const share=TILE_PX/2**k;
+   this._blit(parent.bitmap,box,k?[(x-(px<<k))*share,(y-(py<<k))*share,share,share]:null);
+   this.metrics.fallbackDraws++;
+   return;
+  }
+ }
+ _composite(tiles,z,complete,now){
+  // Retain keys only, never bitmaps outside the LRU. In particular, when
+  // zooming out the last complete set can be *finer* than the new tiles.
+  const old=this.shown;
+  const changing=old&&old.style===this.style&&(old.z!==z||tiles.some(t=>
+   old.tiles.some(o=>o.x===t.x&&o.y===t.y&&o.lod!==t.lod)));
+  let alpha=1;
+  // Until the complete new set arrives, keep the old set on top so
+  // a fast tile never flashes at full strength before the fade starts.
+  if(changing&&!complete)this._drawTiles(tiles);
+  if(changing){
+   if(complete&&!this._reducedMotion()){
+    if(!this.fade||this.fade.z!==z){
+     const value=getComputedStyle(this.host).getPropertyValue('--dur-1').trim();
+     const duration=value?parseFloat(value)*(value.endsWith('ms')?1:1000):120;
+     this.fade={z,start:now,duration};
+    }
+    const {start,duration}=this.fade;
+    if(duration>0)alpha=Math.min(1,(now-start)/duration);
+   }
+   if(!complete||alpha<1){
+    let drawn=false;
+    for(const t of old.tiles){
+     const entry=this.cache.get(t.key);
+     if(entry){
+      drawn=true;
+      this._blit(entry.bitmap,t.box,null);
+      this.metrics.fallbackDraws++;
+     }
+    }
+    if(!drawn)alpha=1;
+   }
+  }
+  if(!complete||alpha===1)this.fade=null;
+  if(complete&&alpha===1)this.shown={z,style:this.style,tiles};
+  if(alpha<1)this.requestFrame();
+  if((changing&&!complete)||!alpha)return;
+  this.ctx.globalAlpha=alpha;
+  this._drawTiles(tiles);
+  this.ctx.globalAlpha=1;
+ }
+ _drawTiles(tiles){
+  for(const tile of tiles){
+   const hit=this.cache.get(tile.key);
+   if(hit){
+    this._blit(hit.bitmap,tile.box,null);
+    this.metrics.tilesDrawn++;
+   }else this._fallback(tile);
+  }
  }
 
  draw(){
   const started=performance.now();
   const [cw,ch]=this.size,dpr=this.dpr,ctx=this.ctx;
-  const W=Math.round(cw*dpr),H=Math.round(ch*dpr);
+  // Leave time for input and lettering on bandwidth-limited displays.
+  // If a moving frame is expensive, reduce only the bitmap backing scale
+  // until the gesture ends. Tile selection and the overlay stay native.
+  if(!this.gesturing)this.slowGesture=false;
+  const ratio=this.slowGesture?Math.min(1.25,dpr):dpr;
+  this.drawDpr=ratio;
+  const W=Math.round(cw*ratio),H=Math.round(ch*ratio);
   if(this.canvas.width!==W||this.canvas.height!==H){this.canvas.width=W;this.canvas.height=H;}
   ctx.setTransform(1,0,0,1,0,0);
   ctx.fillStyle=(STYLES[this.style]||STYLES.plan).paper;
@@ -350,38 +488,31 @@ export class CityView extends EventTarget{
    this.settledZ=this.idealZoom();
    this.tileScale=this.mpp/dpr;
   }
-  const z=this.settledZ,[sx,sy,side]=tileSquare(this.header),size=side/2**z,range=this._visible(z);
-  const wanted=new Set(),centreTile=[(this.centre[0]-sx)/size,(this.centre[1]-sy)/size];
-  ctx.imageSmoothingEnabled=true;
+  // Don't request a whole city at street resolution during a rapid zoom out.
+  const z=Math.min(this.settledZ,this.idealZoom()),range=this._visible(z);
+  const [sx,sy,side]=tileSquare(this.header),size=side/2**z;
+  const cx=(this.centre[0]-sx)/size,cy=(this.centre[1]-sy)/size;
+  const wanted=new Set(),tiles=[];
+  let complete=true;
   for(let y=range.y0;y<=range.y1;y++)for(let x=range.x0;x<=range.x1;x++){
-   const {key,lod}=this._tile(z,x,y,this.tileScale);
-   wanted.add(key);
-   const hit=this._cached(key);
-   if(hit){this._blit(hit.bitmap,tileBox(this.header,z,x,y).box,null);this.metrics.tilesDrawn++;continue;}
-   // The same tile before an edit stands in for it while it is drawn again.
-   const stale=this.cache.get(this.byPlace.get(`${this.style}|${z}/${x}/${y}`));
-   if(stale){this._blit(stale.bitmap,tileBox(this.header,z,x,y).box,null);this._request(key,z,x,y,lod,-Math.hypot(x+.5-centreTile[0],y+.5-centreTile[1]));continue;}
-   // Not drawn yet: the nearest coarser tile, scaled, stands in for it.
-   for(let k=1;k<=z;k++){
-    const pz=z-k,px=x>>k,py=y>>k,parent=this._cached(this.byPlace.get(`${this.style}|${pz}/${px}/${py}`));
-    if(!parent)continue;
-    const share=TILE_PX/2**k;
-    const crop=[(x-(px<<k))*share,(y-(py<<k))*share,share,share];
-    this._blit(parent.bitmap,tileBox(this.header,z,x,y).box,crop);
-    this.metrics.fallbackDraws++;
-    break;
-   }
-   this._request(key,z,x,y,lod,-Math.hypot(x+.5-centreTile[0],y+.5-centreTile[1]));
+   const tile=this._tile(z,x,y,this.tileScale*2**(this.settledZ-z));
+   wanted.add(tile.key);
+   tiles.push(tile);
+   if(this._cached(tile.key))continue;
+   complete=false;
+   this._request(tile,-Math.hypot(x+.5-cx,y+.5-cy));
   }
-  // Tiles no longer on screen that have not started are dropped from the queue.
+  this._composite(tiles,z,complete,started);
+  if(complete&&!this.gesturing&&!this.fade)this._prefetch(z,wanted);
   for(const [key,job] of this.pending)if(!wanted.has(key)){job.cancel();this.pending.delete(key);}
-  this._drawFurniture(W,H);
+  this._drawFurniture(Math.round(cw*dpr),Math.round(ch*dpr));
   const ms=performance.now()-started;
+  if(ms>10&&this.gesturing)this.slowGesture=true;
   this.metrics.frameMs.push(ms);
   if(this.metrics.frameMs.length>METRIC_KEEP)this.metrics.frameMs.shift();
  }
  _blit(bitmap,box,crop){
-  const dpr=this.dpr,a=this.toScreen([box[0],box[1]]),b=this.toScreen([box[2],box[3]]);
+  const dpr=this.drawDpr,a=this.toScreen([box[0],box[1]]),b=this.toScreen([box[2],box[3]]);
   // Whole device pixels, so neighbouring tiles meet without a hairline between them.
   const dx=Math.floor(a[0]*dpr),dy=Math.floor(a[1]*dpr),dw=Math.ceil(b[0]*dpr)-dx,dh=Math.ceil(b[1]*dpr)-dy;
   if(crop)this.ctx.drawImage(bitmap,crop[0],crop[1],crop[2],crop[3],dx,dy,dw,dh);

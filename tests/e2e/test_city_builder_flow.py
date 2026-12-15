@@ -60,6 +60,57 @@ def test_fitted_towns_show_houses_on_an_ordinary_screen(atlas_page, population):
 
 
 @pytest.mark.solo
+@pytest.mark.viewports('desktop', reason='Tests the camera clock and reduced motion independently of the layout.')
+def test_city_camera_eases_crossfades_and_honours_reduced_motion(atlas_page):
+    page = atlas_page.page
+    with navigating(atlas_page):
+        page.goto(atlas_page.server.url.rstrip('/') + '/city-builder.html')
+    page.wait_for_function(f'!!{BUILDER}')
+    page.locator('#city-population').fill('8000')
+    page.locator('#city-generate').click()
+    status(page, 'Planned ')
+    tiles_settled(page)
+    page.emulate_media(reduced_motion='no-preference')
+    result = page.evaluate("""async () => {
+      const v = window.CartoVoxCityBuilder.view, root = document.documentElement;
+      root.removeAttribute('data-motion');
+      root.style.setProperty('--dur-1', '200ms');
+      const centre = v.centre, start = v.mpp, end = start / 2;
+      const mid = [], alphas = [], draw = v._blit;
+      v._blit = function(...args) {
+        alphas.push(this.ctx.globalAlpha);
+        return draw.apply(this, args);
+      };
+      const move = v.animateTo(centre, end, 180);
+      while (v.animation) {
+        await new Promise(requestAnimationFrame);
+        if (v.mpp > end && v.mpp < start) mid.push(v.mpp);
+      }
+      while (v.frameQueued || v.pending.size) await new Promise(requestAnimationFrame);
+      const eased = await move && mid.length > 0 && v.mpp === end;
+      const blended = alphas.some(x => x > 0 && x < 1);
+      const interrupted = v.animateTo([5, 4], start, 500);
+      v.panBy(1, 0);
+      root.dataset.motion = 'reduce';
+      alphas.length = 0;
+      const snap = v.animateTo(centre, start, 500);
+      const immediate = v.mpp === start && !v.animation;
+      while (v.frameQueued || v.pending.size) await new Promise(requestAnimationFrame);
+      v._blit = draw;
+      root.removeAttribute('data-motion');
+      return [eased, blended, !await interrupted, immediate, await snap,
+              alphas.length > 0 && alphas.every(x => x === 1)];
+    }""")
+    assert all(result), result
+    page.emulate_media(reduced_motion='reduce')
+    assert page.evaluate("""() => {
+      const v = window.CartoVoxCityBuilder.view, m = v.mpp / 2;
+      v.animateTo(v.centre, m, 500);
+      return !v.animation && v.mpp === m;
+    }""")
+
+
+@pytest.mark.solo
 def test_city_builder_generates_saves_reopens_and_draws_through_tiles(atlas_page):
     page = atlas_page.page
     base = atlas_page.server.url.rstrip('/')
