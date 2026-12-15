@@ -77,6 +77,103 @@
     return label;
   }
 
+  function hitShape(id, kind, label, outline, closed = true, detail) {
+    if (!outline?.length || !label) return null;
+    const box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const [x, y] of outline) {
+      box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y);
+      box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y);
+    }
+    return {id, kind, label, outline, closed, box, detail};
+  }
+
+  // Use the object's own frame so a rotated symbol gets a rotated outline.
+  function svgOutline(element, adapter, rect) {
+    const matrix = element.getScreenCTM();
+    if (!matrix) return null;
+    const {x, y, width, height} = element.getBBox();
+    return [[x,y], [x+width,y], [x+width,y+height], [x,y+height]].map(([a,b]) => {
+      const point = new DOMPoint(a, b).matrixTransform(matrix);
+      return adapter.toWorld(point.x - rect.left, point.y - rect.top);
+    });
+  }
+
+  // At most one pick per frame and one worker request in flight. New motion
+  // replaces the waiting point. Leaving, editing and navigating retire replies.
+  function hoverLayer(shell, host, adapter, win, on, control) {
+    const doc = host.ownerDocument;
+    let frame, pending, busy = false, epoch = 0, layer, path, chip;
+    function hide() {
+      if (!layer || layer.hidden) return;
+      layer.hidden = true;
+      shell.dispatchEvent(new CustomEvent('hover', {detail: {hit: null}}));
+    }
+    function clear() {
+      epoch++;
+      pending = null;
+      if (frame) win.cancelAnimationFrame(frame);
+      frame = 0;
+      hide();
+    }
+    function show(hit, world, x, y) {
+      if (!layer) {
+        layer = doc.createElement('div');
+        layer.className = 'canvas-hover';
+        layer.setAttribute('aria-hidden', 'true');
+        const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        path = doc.createElementNS(svg.namespaceURI, 'path');
+        svg.append(path);
+        chip = doc.createElement('span');
+        layer.append(svg, chip);
+        host.append(layer);
+      }
+      const points = hit.outline.map(p => adapter.toScreen(p));
+      path.setAttribute('d', 'M' + points.join('L') + (hit.closed === false ? '' : 'Z'));
+      chip.textContent = [hit.label, hit.detail].filter(Boolean).join(' · ');
+      layer.style.left = host.scrollLeft + 'px';
+      layer.style.top = host.scrollTop + 'px';
+      chip.style.left = x + 'px';
+      chip.style.top = y + 'px';
+      chip.classList.toggle('leftward', x > host.clientWidth / 2);
+      chip.classList.toggle('upward', y > host.clientHeight / 2);
+      layer.hidden = false;
+      shell.dispatchEvent(new CustomEvent('hover', {detail: {hit, world}}));
+    }
+    function queue() {
+      if (!busy && !frame && pending) frame = win.requestAnimationFrame(read);
+    }
+    async function read() {
+      const token = epoch, point = pending;
+      pending = null;
+      frame = 0;
+      const rect = host.getBoundingClientRect();
+      const x = point.x - rect.left, y = point.y - rect.top;
+      const world = adapter.toWorld(x, y);
+      busy = true;
+      try {
+        const hit = await adapter.hit(...world, {reachPx: 3});
+        if (epoch !== token) return;
+        if (pending) { hide(); return; }
+        if (hit?.outline?.length) show(hit, world, x, y);
+        else hide();
+      } finally {
+        busy = false;
+        queue();
+      }
+    }
+    on(host, 'pointermove', event => {
+      if (!adapter.hit || event.buttons || event.pointerType === 'touch' || control(event.target)) {
+        clear(); return;
+      }
+      pending = {x: event.clientX, y: event.clientY};
+      queue();
+    });
+    for (const type of ['pointerdown', 'pointerleave', 'pointercancel', 'wheel']) on(host, type, clear);
+    for (const type of ['scroll', 'resize', 'blur', 'keydown']) on(win, type, clear);
+    shell.clearHover = clear;
+    return () => { clear(); layer?.remove(); };
+  }
+
   // Capture on the host, above both the drawing surface and any tool overlay.
   // Leave ordinary primary-button editing and touch gestures to the editor.
   function attach(host, adapter, options) {
@@ -88,6 +185,7 @@
     const on = (target, type, fn, opts = capture) => target.addEventListener?.(type, fn, opts);
     const control = target => target.closest?.('input,textarea,select,button,a[href],[contenteditable="true"],dialog,[data-canvas-tools]');
     const consume = event => { event.preventDefault(); event.stopImmediatePropagation(); };
+    const retire = config.hover && host.ownerDocument && hoverLayer(shell, host, adapter, win, on, control);
     let space = false, drag = null, last = -Infinity, frame = 0, wheel = null;
     function gesture(phase) {
       shell.dispatchEvent(new CustomEvent('gesture', {detail: {phase}}));
@@ -181,7 +279,7 @@
         finish();
       });
     }
-    return Object.assign(shell, {host, adapter, config, destroy() { reset(); controller.abort(); }});
+    return Object.assign(shell, {host, adapter, config, destroy() { reset(); if (retire) retire(); controller.abort(); }});
   }
-  return {defaults, validate, classifyWheel, attach, wheelControl};
+  return {defaults, validate, classifyWheel, attach, wheelControl, svgOutline, hitShape};
 });

@@ -50,3 +50,41 @@ def test_pan_capture_stops_on_focus_loss_and_destroy_removes_listeners():
       assert.equal(host.captured,null);
       assert.ok(send(host,'pointerdown',{...press,button:1}));
     """], cwd=Path(__file__).resolve().parents[1], check=True)
+
+
+def test_hover_coalesces_motion_and_drops_worker_replies_after_leaving():
+    subprocess.run(['node', '-e', r"""
+      const assert = require('node:assert/strict');
+      const {attach, hitShape} = require('./web/cartovox-canvas.js');
+      const ring = [[3,4],[-3,1],[6,7]];
+      assert.deepEqual(hitShape('r','room','Hall',ring).box, [-3,1,6,7]);
+      const win = new EventTarget(), frames = [], picks = [], resolvers = [];
+      win.requestAnimationFrame = fn => frames.push(fn);
+      const host = Object.assign(new EventTarget(), {
+        ownerDocument: {defaultView:win}, getBoundingClientRect:()=>({left:5,top:0})
+      });
+      const shell = attach(host, {view(){}, toWorld:(x,y)=>[x,y], toScreen(){},
+        zoomAt(){}, panBy(){}, fit(){}, fitBox(){}, units(){},
+        hit(x) {
+          picks.push(x);
+          return new Promise(resolve=>resolvers.push(resolve));
+        }});
+      const move = clientX => host.dispatchEvent(Object.assign(new Event('pointermove'),{pointerId:1,clientX,clientY:8}));
+      (async()=>{
+        move(6); move(7);
+        assert.equal(frames.length,1);
+        const first = frames.shift()();
+        move(9); move(10);
+        assert.equal(frames.length,0);
+        // No DOM exists in this fake document. Painting a stale chip would throw.
+        resolvers.shift()(hitShape('r','room','Hall',ring));
+        await first;
+        const second = frames.shift()();
+        host.dispatchEvent(new Event('pointerleave'));
+        resolvers.shift()(hitShape('s','room','Study',ring));
+        await second;
+        assert.deepEqual(picks,[2,5]);
+        assert.equal(frames.length,0);
+        shell.destroy();
+      })().catch(error=>{console.error(error);process.exitCode=1});
+    """], cwd=Path(__file__).resolve().parents[1], check=True)

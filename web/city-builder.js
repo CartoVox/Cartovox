@@ -31,7 +31,7 @@ import {decodeChunk,parseFeatureId,ringOf} from './cartovox-city-doc.js';
 import {CityView} from './city-view.js';
 import {CityHistory} from './city-history.js';
 import {CityEditor,DISTRICT_TYPE,POPULATION_PRESETS,POPULATION_MAX,populationFromSlider,sliderFromPopulation,
- fullIntent,cityStats,unusualDensity,siteExtentFor,plannedDistrictStats,districtTypeLabel,shortcutFor,ringArea,lineLength,isSketch,isCastleDoc,sketchCity,planInput,castleGround,drawnOnBlank,namesTable,widerGround,askBeforePlanning,pageMemoryGB,ASK_FROM_PEOPLE,
+ districtRing,fullIntent,cityStats,unusualDensity,siteExtentFor,plannedDistrictStats,districtTypeLabel,shortcutFor,ringArea,lineLength,isSketch,isCastleDoc,sketchCity,planInput,castleGround,drawnOnBlank,namesTable,widerGround,askBeforePlanning,pageMemoryGB,ASK_FROM_PEOPLE,
  terrainEditAt,movedTerrainEdit,WATER_OPS} from './city-editor.js';
 import {CITY_STYLES,CITY_STYLE_IDS} from './cartovox-city-styles.js';
 import {CityOverlay} from './city-tools-overlay.js';
@@ -545,6 +545,46 @@ function renderHistory(){
 }
 
 /* ---- the map's own events ---------------------------------------------- */
+
+// The same hit order as Select: the author's SVG features first, then
+// the worker's building/street/plot and finally the containing district.
+view.input.adapter.hit=async(x,y,{reachPx})=>{
+ const doc=editor.doc;
+ if(!doc||state.busy||editor.tool!=='select')return null;
+ const point=[x,y],rect=view.host.getBoundingClientRect(),[sx,sy]=view.toScreen(point);
+ const target=document.elementFromPoint(rect.left+sx,rect.top+sy)?.closest('[data-pick]');
+ if(target&&view.host.contains(target)){
+  const pick=target.dataset.pick,at=pick.indexOf(':'),kind=pick.slice(0,at),id=pick.slice(at+1);
+  const item=doc.header.intent[kind]?.find(i=>String(i.id)===id);
+  const labels={districts:t('District'),walls:t('Wall'),arterials:t('Street'),plazas:t('Town square'),
+   landmarks:t('Landmark'),terrainEdits:t('Terrain')};
+  const outline=item?.polygon||item?.points||item?.line||(Array.isArray(item?.circuit)?item.circuit:null)
+   ||globalThis.CartoVoxCanvas.svgOutline(target,view.input.adapter,rect);
+  return globalThis.CartoVoxCanvas.hitShape(id,kind,nameOf(id)||labels[kind],outline,
+   kind!=='arterials'&&!item?.line);
+ }
+ let feature;
+ try{
+  feature=await tiles.run('pick',{point,reach:Math.max(1,reachPx*view.mpp)},{priority:1});
+ }catch(error){
+  if(!error.cancelled)view.dispatchEvent(new CustomEvent('error',{detail:error}));
+  return null;
+ }
+ if(doc!==editor.doc||editor.tool!=='select')return null;
+ const shape=feature&&featureShape(feature.id);
+ if(shape){
+  const label=nameOf(feature.id)||featureDetails(feature.id)?.title;
+  return globalThis.CartoVoxCanvas.hitShape(feature.id,feature.cls,label,shape.ring,shape.cls!=='streets',
+   districtTitle(feature.district));
+ }
+ const district=overlay.districtAt(point);
+ if(!district)return null;
+ const planned=doc.header.plan.districts.find(d=>d.id===district.id);
+ const outline=doc.header.intent.districts?.find(d=>d.id===district.id)?.polygon||(planned&&districtRing(planned));
+ return globalThis.CartoVoxCanvas.hitShape(district.id,district.kind,districtTitle(district.id),outline);
+};
+view.addEventListener('viewport',view.input.clearHover);
+editor.addEventListener('change',view.input.clearHover);
 
 editor.addEventListener('select',({detail})=>{
  // Planned districts are picked explicitly. Painting an author feature also

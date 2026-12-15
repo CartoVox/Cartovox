@@ -39,6 +39,16 @@
         const {x, y, scale} = geometry();
         return [x + wx * scale, y + wy * scale];
       },
+      hit(x, y) {
+        if (node('render-object-mode').value !== 'select') return null;
+        const [sx, sy] = camera.toScreen([x, y]), rect = port.getBoundingClientRect();
+        const element = port.ownerDocument.elementFromPoint(rect.left + sx, rect.top + sy);
+        const object = element?.closest('[data-object-id]');
+        if (!object || !canvas.contains(object)) return null;
+        const api = globalThis.CartoVoxCanvas;
+        const outline = api.svgOutline(object.querySelector(':scope > g') || object, camera, rect);
+        return api.hitShape(object.dataset.objectId, 'object', object.querySelector('title')?.textContent, outline);
+      },
       units() {
         const distance = Number(node('render-scene-cell_size').value);
         const metres = {ft: 0.3048, mi: 1609.344, m: 1, km: 1000}[node('render-scene-unit').value];

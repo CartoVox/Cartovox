@@ -198,3 +198,60 @@ def test_scene_desk_reserves_the_drawing_width(atlas_page):
     page.locator('#scene-inspector-toggle').click()
     assert page.locator('#scene-inspector-reopen').bounding_box()['width'] == 40
     assert page.locator('#render-object-canvas').bounding_box()['width'] >= .70 * width
+
+
+@pytest.mark.viewports('desktop', 'minimum')
+def test_hover_identifies_a_feature_without_selecting_it_on_either_desk(atlas_page):
+    from test_city_builder_tools import BUILDER, generate, open_builder, view_box
+
+    page = _open_scene(atlas_page)
+    page.locator('[data-scene-quick="tavern"]').click()
+    canvas = page.locator('#render-object-canvas')
+    canvas.locator('[data-object-id]').first.wait_for()
+    port = page.locator('#render-object-viewport')
+    target = port.evaluate("""el => {
+      const r = el.getBoundingClientRect();
+      for (let y = r.top + 10; y < r.bottom; y += 10) {
+        for (let x = r.left + 10; x < r.right; x += 10) {
+          const g = document.elementFromPoint(x, y)?.closest('[data-object-id]');
+          const name = g?.querySelector('title')?.textContent;
+          if (name && name !== 'Ground') return {x, y, name};
+        }
+      }
+    }""")
+    assert target
+    saved = page.evaluate('CartoVoxSceneStudio.payload().appearance.objects')
+    page.mouse.move(target['x'], target['y'])
+    chip = port.locator('.canvas-hover span')
+    chip.wait_for()
+    assert chip.inner_text() == target['name']
+    assert port.locator('.canvas-hover path').get_attribute('d').endswith('Z')
+    page.mouse.move(1, 1)
+    chip.wait_for(state='hidden')
+    assert page.evaluate('CartoVoxSceneStudio.payload().appearance.objects') == saved
+
+    page.wait_for_function("document.querySelector('#map-document-status').dataset.saveState === 'saved'")
+    open_builder(atlas_page)
+    generate(page, 3000)
+    _, x, y = view_box(page)
+    page.evaluate(f"""() => {{
+      const view = {BUILDER}.view;
+      window.picks = 0;
+      const run = view.pool.run.bind(view.pool);
+      view.pool.run = (action, ...args) => {{
+        if (action === 'pick') window.picks++;
+        return run(action, ...args);
+      }};
+      const canvas = view.canvas, rect = canvas.getBoundingClientRect();
+      for (let i = 0; i < 20; i++) canvas.dispatchEvent(new PointerEvent('pointermove',
+        {{clientX: rect.x + rect.width / 2 + i, clientY: rect.y + rect.height / 2}}));
+    }}""")
+    chip = page.locator('#city-view .canvas-hover span')
+    chip.wait_for()
+    assert page.evaluate('window.picks') == 1
+    assert chip.inner_text()
+    assert page.locator('#city-view .canvas-hover path').get_attribute('d').startswith('M')
+    assert not page.evaluate(f'{BUILDER}.editor.selection')
+    page.mouse.move(x, y)
+    page.mouse.move(1, 1)
+    chip.wait_for(state='hidden')
