@@ -25,7 +25,8 @@ ROOTS = {
 # key. Keep scanning imports even from later solvers: a helper can be shared.
 FIRST_USE = {
     "world.climate": "clim", "world.glaciation": "glacial",
-    "world.hydrology": "hyd", "world.tides": "hyd", "world.surface": "surface",
+    "world.hydrology": "hyd", "world.tides": "hyd", "world.settled_water": "hyd",
+    "world.channel_wander": "hyd", "world.river_course": "hyd", "world.surface": "surface",
     "world.resources": "resources", "world.civilization": "civ",
     "world.fantasy": "fant", "world.settlement": "settle",
 }

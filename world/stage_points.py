@@ -60,7 +60,9 @@ def _edits(ctx, stage):
 # Installed builds qualify saved ground by model epoch. Register only
 # epochs whose first affected solver is known. Unlisted ground changes
 # conservatively retire every point, as in ground_epoch().
-FIRST_CHANGED_STAGE = {}
+FIRST_CHANGED_STAGE = {
+    243: "hyd",  # RV1 changes river routing on the post-glacial ground.
+}
 
 
 def _prefix_code(code, stage):

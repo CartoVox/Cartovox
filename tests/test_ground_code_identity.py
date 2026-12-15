@@ -168,11 +168,13 @@ def test_installed_river_epoch_keeps_the_ice_but_retires_water(installed, monkey
         code = fresh_ground_identity()
         return {s: stage_points._prefix_code(code, s) for s in ("tec", "clim", "glacial", "hyd", "surface")}
 
+    river = 243
+    monkeypatch.setattr(build_stamp, "GENERATOR_EPOCH", river - 1)
     old = keys()
-    river = build_stamp.GENERATOR_EPOCH + 1
-    monkeypatch.setitem(stage_points.FIRST_CHANGED_STAGE, river, "hyd")
     monkeypatch.setattr(build_stamp, "GENERATOR_EPOCH", river)
     new = keys()
     assert [s for s in new if new[s] == old[s]] == ["tec", "clim", "glacial"]
     monkeypatch.setattr(build_stamp, "GENERATOR_EPOCH", river + 1)
+    monkeypatch.delitem(stage_points.FIRST_CHANGED_STAGE, river + 1, raising=False)
+    monkeypatch.setattr(build_stamp, "GROUND_KEEPING_EPOCHS", build_stamp.GROUND_KEEPING_EPOCHS - {river + 1})
     assert all(value != new[s] for s, value in keys().items())
