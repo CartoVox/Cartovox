@@ -18,13 +18,15 @@ import * as Det from './cartovox-settlement-math.js';
  * a poor quarter was a scatter of sheds at every angle, which read as a fault in the map.
  * They keep their rows now and differ by plot size and a ragged building line.
  */
+// Net roof area / block area, including the ground held open in yards.
+export const CORE_COVERAGE={'old-town':.65,medina:.82};
 export const WARDS={
  market:    {lot:0,    sigma:0,   coverage:.08, setback:0,  strategy:'none', forms:['stall'],            align:true,  jitter:0,   open:true},
  green:     {lot:0,    sigma:0,   coverage:0,   setback:0,  strategy:'none', forms:[],                   align:true,  jitter:0,   open:true},
  // Gardens and orchards on the edge of a town, where its housing gave out.
  garden:    {lot:0,    sigma:0,   coverage:0,   setback:0,  strategy:'none', forms:[],                   align:true,  jitter:0,   open:true},
  craft:     {lot:130,  sigma:.30, coverage:.62, setback:1,  strategy:'comb', forms:['rect','L'],         align:true,  jitter:.4,  terrace:true},
- townhouse: {lot:100,  sigma:.25, coverage:.7,  setback:.5, strategy:'comb', forms:['rect'],             align:true,  jitter:.2,  terrace:true},
+ townhouse: {block:.6,lot:100,  sigma:.25, coverage:.7,  setback:.5, strategy:'comb', forms:['rect'],             align:true,  jitter:.2,  terrace:true},
  gentry:    {lot:380,  sigma:.35, coverage:.32, setback:4,  strategy:'obb',  forms:['L','U','T'],        align:true,  jitter:0},
  // A rich block's garden estate: a few large plots with their houses well back, the
  // open ground inside the plots green (cartovox-city-paint.js, wealth).
@@ -45,7 +47,7 @@ export const WARDS={
  university:{lot:1400, sigma:.2,  coverage:.34, setback:5,  strategy:'obb',  forms:['U','L','T'],        align:true,  jitter:0},
  civic:     {lot:1200, sigma:.2,  coverage:.42, setback:3,  strategy:'obb',  forms:['U','T','rect'],     align:true,  jitter:0},
  barracks:  {lot:2000, sigma:.15, coverage:.4,  setback:4,  strategy:'obb',  forms:['U','rect'],         align:true,  jitter:0},
- suburb:    {lot:420,  sigma:.35, coverage:.28, setback:4,  strategy:'comb', forms:['rect','L'],         align:true,  jitter:.6},
+ suburb:    {block:.3,lot:420,  sigma:.35, coverage:.28, setback:4,  strategy:'comb', forms:['rect','L'],         align:true,  jitter:.6},
  farm:      {lot:2600, sigma:.4,  coverage:.05, setback:6,  strategy:'comb', forms:['rect','L'],         align:true,  jitter:1},
  park:      {lot:0,    sigma:0,   coverage:0,   setback:0,  strategy:'none', forms:[],                   align:true,  jitter:0,   open:true},
  cemetery:  {lot:0,    sigma:0,   coverage:0,   setback:0,  strategy:'none', forms:[],                   align:true,  jitter:0,   open:true},
@@ -215,6 +217,8 @@ export function tunedWards(plan={},{village=false}={}){
  for(const [name,own] of Object.entries(WARDS)){
   const ward=village&&VILLAGE_WARDS[name]||own;
   out[name]={...ward,
+   ...(!village&&['townhouse','residential','craft','slum','docks','smithy'].includes(name)
+    ?{streetTarget:(ward.block||CORE_COVERAGE['old-town'])*cover}:{}),
    lot:ward.lot*lot,
    coverage:Math.min(.92,ward.coverage*cover),
    sigma:Math.min(1.2,ward.sigma*(.5+rough*.5)),

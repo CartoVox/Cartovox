@@ -392,6 +392,65 @@ function obbSubdivide(poly,params,rng,depth=0){
  return [...obbSubdivide(p,params,rng,depth+1),...obbSubdivide(q,params,rng,depth+1)];
 }
 
+/* Two rows back to back share a rear boundary. A comb of constant depth
+   round all four streets loses the middle of a large block and leaves
+   wedges at the corners. Cut the block itself, never its bounding box.
+   Reject a cut which would join two separate pieces across a re-entrant
+   angle. This also keeps every lot in the street frame for its roof. */
+function rowCut(ring,p,n,min){
+ let crossings=0,last=0,first=0;
+ for(const a of ring){
+  const d=(a[0]-p[0])*n[0]+(a[1]-p[1])*n[1];
+  if(Math.abs(d)<1e-7)continue;
+  if(d*last<0)crossings++;
+  if(!first)first=d;
+  last=d;
+ }
+ if(crossings+(last*first<0)!==2)return null;
+ const [back,front]=clipByLine(ring,{p,n});
+ return back&&front&&area(back)>=min&&area(front)>=min?[front,back]:null;
+}
+
+function frontagePlots(block,ward,streams,target){
+ const {axis,centre,long,short}=block.box||orientedBox(block.ring);
+ const across=[-axis[1],axis[0]],rng=streams.streamFor('lot.rows',block.id);
+ const step=Math.sqrt(ward.lot)*(.72+.22*(block.wealth??.5));
+ const min=Math.max(20,Math.min(75,ward.lot*.27));
+ const offset=(rng()-.5)*.16*short;
+ const split=short>Math.max(15,1.4*step)&&rowCut(block.ring,add(centre,across.map(v=>v*offset)),across,min);
+ const plots=[];
+ for(const row of split||[block.ring]){
+  // A narrow end plot belongs to the last house. It is never discarded.
+  let rest=row;
+  const count=Math.max(1,Math.min(Math.round(long/step),Math.floor(area(row)/min)));
+  for(let k=1;k<count;k++){
+   const x=long*((k+(rng()-.5)*.42)/count-.5);
+   const cut=rowCut(rest,[centre[0]+axis[0]*x,centre[1]+axis[1]*x],axis,min);
+   if(cut){plots.push(cut[0]);rest=cut[1];}
+  }
+  plots.push(rest);
+ }
+ const lots=plots.map((ring,index)=>{
+  const c=centroid(ring);
+  return {ring,block:block.id,ward:block.ward,id:lotId(block.id,c[0],c[1]),area:area(ring),index,
+   frontage:designateFrontage(ring,block),rowAxis:axis};
+ });
+ return apportionFronts(lots,block,target,rng);
+}
+
+function apportionFronts(lots,block,target,rng){
+ // Different front depths on adjoining lots, balancing the area over
+ // the entire block. Reserve plot land for backhouses and courts.
+ let ground=area(block.ring),remaining=ground*target;
+ for(const lot of lots){
+  const share=remaining/Math.max(1,ground);
+  lot.rowAxis??=block.box?.axis||orientedBox(block.ring).axis;
+  lot.builtShare=Math.max(.16,Math.min(.984,share+(ground>lot.area+1?(rng()-.5)*.14:0)));
+  ground-=lot.area;remaining-=lot.builtShare*lot.area;
+ }
+ return lots;
+}
+
 /** Which edge of a lot faces the best street, and where its frontage line lies. */
 function designateFrontage(lot,block,front=null){
  let best=null;
@@ -438,6 +497,13 @@ export function subdivideBlock(block,streams,options={}){
  const burgage=!!block.burgage&&block.ward==='townhouse';
  let ward=burgage?BURGAGE:table[block.ward]||table.residential;
  if(ward.open||!ward.lot)return [];
+ if(block.builtTarget)return frontagePlots(block,ward,streams,block.builtTarget);
+ // At full town density terrace the core. A bounded district
+ // apportions its own area above, including its open squares.
+ const urban=!options.bounded&&options.dense===1;
+ if(urban&&ward.streetTarget&&block.dCore<.72){
+  return frontagePlots(block,ward,streams,ward.streetTarget+.05);
+ }
  // A church stands in its churchyard, which is the whole block (cartovox-settlement-
  // buildings.js raises the church in it). Cut into plots it was one small T among houses.
  if(block.ward==='temple'){
@@ -491,11 +557,12 @@ export function subdivideBlock(block,streams,options={}){
   const rows={lot:town.lot,sigma:town.sigma,minArea:Math.max(18,town.lot*.3),minWidth:Math.max(3.5,Math.sqrt(town.lot)*.42),maxWidth:Math.sqrt(town.lot)*2.2,depth:town.depth};
   const back=perimeterSubdivide(split.back,'townhouse',rows,streams.streamFor('lot.perimeter',block.id))||combSubdivide(split.back,rows,rng)||[];
   for(const ring of back)if(ring&&ring.length>=3&&area(ring)>=rows.minArea)lots.push({ring,burgage:false});
-  return lots.map((lot,k)=>{
+  const plots=lots.map((lot,k)=>{
    const c=centroid(lot.ring);
    return {ring:lot.ring,block:block.id,ward:block.ward,id:lotId(block.id,c[0],c[1]),area:area(lot.ring),index:k,...(lot.burgage?{burgage:true}:{}),
     frontage:designateFrontage(lot.ring,block,lot.burgage?block.burgage.front:null),core:block.core};
   });
+  return urban&&town.streetTarget?apportionFronts(plots,block,town.streetTarget,rng):plots;
  }
  let rings=null;
  // Town quarters are built round every street of the block; a toft keeps its long
@@ -525,5 +592,8 @@ export function subdivideBlock(block,streams,options={}){
    if(alt.filter(l=>!l.frontage).length/Math.max(1,alt.length)<landlocked/lots.length)lots=alt;
   }
  }
+ // Retain the narrow high street strips even where the neighbouring
+ // streets share a rear plot line.
+ if(urban&&burgage&&table.townhouse?.streetTarget)return apportionFronts(lots,block,table.townhouse.streetTarget,rng);
  return lots;
 }

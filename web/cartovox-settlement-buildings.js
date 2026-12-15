@@ -306,9 +306,146 @@ export function keepSeparateBuildings(buildings, overlaps){
 /* A plot's front edge turned off its street by more than 5 degrees is cut on the slant. */
 const SLANT_COS=Det.cos(5*Math.PI/180);
 
+// Leave a court open to the rear between two wings. Start from a real
+// back wall, so the recess never cuts a party wall or the street front.
+function rearCourt(ring,middle,v,want){
+ let edge=-1,best=0;
+ for(let k=0;k<ring.length;k++){
+  const a=ring[k],b=ring[(k+1)%ring.length];
+  const score=Math.min(dot(sub(a,middle),v),dot(sub(b,middle),v))*dist(a,b);
+  if(score>best){best=score;edge=k;}
+ }
+ if(edge<0)return null;
+ const a=ring[edge],b=ring[(edge+1)%ring.length],length=dist(a,b);
+ if(length<7)return null;
+ // The open part is a trapezium within the triangle to the centroid.
+ const fraction=Math.min(.58,want/area([a,b,middle])/.84);
+ if(fraction*length<2)return null;
+ const p=lerp(a,b,(1-fraction)/2),q=lerp(b,a,(1-fraction)/2);
+ const wing=ring.slice();
+ wing.splice(edge+1,0,p,lerp(p,middle,.6),lerp(q,middle,.6),q);
+ return wing;
+}
+
+// Roof planes are rectangles, even when the party walls taper. Trim
+// each range to the room common to all its sections. On a closed court
+// reserve the full span of the opening between the two side roofs.
+function rowRoofs(ring,hole,middle,u,v){
+ const ranges=[];
+ const span=(path,axis)=>{
+  let lo=Infinity,hi=-Infinity;
+  for(const p of path){
+   const d=dot(p,axis)-dot(middle,axis);
+   lo=Math.min(lo,d);hi=Math.max(hi,d);
+  }
+  return [lo,hi];
+ };
+ const [near,far]=span(ring,v);
+ function range(start,end,left=-Infinity,right=Infinity){
+  if(end-start<1.4)return;
+  const across=roomFor(ring,middle,u,v,start,end,0);
+  if(!across)return;
+  const lo=Math.max(left,across[0]),hi=Math.min(right,across[1]);
+  if(hi-lo<1.4)return;
+  const x=(lo+hi)/2,y=(start+end)/2;
+  ranges.push({cx:middle[0]+x*u[0]+y*v[0],cy:middle[1]+x*u[1]+y*v[1],w:hi-lo,d:end-start});
+ }
+ if(hole){
+  const [a,b]=span(hole,v),[x,y]=span(hole,u);
+  range(near,a);range(b,far);
+  range(a,b,-Infinity,x);range(a,b,y);
+ }else if(far-near>15){
+  range(near,0);range(0,far);
+ }else range(near,far);
+ // A triangular end plot can have no ridge spanning its entire depth.
+ if(!ranges.length&&!hole)range(near*.68,far*.68);
+ return ranges;
+}
+
+/* A row is built from the street inward. Keep the actual party walls,
+   even on trapezoidal plots. A rear wing can close on itself round an
+   open court. Its hole counts against the quota just as a yard does. */
+function rowHouse(lot,rng,options){
+ const front=lot.frontage,u=front?.dir||lot.rowAxis,c=centroid(lot.ring);
+ const v=[-u[1],u[0]];
+ if(front&&dot(sub(c,front.mid),v)<0){v[0]*=-1;v[1]*=-1;}
+ let from=Infinity,to=-Infinity;
+ for(const p of lot.ring){
+  const depth=dot(p,v);
+  from=Math.min(from,depth);to=Math.max(to,depth);
+ }
+ const depth=to-from,width=lot.area/depth;
+ if(depth<2.5||width<2.5)return null;
+ const rich=['estate','manor','gentry','civic','guild'].includes(lot.ward);
+ const regular=convex(lot.ring),room=regular&&lot.area>=110&&width>6&&depth>7;
+ const court=options.forms&&room&&(rich||options.medina&&rng()<.65);
+ const wings=!court&&room&&width>11&&depth<width*1.5&&rng()<.45&&lot.ward!=='suburb';
+ // Deep plots can fit a second, separately roofed house across a
+ // service yard. Keep single-owner burgages clear for coaching inns.
+ const back=options.backhouses&&room&&!court&&!wings&&depth>21&&lot.builtShare>.58&&lot.builtShare<.88;
+ const yard=1-lot.builtShare;
+ const hollow=court?Math.min(.29,yard*.85):0;
+ const recess=back?2/depth:wings?Math.min(.08,yard*.42):0;
+ // Detached suburban houses leave garden on all four sides.
+ const inset=lot.ward==='suburb'?.8:.997;
+ const share=Math.min(.999,lot.builtShare/(1-hollow)/(inset*inset)+recess);
+ let ring=lot.ring;
+ // Solve depth against area, not the bounding rectangle. Most street
+ // plots are nearly rectangular and converge on the first cut.
+ let a=0,b=1,lo=from,hi=to;
+ for(let pass=0;pass<3;pass++){
+  const d=lo+(hi-lo)*(share-a)/(b-a);
+  const slice=clipByLine(lot.ring,{p:[d*v[0],d*v[1]],n:v})[1];
+  if(!slice)return null;
+  if(!regular&&slice.filter(p=>Math.abs(dot(p,v)-d)<1e-7).length>2)return null;
+  ring=slice;
+  const fraction=area(slice)/lot.area;
+  if(Math.abs(fraction-share)<.006)break;
+  if(fraction<share){lo=d;a=fraction;}else{hi=d;b=fraction;}
+ }
+ const middle=centroid(ring);
+ if(!pointInRing(middle,ring))return null;
+ // Pull party walls a few centimetres apart before the Float32 pack.
+ const scale=k=>ring.map(p=>lerp(middle,p,k));
+ if(!convex(ring)&&!fitsWithin(scale(inset),lot.ring))return null;
+ const hole=court?scale(Math.sqrt(hollow)):null;
+ ring=scale(inset);
+ const wing=wings&&rearCourt(ring,middle,v,lot.area*recess);
+ // A tiny clipped corner or a pencil-thin strip reads as a shard
+ // in settlement outlines. Fit a conventional range on those plots.
+ if(!options.backhouses&&aspect(ring)>3.25)return null;
+ if(wing&&(options.backhouses||aspect(wing)<=3.25))ring=wing;
+ const angle=Det.atan2(u[1],u[0]);
+ if(back){
+  const mid=dot(middle,v);
+  const face=clipByLine(ring,{p:v.map(x=>x*(mid+1)),n:v})[1];
+  const rear=clipByLine(ring,{p:v.map(x=>x*(mid+3)),n:v})[0];
+  if(face&&rear&&area(rear)>=25){
+   const house=(ring,frontage)=>({ring,ranges:rowRoofs(ring,null,centroid(ring),u,v),angle,
+    roof:'gable',form:'rect',ward:lot.ward,lot:lot.id,area:area(ring),frontage});
+   return [house(face,!!front),house(rear,false)];
+  }
+ }
+ const ranges=rowRoofs(ring,hole,middle,u,v);
+ const roof=court&&options.flatCourtyard?'flat':rich?'hip':'gable';
+ return {ring,...(hole?{hole}:{}),ranges,angle,roof,form:court?'courtyard':ring===wing?'U':'rect',ward:lot.ward,
+  lot:lot.id,area:area(ring)-(hole?area(hole):0),frontage:!!front};
+}
+
 export function buildingsFor(lots,streams,options={}){
  const out=[];
  const table=options.wards||WARDS;
+ const urban=!options.backhouses&&lots.some(lot=>lot.builtShare);
+ // The coordinate hash can coincide for plots opposite one another
+ // across the origin. Resolve before fitting, or a house can end up
+ // pointing at the other side of town on the encoded sheet.
+ if(urban||options.backhouses){
+  const seen=new Set();
+  for(const lot of lots){
+   while(seen.has(lot.id))lot.id=(lot.id+1)>>>0;
+   seen.add(lot.id);
+  }
+ }
  const frontLines=new Map();
  for(const lot of lots){
   if(lot.church){
@@ -319,6 +456,10 @@ export function buildingsFor(lots,streams,options={}){
   const ward=lot.burgage?BURGAGE:table[lot.ward]||table.residential;
   if(!ward.coverage||!ward.forms||!ward.forms.length)continue;
   const rng=streams.streamFor('building.fit',lot.id);
+  if(lot.builtShare){
+   const row=rowHouse(lot,rng,options);
+   if(row){if(Array.isArray(row))out.push(...row);else out.push(row);continue;}
+  }
   const front=lot.frontage;
   let u,v,origin,fit,forward=0;
   const maxDepth=Math.sqrt(lot.area)*2.4;
@@ -451,7 +592,7 @@ export function buildingsFor(lots,streams,options={}){
   // A millimetre-scale gap at the party walls of a terrace: opt-in forms (courtyards,
   // wings) can leave a sliver where two neighbours' strips meet, and a town's buildings
   // must not overlap even by a finger's width. The change is invisible at map scale.
-  if(options.forms){
+  if(options.forms||urban){
    const c=centroid(built.ring),k=.997;
    built={...built,ring:built.ring.map(p=>[c[0]+(p[0]-c[0])*k,c[1]+(p[1]-c[1])*k]),
     hole:built.hole?.map(p=>[c[0]+(p[0]-c[0])*k,c[1]+(p[1]-c[1])*k])};
@@ -467,7 +608,7 @@ export function buildingsFor(lots,streams,options={}){
  }
  // An opt-in form can touch a neighbour's party wall, but its interior must not stand
  // on another building. Drop the later of a clashing pair; the lot stays open.
- if(options.forms){
+ if(options.forms||urban){
   return keepSeparateBuildings(out,ringsOverlap);
  }
  return out;

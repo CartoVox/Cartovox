@@ -70,9 +70,10 @@ out({middle:geom.pointInRing([0,0],grown),inland:geom.pointInRing([280,0],grown)
 # Mainland towns are planned exactly as before the fix: the plan and every chunk, hashed.
 # (Measured at 53659b72b with and without it; refresh only for a deliberate engine change.
 # drawn-coast re-pinned for CS-2 (1.2.1): a town on drawn ground now has its roads out.)
+# CS-6 D2: the 8k coast now has full-density terraces. Both 3k pins hold.
 MAINLAND = {
     'plain': (3000, 42, '{}', 'null', 'f357b2ecdcf3dcaa'),
-    'coast': (8000, 3, "{waterSystem:{version:1,basis:'authored',surface:'coast',bearingDeg:90}}", 'null', 'a9e225be617a6ab5'),
+    'coast': (8000, 3, "{waterSystem:{version:1,basis:'authored',surface:'coast',bearingDeg:90}}", 'null', 'd494c3cf7f204157'),
     'drawn-coast': (3000, 42, '{}', "[{id:'t1',op:'water',kind:'sea',polygon:[[300,-3000],[3000,-3000],[3000,3000],[300,3000]]}]",
                     'ea67082e69d81c3f'),
 }

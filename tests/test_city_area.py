@@ -14,9 +14,11 @@ def test_ordinary_plans_and_encoded_districts_keep_their_pre_area_fingerprints()
     # The 60,000 city re-pinned for CB2: its footprint now grows era by era from a nucleus
     # (cartovox-city-growth-sim.js). The village re-pinned for CN-1/CS-2 (1.2.1): its roads
     # out now run on along its street's line to the sheet's edge.
+    # CS-6 D2 re-pins only the river city. Its old town now has street rows,
+    # rear courts and backhouses in place of scattered detached houses.
     old = {
         'village-150': '6ecdfcebbfe0053345e4e36bd96753b72360a5459f0bfc125c95fcdc8aa3993c',
-        'city-60000-river': 'a1d3d65b6645e1956f65aeba2b2609ac1077b042a3403795dd169e3df07445ce',
+        'city-60000-river': '0bb9c1482826da940b7b723b8059c33c5cc10155695f038fc2becbebf5bfa79b',
     }
     if not NODE:
         pytest.skip('Node is required for the city engine tests')

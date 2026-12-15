@@ -19,7 +19,7 @@ import {simplifyLine,simplifyRing,traceLoops,loopArea} from './cartovox-city-foo
 import {planSeed,chooseArchetype} from './cartovox-settlement-plan.js';
 import {fieldFromDocument,townSheet} from './cartovox-city-terrain.js';
 import {buildStreetGraph,pruneToCore,dropEnclosed,keepEdges,CLASS} from './cartovox-settlement-graph.js';
-import {densifyBlocks,buildBlocks,assignWards,tunedWards,tradeQuarters} from './cartovox-settlement-blocks.js';
+import {CORE_COVERAGE,densifyBlocks,buildBlocks,assignWards,tunedWards,tradeQuarters} from './cartovox-settlement-blocks.js';
 import {subdivideBlock} from './cartovox-settlement-lots.js';
 import {buildingsFor,ringsOverlap,keepSeparateBuildings} from './cartovox-settlement-buildings.js';
 import {isWetFace} from './cartovox-settlement-site.js';
@@ -982,8 +982,8 @@ function townSprings(town,props,{wet,height,count,streets}){
 /* Whether a spring may rise at a point: clear of houses by 4 m and of streets by 3 m past
    their kerbs, and in no block but an open one (a green, a park, a garden, a market), or
    with `yards` in any block's yard. */
-function springGround(town,streets,{yards=false}={}){
- return p=>!town.buildings.some(b=>pointInRing(p,b.ring)||b.ring.some((q,i)=>distToSegment(p,q,b.ring[(i+1)%b.ring.length])<4))
+function springGround(town,streets,{yards=false,clearance=4}={}){
+ return p=>!town.buildings.some(b=>pointInRing(p,b.ring)||b.ring.some((q,i)=>distToSegment(p,q,b.ring[(i+1)%b.ring.length])<clearance))
   &&streets.every(s=>s.points.every((q,i)=>!i||distToSegment(p,s.points[i-1],q)>(s.width||4)/2+3))
   &&(yards||!town.blocks.some(b=>!['green','park','garden','market'].includes(b.ward)&&pointInRing(p,b.ring)));
 }
@@ -993,9 +993,9 @@ function springGround(town,streets,{yards=false}={}){
    (a quarter built wall to wall) in the nearest yard. */
 function districtSprings(town,points,{wet,streets,boundary}){
  const out=[];
- const nearest=([x,y],clearOf)=>{
-  for(let r=0;r<=60;r+=4){
-   const n=r?Math.ceil(2*Math.PI*r/4):1;
+ const nearest=([x,y],clearOf,step=4)=>{
+  for(let r=0;r<=60;r+=step){
+   const n=r?Math.ceil(2*Math.PI*r/step):1;
    for(let k=0;k<n;k++){
     const p=[Math.round((x+r*Det.cos(2*Math.PI*k/n))*100)/100,Math.round((y+r*Det.sin(2*Math.PI*k/n))*100)/100];
     if(pointInRing(p,boundary)&&!wet(p)&&clearOf(p))return p;
@@ -1005,7 +1005,10 @@ function districtSprings(town,points,{wet,streets,boundary}){
  };
  const open=springGround(town,streets),yard=springGround(town,streets,{yards:true});
  for(const point of points){
-  const at=nearest(point,open)||nearest(point,yard);
+  // A walled yard may be only a little wider than the spring's
+  // five-metre basin. Look between grid samples before giving up.
+  const at=nearest(point,open)||nearest(point,yard)||
+   nearest(point,springGround(town,streets,{yards:true,clearance:2.6}),1);
   if(at)out.push({at,kind:'spring',size:5});
  }
  return out;
@@ -1474,7 +1477,34 @@ const LOW_RISE=new Set(['suburb','farm','park','square','green','cemetery']);
     or three floors, and only a city above 30,000 people builds higher. */
 export function townStoreys(population){return population<3000?2:population<12000?3:population<30000?4:Infinity;}
 /* How built-up a district's blocks are, by era: the old town roofed over, the suburbs open. */
-const DENSE_BY_ERA=[1,.9,.7,.45,.35];
+const DENSE_BY_ERA=[1,.94,.78,.5,.35];
+
+// The core's quota includes its squares, gardens and churchyards. Keep
+// those open, sharing their shortfall between the built streets.
+function blockTargets(blocks,wards,spec,dense){
+ if(!dense||spec.shanty)return;
+ const medina=spec.recipe?.cityStyle==='walled-medina';
+ const core=spec.type==='old-town'||medina&&['temple','civic','residential','wealthy'].includes(spec.type);
+ const scale=spec.recipe?.cityStyle?1:Math.min(1.5,spec.recipe?.townPlan?.coverage??1);
+ let total=0,buildable=0;
+ for(const b of blocks){
+  total+=b.area;
+  const ward=wards[b.ward];
+  if(b.fringe||!ward?.lot||b.ward==='temple'||b.ward==='farm'||b.ward==='toft')continue;
+  if(core)buildable+=b.area;
+  else if(ward.block)b.builtTarget=ward.block*scale*(b.ward==='suburb'?1:.8+.2*dense);
+ }
+ if(!buildable)return;
+ const quota=CORE_COVERAGE[medina?'medina':'old-town']*scale;
+ // Allow for tapering plots, gaps between party walls, and plots
+ // removed later at a square, water edge or citadel.
+ const target=Math.min(.975,quota*total/buildable+(medina?.065:.045));
+ for(const b of blocks){
+  if(b.fringe||!wards[b.ward]?.lot||b.ward==='temple'||b.ward==='farm'||b.ward==='toft')continue;
+  const rich=['estate','manor','gentry'].includes(b.ward);
+  b.builtTarget=target-(rich?(medina?.04:.1):0);
+ }
+}
 /* A district's ward mix, by type: [ward, share] picked per block by its hash. Types left
    out use the town planner's own ward assignment. */
 const WARD_MIX={
@@ -1941,9 +1971,10 @@ function fillBounded(spec){
   }
  }
  const dense=open?0:spec.type==='suburb'||spec.type==='farm'?.2:DENSE_BY_ERA[Math.min(DENSE_BY_ERA.length-1,spec.era??0)];
- const lots=blocks.flatMap(b=>b.fringe?[]:subdivideBlock(b,s,{wards,dense}));
+ blockTargets(blocks,wards,spec,dense);
+ const lots=blocks.flatMap(b=>b.fringe?[]:subdivideBlock(b,s,{wards,dense,bounded:true}));
  const population=spec.recipe?.settlement?.population||spec.people||1000;
- let buildings=buildingsFor(lots,s,{wards,churchLength:Math.max(18,Math.min(105,12+.85*Math.sqrt(Math.min(population,200000)))),
+ let buildings=buildingsFor(lots,s,{wards,backhouses:true,churchLength:Math.max(18,Math.min(105,12+.85*Math.sqrt(Math.min(population,200000)))),
   forms:!spec.shanty&&!!spec.recipe?.settlement?.buildingForms,medina:spec.recipe?.cityStyle==='walled-medina',flatCourtyard:!!spec.recipe?.settlement?.flatRoofs});
  // A changed form can leave a sliver across a neighbour's party wall: keep the first
  // footprint and leave the later plot's ground open rather than overlap it.
