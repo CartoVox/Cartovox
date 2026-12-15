@@ -170,3 +170,58 @@ def test_finite_cells_cannot_overflow_the_global_water_budget():
     terminal = StorageGeometry(grid, np.zeros((3, 6)), np.ones((3, 6), bool))
     with pytest.raises(ValueError, match='Initial standing water exceeds finite storage volume'):
         terminal.fill(np.zeros((3, 6)), initial_depth_m=np.full((3, 6), 1e308))
+
+
+def test_flat_plateau_overflow_enters_reached_hollow_not_farther_component_contact():
+    """LK-B1 regression: Bratsk-like flat plateau bordering an already-merged
+    hollow and a farther downstream outlet (both in external component 0)."""
+    grid = Grid(16, 12, 100.); grid.cell_area_km2[:] = 1e-6
+    z = np.full((12, 16), -10.); land = np.zeros(z.shape, bool)
+    land[1:11, 2:14] = True; z[land] = 600.
+    # Northern outlet to sea (row 1..2, col 6) -> downstream lake (3, 6) at 230 m
+    z[1, 6] = 290.; z[2, 6] = 291.; z[3, 6] = 230.
+    # Sill at 431.00 m connecting upper hollow (5, 7) to downstream lake (3, 6)
+    z[4, 6] = 431.0; z[4, 7] = 431.0
+    # Upper hollow (3 cells at 389 m), spills at 431.00 m into downstream lake
+    z[5, 7] = 389.; z[5, 8] = 389.; z[6, 7] = 389.
+    # Flat reservoir plateau at 431.05 m touching BOTH (4, 6) [smaller flat idx!]
+    # and the upper hollow (5, 8)/(6, 7), leading south to the lower hollow (9, 8)
+    for cell in ((5, 6), (6, 8), (7, 8), (8, 8)):
+        z[cell] = 431.05
+    z[9, 8] = 389.  # lower hollow fed by upstream river
+    geometry = StorageGeometry(grid, z, land)
+    # Pour water ONLY into the lower hollow (9, 8): enough to fill (9, 8)
+    # (capacity 42.05) and fill part of the upper hollow (5, 7)/(5, 8)/(6, 7).
+    result = pulse(geometry, 100., (9, 8), record_spills=True)
+    # Upper hollow MUST receive the overflow and fill (previously skipped straight
+    # to (4, 6) -> downstream lake (3, 6), leaving upper hollow completely dry).
+    assert result.depth_m[5, 7] > 15.
+    assert result.depth_m[5, 8] > 15.
+    assert result.depth_m[6, 7] > 15.
+    assert result.depth_m[3, 6] == 0.
+    for event in result.spills:
+        validate_spill_transfer(geometry, event)
+
+
+def test_plateau_overflow_into_parent_pool_reaches_nearer_child_hollow():
+    """Overflow into an already-merged parent pool must enter the child hollow
+    it reaches first, even when another child has a smaller flat cell index."""
+    grid = Grid(16, 12, 100.); grid.cell_area_km2[:] = 1e-6
+    z = np.full((12, 16), -10.); land = np.zeros(z.shape, bool)
+    land[1:11, 2:14] = True; z[land] = 100.
+    # Parent pool: two children at z=10 joined at z=20, rim above 40 everywhere.
+    z[3, 6] = 10.   # north child (smaller flat cell index)
+    z[4, 6] = 20.   # internal saddle joining the two children
+    z[5, 6] = 10.   # south child (larger flat cell index)
+    # Flat saddle plateau at z=30 touching north child at (3, 7) and south child
+    # at (5, 7), extending south to an upper hollow at (8, 7).
+    for r in (3, 4, 5, 6, 7):
+        z[r, 7] = 30.
+    z[8, 7] = 15.   # upper hollow (capacity 15 m3)
+    geometry = StorageGeometry(grid, z, land)
+    result = pulse(geometry, 20., (8, 7), record_spills=True)
+    # 5 m3 overflow from (8, 7) must land in the south child (5, 6), NOT north (3, 6).
+    assert result.depth_m[5, 6] == pytest.approx(5.)
+    assert result.depth_m[3, 6] == 0.
+    for event in result.spills:
+        validate_spill_transfer(geometry, event)

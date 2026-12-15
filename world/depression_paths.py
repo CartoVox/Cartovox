@@ -72,6 +72,76 @@ def _saddle_contacts(node, junction, land, z, adjacent):
         yield tuple(reversed(crest)), inside
 
 
+def _plateau_contacts(geometry, node, junction):
+    """Walk the equal-height saddle to each distinct lower basin it borders.
+
+    ``junction.contacts`` keeps only one edge per union-find component at the
+    height sweep's merge, which discards contacts to other child hollows of an
+    already-merged parent pool or external drainage. Scanning every lower edge
+    off the connected saddle plateau up to the recorded contacts' reach lets
+    overflow drop into the child hollow it actually reaches and descends into.
+    """
+    hierarchy = geometry.hierarchy
+    nodes = hierarchy.nodes
+    owner = hierarchy.owner.ravel()
+    land = geometry.land.ravel()
+    z = geometry.elevation.ravel()
+    heads = geometry.surface_heads.ravel()
+    adjacent = geometry.adjacent
+    receiver = geometry.flow.receiver.ravel()
+    terminal = geometry.terminal
+    level = junction.level_m
+    node_id = node.id
+
+    def in_node(cell):
+        cur = int(owner[cell])
+        while cur > 0 and cur != node_id:
+            cur = nodes[cur - 1].parent
+        return cur == node_id
+
+    recorded = [(inside, plateau) for other, inside, plateau in junction.contacts
+                if other != node_id]
+    wanted = {plateau for _, plateau in recorded}
+    distance = {node.spill_to: 0}
+    predecessor = {}
+    queue = [node.spill_to]
+    max_dist = None
+    best = {}
+
+    for cell in queue:
+        dist = distance[cell]
+        if max_dist is None and wanted <= distance.keys():
+            max_dist = max(distance[p] for p in wanted)
+        if max_dist is not None and dist > max_dist:
+            break
+        recv = int(receiver[cell])
+        for other in adjacent[:, cell]:
+            other = int(other)
+            if land[other] and z[other] == level:
+                if other not in distance and (max_dist is None or dist < max_dist):
+                    distance[other] = dist + 1
+                    predecessor[other] = cell
+                    queue.append(other)
+            elif (not land[other] and heads[other] <= level) or (
+                    land[other] and z[other] < level and not in_node(other)):
+                term = int(terminal[other])
+                if land[term] and in_node(term):
+                    continue
+                dest = int(owner[term]) if land[term] else 0
+                rank = (dist, 0 if recv == other else 1, other, cell)
+                prev = best.get(dest)
+                if prev is None or rank < prev[0]:
+                    best[dest] = (rank, other, cell)
+
+    if not wanted <= distance.keys():
+        raise ValueError('Spill contacts must share a connected saddle plateau')
+    for _rank, inside, plateau in sorted(best.values(), key=lambda item: item[0]):
+        crest = [plateau]
+        while crest[-1] != node.spill_to:
+            crest.append(predecessor[crest[-1]])
+        yield tuple(reversed(crest)), inside
+
+
 def spill_paths(geometry, node_id):
     """Nearest contacts across a connected saddle, then actual native drainage."""
     hierarchy = geometry.hierarchy
@@ -102,8 +172,7 @@ def spill_paths(geometry, node_id):
         saddles = outfalls[node_id]
     else:
         saddles = [((node.spill_from, *crest, inside), len(crest))
-                   for crest, inside in _saddle_contacts(node, junction, geometry.land.ravel(),
-                                                        z, geometry.adjacent)]
+                   for crest, inside in _plateau_contacts(geometry, node, junction)]
     for saddle, crest_end in saddles:
         cells = list(saddle)
         while receiver[cells[-1]] >= 0:

@@ -112,15 +112,27 @@ def test_merged_receiver_above_source_saddle_requires_backwater_model():
 
 
 def test_full_zero_height_join_records_exact_topological_head():
-    rng=np.random.default_rng(56);grid=Grid(12,7,100.)
-    z=rng.integers(0,12,(7,12)).astype(float)
-    land=rng.random(z.shape)>.1;z[~land]=-1.
-    g=StorageGeometry(grid,z,land);area=grid.cell_area_km2*1e6
-    initial=g.fill(np.where(land,rng.random(z.shape)*area*2.,0.))
-    source=np.where(land,rng.random(z.shape)*area*3.,0.)
+    # Two lower bowls (floors 1 m) join across (2, 4) at 3 m, and a separate
+    # saddle at (1, 5) = 3 m opens that merged pool to the sea at the same
+    # height, so the parent has birth_m == spill_m == 3 m. An upper bowl
+    # (floor 2 m, saddle 5 m) spills directly into that full zero-height join.
+    # (Previously relied on rng(56) where a node detoured past an adjacent sea
+    # cell to reach a zero-height join; LK-B1 fixed that detour.)
+    grid=Grid(16,8,100.);grid.cell_area_km2[:]=1e-6
+    z=np.full((8,16),-10.);land=np.zeros(z.shape,bool)
+    land[1:7,2:14]=True;z[land]=10.
+    z[2,3]=1.;z[2,5]=1.;z[2,4]=3.             # two bowls joining at 3 m (visited before row 3/col 6)
+    z[3,5]=1.;z[4,5]=1.;z[5,5]=1.;z[6,5]=3.   # separate saddle at (6, 5) = 3 m to southern sea
+    z[4,3]=2.;z[3,3]=5.                       # upper bowl spilling over 5 m saddle into (2, 3)
+    g=StorageGeometry(grid,z,land)
+    joined=[n for n in g.hierarchy.nodes if n.children and n.birth_m==n.spill_m==3.]
+    assert len(joined)==1
+    pool_id=joined[0].id
+    initial_src=np.zeros(z.shape);initial_src[2,3]=2.;initial_src[2,5]=8.
+    initial=g.fill(initial_src)
+    source=np.zeros(z.shape);source[4,3]=10.
     traced=g.fill(source,initial_depth_m=initial.depth_m,record_spills=True)
-    channels=[e.channel_at_start for e in traced.spills if e.channel_at_start.receiving_pool==8]
+    channels=[e.channel_at_start for e in traced.spills if e.channel_at_start.receiving_pool==pool_id]
     assert channels and channels[0].receiving_head_m==3.
-    assert g.hierarchy.nodes[7].birth_m==g.hierarchy.nodes[7].spill_m==3.
     quiet=g.fill(source,initial_depth_m=initial.depth_m)
     np.testing.assert_array_equal(traced.depth_m,quiet.depth_m)

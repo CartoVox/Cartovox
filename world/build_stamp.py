@@ -77,7 +77,7 @@ from .ui_text import Text
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 244
+GENERATOR_EPOCH = 245
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -682,6 +682,8 @@ GENERATOR_CHANGES = (
      "Rivers crossing flat valleys and wide floodplains wander in meanders, oxbows and braids rather than running straight; steep terrain keeps its courses."),
     (244, "CartoVox 1.2.1",
      "Lowland rivers on globe and disc floodplains carve and follow wider meandering valleys scaled to cell size, while steep terrain stays unchanged."),
+    (245, "CartoVox 1.2.1",
+     "Lake overflow across a flat saddle drops into the hollow it actually reaches and descends into rather than jumping to a farther contact of the same merged basin."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its
