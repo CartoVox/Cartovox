@@ -736,11 +736,13 @@ function blankSheet(recipe){
  * Before, a city whose ground was drawn with the Terrain tool went back to plain ground
  * when Generate city was pressed again.
  */
-export function planInput(doc,recipe,{site=null,terrain=null}={}){
+export function planInput(doc,recipe,{site=null,terrain=null,siteEdits=null}={}){
  if(isSketch(doc)&&!terrain)return sketchInput(doc,recipe);
  const input={version:1,recipe,name:recipe.settlement.name,site,terrain};
- const edits=drawnEdits(doc);
- if(!edits)return input;
+ // A town site (city-tools-sites.js) replaces the earlier site's edits and keeps the rest.
+ const drawn=drawnEdits(doc)||[];
+ const edits=siteEdits?[...siteEdits,...drawn.filter(e=>!String(e.id).startsWith('site.'))]:drawn;
+ if(!edits.length)return input;
  return {...input,terrain:terrain||blankSheet(recipe),intent:engineIntent({terrainEdits:edits})};
 }
 

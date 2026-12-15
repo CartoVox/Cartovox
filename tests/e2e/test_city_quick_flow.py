@@ -20,7 +20,12 @@ def test_site_size_look_draw_a_town_in_three_clicks(atlas_page):
     assert quick.evaluate('e=>e.scrollWidth<=e.clientWidth+1 && e.scrollHeight<=e.clientHeight+1')
     assert not scan(page), format_rows(scan(page))
     start = monotonic()
-    quick.locator('[data-site=river]').click()
+    # The Ground step offers the town sites (cartovox-city-sites.js), not only the form's water.
+    assert quick.locator('[data-site]').count() == 22
+    expect(quick.locator('h2')).to_have_text('Stadt in 3 Schritten')
+    quick.locator('[data-site=fjord]').click()
+    expect(quick.locator('[data-site=fjord]')).to_have_attribute('aria-pressed', 'true')
+    expect(quick.locator('[data-site=none]')).to_have_attribute('aria-pressed', 'false')
     quick.locator('[data-people="8000"]').click()
     quick.locator('[data-palette=verdigris]').click()
     tiles_settled(page)
@@ -30,9 +35,12 @@ def test_site_size_look_draw_a_town_in_three_clicks(atlas_page):
     expect(quick).to_be_hidden()
     header = f'{BUILDER}.state.doc.header'
     first = page.evaluate(header)
-    assert first['recipe']['waterSystem']['surface'] == 'river'
+    # The fjord is the town's own editable ground, planned as a port and housing everyone.
+    site_edits = [e['id'] for e in first['intent']['terrainEdits'] if e['id'].startswith('site.')]
+    assert site_edits and all(e.startswith('site.fjord.') for e in site_edits), site_edits
+    assert 'waterSystem' not in first['recipe'] and first['recipe']['settlement']['port']
     assert first['population']['target'] == 8000
-    assert first['population']['placed'] > 0
+    assert first['population']['placed'] == 8000
     assert first['style']['palette'] == 'verdigris'
     assert page.evaluate(f'{BUILDER}.view.style') == 'verdigris'
     page.locator('#city-another').click()
@@ -40,11 +48,32 @@ def test_site_size_look_draw_a_town_in_three_clicks(atlas_page):
     tiles_settled(page)
     another = page.evaluate(header)
     assert another['style'] == first['style']
-    assert another['recipe']['waterSystem'] == first['recipe']['waterSystem']
+    # Another one lays the same site again from its new seed.
+    again = [e for e in another['intent']['terrainEdits'] if e['id'].startswith('site.')]
+    assert [e['id'] for e in again] == site_edits
+    assert again != [e for e in first['intent']['terrainEdits'] if e['id'].startswith('site.')]
     assert another['population']['target'] == 8000
     page.locator('#city-undo').click()
     page.wait_for_function(f'{header}.seed==={first["seed"]}')
     tiles_settled(page)
+
+
+@pytest.mark.viewports('desktop')
+def test_quick_town_site_gives_way_to_the_forms_water(atlas_page):
+    page = open_builder(atlas_page)
+    quick = page.locator('#city-quick')
+    quick.locator('[data-site=volcano]').click()
+    expect(page.locator('#city-water')).to_have_value('none')
+    # Water chosen in the settings is the author's: no town site is laid under it.
+    page.locator('#city-water').select_option('river')
+    expect(quick.locator('[aria-pressed=true][data-site]')).to_have_count(0)
+    quick.locator('[data-site=salt]').click()
+    expect(page.locator('#city-water')).to_have_value('salt')
+    quick.locator('[data-palette=verdigris]').click()
+    tiles_settled(page)
+    header = page.evaluate(f'{BUILDER}.state.doc.header')
+    assert not [e for e in header['intent'].get('terrainEdits', []) if e['id'].startswith('site.')]
+    assert header['recipe']['waterSystem']['surface'] == 'lake'
 
 
 @pytest.mark.viewports('desktop', 'minimum')

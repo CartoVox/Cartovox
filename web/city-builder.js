@@ -34,6 +34,7 @@ import {CityEditor,nextId,DISTRICT_TYPE,POPULATION_PRESETS,POPULATION_MAX,popula
  districtRing,fullIntent,cityStats,unusualDensity,siteExtentFor,plannedDistrictStats,districtTypeLabel,shortcutFor,ringArea,lineLength,isSketch,isCastleDoc,sketchCity,planInput,castleGround,drawnOnBlank,namesTable,widerGround,askBeforePlanning,pageMemoryGB,ASK_FROM_PEOPLE,
  terrainEditAt,movedTerrainEdit,WATER_OPS} from './city-editor.js';
 import {quickTown} from './city-quick.js';
+import {siteEditsFor,sitePort,siteOf} from './city-tools-sites.js';
 import {CITY_STYLES,CITY_STYLE_IDS} from './cartovox-city-styles.js';
 import {cityLayers} from './city-layers-panel.js';
 import {resolveEras} from './cartovox-city-footprint.js';
@@ -1054,7 +1055,7 @@ function memoryQuestion(population,{availableGB,deviceGB}){
 
 /* A city planned from a recipe: on a world's ground (site, terrain), on a sketch the
    author drew (its sheet and plan), or on open ground. `notice` is said after it. */
-async function generate(recipe,{site=null,terrain=null,from=null,notice=null,palette=null}={}){
+async function generate(recipe,{site=null,terrain=null,from=null,notice=null,palette=null,townSite=null}={}){
  // `from` is the open document whose drawn ground the new plan keeps (city-editor.js
  // planInput): a sketch with all that was drawn on it, a planned city its terrain edits.
  const sketch=isSketch(from)&&!terrain?from:null;
@@ -1068,7 +1069,15 @@ async function generate(recipe,{site=null,terrain=null,from=null,notice=null,pal
   status(t('Planning the city…'));
   const timer=setTimeout(()=>cancel(t('Planning took longer than two minutes, so it was stopped.')),DEADLINE_MS);
   try{
-   const input=planInput(from,recipe,{site,terrain});
+   // A quick town's site: laid as editable terrain the Terrain tool's Town site replaces.
+   let siteEdits=null;
+   if(townSite&&!terrain){
+    const prefs=settings.townSite??={id:townSite,seaSide:'south',roughness:.45,river:false};
+    prefs.id=townSite;
+    siteEdits=siteEditsFor(recipe,townSite,{seaSide:prefs.seaSide,roughness:prefs.roughness,river:prefs.river,sea:prefs.sea||'water'});
+    if(sitePort(townSite))recipe={...recipe,settlement:{...recipe.settlement,port:true}};
+   }
+   const input=planInput(from,recipe,{site,terrain,siteEdits});
    if(from?.header.style)input.style={...from.header.style};
    if(palette)input.style={...input.style,palette};
    const doc=await generateCity(input,{runner:poolRunner(engine),
@@ -1770,7 +1779,8 @@ settingsPanel.addEventListener('submit',async event=>{
  // whose ground they redrew with the Terrain tool.
  if(!fromWorld){
   if(node('city-kind').value==='castle'){generateCastle(recipeFromForm(),{from:editor.doc});return;}
-  generate(recipeFromForm(),{from:editor.doc,palette:event.submitter?.dataset.palette});
+  const palette=event.submitter?.dataset.palette;
+  generate(recipeFromForm(),{from:editor.doc,palette,townSite:palette?quick.site():null});
   return;
  }
  if(choosingPlaces&&node('city-place').value!==state.placeId){
@@ -1858,7 +1868,9 @@ node('city-another').addEventListener('click',()=>{
  // A new generated plan, with the previous one in the normal undo history.
  const roll=crypto.getRandomValues(new Uint32Array(1))[0]>>>1;
  const seed=roll===recipe.seed?(roll+1)&0x7fffffff:roll;
- generate({...recipe,seed},{palette:style.palette});
+ // The same site laid again from the new seed, with the rest of the drawn ground.
+ const townSite=siteOf(state.doc.header);
+ generate({...recipe,seed},{palette:style.palette,...(townSite?{from:state.doc,townSite}:{})});
 });
 node('city-tongue').addEventListener('change',()=>work(changeTongue));
 node('city-back').addEventListener('click',event=>{

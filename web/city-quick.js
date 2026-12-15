@@ -1,6 +1,14 @@
 /* The blank map and its settings edit the same form. A look submits that
    form once, with the selected palette on the submitter. */
 import {FEATURED_STYLES,styleFor} from './cartovox-city-art-styles.js';
+import {SITES} from './cartovox-city-sites.js';
+import {siteLabel} from './city-tools-sites.js';
+
+/* The quick sites: open ground and a salt flat are the form's own water; every other is
+   a town site (cartovox-city-sites.js) laid as editable terrain under the new town. */
+const QUICK_SITES=[{id:'none',water:'none',label:'Inland'},
+ ...SITES.filter(id=>id!=='plains').map(id=>({id,label:siteLabel(id)})),
+ {id:'salt',water:'salt',label:'Salt flat'}];
 
 function swatch(style){
  const canvas=document.createElement('canvas');
@@ -33,18 +41,24 @@ export function quickTown(node,t,showSettings){
   node('city-empty').hidden=true;
   sites.querySelector('[aria-pressed=true]').focus();
  };
+ let chosen=null,own=false;
  const mark=()=>{
-  for(const button of sites.children)button.setAttribute('aria-pressed',String(water.value===button.dataset.site));
+  for(const button of sites.children)button.setAttribute('aria-pressed',String(chosen?button.dataset.site===chosen:water.value===button.dataset.site));
  };
- for(const option of water.options){
+ for(const choice of QUICK_SITES){
   const button=document.createElement('button');
-  button.type='button';button.className='city-choice';button.dataset.site=option.value;
-  button.dataset.i18n=option.value==='none'?'Inland':option.dataset.i18n;
-  button.textContent=t(button.dataset.i18n);
-  button.onclick=()=>{water.value=option.value;water.dispatchEvent(new Event('change',{bubbles:true}));};
+  button.type='button';button.className='city-choice';button.dataset.site=choice.id;
+  button.dataset.i18n=choice.label;
+  button.textContent=t(choice.label);
+  button.onclick=()=>{
+   chosen=choice.water?null:choice.id;
+   water.value=choice.water||'none';
+   own=true;try{water.dispatchEvent(new Event('change',{bubbles:true}));}finally{own=false;}
+  };
   sites.append(button);
  }
- water.addEventListener('change',mark);
+ // The settings form's water is the author's own choice: a town site gives way to it.
+ water.addEventListener('change',()=>{if(!own)chosen=null;mark();});
  mark();
  for(const id of FEATURED_STYLES){
   const button=document.createElement('button'),label=document.createElement('span');
@@ -65,6 +79,8 @@ export function quickTown(node,t,showSettings){
 
  return {
   dismiss,
+  /** The town site the quick town is planned on, or null for the form's own water. */
+  site:()=>chosen,
   remember:header=>quickHeaders.add(header),
   update(state,busy){
    const blank=!state.doc&&!state.worldId&&node('city-kind').value==='city'&&!node('city-start-world').checked;

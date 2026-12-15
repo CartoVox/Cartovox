@@ -4,6 +4,7 @@
  */
 import {site,SITES} from './cartovox-city-sites.js';
 import {ui} from './city-tools-overlay.js';
+import {blankGround} from './city-editor.js';
 
 const labels={
  coast:'Coast',bay:'Bay',peninsula:'Peninsula',island:'Island',archipelago:'Archipelago',
@@ -13,6 +14,24 @@ const labels={
 };
 
 export function siteChoices(t){return SITES.map(id=>({id,label:t(labels[id])}));}
+export const siteLabel=id=>labels[id];
+/* The sites with a sea or lake shore: a town on one is planned as a port. */
+export const COASTAL_SITES=Object.freeze(['coast','bay','peninsula','island','archipelago','fjord','delta','cliff-top']);
+const WET_SITES=[...COASTAL_SITES,'lake','oasis'];
+export const sitePort=id=>WET_SITES.includes(id);
+
+/* The site edits a new town is planned on: its blank sheet's size and the recipe's seed,
+   so the quick town and "Apply site" afterwards lay the same ground. */
+export function siteEditsFor(recipe,id,options={}){
+ const {population,elevation=0,targetAreaKm2=null}=recipe.settlement;
+ const {cell_m:cellM,rows,cols}=blankGround(population,elevation,targetAreaKm2).meta;
+ return site(id,{...options,seed:recipe.seed,cellM,extentM:cellM*Math.min(cols,rows)}).terrainEdits;
+}
+/* The site a document's ground was laid from ('site.<id>.<n>' edit ids), or null. */
+export function siteOf(header){
+ const id=(header?.intent?.terrainEdits||[]).find(e=>e.id?.startsWith('site.'))?.id.split('.')[1];
+ return SITES.includes(id)?id:null;
+}
 
 export function siteCommand(header,id,options){
  const {cell_m:cellM,rows,cols}=header.terrain;
@@ -53,7 +72,7 @@ export function siteTools(ctx){
  river.title=t('Draw a river through the site as part of the same step.');
  const controls=document.createElement('div');controls.className='city-start';
  function update(){
-  const coastal=['coast','bay','peninsula','island','archipelago','fjord','delta','cliff-top'].includes(prefs.id);
+  const coastal=COASTAL_SITES.includes(prefs.id);
   side.hidden=material.hidden=!coastal;
   rough.hidden=!coastal&&!['lake','oasis'].includes(prefs.id);
   river.hidden=['river-crossing','river-island','confluence','delta'].includes(prefs.id);

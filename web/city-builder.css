@@ -316,4 +316,9 @@
  .city-purpose-key > span i { flex: none; width: .8em; height: .8em; }
  .city-purpose-key .city-field { grid-column: 1 / -1; display: grid; }
  .city-purpose-key select { width: 100%; min-width: 0; }
+ /* The quick town's three steps, numbered. */
+ .city-step {
+  display: inline-grid; place-items: center; min-width: 1.5em; height: 1.5em; border-radius: var(--r-pill);
+  border: 1px solid var(--line-strong); background: var(--bg-raised); font-size: var(--text-xs);
+ }
 }
