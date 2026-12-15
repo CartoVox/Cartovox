@@ -1712,6 +1712,14 @@ def post_generate(body: Body, context: Context,
     # world, beside whether this build was given the inputs it was drawn from.
     from world.candidate_promise import promise_record
     candidate = body.get("candidate")
+    shape = None
+    if body.get("candidate_shape") is not None:
+        from world.candidate_build import from_request
+        try:
+            shape = from_request(body, seed, preset, inputs_hash(inputs),
+                                 unsupported=terrain or foundation_history_id or discover_setup)
+        except (KeyError, TypeError, ValueError, OverflowError, RecursionError):
+            return JsonResponse(error_body(Text("The world or edits changed after review. Review again.")), 400)
     promise_extra = None
     if terrain is not None and isinstance(candidate, Mapping) \
             and candidate.get("variation_kind") == "import":
@@ -1777,7 +1785,7 @@ def post_generate(body: Body, context: Context,
         atlas=atlas, atlas_options=atlas_options, tier=tier,
         memory_profile=memory_profile,
         world_name=world_name, user_overrides=user_overrides,
-        world_brief=world_brief,
+        world_brief=world_brief, candidate_shape=shape,
         foundation_history_id=foundation_history_id,
         foundation_path=foundation_path,
         terrain_bytes=terrain["bytes"] if terrain else None,

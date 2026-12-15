@@ -9,7 +9,6 @@ from __future__ import annotations
 from collections import OrderedDict
 from dataclasses import dataclass
 import base64
-import hashlib
 import json
 import re
 import threading
@@ -94,7 +93,8 @@ def recipe(raw):
         tier = fit["base_tier"]
         fitted = (fit["width"], fit["height"])
     # Tier and memory affect the frame. They do not change which card this is.
-    source = hashlib.sha256(json.dumps([seed, choice, preset, stamp]).encode()).hexdigest()
+    from .candidate_build import source_id
+    source = source_id(seed, choice, preset, stamp)
     return source, GenerationSpec(
         world_id="", out_dir="", seed=seed, preset=preset, atlas=atlas, atlas_options={},
         tier=tier, memory_profile=profile, fit_grid=fitted, world_name="",
@@ -246,7 +246,7 @@ def _request(body):
     view = _integer(body.get("view", 0))
     if not isinstance(session, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{8,64}", session):
         raise ValueError("session")
-    fields = {"open": {"recipe", "history"}, "read": {"source", "query"}, "close": set()}[action]
+    fields = {"open": {"recipe", "history", "rivers"}, "read": {"source", "query"}, "close": set()}[action]
     if body.keys() - (fields | {"session", "revision", "action", "view"}):
         raise ValueError("fields")
     token = session, revision
@@ -261,6 +261,10 @@ def _request(body):
         source, spec = recipe(body["recipe"])
         history = body.get("history")
         parsed = _history(history, source)
+        from .candidate_build import accept
+        if body.get("rivers") is not None and history is None:
+            raise ValueError("history")
+        accepted = accept(history, revision, body.get("rivers"))
     with _lock:
         prior = _revisions.get(session, -1)
         if revision < prior or (revision == prior and action == "open"):
@@ -294,6 +298,10 @@ def _request(body):
         try:
             current = _render(base or _prepare(source, spec), history, parsed)
             result = current.read({}, opening=True)
+            if accepted:
+                from .candidate_build import compile_lines
+                compile_lines(accepted.get("rivers"), current.base.grid, current.index)
+                result["candidate_shape"] = accepted
             with _lock:
                 check()
                 _views[token] = current

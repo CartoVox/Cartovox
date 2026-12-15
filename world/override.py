@@ -1814,7 +1814,11 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     settlement, road and realm edits -- so a rebuild that changes only those
     can start after it (:data:`world.stage_checkpoint.CIVILISATION_FIELDS`).
     """
+    from . import candidate_build
     point = prepare_terrain(ctx)
+    accepted = candidate_build.read(ctx.out_dir)
+    if accepted is not None:
+        candidate_build.apply(ctx, point, accepted)
     cfg, grid, step, out_dir = ctx.cfg, ctx.grid, ctx.step, ctx.out_dir
     elev, land, terrain_import = point.elev, point.land, point.terrain_import
     emit_preview = getattr(ctx, "emit_preview", None) or (lambda *_a, **_k: None)
@@ -1822,10 +1826,11 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     # water: the ground under each is graded toward the coast it reaches, and
     # a river guide's lakes are cut to their drawn extent (world/river_guide.py).
     # Ground the author asked for as supplied is not touched.
-    if terrain_import is not None:
+    lines = point.shape.lines if accepted is not None else []
+    if terrain_import is not None or lines:
         from . import river_guide
         from .terrain_import import ground_as_supplied
-        author_lines = river_guide.author_lines(ctx.overrides_data.get("feature_removals", []))
+        author_lines = lines or river_guide.author_lines(ctx.overrides_data.get("feature_removals", []))
         author_guide = river_guide.guide_from_recipe(out_dir)
         if (author_lines or author_guide) and not ground_as_supplied(cfg):
             graded, shaped = river_guide.shape_ground(
@@ -1876,6 +1881,9 @@ def apply_ground_edits(ctx, point):
     guide_built = not (terrain_import is not None and not (
         terrain_import.report.get("mapping", {}).get("mountain_guide") or {}).get("applied", True))
     region_terrain = _region_terrain(region_briefs, mountain_guide=guide_built)
+    if hasattr(point, "shape"):
+        from .candidate_build import digest
+        region_terrain = [n for n in region_terrain if digest(n) not in point.shape.consumed]
     if region_terrain:
         step(f"applying {len(region_terrain)} terrain change"
              f"{'' if len(region_terrain) == 1 else 's'} asked for by drawn "
@@ -1949,6 +1957,9 @@ def apply_ground_edits(ctx, point):
                 if sculpt_layer is not None:
                     sculpt_layer = np.where(lasso_scope, sculpt_layer, 0.0)
 
+    if hasattr(point, "shape"):
+        from .candidate_build import protect
+        wear_protection = protect(point, point.elev, elev, wear_protection)
     point.elev, point.land = elev, land
     point.region_briefs, point.nudges = region_briefs, nudges
     point.sculpt_layer, point.wear_protection, point.kept_ground = sculpt_layer, wear_protection, kept_ground
@@ -1968,6 +1979,7 @@ def _simulate_water(ctx, point):
     terrain_import, author_ground = point.terrain_import, point.author_ground
     coastal_erosion_report = point.coastal_erosion_report
     region_briefs, nudges = point.region_briefs, point.nudges
+    shape = getattr(point, "shape", None)
     sculpt_layer, wear_protection, kept_ground = point.sculpt_layer, point.wear_protection, point.kept_ground
 
     # 3. Climate Cascade
@@ -2044,6 +2056,8 @@ def _simulate_water(ctx, point):
         fjord_held = (np.ones(land.shape, dtype=bool) if terrain_import is not None
                       else None if sealed_ground is None
                       else np.asarray(sealed_ground, dtype=bool))
+        if shape is not None:
+            fjord_held = shape.mask if fjord_held is None else (fjord_held | shape.mask)
         glacial = Glaciation(
             grid, cfg, elev, land, clim, tectonics=tec,
             terrain_protection=wear_protection, held=fjord_held).run()
@@ -2063,6 +2077,8 @@ def _simulate_water(ctx, point):
     step("hydrology: depression filling, flow routing, rivers, erosion",
          phase="hydrology")
     feature_removals = overrides_data.get("feature_removals", [])
+    if shape is not None and shape.lines:
+        feature_removals = [*shape.lines, *feature_removals]
     from .lake_suggestions import is_fill
     has_authored_lakes = any(is_fill(op) for op in enabled_operations(feature_removals))
     from .region_briefs import delta_requests as _region_deltas
@@ -2452,7 +2468,9 @@ def _simulate_water(ctx, point):
         grid, cfg, elev, land, orbital_state=clim.orbital_state, lake=hyd.lake).run()
     from .built_islands import built_mask, clear_tidal_shore
     clear_tidal_shore(hyd.tides, built_mask(grid, nudges))
+    from .candidate_build import verify
     return _finish_ground(ctx, SimpleNamespace(
+        candidate_report=verify(shape, land),
         tec=tec, clim=clim, glacial=glacial, hyd=hyd, elev=elev, land=land,
         region_briefs=region_briefs, nudges=nudges, terrain_import=terrain_import,
         feature_removals=feature_removals, feature_edit_report=feature_edit_report,
@@ -2729,6 +2747,8 @@ def _finish_resources(ctx, cover):
                                if terrain_protection is not None else None),
         "geological_resources": resources.summary,
     }
+    if getattr(ground, "candidate_report", None):
+        published["candidate_shape"] = ground.candidate_report
     if coastal_erosion_report:
         published["coastal_erosion"] = coastal_erosion_report
     if delta_report:
@@ -3627,6 +3647,8 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     sim.landmass_id = landmass_labels(grid, land)
     stats["continent_bounds"] = continent_bounds(grid, sim.landmass_id, stats["landmasses"])
     stats["region_briefs"] = region_report
+    if published.get("candidate_shape"):
+        stats["candidate_shape"] = published["candidate_shape"]
     if built_places:
         stats["built_islands"] = _built.summary_rows(built_places, named.get("built") or {})
     stats["climate_coupling"] = published["climate_coupling"]

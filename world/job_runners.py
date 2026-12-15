@@ -64,6 +64,7 @@ class GenerationSpec:
     #: author's memory budget selected, after the tier's solver budgets are
     #: applied. The tier still names the resolution family it was built in.
     fit_grid: tuple[int, int] | None = None
+    candidate_shape: Mapping[str, Any] | None = None
 
 
 def kept_era_ice_age(cfg: PlanetConfig, foundation_path: str,
@@ -393,6 +394,9 @@ def _build_generation(handle: JobHandle, spec: GenerationSpec) -> None:
     if resolved_brief:
         save_world_brief(out_dir, resolved_brief)
         materialise_brief_ground(spec, resolved_brief, out_dir, handle.log)
+    if spec.candidate_shape:
+        from .candidate_build import install
+        install(out_dir, spec.candidate_shape)
     ensure_manifest(out_dir, world_id=world_id, seed=seed,
                     preset=preset_name,
                     name=spec.world_name or f"World {seed}",

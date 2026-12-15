@@ -1,0 +1,216 @@
+"""The accepted, native Shape revision between Create and the first terrain point."""
+from __future__ import annotations
+
+from copy import copy
+import hashlib
+import json
+from pathlib import Path
+import re
+from types import SimpleNamespace
+
+import numpy as np
+
+from .candidate_transforms import Conflict
+from .manifest import atomic_write_json
+from .progress import checkpoint
+
+FILE = "candidate_shape.json"
+
+
+def digest(value):
+    encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(encoded.encode()).hexdigest()
+
+
+def source_id(seed, choice, preset, stamp):
+    return hashlib.sha256(json.dumps([seed, choice, preset, stamp]).encode()).hexdigest()
+
+
+def _rivers(raw):
+    """An accepted RV2a layer is already in the edited geographic frame."""
+    if raw is None:
+        return None
+    if (not isinstance(raw, dict) or raw.keys() != {"schema_version", "revision", "rivers"}
+            or type(raw["schema_version"]) is not int or raw["schema_version"] != 1
+            or type(raw["revision"]) is not int or not 0 <= raw["revision"] < 2**53
+            or not isinstance(raw["rivers"], list) or len(raw["rivers"]) > 128):
+        raise ValueError("rivers")
+    if not raw["rivers"]:
+        return None
+    from . import candidate_rivers
+    ids = set()
+    for row in raw["rivers"]:
+        if (not isinstance(row, dict) or not isinstance(row.get("id"), str)
+                or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", row["id"]) or row["id"] in ids
+                or row.get("flags") or not isinstance(row.get("nodes"), list)
+                or not 2 <= len(row["nodes"]) <= 256):
+            raise ValueError("river")
+        ids.add(row["id"])
+        for node in row["nodes"]:
+            if (not isinstance(node, dict) or node.get("anchor", "geographic") not in ("geographic", "landmass")
+                    or (node.get("anchor") == "landmass" and not node.get("landmass_id"))
+                    or any(type(node.get(k)) not in (int, float) or abs(node[k]) > bound
+                           for k, bound in (("lon", 180), ("lat", 90)))):
+                raise ValueError("node")
+    return candidate_rivers.normalise_layer(raw)
+
+
+def accept(history, revision, rivers=None):
+    """Only called after the private preview has replayed this exact prefix."""
+    if not history:
+        return None
+    layer = _rivers(rivers)
+    if not history["operations"] and not layer:
+        return None
+    record = dict(history, revision=revision)
+    if layer:
+        record["rivers"] = layer
+    return dict(record, digest=digest(record))
+
+
+def validate(raw, *, source=None):
+    """Check the envelope and replay budget before the job allocates any ground."""
+    from .candidate_shape import MAX_BYTES, MAX_CELLS, _history, _integer
+    if not isinstance(raw, dict) or len(json.dumps(raw, allow_nan=False)) > MAX_BYTES:
+        raise ValueError("shape")
+    history = raw.copy()
+    signature = history.pop("digest")
+    revision = _integer(history.pop("revision"))
+    layer = history.pop("rivers", None)
+    identity, frame = history["source"], history["frame"]
+    if (not isinstance(identity, str) or not re.fullmatch("[0-9a-f]{64}", identity)
+            or (source is not None and source != identity)
+            or not isinstance(frame, dict) or frame.keys() != {
+                "version", "generator_epoch", "width", "height", "radius_km", "seam_shift_cells",
+                "shift_turns", "held", "reason", "ground_hash"}
+            or _integer(frame["width"], 1, 2880) * _integer(frame["height"], 1, 1440) > MAX_CELLS):
+        raise ValueError("source")
+    _integer(frame["version"], 1, 1)
+    _integer(frame["generator_epoch"], 1)
+    _integer(frame["seam_shift_cells"], 0, frame["width"] - 1)
+    if (type(frame["held"]) is not bool or not isinstance(frame["reason"], str)
+            or type(frame["radius_km"]) not in (float, int) or frame["radius_km"] <= 0
+            or frame["shift_turns"] != frame["seam_shift_cells"] / frame["width"]
+            or not isinstance(frame["ground_hash"], str)
+            or not re.fullmatch("[0-9a-f]{64}", frame["ground_hash"])):
+        raise ValueError("frame")
+    _history(history, identity)
+    record = accept(history, revision, layer)
+    if record is None or signature != record["digest"] or record != raw:
+        raise ValueError("digest")
+    return record
+
+
+def from_request(body, seed, preset, stamp, *, unsupported):
+    raw = body.get("candidate_shape")
+    if raw is None:
+        return None
+    card = body.get("candidate") or {}
+    if unsupported or not isinstance(card, dict) or card.get("seed", seed) != seed:
+        raise ValueError("candidate")
+    choice = card.get("choice_id", seed)
+    if type(choice) is not int or not 0 <= choice < 2**53:
+        raise ValueError("choice")
+    from .build_stamp import GENERATOR_EPOCH
+    record = validate(raw, source=source_id(seed, choice, preset, stamp))
+    if record["frame"]["generator_epoch"] != GENERATOR_EPOCH:
+        raise ValueError("epoch")
+    return record
+
+
+def install(folder, record):
+    """Save the accepted recipe in the job directory, never the preview cache."""
+    from .override import get_world_overrides
+    regions = get_world_overrides(folder).get("region_briefs", [])
+    atomic_write_json(str(Path(folder) / FILE), dict(shape=validate(record), regions=regions))
+
+
+def read(folder):
+    path = Path(folder) / FILE
+    if not path.exists():
+        return None
+    if path.is_symlink() or path.stat().st_size > 4 * 1024**2:
+        raise ValueError("shape")
+    data = json.loads(path.read_text(encoding="utf8"))
+    validate(data["shape"])
+    return data
+
+
+def compile_lines(layer, grid, index):
+    if not layer:
+        return []
+    from . import candidate_rivers
+    checked = candidate_rivers.review_outlets(layer, index.labels > 0)
+    for river in checked["rivers"]:
+        if river["flags"]:
+            raise Conflict("river_outlet")
+        for node in river["nodes"]:
+            if node["anchor"] == "landmass":
+                x = int((node["lon"] + 180) * grid.w / 360) % grid.w
+                y = int((90 - node["lat"]) * grid.h / 180)
+                if (index.hit(x, y) or {}).get("id") != node["landmass_id"]:
+                    raise Conflict("river_anchor")
+    return candidate_rivers.compile_to_river_lines(checked)
+
+
+def apply(ctx, point, data):
+    """Reconstruct the original preview ground before later author edits."""
+    from .candidate_ground import ground_frame
+    from .candidate_plates import transport
+    from .candidate_replay import replay_parsed
+    from .candidate_transforms import operations
+    from .candidate_selection import selection
+    from .override import apply_ground_edits
+    from .tectonics import has_no_sea
+
+    shape = data["shape"]
+    checkpoint()
+    initial = copy(ctx)
+    initial.overrides_data = dict(region_briefs=data["regions"])
+    initial.terrain_protection = initial.coast_lasso_scope = None
+    apply_ground_edits(initial, point)
+    actual = ground_frame(point)
+    # Rebuild records that a shift was reused. Its grid and roll are identical.
+    if any(actual[k] != v for k, v in shape["frame"].items() if k not in ("reason", "held")):
+        raise Conflict("frame")
+    grid, source = ctx.grid, shape["source"]
+    index = selection(grid, point.land, source)
+    parsed = operations(shape["operations"])
+    result = replay_parsed(grid, point.elev, index, source, parsed, dry=has_no_sea(ctx.cfg))
+    tec, decisions = transport(point.tec, point.land, result)
+    checkpoint()
+    changed = (result.elevation != point.elev) | (result.land != point.land)
+    # An author may trace over water already at the requested depth.
+    # Those cells are still part of the explicit connection.
+    from .candidate_coast import _core
+    for op in parsed:
+        if op.brush:
+            changed |= _core(grid, op.brush.points)
+    if result.origin is not None:
+        changed |= (result.origin < 0) | (result.motion != 0)
+    lines = compile_lines(shape.get("rivers"), grid, result.index)
+    point.tec, point.elev, point.land = tec, result.elevation, result.land
+    report = dict(digest=shape["digest"], revision=shape["revision"], operations=result.reports,
+                  plate_transport=decisions, rivers=len(lines), components=len(result.index.parts),
+                  ground_hash=ground_frame(point)["ground_hash"])
+    point.shape = SimpleNamespace(mask=changed, land=result.land, lines=lines, report=report,
+                                  consumed={digest(n) for n in point.nudges})
+
+
+def protect(point, before, elevation, protection):
+    from .coast_lasso import hold_mask
+    shape = point.shape
+    # A later deliberate Sculpt stroke supersedes the candidate at those cells.
+    shape.mask = shape.mask & (before == elevation)
+    return hold_mask(shape.mask.copy(), elevation, protection)
+
+
+def verify(shape, land):
+    if shape is None:
+        return None
+    lost = shape.mask & (shape.land != land)
+    if lost.any():
+        y, x = np.unravel_index(lost.argmax(), lost.shape)
+        raise Conflict(f"topology:{x},{y}")
+    return dict(shape.report, protected_cells=int(shape.mask.sum()), lost_cells=0,
+                final_land_hash=hashlib.sha256(np.asarray(land, dtype="u1").tobytes()).hexdigest())
