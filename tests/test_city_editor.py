@@ -239,7 +239,9 @@ def test_a_town_planned_whole_asks_its_tongue_to_name_its_quarters():
 const names=await import('./web/city-names.js');
 const labels=await import('./web/cartovox-city-labels.js');
 const tiles=await import('./web/cartovox-city-tiles.js');
-const town=await city.generateCity(inputFor(9000));
+// Pin the multi-quarter grid. Seed 42 now grows organically, with only
+// one special quarter, so it cannot prove that labels keep distinct names.
+const town=await city.generateCity(inputFor(9000,{layout:'grid'}));
 const asked=names.namedFeatures(town).filter(f=>f.kind==='district'&&f.id.includes(':block:'));
 // Named as the world would name them, the quarter labels carry those names.
 const table={version:1,names:Object.fromEntries(asked.map(f=>[f.id,'Q'+f.id.split(':').pop()])),locked:[]};
