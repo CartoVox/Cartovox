@@ -318,3 +318,31 @@ export async function runShape(name,population,{seed=42,runner}={}){
  const {metrics,failures}=checkCity(fixture,f,doc,{population});
  return {shape:name,population,ms,metrics,failures,diagnostics:doc.header.diagnostics};
 }
+
+/** Measure actual quick sites on the same editable sheet as the terrain tool.
+ * Shore counts wet/dry cell edges, excluding the frame edge and the slit
+ * which joins an island to the outer ring for storage. */
+export async function runSite(id,population,seed=42){
+ const {site}=await import('../../../web/cartovox-city-sites.js');
+ const {blankGround}=await import('../../../web/city-editor.js');
+ const {generateCity}=await import('../../../web/cartovox-city.js');
+ const terrain=blankGround(population);
+ const cellM=terrain.meta.cell_m,extentM=terrain.meta.cols*cellM;
+ const recipe={version:1,engine:'auto',seed,settlement:{name:id,population,temple:true,plaza:true}};
+ const start=performance.now();
+ const {terrainEdits}=site(id,{seed,extentM,cellM});
+ const ms=performance.now()-start;
+ const doc=await generateCity({version:1,recipe,intent:{terrainEdits},terrain});
+ const {buildings,segments}=readCity({centre:[0,0]},doc),field=doc.terrain;
+ const wet=field.waterGrid();
+ let shore=0;
+ for(let i=0;i<wet.length;i++){
+  if(i%field.cols&&(wet[i]<0)!==(wet[i-1]<0))shore++;
+  if(i>=field.cols&&(wet[i]<0)!==(wet[i-field.cols]<0))shore++;
+ }
+ const dry=buildings.filter(b=>!field.isWet(b.centre)).length;
+ const patterns={};
+ for(const d of doc.header.plan.districts)patterns[d.pattern]=(patterns[d.pattern]||0)+1;
+ return {id,population,ms:+ms.toFixed(3),patterns,...contourAlignment(field,segments),
+  shore_m:shore*cellM,buildings:buildings.length,on_land:dry,placed:doc.header.population.placed};
+}

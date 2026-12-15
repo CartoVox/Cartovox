@@ -53,6 +53,7 @@ export function cleanTerrainEdit(edit){
   case 'water':
    out.polygon=pointList(edit.polygon,3,t('Water'));
    out.kind=edit.kind??'lake';if(!STANDING.includes(out.kind))throw Error(t('Drawn standing water is sea, lake, pond or salt flat.'));
+   if(out.kind==='sea'&&['ice','lava'].includes(edit.sea))out.sea=edit.sea;
    if(edit.level_m!==undefined)out.level_m=finite(edit.level_m,-1000,3000,t('A water level'));
    break;
   case 'river':case 'canal':
@@ -443,7 +444,7 @@ export function applyTerrainEdits(field,edits){
     // stands a metre or two under its shore.
     const under=edit.kind==='salt'?0:edit.kind==='sea'?2:1;
     for(let i=0;i<inside.length;i++)if(inside[i])h[i]=edit.kind==='salt'?level:Math.min(h[i],level-under);
-    water.push({id,kind:edit.kind,source:'authored',polygon:edit.polygon,...(edit.kind==='sea'?{}:{level_m:level}),...(edit.name?{name:edit.name}:{})});
+    water.push({id,kind:edit.kind,source:'authored',polygon:edit.polygon,...(edit.sea?{sea:edit.sea}:{}),...(edit.kind==='sea'?{}:{level_m:level}),...(edit.name?{name:edit.name}:{})});
     break;
    }
    case 'fill':{

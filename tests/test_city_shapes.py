@@ -121,3 +121,28 @@ for(const population of [50,400,1500,3000])for(let seed=0;seed<200;seed++){
 }
 out({});
 """)
+
+
+def test_town_sites_are_repeatable_editable_sheets_with_a_dry_centre():
+    run("""
+const {site,SITES}=await import('./web/cartovox-city-sites.js');
+const {applyTerrainEdits}=await import('./web/cartovox-city-terrain-edit.js');
+const base=terrain.flatField({extent:[-1500,-1500,3000,3000],cellM:15});
+assert.equal(new Set(SITES).size,21);
+for(const id of SITES){
+ const options={seed:42,extentM:3000,cellM:15,sea:'lava'};
+ const edits=site(id,options).terrainEdits;
+ assert.deepEqual(site(id,options).terrainEdits,edits);
+ assert.equal(new Set(edits.map(e=>e.id)).size,edits.length);
+ const field=applyTerrainEdits(base,JSON.parse(JSON.stringify(edits)));
+ assert.ok(!field.isWet([0,0]),id);
+ for(const body of field.water)if(body.kind==='sea')assert.equal(body.sea,'lava');
+ assert.equal(base.water.length,0);
+ assert.equal(site(id,{river:true}).water.river,true);
+}
+const coast=options=>site('coast',options).terrainEdits[0].polygon;
+assert.notDeepEqual(coast({seed:8}),coast({seed:9}));
+assert.deepEqual(coast({seaSide:'east'}),coast({}).map(([x,y])=>[y,-x]));
+assert.notDeepEqual(coast({roughness:0}),coast({roughness:1}));
+out({});
+""")
