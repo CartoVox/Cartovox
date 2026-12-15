@@ -3834,8 +3834,15 @@
     // The desk owns its clipboard, so no OS clipboard permission is needed.
     // Keep a snapshot, not a reference to the live selection or the undo list.
     let clipboard = [], pasteCount = 0;
-    function deskCommand({detail: {command, args}}) {
+    function deskCommand(event) {
+      const {command, args} = event.detail;
       if (!studio.appearance || drag || transformDrag || stylePreview || drawing || roomDrag || referenceAlignment) return;
+      if (command === "select" || command === "editable") {
+        const item = objects().find(row => row.id === args[0]);
+        if (!item || !visible(item) || (command === "editable" && locked(item))) { event.preventDefault(); return; }
+        if (command === "select" && !selection.has(item.id)) { select(item.id); render(); }
+        return;
+      }
       if (command === 'paste') {
         if (!clipboard.length) return;
         if (objects().length + clipboard.length > MAX_OBJECTS) {

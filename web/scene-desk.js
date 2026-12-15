@@ -74,7 +74,13 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
     // A stock step chosen from the list or by − / + drops the in-between one.
     select.addEventListener('change', () => { if (stock.has(select.value)) choose(Number(select.value)); });
     const input = globalThis.CartoVoxSceneCanvas.attach(port, {select, zoomTo});
-    globalThis.CartoVoxCanvasDesk.editing(input, {rail: toolRail, overview: sceneOverview(node('render-object-canvas')), layers() {
+    globalThis.CartoVoxCanvasDesk.editing(input, {rail: toolRail, overview: sceneOverview(node('render-object-canvas')),
+    target({id}) {
+      const command = name => node("render-object-canvas").dispatchEvent(new CustomEvent("canvas-command",
+        {cancelable: true, detail: {command: name, args: [id]}}));
+      const editable = command("editable");
+      return {editable, rotatable: editable, select: () => command("select")};
+    }, layers() {
       const list = node('render-drawing-layer');
       const layers = globalThis.CartoVoxSceneStudio.payload().appearance?.object_layers || [];
       return [...list.options].map(option => {

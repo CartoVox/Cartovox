@@ -198,7 +198,20 @@ if(typeof ResizeObserver==='function'){
 syncViewClearance();
 const history=new CityHistory({onChange:()=>{renderHistory();controls();}});
 const editor=new CityEditor({history,runner:poolRunner(engine),generate:generateCity});
-globalThis.CartoVoxCanvasDesk.editing(view.input,{rail:node('city-tools'),layers:()=>layerPool.layers(view),overview:cityOverview(view,editor)});
+globalThis.CartoVoxCanvasDesk.editing(view.input,{
+ rail:node('city-tools'),layers:()=>layerPool.layers(view),overview:cityOverview(view,editor),
+ target({kind,id}){
+  const doc=editor.doc,item=doc.header.intent?.[kind]?.find(row=>row.id===id);
+  const editable=!!item&&['districts','landmarks','plazas','walls','arterials'].includes(kind)
+   &&(kind!=='districts'||item.polygon);
+  return {editable,rotatable:editable&&kind!=='landmarks'&&item.shape!=='round',select(){
+   if(editor.doc!==doc||editor.busy)return false;
+   const feature=['buildings','streets','blocks','lots','trees'].includes(kind);
+   editor.select({kind:feature?'feature':kind,id});
+   return true;
+  }};
+ }
+});
 editor.onProgress=({stage,done,total})=>{if(stage==='fill')status(t('Filling districts: {done} of {total}',{done,total}));};
 
 const LOD_NAMES={overview:()=>t('Overview'),blocks:()=>t('Blocks'),buildings:()=>t('Buildings'),full:()=>t('Full detail')};

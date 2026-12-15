@@ -154,7 +154,7 @@
     overlay(host, item)(refresh);
     return visible => { item.hidden = !visible; refresh(); };
   }
-  function editing(shell, {rail, layers, overview}) {
+  function editing(shell, {rail, layers, overview, target}) {
     const launcher = document.createElement('button');
     launcher.type = 'button';
     launcher.className = 'canvas-options';
@@ -270,6 +270,8 @@
       }
       return false;
     }
+    const menu = root.CartoVoxCanvasMenu.mount(shell, target, t);
+    shortcut('Shift + F10', 'Open context menu');
     const showHelp = () => { panel.hidePopover(); help.showModal(); };
     panel.prepend(button('Keyboard shortcuts', showHelp));
     launcher.setAttribute('aria-keyshortcuts', 'Shift+L');
@@ -277,6 +279,9 @@
       if (event.defaultPrevented || event.altKey || !shell.host.clientWidth ||
           event.target.closest('input,textarea,select,[contenteditable="true"]') || document.querySelector('dialog[open]')) return;
       const key = event.key.toLowerCase();
+      if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+        event.preventDefault(); menu(); return;
+      }
       if (editKey(event, key)) { event.preventDefault(); event.stopImmediatePropagation(); return; }
       if (event.ctrlKey || event.metaKey) return;
       if (event.shiftKey && key === 'l') panel.togglePopover();

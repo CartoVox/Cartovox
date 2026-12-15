@@ -173,3 +173,24 @@ def test_copy_paste_duplicate_rotate_cut(atlas_page, studio):
     press('ControlOrMeta+x', 2)
     press('ControlOrMeta+v', 3)
     assert len({item['id'] for item in page.evaluate(items)}) == 3
+
+
+@pytest.mark.parametrize("studio", ["city", "scene"])
+def test_context_menu_targets_hit_and_supports_keys(atlas_page, studio):
+    page = selected_item(atlas_page, studio)
+    target = page.locator('[data-plaza]' if studio == 'city' else '[data-object-id]').first
+    box = target.bounding_box()
+    page.keyboard.press('Escape')
+    page.mouse.click(box['x'] + box['width']/2, box['y'] + box['height']/2, button='right')
+    panel = page.locator('.canvas-context')
+    panel.locator('[data-canvas-action="duplicate"]').click(timeout=4000)
+    items = f"{INTENT}.plazas" if studio == 'city' else 'CartoVoxSceneStudio.payload().appearance.objects'
+    page.wait_for_function(f'{items}.length === 2', timeout=5000)
+    if studio == 'city':
+        idle(page)
+    page.keyboard.press('Shift+F10')
+    panel.wait_for(timeout=3500)
+    page.keyboard.press('End')
+    assert panel.locator(':focus').get_attribute('data-canvas-action') == 'fit'
+    page.keyboard.press('Escape')
+    assert panel.is_hidden()

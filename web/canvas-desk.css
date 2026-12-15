@@ -121,3 +121,20 @@
 }
 .canvas-plane:has(.canvas-rulers:not([hidden])) { z-index: 2; }
 }
+
+@layer workspaces {
+.canvas-context {
+ position: fixed; margin: 0; inset: auto; padding: var(--space-2);
+ width: min(16rem, 75vw); max-height: 80vh; overflow: auto; overflow-wrap: anywhere;
+ background: var(--bg-panel); color: var(--ink); border-radius: var(--r);
+ border: 1px solid var(--line); box-shadow: var(--shadow-1);
+}
+.canvas-context > :is(strong,button) {
+ display: block; text-align: start; padding: var(--space-2); white-space: normal;
+}
+.canvas-context > button {
+ width: 100%; background: transparent; color: inherit; font: inherit;
+ border: 0; border-radius: var(--r-sm); cursor: pointer;
+}
+.canvas-context > button:is(:hover, :focus-visible) { background: var(--bg-hover); }
+}
