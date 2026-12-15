@@ -173,7 +173,7 @@ out({n:bands.length,profile,jump,want:[0,20,45].map(d=>[at(d),ground.shallowLigh
     p = result['profile']
     assert all(p[k] >= p[k + 1] - 1e-9 for k in range(len(p) - 1)), p
     assert p[0] > .8 and p[-1] < .01, p
-    assert result['jump'] < .1, result
+    assert result['jump'] < .05, result
     for got, want in result['want']:
         assert abs(got - want) < .08, result['want']
 

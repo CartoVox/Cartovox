@@ -501,6 +501,7 @@ for(const [brush,sea] of [['forest','ice'],['marsh','lava']]){
  const art=draw();
  assert.ok(art.length>plain.length);
  assert.ok(art.some(op=>op.legend==='water'&&op.fill));
+ assert.ok(art.some(op=>op.texture==='water.'+sea));
  assert.ok(art.some(op=>brush==='forest'?op.source?.points?.length:op.source?.segments?.length));
 }
 out({});

@@ -254,13 +254,22 @@ export function paintBuildings(view,items,style,lod,ctx,mpp=null){
  // tower) and grows lighter, so a street's roofs are not each doubled by a dark slab.
  // They fall away from the sun, and not at all when the view turns shadows off.
  if(mode!=='outline'&&light.shadows){
+  const soft=Number.isFinite(mpp)?mpp<.25:full;
+  if(soft)ops.push({layer:LAYERS.shadows,kind:'polygons',stroke:style.shadow,
+   width:Math.min(1.2,4*(mpp||1)),alpha:.65,source:source(items)});
   const byStoreys=new Map();
   for(const i of items){const s=Math.min(6,Math.max(1,t.storeys[i]));(byStoreys.get(s)||byStoreys.set(s,[]).get(s)).push(i);}
   const alpha=Number.isFinite(mpp)?Math.max(.55,Math.min(1,.55+.45*mpp)):1;
   for(const [s,list] of byStoreys){
    let d=Math.min(9,1.1+s*1.25)*.7;
    if(Number.isFinite(mpp))d=Math.min(d,(2.5+.6*s)*mpp);
-   ops.push({layer:LAYERS.shadows,kind:'polygons',fill:style.shadow,offset:[d*castX,d*castY],...(alpha<1?{alpha}:{}),source:source(list)});
+   const faces=source(list);
+   // Soften the outer edge with three weighted sun distances. Reuse
+   // the footprints. At block scale the penumbra is below one pixel.
+   for(const [reach,share] of soft?[[1,.22],[.78,.38],[.53,.48]]:[[1,1]]){
+    ops.push({layer:LAYERS.shadows,kind:'polygons',fill:style.shadow,offset:[d*reach*castX,d*reach*castY],
+     alpha:alpha*share,source:faces});
+   }
   }
  }
 
@@ -302,7 +311,7 @@ export function paintBuildings(view,items,style,lod,ctx,mpp=null){
 
  // Planes, ridges, domes and chimneys, from each building's roof ranges.
  const directions=full&&ctx.ink?[]:null;
- const dark=[],mid=[],lit=[],ridges=[],domes=[],ribs=[],chimneys=[],chimneyShadows=[],merlons=[],walks=[];
+ const tones=Array.from({length:13},()=>[]),dark=[],ridges=[],domes=[],ribs=[],chimneys=[],chimneyShadows=[],merlons=[],walks=[];
  const textures=new Map();
  for(const i of items){
   const angle=t.angle[i],u=[Math.cos(angle),Math.sin(angle)],v=[-u[1],u[0]];
@@ -314,9 +323,10 @@ export function paintBuildings(view,items,style,lod,ctx,mpp=null){
    if(!best||w*d>best.area)best={...planes,cx,cy,area:w*d};
    for(const plane of planes.planes){
     const k=plane.dir[0]*SUN[0]+plane.dir[1]*SUN[1];
-    if(k<-.3){dark.push(plane.ring);directions?.push(plane.dir);}
-    else if(k<.3){if(full)mid.push(plane.ring);}
-    else if(full)lit.push(plane.ring);
+    // Bucket by incidence, once per plane. Keep pen hatching on the
+    // same shaded slopes, independent of colour and print resolution.
+    if(directions&&k<-.3){dark.push(plane.ring);directions.push(plane.dir);}
+    if(full||k<-.12)tones[Math.max(0,Math.min(12,Math.round(6+6*k)))].push(plane.ring);
    }
    if(full)for(const line of planes.ridge)ridges.push(line);
   }
@@ -359,9 +369,12 @@ export function paintBuildings(view,items,style,lod,ctx,mpp=null){
  const shadeLayer=full?LAYERS.roofs:LAYERS.buildings;
  if(mode!=='outline'){
   const strength=mode==='tint'?.5:1;
-  if(dark.length)ops.push({layer:shadeLayer,kind:'polygons',fill:rgba('#1a1006',.3*strength),source:rings(dark)});
-  if(mid.length)ops.push({layer:shadeLayer,kind:'polygons',fill:rgba('#1a1006',.12*strength),source:rings(mid)});
-  if(lit.length)ops.push({layer:shadeLayer,kind:'polygons',fill:rgba('#fff8e8',.12*strength),source:rings(lit)});
+  tones.forEach((planes,i)=>{
+   if(!planes.length)return;
+   const incidence=(i-6)/6,shade=.1-incidence*.25;
+   const colour=shade>0?style.relief.shadow:style.relief.light;
+   ops.push({layer:shadeLayer,kind:'polygons',fill:rgba(colour,Math.abs(shade)*strength),source:rings(planes)});
+  });
  }
  if(full){
   for(const {texture,angle,list} of textures.values())ops.push({layer:LAYERS.roofDetail,kind:'polygons',texture,textureAngle:angle,source:source(list)});

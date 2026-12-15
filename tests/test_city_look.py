@@ -270,3 +270,21 @@ out({key:[[Math.min(...frame.map(p=>p[0])),0,Math.max(...frame.map(p=>p[0]))],..
     cx, cy, r = result['rose']
     # The rose stands clear of the cartouche: beside it or under it.
     assert cx - r >= result['titleRight'] or cy - r >= result['titleBottom'], result
+
+
+def test_close_shade_follows_roof_planes_and_feathers_out_from_the_footprint():
+    result = run(LOADED + """
+const inspect=enabled=>{
+ tiles.setLight(view,{sun:301,shadows:enabled});
+ const ops=tiles.opsForBox(view,[-170,-170,170,170],.12,'adventure',{labels:false,relief:false}).ops;
+ const shadows=ops.filter(o=>o.layer===styles.LAYERS.shadows&&o.source?.cls==='buildings');
+ const grades=new Set(ops.filter(o=>o.layer===styles.LAYERS.roofs&&o.fill).map(o=>o.fill));
+ return {grades:grades.size,foot:shadows.some(o=>o.stroke&&!o.offset),
+  weights:[...new Set(shadows.filter(o=>o.offset).map(o=>o.alpha))]};
+};
+out([inspect(true),inspect(false)]);
+""")
+    on, off = result
+    assert on["grades"] > 5
+    assert on["foot"] and len(on["weights"]) == 3
+    assert not off["foot"] and not off["weights"]

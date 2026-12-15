@@ -10,7 +10,7 @@
  * it. Quays, jetties and boats come from a chunk's quay streets and the water beside
  * them, so the docks are furnished before the harbour planner lands.
  */
-import {LAYERS,hash32,darker,mix} from './cartovox-city-art-styles.js';
+import {LAYERS,hash32,darker,mix,lightOf} from './cartovox-city-art-styles.js';
 import {treeOps} from './cartovox-city-art-ground.js';
 import {avenueTrees} from './cartovox-city-art-vegetation.js';
 
@@ -473,6 +473,13 @@ export function paintWorks(doc,style,lod,box,cache={}){
   for(const [kind,rings] of [['polygons',closed],['lines',open]]){
    if(!rings.length)continue;
    const width=walls[0].width;
+   const sun=lightOf(doc.light);
+   if(close&&sun.shadows){
+    const d=Math.min(4,3*(doc.mpp||1));
+    ops.push({layer:LAYERS.shadows,kind,stroke:style.shadow,width:width+3,alpha:.72,source:{rings}});
+    ops.push({layer:LAYERS.shadows,kind,stroke:style.shadow,width:width+2,alpha:.65,
+     offset:sun.cast.map(v=>d*v),source:{rings}});
+   }
    ops.push({layer:LAYERS.walls,kind,stroke:style.wallInk,width:width+1.6,minPx:overview?3.4:3,source:{rings}});
    ops.push({layer:LAYERS.walls,kind,stroke:style.wall,width,minPx:overview?1.8:1.8,legend:'walls',source:{rings}});
   }
@@ -654,8 +661,15 @@ function vessel(out,c,along,len,w,masts){
  const across=[-along[1],along[0]];
  const P=(x,y)=>[c[0]+along[0]*x+across[0]*y,c[1]+along[1]*x+across[1]*y];
  const h=len/2,b=w/2;
- out.hulls.push([P(-h,-b*.82),P(h-len*.28,-b),P(h,0),P(h-len*.28,b),P(-h,b*.82)]);
- if(len<11){out.yards.push([P(-len*.05,-b*.8),P(-len*.05,b*.8)]);return;}
+ // Flared bow, full beam amidships and a narrow transom. The row
+ // benches and gunwales face the same way as their berth.
+ out.hulls.push([P(-h,-b*.62),P(-h*.57,-b*.93),P(h*.26,-b),P(h*.73,-b*.58),P(h,0),
+  P(h*.73,b*.58),P(h*.26,b),P(-h*.57,b*.93),P(-h,b*.62)]);
+ if(len<11){
+  out.decks.push([P(-h*.8,-b*.54),P(h*.26,-b*.68),P(h*.8,0),P(h*.26,b*.68),P(-h*.8,b*.54)]);
+  for(const x of [-.44,0,.38])out.yards.push([P(h*x,-b*.8),P(h*x,b*.8)]);
+  return;
+ }
  out.decks.push([P(-h+.8,-b*.55),P(h-len*.3,-b*.62),P(h-1.4,0),P(h-len*.3,b*.62),P(-h+.8,b*.55)]);
  for(let k=0;k<masts;k++){
   const x=masts===1?len*.05:-h+len*(.3+.38*k/(masts-1));
@@ -859,6 +873,7 @@ function landing(best,wet,out){
 function vesselOps(v,style,origin=[0,0]){
  const ops=[];
  if(!v.hulls.length)return ops;
+ ops.push({layer:LAYERS.harbour,kind:'polygons',stroke:style.waterLight,width:.65,alpha:.65,source:{rings:v.hulls,origin}});
  ops.push({layer:LAYERS.harbour,kind:'polygons',fill:style.boat,stroke:style.ink,width:.25,minPx:.4,source:{rings:v.hulls,origin}});
  if(v.decks.length)ops.push({layer:LAYERS.harbour,kind:'polygons',fill:mix(style.boat,style.timber,.55),source:{rings:v.decks,origin}});
  if(v.yards.length)ops.push({layer:LAYERS.harbour,kind:'lines',stroke:style.ink,width:.3,minPx:.4,cap:'round',alpha:.8,source:{rings:v.yards,origin}});

@@ -7,6 +7,7 @@
  * and contours meet across tile edges. A flat field (Phase 0's constant ground) draws no
  * relief at all.
  */
+import './materials/register.js';
 import {LAYERS,styleFor,rgba,mix,lightOf,hash32} from './cartovox-city-art-styles.js';
 import {countryside,fieldRoads,farmingFor,forestFor,villageFor,FADED,fadeEase,washOps} from './cartovox-city-art-vegetation.js';
 import {mineWorkings,mineOps,fairField,fairOps} from './cartovox-city-upland.js';
@@ -290,7 +291,7 @@ const FROZEN_MAX_M2=1.5e6;
    the water (half as wide as each reaches, closer together near the shore where the
    light changes fastest), each alpha chosen so the stack composes to that share. Four
    strokes (150/70/28/9 m) drew four hard steps. A foam line FOAM_M wide along the shore. */
-const SHALLOW_M=90,SHALLOW_LIGHT=.9,SHALLOW_POWER=1.6,SHALLOW_BANDS=14,FOAM_M=1.6;
+const SHALLOW_M=90,SHALLOW_LIGHT=.9,SHALLOW_POWER=1.6,SHALLOW_BANDS=48,FOAM_M=1.6;
 export const shallowLight=d=>d>=SHALLOW_M?0:SHALLOW_LIGHT*(1-Math.max(0,d)/SHALLOW_M)**SHALLOW_POWER;
 export const SHALLOWS=(()=>{
  const reach=k=>SHALLOW_M*(k/SHALLOW_BANDS)**1.35,bands=[];
@@ -313,6 +314,7 @@ function groundMaterials(ops,field,style,box,lod,extra){
  for(const edit of extra.header?.intent?.terrainEdits||[]){
   if(edit.op!=='stroke'||!['forest','marsh'].includes(edit.brush))continue;
   const forest=edit.brush==='forest',cellM=forest?9:7;
+  const wear=globalThis.CartoVoxMaterials.variation(forest?'ground.grass':'ground.mud',{seed:edit.seed});
   const origin=box.slice(0,2).map(x=>(Math.floor(x/cellM)-1)*cellM);
   const grid={origin,cellM,cols:Math.ceil((box[2]-origin[0])/cellM)+1,rows:Math.ceil((box[3]-origin[1])/cellM)+1};
   const mask=strokeMask(grid,edit);
@@ -324,8 +326,9 @@ function groundMaterials(ops,field,style,box,lod,extra){
    if((h>>>16)>=65536*edit.strength*mask.weights[i])continue;
    const a=x+cellM*(.17+.66*(h&255)/255),b=y+cellM*(.17+.66*((h>>>8)&255)/255);
    if(!field.cellOf([a,b])||field.isWet([a,b]))continue;
-   if(forest)marks.push(a,b,3+(h%20)/10);
-   else marks.push(a-3,b,a+3,b,a,b,a-1,b-3,a,b,a+2,b-2);
+   const size=.8+.4*wear.sample(a,b)[2];
+   if(forest)marks.push(a,b,(3+(h%20)/10)*size);
+   else marks.push(a-3,b,a+3,b,a,b,a-1,b-3*size,a,b,a+2,b-2*size);
   }
   if(!marks.length)continue;
   if(forest){
@@ -336,7 +339,9 @@ function groundMaterials(ops,field,style,box,lod,extra){
   const rings=field.water.filter(b=>b.sea===sea&&b.polygon&&meets(boxOf(b.polygon),box)).flatMap(b=>openKeyholes(b.polygon));
   if(!rings.length)continue;
   const ice=sea==='ice',source={rings};
-  ops.push({layer:LAYERS.water,kind:'polygons',fill:ice?style.ice||mix(style.paper,style.waterLight,.35):mix('#a33113',style.ink,.22),legend:'water',source});
+  const material=globalThis.CartoVoxMaterials.colours('water.'+sea,style);
+  ops.push({layer:LAYERS.water,kind:'polygons',fill:ice?style.ice||mix(style.paper,material.base,.35):mix(material.base,style.ink,.5),legend:'water',source});
+  if(lod==='full'||lod==='buildings')ops.push({layer:LAYERS.waterDetail,kind:'polygons',texture:'water.'+sea,alpha:.85,source});
   ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:ice?style.iceEdge||style.waterEdge:'#ffad37',width:ice?1:4,minPx:1,clip:true,source});
  }
 }
@@ -509,9 +514,12 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
  if(polygons.length){
   const source={rings:polygons};
   ops.push({layer:LAYERS.banks,kind:'polygons',stroke:style.bank,width:7,minPx:1.2,source});
+  // The water covers the inner half of the damp strand.
+  if(close)ops.push({layer:LAYERS.banks,kind:'polygons',stroke:mix(style.bank,style.waterDeep,.38),width:3.6,alpha:.8,source});
   ops.push({layer:LAYERS.water,kind:'polygons',fill:style.waterDeep,legend:'water',source});
-  // Lighter towards the shore: strokes inside the water, widest first, as many as make
-  // the shallows one gradient (SHALLOWS), then a line of foam along the shore.
+  // A round stroke clipped to the body is the sublevel set of the
+  // distance to its shore. Sample those distances in vector space so
+  // print, tile edges and islands get the same gradient without a bitmap.
   for(const {width,alpha} of SHALLOWS)ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:style.waterLight,width,alpha,clip:true,source});
   if(!overview&&style.textures.water!=='none')ops.push({layer:LAYERS.waterDetail,kind:'polygons',texture:style.textures.water==='lines'?'waterlines':'ripples',alpha:close?1:.6,source});
   ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:mix(style.waterLight,style.night?style.waterLight:'#ffffff',.55),width:FOAM_M*2,minPx:.75,alpha:.5,clip:true,source});
@@ -601,9 +609,17 @@ export function treeOps(style,points,origin,lod,light=null,mpp=null){
  groups.forEach(([tree,pts],k)=>{
   ops.push({layer:LAYERS.trees,kind:'circles',fill:tree,stroke:style.family==='engraved'||style.family==='wash'||style.family==='survey'?style.treeDark:null,width:.25,minPx:.4,...(k?{}:{legend:'trees'}),source:src(pts)});
   if(lod==='full'&&style.family!=='survey'){
-   const lit=new Float32Array(pts.length);
+   // A shaded limb, a mid-tone crown and a lit tuft. Offset only
+   // smaller circles so the crown never extends beyond the canopy.
+   const lit=new Float32Array(pts.length),shade=new Float32Array(pts.length);
+   for(let i=0;i<pts.length;i+=3){
+    shade[i]=pts[i]+pts[i+2]*.16*castX;
+    shade[i+1]=pts[i+1]+pts[i+2]*.16*castY;
+    shade[i+2]=pts[i+2]*.73;
+   }
+   ops.push({layer:LAYERS.trees,kind:'circles',fill:mix(tree,style.treeDark,.55),alpha:.68,source:src(shade)});
    for(let i=0;i<pts.length;i+=3){lit[i]=pts[i]-pts[i+2]*.28*castX;lit[i+1]=pts[i+1]-pts[i+2]*.28*castY;lit[i+2]=pts[i+2]*.5;}
-   ops.push({layer:LAYERS.trees,kind:'circles',fill:mix(tree,'#fffbe0',.25),alpha:.7,source:src(lit)});
+   ops.push({layer:LAYERS.trees,kind:'circles',fill:mix(tree,style.relief.light,.38),alpha:.7,source:src(lit)});
   }
  });
  return ops;

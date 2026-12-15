@@ -175,6 +175,15 @@
       paths(highlights,c.light,pitch*.035,.64);
       paths(grain,c.line,pitch*.032,.43);
       if(nails.length)dots(nails,c.line,.85);
+    }else if(id==='water.ice'||id==='water.lava'){
+      // Fractures in the ice, or the hotter seams in cooling lava.
+      const cracks=scatter(6,(x,y)=>{
+        const sign=rng()<.5?1:-1;
+        return [[x,y],[x+unit*.11,y+sign*unit*.12],[x+unit*.24,y+sign*unit*.11],
+          [x+unit*.31,y+sign*unit*.22]];
+      });
+      paths(cracks,c.line,unit*.035,.5);
+      paths(cracks,c.light,unit*.014,.95);
     }else if(family==='water'||kind==='sand'){
       // Broken wavelets, with a shadow under each bright crest.
       const waves=scatter(kind==='sand'?18:24,(x,y)=>{
@@ -204,7 +213,7 @@
       for(const fill of [c.line,c.light,c.shade])dots(scatter(45,(x,y)=>[x,y,unit*(.003+rng()*(big?.04:.013))]),fill,.46);
       paths(scatter(9,(x,y)=>[[x,y],[x+unit*.045,y+jitter(unit*.015)],[x+unit*.087,y]]),c.line,unit*.005,.32);
     }
-    return {periodM:size,size,marks};
+    return {periodM:size,size,marks,key};
   }
 
   function paint(ctx,{marks,size},pixels){
