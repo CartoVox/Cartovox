@@ -982,6 +982,14 @@ def patch_presentation(_world_id: str, world_dir: str, body: Body,
                          "realm_palette_options": realm_palettes(world_dir)})
 
 
+def patch_trade_preview(_world_id: str, world_dir: str, body: Body,
+                        _params: Mapping[str, str]) -> JsonResponse:
+    from world.trade_preview import discard
+    if body.get("action") == "discard" and discard(world_dir, body.get("run_id")):
+        return JsonResponse({"discarded": True})
+    return JsonResponse(error_body(Text("Check the trade settings.")), 409)
+
+
 def patch_history_pins(_world_id: str, world_dir: str, body: Body,
                        _params: Mapping[str, str]) -> JsonResponse:
     """Replace the world's Living History pins (the whole list, validated)."""
@@ -1140,6 +1148,7 @@ WORLD_MUTATION_ROUTES = (
     _world_route('/api/worlds/{world_id}/given-names', 'given-names', patch_given_names),
     _world_route("/api/worlds/{world_id}/historical-map", "historical-map",
                  patch_historical_map),
+    _world_route("/api/worlds/{world_id}/history/trade", "history/trade", patch_trade_preview),
     _world_route("/api/worlds/{world_id}/history/pins", "history/pins", patch_history_pins),
     _world_route("/api/worlds/{world_id}/regional-projects",
                  "regional-projects", patch_regional_projects),

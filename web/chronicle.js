@@ -255,6 +255,8 @@
       redraw: () => renderChronicleMap(),
     }) : null);
 
+    let trade;
+
     function listen(target, type, handler, options) {
       if (!target || typeof target.addEventListener !== 'function') return;
       target.addEventListener(type, handler, options);
@@ -391,6 +393,7 @@ function setChronicleContext(name, {focus = null, opener = null, reveal = true} 
     }
     el.contexts[key]?.classList?.toggle('hidden', key !== next);
   });
+  if (next === 'run') trade?.enter();
   // The list marks the event read in Read and the one edited in Edit.
   markSelectedEvent();
   if (focus === 'tab') el.contextTabs[next]?.focus?.();
@@ -497,10 +500,13 @@ function yearInput(input) {
   return Number.isFinite(number) ? number : null;
 }
 
-const byYear = () => state.chronicleScale === 'year' && Boolean(yearRange(state.historicalMapData?.eras));
+function displayRange(eras) {
+  return trade?.range() || yearRange(eras);
+}
+const byYear = () => state.chronicleScale === 'year' && Boolean(displayRange(state.historicalMapData?.eras));
 
 function chronicleYearNow() {
-  const range = yearRange(state.historicalMapData?.eras);
+  const range = displayRange(state.historicalMapData?.eras);
   if (!range) return null;
   const year = Number.isFinite(state.chronicleYear) ? state.chronicleYear : range.min;
   state.chronicleYear = Math.max(range.min, Math.min(range.max, year));
@@ -982,7 +988,7 @@ function renderChronicleMap() {
   const data = state.historicalMapData?.worldId === state.activeWorldId
     ? state.historicalMapData : null;
   const era = data && activeHistoricalEra();
-  const running = history?.running?.();
+  const running = history?.running?.() || trade?.active();
   const el = chronicleElements();
   if (!era || !state.activeWorldId) {
     // Only an empty Chronicle needs the first-page backdrop. While the
@@ -995,7 +1001,8 @@ function renderChronicleMap() {
       if (el.image?.getAttribute('src') !== groundUrl) el.image.src = groundUrl;
     } else el.image?.removeAttribute('src');
     document.getElementById('chronicle-map')?.classList?.toggle('is-first-page', Boolean(state.activeWorldId));
-    if (el.overlay) el.overlay.innerHTML = '';
+    if (el.overlay) el.overlay.innerHTML = trade?.markup(plate.project) || '';
+    if (trade?.active() && groundUrl) { el.empty?.classList.add('hidden'); return; }
     const begins = Boolean(data?.lore_history);
     const stalled = chronicleStalled();
     const reading = chronicleReading() || Boolean(stalled);
@@ -1038,7 +1045,8 @@ function renderChronicleMap() {
   }
   const events = visibleChronicleEvents();
   const year = byYear() ? chronicleYearNow() : null;
-  const political = historyShown(year) ? history.markup(year, plate) : '';
+  if (year != null) trade?.sync(year);
+  const political = trade?.markup(plate.project) || (historyShown(year) ? history.markup(year, plate) : '');
   // The run's political map replaces the realms-growing shading: both are
   // the realms in a year, and the run's is what happened.
   const numbers = chronicleMarkerNumbers(events);
@@ -1301,7 +1309,7 @@ function renderChronicle() {
   renderEventHeading();
   el.heading.textContent = era.title;
   el.summary.textContent = era.summary || t('An authored era of the world.');
-  const range = yearRange(data.eras);
+  const range = displayRange(data.eras);
   if (!range) state.chronicleScale = 'era';
   if (el.scale) {
     InteractionState.setDisabled(el.scale, !range);
@@ -1600,7 +1608,7 @@ function toggleChroniclePlayback() {
   const eras = state.historicalMapData?.eras || [];
   if (byYear()) {
     // By year, a playback crosses the whole chronicle in about sixty steps.
-    const range = yearRange(eras);
+    const range = displayRange(eras);
     if (!range || range.max <= range.min) return;
     const step = Math.max(1, Math.round((range.max - range.min) / 60));
     if (chronicleYearNow() >= range.max) state.chronicleYear = range.min;
@@ -2324,6 +2332,14 @@ function setupChronicle() {
   });
   // Last, so disposing (which removes the history's listeners first) undoes
   // the setup in exactly the reverse order.
+  trade = globalThis.AtlasTradeHistory?.create({document, state, fetch: request, annotations, escapeHtml,
+    listen, switchTab: context.switchTab, redraw: year => {
+      if (Number.isFinite(year)) {
+        state.chronicleScale = 'year';
+        state.chronicleYear = year;
+      }
+      renderChronicle();
+    }});
   history?.init();
   return controller;
 }
@@ -2334,6 +2350,7 @@ function setupChronicle() {
       dateViews?.dispose();
       connections?.dispose();
       stopChroniclePlayback();
+      trade?.dispose();
       history?.dispose();
       while (ownedListeners.length) {
         const listener = ownedListeners.pop();

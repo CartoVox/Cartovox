@@ -866,6 +866,19 @@ def post_living_history(world_id: str, world_dir: str, body: Body,
     if seed is None:
         return JsonResponse(dict(NO_SEED_ERROR), 409)
     manifest = load_manifest(world_dir) or {}
+    if body and body.get("mode") == "trade":
+        from world import trade_preview
+        try:
+            options = trade_preview.request(body)
+        except (TypeError, ValueError, OverflowError):
+            return JsonResponse(error_body(Text("Check the trade settings.")), 400)
+        # No world_dir on this launch. Even a job checkpoint would edit
+        # the world before the author has chosen to accept the run.
+        return _launch(context, JobLaunch(
+            world_id=world_id, seed=seed, preset=str(manifest.get("preset") or "balanced"),
+            first_line="Starting trade preview", first_step=Text("Growing trade…"),
+            runner=lambda handle: trade_preview.run(handle, world_dir, options),
+            kind="trade_history", cancellable=True, memory_class=LIGHT_MEMORY))
     spec = atlas_job_runners.LivingHistorySpec(world_dir, params.as_dict())
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed,

@@ -117,8 +117,9 @@
         initialized = true;
         const image = elements.activeMapImg;
         const surface = viewport();
+        state.tradePoint = (lat, lon) => geometry.latLonToPoint(currentGeoRect(), lat, lon);
         locationMenu = win.AtlasMapLocationMenu?.mount({ doc, win, state, listen, viewport: surface,
-          mapPoint, currentMapIsInspectable, openCity: context.openCity });
+          mapPoint, currentMapIsInspectable, openCity: context.openCity, switchTab: context.switchTab });
         if (image) image.draggable = false;
         if (context.displayUnit) {
           repaintKeyboardCursor = win.AtlasMapKeyboard?.mount({
@@ -236,6 +237,7 @@
       }
 
       function dispose() {
+        state.tradePoint = null;
         locationMenu?.close();
         if (!initialized) return;
         initialized = false;
@@ -474,6 +476,7 @@
       }
 
       function syncMapPointOverlay() {
+        state.tradeMapPaint?.();
         const overlay = elements.mapPointOverlay;
         const image = elements.activeMapImg;
         if (!overlay || overlay.classList?.contains('hidden') || !image) return;

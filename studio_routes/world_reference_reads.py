@@ -606,6 +606,12 @@ def get_living_history(_world_id: str, world_dir: str, _query: Query,
         return JsonResponse(error_body(exc), 400)
 
 
+def get_trade_preview(_world_id: str, world_dir: str, _query: Query,
+                      _params: Mapping[str, str]) -> JsonResponse:
+    from world.trade_preview import load
+    return JsonResponse({"preview": load(world_dir)})
+
+
 def get_living_history_eras(_world_id: str, world_dir: str, _query: Query,
                             _params: Mapping[str, str]) -> JsonResponse:
     """Parcel outlines and ownership by year, for redrawing any year in the browser."""

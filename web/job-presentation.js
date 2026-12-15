@@ -27,6 +27,7 @@
     climate: ['Applying the climate change', 'Climate change applied', 'Climate change failed', 'Climate change stopped'],
     resolution_upgrade: ['Building the world in full detail', 'Full-detail world ready', 'The full-detail build failed', 'Full-detail build stopped'],
     render_studio: ['Rendering a map', 'Map render ready', 'Map rendering failed', 'Map rendering stopped'],
+    trade_history: ['Growing trade…', 'Trade preview ready', 'Trade preview failed', 'Trade preview stopped'],
     living_history: ['Running history', 'History written', 'History run failed', 'History run stopped'],
     atlas_pdf: ['Binding the atlas PDF', 'Atlas PDF ready', 'Atlas export failed', 'Atlas export stopped'],
     animation_export: ['Exporting saved frames', 'Animation ready', 'Animation export failed', 'Animation export stopped'],
@@ -225,6 +226,8 @@
           : t('Atlas sheets saved; the simulation was not re-run.')
         : job.kind === 'city_plans'
           ? t('City plans saved; the simulation was not re-run.')
+          : job.kind === 'trade_history'
+            ? t('Trade preview ready')
           : job.kind === 'living_history'
             ? t('Scrub the Chronicle\'s years to watch the borders move.')
             : job.kind === 'large_map_export'

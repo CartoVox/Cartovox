@@ -3,7 +3,7 @@
   'use strict';
   const t = key => root.AtlasInterfaceLanguage?.t(key) ?? key;
 
-  function mount({doc, win, state, viewport, listen, mapPoint, currentMapIsInspectable, openCity}) {
+  function mount({doc, win, state, viewport, listen, mapPoint, currentMapIsInspectable, openCity, switchTab}) {
     if (!viewport) return;
     let menu, opener, pendingPress;
     const local = () => win.AtlasContinentMaps?.instance;
@@ -42,6 +42,22 @@
       action.dataset.tip = 'Create a place at this point and open its editor.';
       action.textContent = t(action.dataset.i18n);
       panel.append(action);
+      if (switchTab && !state.activeWorldData?.flat_world && !state.activeWorldData?.region_world?.disc
+          && !current?.disc && (!current || region)) {
+        const trade = doc.createElement('button');
+        trade.type = 'button';
+        trade.setAttribute('role', 'menuitem');
+        trade.textContent = t('Grow trade from here');
+        trade.onclick = async () => {
+          close();
+          if (world !== state.activeWorldId) return;
+          state.tradeFocus = {world, point: [point.lon, point.lat],
+            region: region ? [current.region, current.level] : null};
+          await switchTab('chronicle');
+          if (world === state.activeWorldId) doc.getElementById('chronicle-context-run')?.click();
+        };
+        panel.append(trade);
+      }
       (doc.fullscreenElement || doc.body).append(panel);
       const bounds = panel.getBoundingClientRect();
       panel.style.left = Math.max(0, Math.min(at.x, win.innerWidth - bounds.width)) + 'px';

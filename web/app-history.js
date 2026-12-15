@@ -14,6 +14,7 @@
       function composeChronicleDomain() {
         return services.workspaceAssets.defer('chronicle', () => window.AtlasChronicle.create({
           document,
+          switchTab: actions.switchTab,
           annotations: window.AtlasMapAnnotations,
           historyChanged: () => {
             if (state.activeCodexView === 'timeline' && document.getElementById('tab-dossier')?.classList.contains('active')) {

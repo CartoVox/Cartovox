@@ -1227,6 +1227,12 @@ class StudioHandler(BaseHTTPRequestHandler):
     def _with_project_edit(self, path, body, callback):
         if not path.startswith('/api/worlds/') or path.endswith('/sync-safety'):
             return callback()
+        # Starting or discarding private trade output cannot claim the
+        # author's project. Restrict this to the two exact preview actions.
+        suffix = path.split("/", 4)[-1]
+        if ((self.command == "POST" and suffix == "history/run" and body.get("mode") == "trade")
+                or (self.command == "PATCH" and suffix == "history/trade" and body.get("action") == "discard")):
+            return self._with_world_read(path.split("/", 4)[3], callback)
         # These POST actions inspect existing lore and preserve no author changes.
         reads = {'preview', 'list', 'aliases', 'catalog', 'read', 'originals', 'report',
                  'relationship-preview', 'relationship-links-preview', 'merge-suggest',

@@ -9166,6 +9166,32 @@
                 <p id="chronicle-history-status" class="side-note" role="status"></p>
                 <p id="chronicle-history-summary" class="side-note chronicle-history-summary" data-keep-note data-i18n="Nothing has been run.">Nothing has been run.</p>
                 <div id="chronicle-history-health" class="chronicle-history-health"></div>
+                <details id="trade-panel">
+                  <summary data-i18n="Trade &amp; empire growth">Trade &amp; empire growth</summary>
+                  <div class="trade-controls">
+                    <p class="side-note" data-keep-note data-i18n="Preview trade using the years and tempo above. Your world stays unchanged.">Preview trade using the years and tempo above. Your world stays unchanged.</p>
+                    <label class="travel-field"><span data-i18n="Trade seed">Trade seed</span>
+                      <input type="number" id="trade-seed" min="0" max="4294967295" step="1" value="1">
+                    </label>
+                    <p class="side-note" id="trade-scope" data-keep-note></p>
+                    <div class="chronicle-history-actions">
+                      <button type="button" class="btn btn-primary btn-sm" id="trade-run" data-i18n="Preview trade">Preview trade</button>
+                      <button type="button" class="btn btn-ghost btn-sm" id="trade-stop" data-i18n="Stop" hidden>Stop</button>
+                    </div>
+                    <p class="side-note" id="trade-status" role="status" data-keep-note></p>
+                    <div id="trade-result" hidden>
+                      <label class="travel-field"><output id="trade-date" for="trade-year"></output>
+                        <input type="range" id="trade-year" step="1" data-i18n-attrs="aria-label" aria-label="Chronicle year">
+                      </label>
+                      <p id="trade-summary"></p>
+                      <div id="trade-key"></div>
+                      <div class="chronicle-history-actions">
+                        <button type="button" class="btn btn-ghost btn-sm" id="trade-map" data-i18n="Show on map">Show on map</button>
+                        <button type="button" class="btn btn-ghost btn-sm" id="trade-discard" data-i18n="Discard preview">Discard preview</button>
+                      </div>
+                    </div>
+                  </div>
+                </details>
                 <details class="chronicle-history-pins">
                   <summary data-i18n="Pins · facts every run must keep">Pins · facts every run must keep</summary>
                   <div id="chronicle-history-pins" class="chronicle-pin-list"></div>
@@ -14627,6 +14653,7 @@
   <script src="campaign-battle.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="war-timeline.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="campaign-war.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="trade-history.js" defer type="application/x-cartovox-workspace" data-workspace-asset="chronicle"></script>
   <script src="chronicle-history.js" defer type="application/x-cartovox-workspace" data-workspace-asset="chronicle"></script>
   <script src="chronicle-views.js" defer type="application/x-cartovox-workspace" data-workspace-asset="chronicle"></script>
   <script src="chronicle-connections.js" defer type="application/x-cartovox-workspace" data-workspace-asset="chronicle"></script>
