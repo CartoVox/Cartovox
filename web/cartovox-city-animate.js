@@ -160,6 +160,35 @@ function shoreDistance(mask,width,height){
  return d;
 }
 
+/* `values` (one byte a pixel) blurred by three box passes each way: about a Gaussian of
+   the given radius, so a lamp's light spreads into a soft pool. */
+function blurred(values,width,height,radius,target=0){
+ const r=Math.max(1,Math.round(radius)),a=new Float32Array(values),b=new Float32Array(values.length);
+ const pass=(src,dst,len,stride,lines,step)=>{
+  for(let line=0;line<lines;line++){
+   const base=line*step;
+   let sum=0;
+   for(let k=-r;k<=r;k++)sum+=src[base+Math.min(len-1,Math.max(0,k))*stride];
+   for(let k=0;k<len;k++){
+    dst[base+k*stride]=sum/(2*r+1);
+    sum+=src[base+Math.min(len-1,k+r+1)*stride]-src[base+Math.max(0,k-r)*stride];
+   }
+  }
+ };
+ for(let n=0;n<3;n++){pass(a,b,width,1,height,width);pass(b,a,height,width,width,1);}
+ const out=new Uint8Array(values.length);
+ // Raised so its brightest hundredth reaches `target`, at any scale: a lamp a pixel
+ // across in a whole town lights its street as one a dozen pixels across does.
+ let gain=1;
+ if(target){
+  const seen=[];
+  for(let i=0;i<a.length;i+=7)if(a[i]>.5)seen.push(a[i]);
+  if(seen.length){seen.sort((p,q)=>p-q);gain=Math.max(1,Math.min(400,target/seen[Math.floor(seen.length*.99)]));}
+ }
+ for(let i=0;i<out.length;i++)out[i]=Math.min(255,Math.round(a[i]*gain));
+ return out;
+}
+
 /* A grey that tiles: value noise on a lattice that wraps, three octaves, 0..1. */
 function tileNoise(size,cells,seed){
  const out=new Float32Array(size*size);
@@ -265,9 +294,13 @@ export function prepareScene({box,width,height,features,day,night=null,options={
  }
  return {width,height,frames,fps,loop:!!o.loop,options:o,seed,mpp,unit,day,night,light,water,wet,shore,chimneys,
   clouds,cloudSize,drops,fall,flashes,
-  wavelength:metres(14,4,40),surf:metres(55,8,120),
-  puff:metres(3,1.2,10),rise:metres(30,10,140),
+  wavelength:metres(18,6,40),surf:metres(70,14,140),
+  puff:metres(5,2.2,12),rise:metres(40,16,160),
   turnsOf:{waves:turns(2.5),shimmer:turns(1.6),smoke:turns(3.5),flicker:turns(.8)},
+  // Each light's pool, spread over about 9 m of ground, and four times wider again for
+  // the haze a lit town casts on the night.
+  glow:light?blurred(light,width,height,metres(9,2.5,16)/2,235):null,
+  haze:light?blurred(light,width,height,metres(36,10,60)/2,190):null,
   cloudBuffers:null};
 }
 
@@ -311,11 +344,11 @@ function cloudLayer(scene,phase){
   return a+(b-a)*fx+((c+(d-c)*fx)-(a+(b-a)*fx))*fy;
  };
  // The sun is low in the south-west: shadows fall a little north-east of their clouds.
- const off=18*scene.unit/4*scale;
+ const off=70*scene.unit/4*scale;
  for(let y=0;y<ch;y++)for(let x=0;x<cw;x++){
   const u=x*scale+drift,v=y*scale;
-  cover[y*cw+x]=smooth(amount,amount+.22,sample(u,v));
-  shade[y*cw+x]=smooth(amount,amount+.22,sample(u-off,v+off));
+  cover[y*cw+x]=smooth(amount,amount+.16,sample(u,v));
+  shade[y*cw+x]=smooth(amount,amount+.16,sample(u-off,v+off));
  }
  return scene.cloudBuffers;
 }
@@ -324,7 +357,7 @@ function cloudLayer(scene,phase){
  * Draw frame `index` of the clip into `out` (RGBA bytes of the frame's size) and return it.
  */
 export function drawFrame(scene,index,out=new Uint8ClampedArray(scene.width*scene.height*4)){
- const {width,height,day,night,light,water,wet,shore,options:o}=scene;
+ const {width,height,day,night,light,glow,haze,water,wet,shore,options:o}=scene;
  const phase=phaseOf(scene,index);
  out.set(day);
  const dark=nightAt(scene,phase);
@@ -338,8 +371,8 @@ export function drawFrame(scene,index,out=new Uint8ClampedArray(scene.width*scen
    if(o.shimmer){
     // Two trains of ripples crossing; their brightest crossings glint.
     const s=wave(x*.031+y*.017+ts)*wave(x*.013-y*.029-ts+.37);
-    const g=s>.55?(s-.55)/.45:0;
-    add+=(water[i]===2?150:120)*g*g*glint;
+    const g=s>.45?(s-.45)/.55:0;
+    add+=(water[i]===2?190:160)*g*g*glint;
    }
    if(o.waves&&water[i]===1&&shore){
     const d=shore[i];
@@ -347,10 +380,10 @@ export function drawFrame(scene,index,out=new Uint8ClampedArray(scene.width*scen
      // Crests at whole wavelengths from the shore, running in: a foam line breaks on each.
      const crest=wave(d/lam+tw),near=1-d/surf;
      const broken=.55+.45*wave(x*.0113+y*.0171+tw);
-     let foam=crest>.6?(crest-.6)/.4:0;
+     let foam=crest>.5?(crest-.5)/.5:0;
      foam*=near*near*broken;
      if(d<=1.5*scene.unit)foam=Math.max(foam,.45+.25*wave(tw));
-     add+=200*foam;
+     add+=230*foam;
     }
    }
    if(add>0){
@@ -360,15 +393,15 @@ export function drawFrame(scene,index,out=new Uint8ClampedArray(scene.width*scen
  }
  // ---- smoke rising from chimneys and drifting with the wind ----
  if(o.smoke&&scene.chimneys.length){
-  const ts=frac(phase*scene.turnsOf.smoke),puffs=5,shade=o.weather==='storm'?150:200;
+  const ts=frac(phase*scene.turnsOf.smoke),puffs=5,shade=o.weather==='storm'?120:150;
   for(const [cx,cy,h] of scene.chimneys){
    for(let p=0;p<puffs;p++){
     const age=frac(ts+p/puffs+h);
     const rise=age*scene.rise;
     // The wind takes it east and a little north; it sways as it rises.
     const x=cx+rise*.75+wave(age*1.3+h)*scene.puff*1.2,y=cy-rise*.55;
-    const r=scene.puff*(.6+1.6*age),a=.42*(1-age)*smooth(0,.12,age);
-    blot(out,width,height,x,y,r,shade,shade,shade+8,a);
+    const r=scene.puff*(.6+1.8*age),a=.55*(1-age)*smooth(0,.12,age);
+    blot(out,width,height,x,y,r,shade,shade+2,shade+14,a);
    }
   }
  }
@@ -377,11 +410,12 @@ export function drawFrame(scene,index,out=new Uint8ClampedArray(scene.width*scen
  const flash=o.weather==='storm'?flashAt(scene,phase):0;
  const gloom=o.weather==='storm'?.62:o.weather==='rain'?.82:o.weather==='snow'?.92:1;
  const cloudInk=o.weather==='storm'?[96,100,112]:o.weather==='rain'?[176,182,192]:[246,247,250];
- const cloudAlpha=o.weather==='storm'?.6:o.weather==='clear'?.5:.55;
+ const cloudAlpha=o.weather==='storm'?.62:o.weather==='clear'?.62:.58;
  const dusk=4*dark*(1-dark);
  // Night: the ground in deep blue moonlight, warm at dusk; lamps and windows come on.
- const mr=1+(.20-1)*dark+.22*dusk,mg=1+(.24-1)*dark+.04*dusk,mb=1+(.42-1)*dark-.10*dusk;
+ const mr=1+(.26-1)*dark+.10*dusk,mg=1+(.30-1)*dark+.02*dusk,mb=1+(.50-1)*dark-.06*dusk;
  const lit=smooth(.3,.75,dark)*(light?1:0);
+ const deep=night?.45*smooth(.45,1,dark):0;
  const tf=frac(phase*scene.turnsOf.flicker);
  const cw=cl?.cw,cover=cl?.cover,shadeBuf=cl?.shade;
  for(let y=0;y<height;y++){
@@ -389,13 +423,20 @@ export function drawFrame(scene,index,out=new Uint8ClampedArray(scene.width*scen
   for(let x=0;x<width;x++){
    const i=y*width+x,j=i*4;
    let r=out[j]*mr*gloom,g=out[j+1]*mg*gloom,b=out[j+2]*mb*gloom;
+   if(deep>0){
+    // Deep in the night, the town as the night style draws it shows through.
+    r+=(night[j]*gloom-r)*deep;g+=(night[j+1]*gloom-g)*deep;b+=(night[j+2]*gloom-b)*deep;
+   }
    if(lit>0){
-    const l=light[i];
-    if(l){
+    const l=light[i],p=glow[i],q=haze[i];
+    if(l||p||q){
      // A lamp's pool flickers a little, block by block.
-     const f=.9+.1*wave(tf+hash2(x>>4,y>>4,7));
+     const f=.88+.12*wave(tf+hash2(x>>4,y>>4,7));
      const a=l/255*lit*f;
      r+=(night[j]-r)*a;g+=(night[j+1]-g)*a;b+=(night[j+2]-b)*a;
+     // Its warm light on the ground around it, and the town's glow on the night.
+     const w=(Math.min(1,p/255)*.55+Math.min(1,q/255)*.22)*lit*f;
+     r+=255*w;g+=172*w;b+=84*w;
     }
    }
    if(cl){
@@ -403,7 +444,7 @@ export function drawFrame(scene,index,out=new Uint8ClampedArray(scene.width*scen
     const c=(cover[k]*(1-fx)+cover[k+1]*fx)*(1-fy)+(cover[k+cw]*(1-fx)+cover[k+cw+1]*fx)*fy;
     const s=(shadeBuf[k]*(1-fx)+shadeBuf[k+1]*fx)*(1-fy)+(shadeBuf[k+cw]*(1-fx)+shadeBuf[k+cw+1]*fx)*fy;
     // A cloud's shadow by day; by night the clouds hide the stars, not the ground.
-    const sh=1-.32*s*(1-dark);
+    const sh=1-.26*s*(1-dark);
     r*=sh;g*=sh;b*=sh;
     const a=c*cloudAlpha*(1-.55*dark);
     if(a>0){r+=(cloudInk[0]*mr-r)*a;g+=(cloudInk[1]*mg-g)*a;b+=(cloudInk[2]*mb-b)*a;}
@@ -428,7 +469,7 @@ export function drawFrame(scene,index,out=new Uint8ClampedArray(scene.width*scen
    }
   }else{
    const storm=o.weather==='storm',len=(storm?34:24)*scene.unit,slant=storm?.32:.18;
-   const ink=storm?[200,206,220]:[190,200,215],alpha=storm?.42:.32;
+   const ink=storm?[200,206,220]:[158,172,194],alpha=storm?.42:.42;
    for(const [x0,y0,a] of scene.drops){
     // Each drop falls the frame's height a whole number of times over the clip.
     const y=frac(y0/height+t*(1+(a*2|0)))*height;
@@ -468,7 +509,7 @@ function streak(out,width,height,x,y,slant,length,[r,g,b],alpha){
 /** The bytes a scene holds, to say what an export keeps in memory whatever its length. */
 export function sceneBytes(scene){
  let n=0;
- for(const v of [scene.day,scene.night,scene.light,scene.water,scene.wet,scene.shore,scene.clouds,
+ for(const v of [scene.day,scene.night,scene.light,scene.glow,scene.haze,scene.water,scene.wet,scene.shore,scene.clouds,
   scene.cloudBuffers?.cover,scene.cloudBuffers?.shade])if(v)n+=v.byteLength;
  return n;
 }

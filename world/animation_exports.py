@@ -66,8 +66,17 @@ FLYTHROUGH_SIZES = {"720p": (1280, 720), "1080p": (1920, 1080), "4k": (3840, 216
 FLYTHROUGH_FPS = (24, 30, 60)
 FLYTHROUGH_SECONDS = (2, 180)
 FLYTHROUGH_FORMATS = ("mp4", "webm")
+#: City › Export › Animation (TT-7): a town with its weather, water, smoke and the
+#: day passing into night, each frame drawn in the page from the city's own
+#: pictures (web/cartovox-city-animate.js) and sent here as the globe's are. A
+#: GIF, decoded whole by every viewer, stops at 1080p and a lower rate.
+TOWN = "town"
+TOWN_SIZES = {"720p": (1280, 720), "1080p": (1920, 1080), "4k": (3840, 2160)}
+TOWN_FPS = {"mp4": (24, 30), "webm": (24, 30), "gif": (10, 12, 15)}
+TOWN_GIF_SIZES = ("720p", "1080p")
+TOWN_SECONDS = (2, 60)
 #: The kinds whose frames the page draws and streams here.
-STREAMED = (TURNTABLE, WAR, FLYTHROUGH)
+STREAMED = (TURNTABLE, WAR, FLYTHROUGH, TOWN)
 #: A ringworld's Day & night played through one lighting cycle: the shadow
 #: screens' night bands sweeping over its saved relief map
 #: (world/ringworld.py ``clock_offset`` and ``lit_at``, as the map shows them).
@@ -113,6 +122,8 @@ def prepare(source_dir, output_root, animation_id, body) -> AnimationSpec:
         return prepare_war(source_dir, output_root, animation_id, body)
     if kind == FLYTHROUGH:
         return prepare_flythrough(source_dir, output_root, animation_id, body)
+    if kind == TOWN:
+        return prepare_town(source_dir, output_root, animation_id, body)
     if kind == RING_NIGHT:
         return prepare_ring_night(source_dir, output_root, animation_id, body)
     if kind not in KINDS or fmt not in FORMATS:
@@ -320,6 +331,30 @@ def prepare_flythrough(source_dir, output_root, animation_id, body) -> Animation
     options = {"size": size, "height": height, "seconds": seconds, "background": "sky",
                "title": title.strip()}
     return AnimationSpec(str(source_dir), str(output_root), animation_id, FLYTHROUGH, fmt, width,
+                         fps, seconds * fps, options, (), fingerprint(source_dir, ()))
+
+
+def prepare_town(source_dir, output_root, animation_id, body) -> AnimationSpec:
+    """An animated town's file: its size, rate and length, checked before the
+    page draws a frame. A city belongs to no saved world folder here: its
+    frames are drawn from the page alone and read nothing saved."""
+    fmt = _choice(body, "format", "mp4", tuple(TOWN_FPS), "Choose MP4, WebM or GIF.")
+    sizes = TOWN_GIF_SIZES if fmt == "gif" else tuple(TOWN_SIZES)
+    size = _choice(body, "size", "1080p", sizes,
+                   "Choose 720p or 1080p for a GIF." if fmt == "gif" else "Choose 720p, 1080p or 4K.")
+    fps = integer(body.get("fps"), TOWN_FPS[fmt][-1 if fmt != "gif" else 1], 1, 60, "Frames per second")
+    if fps not in TOWN_FPS[fmt]:
+        raise ValueError(Text("Choose {rates} frames per second.", rates=" / ".join(str(rate) for rate in TOWN_FPS[fmt])))
+    seconds = integer(body.get("seconds"), 10, *TOWN_SECONDS, "Length in seconds")
+    title = body.get("title") or ""
+    if not isinstance(title, str) or len(title) > 120:
+        raise ValueError("Keep the title to 120 characters.")
+    if not os.path.isdir(source_dir):
+        raise ValueError("Open the city again before exporting its animation.")
+    width, height = TOWN_SIZES[size]
+    options = {"size": size, "height": height, "seconds": seconds, "background": "ground",
+               "title": title.strip()}
+    return AnimationSpec(str(source_dir), str(output_root), animation_id, TOWN, fmt, width,
                          fps, seconds * fps, options, (), fingerprint(source_dir, ()))
 
 
@@ -957,7 +992,7 @@ def export_animation(spec, *, progress=None, stop=None, protect=None):
         rename_path(temporary, target)
         return {"animation": f"/api/animations/download?id={spec.animation_id}&file={filename}",
                 "animation_info": f"/api/animations/download?id={spec.animation_id}&file=animation.json",
-                "frames": spec.frames, "codec": codec}
+                "frames": spec.frames, "codec": codec, "bytes": (target / filename).stat().st_size}
     finally:
         for image in palette_frames:
             image.close()

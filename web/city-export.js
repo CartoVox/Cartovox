@@ -16,6 +16,7 @@ import {PAGE_SIZES,PX_PT} from './cartovox-city-art-pdf.js';
 import {posterLayout} from './cartovox-city-tiles.js';
 import {styleFor,letterBoost} from './cartovox-city-art-styles.js';
 import {legendEntries} from './city-view.js';
+import {animationFormat} from './city-animate.js';
 // A figure from toFixed in the reader's decimal mark (web/formatting.js).
 const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
@@ -213,6 +214,24 @@ export async function exportPdf(view,{area,paper='A3',landscape=true,cols=1,rows
  return {parts:[bytes],type:'application/pdf',ext:'pdf',pages:cols*rows};
 }
 
+/**
+ * A picture of `area` at `width` × `height` pixels in `style`, as RGBA bytes, drawn by the
+ * tile workers a part at a time (the animated export's ground, city-animate.js).
+ */
+export async function drawPicture(view,{area,width,height,style=view.style,labels=true,signal={cancels:new Set()},onProgress=()=>{}}){
+ const job={area,width,height,style,furniture:[],labels};
+ const rgba=new Uint8Array(width*height*4),parts=[];
+ for(let y=0;y<height;y+=PART)for(let x=0;x<width;x+=PART)parts.push([x,y,Math.min(PART,width-x),Math.min(PART,height-y)]);
+ let done=0;
+ await Promise.all(parts.map(part=>renderPart(view,job,part,signal).then(({pixels})=>{
+  const [x,y,w,h]=part;
+  for(let r=0;r<h;r++)rgba.set(pixels.subarray(r*w*4,(r+1)*w*4),((y+r)*width+x)*4);
+  onProgress(++done,parts.length);
+ })));
+ if(signal.cancelled)throw Object.assign(Error(t('Cancelled.')),{cancelled:true});
+ return rgba;
+}
+
 /** The battle map's picture of the middle of `area`: whole squares of `grid`, up to 200 a side. */
 async function battlePicture(view,{area,grid='5ft',signal={cancels:new Set()}}){
  const square=GRIDS[grid]||GRIDS['5ft'],cx=(area[0]+area[2])/2,cy=(area[1]+area[3])/2;
@@ -310,6 +329,8 @@ let dialog=null;
 const ADDED=new Map();
 /** Offer a format of another module's in the export dialog; the last one of an id counts. */
 export function addExportFormat(format){ADDED.set(format.id,format);}
+// The town as a short film or GIF (TT-7).
+addExportFormat(animationFormat({drawPicture,safeName}));
 
 /* The dialog's last choices come back the next time, as the vector map's do. */
 const CHOICES_KEY='cartovox.cityExportChoices.v1';
@@ -330,6 +351,10 @@ export function openExportDialog(view,{opener=null}={}){
   option('dd2vtt','Universal VTT battle map'),option('battle-png','Battle map picture (Owlbear, Roll20)'),option('geojson','GeoJSON data'),option('glb','3D model (GLB)'));
  for(const added of ADDED.values())format.append(option(added.id,added.label));
  const choice=el('select',{id:'city-export-choice'});
+ // An added format's own controls (the animation's), made for this dialog.
+ const extras=new Map();
+ for(const added of ADDED.values())if(added.controls)extras.set(added.id,added.controls(view,{el,option}));
+ const extra=el('div',{id:'city-export-extra'},...extras.values());
  const choiceName=el('span');
  const area=el('select',{id:'city-export-area'},option('city','The whole city'),option('view','What is on screen'));
  const detail=el('select',{id:'city-export-detail'});
@@ -370,7 +395,7 @@ export function openExportDialog(view,{opener=null}={}){
  const form=el('form',{method:'dialog'},
   el('div',{class:'city-export-head'},el('h2',{id:'city-export-title',text:'Export the city'}),close),
   el('div',{class:'city-export-row'},el('label',{},el('span',{text:'Format'}),format),el('label',{},el('span',{text:'Area'}),area)),
-  rows.detail,rows.paper,rows.grid,rows.choice,rows.furniture,
+  rows.detail,rows.paper,rows.grid,rows.choice,extra,rows.furniture,
   el('p',{class:'city-export-note',id:'city-export-style'}),
   note,progress,
   el('div',{class:'city-export-actions'},stop,go));
@@ -395,6 +420,8 @@ export function openExportDialog(view,{opener=null}={}){
   const battle=kind==='dd2vtt'||kind==='battle-png';
   rows.grid.hidden=!battle;
   rows.choice.hidden=!added?.choices;
+  for(const [id,node] of extras)node.hidden=id!==kind;
+  extra.hidden=!extras.has(kind);
   rows.furniture.hidden=battle||kind==='geojson'||kind==='glb'||sheetsOf||!!added&&!added.furniture;
   area.disabled=battle||sheetsOf;
   if(battle)area.value='view';
@@ -411,7 +438,7 @@ export function openExportDialog(view,{opener=null}={}){
   styleNote.hidden=!!added||kind==='glb'||kind==='geojson';
   styleNote.textContent=t('Drawn in the {style} style, as the map shows it.',{style:t(styleFor(view.style).label)});
   if(added){
-   note.textContent=added.note();
+   note.textContent=added.note(view);
   }else if(kind==='png'||kind==='svg'){
    const size=pngSize(box,mpp),print={paper:paper.value,landscape:orientation.value==='landscape'};
    const lettering=paper.value==='screen'?t('Names at the size the map shows them.')
@@ -442,12 +469,13 @@ export function openExportDialog(view,{opener=null}={}){
   for(const [key,box] of Object.entries(checks))if(typeof saved.show?.[key]==='boolean')box.checked=saved.show[key];
  }
  for(const control of [format,area,detail,paper,orientation,sheets,grid,choice])control.addEventListener('change',describe);
+ extra.addEventListener('change',describe);extra.addEventListener('input',describe);
  describe();
 
  // Export is disabled while it works and Stop is the one thing to press; the
  // focus moves between them so it never falls to the page.
  const refocus=()=>{if(!dialog?.open)return;const held=document.activeElement;if(!held||held===document.body||held===stop||held.disabled)go.focus();};
- const finish=()=>{busy=false;go.disabled=false;stop.disabled=true;progress.hidden=true;for(const c of [format,area,detail,paper,orientation,sheets,grid,choice])c.disabled=false;describe();refocus();};
+ const finish=()=>{busy=false;go.disabled=false;stop.disabled=true;progress.hidden=true;for(const c of [format,area,detail,paper,orientation,sheets,grid,choice,...extras.values()])c.disabled=false;describe();refocus();};
  stop.addEventListener('click',()=>{signal.cancelled=true;for(const cancel of signal.cancels)cancel();note.textContent=t('Stopped.');});
  close.addEventListener('click',()=>{if(busy)stop.click();dialog.close();});
  dialog.addEventListener('close',()=>{dialog.remove();dialog=null;opener?.focus();});
@@ -455,7 +483,7 @@ export function openExportDialog(view,{opener=null}={}){
   event.preventDefault();
   if(busy)return;
   busy=true;signal.cancelled=false;go.disabled=true;stop.disabled=false;
-  for(const c of [format,area,detail,paper,orientation,sheets,grid,choice])c.disabled=true;
+  for(const c of [format,area,detail,paper,orientation,sheets,grid,choice,...extras.values()])c.disabled=true;
   stop.focus();
   progress.hidden=false;progress.value=0;
   const kind=format.value,box=exportArea(view,area.value),mpp=Number(detail.value);
@@ -478,14 +506,25 @@ export function openExportDialog(view,{opener=null}={}){
    else if(kind==='dd2vtt')out=await exportVtt(view,{area:box,grid:grid.value,signal});
    else if(kind==='battle-png')out=await exportBattlePng(view,{area:box,grid:grid.value,signal});
    else if(kind==='glb')out=await exportGlb(view,{area:box});
-   else if(ADDED.has(kind))out=await ADDED.get(kind).run(view,{area:box,which:area.value,choice:choice.value,show});
+   else if(ADDED.has(kind))out=await ADDED.get(kind).run(view,{area:box,which:area.value,choice:choice.value,show,signal,
+    onProgress:(d,n)=>{progress.value=d/n;},setNote:text=>{note.textContent=text;}});
    else out=await exportGeojson(view,{area:box});
-   const blob=new Blob(out.parts,{type:out.type}),filename=kind==='battle-png'?`${battleMapName(name,out.squares)}.${out.ext}`:`${name} (${out.label||t(styleFor(view.style).label)}).${out.ext}`;
-   saveBlob(blob,filename);
-   view.lastExport={kind,bytes:blob.size,ms:Math.round(performance.now()-started),...Object.fromEntries(Object.entries(out).filter(([k])=>k!=='parts'))};
-   note.textContent=t('Saved {name} ({size} MB) in {seconds} s.',{name:filename,size:decimalText((blob.size/1e6).toFixed(1)),seconds:decimalText(((performance.now()-started)/1000).toFixed(1))});
+   let filename,bytes;
+   if(out.url){
+    // Written by the export job: saved from its address, never held whole here.
+    filename=out.filename;bytes=out.bytes||0;
+    const link=document.createElement('a');
+    link.href=out.url;link.download=filename;document.body.append(link);link.click();link.remove();
+   }else{
+    const blob=new Blob(out.parts,{type:out.type});
+    filename=kind==='battle-png'?`${battleMapName(name,out.squares)}.${out.ext}`:`${name} (${out.label||t(styleFor(view.style).label)}).${out.ext}`;
+    bytes=blob.size;
+    saveBlob(blob,filename);
+   }
+   view.lastExport={kind,bytes,ms:Math.round(performance.now()-started),...Object.fromEntries(Object.entries(out).filter(([k])=>k!=='parts'))};
+   note.textContent=t('Saved {name} ({size} MB) in {seconds} s.',{name:filename,size:decimalText((bytes/1e6).toFixed(1)),seconds:decimalText(((performance.now()-started)/1000).toFixed(1))});
    busy=false;go.disabled=false;stop.disabled=true;progress.hidden=true;
-   for(const c of [format,area,detail,paper,orientation,sheets,grid,choice])c.disabled=false;
+   for(const c of [format,area,detail,paper,orientation,sheets,grid,choice,...extras.values()])c.disabled=false;
    area.disabled=kind==='dd2vtt'||kind==='battle-png'||kind==='city-key'||kind==='street-directory';
    refocus();
   }catch(error){

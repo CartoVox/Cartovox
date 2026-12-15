@@ -17,17 +17,17 @@ Context = Mapping[str, Callable[..., Any]]
 
 def post_animation(body: Mapping[str, Any], context: Context) -> JsonResponse:
     from studio_routes.geologic_history import history_dir
-    from world.animation_exports import (FLYTHROUGH, STREAMED, TURNTABLE, axial_tilt, close_frames, open_frames,
-                                         prepare, run_animation)
+    from world.animation_exports import (FLYTHROUGH, STREAMED, TOWN, TURNTABLE, axial_tilt, close_frames,
+                                         open_frames, prepare, run_animation)
     from world.jobs import JobLaunch
     root = str(context["worlds_root"]())
     animation_id = "animation_" + uuid4().hex
     try:
         if body.get("kind") == "deep-time":
             source = history_dir(root, str(body.get("history_id") or ""))
-        elif body.get("kind") == FLYTHROUGH and not body.get("world_id"):
-            # A city opened on its own belongs to no world: its flight is
-            # drawn from the page alone and reads nothing saved.
+        elif body.get("kind") in (FLYTHROUGH, TOWN) and not body.get("world_id"):
+            # A city opened on its own belongs to no world: its flight or its
+            # animation is drawn from the page alone and reads nothing saved.
             source = root
         else:
             source, error = resolve_world_directory(root, str(body.get("world_id") or ""))
@@ -56,6 +56,7 @@ def post_animation(body: Mapping[str, Any], context: Context) -> JsonResponse:
         world_id=animation_id, seed=None, preset="saved animation",
         first_line=f"Exporting {spec.kind} as {spec.format.upper()}",
         first_step=(Text("Waiting for the 3D view's frames") if spec.kind == FLYTHROUGH
+                    else Text("Waiting for the town's frames") if spec.kind == TOWN
                     else Text("Waiting for the war map's frames") if spec.kind != TURNTABLE and turntable
                     else Text("Waiting for the globe's frames") if turntable else Text("Reading saved frames")),
         kind="animation_export", cancellable=True, memory_estimate_bytes=held,
