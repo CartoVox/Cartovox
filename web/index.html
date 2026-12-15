@@ -4439,13 +4439,44 @@
                         <!-- A branch is a line that ends on a river; taking
                              one away is world/river_branches.py. -->
                         <label for="editor-river-line-mode" data-i18n="Action">Action</label>
-                        <select id="editor-river-line-mode">
+                        <select id="editor-river-line-mode" title="Choose how to create or edit a river" data-i18n-attrs="title">
                           <option value="line" data-i18n="Draw a river line">Draw a river line</option>
+                          <option value="reshape" data-i18n="Reshape a river">Reshape a river</option>
                           <option value="suggest" data-i18n="River from a click">River from a click</option>
                           <option value="suggest-branch" data-i18n="Tributary from a click">Tributary from a click</option>
                           <option value="add-branch" data-i18n="Add a branch">Add a branch</option>
                           <option value="remove-branch" data-i18n="Remove a branch">Remove a branch</option>
                         </select>
+                        <div class="river-spline-controls" id="river-spline-controls" hidden>
+                          <label for="river-spline-select" id="river-spline-select-label" data-i18n="Pick a river">Pick a river</label>
+                          <select id="river-spline-select" title="Select any generated river to reshape its spline and nodes, or click one on the map" data-i18n-attrs="title"></select>
+                          <div class="river-spline-row" id="river-spline-node-bar" hidden>
+                            <span class="river-spline-node-status" id="river-spline-node-status" role="status" aria-live="polite"></span>
+                            <button type="button" class="btn btn-secondary btn-sm" id="river-spline-prev"
+                                    title="Select the previous spline node ([)" data-i18n="Prev" data-i18n-attrs="title">Prev</button>
+                            <button type="button" class="btn btn-secondary btn-sm" id="river-spline-next"
+                                    title="Select the next spline node (])" data-i18n="Next" data-i18n-attrs="title">Next</button>
+                          </div>
+                          <div class="river-spline-row" id="river-spline-edit-bar" hidden>
+                            <button type="button" class="btn btn-secondary btn-sm" id="river-spline-add-bend"
+                                    title="Add a new bend after the selected node (+)" data-i18n="Add bend" data-i18n-attrs="title">Add bend</button>
+                            <button type="button" class="btn btn-secondary btn-sm" id="river-spline-remove-node"
+                                    title="Remove the selected interior bend node (Delete)" data-i18n="Remove bend" data-i18n-attrs="title">Remove bend</button>
+                            <button type="button" class="btn btn-secondary btn-sm" id="river-spline-smooth"
+                                    title="Smooth the spline bends (S)" data-i18n="Smooth" data-i18n-attrs="title">Smooth</button>
+                            <label class="sculpt-inline-check" for="river-spline-stretch"
+                                   title="Drag or nudge the selected node together with its neighbouring stretch smoothly (W)" data-i18n-attrs="title">
+                              <input id="river-spline-stretch" type="checkbox">
+                              <span data-i18n="Shift stretch">Shift stretch</span>
+                            </label>
+                            <button type="button" class="btn btn-secondary btn-sm" id="river-spline-undo"
+                                    title="Undo the last spline adjustment (Ctrl/Cmd+Z)" data-i18n="Undo step" data-i18n-attrs="title">Undo step</button>
+                            <button type="button" class="btn btn-primary btn-sm" id="river-spline-apply"
+                                    title="Stage the reshaped river spline (Enter)" data-i18n="Stage spline" data-i18n-attrs="title">Stage spline</button>
+                            <button type="button" class="btn btn-secondary btn-sm" id="river-spline-cancel"
+                                    title="Cancel reshaping this river (Escape)" data-i18n="Cancel" data-i18n-attrs="title">Cancel</button>
+                          </div>
+                        </div>
                         <div class="river-route-fields" id="river-route-source" hidden>
                           <label id="river-route-parent-label" hidden><span data-i18n="Join river">Join river</span>
                             <select id="river-route-parent"></select>

@@ -1339,6 +1339,18 @@ def post_river_branch_check(_world_id: str, world_dir: str, body: Body,
         world_dir, body.get("lon"), body.get("lat")))
 
 
+def post_river_pick(_world_id: str, world_dir: str, body: Body,
+                    _context: Context) -> JsonResponse:
+    """Select an existing saved river as an editable spline (world/river_lines.py)."""
+    from world.river_lines import pick_river
+
+    rank = body.get("rank")
+    return _feature_operation(lambda: pick_river(
+        world_dir, body.get("lon"), body.get("lat"),
+        river_rank=int(rank) if rank is not None else None,
+        expected_revision=body.get("active_revision")))
+
+
 def post_lake_suggestions(_world_id: str, world_dir: str, body: Body,
                           _context: Context) -> JsonResponse:
     from world.lake_suggestions import survey
@@ -2055,6 +2067,8 @@ WORLD_ACTION_ROUTES = (
                  "river-suggestions", post_river_suggestions),
     _world_route("/api/worlds/{world_id}/river-branch-check",
                  "river-branch-check", post_river_branch_check),
+    _world_route("/api/worlds/{world_id}/river-pick",
+                 "river-pick", post_river_pick),
     _world_route("/api/worlds/{world_id}/lake-suggestions",
                  "lake-suggestions", post_lake_suggestions),
     _world_route("/api/worlds/{world_id}/sculpt-levels", "sculpt-levels",

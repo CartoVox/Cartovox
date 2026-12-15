@@ -78,12 +78,15 @@
       && operation.feature_type === 'river' && operation.action === 'remove_branch');
   }
 
-  /** What the tool's Action menu does: draw a line, add a branch (a line that
-      ends on a river) or take a branch away. */
-  const MODES = Object.freeze(['line', 'add-branch', 'remove-branch', 'suggest', 'suggest-branch']);
+  /** What the tool's Action menu does: draw a line, reshape an existing
+      river spline, add a branch, take a branch away, or suggest downhill routes. */
+  const MODES = Object.freeze(['line', 'reshape', 'add-branch', 'remove-branch', 'suggest', 'suggest-branch']);
 
   /** The hint for an action before anything is drawn. */
   function modeText(mode) {
+    if (mode === 'reshape') {
+      return t('Click any river on the map or choose one from the list to edit its spline and nodes.');
+    }
     if (mode === 'suggest') return t('Click the river source on the map.');
     if (mode === 'suggest-branch') return t('Choose the river to join, then click the tributary source.');
     if (mode === 'add-branch') {
@@ -247,6 +250,207 @@
     return basin.name ? t('Stays in {basin}.', {basin: said(basin, 'label')}) : t('Stays in one river system.');
   }
 
+  /* ----- editable river spline geometry (RV2b, pure & node-testable) ---- */
+
+  function _wrapLon(lon) {
+    let x = ((Number(lon) + 180) % 360 + 360) % 360 - 180;
+    if (x === -180 && Number(lon) > 0) x = 180;
+    return Number(x.toFixed(4));
+  }
+
+  function _clampLat(lat) {
+    return Number(Math.max(-89.5, Math.min(89.5, Number(lat))).toFixed(4));
+  }
+
+  function _toPair(node) {
+    return Array.isArray(node)
+      ? [Number(node[0]), Number(node[1])]
+      : [Number(node.lon), Number(node.lat)];
+  }
+
+  function _fromPair(lon, lat, sample) {
+    const wLon = _wrapLon(lon);
+    const cLat = _clampLat(lat);
+    return Array.isArray(sample) ? [wLon, cLat] : { lon: wLon, lat: cLat };
+  }
+
+  function _unwrapPairs(nodes) {
+    const out = (nodes || []).map(_toPair);
+    for (let i = 1; i < out.length; i += 1) {
+      const dx = out[i][0] - out[i - 1][0];
+      if (dx > 180) {
+        for (let j = i; j < out.length; j += 1) out[j][0] -= 360;
+      } else if (dx < -180) {
+        for (let j = i; j < out.length; j += 1) out[j][0] += 360;
+      }
+    }
+    return out;
+  }
+
+  /** Centripetal Catmull-Rom spline through editable river control nodes,
+      wrapping longitude cleanly across ±180°. Returns dense points in the
+      same shape ({lon, lat} or [lon, lat]) as `nodes`. */
+  function evaluateSpline(nodes, samplesPerSeg = 6) {
+    if (!Array.isArray(nodes) || nodes.length < 2) return (nodes || []).slice();
+    if (nodes.length === 2) return nodes.map(n => (Array.isArray(n) ? [...n] : { ...n }));
+    const sample = nodes[0];
+    const pts = _unwrapPairs(nodes);
+    const n = pts.length;
+    const segs = n - 1;
+    const perSeg = Math.max(1, Math.min(samplesPerSeg, Math.floor((MAX_POINTS - 1) / segs)));
+    const firstLeg = [pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]];
+    const lastLeg = [pts[n - 1][0] - pts[n - 2][0], pts[n - 1][1] - pts[n - 2][1]];
+    const ext = [
+      [pts[0][0] - firstLeg[0], pts[0][1] - firstLeg[1]],
+      ...pts,
+      [pts[n - 1][0] + lastLeg[0], pts[n - 1][1] + lastLeg[1]],
+    ];
+    const dist = (a, b) => Math.max(Math.hypot(b[0] - a[0], b[1] - a[1]), 1e-6);
+    const lerp = (a, b, ta, tb, t) => {
+      const w = (t - ta) / Math.max(tb - ta, 1e-9);
+      return [a[0] * (1 - w) + b[0] * w, a[1] * (1 - w) + b[1] * w];
+    };
+    const out = [_fromPair(pts[0][0], pts[0][1], sample)];
+    for (let i = 0; i < segs; i += 1) {
+      const p0 = ext[i], p1 = ext[i + 1], p2 = ext[i + 2], p3 = ext[i + 3];
+      const t0 = 0;
+      const t1 = t0 + Math.sqrt(dist(p0, p1));
+      const t2 = t1 + Math.sqrt(dist(p1, p2));
+      const t3 = t2 + Math.sqrt(dist(p2, p3));
+      for (let s = 1; s <= perSeg; s += 1) {
+        const t = t1 + (t2 - t1) * (s / perSeg);
+        const a1 = lerp(p0, p1, t0, t1, t);
+        const a2 = lerp(p1, p2, t1, t2, t);
+        const a3 = lerp(p2, p3, t2, t3, t);
+        const b1 = lerp(a1, a2, t0, t2, t);
+        const b2 = lerp(a2, a3, t1, t3, t);
+        const c = lerp(b1, b2, t1, t2, t);
+        out.push(_fromPair(c[0], c[1], sample));
+      }
+    }
+    return out;
+  }
+
+  /** Smooth interior spline nodes (keeping endpoints fixed). Optional `range`
+      [startIdx, endIdx] restricts smoothing to one stretch. */
+  function smoothNodes(nodes, { passes = 1, strength = 0.5, range = null } = {}) {
+    if (!Array.isArray(nodes) || nodes.length < 3) return (nodes || []).slice();
+    const sample = nodes[0];
+    let pts = _unwrapPairs(nodes);
+    const lo = range ? Math.max(1, Number(range[0])) : 1;
+    const hi = range ? Math.min(pts.length - 2, Number(range[1])) : pts.length - 2;
+    const w = Math.max(0, Math.min(1, Number(strength)));
+    for (let p = 0; p < Math.max(1, passes); p += 1) {
+      const next = pts.map(pair => [pair[0], pair[1]]);
+      for (let i = lo; i <= hi; i += 1) {
+        const avgLon = 0.25 * pts[i - 1][0] + 0.5 * pts[i][0] + 0.25 * pts[i + 1][0];
+        const avgLat = 0.25 * pts[i - 1][1] + 0.5 * pts[i][1] + 0.25 * pts[i + 1][1];
+        next[i][0] = pts[i][0] + (avgLon - pts[i][0]) * w;
+        next[i][1] = pts[i][1] + (avgLat - pts[i][1]) * w;
+      }
+      pts = next;
+    }
+    return pts.map(([lon, lat]) => _fromPair(lon, lat, sample));
+  }
+
+  /** Insert a bend node perpendicular to segment (index, index + 1). */
+  function addBend(nodes, index, { side = 1, factor = 0.32 } = {}) {
+    if (!Array.isArray(nodes) || nodes.length < 2 || nodes.length >= MAX_POINTS) {
+      return { nodes: (nodes || []).slice(), insertedIndex: -1 };
+    }
+    const sample = nodes[0];
+    const pts = _unwrapPairs(nodes);
+    const i = Math.max(0, Math.min(pts.length - 2, Number(index)));
+    const a = pts[i], b = pts[i + 1];
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const len = Math.max(Math.hypot(dx, dy), 0.25);
+    const nx = -dy / len, ny = dx / len;
+    const offset = Math.max(0.2, Math.min(4.0, len * Number(factor))) * (side >= 0 ? 1 : -1);
+    const mid = [(a[0] + b[0]) * 0.5 + nx * offset, (a[1] + b[1]) * 0.5 + ny * offset];
+    const next = [...pts.slice(0, i + 1), mid, ...pts.slice(i + 1)];
+    return {
+      nodes: next.map(([lon, lat]) => _fromPair(lon, lat, sample)),
+      insertedIndex: i + 1,
+    };
+  }
+
+  /** Remove one interior bend node (refuses when <= 2 nodes or endpoint). */
+  function removeNode(nodes, index) {
+    if (!Array.isArray(nodes) || nodes.length <= 2) {
+      return { nodes: (nodes || []).slice(), activeIndex: Math.max(0, (nodes || []).length - 1), removed: false };
+    }
+    const i = Number(index);
+    if (i <= 0 || i >= nodes.length - 1) {
+      return { nodes: nodes.slice(), activeIndex: Math.max(0, Math.min(nodes.length - 1, i)), removed: false };
+    }
+    const next = [...nodes.slice(0, i), ...nodes.slice(i + 1)];
+    return { nodes: next, activeIndex: Math.min(i, next.length - 1), removed: true };
+  }
+
+  /** Nudge a single control node by (dLon, dLat) degrees. */
+  function nudgeNode(nodes, index, dLon, dLat) {
+    if (!Array.isArray(nodes) || !nodes.length) return [];
+    const sample = nodes[0];
+    const i = Math.max(0, Math.min(nodes.length - 1, Number(index)));
+    const out = nodes.map(n => (Array.isArray(n) ? [...n] : { ...n }));
+    const [lon, lat] = _toPair(out[i]);
+    out[i] = _fromPair(lon + Number(dLon), lat + Number(dLat), sample);
+    return out;
+  }
+
+  /** Shift a contiguous stretch [startIdx..endIdx] by (dLon, dLat), with
+      smooth raised-cosine feathering so the shifted stretch blends cleanly. */
+  function shiftStretch(nodes, startIdx, endIdx, dLon, dLat, { feather = true } = {}) {
+    if (!Array.isArray(nodes) || !nodes.length) return [];
+    const sample = nodes[0];
+    const pts = _unwrapPairs(nodes);
+    const lo = Math.max(0, Math.min(pts.length - 1, Math.min(Number(startIdx), Number(endIdx))));
+    const hi = Math.max(0, Math.min(pts.length - 1, Math.max(Number(startIdx), Number(endIdx))));
+    const span = Math.max(1, hi - lo);
+    for (let i = lo; i <= hi; i += 1) {
+      let weight = 1.0;
+      if (feather && span >= 2) {
+        const u = (i - lo) / span;
+        weight = 0.5 - 0.5 * Math.cos(2 * Math.PI * u);
+        // Keep the centre at full displacement and edges smoothly feathered.
+        if (i === lo || i === hi) weight = (i === 0 || i === pts.length - 1) ? 0.35 : 0.25;
+        else weight = Math.max(0.35, Math.sin(Math.PI * u));
+      }
+      pts[i][0] += Number(dLon) * weight;
+      pts[i][1] += Number(dLat) * weight;
+    }
+    return pts.map(([lon, lat]) => _fromPair(lon, lat, sample));
+  }
+
+  /** Insert a control node at (lon, lat) along the nearest segment. */
+  function insertNodeOnSegment(nodes, lon, lat) {
+    if (!Array.isArray(nodes) || nodes.length < 2 || nodes.length >= MAX_POINTS) {
+      return { nodes: (nodes || []).slice(), insertedIndex: -1 };
+    }
+    const sample = nodes[0];
+    const pts = _unwrapPairs(nodes);
+    let bestSeg = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < pts.length - 1; i += 1) {
+      const a = pts[i], b = pts[i + 1];
+      let px = Number(lon);
+      while (px - a[0] > 180) px -= 360;
+      while (px - a[0] < -180) px += 360;
+      const py = Number(lat);
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const len2 = dx * dx + dy * dy;
+      const t = len2 > 1e-9 ? Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / len2)) : 0.5;
+      const d = Math.hypot(px - (a[0] + t * dx), py - (a[1] + t * dy));
+      if (d < bestDist) {
+        bestDist = d;
+        bestSeg = i;
+      }
+    }
+    const inserted = _fromPair(lon, lat, sample);
+    const next = [...nodes.slice(0, bestSeg + 1), inserted, ...nodes.slice(bestSeg + 1)];
+    return { nodes: next, insertedIndex: bestSeg + 1 };
+  }
+
   return {
     MAX_POINTS,
     SKETCH_STEP_PX,
@@ -267,5 +471,12 @@
     replacesOf,
     divideText,
     basinText,
+    evaluateSpline,
+    smoothNodes,
+    addBend,
+    removeNode,
+    nudgeNode,
+    shiftStretch,
+    insertNodeOnSegment,
   };
 }));

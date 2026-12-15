@@ -60,10 +60,11 @@ def test_a_branch_removal_is_its_own_record_and_says_what_it_took():
       api.outcome({action: 'remove_branch', status: 'applied', affected_cells: 4}),
       api.outcome({action: 'remove_branch', status: 'unmatched'}),
       api.removalText({action: 'remove_branch', status: 'applied', affected_cells: 4}, 'the Ash'),
-      api.MODES, api.modeText('line')];""") == [
+      api.MODES, api.modeText('line'), api.modeText('reshape')];""") == [
         True, False, "removed", "unmatched",
         "Taken away: 4 cells of channel. Its water still runs into the Ash down the same valley.",
-        ["line", "add-branch", "remove-branch", "suggest", "suggest-branch"], ""]
+        ["line", "reshape", "add-branch", "remove-branch", "suggest", "suggest-branch"], "",
+        "Click any river on the map or choose one from the list to edit its spline and nodes."]
 
 
 
@@ -103,3 +104,47 @@ def test_accepting_a_suggestion_stages_the_drawn_record_with_its_valley_dimensio
     assert clicked["bucket"] == drawn["bucket"] == "feature_removals"
     assert clicked["operation"] == {**drawn["operation"], "valley_width_km": 85, "cut_depth_m": 30}
     assert clicked["operation"]["points"] == [[4, 3], [5, 2], [5, 1]]
+
+
+def test_spline_geometry_operations_cover_smooth_bends_stretch_and_dateline():
+    res = run("""
+      const nodes = [{lon: 10, lat: 20}, {lon: 14, lat: 25}, {lon: 18, lat: 20}, {lon: 22, lat: 22}];
+      const curve = api.evaluateSpline(nodes, 4);
+      const smoothed = api.smoothNodes(nodes, {passes: 1, strength: 0.5});
+      const added = api.addBend(nodes, 1, {side: 1, factor: 0.35});
+      const removed = api.removeNode(added.nodes, added.insertedIndex);
+      const blockedEnd = api.removeNode(nodes, 0);
+      const nudged = api.nudgeNode(nodes, 1, 1.5, -0.5);
+      const shifted = api.shiftStretch(nodes, 0, 2, 2.0, -1.0);
+      const inserted = api.insertNodeOnSegment(nodes, 12, 22.5);
+      const wrapCurve = api.evaluateSpline([{lon: 178, lat: 10}, {lon: -179, lat: 12}, {lon: -176, lat: 11}], 4);
+      return {
+        curveLen: curve.length,
+        curveStart: curve[0],
+        curveEnd: curve[curve.length - 1],
+        smoothEndFixed: smoothed[0].lon === 10 && smoothed[3].lon === 22,
+        smoothMovedMid: smoothed[1].lat < nodes[1].lat,
+        addedLen: added.nodes.length,
+        addedIdx: added.insertedIndex,
+        removedOk: removed.removed && removed.nodes.length === nodes.length,
+        blockedEnd: blockedEnd.removed,
+        nudgedPt: nudged[1],
+        shiftedMid: shifted[1],
+        shiftedTailFixed: shifted[3].lon === 22 && shifted[3].lat === 22,
+        insertedIdx: inserted.insertedIndex,
+        wrapAllNearDateline: wrapCurve.every(p => Math.abs(p.lon) > 170),
+      };
+    """)
+    assert res["curveLen"] == 13
+    assert res["curveStart"] == {"lon": 10, "lat": 20}
+    assert res["curveEnd"] == {"lon": 22, "lat": 22}
+    assert res["smoothEndFixed"] is True
+    assert res["smoothMovedMid"] is True
+    assert res["addedLen"] == 5 and res["addedIdx"] == 2
+    assert res["removedOk"] is True
+    assert res["blockedEnd"] is False
+    assert res["nudgedPt"] == {"lon": 15.5, "lat": 24.5}
+    assert res["shiftedMid"]["lon"] > 15.0 and res["shiftedMid"]["lat"] < 24.5
+    assert res["shiftedTailFixed"] is True
+    assert res["insertedIdx"] == 1
+    assert res["wrapAllNearDateline"] is True

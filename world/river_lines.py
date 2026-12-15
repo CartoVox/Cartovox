@@ -388,9 +388,379 @@ def _valley_keep(world_dir: str, manifest: Mapping[str, Any], land: np.ndarray,
     return operation
 
 
+def _simplify_nodes(points: List[List[float]], *, max_nodes: int = 24,
+                    min_nodes: int = 4) -> List[List[float]]:
+    """Reduce a dense river cell chain to clean editable spline control nodes
+    using longitude-unwrapped Ramer-Douglas-Peucker, keeping head & mouth exact."""
+    n = len(points)
+    if n <= min_nodes:
+        return [list(p) for p in points]
+    arr = np.asarray(points, dtype=float).copy()
+    for i in range(1, n):
+        dx = arr[i, 0] - arr[i - 1, 0]
+        if dx > 180.0:
+            arr[i:, 0] -= 360.0
+        elif dx < -180.0:
+            arr[i:, 0] += 360.0
+    # Priority-queue style greedy RDP: keep endpoints and iteratively add the
+    # point with the largest perpendicular error until max_nodes is reached or
+    # error falls below a fine tolerance (~0.15 cell on typical grids).
+    keep = {0, n - 1}
+    target = min(max(int(max_nodes), 2), n)
+    tol = 0.25 if n > 40 else 0.12
+    while len(keep) < target:
+        ordered = sorted(keep)
+        best_idx = -1
+        best_err = -1.0
+        for a, b in zip(ordered[:-1], ordered[1:]):
+            if b - a <= 1:
+                continue
+            seg = arr[b] - arr[a]
+            seg_len = float(np.hypot(seg[0], seg[1]))
+            sub = arr[a + 1:b] - arr[a]
+            if seg_len <= 1e-9:
+                errs = np.hypot(sub[:, 0], sub[:, 1])
+            else:
+                errs = np.abs(sub[:, 0] * seg[1] - sub[:, 1] * seg[0]) / seg_len
+            local = int(np.argmax(errs))
+            err = float(errs[local])
+            if err > best_err:
+                best_err = err
+                best_idx = a + 1 + local
+        if best_idx < 0 or (best_err < tol and len(keep) >= min(min_nodes, n)):
+            break
+        keep.add(best_idx)
+    return [[round(float(points[i][0]), 4), round(float(points[i][1]), 4)] for i in sorted(keep)]
+
+
+def _courses_from_graph(graph: Mapping[str, Any]) -> Dict[int, List[int]]:
+    """Reconstruct each numbered river course's ordered cell chain from
+    ``hydrology_graph.json``'s ``river_reaches`` (keyed by 1-based rank)."""
+    reaches = {int(row["id"]): row for row in graph.get("river_reaches") or []
+               if isinstance(row, Mapping) and "id" in row and (row.get("cells") or row.get("path"))}
+    if not reaches:
+        return {}
+    by_rank: Dict[int, List[int]] = {}
+    for rid, reach in reaches.items():
+        rank = int(reach.get("river_course") or 0)
+        if rank > 0:
+            by_rank.setdefault(rank, []).append(rid)
+    courses: Dict[int, List[int]] = {}
+    for rank, rids in by_rank.items():
+        rid_set = set(rids)
+        incoming = set()
+        for rid in rids:
+            reach = reaches[rid]
+            for key in ("downstream_reach", "lake_outlet_reach"):
+                nxt = int(reach.get(key, -1))
+                if nxt in rid_set:
+                    incoming.add(nxt)
+        starts = [rid for rid in rids if rid not in incoming] or [rids[0]]
+        best_chain: List[int] = []
+        for start in starts:
+            chain: List[int] = []
+            seen_rids = set()
+            cur = start
+            while cur in rid_set and cur not in seen_rids:
+                seen_rids.add(cur)
+                pts = reaches[cur].get("cells") or reaches[cur].get("path") or []
+                for c in pts:
+                    ci = int(c)
+                    if not chain or chain[-1] != ci:
+                        chain.append(ci)
+                nxt = int(reaches[cur].get("downstream_reach", -1))
+                if nxt not in rid_set:
+                    nxt = int(reaches[cur].get("lake_outlet_reach", -1))
+                cur = nxt
+            if len(chain) > len(best_chain):
+                best_chain = chain
+        if len(best_chain) >= 2:
+            courses[rank] = best_chain
+    return courses
+
+
+def _trace_saved_river(river: np.ndarray, down: np.ndarray, discharge: np.ndarray,
+                       start_cell: int) -> List[int]:
+    """Trace the full river passing through ``start_cell``: upstream along the
+    largest-discharge river feeder to its headwater, and downstream to its
+    mouth (sea, lake, or channel end)."""
+    from .river_branches import _upstream
+    n = river.size
+    riv = river.reshape(-1)
+    d = down.reshape(-1)
+    q = discharge.reshape(-1)
+    above = _upstream(d)
+    # Walk upstream along the dominant river feeder.
+    up_path = [int(start_cell)]
+    seen = {int(start_cell)}
+    cur = int(start_cell)
+    while len(up_path) < MAX_POINTS:
+        inflows = [int(c) for c in above(cur) if riv[c] and int(c) not in seen]
+        if not inflows:
+            break
+        nxt = max(inflows, key=lambda c: (float(q[c]), -c))
+        seen.add(nxt)
+        up_path.append(nxt)
+        cur = nxt
+    up_path.reverse()
+    # Walk downstream to mouth / end.
+    cur = int(start_cell)
+    while len(up_path) < MAX_POINTS:
+        nxt = int(d[cur]) if 0 <= cur < n else -1
+        if nxt < 0 or nxt >= n or nxt in seen:
+            break
+        seen.add(nxt)
+        up_path.append(nxt)
+        if not riv[nxt]:
+            break
+        cur = nxt
+    return up_path
+
+
+def _river_label_for(world_dir: str, rank: int | None) -> tuple[str | None, Any]:
+    from .river_courses import course_number
+    number = course_number(rank - 1, _river_order(world_dir)) if rank else None
+    name = _river_names(world_dir).get(f"rivers:R{number}", "").strip() if number else ""
+    bare = name[4:] if name.lower().startswith("the ") else name
+    label = Text("the {river}", river=bare) if bare else Text("the river")
+    return (name or None), label
+
+
+def list_rivers(world_dir: str, limit: int = 40) -> List[Dict[str, Any]]:
+    """Top saved rivers of a world for keyboard selection in the River spline tool."""
+    npz = os.path.join(world_dir, "world_data.npz")
+    width = height = 0
+    discharge = None
+    if os.path.isfile(npz):
+        with np.load(npz, allow_pickle=False) as saved:
+            if "land" in saved.files:
+                land = np.asarray(saved["land"], dtype=bool)
+                height, width = land.shape
+                discharge = (np.asarray(saved["discharge_mean_m3s"], dtype=float)
+                             if "discharge_mean_m3s" in saved.files
+                             else np.asarray(saved["discharge"], dtype=float)
+                             if "discharge" in saved.files else np.zeros(land.shape))
+    graph = read_json(os.path.join(world_dir, "hydrology_graph.json"), {}) or {}
+    courses = _courses_from_graph(graph) if width and height else {}
+    rows: List[Dict[str, Any]] = []
+    if courses and discharge is not None:
+        flat_q = discharge.reshape(-1)
+        for rank, cells in courses.items():
+            if len(cells) < 3:
+                continue
+            name, label = _river_label_for(world_dir, rank)
+            valid = [c for c in cells if 0 <= c < flat_q.size]
+            flow = float(np.max(flat_q[valid])) if valid else 0.0
+            mid = _place(cells[len(cells) // 2], width, height)
+            row = {
+                "rank": rank,
+                "name": name or (f"River {rank}"),
+                "label": label,
+                "cells": len(cells),
+                "discharge_m3s": round(flow, 1),
+                "lon": mid["lon"],
+                "lat": mid["lat"],
+            }
+            row["i18n"] = messages(row, ("label",))
+            rows.append(row)
+        rows.sort(key=lambda r: (-r["discharge_m3s"], -r["cells"], r["rank"]))
+        return rows[:limit]
+    # Flat/ring fallback from atlas_source.json
+    atlas = read_json(os.path.join(world_dir, "atlas_source.json"), {}) or {}
+    reaches = ((atlas.get("hydrology") or {}).get("river_reaches")
+               or atlas.get("rivers") or [])
+    for idx, reach in enumerate(reaches):
+        if not isinstance(reach, Mapping):
+            continue
+        pts = reach.get("points") or reach.get("path") or reach.get("cells") or []
+        if len(pts) < 3:
+            continue
+        if isinstance(pts[0], (list, tuple)) and len(pts[0]) >= 2:
+            mid_pt = pts[len(pts) // 2]
+            mid = {"lon": round(float(mid_pt[0]), 4), "lat": round(float(mid_pt[1]), 4)}
+        elif width and height:
+            mid = _place(int(pts[len(pts) // 2]), width, height)
+        else:
+            mid = {"lon": 0.0, "lat": 0.0}
+        flow = float(reach.get("mean_discharge_m3s") or reach.get("discharge_m3s") or 0.0)
+        rank = int(reach.get("rank") or (idx + 1))
+        name = str(reach.get("name") or "").strip() or f"River {rank}"
+        label = Text("the {river}", river=name[4:] if name.lower().startswith("the ") else name) if reach.get("name") else Text("River {number}", number=rank)
+        row = {
+            "rank": rank,
+            "name": name,
+            "label": label,
+            "cells": len(pts),
+            "discharge_m3s": round(flow, 1),
+            "lon": mid["lon"],
+            "lat": mid["lat"],
+        }
+        row["i18n"] = messages(row, ("label",))
+        rows.append(row)
+    rows.sort(key=lambda r: (-r["discharge_m3s"], -r["cells"], r["rank"]))
+    return rows[:limit]
+
+
+def pick_river(world_dir: str, lon: Any = None, lat: Any = None, *,
+               river_rank: int | None = None,
+               expected_revision: str | None = None) -> Dict[str, Any]:
+    """Select an existing generated river (by map click or river rank) and
+    return its editable spline control nodes plus the original course record
+    needed to replace the old channel on rebuild (RV2b)."""
+    from .river_branches import river_cell
+
+    manifest = load_manifest(world_dir) or {}
+    revision = str(manifest.get("active_revision") or "legacy")
+    if expected_revision and str(expected_revision) != revision:
+        raise RuntimeError(
+            f"The active revision changed from {expected_revision} to {revision}")
+    npz = os.path.join(world_dir, "world_data.npz")
+    if not os.path.isfile(npz):
+        raise FileNotFoundError("This world has no saved cell data")
+    with np.load(npz, allow_pickle=False) as saved:
+        down_key = ("channel_receiver" if "channel_receiver" in saved.files
+                    else "receiver" if "receiver" in saved.files else None)
+        if "is_river" not in saved.files or down_key is None:
+            raise FileNotFoundError("This world has no saved rivers; rebuild it first")
+        river = np.asarray(saved["is_river"], dtype=bool)
+        down = np.asarray(saved[down_key], dtype=np.int64)
+        land = np.asarray(saved["land"], dtype=bool)
+        discharge = (np.asarray(saved["discharge_mean_m3s"], dtype=float)
+                     if "discharge_mean_m3s" in saved.files
+                     else np.asarray(saved["discharge"], dtype=float)
+                     if "discharge" in saved.files else np.zeros(land.shape))
+    height, width = land.shape
+    graph = read_json(os.path.join(world_dir, "hydrology_graph.json"), {}) or {}
+    steps, ranks = _course_steps(graph)
+    courses = _courses_from_graph(graph)
+
+    start_cell: int | None = None
+    rank: int | None = None
+    path_cells: List[int] = []
+
+    if river_rank is not None:
+        rank = int(river_rank)
+        if rank in courses:
+            path_cells = list(courses[rank])
+            start_cell = path_cells[len(path_cells) // 2]
+        if not path_cells:
+            # Flat/ring world lookup by 1-based reach index
+            atlas = read_json(os.path.join(world_dir, "atlas_source.json"), {}) or {}
+            reaches = (atlas.get("hydrology") or {}).get("river_reaches") or []
+            if 1 <= rank <= len(reaches):
+                pts = reaches[rank - 1].get("path") or reaches[rank - 1].get("cells") or []
+                if pts:
+                    start_cell = int(pts[len(pts) // 2])
+    else:
+        if lon is None or lat is None:
+            raise ValueError("Click a river on the map or choose one from the list.")
+        # Search within 2 cells so clicking near a drawn meander hits cleanly.
+        start_cell = river_cell(river.reshape(-1), width, height, lon, lat)
+        if start_cell is None:
+            try:
+                x = (float(lon) + 180.0) / 360.0 * width
+                y = (90.0 - float(lat)) / 180.0 * height
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Invalid coordinates") from exc
+            if math.isfinite(x) and math.isfinite(y):
+                r0 = min(height - 1, max(0, int(math.floor(y))))
+                c0 = int(math.floor(x)) % width
+                best = None
+                rf = river.reshape(-1)
+                for dr in range(-2, 3):
+                    rr = r0 + dr
+                    if not 0 <= rr < height:
+                        continue
+                    for dc in range(-2, 3):
+                        cc = (c0 + dc) % width
+                        cell = rr * width + cc
+                        if not rf[cell]:
+                            continue
+                        across = min(abs(cc + 0.5 - x), width - abs(cc + 0.5 - x))
+                        dist = math.hypot(rr + 0.5 - y, across)
+                        if best is None or dist < best[0]:
+                            best = (dist, cell)
+                if best is not None:
+                    start_cell = best[1]
+
+    if start_cell is None:
+        result = {
+            "found": False,
+            "active_revision": revision,
+            "message": Text("No river runs there. Click directly on a river or pick one from the list."),
+        }
+        result["i18n"] = messages(result, ("message",))
+        return result
+
+    if not path_cells:
+        if ranks.get(start_cell) and int(ranks[start_cell]) in courses:
+            rank = int(ranks[start_cell])
+            path_cells = list(courses[rank])
+        else:
+            path_cells = _trace_saved_river(river, down, discharge, start_cell)
+    if len(path_cells) < 2:
+        result = {
+            "found": False,
+            "active_revision": revision,
+            "message": Text("That channel is too short to reshape as a spline."),
+        }
+        result["i18n"] = messages(result, ("message",))
+        return result
+
+    land_flat = land.reshape(-1)
+    ends = "sea" if not land_flat[path_cells[-1]] else "rejoins"
+    land_cells = [c for c in path_cells if land_flat[c]]
+    if len(land_cells) < 2:
+        land_cells = path_cells
+    if rank is None:
+        for c in land_cells:
+            if ranks.get(c):
+                rank = int(ranks[c])
+                break
+    name, label = _river_label_for(world_dir, rank)
+    flow_at = float(np.max(discharge.reshape(-1)[land_cells]))
+    full_points = [[p["lon"], p["lat"]] for p in (_place(c, width, height) for c in path_cells)]
+    nodes = _simplify_nodes(full_points, max_nodes=24, min_nodes=4)
+    old_points = [[p["lon"], p["lat"]] for p in (_place(c, width, height) for c in land_cells)]
+    leaves = _place(land_cells[0], width, height)
+    meets = _place(land_cells[-1], width, height)
+    cells_text = (Text("{count} cell", count=len(land_cells)) if len(land_cells) == 1
+                  else Text("{count} cells", count=len(land_cells)))
+    course_msg = Text("Reshaping {river} ({cells}); the old channel goes dry on rebuild.",
+                      river=label, cells=cells_text)
+    course = {
+        "river": name,
+        "label": label,
+        "ends": ends,
+        "leaves": leaves,
+        "meets": meets,
+        "points": old_points,
+        "cells": len(land_cells),
+        "discharge_m3s": round(flow_at, 1),
+        "message": course_msg,
+    }
+    course["i18n"] = messages(course, ("message", "label"))
+    out = {
+        "found": True,
+        "active_revision": revision,
+        "river": name,
+        "label": label,
+        "rank": rank,
+        "ends": ends,
+        "cells": len(land_cells),
+        "discharge_m3s": round(flow_at, 1),
+        "nodes": nodes,
+        "course": course,
+        "message": Text("Selected {river} ({nodes} nodes). Drag nodes, smooth, add or remove bends, or use arrow keys; Enter stages it.",
+                        river=label, nodes=len(nodes)),
+    }
+    out["i18n"] = messages(out, ("message", "label"))
+    return out
+
+
 def outcomes(world_dir: str) -> Dict[str, Any]:
     """Each river line's and branch removal's row of the last build's
-    hydrology edit report."""
+    hydrology edit report, plus top saved rivers for keyboard spline selection."""
     manifest = load_manifest(world_dir) or {}
     path = os.path.join(world_dir, "world_summary.json")
     try:
@@ -407,7 +777,8 @@ def outcomes(world_dir: str) -> Dict[str, Any]:
             continue
         lines.append({**row, "outcome": outcome(row)})
     return {"active_revision": str(manifest.get("active_revision") or "legacy"),
-            "lines": lines}
+            "lines": lines,
+            "rivers": list_rivers(world_dir)}
 
 
 def outcome(row: Mapping[str, Any]) -> str:
