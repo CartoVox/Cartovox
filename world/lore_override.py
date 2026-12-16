@@ -350,8 +350,8 @@ def save_generated_lore(world_dir: str, lore: Dict[str, Any], *,
                         generated_names: Optional[Dict[str, Any]] = None,
                         names_used: Optional[Dict[str, Any]] = None) -> str:
     """Persist the immutable generated base used for every override reapply."""
-    from .name_baseline import invalidate, publish
-    invalidate(world_dir)
+    from .name_baseline import remove_before_rewrite, publish
+    remove_before_rewrite(world_dir)
     path = os.path.join(world_dir, "world_lore.generated.json")
     _write_generated_snapshot(path, lore or {})
     if generated_names is not None and names_used is not None:
@@ -361,8 +361,8 @@ def save_generated_lore(world_dir: str, lore: Dict[str, Any], *,
 
 def save_generated_names(world_dir: str, names: Dict[str, Any]) -> str:
     """Persist the immutable generated labels behind stable author choices."""
-    from .name_baseline import invalidate
-    invalidate(world_dir)
+    from .name_baseline import remove_before_rewrite
+    remove_before_rewrite(world_dir)
     path = os.path.join(world_dir, "world_names.generated.json")
     _write_generated_snapshot(path, names or {})
     return path

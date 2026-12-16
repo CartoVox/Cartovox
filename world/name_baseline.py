@@ -16,7 +16,8 @@ LORE = "world_lore.generated.json"
 LIMIT = 64 * 1024 * 1024
 
 
-def invalidate(directory):
+def remove_before_rewrite(directory):
+    """Retire persisted receipts only when replacing their generated inputs."""
     from .name_reconciliation import FILE as reconciliation_file
     (Path(directory) / FILE).unlink(missing_ok=True)
     (Path(directory) / reconciliation_file).unlink(missing_ok=True)

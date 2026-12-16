@@ -219,3 +219,13 @@ def test_both_pipeline_naming_stages_replace_copied_labels_before_choices(tmp_pa
     save = next(node for node in ast.walk(function) if isinstance(node, ast.Call)
                 and isinstance(node.func, ast.Name) and node.func.id == 'save_generated_lore')
     assert {arg.arg for arg in save.keywords} >= {'generated_names', 'names_used'}
+
+
+def test_dropping_reader_caches_does_not_delete_sealed_naming_evidence(tmp_path):
+    from world.publication_journal import invalidate
+    saved(tmp_path)
+    receipt = tmp_path / baseline.FILE
+    original = receipt.read_bytes()
+    invalidate(str(tmp_path))
+    assert receipt.read_bytes() == original
+    assert baseline.inspect(tmp_path)["status"] == "verified"
