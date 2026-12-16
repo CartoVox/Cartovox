@@ -965,10 +965,10 @@ def atlas_page(
             # opening the Sculptor, each move the map.
             return
         if (("/continent-tile?" in request_.url or "/region-tile?" in request_.url)
-                and "ERR_ABORTED" in detail):
-            # The continent and region viewers stop fetching a tile, or its
-            # coast, once a move leaves it off the view (continent-maps.js
-            # pumpTiles).
+                and ("ERR_ABORTED" in detail or (request_.method == "GET"
+                     and request_.resource_type == "fetch" and detail == "Load request cancelled"))):
+            # pumpTiles drops offscreen and prefetched tiles (letGo aborts
+            # their fetch). WebKit spells this cancellation differently.
             return
         if "/coast-lab/image?" in request_.url and "ERR_ABORTED" in detail:
             # The Coast Lab replaces its picture's src on every mode, zoom

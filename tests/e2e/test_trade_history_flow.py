@@ -103,9 +103,16 @@ def test_accept_trade_and_undo_together(atlas_page, shape, monkeypatch):
         if shape == "region":
             page = atlas_page.page
             page.get_by_role("button", name="Open Living History World", exact=True).click()
+            page.locator("#active-world-badge").wait_for(state="hidden")
+            page.locator("#world-dashboard .eyebrow[data-active-revision^='r']").wait_for(state="attached")
             atlas_page.wait_for_map_ready()
-            assert page.evaluate("r => AtlasContinentMaps.instance.openRegion(r, 'standard')", region)
-            page.wait_for_function("document.getElementById('continent-stage').getAttribute('aria-busy') === 'false'")
+            # The stage can still say idle before its first animation frame.
+            # Let the region draw before navigating away to Living History.
+            with page.expect_response(lambda r: "/region-tile?region="+region in r.url and r.ok) as tile:
+                assert page.evaluate("r => AtlasContinentMaps.instance.openRegion(r, 'standard')", region)
+            tile.value.finished()
+            page.wait_for_function("document.getElementById('continent-stage').getAttribute('aria-busy') === 'false'",
+                                   timeout=60000)
             page.locator("#continent-canvas").focus()
             page.keyboard.press("Shift+F10")
             page.get_by_role("menuitem", name="Grow trade from here").click()
