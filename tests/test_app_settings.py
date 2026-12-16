@@ -374,6 +374,10 @@ SESSION_STATE_OWNERSHIP = {
                                  "the title screen shows once per launch; a "
                                  "reload in the same window goes straight back "
                                  "to the app"),
+    "cartovox.townsmith.v1": ("townsmith-library.js", "session only",
+                              "a Town & Terrain map handed from the Library to "
+                              "the city builder; city-builder.js reads and "
+                              "removes it on open"),
 }
 
 
