@@ -1073,8 +1073,8 @@ def post_import_workshop_merge_vectors(body: Body, _params: Mapping[str, str],
             except UploadError as exc:
                 return JsonResponse(exc.body(), exc.status)
             if uploaded.size > source_limit:
-                return JsonResponse({"error": f"{name} is larger than the "
-                                              f"{source_limit // (1024 * 1024)} MB limit"}, 400)
+                return JsonResponse(error_body(Text("{name} is larger than the current {limit} MB limit.",
+                                                    name=name, limit=source_limit // (1024 * 1024))), 400)
             data = uploaded.path.read_bytes()
             files.append({"data": data, "filename": name or uploaded.filename})
             continue

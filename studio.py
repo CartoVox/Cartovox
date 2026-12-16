@@ -121,6 +121,8 @@ STATIC_CONTENT_TYPES = {
 }
 
 CLIENT_DISCONNECTS = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)
+#: How long one streamed upload chunk may wait for its next bytes.
+CHUNK_READ_TIMEOUT_SECONDS = 60
 #: Files served up to this size are read whole before they are sent.
 SEND_WHOLE_BYTES = 8 * 1024 * 1024
 
@@ -1187,35 +1189,36 @@ class StudioHandler(BaseHTTPRequestHandler):
                               query: dict[str, list[str]]) -> None:
         """Stream a raw binary upload chunk directly to disk (IM-1 Part A)."""
         from world import upload_stream
+        from world.ui_text import Text, error_body
 
         raw_offset = (self.headers.get("X-Upload-Offset")
                       or (query.get("offset") or [""])[0]).strip()
-        try:
-            offset = int(raw_offset)
-        except ValueError:
-            self._drain_chunk(content_len, upload_stream.MAX_CHUNK_BYTES)
-            return self._send_json(
-                {"error": "X-Upload-Offset must be a non-negative integer",
-                 "reason": "invalid_offset"}, 400)
-        if content_len < 1:
-            return self._send_json(
-                {"error": "Chunk body must be non-empty", "reason": "invalid_chunk_size"}, 400)
         if content_len > upload_stream.MAX_CHUNK_BYTES:
             self._refuse_large_body(content_len, upload_stream.MAX_CHUNK_BYTES)
             return
         try:
+            # A stalled client must not hold this upload busy for ever: the
+            # read times out, the chunk is rolled back and a resume can go on.
+            self.connection.settimeout(CHUNK_READ_TIMEOUT_SECONDS)
+        except OSError:
+            pass
+        try:
+            offset = int(raw_offset) if raw_offset.isdigit() else -1
             result = upload_stream.write_chunk_stream(
                 upload_id, offset, self.rfile, content_len, worlds_root=worlds_dir())
             return self._send_json(result, 200)
         except upload_stream.UploadError as exc:
-            if exc.reason in ("offset_mismatch", "too_large", "quota_exceeded",
-                              "already_committed", "not_found", "invalid_offset"):
+            # Refused before any byte was read: drain the body so the
+            # client sees the answer rather than a reset connection.
+            if not exc.consumed:
                 self._drain_chunk(content_len, upload_stream.MAX_CHUNK_BYTES)
             return self._send_json(exc.body(), exc.status)
         except CLIENT_DISCONNECTS:
             return
         except OSError as exc:
-            return self._send_json({"error": str(exc), "reason": "io_error"}, 500)
+            return self._send_json(
+                dict(error_body(Text("Upload of {name} failed.", name=upload_id)),
+                     reason="io_error", detail=str(exc)), 500)
 
     def _drain_chunk(self, content_len: int, cap: int) -> None:
         remaining = min(max(0, int(content_len)), int(cap))
@@ -1243,9 +1246,10 @@ class StudioHandler(BaseHTTPRequestHandler):
         if is_chunk_upload_path(path):
             chunk_id = match_chunk_upload_id(path)
             if chunk_id is None:
+                from world.ui_text import Text, error_body
                 self._drain_chunk(content_len, 16 * 1024 * 1024)
-                return self._send_json(
-                    {"error": "Invalid upload ID", "reason": "invalid_upload_id"}, 400)
+                return self._send_json(dict(error_body(Text("Invalid upload path or upload ID.")),
+                                            reason="invalid_upload_id"), 400)
             query = urllib.parse.parse_qs(parsed.query)
             return self._receive_upload_chunk(chunk_id, content_len, query)
         json_limit = MAX_SETTLEMENT_JSON_BODY_BYTES if path == "/api/scenes" else MAX_JSON_BODY_BYTES

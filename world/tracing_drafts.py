@@ -331,22 +331,104 @@ def draft_action(body):
             elif old.get('source_data_url') and not raw.get('source_upload_id'):
                 raw = dict(raw, source_data_url=old['source_data_url'])
         draft = validate_draft(raw, saved_source=old)
-        from .upload_stream import pin_upload
+        from .upload_stream import pin_upload, unpin_upload
         owner = f'tracing-draft:{identifier}'
-        if draft.get('source_upload_id'):
-            pin_upload(draft['source_upload_id'], owner)
-        if draft.get('land_mask_upload_id'):
-            pin_upload(draft['land_mask_upload_id'], owner)
+        held = {draft.get(key) for key in ('source_upload_id', 'land_mask_upload_id')} - {None, ''}
+        for uid in held:
+            pin_upload(uid, owner)
         draft.update(id=identifier, revision=revision + 1, saved_at=datetime.now(timezone.utc).isoformat())
         atomic_write_json(str(path), draft, compact=True)
+        # A picture the draft no longer uses is let go only once the new
+        # draft is on disk, so a failed save never leaves it unpinned.
+        for key in ('source_upload_id', 'land_mask_upload_id'):
+            if old and old.get(key) and old[key] not in held:
+                unpin_upload(old[key], owner)
         return {key: draft[key] for key in ('id', 'revision', 'saved_at')}
 
 
+#: A portable draft's embedded pictures, found as they stream past.
+_EMBEDDED = re.compile(r'"(source_data_url|land_mask_data_url)"\s*:\s*"(data:[A-Za-z0-9/\\+.-]+;base64),')
+_PORTABLE_BLOCK = 4 * 1024 * 1024
+
+
+def _split_portable(path):
+    """Read a portable draft file without holding its pictures in memory.
+
+    Everything but the embedded base64 pictures is collected as JSON text
+    (the trace, bounded by TRACE_BYTES); each picture is decoded straight
+    into a scratch file in the upload store as it streams past. Returns
+    ``(json_text, {key: (header, scratch_path)})``.
+    """
+    from .import_limits import TRACE_BYTES
+    from .upload_stream import scratch_path
+    kept, pictures = [], {}
+    kept_bytes = 0
+    pending = ''      # undecided text in normal state
+    state = None      # (key, header, handle, leftover) while inside a picture
+    try:
+        with open(path, 'r', encoding='utf-8') as source:
+            while True:
+                block = source.read(_PORTABLE_BLOCK)
+                text = pending + block
+                pending = ''
+                while text:
+                    if state is None:
+                        match = _EMBEDDED.search(text)
+                        if match is None:
+                            # Keep a tail that could be the start of a key.
+                            cut = max(0, len(text) - 256) if block else len(text)
+                            kept.append(text[:cut])
+                            kept_bytes += cut
+                            pending = text[cut:]
+                            text = ''
+                            break
+                        key, header = match.group(1), match.group(2).replace('\\/', '/')
+                        if key in pictures:
+                            raise ValueError('Invalid draft reference image')
+                        kept.append(text[:match.start(2) - 1] + '""')
+                        kept_bytes += match.start(2) + 1
+                        target = scratch_path()
+                        pictures[key] = (header, target)
+                        state = [key, header, open(target, 'wb'), '']
+                        text = text[match.end():]
+                    else:
+                        quote = text.find('"')
+                        body = text if quote < 0 else text[:quote]
+                        chunk = state[3] + body.replace('\\/', '/')
+                        usable = len(chunk) - len(chunk) % 4 if quote < 0 else len(chunk)
+                        try:
+                            state[2].write(base64.b64decode(chunk[:usable], validate=True))
+                        except ValueError as exc:
+                            raise ValueError('The draft reference image could not be decoded') from exc
+                        state[3] = chunk[usable:]
+                        if quote < 0:
+                            text = ''
+                            break
+                        state[2].close()
+                        state = None
+                        text = text[quote + 1:]
+                    if kept_bytes > TRACE_BYTES + 1024 * 1024:
+                        raise ValueError(f'Tracing draft files must be smaller than {_DRAFT_MB} MB')
+                if not block:
+                    break
+        if state is not None:
+            raise ValueError('The draft file is not valid JSON')
+        kept.append(pending)
+        return ''.join(kept), pictures
+    except BaseException:
+        if state is not None:
+            state[2].close()
+        for _header, target in pictures.values():
+            target.unlink(missing_ok=True)
+        raise
+
+
 def _import_uploaded_draft_file(upload_id):
-    """Parse an uploaded portable .cartovox-trace.json, extracting any embedded
-    base64 picture into a committed upload file on disk so large drafts stay small."""
+    """Parse an uploaded portable .cartovox-trace.json, moving any embedded
+    base64 picture into a committed upload on disk, streamed: a draft whose
+    picture is a gigabyte never sits in memory whole."""
     from .paths import worlds_root
-    from .upload_stream import UploadError, resolve_upload, store_committed_bytes
+    from .upload_stream import UploadError, resolve_upload, store_committed_file
     try:
         uploaded = resolve_upload(str(upload_id or ''))
     except UploadError as exc:
@@ -354,31 +436,47 @@ def _import_uploaded_draft_file(upload_id):
     if uploaded.size > MAX_DRAFT_BYTES:
         raise ValueError(f'Tracing draft files must be smaller than {_DRAFT_MB} MB')
     try:
-        raw = json.loads(uploaded.path.read_text(encoding='utf-8'))
-    except (OSError, ValueError) as exc:
+        text, pictures = _split_portable(uploaded.path)
+    except (OSError, UnicodeDecodeError) as exc:
         raise ValueError('The draft file is not valid JSON') from exc
-    if not isinstance(raw, dict):
-        raise ValueError('Choose a CartoVox tracing draft (.cartovox-trace.json), version 1')
-    # Convert embedded source_data_url into a disk-backed upload reference.
-    url = raw.get('source_data_url')
-    if isinstance(url, str) and url and not raw.get('source_upload_id'):
-        header, _, encoded = url.partition(',')
-        mime_ext = _DATA_URL_MIMES.get(header)
-        if mime_ext is not None:
+    try:
+        try:
+            raw = json.loads(text)
+        except ValueError as exc:
+            raise ValueError('The draft file is not valid JSON') from exc
+        if not isinstance(raw, dict):
+            raise ValueError('Choose a CartoVox tracing draft (.cartovox-trace.json), version 1')
+        for key, (header, target) in pictures.items():
+            id_key = 'source_upload_id' if key == 'source_data_url' else 'land_mask_upload_id'
+            mime_ext = _DATA_URL_MIMES.get(header)
+            if mime_ext is None:
+                raise ValueError('Drafts must embed a PNG, JPEG, WebP, BMP or GIF reference image')
+            if raw.get(id_key):
+                # A file naming an upload on another device: its own picture wins.
+                raw.pop(id_key)
             mime, ext = mime_ext
-            try:
-                decoded = base64.b64decode(encoded, validate=True)
-            except ValueError as exc:
-                raise ValueError('The draft reference image could not be decoded') from exc
-            stored = store_committed_bytes(
-                decoded,
+            stored = store_committed_file(
+                target,
                 filename=f"{str(raw.get('name') or 'draft')[:120]}{ext}",
                 worlds_root=worlds_root(),
                 purpose='tracing_source',
                 content_type=mime,
+                move=True,
             )
-            raw = dict(raw, source_upload_id=stored['upload_id'], source_data_url='')
-    return validate_draft(raw)
+            raw[id_key] = stored['upload_id']
+            raw[key] = ''
+        return validate_draft(raw)
+    finally:
+        for _header, target in pictures.values():
+            target.unlink(missing_ok=True)
+
+
+def _portable_mime(path):
+    """The data-URL type a stored picture travels as, by what it really is."""
+    with Image.open(path) as image:
+        kind = (image.format or 'PNG').upper()
+    return {'JPEG': 'image/jpeg', 'WEBP': 'image/webp', 'BMP': 'image/bmp', 'GIF': 'image/gif',
+            'TIFF': 'image/tiff'}.get(kind, 'image/png')
 
 
 def export_portable_draft_file(draft_id: str) -> tuple[Path, str]:
@@ -436,13 +534,13 @@ def export_portable_draft_file(draft_id: str) -> tuple[Path, str]:
                     out.write(',')
                 first = False
                 out.write('"source_data_url":')
-                _stream_b64(out, uploaded.path, uploaded.content_type or 'image/png')
+                _stream_b64(out, uploaded.path, _portable_mime(uploaded.path))
             if mask_uid:
                 uploaded_mask = resolve_upload(str(mask_uid))
                 if not first:
                     out.write(',')
                 out.write('"land_mask_data_url":')
-                _stream_b64(out, uploaded_mask.path, uploaded_mask.content_type or 'image/png')
+                _stream_b64(out, uploaded_mask.path, _portable_mime(uploaded_mask.path))
             out.write('}')
     except BaseException:
         tmp_path.unlink(missing_ok=True)

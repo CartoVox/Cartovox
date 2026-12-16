@@ -15,6 +15,7 @@ import mimetypes
 import os
 from pathlib import Path
 import re
+import shutil
 import threading
 import time
 from typing import Any, BinaryIO, Mapping
@@ -23,6 +24,7 @@ import uuid
 from .import_limits import CHUNK_BYTES, import_limit
 from .manifest import atomic_write_json
 from .paths import data_root
+from .ui_text import Text, error_body
 
 SCHEMA_VERSION = 1
 DEFAULT_CHUNK_BYTES = CHUNK_BYTES
@@ -71,6 +73,24 @@ SAFE_SERVE_MIMES = {
 
 _LOCK = threading.RLock()
 _LAST_LAZY_CLEANUP = 0.0
+#: Uploads a request is streaming into or hashing right now. The store lock
+#: is not held across network reads or a multi-gigabyte hash, so a stalled
+#: client cannot freeze every other upload and import; instead a second
+#: writer, a cancel or a cleanup sees the id here and keeps its hands off.
+_BUSY: set[str] = set()
+#: Free disk an upload must leave behind, beyond its own remaining bytes.
+DISK_HEADROOM_BYTES = 256 * 1024 * 1024
+
+_NOT_FOUND = Text("Upload not found. Choose the file again.")
+_INTERRUPTED = Text("The upload was interrupted. It resumes from the last saved part.")
+_FINISHED = Text("This upload is already finished.")
+_CHANGED = Text("The file changed on the way. Choose the file again.")
+_BUSY_TEXT = Text("This upload is still in progress.")
+
+
+def _quota_text(limit: int) -> Text:
+    return Text("Uploads waiting on this device already fill their {limit} MB share. "
+                "Finish or cancel other uploads, or free disk space.", limit=_mb(limit))
 
 
 class UploadError(ValueError):
@@ -82,11 +102,19 @@ class UploadError(ValueError):
         self.status = int(status)
         self.reason = str(reason)
         self.extra = dict(extra or {})
+        #: True once the request body was (partly) read: the HTTP layer
+        #: drains an unread chunk body, never one already consumed.
+        self.consumed = False
 
     def body(self) -> dict[str, Any]:
-        payload = {"error": str(self), "reason": self.reason}
+        payload = error_body(self)
+        payload["reason"] = self.reason
         payload.update(self.extra)
         return payload
+
+
+def _mb(value: int) -> int:
+    return int(value) // (1024 * 1024)
 
 
 @dataclass(frozen=True)
@@ -105,7 +133,7 @@ class UploadedSource:
 
 def validate_upload_id(value: Any) -> str:
     if not isinstance(value, str) or not UPLOAD_ID_RE.fullmatch(value):
-        raise UploadError("Invalid upload ID", status=400, reason="invalid_upload_id")
+        raise UploadError(Text("Invalid upload path or upload ID."), status=400, reason="invalid_upload_id")
     return value
 
 
@@ -114,7 +142,7 @@ def _validate_world_id(value: Any) -> str | None:
         return None
     text = str(value).strip()
     if not WORLD_ID_RE.fullmatch(text) or text in (".", "..") or "/" in text or "\\" in text:
-        raise UploadError("Invalid world ID for upload scope", status=400, reason="invalid_world_id")
+        raise UploadError(Text("Invalid upload path or upload ID."), status=400, reason="invalid_world_id")
     return text
 
 
@@ -127,6 +155,12 @@ def _safe_filename(value: Any, fallback: str = "upload.bin") -> str:
 def _safe_extension(filename: str) -> str:
     ext = Path(filename).suffix.lower()
     return ext if ext in ALLOWED_EXTENSIONS else ".bin"
+
+
+def serve_mime(path: Path) -> str:
+    """The type a stored upload is served as: a known picture or JSON type
+    by its stored extension, otherwise opaque bytes (never HTML or SVG)."""
+    return SAFE_SERVE_MIMES.get(Path(path).suffix.lower(), "application/octet-stream")
 
 
 def _guess_mime(filename: str, supplied: str | None = None) -> str:
@@ -168,7 +202,7 @@ def _assert_contained(path: Path, root: Path) -> Path:
     real_root = os.path.realpath(str(root))
     real_path = os.path.realpath(str(path))
     if real_path != real_root and not real_path.startswith(real_root + os.sep):
-        raise UploadError("Upload path escapes private upload folder", status=400, reason="invalid_path")
+        raise UploadError(Text("Invalid upload path or upload ID."), status=400, reason="invalid_path")
     return Path(real_path)
 
 
@@ -199,9 +233,9 @@ def _read_meta(meta_path: Path) -> dict[str, Any]:
     try:
         raw = json.loads(meta_path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        raise UploadError("Upload metadata could not be read", status=404, reason="not_found") from exc
+        raise UploadError(Text("Upload not found. Choose the file again."), status=404, reason="not_found") from exc
     if not isinstance(raw, dict) or raw.get("upload_id") != meta_path.stem:
-        raise UploadError("Upload metadata is damaged", status=404, reason="not_found")
+        raise UploadError(Text("Upload not found. Choose the file again."), status=404, reason="not_found")
     return raw
 
 
@@ -209,14 +243,35 @@ def _write_meta(meta_path: Path, meta: Mapping[str, Any]) -> None:
     atomic_write_json(str(meta_path), dict(meta))
 
 
+def _pinned_ids(folder: Path) -> set[str]:
+    pinned: set[str] = set()
+    for meta_path in folder.glob("*.meta"):
+        try:
+            meta = _read_meta(meta_path)
+        except UploadError:
+            continue
+        if meta.get("status") == "committed" and meta.get("pinned_by"):
+            pinned.add(meta_path.stem)
+    return pinned
+
+
 def _scope_usage_bytes(folder: Path, *, exclude_id: str | None = None) -> int:
+    """Bytes of uploads waiting in ``folder``: partial and unpinned committed.
+
+    A picture a saved tracing draft pins is the draft's own storage, kept
+    until the draft lets it go; counting it here would let a few kept
+    drafts refuse every later import with a quota error nothing can clear.
+    """
     total = 0
     if not folder.is_dir():
         return 0
+    pinned = _pinned_ids(folder)
     for entry in folder.iterdir():
         if not entry.is_file() or entry.suffix == ".meta":
             continue
         if exclude_id and entry.stem == exclude_id:
+            continue
+        if entry.stem in pinned and entry.suffix != ".part":
             continue
         try:
             total += entry.stat().st_size
@@ -258,15 +313,15 @@ def open_upload(
     _maybe_lazy_cleanup()
     clean_name = _safe_filename(filename)
     if isinstance(size, bool) or not isinstance(size, int) or size < 1:
-        raise UploadError("Upload size must be a positive integer", status=400, reason="invalid_size")
+        raise UploadError(Text("Choose a non-empty file to upload."), status=400, reason="invalid_size")
     clean_purpose = str(purpose or "import_source").strip()
     if clean_purpose not in VALID_PURPOSES:
-        raise UploadError("Unknown upload purpose", status=400, reason="invalid_purpose")
+        raise UploadError(Text("Invalid upload path or upload ID."), status=400, reason="invalid_purpose")
     clean_world = _validate_world_id(world_id)
     file_limit, quota_limit = _limit_for(worlds_root, clean_name, clean_purpose)
     if size > file_limit:
         raise UploadError(
-            f"{clean_name} is larger than the current {file_limit // (1024 * 1024)} MB limit.",
+            Text("{name} is larger than the current {limit} MB limit.", name=clean_name, limit=_mb(file_limit)),
             status=413, reason="too_large", extra={"limit_bytes": file_limit},
         )
     with _LOCK:
@@ -278,8 +333,7 @@ def open_upload(
             used = _scope_usage_bytes(folder)
         if used + size > quota_limit:
             raise UploadError(
-                f"Upload storage quota ({quota_limit // (1024 * 1024)} MB) exceeded; "
-                "clear pending uploads or free disk space.",
+                _quota_text(quota_limit),
                 status=413, reason="quota_exceeded",
                 extra={"limit_bytes": quota_limit, "used_bytes": used},
             )
@@ -327,7 +381,7 @@ def upload_status(upload_id: str, *, world_id: str | None = None) -> dict[str, A
     with _LOCK:
         meta_path = _find_meta_path(upload_id, world_id=world_id)
         if meta_path is None:
-            raise UploadError("Upload not found", status=404, reason="not_found")
+            raise UploadError(Text("Upload not found. Choose the file again."), status=404, reason="not_found")
         meta = _read_meta(meta_path)
         committed = meta.get("status") == "committed"
         return {
@@ -353,46 +407,52 @@ def write_chunk_stream(
 ) -> dict[str, Any]:
     """Stream raw bytes from ``stream`` directly to ``<upload_id>.part`` at ``offset``.
 
-    Enforces strict sequential chunk ordering, expected_size, per-file limit,
-    and per-scope quota. On short read / disconnect, truncates back to ``offset``
-    so a subsequent resume starts cleanly at the last complete chunk boundary.
+    Enforces strict sequential chunk ordering, expected_size, the per-file
+    limit and scope quota fixed when the upload opened, and enough free disk
+    for the rest of the file. The store lock is held only to check and to
+    record: the network read runs with the upload marked busy, so a slow or
+    stalled client blocks nobody else. On a short read or disconnect the file
+    is truncated back to ``offset`` so a resume starts at a chunk boundary.
     """
     uid = validate_upload_id(upload_id)
     if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
-        raise UploadError("Chunk offset must be a non-negative integer", status=400, reason="invalid_offset")
+        raise UploadError(_INTERRUPTED, status=400, reason="invalid_offset")
     if isinstance(content_length, bool) or not isinstance(content_length, int) or content_length < 1:
-        raise UploadError("Chunk body must be non-empty", status=400, reason="invalid_chunk_size")
+        raise UploadError(_INTERRUPTED, status=400, reason="invalid_chunk_size")
     if content_length > MAX_CHUNK_BYTES:
-        raise UploadError(
-            f"Chunk exceeds {MAX_CHUNK_BYTES // (1024 * 1024)} MB maximum chunk size",
-            status=413, reason="chunk_too_large", extra={"max_chunk_bytes": MAX_CHUNK_BYTES},
-        )
+        raise UploadError(_INTERRUPTED, status=413, reason="chunk_too_large",
+                          extra={"max_chunk_bytes": MAX_CHUNK_BYTES})
     with _LOCK:
         meta_path = _find_meta_path(uid)
         if meta_path is None:
-            raise UploadError("Upload not found", status=404, reason="not_found")
+            raise UploadError(_NOT_FOUND, status=404, reason="not_found")
+        if uid in _BUSY:
+            raise UploadError(_BUSY_TEXT, status=409, reason="busy")
         meta = _read_meta(meta_path)
         if meta.get("status") != "open":
-            raise UploadError("Upload is already committed", status=409, reason="already_committed")
+            raise UploadError(_FINISHED, status=409, reason="already_committed")
         part_path = _assert_contained(meta_path.with_suffix(".part"), uploads_root())
         if not part_path.is_file():
-            raise UploadError("Upload partial file is missing", status=404, reason="not_found")
+            raise UploadError(_NOT_FOUND, status=404, reason="not_found")
         current = int(part_path.stat().st_size)
-        if current != int(meta.get("received_bytes") or 0):
-            # Trust actual disk size on recovery.
-            meta["received_bytes"] = current
         if offset != current:
             raise UploadError(
-                f"Chunk offset {offset} does not match expected offset {current}",
-                status=409, reason="offset_mismatch",
+                _INTERRUPTED, status=409, reason="offset_mismatch",
                 extra={"expected_offset": current, "received_offset": offset},
             )
         expected = int(meta["expected_size"])
-        file_limit, quota_limit = _limit_for(worlds_root, meta["filename"], meta.get("purpose") or "import_source")
+        name = str(meta.get("filename") or "")
+        # The limits are the ones the upload opened under: free disk shrinks
+        # as this very file is written, so re-deriving 0.5% of it per chunk
+        # would refuse the last chunks of a file that was allowed to start.
+        file_limit = int(meta.get("limit_bytes") or 0)
+        quota_limit = int(meta.get("quota_bytes") or 0)
+        if not file_limit or not quota_limit:
+            file_limit, quota_limit = _limit_for(worlds_root, name, meta.get("purpose") or "import_source")
         effective_limit = min(expected, file_limit)
         if offset + content_length > effective_limit:
             raise UploadError(
-                "Upload exceeds expected size or disk limit",
+                Text("{name} is larger than the current {limit} MB limit.", name=name, limit=_mb(file_limit)),
                 status=413, reason="too_large",
                 extra={"limit_bytes": effective_limit, "expected_size": expected},
             )
@@ -400,11 +460,21 @@ def write_chunk_stream(
         used_others = _scope_usage_bytes(folder, exclude_id=uid)
         if used_others + offset + content_length > quota_limit:
             raise UploadError(
-                "Upload storage quota exceeded",
-                status=413, reason="quota_exceeded",
+                _quota_text(quota_limit), status=413, reason="quota_exceeded",
                 extra={"limit_bytes": quota_limit, "used_bytes": used_others + offset},
             )
-        written = 0
+        try:
+            free = int(shutil.disk_usage(folder).free)
+        except OSError:
+            free = None
+        if free is not None and free < (expected - offset) + DISK_HEADROOM_BYTES:
+            raise UploadError(
+                Text("Not enough free disk space for {name}.", name=name),
+                status=507, reason="disk_full", extra={"free_disk_bytes": free},
+            )
+        _BUSY.add(uid)
+    written = 0
+    try:
         try:
             with open(part_path, "r+b") as handle:
                 handle.seek(offset)
@@ -413,15 +483,14 @@ def write_chunk_stream(
                     buf = stream.read(min(STREAM_BUFFER_BYTES, remaining))
                     if not buf:
                         raise UploadError(
-                            "Upload chunk ended early; resume from last saved offset",
-                            status=400, reason="incomplete_chunk",
+                            _INTERRUPTED, status=400, reason="incomplete_chunk",
                             extra={"expected_offset": offset},
                         )
                     handle.write(buf)
                     written += len(buf)
                     remaining -= len(buf)
-        except Exception:
-            # Roll back partial write to the clean pre-chunk offset for resume.
+        except BaseException:
+            # Roll back the partial write to the clean pre-chunk offset.
             try:
                 with open(part_path, "r+b") as handle:
                     handle.truncate(offset)
@@ -429,9 +498,22 @@ def write_chunk_stream(
                 pass
             raise
         new_offset = offset + written
-        meta["received_bytes"] = new_offset
-        meta["updated_at"] = time.time()
-        _write_meta(meta_path, meta)
+        with _LOCK:
+            # A cancel that arrived mid-chunk removed the sidecar; writing it
+            # back would resurrect an upload the author threw away.
+            if not meta_path.is_file():
+                part_path.unlink(missing_ok=True)
+                raise UploadError(_NOT_FOUND, status=404, reason="not_found")
+            meta = _read_meta(meta_path)
+            meta["received_bytes"] = new_offset
+            meta["updated_at"] = time.time()
+            _write_meta(meta_path, meta)
+    except UploadError as exc:
+        exc.consumed = True
+        raise
+    finally:
+        with _LOCK:
+            _BUSY.discard(uid)
     return {
         "upload_id": uid,
         "offset": new_offset,
@@ -460,56 +542,66 @@ def sha256_of(source: bytes | os.PathLike[str]) -> str:
 
 
 def commit_upload(upload_id: str, *, size: int, sha256: str) -> dict[str, Any]:
-    """Verify final byte count and streaming SHA-256, then atomically commit."""
+    """Verify final byte count and streaming SHA-256, then atomically commit.
+
+    The hash of a multi-gigabyte file runs outside the store lock, with the
+    upload marked busy so no chunk, cancel or cleanup touches it meanwhile.
+    """
     uid = validate_upload_id(upload_id)
     if isinstance(size, bool) or not isinstance(size, int) or size < 1:
-        raise UploadError("Commit size must be a positive integer", status=400, reason="invalid_size")
+        raise UploadError(_CHANGED, status=400, reason="invalid_size")
     expected_hash = str(sha256 or "").strip().lower()
     if not SHA256_RE.fullmatch(expected_hash):
-        raise UploadError("Commit sha256 must be a 64-character hex digest", status=400, reason="invalid_sha256")
+        raise UploadError(_CHANGED, status=400, reason="invalid_sha256")
     with _LOCK:
         meta_path = _find_meta_path(uid)
         if meta_path is None:
-            raise UploadError("Upload not found", status=404, reason="not_found")
+            raise UploadError(_NOT_FOUND, status=404, reason="not_found")
+        if uid in _BUSY:
+            raise UploadError(_BUSY_TEXT, status=409, reason="busy")
         meta = _read_meta(meta_path)
         if meta.get("status") == "committed":
             if int(meta.get("expected_size") or 0) == size and meta.get("sha256") == expected_hash:
                 return _committed_response(meta)
-            raise UploadError("Upload is already committed with different content",
-                              status=409, reason="already_committed")
+            raise UploadError(_FINISHED, status=409, reason="already_committed")
         part_path = _assert_contained(meta_path.with_suffix(".part"), uploads_root())
         if not part_path.is_file():
-            raise UploadError("Upload partial file is missing", status=404, reason="not_found")
+            raise UploadError(_NOT_FOUND, status=404, reason="not_found")
         actual_size = int(part_path.stat().st_size)
         expected_size = int(meta.get("expected_size") or 0)
         if actual_size != expected_size or actual_size != size:
             raise UploadError(
-                f"Upload size mismatch: received {actual_size} bytes, expected {size} bytes",
-                status=409, reason="size_mismatch",
+                _CHANGED, status=409, reason="size_mismatch",
                 extra={"received_bytes": actual_size, "expected_size": expected_size, "commit_size": size},
             )
+        _BUSY.add(uid)
+    try:
         actual_hash = _stream_sha256(part_path)
-        if actual_hash != expected_hash:
-            # Remove corrupt partial file so it cannot be committed or reused.
-            try:
+        with _LOCK:
+            if not meta_path.is_file():
+                part_path.unlink(missing_ok=True)
+                raise UploadError(_NOT_FOUND, status=404, reason="not_found")
+            if actual_hash != expected_hash:
+                # Remove the corrupt file so it cannot be committed or reused.
                 part_path.unlink(missing_ok=True)
                 meta_path.unlink(missing_ok=True)
-            except OSError:
-                pass
-            raise UploadError(
-                "Upload checksum mismatch; the file may have been corrupted in transit",
-                status=422, reason="hash_mismatch",
-                extra={"expected_sha256": expected_hash, "actual_sha256": actual_hash},
-            )
-        stored_name = str(meta.get("stored_name") or f"{uid}.bin")
-        final_path = _assert_contained(meta_path.parent / stored_name, uploads_root())
-        os.replace(part_path, final_path)
-        meta["status"] = "committed"
-        meta["received_bytes"] = actual_size
-        meta["sha256"] = actual_hash
-        meta["updated_at"] = time.time()
-        _write_meta(meta_path, meta)
-        return _committed_response(meta)
+                raise UploadError(
+                    _CHANGED, status=422, reason="hash_mismatch",
+                    extra={"expected_sha256": expected_hash, "actual_sha256": actual_hash},
+                )
+            meta = _read_meta(meta_path)
+            stored_name = str(meta.get("stored_name") or f"{uid}.bin")
+            final_path = _assert_contained(meta_path.parent / stored_name, uploads_root())
+            os.replace(part_path, final_path)
+            meta["status"] = "committed"
+            meta["received_bytes"] = actual_size
+            meta["sha256"] = actual_hash
+            meta["updated_at"] = time.time()
+            _write_meta(meta_path, meta)
+            return _committed_response(meta)
+    finally:
+        with _LOCK:
+            _BUSY.discard(uid)
 
 
 def _committed_response(meta: Mapping[str, Any]) -> dict[str, Any]:
@@ -527,20 +619,26 @@ def _committed_response(meta: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def cancel_upload(upload_id: str, *, force: bool = False) -> dict[str, Any]:
-    """Delete an open partial file or unpinned committed upload."""
+    """Delete an open partial file or unpinned committed upload.
+
+    A chunk being streamed when the cancel arrives finds the sidecar gone
+    when it finishes and removes its partial file itself.
+    """
     uid = validate_upload_id(upload_id)
     with _LOCK:
         meta_path = _find_meta_path(uid)
         if meta_path is None:
-            raise UploadError("Upload not found", status=404, reason="not_found")
+            raise UploadError(_NOT_FOUND, status=404, reason="not_found")
         meta = _read_meta(meta_path)
         pins = list(meta.get("pinned_by") or [])
         if pins and not force:
-            raise UploadError("Upload is pinned by a saved tracing draft", status=409, reason="pinned")
+            raise UploadError(Text("A saved tracing draft still uses this file."),
+                              status=409, reason="pinned")
         part_path = _assert_contained(meta_path.with_suffix(".part"), uploads_root())
         stored_name = str(meta.get("stored_name") or f"{uid}.bin")
         final_path = _assert_contained(meta_path.parent / stored_name, uploads_root())
-        for target in (part_path, final_path, meta_path):
+        busy = uid in _BUSY
+        for target in (meta_path, final_path) if busy else (part_path, final_path, meta_path):
             try:
                 target.unlink(missing_ok=True)
             except OSError:
@@ -554,22 +652,19 @@ def resolve_upload(upload_id: str, *, world_id: str | None = None) -> UploadedSo
     with _LOCK:
         meta_path = _find_meta_path(uid, world_id=world_id)
         if meta_path is None:
-            raise UploadError("Uploaded file was not found or has expired; choose the file again.",
-                              status=404, reason="not_found")
+            raise UploadError(_NOT_FOUND, status=404, reason="not_found")
         meta = _read_meta(meta_path)
         if meta.get("status") != "committed":
-            raise UploadError("Upload is not finished yet.", status=409, reason="not_committed")
+            raise UploadError(_BUSY_TEXT, status=409, reason="not_committed")
         if world_id is not None and meta.get("world_id") not in (None, world_id):
-            raise UploadError("Upload belongs to another world.", status=403, reason="wrong_world")
+            raise UploadError(_NOT_FOUND, status=403, reason="wrong_world")
         stored_name = str(meta.get("stored_name") or f"{uid}.bin")
         final_path = _assert_contained(meta_path.parent / stored_name, uploads_root())
         if not final_path.is_file():
-            raise UploadError("Uploaded file is missing from disk; choose the file again.",
-                              status=404, reason="not_found")
+            raise UploadError(_NOT_FOUND, status=404, reason="not_found")
         actual_size = int(final_path.stat().st_size)
         if actual_size != int(meta.get("expected_size") or -1):
-            raise UploadError("Uploaded file size on disk does not match metadata.",
-                              status=409, reason="size_mismatch")
+            raise UploadError(_CHANGED, status=409, reason="size_mismatch")
         return UploadedSource(
             upload_id=uid,
             path=final_path,
@@ -591,10 +686,10 @@ def pin_upload(upload_id: str, owner: str) -> None:
     with _LOCK:
         meta_path = _find_meta_path(uid)
         if meta_path is None:
-            raise UploadError("Uploaded file was not found", status=404, reason="not_found")
+            raise UploadError(Text("Upload not found. Choose the file again."), status=404, reason="not_found")
         meta = _read_meta(meta_path)
         if meta.get("status") != "committed":
-            raise UploadError("Only committed uploads can be pinned", status=409, reason="not_committed")
+            raise UploadError(_BUSY_TEXT, status=409, reason="not_committed")
         pins = list(meta.get("pinned_by") or [])
         if tag not in pins:
             pins.append(tag)
@@ -627,8 +722,13 @@ def store_committed_file(
     purpose: str = "import_mosaic",
     content_type: str = "image/png",
     world_id: str | None = None,
+    move: bool = False,
 ) -> dict[str, Any]:
-    """Commit an already-written server file into the upload store by atomic move/copy."""
+    """Commit an already-written server file into the upload store.
+
+    ``move=True`` renames ``source_path`` into place (it must sit on the
+    upload store's disk, as ``scratch_path()`` files do) instead of copying.
+    """
     clean_name = _safe_filename(filename)
     size = int(source_path.stat().st_size)
     sha256 = _stream_sha256(source_path)
@@ -641,16 +741,32 @@ def store_committed_file(
         meta_path = _find_meta_path(uid)
         assert meta_path is not None
         part_path = _assert_contained(meta_path.with_suffix(".part"), uploads_root())
-        with open(source_path, "rb") as src, open(part_path, "wb") as dst:
-            while True:
-                buf = src.read(HASH_BUFFER_BYTES)
-                if not buf:
-                    break
-                dst.write(buf)
+        if move:
+            os.replace(source_path, part_path)
+        else:
+            with open(source_path, "rb") as src, open(part_path, "wb") as dst:
+                while True:
+                    buf = src.read(HASH_BUFFER_BYTES)
+                    if not buf:
+                        break
+                    dst.write(buf)
         meta = _read_meta(meta_path)
         meta["received_bytes"] = size
         _write_meta(meta_path, meta)
     return commit_upload(uid, size=size, sha256=sha256)
+
+
+def scratch_path(world_id: str | None = None) -> Path:
+    """A new empty file in the upload store for server-side decoding.
+
+    It ends in ``.part`` with no sidecar, so a crash leaves nothing the
+    next start's cleanup does not remove.
+    """
+    import tempfile
+    folder = _scope_dir(_validate_world_id(world_id))
+    fd, name = tempfile.mkstemp(prefix="scratch-", suffix=".part", dir=str(folder))
+    os.close(fd)
+    return Path(name)
 
 
 def store_committed_bytes(
@@ -758,7 +874,10 @@ def cleanup_uploads(
                 try:
                     meta = _read_meta(meta_path)
                 except UploadError:
-                    age = current - meta_path.stat().st_mtime
+                    try:
+                        age = current - meta_path.stat().st_mtime
+                    except OSError:
+                        continue
                     if startup or age >= max_age_seconds:
                         meta_path.unlink(missing_ok=True)
                         removed_orphans += 1
@@ -768,6 +887,8 @@ def cleanup_uploads(
                 known_files.add(meta_path.name)
                 known_files.add(f"{uid}.part")
                 known_files.add(stored_name)
+                if uid in _BUSY:
+                    continue
                 status = meta.get("status")
                 updated = float(meta.get("updated_at") or meta.get("created_at") or 0.0)
                 age = max(0.0, current - updated)

@@ -770,3 +770,197 @@ runResumeAndCancel().catch((err) => {{ console.error(err); process.exit(1); }});
     assert result["progressEnd"] == 100
     assert result["aborted"] is True
     assert result["cancelledId"] == "/api/uploads/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+
+# --- Review fixes (16 Dec) ---------------------------------------
+
+
+class _GatedStream:
+    """A request body that hands over its first half, then waits on a gate:
+    a client that stalls mid-chunk."""
+
+    def __init__(self, payload: bytes, gate: threading.Event):
+        self.payload, self.gate, self.pos = payload, gate, 0
+        self.waiting = threading.Event()
+
+    def read(self, size: int) -> bytes:
+        if self.pos >= len(self.payload) // 2:
+            self.waiting.set()
+            self.gate.wait(10)
+        piece = self.payload[self.pos:self.pos + min(size, 1024)]
+        self.pos += len(piece)
+        return piece
+
+
+def _open(size: int, name: str = "map.png", purpose: str = "import_source") -> str:
+    return upload_stream.open_upload(filename=name, size=size, worlds_root=import_limits.Path("."),
+                                     purpose=purpose)["upload_id"]
+
+
+def test_a_stalled_chunk_blocks_no_other_upload_and_a_cancel_mid_chunk_sticks(isolated_data_dir: Path):
+    payload = b"x" * 8192
+    stalled, other = _open(len(payload)), _open(len(payload))
+    gate = threading.Event()
+    stream = _GatedStream(payload, gate)
+    outcome: dict = {}
+
+    def write():
+        try:
+            outcome["result"] = upload_stream.write_chunk_stream(
+                stalled, 0, stream, len(payload), worlds_root=isolated_data_dir)
+        except upload_stream.UploadError as exc:
+            outcome["error"] = exc
+
+    worker = threading.Thread(target=write)
+    worker.start()
+    assert stream.waiting.wait(5)
+    # The store lock is free while the stalled client trickles: status, a
+    # second upload and a commit all answer at once.
+    assert upload_stream.upload_status(stalled)["offset"] == 0
+    upload_stream.write_chunk_stream(other, 0, io.BytesIO(payload), len(payload), worlds_root=isolated_data_dir)
+    assert upload_stream.commit_upload(other, size=len(payload),
+                                       sha256=hashlib.sha256(payload).hexdigest())["status"] == "committed"
+    # A second writer to the busy upload is refused, not interleaved.
+    with pytest.raises(upload_stream.UploadError) as busy:
+        upload_stream.write_chunk_stream(stalled, 0, io.BytesIO(payload), len(payload),
+                                         worlds_root=isolated_data_dir)
+    assert busy.value.reason == "busy" and not busy.value.consumed
+    # Cleanup leaves the busy upload alone; a cancel removes it and the
+    # chunk, when it finishes, does not bring it back.
+    upload_stream.cleanup_uploads(startup=True, now=time.time() + 3600)
+    upload_stream.cancel_upload(stalled)
+    gate.set()
+    worker.join(5)
+    assert outcome["error"].reason == "not_found" and outcome["error"].consumed
+    session = isolated_data_dir / "uploads" / "session"
+    assert not list(session.glob(f"{stalled}*"))
+
+
+def test_limits_are_the_ones_the_upload_opened_under(isolated_data_dir: Path, monkeypatch: pytest.MonkeyPatch):
+    payload = b"y" * 4096
+    uid = _open(len(payload))
+    # Free disk shrinks as the file is written; the limit it opened under holds.
+    monkeypatch.setattr(upload_stream, "import_limit", lambda root: {
+        "source_bytes": 1, "rebuild_source_bytes": 1, "upload_quota_bytes": 1})
+    upload_stream.write_chunk_stream(uid, 0, io.BytesIO(payload[:2048]), 2048, worlds_root=isolated_data_dir)
+    # ...but a disk that is really full refuses, before any byte is read.
+    monkeypatch.setattr(upload_stream.shutil, "disk_usage",
+                        lambda path: type("U", (), {"free": 1024})())
+    with pytest.raises(upload_stream.UploadError) as full:
+        upload_stream.write_chunk_stream(uid, 2048, io.BytesIO(payload[2048:]), 2048,
+                                         worlds_root=isolated_data_dir)
+    assert full.value.status == 507 and full.value.reason == "disk_full" and not full.value.consumed
+    body = full.value.body()
+    assert body["i18n"]["error"]["key"] == "Not enough free disk space for {name}."
+
+
+def test_pinned_draft_pictures_do_not_fill_the_upload_quota(isolated_data_dir: Path,
+                                                            monkeypatch: pytest.MonkeyPatch):
+    png = _make_sample_png(64, 32)
+    monkeypatch.setenv("CARTOVOX_UPLOAD_QUOTA_BYTES", str(len(png) + 100))
+    kept = upload_stream.store_committed_bytes(png, filename="kept.png", worlds_root=isolated_data_dir,
+                                               purpose="tracing_source")
+    with pytest.raises(upload_stream.UploadError) as refused:
+        _open(len(png))
+    assert refused.value.reason == "quota_exceeded"
+    upload_stream.pin_upload(kept["upload_id"], "tracing-draft:x")
+    assert _open(len(png))
+
+
+def test_uploads_are_served_as_pictures_or_opaque_bytes_sandboxed(live_server):
+    call, _ = live_server
+    svg = b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
+    status, raw, _ = call("POST", "/api/uploads", json_body={
+        "filename": "map.svg", "size": len(svg), "content_type": "image/svg+xml"})
+    uid = json.loads(raw)["upload_id"]
+    call("POST", f"/api/uploads/{uid}/chunk", body=svg, headers={"X-Upload-Offset": "0"})
+    call("POST", f"/api/uploads/{uid}/commit",
+         json_body={"size": len(svg), "sha256": hashlib.sha256(svg).hexdigest()})
+    status, body, headers = call("GET", f"/api/uploads/{uid}/file")
+    lowered = {key.lower(): value for key, value in headers.items()}
+    assert status == 200 and body == svg
+    assert lowered["content-type"].startswith("application/octet-stream")
+    assert "sandbox" in lowered.get("content-security-policy", "")
+    png = _make_sample_png(32, 16)
+    committed = _upload_via_http(call, png, filename="small.png")
+    _, _, headers = call("GET", f"/api/uploads/{committed['upload_id']}/file")
+    assert {k.lower(): v for k, v in headers.items()}["content-type"].startswith("image/png")
+
+
+def test_chunk_refusals_say_themselves_and_keep_the_connection_usable(live_server):
+    call, _ = live_server
+    status, raw, _ = call("POST", "/api/uploads", json_body={"filename": "m.png", "size": 10})
+    uid = json.loads(raw)["upload_id"]
+    status, raw, _ = call("POST", f"/api/uploads/{uid}/chunk", body=b"abcde",
+                          headers={"X-Upload-Offset": "3"})
+    answer = json.loads(raw)
+    assert status == 409 and answer["reason"] == "offset_mismatch" and answer["expected_offset"] == 0
+    assert answer["i18n"]["error"]["key"].startswith("The upload was interrupted")
+    status, raw, _ = call("POST", f"/api/uploads/{uid}/chunk", body=b"abcde",
+                          headers={"X-Upload-Offset": "nope"})
+    assert status == 400 and json.loads(raw)["reason"] == "invalid_offset"
+    status, raw, _ = call("POST", f"/api/uploads/{uid}/chunk", body=b"abcde",
+                          headers={"X-Upload-Offset": "0"})
+    assert status == 200 and json.loads(raw)["offset"] == 5
+
+
+def _portable(png: bytes, mask: bytes | None = None, *, escaped: bool = False, spaced: bool = False) -> bytes:
+    draft = {
+        "format": "cartovox-tracing-draft", "version": 1, "name": "Coast",
+        "source_name": "coast.png", "source_width": 160, "source_height": 96,
+        "polygons": [{"kind": "land", "points": [[10, 10], [100, 10], [60, 70]]}],
+        "source_data_url": "data:image/png;base64," + base64.b64encode(png).decode(),
+    }
+    if mask is not None:
+        draft["land_mask_data_url"] = "data:image/png;base64," + base64.b64encode(mask).decode()
+    text = json.dumps(draft, indent=2 if spaced else None)
+    if escaped:
+        text = text.replace("/", "\\/")
+    return text.encode()
+
+
+@pytest.mark.parametrize("escaped,spaced", [(False, False), (True, True)])
+def test_portable_draft_pictures_stream_to_disk_on_import(isolated_data_dir: Path, monkeypatch: pytest.MonkeyPatch,
+                                                         escaped: bool, spaced: bool):
+    png, mask = _make_sample_png(160, 96, seed=3), _make_sample_png(160, 96, seed=9)
+    # Small reading blocks: every key, header and base64 run straddles a block edge.
+    monkeypatch.setattr(tracing_drafts, "_PORTABLE_BLOCK", 97)
+    portable = upload_stream.store_committed_bytes(
+        _portable(png, mask, escaped=escaped, spaced=spaced), filename="coast.cartovox-trace.json",
+        worlds_root=isolated_data_dir, purpose="tracing_draft", content_type="application/json")
+    draft = tracing_drafts.draft_action({"action": "import_file", "upload_id": portable["upload_id"]})["draft"]
+    assert upload_stream.resolve_upload(draft["source_upload_id"]).path.read_bytes() == png
+    assert upload_stream.resolve_upload(draft["land_mask_upload_id"]).path.read_bytes() == mask
+    assert draft["source_data_url"] == "" and draft["polygons"][0]["points"][1] == [100, 10]
+    # No scratch file is left behind.
+    assert not list((isolated_data_dir / "uploads" / "session").glob("scratch-*"))
+
+
+def test_a_damaged_portable_draft_leaves_no_scratch(isolated_data_dir: Path):
+    broken = _portable(_make_sample_png(160, 96))[:-40]
+    portable = upload_stream.store_committed_bytes(
+        broken, filename="b.cartovox-trace.json", worlds_root=isolated_data_dir,
+        purpose="tracing_draft", content_type="application/json")
+    with pytest.raises(ValueError):
+        tracing_drafts.draft_action({"action": "import_file", "upload_id": portable["upload_id"]})
+    session = isolated_data_dir / "uploads" / "session"
+    assert not list(session.glob("scratch-*"))
+    assert len(list(session.glob("*.meta"))) == 1  # only the draft file itself
+
+
+def test_a_draft_lets_go_of_a_picture_it_replaced(isolated_data_dir: Path):
+    first = upload_stream.store_committed_bytes(_make_sample_png(160, 96, seed=1), filename="a.png",
+                                                worlds_root=isolated_data_dir, purpose="tracing_source")
+    second = upload_stream.store_committed_bytes(_make_sample_png(160, 96, seed=2), filename="b.png",
+                                                 worlds_root=isolated_data_dir, purpose="tracing_source")
+    draft_id = "aa" * 16
+    base = {"format": "cartovox-tracing-draft", "version": 1, "name": "T", "source_name": "a.png",
+            "source_width": 160, "source_height": 96, "polygons": []}
+    tracing_drafts.draft_action({"action": "save", "id": draft_id, "revision": 0,
+                                 "draft": dict(base, source_upload_id=first["upload_id"])})
+    tracing_drafts.draft_action({"action": "save", "id": draft_id, "revision": 1,
+                                 "draft": dict(base, source_upload_id=second["upload_id"])})
+    upload_stream.cleanup_uploads(now=time.time() + 48 * 3600)
+    with pytest.raises(upload_stream.UploadError):
+        upload_stream.resolve_upload(first["upload_id"])
+    assert upload_stream.resolve_upload(second["upload_id"]).path.is_file()

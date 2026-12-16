@@ -147,6 +147,12 @@
     throw new Error(t('The browser could not read that file.'));
   }
 
+  /* The server's own sentence in the reader's language (world/ui_text.py). */
+  const said = (data, fallback) => globalThis.AtlasInterfaceLanguage?.say?.(data?.i18n?.error, data?.error)
+    || data?.error || fallback;
+
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+
   async function parseJsonSafe(response) {
     try {
       return await response.json();
@@ -198,7 +204,7 @@
     });
     const opened = await parseJsonSafe(openResponse);
     if (!openResponse.ok || !opened?.upload_id) {
-      const err = new Error(opened?.error || t('Could not start uploading {name}.', { name: filename }));
+      const err = new Error(said(opened, t('Could not start uploading {name}.', { name: filename })));
       err.status = openResponse.status;
       err.reason = opened?.reason || 'open_failed';
       throw err;
@@ -277,7 +283,7 @@
                 break;
               }
             }
-            const err = new Error(chunkData?.error || t('Upload of {name} failed.', { name: filename }));
+            const err = new Error(said(chunkData, t('Upload of {name} failed.', { name: filename })));
             err.status = chunkResponse.status;
             err.reason = chunkData?.reason || 'chunk_failed';
             throw err;
@@ -288,11 +294,14 @@
               aborted.name = 'AbortError';
               throw aborted;
             }
-            if (error?.status && error.status >= 400 && error.status < 500 && error.status !== 409) {
+            if (error?.status && ((error.status >= 400 && error.status < 500 && error.status !== 409) || error.status === 507)) {
               throw error;
             }
             attempt += 1;
             if (attempt > maxRetries) throw error;
+            // A dropped connection or a chunk the server is still finishing:
+            // give it a moment before asking where to resume.
+            await pause(Math.min(4000, 400 * attempt));
             // Query authoritative server offset before resuming after a dropped chunk.
             try {
               const statusResp = await fetchFn(`/api/uploads/${encodeURIComponent(uploadId)}`);
@@ -321,7 +330,7 @@
       });
       const committed = await parseJsonSafe(commitResponse);
       if (!commitResponse.ok || !committed?.upload_id) {
-        const err = new Error(committed?.error || t('Could not verify {name}.', { name: filename }));
+        const err = new Error(said(committed, t('Could not verify {name}.', { name: filename })));
         err.status = commitResponse.status;
         err.reason = committed?.reason || 'commit_failed';
         throw err;

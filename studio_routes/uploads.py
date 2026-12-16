@@ -91,10 +91,13 @@ def dispatch_upload_route(
             match = _UPLOAD_FILE_RE.fullmatch(path)
             if match:
                 uploaded = upload_stream.resolve_upload(match.group("upload_id"))
+                # An upload is whatever the author picked: serve it as a
+                # picture or opaque bytes, sandboxed, never as a page.
                 return FileResponse(
                     str(uploaded.path),
-                    content_type=uploaded.content_type,
+                    content_type=upload_stream.serve_mime(uploaded.path),
                     cache_control="private, max-age=3600",
+                    sandboxed=True,
                 )
             match = _DRAFT_FILE_RE.fullmatch(path)
             if match:
