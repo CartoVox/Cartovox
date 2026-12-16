@@ -67,6 +67,7 @@ outputs/
 !/docs/design/1.0-polish-plan.md
 !/docs/design/shaped-create-audit-2026-12-07.md
 !/docs/design/es1-*.md
+!/docs/design/im1-*.md
 # Players joining a table over the local network: design and security review.
 !/docs/online-tabletop.md
 !/docs/geological-survey.md
