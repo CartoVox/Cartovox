@@ -930,7 +930,9 @@ def test_portable_draft_pictures_stream_to_disk_on_import(isolated_data_dir: Pat
         worlds_root=isolated_data_dir, purpose="tracing_draft", content_type="application/json")
     draft = tracing_drafts.draft_action({"action": "import_file", "upload_id": portable["upload_id"]})["draft"]
     assert upload_stream.resolve_upload(draft["source_upload_id"]).path.read_bytes() == png
-    assert upload_stream.resolve_upload(draft["land_mask_upload_id"]).path.read_bytes() == mask
+    # The small land mask stays inline, where the page reads it.
+    assert draft["land_mask_data_url"] == "data:image/png;base64," + base64.b64encode(mask).decode()
+    assert "land_mask_upload_id" not in draft
     assert draft["source_data_url"] == "" and draft["polygons"][0]["points"][1] == [100, 10]
     # No scratch file is left behind.
     assert not list((isolated_data_dir / "uploads" / "session").glob("scratch-*"))

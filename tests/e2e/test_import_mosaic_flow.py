@@ -184,13 +184,14 @@ def test_photographed_paper_sheets_are_read_sheet_by_sheet_and_can_be_traced(
     window = page.locator("#import-mosaic")
     expect(window).to_be_visible()
     expect(window.locator("[data-mosaic-trim]")).to_be_checked()
-    # Display copies remove the cloth, while source bytes and source-pixel
+    # Display copies remove the cloth, while the uploaded source and source-pixel
     # dimensions remain available for matching and saved arrangements.
     assert page.evaluate("""() => importMosaicDomain.sections.every(section => {
       const canvas = document.createElement('canvas');
       canvas.width = section.image.naturalWidth; canvas.height = section.image.naturalHeight;
       const context = canvas.getContext('2d'); context.drawImage(section.image, 0, 0);
-      return section.data_url.startsWith('data:image/jpeg') && section.paper_sheet
+      // The source travels as an upload (IM-1), the display copy as a picture.
+      return /^[a-f0-9]{32}$/.test(section.upload_id || '') && section.paper_sheet
         && context.getImageData(0, 0, 1, 1).data[3] === 0;
     })""")
     window.locator("[data-mosaic-grid] summary").click()

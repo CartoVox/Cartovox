@@ -284,6 +284,8 @@
             name: upload.name,
             size: upload.size,
             data_url: upload.data_url,
+            // A streamed upload (IM-1) names its file on this device.
+            ...(upload.upload_id ? { upload_id: upload.upload_id, url: upload.url || '' } : {}),
             ...(upload.source_world ? { source_world: upload.source_world } : {}),
             interpretation: { ...(upload.interpretation || {}), confirmed: false },
             ...(upload.drawn ? { drawn: upload.drawn } : {}),

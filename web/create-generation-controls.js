@@ -479,7 +479,8 @@
         const guides = node('create-step-guides')?.querySelector?.('[data-create-step-note]');
         if (guides) {
           const count = ['height', 'biome', 'koppen', 'tectonic'].filter(kind =>
-            state.terrainImportUpload?.guides?.[kind]?.data_url).length;
+            state.terrainImportUpload?.guides?.[kind]?.upload_id
+            || state.terrainImportUpload?.guides?.[kind]?.data_url).length;
           const text = count ? t('{count} added', { count }) : t('optional');
           if (guides.textContent !== text) guides.textContent = text;
           guides.classList?.toggle('is-counted', Boolean(count));

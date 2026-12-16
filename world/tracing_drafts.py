@@ -347,7 +347,9 @@ def draft_action(body):
 
 
 #: A portable draft's embedded pictures, found as they stream past.
-_EMBEDDED = re.compile(r'"(source_data_url|land_mask_data_url)"\s*:\s*"(data:[A-Za-z0-9/\\+.-]+;base64),')
+#: Only the source picture is large; the land mask is a small working-size
+#: PNG the page reads inline, so it stays in the draft as it is.
+_EMBEDDED = re.compile(r'"(source_data_url)"\s*:\s*"(data:[A-Za-z0-9/\\+.-]+;base64),')
 _PORTABLE_BLOCK = 4 * 1024 * 1024
 
 
@@ -447,7 +449,7 @@ def _import_uploaded_draft_file(upload_id):
         if not isinstance(raw, dict):
             raise ValueError('Choose a CartoVox tracing draft (.cartovox-trace.json), version 1')
         for key, (header, target) in pictures.items():
-            id_key = 'source_upload_id' if key == 'source_data_url' else 'land_mask_upload_id'
+            id_key = 'source_upload_id'
             mime_ext = _DATA_URL_MIMES.get(header)
             if mime_ext is None:
                 raise ValueError('Drafts must embed a PNG, JPEG, WebP, BMP or GIF reference image')

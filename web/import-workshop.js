@@ -2780,7 +2780,7 @@
                 <span class="switch-text"><strong data-i18n="Show on the map">Show on the map</strong></span></label>
             </div>
             <div class="import-reading-figure" data-import-pick-figure="${pickSets.push(pickable) - 1}">
-              <img src="${escapeHtml(options.base || upload?.data_url || '')}" alt="" data-import-pick-base>
+              <img src="${escapeHtml(options.base || sourceImageUrl(upload))}" alt="" data-import-pick-base>
               <img class="import-reading-overlay ${overlayOn ? '' : 'hidden'}" data-import-reading-overlay
                    src="${reading.overlay_data_url || ''}" alt="Classes CartoVox read from the colours" data-i18n-attrs="alt">
             </div>

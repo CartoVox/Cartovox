@@ -69,6 +69,7 @@
     "GET /api/tester-report",
     "GET /api/tongues/flavours",
     "GET /api/trash",
+    "GET /api/uploads/{path}/file",
     "GET /api/variation-controls",
     "GET /api/workflows",
     "GET /api/worlds",

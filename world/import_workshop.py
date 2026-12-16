@@ -2518,6 +2518,8 @@ def _geojson_summary(data: bytes, filename: str) -> Optional[Dict[str, Any]]:
     if not str(filename or "").lower().endswith((".geojson", ".json", ".warmap")):
         return None
     from .geojson_geometry import carried, read_bytes
+    # Vector documents are small and read whole; an upload arrives as a Path.
+    data = _source_bytes(data)
     try:
         geometry = read_bytes(data)
         source = "geojson"
@@ -3696,7 +3698,7 @@ def prepare_generation(data: bytes, filename: str = "",
     reproduction = source.get('world_reproduction') if preserve_world else None
     if reproduction is not None:
         from .world_reproduction import unpack
-        with np.load(io.BytesIO(data), allow_pickle=False) as native:
+        with np.load(data if _is_source_path(data) else io.BytesIO(data), allow_pickle=False) as native:
             unpack(reproduction, elevation=native['elevation'], land=native['authored_land'])
     if source.get("rebuild_snapshot"):
         outcome = "as_supplied"
@@ -3773,7 +3775,7 @@ def prepare_generation(data: bytes, filename: str = "",
         # downsampled by the picture workshop's preview budget.
         if guides:
             raise ValueError("Import the rebuild map on its own; apply a new plate map after building it.")
-        with np.load(io.BytesIO(data), allow_pickle=False) as archive:
+        with np.load(data if _is_source_path(data) else io.BytesIO(data), allow_pickle=False) as archive:
             native = archive["elevation"]
             rows, columns = native.shape
             if columns != rows * 2 or not 16 <= columns <= 5760 or not 8 <= rows <= 2880:

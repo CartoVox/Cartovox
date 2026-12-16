@@ -1238,8 +1238,11 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
         # A GeoJSON file's rivers, roads, towns, labels and realm borders take
         # the path a drawing's do, marked as coming from the file.
         from world.geojson_geometry import carried, read_bytes
-        raw_vector_bytes = (Path(source_bytes).read_bytes()
-                            if isinstance(source_bytes, (str, os.PathLike)) else source_bytes)
+        if isinstance(source_bytes, (str, os.PathLike)):
+            with open(source_bytes, "rb") as handle:
+                raw_vector_bytes = handle.read()
+        else:
+            raw_vector_bytes = source_bytes
         geometry = read_bytes(raw_vector_bytes)
         origin = "geojson"
         if geometry is None:

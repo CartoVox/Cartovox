@@ -165,6 +165,23 @@ def _no_writes_to_the_real_library(monkeypatch):
     for name in ("rename", "replace"):
         monkeypatch.setattr(_os, name, guard_removal(f"os.{name}", getattr(_os, name), 0, 1))
 
+    # The upload store (world/upload_stream.py) sits in the data root too: a
+    # test that stores an upload without CARTOVOX_DATA_DIR would leave files
+    # in the checkout or the author's own data folder.
+    from world import upload_stream
+    from world.paths import project_root, user_data_root
+    real_uploads_root = upload_stream.uploads_root
+    real_upload_roots = {_os.path.realpath(str(_Path(base) / "uploads"))
+                         for base in (project_root(), user_data_root())}
+
+    def guarded_uploads_root(*, create=True):
+        root = real_uploads_root(create=False)
+        if create and _os.path.realpath(str(root)) in real_upload_roots:
+            refuse("upload_stream.uploads_root", root)
+        return real_uploads_root(create=create)
+
+    monkeypatch.setattr(upload_stream, "uploads_root", guarded_uploads_root)
+
     # Modules bind these names at import, so patch every binding that writes.
     monkeypatch.setattr(manager, "invalidate_search_index", guarded_invalidate)
     monkeypatch.setattr(manifest, "atomic_write_json", guarded_write_json)

@@ -345,8 +345,10 @@ def test_a_gap_the_author_calls_sea_is_sea():
     assert prepared["report"]["mosaic"]["uncovered_read_as"] == "sea"
 
 
-def test_the_route_matches_then_builds(tmp_path):
+def test_the_route_matches_then_builds(tmp_path, monkeypatch):
     from studio_routes.actions import dispatch_action_route
+    # The combined picture is kept as an upload (IM-1), in the data root.
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path / "data"))
     sections, *_ = overlapping_quarters()
     payload = [{"name": s["name"], "data_url": "data:image/jpeg;base64,"
                 + base64.b64encode(s["data"]).decode()} for s in sections]

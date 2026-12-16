@@ -447,10 +447,45 @@
         }
       }
 
+      /* A recipe outlives the upload store's 24 hours, so a map (and its
+         guide layers) small enough to keep travels inside it, read back
+         from the upload; a larger one is left out, as before. */
+      async function inlineUpload(entry) {
+        if (!entry?.upload_id || entry.data_url || typeof fetch !== 'function') return entry;
+        if (!(Number(entry.size) > 0) || Number(entry.size) * 4 / 3 > MAX_STORED_TERRAIN_BYTES) return entry;
+        try {
+          const response = await fetch(`/api/uploads/${encodeURIComponent(entry.upload_id)}/file`);
+          if (!response.ok) return entry;
+          const blob = await response.blob();
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ''));
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(blob);
+          });
+          return { ...entry, data_url: dataUrl };
+        } catch (_error) {
+          return entry;
+        }
+      }
+
+      async function inlineUploads(world) {
+        const terrain = world?.terrain_import;
+        if (!terrain) return world;
+        const inlined = await inlineUpload(terrain);
+        if (terrain.guides && typeof terrain.guides === 'object') {
+          inlined.guides = { ...terrain.guides };
+          for (const kind of ['height', 'biome', 'koppen', 'tectonic']) {
+            if (inlined.guides[kind]) inlined.guides[kind] = await inlineUpload(inlined.guides[kind]);
+          }
+        }
+        return { ...world, terrain_import: inlined };
+      }
+
       async function saveCurrentRecipe() {
         const overrides = collectSettingsOverrides();
         const count = Object.keys(overrides).length;
-        const world = collectWorldRecipe ? collectWorldRecipe() : null;
+        const world = collectWorldRecipe ? await inlineUploads(collectWorldRecipe()) : null;
         if (!count && !world) {
           setRecipeStatus(t('Nothing to save yet — this is the preset unchanged. Adjust a setting first.'));
           return;
@@ -466,7 +501,7 @@
         const suggested = `${presetName} · ${count} change${
           count === 1 ? '' : 's'}`;
         const stored = world ? storedWorld(world) : null;
-        const mapDropped = Boolean(world?.terrain_import?.data_url
+        const mapDropped = Boolean((world?.terrain_import?.data_url || world?.terrain_import?.upload_id)
           && !stored?.terrain_import?.data_url);
         const name = cleanRecipeName(await requestTextInput({
           title: 'Name this recipe',

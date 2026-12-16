@@ -69,4 +69,5 @@ def test_boundary_or_colour_guide_is_previewed_errors_block_confirmation_and_for
     page.locator('#create-stage-build').wait_for(state='visible')
     assert page.evaluate('state.terrainImportUpload.interpretation.confirmed')
     assert page.evaluate('state.terrainImportUpload.guides.tectonic.format') == 'plate-colors'
-    assert page.evaluate('Boolean(state.terrainImportUpload.guides.height.data_url)')
+    # The height guide travels as an upload (IM-1), not as base64.
+    assert page.evaluate('/^[a-f0-9]{32}$/.test(state.terrainImportUpload.guides.height.upload_id)')

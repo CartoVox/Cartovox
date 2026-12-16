@@ -209,6 +209,7 @@ LAYOUT = frozenset({
     "test_import_mosaic_flow.py",
     "test_import_psd_flow.py",
     "test_import_steps_flow.py",
+    "test_import_upload_stream_flow.py",
     "test_insights_xlsx.py",
     "test_interactive_map_flow.py",
     "test_interface_language_flow.py",

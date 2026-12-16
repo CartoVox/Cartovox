@@ -2113,22 +2113,20 @@
         if (opening !== revision) return false;
         if (coast && state.mode === 'trace') {
           const ratio = Math.min(1, 2048 / Math.max(state.sourceWidth, state.sourceHeight));
-          const workW = Math.max(8, Math.round(state.sourceWidth * ratio));
-          const workH = Math.max(8, Math.round(state.sourceHeight * ratio));
-          state.detectionSize = { width: workW, height: workH };
-          if (state.sourceUploadId) {
-            await coast.setReference({ upload_id: state.sourceUploadId },
-              restored?.detection || null);
-          } else {
-            const working = createCanvas();
-            working.width = workW;
-            working.height = workH;
-            working.getContext('2d').drawImage(source, 0, 0, working.width, working.height);
-            // A resumed trace brings back its reading settings, marks and
-            // painted corrections before the first detection runs.
-            await coast.setReference(working.toDataURL('image/png'),
-              restored?.detection || null);
-          }
+          // Detection reads a working copy at most 2048 pixels on a side,
+          // drawn here from the picture already on screen, whether that
+          // picture arrived as an upload or inside a draft. The server's
+          // own resampling of the full upload would read other pixels than
+          // the ones the author's painted corrections were made against.
+          const working = createCanvas();
+          working.width = Math.max(8, Math.round(state.sourceWidth * ratio));
+          working.height = Math.max(8, Math.round(state.sourceHeight * ratio));
+          working.getContext('2d').drawImage(source, 0, 0, working.width, working.height);
+          state.detectionSize = { width: working.width, height: working.height };
+          // A resumed trace brings back its reading settings, marks and
+          // painted corrections before the first detection runs.
+          await coast.setReference(working.toDataURL('image/png'),
+            restored?.detection || null);
           if (opening !== revision) return false;
         }
         const title = node('import-viewer-title');

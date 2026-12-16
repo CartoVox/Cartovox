@@ -1,6 +1,7 @@
 """Real browser recovery of unfinished traces and portable reference images."""
 import io
 import json
+import re
 import os
 from pathlib import Path
 
@@ -15,6 +16,13 @@ pytestmark = pytest.mark.e2e
 
 def snapshot(page):
     return page.evaluate('JSON.parse(JSON.stringify(importViewerDomain.draft()))')
+
+
+def trace(draft):
+    """A draft without the reference to its picture: an upload on this
+    device (IM-1), or the picture itself inside a portable file."""
+    return {key: value for key, value in draft.items()
+            if key not in ('source_upload_id', 'source_data_url', 'source_url')}
 
 
 def close_viewer(page):
@@ -50,7 +58,11 @@ def test_trace_survives_close_reload_and_portable_file(atlas_page, tmp_path):
         page.locator('#tracing-draft-download').click()
     path = tmp_path / 'project.cartovox-trace.json'
     pending.value.save_as(path)
-    assert json.loads(path.read_text()) == expected
+    portable = json.loads(path.read_text())
+    # The page keeps the picture as an upload (IM-1); the portable file
+    # carries it inside, so it opens on another device.
+    assert portable.pop('source_data_url').startswith('data:image/png;base64,')
+    assert trace(portable) == trace(expected)
     page.screenshot(path=str(tmp_path / 'trace-draft-controls.png'))
     close_viewer(page)
     page.locator('[data-import-trace]').click()
@@ -72,7 +84,9 @@ def test_trace_survives_close_reload_and_portable_file(atlas_page, tmp_path):
     page.locator('[data-open-tracing-drafts]').filter(has_text='Resume tracing').last.click()
     page.locator('#tracing-draft-file').set_input_files(path)
     page.locator('#tracing-drafts-modal').wait_for(state='hidden')
-    assert snapshot(page) == expected
+    loaded = snapshot(page)
+    assert trace(loaded) == trace(expected)
+    assert loaded['source_upload_id'] != expected['source_upload_id']
     page.locator('#import-viewer-tool-water').click()
     stage.click(position={'x': 130, 'y': 120})
     page.locator('#import-viewer-close-outline').click()
@@ -83,7 +97,9 @@ def test_trace_survives_close_reload_and_portable_file(atlas_page, tmp_path):
     page.locator('#import-viewer-apply').click()
     close_viewer(page)
     page.locator('[data-confirm-import]').wait_for()
-    assert page.locator('[data-import-original]').get_attribute('src') == expected['source_data_url']
+    # The traced picture is the upload the portable file's picture became.
+    assert re.fullmatch(r'/api/uploads/[a-f0-9]{32}/file',
+                        page.locator('[data-import-original]').get_attribute('src') or '')
 
 
 def _island_png():
