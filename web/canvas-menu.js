@@ -58,6 +58,10 @@
       }
       event.stopPropagation();
     });
+    // Safari and WKWebView never focus a button on a mouse press, so pressing
+    // an item blurred the focused one with no related target and the menu
+    // closed before the click landed. Keep focus on the menu while pressed.
+    panel.addEventListener('mousedown', event => event.preventDefault());
     panel.addEventListener('focusout', event => {
       if (!panel.contains(event.relatedTarget)) cancel();
     });
