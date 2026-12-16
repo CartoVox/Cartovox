@@ -131,6 +131,9 @@ def test_thresholds_technology_and_upkeep():
     links.reinforce(np.ones(1), np.ones(1), 2, rich, rich*0, rich)
     assert links.mode[0] == 1
     links.reinforce(np.ones(1), np.ones(1), 2, rich, rich, rich)
+    assert links.mode[0] == 1
+    for _ in range(2):
+        links.reinforce(np.ones(1), np.ones(1), 2, rich, rich, rich)
     assert links.mode[0] == 3
     assert not links.capacity(np.ones(2), rich, rich*0, 3, rich)[1].any()
     for year in range(5):
@@ -244,3 +247,29 @@ print(time.monotonic()-start, rss/(1024**2 if sys.platform == 'darwin' else 1024
 def test_small_region_does_not_list_rounded_away_wild_food():
     ground = SimpleNamespace(last_sources=np.full((4, 1), .2))
     assert TradeEngine._wild_cause(ground, np.array([0])) is None
+
+
+def test_restart_really_skips_years_and_refuses_changed_seed(tmp_path):
+    root = richer_world(tmp_path)
+    first = simulate(root, PARAMS, SEED)
+    done = []
+    points = first["checkpoints"]
+    assert [p["year"] for p in points] == [174, 199, 224]
+    restored = simulate(root, PARAMS, SEED, checkpoints=points[:2], progress=lambda k, n: done.append(k))
+    assert done == list(range(51, 101))
+    assert restored == first
+    with pytest.raises(ValueError):
+        simulate(root, PARAMS, SEED+1, checkpoints=points)
+
+
+def test_scout_capacity_cannot_build_and_sustained_trade_upgrades_in_place():
+    rich = np.full(2, 100.)
+    owners = np.zeros(2, int)
+    trial = link(0)
+    recorded = link(1)
+    for _ in range(6):
+        _, load, _, _, limit = trial.capacity(owners, rich, rich, 3, rich)
+        trial.reinforce(load, limit, 3, rich, rich, rich)
+        recorded.reinforce(limit, limit, 1, rich, rich, rich)
+    assert not trial.mode.any() and not trial.funded.any()
+    assert recorded.upgraded[0] and recorded.mode[0] == recorded.recorded[0] == 1

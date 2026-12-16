@@ -45,6 +45,8 @@ class TradeEngine(Engine):
         super().__init__(ground, int.from_bytes(hashlib.sha256(key).digest()[:8], "big"),
                          params, sorted(pins, key=lambda row: row["id"]))
         self.links = copy.deepcopy(ground.links)
+        self.links.prospect = np.array([bool(ground.towns[a] and ground.towns[b])
+                                        for a, b in zip(self.links.a, self.links.b)], bool)
         self.yields = ground.deposits * DEMAND * 4 * ground.capacity
         self.ceiling = np.vstack((ground.food_capacity*20, self.fish*8, self.yields*RESERVES))
         self.stock = self.ceiling.copy()
@@ -123,7 +125,9 @@ class TradeEngine(Engine):
             self.food_links[a].add(b)
             self.food_links[b].add(a)
         food = {k: v[0] if isinstance(v, np.ndarray) else v for k, v in ledger.items()}
-        food["groups"] = regions(self.owner, edges)
+        # Recorded corridors may trade across realms. Balance the same
+        # connected components that carried freight, including those borders.
+        food["groups"] = regions(np.zeros_like(self.owner), edges)
         return food
 
     def _allow_secession(self, r, seat, group, year):
@@ -169,7 +173,7 @@ class TradeEngine(Engine):
         self.dirty(*range(len(self.realms)))
 
     def _found_town(self, year, parcel, realm):
-        if not self.g.can_found[parcel]:
+        if not self.g.can_found[parcel] or self.activity[parcel] < 3:
             return None
         town = super()._found_town(year, parcel, realm)
         town["lon"], town["lat"] = (float(axis[parcel]) for axis in self.g.seed_lonlat)
@@ -206,7 +210,7 @@ class TradeEngine(Engine):
         def kind(p, port=False):
             peers = self.g.neighbours[p]
             return role(capital=bool(centres.get(p)), port=port and sea[p],
-                        transfer=(0 < sea[p]+rail[p] < degree[p] or (self.g.river[p] and degree[p] >= 2)),
+                        transfer=(0 < sea[p]+rail[p] < degree[p]),
                         checkpoint=crossing[p] > 0,
                         frontier=degree[p] and any(self.owner[q] != self.owner[p] for q in peers),
                         extraction=exports[p] and self.accounts["production"][1:, p].sum() > 0,
@@ -260,6 +264,7 @@ class TradeEngine(Engine):
                     grid=list(g.shape), points=[geographic(g.frame, *pair) for pair in zip(*g.seed_lonlat)],
                     goods=list(GOODS), resources=list(STOCKS), modes=list(MODES),
                     edges=np.column_stack((links.a, links.b, links.recorded)).tolist(),
+                    upgrades=np.flatnonzero(links.upgraded).tolist(),
                     yearly_digests=self.yearly, changes=self.timeline, transfers=self.changes,
                     initial_owner=self.start_owner.tolist(),
                     max_relative_error=self.worst_error,
@@ -271,8 +276,9 @@ class TradeEngine(Engine):
                                strength=_rounded(links.strength)))
 
 
-def simulate(folder, params, run_seed, *, region=None, resume_digests=(), progress=None, stop=None):
-    """Resume replays the seed and checks the prefix, with no state checkpoints."""
+def simulate(folder, params, run_seed, *, region=None, resume_digests=(), progress=None, stop=None, checkpoints=(), save=None):
+    """A restart verifies its world, settings and year before continuing."""
+    from .trade_checkpoints import capture, restore
     params = RunParams.read(params)
     if len(resume_digests) > params.span:
         raise ValueError("Too many trade years")
@@ -280,13 +286,21 @@ def simulate(folder, params, run_seed, *, region=None, resume_digests=(), progre
     pins = load_pins(str(folder))["pins"]
     with measuring(g.sheet), installed_tongues(g.specs):
         engine = TradeEngine(g, run_seed, params, pins)
+        points = list(checkpoints)
+        if points:
+            restore(engine, points[-1])
         def report(done, span):
+            if done % 25 == 0 and done < span:
+                points.append(capture(engine))
+                if save:
+                    save(points)
             if done <= len(resume_digests) and engine.yearly[-1] != resume_digests[done-1]:
                 raise ValueError("The trade run no longer matches the saved world")
             if progress:
                 progress(done, span)
         engine.run(report, stop)
         result = engine.result()
+        result["checkpoints"] = points
         if region:
             from .trade_regions import local_sites
             result["local"] = local_sites(g, result)

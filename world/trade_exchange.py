@@ -107,6 +107,9 @@ class Links:
         self.strength = np.where(recorded, 1., .15)
         self.funded = np.zeros(len(pairs), int)
         self.idle = self.funded.copy()
+        self.prospect = np.zeros(len(pairs), bool)
+        self.upgraded = np.zeros(len(pairs), bool)
+        self.rail_years = self.funded.copy()
 
     def scout(self, seats, owner, signal, stream):
         """Walk one scout per seat, attracted by the goods that seat lacks."""
@@ -155,7 +158,11 @@ class Links:
         access = opened & paid
         friction = (1+self.grade*20) * (1+self.km/350)
         friction *= np.where(self.river, .72, 1.)
-        speed = np.take([.35, 1., 1.3, 2.], self.mode)*(1+.1*tier)
+        # Scouts can find a buyer, but a trial shipment cannot itself
+        # earn a road. Only a sustained trail opens commercial capacity.
+        speed = np.take([.35, 1., 1.3, 2., 1.2], self.mode)*(1+.1*tier)
+        speed = np.where((self.mode == 0) & (self.trail < .10) & ~self.prospect, .015, speed)
+        speed *= np.where(self.upgraded, 1.3, 1.)
         conductance = access*(self.strength + self.trail*.3)*speed/friction
         limit = np.maximum(1., np.minimum(demand[a], demand[b]))*.15
         return conductance, limit*speed*access, spent, maintenance, limit
@@ -167,7 +174,8 @@ class Links:
         rail &= np.minimum(fuel[self.a], fuel[self.b]) >= self.km*.01
         rail &= np.minimum(metal[self.a], metal[self.b]) >= self.km*.01
         candidate = np.where(rail, 3, np.where(self.sea, 2, 1))
-        active = (q >= np.where(self.mode, .015, .035)) & (self.recorded == 0)
+        active = (q >= np.where((self.mode > 0) & (self.recorded == 0), .075, .18))
+        active &= (self.recorded == 0) | ((self.recorded == 1) & ~self.upgraded)
         funded, spent = fund(self.a, self.b, np.where(active, self.km*.003, 0.), money)
         active &= funded
         self.funded = np.where(active, self.funded+1, 0)
@@ -175,7 +183,9 @@ class Links:
         before = self.mode.copy()
         build = (self.funded >= 3) & (self.mode == 0)
         self.mode[build] = candidate[build]
-        upgrade = (self.mode == 1) & (self.recorded == 0) & rail & (self.funded >= 3)
+        self.upgraded |= (self.recorded == 1) & (self.funded >= 3)
+        self.rail_years = np.where(rail & active, self.rail_years+1, 0)
+        upgrade = (self.mode == 1) & (self.recorded == 0) & (self.rail_years >= 3)
         self.mode[upgrade] = 3
         self.mode[(self.idle >= 5) & (self.recorded == 0)] = 0
         return np.flatnonzero(self.mode != before), spent
