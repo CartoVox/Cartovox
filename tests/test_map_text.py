@@ -477,7 +477,9 @@ def _png_header(width, height):
 def test_a_picture_pillow_calls_a_bomb_is_refused_like_any_too_large_one(monkeypatch):
     import base64
     from studio_routes.actions import post_import_workshop_labels
-    bomb = _png_header(20_000, 20_000)       # 400 MP: past Pillow's own ~179 MP refusal
+    # 1.6 gigapixels: past Pillow's own ~179 MP refusal and the 537 MP that
+    # banded reading allows (world/import_picture.py), refused from the header.
+    bomb = _png_header(40_000, 40_000)
     with pytest.raises(ValueError, match="too many pixels"):
         map_text.open_picture(bomb)
     monkeypatch.setattr(map_text, "pick_engine", lambda preferred="": FakeEngine([]))
