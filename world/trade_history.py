@@ -106,7 +106,9 @@ class TradeEngine(Engine):
             ledger["consumed"][i] += debit
         self.load = np.abs(self.flow).sum(axis=0)
         closing = ledger["closing"]
+        before = links.upgraded.copy()
         self.changed, fee = links.reinforce(self.load, limit, tier, closing[4], closing[3], closing[2])
+        self.promoted = np.flatnonzero(links.upgraded & ~before).tolist()
         ledger["closing"][4] = np.maximum(0, ledger["closing"][4]-fee)
         ledger["need"][4] += fee
         ledger["consumed"][4] += fee
@@ -168,6 +170,8 @@ class TradeEngine(Engine):
         for i in np.flatnonzero((links.mode > 0) & (links.recorded == 0)):
             pair = [int(links.a[i]), int(links.b[i])]
             line = [[float(axis[p]) for axis in self.g.seed_lonlat] for p in pair]
+            if links.mode[i] == 4:
+                line = self.g.courses[str(i)]["points"]
             self._add_road(" – ".join(self.seat_name(p) for p in pair), pair, self.created[i],
                            line, kind=MODES[links.mode[i]], edge_km=[float(links.km[i])])
         self.dirty(*range(len(self.realms)))
@@ -186,7 +190,7 @@ class TradeEngine(Engine):
             return np.bincount(np.r_[links.a[mask], links.b[mask]], minlength=self.P)
         degree = count(busy)
         sea = count(busy & links.sea)
-        rail = count(busy & (links.mode == 3))
+        multimodal = sum((count(busy & (links.mode == mode)) > 0) for mode in range(1, 5))
         crossing = count(busy & (self.owner[links.a] != self.owner[links.b]))
         self.activity = np.where(degree, self.activity+1, 0)
         transfers = self.accounts["net_transfer"]
@@ -210,7 +214,7 @@ class TradeEngine(Engine):
         def kind(p, port=False):
             peers = self.g.neighbours[p]
             return role(capital=bool(centres.get(p)), port=port and sea[p],
-                        transfer=(0 < sea[p]+rail[p] < degree[p]),
+                        transfer=multimodal[p] >= 2,
                         checkpoint=crossing[p] > 0,
                         frontier=degree[p] and any(self.owner[q] != self.owner[p] for q in peers),
                         extraction=exports[p] and self.accounts["production"][1:, p].sum() > 0,
@@ -244,8 +248,8 @@ class TradeEngine(Engine):
         stocks = [[i, p, int(bands[i, p])] for i, p in np.argwhere(bands != self.last_band).tolist()]
         self.last_band = bands
         changes = [[i, int(self.links.mode[i])] for i in self.changed.tolist()]
-        delta = dict(year=year, stocks=stocks, links=changes, roles=self.role_changes)
-        if stocks or changes or self.role_changes:
+        delta = dict(year=year, stocks=stocks, links=changes, upgrades=self.promoted, roles=self.role_changes)
+        if stocks or changes or self.promoted or self.role_changes:
             self.timeline.append(delta)
         state = _digest(self.owner, self.pop, self.stock, self.stores, self.food_store,
                         self.links.strength, self.links.trail, self.links.mode,
@@ -268,7 +272,8 @@ class TradeEngine(Engine):
                     grid=list(g.shape), points=[geographic(g.frame, *pair) for pair in zip(*g.seed_lonlat)],
                     goods=list(GOODS), resources=list(STOCKS), modes=list(MODES),
                     edges=np.column_stack((links.a, links.b, links.recorded)).tolist(),
-                    upgrades=np.flatnonzero(links.upgraded).tolist(),
+                    promotions={k: v for k, v in g.promotions.items() if links.upgraded[v["edges"]].all()},
+                    courses=g.courses, upgrades=np.flatnonzero(links.upgraded).tolist(),
                     yearly_digests=self.yearly, changes=self.timeline, transfers=self.changes,
                     initial_owner=self.start_owner.tolist(),
                     max_relative_error=self.worst_error,

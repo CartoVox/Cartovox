@@ -3122,6 +3122,8 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
     from .transport_routing import SEA_LANE_MEMO
     settle.lane_memo_path = os.path.join(cache_dir(out_dir), SEA_LANE_MEMO)
     settle.run()
+    from .trade_features import apply_promotions
+    apply_promotions(settle)
     # The roads in, each place grows by its roads and river crossing; the
     # roads were laid and ranked between the places as the ground peopled
     # them, and all that follows reads the grown figure

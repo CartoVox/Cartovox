@@ -16,16 +16,18 @@
   function atYear(run, year) {
     const modes = run.edges.map(edge => edge[2]);
     const roles = new Map();
+    const upgrades = new Set();
     const stocks = run.final.ceilings.map(row => row.map(n => n > 0 ? 4 : -1));
     for (const changes of run.changes) {
       if (changes.year > year) break;
       for (const [edge, mode] of changes.links) modes[edge] = mode;
+      for (const edge of changes.upgrades || []) upgrades.add(edge);
       for (const [town, role] of changes.roles) roles.set(town, role);
       for (const [i, p, level] of changes.stocks) stocks[i][p] = level;
     }
     const towns = run.final.towns.filter(town => (town.founded == null || town.founded <= year)
       && (town.ended == null || town.ended > year));
-    return {year, modes, roles, stocks, towns};
+    return {year, modes, roles, stocks, towns, upgrades};
   }
 
   function create({document: doc, state, fetch, switchTab, annotations, escapeHtml, listen, redraw, filed, requestConfirmation}) {
@@ -74,7 +76,7 @@
         for (const segment of segments) {
           if (segment.length < 2 || segment.some(p => !p || !Number.isFinite(p.x+p.y))) continue;
           const d = 'M' + segment.map(p => p.x + ',' + p.y).join('L');
-          parts.push(`<path d="${d}" stroke="${routes[mode]}" stroke-width="${run.upgrades.includes(i) ? 2.5 : old ? 1 : 1.7}" stroke-dasharray="${mode === 4 ? '1 3' : mode === 2 ? '5 3' : mode === 3 ? '2 1' : 'none'}"/>`);
+          parts.push(`<path data-mode="${mode}" d="${d}" stroke="${routes[mode]}" stroke-width="${frame.upgrades.has(i) ? 2.5 : old ? 1 : 1.7}" stroke-dasharray="${mode === 4 ? '1 3' : mode === 2 ? '5 3' : mode === 3 ? '2 1' : 'none'}"/>`);
         }
       });
       for (const town of frame.towns) {
@@ -184,7 +186,7 @@
         river_service: 'River service', settlement: 'Town', upgrade: 'Road upgrades'};
       const groups = new Map();
       for (const row of rows) {
-        const key = row.action === 'upgrade' ? 'upgrade' : row.kind;
+        const key = row.action === 'keep' ? 'upgrade' : row.kind;
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(row);
       }

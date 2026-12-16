@@ -153,3 +153,39 @@ def test_region_town_and_link_reopen_only_on_their_own_grid(settled):  # noqa: F
     assert restored["places"] == people["places"] and restored["roads"] == people["roads"]
     pj.redo(root)
     assert region_gazetteer.dossier(folder, rid, town["id"])["place"]["name"] == "South"
+
+
+def test_river_proposal_replays_the_navigable_reaches_between_saved_landings():
+    grid, routes = _world(build_roads=False)
+    cells = [[3, c] for c in range(2, 12)]
+    points = [[float(grid.lon_deg[c]), float(grid.lat_deg[r])] for r, c in cells]
+    routes.hyd.river_reaches = [dict(id=7, cells=cells, mean_discharge_m3s=100,
+                                    minimum_discharge_m3s=30, bankfull_width_m=24,
+                                    bankfull_depth_m=2, channel_gradient=.0003)]
+    run = planned([points[0], points[-1], [0, 0]], 4)
+    run["courses"] = {"0": dict(points=points, ends=["C1", "s1"], reaches=[7], direction="both")}
+    edits = feature_operations(run)
+    configure_author_roads(routes, edits)
+    routes.build_routes()
+    routes.build_author_river_services()
+    receipt, = report_author_roads(routes, edits)
+    assert receipt["status"] == "applied"
+    assert routes.river_service_reaches == [[7]]
+    assert routes.river_service_ends == [["C1", "s1"]]
+    assert not routes.roads
+
+
+def test_a_busier_road_keeps_its_place_and_changes_rank():
+    from world.trade_features import apply_promotions
+    _, settlement = _world()
+    settlement.build_routes()
+    ends = settlement.road_ends[0]
+    settlement.road_kind = list(settlement.road_class)
+    settlement.road_kind[0] = settlement.road_class[0] = "track"
+    settlement.route_feature_changes = {settlement._route_key("road", *ends):
+                                        dict(action="keep", trade_upgrade="spur")}
+    old = list(settlement.roads)
+    apply_promotions(settlement)
+    apply_promotions(settlement)
+    assert settlement.road_kind[0] == settlement.road_class[0] == "spur"
+    assert old == settlement.roads

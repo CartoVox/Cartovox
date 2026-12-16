@@ -72,12 +72,16 @@ class CourseMap:
 def sample(geo, wanted, rr, cc, stop):
     from .field_blocks import open_world
     reader = getattr(geo, "reader", None)
-    members = (reader or open_world(geo.world_dir)).members
+    source = reader or open_world(geo.world_dir)
+    members = source.members
     if reader:
         names = {k for k, v in members.items() if v.shape == (geo.h, geo.w)}
     else:
         from .continent_generation import stored_fields
-        names = set(members) | (geo.source.available() if geo.kind == "region" else set(stored_fields()))
+        # The parent sampler returns -1 for a layer on a different grid.
+        # Do not present that sentinel as four seasons of observed rain.
+        parent = {k for k, v in members.items() if v.shape == source.grid}
+        names = parent | (geo.source.available() if geo.kind == "region" else set(stored_fields()))
     keys = sorted((names & wanted) | set(geo.field_names("realm")))
     native = CourseMap(geo)
     arrays = {}

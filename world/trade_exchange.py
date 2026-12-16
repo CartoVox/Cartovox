@@ -108,6 +108,7 @@ class Links:
         self.funded = np.zeros(len(pairs), int)
         self.idle = self.funded.copy()
         self.prospect = np.zeros(len(pairs), bool)
+        self.service = self.recorded == 4
         self.upgraded = np.zeros(len(pairs), bool)
         self.rail_years = self.funded.copy()
 
@@ -170,10 +171,10 @@ class Links:
     def reinforce(self, load, limit, tier, money, fuel, metal):
         q = np.round(load/limit, 8)
         self.strength = np.round(np.clip(.86*self.strength+.65*q*q/(1+q*q), .12, 2), 8)
-        rail = (tier >= 2) & ~self.sea & (self.grade <= .025) & (q >= .25)
+        rail = (tier >= 2) & ~self.sea & ~self.service & (self.grade <= .025) & (q >= .25)
         rail &= np.minimum(fuel[self.a], fuel[self.b]) >= self.km*.01
         rail &= np.minimum(metal[self.a], metal[self.b]) >= self.km*.01
-        candidate = np.where(rail, 3, np.where(self.sea, 2, 1))
+        candidate = np.where(self.service, 4, np.where(self.sea, 2, 1))
         active = (q >= np.where((self.mode > 0) & (self.recorded == 0), .075, .18))
         active &= (self.recorded == 0) | ((self.recorded == 1) & ~self.upgraded)
         funded, spent = fund(self.a, self.b, np.where(active, self.km*.003, 0.), money)

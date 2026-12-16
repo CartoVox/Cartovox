@@ -130,6 +130,15 @@ def configure(settle, author: SimpleNamespace, grid) -> None:
     settle.realm_id_powers = author.realm_id_powers
     configure_route_feature_changes(grid, settle, author.operations)
     configure_author_roads(settle, author.operations)
+    if settle.author_river_services:
+        # Use the sheet atlas's reach ids when validating both landings.
+        from .flat_atlas import river_reaches
+        h = settle.hyd
+        h.river_reaches = river_reaches(
+            h.is_river & settle.land, h.channel_downstream, h.drainage_km2,
+            h.discharge_mean_m3s, elevation=h.elev, land=settle.land,
+            discharge_min_m3s=h.discharge_min_m3s, discharge_peak_m3s=h.discharge_peak_m3s,
+            cell_km=grid.cell_km, wraps=(grid.wraps, grid.wraps_y), cfg=settle.cfg)
     configure_author_walls(settle, author.operations)
     from .canals import configure_author_canals
     configure_author_canals(settle, author.operations)
@@ -144,6 +153,8 @@ def finish(grid, land, settle, author: SimpleNamespace, report: Dict[str, Any],
     from .canals import report_author_canals
     from .walls import report_author_walls
     operations = author.operations
+    from .trade_features import apply_promotions
+    apply_promotions(settle)
     settlement = (report_route_feature_changes(settle, operations)
                   + report_author_roads(settle, operations)
                   + report_author_walls(settle, operations)

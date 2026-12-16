@@ -308,3 +308,16 @@ def test_native_geometry_drives_the_engine(tmp_path, kind):
     assert result["geometry"]["kind"] == kind
     assert result["geometry"]["digest"]
     assert result["max_relative_error"] < 1e-9
+
+
+def test_construction_needs_three_consecutive_paid_years_even_at_rail_tech():
+    route = link(0)
+    rich = np.full(2, 100.)
+    for year, cash in enumerate((rich, rich, np.zeros(2), rich, rich, rich)):
+        route.reinforce(np.array([1.]), np.array([1.]), 3, cash, rich, rich)
+        assert route.mode[0] == (3 if year == 5 else 0)
+    river = link(0)
+    river.service[:] = True
+    for _ in range(3):
+        river.reinforce(np.array([1.]), np.array([1.]), 3, rich, rich, rich)
+    assert river.mode[0] == 4

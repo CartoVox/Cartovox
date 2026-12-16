@@ -51,17 +51,22 @@ def feature_operations(run):
             feature_name=name, feature_role="t", settlement_tier="town", author_name=name,
             target_lat=lat, target_lon=lon, trade_role=town["role"], trade_town=town["id"])
 
-    for (a, b, recorded), mode in zip(run["edges"], final["modes"], strict=True):
+    for key, road in run.get("promotions", {}).items():
+        add("upgrade_"+key, *road["path"][0], domain="settlement", action="keep",
+            feature_type="road", **{k: v for k, v in road.items() if k != "edges"})
+
+    for i, ((a, b, recorded), mode) in enumerate(zip(run["edges"], final["modes"], strict=True)):
         if recorded or not mode:
             continue
-        if mode not in (1, 2, 3) or not 0 <= a < b < len(points):
+        if mode not in (1, 2, 3, 4) or not 0 <= a < b < len(points):
             raise ValueError("Invalid trade corridor")
         ends = [places.get(p, "") for p in (a, b)]
         kind = MODES[mode]
-        add(f"link_{a}_{b}", *points[a], domain="settlement", action="draw",
-            feature_type=kind, points=[points[a][:], points[b][:]], ends=ends,
+        course = run["courses"][str(i)] if mode == 4 else dict(points=[points[a][:], points[b][:]], ends=ends)
+        add(f"link_{a}_{b}", *course["points"][0], domain="settlement", action="draw",
+            feature_type=kind, **course,
             feature_name=" – ".join(ends) if all(ends) else "",
-            **({"road_class": "mainline" if mode == 3 else "spur"} if mode != 2 else {}))
+            **({"road_class": "mainline" if mode == 3 else "spur"} if mode in (1, 3) else {}))
         if author_road(operations[-1]) is None:
             raise ValueError("Invalid trade course")
     if len({op["id"] for op in operations}) != len(operations):
@@ -70,3 +75,56 @@ def feature_operations(run):
         from .trade_regions import project
         project(run, operations)
     return operations
+
+
+def promotions(folder, routes, g):
+    """Match improvements to entire saved roads, respecting any author edit."""
+    from pathlib import Path
+    from .manifest import read_json
+    root = Path(folder)
+    saved = read_json(str(root/"transport_source.json"), {}) or {}
+    settlement = saved.get("settlement") or {}
+    ranks = {tuple(sorted(ends)): rank for ends, rank in
+             zip(settlement.get("road_ends", []), settlement.get("road_kind") or settlement.get("road_class", []))
+             if len(ends) == 2 and all(ends)}
+    if not ranks:
+        return {}
+    edits = read_json(str(root/"overrides.json"), {}) or {}
+    for change in edits.get("feature_removals", []):
+        if change.get("feature_type") == "road":
+            ranks.pop(tuple(sorted(change.get("feature_roles") or [])), None)
+    candidates = {}
+    edges = {tuple(sorted((a, b))): i for i, (a, b) in enumerate(zip(g.links.a, g.links.b))}
+    pieces = {}
+    for row in g.recorded_routes:
+        if row["kind"] == "road":
+            group = pieces.setdefault(row["id"].split("#")[0], set())
+            group.update(edges[tuple(sorted(pair))] for pair in zip(row["parcels"], row["parcels"][1:])
+                         if pair[0] != pair[1])
+    for row in routes:
+        key = row["id"]
+        if row.get("source") != "simulation" or not pieces.get(key) or len(row.get("segments", [])) != 1:
+            continue
+        roles = row["endpoints"]
+        rank = ranks.get(tuple(sorted(roles)))
+        if rank in ("track", "spur"):
+            candidates[key] = dict(edges=sorted(pieces[key]), feature_roles=roles,
+                                   path=row["segments"][0], feature_name=row["name"],
+                                   trade_upgrade="spur" if rank == "track" else "trunk")
+    return candidates
+
+
+def apply_promotions(settlement):
+    """A funded keep edit raises the minimum class of its existing road."""
+    if not getattr(settlement, "route_feature_changes", None):
+        return
+    for i, ends in enumerate(settlement.road_ends):
+        if len(ends) != 2 or not all(ends):
+            continue
+        change = settlement._route_change("road", *ends) or {}
+        rank = change.get("trade_upgrade")
+        if change.get("action") != "keep" or rank not in ("spur", "trunk"):
+            continue
+        current = settlement.road_kind[i]
+        if current == "track" or (current == "spur" and rank == "trunk"):
+            settlement.road_kind[i] = settlement.road_class[i] = rank

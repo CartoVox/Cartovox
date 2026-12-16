@@ -19,7 +19,7 @@ from .trade_exchange import Links
 
 DEPOSITS = (("canopy",), ("resource_iron", "resource_copper", "resource_banded_iron"),
             ("resource_coal", "resource_hydrocarbons"), ("resource_precious", "resource_diamonds"))
-MODES = ("", "road", "sea_lane", "railway")
+MODES = ("", "road", "sea_lane", "railway", "river_service")
 
 
 def admit(shape):
@@ -92,8 +92,16 @@ def _sample(source, shape, summary, stop, *, regional=False):
                 taken.add((i, j))
     wanted = set(hg.HISTORY_FIELDS).union(*DEPOSITS)
     if regional:
+        # Closer maps refine annual rainfall independently. A wet valley
+        # can have four zero samples from its dry parent cell. In that
+        # case use History's suitability fallback across the local frame.
         wanted.add("temp_annual")
     arrays, native = trade_map.sample(source, wanted, rr, cc, stop)
+    if regional:
+        seasons = sorted(k for k in arrays if k.endswith("_precip_raw"))
+        if len(seasons) != 4 or np.any((arrays["precip_annual"] > 0) & (np.maximum.reduce([arrays[k] for k in seasons]) <= 0)):
+            for key in seasons:
+                del arrays[key]
     return arrays, native, rr, cc
 
 
@@ -111,7 +119,7 @@ def _resources(arrays, g):
     return np.asarray(out)
 
 
-def _corridors(g, native, graph):
+def _corridors(g, native, graph, sites):
     """New corridors must stay on dry ground or cross one continuous sea."""
     lon, lat = g.seed_lonlat
     geo = native.geo
@@ -157,12 +165,21 @@ def _corridors(g, native, graph):
                     and native.verified([(y[i]-.5, x[i]-.5) for i in (a, b)], "any")):
                 pairs.add(pair)
                 water.add(pair)
-    pairs = sorted(pairs)
+    from .trade_rivers import services
+    rivers = services(g, native, sites, recorded)
+    pairs = sorted(pairs | rivers.keys())
+    g.courses = {str(i): rivers[pair] for i, pair in enumerate(pairs) if pair in rivers}
     a, b = np.asarray(pairs, int).reshape(-1, 2).T
     km = geo.distance_km(y[a]-.5, x[a]-.5, y[b]-.5, x[b]-.5)
+    for key, course in g.courses.items():
+        km[int(key)] = course["length_km"]
     grade = np.abs(g.elevation[a]-g.elevation[b])/(1000*np.maximum(km, 1))
-    return Links(pairs, km, np.array([recorded.get(p, 0) for p in pairs], int),
+    links = Links(pairs, km, np.array([recorded.get(p, 0) for p in pairs], int),
                  np.array([p in water for p in pairs], bool), grade, g.river[a] | g.river[b])
+    links.service |= np.array([p in rivers for p in pairs], bool)
+    links.sea &= ~links.service
+    links.river |= links.service
+    return links
 
 
 def survey(folder, region=None, stop=None, scope=None):
@@ -196,7 +213,8 @@ def survey(folder, region=None, stop=None, scope=None):
     if stop and stop():
         from .history_engine import Stopped
         raise Stopped("Trade survey cancelled")
-    graph = trade_map.graph_for(geo, scope, tg.world_sites(folder))
+    sites = tg.world_sites(folder)
+    graph = trade_map.graph_for(geo, scope, sites)
     arrays, native, rr, cc = _sample(geo, shape, summary, stop, regional=bool(frame))
     world = dict(seed=seed, summary=summary, lore=lore, arrays=arrays,
                  routes=sorted(routes, key=lambda row: json.dumps(row, sort_keys=True)),
@@ -223,10 +241,12 @@ def survey(folder, region=None, stop=None, scope=None):
             g.site_fields = {key: arrays[key][ij] for key in
                              ("elevation", "temp_annual", "precip_annual", "suitability") if key in arrays}
         g.deposits = _resources(arrays, g)
-        g.links = _corridors(g, native, graph)
+        g.links = _corridors(g, native, graph, sites)
+        from .trade_features import promotions
+        g.promotions = promotions(folder, routes, g) if frame is None else {}
         g.geometry = dict(kind=geo.kind, scope=scope, digest=graph.digest)
     digest = hashlib.sha256(g.fingerprint.encode())
-    digest.update(json.dumps([g.geometry, shape, keys], sort_keys=True).encode())
+    digest.update(json.dumps([g.geometry, shape, keys, g.courses], sort_keys=True).encode())
     for a in (g.deposits, *g.seed_lonlat, g.links.a, g.links.b, g.links.km, g.links.recorded):
         digest.update(a.tobytes())
     g.fingerprint = digest.hexdigest()
