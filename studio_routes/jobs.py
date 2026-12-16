@@ -1061,6 +1061,31 @@ def _atlas_options(body: Body) -> tuple[dict[str, Any] | None, JsonResponse | No
     }, None
 
 
+def _check_terrain_picture(source: Any) -> None:
+    """Refuse a map picture that is damaged, too small or too big to build.
+
+    The size comes from the header alone (world/import_picture.py): a PNG or
+    TIFF the importer reads in bands may be as big as the import cap
+    (``MAX_SOURCE_PIXELS``, 537 MP), a JPEG is read at a reduced scale, and
+    formats decoded whole keep 80 MP. Pillow's own whole-image check refused
+    anything over 80 MP here, so a map that could be inspected could not be
+    built (IM-1). A picture the old cap allowed is still verified by Pillow,
+    exactly as before.
+    """
+    from world.import_picture import (WHOLE_DECODE_PIXELS, PictureTooLarge,
+                                      open_picture)
+    try:
+        picture = open_picture(source)
+    except PictureTooLarge as exc:
+        raise ValueError("map image has too many pixels") from exc
+    if picture.width < 16 or picture.height < 8:
+        raise ValueError("map image is too small")
+    if picture.width * picture.height <= WHOLE_DECODE_PIXELS:
+        img_src = source if isinstance(source, (str, os.PathLike)) else io.BytesIO(source)
+        with Image.open(img_src) as image:
+            image.verify()
+
+
 def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
     """Validate and prepare an imported map; raises ValueError on refusal."""
 
@@ -1110,13 +1135,7 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
     if source_size > source_limit:
         raise ValueError(too_large_text(supplied_name, source_limit, source_limit_report))
     if extension not in TEXT_OR_ARRAY_EXTENSIONS:
-        img_src = source_bytes if isinstance(source_bytes, (str, os.PathLike)) else io.BytesIO(source_bytes)
-        with Image.open(img_src) as image:
-            image.verify()
-            if image.width < 16 or image.height < 8:
-                raise ValueError("map image is too small")
-            if image.width * image.height > 80_000_000:
-                raise ValueError("map image has too many pixels")
+        _check_terrain_picture(source_bytes)
     interpretation = terrain_upload.get("interpretation")
     if not isinstance(interpretation, dict) \
             or not interpretation.get("confirmed"):

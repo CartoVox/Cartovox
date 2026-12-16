@@ -102,10 +102,15 @@ class PlanTests(unittest.TestCase):
             before = sorted(os.listdir(world_dir))
             plan = reseed.plan_reseed(world_dir, seed=9001, scope="world")
             self.assertEqual(sorted(os.listdir(world_dir)), before)
-        terrain = plan["terrain"]
+            terrain = plan["terrain"]
+            # The original is handed on by path: a gigabyte picture never
+            # enters the server to be copied into the new world.
+            self.assertEqual(terrain["source_bytes"],
+                             os.path.join(world_dir, "source_map_original.jpg"))
+            with open(terrain["source_bytes"], "rb") as handle:
+                self.assertEqual(handle.read(), b"original-bytes")
         self.assertEqual(terrain["bytes"], _mask_png())
         self.assertEqual(terrain["filename"], "source_heightfield.png")
-        self.assertEqual(terrain["source_bytes"], b"original-bytes")
         self.assertEqual(terrain["source_filename"], "source_map_original.jpg")
         preparation = terrain["preparation"]
         self.assertEqual(preparation["terrain_image_mode"], "land-water")

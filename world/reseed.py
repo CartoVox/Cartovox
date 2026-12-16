@@ -81,13 +81,11 @@ def _terrain_from_world(world_dir: str, saved: Mapping[str, Any],
             "and choose the map again.")
     with open(prepared, "rb") as handle:
         prepared_bytes = handle.read()
+    # The author's original picture can be a gigabyte; the build copies it
+    # into the new world from its path (job_runners._write_or_copy), so it
+    # is never read into the server here.
     original = _find_file(world_dir, "source_map_original")
-    original_bytes = b""
-    original_name = ""
-    if original is not None:
-        with open(original, "rb") as handle:
-            original_bytes = handle.read()
-        original_name = os.path.basename(original)
+    original_name = os.path.basename(original) if original is not None else ""
     from .map_intent import load_sidecar, sidecar_path
     sidecar = load_sidecar(sidecar_path(prepared))
     report = read_json(os.path.join(world_dir, "terrain_import_recipe.json"), None)
@@ -122,7 +120,7 @@ def _terrain_from_world(world_dir: str, saved: Mapping[str, Any],
     return {
         "bytes": prepared_bytes,
         "filename": os.path.basename(prepared),
-        "source_bytes": original_bytes or prepared_bytes,
+        "source_bytes": original if original is not None else prepared_bytes,
         "source_filename": original_name or ("source_map_original" + os.path.splitext(prepared)[1]),
         "preparation": {
             "terrain_image_mode": str(saved.get("terrain_image_mode") or "auto"),
