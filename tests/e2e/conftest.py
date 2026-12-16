@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
@@ -24,6 +25,8 @@ import pytest
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+#: Each session's disposable library (see atlas_server); out/ is ignored.
+E2E_DATA_PARENT = REPOSITORY_ROOT / "out" / "e2e-data"
 TESTS_ROOT = REPOSITORY_ROOT / "tests"
 if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
@@ -642,7 +645,14 @@ def atlas_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[AtlasServ
     if not E2E_ENABLED:
         pytest.skip("set ATLAS_E2E=1 to run the real-browser suite")
 
-    data_root = tmp_path_factory.mktemp("atlas-e2e-data")
+    # The library sits on the drive that holds the checkout, as an author's
+    # worlds sit on a real drive. The importer's source limit is a share of
+    # the free space where the worlds are (world/import_limits.py); a
+    # memory-backed /tmp (tmpfs, ~16 GB on the Linux box) gave a 68 MB limit
+    # and refused the 81 MB map of the large-trace journey before any trace.
+    E2E_DATA_PARENT.mkdir(parents=True, exist_ok=True)
+    data_root = Path(tempfile.mkdtemp(prefix="atlas-e2e-data-",
+                                      dir=E2E_DATA_PARENT))
     from e2e import prebuilt
     # Journey worlds built once this session wait here (tests/e2e/prebuilt.py).
     prebuilt.CACHE = tmp_path_factory.mktemp("atlas-e2e-prebuilt")
@@ -725,6 +735,7 @@ def atlas_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[AtlasServ
         if map_tile_pool.active() is not None:
             map_tile_pool.active().close()
             map_tile_pool._POOL = None
+        shutil.rmtree(data_root, ignore_errors=True)
         if prior_map_workers is None:
             os.environ.pop("CARTOVOX_MAP_WORKERS", None)
         else:

@@ -65,7 +65,13 @@ def _question_fits(page):
 @pytest.mark.viewports('desktop', 'minimum', reason='the close question must not be clipped at 960x640')
 def test_a_large_trace_saves_and_a_failing_save_never_traps_the_author(atlas_page, tmp_path):
     page = open_create(atlas_page)
-    page.locator('#terrain-heightfield-file').set_input_files(str(_large_map(tmp_path / 'large-coast.png')))
+    large = _large_map(tmp_path / 'large-coast.png')
+    # The importer takes 0.5% of the free space on the drive holding the
+    # worlds; the journey's library must have room for this map, or the file
+    # is refused before there is anything to trace.
+    limit = page.evaluate("() => fetch('/api/import-workshop/limits').then(r => r.json())")
+    assert limit['source_bytes'] > large.stat().st_size, limit
+    page.locator('#terrain-heightfield-file').set_input_files(str(large))
     page.locator('[data-import-trace]').first.click()
     page.locator('#import-viewer').wait_for(state='visible', timeout=120_000)
     _detected(page)
