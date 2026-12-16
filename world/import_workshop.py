@@ -224,6 +224,58 @@ def _bounded_numeric(array: np.ndarray) -> Tuple[np.ndarray, List[int]]:
             (width, height), Image.Resampling.BILINEAR), dtype=float)
     return values, original_shape
 
+def _bounded_heightmap(picture: Any, low: float, step: float) -> Tuple[np.ndarray, List[int]]:
+    """``_bounded_numeric(low + greys * step)`` of a CartoVox heightmap PNG,
+    read in bands: each band is turned into metres exactly as the whole was,
+    then the one BILINEAR resize runs band-wise (world/import_picture.py)."""
+    from .import_picture import resize_bands
+    original_shape = [int(picture.height), int(picture.width)]
+    scale = min(1.0, MAX_WORKING_HEIGHT / max(picture.height, 1),
+                MAX_WORKING_WIDTH / max(picture.width, 1))
+
+    def metres(band: Image.Image) -> Image.Image:
+        values = low + np.asarray(band, dtype=np.float64) * step
+        return Image.fromarray(values.astype(np.float32), mode="F")
+
+    if scale >= 1.0:
+        parts = [low + np.asarray(band, dtype=np.float64) * step
+                 for _, band in picture.bands()]
+        return np.asarray(np.concatenate(parts, axis=0), dtype=float), original_shape
+    width = max(2, int(round(picture.width * scale)))
+    height = max(2, int(round(picture.height * scale)))
+    image = resize_bands(lambda rows: ((top, metres(band)) for top, band in picture.bands(rows)),
+                         picture.size, "F", (width, height), Image.Resampling.BILINEAR,
+                         band_rows=lambda multiple=1, **_: picture.band_rows(multiple, bytes_per_pixel=8))
+    return np.asarray(image, dtype=float), original_shape
+
+
+def _thumbnail_target(picture: Any) -> Tuple[int, int]:
+    from .import_picture import thumbnail_size
+    return thumbnail_size(picture.size, (MAX_WORKING_WIDTH, MAX_WORKING_HEIGHT)) or picture.size
+
+
+def _scalar_thumbnail(picture: Any, categorical: bool) -> Image.Image:
+    """A high-bit greyscale picture at working size, as ``thumbnail`` made it.
+
+    Pillow cannot ``reduce`` a 16-bit greyscale, so a smooth read of one
+    over twice the working size (a 16K heightmap) failed with "image has
+    wrong mode". Those bands are widened to 32-bit integers first; every
+    picture that read before reads exactly as before."""
+    from .import_picture import resize_bands, thumbnail_size
+    resample = Image.Resampling.NEAREST if categorical else Image.Resampling.BILINEAR
+    gap = None if categorical else 2.0
+    target = thumbnail_size(picture.size, (MAX_WORKING_WIDTH, MAX_WORKING_HEIGHT))
+    if (target is not None and gap is not None and picture.mode.startswith("I;16")
+            and (int(picture.width / target[0] / gap) > 1
+                 or int(picture.height / target[1] / gap) > 1)):
+        return resize_bands(
+            lambda rows: ((top, band.convert("I")) for top, band in picture.bands(rows)),
+            picture.size, "I", target, resample, reducing_gap=gap,
+            band_rows=picture.band_rows)
+    return picture.thumbnail((MAX_WORKING_WIDTH, MAX_WORKING_HEIGHT), resample,
+                             reducing_gap=gap)
+
+
 def _reprojected_words(found: Mapping[str, Any]) -> str:
     """How a source's units text says it was reprojected, or moved onto
     WGS 84 from another datum's longitude/latitude."""
@@ -501,97 +553,102 @@ def read_source(data: bytes, filename: str = "", *,
                                  "yet, so it is read in its own grid"
                                  if meta.get("crs_refused") else ""))}
 
+    # The picture is read in bands, never decoded whole (world/import_picture.py),
+    # so a 16384x8192 map costs the working image and one band, not 512 MB.
+    from .import_picture import open_picture, PictureTooLarge
     try:
-        with Image.open(io.BytesIO(data)) as image:
-            shape = [int(image.height), int(image.width)]
-            if image.width * image.height > MAX_SOURCE_PIXELS:
-                raise ValueError(
-                    "That image has too many pixels to decode safely; resize "
-                    "it below 80 megapixels first")
-            if image.info.get("cartovox:heightmap"):
-                scale = json.loads(image.info["cartovox:heightmap"])
-                low, step = float(scale["low_m"]), float(scale["metres_per_step"])
-                if not np.isfinite([low, step]).all() or step < 0 or image.mode not in {"L", "I", "I;16", "I;16B", "I;16L"}:
-                    raise ValueError("Invalid CartoVox heightmap elevation scale")
-                values = low + np.asarray(image, dtype=np.float64) * step
-                values, original_shape = _bounded_numeric(values)
-                return {"kind": "elevation-metres", "field": values, "rgb": None,
-                        "shape": original_shape, "working_shape": list(values.shape),
-                        "units": "metres, from the CartoVox PNG scale", "cartovox_heightmap": True}
-            original_mode = str(image.mode)
-            if original_mode in {"I", "I;16", "I;16B", "I;16L", "F"}:
-                scalar = image.copy()
-                scalar.thumbnail((MAX_WORKING_WIDTH, MAX_WORKING_HEIGHT),
-                                 Image.Resampling.NEAREST if categorical else Image.Resampling.BILINEAR,
-                                 reducing_gap=None if categorical else 2.0)
+        picture = open_picture(data)
+    except PictureTooLarge:
+        raise
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
+        raise ValueError(unreadable_image_message(exc, extension)) from exc
+    try:
+        shape = [int(picture.height), int(picture.width)]
+        if picture.header_info.get("cartovox:heightmap"):
+            scale = json.loads(picture.header_info["cartovox:heightmap"])
+            low, step = float(scale["low_m"]), float(scale["metres_per_step"])
+            if not np.isfinite([low, step]).all() or step < 0 or picture.mode not in {"L", "I", "I;16", "I;16B", "I;16L"}:
+                raise ValueError("Invalid CartoVox heightmap elevation scale")
+            values, original_shape = _bounded_heightmap(picture, low, step)
+            return {"kind": "elevation-metres", "field": values, "rgb": None,
+                    "shape": original_shape, "working_shape": list(values.shape),
+                    "units": "metres, from the CartoVox PNG scale", "cartovox_heightmap": True}
+        original_mode = str(picture.mode)
+        if original_mode in {"I", "I;16", "I;16B", "I;16L", "F"}:
+            transparent = picture.info.get("transparency")
+            if isinstance(transparent, int):
+                # A placed 16-bit foundation stores its coverage as PNG
+                # transparency. Ignore that sample when stretching tones.
+                from .terrain_import import scalar_height_samples_bands
+                target = _thumbnail_target(picture)
+                _, values, alpha = scalar_height_samples_bands(
+                    picture, target, smooth=not categorical)
+            else:
+                scalar = _scalar_thumbnail(picture, categorical)
                 values = np.asarray(scalar, dtype=np.float64)
                 alpha = np.ones(values.shape, dtype=bool)
-                transparent = image.info.get("transparency")
-                if isinstance(transparent, int):
-                    # A placed 16-bit foundation stores its coverage as PNG
-                    # transparency. Ignore that sample when stretching tones.
-                    from .terrain_import import scalar_height_samples
-                    _, values, alpha = scalar_height_samples(image, scalar.size, smooth=not categorical)
-                finite = values[alpha & np.isfinite(values)]
-                if not finite.size:
-                    raise ValueError("A heightmap must contain finite values")
-                lo, hi = np.percentile(finite, [0.1, 99.9])
-                luminance = np.clip(
-                    (values - lo) / max(float(hi - lo), 1e-12), 0.0, 1.0)
-                luminance[~alpha] = 0.0
-                rgb = np.repeat(luminance[..., None], 3, axis=2)
-                return {
-                    "kind": "image", "field": luminance, "rgb": rgb,
-                    "alpha": alpha, "shape": shape,
-                    "working_shape": [int(v) for v in luminance.shape],
-                    "units": "0 to 1", "source_mode": original_mode,
-                    "source_precision": "high-bit-depth grayscale",
-                    # Where the stretch to 0..1 began and ended in the file's
-                    # own scale, so a heightmap read raw or in metres can be
-                    # read from its stored greys (_stored_tones).
-                    **({"tone_span": [float(lo) / 65535.0, float(hi) / 65535.0]}
-                       if original_mode.startswith("I;16") else {}),
-                }
-            # Several map files combined into one picture (world/import_mosaic.py):
-            # its transparency is "no section here", not a land silhouette.
-            from .import_mosaic import read_marker
-            mosaic = read_marker(image.info)
-            if categorical:
-                image.thumbnail((MAX_WORKING_WIDTH, MAX_WORKING_HEIGHT),
-                                Image.Resampling.NEAREST, reducing_gap=None)
-            else:
-                image.thumbnail((MAX_WORKING_WIDTH, MAX_WORKING_HEIGHT),
-                                Image.Resampling.LANCZOS)
-            working = ImageOps.exif_transpose(image).convert("RGBA")
-            if image.getexif().get(274) in {5, 6, 7, 8}:
-                shape.reverse()
-            from .outline_detection import map_content_bounds
-            bounds = map_content_bounds(np.asarray(working)[..., :3])
-            frame = None
-            if bounds and np.asarray(working)[..., 3].min() == 255:
-                left, top, right, bottom = bounds
-                frame = {
-                    "bounds": [round(left * shape[1] / working.width),
-                               round(top * shape[0] / working.height),
-                               round(right * shape[1] / working.width),
-                               round(bottom * shape[0] / working.height)],
-                    "applied": bool(crop_frame),
-                }
+            finite = values[alpha & np.isfinite(values)]
+            if not finite.size:
+                raise ValueError("A heightmap must contain finite values")
+            lo, hi = np.percentile(finite, [0.1, 99.9])
+            luminance = np.clip(
+                (values - lo) / max(float(hi - lo), 1e-12), 0.0, 1.0)
+            luminance[~alpha] = 0.0
+            rgb = np.repeat(luminance[..., None], 3, axis=2)
+            return {
+                "kind": "image", "field": luminance, "rgb": rgb,
+                "alpha": alpha, "shape": shape,
+                "working_shape": [int(v) for v in luminance.shape],
+                "units": "0 to 1", "source_mode": original_mode,
+                "source_precision": "high-bit-depth grayscale",
+                # Where the stretch to 0..1 began and ended in the file's
+                # own scale, so a heightmap read raw or in metres can be
+                # read from its stored greys (_stored_tones).
+                **({"tone_span": [float(lo) / 65535.0, float(hi) / 65535.0]}
+                   if original_mode.startswith("I;16") else {}),
+            }
+        # Several map files combined into one picture (world/import_mosaic.py):
+        # its transparency is "no section here", not a land silhouette.
+        from .import_mosaic import read_marker
+        mosaic = read_marker(picture.header_info)
+        if categorical:
+            image = picture.thumbnail((MAX_WORKING_WIDTH, MAX_WORKING_HEIGHT),
+                                      Image.Resampling.NEAREST, reducing_gap=None)
+        else:
+            image = picture.thumbnail((MAX_WORKING_WIDTH, MAX_WORKING_HEIGHT),
+                                      Image.Resampling.LANCZOS)
+        working = picture.upright(image).convert("RGBA")
+        if picture.orientation in {5, 6, 7, 8}:
+            shape.reverse()
+        from .outline_detection import map_content_bounds
+        bounds = map_content_bounds(np.asarray(working)[..., :3])
+        frame = None
+        if bounds and np.asarray(working)[..., 3].min() == 255:
+            left, top, right, bottom = bounds
+            frame = {
+                "bounds": [round(left * shape[1] / working.width),
+                           round(top * shape[0] / working.height),
+                           round(right * shape[1] / working.width),
+                           round(bottom * shape[0] / working.height)],
+                "applied": bool(crop_frame),
+            }
+            if crop_frame:
+                working = working.crop(bounds)
+        elif not bounds and np.asarray(working)[..., 3].min() == 255:
+            # A photograph of a sheet of paper: the sheet is squared up
+            # and the table around it left behind (world/drawn_outline.py).
+            from .drawn_outline import prepare_photo
+            photo = prepare_photo(np.asarray(working)[..., :3])
+            if photo is not None:
+                frame = _sheet_frame(photo, shape, working.size, crop_frame)
                 if crop_frame:
-                    working = working.crop(bounds)
-            elif not bounds and np.asarray(working)[..., 3].min() == 255:
-                # A photograph of a sheet of paper: the sheet is squared up
-                # and the table around it left behind (world/drawn_outline.py).
-                from .drawn_outline import prepare_photo
-                photo = prepare_photo(np.asarray(working)[..., :3])
-                if photo is not None:
-                    frame = _sheet_frame(photo, shape, working.size, crop_frame)
-                    if crop_frame:
-                        working = Image.fromarray(photo["rgb"]).convert("RGBA")
-            rgba = np.asarray(working, dtype=np.float32) / 255.0
-            rgb = rgba[..., :3]
-            alpha = rgba[..., 3]
-    except (OSError, ValueError) as exc:
+                    working = Image.fromarray(photo["rgb"]).convert("RGBA")
+        rgba = np.asarray(working, dtype=np.float32) / 255.0
+        rgb = rgba[..., :3]
+        alpha = rgba[..., 3]
+    except PictureTooLarge:
+        raise
+    except (OSError, ValueError, SyntaxError) as exc:
         raise ValueError(unreadable_image_message(exc, extension)) from exc
 
     luminance =(rgb[..., 0] * 0.299 + rgb[..., 1] * 0.587

@@ -1434,21 +1434,49 @@ def classify_labels(labels: Sequence[Label], ground: Optional[Ground],
 # The picture and the importer's sheet
 # ---------------------------------------------------------------------------
 
-def open_picture(data: bytes) -> Image.Image:
-    """The upload as the importer sees it: EXIF turn applied, in RGB."""
-    from .import_workshop import MAX_SOURCE_PIXELS
-    too_large = ("That image has too many pixels to read; resize it "
-                 "below 80 megapixels first")
+def reading_picture(data: Any) -> Tuple[Image.Image, Tuple[int, int]]:
+    """The upload as the importer sees it, EXIF turn applied, in RGB, and
+    the picture's own size.
+
+    The picture is read in bands (world/import_picture.py). One the old
+    whole-decode cap allowed is assembled as before, pixel for pixel; a
+    bigger one is read at the size the word reader works at (``READ_EDGE``
+    on its long side, the same LANCZOS filter), so a 16K map costs a
+    4,800-pixel picture. Positions are fractions either way.
+    """
+    from .import_picture import (WHOLE_DECODE_PIXELS, PictureTooLarge,
+                                 open_picture as read_picture)
     try:
-        # Pillow refuses a picture over about 179 megapixels outright, before
-        # the check below can speak; it is the same answer, said the same way.
-        opened = Image.open(io.BytesIO(data))
-    except Image.DecompressionBombError as exc:
-        raise ValueError(too_large) from exc
-    with opened as image:
-        if image.width * image.height > MAX_SOURCE_PIXELS:
-            raise ValueError(too_large)
-        return ImageOps.exif_transpose(image).convert("RGB")
+        picture = read_picture(data)
+    except PictureTooLarge as exc:
+        raise ValueError(str(exc)) from exc
+    except Image.DecompressionBombError as exc:  # pragma: no cover - our cap speaks first
+        raise ValueError("That image has too many pixels to read") from exc
+    turned = picture.orientation in {5, 6, 7, 8}
+    size = (picture.height, picture.width) if turned else picture.size
+    if picture.width * picture.height <= WHOLE_DECODE_PIXELS:
+        if not picture.streamed:
+            return picture.upright(picture.whole()).convert("RGB"), size
+        rgb = Image.new("RGB", picture.size)
+        for top, band in picture.bands():
+            rgb.paste(band.convert("RGB"), (0, top))
+        return picture.upright(rgb).convert("RGB"), size
+    from .import_picture import resize_bands
+    scale = READ_EDGE / max(picture.size)
+    target = (max(1, round(picture.width * scale)), max(1, round(picture.height * scale)))
+    if not picture.streamed:
+        working = picture.thumbnail(target, Image.Resampling.LANCZOS)
+    else:
+        working = resize_bands(
+            lambda rows: ((top, band.convert("RGB")) for top, band in picture.bands(rows)),
+            picture.size, "RGB", target, Image.Resampling.LANCZOS,
+            band_rows=lambda multiple=1, **_: picture.band_rows(multiple, bytes_per_pixel=4))
+    return picture.upright(working).convert("RGB"), size
+
+
+def open_picture(data: Any) -> Image.Image:
+    """The upload as the importer sees it: EXIF turn applied, in RGB."""
+    return reading_picture(data)[0]
 
 
 def sheet_point(x: float, y: float, frame: Optional[Mapping[str, Any]],
@@ -1600,7 +1628,7 @@ def read_labels(data: bytes, filename: str = "", *,
                 "how_to_enable": found["how_to_enable"], "engines": found["engines"]}
     if language and language != engine.language:
         engine = engine.reading(language)
-    picture = open_picture(data)
+    picture, original = reading_picture(data)
     width, height = picture.size
     words, reading = read_words(picture, engine, turns)
     labels = [label for label in group_words(words) if worth_reviewing(label)]
@@ -1625,7 +1653,7 @@ def read_labels(data: bytes, filename: str = "", *,
         "engine": engine.id,
         "engine_label": engine.label,
         "language": engine.language,
-        "picture": {"width": width, "height": height},
+        "picture": {"width": original[0], "height": original[1]},
         "labels": rows,
         "kinds": counts,
         "marks": len(marks),

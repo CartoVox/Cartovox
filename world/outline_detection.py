@@ -47,26 +47,29 @@ def _number(options, key, default, low, high):
 def _read(raw: bytes):
     if not raw or len(raw) > MAX_BYTES:
         raise ValueError("Choose a reference image smaller than 32 MB.")
+    from .import_picture import PictureTooLarge, open_picture
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", Image.DecompressionBombWarning)
-            source = Image.open(io.BytesIO(raw))
-        with source:
-            if source.width * source.height > MAX_PIXELS or min(source.size) < 8:
-                raise ValueError("Use an image with at least 8 pixels per side and at most 160 million pixels.")
-            original = list(source.size)
-            if source.getexif().get(274) in {5, 6, 7, 8}:
-                original.reverse()
-            scale = min(1, MAX_EDGE / max(source.size),
-                        math.sqrt(MAX_WORKING_PIXELS / (source.width * source.height)))
-            if scale < 1:
-                source.thumbnail(tuple(max(8, round(v * scale)) for v in source.size),
-                                 Image.Resampling.LANCZOS, reducing_gap=3)
-            # Resize before RGBA conversion or EXIF copying: a large PNG must
-            # not create multiple full-resolution float/colour copies.
-            rgba = ImageOps.exif_transpose(source).convert("RGBA")
-            pixels = np.asarray(rgba)
-    except (OSError, Image.DecompressionBombError) as exc:
+        # Read in bands (world/import_picture.py): the reference is only ever
+        # used at its working size, so it is never decoded whole.
+        try:
+            picture = open_picture(raw, limit=MAX_PIXELS)
+        except PictureTooLarge as exc:
+            raise ValueError("Use an image with at least 8 pixels per side and at most 160 million pixels.") from exc
+        if min(picture.size) < 8:
+            raise ValueError("Use an image with at least 8 pixels per side and at most 160 million pixels.")
+        original = list(picture.size)
+        if picture.orientation in {5, 6, 7, 8}:
+            original.reverse()
+        scale = min(1, MAX_EDGE / max(picture.size),
+                    math.sqrt(MAX_WORKING_PIXELS / (picture.width * picture.height)))
+        if scale < 1:
+            source = picture.thumbnail(tuple(max(8, round(v * scale)) for v in picture.size),
+                                       Image.Resampling.LANCZOS, reducing_gap=3)
+        else:
+            source = picture.assembled()
+        rgba = picture.upright(source).convert("RGBA")
+        pixels = np.asarray(rgba)
+    except (OSError, SyntaxError, Image.DecompressionBombError) as exc:
         raise ValueError("That reference image could not be read.") from exc
     return pixels[..., :3], pixels[..., 3], original
 

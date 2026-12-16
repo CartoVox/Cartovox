@@ -314,21 +314,26 @@ def decode_sections(raw: Any, max_total_bytes: int, *,
     return sections
 
 
-def _open(data: bytes, name: str) -> Image.Image:
-    """The section as it opens, EXIF orientation applied, in RGBA."""
+def _open(data: Any, name: str) -> Image.Image:
+    """The section as it opens, EXIF orientation applied, in RGBA.
+
+    Read through world/import_picture.py, so a PNG or TIFF section is
+    assembled band by band rather than decoded beside a converted copy."""
+    from .import_picture import PictureTooLarge, open_picture
     try:
-        image = Image.open(io.BytesIO(data))
-        if image.width * image.height > MAX_SECTION_PIXELS:
+        try:
+            picture = open_picture(data, limit=MAX_SECTION_PIXELS)
+        except PictureTooLarge as exc:
             raise ValueError(f"{name} has too many pixels to decode safely; "
-                             "resize it below 80 megapixels first")
-        image = ImageOps.exif_transpose(image)
+                             "resize it below 80 megapixels first") from exc
+        image = picture.upright(picture.assembled())
         if image.mode in ("I", "I;16", "I;16B", "I;16L", "F"):
             values = np.asarray(image, dtype=np.float64)
             lo, hi = np.percentile(values, [0.1, 99.9])
             grey = np.clip((values - lo) / max(float(hi - lo), 1e-12), 0, 1)
             image = Image.fromarray(np.rint(grey * 255).astype(np.uint8), mode="L")
         return image.convert("RGBA")
-    except (OSError, ValueError, Image.DecompressionBombError) as exc:
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
         raise ValueError(f"Could not read {name} as a picture: {exc}") from exc
 
 
@@ -442,12 +447,13 @@ def preserve_traced_gaps(source: bytes, traced: bytes) -> bytes:
     return stream.getvalue()
 
 
-def _size(data: bytes, name: str) -> Tuple[int, int]:
+def _size(data: Any, name: str) -> Tuple[int, int]:
+    from .import_picture import open_picture
     try:
-        with Image.open(io.BytesIO(data)) as image:
-            width, height = image.size
-            orientation = image.getexif().get(274)
-    except OSError as exc:
+        picture = open_picture(data, limit=MAX_SECTION_PIXELS)
+        width, height = picture.size
+        orientation = picture.orientation
+    except (OSError, SyntaxError) as exc:
         raise ValueError(f"Could not read {name} as a picture: {exc}") from exc
     return (height, width) if orientation in (5, 6, 7, 8) else (width, height)
 

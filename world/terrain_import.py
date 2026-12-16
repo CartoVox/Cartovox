@@ -613,6 +613,49 @@ def scalar_height_samples(image, size, *, smooth=True):
     return centres, filtered, covered
 
 
+def scalar_height_samples_bands(picture, size, *, smooth=True):
+    """``scalar_height_samples`` of a picture read in bands
+    (world/import_picture.py): the same three resizes, each band-wise."""
+    from .import_picture import resize_bands
+    clear = picture.info.get("transparency")
+    masked = isinstance(clear, int)
+    if tuple(size) == tuple(picture.size):
+        image = Image.new(picture.mode, picture.size)
+        for top, band in picture.bands():
+            image.paste(band, (0, top))
+        image.info = dict(picture.info)
+        return scalar_height_samples(image, size, smooth=smooth)
+
+    def tones(rows):
+        for top, band in picture.bands(rows):
+            raw = np.asarray(band)
+            values = raw.astype(np.float32)
+            if masked:
+                values[raw == clear] = 0
+            yield top, Image.fromarray(values)
+
+    def coverage(rows, kind):
+        for top, band in picture.bands(rows):
+            mask = np.asarray(band) != clear
+            yield top, Image.fromarray(mask if kind == "1" else mask.astype(np.float32))
+
+    rows = lambda multiple=1, **_: picture.band_rows(multiple, bytes_per_pixel=8)
+    covered = (np.ones(size[::-1], dtype=bool) if not masked else np.asarray(
+        resize_bands(lambda r: coverage(r, "1"), picture.size, "1", size,
+                     Image.Resampling.NEAREST, band_rows=rows)))
+    centres = np.asarray(resize_bands(tones, picture.size, "F", size,
+                                      Image.Resampling.NEAREST, band_rows=rows))
+    if not smooth:
+        return centres, centres, covered
+    filtered = np.asarray(resize_bands(tones, picture.size, "F", size,
+                                       Image.Resampling.BILINEAR, band_rows=rows))
+    if masked:
+        weights = np.asarray(resize_bands(lambda r: coverage(r, "F"), picture.size, "F",
+                                          size, Image.Resampling.BILINEAR, band_rows=rows))
+        filtered = np.divide(filtered, weights, out=np.zeros_like(filtered), where=weights > 0)
+    return centres, filtered, covered
+
+
 def import_heightfield(cfg, grid, reference_elevation=None,
                        mountain_guide=None) -> TerrainImport:
     """Load, map, archive, and describe an author-supplied heightfield.
