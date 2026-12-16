@@ -80,7 +80,9 @@ def decode(data):
         with Image.open(io.BytesIO(raw)) as image:
             image.load()
             return image.convert('RGBA'), len(raw)
-    except (OSError, binascii.Error, Image.DecompressionBombError) as error:
+    except (OSError, binascii.Error, Image.DecompressionBombError, SyntaxError) as error:
+        # Pillow raises SyntaxError for a PNG chunk checksum. A broken
+        # picture is invalid artwork, not an uncaught failure of the save.
         raise ValueError('invalid embedded PNG artwork') from error
 
 

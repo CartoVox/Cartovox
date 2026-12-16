@@ -155,6 +155,43 @@ def test_invalid_or_external_custom_art_is_rejected(mutation):
     with pytest.raises(ValueError):clean_assets([mutation(png_asset())])
 
 
+def test_a_png_with_a_broken_chunk_is_invalid_artwork():
+    """A flipped IDAT byte is a bad picture. Pillow may report that as
+    SyntaxError; the save must still refuse it as invalid artwork, and the
+    browser must reject it on the chunk checksum before it decodes."""
+    import base64
+    from world.map_art import clean_assets
+    asset = png_asset()
+    raw = bytearray(base64.b64decode(asset['data'].split(',', 1)[1]))
+    raw[raw.index(b'IDAT') + 8] ^= 0xff
+    asset['data'] = 'data:image/png;base64,' + base64.b64encode(raw).decode()
+    with pytest.raises(ValueError, match='invalid embedded PNG'):
+        clean_assets([asset])
+    node = shutil.which('node')
+    if not node:
+        pytest.skip('node required')
+    script = r'''
+      const api = require(process.argv[1]);
+      const good = JSON.parse(process.argv[2]);
+      const bad = JSON.parse(process.argv[3]);
+      let decoded = 0;
+      globalThis.createImageBitmap = async () => { decoded += 1; return {close(){}}; };
+      (async () => {
+        await api.verifyImages([good]);
+        if (decoded !== 1) throw Error('a sound PNG was not decoded');
+        decoded = 0;
+        let refused = false;
+        try { await api.verifyImages([bad]); }
+        catch (error) { refused = String(error.message).includes('could not be decoded'); }
+        if (!refused || decoded !== 0) throw Error('a broken chunk reached the decoder');
+      })().catch(error => { console.error(error); process.exit(1); });
+    '''
+    subprocess.run(
+        [node, '-e', script, str(Path(__file__).resolve().parents[1] / 'web' / 'render-art.js'),
+         json.dumps(png_asset()), json.dumps(asset)],
+        text=True, check=True)
+
+
 def test_art_limits_and_missing_references_are_rejected():
     from world.map_art import clean_assets
     from world.map_art import MAX_ASSETS

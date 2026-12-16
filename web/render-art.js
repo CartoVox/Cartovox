@@ -95,10 +95,37 @@
       validate([asset]);return asset;
     }finally{bitmap.close();}
   }
+  // PNG CRC-32 over a byte range. A flipped chunk byte keeps a plausible
+  // header; Chromium's decoder rejects it, and WebKit's createImageBitmap
+  // can still resolve, so the checksum is checked before either decoder.
+  function pngCrc(bytes,from,to){
+    let crc=~0;
+    for(let i=from;i<to;i++){crc^=bytes[i];for(let bit=0;bit<8;bit++)crc=(crc>>>1)^(0xedb88320&-(crc&1));}
+    return ~crc>>>0;
+  }
+  function pngChunksIntact(bytes){
+    const signature=[0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a];
+    if(bytes.length<8||signature.some((byte,index)=>bytes[index]!==byte))return false;
+    let at=8;
+    while(at+12<=bytes.length){
+      const length=((bytes[at]<<24)|(bytes[at+1]<<16)|(bytes[at+2]<<8)|bytes[at+3])>>>0;
+      if(length>bytes.length-at-12)return false;
+      const stored=((bytes[at+8+length]<<24)|(bytes[at+9+length]<<16)|(bytes[at+10+length]<<8)|bytes[at+11+length])>>>0;
+      if(pngCrc(bytes,at+4,at+8+length)!==stored)return false;
+      const type=String.fromCharCode(bytes[at+4],bytes[at+5],bytes[at+6],bytes[at+7]);
+      at+=12+length;
+      if(type==='IEND')return at===bytes.length;
+    }
+    return false;
+  }
   async function verifyImages(assets){
     for(const asset of assets){
       let bitmap;
-      try{const bytes=Uint8Array.from(atob(asset.data.slice(PREFIX.length)),c=>c.charCodeAt(0));bitmap=await createImageBitmap(new Blob([bytes],{type:'image/png'}));}
+      try{
+        const bytes=Uint8Array.from(atob(asset.data.slice(PREFIX.length)),c=>c.charCodeAt(0));
+        if(!pngChunksIntact(bytes))throw Error('checksum');
+        bitmap=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+      }
       catch(_){throw Error(t('Artwork could not be decoded: {name}',{name:asset.name}));}
       finally{bitmap?.close();}
     }
