@@ -69,13 +69,16 @@ def test_a_map_uploads_in_chunks_resumes_a_dropped_one_and_builds_from_the_uploa
     # One piece was dropped and sent again from the same offset; the rest
     # followed in order. Nothing was sent twice that arrived.
     assert chunks == [("dropped", "0"), ("sent", "0"), ("sent", str(CHUNK))], chunks
-    # The one reset this journey caused on purpose is not a failure.
+    # The one reset this journey caused on purpose is not a failure. Each
+    # engine words an aborted request its own way (Chromium "ERR_CONNECTION_RESET",
+    # macOS WebKit "Blocked by Web Inspector"), so the dropped piece is known by
+    # its URL: exactly one chunk request may have failed.
     failures = atlas_page.failures
-    dropped_rows = [row for row in failures.request_failures
-                    if "/chunk" in row and "CONNECTION_RESET" in row.upper()]
+    dropped_rows = [row for row in failures.request_failures if "/chunk" in row]
     assert len(dropped_rows) == 1, failures.request_failures
     failures.request_failures.remove(dropped_rows[0])
-    resets = [row for row in failures.console_errors if "CONNECTION_RESET" in row.upper()]
+    resets = [row for row in failures.console_errors
+              if "CONNECTION_RESET" in row.upper() or "/chunk" in row]
     assert len(resets) <= 1, failures.console_errors
     for row in resets:
         failures.console_errors.remove(row)
