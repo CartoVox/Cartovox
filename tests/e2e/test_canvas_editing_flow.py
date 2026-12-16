@@ -183,7 +183,12 @@ def test_copy_paste_duplicate_rotate_cut(atlas_page, studio):
 def test_context_menu_targets_hit_and_supports_keys(atlas_page, studio):
     page = selected_item(atlas_page, studio)
     if studio == 'city':
-        box = page.locator('[data-plaza]').first.bounding_box()
+        # Playwright's box model is null for this transformed plaza path
+        # (Chromium DOM.getBoxModel). The client rect is the hit target,
+        # the same measurement drag() uses for the SVG grips.
+        box = page.locator('[data-plaza]').first.evaluate(
+            'el => el.getBoundingClientRect().toJSON()')
+        assert box['width'] > 0 and box['height'] > 0, box
         x, y = box['x'] + box['width']/2, box['y'] + box['height']/2
     else:
         identifier, = page.evaluate('AtlasRenderObjects.debug.drawnIds()')
