@@ -1090,3 +1090,38 @@ def test_the_island_size_to_clear_travels_with_the_reading():
     assert result["offered"] is True
     assert result["first"] == [{"op": "despeckle", "min_cells": 8}]
     assert result["last"] == [{"op": "despeckle", "min_cells": 256}]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_refused_file_says_the_limit_why_and_what_to_do():
+    """On a 13.6 GB-free drive the limit is 70 MB: the refusal says so, says
+    it is 0.5% of the free space where the worlds are, and the way on."""
+    mb = 1024 * 1024
+    result = _run(f"""
+      const report={{source_bytes:{70 * mb},source_mb:70,rebuild_source_bytes:{70 * mb},
+        free_disk_bytes:{int(13.6 * 1024 ** 3)},maximum_source_bytes:{2048 * mb},
+        maximum_rebuild_source_bytes:{3072 * mb}}};
+      const controller=workshopModule.create({{...base,
+        fetch:async()=>({{ok:true,json:async()=>report}})}});
+      const loaded=await controller.loadImportLimits();
+      const refused=controller.readImportFile({{name:'large-coast.png',size:{81 * mb}}});
+      const disk=nodes['terrain-heightfield-status'].textContent;
+      Object.assign(report,{{source_bytes:{2048 * mb},source_mb:2048,rebuild_source_bytes:{3072 * mb}}});
+      await controller.loadImportLimits();
+      controller.readImportFile({{name:'huge.png',size:{2049 * mb}}});
+      const largest=nodes['terrain-heightfield-status'].textContent;
+      controller.dispose();
+      process.stdout.write(JSON.stringify({{loaded,refused,disk,largest}}));
+    """)
+    assert result["loaded"] is True
+    assert result["refused"] is False
+    assert result["disk"] == (
+        "That file is larger than the current 70 MB limit. The limit is 0.5% "
+        "of the free space on the drive that holds your worlds, which has "
+        "13.6 GB free. To import a bigger map, free some space on that drive, "
+        "or move your worlds to a larger drive with Change save folder in App "
+        "settings.")
+    assert result["largest"] == (
+        "That file is larger than the current 2048 MB limit. That is the "
+        "largest map file CartoVox takes. Save the map at a smaller size and "
+        "try again.")

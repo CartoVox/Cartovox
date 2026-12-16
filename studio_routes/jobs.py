@@ -1064,7 +1064,7 @@ def _atlas_options(body: Body) -> tuple[dict[str, Any] | None, JsonResponse | No
 def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
     """Validate and prepare an imported map; raises ValueError on refusal."""
 
-    from world.import_limits import import_limit, source_limit as import_source_limit
+    from world.import_limits import import_limit, source_limit as import_source_limit, too_large_text
     from world.import_workshop import (SUPPORTED_SOURCE_EXTENSIONS,
                                        prepare_generation)
     from world.upload_stream import UploadError, resolve_upload, sha256_of
@@ -1108,9 +1108,7 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
     source_limit_report = import_limit(worlds_root)
     source_limit = import_source_limit(source_limit_report, supplied_name, source_bytes)
     if source_size > source_limit:
-        raise ValueError(
-            "map upload is larger than the current "
-            f"{source_limit // 1024**2} MB limit")
+        raise ValueError(too_large_text(supplied_name, source_limit, source_limit_report))
     if extension not in TEXT_OR_ARRAY_EXTENSIONS:
         img_src = source_bytes if isinstance(source_bytes, (str, os.PathLike)) else io.BytesIO(source_bytes)
         with Image.open(img_src) as image:

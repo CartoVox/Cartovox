@@ -1055,9 +1055,10 @@ def post_import_workshop_merge_vectors(body: Body, _params: Mapping[str, str],
     (world/vector_merge.py) that the ordinary import then reads. Nothing is
     kept here: the combined file goes back to the workshop."""
     from world import vector_merge
-    from world.import_limits import import_limit
+    from world.import_limits import import_limit, too_large_text
     worlds_root = str(_context(context, "worlds_root")())
-    source_limit = int(import_limit(worlds_root)["source_bytes"])
+    limit_report = import_limit(worlds_root)
+    source_limit = int(limit_report["source_bytes"])
     rows = body.get("files")
     if not isinstance(rows, list):
         return JsonResponse(error_body(Text("Send the files to combine")), 400)
@@ -1073,8 +1074,7 @@ def post_import_workshop_merge_vectors(body: Body, _params: Mapping[str, str],
             except UploadError as exc:
                 return JsonResponse(exc.body(), exc.status)
             if uploaded.size > source_limit:
-                return JsonResponse(error_body(Text("{name} is larger than the current {limit} MB limit.",
-                                                    name=name, limit=source_limit // (1024 * 1024))), 400)
+                return JsonResponse(error_body(too_large_text(name, source_limit, limit_report)), 400)
             data = uploaded.path.read_bytes()
             files.append({"data": data, "filename": name or uploaded.filename})
             continue

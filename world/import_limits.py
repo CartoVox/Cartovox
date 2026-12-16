@@ -10,6 +10,8 @@ import zipfile
 from pathlib import Path
 from typing import Any, Dict
 
+from .ui_text import Joined, Text
+
 
 MIN_SOURCE_BYTES = 24 * 1024 * 1024
 #: Maximum single-file streamed source size (2 GiB), subject to 0.5% of free disk.
@@ -82,11 +84,47 @@ def import_limit(root: str | Path) -> Dict[str, Any]:
         "free_disk_share": FREE_DISK_SHARE,
         "minimum_source_bytes": MIN_SOURCE_BYTES,
         "maximum_source_bytes": MAX_SOURCE_BYTES,
+        "maximum_rebuild_source_bytes": MAX_REBUILD_SOURCE_BYTES,
         "reason": (
             "0.5% of free disk, bounded to 24 MB-2 GB for streamed uploads "
             "written directly to disk"
         ),
     }
+
+
+#: Said after "{name} is larger than the current {limit} MB limit." when the
+#: limit came from the free space on the worlds' drive (web/import-workshop.js
+#: says the same sentences).
+DISK_LIMIT_ADVICE = (
+    "The limit is 0.5% of the free space on the drive that holds your worlds, "
+    "which has {free} GB free. To import a bigger map, free some space on that "
+    "drive, or move your worlds to a larger drive with Change save folder in "
+    "App settings.")
+#: Said instead when the limit is the largest file CartoVox takes at all.
+LARGEST_LIMIT_ADVICE = (
+    "That is the largest map file CartoVox takes. Save the map at a smaller "
+    "size and try again.")
+
+
+def limit_advice(report: Dict[str, Any], limit_bytes: int) -> Text:
+    """Why ``limit_bytes`` is the limit, and what the author can do about it."""
+    ceiling = max(int(report.get("maximum_source_bytes") or MAX_SOURCE_BYTES),
+                  MAX_SOURCE_BYTES)
+    if limit_bytes > MAX_SOURCE_BYTES:
+        ceiling = MAX_REBUILD_SOURCE_BYTES
+    if int(limit_bytes) >= ceiling:
+        return Text(LARGEST_LIMIT_ADVICE)
+    free_gb = int(report.get("free_disk_bytes") or 0) / 1024 ** 3
+    return Text(DISK_LIMIT_ADVICE, free=f"{free_gb:.1f}")
+
+
+def too_large_text(name: str, limit_bytes: int, report: Dict[str, Any]) -> Joined:
+    """The refusal of a file over the limit: the limit, its reason, the way on."""
+    return Joined([
+        Text("{name} is larger than the current {limit} MB limit.",
+             name=name, limit=round(int(limit_bytes) / (1024 * 1024))),
+        limit_advice(report, limit_bytes),
+    ])
 
 
 def source_limit(report, filename, data):

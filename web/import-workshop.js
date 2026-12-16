@@ -110,6 +110,9 @@
       let pendingTrace = null;
       let maxSourceBytes = MAX_SOURCE_BYTES;
       let maxSourceMegabytes = 24;
+      // The last /api/import-workshop/limits answer: what a refusal says the
+      // limit comes from (world/import_limits.py limit_advice).
+      let limitReport = null;
       let maxRebuildBytes = MAX_SOURCE_BYTES;
       let activeUploadAbort = null;
       const uploadStreamApi = () => context.uploadStream || globalThis.AtlasUploadStream || null;
@@ -212,6 +215,26 @@
           .filter(row => Number.isInteger(row.cluster) && row.class);
       }
 
+      /* Why a file over limitBytes is refused, and what the author can do:
+         the same sentences as world/import_limits.py limit_advice. */
+      function limitAdvice(limitBytes) {
+        if (!limitReport) return '';
+        const largest = Number(limitReport.maximum_source_bytes);
+        const ceiling = limitBytes > largest
+          ? Number(limitReport.maximum_rebuild_source_bytes) : largest;
+        if (Number.isFinite(ceiling) && limitBytes >= ceiling) {
+          return t('That is the largest map file CartoVox takes. Save the map at a smaller size and try again.');
+        }
+        const free = (Number(limitReport.free_disk_bytes) || 0) / 1024 ** 3;
+        return t('The limit is 0.5% of the free space on the drive that holds your worlds, which has {free} GB free. To import a bigger map, free some space on that drive, or move your worlds to a larger drive with Change save folder in App settings.', {
+          free: free.toFixed(1) });
+      }
+
+      function tooLarge(refusal, limitBytes) {
+        const advice = limitAdvice(limitBytes);
+        return advice ? `${refusal} ${advice}` : refusal;
+      }
+
       async function loadImportLimits() {
         try {
           const response = await fetch('/api/import-workshop/limits');
@@ -219,6 +242,7 @@
           if (!response.ok || !Number.isFinite(Number(data.source_bytes))) {
             return false;
           }
+          limitReport = data;
           maxSourceBytes = Math.max(
             MAX_SOURCE_BYTES, Number(data.source_bytes));
           maxSourceMegabytes = Math.round(
@@ -1938,7 +1962,7 @@
           setGuideStatus(kind, `<p class="workshop-warn import-guide-status is-error" data-import-guide-status role="status">${escapeHtml(text)}</p>`);
         };
         if (file.size > maxSourceBytes) {
-          refuse(t('{name} is larger than the current {size} MB limit, so it was not added.', { name: file.name, size: maxSourceMegabytes }));
+          refuse(tooLarge(t('{name} is larger than the current {size} MB limit, so it was not added.', { name: file.name, size: maxSourceMegabytes }), maxSourceBytes));
           return false;
         }
         if (!FileReaderClass) return false;
@@ -3481,7 +3505,7 @@
         const say = text => { if (status) status.textContent = text; };
         const large = list.find(file => file.size > maxSourceBytes);
         if (large) {
-          say(t('{name} is larger than the current {size} MB limit.', { name: large.name, size: maxSourceMegabytes }));
+          say(tooLarge(t('{name} is larger than the current {size} MB limit.', { name: large.name, size: maxSourceMegabytes }), maxSourceBytes));
           return false;
         }
         if (!FileReaderClass) return false;
@@ -3634,7 +3658,7 @@
         const input = node('terrain-heightfield-file');
         if (input) input.value = '';
         if (file.size > maxSourceBytes) {
-          say(t('That file is larger than the current {size} MB limit.', { size: maxSourceMegabytes }));
+          say(tooLarge(t('That file is larger than the current {size} MB limit.', { size: maxSourceMegabytes }), maxSourceBytes));
           return false;
         }
         if (!FileReaderClass) {
@@ -3838,8 +3862,8 @@
         const fileLimit = /\.npz$/i.test(file.name) ? maxRebuildBytes : maxSourceBytes;
         if (file.size > fileLimit) {
           if (status) {
-            status.textContent = t('That file is larger than the current {size} MB limit.', {
-              size: Math.round(fileLimit / 1024 / 1024) });
+            status.textContent = tooLarge(t('That file is larger than the current {size} MB limit.', {
+              size: Math.round(fileLimit / 1024 / 1024) }), fileLimit);
           }
           if (input) input.value = '';
           return false;

@@ -21,7 +21,7 @@ import time
 from typing import Any, BinaryIO, Mapping
 import uuid
 
-from .import_limits import CHUNK_BYTES, import_limit
+from .import_limits import CHUNK_BYTES, import_limit, too_large_text
 from .manifest import atomic_write_json
 from .paths import data_root
 from .ui_text import Text, error_body
@@ -321,7 +321,7 @@ def open_upload(
     file_limit, quota_limit = _limit_for(worlds_root, clean_name, clean_purpose)
     if size > file_limit:
         raise UploadError(
-            Text("{name} is larger than the current {limit} MB limit.", name=clean_name, limit=_mb(file_limit)),
+            too_large_text(clean_name, file_limit, import_limit(worlds_root)),
             status=413, reason="too_large", extra={"limit_bytes": file_limit},
         )
     with _LOCK:
@@ -452,7 +452,7 @@ def write_chunk_stream(
         effective_limit = min(expected, file_limit)
         if offset + content_length > effective_limit:
             raise UploadError(
-                Text("{name} is larger than the current {limit} MB limit.", name=name, limit=_mb(file_limit)),
+                too_large_text(name, file_limit, import_limit(worlds_root)),
                 status=413, reason="too_large",
                 extra={"limit_bytes": effective_limit, "expected_size": expected},
             )

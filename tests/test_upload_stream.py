@@ -288,7 +288,13 @@ def test_quota_and_limit_refusal(live_server, monkeypatch: pytest.MonkeyPatch):
         },
     )
     assert st3 == 413
-    assert json.loads(raw3)["reason"] == "too_large"
+    refused = json.loads(raw3)
+    assert refused["reason"] == "too_large"
+    # The limit, why it is that, and the way on, each sentence translatable.
+    assert refused["error"].startswith("huge.png is larger than the current ")
+    assert " MB limit. " in refused["error"]
+    assert [part["key"] for part in refused["i18n"]["error"]["join"]][1] in (
+        import_limits.DISK_LIMIT_ADVICE, import_limits.LARGEST_LIMIT_ADVICE)
 
 
 def test_resume_after_dropped_chunk_rolls_back_and_completes(isolated_data_dir: Path):
