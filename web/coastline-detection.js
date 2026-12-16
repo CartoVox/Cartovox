@@ -107,10 +107,10 @@
        and the painted corrections. Without it the panel starts fresh. The
        corrections decode before the first detection, so that detection
        keeps them; a picture that cannot be read is said, never guessed. */
-    function setReference(dataUrl, saved = null) {
+    function setReference(ref, saved = null) {
       invalidate();
       const opening = ++reference;
-      source = dataUrl || null;
+      source = ref || null;
       base = edits = locks = composed = null; history = []; editSize = ''; drag = null;
       maskCanvas = previewCanvas = null; hasEdits = false; editVersion += 1;
       samples = [];
@@ -236,10 +236,13 @@
       const dimensions = context.getSize();
       try {
         abort = context.AbortController ? new context.AbortController() : null;
+        const sourceBody = (source && typeof source === 'object' && source.upload_id)
+          ? { upload_id: source.upload_id }
+          : { data_url: source };
         const response = await context.fetch('/api/world-canvas/detect-outline', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           ...(abort ? { signal: abort.signal } : {}),
-          body: JSON.stringify({ data_url: source, options: {
+          body: JSON.stringify({ ...sourceBody, options: {
             ...dimensions, samples,
             // What the reference's own transparency means, from its owner.
             ...(context.readingOptions?.() || {}),

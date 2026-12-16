@@ -49,7 +49,7 @@
 
     function sourceScripts(group) {
       return [...doc.querySelectorAll('script[data-workspace-asset]')]
-        .filter(script => script.dataset.workspaceAsset === group);
+        .filter(script => String(script.dataset.workspaceAsset || '').split(/\s+/).includes(group));
     }
 
     function script(source) {

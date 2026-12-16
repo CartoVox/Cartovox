@@ -1239,8 +1239,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/project-backup/import":
             return self._receive_project_backup(content_len)
-        if path.startswith("/api/uploads/") and path.endswith("/chunk"):
-            from studio_routes.uploads import match_chunk_upload_id
+        from studio_routes.uploads import is_chunk_upload_path, match_chunk_upload_id
+        if is_chunk_upload_path(path):
             chunk_id = match_chunk_upload_id(path)
             if chunk_id is None:
                 self._drain_chunk(content_len, 16 * 1024 * 1024)

@@ -2095,6 +2095,7 @@
         const stage = node('import-viewer-stage');
         if (stage?.style) stage.style.cursor = state.tool === 'pan' ? 'grab' : 'crosshair';
         state.source = source;
+        state.sourceUploadId = String(options.sourceUploadId || options.draft?.source_upload_id || '');
         state.preview = preview;
         state.sourceWidth = source?.naturalWidth || source?.width || 0;
         state.sourceHeight = source?.naturalHeight || source?.height || 0;
@@ -2111,16 +2112,23 @@
         await loadRegions(options);
         if (opening !== revision) return false;
         if (coast && state.mode === 'trace') {
-          const working = createCanvas();
           const ratio = Math.min(1, 2048 / Math.max(state.sourceWidth, state.sourceHeight));
-          working.width = Math.max(8, Math.round(state.sourceWidth * ratio));
-          working.height = Math.max(8, Math.round(state.sourceHeight * ratio));
-          working.getContext('2d').drawImage(source, 0, 0, working.width, working.height);
-          state.detectionSize = { width: working.width, height: working.height };
-          // A resumed trace brings back its reading settings, marks and
-          // painted corrections before the first detection runs.
-          await coast.setReference(working.toDataURL('image/png'),
-            restored?.detection || null);
+          const workW = Math.max(8, Math.round(state.sourceWidth * ratio));
+          const workH = Math.max(8, Math.round(state.sourceHeight * ratio));
+          state.detectionSize = { width: workW, height: workH };
+          if (state.sourceUploadId) {
+            await coast.setReference({ upload_id: state.sourceUploadId },
+              restored?.detection || null);
+          } else {
+            const working = createCanvas();
+            working.width = workW;
+            working.height = workH;
+            working.getContext('2d').drawImage(source, 0, 0, working.width, working.height);
+            // A resumed trace brings back its reading settings, marks and
+            // painted corrections before the first detection runs.
+            await coast.setReference(working.toDataURL('image/png'),
+              restored?.detection || null);
+          }
           if (opening !== revision) return false;
         }
         const title = node('import-viewer-title');
@@ -2265,7 +2273,9 @@
         return {
           format: 'cartovox-tracing-draft', version: 1, name: state.name,
           source_width: state.sourceWidth, source_height: state.sourceHeight,
-          ...(includeImages ? { source_data_url: state.source.src } : {}),
+          ...(state.sourceUploadId
+            ? { source_upload_id: state.sourceUploadId }
+            : (includeImages ? { source_data_url: state.source.src } : {})),
           land_mask_data_url: state.landMask,
           polygons: state.polygons, active: state.active,
           history: history(state.history), future: history(state.future),

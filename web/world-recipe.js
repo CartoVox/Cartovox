@@ -193,7 +193,9 @@
       function candidateFor(seed, preset, sheet) {
         if (!shaped || seed !== shaped.seed || preset !== shaped.preset
             || shaped.signature !== JSON.stringify(structural(sheet))) return null;
-        if (shaped.upload !== (state.terrainImportUpload?.data_url || state.terrainImportUpload?.source_world)) return null;
+        const currentUpload = state.terrainImportUpload?.upload_id
+          || state.terrainImportUpload?.data_url || state.terrainImportUpload?.source_world;
+        if (shaped.upload !== currentUpload) return null;
         return shaped.fields;
       }
 
@@ -232,7 +234,7 @@
         if (realms) applied.push(realms === 1 ? t('realm roster (1 realm)') : t('realm roster ({count} realms)', { count: realms }));
         const intent = hooks.applyTectonicIntent?.(recipe.tectonic_intent || null);
         if (intent) applied.push(t('tectonic intent'));
-        if (recipe.terrain_import?.data_url || recipe.terrain_import?.source_world) {
+        if (recipe.terrain_import?.upload_id || recipe.terrain_import?.data_url || recipe.terrain_import?.source_world) {
           hooks.restoreTerrainUpload?.(recipe.terrain_import);
           applied.push(recipe.terrain_import.drawn ? t('drawn foundation') : t('foundation map'));
         } else {
@@ -253,7 +255,7 @@
         hooks.loadCreationChecklist?.();
         if (includeSeed && (recipe.workshop_shape || recipe.candidate_shape) && (!recipe.terrain_import || recipe.own_map === 'copy')) {
           shaped = { seed: recipe.seed, preset: recipe.preset,
-            upload: recipe.terrain_import?.data_url || recipe.terrain_import?.source_world,
+            upload: recipe.terrain_import?.upload_id || recipe.terrain_import?.data_url || recipe.terrain_import?.source_world,
             signature: JSON.stringify(structural(hooks.collectWorldRecipe?.() || recipe)),
             fields: { ...structural(recipe),
               ...(recipe.workshop_shape ? {workshop_shape: recipe.workshop_shape, atlas:false, tier:recipe.tier} : {}),
@@ -288,7 +290,7 @@
         busy = true;
         try {
           const applied = await apply(result.recipe, options);
-          const terrainNote = result.recipe.terrain_import?.data_url || result.recipe.terrain_import?.source_world
+          const terrainNote = result.recipe.terrain_import?.upload_id || result.recipe.terrain_import?.data_url || result.recipe.terrain_import?.source_world
             ? ` ${t('Confirm the foundation coastline in Advanced settings before generating.')}`
             : '';
           setStatus(`${t('Loaded {name}: {parts}.', { name: label, parts: applied.join(', ') })}${terrainNote}`);

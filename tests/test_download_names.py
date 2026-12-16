@@ -263,6 +263,8 @@ ROUTE_NAMES = {
     ("world_manuscript_reads.py", "get_manuscript_export"): ["result['download_name']"],
     # The game engine pack (world/engine_pack.py): "<world>_<engine>_terrain_<size>.zip".
     ("world_exports.py", "get_engine_pack"): ["result['download_name']"],
+    # Streamed portable tracing draft (IM-1 part A): <stem>.cartovox-trace.json.
+    ("uploads.py", "dispatch_upload_route"): ["download_name"],
     ("continent_reads.py", "get_continent_engine_pack"): ["result['download_name']"],
     ("region_world_reads.py", "get_region_engine_pack"): ["result['download_name']"],
     # Interlocking map tiles (world/print_tiles.py), one helper for the World,
@@ -402,6 +404,8 @@ COMPUTED_PAGE_NAMES = {
         "saveBlob()'s name: the city gazetteer's `${name}.csv` or `${name}.md`",
     ("sky-dates.js", "`natal-sky-${String(session.character || 'character').replace(/[^A-Za-z0-9_-]+/g, '-')}.${format}`"):
         "the natal sky wheel, format svg or pdf",
+    ("tracing-drafts.js", "filename"):
+        "portable tracing draft file, `${stem}.cartovox-trace.json`",
 }
 
 

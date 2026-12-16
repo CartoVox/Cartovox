@@ -111,6 +111,26 @@
       let maxSourceBytes = MAX_SOURCE_BYTES;
       let maxSourceMegabytes = 24;
       let maxRebuildBytes = MAX_SOURCE_BYTES;
+      let activeUploadAbort = null;
+      const uploadStreamApi = () => context.uploadStream || globalThis.AtlasUploadStream || null;
+      const hasSource = entry => Boolean(entry && (entry.upload_id || entry.data_url));
+      const sourceRef = entry => (entry?.upload_id ? { upload_id: entry.upload_id } : { data_url: entry?.data_url || '' });
+      const sourceImageUrl = entry => (
+        entry?.url
+        || (entry?.upload_id ? `/api/uploads/${encodeURIComponent(entry.upload_id)}/file` : '')
+        || entry?.data_url
+        || ''
+      );
+      function canStreamFile(file) {
+        const api = uploadStreamApi();
+        return Boolean(api?.uploadFile && typeof file?.slice === 'function' && Number(file?.size) > 0);
+      }
+      function abortActiveUpload() {
+        if (activeUploadAbort) {
+          try { activeUploadAbort.abort(); } catch (_error) { /* already aborted */ }
+          activeUploadAbort = null;
+        }
+      }
       // The plate region chosen on the Plate motion sheet, and the arrow
       // being dragged out of it.
       let plateMotionSelected = null;
@@ -621,16 +641,22 @@
         if (!upload) return null;
         if (upload.traced && state.terrainImportOriginal) {
           const original = state.terrainImportOriginal;
-          return { data_url: original.source_data_url || original.data_url,
-            name: original.name, traced: true };
+          return {
+            ...(original.upload_id ? { upload_id: original.upload_id, url: sourceImageUrl(original) } : {}),
+            data_url: original.source_data_url || original.data_url || '',
+            name: original.name, traced: true,
+          };
         }
-        return { data_url: upload.data_url, name: upload.name, traced: false };
+        return {
+          ...(upload.upload_id ? { upload_id: upload.upload_id, url: sourceImageUrl(upload) } : {}),
+          data_url: upload.data_url || '', name: upload.name, traced: false,
+        };
       }
 
       async function readMapNames(button) {
         const upload = state.terrainImportUpload;
         const picture = namesPicture();
-        if (!upload || !picture?.data_url) return false;
+        if (!upload || !hasSource(picture)) return false;
         const status = node('terrain-heightfield-status');
         try {
           return await trackWork(async () => {
@@ -638,9 +664,9 @@
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(picture.traced
-                ? { data_url: picture.data_url, filename: picture.name, crop_frame: false,
+                ? { ...sourceRef(picture), filename: picture.name, crop_frame: false,
                   language: upload.names_language || 'en' }
-                : { data_url: picture.data_url, filename: picture.name,
+                : { ...sourceRef(picture), filename: picture.name,
                   crop_frame: cleanup.crop_frame, operations: importOperations(),
                   kind: cleanup.kind === 'auto' ? '' : cleanup.kind,
                   sea_level: chosenSeaLevel(), ocean_sensitivity: cleanup.ocean_sensitivity,
@@ -654,7 +680,8 @@
               return false;
             }
             upload.map_text = { engine_label: data.engine_label, note: data.note,
-              picture_data_url: picture.data_url, labels: data.labels || [] };
+              picture_data_url: sourceImageUrl(picture) || upload.source_data_url || '',
+              labels: data.labels || [] };
             syncAcceptedNames();
             reviewMapNames();
             return true;
@@ -811,7 +838,7 @@
             state.terrainImportUpload?.mosaic?.sections?.length
               ? ` <small>${escapeHtml(t('· combined from {count} files', {
                 count: state.terrainImportUpload.mosaic.sections.filter(s => s.include !== false).length }))}</small>` : ''}</span>
-          ${state.terrainImportUpload?.mosaic?.sections?.some(s => s?.data_url)
+          ${state.terrainImportUpload?.mosaic?.sections?.some(s => hasSource(s))
             ? '<button type="button" class="btn btn-ghost btn-sm" data-import-arrange data-i18n="Arrange sections">Arrange sections</button>' : ''}
           <button type="button" class="btn btn-ghost btn-sm" data-tip="Choose another map file to read instead of this one." data-import-replace data-i18n="Change map">Change map</button>
           <!-- The way out. Generate sends an author here whenever an
@@ -852,9 +879,9 @@
       });
 
       function coastlineInputs(upload = state.terrainImportUpload) {
-        const cover = COVER_GUIDES.some(kind => upload?.guides?.[kind]?.data_url);
+        const cover = COVER_GUIDES.some(kind => hasSource(upload?.guides?.[kind]));
         return {
-          source: upload?.data_url || upload?.source_world || '',
+          source: upload?.upload_id || upload?.data_url || upload?.source_world || '',
           kind: cleanup.kind,
           crop_frame: Boolean(cleanup.crop_frame),
           operations: JSON.stringify(importOperations()),
@@ -916,8 +943,11 @@
         if (!panel.querySelector('.import-controls')) {
           // The picture itself while it is read, so the wait shows the map
           // that was chosen; and a clock once it is long enough to wonder.
-          const picture = /^data:image\/(png|jpe?g|webp|gif|bmp|svg\+xml)/i.test(upload.data_url || '')
-            ? `<img class="import-reading-picture" src="${escapeHtml(upload.data_url)}" alt="">` : '';
+          const previewSrc = upload.upload_id
+            ? (/(\.png|\.jpe?g|\.webp|\.gif|\.bmp)$/i.test(upload.name || '') ? sourceImageUrl(upload) : '')
+            : (/^data:image\/(png|jpe?g|webp|gif|bmp|svg\+xml)/i.test(upload.data_url || '') ? upload.data_url : '');
+          const picture = previewSrc
+            ? `<img class="import-reading-picture" src="${escapeHtml(previewSrc)}" alt="">` : '';
           panel.innerHTML = importSourceControls() + `<div class="import-reading is-loading">${picture}`
             + '<div class="import-reading-words"><span class="spinner"></span>'
             + '<div><h5 data-i18n="Reading your map…">Reading your map…</h5><p data-i18n="Preparing the coastline preview.">Preparing the coastline preview.</p>'
@@ -962,7 +992,7 @@
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: (Helpers?.jsonRequestBody || JSON.stringify)({
-              data_url: upload.data_url,
+              ...(upload.upload_id ? { upload_id: upload.upload_id } : { data_url: upload.data_url }),
               ...(upload.source_world
                 ? { source_world: upload.source_world, preserve_world: cleanup.preserve_world === true } : {}),
               filename: upload.name,
@@ -1342,11 +1372,11 @@
 
       function guidePayload(upload) {
         const guides = upload?.guides;
-        if (!guides || !GUIDE_KINDS.some(kind => guides[kind]?.data_url)) return null;
+        if (!guides || !GUIDE_KINDS.some(kind => hasSource(guides[kind]))) return null;
         const payload = { follow_biomes: guides.follow_biomes !== false };
         GUIDE_KINDS.forEach(kind => {
-          if (guides[kind]?.data_url) {
-            payload[kind] = { name: guides[kind].name, data_url: guides[kind].data_url,
+          if (hasSource(guides[kind])) {
+            payload[kind] = { name: guides[kind].name, ...sourceRef(guides[kind]),
               ...guideSettings(kind, guides[kind]) };
           }
         });
@@ -1355,7 +1385,7 @@
 
       /* How many guide layers the map carries now, for the step bar. */
       function guideCount(upload = state.terrainImportUpload) {
-        return GUIDE_KINDS.filter(kind => upload?.guides?.[kind]?.data_url).length;
+        return GUIDE_KINDS.filter(kind => hasSource(upload?.guides?.[kind])).length;
       }
 
       async function loadGuideKeys() {
@@ -1542,7 +1572,7 @@
         const upload = state.terrainImportUpload;
         const guides = upload?.guides || {};
         const kind = card.kind;
-        const chosen = guides[kind]?.data_url ? guides[kind] : null;
+        const chosen = hasSource(guides[kind]) ? guides[kind] : null;
         const read = chosen ? (report?.layers || {})[kind] : null;
         const error = chosen ? (report?.errors || {})[kind] : null;
         // Boundary lines refused for open ends come with the lines drawn
@@ -1854,11 +1884,11 @@
       function renderGuides(report, data = {}) {
         const upload = state.terrainImportUpload;
         const guides = upload?.guides || {};
-        const cover = COVER_GUIDES.find(kind => guides[kind]?.data_url) || null;
+        const cover = COVER_GUIDES.find(kind => hasSource(guides[kind])) || null;
         const warning = Math.round(((Number(guideKeys?.proportion_warning) || 1.08) - 1) * 100);
         const cards = GUIDE_CARDS.map(card => renderGuideCard(card, report)).join('');
         const reading = cover && data.reading
-          ? renderReading(data.reading, { base: guides[cover].data_url, title: cover === 'koppen'
+          ? renderReading(data.reading, { base: sourceImageUrl(guides[cover]), title: cover === 'koppen'
             ? t('What the colours mean on your Köppen map') : t('What the colours mean on your biome map') }) : '';
         const main = `<div class="import-guide-cards" data-import-guide-cards>${cards}</div>${reading}
           ${renderGuideExplanations()}
@@ -1913,13 +1943,12 @@
         }
         if (!FileReaderClass) return false;
         delete guideNotes[kind];
-        const reader = new FileReaderClass();
-        reader.onload = () => {
+        const commitGuide = (sourceFields) => {
           if (upload !== state.terrainImportUpload) return;
           const replaced = COVER_GUIDES.includes(kind)
-            ? COVER_GUIDES.find(other => other !== kind && upload.guides?.[other]?.data_url) : null;
+            ? COVER_GUIDES.find(other => other !== kind && hasSource(upload.guides?.[other])) : null;
           upload.guides = { follow_biomes: true, ...(upload.guides || {}),
-            [kind]: { name: file.name, size: file.size, data_url: reader.result,
+            [kind]: { name: file.name, size: file.size, ...sourceFields,
               // A plate map that is not a PNG is a picture with lines
               // painted over it; the strict formats read only exact PNGs.
               ...(kind === 'tectonic' ? { format: /\.png$/i.test(file.name)
@@ -1930,10 +1959,27 @@
               kind === 'koppen' ? 'Köppen map' : 'biome map'} you added says what grows where now.`;
             delete upload.guides[replaced];
           }
-          say(`Reading ${file.name}…`);
+          say(t('Reading {name}…', { name: file.name }));
           updateOverrideCount();
           inspectImportSource();
         };
+        if (canStreamFile(file)) {
+          say(t('Uploading {name}…', { name: file.name }));
+          uploadStreamApi().uploadFile(file, {
+            fetch,
+            purpose: 'import_guide',
+            onProgress: info => { if (upload === state.terrainImportUpload) say(info.text); },
+          }).then(uploaded => {
+            commitGuide({ upload_id: uploaded.upload_id, url: uploaded.url });
+          }).catch(error => {
+            if (upload === state.terrainImportUpload) {
+              refuse(error?.message || t('The browser could not read {name}.', { name: file.name }));
+            }
+          });
+          return true;
+        }
+        const reader = new FileReaderClass();
+        reader.onload = () => commitGuide({ data_url: reader.result });
         reader.onerror = () => refuse(t('The browser could not read {name}.', { name: file.name }));
         say(`Reading ${file.name}…`);
         reader.readAsDataURL(file);
@@ -2514,7 +2560,7 @@
             <div class="import-generation-buttons">
               <button type="button" class="btn btn-ghost" data-tip="Accept this reading of the coastline as the foundation for the world." data-confirm-import data-import-page="review" ${
                 confirmed || oneSided || Object.keys(data.guides?.errors || {}).length ? 'disabled' : ''}>${
-                escapeHtml(confirmed ? (upload?.guides?.tectonic?.data_url ? t('Coastline and plate map confirmed')
+                escapeHtml(confirmed ? (hasSource(upload?.guides?.tectonic) ? t('Coastline and plate map confirmed')
                   : upload.interpretation.reading?.readable ? t('Coastline and legend confirmed') : t('Coastline confirmed'))
                   : t('Use this coastline'))}</button>
               <button type="button" class="text-btn" data-tip="Skip candidate comparison and review the build settings for this map." data-import-continue ${confirmed ? '' : 'hidden disabled'} data-i18n="Continue to Build →">Continue to Build →</button>
@@ -2525,8 +2571,9 @@
         const original = panel.querySelector('[data-import-original]');
         if (original && upload) {
           const source = state.terrainImportOriginal?.source_data_url
-            || state.terrainImportOriginal?.data_url || upload.source_data_url || upload.data_url;
-          original.src = /^data:image\//i.test(source) ? source : (upload.preview_data_url || '');
+            || sourceImageUrl(state.terrainImportOriginal)
+            || upload.source_data_url || sourceImageUrl(upload);
+          original.src = (/^(data:image\/|\/api\/uploads\/)/i.test(source) ? source : (upload.preview_data_url || ''));
         }
         if (!guideKeys) loadGuideKeys();
       }
@@ -2809,8 +2856,11 @@
         return viewer.open({
           mode,
           name: original.name || upload.name,
-          sourceDataUrl: original.source_data_url || (/^data:image\//i.test(original.data_url) ? original.data_url
-            : (original.preview_data_url || upload.preview_data_url || '')),
+          sourceUploadId: original.upload_id || '',
+          sourceDataUrl: (original.upload_id && /(\.png|\.jpe?g|\.webp|\.gif|\.bmp)$/i.test(original.name || ''))
+            ? sourceImageUrl(original)
+            : (original.source_data_url || (/^data:image\//i.test(original.data_url || '') ? original.data_url
+              : (original.preview_data_url || upload.preview_data_url || ''))),
           previewDataUrl: mode === 'trace' ? '' : (upload.preview_data_url || ''),
           // The coastline CartoVox read from the original upload, for Auto trace.
           landMaskDataUrl: original.land_mask_data_url || upload.land_mask_data_url || '',
@@ -2835,28 +2885,32 @@
         const upload = state.terrainImportUpload;
         if (!upload || !result?.data_url || !result.counts?.land) return false;
         const sequence = ++traceApplySequence;
-        const sourceData = upload.data_url;
+        const sourceId = upload.upload_id || upload.data_url;
         const current = () => sequence === traceApplySequence
-          && state.terrainImportUpload === upload && upload.data_url === sourceData
+          && state.terrainImportUpload === upload && (upload.upload_id || upload.data_url) === sourceId
           && (typeof lifecycle.isCurrent !== 'function' || lifecycle.isCurrent());
         if (upload.mosaic) {
           const original = state.terrainImportOriginal || upload;
           const response = await fetch('/api/import-workshop/mosaic', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ step: 'trace', sections: [
-              { name: original.name, data_url: original.data_url },
+              { name: original.name, ...sourceRef(original) },
               { name: 'traced.png', data_url: result.data_url },
             ] }),
           });
           const preserved = await response.json();
           if (!current()) return false;
           if (!response.ok) throw new Error(preserved.error || t('Could not preserve the combined map gaps'));
-          result = { ...result, data_url: preserved.data_url };
+          result = { ...result,
+            ...(preserved.upload_id ? { upload_id: preserved.upload_id, url: preserved.url } : {}),
+            ...(preserved.data_url ? { data_url: preserved.data_url } : {}) };
         }
         if (!current()) return false;
         if (!state.terrainImportOriginal) {
           state.terrainImportOriginal = {
-            name: upload.name, size: upload.size, data_url: upload.data_url,
+            name: upload.name, size: upload.size,
+            ...(upload.upload_id ? { upload_id: upload.upload_id, url: sourceImageUrl(upload) } : {}),
+            ...(upload.data_url ? { data_url: upload.data_url } : {}),
             source_data_url: upload.source_data_url || '',
             land_mask_data_url: upload.land_mask_data_url || '',
           };
@@ -2867,8 +2921,17 @@
           swapped: Number(result.swapped) || 0,
         };
         upload.name = `${traceBaseName(state.terrainImportOriginal.name)}-traced.png`;
-        upload.size = result.data_url.length;
-        upload.data_url = result.data_url;
+        if (result.upload_id) {
+          upload.upload_id = result.upload_id;
+          upload.url = result.url || `/api/uploads/${encodeURIComponent(result.upload_id)}/file`;
+          upload.size = Number(result.size) || (result.data_url || '').length;
+          delete upload.data_url;
+        } else {
+          delete upload.upload_id;
+          delete upload.url;
+          upload.size = result.data_url.length;
+          upload.data_url = result.data_url;
+        }
         upload.traced = {
           land_outlines: result.counts.land, water_outlines: result.counts.water,
           width: result.width, height: result.height,
@@ -2899,16 +2962,26 @@
       }
 
       async function resumeTraceDraft(draft) {
+        const sourceSrc = draft.source_upload_id
+          ? (draft.source_url || `/api/uploads/${encodeURIComponent(draft.source_upload_id)}/file`)
+          : draft.source_data_url;
         const opened = await viewer.open({ mode: 'trace', name: draft.name,
-          sourceDataUrl: draft.source_data_url, landMaskDataUrl: draft.land_mask_data_url,
+          sourceUploadId: draft.source_upload_id || '',
+          sourceDataUrl: sourceSrc, landMaskDataUrl: draft.land_mask_data_url,
           draft, onTrace: applyTrace, onClose: notePendingTrace });
         if (!opened) return false;
         resetImportCleanup();
         state.terrainImportOriginal = null;
         state.terrainImportTrace = null;
-        state.terrainImportUpload = { name: draft.name, size: draft.source_data_url.length,
-          data_url: draft.source_data_url, land_mask_data_url: draft.land_mask_data_url,
-          interpretation: null };
+        state.terrainImportUpload = {
+          name: draft.name,
+          size: draft.source_data_url ? draft.source_data_url.length : 0,
+          ...(draft.source_upload_id
+            ? { upload_id: draft.source_upload_id, url: sourceSrc }
+            : { data_url: draft.source_data_url }),
+          land_mask_data_url: draft.land_mask_data_url,
+          interpretation: null,
+        };
         context.openAdvanced?.();
         return true;
       }
@@ -3031,9 +3104,9 @@
       function restoreUpload(upload, options = {}) {
         // A recreated world is named, not carried: the studio reads its
         // ground for the coastline check and the build.
-        const sourceWorld = !upload?.data_url && typeof upload?.source_world === 'string'
+        const sourceWorld = !hasSource(upload) && typeof upload?.source_world === 'string'
           ? upload.source_world : '';
-        if (!upload?.data_url && !sourceWorld) return false;
+        if (!hasSource(upload) && !sourceWorld) return false;
         exampleVersion += 1;
         const interpretation = upload.interpretation || {};
         resetImportCleanup();
@@ -3042,7 +3115,8 @@
         state.terrainImportUpload = {
           name: String(upload.name || 'recipe-foundation.png'),
           size: Number(upload.size) || String(upload.data_url || '').length,
-          data_url: sourceWorld ? '' : upload.data_url,
+          ...(upload.upload_id ? { upload_id: upload.upload_id, url: sourceImageUrl(upload) } : {}),
+          data_url: (sourceWorld || upload.upload_id) ? '' : upload.data_url,
           ...(sourceWorld ? { source_world: sourceWorld } : {}),
           interpretation: null,
           ...(options.reference === 'earth-etopo2022-1deg'
@@ -3067,9 +3141,10 @@
           const kept = { follow_biomes: guides.follow_biomes !== false };
           GUIDE_KINDS.forEach(kind => {
             const entry = guides[kind];
-            if (entry?.data_url) {
+            if (hasSource(entry)) {
               kept[kind] = { name: String(entry.name || `${kind}-guide.png`),
-                size: Number(entry.size) || entry.data_url.length, data_url: entry.data_url,
+                size: Number(entry.size) || (entry.data_url || '').length,
+                ...(entry.upload_id ? { upload_id: entry.upload_id, url: sourceImageUrl(entry) } : { data_url: entry.data_url }),
                 // A plate map is read in the format it was confirmed in.
                 ...guideSettings(kind, entry) };
             }
@@ -3147,7 +3222,15 @@
         if (!upload || !original) return false;
         upload.name = original.name;
         upload.size = original.size;
-        upload.data_url = original.data_url;
+        if (original.upload_id) {
+          upload.upload_id = original.upload_id;
+          upload.url = sourceImageUrl(original);
+          delete upload.data_url;
+        } else {
+          delete upload.upload_id;
+          delete upload.url;
+          upload.data_url = original.data_url;
+        }
         delete upload.traced;
         upload.interpretation = null;
         state.terrainImportOriginal = null;
@@ -3282,7 +3365,7 @@
         state.terrainImportUpload.confirmation_lost = null;
         const lost = panel?.querySelector?.('[data-import-reconfirm-note]');
         if (lost) lost.hidden = true;
-        button.textContent = state.terrainImportUpload.guides?.tectonic?.data_url
+        button.textContent = hasSource(state.terrainImportUpload.guides?.tectonic)
           ? t('Coastline and plate map confirmed') : state.terrainImportUpload.interpretation.reading?.readable
           ? t('Coastline and legend confirmed') : t('Coastline confirmed');
         button.disabled = true;
@@ -3307,15 +3390,16 @@
          so the arrangement can be opened again, and a box of latitude and
          longitude, when the files gave one, places the map on the world. */
       function applyMosaic(result) {
-        if (!result?.data_url) return false;
+        if (!hasSource(result)) return false;
         resetImportCleanup();
         state.terrainImportOriginal = null;
         state.terrainImportTrace = null;
         const mosaic = result.mosaic && typeof result.mosaic === 'object' ? result.mosaic : null;
         state.terrainImportUpload = {
           name: String(result.name || 'combined-map.png'),
-          size: Number(result.size) || result.data_url.length,
-          data_url: result.data_url,
+          size: Number(result.size) || (result.data_url || '').length,
+          ...(result.upload_id ? { upload_id: result.upload_id, url: sourceImageUrl(result) } : {}),
+          ...(result.data_url ? { data_url: result.data_url } : {}),
           interpretation: null,
           ...(mosaic ? { mosaic } : {}),
         };
@@ -3404,7 +3488,17 @@
         say(`Combining ${list.length} vector files…`);
         try {
           const files = [];
-          for (const file of list) files.push({ name: file.name, data_url: await readAsDataUrl(file) });
+          for (const file of list) {
+            if (canStreamFile(file)) {
+              const uploaded = await uploadStreamApi().uploadFile(file, {
+                fetch, purpose: 'import_vector',
+                onProgress: info => say(info.text),
+              });
+              files.push({ name: file.name, upload_id: uploaded.upload_id });
+            } else {
+              files.push({ name: file.name, data_url: await readAsDataUrl(file) });
+            }
+          }
           const response = await fetch('/api/import-workshop/merge-vectors', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -3550,8 +3644,17 @@
         const version = exampleVersion;
         say(t('Reading the layers of {name}…', { name: file.name }));
         try {
-          const dataUrl = await readAsDataUrl(file);
-          const data = await psdRequest({ step: 'layers', filename: file.name, data_url: dataUrl });
+          let psdSource;
+          if (canStreamFile(file)) {
+            const uploaded = await uploadStreamApi().uploadFile(file, {
+              fetch, purpose: 'import_psd',
+              onProgress: info => { if (version === exampleVersion) say(info.text); },
+            });
+            psdSource = { upload_id: uploaded.upload_id };
+          } else {
+            psdSource = { data_url: await readAsDataUrl(file) };
+          }
+          const data = await psdRequest({ step: 'layers', filename: file.name, ...psdSource });
           if (version !== exampleVersion) return false;
           if (data.flat) {
             // No layers to choose between: the one picture, like a PNG.
@@ -3559,7 +3662,7 @@
             return true;
           }
           psdSession = {
-            name: file.name, data_url: dataUrl, version, rows: data.rows || [], notes: data.notes || [],
+            name: file.name, ...psdSource, version, rows: data.rows || [], notes: data.notes || [],
             roles: Object.fromEntries((data.rows || []).map(row => [row.id, row.suggested || 'ignore'])),
           };
           openPsdLayers();
@@ -3703,7 +3806,7 @@
         if (use) use.disabled = true;
         try {
           const data = await psdRequest({ step: 'extract', filename: session.name,
-            data_url: session.data_url, roles: session.roles });
+            ...sourceRef(session), roles: session.roles });
           if (psdSession !== session || session.version !== exampleVersion) return false;
           exampleVersion += 1;
           adoptPsd(session.name, data.main, data.guides || {});
@@ -3741,19 +3844,16 @@
           if (input) input.value = '';
           return false;
         }
-        if (!FileReaderClass) {
-          if (status) status.textContent = t('The browser could not read that image.');
-          return false;
-        }
-        const reader = new FileReaderClass();
-        reader.onload = () => {
+        const version = exampleVersion;
+        const acceptSource = (sourceFields) => {
+          if (version !== exampleVersion) return;
           resetImportCleanup();
           state.terrainImportOriginal = null;
           state.terrainImportTrace = null;
           state.terrainImportUpload = {
             name: file.name,
             size: file.size,
-            data_url: reader.result,
+            ...sourceFields,
             interpretation: null,
           };
           if (status) {
@@ -3769,6 +3869,35 @@
           updateOverrideCount();
           inspectImportSource();
         };
+        if (canStreamFile(file)) {
+          abortActiveUpload();
+          const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          activeUploadAbort = controller;
+          const purpose = /\.npz$/i.test(file.name) ? 'rebuild_source' : 'import_source';
+          if (status) status.textContent = t('Uploading {name}…', { name: file.name });
+          uploadStreamApi().uploadFile(file, {
+            fetch,
+            purpose,
+            ...(controller ? { signal: controller.signal } : {}),
+            onProgress: info => {
+              if (version === exampleVersion && status) status.textContent = info.text;
+            },
+          }).then(uploaded => {
+            if (activeUploadAbort === controller) activeUploadAbort = null;
+            acceptSource({ upload_id: uploaded.upload_id, url: uploaded.url });
+          }).catch(error => {
+            if (activeUploadAbort === controller) activeUploadAbort = null;
+            if (error?.name === 'AbortError' || version !== exampleVersion) return;
+            if (status) status.textContent = error?.message || t('The browser could not read that image.');
+          });
+          return true;
+        }
+        if (!FileReaderClass) {
+          if (status) status.textContent = t('The browser could not read that image.');
+          return false;
+        }
+        const reader = new FileReaderClass();
+        reader.onload = () => acceptSource({ data_url: reader.result });
         reader.onerror = () => {
           if (status) status.textContent = t('The browser could not read that image.');
         };
@@ -3893,6 +4022,7 @@
       }
 
       function clearTerrainImport() {
+        abortActiveUpload();
         exampleVersion += 1;
         context.onPlateGuide?.(null);
         state.terrainImportUpload = null;
@@ -4014,7 +4144,7 @@
             else entry.own_ranges = Boolean(event.target.checked);
             upload.guides = { ...(upload.guides || {}), mountains: entry };
             // Only a guide that has a file is read again.
-            if (entry.data_url) inspectImportSource();
+            if (hasSource(entry)) inspectImportSource();
             return;
           }
           if (event.target.dataset.importMountainSize !== undefined) {

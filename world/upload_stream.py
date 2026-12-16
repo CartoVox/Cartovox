@@ -142,13 +142,14 @@ def _guess_mime(filename: str, supplied: str | None = None) -> str:
     return guessed or "application/octet-stream"
 
 
-def uploads_root() -> Path:
+def uploads_root(*, create: bool = True) -> Path:
     root = Path(data_root()) / "uploads"
-    root.mkdir(parents=True, exist_ok=True)
-    try:
-        os.chmod(root, 0o700)
-    except OSError:
-        pass
+    if create:
+        root.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(root, 0o700)
+        except OSError:
+            pass
     return root
 
 
@@ -173,10 +174,14 @@ def _assert_contained(path: Path, root: Path) -> Path:
 
 def _find_meta_path(upload_id: str, world_id: str | None = None) -> Path | None:
     uid = validate_upload_id(upload_id)
-    root = uploads_root()
+    root = uploads_root(create=False)
+    if not root.is_dir():
+        return None
     candidates: list[Path] = []
     if world_id is not None:
-        candidates.append(_scope_dir(_validate_world_id(world_id)) / f"{uid}.json")
+        wid = _validate_world_id(world_id)
+        scope = (root / "worlds" / wid) if wid else (root / "session")
+        candidates.append(scope / f"{uid}.json")
     else:
         candidates.append(root / "session" / f"{uid}.json")
         worlds_sub = root / "worlds"
@@ -733,7 +738,13 @@ def cleanup_uploads(
     removed_partials = 0
     removed_committed = 0
     removed_orphans = 0
-    root = uploads_root()
+    root = uploads_root(create=False)
+    if not root.is_dir():
+        return {
+            "removed_partials": 0,
+            "removed_committed": 0,
+            "removed_orphans": 0,
+        }
     with _LOCK:
         folders = [root / "session"]
         worlds_sub = root / "worlds"

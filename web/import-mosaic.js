@@ -369,6 +369,10 @@
 
       /* ---- sections ----------------------------------------------------- */
 
+      function uploadStreamApi() {
+        return context.uploadStream || globalThis.AtlasUploadStream || null;
+      }
+
       function readFile(file) {
         return new Promise((resolve, reject) => {
           if (!FileReaderClass) { reject(new Error(uiText('The browser could not read that file'))); return; }
@@ -379,26 +383,34 @@
         });
       }
 
-      function loadImage(dataUrl) {
+      function loadImage(src) {
         return new Promise(resolve => {
           if (!ImageClass) { resolve(null); return; }
           const image = new ImageClass();
           image.onload = () => resolve(image);
           image.onerror = () => resolve(null);
-          image.src = dataUrl;
+          image.src = src;
         });
       }
 
+      function sectionRef(entry) {
+        if (entry?.upload_id) return { name: entry.name, upload_id: entry.upload_id };
+        return { name: entry.name, data_url: entry.data_url };
+      }
+
       async function makeSection(entry) {
-        const prepared = await post({ step: 'prepare', sections: [{ name: entry.name, data_url: entry.data_url }] });
+        const prepared = await post({ step: 'prepare', sections: [sectionRef(entry)] });
         const preview = prepared.sections?.[0];
-        const image = await loadImage(preview?.preview_data_url || entry.data_url);
+        const fallbackSrc = entry.url || (entry.upload_id ? `/api/uploads/${encodeURIComponent(entry.upload_id)}/file` : entry.data_url);
+        const image = await loadImage(preview?.preview_data_url || fallbackSrc);
         const width = number(preview?.width, 0) || image?.naturalWidth || 0;
         const height = number(preview?.height, 0) || image?.naturalHeight || 0;
         if (!image || !width || !height) throw new Error(uiText('{name} is not a picture this window can show', { name: entry.name }));
         return {
           id: state.nextId++, name: String(entry.name || 'section.png'),
-          size: number(entry.size, entry.data_url.length), data_url: entry.data_url,
+          size: number(entry.size, (entry.data_url || '').length),
+          ...(entry.upload_id ? { upload_id: entry.upload_id, url: entry.url || `/api/uploads/${encodeURIComponent(entry.upload_id)}/file` } : {}),
+          ...(entry.data_url ? { data_url: entry.data_url } : {}),
           image, width, height, paper_sheet: preview?.paper_sheet || null,
           transform: normaliseTransform(entry.transform || IDENTITY),
           include: entry.include !== false, opacity: number(entry.opacity, 1),
@@ -430,11 +442,25 @@
           return 0;
         }
         setStatus(taking.length === 1 ? uiText('Reading 1 file…') : uiText('Reading {count} files…', { count: taking.length }));
+        const uploader = uploadStreamApi();
         let added = 0;
         for (const file of taking) {
           try {
-            const dataUrl = await readFile(file);
-            const section = await makeSection({ name: file.name, size: file.size, data_url: dataUrl });
+            let entry;
+            if (uploader?.uploadFile && typeof file.slice === 'function' && Number(file.size) > 0) {
+              const uploaded = await uploader.uploadFile(file, {
+                fetch,
+                purpose: 'import_mosaic',
+                onProgress: info => {
+                  if (opening === openingSequence && state.open) setStatus(info.text);
+                },
+              });
+              entry = { name: file.name, size: file.size, upload_id: uploaded.upload_id, url: uploaded.url };
+            } else {
+              const dataUrl = await readFile(file);
+              entry = { name: file.name, size: file.size, data_url: dataUrl };
+            }
+            const section = await makeSection(entry);
             if (opening !== openingSequence || !state.open) return added;
             state.sections.push(section);
             placeToTheRight(section);
@@ -453,7 +479,7 @@
 
       function payloadSections(withTransforms) {
         return state.sections.map(section => ({
-          name: section.name, data_url: section.data_url,
+          ...sectionRef(section),
           ...(withTransforms ? {
             transform: section.transform, include: section.include,
             ...(section.bounds ? { bounds: section.bounds } : {}),
@@ -1059,7 +1085,9 @@
             ...(state.extent ? { extent: state.extent } : {}),
           });
           const result = {
-            name: data.name || 'combined-map.png', size: data.size, data_url: data.data_url,
+            name: data.name || 'combined-map.png', size: data.size,
+            ...(data.upload_id ? { upload_id: data.upload_id, url: data.url } : {}),
+            ...(data.data_url ? { data_url: data.data_url } : {}),
             owners_data_url: data.owners_data_url,
             mosaic: {
               ...data.arrangement,
@@ -1067,7 +1095,9 @@
               extent: state.extent || data.arrangement?.extent || null,
               // The files themselves, so the arrangement can be opened again.
               sections: state.sections.map((section, index) => ({
-                name: section.name, size: section.size, data_url: section.data_url,
+                name: section.name, size: section.size,
+                ...(section.upload_id ? { upload_id: section.upload_id, url: section.url } : {}),
+                ...(section.data_url ? { data_url: section.data_url } : {}),
                 width: section.width, height: section.height,
                 transform: normaliseTransform(section.transform), include: section.include,
                 opacity: section.opacity, placed_by: section.method,
@@ -1116,7 +1146,7 @@
         renderSide();
         if (previous?.sections?.length) {
           for (const entry of previous.sections) {
-            if (!entry?.data_url) continue;
+            if (!entry?.upload_id && !entry?.data_url) continue;
             try {
               const section = await makeSection(entry);
               if (opening !== openingSequence || !state.open) return false;

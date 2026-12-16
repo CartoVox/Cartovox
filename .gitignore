@@ -9,6 +9,7 @@ worlds/
 *.atlas-scene
 tracing-drafts/
 /drawing-drafts/
+/uploads/
 out/
 outputs/
 # The blanket rule is aimed at generated dossiers (WORLDBOOK.md, codex pages,

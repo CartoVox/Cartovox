@@ -425,6 +425,7 @@
     "POST /api/worlds/{world_id}/writing/import"
   ],
   "routes": {
+    "DELETE /api/uploads/{upload_id}": {"service": "studio.application", "side_effect": "recoverable-world-delete"},
     "DELETE /api/worlds/{world_id}": {"service": "world.manager", "side_effect": "recoverable-world-delete"},
     "DELETE /api/worlds/{world_id}/continents/{path}": {"service": "world.continents", "side_effect": "recoverable-derived-delete"},
     "DELETE /api/worlds/{world_id}/continents/{path}/detail": {"service": "world.continents", "side_effect": "local-cache-eviction"},
@@ -531,7 +532,10 @@
     "GET /api/tectonic-director": {"service": "world.tectonic_director", "side_effect": "read-only"},
     "GET /api/tester-report": {"service": "world.tester_report", "side_effect": "read-only"},
     "GET /api/tongues/flavours": {"service": "studio.application", "side_effect": "read-only"},
+    "GET /api/tracing-drafts/{draft_id}/file": {"service": "world.tracing_drafts", "side_effect": "read-only"},
     "GET /api/trash": {"service": "world.manager", "side_effect": "read-only"},
+    "GET /api/uploads/{upload_id}": {"service": "studio.application", "side_effect": "read-only"},
+    "GET /api/uploads/{upload_id}/file": {"service": "studio.application", "side_effect": "read-only"},
     "GET /api/usage-report": {"service": "studio.application", "side_effect": "read-only"},
     "GET /api/variation-controls": {"service": "world.variation_controls", "side_effect": "read-only"},
     "GET /api/workflows": {"service": "world.workflows", "side_effect": "read-only"},
@@ -1067,6 +1071,9 @@
     "POST /api/torus/candidate": {"service": "studio.application", "side_effect": "read-only-computation"},
     "POST /api/tracing-drafts": {"service": "world.tracing_drafts", "side_effect": "local-project-mutation"},
     "POST /api/trash/{entry_id}": {"service": "world.manager", "side_effect": "local-project-mutation"},
+    "POST /api/uploads": {"service": "studio.application", "side_effect": "local-project-mutation"},
+    "POST /api/uploads/{upload_id}/chunk": {"service": "studio.application", "side_effect": "local-project-mutation"},
+    "POST /api/uploads/{upload_id}/commit": {"service": "studio.application", "side_effect": "local-project-mutation"},
     "POST /api/usage-report": {"service": "studio.application", "side_effect": "opt-in-usage-report"},
     "POST /api/usage-report/events": {"service": "studio.application", "side_effect": "opt-in-usage-report"},
     "POST /api/variations": {"service": "world.search", "side_effect": "read-only-computation"},

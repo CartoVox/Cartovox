@@ -292,13 +292,28 @@
         const version = plateReviewVersion;
         node('terrain-foundation-status').textContent = t('Reading plate regions…');
         try {
-          if (file.size > 18 * 1024 * 1024) throw new Error(t('Choose a plate map under 18 MB.'));
-          const dataUrl = await new Promise((resolve, reject) => {
-            const reader = new FileReader(); reader.onload = () => resolve(reader.result);
-            reader.onerror = () => reject(new Error(t('Could not read this file.'))); reader.readAsDataURL(file);
-          });
-          const payload = {name: file.name, data_url: dataUrl,
-            format: node('terrain-foundation-format').value, active_revision: foundationRevision};
+          const uploader = globalThis.AtlasUploadStream;
+          let payload;
+          if (uploader?.uploadFile && typeof file.slice === 'function' && file.size > 0) {
+            const uploaded = await uploader.uploadFile(file, {
+              fetch: request,
+              purpose: 'terrain_foundation',
+              worldId: foundationWorld,
+              onProgress: info => {
+                if (version === plateReviewVersion) node('terrain-foundation-status').textContent = info.text;
+              },
+            });
+            payload = {name: file.name, upload_id: uploaded.upload_id,
+              format: node('terrain-foundation-format').value, active_revision: foundationRevision};
+          } else {
+            if (file.size > 18 * 1024 * 1024) throw new Error(t('Choose a plate map under 18 MB.'));
+            const dataUrl = await new Promise((resolve, reject) => {
+              const reader = new FileReader(); reader.onload = () => resolve(reader.result);
+              reader.onerror = () => reject(new Error(t('Could not read this file.'))); reader.readAsDataURL(file);
+            });
+            payload = {name: file.name, data_url: dataUrl,
+              format: node('terrain-foundation-format').value, active_revision: foundationRevision};
+          }
           const data = await foundationRequest(foundationWorld, {...payload, action: 'inspect'});
           if (version !== plateReviewVersion) return;
           reviewedPlateMap = payload;

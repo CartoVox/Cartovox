@@ -31,6 +31,11 @@ UPLOAD_ROUTES: tuple[tuple[str, str], ...] = (
 )
 
 
+def is_chunk_upload_path(path: str) -> bool:
+    """True when ``path`` targets the raw-binary chunk upload endpoint."""
+    return path.startswith("/api/uploads/") and path.endswith("/chunk")
+
+
 def match_chunk_upload_id(path: str) -> str | None:
     """Return upload_id if ``path`` is the raw binary chunk endpoint, else None."""
     match = _UPLOAD_CHUNK_RE.fullmatch(path)

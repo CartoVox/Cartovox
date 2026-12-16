@@ -110,7 +110,7 @@
       /* What the map and its inputs are, for telling when the cards stop
          being theirs. The name typed at Build and the review's own working
          flags are not the map. */
-      const SIGNED = Object.freeze(['name', 'data_url', 'interpretation', 'guides', 'drawn',
+      const SIGNED = Object.freeze(['name', 'upload_id', 'data_url', 'interpretation', 'guides', 'drawn',
         'traced', 'mosaic']);
       function signatureOf(body) {
         if (!body) return '';

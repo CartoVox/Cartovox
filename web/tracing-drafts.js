@@ -5,10 +5,10 @@
   if (root) root.AtlasTracingDrafts = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   /* The trace plus the largest picture the importer accepts, base64: the
-     server's own cap (world/import_limits.py TRACING_DRAFT_BYTES). It was
-     96 MB in all while the importer took 256 MB files, so tracing a large
-     map could never be kept as a draft. */
-  const MAX_BYTES = 96 * 1024 * 1024 + 4 * Math.ceil(256 * 1024 * 1024 / 3) + 2 * 1024 * 1024;
+     server's own cap (world/import_limits.py TRACING_DRAFT_BYTES). On-device
+     drafts reference their picture by upload_id; portable draft files stream
+     up to the full 2 GB source allowance. */
+  const MAX_BYTES = 96 * 1024 * 1024 + 4 * Math.ceil(2 * 1024 * 1024 * 1024 / 3) + 2 * 1024 * 1024;
   const MAX_MB = Math.floor(MAX_BYTES / (1024 * 1024));
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
@@ -189,6 +189,20 @@
     function download() {
       const draft = context.getDraft(true);
       if (!draft) return false;
+      const filename = `${String(draft.name || 'map').replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '-')}.cartovox-trace.json`;
+      if (draft.source_upload_id && id && revision > 0) {
+        // Stream the portable draft directly from the server so large pictures
+        // never need to be base64-encoded inside the browser tab's RAM.
+        const url = `/api/tracing-drafts/${encodeURIComponent(id)}/file`;
+        const link = doc.createElement('a');
+        link.href = url;
+        link.download = filename;
+        link.click();
+        keptText = JSON.stringify(current());
+        status('Saved {file}. To continue this trace later, choose Resume tracing on the map import page, then Load draft file.',
+          { file: filename });
+        return true;
+      }
       const blob = new win.Blob([JSON.stringify(draft)], { type: 'application/json' });
       if (blob.size > MAX_BYTES) {
         status('Draft exceeds {limit} MB. The open trace is unchanged; reduce undo history or use a smaller reference image.', { limit: MAX_MB });
@@ -197,7 +211,7 @@
       const url = win.URL.createObjectURL(blob);
       const link = doc.createElement('a');
       link.href = url;
-      link.download = `${String(draft.name || 'map').replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '-')}.cartovox-trace.json`;
+      link.download = filename;
       link.click();
       schedule(() => win.URL.revokeObjectURL(url), 1000);
       keptText = JSON.stringify(current());
@@ -226,9 +240,22 @@
       if (el) el.textContent = t('Loading {name}…', { name: file.name || t('the draft file') });
       try {
         if (file.size > MAX_BYTES) throw new Error(t('Tracing draft files must be smaller than {limit} MB', { limit: MAX_MB }));
-        const parsed = JSON.parse(await file.text());
-        // Validate the complete portable file before changing any live editor state.
-        const { draft } = await api({ action: 'validate', draft: parsed });
+        const uploader = context.uploadStream || win.AtlasUploadStream;
+        let draft;
+        if (uploader?.uploadFile && typeof file.slice === 'function' && file.size > 0) {
+          const uploaded = await uploader.uploadFile(file, {
+            fetch: context.fetch,
+            purpose: 'tracing_draft',
+            onProgress: info => { if (el) el.textContent = info.text; },
+          });
+          const imported = await api({ action: 'import_file', upload_id: uploaded.upload_id });
+          draft = imported.draft;
+        } else {
+          const parsed = JSON.parse(await file.text());
+          // Validate the complete portable file before changing any live editor state.
+          const validated = await api({ action: 'validate', draft: parsed });
+          draft = validated.draft;
+        }
         return await restore({ ...draft, id: uuid(), revision: 0 });
       } catch (error) {
         const el = node('tracing-drafts-message');
