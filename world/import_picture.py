@@ -50,10 +50,10 @@ WHOLE_DECODE_PIXELS = 80_000_000
 # The streamed ceiling: 32768x8192, or 16384x16384. Peak memory is bounded
 # by the band, not the picture (measured in docs/design/im1-tiled-decode.md),
 # so this guards time and disk more than RAM.
-MAX_PICTURE_PIXELS = 268_435_456
+MAX_PICTURE_PIXELS = 32768 * 16384
 # Decoded bytes per band. Big enough that per-band overhead is noise, small
 # enough that a 16K-wide RGBA band stays near 32 MB.
-BAND_BYTES = 32 * 1024 * 1024
+BAND_BYTES = 4 * 1024 * 1024
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _PILLOW_GUARD = threading.Lock()

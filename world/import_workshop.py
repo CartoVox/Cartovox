@@ -32,6 +32,7 @@ import io
 import json
 import math
 import os
+import struct
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
@@ -515,19 +516,31 @@ def read_source(data: bytes, filename: str = "", *,
         from world.crs import CRSError
         from world.terrain_interchange import geotiff_field, geotiff_reference
         try:
-            with Image.open(io.BytesIO(data)) as probe:
+            from PIL import TiffImagePlugin
+            # The tags are read without Pillow's 179-megapixel refusal: a
+            # big picture TIFF goes on to the banded reader below, and only a
+            # georeferenced one is read whole, under the whole-decode cap.
+            with TiffImagePlugin.TiffImageFile(io.BytesIO(data)) as probe:
                 reference = geotiff_reference(probe)
                 if reference:
+                    from .import_picture import (WHOLE_DECODE_PIXELS, PictureTooLarge,
+                                                 too_large_message)
+                    if probe.width * probe.height > WHOLE_DECODE_PIXELS:
+                        raise PictureTooLarge(too_large_message(
+                            probe.width, probe.height, WHOLE_DECODE_PIXELS))
                     field, meta = geotiff_field(probe)
         except CRSError:
             # Georeferenced, but the reprojection could not be made: read as
             # a picture it would be placed nowhere and say nothing.
             raise
-        except ValueError:
+        except ValueError as exc:
+            if type(exc).__name__ == "PictureTooLarge":
+                raise
             # A georeferenced colour image: a picture with coordinates, and
             # the image path below reads pictures.
             reference = None
-        except OSError:
+        except (OSError, SyntaxError, IndexError, TypeError, KeyError, EOFError,
+                struct.error):
             reference = None
         if reference:
             pixel = meta.get("pixel_size") or [0, 0]

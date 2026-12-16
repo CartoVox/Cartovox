@@ -266,14 +266,22 @@ def _header_only_png(width, height):
 
 
 def test_a_decompression_bomb_is_refused_from_its_header():
-    bomb = _header_only_png(20_000, 20_000)   # 400 MP, past the cap
+    bomb = _header_only_png(40_000, 40_000)   # 1.6 gigapixels, past the cap
     with pytest.raises(ip.PictureTooLarge, match="too many pixels"):
         ip.open_picture(bomb)
-    # The cap itself: one row over it is refused, the cap is read.
-    side = 16384
+    # The cap itself is 32768 x 16384: one row more is refused from the
+    # header, before any IDAT is looked for.
+    assert ip.MAX_PICTURE_PIXELS == 32768 * 16384
     with pytest.raises(ip.PictureTooLarge):
-        ip.open_picture(_header_only_png(side, side + 1))
-    assert ip.MAX_PICTURE_PIXELS == side * side
+        ip.open_picture(_header_only_png(32768, 16385))
+    with pytest.raises(OSError, match="truncated"):   # at the cap: read on, and found to end early
+        ip.open_picture(_header_only_png(32768, 16384))
+    # The old whole-decode cap still guards formats read whole.
+    side = 15_000                              # 225 MP BMP: whole-decode formats keep 80 MP
+    info = struct.pack("<IiiHHIIiiII", 40, side, side, 1, 24, 0, 0, 2835, 2835, 0, 0)
+    bmp_bomb = b"BM" + struct.pack("<IHHI", 54 + 64, 0, 0, 54) + info + bytes(64)
+    with pytest.raises(ip.PictureTooLarge):
+        ip.open_picture(bmp_bomb)
 
 
 def test_an_idat_stream_that_inflates_past_the_picture_stops_at_its_last_row():
