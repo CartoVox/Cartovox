@@ -276,13 +276,13 @@ class TradeEngine(Engine):
                                strength=_rounded(links.strength)))
 
 
-def simulate(folder, params, run_seed, *, region=None, resume_digests=(), progress=None, stop=None, checkpoints=(), save=None):
+def simulate(folder, params, run_seed, *, region=None, scope=None, resume_digests=(), progress=None, stop=None, checkpoints=(), save=None):
     """A restart verifies its world, settings and year before continuing."""
     from .trade_checkpoints import capture, restore
     params = RunParams.read(params)
     if len(resume_digests) > params.span:
         raise ValueError("Too many trade years")
-    g = survey(folder, region, stop)
+    g = survey(folder, region, stop, scope)
     pins = load_pins(str(folder))["pins"]
     with measuring(g.sheet), installed_tongues(g.specs):
         engine = TradeEngine(g, run_seed, params, pins)
@@ -301,7 +301,8 @@ def simulate(folder, params, run_seed, *, region=None, resume_digests=(), progre
         engine.run(report, stop)
         result = engine.result()
         result["checkpoints"] = points
-        if region:
+        result["geometry"] = g.geometry
+        if g.frame:
             from .trade_regions import local_sites
             result["local"] = local_sites(g, result)
         result["region"] = list(region) if region else None

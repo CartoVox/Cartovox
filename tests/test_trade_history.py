@@ -179,7 +179,20 @@ def test_region_round_trip_near_date_line_with_local_road(tmp_path, monkeypatch)
     land = np.ones(frame.shape, bool)
     source = MemoryFieldSource(dict(land=land, realm=land.astype(int)*0,
                                     suitability=.8*land, elevation=land*50.), frame)
-    monkeypatch.setattr(survey, "RegionFieldSource", lambda *args: source)
+    class Region(survey.tg.Geometry):
+        kind = "region"
+        world_dir = str(root)
+        def field_names(self, owner_field):
+            return ("land", "realm") if owner_field else ("land",)
+        def bands(self, names, rows, cols, block_rows):
+            for i in range(*rows, block_rows):
+                j = min(rows[1], i+block_rows)
+                yield i, j, source.fields(names, window=(slice(i,j),slice(*cols)))
+        def row_area_km2(self, rows):
+            return np.full(np.shape(rows), frame.cell_km**2)
+    geo = Region()
+    geo.frame, geo.source = frame, source
+    monkeypatch.setattr(survey.tg, "open_geometry", lambda obj, scope: obj if isinstance(obj, Region) else geo)
     points = [[.2, .5], [.8, .5]]
     def people(folder, rid, level, build_missing):
         assert (rid, level, build_missing) == ("delta", "fine", False)
@@ -197,14 +210,15 @@ def test_region_round_trip_near_date_line_with_local_road(tmp_path, monkeypatch)
 
 def test_oversized_globe_refused_before_field_decode(tmp_path, monkeypatch):
     root = modern_world(tmp_path)
-    monkeypatch.setattr(survey.WorldFieldSource, "shapes", lambda self: dict(land=(8192, 16384)))
-    monkeypatch.setattr(survey.WorldFieldSource, "fields", lambda *a, **k: pytest.fail("full read"))
+    survey.admit((8192, 16384))
+    monkeypatch.setattr(survey.tg, "open_geometry", lambda *_: SimpleNamespace(
+        world_dir=str(root), h=8192, w=16385))
     with pytest.raises(ValueError, match="smaller"):
         survey.survey(root)
 
 
 @pytest.mark.skipif(not os.environ.get("CVX_TRADE_BUDGET"), reason="opt-in isolated RSS and wall time")
-@pytest.mark.parametrize("width,seconds,mib", [(512, 10, 256), (4096, 60, 1024)])
+@pytest.mark.parametrize("width,seconds,mib", [(512, 10, 256), (4096, 45, 768), (16384, 180, 1536)])
 def test_saved_grid_budgets(tmp_path, width, seconds, mib):
     root = richer_world(tmp_path)
     height = width//2
@@ -227,7 +241,10 @@ def test_saved_grid_budgets(tmp_path, width, seconds, mib):
             ix = np.ix_(((np.arange(height)+.5)*h/height).astype(int),
                         ((np.arange(width)+.5)*w/width).astype(int))
             with archive.open(name+".npy", "w") as f:
-                np.save(f, values[ix])
+                np.lib.format.write_array_header_1_0(f, dict(
+                    descr=values.dtype.str, fortran_order=False, shape=(height, width)))
+                for start in range(0, height, 64):
+                    f.write(values[ix[0][start:start+64], ix[1]].tobytes())
     script = """
 import json, resource, sys, time
 start = time.monotonic()
@@ -273,3 +290,21 @@ def test_scout_capacity_cannot_build_and_sustained_trade_upgrades_in_place():
         recorded.reinforce(limit, limit, 1, rich, rich, rich)
     assert not trial.mode.any() and not trial.funded.any()
     assert recorded.upgraded[0] and recorded.mode[0] == recorded.recorded[0] == 1
+
+
+@pytest.mark.parametrize("kind", ["sheet", "torus", "disc", "ring"])
+def test_native_geometry_drives_the_engine(tmp_path, kind):
+    from tests import es1_worlds
+    template = tmp_path/"template"
+    if kind == "torus":
+        es1_worlds.sheet(template, torus=True)
+    else:
+        getattr(es1_worlds, kind)(template)
+    root = richer_world(tmp_path)
+    cfg = json.loads((template/"world_config.json").read_text())
+    cfg.update(seed=42)
+    (root/"world_config.json").write_text(json.dumps(cfg))
+    result = simulate(root, PARAMS, 11)
+    assert result["geometry"]["kind"] == kind
+    assert result["geometry"]["digest"]
+    assert result["max_relative_error"] < 1e-9

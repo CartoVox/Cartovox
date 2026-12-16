@@ -1,4 +1,4 @@
-"""Read-only trade survey of a globe or an already settled region."""
+"""Read-only trade survey on the saved map in its native frame."""
 from __future__ import annotations
 
 import hashlib
@@ -10,13 +10,10 @@ import numpy as np
 
 from . import history_ground as hg, history_wild, region_peoples
 from .decision_maps import season_weights_for
-from .disc_worlds import disc_of
-from .field_source import WorldFieldSource, RegionFieldSource
-from .grid_for import is_flat
-from .history_parcels import MAX_HISTORY_CELLS
+from . import trade_geometry as tg, trade_map
 from .manager import saved_world_seed
 from .manifest import read_json
-from .planar_grid import Sheet, measuring
+from .planar_grid import Sheet, measuring, sheet_of
 from .tongues import specs_from_world_dir
 from .trade_exchange import Links
 
@@ -26,8 +23,8 @@ MODES = ("", "road", "sea_lane", "railway")
 
 
 def admit(shape):
-    if (len(shape) != 2 or min(shape) <= 0 or shape[0] > 2048 or shape[1] > 4096
-            or math.prod(shape) > MAX_HISTORY_CELLS):
+    if (len(shape) != 2 or min(shape) <= 0 or max(shape) > 16384
+            or math.prod(shape) > 16384*8192):
         raise ValueError("Choose a smaller built region for trade")
 
 
@@ -96,19 +93,7 @@ def _sample(source, shape, summary, stop, *, regional=False):
     wanted = set(hg.HISTORY_FIELDS).union(*DEPOSITS)
     if regional:
         wanted.add("temp_annual")
-    arrays, native = {}, {}
-    window = (slice(0, h), slice(0, w))
-    for key in sorted(wanted.intersection(source.available())):
-        if stop and stop():
-            raise Stopped("Trade survey cancelled")
-        field = source.fields([key], window=window)[key]
-        if field.shape == shape:
-            arrays[key] = field[rr, cc]
-            if key in ("land", "lake", "realm"):
-                native[key] = field
-        del field
-    if not {"land", "realm"} <= arrays.keys():
-        raise ValueError("Trade needs saved realms")
+    arrays, native = trade_map.sample(source, wanted, rr, cc, stop)
     return arrays, native, rr, cc
 
 
@@ -126,14 +111,11 @@ def _resources(arrays, g):
     return np.asarray(out)
 
 
-def _corridors(g, native, wraps):
+def _corridors(g, native, graph):
     """New corridors must stay on dry ground or cross one continuous sea."""
     lon, lat = g.seed_lonlat
-    land = native["land"].astype(bool, copy=False)
-    lake = np.asarray(native.get("lake", False), bool)
-    dry = land & ~lake
-    sea = ~land & ~lake
-    h, w = land.shape
+    geo = native.geo
+    h, w = geo.h, geo.w
     x, y = (lon+180)*w/360, (90-lat)*h/180
     recorded = {}
     for route in g.recorded_routes:
@@ -144,45 +126,55 @@ def _corridors(g, native, wraps):
 
     def trace(a, b):
         dx, dy = x[b]-x[a], y[b]-y[a]
-        if wraps:
+        if geo.wraps_y:
+            dy = (dy+h/2) % h-h/2
+        if geo.wraps_x:
             dx = (dx+w/2) % w-w/2
         t = np.linspace(0, 1, 1+math.ceil(2*max(abs(dx), abs(dy))))
-        return (y[a]+t*dy).astype(int), (x[a]+t*dx).astype(int) % w
+        return (y[a]+t*dy).astype(int) % h, (x[a]+t*dx).astype(int) % w
 
     pairs = set(recorded)
-    for a, b in sorted(g.edge_cells):
+    for a, b in sorted(trade_map.contacts(g, graph)):
+        if (a, b) in recorded:
+            continue
         path = trace(a, b)
-        ids = native["realm"][path]
-        if dry[path].all() and ((ids == ids[0]) | (ids == ids[-1])).all():
-            pairs.add((a, b))
+        if native.at("land", *path).all() and not native.at("lake", *path).any():
+            if native.verified([(y[i]-.5, x[i]-.5) for i in (a, b)], "land"):
+                pairs.add((a, b))
     water = {pair for pair, mode in recorded.items() if mode == 2}
     ports = np.flatnonzero(g.port)
     for a in ports:
-        distance = hg.gc_km(lat[a], lon[a], lat[ports], lon[ports], g.radius_km)
+        distance = geo.distance_km(y[a]-.5, x[a]-.5, y[ports]-.5, x[ports]-.5)
         for b in ports[np.argsort(distance, kind="stable")[1:7]]:
             pair = min(a, b), max(a, b)
             if a == b or pair in pairs:
                 continue
             path = trace(a, b)
-            wet = np.flatnonzero(sea[path])
+            wet = np.flatnonzero(~native.at("land", *path))
             if (wet.size and wet[0] <= 6 and wet[-1] >= len(path[0])-7
-                    and wet.size == wet[-1]-wet[0]+1 and (dry[path] | sea[path]).all()):
+                    and wet.size == wet[-1]-wet[0]+1 and not native.at("lake", *path).any()
+                    and native.verified([(path[0][i], path[1][i]) for i in (wet[0], wet[-1])], "water")
+                    and native.verified([(y[i]-.5, x[i]-.5) for i in (a, b)], "any")):
                 pairs.add(pair)
                 water.add(pair)
     pairs = sorted(pairs)
     a, b = np.asarray(pairs, int).reshape(-1, 2).T
-    km = hg.gc_km(lat[a], lon[a], lat[b], lon[b], g.radius_km)
+    km = geo.distance_km(y[a]-.5, x[a]-.5, y[b]-.5, x[b]-.5)
     grade = np.abs(g.elevation[a]-g.elevation[b])/(1000*np.maximum(km, 1))
     return Links(pairs, km, np.array([recorded.get(p, 0) for p in pairs], int),
                  np.array([p in water for p in pairs], bool), grade, g.river[a] | g.river[b])
 
 
-def survey(folder, region=None, stop=None):
-    folder = str(folder)
-    if is_flat(folder) or disc_of(folder):
-        raise ValueError("Not yet available for this world shape")
-    source = WorldFieldSource(folder)
-    frame = sheet = None
+def survey(folder, region=None, stop=None, scope=None):
+    scope = dict(scope or {})
+    if region:
+        scope.update(region=region[0], level=region[1])
+    geo = tg.open_geometry(str(folder), scope)
+    folder = geo.world_dir
+    frame = None
+    sheet = sheet_of(folder)
+    shape = (geo.h, geo.w)
+    admit(shape)
     keys = {}
     summary = read_json(str(Path(folder)/"world_summary.json"), {})
     lore = read_json(str(Path(folder)/"world_lore.json"), {})
@@ -190,19 +182,22 @@ def survey(folder, region=None, stop=None):
     seed = saved_world_seed(folder)
     if seed is None:
         seed = planet["seed"]
-    if region:
-        rid, level = region
-        source = RegionFieldSource(source, rid, level)
-        frame = source.frame
-        shape = frame.shape
-        admit(shape)
+    if geo.kind in ("region", "continent"):
+        frame = geo.frame
         sheet = Sheet(frame.w*frame.cell_km, frame.h*frame.cell_km)
-        keys, routes = _local(frame, summary, region_peoples.read(folder, rid, level, build_missing=False))
+        if region:
+            people = region_peoples.read(folder, *region, build_missing=False)
+        else:
+            from .trade_regions import continent_people
+            people = continent_people(folder, scope["continent"], frame)
+        keys, routes = _local(frame, summary, people)
     else:
-        shape = source.shapes().get("land", ())
-        admit(shape)
         routes = hg.history_routes(folder, summary=summary, shape=shape, radius_km=planet["radius_km"])
-    arrays, native, rr, cc = _sample(source, shape, summary, stop, regional=bool(region))
+    if stop and stop():
+        from .history_engine import Stopped
+        raise Stopped("Trade survey cancelled")
+    graph = trade_map.graph_for(geo, scope, tg.world_sites(folder))
+    arrays, native, rr, cc = _sample(geo, shape, summary, stop, regional=bool(frame))
     world = dict(seed=seed, summary=summary, lore=lore, arrays=arrays,
                  routes=sorted(routes, key=lambda row: json.dumps(row, sort_keys=True)),
                  growing_season_weights=season_weights_for(folder).tolist(),
@@ -228,9 +223,10 @@ def survey(folder, region=None, stop=None):
             g.site_fields = {key: arrays[key][ij] for key in
                              ("elevation", "temp_annual", "precip_annual", "suitability") if key in arrays}
         g.deposits = _resources(arrays, g)
-        g.links = _corridors(g, native, frame is None)
+        g.links = _corridors(g, native, graph)
+        g.geometry = dict(kind=geo.kind, scope=scope, digest=graph.digest)
     digest = hashlib.sha256(g.fingerprint.encode())
-    digest.update(json.dumps([region, shape, keys], sort_keys=True).encode())
+    digest.update(json.dumps([g.geometry, shape, keys], sort_keys=True).encode())
     for a in (g.deposits, *g.seed_lonlat, g.links.a, g.links.b, g.links.km, g.links.recorded):
         digest.update(a.tobytes())
     g.fingerprint = digest.hexdigest()

@@ -47,6 +47,8 @@ def project(run, edits):
     frame = LAEAFrame(**local["frame"])
     for edit in edits:
         edit.update(domain="region", trade_region=run["region"], trade_frame=local["frame"])
+        if not run["region"]:
+            edit.update(domain="continent", trade_continent=run["geometry"]["scope"]["continent"])
         xy = []
         for lon, lat in edit.get("points", [[edit["lon"], edit["lat"]]]):
             u, v = frame.fractions(lat, lon)
@@ -169,3 +171,45 @@ def _apply(record, edits, frame):
                            "population_by_class": ranges, "connected": connected}}
     result["labels"] = _labels(result)
     return result
+
+
+def continent_edits(folder, number, frame):
+    from .freshness import stat_stamp
+    path = os.path.join(folder, "overrides.json")
+    stamp = stat_stamp(path)
+    if len(stamp) == 1:
+        return ()
+    return tuple(op for op in _edits(path, stamp) if op.get("trade_continent") == number
+                 and op.get("trade_frame") == frame_key(frame))
+
+
+def continent_towns(folder, number, frame):
+    for op in continent_edits(folder, number, frame):
+        if op["action"] == "add":
+            at, = op["local_path"]
+            yield dict(id=op["id"], name=op["author_name"], at=at, lon=op["lon"], lat=op["lat"],
+                       cell=[int(at[1]*frame.h), int(at[0]*frame.w)], port=op["site"]["port"],
+                       size=op["site"]["population"]/1e6, category="settlements", realm=None,
+                       actions=["plan_settlement", "write_scene"], **{"class": "town"})
+
+
+def continent_routes(folder, number, record):
+    from .continents import map_frame
+    if not os.path.isfile(os.path.join(folder, "overrides.json")):
+        return record
+    frame = map_frame(folder, number).frame
+    extra = []
+    for op in continent_edits(folder, number, frame):
+        if op["action"] == "draw":
+            kind = op["feature_type"]
+            extra.append(dict(id=op["id"], category=kind+"s", kind=kind, name=op["feature_name"],
+                              piece=0, rank=op.get("road_class", "spur"), endpoints=op["ends"],
+                              path=op["local_path"]))
+    return {**record, "routes": record["routes"]+extra} if extra else record
+
+
+def continent_people(folder, number, frame):
+    from .continent_peoples import read
+    record = read(folder, number, build_missing=False) or {}
+    return dict(places=list(continent_towns(folder, number, frame)),
+                roads=[dict(row, kind=row["category"].removesuffix("s")) for row in record.get("routes", [])])

@@ -768,11 +768,12 @@ def read(world_dir: str, number: int, *, build_missing: bool = True) -> Optional
     places = (record.get("generation") or {}).get("places") or {}
     if not places.get("record_digest"):
         return None
+    from .trade_regions import continent_routes
     cache_key = (world_dir, int(number), places["record_digest"])
     with _LOCK:
         if cache_key in _CACHE:
             _CACHE.move_to_end(cache_key)
-            return _CACHE[cache_key]
+            return continent_routes(world_dir, number, _CACHE[cache_key])
     body = read_json(record_path(world_dir, number), None)
     if not isinstance(body, Mapping) or body.get("algorithm") != PLACES_ALGORITHM:
         return None
@@ -780,7 +781,7 @@ def read(world_dir: str, number: int, *, build_missing: bool = True) -> Optional
         _CACHE[cache_key] = dict(body)
         while len(_CACHE) > _KEPT:
             _CACHE.popitem(last=False)
-    return dict(body)
+    return continent_routes(world_dir, number, dict(body))
 
 
 def labels(world_dir: str, number: int, record: Mapping[str, Any]) -> Optional[Dict[str, np.ndarray]]:

@@ -127,6 +127,9 @@ def _settle_places(world_dir: str, cat: Dict[str, Any], overlay: Mapping[str, An
     marks = map_marks(world_dir)
     places = [at_city(place, marks.get(place["id"]), sheet["frame"])
               for place in world_places(world_dir, sheet, summary=cat["summary"], overlay=overlay)]
+    from .trade_regions import continent_towns
+    for town in continent_towns(world_dir, cat["number"], sheet["frame"]):
+        places.append(dict(town, rank=len(places)+1))
     width = shape[1]
     cat.update({"places": places, "places_by_id": {p["id"]: p for p in places},
                 "place_cells": np.array([p["cell"][0] * width + p["cell"][1] for p in places], dtype=np.int64),

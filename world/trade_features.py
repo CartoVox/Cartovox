@@ -66,7 +66,7 @@ def feature_operations(run):
             raise ValueError("Invalid trade course")
     if len({op["id"] for op in operations}) != len(operations):
         raise ValueError("Duplicate trade feature")
-    if run.get("region"):
+    if run.get("region") or run.get("local"):
         from .trade_regions import project
         project(run, operations)
     return operations
