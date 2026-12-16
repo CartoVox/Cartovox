@@ -985,14 +985,6 @@ def patch_presentation(_world_id: str, world_dir: str, body: Body,
 def patch_trade_preview(_world_id: str, world_dir: str, body: Body,
                         _params: Mapping[str, str]) -> JsonResponse:
     from world.trade_preview import discard
-    if body.get("action") in ("file", "add_to_region"):
-        from world.trade_features import add_to_region, file_in_chronicle
-        try:
-            if body["action"] == "add_to_region":
-                return JsonResponse(add_to_region(world_dir, body.get("run_id")))
-            return JsonResponse(file_in_chronicle(world_dir, body.get("run_id"), body.get("title")))
-        except (KeyError, TypeError, ValueError, OSError) as exc:
-            return JsonResponse(error_body(exc), 409)
     if body.get("action") == "discard" and discard(world_dir, body.get("run_id")):
         return JsonResponse({"discarded": True})
     return JsonResponse(error_body(Text("Check the trade settings.")), 409)

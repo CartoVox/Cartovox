@@ -23,7 +23,7 @@ def test_trade_preview_scrubs_the_main_map_and_discards(history_page, viewport):
     page.locator("#trade-run").click()
     expect(page.locator("#trade-status")).not_to_contain_text("Growing trade", timeout=30000)
     expect(page.locator("#trade-status")).to_have_text("Trade preview ready")
-    expect(page.locator("#trade-key span")).to_have_count(13)
+    expect(page.locator("#trade-key span")).to_have_count(14)
     expect(page.locator("#chronicle-map-overlay .trade-layer")).to_have_attribute("data-year", "99")
     page.locator("#trade-year").press("Home")
     expect(page.locator("#chronicle-map-overlay .trade-layer")).to_have_attribute("data-year", "0")
@@ -61,7 +61,8 @@ def test_trade_shortcut_uses_the_point_and_localised_controls(history_page, view
 
 
 @pytest.mark.viewports("desktop", reason="one real rebuild with saved names, routes and a Chronicle entry")
-def test_trade_rebuild_and_filing_are_independent(atlas_page):
+@pytest.mark.parametrize("shape", ["globe", "flat", "region"])
+def test_accept_trade_and_undo_together(atlas_page, shape, monkeypatch):
     from dataclasses import replace
     from conftest import _remove_fixture_tree
     from e2e.prebuilt import build_world
@@ -75,39 +76,117 @@ def test_trade_rebuild_and_filing_are_independent(atlas_page):
     if root.exists():
         _remove_fixture_tree(root)
     try:
-        with worker_limit(1):
-            build_world(replace(CONFIG, seed=11, width=180, height=90, out_dir=str(root),
-                                moisture_iterations=20, current_iterations=40, erosion_passes=1,
-                                n_cradles=6, n_secondary=10, n_towns=25),
-                        atlas_enabled=False, prepare_deferred_atlas=False)
+        if shape == "flat":
+            from world.flat_world import build
+            build(replace(CONFIG, seed=11, width=180, height=90, out_dir=str(root),
+                          flat_width_km=6000, flat_height_km=3000, world_shape="flat"))
+        else:
+            with worker_limit(1):
+                build_world(replace(CONFIG, seed=11, width=180, height=90, out_dir=str(root),
+                                    moisture_iterations=20, current_iterations=40, erosion_passes=1,
+                                    n_cradles=6, n_secondary=10, n_towns=25),
+                            atlas_enabled=False, prepare_deferred_atlas=False)
+        if shape == "region":
+            from world import region_maps, region_generation, region_peoples
+            monkeypatch.setattr(region_maps, "DETAIL_LEVELS", {"standard": 200, "high": 400, "ultra": 800})
+            seat = read_json(str(root/"world_summary.json"), {})["cradles"][0]
+            region = region_maps.create_region(str(root), dict(kind="centre", lat=seat["lat"],
+                         lon=seat["lon"], width=450, height=400), "Trade coast")["id"]
+            region_generation.generate(str(root), region, "standard", workers=1)
+            region_peoples.build(str(root), region, "standard")
         ensure_manifest(str(root), world_id=WORLD_ID, seed=11, name="Living History World",
                         project_status="completed")
         record_revision(str(root), kind="generate", label="Trade fixture",
                         resolved_config=read_json(str(root/"world_config.json"), {}))
         rebuild_index()
         atlas_page.reload()
-        page = _open_chronicle(atlas_page)
+        if shape == "region":
+            page = atlas_page.page
+            page.get_by_role("button", name="Open Living History World", exact=True).click()
+            atlas_page.wait_for_map_ready()
+            assert page.evaluate("r => AtlasContinentMaps.instance.openRegion(r, 'standard')", region)
+            page.wait_for_function("document.getElementById('continent-stage').getAttribute('aria-busy') === 'false'")
+            page.locator("#continent-canvas").focus()
+            page.keyboard.press("Shift+F10")
+            page.get_by_role("menuitem", name="Grow trade from here").click()
+            expect(page.locator("#trade-scope")).to_contain_text("Region")
+        else:
+            page = _open_chronicle(atlas_page)
         page.locator("#chronicle-history-span").fill("100")
-        page.locator("#trade-panel summary").click()
+        if shape != "region":
+            page.locator("#trade-panel summary").click()
         page.locator("#trade-seed").fill("17")
         page.locator("#trade-run").click()
         expect(page.locator("#trade-apply")).to_be_visible(timeout=60000)
         page.locator("#trade-apply").click()
         page.locator("#text-input-submit").click()
-        expect(page.locator("#trade-file")).to_be_visible(timeout=240000)
+        expect(page.locator("#trade-status")).not_to_contain_text("Saving", timeout=240000)
+        expect(page.locator("#trade-status")).to_have_text("Filed in Chronicle")
         archive = root/"history"/"trade"
-        assert not list(archive.glob("*.json"))
-        edits = read_json(str(root/"overrides.json"), {})["feature_removals"]
-        towns = {op["author_name"] for op in edits if op.get("trade_town")}
-        assert towns and any(op.get("action") == "draw" for op in edits)
-        names = {row["name"] for row in build_gazetteer_index(str(root), write_cache=False)["entries"]}
-        assert towns <= names
-        page.locator("#trade-file").click()
-        expect(page.locator("#trade-status")).to_have_text("Filed in Chronicle", timeout=15000)
         record, = archive.glob("*.json")
+        saved = read_json(str(record), {})
+        assert saved["geometry"]["kind"] == {"flat": "sheet"}.get(shape, shape)
+        edits = read_json(str(root/"overrides.json"), {}).get("feature_removals", [])
+        towns = {op["author_name"] for op in edits if op.get("trade_town")}
+        if shape == "globe":
+            assert 0 < len(towns) < 45 and 0 < sum(op["action"] == "draw" for op in edits) < 60
+            names = {row["name"] for row in build_gazetteer_index(str(root), write_cache=False)["entries"]}
+            assert towns <= names
+        elif shape == "flat":
+            assert edits
+        else:
+            assert saved["region"] == [region, "standard"]
+            assert all(op["domain"] == "region" for op in edits)
         event_id = "trade_"+record.stem
         assert any(event.get("source_event_id") == event_id
                    for era in read_json(str(root/"historical_map.json"), {})["eras"] for event in era["events"])
+        atlas_page.open_chronicle_context("read")
+        page.locator("#chronicle-undo").click()
+        expect(page.locator("#chronicle-redo")).to_be_enabled(timeout=30000)
+        assert not record.exists()
+        assert not read_json(str(root/"overrides.json"), {}).get("feature_removals")
+        page.locator("#chronicle-redo").click()
+        expect(page.locator("#chronicle-undo")).to_be_enabled(timeout=30000)
+        assert record.exists()
+        assert edits == read_json(str(root/"overrides.json"), {}).get("feature_removals", [])
     finally:
+        from world import trade_preview
+        trade_preview._slot(root).unlink(missing_ok=True)
         _remove_fixture_tree(root)
         rebuild_index()
+
+
+@pytest.mark.viewports("desktop", reason="the live job exclusion applies to the world across all windows")
+def test_accept_refuses_while_another_job_is_running(history_page):
+    import threading
+    from world.jobs import JobLaunch, LIGHT_MEMORY, REGISTRY
+    page = _open_chronicle(history_page)
+    page.locator("#trade-panel summary").click()
+    page.locator("#trade-run").click()
+    apply = page.locator("#trade-apply")
+    expect(apply).to_be_visible(timeout=60000)
+    url = f"/api/worlds/{WORLD_ID}/history/"
+    run_id = page.request.get(url+"trade").json()["preview"]["run_id"]
+    gate, started, done = threading.Event(), threading.Event(), threading.Event()
+
+    def wait(handle):
+        started.set()
+        gate.wait(45)
+        handle.complete("Ready")
+        done.set()
+
+    REGISTRY.launch(JobLaunch(world_id=WORLD_ID, seed=11, preset="balanced", runner=wait,
+                              first_line="Refining", first_step="Refining", memory_class=LIGHT_MEMORY))
+    try:
+        assert started.wait(5)
+        apply.click()
+        page.locator("#text-input-submit").click()
+        reason = "Wait for this world's current job to finish before accepting trade."
+        expect(page.locator("#trade-status")).to_have_text(reason)
+        reply = page.request.post(url+"run", data={"mode": "trade_apply", "run_id": run_id})
+        assert reply.status == 409 and reply.json()["error"] == reason
+        assert page.request.get(url+"trade").json()["preview"]["run_id"] == run_id
+    finally:
+        gate.set()
+        assert done.wait(5)
+    page.locator("#trade-discard").click()

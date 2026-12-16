@@ -9,7 +9,7 @@
     processing: ['Processing town', '#21785f'], market_hub: ['Market hub', '#ae7112'],
     waystation: ['Waystation', '#586f32'],
   };
-  const routes = ['', '#903d20', '#006a9b', '#24222d'];
+  const routes = ['', '#903d20', '#006a9b', '#24222d', '#007875'];
   const t = (key, values) => root.AtlasInterfaceLanguage?.t(key, values) ?? key;
   const local = () => root.AtlasContinentMaps?.instance;
 
@@ -33,7 +33,7 @@
     const panel = get('panel');
     if (!panel) return null;
     const field = key => doc.getElementById('chronicle-history-' + key);
-    let run, frame, world, focus, region, overlay, bar, token = 0, running = false;
+    let run, frame, world, focus, region, continent, overlay, bar, token = 0, running = false;
     let lastMapFrame, animation, applying = false;
     const current = ticket => token === ticket && world === state.activeWorldId;
     const active = () => world === state.activeWorldId && Boolean(frame && panel.open);
@@ -42,14 +42,14 @@
     const setBusy = value => {
       running = value;
       get('stop').hidden = !value || applying;
-      for (const control of ['apply', 'file', 'discard']) get(control).disabled = value;
+      for (const control of ['apply', 'discard']) get(control).disabled = value;
       get('run').disabled = value || Boolean(run);
       get('seed').disabled = value || Boolean(run);
     };
     async function json(path, method, body) {
       const reply = await fetch(path, method ? {method, headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(body)} : {cache: 'no-store'});
-      if (!reply.ok) throw new Error(String(reply.status));
+      if (!reply.ok) throw new Error((await reply.json()).error || String(reply.status));
       return reply.json();
     }
 
@@ -69,12 +69,12 @@
       frame.modes.forEach((mode, i) => {
         if (!mode) return;
         const [a, b, old] = run.edges[i];
-        const line = [run.points[a], run.points[b]];
-        const segments = onMap && run.region ? [line.map(p => project(...p))] : annotations.segments(line, project);
+        const line = run.courses?.[i]?.points || [run.points[a], run.points[b]];
+        const segments = onMap && run.local ? [line.map(p => project(...p))] : annotations.segments(line, project);
         for (const segment of segments) {
           if (segment.length < 2 || segment.some(p => !p || !Number.isFinite(p.x+p.y))) continue;
           const d = 'M' + segment.map(p => p.x + ',' + p.y).join('L');
-          parts.push(`<path d="${d}" stroke="${routes[mode]}" stroke-width="${old ? 1 : 1.7}" stroke-dasharray="${mode === 2 ? '5 3' : mode === 3 ? '2 1' : 'none'}"/>`);
+          parts.push(`<path d="${d}" stroke="${routes[mode]}" stroke-width="${run.upgrades.includes(i) ? 2.5 : old ? 1 : 1.7}" stroke-dasharray="${mode === 4 ? '1 3' : mode === 2 ? '5 3' : mode === 3 ? '2 1' : 'none'}"/>`);
         }
       });
       for (const town of frame.towns) {
@@ -99,7 +99,8 @@
       const box = overlay.getBoundingClientRect();
       if (!box.width || !box.height) return;
       const here = local()?.current();
-      if (run.region ? here?.region !== run.region[0] || here.level !== run.region[1] : here) {
+      if (run.region ? here?.region !== run.region[0] || here.level !== run.region[1]
+        : continent ? here?.number !== continent : here) {
         closeMap();
         return;
       }
@@ -166,7 +167,7 @@
       state.tradeMapPaint = paintMap;
       // The closer map owns its camera. Reproject when it pans or zooms,
       // including inertial movement after the pointer has been released.
-      if (run.region) {
+      if (run.local) {
         const follow = () => {
           if (!overlay) return;
           const camera = JSON.stringify(local()?.camera());
@@ -178,35 +179,50 @@
       setYear(frame.year, false);
       year.focus();
     }
-    function applyAdvice() {
-      return run.region
-        ? 'Add the final towns and routes to this region only. File the run separately.'
-        : 'Rebuild with the final towns and routes. File the run separately.';
+    function review(rows) {
+      const titles = {road: 'Road', railway: 'Railway', sea_lane: 'Sea lane',
+        river_service: 'River service', settlement: 'Town', upgrade: 'Road upgrades'};
+      const groups = new Map();
+      for (const row of rows) {
+        const key = row.action === 'upgrade' ? 'upgrade' : row.kind;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(row);
+      }
+      const blocks = [];
+      for (const [key, items] of groups) {
+        const group = doc.createElement('details');
+        const summary = doc.createElement('summary');
+        summary.textContent = t(kinds[key]?.[0] || titles[key]) + ' (' + items.length + ')';
+        const list = doc.createElement('ol');
+        for (const item of items) {
+          const entry = doc.createElement('li');
+          entry.textContent = item.name || item.points.map(p => p.map(n => n.toFixed(2)+'°').join(', ')).join(' → ');
+          list.append(entry);
+        }
+        group.append(summary, list);
+        blocks.push(group);
+      }
+      get('review').replaceChildren(...blocks);
     }
-    function install(result, next) {
+    function install(result) {
       run = result;
       frame = null;
       setBusy(false);
       get('result').hidden = !run;
       if (!run) { closeMap(); redraw(); return; }
-      get('apply').hidden = next !== 'apply';
-      get('file').hidden = next !== 'file';
-      const advice = {
-        apply: applyAdvice(),
-        file: 'Chronicle undo removes the entry. Manage towns and routes in Applied edits.',
-        changed: 'The world changed. Discard this preview and try again.',
-        incomplete: 'Some edits could not be built. Review Applied edits before continuing.',
-      };
-      get('advice').textContent = t(advice[next]);
-      get('discard').textContent = t(next === 'file' || next === 'incomplete' ? 'Close preview' : 'Discard preview');
+      get('apply').hidden = run.stale;
+      get('advice').textContent = run.stale ? t('The world changed. Discard this preview and try again.')
+        : t('Save trade and its Chronicle entry together. One Chronicle undo removes both.');
+      review(run.review);
       const slider = get('year');
       slider.min = String(run.params.start_year);
       slider.max = String(run.params.start_year+run.params.span-1);
       get('seed').value = run.run_seed;
       focus ||= run.focus;
       region = run.region;
+      continent = run.geometry.scope.continent;
       get('key').replaceChildren(...[...Object.values(kinds), ['Roads', routes[1]],
-        ['Sea lanes', routes[2]], ['Railways', routes[3]], ['Resource wear', '#bd6226']].map(([name, color]) => {
+        ['Sea lanes', routes[2]], ['Railways', routes[3]], ['River services', routes[4]], ['Resource wear', '#bd6226']].map(([name, color]) => {
         const item = doc.createElement('span');
         item.style.setProperty('--trade-dot', color);
         item.textContent = t(name);
@@ -217,7 +233,7 @@
     async function load(ticket) {
       try {
         const data = await json(url('trade'));
-        if (current(ticket)) install(data.preview, data.next);
+        if (current(ticket)) install(data.preview);
       } catch {
         if (current(ticket)) { setBusy(false); status(t('Trade preview failed')); }
       }
@@ -227,7 +243,7 @@
       if (world !== state.activeWorldId) {
         token++;
         world = state.activeWorldId;
-        focus = region = run = frame = null;
+        focus = region = continent = run = frame = null;
         get('result').hidden = true;
         closeMap();
         setBusy(false);
@@ -237,16 +253,19 @@
         state.tradeFocus = null;
         focus = target.point;
         region = target.region;
+        continent = target.continent;
         panel.open = true;
         get('run').scrollIntoView({block: 'nearest'});
         if (run) setYear(frame.year);
       }
       const here = local()?.current();
-      const blocked = state.activeWorldData?.flat_world || state.activeWorldData?.region_world?.disc || here?.disc || (here && !here.region);
-      if (!focus && !run) region = here?.region ? [here.region, here.level] : null;
-      get('scope').textContent = blocked ? t('Not yet available for this world shape')
-        : [region ? t('Region') : t('World map'), focus?.map(x => x.toFixed(2)+'°').join(', ')].filter(Boolean).join(' · ');
-      if (!world || blocked) { get('run').disabled = true; return; }
+      if (!focus && !run) {
+        region = here?.region ? [here.region, here.level] : null;
+        continent = here && !region ? here.number : null;
+      }
+      get('scope').textContent = [region ? t('Region') : continent ? t('Continent') : t('World map'),
+        focus?.map(x => x.toFixed(2)+'°').join(', ')].filter(Boolean).join(' · ');
+      if (!world) { get('run').disabled = true; return; }
       setBusy(running);
       if (!running && panel.open && !run) load(++token);
     }
@@ -255,9 +274,9 @@
       if (apply) {
         const preview = run;
         const ok = await requestConfirmation({
-          title: t('Add the towns and roads'),
-          description: t(applyAdvice()),
-          confirmLabel: t('Add the towns and roads'),
+          title: t('Accept trade'),
+          description: get('advice').textContent,
+          confirmLabel: t('Accept trade'),
         });
         if (!ok || preview !== run || running || world !== state.activeWorldId) return;
       }
@@ -266,41 +285,48 @@
       if (!seed.value || !seed.checkValidity()) { status(t('Check the trade settings.')); return; }
       const ticket = ++token;
       setBusy(true);
-      const message = apply ? t(run.region ? 'Saving…' : 'Rebuilding saved world…') : t('Growing trade…');
+      const message = apply ? t('Saving…') : t('Growing trade…');
       status(message);
       try {
-        if (apply && run.region) {
-          await json(url('trade'), 'PATCH', {action: 'add_to_region', run_id: run.run_id});
-          if (current(ticket)) {
-            status(t('Saved'));
-            await load(ticket);
+        if (apply) {
+          const job = await json('/api/generate/status?world_id='+encodeURIComponent(world)+'&since=0');
+          if (!current(ticket)) return;
+          if (['queued', 'running'].includes(job.status)) {
+            status(t("Wait for this world's current job to finish before accepting trade."));
+            return;
           }
-          return;
         }
         await json(url('run'), 'POST', apply ? {mode: 'trade_apply', run_id: run.run_id} : {mode: 'trade', span: Number(field('span').value),
           start_year: Number(field('start').value), tempo: field('tempo').value,
-          run_seed: Number(seed.value), focus, region});
+          run_seed: Number(seed.value), focus, region, continent});
         while (current(ticket)) {
           await new Promise(resolve => root.setTimeout(resolve, 400));
           if (!current(ticket)) return;
           const job = await json('/api/generate/status?world_id='+encodeURIComponent(world)+'&since=0');
           if (!current(ticket)) return;
-          if (job.kind !== (apply ? 'resimulate' : 'trade_history')) throw new Error();
+          if (job.kind !== (apply ? 'trade_accept' : 'trade_history')) throw new Error();
           if (['queued', 'running'].includes(job.status)) {
             status(message+' '+Number(job.progress || 0)+'%');
             continue;
           }
           if (job.status === 'completed') {
-            status(t(apply ? 'Rebuild complete' : 'Trade preview ready'));
-            await load(ticket);
-            if (current(ticket)) get('year').focus();
+            if (apply) {
+              install(null);
+              status(t('Filed in Chronicle'));
+              await filed();
+            } else {
+              status(t('Trade preview ready'));
+              await load(ticket);
+              if (current(ticket)) get('year').focus();
+            }
           } else if (job.status === 'cancelled') status(t('Trade preview stopped'));
+          else if (apply) status(t("Could not file the run. Check the current world and branch."));
           else status(job.error === 'Choose a smaller built region for trade'
             ? t('Choose a smaller built region for trade') : t('Trade preview failed'));
           break;
         }
-      } catch {
-        if (current(ticket)) status(t('Trade preview failed'));
+      } catch (error) {
+        if (current(ticket)) status(apply ? error.message : t('Trade preview failed'));
       } finally { if (current(ticket)) setBusy(false); }
     }
 
@@ -312,23 +338,6 @@
     listen(get('map'), 'click', showMap);
     listen(get('run'), 'click', () => start());
     listen(get('apply'), 'click', () => start(true));
-    listen(get('file'), 'click', async () => {
-      if (running || !run || world !== state.activeWorldId) return;
-      const ticket = ++token;
-      applying = true;
-      setBusy(true);
-      try {
-        await json(url('trade'), 'PATCH', {action: 'file', run_id: run.run_id, title: t('Trade & empire growth')});
-        if (!current(ticket)) return;
-        install(null);
-        status(t('Filed in Chronicle'));
-        await filed();
-      } catch {
-        if (current(ticket)) status(t('Could not file the run. Check the current world and branch.'));
-      } finally {
-        if (current(ticket)) setBusy(false);
-      }
-    });
     listen(get('stop'), 'click', async () => {
       if (!running || world !== state.activeWorldId) return;
       try {

@@ -609,9 +609,16 @@ def get_living_history(_world_id: str, world_dir: str, _query: Query,
 def get_trade_preview(_world_id: str, world_dir: str, _query: Query,
                       _params: Mapping[str, str]) -> JsonResponse:
     from world.trade_preview import load
-    from world.trade_features import state
+    from world.trade_features import feature_operations
     result = load(world_dir)
-    return JsonResponse({"preview": result, "next": state(world_dir, result) if result else None})
+    if result:
+        result["review"] = [{"kind": op.get("trade_role") or op["feature_type"],
+                             "name": op.get("feature_name"), "points": op.get("points", []), "action": op["action"]}
+                            for op in feature_operations(result)]
+        for field in ("labels", "checkpoints", "events", "history_towns", "roads", "realms"):
+            result.pop(field, None)
+    return JsonResponse({"preview": result})
+
 
 
 def get_living_history_eras(_world_id: str, world_dir: str, _query: Query,

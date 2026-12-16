@@ -3059,7 +3059,6 @@
     "id:tracing-drafts-close": "button",
     "id:trade-apply": "button",
     "id:trade-discard": "button",
-    "id:trade-file": "button",
     "id:trade-map": "button",
     "id:trade-run": "button",
     "id:trade-seed": "input",

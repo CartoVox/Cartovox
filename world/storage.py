@@ -96,7 +96,7 @@ AUTHORED_FILES = frozenset({
 # a closer map's art direction, painting and artwork (world/closer_sheet.py).
 AUTHORED_DIRS = frozenset({"tester_reports", "writing", "map_documents", "history_states", ".sync-preserved",
                            "cities", "render_sheets", "story_canvas_images", "token_portraits"})
-AUTHORED_PREFIXES = ("codex/",)
+AUTHORED_PREFIXES = ("codex/", "history/trade/", "history_chronicle_ids_trade_")
 EXPORT_FILES = frozenset({
     "realm_handbooks.zip", "vectors_bundle.zip", "scientific_data.zip",
 })

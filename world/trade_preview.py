@@ -30,7 +30,7 @@ def _slot(folder):
     return Path(_session.name)/(hashlib.sha256(str(Path(folder).resolve()).encode()).hexdigest()+".json")
 
 
-def _stamp(folder, region=None):
+def _stamp(folder, region=None, scope=None):
     digest = hashlib.sha256()
     inputs = [*HISTORY_INPUT_FILES, PINS_FILE, "overrides.json"]
     if region:
@@ -39,6 +39,9 @@ def _stamp(folder, region=None):
         from .region_maps import spec_path
         inputs.extend([spec_path(str(folder), region[0]), build_path(str(folder), *region),
                        peoples_path(str(folder), *region)])
+    if scope and scope.get("continent"):
+        from .continents import continent_record
+        digest.update(json.dumps(continent_record(str(folder), scope["continent"]), sort_keys=True).encode())
     for name in inputs:
         try:
             st = (Path(folder)/name).stat()
@@ -63,7 +66,13 @@ def request(body):
             type(n) in (float, int) and math.isfinite(n) and abs(n) <= bound
             for n, bound in zip(focus, (180, 90)))):
         raise ValueError("focus")
-    return dict(params=params.as_dict(), run_seed=seed, region=region, focus=focus)
+    scope = {}
+    continent = body.get("continent")
+    if continent is not None:
+        if type(continent) is not int or continent < 1 or region:
+            raise ValueError("continent")
+        scope["continent"] = continent
+    return dict(params=params.as_dict(), run_seed=seed, region=region, focus=focus, scope=scope)
 
 
 def _read(folder):
@@ -77,7 +86,7 @@ def load(folder):
     with _lock:
         result = _read(folder)
     if result is not None:
-        result["stale"] = result["stamp"] != _stamp(folder, result.get("region"))
+        result["stale"] = result["stamp"] != _stamp(folder, result.get("region"), result.get("geometry", {}).get("scope"))
     return result
 
 
@@ -87,6 +96,7 @@ def discard(folder, run_id):
         if not result or result["run_id"] != run_id:
             return False
         _slot(folder).unlink()
+        _slot(folder).with_suffix(".resume").unlink(missing_ok=True)
         return True
 
 
@@ -97,16 +107,27 @@ def run(handle, folder, options):
 
     try:
         with reading(folder):
-            stamp = _stamp(folder, options["region"])
+            from .manifest import load_manifest, read_json
+            scope = options.get("scope")
+            stamp = _stamp(folder, options["region"], scope)
+            with _lock:
+                restart = _slot(folder).with_suffix(".resume")
+            saved = read_json(str(restart), {}) or {}
+            same = saved.get("options") == options and saved.get("stamp") == stamp
+            def save(points):
+                atomic_write_json(str(restart), dict(options=options, stamp=stamp, checkpoints=points), compact=True)
             result = simulate(folder, options["params"], options["run_seed"], region=options["region"],
-                              progress=report, stop=handle.stop_requested)
-            result.update(run_id=secrets.token_hex(16), focus=options["focus"], stamp=stamp)
+                              scope=scope, progress=report, stop=handle.stop_requested,
+                              checkpoints=saved["checkpoints"] if same else (), save=save)
+            revision = (load_manifest(str(folder)) or {}).get("active_revision")
+            result.update(run_id=secrets.token_hex(16), focus=options["focus"], stamp=stamp, base_revision=revision)
             if handle.stop_requested():
                 raise Stopped("cancelled")
-            if stamp != _stamp(folder, options["region"]):
+            if stamp != _stamp(folder, options["region"], scope):
                 raise ValueError("changed")
             with _lock:
                 atomic_write_json(str(_slot(folder)), result, compact=True)
+                restart.unlink(missing_ok=True)
         handle.complete(Text("Trade preview ready"), outputs={"trade_run": result["run_id"]})
     except (Stopped, GenerationCancelled) as exc:
         handle.cancelled(exc, Text("Trade preview stopped"), "[cancelled] trade")

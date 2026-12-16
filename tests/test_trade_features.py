@@ -71,41 +71,30 @@ def test_live_run_collects_only_new_survivors_and_never_writes(tmp_path):
     assert snapshot(root) == before
 
 
-def test_two_steps_are_independently_undoable_and_cannot_replay_stale_ids(tmp_path):
+def test_accept_refuses_busy_world_stale_preview_or_different_run(tmp_path, monkeypatch):
     from world import trade_preview
-    from world.trade_features import application, file_in_chronicle, state
-    from world.historical_maps import update_historical_map
-    from world.manifest import atomic_write_json, read_json
+    from world.jobs import REGISTRY
+    from studio_routes.jobs import post_living_history
+    from world.manifest import atomic_write_json
+    from world.storage import classify_path
 
     root = richer_world(tmp_path)
+    (root/"world_config.json").write_text('{"seed": 42}')
     run = simulate(root, {"span": 100}, 7)
     run.update(run_id="e"*32, stamp=trade_preview._stamp(root))
+    assert classify_path("history/trade/"+run["run_id"]+".json") == "authored"
     with trade_preview._lock:
         atomic_write_json(str(trade_preview._slot(root)), run)
-    assert state(root, trade_preview.load(root)) == "apply"
-    with pytest.raises(ValueError):
-        application(root, "wrong")
-    with pytest.raises(ValueError):
-        file_in_chronicle(root, run["run_id"], "Trade")
-    submission = application(root, run["run_id"])
-    save_world_overrides(str(root), submission["overrides"])
-    assert state(root, trade_preview.load(root)) == "incomplete"
-    summary = read_json(str(root/"world_summary.json"), {})
-    summary["feature_edits"] = {group: [dict(id=op["id"], status="applied")
-                                      for op in submission["overrides"]["feature_removals"] if op["domain"] == group]
-                                for group in ("civilization", "settlement")}
-    atomic_write_json(str(root/"world_summary.json"), summary)
-    assert state(root, trade_preview.load(root)) == "file"
-    with pytest.raises(ValueError):
-        application(root, run["run_id"])
-    saved = snapshot(root)
-    file_in_chronicle(root, run["run_id"], "Meridian trade")
-    assert trade_preview.load(root) is None
-    assert read_json(str(root/"history"/"trade"/(run["run_id"]+".json")), None) == run
-    assert read_json(str(root/"historical_map.json"), {})["eras"][-1]["events"][0]["year"] == 99
-    update_historical_map(str(root), dict(action="undo"))
-    assert not (read_json(str(root/"historical_map.json"), {}) or {}).get("eras")
-    assert snapshot(root)["overrides.json"] == saved["overrides.json"]
+    before = snapshot(root)
+    send = lambda key: post_living_history("id", str(root), dict(mode="trade_apply", run_id=key), {})
+    monkeypatch.setattr(REGISTRY, "live_world_ids", lambda: {"id"})
+    busy = send(run["run_id"])
+    assert busy.status == 409 and "current job" in str(busy.body)
+    monkeypatch.setattr(REGISTRY, "live_world_ids", set)
+    assert send("wrong").status == 409
+    assert snapshot(root) == before
+    (root/"overrides.json").write_text("{}")
+    assert send(run["run_id"]).status == 409
 
 
 def test_short_trade_link_keeps_distinct_cells_next_to_a_capital():
@@ -120,10 +109,11 @@ def test_short_trade_link_keeps_distinct_cells_next_to_a_capital():
 
 
 def test_region_town_and_link_reopen_only_on_their_own_grid(settled):  # noqa: F811
-    from studio_routes.world_mutations import patch_trade_preview
+    from world import publication_journal as pj
     from world import region_gazetteer, region_peoples, trade_preview
     from world.manifest import atomic_write_json
-    from world.trade_features import application, state
+    from world.trade_publish import accept
+    from world.manifest import ensure_manifest, record_revision
     from world.trade_regions import frame_key
 
     root, rid, people, _ = settled
@@ -137,16 +127,16 @@ def test_region_town_and_link_reopen_only_on_their_own_grid(settled):  # noqa: F
     scope = [rid, "standard"]
     run = planned(points, 1)
     site = dict(height_m=100, temp_annual_c=19, precip_mm=674, suitability=.8, port=False, population=250)
-    run.update(region=scope, local=dict(frame=frame_key(frame), sites={"lh20_2": site}),
+    ensure_manifest(folder, world_id=root.name, name="Delta", seed=11, project_status="completed")
+    record_revision(folder, kind="generate", label="Delta")
+    run.update(params=dict(span=100, start_year=0, tempo="steady"), realms=[], region=scope, local=dict(frame=frame_key(frame), sites={"lh20_2": site}),
                stamp=trade_preview._stamp(root, scope))
     with trade_preview._lock:
         atomic_write_json(str(trade_preview._slot(root)), run)
+    accept(root, run["run_id"], "Delta trade")
+    assert trade_preview.load(root) is None
     with pytest.raises(ValueError):
-        application(root, run["run_id"])
-    request = dict(action="add_to_region", run_id=run["run_id"])
-    assert patch_trade_preview("id", folder, request, {}).status == 200
-    assert state(folder, trade_preview.load(root)) == "file"
-    assert patch_trade_preview("id", folder, request, {}).status == 409
+        accept(root, run["run_id"], "Delta trade")
     overrides = get_world_overrides(folder)
     town, link = overrides["feature_removals"]
     card = region_gazetteer.dossier(folder, rid, town["id"])
@@ -158,8 +148,8 @@ def test_region_town_and_link_reopen_only_on_their_own_grid(settled):  # noqa: F
     configure_author_roads(parent, edits)
     assert not parent.author_roads
     assert not apply_civilization_feature_changes(grid, _Civilization(np.ones((8, 24), bool)), edits)
-    for edit in edits:
-        edit["enabled"] = False
-    save_world_overrides(folder, overrides)
+    pj.undo(root)
     restored = region_peoples.read(folder, *scope)
     assert restored["places"] == people["places"] and restored["roads"] == people["roads"]
+    pj.redo(root)
+    assert region_gazetteer.dossier(folder, rid, town["id"])["place"]["name"] == "South"

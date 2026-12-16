@@ -42,8 +42,7 @@
       action.dataset.tip = 'Create a place at this point and open its editor.';
       action.textContent = t(action.dataset.i18n);
       panel.append(action);
-      if (switchTab && !state.activeWorldData?.flat_world && !state.activeWorldData?.region_world?.disc
-          && !current?.disc && (!current || region)) {
+      if (switchTab) {
         const trade = doc.createElement('button');
         trade.type = 'button';
         trade.setAttribute('role', 'menuitem');
@@ -52,7 +51,8 @@
           close();
           if (world !== state.activeWorldId) return;
           state.tradeFocus = {world, point: [point.lon, point.lat],
-            region: region ? [current.region, current.level] : null};
+            region: region ? [current.region, current.level] : null,
+            continent: current && !region ? current.number : null};
           await switchTab('chronicle');
           if (world === state.activeWorldId) doc.getElementById('chronicle-context-run')?.click();
         };

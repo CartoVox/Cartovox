@@ -867,12 +867,21 @@ def post_living_history(world_id: str, world_dir: str, body: Body,
         return JsonResponse(dict(NO_SEED_ERROR), 409)
     manifest = load_manifest(world_dir) or {}
     if body and body.get("mode") == "trade_apply":
-        from world.trade_features import application
+        from world.jobs import REGISTRY
+        from world.trade_publish import pending, publish_job
+        if world_id in REGISTRY.live_world_ids():
+            return JsonResponse(error_body(Text("Wait for this world's current job to finish before accepting trade.")), 409)
+        run_id = body.get("run_id")
         try:
-            submission = application(world_dir, body.get("run_id"))
+            pending(world_dir, run_id)
         except (KeyError, TypeError, ValueError, OSError):
             return JsonResponse(error_body(Text("The world changed. Discard this preview and try again.")), 409)
-        return post_resimulate(world_id, world_dir, submission, context)
+        return _launch(context, JobLaunch(
+            world_id=world_id, seed=seed, preset=str(manifest.get("preset") or "balanced"),
+            first_line="Accepting trade", first_step=Text("Accept trade"),
+            runner=lambda handle: publish_job(handle, world_dir, run_id, Text("Trade & empire growth")),
+            kind="trade_accept", cancellable=False,
+            world_conflict=error_body(Text("Wait for this world's current job to finish before accepting trade."))))
     if body and body.get("mode") == "trade":
         from world import trade_preview
         try:

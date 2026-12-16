@@ -718,7 +718,7 @@ TRAVEL_ACTIONS = frozenset({"travel/route", "travel/itinerary", "travel/roll", "
 #: measured on the sheet (world/living_history.py ``run_history``,
 #: world/history_ground.py: straight distances, cells of one size, the
 #: east and west edges joined only on a torus).
-HISTORY_READS = frozenset({"historical-map", "history", "history/eras", "history/why"})
+HISTORY_READS = frozenset({"historical-map", "history", "history/eras", "history/why", "history/trade"})
 
 #: Render Studio on a flat world (P6): its sheets take the flat world's
 #: shape, a km grid for meridians, a scale bar that holds everywhere and
@@ -856,7 +856,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
         "lore_overrides/merge", "weather-year/sheet", "ring-system", "tokens", "dynasty", "family-tree", "family-tree/gedcom", "tongues/studio", "tags",
         # Renaming in the Naming studio, one name or a batch (P5b).
         "names", "names/batch",
-    }) | NATION_MUTATIONS | frozenset({"history/pins"}) | ATLAS_MUTATIONS,
+    }) | NATION_MUTATIONS | frozenset({"history/pins", "history/trade"}) | ATLAS_MUTATIONS,
     # P4: the Climate Lab's comparison answers a flat world from its own
     # climate (world/flat_lab.py, through world/climate_lab.py).
     "world_actions": frozenset({"map-views", "place-shortlists", "sync-safety", "writing/import", "story-canvases",
