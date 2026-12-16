@@ -49,3 +49,16 @@ def test_background_job_is_private_and_discard_checks_identity(tmp_path):
 def test_rejects_bad_scope_before_launch(invalid):
     with pytest.raises(ValueError):
         preview.request({"run_seed": 1, **invalid})
+
+
+def test_progress_metadata_does_not_stale_the_preview_but_a_revision_does(tmp_path):
+    from world.manifest import atomic_write_json, ensure_manifest, update_manifest
+    ensure_manifest(str(tmp_path), world_id="test", seed=42, name="Trade fixture")
+    stamp = preview._stamp(tmp_path)
+    update_manifest(str(tmp_path), {"project_status": "editing"})
+    assert preview._stamp(tmp_path) == stamp
+    update_manifest(str(tmp_path), {"active_revision": "r2"})
+    assert preview._stamp(tmp_path) != stamp
+    stamp = preview._stamp(tmp_path)
+    atomic_write_json(str(tmp_path/"hydrology_graph.json"), {"river_reaches": []})
+    assert preview._stamp(tmp_path) != stamp

@@ -1025,7 +1025,9 @@ def intercept(family: str, routes: Iterable[Any], path: str, method: str | None,
         or (tail == "lore-import" and body.get("action") in ("catalog", "aliases")))
     # Subject selection reads author files. Producing the printable still uses the prop route's own guard.
     prop_subjects = family == "world_read" and tail == "props" and query_flag(query or {}, "options")
-    if workspace_read or prop_subjects or tail in PASS_THROUGH.get(family, frozenset()):
+    history_step = (family == "world_mutations" and tail == "historical-map"
+                    and isinstance(body, Mapping) and body.get("action") in ("undo", "redo"))
+    if history_step or workspace_read or prop_subjects or tail in PASS_THROUGH.get(family, frozenset()):
         if sheet_dir is not None:
             return ScopedSheet(world_id, sheet_dir)
         return None

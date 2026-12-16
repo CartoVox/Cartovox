@@ -165,7 +165,7 @@ def test_accept_refuses_while_another_job_is_running(history_page):
     page.locator("#trade-run").click()
     apply = page.locator("#trade-apply")
     expect(apply).to_be_visible(timeout=60000)
-    url = f"/api/worlds/{WORLD_ID}/history/"
+    url = history_page.server.url + f"api/worlds/{WORLD_ID}/history/"
     run_id = page.request.get(url+"trade").json()["preview"]["run_id"]
     gate, started, done = threading.Event(), threading.Event(), threading.Event()
 
@@ -183,10 +183,46 @@ def test_accept_refuses_while_another_job_is_running(history_page):
         page.locator("#text-input-submit").click()
         reason = "Wait for this world's current job to finish before accepting trade."
         expect(page.locator("#trade-status")).to_have_text(reason)
-        reply = page.request.post(url+"run", data={"mode": "trade_apply", "run_id": run_id})
+        headers = {"X-Atlas-Session": page.locator('meta[name="atlas-session-token"]').get_attribute("content")}
+        reply = page.request.post(url+"run", headers=headers, data={"mode": "trade_apply", "run_id": run_id})
         assert reply.status == 409 and reply.json()["error"] == reason
         assert page.request.get(url+"trade").json()["preview"]["run_id"] == run_id
     finally:
         gate.set()
         assert done.wait(5)
+    page.locator("#trade-discard").click()
+
+
+@pytest.mark.viewports("desktop", reason="a fixed pair of navigable reaches in the history fixture")
+def test_trade_draws_the_river_course_between_landings(history_page):
+    import json
+    import numpy as np
+
+    root = history_page.server.data_root/"worlds"/WORLD_ID
+    # Two connected reaches at the t36 and t41 landings. Competing
+    # resources on the two banks give this service sustained traffic.
+    cells = [[[43, 125], [44, 126], [44, 127], [45, 128], [45, 129], [46, 130]],
+             [[43, 125], [43, 126], [44, 127], [44, 128], [44, 129], [44, 130],
+              [44, 131], [45, 132], [45, 133]]]
+    reaches = [dict(id=i, cells=line, mean_discharge_m3s=100, minimum_discharge_m3s=30,
+                    bankfull_width_m=24, bankfull_depth_m=2, channel_gradient=.0003)
+               for i, line in enumerate(cells, 84)]
+    (root/"hydrology_graph.json").write_text(json.dumps(dict(river_reaches=reaches)))
+    with np.load(root/"world_data.npz") as saved:
+        fields = dict(saved)
+    for i, key in enumerate(("canopy", "resource_precious", "resource_iron", "resource_coal")):
+        fields[key] = np.random.default_rng(i).random(fields["land"].shape, dtype=np.float32)**3
+    np.savez_compressed(root/"world_data.npz", **fields)
+    page = _open_chronicle(history_page)
+    page.locator("#chronicle-history-span").fill("100")
+    page.locator("#trade-panel summary").click()
+    page.locator("#trade-seed").fill("0")
+    page.locator("#trade-run").click()
+    expect(page.locator("#trade-apply")).to_be_visible(timeout=45000)
+    expect(page.locator("#trade-review")).to_contain_text("River service")
+    path = page.locator('#chronicle-map-overlay path[data-mode="4"]').first
+    expect(path).to_be_visible()
+    assert path.get_attribute("d").count("L") >= 2
+    page.locator("#trade-year").press("Home")
+    expect(path).to_have_count(0)
     page.locator("#trade-discard").click()

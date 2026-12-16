@@ -8,7 +8,7 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from . import publication_journal as journal
+from . import publication_journal as journal, trade_sheet
 from .manifest import load_manifest, read_json
 from .override import _merge_overrides, get_world_overrides, save_world_overrides
 from .trade_features import feature_operations
@@ -60,9 +60,11 @@ def _rebuild(folder, target, run, ops):
 
     shutil.copytree(folder, target, ignore=shutil.ignore_patterns(
         ".publication-journal", "revisions", "objects", ".export-cache", "*.lock"))
+    sheet = run["geometry"]["kind"] in ("sheet", "torus", "ring")
+    original = trade_sheet.baseline(target) if sheet else None
     updates = {"feature_removals": ops}
     with worker_limit(1):
-        if run["geometry"]["kind"] in ("sheet", "torus", "ring"):
+        if sheet:
             from .config import load_saved_config
             from .flat_world import build
             save_world_overrides(str(target), _merge_overrides(get_world_overrides(str(target)), updates))
@@ -79,7 +81,7 @@ def _rebuild(folder, target, run, ops):
                for row in edits.get(group, []) if row["status"] == "applied"}
     if any(op["id"] not in applied for op in ops):
         raise ValueError("Unbuilt trade features")
-    return validate_saved_world(target)
+    return (trade_sheet.validate_sheet(target) if sheet else validate_saved_world(target)), original
 
 
 def accept(folder, run_id, label):
@@ -88,9 +90,9 @@ def accept(folder, run_id, label):
     ops = feature_operations(run)
     with tempfile.TemporaryDirectory(prefix="trade-build-") as scratch:
         target = Path(scratch)/folder.name
-        validation = None
+        validation = original = None
         if ops and not run.get("local"):
-            validation = _rebuild(folder, target, run, ops)
+            validation, original = _rebuild(folder, target, run, ops)
 
         def stage(copy):
             if run != pending(folder, run_id):
@@ -114,9 +116,10 @@ def accept(folder, run_id, label):
                 dest.unlink(missing_ok=True)
                 shutil.copyfile(path, dest)
 
-        result = journal.publish(folder, stage, run, lambda copy: _chronicle(copy, run, label),
-                                 label=label, base_revision=run.get("base_revision"),
-                                 numerical_validation=validation, kind="trade_accept")
+        with trade_sheet.verified_baseline(folder, original):
+            result = journal.publish(folder, stage, run, lambda copy: _chronicle(copy, run, label),
+                                     label=label, base_revision=run.get("base_revision"),
+                                     numerical_validation=validation, kind="trade_accept")
     discard(folder, run_id)
     return result
 

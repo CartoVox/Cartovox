@@ -32,7 +32,7 @@ def _slot(folder):
 
 def _stamp(folder, region=None, scope=None):
     digest = hashlib.sha256()
-    inputs = [*HISTORY_INPUT_FILES, PINS_FILE, "overrides.json"]
+    inputs = [*HISTORY_INPUT_FILES, PINS_FILE, "overrides.json", "hydrology_graph.json", "atlas_source.json"]
     if region:
         from .region_generation import build_path
         from .region_peoples import peoples_path
@@ -42,7 +42,14 @@ def _stamp(folder, region=None, scope=None):
     if scope and scope.get("continent"):
         from .continents import continent_record
         digest.update(json.dumps(continent_record(str(folder), scope["continent"]), sort_keys=True).encode())
+    # Job progress and last-opened metadata rewrite world.json. Only its
+    # identity, seed and active revision determine this preview.
+    from .manifest import load_manifest
+    manifest = load_manifest(str(folder)) or {}
+    digest.update(json.dumps([manifest.get(k) for k in ("world_id", "seed", "active_revision")]).encode())
     for name in inputs:
+        if name == "world.json":
+            continue
         try:
             st = (Path(folder)/name).stat()
         except FileNotFoundError:
