@@ -1496,7 +1496,7 @@
          change afterwards; going back to the standard sheet ticks the
          standard layers again. */
       const VECTOR_WALL_LAYERS = ['ocean', 'sea-depths', 'land', 'shaded-relief', 'lakes',
-        'realm-borders', 'coastline', 'rivers', 'routes', 'railways', 'walls', 'graticule',
+        'realm-borders', 'coastline', 'rivers', 'routes', 'railways', 'river_services', 'walls', 'graticule',
         'settlements', 'pins', 'labels', 'frame', 'key'];
       const VECTOR_SEA_CHART_LAYERS = ['ocean', 'sea-depths', 'land', 'lakes', 'coastline',
         'routes', 'graticule', 'harbours', 'labels', 'soundings', 'frame', 'key'];

@@ -107,7 +107,8 @@ def test_a_rail_line_and_a_causeway_are_drawn_built_and_travelled(atlas_page, tm
     assert page.locator('label[for="editor-road-class"]').inner_text().strip() == "Kind"
     values = kind.evaluate("el => [...el.options].map(o => o.value)")
     assert values == ["royal", "trunk", "spur", "cart", "pass", "causeway", "track",
-                      "footpath", "old", "mainline", "branch", "sea_lane", "canal", "dam"]
+                      "footpath", "old", "mainline", "branch", "sea_lane", "river_service", "canal",
+                      "dam"]
     labels = kind.evaluate("el => [...el.options].map(o => o.textContent.trim())")
     assert all("…" not in label and len(label) <= 12 for label in labels), labels
     # The closed select shows its whole label (no clipping).
