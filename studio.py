@@ -43,9 +43,10 @@ from studio_routes.probe import HEALTH_PATH, get_health
 from studio_routes.registry import (
     dispatch_action_route, dispatch_city_route, dispatch_collection_route,
     dispatch_exact_route, dispatch_history_route, dispatch_job_route,
-    dispatch_library_route, dispatch_scene_route, dispatch_world_action_route,
-    dispatch_world_export_route, dispatch_world_mutation_route,
-    dispatch_world_read_route, dispatch_world_tool_route,
+    dispatch_library_route, dispatch_scene_route, dispatch_upload_route,
+    dispatch_world_action_route, dispatch_world_export_route,
+    dispatch_world_mutation_route, dispatch_world_read_route,
+    dispatch_world_tool_route,
 )
 from studio_routes.request import (
     MAX_JSON_BODY_BYTES,
@@ -1065,6 +1066,11 @@ class StudioHandler(BaseHTTPRequestHandler):
         if response is not None:
             return self._send_registered_response(response)
 
+        response = dispatch_upload_route('GET', path, query=query,
+                                         context={"worlds_root": worlds_dir})
+        if response is not None:
+            return self._send_registered_response(response)
+
         response = dispatch_scene_route('GET', path, query=query,
                                         context={'render_job': render_job_snapshot})
         if response is not None:
@@ -1177,6 +1183,51 @@ class StudioHandler(BaseHTTPRequestHandler):
             except OSError:
                 pass
 
+    def _receive_upload_chunk(self, upload_id: str, content_len: int,
+                              query: dict[str, list[str]]) -> None:
+        """Stream a raw binary upload chunk directly to disk (IM-1 Part A)."""
+        from world import upload_stream
+
+        raw_offset = (self.headers.get("X-Upload-Offset")
+                      or (query.get("offset") or [""])[0]).strip()
+        try:
+            offset = int(raw_offset)
+        except ValueError:
+            self._drain_chunk(content_len, upload_stream.MAX_CHUNK_BYTES)
+            return self._send_json(
+                {"error": "X-Upload-Offset must be a non-negative integer",
+                 "reason": "invalid_offset"}, 400)
+        if content_len < 1:
+            return self._send_json(
+                {"error": "Chunk body must be non-empty", "reason": "invalid_chunk_size"}, 400)
+        if content_len > upload_stream.MAX_CHUNK_BYTES:
+            self._refuse_large_body(content_len, upload_stream.MAX_CHUNK_BYTES)
+            return
+        try:
+            result = upload_stream.write_chunk_stream(
+                upload_id, offset, self.rfile, content_len, worlds_root=worlds_dir())
+            return self._send_json(result, 200)
+        except upload_stream.UploadError as exc:
+            if exc.reason in ("offset_mismatch", "too_large", "quota_exceeded",
+                              "already_committed", "not_found", "invalid_offset"):
+                self._drain_chunk(content_len, upload_stream.MAX_CHUNK_BYTES)
+            return self._send_json(exc.body(), exc.status)
+        except CLIENT_DISCONNECTS:
+            return
+        except OSError as exc:
+            return self._send_json({"error": str(exc), "reason": "io_error"}, 500)
+
+    def _drain_chunk(self, content_len: int, cap: int) -> None:
+        remaining = min(max(0, int(content_len)), int(cap))
+        try:
+            while remaining > 0:
+                buf = self.rfile.read(min(256 * 1024, remaining))
+                if not buf:
+                    break
+                remaining -= len(buf)
+        except CLIENT_DISCONNECTS:
+            pass
+
     def _dispatch_post(self):
         if not self._authorize_mutation():
             return
@@ -1188,6 +1239,15 @@ class StudioHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/project-backup/import":
             return self._receive_project_backup(content_len)
+        if path.startswith("/api/uploads/") and path.endswith("/chunk"):
+            from studio_routes.uploads import match_chunk_upload_id
+            chunk_id = match_chunk_upload_id(path)
+            if chunk_id is None:
+                self._drain_chunk(content_len, 16 * 1024 * 1024)
+                return self._send_json(
+                    {"error": "Invalid upload ID", "reason": "invalid_upload_id"}, 400)
+            query = urllib.parse.parse_qs(parsed.query)
+            return self._receive_upload_chunk(chunk_id, content_len, query)
         json_limit = MAX_SETTLEMENT_JSON_BODY_BYTES if path == "/api/scenes" else MAX_JSON_BODY_BYTES
         from studio_routes.cities import is_city_save
         if is_city_save(path):
@@ -1302,6 +1362,11 @@ class StudioHandler(BaseHTTPRequestHandler):
         if response is not None:
             return self._send_registered_response(response)
 
+        response = dispatch_upload_route('POST', path, body=body,
+                                         context={"worlds_root": worlds_dir})
+        if response is not None:
+            return self._send_registered_response(response)
+
         response = dispatch_scene_route('POST', path, body=body,
             context={'render_job': render_job_snapshot, 'launch_render': _launch_render_job})
         if response is not None:
@@ -1400,6 +1465,10 @@ class StudioHandler(BaseHTTPRequestHandler):
         return self._with_project_edit(path, {}, lambda: self._delete_adapters(path, query))
 
     def _delete_adapters(self, path, query=None):
+        response = dispatch_upload_route("DELETE", path, query=query or {},
+                                         context={"worlds_root": worlds_dir})
+        if response is not None:
+            return self._send_registered_response(response)
         response = dispatch_library_route(
             "DELETE", path, query=query or {}, worlds_root=worlds_dir(),
             context={"delete_world": delete_world_if_idle})
@@ -1432,6 +1501,11 @@ def create_server(port=8080, host="127.0.0.1"):
         httpd = ThreadingHTTPServer(server_address, StudioHandler)
     httpd.atlas_session_token = secrets.token_urlsafe(32)
     httpd.atlas_window_key = os.environ.get(WINDOW_KEY_ENV, "").strip()
+    try:
+        from world.upload_stream import cleanup_uploads
+        cleanup_uploads(startup=True)
+    except OSError:
+        pass
     return httpd, int(httpd.server_address[1])
 
 

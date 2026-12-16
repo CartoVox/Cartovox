@@ -236,6 +236,8 @@ FAMILIES = {
                           ("/api/cities",), path_at=1),
     "collection": RouteFamily("collection", "dispatch_collection_route", ("COLLECTION_ROUTES",),
                               ("/api/collection",), path_at=1),
+    "uploads": RouteFamily("uploads", "dispatch_upload_route", ("UPLOAD_ROUTES",),
+                           ("/api/uploads", "/api/tracing-drafts/"), path_at=1),
 }
 _TABLE_FAMILY = {table: family for family in FAMILIES.values() for table in family.tables}
 
@@ -251,6 +253,7 @@ dispatch_job_route = FAMILIES["jobs"].dispatch
 dispatch_scene_route = FAMILIES["scenes"].dispatch
 dispatch_city_route = FAMILIES["cities"].dispatch
 dispatch_collection_route = FAMILIES["collection"].dispatch
+dispatch_upload_route = FAMILIES["uploads"].dispatch
 
 
 def __getattr__(name: str):
@@ -297,7 +300,8 @@ def route_inventory() -> list[dict[str, str]]:
         "method": "POST", "pattern": "/api/project-backup/import",
     })
     routes.extend({'identity': f'{method} {path}', 'method': method, 'pattern': path}
-                  for method, path in (*tables['SCENE_ROUTES'], *tables['COLLECTION_ROUTES'], *tables['CITY_ROUTES']))
+                  for method, path in (*tables['SCENE_ROUTES'], *tables['COLLECTION_ROUTES'],
+                                       *tables['CITY_ROUTES'], *tables['UPLOAD_ROUTES']))
     return sorted(routes, key=lambda row: row["identity"])
 
 
