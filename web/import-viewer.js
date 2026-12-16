@@ -684,6 +684,83 @@
         removeListeners.push(() => target.removeEventListener?.(name, handler, options));
       }
 
+      /* A big upload (IM-1 part B) is drawn from a working image no longer
+         than 4,096 pixels, with the full-resolution tiles on screen fetched
+         at the level the zoom needs, so the window never holds the whole
+         picture. A small one, or a picture before its upload is stored,
+         loads whole as before. */
+      const TILE_CACHE = 192;
+
+      async function loadTiledSource(uploadId) {
+        if (!uploadId || typeof context.fetch !== 'function') return null;
+        try {
+          const response = await context.fetch(
+            `/api/import-workshop/picture?upload=${encodeURIComponent(uploadId)}`);
+          if (!response?.ok) return null;
+          const record = await response.json();
+          if (!record?.tiled || !record.key || !record.working) return null;
+          const working = await loadImage(
+            `/api/import-workshop/picture/working?key=${encodeURIComponent(record.key)}`);
+          return working ? { record, working, cache: new Map(), waiting: new Set() } : null;
+        } catch (error) {
+          return null;
+        }
+      }
+
+      function tileLevel(record, zoom) {
+        // The coarsest level still at least as fine as the screen, and
+        // finer than the working image (which is drawn underneath anyway).
+        const wanted = Math.floor(Math.log2(1 / Math.max(zoom, 1e-6)));
+        const levels = record.levels.map(entry => entry.level)
+          .filter(level => level < record.working.level);
+        if (!levels.length) return null;
+        const finest = Math.min(...levels);
+        const chosen = Math.max(finest, Math.min(wanted, Math.max(...levels)));
+        return record.levels.find(entry => entry.level === chosen) || null;
+      }
+
+      function drawTiles(ctx, ox, oy, width, height) {
+        const tiles = state.tiles;
+        if (!tiles) return;
+        const { record } = tiles;
+        const zoom = state.view.zoom;
+        // Past one screen pixel per working pixel the working image blurs.
+        if (zoom * (record.width / record.working.width) <= 1.01) return;
+        const entry = tileLevel(record, zoom);
+        if (!entry) return;
+        const size = record.tile;
+        const sx = record.width / entry.width, sy = record.height / entry.height;
+        const left = Math.max(0, -ox / zoom), top = Math.max(0, -oy / zoom);
+        const right = Math.min(record.width, (width - ox) / zoom);
+        const bottom = Math.min(record.height, (height - oy) / zoom);
+        if (right <= left || bottom <= top) return;
+        const c0 = Math.floor(left / (size * sx)), c1 = Math.min(entry.columns - 1, Math.floor(right / (size * sx)));
+        const r0 = Math.floor(top / (size * sy)), r1 = Math.min(entry.rows - 1, Math.floor(bottom / (size * sy)));
+        if ((c1 - c0 + 1) * (r1 - r0 + 1) > TILE_CACHE / 2) return;
+        for (let row = r0; row <= r1; row += 1) {
+          for (let column = c0; column <= c1; column += 1) {
+            const key = `${entry.level}/${column}/${row}`;
+            const image = tiles.cache.get(key);
+            if (image) {
+              tiles.cache.delete(key);
+              tiles.cache.set(key, image);
+              ctx.drawImage(image, ox + column * size * sx * zoom, oy + row * size * sy * zoom,
+                image.width * sx * zoom, image.height * sy * zoom);
+            } else if (!tiles.waiting.has(key)) {
+              tiles.waiting.add(key);
+              loadImage(`/api/import-workshop/picture/tile?key=${encodeURIComponent(record.key)}`
+                + `&level=${entry.level}&column=${column}&row=${row}`).then((loaded) => {
+                tiles.waiting.delete(key);
+                if (!loaded || state.tiles !== tiles) return;
+                tiles.cache.set(key, loaded);
+                while (tiles.cache.size > TILE_CACHE) tiles.cache.delete(tiles.cache.keys().next().value);
+                if (!state.frame) state.frame = raf(() => { state.frame = 0; draw(); });
+              });
+            }
+          }
+        }
+      }
+
       function loadImage(dataUrl) {
         return new Promise((resolve) => {
           if (!dataUrl || !ImageClass) { resolve(null); return; }
@@ -952,6 +1029,7 @@
         if (state.source) {
           ctx.globalAlpha = state.opacity;
           ctx.drawImage(state.source, ox, oy, drawWidth, drawHeight);
+          drawTiles(ctx, ox, oy, width, height);
         }
         const swapping = state.mode === 'inspect' && state.regionFix && state.regionOverlay
           && (state.fixing || state.regionFix.steps);
@@ -1962,15 +2040,16 @@
         // the same source continues that session rather than starting over.
         const continuing = draftStore && options.mode === 'trace'
           && (state.mode === 'trace'
-            ? state.source?.src === options.sourceDataUrl
+            ? state.sourceKey === options.sourceDataUrl
             : state.resumable?.source === options.sourceDataUrl);
         const carried = state.mode === 'trace'
           ? draft(true) : state.resumable?.draft;
         const restored = options.draft || (continuing && carried
           ? { ...carried, ...draftStore.identity() } : null);
         const opening = ++revision;
+        const tiled = await loadTiledSource(options.sourceUploadId || options.draft?.source_upload_id);
         const [source, preview] = await Promise.all([
-          loadImage(options.sourceDataUrl), loadImage(options.previewDataUrl)]);
+          tiled ? tiled.working : loadImage(options.sourceDataUrl), loadImage(options.previewDataUrl)]);
         if (opening !== revision || !(source?.naturalWidth || source?.width)) return false;
         state.tracing = false;
         coast?.setReference(null);
@@ -2019,6 +2098,13 @@
         state.preview = preview;
         state.sourceWidth = source?.naturalWidth || source?.width || 0;
         state.sourceHeight = source?.naturalHeight || source?.height || 0;
+        // A tiled upload is measured in its own pixels, not its working image's.
+        state.tiles = tiled;
+        state.sourceKey = options.sourceDataUrl || '';
+        if (tiled) {
+          state.sourceWidth = tiled.record.width;
+          state.sourceHeight = tiled.record.height;
+        }
         if (!state.sourceWidth || !state.sourceHeight) return false;
         state.edges = state.mode === 'trace' ? imageEdges(source, createCanvas) : null;
         state.readingLabel = state.mode === 'inspect' ? String(options.readingLabel || '') : '';
@@ -2131,6 +2217,7 @@
         modal?.classList.add('hidden');
         state.open = false;
         state.drag = null;
+        state.tiles = null;
         if (!draftStore) state.active = null;
         state.selected = -1;
         state.hover = null;
@@ -2154,7 +2241,7 @@
            Keep what was traced beside the flag instead of inside it. */
         if (state.mode === 'trace') {
           state.resumable = carried
-            ? { source: state.source?.src || '', draft: carried } : null;
+            ? { source: state.sourceKey || '', draft: carried } : null;
         }
         state.mode = 'inspect';
         if (typeof onClose === 'function') onClose(pending);

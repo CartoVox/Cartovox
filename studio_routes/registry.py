@@ -78,6 +78,10 @@ EXACT_ROUTES = (
     ExactRoute("GET", "/api/legal", "read:get_legal", "query"),
     ExactRoute("GET", "/api/import-workshop/limits", "read:get_import_limits"),
     ExactRoute("GET", "/api/import-workshop/guide-keys", "read:get_import_guide_keys"),
+    # A big upload in the tracing view: working image + tiles (IM-1 part B).
+    ExactRoute("GET", "/api/import-workshop/picture", "import_pictures:get_import_picture", "query"),
+    ExactRoute("GET", "/api/import-workshop/picture/working", "import_pictures:get_import_picture_working", "query"),
+    ExactRoute("GET", "/api/import-workshop/picture/tile", "import_pictures:get_import_picture_tile", "query"),
     ExactRoute("GET", "/api/generate/active", "read:get_generation_activity",
                "context", "generation_activity"),
     ExactRoute("GET", "/api/build-history", "read:get_build_history"),

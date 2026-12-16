@@ -56,7 +56,12 @@ MAX_WORKING_HEIGHT = 1024
 #: The largest island or lake Remove small artifacts may clear, in working
 #: cells (the review offers 8, 64, 256 and 1024).
 MAX_SPECK_CELLS = 4096
-MAX_SOURCE_PIXELS = 80_000_000
+#: The most pixels an imported picture may have. PNG and TIFF are read in
+#: bands (world/import_picture.py), so this is 32768 x 16384 (537 MP); WebP,
+#: GIF, BMP and Photoshop files are decoded whole and keep 80 MP
+#: (``WHOLE_DECODE_PIXELS``). Measured in docs/design/im1-tiled-decode.md.
+from .import_picture import MAX_PICTURE_PIXELS as MAX_SOURCE_PIXELS  # noqa: E402
+from .import_picture import WHOLE_DECODE_PIXELS  # noqa: E402
 
 #: Compatibility floor. Installed/browser clients receive a disk-aware limit.
 MAX_SOURCE_BYTES = 24 * 1024 * 1024

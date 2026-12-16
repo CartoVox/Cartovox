@@ -39,7 +39,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 from PIL import Image
 
-from .import_workshop import MAX_SOURCE_PIXELS
+from .import_picture import WHOLE_DECODE_PIXELS
 
 #: Parts a layer can play. ``main`` is the map whose coastline the world is
 #: built on; the rest are world/import_guides.py GUIDE_KINDS.
@@ -180,7 +180,7 @@ def _header(data: bytes) -> Dict[str, int]:
                                       "convert it to RGB first.")
     if width * height <= 0:
         raise PsdError("damaged", "This Photoshop file has no pixels.")
-    if width * height > MAX_SOURCE_PIXELS:
+    if width * height > WHOLE_DECODE_PIXELS:
         raise PsdError("too_large", "This Photoshop file has too many pixels to decode "
                                     "safely; resize it below 80 megapixels first.")
     return {"channels": channels, "height": height, "width": width,
@@ -317,7 +317,7 @@ def _layer_image(data: bytes, record: Mapping[str, Any], mode: int) -> Optional[
     width, height = right - left, bottom - top
     if width <= 0 or height <= 0:
         return None
-    if width * height > MAX_SOURCE_PIXELS:
+    if width * height > WHOLE_DECODE_PIXELS:
         raise PsdError("too_large", "A layer in this Photoshop file has too many pixels "
                                     "to decode safely; resize it below 80 megapixels first.")
     planes: Dict[int, np.ndarray] = {}
