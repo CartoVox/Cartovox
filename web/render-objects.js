@@ -490,6 +490,13 @@
     const current = () => objects().find(item => item.id === selected);
     const mode = () => node('render-object-mode').value;
     const canvas = () => node('render-object-canvas');
+    // Scroll the canvas's frame, not the <svg> itself: macOS WebKit measures
+    // the svg root taller than it is, so centring it pushed the drawing out of
+    // its panel at laptop and minimum sizes and clicks fell on the task tabs.
+    const revealCanvas = (options = {block: 'center'}) => {
+      const svg = canvas();
+      (svg?.closest('#render-object-viewport') || svg)?.scrollIntoView?.(options);
+    };
     const geographic = () => studio.appearance?.scene?.space !== 'local'
       && !studio.layers.some(id => id === 'scene' || id === 'scene_grid');
     const canvasHeight = () => (studio.appearance.scene.space === 'local' || studio.layers.includes('scene') || studio.layers.includes('scene_grid'))
@@ -1903,7 +1910,7 @@
       if(!transformable()||mode()!=='select')return;
       if(transformDrag)finishTransform(true);
       cancelReferenceAlignment(false);placingReference=false;pickingPivot=true;syncPivot();pivotStatus(uiText('Click a point on the canvas to set the pivot. Escape cancels; the current pivot stays unchanged.'));
-      canvas().focus?.({preventScroll:true});canvas().scrollIntoView?.({block:'center'});
+      canvas().focus?.({preventScroll:true});revealCanvas();
     }
     function drawTransformHandles(stage, pixelScale) {
       syncPivot();
@@ -3245,7 +3252,7 @@
         const count=original.filter(item=>fields.some(field=>item[field]!==items.get(item.id)[field])).length;
         if(!count){styleStatus(uiText('Selected objects already have these style values. Nothing changed.'));syncStyle();draw();return;}
         stylePreview={owner:studio.appearance,key:styleSelectionKey(),items,count,groups};
-        styleStatus(uiText('Preview ready on the canvas. Apply to keep it.'));draw();canvas().focus({preventScroll:true});canvas().scrollIntoView({block:'center'});
+        styleStatus(uiText('Preview ready on the canvas. Apply to keep it.'));draw();canvas().focus({preventScroll:true});revealCanvas();
       }catch(error){styleStatus(error.message);syncStyle();draw();}
     }
     function applyStyle(){
@@ -3316,7 +3323,7 @@
       }
       referenceAlignment={geographic,original:ref,index:activeReference,points:[],preview:null,cursor:{x:500,y:canvasHeight()/2}};
       if(geographic&&backgroundSettings!==JSON.stringify(backdropOptions()))loadBackground();
-      syncReference();referenceAlignmentStatus();draw();canvas().focus({preventScroll:true});canvas().scrollIntoView({block:'center'});
+      syncReference();referenceAlignmentStatus();draw();canvas().focus({preventScroll:true});revealCanvas();
     }
     /* A session picks landmarks 1 and 2 on the image, then their destinations.
        A geographic session may then add further landmark/destination pairs,
@@ -5248,7 +5255,7 @@
       listen('btn-structure-place', 'click', () => {
         if (!structure) return;
         cancelDrawing(); node('render-object-mode').value = 'structure'; structureStatus();
-        canvas().scrollIntoView({block: 'center', behavior: 'instant'}); canvas().focus();
+        revealCanvas({block: 'center', behavior: 'instant'}); canvas().focus({preventScroll: true});
       });
       listen('render-object-search', 'input', () => { listPage = 0; renderObjectList(); });
       listen('render-object-filter', 'change', () => { listPage = 0; renderObjectList(); });
@@ -5586,7 +5593,7 @@
       listen('btn-reference-apply','click',applyReference);
       listen('btn-reference-fit','click',()=>{const ref=currentReference();if(ref&&!lockedReference())change(()=>{setCurrentReference(referenceTools.fit(ref,canvasHeight()));});});
       listen('btn-reference-remove','click',()=>{if(lockedReference())return;referenceLoad++;placingReference=false;if(currentReference())change(()=>{setCurrentReference(null);},'remove reference map');referenceStatus(uiText('Reference removed. Undo restores it.'));});
-      listen('btn-reference-place','click',()=>{if(!currentReference()||lockedReference())return;finishTransform(true);pickingPivot=false;placingReference=true;draw();canvas().focus?.({preventScroll:true});canvas().scrollIntoView?.({block:'center'});referenceStatus(uiText('Click the canvas to position the reference centre. Escape cancels.'));});
+      listen('btn-reference-place','click',()=>{if(!currentReference()||lockedReference())return;finishTransform(true);pickingPivot=false;placingReference=true;draw();canvas().focus?.({preventScroll:true});revealCanvas();referenceStatus(uiText('Click the canvas to position the reference centre. Escape cancels.'));});
       listen('btn-object-background', 'click', loadBackground);
       listen('btn-render-editable-terrain', 'click', generateEditableTerrain);
       listen('btn-render-editable-terrain-refresh', 'click', refreshEditableTerrain);

@@ -345,9 +345,16 @@ def test_a_vertex_lands_on_another_shapes_vertex_and_a_caption_sits_above_artwor
     page.locator('#render-recipe').select_option('landmass')
     open_object_panel(page)
     canvas=page.locator('#render-object-canvas')
+    # Centre the canvas's frame, as the studio does: macOS WebKit measures the
+    # <svg> taller than it is and scrolls it out of its panel.
+    frame=page.locator('#render-object-viewport')
+    def centre():
+        frame.evaluate("el => el.scrollIntoView({block:'center',behavior:'instant'})")
     def at(x,y):
-        canvas.evaluate("el => el.scrollIntoView({block:'center',behavior:'instant'})")
-        box=canvas.bounding_box();return box['x']+box['width']*x,box['y']+box['height']*y
+        centre()
+        box=canvas.bounding_box();px,py=box['x']+box['width']*x,box['y']+box['height']*y
+        assert page.evaluate("([x,y]) => !!document.elementFromPoint(x,y)?.closest('#render-object-canvas')",[px,py]),(x,y,box)
+        return px,py
     page.locator('#render-object-mode').select_option('polygon')
     # Keep both ends of the snap drag clear of the dock's sticky tabs.
     for shape in ([(.15,.38),(.3,.38),(.3,.52)],[(.5,.5),(.65,.5),(.65,.64)]):
@@ -373,7 +380,7 @@ def test_a_vertex_lands_on_another_shapes_vertex_and_a_caption_sits_above_artwor
     page.locator('#render-object-list').select_option(second)
     reveal(page,'#render-object-art-snap')
     if not page.locator('#render-object-art-snap').is_checked():page.locator('#render-object-art-snap').check()
-    handle=canvas.locator('[data-vertex="0"]');canvas.evaluate("el => el.scrollIntoView({block:'center',behavior:'instant'})")
+    handle=canvas.locator('[data-vertex="0"]');centre()
     box=handle.bounding_box();page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2);page.mouse.down()
     tx,ty=screen(target[0]+3,target[1]+2)
     page.mouse.move(tx,ty,steps=6)
