@@ -40,6 +40,7 @@ import hashlib
 import io
 import json
 import math
+import os
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
@@ -271,15 +272,27 @@ def coordinate_arrangement(sizes: Sequence[Tuple[int, int]],
 # Reading sections
 # ---------------------------------------------------------------------------
 
+def _section_source(section: Mapping[str, Any]):
+    return section["path"] if section.get("path") is not None else section["data"]
+
+
+def _section_size(section: Mapping[str, Any]) -> int:
+    if section.get("size") is not None:
+        return int(section["size"])
+    if section.get("path") is not None:
+        return os.path.getsize(section["path"])
+    return len(section["data"])
+
+
 def decode_sections(raw: Any, max_total_bytes: int, *,
                     need_transforms: bool = False) -> List[Dict[str, Any]]:
-    """Sections as the browser sends them, decoded and bounded.
+    """Sections as the browser sends them, resolved by upload_id or decoded from base64.
 
-    ``raw`` is ``[{"name", "data_url", "transform"?, "bounds"?}]``. Refuses,
-    with the section named, anything that is not a base64 picture, and the
-    whole request when the pictures together exceed ``max_total_bytes``.
+    ``raw`` is ``[{"name", "upload_id" | "data_url", "transform"?, "bounds"?}]``.
+    Refuses, with the section named, anything invalid or past ``max_total_bytes``.
     """
     import binascii
+    from .upload_stream import UploadError, resolve_upload
     if not isinstance(raw, list) or not raw:
         raise ValueError("Choose the map files to combine")
     if len(raw) > MAX_SECTIONS:
@@ -290,21 +303,36 @@ def decode_sections(raw: Any, max_total_bytes: int, *,
         if not isinstance(entry, Mapping):
             raise ValueError(f"Section {index + 1} is not a map file")
         name = str(entry.get("name") or f"section-{index + 1}.png")[:160]
-        header, _, encoded = str(entry.get("data_url") or "").partition(",")
-        if not header.startswith("data:") or not header.endswith(";base64"):
-            raise ValueError(f"{name} must be sent as base64 file data")
-        try:
-            data = base64.b64decode(encoded, validate=True)
-        except (ValueError, binascii.Error) as exc:
-            raise ValueError(f"{name} could not be decoded") from exc
-        total += len(data)
-        if total > int(max_total_bytes):
-            raise ValueError(
-                "The map files together are larger than the "
-                f"{int(max_total_bytes) // (1024 * 1024)} MB an import can hold")
-        section = {"index": index, "name": name, "data": data,
-                   "sha256": hashlib.sha256(data).hexdigest(),
-                   "include": entry.get("include") is not False}
+        if entry.get("upload_id"):
+            try:
+                uploaded = resolve_upload(str(entry["upload_id"]))
+            except UploadError as exc:
+                raise ValueError(f"{name} could not be read: {exc}") from exc
+            total += uploaded.size
+            if total > int(max_total_bytes):
+                raise ValueError(
+                    "The map files together are larger than the "
+                    f"{int(max_total_bytes) // (1024 * 1024)} MB an import can hold")
+            section = {"index": index, "name": name or uploaded.filename,
+                       "path": uploaded.path, "upload_id": uploaded.upload_id,
+                       "size": uploaded.size, "sha256": uploaded.sha256,
+                       "include": entry.get("include") is not False}
+        else:
+            header, _, encoded = str(entry.get("data_url") or "").partition(",")
+            if not header.startswith("data:") or not header.endswith(";base64"):
+                raise ValueError(f"{name} must be sent as base64 file data")
+            try:
+                data = base64.b64decode(encoded, validate=True)
+            except (ValueError, binascii.Error) as exc:
+                raise ValueError(f"{name} could not be decoded") from exc
+            total += len(data)
+            if total > int(max_total_bytes):
+                raise ValueError(
+                    "The map files together are larger than the "
+                    f"{int(max_total_bytes) // (1024 * 1024)} MB an import can hold")
+            section = {"index": index, "name": name, "data": data, "size": len(data),
+                       "sha256": hashlib.sha256(data).hexdigest(),
+                       "include": entry.get("include") is not False}
         if need_transforms or entry.get("transform") is not None:
             section["transform"] = normalise_transform(entry.get("transform"))
         bounds = normalise_bounds(entry.get("bounds"))
@@ -416,7 +444,7 @@ def prepared_sections(sections, *, trim=True):
     """Display copies in the original pixel plane; originals stay in the recipe."""
     rows = []
     for section in sections:
-        image = _open(section["data"], section["name"])
+        image = _open(_section_source(section), section["name"])
         rgba = np.asarray(image)
         sheet = None
         if trim:
@@ -431,9 +459,10 @@ def prepared_sections(sections, *, trim=True):
     return {"sections": rows}
 
 
-def preserve_traced_gaps(source: bytes, traced: bytes) -> bytes:
+def preserve_traced_gaps(source: bytes | os.PathLike[str], traced: bytes | os.PathLike[str]) -> bytes:
     """Keep the source coverage and gap decision on a hand-traced mask."""
-    with Image.open(io.BytesIO(source)) as original:
+    src = source if isinstance(source, (str, os.PathLike)) else io.BytesIO(source)
+    with Image.open(src) as original:
         marker = read_marker(original.info)
         if not marker:
             raise ValueError("The trace source is not a combined map")
@@ -718,7 +747,7 @@ def match_sections(sections: Sequence[Mapping[str, Any]], *,
     is placed around its best-connected section; every other group and lone
     section is set out to its right, marked unplaced, for the author.
     """
-    working = [_working(section["data"], section["name"], trim) for section in sections]
+    working = [_working(_section_source(section), section["name"], trim) for section in sections]
     count = len(working)
     pairs: List[Dict[str, Any]] = []
     edges: List[Tuple[int, int, Dict[str, Any]]] = []
@@ -944,7 +973,7 @@ def build_mosaic(sections: Sequence[Mapping[str, Any]], *,
     chosen = [s for s in sections if s.get("include", True) is not False]
     if not chosen:
         raise ValueError("Include at least one section in the combined map")
-    sizes = [_size(s["data"], s["name"]) for s in chosen]
+    sizes = [_size(_section_source(s), s["name"]) for s in chosen]
     matrices = [transform_matrix(normalise_transform(s.get("transform"))) for s in chosen]
     placed = [_apply(m, corners(*size)) for m, size in zip(matrices, sizes)]
     low = np.floor(np.vstack(placed).min(axis=0))
@@ -969,7 +998,7 @@ def build_mosaic(sections: Sequence[Mapping[str, Any]], *,
     # Which sections are photographed sheets whose table was left out.
     sheets: List[Optional[Dict[str, Any]]] = []
     for section, size, matrix, s in zip(chosen, sizes, matrices, own_scale):
-        image = _open(section["data"], section["name"])
+        image = _open(_section_source(section), section["name"])
         sheet = None
         if trim:
             rgba, sheet = trim_section(np.asarray(image))
@@ -1059,7 +1088,7 @@ def build_mosaic(sections: Sequence[Mapping[str, Any]], *,
             "index": int(section.get("index", number)),
             "name": section["name"],
             "sha256": section.get("sha256") or hashlib.sha256(section["data"]).hexdigest(),
-            "bytes": len(section["data"]),
+            "bytes": _section_size(section),
             "width": size[0], "height": size[1],
             "transform": _round_transform(normalise_transform(section.get("transform"))),
             **({"bounds": section["bounds"]} if section.get("bounds") else {}),

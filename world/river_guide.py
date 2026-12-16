@@ -892,7 +892,7 @@ def read(data: bytes, filename: str, main_source: Mapping[str, Any],
     report = {
         "kind": "rivers", "label": "Rivers and lakes", "filename": str(filename),
         "shape": original, "fitted_to": [int(height), int(width)],
-        "source_sha256": hashlib.sha256(data).hexdigest(),
+        "source_sha256": (__import__("world.upload_stream", fromlist=["sha256_of"]).sha256_of(data)),
         "river_count": len(rivers), "lake_count": len(lake_rows), "basin_count": len(basins),
         "lake_share_of_land": round(float(lakes.sum() / land_cells), 4),
         "river_share_of_land": round(float((lines & ~lakes).sum() / land_cells), 4),

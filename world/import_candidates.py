@@ -127,7 +127,17 @@ def foundation_digest(terrain: Mapping[str, Any]) -> str:
                              sort_keys=True, default=str).encode())
     for name, data in preparation.get("guide_files") or ():
         digest.update(str(name).encode())
-        digest.update(hashlib.sha256(data).digest())
+        if isinstance(data, (str, os.PathLike)):
+            h = hashlib.sha256()
+            with open(data, "rb") as handle:
+                while True:
+                    buf = handle.read(1024 * 1024)
+                    if not buf:
+                        break
+                    h.update(buf)
+            digest.update(h.digest())
+        else:
+            digest.update(hashlib.sha256(data).digest())
     digest.update(json.dumps(preparation.get("report") or {}, sort_keys=True,
                              default=str).encode())
     return digest.hexdigest()

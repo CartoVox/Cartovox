@@ -872,31 +872,43 @@ def referenced_world_source(upload: Any, worlds_root: str) -> bytes | None:
 
 def post_import_workshop_inspect(body: Body, _params: Mapping[str, str],
                                  context: Context) -> JsonResponse:
-    # A data URL, the same shape the heightfield picker already produces,
-    # or the name of a saved world being recreated.
-    payload = body.get("data_url") or ""
-    _, _, encoded = str(payload).partition(",")
-    try:
-        raw = base64.b64decode(encoded or "", validate=False)
-    except (ValueError, binascii.Error):
-        return JsonResponse(error_body(Text("That upload could not be decoded")), 400)
+    # A streamed upload_id (Path on disk), a data URL, or the name of a saved
+    # world being recreated.
+    from world.upload_stream import UploadError, resolve_upload
+    raw: Any = b""
+    filename = str(body.get("filename") or "")
     try:
         referenced = referenced_world_source(body, str(_context(context, "worlds_root")()))
     except (OSError, ValueError) as exc:
         return JsonResponse(error_body(exc), 400)
     if referenced is not None:
         raw = referenced
+    elif body.get("upload_id"):
+        try:
+            uploaded = resolve_upload(str(body["upload_id"]))
+            raw = uploaded.path
+            if not filename:
+                filename = uploaded.filename
+        except UploadError as exc:
+            return JsonResponse(exc.body(), exc.status)
+    else:
+        payload = body.get("data_url") or ""
+        _, _, encoded = str(payload).partition(",")
+        try:
+            raw = base64.b64decode(encoded or "", validate=False)
+        except (ValueError, binascii.Error):
+            return JsonResponse(error_body(Text("That upload could not be decoded")), 400)
     try:
         from world.import_workshop import inspect as inspect_source, json_safe
         from world.import_limits import import_limit, source_limit as import_source_limit
         from world.import_guides import decode_guides
         worlds_root = str(_context(context, "worlds_root")())
         limit_report = import_limit(worlds_root)
-        source_limit = import_source_limit(limit_report, body.get('filename') or '', raw)
+        source_limit = import_source_limit(limit_report, filename, raw)
         # Extra maps of the same area; each steers one part of the world.
         guides, follow_biomes = decode_guides(body.get("guides"), int(limit_report['source_bytes']))
         result = inspect_source(
-            raw, body.get("filename") or "",
+            raw, filename,
             body.get("operations") or [],
             kind=body.get("kind") or "",
             # Absent means "read the water line from the sheet"; a number is
@@ -963,8 +975,18 @@ def post_import_workshop_mosaic(body: Body, _params: Mapping[str, str],
         if step == "trace":
             if len(sections) != 2:
                 raise ValueError("Send the combined source and its traced mask")
-            traced = import_mosaic.preserve_traced_gaps(sections[0]["data"], sections[1]["data"])
-            return JsonResponse({"data_url": import_mosaic.data_url(traced), "size": len(traced)})
+            src0 = sections[0].get("path") if sections[0].get("path") is not None else sections[0]["data"]
+            src1 = sections[1].get("path") if sections[1].get("path") is not None else sections[1]["data"]
+            traced = import_mosaic.preserve_traced_gaps(src0, src1)
+            from world.upload_stream import store_committed_bytes
+            stored = store_committed_bytes(traced, filename="traced-combined.png",
+                                           worlds_root=worlds_root, purpose="import_mosaic")
+            return JsonResponse({
+                "upload_id": stored["upload_id"],
+                "url": stored["url"],
+                "size": len(traced),
+                **({"data_url": import_mosaic.data_url(traced)} if len(traced) <= 16 * 1024 * 1024 else {}),
+            })
         if step == "match":
             return JsonResponse(import_mosaic.match_sections(sections, trim=trim))
         gaps = str(body.get("gaps") or "unknown")
@@ -980,10 +1002,16 @@ def post_import_workshop_mosaic(body: Body, _params: Mapping[str, str],
     except MemoryError:
         return JsonResponse(error_body(Text("Not enough memory to combine these map files; include fewer or "
                                             "smaller ones")), 413)
+    from world.upload_stream import store_committed_bytes
+    stored = store_committed_bytes(built["png"], filename="combined-map.png",
+                                   worlds_root=worlds_root, purpose="import_mosaic")
     return JsonResponse({
         "name": "combined-map.png",
         "size": len(built["png"]),
-        "data_url": import_mosaic.data_url(built["png"]),
+        "upload_id": stored["upload_id"],
+        "url": stored["url"],
+        **({"data_url": import_mosaic.data_url(built["png"])}
+           if len(built["png"]) <= 16 * 1024 * 1024 else {}),
         "owners_data_url": built["owners_png"],
         "arrangement": import_mosaic.arrangement_record(built),
     })
@@ -1007,13 +1035,13 @@ def post_import_workshop_psd(body: Body, _params: Mapping[str, str],
     source_limit = int(import_limit(worlds_root)["source_bytes"])
     filename = str(body.get("filename") or "map.psd")[:160]
     try:
-        data = import_psd.decode(body.get("data_url"), source_limit)
-        if step == "layers":
-            return JsonResponse(import_psd.list_layers(data, filename))
-        roles = body.get("roles")
-        if not isinstance(roles, Mapping):
-            raise import_psd.PsdError("roles", "Choose one layer as the main map.")
-        return JsonResponse(import_psd.extract(data, filename, roles))
+        with import_psd.open_source(body, source_limit) as data:
+            if step == "layers":
+                return JsonResponse(import_psd.list_layers(data, filename))
+            roles = body.get("roles")
+            if not isinstance(roles, Mapping):
+                raise import_psd.PsdError("roles", "Choose one layer as the main map.")
+            return JsonResponse(import_psd.extract(data, filename, roles))
     except import_psd.PsdError as exc:
         return JsonResponse({**error_body(exc), "code": exc.code}, 400)
     except MemoryError:
@@ -1033,11 +1061,23 @@ def post_import_workshop_merge_vectors(body: Body, _params: Mapping[str, str],
     rows = body.get("files")
     if not isinstance(rows, list):
         return JsonResponse(error_body(Text("Send the files to combine")), 400)
+    from world.upload_stream import UploadError, resolve_upload
     files = []
     for row in rows[:vector_merge.MAX_FILES + 1]:
         if not isinstance(row, Mapping):
             continue
         name = str(row.get("name") or "file")[:160]
+        if row.get("upload_id"):
+            try:
+                uploaded = resolve_upload(str(row["upload_id"]))
+            except UploadError as exc:
+                return JsonResponse(exc.body(), exc.status)
+            if uploaded.size > source_limit:
+                return JsonResponse({"error": f"{name} is larger than the "
+                                              f"{source_limit // (1024 * 1024)} MB limit"}, 400)
+            data = uploaded.path.read_bytes()
+            files.append({"data": data, "filename": name or uploaded.filename})
+            continue
         header, _, encoded = str(row.get("data_url") or "").partition(",")
         try:
             if not header.startswith("data:") or not header.endswith(";base64"):
@@ -1074,22 +1114,33 @@ def post_import_workshop_labels(body: Body, _params: Mapping[str, str],
     tesseract program on this computer. Nothing is kept; the review queue
     goes back to the workshop, which decides what the world receives.
     """
-    payload = body.get("data_url") or ""
-    _, _, encoded = str(payload).partition(",")
-    try:
-        raw = base64.b64decode(encoded or "", validate=False)
-    except (ValueError, binascii.Error):
-        return JsonResponse(error_body(Text("That upload could not be decoded")), 400)
     from world import map_text
+    from world.upload_stream import UploadError, resolve_upload
     if body.get("probe"):
         return JsonResponse(map_text.status())
-    if not raw:
-        return JsonResponse(error_body(Text("Choose a map picture first")), 400)
+    filename = str(body.get("filename") or "")
+    if body.get("upload_id"):
+        try:
+            uploaded = resolve_upload(str(body["upload_id"]))
+            raw: Any = uploaded.path
+            if not filename:
+                filename = uploaded.filename
+        except UploadError as exc:
+            return JsonResponse(exc.body(), exc.status)
+    else:
+        payload = body.get("data_url") or ""
+        _, _, encoded = str(payload).partition(",")
+        try:
+            raw = base64.b64decode(encoded or "", validate=False)
+        except (ValueError, binascii.Error):
+            return JsonResponse(error_body(Text("That upload could not be decoded")), 400)
+        if not raw:
+            return JsonResponse(error_body(Text("Choose a map picture first")), 400)
     try:
         from world.import_limits import import_limit
         worlds_root = str(_context(context, "worlds_root")())
         result = map_text.read_labels(
-            raw, str(body.get("filename") or ""),
+            raw, filename,
             operations=body.get("operations") if isinstance(body.get("operations"), list) else [],
             kind=str(body.get("kind") or ""),
             sea_level=(None if body.get("sea_level") is None else float(body["sea_level"])),
@@ -1106,7 +1157,7 @@ def post_import_workshop_labels(body: Body, _params: Mapping[str, str],
 
 
 def post_outline_detect(body: Body, _params: Mapping[str, str],
-                        _context: Context) -> JsonResponse:
+                        context: Context) -> JsonResponse:
     try:
         from world.outline_detection import MAX_BYTES, detect_outline
     except ModuleNotFoundError as exc:
@@ -1116,6 +1167,24 @@ def post_outline_detect(body: Body, _params: Mapping[str, str],
                                             "CartoVox installation. For a source checkout, install "
                                             "requirements.txt using the Python that runs CartoVox, then "
                                             "retry. For the desktop app, reinstall CartoVox.")), 503)
+
+    from world.upload_stream import UploadError, resolve_upload
+    upload_id = body.get("upload_id")
+    if upload_id:
+        try:
+            uploaded = resolve_upload(str(upload_id))
+            from world.import_limits import import_limit
+            worlds_root = str(_context(context, "worlds_root")()) if "worlds_root" in context else str(uploaded.path.parent)
+            source_limit = int(import_limit(worlds_root)["source_bytes"])
+            options = body.get("options", {})
+            if not isinstance(options, dict):
+                raise ValueError("Detection options must be an object.")
+            result = detect_outline(uploaded.path, options, max_bytes=source_limit)
+        except UploadError as exc:
+            return JsonResponse(exc.body(), exc.status)
+        except (ValueError, TypeError) as exc:
+            return JsonResponse(error_body(exc), 400)
+        return JsonResponse(result)
 
     data_url = body.get("data_url")
     if not isinstance(data_url, str) or not data_url.startswith("data:image/"):

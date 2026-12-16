@@ -90,6 +90,12 @@ def normalise_guides(raw: Any) -> Dict[str, Dict[str, Any]]:
         entry = raw.get(kind)
         if not isinstance(entry, Mapping):
             continue
+        path = entry.get("path")
+        if isinstance(path, (str, os.PathLike)) and os.path.isfile(path):
+            guides[kind] = {"path": path,
+                            "filename": str(entry.get("filename") or f"{kind}-guide.png"),
+                            **guide_settings(kind, entry)}
+            continue
         data = entry.get("data")
         if isinstance(data, (bytes, bytearray)) and data:
             guides[kind] = {"data": bytes(data),
@@ -424,24 +430,36 @@ def guide_filename(kind: str, filename: str) -> str:
 
 
 def decode_guides(raw: Any, max_bytes: int) -> Tuple[Dict[str, Dict[str, Any]], bool]:
-    """Guide layers as the browser sends them, decoded and bounded.
+    """Guide layers as the browser sends them, resolved by upload_id or decoded from base64.
 
-    ``raw`` is ``{"height": {"name", "data_url"}, "biome": {...},
+    ``raw`` is ``{"height": {"name", "upload_id" | "data_url"}, "biome": {...},
     "follow_biomes": bool}``; any part may be missing. Returns
-    ``({kind: {"data", "filename"}}, follow_biomes)``. A guide that is not a
-    base64 data URL or is over ``max_bytes`` is refused with a ValueError
-    naming it, rather than silently building the world without it.
+    ``({kind: {"path" | "data", "filename"}}, follow_biomes)``.
     """
     import base64
     import binascii
+    from .upload_stream import UploadError, resolve_upload
     guides: Dict[str, Dict[str, Any]] = {}
     if not isinstance(raw, Mapping):
         return guides, True
     for kind in GUIDE_KINDS:
         entry = raw.get(kind)
-        if not isinstance(entry, Mapping) or not entry.get("data_url"):
+        if not isinstance(entry, Mapping) or (not entry.get("upload_id") and not entry.get("data_url")):
             continue
         label = label_in_sentence(GUIDE_LABELS[kind])
+        if entry.get("upload_id"):
+            try:
+                uploaded = resolve_upload(str(entry["upload_id"]))
+            except UploadError as exc:
+                raise ValueError(f"The {label} guide could not be read: {exc}") from exc
+            if uploaded.size > int(max_bytes):
+                raise ValueError(f"The {label} guide is larger than the "
+                                 f"{int(max_bytes) // (1024 * 1024)} MB limit")
+            guides[kind] = {"path": uploaded.path,
+                            "upload_id": uploaded.upload_id,
+                            "filename": str(entry.get("name") or uploaded.filename or f"{kind}-guide.png")[:160],
+                            **guide_settings(kind, entry)}
+            continue
         header, _, encoded = str(entry.get("data_url") or "").partition(",")
         if not header.startswith("data:") or not header.endswith(";base64"):
             raise ValueError(f"The {label} guide must be sent as base64 file data")

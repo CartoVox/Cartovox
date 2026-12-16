@@ -160,21 +160,28 @@ def land_extent(land: np.ndarray) -> Optional[Dict[str, float]]:
 # Reading the picture
 # ---------------------------------------------------------------------------
 
-def decode(data: bytes) -> Tuple[np.ndarray, List[int]]:
+def decode(data: bytes | os.PathLike[str]) -> Tuple[np.ndarray, List[int]]:
     """The picture as RGB at most DETECT_WIDTH wide, and its own [h, w]."""
+    import os
     from PIL import JpegImagePlugin
+    is_path = isinstance(data, (str, os.PathLike))
     too_large = ("Use a painted plate map at least 8 pixels each way: a JPEG of at most "
                  "540 megapixels (32,768 x 16,384), or another picture of at most 178 "
                  "megapixels (16,384 x 10,900).")
     try:
-        if data[:3] == b"\xff\xd8\xff":
+        if is_path:
+            with open(data, "rb") as head:
+                magic = head.read(3)
+        else:
+            magic = data[:3]
+        if magic == b"\xff\xd8\xff":
             # Opened by its own plugin: Image.open would refuse a JPEG past
             # PIL's bomb limit before draft() could decode it small.
-            image, limit = JpegImagePlugin.JpegImageFile(io.BytesIO(data)), MAX_JPEG_PIXELS
+            image, limit = JpegImagePlugin.JpegImageFile(data if is_path else io.BytesIO(data)), MAX_JPEG_PIXELS
         else:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore", Image.DecompressionBombWarning)
-                image, limit = Image.open(io.BytesIO(data)), MAX_PIXELS
+                image, limit = Image.open(data if is_path else io.BytesIO(data)), MAX_PIXELS
         with image:
             if image.width * image.height > limit or min(image.size) < 8:
                 raise ValueError(too_large)
@@ -718,7 +725,7 @@ def read(data: bytes, filename: str, main_source: Mapping[str, Any],
         "format": "painted-lines", "read_as": "painted-lines", "plate_count": count,
         "shape": original, "fitted_to": list(plate_id.shape),
         "operations_repeated": [step["op"] for step in moved],
-        "source_sha256": hashlib.sha256(data).hexdigest(),
+        "source_sha256": (__import__("world.upload_stream", fromlist=["sha256_of"]).sha256_of(data)),
         "summary": f"{count} plate regions from painted lines. {MOTION_NOTE}",
         "notes": notes, "painted": painted,
     }

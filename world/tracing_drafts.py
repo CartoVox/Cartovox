@@ -5,6 +5,7 @@ import base64
 import io
 import json
 import math
+import os
 import re
 import threading
 from datetime import datetime, timezone
@@ -105,13 +106,50 @@ def contents(raw):
             'marks': len(samples) if isinstance(samples, list) else 0}
 
 
+#: The largest reference picture dimensions a tracing draft allows (supports
+#: 16384x8192 = 134 MP maps and beyond while bounding runaway inputs).
+MAX_DRAFT_PIXELS = 200_000_000
+MAX_DRAFT_EDGE = 65536
+#: Allowed MIME prefixes for embedded or referenced draft images.
+_DATA_URL_MIMES = {
+    'data:image/png;base64': ('image/png', '.png'),
+    'data:image/jpeg;base64': ('image/jpeg', '.jpg'),
+    'data:image/webp;base64': ('image/webp', '.webp'),
+    'data:image/bmp;base64': ('image/bmp', '.bmp'),
+    'data:image/gif;base64': ('image/gif', '.gif'),
+    'data:image/tiff;base64': ('image/tiff', '.tif'),
+}
+
+
+def _check_image_path(path: Path, expected_size: tuple[int, int] | None = None) -> None:
+    """Validate an uploaded reference image directly from disk without decoding pixels."""
+    import warnings
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', Image.DecompressionBombWarning)
+            with Image.open(path) as image:
+                if image.width * image.height > MAX_DRAFT_PIXELS:
+                    raise ValueError('Draft reference image is too large')
+                dimensions = image.size[::-1] if image.getexif().get(274) in (5, 6, 7, 8) else image.size
+                if expected_size is not None and dimensions != expected_size:
+                    raise ValueError('Draft coordinates do not match its reference image')
+    except (OSError, Image.DecompressionBombError, ValueError) as exc:
+        if isinstance(exc, ValueError) and str(exc) in (
+            'Draft reference image is too large',
+            'Draft coordinates do not match its reference image',
+        ):
+            raise
+        raise ValueError('The draft reference image is damaged or does not match its coordinates') from exc
+
+
 def validate_draft(raw, *, saved_source=None):
     """Strictly validate before replacing either a file or a live tracing session."""
+    from .upload_stream import UploadError, resolve_upload
     if not isinstance(raw, dict) or raw.get('format') != 'cartovox-tracing-draft' or raw.get('version') != 1:
         raise ValueError('Choose a CartoVox tracing draft (.cartovox-trace.json), version 1')
-    width = _number(raw.get('source_width'), 8, 40000)
-    height = _number(raw.get('source_height'), 8, 40000)
-    if width * height > 80_000_000 or int(width) != width or int(height) != height:
+    width = _number(raw.get('source_width'), 8, MAX_DRAFT_EDGE)
+    height = _number(raw.get('source_height'), 8, MAX_DRAFT_EDGE)
+    if width * height > MAX_DRAFT_PIXELS or int(width) != width or int(height) != height:
         raise ValueError('The draft reference image is too large')
     points_left = MAX_POINTS
 
@@ -170,7 +208,37 @@ def validate_draft(raw, *, saved_source=None):
         # A picture combined from several files: its transparency is where no
         # file reached, and the coastline panel reads it that way on resume.
         result['gaps'] = True
+    source_upload_id = raw.get('source_upload_id')
+    if source_upload_id:
+        uid = str(source_upload_id).strip()
+        try:
+            uploaded = resolve_upload(uid)
+        except UploadError as exc:
+            raise ValueError('The draft reference image could not be found on this device') from exc
+        if not (saved_source is not None and saved_source.get('source_upload_id') == uid
+                and width == saved_source.get('source_width')
+                and height == saved_source.get('source_height')):
+            _check_image_path(uploaded.path, (int(width), int(height)))
+        result['source_upload_id'] = uid
+        result['source_url'] = f'/api/uploads/{uid}/file'
+        result['source_data_url'] = ''
+    land_mask_upload_id = raw.get('land_mask_upload_id')
+    if land_mask_upload_id:
+        muid = str(land_mask_upload_id).strip()
+        try:
+            uploaded_mask = resolve_upload(muid)
+        except UploadError as exc:
+            raise ValueError('The draft land mask could not be found on this device') from exc
+        if not (saved_source is not None and saved_source.get('land_mask_upload_id') == muid):
+            _check_image_path(uploaded_mask.path)
+        result['land_mask_upload_id'] = muid
+        result['land_mask_url'] = f'/api/uploads/{muid}/file'
+        result['land_mask_data_url'] = ''
     for key in ('source_data_url', 'land_mask_data_url'):
+        if key == 'source_data_url' and source_upload_id:
+            continue
+        if key == 'land_mask_data_url' and land_mask_upload_id:
+            continue
         url = raw.get(key, '')
         if not isinstance(url, str):
             raise ValueError('Invalid draft reference image')
@@ -192,7 +260,7 @@ def validate_draft(raw, *, saved_source=None):
         try:
             payload = base64.b64decode(encoded, validate=True)
             with Image.open(io.BytesIO(payload)) as image:
-                if image.width * image.height > 80_000_000:
+                if image.width * image.height > MAX_DRAFT_PIXELS:
                     raise ValueError('Draft reference image is too large')
                 dimensions = image.size[::-1] if image.getexif().get(274) in (5, 6, 7, 8) else image.size
                 if key == 'source_data_url' and dimensions != (width, height):
@@ -240,6 +308,8 @@ def draft_action(body):
             return {'drafts': sorted(rows, key=lambda r: r['saved_at'], reverse=True), 'damaged': damaged}
         if action == 'validate':
             return {'draft': validate_draft(body.get('draft'))}
+        if action == 'import_file':
+            return {'draft': _import_uploaded_draft_file(body.get('upload_id'))}
         identifier = _id(body.get('id'))
         if action == 'read':
             raw = _read(identifier)
@@ -256,8 +326,125 @@ def draft_action(body):
             raise ValueError('Invalid tracing draft')
         if old:
             # Image payloads need only cross the local connection once per draft.
-            raw = dict(raw, source_data_url=old['source_data_url'])
+            if old.get('source_upload_id') and not raw.get('source_upload_id'):
+                raw = dict(raw, source_upload_id=old['source_upload_id'])
+            elif old.get('source_data_url') and not raw.get('source_upload_id'):
+                raw = dict(raw, source_data_url=old['source_data_url'])
         draft = validate_draft(raw, saved_source=old)
+        from .upload_stream import pin_upload
+        owner = f'tracing-draft:{identifier}'
+        if draft.get('source_upload_id'):
+            pin_upload(draft['source_upload_id'], owner)
+        if draft.get('land_mask_upload_id'):
+            pin_upload(draft['land_mask_upload_id'], owner)
         draft.update(id=identifier, revision=revision + 1, saved_at=datetime.now(timezone.utc).isoformat())
         atomic_write_json(str(path), draft, compact=True)
         return {key: draft[key] for key in ('id', 'revision', 'saved_at')}
+
+
+def _import_uploaded_draft_file(upload_id):
+    """Parse an uploaded portable .cartovox-trace.json, extracting any embedded
+    base64 picture into a committed upload file on disk so large drafts stay small."""
+    from .paths import worlds_dir
+    from .upload_stream import UploadError, resolve_upload, store_committed_bytes
+    try:
+        uploaded = resolve_upload(str(upload_id or ''))
+    except UploadError as exc:
+        raise ValueError(str(exc)) from exc
+    if uploaded.size > MAX_DRAFT_BYTES:
+        raise ValueError(f'Tracing draft files must be smaller than {_DRAFT_MB} MB')
+    try:
+        raw = json.loads(uploaded.path.read_text(encoding='utf-8'))
+    except (OSError, ValueError) as exc:
+        raise ValueError('The draft file is not valid JSON') from exc
+    if not isinstance(raw, dict):
+        raise ValueError('Choose a CartoVox tracing draft (.cartovox-trace.json), version 1')
+    # Convert embedded source_data_url into a disk-backed upload reference.
+    url = raw.get('source_data_url')
+    if isinstance(url, str) and url and not raw.get('source_upload_id'):
+        header, _, encoded = url.partition(',')
+        mime_ext = _DATA_URL_MIMES.get(header)
+        if mime_ext is not None:
+            mime, ext = mime_ext
+            try:
+                decoded = base64.b64decode(encoded, validate=True)
+            except ValueError as exc:
+                raise ValueError('The draft reference image could not be decoded') from exc
+            stored = store_committed_bytes(
+                decoded,
+                filename=f"{str(raw.get('name') or 'draft')[:120]}{ext}",
+                worlds_root=worlds_dir(),
+                purpose='tracing_source',
+                content_type=mime,
+            )
+            raw = dict(raw, source_upload_id=stored['upload_id'], source_data_url='')
+    return validate_draft(raw)
+
+
+def export_portable_draft_file(draft_id: str) -> tuple[Path, str]:
+    """Stream a portable .cartovox-trace.json to a temp file, base64-encoding
+    any referenced source_upload_id in 3 MiB aligned chunks (zero RAM spike)."""
+    import tempfile
+    from .upload_stream import resolve_upload
+
+    with _LOCK:
+        raw = _read(_id(draft_id))
+        draft = validate_draft(raw)
+    stem = re.sub(r'[^\w.-]+', '-', re.sub(r'\.[^.]+$', '', str(draft.get('name') or 'map'))) or 'map'
+    download_name = f'{stem}.cartovox-trace.json'
+
+    source_uid = draft.pop('source_upload_id', None)
+    draft.pop('source_url', None)
+    mask_uid = draft.pop('land_mask_upload_id', None)
+    draft.pop('land_mask_url', None)
+
+    folder = _folder()
+    folder.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix='.export-draft-', suffix='.json', dir=str(folder))
+    tmp_path = Path(tmp_name)
+
+    def _stream_b64(handle, path: Path, mime: str) -> None:
+        handle.write(f'"data:{mime};base64,')
+        # 3 MiB is divisible by 3 so every base64 chunk has zero mid-stream padding.
+        chunk_size = 3 * 1024 * 1024
+        with open(path, 'rb') as src:
+            while True:
+                buf = src.read(chunk_size)
+                if not buf:
+                    break
+                handle.write(base64.b64encode(buf).decode('ascii'))
+        handle.write('"')
+
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as out:
+            out.write('{')
+            first = True
+            for key, value in draft.items():
+                if key == 'source_data_url' and source_uid:
+                    continue
+                if key == 'land_mask_data_url' and mask_uid:
+                    continue
+                if not first:
+                    out.write(',')
+                first = False
+                out.write(json.dumps(key, ensure_ascii=False))
+                out.write(':')
+                out.write(json.dumps(value, ensure_ascii=False, separators=(',', ':')))
+            if source_uid:
+                uploaded = resolve_upload(str(source_uid))
+                if not first:
+                    out.write(',')
+                first = False
+                out.write('"source_data_url":')
+                _stream_b64(out, uploaded.path, uploaded.content_type or 'image/png')
+            if mask_uid:
+                uploaded_mask = resolve_upload(str(mask_uid))
+                if not first:
+                    out.write(',')
+                out.write('"land_mask_data_url":')
+                _stream_b64(out, uploaded_mask.path, uploaded_mask.content_type or 'image/png')
+            out.write('}')
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+    return tmp_path, download_name

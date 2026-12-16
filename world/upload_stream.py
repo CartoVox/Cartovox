@@ -447,6 +447,13 @@ def _stream_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def sha256_of(source: bytes | os.PathLike[str]) -> str:
+    """Compute SHA-256 hex digest of a file Path (streamed) or bytes buffer."""
+    if isinstance(source, (str, os.PathLike)):
+        return _stream_sha256(Path(source))
+    return hashlib.sha256(source).hexdigest()
+
+
 def commit_upload(upload_id: str, *, size: int, sha256: str) -> dict[str, Any]:
     """Verify final byte count and streaming SHA-256, then atomically commit."""
     uid = validate_upload_id(upload_id)

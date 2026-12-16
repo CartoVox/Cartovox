@@ -152,9 +152,12 @@ def validate_regions(ids, *, partial=False):
 
 def read(data, filename, main_source, operations=(), *, format='boundary-lines', max_source_bytes=None,
          options=None):
+    import os
+    is_path = isinstance(data, (str, os.PathLike))
+    size = os.path.getsize(data) if is_path else len(data)
     if format not in FORMATS:
         raise ValueError('Choose Boundary lines, Plate colours or Painted lines for the tectonic guide.')
-    if max_source_bytes is not None and len(data) > max_source_bytes:
+    if max_source_bytes is not None and size > max_source_bytes:
         raise ValueError('The tectonic guide exceeds the source-file limit.')
     if format == 'painted-lines':
         from .tectonic_painted import read as read_painted
@@ -163,7 +166,7 @@ def read(data, filename, main_source, operations=(), *, format='boundary-lines',
     # Plate colours must be exact, so only a PNG will do.
     kinds = ('PNG', 'JPEG') if format == 'boundary-lines' else ('PNG',)
     try:
-        with Image.open(io.BytesIO(data)) as image:
+        with Image.open(data if is_path else io.BytesIO(data)) as image:
             if image.format not in kinds or image.width * image.height > MAX_PIXELS or min(image.size) < 8:
                 raise ValueError('Use an opaque PNG tectonic guide (or a JPEG, for boundary lines), '
                                  'at least 8 pixels each way and at most 4 megapixels.')
@@ -193,11 +196,13 @@ def read(data, filename, main_source, operations=(), *, format='boundary-lines',
     if len(np.unique(ids)) != count:
         raise ValueError('A plate disappeared during fitting or cropping; review a guide covering the same area.')
     validate_regions(ids)
+    from .upload_stream import sha256_of
     return {'plate_id': ids, 'report': {
         'kind': 'tectonic', 'label': 'Tectonic plate map', 'filename': str(filename),
         'format': format, 'read_as': format, 'plate_count': count, 'shape': original_shape,
         'fitted_to': list(ids.shape), 'operations_repeated': [step['op'] for step in moved],
-        'source_sha256': hashlib.sha256(data).hexdigest(), 'summary': f'{count} supplied plate regions. {MOTION_NOTE}',
+        'source_sha256': sha256_of(data),
+        'summary': f'{count} supplied plate regions. {MOTION_NOTE}',
         'notes': ['Fitted to the main map and given the same geometric edits; longitude wraps.', *notes],
         # Each region's own colour on the author's map, by id, so the
         # Tectonic Director can show the regions as they drew them.

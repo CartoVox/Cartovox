@@ -1067,17 +1067,35 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
     from world.import_limits import import_limit, source_limit as import_source_limit
     from world.import_workshop import (SUPPORTED_SOURCE_EXTENSIONS,
                                        prepare_generation)
+    from world.upload_stream import UploadError, resolve_upload, sha256_of
 
     if not isinstance(terrain_upload, dict):
         raise ValueError("map upload is invalid")
     # Recreate names a saved world rather than carrying its ground.
     referenced = referenced_world_source(terrain_upload, worlds_root)
-    data_url = ("data:application/octet-stream;base64," if referenced is not None
-                else str(terrain_upload.get("data_url") or ""))
-    header, encoded = data_url.split(",", 1)
-    if not header.startswith("data:") or not header.endswith(";base64"):
-        raise ValueError("map upload must use base64 file data")
-    supplied_name = str(terrain_upload.get("name") or "source-map")
+    upload_id = terrain_upload.get("upload_id")
+    if referenced is not None:
+        source_payload: Any = referenced
+        source_size = len(referenced)
+        supplied_name = str(terrain_upload.get("name") or "source-map")
+        header = "data:application/octet-stream;base64"
+    elif upload_id:
+        try:
+            uploaded = resolve_upload(str(upload_id))
+        except UploadError as exc:
+            raise ValueError(str(exc)) from exc
+        source_payload = uploaded.path
+        source_size = uploaded.size
+        supplied_name = str(terrain_upload.get("name") or uploaded.filename or "source-map")
+        header = f"data:{uploaded.content_type};base64"
+    else:
+        data_url = str(terrain_upload.get("data_url") or "")
+        header, encoded = data_url.split(",", 1)
+        if not header.startswith("data:") or not header.endswith(";base64"):
+            raise ValueError("map upload must use base64 file data")
+        supplied_name = str(terrain_upload.get("name") or "source-map")
+        source_payload = base64.b64decode(encoded, validate=True)
+        source_size = len(source_payload)
     supplied_extension = os.path.splitext(supplied_name)[1].lower()
     extension = (supplied_extension
                  if supplied_extension in SUPPORTED_SOURCE_EXTENSIONS
@@ -1086,16 +1104,16 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
         raise ValueError(
             "map must be PNG, JPEG, TIFF, WebP, BMP, GIF, NPY, "
             "NPZ, CSV, TSV, TXT, ESRI ASCII Grid, GeoJSON, Merak .warmap, STL, or OBJ")
-    source_bytes = (referenced if referenced is not None
-                    else base64.b64decode(encoded, validate=True))
+    source_bytes = source_payload
     source_limit_report = import_limit(worlds_root)
     source_limit = import_source_limit(source_limit_report, supplied_name, source_bytes)
-    if len(source_bytes) > source_limit:
+    if source_size > source_limit:
         raise ValueError(
             "map upload is larger than the current "
             f"{source_limit // 1024**2} MB limit")
     if extension not in TEXT_OR_ARRAY_EXTENSIONS:
-        with Image.open(io.BytesIO(source_bytes)) as image:
+        img_src = source_bytes if isinstance(source_bytes, (str, os.PathLike)) else io.BytesIO(source_bytes)
+        with Image.open(img_src) as image:
             image.verify()
             if image.width < 16 or image.height < 8:
                 raise ValueError("map image is too small")
@@ -1173,8 +1191,7 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
             raise ValueError(Text("A saved rebuild map keeps its original world shape."))
         placement = plan(shape, *preparation["report"]["working_shape"])
         preparation["shape_placement"] = placement
-    preparation["report"]["source_sha256"] = (
-        hashlib.sha256(source_bytes).hexdigest())
+    preparation["report"]["source_sha256"] = sha256_of(source_bytes)
     if isinstance(preparation["report"].get("mosaic"), dict):
         _keep_mosaic_sections(terrain_upload.get("mosaic"), preparation, source_limit)
     traced = terrain_upload.get("traced")
@@ -1221,17 +1238,19 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
         # A GeoJSON file's rivers, roads, towns, labels and realm borders take
         # the path a drawing's do, marked as coming from the file.
         from world.geojson_geometry import carried, read_bytes
-        geometry = read_bytes(source_bytes)
+        raw_vector_bytes = (Path(source_bytes).read_bytes()
+                            if isinstance(source_bytes, (str, os.PathLike)) else source_bytes)
+        geometry = read_bytes(raw_vector_bytes)
         origin = "geojson"
         if geometry is None:
             # An Azgaar Fantasy Map Generator export carries a whole world:
             # its burgs, states, rivers and roads, as well as the heights.
             from world import azgaar_geometry
-            geometry = azgaar_geometry.read_bytes(source_bytes)
+            geometry = azgaar_geometry.read_bytes(raw_vector_bytes)
             origin = "azgaar"
         if geometry is None:
             from world.merak_import import read_bytes as read_merak
-            geometry = read_merak(source_bytes)
+            geometry = read_merak(raw_vector_bytes)
             origin = "merak"
         if geometry and any(carried(geometry).values()):
             source_geometry = {key: geometry.get(key) or [] for key in
@@ -1376,7 +1395,7 @@ def _keep_mosaic_sections(mosaic: Any, preparation: dict, source_limit: int) -> 
     raw = (mosaic or {}).get("sections") if isinstance(mosaic, dict) else None
     kept = []
     if isinstance(raw, list) and raw and all(
-            isinstance(entry, dict) and entry.get("data_url") for entry in raw):
+            isinstance(entry, dict) and (entry.get("upload_id") or entry.get("data_url")) for entry in raw):
         try:
             sections = decode_sections(raw, source_limit)
         except ValueError as exc:
@@ -1387,7 +1406,8 @@ def _keep_mosaic_sections(mosaic: Any, preparation: dict, source_limit: int) -> 
             if part is None:
                 continue
             filename = section_filename(int(part.get("index", section["index"])), section["name"])
-            preparation.setdefault("guide_files", []).append((filename, section["data"]))
+            payload = section["path"] if section.get("path") is not None else section["data"]
+            preparation.setdefault("guide_files", []).append((filename, payload))
             part["file"] = filename
             kept.append(filename)
     record["files_kept"] = kept
@@ -3187,14 +3207,24 @@ def _prepare_terrain_foundation(world_dir: str, body: Body,
     guide = None
     try:
         if body.get('action') != 'keep':
-            url = str(body.get('data_url') or '')
-            header, separator, encoded = url.partition(',')
-            if not separator or not header.startswith('data:') or not header.endswith(';base64') or len(encoded) > 24 * 1024 * 1024:
-                raise ValueError('Choose a plate map PNG or JPEG under 18 MB.')
-            data = base64.b64decode(encoded, validate=True)
+            from world.upload_stream import UploadError, resolve_upload
+            if body.get('upload_id'):
+                try:
+                    uploaded = resolve_upload(str(body['upload_id']))
+                except UploadError as exc:
+                    raise ValueError(str(exc)) from exc
+                data: Any = uploaded.path
+                plate_name = str(body.get('name') or uploaded.filename or 'plates.png')
+            else:
+                url = str(body.get('data_url') or '')
+                header, separator, encoded = url.partition(',')
+                if not separator or not header.startswith('data:') or not header.endswith(';base64') or len(encoded) > 24 * 1024 * 1024:
+                    raise ValueError('Choose a plate map PNG or JPEG under 18 MB.')
+                data = base64.b64decode(encoded, validate=True)
+                plate_name = str(body.get('name') or 'plates.png')
             with np.load(os.path.join(world_dir, 'world_data.npz'), allow_pickle=False) as saved:
                 land = np.asarray(saved['land'], bool)
-            guide = read_plates(data, str(body.get('name') or 'plates.png'),
+            guide = read_plates(data, plate_name,
                                 {'field': land.astype(float)},
                                 format=str(body.get('format') or 'boundary-lines'))
             guide['authored_land'] = land

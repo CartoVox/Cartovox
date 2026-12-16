@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import io
 import math
+import os
 import warnings
 from typing import Any
 
@@ -44,9 +45,11 @@ def _number(options, key, default, low, high):
     return value
 
 
-def _read(raw: bytes):
-    if not raw or len(raw) > MAX_BYTES:
-        raise ValueError("Choose a reference image smaller than 32 MB.")
+def _read(raw: bytes | os.PathLike[str], *, max_bytes: int = MAX_BYTES):
+    is_path = isinstance(raw, (str, os.PathLike))
+    size = os.path.getsize(raw) if is_path and os.path.isfile(raw) else (0 if is_path else len(raw or b""))
+    if not size or size > int(max_bytes):
+        raise ValueError(f"Choose a reference image smaller than {int(max_bytes) // (1024 * 1024)} MB.")
     from .import_picture import PictureTooLarge, open_picture
     try:
         # Read in bands (world/import_picture.py): the reference is only ever
@@ -690,13 +693,14 @@ def _segment_land(rgb: np.ndarray, alpha: np.ndarray | None, options: dict[str, 
     return land, details
 
 
-def detect_outline(raw: bytes, options: dict[str, Any] | None = None) -> dict:
+def detect_outline(raw: bytes | os.PathLike[str], options: dict[str, Any] | None = None,
+                   *, max_bytes: int | None = None) -> dict:
     options = options or {}
     width = int(_number(options, "width", 1024, 8, 4096))
     height = int(_number(options, "height", 512, 8, 4096))
     if width * height > 4_718_592:
         raise ValueError("Use a detection canvas with at most 4.7 million pixels.")
-    rgb, alpha, original = _read(raw)
+    rgb, alpha, original = _read(raw, max_bytes=MAX_BYTES if max_bytes is None else int(max_bytes))
     land, details = segment_land(rgb, alpha, options)
     mode, warnings = details["method"], details["warnings"]
     removed = details["removed_regions"]

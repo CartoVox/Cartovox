@@ -361,10 +361,11 @@ def _on_canvas(layer: Image.Image, box: Sequence[int], size: Tuple[int, int],
     return sheet
 
 
-def _composite(data: bytes) -> Image.Image:
+def _composite(data) -> Image.Image:
     """Photoshop's own flattened picture, read by Pillow."""
     try:
-        with Image.open(io.BytesIO(data), formats=("PSD",)) as image:
+        src = data if isinstance(data, (str, os.PathLike)) else io.BytesIO(data)
+        with Image.open(src, formats=("PSD",)) as image:
             image.load()
             return _to_rgb(image.copy())
     except (OSError, SyntaxError, KeyError, ValueError, struct.error,
@@ -631,3 +632,35 @@ def decode(data_url: Any, max_bytes: int) -> bytes:
         raise PsdError("too_large", f"That file is larger than the "
                                     f"{int(max_bytes) // (1024 * 1024)} MB limit.")
     return data
+
+
+def open_source(body: Mapping[str, Any], max_bytes: int):
+    """Context manager yielding bytes or a read-only mmap view of an uploaded PSD."""
+    from contextlib import contextmanager
+    import mmap
+    from .upload_stream import UploadError, resolve_upload
+
+    @contextmanager
+    def _ctx():
+        uid = body.get("upload_id")
+        if uid:
+            try:
+                uploaded = resolve_upload(str(uid))
+            except UploadError as exc:
+                raise PsdError("damaged", str(exc)) from exc
+            if uploaded.size > int(max_bytes):
+                raise PsdError("too_large", f"That file is larger than the "
+                                            f"{int(max_bytes) // (1024 * 1024)} MB limit.")
+            with open(uploaded.path, "rb") as handle:
+                if uploaded.size == 0:
+                    yield b""
+                else:
+                    mm = mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ)
+                    try:
+                        yield mm
+                    finally:
+                        mm.close()
+        else:
+            yield decode(body.get("data_url"), max_bytes)
+
+    return _ctx()

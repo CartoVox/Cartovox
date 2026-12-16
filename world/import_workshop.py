@@ -312,11 +312,27 @@ def _crs_record(found: Mapping[str, Any], *,
     return {"crs": record}
 
 
-def read_source(data: bytes, filename: str = "", *,
+def _is_source_path(data: Any) -> bool:
+    return isinstance(data, (str, os.PathLike))
+
+
+def _source_size(data: Any) -> int:
+    return os.path.getsize(data) if _is_source_path(data) else len(data)
+
+
+def _source_bytes(data: Any) -> bytes:
+    """Read bytes only for small non-image formats (vectors, CSV, meshes)."""
+    if _is_source_path(data):
+        with open(data, "rb") as handle:
+            return handle.read()
+    return bytes(data)
+
+
+def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
                 max_source_bytes: int = MAX_SOURCE_BYTES,
                 crop_frame: bool = True,
                 categorical: bool = True) -> Dict[str, Any]:
-    """Decode an uploaded file into a normalised working field.
+    """Decode an uploaded file (Path on disk or raw bytes) into a normalised working field.
 
     Returns the field scaled to 0..1 for images, or metres for numeric data,
     with enough about the original to describe it honestly. A main picture
@@ -324,17 +340,21 @@ def read_source(data: bytes, filename: str = "", *,
     sheet, before its water line or palette is chosen. Continuous guide
     layers can request filtered samples with ``categorical=False``.
     """
-    if not data:
+    is_path = _is_source_path(data)
+    if not data or (is_path and not os.path.isfile(data)):
         raise ValueError("No file was supplied")
-    if len(data) > max_source_bytes:
+    size = _source_size(data)
+    if size <= 0:
+        raise ValueError("No file was supplied")
+    if size > max_source_bytes:
         raise ValueError(
             f"That file is larger than the {max_source_bytes // (1024*1024)} "
             "MB limit")
 
-    extension = os.path.splitext(str(filename or ""))[1].lower()
+    extension = os.path.splitext(str(filename or (os.fspath(data) if is_path else "")))[1].lower()
     if extension in (".shp", ".zip"):
         from world.terrain_interchange import shapefile_field
-        field, meta = shapefile_field(data, filename)
+        field, meta = shapefile_field(_source_bytes(data), filename)
         projection = meta.get("projection")
         found = meta.get("crs") or {}
         return {"kind": "numeric-grid", "field": field, "rgb": None,
@@ -348,8 +368,9 @@ def read_source(data: bytes, filename: str = "", *,
     if extension in (".geojson", ".json", ".warmap", ".stl", ".obj"):
         from world.terrain_interchange import (azgaar_field, looks_like_azgaar,
                                                mesh_field)
+        raw_vec = _source_bytes(data)
         if extension in (".stl", ".obj"):
-            field = mesh_field(data, extension)
+            field = mesh_field(raw_vec, extension)
             return {"kind": "elevation-metres", "field": field,
                     "rgb": None, "shape": list(field.shape),
                     "working_shape": list(field.shape),
@@ -361,19 +382,19 @@ def read_source(data: bytes, filename: str = "", *,
         document = None
         if extension in (".json", ".warmap"):
             try:
-                document = json.loads(data)
+                document = json.loads(raw_vec)
             except RecursionError as exc:
                 raise ValueError('That JSON document is nested too deeply.') from exc
             except (ValueError, UnicodeDecodeError):
                 document = None
         from .merak_import import looks_like_merak, field as merak_field
         if extension == '.warmap' or looks_like_merak(document):
-            field, meta = merak_field(data)
+            field, meta = merak_field(raw_vec)
             return {"kind": "elevation-metres", "field": field, "rgb": None,
                     "shape": list(field.shape), "working_shape": list(field.shape),
                     "merak": meta, "units": "metres, from a Merak terrain document"}
         if document is not None and looks_like_azgaar(document):
-            field, meta = azgaar_field(data)
+            field, meta = azgaar_field(raw_vec)
             extent = meta.get("extent") or {}
             span = extent.get("longitude_span_deg")
             return {"kind": "elevation-metres", "field": field, "rgb": None,
@@ -387,7 +408,7 @@ def read_source(data: bytes, filename: str = "", *,
         from world.crs import CRSError
         from world.terrain_interchange import geojson_land
         try:
-            field, meta = geojson_land(data)
+            field, meta = geojson_land(raw_vec)
         except CRSError:
             # The file is GeoJSON; what it is in is the whole problem.
             raise
@@ -411,7 +432,7 @@ def read_source(data: bytes, filename: str = "", *,
         snapshot_plates = None
         world_reproduction = None
         try:
-            loaded = np.load(io.BytesIO(data), allow_pickle=False)
+            loaded = np.load(data if is_path else io.BytesIO(data), allow_pickle=False)
             if isinstance(loaded, np.lib.npyio.NpzFile):
                 from .terrain_snapshot import read_metadata
                 rebuild = read_metadata(loaded)
@@ -472,7 +493,7 @@ def read_source(data: bytes, filename: str = "", *,
 
     if extension in (".csv", ".tsv", ".txt", ".asc"):
         try:
-            text = data.decode("utf-8-sig")
+            text = _source_bytes(data).decode("utf-8-sig")
             nodata = None
             if extension == ".asc":
                 lines = text.splitlines()
@@ -525,7 +546,7 @@ def read_source(data: bytes, filename: str = "", *,
             # The tags are read without Pillow's 179-megapixel refusal: a
             # big picture TIFF goes on to the banded reader below, and only a
             # georeferenced one is read whole, under the whole-decode cap.
-            with TiffImagePlugin.TiffImageFile(io.BytesIO(data)) as probe:
+            with TiffImagePlugin.TiffImageFile(data if is_path else io.BytesIO(data)) as probe:
                 reference = geotiff_reference(probe)
                 if reference:
                     from .import_picture import (WHOLE_DECODE_PIXELS, PictureTooLarge,
@@ -3511,32 +3532,34 @@ def apply_guides(source: Mapping[str, Any], cleaned: Mapping[str, Any],
         if layer not in inputs:
             continue
         entry = inputs[layer]
+        payload = entry.get("path") if entry.get("path") is not None else entry["data"]
+        payload_size = _source_size(payload)
         try:
             if layer == "mountains":
                 # Where mountains go (world/mountain_guide.py): strengths on
                 # the sheet, placed with the map and kept beside the
                 # foundation; the tectonics build the ranges there.
                 from .mountain_guide import read_picture
-                mountains = read_picture(entry["data"], entry["filename"], source, operations,
+                mountains = read_picture(payload, entry["filename"], source, operations,
                                          land, entry, crop_frame=crop_frame,
                                          max_source_bytes=max_source_bytes)
                 result["mountain_guide"] = {"level": mountains["level"],
                                             "report": mountains["report"]}
                 result["reports"][layer] = {**mountains["report"],
                                             "preview_data_url": mountains["preview"]}
-                result["files"].append((guide_filename(layer, entry["filename"]), entry["data"]))
+                result["files"].append((guide_filename(layer, entry["filename"]), payload))
                 continue
             if layer == "rivers":
                 # Rivers, lakes and basins as drawn geometry on the sheet
                 # (world/river_guide.py): placed with the map, held as the
                 # world's river lines, the ground graded under them.
                 from .river_guide import read as read_river_guide
-                rivers = read_river_guide(entry["data"], entry["filename"], source,
+                rivers = read_river_guide(payload, entry["filename"], source,
                                           operations, land, entry, review=not strict)
                 result["river_guide"] = rivers["record"]
-                result["reports"][layer] = {**rivers["report"], "file_bytes": len(entry["data"]),
+                result["reports"][layer] = {**rivers["report"], "file_bytes": payload_size,
                                             "preview_data_url": rivers["preview"]}
-                result["files"].append((guide_filename(layer, entry["filename"]), entry["data"]))
+                result["files"].append((guide_filename(layer, entry["filename"]), payload))
                 continue
             if layer in COVER_GUIDES and result["reading"] is not None:
                 # A Köppen map and a biome map both say what grows where.
@@ -3544,13 +3567,13 @@ def apply_guides(source: Mapping[str, Any], cleaned: Mapping[str, Any],
                                  "grows where. Remove one of the two.")
             if layer == "tectonic":
                 from .tectonic_guide import read, preview as plate_preview
-                tectonic = read(entry["data"], entry["filename"], source, operations,
+                tectonic = read(payload, entry["filename"], source, operations,
                                 format=entry["format"], max_source_bytes=max_source_bytes,
                                 options=entry)
                 painted = tectonic.pop("painted", None)
                 result["tectonic_guide"] = tectonic
                 result["reports"][layer] = {**tectonic["report"],
-                    "file_bytes": len(entry["data"]),
+                    "file_bytes": payload_size,
                     "preview_data_url": plate_preview(tectonic["plate_id"], land)}
                 if painted is not None and not strict:
                     # The lines as read over the picture, and the picture
@@ -3559,9 +3582,9 @@ def apply_guides(source: Mapping[str, Any], cleaned: Mapping[str, Any],
                     result["reports"][layer].update(
                         lines_preview_data_url=lines_picture(painted),
                         align_preview_data_url=align_picture(painted, land, operations))
-                result["files"].append((guide_filename(layer, entry["filename"]), entry["data"]))
+                result["files"].append((guide_filename(layer, entry["filename"]), payload))
                 continue
-            guide = read_guide(entry["data"], entry["filename"], source, operations,
+            guide = read_guide(payload, entry["filename"], source, operations,
                                kind=layer, crop_frame=crop_frame,
                                max_source_bytes=max_source_bytes)
             if layer == "height":
@@ -3613,7 +3636,7 @@ def apply_guides(source: Mapping[str, Any], cleaned: Mapping[str, Any],
                 # Boundary lines refused for open ends: each one ringed.
                 result.setdefault("error_previews", {})[layer] = exc.preview
             continue
-        result["files"].append((guide_filename(layer, entry["filename"]), entry["data"]))
+        result["files"].append((guide_filename(layer, entry["filename"]), payload))
     reports = result["reports"]
     result["summary"] = lambda follow: guide_summary(reports, follow)
     return result

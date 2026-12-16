@@ -291,12 +291,28 @@ def write_terrain_files(out_dir: str, spec: GenerationSpec) -> None:
     # Guide layers (a heightmap, a biome map) as the author supplied
     # them: their effect is already in the foundation and the sidecar,
     # and these copies let a recipe or backup carry them again.
+    def _write_or_copy(target: str, payload) -> None:
+        if isinstance(payload, (str, os.PathLike)):
+            import shutil
+            tmp = f"{target}.part.{os.getpid()}"
+            try:
+                shutil.copyfile(os.fspath(payload), tmp)
+                os.replace(tmp, target)
+            except BaseException:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+                raise
+        else:
+            atomic_write_bytes(target, payload)
+
     for guide_name, guide_bytes in terrain_preparation.get("guide_files") or ():
         guide_path = os.path.join(out_dir, os.path.basename(str(guide_name)))
-        atomic_write_bytes(guide_path, guide_bytes)
+        _write_or_copy(guide_path, guide_bytes)
     source_path = os.path.join(out_dir, spec.terrain_source_filename)
     if os.path.normcase(os.path.abspath(source_path)) != os.path.normcase(os.path.abspath(terrain_path)) and spec.terrain_source_bytes:
-        atomic_write_bytes(source_path, spec.terrain_source_bytes)
+        _write_or_copy(source_path, spec.terrain_source_bytes)
     atomic_write_json(
         os.path.join(out_dir, "terrain_import_recipe.json"),
         terrain_preparation["report"])
