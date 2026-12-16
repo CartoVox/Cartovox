@@ -24,16 +24,19 @@ STYLES = [
 ]
 
 
-def _open(atlas_page):
+def _open(atlas_page, *, german=True):
     page = atlas_page.page
     # Start the builder in German. Switching the live Library first
     # starts a second preview and workspace downloads during navigation.
-    page.evaluate("""() => {
-      const prefs = atlasAppSettings.get();
-      AtlasAppSettings.write(localStorage, {...prefs, appearance: {
-        ...prefs.appearance, language: 'de', theme: 'parchment-light'
-      }});
-    }""")
+    # A caller already on Scene Studio (22fbaa98e) has no Library
+    # atlasAppSettings, and its status line is still the English one.
+    if german:
+        page.evaluate("""() => {
+          const prefs = atlasAppSettings.get();
+          AtlasAppSettings.write(localStorage, {...prefs, appearance: {
+            ...prefs.appearance, language: 'de', theme: 'parchment-light'
+          }});
+        }""")
     with navigating(atlas_page):
         page.goto(atlas_page.server.url.rstrip('/') + '/city-builder.html')
     page.wait_for_function(f'!!{BUILDER}')

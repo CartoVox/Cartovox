@@ -154,7 +154,7 @@ def test_one_undo_takes_a_starter_back_and_a_town_scene_offers_none(atlas_page):
     assert page.locator('#scene-quick-start').is_visible()
     assert not errors, errors
 
-    page = _open(atlas_page)
+    page = _open(atlas_page, german=False)
     _generate(page, 'star-fort', 'Fortstad', population='3000', seed='42')
     page.wait_for_function('!window.CartoVoxCityBuilder.editor.busy && !window.CartoVoxCityBuilder.state.busy')
     city_settings(page)
