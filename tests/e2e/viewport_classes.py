@@ -339,6 +339,8 @@ LAYOUT = frozenset({
     "test_map_tile_progress_flow.py",
     "test_reader_packet_multiselect_flow.py",
     "test_scene_hotspots_flow.py",
+    # Its aim points assert they hit the canvas (elementFromPoint), so it reads the layout.
+    "test_map_objects_flow.py",
 })
 
 LOGIC = frozenset({
@@ -531,7 +533,6 @@ LOGIC = frozenset({
     "test_map_editor_lifecycle_flow.py",
     "test_map_ink_registration_flow.py",
     "test_map_names_flow.py",
-    "test_map_objects_flow.py",
     "test_map_paint_flow.py",
     "test_map_presentation_handover_flow.py",
     "test_map_sharpen_flow.py",
