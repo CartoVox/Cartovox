@@ -520,7 +520,12 @@ def test_a_world_made_before_gets_its_roads_on_its_next_rebuild(canvas):
     rebuilt, log = canvas.rebuild(canvas.first, "made-before", recipe=recipe, forget=True)
     assert "1 road and 1 sea lane from your drawing are now yours to select" in log
     # Neither the ground nor anything but the peoples reads the recipe's roads.
-    assert "starts at the peoples" in log, log
+    # Since 3a6db7fd8 a peoples rebuild whose civilisation and fantasy inputs
+    # are unchanged resumes after them from their authenticated checkpoints;
+    # either way no ground stage runs again.
+    assert ("starts at the peoples" in log
+            or "rebuild resumes after civilisation" in log
+            or "rebuild resumes after fantasy" in log), log
     edit, lane = _edits(rebuilt)
     assert (edit["id"], edit["name"], edit["road_class"]) == (ROAD, "The Salt Road", "trunk")
     assert (lane["id"], lane["feature_type"], lane["ends"]) == (
