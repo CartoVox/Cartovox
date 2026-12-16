@@ -110,10 +110,16 @@ class RequestParsingTests(unittest.TestCase):
 
 
     def test_body_reader_caps_size_and_rejects_bad_json(self):
+        # 3db2b3a8a moved the 413 into _refuse_large_body so the body is
+        # drained before the status is sent. The reader still caps the size
+        # and still rejects a body that is not an object.
         block = self.source.split("def _read_json_body")[1].split("\n    def ")[0]
         self.assertIn("MAX_JSON_BODY_BYTES", block)
-        self.assertIn("413", block)
+        self.assertIn("_refuse_large_body", block)
         self.assertIn("decode_json_object", block)
+        refusal = self.source.split("def _refuse_large_body")[1].split("\n    def ")[0]
+        self.assertIn("413", refusal)
+        self.assertIn("REFUSED_BODY_DRAIN_BYTES", refusal)
 
 
     def test_project_backup_import_uses_the_shared_twenty_gb_limit(self):
