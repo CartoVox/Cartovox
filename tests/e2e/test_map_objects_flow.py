@@ -189,10 +189,15 @@ def test_custom_art_drawings_grouping_and_scene_roundtrip(atlas_page,tmp_path):
     page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2)
     page.mouse.down();page.mouse.move(box['x']+box['width']/2-8,box['y']+box['height']/2+8,steps=3);page.mouse.up()
     page.locator('#render-object-mode').select_option('brush')
-    canvas.evaluate("el => el.scrollIntoView({block:'center',behavior:'instant'})")
+    canvas.scroll_into_view_if_needed()
+    # Same hit path as the polygon clicks above. A viewport mouse point taken
+    # from the sheet's box missed the canvas on WebKit at 960×640, so the
+    # stroke never started. The canvas locator's own hit does.
     box=canvas.bounding_box()
-    page.mouse.move(box['x']+box['width']*.6,box['y']+box['height']*.65)
-    page.mouse.down();page.mouse.move(box['x']+box['width']*.8,box['y']+box['height']*.72,steps=10);page.mouse.up()
+    assert box and box['width']>8 and box['height']>8, box
+    canvas.drag_to(canvas,
+                   source_position={'x':box['width']*.35,'y':box['height']*.45},
+                   target_position={'x':box['width']*.7,'y':box['height']*.62})
     assert page.locator('#render-object-list option').count()==4
     page.locator('#render-object-zoom').select_option('2')
     assert canvas.evaluate('el=>el.clientWidth>el.parentElement.clientWidth*1.8')
