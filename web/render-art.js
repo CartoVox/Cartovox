@@ -123,7 +123,7 @@
       let bitmap;
       try{
         const bytes=Uint8Array.from(atob(asset.data.slice(PREFIX.length)),c=>c.charCodeAt(0));
-        if(!pngChunksIntact(bytes))throw Error('checksum');
+        if(!pngChunksIntact(bytes))throw RangeError();
         bitmap=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
       }
       catch(_){throw Error(t('Artwork could not be decoded: {name}',{name:asset.name}));}
