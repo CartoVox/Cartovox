@@ -596,3 +596,69 @@ def test_closing_a_trace_whose_draft_cannot_be_saved_asks_and_still_closes():
     assert question["alternativeLabel"] == "Close without a draft"
     assert "local service did not answer" in question["description"]
     assert "Load draft file" in question["description"]
+
+
+def test_a_big_upload_is_drawn_from_its_working_image_and_the_tiles_on_screen():
+    # IM-1 part B: a 16384x8192 upload is never loaded whole. The view draws
+    # the 4096-pixel working image; zoomed in, it fetches only the tiles on
+    # screen, at the level the zoom needs, and draws each where it belongs.
+    result = _run("""
+      const nodes={};const draws=[];const loads=[];
+      const ctx=new Proxy({drawImage(image,x,y,w,h){draws.push({src:image.src,x,y,w,h});}},
+        {get:(target,key)=>key in target?target[key]:()=>{}, set:()=>true});
+      const node=id=>nodes[id]||(nodes[id]={id,textContent:'',innerHTML:'',disabled:false,style:{},
+        listeners:{},classList:{add(){},remove(){},toggle(){},contains(){return false;}},
+        setAttribute(){},getBoundingClientRect(){return {left:0,top:0,width:800,height:500};},
+        addEventListener(type,handler){this.listeners[type]=handler;},removeEventListener(){},
+        getContext(){return ctx;}});
+      const document={getElementById:node,addEventListener(type,handler){node('doc').listeners[type]=handler;},
+        removeEventListener(){}};
+      class Image{set src(value){this._src=value;loads.push(value);
+        if(value.includes('/working')){this.width=4096;this.height=2048;}
+        else{this.width=512;this.height=512;}
+        setTimeout(()=>this.onload?.(),0);} get src(){return this._src;}}
+      const levels=[0,1,2,3,4,5].map(level=>({level,width:16384>>level,height:8192>>level,
+        columns:Math.ceil((16384>>level)/512),rows:Math.ceil((8192>>level)/512)}));
+      const record={tiled:true,key:'ab'.repeat(32),width:16384,height:8192,tile:512,base_level:0,
+        levels,format:'jpg',working:{width:4096,height:2048,level:2,file:'working.jpg'}};
+      const asked=[];
+      const fetch=async(url)=>{asked.push(url);return {ok:true,json:async()=>record};};
+      const viewer=viewerModule.create({document,Image,fetch,requestAnimationFrame:cb=>{cb();return 0;},
+        window:{devicePixelRatio:1}});
+      const opened=await viewer.open({mode:'inspect',name:'big.png',sourceUploadId:'c'.repeat(32),
+        sourceDataUrl:'/api/uploads/'+'c'.repeat(32)+'/file'});
+      const size=[viewer.state.sourceWidth,viewer.state.sourceHeight];
+      const fitTiles=draws.filter(d=>d.src.includes('/tile')).length;
+      // Zoom in on the centre until one screen pixel is one source pixel.
+      const stage=node('import-viewer-stage');
+      while(viewer.state.view.zoom<0.9)stage.listeners.wheel({deltaY:-1,clientX:400,clientY:250,preventDefault(){}});
+      await new Promise(resolve=>setTimeout(resolve,20));
+      stage.listeners.wheel({deltaY:-1,clientX:400,clientY:250,preventDefault(){}});
+      const view={...viewer.state.view};
+      const tiles=draws.filter(d=>d.src.includes('/tile'));
+      const last=tiles.slice(-1)[0];
+      process.stdout.write(JSON.stringify({opened,size,fitTiles,asked,
+        wholeLoaded:loads.some(u=>u.endsWith('/file')),
+        workingLoaded:loads.filter(u=>u.includes('/working')).length,
+        tileLoads:loads.filter(u=>u.includes('/tile')),view,last}));
+    """)
+    assert result["opened"] is True
+    assert result["asked"] == ["/api/import-workshop/picture?upload=" + "c" * 32]
+    assert result["size"] == [16384, 8192]
+    assert result["wholeLoaded"] is False and result["workingLoaded"] == 1
+    assert result["fitTiles"] == 0
+    loads = result["tileLoads"]
+    zoom = result["view"]["zoom"]
+    assert 0.9 <= zoom < 2
+    # On the way in the coarser level 1 served; at about 1:1 the 800x500
+    # screen needs a handful of level 0 tiles, and nothing else is fetched.
+    assert {url.split("level=")[1].split("&")[0] for url in loads} <= {"0", "1"}
+    finest = [url for url in loads if "level=0&" in url]
+    assert 1 <= len(finest) <= 9 and len(loads) <= 24
+    last, view = result["last"], result["view"]
+    assert "level=0&" in last["src"]
+    column = int(last["src"].split("column=")[1].split("&")[0])
+    row = int(last["src"].split("row=")[1])
+    assert last["x"] == pytest.approx(view["x"] + column * 512 * zoom)
+    assert last["y"] == pytest.approx(view["y"] + row * 512 * zoom)
+    assert last["w"] == pytest.approx(512 * zoom)
