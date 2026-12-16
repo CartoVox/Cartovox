@@ -7,13 +7,15 @@ from .river_service import build_river_network, find_river_service_path
 
 
 def services(g, native, sites, recorded):
-    geo = native.geo
-    if geo.kind in ("region", "continent"):
-        # Local place ids are not parent settlement roles.
-        return {}
-    places = {s.id: (int(s.row), int(s.col)) for s in sites if s.kind in ("seat", "port", "town")}
+    from .trade_geometry import open_geometry
+    local = native.geo.kind in ("region", "continent")
+    parcels = {g.settlements[i]["id"]: p for p, towns in enumerate(g.towns) for i in towns}
+    # Only parent landings retained by this map can use its river network.
+    places = {s.id: (int(s.row), int(s.col)) for s in sites
+              if s.kind in ("seat", "port", "town") and s.id in parcels}
     if len(places) < 2:
         return {}
+    geo = open_geometry(native.geo.world_dir, {}) if local else native.geo
     graph = read_json(str(Path(geo.world_dir)/"hydrology_graph.json"), None)
     if not graph and hasattr(geo, "dx"):
         atlas = read_json(str(Path(geo.world_dir)/"atlas_source.json"), {}) or {}
@@ -31,7 +33,6 @@ def services(g, native, sites, recorded):
         return {}
     if not network.navigable_ids:
         return {}
-    parcels = {g.settlements[i]["id"]: p for p, towns in enumerate(g.towns) for i in towns}
     landings = sorted((p, role) for role, p in parcels.items() if p >= 0 and role in places
                       and network.snap_to_reaches(places[role]))
     routes = {}
@@ -42,9 +43,16 @@ def services(g, native, sites, recorded):
             path = find_river_service_path(network, first, second)
             if not path.ok or not path.reaches or len(path.cells) < 2 or path.length_km <= 0:
                 continue
-            if not native.verified(path.cells, "any"):
-                continue
             points = [[(c+.5)*360/geo.w-180, 90-(r+.5)*180/geo.h] for r, c in path.cells]
+            cells = path.cells
+            if local:
+                frame = native.geo.frame
+                xy = [frame.fractions(lat, lon) for lon, lat in points]
+                if any(not (0 <= u < 1 and 0 <= v < 1) for u, v in xy):
+                    continue
+                cells = [(int(v*frame.h), int(u*frame.w)) for u, v in xy]
+            if not native.verified(cells, "any"):
+                continue
             routes[a, b] = dict(points=points, ends=[first, second], reaches=list(path.reaches),
                                 direction=path.direction, length_km=path.length_km)
     return routes

@@ -64,7 +64,7 @@ def _valid(edit):
     """An incomplete record in a shared world must not break the entire map."""
     if not isinstance(edit, dict) or not edit.get("enabled", True) or not edit.get("id"):
         return False
-    if edit.get("domain") != "region" or edit.get("origin") != "trade":
+    if edit.get("domain") not in ("region", "continent") or edit.get("origin") != "trade":
         return False
     points = edit.get("local_path")
     if not isinstance(points, list) or any(
@@ -72,6 +72,9 @@ def _valid(edit):
             not all(isinstance(v, (int, float)) and 0 <= v < 1 for v in p) for p in points):
         return False
     if edit.get("action") == "draw":
+        if edit.get("feature_type") == "river_service":
+            return (len(points) >= 2 and isinstance(edit.get("ends"), list)
+                    and len(edit["ends"]) == 2 and all(isinstance(k, str) for k in edit["ends"]))
         return len(points) == 2 and edit.get("feature_type") in ("road", "sea_lane", "railway")
     site = edit.get("site")
     return (edit.get("action") == "add" and len(points) == 1
@@ -153,11 +156,12 @@ def _apply(record, edits, frame):
         if op["action"] != "draw":
             continue
         line = op["local_path"]
-        a, b = line
-        length = math.hypot((a[0]-b[0])*frame.w, (a[1]-b[1])*frame.h)*frame.cell_km
+        length = sum(math.hypot((a[0]-b[0])*frame.w, (a[1]-b[1])*frame.h)
+                     for a, b in zip(line, line[1:]))*frame.cell_km
+        ends = op["ends"] if op["feature_type"] == "river_service" else [ids.get(cell(*p), "") for p in line]
         rank = "main_road" if op["feature_type"] == "railway" else "road"
         roads.append(dict(id=op["id"], rank=rank, kind=op["feature_type"], length_km=round(length, 2),
-                          endpoints=[ids.get(cell(*p), "") for p in line], path=line,
+                          endpoints=ends, path=line,
                           work_path=[work_cell(*p) for p in line]))
         lengths[rank] = round(lengths.get(rank, 0)+length, 2)
     joined = Counter(k for road in roads[len(record["roads"]):] for k in road["endpoints"] if k)

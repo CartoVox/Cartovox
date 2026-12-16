@@ -189,3 +189,24 @@ def test_a_busier_road_keeps_its_place_and_changes_rank():
     apply_promotions(settlement)
     assert settlement.road_kind[0] == settlement.road_class[0] == "spur"
     assert old == settlement.roads
+
+
+def test_continent_edits_keep_their_frame_and_all_river_bends(tmp_path):
+    from world.frames import LAEAFrame
+    from world import trade_regions
+    frame = LAEAFrame(70, 179, 10, 100, 80, 3400)
+    cells = [[.3, .4], [.6, .5], [.35, .7], [.4, .54]]
+    points = [list(map(float, reversed(frame.lonlat_at(*u)))) for u in cells]
+    run = planned(points, 4)
+    site = dict(height_m=100, temp_annual_c=19, precip_mm=674, port=False, population=250)
+    run.update(local=dict(frame=trade_regions.frame_key(frame), sites={"lh20_2": site}),
+               geometry=dict(scope={"continent": 3}),
+               courses={"0": dict(points=[points[i] for i in (0, 3, 1)], ends=["C1", "s1"],
+                                   reaches=[7, 8], direction="both")})
+    edits = feature_operations(run)
+    save_world_overrides(str(tmp_path), {"feature_removals": edits})
+    town, route = trade_regions.continent_edits(str(tmp_path), 3, frame)
+    assert town["author_name"] == "South"
+    assert route["feature_type"] == "river_service"
+    np.testing.assert_allclose(route["local_path"], [cells[i] for i in (0, 3, 1)])
+    assert not trade_regions.continent_edits(str(tmp_path), 4, frame)

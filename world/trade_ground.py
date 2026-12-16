@@ -60,9 +60,10 @@ def _local(frame, summary, people):
             towns.append(dict(place, row=int(fy*frame.h), col=int(fx*frame.w),
                               lon=360*fx-180, lat=90-180*fy))
             keys[f"t{len(towns)}"] = place["id"]
-    categories = {"railway": "railways", "sea_lane": "sea_lanes"}
+    categories = {"railway": "railways", "sea_lane": "sea_lanes", "river_service": "river_services"}
+    local_id = {parent: local for local, parent in keys.items()}
     routes = [dict(id=road["id"], category=categories.get(road.get("kind"), "roads"), name=road.get("name"),
-                   endpoints=road.get("endpoints", []), evidence_source="region",
+                   endpoints=[local_id.get(k, k) for k in road.get("endpoints", [])], evidence_source="region",
                    segments=[[[360*x-180, 90-180*y] for x, y in road["path"]]])
               for road in people.get("roads", []) if road.get("path")]
     return keys, routes
