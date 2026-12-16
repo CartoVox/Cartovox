@@ -181,14 +181,14 @@ def _find_meta_path(upload_id: str, world_id: str | None = None) -> Path | None:
     if world_id is not None:
         wid = _validate_world_id(world_id)
         scope = (root / "worlds" / wid) if wid else (root / "session")
-        candidates.append(scope / f"{uid}.json")
+        candidates.append(scope / f"{uid}.meta")
     else:
-        candidates.append(root / "session" / f"{uid}.json")
+        candidates.append(root / "session" / f"{uid}.meta")
         worlds_sub = root / "worlds"
         if worlds_sub.is_dir():
             for child in sorted(worlds_sub.iterdir()):
                 if child.is_dir():
-                    candidates.append(child / f"{uid}.json")
+                    candidates.append(child / f"{uid}.meta")
     for candidate in candidates:
         if candidate.is_file():
             return _assert_contained(candidate, root)
@@ -214,7 +214,7 @@ def _scope_usage_bytes(folder: Path, *, exclude_id: str | None = None) -> int:
     if not folder.is_dir():
         return 0
     for entry in folder.iterdir():
-        if not entry.is_file() or entry.suffix == ".json":
+        if not entry.is_file() or entry.suffix == ".meta":
             continue
         if exclude_id and entry.stem == exclude_id:
             continue
@@ -287,7 +287,7 @@ def open_upload(
         ext = _safe_extension(clean_name)
         stored_name = f"{upload_id}{ext}"
         part_path = _assert_contained(folder / f"{upload_id}.part", uploads_root())
-        meta_path = _assert_contained(folder / f"{upload_id}.json", uploads_root())
+        meta_path = _assert_contained(folder / f"{upload_id}.meta", uploads_root())
         now = time.time()
         # Create empty .part file immediately on disk.
         part_path.touch(mode=0o600, exist_ok=False)
@@ -754,7 +754,7 @@ def cleanup_uploads(
             if not folder.is_dir():
                 continue
             known_files: set[str] = set()
-            for meta_path in list(folder.glob("*.json")):
+            for meta_path in list(folder.glob("*.meta")):
                 try:
                     meta = _read_meta(meta_path)
                 except UploadError:

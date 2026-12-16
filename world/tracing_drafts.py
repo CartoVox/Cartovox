@@ -345,7 +345,7 @@ def draft_action(body):
 def _import_uploaded_draft_file(upload_id):
     """Parse an uploaded portable .cartovox-trace.json, extracting any embedded
     base64 picture into a committed upload file on disk so large drafts stay small."""
-    from .paths import worlds_dir
+    from .paths import worlds_root
     from .upload_stream import UploadError, resolve_upload, store_committed_bytes
     try:
         uploaded = resolve_upload(str(upload_id or ''))
@@ -373,7 +373,7 @@ def _import_uploaded_draft_file(upload_id):
             stored = store_committed_bytes(
                 decoded,
                 filename=f"{str(raw.get('name') or 'draft')[:120]}{ext}",
-                worlds_root=worlds_dir(),
+                worlds_root=worlds_root(),
                 purpose='tracing_source',
                 content_type=mime,
             )

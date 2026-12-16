@@ -181,7 +181,9 @@ def read_guide(data: bytes, filename: str, main_source: Mapping[str, Any],
             "kind": kind,
             "label": label,
             "filename": str(filename or ""),
-            "file_bytes": len(data or b""),
+            "file_bytes": (os.path.getsize(data)
+                           if isinstance(data, (str, os.PathLike))
+                           else len(data or b"")),
             # The picture's own pixels, as the author drew it.
             "shape": [int(v) for v in (source.get("shape") or guide_shape)],
             "read_as": detected.get("kind"),

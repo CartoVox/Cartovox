@@ -46,8 +46,8 @@ def _worlds_root(context: Context | None) -> str:
     supplier = (context or {}).get("worlds_root")
     if callable(supplier):
         return str(supplier())
-    from world.paths import worlds_dir
-    return str(worlds_dir())
+    from world.paths import worlds_root
+    return str(worlds_root())
 
 
 def dispatch_upload_route(
