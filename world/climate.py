@@ -2900,7 +2900,11 @@ class Climate:
             return
         cfg = self.cfg
         onset = ocean_freezing_onset_c(cfg.ocean_salinity_ppt)
-        fixed = (self.pressure_temperature_offset_c
+        # Same annual level as ``_precompute_annual``: the starlight offset
+        # stays in the rebuilt mean. Without it, luminosity changes the
+        # offset field and leaves ``temp_annual`` where the shape put it.
+        fixed = (self.radiative_temperature_offset_c
+                 + self.pressure_temperature_offset_c
                  + self.greenhouse_temperature_offset_c
                  + self.ice_target_temperature_offset_c)
         ocean_ice = smoothstep(
