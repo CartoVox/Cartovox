@@ -157,3 +157,15 @@ def test_rebuild_snapshots_and_real_earth_cannot_become_copies(tmp_path):
                       {'report':{'real_earth':'observed'}}):
         with pytest.raises(ValueError, match='source'):
             identify(INPUTS, {**terrain, 'preparation':terrain['preparation'] | forbidden})
+
+
+def test_an_upload_kept_on_disk_hashes_as_its_bytes(tmp_path):
+    # IM-1 hands large maps over as the upload store's file Path; the copy's
+    # card and its rebuild record must read it as they read the bytes.
+    import hashlib
+    from world.candidate_import import _feed
+    data = bytes(range(256)) * 9000
+    path = tmp_path / "map.png"
+    path.write_bytes(data)
+    assert _feed(hashlib.sha256(), path).hexdigest() == hashlib.sha256(data).hexdigest()
+    assert _feed(hashlib.sha256(), str(path)).hexdigest() == hashlib.sha256(data).hexdigest()

@@ -104,7 +104,8 @@ def foundation_digest(terrain: Mapping[str, Any]) -> str:
     """
     preparation = terrain["preparation"]
     digest = hashlib.sha256()
-    digest.update(hashlib.sha256(terrain["bytes"]).digest())
+    from .candidate_import import _feed
+    digest.update(_feed(hashlib.sha256(), terrain["bytes"]).digest())
     digest.update(str(terrain.get("filename") or "").encode())
     for key in ("tectonic_guide",):
         guide = preparation.get(key)

@@ -2,9 +2,22 @@
 from __future__ import annotations
 
 import hashlib
+import os
 from pathlib import Path
 
 import numpy as np
+
+
+def _feed(digest, content):
+    """Add the upload's content: bytes, or the file the upload store kept
+    (IM-1 hands large maps over as a Path, read here in blocks)."""
+    if isinstance(content, (str, os.PathLike)):
+        with open(content, "rb") as handle:
+            for block in iter(lambda: handle.read(1 << 20), b""):
+                digest.update(block)
+    else:
+        digest.update(content)
+    return digest
 
 
 def identify(inputs, terrain):
@@ -18,7 +31,7 @@ def identify(inputs, terrain):
         raise ValueError('source')
     card = inputs_hash(inputs, terrain)
     digest = hashlib.sha256(card.encode())
-    digest.update(terrain.get('source_bytes') or terrain['bytes'])
+    _feed(digest, terrain.get('source_bytes') or terrain['bytes'])
     if prep.get('biome_author') is not None:
         digest.update(np.ascontiguousarray(prep['biome_author']))
     return card, digest.hexdigest()
@@ -26,9 +39,9 @@ def identify(inputs, terrain):
 
 def setup(terrain, stamp):
     """References for a cold rebuild. The upload itself stays in the import files."""
-    return dict(file=terrain['filename'], digest=hashlib.sha256(terrain['bytes']).hexdigest(),
+    return dict(file=terrain['filename'], digest=_feed(hashlib.sha256(), terrain['bytes']).hexdigest(),
                 original=dict(file=terrain['source_filename'],
-                              digest=hashlib.sha256(terrain['source_bytes']).hexdigest()), stamp=stamp)
+                              digest=_feed(hashlib.sha256(), terrain['source_bytes']).hexdigest()), stamp=stamp)
 
 
 def check_files(folder, record):
