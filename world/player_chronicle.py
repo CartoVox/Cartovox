@@ -147,9 +147,12 @@ def _event_rows(era: Mapping[str, Any], campaign: Optional[Mapping[str, Any]]) -
 
 def contents(world_dir: str, campaign_id: Optional[str] = None) -> Dict[str, Any]:
     """The booklet's eras and public events."""
+    from .calendar_eras import era_label, era_title, load as load_reckoning
     from .historical_maps import load_historical_map
     data = load_historical_map(world_dir)
     campaign = _campaign(world_dir, campaign_id)
+    # The years as the world's calendar writes them (FK-12); unset, as saved.
+    reckoning = load_reckoning(world_dir)
     eras = []
     for era in data.get("eras") or []:
         if not isinstance(era, Mapping) or _is_private(era):
@@ -158,8 +161,8 @@ def contents(world_dir: str, campaign_id: Optional[str] = None) -> Dict[str, Any
         summary = player_prose(era.get("summary") or "", engine=_engine_era(era))
         if not rows and not summary:
             continue
-        eras.append({"title": _public_text(era.get("title") or "") or "An era",
-                     "year_label": _public_text(era.get("year_label") or ""),
+        eras.append({"title": era_title(reckoning, _public_text(era.get("title") or "")) or "An era",
+                     "year_label": era_label(reckoning, _public_text(era.get("year_label") or "")),
                      "summary": summary, "events": rows})
     manifest = load_manifest(world_dir) or {}
     return {"world": str(manifest.get("name") or "The world"),

@@ -240,6 +240,8 @@
       mapDetail: 'auto',
       // The frame-rate meter (F8), off until asked for (web/frame-rate.js).
       frameRate: false,
+      // Smoothing while a continent or region map moves (web/pan-smoothing.js).
+      panSmoothing: 'auto',
     }),
     // Your defaults (M3): empty until the author saves one.
     defaults: Object.freeze({}),
@@ -266,6 +268,7 @@
     'workspace.writingSave': Object.freeze(['typing', 'pause', 'minute']),
     'workspace.mapDetail': Object.freeze(['auto', 'original', 'sharpest']),
     'workspace.frameRate': Object.freeze([false, true]),
+    'workspace.panSmoothing': Object.freeze(['auto', 'smooth', 'fast']),
   });
 
   function defaults() {
@@ -896,6 +899,7 @@
       'cartovox.mapSharpen',
       'cartovox.submapLook',
       'cartovox.mapGrid',
+      'cartovox.panSmoothing',
       'cartovox.sceneEditor.v1',
       'cartovox.continentGrid',
       'cartovox.satellite.clouds',
@@ -966,7 +970,7 @@
           accessibility: { appearance: ['textScale', 'motion'] },
           workspace: { workspace: ['startup', 'rememberWorkspaceTabs',
                                    'surface', 'candidateResultsFolded', 'focus', 'titleScreen', 'titleSounds', 'sounds'] },
-          performance: { workspace: ['undoDepth', 'writingSave', 'mapDetail', 'frameRate'] },
+          performance: { workspace: ['undoDepth', 'writingSave', 'mapDetail', 'frameRate', 'panSmoothing'] },
           // Your defaults (M3). Create's own record is reset by the surface,
           // through the controls Create owns.
           defaults: { defaults: Object.keys(DEFAULT_GROUPS) },

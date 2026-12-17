@@ -624,6 +624,16 @@ def get_living_history(_world_id: str, world_dir: str, _query: Query,
         return JsonResponse(error_body(exc), 400)
 
 
+def get_history_calendar(_world_id: str, world_dir: str, _query: Query,
+                         _params: Mapping[str, str]) -> JsonResponse:
+    """How the history's years are written in the world's calendar (FK-12)."""
+    from world.calendar_eras import read
+    try:
+        return JsonResponse(read(world_dir))
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 def get_trade_preview(_world_id: str, world_dir: str, _query: Query,
                       _params: Mapping[str, str]) -> JsonResponse:
     from world.trade_preview import load

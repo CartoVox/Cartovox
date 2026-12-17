@@ -26,6 +26,8 @@
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+  // A history year as the world's calendar writes it (web/world-calendar.js).
+  const calendarYear = year => globalThis.AtlasWorldCalendar?.year?.(year) ?? year;
 
   const finite = value => typeof value === 'number' && Number.isFinite(value);
   /* The tracer tells this many changes of hands before folding the rest. */
@@ -129,11 +131,11 @@
     });
     const roads = (eras.roads || []).filter(road => finite(road.year) && road.year <= year && road.line?.length > 1)
       .map(road => `<path class="history-road" d="${road.line.length ? annotations.segments(road.line, annotations.projectWorld)
-        .map(run => `M${run.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join('L')}`).join('') : ''}"><title>${escape(t('{name} · built {year}', {name: road.name, year: road.year}))}</title></path>`).join('');
+        .map(run => `M${run.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join('L')}`).join('') : ''}"><title>${escape(t('{name} · built {year}', {name: road.name, year: calendarYear(road.year)}))}</title></path>`).join('');
     const towns = townsAt(eras.towns, year).map(town => {
       const {x, y} = annotations.projectWorld(town.lon, town.lat);
-      const title = town.ended ? t('{name} · ended {year}', {name: town.name, year: town.endedYear})
-        : `${finite(town.founded) ? t('{name} · founded {year}', {name: town.name, year: town.founded}) : town.name}${town.grown ? ` · ${t('a regional centre')}` : ''}`;
+      const title = town.ended ? t('{name} · ended {year}', {name: town.name, year: calendarYear(town.endedYear)})
+        : `${finite(town.founded) ? t('{name} · founded {year}', {name: town.name, year: calendarYear(town.founded)}) : town.name}${town.grown ? ` · ${t('a regional centre')}` : ''}`;
       return `<g class="history-town${town.ended ? ' is-ended' : ''}${town.grown ? ' is-grown' : ''}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="${town.grown ? 3.4 : 2.6}"></circle><title>${escape(title)}</title></g>`;
     }).join('');
     // Realm names at their capitals, the largest first, so a crowded year
@@ -341,7 +343,7 @@
             + (model.ground.suitability_basis ? `<p>${escapeHtml(model.ground.suitability_basis)}</p>` : '')
             + (model.ground.fallback_fields?.length ? `<p>${escapeHtml(t('Default assumptions used for missing information: {fields}.', {fields: model.ground.fallback_fields.map(groundField).join(', ')}))}</p>` : '') + '</details>' : '')
           + (model.food ? `<details><summary data-i18n="Food and granaries">Food and granaries</summary>${['production', 'storage', 'access', 'mortality', 'migration'].map(key => `<p>${escapeHtml(model.food[key])}</p>`).join('')}`
-            + (food ? `<div class="history-food-ledger"><strong>${escapeHtml(t('Latest annual food balance · year {year}', {year: food.year}))}</strong><p>${escapeHtml(t('Amounts in {units}.', {units: model.food.units}))}</p>`
+            + (food ? `<div class="history-food-ledger"><strong>${escapeHtml(t('Latest annual food balance · year {year}', {year: calendarYear(food.year)}))}</strong><p>${escapeHtml(t('Amounts in {units}.', {units: model.food.units}))}</p>`
               + `<p>${escapeHtml(t('Opening stock {opening} + harvest {harvest} = consumed {consumed} + stored {stored} + discarded {discarded}.', {opening: foodAmount(food.opening), harvest: foodAmount(food.production), consumed: foodAmount(food.consumed), stored: foodAmount(food.closing), discarded: foodAmount(food.discarded)}))}</p>`
               + (food.sources ? `<p>${escapeHtml(t('Of the harvest: fields {fields}, fisheries {fisheries}, herds {herds}, wild food {wild}.', {fields: foodAmount(food.sources.farms), fisheries: foodAmount(food.sources.fisheries), herds: foodAmount(food.sources.herds), wild: foodAmount(food.sources.foraging)}))}</p>` : '')
               + `<p>${escapeHtml(t('Unmet need: {unmet} across {hungry} of {regions} connected {regions|one:region|other:regions}. Displayed totals are rounded.', {unmet: foodAmount(food.unmet), hungry: foodAmount(food.hungry_regions), regions: foodAmount(food.regions)}))}</p></div>` : '') + '</details>' : '')
@@ -366,7 +368,7 @@
       const tempo = (status.tempos || []).find(row => row.id === params.tempo)?.label || params.tempo;
       const stale = (status.stale || []).map(why => t({world: 'the world changed since this run', model: 'the history model changed since this run', pins: 'your pins changed since this run'}[why] || 'the saved inputs changed')).join(` ${t('and')} `);
       target.textContent = t('{span} {span|one:year|other:years} from year {start} · {tempo} · {events} {events|one:event|other:events} · {realms} {realms|one:realm|other:realms} standing at the end.', {
-        span: params.span, start: params.start_year, tempo, events: status.event_count, realms: status.realms_alive })
+        span: params.span, start: calendarYear(params.start_year), tempo, events: status.event_count, realms: status.realms_alive })
         + (stale ? ` ${t('Out of date: {reasons}. Run it again to update.', {reasons: stale})}` : '');
       target.classList?.toggle('is-stale', Boolean(stale));
     }
@@ -556,13 +558,13 @@
         const [first, ...rest] = step.causes || [];
         const more = rest.map(cause => `<p><span>${escapeHtml(cause.label)}</span> ${escapeHtml(cause.value)}</p>`).join('')
           + (step.consequence ? `<p><span data-i18n="Then">Then</span> ${escapeHtml(step.consequence)}</p>` : '');
-        return `<li><strong>${escapeHtml(t('Year {year} — {title}', {year: step.year, title: step.title}))}</strong>`
+        return `<li><strong>${escapeHtml(t('Year {year} — {title}', {year: calendarYear(step.year), title: step.title}))}</strong>`
           + `<small>${escapeHtml([...new Set(step.places || [])].join('; '))}</small>`
           + (first ? `<p><span>${escapeHtml(first.label)}</span> ${escapeHtml(first.value)}</p>` : '')
           + (more ? `<details><summary data-i18n="The whole chain">The whole chain</summary>${more}</details>` : '') + '</li>';
       }).join('');
       const earlier = (why.steps || []).length - shown.length;
-      e.whyBody.innerHTML = `<p class="history-why-lead">${escapeHtml(t('The border between {a} and {b} in year {year}.', {a: '\u0001', b: '\u0002', year: why.year}))
+      e.whyBody.innerHTML = `<p class="history-why-lead">${escapeHtml(t('The border between {a} and {b} in year {year}.', {a: '\u0001', b: '\u0002', year: calendarYear(why.year)}))
         .replace('\u0001', `<strong>${escapeHtml(why.border.a.name)}</strong>`).replace('\u0002', `<strong>${escapeHtml(why.border.b.name)}</strong>`)}</p>`
         + (steps ? `<ol class="history-why-steps">${steps}</ol>` : '<p class="side-note" data-i18n="No event of the run moved it.">No event of the run moved it.</p>')
         + (earlier > 0 ? `<p class="side-note">${escapeHtml(earlier === 1 ? t('…and 1 earlier change of hands on these two provinces.')

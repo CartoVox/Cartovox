@@ -6,6 +6,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
   // Interface text in the reader's language (web/interface-language.js).
+  // A history year as the world's calendar writes it (web/world-calendar.js).
+  const calendarYear = year => globalThis.AtlasWorldCalendar?.year?.(year) ?? year;
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   function create(ctx) {
@@ -44,7 +46,7 @@
       const named = data.places.filter(row => row.relation);
       const others = data.places.filter(row => !row.relation);
       const choices = (rows, label) => rows.length ? `<optgroup label="${esc(t(label))}">${rows.map(row => `<option value="${esc(row.id)}" ${row.id === placeId ? 'selected' : ''}>${esc(row.name)} · ${esc(row.relation || row.kind)}${row.presence === 'absent' ? ` · ${esc(t('absent in this year'))}` : ''}</option>`).join('')}</optgroup>` : '';
-      box.innerHTML = heading + `<p class="chronicle-connection-meta">${esc(ctx.provenance(event).label)} · ${esc(data.branch.title)} · ${esc(data.era.title)} · ${esc(data.year === null ? t('Undated') : event.day_of_year ? t('Year {year} · day {day}', {year: data.year, day: event.day_of_year}) : t('Year {year}', {year: data.year}))}</p>
+      box.innerHTML = heading + `<p class="chronicle-connection-meta">${esc(ctx.provenance(event).label)} · ${esc(data.branch.title)} · ${esc(data.era.title)} · ${esc(data.year === null ? t('Undated') : event.day_of_year ? t('Year {year} · day {day}', {year: calendarYear(data.year), day: event.day_of_year}) : t('Year {year}', {year: calendarYear(data.year)}))}</p>
         ${event.description ? `<p class="chronicle-connection-description">${esc(event.description)}</p>` : ''}
         ${causes()}
         <div class="chronicle-connection-actions"><button type="button" class="btn btn-ghost btn-sm" data-connection-map ${event.geometry?.coordinates?.length ? '' : 'disabled'} data-i18n="Show mapped event">Show mapped event</button></div>
@@ -67,7 +69,7 @@
       const lists = [['because', 'Because of'], ['followed', 'What it led to']]
         .filter(([key]) => (data[key] || []).length);
       if (!lists.length) return '';
-      const row = item => `<li><button type="button" class="btn btn-ghost" data-connection-follow="${esc(item.id)}"><span class="chronicle-cause-year">${esc(item.year === null || item.year === undefined ? t('Undated') : t('Year {year}', {year: item.year}))}</span><strong>${esc(item.title)}</strong></button></li>`;
+      const row = item => `<li><button type="button" class="btn btn-ghost" data-connection-follow="${esc(item.id)}"><span class="chronicle-cause-year">${esc(item.year === null || item.year === undefined ? t('Undated') : t('Year {year}', {year: calendarYear(item.year)}))}</span><strong>${esc(item.title)}</strong></button></li>`;
       return `<div class="chronicle-connection-causes">${lists.map(([key, label]) => `<section aria-labelledby="chronicle-causes-${key}"><h3 id="chronicle-causes-${key}">${esc(t(label))}</h3><ul class="chronicle-cause-list">${data[key].map(row).join('')}</ul></section>`).join('')}</div>`;
     }
     function place() {

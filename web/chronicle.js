@@ -11,6 +11,12 @@
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  // A history year as the world's calendar writes it (web/world-calendar.js,
+  // FK-12); with none set, the year itself.
+  const calendarYear = year => globalThis.AtlasWorldCalendar?.year?.(year) ?? year;
+  const calendarSpan = (first, last) => globalThis.AtlasWorldCalendar?.span?.(first, last) ?? `${first}–${last}`;
+  const calendarEra = label => globalThis.AtlasWorldCalendar?.eraLabel?.(label) ?? label;
+  const calendarTitle = title => globalThis.AtlasWorldCalendar?.eraTitle?.(title) ?? title;
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
   const InteractionState = typeof module !== 'undefined' && module.exports
@@ -660,6 +666,8 @@ async function loadHistoricalMap(options = {}) {
     renderChronicle();
     return;
   }
+  // The world's calendar (FK-12), read once per world; a change redraws.
+  globalThis.AtlasWorldCalendar?.load?.(state.activeWorldId);
   if (state.historicalMapData?.worldId === state.activeWorldId && !options.force) {
     renderChronicle();
     connections?.refresh();
@@ -1289,7 +1297,7 @@ function renderChronicle() {
   // reading on to another year does not throw the changes away.
   const editing = editingEra();
   el.eraSelect.innerHTML = data.eras.map(row =>
-    `<option value="${escapeHtml(row.id)}" ${row.id === editing.id ? 'selected' : ''}>${escapeHtml(row.title)}</option>`).join('');
+    `<option value="${escapeHtml(row.id)}" ${row.id === editing.id ? 'selected' : ''}>${escapeHtml(calendarTitle(row.title))}</option>`).join('');
   if (state.chronicleEraDraftId !== editing.id) {
     el.eraTitle.value = editing.title;
     el.eraYear.value = editing.year_label;
@@ -1307,7 +1315,7 @@ function renderChronicle() {
     `<option value="${escapeHtml(row.id)}">${escapeHtml(t(row.label))}</option>`).join('');
   if (kind && (data.event_types || []).some(row => row.id === kind)) el.eventType.value = kind;
   renderEventHeading();
-  el.heading.textContent = era.title;
+  el.heading.textContent = calendarTitle(era.title);
   el.summary.textContent = era.summary || t('An authored era of the world.');
   const range = displayRange(data.eras);
   if (!range) state.chronicleScale = 'era';
@@ -1337,18 +1345,18 @@ function renderChronicle() {
     el.timeline.max = String(range.max);
     el.timeline.value = String(year);
     el.timeline.setAttribute('aria-label', t('Chronicle year'));
-    el.position.textContent = t('Year {year}', {year});
-    el.year.textContent = `${era.title} · ${era.year_label}`;
+    el.position.textContent = t('Year {year}', {year: calendarYear(year)});
+    el.year.textContent = `${calendarTitle(era.title)} · ${calendarEra(era.year_label)}`;
     el.play.disabled = range.max <= range.min;
     listed = atYear(data.eras, year, {cumulative: el.cumulative?.checked}).map(row => row.event);
-    if (el.eventsHeading) el.eventsHeading.textContent = t('Events in year {year}', {year});
+    if (el.eventsHeading) el.eventsHeading.textContent = t('Events in year {year}', {year: calendarYear(year)});
   } else {
     el.timeline.min = '0';
     el.timeline.max = String(Math.max(0, data.eras.length - 1));
     el.timeline.value = String(state.historicalEraIndex);
     el.timeline.setAttribute('aria-label', t('Chronicle era of people and realms'));
     el.position.textContent = t('Era {index} of {count}', {index: state.historicalEraIndex + 1, count: data.eras.length});
-    el.year.textContent = era.year_label;
+    el.year.textContent = calendarEra(era.year_label);
     el.play.disabled = data.eras.length < 2;
     if (el.eventsHeading) el.eventsHeading.textContent = t('Events in this era');
   }
@@ -1357,8 +1365,8 @@ function renderChronicle() {
   // An event's end_year is exclusive (the first year it no longer holds),
   // so a one-year event reads "105", not "105–106".
   const yearText = event => Number.isFinite(event.year)
-    ? ` · ${event.year}${Number.isFinite(event.end_year) && event.end_year - 1 > event.year
-      ? `–${event.end_year - 1}` : ''}` : '';
+    ? ` · ${Number.isFinite(event.end_year) && event.end_year - 1 > event.year
+      ? calendarSpan(event.year, event.end_year - 1) : calendarYear(event.year)}` : '';
   // Read holds no editing control: an event is a row to select, and
   // selecting it opens its editor. Every row says where the event came from.
   // Read by era, the rows are the era's own order, so they can be dragged
@@ -1509,7 +1517,7 @@ function renderReadLine(era) {
   const which = data?.draft ? t('Drafted history')
     : !data?.branch_id || data.branch_id === 'canon'
       ? t('Canon history') : t('The branch “{title}”', {title: line?.title || data.branch_id});
-  el.readLine.textContent = `${which} · ${era.title}`;
+  el.readLine.textContent = `${which} · ${calendarTitle(era.title)}`;
 }
 
 /* A Chronicle nobody has started shows the history its world's lore tells
@@ -1553,7 +1561,7 @@ function renderChronicleBranches() {
   if (el.compareBranch) {
     const chosen = el.compareBranch.value;
     el.compareBranch.innerHTML = '<option value="" data-i18n="this history">this history</option>' + lines.filter(row => row.id !== data?.branch_id)
-      .map(row => `<option value="${escapeHtml(row.id)}"${row.id === chosen ? ' selected' : ''}>${escapeHtml(row.title)}</option>`).join('');
+      .map(row => `<option value="${escapeHtml(row.id)}"${row.id === chosen ? ' selected' : ''}>${escapeHtml(calendarTitle(row.title))}</option>`).join('');
   }
 }
 
@@ -1585,8 +1593,8 @@ function renderChronicleChanges() {
     {cumulative: el.cumulative?.checked});
   const names = rows => rows.map(row => escapeHtml(row.event.title)).join(', ') || escapeHtml(t('nothing'));
   el.changesHeading.textContent = against.other
-    ? t('{title} in year {from}, against this history in year {year}', {title: against.title, from: against.year, year})
-    : t('Between year {from} and year {year}', {from: against.year, year});
+    ? t('{title} in year {from}, against this history in year {year}', {title: against.title, from: calendarYear(against.year), year: calendarYear(year)})
+    : t('Between year {from} and year {year}', {from: calendarYear(against.year), year: calendarYear(year)});
   // Across two histories the question is what each has that the other has not.
   const [began, ended, held] = (against.other
     ? [t('Only in this history'), t('Only in {title}', {title: against.title}), t('In both')]
@@ -1849,7 +1857,7 @@ async function moveEventToYear(id, year) {
       author_question: original.author_question,
       measured_evidence: original.measured_evidence || [],
     }});
-    setChronicleStatus(t('Moved “{title}” to year {year}', {title: original.title, year: moved.year}));
+    setChronicleStatus(t('Moved “{title}” to year {year}', {title: original.title, year: calendarYear(moved.year)}));
     return true;
   } catch (error) {
     setChronicleStatus(error.message, true);
@@ -1908,6 +1916,19 @@ function setupChronicle() {
     const target = event.currentTarget;
     target.href = `/api/worlds/${encodeURIComponent(worldId)}/export/player-chronicle?format=pdf`;
     target.download = `${t('player-chronicle')}.pdf`;
+  });
+  // The lore wiki (world/lore_wiki.py): Markdown pages in the reader's language.
+  listen(document.getElementById('chronicle-lore-wiki'), 'click', event => {
+    const worldId = state.activeWorldId;
+    if (!worldId) {
+      event.preventDefault();
+      setChronicleStatus(t('Open a world before downloading its lore wiki.'));
+      return;
+    }
+    const lang = globalThis.AtlasInterfaceLanguage?.language?.() || document.documentElement.lang || 'en';
+    const target = event.currentTarget;
+    target.href = `/api/worlds/${encodeURIComponent(worldId)}/export/lore-wiki?lang=${encodeURIComponent(lang)}`;
+    target.download = `${t('lore-wiki')}.zip`;
   });
   listen(el.initialize, 'click', initializeChronicle);
   listen(el.emptyInitialize, 'click', initializeChronicle);
@@ -2329,6 +2350,12 @@ function setupChronicle() {
     if (chronicleContext() === 'read') return;
     event.preventDefault();
     returnToReading();
+  });
+  // The world calendar (FK-12): its fold, and every year redrawn when it changes.
+  globalThis.AtlasWorldCalendar?.mountEditor?.(document);
+  listen(globalThis, 'cartovox:world-calendar-changed', () => {
+    history?.render?.();
+    if (state.historicalMapData) renderChronicle();
   });
   // Last, so disposing (which removes the history's listeners first) undoes
   // the setup in exactly the reverse order.

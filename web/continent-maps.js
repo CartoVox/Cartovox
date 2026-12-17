@@ -4474,13 +4474,16 @@
         restTimer = win.setTimeout(draw, AHEAD_AFTER_MS + 20);
       }
       const resting = now - lastMove >= MOVING_MS;
-      // Bilinear while moving or while tiles fade in: the tiles are drawn
-      // at one to two of their pixels to a screen pixel, where 'medium'
-      // adds nothing a changing picture shows and cost more than half the
-      // frame (mip levels built for every tile, every frame, on a software
-      // canvas). The still picture is drawn at its best.
-      const best = resting && !lastFading;
-      ctx.imageSmoothingQuality = best ? 'high' : 'low';
+      // The still picture is drawn at its best. Moving or fading tiles in,
+      // it stays at its best where this computer can afford it (Settings ›
+      // Performance › Smoothing while the map moves, web/pan-smoothing.js:
+      // measured, not guessed); elsewhere it is bilinear, since 'high' on a
+      // software canvas builds mip levels for every tile, every frame, and
+      // cost more than half the frame.
+      const still = resting && !lastFading;
+      const quality = still ? 'high' : (win.AtlasPanSmoothing?.movingQuality?.() || 'low');
+      ctx.imageSmoothingQuality = quality;
+      stage?.setAttribute('data-smoothing', still ? 'rest' : quality);
       const view = { camera, width, height, ratio, now, level };
       // Taking over from the World map, the World map shows past the frame.
       // A continent's frame has a sea margin all round; a region's or a
@@ -4515,7 +4518,7 @@
       // finds them held.
       if (!waiting && now - lastMove >= AHEAD_AFTER_MS) fetchAhead(view, left, top, right, bottom);
       // Fading in, drawn again next frame; done fading, once more at its best.
-      if (fading || (resting && !best)) drawTiles();
+      if (fading || (resting && !still)) drawTiles();
       lastFading = fading;
       const tilesIn = !waiting;
       placeSwipe(width);
@@ -4559,6 +4562,8 @@
       syncCells();
       scheduleDetail();
       schedulePlanet();
+      // A moving frame's time, for Auto's measurement.
+      if (!still) win.AtlasPanSmoothing?.record?.({ quality, cost: clock() - now, at: now });
     }
 
     /* The canvas the map is drawn on while the hand-off's warp lasts. */

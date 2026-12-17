@@ -89,8 +89,9 @@ def test_chronicle_lifecycle_registers_once_disposes_and_stops_playback():
     # page add one each. Map markers own a click and a keyboard listener.
     # Print player chronicle adds one click listener, and Read again on a
     # stalled read one more. The optional event browser draws when its
-    # disclosure opens: one toggle listener (PERF12).
-    assert len(result["added"]) == 76
+    # disclosure opens: one toggle listener (PERF12). The lore wiki download
+    # adds one click listener (FK-11).
+    assert len(result["added"]) == 77
     assert result["removed"].count(["clear", 47]) == 1
     assert sorted(row[1:] for row in result["removed"] if row[0] == "remove") == sorted(
         row[1:] for row in result["added"]

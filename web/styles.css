@@ -7432,6 +7432,14 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
 .chronicle-pin.is-broken small { color: var(--danger); }
 .chronicle-pin-form { display: grid; gap: var(--space-1); }
 .chronicle-pin-form .hidden { display: none; }
+/* The world calendar's eras (web/world-calendar.js, FK-12). */
+.chronicle-calendar summary { display: flex; align-items: center; gap: 6px; color: var(--ink-2); cursor: pointer; font-size: var(--text-xs); font-weight: 600; }
+.chronicle-calendar-eras { display: grid; gap: var(--space-2); margin: var(--space-2) 0; }
+.chronicle-calendar-era { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1) var(--space-2); min-width: 0; margin: 0; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--r); }
+.chronicle-calendar-era legend { padding: 0 var(--space-1); color: var(--ink-3); font-size: var(--text-2xs); }
+.chronicle-calendar-era .travel-field { min-width: 0; }
+.chronicle-calendar-era .travel-field input { min-width: 0; width: 100%; }
+.chronicle-calendar-era .text-btn { grid-column: 1 / -1; justify-self: start; }
 .chronicle-timeline-panel .chronicle-history-hint { grid-column: 1 / -1; margin: 0; }
 .chronicle-timeline-panel .chronicle-history-hint.hidden { display: none; }
 .chronicle-map > svg.is-history { cursor: crosshair; }

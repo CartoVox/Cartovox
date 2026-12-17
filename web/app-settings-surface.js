@@ -683,6 +683,7 @@
       set('writing-save', prefs.workspace.writingSave);
       set('map-detail-default', prefs.workspace.mapDetail);
       set('frame-rate', prefs.workspace.frameRate ? 'on' : 'off');
+      set('pan-smoothing', prefs.workspace.panSmoothing);
       syncGenerationControls();
       renderYourDefaults();
       // Following the system is only honest if it says what it resolved to.
@@ -1166,6 +1167,7 @@
         'writing-save': () => ({ workspace: { writingSave: input.value } }),
         'map-detail-default': () => ({ workspace: { mapDetail: input.value } }),
         'frame-rate': () => ({ workspace: { frameRate: input.value === 'on' } }),
+        'pan-smoothing': () => ({ workspace: { panSmoothing: input.value } }),
       }[input.name];
       if (!changes) return;
       const applied = controller.set(changes());

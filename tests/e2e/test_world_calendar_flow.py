@@ -1,0 +1,105 @@
+"""World calendar eras (FK-12): the history's years in the world's own reckoning.
+
+A century of Living History is run; with no world calendar every year reads
+as it always has. Chronicle › Run history › World calendar sets year 0 of the
+history as 1204 of the Third Age: the run's summary, the era's heading, the
+events' years and a trade preview's year read "… TA", and a German reader
+sees the fold in German with nothing cut off at desktop or 960x640. Cleared,
+every year reads as before and the world's saved files are as they were.
+"""
+import hashlib
+
+import pytest
+from playwright.sync_api import expect
+
+from test_living_history_flow import WORLD_ID, _open_chronicle, _wait_for_the_run, history_page  # noqa: F401
+from tests.e2e.test_continent_map_flow import _nothing_clipped
+
+pytestmark = pytest.mark.e2e
+
+SAVED = ("history_run.json", "historical_map.json", "history_pins.json", "world_data.npz", "world_lore.json",
+         "world_summary.json", "overrides.json")
+
+
+def _texts(page):
+    return page.evaluate("""() => ({
+      summary: document.getElementById('chronicle-history-summary').textContent,
+      heading: document.getElementById('chronicle-heading').textContent,
+      events: [...document.querySelectorAll('#chronicle-events small')].map(n => n.textContent).slice(0, 6),
+    })""")
+
+
+@pytest.mark.viewports('desktop', 'minimum', reason='the calendar fold must fit at 960x640')
+def test_the_history_reads_in_the_world_calendar_and_clearing_it_restores_every_year(history_page, viewport):
+    page = _open_chronicle(history_page)
+    world = history_page.server.data_root / "worlds" / WORLD_ID
+    page.locator("#chronicle-history-span").fill("100")
+    page.locator("#chronicle-history-run").click()
+    _wait_for_the_run(page)
+
+    def saved():
+        return {name: hashlib.sha256((world / name).read_bytes()).hexdigest()
+                for name in SAVED if (world / name).exists()}
+
+    before_files = saved()
+    before = _texts(page)
+    assert "from year 0" in before["summary"], before
+    assert not (world / "calendar_eras.json").exists()
+
+    fold = page.locator("#chronicle-calendar")
+    fold.locator("summary").click()
+    expect(page.locator("#chronicle-calendar-preview")).to_have_text("Years are written as the history counts them.")
+    page.locator("#chronicle-calendar-add").click()
+    era = page.locator(".chronicle-calendar-era").first
+    era.locator('[data-era="name"]').fill("the Third Age")
+    era.locator('[data-era="short"]').fill("TA")
+    era.locator('[data-era="start"]').fill("0")
+    era.locator('[data-era="first"]').fill("1204")
+    expect(page.locator("#chronicle-calendar-preview")).to_have_text("History year 0 is written 1204 TA.")
+    _nothing_clipped(page, "#chronicle-calendar")
+    assert fold.evaluate("e => e.scrollWidth <= e.clientWidth + 1"), viewport
+    page.locator("#chronicle-calendar-save").click()
+    expect(page.locator("#chronicle-calendar-status")).to_have_text("World calendar saved")
+    assert (world / "calendar_eras.json").exists()
+
+    # Every year the run panel and the Read view show is in the calendar.
+    expect(page.locator("#chronicle-history-summary")).to_contain_text("from year 1204 TA")
+    history_page.open_chronicle_context("read")
+    expect(page.locator("#chronicle-heading")).to_contain_text("1204")
+    expect(page.locator("#chronicle-heading")).to_contain_text("TA")
+    reckoned = _texts(page)
+    assert any(" TA" in text for text in reckoned["events"]), reckoned
+
+    # A trade preview's year too.
+    history_page.open_chronicle_context("run")
+    page.locator("#trade-panel > summary").click()
+    page.locator("#trade-seed").fill("17")
+    page.locator("#trade-run").click()
+    expect(page.locator("#trade-status")).to_have_text("Trade preview ready", timeout=120_000)
+    slider = page.locator("#trade-year")
+    expect(page.locator("#trade-date")).to_have_text(f"Year {1204 + int(slider.input_value())} TA")
+    slider.press("Home")
+    expect(page.locator("#trade-date")).to_have_text(f"Year {1204 + int(slider.input_value())} TA")
+    page.locator("#trade-discard").click()
+    expect(page.locator("#trade-result")).to_be_hidden()
+    page.locator("#trade-panel > summary").click()
+
+    # In German, the fold is German and still fits.
+    page.evaluate("() => window.atlasAppSettings.set({appearance: {language: 'de'}})")
+    expect(page.locator("html")).to_have_attribute("lang", "de")
+    expect(fold.locator("summary")).to_have_text("Weltkalender · wie Jahre geschrieben werden")
+    expect(page.locator("#chronicle-calendar-save")).to_have_text("Kalender speichern")
+    _nothing_clipped(page, "#chronicle-calendar")
+    assert fold.evaluate("e => e.scrollWidth <= e.clientWidth + 1"), viewport
+    page.evaluate("() => window.atlasAppSettings.set({appearance: {language: 'en'}})")
+    expect(page.locator("html")).to_have_attribute("lang", "en")
+
+    # Cleared: the years read as before, and the world is as it was.
+    page.locator("#chronicle-calendar-clear").click()
+    expect(page.locator("#chronicle-calendar-status")).to_have_text("World calendar cleared")
+    expect(page.locator("#chronicle-history-summary")).to_have_text(before["summary"])
+    assert not (world / "calendar_eras.json").exists()
+    history_page.open_chronicle_context("read")
+    expect(page.locator("#chronicle-heading")).to_have_text(before["heading"])
+    assert _texts(page)["events"] == before["events"]
+    assert saved() == before_files

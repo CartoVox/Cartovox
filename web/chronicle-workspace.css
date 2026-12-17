@@ -102,6 +102,7 @@
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3);
 }
 #app .chronicle-title-row > div { flex: 1 1 16rem; min-width: 0; }
+#app .chronicle-head-exports { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 /* Under 760 px the head stacks (styles.css .page-head.compact), where a
    28rem basis became 28rem of empty height above the bar. */
 @media (max-width: 760px) { #app .chronicle-title-row { flex-basis: auto; } }

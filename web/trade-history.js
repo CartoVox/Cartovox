@@ -16,6 +16,8 @@
   const marks = {work: '#6d3f8f', ruin: '#6b6259', wild: '#3f6b35', raid: '#b3261e'};
   const t = (key, values) => root.AtlasInterfaceLanguage?.t(key, values) ?? key;
   const local = () => root.AtlasContinentMaps?.instance;
+  // A history year as the world's calendar writes it (web/world-calendar.js).
+  const calendarYear = year => root.AtlasWorldCalendar?.year?.(year) ?? year;
 
   function atYear(run, year) {
     const modes = run.edges.map(edge => edge[2]);
@@ -153,7 +155,7 @@
       slider.value = String(year);
       frame = atYear(run, Number(slider.value));
       state.tradeYear = {id: run.run_id, year: frame.year};
-      get('date').textContent = t('Year {year}', {year: frame.year});
+      get('date').textContent = t('Year {year}', {year: calendarYear(frame.year)});
       if (bar) {
         bar.querySelector('input').value = slider.value;
         bar.querySelector('output').textContent = get('date').textContent;
@@ -398,6 +400,7 @@
       else { closeMap(); redraw(); }
     });
     listen(get('year'), 'input', () => setYear(get('year').value));
+    listen(root, 'cartovox:world-calendar-changed', () => { if (run && frame) setYear(frame.year, false); });
     // The year's words are written by script, so a new language rewrites them.
     if (doc.defaultView) listen(doc.defaultView, 'atlas:interface-language-changed', () => { if (run && frame) setYear(frame.year, false); });
     // The freight chart is a picture of the slider: a click picks that year.

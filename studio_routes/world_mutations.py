@@ -990,6 +990,20 @@ def patch_trade_preview(_world_id: str, world_dir: str, body: Body,
     return JsonResponse(error_body(Text("Check the trade settings.")), 409)
 
 
+def patch_history_calendar(_world_id: str, world_dir: str, body: Body,
+                           _params: Mapping[str, str]) -> JsonResponse:
+    """Keep how the history's years are written (world/calendar_eras.py);
+    no eras forgets it."""
+    from world.calendar_eras import CalendarErasConflict, save
+    from world.document_lock import DocumentBusy
+    try:
+        return JsonResponse(save(world_dir, body or {}))
+    except (DocumentBusy, CalendarErasConflict) as exc:
+        return JsonResponse(error_body(exc), 409)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 def patch_history_pins(_world_id: str, world_dir: str, body: Body,
                        _params: Mapping[str, str]) -> JsonResponse:
     """Replace the world's Living History pins (the whole list, validated)."""
@@ -1150,6 +1164,7 @@ WORLD_MUTATION_ROUTES = (
                  patch_historical_map),
     _world_route("/api/worlds/{world_id}/history/trade", "history/trade", patch_trade_preview),
     _world_route("/api/worlds/{world_id}/history/pins", "history/pins", patch_history_pins),
+    _world_route("/api/worlds/{world_id}/history/calendar", "history/calendar", patch_history_calendar),
     _world_route("/api/worlds/{world_id}/regional-projects",
                  "regional-projects", patch_regional_projects),
     _world_route('/api/worlds/{world_id}/campaigns/invite', 'campaigns/invite', patch_campaign_invite),

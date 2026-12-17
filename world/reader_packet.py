@@ -39,6 +39,9 @@ def _timeline(world_dir: str) -> List[str]:
     """The canon history, era by era, with the years the Chronicle gives."""
     from .historical_maps import load_historical_map
     from .player_chronicle import _engine_era, _is_private, player_prose
+    from . import calendar_eras
+    # The world calendar (FK-12); unset, every year reads as the history counts it.
+    reckoning = calendar_eras.load(world_dir)
     lines: List[str] = []
     for era in load_historical_map(world_dir, branch="canon").get("eras") or []:
         if _is_private(era):
@@ -50,8 +53,9 @@ def _timeline(world_dir: str) -> List[str]:
         summary = player_prose(era.get("summary") or "", engine=_engine_era(era))
         if not events and not summary:
             continue
-        years = era.get("year_label") or ""
-        lines += [f"## {era.get('title') or 'An era'}" + (f" ({years})" if years and years != "Undated" else ""), ""]
+        years = calendar_eras.era_label(reckoning, era.get("year_label") or "")
+        title = calendar_eras.era_title(reckoning, era.get("title") or "") or "An era"
+        lines += [f"## {title}" + (f" ({years})" if years and years != "Undated" else ""), ""]
         if summary:
             lines += [summary, ""]
         for event in sorted(events, key=lambda row: (row.get("year") is None, row.get("year") or 0)):
@@ -59,7 +63,9 @@ def _timeline(world_dir: str) -> List[str]:
             if isinstance(event.get("year"), int):
                 # end_year is exclusive: a one-year event is "Year 105".
                 last = event.get("end_year") - 1 if isinstance(event.get("end_year"), int) else None
-                when = f"Year {event['year']}" + (f"–{last}" if last is not None and last > event["year"] else "") + " — "
+                when = "Year " + (calendar_eras.span_label(reckoning, event["year"], last)
+                                  if last is not None and last > event["year"]
+                                  else calendar_eras.label(reckoning, event["year"])) + " — "
             text = f"- {when}**{event.get('title') or 'An event'}**"
             description = player_prose(event.get("description") or "")
             if description:

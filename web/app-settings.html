@@ -737,6 +737,19 @@
               <p class="settings-hint" data-keep-note data-i18n="Shows how many frames CartoVox draws each second, and the slowest one, in the top corner, so you can see how smoothly a map moves on this computer. F8 turns it on or off anywhere.">Shows how many frames CartoVox draws each second, and the slowest one, in the top corner, so you can see how smoothly a map moves on this computer. F8 turns it on or off anywhere.</p>
             </fieldset>
 
+            <fieldset class="settings-field" id="settings-pan-smoothing">
+              <legend data-i18n="Smoothing while the map moves">Smoothing while the map moves</legend>
+              <div class="settings-options">
+                <label class="settings-option"><input type="radio" name="pan-smoothing" value="auto"><span data-i18n="Auto">Auto</span></label>
+                <label class="settings-option"><input type="radio" name="pan-smoothing" value="smooth"><span data-i18n="Always smooth">Always smooth</span></label>
+                <label class="settings-option"><input type="radio" name="pan-smoothing" value="fast"><span data-i18n="Fast">Fast</span></label>
+              </div>
+              <p class="settings-hint" data-keep-note data-i18n="Continent and region maps can stay sharp and smooth while you pan and zoom, or be drawn faster and sharpen when they stop. Auto measures this computer the first time you pan and keeps them smooth where it can afford it.">Continent and region maps can stay sharp and smooth while you pan and zoom, or be drawn faster and sharpen when they stop. Auto measures this computer the first time you pan and keeps them smooth where it can afford it.</p>
+              <p class="settings-hint" id="settings-pan-smoothing-status" role="status" data-keep-note></p>
+              <button type="button" id="btn-settings-pan-smoothing-measure" class="btn btn-ghost btn-sm"
+                      data-i18n="Measure again" data-i18n-attrs="title" title="Forget what Auto measured on this computer and measure again the next time a map pans.">Measure again</button>
+            </fieldset>
+
             <fieldset class="settings-field" id="settings-network">
               <legend data-i18n="Network">Network</legend>
               <p class="settings-hint" data-keep-note data-i18n="Building worlds, drawing maps, exporting and writing happen on this computer. Manage update checks under Updates &amp; support and opt-in usage reports under Data &amp; privacy.">Building worlds, drawing maps, exporting and writing happen on this computer. Manage update checks under Updates &amp; support and opt-in usage reports under Data &amp; privacy.</p>

@@ -9305,6 +9305,19 @@
                     <button type="button" id="chronicle-pin-add" class="btn btn-ghost btn-sm" data-i18n="Add pin">Add pin</button>
                   </div>
                 </details>
+                <!-- The world's calendar for the history's years (web/world-calendar.js, FK-12). -->
+                <details id="chronicle-calendar" class="chronicle-calendar">
+                  <summary data-i18n="World calendar · how years are written">World calendar · how years are written</summary>
+                  <p class="side-note" data-keep-note data-i18n="Write the history’s years in your world’s calendar: year 0 of the history can be 1204 of the Third Age, and a new era can count again from 1. Only how years are shown changes; runs, pins and saved dates keep the history’s own numbers.">Write the history’s years in your world’s calendar: year 0 of the history can be 1204 of the Third Age, and a new era can count again from 1. Only how years are shown changes; runs, pins and saved dates keep the history’s own numbers.</p>
+                  <div id="chronicle-calendar-eras" class="chronicle-calendar-eras"></div>
+                  <p id="chronicle-calendar-preview" class="side-note" data-keep-note></p>
+                  <div class="chronicle-history-actions">
+                    <button type="button" id="chronicle-calendar-add" class="btn btn-ghost btn-sm" data-i18n="Add era">Add era</button>
+                    <button type="button" id="chronicle-calendar-save" class="btn btn-primary btn-sm" data-i18n="Save calendar">Save calendar</button>
+                    <button type="button" id="chronicle-calendar-clear" class="btn btn-ghost btn-sm" data-i18n="Clear" data-i18n-attrs="title" title="Write the years as the history counts them again.">Clear</button>
+                  </div>
+                  <p id="chronicle-calendar-status" class="side-note" role="status" data-keep-note></p>
+                </details>
               </section>
             </section>
 
@@ -9397,8 +9410,12 @@
             <header class="page-head compact chronicle-head">
               <div class="chronicle-title-row">
                 <div><span class="eyebrow" data-i18n="Chronicle · people and realms">Chronicle · people and realms</span><h1 id="chronicle-heading" data-i18n="No historical eras yet">No historical eras yet</h1><p id="chronicle-summary"></p><p id="chronicle-home-fate" hidden></p></div>
-                <a id="chronicle-player-chronicle" class="btn btn-ghost btn-sm" href="#" download
-                   data-i18n="Print player chronicle">Print player chronicle</a>
+                <span class="chronicle-head-exports">
+                  <a id="chronicle-player-chronicle" class="btn btn-ghost btn-sm" href="#" download
+                     data-i18n="Print player chronicle">Print player chronicle</a>
+                  <a id="chronicle-lore-wiki" class="btn btn-ghost btn-sm" href="#" download
+                     data-i18n="Lore wiki" data-i18n-attrs="title" title="Download the Chronicle, Living History, trade runs and pins as linked Markdown pages for Obsidian or any wiki.">Lore wiki</a>
+                </span>
               </div>
               <div class="chronicle-playback-controls">
                 <!-- The Chronicle's own views, on its bar rather than folded under the map. -->
@@ -14585,6 +14602,8 @@
   <script src="close-saves.js" defer></script>
   <script src="app-settings.js" defer></script>
   <script src="frame-rate.js" defer></script>
+  <script src="pan-smoothing.js" defer></script>
+  <script src="world-calendar.js" defer></script>
   <script src="app-settings-surface.js" defer type="application/x-cartovox-workspace" data-workspace-asset="settings"></script>
   <script src="workspace-profiles.js" defer></script>
   <script src="system-profile.js" defer type="application/x-cartovox-workspace" data-workspace-asset="settings"></script>

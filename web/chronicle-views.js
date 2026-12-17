@@ -52,7 +52,8 @@
   }
   function date(row) {
     if (row.start === null) return t('Undated');
-    const years = row.end !== null ? t('Year {start}–{end} (end exclusive)', {start: row.start, end: row.end}) : t('Year {year}', {year: row.start});
+    const cal = year => globalThis.AtlasWorldCalendar?.year?.(year) ?? year;
+    const years = row.end !== null ? t('Year {start}–{end} (end exclusive)', {start: cal(row.start), end: cal(row.end)}) : t('Year {year}', {year: cal(row.start)});
     return `${years}${finite(row.event.day_of_year) ? ` · ${t('day {day}', {day: row.event.day_of_year})}` : ''}${row.inherited ? ` · ${t('era start')}` : ''}`;
   }
   /* The Gantt's own unit is the year the Chronicle dates every event in, so
@@ -242,7 +243,8 @@
        dates events in: no save is made until the pointer lets go. */
     function dragDate(row, year) {
       const end = row.end === null ? null : row.end + (year - row.start);
-      return end === null ? t('Year {year}', {year}) : t('Year {start}–{end}', {start: year, end});
+      const cal = value => globalThis.AtlasWorldCalendar?.year?.(value) ?? value;
+      return end === null ? t('Year {year}', {year: cal(year)}) : t('Year {start}–{end}', {start: cal(year), end: cal(end)});
     }
     /* Move the event a step along the years (the keyboard's way), saving it
        the same as an edit of its date does; focus stays on it. */

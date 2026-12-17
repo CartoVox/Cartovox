@@ -79,7 +79,7 @@ AUTHORED_FILES = frozenset({
     "chronicle.json", "regional_projects.json", "world_edits.json",
     "naming_overrides.json", "nation_brief.json", "climate_review.json",
     "custom_pois.json", "historical_maps.json", "notes.md", "world_hotspots.json",
-    "lexicon.json", "history_pins.json", "historical_map.json",
+    "lexicon.json", "history_pins.json", "historical_map.json", "calendar_eras.json",
     "map_measurements.json", "world_tour.json", "map_sketches.json", "story_canvases.json", "deposit_edits.json",
     "underworld_edits.json",
     "atlas_label_edits.json", "own_regions.json", "atlas_plate_edits.json", "sculpt_levels.json",

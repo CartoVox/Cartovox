@@ -1090,6 +1090,20 @@ def get_session_sheet(world_id: str, world_dir: str, query: Query,
                         content_type="application/pdf" if fmt == "pdf" else "text/markdown")
 
 
+def get_lore_wiki(world_id: str, world_dir: str, query: Query,
+                  _params: Mapping[str, str]) -> RouteResponse:
+    """The Chronicle, Living History, trade runs and pins as a linked
+    Markdown wiki, zipped (world/lore_wiki.py). Read only: nothing is written
+    to the world."""
+    from world.lore_wiki import wiki_zip
+    from world.ui_text import language
+    try:
+        body = wiki_zip(world_dir, language(_query_value(query, "lang", "en")))
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        return JsonResponse(error_body(exc), 400)
+    return BinaryResponse(body, "application/zip", download_name=f"{_stem(world_dir)}_lore_wiki.zip")
+
+
 def get_player_chronicle(world_id: str, world_dir: str, query: Query,
                          _params: Mapping[str, str]) -> RouteResponse:
     """The player-safe Chronicle booklet as PDF, or Markdown with ``format=md``."""
@@ -1883,6 +1897,7 @@ WORLD_EXPORT_ROUTES = (
                  get_session_sheet),
     _world_route("/api/worlds/{world_id}/export/player-chronicle", "export/player-chronicle",
                  get_player_chronicle),
+    _world_route("/api/worlds/{world_id}/export/lore-wiki", "export/lore-wiki", get_lore_wiki),
     _world_route("/api/worlds/{world_id}/export/player-vault", "export/player-vault",
                  get_player_vault),
     _world_route("/api/worlds/{world_id}/export/player-atlas", "export/player-atlas",

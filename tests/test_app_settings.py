@@ -163,6 +163,10 @@ STATE_OWNERSHIP = {
         "a closer map's frame, name placement and biome tints; a preference, "
         "so a reset clears it"),
     "cartovox.mapGrid": ("map-extras.js", CLEAR, ""),
+    "cartovox.panSmoothing": (
+        "pan-smoothing.js", CLEAR,
+        "what Auto measured of this computer's moving map frames (FK-10); a "
+        "reset measures again"),
     "cartovox.sceneEditor.v1": (
         "render-objects.js", CLEAR,
         "Scene Studio's snap to the scene grid and its favourite stamps; a reset "
@@ -540,6 +544,7 @@ class PreferenceSchemaTests(unittest.TestCase):
                           "focus": "gm", "titleScreen": False,
                           "titleSounds": True, "sounds": False, "undoDepth": "deep",
                           "writingSave": "pause", "mapDetail": "sharpest", "frameRate": True,
+                          "panSmoothing": "fast",
                           "customise": {"visibility": {"tool:btn-climate-lab": False},
                                         "pins": ["tool:btn-map-measure"],
                                         "firstViews": {"world": "atlas"}}},
