@@ -164,4 +164,7 @@ def test_the_setting_is_registered_and_reset_with_performance():
         assert f'name="pan-smoothing" value="{value}"' in html
     maps = (WEB / "continent-maps.js").read_text(encoding="utf-8")
     assert "AtlasPanSmoothing?.movingQuality" in maps and "AtlasPanSmoothing?.record" in maps
-    assert '<script src="pan-smoothing.js" defer></script>' in (WEB / "index.html").read_text(encoding="utf-8")
+    # It loads with the World workspace (only a continent or region map
+    # pans with it), so the Library's first paint does not carry it.
+    assert ('<script src="pan-smoothing.js" defer type="application/x-cartovox-workspace" '
+            'data-workspace-asset="world"></script>') in (WEB / "index.html").read_text(encoding="utf-8")
