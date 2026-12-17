@@ -383,6 +383,12 @@ def test_a_close_tile_and_its_coast_share_one_relief_and_draw_the_same(generated
     relief out again. Shared on the coast's wider grid, the picture must be
     the same to the bit, at the frame's edges as in its middle."""
     world = str(generated)
+    # The drawn-tile disk cache (FK-5, world/tile_disk.py) would hand the
+    # second draw back without working anything out; this asks about the
+    # relief a draw shares, so every draw here is drawn.
+    from world import tile_disk
+    monkeypatch.setattr(tile_disk, "load", lambda key: None)
+    monkeypatch.setattr(tile_disk, "store", lambda key, body: None)
     info = cv.describe(world, 1)
     frame = info["frame"]
     calls = []
