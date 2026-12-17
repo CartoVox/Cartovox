@@ -378,6 +378,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     # Reality check by season (TP-6): reads the saved seasons against Earth.
     "earth_seasons": "health",
     "health_repair": "health",
+    "earth_seasons": "health",
     "metrics": "health",
     "climate_lab": "climate_lab",
     "climate_explain": "climate_lab",
