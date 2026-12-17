@@ -430,3 +430,37 @@ def test_any_other_bar_or_corner_action_closes_an_open_popover(page):
         page.keyboard.press('Escape')
 
 
+
+
+def test_the_bar_lays_out_after_a_resize_observation_not_inside_it(page):
+    # The dock's resize observer set the readout's room and the World bar
+    # clearances inside its own callback. A panel beside the map (the World
+    # card, which the panel mover observes) changed size after its
+    # observation had been delivered, and every such frame raised "ResizeObserver
+    # loop completed with undelivered notifications" (WebKit reports it as a
+    # page error). Laid out at the next frame, the panel still follows.
+    result = page.evaluate("""async () => {
+      const errors = [];
+      window.addEventListener('error', event => errors.push(String(event.message)));
+      const frames = count => new Promise(resolve => {
+        const step = left => left ? requestAnimationFrame(() => step(left - 1)) : resolve();
+        step(count);
+      });
+      await frames(3);
+      const heights = [];
+      new ResizeObserver(entries => {
+        for (const entry of entries) heights.push(Math.round(entry.contentRect.height));
+      }).observe(window.mapTestWorldPanel);
+      await frames(3);
+      const reading = document.getElementById('map-hover-reading');
+      for (const width of [400, 900, 300, 1200, 700]) {
+        document.getElementById('map-viewport').style.width = `${width}px`;
+        await frames(4);
+        reading.textContent = 'x '.repeat(width / 4);
+        await frames(4);
+      }
+      return { errors, heights };
+    }""")
+    assert result["errors"] == []
+    # The World card did follow the bar as it moved.
+    assert len(set(result["heights"])) > 1

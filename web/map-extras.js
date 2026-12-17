@@ -803,9 +803,21 @@
        region's title, its caption, a note), and the planet below them has
        to follow, or a card that grew after it was measured covers it. */
     let cardResizer = null;
+    /* The clearance is written at the next frame, never inside a resize
+       observation: writing it there moved the planet (which the panel mover
+       observes) after its observation had been delivered, and WebKit reported
+       "ResizeObserver loop completed with undelivered notifications". */
+    let clearanceFrame = 0;
+    function queueCardClearance() {
+      if (clearanceFrame) return;
+      clearanceFrame = (win.requestAnimationFrame || (fn => win.setTimeout(fn, 16)))(() => {
+        clearanceFrame = 0;
+        syncCardClearance();
+      });
+    }
     function watchCard(node) {
       if (!node || typeof win.ResizeObserver !== 'function') return;
-      if (!cardResizer) cardResizer = new win.ResizeObserver(() => syncCardClearance());
+      if (!cardResizer) cardResizer = new win.ResizeObserver(queueCardClearance);
       cardResizer.observe(node);
     }
     const nodes = {};
@@ -1140,7 +1152,7 @@
       if (split.stackControls) split.stackControls.hidden = !stacked;
       split.divider.hidden = stacked;
       split.labels.classList.toggle('is-stacked', stacked);
-      syncCardClearance();
+      queueCardClearance();
       split.img.style.opacity = stacked ? String(split.opacity) : '';
       split.img.style.mixBlendMode = stacked && split.multiply ? 'multiply' : '';
       if (stacked) {
@@ -2247,7 +2259,7 @@
       }
       if (real.card.hidden === show) {
         real.card.hidden = !show;
-        syncCardClearance();
+        queueCardClearance();
       }
     }
 
@@ -2807,14 +2819,8 @@
       // the cards here forced the page's layout in the middle of the frame,
       // once per change; at the frame it is measured once, with the layout
       // the frame computes anyway.
-      if (!clearanceFrame) {
-        clearanceFrame = (win.requestAnimationFrame || (fn => win.setTimeout(fn, 16)))(() => {
-          clearanceFrame = 0;
-          syncCardClearance();
-        });
-      }
+      queueCardClearance();
     }
-    let clearanceFrame = 0;
 
     /* A turned sheet, or one drawn in another projection, puts every
        meridian somewhere else. */

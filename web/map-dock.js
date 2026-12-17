@@ -794,7 +794,18 @@
       // Turned to or from a phone's width, the key folds or opens again.
       win.matchMedia?.(PHONE_QUERY)?.addEventListener?.('change', () => { syncLegend(); resize(); });
       if (win.ResizeObserver) {
-        observer = new win.ResizeObserver(resize);
+        // Laid out at the next frame, never inside the observation: resize()
+        // sets the readout's room, and that changed the readout and the World
+        // card (which the panel mover observes) after their observations had
+        // been delivered. WebKit reported "ResizeObserver loop completed with
+        // undelivered notifications".
+        let resizeFrame = 0;
+        const queueResize = () => {
+          if (resizeFrame) return;
+          const later = win.requestAnimationFrame || (fn => win.setTimeout(fn, 16));
+          resizeFrame = later(() => { resizeFrame = 0; resize(); });
+        };
+        observer = new win.ResizeObserver(queueResize);
         observer.observe(host);
         observer.observe(dock);
         observer.observe(readout);
