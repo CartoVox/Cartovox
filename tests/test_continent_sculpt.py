@@ -587,6 +587,56 @@ def test_a_raise_stroke_painted_out_at_sea_stands_on_the_continent(tmp_path, sma
             assert np.array_equal(laid, cs.lay_on(base, window, crop, edits, RADIUS))
 
 
+def test_the_open_sea_ease_leaves_an_islet_set_down_there_as_it_was(
+        tmp_path, small_tiles, monkeypatch):
+    """Far out at sea the tiles ease the world's floor between its cells
+    (continent_terrain.ease_open_sea). That ease moves only the sea: an
+    islet a raise stroke (or a moved island) set down in such a world cell
+    is the same ground as on tiles built with no ease at all. Eased with
+    the rest of its cell, a moved islet went back under the sea."""
+    from world import continent_terrain as terrain
+    world = tmp_path / "world_eased_islet"
+    _saved_world(tmp_path, "world_eased_islet")
+    # The saved world's sea floor is flat, which the ease leaves be: a
+    # floor that rolls between its cells is eased.
+    with np.load(world / "world_data.npz") as data:
+        arrays = {name: np.asarray(data[name]) for name in data.files}
+    rows, cols = np.indices(arrays["elevation"].shape)
+    roll = 400.0 * ((rows + cols) % 2) - 200.0
+    arrays["elevation"] = np.where(arrays["land"], arrays["elevation"],
+                                   arrays["elevation"] + roll).astype(np.float32)
+    np.savez_compressed(world / "world_data.npz", **arrays)
+    gen.generate(str(world), 1, workers=1)
+    frame = cn.frame_continent(str(world), 1).frame
+    z = gen.generated_fields(str(world), 1, ["elevation"])["elevation"].astype(float)
+    ease = terrain.sea_floor_ease(arrays["elevation"].astype(float), arrays["land"].astype(bool))
+    cells = cs.world_cells(Grid(144, 72, RADIUS), np.nan_to_num(frame.lat_deg),
+                           np.nan_to_num(frame.lon_deg))
+    # Where the ease lowers the floor most.
+    lowered = np.where(gen.tile_owner(str(world), 1) >= 0, ease.ravel()[cells], 0.0)
+    assert lowered.min() <= -100.0, "the test world has open sea the tiles ease down"
+    row, col = np.unravel_index(int(np.argmin(lowered)), lowered.shape)
+    lat, lon = float(frame.lat_deg[row, col]), float(frame.lon_deg[row, col])
+    stroke = {"tool": "raise", "path": [{"lat": lat, "lon": lon}], "radius_km": 200.0,
+              "hardness": 0.3, "strength": 1.0, "delta_m": round(-z[row, col] + 300.0)}
+    _apply_to_world(world, [cs.fold(str(world), 1, stroke)["record"]])
+    still = tmp_path / "world_still_sea"
+    shutil.copytree(world, still)
+    cn._ANALYSES.clear()
+    gen.generate(str(world), 1, workers=1)
+    eased = gen.generated_fields(str(world), 1, ["elevation"])["elevation"].astype(float)
+    monkeypatch.setattr(terrain, "sea_floor_ease",
+                        lambda elevation, *_a, **_k: np.zeros(np.shape(elevation), np.float32))
+    cn._ANALYSES.clear()
+    gen.generate(str(still), 1, workers=1)
+    plain = gen.generated_fields(str(still), 1, ["elevation"])["elevation"].astype(float)
+    islet = (eased > 0.0) & (z <= 0.0)
+    assert islet.sum() >= 3
+    assert np.array_equal(eased[islet], plain[islet])
+    # The sea round it is eased all the same.
+    assert not np.array_equal(eased[~islet & (z <= 0.0)], plain[~islet & (z <= 0.0)])
+
+
 def test_a_continent_stamp_folds_back_and_its_tiles_match_a_fresh_build(tmp_path, small_tiles):
     """A heightmap stamp (world/sculpt_stamp.py) painted on a continent is
     measured, folded and laid on the tiles as every stroke is: its level is

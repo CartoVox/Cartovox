@@ -1866,7 +1866,12 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     ease = crop.fields.get(SEA_FLOOR_EASE_FIELD)
     if ease is not None and np.any(ease):
         # The open sea's means eased between the world's cells, read off the
-        # world only (a region's finer step keeps the step above's).
+        # world only (a region's finer step keeps the step above's). The
+        # land a moved island or a raise stroke set down out at sea keeps
+        # its height: its world cell is open sea, and eased with the rest
+        # of the cell the island went back under it.
+        if set_down is not None:
+            fixed = fixed | set_down
         z = ease_open_sea(z, window, crop, ease, high, fixed=fixed, floor=floor)
     # A disc's small lakes near its hub stand in round bowls, not in the
     # slivers their cells are (disc_shape.round_hub_water).
