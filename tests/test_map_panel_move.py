@@ -139,3 +139,92 @@ def test_top_and_bottom_slots_and_panel_options_are_remembered_per_workspace():
     assert result["create"] == {"cell-inspector": {"dock": "left"}}
     assert result["other"] == {}
     assert result["sizes"]["small"]["w"] < result["sizes"]["large"]["w"]
+
+
+# The page's own MutationObserver, with a fuse: an observer called hundreds of
+# times without the page reaching another task is a loop. The fuse disconnects
+# it and counts the trip, so a regression fails this test instead of hanging
+# the browser.
+MUTATION_FUSE = """
+(() => {
+  const Native = window.MutationObserver;
+  let calls = 0;
+  window.__mutationStorms = 0;
+  const reset = () => { calls = 0; setTimeout(reset, 0); };
+  reset();
+  window.MutationObserver = class extends Native {
+    constructor(callback) {
+      super((rows, observer) => {
+        if (++calls > 500) { window.__mutationStorms += 1; observer.disconnect(); return; }
+        callback(rows, observer);
+      });
+    }
+  };
+})();
+"""
+
+
+def test_a_closed_and_removed_sheet_does_not_reattach_itself_forever(playwright_browser):
+    """The ringworld's folded belt hung the page after "Choose sector detail".
+
+    The belt is a modal dialog that removes itself as it closes. A tooltip
+    shown inside it (ui-hints.js puts tips in the top-layer dialog) is later
+    moved back to the page, a childList change on the detached dialog. The
+    sheet's watcher re-attached it; its grip could never be connected again,
+    so each attach added another resize handle to the dialog, which woke the
+    watcher again: an endless chain of microtasks on the page's main thread.
+    """
+    page = playwright_browser.new_page(viewport={"width": 1440, "height": 900})
+    try:
+        page.route("**/*", lambda route: route.abort())
+        page.set_content("""<main id="app"><section id="tab-studio" class="tab-view active">
+          <div class="studio-layout" style="position:relative;width:1200px;height:800px">
+            <div id="map-viewport" style="width:1200px;height:800px"></div>
+          </div></section></main>""")
+        page.add_script_tag(content=MUTATION_FUSE)
+        page.add_script_tag(content=MODULE.read_text())
+        result = page.evaluate("""async () => {
+          const settle = () => new Promise(resolve => setTimeout(resolve, 50));
+          const tip = document.createElement('div');
+          tip.className = 'ui-tip';
+          document.body.append(tip);
+          const handles = [];
+          for (let round = 0; round < 2; round++) {
+            const dialog = document.createElement('dialog');
+            dialog.id = 'folded-belt';
+            const header = document.createElement('header');
+            header.className = 'panel-title-row';
+            const title = document.createElement('h2');
+            title.textContent = 'Folded belt';
+            header.append(title);
+            dialog.append(header, document.createElement('p'));
+            dialog.addEventListener('close', () => dialog.remove(), {once: true});
+            document.body.append(dialog);
+            dialog.showModal();
+            await settle();
+            dialog.append(tip);
+            await settle();
+            dialog.close();
+            await settle();
+            document.body.append(tip);
+            await settle();
+            handles.push(dialog.querySelectorAll(':scope > .map-panel-resize').length);
+          }
+          const live = document.createElement('dialog');
+          live.id = 'folded-belt';
+          live.innerHTML = '<header><h2>Folded belt</h2></header><p></p>';
+          document.body.append(live);
+          live.showModal();
+          await settle();
+          live.append(document.createElement('p'));
+          await settle();
+          return {storms: window.__mutationStorms, handles,
+            live: live.querySelectorAll(':scope > .map-panel-resize').length,
+            grips: live.querySelectorAll('.map-panel-grip').length};
+        }""")
+    finally:
+        page.close()
+    assert result["storms"] == 0
+    assert result["handles"] == [1, 1]
+    # A sheet that is still open keeps one handle and one grip as it grows.
+    assert result["live"] == 1 and result["grips"] == 1

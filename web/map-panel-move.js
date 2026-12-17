@@ -884,8 +884,15 @@
       const key = options.key || panel?.id, head = options.head;
       if (!key || !head) return null;
       const old = panels.get(key);
+      // A detached panel (a sheet that removed itself as it closed) can
+      // never show its grip again. Re-attaching it would add a resize handle
+      // to the panel, a change its own sheet watcher answers by attaching
+      // again: an endless chain of microtasks that freezes the page.
+      if (!panel.isConnected) return old?.panel === panel ? old : null;
       if (old?.head === head && old.grip.isConnected) return old;
       if (old && old.panel !== panel) observer.unobserve(old.panel);
+      // A panel attached again (its heading was rebuilt) keeps one handle.
+      if (old?.panel === panel) old.resize?.remove();
       const grip = button('map-panel-grip', 'Move this panel', HELP);
       grip.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight ArrowUp ArrowDown Enter Space Shift+F10 Home');
       grip.setAttribute('aria-haspopup', 'menu');
@@ -1225,6 +1232,7 @@
       if ((!modal && !modeless.includes(host.id)) || watchedSheets.has(host)) return;
       watchedSheets.add(host);
       const mount = () => {
+        if (!host.isConnected) return;
         const panel = host.querySelector(':scope > .modal-content') || host;
         let head = panel.querySelector(':scope > :is(.modal-head,header,.terrain-foundation-head)');
         const title = panel.querySelector(':scope > h2');
