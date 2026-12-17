@@ -1456,6 +1456,16 @@ class Climate:
         cooling once, bounded.
         """
         cfg, g = self.cfg, self.g
+        # Memos made from the configuration are this run's alone: the
+        # winter's damping (continentality gain, ice, year length), the
+        # belts' land share (pressure smoothing) and the air's gain over the
+        # sea (ocean damping, year length). A climate run again with another
+        # configuration must solve as a fresh one would; a memo kept from
+        # the last run (the winter's damping, until the currents' ice reset
+        # it) put the old setting into the new run's preliminary winds.
+        # Memos of the terrain alone (``_open_ocean_geometry``,
+        # ``_basin_tilt``) hold for the climate's life.
+        self._winter_damp = self._belt_land_cached = self._air_gain = None
         phases = np.linspace(0.0, 1.0, 12, endpoint=False)
         orbital_weights = orbital_time_weights(self.orbit, phases)
         q_stack = np.stack([
@@ -2176,12 +2186,17 @@ class Climate:
         return np.where(self.land, 1.0, 0.28) * smoothstep(
             78.0, 45.0, np.abs(self.belt_lat_deg))
 
-    def winds(self, pressure, *, carrier=False, _constants=None, _barrier=None):
+    def winds(self, pressure, *, carrier=False, friction=None, _constants=None,
+              _barrier=None):
         """Balance of pressure gradient, Coriolis and surface friction: the
         wind 10 m above the sea, blocked and turned by the ranges it meets
         (``_mountain_blocking``). ``surface_wind`` slows it over land.
         ``carrier`` asks for the moisture's carrier instead, turned less
-        across the isobars (``MOISTURE_CARRIER_TURNING``)."""
+        across the isobars (``MOISTURE_CARRIER_TURNING``). ``friction``
+        holds the whole planet to one surface's friction share (a plane or
+        a number) in place of its own land-and-sea one
+        (``_free_divergence``). ``_constants`` is only the run's own
+        ``_wind_constants``, shared so each sample need not rebuild them."""
         g = self.g
         # Pressure in Pa per km -> per m
         dpe, dpn = g.gradient(pressure * 100.0)
@@ -2198,6 +2213,8 @@ class Climate:
         # the value a 48-hour day would give leaves Earth-like worlds exactly
         # as they were and stops a slow rotator amplifying itself.
         f_eff, k = _constants if _constants is not None else self._wind_constants()
+        if friction is not None:
+            k = friction
         if carrier:
             k = k * MOISTURE_CARRIER_TURNING
 
@@ -4119,15 +4136,16 @@ class Climate:
         sea-to-land roughness step across coastlines: land reads divergence at
         ``WIND_FRICTION_LAND`` and sea at ``WIND_FRICTION_SEA``, then smoothed
         at ``divergence_smoothing_km``."""
-        f_eff, _ = self._wind_constants()
         lat = self.g.lat2d_deg
         trop = (smoothstep(TROPICAL_FRICTION_EDGE_DEG, 4.0, np.abs(lat))
                 * WIND_FRICTION_TROPICS)
         slow = smoothstep(48.0, 480.0, float(self.cfg.day_length_hours)) * 0.62
         k_sea = np.clip(np.clip(WIND_FRICTION_SEA + trop, 0.0, 0.95) + slow, 0.0, 0.97)
         k_land = np.clip(np.clip(WIND_FRICTION_LAND + trop, 0.0, 0.95) + slow, 0.0, 0.97)
-        us, vs = self.winds(pressure, carrier=True, _constants=(f_eff, k_sea), _barrier=barrier)
-        ul, vl = self.winds(pressure, carrier=True, _constants=(f_eff, k_land), _barrier=barrier)
+        # Which friction is asked for is an input, not the run's shared
+        # constants: a direct call must get the same winds.
+        us, vs = self.winds(pressure, carrier=True, friction=k_sea, _barrier=barrier)
+        ul, vl = self.winds(pressure, carrier=True, friction=k_land, _barrier=barrier)
         raw = np.where(
             self.land,
             self.g.divergence(ul * MOISTURE_CARRIER_GAIN, vl * MOISTURE_CARRIER_GAIN),
@@ -4788,8 +4806,11 @@ class Climate:
         rise_ground = self._rain_rise_ground()
         terrain_gradient = self._rain_terrain_gradient(rise_ground)
         # Kept on the climate before the seasons start, so every season's
-        # worker reads the one tilt (``_basin_tilt``).
+        # worker reads the one tilt (``_basin_tilt``) and the one open-ocean
+        # geometry (``_open_ocean_geometry``, a jump flood): a worker that
+        # made its own would solve it again, and leave it on its copy only.
         self._basin_tilt()
+        self._open_ocean_geometry()
 
         # Pass 1: temperature and winds without ocean currents, so we can build
         # the currents; pass 2 folds the resulting SST anomalies back in.

@@ -104,9 +104,11 @@ class UnsharedClimate(Climate):
         # and the heat lows it reports are the sample's own output.
         return super().pressure_field(temp, decl, _sea_decl=_sea_decl, _parts=_parts)
 
-    def winds(self, pressure, *, carrier=False, **_kwargs):
-        # Which wind is asked for is the sample's own input.
-        return super().winds(pressure, carrier=carrier)
+    def winds(self, pressure, *, carrier=False, friction=None, **_kwargs):
+        # Which wind is asked for is the sample's own input: the carrier,
+        # and the one surface's friction the coast-free divergence holds the
+        # planet to (``Climate._free_divergence``, epoch 247).
+        return super().winds(pressure, carrier=carrier, friction=friction)
 
     def precipitation(self, u, v, temp, sst, *, sst_anomaly=None, _wander=None,
                       sunlight=None, pressure=None, decl=0.0, heat_low=None, **_kwargs):
