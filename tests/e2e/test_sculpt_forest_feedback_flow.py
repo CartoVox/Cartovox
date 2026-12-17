@@ -28,7 +28,10 @@ FIND_GROUND = """(kind) => {
   const uncovered = (lat, lon) => {
     const point = window.AtlasMapGeometry.latLonToPoint(rect, lat, lon);
     const hit = document.elementFromPoint(point.x, point.y);
-    return hit && hit.closest('#map-container') ? point : null;
+    // The map's own bars (the pending-edit bar, the feedback note) sit
+    // inside #map-container too; a stroke must start on the map itself.
+    return hit && hit.closest('#map-container')
+      && !hit.closest('#sculpt-change-bar, .sculpt-change-bar, #map-editor-feedback') ? point : null;
   };
   for (let lat = -40; lat <= 40; lat += 4) {
     for (let lon = -170; lon <= 150; lon += 4) {
@@ -145,8 +148,12 @@ def test_painting_forest_hatches_the_land_and_says_where_it_will_show(atlas_page
 
     # Alt paints a clearing through it, in its own colour and its own row.
     page.locator('#btn-minimize-sculptor').click()
+    # At 960x640 the pending-edit bar now covers the first stroke's row;
+    # paint the clearing on land still in view.
+    clear = page.evaluate(FIND_GROUND, 'land')
+    assert clear, 'land is still uncovered for the clearing'
     page.keyboard.down('Alt')
-    drag(page, run['start'], run['end'])
+    drag(page, clear['start'], clear['end'])
     page.keyboard.up('Alt')
     page.wait_for_function(
         "() => window.mapEditor.pendingEdits.elevation_nudges.length === 2")
