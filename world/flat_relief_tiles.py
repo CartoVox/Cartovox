@@ -146,13 +146,37 @@ def source(world_dir):
                             meander_scale=float(config.get('channel_meander_scale') or 1.0),
                             seed=int(config.get('seed') or 0))
     boxes = np.array([(p.min(axis=0), p.max(axis=0)) for p, _ in courses])
-    return SimpleNamespace(sheet=sheet, rows=rows, cols=cols, edge=config.get('flat_edge'), look=look,
-                           space=saved_airless(world_dir, SimpleNamespace(**config)),
-                           bed=kept(bed), low=kept(low), high=kept(high),
-                           sea=kept(sea), sea_low=kept(sea_low), sea_high=kept(sea_high),
-                           coast=kept(map_tiles._sign_field(ground, wrap=sheet.wraps)),
-                           lake=kept(map_tiles._sign_field(periodic(lake), wrap=sheet.wraps)),
-                           inside=fields['flat_inside'], courses=courses, boxes=boxes)
+    drawing = SimpleNamespace(sheet=sheet, rows=rows, cols=cols, edge=config.get('flat_edge'), look=look,
+                              space=saved_airless(world_dir, SimpleNamespace(**config)),
+                              bed=kept(bed), low=kept(low), high=kept(high),
+                              sea=kept(sea), sea_low=kept(sea_low), sea_high=kept(sea_high),
+                              coast=kept(map_tiles._sign_field(ground, wrap=sheet.wraps)),
+                              lake=kept(map_tiles._sign_field(periodic(lake), wrap=sheet.wraps)),
+                              inside=fields['flat_inside'], courses=courses, boxes=boxes, atlas=None)
+    if look["map_style"] == "shaded_atlas":
+        drawing.atlas = _atlas_sheet(drawing, land)
+    return drawing
+
+
+def _atlas_sheet(src, land):
+    """The Shaded atlas's fields on a flat sheet's cells (world/shaded_atlas.py
+    ``world_pack``), carved on the whole sheet, round it where it wraps: its
+    carved land's exact B-spline, its valleys and its deep floor's light."""
+    from .shaded_atlas import bspline_coefficients, world_exaggeration, world_pack
+    sheet, rows, cols = src.sheet, src.rows, src.cols
+    latitude = 90.0 - (np.arange(rows) + .5) * 180.0 / rows
+    km_x = np.maximum(np.abs(sheet.offsets(latitude, 0.0, latitude, 360.0 / cols)[0]), 1e-3)
+    km_y = float(np.mean(np.abs(sheet.offsets(latitude, 0.0, latitude - 180.0 / rows, 0.0)[1])))
+    ground = np.where(land, src.bed, src.sea).astype(np.float32)
+    fields = world_pack(ground, km_x, max(km_y, 1e-3), wrap=bool(sheet.wraps),
+                        wrap_rows=bool(sheet.wraps_y))
+    carved = np.where(land, fields["height"], src.bed).astype(np.float32)
+    return SimpleNamespace(
+        coefficients=bspline_coefficients(carved, wrap_columns=bool(sheet.wraps),
+                                          wrap_rows=bool(sheet.wraps_y), dtype=np.float32),
+        colour=bspline_coefficients(src.bed, wrap_columns=bool(sheet.wraps),
+                                    wrap_rows=bool(sheet.wraps_y), dtype=np.float32),
+        curv=fields["curv"], deep=fields["deep"], exaggeration=world_exaggeration(km_y))
 
 
 def _rivers(src, scale, origin):
@@ -179,6 +203,40 @@ def _rivers(src, scale, origin):
                 paths.append(dict(kind='rivers', colour=ink,
                                   width=width, d=' '.join(path)))
     return paths
+
+
+def _paint_atlas(rgb, src, atlas, land, x, y, scale, fine, read, pixel_km_x, bounds,
+                 ground, sea, shallows, elevation):
+    """A flat sheet's tile in the Shaded atlas (world/shaded_atlas.py
+    ``paint_world``), as the World map's are drawn: the saved heights
+    benched for colour, the carved surface through its exact B-spline lit
+    by the look's own sun, the valleys and deep floor read from the
+    sheet's cells."""
+    from . import render
+    from .shaded_atlas import WORLD_FINE_SHARE, bspline_read, paint_world, soft_benches, tile_exaggeration
+    wraps = dict(wrap_columns=bool(src.sheet.wraps), wrap_rows=bool(src.sheet.wraps_y))
+    rows, cols = np.broadcast_arrays(y, x)
+    low, high = read(src.low), read(src.high)
+    bed = np.clip(bspline_read(atlas.colour, rows, cols, **wraps), low, high).astype(np.float32)
+    z_land = relief_detail.add(bed, fine, low, high, WORLD_FINE_SHARE)
+    relief = (bspline_read(atlas.coefficients, rows, cols, **wraps) + (z_land - bed)).astype(np.float32)
+    sea_low, sea_high = read(src.sea_low), read(src.sea_high)
+    z_sea = read(src.sea, Image.Resampling.BICUBIC).clip(sea_low, sea_high)
+    if elevation is not None:
+        elevation[land] = z_land[land]
+    rgb[land] = flat_world._ramp(soft_benches(z_land), ground)[land]
+    rgb[~land] = flat_world._ramp(flat_appearance.sea_depth(z_sea, shallows), sea)[~land]
+    east, south = relief_light.drawing_gradient(np.where(land, relief, z_sea))
+    km_y = src.sheet.height_km / bounds['height']
+    grid = SimpleNamespace(terrain_slopes=(east / (pixel_km_x * 1000.0), south / (km_y * 1000.0)),
+                           roll_y=lambda field, steps: np.roll(field, steps, axis=0))
+    per_cell = float(np.sqrt(scale[0] * scale[1]))
+    fields = {"curv": read(atlas.curv), "deep": read(atlas.deep),
+              "exaggeration": tile_exaggeration(atlas.exaggeration, per_cell)}
+    paint_world(rgb, grid, None, np.where(land, z_land, z_sea), land,
+                sea_relief=map_appearance.sea_relief_shading(shallows), shallows=shallows,
+                sea_stops=sea, curvature=None, neighbour_sum=render._neighbour_sum,
+                neighbour_any=render._neighbour_any, atlas=fields)
 
 
 def draw(src, bounds):
@@ -241,10 +299,15 @@ def draw(src, bounds):
 
     rgb = np.empty((*land.shape, 3), dtype=np.float32)
     ground, sea = flat_appearance.ramps(look["map_style"])
-    if land.any():
-        rgb[land] = shade(src.bed, src.low, src.high, ground)[land]
-    if not land.all():
-        rgb[~land] = shade(src.sea, src.sea_low, src.sea_high, sea, water=True)[~land]
+    atlas = getattr(src, "atlas", None)
+    if atlas is not None:
+        _paint_atlas(rgb, src, atlas, land, x, y, scale, fine, read, pixel_km_x, bounds,
+                     ground, sea, shallows, elevation)
+    else:
+        if land.any():
+            rgb[land] = shade(src.bed, src.low, src.high, ground)[land]
+        if not land.all():
+            rgb[~land] = shade(src.sea, src.sea_low, src.sea_high, sea, water=True)[~land]
     if palette:
         planet_palette.paint_ground(rgb, palette, elevation, land)
     if src.space is not None:
@@ -267,8 +330,12 @@ def draw(src, bounds):
     if lines:
         paths.extend(map_tiles.ripple_lines(shore, inside, halo, lines, map_tiles.ripple_ink(look["map_style"])))
     if land.any() and not land.all():
+        coast_ink = '#364a39'
+        if atlas is not None:
+            from .shaded_atlas import RIM_INK
+            coast_ink = '#%02x%02x%02x' % tuple(int(v) for v in RIM_INK)
         for line in map_tiles._contours(np.ma.array(shore, mask=~inside), 0):
-            paths.append(dict(kind='coastline', colour='#364a39', width=.7,
+            paths.append(dict(kind='coastline', colour=coast_ink, width=.7,
                               d=map_tiles._path(line + .5 - halo)))
     return buffer.getvalue(), dict(size=side, bleed=bleed, paths=paths,
                                    simulation_resolution_unchanged=True)

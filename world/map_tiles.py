@@ -202,8 +202,10 @@ def revision(world_dir: str, view: str | None = None) -> str:
     if view == "flat_relief":
         records = input_stamp(world_dir, ("world_data.npz", "world_config.json", "flat_world.json",
                                           "atlas_source.json", "dams.json"))
-        from .presentation import appearance_revision
+        from .presentation import appearance_revision, load_presentation
         inputs = (VERSION, app_revision(), records, appearance_revision(world_dir))
+        if load_presentation(world_dir)["map_style"] == "shaded_atlas":
+            inputs += (("shaded_atlas", _atlas_version()),)
         return hashlib.sha256(json.dumps(inputs).encode()).hexdigest()[:24]
     records = input_stamp(world_dir, DEPENDENCIES)
     look = load_presentation(world_dir)
@@ -211,6 +213,10 @@ def revision(world_dir: str, view: str | None = None) -> str:
               look["map_style"], look["shallows"], look["rivers"])
     if "planet_palette" in look:
         inputs += (look["planet_palette"],)
+    if look["map_style"] == "shaded_atlas":
+        # What the look draws on the World map has its own version: a tile
+        # drawn before a change to it is never served after.
+        inputs += (("shaded_atlas", _atlas_version()),)
     from .home_fate import stamp as fate_stamp
     fate = fate_stamp(world_dir)
     if fate is not None:
@@ -236,6 +242,12 @@ def revision(world_dir: str, view: str | None = None) -> str:
     from .render_cache import view_records
     return hashlib.sha256(json.dumps((base, view, view_records(world_dir, view)),
                                      default=str).encode()).hexdigest()[:24]
+
+
+def _atlas_version() -> int:
+    """The Shaded atlas's World map version (world/shaded_atlas.py)."""
+    from .shaded_atlas import WORLD_VERSION
+    return WORLD_VERSION
 
 
 def _earth_heights_identity(world_dir: str):
@@ -1906,18 +1918,63 @@ def _limb_clip(projection, bounds):
     return "polygon(" + ",".join(points(left, dy) + points(right[::-1], dy[::-1])) + ")"
 
 
-def _atlas_land(source, sx, sy):
+def _atlas_land(source, sx, sy, *, carved=False):
     """The land's heights through the exact cubic B-spline of its cells
     (world/shaded_atlas.py), longitude wrapping; the coefficients worked out
-    once a source."""
+    once a source. ``carved``: the carved surface the look's light reads
+    (:func:`_atlas_world`), not the saved heights its colours read."""
     from .shaded_atlas import bspline_coefficients, bspline_read
-    with _LOCK:
-        coefficients = getattr(source, "atlas_land_coefficients", None)
-    if coefficients is None:
-        coefficients = bspline_coefficients(source.land_side, wrap_columns=True, dtype=np.float32)
+    if carved:
+        coefficients = _atlas_world(source).coefficients
+    else:
         with _LOCK:
-            source.atlas_land_coefficients = coefficients
+            coefficients = getattr(source, "atlas_land_coefficients", None)
+        if coefficients is None:
+            coefficients = bspline_coefficients(source.land_side, wrap_columns=True, dtype=np.float32)
+            with _LOCK:
+                source.atlas_land_coefficients = coefficients
     return bspline_read(coefficients, sy, sx, wrap_columns=True)
+
+
+def _atlas_world(source):
+    """The Shaded atlas's fields on the World's cells, once a source
+    (world/shaded_atlas.py ``world_pack``): the land carved (ice sheets
+    left smooth), its B-spline coefficients, its slopes for a projected
+    tile, the valleys and the deep floor's light. Carved on the whole
+    World, so every tile reads the same surface: no seam between tiles
+    or at the date line."""
+    with _LOCK:
+        pack = getattr(source, "atlas_world", None)
+    if pack is not None:
+        return pack
+    from .relief_light import drawing_gradient
+    from .sea_basins import land_heights
+    from .shaded_atlas import bspline_coefficients, world_exaggeration, world_pack
+    coast_cells = land_heights(source) > 0
+    rows, columns = source.rows, source.columns
+    dlat_km = math.pi * source.radius_km / rows
+    latitude = np.deg2rad(90.0 - (np.arange(rows) + 0.5) * 180.0 / rows)
+    km_x = np.maximum(2 * math.pi * source.radius_km / columns * np.cos(latitude), 1e-3)
+    ice = source.ice_thickness
+    keep = None if ice is None else np.asarray(ice) > 0
+    ground = np.where(coast_cells, source.land_side, source.sea_side).astype(np.float32)
+    fields = world_pack(ground, km_x, dlat_km, keep=keep)
+    land_side = np.where(coast_cells, fields["height"], source.land_side).astype(np.float32)
+    shown = np.where(coast_cells, land_side, source.sea_side)
+    if ice is not None:
+        shown = shown + np.where(coast_cells, np.maximum(ice, 0.0), 0.0)
+    east, south = drawing_gradient(shown, sphere=True)
+    pack = SimpleNamespace(
+        land_side=land_side,
+        ice_surface=(None if ice is None else
+                     (land_side + np.maximum(np.asarray(ice), 0.0)).astype(np.float32)),
+        coefficients=bspline_coefficients(land_side, wrap_columns=True, dtype=np.float32),
+        slopes=((east / (km_x[:, None] * 1000)).astype(np.float32),
+                (south / (dlat_km * 1000)).astype(np.float32)),
+        curv=fields["curv"], deep=fields["deep"], exaggeration=world_exaggeration(dlat_km))
+    with _LOCK:
+        source.atlas_world = pack
+    return pack
 
 
 def _ground_at(source, key, sample):
@@ -2016,10 +2073,23 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
         else:
             z_land = points(source.land_side, bounded=True)
             z_sea = points(source.sea_side, bounded=True)
+        # The Shaded atlas lights its land from its carved surface (the
+        # World's own valleys, world/shaded_atlas.py), through the same
+        # exact B-spline; its colours read the saved heights.
+        # Unclipped: it is lit, never coloured, and held to its cells'
+        # bounds a pit's floor was cut flat, an ellipse of light round it.
+        z_relief = None
+        if atlas_look:
+            if latitude is None:
+                z_relief = _atlas_land(source, sx, sy, carved=True)
+            else:
+                z_relief = points(_atlas_world(source).land_side, bounded=True)
         # Relief finer than a cell, once the tile draws a cell over a few
         # pixels (world/relief_detail.py): a share of the local relief, held
         # within the saved heights round each point. Shading and colour only.
-        # The sea's are its own (below).
+        # The sea's are its own (below). The Shaded atlas takes a smaller
+        # share, laid on its carved surface as well: in its strong light the
+        # whole share read as speckle, and none left a cell a plastic blob.
         fine = _fine_relief(sx, sy, source.columns, scale) if land.any() else None
         if fine is not None:
             from . import relief_detail
@@ -2027,8 +2097,13 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
                 linear = lambda a: sample_linear(a, box, size)
             else:
                 linear = points
-            z_land = relief_detail.add(z_land, fine, *map(linear, source.land_envelope),
-                                       relief_detail.LAND_SHARE)
+            share = relief_detail.LAND_SHARE
+            if atlas_look:
+                from .shaded_atlas import WORLD_FINE_SHARE as share
+            saved = z_land
+            z_land = relief_detail.add(z_land, fine, *map(linear, source.land_envelope), share)
+            if z_relief is not None:
+                z_relief = z_relief + (z_land - saved)
         # The sea floor's shelf breaks, canyons, ridge fabric, abyssal hills
         # and seamounts, held within its saved cells round each point
         # (world/seafloor_detail.py), lit below by the map's one light.
@@ -2047,6 +2122,8 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
         if measured is not None:
             use, heights = measured
             z_land = np.where(use & land, np.maximum(heights, 1.0), z_land)
+            if z_relief is not None:
+                z_relief = np.where(use & land, np.maximum(heights, 1.0), z_relief)
             sea = use & ~land
             if sea.any():
                 # The pack has no block of open sea: its floor eases into the
@@ -2059,13 +2136,13 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
                 sea_heights = np.minimum(heights, -1.0)
                 z_sea = np.where(sea, reach * sea_heights + (1 - reach) * z_sea, z_sea)
                 lit_sea = np.where(sea, reach * sea_heights + (1 - reach) * lit_sea, lit_sea)
-        return shore, land, z_land, z_sea, z_floor, lit_sea
+        return shore, land, z_land, z_sea, z_floor, lit_sea, z_relief
 
     # A layer switch or a changed Biomes legend repaints the same ground.
     # The source owns the revision (including Earth packs and drawn coasts).
     key = (bounds["width"], bounds["height"], bounds["x"], bounds["y"], projection,
            satellite_look, view in _tile_views.FLOW_VIEWS, atlas_look)
-    shore, land, z_land, z_sea, z_floor, lit_sea = _ground_at(source, key, sample_ground)
+    shore, land, z_land, z_sea, z_floor, lit_sea, z_relief = _ground_at(source, key, sample_ground)
     z = np.where(land, z_land, z_sea)
     # A built island's paving at its height, the sea beside it the sea's
     # (world/built_islands.py).
@@ -2088,11 +2165,15 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
     grid.cell_area_km2 = np.broadcast_to(grid.dlat_km * widths, z.shape)
     if latitude is not None:
         grid.lat2d = np.deg2rad(latitude)
-        grid.terrain_slopes = tuple(continuous(a) for a in source.slopes)
+        grid.terrain_slopes = tuple(continuous(a) for a in
+                                    (_atlas_world(source).slopes if atlas_look else source.slopes))
     else:
         if built is not None:
             z_land = np.where(built, z, z_land)
-        grid.terrain_slopes = _side_slopes(z_land, lit_sea, land, grid)
+            if z_relief is not None:
+                z_relief = np.where(built, z, z_relief)
+        grid.terrain_slopes = _side_slopes(z_land if z_relief is None else z_relief,
+                                           lit_sea, land, grid)
     # Lakes as the coast is: a smoothed sign with its own fractal edge.
     lake_edge = _edge_reader(sx, sy, source.columns, scale, continuous, salt=1)
     observed_bits = getattr(source, "observed_lake_bits", None)
@@ -2177,6 +2258,22 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
                 hollow = np.where(dry, hollow, 0.0)
         classes = classes_of(biome_px)
         canopy = continuous(source.canopy)
+        atlas = None
+        if atlas_look:
+            # The look's own sun on its carved surface, its valleys and deep
+            # floor read from the World's cells (world/shaded_atlas.py), in
+            # place of the map's shared light.
+            pack = _atlas_world(source)
+            if latitude is None and ice is not None and np.any(ice > 0):
+                # An ice sheet lit on its own surface read from its cells: the
+                # bed's finer slopes and the thickness's do not cancel, and
+                # their sum drew a field of lumps over a smooth dome.
+                on_ice = ice > 0
+                surface = np.where(on_ice, continuous(pack.ice_surface), z_relief)
+                grid.terrain_slopes = _side_slopes(surface, lit_sea, land, grid)
+            from .shaded_atlas import tile_exaggeration
+            atlas = {"curv": continuous(pack.curv), "deep": continuous(pack.deep),
+                     "exaggeration": tile_exaggeration(pack.exaggeration, scale)}
         light = None
         if reuse_raster is not None and not satellite_look:
             from .publication_reuse import fingerprint
@@ -2190,20 +2287,25 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
                                      source.radius_km, replace(cfg, out_dir=''), style, shallows, palette,
                                      colour_terrain, hollow, land, lake, hydro.salt_pan, hydro.displayed_delta_fan,
                                      vars(displayed), classes, canopy,
-                                     ground, ice, frozen_sea, grid.terrain_slopes, light))
+                                     ground, ice, frozen_sea, grid.terrain_slopes, light)
+                                    + ((() if atlas is None else
+                                        (_atlas_version(), atlas["curv"], atlas["deep"],
+                                         atlas["exaggeration"])),))
             kept_png = reuse_raster(footprint)
         if kept_png is None:
             image = render_relief(grid, cfg, colour_terrain, land, hydro, None,
                                   map_style=style, shallows=shallows,
                                   biome_id=classes, canopy=canopy, ground_surface=ground,
                                   draw_geography=False, ice_thickness=ice,
-                                  satellite=satellite, palette=palette, sea_ice=frozen_sea)
+                                  satellite=satellite, palette=palette, sea_ice=frozen_sea,
+                                  atlas=atlas)
             if hollow is not None:
                 image = _tint_hollow_coverage(image, hollow, style)
             # The Satellite look keeps its own sun and takes the shared light's
-            # valleys and basins.
-            image = _lit(image, source, grid, continuous, land, shown_lakes > 0, shallows,
-                         ice=ice, directional=not satellite_look, light=light)
+            # valleys and basins; the Shaded atlas is lit by its own alone.
+            if not atlas_look:
+                image = _lit(image, source, grid, continuous, land, shown_lakes > 0, shallows,
+                             ice=ice, directional=not satellite_look, light=light)
         water = ramp(np.array(-600 if style == "graphical" else -200), ramp_stops(style)[1])
         if tint_steps(style):
             water = band_fill(np.array([-1500.0]), band_ramp_stops(style)[1])[0]
@@ -2271,8 +2373,14 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
     if view == "natural_colour":
         from .natural_colour import COAST_INK, COAST_WIDTH
         coast_ink, coast_width = COAST_INK, COAST_WIDTH
+    elif view == "relief":
+        coast_ink = "#364a39"
+        if atlas_look:
+            # The Shaded atlas's shore ink, as its sheets draw it.
+            from .shaded_atlas import RIM_INK
+            coast_ink = "#%02x%02x%02x" % tuple(int(v) for v in RIM_INK)
     for field, level, colour, weight, kind in () if satellite_look else (
-            (shore, 0, "#364a39" if view == "relief" else coast_ink, coast_width, "coastline"),
+            (shore, 0, coast_ink, coast_width, "coastline"),
             (lakes, 0, "#477a88", 0.65, "lakes")):
         field = np.ma.array(field, mask=~valid)
         if field.count() and field.min() < level < field.max():

@@ -750,7 +750,7 @@ class _ReliefBlockGrid:
 def _relief_image(grid, cfg, elev, bed, land, hydro, names, *, map_style, shallows,
                   biome_id, canopy, ground_surface, ice_thickness, draw_geography,
                   land_stops, sea_stops, water_level, tile_cache=None, sea_ice=None,
-                  palette=planet_palette.EARTH):
+                  palette=planet_palette.EARTH, atlas=None):
     """The relief sheet's pixels, before rivers, grid and caption.
 
     The colour planes are worked in place, the same sums in the same order
@@ -803,6 +803,19 @@ def _relief_image(grid, cfg, elev, bed, land, hydro, names, *, map_style, shallo
                         ("sea_ice", sea_ice)):
         if field is not None:
             inputs[name] = np.asarray(field)
+    if map_style == "shaded_atlas":
+        # The look's carved surface, valleys and deep floor, worked on the
+        # whole World (world/shaded_atlas.py): a block of the sheet reads
+        # them as the whole sheet does. A tile brings its own.
+        if atlas is None and getattr(grid, "terrain_slopes", None) is None and type(grid) is Grid:
+            from .shaded_atlas import sheet_fields
+            keep = None if ice_thickness is None else np.asarray(ice_thickness) > 0
+            atlas = sheet_fields(grid, cfg, elev, keep=keep)
+        if atlas is not None:
+            options["atlas_exaggeration"] = float(atlas["exaggeration"])
+            for name in ("height", "curv", "deep"):
+                if name in atlas:
+                    inputs["atlas_" + name] = np.asarray(atlas[name], dtype=np.float32)
 
     # The high-detail sheet applies its coastline displacement in whole-sheet
     # coordinates. Projected tiles have their own slopes and grid boundary.
@@ -825,13 +838,21 @@ def _relief_image(grid, cfg, elev, bed, land, hydro, names, *, map_style, shallo
            cfg.hillshade_azimuth_deg, cfg.hillshade_exaggeration, np.asarray(BIOME_COLORS))
     if palette != planet_palette.EARTH:
         key += (palette,)
-    return Image.fromarray(raster_tiles.pixels(tile_cache, inputs, paint, identity=key, sphere_halo=3))
+    if "atlas_exaggeration" in options:
+        from .shaded_atlas import WORLD_VERSION
+        key += (("shaded_atlas", WORLD_VERSION, options["atlas_exaggeration"]),)
+    # The Shaded atlas's shallows halo reads four cells round and its cliff
+    # shade one more: a block needs that much of its neighbours.
+    halo = 5 if map_style == "shaded_atlas" else 3
+    return Image.fromarray(raster_tiles.pixels(tile_cache, inputs, paint, identity=key, sphere_halo=halo))
 
 
 def _relief_pixels(grid, cfg, elev, land, lake, salt_pan, *, map_style, shallows, lake_fraction=None,
                    draw_geography, land_stops, sea_stops, water_level, detail,
                    blurred=None, biome_id=None, canopy=None, ground_surface=None,
-                   ice_thickness=None, sea_ice=None, palette=planet_palette.EARTH):
+                   ice_thickness=None, sea_ice=None, palette=planet_palette.EARTH,
+                   atlas_height=None, atlas_curv=None, atlas_deep=None,
+                   atlas_exaggeration=None):
     ground = land & ~lake & ~salt_pan
     sh = hillshade(grid, elev, cfg.hillshade_exaggeration, cfg.hillshade_azimuth_deg)
     # 1 shows the seafloor's relief through the sea colour; a flat sea is flat.
@@ -861,10 +882,16 @@ def _relief_pixels(grid, cfg, elev, land, lake, salt_pan, *, map_style, shallows
     atlas_cliff = None
     if map_style == "shaded_atlas":
         from .shaded_atlas import paint_world
+        atlas = None
+        if atlas_curv is not None:
+            atlas = {"curv": atlas_curv, "deep": atlas_deep,
+                     "exaggeration": atlas_exaggeration}
+            if atlas_height is not None:
+                atlas["height"] = atlas_height
         atlas_cliff = paint_world(rgb, grid, cfg, elev, land, sea_relief=sea_relief,
                                   shallows=shallows, sea_stops=sea_stops,
                                   curvature=_curvature, neighbour_sum=_neighbour_sum,
-                                  neighbour_any=_neighbour_any)
+                                  neighbour_any=_neighbour_any, atlas=atlas)
     elif map_style == "classic":
         shade = np.where(land, 0.42 + 0.78 * sh,
                          0.80 + 0.30 * (sea_relief * sh + (1 - sea_relief) * .7))[..., None]
@@ -1027,7 +1054,7 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
                   canopy=None, shallows="glow", ground_surface=None,
                   draw_geography=True, draw_rivers=True, ice_thickness=None,
                   satellite=None, reuse_blocks=False, palette=planet_palette.EARTH,
-                  sea_ice=None):
+                  sea_ice=None, atlas=None):
     """The physical relief sheet.
 
     ``draw_rivers`` is the author's switch for the river ink (the
@@ -1039,7 +1066,9 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
     ``frozen_sea_cover``) washes the sea that never thaws to ice.
     ``satellite`` carries the Satellite look's
     ground and water inputs at this grid (world/satellite.py), when the
-    caller has them."""
+    caller has them. ``atlas`` is the Shaded atlas's fields at these
+    pixels (world/shaded_atlas.py ``paint_world``), where the caller has
+    read them; a whole World sheet works its own."""
     if getattr(hydro, 'finite_hydrology_schema', None) is not None:
         from .finite_hydrology import validate_finite_observation
         validate_finite_observation(hydro, grid, elev, land)
@@ -1069,7 +1098,7 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
                         ice_thickness=ice_thickness, draw_geography=draw_geography,
                         land_stops=land_stops, sea_stops=sea_stops,
                         water_level=water_level, tile_cache=out_path if reuse_blocks else None,
-                        palette=palette, sea_ice=sea_ice)
+                        palette=palette, sea_ice=sea_ice, atlas=atlas)
     del elev
     water = tuple(int(v) for v in ramp(np.array(water_level), sea_stops)) + (255,)
     if draw_geography and draw_rivers:

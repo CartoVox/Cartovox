@@ -36,7 +36,10 @@ light. Drawing only: no saved field changes.
 """
 from __future__ import annotations
 
+import hashlib
 import math
+import threading
+from collections import OrderedDict
 from typing import Dict, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
@@ -166,17 +169,24 @@ def _prefilter_line(s: np.ndarray) -> np.ndarray:
 _BLOCK = 1024
 
 
-def bspline_coefficients(values, *, wrap_columns: bool = False, dtype=np.float64) -> np.ndarray:
+def bspline_coefficients(values, *, wrap_columns: bool = False, wrap_rows: bool = False,
+                         dtype=np.float64) -> np.ndarray:
     """Coefficients whose cubic B-spline passes through ``values`` at every
-    cell centre (the columns periodic when ``wrap_columns``), as ``dtype``.
-    Worked a block of lines at a time, so a whole world's heights need no
-    more than a block's working copies. Read them with :func:`bspline_taps`."""
+    cell centre (the columns periodic when ``wrap_columns``, the rows when
+    ``wrap_rows``), as ``dtype``. Worked a block of lines at a time, so a
+    whole world's heights need no more than a block's working copies. Read
+    them with :func:`bspline_taps` or :func:`bspline_read`."""
     a = np.asarray(values)
     h, w = a.shape
     out = np.empty((h, w), dtype=dtype)
+    across = min(_HORIZON, h) if wrap_rows and h > 1 else 0
+    down = np.arange(-across, h + across) % h
     for left in range(0, w, _BLOCK):
         block = np.asarray(a[:, left:left + _BLOCK], dtype=np.float64)
-        out[:, left:left + _BLOCK] = _prefilter_line(block)
+        if across:
+            out[:, left:left + _BLOCK] = _prefilter_line(block[down])[across:across + h]
+        else:
+            out[:, left:left + _BLOCK] = _prefilter_line(block)
     pad = min(_HORIZON, w) if wrap_columns and w > 1 else 0
     index = np.arange(-pad, w + pad) % w
     for top in range(0, h, _BLOCK):
@@ -218,13 +228,15 @@ def bspline_grid(coefficients: np.ndarray, rows, cols) -> np.ndarray:
 
 
 def bspline_read(coefficients: np.ndarray, rows: np.ndarray, cols: np.ndarray, *,
-                 wrap_columns: bool = False) -> np.ndarray:
+                 wrap_columns: bool = False, wrap_rows: bool = False) -> np.ndarray:
     """The B-spline surface of ``coefficients`` at points ``rows``, ``cols``
-    (any matching shape, centres at whole numbers): rows clamped, columns
-    wrapped when ``wrap_columns``, else clamped."""
+    (any matching shape, centres at whole numbers): columns wrapped when
+    ``wrap_columns`` and rows when ``wrap_rows``, else clamped."""
     c = np.asarray(coefficients, dtype=np.float64)
     h, w = c.shape
-    rows = np.clip(np.asarray(rows, dtype=np.float64), 0, h - 1)
+    rows = np.asarray(rows, dtype=np.float64)
+    if not wrap_rows:
+        rows = np.clip(rows, 0, h - 1)
     cols = np.asarray(cols, dtype=np.float64)
     if not wrap_columns:
         cols = np.clip(cols, 0, w - 1)
@@ -238,7 +250,7 @@ def bspline_read(coefficients: np.ndarray, rows: np.ndarray, cols: np.ndarray, *
     wy, wx = weights(ty), weights(tx)
     out = np.zeros(np.broadcast(rows, cols).shape)
     for a in range(4):
-        r = _mirror(i + a - 1, h)
+        r = (i + a - 1) % h if wrap_rows else _mirror(i + a - 1, h)
         line = 0.0
         for b in range(4):
             cc = (j + b - 1) % w if wrap_columns else _mirror(j + b - 1, w)
@@ -287,16 +299,22 @@ _NEIGHBOURS = tuple((dy, dx, math.hypot(dy, dx)) for dy in (-1, 0, 1) for dx in 
                     if dy or dx)
 
 
-def carve(height: np.ndarray, cell_km: float) -> Dict[str, np.ndarray]:
+def carve(height: np.ndarray, cell_km: float, *, strength: float = 1.0,
+          relief_scale: float = 1.0) -> Dict[str, np.ndarray]:
     """The carved surface the light reads, and what the facets need, for a
     window of signed heights (land above 0): ``height`` (carved), ``amp``
     (the facets' height, metres), ``pin`` (1 on a summit) and ``elev`` (0 on
     the lowlands to 1 on high ground). Sea, and land under 15 m, are left as
-    they are; carved land never falls below 15 m, so the coast stays put."""
+    they are; carved land never falls below 15 m, so the coast stays put.
+
+    ``strength`` scales how deep a pass cuts and how far the surface may
+    move, and ``relief_scale`` the neighbourhood relief the carving starts
+    and is full at: both 1 on a continent; the World map's coarse cells
+    take theirs from :func:`world_carving`."""
     z = np.asarray(height, dtype=np.float32)
     upland = _smooth(z, 75.0, 260.0)
     relief = _square(z, 3, np.maximum) - _square(z, 3, np.minimum)
-    steep = _smooth(relief, FLAT_RELIEF_M, FULL_RELIEF_M)
+    steep = _smooth(relief, FLAT_RELIEF_M * relief_scale, FULL_RELIEF_M * relief_scale)
     elev = _smooth(z, 240.0, 2300.0)
     gate = (steep * (np.float32(0.25) + np.float32(0.75) * elev) * upland).astype(np.float32)
     summit = ((z >= _square(z, 4, np.maximum)) & (z > SUMMIT_M)
@@ -327,8 +345,8 @@ def carve(height: np.ndarray, cell_km: float) -> Dict[str, np.ndarray]:
                 # Water leaving each cell toward (dy, dx) arrives there.
                 received += _shift(share * weight, -dy, -dx, fill=0.0)
             water = np.minimum(np.float32(1.0) + received, np.float32(64.0))
-            work -= np.minimum(np.float32(CARVE_RATE) * np.sqrt(water) * steepest,
-                               np.float32(CARVE_STEP_M)) * free
+            work -= np.minimum(np.float32(CARVE_RATE * strength) * np.sqrt(water) * steepest,
+                               np.float32(CARVE_STEP_M * strength)) * free
             if n % 2:
                 # Walls steeper than the talus slope ease toward it; crests keep.
                 ease = np.zeros_like(z)
@@ -340,9 +358,9 @@ def carve(height: np.ndarray, cell_km: float) -> Dict[str, np.ndarray]:
         first_slope = np.zeros_like(z)
     # Divides the water left alone stand a little proud of the valleys.
     divide = np.clip((np.float32(1.85) - water) / np.float32(0.85), 0.0, 1.0)
-    lift = (np.float32(22.0) * divide * gate
+    lift = (np.float32(22.0 * strength) * divide * gate
             * np.clip(first_slope / np.float32(140.0), 0.25, 1.0))
-    delta = np.clip(work - z + lift, -400.0, 140.0)
+    delta = np.clip(work - z + lift, -400.0 * strength, 140.0 * strength)
     carved = np.where(z > 15.0, np.maximum(z + delta, 15.0), z).astype(np.float32)
     del step_m
     # Facets on the steep, high ground only: on rolling ground their cells
@@ -548,12 +566,206 @@ def colour_relief(values: Mapping[str, np.ndarray], land: np.ndarray, *, shallow
 
 # --- the World map ---------------------------------------------------------------
 
+#: What the World map draws in this look; its tiles' and sheets' cache keys
+#: carry it, so a tile drawn before a change is never served after it.
+#: 1: the World map carved (:func:`world_pack`), lit by the look's own sun
+#: on its tiles as on its sheet, the valleys and the deep floor read from
+#: the World's cells.
+WORLD_VERSION = 1
+#: Rows of a World grid carved at once (:func:`world_pack`): a band and its
+#: :data:`CARVE_REACH` margins, so a large World needs no whole-grid copies.
+WORLD_BAND_ROWS = 512
+#: The cell size the look's light and carving were drawn for (a continent's
+#: cells), and the most the World map's light is raised over it.
+_CONTINENT_CELL_KM = 6.65
+_WORLD_LIGHT_MOST = 2.2
+
+
+#: The share of the local relief the World map's finer relief takes in this
+#: look (world/relief_detail.py; the other looks take ``LAND_SHARE``).
+WORLD_FINE_SHARE = 0.15
+#: Tile pixels a World cell from which the light is a continent's (finer
+#: relief draws the slopes there), and up to which it is the World's.
+_CLOSE_PX = 8.0
+_FAR_PX = 2.0
+
+
+def tile_exaggeration(world: float, cell_px: float) -> float:
+    """The exaggeration at a World tile drawn ``cell_px`` pixels a cell:
+    :func:`world_exaggeration`'s ``world`` zoomed out, where a pixel holds
+    a cell's gentle slope, easing to a continent's :data:`EXAGGERATION`
+    close up, where the finer relief draws slopes a pixel wide."""
+    t = min(max((math.log2(max(float(cell_px), 1e-6)) - math.log2(_FAR_PX))
+                / (math.log2(_CLOSE_PX) - math.log2(_FAR_PX)), 0.0), 1.0)
+    return float(world + (min(EXAGGERATION, world) - world) * t)
+
+
+def world_exaggeration(cell_km: float) -> float:
+    """The heights' exaggeration on a World map of ``cell_km`` cells. A
+    slope worked across a coarse cell is gentler than the same ground's
+    across a continent's, so the light is raised as the square root of the
+    cells' size, to at most :data:`_WORLD_LIGHT_MOST` times a continent's:
+    a range reads zoomed out as it does on its continent."""
+    ratio = max(float(cell_km), 1e-3) / _CONTINENT_CELL_KM
+    return float(EXAGGERATION * min(max(math.sqrt(ratio), 1.0), _WORLD_LIGHT_MOST))
+
+
+#: How the carving eases on cells coarser than a continent's (powers of the
+#: cells' size over a continent's): a pass cuts less, and the carving
+#: starts on more relief. A coarse cell's drop is a long slope's, and cut
+#: at a continent's rate every cell of a range was cut to the floor alike,
+#: a speckle of pits a cell wide, not a valley.
+WORLD_CARVE_EASE = 0.75
+WORLD_RELIEF_RAISE = 0.5
+
+
+def world_carving(cell_km: float) -> Tuple[float, float]:
+    """``(strength, relief_scale)`` for :func:`carve` on ``cell_km`` cells."""
+    ratio = max(float(cell_km) / _CONTINENT_CELL_KM, 1.0)
+    return float(ratio ** -WORLD_CARVE_EASE), float(ratio ** WORLD_RELIEF_RAISE)
+
+
+_PACKS: "OrderedDict[str, Dict[str, np.ndarray]]" = OrderedDict()
+_PACKS_LOCK = threading.Lock()
+
+
+def world_pack(elevation: np.ndarray, km_x, km_y: float, *, wrap: bool = True,
+               wrap_rows: bool = False, keep: Optional[np.ndarray] = None,
+               band: int = WORLD_BAND_ROWS) -> Dict[str, np.ndarray]:
+    """The look's fields on a World map's cells: ``height`` (the carved
+    surface the light reads; the sea and low ground as saved), ``curv``
+    (metres below the neighbourhood, positive in a valley) and ``deep``
+    (the deep floor's light). ``km_x`` is each row's cell width (one a
+    row, or a number), ``km_y`` the cells' height; longitude wraps when
+    ``wrap``, and latitude (a torus's rows) when ``wrap_rows``. Cells in ``keep`` (an ice sheet's smooth dome) are not
+    carved. Worked a band of rows at a time with :data:`CARVE_REACH`
+    cells of margin all round, so it is the whole grid's carving exactly
+    (every step reads no further) and no seam falls between bands, tiles
+    or the date line. The last two answers are kept: a build's sheet, its
+    projection's source and its globes ask for the same World."""
+    z = np.asarray(elevation, dtype=np.float32)
+    digest = hashlib.sha256()
+    for part in (z, np.asarray(km_x, dtype=np.float64),
+                 np.zeros(0, bool) if keep is None else np.asarray(keep, dtype=bool)):
+        digest.update(np.ascontiguousarray(part).tobytes())
+        digest.update(str(np.shape(part)).encode())
+    digest.update(repr((float(km_y), bool(wrap), bool(wrap_rows), int(band),
+                        WORLD_VERSION)).encode())
+    name = digest.hexdigest()
+    with _PACKS_LOCK:
+        if name in _PACKS:
+            _PACKS.move_to_end(name)
+            return dict(_PACKS[name])
+    if wrap_rows and z.shape[0] > 1:
+        # Round a torus the rows run on: worked with a margin of the far
+        # side's rows, every row is carved as if the sheet had no edge.
+        h = z.shape[0]
+        rows = np.arange(-CARVE_REACH, h + CARVE_REACH) % h
+        km_rows = (np.asarray(km_x, dtype=np.float64).reshape(-1)[rows]
+                   if np.ndim(km_x) else km_x)
+        packed = _world_pack(z[rows], km_rows, km_y, wrap=wrap,
+                             keep=None if keep is None else np.asarray(keep)[rows], band=band)
+        packed = {name: np.ascontiguousarray(field[CARVE_REACH:CARVE_REACH + h])
+                  for name, field in packed.items()}
+    else:
+        packed = _world_pack(z, km_x, km_y, wrap=wrap, keep=keep, band=band)
+    for field in packed.values():
+        field.setflags(write=False)
+    with _PACKS_LOCK:
+        _PACKS[name] = packed
+        while len(_PACKS) > 2:
+            _PACKS.popitem(last=False)
+    return dict(packed)
+
+
+def _world_pack(z, km_x, km_y, *, wrap, keep, band):
+    h, w = z.shape
+    reach = CARVE_REACH
+    km_rows = np.broadcast_to(np.asarray(km_x, dtype=np.float64).reshape(-1)
+                              if np.ndim(km_x) else np.full(h, float(km_x)), (h,))
+    if wrap and w > 1:
+        columns = np.arange(-reach, w + reach) % w
+        left = reach
+    else:
+        columns = np.arange(w)
+        left = 0
+    exaggeration = world_exaggeration(km_y) * 1.1
+    strength, relief_scale = world_carving(km_y)
+    out = {name: np.empty((h, w), dtype=np.float32) for name in ("height", "curv", "deep")}
+    for top in range(0, h, max(int(band), 1)):
+        bottom = min(top + band, h)
+        a, b = max(0, top - reach), min(h, bottom + reach)
+        window = z[a:b][:, columns]
+        carved = carve(window, km_y, strength=strength, relief_scale=relief_scale)["height"]
+        land = carved > 0
+        valleys = land
+        if keep is not None:
+            held = np.asarray(keep[a:b])[:, columns]
+            carved = np.where(held, window, carved)
+            # No valley under the ice: its smooth surface is lit, not the bed.
+            valleys = land & ~held
+        broad = _soften(carved, 2)
+        curv = _soften(np.where(land, broad - carved, 0.0).astype(np.float32), 1)
+        curv = np.where(valleys, curv, 0.0).astype(np.float32)
+        floor = _soften(np.minimum(window, 0.0), 4)
+        cell_x = km_rows[a:b, None] * 1000.0
+        cell_y = float(km_y) * 1000.0
+        east = (_shift(floor, 0, 1) - _shift(floor, 0, -1)) / (2.0 * cell_x)
+        south = (_shift(floor, 1, 0) - _shift(floor, -1, 0)) / (2.0 * cell_y)
+        deep = np.where(land, 0.0, light(east, south, exaggeration)
+                        * _smooth(-floor, 1500.0, 3800.0)).astype(np.float32)
+        rows = slice(top - a, top - a + bottom - top)
+        cols = slice(left, left + w)
+        out["height"][top:bottom] = carved[rows, cols]
+        out["curv"][top:bottom] = curv[rows, cols]
+        out["deep"][top:bottom] = deep[rows, cols]
+    return out
+
+
+def sheet_fields(grid, cfg, elev: np.ndarray, *, keep: Optional[np.ndarray] = None
+                 ) -> Dict[str, np.ndarray]:
+    """:func:`world_pack` for a whole World sheet ``grid`` (``cfg`` the
+    world's own), as :func:`paint_world` reads it. A sheet drawn finer than
+    the World's cells (world/upsample.py) is carved on its cells, each the
+    mean of the sheet's pixels over it, and the carving read back up to the
+    sheet: the same valleys the World's tiles draw, at the cost of the
+    World's cells, not the sheet's."""
+    from .render_studio import sample_continuous
+    z = np.asarray(elev, dtype=np.float32)
+    h, w = z.shape
+    native = int(getattr(cfg, "width", 0) or 0)
+    factor = w // native if native and w % native == 0 and w > native else 1
+    if factor > 1 and h % factor:
+        factor = 1
+    km_y = float(grid.dlat_km) * factor
+    km_x = np.asarray(np.broadcast_to(grid.dlon_km, z.shape)[:, 0], dtype=np.float64)
+    if factor == 1:
+        fields = world_pack(z, km_x, km_y, keep=keep)
+    else:
+        def mean(a):
+            return np.asarray(a, dtype=np.float32).reshape(h // factor, factor, w // factor,
+                                                           factor).mean(axis=(1, 3))
+        coarse = mean(z)
+        km_rows = km_x.reshape(h // factor, factor).mean(axis=1) * factor
+        held = None if keep is None else mean(keep) > 0
+        packed = world_pack(coarse, km_rows, km_y, keep=held)
+        packed["height"] = packed["height"] - coarse
+        box, size = (0.0, 0.0, w / factor, h / factor), (w, h)
+        up = {name: sample_continuous(field, box, size) for name, field in packed.items()}
+        carved = np.where(z > 15.0, np.maximum(z + up["height"], 15.0), z)
+        fields = {"height": carved.astype(np.float32), "curv": up["curv"], "deep": up["deep"]}
+    fields["exaggeration"] = world_exaggeration(km_y)
+    return fields
+
+
 def _world_slopes(grid, elev) -> Tuple[np.ndarray, np.ndarray]:
-    """East and south slopes (metres a metre) on a World map grid or tile."""
+    """East and south slopes (metres a metre) on a World map grid or tile:
+    a tile's own (``terrain_slopes``, the rise toward the east and toward
+    the south, as world/render.py's hillshade reads them), or the grid's."""
     slopes = getattr(grid, "terrain_slopes", None)
     if slopes is not None:
-        east, north = slopes
-        return np.asarray(east, dtype=np.float32), -np.asarray(north, dtype=np.float32)
+        east, south = slopes
+        return np.asarray(east, dtype=np.float32), np.asarray(south, dtype=np.float32)
     elev = np.asarray(elev, dtype=np.float32)
     dlon = np.broadcast_to(grid.dlon_km, np.shape(elev))
     east = (np.roll(elev, -1, 1) - np.roll(elev, 1, 1)) / (2 * dlon * 1000.0)
@@ -564,16 +776,28 @@ def _world_slopes(grid, elev) -> Tuple[np.ndarray, np.ndarray]:
 
 def paint_world(rgb: np.ndarray, grid, cfg, elev: np.ndarray, land: np.ndarray, *,
                 sea_relief: float, shallows: str, sea_stops, curvature, neighbour_sum,
-                neighbour_any) -> np.ndarray:
+                neighbour_any, atlas: Optional[Mapping] = None) -> np.ndarray:
     """Light, rock, halo and deep floor on a World map sheet or tile in this
     look (``rgb`` changed in place). Returns the sea-cliff weight of every
     cell, for the coast's ink. ``curvature``, ``neighbour_sum`` and
     ``neighbour_any`` are world/render.py's, so the poles and the date line
-    are read as every other look reads them."""
+    are read as every other look reads them.
+
+    ``atlas`` holds the World's own fields at these pixels
+    (:func:`world_pack`, read by the caller): ``height`` (the carved
+    surface the light reads, where the grid has no ``terrain_slopes`` of
+    its own), ``curv``, ``deep`` and ``exaggeration``. Without it the
+    light reads ``elev`` and the valleys and the deep floor are worked on
+    the pixels given."""
     from .map_appearance import ramp
     elev = np.asarray(elev, dtype=np.float32)
-    east, south = _world_slopes(grid, elev)
-    exaggeration = float(cfg.hillshade_exaggeration) * 1.4
+    if atlas is not None:
+        relief = np.asarray(atlas.get("height", elev), dtype=np.float32)
+        exaggeration = float(atlas["exaggeration"])
+    else:
+        relief = elev
+        exaggeration = float(cfg.hillshade_exaggeration) * 1.4
+    east, south = _world_slopes(grid, relief)
     lit = light(east, south, exaggeration)
     sea = ~land
     rgb *= np.where(land, np.clip(1.0 + 1.3 * lit, 0.45, 1.4),
@@ -584,14 +808,23 @@ def paint_world(rgb: np.ndarray, grid, cfg, elev: np.ndarray, land: np.ndarray, 
     rgb *= (1.0 - away)[..., None]
     rgb += away[..., None] * INDIGO
     # Valleys: ground below its neighbourhood, two cells round.
-    below = -np.asarray(curvature(grid, elev, 2), dtype=np.float32)
+    if atlas is not None:
+        below = np.asarray(atlas["curv"], dtype=np.float32)
+    else:
+        below = -np.asarray(curvature(grid, elev, 2), dtype=np.float32)
     valley = np.where(land, np.clip(below / 60.0, 0.0, 1.0) * VALLEY_MIX * _smooth(elev, 300.0, 1200.0), 0.0)
     rgb *= (1.0 - valley)[..., None]
     rgb += valley[..., None] * INDIGO
-    # The rock's grain, from the ground's own curvature.
-    grain = np.tanh(np.asarray(curvature(grid, elev, 1), dtype=np.float32) / 180.0) * 0.07
-    rgb *= (1.0 + np.where(land, grain, sea_relief * grain * 0.4))[..., None]
+    # The rock's grain, from the ground's own curvature (on a sheet worked
+    # without the World's fields; with them the carving draws the grain).
+    if atlas is None:
+        grain = np.tanh(np.asarray(curvature(grid, relief, 1), dtype=np.float32) / 180.0) * 0.07
+        rgb *= (1.0 + np.where(land, grain, sea_relief * grain * 0.4))[..., None]
     slope = np.hypot(east, south)
+    if atlas is not None:
+        # Rock and cliffs where the slope reads as steep in this light: a
+        # coarse cell's slope is gentler than the ground's.
+        slope = slope * np.float32(exaggeration / EXAGGERATION)
     brightness = np.clip(1.0 + 1.2 * lit, 0.45, 1.35)[..., None]
     rock = np.where(land, np.clip((slope - 0.032) / 0.048, 0.0, 1.0) * 0.52, 0.0)[..., None]
     rgb *= 1.0 - rock
@@ -604,13 +837,16 @@ def paint_world(rgb: np.ndarray, grid, cfg, elev: np.ndarray, land: np.ndarray, 
     rgb *= 1.0 - weight
     rgb += SEA_CLIFF_ROCK * brightness * weight
     if sea.any():
-        # The deep floor, smoothed four cells round and lit as broad folds.
-        floor = np.minimum(elev, 0.0)
-        for _ in range(4):
-            floor = (floor + neighbour_sum(grid, floor)) / 9.0
-        f_east, f_south = _world_slopes(grid, floor)
-        deep = np.where(sea, light(f_east, f_south, exaggeration * 1.1)
-                        * _smooth(-floor, 1500.0, 3800.0), 0.0)
+        if atlas is not None:
+            deep = np.where(sea, np.asarray(atlas["deep"], dtype=np.float32), 0.0)
+        else:
+            # The deep floor, smoothed four cells round and lit as broad folds.
+            floor = np.minimum(elev, 0.0)
+            for _ in range(4):
+                floor = (floor + neighbour_sum(grid, floor)) / 9.0
+            f_east, f_south = _world_slopes(grid, floor)
+            deep = np.where(sea, light(f_east, f_south, exaggeration * 1.1)
+                            * _smooth(-floor, 1500.0, 3800.0), 0.0)
         rgb *= np.where(sea, np.clip(1.0 + 0.34 * deep, 0.78, 1.18), 1.0)[..., None]
         trench = np.where(sea, np.clip(-deep * 0.65, 0.0, 0.3), 0.0)[..., None]
         rgb *= 1.0 - trench
