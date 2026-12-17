@@ -1,143 +1,118 @@
-CartoVox 1.3 — in development
+CartoVox 1.3 — 18 December 2026
 
 CartoVox 1.3 follows CartoVox 1.2, released on 13 December 2026.
 
 ## Highlights
 
+- Shape your continents and islands before you build
+- Towns that follow their ground, with a purpose for every building
 - Trade and empire growth that builds roads, ports and new towns
 - Weather by the hour, with fronts, five kinds of cloud and true shadows
-- Import maps of 1 GB and more, up to 32,768 × 16,384 pixels
 - Meandering rivers, and rivers you can reshape or start yourself
-- Battle maps from Universal VTT files, and a planet what-if preview
 
-## What's new
-- Import maps of 1 GB and more: files upload in 8 MB pieces straight to disk, with progress, resume after a dropped connection and a checksum, so the app never holds the whole picture in memory.
-- Tracing drafts keep their picture on this device instead of inside the draft; "Save draft file" still bundles it, and old drafts open unchanged.
-- Huge map imports: PNG and TIFF maps up to 32,768 × 16,384 pixels (537 megapixels, up from 80) import and build without the memory spike, read in bands; a 134-megapixel map builds with about 1.2 GB less memory. A 16K map reads in about 2 seconds using about 120 MB. Very large JPEGs import too, read at a reduced scale, and tracing a big map shows a fast overview with full-resolution detail loaded only where you zoom in.
-- Trade & empire growth: in Chronicle › Living History, or right-click the map and choose Grow trade from here. Each realm's seat sends scouts for the goods it lacks; busy links harden into roads, sea lanes, railways and river services, and towns grow at ports, crossings, passes, mines and markets. Food, timber, metal and fuel are conserved, forests and soil regrow and mines run out, and a distant town can break away into a new realm. Scrub the years on the main map, then accept: the towns and routes join your world and its Chronicle together, and one Undo takes them all back. Works on every world shape, regions and continents included, up to 16K.
-- Accepting a run is one safe step: a quit or crash mid-way leaves the world as it was or fully updated.
-
-- Fixes from your reports after CartoVox 1.2.
-- Rough edges smoothed across the app.
-- Translations and layouts checked again.
-
-- New Archipelago brush in Sculpt terrain: drag an arc or a line to raise a chain or cluster of islands, as volcanic peaks, low skerries, coral atolls or continental fragments, with shallow shelves between them, a live preview, Reroll and one-step Undo.
-
-- Faster rebuilds after late edits: drawing a river, removing a tributary, filling a suggested lake, moving a town, removing a realm or adding a story pin now restarts the simulation from the step the edit touches instead of from the beginning, with exactly the same result.
-
-- The top and bottom map docks split into side-by-side slots that size to their content, so a one-line legend no longer takes a whole band, and ringworld sheets use the space above and below.
-- A panel's grip now opens a menu: dock to a slot or float, size presets and a resize handle, padding, text wrapping, lock, opacity for floating panels and Keep open, remembered per panel and workspace, with Reset all panels in the layout presets.
-- Step inside a city building now gives a furnished interior on five-foot squares, with stairs that take tabletop characters between floors.
-
-- Rivers crossing flat valleys and wide floodplains now wander in meanders, oxbows and braids instead of running straight; steep terrain keeps its courses. (New model: worlds look different when rebuilt.)
-- Editing a river line, removing a branch, accepting a lake suggestion, moving a town, editing a realm or adding a story pin now resumes from the latest safe save point. River edits rebuild 30–50% faster. Review & re-simulate says where the rebuild starts and roughly how long it will take.
-
-- Reshape a river: in Sculpt › River line, pick any river and edit it as a curve. Drag its bends, smooth it, add or remove bends, or shift a stretch, all by pointer or keyboard. Only the water is rebuilt.
-- River source, in Sculpt and on the Draw canvas: place a spring, rain area or glacier melt and watch its water run downhill live, through lakes and into rivers, with a read-out of where it ends, the lakes it fills and the towns and farmland it passes. After the rebuild you see how much of that course formed.
-- Globe lowland rivers now meander across their full floodplains. (New model: worlds look different when rebuilt.)
+## Shape your world
 
 - Shape a world before you build it. After choosing a generated globe in Create, an optional Shape step lets you move, turn, resize, copy or delete continents and islands, and paint coastlines in or out. Every edit can be undone, and you can compare yours with the original. The land keeps its relief, shelves and tectonic plates, and the build carries every edit through to the finished world.
-
 - Shape also works for your own imported or drawn world: shape a copy while your original map stays safe. While you move land, the latitude bands and climate tint update live.
-
 - Shape can place seeded island chains in four looks: reroll, undo, move or duplicate the whole group. In the finished world, move one island or the whole chain, or detach a member, even after reopening and rebuilding.
-
 - Shape works on every world shape: shape continents, islands and coastlines before building on flat worlds, discs (either face), doughnuts (across both seams) and ringworlds (each band, rims protected), with live warmth estimates, and the edits are kept in recipes and through rebuilds.
+- New Archipelago brush in Sculpt terrain: drag an arc or a line to raise a chain or cluster of islands, as volcanic peaks, low skerries, coral atolls or continental fragments, with shallow shelves between them, a live preview, Reroll and one-step Undo.
 
-- Edit the Underworld: on the Underworld map, draw caverns, underground seas, tunnels and rivers at each depth, place, move, rename or remove portals, erase what the simulation made, with undo and redo. Edits are saved with the world, and Sculpt now says that it shapes the surface.
-- Underworld edits now reach everywhere the Underworld is read: the gazetteer and World panel dossiers, Find places and search, journeys through portals and tunnels, KML and vector map exports, GeoJSON and GeoPackage, the lore map, and region maps made from the world.
-- An author's cavern or portal keeps its author name across those surfaces and an erased one is gone; a world with no edits file keeps its previous bytes.
+## Rivers
 
-- The Underworld editor reaches everywhere: an edited cavern or portal keeps its author's name in the gazetteer and World panel, Find places and search, journeys through portals and tunnels, KML, vector, GeoJSON and GeoPackage exports, the lore map and region maps, and an erased one is gone from all of them.
+- Rivers crossing flat valleys and wide floodplains now wander in meanders, oxbows and braids instead of running straight; steep terrain keeps its courses. (New model: worlds look different when rebuilt.)
+- Globe lowland rivers now meander across their full floodplains. (New model: worlds look different when rebuilt.)
+- Reshape a river: in Sculpt › River line, pick any river and edit it as a curve. Drag its bends, smooth it, add or remove bends, or shift a stretch, all by pointer or keyboard. Only the water is rebuilt.
+- River source, in Sculpt and on the Draw canvas: place a spring, rain area or glacier melt and watch its water run downhill live, through lakes and into rivers, with a read-out of where it ends, the lakes it fills and the towns and farmland it passes. After the rebuild you see how much of that course formed.
 
-- Continent and region maps keep the tiles they have drawn on disk, so reopening a map or panning back is close to instant. A new Settings › Performance choice (Adaptive, Quiet, Balanced, Unleashed) sets how many cores builds use and how much memory and disk those tiles may take.
-- Scan coasts: a continent map lists the stair-stepped shoreline that finer detail does not yet cover, shows it on the map, and rebuilds only the tiles you tick.
+## Weather, tides and climate
 
+- Weather by the day: a half-hourly weather model runs around each world's own climate. Storms carry cold and warm fronts, showers and snow move through the day, and new Radar and Pressure by the hour layers play any day of the year with the hour slider. Monthly averages stay on the saved climate.
+- Clouds as a satellite sees them: low cloud and fog, cumulus, layer cloud, thunderstorms and cirrus, each worked out from the world's own climate, with cells that stay sharp from the whole globe down to a few kilometres, shadows cast away from the sun at the hour shown, and afternoon cumulus that builds over land and clears at night.
+- Click a place to see its weather station: wind, temperature, humidity, cloud, the year's rain, pressure, the coastal tide and next high water, and sunrise.
+- Five more weather-loop layers: humidity, snowpack, sea temperature with its circulation anomaly, cloud cover, and the climate model's overturning limb. They read the saved year and never change it.
 - Real tides: each world's tide is now solved on its own sea floor from its own moons, star, spin and tilt. The Tides layer draws co-tidal lines and the amphidromes where the tide turns about a still point.
 - New Sea level layer with an hour slider: watch the tide rise and fall through any day of the year, on globes, discs, flat sheets, rings and doughnuts.
 - Storm landfalls report their surge and the storm tide on that day's high water.
 - Journeys list the day's high waters and tidal range at each port.
+- What-if wind on region worlds: in the Weather panel, type another prevailing wind (a compass point, words such as "from the south-east", or degrees) and a strength, preview how the region's rain and rain shadows move, then apply it as one climate rebuild that Undo takes back. Whole planets keep the wind their own air makes.
+- Change the planet: in World › Tools › Climate, lean the axis, change the day, the star or the orbit of a built world and see its Köppen climates, biomes, temperature and rain beside the world as it is, with a few lines on what changes. Pick a red, orange, yellow or white star and keep your sunlight, or let the year follow the orbit. The preview saves nothing; Review and rebuild applies it with a restore point.
+- Reality check by season: an Earth-like world's seasons set beside Earth's, by latitude, at sea, on the coast and inland, for air and sea temperature, pressure, wind, cloud and rain. Shown as differences, never as grades, with the reasons when a planet is not comparable. Earth's figures come from NCEP/NCAR Reanalysis 1, GPCP, NOAA OI SST and ISCCP-H cloud, credited in the third-party notices.
+
+## Map looks
 
 - New Shaded atlas map look: Swiss-style relief with a warm north-west sun, cool indigo shadows, valleys carved down from the peaks, benched height colours, sea-cliff accents and an inked shoreline, drawn on an exact smooth surface so no cell grid shows through the light.
-- Closer maps can wear a decorative frame (parchment, nautical chart, antique brass, survey blueprint or sci-fi telemetry), put their names on the frame under a title, and tint the Biomes view by family with six sliders. Hovering shows the height, a Library card can open a world straight onto one of its closer maps, and the last closer map reopens.
-- Click a place to see its weather station: wind, temperature, humidity, cloud, the year's rain, pressure, the coastal tide and next high water, and sunrise.
-
-- Weather by the day: a half-hourly weather model runs around each world's own climate. Storms carry cold and warm fronts, showers and snow move through the day, and new Radar and Pressure by the hour layers play any day of the year with the hour slider. Monthly averages stay on the saved climate.
-- Clouds as a satellite sees them: low cloud and fog, cumulus, layer cloud, thunderstorms and cirrus, each worked out from the world's own climate, with cells that stay sharp from the whole globe down to a few kilometres, shadows cast away from the sun at the hour shown, and afternoon cumulus that builds over land and clears at night.
-
-- Reality check by season: an Earth-like world's seasons set beside Earth's, by latitude, at sea, on the coast and inland, for air and sea temperature, pressure, wind, cloud and rain. Shown as differences, never as grades, with the reasons when a planet is not comparable. Earth's figures come from NCEP/NCAR Reanalysis 1, GPCP, NOAA OI SST and ISCCP-H cloud, credited in the third-party notices.
-- Scene Studio imports Universal VTT battle maps (.dd2vtt, .uvtt) from Dungeondraft, Dungeon Alchemist and others: the grid, walls, low walls, doors and lights arrive as scene pieces you can edit, with the picture underneath, and export again exactly where they were. A battle map can also go in as a child scene, such as a level of a ship or dungeon. Damaged or oversized files are refused with a clear message and no scene is made.
-
-- Mountains and foothills finer detail: a continent's ranges, their foothills and the plain at their feet can be built finer on their own, with a Fine collar round the Finest ground, and every finer window now fades into the level below instead of meeting it at a hard edge, the same in relief, canopy, rivers and exports.
-- Change the planet: in World › Tools › Climate, lean the axis, change the day, the star or the orbit of a built world and see its Köppen climates, biomes, temperature and rain beside the world as it is, with a few lines on what changes. Pick a red, orange, yellow or white star and keep your sunlight, or let the year follow the orbit. The preview saves nothing; Review and rebuild applies it with a restore point.
-
-- Five more weather-loop layers: humidity, snowpack, sea temperature with its circulation anomaly, cloud cover, and the climate model's overturning limb. They read the saved year and never change it.
-
-- What-if wind on region worlds: in the Weather panel, type another prevailing wind (a compass point, words such as "from the south-east", or degrees) and a strength, preview how the region's rain and rain shadows move, then apply it as one climate rebuild that Undo takes back. Whole planets keep the wind their own air makes.
-
-- Tree canopy view on continent and region maps: zoom in and the woods become clumps of tree crowns with their shadows, shrubs and grass between, all grown from the map's own tree, shrub and grass cover. Crowns thin out on steep slopes and open along streams so narrow rivers show through, and zoomed out they settle into an even green that never turns to noise. Map appearance › Tree canopy shows the view and sets its opacity from 10 to 100%. The crowns are the same every time and run on across tile edges and finer detail; the saved world is never changed.
-
-- Trade runs grow empires as well as roads. Wild ground slows freight until busy routes tame it, and it creeps back round quiet ones; raiders can close a lonely route for a few years. Realms that trade warm to each other, war closes the border to goods, and trade partners pass on what they know. Each realm has a form of rule (chiefdom, crown, merchant republic, federation or theocracy, starting from the government you designed) that changes as its trade, wars and food change. Rich, settled realms build great harbours, markets, granaries, sanctuaries and foundries that help the town they stand in, and a town its trade has left becomes a ruin the wild takes back until someone resettles it. A freight chart under the year slider jumps to the year you click; accepting keeps the finished great works as story pins and the reforms, raids, first trades and ruins as Chronicle events, with one Undo for all of it.
-
 - Shaded atlas on the World map: choose it in Map look and the whole planet takes the look, not just continents and regions. Ranges are carved into valleys at the World's own scale and lit by the warm north-west sun with indigo shadows, the deep ocean folds, and the shore takes its ink, from the whole globe down to the closest zoom, with no seams between tiles or at the date line. Ring and torus worlds take it too, and the World sheet, globes and exports match the tiles. Other looks draw exactly as before, and the saved world is never changed.
+- Tree canopy view on continent and region maps: zoom in and the woods become clumps of tree crowns with their shadows, shrubs and grass between, all grown from the map's own tree, shrub and grass cover. Crowns thin out on steep slopes and open along streams so narrow rivers show through, and zoomed out they settle into an even green that never turns to noise. Map appearance › Tree canopy shows the view and sets its opacity from 10 to 100%. The crowns are the same every time and run on across tile edges and finer detail; the saved world is never changed.
+- Mountains and foothills finer detail: a continent's ranges, their foothills and the plain at their feet can be built finer on their own, with a Fine collar round the Finest ground, and every finer window now fades into the level below instead of meeting it at a hard edge, the same in relief, canopy, rivers and exports.
+- Closer maps can wear a decorative frame (parchment, nautical chart, antique brass, survey blueprint or sci-fi telemetry), put their names on the frame under a title, and tint the Biomes view by family with six sliders. Hovering shows the height, a Library card can open a world straight onto one of its closer maps, and the last closer map reopens.
+- Scan coasts: a continent map lists the stair-stepped shoreline that finer detail does not yet cover, shows it on the map, and rebuilds only the tiles you tick.
 
-- Smoother panning on continent and region maps: the map can stay sharp and smooth while you pan and zoom instead of softening until it stops. Auto measures the first moves on your computer and keeps the smooth picture where it keeps pace; computers drawing without a graphics processor, Safe graphics and the Quiet map pace stay on the quicker picture. Settings › Performance › Smoothing while the map moves chooses Auto, Always smooth or Fast, says what Auto found, and can measure again.
+## History and trade
 
+- Trade & empire growth: in Chronicle › Living History, or right-click the map and choose Grow trade from here. Each realm's seat sends scouts for the goods it lacks; busy links harden into roads, sea lanes, railways and river services, and towns grow at ports, crossings, passes, mines and markets. Food, timber, metal and fuel are conserved, forests and soil regrow and mines run out, and a distant town can break away into a new realm. Scrub the years on the main map, then accept: the towns and routes join your world and its Chronicle together, and one Undo takes them all back. Works on every world shape, regions and continents included, up to 16K.
+- Trade runs grow empires as well as roads. Wild ground slows freight until busy routes tame it, and it creeps back round quiet ones; raiders can close a lonely route for a few years. Realms that trade warm to each other, war closes the border to goods, and trade partners pass on what they know. Each realm has a form of rule (chiefdom, crown, merchant republic, federation or theocracy, starting from the government you designed) that changes as its trade, wars and food change. Rich, settled realms build great harbours, markets, granaries, sanctuaries and foundries that help the town they stand in, and a town its trade has left becomes a ruin the wild takes back until someone resettles it. A freight chart under the year slider jumps to the year you click; accepting keeps the finished great works as story pins and the reforms, raids, first trades and ruins as Chronicle events, with one Undo for all of it.
+- Accepting a run is one safe step: a quit or crash mid-way leaves the world as it was or fully updated.
+- River services: draw a riverboat service between two towns on a navigable river with the Road tool's Riverboat kind. Only rivers deep and wide enough are offered, boats run faster downstream than upstream, and Travel, markets, the Chronicle, the map key and every map export know the new route.
 - Lore wiki: the Chronicle's new Lore wiki button downloads the history and the pins as linked Markdown pages for Obsidian or any wiki: an index, a page for every era with its events, every realm and settlement (when it was founded and ended, its capital, great works and ruins, the events it took part in), every accepted trade run, every story pin and map pin, and the facts every Living History run keeps. Pages carry front matter Obsidian's Properties and Dataview read, file names are safe on Windows, macOS and Linux, headings and folders are in your interface language, and the same world always gives the same zip.
-
 - World calendar: Chronicle › Run history › World calendar writes the history's years in your world's own reckoning. Year 0 of the history can be 1204 of the Third Age, and a new era can count again from 1 in any year you choose. Living History, the Chronicle, trade previews, the player chronicle, the reader companion, the lore wiki, gazetteer dossier timelines, the Compendium's era maps, search results, the multi-track timeline, Travel's journeys and exports, and the codex vault's constellation pages all show the years that way; the saved years keep their own numbers, and a world with no calendar set reads exactly as before.
+
+## The Underworld
+
+- Edit the Underworld: on the Underworld map, draw caverns, underground seas, tunnels and rivers at each depth, place, move, rename or remove portals, erase what the simulation made, with undo and redo. Edits are saved with the world, and Sculpt now says that it shapes the surface.
+- Underworld edits reach everywhere the Underworld is read: the gazetteer and World panel dossiers, Find places and search, journeys through portals and tunnels, KML, vector, GeoJSON and GeoPackage exports, the lore map and region maps. An edited cavern or portal keeps its author's name in all of them, an erased one is gone, and a world with no Underworld edits is unchanged.
+
+## Importing maps
+
+- Huge map imports: PNG and TIFF maps up to 32,768 × 16,384 pixels (537 megapixels, up from 80) import and build without the memory spike, read in bands; a 134-megapixel map builds with about 1.2 GB less memory. A 16K map reads in about 2 seconds using about 120 MB. Very large JPEGs import too, read at a reduced scale, and tracing a big map shows a fast overview with full-resolution detail loaded only where you zoom in.
+- Import maps of 1 GB and more: files upload in 8 MB pieces straight to disk, with progress, resume after a dropped connection and a checksum, so the app never holds the whole picture in memory.
+- Tracing drafts keep their picture on this device instead of inside the draft; "Save draft file" still bundles it, and old drafts open unchanged.
+
+## Getting around and speed
+
+- The top and bottom map docks split into side-by-side slots that size to their content, so a one-line legend no longer takes a whole band, and ringworld sheets use the space above and below.
+- A panel's grip now opens a menu: dock to a slot or float, size presets and a resize handle, padding, text wrapping, lock, opacity for floating panels and Keep open, remembered per panel and workspace, with Reset all panels in the layout presets.
+- Faster rebuilds after late edits: drawing or editing a river, removing a tributary, accepting a suggested lake, moving a town, editing or removing a realm or adding a story pin now restarts the simulation from the step the edit touches, with exactly the same result. River edits rebuild 30–50% faster, and Review & re-simulate says where the rebuild starts and roughly how long it will take.
+- Smoother panning on continent and region maps: the map can stay sharp and smooth while you pan and zoom instead of softening until it stops. Auto measures the first moves on your computer and keeps the smooth picture where it keeps pace; computers drawing without a graphics processor, Safe graphics and the Quiet map pace stay on the quicker picture. Settings › Performance › Smoothing while the map moves chooses Auto, Always smooth or Fast, says what Auto found, and can measure again.
+- Continent and region maps keep the tiles they have drawn on disk, so reopening a map or panning back is close to instant. A new Settings › Performance choice (Adaptive, Quiet, Balanced, Unleashed) sets how many cores builds use and how much memory and disk those tiles may take.
 
 ## Cities
 
+- Step inside a city building now gives a furnished interior on five-foot squares, with stairs that take tabletop characters between floors.
 - A New name button beside a city's and a district's name gives a fresh name in the city's own tongue, one click.
 - A new Temples and churches setting (as the city would, few, none) in the City Builder's advanced settings: with none, no temple districts, churchyards or religious landmarks are planned.
 - The Inspector shows names and plain words instead of internal ids; only the historic core is called "Old"; a city on blank ground gets a tongue that fits its style and climate (medinas get mosques); hamlets have a road through and roads leave town to the edge of the sheet; castle passages are no longer alleys.
-
 - City maps look better: farmland fades softly into the country, seas deepen smoothly with a foam line along the shore, Black-and-white and Blueprint draw their countryside in their own inks, the illustrated sheet shows a coast town's sea, winter snows the streets, spring and autumn colour the town's trees, each style has its own compass, and the tilted view shows real roofs with walls lit by the sun.
 - City PDFs keep courtyards and other holes in shapes.
-
 - Fit a city and you see its houses on any screen, not grey block slabs. Distant districts read as roofs and streets, and zooming cross-fades smoothly between levels of detail, even for a city of a million.
-
 - Engraved, Old map and Ink and wash cities are drawn with a pen: hand-drawn outlines, double eaves, roofs shaded plane by plane and hillsides hatched by slope, the same on screen, in SVG and in PDF. City PDFs are about a third of their old size, and generated street names are now saved with the city.
-
 - Edits stay where you make them. Placing a cathedral, painting a district or drawing a road keeps the rest of your town as it was, including its streets, walls and named buildings. Undo restores it exactly, and an unwalled town is never given walls you didn't ask for.
-
 - City looks now carry through everywhere: illustrated city sheets and the rooms you step into follow your chosen look, so an Old map town has an Old map inn. There are four new print styles to try.
-
 - Make a town in three clicks: choose a site, a size and a look, and press Another one to try a new town. Undo brings back the one you had.
 - Ten featured city looks are previewed live, each clearly different from the others, with seasons, tints and more looks a click away. Every saved look is unchanged.
 - Moods: let a town fall into ruin by degrees, with rubble and overgrowth, or add contour lines, cliff shading and colour filters.
-
 - Old towns are full again: blocks fill from the street inward with continuous house fronts, rear wings, backhouses and courtyards, and medinas gather around enclosed courts, while squares and markets stay open.
-
 - Towns follow their ground: streets wind up hills and run along valley floors, villages and organic towns no longer get accidental grids, and one click gives a choice of 21 editable town sites.
 - Paint the ground under a town with ten terrain brushes (hill, valley, forest, marsh and more), and only the wards you touch are replanned. Harbours sit in sheltered water, walls hug the built edge, and castles are sized to their garrisons.
 - Step inside now opens rooms correctly in buildings with irregular outlines.
-
 - Every city building now has a purpose that follows its ward, ground, goods and street: the smithy by the gate, the tannery downstream. Inspect it, change it, highlight it with the Purposes layer and filters, and export it in GeoJSON, SVG and PDF. Named inns open their town cards.
 - Escape now closes an open city menu first, without losing the selected building.
-
 - Towns gain richer, seamless roof, wall and ground textures in the colours of each look, graded roofs, softer cast shadows, shore depth, and street lamps with soft pools of light, the same on screen, in SVG and in PDF.
-
 - Town in 3 steps: choose the ground (inland, a salt flat or any of twenty town sites from coast to volcano), a size and a look. The site stays editable under the Terrain tool's Town site, and Another one lays it again from a new seed.
-
 - Town lettering: street and river names follow their curves in the picture, SVG and PDF, in a bundled face (serif, capitals, sans, legible or script) with halo, shadow and letter spacing; each name can be retyped, resized, moved or hidden and stays with its street after a replan. Street capitals print at about 3.4 mm on a sheet that fills A4 or A1.
 - Huge city pictures: one PNG past 32,000 pixels, streamed so memory stays bounded (a million-person city at 40,000 × 37,979 px), never watermarked.
-
 - Town cultures and street plans: build a town in one of fifteen architectural traditions (classical, desert, dwarven, East Asian, elven, frontier, imperial, Japanese, Mesoamerican, modern, neon, Norse, orcish, Persian, South Asian), each with its own footprints, roofs, materials, walls, gates, landmarks and names, and five street plans (castle town, grid capital, Roman castrum, star fort, walled medina) with paved squares. Cities on a world take their realm's culture.
-
 - Animated towns: Export › Animation turns a city into an MP4, WebM or GIF (720p to 4K, 2–60 s) with drifting clouds and their shadows, rain, snow or storm, water shimmer, shore waves, chimney smoke and day to night with lamp-lit streets. Clips can loop seamlessly, the same seed gives the same frames, and memory stays the same however long the clip.
-
 - Open a Town & Terrain map in the City Builder: it arrives as an editable town on its own ground, with its streets, blocks and buildings, never a flat picture.
 - Layout controls: six square outlines, separate street patterns inside and outside the walls, block and plot sizes, zero to twelve main roads out of town, building shape families, edge gardens, yard trees, paving, ramps, benches and lamps. Place quarters, markets, stadiums, churches, barracks, mansions, trees, ponds and wells one by one; draw bridges; paint farm plots with furrows; and undo a whole eraser stroke.
 - Step into a city's buildings: furnished floor plans with cellars and stairs, linked to the building and kept through replans; an editable 200-foot street battle map around any address; and the residents or staff of each house, inn and shop, with Inspector cards, editable people, tavern menus, printable cards and character pages, searchable by address.
-
 - Isometric town view: a true 2:1 isometric view of any city, sharing Scene Studio's camera, with buildings as tall as their purpose, pitched roofs in the town's look and culture, and real cast shadows across streets, water and neighbouring roofs. Turn it a quarter at a time and export it as a 4K PNG; the 3D model export now follows the city's look too.
-
 - Rename anything on a town map: click any name (sea, lake, gate, temple, square, street) and rename it; the place itself takes the new name on the map, in the Places key, the PDF key and the gazetteer, and keeps it when the town's names are drawn again.
 - Choose what the Places key lists: "Only my landmarks" in Layers, or leave out or add any place from the Inspector; the choice carries into every export. Seas that run off the sheet are named again, and the town gazetteer lists its seas and lakes.
 
 ## Scene Studio
+
+- Scene Studio imports Universal VTT battle maps (.dd2vtt, .uvtt) from Dungeondraft, Dungeon Alchemist and others: the grid, walls, low walls, doors and lights arrive as scene pieces you can edit, with the picture underneath, and export again exactly where they were. A battle map can also go in as a child scene, such as a level of a ship or dungeon. Damaged or oversized files are refused with a clear message and no scene is made.
 - Battle maps switch floors at the canvas, reuse each floor's tiles and pair stair landings automatically.
 - Floors, walls and grounds are painted from a shared material library in your look's colours, never visibly tiled; isometric rooms use the same finishes. Walls carry openings, arcs and rock rims that line up exactly in VTT exports.
 - Light stops at walls: warm glow is clipped to what each lamp can see, with soft shadows, colour temperature and flickering braziers. Taverns open with their fires lit.
@@ -145,21 +120,14 @@ CartoVox 1.3 follows CartoVox 1.2, released on 13 December 2026.
 - City Builder and Scene Studio share their editing tools: handles to reshape districts, squares and walls; layer visibility; clickable minimaps; rulers in squares, feet or metres; Shift+1 to fit and Shift+2 to frame the selection; copy, paste, duplicate and rotate; and right-click menus that work from the keyboard.
 - City Builder and Scene Studio give you far more room to draw: an icon rail, a folding Inspector and slide-over settings put the map at 80% of the window even at 960×640. An opened city shows its own recipe and seed instead of the New city form, and hovering names what is under the pointer.
 - City Builder and Scene Studio now pan the same way: Space-drag, the middle mouse button or a trackpad, and pinch or Ctrl+wheel to zoom at the pointer. Choose how your scroll wheel behaves in Settings, and the choice holds in both.
-
 - Stepping inside a building now lays its floor plan square to the grid on 5 ft squares, with temples, halls and houses furnished by purpose (pews facing the altar, tables spread through a hall) and their fires and candles placed.
 - Lights are listed in Objects, the ground and floor stay put while you drag, the dungeon brief lays every room it names and says which words it did not act on, flooded rooms keep their water inside the walls, and the player window says when nothing is revealed yet.
 - Opening an empty scene library no longer shows an internal error, and the canvas-shape picker no longer clips at any window size or language.
 - A new Caves card starts a karst cave, lava tube or fissure; the Tavern quick start is now called Tavern street.
-
 - Scene Studio has one shared floor planner for every generated place. Keeps, wizard's towers, prisons, catacombs, mines, sunken temples and all five ships get shaped, varied rooms, furnished by purpose: round towers, pillared halls, pews in rows, timbered mine passages with no doors, flooded naves, paired rowing benches and gun rows inside curved hulls. Caves grow as connected rock galleries, and the dungeon-from-a-sentence is planned the same way and still lists the words it could not use.
-
 - Crowded battle maps scroll smoothly: Scene Studio draws settled artwork from cached tiles, so 4,500 objects at 400% hold 60 frames a second (was 12), and clicking or box-selecting follows each object's drawn shape.
-
 - Scene Studio holds 50,000 objects and 256 lights, with faster editing and smaller saves for crowded maps.
-
 - Large battle maps with many lights render about four times faster, with the same shadows and colours.
-
-- River services: draw a riverboat service between two towns on a navigable river with the Road tool's Riverboat kind. Only rivers deep and wide enough are offered, boats run faster downstream than upstream, and Travel, markets, the Chronicle, the map key and every map export know the new route.
 
 ## Exports
 
@@ -169,6 +137,7 @@ CartoVox 1.3 follows CartoVox 1.2, released on 13 December 2026.
 - A city picture or SVG can size its names for the paper you will print it on; leave Paper on "As on screen" for screens and virtual tabletops.
 
 ## Fixes
+
 - The prepared repair for a large round inland sea now changes its outline when the shore is a deep drop: it raises shallows and headlands along half the shore, where a roughen stroke could not reach the waterline and left the warning standing.
 - A river map drawn in thin black lines, with red basin outlines and small blue lakes, is read by itself again: antialiased one-pixel lines and compressed pictures no longer hide the rivers.
 - Closing some sheets, such as a ringworld's sector detail, no longer freezes the window.
@@ -209,7 +178,6 @@ CartoVox 1.3 follows CartoVox 1.2, released on 13 December 2026.
 - Warm Atlantic water now reaches the Nordic seas: Norway's coast stays ice-free past 70°N and Bergen has its mild oceanic climate again.
 - A candidate variation now keeps its chosen settings through preview, reopening and Build.
 - Drawn lakes are restored correctly after erosion (the river guide now loads first).
-
 - Names with extended Latin or phonetic letters (ɔ, ɛ, ʃ, Ṫ, ŋ and more, common in Azgaar maps and some tongues) draw correctly on map pictures, PDFs and SVGs, city exports included, instead of showing empty boxes.
 - Closing CartoVox waits for your autosaves to finish and only asks when something is really unsaved, naming what and where, with Save and close, Close anyway or Cancel.
 - Keep terrain only, Keep world features, plate maps, checkpoints and restoring a revision now work on flat, ring, disc and planet-and-ring worlds, keeping the saved ground exactly; actions a kind of world cannot do yet say so in plain words.
