@@ -55,6 +55,9 @@ def _sheet(atlas_page, kind):
 
 
 def _open(atlas_page, world):
+    # Since c9c847b47 (FK-6) the window reopens the last closer map with its
+    # world; this journey reads each sheet's appearance on the whole map.
+    atlas_page.page.evaluate("sessionStorage.removeItem('cartovox.lastSubmap')")
     atlas_page.reload()
     atlas_page.page.locator(f'#archive-grid button.card-media-open[data-world-id="{world.name}"]').click()
     atlas_page.wait_for_map_ready()

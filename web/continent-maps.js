@@ -979,6 +979,10 @@
     });
     let submapLook = readStoredLook();
     let pendingJumpWorld = '';
+    // A world opened out of sight (the app's quiet reopen at start, behind
+    // the Library) keeps its last closer map until the World workspace shows.
+    let heldSubmapWorld = '';
+    let studioObserver = null;
     let hoverTimer = 0;
     let hoverToken = 0;
     const hoverHeights = new Map();
@@ -2535,6 +2539,23 @@
       } catch (_error) {
         return null;
       }
+    }
+
+    function holdLastSubmap(worldId) {
+      const tab = el('tab-studio');
+      if (!tab || !win.MutationObserver) return;
+      heldSubmapWorld = worldId;
+      studioObserver ||= new win.MutationObserver(() => {
+        if (!heldSubmapWorld || !tab.classList.contains('active')) return;
+        const held = heldSubmapWorld;
+        heldSubmapWorld = '';
+        studioObserver.disconnect();
+        if (open || appState().activeWorldId !== held) return;
+        const last = readLastSubmap(held);
+        if (last) restoreMap(last);
+      });
+      studioObserver.disconnect();
+      studioObserver.observe(tab, { attributes: true, attributeFilter: ['class'] });
     }
 
     /* A Library card's closer map, taken once for the world just opened. */
@@ -7126,6 +7147,7 @@
         if (homeChip && homeRegion?.worldId !== event.detail?.id) homeChip.hidden = true;
         const worldId = event.detail?.id;
         if (!worldId) return;
+        heldSubmapWorld = '';
         const pending = takePendingSubmap(worldId);
         if (open && open.worldId !== worldId) close();
         if (pending) {
@@ -7136,8 +7158,15 @@
         // A region world's own map opens itself. Restoring the last view
         // here would race that open.
         if (appState().activeWorldData?.region_world) return;
-        const last = readLastSubmap(worldId);
-        if (last) restoreMap(last);
+        if (!readLastSubmap(worldId)) return;
+        // Opening a closer map switches to the World workspace. The app's
+        // quiet reopen at start fires this behind the Library, which must
+        // stay the first screen: the map waits until the world is shown.
+        if (!el('tab-studio')?.classList.contains('active')) {
+          holdLastSubmap(worldId);
+          return;
+        }
+        restoreMap(readLastSubmap(worldId));
       });
       // A city saved in the city builder: its town is drawn and named as it
       // stands now, with no rebuild of the map.
