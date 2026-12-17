@@ -139,6 +139,7 @@
     'region:campaign-invitation': 'Campaign: invite players',
     'region:campaign-player-exports': 'Campaign: player exports',
     'region:weather-animation-export': 'Weather: animated export',
+    'region:region-wind': 'Weather: what-if wind',
     'region:realm-animation-export': 'Realm map: animated export',
     'region:history-animation-export': 'History: animated export',
     'region:cataclysm-animation-export': 'Cataclysm Lab: animated export',
