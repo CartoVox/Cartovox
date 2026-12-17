@@ -318,7 +318,12 @@ def test_a_rings_continent_map_scale_and_readout_name_no_parallel(atlas_page):
     # under the pointer says itself instead, so a few places are tried.
     box = page.locator("#continent-canvas").bounding_box()
     said, seen = [], []
-    for fx, fy in ((0.2, 0.48), (0.35, 0.52), (0.5, 0.47), (0.65, 0.53), (0.8, 0.5), (0.4, 0.5)):
+    # Trade runs and roads cover more of a ring now, so a grid of places is
+    # tried until one is open ground.
+    spots = [(fx / 20, fy / 20) for fy in (10, 9, 11, 8, 12, 7, 13) for fx in range(3, 18, 2)]
+    for fx, fy in spots:
+        if said:
+            break
         x, y = box["x"] + box["width"] * fx, box["y"] + box["height"] * fy
         page.mouse.move(x, y)
         page.mouse.move(x + 2, y + 1)
@@ -329,7 +334,8 @@ def test_a_rings_continent_map_scale_and_readout_name_no_parallel(atlas_page):
         seen.append((text, expected))
         assert "°" not in text, text
         if re.search(r"km\s[EW]\b", text):
-            assert text == expected
+            # The readout may add the ground's height after the place.
+            assert text == expected or text.startswith(expected + " · "), (text, expected)
             said.append(text)
     assert said, seen
 
