@@ -1498,9 +1498,16 @@
         const select = node('weather-year-layer');
         if (!select) return;
         const previous = select.value || year.layer;
-        select.innerHTML = layers.filter(row => row.available !== false).map(row =>
-          `<option value="${escapeHtml(row.id)}">${escapeHtml(say(row.i18n?.label, row.label))}</option>`
-        ).join('');
+        // The seasons' layers, then the day's (world/weather_synoptic.py),
+        // each under its own heading.
+        const option = row => `<option value="${escapeHtml(row.id)}">${escapeHtml(say(row.i18n?.label, row.label))}</option>`;
+        const shown = layers.filter(row => row.available !== false);
+        const groups = [['year', t('Through the year')], ['day', t('By the day')]]
+          .map(([id, label]) => [label, shown.filter(row => (row.group || 'year') === id)])
+          .filter(([, rows]) => rows.length);
+        select.innerHTML = groups.length > 1
+          ? groups.map(([label, rows]) => `<optgroup label="${escapeHtml(label)}">${rows.map(option).join('')}</optgroup>`).join('')
+          : shown.map(option).join('');
         const ids = layers.filter(row => row.available !== false).map(row => row.id);
         year.layer = ids.includes(previous) ? previous : (ids[0] || 'rain');
         select.value = year.layer;
@@ -2128,7 +2135,17 @@
         year.playTimer = timer(() => {
           year.playTimer = null;
           if (!year.playing || !isOpen()) { pause(); return; }
-          setStep(nextStep(year.step, year.steps));
+          if (layerHourly()) {
+            // An hourly layer plays through the day half an hour at a time
+            // (the day model's own step), then on into the next day.
+            const next = Number(year.hour || 0) + 0.5;
+            year.hour = next >= dayHours() ? 0 : next;
+            syncHour();
+            if (next >= dayHours()) setStep(nextStep(year.step, year.steps));
+            else { showFrame(); broadcast(); }
+          } else {
+            setStep(nextStep(year.step, year.steps));
+          }
           schedulePlay();
         }, delay);
       }

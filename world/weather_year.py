@@ -109,6 +109,35 @@ LAYERS: Dict[str, Dict[str, Any]] = {
                   "note": Text("The tide's height above mean sea level at the chosen "
                                "hour, solved on this world's sea floor from its own "
                                "moons and star. Storm surge is not included.")},
+    # Weather by the day (world/weather_synoptic.py): the half hour nearest
+    # the chosen hour of the step's day.
+    "day_radar": {"label": Text("Radar by the hour"), "unit": "mm/h", "covers": "wet",
+                  "moves": True, "hourly": True, "group": "day",
+                  "note": Text("Rain and snow falling at the chosen hour, from the day's "
+                               "weather run every half hour around this world's saved "
+                               "climate and its seeded storms. Snow is drawn pale; blue "
+                               "lines are cold fronts, red lines warm fronts. Showers drift "
+                               "with the wind and peak in the afternoon over land; their "
+                               "places are seeded, their rain is the climate's.")},
+    "day_cloud": {"label": Text("Cloud by the hour"), "unit": "%", "covers": "all",
+                  "moves": True, "hourly": True, "group": "day",
+                  "note": Text("Cloud cover at the chosen hour: the season's humid "
+                               "cloud, shower cloud drifting with the wind and the "
+                               "storms' cloud shields. Over a month it averages to "
+                               "the season's own cloud.")},
+    "day_temperature": {"label": Text("Temperature by the hour"), "unit": "C", "covers": "all",
+                        "moves": True, "hourly": True, "group": "day",
+                        "note": Text("Air at the surface at the chosen hour: the season's "
+                                     "mean, the day's warmth and night's cool, and the "
+                                     "warm and cold air the storms carry.")},
+    "day_pressure": {"label": Text("Pressure by the hour"), "unit": "hPa", "covers": "all",
+                     "moves": True, "hourly": True, "group": "day",
+                     "note": Text("Sea-level pressure departures at the chosen hour, with "
+                                  "the storms' lows and their fronts: blue cold, red warm.")},
+    "day_wind": {"label": Text("Wind by the hour"), "unit": "m/s", "covers": "all",
+                 "moves": True, "hourly": True, "group": "day",
+                 "note": Text("Near-surface wind speed at the chosen hour, the storms' "
+                              "own winds included.")},
     "itcz": {"label": Text("ITCZ (modelled belt)"), "unit": "index", "covers": "all",
              "moves": True,
              "note": Text("The climate model's tropical convergence belt follows the sun and shifts farther over land. A seasonal model guide, not observed storm tracks.")},
@@ -146,6 +175,17 @@ RAMPS: Dict[str, Tuple[Tuple[float, str], ...]] = {
     "tide": ((0.0, "#1b2432"), (0.5, "#2a9d8f"), (1.0, "#e9f5db")),
     "sea_level": ((0.0, "#2c1e6b"), (0.3, "#3b6fd8"), (0.5, "#e6eef2"),
                   (0.7, "#4fb39c"), (1.0, "#0b5d4b")),
+    # Radar convention: light green showers to red and magenta downpours.
+    "day_radar": ((0.0, "#3a9b5c"), (0.15, "#7ccf4a"), (0.35, "#f2e33a"),
+                  (0.6, "#f28b22"), (0.8, "#e0302a"), (1.0, "#b5179e")),
+    "day_snow": ((0.0, "#c8dcf0"), (0.5, "#eef6ff"), (1.0, "#ffffff")),
+    "day_cloud": ((0.0, "#1b2432"), (0.5, "#7d8a99"), (1.0, "#f4f6f8")),
+    "day_temperature": ((0.0, "#2c1e6b"), (0.2, "#3b6fd8"), (0.4, "#8fd3f4"),
+                        (0.5, "#f2f2e6"), (0.62, "#7fc48a"), (0.74, "#ffd23f"),
+                        (0.86, "#ff7f11"), (1.0, "#9d0208")),
+    "day_pressure": ((0.0, "#5e3c99"), (0.5, "#e6e6e6"), (1.0, "#e66101")),
+    "day_wind": ((0.0, "#1b2432"), (0.3, "#3a86ff"), (0.6, "#8338ec"),
+                 (0.85, "#ff006e"), (1.0, "#ffbe0b")),
     "itcz": ((0.0, "#1b2432"), (0.3, "#245d85"), (0.7, "#49a89a"), (1.0, "#ffe5a0")),
     "ice": ((0.0, "#1b2432"), (0.4, "#4f7ea8"), (0.75, "#b9d7ec"), (1.0, "#f6fbff")),
     # Typical convergence is below one percent/day. Preserve those small
@@ -488,7 +528,7 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
 
     _assert_stamp(world_dir, source_stamp)
     from .config import rotation_sign
-    return YearData(
+    year = YearData(
         seasons=seasons_in_order,
         frames=frames,
         land=land,
@@ -521,6 +561,10 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
                                       float(getattr(cfg, "year_length_days", 365.25))),
         storm_shift_c=storm_warmth_shift_c(world_dir),
     )
+    # The By the day layers' keys, read from the year's own (synoptic_year).
+    from .synoptic_year import bounds as day_bounds
+    year.bounds.update(day_bounds(year))
+    return year
 
 
 def storm_warmth_shift_c(world_dir: str) -> float:
@@ -625,6 +669,9 @@ def normalise_steps(steps: Any) -> int:
 
 #: Layers that read the solved tide rather than the seasons' air.
 TIDE_LAYERS = frozenset({"tide", "sea_level"})
+from .synoptic_year import DAY_LAYERS  # noqa: E402  (the By the day layers)
+#: Layers the sea-ice edge is not drawn over.
+NO_ICE_LAYERS = TIDE_LAYERS | {"day_radar"}
 #: An hourly layer's hour is kept to this many parts of an hour, so the
 #: frame caches hold a slider's stops, not every float it can send.
 HOUR_PARTS = 4
@@ -859,6 +906,9 @@ def scalar_field(year: YearData, layer: str, step: int, steps: int,
     if layer == "sea_level":
         from .tide_year import sea_level
         return sea_level(year, step, steps, hour)
+    if layer in DAY_LAYERS:
+        from .synoptic_year import scalar
+        return scalar(year, layer, step, steps, hour)
     if layer == "tide":
         from .tide_year import spring_range
         solved = spring_range(year)
@@ -957,6 +1007,27 @@ def _display_land(year: YearData, shape: Tuple[int, int]) -> np.ndarray:
     return _bilinear(source, shape) > 0.5
 
 
+#: The lightest rain a radar layer paints (its unit a hour).
+WET_MINIMUM = 0.02
+
+
+def cover_mask(covers: str, land: np.ndarray, values: np.ndarray) -> np.ndarray:
+    """Where a layer's colour is painted: everywhere, sea, land, the shelf
+    seas with a value, or (``wet``) wherever something is falling."""
+    values = np.asarray(values)
+    if covers == "all":
+        mask = np.ones(land.shape, dtype=bool)
+    elif covers == "sea":
+        mask = ~land
+    elif covers == "land":
+        mask = land.copy()
+    elif covers == "wet":
+        mask = np.nan_to_num(values) >= WET_MINIMUM
+    else:
+        mask = (~land) & (np.nan_to_num(values) > 0)
+    return mask & np.isfinite(values)
+
+
 def paint_frame(year: YearData, layer: str, step: int, steps: int,
                 ice: bool = True, factor: int = 1, display: bool = False,
                 hour: float = 0.0) -> np.ndarray:
@@ -980,23 +1051,18 @@ def paint_frame(year: YearData, layer: str, step: int, steps: int,
         # not only the band where the most falls.
         unit = np.power(unit, RAIN_GAMMA)
     colour = ramp_rgb(layer, unit)
+    if layer == "day_radar":
+        from .synoptic_year import radar_colour
+        colour = radar_colour(year, step, steps, hour, unit, colour)
     rgb = _base_image(year)
 
     covers = spec["covers"]
-    if covers == "all":
-        mask = np.ones(year.shape, dtype=bool)
-    elif covers == "sea":
-        mask = ~year.land
-    elif covers == "land":
-        mask = year.land.copy()
-    else:
-        mask = (~year.land) & (values > 0)
-    mask &= np.isfinite(values)
+    mask = cover_mask(covers, year.land, values)
     colour = np.nan_to_num(colour)
     alpha = np.where(mask, LAYER_ALPHA, 0.0)[..., None].astype(np.float32)
     rgb = rgb * (1.0 - alpha) + colour * alpha
 
-    if ice and layer not in TIDE_LAYERS:
+    if ice and layer not in NO_ICE_LAYERS:
         from .sea_ice_year import extent_mask
         phase = step_phase(step, steps)
         edge = ice_edge_mask(year, blended_field(year, "temperature", phase),
@@ -1005,7 +1071,7 @@ def paint_frame(year: YearData, layer: str, step: int, steps: int,
         rgb = rgb * (1.0 - ice_alpha) + np.array(ICE_RGB, dtype=np.float32) * ice_alpha
 
     if factor > 1 or display:
-        return _display_frame(year, layer, step, steps, rgb, mask, covers, int(factor))
+        return _display_frame(year, layer, step, steps, rgb, mask, covers, int(factor), hour)
     # The coastline is inked last so it reads through every layer, except
     # where a coast-only layer has just painted those very cells.
     ink = year.coast & ~mask if covers == "shelf" else year.coast
@@ -1023,7 +1089,7 @@ def paint_frame(year: YearData, layer: str, step: int, steps: int,
 
 def _display_frame(year: YearData, layer: str, step: int, steps: int,
                    rgb: np.ndarray, mask: np.ndarray, covers: str,
-                   factor: int) -> np.ndarray:
+                   factor: int, hour: float = 0.0) -> np.ndarray:
     """The painted frame blended up ``factor`` times, with a fine coast."""
     values = None
     if layer == 'hydrography':
@@ -1060,6 +1126,9 @@ def _display_frame(year: YearData, layer: str, step: int, steps: int,
         from .tide_year import ink
         sea = ~_display_land(year, shape)
         out = np.clip(ink(year, out.astype(np.float32), sea) + 0.5, 0, 255).astype(np.uint8)
+    if layer in DAY_LAYERS:
+        from .synoptic_year import ink_fronts
+        out = ink_fronts(year, layer, step, steps, hour, out)
     return out
 
 
@@ -1230,18 +1299,13 @@ def paint_overlay(year: YearData, layer: str, step: int, steps: int,
     if layer == "rain":
         unit = np.power(unit, RAIN_GAMMA)
     colour = np.nan_to_num(ramp_rgb(layer, unit))
+    if layer == "day_radar":
+        from .synoptic_year import radar_colour
+        colour = radar_colour(year, step, steps, hour, unit, colour)
     covers = spec["covers"]
-    if covers == "all":
-        mask = np.ones(year.shape, dtype=bool)
-    elif covers == "sea":
-        mask = ~year.land
-    elif covers == "land":
-        mask = year.land.copy()
-    else:
-        mask = (~year.land) & (values > 0)
-    mask &= np.isfinite(values)
+    mask = cover_mask(covers, year.land, values)
     alpha = np.where(mask, OVERLAY_ALPHA, 0.0).astype(np.float32)
-    if ice and layer not in TIDE_LAYERS:
+    if ice and layer not in NO_ICE_LAYERS:
         from .sea_ice_year import extent_mask
         phase = step_phase(step, steps)
         edge = ice_edge_mask(year, blended_field(year, "temperature", phase),
@@ -1261,6 +1325,9 @@ def paint_overlay(year: YearData, layer: str, step: int, steps: int,
         from .tide_year import ink
         sea = ~_display_land(year, shape)
         rgba = ink(year, rgba, sea, alpha=True)
+    if layer in DAY_LAYERS:
+        from .synoptic_year import ink_fronts
+        rgba = ink_fronts(year, layer, step, steps, hour, rgba, alpha=True)
     out = np.clip(rgba + 0.5, 0, 255).astype(np.uint8)
     if layer == "pressure":
         out = _mark_centres(out, year, step, steps)
@@ -1328,13 +1395,7 @@ def layer_values(world_dir: str, layer: str, step: Any = 0,
         values = values * year.rain_mm_day
         unit = "mm/d"
     covers = LAYERS[layer]["covers"]
-    shown = np.isfinite(values)
-    if covers == "sea":
-        shown &= ~year.land
-    elif covers == "land":
-        shown &= year.land
-    elif covers == "shelf":
-        shown &= (~year.land) & (values > 0)
+    shown = cover_mask(covers, year.land, values) if covers != "all" else np.isfinite(values)
     # A Full world's frame grid would be megabytes a step; a reading at the
     # pointer is read from at most VALUE_COLUMNS across (two degrees).
     filled = np.where(shown, values, 0.0)
@@ -1489,6 +1550,8 @@ def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
                                          "brightest where the most falls in that "
                                          "part of the year.")}
             lo, hi, unit = lo * year.rain_mm_day, hi * year.rain_mm_day, "mm/d"
+        if key == "day_radar" and not year.rain_mm_day:
+            unit = "rel"
         layers.append({
             "id": key,
             "label": spec["label"],
@@ -1496,6 +1559,7 @@ def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
             "covers": spec["covers"],
             "moves": spec["moves"],
             "hourly": bool(spec.get("hourly")),
+            "group": spec.get("group", "year"),
             "note": spec["note"],
             "min": round(lo, 2),
             "max": round(hi, 2),

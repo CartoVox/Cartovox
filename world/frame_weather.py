@@ -44,7 +44,7 @@ import math
 import os
 import threading
 from collections import OrderedDict
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -370,15 +370,7 @@ def radar_png(world_dir: str, fm: FrameMap, layer: str, step: Any = 0,
         unit = np.power(unit, wy.RAIN_GAMMA)
     colour = np.nan_to_num(wy.ramp_rgb(layer, np.nan_to_num(unit)))
     covers = spec["covers"]
-    if covers == "all":
-        mask = np.ones((h, w), dtype=bool)
-    elif covers == "sea":
-        mask = ~land
-    elif covers == "land":
-        mask = land.copy()
-    else:
-        mask = (~land) & (np.nan_to_num(values) > 0)
-    mask &= np.isfinite(values)
+    mask = wy.cover_mask(covers, land, values)
     alpha = np.where(mask, wy.LAYER_ALPHA, 0.0)[..., None].astype(np.float32)
     rgb = rgb * (1.0 - alpha) + colour * alpha
     if temperature is not None:
