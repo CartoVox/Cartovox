@@ -22,7 +22,12 @@ def artwork(page):
 
 
 def pick(page,x,y):
-    canvas=page.locator('#render-object-canvas');canvas.scroll_into_view_if_needed();box=canvas.bounding_box();canvas.click(position=dict(x=x*box['width'],y=y*box['height']))
+    """Click at a fraction of the drawn sheet. Since 6eb7ace9d the studio reads a
+    click through the SVG's screen transform, so a fraction of the element's box
+    (border and letterboxing included) lands slightly off at smaller windows."""
+    canvas=page.locator('#render-object-canvas');canvas.scroll_into_view_if_needed();box=canvas.bounding_box()
+    at=canvas.evaluate('(svg,[x,y])=>{const v=svg.viewBox.baseVal,q=new DOMPoint(v.x+x*v.width,v.y+y*v.height).matrixTransform(svg.getScreenCTM());return [q.x,q.y];}',[x,y])
+    canvas.click(position=dict(x=at[0]-box['x'],y=at[1]-box['y']))
 
 
 def begin(page):

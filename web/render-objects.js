@@ -5601,6 +5601,9 @@
       listen('render-object-list', 'change', event => {
         select(event.target.value, node('render-object-multi').checked);
         fields();
+        // Picking from the list skips the full render since 11c18c31e, but it
+        // still notices a rebuild made since: the terrain vectors' follow offer.
+        syncEditableTerrain();
         draw();
       });
       listen('render-object-lock', 'change', event => {

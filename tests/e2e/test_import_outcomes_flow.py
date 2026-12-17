@@ -62,11 +62,14 @@ def test_the_author_chooses_to_keep_their_heights_and_the_choice_travels(atlas_p
                              .get_attribute("class") or "")
 
     # The server takes the choice and records it as the settings it stands for.
+    # Since 956c1dcf5 (IM-1 chunked uploads) the picture lives on the server
+    # under an upload id; the request names it the way the import door does.
     report = page.evaluate("""async () => {
       const upload = state.terrainImportUpload;
+      const source = upload.upload_id ? {upload_id: upload.upload_id} : {data_url: upload.data_url};
       const response = await fetch('/api/import-workshop/inspect', {method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({data_url: upload.data_url, filename: upload.name})});
+        body: JSON.stringify({...source, filename: upload.name})});
       return (await response.json()).outcomes.map(row => [row.id, row.available]);
     }""")
     assert report == [["reconstruct", True], ["as_supplied", True], ["picture", True],

@@ -162,7 +162,9 @@ def test_straight_lines_and_filled_polygons(atlas_page, tmp_path):
     # Coast lasso stages the freehand loop as one terrain edit. Its physical
     # lengths follow the preference, while the record stays in km and metres.
     page.get_by_label('Sculpt tool', exact=True).select_option('coast-lasso')
-    shelf = page.get_by_label('Shelf depth', exact=True)
+    # Shape's island-chain panel has its own (hidden) "Shelf depth" number
+    # since 112fd057f; the sculptor's is the slider.
+    shelf = page.get_by_role('slider', name='Shelf depth', exact=True)
     shelf.fill('245')
     assert '245 m' in page.locator('output[for=editor-coast-shelf]').inner_text()
     page.evaluate("""() => {
