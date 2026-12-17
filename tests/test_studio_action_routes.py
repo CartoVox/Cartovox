@@ -76,7 +76,8 @@ def test_registries_are_unique_governed_and_match_examples():
     # Picking a generated river as an editable spline (river-pick, RV2b) 74.
     # Live river-source tracing (river-source-trace, RV3) 75.
     # Previewing a river service between two landings (river-services/preview) 76.
-    assert len(world_patterns) == len(set(world_patterns)) == 76
+    # The planet what-if preview (planet-whatif, PW-1, 0ec377bbf) 77.
+    assert len(world_patterns) == len(set(world_patterns)) == 77
     assert "/api/worlds/{world_id}/river-pick" in world_patterns
     assert "/api/worlds/{world_id}/river-source-trace" in world_patterns
     assert "/api/worlds/{world_id}/river-services/preview" in world_patterns

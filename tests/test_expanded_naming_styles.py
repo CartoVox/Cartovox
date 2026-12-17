@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import sys
 from types import SimpleNamespace
 
 import numpy as np
@@ -201,7 +202,7 @@ def test_tongue_flavour_roundtrip_blend_and_custom_sound_override(key, tmp_path)
 def test_new_style_names_are_identical_in_fresh_interpreters_and_aliases_match_js():
     script = """import json,numpy as np; from world.names import Language; from world.naming_styles import STYLES
 print(json.dumps({key: Language(key, 123).compose(np.random.default_rng(7), 'city') for key in STYLES},sort_keys=True))"""
-    def run(): return subprocess.check_output(["python3", "-c", script], cwd=ROOT, text=True)
+    def run(): return subprocess.check_output([sys.executable, "-c", script], cwd=ROOT, text=True)
     assert run() == run()
     text = "Malay, Filipino/Tagalog, Thai, Simlish-like and Cthulhu-like"
     node = "const t=require('./web/tongues.js'); process.stdout.write(JSON.stringify(t.flavoursFromText(%s,%s)));" % (

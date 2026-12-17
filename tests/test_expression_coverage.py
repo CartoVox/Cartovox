@@ -203,6 +203,10 @@ def _seasonal_climate_fields() -> set[str]:
 
 
 SIGNATURE_GROUND_EXPANSION = "{name: getattr(sim, name) for name in SIGNATURE_GROUND_FIELDS if hasattr(sim, name)}"
+# Saved only when an author tagged SH1 island families (9cb7ab708).
+ISLAND_FAMILIES_EXPANSION = ("{'island_families': np.frombuffer(json.dumps(sim.published['island_families'], "
+                             "separators=(',', ':')).encode(), dtype=np.uint8)} "
+                             "if sim.published.get('island_families') else {}")
 
 
 EXPECTED_EXPANSIONS = {
@@ -220,6 +224,7 @@ EXPECTED_EXPANSIONS = {
     # Saved only where the author painted a biome (UF18).
     "author_arrays",
     SIGNATURE_GROUND_EXPANSION,
+    ISLAND_FAMILIES_EXPANSION,
     # Only a fixed-light build saves its illumination; the label pins both the
     # condition and the field list, so a field added there is seen by name.
     "dict(illumination_model_version, illumination_fixed, substellar_lat_deg, "
@@ -286,6 +291,8 @@ def _saved_fields(relative_path: str) -> tuple[frozenset[str], frozenset[str]]:
         fields.update(SOIL_WATER_FIELDS)
     if SIGNATURE_GROUND_EXPANSION in expansions:
         fields.update(SIGNATURE_GROUND_FIELDS)
+    if ISLAND_FAMILIES_EXPANSION in expansions:
+        fields.add("island_families")
     return frozenset(fields), frozenset(expansions)
 
 
@@ -469,6 +476,10 @@ PRODUCT_SURFACES = {
 COMMON_FIELD_TOKENS = frozenset({"orbital", "annual", "geologic", "field"})
 
 INTERNAL = {
+    "island_families": (
+        "UTF-8 JSON of the author's SH1 island-family tags (members and enabled "
+        "operations), saved so rebuilds and Sculpt's move/detach keep each family "
+        "together (9cb7ab708); author bookkeeping, not a cell raster or solver output."),
     "signature_base_biome": (
         "Pre-signature biome classes let custom habitat rules and native species ranges read "
         "the underlying ecosystem when a signature biome replaces its map class."),
@@ -770,7 +781,7 @@ def test_orbital_scalars_resolve_to_exported_non_raster_provenance(tmp_path):
             "climate_coupling_schema", "lake_routing_schema", "drainage_terrain_schema", "hydrology_conditioning_schema", 'terrain_slope_schema', 'erosion_flow_model_version', 'groundwater_flux_schema', 'surface_liquid_schema',
             "geologic_foundation_age_myr", "moisture_provenance_schema",
             "ridge_skeleton_schema", "lithology_model_version",
-            "sealed_runoff_schema", "illumination_model_version",
+            "sealed_runoff_schema", "illumination_model_version", "island_families",
                 *SIGNATURE_GROUND_FIELDS,
             *(f"season_{season}_moisture_{tracer}"
               for season in ("midwinter", "spring", "midsummer", "autumn")

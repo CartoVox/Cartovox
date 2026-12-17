@@ -6,6 +6,7 @@ import json
 import re
 from pathlib import Path
 import subprocess
+import sys
 import pytest
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -351,7 +352,7 @@ def test_catalog_build_is_reproducible_and_marker_keeps_interpolated_author_data
     assert module.mark(marked,values['en'])==marked
     both=module.mark('<button aria-label="Save" data-i18n-attrs="aria-label">Save</button>',values['en'])
     assert 'data-i18n="Save"' in both and module.mark(both,values['en'])==both
-    subprocess.run(['python3','tools/update_interface_languages.py','--check'],cwd=ROOT,check=True,capture_output=True)
+    subprocess.run([sys.executable,'tools/update_interface_languages.py','--check'],cwd=ROOT,check=True,capture_output=True)
 
 
 def test_scripted_messages_are_checked_and_follow_the_active_catalog():

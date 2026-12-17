@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import subprocess
+import sys
 
 import pytest
 
@@ -11,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_catalogue_matches_city_art_and_python():
-    subprocess.run(['python', 'tools/update_looks_index.py', '--check'], cwd=ROOT, check=True)
+    subprocess.run([sys.executable, 'tools/update_looks_index.py', '--check'], cwd=ROOT, check=True)
     output = subprocess.check_output(['node', '-e', """
       const assert = require('node:assert/strict'), fs=require('node:fs');
       const api=require('./web/cartovox-look.js');

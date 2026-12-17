@@ -69,9 +69,9 @@ def test_invalid_structures_rejected_without_destination_changes(tmp_path,change
 
 def test_placement_limits_are_atomic(tmp_path):
     run(tmp_path,"""
-      const full=Array.from({length:5000},(_,i)=>({...spec.objects[0],id:'old-'+i,masks:[]}));
+      const full=Array.from({length:50000},(_,i)=>({...spec.objects[0],id:'old-'+i,masks:[]}));
       const before=JSON.stringify(full);
-      assert.throws(()=>api.place(spec,full,spec.assets,{x:50,y:50,height:1000},catalog,uuid),/5000/);
+      assert.throws(()=>api.place(spec,full,spec.assets,{x:50,y:50,height:1000},catalog,uuid),/50,?000/);
       assert.equal(JSON.stringify(full),before);
       assert.throws(()=>api.place(spec,[],[],{x:50,y:50,height:500,scale:2},catalog,uuid),/too large/);
       assert.throws(()=>api.place(spec,[],[],{x:50,y:50,height:1000,scale:.01},catalog,uuid),/10%/);

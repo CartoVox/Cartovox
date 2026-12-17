@@ -188,6 +188,7 @@
     'region:lore-editor': 'Lore editor',
     'region:chronicle-heading': 'Chronicle heading',
     'region:chronicle-date-views': 'Chronicle: event views',
+    'region:trade-panel': 'Chronicle: trade & empire growth',
     // Library.
     'region:gallery-heading': 'Map gallery heading',
   });

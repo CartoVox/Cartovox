@@ -188,6 +188,10 @@ def test_completed_job_writes_checkpoint_and_output_state(tmp_path):
     assert _wait(lambda: registry.jobs["world_done"]["status"] == "completed")
     assert seen["running"]["status"] == "running"
     assert seen["running"]["atlas"]["phase"] is True
+    # complete() publishes the status under the lock and writes the checkpoint
+    # just after it, outside the lock; on a loaded machine a poller can land
+    # in between, so wait for the file too.
+    assert _wait(lambda: (read_checkpoint(str(world)) or {}).get("status") == "completed")
     checkpoint = read_checkpoint(str(world))
     assert checkpoint["status"] == "completed"
     assert checkpoint["kind"] == "atlas_deferred"
