@@ -332,6 +332,134 @@ def _core_cells(sf, tile_id: str) -> int:
     return 0
 
 
+# ---------------------------------------------------------------------------
+# Mountains and foothills: where a ranges-only build goes
+# ---------------------------------------------------------------------------
+
+#: A Standard land cell is part of a range's spine at this height above
+#: the sea, or with this much height between the highest and lowest of the
+#: 3 x 3 cells round it (a steep coast, a canyon wall).
+SPINE_HEIGHT_M = 900.0
+SPINE_RELIEF_M = 340.0
+#: ...and of its foothills at these.
+FOOTHILL_HEIGHT_M = 520.0
+FOOTHILL_RELIEF_M = 185.0
+#: The plain at the foot of the ranges built with them, as far as this
+#: from the nearest spine cell: the piedmont, where the rivers leave the
+#: mountains and the fans spread.
+APRON_KM = 120.0
+#: A tile is the ranges' when this share of its land is spine, or a peak in
+#: it stands this high; it is their foothills' and piedmont's at these.
+SPINE_SHARE = 0.10
+SPINE_PEAK_M = 1950.0
+FOOTHILL_SHARE = 0.22
+APRON_SHARE = 0.12
+FOOTHILL_PEAK_M = 1350.0
+#: A tile with less land than this, and fewer than this many land cells,
+#: is the open sea's.
+OPEN_SEA_SHARE = 0.03
+OPEN_SEA_CELLS = 16
+#: A Finest mountain build is ringed this far from the spines by Fine
+#: tiles, so the cells widen 2x and 2x again (Finest, Fine, Standard)
+#: rather than 4x at once.
+COLLAR_KM = 225.0
+COLLAR_SHARE = 0.06
+
+
+def _sea_level(world_dir: str) -> float:
+    from .manifest import read_json
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    try:
+        return float(config.get("sea_level_m") or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def range_cells(world_dir: str, number: int) -> Dict[str, np.ndarray]:
+    """Standard's land cells of the ranges' spines and their foothills, and
+    each land cell's distance (km) to the nearest spine cell (inf where the
+    continent has none)."""
+    import cv2
+    from . import continent_views as cv
+    fields = cv.arrays(world_dir, number, ("elevation", "land"))
+    height = np.asarray(fields["elevation"], dtype=np.float32) - np.float32(_sea_level(world_dir))
+    land = np.asarray(fields["land"], dtype=bool)
+    padded = np.pad(height, 1, mode="edge")
+    rows, cols = height.shape
+    around = np.stack([padded[1 + dy:1 + dy + rows, 1 + dx:1 + dx + cols]
+                       for dy in (-1, 0, 1) for dx in (-1, 0, 1)])
+    relief = around.max(axis=0) - around.min(axis=0)
+    spine = land & ((height >= SPINE_HEIGHT_M) | (relief >= SPINE_RELIEF_M))
+    foothill = land & ((height >= FOOTHILL_HEIGHT_M) | (relief >= FOOTHILL_RELIEF_M))
+    cell_km = float(cn._find(cn.analyse(world_dir), number)["frames"]["standard"].frame.cell_km)
+    if spine.any():
+        distance = cv2.distanceTransform((~spine).astype(np.uint8), cv2.DIST_L2, 5) * cell_km
+    else:
+        distance = np.full(height.shape, np.inf, dtype=np.float32)
+    return {"spine": spine, "foothill": foothill, "land": land, "height": height,
+            "distance_km": distance}
+
+
+def _touch(a: Sequence[float], b: Sequence[float]) -> bool:
+    """Whether two tile cores ``[r0, r1, c0, c1]`` share an edge or a corner."""
+    return a[0] <= b[1] and a[1] >= b[0] and a[2] <= b[3] and a[3] >= b[2]
+
+
+def mountain_tiles(world_dir: str, number: int, sf, per: int, *,
+                   apron_km: float = APRON_KM, apron_share: float = APRON_SHARE,
+                   ranges: Optional[Mapping[str, np.ndarray]] = None) -> List[str]:
+    """The tiles of step ``sf`` (``per`` cells a Standard cell) a
+    Mountains and foothills build covers, spines first: the tiles of the
+    ranges' spines (or a high peak), then their foothills and the piedmont
+    within ``apron_km`` of a spine, then the ring of tiles touching a
+    spine tile or two chosen tiles (so a basin among them is built too).
+    Open sea is never chosen."""
+    ranges = ranges if ranges is not None else range_cells(world_dir, number)
+    land, spine, foothill = ranges["land"], ranges["spine"], ranges["foothill"]
+    apron = land & (ranges["distance_km"] <= float(apron_km))
+    height = ranges["height"]
+    rows, cols = land.shape
+    stats: Dict[str, tuple] = {}
+    spines, slopes = set(), set()
+    for order, tile in enumerate(sf.tiles):
+        t0, t1, s0, s1 = tile["core"]
+        r0, r1 = max(0, int(math.floor(t0 / per))), min(rows, int(math.ceil(t1 / per)))
+        c0, c1 = max(0, int(math.floor(s0 / per))), min(cols, int(math.ceil(s1 / per)))
+        if r1 <= r0 or c1 <= c0:
+            continue
+        here = land[r0:r1, c0:c1]
+        count = int(here.sum())
+        if not count or (float(here.mean()) < OPEN_SEA_SHARE and count < OPEN_SEA_CELLS):
+            continue
+        spine_share = float(spine[r0:r1, c0:c1][here].mean())
+        foot_share = float(foothill[r0:r1, c0:c1][here].mean())
+        apron_here = float(apron[r0:r1, c0:c1][here].mean())
+        peak = float(height[r0:r1, c0:c1][here].max())
+        stats[tile["id"]] = (order, spine_share, apron_here, foot_share, peak, tile["core"])
+        if spine_share >= SPINE_SHARE or peak >= SPINE_PEAK_M:
+            spines.add(tile["id"])
+        elif apron_here >= apron_share or foot_share >= FOOTHILL_SHARE or peak >= FOOTHILL_PEAK_M:
+            slopes.add(tile["id"])
+    ring = set()
+    if spines or slopes:
+        spine_cores = [stats[t][5] for t in spines]
+        chosen_cores = [stats[t][5] for t in spines | slopes]
+        for tile_id, row in stats.items():
+            if tile_id in spines or tile_id in slopes:
+                continue
+            if any(_touch(row[5], core) for core in spine_cores) \
+                    or sum(_touch(row[5], core) for core in chosen_cores) >= 2:
+                ring.add(tile_id)
+
+    def rank(tile_id):
+        order, spine_share, apron_here, foot_share, peak, _core = stats[tile_id]
+        tier = 0 if tile_id in spines else 1 if tile_id in slopes else 2
+        return (tier, -round(spine_share, 4), -round(apron_here, 4), -round(foot_share, 4),
+                -round(peak, 1), order)
+
+    return sorted(spines | slopes | ring, key=rank)
+
+
 def _shore_grid(land: np.ndarray):
     """Where Standard land meets the sea in a right angle or a straight run.
 
@@ -464,10 +592,15 @@ def blocky_shores(world_dir: str, number: int, level: str = "fine") -> Dict[str,
 
 def plan(world_dir: str, number: int, level: str, window: Optional[Sequence[float]] = None,
          budget_bytes: Optional[int] = None, *,
-         tile_ids: Optional[Sequence[str]] = None) -> Dict[str, Any]:
+         tile_ids: Optional[Sequence[str]] = None,
+         mountains: bool = False) -> Dict[str, Any]:
     """What a request for ``level`` under ``window`` would build: the new
     tiles of each finer level (the level's own, and for Finest the Fine
-    tiles they read), within the disk budget, and its estimate."""
+    tiles they read), within the disk budget, and its estimate.
+
+    ``mountains`` builds the whole continent's ranges, foothills and
+    piedmont (:func:`mountain_tiles`) instead of a window; at Finest it
+    rings them with a collar of Fine tiles out to :data:`COLLAR_KM`."""
     if level not in FINER:
         raise ValueError("Finer detail is fine or finest")
     record = read_record(world_dir, number)
@@ -483,6 +616,9 @@ def plan(world_dir: str, number: int, level: str, window: Optional[Sequence[floa
         if not chosen or chosen - known:
             raise ValueError(Text("A tile is not part of this continent"))
         wanted = [tile["id"] for tile in steps[index].tiles if tile["id"] in chosen]
+    elif mountains:
+        ranges = range_cells(world_dir, number)
+        wanted = mountain_tiles(world_dir, number, steps[index], per, ranges=ranges)
     else:
         wanted = tiles_under(steps[index], window, per)
     room = budget - disk_bytes(record)
@@ -503,10 +639,26 @@ def plan(world_dir: str, number: int, level: str, window: Optional[Sequence[floa
         room -= bytes_
         for name, ids in cost.items():
             new[name].extend(ids)
+    collar = 0
+    if mountains and level == "finest" and wanted:
+        # The Fine collar: the cells step 2x at each seam, never 4x.
+        for tile_id in mountain_tiles(world_dir, number, steps[1], per_standard(steps, "fine"),
+                                      apron_km=COLLAR_KM, apron_share=COLLAR_SHARE,
+                                      ranges=ranges):
+            if tile_id in have["fine"] or tile_id in new["fine"]:
+                continue
+            bytes_ = _core_cells(steps[1], tile_id) * DISK_BYTES_PER_CELL
+            if bytes_ > room:
+                left_out += 1
+                continue
+            room -= bytes_
+            new["fine"].append(tile_id)
+            collar += 1
     cells = {name: sum(_core_cells(steps[cn.LEVEL_ORDER.index(name)], t) for t in ids)
              for name, ids in new.items()}
     return {"level": level, "new": new, "left_out": left_out, "wanted": len(wanted),
-            "budget_bytes": budget, "used_bytes": disk_bytes(record),
+            "collar": collar, "mountains": bool(mountains), "budget_bytes": budget,
+            "used_bytes": disk_bytes(record),
             "estimate_bytes": int(sum(cells.values()) * DISK_BYTES_PER_CELL),
             "cells": cells}
 
@@ -519,6 +671,7 @@ def generate(world_dir: str, number: int, level: Optional[str] = "fine",
              window: Optional[Sequence[float]] = None, *,
              budget_bytes: Optional[int] = None,
              tile_ids: Optional[Sequence[str]] = None,
+             mountains: bool = False,
              progress: Optional[Callable[[float, str], None]] = None,
              stop: Optional[Callable[[], bool]] = None, log: Optional[Callable[[str], None]] = None,
              workers: Optional[int] = None) -> Dict[str, Any]:
@@ -552,7 +705,7 @@ def generate(world_dir: str, number: int, level: Optional[str] = "fine",
     if budget_bytes is not None:
         record["budget_bytes"] = int(budget_bytes)
     asked = plan(world_dir, number, level, window, record["budget_bytes"],
-                 tile_ids=tile_ids) if level else {
+                 tile_ids=tile_ids, mountains=mountains) if level else {
         "new": {"fine": [], "finest": []}, "left_out": 0, "wanted": 0}
     steps = steps_of(world_dir, number)
     layout = ContinentLayout(world_dir, number)
@@ -859,12 +1012,12 @@ def update(world_dir: str, number: int, **kwargs) -> Optional[Dict[str, Any]]:
 
 def run_job(handle, world_dir: str, number: int, level: Optional[str],
             window: Optional[Sequence[float]], budget_bytes: Optional[int] = None,
-            tile_ids: Optional[Sequence[str]] = None) -> None:
+            tile_ids: Optional[Sequence[str]] = None, mountains: bool = False) -> None:
     """The background job behind ``POST …/continents/{n}/detail``."""
     from .jobs import GenerationCancelled
     try:
         result = generate(world_dir, number, level, window, budget_bytes=budget_bytes,
-                          tile_ids=tile_ids,
+                          tile_ids=tile_ids, mountains=mountains,
                           progress=handle.progress, log=handle.log, stop=handle.stop_requested)
     except (GenerationCancelled, cg.GenerationStopped) as exc:
         handle.cancelled(exc, Text("Stopped; the finished tiles are kept"),
@@ -951,11 +1104,189 @@ def _state(world_dir: str, number: int) -> Optional[Dict[str, Any]]:
         if not listed:
             continue
         per = per_standard(steps, level)
+        cores = [[c / per for c in t["core"]] for t in listed]
         levels.append({"level": level, "step": sf, "per": per, "tiles": listed,
-                       "cores": [[c / per for c in t["core"]] for t in listed]})
+                       "cores": cores,
+                       "feather": feather((steps[0].frame.h, steps[0].frame.w), cores,
+                                          steps[0].frame.cell_km,
+                                          seed=_feather_seed(world_dir, number, k))})
     if not levels:
         return None
     return {"levels": levels, "revision": revision(record, True)}
+
+
+# ---------------------------------------------------------------------------
+# The seams: a built level fades into the level below it
+# ---------------------------------------------------------------------------
+
+#: How far inside a built level's edge it reaches its own detail: the
+#: level below (the next coarser built one, else Standard) fades into it
+#: across this much ground, so no seam steps where the built tiles end.
+FEATHER_KM = 120.0
+#: The fade's contour wanders by up to this share of the ramp, on noise
+#: about twice as broad as the ramp, so the seam is no straight line.
+FEATHER_WANDER = 0.16
+#: The ramp is at most this share of the deepest point inside the built
+#: tiles, so a small build still reaches its own detail in its middle.
+FEATHER_DEPTH_SHARE = 0.5
+FEATHER_SALT = 0x5EA3
+
+
+def _feather_seed(world_dir: str, number: int, step: int) -> int:
+    from .manifest import read_json
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    return int(cg.continent_seed(int(config.get("seed") or 0), number)) ^ FEATHER_SALT ^ int(step)
+
+
+def _wander(shape: tuple, spacing: float, seed: int) -> np.ndarray:
+    """Smooth noise in [-1, 1] on ``shape``, varying over ``spacing``
+    cells: a random lattice that far apart, read between its points by a
+    smoothstep."""
+    rows, cols = int(shape[0]), int(shape[1])
+    spacing = max(float(spacing), 1.0)
+    gr, gc = int(math.ceil(rows / spacing)) + 2, int(math.ceil(cols / spacing)) + 2
+    lattice = np.random.default_rng(seed).uniform(-1.0, 1.0, (gr, gc)).astype(np.float32)
+    r = np.arange(rows, dtype=np.float32) / np.float32(spacing)
+    c = np.arange(cols, dtype=np.float32) / np.float32(spacing)
+    r0, c0 = np.floor(r).astype(np.int64), np.floor(c).astype(np.int64)
+    fr, fc = r - r0, c - c0
+    fr, fc = (fr * fr * (3 - 2 * fr))[:, None], (fc * fc * (3 - 2 * fc))[None, :]
+    a, b = lattice[r0[:, None], c0[None, :]], lattice[r0[:, None], c0[None, :] + 1]
+    c_, d = lattice[r0[:, None] + 1, c0[None, :]], lattice[r0[:, None] + 1, c0[None, :] + 1]
+    return ((a * (1 - fc) + b * fc) * (1 - fr) + (c_ * (1 - fc) + d * fc) * fr).astype(np.float32)
+
+
+def feather(shape: tuple, cores: Sequence[Sequence[float]], cell_km: float,
+            seed: int = 0) -> Optional[np.ndarray]:
+    """How much of a built level shows at each Standard cell (``shape``):
+    0 off its tiles (``cores``, in Standard cells), rising to 1 over
+    :data:`FEATHER_KM` inside their edge, the contour wandering
+    (:data:`FEATHER_WANDER`); the frame's own edges are no seam. None where
+    the level covers the whole frame (every cell shows it whole)."""
+    import cv2
+    rows, cols = int(shape[0]), int(shape[1])
+    if rows <= 0 or cols <= 0:
+        return None
+    built = np.zeros((rows, cols), dtype=np.uint8)
+    for r0, r1, c0, c1 in cores:
+        a, b = max(0, int(round(r0))), min(rows, int(round(r1)))
+        c, d = max(0, int(round(c0))), min(cols, int(round(c1)))
+        if b > a and d > c:
+            built[a:b, c:d] = 1
+    if built.all() or not built.any():
+        return None
+    width = FEATHER_KM / max(float(cell_km), 1e-6)
+    pad = int(math.ceil(width)) + 2
+    distance = cv2.distanceTransform(np.pad(built, pad, constant_values=1), cv2.DIST_L2,
+                                     cv2.DIST_MASK_PRECISE)[pad:pad + rows, pad:pad + cols]
+    width = max(1.0, min(width, FEATHER_DEPTH_SHARE * float(distance.max())))
+    ramp = np.clip((distance - np.float32(0.5)) / np.float32(width), 0.0, 1.0)
+    # The wander moves the contour inside the ramp and leaves its ends:
+    # nothing off the tiles shows them, and their middle stays whole.
+    wander = _wander((rows, cols), 2.0 * width, seed)
+    bump = 4.0 * ramp * (1.0 - ramp)
+    return np.clip(ramp + FEATHER_WANDER * wander * bump, 0.0, 1.0).astype(np.float32)
+
+
+def _class_like(name: str, values: np.ndarray) -> bool:
+    from . import continent_views as cv
+    return name in cv._CLASS_FIELDS or not np.issubdtype(np.asarray(values).dtype, np.floating)
+
+
+def _level_values(world_dir: str, number: int, detail: Mapping[str, Any], index: int,
+                  rows: np.ndarray, cols: np.ndarray, names: Sequence[str],
+                  rev: Optional[str]) -> Dict[str, np.ndarray]:
+    """Fields ``names`` at Standard positions ``rows`` by ``cols`` (cell
+    centres at whole numbers) as the built levels up to ``detail``'s
+    ``index`` show them, each fading into the one below
+    (:func:`feathered`); Standard itself for ``index`` -1."""
+    from . import continent_views as cv
+    if index < 0:
+        standard = cv.arrays(world_dir, number, names, rev)
+        return {name: cv.sample(standard[name], rows, cols,
+                                nearest=_class_like(name, standard[name]))
+                for name in names if name in standard}
+    row = detail["levels"][index]
+    per = int(row["per"])
+    f = row["step"].frame
+    lrows = (np.asarray(rows, dtype=float) + 0.5) * per - 0.5
+    lcols = (np.asarray(cols, dtype=float) + 0.5) * per - 0.5
+    r0 = max(int(math.floor(float(lrows.min()))) - 1, 0)
+    r1 = min(int(math.ceil(float(lrows.max()))) + 2, f.h)
+    c0 = max(int(math.floor(float(lcols.min()))) - 1, 0)
+    c1 = min(int(math.ceil(float(lcols.max()))) + 2, f.w)
+    r1, c1 = max(r1, r0 + 1), max(c1, c0 + 1)
+    own = feathered(world_dir, number, detail, row, (r0, r1, c0, c1), names, rev)
+    wr, wc = lrows - r0, lcols - c0
+    return {name: cv.sample(value, wr, wc, nearest=_class_like(name, value))
+            for name, value in own.items()}
+
+
+def feathered(world_dir: str, number: int, detail: Mapping[str, Any], row: Mapping[str, Any],
+              bounds: Sequence[int], names: Sequence[str],
+              rev: Optional[str] = None) -> Dict[str, np.ndarray]:
+    """A built level's fields ``names`` over its cells ``bounds``
+    (``[r0, r1, c0, c1]``) as every drawing of it reads them: the relief,
+    the canopy and every view, the exports and the rivers. Its own cells
+    where it is built, fading (:func:`feather`) into the next coarser built
+    level, else Standard, read between their cells (the nearest for
+    classes). Measures are blended; the land follows the blended signed
+    height, so a coast curves across the seam and a dry hollow below the
+    datum stays land; other classes take the side that shows more."""
+    from . import continent_views as cv
+    names = list(dict.fromkeys(names))
+    want = list(names)
+    if "land" in want and "elevation" not in want:
+        want.append("elevation")
+    if "elevation" in want and "land" not in want:
+        want.append("land")
+    levels = list(detail.get("levels") or ())
+    index = next((k for k, other in enumerate(levels) if other is row), None)
+    if index is None:
+        index = next((k for k, other in enumerate(levels)
+                      if other.get("level") is not None and other.get("level") == row.get("level")),
+                     None)
+    if index is None:
+        # A level read on its own: Standard below it.
+        detail, index = {"levels": [row]}, 0
+    per = int(row["per"])
+    r0, r1, c0, c1 = (int(v) for v in bounds)
+    fine, known = read(row, (r0, r1, c0, c1), want)
+    srows = (np.arange(r0, r1) + 0.5) / per - 0.5
+    scols = (np.arange(c0, c1) + 0.5) / per - 0.5
+    below = _level_values(world_dir, number, detail, index - 1, srows, scols, want, rev)
+    weight = detail["levels"][index].get("feather")
+    if weight is None:
+        show = known.astype(np.float32)
+    else:
+        show = cv.sample(weight, srows, scols) * known
+    out: Dict[str, np.ndarray] = {}
+    for name in want:
+        if name not in below:
+            continue
+        base = below[name]
+        if name not in fine:
+            out[name] = base
+            continue
+        mine = np.asarray(fine[name])
+        if _class_like(name, base):
+            value = np.where(show >= 0.5, mine, base)
+        else:
+            base32 = np.asarray(base, dtype=np.float32)
+            mine32 = np.asarray(mine, dtype=np.float32)
+            # Whole where it shows whole: a level built everywhere reads its
+            # own values to the bit.
+            value = np.where(show >= 1.0, mine32,
+                             np.where(show <= 0.0, base32, base32 + show * (mine32 - base32)))
+        out[name] = value.astype(np.asarray(base).dtype)
+    if "land" in out and "elevation" in fine and "elevation" in below and weight is not None:
+        # The coast where the signed heights of both sides, blended, cross
+        # the datum.
+        sea = np.float32(0.0)
+        mine = cv.signed_height(fine["elevation"], np.asarray(fine["land"], dtype=bool))
+        base = cv.signed_height(below["elevation"], np.asarray(below["land"], dtype=bool))
+        out["land"] = (base + show * (mine - base) > sea).astype(np.asarray(below["land"]).dtype)
+    return {name: out[name] for name in names if name in out}
 
 
 def extra_levels(detail: Optional[Mapping[str, Any]]) -> int:

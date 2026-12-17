@@ -1068,7 +1068,7 @@ def _finer_window(world_dir: str, number: int, rev: str, row: Mapping[str, Any],
     Standard positions ``rows`` by ``cols``, each cell no finer tile stores
     read from Standard (between its cells for measures, the nearest for
     classes), and the pixels' positions on the window."""
-    from .continent_detail import read
+    from .continent_detail import feathered
     per = int(row["per"])
     f = row["step"].frame
     lrows = (np.asarray(rows, dtype=float) + 0.5) * per - 0.5
@@ -1084,21 +1084,14 @@ def _finer_window(world_dir: str, number: int, rev: str, row: Mapping[str, Any],
     c1 = min(int(math.ceil(float(lcols.max()))) + halo + 1, f.w)
     r1, c1 = max(r1, r0 + 1), max(c1, c0 + 1)
     stored = [name for name in dict.fromkeys(names) if not name.startswith("_")]
-    fine, known = read(row, (r0, r1, c0, c1), stored)
-    standard = arrays(world_dir, number, stored, rev)
-    # The window's cell centres on the Standard frame.
-    srows = (np.arange(r0, r1) + 0.5) / per - 0.5
-    scols = (np.arange(c0, c1) + 0.5) / per - 0.5
+    # Faded into the level below at the built tiles' edge, as the exports
+    # and the rivers read it (continent_detail.feathered).
+    detail = _detail(world_dir, number) or {"levels": [row]}
+    fields = feathered(world_dir, number, detail, row, (r0, r1, c0, c1), stored, rev)
     out: Dict[str, np.ndarray] = {}
-    for name in stored:
-        if name not in standard:
-            continue
-        coarse = standard[name]
-        classed = name in _CLASS_FIELDS or not np.issubdtype(coarse.dtype, np.floating)
-        filler = sample(coarse, srows, scols, nearest=classed)
-        value = np.where(known, fine[name], filler) if name in fine else filler
-        out[name] = (value.astype(coarse.dtype) if classed
-                     else np.asarray(value, dtype=np.float32))
+    for name, value in fields.items():
+        classed = name in _CLASS_FIELDS or not np.issubdtype(value.dtype, np.floating)
+        out[name] = value if classed else np.asarray(value, dtype=np.float32)
     return out, lrows - r0, lcols - c0, per
 
 
@@ -1153,7 +1146,7 @@ def finer_point(world_dir: str, number: int, fx: float, fy: float,
     frame: its level, row and column, frame, and the values of ``names``
     there (``_koppen`` worked out on its own climate); None where no finer
     tile stores it."""
-    from .continent_detail import covers, read
+    from .continent_detail import covers, feathered, read
     detail = _detail(world_dir, number)
     if not detail:
         return None
@@ -1168,9 +1161,12 @@ def finer_point(world_dir: str, number: int, fx: float, fy: float,
         if not covers(row, r / row["per"], (r + 1) / row["per"], c / row["per"],
                       (c + 1) / row["per"]):
             continue
-        fields, known = read(row, (r, r + 1, c, c + 1), stored)
+        _fields, known = read(row, (r, r + 1, c, c + 1), ("land",))
         if not bool(known[0, 0]):
             continue
+        # The cell as the map draws it, faded into the level below near
+        # the built tiles' edge.
+        fields = feathered(world_dir, number, detail, row, (r, r + 1, c, c + 1), stored)
         if "_koppen" in names:
             fields["_koppen"] = koppen_classes(fields, _season_weights(world_dir))
         return {"level": row["level"], "row": r, "col": c, "frame": f,

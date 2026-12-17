@@ -462,7 +462,7 @@ class ContinentDetailFieldSource(ContinentFieldSource):
 
     def _load(self, names: Iterable[str]) -> Dict[str, np.ndarray]:
         from . import continent_views as cv
-        from .continent_detail import read
+        from .continent_detail import feathered, state
         from .continent_generation import stored_fields
         names = list(names)
         kept = set(stored_fields())
@@ -475,17 +475,15 @@ class ContinentDetailFieldSource(ContinentFieldSource):
         scols = (np.arange(c0, c1) + 0.5) / per - 0.5
         out: Dict[str, np.ndarray] = {}
         if stored:
-            fine, known = read(self.row, self.bounds, stored)
+            # Faded into the level below at the built tiles' edge, as the
+            # viewer draws it (continent_detail.feathered).
+            detail = state(self.world_dir, self.number) or {"levels": [self.row]}
             standard = cv.arrays(self.world_dir, self.number, stored)
+            blended = feathered(self.world_dir, self.number, detail, self.row, self.bounds,
+                                stored)
             for name in stored:
-                if name not in standard:
-                    continue
-                coarse = standard[name]
-                classed = name in cv._CLASS_FIELDS or not np.issubdtype(coarse.dtype,
-                                                                        np.floating)
-                filler = cv.sample(coarse, srows, scols, nearest=classed)
-                value = np.where(known, fine[name], filler) if name in fine else filler
-                out[name] = value.astype(coarse.dtype)
+                if name in blended and name in standard:
+                    out[name] = blended[name].astype(standard[name].dtype)
         for name in names:
             if name in settled:
                 out[name] = cv.sample(settled[name], srows, scols, nearest=True)

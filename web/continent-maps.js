@@ -1387,6 +1387,13 @@
               <div class="continent-shore-list" id="continent-shore-list"></div>
             </div>
           </details>
+          <details class="map-political-fold continent-mountains" id="continent-mountains" hidden>
+            <summary><strong class="map-political-title">${escapeHtml(t('Mountains and foothills'))}</strong></summary>
+            <div class="map-political-list">
+              <p class="side-note">${escapeHtml(t('Finest detail along every range, its foothills and the plain at their foot, ringed by Fine detail; the rest of the map stays as it is.'))}</p>
+              <button type="button" class="text-btn" id="continent-mountains-build">${escapeHtml(t('Build mountain detail'))}</button>
+            </div>
+          </details>
           <details class="map-political-fold continent-look" id="continent-look">
             <summary><strong class="map-political-title">${escapeHtml(t('Map frame'))}</strong></summary>
             <div class="map-political-list continent-look-controls">
@@ -2828,6 +2835,8 @@
       syncLookControls();
       stage.dataset.subject = open.region ? 'region' : 'continent';
       shoreRows = [];
+      const mountainPanel = el('continent-mountains');
+      if (mountainPanel) mountainPanel.hidden = Boolean(open.region);
       const shorePanel = el('continent-shores');
       if (shorePanel) {
         shorePanel.hidden = Boolean(open.region);
@@ -5104,6 +5113,11 @@
       button.disabled = Boolean(detailJob);
       button.setAttribute('aria-busy', String(mine));
       button.textContent = mine ? t('Building finer detail…') : t('Finer detail here');
+      const ranges = el('continent-mountains-build');
+      if (ranges) {
+        ranges.disabled = Boolean(detailJob);
+        ranges.setAttribute('aria-busy', String(mine));
+      }
     }
 
     let shoreRows = [];
@@ -5121,6 +5135,8 @@
       if (rebuild) rebuild.hidden = true;
       const panel = el('continent-shores');
       if (panel) panel.hidden = true;
+      const ranges = el('continent-mountains');
+      if (ranges) ranges.hidden = true;
     }
 
     function syncShoreRebuild() {
@@ -5207,15 +5223,17 @@
     /* Build `level` (fine or finest; the next one the view asks for when
        none) under the view's Standard cells `box` (the screen's when none).
        `tileIds` rebuilds those finer tiles and no others. */
-    async function addDetail(level = null, box = null, auto = false, tileIds = null) {
+    async function addDetail(level = null, box = null, auto = false, tileIds = null, mountains = false) {
       if (!open || detailJob || detailPending || !open.info.detail) return;
       const current = open;
       const levels = detailLevels(current);
       const chosen = Array.isArray(tileIds) && tileIds.length ? tileIds.map(String) : null;
-      box = chosen ? null : (box || viewBox());
-      level = chosen ? (level || 'fine')
+      // Mountains and foothills: the whole continent's ranges, at Finest.
+      const ranges = Boolean(mountains) && !chosen && !current.region;
+      box = chosen || ranges ? null : (box || viewBox());
+      level = chosen ? (level || 'fine') : ranges ? 'finest'
         : (level || nextDetailLevel(current.info.detail?.coverage, box, levels) || levels[levels.length - 1]);
-      const window = chosen ? null : box.map(v => Math.round(v * 100) / 100);
+      const window = chosen || ranges ? null : box.map(v => Math.round(v * 100) / 100);
       // A region's finer level is built through its own job, under the
       // view of the level open (world/region_generation.py plan_window).
       const world = `/api/worlds/${encodeURIComponent(current.worldId)}`;
@@ -5223,7 +5241,7 @@
         ? `${world}/region-maps/${encodeURIComponent(current.region)}/generate`
         : `${world}/continents/${current.number}/detail`;
       const payload = current.region ? { level, window, from: current.level }
-        : (chosen ? { level, tile_ids: chosen } : { level, window });
+        : (chosen ? { level, tile_ids: chosen } : ranges ? { level, mountains: true } : { level, window });
       const send = asked => getJson(asked.estimate_only ? `${url}?estimate=1` : url, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(asked) });
       const costs = win.AtlasJobCosts;
@@ -5253,7 +5271,8 @@
       const watch = win.setInterval(() => {
         if (open === current && detailJob) refreshDetail();
       }, DETAIL_WATCH_MS);
-      note({ finest: t('Finest detail is coming for this place…'), high: t('High detail is coming for this place…'),
+      if (ranges) note(t('Mountain detail is coming for the ranges and their foothills…'));
+      else note({ finest: t('Finest detail is coming for this place…'), high: t('High detail is coming for this place…'),
         ultra: t('Ultra detail is coming for this place…') }[level] || t('Fine detail is coming for this place…'));
       const done = async (message) => {
         win.clearInterval(watch);
@@ -6722,6 +6741,7 @@
       wireSwipe();
       stage.querySelector('#continent-locator').addEventListener('click', onLocatorClick);
       el('continent-finer').addEventListener('click', () => addDetail());
+      el('continent-mountains-build').addEventListener('click', () => addDetail('finest', null, false, null, true));
       el('continent-shore-scan').addEventListener('click', () => scanShores());
       el('continent-shore-rebuild').addEventListener('click', () => {
         const ids = shoreRows.filter(row => row.checked).map(row => row.tile_id);

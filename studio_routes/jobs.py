@@ -457,7 +457,9 @@ def post_continent_detail(world_id: str, world_dir: str, body: Body,
     """Build a continent's finer detail where the author looks
     (world/continent_detail.py): ``level`` fine or finest, ``window`` the
     rows and columns of its Standard frame ``[r0, r1, c0, c1]`` (the whole
-    continent when left out), within its disk budget. ``budget_mb`` keeps a
+    continent when left out), within its disk budget; ``mountains`` true
+    builds the ranges, foothills and piedmont of the whole continent (and at
+    Finest a collar of Fine round them). ``budget_mb`` keeps a
     new budget first; with ``build`` false nothing more is done. Finished
     tiles are kept, so a stopped build carries on where it was."""
     from world import continent_detail as cd
@@ -470,6 +472,12 @@ def post_continent_detail(world_id: str, world_dir: str, body: Body,
     if level not in cd.FINER:
         return JsonResponse(error_body(Text("Finer detail is fine or finest")), 400)
     window = body.get("window")
+    mountains = body.get("mountains", False)
+    if not isinstance(mountains, bool):
+        return JsonResponse(error_body(Text("Mountains and foothills is on or off")), 400)
+    if mountains:
+        # The whole continent's ranges, foothills and piedmont.
+        window = None
     asked_tiles = None
     raw_tiles = body.get("tile_ids")
     if raw_tiles is not None:
@@ -503,13 +511,16 @@ def post_continent_detail(world_id: str, world_dir: str, body: Body,
                                                 "finer detail")), 409)
         planned = cd.plan(world_dir, int(number), level, window,
                           budget_bytes=cd.clean_budget(budget) if budget is not None else None,
-                          tile_ids=asked_tiles)
+                          tile_ids=asked_tiles, mountains=mountains and asked_tiles is None)
     except ContinentsUnavailable as exc:
         return JsonResponse({**error_body(exc), "needs_update": True}, 409)
     except KeyError as exc:
         return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
     except ValueError as exc:
         return JsonResponse(error_body(exc), 400)
+    if not planned["wanted"] and planned.get("mountains"):
+        return JsonResponse({**error_body(Text("This continent has no mountains or foothills to add finer detail to")),
+                             "status": "nothing_here"}, 409)
     if not planned["wanted"]:
         return JsonResponse({**error_body(Text("No tile of this continent lies here to add finer detail to")), "status": "nothing_here"}, 409)
     if not planned["new"]["fine"] and not planned["new"]["finest"]:
@@ -535,7 +546,8 @@ def post_continent_detail(world_id: str, world_dir: str, body: Body,
         first_line=f"[   0.0s] adding {level} detail to continent {number} of {world_id}",
         first_step=Text("Reading the world for the finer detail…"),
         runner=lambda handle, level=level, window=window, tiles=asked_tiles: cd.run_job(
-            handle, world_dir, int(number), level, window, tile_ids=tiles),
+            handle, world_dir, int(number), level, window, tile_ids=tiles,
+            mountains=mountains and tiles is None),
         kind="continent_detail", cancellable=True,
         # Writes only under continents/<n>/, and its record says how far it got.
         world_dir=None,
