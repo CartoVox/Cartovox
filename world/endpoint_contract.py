@@ -329,6 +329,7 @@ SERVICE_OWNER_RULES = (
     ("/styles/", "world.styles"),
     ("/reading", "world.hover_reading"),
     ("/station", "world.station_card"),
+    ("/reality-check", "world.earth_seasons"),
     ("/region", "world.regions"),
     ("/physiography", "world.physiography"),
     ("/classification", "world.planet_classes"),

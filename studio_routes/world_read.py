@@ -99,6 +99,7 @@ from studio_routes.request import resolve_world_directory
 from studio_routes.world_climate_reads import (
     get_climate_moisture_path,
     get_climate_plausibility,
+    get_reality_check,
     get_climate_profiles,
     get_climate_seasons,
     get_climate_why,
@@ -779,6 +780,9 @@ WORLD_READ_ROUTES = (
                  "weather-year/sheet", get_weather_sheet),
     _world_route("/api/worlds/{world_id}/climate-plausibility",
                  "climate-plausibility", get_climate_plausibility),
+    # The saved seasons beside Earth's (world/earth_seasons.py, TP-6).
+    _world_route("/api/worlds/{world_id}/reality-check",
+                 "reality-check", get_reality_check),
     _world_route("/api/worlds/{world_id}/feature-selection",
                  "feature-selection", get_feature_selection),
     _world_route("/api/worlds/{world_id}/gazetteer/entry", "gazetteer/entry",

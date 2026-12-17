@@ -70,6 +70,27 @@ permits redistribution and adaptation with attribution.
 
 NCEP/NCAR Reanalysis 1 data provided by NOAA PSL, Boulder, Colorado, USA. CartoVox resamples these public-domain 1991–2020 monthly normals where land lacks complete TerraClimate coverage. [NOAA PSL](https://psl.noaa.gov/data/gridded/data.ncep.reanalysis.html)
 
+## Earth's seasons by latitude (reality check)
+
+The seasonal reality check reads `web/assets/reference/earth-zonal-seasons.json`,
+2.5° latitude bands of Earth's monthly (wind speed: seasonal) means over sea,
+coast and inland ground. `tools/build_earth_zonal_tables.py` reduces it from
+the sources below, classified by the ETOPO 2022 quarter-degree land above; the
+JSON records each file's URL, licence, citation and SHA-256. The raw data are
+not shipped.
+
+- NCEP/NCAR Reanalysis 1 (Kalnay et al. 1996, Bull. Amer. Meteor. Soc. 77,
+  437–471): 2 m air temperature, sea-level pressure and 0.995-sigma winds,
+  1991–2020 monthly long-term means. Data provided by the NOAA PSL, Boulder,
+  Colorado, USA, from their website at https://psl.noaa.gov. Public domain.
+- GPCP v2.3 monthly precipitation (Adler et al. 2018, Atmosphere 9, 138),
+  1991–2020 long-term mean, from NOAA PSL. Public domain.
+- NOAA OI SST V2 (Reynolds et al. 2002, J. Climate 15, 1609–1625),
+  1991–2020 monthly long-term mean, from NOAA PSL. Public domain.
+- ISCCP-H Basic HGM cloud amount (Young et al. 2018, Earth Syst. Sci. Data
+  10, 583–593; Rossow and Schiffer 1999), 2007–2016, from NOAA NCEI. The
+  files state "No constraints on data access or use."
+
 ## Measured landforms
 
 Sculpt’s Landform tool places small heightfields cut from NOAA ETOPO 2022 v1

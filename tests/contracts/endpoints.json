@@ -803,6 +803,7 @@
     "GET /api/worlds/{world_id}/props": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/rainfall-bands": {"service": "world.dynamic_maps", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/reading": {"service": "world.hover_reading", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/reality-check": {"service": "world.earth_seasons", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/realm-dashboard": {"service": "world.realm_dashboard", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/realm-dashboard/file": {"service": "world.realm_dashboard", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/realm-shapes": {"service": "world.manager", "side_effect": "read-only"},

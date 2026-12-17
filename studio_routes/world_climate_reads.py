@@ -229,6 +229,21 @@ def get_weather_year_events(_world_id: str, world_dir: str, query: Query,
         return JsonResponse(error_body(exc), 400)
 
 
+def get_reality_check(
+        _world_id: str, world_dir: str, _query: Query,
+        _params: Mapping[str, str]) -> JsonResponse:
+    """The saved seasons beside Earth's, by latitude and ground (TP-6).
+
+    Read on demand and never kept: it writes nothing in the world."""
+    try:
+        from world.earth_seasons import reality_check
+        return JsonResponse(reality_check(world_dir))
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, KeyError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 def get_climate_plausibility(
         _world_id: str, world_dir: str, _query: Query,
         _params: Mapping[str, str]) -> JsonResponse:
