@@ -981,6 +981,13 @@ def atlas_page(
             # pumpTiles drops offscreen and prefetched tiles (letGo aborts
             # their fetch). WebKit spells this cancellation differently.
             return
+        if (("/region-weather?" in request_.url or "/continent-weather?" in request_.url)
+                and "kind=radar" in request_.url
+                and ("ERR_ABORTED" in detail or detail == "Load request cancelled")):
+            # A weather year that shuts or is read again drops its radar
+            # frames still loading (continent-weather.js dropRadar): a
+            # rebuild from the What-if wind fold rewrites the year's inputs.
+            return
         if "/coast-lab/image?" in request_.url and "ERR_ABORTED" in detail:
             # The Coast Lab replaces its picture's src on every mode, zoom
             # and overlay change (coast-lab.js refreshImage), which cancels

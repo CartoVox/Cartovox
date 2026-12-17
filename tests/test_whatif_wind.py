@@ -274,3 +274,40 @@ def test_the_panel_says_the_preview_as_rows_and_the_wind_in_words():
     assert said["rows"][4][1] == "7% · 91%"
     assert said["own"] == "The planet’s own winds"
     assert said["typed"] == "From WNW at 10 m/s"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_panel_previews_the_open_world_and_shows_the_answer():
+    """The map's reading has no world id and is a fresh object on every call:
+    the panel posts to the app's open world and still shows the answer."""
+    module = (WEB / "region-wind.js").as_posix()
+    source = textwrap.dedent(f"""
+        const nodes = {{}};
+        const node = id => nodes[id] || (nodes[id] = {{ id, hidden: false, disabled: false, open: true,
+          value: id === 'region-wind-direction' ? 'SE' : (id === 'region-wind-speed' ? '9' : ''),
+          textContent: '', src: '', addEventListener() {{}}, appendChild() {{}}, append() {{}} }});
+        const doc = {{ getElementById: node, createElement: () => node('x' + Math.random()),
+          addEventListener() {{}} }};
+        const posted = [];
+        const win = {{
+          AtlasContinentMaps: {{ instance: {{ current: () => ({{ region: 'r1', level: 'standard', home: true }}) }} }},
+          state: {{ activeWorldId: 'w1' }}, addEventListener() {{}},
+          fetch: async (url, options) => {{
+            posted.push(url);
+            return {{ ok: true, json: async () => ({{ wind: {{ compass: 'SE', speed_ms: 9, from_deg: 135 }},
+              present_wind: null, rain_mm: {{ saved: 1, what_if: 2 }}, pictures: {{ saved: 'data:a' }} }}) }};
+          }},
+        }};
+        const panel = require({json.dumps(module)}).create({{ doc, win }});
+        panel.wire();
+        panel.preview().then(() => process.stdout.write(JSON.stringify({{ posted,
+          result_hidden: nodes['region-wind-result'].hidden, saved: nodes['region-wind-saved'].src,
+          apply_disabled: nodes['btn-region-wind-apply'].disabled }})));
+    """)
+    result = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    said = json.loads(result.stdout)
+    assert said["posted"] == ["/api/worlds/w1/region-world/wind"]
+    assert said["result_hidden"] is False
+    assert said["saved"] == "data:a"
+    assert said["apply_disabled"] is False

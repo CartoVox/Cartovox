@@ -63,6 +63,12 @@ def _finished(page, world_dir, wanted):
         page.wait_for_timeout(2000)
     assert status() == "completed"
     assert json.loads((world_dir / "world_config.json").read_text()).get("region_wind", []) == wanted
+    # The build window says the rebuild is done; closing it shows the region again.
+    page.wait_for_function("!state.isGenerating", timeout=300_000)
+    completed = page.locator('#generation-modal[data-interaction-state="completed"]')
+    if completed.is_visible():
+        completed.locator("#btn-close-modal").click()
+    page.locator("#generation-modal").wait_for(state="hidden", timeout=60_000)
 
 
 def _open_fold(atlas_page):
@@ -122,7 +128,14 @@ def _journey(atlas_page, worlds, before):
     page.locator("#region-wind-speed").fill("9")
     page.locator("#btn-region-wind-preview").click()
     result = page.locator("#region-wind-result")
-    expect(result).to_be_visible(timeout=600_000)
+    # The result, or a word in the status line that is not "Solving…".
+    page.wait_for_function(
+        """() => !document.getElementById('region-wind-result').hidden
+              || (!document.getElementById('btn-region-wind-preview').disabled
+                  && document.getElementById('region-wind-status').textContent.trim() !== '')""",
+        timeout=600_000)
+    assert page.locator("#region-wind-status").text_content().strip() == ""
+    expect(result).to_be_visible()
     expect(result).to_contain_text("What-if preview · not saved")
     expect(page.locator("#region-wind-title")).to_contain_text("SE")
     for name in ("saved", "what-if", "change"):
