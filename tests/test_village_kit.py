@@ -62,9 +62,10 @@ def test_palette_changes_only_colors_and_name_and_calls_are_independent(tmp_path
 def test_kit_capacity_rejection_is_atomic(tmp_path):
     run(tmp_path,"""
       const kit=api.starterKit(catalog)[0].structure;
-      const existing=Array.from({length:4999},(_,i)=>({...kit.objects[0],id:'old-'+i}));
+      // The scene cap is 50,000 objects since I4 (45b2b93cd).
+      const existing=Array.from({length:49999},(_,i)=>({...kit.objects[0],id:'old-'+i}));
       const before=JSON.stringify(existing);
-      assert.throws(()=>api.place(kit,existing,[],{x:50,y:50,height:1000},catalog,uuid),/5000/);
+      assert.throws(()=>api.place(kit,existing,[],{x:50,y:50,height:1000},catalog,uuid),/50000|50,000/);
       assert.equal(JSON.stringify(existing),before);
     """)
 

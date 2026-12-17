@@ -356,7 +356,10 @@ def test_the_settlement_sheet_draws_and_names_a_wall(tmp_path):
 def test_the_vector_map_has_a_walls_layer_with_teeth_a_key_and_the_name(fixture_world):
     from world.vector_map import DEFAULT_LAYERS, LAYER_IDS, build_vector_map, to_svg
     world, _settlement_, _grid = fixture_world
-    assert "walls" in DEFAULT_LAYERS and LAYER_IDS.index("walls") == LAYER_IDS.index("railways") + 1
+    # Walls draw straight above every transport line (routes, railways and,
+    # since aea953f51, river services).
+    transport = max(LAYER_IDS.index(name) for name in ("routes", "railways", "river_services"))
+    assert "walls" in DEFAULT_LAYERS and LAYER_IDS.index("walls") == transport + 1
     svg = to_svg(build_vector_map(str(world)))
     assert 'inkscape:label="Walls"' in svg
     assert "Wall: The Meridian Mole teeth" in svg

@@ -517,7 +517,8 @@ def test_dashboard_refresh_keeps_the_live_revision_disclosure_and_its_keyboard_f
           picker.list.innerHTML = markup;
         }},
       });
-      dashboard.querySelector = () => picker;
+      // Only the revision picker is drawn here; the Reality check fold is not.
+      dashboard.querySelector = selector => selector === '[data-reality-check]' ? null : picker;
       const state = {activeWorldId:'one'};
       const world = {name:'World',active_revision:'r0002',
         manifest:{revisions:[{id:'r0001',label:'First'},{id:'r0002',label:'Second'}]}};
