@@ -37,7 +37,14 @@ def _plain(value):
 
 
 def _filename(key) -> str:
-    text = json.dumps(_plain(key), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    # The drawing code is part of the name: the memory cache dies with the
+    # process, but these files outlive an update or a retuned look, and a
+    # tile drawn by older code must never be served for the new one
+    # (world/render_cache.app_revision: the app version, and the renderer's
+    # source hash when run from source).
+    from .render_cache import app_revision
+    text = json.dumps([app_revision(), _plain(key)], sort_keys=True,
+                      separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 

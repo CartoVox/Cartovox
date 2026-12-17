@@ -246,3 +246,17 @@ def test_a_cached_continent_tile_matches_a_fresh_draw_and_a_rebuild_misses(
     assert _hashes(world) == before
     assert _source_hashes(world) == sources
     print(f"FK5 continent cold={cold:.3f}s warm={cached:.3f}s bytes={len(fresh)}")
+
+
+def test_a_tile_drawn_by_other_code_is_not_served(tmp_path, monkeypatch):
+    """The files outlive the process: an update or a retuned look draws under
+    a new app revision, and the old file must not answer for it."""
+    from world import render_cache
+    world = tmp_path / "world"
+    (world / "continents" / "1").mkdir(parents=True)
+    key = ("png", str(world), 1, "rev", "relief", None, None, "natural", 0, None, 2, 0, 0)
+    monkeypatch.setattr(render_cache, "app_revision", lambda: "build-a")
+    tile_disk.store(key, b"drawn by a")
+    assert tile_disk.load(key) == b"drawn by a"
+    monkeypatch.setattr(render_cache, "app_revision", lambda: "build-b")
+    assert tile_disk.load(key) is None
