@@ -307,18 +307,24 @@ def test_a_lake_upstream_traps_its_catchments_load_and_shrinks_the_fan(monkeypat
     below = max(model.deltas, key=lambda d: d["drainage_km2"])
     share = model.channel_drainage_km2.reshape(-1)[lake.outlet_cell] / below["drainage_km2"]
     assert 0.9 < share < 1.0
-    assert db.lake_trapped_share(model, below["apex"], below["drainage_km2"]) == pytest.approx(
-        share * db.trap_efficiency(lake.residence_time_years))
+    kept = db.lake_trapped_share(model, below["apex"], below["drainage_km2"])
+    assert kept == pytest.approx(share * db.trap_efficiency(lake.residence_time_years))
     trapped = db.build_deltas(model.g, model, model.elev, model.land)["fans"]
 
     monkeypatch.setattr(db, "trap_efficiency", lambda years: 0.0)
     untrapped, _ = _coastal_lake_valley()
     free = db.build_deltas(untrapped.g, untrapped, untrapped.elev, untrapped.land)["fans"]
-    # The river below the lake carries a twentieth of what its whole basin
-    # would, and its fan shrinks (here to nothing); rivers with no lake on
-    # their way carry exactly what they did.
+    # The river below the lake carries what the lake lets through, under a
+    # tenth of what its whole basin would, and its fan shrinks (here to
+    # nothing); rivers with no lake on their way carry exactly what they did.
+    # Since 21e264f22 (LK-B1) the lake spills down its native steepest
+    # receiver to the mouth on the valley axis, which gathers more of the
+    # coastal plain beside it: 96% of the mouth's basin lies behind the lake,
+    # not the 98.6% of the old off-axis mouth, so its share passed is ~8%.
     before, after = mouths(untrapped), mouths(model)
-    assert after[below["apex"]]["sediment_mt_yr"] < 0.06 * before[below["apex"]]["sediment_mt_yr"]
+    assert after[below["apex"]]["sediment_mt_yr"] == pytest.approx(
+        (1.0 - kept) * before[below["apex"]]["sediment_mt_yr"])
+    assert after[below["apex"]]["sediment_mt_yr"] < 0.1 * before[below["apex"]]["sediment_mt_yr"]
     assert all(after[apex]["sediment_mt_yr"] == before[apex]["sediment_mt_yr"]
                for apex in before if apex != below["apex"])
     area = {f["apex"]: f["area_km2"] for f in trapped}

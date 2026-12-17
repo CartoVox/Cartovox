@@ -35,6 +35,13 @@ def basin_world():
     z = np.where(rim, 900.0, z)
     z[CENTRE[0], CENTRE[1] - 4] = 500.0
     z[CENTRE[0], CENTRE[1] - 5] = 500.0
+    # The rim is thinnest at the notch's outer cell: its diagonal neighbours
+    # (radius 5.1) are plain. Since 21e264f22 (LK-B1) overflow leaves a flat
+    # saddle by the nearest lower exit, so it stepped diagonally off the
+    # inner saddle cell and never crossed the outer one. Wall the notch's
+    # flanks so the saddle is the two-cell notch this world describes.
+    z[CENTRE[0] - 1, CENTRE[1] - 5] = 900.0
+    z[CENTRE[0] + 1, CENTRE[1] - 5] = 900.0
     z[:, :3] = -400.0
     land = z > 0
     return cfg, grid, z, land
