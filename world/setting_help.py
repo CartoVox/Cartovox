@@ -378,16 +378,11 @@ MODULE_SYSTEM: Dict[str, str] = {
     # Reality check by season (TP-6): reads the saved seasons against Earth.
     "earth_seasons": "health",
     "health_repair": "health",
-    "earth_seasons": "health",
     "metrics": "health",
     "climate_lab": "climate_lab",
     "climate_explain": "climate_lab",
     # Plays the saved seasons as a year; reads the orbit only to date them.
     "weather_year": "climate_lab",
-    # The weather by the day (TP-1) and a place's station card read off it.
-    "weather_synoptic": "climate_lab",
-    "planet_whatif": "climate_lab",
-    "station_card": "climate_lab",
     "weather_events": "climate_lab",
     "weather_route": "climate_lab",
     "weather_sheet": "climate_lab",
