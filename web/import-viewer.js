@@ -2047,7 +2047,8 @@
         const restored = options.draft || (continuing && carried
           ? { ...carried, ...draftStore.identity() } : null);
         const opening = ++revision;
-        const tiled = await loadTiledSource(options.sourceUploadId || options.draft?.source_upload_id);
+        const uploadId = String(options.sourceUploadId || options.draft?.source_upload_id || '');
+        const tiled = await loadTiledSource(uploadId);
         const [source, preview] = await Promise.all([
           tiled ? tiled.working : loadImage(options.sourceDataUrl), loadImage(options.previewDataUrl)]);
         if (opening !== revision || !(source?.naturalWidth || source?.width)) return false;
@@ -2095,7 +2096,13 @@
         const stage = node('import-viewer-stage');
         if (stage?.style) stage.style.cursor = state.tool === 'pan' ? 'grab' : 'crosshair';
         state.source = source;
-        state.sourceUploadId = String(options.sourceUploadId || options.draft?.source_upload_id || '');
+        // A draft names the upload only when the picture traced over is that
+        // upload (its tiles or its own file). A vector file, a grid or a
+        // framed crop shows a picture read from it, which the draft embeds:
+        // naming the upload made every save fail its size check.
+        state.sourceUploadId = uploadId && (tiled
+          || String(options.sourceDataUrl || '').startsWith(`/api/uploads/${encodeURIComponent(uploadId)}/`))
+          ? uploadId : '';
         state.preview = preview;
         state.sourceWidth = source?.naturalWidth || source?.width || 0;
         state.sourceHeight = source?.naturalHeight || source?.height || 0;

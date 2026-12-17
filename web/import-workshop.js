@@ -2901,7 +2901,10 @@
         return viewer.open({
           mode,
           name: original.name || upload.name,
-          sourceUploadId: original.upload_id || '',
+          // Only a picture has tiles to ask for: a GeoJSON or grid upload's
+          // describe answered 400 (956c1dcf5).
+          sourceUploadId: /(\.png|\.jpe?g|\.webp|\.gif|\.bmp|\.tiff?)$/i.test(original.name || '')
+            ? (original.upload_id || '') : '',
           sourceDataUrl: (original.upload_id && /(\.png|\.jpe?g|\.webp|\.gif|\.bmp)$/i.test(original.name || ''))
             ? sourceImageUrl(original)
             : (original.source_data_url || (/^data:image\//i.test(original.data_url || '') ? original.data_url
