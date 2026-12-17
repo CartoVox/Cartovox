@@ -2048,7 +2048,13 @@
           ? { ...carried, ...draftStore.identity() } : null);
         const opening = ++revision;
         const uploadId = String(options.sourceUploadId || options.draft?.source_upload_id || '');
-        const tiled = await loadTiledSource(uploadId);
+        // The upload's tiles stand in for the picture only when that picture
+        // is the upload itself: a framed crop read from it must not be
+        // replaced by the whole uncropped upload.
+        const named = String(options.sourceDataUrl || '');
+        const tiled = uploadId
+          && (!named || named.startsWith(`/api/uploads/${encodeURIComponent(uploadId)}/`))
+          ? await loadTiledSource(uploadId) : null;
         const [source, preview] = await Promise.all([
           tiled ? tiled.working : loadImage(options.sourceDataUrl), loadImage(options.previewDataUrl)]);
         if (opening !== revision || !(source?.naturalWidth || source?.width)) return false;

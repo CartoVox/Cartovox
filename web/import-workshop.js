@@ -684,9 +684,14 @@
         if (!upload) return null;
         if (upload.traced && state.terrainImportOriginal) {
           const original = state.terrainImportOriginal;
+          // A framed picture was traced over its crop (source_data_url),
+          // not over the whole upload: read the names from that crop.
+          if (original.source_data_url) {
+            return { data_url: original.source_data_url, name: original.name, traced: true };
+          }
           return {
             ...(original.upload_id ? { upload_id: original.upload_id, url: sourceImageUrl(original) } : {}),
-            data_url: original.source_data_url || original.data_url || '',
+            data_url: original.data_url || '',
             name: original.name, traced: true,
           };
         }
@@ -2898,17 +2903,22 @@
         const upload = state.terrainImportUpload;
         if (!viewer || !upload) return false;
         const original = state.terrainImportOriginal || upload;
+        // A picture whose frame was applied is traced over the crop the
+        // review showed (source_data_url), as before 956c1dcf5: the whole
+        // upload and its tiles reach past that frame.
+        const cropped = String(original.source_data_url || '');
         return viewer.open({
           mode,
           name: original.name || upload.name,
           // Only a picture has tiles to ask for: a GeoJSON or grid upload's
           // describe answered 400 (956c1dcf5).
-          sourceUploadId: /(\.png|\.jpe?g|\.webp|\.gif|\.bmp|\.tiff?)$/i.test(original.name || '')
+          sourceUploadId: !cropped && /(\.png|\.jpe?g|\.webp|\.gif|\.bmp|\.tiff?)$/i.test(original.name || '')
             ? (original.upload_id || '') : '',
-          sourceDataUrl: (original.upload_id && /(\.png|\.jpe?g|\.webp|\.gif|\.bmp)$/i.test(original.name || ''))
-            ? sourceImageUrl(original)
-            : (original.source_data_url || (/^data:image\//i.test(original.data_url || '') ? original.data_url
-              : (original.preview_data_url || upload.preview_data_url || ''))),
+          sourceDataUrl: cropped
+            || ((original.upload_id && /(\.png|\.jpe?g|\.webp|\.gif|\.bmp)$/i.test(original.name || ''))
+              ? sourceImageUrl(original)
+              : (/^data:image\//i.test(original.data_url || '') ? original.data_url
+                : (original.preview_data_url || upload.preview_data_url || ''))),
           previewDataUrl: mode === 'trace' ? '' : (upload.preview_data_url || ''),
           // The coastline CartoVox read from the original upload, for Auto trace.
           landMaskDataUrl: original.land_mask_data_url || upload.land_mask_data_url || '',
@@ -4819,6 +4829,7 @@
         scheduleInspection,
         openViewer,
         resumeTraceDraft,
+        readMapNames,
         applyTrace,
         applyDrawing,
         applyMosaic,

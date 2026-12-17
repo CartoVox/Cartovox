@@ -662,3 +662,73 @@ def test_a_big_upload_is_drawn_from_its_working_image_and_the_tiles_on_screen():
     assert last["x"] == pytest.approx(view["x"] + column * 512 * zoom)
     assert last["y"] == pytest.approx(view["y"] + row * 512 * zoom)
     assert last["w"] == pytest.approx(512 * zoom)
+
+
+def test_a_framed_picture_is_traced_over_its_crop_not_the_whole_upload():
+    # Since 956c1dcf5 a picture upload was traced over its stored file and
+    # tiles even when the review had applied a crop frame, so the trace window
+    # showed the uncropped map. The crop the review read (source_data_url) is
+    # the picture to trace, as before; the whole upload is never asked for.
+    upload_id = "d" * 32
+    result = _run("""
+      const UPLOAD=UPLOAD_ID;const CROP='data:image/png;base64,CROP';
+      const opened=[];
+      const nodes={};const node=id=>nodes[id]||(nodes[id]={id,textContent:'',innerHTML:'',
+        disabled:false,title:'',classList:{add(){},remove(){},toggle(){},contains(){return false;}},
+        querySelector:()=>null,addEventListener(){},removeEventListener(){}});
+      const framed=()=>({name:'framed.png',size:9,upload_id:UPLOAD,
+        url:'/api/uploads/'+UPLOAD+'/file',source_data_url:CROP,
+        preview_data_url:'data:preview',interpretation:{confirmed:true}});
+      const state={terrainImportUpload:framed(),settingsValues:{}};
+      const viewer={open(options){opened.push({mode:options.mode,upload:options.sourceUploadId,
+        source:options.sourceDataUrl});return true;}};
+      const labels=[];
+      const controller=workshopModule.create({document:{getElementById:node},state,viewer,
+        fetch:async(url,options)=>{const body=JSON.parse(options.body);
+          if(url.endsWith('/labels'))labels.push(body);
+          return {ok:true,json:async()=>({using_kind:'land-water',preview_data_url:'data:preview',
+            available:true,labels:[],detected:{kind:'land-water',confidence:1},
+            after:{land_share:.3,landmasses:1}})};}});
+      controller.openViewer('trace');
+      await controller.applyTrace({data_url:'data:image/png;base64,MASK',width:64,height:32,
+        counts:{land:1,water:0},land_share:.3,polygons:[{kind:'land',points:[[1,1],[5,1],[5,5]]}]});
+      await new Promise(resolve=>setTimeout(resolve,0));
+      controller.openViewer('trace');
+      await controller.readMapNames(null);
+
+      // The viewer itself: given a crop read from an upload, it draws the
+      // crop and asks for none of the upload's tiles.
+      const asked=[];const loads=[];
+      const ctx=new Proxy({},{get:()=>()=>{},set:()=>true});
+      const vnodes={};const vnode=id=>vnodes[id]||(vnodes[id]={id,textContent:'',innerHTML:'',
+        disabled:false,style:{},listeners:{},classList:{add(){},remove(){},toggle(){},contains(){return false;}},
+        setAttribute(){},getBoundingClientRect(){return {left:0,top:0,width:800,height:500};},
+        addEventListener(type,handler){this.listeners[type]=handler;},removeEventListener(){},
+        getContext(){return ctx;}});
+      class Image{set src(value){this._src=value;loads.push(value);
+        if(value===CROP){this.width=300;this.height=200;}else{this.width=4096;this.height=2048;}
+        setTimeout(()=>this.onload?.(),0);} get src(){return this._src;}}
+      const real=viewerModule.create({document:{getElementById:vnode,addEventListener(){},removeEventListener(){}},
+        Image,requestAnimationFrame:cb=>{cb();return 0;},window:{devicePixelRatio:1},
+        fetch:async(url)=>{asked.push(url);return {ok:true,json:async()=>({tiled:true,key:'ab'.repeat(32),
+          width:16384,height:8192,working:{width:4096,height:2048,level:2}})};}});
+      const shown=await real.open({mode:'inspect',name:'framed.png',sourceUploadId:UPLOAD,sourceDataUrl:CROP});
+      process.stdout.write(JSON.stringify({opened,labels,shown,asked,loads,
+        size:[real.state.sourceWidth,real.state.sourceHeight],
+        named:real.state.sourceUploadId,tiles:Boolean(real.state.tiles)}));
+    """.replace("UPLOAD_ID", json.dumps(upload_id)))
+    crop = "data:image/png;base64,CROP"
+    # Traced before and after a trace, and the names read and reviewed on it.
+    assert [entry["mode"] for entry in result["opened"]] == ["trace", "trace", "labels"]
+    for entry in result["opened"]:
+        assert entry["source"] == crop
+        assert not entry.get("upload")
+    assert len(result["labels"]) == 1
+    assert result["labels"][0]["data_url"] == crop
+    assert "upload_id" not in result["labels"][0]
+    assert result["shown"] is True
+    assert result["asked"] == []
+    assert result["loads"][0] == crop
+    assert not any(url.startswith("/api/") for url in result["loads"])
+    assert result["size"] == [300, 200]
+    assert result["named"] == "" and result["tiles"] is False
