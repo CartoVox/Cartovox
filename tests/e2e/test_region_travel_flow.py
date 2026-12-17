@@ -74,7 +74,10 @@ def _region_world(atlas_page, brief=BRIEF, seed=None, *, site_index=0):
     page.locator('#region-size-options input[value="50mi"]').check(force=True)
     page.locator('#region-level-options input[value="standard"]').check(force=True)
     # The author's own words are folded beneath the sheet's menus (9e46c646).
-    page.locator("#region-words summary").click()
+    # Click to open, never to toggle: a brief kept from an earlier run opens
+    # the fold by itself (region-create.js), and a click would shut it.
+    if not page.locator("#region-words").evaluate("d => d.open"):
+        page.locator("#region-words summary").click()
     page.locator("#region-brief").fill(brief)
     page.locator("#btn-region-find").click()
     cards = page.locator("#region-candidates .region-candidate")
