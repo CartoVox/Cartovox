@@ -46,6 +46,7 @@ const scenario = new Function('mode', `
     const build = {kind: 'region_map'};
     const events = [];
     let open = old, openRequest = 0, openingHome = null, homeRegion = null, homeChip = null;
+    let pendingJumpWorld = '';
     let updates = 0, starts = 0, opens = 0;
     let worldJob, regionJob;
     const appState = () => state;
